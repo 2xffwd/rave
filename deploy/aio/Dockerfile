@@ -174,10 +174,10 @@ COPY deploy/aio/rave-aio /usr/local/bin/rave-aio
 # image's own certificate is the same in every copy of the image, so it is
 # never used (rave-aio makes one per install on the first start).
 #
-# The homeserver, each bridge, Tika and Gotenberg run as users of their own,
-# with fixed ids so that the files in /data/chat keep their owners from one
-# image to the next: none of them can read Rave's keys, the mail or another
-# bridge's sign-ins.
+# Rave, the homeserver, each bridge, Tika and Gotenberg run as users of their
+# own, with fixed ids so that the files in /data keep their owners from one
+# image to the next: none of the others can read Rave's keys, the mail or
+# another bridge's sign-ins.
 RUN chmod 0755 /usr/local/bin/rave-aio \
     && printf '\n# The all-in-one image: 127.0.0.1 only, but for IMAPS.\n!include /etc/dovecot/aio.conf\n' >>/etc/dovecot/dovecot.conf \
     && rm -rf /etc/dovecot/auth /etc/dovecot/ssl \
@@ -188,6 +188,7 @@ RUN chmod 0755 /usr/local/bin/rave-aio \
     && ln -s /opt/rave-chat/bin/yq /usr/local/bin/yq \
     && add_user() { groupadd --system --gid "$2" "$1" \
          && useradd --system --uid "$2" --gid "$2" --home-dir /nonexistent --no-create-home --shell /usr/sbin/nologin "$1"; } \
+    && add_user rave 61000 \
     && add_user rave-tika 61010 \
     && add_user gotenberg 61011 \
     && add_user continuwuity 61100 \

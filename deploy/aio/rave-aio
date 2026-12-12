@@ -17,9 +17,11 @@
 # is below /data:
 #
 #   /data/rave   Rave's DATA_DIR: settings, caches, search indexes, and the
-#                keys that decrypt connected accounts (root only)
-#   /data/mail   the mailboxes (Maildir), owned by MAIL_UID:MAIL_GID
-#   /data/auth   Dovecot's user list and the doveadm API key (root only)
+#                keys that decrypt connected accounts (the user rave only)
+#   /data/mail   the mailboxes (Maildir), owned by MAIL_UID:MAIL_GID; homes
+#                group-readable, for Rave's export (Administration → Users)
+#   /data/auth   Dovecot's user list and the doveadm API key (the user rave
+#                only: Rave's helper edits the list; Dovecot reads it as root)
 #   /data/ssl    the IMAPS certificate (tls.crt, tls.key; made on first start)
 #   /data/chat   the chat, once RAVE_CHAT has been on: config/ (the stack's
 #                chat-config: homeserver config, registrations, secrets/),
@@ -42,6 +44,10 @@
 # (RAVE_BUILTIN_OFFICE): auto runs each unless TIKA_URL or
 # OFFICE_CONVERTER_URL names another one, off never does.
 #
+# Rave runs as the user rave (uid 61000), without capabilities, with
+# MAIL_GID as an extra group so that it can read the mail for an export.
+# rave-aio itself, Dovecot's master and the start-up stay root.
+#
 # Supervision: Rave and Dovecot ending ends the container (its restart policy
 # starts it again). The homeserver, the bridges, Tika and Gotenberg are each
 # started again when they end, after a pause that grows to a minute, without
@@ -52,6 +58,9 @@ DATA=/data
 RUN_DIR=/run/rave-aio
 HELPER=(/app/rav-email-server user-directory passwd-file "$DATA/auth/passwd")
 LIB=/usr/local/lib/rave-aio
+# Rave's own user (Dockerfile; a fixed id, so /data/rave keeps its owner from
+# one image to the next).
+RAVE_USER=rave
 
 # The chat: the binaries in the image, the stack's scripts, the data.
 CHAT_BIN=/opt/rave-chat/bin
@@ -110,10 +119,16 @@ read_password() {
 }
 
 # The user directory helper, as Rave runs it: JSON request in, exit 0 done,
-# 1 refused, 2 unknown user.
+# 1 refused, 2 unknown user. As Rave's user, so that the list it writes again
+# stays Rave's (from `docker exec`, which is root).
 helper() {
   [[ -f $DATA/auth/passwd ]] || fail "no user list in $DATA/auth: the built-in mail server has not started yet (or RAVE_BUILTIN_IMAP is off)"
-  "${HELPER[@]}"
+  if [[ $(id -u) == 0 ]]; then
+    setpriv --reuid="$RAVE_USER" --regid="$RAVE_USER" --init-groups --no-new-privs \
+      --inh-caps=-all --bounding-set=-all -- "${HELPER[@]}"
+  else
+    "${HELPER[@]}"
+  fi
 }
 
 user_command() {
@@ -216,21 +231,113 @@ rave_builtin_wiring() {
   export SERVER_SEARCH LOGIN_REQUIRE_ADDRESS
 }
 
+# hand_over <user> <dir> [find options]: what in <dir> is not <user>'s yet
+# becomes <user>'s (user and group). For data an older image left to root
+# (it ran Rave as root). Only at start, before anything runs as that user, so
+# nothing changes under it; symbolic links themselves (-h, never what they
+# point to), and no file with more than one link (a hard link to another
+# file is not handed over with it).
+hand_over() {
+  local user=$1 dir=$2
+  shift 2
+  find "$dir" "$@" \( \! -user "$user" -o \! -group "$user" \) \( -type d -o -type l -o -links 1 \) \
+    -exec chown -h "$user:$user" {} + || fail "could not give $dir to the user $user (above)"
+}
+
+# /data/rave: Rave's. /data itself must let Rave through (a host folder made
+# 0700 would not).
+prepare_rave_data() {
+  if ! setpriv --reuid="$RAVE_USER" --regid="$RAVE_USER" --init-groups test -x "$DATA"; then
+    say "$DATA (the host folder) does not let other users through: adding o+x (passing through, not listing) for Rave's user"
+    chmod o+x "$DATA"
+  fi
+  install -d -m 0700 "$DATA/rave"
+  hand_over "$RAVE_USER" "$DATA/rave"
+  chmod 0700 "$DATA/rave"
+}
+
+# /data/auth: Rave's (its helper writes the user list there: passwd, .lock,
+# .new); Dovecot's start script makes the list and the doveadm API key there
+# as root, and handing them over waits until Dovecot has started. Anything
+# there that is not a plain file goes first: Dovecot's start script writes
+# these names as root.
+prepare_auth() {
+  local f
+  install -d -m 0700 "$DATA/auth"
+  for f in passwd passwd.lock passwd.new doveadm-api.key doveadm-api.key.new; do
+    if [[ -L $DATA/auth/$f || (-e $DATA/auth/$f && ! -f $DATA/auth/$f) ]]; then
+      say "removing $DATA/auth/$f: not a plain file"
+      rm -rf -- "${DATA:?}/auth/$f"
+    fi
+  done
+  hand_over "$RAVE_USER" "$DATA/auth" -maxdepth 1
+  chmod 0700 "$DATA/auth"
+}
+
+# Run a command as the mail user: no capabilities, no new privileges.
+as_mail() {
+  setpriv --reuid="$MAIL_UID" --regid="$MAIL_GID" --clear-groups --no-new-privs \
+    --inh-caps=-all --bounding-set=-all -- "$@"
+}
+
+# The mail homes, group-readable (MAIL_GID, which Rave has as an extra
+# group) for Administration → Users → Export, which reads the Maildir files:
+# a home that does not exist yet is made now (mode 2750, and its Maildir when
+# MAIL_PATH is the default), as Dovecot would make it 0700 and every file in
+# it 0600; and what exists gets group read (not the Sieve scripts, which Rave
+# reads through the doveadm API), with setgid directories so that Dovecot
+# keeps making what comes group-readable. As the mail user, who owns it all.
+# Homes outside /data/mail (MAIL_HOME) are left alone.
+mail_homes() {
+  local login home
+  [[ -s $DATA/auth/passwd ]] || return 0
+  while IFS= read -r login; do
+    [[ -n $login ]] || continue
+    home=$(doveadm user -f home "$login" 2>/dev/null) || continue
+    [[ $home == "$DATA/mail"/?* && $home != *..* ]] || continue
+    if [[ ! -e $home ]]; then
+      as_mail sh -c 'umask 027 && mkdir -p "$1" && if [ -z "$2" ]; then mkdir -p "$1/Maildir"; fi' sh "$home" "${MAIL_PATH:-}" ||
+        say "could not make the mail home $home"
+    fi
+  done < <(awk -F: 'NF && $1 !~ /^#/ { print $1 }' "$DATA/auth/passwd")
+  as_mail find "$DATA/mail" -mindepth 1 -type d -name sieve -prune -o \
+    -type d \! -perm -2050 -exec chmod g+rxs {} + -o \
+    -type f \! -perm -040 -exec chmod g+r {} + 2>&1 | sed 's/^/rave-aio: mail homes: /' >&2 || true
+}
+
+# Keep the mail homes as mail_homes makes them: again whenever the user list
+# changes (a user added in the web or with rave-aio adduser), checked every
+# 2 s.
+watch_mail_homes() {
+  local seen='' now
+  while :; do
+    now=$(stat -c '%i %Y %s' "$DATA/auth/passwd" 2>/dev/null || true)
+    if [[ $now != "$seen" ]]; then
+      # Dovecot looks at a changed list at most once a second.
+      sleep 1
+      mail_homes
+      seen=$now
+    fi
+    sleep 2
+  done
+}
+
 # /data/auth, /data/mail and /data/ssl for the built-in Dovecot.
 prepare_mail_store() {
   local uid=${MAIL_UID:-1000} gid=${MAIL_GID:-1000}
   case $uid in '' | *[!0-9]*) fail "MAIL_UID must be a number, not '$uid'" ;; esac
   case $gid in '' | *[!0-9]*) fail "MAIL_GID must be a number, not '$gid'" ;; esac
   [[ $uid -ne 0 ]] || fail "MAIL_UID must not be 0 (root)"
-  install -d -m 0700 "$DATA/auth"
-  chmod 0700 "$DATA/auth"
+  prepare_auth
   mkdir -p "$DATA/mail"
   # A new mail folder belongs to root: hand it to the mail user, who creates
-  # the homes in it. An existing one keeps its owner.
+  # the homes in it. An existing one keeps its owner. Group-readable with the
+  # setgid bit either way: Rave reads it as a member of MAIL_GID.
   if [[ $(stat -c %u "$DATA/mail") == 0 ]]; then
     chown "$uid:$gid" "$DATA/mail"
     chmod 0750 "$DATA/mail"
   fi
+  chmod g+rxs "$DATA/mail" || say "could not make $DATA/mail group-readable (g+rxs): Administration's export may miss mail"
   # The homes on the data volume (the stack's default layout, below /data/mail).
   if [[ -z ${MAIL_HOME:-} ]]; then
     MAIL_HOME="$DATA/mail/%{user | domain}/%{user | username}"
@@ -254,13 +361,13 @@ prepare_mail_store() {
   # The helpers' users must not own the mail.
   local u
   for u in $(helper_ids); do
-    [[ $uid -ne $u && $gid -ne $u ]] || fail "MAIL_UID/MAIL_GID $uid:$gid is one of the image's own ids (61010-61199, for the chat and the converters): choose another"
+    [[ $uid -ne $u && $gid -ne $u ]] || fail "MAIL_UID/MAIL_GID $uid:$gid is one of the image's own ids (61000-61199, for Rave, the chat and the converters): choose another"
   done
 }
 
-# The ids of the image's helper users (Dockerfile), one per line.
+# The ids of the image's own users (Dockerfile), one per line.
 helper_ids() {
-  getent passwd | awk -F: '$1 == "continuwuity" || $1 == "rave-tika" || $1 == "gotenberg" || $1 ~ /^mautrix-/ { print $3 }'
+  getent passwd | awk -F: '$1 == "rave" || $1 == "continuwuity" || $1 == "rave-tika" || $1 == "gotenberg" || $1 ~ /^mautrix-/ { print $3 }'
 }
 
 # --- Chat -------------------------------------------------------------------------
@@ -328,10 +435,13 @@ chat_prepare() {
     CHAT_BRIDGE_HOST=127.0.0.1 CHAT_BRIDGE_LISTEN=127.0.0.1 \
     sh "$CHAT_LIB/init.sh" 2>&1 | sed -u 's/^/rave-aio: /' >&2 || fail "chat: the chat set-up failed (above)"
   # The homeserver reads its configuration, each bridge its directory, Rave
-  # (root) the secrets; config/secrets (every token and the admin password)
-  # stays root's.
+  # the secrets (group rave, as on the LXC install); config/secrets (every
+  # token and the admin password) stays root's.
   chown root:continuwuity "$CHAT_CONFIG/continuwuity.toml"
   chmod 0640 "$CHAT_CONFIG/continuwuity.toml"
+  chown -R "root:$RAVE_USER" "$CHAT_SECRETS"
+  chmod 0750 "$CHAT_SECRETS"
+  find "$CHAT_SECRETS" -type f -exec chmod 0640 {} +
   # A database copied in from elsewhere (a restore) gets its owner back.
   [[ $(stat -c %u "$CHAT_HS_DIR") == $(id -u continuwuity) ]] || chown -R continuwuity:continuwuity "$CHAT_HS_DIR"
   for d in "$CHAT_CONFIG"/*/; do
@@ -592,8 +702,7 @@ start() {
   tika=$(builtin_converter RAVE_BUILTIN_TIKA TIKA_URL /opt/tika/tika-server.jar Tika)
   office=$(builtin_converter RAVE_BUILTIN_OFFICE OFFICE_CONVERTER_URL /usr/bin/gotenberg Gotenberg)
   rave_defaults
-  install -d -m 0700 "$DATA/rave"
-  chmod 0700 "$DATA/rave"
+  prepare_rave_data
   mkdir -p "$RUN_DIR"
   rm -f "$RUN_DIR/builtin"
 
@@ -630,6 +739,9 @@ start() {
       stop_all
       fail "Dovecot did not open port 143 within 60 s"
     }
+    # The user list and the key Dovecot's start script made (as root).
+    hand_over "$RAVE_USER" "$DATA/auth" -maxdepth 1
+    keep mailhomes watch_mail_homes
   fi
 
   if [[ $tika == 1 ]]; then
@@ -647,12 +759,17 @@ start() {
   fi
 
   # Rave gets neither the image's switches nor Dovecot's proxy password, nor
-  # the bridges' settings.
+  # the bridges' settings. As its own user, without capabilities; MAIL_GID
+  # as an extra group for reading the mail (export).
+  local groups=$RAVE_USER
+  [[ $builtin != 1 ]] || groups="$groups,$MAIL_GID"
   (
     cd /app
     exec env -u RAVE_BUILTIN_IMAP -u RAVE_BUILTIN_TIKA -u RAVE_BUILTIN_OFFICE -u RAVE_CHAT -u CHAT_BRIDGES \
       -u MAIL_PROXY_PASSWORD -u MAIL_UID -u MAIL_GID -u MAIL_HOME -u TELEGRAM_API_ID -u TELEGRAM_API_HASH \
-      /app/rav-email-server
+      HOME="$DATA/rave" USER="$RAVE_USER" LOGNAME="$RAVE_USER" \
+      setpriv --reuid="$RAVE_USER" --regid="$RAVE_USER" --groups="$groups" --no-new-privs \
+      --inh-caps=-all --bounding-set=-all -- /app/rav-email-server
   ) &
   RAVE_PID=$!
 

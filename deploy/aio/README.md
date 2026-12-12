@@ -113,14 +113,20 @@ one image, use the default image with Tika and Gotenberg beside it, as above.
 
 | Path | What | Owner |
 |---|---|---|
-| `/data/rave` | Rave's `DATA_DIR`: settings, caches, search indexes, `server.sqlite`, and the keys that decrypt connected accounts | root, mode 0700 |
-| `/data/mail` | The mailboxes, Maildir++ per user (`mail/<domain>/<name>/Maildir`) | `MAIL_UID:MAIL_GID` |
-| `/data/auth` | Dovecot's user list (`passwd`, ARGON2ID hashes) and the doveadm API key | root, mode 0700 |
+| `/data/rave` | Rave's `DATA_DIR`: settings, caches, search indexes, `server.sqlite`, and the keys that decrypt connected accounts | `rave` (61000), mode 0700 |
+| `/data/mail` | The mailboxes, Maildir++ per user (`mail/<domain>/<name>/Maildir`) | `MAIL_UID:MAIL_GID`, group-readable (Rave reads the mail for an export as a member of `MAIL_GID`) |
+| `/data/auth` | Dovecot's user list (`passwd`, ARGON2ID hashes) and the doveadm API key | `rave` (61000), mode 0700 |
 | `/data/ssl` | The IMAPS certificate, `tls.crt` and `tls.key`, made per install on the first start | root |
-| `/data/chat` | The chat, once it has been on: `config/` (the homeserver's configuration, the bridges' registrations, and in `config/secrets/` every token and the homeserver's admin password), `secrets/` (what Rave reads), `matrix/` (the homeserver's database), `bridges/<bridge>/` (each bridge's `config.yaml` and its database with the network sign-ins) | root; `matrix/` the `continuwuity` user, each `bridges/<bridge>/` its `mautrix-<bridge>` user (ids 61100–61110) |
+| `/data/chat` | The chat, once it has been on: `config/` (the homeserver's configuration, the bridges' registrations, and in `config/secrets/` every token and the homeserver's admin password), `secrets/` (what Rave reads), `matrix/` (the homeserver's database), `bridges/<bridge>/` (each bridge's `config.yaml` and its database with the network sign-ins) | root; `secrets/` group `rave`; `matrix/` the `continuwuity` user, each `bridges/<bridge>/` its `mautrix-<bridge>` user (ids 61100–61110) |
 
 Back the whole folder up together, and keep the backup as private as the mail. With the built-in
 mail server off only `/data/rave` is made.
+
+Rave runs as the user `rave` (61000) without capabilities, not as root; only the start-up, the
+supervisor and Dovecot's master process are root. Older images ran Rave as root:
+on the first start of a newer one, what in `/data/rave` and `/data/auth` is still root's is handed
+to `rave`, and the existing mail homes become group-readable. A restore from a backup gets the
+same treatment at the next start.
 
 ## Settings
 
