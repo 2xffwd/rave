@@ -19,9 +19,14 @@
 #   mail fetched from the fake provider and delivered over LMTP with the
 #   provider's read state; a password change in the web, then IMAPS on the
 #   published port with the new password and not the old; only 3001 and 993
-#   published; a mail with a PDF whose text is not searchable without Tika.
+#   published, and Dovecot's other ports (143, 24, 4190, 8080) not reachable
+#   from the Docker network; Rave runs as its own user without capabilities,
+#   and an administrator's export reads the mail; a mail with a PDF whose text is not searchable without Tika.
 # Phase 2, restart and recreate: `docker restart` keeps users, mail and the
-#   closed setup page, prints no new setup code; recreating the container
+#   closed setup page, prints no new setup code; data left as an older image
+#   (Rave as root) left it is handed to Rave's user, the export reads mail
+#   Dovecot had made private, a user added with rave-aio changes their
+#   password in the web; recreating the container
 #   with TIKA_URL pointing at a stock apache/tika (as a changed form field
 #   does) keeps everything, Rave reports Tika connected, and the attachment
 #   backfill makes the old PDF's text searchable.
@@ -32,7 +37,7 @@
 #   user turns chat on and the bridges answer whoami with their login flows
 #   (no real network sign-ins); ffmpeg converts for them; a killed bridge is
 #   started again without Rave restarting; a restart keeps the tokens and
-#   the user's chat account; `docker stop` within the grace period; chat off
+#   the user's chat account; `docker stop` within Docker's default 10 s; chat off
 #   again stops it all and keeps /data/chat.
 # Full image: Tika and Gotenberg inside. Phase 1 runs it with
 #   RAVE_BUILTIN_TIKA=off; phase 2 recreates it without TIKA_URL instead of
@@ -41,7 +46,7 @@
 #   The default image reports no Office previews.
 # Phase 3, supervision: Dovecot killed inside, the container ends and its
 #   restart policy brings it back healthy; `docker stop` ends it with status 0
-#   within the grace period.
+#   within Docker's default 10 s.
 # Phase 4, without the built-in Dovecot: IMAP_HOST set (the fake provider)
 #   runs Rave alone (no Dovecot, no mail/auth folders, no first-run page) and
 #   signs in there; RAVE_BUILTIN_IMAP=off without IMAP_HOST and =on with it
@@ -125,13 +130,17 @@ wait_for() {
 }
 
 # --- The image ------------------------------------------------------------------
-DOVECOT_PIN=$(sed -n 's/^ARG DOVECOT_IMAGE=//p' "$AIO_DIR/Dockerfile")
+# The AIO's pins are tag@digest, the stack's the tag.
+pinned_by_digest() { grep -Eqx "ARG $1=[^@ ]+:[^@ ]+@sha256:[0-9a-f]{64}" "$AIO_DIR/Dockerfile"; }
+check "the AIO's third-party bases pinned by digest" bash -c "$(declare -f pinned_by_digest); AIO_DIR='$AIO_DIR'; pinned_by_digest DOVECOT_IMAGE && pinned_by_digest TIKA_IMAGE && pinned_by_digest GOTENBERG_IMAGE"
+check "RAVE_IMAGE has no default (never latest)" grep -qx 'ARG RAVE_IMAGE' "$AIO_DIR/Dockerfile"
+DOVECOT_PIN=$(sed -n 's/^ARG DOVECOT_IMAGE=\([^@]*\).*/\1/p' "$AIO_DIR/Dockerfile")
 STACK_PIN=$(sed -n 's/.*image: \${DOVECOT_IMAGE:-\([^}]*\)}.*/\1/p' "$ROOT/deploy/stack/docker-compose.yml")
 check "Dovecot in lockstep with the stack ($DOVECOT_PIN)" [ -n "$DOVECOT_PIN" ] && [ "$DOVECOT_PIN" = "$STACK_PIN" ]
-TIKA_PIN=$(sed -n 's/^ARG TIKA_IMAGE=//p' "$AIO_DIR/Dockerfile")
+TIKA_PIN=$(sed -n 's/^ARG TIKA_IMAGE=\([^@]*\).*/\1/p' "$AIO_DIR/Dockerfile")
 check "Tika of the full image in lockstep with the stack ($TIKA_PIN)" [ -n "$TIKA_PIN" ] && \
   [ "$TIKA_PIN" = "$(sed -n 's/.*image: \${TIKA_IMAGE:-\([^}]*\)}.*/\1/p' "$ROOT/deploy/stack/docker-compose.yml")" ]
-GOTENBERG_PIN=$(sed -n 's/^ARG GOTENBERG_IMAGE=//p' "$AIO_DIR/Dockerfile")
+GOTENBERG_PIN=$(sed -n 's/^ARG GOTENBERG_IMAGE=\([^@]*\).*/\1/p' "$AIO_DIR/Dockerfile")
 check "Gotenberg of the full image in lockstep with the stack ($GOTENBERG_PIN)" [ -n "$GOTENBERG_PIN" ] && \
   [ "$GOTENBERG_PIN" = "$(sed -n 's/.*image: \${GOTENBERG_IMAGE:-\([^}]*\)}.*/\1/p' "$ROOT/deploy/stack/compose.office.yml")" ]
 # Every locked-down flag of the stack's Gotenberg (compose.office.yml), with
@@ -143,7 +152,8 @@ gotenberg_flags_same() {
       # A setting: the same variable and default (--api-timeout=${OFFICE_PREVIEW_TIMEOUT_SECS:-60}s).
       grep -qF -- "${f%%=*}=\"${f#*=}\"" "$AIO_DIR/rave-aio" || { echo "       not as in the stack: $f" >&2; missing=1; }
     else
-      sed "s/^ *//; s/'//g" "$AIO_DIR/rave-aio" | grep -qxF -- "$f" || { echo "       not as in the stack: $f" >&2; missing=1; }
+      # (No grep -q: an early exit would fail sed with SIGPIPE under pipefail.)
+      sed "s/^ *//; s/'//g" "$AIO_DIR/rave-aio" | grep -xF -- "$f" >/dev/null || { echo "       not as in the stack: $f" >&2; missing=1; }
     fi
   done < <(sed -n 's/^ *- \(--[a-z-]*=.*\)$/\1/p' "$ROOT/deploy/stack/compose.office.yml")
   ((missing == 0))
@@ -323,13 +333,25 @@ run_aio "$DATA"
 check "healthy" wait_healthy 180
 check "the log names the versions and the built-in mail server" bash -c "docker logs '$AIO' 2>&1 | grep -q 'rave-aio: Rave [0-9a-z.]*, Dovecot $(cut -d: -f2 <<<"${DOVECOT_PIN%-root}") (image $VARIANT); built-in mail server on'"
 check "data folder: rave, mail, auth, ssl" bash -c "[[ \$(cd '$DATA' && ls | tr '\n' ' ') == 'auth mail rave ssl ' ]]"
-check "data folder: rave/ and auth/ root-only" bash -c "[[ \$(docker exec '$AIO' stat -c '%a %u' /data/rave /data/auth | tr '\n' ' ') == '700 0 700 0 ' ]]"
+check "data folder: rave/ and auth/ Rave's only (61000)" bash -c "[[ \$(docker exec '$AIO' stat -c '%a %u' /data/rave /data/auth | tr '\n' ' ') == '700 61000 700 61000 ' ]]"
 check "data folder: mail/ belongs to the mail user (1000)" bash -c "[[ \$(docker exec '$AIO' stat -c '%u %g' /data/mail) == '1000 1000' ]]"
-check "data folder: the user list and doveadm key root-only" bash -c "[[ \$(docker exec '$AIO' stat -c '%a %u' /data/auth/passwd /data/auth/doveadm-api.key | tr '\n' ' ') == '600 0 600 0 ' ]]"
+check "data folder: the user list and doveadm key Rave's only" bash -c "[[ \$(docker exec '$AIO' stat -c '%a %u' /data/auth/passwd /data/auth/doveadm-api.key | tr '\n' ' ') == '600 61000 600 61000 ' ]]"
 check "IMAPS certificate made for this install" bash -c "docker exec '$AIO' openssl x509 -in /data/ssl/tls.crt -noout -subject | grep -q 'CN *= *rave'"
 # Rave's own environment (the process whose binary is /app/rav-email-server).
-rave_env() { x sh -c 'for d in /proc/[0-9]*; do [ "$(readlink "$d/exe")" = /app/rav-email-server ] && tr "\0" "\n" <"$d/environ"; done' 2>/dev/null; }
+# Found by its command line (/proc/<pid>/exe and environ of another user's
+# process need CAP_SYS_PTRACE); the environment is read as Rave's user.
+rave_env() { docker exec -u 61000 "$AIO" sh -c 'for d in /proc/[0-9]*; do [ "$(tr "\0" " " <"$d/cmdline" 2>/dev/null)" = "/app/rav-email-server " ] && tr "\0" "\n" <"$d/environ"; done' 2>/dev/null; }
 check "Rave's environment: production, COOKIE_SECURE=auto, DATA_DIR=/data/rave" bash -c "$(declare -f rave_env x); AIO='$AIO'; e=\$(rave_env); grep -qx ENVIRONMENT=production <<<\"\$e\" && grep -qx COOKIE_SECURE=auto <<<\"\$e\" && grep -qx DATA_DIR=/data/rave <<<\"\$e\""
+# Rave's process: its user, MAIL_GID as an extra group, no capabilities.
+rave_status() { x sh -c 'for d in /proc/[0-9]*; do [ "$(tr "\0" " " <"$d/cmdline" 2>/dev/null)" = "/app/rav-email-server " ] && grep -E "^(Uid|Gid|Groups|CapEff|CapBnd|NoNewPrivs):" "$d/status"; done' 2>/dev/null; }
+rave_unprivileged() {
+  local st
+  st=$(rave_status)
+  grep -qP '^Uid:\t61000\t61000\t61000\t61000$' <<<"$st" && grep -qP '^Gid:\t61000\t' <<<"$st" &&
+    grep -qP '^Groups:.*\b1000\b' <<<"$st" && grep -qP '^CapEff:\t0+$' <<<"$st" && grep -qP '^CapBnd:\t0+$' <<<"$st" &&
+    grep -qP '^NoNewPrivs:\t1$' <<<"$st" || { echo "       $(tr '\n' ' ' <<<"$st")" >&2; return 1; }
+}
+check "Rave runs as its own user (61000, MAIL_GID 1000 as an extra group), no capabilities" rave_unprivileged
 check "Rave's environment: empty fields unset (no TIKA_URL=), no RAVE_BUILTIN_IMAP" bash -c "$(declare -f rave_env x); AIO='$AIO'; e=\$(rave_env); [[ -n \$e ]] && ! grep -q '^TIKA_URL=' <<<\"\$e\" && ! grep -q '^RAVE_BUILTIN_IMAP=' <<<\"\$e\""
 
 check "setup: the page is offered" setup_needed
@@ -379,6 +401,18 @@ api anna -X POST "$API/fetch-accounts/$(jq -r .id "$TMP/acct.json")/fetch" >/dev
 check "fetch + LMTP: delivered into anna's mailbox" wait_for 90 mailbox_has anna@example.com INBOX 2
 check "fetch + LMTP: read at the provider arrives read (Sieve before-script)" bash -c "docker exec '$AIO' doveadm fetch -u anna@example.com flags mailbox INBOX subject 'Already read' | grep -q Seen"
 check "Rave shows anna the mail" wait_for 30 has_subject anna INBOX "Hello anna"
+# Administration → Users → Export: Rave (not root) reads the Maildir files.
+export_has() { # export_has <admin> <login> <subject>
+  local token
+  [[ $(admin_call "$1" POST "/admin/users/$2/export") == 200 ]] || return 1
+  token=$(jq -r '.token // empty' "$TMP/admin.json")
+  [[ -n $token ]] || return 1
+  api "$1" -o "$TMP/export.tar.gz" "$API/admin/exports/$token" || return 1
+  tar -xzOf "$TMP/export.tar.gz" 2>/dev/null | grep -F "Subject: $3" >/dev/null
+}
+admin_call anna POST /admin/reauth "{\"password\":\"$PW_ANNA\"}" >/dev/null
+check "export: anna's mail is in it (read by Rave's user)" export_has anna anna@example.com "Hello anna"
+check "mail homes: group-readable for the export" bash -c "[[ \$(docker exec '$AIO' find /data/mail/example.com/anna/Maildir -type f ! -perm -040 | wc -l) == 0 ]]"
 
 # Password change in the web, then IMAPS from outside
 PW_ANNA2="anna-web-password-2"
@@ -386,6 +420,11 @@ api anna -X POST -d "$(jq -nc --arg c "$PW_ANNA" --arg n "$PW_ANNA2" '{current_p
 check "web password change: changed and verified over IMAP" jq -e '.status == "changed" and .verified == true' "$TMP/anna-pw.json"
 check "IMAPS on the published port: the new password" imaps_login anna@example.com "$PW_ANNA2"
 check "IMAPS: the old password is refused" refused imaps_login anna@example.com "$PW_ANNA"
+# From another container on the same network (as with host or macvlan
+# networking from the LAN): IMAPS answers, the rest is on 127.0.0.1 only.
+not_outside() { ! x nc -z -w 2 "$(container_ip)" "$1"; }
+check "Dovecot: plain IMAP, LMTP, ManageSieve and the doveadm API on 127.0.0.1 only" bash -c "$(declare -f container_ip not_outside x); AIO='$AIO'; not_outside 143 && not_outside 24 && not_outside 4190 && not_outside 8080"
+check "Dovecot: IMAPS on every address" bash -c "docker exec '$P-provider' nc -z -w 2 '$(container_ip)' 993"
 check "only 3001 and 993 are published" bash -c "[[ \$(docker port '$AIO' | cut -d' ' -f1 | sort -u | tr '\n' ' ') == '3001/tcp 993/tcp ' ]]"
 PW_ANNA=$PW_ANNA2
 login anna anna@example.com "$PW_ANNA" || true
@@ -400,14 +439,28 @@ check "without Tika: the PDF's text is not found" finds_nothing anna xylofon
 
 # ================================================================================
 echo "=== Phase 2: restart and recreate"
+# As an older image left them, which ran Rave as root: /data/rave and
+# /data/auth root's, the mail homes as Dovecot makes them (0700, 0600).
+x sh -c 'chown -R 0:0 /data/rave /data/auth && find /data/mail -mindepth 1 -type d -exec chmod 0700 {} + && find /data/mail -type f -exec chmod 0600 {} +'
 SINCE=$(date +%s)
 docker restart "$AIO" >/dev/null
 check "restart: healthy again" wait_healthy 180
+check "restart: an older image's root-owned rave/ and auth/ handed to Rave" bash -c "[[ -z \$(docker exec '$AIO' find /data/rave /data/auth ! -user 61000) ]]"
+check "restart: Rave runs as its own user" rave_unprivileged
 check "restart: no new setup code in the log" bash -c "! docker logs --since '$SINCE' '$AIO' 2>&1 | grep -q 'first-run setup'"
 check "restart: the setup page stays closed" setup_closed
 check "restart: anna signs in" login anna anna@example.com "$PW_ANNA"
 check "restart: her mail is there" wait_for 30 has_subject anna INBOX "Hello anna"
 check "restart: carol's password kept" login carol carol@example.com "$PW_CAROL"
+admin_call anna POST /admin/reauth "{\"password\":\"$PW_ANNA\"}" >/dev/null
+check "restart: the export reads mail Dovecot had made private" wait_for 20 export_has anna anna@example.com "Hello anna"
+check "restart: a user added from the console can change their password in the web" bash -c "printf '%s\n' dave-test-password-1 | docker exec -i '$AIO' rave-aio adduser dave@example.com"
+sleep 3
+login dave dave@example.com dave-test-password-1 || true
+api dave -X POST -d '{"current_password":"dave-test-password-1","new_password":"dave-test-password-2"}' "$API/auth/password" >"$TMP/dave-pw.json"
+check "  ... Rave's helper rewrites the list rave-aio wrote" jq -e '.status == "changed"' "$TMP/dave-pw.json"
+check "  ... and it stays Rave's" bash -c "[[ \$(docker exec '$AIO' stat -c '%a %u' /data/auth/passwd) == '600 61000' ]]"
+check "  ... dave's home group-readable from the start" wait_for 20 bash -c "[[ \$(docker exec '$AIO' stat -c '%a' /data/mail/example.com/dave /data/mail/example.com/dave/Maildir | tr '\n' ' ') == '2750 2750 ' ]]"
 
 if [[ -n $FULL ]]; then
   # The full image: its own Tika, without TIKA_URL.
@@ -426,7 +479,7 @@ check "recreate: anna signs in" login anna anna@example.com "$PW_ANNA"
 tika_connected() { [[ $(tika_status anna) == connected ]]; }
 check "recreate: Rave reports Tika connected" wait_for 120 tika_connected
 check "recreate: the old PDF is read by the backfill and found" wait_for 300 finds anna xylofon text.pdf
-check "recreate: mail, users and admin kept" bash -c "$(declare -f api); $(declare -p ACCOUNT TMP API); api anna '$API/auth/accounts' | jq -e '.accounts[0].isAdmin == true' >/dev/null && [[ \$(docker exec '$AIO' rave-aio users | jq '.users | length') == 3 ]]"
+check "recreate: mail, users and admin kept" bash -c "$(declare -f api); $(declare -p ACCOUNT TMP API); api anna '$API/auth/accounts' | jq -e '.accounts[0].isAdmin == true' >/dev/null && [[ \$(docker exec '$AIO' rave-aio users | jq '.users | length') == 4 ]]"
 
 office_capability() { curl -s "$API/health" | jq -e '.capabilities | index("office_preview") != null' >/dev/null; }
 if [[ -n $FULL ]]; then
@@ -481,7 +534,12 @@ if [[ -z $FULL ]]; then
 fi
 hs_up() { x curl -fsS -o /dev/null http://127.0.0.1:8008/_matrix/client/versions; }
 check "chat on: the homeserver answers" wait_for 60 hs_up
-not_outside() { ! x nc -z -w 2 "$(container_ip)" "$1"; }
+check "chat on: the homeserver's admin account was made" bash -c "docker logs '$AIO' 2>&1 | grep -q 'making the homeserver.s admin account'"
+check "chat on: its password is not in the log" bash -c "pw=\$(docker exec '$AIO' cat /data/chat/config/secrets/admin_password); [[ \${#pw} -ge 20 ]] && ! docker logs '$AIO' 2>&1 | grep -qF \"\$pw\""
+admin_login() {
+  x sh -c 'curl -s -o /dev/null -w "%{http_code}" -d "{\"type\":\"m.login.password\",\"identifier\":{\"type\":\"m.id.user\",\"user\":\"_rave_admin\"},\"password\":\"$(cat /data/chat/config/secrets/admin_password)\"}" http://127.0.0.1:8008/_matrix/client/v3/login'
+}
+check "chat on: the admin account signs in with it" bash -c "$(declare -f admin_login x); AIO='$AIO'; [[ \$(admin_login) == 200 ]]"
 # The chat processes: name:uid, from the binaries they run (their command
 # line: /proc/<pid>/exe of another user's process needs CAP_SYS_PTRACE).
 chat_procs() {
@@ -501,7 +559,7 @@ check "chat on: the homeserver and the bridges on 127.0.0.1 only" bash -c "$(dec
 # Inside the container: secrets/ and config/secrets are root-only (700), so a
 # test run as an ordinary user (a CI runner) cannot look into them from outside.
 check "chat on: data in /data/chat" docker exec "$AIO" sh -c "cd /data/chat && [ -d config/secrets ] && [ -s secrets/registration_token ] && [ -s secrets/bridges.json ] && [ -d matrix ] && [ -d bridges/whatsapp ] && [ -d bridges/signal ]"
-check "chat on: secrets and Rave's copy root-only" bash -c "[[ \$(docker exec '$AIO' stat -c '%a %u' /data/chat/config/secrets /data/chat/secrets | tr '\n' ' ') == '700 0 700 0 ' ]]"
+check "chat on: secrets root-only, Rave's copy for group rave" bash -c "[[ \$(docker exec '$AIO' stat -c '%a %u %G' /data/chat/config/secrets /data/chat/secrets | tr '\n' ' ') == '700 0 root 750 0 rave ' ]]"
 check "chat on: a bridge's directory is its own" bash -c "[[ \$(docker exec '$AIO' stat -c '%a %U' /data/chat/bridges/whatsapp) == '700 mautrix-whatsapp' ]]"
 check "chat on: a bridge cannot read Rave's data or another bridge's" bash -c "! docker exec '$AIO' setpriv --reuid=mautrix-whatsapp --regid=mautrix-whatsapp --init-groups ls /data/rave /data/chat/bridges/signal /data/chat/config/secrets >/dev/null 2>&1"
 check "chat on: Rave's wiring (MATRIX_MODE=internal, the homeserver on 127.0.0.1)" bash -c "$(declare -f rave_env x); AIO='$AIO'; e=\$(rave_env); grep -qx MATRIX_MODE=internal <<<\"\$e\" && grep -qx MATRIX_HOMESERVER_URL=http://127.0.0.1:8008 <<<\"\$e\" && grep -qx CHAT_SECRETS_DIR=/data/chat/secrets <<<\"\$e\" && ! grep -q '^RAVE_CHAT=' <<<\"\$e\""
@@ -525,6 +583,13 @@ check "chat on: Rave offers the internal chat with bridges" wait_for 60 internal
 api anna -X POST "$API/chat/connect/internal" >"$TMP/chat-connect.json"
 check "chat on: anna turns chat on (an account on chat.internal)" jq -e '.user_id | test("^@.+:chat\\.internal$")' "$TMP/chat-connect.json"
 CHAT_USER=$(jq -r '.user_id // empty' "$TMP/chat-connect.json")
+# The bridges' double-puppet token acts as Rave's users, not as the
+# homeserver's admin account or its server user.
+dp_whoami() {
+  x sh -c 'curl -s -o /dev/null -w "%{http_code}" -H "Authorization: Bearer $(cat /data/chat/config/secrets/doublepuppet_as_token)" "http://127.0.0.1:8008/_matrix/client/v3/account/whoami?user_id=$1"' sh "$1"
+}
+check "chat on: the double-puppet token acts as anna's chat account" bash -c "$(declare -f dp_whoami x); AIO='$AIO'; [[ \$(dp_whoami '$CHAT_USER') == 200 ]]"
+check "chat on: ... but not as the homeserver's admin or server user" bash -c "$(declare -f dp_whoami x); AIO='$AIO'; [[ \$(dp_whoami '@_rave_admin:chat.internal') =~ ^4 && \$(dp_whoami '@conduit:chat.internal') =~ ^4 ]]"
 chat_connected() { [[ $(chat_state anna | jq -r '.connected') == true ]]; }
 check "chat on: Rave reports her connected" wait_for 60 chat_connected
 # The bridges' provisioning API through Rave: whoami with each one's login
@@ -541,7 +606,7 @@ SECRETS_SUM=$(sha_secrets)
 
 echo "--- A bridge killed inside"
 RESTARTS=$(docker inspect -f '{{.RestartCount}}' "$AIO")
-rave_pid() { x sh -c 'for d in /proc/[0-9]*; do [ "$(readlink $d/exe)" = /app/rav-email-server ] && echo ${d#/proc/}; done; :'; }
+rave_pid() { x sh -c 'for d in /proc/[0-9]*; do [ "$(tr "\0" " " <"$d/cmdline" 2>/dev/null)" = "/app/rav-email-server " ] && echo ${d#/proc/}; done; :'; }
 RAVE_PID_BEFORE=$(rave_pid)
 x sh -c 'for d in /proc/[0-9]*; do [ "$(tr "\0" "\n" <$d/cmdline 2>/dev/null | head -n 1)" = /opt/rave-chat/bin/mautrix-whatsapp ] && kill -9 ${d#/proc/}; done; :' || true
 check "killed bridge: the log says it is started again" wait_for 30 bash -c "docker logs '$AIO' 2>&1 | grep -q 'rave-aio: whatsapp ended (status 137); starting it again'"
@@ -559,10 +624,12 @@ check "chat restart: her chat account is back" wait_for 60 chat_connected
 check "chat restart: the same account" bash -c "$(declare -f api chat_state); $(declare -p ACCOUNT TMP API); [[ \$(chat_state anna | jq -r .user_id) == '$CHAT_USER' ]]"
 check "chat restart: the bridges answer whoami again" wait_for 90 bridges_answer "$RUNNING"
 
+# Docker's default stop timeout (10 s), not the templates' 20 s: status 0
+# means rave-aio ended on its own rather than by SIGKILL (137).
 START=$SECONDS
-docker stop -t 20 "$AIO" >/dev/null
-check "chat on, docker stop: ends with status 0" bash -c "[[ \$(docker inspect -f '{{.State.ExitCode}}' '$AIO') == 0 ]]"
-check "chat on, docker stop: within 15 s" [ $((SECONDS - START)) -le 15 ]
+docker stop "$AIO" >/dev/null
+check "chat on, docker stop (default 10 s): ends with status 0" bash -c "[[ \$(docker inspect -f '{{.State.ExitCode}}' '$AIO') == 0 ]]"
+check "chat on, docker stop: within 9 s" [ $((SECONDS - START)) -le 9 ]
 check "chat on, docker stop: nothing had to be killed" bash -c "! docker logs '$AIO' 2>&1 | grep -q 'did not stop in'"
 
 echo "--- Chat off again"
@@ -583,9 +650,9 @@ check "after the restart: healthy" wait_healthy 180
 check "after the restart: the log says why" bash -c "docker logs '$AIO' 2>&1 | grep -q 'rave-aio: Dovecot exited'"
 check "after the restart: anna signs in" login anna anna@example.com "$PW_ANNA"
 START=$SECONDS
-docker stop -t 20 "$AIO" >/dev/null
-check "docker stop: ends with status 0" bash -c "[[ \$(docker inspect -f '{{.State.ExitCode}}' '$AIO') == 0 ]]"
-check "docker stop: within 12 s" [ $((SECONDS - START)) -le 12 ]
+docker stop "$AIO" >/dev/null
+check "docker stop (default 10 s): ends with status 0" bash -c "[[ \$(docker inspect -f '{{.State.ExitCode}}' '$AIO') == 0 ]]"
+check "docker stop: within 9 s" [ $((SECONDS - START)) -le 9 ]
 check "docker stop: Rave and Dovecot were stopped in turn" bash -c "docker logs '$AIO' 2>&1 | grep -q 'rave-aio: stopping'"
 
 # ================================================================================

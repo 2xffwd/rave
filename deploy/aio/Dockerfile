@@ -15,22 +15,27 @@
 # never drift apart):
 #
 #   docker build -f deploy/aio/Dockerfile \
-#     --build-arg RAVE_IMAGE=ghcr.io/henrikekblad/rave:0.13.1 -t rave-aio .
+#     --build-arg RAVE_IMAGE=ghcr.io/henrikekblad/rave:0.14.0 -t rave-aio .
 #   docker build -f deploy/aio/Dockerfile --build-arg AIO_VARIANT=full \
-#     --build-arg RAVE_IMAGE=ghcr.io/henrikekblad/rave:0.13.1 -t rave-aio:full .
+#     --build-arg RAVE_IMAGE=ghcr.io/henrikekblad/rave:0.14.0 -t rave-aio:full .
 #
-# RAVE_IMAGE is a published (or locally built) Rave image: only its binary
-# and web app are taken, so nothing of Rave is compiled here. DOVECOT_IMAGE,
-# TIKA_IMAGE and GOTENBERG_IMAGE are the stack's pins
-# (deploy/stack/docker-compose.yml, compose.office.yml); the chat binaries
-# are deploy/lxc/rave-admin's (CHAT_PINS, which deploy/lxc/test.sh checks
-# against the stack's images). test.sh and CI check the pins agree.
+# RAVE_IMAGE (required, no default: never whatever latest is) is a published
+# (or locally built) Rave image: only its binary and web app are taken, so
+# nothing of Rave is compiled here. The release workflow (aio.yml) passes the
+# release's own tag. DOVECOT_IMAGE, TIKA_IMAGE and GOTENBERG_IMAGE are the
+# stack's pins (deploy/stack/docker-compose.yml, compose.office.yml), each
+# with the digest of that tag's multi-arch image, so a moved tag cannot
+# change what is built (to update one: the new tag and the digest of
+# `docker buildx imagetools inspect <image:tag>`); the chat binaries are
+# deploy/lxc/rave-admin's (CHAT_PINS, which deploy/lxc/test.sh checks against
+# the stack's images). test.sh and CI check the tags agree with the stack's
+# and that the digests are there.
 # =============================================================================
 
-ARG RAVE_IMAGE=ghcr.io/henrikekblad/rave:latest
-ARG DOVECOT_IMAGE=dovecot/dovecot:2.4.5-root
-ARG TIKA_IMAGE=apache/tika:3.4.0.0
-ARG GOTENBERG_IMAGE=gotenberg/gotenberg:9.12.0-libreoffice
+ARG RAVE_IMAGE
+ARG DOVECOT_IMAGE=dovecot/dovecot:2.4.5-root@sha256:29d872466817e9f1bc5b4bb9a9702d16c4c56a42c934cfa32393b86ac4dbc2c2
+ARG TIKA_IMAGE=apache/tika:3.4.0.0@sha256:9f3e5bb9da4229a971a4839416b3204499f20668ee834fa741a6a7504bbea7bf
+ARG GOTENBERG_IMAGE=gotenberg/gotenberg:9.12.0-libreoffice@sha256:b0f364e7dbb06901a48d3663dbd332d0f87d7cdfb45c024a01bba5bb771fdb62
 ARG AIO_VARIANT=default
 
 FROM ${RAVE_IMAGE} AS rave
@@ -128,8 +133,9 @@ RUN mkdir -p /usr/local/lib/rave-aio \
     && mkdir -p /opt/tika/extras \
     && bash /opt/gotenberg/capture-version.sh /opt/gotenberg/versions libreoffice-api /usr/lib/libreoffice/program/soffice.bin --version \
     && bash /opt/gotenberg/capture-version.sh /opt/gotenberg/versions lok /usr/bin/lok --version \
-    && { echo "tika ${TIKA_IMAGE##*:}"; \
-         echo "gotenberg ${GOTENBERG_IMAGE##*:}"; \
+    && tika=${TIKA_IMAGE%@*} && gotenberg=${GOTENBERG_IMAGE%@*} \
+    && { echo "tika ${tika##*:}"; \
+         echo "gotenberg ${gotenberg##*:}"; \
          echo "libreoffice $(cat /opt/gotenberg/versions/libreoffice-api)"; \
          echo "java $(java -version 2>&1 | head -n 1)"; } >/usr/local/lib/rave-aio/versions \
     && cat /usr/local/lib/rave-aio/versions
@@ -161,8 +167,10 @@ COPY --from=ffmpeg /opt/ffmpeg /opt/ffmpeg
 COPY --from=rave /app /app
 
 # The stack's Dovecot configuration and start script, and its chat scripts,
-# unchanged.
+# unchanged; dovecot-aio.conf, included at the end of dovecot.conf, binds
+# everything but IMAPS to 127.0.0.1.
 COPY deploy/stack/dovecot/dovecot.conf /etc/dovecot/dovecot.conf
+COPY deploy/aio/dovecot-aio.conf /etc/dovecot/aio.conf
 COPY deploy/stack/dovecot/start.sh /usr/local/lib/rave-aio/dovecot-start.sh
 COPY deploy/stack/chat/init.sh deploy/stack/chat/bridge-start.sh /usr/local/lib/rave-aio/chat/
 COPY deploy/aio/rave-aio /usr/local/bin/rave-aio
@@ -172,11 +180,12 @@ COPY deploy/aio/rave-aio /usr/local/bin/rave-aio
 # image's own certificate is the same in every copy of the image, so it is
 # never used (rave-aio makes one per install on the first start).
 #
-# The homeserver, each bridge, Tika and Gotenberg run as users of their own,
-# with fixed ids so that the files in /data/chat keep their owners from one
-# image to the next: none of them can read Rave's keys, the mail or another
-# bridge's sign-ins.
+# Rave, the homeserver, each bridge, Tika and Gotenberg run as users of their
+# own, with fixed ids so that the files in /data keep their owners from one
+# image to the next: none of the others can read Rave's keys, the mail or
+# another bridge's sign-ins.
 RUN chmod 0755 /usr/local/bin/rave-aio \
+    && printf '\n# The all-in-one image: 127.0.0.1 only, but for IMAPS.\n!include /etc/dovecot/aio.conf\n' >>/etc/dovecot/dovecot.conf \
     && rm -rf /etc/dovecot/auth /etc/dovecot/ssl \
     && ln -s /data/auth /etc/dovecot/auth \
     && ln -s /data/ssl /etc/dovecot/ssl \
@@ -185,6 +194,7 @@ RUN chmod 0755 /usr/local/bin/rave-aio \
     && ln -s /opt/rave-chat/bin/yq /usr/local/bin/yq \
     && add_user() { groupadd --system --gid "$2" "$1" \
          && useradd --system --uid "$2" --gid "$2" --home-dir /nonexistent --no-create-home --shell /usr/sbin/nologin "$1"; } \
+    && add_user rave 61000 \
     && add_user rave-tika 61010 \
     && add_user gotenberg 61011 \
     && add_user continuwuity 61100 \
@@ -232,7 +242,7 @@ ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/dovecot/b
 # 3001: the web app (plain http; HTTPS from a reverse proxy).
 # 993: IMAPS for other mail apps, only when published. Plain IMAP (143),
 # LMTP, ManageSieve, the doveadm API, the homeserver, the bridges, Tika and
-# Gotenberg stay inside the container, most on 127.0.0.1 only.
+# Gotenberg listen on 127.0.0.1 only.
 EXPOSE 3001 993
 
 # Rave's /api/health, and Dovecot's IMAP port when it is built in.

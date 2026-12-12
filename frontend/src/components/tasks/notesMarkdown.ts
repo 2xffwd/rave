@@ -7,7 +7,7 @@ import { MarkdownManager } from "@tiptap/markdown";
 import { Slice, type Node as PMNode, type Schema } from "@tiptap/pm/model";
 import type { EditorView } from "@tiptap/pm/view";
 import { Marked, type marked } from "marked";
-import { isSafeHref } from "./boardUtils";
+import { checklistBoxes, isSafeHref } from "./boardUtils";
 
 /*
  * A task's notes are Markdown text (iCalendar DESCRIPTION, Google Tasks notes,
@@ -102,9 +102,39 @@ function stripUnsafeLinks(node: JSONContent): JSONContent {
   return out;
 }
 
+/**
+ * Inline content where blocks belong, put in paragraphs: an image on a line of
+ * its own reads as its alt text straight in the document (notes have no
+ * images), which the editor would refuse on the next change.
+ */
+function wrapInline(node: JSONContent, schema: Schema): JSONContent {
+  if (!node.content) return node;
+  const type = schema.nodes[node.type ?? ""];
+  let content = node.content.map((c) => wrapInline(c, schema));
+  if (type && !type.inlineContent) {
+    const out: JSONContent[] = [];
+    let run: JSONContent[] | null = null;
+    for (const c of content) {
+      if (schema.nodes[c.type ?? ""]?.isInline) {
+        if (!run) {
+          run = [];
+          out.push({ type: "paragraph", content: run });
+        }
+        run.push(c);
+      } else {
+        run = null;
+        out.push(c);
+      }
+    }
+    content = out;
+  }
+  return { ...node, content };
+}
+
 /** Notes as editor content: Markdown, with HTML as text and only safe links. */
 export function parseNotes(text: string): JSONContent {
-  const doc = stripUnsafeLinks(setup().manager.parse(text.replace(/\r\n?/g, "\n")));
+  const s = setup();
+  const doc = wrapInline(stripUnsafeLinks(s.manager.parse(text.replace(/\r\n?/g, "\n"))), s.schema);
   if (!doc.content?.length) doc.content = [{ type: "paragraph" }];
   return doc;
 }
@@ -156,6 +186,34 @@ function bareLinks(md: string): string {
   return md.replace(/\[([^\]\n]+)\]\(([^()\s]+)\)/g, (all, text: string, href: string) =>
     text === href || href === `mailto:${text}` || href === `http://${text}` ? text : all,
   );
+}
+
+/**
+ * The notes `text` with its checklist boxes ticked as in `doc` (the content
+ * read from that text, with boxes ticked or unticked since): only the marks
+ * between the brackets change, so what the editor cannot hold (tables,
+ * images, the way lists and spacing were written) stays as it was. Null when
+ * the text's items do not match the content's one for one, or the result
+ * would not read back as `doc`: then the content is written out instead.
+ */
+export function tickNotes(text: string, doc: JSONContent): string | null {
+  const wanted: boolean[] = [];
+  const walk = (n: JSONContent) => {
+    if (n.type === "taskItem") wanted.push(!!n.attrs?.checked);
+    n.content?.forEach(walk);
+  };
+  walk(doc);
+  const boxes = checklistBoxes(text);
+  if (boxes.length === 0 || boxes.length !== wanted.length) return null;
+  let out = "";
+  let from = 0;
+  boxes.forEach((box, i) => {
+    if (box.checked === wanted[i]) return;
+    out += text.slice(from, box.at) + (wanted[i] ? "x" : " ");
+    from = box.at + 1;
+  });
+  out += text.slice(from);
+  return sameContent(setup(), parseNotes(out), doc) ? out : null;
 }
 
 /**

@@ -113,14 +113,20 @@ one image, use the default image with Tika and Gotenberg beside it, as above.
 
 | Path | What | Owner |
 |---|---|---|
-| `/data/rave` | Rave's `DATA_DIR`: settings, caches, search indexes, `server.sqlite`, and the keys that decrypt connected accounts | root, mode 0700 |
-| `/data/mail` | The mailboxes, Maildir++ per user (`mail/<domain>/<name>/Maildir`) | `MAIL_UID:MAIL_GID` |
-| `/data/auth` | Dovecot's user list (`passwd`, ARGON2ID hashes) and the doveadm API key | root, mode 0700 |
+| `/data/rave` | Rave's `DATA_DIR`: settings, caches, search indexes, `server.sqlite`, and the keys that decrypt connected accounts | `rave` (61000), mode 0700 |
+| `/data/mail` | The mailboxes, Maildir++ per user (`mail/<domain>/<name>/Maildir`) | `MAIL_UID:MAIL_GID`, group-readable (Rave reads the mail for an export as a member of `MAIL_GID`) |
+| `/data/auth` | Dovecot's user list (`passwd`, ARGON2ID hashes) and the doveadm API key | `rave` (61000), mode 0700 |
 | `/data/ssl` | The IMAPS certificate, `tls.crt` and `tls.key`, made per install on the first start | root |
-| `/data/chat` | The chat, once it has been on: `config/` (the homeserver's configuration, the bridges' registrations, and in `config/secrets/` every token and the homeserver's admin password), `secrets/` (what Rave reads), `matrix/` (the homeserver's database), `bridges/<bridge>/` (each bridge's `config.yaml` and its database with the network sign-ins) | root; `matrix/` the `continuwuity` user, each `bridges/<bridge>/` its `mautrix-<bridge>` user (ids 61100–61110) |
+| `/data/chat` | The chat, once it has been on: `config/` (the homeserver's configuration, the bridges' registrations, and in `config/secrets/` every token and the homeserver's admin password), `secrets/` (what Rave reads), `matrix/` (the homeserver's database), `bridges/<bridge>/` (each bridge's `config.yaml` and its database with the network sign-ins) | root; `secrets/` group `rave`; `matrix/` the `continuwuity` user, each `bridges/<bridge>/` its `mautrix-<bridge>` user (ids 61100–61110) |
 
 Back the whole folder up together, and keep the backup as private as the mail. With the built-in
 mail server off only `/data/rave` is made.
+
+Rave runs as the user `rave` (61000) without capabilities, not as root; only the start-up, the
+supervisor and Dovecot's master process are root. Older images ran Rave as root:
+on the first start of a newer one, what in `/data/rave` and `/data/auth` is still root's is handed
+to `rave`, and the existing mail homes become group-readable. A restore from a backup gets the
+same treatment at the next start.
 
 ## Settings
 
@@ -239,9 +245,12 @@ container's log with `[whatsapp]`, `[matrix]`, ... in front.
 | 3001 | The web app, plain http. Put an HTTPS reverse proxy in front for use outside the LAN |
 | 993 | IMAPS for other mail apps, only if you publish it. The certificate is self-signed until you put your own `tls.crt` (full chain) and `tls.key` in `/data/ssl` and restart |
 
-Plain IMAP (143), LMTP (24), ManageSieve (4190) and the doveadm API (8080) are for Rave inside
-the container. Never publish 143: it accepts passwords in the clear. The homeserver (8008), the
-bridges (29317–29341), Tika (9998) and Gotenberg (3000) listen on `127.0.0.1` only.
+Everything else listens on `127.0.0.1` inside the container only, so it stays private with host or
+macvlan networking (TrueNAS host, an Unraid `br0` address) and from other containers on the same
+Docker network too: plain IMAP (143), LMTP (24), ManageSieve (4190) and the doveadm API (8080),
+which are for Rave, the homeserver (8008), the bridges (29317–29341), Tika (9998) and Gotenberg
+(3000). IMAPS (993) listens on every address, so with host networking it is reachable without
+being published.
 
 ## Users without a shell
 
@@ -266,9 +275,9 @@ unchanged) and waits for its IMAP port, starts Tika and Gotenberg (`full`) and t
 then Rave. All of them log to the container's output. If Rave or Dovecot ends, `rave-aio` stops
 the rest and the container exits, so the restart policy (`unless-stopped` in the templates)
 starts it again. The homeserver, the bridges, Tika and Gotenberg are started again by `rave-aio`
-when they end, without touching Rave. `docker stop` stops Rave (6 s at most), then the chat and
-the converters together (6 s), then Dovecot (3 s), and exits with status 0: within the 20 s the
-templates give (`--stop-timeout 20`, `stop_grace_period: 20s`). The healthcheck asks Rave's
+when they end, without touching Rave. `docker stop` stops Rave, the chat and the converters
+together (6 s at most), then Dovecot (2 s), and exits with status 0: within Docker's default 10 s,
+and well within the 20 s the templates give (`--stop-timeout 20`, `stop_grace_period: 20s`). The healthcheck asks Rave's
 `/api/health` and, with the built-in mail server, Dovecot's IMAP port. `rave-aio versions` lists
 what is in the image.
 
@@ -290,16 +299,18 @@ labels `se.sensnology.rave.version`, `se.sensnology.rave.dovecot-version` and
 From the repository root:
 
 ```bash
-docker build -f deploy/aio/Dockerfile --build-arg RAVE_IMAGE=ghcr.io/henrikekblad/rave:0.13.1 -t rave-aio .
+docker build -f deploy/aio/Dockerfile --build-arg RAVE_IMAGE=ghcr.io/henrikekblad/rave:0.14.0 -t rave-aio .
 docker build -f deploy/aio/Dockerfile --build-arg AIO_VARIANT=full \
-  --build-arg RAVE_IMAGE=ghcr.io/henrikekblad/rave:0.13.1 -t rave-aio:full .
+  --build-arg RAVE_IMAGE=ghcr.io/henrikekblad/rave:0.14.0 -t rave-aio:full .
 deploy/aio/test.sh                                     # builds Rave from this checkout first
-RAVE_TEST_IMAGE=ghcr.io/henrikekblad/rave:0.13.1 deploy/aio/test.sh
+RAVE_TEST_IMAGE=ghcr.io/henrikekblad/rave:0.14.0 deploy/aio/test.sh
 RAVE_AIO_TEST_IMAGE=rave-aio:full deploy/aio/test.sh   # an AIO image as it is
 ```
 
 `AIO_BRIDGES` (a build argument, space-separated) chooses the default image's bridges. Building
-takes a few minutes: ffmpeg is compiled from Debian's source.
+takes a few minutes: ffmpeg is compiled from Debian's source. `RAVE_IMAGE` has no default (the
+release workflow passes the release's tag); Dovecot, Tika and Gotenberg are pinned as
+`tag@sha256:digest`, the tag the stack's.
 
 `test.sh` runs the image as Unraid does (one bind-mounted folder, empty fields as `VAR=""`), with a
 fake mail provider and, for the default image, a stock `apache/tika`: a fresh start and the

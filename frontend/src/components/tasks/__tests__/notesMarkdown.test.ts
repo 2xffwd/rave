@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { Editor } from "@tiptap/react";
 import { checklist } from "../boardUtils";
-import { isSafeHref, isTickOnly, notesBaseExtensions, notesToMarkdown, NotesText, parseNotes, pasteNotesText } from "../notesMarkdown";
+import { isSafeHref, isTickOnly, notesBaseExtensions, notesToMarkdown, NotesText, parseNotes, pasteNotesText, tickNotes } from "../notesMarkdown";
 
 let editors: Editor[] = [];
 
@@ -96,6 +96,43 @@ describe("task notes as Markdown", () => {
     const typed = editor.state.doc;
     editor.commands.insertContentAt(1, "Before ");
     expect(isTickOnly(typed, editor.state.doc)).toBe(false);
+  });
+
+  it("ticks a box in the text itself, keeping what the editor cannot hold (tables, images)", () => {
+    const note =
+      "Trip\r\n\n| Day | Where |\n|-----|-------|\n| 1   | Oslo  |\n\n![map](https://example.com/map.png)\n\n" +
+      "* [ ] tent\n*   [X] stove\n    - [ ] gas\n\n```\n- [ ] not an item\n```\n";
+    const editor = editorWith(note);
+    const boxes: number[] = [];
+    editor.state.doc.descendants((n, p) => {
+      if (n.type.name === "taskItem") boxes.push(p);
+    });
+    expect(boxes).toHaveLength(3);
+    const tick = (i: number, checked: boolean) =>
+      editor.view.dispatch(editor.state.tr.setNodeMarkup(boxes[i], undefined, { ...editor.state.doc.nodeAt(boxes[i])!.attrs, checked }));
+
+    tick(0, true);
+    // Written out, the table and the image would not come back as they were.
+    expect(notesToMarkdown(editor.getJSON())).not.toContain("|-----|");
+    const ticked = tickNotes(note, editor.getJSON());
+    expect(ticked).toBe(note.replace("* [ ] tent", "* [x] tent"));
+
+    tick(1, false);
+    tick(2, true);
+    expect(tickNotes(ticked!, editor.getJSON())).toBe(
+      note.replace("* [ ] tent", "* [x] tent").replace("*   [X] stove", "*   [ ] stove").replace("    - [ ] gas", "    - [x] gas"),
+    );
+    expect(checklist(tickNotes(ticked!, editor.getJSON())!)).toEqual({ done: 2, total: 3 });
+  });
+
+  it("writes the content out when the text's boxes do not match the editor's", () => {
+    const editor = editorWith("- [ ] one\n- [ ] two");
+    editor.view.dispatch(editor.state.tr.setNodeMarkup(1, undefined, { checked: true }));
+    // Another text than the one the content was read from: no match, so null.
+    expect(tickNotes("- [ ] one", editor.getJSON())).toBeNull();
+    expect(tickNotes("no list here", editor.getJSON())).toBeNull();
+    // Same count, other items: the result would not read back as the content.
+    expect(tickNotes("- [ ] uno\n- [ ] dos", editor.getJSON())).toBeNull();
   });
 
   it("counts checklists the way they are read", () => {

@@ -856,12 +856,16 @@ then `docker compose up -d`. Four services start:
   writes what Rave reads into the `chat-secrets` volume, mounted read-only in Rave at
   `/chat-secrets`: `registration_token` (Rave creates each user's Matrix account with it) and
   `bridges.json` (each bridge's provisioning URL and shared secret, bot and ghost user IDs).
+- `matrix-admin` (one-shot, no network, no log): on a new database it creates the admin account
+  `@_rave_admin:chat.internal` before the homeserver's first start, so no Rave user becomes the
+  server's admin (its password is in `chat-config`, `secrets/admin_password`), and stops. It has no
+  log because Continuwuity prints the password it is given. On every later start it only starts
+  and stops on an empty database in memory.
 - `matrix`: the homeserver, server name `chat.internal`, **not federated**, no published port.
   Rave and the bridges reach it at `http://matrix:8008` on the `chat` network, which has no way
-  out. The bridges are registered at its start (`admin_execute`), and on the very first start an
-  admin account `@_rave_admin:chat.internal` is created, so no Rave user becomes the server's
-  admin (its password is in `chat-config`, `secrets/admin_password`). One more appservice,
-  `doublepuppet` (no URL, a non-exclusive namespace over all `chat.internal` users), gives the
+  out. The bridges are registered at its start (`admin_execute`). One more appservice,
+  `doublepuppet` (no URL, a non-exclusive namespace over Rave's `chat.internal` users: not
+  `@_rave_admin` or the server's own `@conduit`), gives the
   bridges a token to send as the user themselves (double puppeting): what someone writes on their
   phone shows as their own message, not as a message from their phone number. Only the bridges
   get its token.

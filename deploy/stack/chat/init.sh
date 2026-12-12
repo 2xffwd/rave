@@ -22,6 +22,8 @@
 #   CHAT_HS_URL        http://matrix:8008 (where the bridges reach it)
 #   CHAT_BRIDGE_HOST   empty: each bridge at its service, mautrix-<id>
 #   CHAT_BRIDGE_LISTEN 0.0.0.0 (the bridges' address)
+#   CHAT_HS_NOOP_DATABASE /noop/db (continuwuity-admin.toml's database when
+#                      there is no admin account to make: see below)
 set -eu
 umask 077
 
@@ -30,6 +32,7 @@ OUT=${CHAT_SECRETS_OUT:-/chat-secrets}
 HS_DATA=${CHAT_HS_DATA:-/hs-data}
 HS_DATABASE=${CHAT_HS_DATABASE:-/var/lib/continuwuity}
 HS_LISTEN=${CHAT_HS_LISTEN:-0.0.0.0}
+HS_NOOP_DATABASE=${CHAT_HS_NOOP_DATABASE:-/noop/db}
 HS_URL=${CHAT_HS_URL:-http://matrix:8008}
 BRIDGE_HOST=${CHAT_BRIDGE_HOST:-}
 BRIDGE_LISTEN=${CHAT_BRIDGE_LISTEN:-0.0.0.0}
@@ -94,11 +97,20 @@ registration_token=$(secret registration_token)
 admin_password=$(secret admin_password)
 
 # Double puppeting: one more appservice, without a URL (the homeserver sends
-# it nothing), whose token may act as any user of this server. The bridges
-# use it to send what someone writes on their phone as that person's own
-# Matrix account instead of as their ghost (mautrix "automatic double
-# puppeting", double_puppet.secrets). Not exclusive: users still register
-# normally. Only the bridges get the token (bridge.env).
+# it nothing), whose token may act as Rave's users. The bridges use it to
+# send what someone writes on their phone as that person's own Matrix
+# account instead of as their ghost (mautrix "automatic double puppeting",
+# double_puppet.secrets). Not exclusive: users still register normally. Only
+# the bridges get the token (bridge.env).
+#
+# Only the local parts Rave gives its users (backend/src/matrix/internal.rs:
+# they start with a-z or 0-9), and not the homeserver's own: neither the
+# admin account (_rave_admin, starting with _) nor the server's user
+# (@conduit), which runs the admin room. The regex crate has no lookahead,
+# so "not conduit" is spelt out: anything starting with a, b, d-z or 0-9,
+# or c, co, ... condui alone or followed by another letter than conduit's
+# next, or conduit with more after it.
+dp_users='([abd-z0-9][^:]*|c(o(n(d(u(i(t[^:]+|[^t:][^:]*)?|[^i:][^:]*)?|[^u:][^:]*)?|[^d:][^:]*)?|[^n:][^:]*)?|[^o:][^:]*)?)'
 dp_as_token=$(secret doublepuppet_as_token)
 dp_hs_token=$(secret doublepuppet_hs_token)
 dp_sender=$(secret doublepuppet_sender | tr 'A-Z' 'a-z')
@@ -112,7 +124,7 @@ sender_localpart: $dp_sender
 rate_limited: false
 namespaces:
   users:
-  - regex: '^@.*:${esc_domain}\$'
+  - regex: '^@${dp_users}:${esc_domain}\$'
     exclusive: false
   aliases: []
   rooms: []
@@ -210,29 +222,14 @@ done <<EOF
 $BRIDGES
 EOF
 
-# A new database: create the admin account first. Until a first account
-# exists Continuwuity accepts only a one-time token from its log, not
-# registration_token. Only on the first start: creating it again fails
-# ("Username is not available"), and a failing startup command stops the
-# server. This config is only written again by the next run of this script,
-# and in the stack a plain restart (a reboot, `docker compose restart`,
-# Docker's restart policy) starts the homeserver without it. So while the
-# config still carries this first-start command, a failing startup command
-# is only logged: a restart with this config then finds the admin there and
-# starts. The next run of this script leaves the command out and turns the
-# check on again.
-errors_ignore=false
-if [ -z "$(ls -A "$HS_DATA" 2>/dev/null)" ]; then
-  admin_cmds="$admin_cmds\"users create-user $ADMIN_LOCALPART $admin_password\",
-"
-  errors_ignore=true
-fi
-
-put "$CFG/continuwuity.toml" <<EOF
+# hs_config <database_path> <admin_execute lines>: the homeserver's
+# configuration.
+hs_config() {
+  cat <<EOF
 # Written by chat/init.sh on every start; changes here are lost.
 [global]
 server_name = "$SERVER_NAME"
-database_path = "$HS_DATABASE"
+database_path = "$1"
 address = ["$HS_LISTEN"]
 port = 8008
 # Internal only: Rave and the bridges, no federation, no public port.
@@ -243,9 +240,31 @@ allow_registration = true
 registration_token = "$registration_token"
 new_user_displayname_suffix = ""
 admin_execute = [
-$admin_cmds]
-admin_execute_errors_ignore = $errors_ignore
+$2]
+admin_execute_errors_ignore = false
 EOF
+}
+
+hs_config "$HS_DATABASE" "$admin_cmds" | put "$CFG/continuwuity.toml"
+
+# The admin account, made on a new database before the homeserver's first
+# start: until a first account exists Continuwuity accepts only a one-time
+# token from its log, not registration_token, and the first account becomes
+# the server's admin. continuwuity-admin.toml makes it and stops the server.
+# It is a run of its own, as Continuwuity prints the password it is given
+# (also on a password reset), so that its output can be kept out of the
+# logs: the stack's matrix-admin service has no log, the AIO and the LXC
+# install drop the lines with the password. On a database that has started
+# before it only stops, on an empty database of its own (the stack runs it
+# on every start; the others only when it makes the account).
+if [ -z "$(ls -A "$HS_DATA" 2>/dev/null)" ]; then
+  hs_config "$HS_DATABASE" "\"users create-user $ADMIN_LOCALPART $admin_password\",
+\"server shutdown\",
+" | put "$CFG/continuwuity-admin.toml"
+else
+  hs_config "$HS_NOOP_DATABASE" "\"server shutdown\",
+" | put "$CFG/continuwuity-admin.toml"
+fi
 
 put "$OUT/registration_token" <<EOF
 $registration_token

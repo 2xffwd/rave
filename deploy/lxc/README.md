@@ -168,7 +168,10 @@ rave-admin update          # the latest release
 rave-admin update 0.6.1    # a given one
 ```
 
-It downloads `rave_<version>_linux_<arch>.tar.gz` and `SHA256SUMS` from the GitHub release,
+First it replaces itself with the `rave-admin` of that release (fetched over HTTPS from the
+release's tag on GitHub; there is no checksum for it: it is only checked to be the script and to
+parse, and a failed download keeps the one installed), so the update brings its own steps. It
+downloads `rave_<version>_linux_<arch>.tar.gz` and `SHA256SUMS` from the GitHub release,
 refuses the tarball unless its SHA-256 matches, unpacks it into `/opt/rave/<version>` and
 checks that the server runs on this system. Then it stops Rave, copies its SQLite databases
 with SQLite's backup API to `/var/backups/rave/pre-update-<time>-<old>-to-<new>/`, points

@@ -203,6 +203,34 @@ services:
     pids_limit: 32
     network_mode: none
 
+  # The stack's matrix-admin: on a new database the homeserver's admin
+  # account, made in a run without a log (Continuwuity prints the password
+  # it is given); otherwise a start and stop on an empty database in memory.
+  matrix-admin:
+    <<: *hardening
+    image: ${MATRIX_IMAGE:-forgejo.ellis.link/continuwuation/continuwuity:v26.11.1}
+    restart: "no"
+    depends_on:
+      chat-init:
+        condition: service_completed_successfully
+    environment:
+      CONTINUWUITY_CONFIG: /chat-config/continuwuity-admin.toml
+    volumes:
+      - ${DEMO_STATE:-./state}/live/chat-config:/chat-config:ro
+      - ${DEMO_STATE:-./state}/live/matrix:/var/lib/continuwuity
+    read_only: true
+    cap_drop:
+      - ALL
+    tmpfs:
+      - /tmp:size=16m
+      - /noop:size=64m
+    mem_limit: ${MATRIX_MEMORY:-256m}
+    memswap_limit: ${MATRIX_MEMORY:-256m}
+    pids_limit: 512
+    network_mode: none
+    logging:
+      driver: none
+
   # Continuwuity, the stack's chat server, kept small: not federated (and on
   # an internal network, so it could not reach another server anyway), no
   # URL previews, no presence, small caches. Only Rave reaches it, at
@@ -212,6 +240,8 @@ services:
     image: ${MATRIX_IMAGE:-forgejo.ellis.link/continuwuation/continuwuity:v26.11.1}
     depends_on:
       chat-init:
+        condition: service_completed_successfully
+      matrix-admin:
         condition: service_completed_successfully
     environment:
       CONTINUWUITY_CONFIG: /chat-config/continuwuity.toml

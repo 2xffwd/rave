@@ -257,6 +257,29 @@ services:
       - matrix-data:/hs-data:ro
     network_mode: none
 
+  matrix-admin:
+    # On a new database: makes the homeserver's admin account (@_rave_admin,
+    # so that no Rave user gets that role) and stops, before the homeserver's
+    # first start. Without a log, as Continuwuity prints the password it is
+    # given. On every later start it only starts and stops on an empty
+    # database in memory (chat/init.sh writes its config either way).
+    image: ${MATRIX_IMAGE:-forgejo.ellis.link/continuwuation/continuwuity:v26.11.1}
+    profiles: ["chat"]
+    restart: "no"
+    depends_on:
+      chat-init:
+        condition: service_completed_successfully
+    environment:
+      CONTINUWUITY_CONFIG: /chat-config/continuwuity-admin.toml
+    volumes:
+      - chat-config:/chat-config:ro
+      - matrix-data:/var/lib/continuwuity
+    tmpfs:
+      - /noop
+    network_mode: none
+    logging:
+      driver: none
+
   matrix:
     # Continuwuity: a small Matrix homeserver. Not federated and no published
     # port: only Rave and the bridges reach it, at http://matrix:8008.
@@ -265,6 +288,8 @@ services:
     restart: unless-stopped
     depends_on:
       chat-init:
+        condition: service_completed_successfully
+      matrix-admin:
         condition: service_completed_successfully
     environment:
       CONTINUWUITY_CONFIG: /chat-config/continuwuity.toml

@@ -543,9 +543,10 @@ administrators are in the [stack guide](../deploy/stack/README.md#chat-beta).
 - **Removing an account** in Settings → Chat signs the bridge out of that network. Unlink the
   device on the phone too if you want to be sure (WhatsApp, Signal: Linked devices).
 - **The bridges' double-puppeting token** (what lets your phone's messages show as yours) can act
-  as any user of the internal homeserver. That is how mautrix bridges work, but it means a
+  as any Rave user's account on the internal homeserver (not as its admin account or the server's
+  own user, which run the admin room). That is how mautrix bridges work, but it means a
   compromised bridge could read and write as every user's internal chat account: every bridge's
-  configuration holds the token, so each bridge is trusted with the whole homeserver. Keep the
+  configuration holds the token, so each bridge is trusted with every user's chat. Keep the
   bridges at the versions a Rave release pins and turn off the ones nobody uses.
 - **Bridge administrators** (`CHAT_BRIDGE_ADMINS`) can run the bridges' admin commands, which
   affect other users' chats and sign-ins on that bridge, not only `delete-portal`.
