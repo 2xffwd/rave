@@ -19,7 +19,8 @@
 #   mail fetched from the fake provider and delivered over LMTP with the
 #   provider's read state; a password change in the web, then IMAPS on the
 #   published port with the new password and not the old; only 3001 and 993
-#   published; a mail with a PDF whose text is not searchable without Tika.
+#   published, and Dovecot's other ports (143, 24, 4190, 8080) not reachable
+#   from the Docker network; a mail with a PDF whose text is not searchable without Tika.
 # Phase 2, restart and recreate: `docker restart` keeps users, mail and the
 #   closed setup page, prints no new setup code; recreating the container
 #   with TIKA_URL pointing at a stock apache/tika (as a changed form field
@@ -386,6 +387,11 @@ api anna -X POST -d "$(jq -nc --arg c "$PW_ANNA" --arg n "$PW_ANNA2" '{current_p
 check "web password change: changed and verified over IMAP" jq -e '.status == "changed" and .verified == true' "$TMP/anna-pw.json"
 check "IMAPS on the published port: the new password" imaps_login anna@example.com "$PW_ANNA2"
 check "IMAPS: the old password is refused" refused imaps_login anna@example.com "$PW_ANNA"
+# From another container on the same network (as with host or macvlan
+# networking from the LAN): IMAPS answers, the rest is on 127.0.0.1 only.
+not_outside() { ! x nc -z -w 2 "$(container_ip)" "$1"; }
+check "Dovecot: plain IMAP, LMTP, ManageSieve and the doveadm API on 127.0.0.1 only" bash -c "$(declare -f container_ip not_outside x); AIO='$AIO'; not_outside 143 && not_outside 24 && not_outside 4190 && not_outside 8080"
+check "Dovecot: IMAPS on every address" bash -c "docker exec '$P-provider' nc -z -w 2 '$(container_ip)' 993"
 check "only 3001 and 993 are published" bash -c "[[ \$(docker port '$AIO' | cut -d' ' -f1 | sort -u | tr '\n' ' ') == '3001/tcp 993/tcp ' ]]"
 PW_ANNA=$PW_ANNA2
 login anna anna@example.com "$PW_ANNA" || true
@@ -481,7 +487,6 @@ if [[ -z $FULL ]]; then
 fi
 hs_up() { x curl -fsS -o /dev/null http://127.0.0.1:8008/_matrix/client/versions; }
 check "chat on: the homeserver answers" wait_for 60 hs_up
-not_outside() { ! x nc -z -w 2 "$(container_ip)" "$1"; }
 # The chat processes: name:uid, from the binaries they run (their command
 # line: /proc/<pid>/exe of another user's process needs CAP_SYS_PTRACE).
 chat_procs() {

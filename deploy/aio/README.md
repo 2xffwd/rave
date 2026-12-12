@@ -239,9 +239,12 @@ container's log with `[whatsapp]`, `[matrix]`, ... in front.
 | 3001 | The web app, plain http. Put an HTTPS reverse proxy in front for use outside the LAN |
 | 993 | IMAPS for other mail apps, only if you publish it. The certificate is self-signed until you put your own `tls.crt` (full chain) and `tls.key` in `/data/ssl` and restart |
 
-Plain IMAP (143), LMTP (24), ManageSieve (4190) and the doveadm API (8080) are for Rave inside
-the container. Never publish 143: it accepts passwords in the clear. The homeserver (8008), the
-bridges (29317–29341), Tika (9998) and Gotenberg (3000) listen on `127.0.0.1` only.
+Everything else listens on `127.0.0.1` inside the container only, so it stays private with host or
+macvlan networking (TrueNAS host, an Unraid `br0` address) and from other containers on the same
+Docker network too: plain IMAP (143), LMTP (24), ManageSieve (4190) and the doveadm API (8080),
+which are for Rave, the homeserver (8008), the bridges (29317–29341), Tika (9998) and Gotenberg
+(3000). IMAPS (993) listens on every address, so with host networking it is reachable without
+being published.
 
 ## Users without a shell
 

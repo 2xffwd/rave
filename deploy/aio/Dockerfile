@@ -161,8 +161,10 @@ COPY --from=ffmpeg /opt/ffmpeg /opt/ffmpeg
 COPY --from=rave /app /app
 
 # The stack's Dovecot configuration and start script, and its chat scripts,
-# unchanged.
+# unchanged; dovecot-aio.conf, included at the end of dovecot.conf, binds
+# everything but IMAPS to 127.0.0.1.
 COPY deploy/stack/dovecot/dovecot.conf /etc/dovecot/dovecot.conf
+COPY deploy/aio/dovecot-aio.conf /etc/dovecot/aio.conf
 COPY deploy/stack/dovecot/start.sh /usr/local/lib/rave-aio/dovecot-start.sh
 COPY deploy/stack/chat/init.sh deploy/stack/chat/bridge-start.sh /usr/local/lib/rave-aio/chat/
 COPY deploy/aio/rave-aio /usr/local/bin/rave-aio
@@ -177,6 +179,7 @@ COPY deploy/aio/rave-aio /usr/local/bin/rave-aio
 # image to the next: none of them can read Rave's keys, the mail or another
 # bridge's sign-ins.
 RUN chmod 0755 /usr/local/bin/rave-aio \
+    && printf '\n# The all-in-one image: 127.0.0.1 only, but for IMAPS.\n!include /etc/dovecot/aio.conf\n' >>/etc/dovecot/dovecot.conf \
     && rm -rf /etc/dovecot/auth /etc/dovecot/ssl \
     && ln -s /data/auth /etc/dovecot/auth \
     && ln -s /data/ssl /etc/dovecot/ssl \
@@ -232,7 +235,7 @@ ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/dovecot/b
 # 3001: the web app (plain http; HTTPS from a reverse proxy).
 # 993: IMAPS for other mail apps, only when published. Plain IMAP (143),
 # LMTP, ManageSieve, the doveadm API, the homeserver, the bridges, Tika and
-# Gotenberg stay inside the container, most on 127.0.0.1 only.
+# Gotenberg listen on 127.0.0.1 only.
 EXPOSE 3001 993
 
 # Rave's /api/health, and Dovecot's IMAP port when it is built in.
