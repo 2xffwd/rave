@@ -30,6 +30,12 @@ const MAX_REQUESTS: usize = 10;
 /// Replaced events fetched per call at most (when the homeserver does not
 /// send `prev_content`).
 const MAX_FETCHES: usize = 100;
+/// One `/messages` request at most this long (the SDK retries a server
+/// error with growing waits; a token the server cannot read is one).
+const REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(20);
+/// The longest page token taken.
+const MAX_TOKEN: usize = 512;
+
 /// The most entries a call is asked for (and events read per request).
 pub const MAX_LIMIT: usize = 100;
 
@@ -79,6 +85,9 @@ async fn prev_of(room: &Room, v: &Value, fetches: &mut usize, seen: &HashMap<Str
 /// filter (a page of events is read whole, so a few more may come).
 pub async fn read_activity(c: &UserClient, room: &Room, pool: &db::pool::DbPoolManager, user: &str, list: i64, ask: Ask) -> Result<ActivityPage, ActivityError> {
     let Ask { filter, from, limit } = ask;
+    if from.as_deref().is_some_and(|f| f.len() > MAX_TOKEN || !f.bytes().all(|b| b.is_ascii_graphic())) {
+        return Err(ActivityError::BadToken);
+    }
     let ((board, me), cards) = db::pool::with_user_db(pool, user, move |conn| Ok((activity::board_of(conn, list)?, Cards::read(conn, list)?))).await.map_err(ActivityError::Failed)?;
     let types = vec![CARD_EVENT.to_string(), PLACE_EVENT.to_string(), "m.room.message".to_string(), "m.room.encrypted".to_string()];
     let mut filt = RoomEventFilter::default();
@@ -91,16 +100,21 @@ pub async fn read_activity(c: &UserClient, room: &Room, pool: &db::pool::DbPoolM
     // content is often on the same pages.
     let mut seen: HashMap<String, Value> = HashMap::new();
     let mut names: HashMap<String, String> = HashMap::new();
-    for _ in 0..MAX_REQUESTS {
+    for i in 0..MAX_REQUESTS {
+        // The caller's token (one of ours after that).
+        let theirs = i == 0 && token.is_some();
         let mut opts = MessagesOptions::backward();
         opts.from = token.clone();
         opts.limit = page_size;
         opts.filter = filt.clone();
-        let page = match room.messages(opts).await {
-            Ok(p) => p,
-            Err(e) => {
+        let page = match tokio::time::timeout(REQUEST_TIMEOUT, room.messages(opts)).await {
+            Ok(Ok(p)) => p,
+            // Most likely a token the server cannot read (it answers 500).
+            Err(_) if theirs => return Err(ActivityError::BadToken),
+            Err(_) => return Err(ActivityError::Failed("timed out".into())),
+            Ok(Err(e)) => {
                 use matrix_sdk::ruma::api::error::ErrorKind;
-                let bad = token.is_some() && matches!(e.client_api_error_kind(), Some(ErrorKind::InvalidParam | ErrorKind::BadJson | ErrorKind::NotFound | ErrorKind::Unrecognized));
+                let bad = theirs && matches!(e.client_api_error_kind(), Some(ErrorKind::InvalidParam | ErrorKind::BadJson | ErrorKind::NotFound | ErrorKind::Unrecognized));
                 return Err(if bad { ActivityError::BadToken } else { ActivityError::Failed(e.to_string()) });
             }
         };
