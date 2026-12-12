@@ -191,6 +191,17 @@ Telegram among them) and on Matrix. The others see the same when you type; Setti
 message as your Matrix account (double puppeting), not as a stranger with your phone number, and
 in a bridged chat Rave shows your name and picture on that network.
 
+## Remove messages from Rave
+
+Open a message menu (long press on mobile) and choose **Select messages**. For a kept message,
+use **Select messages** beside it. Tick the messages you want to remove in this conversation,
+check the count, then choose **Remove from Rave** and confirm. Cancel to leave everything unchanged.
+
+Removal is permanent in your Rave history, including search, saved and kept messages. Private local
+reminders are removed too. Rave asks about older or edited linked tasks. Shared and synced tasks stay.
+New messages still arrive. Other people and the original service keep their copies, and copies may
+remain on Matrix servers or in backups. Deleting for everyone is a separate action.
+
 ## Search
 
 The search field over the chat list finds messages in every chat of all your chat accounts:

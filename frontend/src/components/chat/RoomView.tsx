@@ -389,7 +389,8 @@ function MessageRow({
   const newDay = !prev || dayKey(prev.ts) !== dayKey(m.ts);
   const newRun = newDay || !sameRun(prev, m) || m.ts - prev.ts > RUN_GAP;
   // A kept deleted message: nothing to answer, react to or delete any more.
-  const canAct = !!m.event_id && !m.event_id.startsWith("~") && !m.deleted;
+  const selectable = !!m.event_id && !m.event_id.startsWith("~");
+  const canAct = selectable && !m.deleted && !actions.selected;
   const all = actions.handlersFor(m);
   const h = inThread ? { ...all, thread: null, reply: null } : all;
   const onThread = h.thread;
@@ -403,7 +404,7 @@ function MessageRow({
   const reactions = <ReactionsUnder m={m} features={room.features} align={layout === "bubbles" && m.own ? "end" : "start"} onToggle={h.react} />;
   return (
     <div
-      className="group relative rounded-md"
+      className={actions.selected ? "group relative rounded-md pl-9" : "group relative rounded-md"}
       data-event-id={m.event_id}
       onMouseEnter={() => actions.setCurrent(m)}
       onMouseLeave={() => actions.setCurrent(null)}
@@ -419,6 +420,15 @@ function MessageRow({
         else onActions(m.event_id);
       }}
     >
+      {selectable && actions.selected && (
+        <label className="absolute inset-y-0 left-0 flex w-9 cursor-pointer items-center justify-center">
+          <input type="checkbox" className="size-5" aria-label={t("selectMessages")} checked={actions.selected.has(m.event_id)}
+            disabled={actions.removing} onChange={() => actions.toggleSelection(m.event_id)} />
+        </label>
+      )}
+      {selectable && m.deleted && !actions.selected && (
+        <button className="text-xs text-muted-foreground hover:underline" onClick={h.select}>{t("selectMessages")}</button>
+      )}
       {m.kind === "system" ? (
         <SystemLine m={m} />
       ) : layout === "bubbles" ? (
@@ -1121,7 +1131,10 @@ export function RoomView({ room, onBack }: { room: ChatRoom; onBack?: () => void
   return (
     <MentionContext.Provider value={onMention}>
       <SenderContext.Provider value={senders}>
-        {view}
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {view}
+          {actions.selectionBar}
+        </div>
         {directDialog}
       </SenderContext.Provider>
     </MentionContext.Provider>

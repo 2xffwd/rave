@@ -46,7 +46,7 @@ const MAX_SHORTCODES: usize = 2000;
 
 /// A showable event: its sender and type, what it shows as, and when it was
 /// sent (`origin_server_ts`, ms).
-type Found = (((String, Value), Shown), u64);
+type Found = (((String, Value, Value), Shown), u64);
 type PaginatedSlot = std::sync::Arc<tokio::sync::Mutex<Option<(Instant, Option<Found>)>>>;
 
 /// A loaded event as [`Found`], or `None` if it shows nothing.
@@ -55,7 +55,7 @@ fn found(ev: &matrix_sdk::deserialized_responses::TimelineEvent, trusts: &dyn Fn
     vet_event(&mut v, trusts);
     let shown = event_shown(&v, ev.kind.is_utd())?;
     let ts = v["origin_server_ts"].as_u64()?;
-    Some((((v["sender"].as_str()?.to_string(), v["type"].clone()), shown), ts))
+    Some((((v["sender"].as_str()?.to_string(), v["type"].clone(), v["event_id"].clone()), shown), ts))
 }
 
 /// An event without bridge markers unless `trusts` its sender.
@@ -1030,18 +1030,21 @@ impl RoomMeta {
                 self.vet_event(&mut v);
                 let shown = event_shown(&v, ev.kind.is_utd()).or_else(|| edit_shown(&v));
                 let ts = v["origin_server_ts"].as_u64();
-                v["sender"].as_str().map(|s| (s.to_string(), v["type"].clone())).zip(shown).zip(ts)
+                v["sender"].as_str().map(|s| (s.to_string(), v["type"].clone(),
+                    if v["content"]["m.relates_to"]["rel_type"] == "m.replace" {
+                        v["content"]["m.relates_to"]["event_id"].clone()
+                    } else { v["event_id"].clone() } )).zip(shown).zip(ts)
             }
             LatestEventValue::LocalIsSending(l) | LatestEventValue::LocalCannotBeSent(l) | LatestEventValue::LocalHasBeenSent { value: l, .. } => {
                 let (raw, t) = l.content.raw();
                 let content: Value = raw.deserialize_as().unwrap_or_default();
                 let v = json!({ "type": t, "content": content });
                 let shown = event_shown(&v, false).or_else(|| edit_shown(&v));
-                self.client.user_id().map(|u| (u.to_string(), json!(t))).zip(shown).zip(Some(u64::from(l.timestamp.0)))
+                self.client.user_id().map(|u| (u.to_string(), json!(t), Value::Null)).zip(shown).zip(Some(u64::from(l.timestamp.0)))
             }
             _ => None,
         };
-        let (((sender, etype), shown), ts) = match latest {
+        let (((sender, etype, event_id), shown), ts) = match latest {
             Some(l) => l,
             None => match self.last_loaded(room).await {
                 Some(l) => l,
@@ -1060,6 +1063,7 @@ impl RoomMeta {
         self.learn_own(&sender).await;
         v["own"] = json!(self.is_own(&sender));
         v["type"] = etype;
+        v["event_id"] = event_id;
         v["sender"] = json!(sender);
         Some((v, ts))
     }
@@ -1498,7 +1502,8 @@ mod tests {
         let ev = |v: Value| TimelineEvent::from_plaintext(Raw::from_json(serde_json::value::to_raw_value(&v).unwrap()));
         // History a bridge copied keeps the time it was sent on the network.
         let old = ev(json!({"type": "m.room.message", "event_id": "$m", "sender": "@whatsapp_1:chat.example.com", "origin_server_ts": 1_600_000_000_000u64, "content": {"msgtype": "m.text", "body": "hi"}}));
-        let (((sender, etype), shown), ts) = found(&old, &|_| true).unwrap();
+        let (((sender, etype, event_id), shown), ts) = found(&old, &|_| true).unwrap();
+        assert_eq!(event_id, "$m");
         assert_eq!((sender.as_str(), etype, shown.body.as_deref(), ts), ("@whatsapp_1:chat.example.com", json!("m.room.message"), Some("hi"), 1_600_000_000_000));
         // Joins, bridge setup and other state give no time.
         let join = ev(json!({"type": "m.room.member", "event_id": "$j", "state_key": "@anna:chat.example.com", "sender": "@anna:chat.example.com", "origin_server_ts": 1_700_000_000_000u64, "content": {"membership": "join"}}));
@@ -1513,9 +1518,9 @@ mod tests {
         let call = |sender: &str| ev(json!({"type": "m.room.message", "event_id": "$c", "sender": sender, "origin_server_ts": 1_700_000_000_000u64,
             "content": {"msgtype": "m.notice", "body": "Call", "com.beeper.action_message": {"type": "call"}, "com.beeper.per_message_profile": {"id": "p", "displayname": "Bank"}}}));
         let bridge_only = |s: &str| s.starts_with("@whatsapp_");
-        let (((_, _), shown), _) = found(&call("@whatsapp_1:chat.example.com"), &bridge_only).unwrap();
+        let (((_, _, _), shown), _) = found(&call("@whatsapp_1:chat.example.com"), &bridge_only).unwrap();
         assert_eq!((shown.kind, shown.profile.is_some()), ("call", true));
-        let (((_, _), shown), _) = found(&call("@mallory:other.example"), &bridge_only).unwrap();
+        let (((_, _, _), shown), _) = found(&call("@mallory:other.example"), &bridge_only).unwrap();
         assert_eq!((shown.kind, shown.profile.is_some()), ("message", false));
     }
 

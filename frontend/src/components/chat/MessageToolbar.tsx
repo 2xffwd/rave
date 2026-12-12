@@ -33,6 +33,7 @@ import { ReactionPicker } from "./MessageReactions";
 
 /** What the user can do to a message here (null: not offered). */
 export interface MessageHandlers {
+  select?: () => void;
   react: ((key: string) => void) | null;
   thread: (() => void) | null;
   reply: (() => void) | null;
@@ -191,6 +192,7 @@ function MoreItems({ h, close }: { h: MessageHandlers; close: () => void }) {
       )}
       {h.copyText && <MenuItem icon={<Copy className="size-4" />} label={t("copyText")} shortcut={SHORTCUT_LABELS.copyText} onClick={run(h.copyText)} testId="chat-menu-copy-text" />}
       {h.viewSource && <MenuItem icon={<FileCode className="size-4" />} label={t("viewSource")} onClick={run(h.viewSource)} testId="chat-menu-view-source" />}
+      {h.select && <MenuItem icon={<CheckCircle2 className="size-4" />} label={t("selectMessages")} onClick={run(h.select)} testId="chat-menu-select" />}
       {h.remove && (
         <>
           <div className="my-1 border-t border-border" />

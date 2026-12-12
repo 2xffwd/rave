@@ -1231,6 +1231,7 @@ pub fn create_router(svc: AppServices) -> Router {
             .route("/chat/rooms/{id}/events/{event_id}/follow", post(chat_actions::follow))
             .route("/chat/rooms/{id}/events/{event_id}/source", get(chat_source::source))
             .route("/chat/rooms/{id}/unread", post(chat_actions::unread))
+            .route("/chat/messages/remove", post(chat_actions::remove_messages))
             .route("/chat/saved", get(chat_actions::saved).put(chat_actions::save).delete(chat_actions::unsave))
             .route("/chat/rooms/{id}/join", post(chat::join))
             .route("/chat/rooms/{id}/leave", post(chat::leave))

@@ -384,6 +384,8 @@ pub struct MailRef {
 
 #[derive(Deserialize, Default)]
 pub struct TaskBody {
+    #[serde(default)]
+    pub chat_reminder: bool,
     pub list_id: Option<i64>,
     pub title: Option<String>,
     pub notes: Option<String>,
@@ -515,6 +517,12 @@ pub async fn create_task(
     }
     if let Some(t) = set_links(&pool, &session, &task.id, &b).await? {
         task = t;
+    }
+    if b.chat_reminder {
+        let id = task.id.clone();
+        db::pool::with_user_db(&pool, &session.user_hash, move |conn| {
+            conn.execute("INSERT INTO chat_reminders(task) VALUES (?)", [id]).map(|_| ()).map_err(|e| e.to_string())
+        }).await.map_err(db_err)?;
     }
     Ok((StatusCode::CREATED, Json(task)).into_response())
 }

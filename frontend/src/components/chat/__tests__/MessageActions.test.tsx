@@ -4,9 +4,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { RoomView } from "../RoomView";
 import { RoomList } from "../RoomList";
 import { CHAT_ON, callsTo, json, stubChatServer } from "@/test/chatServer";
-import { resetViewport } from "@/test/viewport";
+import { fakeViewport, resetViewport } from "@/test/viewport";
 import { refreshLayout } from "@/lib/layout";
 import type { ChatMessage, ChatRoom } from "@/types/chat";
+
+vi.mock("@/components/shared/ConfirmDialog", () => ({ confirmDialog: vi.fn(async () => true) }));
 
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 
@@ -182,6 +184,7 @@ describe("message actions", () => {
       "Copy linkL",
       "Copy messageCtrl+C",
       "View source",
+      "Select messages",
       "Delete message…Del",
     ]);
     fireEvent.click(within(menu).getByTestId("chat-menu-remind"));
@@ -231,6 +234,42 @@ describe("message actions", () => {
     expect(await screen.findByTestId("chat-edited")).toBeTruthy();
     // The bottom composer stayed as it was.
     expect(box().value).toBe("");
+  });
+
+  it("keeps only failed messages selected for retry on a phone", async () => {
+    fakeViewport(390, 844);
+    const remove = vi.fn((body: unknown) => (body as { preview?: boolean }).preview ? json(200, { tasks: [] }) : json(200, { failed: ["$e2"] }));
+    setup([own(1), msg(2)], ROOM, { "POST /chat/messages/remove": remove });
+    await screen.findByText("message 1");
+    fireEvent.contextMenu(rowOf("message 1"));
+    fireEvent.click(await screen.findByTestId("chat-menu-select"));
+    fireEvent.click(screen.getAllByRole("checkbox", { name: "Select messages" })[1]);
+    fireEvent.click(screen.getByText("Remove from Rave"));
+    await waitFor(() => expect(remove).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText("Selected: 1")).toBeTruthy();
+    expect((within(rowOf("message 2")).getByRole("checkbox") as HTMLInputElement).checked).toBe(true);
+  });
+
+  it("selects incoming, outgoing and kept messages without deleting for everyone", async () => {
+    const remove = vi.fn((body: unknown) => (body as { preview?: boolean }).preview ? json(200, { tasks: [] }) : json(200, { failed: [] }));
+    const { bodies } = setup([own(1), msg(2), msg(3, { deleted: { kind: "deleted", at: T0 } })], ROOM, {
+      "POST /chat/messages/remove": remove,
+    });
+    await screen.findByText("message 1");
+    fireEvent.click(within(rowOf("message 1")).getByTestId("chat-action-more"));
+    fireEvent.click(screen.getByTestId("chat-menu-select"));
+    expect(screen.getByText("Selected: 1")).toBeTruthy();
+    fireEvent.click(screen.getByText("Cancel"));
+    expect(remove).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("Select messages"));
+    const boxes = screen.getAllByRole("checkbox", { name: "Select messages" });
+    fireEvent.click(boxes[0]);
+    fireEvent.click(boxes[1]);
+    expect(screen.getByText("Selected: 3")).toBeTruthy();
+    fireEvent.click(screen.getByText("Remove from Rave"));
+    await waitFor(() => expect(remove).toHaveBeenCalledTimes(2));
+    expect(remove.mock.calls[1][0]).toEqual({ room: ROOM.id, event_ids: ["$e3", "$e1", "$e2"], tasks: [] });
+    expect(bodies["delete $e1"]).toBeUndefined();
   });
 
   it("deletes an own message after asking", async () => {

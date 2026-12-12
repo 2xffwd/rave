@@ -609,7 +609,13 @@ pub async fn rooms(Extension(session): Extension<SessionState>) -> Result<Respon
     for c in &clients {
         // Shared task boards are in Tasks, not here.
         let joined: Vec<Room> = c.client.joined_rooms().into_iter().filter(|r| !crate::matrix::boards::is_board(r)).collect();
-        rooms.extend(futures::future::join_all(joined.iter().map(|r| c.meta.summary(r))).await);
+        let hidden = crate::matrix::index::removed(&session.user_hash, &c.client).await.map_err(AppError::InternalError)?;
+        for mut summary in futures::future::join_all(joined.iter().map(|r| c.meta.summary(r))).await {
+            if hidden.contains(&(summary["id"].as_str().unwrap_or_default().into(), summary["last"]["event_id"].as_str().unwrap_or_default().into())) {
+                summary["last"] = serde_json::Value::Null;
+            }
+            rooms.push(summary);
+        }
         for r in c.client.invited_rooms().into_iter().filter(|r| !crate::matrix::boards::is_board(r)) {
             invite_list.push(invite_json(c, &r).await);
         }
@@ -848,6 +854,18 @@ pub async fn timeline(
             "redactable": super::chat_actions::redactable(ev),
         }));
     }
+    let hidden = crate::matrix::index::removed(&session.user_hash, &c.client).await.map_err(AppError::InternalError)?;
+    messages.retain_mut(|m| {
+        let removed = |field: &str| m[field].as_str().is_some_and(|event| hidden.contains(&(id.clone(), event.into())));
+        if removed("event_id") {
+            return false;
+        }
+        // Replies remain readable even when the root was removed.
+        if removed("thread_root") {
+            m["thread_root"] = serde_json::Value::Null;
+        }
+        true
+    });
     c.meta.add_delivery(&room, bridged, &mut messages).await;
     show_kept(&session.user_hash, c.account, &mut messages).await;
     Ok(Json(json!({ "messages": messages, "utd": utd, "prev_available": !hit_start })).into_response())
