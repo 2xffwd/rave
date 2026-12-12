@@ -263,7 +263,7 @@ pub async fn activity_for(pool: &db::pool::DbPoolManager, user: &str, list: i64,
         let room = room.ok_or_else(|| AppError::NotFound("No such shared board".to_string()))?;
         let (c, room) = super::chat::joined(user, &room.room_id).await?;
         let from = q.from.filter(|f| !f.is_empty());
-        let page = act::read_activity(&c, &room, pool, user, list, &filter, from, limit).await.map_err(|e| match e {
+        let page = act::read_activity(&c, &room, pool, user, list, act::Ask { filter, from, limit }).await.map_err(|e| match e {
             ActivityError::BadToken => AppError::BadRequest("The activity page token is not valid".to_string()),
             ActivityError::Failed(e) => {
                 tracing::debug!(error = %e, "Boards: the activity log not read");

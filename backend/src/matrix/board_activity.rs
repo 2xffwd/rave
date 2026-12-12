@@ -5,9 +5,10 @@
 //! The room's timeline is read backwards with `/messages`, only the card
 //! events and messages (comments) asked for; each card event is compared
 //! with the content it replaced (`unsigned.prev_content`, else that event
-//! fetched). A call reads pages until it has the entries asked for (after
-//! the filters) or [`MAX_EVENTS`] events, and returns the token to read on
-//! from: a long history comes a page at a time.
+//! fetched). A call reads pages of about as many events as entries asked
+//! for until it has them (after the filters) or has made [`MAX_REQUESTS`]
+//! requests, and returns the token to read on from: a long history comes a
+//! page at a time.
 
 use std::collections::HashMap;
 
@@ -23,15 +24,13 @@ use crate::db;
 use crate::tasks::activity::{self, Cards, Filter};
 use crate::tasks::shared::{CARD_EVENT, PLACE_EVENT};
 
-/// Events read per `/messages` request.
-const PAGE: u32 = 100;
-/// Events read per call at most (a filter that matches little stops here,
-/// with a token to read on).
-pub const MAX_EVENTS: usize = 1_000;
+/// `/messages` requests per call at most (a filter that matches little
+/// stops here, with a token to read on).
+const MAX_REQUESTS: usize = 10;
 /// Replaced events fetched per call at most (when the homeserver does not
 /// send `prev_content`).
 const MAX_FETCHES: usize = 100;
-/// Entries a call returns at least (unless the history ends first).
+/// The most entries a call is asked for (and events read per request).
 pub const MAX_LIMIT: usize = 100;
 
 /// One page of the log, newest first; `next`: the token for older entries
@@ -39,6 +38,14 @@ pub const MAX_LIMIT: usize = 100;
 pub struct ActivityPage {
     pub entries: Vec<Value>,
     pub next: Option<String>,
+}
+
+/// What a call asks for: the filter, where to read on from (a token from an
+/// earlier page, `None`: the newest) and about how many entries.
+pub struct Ask {
+    pub filter: Filter,
+    pub from: Option<String>,
+    pub limit: usize,
 }
 
 /// Why the log could not be read.
@@ -68,25 +75,26 @@ async fn prev_of(room: &Room, v: &Value, fetches: &mut usize, seen: &HashMap<Str
     Some(v["content"].clone())
 }
 
-/// Read the board's log from `from` (a token from an earlier page, `None`:
-/// the newest) until `limit` entries pass the filter.
-pub async fn read_activity(c: &UserClient, room: &Room, pool: &db::pool::DbPoolManager, user: &str, list: i64, filter: &Filter, from: Option<String>, limit: usize) -> Result<ActivityPage, ActivityError> {
+/// Read the board's log from `ask.from` until `ask.limit` entries pass the
+/// filter (a page of events is read whole, so a few more may come).
+pub async fn read_activity(c: &UserClient, room: &Room, pool: &db::pool::DbPoolManager, user: &str, list: i64, ask: Ask) -> Result<ActivityPage, ActivityError> {
+    let Ask { filter, from, limit } = ask;
     let ((board, me), cards) = db::pool::with_user_db(pool, user, move |conn| Ok((activity::board_of(conn, list)?, Cards::read(conn, list)?))).await.map_err(ActivityError::Failed)?;
     let types = vec![CARD_EVENT.to_string(), PLACE_EVENT.to_string(), "m.room.message".to_string(), "m.room.encrypted".to_string()];
     let mut filt = RoomEventFilter::default();
     filt.types = Some(types);
     let mut token = from;
     let mut out = Vec::new();
-    let mut read = 0usize;
+    let page_size = UInt::try_from(limit.clamp(1, MAX_LIMIT) as u64).unwrap_or(UInt::from(50u32));
     let mut fetches = MAX_FETCHES;
     // Card contents of this call by event id: an older event's replaced
     // content is often on the same pages.
     let mut seen: HashMap<String, Value> = HashMap::new();
     let mut names: HashMap<String, String> = HashMap::new();
-    loop {
+    for _ in 0..MAX_REQUESTS {
         let mut opts = MessagesOptions::backward();
         opts.from = token.clone();
-        opts.limit = UInt::from(PAGE);
+        opts.limit = page_size;
         opts.filter = filt.clone();
         let page = match room.messages(opts).await {
             Ok(p) => p,
@@ -96,7 +104,6 @@ pub async fn read_activity(c: &UserClient, room: &Room, pool: &db::pool::DbPoolM
                 return Err(if bad { ActivityError::BadToken } else { ActivityError::Failed(e.to_string()) });
             }
         };
-        read += page.chunk.len();
         let events: Vec<Value> = page.chunk.iter().filter_map(|ev| serde_json::from_str::<Value>(ev.raw().json().get()).ok()).collect();
         for v in &events {
             if v["type"] == CARD_EVENT
@@ -139,7 +146,7 @@ pub async fn read_activity(c: &UserClient, room: &Room, pool: &db::pool::DbPoolM
         // No more: no end token, or the same token again.
         let next = page.end.filter(|end| Some(end) != token.as_ref());
         token = next;
-        if token.is_none() || out.len() >= limit || read >= MAX_EVENTS {
+        if token.is_none() || out.len() >= limit {
             break;
         }
     }
