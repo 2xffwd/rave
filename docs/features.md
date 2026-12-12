@@ -431,6 +431,11 @@ Your chats next to your mail, in the same app. The full guide: [Chat](chat.md).
   proxy when it is on); in *Only from contacts and allowed senders* the banner also offers *Always
   show images from this sender*. Mail whose images wait is not prefetched, so no server hears of
   it before you let it.
+- **Sender check** ([details](#sender-check)): a small shield on the From line shows whether the
+  receiving mail server verified the sender (DKIM, SPF, DMARC), with the details on a click, and a
+  warning above the message when the sender looks forged: DMARC failed, the display name borrows a
+  contact's name, another address or one of your own domains, or the domain only looks like one
+  you know (`paypa1.com`, `exarnple.org`, international letters). Never blocks anything.
 - Chat search (beta): Rave holds the keys of your chat accounts on the
   server and decrypts messages there, so its chat search index (`DATA_DIR/<user>/tantivy-chat/`,
   next to the mail index) holds the plain text of encrypted chats and of files posted in them,
@@ -441,6 +446,68 @@ Your chats next to your mail, in the same app. The full guide: [Chat](chat.md).
   encrypted (AES-256-GCM) under keys in the data volume and never sent to the browser.
 - Several users: an administrator page to add users, reset passwords, disable, export a
   mailbox (Maildir) and delete with a 30-day grace period (in the stack).
+
+#### Sender check
+
+The shield next to the sender in the reading pane:
+
+| Mark | Meaning |
+|---|---|
+| Green shield with a tick | A trusted server checked the message and DMARC passed (or, without DMARC, a DKIM signature of the From domain). |
+| Grey shield | A trusted server checked it, but nothing proves the sender (no DMARC, or a signature of another domain). |
+| Grey shield with a question mark | Not checked: no results from a server Rave trusts. |
+| Amber shield, and a note above the message | A warning (below). |
+
+A click shows DMARC, each DKIM signature and SPF with their results and domains, which server
+checked them and why Rave trusts it. Your own mail has no shield.
+
+**Where the results come from.** Mail servers write what they found into an
+`Authentication-Results` header (RFC 8601). Anyone can write such a header into the mail they
+send, so Rave reads only the newest one (the topmost: each server adds its headers above the
+ones already there), and only when it was written by a server Rave trusts:
+
+- *Mail that arrives in your mailbox directly*: the server your administrator named in
+  `TRUSTED_AUTHSERV_IDS` (see [configuration](configuration.md)), or one you trusted yourself. A
+  message that is not checked shows which server wrote its newest header, with *Trust
+  &lt;server&gt;*: do that only if it is the server that receives your mail. A server that writes
+  no header of its own leaves the topmost one to the sender, which is why nothing is trusted
+  until you or the administrator say so.
+- *Mail fetched from another account* ([connected accounts](other-accounts.md)): Rave puts an
+  `X-Rave-Fetched-From` line above each message it fetches, so the headers below it are the ones
+  the account's own server wrote when the mail reached it there. The newest of those is read:
+  Gmail's (`mx.google.com`) and Microsoft's (Outlook.com and Microsoft 365, which write the
+  header without a server name) are trusted without asking; for other providers *Trust
+  &lt;server&gt;* applies to that account only. The message must also be in that account's fetch
+  record (by its Message-ID), so a sender cannot make direct mail pass for fetched mail by
+  writing the line themselves. The results are the source's: what Google or Microsoft found when
+  the message reached them, not a new check.
+
+A trusted server matches by name or by domain (`mx1.example.com` and `mx2.example.com`). *Stop
+trusting* in the details takes it back. Rave does not verify DKIM itself when no header can be
+used: the signing key would be looked up in the sender's DNS when you open the message, which
+tells them when it was read, and keys are replaced over time, so older mail would fail. Such
+mail shows as not checked.
+
+**Warnings** (an amber note above the message; it still opens as usual):
+
+- *DMARC failed* at a trusted server: the From domain's owner does not vouch for the message.
+- *The name shows another address*: the display name holds an email address that is not the
+  sender's (`"bob@example.org" <x@example.net>`).
+- *The name is a contact's*: the display name is a contact's name but the address is none of
+  that contact's, and not one you have written to.
+- *The name mentions your domain*: one of your own domains (from your identities) appears in the
+  name while the address is elsewhere (`"example.com IT support"`).
+- *A look-alike domain*: the sender's domain is not one you correspond with but looks like one
+  (your own domains, the domains of people you have written to and of your contacts) or like a
+  short list of brands that phishing copies (PayPal, Apple, Google, Microsoft, Amazon and a few
+  more): the same letters in another alphabet or with digits (`paypa1.com`, Cyrillic `а`,
+  `rn` for `m`), one letter added, left out, changed or swapped in a name of five letters or
+  more (`exampel.com`), or a brand under another ending (`paypal.co`). A known company's other
+  country domain (`example.de` for `example.se`) is not flagged. Letters of two alphabets mixed
+  in one name are flagged on their own.
+
+The results are worked out each time a message is opened, from its stored headers, so they
+follow your contacts and trusted servers as they change.
 
 #### Sender images
 

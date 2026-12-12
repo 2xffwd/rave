@@ -58,6 +58,8 @@ p256 = { version = "0.13", features = ["ecdh", "ecdsa"] }
 hkdf = "0.12"
 sha2_10 = { package = "sha2", version = "0.10" }
 psl = "2"
+# Sender trust: international (punycode) domains decoded for the look-alike check.
+idna = "1"
 # ARGON2ID hashes for the built-in passwd-file user directory (users/directory.rs).
 argon2 = "0.5"
 roxmltree = "0.20"

@@ -2703,6 +2703,55 @@
       "date": "Date : {date}",
       "subject": "Objet : {subject}",
       "to": "À : {to}"
+    },
+    "trust": {
+      "title": "Vérification de l'expéditeur",
+      "bannerTitle": "Soyez prudent avec ce message",
+      "mark": {
+        "warning": "Avertissement sur l'expéditeur",
+        "verified": "Expéditeur vérifié",
+        "checked": "Expéditeur contrôlé",
+        "unchecked": "Expéditeur non vérifié"
+      },
+      "dmarc": "DMARC",
+      "dkim": "Signature DKIM",
+      "spf": "SPF",
+      "outcome": {
+        "pass": "Réussi",
+        "fail": "Échec",
+        "softfail": "Échec léger",
+        "neutral": "Neutre",
+        "none": "Aucun",
+        "temperror": "Erreur temporaire",
+        "permerror": "Erreur permanente",
+        "policy": "Politique",
+        "other": "Inconnu",
+        "missing": "Non signalé"
+      },
+      "checkedBy": "Vérifié par {server}",
+      "checkedByAccount": "Vérifié par le serveur de {account}",
+      "trustedAdmin": "approuvé par votre administrateur",
+      "trustedProvider": "serveur connu de {account}",
+      "trustedUser": "approuvé par vous",
+      "notChecked": "Non vérifié : ce message ne contient aucun résultat d'authentification d'un serveur de messagerie auquel Rave fait confiance.",
+      "candidateDirect": "Les résultats les plus récents viennent de {server}. Ne leur faites confiance que si {server} est le serveur qui reçoit votre courrier.",
+      "candidateAccount": "Les résultats les plus récents viennent de {server}. Ne leur faites confiance que si {server} est le serveur de {account}.",
+      "trustButton": "Faire confiance à {server}",
+      "untrustButton": "Ne plus faire confiance à {server}",
+      "trusted": "Les résultats de {server} sont désormais affichés",
+      "untrusted": "Les résultats de {server} ne sont plus affichés",
+      "saveFailed": "Échec de l'enregistrement : {error}",
+      "neverBlocked": "Rave ne fait qu'avertir ; rien n'est bloqué.",
+      "warnings": {
+        "dmarcFail": "Ce message a échoué à DMARC : {domain} ne s'en porte pas garant, l'expéditeur est peut-être falsifié.",
+        "dmarcFailNoDomain": "Ce message a échoué à DMARC : le domaine de l'expéditeur ne s'en porte pas garant, l'expéditeur est peut-être falsifié.",
+        "nameShowsAddress": "Le nom affiche l'adresse {address}, mais le message vient de {from}.",
+        "nameMatchesContact": "Le nom est celui de votre contact {contact}, mais le message vient d'une autre adresse, {from}.",
+        "nameMentionsOwnDomain": "Le nom mentionne votre domaine {domain}, mais le message vient de {from}.",
+        "homoglyph": "{domain} ressemble à {like}, mais c'est un autre domaine.",
+        "oneEdit": "{domain} diffère de {like} d'une seule lettre.",
+        "mixedScript": "{domain} mélange des lettres de différents alphabets, une astuce pour ressembler à un autre nom."
+      }
     }
   },
   "invite": {

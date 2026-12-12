@@ -2703,6 +2703,55 @@
       "date": "Fecha: {date}",
       "subject": "Asunto: {subject}",
       "to": "Para: {to}"
+    },
+    "trust": {
+      "title": "Comprobación del remitente",
+      "bannerTitle": "Ten cuidado con este mensaje",
+      "mark": {
+        "warning": "Advertencia sobre el remitente",
+        "verified": "Remitente verificado",
+        "checked": "Remitente comprobado",
+        "unchecked": "Remitente sin comprobar"
+      },
+      "dmarc": "DMARC",
+      "dkim": "Firma DKIM",
+      "spf": "SPF",
+      "outcome": {
+        "pass": "Correcto",
+        "fail": "Fallido",
+        "softfail": "Fallo leve",
+        "neutral": "Neutral",
+        "none": "Ninguno",
+        "temperror": "Error temporal",
+        "permerror": "Error permanente",
+        "policy": "Política",
+        "other": "Desconocido",
+        "missing": "No informado"
+      },
+      "checkedBy": "Comprobado por {server}",
+      "checkedByAccount": "Comprobado por el servidor de {account}",
+      "trustedAdmin": "de confianza para tu administrador",
+      "trustedProvider": "servidor conocido de {account}",
+      "trustedUser": "de confianza para ti",
+      "notChecked": "Sin comprobar: este mensaje no tiene resultados de autenticación de un servidor de correo en el que Rave confíe.",
+      "candidateDirect": "Los resultados más recientes vienen de {server}. Confía en ellos solo si {server} es el servidor que recibe tu correo.",
+      "candidateAccount": "Los resultados más recientes vienen de {server}. Confía en ellos solo si {server} es el servidor de {account}.",
+      "trustButton": "Confiar en {server}",
+      "untrustButton": "Dejar de confiar en {server}",
+      "trusted": "Ahora se muestran los resultados de {server}",
+      "untrusted": "Ya no se muestran los resultados de {server}",
+      "saveFailed": "No se pudo guardar: {error}",
+      "neverBlocked": "Rave solo avisa; no se bloquea nada.",
+      "warnings": {
+        "dmarcFail": "Este mensaje no superó DMARC: {domain} no lo respalda, así que el remitente puede estar falsificado.",
+        "dmarcFailNoDomain": "Este mensaje no superó DMARC: el dominio del remitente no lo respalda, así que el remitente puede estar falsificado.",
+        "nameShowsAddress": "El nombre muestra la dirección {address}, pero el mensaje viene de {from}.",
+        "nameMatchesContact": "El nombre es el de tu contacto {contact}, pero el mensaje viene de otra dirección, {from}.",
+        "nameMentionsOwnDomain": "El nombre menciona tu dominio {domain}, pero el mensaje viene de {from}.",
+        "homoglyph": "{domain} se parece a {like}, pero es otro dominio.",
+        "oneEdit": "{domain} se diferencia de {like} en una letra.",
+        "mixedScript": "{domain} mezcla letras de distintos alfabetos, un truco para parecerse a otro nombre."
+      }
     }
   },
   "invite": {

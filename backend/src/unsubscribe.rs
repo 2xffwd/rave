@@ -32,7 +32,7 @@ pub struct UnsubscribeInfo {
 }
 
 /// Header lines with folded continuations joined (RFC 5322 unfolding).
-fn unfolded_headers(raw: &str) -> Vec<(String, String)> {
+pub(crate) fn unfolded_headers(raw: &str) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = Vec::new();
     for line in raw.lines() {
         let line = line.trim_end_matches('\r');

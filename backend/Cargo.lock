@@ -4163,6 +4163,7 @@ dependencies = [
  "hmac 0.13.0",
  "http-body-util",
  "ical",
+ "idna",
  "ipnet",
  "lettre",
  "libc",

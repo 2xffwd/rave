@@ -2703,6 +2703,55 @@
       "date": "Dato: {date}",
       "subject": "Emne: {subject}",
       "to": "Til: {to}"
+    },
+    "trust": {
+      "title": "Avsenderkontroll",
+      "bannerTitle": "Vær forsiktig med denne meldingen",
+      "mark": {
+        "warning": "Advarsel om avsenderen",
+        "verified": "Avsender bekreftet",
+        "checked": "Avsender kontrollert",
+        "unchecked": "Avsender ikke kontrollert"
+      },
+      "dmarc": "DMARC",
+      "dkim": "DKIM-signatur",
+      "spf": "SPF",
+      "outcome": {
+        "pass": "Godkjent",
+        "fail": "Underkjent",
+        "softfail": "Svakt underkjent",
+        "neutral": "Nøytral",
+        "none": "Ingen",
+        "temperror": "Midlertidig feil",
+        "permerror": "Permanent feil",
+        "policy": "Policy",
+        "other": "Ukjent",
+        "missing": "Ikke rapportert"
+      },
+      "checkedBy": "Kontrollert av {server}",
+      "checkedByAccount": "Kontrollert av serveren til {account}",
+      "trustedAdmin": "klarert av administratoren din",
+      "trustedProvider": "kjent server for {account}",
+      "trustedUser": "klarert av deg",
+      "notChecked": "Ikke kontrollert: meldingen har ingen autentiseringsresultater fra en e-postserver Rave stoler på.",
+      "candidateDirect": "De nyeste resultatene kommer fra {server}. Stol bare på dem hvis {server} er serveren som tar imot e-posten din.",
+      "candidateAccount": "De nyeste resultatene kommer fra {server}. Stol bare på dem hvis {server} er serveren til {account}.",
+      "trustButton": "Stol på {server}",
+      "untrustButton": "Slutt å stole på {server}",
+      "trusted": "Resultater fra {server} vises nå",
+      "untrusted": "Resultater fra {server} vises ikke lenger",
+      "saveFailed": "Kunne ikke lagre: {error}",
+      "neverBlocked": "Rave advarer bare; ingenting blokkeres.",
+      "warnings": {
+        "dmarcFail": "Meldingen besto ikke DMARC: {domain} går ikke god for den, så avsenderen kan være forfalsket.",
+        "dmarcFailNoDomain": "Meldingen besto ikke DMARC: avsenderens domene går ikke god for den, så avsenderen kan være forfalsket.",
+        "nameShowsAddress": "Navnet viser adressen {address}, men meldingen kommer fra {from}.",
+        "nameMatchesContact": "Navnet tilhører kontakten din {contact}, men meldingen kommer fra en annen adresse, {from}.",
+        "nameMentionsOwnDomain": "Navnet nevner domenet ditt {domain}, men meldingen kommer fra {from}.",
+        "homoglyph": "{domain} ligner på {like}, men er et annet domene.",
+        "oneEdit": "{domain} skiller seg fra {like} med én bokstav.",
+        "mixedScript": "{domain} blander bokstaver fra ulike alfabeter, et triks for å ligne et annet navn."
+      }
     }
   },
   "invite": {

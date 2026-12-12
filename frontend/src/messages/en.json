@@ -2703,6 +2703,55 @@
       "date": "Date: {date}",
       "subject": "Subject: {subject}",
       "to": "To: {to}"
+    },
+    "trust": {
+      "title": "Sender check",
+      "bannerTitle": "Be careful with this message",
+      "mark": {
+        "warning": "Sender warning",
+        "verified": "Sender verified",
+        "checked": "Sender checked",
+        "unchecked": "Sender not checked"
+      },
+      "dmarc": "DMARC",
+      "dkim": "DKIM signature",
+      "spf": "SPF",
+      "outcome": {
+        "pass": "Pass",
+        "fail": "Fail",
+        "softfail": "Soft fail",
+        "neutral": "Neutral",
+        "none": "None",
+        "temperror": "Temporary error",
+        "permerror": "Permanent error",
+        "policy": "Policy",
+        "other": "Unknown",
+        "missing": "Not reported"
+      },
+      "checkedBy": "Checked by {server}",
+      "checkedByAccount": "Checked by the server of {account}",
+      "trustedAdmin": "trusted by your administrator",
+      "trustedProvider": "the known server of {account}",
+      "trustedUser": "trusted by you",
+      "notChecked": "Not checked: this message has no authentication results from a mail server Rave trusts.",
+      "candidateDirect": "The newest results come from {server}. Trust them only if {server} is the server that receives your mail.",
+      "candidateAccount": "The newest results come from {server}. Trust them only if {server} is the server of {account}.",
+      "trustButton": "Trust {server}",
+      "untrustButton": "Stop trusting {server}",
+      "trusted": "Results from {server} are now shown",
+      "untrusted": "Results from {server} are no longer shown",
+      "saveFailed": "Could not save: {error}",
+      "neverBlocked": "Rave only warns; nothing is blocked.",
+      "warnings": {
+        "dmarcFail": "This message failed DMARC: {domain} does not vouch for it, so the sender may be forged.",
+        "dmarcFailNoDomain": "This message failed DMARC: the sender's domain does not vouch for it, so the sender may be forged.",
+        "nameShowsAddress": "The name shows the address {address}, but the message comes from {from}.",
+        "nameMatchesContact": "The name is that of your contact {contact}, but the message comes from another address, {from}.",
+        "nameMentionsOwnDomain": "The name mentions your domain {domain}, but the message comes from {from}.",
+        "homoglyph": "{domain} looks like {like}, but it is another domain.",
+        "oneEdit": "{domain} is one letter away from {like}.",
+        "mixedScript": "{domain} mixes letters from different alphabets, a trick to look like another name."
+      }
     }
   },
   "invite": {

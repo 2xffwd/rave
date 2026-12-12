@@ -67,6 +67,7 @@ import {
   humanizeDate,
   UnsubscribeButton,
 } from "./ReadingPane/index";
+import { SenderTrustBanner, SenderTrustMark } from "./ReadingPane/SenderTrust";
 
 type HeaderMode = "summary" | "details";
 
@@ -564,6 +565,7 @@ export function ReadingPane() {
               <span className="text-muted-foreground"> · {humanizeDate(data.date)}</span>
             </div>
             <div className="flex min-w-0 max-w-[50%] items-center gap-1">
+              <SenderTrustMark message={data} />
               <UnsubscribeButton message={data} />
               <MailSourceLine fetchedFrom={data.fetched_from} />
               {mobileHeaderControls}
@@ -583,7 +585,8 @@ export function ReadingPane() {
                 />
               </div>
               <div className="flex h-8 min-w-0 max-w-[50%] items-center gap-1">
-                <UnsubscribeButton message={data} />
+                <SenderTrustMark message={data} />
+              <UnsubscribeButton message={data} />
                 <MailSourceLine fetchedFrom={data.fetched_from} />
                 {mobileHeaderControls}
               </div>
@@ -753,6 +756,9 @@ export function ReadingPane() {
 
       {/* Follow-up reminder and muted conversation */}
       <ConversationNotes folder={data.folder_name} uid={data.uid} />
+
+      {/* Sender warnings (look-alike domain, DMARC fail, borrowed name): never blocking */}
+      <SenderTrustBanner message={data} />
 
       {/* Remote resources banner */}
       {showRemoteBanner && (

@@ -2703,6 +2703,55 @@
       "date": "Päivämäärä: {date}",
       "subject": "Aihe: {subject}",
       "to": "Vastaanottaja: {to}"
+    },
+    "trust": {
+      "title": "Lähettäjän tarkistus",
+      "bannerTitle": "Ole varovainen tämän viestin kanssa",
+      "mark": {
+        "warning": "Varoitus lähettäjästä",
+        "verified": "Lähettäjä vahvistettu",
+        "checked": "Lähettäjä tarkistettu",
+        "unchecked": "Lähettäjää ei tarkistettu"
+      },
+      "dmarc": "DMARC",
+      "dkim": "DKIM-allekirjoitus",
+      "spf": "SPF",
+      "outcome": {
+        "pass": "Hyväksytty",
+        "fail": "Hylätty",
+        "softfail": "Lievästi hylätty",
+        "neutral": "Neutraali",
+        "none": "Ei mitään",
+        "temperror": "Tilapäinen virhe",
+        "permerror": "Pysyvä virhe",
+        "policy": "Käytäntö",
+        "other": "Tuntematon",
+        "missing": "Ei raportoitu"
+      },
+      "checkedBy": "Tarkistanut {server}",
+      "checkedByAccount": "Tarkistanut tilin {account} palvelin",
+      "trustedAdmin": "ylläpitäjäsi luottama",
+      "trustedProvider": "tilin {account} tunnettu palvelin",
+      "trustedUser": "sinun luottamasi",
+      "notChecked": "Ei tarkistettu: viestissä ei ole todennustuloksia sähköpostipalvelimelta, johon Rave luottaa.",
+      "candidateDirect": "Uusimmat tulokset ovat palvelimelta {server}. Luota niihin vain, jos {server} on palvelin, joka vastaanottaa sähköpostisi.",
+      "candidateAccount": "Uusimmat tulokset ovat palvelimelta {server}. Luota niihin vain, jos {server} on tilin {account} palvelin.",
+      "trustButton": "Luota palvelimeen {server}",
+      "untrustButton": "Lopeta luottamus palvelimeen {server}",
+      "trusted": "Palvelimen {server} tulokset näytetään nyt",
+      "untrusted": "Palvelimen {server} tuloksia ei enää näytetä",
+      "saveFailed": "Tallennus epäonnistui: {error}",
+      "neverBlocked": "Rave vain varoittaa; mitään ei estetä.",
+      "warnings": {
+        "dmarcFail": "Viesti ei läpäissyt DMARC-tarkistusta: {domain} ei takaa sitä, joten lähettäjä voi olla väärennetty.",
+        "dmarcFailNoDomain": "Viesti ei läpäissyt DMARC-tarkistusta: lähettäjän verkkotunnus ei takaa sitä, joten lähettäjä voi olla väärennetty.",
+        "nameShowsAddress": "Nimessä näkyy osoite {address}, mutta viesti tulee osoitteesta {from}.",
+        "nameMatchesContact": "Nimi on yhteystietosi {contact} nimi, mutta viesti tulee toisesta osoitteesta, {from}.",
+        "nameMentionsOwnDomain": "Nimessä mainitaan verkkotunnuksesi {domain}, mutta viesti tulee osoitteesta {from}.",
+        "homoglyph": "{domain} näyttää verkkotunnukselta {like}, mutta on eri verkkotunnus.",
+        "oneEdit": "{domain} eroaa verkkotunnuksesta {like} yhdellä kirjaimella.",
+        "mixedScript": "{domain} sekoittaa eri aakkostojen kirjaimia, mikä on keino näyttää toiselta nimeltä."
+      }
     }
   },
   "invite": {

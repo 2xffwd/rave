@@ -37,6 +37,7 @@ mod realtime;
 mod remote_images;
 mod routes;
 mod search;
+mod sender_trust;
 mod secret_box;
 mod snippet;
 mod unsubscribe;
