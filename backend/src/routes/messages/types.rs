@@ -353,6 +353,11 @@ pub(crate) struct MessageDetailResponse {
     pub(crate) remote_images: Option<crate::remote_images::RemoteImages>,
     /// See `MessageSummary::fetched_from`.
     pub(crate) fetched_from: Option<String>,
+    /// DKIM/SPF/DMARC as a trusted server found them, and warnings about the
+    /// sender (`crate::sender_trust`); `None` for the user's own mail.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub(crate) sender_trust: Option<crate::sender_trust::SenderTrust>,
 }
 
 /// Response for `GET /api/messages/:folder/:uid/thread`: the message's

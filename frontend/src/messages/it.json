@@ -2643,6 +2643,55 @@
       "date": "Data: {date}",
       "subject": "Oggetto: {subject}",
       "to": "A: {to}"
+    },
+    "trust": {
+      "title": "Verifica del mittente",
+      "bannerTitle": "Fai attenzione a questo messaggio",
+      "mark": {
+        "warning": "Avviso sul mittente",
+        "verified": "Mittente verificato",
+        "checked": "Mittente controllato",
+        "unchecked": "Mittente non controllato"
+      },
+      "dmarc": "DMARC",
+      "dkim": "Firma DKIM",
+      "spf": "SPF",
+      "outcome": {
+        "pass": "Superato",
+        "fail": "Non superato",
+        "softfail": "Non superato (lieve)",
+        "neutral": "Neutro",
+        "none": "Nessuno",
+        "temperror": "Errore temporaneo",
+        "permerror": "Errore permanente",
+        "policy": "Criterio",
+        "other": "Sconosciuto",
+        "missing": "Non riportato"
+      },
+      "checkedBy": "Controllato da {server}",
+      "checkedByAccount": "Controllato dal server di {account}",
+      "trustedAdmin": "attendibile per il tuo amministratore",
+      "trustedProvider": "server noto di {account}",
+      "trustedUser": "attendibile per te",
+      "notChecked": "Non controllato: questo messaggio non ha risultati di autenticazione da un server di posta di cui Rave si fida.",
+      "candidateDirect": "I risultati più recenti vengono da {server}. Fidati solo se {server} è il server che riceve la tua posta.",
+      "candidateAccount": "I risultati più recenti vengono da {server}. Fidati solo se {server} è il server di {account}.",
+      "trustButton": "Fidati di {server}",
+      "untrustButton": "Non fidarti più di {server}",
+      "trusted": "Ora vengono mostrati i risultati di {server}",
+      "untrusted": "I risultati di {server} non vengono più mostrati",
+      "saveFailed": "Salvataggio non riuscito: {error}",
+      "neverBlocked": "Rave avvisa soltanto; non viene bloccato nulla.",
+      "warnings": {
+        "dmarcFail": "Questo messaggio non ha superato DMARC: {domain} non lo garantisce, quindi il mittente potrebbe essere falsificato.",
+        "dmarcFailNoDomain": "Questo messaggio non ha superato DMARC: il dominio del mittente non lo garantisce, quindi il mittente potrebbe essere falsificato.",
+        "nameShowsAddress": "Il nome mostra l'indirizzo {address}, ma il messaggio arriva da {from}.",
+        "nameMatchesContact": "Il nome è quello del tuo contatto {contact}, ma il messaggio arriva da un altro indirizzo, {from}.",
+        "nameMentionsOwnDomain": "Il nome cita il tuo dominio {domain}, ma il messaggio arriva da {from}.",
+        "homoglyph": "{domain} somiglia a {like}, ma è un altro dominio.",
+        "oneEdit": "{domain} differisce da {like} per una lettera.",
+        "mixedScript": "{domain} mescola lettere di alfabeti diversi, un trucco per somigliare a un altro nome."
+      }
     }
   },
   "invite": {

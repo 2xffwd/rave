@@ -167,7 +167,9 @@ entered for: change the server, port, security or username and it must be typed 
   recorded as too large (not tried again, never cleaned up) and counted under the account as
   not delivered.
 - Each message gets one added header at the top, `X-Rave-Fetched-From: <account name>`, which
-  filters can use. A header added above the others does not break DKIM.
+  filters can use. A header added above the others does not break DKIM. It also tells the
+  [sender check](features.md#sender-check) that the authentication results below it were written
+  by the account's own server (Gmail, Outlook.com, ...) when the mail reached it there.
 - Settings → Server → Status shows each account's last check, its last error and today's count.
   *Fetch now* runs a fetch at once.
 - Without LMTP, fetched mail is stored with your own IMAP login. The server keeps it while you have

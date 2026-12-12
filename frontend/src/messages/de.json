@@ -2643,6 +2643,55 @@
       "date": "Datum: {date}",
       "subject": "Betreff: {subject}",
       "to": "An: {to}"
+    },
+    "trust": {
+      "title": "Absenderprüfung",
+      "bannerTitle": "Vorsicht bei dieser Nachricht",
+      "mark": {
+        "warning": "Warnung zum Absender",
+        "verified": "Absender bestätigt",
+        "checked": "Absender geprüft",
+        "unchecked": "Absender nicht geprüft"
+      },
+      "dmarc": "DMARC",
+      "dkim": "DKIM-Signatur",
+      "spf": "SPF",
+      "outcome": {
+        "pass": "Bestanden",
+        "fail": "Fehlgeschlagen",
+        "softfail": "Schwach fehlgeschlagen",
+        "neutral": "Neutral",
+        "none": "Keine",
+        "temperror": "Vorübergehender Fehler",
+        "permerror": "Dauerhafter Fehler",
+        "policy": "Richtlinie",
+        "other": "Unbekannt",
+        "missing": "Nicht gemeldet"
+      },
+      "checkedBy": "Geprüft von {server}",
+      "checkedByAccount": "Geprüft vom Server von {account}",
+      "trustedAdmin": "von deinem Administrator als vertrauenswürdig festgelegt",
+      "trustedProvider": "bekannter Server von {account}",
+      "trustedUser": "von dir als vertrauenswürdig festgelegt",
+      "notChecked": "Nicht geprüft: Die Nachricht enthält keine Authentifizierungsergebnisse eines Mailservers, dem Rave vertraut.",
+      "candidateDirect": "Die neuesten Ergebnisse stammen von {server}. Vertraue ihnen nur, wenn {server} der Server ist, der deine Mail empfängt.",
+      "candidateAccount": "Die neuesten Ergebnisse stammen von {server}. Vertraue ihnen nur, wenn {server} der Server von {account} ist.",
+      "trustButton": "{server} vertrauen",
+      "untrustButton": "{server} nicht mehr vertrauen",
+      "trusted": "Ergebnisse von {server} werden jetzt angezeigt",
+      "untrusted": "Ergebnisse von {server} werden nicht mehr angezeigt",
+      "saveFailed": "Speichern fehlgeschlagen: {error}",
+      "neverBlocked": "Rave warnt nur; nichts wird blockiert.",
+      "warnings": {
+        "dmarcFail": "Die Nachricht hat DMARC nicht bestanden: {domain} bürgt nicht für sie, der Absender könnte gefälscht sein.",
+        "dmarcFailNoDomain": "Die Nachricht hat DMARC nicht bestanden: Die Domain des Absenders bürgt nicht für sie, der Absender könnte gefälscht sein.",
+        "nameShowsAddress": "Der Name zeigt die Adresse {address}, die Nachricht kommt aber von {from}.",
+        "nameMatchesContact": "Der Name ist der deines Kontakts {contact}, die Nachricht kommt aber von einer anderen Adresse, {from}.",
+        "nameMentionsOwnDomain": "Der Name nennt deine Domain {domain}, die Nachricht kommt aber von {from}.",
+        "homoglyph": "{domain} sieht aus wie {like}, ist aber eine andere Domain.",
+        "oneEdit": "{domain} unterscheidet sich von {like} um einen Buchstaben.",
+        "mixedScript": "{domain} mischt Buchstaben verschiedener Alphabete, ein Trick, um wie ein anderer Name auszusehen."
+      }
     }
   },
   "invite": {

@@ -772,6 +772,10 @@ pub fn create_router(svc: AppServices) -> Router {
         .route("/messages/{folder}/{uid}/report-spam", post(spam::report_spam_handler))
         .route("/messages/{folder}/{uid}/report-ham", post(spam::report_ham_handler))
         .route("/messages/{folder}/{uid}/unsubscribe", post(messages::unsubscribe::unsubscribe))
+        .route(
+            "/messages/{folder}/{uid}/sender-trust",
+            post(messages::sender_trust::trust_server).delete(messages::sender_trust::untrust_server),
+        )
         .route("/messages/{folder}/{uid}", get(messages::get_message))
         .route("/messages/{folder}/{uid}/raw", get(messages::raw::download_raw))
         .route("/messages/{folder}/{uid}/thread", get(messages::get_thread))

@@ -219,6 +219,7 @@ mod tests {
             fetch_max_parallel_downloads: 4,
             fetch_allow_plain_imap: false,
             calendar_allowed_private_hosts: String::new(),
+            trusted_authserv_ids: String::new(),
             webhooks_enabled: true,
             webhook_allowed_private_hosts: String::new(),
             lmtp_host: None,

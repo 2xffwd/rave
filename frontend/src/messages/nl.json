@@ -2643,6 +2643,55 @@
       "date": "Datum: {date}",
       "subject": "Onderwerp: {subject}",
       "to": "Aan: {to}"
+    },
+    "trust": {
+      "title": "Afzendercontrole",
+      "bannerTitle": "Wees voorzichtig met dit bericht",
+      "mark": {
+        "warning": "Waarschuwing over de afzender",
+        "verified": "Afzender geverifieerd",
+        "checked": "Afzender gecontroleerd",
+        "unchecked": "Afzender niet gecontroleerd"
+      },
+      "dmarc": "DMARC",
+      "dkim": "DKIM-handtekening",
+      "spf": "SPF",
+      "outcome": {
+        "pass": "Geslaagd",
+        "fail": "Mislukt",
+        "softfail": "Zwak mislukt",
+        "neutral": "Neutraal",
+        "none": "Geen",
+        "temperror": "Tijdelijke fout",
+        "permerror": "Permanente fout",
+        "policy": "Beleid",
+        "other": "Onbekend",
+        "missing": "Niet gemeld"
+      },
+      "checkedBy": "Gecontroleerd door {server}",
+      "checkedByAccount": "Gecontroleerd door de server van {account}",
+      "trustedAdmin": "vertrouwd door je beheerder",
+      "trustedProvider": "bekende server van {account}",
+      "trustedUser": "vertrouwd door jou",
+      "notChecked": "Niet gecontroleerd: dit bericht heeft geen authenticatieresultaten van een mailserver die Rave vertrouwt.",
+      "candidateDirect": "De nieuwste resultaten komen van {server}. Vertrouw ze alleen als {server} de server is die je mail ontvangt.",
+      "candidateAccount": "De nieuwste resultaten komen van {server}. Vertrouw ze alleen als {server} de server van {account} is.",
+      "trustButton": "{server} vertrouwen",
+      "untrustButton": "{server} niet meer vertrouwen",
+      "trusted": "Resultaten van {server} worden nu getoond",
+      "untrusted": "Resultaten van {server} worden niet meer getoond",
+      "saveFailed": "Opslaan mislukt: {error}",
+      "neverBlocked": "Rave waarschuwt alleen; er wordt niets geblokkeerd.",
+      "warnings": {
+        "dmarcFail": "Dit bericht slaagde niet voor DMARC: {domain} staat er niet voor in, dus de afzender kan vervalst zijn.",
+        "dmarcFailNoDomain": "Dit bericht slaagde niet voor DMARC: het domein van de afzender staat er niet voor in, dus de afzender kan vervalst zijn.",
+        "nameShowsAddress": "De naam toont het adres {address}, maar het bericht komt van {from}.",
+        "nameMatchesContact": "De naam is die van je contact {contact}, maar het bericht komt van een ander adres, {from}.",
+        "nameMentionsOwnDomain": "De naam noemt je domein {domain}, maar het bericht komt van {from}.",
+        "homoglyph": "{domain} lijkt op {like}, maar is een ander domein.",
+        "oneEdit": "{domain} verschilt één letter van {like}.",
+        "mixedScript": "{domain} mengt letters uit verschillende alfabetten, een truc om op een andere naam te lijken."
+      }
     }
   },
   "invite": {

@@ -2643,6 +2643,55 @@
       "date": "Datum: {date}",
       "subject": "Ämne: {subject}",
       "to": "Till: {to}"
+    },
+    "trust": {
+      "title": "Avsändarkontroll",
+      "bannerTitle": "Var försiktig med det här meddelandet",
+      "mark": {
+        "warning": "Varning om avsändaren",
+        "verified": "Avsändaren verifierad",
+        "checked": "Avsändaren kontrollerad",
+        "unchecked": "Avsändaren inte kontrollerad"
+      },
+      "dmarc": "DMARC",
+      "dkim": "DKIM-signatur",
+      "spf": "SPF",
+      "outcome": {
+        "pass": "Godkänd",
+        "fail": "Underkänd",
+        "softfail": "Svagt underkänd",
+        "neutral": "Neutral",
+        "none": "Ingen",
+        "temperror": "Tillfälligt fel",
+        "permerror": "Permanent fel",
+        "policy": "Policy",
+        "other": "Okänt",
+        "missing": "Inte rapporterat"
+      },
+      "checkedBy": "Kontrollerat av {server}",
+      "checkedByAccount": "Kontrollerat av servern för {account}",
+      "trustedAdmin": "betrodd av din administratör",
+      "trustedProvider": "känd server för {account}",
+      "trustedUser": "betrodd av dig",
+      "notChecked": "Inte kontrollerat: meddelandet saknar autentiseringsresultat från en e-postserver som Rave litar på.",
+      "candidateDirect": "De senaste resultaten kommer från {server}. Lita bara på dem om {server} är servern som tar emot din e-post.",
+      "candidateAccount": "De senaste resultaten kommer från {server}. Lita bara på dem om {server} är servern för {account}.",
+      "trustButton": "Lita på {server}",
+      "untrustButton": "Sluta lita på {server}",
+      "trusted": "Resultat från {server} visas nu",
+      "untrusted": "Resultat från {server} visas inte längre",
+      "saveFailed": "Kunde inte spara: {error}",
+      "neverBlocked": "Rave varnar bara, inget blockeras.",
+      "warnings": {
+        "dmarcFail": "Meddelandet klarade inte DMARC: {domain} går inte i god för det, så avsändaren kan vara förfalskad.",
+        "dmarcFailNoDomain": "Meddelandet klarade inte DMARC: avsändarens domän går inte i god för det, så avsändaren kan vara förfalskad.",
+        "nameShowsAddress": "Namnet visar adressen {address}, men meddelandet kommer från {from}.",
+        "nameMatchesContact": "Namnet tillhör din kontakt {contact}, men meddelandet kommer från en annan adress, {from}.",
+        "nameMentionsOwnDomain": "Namnet nämner din domän {domain}, men meddelandet kommer från {from}.",
+        "homoglyph": "{domain} ser ut som {like}, men är en annan domän.",
+        "oneEdit": "{domain} skiljer sig från {like} med en bokstav.",
+        "mixedScript": "{domain} blandar bokstäver från olika alfabet, ett knep för att likna ett annat namn."
+      }
     }
   },
   "invite": {

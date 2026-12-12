@@ -10,6 +10,7 @@ pub mod inline_image;
 pub mod unsubscribe;
 pub mod office_preview;
 pub mod raw;
+pub mod sender_trust;
 use types::*;
 
 use crate::auth::session::SessionState;
@@ -1021,6 +1022,32 @@ pub async fn get_message(
             .unwrap_or(crate::remote_images::RemoteImages::Ask)
     };
 
+    // Sender trust (DKIM/SPF/DMARC from a trusted server, look-alike
+    // warnings). Worked out each time from the cached headers; a failure
+    // leaves the mark out rather than failing the message.
+    let sender_trust = {
+        let admin_ids = crate::sender_trust::parse_id_list(&config.trusted_authserv_ids);
+        let login = session.email.clone();
+        let raw = raw_headers.clone();
+        let (name, address, message_id, fetched_from) =
+            (msg.from_name.clone(), msg.from_address.clone(), msg.message_id.clone(), msg.fetched_from.clone());
+        db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
+            let facts = crate::sender_trust::MessageFacts {
+                raw_headers: &raw,
+                from_name: &name,
+                from_address: &address,
+                message_id: message_id.as_deref(),
+                fetched_from: fetched_from.as_deref(),
+            };
+            crate::sender_trust::for_message(conn, &admin_ids, &login, &facts)
+        })
+        .await
+        .unwrap_or_else(|e| {
+            tracing::debug!(error = %e, "Could not work out the sender trust");
+            None
+        })
+    };
+
     // Not offered for junk or deleted mail: unsubscribing confirms the address.
     let unsubscribe = if crate::folder_kind::is_excluded(&session.user_hash, &msg.folder) {
         None
@@ -1056,6 +1083,7 @@ pub async fn get_message(
         pgp_status,
         remote_images: Some(remote_images),
         fetched_from: msg.fetched_from,
+        sender_trust,
     })
     .into_response())
 }

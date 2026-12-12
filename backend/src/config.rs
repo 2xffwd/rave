@@ -352,6 +352,15 @@ pub struct AppConfig {
     #[serde(default)]
     pub calendar_allowed_private_hosts: String,
 
+    /// Sender trust: the authserv-ids (normally the host names) of the mail
+    /// server that receives this server's mail, separated by commas or
+    /// spaces. Its `Authentication-Results` header (DKIM, SPF, DMARC) is
+    /// shown in the reading pane, when it is the newest one of a message.
+    /// List only a server that adds that header to every incoming message;
+    /// empty (the default): users choose per message ("Trust this server").
+    #[serde(default)]
+    pub trusted_authserv_ids: String,
+
     /// LMTP server that fetched mail is delivered to (e.g. Dovecot's LMTP
     /// listener), so the server's Sieve filters, quota and duplicate checks run
     /// as for any incoming mail. Unset: fetched mail is APPENDed over IMAP.

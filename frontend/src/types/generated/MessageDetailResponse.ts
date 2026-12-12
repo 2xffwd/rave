@@ -5,6 +5,7 @@ import type { EmailTheme } from "./EmailTheme";
 import type { FolderId } from "./FolderId";
 import type { PgpMessageStatus } from "./PgpMessageStatus";
 import type { RemoteImages } from "./RemoteImages";
+import type { SenderTrust } from "./SenderTrust";
 import type { ThreadMessage } from "./ThreadMessage";
 import type { UnsubscribeInfo } from "./UnsubscribeInfo";
 
@@ -34,4 +35,9 @@ remote_images?: RemoteImages,
 /**
  * See `MessageSummary::fetched_from`.
  */
-fetched_from: string | null, };
+fetched_from: string | null, 
+/**
+ * DKIM/SPF/DMARC as a trusted server found them, and warnings about the
+ * sender (`crate::sender_trust`); `None` for the user's own mail.
+ */
+sender_trust?: SenderTrust, };
