@@ -108,6 +108,13 @@ pub fn add_local(conn: &Connection, task_id: &str, body: &str, via: Option<&str>
     Ok(Ok(c))
 }
 
+/// A task moved to another list (a new id there): its comments go along
+/// (they would go with the old task else). Nothing when the new task is not
+/// stored here.
+pub fn move_local(conn: &Connection, from: &str, to: &str) -> Result<usize, String> {
+    conn.execute("UPDATE task_comments SET task_id = ?2 WHERE task_id = ?1 AND EXISTS (SELECT 1 FROM tasks WHERE id = ?2)", params![from, to]).map_err(sql)
+}
+
 /// Delete one of a task's comments; `false`: there was none.
 pub fn delete_local(conn: &Connection, task_id: &str, id: &str) -> Result<bool, String> {
     Ok(conn.execute("DELETE FROM task_comments WHERE task_id = ?1 AND id = ?2", params![task_id, id]).map_err(sql)? > 0)

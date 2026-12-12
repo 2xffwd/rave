@@ -518,7 +518,12 @@ pub async fn move_with(b: &Backends<'_>, pool: &db::pool::DbPoolManager, user: &
     }
     let raw = vtodo::apply(&s.raw, &p, chrono::Utc::now())?;
     let new_id = write_new(b, pool, user, &target, raw, z, &[]).await?;
+    // Rave's own comments go along (removing the old task would take them).
+    let (from, to_id) = (s.id.clone(), new_id.clone());
+    db::pool::with_user_db(pool, user, move |c| comments::move_local(c, &from, &to_id)).await.map_err(internal)?;
     if let Err(e) = delete_with(b, pool, user, &s.id).await {
+        let (from, to_id) = (new_id.clone(), s.id.clone());
+        let _ = db::pool::with_user_db(pool, user, move |c| comments::move_local(c, &from, &to_id)).await;
         let _ = delete_with(b, pool, user, &new_id).await;
         return Err(e);
     }

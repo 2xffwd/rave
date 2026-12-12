@@ -194,3 +194,50 @@ fn comment_refetches_are_debounced_and_pushes_cooled_down() {
     assert!(c.allow("b:carol", 30_000), "per sender");
     assert!(c.allow("b:bob", 60_000));
 }
+
+#[test]
+fn a_detached_list_merged_into_an_earlier_one_keeps_comments_and_numbers_apart() {
+    let conn = open_test_db();
+    let from = crate::tasks::store::create_local_list(&conn, "Work", "blue").unwrap().unwrap();
+    conn.execute("INSERT INTO task_lists (kind, name, color, detached, position) VALUES ('local', 'Work (from alice)', 'blue', 1, 9)", []).unwrap();
+    let into = conn.last_insert_rowid();
+    let put = |id: &str, list: i64, uid: &str, n: i64| {
+        conn.execute("INSERT INTO tasks (id, list_id, uid, raw, title, number) VALUES (?1, ?2, ?3, '', ?1, ?4)", rusqlite::params![id, list, uid, n]).unwrap();
+    };
+    put("kept", into, "u1", 1);
+    put("dup", from, "u1", 1);
+    put("other", from, "u2", 1);
+    put("free", from, "u3", 7);
+    conn.execute("UPDATE task_lists SET top_number = 1 WHERE id = ?1", [into]).unwrap();
+    add_local(&conn, "dup", "On the copy", None).unwrap().unwrap();
+    add_local(&conn, "other", "On another", None).unwrap().unwrap();
+
+    assert_eq!(crate::tasks::store::detach_list(&conn, from, "alice").unwrap(), crate::tasks::store::Detach::Into(into));
+    // The copy not kept gave its comment to the task kept; the others keep theirs.
+    assert_eq!(local_comments(&conn, "kept").unwrap().iter().map(|c| c.body.as_str()).collect::<Vec<_>>(), ["On the copy"]);
+    assert_eq!(local_comments(&conn, "other").unwrap().len(), 1);
+    // No number twice: the one taken already gets a new one.
+    let mut st = conn.prepare("SELECT id, number FROM tasks WHERE list_id = ?1 ORDER BY id").unwrap();
+    let nums: Vec<(String, Option<i64>)> = st.query_map([into], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().map(Result::unwrap).collect();
+    assert_eq!(nums, [("free".to_string(), Some(7)), ("kept".to_string(), Some(1)), ("other".to_string(), Some(8))]);
+}
+
+#[tokio::test]
+async fn comments_go_along_when_a_task_moves_to_another_list() {
+    const USER: &str = "0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f9";
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().to_string_lossy().to_string();
+    crate::auth::user_data::provision_user_data(&dir, USER).unwrap();
+    let pool = std::sync::Arc::new(crate::db::pool::DbPoolManager::new(dir, 2, std::time::Duration::from_secs(600), 10));
+    let b = crate::tasks::Backends { caldav: None, google: None };
+    let home = crate::db::pool::with_user_db(&pool, USER, crate::tasks::store::ensure_default_list).await.unwrap();
+    let other = crate::db::pool::with_user_db(&pool, USER, |c| crate::tasks::store::create_local_list(c, "Errands", "green")).await.unwrap().unwrap();
+    let t = crate::tasks::create_with(&b, &pool, USER, home, &crate::tasks::vtodo::Patch { title: Some("Paint the fence".into()), ..Default::default() }).await.unwrap();
+    let id = t.id.clone();
+    crate::db::pool::with_user_db(&pool, USER, move |c| add_local(c, &id, "Buy brushes first", None).map(|r| r.unwrap())).await.unwrap();
+    let moved = crate::tasks::move_with(&b, &pool, USER, &t.id, other, &crate::tasks::vtodo::Patch::default()).await.unwrap();
+    assert_ne!(moved.id, t.id);
+    let id = moved.id.clone();
+    let got = crate::db::pool::with_user_db(&pool, USER, move |c| local_comments(c, &id)).await.unwrap();
+    assert_eq!(got.iter().map(|c| c.body.as_str()).collect::<Vec<_>>(), ["Buy brushes first"]);
+}
