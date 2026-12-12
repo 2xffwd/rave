@@ -8,6 +8,7 @@ import { Switch } from "@/components/ui/switch";
 import { ApiRequestError } from "@/lib/apiErrors";
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { useUiStore } from "@/stores/useUiStore";
 import { useChatState, chatIsOn } from "@/hooks/useChat";
 import { useChatPeople, type ChatPerson } from "@/hooks/useChatNew";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
@@ -376,13 +377,30 @@ export function BoardInvites({ onJoined }: { onJoined: (id: number) => void }) {
   const { data } = useBoardInvites(on);
   const answer = useAnswerInvite();
   const invites = data?.invites ?? [];
+  // An invite asked for from the chat list's hint: shown and marked a while.
+  const focus = useUiStore((s) => s.boardInviteFocus);
+  const lit = focus && invites.some((i) => i.room === focus) ? focus : null;
+  useEffect(() => {
+    if (!focus || !data) return;
+    const el = Array.from(document.querySelectorAll<HTMLElement>("[data-invite-room]")).find((e) => e.dataset.inviteRoom === focus);
+    el?.scrollIntoView?.({ block: "nearest" });
+    const id = setTimeout(() => useUiStore.getState().setBoardInviteFocus(null), 4000);
+    return () => clearTimeout(id);
+  }, [focus, data]);
+  // Not marked again on coming back.
+  useEffect(() => () => useUiStore.getState().setBoardInviteFocus(null), []);
   if (invites.length === 0) return null;
   return (
     <div className="border-b border-border px-3 py-2" data-testid="board-invites">
       <p className="pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{t("invites")}</p>
       <ul className="space-y-1.5">
         {invites.map((i) => (
-          <li key={i.room} className="flex items-center gap-1 text-sm">
+          <li
+            key={i.room}
+            data-invite-room={i.room}
+            data-focused={lit === i.room || undefined}
+            className={cn("flex items-center gap-1 rounded text-sm transition-shadow", lit === i.room && "ring-2 ring-primary ring-offset-1 ring-offset-background")}
+          >
             <span className="min-w-0 flex-1">
               <span className="block truncate">{i.name ?? t("untitledBoard")}</span>
               {i.inviter && <span className="block truncate text-xs text-muted-foreground">{t("invitedBy", { person: i.inviter_name ?? i.inviter })}</span>}

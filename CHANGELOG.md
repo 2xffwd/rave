@@ -35,6 +35,7 @@ version may change configuration or behaviour. Details of each change are in
   and *Copy Matrix ID*. For the main and your own Matrix account. See
   [chat](docs/chat.md#what-you-can-do).
 - **Chat: typed and pasted @names become mentions.** Sending a message with `@Name` that was not picked from the @ list (typed out, or pasted from elsewhere) now mentions the person when the name fits exactly one member of the chat: a whole display name in any case (the longest first), a unique first name or Matrix ID local part, or a full Matrix ID. The message goes out as if they had been picked (`@Full Name`, a pill and `m.mentions`), so they are notified and bridges pass the mention on; ambiguous names, your own, `@` in mail addresses, code and links stay text. In threads and edits too. See [chat](docs/chat.md).
+- **Shared boards are easier to find from Chat.** Board rooms don't show in Chat; find them under Tasks. While you have a board invitation (on either chat account) a small line at the top of the chat list says so, *Board invite: Garden — boards are under Tasks*, with *Open in Tasks* (which shows the invitation there) and × to hide it for that invitation in this browser. A board you join, whether under Tasks, through its address in Chat or by accepting it in another Matrix app while Rave runs, brings a notice once, *"Garden" is now under Tasks*, with *Open*; boards you make or share yourself, and those already there at start, don't. See [tasks](docs/tasks.md#shared-boards).
 
 ### Fixed
 

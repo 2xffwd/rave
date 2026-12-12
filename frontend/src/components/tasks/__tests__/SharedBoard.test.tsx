@@ -212,6 +212,19 @@ describe("shared boards", () => {
     fireEvent.click(within(invites).getByRole("button", { name: "Join Chores" }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith("/tasks/boards/invites/!new%3Achat.example.com/join", {}));
     await waitFor(() => expect(useUiStore.getState().taskListId).toBe(11));
+    // Joined in Rave: a notice says where the board went.
+    expect(toast).toHaveBeenCalledWith("\u201cGarden\u201d is now under Tasks", expect.objectContaining({ action: expect.objectContaining({ label: "Open" }) }));
+  });
+
+  it("marks the invite asked for from the chat list", async () => {
+    act(() => useUiStore.setState({ boardInviteFocus: "!new:chat.example.com" }));
+    setup(shared(), true, [
+      { room: "!other:chat.example.com", name: "Garage", inviter: null, inviter_name: null, account: "main", homeserver: "chat.example.com" },
+      { room: "!new:chat.example.com", name: "Chores", inviter: "@bo:chat.example.com", inviter_name: "Bo", account: "main", homeserver: "chat.example.com" },
+    ]);
+    const invites = await screen.findByTestId("board-invites");
+    await waitFor(() => expect(invites.querySelector("[data-focused]")?.getAttribute("data-invite-room")).toBe("!new:chat.example.com"));
+    expect(invites.querySelectorAll("[data-focused]")).toHaveLength(1);
   });
 
   it("changes roles, turns notices and the user's notifications off, and asks the last owner before leaving", async () => {

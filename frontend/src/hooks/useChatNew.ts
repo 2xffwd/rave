@@ -6,6 +6,7 @@ import { useUiStore } from "@/stores/useUiStore";
 import type { ChatAccount, ChatRoomsResponse } from "@/types/chat";
 import type { TaskList } from "@/types/task";
 import { CHAT_ROOMS_KEY } from "./useChat";
+import { announceBoardJoined } from "./useBoards";
 
 /** What a room address leads to (POST /chat/address). */
 export interface AddressPreview {
@@ -95,7 +96,7 @@ export function useJoinAddress() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async ({ address, account }: { address: string; account?: ChatAccount }) => {
-      const r = await apiPost<{ room: string; joined: boolean; board?: boolean; list?: TaskList }>(
+      const r = await apiPost<{ room: string; joined: boolean; board?: boolean; list?: TaskList; board_joined?: boolean }>(
         "/chat/address/join",
         account ? { address, account } : { address },
       );
@@ -106,6 +107,8 @@ export function useJoinAddress() {
         const ui = useUiStore.getState();
         ui.setTaskSelection(r.list.id, null);
         ui.setViewMode("tasks");
+        // Joined just now (not a board the user was on): it is under Tasks from now on.
+        if (r.board_joined) announceBoardJoined(r.list);
         return r.room;
       }
       await open(r.room);

@@ -248,6 +248,7 @@ pub fn spawn(client: &Client, sync: Arc<SyncService>, db: Arc<db::pool::DbPoolMa
         read_at: HashMap::new(),
         subscribed: Vec::new(),
         invites: HashSet::new(),
+        started: Instant::now(),
         state_from: HashMap::new(),
         sent_at: HashMap::new(),
     };
@@ -267,6 +268,9 @@ struct Worker {
     subscribed: Vec<OwnedRoomId>,
     /// Board invites already told to the browser.
     invites: HashSet<OwnedRoomId>,
+    /// When the worker began: boards found in the first minute (while the
+    /// first syncs bring the rooms in) are not new to the user.
+    started: Instant,
     /// When a board event from someone last came (room, sender).
     state_from: HashMap<(OwnedRoomId, String), Instant>,
     /// When this board last sent a state event (the per-board pace).
@@ -283,7 +287,7 @@ impl Worker {
     }
 
     async fn publish(&self, list_id: i64, kind: &str, cards: Vec<String>) {
-        self.bus.publish(&self.user, MailEvent::BoardUpdate { list_id, kind: kind.to_string(), cards, by: None, column: None, title: None }).await;
+        self.bus.publish(&self.user, MailEvent::BoardUpdate { list_id, kind: kind.to_string(), cards, by: None, column: None, title: None, joined: false }).await;
     }
 
     /// The user's move lost to someone else's at the same time: they are
@@ -295,7 +299,7 @@ impl Worker {
         };
         tracing::info!(user = %short(&self.user), list_id, "Boards: a move lost to another at the same time");
         let by = name.filter(|n| !n.trim().is_empty()).unwrap_or(m.by);
-        let ev = MailEvent::BoardUpdate { list_id, kind: "move_lost".into(), cards: vec![m.card], by: Some(by), column: Some(m.column), title: Some(m.title) };
+        let ev = MailEvent::BoardUpdate { list_id, kind: "move_lost".into(), cards: vec![m.card], by: Some(by), column: Some(m.column), title: Some(m.title), joined: false };
         self.bus.publish(&self.user, ev).await;
     }
 
@@ -351,12 +355,17 @@ impl Worker {
                 continue;
             }
             let name = room.name().unwrap_or_else(|| "Board".to_string());
+            // Joined elsewhere just now, a board someone else made: the
+            // browser says where it went (not for boards found at start).
+            let joined = self.started.elapsed() >= START && !room.creators().unwrap_or_default().iter().any(|c| c.as_str() == own);
+            let title = name.clone();
             let (rid2, own2) = (rid.clone(), own.clone());
             match db::pool::with_user_db(&self.db, &self.user, move |c| shared::create_list(c, account, &rid2, &own2, &name)).await {
                 Ok(Some(list)) => {
                     tracing::info!(user = %short(&self.user), list, "Boards: a board room joined");
                     self.read_soon(&room.room_id().to_owned(), Duration::ZERO);
-                    self.publish(list, "added", Vec::new()).await;
+                    let ev = MailEvent::BoardUpdate { list_id: list, kind: "added".into(), cards: Vec::new(), by: None, column: None, title: joined.then_some(title), joined };
+                    self.bus.publish(&self.user, ev).await;
                 }
                 Ok(None) => tracing::info!(user = %short(&self.user), "Boards: at the most shared boards; a joined board is not shown"),
                 Err(e) => tracing::warn!(user = %short(&self.user), error = %e, "Boards: no list for a joined board"),

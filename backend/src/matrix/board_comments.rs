@@ -408,7 +408,7 @@ pub async fn on_message(l: &Live<'_>, v: &Value, own: bool) {
     })
     .await;
     let Ok(Some((me, card))) = found else { return };
-    l.bus.publish(l.user, MailEvent::BoardUpdate { list_id: l.list, kind: "comments".into(), cards: vec![card.task_id.clone()], by: None, column: None, title: None }).await;
+    l.bus.publish(l.user, MailEvent::BoardUpdate { list_id: l.list, kind: "comments".into(), cards: vec![card.task_id.clone()], by: None, column: None, title: None, joined: false }).await;
     if own || !recent(v) || content["m.relates_to"]["rel_type"] == "m.replace" {
         return;
     }

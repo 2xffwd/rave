@@ -8,6 +8,7 @@ import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/useUiStore";
 import { ResizeHandle } from "@/components/shared/ResizeHandle";
+import { BoardInviteHint } from "./BoardInviteHint";
 import { BridgeNotice } from "./BridgeNotice";
 import { Invites } from "./Invites";
 import { RoomList } from "./RoomList";
@@ -77,6 +78,7 @@ export function ChatPanel() {
           data-testid="chat-list-pane"
         >
           <BridgeNotice state={state.data} />
+          <BoardInviteHint />
           <Invites invites={data?.invite_list ?? []} />
           <RoomList
             rooms={rooms}

@@ -405,7 +405,8 @@ pub async fn address_preview(Extension(session): Extension<SessionState>, Json(b
 /// accept its invite); the chat list gets it at the next sync → `{room,
 /// joined, account}`. A shared task board is joined as a board (as under
 /// Tasks; one the user is in already gets its list if Rave has none yet)
-/// → also `{board: true, list}`.
+/// → also `{board: true, list, board_joined}` (`board_joined`: the user was
+/// not in the board's room before, so the browser says where it went).
 pub async fn address_join(
     Extension(session): Extension<SessionState>,
     Extension(pool): Extension<Arc<db::pool::DbPoolManager>>,
@@ -435,6 +436,7 @@ pub async fn address_join(
         let join = room.state() != RoomState::Joined;
         out["list"] = super::boards::open_board(&pool, &user, &c, room, join).await?;
         out["board"] = json!(true);
+        out["board_joined"] = json!(join);
     }
     Ok(Json(out).into_response())
 }

@@ -230,7 +230,10 @@ columns and order.
   - A list with more than 2 000 tasks to share, or with a task over a card's limits (below), is
     refused before anything is made; shorten those tasks first.
 - **Invitations** show above the lists, with *Join* and *Decline*. Joining adds the board to your
-  lists, under the chat account. Board rooms never show in the chat list.
+  lists, under the chat account. Board rooms don't show in Chat; find them under Tasks. The chat
+  list has a line for a pending invitation that leads here, and a board you join (here, through
+  its address in Chat, or by accepting it in another Matrix app) brings a notice, *"Garden" is
+  now under Tasks*, with *Open*.
 - **Working on it** is the same as on any board: add, change, move, archive and delete cards,
   rename the board and edit its columns. A change is shown at once and sent in the background; a
   small clock on a card means the chat server has not confirmed it yet (it is retried if the
