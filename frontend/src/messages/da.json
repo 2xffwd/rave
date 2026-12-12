@@ -4400,6 +4400,27 @@
       "filename": "Filer efter navn",
       "date": "Beskeder efter eller før en dag (ÅÅÅÅ-MM-DD)",
       "negate": "Udelader det, et filter rammer"
-    }
+    },
+    "profileOf": "Profil for {name}",
+    "profile": "Profil",
+    "closeProfile": "Luk profilen",
+    "profileYou": "Det er dig",
+    "profileBot": "En bros bot",
+    "profileInvited": "Inviteret",
+    "profileLeft": "Ikke længere i chatten",
+    "sendMessage": "Send besked",
+    "mentionAction": "Nævn",
+    "matrixId": "Matrix-id",
+    "copyMatrixId": "Kopiér Matrix-id",
+    "matrixIdCopied": "Matrix-id kopieret",
+    "profileNetwork": "Netværk",
+    "profileBridgedBy": "Via broen {bridge}",
+    "profileOnNetwork": "På {network}",
+    "profileLoadFailed": "Kunne ikke indlæse profilen",
+    "profileContact": "Kontakt",
+    "profileChangeContact": "Skift kontakt…",
+    "viewProfile": "Vis profil",
+    "viewProfileOf": "Vis profil for {name}",
+    "mentionPerson": "Nævn {name}"
   }
 }

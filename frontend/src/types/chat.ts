@@ -345,6 +345,26 @@ export interface ChatMember {
   avatar?: string | null;
 }
 
+/** A person in a room as the profile panel shows them (GET /chat/rooms/{room}/members/{user}). */
+export interface ChatProfile {
+  user_id: string;
+  name: string;
+  /** Their picture (a path under /api, see ChatAvatar), or null. */
+  avatar: string | null;
+  own: boolean;
+  /** A bridge's bot. */
+  bot: boolean;
+  membership: "join" | "invite" | "leave" | "ban" | "knock";
+  /** The network they are on (`whatsapp`, ...), `matrix` for a Matrix user; null for a bot. */
+  network: string | null;
+  /** The bridge whose ghost (or bot) they are; `name` null when Rave does not run it. */
+  bridge: { id: string; name: string | null } | null;
+  /** Who they are on the network as the bridge says (`tel:+46…`, `mailto:…`, a user name); empty when not known. */
+  identifiers: string[];
+  /** Their Matrix ID's server. */
+  server: string;
+}
+
 export interface ChatTimeline {
   messages: ChatMessage[];
   utd: number;

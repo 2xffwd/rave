@@ -4400,6 +4400,27 @@
       "filename": "Fichiers par nom",
       "date": "Messages après ou avant un jour (AAAA-MM-JJ)",
       "negate": "Exclut ce qu’un filtre trouve"
-    }
+    },
+    "profileOf": "Profil de {name}",
+    "profile": "Profil",
+    "closeProfile": "Fermer le profil",
+    "profileYou": "C’est vous",
+    "profileBot": "Bot d’un pont",
+    "profileInvited": "Invité",
+    "profileLeft": "N’est plus dans cette discussion",
+    "sendMessage": "Envoyer un message",
+    "mentionAction": "Mentionner",
+    "matrixId": "Identifiant Matrix",
+    "copyMatrixId": "Copier l’identifiant Matrix",
+    "matrixIdCopied": "Identifiant Matrix copié",
+    "profileNetwork": "Réseau",
+    "profileBridgedBy": "Via le pont {bridge}",
+    "profileOnNetwork": "Sur {network}",
+    "profileLoadFailed": "Impossible de charger le profil",
+    "profileContact": "Contact",
+    "profileChangeContact": "Changer de contact…",
+    "viewProfile": "Voir le profil",
+    "viewProfileOf": "Voir le profil de {name}",
+    "mentionPerson": "Mentionner {name}"
   }
 }

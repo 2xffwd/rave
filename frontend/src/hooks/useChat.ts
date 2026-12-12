@@ -9,6 +9,7 @@ import { ApiRequestError } from "@/lib/apiErrors";
 import { sortRooms } from "@/lib/chat";
 import { applyTyping, useChatTypingStore } from "@/lib/chatTyping";
 import type {
+  ChatProfile,
   BridgeLogin,
   BridgeLoginStatus,
   BridgeStep,
@@ -348,6 +349,17 @@ export function useChatMemberSearch(room: string, q: string, enabled: boolean) {
     enabled: enabled && q !== "",
     staleTime: 60_000,
     placeholderData: keepPreviousData,
+  });
+}
+
+/** One person in a room, for the profile panel (GET /chat/rooms/{room}/members/{user}). */
+export function useChatProfile(room: string, userId: string | null) {
+  return useQuery({
+    queryKey: ["chat", "profile", room, userId ?? ""],
+    queryFn: () => apiGet<ChatProfile>(`/chat/rooms/${encodeURIComponent(room)}/members/${encodeURIComponent(userId ?? "")}`),
+    enabled: !!userId,
+    staleTime: 5 * 60_000,
+    retry: false,
   });
 }
 

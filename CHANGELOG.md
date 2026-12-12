@@ -8,6 +8,15 @@ version may change configuration or behaviour. Details of each change are in
 
 ### Added
 
+- **Chat: people's profiles, and mentions from a name.** A click on a sender's picture opens
+  their profile beside the chat (over it on a phone), as in Element: picture, name, their Matrix
+  ID with a copy button, the network and, for someone on a bridged network, their phone number or
+  handle when the bridge gives it; the linked contact (open its card, link, change or unlink); and
+  *Send message* and *Mention*. A click on a sender's name puts an @-mention of them in the
+  composer at the cursor. The sender's menu (right-click or press and hold) adds *View profile*
+  and *Copy Matrix ID*. For the main and your own Matrix account. See
+  [chat](docs/chat.md#what-you-can-do).
+
 - **Chat: delivery and read ticks on your messages.** Outgoing messages show sending, one tick
   for sent, two for delivered and two blue ones for read, including partial group confirmations
   where the network supports them (#40).

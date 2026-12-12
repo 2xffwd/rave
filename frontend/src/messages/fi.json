@@ -4400,6 +4400,27 @@
       "filename": "Tiedostot nimen mukaan",
       "date": "Viestit päivän jälkeen tai ennen (VVVV-KK-PP)",
       "negate": "Jättää pois sen, mihin suodatin osuu"
-    }
+    },
+    "profileOf": "Käyttäjän {name} profiili",
+    "profile": "Profiili",
+    "closeProfile": "Sulje profiili",
+    "profileYou": "Tämä olet sinä",
+    "profileBot": "Sillan botti",
+    "profileInvited": "Kutsuttu",
+    "profileLeft": "Ei enää tässä keskustelussa",
+    "sendMessage": "Lähetä viesti",
+    "mentionAction": "Mainitse",
+    "matrixId": "Matrix-tunnus",
+    "copyMatrixId": "Kopioi Matrix-tunnus",
+    "matrixIdCopied": "Matrix-tunnus kopioitu",
+    "profileNetwork": "Verkko",
+    "profileBridgedBy": "Silta: {bridge}",
+    "profileOnNetwork": "Verkossa {network}",
+    "profileLoadFailed": "Profiilin lataaminen epäonnistui",
+    "profileContact": "Yhteystieto",
+    "profileChangeContact": "Vaihda yhteystieto…",
+    "viewProfile": "Näytä profiili",
+    "viewProfileOf": "Näytä käyttäjän {name} profiili",
+    "mentionPerson": "Mainitse {name}"
   }
 }
