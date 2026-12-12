@@ -305,3 +305,16 @@ fn all_day_series_split_on_dates() {
     let (old, _) = split_rules("FREQ=DAILY", chrono::NaiveDate::from_ymd_opt(2027, 5, 4).unwrap().and_hms_opt(7, 0, 0).unwrap(), TimeForm::Utc, 0);
     assert_eq!(old, "FREQ=DAILY;UNTIL=20270504T065959Z");
 }
+
+#[test]
+fn an_occurrence_changed_while_another_connection_writes() {
+    // update_scoped looks the event up, then writes: on its own connection
+    // while another writes, it waits instead of "database is locked".
+    let p = crate::db::write_tx_tests::pair();
+    let m = series(&p.a, "Standup", "2027-01-04T09:00:00", "2027-01-04T09:15:00", "FREQ=WEEKLY;COUNT=4");
+    let second = format!("{}_20270111T090000", m.id);
+    let id = second.clone();
+    let (r, b) = crate::db::write_tx_tests::while_writing(&p.a, p.b, move |b| update_scoped(b, &id, &titled("Moved"), Scope::This));
+    assert!(r.unwrap().is_some());
+    assert_eq!(get_event(&b, &second).unwrap().unwrap().title, "Moved");
+}

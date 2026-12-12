@@ -978,7 +978,7 @@ fn writable_calendar(conn: &Connection, cal: i64) -> Result<Option<(i64, String,
 
 /// Store an object as the server has it, with its instances.
 fn put_object(conn: &Connection, cal: i64, href: &str, path: &str, etag: Option<&str>, raw: &str, events: &[feed::FeedEvent]) -> Result<(), String> {
-    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    let tx = crate::db::write_tx(conn).map_err(|e| e.to_string())?;
     tx.execute("DELETE FROM cal_events WHERE calendar_id = ?1 AND object_href = ?2", params![cal, href]).map_err(|e| e.to_string())?;
     let uid = events.iter().find_map(|e| e.uid.clone());
     tx.execute(

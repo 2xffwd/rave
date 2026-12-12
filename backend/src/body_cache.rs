@@ -170,7 +170,7 @@ pub fn prune(conn: &Connection, policy: &Policy, now: i64, limit: u32) -> Result
     if rows.is_empty() {
         return Ok(0);
     }
-    let tx = conn.unchecked_transaction().map_err(|e| format!("Failed to begin: {e}"))?;
+    let tx = crate::db::write_tx(conn).map_err(|e| format!("Failed to begin: {e}"))?;
     for (rowid, no_snippet) in &rows {
         if *no_snippet {
             let body: Option<(Option<String>, Option<String>)> = tx

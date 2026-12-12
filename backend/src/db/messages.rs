@@ -590,7 +590,7 @@ pub fn unknown_source_batch(conn: &Connection, folder: &str, before: u32, limit:
 /// unknown change (a sync may have stored the source meanwhile). Returns how
 /// many changed.
 pub fn set_fetched_from_batch(conn: &Connection, folder: &str, sources: &[(u32, String)]) -> Result<usize, String> {
-    let tx = conn.unchecked_transaction().map_err(|e| format!("Failed to begin: {e}"))?;
+    let tx = crate::db::write_tx(conn).map_err(|e| format!("Failed to begin: {e}"))?;
     let mut changed = 0;
     {
         let mut stmt = tx
@@ -827,7 +827,7 @@ pub fn cache_message_body(
     p: CacheMessageBodyParams,
 ) -> Result<(), String> {
     let snippet = crate::snippet::make_snippet(p.text, p.html);
-    let tx = conn.unchecked_transaction().map_err(|e| format!("Failed to begin: {e}"))?;
+    let tx = crate::db::write_tx(conn).map_err(|e| format!("Failed to begin: {e}"))?;
     if let Some(key) = p.inline_key {
         crate::db::inline_parts::store(&tx, key, p.inline_parts)?;
     }
@@ -894,7 +894,7 @@ pub fn date_rechecks(conn: &Connection, limit: u32) -> Result<Vec<(String, Vec<u
 /// their rechecks (`uids`, all of them) are done.
 pub fn correct_dates(conn: &Connection, folder: &str, uids: &[u32], dates: &[(u32, &str, i64)]) -> Result<Vec<u32>, String> {
     let err = |e: rusqlite::Error| format!("Failed to correct dates: {e}");
-    let tx = rusqlite::Transaction::new_unchecked(conn, rusqlite::TransactionBehavior::Immediate).map_err(err)?;
+    let tx = crate::db::write_tx(conn).map_err(err)?;
     let mut changed = Vec::new();
     {
         let mut update = tx
@@ -920,7 +920,7 @@ pub fn correct_dates(conn: &Connection, folder: &str, uids: &[u32], dates: &[(u3
 /// The search index has these messages (body and attachments): the deep
 /// indexer's cursor moves past them.
 pub fn mark_indexed(conn: &Connection, messages: &[(String, u32)]) -> Result<(), String> {
-    let tx = conn.unchecked_transaction().map_err(|e| format!("Failed to begin: {e}"))?;
+    let tx = crate::db::write_tx(conn).map_err(|e| format!("Failed to begin: {e}"))?;
     {
         let mut stmt = tx
             .prepare_cached("UPDATE messages SET indexed = 1 WHERE folder = ?1 AND uid = ?2")

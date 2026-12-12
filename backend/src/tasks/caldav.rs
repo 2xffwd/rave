@@ -169,7 +169,7 @@ fn account_name(conn: &Connection, source: i64) -> Result<String, String> {
 /// Tasks off: every list released (kept as lists of Rave's own when `keep`).
 fn disable(conn: &Connection, source: i64, keep: bool) -> Result<(), String> {
     let account = account_name(conn, source)?;
-    let tx = conn.unchecked_transaction().map_err(store::sql)?;
+    let tx = store::write_tx(conn)?;
     store::release_source(&tx, "caldav", source, keep, &account)?;
     tx.execute(
         "UPDATE cal_sources SET tasks = 0, task_status = NULL, task_error = NULL, task_error_detail = NULL, task_last_ok_at = NULL WHERE id = ?1",
@@ -181,7 +181,7 @@ fn disable(conn: &Connection, source: i64, keep: bool) -> Result<(), String> {
 
 fn enable(conn: &Connection, source: i64, home: &str, origins: &[String], lists: &[Listed]) -> Result<(), String> {
     let account = account_name(conn, source)?;
-    let tx = conn.unchecked_transaction().map_err(store::sql)?;
+    let tx = store::write_tx(conn)?;
     tx.execute(
         "UPDATE cal_sources SET tasks = 1, task_status = 'pending', task_error = NULL, task_error_detail = NULL,
                 home_url = CASE WHEN COALESCE(home_url, '') = '' THEN ?2 ELSE home_url END, origins = ?3,
@@ -207,7 +207,7 @@ struct Batch {
 }
 
 fn store_batch(conn: &Connection, source: i64, list: i64, b: &Batch) -> Result<(), String> {
-    let tx = conn.unchecked_transaction().map_err(store::sql)?;
+    let tx = store::write_tx(conn)?;
     if let Some(keep) = &b.keep_only {
         for href in store::etags(&tx, list)?.into_keys().filter(|h| !keep.contains(h)) {
             store::remove_by_href(&tx, list, &href)?;
@@ -327,7 +327,7 @@ impl CalDavAccounts {
         if !(listed.is_empty() && !stored.is_empty()) {
             kept_off = db::pool::with_user_db(&self.pool, user, move |c| {
                 let account = account_name(c, id)?;
-                let tx = c.unchecked_transaction().map_err(store::sql)?;
+                let tx = store::write_tx(c)?;
                 let applied = store::apply_listing(&tx, "caldav", id, &account, &listed, key_of)?;
                 tx.commit().map_err(store::sql)?;
                 Ok(applied.kept_off)

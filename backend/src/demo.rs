@@ -833,7 +833,7 @@ pub fn add_example_accounts(
     if accounts.is_empty() || !list_accounts(conn)?.is_empty() {
         return Ok(0);
     }
-    let tx = conn.unchecked_transaction().map_err(|e| format!("Failed to add the demo accounts: {e}"))?;
+    let tx = crate::db::write_tx(conn).map_err(|e| format!("Failed to add the demo accounts: {e}"))?;
     for a in accounts {
         let fields = AccountFields {
             name: a.name.clone(),

@@ -259,7 +259,7 @@ async fn moved_in_cache(ctx: &JobCtx, from: &str, to: &str, uids: Vec<u32>) -> R
     }
     let (from, to) = (from.to_string(), to.to_string());
     db_call(ctx, move |conn| {
-        let tx = conn.unchecked_transaction().map_err(|e| format!("Transaction error: {e}"))?;
+        let tx = crate::db::write_tx(conn).map_err(|e| format!("Transaction error: {e}"))?;
         db::snooze::cancel_for_uids(&tx, &from, &uids)?;
         for uid in &uids {
             db::messages::delete_message(&tx, &from, *uid)?;

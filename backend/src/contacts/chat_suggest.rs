@@ -289,7 +289,7 @@ pub fn link(conn: &Connection, user_id: &str, contact_id: &str, name: &str, batc
     if !db::chat_links::is_user_id(user_id) {
         return Err(LinkError::Invalid);
     }
-    let tx = conn.unchecked_transaction().map_err(|e| LinkError::Db(sql(e)))?;
+    let tx = crate::db::write_tx(conn).map_err(|e| LinkError::Db(sql(e)))?;
     let linked: bool = tx
         .query_row("SELECT EXISTS (SELECT 1 FROM chat_contact_links WHERE user_id = ?1)", [user_id], |r| r.get(0))
         .map_err(|e| LinkError::Db(sql(e)))?;
@@ -326,7 +326,7 @@ pub enum UndoLinkError {
 /// is the same link. One removed already: only marked undone.
 pub fn undo(conn: &Connection, id: i64, now: i64) -> Result<(), UndoLinkError> {
     let db_err = |e: rusqlite::Error| UndoLinkError::Db(sql(e));
-    let tx = conn.unchecked_transaction().map_err(db_err)?;
+    let tx = crate::db::write_tx(conn).map_err(db_err)?;
     let row: Option<(String, String, String, i64)> = tx
         .query_row("SELECT user_id, contact_id, state, created_at FROM chat_link_log WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
         .optional()

@@ -256,12 +256,16 @@ impl FetchService {
     pub async fn import_start(self: &Arc<Self>, user_hash: &str, id: i64) -> Result<(), FetchError> {
         self.load_fetchable(user_hash, id).await?;
         let now = super::now();
+        // Looked at and started under the write lock: two starts at once
+        // do not both find no other import running.
         let started = db::pool::with_user_db(&self.db, user_hash, move |c| {
-            if db::fetch_import::running(c)?.is_some_and(|other| other != id) {
-                return Ok(false);
-            }
-            db::fetch_import::start(c, id, now)?;
-            Ok(true)
+            db::write_atomic(c, |c| {
+                if db::fetch_import::running(c)?.is_some_and(|other| other != id) {
+                    return Ok(false);
+                }
+                db::fetch_import::start(c, id, now)?;
+                Ok(true)
+            })
         })
         .await
         .map_err(|e| FetchError::new(codes::PROTOCOL, &e))?;

@@ -198,7 +198,7 @@ async fn keep(pool: &db::pool::DbPoolManager, user: &str, list: i64, id: Option<
     db::pool::with_user_db(pool, user, move |c| match id {
         Some(id) => store::put_task(c, &id, list, &at, &raw, &todo, &position).map(|_| id),
         None => {
-            let tx = c.unchecked_transaction().map_err(store::sql)?;
+            let tx = store::write_tx(c)?;
             let id = store::put_remote(&tx, list, &at, &raw, &todo, &position)?;
             store::check_limits(&tx, list, "local", None)?;
             tx.commit().map_err(store::sql)?;

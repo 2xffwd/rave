@@ -493,8 +493,7 @@ pub(crate) fn upsert_and_index_headers(
 ) -> Result<(), String> {
     // One transaction (one commit) for the whole batch; an error rolls it back.
     let direction = db::folders::mail_direction(conn, folder);
-    let tx = rusqlite::Transaction::new_unchecked(conn, rusqlite::TransactionBehavior::Immediate)
-        .map_err(|e| format!("Database error: {e}"))?;
+    let tx = crate::db::write_tx(conn).map_err(|e| format!("Database error: {e}"))?;
     // Which connected account each message belongs to (`fetch::source`).
     let sources = crate::fetch::source::SourceMatcher::load(conn, folder).unwrap_or_default();
     for header in headers {
@@ -1170,9 +1169,7 @@ pub async fn bulk_update_flags(
     let add = body.add;
     let flags = body.flags.clone();
     let failed_uids = db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
-        let tx = conn
-            .unchecked_transaction()
-            .map_err(|e| format!("Transaction error: {e}"))?;
+        let tx = crate::db::write_tx(conn).map_err(|e| format!("Transaction error: {e}"))?;
 
         let found = db::messages::filter_existing_uids(&tx, &folder, &uids)?;
         let mut failed_uids: Vec<u32> = uids.iter().copied().filter(|u| !found.contains(u)).collect();
@@ -1360,9 +1357,7 @@ pub async fn bulk_move_messages(
 
     let uids = body.uids.clone();
     let failed_uids = db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
-        let tx = conn
-            .unchecked_transaction()
-            .map_err(|e| format!("Transaction error: {e}"))?;
+        let tx = crate::db::write_tx(conn).map_err(|e| format!("Transaction error: {e}"))?;
 
         let found = db::messages::filter_existing_uids(&tx, &from_folder, &uids)?;
         let mut failed_uids: Vec<u32> = uids.iter().copied().filter(|u| !found.contains(u)).collect();
@@ -1636,9 +1631,7 @@ pub async fn bulk_delete_messages(
 
     let uids = body.uids.clone();
     let failed_uids = db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
-        let tx = conn
-            .unchecked_transaction()
-            .map_err(|e| format!("Transaction error: {e}"))?;
+        let tx = crate::db::write_tx(conn).map_err(|e| format!("Transaction error: {e}"))?;
 
         let found = db::messages::filter_existing_uids(&tx, &folder, &uids)?;
         let mut failed_uids: Vec<u32> = uids.iter().copied().filter(|u| !found.contains(u)).collect();
@@ -1709,7 +1702,7 @@ pub async fn empty_folder(
     // Trash and spam are not in the search index; the cache up to the last
     // UID listed goes (also rows the server no longer had).
     db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
-        let tx = conn.unchecked_transaction().map_err(|e| format!("Transaction error: {e}"))?;
+        let tx = crate::db::write_tx(conn).map_err(|e| format!("Transaction error: {e}"))?;
         let cached: Vec<u32> = db::messages::get_all_uids_and_flags(&tx, &folder)?
             .into_iter()
             .map(|(uid, _)| uid)

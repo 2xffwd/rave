@@ -147,7 +147,7 @@ pub fn link(conn: &Connection, input: &LinkInput, batch: Option<&str>, now: i64)
     if ids.len() < 2 || ids.len() > merge::MAX_MEMBERS || (!input.primary.is_empty() && !ids.contains(&input.primary)) {
         return Err(LinkError::Invalid(format!("Link 2 to {} contacts, one of them the one shown", merge::MAX_MEMBERS)));
     }
-    let tx = conn.unchecked_transaction().map_err(sql)?;
+    let tx = crate::db::write_tx(conn).map_err(sql)?;
     let mut members = Vec::new();
     for id in &ids {
         members.push(db::contacts::get_contact(&tx, id)?.ok_or(LinkError::Stale)?);
@@ -212,7 +212,7 @@ pub fn link(conn: &Connection, input: &LinkInput, batch: Option<&str>, now: i64)
 /// the contacts it touched back in the people they were in (or none). The
 /// address books were never written to, so nothing else changes.
 pub(crate) fn undo_link(conn: &Connection, id: i64, now: i64) -> Result<Undone, UndoError> {
-    let tx = conn.unchecked_transaction().map_err(sql)?;
+    let tx = crate::db::write_tx(conn).map_err(sql)?;
     let (primary, before, state, created_at): (String, String, String, i64) = tx
         .query_row("SELECT survivor, before, state, created_at FROM contact_merges WHERE id = ?1 AND kind = 'link'", [id], |r| {
             Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
@@ -241,7 +241,7 @@ pub(crate) fn undo_link(conn: &Connection, id: i64, now: i64) -> Result<Undone, 
 /// the log are marked undone (there is nothing left of them to undo).
 /// `false`: no such person.
 pub fn unlink(conn: &Connection, person: &str) -> Result<bool, String> {
-    let tx = conn.unchecked_transaction().map_err(sql)?;
+    let tx = crate::db::write_tx(conn).map_err(sql)?;
     let gone = tx.execute("DELETE FROM contact_person_members WHERE person_id = ?1", [person]).map_err(sql)?;
     tx.execute("DELETE FROM contact_people WHERE id = ?1", [person]).map_err(sql)?;
     tx.execute(
@@ -258,7 +258,7 @@ pub fn unlink(conn: &Connection, person: &str) -> Result<bool, String> {
 
 /// Show the person as `member` (its name and photo). `false`: not a member.
 pub fn set_primary(conn: &Connection, person: &str, member: &str) -> Result<bool, String> {
-    let tx = conn.unchecked_transaction().map_err(sql)?;
+    let tx = crate::db::write_tx(conn).map_err(sql)?;
     let is: bool = tx
         .query_row("SELECT EXISTS(SELECT 1 FROM contact_person_members WHERE person_id = ?1 AND member = ?2)", params![person, member], |r| r.get(0))
         .map_err(sql)?;

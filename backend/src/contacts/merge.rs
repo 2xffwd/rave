@@ -273,7 +273,7 @@ pub fn merge(conn: &Connection, input: &MergeInput, batch: Option<&str>, now: i6
     if ids.len() < 2 || ids.len() > MAX_MEMBERS || !ids.contains(&input.survivor) {
         return Err(MergeError::Invalid(format!("Merge 2 to {MAX_MEMBERS} contacts, one of them the one that stays")));
     }
-    let tx = conn.unchecked_transaction().map_err(sql)?;
+    let tx = crate::db::write_tx(conn).map_err(sql)?;
     let mut members = Vec::new();
     for id in &ids {
         members.push(db::contacts::get_contact(&tx, id)?.ok_or(MergeError::Stale)?);
@@ -495,7 +495,7 @@ pub fn undo(conn: &Connection, id: i64, mode: UndoMode, now: i64) -> Result<Undo
     if kind.as_deref() == Some("link") {
         return super::people::undo_link(conn, id, now);
     }
-    let tx = conn.unchecked_transaction().map_err(sql)?;
+    let tx = crate::db::write_tx(conn).map_err(sql)?;
     let (survivor, before, after, state, created_at): (String, String, String, String, i64) = tx
         .query_row("SELECT survivor, before, after, state, created_at FROM contact_merges WHERE id = ?1", [id], |r| {
             Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))

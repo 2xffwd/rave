@@ -197,6 +197,10 @@ pub fn save(conn: &Connection, h: &Hook) -> Result<bool, String> {
 
 /// Delete a hook with its queue and log.
 pub fn delete(conn: &Connection, id: &str) -> Result<bool, String> {
+    crate::db::write_atomic(conn, |conn| delete_in(conn, id))
+}
+
+fn delete_in(conn: &Connection, id: &str) -> Result<bool, String> {
     let n = conn.execute("DELETE FROM webhooks WHERE id = ?1", [id]).map_err(sql)?;
     conn.execute("DELETE FROM webhook_events WHERE hook_id = ?1", [id]).map_err(sql)?;
     conn.execute("DELETE FROM webhook_attempts WHERE hook_id = ?1", [id]).map_err(sql)?;

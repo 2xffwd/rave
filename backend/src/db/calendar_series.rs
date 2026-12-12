@@ -379,7 +379,7 @@ fn times(e: &CalendarEvent) -> Option<(NaiveDateTime, NaiveDateTime, TimeForm)> 
 /// empty rule ends the repetition. Returns the changed event (for "all", the
 /// edited occurrence where it still exists, else the master).
 pub fn update_scoped(conn: &Connection, id: &str, data: &UpdateEvent, scope: Scope) -> Result<Option<CalendarEvent>, String> {
-    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    let tx = crate::db::write_tx(conn).map_err(|e| e.to_string())?;
     let out = match locate(&tx, id)? {
         None => return Ok(None),
         Some(Target::Single) => {
@@ -562,7 +562,7 @@ fn update_all(conn: &Connection, master: &CalendarEvent, rid: &str, changed: Opt
 /// Delete an event; for an occurrence of a series, `scope` says which ones.
 /// Returns whether anything was deleted.
 pub fn delete_scoped(conn: &Connection, id: &str, scope: Scope) -> Result<bool, String> {
-    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    let tx = crate::db::write_tx(conn).map_err(|e| e.to_string())?;
     let done = match locate(&tx, id)? {
         None => false,
         Some(Target::Single) => {

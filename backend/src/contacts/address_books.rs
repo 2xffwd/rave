@@ -658,7 +658,7 @@ fn reread_where(conn: &Connection, filter: &str, id: i64) -> Result<(), String> 
         .collect::<Result<_, _>>()
         .map_err(|e| e.to_string())?;
     if !rows.is_empty() {
-        let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+        let tx = crate::db::write_tx(conn).map_err(|e| e.to_string())?;
         for (book, href, raw) in rows {
             apply_card(&tx, book, &href, vcard::parse(&raw).as_ref())?;
         }
@@ -697,7 +697,7 @@ fn apply_cards_without_contact(conn: &Connection, filter: &str, id: i64) -> Resu
                 .map_err(|e| e.to_string())?;
             st.query_map([book], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|e| e.to_string())?.collect::<Result<_, _>>().map_err(|e| e.to_string())?
         };
-        let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+        let tx = crate::db::write_tx(conn).map_err(|e| e.to_string())?;
         for (href, raw) in &cards {
             apply_card(&tx, book, href, vcard::parse(raw).as_ref())?;
         }
@@ -1036,7 +1036,7 @@ pub(crate) fn forget_cards(conn: &Connection, book: i64) -> Result<(), String> {
 /// now) or off (its contacts forgotten in Rave; nothing changes on the
 /// server). Returns whether the account has that book.
 pub fn set_book(conn: &Connection, source: i64, book: i64, on: bool) -> Result<bool, String> {
-    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    let tx = crate::db::write_tx(conn).map_err(|e| e.to_string())?;
     let found = tx
         .execute("UPDATE card_books SET enabled = ?3 WHERE id = ?2 AND source_id = ?1", params![source, book, on as i64])
         .map_err(|e| e.to_string())?
@@ -1070,7 +1070,7 @@ pub fn remove_books(conn: &Connection, source: i64) -> Result<(), String> {
 
 /// Contacts off: the books forgotten, the switch and its status cleared.
 pub fn disable(conn: &Connection, source: i64) -> Result<bool, String> {
-    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    let tx = crate::db::write_tx(conn).map_err(|e| e.to_string())?;
     remove_books(&tx, source)?;
     let n = tx
         .execute(
@@ -1086,7 +1086,7 @@ pub fn disable(conn: &Connection, source: i64) -> Result<bool, String> {
 /// Contacts on: where the books live, the origins (with the contacts host),
 /// and the books found.
 pub(crate) fn enable(conn: &Connection, source: i64, home: &str, origins: &[String], books: &[RemoteBook]) -> Result<(), String> {
-    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    let tx = crate::db::write_tx(conn).map_err(|e| e.to_string())?;
     tx.execute(
         "UPDATE cal_sources SET contacts = 1, card_home_url = ?2, origins = ?3, card_status = 'pending', card_error = NULL,
                 card_error_detail = NULL, next_sync_at = CASE WHEN status = 'needs_auth' THEN next_sync_at ELSE 0 END
@@ -1161,7 +1161,7 @@ struct BookBatch {
 }
 
 fn store_book_batch(conn: &Connection, source: i64, book: i64, b: &BookBatch) -> Result<(), String> {
-    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    let tx = crate::db::write_tx(conn).map_err(|e| e.to_string())?;
     // Switched off (or gone) while it was fetched: what came is not kept.
     let on = tx
         .query_row("SELECT enabled FROM card_books WHERE id = ?1 AND source_id = ?2", [book, source], |r| r.get::<_, i64>(0))
@@ -1431,7 +1431,7 @@ impl CalDavAccounts {
         let (book, href, path, etag, raw) = (t.book, t.href.clone(), t.url.path().to_string(), etag.map(str::to_string), raw.to_string());
         let source = t.source;
         db::pool::with_user_db(&self.pool, user, move |c| {
-            let tx = c.unchecked_transaction().map_err(|e| e.to_string())?;
+            let tx = crate::db::write_tx(c).map_err(|e| e.to_string())?;
             // Switched off (or gone) meanwhile: not kept, as in a sync.
             let on = tx
                 .query_row("SELECT enabled FROM card_books WHERE id = ?1 AND source_id = ?2", [book, source], |r| r.get::<_, i64>(0))

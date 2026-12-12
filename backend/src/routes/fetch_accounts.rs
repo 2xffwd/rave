@@ -701,13 +701,16 @@ pub async fn update(
     // classified again (after the rename, under the new name).
     let readdressed = !f.username.eq_ignore_ascii_case(&old.username)
         || f.deliver_folder.as_deref().filter(|d| !d.is_empty()) != old.deliver_folder.as_deref().filter(|d| !d.is_empty());
+    // One write: the settings and the cached mail that follows them.
     db::pool::with_user_db(&svc.db, &session.user_hash, move |c| {
-        db::fetch_accounts::update_account(c, id, &f, sealed.as_deref(), now)?;
-        db::messages::rename_fetched_from(c, &renamed.0, &renamed.1)?;
-        if readdressed {
-            crate::fetch::source::reclassify(c, &[&renamed.1])?;
-        }
-        Ok(())
+        db::write_atomic(c, |c| {
+            db::fetch_accounts::update_account(c, id, &f, sealed.as_deref(), now)?;
+            db::messages::rename_fetched_from(c, &renamed.0, &renamed.1)?;
+            if readdressed {
+                crate::fetch::source::reclassify(c, &[&renamed.1])?;
+            }
+            Ok(())
+        })
     })
         .await
         .map_err(AppError::InternalError)?;

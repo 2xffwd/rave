@@ -232,6 +232,10 @@ pub fn has_sources(conn: &Connection) -> bool {
 /// The source of a connected account, created (or started again: after
 /// consent was given anew) to sync at once.
 pub fn ensure_source(conn: &Connection, fetch_account: i64, email: &str) -> Result<i64, String> {
+    crate::db::write_atomic(conn, |conn| ensure_source_in(conn, fetch_account, email))
+}
+
+fn ensure_source_in(conn: &Connection, fetch_account: i64, email: &str) -> Result<i64, String> {
     let existing: Option<i64> = conn
         .query_row("SELECT id FROM cal_sources WHERE kind = 'graph' AND fetch_account_id = ?1", [fetch_account], |r| r.get(0))
         .optional()
@@ -262,7 +266,7 @@ pub fn delete(conn: &Connection, id: i64) -> Result<bool, String> {
     if get(conn, id)?.is_none() {
         return Ok(false);
     }
-    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    let tx = crate::db::write_tx(conn).map_err(|e| e.to_string())?;
     let cals = "SELECT id FROM cal_calendars WHERE source_id = ?1";
     tx.execute(&format!("DELETE FROM cal_events WHERE calendar_id IN ({cals})"), [id]).map_err(|e| e.to_string())?;
     tx.execute(&format!("DELETE FROM graph_series WHERE calendar_id IN ({cals})"), [id]).map_err(|e| e.to_string())?;
@@ -359,7 +363,7 @@ fn cal_rows(conn: &Connection, source: i64) -> Result<Vec<CalRow>, String> {
 /// user's colour stays).
 fn apply_listing(conn: &Connection, source: i64, listed: &[RemoteCalendar]) -> Result<(), String> {
     let stored = cal_rows(conn, source)?;
-    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    let tx = crate::db::write_tx(conn).map_err(|e| e.to_string())?;
     let listed_ids: HashSet<&str> = listed.iter().map(|c| c.id.as_str()).collect();
     for row in stored.iter().filter(|r| !listed_ids.contains(r.remote_id.as_str())) {
         tx.execute("DELETE FROM cal_events WHERE calendar_id = ?1", [row.id]).map_err(|e| e.to_string())?;
@@ -433,7 +437,7 @@ fn insert_event(tx: &Connection, cal: i64, m: &Mapped) -> Result<(), String> {
 }
 
 fn store_batch(conn: &Connection, cal: i64, b: &Batch, now: i64) -> Result<(), String> {
-    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    let tx = crate::db::write_tx(conn).map_err(|e| e.to_string())?;
     if b.full {
         tx.execute("DELETE FROM cal_events WHERE calendar_id = ?1", [cal]).map_err(|e| e.to_string())?;
     }

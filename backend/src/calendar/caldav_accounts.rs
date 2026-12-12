@@ -308,7 +308,7 @@ pub fn insert(conn: &Connection, a: &NewAccount, seal: impl Fn(i64) -> (Vec<u8>,
     if n >= MAX_SOURCES_PER_USER {
         return Err(api_codes::LIMIT.to_string());
     }
-    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    let tx = crate::db::write_tx(conn).map_err(|e| e.to_string())?;
     tx.execute(
         "INSERT INTO cal_sources (kind, name, url_enc, host, refresh_minutes, login, home_url, origins, auth_scheme, preset)
          VALUES ('caldav', ?1, x'', ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
@@ -421,7 +421,7 @@ fn remove_calendars(conn: &Connection, id: i64) -> Result<(), String> {
 
 /// Calendars off: forgotten in Rave, the switch off.
 fn disable_calendars(conn: &Connection, id: i64) -> Result<(), String> {
-    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    let tx = crate::db::write_tx(conn).map_err(|e| e.to_string())?;
     remove_calendars(&tx, id)?;
     tx.execute("UPDATE cal_sources SET calendars = 0, last_warning = NULL WHERE id = ?1", [id]).map_err(|e| e.to_string())?;
     tx.commit().map_err(|e| e.to_string())
@@ -430,7 +430,7 @@ fn disable_calendars(conn: &Connection, id: i64) -> Result<(), String> {
 /// Calendars on: where they live (found again when it was not known), the
 /// origins, the calendars listed; synced at once.
 fn enable_calendars(conn: &Connection, id: i64, home: &str, origins: &[String], calendars: &[RemoteCalendar]) -> Result<(), String> {
-    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    let tx = crate::db::write_tx(conn).map_err(|e| e.to_string())?;
     tx.execute(
         "UPDATE cal_sources SET calendars = 1, home_url = ?2, origins = ?3,
                 next_sync_at = CASE WHEN status = 'needs_auth' THEN next_sync_at ELSE 0 END
@@ -456,7 +456,7 @@ pub fn delete_keeping_tasks(conn: &Connection, id: i64, keep_tasks: bool) -> Res
     let Some(account) = get(conn, id)? else {
         return Ok(false);
     };
-    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    let tx = crate::db::write_tx(conn).map_err(|e| e.to_string())?;
     crate::tasks::store::release_source(&tx, "caldav", id, keep_tasks, &account.name)?;
     contacts::remove_books(&tx, id)?;
     remove_calendars(&tx, id)?;
@@ -549,7 +549,7 @@ fn cal_rows(conn: &Connection, source: i64) -> Result<Vec<CalRow>, String> {
 fn apply_listing(conn: &Connection, source: i64, listed: &[RemoteCalendar]) -> Result<(), String> {
     let stored = cal_rows(conn, source)?;
     let listed_keys: HashMap<String, &RemoteCalendar> = listed.iter().map(|c| (calendar_key(c.url.as_str()), c)).collect();
-    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    let tx = crate::db::write_tx(conn).map_err(|e| e.to_string())?;
     let mut have = HashSet::new();
     for row in &stored {
         let key = calendar_key(&row.url);
@@ -650,7 +650,7 @@ fn insert_events(tx: &Connection, cal: i64, href: &str, events: &[feed::FeedEven
 
 /// Store a calendar's batch in one transaction (token included), within the limits.
 fn store_batch(conn: &Connection, source: i64, cal: i64, b: &CalendarBatch, now: i64) -> Result<(), String> {
-    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    let tx = crate::db::write_tx(conn).map_err(|e| e.to_string())?;
     let del_obj = |href: &str| -> Result<(), String> {
         tx.execute("DELETE FROM cal_events WHERE calendar_id = ?1 AND object_href = ?2", params![cal, href]).map_err(|e| e.to_string())?;
         tx.execute("DELETE FROM cal_objects WHERE calendar_id = ?1 AND href = ?2", params![cal, href]).map_err(|e| e.to_string())?;

@@ -896,7 +896,7 @@ async fn recheck_attachments(user_hash: &str, db_pool_manager: &db::pool::DbPool
 fn upsert_headers(conn: &rusqlite::Connection, folder_name: &str, headers: &[ImapMessageHeader]) {
     let direction = db::folders::mail_direction(conn, folder_name);
     // Without a transaction (another one open) each row commits on its own, as before.
-    let tx = rusqlite::Transaction::new_unchecked(conn, rusqlite::TransactionBehavior::Immediate).ok();
+    let tx = crate::db::write_tx(conn).ok();
     // Which connected account each message belongs to (`fetch::source`).
     let sources = crate::fetch::source::SourceMatcher::load(conn, folder_name).unwrap_or_default();
     for header in headers {

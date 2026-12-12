@@ -37,7 +37,7 @@ const COLS: &str = "message_id, snoozed_folder, original_folder, wake_at, subjec
 
 /// Record snoozes (a message snoozed again gets the new time).
 pub fn add(conn: &Connection, snoozes: &[Snooze], now: i64) -> Result<(), String> {
-    let tx = conn.unchecked_transaction().map_err(|e| format!("Transaction error: {e}"))?;
+    let tx = crate::db::write_tx(conn).map_err(|e| format!("Transaction error: {e}"))?;
     for s in snoozes {
         tx.execute(
             "INSERT OR REPLACE INTO snoozed_messages

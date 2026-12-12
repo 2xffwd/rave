@@ -212,7 +212,7 @@ pub fn insert(conn: &Connection, name: &str, host: &str, c: &Changes, seal: impl
     if n >= MAX_SOURCES_PER_USER {
         return Err(api_codes::LIMIT.to_string());
     }
-    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    let tx = crate::db::write_tx(conn).map_err(|e| e.to_string())?;
     tx.execute(
         "INSERT INTO cal_sources (kind, name, url_enc, host, refresh_minutes) VALUES ('ics', ?1, x'', ?2, ?3)",
         params![name, host, c.refresh_minutes.unwrap_or(DEFAULT_REFRESH_MINUTES)],
@@ -235,7 +235,7 @@ pub fn update(conn: &Connection, id: i64, c: &Changes, new_url: Option<(Vec<u8>,
     if !is_subscription(conn, id)? {
         return Ok(false);
     }
-    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    let tx = crate::db::write_tx(conn).map_err(|e| e.to_string())?;
     let run = |sql: &str, p: &[&dyn rusqlite::ToSql]| tx.execute(sql, p).map(|_| ()).map_err(|e| e.to_string());
     if let Some(name) = &c.name {
         run("UPDATE cal_sources SET name = ?2 WHERE id = ?1", &[&id, name])?;
@@ -273,7 +273,7 @@ pub fn delete(conn: &Connection, id: i64) -> Result<bool, String> {
     if !is_subscription(conn, id)? {
         return Ok(false);
     }
-    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    let tx = crate::db::write_tx(conn).map_err(|e| e.to_string())?;
     tx.execute("DELETE FROM cal_events WHERE calendar_id IN (SELECT id FROM cal_calendars WHERE source_id = ?1)", [id])
         .map_err(|e| e.to_string())?;
     tx.execute("DELETE FROM cal_calendars WHERE source_id = ?1", [id]).map_err(|e| e.to_string())?;
@@ -386,7 +386,7 @@ fn store_feed(conn: &Connection, id: i64, parsed: &feed::ParsedFeed, hash: &str,
     if others + parsed.events.len() as i64 > MAX_EVENTS_PER_USER {
         return Err(codes::TOO_MANY_EVENTS.to_string());
     }
-    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    let tx = crate::db::write_tx(conn).map_err(|e| e.to_string())?;
     tx.execute("DELETE FROM cal_events WHERE calendar_id = ?1", [cal_id]).map_err(|e| e.to_string())?;
     {
         let mut ins = tx

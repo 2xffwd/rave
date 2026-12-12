@@ -151,7 +151,7 @@ pub fn recheck_batch(conn: &Connection, limit: u32) -> Result<Vec<RecheckRow>, S
 /// than `limit` was the last. In one transaction, so a restart repeats the
 /// step or nothing (queuing again is idempotent).
 pub fn recheck_record(conn: &Connection, checked: &[RecheckRow], requeue: &[i64], limit: u32) -> Result<(), String> {
-    let tx = conn.unchecked_transaction().map_err(|e| format!("Failed to begin: {e}"))?;
+    let tx = crate::db::write_tx(conn).map_err(|e| format!("Failed to begin: {e}"))?;
     let mut queued = 0usize;
     for rowid in requeue {
         // Only what is still done: the backfill may have got to it meanwhile.

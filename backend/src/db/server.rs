@@ -124,7 +124,7 @@ fn sql(e: rusqlite::Error) -> String {
 /// the sign-in looked (`users::login_case`): this one is new, and the login's.
 /// One transaction: both or neither.
 pub fn record_login(conn: &Connection, login: &str, user_hash: &str, now: i64) -> Result<(), String> {
-    let tx = conn.unchecked_transaction().map_err(sql)?;
+    let tx = crate::db::write_tx(conn).map_err(sql)?;
     claim_dir(&tx, user_hash)?;
     tx.execute(
         "INSERT INTO users (login, user_hash, created_at, last_login_at) VALUES (?1, ?2, ?3, ?3)

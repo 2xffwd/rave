@@ -539,6 +539,10 @@ pub fn list_accounts(conn: &Connection) -> Result<Vec<AccountView>, String> {
 }
 
 pub fn set_selected(conn: &Connection, account_id: i64, calendar_id: &str, selected: bool) -> Result<(), String> {
+    crate::db::write_atomic(conn, |conn| set_selected_in(conn, account_id, calendar_id, selected))
+}
+
+fn set_selected_in(conn: &Connection, account_id: i64, calendar_id: &str, selected: bool) -> Result<(), String> {
     conn.execute(
         "UPDATE google_calendars SET selected = ?3, sync_token = CASE WHEN ?3 = 0 THEN NULL ELSE sync_token END
          WHERE account_id = ?1 AND calendar_id = ?2",
@@ -905,7 +909,7 @@ impl GoogleCalendar {
         };
         let cal = calendar_id.to_string();
         db::pool::with_user_db(pool, user_hash, move |conn| {
-            let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+            let tx = crate::db::write_tx(conn).map_err(|e| e.to_string())?;
             if full {
                 tx.execute("DELETE FROM google_events WHERE account_id = ?1 AND calendar_id = ?2", params![account_id, cal])
                     .map_err(|e| e.to_string())?;

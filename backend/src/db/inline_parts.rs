@@ -61,7 +61,7 @@ pub fn convert_legacy_body(
     key: &str,
     parts: &[InlinePart],
 ) -> Result<(), String> {
-    let tx = conn.unchecked_transaction().map_err(|e| format!("Failed to begin: {e}"))?;
+    let tx = crate::db::write_tx(conn).map_err(|e| format!("Failed to begin: {e}"))?;
     store(&tx, key, parts)?;
     tx.execute(
         "UPDATE messages SET body_html = COALESCE(?1, body_html), inline_key = ?2 WHERE folder = ?3 AND uid = ?4",

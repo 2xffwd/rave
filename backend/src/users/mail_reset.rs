@@ -58,7 +58,7 @@ pub fn reset_mail(data_dir: &str, user_hash: &str) -> Result<i64, String> {
     let mut conn = Connection::open(dir.join("db.sqlite")).map_err(|e| e.to_string())?;
     conn.busy_timeout(std::time::Duration::from_secs(2)).map_err(|e| e.to_string())?;
     conn.execute_batch("PRAGMA foreign_keys=ON;").map_err(|e| e.to_string())?;
-    let tx = conn.transaction().map_err(|e| format!("The database is in use (is Rave stopped?): {e}"))?;
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate).map_err(|e| format!("The database is in use (is Rave stopped?): {e}"))?;
     let dropped: i64 = tx.query_row("SELECT COUNT(*) FROM messages", [], |r| r.get(0)).map_err(|e| e.to_string())?;
     empty_tables(&tx, MAIL_CACHE)?;
     // A draft's UID was the old mailbox's: saving it again, or sending it from
