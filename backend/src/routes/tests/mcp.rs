@@ -1747,6 +1747,10 @@ async fn list_tasks_pages_with_a_cursor_and_filters_archived_cards() {
         assert!(!err, "{text}");
         ids.push(data_of(&text)["id"].as_str().unwrap().to_string());
     }
+    // Agents see the paging arguments in the tool's schema.
+    let tools = rpc(&e, "tools/list", json!({})).await;
+    let lt = tools["result"]["tools"].as_array().unwrap().iter().find(|t| t["name"] == "list_tasks").unwrap().clone();
+    assert!(lt["inputSchema"]["properties"]["cursor"].is_object() && lt["inputSchema"]["properties"]["archived"]["enum"].is_array(), "{lt}");
     let list = listed(&e, &ids[0]).await["list_id"].as_i64().unwrap();
     let cols = json!([{ "name": "", "status": "NEEDS-ACTION" }, { "name": "", "status": "COMPLETED" }]);
     assert!(!tool(&e, "set_board_columns", json!({ "list_id": list, "columns": cols })).await.0);

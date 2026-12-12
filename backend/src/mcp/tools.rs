@@ -434,10 +434,14 @@ links: the task's links to other cards of its list (type blocks, blocked_by or r
 done: whether that card is done), and blocked: blocked by a card that is not done. comment_count: the task's comments \
 (read them with list_task_comments) and last_comment_at: when the newest was written (UTC; null: none). \
 change (shared boards; null: none): what someone else changed on the card since the user last looked (new, assigned to \
-the user, moved_from: the column id it left, comments: new ones, edited; by: who, agent: an agent with the user's account).",
+the user, moved_from: the column id it left, comments: new ones, edited; by: who, agent: an agent with the user's account). \
+At most 200 tasks a call, ordered by list, card number and id; total counts all matches, and next_cursor (null on the \
+last page) is the cursor for the next page. archived: include (default), exclude or only cards taken off the board.",
         schema: || {
             json!({ "type": "object", "properties": {
                 "list_id": { "type": "integer", "description": "One list (ids from the lists in the result)" },
+                "cursor": { "type": "string", "description": "next_cursor of the previous page" },
+                "archived": { "type": "string", "enum": ["include", "exclude", "only"], "default": "include", "description": "Cards taken off the board: with the others, left out, or only them" },
                 "status": { "type": "string", "enum": ["open", "completed", "all"], "default": "open" },
                 "due_from": { "type": "string", "description": "YYYY-MM-DD: due on or after" },
                 "due_to": { "type": "string", "description": "YYYY-MM-DD: due on or before" },
