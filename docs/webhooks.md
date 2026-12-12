@@ -42,7 +42,7 @@ narrowing, turning off and deleting do not.
 | `message.received` | New mail arrives in your inbox (including mail Rave fetched from another account into it). Mail that a Sieve filter files into another folder, and mail you move yourself, give no event. |
 | `chat.message.received` | A new chat message from someone else (chat must be on). Filtered by the hook's chat setting: `notify` (what would notify you), `direct_or_mention` or `all`; and by account: `main` (this server's chat account and its bridges) and/or `external` (your own Matrix account). |
 | `task.created` | A task was added to one of your lists (Rave's own, CalDAV, Google Tasks) or to a shared board you are on, by you or by another member of the board. |
-| `task.updated` | A task changed: title, notes, due date, priority, column or place in it, assignees, labels, milestone, done or not, archived. `changes` says which. |
+| `task.updated` | A task changed: title, notes, due date, priority, column or place in it, assignees, labels, milestone, links to other cards, done or not, archived. `changes` says which. |
 | `task.completed` | A task was marked done (on a board: moved to *Done*). A hook without `task.completed` gets it as `task.updated`. |
 | `task.deleted` | A task was deleted. |
 | `task.many_changed` | Not picked: sent instead of single task events when many come at once ([Many changes at once](#many-changes-at-once)), to any hook with a task event. |
@@ -161,6 +161,7 @@ Never the text, formatted body or file name. Read the message with `chat_read_me
     "assignees": ["@anna:chat.example.com"],
     "labels": ["Outdoor"],
     "milestone": "Spring",
+    "links": [{ "type": "blocked_by", "card": 12 }],
     "due": "2027-01-15",
     "due_all_day": true,
     "priority": 0,
@@ -188,14 +189,17 @@ Never the text, formatted body or file name. Read the message with `chat_read_me
   (`null` for a done task on a board without a *Done* column). A column named after its role has
   the role's English name. `assignees` are Matrix IDs on a shared board and `"me"` (or nothing)
   elsewhere. `labels` and `milestone` are the names the list gives them now ([labels and
-  milestones](tasks.md#labels-milestones-and-numbers); `[]` and `null` when it has none). `due`
+  milestones](tasks.md#labels-milestones-and-numbers); `[]` and `null` when it has none). `links`
+  are the [links to other cards](tasks.md#links-between-cards) the task holds, by the other card's
+  number (`type`: `blocked_by`, `blocks` or `related`); a link is held by one of its two cards
+  (*A blocks B* by B, as *B is blocked by A*), and only that card's event reports it. `due`
   is a date (`due_all_day`), or a date and time as stored (`…Z` for UTC, otherwise in the task's
   own time zone). `priority`: 0 none, 1 highest … 9 lowest.
 - **`task.notes`**: only when the hook has **Include the task's notes** on (at most 8000
   characters; also in `previous` when they changed). Off by default, like chat text, which is
   never sent.
 - **`changes`** (updates): what changed, from `title`, `notes`, `due`, `priority`, `column`,
-  `position` (moved within its column), `assignees`, `labels`, `milestone`, `completed`,
+  `position` (moved within its column), `assignees`, `labels`, `milestone`, `links`, `completed`,
   `archived`, `list`; renaming a label or milestone is no change of its tasks. Several
   changes made close together come as one event with all of them. **`previous`** has the earlier
   values of what changed (not `position`; `notes` only with the notes option). Empty for
