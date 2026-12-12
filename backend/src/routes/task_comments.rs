@@ -1,0 +1,252 @@
+//! Comments on tasks and cards (`crate::tasks::comments`, docs/tasks.md
+//! "Comments"). Below `/api/tasks`:
+//!
+//! - `GET /{id}/comments` → `{shared, room, account, thread, comments}`,
+//!   oldest first. On a shared board (`shared`: true) the comments are the
+//!   card's thread in the board's room (`room`, `account`; `thread` its root
+//!   or null before the first comment), in the shape of the chat's timeline
+//!   messages (`event_id, sender, sender_name, sender_avatar, own, ts, kind,
+//!   body, formatted, msgtype, filename, media`) plus `mentions` (Matrix
+//!   IDs), `via` (`agent` or null) and `root`; files come from
+//!   `GET /api/chat/rooms/{room}/media/{event_id}`. On any other list they
+//!   are Rave's own: `{event_id (the comment's id), own: true, ts, kind:
+//!   "message", body, via}`.
+//! - `POST /{id}/comments` `{body, formatted?, plain?, mentions?}` → 201
+//!   `{comment}` (another list) or `{event_id, thread}` (a shared board: sent
+//!   into the card's thread, which is started when it has none). `body` is
+//!   Markdown (`formatted`: the chat composer's HTML, `body` then its plain
+//!   fallback; `plain`: as typed); at most 4 000 characters.
+//! - `DELETE /{id}/comments/{comment}`: a comment of a list that is not
+//!   shared (a board's comment is deleted as a chat message:
+//!   `DELETE /api/chat/rooms/{room}/events/{event_id}`).
+//! - `POST /{id}/comments/thread` → `{room, account, thread}`: the card's
+//!   thread root, started when it has none (attachments are sent with the
+//!   chat's `POST /api/chat/rooms/{room}/attachments`, `thread` = this root).
+//! - `GET /{id}/history` → `{history: [{event_id, sender, sender_name, ts,
+//!   action, ...}]}`, oldest first (`crate::tasks::comments::history`); empty
+//!   for a list that is not shared.
+//! - `GET`/`PUT /lists/{id}/notify` `{enabled}`: a shared board's
+//!   notifications for the user on or off.
+
+use std::sync::Arc;
+
+use axum::extract::Path;
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use axum::{Extension, Json};
+use serde::Deserialize;
+use serde_json::{json, Value};
+
+use super::tasks::task_error;
+use crate::auth::session::SessionState;
+use crate::db;
+use crate::error::AppError;
+use crate::tasks::comments::{self, CardAt, LocalComment};
+use crate::tasks::TaskError;
+
+fn db_err(e: String) -> AppError {
+    AppError::InternalError(format!("Database error: {e}"))
+}
+
+// Without chat only `body` is read (comments of lists that are not shared).
+#[cfg_attr(not(feature = "matrix"), allow(dead_code))]
+#[derive(Deserialize, Default)]
+pub struct CommentBody {
+    pub body: String,
+    #[serde(default)]
+    pub formatted: Option<String>,
+    #[serde(default)]
+    pub plain: bool,
+    #[serde(default)]
+    pub mentions: Vec<String>,
+}
+
+/// Where a task's comments live: its card on a shared board, else Rave.
+#[cfg_attr(not(feature = "matrix"), allow(dead_code))]
+enum Place {
+    Card(CardAt),
+    Local,
+}
+
+async fn place_of(pool: &db::pool::DbPoolManager, user: &str, task: &str) -> Result<Place, AppError> {
+    let t = task.to_string();
+    let (exists, card) = db::pool::with_user_db(pool, user, move |c| {
+        let exists = crate::tasks::store::task(c, &t)?.is_some();
+        Ok((exists, comments::card_at(c, &t)?))
+    })
+    .await
+    .map_err(db_err)?;
+    match (exists, card) {
+        (false, _) => Err(task_error(TaskError::NotFound)),
+        (true, Some(c)) => Ok(Place::Card(c)),
+        (true, None) => Ok(Place::Local),
+    }
+}
+
+fn local_json(c: &LocalComment) -> Value {
+    json!({ "event_id": c.id, "sender": null, "sender_name": null, "own": true, "ts": c.ts, "kind": "message", "body": c.body, "formatted": null, "via": c.via })
+}
+
+#[cfg(not(feature = "matrix"))]
+fn no_chat() -> AppError {
+    AppError::ServiceUnavailable("Chat is not available on this server".to_string())
+}
+
+/// The board's room and its account's client.
+#[cfg(feature = "matrix")]
+async fn room_of(user: &str, at: &CardAt) -> Result<(Arc<crate::matrix::UserClient>, matrix_sdk::Room), AppError> {
+    super::chat::joined(user, &at.room_id).await
+}
+
+/// A task's comments (as `GET /{id}/comments` gives them).
+pub async fn list_for(pool: &db::pool::DbPoolManager, user: &str, task: &str) -> Result<Value, AppError> {
+    match place_of(pool, user, task).await? {
+        Place::Local => {
+            let t = task.to_string();
+            let list = db::pool::with_user_db(pool, user, move |c| comments::local_comments(c, &t)).await.map_err(db_err)?;
+            Ok(json!({ "shared": false, "room": null, "account": null, "thread": null, "comments": list.iter().map(local_json).collect::<Vec<_>>() }))
+        }
+        #[cfg(feature = "matrix")]
+        Place::Card(at) => {
+            let (list, card) = (at.list_id, at.card.clone());
+            let roots = db::pool::with_user_db(pool, user, move |c| comments::roots(c, list, &card)).await.map_err(db_err)?;
+            let (c, room) = room_of(user, &at).await?;
+            let found = crate::matrix::board_comments::read_comments(&c, &room, &roots).await;
+            Ok(json!({ "shared": true, "room": at.room_id, "account": at.account, "thread": roots.first(), "comments": found }))
+        }
+        #[cfg(not(feature = "matrix"))]
+        Place::Card(_) => Err(no_chat()),
+    }
+}
+
+/// Add a comment (as `POST /{id}/comments`); `agent`: an MCP agent's, marked
+/// as such.
+pub async fn add_for(pool: &db::pool::DbPoolManager, user: &str, task: &str, b: CommentBody, agent: bool) -> Result<Value, AppError> {
+    let via = agent.then_some("agent");
+    match place_of(pool, user, task).await? {
+        Place::Local => {
+            let t = task.to_string();
+            let c = db::pool::with_user_db(pool, user, move |c| comments::add_local(c, &t, &b.body, via)).await.map_err(db_err)?.map_err(task_error)?;
+            Ok(json!({ "comment": local_json(&c) }))
+        }
+        #[cfg(feature = "matrix")]
+        Place::Card(at) => {
+            // The same limits as on any other list, on the text as typed.
+            comments::clean_body(&b.body).map_err(task_error)?;
+            let (c, room) = room_of(user, &at).await?;
+            let root = crate::matrix::board_comments::ensure_root(&c, &room, pool, user, &at).await.map_err(|e| {
+                tracing::warn!(error = %e, "Boards: no comment thread");
+                AppError::ServiceUnavailable("The comment could not be sent".to_string())
+            })?;
+            let new = crate::matrix::board_comments::NewComment { body: b.body, formatted: b.formatted, plain: b.plain, mentions: b.mentions, agent };
+            let event_id = crate::matrix::board_comments::send_comment(&room, &root, new).await?;
+            Ok(json!({ "event_id": event_id, "thread": root }))
+        }
+        #[cfg(not(feature = "matrix"))]
+        Place::Card(_) => {
+            let _ = (b, via);
+            Err(no_chat())
+        }
+    }
+}
+
+pub async fn list(
+    Extension(session): Extension<SessionState>,
+    Extension(pool): Extension<Arc<db::pool::DbPoolManager>>,
+    Path(id): Path<String>,
+) -> Result<Response, AppError> {
+    Ok(Json(list_for(&pool, &session.user_hash, &id).await?).into_response())
+}
+
+pub async fn add(
+    Extension(session): Extension<SessionState>,
+    Extension(pool): Extension<Arc<db::pool::DbPoolManager>>,
+    Path(id): Path<String>,
+    Json(b): Json<CommentBody>,
+) -> Result<Response, AppError> {
+    let v = add_for(&pool, &session.user_hash, &id, b, false).await?;
+    Ok((StatusCode::CREATED, Json(v)).into_response())
+}
+
+pub async fn delete(
+    Extension(session): Extension<SessionState>,
+    Extension(pool): Extension<Arc<db::pool::DbPoolManager>>,
+    Path((id, comment)): Path<(String, String)>,
+) -> Result<Response, AppError> {
+    let gone = db::pool::with_user_db(&pool, &session.user_hash, move |c| comments::delete_local(c, &id, &comment)).await.map_err(db_err)?;
+    if !gone {
+        return Err(AppError::NotFound("No such comment".to_string()));
+    }
+    Ok(Json(json!({ "status": "deleted" })).into_response())
+}
+
+pub async fn thread(
+    Extension(session): Extension<SessionState>,
+    Extension(pool): Extension<Arc<db::pool::DbPoolManager>>,
+    Path(id): Path<String>,
+) -> Result<Response, AppError> {
+    match place_of(&pool, &session.user_hash, &id).await? {
+        Place::Local => Err(AppError::BadRequest("This list is not shared".to_string())),
+        #[cfg(feature = "matrix")]
+        Place::Card(at) => {
+            let (c, room) = room_of(&session.user_hash, &at).await?;
+            let root = crate::matrix::board_comments::ensure_root(&c, &room, &pool, &session.user_hash, &at).await.map_err(|e| {
+                tracing::warn!(error = %e, "Boards: no comment thread");
+                AppError::ServiceUnavailable("The comment thread could not be started".to_string())
+            })?;
+            Ok(Json(json!({ "room": at.room_id, "account": at.account, "thread": root })).into_response())
+        }
+        #[cfg(not(feature = "matrix"))]
+        Place::Card(_) => Err(no_chat()),
+    }
+}
+
+pub async fn history(
+    Extension(session): Extension<SessionState>,
+    Extension(pool): Extension<Arc<db::pool::DbPoolManager>>,
+    Path(id): Path<String>,
+) -> Result<Response, AppError> {
+    match place_of(&pool, &session.user_hash, &id).await? {
+        Place::Local => Ok(Json(json!({ "history": [] })).into_response()),
+        #[cfg(feature = "matrix")]
+        Place::Card(at) => {
+            let (c, room) = room_of(&session.user_hash, &at).await?;
+            let h = crate::matrix::board_comments::read_history(&c, &room, &pool, &session.user_hash, &at).await.map_err(db_err)?;
+            Ok(Json(json!({ "history": h })).into_response())
+        }
+        #[cfg(not(feature = "matrix"))]
+        Place::Card(_) => Err(no_chat()),
+    }
+}
+
+/// A shared board of the user's, or 404.
+async fn shared_list(pool: &db::pool::DbPoolManager, user: &str, list: i64) -> Result<(), AppError> {
+    let is = db::pool::with_user_db(pool, user, move |c| Ok(crate::tasks::store::list_kind(c, list)?.as_deref() == Some("matrix"))).await.map_err(db_err)?;
+    if is { Ok(()) } else { Err(AppError::NotFound("No such shared board".to_string())) }
+}
+
+pub async fn get_notify(
+    Extension(session): Extension<SessionState>,
+    Extension(pool): Extension<Arc<db::pool::DbPoolManager>>,
+    Path(list): Path<i64>,
+) -> Result<Response, AppError> {
+    shared_list(&pool, &session.user_hash, list).await?;
+    let on = db::pool::with_user_db(&pool, &session.user_hash, move |c| comments::notify_enabled(c, list)).await.map_err(db_err)?;
+    Ok(Json(json!({ "enabled": on })).into_response())
+}
+
+#[derive(Deserialize)]
+pub struct NotifyBody {
+    pub enabled: bool,
+}
+
+pub async fn set_notify(
+    Extension(session): Extension<SessionState>,
+    Extension(pool): Extension<Arc<db::pool::DbPoolManager>>,
+    Path(list): Path<i64>,
+    Json(b): Json<NotifyBody>,
+) -> Result<Response, AppError> {
+    shared_list(&pool, &session.user_hash, list).await?;
+    db::pool::with_user_db(&pool, &session.user_hash, move |c| comments::set_notify(c, list, b.enabled)).await.map_err(db_err)?;
+    Ok(Json(json!({ "enabled": b.enabled })).into_response())
+}

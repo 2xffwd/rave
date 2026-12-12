@@ -36,6 +36,7 @@
 //!   after by a worker per client, and left out of the chat list, its
 //!   badge, push and search.
 
+pub mod board_comments;
 pub mod boards;
 pub mod bridges;
 pub mod external;

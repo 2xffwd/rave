@@ -1,0 +1,411 @@
+//! Comments on tasks and cards (docs/tasks.md "Comments"; design:
+//! docs/design/task-boards.md §4.4, §4.8, §13c 3c). This module is the part
+//! without Matrix; `crate::matrix::board_comments` talks to the room.
+//!
+//! - **A card on a shared board** keeps its comments in the board's room as
+//!   an ordinary Matrix thread, end-to-end encrypted like any message there
+//!   (the card's state is not). The thread's root is a small `m.notice`,
+//!   "Comments on “title”", that Rave sends at the card's first comment
+//!   ([`root_content`]); it carries the card's id under [`ROOT_KEY`], and the
+//!   card's content gets its event id as `thread` (§4.4), so every member's
+//!   Rave finds it. Comments are `m.thread` replies to it, so Element and
+//!   other clients show the card's discussion as a thread under the notice,
+//!   and replies written there show on the card. Two members starting a
+//!   card's thread at the same moment make two roots; Rave keeps both as the
+//!   card's ([`board_threads`]) and shows their comments together.
+//! - **A task of any other list** keeps its comments in Rave only
+//!   (`task_comments`), text only.
+//! - **Notifications** ([`comment_reason`], [`newly_assigned`]): a card
+//!   assigned to the user, a comment on a card assigned to them or made by
+//!   them, an @mention of them; never for their own changes, once per event
+//!   ([`first_notice`]), and per board on or off ([`notify_enabled`]).
+//! - **History** ([`history`]): who changed, moved or assigned a card and
+//!   when, from the chain of its state events (each names the one it
+//!   replaced).
+
+// The room side lives in `crate::matrix::board_comments` (feature `matrix`).
+#![cfg_attr(not(feature = "matrix"), allow(dead_code))]
+
+use rusqlite::{params, Connection, OptionalExtension};
+use serde::Serialize;
+use serde_json::{json, Value};
+
+use super::board::Board;
+use super::shared::{self, CardRead};
+use super::store::{sql, write_tx};
+use super::TaskError;
+
+/// In a thread root notice: `{"card": "<card id>"}`.
+pub const ROOT_KEY: &str = "se.sensnology.rave.card.thread";
+/// In a comment an MCP agent wrote through Rave: `"agent"`.
+pub const VIA_KEY: &str = "se.sensnology.rave.via";
+/// The longest comment Rave writes (characters).
+pub const MAX_COMMENT_CHARS: usize = 4_000;
+/// Comments kept on one task of a list that is not shared.
+pub const MAX_LOCAL_COMMENTS: i64 = 1_000;
+/// Events notified about are remembered this long (ms).
+const NOTIFIED_KEEP_MS: i64 = 3 * 24 * 3600 * 1000;
+
+fn now_ms() -> i64 {
+    chrono::Utc::now().timestamp_millis()
+}
+
+/// A comment's text as typed: trimmed, not empty, not too long.
+pub fn clean_body(body: &str) -> Result<String, TaskError> {
+    let b = body.trim();
+    if b.is_empty() {
+        return Err(TaskError::Invalid("A comment needs text".into()));
+    }
+    if b.chars().count() > MAX_COMMENT_CHARS {
+        return Err(TaskError::Invalid(format!("A comment holds at most {MAX_COMMENT_CHARS} characters")));
+    }
+    if b.chars().any(|c| c.is_control() && c != '\n' && c != '\t') {
+        return Err(TaskError::Invalid("A comment cannot hold control characters".into()));
+    }
+    Ok(b.to_string())
+}
+
+// ---------------------------------------------------------------------------
+// Comments of lists that are not shared
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct LocalComment {
+    pub id: String,
+    pub body: String,
+    /// `agent` when an MCP agent wrote it.
+    pub via: Option<String>,
+    /// ms
+    pub ts: i64,
+}
+
+/// A task's comments, oldest first.
+pub fn local_comments(conn: &Connection, task_id: &str) -> Result<Vec<LocalComment>, String> {
+    let mut st = conn.prepare("SELECT id, body, via, created_at FROM task_comments WHERE task_id = ?1 ORDER BY created_at, rowid").map_err(sql)?;
+    let rows = st.query_map([task_id], |r| Ok(LocalComment { id: r.get(0)?, body: r.get(1)?, via: r.get(2)?, ts: r.get(3)? })).map_err(sql)?;
+    rows.collect::<Result<_, _>>().map_err(sql)
+}
+
+/// Add a comment to a task of a list that is not shared.
+pub fn add_local(conn: &Connection, task_id: &str, body: &str, via: Option<&str>) -> Result<Result<LocalComment, TaskError>, String> {
+    let body = match clean_body(body) {
+        Ok(b) => b,
+        Err(e) => return Ok(Err(e)),
+    };
+    let tx = write_tx(conn)?;
+    let exists: bool = tx.query_row("SELECT COUNT(*) FROM tasks WHERE id = ?1", [task_id], |r| r.get::<_, i64>(0)).map_err(sql)? > 0;
+    if !exists {
+        return Ok(Err(TaskError::NotFound));
+    }
+    let n: i64 = tx.query_row("SELECT COUNT(*) FROM task_comments WHERE task_id = ?1", [task_id], |r| r.get(0)).map_err(sql)?;
+    if n >= MAX_LOCAL_COMMENTS {
+        return Ok(Err(TaskError::Limit));
+    }
+    let c = LocalComment { id: uuid::Uuid::new_v4().to_string(), body, via: via.map(str::to_string), ts: now_ms() };
+    tx.execute("INSERT INTO task_comments (id, task_id, body, via, created_at) VALUES (?1, ?2, ?3, ?4, ?5)", params![c.id, task_id, c.body, c.via, c.ts])
+        .map_err(sql)?;
+    tx.commit().map_err(sql)?;
+    Ok(Ok(c))
+}
+
+/// Delete one of a task's comments; `false`: there was none.
+pub fn delete_local(conn: &Connection, task_id: &str, id: &str) -> Result<bool, String> {
+    Ok(conn.execute("DELETE FROM task_comments WHERE task_id = ?1 AND id = ?2", params![task_id, id]).map_err(sql)? > 0)
+}
+
+// ---------------------------------------------------------------------------
+// Card threads
+// ---------------------------------------------------------------------------
+
+/// A card on a shared board as its comments need it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CardAt {
+    pub list_id: i64,
+    pub card: String,
+    pub account: String,
+    pub room_id: String,
+    /// The user's Matrix ID on the board.
+    pub me: String,
+    pub title: String,
+}
+
+/// The card a task is on a shared board, or `None` (any other list).
+pub fn card_at(conn: &Connection, task_id: &str) -> Result<Option<CardAt>, String> {
+    let Some((account, room_id, card, me)) = shared::card_ref(conn, task_id)? else { return Ok(None) };
+    let (list_id, title): (i64, String) =
+        conn.query_row("SELECT t.list_id, t.title FROM tasks t WHERE t.id = ?1", [task_id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(sql)?;
+    Ok(Some(CardAt { list_id, card, account, room_id, me, title }))
+}
+
+/// Remember a thread root of a card.
+pub fn note_root(conn: &Connection, list_id: i64, root: &str, card: &str) -> Result<(), String> {
+    conn.execute("INSERT OR IGNORE INTO board_threads (list_id, root_event, card_id) VALUES (?1, ?2, ?3)", params![list_id, root, card]).map_err(sql)?;
+    Ok(())
+}
+
+/// Every thread root of a card: the one its content names first, then the
+/// others seen.
+pub fn roots(conn: &Connection, list_id: i64, card: &str) -> Result<Vec<String>, String> {
+    let mut out: Vec<String> = shared::card_thread(conn, list_id, card)?.into_iter().collect();
+    let mut st = conn.prepare("SELECT root_event FROM board_threads WHERE list_id = ?1 AND card_id = ?2 ORDER BY rowid").map_err(sql)?;
+    for r in st.query_map(params![list_id, card], |r| r.get::<_, String>(0)).map_err(sql)? {
+        let r = r.map_err(sql)?;
+        if !out.contains(&r) {
+            out.push(r);
+        }
+    }
+    Ok(out)
+}
+
+/// The card whose thread `root` starts, by what Rave has seen.
+pub fn card_of_root(conn: &Connection, list_id: i64, root: &str) -> Result<Option<String>, String> {
+    if let Some(c) = conn
+        .query_row("SELECT card_id FROM board_threads WHERE list_id = ?1 AND root_event = ?2", params![list_id, root], |r| r.get::<_, String>(0))
+        .optional()
+        .map_err(sql)?
+    {
+        return Ok(Some(c));
+    }
+    // A card's `thread` key, as the room has it.
+    conn.query_row(
+        "SELECT card_id FROM board_cards WHERE list_id = ?1 AND json_extract(content_json, '$.thread') = ?2 LIMIT 1",
+        params![list_id, root],
+        |r| r.get::<_, String>(0),
+    )
+    .optional()
+    .map_err(sql)
+}
+
+/// A board's card as notifications need it: the task it is drawn as, its
+/// title, its assignees and who made it (from its content as the room has
+/// it).
+#[derive(Debug, Clone, PartialEq)]
+pub struct CardPeople {
+    pub task_id: String,
+    pub title: String,
+    pub assignees: Vec<String>,
+    pub created_by: Option<String>,
+}
+
+pub fn card_people(conn: &Connection, list_id: i64, card: &str) -> Result<Option<CardPeople>, String> {
+    let row: Option<(Option<String>, String)> = conn
+        .query_row("SELECT task_id, content_json FROM board_cards WHERE list_id = ?1 AND card_id = ?2", params![list_id, card], |r| Ok((r.get(0)?, r.get(1)?)))
+        .optional()
+        .map_err(sql)?;
+    let Some((Some(task_id), content)) = row else { return Ok(None) };
+    let content: Value = serde_json::from_str(&content).unwrap_or(Value::Null);
+    match shared::read_card(&content) {
+        CardRead::Card(f) => Ok(Some(CardPeople { task_id, title: f.title, assignees: f.assignees, created_by: f.created_by })),
+        _ => Ok(None),
+    }
+}
+
+fn clip(s: &str, max: usize) -> String {
+    crate::calendar::ics::clip_chars(s.trim(), max)
+}
+
+fn html_escape(s: &str) -> String {
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+}
+
+/// A card's thread root: an `m.notice` (the default push rules mute
+/// notices) that names the card, under which the comments are a thread.
+pub fn root_content(card: &str, title: &str) -> Value {
+    let t = clip(title, 120);
+    let (plain, html) =
+        if t.is_empty() { ("Comments on a card".to_string(), "Comments on a card".to_string()) } else { (format!("Comments on \u{201c}{t}\u{201d}"), format!("Comments on <b>{}</b>", html_escape(&t))) };
+    json!({
+        "msgtype": "m.notice",
+        "body": plain,
+        "format": "org.matrix.custom.html",
+        "formatted_body": html,
+        ROOT_KEY: { "card": card },
+    })
+}
+
+/// The card a root notice names (another member's message: checked).
+pub fn root_card(content: &Value) -> Option<String> {
+    let card = content.get(ROOT_KEY)?.get("card")?.as_str()?;
+    shared::is_card_id(card).then(|| card.to_string())
+}
+
+/// The thread a message is in (`m.relates_to` with `rel_type` `m.thread`).
+pub fn thread_of(content: &Value) -> Option<String> {
+    let rel = content.get("m.relates_to")?;
+    (rel.get("rel_type")?.as_str()? == "m.thread").then(|| rel.get("event_id").and_then(Value::as_str).map(str::to_string)).flatten()
+}
+
+/// The users a message mentions (`m.mentions.user_ids`).
+pub fn mentions(content: &Value) -> Vec<String> {
+    content["m.mentions"]["user_ids"].as_array().map(|a| a.iter().filter_map(Value::as_str).filter(|u| shared::is_user_id(u)).map(str::to_string).collect()).unwrap_or_default()
+}
+
+// ---------------------------------------------------------------------------
+// Notifications
+// ---------------------------------------------------------------------------
+
+/// Why the user is told about a board event.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Reason {
+    /// A card was assigned to them.
+    Assigned,
+    /// A comment on a card assigned to them or made by them.
+    Comment,
+    /// A comment mentions them.
+    Mention,
+}
+
+impl Reason {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Reason::Assigned => "assigned",
+            Reason::Comment => "comment",
+            Reason::Mention => "mention",
+        }
+    }
+}
+
+/// Whether a comment from `sender` concerns the user `me`: a mention of
+/// them first (one notification, also on their own card), else their card.
+pub fn comment_reason(me: &str, sender: &str, mentioned: &[String], assignees: &[String], created_by: Option<&str>) -> Option<Reason> {
+    if me.is_empty() || sender == me {
+        return None;
+    }
+    if mentioned.iter().any(|m| m == me) {
+        return Some(Reason::Mention);
+    }
+    (assignees.iter().any(|a| a == me) || created_by == Some(me)).then_some(Reason::Comment)
+}
+
+/// Whether someone else's change assigned the card to the user.
+pub fn newly_assigned(me: &str, sender: &str, before: &[String], after: &[String]) -> bool {
+    !me.is_empty() && sender != me && after.iter().any(|a| a == me) && !before.iter().any(|a| a == me)
+}
+
+/// Whether the board's notifications reach the user (default on).
+pub fn notify_enabled(conn: &Connection, list_id: i64) -> Result<bool, String> {
+    Ok(conn.query_row("SELECT enabled FROM board_notify WHERE list_id = ?1", [list_id], |r| r.get::<_, i64>(0)).optional().map_err(sql)?.unwrap_or(1) != 0)
+}
+
+pub fn set_notify(conn: &Connection, list_id: i64, on: bool) -> Result<(), String> {
+    conn.execute(
+        "INSERT INTO board_notify (list_id, enabled) VALUES (?1, ?2) ON CONFLICT(list_id) DO UPDATE SET enabled = excluded.enabled",
+        params![list_id, on as i64],
+    )
+    .map_err(sql)?;
+    Ok(())
+}
+
+/// Note an event as notified; `false` when it was already (the sync can
+/// bring an event again after a restart).
+pub fn first_notice(conn: &Connection, event_id: &str, now: i64) -> Result<bool, String> {
+    conn.execute("DELETE FROM board_notified WHERE at < ?1", [now - NOTIFIED_KEEP_MS]).map_err(sql)?;
+    Ok(conn.execute("INSERT OR IGNORE INTO board_notified (event_id, at) VALUES (?1, ?2)", params![event_id, now]).map_err(sql)? > 0)
+}
+
+// ---------------------------------------------------------------------------
+// History
+// ---------------------------------------------------------------------------
+
+/// One state event of a card (its content or its place), as read back
+/// through the chain of events each one replaced.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Step {
+    pub event_id: String,
+    pub sender: String,
+    pub ts: i64,
+    pub content: Value,
+}
+
+fn column_name(b: &Board, id: &str) -> Option<String> {
+    b.columns.iter().find(|c| c.id == id).map(|c| c.name.clone()).filter(|n| !n.trim().is_empty())
+}
+
+fn strs(v: Option<&Value>) -> Vec<String> {
+    v.and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect()).unwrap_or_default()
+}
+
+fn entry(s: &Step, action: &str) -> Value {
+    json!({ "event_id": s.event_id, "sender": s.sender, "ts": s.ts, "action": action })
+}
+
+/// What happened to a card, oldest first, from its content and place
+/// events (each chain oldest first; `content_complete`: that chain reaches
+/// the card's first event). Only fields Rave shows; the thread root being set
+/// and the agent mark are not changes of their own.
+pub fn history(content: &[Step], content_complete: bool, place: &[Step], board: &Board) -> Vec<Value> {
+    let mut out = Vec::new();
+    for (i, s) in content.iter().enumerate() {
+        let after = s.content.as_object().cloned().unwrap_or_default();
+        let Some(prev) = (if i == 0 { None } else { content[i - 1].content.as_object().cloned() }) else {
+            if content_complete && !after.is_empty() {
+                out.push(entry(s, "created"));
+            }
+            continue;
+        };
+        let live = |m: &serde_json::Map<String, Value>| matches!(shared::read_card(&Value::Object(m.clone())), CardRead::Card(_));
+        match (live(&prev), live(&after)) {
+            (true, false) => {
+                out.push(entry(s, "deleted"));
+                continue;
+            }
+            (false, true) => {
+                out.push(entry(s, "created"));
+                continue;
+            }
+            (false, false) => continue,
+            _ => {}
+        }
+        let changed = |k: &str| prev.get(k).unwrap_or(&Value::Null) != after.get(k).unwrap_or(&Value::Null);
+        if changed("title") {
+            let mut e = entry(s, "title");
+            e["to"] = after.get("title").cloned().unwrap_or(Value::Null);
+            out.push(e);
+        }
+        if changed("notes") {
+            out.push(entry(s, "notes"));
+        }
+        if changed("due") {
+            let mut e = entry(s, "due");
+            e["to"] = after.get("due").cloned().unwrap_or(Value::Null);
+            out.push(e);
+        }
+        if changed("priority") {
+            let mut e = entry(s, "priority");
+            e["to"] = after.get("priority").cloned().unwrap_or(Value::Null);
+            out.push(e);
+        }
+        if changed("labels") {
+            out.push(entry(s, "labels"));
+        }
+        if changed("assignees") {
+            let (b, a) = (strs(prev.get("assignees")), strs(after.get("assignees")));
+            let mut e = entry(s, "assigned");
+            e["added"] = json!(a.iter().filter(|x| !b.contains(x)).collect::<Vec<_>>());
+            e["removed"] = json!(b.iter().filter(|x| !a.contains(x)).collect::<Vec<_>>());
+            out.push(e);
+        }
+    }
+    for i in 1..place.len() {
+        let (p, s) = (shared::Place::read(&place[i - 1].content), &place[i]);
+        let a = shared::Place::read(&s.content);
+        if a.column != p.column && !a.column.is_empty() {
+            let mut e = entry(s, "moved");
+            e["from"] = json!(p.column);
+            e["to"] = json!(a.column);
+            e["from_name"] = json!(column_name(board, &p.column));
+            e["to_name"] = json!(column_name(board, &a.column));
+            out.push(e);
+        }
+        if a.archived != p.archived {
+            out.push(entry(s, if a.archived { "archived" } else { "restored" }));
+        }
+    }
+    out.sort_by_key(|e| e["ts"].as_i64().unwrap_or(0));
+    out
+}
+
+#[cfg(test)]
+#[path = "comments_tests.rs"]
+mod tests;

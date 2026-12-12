@@ -7,7 +7,7 @@ import type { ChatWsEvent } from "@/types/chat";
 import { isOwnFlagEcho } from "@/lib/ownFlagChanges";
 import { RESUME_EVENT } from "@/lib/mailResume";
 import { applyChatEvent, isChatEvent } from "@/hooks/useChat";
-import { applyBoardUpdate, type BoardUpdateEvent } from "@/hooks/useBoards";
+import { applyBoardUpdate, showTaskNotify, type BoardUpdateEvent, type TaskNotifyEvent } from "@/hooks/useBoards";
 import { INITIAL_LIVE_PROBE, LIVE_OPEN_TIMEOUT_MS, nextLiveProbe, type LiveEvent } from "@/lib/liveUpdates";
 
 export type WsStatus = "connected" | "connecting" | "disconnected";
@@ -29,7 +29,7 @@ export interface MailEvent {
 
 interface WebSocketMessage {
   accountId: string;
-  event: MailEvent | ChatWsEvent | BoardUpdateEvent;
+  event: MailEvent | ChatWsEvent | BoardUpdateEvent | TaskNotifyEvent;
 }
 
 /** Hidden for at least this long, the page may have missed pushed events. */
@@ -175,6 +175,10 @@ export function useWebSocket(onEvent?: (event: MailEvent) => void) {
           // A shared board changed: only the task caches.
           if (mailEvent.type === "BoardUpdate") {
             applyBoardUpdate(queryClient, mailEvent);
+            return;
+          }
+          if (mailEvent.type === "TaskNotify") {
+            showTaskNotify(mailEvent);
             return;
           }
 

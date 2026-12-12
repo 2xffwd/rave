@@ -10,6 +10,7 @@ import { openTaskMail, useDeleteTask, useUpdateTask } from "@/hooks/useTasks";
 import { useTranslations } from "@/lib/i18n";
 import type { Task, TaskList, TaskPatch } from "@/types/task";
 import { AssigneeField } from "./Assignees";
+import { CardComments } from "./CardComments";
 import { NotesEditor } from "./NotesEditor";
 import { ALL_DAY_REMINDERS, PRIORITY_VALUES, TIMED_REMINDERS, dueTime, priorityLevel } from "./taskUtils";
 
@@ -146,8 +147,9 @@ export function TaskDetail({
           </Button>
         )}
       </div>
+      <div className="min-h-0 flex-1 overflow-y-auto p-4">
       <form
-        className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4"
+        className="space-y-3"
         onSubmit={(e) => {
           e.preventDefault();
           save();
@@ -296,6 +298,10 @@ export function TaskDetail({
             ))}
         </div>
       </form>
+      <div className="pt-4">
+        <CardComments task={task} list={list} />
+      </div>
+      </div>
     </div>
   );
 }

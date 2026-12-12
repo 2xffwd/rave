@@ -117,6 +117,7 @@ function setup(s: TaskListShared, can_write = true, invites: unknown[] = [], cha
     if (path === "/tasks/boards/invites") return Promise.resolve({ invites });
     if (path === "/tasks/lists/9/board") return Promise.resolve(board(s, can_write));
     if (path === "/tasks/lists/9/members") return Promise.resolve(members);
+    if (path === "/tasks/lists/9/notify") return Promise.resolve({ enabled: true });
     if (path.startsWith("/tasks?")) return Promise.resolve({ tasks: cardAssignees.length > 0 ? board(s, can_write).cards : [] });
     return Promise.reject(new Error(`unexpected ${path}`));
   });
@@ -213,15 +214,19 @@ describe("shared boards", () => {
     await waitFor(() => expect(useUiStore.getState().taskListId).toBe(11));
   });
 
-  it("changes roles, turns notices off, and asks the last owner before leaving", async () => {
+  it("changes roles, turns notices and the user's notifications off, and asks the last owner before leaving", async () => {
     setup(shared());
     api.put.mockResolvedValue({ status: "ok" });
     fireEvent.click(await screen.findByTestId("board-people"));
     const dialog = await screen.findByTestId("board-sharing-dialog");
     fireEvent.change(await within(dialog).findByRole("combobox", { name: "Role of Bo" }), { target: { value: "viewer" } });
     await waitFor(() => expect(api.put).toHaveBeenCalledWith("/tasks/lists/9/members/%40bo%3Achat.example.com", { role: "viewer" }));
-    fireEvent.click(within(dialog).getByRole("switch"));
+    fireEvent.click(within(dialog).getByRole("switch", { name: "Change notices in the chat" }));
     await waitFor(() => expect(api.put).toHaveBeenCalledWith("/tasks/lists/9/sharing", { notices: false }));
+    const notify = within(dialog).getByRole("switch", { name: "Notify me" });
+    await waitFor(() => expect((notify as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(notify);
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith("/tasks/lists/9/notify", { enabled: false }));
 
     api.post.mockRejectedValueOnce(new ApiRequestError({ code: "BOARD_LAST_OWNER", message: "last owner" }, 409)).mockResolvedValueOnce({ kept: 12 });
     fireEvent.click(within(dialog).getByRole("button", { name: "Leave board" }));

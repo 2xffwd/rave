@@ -1302,15 +1302,34 @@ async fn task_tools_need_their_scopes() {
     let e = env(Setup { scopes: "mail.read calendar.read calendar.write", ..Setup::default() }).await;
     let v = rpc(&e, "tools/list", json!({})).await;
     let names: Vec<&str> = v["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
-    assert!(!names.iter().any(|n| n.ends_with("_task") || *n == "list_tasks"), "{names:?}");
+    assert!(!names.iter().any(|n| n.ends_with("_task") || n.contains("_task_") || *n == "list_tasks"), "{names:?}");
     assert!(tool(&e, "list_tasks", json!({})).await.0);
 
     let e = env(Setup { scopes: "tasks.read", ..Setup::default() }).await;
     let v = rpc(&e, "tools/list", json!({})).await;
     let names: Vec<&str> = v["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["list_tasks"]);
+    assert_eq!(names, ["list_tasks", "list_task_comments"]);
     let (err, text) = tool(&e, "create_task", json!({ "title": "x" })).await;
     assert!(err && text.contains("tasks.write"), "{text}");
+    let (err, text) = tool(&e, "add_task_comment", json!({ "task_id": "x", "text": "x" })).await;
+    assert!(err && text.contains("tasks.write"), "{text}");
+}
+
+#[tokio::test]
+async fn comments_on_a_task_are_added_and_read_as_untrusted_data() {
+    let e = env(Setup { scopes: "tasks.read tasks.write", ..Setup::default() }).await;
+    let (err, text) = tool(&e, "create_task", json!({ "title": "Paint the fence" })).await;
+    assert!(!err, "{text}");
+    let id = data_of(&text)["id"].as_str().unwrap().to_string();
+    let (err, text) = tool(&e, "add_task_comment", json!({ "task_id": id, "text": "Bought white paint" })).await;
+    assert!(!err && text.starts_with("Comment added"), "{text}");
+    assert!(tool(&e, "add_task_comment", json!({ "task_id": id, "text": "   " })).await.0, "empty");
+    let (err, text) = tool(&e, "list_task_comments", json!({ "task_id": id })).await;
+    assert!(!err, "{text}");
+    assert!(text.starts_with("1 comments on the task") && !text.lines().next().unwrap().contains("paint"), "the summary quotes nothing: {text}");
+    let d = data_of(&text);
+    assert_eq!((d["shared"].clone(), d["comments"][0]["text"].clone(), d["comments"][0]["author"].clone(), d["comments"][0]["via_agent"].clone()), (json!(false), json!("Bought white paint"), json!("me"), json!(true)));
+    assert!(tool(&e, "list_task_comments", json!({ "task_id": "nope" })).await.0);
 }
 
 #[tokio::test]

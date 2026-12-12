@@ -67,6 +67,7 @@ pub mod search;
 pub mod pgp;
 pub mod push;
 pub mod google_calendar;
+pub mod task_comments;
 pub mod tasks;
 pub mod send;
 pub mod share_target;
@@ -1037,6 +1038,11 @@ pub fn create_router(svc: AppServices) -> Router {
         .route("/tasks/{id}", patch(tasks::update_task).delete(tasks::delete_task))
         .route("/tasks/{id}/mail", get(tasks::task_mail))
         .route("/tasks/{id}/place", put(tasks::place_task))
+        .route("/tasks/{id}/comments", get(task_comments::list).post(task_comments::add))
+        .route("/tasks/{id}/comments/thread", post(task_comments::thread))
+        .route("/tasks/{id}/comments/{comment}", delete(task_comments::delete))
+        .route("/tasks/{id}/history", get(task_comments::history))
+        .route("/tasks/lists/{id}/notify", get(task_comments::get_notify).put(task_comments::set_notify))
         .route("/calendar/caldav/{id}/calendars/{cal}", put(calendar_caldav::update_calendar))
         .route("/calendar/microsoft", get(calendar_graph::list))
         .route("/calendar/microsoft/{id}", delete(calendar_graph::remove))

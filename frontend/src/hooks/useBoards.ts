@@ -7,6 +7,7 @@ import { ApiRequestError, errorMessage } from "@/lib/apiErrors";
 import { translate } from "@/lib/i18n";
 import type { BoardInvite, BoardMemberRole, BoardMembers, TaskList } from "@/types/task";
 import type { ChatAccount } from "@/types/chat";
+import { applyCommentsUpdate } from "./useTaskComments";
 
 /** Shared boards (backend routes/boards.rs; docs/tasks.md "Shared boards"). */
 
@@ -174,7 +175,7 @@ export interface BoardUpdateEvent {
   type: "BoardUpdate";
   data: {
     list_id: number;
-    kind: "changed" | "conflict" | "move_lost" | "added" | "gone" | "invite" | string;
+    kind: "changed" | "conflict" | "move_lost" | "added" | "gone" | "invite" | "comments" | string;
     cards: string[];
     /** move_lost: who moved the card, the column it stays in, its title. */
     by?: string;
@@ -186,6 +187,11 @@ export interface BoardUpdateEvent {
 /** Lists and boards load again; a change of the user's that lost to someone else's says so. */
 export function applyBoardUpdate(qc: QueryClient, e: BoardUpdateEvent): void {
   const { kind } = e.data;
+  // A card's comments came or went: only they load again.
+  if (kind === "comments") {
+    applyCommentsUpdate(qc, e.data.cards);
+    return;
+  }
   if (kind === "invite") {
     void qc.invalidateQueries({ queryKey: INVITES });
     return;
@@ -201,4 +207,37 @@ export function applyBoardUpdate(qc: QueryClient, e: BoardUpdateEvent): void {
     toast.warning(translate("tasks.shared")("moveLost", { name: by, column, title }));
   }
   if (kind === "gone") toast.info(translate("tasks.shared")("gone"));
+}
+
+/** Something on a shared board concerns the user (backend MailEvent::TaskNotify). */
+export interface TaskNotifyEvent {
+  type: "TaskNotify";
+  data: {
+    list_id: number;
+    task_id: string;
+    reason: "assigned" | "comment" | "mention" | string;
+    /** Who (their name on the board). */
+    by: string;
+    /** The card's title. */
+    title: string;
+    /** A comment's text, short. */
+    preview?: string;
+  };
+}
+
+/** The open Rave tells it with a notice that opens the card (a push goes to the user's devices apart). */
+export function showTaskNotify(e: TaskNotifyEvent): void {
+  const t = translate("tasks.comments");
+  const { list_id, task_id, reason, by, title, preview } = e.data;
+  const head =
+    reason === "assigned" ? t("notice.assigned", { name: by, title }) : reason === "mention" ? t("notice.mention", { name: by, title }) : t("notice.comment", { name: by, title });
+  toast(head, {
+    description: preview || undefined,
+    action: {
+      label: t("notice.open"),
+      onClick: () => {
+        window.location.hash = `#/tasks/${list_id}/${encodeURIComponent(task_id)}`;
+      },
+    },
+  });
 }

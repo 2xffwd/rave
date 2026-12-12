@@ -1752,6 +1752,29 @@ pub fn claim_settled(conn: &Connection, task_id: &str) -> Result<bool, String> {
     Ok(n == 0)
 }
 
+/// The root of a card's comment thread as the card shows it now (its
+/// `thread` key, the user's change not yet confirmed included; see
+/// [`super::comments`]).
+pub fn card_thread(conn: &Connection, list_id: i64, card: &str) -> Result<Option<String>, String> {
+    Ok(visible_content(conn, list_id, card)?.get("thread").and_then(Value::as_str).filter(|t| t.starts_with('$') && t.len() <= 255).map(str::to_string))
+}
+
+/// Put the root of a card's comments into the card (`thread`) when it has
+/// none and the user may change cards; `false`: left as it is.
+pub fn set_card_thread(conn: &Connection, list_id: i64, card: &str, root: &str) -> Result<bool, String> {
+    let tx = write_tx(conn)?;
+    let writable: bool = tx.query_row("SELECT can_write FROM task_lists WHERE id = ?1", [list_id], |r| r.get::<_, i64>(0)).optional().map_err(sql)?.unwrap_or(0) != 0;
+    let content = visible_content(&tx, list_id, card)?;
+    if !writable || content.get("thread").is_some() || !matches!(read_card(&Value::Object(content)), CardRead::Card(_)) {
+        return Ok(false);
+    }
+    let mut patch = Map::new();
+    patch.insert("thread".into(), Value::String(root.to_string()));
+    queue_fields(&tx, list_id, "content", card, patch)?;
+    tx.commit().map_err(sql)?;
+    Ok(true)
+}
+
 /// Whether the user may change the board itself (columns, settings).
 fn can_manage(conn: &Connection, list_id: i64) -> Result<Option<bool>, String> {
     Ok(room(conn, list_id)?.map(|r| r.levels.me >= r.levels.manage))

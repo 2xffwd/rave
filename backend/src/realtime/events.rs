@@ -72,6 +72,20 @@ pub enum MailEvent {
         #[serde(skip_serializing_if = "Option::is_none")]
         title: Option<String>,
     },
+    /// Something on a shared board concerns the user (`crate::tasks::comments`):
+    /// `reason` `assigned` (a card was assigned to them), `comment` (on a
+    /// card assigned to them or made by them) or `mention`; `by` who (their
+    /// name in the room), `title` the card's, `preview` the comment's text
+    /// (short) or none. The open Rave shows a notice; the push goes apart.
+    TaskNotify {
+        list_id: i64,
+        task_id: String,
+        reason: String,
+        by: String,
+        title: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        preview: Option<String>,
+    },
     /// A new Matrix message in one of the user's rooms (feature `matrix`).
     #[cfg(feature = "matrix")]
     ChatMessage {
