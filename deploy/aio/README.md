@@ -275,9 +275,9 @@ unchanged) and waits for its IMAP port, starts Tika and Gotenberg (`full`) and t
 then Rave. All of them log to the container's output. If Rave or Dovecot ends, `rave-aio` stops
 the rest and the container exits, so the restart policy (`unless-stopped` in the templates)
 starts it again. The homeserver, the bridges, Tika and Gotenberg are started again by `rave-aio`
-when they end, without touching Rave. `docker stop` stops Rave (6 s at most), then the chat and
-the converters together (6 s), then Dovecot (3 s), and exits with status 0: within the 20 s the
-templates give (`--stop-timeout 20`, `stop_grace_period: 20s`). The healthcheck asks Rave's
+when they end, without touching Rave. `docker stop` stops Rave, the chat and the converters
+together (6 s at most), then Dovecot (2 s), and exits with status 0: within Docker's default 10 s,
+and well within the 20 s the templates give (`--stop-timeout 20`, `stop_grace_period: 20s`). The healthcheck asks Rave's
 `/api/health` and, with the built-in mail server, Dovecot's IMAP port. `rave-aio versions` lists
 what is in the image.
 

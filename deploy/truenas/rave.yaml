@@ -20,7 +20,7 @@ services:
     # :full for Tika, Office previews and every bridge inside (above).
     image: ghcr.io/henrikekblad/rave-aio:latest
     restart: unless-stopped
-    # rave-aio stops Rave, then the chat, then Dovecot.
+    # rave-aio stops Rave and the chat together, then Dovecot (8 s at most).
     stop_grace_period: 20s
     depends_on:
       tika:

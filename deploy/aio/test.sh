@@ -37,7 +37,7 @@
 #   user turns chat on and the bridges answer whoami with their login flows
 #   (no real network sign-ins); ffmpeg converts for them; a killed bridge is
 #   started again without Rave restarting; a restart keeps the tokens and
-#   the user's chat account; `docker stop` within the grace period; chat off
+#   the user's chat account; `docker stop` within Docker's default 10 s; chat off
 #   again stops it all and keeps /data/chat.
 # Full image: Tika and Gotenberg inside. Phase 1 runs it with
 #   RAVE_BUILTIN_TIKA=off; phase 2 recreates it without TIKA_URL instead of
@@ -46,7 +46,7 @@
 #   The default image reports no Office previews.
 # Phase 3, supervision: Dovecot killed inside, the container ends and its
 #   restart policy brings it back healthy; `docker stop` ends it with status 0
-#   within the grace period.
+#   within Docker's default 10 s.
 # Phase 4, without the built-in Dovecot: IMAP_HOST set (the fake provider)
 #   runs Rave alone (no Dovecot, no mail/auth folders, no first-run page) and
 #   signs in there; RAVE_BUILTIN_IMAP=off without IMAP_HOST and =on with it
@@ -620,10 +620,12 @@ check "chat restart: her chat account is back" wait_for 60 chat_connected
 check "chat restart: the same account" bash -c "$(declare -f api chat_state); $(declare -p ACCOUNT TMP API); [[ \$(chat_state anna | jq -r .user_id) == '$CHAT_USER' ]]"
 check "chat restart: the bridges answer whoami again" wait_for 90 bridges_answer "$RUNNING"
 
+# Docker's default stop timeout (10 s), not the templates' 20 s: status 0
+# means rave-aio ended on its own rather than by SIGKILL (137).
 START=$SECONDS
-docker stop -t 20 "$AIO" >/dev/null
-check "chat on, docker stop: ends with status 0" bash -c "[[ \$(docker inspect -f '{{.State.ExitCode}}' '$AIO') == 0 ]]"
-check "chat on, docker stop: within 15 s" [ $((SECONDS - START)) -le 15 ]
+docker stop "$AIO" >/dev/null
+check "chat on, docker stop (default 10 s): ends with status 0" bash -c "[[ \$(docker inspect -f '{{.State.ExitCode}}' '$AIO') == 0 ]]"
+check "chat on, docker stop: within 9 s" [ $((SECONDS - START)) -le 9 ]
 check "chat on, docker stop: nothing had to be killed" bash -c "! docker logs '$AIO' 2>&1 | grep -q 'did not stop in'"
 
 echo "--- Chat off again"
@@ -644,9 +646,9 @@ check "after the restart: healthy" wait_healthy 180
 check "after the restart: the log says why" bash -c "docker logs '$AIO' 2>&1 | grep -q 'rave-aio: Dovecot exited'"
 check "after the restart: anna signs in" login anna anna@example.com "$PW_ANNA"
 START=$SECONDS
-docker stop -t 20 "$AIO" >/dev/null
-check "docker stop: ends with status 0" bash -c "[[ \$(docker inspect -f '{{.State.ExitCode}}' '$AIO') == 0 ]]"
-check "docker stop: within 12 s" [ $((SECONDS - START)) -le 12 ]
+docker stop "$AIO" >/dev/null
+check "docker stop (default 10 s): ends with status 0" bash -c "[[ \$(docker inspect -f '{{.State.ExitCode}}' '$AIO') == 0 ]]"
+check "docker stop: within 9 s" [ $((SECONDS - START)) -le 9 ]
 check "docker stop: Rave and Dovecot were stopped in turn" bash -c "docker logs '$AIO' 2>&1 | grep -q 'rave-aio: stopping'"
 
 # ================================================================================

@@ -679,28 +679,33 @@ keep() {
   KEEPERS+=($!)
 }
 
-# Rave first (it may be delivering into Dovecot, or talking to the
-# homeserver), then the chat and the converters together, then Dovecot:
-# at most 6 + 6 + 3 s, within the 20 s the templates give (--stop-timeout).
+# Rave, the chat and the converters together, then Dovecot (Rave may be
+# delivering into it): at most 6 + 2 s, within Docker's default 10 s
+# (docker stop, --stop-timeout; the templates give 20 s).
 stop_all() {
   local pid i alive
-  stop_child "$RAVE_PID" 6
-  if ((${#KEEPERS[@]})); then
-    kill -TERM "${KEEPERS[@]}" 2>/dev/null || true
+  local -a pids=()
+  [[ -z $RAVE_PID ]] || pids+=("$RAVE_PID")
+  pids+=("${KEEPERS[@]+"${KEEPERS[@]}"}")
+  if ((${#pids[@]})); then
+    kill -TERM "${pids[@]}" 2>/dev/null || true
     for ((i = 0; i < 60; i++)); do
       alive=0
-      for pid in "${KEEPERS[@]}"; do
+      for pid in "${pids[@]}"; do
         kill -0 "$pid" 2>/dev/null && alive=1
       done
       ((alive)) || break
       sleep 0.1
     done
-    for pid in "${KEEPERS[@]}"; do
+    if [[ -n $RAVE_PID ]] && kill -0 "$RAVE_PID" 2>/dev/null; then
+      say "pid $RAVE_PID did not stop in 6 s; killing it"
+    fi
+    for pid in "${pids[@]}"; do
       kill -KILL "$pid" 2>/dev/null || true
       wait "$pid" 2>/dev/null || true
     done
   fi
-  stop_child "$DOVECOT_PID" 3
+  stop_child "$DOVECOT_PID" 2
 }
 
 on_signal() {
