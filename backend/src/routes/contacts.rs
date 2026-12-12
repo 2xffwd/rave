@@ -1163,6 +1163,198 @@ pub async fn import_contacts_handler(
     .into_response())
 }
 
+/// Most cards one `POST /api/contacts/import-cards` takes (the share
+/// preview reads at most this many, `MAX_SHARED_CARDS` in the web app).
+pub const MAX_IMPORT_CARDS: usize = 500;
+
+/// `POST /api/contacts/import-cards` body: the cards the user saw and chose
+/// (shared to Rave, read in the browser), each as the contact form sends one.
+#[derive(Deserialize)]
+pub struct ImportCardsBody {
+    pub cards: Vec<CreateContactBody>,
+}
+
+/// `POST /api/contacts/import-cards`: add chosen cards to Rave's own
+/// contacts with everything they hold (all addresses and phone numbers with
+/// their kinds, birthday, postal addresses). A card that is a contact here
+/// already (as the vCard import matches them) only fills in what that
+/// contact lacks; one of an address book is left alone. → `{created,
+/// updated, skipped}`.
+pub async fn import_cards_handler(
+    Extension(session): Extension<SessionState>,
+    Extension(db_pool_manager): Extension<Arc<db::pool::DbPoolManager>>,
+    Json(body): Json<ImportCardsBody>,
+) -> Result<Response, AppError> {
+    if body.cards.len() > MAX_IMPORT_CARDS {
+        return Err(AppError::BadRequest(format!("At most {MAX_IMPORT_CARDS} cards at once")).with_code(crate::error::codes::CONTACTS_IMPORT_INVALID));
+    }
+    let cards: Vec<Fields> = body.cards.into_iter().map(card_fields).collect();
+    let ImportCounts { created, updated, skipped } = db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| import_cards(conn, cards))
+        .await
+        .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?;
+    Ok(Json(ImportResponse { created, updated, skipped }).into_response())
+}
+
+/// A card as the import keeps it: cleaned, and no address with a line break
+/// or other control character (it would end a vCard line), the ones after
+/// the first only when plausible.
+fn card_fields(b: CreateContactBody) -> Fields {
+    let mut f = Fields {
+        name: b.name,
+        emails: std::iter::once(Entry { value: b.email, kind: b.email_kind }).chain(b.emails).collect(),
+        phones: b.phones,
+        company: b.company,
+        notes: b.notes,
+        birthday: b.birthday,
+        addresses: b.addresses,
+    }
+    .cleaned();
+    let mut i = 0;
+    f.emails.retain(|e| {
+        let ok = !e.value.chars().any(char::is_control) && (i == 0 || db::contacts::is_plausible_address(&e.value));
+        i += 1;
+        ok
+    });
+    f.phones.retain(|p| !p.value.chars().any(char::is_control));
+    f
+}
+
+/// Import cards read in the browser (see [`import_cards_handler`]).
+fn import_cards(conn: &rusqlite::Connection, cards: Vec<Fields>) -> Result<ImportCounts, String> {
+    let now: String = conn.query_row("SELECT datetime('now')", [], |row| row.get(0)).map_err(|e| format!("Database error: {e}"))?;
+    let mut counts = ImportCounts { created: 0, updated: 0, skipped: 0 };
+    for f in cards {
+        if f.is_blank() {
+            counts.skipped += 1;
+            continue;
+        }
+        let probe = ParsedVCard {
+            name: f.name.clone(),
+            email: f.emails.first().map(|e| e.value.clone()).unwrap_or_default(),
+            company: f.company.clone(),
+            notes: f.notes.clone(),
+            phones: f.phones.iter().map(|p| p.value.clone()).collect(),
+        };
+        let mut emails = f.emails.into_iter();
+        let main = emails.next();
+        let extra: Vec<Entry> = emails.collect();
+        match import_match(conn, &probe)? {
+            // An address book's contact changes only through its book.
+            Some(c) if c.book_id.is_some() => counts.skipped += 1,
+            Some(mut c) => {
+                // Only what the contact lacks, never over what is there.
+                let mut changed = false;
+                let mut fill = |have: &mut String, new: &String| {
+                    if have.is_empty() && !new.is_empty() {
+                        *have = new.clone();
+                        changed = true;
+                    }
+                };
+                fill(&mut c.name, &f.name);
+                fill(&mut c.company, &f.company);
+                fill(&mut c.notes, &f.notes);
+                fill(&mut c.birthday, &f.birthday);
+                if c.phones.is_empty() && !f.phones.is_empty() {
+                    c.phones = f.phones;
+                    changed = true;
+                }
+                if c.addresses.is_empty() && !f.addresses.is_empty() {
+                    c.addresses = f.addresses;
+                    changed = true;
+                }
+                if c.emails.is_empty() && !extra.is_empty() {
+                    let main = c.email.to_lowercase();
+                    c.emails = extra.into_iter().filter(|e| e.value.to_lowercase() != main).collect();
+                    changed |= !c.emails.is_empty();
+                }
+                if changed {
+                    c.updated_at = now.clone();
+                    db::contacts::upsert_contact(conn, &c)?;
+                    counts.updated += 1;
+                } else {
+                    counts.skipped += 1;
+                }
+            }
+            None => {
+                let (email, email_kind) = main.map(|e| (e.value, e.kind)).unwrap_or_default();
+                let contact = Contact {
+                    id: Uuid::new_v4().to_string(),
+                    email,
+                    email_kind,
+                    emails: extra,
+                    name: f.name,
+                    company: f.company,
+                    notes: f.notes,
+                    phones: f.phones,
+                    birthday: f.birthday,
+                    addresses: f.addresses,
+                    source: "imported".to_string(),
+                    created_at: now.clone(),
+                    updated_at: now.clone(),
+                    ..Contact::default()
+                };
+                db::contacts::upsert_contact(conn, &contact)?;
+                counts.created += 1;
+            }
+        }
+    }
+    Ok(counts)
+}
+
+#[cfg(test)]
+mod import_cards_tests {
+    use super::*;
+
+    fn card(json: serde_json::Value) -> Fields {
+        card_fields(serde_json::from_value(json).unwrap())
+    }
+
+    #[test]
+    fn every_field_of_the_chosen_cards_is_kept() {
+        let conn = crate::db::pool::open_test_db();
+        let cards = vec![
+            card(serde_json::json!({
+                "name": "Åsa Ångström",
+                "email": "asa@example.com",
+                "email_kind": { "types": ["home"] },
+                "emails": [{ "value": "asa@work.example.org", "types": ["work"] }, { "value": "not an address" }],
+                "phones": [{ "value": "+46700000001", "types": ["cell"] }],
+                "birthday": "1990-04-01",
+                "addresses": [{ "types": ["home"], "street": "Storgatan 1", "city": "Göteborg", "region": "", "postal_code": "411 01", "country": "Sverige" }],
+            })),
+            card(serde_json::json!({ "name": "  " })),
+        ];
+        assert_eq!(import_cards(&conn, cards).unwrap(), ImportCounts { created: 1, updated: 0, skipped: 1 });
+        let c = db::contacts::get_contact_by_email(&conn, "asa@example.com").unwrap().unwrap();
+        assert_eq!(c.name, "Åsa Ångström");
+        assert_eq!(c.email_kind.types, vec!["home"]);
+        assert_eq!(c.emails.iter().map(|e| e.value.as_str()).collect::<Vec<_>>(), vec!["asa@work.example.org"]);
+        assert_eq!(c.emails[0].kind.types, vec!["work"]);
+        assert_eq!(c.phones[0].kind.types, vec!["cell"]);
+        assert_eq!(c.birthday, "1990-04-01");
+        assert_eq!(c.addresses[0].city, "Göteborg");
+        assert_eq!(c.source, "imported");
+    }
+
+    #[test]
+    fn a_contact_already_here_only_gets_what_it_lacks() {
+        let conn = crate::db::pool::open_test_db();
+        let have = Contact {
+            id: "c1".into(),
+            email: "bob@example.org".into(),
+            name: "Bob".into(),
+            notes: "mine".into(),
+            ..Contact::default()
+        };
+        db::contacts::upsert_contact(&conn, &have).unwrap();
+        let again = || card(serde_json::json!({ "name": "Robert", "email": "bob@example.org", "notes": "theirs", "birthday": "--05-06" }));
+        assert_eq!(import_cards(&conn, vec![again()]).unwrap(), ImportCounts { created: 0, updated: 1, skipped: 0 });
+        let c = db::contacts::get_contact(&conn, "c1").unwrap().unwrap();
+        assert_eq!((c.name.as_str(), c.notes.as_str(), c.birthday.as_str()), ("Bob", "mine", "--05-06"));
+        assert_eq!(import_cards(&conn, vec![again()]).unwrap(), ImportCounts { created: 0, updated: 0, skipped: 1 });
+    }
+}
+
 #[cfg(test)]
 mod vcard_tests {
     use super::*;

@@ -944,6 +944,7 @@ pub fn create_router(svc: AppServices) -> Router {
         .route("/contacts/{id}/photo", get(contacts::photo_handler))
         .route("/contacts/{id}/favorite", put(contacts::favorite_handler))
         .route("/contacts/import", post(contacts::import_contacts_handler))
+        .route("/contacts/import-cards", post(contacts::import_cards_handler))
         .route("/contacts/duplicates", get(contact_merge::duplicates_handler))
         .route("/contacts/duplicates/dismiss", post(contact_merge::dismiss_handler).delete(contact_merge::undismiss_handler))
         .route("/contacts/merge", post(contact_merge::merge_handler))

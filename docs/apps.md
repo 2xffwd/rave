@@ -76,7 +76,10 @@ push services see only ciphertext and timing. Details for the app: [privacy of a
     in all, common document, image, audio, video and archive types) become attachments. A share
     of contact cards only (vCard, `.vcf`, from the phone's contacts app) opens Contacts instead:
     one card fills in the new-contact form, several show a list to pick from; you choose the
-    address book and save. The Android app does the same. Windows,
+    address book and save. Exactly the cards shown and chosen are saved, with all they hold
+    (every address and phone number with its kind, birthday, postal addresses; vCard 2.1 from
+    Android and Samsung with quoted-printable names too). Saved in Rave only, a card whose
+    contact is already there only fills in what that contact lacks. The Android app does the same. Windows,
     macOS and Linux have no share target for PWAs in Chrome; Safari and Firefox have none at all.
 
 [^pdf]: PDFs are drawn in the page with pdf.js on every platform, since the browsers' own viewers

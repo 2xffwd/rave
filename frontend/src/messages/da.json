@@ -3351,6 +3351,7 @@
       "picked": "{count} af {total} valgt",
       "pickAll": "Vælg alle",
       "pickNone": "Vælg ingen",
+      "mergeNote": "Et kort, hvis kontakt allerede findes, udfylder kun det, kontakten mangler; intet bliver erstattet.",
       "add": "{count, plural, =0 {Tilføj} one {Tilføj # kontakt} other {Tilføj # kontakter}}",
       "added": "{count, plural, one {# kontakt tilføjet} other {# kontakter tilføjet}}",
       "someFailed": "{count, plural, one {# kontakt kunne ikke tilføjes} other {# kontakter kunne ikke tilføjes}}",

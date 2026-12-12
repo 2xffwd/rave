@@ -7,7 +7,10 @@
 //! names decoded, letters that look alike (Cyrillic and Greek homoglyphs,
 //! `0`/`o`, `1`/`l`, `rn`/`m`, `vv`/`w`) mapped to one Latin letter. The same
 //! skeleton is a homoglyph look-alike; one edit apart (a letter added, left
-//! out, changed or two swapped) is a typo look-alike.
+//! out, changed or two swapped) is a typo look-alike. The letter pairs count
+//! only in names of six characters or more, and a sender on a brand or a
+//! well-known mail provider (`ymail.com` next to `gmail.com`) is no
+//! look-alike.
 
 use serde::Serialize;
 
@@ -35,6 +38,43 @@ pub const BRANDS: &[&str] = &[
     "dhl.com",
     "coinbase.com",
 ];
+
+/// Real mail providers' domains that are a letter or a look-alike away from
+/// another well-known one (`ymail.com`, `email.com` and `gmail.com`): a
+/// sender on one of these, or on a brand, is never called a look-alike.
+pub const WELL_KNOWN: &[&str] = &[
+    "aol.com",
+    "email.com",
+    "fastmail.com",
+    "gmx.com",
+    "gmx.de",
+    "gmx.net",
+    "googlemail.com",
+    "hey.com",
+    "hotmail.com",
+    "live.com",
+    "mac.com",
+    "mail.com",
+    "mail.ru",
+    "me.com",
+    "msn.com",
+    "proton.me",
+    "protonmail.com",
+    "rocketmail.com",
+    "t-online.de",
+    "tutanota.com",
+    "web.de",
+    "yahoo.com",
+    "yandex.com",
+    "yandex.ru",
+    "ymail.com",
+    "zoho.com",
+];
+
+/// Whether a registrable domain is a brand or a well-known mail provider.
+pub fn well_known(domain: &str) -> bool {
+    BRANDS.iter().chain(WELL_KNOWN).any(|d| d.eq_ignore_ascii_case(domain))
+}
 
 /// Why a domain looks like another.
 #[derive(Serialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -105,13 +145,18 @@ fn fold_char(c: char) -> char {
     }
 }
 
-/// A domain's skeleton (see the module comment): decoded, lower case, every
-/// look-alike character as its Latin letter, `rn`→`m`, `vv`→`w`, `cl`→`d`.
-pub fn skeleton(domain: &str) -> String {
+/// A domain with every look-alike character as its Latin letter: decoded,
+/// lower case.
+fn fold(domain: &str) -> String {
     let (unicode, _) = idna::domain_to_unicode(domain.trim().trim_end_matches('.'));
-    let folded: String = unicode.to_lowercase().chars().map(fold_char).collect();
+    unicode.to_lowercase().chars().map(fold_char).collect()
+}
+
+/// Letter pairs that look like one letter: `rn`→`m`, `vv`→`w`, `cl`→`d`.
+fn fold_pairs(folded: &str) -> String {
     folded.replace("rn", "m").replace("vv", "w").replace("cl", "d")
 }
+
 
 /// Whether one label mixes Latin letters with Cyrillic or Greek ones (after
 /// decoding): legitimate names in those scripts do not use Latin letters.
@@ -168,23 +213,36 @@ fn name_part(domain: &str) -> &str {
 /// shorter names are a letter apart from too many real ones.
 const MIN_EDIT_NAME: usize = 5;
 
+/// Shortest name (before the suffix) that is a look-alike only through the
+/// letter pairs (`rn` for `m`): short real names hit them by chance
+/// (`modern` and `modem`... are both real, but short ones far more often).
+const MIN_PAIR_NAME: usize = 6;
+
 /// The known domain `domain` looks like, and how; `None` when it looks like
 /// none of them (or is one of them). Both are registrable domains in ASCII
 /// (punycode) form, lower case. With `suffix_swaps` false the same name under
 /// another suffix (`example.se` for `example.de`) is no typo: one company
 /// often has several country domains. For the brands it is (`paypal.co`).
 pub fn find<'a>(domain: &str, known: impl IntoIterator<Item = &'a str>, suffix_swaps: bool) -> Option<(String, LookalikeReason)> {
-    let sk: Vec<char> = skeleton(domain).chars().collect();
+    let folded = fold(domain);
+    let sk: Vec<char> = fold_pairs(&folded).chars().collect();
     let name = name_part(domain);
     let long_enough = name.chars().count() >= MIN_EDIT_NAME;
+    let pairs_ok = name.chars().count() >= MIN_PAIR_NAME;
     let mut typo: Option<String> = None;
     for k in known {
         if k.eq_ignore_ascii_case(domain) {
             continue;
         }
-        let ksk: Vec<char> = skeleton(k).chars().collect();
-        if ksk == sk {
+        let kfolded = fold(k);
+        let ksk: Vec<char> = fold_pairs(&kfolded).chars().collect();
+        // The same with single characters folded, or (long enough) with
+        // the letter pairs too.
+        if kfolded == folded || (pairs_ok && ksk == sk) {
             return Some((k.to_string(), LookalikeReason::Homoglyph));
+        }
+        if ksk == sk {
+            continue;
         }
         let kname = name_part(k);
         if typo.is_none()
@@ -227,6 +285,23 @@ mod tests {
         assert_eq!(find("example.co", ["example.com"], false), None);
         assert_eq!(find("example.se", ["example.de"], false), None);
         assert_eq!(find("paypall.com", BRANDS.iter().copied(), true), Some(("paypal.com".into(), LookalikeReason::OneEdit)));
+    }
+
+    #[test]
+    fn letter_pairs_need_a_longer_name() {
+        // "rn" for "m" in a long name is a look-alike...
+        assert_eq!(find("exarnple.com", ["example.com"], false), Some(("example.com".into(), LookalikeReason::Homoglyph)));
+        // ... in a short one too likely by chance.
+        assert_eq!(find("bc1rn.com", ["bclm.com"], false), None);
+        assert_eq!(find("clue.com", ["due.com"], false), None);
+        // Single characters fold at any length.
+        assert_eq!(find("app1e.com", BRANDS.iter().copied(), true), Some(("apple.com".into(), LookalikeReason::Homoglyph)));
+    }
+
+    #[test]
+    fn well_known_providers() {
+        assert!(well_known("ymail.com") && well_known("Email.com") && well_known("gmail.com"));
+        assert!(!well_known("gmall.com"));
     }
 
     #[test]

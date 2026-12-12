@@ -482,7 +482,9 @@ The shield next to the sender in the reading pane:
 | Amber shield, and a note above the message | A warning (below). |
 
 A click shows DMARC, each DKIM signature and SPF with their results and domains, which server
-checked them and why Rave trusts it. Your own mail has no shield.
+checked them and why Rave trusts it. Mail you sent yourself (in Sent or Drafts, or with a copy
+there) has no shield; mail that only claims to come from your address (a classic of extortion
+spam) is checked like any other, so a failed DMARC or "not checked" shows on it.
 
 **Where the results come from.** Mail servers write what they found into an
 `Authentication-Results` header (RFC 8601). Anyone can write such a header into the mail they
@@ -494,16 +496,34 @@ ones already there), and only when it was written by a server Rave trusts:
   message that is not checked shows which server wrote its newest header, with *Trust
   &lt;server&gt;*: do that only if it is the server that receives your mail. A server that writes
   no header of its own leaves the topmost one to the sender, which is why nothing is trusted
-  until you or the administrator say so.
+  until you or the administrator say so. A server that writes one header per check (OpenDKIM,
+  OpenDMARC and an SPF milter each add one) has them read together: the headers right below the
+  newest with the same server name, up to the first other header; a check already found is never
+  replaced by one further down. Such a server should remove headers with its own name from
+  incoming mail, as RFC 8601 asks (else a sender could add a check it did not write).
 - *Mail fetched from another account* ([connected accounts](other-accounts.md)): Rave puts an
-  `X-Rave-Fetched-From` line above each message it fetches, so the headers below it are the ones
-  the account's own server wrote when the mail reached it there. The newest of those is read:
-  Gmail's (`mx.google.com`) and Microsoft's (Outlook.com and Microsoft 365, which write the
-  header without a server name) are trusted without asking; for other providers *Trust
-  &lt;server&gt;* applies to that account only. The message must also be in that account's fetch
-  record (by its Message-ID), so a sender cannot make direct mail pass for fetched mail by
-  writing the line themselves. The results are the source's: what Google or Microsoft found when
-  the message reached them, not a new check.
+  `X-Rave-Fetched-From` line above each message it fetches, and right below it
+  `X-Rave-Fetch-Token`, a random value made for that delivery and kept in the account's fetch
+  record. The headers below them are the ones the account's own server wrote when the mail
+  reached it there; the newest of those is read: Gmail's (`mx.google.com`) and Microsoft's (see
+  below) are trusted without asking; for other providers *Trust &lt;server&gt;* applies to that
+  account only. The message must be in that account's fetch record by its Message-ID *and* carry
+  that delivery's token: a sender can write both lines into mail sent straight to you (and get
+  the Message-ID into the record by sending the same message to your Gmail first), but cannot
+  know the token. The results are the source's: what Google or Microsoft found when the message
+  reached them, not a new check.
+
+**Limits of the providers' results.**
+
+- *Mail fetched by an earlier version of Rave* carries no token and shows as not checked.
+- *Microsoft* (Outlook.com, Microsoft 365) writes its header without a server name, so it cannot
+  be told from one a sender wrote by its name. Rave believes it only for a verified fetched
+  message that also carries `X-MS-Exchange-Organization-AuthAs: Anonymous`: Exchange removes
+  `X-MS-Exchange-Organization-*` headers from incoming mail, so only Exchange wrote it, and it
+  marks mail from outside the organization, which Exchange always gives a header of its own.
+  Mail from inside your organization, or from a server that drops these headers, shows as not
+  checked. A header without a server name is never believed for mail that arrives directly.
+- *Only the provider's newest header* is read for fetched mail, never several together.
 
 A trusted server matches by name or by domain (`mx1.example.com` and `mx2.example.com`). *Stop
 trusting* in the details takes it back. Rave does not verify DKIM itself when no header can be
@@ -514,8 +534,9 @@ mail shows as not checked.
 **Warnings** (an amber note above the message; it still opens as usual):
 
 - *DMARC failed* at a trusted server: the From domain's owner does not vouch for the message.
-- *The name shows another address*: the display name holds an email address that is not the
-  sender's (`"bob@example.org" <x@example.net>`).
+- *The name shows another address*: the display name holds an email address on another domain
+  than the sender's (`"bob@example.org" <x@example.net>`; `"support@example.org"
+  <noreply@example.org>` is fine).
 - *The name is a contact's*: the display name is a contact's name but the address is none of
   that contact's, and not one you have written to.
 - *The name mentions your domain*: one of your own domains (from your identities) appears in the
@@ -526,11 +547,15 @@ mail shows as not checked.
   more): the same letters in another alphabet or with digits (`paypa1.com`, Cyrillic `а`,
   `rn` for `m`), one letter added, left out, changed or swapped in a name of five letters or
   more (`exampel.com`), or a brand under another ending (`paypal.co`). A known company's other
-  country domain (`example.de` for `example.se`) is not flagged. Letters of two alphabets mixed
-  in one name are flagged on their own.
+  country domain (`example.de` for `example.se`) is not flagged, nor is a sender on a brand or a
+  well-known mail provider (`ymail.com` and `email.com` are not `gmail.com`). Letter pairs that
+  look like one letter (`rn`, `vv`, `cl`) count only in names of six letters or more. Letters of
+  two alphabets mixed in one name are flagged on their own.
 
 The results are worked out each time a message is opened, from its stored headers, so they
-follow your contacts and trusted servers as they change.
+follow your contacts and trusted servers as they change (the domains you correspond with are
+kept in memory between messages and read again when your contacts or the addresses you write to
+change). An `Authentication-Results` header is read up to its first 16 KB.
 
 #### Sender images
 

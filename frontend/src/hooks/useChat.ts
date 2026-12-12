@@ -393,7 +393,7 @@ export function useResolveMentions(room: string) {
           if (m.sender_name) names.add(m.sender_name);
         }
       }
-      return autoMention(text, picked, members, { ids: [...ids], names: [...names] });
+      return autoMention(text, picked, members, { ids: [...ids], names: [...names] }, { truncated: list.truncated });
     } catch {
       return { text, mentions: picked };
     }

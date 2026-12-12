@@ -60,7 +60,8 @@ async fn change(
     let admin_ids = sender_trust::parse_id_list(&services.config.trusted_authserv_ids);
     let login = session.email.clone();
     let result = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |conn| {
-        let scope = sender_trust::scope_for(conn, &admin_ids, msg.message_id.as_deref(), msg.fetched_from.as_deref())?;
+        let token = sender_trust::fetch_token_in(&raw);
+        let scope = sender_trust::scope_for(conn, &admin_ids, msg.message_id.as_deref(), msg.fetched_from.as_deref(), token.as_deref())?;
         let sel = sender_trust::select(&raw, &scope);
         let account = sel.account_id.unwrap_or(DIRECT);
         let now = crate::body_cache::now();
@@ -82,6 +83,7 @@ async fn change(
             }
         }
         let facts = MessageFacts {
+            folder: &msg.folder,
             raw_headers: &raw,
             from_name: &msg.from_name,
             from_address: &msg.from_address,

@@ -12,7 +12,12 @@
 //!   user's filters do not pull it back into the inbox; without one it goes
 //!   over LMTP like the rest.
 //!
-//! One header is added at the top, `X-Rave-Fetched-From: <account name>`.
+//! One header is added at the top, `X-Rave-Fetched-From: <account name>`,
+//! with `X-Rave-Fetch-Token: <token>` right below it: a random value made for
+//! this delivery and kept in the ledger row (V134). The sender check
+//! (`crate::sender_trust`) believes the source server's results only when the
+//! token matches the ledger, since anyone can write the first line into mail
+//! they send.
 //! Headers added above the existing ones do not break DKIM: a signature
 //! covers only the headers its `h=` lists, found from the bottom up.
 //!
@@ -82,6 +87,20 @@ pub struct Target<'a> {
 /// The header line added at the top: printable ASCII only, no line breaks.
 pub fn fetched_from_header(account_name: &str) -> Vec<u8> {
     format!("X-Rave-Fetched-From: {}\r\n", fetched_from_value(account_name)).into_bytes()
+}
+
+/// The header with the delivery's trust token, right below
+/// `X-Rave-Fetched-From`.
+pub const TOKEN_HEADER: &str = "X-Rave-Fetch-Token";
+
+/// The lines added at the top of a fetched message: the account's name and,
+/// with one, the delivery's trust token (hex, as the ledger makes it).
+pub fn fetched_headers(account_name: &str, token: Option<&str>) -> Vec<u8> {
+    let mut out = fetched_from_header(account_name);
+    if let Some(t) = token.filter(|t| !t.is_empty() && t.bytes().all(|b| b.is_ascii_alphanumeric())) {
+        out.extend(format!("{TOKEN_HEADER}: {t}\r\n").into_bytes());
+    }
+    out
 }
 
 /// An account's name as `X-Rave-Fetched-From` carries it (and the message
@@ -215,11 +234,12 @@ pub fn strip_header(raw: Vec<u8>, name: &str) -> Vec<u8> {
 
 impl FetchService {
     /// Deliver one fetched message. `Err` means try again later.
-    pub async fn deliver(&self, t: &Target<'_>, role: Role, meta: &RemoteMeta, raw: Vec<u8>) -> Result<Delivered, FetchError> {
+    /// `token`: the delivery's trust token from the ledger (see the module docs).
+    pub async fn deliver(&self, t: &Target<'_>, role: Role, meta: &RemoteMeta, raw: Vec<u8>, token: Option<&str>) -> Result<Delivered, FetchError> {
         let sender = return_path(&raw);
-        // The header goes in front of the message in its own buffer (no copy).
+        // The headers go in front of the message in its own buffer (no copy).
         let mut message = raw;
-        message.splice(0..0, fetched_from_header(t.account_name));
+        message.splice(0..0, fetched_headers(t.account_name, token));
 
         let spam_by_append = role == Role::Spam && t.local_creds.is_some();
         if let Some(lmtp) = self.lmtp_for(t.local_login).filter(|_| t.apply_filters && !spam_by_append) {

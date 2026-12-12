@@ -3351,6 +3351,7 @@
       "picked": "{count}/{total} valittu",
       "pickAll": "Valitse kaikki",
       "pickNone": "Poista valinnat",
+      "mergeNote": "Kortti, jonka yhteystieto on jo täällä, täydentää vain puuttuvat tiedot; mitään ei korvata.",
       "add": "{count, plural, =0 {Lisää} one {Lisää # yhteystieto} other {Lisää # yhteystietoa}}",
       "added": "{count, plural, one {# yhteystieto lisätty} other {# yhteystietoa lisätty}}",
       "someFailed": "{count, plural, one {# yhteystietoa ei voitu lisätä} other {# yhteystietoa ei voitu lisätä}}",

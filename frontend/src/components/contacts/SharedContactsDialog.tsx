@@ -8,7 +8,7 @@ import { Loader2, UserRound, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { ContactDialog } from "@/components/contacts/ContactDialog";
-import { useContactBooks, useCreateContact, useImportContacts } from "@/hooks/useContacts";
+import { useContactBooks, useCreateContact } from "@/hooks/useContacts";
 import { apiPost } from "@/lib/api";
 import { contactInput, type VCardContact } from "@/lib/chatSpecial";
 import { useTranslations } from "@/lib/i18n";
@@ -52,8 +52,10 @@ function OneShared({ card, onDone }: { card: VCardContact; onDone: () => void })
 
 /**
  * Several shared cards: which to add, and where (an address book, or Rave
- * only). All of them into Rave only go through the vCard import (it finds
- * contacts already there); otherwise each chosen card is created.
+ * only). Into Rave only, the chosen cards as the list shows them go to
+ * `/contacts/import-cards` (which finds contacts already there and only
+ * fills in what they lack, as the dialog says); into a book each chosen card
+ * is created.
  */
 function ManyShared({ shared, onDone }: { shared: SharedContacts; onDone: () => void }) {
   const t = useTranslations("contacts.shareImport");
@@ -65,23 +67,26 @@ function ManyShared({ shared, onDone }: { shared: SharedContacts; onDone: () => 
   const chosenBook = book ?? (books[0] ? String(books[0].id) : "");
   const [picked, setPicked] = useState<Set<number>>(() => new Set(shared.cards.map((_, i) => i)));
   const [busy, setBusy] = useState(false);
-  const importContacts = useImportContacts();
   const qc = useQueryClient();
   const count = picked.size;
   const allPicked = count === shared.cards.length;
+  const chosen = () => [...picked].sort((a, b) => a - b);
 
   const save = async () => {
     if (count === 0 || busy) return;
     setBusy(true);
     try {
-      if (!chosenBook && allPicked) {
-        const file = new File([shared.vcf], "shared.vcf", { type: "text/vcard" });
-        const r = await importContacts.mutateAsync(file);
+      if (!chosenBook) {
+        // Exactly the cards shown and chosen, with all they hold.
+        const cards = chosen().map((i) => contactInput(shared.cards[i]));
+        const r = await apiPost<{ created: number; updated: number; skipped: number }>("/contacts/import-cards", { cards });
+        void qc.invalidateQueries({ queryKey: ["contacts"] });
+        void qc.invalidateQueries({ queryKey: ["contacts-all-for-autocomplete"] });
         toast.success(tct("imported", { created: r.created, updated: r.updated, skipped: r.skipped }));
       } else {
         let added = 0;
         // One by one, and on after a refusal (the rest still go in).
-        for (const i of [...picked].sort((a, b) => a - b)) {
+        for (const i of chosen()) {
           const body = { ...contactInput(shared.cards[i]), ...(chosenBook ? { book_id: Number(chosenBook) } : {}) };
           try {
             await apiPost<Contact>("/contacts", body as Record<string, unknown>);
@@ -169,6 +174,11 @@ function ManyShared({ shared, onDone }: { shared: SharedContacts; onDone: () => 
           ))}
         </ul>
         <div className="space-y-3 px-5 py-4">
+          {!chosenBook && (
+            <p className="text-xs text-muted-foreground" data-testid="shared-contacts-merge-note">
+              {t("mergeNote")}
+            </p>
+          )}
           {books.length > 0 && (
             <div className="space-y-1.5">
               <Label htmlFor="shared-contacts-book">{tct("dialog.saveIn")}</Label>

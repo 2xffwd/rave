@@ -125,7 +125,9 @@ fn a_header_above_the_fetch_line_means_direct_mail() {
 #[test]
 fn microsoft_headers_without_an_id() {
     let raw = "X-Rave-Fetched-From: Work\r\n\
-               Authentication-Results: spf=pass (sender IP is 192.0.2.1) smtp.mailfrom=example.org; dkim=pass (signature was verified) header.d=example.org;dmarc=pass action=none header.from=example.org;compauth=pass reason=100\r\n";
+               Authentication-Results: spf=pass (sender IP is 192.0.2.1) smtp.mailfrom=example.org; dkim=pass (signature was verified) header.d=example.org;dmarc=pass action=none header.from=example.org;compauth=pass reason=100\r\n\
+               From: bob@example.org\r\n\
+               X-MS-Exchange-Organization-AuthAs: Anonymous\r\n";
     let scope = Scope {
         direct: vec![],
         fetched: Some(FetchedScope {
@@ -145,7 +147,7 @@ fn known() -> Known {
     Known {
         own_domains: ["example.com".to_string()].into(),
         own_addresses: ["alice@example.com".to_string()].into(),
-        correspondent_domains: ["example.org".to_string(), "example.net".to_string()].into(),
+        correspondent_domains: Arc::new(["example.org".to_string(), "example.net".to_string()].into()),
         name_contacts: vec![],
         written_to_sender: false,
     }
@@ -157,13 +159,22 @@ fn a_known_contact_shows_nothing_extra() {
     k.name_contacts = vec!["bob@example.org".into()];
     let sel = select(FETCHED, &gmail_scope());
     assert!(warnings("Bob", "bob@example.org", &sel, &k).is_empty());
-    let t = evaluate(FETCHED, "Bob", "bob@example.org", &gmail_scope(), &k).unwrap();
+    let t = evaluate(FETCHED, "Bob", "bob@example.org", &gmail_scope(), &k);
     assert!(t.checked && t.warnings.is_empty());
 }
 
 #[test]
-fn the_users_own_mail_has_no_mark() {
-    assert_eq!(evaluate(FETCHED, "Alice", "Alice@Example.com", &gmail_scope(), &known()), None);
+fn mail_claiming_to_be_from_the_user_is_evaluated() {
+    // A forged "from yourself" (extortion spam): the trusted server's DMARC
+    // fail shows, as for anyone else.
+    let raw = "Authentication-Results: mx.example.com; spf=fail smtp.mailfrom=example.com; dmarc=fail header.from=example.com\r\n\
+               From: Alice <alice@example.com>\r\n";
+    let t = evaluate(raw, "Alice", "Alice@Example.com", &admin(&["mx.example.com"]), &known());
+    assert!(t.checked);
+    assert_eq!(t.warnings, vec![TrustWarning::DmarcFail { domain: Some("example.com".into()) }]);
+    // Without a trusted server: not checked (shown so).
+    let t = evaluate(raw, "Alice", "alice@example.com", &Scope::default(), &known());
+    assert!(!t.checked && t.warnings.is_empty());
 }
 
 #[test]
@@ -233,10 +244,13 @@ fn add_fetch_account(conn: &Connection, name: &str, auth: &str, host: &str) -> i
     conn.last_insert_rowid()
 }
 
+/// The trust token of the ledger rows `add_ledger` writes.
+const TOK: &str = "0123456789abcdef0123456789abcdef";
+
 fn add_ledger(conn: &Connection, account: i64, key: &str, result: &str) {
     conn.execute(
-        "INSERT INTO fetch_ledger (account_id, remote_folder, remote_uid, uid_validity, message_key, size, fetched_at, result) VALUES (?1, 'INBOX', 1, 1, ?2, 1, 0, ?3)",
-        params![account, key, result],
+        "INSERT INTO fetch_ledger (account_id, remote_folder, remote_uid, uid_validity, message_key, size, fetched_at, result, trust_token) VALUES (?1, 'INBOX', 1, 1, ?2, 1, 0, ?3, ?4)",
+        params![account, key, result, TOK],
     )
     .unwrap();
 }
@@ -248,25 +262,28 @@ fn scope_from_the_ledger_and_the_trust_table() {
     add_ledger(&conn, gmail, "<m1@example.org>", "append");
     add_ledger(&conn, gmail, "<m2@example.org>", "rejected: 552 too big");
 
-    let s = scope_for(&conn, &["mx.example.com".into()], Some("<m1@example.org>"), Some("Gmail")).unwrap();
+    let s = scope_for(&conn, &["mx.example.com".into()], Some("<m1@example.org>"), Some("Gmail"), Some(TOK)).unwrap();
     let f = s.fetched.unwrap();
     assert_eq!(f.account_id, gmail);
     assert_eq!(f.trusted, vec![TrustedId { id: "mx.google.com".into(), by: TrustedBy::Provider }]);
     assert_eq!(s.direct, vec![TrustedId { id: "mx.example.com".into(), by: TrustedBy::Admin }]);
     // Without brackets as well.
-    assert!(scope_for(&conn, &[], Some("m1@example.org"), Some("Gmail")).unwrap().fetched.is_some());
+    assert!(scope_for(&conn, &[], Some("m1@example.org"), Some("Gmail"), Some(TOK)).unwrap().fetched.is_some());
     // Not delivered, another account's name, no Message-ID, not in the ledger.
-    assert!(scope_for(&conn, &[], Some("<m2@example.org>"), Some("Gmail")).unwrap().fetched.is_none());
-    assert!(scope_for(&conn, &[], Some("<m1@example.org>"), Some("Work")).unwrap().fetched.is_none());
-    assert!(scope_for(&conn, &[], None, Some("Gmail")).unwrap().fetched.is_none());
-    assert!(scope_for(&conn, &[], Some("<m9@example.org>"), Some("Gmail")).unwrap().fetched.is_none());
+    assert!(scope_for(&conn, &[], Some("<m2@example.org>"), Some("Gmail"), Some(TOK)).unwrap().fetched.is_none());
+    assert!(scope_for(&conn, &[], Some("<m1@example.org>"), Some("Work"), Some(TOK)).unwrap().fetched.is_none());
+    assert!(scope_for(&conn, &[], None, Some("Gmail"), Some(TOK)).unwrap().fetched.is_none());
+    assert!(scope_for(&conn, &[], Some("<m9@example.org>"), Some("Gmail"), Some(TOK)).unwrap().fetched.is_none());
+    // Without the delivery's token, or with another one.
+    assert!(scope_for(&conn, &[], Some("<m1@example.org>"), Some("Gmail"), None).unwrap().fetched.is_none());
+    assert!(scope_for(&conn, &[], Some("<m1@example.org>"), Some("Gmail"), Some("0123456789abcdef0123456789abcdee")).unwrap().fetched.is_none());
 
     // The user's own choices, per scope.
     set_user_trusted(&conn, DIRECT, "MX.example.com", true, 1).unwrap();
     set_user_trusted(&conn, gmail, "mx.example.org", true, 1).unwrap();
     set_user_trusted(&conn, DIRECT, "mx.example.com", true, 2).unwrap();
     assert_eq!(user_trusted(&conn, DIRECT).unwrap(), vec!["mx.example.com"]);
-    let s = scope_for(&conn, &[], Some("<m1@example.org>"), Some("Gmail")).unwrap();
+    let s = scope_for(&conn, &[], Some("<m1@example.org>"), Some("Gmail"), Some(TOK)).unwrap();
     assert_eq!(s.direct, vec![TrustedId { id: "mx.example.com".into(), by: TrustedBy::User }]);
     assert!(s.fetched.unwrap().trusted.contains(&TrustedId { id: "mx.example.org".into(), by: TrustedBy::User }));
     set_user_trusted(&conn, DIRECT, "mx.example.com", false, 3).unwrap();
@@ -303,6 +320,7 @@ fn known_from_identities_contacts_and_sent_mail() {
 
     // The whole path: a look-alike and a borrowed contact name.
     let facts = MessageFacts {
+        folder: "INBOX",
         raw_headers: "Authentication-Results: mx.example.com; dmarc=fail header.from=exarnple.org\r\n",
         from_name: "Bob Builder",
         from_address: "bob@exarnple.org",
@@ -315,4 +333,204 @@ fn known_from_identities_contacts_and_sent_mail() {
     assert!(matches!(t.warnings[0], TrustWarning::DmarcFail { .. }));
     assert!(matches!(t.warnings[1], TrustWarning::NameMatchesContact { .. }));
     assert!(matches!(t.warnings[2], TrustWarning::LookalikeDomain { reason: LookalikeReason::Homoglyph, .. }));
+}
+
+// --- Review of 0.15 ----------------------------------------------------------
+
+/// What an attacker sends straight to the user's mailbox (whose server
+/// writes no Authentication-Results of its own): Rave's fetch lines, a
+/// Message-ID they first sent to the user's Gmail (so it is in the ledger),
+/// and a "pass" in Google's name below.
+fn forged(token: Option<&str>) -> String {
+    let token = token.map(|t| format!("X-Rave-Fetch-Token: {t}\r\n")).unwrap_or_default();
+    format!(
+        "Return-Path: <ceo@example.org>\r\n\
+         X-Rave-Fetched-From: Gmail\r\n\
+         {token}\
+         Authentication-Results: mx.google.com; dkim=pass header.d=example.org; spf=pass smtp.mailfrom=example.org; dmarc=pass header.from=example.org\r\n\
+         Message-ID: <m1@example.org>\r\n\
+         From: CEO <ceo@example.org>\r\n"
+    )
+}
+
+#[test]
+fn a_forged_fetch_line_does_not_borrow_googles_trust() {
+    let conn = open_test_db();
+    let gmail = add_fetch_account(&conn, "Gmail", "google", "imap.gmail.com");
+    add_ledger(&conn, gmail, "<m1@example.org>", "append");
+    let facts = |raw: &'static str| MessageFacts {
+        folder: "INBOX",
+        raw_headers: raw,
+        from_name: "CEO",
+        from_address: "ceo@example.org",
+        message_id: Some("<m1@example.org>"),
+        fetched_from: Some("Gmail"),
+    };
+    // No token, or a guessed one: not checked (Google is not trusted for direct mail).
+    for raw in [forged(None), forged(Some("00000000000000000000000000000000")), forged(Some(&TOK[..31]))] {
+        let raw: &'static str = Box::leak(raw.into_boxed_str());
+        let t = for_message(&conn, &[], "alice@example.com", &facts(raw)).unwrap().unwrap();
+        assert!(!t.checked, "{raw}");
+        assert_eq!(t.via_account, None);
+        assert_eq!(t.candidate.as_deref(), Some("mx.google.com"));
+        assert!(t.dmarc.is_none());
+    }
+    // A token anywhere but right below the topmost fetch line does not count.
+    let raw = format!("X-Rave-Fetched-From: Gmail\r\nX-Other: 1\r\nX-Rave-Fetch-Token: {TOK}\r\n");
+    assert_eq!(fetch_token_in(&raw), None);
+    // The real delivery's token: checked.
+    let raw: &'static str = Box::leak(forged(Some(TOK)).into_boxed_str());
+    let t = for_message(&conn, &[], "alice@example.com", &facts(raw)).unwrap().unwrap();
+    assert!(t.checked);
+    assert_eq!(t.via_account.as_deref(), Some("Gmail"));
+    assert_eq!(t.trusted_by, Some(TrustedBy::Provider));
+    // Mail fetched before tokens existed (no token in the ledger): not checked.
+    conn.execute("UPDATE fetch_ledger SET trust_token = NULL", []).unwrap();
+    assert!(!for_message(&conn, &[], "alice@example.com", &facts(raw)).unwrap().unwrap().checked);
+}
+
+#[test]
+fn ledger_begin_keeps_the_token_of_an_earlier_try() {
+    use crate::db::fetch_accounts::{ledger_begin, new_trust_token, LedgerEntry};
+    let conn = open_test_db();
+    let gmail = add_fetch_account(&conn, "Gmail", "google", "imap.gmail.com");
+    let e = LedgerEntry {
+        account_id: gmail,
+        remote_folder: "INBOX".into(),
+        remote_uid: 1,
+        uid_validity: 1,
+        message_key: "<m1@example.org>".into(),
+        size: 1,
+        fetched_at: 0,
+        result: String::new(),
+    };
+    let (a, b) = (new_trust_token(), new_trust_token());
+    assert_ne!(a, b);
+    assert_eq!(a.len(), 32);
+    assert_eq!(ledger_begin(&conn, &e, &a).unwrap(), a);
+    // A retry after a crash: the copy that may have arrived carries `a`.
+    assert_eq!(ledger_begin(&conn, &e, &b).unwrap(), a);
+}
+
+fn microsoft_scope() -> Scope {
+    Scope {
+        direct: vec![],
+        fetched: Some(FetchedScope {
+            account_id: 3,
+            name: "Work".into(),
+            trusted: provider_ids("microsoft", "outlook.office365.com").into_iter().map(|id| TrustedId { id, by: TrustedBy::Provider }).collect(),
+        }),
+    }
+}
+
+#[test]
+fn microsoft_needs_exchanges_own_mark() {
+    let ar = "Authentication-Results: spf=pass smtp.mailfrom=example.org; dkim=pass header.d=example.org; dmarc=pass action=none header.from=example.org\r\n";
+    // Without X-MS-Exchange-Organization-AuthAs: Anonymous, an id-less header may be anyone's.
+    let raw = format!("X-Rave-Fetched-From: Work\r\nX-Rave-Fetch-Token: {TOK}\r\n{ar}From: bob@example.org\r\n");
+    assert!(!select(&raw, &microsoft_scope()).checked);
+    let raw = format!("X-Rave-Fetched-From: Work\r\nX-Rave-Fetch-Token: {TOK}\r\n{ar}From: bob@example.org\r\nX-MS-Exchange-Organization-AuthAs: Internal\r\n");
+    assert!(!select(&raw, &microsoft_scope()).checked);
+    // An id-less header is never believed for direct mail, mark or not.
+    let raw = format!("{ar}X-MS-Exchange-Organization-AuthAs: Anonymous\r\n");
+    let direct = Scope { direct: vec![TrustedId { id: String::new(), by: TrustedBy::Admin }], fetched: None };
+    assert!(!select(&raw, &direct).checked);
+}
+
+#[test]
+fn one_header_per_milter_is_read_together() {
+    let raw = "Authentication-Results: mx.example.com; dmarc=fail (p=reject) header.from=example.org\r\n\
+               Authentication-Results: mx.example.com; spf=pass smtp.mailfrom=example.org\r\n\
+               Authentication-Results: mx.example.com; dkim=fail header.d=example.org\r\n\
+               Authentication-Results: other.example.net; dkim=pass header.d=example.org\r\n\
+               Authentication-Results: mx.example.com; dkim=pass header.d=example.net\r\n\
+               From: bob@example.org\r\n";
+    let sel = select(raw, &admin(&["mx.example.com"]));
+    assert!(sel.checked);
+    assert_eq!(sel.results.dmarc.as_ref().unwrap().result, Outcome::Fail);
+    assert_eq!(sel.results.spf.as_ref().unwrap().result, Outcome::Pass);
+    // The first header with DKIM gives it; stops at the header of another id.
+    assert_eq!(sel.results.dkim, vec![MethodResult { result: Outcome::Fail, domain: Some("example.org".into()) }]);
+
+    // Another header in between ends the run: what is below may be the sender's.
+    let raw = "Authentication-Results: mx.example.com; spf=fail smtp.mailfrom=example.org\r\n\
+               Received: from relay.example.net by mx.example.com\r\n\
+               Authentication-Results: mx.example.com; dmarc=pass header.from=example.org\r\n";
+    let sel = select(raw, &admin(&["mx.example.com"]));
+    assert!(sel.checked && sel.results.dmarc.is_none());
+    // An earlier header's result is not replaced by a later one's.
+    let raw = "Authentication-Results: mx.example.com; dmarc=fail header.from=example.org\r\n\
+               Authentication-Results: mx.example.com; dmarc=pass header.from=example.org\r\n";
+    assert_eq!(select(raw, &admin(&["mx.example.com"])).results.dmarc.unwrap().result, Outcome::Fail);
+    // Fetched mail: the provider's one header only.
+    let raw = "X-Rave-Fetched-From: Gmail\r\nAuthentication-Results: mx.google.com; spf=pass smtp.mailfrom=example.org\r\n\
+               Authentication-Results: mx.google.com; dmarc=pass header.from=example.org\r\n";
+    let sel = select(raw, &gmail_scope());
+    assert!(sel.checked && sel.results.dmarc.is_none());
+}
+
+#[test]
+fn the_users_own_sent_mail_has_no_mark() {
+    let conn = open_test_db();
+    conn.execute("INSERT INTO identities (display_name, email, is_default) VALUES ('Alice', 'alice@example.com', 1)", []).unwrap();
+    conn.execute("INSERT INTO folders (name, flags) VALUES ('Sent', '\\Sent'), ('Skickat', '\\Sent'), ('INBOX', '')", []).unwrap();
+    let facts = |folder: &'static str, mid: Option<&'static str>| MessageFacts {
+        folder,
+        raw_headers: "Authentication-Results: mx.example.com; dmarc=fail header.from=example.com\r\n",
+        from_name: "Alice",
+        from_address: "alice@example.com",
+        message_id: mid,
+        fetched_from: None,
+    };
+    let trusted = ["mx.example.com".to_string()];
+    // In Sent or Drafts: nothing to show.
+    assert_eq!(for_message(&conn, &trusted, "alice@example.com", &facts("Sent", None)).unwrap(), None);
+    assert_eq!(for_message(&conn, &trusted, "alice@example.com", &facts("Drafts", None)).unwrap(), None);
+    // Its own copy in INBOX (written to themselves), with the sent copy here.
+    conn.execute("INSERT INTO messages (folder, uid, subject, date, message_id) VALUES ('Skickat', 4, 's', '', '<own@example.com>')", []).unwrap();
+    assert_eq!(for_message(&conn, &trusted, "alice@example.com", &facts("INBOX", Some("own@example.com"))).unwrap(), None);
+    // Someone else's mail "from Alice": evaluated.
+    let t = for_message(&conn, &trusted, "alice@example.com", &facts("INBOX", Some("<forged@example.net>"))).unwrap().unwrap();
+    assert!(t.checked);
+    assert!(matches!(t.warnings[0], TrustWarning::DmarcFail { .. }));
+}
+
+#[test]
+fn look_alike_false_positives() {
+    let sel = Selection::default();
+    let mut k = known();
+    k.correspondent_domains = Arc::new(["gmail.com".to_string(), "example.org".to_string()].into());
+    // Real providers a letter from Gmail.
+    assert!(warnings("Bob", "bob@ymail.com", &sel, &k).is_empty());
+    assert!(warnings("Bob", "bob@email.com", &sel, &k).is_empty());
+    // A real look-alike still is one.
+    assert!(matches!(warnings("Bob", "bob@gmai1.com", &sel, &k)[..], [TrustWarning::LookalikeDomain { .. }]));
+    // An address in the name on the sender's own domain.
+    assert!(warnings("support@example.org", "noreply@example.org", &sel, &k).is_empty());
+    assert!(warnings("support@example.org", "noreply@mail.example.org", &sel, &k).is_empty());
+}
+
+#[test]
+fn correspondent_domains_follow_changes() {
+    let conn = open_test_db();
+    let first = correspondent_domains(&conn).unwrap();
+    assert!(first.is_empty());
+    // Read once, then from the cache while nothing changes.
+    assert!(Arc::ptr_eq(&first, &correspondent_domains(&conn).unwrap()));
+    conn.execute("INSERT INTO contacts (id, email, name) VALUES ('c1', 'bob@example.org', 'Bob')", []).unwrap();
+    assert!(correspondent_domains(&conn).unwrap().contains("example.org"));
+    conn.execute("UPDATE contacts SET emails = '[\"bob@example.net\"]' WHERE id = 'c1'", []).unwrap();
+    assert!(correspondent_domains(&conn).unwrap().contains("example.net"));
+    // Received from only: no change; written to: counted.
+    conn.execute("INSERT INTO known_addresses (email, name, last_sent, last_received) VALUES ('carol@example.edu', '', 0, 5)", []).unwrap();
+    let before = correspondent_domains(&conn).unwrap();
+    conn.execute("UPDATE known_addresses SET last_received = 9 WHERE email = 'carol@example.edu'", []).unwrap();
+    assert!(Arc::ptr_eq(&before, &correspondent_domains(&conn).unwrap()));
+    conn.execute("UPDATE known_addresses SET last_sent = 9 WHERE email = 'carol@example.edu'", []).unwrap();
+    assert!(correspondent_domains(&conn).unwrap().contains("example.edu"));
+    conn.execute("DELETE FROM contacts", []).unwrap();
+    let after = correspondent_domains(&conn).unwrap();
+    assert!(!after.contains("example.org") && after.contains("example.edu"));
+    // Another database has its own entry.
+    assert!(correspondent_domains(&open_test_db()).unwrap().is_empty());
 }

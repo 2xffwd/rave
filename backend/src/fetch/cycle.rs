@@ -278,11 +278,13 @@ pub async fn fetch_folder(
                 let (n, at) = (raw.len() as u64, now());
                 let _ = db::pool::with_user_db(dbm, user_hash, move |c| db::fetch_import::log_bytes(c, id, at, n)).await;
                 // Durably noted before delivering (see the module docs).
+                // With the delivery's trust token (see `deliver`).
                 let entry = ledger_entry(id, remote_name, meta, selected.uid_validity, key, db::fetch_accounts::PENDING);
-                db::pool::with_user_db(dbm, user_hash, move |c| db::fetch_accounts::ledger_begin(c, &entry))
+                let fresh = db::fetch_accounts::new_trust_token();
+                let token = db::pool::with_user_db(dbm, user_hash, move |c| db::fetch_accounts::ledger_begin(c, &entry, &fresh))
                     .await
                     .map_err(|e| FetchError::new(codes::PROTOCOL, &e))?;
-                match svc.deliver(&target, role, meta, raw).await {
+                match svc.deliver(&target, role, meta, raw, Some(&token)).await {
                     Ok(d) => {
                         if matches!(d, Delivered::Rejected(_)) {
                             tracing::warn!(account = id, uid = meta.uid, result = %d.ledger_result(), "Other accounts: message refused here");

@@ -3351,6 +3351,7 @@
       "picked": "{count} von {total} ausgewählt",
       "pickAll": "Alle auswählen",
       "pickNone": "Keine auswählen",
+      "mergeNote": "Eine Karte, deren Kontakt schon vorhanden ist, ergänzt nur, was dem Kontakt fehlt; nichts wird ersetzt.",
       "add": "{count, plural, =0 {Hinzufügen} one {# Kontakt hinzufügen} other {# Kontakte hinzufügen}}",
       "added": "{count, plural, one {# Kontakt hinzugefügt} other {# Kontakte hinzugefügt}}",
       "someFailed": "{count, plural, one {# Kontakt konnte nicht hinzugefügt werden} other {# Kontakte konnten nicht hinzugefügt werden}}",
