@@ -125,8 +125,49 @@ remembers per list which one it opens as.
 - **Order** within a column is kept in Rave only. Cards never moved follow the list's own order
   (by due date) below the ones that were.
 - **Archive** (the button on a card when the pointer is over it; on a phone in its *Move to…* menu) takes a card off the board; it stays in the list, the
-  calendar and search. *Archived* above the board lists them with *Restore*; moving a card brings
-  it back too.
+  calendar and search. *Archived* above the board lists them with *Restore*, grouped by
+  [milestone](#labels-milestones-and-numbers); moving a card brings it back too.
+
+## Labels, milestones and numbers
+
+Every board has them: Rave's own lists, CalDAV and Google lists, and shared boards.
+
+- **Card numbers.** Each card has a number on its board, shown on the card and in the open task
+  (*#12*). Numbers are given in the order cards are made and never given twice on a board (a
+  deleted card's number stays used). Writing `#12` in a card's notes links to card 12 of the same
+  board: on the card and under the notes (*Refers to*), a click opens it.
+- **Labels.** *Labels & milestones* above the board names the board's labels and gives each a
+  colour (gray, blue, red, green, yellow, purple, pink, orange or teal), at most 50. The open task
+  has them to tick (up to 20 on a card), saved at once; cards show them as coloured chips.
+- **Milestones** are releases: a name, an optional date, and *Open* or *Released* (at most 50 per
+  board). The open task picks one; the card shows it as a small tag.
+- **Archive done as release…** above the *Done* column gives every card in it a milestone (one of
+  the board's, or a new name) and archives them, and marks the milestone released on the date
+  given (today by default). *Archived* then groups the archive by milestone, newest first:
+  "0.14 (12 Dec, 14 cards)", each opening to its cards.
+- **Filters** above the board: by label, and by milestone (one of them, *Open milestones* for
+  everything planned, or *No milestone*). They combine with *Assigned to me*.
+- **Search** (the search over all lists, and `q=` in the API) takes `label:bug`,
+  `milestone:0.14` (`milestone:open` for any open milestone, `milestone:none` for none; a name
+  with spaces in quotes: `milestone:"Release 1"`) and `#12`, with words or alone.
+- **Where they are kept:**
+  - **Rave's own and CalDAV lists:** a label is the task's category (`CATEGORIES`) of that name, so
+    other apps (Nextcloud Tasks, Thunderbird) see it, and a category named as a label shows as that
+    label. Setting labels changes only the categories that are labels; other categories stay. A
+    label renamed in Rave renames the category in the list's tasks (on a CalDAV list, on the
+    server; a task that cannot be written keeps the old name). A label removed from the board
+    leaves the categories in the tasks as they are.
+  - **Google lists** have no categories: Rave keeps their labels itself.
+  - **Milestones and numbers** of lists that are not shared are Rave's own (never written to a
+    CalDAV or Google server). A task moved to another list gets a number there and loses its
+    milestone.
+  - **Shared boards:** the labels and milestones are part of the board (managers change them, as
+    columns), and each card carries its labels, milestone and number for everyone on it. Numbers
+    are given by the Rave that makes the card; two members making a card at the same moment can
+    pick the same number, and then the card made later gets the next free one from its maker's
+    Rave within seconds. Cards made before numbers existed are numbered by their maker's Rave (or,
+    for cards other apps made, a manager's). Sharing a list takes its labels, milestones and
+    numbers along; leaving a board keeps them, the labels becoming the tasks' categories.
 
 ## Shared boards
 
@@ -194,9 +235,15 @@ columns and order.
 - **Agents (MCP)** with the task scopes work on shared boards as on any list: they read the
   cards and add, change, move, assign and delete them as the token's user, and `claim_task`
   takes a card only if no one has it yet (see [For agents](#for-agents-mcp)).
-- **Not yet:** labels and card numbers, the calendar filter, and a scope of its own for agents
-  on shared boards with their changes marked as an agent's. The board format is not published for
-  other apps yet.
+- **Labels, milestones and numbers** work as on any board (see
+  [Labels, milestones and numbers](#labels-milestones-and-numbers)); only managers change the
+  board's labels and milestones and use *Archive done as release…*. What other members' apps
+  send is checked: label and milestone ids as column ids, names up to 60 characters without
+  control characters, colours only from the palette (another colour shows as gray), at most 50
+  labels and 50 milestones on a board and 20 labels on a card, numbers 1 to 1 000 000 000;
+  anything else is left out.
+- **Not yet:** the calendar filter, and a scope of its own for agents on shared boards
+  with their changes marked as an agent's. The board format is not published for other apps yet.
 
 ## Comments
 
@@ -266,7 +313,8 @@ lists and shared boards are not available there.
 ## For agents (MCP)
 
 `list_tasks`, `create_task` (also from a message), `complete_task`, `update_task`,
-`claim_task`, `delete_task`, `set_board_columns`, `list_task_comments` and `add_task_comment`, with the scopes `tasks.read` and `tasks.write`. Making a task from a message needs `mail.read` as well,
+`claim_task`, `delete_task`, `set_board_columns`, `set_board_labels`, `set_board_milestones`,
+`list_task_comments` and `add_task_comment`, with the scopes `tasks.read` and `tasks.write`. Making a task from a message needs `mail.read` as well,
 and a token without `mail.read` sees no mail link on tasks. See [AI agents](mcp.md).
 
 Agents can work on [boards](#boards): `list_tasks` gives a board's columns (id, name, the status
@@ -298,6 +346,16 @@ they come as untrusted data. `add_task_comment` (`tasks.write`) adds one as the 
 board into the card's thread, marked as an agent's (`mentions` notifies those members); elsewhere
 in Rave only.
 
+**Labels, milestones and numbers.** `list_tasks` gives each task its `number`, its `labels` and
+its `milestone` by name, and each list its labels (name, colour) and milestones (name, date,
+`open` or `released`); it filters by `label`, `milestone` (`none`, or `open` for any open one)
+and `number`, so an agent can list the cards of milestone `0.14` (with `status: all`) to draft
+release notes. `create_task` and `update_task` take `labels` (names or ids; `[]` or `null`:
+none) and `milestone` (a name or id; `null`: none). `set_board_labels` and
+`set_board_milestones` set a board's definitions as *Labels & milestones* does (on a shared
+board, managers only). Names come from the board, written by its members: they are given to the
+agent inside the untrusted block only.
+
 ## API
 
 | | |
@@ -305,9 +363,12 @@ in Rave only.
 | `GET /api/tasks/lists` | the lists shown |
 | `POST /api/tasks/lists`, `PUT`/`DELETE /api/tasks/lists/{id}` | Rave's own lists; `PUT` also `view: list\|board` for any list |
 | `GET`/`PUT /api/tasks/lists/{id}/board` | the list as a board (columns, cards in order with `column`, `order_key`, `archived`); `PUT` sets the columns: `columns: [{id?, name, role?}]` in order, no id for a new one, `role`: `todo`, `in_progress`, `done` or `cancelled` |
+| `PUT /api/tasks/lists/{id}/labels` | `labels: [{id?, name, color}]`, all of them in order (no id: a new one); returns the board (`labels`, `milestones`, cards with `number`, `labels`, `milestone`) |
+| `PUT /api/tasks/lists/{id}/milestones` | `milestones: [{id?, name, date?, state?: open\|released}]`; returns the board |
+| `POST /api/tasks/lists/{id}/release` | *Archive done as release…*: `{milestone, date?}` (an id or name; a new name makes one) → `{board, archived}` |
 | `PUT /api/tasks/{id}/place` | `column` with `after` or `before` (a card id; neither: the bottom) moves a card; `archived` takes it off the board or back; returns the board |
-| `GET /api/tasks?list_id=&status=open\|completed\|all&due_from=&due_to=&q=` | tasks (`q`: words in the title or notes, any case, all lists unless `list_id`; at most 200 hits) |
-| `POST /api/tasks`, `PATCH`/`DELETE /api/tasks/{id}` | create (`mail: {folder_id, uid}` to make it from a mail), change only the fields given (`list_id` moves it; `assignees`: Matrix IDs of a shared board's members or `"me"`, `[]`/`null` for no one), delete; tasks have `assignees` and `assigned_to_me` |
+| `GET /api/tasks?list_id=&status=open\|completed\|all&due_from=&due_to=&q=&label=&milestone=&number=` | tasks (`q`: words in the title or notes, any case, and `label:`, `milestone:`, `#12`; all lists unless `list_id`; at most 200 hits; `label`, `milestone`, `number`: the same filters without the limit) |
+| `POST /api/tasks`, `PATCH`/`DELETE /api/tasks/{id}` | create (`mail: {folder_id, uid}` to make it from a mail), change only the fields given (`list_id` moves it; `assignees`: Matrix IDs of a shared board's members or `"me"`, `[]`/`null` for no one; `labels`: ids or names, `[]`/`null` for none; `milestone`: an id or name, `null` for none), delete; tasks have `assignees`, `assigned_to_me`, `number`, `labels` (ids) and `milestone` (an id) |
 | `GET /api/tasks/{id}/mail` | where its mail is now |
 | `POST /api/tasks/boards` | a new shared board: `{name, account?: main\|external, people?: [Matrix IDs], columns_from?: list id}` → `{list}` |
 | `POST /api/tasks/lists/{id}/share` | share a list as a board: `{name?, account?, people?, include_done?}` → `{list, copied}` (`copied`: a CalDAV or Google list, copied); `list.shared.sharing: {sent, total}` while its cards go out; 422 `BOARD_TOO_MANY` or `BOARD_TOO_LONG` past the limits |

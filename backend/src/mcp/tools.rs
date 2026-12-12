@@ -23,6 +23,7 @@ use crate::folder_cipher::{FolderCipher, FolderId};
 use crate::routes;
 
 mod board;
+mod marks;
 #[cfg(feature = "matrix")]
 mod chat;
 mod comments;
@@ -423,13 +424,19 @@ counts against the send limit, and is refused when the invitation's organizer di
 the mail a task was made from (folder and uid for get_message; only with the scope mail.read). Open tasks by default; filter by list or due range. \
 A list shown as a board has its columns in order (id, name, and the status a card there gets; null: a column of its own, \
 the task stays open); its tasks have their column, and their position in it (1 = top) or archived (taken off the board). \
-assignees: who a task is assigned to (Matrix IDs on a shared board; \"me\", the user, on other lists), and assigned_to_me.",
+assignees: who a task is assigned to (Matrix IDs on a shared board; \"me\", the user, on other lists), and assigned_to_me. \
+Each task has its number on its list's board (number, shown as #12), its labels and its milestone (by name); each list its \
+labels (name, colour) and milestones (name, date, state open or released). Filter by label, milestone (a name; none; open \
+for any open milestone) or number, e.g. the cards of a release with milestone and status all.",
         schema: || {
             json!({ "type": "object", "properties": {
                 "list_id": { "type": "integer", "description": "One list (ids from the lists in the result)" },
                 "status": { "type": "string", "enum": ["open", "completed", "all"], "default": "open" },
                 "due_from": { "type": "string", "description": "YYYY-MM-DD: due on or after" },
-                "due_to": { "type": "string", "description": "YYYY-MM-DD: due on or before" }
+                "due_to": { "type": "string", "description": "YYYY-MM-DD: due on or before" },
+                "label": { "type": "string", "description": "Only tasks with this label (its name or id)" },
+                "milestone": { "type": "string", "description": "Only tasks of this milestone (its name or id); none: without one; open: of any open milestone" },
+                "number": { "type": "integer", "minimum": 1, "description": "The card with this number (#12) on its list's board" }
             } })
         },
     },
@@ -444,7 +451,8 @@ message (folder and uid; needs the scope mail.read as well): the task then links
 the subject. due: YYYY-MM-DD for a day, \
 or YYYY-MM-DDTHH:MM local in time_zone (not for Google lists, which keep the date only). column (an id or name from \
 list_tasks) puts it in that column of the list's board, at position top or bottom (default), as moving the card there does: \
-the task gets the column's status. assignees as in update_task, checked before the task is made.",
+the task gets the column's status. assignees as in update_task, checked before the task is made; labels and milestone \
+as in update_task, set once it is made.",
         schema: || {
             json!({ "type": "object", "properties": {
                 "title": { "type": "string" },
@@ -459,7 +467,9 @@ the task gets the column's status. assignees as in update_task, checked before t
                 "column": { "type": "string", "description": "A column of the list's board: its id, or its name (any case)" },
                 "position": { "type": "string", "enum": ["top", "bottom"], "default": "bottom", "description": "Where in the column" },
                 "assignees": { "type": "array", "items": { "type": "string" }, "maxItems": 20,
-                    "description": "Who it is assigned to: Matrix IDs of a shared board's members, or \"me\" (the only choice on a list that is not shared)" }
+                    "description": "Who it is assigned to: Matrix IDs of a shared board's members, or \"me\" (the only choice on a list that is not shared)" },
+                "labels": { "type": "array", "items": { "type": "string" }, "maxItems": 20, "description": "Labels of the list's board (names or ids)" },
+                "milestone": { "type": "string", "description": "A milestone of the list's board (its name or id)" }
             } })
         },
     },
@@ -490,7 +500,10 @@ column moves the card to that column of its list's board (an id or name from lis
 of it (default bottom; position alone: within its column), as the user's drag does: a column with a status sets the task's \
 status (done ticks it off), a column of its own keeps it open; an archived card comes back on the board. \
 assignees sets who it is assigned to: Matrix IDs of a shared board's members, or \"me\" (the user; the only choice on a \
-list that is not shared); [] or null unassigns it. To take a task without overwriting someone else's, use claim_task.",
+list that is not shared); [] or null unassigns it. To take a task without overwriting someone else's, use claim_task. \
+labels sets all of its labels (names or ids of its list's labels, from list_tasks; [] or null: none) and milestone its \
+milestone (a name or id; null: none). On Rave's own and CalDAV lists labels are the task's categories (other apps see them); \
+milestones and Google lists' labels are kept in Rave.",
         schema: || {
             json!({ "type": "object", "properties": {
                 "task_id": { "type": "string" },
@@ -503,7 +516,9 @@ list that is not shared); [] or null unassigns it. To take a task without overwr
                 "column": { "type": "string", "description": "A column of the list's board: its id, or its name (any case)" },
                 "position": { "type": "string", "enum": ["top", "bottom"], "description": "Where in the column (default bottom)" },
                 "assignees": { "type": ["array", "null"], "items": { "type": "string" }, "maxItems": 20,
-                    "description": "Matrix IDs of a shared board's members, or \"me\"; [] or null: no one" }
+                    "description": "Matrix IDs of a shared board's members, or \"me\"; [] or null: no one" },
+                "labels": { "type": ["array", "null"], "items": { "type": "string" }, "maxItems": 20, "description": "All its labels (names or ids); [] or null: none" },
+                "milestone": { "type": ["string", "null"], "description": "Its milestone (a name or id); null: none" }
             }, "required": ["task_id"] })
         },
     },
@@ -550,6 +565,51 @@ then needs a name. At most 30 columns. Any list can have a board; on a shared bo
                     "status": { "type": ["string", "null"], "enum": ["NEEDS-ACTION", "IN-PROCESS", "COMPLETED", "CANCELLED", null] }
                 } } }
             }, "required": ["list_id", "columns"] })
+        },
+    },
+    ToolDef {
+        name: "set_board_labels",
+        title: "Set a board's labels",
+        scope: SCOPE_TASKS_WRITE,
+        needs_login: false,
+        read_only: false,
+        description: "Set the labels of a task list's board, as Labels in Rave does: give all of them, in order. Keep an \
+existing label by its id (from list_tasks), rename or recolour it; a label without an id is new; one left out is removed \
+from the board (cards lose it). color: gray, blue, red, green, yellow, purple, pink, orange or teal. At most 50, names up \
+to 60 characters, each name once. On Rave's own and CalDAV lists a label is the tasks' category of that name (renaming one \
+renames the category in its tasks). On a shared board only its managers can change labels.",
+        schema: || {
+            json!({ "type": "object", "properties": {
+                "list_id": { "type": "integer" },
+                "labels": { "type": "array", "maxItems": 50, "items": { "type": "object", "properties": {
+                    "id": { "type": "string", "description": "An existing label's id; omit for a new label" },
+                    "name": { "type": "string" },
+                    "color": { "type": "string", "enum": ["gray", "blue", "red", "green", "yellow", "purple", "pink", "orange", "teal"] }
+                }, "required": ["name"] } }
+            }, "required": ["list_id", "labels"] })
+        },
+    },
+    ToolDef {
+        name: "set_board_milestones",
+        title: "Set a board's milestones",
+        scope: SCOPE_TASKS_WRITE,
+        needs_login: false,
+        read_only: false,
+        description: "Set the milestones (releases) of a task list's board, as Milestones in Rave does: give all of them. \
+Keep an existing milestone by its id (from list_tasks); one without an id is new; one left out is removed (cards lose it). \
+date: YYYY-MM-DD (planned, or released on); released: true once it is out. At most 50, names up to 60 characters, each \
+name once. Milestones are kept in Rave (on a shared board in its room, for everyone on it); on a shared board only its \
+managers can change them.",
+        schema: || {
+            json!({ "type": "object", "properties": {
+                "list_id": { "type": "integer" },
+                "milestones": { "type": "array", "maxItems": 50, "items": { "type": "object", "properties": {
+                    "id": { "type": "string", "description": "An existing milestone's id; omit for a new one" },
+                    "name": { "type": "string" },
+                    "date": { "type": ["string", "null"], "description": "YYYY-MM-DD" },
+                    "released": { "type": "boolean", "default": false }
+                }, "required": ["name"] } }
+            }, "required": ["list_id", "milestones"] })
         },
     },
     ToolDef {
@@ -874,6 +934,8 @@ pub async fn run(def: &ToolDef, ctx: &ToolCtx, args: &Value) -> Result<ToolOutpu
         "set_board_columns" => set_board_columns(ctx, parse(args)?).await,
         "list_task_comments" => comments::list_task_comments(ctx, parse(args)?).await,
         "add_task_comment" => comments::add_task_comment(ctx, parse(args)?).await,
+        "set_board_labels" => set_board_labels(ctx, parse(args)?).await,
+        "set_board_milestones" => set_board_milestones(ctx, parse(args)?).await,
         "update_event" => update_event(ctx, parse(args)?).await,
         "delete_event" => delete_event(ctx, parse(args)?).await,
         "search_contacts" => search_contacts(ctx, parse(args)?).await,
@@ -2143,6 +2205,7 @@ fn task_row(ctx: &ToolCtx, t: &Value) -> Value {
         "mail": mail,
         "assignees": t["assignees"],
         "assigned_to_me": t["assigned_to_me"],
+        "number": t["number"],
     })
 }
 
@@ -2152,6 +2215,9 @@ struct ListTasksArgs {
     status: Option<String>,
     due_from: Option<String>,
     due_to: Option<String>,
+    label: Option<String>,
+    milestone: Option<String>,
+    number: Option<i64>,
 }
 
 async fn list_tasks(ctx: &ToolCtx, a: ListTasksArgs) -> Result<ToolOutput, ToolError> {
@@ -2163,18 +2229,23 @@ async fn list_tasks(ctx: &ToolCtx, a: ListTasksArgs) -> Result<ToolOutput, ToolE
         due_from: a.due_from,
         due_to: a.due_to,
         q: None,
+        label: a.label,
+        milestone: a.milestone,
+        number: a.number,
     };
     let v = answer(routes::tasks::list_tasks(Extension(ctx.session.clone()), pool(), Query(q)).await).await?;
     let all = v["tasks"].as_array().cloned().unwrap_or_default();
     let total = all.len();
     let lists = lists["lists"].as_array().cloned().unwrap_or_default();
     // The boards of the lists asked for: their columns, where each card is.
-    let wanted = lists
+    let wanted: Vec<(i64, String)> = lists
         .iter()
         .filter_map(|l| Some((l["id"].as_i64()?, l["view"].as_str().unwrap_or("list").to_string())))
         .filter(|(id, _)| a.list_id.is_none_or(|w| w == *id))
         .collect();
+    let ids: Vec<i64> = wanted.iter().map(|(id, _)| *id).collect();
     let boards = board::boards(ctx, wanted).await?;
+    let defs = marks::of_lists(ctx, ids).await?;
     let rows: Vec<Value> = all
         .iter()
         .take(MAX_TASKS)
@@ -2183,6 +2254,7 @@ async fn list_tasks(ctx: &ToolCtx, a: ListTasksArgs) -> Result<ToolOutput, ToolE
             if let Some(b) = t["list_id"].as_i64().and_then(|l| boards.get(&l)) {
                 b.mark(&mut row);
             }
+            marks::mark(&mut row, t, t["list_id"].as_i64().and_then(|l| defs.get(&l)));
             row
         })
         .collect();
@@ -2192,6 +2264,9 @@ async fn list_tasks(ctx: &ToolCtx, a: ListTasksArgs) -> Result<ToolOutput, ToolE
             let mut row = json!({ "id": l["id"], "name": l["name"], "kind": l["kind"], "account": l["account"], "can_write": l["can_write"], "open": l["open"] });
             if let Some(b) = l["id"].as_i64().and_then(|id| boards.get(&id)) {
                 row["columns"] = b.columns_json();
+            }
+            if let Some(m) = l["id"].as_i64().and_then(|id| defs.get(&id)) {
+                marks::list_json(&mut row, m);
             }
             row
         })
@@ -2228,6 +2303,8 @@ struct CreateTaskArgs {
     column: Option<String>,
     position: Option<String>,
     assignees: Option<Vec<String>>,
+    labels: Option<Vec<String>>,
+    milestone: Option<String>,
 }
 
 async fn create_task(ctx: &ToolCtx, a: CreateTaskArgs) -> Result<ToolOutput, ToolError> {
@@ -2283,6 +2360,8 @@ async fn create_task(ctx: &ToolCtx, a: CreateTaskArgs) -> Result<ToolOutput, Too
         parent_id: a.parent_id.map(Some),
         mail,
         assignees: a.assignees.map(Some),
+        labels: a.labels.map(Some),
+        milestone: a.milestone.map(Some),
         ..Default::default()
     };
     let v = answer(routes::tasks::create_task(Extension(ctx.session.clone()), Extension(ctx.services.db_pool_manager.clone()), Json(body)).await).await?;
@@ -2292,6 +2371,7 @@ async fn create_task(ctx: &ToolCtx, a: CreateTaskArgs) -> Result<ToolOutput, Too
     } else {
         board::mark_row(ctx, &mut data).await?;
     }
+    marks::mark_one(ctx, &mut data, &v).await?;
     Ok(ToolOutput { text: untrusted("Task created.", &data), count: Some(1), detail: Some(json!({ "task_id": v["id"], "list_id": v["list_id"] })) })
 }
 
@@ -2321,6 +2401,28 @@ struct SetColumnsArgs {
     columns: Vec<board::ColumnArg>,
 }
 
+#[derive(Deserialize)]
+struct SetLabelsArgs {
+    list_id: i64,
+    labels: Vec<marks::LabelArg>,
+}
+
+async fn set_board_labels(ctx: &ToolCtx, a: SetLabelsArgs) -> Result<ToolOutput, ToolError> {
+    let data = marks::set_labels(ctx, a.list_id, a.labels).await?;
+    Ok(ToolOutput { text: untrusted("The board's labels and milestones now:", &data), count: Some(1), detail: Some(json!({ "list_id": a.list_id })) })
+}
+
+#[derive(Deserialize)]
+struct SetMilestonesArgs {
+    list_id: i64,
+    milestones: Vec<marks::MilestoneArg>,
+}
+
+async fn set_board_milestones(ctx: &ToolCtx, a: SetMilestonesArgs) -> Result<ToolOutput, ToolError> {
+    let data = marks::set_milestones(ctx, a.list_id, a.milestones).await?;
+    Ok(ToolOutput { text: untrusted("The board's labels and milestones now:", &data), count: Some(1), detail: Some(json!({ "list_id": a.list_id })) })
+}
+
 async fn set_board_columns(ctx: &ToolCtx, a: SetColumnsArgs) -> Result<ToolOutput, ToolError> {
     let data = board::set_columns(ctx, a.list_id, a.columns).await?;
     Ok(ToolOutput { text: untrusted("The board's columns now:", &data), count: Some(1), detail: Some(json!({ "list_id": a.list_id })) })
@@ -2340,6 +2442,10 @@ struct UpdateTaskArgs {
     position: Option<String>,
     #[serde(default, deserialize_with = "some_list")]
     assignees: Option<Option<Vec<String>>>,
+    #[serde(default, deserialize_with = "some_list")]
+    labels: Option<Option<Vec<String>>>,
+    #[serde(default, deserialize_with = "some_value")]
+    milestone: Option<Option<String>>,
 }
 
 fn some_list<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<Vec<String>>>, D::Error> {
@@ -2357,12 +2463,28 @@ async fn update_task(ctx: &ToolCtx, a: UpdateTaskArgs) -> Result<ToolOutput, Too
         Some(t) => t.resolve(ctx, board::list_of(ctx, &a.task_id).await?).await?,
         None => None,
     };
-    let fields = a.title.is_some() || a.notes.is_some() || a.due.is_some() || a.priority.is_some() || a.completed.is_some() || a.assignees.is_some();
+    let fields = a.title.is_some()
+        || a.notes.is_some()
+        || a.due.is_some()
+        || a.priority.is_some()
+        || a.completed.is_some()
+        || a.assignees.is_some()
+        || a.labels.is_some()
+        || a.milestone.is_some();
     if let Some(t) = target.as_ref().filter(|_| !fields) {
         let row = board::place(ctx, &a.task_id, column, t).await?;
         return Ok(ToolOutput { text: untrusted("Task moved.", &row), count: Some(1), detail: Some(json!({ "task_id": a.task_id })) });
     }
-    let mut body = routes::tasks::TaskBody { title: a.title, notes: a.notes, priority: a.priority, completed: a.completed, assignees: a.assignees, ..Default::default() };
+    let mut body = routes::tasks::TaskBody {
+        title: a.title,
+        notes: a.notes,
+        priority: a.priority,
+        completed: a.completed,
+        assignees: a.assignees,
+        labels: a.labels,
+        milestone: a.milestone,
+        ..Default::default()
+    };
     match &a.due {
         Some(Some(d)) => {
             let (v, all_day, z) = task_due(ctx, d, a.time_zone.as_deref()).await?;
@@ -2377,7 +2499,7 @@ async fn update_task(ctx: &ToolCtx, a: UpdateTaskArgs) -> Result<ToolOutput, Too
         routes::tasks::update_task(Extension(ctx.session.clone()), Extension(ctx.services.db_pool_manager.clone()), Path(a.task_id.clone()), Json(body)).await,
     )
     .await?;
-    let row = match &target {
+    let mut row = match &target {
         Some(t) => board::place(ctx, &a.task_id, column, t).await.map_err(|e| ToolError { message: format!("The task was changed, but not moved on the board: {}", e.message), ..e })?,
         None => {
             // Where it is on its board, as list_tasks shows it.
@@ -2386,6 +2508,7 @@ async fn update_task(ctx: &ToolCtx, a: UpdateTaskArgs) -> Result<ToolOutput, Too
             row
         }
     };
+    marks::mark_one(ctx, &mut row, &v).await?;
     Ok(ToolOutput { text: untrusted("Task changed.", &row), count: Some(1), detail: Some(json!({ "task_id": a.task_id })) })
 }
 

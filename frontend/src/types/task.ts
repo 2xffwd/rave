@@ -94,6 +94,12 @@ export interface Task {
   assignees: string[];
   /** Assigned to the user (on a shared board: their Matrix ID there). */
   assigned_to_me: boolean;
+  /** The card's number on its list's board (#12); null on a shared card no one numbered yet. */
+  number?: number | null;
+  /** Label ids (the board's `labels` define them). */
+  labels?: string[];
+  /** The milestone's id (the board's `milestones`). */
+  milestone?: string | null;
 }
 
 export interface TaskInput {
@@ -117,6 +123,10 @@ export type TaskPatch = Partial<
 > & {
   /** Matrix IDs of a shared board's members, or "me"; [] or null: no one. */
   assignees?: string[] | null;
+  /** Label ids (or names); [] or null: none. */
+  labels?: string[] | null;
+  /** A milestone id (or name); null: none. */
+  milestone?: string | null;
 };
 
 /** One list on an account's card (CalDAV or Google). */
@@ -174,6 +184,41 @@ export interface Board {
   cards: BoardCard[];
   /** A shared board. */
   shared?: TaskListShared | null;
+  /** The board's labels and milestones (backend tasks::marks). */
+  labels?: BoardLabel[];
+  milestones?: BoardMilestone[];
+}
+
+/** The colours a label can have (backend tasks::marks::LABEL_COLORS). */
+export type LabelColor = "gray" | "blue" | "red" | "green" | "yellow" | "purple" | "pink" | "orange" | "teal";
+
+export interface BoardLabel {
+  id: string;
+  name: string;
+  color: LabelColor;
+}
+
+/** A release: a label with a date and a state. */
+export interface BoardMilestone {
+  id: string;
+  name: string;
+  /** "YYYY-MM-DD": planned for, or released on. */
+  date?: string | null;
+  state: "open" | "released";
+}
+
+/** As the editors send them (no id: a new one). */
+export interface BoardLabelInput {
+  id?: string;
+  name: string;
+  color: LabelColor;
+}
+
+export interface BoardMilestoneInput {
+  id?: string;
+  name: string;
+  date?: string | null;
+  state: "open" | "released";
 }
 
 /** An invitation to a shared board (`GET /api/tasks/boards/invites`). */

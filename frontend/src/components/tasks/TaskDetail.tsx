@@ -11,6 +11,7 @@ import { useTranslations } from "@/lib/i18n";
 import type { Task, TaskList, TaskPatch } from "@/types/task";
 import { AssigneeField } from "./Assignees";
 import { CardComments } from "./CardComments";
+import { CardMarksField, CardRefLinks } from "./CardMarks";
 import { NotesEditor } from "./NotesEditor";
 import { ALL_DAY_REMINDERS, PRIORITY_VALUES, TIMED_REMINDERS, dueTime, priorityLevel } from "./taskUtils";
 
@@ -87,6 +88,7 @@ export function TaskDetail({
   siblings,
   onClose,
   isMobile,
+  onOpenTask,
 }: {
   task: Task;
   list: TaskList | undefined;
@@ -95,6 +97,8 @@ export function TaskDetail({
   siblings: Task[];
   onClose: () => void;
   isMobile: boolean;
+  /** Open another task of the list (a card reference, #12, in the notes). */
+  onOpenTask?: (id: string) => void;
 }) {
   const t = useTranslations("tasks");
   const tc = useTranslations("common");
@@ -140,7 +144,10 @@ export function TaskDetail({
             <ChevronLeft className="size-5" />
           </Button>
         )}
-        <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{t("details")}</h2>
+        <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">
+          {task.number ? <span className="mr-1.5 font-normal tabular-nums text-muted-foreground" data-testid="task-number">#{task.number}</span> : null}
+          {t("details")}
+        </h2>
         {!isMobile && (
           <Button variant="ghost" size="icon" aria-label={tc("close")} onClick={onClose}>
             <X className="size-4" />
@@ -179,6 +186,7 @@ export function TaskDetail({
             onChange={(v) => set("notes", v)}
             onTick={tick}
           />
+          <CardRefLinks notes={form.notes} tasks={siblings} self={task.id} onOpen={onOpenTask} />
         </div>
         <div className="flex flex-wrap gap-2">
           <div className="min-w-36 flex-1 space-y-1">
@@ -211,6 +219,7 @@ export function TaskDetail({
           </div>
         )}
         <AssigneeField task={task} list={list} readOnly={readOnly} />
+        <CardMarksField task={task} list={list} readOnly={readOnly} />
         {features.reminders && form.date && (
           <div className="space-y-1">
             <Label htmlFor="task-reminder">{t("reminder")}</Label>

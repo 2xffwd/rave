@@ -71,6 +71,7 @@ fn new_tasks_round_trip_every_field() {
         mail: Some(Some(MailLink { message_id: Some("<abc@example.com>".into()), folder: Some("INBOX/Projects".into()), uid: Some(42) })),
         status: None,
         column: Some(Some("review".into())),
+        categories: Some(vec!["Bug, urgent".into(), "Docs".into()]),
     };
     let out = new_object("new-1", &patch, at("2027-05-01T12:00:00Z")).unwrap();
     assert!(out.contains("BEGIN:VTIMEZONE") && out.contains("TZID:Europe/Stockholm"), "a zone of its own");
@@ -83,6 +84,8 @@ fn new_tasks_round_trip_every_field() {
     assert_eq!(t.notes, "Line one\nLine two: ÅÄÖ 🎉");
     assert_eq!(t.due.as_ref().map(|d| (d.value.as_str(), d.all_day, d.zone.as_deref())), Some(("2027-06-01T09:30:00", false, Some("Europe/Stockholm"))));
     assert_eq!((t.priority, t.parent_uid.as_deref(), t.reminder_minutes), (5, Some("parent-1"), Some(15)));
+    assert!(out.contains("CATEGORIES:Bug\\, urgent,Docs"), "{out}");
+    assert_eq!(t.categories, ["Bug, urgent", "Docs"], "an escaped comma stays in its category");
     assert_eq!(t.mail, Some(MailLink { message_id: Some("<abc@example.com>".into()), folder: Some("INBOX/Projects".into()), uid: Some(42) }));
     assert_eq!(t.column.as_deref(), Some("review"));
     // 09:30 Stockholm summer time = 07:30Z; 15 min before.
@@ -243,4 +246,17 @@ fn board_moves_set_status_and_column_and_keep_the_rest() {
     // An X-RAVE-COLUMN Rave would not write is not read.
     let odd = THEIRS.replace("CATEGORIES:Home\r\n", "X-RAVE-COLUMN:not a column!\r\n");
     assert_eq!(parse(&odd, STOCKHOLM).unwrap().column, None);
+}
+
+#[test]
+fn categories_are_read_from_every_line_and_replaced_whole() {
+    let raw = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\nUID:c-1\r\nSUMMARY:T\r\nCATEGORIES:Work,Home\r\nCATEGORIES:home, Later \r\nX-OTHER:kept\r\nEND:VTODO\r\nEND:VCALENDAR\r\n";
+    let t = parse(raw, chrono_tz::UTC).unwrap();
+    assert_eq!(t.categories, ["Work", "Home", "home", "Later"]);
+    let out = apply(raw, &Patch { categories: Some(vec!["Bug".into()]), ..Patch::default() }, at("2027-05-01T12:00:00Z")).unwrap();
+    assert_eq!(parse(&out, chrono_tz::UTC).unwrap().categories, ["Bug"]);
+    assert!(out.contains("X-OTHER:kept"));
+    let none = apply(&out, &Patch { categories: Some(Vec::new()), ..Patch::default() }, at("2027-05-01T12:00:00Z")).unwrap();
+    assert!(!none.contains("CATEGORIES"));
+    assert_eq!(Patch { categories: Some(vec!["a\u{7}".into()]), ..Patch::default() }.check(), Err("labels"));
 }

@@ -69,6 +69,7 @@ pub mod push;
 pub mod google_calendar;
 pub mod task_comments;
 pub mod tasks;
+pub mod task_marks;
 pub mod send;
 pub mod share_target;
 pub mod sessions;
@@ -1033,6 +1034,9 @@ pub fn create_router(svc: AppServices) -> Router {
         .route("/tasks/lists", get(tasks::lists).post(tasks::create_list))
         .route("/tasks/lists/{id}", put(tasks::update_list).delete(tasks::delete_list))
         .route("/tasks/lists/{id}/board", get(tasks::get_board).put(tasks::put_board))
+        .route("/tasks/lists/{id}/labels", put(task_marks::put_labels))
+        .route("/tasks/lists/{id}/milestones", put(task_marks::put_milestones))
+        .route("/tasks/lists/{id}/release", post(task_marks::release))
         .route("/tasks/google/{account}", put(tasks::set_google))
         .route("/tasks/google/{account}/lists/{list}", put(tasks::set_google_list))
         .route("/tasks/{id}", patch(tasks::update_task).delete(tasks::delete_task))

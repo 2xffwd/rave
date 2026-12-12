@@ -385,6 +385,7 @@ const MIGRATIONS: &[(u32, &str)] = &[
     (122, include_str!("../../migrations/V122__task_assignees.sql")),
     (123, include_str!("../../migrations/V123__fetch_mirror_blocked.sql")),
     (124, include_str!("../../migrations/V124__task_comments.sql")),
+    (125, include_str!("../../migrations/V125__board_labels.sql")),
 ];
 
 #[cfg(test)]

@@ -122,9 +122,13 @@ pub struct CardFields {
     pub assignees: Vec<String>,
     pub created_by: Option<String>,
     pub created_ts: Option<i64>,
+    /// The milestone's id, and the card's number (`super::marks`).
+    pub milestone: Option<String>,
+    pub number: Option<i64>,
 }
 
 /// What a card's content is.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq)]
 pub enum CardRead {
     /// `{}` (deleted, or redacted).
@@ -132,14 +136,6 @@ pub enum CardRead {
     /// Wrong types or over the limits: not shown.
     Unreadable,
     Card(CardFields),
-}
-
-fn str_list(v: Option<&Value>, max_each: usize) -> Option<Vec<String>> {
-    match v {
-        None | Some(Value::Null) => Some(Vec::new()),
-        Some(Value::Array(a)) if a.len() <= MAX_CARD_ITEMS => a.iter().map(|x| x.as_str().filter(|s| !s.is_empty() && s.len() <= max_each).map(str::to_string)).collect(),
-        _ => None,
-    }
 }
 
 /// A card's assignees: strings, at most [`MAX_CARD_ITEMS`]; only valid
@@ -231,10 +227,11 @@ pub fn read_card(content: &Value) -> CardRead {
             _ => return CardRead::Unreadable,
         },
     };
-    let (Some(labels), Some(assignees)) = (str_list(o.get("labels"), 64), user_list(o.get("assignees"))) else { return CardRead::Unreadable };
+    let (Some(labels), Some(assignees)) = (super::marks::card_labels(o.get("labels")), user_list(o.get("assignees"))) else { return CardRead::Unreadable };
+    let (milestone, number) = (super::marks::card_milestone(o.get("milestone")), super::marks::card_number(o.get("number")));
     let created_by = o.get("created_by").and_then(Value::as_str).filter(|s| s.len() <= 255).map(str::to_string);
     let created_ts = o.get("created_ts").and_then(Value::as_i64).filter(|t| *t > 0);
-    CardRead::Card(CardFields { title, notes, due, priority, labels, assignees, created_by, created_ts })
+    CardRead::Card(CardFields { title, notes, due, priority, labels, assignees, created_by, created_ts, milestone, number })
 }
 
 /// The card fields a task change sets, as content keys (null: removed).
@@ -879,6 +876,15 @@ fn render_with(conn: &Connection, list_id: i64, card: &str, layout: &Board) -> R
     store::put_task(conn, &task_id, list_id, &store::RemoteRef::default(), &raw, &todo, "")?;
     let assignees = serde_json::to_string(&fields.assignees).map_err(|e| e.to_string())?;
     conn.execute("UPDATE tasks SET order_key = ?2, archived = ?3, assignees = ?4 WHERE id = ?1", params![task_id, place.order, place.archived as i64, assignees]).map_err(sql)?;
+    // Labels, milestone and number as the card has them (`super::marks`).
+    conn.execute(
+        "UPDATE tasks SET labels = ?2, milestone = ?3, number = ?4 WHERE id = ?1",
+        params![task_id, json!(fields.labels).to_string(), fields.milestone, fields.number],
+    )
+    .map_err(sql)?;
+    if let Some(n) = fields.number {
+        super::marks::note_number(conn, list_id, n)?;
+    }
     conn.execute("UPDATE board_cards SET task_id = ?3 WHERE list_id = ?1 AND card_id = ?2", params![list_id, card, task_id]).map_err(sql)?;
     Ok(())
 }
@@ -1070,6 +1076,10 @@ pub fn apply_live(conn: &Connection, list_id: i64, ev: &StateEvent) -> Result<Ou
     } else {
         render_card(&tx, list_id, &ev.state_key)?;
     }
+    // A card numbered as one of the user's made later: theirs gets another.
+    if ev.kind == CARD_EVENT && super::marks::duplicated(&tx, list_id, &ev.state_key)? && super::marks::fix_numbers(&tx, list_id, false)? {
+        out.send = true;
+    }
     tx.commit().map_err(sql)?;
     out.changed = true;
     Ok(out)
@@ -1112,6 +1122,10 @@ pub fn apply_full(conn: &Connection, list_id: i64, events: &[StateEvent], now: i
     }
     tx.execute("UPDATE board_rooms SET state_synced_at = ?2 WHERE list_id = ?1", params![list_id, now]).map_err(sql)?;
     render_board(&tx, list_id, true)?;
+    // Cards of the user's without a number, or numbered as another made before.
+    if super::marks::fix_numbers(&tx, list_id, true)? {
+        out.send = true;
+    }
     tx.commit().map_err(sql)?;
     Ok(out)
 }
@@ -1215,7 +1229,14 @@ fn queue_fields(conn: &Connection, list_id: i64, kind: &str, card: &str, patch: 
     queue(conn, (list_id, card, kind), base, &Value::Object(patch), None, now_ms())
 }
 
-fn visible_content(conn: &Connection, list_id: i64, card: &str) -> Result<Map<String, Value>, String> {
+/// Queue a change of a card's content fields (no notice) and draw the card
+/// again, in the caller's transaction.
+pub(super) fn queue_card_fields(conn: &Connection, list_id: i64, card: &str, patch: Map<String, Value>) -> Result<(), String> {
+    queue_fields(conn, list_id, "content", card, patch)?;
+    render_card(conn, list_id, card)
+}
+
+pub(super) fn visible_content(conn: &Connection, list_id: i64, card: &str) -> Result<Map<String, Value>, String> {
     match card_row(conn, list_id, card)? {
         Some(row) => Ok(effective_card(conn, list_id, card, &row)?.0),
         None => Ok(Map::new()),
@@ -1270,13 +1291,13 @@ fn queue_notice(conn: &Connection, list_id: i64, change: &Change) -> Result<(), 
 }
 
 /// A card on a shared board as a write needs it.
-struct Target {
-    list_id: i64,
-    card: String,
-    can_write: bool,
+pub(super) struct Target {
+    pub list_id: i64,
+    pub card: String,
+    pub can_write: bool,
 }
 
-fn target(conn: &Connection, task_id: &str) -> Result<Option<Target>, String> {
+pub(super) fn target(conn: &Connection, task_id: &str) -> Result<Option<Target>, String> {
     conn.query_row(
         "SELECT c.list_id, c.card_id, l.can_write FROM board_cards c JOIN task_lists l ON l.id = c.list_id WHERE c.task_id = ?1 AND l.kind = 'matrix'",
         [task_id],
@@ -1333,6 +1354,7 @@ pub fn create_card(conn: &Connection, list_id: i64, patch: &Patch, column: Optio
         c.insert("created_by".into(), Value::String(r.user_id.clone()));
     }
     c.insert("created_ts".into(), json!(now_ms()));
+    c.insert("number".into(), json!(super::marks::next_number(conn, list_id)?));
     if serde_json::to_string(&c).map_or(true, |s| s.len() > MAX_CARD_BYTES) {
         return Ok(Err(TaskError::Limit));
     }
@@ -2148,6 +2170,7 @@ pub fn share_plan(conn: &Connection, list_id: i64, include_done: bool, user: &st
         cols[fallback].push(i);
     }
     let mut st = conn.prepare("SELECT title, notes, due, due_all_day, due_zone, priority, created_at, assignees FROM tasks WHERE id = ?1").map_err(sql)?;
+    let marks = super::marks::Marks::of(&layout);
     let mut cards = Vec::new();
     let (mut too_long, mut first_long) = (0usize, None::<String>);
     for (ci, col) in cols.iter().enumerate() {
@@ -2170,6 +2193,20 @@ pub fn share_plan(conn: &Connection, list_id: i64, include_done: bool, user: &st
             // A task assigned to the user: their card on the board.
             if !user.is_empty() && store::read_assignees(&assignees).iter().any(|a| a == store::ME) {
                 c.insert("assignees".into(), json!([user]));
+            }
+            // Its number, labels and milestone go along (the board takes the
+            // list's labels and milestones).
+            let (number, labels, milestone): (Option<i64>, String, Option<String>) =
+                conn.query_row("SELECT number, labels, milestone FROM tasks WHERE id = ?1", [&f.id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map_err(sql)?;
+            if let Some(n) = number.filter(|n| (1..=super::marks::MAX_NUMBER).contains(n)) {
+                c.insert("number".into(), json!(n));
+            }
+            let labels: Vec<String> = store::read_assignees(&labels).into_iter().filter(|l| marks.label(l).is_some()).take(super::marks::MAX_CARD_LABELS).collect();
+            if !labels.is_empty() {
+                c.insert("labels".into(), json!(labels));
+            }
+            if let Some(m) = milestone.filter(|m| marks.milestone(m).is_some()) {
+                c.insert("milestone".into(), json!(m));
             }
             if !matches!(read_card(&Value::Object(c.clone())), CardRead::Card(_)) {
                 too_long += 1;
@@ -2376,7 +2413,9 @@ pub fn detach(conn: &Connection, list_id: i64) -> Result<Option<i64>, String> {
         store::Detach::Into(id) => {
             // The layout without the shared board's settings.
             let layout = Board::read(board_json.as_deref());
-            let plain = Board { format: board::FORMAT, columns: layout.columns, extra: Map::new() };
+            // Labels and milestones stay with the cards (`super::marks`).
+            let extra: Map<String, Value> = layout.extra.iter().filter(|(k, _)| matches!(k.as_str(), "labels" | "milestones")).map(|(k, v)| (k.clone(), v.clone())).collect();
+            let plain = Board { format: board::FORMAT, columns: layout.columns, extra };
             let json = serde_json::to_string(&plain).map_err(|e| e.to_string())?;
             tx.execute("UPDATE task_lists SET board = COALESCE(board, ?2), view_mode = ?3 WHERE id = ?1", params![id, json, view]).map_err(sql)?;
             // A list of Rave's own knows only the user: their cards stay theirs.
@@ -2386,6 +2425,7 @@ pub fn detach(conn: &Connection, list_id: i64) -> Result<Option<i64>, String> {
                 params![id, r.user_id, store::ME, json!([store::ME]).to_string()],
             )
             .map_err(sql)?;
+            super::marks::keep_from_board(&tx, id)?;
             Some(id)
         }
         _ => None,

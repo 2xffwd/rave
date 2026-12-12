@@ -357,6 +357,9 @@ pub struct BoardView {
     /// A shared board (kind `matrix`): the room, the user's role.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shared: Option<super::shared::SharedView>,
+    /// The board's labels and milestones (`super::marks`).
+    #[serde(flatten)]
+    pub marks: super::marks::Marks,
 }
 
 /// A list's board; `None`: no such list.
@@ -386,6 +389,7 @@ pub fn load(conn: &Connection, list_id: i64) -> Result<Option<BoardView>, String
         view: l.view,
         format: board.format,
         default: l.board.is_none(),
+        marks: super::marks::Marks::of(&board).public(),
         columns: board.columns,
         cards,
         shared,

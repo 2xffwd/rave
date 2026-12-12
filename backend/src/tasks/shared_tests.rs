@@ -282,7 +282,7 @@ fn two_users_share_cards_moves_and_edits() {
     let (evs, notices, _) = room.flush(&anna);
     assert_eq!(evs.iter().map(|e| e.kind.as_str()).collect::<Vec<_>>(), [CARD_EVENT, PLACE_EVENT]);
     assert_eq!(evs[0].content["created_by"], ANNA);
-    assert!(evs[0].content.as_object().unwrap().keys().all(|k| ["title", "due", "created_by", "created_ts"].contains(&k.as_str())), "the reminder stays with Anna: {}", evs[0].content);
+    assert!(evs[0].content.as_object().unwrap().keys().all(|k| ["title", "due", "created_by", "created_ts", "number"].contains(&k.as_str())), "the reminder stays with Anna: {}", evs[0].content);
     assert_eq!(notices[0]["body"], "Added \u{201c}Plan\u{201d} to To do");
     both(&anna, &bo, &evs);
     assert_eq!(anna.outbox(), 0, "the echo confirmed it");
