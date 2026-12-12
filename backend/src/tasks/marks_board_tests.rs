@@ -220,3 +220,38 @@ fn a_kept_board_keeps_labels_milestones_and_numbers() {
     assert_eq!(vtodo::parse(&raw, chrono_tz::UTC).unwrap().categories, ["Bug"], "a list of Rave's own keeps labels as categories");
     assert!(matches!(shared::read_card(&json!({"title": "T", "labels": ["a"]})), CardRead::Card(_)));
 }
+
+#[test]
+fn labels_set_while_a_new_cards_first_event_is_sent_go_out_too() {
+    let (mut room, anna, bo) = board_of_two();
+    let labels = with_labels(None, &[LabelInput { id: None, name: "Bug".into(), color: Some("red".into()) }]).unwrap();
+    save(&anna.conn, "u", anna.list, &labels, "labels").unwrap().unwrap();
+    let stored = board::stored_layout(&anna.conn, anna.list).unwrap().flatten();
+    let ms = with_milestones(stored.as_deref(), &[MilestoneInput { id: None, name: "0.15".into(), date: None, state: None }]).unwrap();
+    save(&anna.conn, "u", anna.list, &ms, "milestones").unwrap().unwrap();
+    settle(&mut room, &[&anna, &bo]);
+    let defs = anna.board().marks;
+    let (bug, m15) = (defs.labels[0].id.clone(), defs.milestones[0].id.clone());
+
+    // create_task with assignees, labels and a milestone: the card goes out
+    // numbered and assigned, and the labels and milestone set while its
+    // first event travels follow it.
+    let id = shared::create_card_for(&anna.conn, anna.list, &title("Fix login"), None, &[BO.to_string()]).unwrap().unwrap();
+    let (jobs, _) = due_jobs(&anna.conn, anna.list, FAR).unwrap();
+    set_card(&anna.conn, &id, Some(std::slice::from_ref(&bug)), Some(Some(&m15))).unwrap().unwrap();
+    let mut evs = Vec::new();
+    for j in jobs {
+        if let Job::State { entry, event_type, state_key, content, sent_on, base, taken } = j {
+            let ev = room.put(ANNA, event_type, &state_key, content);
+            state_sent(&anna.conn, entry, &ev.event_id, sent_on.as_deref(), &base, &taken, 0).unwrap();
+            evs.push(ev);
+        }
+    }
+    anna.see(&evs);
+    bo.see(&evs);
+    settle(&mut room, &[&anna, &bo]);
+    let card = bo.card("Fix login");
+    assert_eq!(card.task.number, Some(1));
+    assert_eq!(card.task.assignees, [BO]);
+    assert_eq!((card.task.labels.clone(), card.task.milestone.clone()), (vec![bug], Some(m15)));
+}
