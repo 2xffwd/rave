@@ -1,0 +1,45 @@
+name: Feature request
+description: Suggest something Rave should do, or do differently.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the idea. The [roadmap](https://rave.sensnology.se/roadmap) shows what is planned
+        already; if your idea is there, a 👍 on its issue helps more than a new one.
+  - type: textarea
+    id: what
+    attributes:
+      label: What
+      description: What should Rave do? Describe it the way you would use it.
+      placeholder: When I open a message from a mailing list, I would like a button that…
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why / the problem
+      description: What is hard or impossible today? How do you work around it now?
+    validations:
+      required: true
+  - type: textarea
+    id: who
+    attributes:
+      label: Who would use it
+      description: You, a family, a team, administrators, people moving from a particular mail program…
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives
+      description: Other ways to solve it, or how other mail or chat programs do it (links or screenshots welcome).
+  - type: dropdown
+    id: contribute
+    attributes:
+      label: Would you like to help build it?
+      options:
+        - "No, just suggesting it"
+        - "Yes, I could write the code (a short plan in the issue first saves time)"
+        - "I could help test it"
+    validations:
+      required: true
