@@ -4179,6 +4179,9 @@
       "keyboardHint": "Trykk [ eller ] for å flytte kortet til kolonnen før eller etter, Alt+Opp eller Alt+Ned for å flytte det i kolonnen.",
       "checklist": "{done} av {total} ferdige",
       "commentCount": "{count, plural, one {# kommentar} other {# kommentarer}}",
+      "searchResults": "Søkeresultater",
+      "searchCount": "{count, plural, one {# kort samsvarer} other {# kort samsvarer}}",
+      "searchNone": "Ingen kort samsvarer",
       "readOnly": "Skrivebeskyttet: kortene kan ikke flyttes."
     },
     "comments": {

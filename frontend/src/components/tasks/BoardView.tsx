@@ -70,6 +70,7 @@ function CardView({
   assignable,
   board,
   refs,
+  columnLabel,
 }: {
   card: BoardCard;
   index: number;
@@ -91,6 +92,8 @@ function CardView({
   board: Board;
   /** Card references (#12) in its notes: the card of a number, and opening it. */
   refs: CardRefs;
+  /** The card's column, named on it (a phone's search results, all columns in one list). */
+  columnLabel?: string;
 }) {
   const t = useTranslations("tasks");
   const tp = useTranslations("tasks.priorities");
@@ -144,6 +147,11 @@ function CardView({
         aria-describedby="board-keys"
         className="flex w-full flex-col gap-1.5 rounded-md p-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
+        {columnLabel && (
+          <span className="self-start rounded border border-border bg-background px-1.5 py-0.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground" data-testid="card-column">
+            {columnLabel}
+          </span>
+        )}
         <span className="flex items-start gap-1.5">
           <span className={cn("min-w-0 flex-1 break-words", card.completed && "text-muted-foreground line-through")} data-testid="card-title">{card.title || t("untitled")}</span>
           {level && (
@@ -420,8 +428,8 @@ export function BoardView({
   const [marks, setMarks] = useState<MarksFilter>(NO_FILTER);
   // "Assigned to me" and the label and milestone filters: the other cards are left out (moves place cards among those shown).
   const search = useMemo(() => parseTaskQuery(query), [query]);
+  const searching = !isEmptyQuery(search);
   const board = useMemo(() => {
-    const searching = !isEmptyQuery(search);
     if (!loaded || (!mine && marks === NO_FILTER && !searching)) return loaded;
     return {
       ...loaded,
@@ -429,7 +437,7 @@ export function BoardView({
         (c) => (!mine || c.assigned_to_me) && matchesFilter(c, marks, loaded.milestones) && (!searching || matchesTaskQuery(c, search, loaded)),
       ),
     };
-  }, [loaded, mine, marks, search]);
+  }, [loaded, mine, marks, search, searching]);
 
   const move = useMoveCard(list.id);
   const archive = useArchiveCard(list.id);
@@ -464,6 +472,8 @@ export function BoardView({
   const doneCount = loaded?.cards.filter((c) => !c.archived && c.column === doneId).length ?? 0;
   const current = board.columns.find((c) => c.id === shownColumn) ?? board.columns[0];
   const columns = isMobile ? [current] : board.columns;
+  // A phone searching: every match in one list, columns in order (one column shown would hide the others' matches).
+  const results = isMobile && searching ? board.columns.flatMap((c) => (byColumn.get(c.id) ?? []).map((card) => ({ card, column: c }))) : null;
 
   const moveTo = async (card: BoardCard, column: string, index: number) => {
     const to = board.columns.find((c) => c.id === column);
@@ -547,7 +557,7 @@ export function BoardView({
         {!canMove && <span className="text-xs text-muted-foreground">{tb("readOnly")}</span>}
       </div>
       {showArchived && <ArchivedByMilestone board={board} cards={archived} onRestore={(c) => archive.mutate({ id: c.id, archived: false })} onOpen={(c) => onOpen(c.id)} />}
-      {isMobile && (
+      {isMobile && !results && (
         <div role="tablist" aria-label={tb("columns")} className="flex gap-1 overflow-x-auto border-b border-border px-2 py-1.5">
           {board.columns.map((c) => (
             <button
@@ -563,36 +573,72 @@ export function BoardView({
           ))}
         </div>
       )}
-      <div className={cn("flex min-h-0 flex-1 gap-3 p-3", isMobile ? "flex-col" : "overflow-x-auto")} onDragLeave={(e) => e.currentTarget === e.target && setDrop(null)}>
-        {columns.map((c) => (
-          <ColumnView
-            key={c.id}
-            column={c}
-            cards={byColumn.get(c.id) ?? []}
-            board={board}
-            canMove={canMove}
-            activeId={activeId}
-            focusId={focusId}
-            drop={drop}
-            dragId={dragId}
-            showMenu={isMobile}
-            onOpen={(card) => onOpen(card.id)}
-            onKey={onKey}
-            onMoveTo={(card, to) => {
-              void moveTo(card, to, 0);
-              setFocusId(card.id);
-            }}
-            onArchive={(card) => archive.mutate({ id: card.id, archived: true })}
-            setDrag={setDragId}
-            setDrop={setDrop}
-            onDropAt={onDropAt}
-            assignable={assignable}
-            refs={refs}
-            onRelease={canMove && canManage ? () => setReleasing(true) : undefined}
-            add={canMove && onAdd ? () => onAdd(c.id) : undefined}
-          />
-        ))}
-      </div>
+      {results ? (
+        <section aria-label={tb("searchResults")} className="flex min-h-0 flex-1 flex-col" data-testid="board-search-results">
+          <p className="px-3 pt-2 text-xs text-muted-foreground" aria-live="polite" data-testid="board-search-count">
+            {results.length > 0 ? tb("searchCount", { count: results.length }) : tb("searchNone")}
+          </p>
+          {results.length > 0 && (
+            <ul className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-3">
+              {results.map(({ card, column }, i) => (
+                <CardView
+                  key={card.id}
+                  card={card}
+                  index={i}
+                  columns={board.columns}
+                  canMove={false}
+                  active={card.id === activeId}
+                  focus={false}
+                  dragging={false}
+                  showMenu={false}
+                  assignable={assignable}
+                  board={board}
+                  refs={refs}
+                  columnLabel={columnName(column)}
+                  onOpen={() => onOpen(card.id)}
+                  onKey={() => {}}
+                  onMoveTo={() => {}}
+                  onArchive={() => {}}
+                  onDragStart={() => {}}
+                  onDragEnd={() => {}}
+                  onDragOverCard={() => {}}
+                />
+              ))}
+            </ul>
+          )}
+        </section>
+      ) : (
+        <div className={cn("flex min-h-0 flex-1 gap-3 p-3", isMobile ? "flex-col" : "overflow-x-auto")} onDragLeave={(e) => e.currentTarget === e.target && setDrop(null)}>
+          {columns.map((c) => (
+            <ColumnView
+              key={c.id}
+              column={c}
+              cards={byColumn.get(c.id) ?? []}
+              board={board}
+              canMove={canMove}
+              activeId={activeId}
+              focusId={focusId}
+              drop={drop}
+              dragId={dragId}
+              showMenu={isMobile}
+              onOpen={(card) => onOpen(card.id)}
+              onKey={onKey}
+              onMoveTo={(card, to) => {
+                void moveTo(card, to, 0);
+                setFocusId(card.id);
+              }}
+              onArchive={(card) => archive.mutate({ id: card.id, archived: true })}
+              setDrag={setDragId}
+              setDrop={setDrop}
+              onDropAt={onDropAt}
+              assignable={assignable}
+              refs={refs}
+              onRelease={canMove && canManage ? () => setReleasing(true) : undefined}
+              add={canMove && onAdd ? () => onAdd(c.id) : undefined}
+            />
+          ))}
+        </div>
+      )}
       <p id="board-keys" className="sr-only">
         {tb("keyboardHint")}
       </p>

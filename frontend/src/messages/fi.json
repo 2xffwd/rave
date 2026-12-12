@@ -4179,6 +4179,9 @@
       "keyboardHint": "Paina [ tai ] siirtääksesi kortin edelliseen tai seuraavaan sarakkeeseen, Alt+Ylös tai Alt+Alas siirtääksesi sitä sarakkeen sisällä.",
       "checklist": "{done}/{total} valmiina",
       "commentCount": "{count, plural, one {# kommentti} other {# kommenttia}}",
+      "searchResults": "Hakutulokset",
+      "searchCount": "{count, plural, one {# kortti vastaa hakua} other {# korttia vastaa hakua}}",
+      "searchNone": "Mikään kortti ei vastaa hakua",
       "readOnly": "Vain luku: kortteja ei voi siirtää."
     },
     "comments": {
