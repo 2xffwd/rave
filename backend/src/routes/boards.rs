@@ -20,7 +20,8 @@
 //!   would be lost and how many: `subtasks:2,repeating:1,due:1`.
 //! - `GET /boards/invites` → `{invites: [{room, name, inviter, inviter_name,
 //!   account, homeserver}]}`; `POST /boards/invites/{room}/join` → `{list}`;
-//!   `POST /boards/invites/{room}/decline`.
+//!   `POST /boards/invites/{room}/decline`. Chat's join by address
+//!   (`routes/chat_new.rs`) opens a board room the same way.
 //! - `GET /lists/{id}/members` → `{members: [{user_id, name, membership
 //!   (join | invite), level, role, me}], can_invite, can_remove,
 //!   can_set_roles}`; `POST /lists/{id}/members` `{user}` invites;
@@ -312,15 +313,38 @@ pub async fn join(
 ) -> Result<Response, AppError> {
     let user = session.user_hash.clone();
     let (c, room) = invited(&user, &id).await?;
-    let count = db::pool::with_user_db(&pool, &user, shared::count).await.map_err(db_err)?;
-    if count >= shared::MAX_SHARED_BOARDS {
-        return Err(refused(StatusCode::FORBIDDEN, LIMIT, "You are on as many shared boards as Rave allows"));
-    }
-    room.join().await.map_err(failed)?;
-    let room = c.client.get_room(room.room_id()).unwrap_or(room);
-    let list = boards::read_state(&c.client, &room, &pool, &user, c.account).await.map_err(AppError::InternalError)?;
+    let list = open_board(&pool, &user, &c, room, true).await?;
     boards::wake(&user);
-    Ok(Json(json!({ "list": list_json(&pool, &user, list).await? })).into_response())
+    Ok(Json(json!({ "list": list })).into_response())
+}
+
+/// A board room on `c` as a list under Tasks (also from Chat's join by
+/// address): joined first when `join` (an invite; or a room joined in another
+/// client that is still an invite here, which joining settles), and its list
+/// made, with the whole state read, when Rave has none yet. The list (JSON).
+pub(super) async fn open_board(pool: &db::pool::DbPoolManager, user: &str, c: &UserClient, room: Room, join: bool) -> Result<Value, AppError> {
+    let (account, rid) = (c.account.as_str(), room.room_id().to_string());
+    let known = db::pool::with_user_db(pool, user, move |conn| shared::list_for_room(conn, account, &rid)).await.map_err(db_err)?;
+    if known.is_none() {
+        let count = db::pool::with_user_db(pool, user, shared::count).await.map_err(db_err)?;
+        if count >= shared::MAX_SHARED_BOARDS {
+            return Err(refused(StatusCode::FORBIDDEN, LIMIT, "You are on as many shared boards as Rave allows"));
+        }
+    }
+    if join {
+        room.join().await.map_err(failed)?;
+    }
+    let list = match known {
+        Some(list) => list,
+        None => {
+            let room = c.client.get_room(room.room_id()).unwrap_or(room);
+            boards::read_state(&c.client, &room, pool, user, c.account).await.map_err(AppError::InternalError)?
+        }
+    };
+    // The worker subscribes to the room (and finds any other board joined
+    // elsewhere) now rather than at its next sweep.
+    boards::rooms_changed(user);
+    list_json(pool, user, list).await
 }
 
 /// `POST /api/tasks/boards/invites/{room}/decline`.

@@ -4,6 +4,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import { Dialog, DropdownMenu } from "radix-ui";
 import { Check, Hash, Loader2, Plus, Search, UserPlus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { boardErrorMessage } from "@/hooks/useBoards";
 import { useChatBridges, useChatState } from "@/hooks/useChat";
 import {
   personAvatar,
@@ -52,6 +53,9 @@ export function newChatError(t: T, err: unknown): string {
       return t("newChatGroupSize");
     case "CHAT_NO_LOGIN":
       return t("newChatNoLogin");
+    case "BOARD_LIMIT":
+    case "BOARD_FAILED":
+      return boardErrorMessage(err);
     default:
       return err instanceof Error ? err.message : String(err);
   }
@@ -159,8 +163,34 @@ export function JoinAddressDialog({ onClose }: { onClose: () => void }) {
     if (!shown) return;
     join.mutate({ address: address.trim(), account: shown.account }, { onSuccess: onClose });
   };
-  const closedRoom = shown && shown.state !== "invited" && (shown.join_rule === "invite" || shown.join_rule === "knock" || shown.join_rule === "private");
+  const action = shown?.action;
+  const closedRoom = action === "closed" || action === "closed_board";
+  const board = !!shown?.is_board;
+  const note =
+    action === "closed"
+      ? t("joinForbidden")
+      : action === "closed_board"
+        ? t("joinBoardForbidden")
+        : action === "open_board"
+          ? t("joinBoardOpen")
+          : action === "accept_board"
+            ? t("joinBoardInvited")
+            : action === "join_board"
+              ? t("joinBoardJoin")
+              : null;
+  const confirm =
+    action === "open"
+      ? t("joinOpen")
+      : action === "accept"
+        ? t("joinAccept")
+        : action === "open_board"
+          ? t("joinBoardOpenButton")
+          : action === "accept_board" || action === "join_board" || action === "closed_board"
+            ? t("joinBoardAcceptButton")
+            : t("joinConfirm");
   const error = preview.error ?? join.error;
+  // Joining a board refused: the owner invites.
+  const errorText = error && board && error instanceof ApiRequestError && error.code === "CHAT_JOIN_FORBIDDEN" ? t("joinBoardForbidden") : error ? newChatError(t, error) : null;
 
   return (
     <Shell title={t("joinTitle")} description={t("joinDescription")} testId="chat-join-dialog" onClose={onClose}>
@@ -216,21 +246,25 @@ export function JoinAddressDialog({ onClose }: { onClose: () => void }) {
           </div>
           {shown.topic && <p className="line-clamp-4 whitespace-pre-line text-sm text-muted-foreground">{shown.topic}</p>}
           {shown.is_space && <p className="text-sm text-muted-foreground">{t("joinSpace")}</p>}
-          {closedRoom && <p className="text-sm text-muted-foreground">{t("joinForbidden")}</p>}
+          {note && (
+            <p className="text-sm text-muted-foreground" data-testid="chat-join-note">
+              {note}
+            </p>
+          )}
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" size="sm" onClick={onClose}>
               {t("cancel")}
             </Button>
-            <Button type="button" size="sm" onClick={doJoin} disabled={join.isPending || !!closedRoom} data-testid="chat-join-confirm">
+            <Button type="button" size="sm" onClick={doJoin} disabled={join.isPending || closedRoom} data-testid="chat-join-confirm">
               {join.isPending && <Loader2 className="size-4 animate-spin" />}
-              {shown.state === "joined" ? t("joinOpen") : shown.state === "invited" ? t("joinAccept") : t("joinConfirm")}
+              {confirm}
             </Button>
           </div>
         </div>
       )}
-      {error && (
+      {errorText && (
         <p role="alert" className="mt-2 text-sm text-destructive" data-testid="chat-join-error">
-          {newChatError(t, error)}
+          {errorText}
         </p>
       )}
     </Shell>

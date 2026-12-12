@@ -83,7 +83,9 @@ The ☰ above the chat list (the **+** beside *Chat* on a wide screen) has two e
   that cannot start groups or chats from outside its own app says so.
 - **Join by address**: a room's address (`#room:example.org`), its ID (`!id:example.org`), or a
   matrix.to link. Rave shows the room's name, topic and member count first, then joins it on
-  **Join** (or accepts an invitation you already have). Rooms that take invited people only say so.
+  **Join** (or accepts an invitation you already have); a room you are already in just opens.
+  Rooms that take invited people only say so. A shared task board's address leads to Tasks
+  instead: the board opens there (an invitation to it is accepted as a board first).
   The internal homeserver is not connected to other Matrix servers, so an address on another
   server needs [your own Matrix account](#your-own-matrix-account); with both, you can choose
   which account joins.
