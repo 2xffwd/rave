@@ -22,9 +22,23 @@ pub struct FollowUp {
     pub sent_at: Option<i64>,
     pub remind_at: Option<i64>,
     pub returned_at: Option<i64>,
+    /// The message the reminder is about, when known: where it was when the
+    /// reminder was set, or where the Sent copy went.
+    pub copy: Option<SentCopy>,
+    /// The copy Rave put in the inbox when it brought the message back.
+    pub inbox_uid: Option<u32>,
 }
 
-const COLS: &str = "id, message_id, outbox_id, thread_id, subject, days, sent_at, remind_at, returned_at";
+/// One message on the server: its folder, UID and the folder's UIDVALIDITY
+/// (0: not known).
+#[derive(Debug, Clone, PartialEq)]
+pub struct SentCopy {
+    pub folder: String,
+    pub uid: u32,
+    pub uid_validity: u32,
+}
+
+const COLS: &str = "id, message_id, outbox_id, thread_id, subject, days, sent_at, remind_at, returned_at, folder, uid, uid_validity, inbox_uid";
 
 fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<FollowUp> {
     Ok(FollowUp {
@@ -37,6 +51,11 @@ fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<FollowUp> {
         sent_at: r.get(6)?,
         remind_at: r.get(7)?,
         returned_at: r.get(8)?,
+        copy: match (r.get::<_, Option<String>>(9)?, r.get::<_, Option<u32>>(10)?) {
+            (Some(folder), Some(uid)) => Some(SentCopy { folder, uid, uid_validity: r.get::<_, Option<u32>>(11)?.unwrap_or(0) }),
+            _ => None,
+        },
+        inbox_uid: r.get(12)?,
     })
 }
 
@@ -55,20 +74,22 @@ pub struct SentFollowUp<'a> {
     /// Replies count from here.
     pub sent_at: i64,
     pub remind_at: i64,
+    /// The message itself (None: only its Message-ID is known).
+    pub copy: Option<&'a SentCopy>,
 }
 
 /// A reminder for a message already sent: remind at `remind_at` unless a
 /// reply after `sent_at` arrives. Replaces one the message had.
 pub fn add_sent(conn: &Connection, f: &SentFollowUp<'_>, now: i64) -> Result<FollowUp, String> {
-    let SentFollowUp { message_id, thread_id, subject, days, sent_at, remind_at } = *f;
+    let SentFollowUp { message_id, thread_id, subject, days, sent_at, remind_at, copy } = *f;
     crate::db::write_atomic(conn, |c| {
         c.execute("DELETE FROM follow_ups WHERE message_id = ?1", params![message_id])
             .map_err(|e| format!("Failed to replace follow-up: {e}"))?;
         let id = uuid::Uuid::new_v4().to_string();
         c.execute(
-            "INSERT INTO follow_ups (id, message_id, thread_id, subject, days, sent_at, remind_at, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-            params![id, message_id, thread_id, subject, days, sent_at, remind_at, now],
+            "INSERT INTO follow_ups (id, message_id, thread_id, subject, days, sent_at, remind_at, created_at, folder, uid, uid_validity)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+            params![id, message_id, thread_id, subject, days, sent_at, remind_at, now, copy.map(|c| &c.folder), copy.map(|c| c.uid), copy.map(|c| c.uid_validity)],
         )
         .map_err(|e| format!("Failed to save follow-up: {e}"))?;
         get(c, &id)?.ok_or_else(|| "Follow-up not saved".to_string())
@@ -86,8 +107,9 @@ pub fn add_queued(conn: &Connection, outbox_id: &str, subject: &str, days: i64, 
     Ok(())
 }
 
-/// The queued message went: its reminder counts from now.
-pub fn attach_sent(conn: &Connection, outbox_id: &str, message_id: &str, thread_id: Option<&str>, sent_at: i64) -> Result<usize, String> {
+/// The queued message went: its reminder counts from now, about the copy in
+/// the Sent folder when the server said where it went.
+pub fn attach_sent(conn: &Connection, outbox_id: &str, message_id: &str, thread_id: Option<&str>, sent_at: i64, copy: Option<&SentCopy>) -> Result<usize, String> {
     crate::db::write_atomic(conn, |c| {
         let waiting: bool = c
             .query_row("SELECT EXISTS(SELECT 1 FROM follow_ups WHERE outbox_id = ?1 AND message_id IS NULL)", params![outbox_id], |r| r.get(0))
@@ -98,9 +120,10 @@ pub fn attach_sent(conn: &Connection, outbox_id: &str, message_id: &str, thread_
         c.execute("DELETE FROM follow_ups WHERE message_id = ?1", params![message_id])
             .map_err(|e| format!("Failed to replace follow-up: {e}"))?;
         c.execute(
-            "UPDATE follow_ups SET message_id = ?2, thread_id = ?3, sent_at = ?4, remind_at = ?4 + days * ?5, outbox_id = NULL
+            "UPDATE follow_ups SET message_id = ?2, thread_id = ?3, sent_at = ?4, remind_at = ?4 + days * ?5, outbox_id = NULL,
+                    folder = ?6, uid = ?7, uid_validity = ?8
              WHERE outbox_id = ?1 AND message_id IS NULL",
-            params![outbox_id, message_id, thread_id, sent_at, DAY],
+            params![outbox_id, message_id, thread_id, sent_at, DAY, copy.map(|c| &c.folder), copy.map(|c| c.uid), copy.map(|c| c.uid_validity)],
         )
         .map_err(|e| format!("Failed to start follow-up: {e}"))
     })
@@ -158,21 +181,30 @@ pub fn due(conn: &Connection, now: i64) -> Result<Vec<FollowUp>, String> {
     )
 }
 
-/// The user's own addresses, lowercase: the login and every identity's.
+/// The user's own addresses, lowercase: the login, every identity's and
+/// every connected account's.
 pub fn own_addresses(conn: &Connection, login: &str) -> Vec<String> {
-    let mut own = vec![login.trim().to_lowercase()];
-    for i in crate::db::identities::list_identities(conn).unwrap_or_default() {
-        let e = i.email.trim().to_lowercase();
-        if !e.is_empty() && !own.contains(&e) {
-            own.push(e);
+    let mut own: Vec<String> = Vec::new();
+    let mut add = |a: &str| {
+        let a = a.trim().to_lowercase();
+        if a.contains('@') && !own.contains(&a) {
+            own.push(a);
         }
+    };
+    add(login);
+    for i in crate::db::identities::list_identities(conn).unwrap_or_default() {
+        add(&i.email);
+    }
+    for a in crate::db::fetch_accounts::list_accounts(conn).unwrap_or_default() {
+        add(&a.username);
     }
     own
 }
 
 /// Whether someone else wrote in the conversation after the message was
-/// sent: a cached message that answers it or shares its conversation, newer
-/// than it, from none of `own` (lowercase).
+/// sent: a cached message that answers it or shares its conversation, that
+/// arrived after it (the arrival time where known, the Date header else),
+/// from none of `own` (lowercase).
 pub fn replied(conn: &Connection, f: &FollowUp, own: &[String]) -> bool {
     let Some(mid) = f.message_id.as_deref() else { return false };
     let own = serde_json::to_string(own).unwrap_or_else(|_| "[]".to_string());
@@ -180,7 +212,7 @@ pub fn replied(conn: &Connection, f: &FollowUp, own: &[String]) -> bool {
         "SELECT EXISTS(SELECT 1 FROM messages
            WHERE (in_reply_to = ?1 OR thread_id = ?1 OR (?2 IS NOT NULL AND thread_id = ?2))
              AND COALESCE(message_id, '') <> ?1
-             AND date_epoch > ?3
+             AND COALESCE(arrived_epoch, date_epoch) > ?3
              AND lower(from_address) NOT IN (SELECT value FROM json_each(?4)))",
         params![mid, f.thread_id, f.sent_at.unwrap_or(0), own],
         |r| r.get(0),
@@ -205,9 +237,9 @@ pub fn has_any(conn: &Connection) -> bool {
         .unwrap_or(false)
 }
 
-/// The message was brought back to the inbox.
-pub fn mark_returned(conn: &Connection, id: &str, now: i64) -> Result<(), String> {
-    conn.execute("UPDATE follow_ups SET returned_at = ?2 WHERE id = ?1", params![id, now])
+/// The message was brought back to the inbox, as `inbox_uid` there.
+pub fn mark_returned(conn: &Connection, id: &str, now: i64, inbox_uid: Option<u32>) -> Result<(), String> {
+    conn.execute("UPDATE follow_ups SET returned_at = ?2, inbox_uid = ?3 WHERE id = ?1", params![id, now, inbox_uid])
         .map_err(|e| format!("Failed to update follow-up: {e}"))?;
     Ok(())
 }
@@ -223,31 +255,100 @@ pub fn purge_old_returned(conn: &Connection, now: i64) -> Result<usize, String> 
         .map_err(|e| format!("Failed to purge follow-ups: {e}"))
 }
 
-/// Where a cached copy of the message is: in the inbox once brought back,
-/// else anywhere but the inbox (the Sent folder, usually).
-pub fn location(conn: &Connection, f: &FollowUp) -> Option<(String, u32)> {
-    let mid = f.message_id.as_deref()?;
-    let sql = if f.returned_at.is_some() {
-        "SELECT folder, uid FROM messages WHERE message_id = ?1 AND folder = 'INBOX' ORDER BY uid DESC LIMIT 1"
-    } else {
-        "SELECT folder, uid FROM messages WHERE message_id = ?1 AND folder <> 'INBOX' ORDER BY uid DESC LIMIT 1"
+/// Where a reminder's message is, as far as the cache knows.
+#[derive(Debug, PartialEq)]
+pub enum Located {
+    /// Here (folder, UID).
+    At(String, u32),
+    /// Only in the trash or the spam folder: the reminder goes.
+    Trashed,
+    /// Not cached (or not any more where it was).
+    Unknown,
+}
+
+/// Whether a folder holds junk or deleted mail (flags or name).
+fn junk_or_trash(conn: &Connection, folder: &str) -> bool {
+    let flags: String = conn
+        .query_row("SELECT flags FROM folders WHERE name = ?1", params![folder], |r| r.get(0))
+        .unwrap_or_default();
+    crate::folder_kind::flags_mark_junk_or_trash(&flags) || crate::folder_kind::is_junk_or_trash_name(folder)
+}
+
+/// The Sent folder's name (`\Sent`, else "Sent").
+pub fn sent_folder(conn: &Connection) -> String {
+    crate::db::folders::find_folder_by_attribute(conn, "\\Sent").ok().flatten().unwrap_or_else(|| "Sent".to_string())
+}
+
+/// Where the reminder's message is. Never a message from someone else that
+/// carries the same Message-ID: once brought back, the copy Rave put in the
+/// inbox; before, the message the reminder was set on (where it was, while
+/// the folder's UIDVALIDITY is the same), else a copy in the Sent folder
+/// from one of `own` (lowercase). A message only in the trash or spam folder
+/// is [`Located::Trashed`].
+pub fn locate(conn: &Connection, f: &FollowUp, own: &[String]) -> Located {
+    let Some(mid) = f.message_id.as_deref() else { return Located::Unknown };
+    let cached = |folder: &str, uid: u32| -> bool {
+        conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM messages WHERE folder = ?1 AND uid = ?2 AND message_id = ?3)",
+            params![folder, uid, mid],
+            |r| r.get::<_, bool>(0),
+        )
+        .unwrap_or(false)
     };
-    conn.query_row(sql, params![mid], |r| Ok((r.get(0)?, r.get(1)?))).optional().ok().flatten()
+    if f.returned_at.is_some() {
+        return match f.inbox_uid {
+            Some(uid) if cached("INBOX", uid) => Located::At("INBOX".to_string(), uid),
+            _ => Located::Unknown,
+        };
+    }
+    if let Some(copy) = &f.copy {
+        let validity: u32 = conn
+            .query_row("SELECT uid_validity FROM folders WHERE name = ?1", params![copy.folder], |r| r.get(0))
+            .unwrap_or(0);
+        let same = copy.uid_validity == 0 || validity == 0 || validity == copy.uid_validity;
+        if same && cached(&copy.folder, copy.uid) {
+            return if junk_or_trash(conn, &copy.folder) { Located::Trashed } else { Located::At(copy.folder.clone(), copy.uid) };
+        }
+    }
+    // Copies from the user's own addresses, by Message-ID.
+    let own_json = serde_json::to_string(own).unwrap_or_else(|_| "[]".to_string());
+    let copies: Vec<(String, u32)> = conn
+        .prepare(
+            "SELECT folder, uid FROM messages
+             WHERE message_id = ?1 AND folder <> 'INBOX'
+               AND lower(from_address) IN (SELECT value FROM json_each(?2))
+             ORDER BY uid DESC",
+        )
+        .and_then(|mut stmt| {
+            stmt.query_map(params![mid, own_json], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<Vec<_>>>()
+        })
+        .unwrap_or_default();
+    let sent = sent_folder(conn);
+    if let Some((folder, uid)) = copies.iter().find(|(folder, _)| *folder == sent) {
+        return Located::At(folder.clone(), *uid);
+    }
+    if !copies.is_empty() && copies.iter().all(|(folder, _)| junk_or_trash(conn, folder)) {
+        return Located::Trashed;
+    }
+    Located::Unknown
 }
 
 /// A message brought back sorts at the top of the inbox: its cached date is
-/// the time it came back (the Date header, shown in the list, stays). Run
-/// after new headers of the inbox are stored.
+/// the time it came back (the Date header, shown in the list, stays). Only
+/// the copy Rave put there is moved up. Run after new headers of the inbox
+/// are stored.
 pub fn bump_returned(conn: &Connection, folder: &str) -> Result<usize, String> {
     if folder != "INBOX" {
         return Ok(0);
     }
     conn.execute(
         "UPDATE messages SET date_epoch =
-            (SELECT MAX(f.returned_at) FROM follow_ups f WHERE f.message_id = messages.message_id AND f.returned_at IS NOT NULL)
+            (SELECT MAX(f.returned_at) FROM follow_ups f
+              WHERE f.inbox_uid = messages.uid AND f.message_id = messages.message_id AND f.returned_at IS NOT NULL)
          WHERE folder = 'INBOX'
-           AND message_id IN (SELECT message_id FROM follow_ups WHERE returned_at IS NOT NULL)
-           AND date_epoch < (SELECT MAX(f.returned_at) FROM follow_ups f WHERE f.message_id = messages.message_id AND f.returned_at IS NOT NULL)",
+           AND EXISTS(SELECT 1 FROM follow_ups f
+              WHERE f.inbox_uid = messages.uid AND f.message_id = messages.message_id
+                AND f.returned_at IS NOT NULL AND messages.date_epoch < f.returned_at)",
         [],
     )
     .map_err(|e| format!("Failed to sort returned messages: {e}"))
@@ -289,7 +390,7 @@ mod tests {
     fn a_reply_from_someone_else_cancels_it() {
         let conn = crate::db::pool::open_test_db();
         cache(&conn, "Sent", 1, ("<sent@example.com>", None, None), OWN, 1000);
-        let f = add_sent(&conn, &SentFollowUp { message_id: "<sent@example.com>", thread_id: Some("<sent@example.com>"), subject: "Offer", days: 3, sent_at: 1000, remind_at: 1000 + 3 * DAY }, 1000).unwrap();
+        let f = add_sent(&conn, &SentFollowUp { message_id: "<sent@example.com>", thread_id: Some("<sent@example.com>"), subject: "Offer", days: 3, sent_at: 1000, remind_at: 1000 + 3 * DAY, copy: None }, 1000).unwrap();
         let own = own_addresses(&conn, "Alice@Example.com");
         assert_eq!(own, vec![OWN.to_string()]);
         assert!(!replied(&conn, &f, &own));
@@ -315,7 +416,7 @@ mod tests {
         // Alice answered Bob's message; Bob's message itself is older.
         cache(&conn, "INBOX", 1, ("<root@example.org>", None, None), "bob@example.org", 500);
         cache(&conn, "Sent", 1, ("<a@example.com>", Some("<root@example.org>"), Some("<root@example.org>")), OWN, 1000);
-        let f = add_sent(&conn, &SentFollowUp { message_id: "<a@example.com>", thread_id: Some("<root@example.org>"), subject: "Offer", days: 2, sent_at: 1000, remind_at: 1000 + 2 * DAY }, 1000).unwrap();
+        let f = add_sent(&conn, &SentFollowUp { message_id: "<a@example.com>", thread_id: Some("<root@example.org>"), subject: "Offer", days: 2, sent_at: 1000, remind_at: 1000 + 2 * DAY, copy: None }, 1000).unwrap();
         let own = own_addresses(&conn, OWN);
         assert!(!replied(&conn, &f, &own));
         // Carol writes in the conversation (References from the root).
@@ -331,11 +432,13 @@ mod tests {
         assert!(!has_pending(&conn), "not sent yet");
         assert!(list(&conn).unwrap().is_empty());
 
-        assert_eq!(attach_sent(&conn, "ob-1", "<m@example.com>", Some("<m@example.com>"), 1000).unwrap(), 1);
-        assert_eq!(attach_sent(&conn, "ob-other", "<x@example.com>", None, 1000).unwrap(), 0);
+        let copy = SentCopy { folder: "Sent".into(), uid: 42, uid_validity: 7 };
+        assert_eq!(attach_sent(&conn, "ob-1", "<m@example.com>", Some("<m@example.com>"), 1000, Some(&copy)).unwrap(), 1);
+        assert_eq!(attach_sent(&conn, "ob-other", "<x@example.com>", None, 1000, None).unwrap(), 0);
         let all = list(&conn).unwrap();
         assert_eq!(all.len(), 1);
         assert_eq!((all[0].sent_at, all[0].remind_at), (Some(1000), Some(1000 + 3 * DAY)));
+        assert_eq!(all[0].copy, Some(copy), "the Sent copy the server reported");
 
         // The other entry is no longer in the Outbox (Undo).
         assert_eq!(drop_orphans(&conn).unwrap(), 1);
@@ -345,33 +448,89 @@ mod tests {
     #[test]
     fn a_returned_message_sorts_at_the_top_of_the_inbox_and_keeps_its_note_a_while() {
         let conn = crate::db::pool::open_test_db();
+        let own = own_addresses(&conn, OWN);
         cache(&conn, "Sent", 3, ("<m@example.com>", None, None), OWN, 1000);
-        let f = add_sent(&conn, &SentFollowUp { message_id: "<m@example.com>", thread_id: Some("<m@example.com>"), subject: "Offer", days: 1, sent_at: 1000, remind_at: 1000 + DAY }, 1000).unwrap();
-        assert_eq!(location(&conn, &f), Some(("Sent".to_string(), 3)));
+        let f = add_sent(&conn, &SentFollowUp { message_id: "<m@example.com>", thread_id: Some("<m@example.com>"), subject: "Offer", days: 1, sent_at: 1000, remind_at: 1000 + DAY, copy: None }, 1000).unwrap();
+        assert_eq!(locate(&conn, &f, &own), Located::At("Sent".to_string(), 3));
         assert_eq!(due(&conn, 1000 + DAY).unwrap().len(), 1);
 
         let back = 1000 + DAY + 5;
-        mark_returned(&conn, &f.id, back).unwrap();
+        mark_returned(&conn, &f.id, back, Some(9)).unwrap();
         assert!(due(&conn, back).unwrap().is_empty());
         assert!(!has_pending(&conn));
+        cache(&conn, "INBOX", 8, ("<m@example.com>", None, None), "mallory@example.net", 1000);
         cache(&conn, "INBOX", 9, ("<m@example.com>", None, None), OWN, 1000);
         cache(&conn, "INBOX", 10, ("<other@example.org>", None, None), "bob@example.org", 2000);
-        assert_eq!(bump_returned(&conn, "INBOX").unwrap(), 1);
+        assert_eq!(bump_returned(&conn, "INBOX").unwrap(), 1, "only the copy Rave put there");
         assert_eq!(bump_returned(&conn, "INBOX").unwrap(), 0, "once");
-        let epoch: i64 = conn.query_row("SELECT date_epoch FROM messages WHERE folder = 'INBOX' AND uid = 9", [], |r| r.get(0)).unwrap();
-        assert_eq!(epoch, back);
+        let epoch = |uid: u32| -> i64 { conn.query_row("SELECT date_epoch FROM messages WHERE folder = 'INBOX' AND uid = ?1", [uid], |r| r.get(0)).unwrap() };
+        assert_eq!((epoch(8), epoch(9)), (1000, back));
         let f = get(&conn, &f.id).unwrap().unwrap();
-        assert_eq!(location(&conn, &f), Some(("INBOX".to_string(), 9)));
+        assert_eq!(locate(&conn, &f, &own), Located::At("INBOX".to_string(), 9));
 
         assert_eq!(purge_old_returned(&conn, back + DAY).unwrap(), 0);
         assert_eq!(purge_old_returned(&conn, back + RETURNED_KEEP + 1).unwrap(), 1);
     }
 
+    /// Someone else's message with the same Message-ID is never taken for
+    /// the sent one; a copy only in the trash ends the reminder.
+    #[test]
+    fn the_reminder_is_about_one_message() {
+        let conn = crate::db::pool::open_test_db();
+        let own = own_addresses(&conn, OWN);
+        crate::db::folders::insert_folder_if_new(&conn, "Trash", Some("/"), "\\Trash").unwrap();
+        // A forged copy, newer, in another folder.
+        cache(&conn, "Work", 50, ("<m@example.com>", None, None), "mallory@example.net", 1500);
+        cache(&conn, "Sent", 3, ("<m@example.com>", None, None), OWN, 1000);
+        let set_on = SentCopy { folder: "Sent".into(), uid: 3, uid_validity: 0 };
+        let f = add_sent(&conn, &SentFollowUp { message_id: "<m@example.com>", thread_id: None, subject: "Offer", days: 1, sent_at: 1000, remind_at: 1000 + DAY, copy: Some(&set_on) }, 1000).unwrap();
+        assert_eq!(locate(&conn, &f, &own), Located::At("Sent".to_string(), 3));
+
+        // Moved to the trash by hand: only there now.
+        conn.execute("UPDATE messages SET folder = 'Trash' WHERE folder = 'Sent'", []).unwrap();
+        assert_eq!(locate(&conn, &f, &own), Located::Trashed);
+        // The forged one alone: not known.
+        conn.execute("DELETE FROM messages WHERE folder = 'Trash'", []).unwrap();
+        assert_eq!(locate(&conn, &f, &own), Located::Unknown);
+
+        // Set on a message in another folder: that one, while UIDVALIDITY holds.
+        cache(&conn, "Projects", 4, ("<p@example.com>", None, None), OWN, 1000);
+        conn.execute("UPDATE folders SET uid_validity = 5 WHERE name = 'Projects'", []).unwrap();
+        let at = SentCopy { folder: "Projects".into(), uid: 4, uid_validity: 5 };
+        let p = add_sent(&conn, &SentFollowUp { message_id: "<p@example.com>", thread_id: None, subject: "P", days: 1, sent_at: 1000, remind_at: 1000 + DAY, copy: Some(&at) }, 1000).unwrap();
+        assert_eq!(locate(&conn, &p, &own), Located::At("Projects".to_string(), 4));
+        conn.execute("UPDATE folders SET uid_validity = 6 WHERE name = 'Projects'", []).unwrap();
+        assert_eq!(locate(&conn, &p, &own), Located::Unknown, "the UIDs were renumbered");
+    }
+
+    #[test]
+    fn replies_count_by_arrival_and_connected_accounts_are_own() {
+        let conn = crate::db::pool::open_test_db();
+        conn.execute(
+            "INSERT INTO fetch_accounts (name, host, port, security, username, auth, password_enc, local_login, created_at, updated_at)
+             VALUES ('Work', 'imap.example.org', 993, 'tls', 'alice@work.example.org', 'password', x'00', 'alice@example.com', 1, 1)",
+            [],
+        )
+        .unwrap();
+        let own = own_addresses(&conn, OWN);
+        assert!(own.contains(&"alice@work.example.org".to_string()));
+        cache(&conn, "Sent", 1, ("<s@example.com>", None, None), OWN, 1000);
+        let f = add_sent(&conn, &SentFollowUp { message_id: "<s@example.com>", thread_id: Some("<s@example.com>"), subject: "Offer", days: 3, sent_at: 1000, remind_at: 1000 + 3 * DAY, copy: None }, 1000).unwrap();
+        // From her other account: no reply.
+        cache(&conn, "INBOX", 5, ("<a2@work.example.org>", Some("<s@example.com>"), None), "alice@work.example.org", 2000);
+        assert!(!replied(&conn, &f, &own));
+        // A reply whose Date header lies in the past, but that arrived later.
+        cache(&conn, "INBOX", 6, ("<re@example.org>", Some("<s@example.com>"), None), "bob@example.org", 10);
+        assert!(!replied(&conn, &f, &own), "by the Date header alone it is older");
+        crate::db::messages::set_arrived(&conn, "INBOX", 6, Some(3000)).unwrap();
+        assert!(replied(&conn, &f, &own));
+    }
+
     #[test]
     fn setting_it_again_replaces_the_reminder() {
         let conn = crate::db::pool::open_test_db();
-        add_sent(&conn, &SentFollowUp { message_id: "<m@example.com>", thread_id: None, subject: "Offer", days: 1, sent_at: 10, remind_at: 10 + DAY }, 10).unwrap();
-        add_sent(&conn, &SentFollowUp { message_id: "<m@example.com>", thread_id: None, subject: "Offer", days: 5, sent_at: 10, remind_at: 10 + 5 * DAY }, 20).unwrap();
+        add_sent(&conn, &SentFollowUp { message_id: "<m@example.com>", thread_id: None, subject: "Offer", days: 1, sent_at: 10, remind_at: 10 + DAY, copy: None }, 10).unwrap();
+        add_sent(&conn, &SentFollowUp { message_id: "<m@example.com>", thread_id: None, subject: "Offer", days: 5, sent_at: 10, remind_at: 10 + 5 * DAY, copy: None }, 20).unwrap();
         let all = list(&conn).unwrap();
         assert_eq!(all.len(), 1);
         assert_eq!(all[0].days, 5);

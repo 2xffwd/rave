@@ -269,6 +269,18 @@ pub trait ImapClient: Send + Sync {
         message_id: Option<&str>,
     ) -> Result<Option<u32>, ImapError>;
 
+    /// Append a message and return where it went: (UIDVALIDITY, UID) when
+    /// the server says (APPENDUID, UIDPLUS), else None.
+    async fn append_located(
+        &self,
+        creds: &ImapCredentials,
+        folder: &str,
+        message_bytes: &[u8],
+        flags: &[&str],
+    ) -> Result<Option<(u32, u32)>, ImapError> {
+        self.append_message(creds, folder, message_bytes, flags, None).await.map(|_| None)
+    }
+
     /// Append a message with an INTERNALDATE (`date`, a quoted IMAP date-time;
     /// `None`: the server's now). Used for mail fetched from other accounts.
     async fn append_dated(
@@ -416,14 +428,15 @@ fn quoted_folder(name: &str) -> Option<String> {
         .then(|| format!("\"{}\"", name.replace('\\', "\\\\").replace('"', "\\\"")))
 }
 
-/// APPEND that reads the tagged OK's APPENDUID (async-imap's `append` drops it).
+/// APPEND that reads the tagged OK's APPENDUID (async-imap's `append` drops
+/// it): (UIDVALIDITY, UID) of the new message.
 async fn append_with_uid<T>(
     session: &mut async_imap::Session<T>,
     folder: &str,
     flags: &[&str],
     date: Option<&str>,
     content: &[u8],
-) -> Result<Option<u32>, async_imap::error::Error>
+) -> Result<Option<(u32, u32)>, async_imap::error::Error>
 where
     T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + std::fmt::Debug + Send,
 {
@@ -461,8 +474,8 @@ where
                 return Err(done(status, information.as_ref().map(|i| i.to_string()).unwrap_or_default()));
             }
             return Ok(match code {
-                Some(ResponseCode::AppendUid(_, set)) => match set.as_slice() {
-                    [UidSetMember::Uid(uid)] => Some(*uid),
+                Some(ResponseCode::AppendUid(validity, set)) => match set.as_slice() {
+                    [UidSetMember::Uid(uid)] => Some((*validity, *uid)),
                     _ => None,
                 },
                 _ => None,
@@ -1386,20 +1399,16 @@ impl ImapClient for RealImapClient {
     ) -> Result<Option<u32>, ImapError> {
         let mut session = self.cache.acquire(creds, self.transport.imap_connect_host_for(&creds.host), &self.transport.imap_connector).await?;
 
-        let flags_str: Vec<String> = flags.iter().map(|f| f.to_string()).collect();
-        let flags_joined = if flags_str.is_empty() {
-            None
-        } else {
-            Some(format!("({})", flags_str.join(" ")))
-        };
-        session
-            .append(folder, flags_joined.as_deref(), None, message_bytes)
+        let appended = append_with_uid(&mut session, folder, flags, None, message_bytes)
             .await
             .map_err(map_imap_error)?;
 
-        // If the caller provided the Message-ID it embedded in the RFC822, SELECT the folder
-        // and search by that header to retrieve the UID assigned by the server.
-        let uid = if let Some(mid) = message_id {
+        // The UID the server gave it (APPENDUID); else, when the caller
+        // provided the Message-ID it embedded in the RFC822, SELECT the folder
+        // and search by that header (the newest is the one just appended).
+        let uid = if let Some((_, uid)) = appended {
+            Some(uid)
+        } else if let Some(mid) = message_id {
             session.select(folder).await.map_err(map_imap_error)?;
             let uids = session
                 .uid_search(format!("HEADER Message-ID {mid}"))
@@ -1443,7 +1452,19 @@ impl ImapClient for RealImapClient {
         let mut session = self.cache.acquire(creds, self.transport.imap_connect_host_for(&creds.host), &self.transport.imap_connector).await?;
         let uid = append_with_uid(&mut session, folder, flags, date, message_bytes).await.map_err(map_imap_error)?;
         self.cache.release(creds, session);
-        Ok(uid)
+        Ok(uid.map(|(_, uid)| uid))
+    }
+
+    async fn append_located(
+        &self,
+        creds: &ImapCredentials,
+        folder: &str,
+        message_bytes: &[u8],
+        flags: &[&str],
+    ) -> Result<Option<(u32, u32)>, ImapError> {
+        let mut session = self.cache.acquire(creds, self.transport.imap_connect_host_for(&creds.host), &self.transport.imap_connector).await?;
+        let result = append_with_uid(&mut session, folder, flags, None, message_bytes).await;
+        self.finish(creds, session, result)
     }
 
     async fn permanent_flags(&self, creds: &ImapCredentials, folder: &str) -> Result<Vec<String>, ImapError> {
@@ -2244,7 +2265,7 @@ mod uid_transfer_tests {
 
     /// APPEND with its literal, answered with `done` ({tag} replaced): the
     /// UID from APPENDUID, and what the server got.
-    async fn append_against(done: &'static str) -> (Result<Option<u32>, async_imap::error::Error>, Vec<String>) {
+    async fn append_against(done: &'static str) -> (Result<Option<(u32, u32)>, async_imap::error::Error>, Vec<String>) {
         let (client_end, server_end) = tokio::io::duplex(4096);
         let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         let seen2 = seen.clone();
@@ -2277,7 +2298,7 @@ mod uid_transfer_tests {
     #[tokio::test]
     async fn append_reads_appenduid() {
         let (r, lines) = append_against("{tag} OK [APPENDUID 7 42] Append completed.\r\n").await;
-        assert_eq!(r.unwrap(), Some(42));
+        assert_eq!(r.unwrap(), Some((7, 42)));
         assert!(
             lines.iter().any(|l| l.ends_with("APPEND \"Arkiv \\\"gammalt\\\"\" (\\Seen r&AOQ-kningar) \"01-Feb-2026 10:00:00 +0100\" {11}")),
             "{lines:?}"

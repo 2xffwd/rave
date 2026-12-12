@@ -755,6 +755,25 @@ impl ImapClient for MockImapClient {
         Ok(uid)
     }
 
+    async fn append_located(
+        &self,
+        creds: &ImapCredentials,
+        folder: &str,
+        message_bytes: &[u8],
+        _flags: &[&str],
+    ) -> Result<Option<(u32, u32)>, ImapError> {
+        self.note_login(creds);
+        if let Some(ref err) = *self.should_fail.lock().unwrap() {
+            return Err(clone_error(err));
+        }
+        self.appended.lock().unwrap().push((folder.to_string(), message_bytes.to_vec()));
+        let mut next = self.next_uid.lock().unwrap();
+        let uid = *next;
+        *next += 1;
+        let validity = self.uid_validities.lock().unwrap().get(folder).copied().unwrap_or(1);
+        Ok(Some((validity, uid)))
+    }
+
     async fn find_uids_by_message_id(
         &self,
         creds: &ImapCredentials,
