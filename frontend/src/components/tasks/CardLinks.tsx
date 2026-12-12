@@ -1,13 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { Ban, Plus, X } from "lucide-react";
+import { Ban, Link2, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { confirmDialog } from "@/components/shared/ConfirmDialog";
-import { useUpdateTask } from "@/hooks/useTasks";
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { Task, TaskLink, TaskLinkType } from "@/types/task";
+import { CHIP_BUTTON, PanelPopover, useCardSave } from "./Pickers";
 
 /** Links between cards (backend tasks::links; docs/tasks.md "Links between cards"). */
 
@@ -85,7 +85,7 @@ export function BlockedMark({ card }: { card: Pick<Task, "links" | "blocked"> })
 export function CardLinksField({ task, siblings, readOnly, onOpen }: { task: Task; siblings: Task[]; readOnly: boolean; onOpen?: (id: string) => void }) {
   const t = useTranslations("tasks.links");
   const tt = useTranslations("tasks");
-  const update = useUpdateTask();
+  const { save: saveCard } = useCardSave();
   const [type, setType] = useState<TaskLinkType>("blocked_by");
   const [card, setCard] = useState("");
   const [error, setError] = useState("");
@@ -93,7 +93,7 @@ export function CardLinksField({ task, siblings, readOnly, onOpen }: { task: Tas
   // A card no one numbered yet cannot be named by another.
   if (!task.number && links.length === 0) return null;
   const typeLabel = (k: TaskLinkType) => (k === "blocked_by" ? t("blockedByType") : k === "blocks" ? t("blocksType") : t("relatedType"));
-  const save = (next: { type: TaskLinkType; card: number }[]) => update.mutate({ id: task.id, patch: { links: next } });
+  const save = (next: { type: TaskLinkType; card: number }[]) => saveCard({ links: next });
   const add = () => {
     const n = parseCardNumber(card);
     if (n === null) return setError(t("notANumber"));
@@ -158,7 +158,6 @@ export function CardLinksField({ task, siblings, readOnly, onOpen }: { task: Tas
             }}
             onKeyDown={(e) => {
               if (e.key === "Enter") {
-                // Not the panel's form: this field saves on its own.
                 e.preventDefault();
                 add();
               }
@@ -171,7 +170,7 @@ export function CardLinksField({ task, siblings, readOnly, onOpen }: { task: Tas
               </option>
             ))}
           </datalist>
-          <Button type="button" variant="outline" size="sm" onClick={add} disabled={!card.trim() || update.isPending}>
+          <Button type="button" variant="outline" size="sm" onClick={add} disabled={!card.trim()}>
             <Plus className="size-4" />
             {t("add")}
           </Button>
@@ -183,5 +182,82 @@ export function CardLinksField({ task, siblings, readOnly, onOpen }: { task: Tas
         </p>
       )}
     </div>
+  );
+}
+
+/** A link as its chip says it: "blocks #42". */
+function useLinkText(): (l: Pick<TaskLink, "type" | "card">) => string {
+  const t = useTranslations("tasks.links");
+  return (l) => (l.type === "blocked_by" ? t("chipBlockedBy", { number: l.card }) : l.type === "blocks" ? t("chipBlocks", { number: l.card }) : t("chipRelated", { number: l.card }));
+}
+
+/**
+ * A task's links in its panel, as chips ("blocks #42"); a click opens the
+ * links to change in a popover (CardLinksField). Read-only: each chip opens
+ * its card. Nothing when the card has none (+ Add opens it).
+ */
+export function LinksProperty({
+  task,
+  siblings,
+  readOnly,
+  open,
+  onOpenChange,
+  onOpen,
+}: {
+  task: Task;
+  siblings: Task[];
+  readOnly: boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onOpen?: (id: string) => void;
+}) {
+  const t = useTranslations("tasks.links");
+  const text = useLinkText();
+  const links = task.links ?? [];
+  if (links.length === 0 && !open) return null;
+  const chipClass = (l: TaskLink) =>
+    cn(
+      "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px]",
+      l.type === "blocked_by" && !l.done ? "bg-destructive/10 text-destructive" : "bg-muted text-muted-foreground",
+      l.done && "line-through",
+    );
+  if (readOnly) {
+    return (
+      <span className="inline-flex flex-wrap items-center gap-1" data-testid="task-link-chips">
+        {links.map((l) => (
+          <button key={`${l.type}-${l.card}`} type="button" className={chipClass(l)} title={l.title} disabled={!onOpen} onClick={() => onOpen?.(l.id)}>
+            {text(l)}
+          </button>
+        ))}
+      </span>
+    );
+  }
+  return (
+    <PanelPopover
+      open={open}
+      onOpenChange={onOpenChange}
+      label={t("title")}
+      className="w-80"
+      trigger={
+        <button
+          type="button"
+          className={cn(CHIP_BUTTON, links.length > 0 && "border-transparent bg-transparent px-1", "flex-wrap")}
+          aria-label={links.length > 0 ? t("change", { links: links.map(text).join(", ") }) : t("title")}
+          data-testid="task-link-chips"
+        >
+          <Link2 className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+          {links.map((l) => (
+            <span key={`${l.type}-${l.card}`} className={chipClass(l)} title={l.title}>
+              {text(l)}
+            </span>
+          ))}
+          {links.length === 0 && <span className="text-muted-foreground">{t("title")}</span>}
+        </button>
+      }
+    >
+      <div className="p-1">
+        <CardLinksField task={task} siblings={siblings} readOnly={false} onOpen={onOpen} />
+      </div>
+    </PanelPopover>
   );
 }

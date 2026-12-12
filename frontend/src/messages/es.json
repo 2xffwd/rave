@@ -2856,6 +2856,16 @@
       "goContacts": "Ir a Contactos",
       "goCalendar": "Ir a Calendario",
       "makeTask": "Crear una tarea a partir del mensaje"
+    },
+    "taskPanel": {
+      "title": "Tarea abierta (Tareas)",
+      "edit": "Editar las notas",
+      "comment": "Escribir un comentario",
+      "assign": "Personas asignadas",
+      "labels": "Etiquetas",
+      "milestone": "Hito",
+      "due": "Fecha de vencimiento",
+      "close": "Cerrar la tarea"
     }
   },
   "shell": {
@@ -4165,7 +4175,6 @@
       "empty": "No hay tarjetas",
       "showMore": "Mostrar {count} más",
       "addCard": "Añadir tarjeta",
-      "newCardTitle": "Título de la nueva tarjeta",
       "moved": "{title} movida a {column}",
       "keyboardHint": "Pulsa [ o ] para mover la tarjeta a la columna anterior o siguiente, Alt+Arriba o Alt+Abajo para moverla dentro de su columna.",
       "checklist": "{done} de {total} hechas",
@@ -4192,7 +4201,6 @@
       "notify": "Avisarme",
       "notifyHint": "Cuando se te asigna una tarjeta, alguien comenta una de tus tarjetas o te menciona.",
       "history": {
-        "toggle": "Historial",
         "loading": "Cargando el historial…",
         "created": "{name} añadió la tarjeta",
         "deleted": "{name} eliminó la tarjeta",
@@ -4214,7 +4222,11 @@
         "comment": "{name} comentó «{title}»",
         "mention": "{name} te mencionó en «{title}»",
         "open": "Abrir"
-      }
+      },
+      "show": "Mostrar",
+      "onlyComments": "Comentarios",
+      "all": "Todo",
+      "allHint": "Comentarios e historial: quién cambió la tarjeta y cuándo"
     },
     "assign": {
       "label": "Asignada a",
@@ -4222,7 +4234,11 @@
       "filterMine": "Asignadas a mí",
       "nobody": "Nadie",
       "you": "{name} (tú)",
-      "assignedTo": "Asignada a {names}"
+      "assignedTo": "Asignada a {names}",
+      "unassignMe": "Asignada a mí (haz clic para quitarla)",
+      "change": "{label}. Cambiar",
+      "search": "Buscar personas",
+      "assignMe": "Asignármela"
     },
     "shared": {
       "newBoard": "Nuevo tablero compartido",
@@ -4352,7 +4368,13 @@
       "releaseNew": "Se crea un hito nuevo «{name}».",
       "releaseAgain": "{name} ya está publicado: las tarjetas se añaden a él.",
       "releaseDate": "Publicado el",
-      "releaseButton": "Archivar {count, plural, one {# tarjeta} other {# tarjetas}}"
+      "releaseButton": "Archivar {count, plural, one {# tarjeta} other {# tarjetas}}",
+      "labelsAre": "Etiquetas: {names}",
+      "changeLabels": "Etiquetas: {names}. Cambiar",
+      "searchLabels": "Buscar etiquetas",
+      "createLabel": "Crear la etiqueta «{name}»",
+      "changeMilestone": "Hito: {name}. Cambiar",
+      "searchMilestones": "Buscar hitos"
     },
     "links": {
       "title": "Enlaces",
@@ -4374,7 +4396,51 @@
       "guardDone": "{count, plural, one {La bloquea una tarjeta que no está hecha} other {La bloquean tarjetas que no están hechas}}: {cards}. ¿Marcarla como hecha de todos modos?",
       "guardMove": "{count, plural, one {La bloquea una tarjeta que no está hecha} other {La bloquean tarjetas que no están hechas}}: {cards}. ¿Moverla a {column} de todos modos?",
       "doneAnyway": "Marcar como hecha",
-      "moveAnyway": "Mover de todos modos"
+      "moveAnyway": "Mover de todos modos",
+      "chipBlockedBy": "bloqueada por #{number}",
+      "chipBlocks": "bloquea #{number}",
+      "chipRelated": "relacionada con #{number}",
+      "change": "Enlaces: {links}. Cambiar"
+    },
+    "panel": {
+      "search": "Buscar…",
+      "noMatch": "No hay coincidencias",
+      "narrow": "{count, plural, one {# más: escribe para acotar la lista} other {# más: escribe para acotar la lista}}",
+      "saved": "Guardado",
+      "undo": "Deshacer",
+      "open": "Abierta",
+      "status": "Estado",
+      "statusIs": "Estado: {status}. Cambiar",
+      "more": "Más acciones",
+      "moveToList": "Mover a otra lista…",
+      "makeSubtask": "Convertir en subtarea de…",
+      "copyLink": "Copiar enlace",
+      "linkCopied": "Enlace copiado",
+      "copyFailed": "No se pudo copiar el enlace",
+      "confirmDelete": "¿Eliminar «{title}»? No se puede deshacer.",
+      "openGithub": "Abrir #{number} en GitHub",
+      "editTitle": "Haz clic para cambiar el título",
+      "subtaskOf": "Subtarea de {title}",
+      "edit": "Editar",
+      "done": "Listo",
+      "noNotes": "Sin notas",
+      "addNotes": "Añadir notas…",
+      "properties": "Propiedades",
+      "add": "Añadir",
+      "dueDate": "Fecha de vencimiento",
+      "priorityIs": "Prioridad: {level}. Cambiar",
+      "dueIs": "Vence {date}. Cambiar",
+      "removeDue": "Quitar la fecha de vencimiento",
+      "moveTitle": "Mover a otra lista",
+      "moveHint": "La tarea sale de esta lista (y de su lugar como subtarea).",
+      "searchLists": "Buscar listas",
+      "noOtherLists": "No hay otra lista que puedas cambiar",
+      "parentTitle": "Convertir en subtarea de",
+      "parentHint": "Elige una tarea de esta lista, o ninguna.",
+      "searchTasks": "Buscar tareas",
+      "newTitle": "Nueva tarea en {list}",
+      "column": "Columna",
+      "newHint": "Las personas asignadas, etiquetas y enlaces se añaden una vez creada la tarea."
     }
   },
   "chat": {

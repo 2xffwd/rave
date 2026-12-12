@@ -1,10 +1,11 @@
 "use client";
 
 import { type ReactNode, useCallback, useMemo, useState } from "react";
-import { Bot, ChevronDown, ChevronRight, File as FileIcon, History, Lock, Trash2 } from "lucide-react";
+import { Bot, File as FileIcon, History, Lock, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import { cn } from "@/lib/utils";
 import { ChatAvatar } from "@/components/chat/ChatAvatar";
 import { ChatMediaView } from "@/components/chat/ChatMedia";
 import { Composer, type ComposerSend } from "@/components/chat/Composer";
@@ -239,7 +240,7 @@ function LocalComposer({ onSend, busy }: { onSend: (body: string) => void; busy:
 }
 
 /** The chat composer in a board's room: text into the card's thread, files and voice clips through the chat's upload. */
-function BoardComposer({ task, list, room }: { task: Task; list: TaskList | undefined; room: string }) {
+function BoardComposer({ task, list, room, inset }: { task: Task; list: TaskList | undefined; room: string; inset: boolean }) {
   const t = useTranslations("tasks.comments");
   const chatRoom = useMemo(() => boardRoom(room, list), [room, list]);
   const files = useChatFiles(chatRoom);
@@ -267,7 +268,7 @@ function BoardComposer({ task, list, room }: { task: Task; list: TaskList | unde
   const onVoice = (clip: VoiceClip) => void withThread((root) => files.addFiles([clip.file], { thread: root, voice: { waveform: clip.waveform, duration: clip.duration } }));
 
   return (
-    <div className="-mx-4 -mb-4" data-testid="card-comment-composer">
+    <div className={inset ? "-mx-4 -mb-4" : undefined} data-testid="card-comment-composer">
       {(add.isPending || files.pending.length > 0) && <p className="px-4 pb-1 text-xs text-muted-foreground">{t("sending")}</p>}
       <Composer
         room={chatRoom}
@@ -295,19 +296,21 @@ export function CardComments({
   list,
   tasks,
   onOpenTask,
+  composer = true,
 }: {
   task: Task;
   list: TaskList | undefined;
   /** The list's tasks, for card references (#12) in comments. */
   tasks?: Task[];
   onOpenTask?: (id: string) => void;
+  /** The composer after the comments (the task panel keeps its own at the bottom: CommentComposer). */
+  composer?: boolean;
 }) {
   const t = useTranslations("tasks.comments");
   const { data, isLoading, isError } = useTaskComments(task.id);
   const shared = data?.shared ?? list?.kind === "matrix";
   const [showHistory, setShowHistory] = useState(false);
   const history = useCardHistory(task.id, shared && showHistory);
-  const add = useAddTaskComment(task.id);
   const remove = useDeleteTaskComment(task.id);
   const room = data?.room ?? null;
 
@@ -333,10 +336,27 @@ export function CardComments({
           {t("heading", { count })}
         </h3>
         {shared && (
-          <Button type="button" variant="ghost" size="sm" aria-expanded={showHistory} onClick={() => setShowHistory((s) => !s)} data-testid="card-history-toggle">
-            {showHistory ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
-            {t("history.toggle")}
-          </Button>
+          <div role="group" aria-label={t("show")} className="flex shrink-0 rounded-md border border-border text-xs" data-testid="card-activity-toggle">
+            <button
+              type="button"
+              aria-pressed={!showHistory}
+              onClick={() => setShowHistory(false)}
+              className={cn("rounded-l-md px-2 py-1", !showHistory ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:text-foreground")}
+            >
+              {t("onlyComments")}
+            </button>
+            <button
+              type="button"
+              aria-pressed={showHistory}
+              onClick={() => setShowHistory(true)}
+              className={cn("flex items-center gap-1 rounded-r-md px-2 py-1", showHistory ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:text-foreground")}
+              title={t("allHint")}
+              data-testid="card-history-toggle"
+            >
+              <History className="size-3" aria-hidden />
+              {t("all")}
+            </button>
+          </div>
         )}
       </div>
       {shared && (
@@ -366,13 +386,25 @@ export function CardComments({
         )}
       </ul>
       {room && data && <Files comments={data.comments} room={room} />}
-      {shared ? (
-        room && <BoardComposer task={task} list={list} room={room} />
-      ) : (
-        <LocalComposer busy={add.isPending} onSend={(body) => add.mutate({ body }, { onError: (err) => toast.error(t("sendFailed", { error: errorMessage(err) })) })} />
-      )}
+      {composer && <CommentComposer task={task} list={list} inset />}
     </section>
   );
+}
+
+/**
+ * The box to write a comment: on a shared board the chat's composer in the
+ * card's thread, on other lists a text field (comments kept in Rave). The
+ * task panel keeps it at its bottom; `inset` is for one at the end of the
+ * comments.
+ */
+export function CommentComposer({ task, list, inset = false }: { task: Task; list: TaskList | undefined; inset?: boolean }) {
+  const t = useTranslations("tasks.comments");
+  const { data } = useTaskComments(task.id);
+  const add = useAddTaskComment(task.id);
+  const shared = data?.shared ?? list?.kind === "matrix";
+  const room = data?.room ?? null;
+  if (shared) return room ? <BoardComposer task={task} list={list} room={room} inset={inset} /> : null;
+  return <LocalComposer busy={add.isPending} onSend={(body) => add.mutate({ body }, { onError: (err) => toast.error(t("sendFailed", { error: errorMessage(err) })) })} />;
 }
 
 /** A shared board's notifications for the user, in the board's people dialog. */

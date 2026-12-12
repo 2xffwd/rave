@@ -2856,6 +2856,16 @@
       "goContacts": "Zu Kontakte",
       "goCalendar": "Zu Kalender",
       "makeTask": "Aufgabe aus der Nachricht erstellen"
+    },
+    "taskPanel": {
+      "title": "Geöffnete Aufgabe (Aufgaben)",
+      "edit": "Notizen bearbeiten",
+      "comment": "Kommentar schreiben",
+      "assign": "Zuständige",
+      "labels": "Labels",
+      "milestone": "Meilenstein",
+      "due": "Fälligkeitsdatum",
+      "close": "Aufgabe schließen"
     }
   },
   "shell": {
@@ -4165,7 +4175,6 @@
       "empty": "Keine Karten",
       "showMore": "{count} weitere anzeigen",
       "addCard": "Karte hinzufügen",
-      "newCardTitle": "Titel der neuen Karte",
       "moved": "{title} nach {column} verschoben",
       "keyboardHint": "Mit [ oder ] verschieben Sie die Karte in die Spalte davor oder danach, mit Alt+Pfeil hoch oder Alt+Pfeil runter innerhalb der Spalte.",
       "checklist": "{done} von {total} erledigt",
@@ -4192,7 +4201,6 @@
       "notify": "Mich benachrichtigen",
       "notifyHint": "Wenn dir eine Karte zugewiesen wird, jemand eine deiner Karten kommentiert oder dich erwähnt.",
       "history": {
-        "toggle": "Verlauf",
         "loading": "Verlauf wird geladen…",
         "created": "{name} hat die Karte hinzugefügt",
         "deleted": "{name} hat die Karte gelöscht",
@@ -4214,7 +4222,11 @@
         "comment": "{name} hat „{title}“ kommentiert",
         "mention": "{name} hat dich bei „{title}“ erwähnt",
         "open": "Öffnen"
-      }
+      },
+      "show": "Anzeigen",
+      "onlyComments": "Kommentare",
+      "all": "Alles",
+      "allHint": "Kommentare und Verlauf: wer die Karte wann geändert hat"
     },
     "assign": {
       "label": "Zugewiesen an",
@@ -4222,7 +4234,11 @@
       "filterMine": "Mir zugewiesen",
       "nobody": "Niemand",
       "you": "{name} (du)",
-      "assignedTo": "Zugewiesen an {names}"
+      "assignedTo": "Zugewiesen an {names}",
+      "unassignMe": "Mir zugewiesen (klicken zum Entfernen)",
+      "change": "{label}. Ändern",
+      "search": "Personen suchen",
+      "assignMe": "Mir zuweisen"
     },
     "shared": {
       "newBoard": "Neues geteiltes Board",
@@ -4352,7 +4368,13 @@
       "releaseNew": "Ein neuer Meilenstein „{name}“ wird angelegt.",
       "releaseAgain": "{name} ist schon veröffentlicht: Die Karten kommen hinzu.",
       "releaseDate": "Veröffentlicht am",
-      "releaseButton": "{count, plural, one {# Karte} other {# Karten}} archivieren"
+      "releaseButton": "{count, plural, one {# Karte} other {# Karten}} archivieren",
+      "labelsAre": "Labels: {names}",
+      "changeLabels": "Labels: {names}. Ändern",
+      "searchLabels": "Labels durchsuchen",
+      "createLabel": "Label „{name}“ anlegen",
+      "changeMilestone": "Meilenstein: {name}. Ändern",
+      "searchMilestones": "Meilensteine durchsuchen"
     },
     "links": {
       "title": "Verknüpfungen",
@@ -4374,7 +4396,51 @@
       "guardDone": "{count, plural, one {Sie wird von einer Karte blockiert, die nicht erledigt ist} other {Sie wird von Karten blockiert, die nicht erledigt sind}}: {cards}. Trotzdem als erledigt markieren?",
       "guardMove": "{count, plural, one {Sie wird von einer Karte blockiert, die nicht erledigt ist} other {Sie wird von Karten blockiert, die nicht erledigt sind}}: {cards}. Trotzdem nach {column} verschieben?",
       "doneAnyway": "Als erledigt markieren",
-      "moveAnyway": "Trotzdem verschieben"
+      "moveAnyway": "Trotzdem verschieben",
+      "chipBlockedBy": "blockiert von #{number}",
+      "chipBlocks": "blockiert #{number}",
+      "chipRelated": "verwandt mit #{number}",
+      "change": "Verknüpfungen: {links}. Ändern"
+    },
+    "panel": {
+      "search": "Suchen…",
+      "noMatch": "Keine Treffer",
+      "narrow": "{count, plural, one {# weiterer: tippen, um die Liste einzugrenzen} other {# weitere: tippen, um die Liste einzugrenzen}}",
+      "saved": "Gespeichert",
+      "undo": "Rückgängig",
+      "open": "Offen",
+      "status": "Status",
+      "statusIs": "Status: {status}. Ändern",
+      "more": "Weitere Aktionen",
+      "moveToList": "In eine andere Liste verschieben…",
+      "makeSubtask": "Zur Unteraufgabe machen von…",
+      "copyLink": "Link kopieren",
+      "linkCopied": "Link kopiert",
+      "copyFailed": "Der Link konnte nicht kopiert werden",
+      "confirmDelete": "„{title}“ löschen? Das kann nicht rückgängig gemacht werden.",
+      "openGithub": "#{number} auf GitHub öffnen",
+      "editTitle": "Klicken, um den Titel zu ändern",
+      "subtaskOf": "Unteraufgabe von {title}",
+      "edit": "Bearbeiten",
+      "done": "Fertig",
+      "noNotes": "Keine Notizen",
+      "addNotes": "Notizen hinzufügen…",
+      "properties": "Eigenschaften",
+      "add": "Hinzufügen",
+      "dueDate": "Fälligkeitsdatum",
+      "priorityIs": "Priorität: {level}. Ändern",
+      "dueIs": "Fällig {date}. Ändern",
+      "removeDue": "Fälligkeitsdatum entfernen",
+      "moveTitle": "In eine andere Liste verschieben",
+      "moveHint": "Die Aufgabe verlässt diese Liste (und ihren Platz als Unteraufgabe).",
+      "searchLists": "Listen durchsuchen",
+      "noOtherLists": "Keine andere Liste, die du ändern kannst",
+      "parentTitle": "Zur Unteraufgabe machen von",
+      "parentHint": "Wähle eine Aufgabe dieser Liste oder keine.",
+      "searchTasks": "Aufgaben durchsuchen",
+      "newTitle": "Neue Aufgabe in {list}",
+      "column": "Spalte",
+      "newHint": "Zuständige, Labels und Verknüpfungen kommen hinzu, sobald die Aufgabe angelegt ist."
     }
   },
   "chat": {

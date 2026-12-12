@@ -131,6 +131,123 @@ def seed_tasks(rave):
     done = rave.request("POST", "/tasks", {"list_id": home, "title": "Water the plants"})
     rave.request("PATCH", f"/tasks/{done['id']}", {"completed": True})
     print("created example tasks")
+    seed_boards(rave)
+
+
+def seed_boards(rave):
+    """Two lists of Rave's own shown as boards: "Website relaunch" (its own
+    columns, labels, a released milestone with its archive and an open one,
+    links, checklists, priorities, comments) and a small "Garden project" on
+    the default columns. Dates are relative to the seed day."""
+    day = lambda n: (datetime.date.today() + datetime.timedelta(days=n)).isoformat()
+    lid = rave.request("POST", "/tasks/lists", {"name": "Website relaunch", "color": "purple"})["id"]
+    rave.request("PUT", f"/tasks/lists/{lid}", {"view": "board"})
+    board = rave.request("PUT", f"/tasks/lists/{lid}/board", {"columns": [
+        {"name": "Backlog", "role": "todo"},
+        {"name": "Design"},
+        {"name": "In progress", "role": "in_progress"},
+        {"name": "Review"},
+        {"name": "Done", "role": "done"},
+    ]})
+    col = {c["name"]: c["id"] for c in board["columns"]}
+    rave.request("PUT", f"/tasks/lists/{lid}/labels", {"labels": [
+        {"name": "design", "color": "purple"},
+        {"name": "frontend", "color": "blue"},
+        {"name": "content", "color": "green"},
+        {"name": "bug", "color": "red"},
+        {"name": "seo", "color": "orange"},
+        {"name": "infra", "color": "teal"},
+    ]})
+    rave.request("PUT", f"/tasks/lists/{lid}/milestones", {"milestones": [{"name": "Launch", "date": day(16), "state": "open"}]})
+
+    def card(column, title, labels=(), milestone=None, due=None, priority=None, me=False, notes=None):
+        body = {"list_id": lid, "title": title, "labels": list(labels)}
+        if milestone:
+            body["milestone"] = milestone
+        if due is not None:
+            body.update({"due": day(due), "due_all_day": True})
+        if priority:
+            body["priority"] = priority
+        if me:
+            body["assignees"] = ["me"]
+        if notes:
+            body["notes"] = notes
+        t = rave.request("POST", "/tasks", body)
+        rave.request("PUT", f"/tasks/{t['id']}/place", {"column": col[column]})
+        return t
+
+    # The beta: done, then "Archive done as release" files them under "Beta"
+    # (released 12 days ago) in the board's archive. Cards #1-#4.
+    card("Done", "Pick the colour palette", ["design"])
+    card("Done", "Wireframes for the home page", ["design"], notes="- [x] Desktop\n- [x] Tablet\n- [x] Phone")
+    card("Done", "Set up the staging server", ["infra"], notes="staging.example.com, behind a password.")
+    card("Done", "Migrate the blog posts", ["content"])
+    rave.request("POST", f"/tasks/lists/{lid}/release", {"milestone": "Beta", "date": day(-12)})
+
+    # The launch, under way (#5 on).
+    nav = card("In progress", "Responsive navigation menu", ["frontend"], "Launch", 2, 1, True,
+               "Collapse into a menu button below 768 px.\n\n- [x] Markup\n- [x] Keyboard focus order\n- [ ] Animation\n- [ ] Test on a phone")
+    hero = card("Review", "Hero section for the home page", ["design", "frontend"], "Launch", -1, 5,
+                notes="Photo from the shoot; the headline comes from the About page copy (#7).")
+    about = card("In progress", "Write the About page", ["content"], "Launch", 4, me=True,
+                 notes="- [x] Team bios\n- [x] History\n- [ ] Contact details\n- [ ] Proofread")
+    card("Design", "Product page layout", ["design"], "Launch", 6)
+    form = card("Backlog", "Contact form sends twice on double click", ["bug", "frontend"], "Launch", -3, 1,
+                notes="Seen in Firefox and Safari. Disable the button while sending.")
+    meta = card("Backlog", "Meta descriptions for all pages", ["seo", "content"], "Launch", 9, 9)
+    redirects = card("Backlog", "Redirects from the old URLs", ["seo", "infra"], "Launch", 12, 5,
+                     notes="- [ ] Export the old sitemap\n- [ ] Map old paths to new ones\n- [ ] Add the 301 rules\n- [ ] Check with a crawler")
+    dns = card("Backlog", "Switch DNS to the new host", ["infra"], "Launch", 16, 1,
+               notes="www.example.com and example.com; lower the TTL two days before.")
+    card("Review", "Cookie banner text", ["content"], "Launch", 3)
+    card("Done", "Favicon and app icons", ["design"], "Launch")
+    card("Design", "Analytics without cookies", ["infra"], notes="Compare two self-hosted options.")
+    card("Backlog", "Dark mode", ["design", "frontend"], priority=9)
+
+    # Links by card number: the DNS switch waits for the redirects and the
+    # contact form fix (so it shows as blocked); the meta descriptions block
+    # the redirects; the menu and the hero are related.
+    rave.request("PATCH", f"/tasks/{dns['id']}", {"links": [
+        {"type": "blocked_by", "card": redirects["number"]},
+        {"type": "blocked_by", "card": form["number"]},
+    ]})
+    rave.request("PATCH", f"/tasks/{meta['id']}", {"links": [{"type": "blocks", "card": redirects["number"]}]})
+    rave.request("PATCH", f"/tasks/{nav['id']}", {"links": [{"type": "related", "card": hero["number"]}]})
+
+    # Comments (a list of Rave's own keeps them in Rave).
+    for task, text in (
+        (hero, "The photo is cropped too tight on phones. Can we use the wider one?"),
+        (hero, "Swapped it for the wider one, ready for another look."),
+        (form, "Happens on slow connections too, not only on a double click."),
+        (about, "Bios are in. The history needs one more photo."),
+        (redirects, "The old sitemap has about 140 URLs; most blog paths map **one to one**."),
+    ):
+        rave.request("POST", f"/tasks/{task['id']}/comments", {"body": text})
+
+    # A small board on the default columns (To do, In progress, Done).
+    gid = rave.request("POST", "/tasks/lists", {"name": "Garden project", "color": "green"})["id"]
+    rave.request("PUT", f"/tasks/lists/{gid}", {"view": "board"})
+    role = {c.get("role"): c["id"] for c in rave.request("GET", f"/tasks/lists/{gid}/board")["columns"]}
+    rave.request("PUT", f"/tasks/lists/{gid}/labels", {"labels": [
+        {"name": "planting", "color": "green"},
+        {"name": "shopping", "color": "yellow"},
+        {"name": "tools", "color": "gray"},
+    ]})
+    for column, title, labels, due, notes in (
+        ("todo", "Order seeds", ["shopping"], 5, "- [ ] Tomatoes\n- [ ] Runner beans\n- [ ] Sweet peas"),
+        ("in_progress", "Build the raised bed", ["tools"], 8, "Two boards are still missing."),
+        ("todo", "Sharpen the shears", ["tools"], None, None),
+        ("todo", "Compost bin", ["shopping"], -2, "Ask the garden centre about delivery."),
+        ("done", "Plant the bulbs", ["planting"], None, None),
+    ):
+        body = {"list_id": gid, "title": title, "labels": labels}
+        if due is not None:
+            body.update({"due": day(due), "due_all_day": True})
+        if notes:
+            body["notes"] = notes
+        t = rave.request("POST", "/tasks", body)
+        rave.request("PUT", f"/tasks/{t['id']}/place", {"column": role[column]})
+    print("created example boards")
 
 
 def seed_chat(rave, args):

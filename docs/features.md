@@ -238,7 +238,12 @@ More in [calendar](calendar.md).
   address, company, phone, postal address or notes. On a wider screen the cards of the contacts in
   view fill the right side, the selected one in full. The star on a card makes a contact a
   favourite (any contact, also one of a read-only address book; Google's starred contacts both
-  ways).
+  ways). The open contact is part of the address (`#/contacts/<id>`), so Back (Android's back,
+  the swipe or the browser's) returns to the list and a link opens the contact. *New contact* in
+  the header adds one; on a phone the round **＋** at the bottom right does. A contact shared to
+  Rave from the phone's contacts app (vCard) opens the form filled in; several open a list to
+  pick from and the address book to save them in (all into Rave go through the vCard import,
+  which finds contacts already there).
 - Contact filters: one row of chips above the list, one chosen at a time and remembered on the
   device: *All*, *★ Favourites*, Rave and each address book (with address books), each chat
   network with contacts linked to someone in chat (with chat on; the network of the direct chat

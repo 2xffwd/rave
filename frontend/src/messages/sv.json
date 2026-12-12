@@ -2856,6 +2856,16 @@
       "goContacts": "Gå till Kontakter",
       "goCalendar": "Gå till Kalender",
       "makeTask": "Gör en uppgift av meddelandet"
+    },
+    "taskPanel": {
+      "title": "Öppen uppgift (Uppgifter)",
+      "edit": "Redigera anteckningarna",
+      "comment": "Skriv en kommentar",
+      "assign": "Tilldelade",
+      "labels": "Etiketter",
+      "milestone": "Milstolpe",
+      "due": "Förfallodatum",
+      "close": "Stäng uppgiften"
     }
   },
   "shell": {
@@ -4165,7 +4175,6 @@
       "empty": "Inga kort",
       "showMore": "Visa {count} till",
       "addCard": "Lägg till kort",
-      "newCardTitle": "Det nya kortets titel",
       "moved": "{title} flyttad till {column}",
       "keyboardHint": "Tryck [ eller ] för att flytta kortet till kolumnen före eller efter, Alt+Upp eller Alt+Ned för att flytta det inom kolumnen.",
       "checklist": "{done} av {total} klara",
@@ -4192,7 +4201,6 @@
       "notify": "Avisera mig",
       "notifyHint": "När ett kort tilldelas dig, någon kommenterar ett av dina kort eller nämner dig.",
       "history": {
-        "toggle": "Historik",
         "loading": "Hämtar historiken…",
         "created": "{name} lade till kortet",
         "deleted": "{name} tog bort kortet",
@@ -4214,7 +4222,11 @@
         "comment": "{name} kommenterade ”{title}”",
         "mention": "{name} nämnde dig på ”{title}”",
         "open": "Öppna"
-      }
+      },
+      "show": "Visa",
+      "onlyComments": "Kommentarer",
+      "all": "Allt",
+      "allHint": "Kommentarer och historik: vem som ändrade kortet, och när"
     },
     "assign": {
       "label": "Tilldelad",
@@ -4222,7 +4234,11 @@
       "filterMine": "Tilldelade mig",
       "nobody": "Ingen",
       "you": "{name} (du)",
-      "assignedTo": "Tilldelad {names}"
+      "assignedTo": "Tilldelad {names}",
+      "unassignMe": "Tilldelad mig (klicka för att ta bort)",
+      "change": "{label}. Ändra",
+      "search": "Sök personer",
+      "assignMe": "Tilldela mig"
     },
     "shared": {
       "newBoard": "Ny delad tavla",
@@ -4352,7 +4368,13 @@
       "releaseNew": "En ny milstolpe ”{name}” skapas.",
       "releaseAgain": "{name} är redan släppt: korten läggs till i den.",
       "releaseDate": "Släppt den",
-      "releaseButton": "Arkivera {count, plural, one {# kort} other {# kort}}"
+      "releaseButton": "Arkivera {count, plural, one {# kort} other {# kort}}",
+      "labelsAre": "Etiketter: {names}",
+      "changeLabels": "Etiketter: {names}. Ändra",
+      "searchLabels": "Sök etiketter",
+      "createLabel": "Skapa etiketten ”{name}”",
+      "changeMilestone": "Milstolpe: {name}. Ändra",
+      "searchMilestones": "Sök milstolpar"
     },
     "links": {
       "title": "Länkar",
@@ -4374,7 +4396,51 @@
       "guardDone": "{count, plural, one {Det blockeras av ett kort som inte är klart} other {Det blockeras av kort som inte är klara}}: {cards}. Markera det som klart ändå?",
       "guardMove": "{count, plural, one {Det blockeras av ett kort som inte är klart} other {Det blockeras av kort som inte är klara}}: {cards}. Flytta det till {column} ändå?",
       "doneAnyway": "Markera som klart",
-      "moveAnyway": "Flytta ändå"
+      "moveAnyway": "Flytta ändå",
+      "chipBlockedBy": "blockeras av #{number}",
+      "chipBlocks": "blockerar #{number}",
+      "chipRelated": "relaterad till #{number}",
+      "change": "Länkar: {links}. Ändra"
+    },
+    "panel": {
+      "search": "Sök…",
+      "noMatch": "Inget matchar",
+      "narrow": "{count, plural, one {# till: skriv för att smalna av listan} other {# till: skriv för att smalna av listan}}",
+      "saved": "Sparat",
+      "undo": "Ångra",
+      "open": "Öppen",
+      "status": "Status",
+      "statusIs": "Status: {status}. Ändra",
+      "more": "Fler åtgärder",
+      "moveToList": "Flytta till en annan lista…",
+      "makeSubtask": "Gör till deluppgift av…",
+      "copyLink": "Kopiera länk",
+      "linkCopied": "Länken kopierad",
+      "copyFailed": "Kunde inte kopiera länken",
+      "confirmDelete": "Ta bort ”{title}”? Det går inte att ångra.",
+      "openGithub": "Öppna #{number} på GitHub",
+      "editTitle": "Klicka för att ändra rubriken",
+      "subtaskOf": "Deluppgift av {title}",
+      "edit": "Redigera",
+      "done": "Klar",
+      "noNotes": "Inga anteckningar",
+      "addNotes": "Lägg till anteckningar…",
+      "properties": "Egenskaper",
+      "add": "Lägg till",
+      "dueDate": "Förfallodatum",
+      "priorityIs": "Prioritet: {level}. Ändra",
+      "dueIs": "Förfaller {date}. Ändra",
+      "removeDue": "Ta bort förfallodatum",
+      "moveTitle": "Flytta till en annan lista",
+      "moveHint": "Uppgiften lämnar den här listan (och sin plats som deluppgift).",
+      "searchLists": "Sök listor",
+      "noOtherLists": "Ingen annan lista som du kan ändra",
+      "parentTitle": "Gör till deluppgift av",
+      "parentHint": "Välj en uppgift i den här listan, eller ingen.",
+      "searchTasks": "Sök uppgifter",
+      "newTitle": "Ny uppgift i {list}",
+      "column": "Kolumn",
+      "newHint": "Tilldelade, etiketter och länkar kan läggas till när uppgiften är skapad."
     }
   },
   "chat": {

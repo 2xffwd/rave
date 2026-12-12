@@ -73,7 +73,10 @@ push services see only ciphertext and timing. Details for the app: [privacy of a
 
 [^share]: Web Share Target: Rave appears in the share sheet of Chrome on Android (and ChromeOS)
     once installed. Shared links and text open a new message; files (up to 10, 25 MB each, 50 MB
-    in all, common document, image, audio, video and archive types) become attachments. Windows,
+    in all, common document, image, audio, video and archive types) become attachments. A share
+    of contact cards only (vCard, `.vcf`, from the phone's contacts app) opens Contacts instead:
+    one card fills in the new-contact form, several show a list to pick from; you choose the
+    address book and save. The Android app does the same. Windows,
     macOS and Linux have no share target for PWAs in Chrome; Safari and Firefox have none at all.
 
 [^pdf]: PDFs are drawn in the page with pdf.js on every platform, since the browsers' own viewers

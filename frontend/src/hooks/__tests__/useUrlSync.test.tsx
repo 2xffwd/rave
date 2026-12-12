@@ -113,4 +113,40 @@ describe("useUrlSync", () => {
     expect(window.location.hash).toBe("#/mail/INBOX?q=faktura");
     expect(window.history.length).toBe(length);
   });
+
+  it("an open contact is a step of its own: Back returns to the contact list, not the previous tab", () => {
+    act(() => useUiStore.getState().setContact(null));
+    renderHook(() => useUrlSync());
+    act(() => useUiStore.getState().setViewMode("contacts"));
+    expect(window.location.hash).toBe("#/contacts");
+    const length = window.history.length;
+    act(() => useUiStore.getState().setContact("c 1"));
+    expect(window.location.hash).toBe("#/contacts/c%201");
+    expect(window.history.length).toBe(length + 1);
+
+    // Back (Android's back, the swipe or the browser's): the list, still in Contacts.
+    act(() => {
+      window.history.replaceState(null, "", "/mail#/contacts");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    expect(useUiStore.getState().viewMode).toBe("contacts");
+    expect(useUiStore.getState().contactId).toBeNull();
+
+    // Forward again: the contact.
+    act(() => {
+      window.history.replaceState(null, "", "/mail#/contacts/c%201");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    expect(useUiStore.getState().contactId).toBe("c 1");
+    act(() => useUiStore.getState().setContact(null));
+  });
+
+  it("opens a contact from a deep link", () => {
+    window.history.replaceState(null, "", "/mail#/contacts/abc");
+    renderHook(() => useUrlSync());
+    expect(useUiStore.getState().viewMode).toBe("contacts");
+    expect(useUiStore.getState().contactId).toBe("abc");
+    expect(window.location.hash).toBe("#/contacts/abc");
+    act(() => useUiStore.getState().setContact(null));
+  });
 });

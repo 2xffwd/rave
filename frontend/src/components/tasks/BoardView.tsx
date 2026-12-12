@@ -1,9 +1,9 @@
 "use client";
 
 import { Fragment, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
-import { Archive, CheckSquare, Columns3, Flag, Loader2, Mail, PackageCheck, Tags, UserCheck } from "lucide-react";
+import { Archive, CheckSquare, Columns3, Flag, Loader2, Mail, PackageCheck, Plus, Tags, UserCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { rememberTaskList, useArchiveCard, useBoard, useCreateTask, useMoveCard } from "@/hooks/useTasks";
+import { useArchiveCard, useBoard, useMoveCard } from "@/hooks/useTasks";
 import { isEmptyQuery, matchesTaskQuery, parseTaskQuery } from "@/lib/taskQuery";
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -17,7 +17,6 @@ import { matchesFilter, NO_FILTER, type MarksFilter } from "./marks";
 import { PendingMark } from "./SharedBoard";
 import { cardsByColumn, checklist, neighbourColumn, notesExcerptParts, ROLE_KEYS, spotAt } from "./boardUtils";
 import { dueTime, isOverdue, priorityLevel } from "./taskUtils";
-import { InlineAdd } from "./InlineAdd";
 
 /** Cards a column shows before "Show more" (a Done column can hold years of tasks). */
 const PAGE = 100;
@@ -280,8 +279,8 @@ function ColumnView({
   refs: CardRefs;
   /** Archive done as release… (a Done column, for those who may). */
   onRelease?: () => void;
-  /** "＋ Add card" at the bottom (boards one may change). */
-  add?: { open: boolean; onOpenChange: (open: boolean) => void; onAdd: (title: string) => void; pending: boolean };
+  /** "＋ Add card" at the bottom (boards one may change): the new-task form, this column chosen. */
+  add?: () => void;
 }) {
   const tb = useTranslations("tasks.board");
   const tm = useTranslations("tasks.marks");
@@ -349,7 +348,7 @@ function ColumnView({
           </Fragment>
         ))}
         {drop?.column === column.id && drop.index >= shown.length && line}
-        {cards.length === 0 && !add?.open && <li className="px-1 py-2 text-center text-xs text-muted-foreground">{tb("empty")}</li>}
+        {cards.length === 0 && <li className="px-1 py-2 text-center text-xs text-muted-foreground">{tb("empty")}</li>}
         {cards.length > shown.length && (
           <li>
             <Button variant="ghost" size="sm" className="w-full" onClick={() => setLimit((n) => n + PAGE)}>
@@ -357,20 +356,20 @@ function ColumnView({
             </Button>
           </li>
         )}
+        {add && (
+          <li>
+            <button
+              type="button"
+              onClick={add}
+              className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-muted-foreground hover:bg-accent/50 hover:text-foreground"
+              data-testid="card-add-row"
+            >
+              <Plus className="size-4 shrink-0" aria-hidden />
+              {tb("addCard")}
+            </button>
+          </li>
+        )}
       </ul>
-      {add && (
-        <InlineAdd
-          as="div"
-          className="px-1 pb-1"
-          label={tb("addCard")}
-          placeholder={tb("newCardTitle")}
-          open={add.open}
-          onOpenChange={add.onOpenChange}
-          onAdd={add.onAdd}
-          pending={add.pending}
-          testId="card-add"
-        />
-      )}
     </section>
   );
 }
@@ -393,8 +392,7 @@ export function BoardView({
   onOpen,
   isMobile,
   query = "",
-  addOpen = false,
-  onAddOpenChange,
+  onAdd,
 }: {
   list: TaskList;
   activeId: string | null;
@@ -402,9 +400,8 @@ export function BoardView({
   isMobile: boolean;
   /** The board's search (lib/taskQuery): the other cards are left out. */
   query?: string;
-  /** "＋ Add card" open (the column chosen, else the one shown first); New task and ＋ open it. */
-  addOpen?: boolean;
-  onAddOpenChange?: (open: boolean) => void;
+  /** "＋ Add card" of a column: the new-task form with that column chosen. */
+  onAdd?: (column: string) => void;
 }) {
   const tb = useTranslations("tasks.board");
   const ta = useTranslations("tasks.assign");
@@ -426,9 +423,7 @@ export function BoardView({
       ),
     };
   }, [loaded, mine, marks, search]);
-  const create = useCreateTask();
-  // The column "＋ Add card" is open in (null: the first one shown, when New task or ＋ opened it).
-  const [addColumn, setAddColumn] = useState<string | null>(null);
+
   const move = useMoveCard(list.id);
   const archive = useArchiveCard(list.id);
   const blockedGuard = useBlockedGuard();
@@ -462,17 +457,6 @@ export function BoardView({
   const doneCount = loaded?.cards.filter((c) => !c.archived && c.column === doneId).length ?? 0;
   const current = board.columns.find((c) => c.id === shownColumn) ?? board.columns[0];
   const columns = isMobile ? [current] : board.columns;
-  const addingIn = addOpen ? (columns.find((c) => c.id === addColumn)?.id ?? columns[0]?.id ?? null) : null;
-
-  // A new card goes to the bottom of the column it was added in.
-  const addCard = (column: string, title: string) => {
-    rememberTaskList(list.id);
-    const last = (byColumn.get(column) ?? []).at(-1)?.id ?? null;
-    create.mutate(
-      { list_id: list.id, title },
-      { onSuccess: (task) => move.mutate({ id: task.id, column, after: last, before: null }) },
-    );
-  };
 
   const moveTo = async (card: BoardCard, column: string, index: number) => {
     const to = board.columns.find((c) => c.id === column);
@@ -598,19 +582,7 @@ export function BoardView({
             assignable={assignable}
             refs={refs}
             onRelease={canMove && canManage ? () => setReleasing(true) : undefined}
-            add={
-              canMove && onAddOpenChange
-                ? {
-                    open: addingIn === c.id,
-                    onOpenChange: (open) => {
-                      setAddColumn(open ? c.id : null);
-                      onAddOpenChange(open);
-                    },
-                    onAdd: (title) => addCard(c.id, title),
-                    pending: create.isPending,
-                  }
-                : undefined
-            }
+            add={canMove && onAdd ? () => onAdd(c.id) : undefined}
           />
         ))}
       </div>

@@ -2856,6 +2856,16 @@
       "goContacts": "Naar Contacten",
       "goCalendar": "Naar Agenda",
       "makeTask": "Taak maken van het bericht"
+    },
+    "taskPanel": {
+      "title": "Geopende taak (Taken)",
+      "edit": "Notities bewerken",
+      "comment": "Reactie schrijven",
+      "assign": "Toegewezenen",
+      "labels": "Labels",
+      "milestone": "Mijlpaal",
+      "due": "Vervaldatum",
+      "close": "Taak sluiten"
     }
   },
   "shell": {
@@ -4165,7 +4175,6 @@
       "empty": "Geen kaarten",
       "showMore": "Nog {count} tonen",
       "addCard": "Kaart toevoegen",
-      "newCardTitle": "Titel van de nieuwe kaart",
       "moved": "{title} verplaatst naar {column}",
       "keyboardHint": "Druk op [ of ] om de kaart naar de vorige of volgende kolom te verplaatsen, Alt+Omhoog of Alt+Omlaag om hem binnen de kolom te verplaatsen.",
       "checklist": "{done} van {total} klaar",
@@ -4192,7 +4201,6 @@
       "notify": "Laat het me weten",
       "notifyHint": "Als een kaart aan jou wordt toegewezen, iemand reageert op een van je kaarten of je noemt.",
       "history": {
-        "toggle": "Geschiedenis",
         "loading": "Geschiedenis laden…",
         "created": "{name} heeft de kaart toegevoegd",
         "deleted": "{name} heeft de kaart verwijderd",
@@ -4214,7 +4222,11 @@
         "comment": "{name} reageerde op ‘{title}’",
         "mention": "{name} noemde je bij ‘{title}’",
         "open": "Openen"
-      }
+      },
+      "show": "Tonen",
+      "onlyComments": "Reacties",
+      "all": "Alles",
+      "allHint": "Reacties en geschiedenis: wie de kaart wanneer wijzigde"
     },
     "assign": {
       "label": "Toegewezen aan",
@@ -4222,7 +4234,11 @@
       "filterMine": "Aan mij toegewezen",
       "nobody": "Niemand",
       "you": "{name} (jij)",
-      "assignedTo": "Toegewezen aan {names}"
+      "assignedTo": "Toegewezen aan {names}",
+      "unassignMe": "Aan mij toegewezen (klik om te verwijderen)",
+      "change": "{label}. Wijzigen",
+      "search": "Personen zoeken",
+      "assignMe": "Aan mij toewijzen"
     },
     "shared": {
       "newBoard": "Nieuw gedeeld bord",
@@ -4352,7 +4368,13 @@
       "releaseNew": "Er wordt een nieuwe mijlpaal ‘{name}’ gemaakt.",
       "releaseAgain": "{name} is al uitgebracht: de kaarten worden eraan toegevoegd.",
       "releaseDate": "Uitgebracht op",
-      "releaseButton": "{count, plural, one {# kaart} other {# kaarten}} archiveren"
+      "releaseButton": "{count, plural, one {# kaart} other {# kaarten}} archiveren",
+      "labelsAre": "Labels: {names}",
+      "changeLabels": "Labels: {names}. Wijzigen",
+      "searchLabels": "Labels zoeken",
+      "createLabel": "Label “{name}” maken",
+      "changeMilestone": "Mijlpaal: {name}. Wijzigen",
+      "searchMilestones": "Mijlpalen zoeken"
     },
     "links": {
       "title": "Koppelingen",
@@ -4374,7 +4396,51 @@
       "guardDone": "{count, plural, one {Hij wordt geblokkeerd door een kaart die nog niet klaar is} other {Hij wordt geblokkeerd door kaarten die nog niet klaar zijn}}: {cards}. Toch als klaar markeren?",
       "guardMove": "{count, plural, one {Hij wordt geblokkeerd door een kaart die nog niet klaar is} other {Hij wordt geblokkeerd door kaarten die nog niet klaar zijn}}: {cards}. Toch naar {column} verplaatsen?",
       "doneAnyway": "Als klaar markeren",
-      "moveAnyway": "Toch verplaatsen"
+      "moveAnyway": "Toch verplaatsen",
+      "chipBlockedBy": "geblokkeerd door #{number}",
+      "chipBlocks": "blokkeert #{number}",
+      "chipRelated": "gerelateerd aan #{number}",
+      "change": "Koppelingen: {links}. Wijzigen"
+    },
+    "panel": {
+      "search": "Zoeken…",
+      "noMatch": "Niets gevonden",
+      "narrow": "{count, plural, one {Nog #: typ om de lijst te beperken} other {Nog #: typ om de lijst te beperken}}",
+      "saved": "Opgeslagen",
+      "undo": "Ongedaan maken",
+      "open": "Open",
+      "status": "Status",
+      "statusIs": "Status: {status}. Wijzigen",
+      "more": "Meer acties",
+      "moveToList": "Naar een andere lijst verplaatsen…",
+      "makeSubtask": "Subtaak maken van…",
+      "copyLink": "Link kopiëren",
+      "linkCopied": "Link gekopieerd",
+      "copyFailed": "Kon de link niet kopiëren",
+      "confirmDelete": "“{title}” verwijderen? Dit kan niet ongedaan worden gemaakt.",
+      "openGithub": "#{number} openen op GitHub",
+      "editTitle": "Klik om de titel te wijzigen",
+      "subtaskOf": "Subtaak van {title}",
+      "edit": "Bewerken",
+      "done": "Klaar",
+      "noNotes": "Geen notities",
+      "addNotes": "Notities toevoegen…",
+      "properties": "Eigenschappen",
+      "add": "Toevoegen",
+      "dueDate": "Vervaldatum",
+      "priorityIs": "Prioriteit: {level}. Wijzigen",
+      "dueIs": "Vervalt {date}. Wijzigen",
+      "removeDue": "Vervaldatum verwijderen",
+      "moveTitle": "Naar een andere lijst verplaatsen",
+      "moveHint": "De taak verlaat deze lijst (en haar plek als subtaak).",
+      "searchLists": "Lijsten zoeken",
+      "noOtherLists": "Geen andere lijst die je kunt wijzigen",
+      "parentTitle": "Subtaak maken van",
+      "parentHint": "Kies een taak uit deze lijst, of geen.",
+      "searchTasks": "Taken zoeken",
+      "newTitle": "Nieuwe taak in {list}",
+      "column": "Kolom",
+      "newHint": "Toegewezenen, labels en koppelingen voeg je toe zodra de taak gemaakt is."
     }
   },
   "chat": {

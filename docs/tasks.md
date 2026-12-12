@@ -33,6 +33,47 @@ edge, as mail's panes can.
 - The **mail it was made from**, with *Open email* (found again by its Message-ID if it was moved
   since).
 
+## The task panel
+
+A task opens in a panel beside the list or board (on a phone, full screen with the same parts).
+
+- **Header:** the card number (*#12*, on a board), a status button and *⋯*. The status button
+  shows the card's column ("○ In progress ▾") and moves it to another column of the board,
+  *Done* included; on a list shown as a list it is *Open* or *Completed*. A card blocked by one
+  that is not done shows the red *Blocked* mark here, and moving it to *Done* asks first. A card
+  whose notes have a line `GitHub: [#12](https://github.com/…)` (as an import from GitHub
+  writes) has a GitHub button that opens that issue; the line stays in the notes.
+- **To read first.** An existing task opens to read: its title large, its notes formatted. A
+  click on the title changes it in place (Enter or clicking away saves, Escape cancels). *Edit*
+  above the notes (or a double-click on them, or `e`) opens the notes editor, saved with *Done*
+  (*Cancel* drops the changes). A checklist ticks while reading, saved at once. A subtask shows
+  *Subtask of …* above the title, opening its parent.
+- **Properties as chips** under the title: who it is assigned to, its labels, priority, due date
+  (with a bell when it has a reminder), milestone and links (*blocks #42*), and *Open email* for a
+  task made from an email. A click on a chip changes it: people, labels and milestones are picked
+  in a list with a search field (type to narrow it, arrow keys and Enter to pick), which keeps
+  large boards usable; a board's managers (on lists of your own: you) can also make a new label
+  there. The due date opens a date, a time and the reminder. Properties the task does not have are
+  not shown; **+ Add** lists them (*Assign to me* or *Assigned to*, *Due date*, *Priority*,
+  *Labels*, *Milestone*, *Links*), so a simple task stays simple.
+- **Saved at once.** Each change is saved when it is made, and *Saved* shows briefly; a notice
+  offers *Undo* for the title, notes, due date, priority, labels, assignees, milestone, status and
+  archiving (for a picker, one *Undo* for all its picks once it closes). If the task was changed
+  elsewhere at the same moment, the panel says so and shows the latest version.
+- **⋯ menu:** *Move to another list…*, *Make subtask of…* (a task of the same list, or none),
+  *Copy link* (a link that opens the task in Rave), *Archive* (on a board) and *Delete* (after a
+  question).
+- **Comments** below the notes, with *Comments | All* on a shared board (*All* puts the card's
+  history between the comments). The box to write a comment stays at the bottom of the panel.
+- **A new task with details:** **New task** above the list or board (on a phone the round **＋**
+  at the bottom right) opens an empty task in the panel, with title, notes, due date and
+  priority (and on a board the column), made with *Create*; it then opens as any task.
+- **Keys** while the panel has the focus and you are not typing: `e` edit the notes, `c` write a
+  comment, `a` assignees (on a list of your own: assign to yourself or not), `l` labels,
+  `m` milestone, `d` due date, Esc close. The `?` overlay lists them in the Tasks view; the
+  shortcut set *Off* turns them off.
+- **Read-only** tasks show the same chips without anything to change.
+
 ## Making a task from an email
 
 In the reading pane, **Make task** (in the action bar; on a phone in the *…* menu), or the
@@ -60,6 +101,15 @@ list and a due date and save. The task links back to the mail.
 
 Creating new CalDAV or Google task lists from Rave is not there yet: make them in the server's
 own app, and they appear at the next sync.
+
+**Adding and finding tasks in a list.** *＋ Add task* at the bottom of a list is the quick way:
+type a title and press Enter; the field stays open for the next one, Escape (or leaving it
+empty) closes it. **New task** (the round **＋** on a phone) opens the full form instead (see
+[the task panel](#the-task-panel)). The search field above the list or board searches only it,
+as you type: words in the title or notes (all of them), `#12` for a card number, `label:name`
+and `milestone:name` (`none`, or `open` for any open milestone; a name with spaces in quotes).
+Done tasks that match are shown unfolded. The search in the lists column still searches all
+lists.
 
 ## Both ways
 
@@ -92,6 +142,10 @@ to the mail is kept in Rave only.
 Any list can be shown as a **board** (Kanban): the **List / Board** switch above the list. Rave
 remembers per list which one it opens as.
 
+- **Adding cards.** *＋ Add card* at the bottom of a column opens the new-task form with that
+  column chosen; the card goes to the bottom of the column. **New task** (the round **＋** on a
+  phone) opens it with the first column. A board has no quick-add field: a card always starts in
+  the form.
 - **Columns.** A new board has *To do*, *In progress* and *Done*. **Edit columns** renames,
   reorders, adds and removes them (at most 30). Each column can stand for a **status**: *To do*,
   *In progress*, *Done* or *Cancelled*, at most one column each; a column without a status
@@ -104,8 +158,8 @@ remembers per list which one it opens as.
 - **On a card:** its title with the priority flag beside it, the first two lines of its notes,
   the due date, a checklist count ("2/5"), a mark for a task made from a mail, and who it is
   assigned to (a circle each with their initial).
-- **Assigned to me.** In any list a task can be assigned to you: *Assigned to me* in the open
-  task. This is kept in Rave only (not written to a CalDAV or Google server). On a
+- **Assigned to me.** In any list a task can be assigned to you: *+ Add → Assign to me* in the
+  open task (the *Assigned to me* chip takes it off again). This is kept in Rave only (not written to a CalDAV or Google server). On a
   [shared board](#shared-boards) cards are assigned to its members instead. *Assigned to me*
   above a board shows only your cards.
 - **What a move changes in the task.** A card moved into a column with a status gets that status
@@ -138,7 +192,8 @@ Every board has them: Rave's own lists, CalDAV and Google lists, and shared boar
   board: on the card and under the notes (*Refers to*), a click opens it.
 - **Labels.** *Labels & milestones* above the board names the board's labels and gives each a
   colour (gray, blue, red, green, yellow, purple, pink, orange or teal), at most 50. The open task
-  has them to tick (up to 20 on a card), saved at once; cards show them as coloured chips.
+  picks them from a list with a search (up to 20 on a card), saved at once; cards show them as
+  coloured chips.
 - **Milestones** are releases: a name, an optional date, and *Open* or *Released* (at most 50 per
   board). The open task picks one; the card shows it as a small tag.
 - **Archive done as release…** above the *Done* column gives every card in it a milestone (one of
@@ -175,8 +230,8 @@ A card can be linked to other cards of the same board by their [numbers](#labels
 it **is blocked by** another (it waits for it), it **blocks** another, or it is **related to**
 another.
 
-- **In the open task**, under *Links*: they are listed by kind, *#12* and its title, each opening
-  that card, with an × to remove it. To add one, pick the kind, type the card's number (*12* or
+- **In the open task**, as chips (*blocked by #12*, *blocks #15*); a click opens them listed by
+  kind, *#12* and its title, each opening that card, with an × to remove it. To add one, pick the kind, type the card's number (*12* or
   *#12*; the box suggests the board's cards) and *Add link*. Saved at once.
 - **Both cards show it**: *#12 blocks #15* shows on #15 as *Blocked by #12*. A card is **blocked**
   while a card it is blocked by is not done: the card on the board and the row in the list show a
@@ -242,8 +297,8 @@ columns and order.
   the other person is told. Two people moving the same card to different columns at the same
   time: the first move stays, and the other person is told who moved it and where it stays
   (*Anna moved "Fix login" at the same time; it stays in In progress*).
-- **Assignees.** The open card lists the board's members (and anyone invited) to tick: who the
-  card is assigned to, saved at once and shown on the card for everyone. Only Matrix IDs count as
+- **Assignees.** The open card's people chip opens the board's members (and anyone invited) to
+  search and pick: who the card is assigned to, saved at once and shown on the card for everyone. Only Matrix IDs count as
   assignees; anything else another app wrote there is left out. *Assigned to me* above
   the board shows only yours. The change notice says who it was assigned to. A task of yours
   assigned to you in a list you share stays assigned to you on the board, and when you leave a
@@ -293,7 +348,7 @@ The open task has **Comments** at the bottom of its panel, the newest last.
   - The composer is the chat's: formatting, emoji, **@mentions** of the board's members, files,
     pictures and voice clips (sent encrypted, as in chat). The files of a card's comments are listed
     under **Files**, where every member can open them.
-  - **History** (collapsed at first) puts who added, renamed, moved, assigned, archived or deleted
+  - **All** (beside *Comments*; off at first) puts who added, renamed, moved, assigned, archived or deleted
     the card, and when, between the comments. It is read from the room, where every change of a
     card is kept.
   - You can delete your own comments.
@@ -342,8 +397,13 @@ notes up to 50 000; 100 task lists per account and 100 lists of Rave's own.
 
 ## In the demo
 
-The demo has Rave's own lists (with a few example tasks), also as boards; CalDAV and Google
-lists and shared boards are not available there.
+The demo has Rave's own lists (with a few example tasks), also as boards: *Website relaunch*
+on columns of its own, with labels, a released milestone whose cards are in the archive, an open
+one, links (one card blocked by two others), checklists, priorities and comments, and a small
+*Garden project* on the default columns. Visitors can try all of it (labels, milestones,
+*Archive done as release…*, links and comments included); like everything in the demo it is
+shared by every visitor until the hourly reset. CalDAV and Google lists and shared boards are
+not available there.
 
 ## For agents (MCP)
 

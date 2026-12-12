@@ -379,13 +379,14 @@ export function ContactsPanel() {
       {!showDuplicates && showList && <div className="flex w-full shrink-0 flex-col border-r border-border md:w-[360px] md:shrink-0">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-border px-4 py-3">
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 items-center gap-2">
             {/* Where the nav rail is hidden the ☰ takes the icon's place. */}
             <TabDrawer title={t("title")} className="-my-2 -ml-3" />
-            <Users className="hidden size-5 text-primary lg:block" />
-            <h1 className="text-base font-semibold text-foreground">{t("title")}</h1>
+            {/* The icon only where the header has room beside New contact. */}
+            <Users className="hidden size-5 shrink-0 text-primary 2xl:block" />
+            <h1 className="truncate text-base font-semibold text-foreground">{t("title")}</h1>
           </div>
-          <div className="flex items-center gap-1">
+          <div className="flex shrink-0 items-center gap-1">
             {duplicates > 0 && (
               <Button
                 variant="ghost"
@@ -846,6 +847,7 @@ export function ContactsPanel() {
         onClick={() => setDialogOpen(true)}
         covered={!!liveSelectedContact || showDuplicates || dialogOpen || groupDialogOpen || editingGroup !== null || !!mergePair || !!pickFor || !!menu || sharedOpen}
         testId="contacts-fab"
+        clearRail
       />
     </AnimatedDiv>
   );

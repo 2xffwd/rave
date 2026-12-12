@@ -67,6 +67,9 @@ describe("urlState", () => {
   it("round-trips the other views", () => {
     expect(hashToView(viewToHash({ ...DEFAULT_VIEW, viewMode: "settings", settingsTab: "filters" }))?.settingsTab).toBe("filters");
     expect(hashToView("#/contacts")?.viewMode).toBe("contacts");
+    expect(hashToView("#/contacts")?.contactId).toBeNull();
+    expect(hashToView("#/contacts/a%2Fb")).toMatchObject({ viewMode: "contacts", contactId: "a/b" });
+    expect(viewToHash({ ...DEFAULT_VIEW, viewMode: "contacts", contactId: "a/b" })).toBe("#/contacts/a%2Fb");
     // Display was split up; its links open Appearance. Unmoved tabs stay.
     expect(hashToView("#/settings/display")?.settingsTab).toBe("appearance");
     expect(hashToView("#/settings/security")?.settingsTab).toBe("security");

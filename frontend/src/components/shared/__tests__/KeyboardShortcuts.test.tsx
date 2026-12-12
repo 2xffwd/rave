@@ -6,6 +6,7 @@ const { mockUiState } = vi.hoisted(() => ({
     shortcutsOpen: true,
     effectiveAnimationMode: "off" as const,
     shortcutPreset: "gmail" as "gmail" | "outlook" | "thunderbird" | "off",
+    viewMode: "mail" as "mail" | "tasks",
     setShortcutsOpen: vi.fn(),
     setViewMode: vi.fn(),
     setSettingsTab: vi.fn(),
@@ -26,6 +27,7 @@ const keysOf = (action: string) => Array.from(row(action)?.querySelectorAll("kbd
 describe("KeyboardShortcuts dialog", () => {
   beforeEach(() => {
     mockUiState.shortcutPreset = "gmail";
+    mockUiState.viewMode = "mail";
     mockUiState.setShortcutsOpen.mockClear();
   });
 
@@ -44,6 +46,19 @@ describe("KeyboardShortcuts dialog", () => {
     expect(within(row("search")!).getByText(/in Settings: search settings/)).toBeTruthy();
     // Thunderbird's toggle-read key is not in Gmail's set.
     expect(row("toggleRead")).toBeNull();
+  });
+
+  it("lists the open task's keys in the Tasks view only", () => {
+    mockUiState.viewMode = "tasks";
+    const { unmount } = render(<KeyboardShortcuts />);
+    const section = screen.getByTestId("shortcuts-task-panel");
+    expect(within(section).getByRole("heading", { name: "Open task (tasks view)" })).toBeTruthy();
+    expect(Array.from(section.querySelectorAll("kbd")).map((k) => k.textContent)).toEqual(["e", "c", "a", "l", "m", "d", "Esc"]);
+    expect(within(section).getByText("Edit the notes")).toBeTruthy();
+    unmount();
+    mockUiState.viewMode = "mail";
+    render(<KeyboardShortcuts />);
+    expect(screen.queryByTestId("shortcuts-task-panel")).toBeNull();
   });
 
   it("follows the set in use", () => {

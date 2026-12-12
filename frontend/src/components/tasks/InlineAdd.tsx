@@ -5,10 +5,9 @@ import { Loader2, Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /**
- * "＋ Add task" at the bottom of a list, "＋ Add card" at the bottom of a board
- * column: a quiet row that turns into a title field. Enter adds and keeps the
- * field open for the next one; Escape (or leaving it empty) closes it.
- * Controlled (`open`), so the ＋ button and New task can open it too.
+ * "＋ Add task" at the bottom of a list (boards add through the new-task form):
+ * a quiet row that turns into a title field. Enter adds and keeps the field
+ * open for the next one; Escape (or leaving it empty) closes it.
  */
 export function InlineAdd({
   label,
@@ -79,6 +78,8 @@ export function InlineAdd({
               // Not the app's own Escape (it would close more).
               e.preventDefault();
               e.stopPropagation();
+              // Let go of focus first (the keyboard goes down, the ＋ comes back).
+              e.currentTarget.blur();
               close();
             }
           }}

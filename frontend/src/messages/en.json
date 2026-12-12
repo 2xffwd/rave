@@ -2856,6 +2856,16 @@
       "goContacts": "Go to Contacts",
       "goCalendar": "Go to Calendar",
       "makeTask": "Make a task from the message"
+    },
+    "taskPanel": {
+      "title": "Open task (tasks view)",
+      "edit": "Edit the notes",
+      "comment": "Write a comment",
+      "assign": "Assignees",
+      "labels": "Labels",
+      "milestone": "Milestone",
+      "due": "Due date",
+      "close": "Close the task"
     }
   },
   "shell": {
@@ -4165,7 +4175,6 @@
       "empty": "No cards",
       "showMore": "Show {count} more",
       "addCard": "Add card",
-      "newCardTitle": "Title of the new card",
       "moved": "{title} moved to {column}",
       "keyboardHint": "Press [ or ] to move the card to the column before or after, Alt+Up or Alt+Down to move it within its column.",
       "checklist": "{done} of {total} done",
@@ -4192,7 +4201,6 @@
       "notify": "Notify me",
       "notifyHint": "When a card is assigned to you, someone comments on a card of yours, or mentions you.",
       "history": {
-        "toggle": "History",
         "loading": "Loading history…",
         "created": "{name} added the card",
         "deleted": "{name} deleted the card",
@@ -4214,7 +4222,11 @@
         "comment": "{name} commented on “{title}”",
         "mention": "{name} mentioned you on “{title}”",
         "open": "Open"
-      }
+      },
+      "show": "Show",
+      "onlyComments": "Comments",
+      "all": "All",
+      "allHint": "Comments and history: who changed the card, and when"
     },
     "assign": {
       "label": "Assigned to",
@@ -4222,7 +4234,11 @@
       "filterMine": "Assigned to me",
       "nobody": "No one",
       "you": "{name} (you)",
-      "assignedTo": "Assigned to {names}"
+      "assignedTo": "Assigned to {names}",
+      "unassignMe": "Assigned to me (click to take it off)",
+      "change": "{label}. Change",
+      "search": "Search people",
+      "assignMe": "Assign to me"
     },
     "shared": {
       "newBoard": "New shared board",
@@ -4352,7 +4368,13 @@
       "releaseNew": "A new milestone “{name}” is made.",
       "releaseAgain": "{name} is released already: the cards are added to it.",
       "releaseDate": "Released on",
-      "releaseButton": "Archive {count, plural, one {# card} other {# cards}}"
+      "releaseButton": "Archive {count, plural, one {# card} other {# cards}}",
+      "labelsAre": "Labels: {names}",
+      "changeLabels": "Labels: {names}. Change",
+      "searchLabels": "Search labels",
+      "createLabel": "Create label “{name}”",
+      "changeMilestone": "Milestone: {name}. Change",
+      "searchMilestones": "Search milestones"
     },
     "links": {
       "title": "Links",
@@ -4374,7 +4396,51 @@
       "guardDone": "{count, plural, one {It is blocked by a card that is not done} other {It is blocked by cards that are not done}}: {cards}. Mark it done anyway?",
       "guardMove": "{count, plural, one {It is blocked by a card that is not done} other {It is blocked by cards that are not done}}: {cards}. Move it to {column} anyway?",
       "doneAnyway": "Mark done",
-      "moveAnyway": "Move anyway"
+      "moveAnyway": "Move anyway",
+      "chipBlockedBy": "blocked by #{number}",
+      "chipBlocks": "blocks #{number}",
+      "chipRelated": "related to #{number}",
+      "change": "Links: {links}. Change"
+    },
+    "panel": {
+      "search": "Search…",
+      "noMatch": "Nothing matches",
+      "narrow": "{count, plural, one {# more: type to narrow the list} other {# more: type to narrow the list}}",
+      "saved": "Saved",
+      "undo": "Undo",
+      "open": "Open",
+      "status": "Status",
+      "statusIs": "Status: {status}. Change",
+      "more": "More actions",
+      "moveToList": "Move to another list…",
+      "makeSubtask": "Make subtask of…",
+      "copyLink": "Copy link",
+      "linkCopied": "Link copied",
+      "copyFailed": "Couldn't copy the link",
+      "confirmDelete": "Delete “{title}”? This cannot be undone.",
+      "openGithub": "Open #{number} on GitHub",
+      "editTitle": "Click to change the title",
+      "subtaskOf": "Subtask of {title}",
+      "edit": "Edit",
+      "done": "Done",
+      "noNotes": "No notes",
+      "addNotes": "Add notes…",
+      "properties": "Properties",
+      "add": "Add",
+      "dueDate": "Due date",
+      "priorityIs": "Priority: {level}. Change",
+      "dueIs": "Due {date}. Change",
+      "removeDue": "Remove due date",
+      "moveTitle": "Move to another list",
+      "moveHint": "The task leaves this list (and its place as a subtask).",
+      "searchLists": "Search lists",
+      "noOtherLists": "No other list you can change",
+      "parentTitle": "Make subtask of",
+      "parentHint": "Pick a task of this list, or none.",
+      "searchTasks": "Search tasks",
+      "newTitle": "New task in {list}",
+      "column": "Column",
+      "newHint": "Assignees, labels and links can be added once the task is made."
     }
   },
   "chat": {

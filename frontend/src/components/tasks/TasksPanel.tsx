@@ -30,7 +30,7 @@ import { AccountIcon, KeptBadge, ReadOnlyMark, SEARCH_LIMIT } from "./ListSource
 import { BoardView } from "./BoardView";
 import { BlockedMark, useBlockedGuard } from "./CardLinks";
 import { BoardInvites, BoardSharingDialog, NewBoardDialog, SharedMark, ShareListButton, ShareProgress, useBoardAccounts } from "./SharedBoard";
-import { TaskDetail } from "./TaskDetail";
+import { NewTaskDetail, TaskDetail } from "./TaskDetail";
 import { checklist } from "./boardUtils";
 import { dueTime, isOverdue, priorityLevel, taskRows } from "./taskUtils";
 import { TabDrawer } from "@/components/shared/TabDrawer";
@@ -481,6 +481,8 @@ export function TasksPanel() {
   const shown = useMemo(() => (filtering ? tasks.filter((x) => matchesTaskQuery(x, listQuery, marks)) : tasks), [tasks, filtering, listQuery, marks]);
   const open = useMemo(() => taskRows(shown.filter((t) => !t.completed)), [shown]);
   const done = useMemo(() => taskRows(shown.filter((t) => t.completed)), [shown]);
+  // A new task being written in the panel (New task, ＋), in the list open then.
+  const [draft, setDraft] = useState<{ listId: number; title: string; column: string | null } | null>(null);
   // A search over all lists replaces the open list's tasks (on a phone: the lists).
   const [search, setSearch] = useState("");
   const query = useDebouncedValue(search.trim(), 250);
@@ -494,15 +496,26 @@ export function TasksPanel() {
     create.mutate({ list_id: listId, title });
   };
   const canAdd = !!list && list.can_write !== false;
+  // New task, a phone's ＋ and a board's "＋ Add card" (its column chosen): the new-task form
+  // in the panel. A plain list's Add task row is the quick way; a board has none.
+  const openNewTask = (column: string | null = null) => {
+    if (listId === null) return;
+    setAdding(false);
+    setDraft({ listId, title: "", column });
+    if (taskId) setSelection(listId, null);
+  };
 
   const showLists = !isMobile || listId === null;
   // Wide screens show a search's hits in place of the list; a phone shows them under the search, in place of the lists.
   const showResults = searching && !isMobile;
-  const showTasks = !showResults && listId !== null && (!isMobile || !task);
+  // Opening a task leaves the new one unwritten.
+  if (task && draft) setDraft(null);
+  const drafting = draft !== null && draft.listId === listId && !!list && !task;
+  const showTasks = !showResults && listId !== null && (!isMobile || (!task && !drafting));
   const results = searching ? (
     <SearchResults query={query} lists={lists} activeId={taskId} onOpen={(x) => setSelection(x.list_id, x.id)} />
   ) : null;
-  const showDetail = !!task;
+  const showDetail = !!task || drafting;
 
   return (
     <div className="flex h-full min-w-0 flex-1" data-testid="tasks-panel">
@@ -551,7 +564,7 @@ export function TasksPanel() {
             {list && <ListActions key={list.id} list={list} onDeleted={() => setSelection(null, null)} />}
             {/* Phones: the round ＋ at the bottom instead. */}
             {canAdd && !isMobile && (
-              <Button size="sm" onClick={() => setAdding(true)} data-testid="task-new">
+              <Button size="sm" onClick={() => openNewTask()} data-testid="task-new-button">
                 <Plus className="size-4" />
                 {t("newTaskButton")}
               </Button>
@@ -575,8 +588,7 @@ export function TasksPanel() {
               isMobile={isMobile}
               onOpen={(id) => setSelection(list.id, id)}
               query={listSearch}
-              addOpen={adding}
-              onAddOpenChange={setAdding}
+              onAdd={(column) => openNewTask(column)}
             />
           ) : (
             <div className="min-h-0 flex-1 overflow-y-auto">
@@ -634,22 +646,42 @@ export function TasksPanel() {
         </section>
       )}
       {canAdd && showTasks && (
-        <AddFab label={t("newTaskButton")} onClick={() => setAdding(true)} covered={showDetail || adding} testId="tasks-fab" />
+        <AddFab label={t("newTaskButton")} onClick={() => openNewTask()} covered={showDetail || adding} testId="tasks-fab" />
       )}
       {showDetail && (
         <>
         {!isMobile && <ResizeHandle reverse getSize={getDetailWidth} setSize={resizeDetail} />}
         <aside className={cn("min-h-0 border-l border-border bg-background", isMobile ? "w-full" : "shrink-0")} style={isMobile ? undefined : { width: detailWidth }}>
-          <TaskDetail
-            key={`${task.id}|${task.updated_at ?? ""}|${task.completed}`}
-            task={task}
-            list={list}
-            lists={lists}
-            siblings={tasks}
-            isMobile={isMobile}
-            onClose={() => setSelection(listId, null)}
-            onOpenTask={(id) => setSelection(listId, id)}
-          />
+          {task ? (
+            <TaskDetail
+              // Changes come in place (each is saved at once): only another task starts afresh.
+              key={task.id}
+              task={task}
+              list={list}
+              lists={lists}
+              siblings={tasks}
+              isMobile={isMobile}
+              onClose={() => setSelection(listId, null)}
+              onOpenTask={(id) => setSelection(listId, id)}
+              onMoved={(to, id) => setSelection(to, id)}
+            />
+          ) : (
+            list &&
+            draft && (
+              <NewTaskDetail
+                key={`new-${draft.listId}-${draft.column ?? ""}`}
+                list={list}
+                title={draft.title}
+                column={draft.column}
+                isMobile={isMobile}
+                onClose={() => setDraft(null)}
+                onCreated={(created) => {
+                  setDraft(null);
+                  setSelection(created.list_id, created.id);
+                }}
+              />
+            )
+          )}
         </aside>
         </>
       )}

@@ -2856,6 +2856,16 @@
       "goContacts": "Ir para Contatos",
       "goCalendar": "Ir para Agenda",
       "makeTask": "Criar uma tarefa a partir da mensagem"
+    },
+    "taskPanel": {
+      "title": "Tarefa aberta (Tarefas)",
+      "edit": "Editar as notas",
+      "comment": "Escrever um comentário",
+      "assign": "Responsáveis",
+      "labels": "Etiquetas",
+      "milestone": "Marco",
+      "due": "Data limite",
+      "close": "Fechar a tarefa"
     }
   },
   "shell": {
@@ -4165,7 +4175,6 @@
       "empty": "Sem cartões",
       "showMore": "Mostrar mais {count}",
       "addCard": "Adicionar cartão",
-      "newCardTitle": "Título do novo cartão",
       "moved": "{title} movido para {column}",
       "keyboardHint": "Prima [ ou ] para mover o cartão para a coluna anterior ou seguinte, Alt+Cima ou Alt+Baixo para o mover dentro da coluna.",
       "checklist": "{done} de {total} feitos",
@@ -4192,7 +4201,6 @@
       "notify": "Avisar-me",
       "notifyHint": "Quando um cartão lhe é atribuído, alguém comenta um dos seus cartões ou o menciona.",
       "history": {
-        "toggle": "Histórico",
         "loading": "A carregar o histórico…",
         "created": "{name} adicionou o cartão",
         "deleted": "{name} eliminou o cartão",
@@ -4214,7 +4222,11 @@
         "comment": "{name} comentou «{title}»",
         "mention": "{name} mencionou-o em «{title}»",
         "open": "Abrir"
-      }
+      },
+      "show": "Mostrar",
+      "onlyComments": "Comentários",
+      "all": "Tudo",
+      "allHint": "Comentários e histórico: quem alterou o cartão, e quando"
     },
     "assign": {
       "label": "Atribuída a",
@@ -4222,7 +4234,11 @@
       "filterMine": "Atribuídas a mim",
       "nobody": "Ninguém",
       "you": "{name} (você)",
-      "assignedTo": "Atribuída a {names}"
+      "assignedTo": "Atribuída a {names}",
+      "unassignMe": "Atribuída a mim (clique para retirar)",
+      "change": "{label}. Alterar",
+      "search": "Pesquisar pessoas",
+      "assignMe": "Atribuir a mim"
     },
     "shared": {
       "newBoard": "Novo quadro partilhado",
@@ -4352,7 +4368,13 @@
       "releaseNew": "É criado um novo marco «{name}».",
       "releaseAgain": "{name} já foi lançado: os cartões são-lhe adicionados.",
       "releaseDate": "Lançado a",
-      "releaseButton": "Arquivar {count, plural, one {# cartão} other {# cartões}}"
+      "releaseButton": "Arquivar {count, plural, one {# cartão} other {# cartões}}",
+      "labelsAre": "Etiquetas: {names}",
+      "changeLabels": "Etiquetas: {names}. Alterar",
+      "searchLabels": "Pesquisar etiquetas",
+      "createLabel": "Criar a etiqueta «{name}»",
+      "changeMilestone": "Marco: {name}. Alterar",
+      "searchMilestones": "Pesquisar marcos"
     },
     "links": {
       "title": "Ligações",
@@ -4374,7 +4396,51 @@
       "guardDone": "{count, plural, one {Está bloqueado por um cartão que não está concluído} other {Está bloqueado por cartões que não estão concluídos}}: {cards}. Marcá-lo como concluído mesmo assim?",
       "guardMove": "{count, plural, one {Está bloqueado por um cartão que não está concluído} other {Está bloqueado por cartões que não estão concluídos}}: {cards}. Movê-lo para {column} mesmo assim?",
       "doneAnyway": "Marcar como concluído",
-      "moveAnyway": "Mover mesmo assim"
+      "moveAnyway": "Mover mesmo assim",
+      "chipBlockedBy": "bloqueada por #{number}",
+      "chipBlocks": "bloqueia #{number}",
+      "chipRelated": "relacionada com #{number}",
+      "change": "Ligações: {links}. Alterar"
+    },
+    "panel": {
+      "search": "Pesquisar…",
+      "noMatch": "Nada corresponde",
+      "narrow": "{count, plural, one {Mais #: escreva para filtrar a lista} other {Mais #: escreva para filtrar a lista}}",
+      "saved": "Guardado",
+      "undo": "Anular",
+      "open": "Aberta",
+      "status": "Estado",
+      "statusIs": "Estado: {status}. Alterar",
+      "more": "Mais ações",
+      "moveToList": "Mover para outra lista…",
+      "makeSubtask": "Tornar subtarefa de…",
+      "copyLink": "Copiar ligação",
+      "linkCopied": "Ligação copiada",
+      "copyFailed": "Não foi possível copiar a ligação",
+      "confirmDelete": "Eliminar «{title}»? Não é possível anular.",
+      "openGithub": "Abrir #{number} no GitHub",
+      "editTitle": "Clique para alterar o título",
+      "subtaskOf": "Subtarefa de {title}",
+      "edit": "Editar",
+      "done": "Concluído",
+      "noNotes": "Sem notas",
+      "addNotes": "Adicionar notas…",
+      "properties": "Propriedades",
+      "add": "Adicionar",
+      "dueDate": "Data limite",
+      "priorityIs": "Prioridade: {level}. Alterar",
+      "dueIs": "Termina {date}. Alterar",
+      "removeDue": "Remover a data limite",
+      "moveTitle": "Mover para outra lista",
+      "moveHint": "A tarefa sai desta lista (e do seu lugar como subtarefa).",
+      "searchLists": "Pesquisar listas",
+      "noOtherLists": "Nenhuma outra lista que possa alterar",
+      "parentTitle": "Tornar subtarefa de",
+      "parentHint": "Escolha uma tarefa desta lista, ou nenhuma.",
+      "searchTasks": "Pesquisar tarefas",
+      "newTitle": "Nova tarefa em {list}",
+      "column": "Coluna",
+      "newHint": "Responsáveis, etiquetas e ligações podem ser adicionados depois de criar a tarefa."
     }
   },
   "chat": {

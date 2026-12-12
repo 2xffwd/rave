@@ -2856,6 +2856,16 @@
       "goContacts": "Siirry: Yhteystiedot",
       "goCalendar": "Siirry: Kalenteri",
       "makeTask": "Tee viestistä tehtävä"
+    },
+    "taskPanel": {
+      "title": "Avoin tehtävä (Tehtävät)",
+      "edit": "Muokkaa muistiinpanoja",
+      "comment": "Kirjoita kommentti",
+      "assign": "Vastuuhenkilöt",
+      "labels": "Tunnisteet",
+      "milestone": "Virstanpylväs",
+      "due": "Määräpäivä",
+      "close": "Sulje tehtävä"
     }
   },
   "shell": {
@@ -4165,7 +4175,6 @@
       "empty": "Ei kortteja",
       "showMore": "Näytä {count} lisää",
       "addCard": "Lisää kortti",
-      "newCardTitle": "Uuden kortin otsikko",
       "moved": "{title} siirretty sarakkeeseen {column}",
       "keyboardHint": "Paina [ tai ] siirtääksesi kortin edelliseen tai seuraavaan sarakkeeseen, Alt+Ylös tai Alt+Alas siirtääksesi sitä sarakkeen sisällä.",
       "checklist": "{done}/{total} valmiina",
@@ -4192,7 +4201,6 @@
       "notify": "Ilmoita minulle",
       "notifyHint": "Kun sinulle annetaan kortti, joku kommentoi korttiasi tai mainitsee sinut.",
       "history": {
-        "toggle": "Historia",
         "loading": "Ladataan historiaa…",
         "created": "{name} lisäsi kortin",
         "deleted": "{name} poisti kortin",
@@ -4214,7 +4222,11 @@
         "comment": "{name} kommentoi korttia ”{title}”",
         "mention": "{name} mainitsi sinut kortissa ”{title}”",
         "open": "Avaa"
-      }
+      },
+      "show": "Näytä",
+      "onlyComments": "Kommentit",
+      "all": "Kaikki",
+      "allHint": "Kommentit ja historia: kuka muutti korttia ja milloin"
     },
     "assign": {
       "label": "Vastuussa",
@@ -4222,7 +4234,11 @@
       "filterMine": "Minulle annetut",
       "nobody": "Ei kenellekään",
       "you": "{name} (sinä)",
-      "assignedTo": "Vastuussa: {names}"
+      "assignedTo": "Vastuussa: {names}",
+      "unassignMe": "Annettu minulle (poista napsauttamalla)",
+      "change": "{label}. Muuta",
+      "search": "Hae henkilöitä",
+      "assignMe": "Anna minulle"
     },
     "shared": {
       "newBoard": "Uusi jaettu taulu",
@@ -4352,7 +4368,13 @@
       "releaseNew": "Uusi virstanpylväs ”{name}” luodaan.",
       "releaseAgain": "{name} on jo julkaistu: kortit lisätään siihen.",
       "releaseDate": "Julkaistu",
-      "releaseButton": "Arkistoi {count, plural, one {# kortti} other {# korttia}}"
+      "releaseButton": "Arkistoi {count, plural, one {# kortti} other {# korttia}}",
+      "labelsAre": "Tunnisteet: {names}",
+      "changeLabels": "Tunnisteet: {names}. Muuta",
+      "searchLabels": "Hae tunnisteita",
+      "createLabel": "Luo tunniste ”{name}”",
+      "changeMilestone": "Virstanpylväs: {name}. Muuta",
+      "searchMilestones": "Hae virstanpylväitä"
     },
     "links": {
       "title": "Linkit",
@@ -4374,7 +4396,51 @@
       "guardDone": "{count, plural, one {Sen estää kortti, joka ei ole valmis} other {Sen estävät kortit, jotka eivät ole valmiita}}: {cards}. Merkitäänkö se silti valmiiksi?",
       "guardMove": "{count, plural, one {Sen estää kortti, joka ei ole valmis} other {Sen estävät kortit, jotka eivät ole valmiita}}: {cards}. Siirretäänkö se silti sarakkeeseen {column}?",
       "doneAnyway": "Merkitse valmiiksi",
-      "moveAnyway": "Siirrä silti"
+      "moveAnyway": "Siirrä silti",
+      "chipBlockedBy": "odottaa korttia #{number}",
+      "chipBlocks": "estää kortin #{number}",
+      "chipRelated": "liittyy korttiin #{number}",
+      "change": "Linkit: {links}. Muuta"
+    },
+    "panel": {
+      "search": "Hae…",
+      "noMatch": "Ei osumia",
+      "narrow": "{count, plural, one {# lisää: kirjoita rajataksesi luetteloa} other {# lisää: kirjoita rajataksesi luetteloa}}",
+      "saved": "Tallennettu",
+      "undo": "Kumoa",
+      "open": "Avoin",
+      "status": "Tila",
+      "statusIs": "Tila: {status}. Muuta",
+      "more": "Lisää toimintoja",
+      "moveToList": "Siirrä toiseen listaan…",
+      "makeSubtask": "Tee alitehtäväksi tehtävälle…",
+      "copyLink": "Kopioi linkki",
+      "linkCopied": "Linkki kopioitu",
+      "copyFailed": "Linkin kopiointi epäonnistui",
+      "confirmDelete": "Poistetaanko ”{title}”? Tätä ei voi perua.",
+      "openGithub": "Avaa #{number} GitHubissa",
+      "editTitle": "Muuta otsikkoa napsauttamalla",
+      "subtaskOf": "Alitehtävä: {title}",
+      "edit": "Muokkaa",
+      "done": "Valmis",
+      "noNotes": "Ei muistiinpanoja",
+      "addNotes": "Lisää muistiinpanoja…",
+      "properties": "Ominaisuudet",
+      "add": "Lisää",
+      "dueDate": "Määräpäivä",
+      "priorityIs": "Tärkeys: {level}. Muuta",
+      "dueIs": "Määräpäivä {date}. Muuta",
+      "removeDue": "Poista määräpäivä",
+      "moveTitle": "Siirrä toiseen listaan",
+      "moveHint": "Tehtävä lähtee tästä listasta (ja paikaltaan alitehtävänä).",
+      "searchLists": "Hae listoja",
+      "noOtherLists": "Ei muita listoja, joita voit muuttaa",
+      "parentTitle": "Tee alitehtäväksi tehtävälle",
+      "parentHint": "Valitse tämän listan tehtävä tai ei mitään.",
+      "searchTasks": "Hae tehtäviä",
+      "newTitle": "Uusi tehtävä listaan {list}",
+      "column": "Sarake",
+      "newHint": "Vastuuhenkilöt, tunnisteet ja linkit lisätään, kun tehtävä on luotu."
     }
   },
   "chat": {

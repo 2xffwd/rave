@@ -2856,6 +2856,16 @@
       "goContacts": "Vai a Contatti",
       "goCalendar": "Vai a Calendario",
       "makeTask": "Crea un'attività dal messaggio"
+    },
+    "taskPanel": {
+      "title": "Attività aperta (Attività)",
+      "edit": "Modifica le note",
+      "comment": "Scrivi un commento",
+      "assign": "Assegnatari",
+      "labels": "Etichette",
+      "milestone": "Traguardo",
+      "due": "Scadenza",
+      "close": "Chiudi l’attività"
     }
   },
   "shell": {
@@ -4165,7 +4175,6 @@
       "empty": "Nessuna scheda",
       "showMore": "Mostra altre {count}",
       "addCard": "Aggiungi scheda",
-      "newCardTitle": "Titolo della nuova scheda",
       "moved": "{title} spostata in {column}",
       "keyboardHint": "Premi [ o ] per spostare la scheda nella colonna precedente o successiva, Alt+Su o Alt+Giù per spostarla nella sua colonna.",
       "checklist": "{done} di {total} fatte",
@@ -4192,7 +4201,6 @@
       "notify": "Avvisami",
       "notifyHint": "Quando ti viene assegnata una scheda, qualcuno commenta una tua scheda o ti menziona.",
       "history": {
-        "toggle": "Cronologia",
         "loading": "Caricamento della cronologia…",
         "created": "{name} ha aggiunto la scheda",
         "deleted": "{name} ha eliminato la scheda",
@@ -4214,7 +4222,11 @@
         "comment": "{name} ha commentato «{title}»",
         "mention": "{name} ti ha menzionato in «{title}»",
         "open": "Apri"
-      }
+      },
+      "show": "Mostra",
+      "onlyComments": "Commenti",
+      "all": "Tutto",
+      "allHint": "Commenti e cronologia: chi ha modificato la scheda, e quando"
     },
     "assign": {
       "label": "Assegnata a",
@@ -4222,7 +4234,11 @@
       "filterMine": "Assegnate a me",
       "nobody": "Nessuno",
       "you": "{name} (tu)",
-      "assignedTo": "Assegnata a {names}"
+      "assignedTo": "Assegnata a {names}",
+      "unassignMe": "Assegnata a me (fai clic per toglierla)",
+      "change": "{label}. Cambia",
+      "search": "Cerca persone",
+      "assignMe": "Assegna a me"
     },
     "shared": {
       "newBoard": "Nuova bacheca condivisa",
@@ -4352,7 +4368,13 @@
       "releaseNew": "Viene creato un nuovo traguardo «{name}».",
       "releaseAgain": "{name} è già rilasciato: le schede vi vengono aggiunte.",
       "releaseDate": "Rilasciato il",
-      "releaseButton": "Archivia {count, plural, one {# scheda} other {# schede}}"
+      "releaseButton": "Archivia {count, plural, one {# scheda} other {# schede}}",
+      "labelsAre": "Etichette: {names}",
+      "changeLabels": "Etichette: {names}. Cambia",
+      "searchLabels": "Cerca etichette",
+      "createLabel": "Crea l’etichetta «{name}»",
+      "changeMilestone": "Traguardo: {name}. Cambia",
+      "searchMilestones": "Cerca traguardi"
     },
     "links": {
       "title": "Collegamenti",
@@ -4374,7 +4396,51 @@
       "guardDone": "{count, plural, one {È bloccata da una scheda non completata} other {È bloccata da schede non completate}}: {cards}. Segnarla comunque come completata?",
       "guardMove": "{count, plural, one {È bloccata da una scheda non completata} other {È bloccata da schede non completate}}: {cards}. Spostarla comunque in {column}?",
       "doneAnyway": "Segna come completata",
-      "moveAnyway": "Sposta comunque"
+      "moveAnyway": "Sposta comunque",
+      "chipBlockedBy": "bloccata da #{number}",
+      "chipBlocks": "blocca #{number}",
+      "chipRelated": "collegata a #{number}",
+      "change": "Collegamenti: {links}. Cambia"
+    },
+    "panel": {
+      "search": "Cerca…",
+      "noMatch": "Nessun risultato",
+      "narrow": "{count, plural, one {Altro #: scrivi per restringere l’elenco} other {Altri #: scrivi per restringere l’elenco}}",
+      "saved": "Salvato",
+      "undo": "Annulla",
+      "open": "Aperta",
+      "status": "Stato",
+      "statusIs": "Stato: {status}. Cambia",
+      "more": "Altre azioni",
+      "moveToList": "Sposta in un altro elenco…",
+      "makeSubtask": "Rendi sottoattività di…",
+      "copyLink": "Copia link",
+      "linkCopied": "Link copiato",
+      "copyFailed": "Impossibile copiare il link",
+      "confirmDelete": "Eliminare «{title}»? Non si può annullare.",
+      "openGithub": "Apri #{number} su GitHub",
+      "editTitle": "Fai clic per cambiare il titolo",
+      "subtaskOf": "Sottoattività di {title}",
+      "edit": "Modifica",
+      "done": "Fatto",
+      "noNotes": "Nessuna nota",
+      "addNotes": "Aggiungi note…",
+      "properties": "Proprietà",
+      "add": "Aggiungi",
+      "dueDate": "Scadenza",
+      "priorityIs": "Priorità: {level}. Cambia",
+      "dueIs": "Scade {date}. Cambia",
+      "removeDue": "Rimuovi la scadenza",
+      "moveTitle": "Sposta in un altro elenco",
+      "moveHint": "L’attività lascia questo elenco (e il suo posto come sottoattività).",
+      "searchLists": "Cerca elenchi",
+      "noOtherLists": "Nessun altro elenco modificabile",
+      "parentTitle": "Rendi sottoattività di",
+      "parentHint": "Scegli un’attività di questo elenco, o nessuna.",
+      "searchTasks": "Cerca attività",
+      "newTitle": "Nuova attività in {list}",
+      "column": "Colonna",
+      "newHint": "Assegnatari, etichette e collegamenti si aggiungono dopo aver creato l’attività."
     }
   },
   "chat": {
