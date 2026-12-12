@@ -208,6 +208,7 @@ fn changed_fields_in_order() {
         assignees: vec![],
         labels: vec![],
         milestone: None,
+        links: vec![],
     };
     let b = Snap { order_key: "a1".into(), due: Some("2027-01-02".into()), due_all_day: true, ..a.clone() };
     assert_eq!(changed_fields(&a, &b, None, None), ["due", "position"]);
@@ -250,4 +251,27 @@ async fn labels_and_milestone_changes_by_name() {
     assert_eq!(got[0].changes, ["milestone", "archived"]);
     assert_eq!(got[0].task.milestone.as_deref(), Some("0.14"));
     assert_eq!(got[0].previous.as_ref().unwrap().milestone.as_deref(), Some("0.15"));
+}
+
+#[tokio::test]
+async fn link_changes_by_card_number() {
+    use crate::tasks::links::{self, LinkInput};
+    let (_tmp, pool) = pool();
+    let b = Backends { caldav: None, google: None };
+    let list = on(&pool, store::ensure_default_list).await;
+    let first = crate::tasks::create_with(&b, &pool, USER, list, &title("Fix login")).await.unwrap();
+    let second = crate::tasks::create_with(&b, &pool, USER, list, &title("Ship it")).await.unwrap();
+    on(&pool, |c| {
+        add_hook(c, "task.updated");
+        Ok(())
+    })
+    .await;
+
+    // #1 blocks #2: kept on #2 (the card that waits), shown by number.
+    links::set(&b, &pool, USER, &first.id, &[LinkInput { kind: "blocks".into(), card: 2 }]).await.unwrap();
+    let got = on(&pool, take).await;
+    assert_eq!(got.len(), 1, "{got:?}");
+    assert_eq!((got[0].task_id.as_str(), got[0].changes.as_slice()), (second.id.as_str(), ["links"].as_slice()));
+    assert_eq!(got[0].task.links, [links::Stored { kind: "blocked_by".into(), card: Some(1), uid: None }]);
+    assert!(got[0].previous.as_ref().unwrap().links.is_empty());
 }

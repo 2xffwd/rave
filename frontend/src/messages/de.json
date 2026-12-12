@@ -4218,6 +4218,28 @@
       "releaseAgain": "{name} ist schon veröffentlicht: Die Karten kommen hinzu.",
       "releaseDate": "Veröffentlicht am",
       "releaseButton": "{count, plural, one {# Karte} other {# Karten}} archivieren"
+    },
+    "links": {
+      "title": "Verknüpfungen",
+      "blockedByType": "Blockiert durch",
+      "blocksType": "Blockiert",
+      "relatedType": "Verwandt mit",
+      "type": "Art der Verknüpfung",
+      "card": "Kartennummer",
+      "add": "Verknüpfung hinzufügen",
+      "remove": "Verknüpfung zu #{number} entfernen",
+      "openCard": "#{number} öffnen",
+      "cardDone": "#{number} ist erledigt",
+      "notANumber": "Gib eine Kartennummer ein, z. B. #12.",
+      "self": "Eine Karte kann nicht mit sich selbst verknüpft werden.",
+      "noSuchCard": "Auf diesem Board gibt es keine Karte #{number}.",
+      "blocked": "Blockiert",
+      "blockedBy": "Blockiert durch {cards}",
+      "guardTitle": "Diese Karte ist blockiert",
+      "guardDone": "{count, plural, one {Sie wird von einer Karte blockiert, die nicht erledigt ist} other {Sie wird von Karten blockiert, die nicht erledigt sind}}: {cards}. Trotzdem als erledigt markieren?",
+      "guardMove": "{count, plural, one {Sie wird von einer Karte blockiert, die nicht erledigt ist} other {Sie wird von Karten blockiert, die nicht erledigt sind}}: {cards}. Trotzdem nach {column} verschieben?",
+      "doneAnyway": "Als erledigt markieren",
+      "moveAnyway": "Trotzdem verschieben"
     }
   },
   "chat": {

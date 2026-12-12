@@ -15,7 +15,9 @@
 //! - `PATCH  /api/tasks/{id}`                        change the fields given (`null` clears `due`, `parent_id`,
 //!   `reminder_minutes`); `list_id` moves it; `assignees` (Matrix IDs of a
 //!   shared board's members, or "me"; `[]`/`null`: no one) assigns it; `labels` (ids or names) and
-//!   `milestone` (an id or name; `null`: none) as the list's board defines them (`routes::task_marks`)
+//!   `milestone` (an id or name; `null`: none) as the list's board defines them (`routes::task_marks`);
+//!   `links` (`[{type: blocks|blocked_by|related, card: number}]`, all of them; `[]`/`null`: none) to
+//!   other cards of its list (`crate::tasks::links`)
 //! - `DELETE /api/tasks/{id}`
 //! - `GET    /api/tasks/{id}/mail`                   where the mail it was made from is now (`folder`, `uid`)
 //! - `PUT    /api/tasks/{id}/place`                  a card on its list's board: `column` with `after`/`before` (card
@@ -407,6 +409,16 @@ pub struct TaskBody {
     /// Its milestone (an id or name of the board's milestones); `null`: none.
     #[serde(default, deserialize_with = "double_option")]
     pub milestone: Option<Option<String>>,
+    /// Its links to other cards of its list (all of them); `[]` or `null`: none.
+    #[serde(default, deserialize_with = "double_option")]
+    pub links: Option<Option<Vec<crate::tasks::links::LinkInput>>>,
+}
+
+/// Set the links a body asks for (`crate::tasks::links`).
+async fn set_links(pool: &db::pool::DbPoolManager, session: &SessionState, id: &str, b: &TaskBody) -> Result<Option<store::TaskView>, AppError> {
+    let Some(want) = &b.links else { return Ok(None) };
+    let want = want.clone().unwrap_or_default();
+    crate::tasks::links::set(&tasks::Backends::global(), pool, &session.user_hash, id, &want).await.map(Some).map_err(task_error)
 }
 
 /// Set the labels and milestone a body asks for (`crate::tasks::marks`).
@@ -479,6 +491,9 @@ pub async fn create_task(
     if let Some(t) = set_marks(&pool, &session, &task.id, &b).await? {
         task = t;
     }
+    if let Some(t) = set_links(&pool, &session, &task.id, &b).await? {
+        task = t;
+    }
     Ok((StatusCode::CREATED, Json(task)).into_response())
 }
 
@@ -506,6 +521,9 @@ pub async fn update_task(
         task = tasks::assign(&pool, &session.user_hash, &task.id, who.as_deref().unwrap_or_default()).await.map_err(task_error)?;
     }
     if let Some(t) = set_marks(&pool, &session, &task.id, &b).await? {
+        task = t;
+    }
+    if let Some(t) = set_links(&pool, &session, &task.id, &b).await? {
         task = t;
     }
     Ok(Json(task).into_response())

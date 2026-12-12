@@ -4218,6 +4218,28 @@
       "releaseAgain": "{name} è già rilasciato: le schede vi vengono aggiunte.",
       "releaseDate": "Rilasciato il",
       "releaseButton": "Archivia {count, plural, one {# scheda} other {# schede}}"
+    },
+    "links": {
+      "title": "Collegamenti",
+      "blockedByType": "Bloccata da",
+      "blocksType": "Blocca",
+      "relatedType": "Correlata a",
+      "type": "Tipo di collegamento",
+      "card": "Numero della scheda",
+      "add": "Aggiungi collegamento",
+      "remove": "Rimuovi il collegamento a #{number}",
+      "openCard": "Apri #{number}",
+      "cardDone": "#{number} è completata",
+      "notANumber": "Scrivi un numero di scheda, ad esempio #12.",
+      "self": "Una scheda non può essere collegata a se stessa.",
+      "noSuchCard": "Su questa bacheca non c’è nessuna scheda #{number}.",
+      "blocked": "Bloccata",
+      "blockedBy": "Bloccata da {cards}",
+      "guardTitle": "Questa scheda è bloccata",
+      "guardDone": "{count, plural, one {È bloccata da una scheda non completata} other {È bloccata da schede non completate}}: {cards}. Segnarla comunque come completata?",
+      "guardMove": "{count, plural, one {È bloccata da una scheda non completata} other {È bloccata da schede non completate}}: {cards}. Spostarla comunque in {column}?",
+      "doneAnyway": "Segna come completata",
+      "moveAnyway": "Sposta comunque"
     }
   },
   "chat": {

@@ -4218,6 +4218,28 @@
       "releaseAgain": "{name} is released already: the cards are added to it.",
       "releaseDate": "Released on",
       "releaseButton": "Archive {count, plural, one {# card} other {# cards}}"
+    },
+    "links": {
+      "title": "Links",
+      "blockedByType": "Blocked by",
+      "blocksType": "Blocks",
+      "relatedType": "Related to",
+      "type": "Link type",
+      "card": "Card number",
+      "add": "Add link",
+      "remove": "Remove link to #{number}",
+      "openCard": "Open #{number}",
+      "cardDone": "#{number} is done",
+      "notANumber": "Type a card number, such as #12.",
+      "self": "A card cannot be linked to itself.",
+      "noSuchCard": "There is no card #{number} on this board.",
+      "blocked": "Blocked",
+      "blockedBy": "Blocked by {cards}",
+      "guardTitle": "This card is blocked",
+      "guardDone": "{count, plural, one {It is blocked by a card that is not done} other {It is blocked by cards that are not done}}: {cards}. Mark it done anyway?",
+      "guardMove": "{count, plural, one {It is blocked by a card that is not done} other {It is blocked by cards that are not done}}: {cards}. Move it to {column} anyway?",
+      "doneAnyway": "Mark done",
+      "moveAnyway": "Move anyway"
     }
   },
   "chat": {

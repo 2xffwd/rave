@@ -4218,6 +4218,28 @@
       "releaseAgain": "{name} on jo julkaistu: kortit lisätään siihen.",
       "releaseDate": "Julkaistu",
       "releaseButton": "Arkistoi {count, plural, one {# kortti} other {# korttia}}"
+    },
+    "links": {
+      "title": "Linkit",
+      "blockedByType": "Estäjät",
+      "blocksType": "Estää",
+      "relatedType": "Liittyy korttiin",
+      "type": "Linkin tyyppi",
+      "card": "Kortin numero",
+      "add": "Lisää linkki",
+      "remove": "Poista linkki korttiin #{number}",
+      "openCard": "Avaa #{number}",
+      "cardDone": "#{number} on valmis",
+      "notANumber": "Kirjoita kortin numero, esimerkiksi #12.",
+      "self": "Korttia ei voi linkittää itseensä.",
+      "noSuchCard": "Taululla ei ole korttia #{number}.",
+      "blocked": "Estetty",
+      "blockedBy": "Estäjät: {cards}",
+      "guardTitle": "Kortti on estetty",
+      "guardDone": "{count, plural, one {Sen estää kortti, joka ei ole valmis} other {Sen estävät kortit, jotka eivät ole valmiita}}: {cards}. Merkitäänkö se silti valmiiksi?",
+      "guardMove": "{count, plural, one {Sen estää kortti, joka ei ole valmis} other {Sen estävät kortit, jotka eivät ole valmiita}}: {cards}. Siirretäänkö se silti sarakkeeseen {column}?",
+      "doneAnyway": "Merkitse valmiiksi",
+      "moveAnyway": "Siirrä silti"
     }
   },
   "chat": {

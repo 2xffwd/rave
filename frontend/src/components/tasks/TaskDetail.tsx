@@ -11,6 +11,7 @@ import { useTranslations } from "@/lib/i18n";
 import type { Task, TaskList, TaskPatch } from "@/types/task";
 import { AssigneeField } from "./Assignees";
 import { CardComments } from "./CardComments";
+import { CardLinksField, useBlockedGuard } from "./CardLinks";
 import { CardMarksField, CardRefLinks } from "./CardMarks";
 import { NotesEditor } from "./NotesEditor";
 import { ALL_DAY_REMINDERS, PRIORITY_VALUES, TIMED_REMINDERS, dueTime, priorityLevel } from "./taskUtils";
@@ -104,6 +105,7 @@ export function TaskDetail({
   const tc = useTranslations("common");
   const update = useUpdateTask();
   const remove = useDeleteTask();
+  const blockedGuard = useBlockedGuard();
   const start = useMemo(() => formOf(task), [task]);
   const [form, setForm] = useState<Form>(start);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -168,7 +170,12 @@ export function TaskDetail({
             type="checkbox"
             checked={task.completed}
             disabled={readOnly}
-            onChange={(e) => update.mutate({ id: task.id, patch: { completed: e.target.checked } })}
+            onChange={async (e) => {
+              const done = e.target.checked;
+              // A card blocked by one that is not done: asked first.
+              if (done && !(await blockedGuard(task))) return;
+              update.mutate({ id: task.id, patch: { completed: done } });
+            }}
           />
           {task.completed ? t("completed") : t("markDoneShort")}
         </label>
@@ -220,6 +227,7 @@ export function TaskDetail({
         )}
         <AssigneeField task={task} list={list} readOnly={readOnly} />
         <CardMarksField task={task} list={list} readOnly={readOnly} />
+        <CardLinksField task={task} siblings={siblings} readOnly={readOnly} onOpen={onOpenTask} />
         {features.reminders && form.date && (
           <div className="space-y-1">
             <Label htmlFor="task-reminder">{t("reminder")}</Label>

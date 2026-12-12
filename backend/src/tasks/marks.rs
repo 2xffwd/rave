@@ -482,24 +482,29 @@ pub fn fill_numbers(conn: &Connection, list_id: i64) -> Result<(), String> {
 }
 
 /// A list kept from a shared board: its cards' labels become their
-/// categories (a list of Rave's own keeps labels so), and cards without a
-/// number get one.
+/// categories (a list of Rave's own keeps labels so), their links to other
+/// cards RELATED-TO lines naming those tasks' UIDs (`super::links`), and
+/// cards without a number get one.
 pub fn keep_from_board(conn: &Connection, list_id: i64) -> Result<(), String> {
     let marks = of_list(conn, list_id)?;
-    let rows: Vec<(String, String)> = {
-        let mut st = conn.prepare("SELECT id, labels FROM tasks WHERE list_id = ?1 AND labels != '[]'").map_err(sql)?;
-        st.query_map([list_id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(sql)?.collect::<Result<_, _>>().map_err(sql)?
+    let graph = super::links::Graph::load(conn, list_id)?;
+    let rows: Vec<(String, String, String)> = {
+        let mut st = conn.prepare("SELECT id, labels, links FROM tasks WHERE list_id = ?1 AND (labels != '[]' OR links != '[]')").map_err(sql)?;
+        st.query_map([list_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map_err(sql)?.collect::<Result<_, _>>().map_err(sql)?
     };
     let zone = vtodo::zone_or_utc(crate::db::calendar::saved_time_zone(conn).as_deref());
-    for (id, labels) in rows {
+    for (id, labels, links) in rows {
         let ids: Vec<String> = serde_json::from_str(&labels).unwrap_or_default();
         let Some(s) = store::stored(conn, &id)? else { continue };
-        let cats = vtodo::parse(&s.raw, zone).map(|t| t.categories).unwrap_or_default();
+        let todo = vtodo::parse(&s.raw, zone);
+        let cats = todo.as_ref().map(|t| t.categories.clone()).unwrap_or_default();
         let want = marks.categories_with(&cats, &ids);
-        if want == cats {
+        let had_links = todo.as_ref().map(|t| t.links.clone()).unwrap_or_default();
+        let want_links = if links == "[]" { had_links.clone() } else { super::links::as_uid_links(&graph, &id) };
+        if want == cats && want_links == had_links {
             continue;
         }
-        let patch = vtodo::Patch { categories: Some(want), ..vtodo::Patch::default() };
+        let patch = vtodo::Patch { categories: Some(want), links: Some(want_links), ..vtodo::Patch::default() };
         let Ok(raw) = vtodo::apply(&s.raw, &patch, chrono::Utc::now()) else { continue };
         let Some(todo) = vtodo::parse(&raw, zone) else { continue };
         let (key, archived): (String, i64) = conn.query_row("SELECT order_key, archived FROM tasks WHERE id = ?1", [&id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(sql)?;
