@@ -25,7 +25,7 @@ name: rave
 
 services:
   rave:
-    image: ghcr.io/henrikekblad/rave:0.13.1
+    image: ghcr.io/henrikekblad/rave:0.14.0
     container_name: rave
     restart: unless-stopped
     depends_on:
@@ -449,7 +449,7 @@ x-casaos:
   repo: https://github.com/henrikekblad/rave
   docs: https://rave.sensnology.se/docs/casaos
   support: https://github.com/henrikekblad/rave/issues
-  version: "0.13.1"
-  update_at: "2026-12-10"
+  version: "0.14.0"
+  update_at: "2026-12-12"
   release_notes:
     en_US: First version in the App Store.

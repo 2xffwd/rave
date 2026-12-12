@@ -6,6 +6,8 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+## [0.14.0] – 2026-12-12
+
 ### Added
 
 - **Chat: delivery and read ticks on your messages.** Outgoing messages show sending, one tick
@@ -58,6 +60,15 @@ version may change configuration or behaviour. Details of each change are in
 - **An address book switched off and on lost its chat contact links.** Its contacts came back as new contacts, so people in chats linked to them showed their network names again. They now come back as the same contacts, also when Google's contacts are switched off and on, or a card removed at its server comes back.
 - **Pictures from Google Messages (MMS) did not show or download.** The bridge first sends a placeholder and edits it into the picture when the phone has it; Rave now serves the picture from the edit.
 - **Google Messages showed up as three networks** (*Gmessages-sms*, *Gmessages-rcs* and *Google Messages*) in the chat filters and badges; they are one network again.
+
+### Known issues
+
+- **Encrypted Messenger chats don't come through** with the pinned mautrix-meta (v0.2611.0): Meta
+  changed how encrypted-chat devices register in early December. Other Messenger chats work. The
+  bridge release with the fix (expected around 16 December) comes in 0.14.1.
+
+Thanks to @Slugger (#33, #40) for their contributions to this release, and to everyone who opened
+issues.
 
 ## [0.13.1] – 2026-12-11
 
