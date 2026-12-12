@@ -286,6 +286,91 @@ pub fn mentions(content: &Value) -> Vec<String> {
 }
 
 // ---------------------------------------------------------------------------
+// Rate limits (live comments and notifications)
+// ---------------------------------------------------------------------------
+
+/// What [`Debounce::admit`] says about an event.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Gate {
+    /// Go now.
+    Now,
+    /// Go once after this many ms (for every event until then).
+    Later(i64),
+    /// One is already waiting.
+    Skip,
+}
+
+/// Keys kept by [`Debounce`] and [`Cooldown`] before old ones are dropped.
+const MAX_KEYS: usize = 4_096;
+
+/// At most one event per key per `gap_ms`: the first at once, those in the
+/// gap after it as one at its end.
+#[derive(Debug, Default)]
+pub struct Debounce {
+    gap_ms: i64,
+    keys: std::collections::HashMap<String, (i64, bool)>,
+}
+
+impl Debounce {
+    pub fn new(gap_ms: i64) -> Debounce {
+        Debounce { gap_ms, keys: Default::default() }
+    }
+
+    pub fn admit(&mut self, key: &str, now: i64) -> Gate {
+        if self.keys.len() >= MAX_KEYS {
+            let gap = self.gap_ms;
+            self.keys.retain(|_, (at, waiting)| *waiting || now - *at < gap);
+        }
+        match self.keys.get_mut(key) {
+            Some((at, waiting)) if now - *at < self.gap_ms => {
+                if *waiting {
+                    Gate::Skip
+                } else {
+                    *waiting = true;
+                    Gate::Later(*at + self.gap_ms - now)
+                }
+            }
+            _ => {
+                self.keys.insert(key.to_string(), (now, false));
+                Gate::Now
+            }
+        }
+    }
+
+    /// The event waiting ([`Gate::Later`]) went.
+    pub fn fired(&mut self, key: &str, now: i64) {
+        self.keys.insert(key.to_string(), (now, false));
+    }
+}
+
+/// At most one event per key per `gap_ms`; the rest are dropped.
+#[derive(Debug, Default)]
+pub struct Cooldown {
+    gap_ms: i64,
+    keys: std::collections::HashMap<String, i64>,
+}
+
+impl Cooldown {
+    pub fn new(gap_ms: i64) -> Cooldown {
+        Cooldown { gap_ms, keys: Default::default() }
+    }
+
+    pub fn allow(&mut self, key: &str, now: i64) -> bool {
+        if self.keys.len() >= MAX_KEYS {
+            let gap = self.gap_ms;
+            self.keys.retain(|_, at| now - *at < gap);
+        }
+        match self.keys.get(key) {
+            Some(at) if now - *at < self.gap_ms => false,
+            _ => {
+                self.keys.insert(key.to_string(), now);
+                true
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Notifications
 // ---------------------------------------------------------------------------
 

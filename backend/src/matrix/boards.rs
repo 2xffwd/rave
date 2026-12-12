@@ -140,6 +140,13 @@ fn level(u: UserPowerLevel) -> i64 {
     }
 }
 
+/// A member's power level in a board room (0 when it cannot be read; a
+/// room creator in room version 12: `i64::MAX`).
+pub async fn member_level(room: &Room, who: &str) -> i64 {
+    let (Ok(pl), Ok(uid)) = (room.power_levels().await, matrix_sdk::ruma::OwnedUserId::try_from(who)) else { return 0 };
+    level(pl.for_user(&uid))
+}
+
 /// The room's power levels as the board uses them, and its joined members.
 pub async fn levels(room: &Room) -> Option<(shared::Levels, i64)> {
     let pl = room.power_levels().await.ok()?;
@@ -666,6 +673,9 @@ fn retry_at(e: &matrix_sdk::Error) -> Option<i64> {
     }
 }
 
+/// [`read_state`]'s error when the user is on [`shared::MAX_SHARED_BOARDS`] already.
+pub const OVER_LIMIT: &str = "too many shared boards";
+
 /// Read a board room's whole state into its list (made when missing).
 pub async fn read_state(client: &Client, room: &Room, pool: &db::pool::DbPoolManager, user: &str, account: Account) -> Result<i64, String> {
     let resp = client.send(get_state_events::v3::Request::new(room.room_id().to_owned())).await.map_err(|e| e.to_string())?;
@@ -681,7 +691,7 @@ pub async fn read_state(client: &Client, room: &Room, pool: &db::pool::DbPoolMan
     };
     let now = now_ms();
     db::pool::with_user_db(pool, user, move |c| {
-        let Some(list) = shared::create_list(c, acc, &rid, &own, &name)? else { return Err("too many shared boards".to_string()) };
+        let Some(list) = shared::create_list(c, acc, &rid, &own, &name)? else { return Err(OVER_LIMIT.to_string()) };
         if let Some((l, members)) = levels {
             shared::set_levels(c, list, &l, Some(members))?;
         }

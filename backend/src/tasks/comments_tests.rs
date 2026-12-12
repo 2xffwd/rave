@@ -153,3 +153,44 @@ fn history_tells_who_changed_moved_and_assigned_a_card() {
     let h = history(&content[1..3], false, &[], &b);
     assert_eq!(h.iter().map(|e| e["action"].as_str().unwrap()).collect::<Vec<_>>(), ["assigned"]);
 }
+
+#[test]
+fn root_notices_from_others_are_checked_and_capped() {
+    let conn = open_test_db();
+    let list = board(&conn, 0);
+    conn.execute("UPDATE board_rooms SET card_level = 10 WHERE list_id = ?1", [list]).unwrap();
+    // No such card yet: not taken.
+    assert!(!accept_root(&conn, list, "$r0", CARD, 10, false).unwrap());
+    apply_live(&conn, list, &card_event("$c1", None, json!({"title": "Plan", "thread": "$named"}))).unwrap();
+    // A viewer's notice, and one that is itself in a thread: not taken.
+    assert!(!accept_root(&conn, list, "$r1", CARD, 0, false).unwrap());
+    assert!(!accept_root(&conn, list, "$r2", CARD, 10, true).unwrap());
+    // A member's: the first two besides the named one are kept, no more.
+    assert!(accept_root(&conn, list, "$r3", CARD, 10, false).unwrap());
+    assert!(accept_root(&conn, list, "$r4", CARD, 50, false).unwrap());
+    for i in 0..20 {
+        assert!(!accept_root(&conn, list, &format!("$spam{i}"), CARD, 10, false).unwrap());
+    }
+    assert_eq!(roots(&conn, list, CARD).unwrap(), ["$named", "$r3", "$r4"]);
+    let rows: i64 = conn.query_row("SELECT COUNT(*) FROM board_threads WHERE list_id = ?1", [list], |r| r.get(0)).unwrap();
+    assert_eq!(rows, MAX_EXTRA_ROOTS as i64, "pruned");
+    assert_eq!(card_of_root(&conn, list, "$spam3").unwrap(), None, "its comments go nowhere");
+}
+
+#[test]
+fn comment_refetches_are_debounced_and_pushes_cooled_down() {
+    let mut d = Debounce::new(2_000);
+    assert_eq!(d.admit("u:1", 0), Gate::Now);
+    assert_eq!(d.admit("u:1", 500), Gate::Later(1_500));
+    assert_eq!(d.admit("u:1", 600), Gate::Skip);
+    assert_eq!(d.admit("u:2", 600), Gate::Now, "per key");
+    d.fired("u:1", 2_000);
+    assert_eq!(d.admit("u:1", 2_100), Gate::Later(1_900));
+    assert_eq!(d.admit("u:3", 10_000), Gate::Now);
+
+    let mut c = Cooldown::new(60_000);
+    assert!(c.allow("b:bob", 0));
+    assert!(!c.allow("b:bob", 30_000));
+    assert!(c.allow("b:carol", 30_000), "per sender");
+    assert!(c.allow("b:bob", 60_000));
+}

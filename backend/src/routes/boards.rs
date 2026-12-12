@@ -79,6 +79,16 @@ fn db_err(e: String) -> AppError {
     AppError::InternalError(format!("Database error: {e}"))
 }
 
+/// A board's state not read into a new list: over the board limit (another
+/// board joined meanwhile) is the limit's refusal, not a server error.
+fn state_error(e: String) -> AppError {
+    if e == boards::OVER_LIMIT {
+        refused(StatusCode::FORBIDDEN, LIMIT, "You are on as many shared boards as Rave allows")
+    } else {
+        AppError::InternalError(e)
+    }
+}
+
 fn failed(e: impl std::fmt::Display) -> AppError {
     refused(StatusCode::BAD_GATEWAY, FAILED, &format!("The chat server refused this: {e}"))
 }
@@ -153,7 +163,7 @@ pub async fn create(
     }
     let board = shared::initial_board(&name, layout.as_ref());
     let room = boards::create_room(&c.client, &name, board, invite).await.map_err(failed)?;
-    let list = boards::read_state(&c.client, &room, &pool, &user, c.account).await.map_err(AppError::InternalError)?;
+    let list = boards::read_state(&c.client, &room, &pool, &user, c.account).await.map_err(state_error)?;
     boards::wake(&user);
     Ok((StatusCode::CREATED, Json(json!({ "list": list_json(&pool, &user, list).await? }))).into_response())
 }
@@ -338,7 +348,7 @@ pub(super) async fn open_board(pool: &db::pool::DbPoolManager, user: &str, c: &U
         Some(list) => list,
         None => {
             let room = c.client.get_room(room.room_id()).unwrap_or(room);
-            boards::read_state(&c.client, &room, pool, user, c.account).await.map_err(AppError::InternalError)?
+            boards::read_state(&c.client, &room, pool, user, c.account).await.map_err(state_error)?
         }
     };
     // The worker subscribes to the room (and finds any other board joined

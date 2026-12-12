@@ -417,14 +417,35 @@ pub async fn address_join(
     let rid = room_id_of(&c, &id).await?;
     let member = membership(&c, &rid, None).await;
     let mut board = is_board_room(&c, &rid, None, member == Member::Joined).await;
+    // A room the user is not in: its summary may say it is a board, so the
+    // board limit is checked before joining.
+    if !board && member != Member::Joined {
+        if let Ok(p) = c.client.get_room_preview(&id, via.clone()).await {
+            board = p.room_type.as_ref().is_some_and(|t| t.to_string() == shared::ROOM_TYPE);
+        }
+    }
+    if board && member != Member::Joined {
+        let (account, rid2) = (c.account.as_str(), rid.to_string());
+        let (known, count) = db::pool::with_user_db(&pool, &user, move |conn| Ok((shared::list_for_room(conn, account, &rid2)?, shared::count(conn)?)))
+            .await
+            .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?;
+        if over_board_limit(known.is_some(), count) {
+            return Err(refused(StatusCode::FORBIDDEN, super::boards::LIMIT, "You are on as many shared boards as Rave allows"));
+        }
+    }
     let local = c.client.get_room(&rid).filter(|r| r.state() == RoomState::Joined);
     // A board the user is in or invited to joins as a board: a room joined
     // in another client that is still an invite (or unknown) here is joined
     // again; nothing changes on the server, the client records it as joined.
+    let mut joined_now = false;
     let room = match local {
         Some(r) => r,
         None if board && member == Member::Invited => c.client.get_room(&rid).ok_or_else(|| refused(StatusCode::NOT_FOUND, CHAT_ADDRESS_NOT_FOUND, "No chat has this address"))?,
-        None => c.client.join_room_by_id_or_alias(&id, &via).await.map_err(|e| join_error(&e, CHAT_JOIN_FAILED))?,
+        None => {
+            let r = c.client.join_room_by_id_or_alias(&id, &via).await.map_err(|e| join_error(&e, CHAT_JOIN_FAILED))?;
+            joined_now = member != Member::Joined;
+            r
+        }
     };
     // A room joined just now: a board's type is readable once in it.
     if !board && member == Member::Out {
@@ -434,11 +455,36 @@ pub async fn address_join(
     if board {
         // An invite is accepted by open_board, after its limit check.
         let join = room.state() != RoomState::Joined;
-        out["list"] = super::boards::open_board(&pool, &user, &c, room, join).await?;
+        let leave = room.clone();
+        match super::boards::open_board(&pool, &user, &c, room, join).await {
+            Ok(list) => out["list"] = list,
+            Err(e) => {
+                // Over the board limit after all (a board found only once
+                // in it, or another joined meanwhile): out again.
+                if joined_now && matches!(&e, AppError::Status { code, .. } if *code == super::boards::LIMIT) {
+                    if let Err(err) = leave.leave().await {
+                        tracing::info!(error = %err, "Boards: a board room over the limit not left");
+                    }
+                }
+                return Err(e);
+            }
+        }
         out["board"] = json!(true);
-        out["board_joined"] = json!(join);
+        out["board_joined"] = json!(board_joined(member));
     }
     Ok(Json(out).into_response())
+}
+
+/// Whether joining a board by address goes over the board limit: a board
+/// Rave has no list for yet, with `count` boards already.
+pub fn over_board_limit(has_list: bool, count: i64) -> bool {
+    !has_list && count >= shared::MAX_SHARED_BOARDS
+}
+
+/// Whether the user came onto a board by this join (`before`: their
+/// membership before it), so the browser says where it went.
+pub fn board_joined(before: Member) -> bool {
+    before != Member::Joined
 }
 
 // ---------------------------------------------------------------------------
@@ -939,6 +985,16 @@ pub async fn bridge_chat(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn joining_a_board_by_address() {
+        assert!(board_joined(Member::Out), "joined from a link");
+        assert!(board_joined(Member::Invited));
+        assert!(!board_joined(Member::Joined));
+        assert!(over_board_limit(false, shared::MAX_SHARED_BOARDS));
+        assert!(!over_board_limit(true, shared::MAX_SHARED_BOARDS), "one Rave has a list for");
+        assert!(!over_board_limit(false, shared::MAX_SHARED_BOARDS - 1));
+    }
 
     #[test]
     fn what_an_address_offers() {

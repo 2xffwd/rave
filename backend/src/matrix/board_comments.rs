@@ -48,6 +48,16 @@ const NOTIFY_RECENT_MS: i64 = 15 * 60 * 1000;
 /// The longest comment preview in a notification.
 const PREVIEW_CHARS: usize = 120;
 
+/// A card's comments read again by the browser at most this often (a burst
+/// of comments is one read at the end of it).
+const REFETCH_GAP_MS: i64 = 2_000;
+/// A member notifies the user of a board at most this often (in Rave and
+/// by push); the rest of their burst is not told.
+const NOTIFY_GAP_MS: i64 = 60_000;
+
+static REFETCH: std::sync::LazyLock<std::sync::Mutex<comments::Debounce>> = std::sync::LazyLock::new(|| std::sync::Mutex::new(comments::Debounce::new(REFETCH_GAP_MS)));
+static NOTIFIED: std::sync::LazyLock<std::sync::Mutex<comments::Cooldown>> = std::sync::LazyLock::new(|| std::sync::Mutex::new(comments::Cooldown::new(NOTIFY_GAP_MS)));
+
 /// One root made at a time on this server (the check of the homeserver's
 /// card and the send belong together).
 static ROOT_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -310,7 +320,7 @@ pub async fn read_history(c: &UserClient, room: &Room, pool: &db::pool::DbPoolMa
 pub struct Live<'a> {
     pub room: &'a Room,
     pub pool: &'a db::pool::DbPoolManager,
-    pub bus: &'a EventBus,
+    pub bus: &'a std::sync::Arc<EventBus>,
     pub user: &'a str,
     pub list: i64,
 }
@@ -333,6 +343,12 @@ async fn notify(l: &Live<'_>, event: &str, task: &str, title: &str, reason: Reas
     let (list, ev) = (l.list, event.to_string());
     let ok = db::pool::with_user_db(l.pool, l.user, move |conn| Ok(comments::notify_enabled(conn, list)? && comments::first_notice(conn, &ev, now_ms())?)).await;
     if !matches!(ok, Ok(true)) {
+        return;
+    }
+    // One per member per board a minute: a burst is not a burst of pushes.
+    let key = format!("{}:{}:{by}", l.user, l.list);
+    if !NOTIFIED.lock().unwrap_or_else(|e| e.into_inner()).allow(&key, now_ms()) {
+        tracing::debug!(list = l.list, "Boards: a notification held back (the member's last one was a moment ago)");
         return;
     }
     let name = display_name(l.room, by).await;
@@ -394,9 +410,13 @@ pub async fn on_message(l: &Live<'_>, v: &Value, own: bool) {
     let content = &v["content"];
     let Some(event) = v["event_id"].as_str() else { return };
     if let Some(card) = comments::root_card(content) {
+        // Only a member's notice for a card the board has, not one inside a
+        // thread (or any other relation); a card keeps few roots.
+        let in_thread = content.get("m.relates_to").is_some();
+        let sender = v["sender"].as_str().unwrap_or_default();
+        let level = super::boards::member_level(l.room, sender).await;
         let (list, root) = (l.list, event.to_string());
-        let card2 = card.clone();
-        let _ = db::pool::with_user_db(l.pool, l.user, move |conn| comments::note_root(conn, list, &root, &card2)).await;
+        let _ = db::pool::with_user_db(l.pool, l.user, move |conn| comments::accept_root(conn, list, &root, &card, level, in_thread)).await;
         return;
     }
     let Some(root) = comments::thread_of(content) else { return };
@@ -408,7 +428,7 @@ pub async fn on_message(l: &Live<'_>, v: &Value, own: bool) {
     })
     .await;
     let Ok(Some((me, card))) = found else { return };
-    l.bus.publish(l.user, MailEvent::BoardUpdate { list_id: l.list, kind: "comments".into(), cards: vec![card.task_id.clone()], by: None, column: None, title: None, joined: false }).await;
+    refetch_comments(l, &card.task_id).await;
     if own || !recent(v) || content["m.relates_to"]["rel_type"] == "m.replace" {
         return;
     }
@@ -419,6 +439,26 @@ pub async fn on_message(l: &Live<'_>, v: &Value, own: bool) {
         _ => s.body,
     });
     notify(l, event, &card.task_id, &card.title, reason, sender, preview).await;
+}
+
+/// Make the browser read a card's comments again: at once, or (in a burst)
+/// once at the end of [`REFETCH_GAP_MS`].
+async fn refetch_comments(l: &Live<'_>, task: &str) {
+    let key = format!("{}:{task}", l.user);
+    let event = || MailEvent::BoardUpdate { list_id: l.list, kind: "comments".into(), cards: vec![task.to_string()], by: None, column: None, title: None, joined: false };
+    let gate = REFETCH.lock().unwrap_or_else(|e| e.into_inner()).admit(&key, now_ms());
+    match gate {
+        comments::Gate::Now => l.bus.publish(l.user, event()).await,
+        comments::Gate::Later(ms) => {
+            let (bus, user, ev) = (l.bus.clone(), l.user.to_string(), event());
+            tokio::spawn(async move {
+                tokio::time::sleep(std::time::Duration::from_millis(ms.max(0) as u64)).await;
+                REFETCH.lock().unwrap_or_else(|e| e.into_inner()).fired(&key, now_ms());
+                bus.publish(&user, ev).await;
+            });
+        }
+        comments::Gate::Skip => {}
+    }
 }
 
 /// Tries to decrypt a comment that came encrypted (its room key had not
