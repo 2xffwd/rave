@@ -106,6 +106,10 @@ const STALE_INVITE_SWEEP: Duration = Duration::from_secs(60);
 /// The first such check after the client starts (an invite accepted in
 /// another client while Rave was not running).
 const STALE_INVITE_FIRST: Duration = Duration::from_secs(10);
+/// While a board invite is open the check runs this often at first (a board
+/// accepted in another client shows within seconds), then less often the
+/// longer the same invites stay open (see [`stale_invite_wait`]).
+const BOARD_INVITE_SWEEP: Duration = Duration::from_secs(5);
 /// Joining a portal is tried this often before it is left as an invite.
 const MAX_JOIN_ATTEMPTS: u8 = 3;
 /// Starting a stored client at boot is retried this often.
@@ -1042,9 +1046,24 @@ impl MatrixManager {
             let (client, user) = (client.clone(), user.to_string());
             tasks.push(tokio::spawn(async move {
                 tokio::time::sleep(STALE_INVITE_FIRST).await;
+                // Board invites the check last saw, and since when.
+                let mut board_invites: HashSet<OwnedRoomId> = HashSet::new();
+                let mut open_since = Instant::now();
+                let mut checked: Option<Instant> = None;
                 loop {
-                    settle_joined_invites(&client, &user).await;
-                    tokio::time::sleep(STALE_INVITE_SWEEP).await;
+                    // Only the local room list is looked at each tick; the
+                    // homeserver is asked when a check is due.
+                    let now_open: HashSet<OwnedRoomId> = client.invited_rooms().into_iter().filter(boards::is_board).map(|r| r.room_id().to_owned()).collect();
+                    if now_open.iter().any(|r| !board_invites.contains(r)) {
+                        open_since = Instant::now();
+                    }
+                    board_invites = now_open;
+                    let wait = stale_invite_wait(!board_invites.is_empty(), open_since.elapsed());
+                    if checked.is_none_or(|t| t.elapsed() >= wait) {
+                        checked = Some(Instant::now());
+                        settle_joined_invites(&client, &user).await;
+                    }
+                    tokio::time::sleep(BOARD_INVITE_SWEEP).await;
                 }
             }));
         }
@@ -1444,6 +1463,22 @@ async fn settle_joined_invites(client: &Client, user: &str) {
     }
 }
 
+/// How long after the last check of invites joined elsewhere the next is
+/// due: often while a board invite is open (its board should show within
+/// seconds of being accepted in another client), backing off the longer the
+/// same board invites stay open, and seldom with only chat invites.
+fn stale_invite_wait(board_invites: bool, open_for: Duration) -> Duration {
+    if !board_invites {
+        STALE_INVITE_SWEEP
+    } else if open_for < Duration::from_secs(10 * 60) {
+        BOARD_INVITE_SWEEP
+    } else if open_for < Duration::from_secs(3600) {
+        BOARD_INVITE_SWEEP * 3
+    } else {
+        STALE_INVITE_SWEEP / 2
+    }
+}
+
 /// The invited rooms that the homeserver lists as joined.
 fn stale_invites<'a>(invited: impl Iterator<Item = &'a RoomId>, joined: &HashSet<OwnedRoomId>) -> Vec<&'a RoomId> {
     invited.filter(|r| joined.contains(*r)).collect()
@@ -1735,6 +1770,18 @@ mod tests {
         let joined: HashSet<OwnedRoomId> = [a.to_owned(), <&RoomId>::try_from("!c:example.com").unwrap().to_owned()].into();
         assert_eq!(stale_invites([a, b].into_iter(), &joined), vec![a]);
         assert!(stale_invites(std::iter::empty(), &joined).is_empty());
+    }
+
+    #[test]
+    fn board_invites_are_checked_often_then_less() {
+        let min = |m: u64| Duration::from_secs(m * 60);
+        assert_eq!(stale_invite_wait(false, Duration::ZERO), STALE_INVITE_SWEEP);
+        assert_eq!(stale_invite_wait(false, min(600)), STALE_INVITE_SWEEP);
+        assert_eq!(stale_invite_wait(true, Duration::ZERO), BOARD_INVITE_SWEEP);
+        assert_eq!(stale_invite_wait(true, min(9)), BOARD_INVITE_SWEEP);
+        assert_eq!(stale_invite_wait(true, min(10)), Duration::from_secs(15));
+        assert_eq!(stale_invite_wait(true, min(600)), Duration::from_secs(30));
+        assert!(stale_invite_wait(true, min(600)) < STALE_INVITE_SWEEP);
     }
 
     #[test]
