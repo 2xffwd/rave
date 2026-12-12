@@ -91,3 +91,12 @@ tempfile = "3"
 # response may make its read buffer (see vendor/async-imap/RAVE-PATCH.md).
 [patch.crates-io]
 async-imap = { path = "vendor/async-imap" }
+
+# Lighter debug and test builds: line tables keep backtraces readable but cut memory use, disk
+# and link time a lot (the Matrix SDK makes full debug info very large). See
+# docs/development.md, "Building on modest hardware".
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.test]
+debug = "line-tables-only"

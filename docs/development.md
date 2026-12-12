@@ -14,7 +14,7 @@ cd backend && cargo test && cargo clippy -- -D warnings
 
 Rust (Axum, Tokio, async-imap, Lettre, Tantivy, SQLite) behind a Next.js 16 / React 19 frontend;
 one binary serves both. Contributions are welcome: fork, branch, and open a pull request against
-`main`. For anything larger than a fix, a short post in
+`develop` (the next release is built there; `main` holds what is released). For anything larger than a fix, a short post in
 [Discussions](https://github.com/henrikekblad/rave/discussions) (Ideas) first lets us agree on the
 approach before you spend a day on it.
 
@@ -24,6 +24,29 @@ lines. Commit messages say what changed and why, in English.
 
 The Android app lives in [`android/`](../android/README.md) (Kotlin, built with Gradle); its
 server side is described in [android.md](android.md). Translations: [translating.md](translating.md).
+
+## Building on modest hardware
+
+The Rust build is heavy, and the chat code (the cargo feature `matrix`, the Matrix SDK) roughly
+doubles its time and memory. On a 16 GB machine or in a small sandbox:
+
+- **Build without chat when you can.** Plain `cargo build` / `cargo test` leave the Matrix SDK
+  out; you need `--features matrix` only for `backend/src/matrix` and the chat routes. Pull
+  requests are built and tested with chat in CI anyway.
+- **Debug info:** debug and test builds already keep only line tables (`[profile.dev]` in
+  `backend/Cargo.toml`); `CARGO_PROFILE_DEV_DEBUG=0` drops them too.
+- **Fewer parallel jobs:** `CARGO_BUILD_JOBS=4` (or 2) stops the build from swapping, which is
+  what makes the machine unusable.
+- **A faster linker:** with [mold](https://github.com/rui314/mold) installed,
+  `RUSTFLAGS="-C link-arg=-fuse-ld=mold"` (or `lld`) shortens every link.
+- **[sccache](https://github.com/mozilla/sccache)** (`RUSTC_WRAPPER=sccache`) keeps compiled
+  dependencies between fresh sandboxes.
+- **Only the tests you touch:** `cargo test chat::` or `cargo test --features matrix matrix::`
+  instead of the whole suite (over 2,000 tests).
+- **VS Code / rust-analyzer:** copy [`contrib/vscode/settings.json`](../contrib/vscode/settings.json)
+  to `.vscode/settings.json`: no chat features unless you need them, `cargo check` instead of
+  clippy on save, and a target directory of its own so it doesn't rebuild after every terminal
+  build.
 
 ## Release artifacts
 

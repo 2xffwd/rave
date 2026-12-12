@@ -1,0 +1,18 @@
+{
+  // Copy to .vscode/settings.json (which git ignores) to keep rust-analyzer light.
+  // Without the chat code: the Matrix SDK roughly doubles what rust-analyzer builds.
+  // Switch to ["matrix"] while working on backend/src/matrix or the chat routes.
+  "rust-analyzer.cargo.features": [],
+  // `cargo check` on save instead of clippy: much cheaper.
+  "rust-analyzer.check.command": "check",
+  // rust-analyzer builds into its own target directory, so it doesn't fight a terminal build
+  // over the same lock and rebuild everything after it.
+  "rust-analyzer.cargo.targetDir": true,
+  "rust-analyzer.linkedProjects": ["backend/Cargo.toml"],
+  "files.watcherExclude": {
+    "**/target/**": true,
+    "**/node_modules/**": true,
+    "**/.next/**": true,
+    "**/out/**": true
+  }
+}
