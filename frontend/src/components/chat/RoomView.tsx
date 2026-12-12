@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AtSign, Bell, BellOff, ChevronLeft, File, Film, Image as ImageIcon, Loader2, MessageSquareText, Music, X } from "lucide-react";
+import { AtSign, Bell, BellOff, ChevronLeft, Copy, File, Film, Image as ImageIcon, Loader2, MessageSquare, MessageSquareText, Music, UserRound, X } from "lucide-react";
 import { MessageStatus } from "./MessageStatus";
 import { ChatAvatar } from "./ChatAvatar";
 import { ChatMediaView, LinkPreviewCard } from "./ChatMedia";
@@ -10,7 +10,8 @@ import { isSpecial, sameRun } from "@/lib/chatSpecial";
 import { withoutUnfurlFallback } from "@/lib/chatMedia";
 import { dropHandlers, useChatFiles, type PendingFile } from "./ChatFiles";
 import { TypingLine } from "@/components/chat/TypingIndicator";
-import { Composer, type ComposerSend } from "./Composer";
+import { Composer, type ComposerHandle, type ComposerSend } from "./Composer";
+import { ChatProfilePanel, SenderContext, copyMatrixId, type ProfileTarget, type SenderActions } from "./ChatProfilePanel";
 import { toast } from "sonner";
 import { AlertDialog } from "radix-ui";
 import { Button } from "@/components/ui/button";
@@ -38,7 +39,7 @@ import { MentionContext, MessageBody } from "./MessageBody";
 import { NetworkBadge, RoomAvatar } from "./RoomList";
 import { useShownLabel } from "./useShownLabel";
 import { useRoomNotifyMenu } from "./RoomNotifyMenu";
-import { useNavItemMenu } from "@/components/shared/NavBadge";
+import { useNavItemMenu, type NavMenuItem } from "@/components/shared/NavBadge";
 import { ResizeHandle } from "@/components/shared/ResizeHandle";
 import { usePersonLinkItems } from "./ContactLink";
 import { isSnoozed, notifyMark } from "@/lib/chatNotify";
@@ -183,36 +184,60 @@ function MessageInner({ m, room }: { m: ChatMessage; room: string }) {
 }
 
 /**
- * The sender's picture or name as a button that opens the chat with them
- * (as a click on a mention does); plain for the user's own messages.
+ * The sender's picture or name as a button: the picture opens their profile
+ * panel, the name mentions them in the composer; plain for the user's own
+ * messages.
  */
-function SenderLink({ m, children, className }: { m: ChatMessage; children: ReactNode; className?: string }) {
+function SenderLink({ m, part, children, className }: { m: ChatMessage; part: "avatar" | "name"; children: ReactNode; className?: string }) {
   if (m.own) return <>{children}</>;
   return (
-    <SenderButton m={m} className={className}>
+    <SenderButton m={m} part={part} className={className}>
       {children}
     </SenderButton>
   );
 }
 
-/** SenderLink for someone else: a click opens the chat with them, right-click or a long press Link to contact…. */
-function SenderButton({ m, children, className }: { m: ChatMessage; children: ReactNode; className?: string }) {
+/**
+ * SenderLink for someone else. Right-click or a long press: View profile,
+ * Open chat with…, Copy Matrix ID and Link to contact… (with its own items
+ * once linked).
+ */
+function SenderButton({ m, part, children, className }: { m: ChatMessage; part: "avatar" | "name"; children: ReactNode; className?: string }) {
   const t = useTranslations("chat");
   const onOpen = useContext(MentionContext);
+  const sender = useContext(SenderContext);
   const name = m.sender_name || m.sender;
   const person = usePersonLinkItems(m.sender, name);
-  const menu = useNavItemMenu(person.items);
+  const profile = useCallback(() => sender?.openProfile({ userId: m.sender, name, avatar: m.sender_avatar }), [sender, m.sender, m.sender_avatar, name]);
+  const items = useMemo<NavMenuItem[]>(() => {
+    const own: NavMenuItem[] = [];
+    if (sender) own.push({ key: "profile", label: t("viewProfile"), icon: <UserRound className="size-4 shrink-0" aria-hidden />, onSelect: profile });
+    if (onOpen) {
+      own.push({ key: "open-chat", label: t("openChatWith", { name }), icon: <MessageSquare className="size-4 shrink-0" aria-hidden />, onSelect: () => onOpen(m.sender, name) });
+    }
+    own.push({
+      key: "copy-id",
+      label: t("copyMatrixId"),
+      icon: <Copy className="size-4 shrink-0" aria-hidden />,
+      onSelect: () => void copyMatrixId(m.sender, t("matrixIdCopied"), t("copyFailed")),
+    });
+    return [...own, ...person.items];
+  }, [sender, onOpen, profile, person.items, m.sender, name, t]);
+  const menu = useNavItemMenu(items);
+  const label = part === "avatar" ? t("viewProfileOf", { name }) : t("mentionPerson", { name });
   return (
     <>
       <button
         type="button"
         className={cn("shrink-0 cursor-pointer rounded-full text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", className)}
-        aria-label={onOpen ? t("openChatWith", { name }) : name}
-        data-testid="chat-sender"
+        aria-label={label}
+        title={label}
+        data-testid={part === "avatar" ? "chat-sender-avatar-button" : "chat-sender"}
         {...menu.triggerProps}
         onClick={() => {
           if (menu.consumeLongPress()) return;
-          onOpen?.(m.sender, name);
+          if (part === "avatar") profile();
+          else sender?.mention(m.sender, name);
         }}
       >
         {children}
@@ -236,7 +261,7 @@ function Bubble({ m, room, group, showSender, below }: { m: ChatMessage; room: s
     // messages ("He he") onto two lines.
     <div className={cn("flex w-full min-w-0 flex-col", m.own ? "items-end" : "items-start", withAvatar && "flex-1")}>
       {withAvatar && showSender && (
-        <SenderLink m={m} className="rounded-sm">
+        <SenderLink m={m} part="name" className="rounded-sm">
           <span className="mb-0.5 block px-1 text-xs font-medium text-muted-foreground">{name}</span>
         </SenderLink>
       )}
@@ -262,7 +287,7 @@ function Bubble({ m, room, group, showSender, below }: { m: ChatMessage; room: s
   return (
     <div className="flex items-start gap-2" data-testid="chat-message" data-own={m.own}>
       {showSender ? (
-        <SenderLink m={m}>
+        <SenderLink m={m} part="avatar">
           <ChatAvatar avatar={m.sender_avatar} name={name} seed={m.sender} className="mt-0.5 size-7 text-xs" testId="chat-sender-avatar" />
         </SenderLink>
       ) : (
@@ -279,7 +304,7 @@ function CompactRow({ m, room, header, below }: { m: ChatMessage; room: string; 
   return (
     <div className={cn("flex gap-2.5", header && "mt-2")} data-testid="chat-message" data-own={m.own}>
       {header ? (
-        <SenderLink m={m} className="self-start">
+        <SenderLink m={m} part="avatar" className="self-start">
           <ChatAvatar avatar={m.sender_avatar} name={name} seed={m.sender} className="mt-0.5 size-8 text-xs" testId="chat-sender-avatar" />
         </SenderLink>
       ) : (
@@ -288,7 +313,7 @@ function CompactRow({ m, room, header, below }: { m: ChatMessage; room: string; 
       <div className="min-w-0 flex-1 text-sm">
         {header && (
           <div className="mb-0.5 flex items-baseline gap-2" data-testid="chat-run-header">
-            <SenderLink m={m} className="min-w-0 truncate rounded-sm">
+            <SenderLink m={m} part="name" className="min-w-0 truncate rounded-sm">
               <span className="font-bold">{name}</span>
             </SenderLink>
             <span className="shrink-0 text-xs text-muted-foreground">{formatTime(new Date(m.ts))}{m.own && m.delivery_status && <MessageStatus status={m.delivery_status} />}</span>
@@ -523,6 +548,7 @@ function ThreadPanel({
   actions,
   actionsFor,
   onActions,
+  hidden = false,
 }: {
   room: ChatRoom;
   root: ChatMessage;
@@ -538,10 +564,19 @@ function ThreadPanel({
   actions: Actions;
   actionsFor: string | null;
   onActions: (id: string | null) => void;
+  /** Kept (with what is typed) but not shown: a profile is open in its place. */
+  hidden?: boolean;
 }) {
   const t = useTranslations("chat");
   const mobile = useIsMobile();
   const [alsoInRoom, setAlsoInRoom] = useState(false);
+  // A sender's name clicked in the thread mentions them in the thread's composer.
+  const composer = useRef<ComposerHandle>(null);
+  const parent = useContext(SenderContext);
+  const senders = useMemo<SenderActions | null>(
+    () => parent && { ...parent, mention: (userId: string, name: string) => composer.current?.insertMention(userId, name) },
+    [parent],
+  );
   const [staged, setStaged] = useState<File[]>([]);
   const scroller = useRef<HTMLDivElement>(null);
   const latest = replies.length > 0 ? replies[replies.length - 1].event_id : null;
@@ -560,14 +595,16 @@ function ThreadPanel({
 
   const list = [root, ...replies];
   return (
-    <>
-      {!mobile && <ResizeHandle reverse getSize={getWidth} setSize={resize} />}
+    <SenderContext.Provider value={senders}>
+      {!mobile && !hidden && <ResizeHandle reverse getSize={getWidth} setSize={resize} />}
       <aside
         aria-label={t("thread")}
         data-testid="chat-thread"
+        hidden={hidden}
         className={cn(
           "flex min-h-0 flex-col bg-background",
           mobile ? "absolute inset-0 z-20" : "shrink-0 border-l border-border",
+          hidden && "hidden",
         )}
         style={mobile ? undefined : { width: shownWidth }}
       >
@@ -608,6 +645,7 @@ function ThreadPanel({
           </div>
         </div>
         <Composer
+          ref={composer}
           room={room}
           placeholder={t("threadPlaceholder")}
           testId="chat-thread-composer"
@@ -623,7 +661,7 @@ function ThreadPanel({
           onVoice={(clip) => onVoice(clip, target())}
         />
       </aside>
-    </>
+    </SenderContext.Provider>
   );
 }
 
@@ -743,6 +781,19 @@ export function RoomView({ room, onBack }: { room: ChatRoom; onBack?: () => void
   const [threadRoot, setThreadRoot] = useState<string | null>(null);
   const [actionsFor, setActionsFor] = useState<string | null>(null);
   const [shareText, setShareText] = useState<string | null>(null);
+  // The person whose profile is open beside the room (in place of the thread, which stays as it was).
+  const [profile, setProfile] = useState<ProfileTarget | null>(null);
+  const composer = useRef<ComposerHandle>(null);
+  const senders = useMemo<SenderActions>(
+    () => ({
+      openProfile: (p) => {
+        setActionsFor(null);
+        setProfile(p);
+      },
+      mention: (userId, name) => composer.current?.insertMention(userId, name),
+    }),
+    [],
+  );
   const nextKey = useRef(0);
   const scroller = useRef<HTMLDivElement>(null);
   const edges = useRef<{ first: string | null; last: string | null; height: number; top: number } | null>(null);
@@ -875,6 +926,7 @@ export function RoomView({ room, onBack }: { room: ChatRoom; onBack?: () => void
   const openThread = (m: ChatMessage) => {
     setActionsFor(null);
     setReplyTo(null);
+    setProfile(null);
     setThreadRoot(m.event_id);
   };
   const startReply = (m: ChatMessage) => {
@@ -1007,6 +1059,7 @@ export function RoomView({ room, onBack }: { room: ChatRoom; onBack?: () => void
 
         <TypingLine room={room.id} />
         <Composer
+          ref={composer}
           room={room}
           placeholder={t("composerPlaceholder")}
           staged={staged}
@@ -1049,6 +1102,17 @@ export function RoomView({ room, onBack }: { room: ChatRoom; onBack?: () => void
           actions={actions}
           actionsFor={actionsFor}
           onActions={setActionsFor}
+          hidden={!!profile}
+        />
+      )}
+      {profile && (
+        <ChatProfilePanel
+          key={profile.userId}
+          room={room.id}
+          target={profile}
+          onClose={() => setProfile(null)}
+          onOpenChat={onMention}
+          onMention={senders.mention}
         />
       )}
       {actions.dialogs}
@@ -1056,8 +1120,10 @@ export function RoomView({ room, onBack }: { room: ChatRoom; onBack?: () => void
   );
   return (
     <MentionContext.Provider value={onMention}>
-      {view}
-      {directDialog}
+      <SenderContext.Provider value={senders}>
+        {view}
+        {directDialog}
+      </SenderContext.Provider>
     </MentionContext.Provider>
   );
 }

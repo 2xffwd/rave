@@ -4542,6 +4542,27 @@
       "filename": "Bestanden op naam",
       "date": "Berichten na of voor een dag (JJJJ-MM-DD)",
       "negate": "Laat weg wat een filter vindt"
-    }
+    },
+    "profileOf": "Profiel van {name}",
+    "profile": "Profiel",
+    "closeProfile": "Profiel sluiten",
+    "profileYou": "Dit ben jij",
+    "profileBot": "Bot van een bridge",
+    "profileInvited": "Uitgenodigd",
+    "profileLeft": "Niet meer in deze chat",
+    "sendMessage": "Bericht sturen",
+    "mentionAction": "Vermelden",
+    "matrixId": "Matrix-ID",
+    "copyMatrixId": "Matrix-ID kopiëren",
+    "matrixIdCopied": "Matrix-ID gekopieerd",
+    "profileNetwork": "Netwerk",
+    "profileBridgedBy": "Via de bridge {bridge}",
+    "profileOnNetwork": "Op {network}",
+    "profileLoadFailed": "Kan het profiel niet laden",
+    "profileContact": "Contact",
+    "profileChangeContact": "Ander contact kiezen…",
+    "viewProfile": "Profiel bekijken",
+    "viewProfileOf": "Profiel van {name} bekijken",
+    "mentionPerson": "{name} vermelden"
   }
 }

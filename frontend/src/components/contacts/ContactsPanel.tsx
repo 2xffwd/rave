@@ -106,6 +106,14 @@ export function ContactsPanel() {
   const totalCount = indexed.length;
   // A person's other contacts lead to the contact it is shown as.
   const byId = useMemo(() => new Map(indexed.flatMap((r) => personMembers(r.contact).map((m) => [m.id, r.contact] as const))), [indexed]);
+  // A contact asked for from elsewhere (a chat profile's linked contact): selected once it is loaded.
+  const focusId = useUiStore((s) => s.contactFocusId);
+  const focused = focusId ? byId.get(focusId) : undefined;
+  useEffect(() => {
+    if (!focused) return;
+    setSelectedContact(focused);
+    useUiStore.getState().setContactFocus(null);
+  }, [focused]);
   // What the chips count: the starred, each source (Rave's own under "rave",
   // each book under its id) and each chat network.
   const counts = useMemo(() => {

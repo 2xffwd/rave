@@ -4542,6 +4542,27 @@
       "filename": "Dateien nach Name",
       "date": "Nachrichten nach oder vor einem Tag (JJJJ-MM-TT)",
       "negate": "Schließt aus, was ein Filter trifft"
-    }
+    },
+    "profileOf": "Profil von {name}",
+    "profile": "Profil",
+    "closeProfile": "Profil schließen",
+    "profileYou": "Das bist du",
+    "profileBot": "Bot einer Bridge",
+    "profileInvited": "Eingeladen",
+    "profileLeft": "Nicht mehr in diesem Chat",
+    "sendMessage": "Nachricht senden",
+    "mentionAction": "Erwähnen",
+    "matrixId": "Matrix-ID",
+    "copyMatrixId": "Matrix-ID kopieren",
+    "matrixIdCopied": "Matrix-ID kopiert",
+    "profileNetwork": "Netzwerk",
+    "profileBridgedBy": "Über die Bridge {bridge}",
+    "profileOnNetwork": "Auf {network}",
+    "profileLoadFailed": "Profil konnte nicht geladen werden",
+    "profileContact": "Kontakt",
+    "profileChangeContact": "Kontakt ändern…",
+    "viewProfile": "Profil anzeigen",
+    "viewProfileOf": "Profil von {name} anzeigen",
+    "mentionPerson": "{name} erwähnen"
   }
 }

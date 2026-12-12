@@ -442,16 +442,33 @@ describe("RoomView", () => {
     expect(useUiStore.getState().chatRoomId).toBe(dmRoom);
   });
 
-  it("opens the chat with the sender from their picture or name", async () => {
+  it("opens the sender's profile from their picture: the Matrix ID to copy, the network, Send message", async () => {
     const { useUiStore } = await import("@/stores/useUiStore");
+    const writeText = vi.fn(async () => {});
+    Object.assign(navigator, { clipboard: { writeText } });
     const dmRoom = "!bo:chat.example.com";
+    const bo = "@whatsapp_bo:chat.example.com";
     const fetchMock = stubChatServer({
       [`GET /chat/rooms/${enc}/timeline?back=50`]: () =>
         json(200, {
-          messages: [msg(1, { sender: "@whatsapp_bo:chat.example.com", sender_name: "Bo", own: false, body: "Hi" })],
+          messages: [msg(1, { sender: bo, sender_name: "Bo", own: false, body: "Hi" })],
           utd: 0,
           prev_available: false,
         }),
+      [`GET /chat/rooms/${enc}/members/${encodeURIComponent(bo)}`]: () =>
+        json(200, {
+          user_id: bo,
+          name: "Bo Example",
+          avatar: null,
+          own: false,
+          bot: false,
+          membership: "join",
+          network: "whatsapp",
+          bridge: { id: "whatsapp", name: "WhatsApp" },
+          identifiers: ["tel:+46700000002"],
+          server: "chat.example.com",
+        }),
+      "GET /chat/links": () => json(200, { links: [] }),
       [`POST /chat/rooms/${enc}/read`]: () => json(200, { status: "ok" }),
       "POST /chat/viewing": () => json(200, { status: "ok" }),
       "GET /chat/rooms": () => json(200, { rooms: [ROOM, { ...ROOM, id: dmRoom, name: "Bo", is_group: false }], invite_list: [] }),
@@ -463,16 +480,51 @@ describe("RoomView", () => {
         <RoomView room={ROOM} />
       </QueryClientProvider>,
     );
-    const directCalls = () => callsTo(fetchMock, "POST", "/chat/direct");
-    await screen.findAllByRole("button", { name: "Open chat with Bo" });
-    await waitFor(() => {
-      if (directCalls().length === 0) fireEvent.click(screen.getAllByRole("button", { name: "Open chat with Bo" })[0]);
-      expect(directCalls()).toHaveLength(1);
-    });
+    fireEvent.click(await screen.findByRole("button", { name: "View profile of Bo" }));
+    const panel = await screen.findByTestId("chat-profile");
+    expect(within(panel).getByTestId("chat-profile-id").textContent).toBe(bo);
+    await within(panel).findByText("Bo Example");
+    expect(within(panel).getByText("+46700000002")).toBeTruthy();
+    expect(within(panel).getByTestId("chat-profile-network").textContent).toContain("WhatsApp");
+    // No chat opened just by looking.
+    expect(callsTo(fetchMock, "POST", "/chat/direct")).toHaveLength(0);
+
+    fireEvent.click(within(panel).getByRole("button", { name: "Copy Matrix ID" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(bo));
+
+    fireEvent.click(within(panel).getByTestId("chat-profile-message"));
     await waitFor(() => expect(useUiStore.getState().chatRoomId).toBe(dmRoom));
-    // An existing chat opens without asking.
-    expect(JSON.parse(String((directCalls()[0][1] as RequestInit).body))).toEqual({ user_id: "@whatsapp_bo:chat.example.com", room: ROOM.id, create: false });
-    expect(screen.queryByTestId("chat-direct-confirm")).toBeNull();
+    expect(JSON.parse(String((callsTo(fetchMock, "POST", "/chat/direct")[0][1] as RequestInit).body))).toEqual({ user_id: bo, room: ROOM.id, create: false });
+
+    fireEvent.click(within(panel).getByRole("button", { name: "Close profile" }));
+    expect(screen.queryByTestId("chat-profile")).toBeNull();
+  });
+
+  it("a click on the sender's name mentions them in the composer, at the cursor", async () => {
+    const { fetchMock } = setup([msg(1, {})], [], ROOM, "compact");
+    const field = (await screen.findByLabelText("Write a message")) as HTMLTextAreaElement;
+    fireEvent.change(field, { target: { value: "Hi there" } });
+    field.setSelectionRange(2, 2);
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "Mention Bob" }).length).toBeGreaterThan(0));
+    fireEvent.click(screen.getAllByRole("button", { name: "Mention Bob" })[0]);
+    await waitFor(() => expect(field.value).toBe("Hi @Bob there"));
+    fireEvent.click(screen.getByTestId("chat-send"));
+    await waitFor(() => expect(callsTo(fetchMock, "POST", `/chat/rooms/${enc}/messages`)).toHaveLength(1));
+    const sent = JSON.parse(String((callsTo(fetchMock, "POST", `/chat/rooms/${enc}/messages`)[0][1] as RequestInit).body));
+    expect(sent.mentions).toEqual(["@bob:chat.example.com"]);
+    expect(sent.formatted).toContain('href="https://matrix.to/#/@bob:chat.example.com"');
+  });
+
+  it("a sender's menu copies their Matrix ID", async () => {
+    const writeText = vi.fn(async () => {});
+    Object.assign(navigator, { clipboard: { writeText } });
+    setup([msg(1, {})]);
+    await screen.findByText("message 1");
+    const avatar = await screen.findByRole("button", { name: "View profile of Bob" });
+    fireEvent.contextMenu(avatar, { clientX: 10, clientY: 10 });
+    const menu = await screen.findByRole("menu");
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Copy Matrix ID" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("@bob:chat.example.com"));
   });
 });
 

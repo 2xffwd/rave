@@ -110,6 +110,8 @@
 //!   "queued"}`; see [`super::chat_compose`].
 //! - `GET /rooms/{id}/members` → `{members: [{user_id, name, avatar}]}`
 //!   (for mentions; `avatar` as in `Room`).
+//! - `GET /rooms/{id}/members/{user}` → one person's profile (name, picture,
+//!   network, bridge identifiers); see [`super::chat_profile`].
 //! - `GET /avatar?account=main|external&mxc=mxc://…&size=48|96` → a square
 //!   thumbnail (PNG/JPEG/WebP/GIF only) of an avatar, fetched by that
 //!   account's client; see [`super::chat_media::avatar`].

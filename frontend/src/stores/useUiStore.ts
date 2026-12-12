@@ -155,6 +155,8 @@ export interface UiState {
   chatRoomId: string | null;
   /** A message of the open room to show (a link to it, a saved message), until the room has shown it. */
   chatFocusEventId: string | null;
+  /** A contact to show in Contacts (from a chat profile's linked contact), until Contacts has selected it. */
+  contactFocusId: string | null;
   /** Chat view: what is typed in the chat list's search field (also filled by "Show all in chat" in mail search). */
   chatSearchQuery: string;
   /** The "Make task" dialog for this message (null: closed). */
@@ -229,6 +231,7 @@ export interface UiState {
   setTaskSelection: (listId: number | null, taskId: string | null) => void;
   setChatRoom: (roomId: string | null) => void;
   setChatFocus: (eventId: string | null) => void;
+  setContactFocus: (id: string | null) => void;
   setChatSearchQuery: (query: string) => void;
   setMakeTaskFor: (target: MakeTaskTarget | null) => void;
   toggleBulkSelect: (uid: MessageSelectionKey) => void;
@@ -410,6 +413,8 @@ export const useUiStore: UseBoundStore<StoreApi<UiState>> = create<UiState>((set
   setChatRoom: (roomId) => set({ chatRoomId: roomId }),
   chatFocusEventId: null,
   setChatFocus: (eventId) => set({ chatFocusEventId: eventId }),
+  contactFocusId: null,
+  setContactFocus: (id) => set({ contactFocusId: id }),
   chatSearchQuery: "",
   setChatSearchQuery: (query) => set({ chatSearchQuery: query }),
   setMakeTaskFor: (target) => set({ makeTaskFor: target }),

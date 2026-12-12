@@ -4542,6 +4542,27 @@
       "filename": "Archivos por nombre",
       "date": "Mensajes después o antes de un día (AAAA-MM-DD)",
       "negate": "Excluye lo que encuentra un filtro"
-    }
+    },
+    "profileOf": "Perfil de {name}",
+    "profile": "Perfil",
+    "closeProfile": "Cerrar perfil",
+    "profileYou": "Eres tú",
+    "profileBot": "Bot de un puente",
+    "profileInvited": "Invitado",
+    "profileLeft": "Ya no está en este chat",
+    "sendMessage": "Enviar mensaje",
+    "mentionAction": "Mencionar",
+    "matrixId": "ID de Matrix",
+    "copyMatrixId": "Copiar ID de Matrix",
+    "matrixIdCopied": "ID de Matrix copiado",
+    "profileNetwork": "Red",
+    "profileBridgedBy": "A través del puente {bridge}",
+    "profileOnNetwork": "En {network}",
+    "profileLoadFailed": "No se pudo cargar el perfil",
+    "profileContact": "Contacto",
+    "profileChangeContact": "Cambiar contacto…",
+    "viewProfile": "Ver perfil",
+    "viewProfileOf": "Ver perfil de {name}",
+    "mentionPerson": "Mencionar a {name}"
   }
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import dynamic from "next/dynamic";
 import {
   AtSign,
@@ -64,6 +64,11 @@ export interface ComposerSend {
   files: File[];
 }
 
+/** What a room can ask of its composer. */
+export interface ComposerHandle {
+  /** Put a mention of the person at the cursor (as one picked from the @ list) and focus the field. */
+  insertMention: (userId: string, name: string) => void;
+}
 
 const clock = (ms: number) => {
   const s = Math.floor(ms / 1000);
@@ -426,6 +431,7 @@ export function Composer({
   edit: editMode,
   onEditLast,
   testId = "chat-composer",
+  ref,
 }: {
   room: ChatRoom;
   placeholder: string;
@@ -448,6 +454,7 @@ export function Composer({
   /** Up arrow in the empty field: edit the user's last message (true: it will be). */
   onEditLast?: () => boolean;
   testId?: string;
+  ref?: Ref<ComposerHandle>;
 }) {
   const t = useTranslations("chat");
   // The public demo refuses uploads (pictures, files, voice): the buttons stay, locked.
@@ -543,6 +550,23 @@ export function Composer({
     const at = typing.start + token.length;
     edit({ text: next, start: at, end: at });
   };
+
+  // A click on a sender's name: their mention where the cursor was, with a space before it when needed.
+  useImperativeHandle(ref, () => ({
+    insertMention: (userId: string, name: string) => {
+      const el = area.current;
+      const start = el?.selectionStart ?? text.length;
+      const end = el?.selectionEnd ?? text.length;
+      const before = text.slice(0, start);
+      const label = name || userId;
+      const after = text.slice(end);
+      const token = `${before !== "" && !/\s$/.test(before) ? " " : ""}@${label}${/^\s/.test(after) ? "" : " "}`;
+      setMentions((list) => (list.some((x) => x.userId === userId) ? list : [...list, { userId, name: label }]));
+      // After the space that follows it (the one typed, or the one already there).
+      const at = start + token.length + (/^\s/.test(after) ? 1 : 0);
+      edit({ text: before + token + after, start: at, end: at });
+    },
+  }));
 
   const format = (kind: FormatKind) => {
     const el = area.current;

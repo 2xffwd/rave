@@ -15,12 +15,20 @@ version may change configuration or behaviour. Details of each change are in
   boards, including changes by other members of a board (`by` names who: `me`, their Matrix ID,
   or `sync` for another app's change in a synced list). Each event has the list, the task's title,
   column, assignees, labels, milestone and due date, which fields changed and what they were,
-  and a link that opens the task in Rave; the notes only if you tick that for the hook. Changes made close together come
-  as one event per task. Loading a list or board for the first time and *Share…* send nothing, and
-  storms are summed up: more than 20 events at once, or over 60 a minute for a hook, come as one
-  `task.many_changed`. Signed, queued and retried like the mail and chat events. See
-  [webhooks](docs/webhooks.md#task-events), with Home Assistant examples (V126).
+  and a link that opens the task in Rave; the notes only if you tick that for the hook. Changes
+  made close together come as one event per task. Loading a list or board for the first time and
+  *Share…* send nothing, and storms are summed up: more than 20 events at once, or over 60 a
+  minute for a hook, come as one `task.many_changed`. Signed, queued and retried like the mail and
+  chat events. See [webhooks](docs/webhooks.md#task-events), with Home Assistant examples (V126).
 - **Pick the trash folder of an other account whose server marks none.** Rave only moves mail at the source to the account's trash folder, and a server that marks no folder `\Trash` got no cleanup, no deletions passed on and no imported mail removed there. For such an account the card now offers *Choose trash folder*: its folders are listed with the likely ones first (*Trash*, *INBOX.Trash*, *Deleted Items*, *Papierkorb*, *Corbeille*, *Papperskorgen*…), and the folder picked, after a confirmation that mail will be moved there, is used by all three. It is checked at every run: once gone, nothing is moved and the card says so until another one is picked. A folder the server marks itself always wins, and pointing the account at another server or login forgets the choice (V127). Mail at the source is still never expunged outright. See [other accounts](docs/other-accounts.md#the-trash-folder-at-the-source).
+- **Chat: people's profiles, and mentions from a name.** A click on a sender's picture opens
+  their profile beside the chat (over it on a phone), as in Element: picture, name, their Matrix
+  ID with a copy button, the network and, for someone on a bridged network, their phone number or
+  handle when the bridge gives it; the linked contact (open its card, link, change or unlink); and
+  *Send message* and *Mention*. A click on a sender's name puts an @-mention of them in the
+  composer at the cursor. The sender's menu (right-click or press and hold) adds *View profile*
+  and *Copy Matrix ID*. For the main and your own Matrix account. See
+  [chat](docs/chat.md#what-you-can-do).
 
 ### Fixed
 

@@ -4542,6 +4542,27 @@
       "filename": "Filer efter namn",
       "date": "Meddelanden efter eller före en dag (ÅÅÅÅ-MM-DD)",
       "negate": "Utesluter det ett filter träffar"
-    }
+    },
+    "profileOf": "Profil för {name}",
+    "profile": "Profil",
+    "closeProfile": "Stäng profilen",
+    "profileYou": "Det här är du",
+    "profileBot": "En bryggas bot",
+    "profileInvited": "Inbjuden",
+    "profileLeft": "Inte längre med i chatten",
+    "sendMessage": "Skicka meddelande",
+    "mentionAction": "Nämn",
+    "matrixId": "Matrix-ID",
+    "copyMatrixId": "Kopiera Matrix-ID",
+    "matrixIdCopied": "Matrix-ID kopierat",
+    "profileNetwork": "Nätverk",
+    "profileBridgedBy": "Via bryggan {bridge}",
+    "profileOnNetwork": "På {network}",
+    "profileLoadFailed": "Kunde inte läsa in profilen",
+    "profileContact": "Kontakt",
+    "profileChangeContact": "Byt kontakt…",
+    "viewProfile": "Visa profil",
+    "viewProfileOf": "Visa profil för {name}",
+    "mentionPerson": "Nämn {name}"
   }
 }

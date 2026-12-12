@@ -147,6 +147,23 @@ The ☰ above the chat list (the **+** beside *Chat* on a wide screen) has two e
 
 Keyboard shortcuts for these are in [Keyboard shortcuts](keyboard-shortcuts.md#chat).
 
+**People in a chat**
+
+- **A sender's picture** opens their **profile** beside the chat (over it on a phone), as in
+  Element: picture, name, their **Matrix ID** with a copy button, the network they are on (for a
+  Matrix user also their server), and for someone on a bridged network what the bridge says they
+  are there, such as their phone number, when it says so (bridges that put it in the person's
+  profile, or for this server's bridges the network's contact list). It also shows the linked
+  contact (a click opens its card in Contacts, with **Send mail**, **Change contact…** and
+  **Unlink contact**), or **Link to contact…**; and **Send message** (the chat with them, as a
+  click on a mention: an existing one opens, else Rave asks before starting one) and **Mention**.
+  A thread panel that was open stays as it was behind the profile. Esc or ✕ closes it; drag its
+  left edge to make it wider or narrower (it shares the thread panel's width).
+- **A sender's name** puts an @-mention of them into the composer where the cursor is (in the
+  thread's composer for a name in a thread), as picking them after **@** does.
+- **Right-click or press and hold** a sender's picture or name: **View profile**, **Open chat
+  with…**, **Copy Matrix ID**, and **Link to contact…** (below).
+
 **Typing**: "Anna is typing…" shows above the composer, and *typing…* in the chat list, while
 someone in the chat is writing, on the networks whose bridge passes it on (WhatsApp, Signal and
 Telegram among them) and on Matrix. The others see the same when you type; Settings → Chat →
@@ -374,7 +391,7 @@ bot commands, the chat-bubble button next to an account (*Open bridge chat*) ope
   line; answer it on the phone). People who set no name show as their number, or as your own
   Rave contact with that number.
 - **Link to contact…**: right-click a chat with one person (or press and hold it), or a sender's
-  name or picture in a group, and pick one of your contacts, or type a name to make a new one.
+  name or picture in a group (or use their profile), and pick one of your contacts, or type a name to make a new one.
   Rave then shows that contact's name for the person everywhere in chat: the list, the messages,
   notifications, mentions and search. It is your own link, so it works for anyone (a WhatsApp
   contact with a hidden number, Signal, Telegram, Slack, Matrix) and nobody's own name can take

@@ -4542,6 +4542,27 @@
       "filename": "Files by name",
       "date": "Messages after or before a day (YYYY-MM-DD)",
       "negate": "Leave out what a filter matches"
-    }
+    },
+    "profileOf": "Profile of {name}",
+    "profile": "Profile",
+    "closeProfile": "Close profile",
+    "profileYou": "This is you",
+    "profileBot": "A bridge's bot",
+    "profileInvited": "Invited",
+    "profileLeft": "No longer in this chat",
+    "sendMessage": "Send message",
+    "mentionAction": "Mention",
+    "matrixId": "Matrix ID",
+    "copyMatrixId": "Copy Matrix ID",
+    "matrixIdCopied": "Matrix ID copied",
+    "profileNetwork": "Network",
+    "profileBridgedBy": "Bridged by {bridge}",
+    "profileOnNetwork": "On {network}",
+    "profileLoadFailed": "Could not load the profile",
+    "profileContact": "Contact",
+    "profileChangeContact": "Change contact…",
+    "viewProfile": "View profile",
+    "viewProfileOf": "View profile of {name}",
+    "mentionPerson": "Mention {name}"
   }
 }
