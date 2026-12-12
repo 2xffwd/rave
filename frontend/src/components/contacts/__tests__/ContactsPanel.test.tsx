@@ -80,6 +80,7 @@ vi.mock("@/lib/api", () => ({
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 
 import { ContactsPanel } from "../ContactsPanel";
+import { useUiStore } from "@/stores/useUiStore";
 import { ContactMasonry } from "../ContactMasonry";
 
 function wrapper({ children }: { children: ReactNode }) {
@@ -131,6 +132,7 @@ beforeEach(() => {
   localStorage.clear();
   state.mobile = false;
   deleteMutate.mockClear();
+  useUiStore.setState({ contactId: null, sharedContacts: null });
 });
 
 /** The names in the list, in its order. */

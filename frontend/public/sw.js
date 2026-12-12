@@ -134,7 +134,7 @@ function shareText(value) {
 }
 
 // Some apps share a file without a type (or as octet-stream): its name decides.
-const SHARE_EXTENSIONS = /\.(pdf|zip|docx?|xlsx?|pptx?|od[tsp]|rtf|txt|csv|eml|ics|vcf)$/i;
+const SHARE_EXTENSIONS = /\.(pdf|zip|docx?|xlsx?|pptx?|od[tsp]|rtf|txt|csv|eml|ics|vcf|vcard)$/i;
 
 function shareTypeAllowed(type, name) {
   return SHARE_TYPES.some((re) => re.test((type || "").toLowerCase())) || SHARE_EXTENSIONS.test(name || "");

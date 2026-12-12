@@ -113,8 +113,7 @@ export function ChatProfilePanel({
 
   const openContact = () => {
     if (!contact) return;
-    useUiStore.getState().setContactFocus(contact.contact_id);
-    useUiStore.getState().setViewMode("contacts");
+    useUiStore.getState().setContact(contact.contact_id, true);
   };
   const mailContact = () => {
     if (!contact?.email) return;

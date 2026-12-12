@@ -7,6 +7,7 @@ import type { AnimationMode } from "@/lib/motion/config";
 import { isPhoneLayout } from "@/lib/layout";
 import { QUICK_FILTERS, type QuickFilter } from "@/lib/quickFilters";
 import { DEFAULT_SHORTCUT_PRESET, type ShortcutPresetId } from "@/lib/shortcuts/presets";
+import type { SharedContacts } from "@/lib/vcardShare";
 
 const STORAGE_KEY = "rav-ui-settings";
 
@@ -155,8 +156,10 @@ export interface UiState {
   chatRoomId: string | null;
   /** A message of the open room to show (a link to it, a saved message), until the room has shown it. */
   chatFocusEventId: string | null;
-  /** A contact to show in Contacts (from a chat profile's linked contact), until Contacts has selected it. */
-  contactFocusId: string | null;
+  /** Contacts view: the open contact (mirrored in the URL, so Back returns to the list). */
+  contactId: string | null;
+  /** Contacts shared to Rave (a vCard from the share sheet), waiting for Contacts to offer them. */
+  sharedContacts: SharedContacts | null;
   /** A board invite (its room) to show under Tasks (from the chat list's hint), until Tasks has shown it. */
   boardInviteFocus: string | null;
   /** Chat view: what is typed in the chat list's search field (also filled by "Show all in chat" in mail search). */
@@ -240,7 +243,9 @@ export interface UiState {
   setChatRoom: (roomId: string | null) => void;
   setChatFocus: (eventId: string | null) => void;
   setBoardInviteFocus: (room: string | null) => void;
-  setContactFocus: (id: string | null) => void;
+  /** Open a contact (null: the list); `show` also goes to the Contacts view. */
+  setContact: (id: string | null, show?: boolean) => void;
+  setSharedContacts: (shared: SharedContacts | null) => void;
   setChatSearchQuery: (query: string) => void;
   setMakeTaskFor: (target: MakeTaskTarget | null) => void;
   toggleBulkSelect: (uid: MessageSelectionKey) => void;
@@ -427,8 +432,10 @@ export const useUiStore: UseBoundStore<StoreApi<UiState>> = create<UiState>((set
   setChatFocus: (eventId) => set({ chatFocusEventId: eventId }),
   boardInviteFocus: null,
   setBoardInviteFocus: (room) => set({ boardInviteFocus: room }),
-  contactFocusId: null,
-  setContactFocus: (id) => set({ contactFocusId: id }),
+  contactId: null,
+  setContact: (id, show = false) => set(show ? { contactId: id, viewMode: "contacts" } : { contactId: id }),
+  sharedContacts: null,
+  setSharedContacts: (shared) => set({ sharedContacts: shared }),
   chatSearchQuery: "",
   setChatSearchQuery: (query) => set({ chatSearchQuery: query }),
   setMakeTaskFor: (target) => set({ makeTaskFor: target }),

@@ -5,7 +5,7 @@
  *   #/mail/<folder>[/<uid>][?year=<year>][&source=<account id|direct>][&filter=unread,flagged,attachments][&q=<search>]
  *   #/tag/<tagId>[/<uid>][?q=<search>]
  *   #/settings/<tab>
- *   #/contacts
+ *   #/contacts[/<contactId>]
  *   #/calendar
  *   #/tasks[/<listId>[/<taskId>]]
  *   #/chat[/<roomId>[/<eventId>]]   (the event is shown once, not kept in the URL)
@@ -40,6 +40,8 @@ export interface UrlView {
   taskId: string | null;
   /** Chat view: the open room. */
   chatRoomId: string | null;
+  /** Contacts view: the open contact. */
+  contactId: string | null;
   /** Chat view: a message of the room a link points to (read from the URL only). */
   chatEventId?: string | null;
 }
@@ -57,6 +59,7 @@ export const DEFAULT_VIEW: UrlView = {
   taskListId: null,
   taskId: null,
   chatRoomId: null,
+  contactId: null,
 };
 
 export function viewToHash(v: UrlView): string {
@@ -64,7 +67,7 @@ export function viewToHash(v: UrlView): string {
     case "settings":
       return v.settingsTab ? `#/settings/${encodeURIComponent(v.settingsTab)}` : "#/settings";
     case "contacts":
-      return "#/contacts";
+      return v.contactId ? `#/contacts/${encodeURIComponent(v.contactId)}` : "#/contacts";
     case "calendar":
       return "#/calendar";
     case "chat":
@@ -112,7 +115,7 @@ export function hashToView(hash: string): UrlView | null {
       // Tabs that moved (#/settings/display) open where they went.
       return { ...DEFAULT_VIEW, viewMode: "settings", settingsTab: normalizeSettingsTab(decoded[1]) };
     case "contacts":
-      return { ...DEFAULT_VIEW, viewMode: "contacts" };
+      return { ...DEFAULT_VIEW, viewMode: "contacts", contactId: decoded[1] || null };
     case "calendar":
       return { ...DEFAULT_VIEW, viewMode: "calendar" };
     case "chat":
