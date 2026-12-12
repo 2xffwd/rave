@@ -20,7 +20,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
 use super::board::{Board, Held};
-use super::store::{read_assignees, sql, write_tx};
+use super::store::{read_assignees, sql};
 
 /// Who is changing tasks on this thread.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -364,12 +364,17 @@ pub fn changed_fields(a: &Snap, b: &Snap, col_a: Option<&ColumnRef>, col_b: Opti
 }
 
 /// Take every noted change (they are removed) and compare: one
-/// [`TaskChange`] per task that really changed.
+/// [`TaskChange`] per task that really changed. Inside the caller's
+/// transaction when one is open (the changes go only when what is made of
+/// them is stored too), else in one of its own.
 pub fn take(conn: &Connection) -> Result<Vec<TaskChange>, String> {
     if !has_changes(conn) {
         return Ok(Vec::new());
     }
-    let tx = write_tx(conn)?;
+    crate::db::write_atomic(conn, take_in)
+}
+
+fn take_in(tx: &Connection) -> Result<Vec<TaskChange>, String> {
     let rows: Vec<(String, i64, Option<String>, String, i64)> = {
         let mut st = tx.prepare("SELECT task_id, list_id, before, by, last_at FROM task_hook_changes ORDER BY first_at, task_id").map_err(sql)?;
         st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))).map_err(sql)?.collect::<Result<_, _>>().map_err(sql)?
@@ -445,7 +450,6 @@ pub fn take(conn: &Connection) -> Result<Vec<TaskChange>, String> {
         };
         out.push(change);
     }
-    tx.commit().map_err(sql)?;
     Ok(out)
 }
 

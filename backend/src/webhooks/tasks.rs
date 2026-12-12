@@ -10,7 +10,7 @@
 //! (`reason: rate`). The first load of a list or board and sharing a list
 //! give no events at all (`tasks::hooks::Actor::Quiet`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -330,49 +330,12 @@ impl Webhooks {
         let this = Arc::clone(self);
         let owner = user.to_string();
         let res = db::pool::with_user_db(&self.pool, user, move |c| {
-            let changes = crate::tasks::hooks::take(c)?;
-            let hooks: Vec<db::webhooks::Hook> = db::webhooks::list(c)?.into_iter().filter(|h| h.enabled && TASK_EVENTS.iter().any(|e| h.has_event(e))).collect();
-            let at = now();
-            // One event id per change, the same for every hook that gets it.
-            let ids: Vec<String> = changes.iter().map(|_| new_event_id()).collect();
-            let mut queued = 0usize;
-            for h in &hooks {
-                let opts = HookOptions::parse(&h.options);
-                let batch: Vec<(&'static str, &TaskChange)> = changes.iter().filter_map(|ch| event_for(&h.events, ch).map(|e| (e, ch))).collect();
-                let outs = {
-                    let mut windows = this.task_windows.lock().unwrap();
-                    let w = windows.entry((owner.clone(), h.id.clone())).or_insert_with(|| Window { start: at, ..Window::default() });
-                    plan(w, at, batch)
-                };
-                for o in outs {
-                    let (event_id, event, body) = match o {
-                        Out::One(event, ch) => {
-                            let i = changes.iter().position(|x| std::ptr::eq(x, ch)).unwrap_or(0);
-                            (ids[i].clone(), event, task_payload(&ids[i], at, &login, &h.id, event, ch, &opts))
-                        }
-                        Out::Many(s, reason) => {
-                            let id = new_event_id();
-                            let body = summary_payload(&id, at, &login, &h.id, &s, reason, &opts);
-                            (id, EVENT_TASK_MANY, body)
-                        }
-                    };
-                    let body = body.to_string();
-                    let dedupe = format!("task:{event_id}");
-                    let delivery = new_event_id();
-                    let e = db::webhooks::NewEvent {
-                        hook_id: &h.id,
-                        event_id: &event_id,
-                        delivery_id: &delivery,
-                        event_type: event,
-                        dedupe_key: &dedupe,
-                        body: body.as_bytes(),
-                        now: at,
-                    };
-                    if db::webhooks::enqueue(c, &e)? {
-                        queued += 1;
-                    }
-                }
-            }
+            // Taking the changes and queueing their deliveries commit together:
+            // a failed enqueue leaves the changes to be taken again. The hooks'
+            // windows move on only once it has.
+            let mut staged: HashMap<(String, String), Window> = HashMap::new();
+            let queued = db::write_atomic(c, |c| drain_in(c, &this, &owner, &login, &mut staged))?;
+            this.task_windows.lock().unwrap().extend(staged);
             Ok(queued)
         })
         .await;
@@ -385,6 +348,58 @@ impl Webhooks {
             Err(e) => tracing::warn!(error = %e, "Webhooks: could not queue task events"),
         }
     }
+}
+
+/// A user's noted task changes taken and queued for their hooks, in the
+/// caller's transaction; the hooks' windows as they become go to `staged`.
+fn drain_in(c: &rusqlite::Connection, this: &Webhooks, owner: &str, login: &str, staged: &mut HashMap<(String, String), Window>) -> Result<usize, String> {
+    let changes = crate::tasks::hooks::take(c)?;
+    let hooks: Vec<db::webhooks::Hook> = db::webhooks::list(c)?.into_iter().filter(|h| h.enabled && TASK_EVENTS.iter().any(|e| h.has_event(e))).collect();
+    let at = now();
+    // One event id per change, the same for every hook that gets it.
+    let ids: Vec<String> = changes.iter().map(|_| new_event_id()).collect();
+    let mut queued = 0usize;
+    for h in &hooks {
+        let opts = HookOptions::parse(&h.options);
+        let batch: Vec<(&'static str, &TaskChange)> = changes.iter().filter_map(|ch| event_for(&h.events, ch).map(|e| (e, ch))).collect();
+        let outs = {
+            let key = (owner.to_string(), h.id.clone());
+            let w = match staged.entry(key.clone()) {
+                std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
+                std::collections::hash_map::Entry::Vacant(e) => e.insert(this.task_windows.lock().unwrap().get(&key).cloned().unwrap_or(Window { start: at, ..Window::default() })),
+            };
+            plan(w, at, batch)
+        };
+        for o in outs {
+            let (event_id, event, body) = match o {
+                Out::One(event, ch) => {
+                    let i = changes.iter().position(|x| std::ptr::eq(x, ch)).unwrap_or(0);
+                    (ids[i].clone(), event, task_payload(&ids[i], at, &login, &h.id, event, ch, &opts))
+                }
+                Out::Many(s, reason) => {
+                    let id = new_event_id();
+                    let body = summary_payload(&id, at, &login, &h.id, &s, reason, &opts);
+                    (id, EVENT_TASK_MANY, body)
+                }
+            };
+            let body = body.to_string();
+            let dedupe = format!("task:{event_id}");
+            let delivery = new_event_id();
+            let e = db::webhooks::NewEvent {
+                hook_id: &h.id,
+                event_id: &event_id,
+                delivery_id: &delivery,
+                event_type: event,
+                dedupe_key: &dedupe,
+                body: body.as_bytes(),
+                now: at,
+            };
+            if db::webhooks::enqueue(c, &e)? {
+                queued += 1;
+            }
+        }
+    }
+    Ok(queued)
 }
 
 #[cfg(test)]
