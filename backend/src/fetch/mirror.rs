@@ -25,11 +25,14 @@
 //!   message is moved, never more: the one fetched (same folder, UID and
 //!   UIDVALIDITY as the ledger row) when it is there, else the only match;
 //!   with several matches and none of them that one, all stay ("ambiguous").
-//! - How: moved to the source's `\Trash` folder (UID MOVE, or COPY + UID
-//!   EXPUNGE with UIDPLUS; see `RemoteSession::move_to`), never expunged
-//!   outright. An account without a `\Trash` folder, or a server with
-//!   neither MOVE nor UIDPLUS, gets nothing mirrored: the reason is noted on
-//!   the account (`mirror_blocked`, shown in Settings) and the deletions wait.
+//! - How: moved to the source's `\Trash` folder, else the folder the user
+//!   picked as its trash (`cleanup::trash_for`, checked to still be there at
+//!   each run; UID MOVE, or COPY + UID EXPUNGE with UIDPLUS; see
+//!   `RemoteSession::move_to`), never expunged outright. An account without
+//!   a trash folder (none marked, none picked, or the picked one gone), or a
+//!   server with neither MOVE nor UIDPLUS, gets nothing mirrored: the reason
+//!   is noted on the account (`mirror_blocked`, shown in Settings) and the
+//!   deletions wait.
 //! - When: after each fetch run of the account (the 5-minute poll, IDLE news,
 //!   *Fetch now*), at most `MAX_PER_RUN` messages, the rest next time. A
 //!   failure waits 5 minutes, doubling to 6 hours; the fetch itself goes on.
@@ -42,7 +45,7 @@ use std::collections::HashSet;
 
 use serde::Serialize;
 
-use super::cleanup::cleanup_folders;
+use super::cleanup::trash_for;
 use super::matching::{local_copies, same_message};
 use super::remote::{can_move, RemoteSession};
 use super::{codes, now, FetchError, FetchService};
@@ -86,9 +89,10 @@ pub struct MirrorItem {
 pub struct MirrorPlan {
     /// The account's level: "off", "deleted" or "trash".
     pub level: String,
-    /// Where the messages go (the source's `\Trash` folder).
+    /// Where the messages go (the source's `\Trash` folder, or the one picked).
     pub trash: Option<String>,
-    /// Why nothing goes (`mirror::blocked`: no trash folder, no safe move);
+    /// Why nothing goes (`mirror::blocked`: no trash folder, the picked one
+    /// gone, no safe move);
     /// the deletions wait until it is cleared.
     pub blocked: Option<&'static str>,
     /// To go because they were deleted for good here.
@@ -162,18 +166,20 @@ pub async fn plan(svc: &FetchService, user_hash: &str, account: &FetchAccount, s
     }
 
     let folders = session.list_folders().await?;
-    let (_, trash) = cleanup_folders(&folders);
     // Only ever to a trash folder, and only by a move that touches no other
     // message: else nothing is looked at, and nothing is settled.
-    if trash.is_none() {
-        p.blocked = Some(blocked::NO_TRASH);
-        return Ok(p);
-    }
+    let trash = match trash_for(&folders, account.trash_folder.as_deref()) {
+        Ok(t) => t,
+        Err(why) => {
+            p.blocked = Some(why);
+            return Ok(p);
+        }
+    };
     if !can_move(session).await? {
         p.blocked = Some(blocked::NO_MOVE);
         return Ok(p);
     }
-    p.trash = trash;
+    p.trash = Some(trash);
     let listed = |name: &str| folders.iter().any(|f| f.name == name && !f.has("\\Noselect"));
     let all = folders.iter().find(|f| f.has("\\All") && !f.has("\\Noselect")).map(|f| f.name.clone());
     // All Mail first (every label goes), then where each was fetched from.

@@ -6798,6 +6798,41 @@
         }
 
         #[tokio::test]
+        async fn the_trash_folder_is_picked_only_when_the_server_marks_none() {
+            let s = setup(true);
+            let (_, created) = call_json(s.app.clone(), "POST", "/api/fetch-accounts", auth(&s), NEW).await;
+            let id = created["id"].as_i64().unwrap();
+            assert_eq!(created["trash_folder"], serde_json::Value::Null);
+            s.remote.folder("Gel&APY-scht", &[]);
+            s.remote.folder("Projects", &[]);
+
+            let (status, c) = call_json(s.app.clone(), "GET", &format!("/api/fetch-accounts/{id}/trash-folders"), auth(&s), "").await;
+            assert_eq!(status, StatusCode::OK, "{c}");
+            assert_eq!(c["marked"], "[Gmail]/Trash");
+            let (status, body) = call_json(s.app.clone(), "PUT", &format!("/api/fetch-accounts/{id}/trash-folder"), auth(&s), r#"{"folder":"Projects"}"#).await;
+            assert_eq!((status, &body["error"]["code"]), (StatusCode::BAD_REQUEST, &serde_json::json!("FETCH_TRASH_NOT_PICKABLE")));
+
+            s.remote.state.lock().unwrap().folders.remove("[Gmail]/Trash");
+            let (_, c) = call_json(s.app.clone(), "GET", &format!("/api/fetch-accounts/{id}/trash-folders"), auth(&s), "").await;
+            assert_eq!(c["marked"], serde_json::Value::Null);
+            let names: Vec<(&str, bool)> = c["folders"].as_array().unwrap().iter().map(|f| (f["name"].as_str().unwrap(), f["likely"].as_bool().unwrap())).collect();
+            assert_eq!(names, vec![("Gel&APY-scht", true), ("Projects", false)], "likely ones first; INBOX, All Mail, Sent, Spam never");
+            let (status, body) = call_json(s.app.clone(), "PUT", &format!("/api/fetch-accounts/{id}/trash-folder"), auth(&s), r#"{"folder":"INBOX"}"#).await;
+            assert_eq!((status, &body["error"]["code"]), (StatusCode::BAD_REQUEST, &serde_json::json!("FETCH_TRASH_NOT_PICKABLE")));
+            let (status, body) = call_json(s.app.clone(), "PUT", &format!("/api/fetch-accounts/{id}/trash-folder"), auth(&s), r#"{"folder":"Gel&APY-scht"}"#).await;
+            assert_eq!((status, &body["trash_folder"]), (StatusCode::OK, &serde_json::json!("Gel&APY-scht")));
+            let (_, list) = call_json(s.app.clone(), "GET", "/api/fetch-accounts", auth(&s), "").await;
+            assert_eq!(list["accounts"][0]["trash_folder"], "Gel&APY-scht");
+            let (_, plan) = call_json(s.app.clone(), "POST", &format!("/api/fetch-accounts/{id}/cleanup"), auth(&s), r#"{"days":7}"#).await;
+            assert_eq!(plan["trash"], "Gel&APY-scht");
+
+            let (status, body) = call_json(s.app.clone(), "PUT", &format!("/api/fetch-accounts/{id}/trash-folder"), auth(&s), r#"{"folder":null}"#).await;
+            assert_eq!((status, &body["trash_folder"]), (StatusCode::OK, &serde_json::Value::Null));
+            let (_, plan) = call_json(s.app.clone(), "POST", &format!("/api/fetch-accounts/{id}/cleanup"), auth(&s), r#"{"days":7}"#).await;
+            assert_eq!(plan["blocked"], "no_trash");
+        }
+
+        #[tokio::test]
         async fn a_wrong_password_or_plain_imap_is_refused_with_a_code() {
             let s = setup(true);
             let wrong = NEW.replace("secret", "nope");

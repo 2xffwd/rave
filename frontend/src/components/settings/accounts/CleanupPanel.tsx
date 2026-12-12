@@ -4,12 +4,17 @@ import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { useCleanup, type CleanupPlan, type FetchAccount, type MirrorPlan } from "@/hooks/useFetchAccounts";
+import { needsTrash, useCleanup, type CleanupPlan, type FetchAccount, type MirrorPlan, type MoveBlocked } from "@/hooks/useFetchAccounts";
 import { errorMessage } from "@/lib/apiErrors";
 import { useTranslations } from "@/lib/i18n";
 import { confirmDialog } from "@/components/shared/ConfirmDialog";
+import { TrashFolderPicker } from "./TrashFolder";
 
 export const SUGGESTED_DAYS = 7;
+
+function blockedKey(blocked: MoveBlocked) {
+  return blocked === "no_move" ? "blockedNoMove" : blocked === "trash_missing" ? "blockedTrashMissing" : "blockedNoTrash";
+}
 
 /**
  * Preview / run of a cleanup at the source, and the deletions here that go
@@ -19,7 +24,14 @@ export const SUGGESTED_DAYS = 7;
 export function CleanupPanel({ account }: { account: FetchAccount }) {
   const t = useTranslations("settings.otherAccounts");
   const cleanup = useCleanup();
-  const [plan, setPlan] = useState<CleanupPlan | null>(null);
+  // A plan is for the trash folder picked when it was made: picking another
+  // makes it stale.
+  const [shown, setPlan] = useState<{ plan: CleanupPlan; trash: string | null } | null>(null);
+  const plan = shown && shown.trash === (account.trash_folder ?? null) ? shown.plan : null;
+  // A plan blocked for want of a trash folder offers to pick one, unless the
+  // card does already (`showTrashPicker`).
+  const offerTrash =
+    !account.trash_folder && !needsTrash(account.mirror_blocked) && (needsTrash(plan?.blocked) || needsTrash(plan?.mirror?.blocked));
   const keep = account.cleanup_days ?? SUGGESTED_DAYS;
   const byAge = account.cleanup_days != null;
 
@@ -29,7 +41,7 @@ export function CleanupPanel({ account }: { account: FetchAccount }) {
       { id: account.id, days: keep, execute, mirrorOnly: !byAge },
       {
         onSuccess: (p) => {
-          setPlan(p);
+          setPlan({ plan: p, trash: account.trash_folder ?? null });
           if (execute) toast.success(t("cleanedUp", { count: p.moved }));
         },
         onError: (e) => toast.error(errorMessage(e)),
@@ -53,9 +65,10 @@ export function CleanupPanel({ account }: { account: FetchAccount }) {
       {plan?.mirror && <MirrorSummary plan={plan.mirror} />}
       {plan && byAge && plan.blocked && (
         <p className="text-xs text-amber-700 dark:text-amber-400" data-testid="cleanup-plan" role="status">
-          {t(plan.blocked === "no_move" ? "blockedNoMove" : "blockedNoTrash")}
+          {t(blockedKey(plan.blocked))}
         </p>
       )}
+      {offerTrash && <TrashFolderPicker account={account} />}
       {plan && byAge && !plan.blocked && (
         <div className="space-y-1 text-xs text-muted-foreground" data-testid="cleanup-plan">
           <p>
@@ -106,7 +119,7 @@ function MirrorSummary({ plan }: { plan: MirrorPlan }) {
   if (plan.blocked) {
     return (
       <p className="text-xs text-amber-700 dark:text-amber-400" data-testid="mirror-plan" role="status">
-        {t(plan.blocked === "no_move" ? "mirrorBlockedNoMove" : "mirrorBlockedNoTrash")}
+        {t(plan.blocked === "no_move" ? "mirrorBlockedNoMove" : plan.blocked === "trash_missing" ? "mirrorBlockedTrashMissing" : "mirrorBlockedNoTrash")}
       </p>
     );
   }

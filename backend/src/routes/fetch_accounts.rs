@@ -13,6 +13,10 @@
 //! - `POST /api/fetch-accounts/{id}/cleanup`: preview (`execute: false`) or run a cleanup;
 //!   also the deletions mirrored to the source when the account has that on
 //!   (`mirror_only`: just those)
+//! - `GET /api/fetch-accounts/{id}/trash-folders`: the folders at the source
+//!   that may be picked as its trash (likely ones first), and the one it
+//!   marks `\Trash`; `PUT /api/fetch-accounts/{id}/trash-folder` (`folder`,
+//!   null to forget): pick one, for a server that marks none
 //! - `POST /api/fetch-accounts/{id}/import/estimate`: what importing the
 //!   whole account would take (Gmail only); `GET /api/fetch-accounts/{id}/import`:
 //!   its progress; `POST .../import/start`, `POST .../import/stop`
@@ -90,8 +94,11 @@ pub struct AccountView {
     /// Delete at the source too: "off", "deleted" or "trash" (see `fetch::mirror`).
     pub mirror_deletes: String,
     /// Why deletions are not mirrored: "no_trash" (no trash folder at the
-    /// source) or "no_move" (neither MOVE nor UIDPLUS); `None`: nothing in the way.
+    /// source), "trash_missing" (the picked one is gone) or "no_move"
+    /// (neither MOVE nor UIDPLUS); `None`: nothing in the way.
     pub mirror_blocked: Option<String>,
+    /// The folder at the source picked as its trash (the server marks none).
+    pub trash_folder: Option<String>,
     /// Messages left at the source because they were not delivered here
     /// (refused by the server here, or too large), and the latest reason.
     pub not_delivered: u32,
@@ -139,6 +146,7 @@ pub fn view(a: FetchAccount, fetched_today: u32, not_delivered: (u32, Option<Str
         deliver_folder: a.deliver_folder,
         mirror_deletes: a.mirror_deletes,
         mirror_blocked: a.mirror_blocked,
+        trash_folder: a.trash_folder,
         not_delivered: not_delivered.0,
         last_not_delivered: not_delivered.1,
         import: None,
@@ -922,6 +930,41 @@ pub async fn cleanup(
     let days = (!input.mirror_only).then_some(days);
     let plan = svc.cleanup_now(&session.user_hash, id, days, input.execute).await?;
     Ok(Json(plan).into_response())
+}
+
+/// `GET /api/fetch-accounts/{id}/trash-folders`: lists the folders at the source.
+pub async fn trash_folders(
+    Extension(session): Extension<SessionState>,
+    Extension(fetch): Fetch,
+    Path(id): Path<i64>,
+) -> Result<Response, AppError> {
+    let svc = service(fetch)?;
+    note(&svc, &session);
+    Ok(Json(svc.trash_choices(&session.user_hash, id).await?).into_response())
+}
+
+#[derive(Debug, Deserialize)]
+pub struct TrashFolderInput {
+    /// The folder's IMAP name at the source; null forgets the pick.
+    #[serde(default)]
+    pub folder: Option<String>,
+}
+
+/// `PUT /api/fetch-accounts/{id}/trash-folder`
+pub async fn set_trash_folder(
+    Extension(session): Extension<SessionState>,
+    Extension(fetch): Fetch,
+    Path(id): Path<i64>,
+    Json(input): Json<TrashFolderInput>,
+) -> Result<Response, AppError> {
+    let svc = service(fetch)?;
+    note(&svc, &session);
+    let folder = input.folder.filter(|f| !f.is_empty());
+    if folder.as_ref().is_some_and(|f| f.len() > 1000 || f.chars().any(char::is_control)) {
+        return Err(invalid("folder"));
+    }
+    let picked = svc.pick_trash(&session.user_hash, id, folder).await?;
+    Ok(Json(serde_json::json!({ "trash_folder": picked })).into_response())
 }
 
 /// `GET /api/fetch-accounts/{id}/import/source-cleanup`: the preview (changes nothing).

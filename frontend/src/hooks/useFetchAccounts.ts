@@ -31,8 +31,10 @@ export interface FetchAccount {
   deliver_folder?: string | null;
   /** Delete at the source too: what is deleted here goes to the source's trash on the next run. */
   mirror_deletes?: MirrorLevel;
-  /** Why deletions are not passed on at the source (they wait): no trash folder there, or no safe move. */
+  /** Why deletions are not passed on at the source (they wait): no trash folder there, the picked one gone, or no safe move. */
   mirror_blocked?: MoveBlocked | null;
+  /** The folder at the source (IMAP name) picked as its trash, for a server that marks none; null: none picked. */
+  trash_folder?: string | null;
   /** Left at the source, not delivered here (refused here, or too large), and the latest reason. */
   not_delivered: number;
   last_not_delivered: string | null;
@@ -112,10 +114,17 @@ export type MirrorLevel = "off" | "deleted" | "trash";
 
 /**
  * Why nothing is moved at the source: "no_trash" (no folder marked as its
- * trash; mail there is never deleted outright) or "no_move" (the server
- * offers neither MOVE nor UIDPLUS, so a move could delete other messages).
+ * trash and none picked; mail there is never deleted outright),
+ * "trash_missing" (the folder picked as its trash is gone there) or
+ * "no_move" (the server offers neither MOVE nor UIDPLUS, so a move could
+ * delete other messages).
  */
-export type MoveBlocked = "no_trash" | "no_move";
+export type MoveBlocked = "no_trash" | "trash_missing" | "no_move";
+
+/** Whether nothing is moved for want of a trash folder (one can be picked). */
+export function needsTrash(blocked: MoveBlocked | null | undefined): boolean {
+  return blocked === "no_trash" || blocked === "trash_missing";
+}
 
 /** What the settings form sends. A missing password keeps the stored one. */
 export interface FetchAccountInput {
@@ -367,6 +376,43 @@ export function useCleanup() {
     mutationFn: ({ id, days, execute, mirrorOnly }: { id: number; days: number; execute: boolean; mirrorOnly?: boolean }) =>
       apiPost<CleanupPlan>(`/fetch-accounts/${id}/cleanup`, mirrorOnly ? { days, execute, mirror_only: true } : { days, execute }),
     onSettled: invalidate,
+  });
+}
+
+/** The folders at the source that may be picked as its trash (backend fetch/cleanup.rs `TrashChoices`). */
+export interface TrashChoices {
+  /** The folder the server marks as its trash: that one is used, nothing to pick. */
+  marked: string | null;
+  picked: string | null;
+  /** The picked folder is still at the source. */
+  picked_present: boolean;
+  /** IMAP names; `likely`: the name says it holds deleted mail (listed first). */
+  folders: { name: string; likely: boolean }[];
+}
+
+const TRASH_KEY = "fetch-trash-folders";
+
+/** List the folders at the source (a connection to it) while the picker is open. */
+export function useTrashChoices(id: number, enabled: boolean) {
+  return useQuery({
+    queryKey: [TRASH_KEY, id],
+    queryFn: () => apiGet<TrashChoices>(`/fetch-accounts/${id}/trash-folders`),
+    enabled,
+    staleTime: 0,
+  });
+}
+
+/** Pick the folder at the source mail is moved to as its trash; null forgets the pick. */
+export function usePickTrashFolder() {
+  const invalidate = useInvalidate();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, folder }: { id: number; folder: string | null }) =>
+      apiPut<{ trash_folder: string | null }>(`/fetch-accounts/${id}/trash-folder`, { folder }),
+    onSettled: (_data, _error, { id }) => {
+      invalidate();
+      void qc.invalidateQueries({ queryKey: [TRASH_KEY, id] });
+    },
   });
 }
 

@@ -20,6 +20,7 @@ version may change configuration or behaviour. Details of each change are in
   storms are summed up: more than 20 events at once, or over 60 a minute for a hook, come as one
   `task.many_changed`. Signed, queued and retried like the mail and chat events. See
   [webhooks](docs/webhooks.md#task-events), with Home Assistant examples (V126).
+- **Pick the trash folder of an other account whose server marks none.** Rave only moves mail at the source to the account's trash folder, and a server that marks no folder `\Trash` got no cleanup, no deletions passed on and no imported mail removed there. For such an account the card now offers *Choose trash folder*: its folders are listed with the likely ones first (*Trash*, *INBOX.Trash*, *Deleted Items*, *Papierkorb*, *Corbeille*, *Papperskorgen*…), and the folder picked, after a confirmation that mail will be moved there, is used by all three. It is checked at every run: once gone, nothing is moved and the card says so until another one is picked. A folder the server marks itself always wins, and pointing the account at another server or login forgets the choice (V127). Mail at the source is still never expunged outright. See [other accounts](docs/other-accounts.md#the-trash-folder-at-the-source).
 
 ### Fixed
 

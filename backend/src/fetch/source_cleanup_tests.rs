@@ -461,3 +461,27 @@ async fn an_account_pointed_elsewhere_ends_the_batch_and_moves_nothing() {
     let p = e.preview().await;
     assert_eq!((p.verified, p.removed, p.folders.len()), (0, 0, 0));
 }
+
+/// Without a `\Trash` folder imported mail goes to the folder picked as the
+/// trash; once that is gone, nothing more is moved.
+#[tokio::test]
+async fn a_picked_trash_folder_takes_imported_mail_and_its_loss_stops_the_batch() {
+    let (remote, _) = mailbox();
+    remote.state.lock().unwrap().folders.remove(TRASH);
+    remote.folder("[Gmail]/Bin", &[]);
+    let e = env(remote).await;
+    e.import().await;
+    e.svc.pick_trash(USER, e.id, Some("[Gmail]/Bin".into())).await.unwrap();
+    e.queue(&["Archive"]).await;
+    e.remote.state.lock().unwrap().folders.remove("[Gmail]/Bin");
+    assert!(matches!(e.run().await, Outcome::Failed(err) if err.code == codes::TRASH_MISSING));
+    assert!(e.moves().is_empty());
+    assert!(e.remote.state.lock().unwrap().deletes.is_empty());
+
+    e.remote.folder("[Gmail]/Bin", &[]);
+    e.queue(&["Archive"]).await;
+    assert_eq!(e.run().await, Outcome::Done);
+    assert!(!e.moves().is_empty());
+    assert!(e.moves().iter().all(|(_, _, to)| to == "[Gmail]/Bin"));
+    assert!(e.remote.state.lock().unwrap().deletes.is_empty());
+}
