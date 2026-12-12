@@ -34,6 +34,7 @@ version may change configuration or behaviour. Details of each change are in
   composer at the cursor. The sender's menu (right-click or press and hold) adds *View profile*
   and *Copy Matrix ID*. For the main and your own Matrix account. See
   [chat](docs/chat.md#what-you-can-do).
+- **Chat: typed and pasted @names become mentions.** Sending a message with `@Name` that was not picked from the @ list (typed out, or pasted from elsewhere) now mentions the person when the name fits exactly one member of the chat: a whole display name in any case (the longest first), a unique first name or Matrix ID local part, or a full Matrix ID. The message goes out as if they had been picked (`@Full Name`, a pill and `m.mentions`), so they are notified and bridges pass the mention on; ambiguous names, your own, `@` in mail addresses, code and links stay text. In threads and edits too. See [chat](docs/chat.md).
 
 ### Fixed
 

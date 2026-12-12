@@ -27,7 +27,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { useChatMemberSearch, useChatMembers, type ChatSendText } from "@/hooks/useChat";
+import { useChatMemberSearch, useChatMembers, useResolveMentions, type ChatSendText } from "@/hooks/useChat";
 import { DemoLocked, LOCKED_CLASS, useDemo } from "@/components/shared/DemoLocked";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { isNativeApp } from "@/lib/nativeBridge";
@@ -45,6 +45,7 @@ import {
   type TextEdit,
 } from "@/lib/chatFormat";
 import { foldName, mentionMatches, roomTitle } from "@/lib/chat";
+import { mentionTokens } from "@/lib/autoMention";
 import { formatFileSize } from "@/lib/i18n/format";
 import { useTranslations } from "@/lib/i18n";
 import { useTypingNotice } from "@/hooks/useChatTyping";
@@ -511,7 +512,9 @@ export function Composer({
 
   const typing = mentionAt(text, cursor);
   const mentionOpen = !!typing && focused && mentionDismissed !== typing.start;
-  const members = useChatMembers(room.id, mentionOpen);
+  // Members load as soon as an @ is typed or pasted: a typed name becomes a mention on send.
+  const members = useChatMembers(room.id, mentionOpen || /(^|\s)@[^\s@]/u.test(text));
+  const resolveMentions = useResolveMentions(room.id);
   const query = typing ? foldName(typing.query) : "";
   // A room with more members than the server lists at once: it searches them too.
   const searched = useChatMemberSearch(room.id, query, mentionOpen && members.data?.truncated === true);
@@ -583,11 +586,20 @@ export function Composer({
 
   const submit = () => {
     if (!canSend) return;
-    const out = text.trim() ? toMatrix(text, { allowed, mentions }) : null;
-    onSend({
-      text: out ? { body: out.body, formatted: out.formatted, plain: out.formatted === null, mentions: out.mentions } : null,
-      files: staged,
-    });
+    const files = staged;
+    const send = (typed: string, picked: Mention[]) => {
+      const out = typed.trim() ? toMatrix(typed, { allowed, mentions: picked }) : null;
+      onSend({
+        text: out ? { body: out.body, formatted: out.formatted, plain: out.formatted === null, mentions: out.mentions } : null,
+        files,
+      });
+    };
+    // Names typed or pasted as "@Name" (not picked from the list) that name one member: mentions too.
+    if (text.trim() && mentionTokens(text, mentions).length > 0) {
+      void resolveMentions(text, mentions).then((r) => send(r.text, r.mentions));
+    } else {
+      send(text, mentions);
+    }
     reset();
   };
 

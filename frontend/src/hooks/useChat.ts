@@ -6,7 +6,9 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClie
 import { apiDelete, apiGet, apiPost, apiPostFormData } from "@/lib/api";
 import { chatFileForm, fileExtras } from "@/lib/chatMedia";
 import { ApiRequestError } from "@/lib/apiErrors";
-import { sortRooms } from "@/lib/chat";
+import { foldName, sortRooms } from "@/lib/chat";
+import { autoMention, mentionTokens } from "@/lib/autoMention";
+import type { Mention } from "@/lib/chatFormat";
 import { applyTyping, useChatTypingStore } from "@/lib/chatTyping";
 import type {
   ChatProfile,
@@ -326,15 +328,22 @@ export function useSendChatFile(room: string) {
   });
 }
 
-/** The room's members who can be mentioned (loaded when the picker first opens). */
+const chatMembersKey = (room: string) => ["chat", "members", room] as const;
+
+const fetchChatMembers = (room: string) =>
+  apiGet<{ members: ChatMember[]; truncated?: boolean }>(`/chat/rooms/${encodeURIComponent(room)}/members`).then((r) => ({
+    members: r.members,
+    truncated: r.truncated === true,
+  }));
+
+const fetchChatMemberSearch = (room: string, q: string) =>
+  apiGet<{ members: ChatMember[] }>(`/chat/rooms/${encodeURIComponent(room)}/members?q=${encodeURIComponent(q)}`).then((r) => r.members);
+
+/** The room's members who can be mentioned (loaded when the picker first opens, or an @ is typed). */
 export function useChatMembers(room: string, enabled: boolean) {
   return useQuery({
-    queryKey: ["chat", "members", room],
-    queryFn: () =>
-      apiGet<{ members: ChatMember[]; truncated?: boolean }>(`/chat/rooms/${encodeURIComponent(room)}/members`).then((r) => ({
-        members: r.members,
-        truncated: r.truncated === true,
-      })),
+    queryKey: chatMembersKey(room),
+    queryFn: () => fetchChatMembers(room),
     enabled,
     staleTime: 5 * 60_000,
   });
@@ -343,13 +352,52 @@ export function useChatMembers(room: string, enabled: boolean) {
 /** Members matching `q`, asked of the server: for rooms with more members than it lists at once. */
 export function useChatMemberSearch(room: string, q: string, enabled: boolean) {
   return useQuery({
-    queryKey: ["chat", "members", room, q],
-    queryFn: () =>
-      apiGet<{ members: ChatMember[] }>(`/chat/rooms/${encodeURIComponent(room)}/members?q=${encodeURIComponent(q)}`).then((r) => r.members),
+    queryKey: [...chatMembersKey(room), q],
+    queryFn: () => fetchChatMemberSearch(room, q),
     enabled: enabled && q !== "",
     staleTime: 60_000,
     placeholderData: keepPreviousData,
   });
+}
+
+/**
+ * Typed `@Name`s as real mentions (lib/autoMention), for the composer's send:
+ * the room's members (and, in rooms with more than the server lists at once,
+ * its search for each typed word) and the user's own IDs and names (the chat
+ * account and their messages in the loaded timeline). The members come from
+ * the cache when they are there; a failed lookup sends the text as typed.
+ */
+export function useResolveMentions(room: string) {
+  const qc = useQueryClient();
+  return async (text: string, picked: Mention[]): Promise<{ text: string; mentions: Mention[] }> => {
+    const tokens = mentionTokens(text, picked);
+    if (tokens.length === 0) return { text, mentions: picked };
+    try {
+      const list = await qc.ensureQueryData({ queryKey: chatMembersKey(room), queryFn: () => fetchChatMembers(room), staleTime: 5 * 60_000 });
+      let members = list.members;
+      if (list.truncated) {
+        const words = [...new Set(tokens.map((tk) => foldName(tk.word.split(":")[0])))];
+        const found = await Promise.all(
+          words.map((q) => qc.ensureQueryData({ queryKey: [...chatMembersKey(room), q], queryFn: () => fetchChatMemberSearch(room, q), staleTime: 60_000 })),
+        );
+        members = [...found.flat(), ...members];
+      }
+      const ids = new Set<string>();
+      const names = new Set<string>();
+      const me = qc.getQueryData<ChatState | null>(CHAT_STATE_KEY)?.user_id;
+      if (me) ids.add(me);
+      for (const [, data] of qc.getQueriesData<ChatTimeline>({ queryKey: chatTimelineKey(room) })) {
+        for (const m of data?.messages ?? []) {
+          if (!m.own) continue;
+          ids.add(m.sender);
+          if (m.sender_name) names.add(m.sender_name);
+        }
+      }
+      return autoMention(text, picked, members, { ids: [...ids], names: [...names] });
+    } catch {
+      return { text, mentions: picked };
+    }
+  };
 }
 
 /** One person in a room, for the profile panel (GET /chat/rooms/{room}/members/{user}). */
