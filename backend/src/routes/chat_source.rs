@@ -22,6 +22,7 @@ const FETCH: std::time::Duration = std::time::Duration::from_secs(5);
 
 pub async fn source(Extension(session): Extension<SessionState>, Path((id, event)): Path<(String, String)>) -> Result<Response, AppError> {
     let (c, room) = joined(&session.user_hash, &id).await?;
+    super::chat_actions::check_visible(&session.user_hash, &c, &id, &event).await?;
     let eid = OwnedEventId::try_from(event.as_str()).map_err(|_| AppError::BadRequest("bad event id".to_string()))?;
     let ev = tokio::time::timeout(FETCH, room.load_or_fetch_event(&eid, None))
         .await

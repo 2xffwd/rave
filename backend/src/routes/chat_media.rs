@@ -96,6 +96,7 @@ pub async fn media(
     headers: HeaderMap,
 ) -> Result<Response, AppError> {
     let (c, room) = joined(&session.user_hash, &id).await?;
+    super::chat_actions::check_visible(&session.user_hash, &c, &id, &event_id).await?;
     let eid = OwnedEventId::try_from(event_id.as_str()).map_err(|_| AppError::BadRequest("bad event id".to_string()))?;
     let not_found = || AppError::NotFound("No such file".to_string());
     let ev = room.load_or_fetch_event(&eid, None).await.map_err(|_| not_found())?;

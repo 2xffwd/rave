@@ -124,6 +124,7 @@ export interface TaskLink {
 }
 
 export interface TaskInput {
+  chat_reminder?: boolean;
   list_id: number;
   title: string;
   notes?: string;
