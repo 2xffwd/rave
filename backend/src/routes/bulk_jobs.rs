@@ -112,6 +112,12 @@ pub struct BulkStartBody {
     /// Delete: the user confirmed deleting for good.
     #[serde(default)]
     pub confirmed: bool,
+    /// How many messages the user saw and agreed to act on (`count` of
+    /// `POST /api/bulk-jobs/count`). When the set has changed since, the job
+    /// does not start (409 `BULK_SET_CHANGED` with the new count). Required
+    /// for deleting for good.
+    #[serde(default)]
+    pub expected: Option<u32>,
 }
 
 /// A bulk job started.
@@ -235,9 +241,64 @@ pub async fn count_handler(
     services: AppServices,
     Json(set): Json<MatchingSet>,
 ) -> Result<Response, AppError> {
+    // A whole folder: the server's count (the cache may not have every
+    // message yet), as the job takes the server's list.
+    if let Some(exists) = whole_folder_count(&services, &session, &set).await? {
+        let n = exists as usize;
+        return Ok(Json(MatchingCount { count: n.min(MAX_MESSAGES) as u32, capped: n > MAX_MESSAGES }).into_response());
+    }
     let found = resolve(&services, &session, &set, MAX_MESSAGES + 1, false).await?;
     let capped = found.len() > MAX_MESSAGES;
     Ok(Json(MatchingCount { count: found.len().min(MAX_MESSAGES) as u32, capped }).into_response())
+}
+
+/// The server's message count when the set is a whole folder (no filter);
+/// None for anything else, or when the server cannot be asked.
+async fn whole_folder_count(services: &AppServices, session: &SessionState, set: &MatchingSet) -> Result<Option<u32>, AppError> {
+    let (Some(folder_id), None) = (&set.folder, &set.query) else { return Ok(None) };
+    let folder = FolderCipher::new(&session.folder_key).decrypt(folder_id)?;
+    let query = parse_list(&set.list)?;
+    let all = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |conn| {
+        Ok(list_filter(conn, &query)?.is_some_and(|f| f.is_all()))
+    })
+    .await
+    .map_err(db_err)?;
+    if !all {
+        return Ok(None);
+    }
+    let creds = crate::routes::messages::build_creds(session);
+    Ok(services.imap_client.folder_status_extended(&creds, &folder).await.ok().map(|s| s.exists))
+}
+
+/// Each step's folder's UIDVALIDITY on the server, kept in the step so the
+/// job can tell when it changes. 409 when it is not what the cache (where
+/// the UIDs came from) has: the UIDs may name other messages.
+async fn pin_validity(
+    services: &AppServices,
+    session: &SessionState,
+    folders: &[db::folders::CachedFolder],
+    steps: &mut [bulk_jobs::BulkStep],
+) -> Result<(), AppError> {
+    let creds = crate::routes::messages::build_creds(session);
+    for step in steps {
+        let status = services
+            .imap_client
+            .folder_status_extended(&creds, &step.folder)
+            .await
+            .map_err(|e| AppError::ServiceUnavailable(format!("IMAP error: {e}")))?;
+        let cached = folders.iter().find(|f| f.name == step.folder).map_or(0, |f| f.uid_validity);
+        if cached != 0 && status.uid_validity != cached {
+            return Err(renumbered_error(&step.folder));
+        }
+        step.uid_validity = status.uid_validity;
+    }
+    Ok(())
+}
+
+fn renumbered_error(folder: &str) -> AppError {
+    AppError::Status { status: StatusCode::CONFLICT, code: codes::BULK_FOLDER_RENUMBERED, message: bulk_jobs::renumbered(folder) }
+        .with_code(codes::BULK_FOLDER_RENUMBERED)
+        .with_detail(crate::imap_utf7::decode(folder))
 }
 
 /// `POST /api/bulk-jobs`: run the action over every message of the set, in
@@ -281,20 +342,38 @@ pub async fn start_handler(
     };
 
     let messages = resolve(&services, &session, &body.set, MAX_MESSAGES, true).await?;
-    let steps = bulk_jobs::plan_steps(&messages, to.as_deref());
+    let mut steps = bulk_jobs::plan_steps(&messages, to.as_deref());
 
     if body.action == BulkActionKind::Delete {
         // Never expunge without the user's yes, and only what is in the
         // trash already (or an account without one): elsewhere Delete moves
-        // to the trash, as everywhere in Rave.
-        let has_trash = folders.iter().any(|f| crate::folder_kind::is_trash(&f.name, &f.flags));
-        let flags_of = |name: &str| folders.iter().find(|f| f.name == name).map_or("", |f| f.flags.as_str());
-        let outside = steps.iter().any(|s| !crate::folder_kind::is_trash(&s.folder, flags_of(&s.folder)));
+        // to the trash, as everywhere in Rave. The trash is what the web app
+        // offers to empty (`folder_kind::emptiable`): a leaf name such as
+        // `Work/Trash` is not enough.
+        let list: Vec<(String, String)> = folders.iter().map(|f| (f.name.clone(), f.flags.clone())).collect();
+        let is_trash = |name: &str| crate::folder_kind::emptiable(name, &list) == Some(crate::folder_kind::Emptiable::Trash);
+        let has_trash = folders.iter().any(|f| is_trash(&f.name));
+        let outside = steps.iter().any(|s| !is_trash(&s.folder));
         if !body.confirmed || (has_trash && outside) {
             return Err(AppError::BadRequest("Deleting for good needs confirmation and only applies to the trash".into())
                 .with_code(codes::DELETE_NOT_CONFIRMED));
         }
     }
+
+    // The set the user agreed to: the same number of messages (always
+    // asked before deleting for good).
+    let found = messages.len() as u32;
+    if body.expected.is_some_and(|n| n != found) || (body.action == BulkActionKind::Delete && body.expected.is_none()) {
+        return Err(AppError::Status {
+            status: StatusCode::CONFLICT,
+            code: codes::BULK_SET_CHANGED,
+            message: format!("The selection changed: it now has {found} messages"),
+        }
+        .with_code(codes::BULK_SET_CHANGED)
+        .with_detail(found.to_string()));
+    }
+
+    pin_validity(&services, &session, &folders, &mut steps).await?;
 
     let action = match body.action {
         BulkActionKind::Read => BulkAction::Flag { flag: "\\Seen".into(), add: true },
@@ -314,7 +393,7 @@ pub async fn start_handler(
         _ => String::new(),
     };
     let total = bulk_jobs::count(&steps);
-    let plan = JobPlan::Bulk(BulkPlan { action, steps, undo: Vec::new(), undone: false });
+    let plan = JobPlan::Bulk(BulkPlan::new(action, steps));
     let kind = format!("{}{}", bulk_jobs::KIND_PREFIX, body.action.name());
     let ctx = job_ctx(&services, &session)?;
     let job_id = start_job(ctx, &kind, &title, &plan, total).await.map_err(busy_as_bulk)?;
@@ -338,6 +417,33 @@ pub async fn undo_handler(
 ) -> Result<Response, AppError> {
     if tag_jobs::running(&session.user_hash).is_some() {
         return Err(bulk_busy());
+    }
+    // Moving back by UID only while the folders' UIDs are the ones noted.
+    let noted = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, {
+        let id = id.clone();
+        move |conn| {
+            let Some(row) = store::get_job(conn, &id)? else { return Ok(None) };
+            match serde_json::from_str::<JobPlan>(&row.plan) {
+                Ok(JobPlan::Bulk(plan)) if row.job.undoable => Ok(Some(plan.undo)),
+                _ => Ok(None),
+            }
+        }
+    })
+    .await
+    .map_err(db_err)?;
+    let Some(noted) = noted else {
+        return Err(AppError::NotFound("No such job to undo".into()));
+    };
+    let creds = crate::routes::messages::build_creds(&session);
+    for step in noted.iter().filter(|s| s.uid_validity != 0) {
+        let status = services
+            .imap_client
+            .folder_status_extended(&creds, &step.folder)
+            .await
+            .map_err(|e| AppError::ServiceUnavailable(format!("IMAP error: {e}")))?;
+        if status.uid_validity != step.uid_validity {
+            return Err(renumbered_error(&step.folder));
+        }
     }
     let undo = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, {
         let id = id.clone();

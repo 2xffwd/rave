@@ -277,8 +277,9 @@ pub(crate) async fn moved_in_cache(ctx: &JobCtx, from: &str, to: &str, uids: Vec
     if let Some(search) = &ctx.search {
         crate::routes::messages::remove_from_search_index(search, &ctx.user_hash, from, uids.clone()).await;
     }
-    let (from, to) = (from.to_string(), to.to_string());
+    let (from, to, user) = (from.to_string(), to.to_string(), ctx.user_hash.clone());
     db_call(ctx, move |conn| {
+        crate::mute::note_move(conn, &user, &from, &uids, &to);
         let tx = crate::db::write_tx(conn).map_err(|e| format!("Transaction error: {e}"))?;
         db::snooze::cancel_for_uids(&tx, &from, &uids)?;
         for uid in &uids {

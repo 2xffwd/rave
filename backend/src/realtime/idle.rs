@@ -440,7 +440,7 @@ pub(crate) async fn process_new_messages(ctx: MessageProcessingCtx<'_>, max_uid_
         // for what could not be moved): no rules, vacation reply,
         // notification or webhook (crate::mute).
         if db::mute::has_any(conn) {
-            new_messages.retain(|m| !db::mute::is_muted(conn, m.message_id.as_deref(), m.in_reply_to.as_deref(), m.references_header.as_deref()));
+            new_messages.retain(|m| !db::mute::is_muted(conn, m.message_id.as_deref(), m.in_reply_to.as_deref(), m.references_header.as_deref(), None));
         }
         if new_messages.is_empty() {
             return Ok(InitialData { new_messages, vacation: db::vacation::VacationResponder {

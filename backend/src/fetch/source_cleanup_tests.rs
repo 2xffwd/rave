@@ -163,7 +163,7 @@ fn header(message_id: &str, from: &str, date_epoch: i64, size: u32) -> crate::im
         cc: Vec::new(),
         reaction: None,
         fetched_from: None,
-        delivered_to: Vec::new(),
+        delivered_to: Vec::new(), arrived: None,
     }
 }
 

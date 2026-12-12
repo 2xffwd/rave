@@ -15,23 +15,32 @@ struct Env {
     app: axum::Router,
     headers: Vec<(&'static str, String)>,
     cipher: crate::folder_cipher::FolderCipher,
+    mock: Arc<MockImapClient>,
 }
 
 impl Env {
     /// INBOX: 3 unread and 2 read from bob, 1 from carol; Trash: 2; Archive: empty.
     fn new() -> Self {
+        Self::for_login("alice@example.com")
+    }
+
+    /// The same fixture for another login (jobs run one at a time per user,
+    /// so tests that start jobs in parallel use their own).
+    fn for_login(login: &str) -> Self {
         let static_dir = setup_static_dir();
         let data_dir = TempDir::new().unwrap();
         let dd = data_dir.path().to_str().unwrap().to_string();
         let config = test_config_with_imap(static_dir.path().to_str().unwrap(), &dd);
         let store = test_store();
-        let (browser_id, account_id, token) = setup_test_account(&store, "alice@example.com");
-        let user_hash = crate::auth::user_data::hash_email("alice@example.com");
+        let (browser_id, account_id, token) = setup_test_account(&store, login);
+        let user_hash = crate::auth::user_data::hash_email(login);
         provision_user_db(&dd, &user_hash);
-        let rows: [Folder; 3] = [
+        let rows: [Folder; 4] = [
             ("INBOX", "", &[("bob@example.com", ""), ("bob@example.com", ""), ("bob@example.com", ""), ("bob@example.com", "\\Seen"), ("bob@example.com", "\\Seen"), ("carol@example.com", "\\Seen")]),
             ("Trash", "\\Trash", &[("bob@example.com", "\\Seen"), ("bob@example.com", "\\Seen")]),
             ("Archive", "\\Archive", &[]),
+            // A folder named like a trash that is not the trash.
+            ("Work/Trash", "", &[("bob@example.com", "\\Seen")]),
         ];
         {
             let conn = test_open_db(&dd, &user_hash);
@@ -43,11 +52,14 @@ impl Env {
                 }
             }
         }
-        let mock = Arc::new(MockImapClient::new().with_mailbox(&[("INBOX", 6), ("Trash", 2), ("Archive", 0)]));
-        let imap_client: Arc<dyn ImapClient> = mock;
+        let mock = Arc::new(MockImapClient::new().with_mailbox(&[("INBOX", 6), ("Trash", 2), ("Archive", 0), ("Work/Trash", 1)]));
+        for folder in ["INBOX", "Trash", "Archive", "Work/Trash"] {
+            mock.set_uid_validity(folder, 7);
+        }
+        let imap_client: Arc<dyn ImapClient> = mock.clone();
         let app = create_router(AppServices { config, store, imap_client, search_engine: test_search_engine(&dd), db_pool_manager: test_db_pool_manager(&dd), ..test_services("/tmp") });
         let cipher = crate::folder_cipher::FolderCipher::from_session_token(&token);
-        Env { _static: static_dir, _data: data_dir, app, headers: auth_headers(&browser_id, &account_id, &token), cipher }
+        Env { _static: static_dir, _data: data_dir, app, headers: auth_headers(&browser_id, &account_id, &token), cipher, mock }
     }
 
     fn id(&self, folder: &str) -> String {
@@ -104,14 +116,21 @@ async fn counts_a_folder_list_and_a_search() {
 
 #[tokio::test]
 async fn delete_for_good_needs_a_yes_and_the_trash() {
-    let env = Env::new();
+    let env = Env::for_login("erin@example.com");
     let inbox = json!({ "folder": env.id("INBOX") });
     let trash = json!({ "folder": env.id("Trash") });
     let (status, body) = env.send("POST", "/api/bulk-jobs", Some(json!({ "set": inbox, "action": "delete", "confirmed": true }))).await;
     assert_eq!((status, body["error"]["code"].as_str()), (StatusCode::BAD_REQUEST, Some("DELETE_NOT_CONFIRMED")), "never outside the trash");
     let (status, body) = env.send("POST", "/api/bulk-jobs", Some(json!({ "set": trash, "action": "delete" }))).await;
     assert_eq!((status, body["error"]["code"].as_str()), (StatusCode::BAD_REQUEST, Some("DELETE_NOT_CONFIRMED")), "never without a yes");
+    let work_trash = json!({ "folder": env.id("Work/Trash") });
+    let (status, body) = env.send("POST", "/api/bulk-jobs", Some(json!({ "set": work_trash, "action": "delete", "confirmed": true, "expected": 1 }))).await;
+    assert_eq!((status, body["error"]["code"].as_str()), (StatusCode::BAD_REQUEST, Some("DELETE_NOT_CONFIRMED")), "a trash by its leaf name is not the trash");
     let (status, body) = env.send("POST", "/api/bulk-jobs", Some(json!({ "set": trash, "action": "delete", "confirmed": true }))).await;
+    assert_eq!((status, body["error"]["code"].as_str(), body["error"]["detail"].as_str()), (StatusCode::CONFLICT, Some("BULK_SET_CHANGED"), Some("2")), "the count the user saw is required");
+    let (status, body) = env.send("POST", "/api/bulk-jobs", Some(json!({ "set": trash, "action": "delete", "confirmed": true, "expected": 3 }))).await;
+    assert_eq!((status, body["error"]["detail"].as_str()), (StatusCode::CONFLICT, Some("2")), "not the set the user agreed to");
+    let (status, body) = env.send("POST", "/api/bulk-jobs", Some(json!({ "set": trash, "action": "delete", "confirmed": true, "expected": 2 }))).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["total"], 2);
     let job = env.ended(body["job_id"].as_str().unwrap()).await;
@@ -132,6 +151,7 @@ async fn archive_a_search_then_undo() {
     let job = env.ended(&id).await;
     assert_eq!((job["state"].as_str(), job["done"].as_u64(), job["title"].as_str()), (Some("done"), Some(5), Some("Archive")));
     assert_eq!(job["undoable"], true);
+    assert_eq!((job["undo_count"].as_u64(), job["moved"].as_u64()), (Some(5), Some(5)));
 
     let (status, body) = env.send("POST", &format!("/api/tag-jobs/{id}/undo"), Some(json!({}))).await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -153,4 +173,34 @@ async fn mbox_export_takes_the_whole_matching_set() {
     assert_eq!(body["count"], 3, "a folder's list with its filters");
     let (status, _) = env.send("POST", "/api/export/mbox", Some(json!({ "kind": "matching", "set": { "query": "from:nobody@example.com" } }))).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn a_whole_folder_counts_on_the_server() {
+    let env = Env::new();
+    let (status, body) = env.send("POST", "/api/bulk-jobs/count", Some(json!({ "folder": env.id("Trash") }))).await;
+    assert_eq!((status, body["count"].as_u64()), (StatusCode::OK, Some(2)));
+    let (_, body) = env.send("POST", "/api/bulk-jobs/count", Some(json!({ "folder": env.id("Archive") }))).await;
+    assert_eq!(body["count"], 0);
+}
+
+#[tokio::test]
+async fn a_renumbered_folder_stops_the_start_and_the_undo() {
+    let env = Env::for_login("dave@example.com");
+    let inbox = json!({ "folder": env.id("INBOX"), "list": "unread=1" });
+    env.mock.set_uid_validity("INBOX", 8);
+    let (status, body) = env.send("POST", "/api/bulk-jobs", Some(json!({ "set": inbox, "action": "archive", "to": env.id("Archive") }))).await;
+    assert_eq!((status, body["error"]["code"].as_str(), body["error"]["detail"].as_str()), (StatusCode::CONFLICT, Some("BULK_FOLDER_RENUMBERED"), Some("INBOX")));
+    assert!(env.mock.moves.lock().unwrap().is_empty());
+
+    env.mock.set_uid_validity("INBOX", 7);
+    let (status, body) = env.send("POST", "/api/bulk-jobs", Some(json!({ "set": inbox, "action": "archive", "to": env.id("Archive"), "expected": 3 }))).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let id = body["job_id"].as_str().unwrap().to_string();
+    assert_eq!(env.ended(&id).await["state"], "done");
+    // The archive was renumbered since: its UIDs name other messages now.
+    env.mock.set_uid_validity("Archive", 9);
+    let (status, body) = env.send("POST", &format!("/api/tag-jobs/{id}/undo"), Some(json!({}))).await;
+    assert_eq!((status, body["error"]["code"].as_str()), (StatusCode::CONFLICT, Some("BULK_FOLDER_RENUMBERED")));
+    assert_eq!(env.mock.moves.lock().unwrap().len(), 1, "nothing moved back");
 }

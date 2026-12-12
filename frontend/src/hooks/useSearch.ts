@@ -141,7 +141,11 @@ export function useSearch(
     [local.data, server.data, wantServer, sort],
   );
 
-  return { ...local, data, isSearchingServer: wantServer && server.isFetching };
+  // The list holds hits only the IMAP server found: "Select all N matching"
+  // (Rave's own cache and index) would not take them, so it is not offered.
+  const serverHitsMerged = data !== local.data;
+
+  return { ...local, data, isSearchingServer: wantServer && server.isFetching, serverHitsMerged };
 }
 
 /**

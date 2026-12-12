@@ -70,7 +70,15 @@ export function BulkJobProgress() {
       jobsStartedHere.delete(job.id);
       const values = { action: jobLabel(job), done: formatNumber(job.done), total: formatNumber(job.total) };
       const message = job.state === "done" ? t("jobDone", values) : t("jobStopped", values);
-      const description = job.failed > 0 ? ts("failedCount", { count: job.failed }) : undefined;
+      const notes: string[] = [];
+      if (job.failed > 0) notes.push(ts("failedCount", { count: job.failed }));
+      // A move whose new places the server did not (all) report: Undo takes back only those it did.
+      if (job.undoable && job.undo_count < job.moved) {
+        notes.push(t("partlyUndoable", { count: formatNumber(job.undo_count), total: formatNumber(job.moved) }));
+      } else if (!job.undoable && job.moved > 0 && job.undo_count === 0 && bulkJobAction(job) !== "undo") {
+        notes.push(t("notUndoable"));
+      }
+      const description = notes.length > 0 ? notes.join(" · ") : undefined;
       if (job.undoable) {
         const run = () =>
           undoJob(job.id, { onError: (e) => toast.error(translate("mailList")("undoFailed", { error: errorMessage(e) })) });

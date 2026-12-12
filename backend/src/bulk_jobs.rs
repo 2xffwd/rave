@@ -12,8 +12,15 @@
 //!
 //! Moves (archive, move, trash, spam) note where each message went (the
 //! server's COPYUID, UIDPLUS): the job can be undone by moving them back,
-//! as a single move can. Flags, tags and deleting for good have no undo, as
-//! the single actions have none.
+//! as a single move can. What the server did not report cannot be moved
+//! back: the job then says how many of the moved messages its undo takes
+//! ([`UndoInfo`]). Flags, tags and deleting for good have no undo, as the
+//! single actions have none.
+//!
+//! UIDs only mean something while the folder's UIDVALIDITY stays: each step
+//! keeps the value its UIDs belong to, and the job checks it before every
+//! batch (and Undo before it starts). When the server renumbered a folder
+//! the job stops with an error instead of acting on other messages.
 
 use std::collections::HashMap;
 
@@ -63,6 +70,9 @@ pub struct BulkStep {
     /// Where a move goes.
     #[serde(default)]
     pub to: Option<String>,
+    /// The folder's UIDVALIDITY the UIDs belong to (0: not known, not checked).
+    #[serde(default)]
+    pub uid_validity: u32,
 }
 
 /// A bulk job's plan (`JobPlan::Bulk`).
@@ -76,9 +86,17 @@ pub struct BulkPlan {
     /// The undo was started (it is offered once).
     #[serde(default)]
     pub undone: bool,
+    /// Moves: messages moved so far (the undo may take fewer).
+    #[serde(default)]
+    pub moved: u32,
 }
 
 impl BulkPlan {
+    /// A plan of these steps, nothing done yet.
+    pub fn new(action: BulkAction, steps: Vec<BulkStep>) -> Self {
+        BulkPlan { action, steps, undo: Vec::new(), undone: false, moved: 0 }
+    }
+
     /// Whether the job can be undone now (moves only, once).
     pub fn undoable(&self) -> bool {
         matches!(self.action, BulkAction::Move) && !self.undone && self.undo.iter().any(|s| !s.uids.is_empty())
@@ -86,15 +104,34 @@ impl BulkPlan {
 
     /// The plan that moves the messages back.
     pub fn undo_plan(&self) -> BulkPlan {
-        BulkPlan { action: BulkAction::Move, steps: self.undo.clone(), undo: Vec::new(), undone: false }
+        BulkPlan::new(BulkAction::Move, self.undo.clone())
     }
 }
 
-/// Whether a `tag_jobs` row's plan (JSON) is a bulk job that can be undone.
-pub fn plan_undoable(kind: &str, plan: &str) -> bool {
-    kind.starts_with(KIND_PREFIX)
-        && kind != KIND_UNDO
-        && matches!(serde_json::from_str::<JobPlan>(plan), Ok(JobPlan::Bulk(p)) if p.undoable())
+/// What the undo of a bulk move takes back.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct UndoInfo {
+    /// It can be started now.
+    pub undoable: bool,
+    /// Messages it would move back.
+    pub count: u32,
+    /// Messages the job moved (some may have no known place to come back
+    /// from: the server did not report their new UIDs).
+    pub moved: u32,
+}
+
+/// What a `tag_jobs` row's plan (JSON) offers to undo: only a bulk move.
+pub fn plan_undo(kind: &str, plan: &str) -> UndoInfo {
+    if !kind.starts_with(KIND_PREFIX) || kind == KIND_UNDO {
+        return UndoInfo::default();
+    }
+    match serde_json::from_str::<JobPlan>(plan) {
+        Ok(JobPlan::Bulk(p)) if matches!(p.action, BulkAction::Move) => {
+            let count = count(&p.undo);
+            UndoInfo { undoable: p.undoable(), count, moved: p.moved.max(count) }
+        }
+        _ => UndoInfo::default(),
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -160,7 +197,7 @@ pub fn plan_steps(messages: &[(String, u32)], to: Option<&str>) -> Vec<BulkStep>
     by_folder
         .into_iter()
         .filter(|(folder, _)| to != Some(*folder))
-        .map(|(folder, uids)| BulkStep { folder: folder.to_string(), uids: compress(&uids), done: 0, to: to.map(str::to_string) })
+        .map(|(folder, uids)| BulkStep { folder: folder.to_string(), uids: compress(&uids), done: 0, to: to.map(str::to_string), uid_validity: 0 })
         .collect()
 }
 
@@ -179,6 +216,33 @@ struct BatchResult {
     failures: Vec<JobFailure>,
     /// Moves: (source UID, destination UID).
     moved_to: Vec<(u32, u32)>,
+    /// Moves: the source UIDs that left the folder.
+    moved: Vec<u32>,
+}
+
+/// The error a job stops with when a folder's UIDs were renumbered.
+pub fn renumbered(folder: &str) -> String {
+    format!(
+        "The mail server renumbered the messages in {} (UIDVALIDITY changed): the job stopped so that no other messages are touched. Select the messages again.",
+        crate::imap_utf7::decode(folder)
+    )
+}
+
+/// The folder's UIDVALIDITY on the server now.
+async fn uid_validity(ctx: &JobCtx, folder: &str) -> Result<u32, ImapError> {
+    timed(ctx.imap.folder_status_extended(&ctx.creds, folder)).await.map(|s| s.uid_validity)
+}
+
+/// Before a batch: the step's UIDs still name the same messages.
+async fn check_validity(ctx: &JobCtx, step: &BulkStep) -> Result<(), String> {
+    if step.uid_validity == 0 {
+        return Ok(());
+    }
+    match uid_validity(ctx, &step.folder).await {
+        Ok(v) if v == step.uid_validity => Ok(()),
+        Ok(_) => Err(renumbered(&step.folder)),
+        Err(e) => Err(format!("Could not open {}: {e}", crate::imap_utf7::decode(&step.folder))),
+    }
 }
 
 pub(crate) async fn run(ctx: &JobCtx, job_id: &str, mut plan: BulkPlan) -> Result<Ended, String> {
@@ -189,6 +253,8 @@ pub(crate) async fn run(ctx: &JobCtx, job_id: &str, mut plan: BulkPlan) -> Resul
         }
         _ => None,
     };
+    // Each destination's UIDVALIDITY, for the undo (the COPYUID UIDs are in it).
+    let mut dest_validity: HashMap<String, u32> = HashMap::new();
     for i in 0..plan.steps.len() {
         let uids = expand(&plan.steps[i].uids);
         let folder = plan.steps[i].folder.clone();
@@ -196,16 +262,34 @@ pub(crate) async fn run(ctx: &JobCtx, job_id: &str, mut plan: BulkPlan) -> Resul
             if cancelled(ctx, job_id).await? {
                 return Ok(Ended::Cancelled);
             }
+            check_validity(ctx, &plan.steps[i]).await?;
+            if let Some(to) = plan.steps[i].to.clone()
+                && !dest_validity.contains_key(&to)
+            {
+                let v = match uid_validity(ctx, &to).await {
+                    Ok(v) => v,
+                    Err(e) if stops_job(&e) => return Err(format!("Moving from {folder} failed: {e}")),
+                    Err(_) => 0,
+                };
+                dest_validity.insert(to, v);
+            }
             let start = plan.steps[i].done as usize;
             let batch = &uids[start..(start + BATCH).min(uids.len())];
             let result = apply(ctx, &plan.action, tag.as_ref(), &plan.steps[i], batch).await?;
             plan.steps[i].done += batch.len() as u32;
-            if let Some(to) = &plan.steps[i].to
-                && !result.moved_to.is_empty()
-            {
-                note_undo(&mut plan.undo, to, &folder, &result.moved_to);
+            let to = plan.steps[i].to.clone();
+            if let Some(to) = &to {
+                plan.moved += result.moved.len() as u32;
+                if !result.moved_to.is_empty() {
+                    note_undo(&mut plan.undo, to, &folder, &result.moved_to, dest_validity.get(to).copied().unwrap_or(0));
+                }
             }
+            // Where the messages went is kept before the cache and the
+            // progress say the batch is done.
             save_plan(ctx, job_id, &JobPlan::Bulk(plan.clone())).await?;
+            if let Some(to) = &to {
+                moved_in_cache(ctx, &folder, to, result.moved).await?;
+            }
             progress(ctx, job_id, result.done, 0, Some(&folder), result.failures).await?;
             if let Some(bus) = &ctx.events {
                 bus.publish(&ctx.user_hash, crate::realtime::events::MailEvent::FolderUpdated { folder: Some(folder.clone()) }).await;
@@ -216,8 +300,9 @@ pub(crate) async fn run(ctx: &JobCtx, job_id: &str, mut plan: BulkPlan) -> Resul
     Ok(Ended::Done)
 }
 
-/// Add moved messages to the undo: from `to` back into `from`.
-fn note_undo(undo: &mut Vec<BulkStep>, to: &str, from: &str, moved: &[(u32, u32)]) {
+/// Add moved messages to the undo: from `to` back into `from`. `validity`
+/// is `to`'s UIDVALIDITY the new UIDs belong to.
+fn note_undo(undo: &mut Vec<BulkStep>, to: &str, from: &str, moved: &[(u32, u32)], validity: u32) {
     let new_uids: Vec<u32> = moved.iter().map(|(_, d)| *d).collect();
     match undo.iter_mut().find(|s| s.folder == to && s.to.as_deref() == Some(from)) {
         Some(step) => {
@@ -225,7 +310,7 @@ fn note_undo(undo: &mut Vec<BulkStep>, to: &str, from: &str, moved: &[(u32, u32)
             all.extend(new_uids);
             step.uids = compress(&all);
         }
-        None => undo.push(BulkStep { folder: to.to_string(), uids: compress(&new_uids), done: 0, to: Some(from.to_string()) }),
+        None => undo.push(BulkStep { folder: to.to_string(), uids: compress(&new_uids), done: 0, to: Some(from.to_string()), uid_validity: validity }),
     }
 }
 
@@ -252,7 +337,7 @@ async fn apply(
             }
             let (f, uids, flag, add) = (folder.to_string(), batch.to_vec(), flag.clone(), *add);
             db_call(ctx, move |conn| flags_in_cache(conn, &f, &uids, &flag, add)).await?;
-            Ok(BatchResult { done: batch.len() as u32, failures: Vec::new(), moved_to: Vec::new() })
+            Ok(BatchResult { done: batch.len() as u32, failures: Vec::new(), moved_to: Vec::new(), moved: Vec::new() })
         }
         BulkAction::Tag { add, .. } => {
             let tag = tag.ok_or("The tag was deleted")?;
@@ -263,7 +348,7 @@ async fn apply(
                 user_hash: &ctx.user_hash,
             };
             match crate::routes::tags::set_tag_on_messages(tag_ctx, tag, folder, batch.to_vec(), *add).await {
-                Ok(_) => Ok(BatchResult { done: batch.len() as u32, failures: Vec::new(), moved_to: Vec::new() }),
+                Ok(_) => Ok(BatchResult { done: batch.len() as u32, failures: Vec::new(), moved_to: Vec::new(), moved: Vec::new() }),
                 Err(e) => Err(format!("Tagging in {folder} failed: {e}")),
             }
         }
@@ -278,6 +363,8 @@ async fn apply(
                     moved_to = pairs;
                 }
                 Err(e) if stops_job(&e) => return Err(format!("Moving from {folder} failed: {e}")),
+                // Copied but still here: moving them again would copy them twice.
+                Err(e) if crate::imap::client::is_copied_not_removed(&e) => return Ok(all_failed(folder, batch, &e)),
                 Err(_) => {
                     // One message the server will not move must not hold up the rest.
                     for uid in batch {
@@ -292,9 +379,7 @@ async fn apply(
                     }
                 }
             }
-            let count = done.len() as u32;
-            moved_in_cache(ctx, folder, to, done).await?;
-            Ok(BatchResult { done: count, failures, moved_to })
+            Ok(BatchResult { done: done.len() as u32, failures, moved_to, moved: done })
         }
         BulkAction::Delete => {
             match timed(ctx.imap.expunge_message_bulk(&ctx.creds, folder, batch)).await {
@@ -319,7 +404,7 @@ async fn apply(
                 tx.commit().map_err(|e| format!("Transaction commit error: {e}"))
             })
             .await?;
-            Ok(BatchResult { done: batch.len() as u32, failures: Vec::new(), moved_to: Vec::new() })
+            Ok(BatchResult { done: batch.len() as u32, failures: Vec::new(), moved_to: Vec::new(), moved: Vec::new() })
         }
     }
 }
@@ -330,6 +415,7 @@ fn all_failed(folder: &str, batch: &[u32], e: &ImapError) -> BatchResult {
         done: 0,
         failures: batch.iter().map(|uid| JobFailure { folder: folder.to_string(), uid: Some(*uid), error: e.to_string() }).collect(),
         moved_to: Vec::new(),
+        moved: Vec::new(),
     }
 }
 

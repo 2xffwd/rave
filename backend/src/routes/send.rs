@@ -173,6 +173,26 @@ pub(crate) async fn perform_send(
     creds: &SendCredentials,
     job: SendJob,
 ) -> Result<String, AppError> {
+    send_and_keep(config, transport, smtp_client, imap_client, db_pool_manager, creds, job).await.map(|s| s.message_id)
+}
+
+/// A message sent: its Message-ID, and where its copy in the Sent folder
+/// went when the server said (APPENDUID).
+pub(crate) struct Sent {
+    pub message_id: String,
+    pub copy: Option<db::follow_up::SentCopy>,
+}
+
+/// [`perform_send`], also telling where the Sent copy went.
+pub(crate) async fn send_and_keep(
+    config: &AppConfig,
+    transport: &MailTransport,
+    smtp_client: &Arc<dyn SmtpClient>,
+    imap_client: &Arc<dyn ImapClient>,
+    db_pool_manager: &db::pool::DbPoolManager,
+    creds: &SendCredentials,
+    job: SendJob,
+) -> Result<Sent, AppError> {
     // The transport of the From identity (Settings → Identities → Send
     // through), else the configured server with the user's own login.
     let identity_creds = crate::smtp::identity::credentials(
@@ -245,6 +265,7 @@ pub(crate) async fn perform_send(
 
     // Best-effort: append a copy to the Sent folder via IMAP.
     // Don't fail the send if this fails.
+    let mut copy = None;
     {
         let imap_creds = creds.imap_login();
 
@@ -264,13 +285,14 @@ pub(crate) async fn perform_send(
                 .unwrap_or_else(|| "Sent".to_string());
 
                 match imap_client
-                    .append_message(&imap_creds, &sent_folder, &rfc822_bytes, &["\\Seen"], None)
+                    .append_located(&imap_creds, &sent_folder, &rfc822_bytes, &["\\Seen"])
                     .await
                 {
                     Err(e) => {
                         tracing::warn!(error = %e, folder = %sent_folder, "Failed to append sent message to IMAP Sent folder");
                     }
-                    Ok(_) => {
+                    Ok(at) => {
+                        copy = at.map(|(uid_validity, uid)| db::follow_up::SentCopy { folder: sent_folder.clone(), uid, uid_validity });
                         // Invalidate the Sent folder cache so the next list_messages
                         // is forced to re-check IMAP rather than returning stale 0.
                         let _ = db::pool::with_user_db(db_pool_manager, &creds.user_hash, {
@@ -289,7 +311,7 @@ pub(crate) async fn perform_send(
         cleanup_draft(config, db_pool_manager, creds, draft_id, imap_client).await;
     }
 
-    Ok(message_id)
+    Ok(Sent { message_id, copy })
 }
 
 /// A failed SMTP submission, with a code for the client to translate.
@@ -445,14 +467,14 @@ pub async fn send_message_handler(
         calendar: None,
     };
 
-    let message_id = perform_send(&config, &transport, &smtp_client, &imap_client, &db_pool_manager, &creds, job).await?;
+    let Sent { message_id, copy } = send_and_keep(&config, &transport, &smtp_client, &imap_client, &db_pool_manager, &creds, job).await?;
 
     if let Some((days, subject, in_reply_to, references)) = follow_up {
         let mid = message_id.clone();
         let saved = db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
             let now = chrono::Utc::now().timestamp();
             let thread = db::messages::compute_thread_id(Some(&mid), in_reply_to.as_deref(), references.as_deref());
-            db::follow_up::add_sent(conn, &db::follow_up::SentFollowUp { message_id: &mid, thread_id: thread.as_deref(), subject: &subject, days, sent_at: now, remind_at: now + days * db::follow_up::DAY }, now).map(|_| ())
+            db::follow_up::add_sent(conn, &db::follow_up::SentFollowUp { message_id: &mid, thread_id: thread.as_deref(), subject: &subject, days, sent_at: now, remind_at: now + days * db::follow_up::DAY, copy: copy.as_ref() }, now).map(|_| ())
         })
         .await;
         if let Err(e) = saved {

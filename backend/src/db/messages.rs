@@ -539,6 +539,18 @@ pub fn set_fetched_from(conn: &Connection, folder: &str, uid: u32, fetched_from:
     Ok(())
 }
 
+/// When a cached message arrived on the server (INTERNALDATE, Unix seconds).
+/// Nothing happens without one.
+pub fn set_arrived(conn: &Connection, folder: &str, uid: u32, arrived: Option<i64>) -> Result<(), String> {
+    let Some(at) = arrived.filter(|a| *a > 0) else {
+        return Ok(());
+    };
+    conn.prepare_cached("UPDATE messages SET arrived_epoch = ?1 WHERE folder = ?2 AND uid = ?3")
+        .and_then(|mut stmt| stmt.execute(params![at, folder, uid]))
+        .map_err(|e| format!("Failed to set the arrival time: {e}"))?;
+    Ok(())
+}
+
 /// Unread messages of a folder per source (`fetched_from`), and how many of
 /// its messages have no known source yet (cached before V085, still being
 /// filled in). Both from indexes: the unread ones from V074's partial index

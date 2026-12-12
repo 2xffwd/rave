@@ -13,7 +13,7 @@ import { useFolders } from "@/hooks/useFolders";
 import { useTags, useBulkAddTag, useBulkRemoveTag } from "@/hooks/useTags";
 import { useReportSpam } from "@/hooks/useSpamReport";
 import { useCurrentMatchingSet, useMatchingCount, useStartBulkJob, type StartBulkJob } from "@/hooks/useBulkJobs";
-import { errorMessage } from "@/lib/apiErrors";
+import { ApiRequestError, errorMessage } from "@/lib/apiErrors";
 import { useSnoozedFolder } from "@/hooks/useSnooze";
 import { useSnoozeWithUndo, useUnsnoozeNow } from "./SnoozeMenu";
 import { mutedKey, useMutedMessages, useMuteWithUndo, useUnmuteNow } from "@/hooks/useMute";
@@ -107,16 +107,28 @@ export function useBulkActions(openers: BulkMenuOpeners) {
     }
   };
 
-  /** All N matching: the server runs the action over the whole set. */
-  const runOnAllMatching = (job: Omit<StartBulkJob, "set">) => {
+  /**
+   * All N matching: the server runs the action over the whole set, the one
+   * whose count the user saw. When mail came or went since, the server says
+   * so with the new count, and the user is asked again.
+   */
+  const runOnAllMatching = (job: Omit<StartBulkJob, "set" | "expected">, expected = matchingCount?.count) => {
     if (!matchingSet) return;
     if (selectedMessageUid !== null && job.to && job.to !== activeFolder) selectMessage(null);
     setIsBusy(true);
     startBulkJob.mutate(
-      { ...job, set: matchingSet },
+      { ...job, set: matchingSet, expected },
       {
         onSuccess: () => clearBulkSelection(),
-        onError: (e) => toast.error(errorMessage(e)),
+        onError: (e) => {
+          const count = e instanceof ApiRequestError && e.code === "BULK_SET_CHANGED" ? Number(e.detail) : NaN;
+          if (!Number.isFinite(count)) return void toast.error(errorMessage(e));
+          void confirmDialog({
+            message: t("setChanged", { count }),
+            confirmLabel: job.action === "delete" ? t("delete") : t("goOn"),
+            destructive: job.action === "delete",
+          }).then((ok) => ok && runOnAllMatching(job, count));
+        },
         onSettled: () => setIsBusy(false),
       },
     );

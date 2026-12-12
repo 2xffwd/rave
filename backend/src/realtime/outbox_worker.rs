@@ -299,19 +299,20 @@ async fn process_entry(entry: &OutboxEntry, creds: &SendCredentials, deps: &Outb
                 pgp,
                 calendar: None,
             };
-            send::perform_send(config, transport, smtp_client, imap_client, db_pool_manager, creds, job).await
+            send::send_and_keep(config, transport, smtp_client, imap_client, db_pool_manager, creds, job).await
         }
         Err(e) => Err(e),
     };
 
     match result {
-        Ok(message_id) => {
+        Ok(send::Sent { message_id, copy }) => {
             let _ = db::pool::with_user_db(db_pool_manager, user_hash, {
                 let id = entry.id.clone();
                 let thread = db::messages::compute_thread_id(Some(&message_id), entry.in_reply_to.as_deref(), entry.references_hdr.as_deref());
                 move |conn| {
-                    // A follow-up reminder chosen in Compose counts from now.
-                    if let Err(e) = db::follow_up::attach_sent(conn, &id, &message_id, thread.as_deref(), chrono::Utc::now().timestamp()) {
+                    // A follow-up reminder chosen in Compose counts from now,
+                    // about the copy in the Sent folder.
+                    if let Err(e) = db::follow_up::attach_sent(conn, &id, &message_id, thread.as_deref(), chrono::Utc::now().timestamp(), copy.as_ref()) {
                         tracing::warn!(error = %e, "Follow-up: could not start the reminder");
                     }
                     db::outbox::delete(conn, &id)

@@ -35,7 +35,7 @@ async fn muting_in_the_inbox_archives_the_conversation_and_unmute_with_undo_ends
     let conn = test_open_db(data_dir.path().to_str().unwrap(), &user_hash);
     let left: i64 = conn.query_row("SELECT COUNT(*) FROM messages WHERE folder = 'INBOX'", [], |r| r.get(0)).unwrap();
     assert_eq!(left, 0, "the conversation left the inbox");
-    assert!(crate::db::mute::is_muted(&conn, Some("<three@example.com>"), None, Some("<one@example.com>")));
+    assert!(crate::db::mute::is_muted(&conn, Some("<three@example.com>"), None, Some("<one@example.com>"), None));
     drop(conn);
 
     let (status, json) = send_json(app.clone(), "GET", "/api/mute", None, auth).await;
@@ -92,6 +92,32 @@ async fn a_follow_up_on_a_sent_message_is_listed_and_can_be_cancelled() {
 }
 
 #[tokio::test]
+async fn a_follow_up_is_about_the_message_it_was_set_on_and_not_in_the_trash() {
+    let data_dir = TempDir::new().unwrap();
+    let (app, trash_id, b, a, t, user_hash) = setup_bulk_test_messages(&data_dir, "Trash");
+    let auth = (b.as_str(), a.as_str(), t.as_str());
+    let conn = test_open_db(data_dir.path().to_str().unwrap(), &user_hash);
+    conn.execute_batch("UPDATE messages SET message_id = '<offer@example.com>' WHERE uid = 1;").unwrap();
+    drop(conn);
+    let body = format!(r#"{{"folder_id":"{trash_id}","uid":1,"days":3}}"#);
+    let (status, _) = post_json(app.clone(), "/api/follow-ups", body, auth).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "not in the trash");
+
+    let data_dir = TempDir::new().unwrap();
+    let (app, sent_id, b, a, t, user_hash) = setup_bulk_test_messages(&data_dir, "Sent");
+    let auth = (b.as_str(), a.as_str(), t.as_str());
+    let conn = test_open_db(data_dir.path().to_str().unwrap(), &user_hash);
+    conn.execute_batch("UPDATE messages SET message_id = '<offer@example.com>' WHERE uid = 1; UPDATE folders SET uid_validity = 9 WHERE name = 'Sent';").unwrap();
+    drop(conn);
+    let body = format!(r#"{{"folder_id":"{sent_id}","uid":1,"days":3}}"#);
+    let (status, json) = post_json(app.clone(), "/api/follow-ups", body, auth).await;
+    assert_eq!(status, StatusCode::OK, "{json}");
+    let conn = test_open_db(data_dir.path().to_str().unwrap(), &user_hash);
+    let f = &crate::db::follow_up::list(&conn).unwrap()[0];
+    assert_eq!(f.copy, Some(crate::db::follow_up::SentCopy { folder: "Sent".into(), uid: 1, uid_validity: 9 }));
+}
+
+#[tokio::test]
 async fn a_reminder_chosen_in_compose_waits_for_the_outbox_send() {
     let static_dir = setup_static_dir();
     let data_dir = TempDir::new().unwrap();
@@ -125,4 +151,33 @@ async fn a_reminder_chosen_in_compose_waits_for_the_outbox_send() {
     // Not listed (nor watched for) until it is sent.
     assert!(crate::db::follow_up::list(&conn).unwrap().is_empty());
     assert!(!crate::db::follow_up::has_pending(&conn));
+}
+
+/// Sent at once with a reminder: it is about the copy the Sent folder got
+/// (APPENDUID), not just its Message-ID.
+#[tokio::test]
+async fn a_reminder_on_a_direct_send_records_the_sent_copy() {
+    let static_dir = setup_static_dir();
+    let data_dir = TempDir::new().unwrap();
+    let config = test_config_with_smtp(static_dir.path().to_str().unwrap(), data_dir.path().to_str().unwrap());
+    let store = test_store();
+    let (b, a, t) = setup_test_account(&store, "alice@example.com");
+    let user_hash = crate::auth::user_data::hash_email("alice@example.com");
+    provision_user_db(data_dir.path().to_str().unwrap(), &user_hash);
+    let app = create_router(AppServices {
+        config,
+        store,
+        search_engine: test_search_engine(data_dir.path().to_str().unwrap()),
+        db_pool_manager: test_db_pool_manager(data_dir.path().to_str().unwrap()),
+        ..test_services("/tmp")
+    });
+    let auth = (b.as_str(), a.as_str(), t.as_str());
+    let body = r#"{"to":["bob@example.com"],"subject":"Offer","text_body":"Hi","follow_up_days":3}"#.to_string();
+    let (status, json) = post_json(app.clone(), "/api/messages/send", body, auth).await;
+    assert_eq!(status, StatusCode::OK, "{json}");
+    let conn = test_open_db(data_dir.path().to_str().unwrap(), &user_hash);
+    let all = crate::db::follow_up::list(&conn).unwrap();
+    assert_eq!(all.len(), 1);
+    let copy = all[0].copy.clone().expect("the Sent copy");
+    assert_eq!((copy.folder.as_str(), copy.uid_validity), ("Sent", 1));
 }

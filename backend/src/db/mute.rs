@@ -105,27 +105,51 @@ fn candidates(message_id: Option<&str>, in_reply_to: Option<&str>, references: O
     out
 }
 
+/// How far the server's clock (a message's arrival time) may be behind
+/// Rave's (when the conversation was muted), in seconds.
+const CLOCK_SKEW: i64 = 120;
+
 /// Whether a message belongs to a muted conversation: its thread key, a
 /// message it answers or names in References is muted, or one of those is a
 /// cached message of a muted conversation (a reply whose References lost the
 /// first id still finds it through the message it answers).
-pub fn is_muted(conn: &Connection, message_id: Option<&str>, in_reply_to: Option<&str>, references: Option<&str>) -> bool {
+///
+/// With `arrived` (when the message arrived on the server, Unix seconds),
+/// only a conversation muted before then counts: mail that was there before
+/// the mute and comes into the inbox again (moved back by hand, back from
+/// snooze, Undo) is no new reply.
+pub fn is_muted(conn: &Connection, message_id: Option<&str>, in_reply_to: Option<&str>, references: Option<&str>, arrived: Option<i64>) -> bool {
     let ids = candidates(message_id, in_reply_to, references);
     if ids.is_empty() {
         return false;
     }
-    let Ok(mut direct) = conn.prepare_cached("SELECT EXISTS(SELECT 1 FROM muted_threads WHERE thread_id = ?1)") else {
+    let Ok(mut direct) = conn.prepare_cached("SELECT created_at FROM muted_threads WHERE thread_id = ?1") else {
         return false;
     };
     let Ok(mut through) = conn.prepare_cached(
-        "SELECT EXISTS(SELECT 1 FROM messages m JOIN muted_threads t ON t.thread_id = m.thread_id WHERE m.message_id = ?1)",
+        "SELECT MIN(t.created_at) FROM messages m JOIN muted_threads t ON t.thread_id = m.thread_id WHERE m.message_id = ?1",
     ) else {
         return false;
     };
+    let counts = |muted_at: Option<i64>| match (muted_at, arrived) {
+        (None, _) => false,
+        (Some(_), None) => true,
+        (Some(at), Some(arrived)) => arrived >= at - CLOCK_SKEW,
+    };
     ids.iter().any(|id| {
-        direct.query_row(params![id], |r| r.get::<_, bool>(0)).unwrap_or(false)
-            || through.query_row(params![id], |r| r.get::<_, bool>(0)).unwrap_or(false)
+        counts(direct.query_row(params![id], |r| r.get::<_, i64>(0)).optional().ok().flatten())
+            || counts(through.query_row(params![id], |r| r.get::<_, Option<i64>>(0)).ok().flatten())
     })
+}
+
+/// Whether a message with this Message-ID is cached in a folder other than
+/// `folder`: a message moved here (by another mail app, before the cache
+/// dropped its old row), not a new arrival.
+pub fn cached_elsewhere(conn: &Connection, folder: &str, message_id: Option<&str>) -> bool {
+    let Some(mid) = message_id.map(str::trim).filter(|m| !m.is_empty()) else { return false };
+    conn.prepare_cached("SELECT EXISTS(SELECT 1 FROM messages WHERE message_id = ?1 AND folder <> ?2)")
+        .and_then(|mut stmt| stmt.query_row(params![mid, folder], |r| r.get::<_, bool>(0)))
+        .unwrap_or(false)
 }
 
 #[cfg(test)]
@@ -162,25 +186,53 @@ mod tests {
         cache(&conn, "INBOX", 2, "<re1@example.com>", Some("<root@example.com>"), Some("<root@example.com>"));
         let (thread, subject) = thread_of(&conn, "INBOX", 2).unwrap().unwrap();
         assert_eq!((thread.as_str(), subject.as_str()), ("<root@example.com>", "Plans"));
-        assert!(!is_muted(&conn, Some("<re2@example.com>"), Some("<re1@example.com>"), Some("<root@example.com> <re1@example.com>")));
+        assert!(!is_muted(&conn, Some("<re2@example.com>"), Some("<re1@example.com>"), Some("<root@example.com> <re1@example.com>"), None));
 
         mute(&conn, &thread, &subject, 100).unwrap();
         assert!(has_any(&conn));
         // Full References.
-        assert!(is_muted(&conn, Some("<re2@example.com>"), Some("<re1@example.com>"), Some("<root@example.com> <re1@example.com>")));
+        assert!(is_muted(&conn, Some("<re2@example.com>"), Some("<re1@example.com>"), Some("<root@example.com> <re1@example.com>"), None));
         // A client that kept only In-Reply-To.
-        assert!(is_muted(&conn, Some("<re3@example.com>"), Some("<re1@example.com>"), None));
+        assert!(is_muted(&conn, Some("<re3@example.com>"), Some("<re1@example.com>"), None, None));
         // Other mail is not.
-        assert!(!is_muted(&conn, Some("<new@example.com>"), None, None));
-        assert!(!is_muted(&conn, None, None, None));
+        assert!(!is_muted(&conn, Some("<new@example.com>"), None, None, None));
+        assert!(!is_muted(&conn, None, None, None, None));
 
         let msgs = muted_messages(&conn, 10).unwrap();
         assert_eq!(msgs.len(), 2);
         assert_eq!(list(&conn).unwrap()[0].thread_id, "<root@example.com>");
 
         assert_eq!(unmute(&conn, std::slice::from_ref(&thread)).unwrap(), 1);
-        assert!(!is_muted(&conn, Some("<re2@example.com>"), Some("<re1@example.com>"), Some("<root@example.com>")));
+        assert!(!is_muted(&conn, Some("<re2@example.com>"), Some("<re1@example.com>"), Some("<root@example.com>"), None));
         assert!(!has_any(&conn));
+    }
+
+    #[test]
+    fn only_mail_that_arrived_after_the_mute_counts_when_the_arrival_is_known() {
+        let conn = crate::db::pool::open_test_db();
+        cache(&conn, "INBOX", 1, "<root@example.com>", None, None);
+        cache(&conn, "Archive", 2, "<re1@example.com>", Some("<root@example.com>"), Some("<root@example.com>"));
+        mute(&conn, "<root@example.com>", "Plans", 10_000).unwrap();
+        let reply = |arrived| is_muted(&conn, Some("<re1@example.com>"), Some("<root@example.com>"), Some("<root@example.com>"), arrived);
+        // A reply that was there before the mute, moved back into the inbox.
+        assert!(!reply(Some(5_000)));
+        // The root itself (through its own cached row), from before.
+        assert!(!is_muted(&conn, Some("<root@example.com>"), None, None, Some(9_000)));
+        // A new reply; and one within the clock skew.
+        assert!(reply(Some(10_500)));
+        assert!(reply(Some(10_000 - 60)));
+        // Unknown arrival: the conversation alone decides.
+        assert!(reply(None));
+    }
+
+    #[test]
+    fn a_message_id_cached_in_another_folder_was_moved_here() {
+        let conn = crate::db::pool::open_test_db();
+        cache(&conn, "Archive", 2, "<re1@example.com>", None, None);
+        assert!(cached_elsewhere(&conn, "INBOX", Some("<re1@example.com>")));
+        assert!(!cached_elsewhere(&conn, "Archive", Some("<re1@example.com>")));
+        assert!(!cached_elsewhere(&conn, "INBOX", Some("<other@example.com>")));
+        assert!(!cached_elsewhere(&conn, "INBOX", None));
     }
 
     #[test]

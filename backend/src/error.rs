@@ -307,6 +307,12 @@ pub mod codes {
     /// "Select all N matching": deleting for good was not confirmed, or the
     /// messages are not in the trash (they go to the trash first).
     pub const DELETE_NOT_CONFIRMED: &str = "DELETE_NOT_CONFIRMED";
+    /// "Select all N matching": the set is not the one the user confirmed
+    /// any more (mail came or went); `detail` has the new count.
+    pub const BULK_SET_CHANGED: &str = "BULK_SET_CHANGED";
+    /// "Select all N matching" or its Undo: the server renumbered a folder's
+    /// messages (UIDVALIDITY changed); `detail` has the folder.
+    pub const BULK_FOLDER_RENUMBERED: &str = "BULK_FOLDER_RENUMBERED";
     /// A standard folder (Inbox, Sent, ...) cannot be archived as tags or
     /// restored into; `detail` has the folder.
     pub const FOLDER_NOT_ARCHIVABLE: &str = "FOLDER_NOT_ARCHIVABLE";

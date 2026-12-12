@@ -269,6 +269,18 @@ pub trait ImapClient: Send + Sync {
         message_id: Option<&str>,
     ) -> Result<Option<u32>, ImapError>;
 
+    /// Append a message and return where it went: (UIDVALIDITY, UID) when
+    /// the server says (APPENDUID, UIDPLUS), else None.
+    async fn append_located(
+        &self,
+        creds: &ImapCredentials,
+        folder: &str,
+        message_bytes: &[u8],
+        flags: &[&str],
+    ) -> Result<Option<(u32, u32)>, ImapError> {
+        self.append_message(creds, folder, message_bytes, flags, None).await.map(|_| None)
+    }
+
     /// Append a message with an INTERNALDATE (`date`, a quoted IMAP date-time;
     /// `None`: the server's now). Used for mail fetched from other accounts.
     async fn append_dated(
@@ -416,14 +428,15 @@ fn quoted_folder(name: &str) -> Option<String> {
         .then(|| format!("\"{}\"", name.replace('\\', "\\\\").replace('"', "\\\"")))
 }
 
-/// APPEND that reads the tagged OK's APPENDUID (async-imap's `append` drops it).
+/// APPEND that reads the tagged OK's APPENDUID (async-imap's `append` drops
+/// it): (UIDVALIDITY, UID) of the new message.
 async fn append_with_uid<T>(
     session: &mut async_imap::Session<T>,
     folder: &str,
     flags: &[&str],
     date: Option<&str>,
     content: &[u8],
-) -> Result<Option<u32>, async_imap::error::Error>
+) -> Result<Option<(u32, u32)>, async_imap::error::Error>
 where
     T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + std::fmt::Debug + Send,
 {
@@ -461,8 +474,8 @@ where
                 return Err(done(status, information.as_ref().map(|i| i.to_string()).unwrap_or_default()));
             }
             return Ok(match code {
-                Some(ResponseCode::AppendUid(_, set)) => match set.as_slice() {
-                    [UidSetMember::Uid(uid)] => Some(*uid),
+                Some(ResponseCode::AppendUid(validity, set)) => match set.as_slice() {
+                    [UidSetMember::Uid(uid)] => Some((*validity, *uid)),
                     _ => None,
                 },
                 _ => None,
@@ -511,8 +524,11 @@ impl RealImapClient {
         result.map_err(map_imap_error)
     }
 
-    /// `UID MOVE`, or COPY + `\Deleted` + EXPUNGE on a server without MOVE.
-    /// Returns the (source, destination) UID pairs the server reported.
+    /// `UID MOVE`, or on a server without MOVE but with UIDPLUS, `UID COPY`,
+    /// `\Deleted` and `UID EXPUNGE` of just these UIDs. A server with
+    /// neither is refused: a plain EXPUNGE would also remove every other
+    /// message flagged `\Deleted` in the folder. Returns the (source,
+    /// destination) UID pairs the server reported.
     async fn move_uids(
         &self,
         creds: &ImapCredentials,
@@ -522,36 +538,27 @@ impl RealImapClient {
     ) -> Result<Vec<(u32, u32)>, ImapError> {
         let mut session = self.cache.acquire(creds, self.transport.imap_connect_host_for(&creds.host), &self.transport.imap_connector).await?;
         session.select(from_folder).await.map_err(map_imap_error)?;
-
-        let pairs = match uid_transfer(&mut session, "UID MOVE", uid_set, to_folder).await {
-            Ok(pairs) => pairs,
-            Err(async_imap::error::Error::No(_) | async_imap::error::Error::Bad(_)) => {
-                let pairs = uid_transfer(&mut session, "UID COPY", uid_set, to_folder)
-                    .await
-                    .map_err(map_imap_error)?;
-                {
-                    let mut store_stream = session
-                        .uid_store(uid_set, "+FLAGS (\\Deleted)")
-                        .await
-                        .map_err(map_imap_error)?;
-                    while let Some(r) = store_stream.next().await {
-                        r.map_err(map_imap_error)?;
-                    }
-                }
-                {
-                    let expunge_stream = session.expunge().await.map_err(map_imap_error)?;
-                    let mut expunge_stream = std::pin::pin!(expunge_stream);
-                    while let Some(r) = expunge_stream.next().await {
-                        r.map_err(map_imap_error)?;
-                    }
-                }
-                pairs
-            }
+        let support = match session.capabilities().await {
+            Ok(caps) => MoveCaps { moves: caps.has_str("MOVE"), uidplus: caps.has_str("UIDPLUS") },
             Err(e) => return Err(map_imap_error(e)),
         };
-
-        self.cache.release(creds, session);
-        Ok(pairs)
+        let result = move_uid_set(&mut session, support, uid_set, to_folder).await;
+        match result {
+            Ok(pairs) => {
+                self.cache.release(creds, session);
+                Ok(pairs)
+            }
+            Err(MoveFailure::Imap(e)) => self.finish(creds, session, Err(e)),
+            Err(MoveFailure::Unsupported) => {
+                self.cache.release(creds, session);
+                Err(ImapError::ProtocolError(MOVE_UNSUPPORTED.to_string()))
+            }
+            Err(MoveFailure::CopiedNotRemoved(e)) => {
+                let detail = e.to_string();
+                let _ = self.finish(creds, session, Err::<(), _>(e));
+                Err(copied_not_removed(to_folder, &detail))
+            }
+        }
     }
 
     pub fn new(transport: Arc<MailTransport>) -> Self {
@@ -745,6 +752,7 @@ fn headers_from_fetches(fetches: &[async_imap::types::Fetch], folder: &str) -> V
             reaction,
             fetched_from: raw_header_bytes.map(crate::fetch::deliver::fetched_from_in),
             delivered_to: raw_header_bytes.map(crate::fetch::source::envelope_recipients_in).unwrap_or_default(),
+            arrived: arrival.map(|d| d.timestamp()),
         });
     }
     headers
@@ -1391,20 +1399,16 @@ impl ImapClient for RealImapClient {
     ) -> Result<Option<u32>, ImapError> {
         let mut session = self.cache.acquire(creds, self.transport.imap_connect_host_for(&creds.host), &self.transport.imap_connector).await?;
 
-        let flags_str: Vec<String> = flags.iter().map(|f| f.to_string()).collect();
-        let flags_joined = if flags_str.is_empty() {
-            None
-        } else {
-            Some(format!("({})", flags_str.join(" ")))
-        };
-        session
-            .append(folder, flags_joined.as_deref(), None, message_bytes)
+        let appended = append_with_uid(&mut session, folder, flags, None, message_bytes)
             .await
             .map_err(map_imap_error)?;
 
-        // If the caller provided the Message-ID it embedded in the RFC822, SELECT the folder
-        // and search by that header to retrieve the UID assigned by the server.
-        let uid = if let Some(mid) = message_id {
+        // The UID the server gave it (APPENDUID); else, when the caller
+        // provided the Message-ID it embedded in the RFC822, SELECT the folder
+        // and search by that header (the newest is the one just appended).
+        let uid = if let Some((_, uid)) = appended {
+            Some(uid)
+        } else if let Some(mid) = message_id {
             session.select(folder).await.map_err(map_imap_error)?;
             let uids = session
                 .uid_search(format!("HEADER Message-ID {mid}"))
@@ -1448,7 +1452,19 @@ impl ImapClient for RealImapClient {
         let mut session = self.cache.acquire(creds, self.transport.imap_connect_host_for(&creds.host), &self.transport.imap_connector).await?;
         let uid = append_with_uid(&mut session, folder, flags, date, message_bytes).await.map_err(map_imap_error)?;
         self.cache.release(creds, session);
-        Ok(uid)
+        Ok(uid.map(|(_, uid)| uid))
+    }
+
+    async fn append_located(
+        &self,
+        creds: &ImapCredentials,
+        folder: &str,
+        message_bytes: &[u8],
+        flags: &[&str],
+    ) -> Result<Option<(u32, u32)>, ImapError> {
+        let mut session = self.cache.acquire(creds, self.transport.imap_connect_host_for(&creds.host), &self.transport.imap_connector).await?;
+        let result = append_with_uid(&mut session, folder, flags, None, message_bytes).await;
+        self.finish(creds, session, result)
     }
 
     async fn permanent_flags(&self, creds: &ImapCredentials, folder: &str) -> Result<Vec<String>, ImapError> {
@@ -1993,6 +2009,74 @@ where
     }
 }
 
+/// The server offers neither MOVE nor UIDPLUS.
+pub(crate) const MOVE_UNSUPPORTED: &str =
+    "The mail server offers neither MOVE nor UIDPLUS, so messages cannot be moved without risking others: nothing was moved";
+
+/// Marks the error of a move that copied the messages but could not remove
+/// them from the source: running it again would copy them twice.
+const COPIED_NOT_REMOVED: &str = "copied but not removed from the source folder";
+
+/// The error of a move that copied the messages to `to_folder` but could not
+/// remove them from where they were.
+pub(crate) fn copied_not_removed(to_folder: &str, detail: &str) -> ImapError {
+    ImapError::ProtocolError(format!("Messages {COPIED_NOT_REMOVED} (they are also in {to_folder}): {detail}"))
+}
+
+/// Whether a move failed after the copy (see [`copied_not_removed`]): the
+/// messages must not be copied again.
+pub(crate) fn is_copied_not_removed(e: &ImapError) -> bool {
+    matches!(e, ImapError::ProtocolError(m) if m.contains(COPIED_NOT_REMOVED))
+}
+
+/// Why [`move_uid_set`] failed.
+#[derive(Debug)]
+enum MoveFailure {
+    /// Nothing was moved (MOVE or COPY failed).
+    Imap(async_imap::error::Error),
+    /// No MOVE and no UIDPLUS: nothing was tried.
+    Unsupported,
+    /// COPY worked, but flagging or expunging the originals did not.
+    CopiedNotRemoved(async_imap::error::Error),
+}
+
+/// What the server offers for moving (CAPABILITY).
+#[derive(Debug, Clone, Copy)]
+struct MoveCaps {
+    moves: bool,
+    uidplus: bool,
+}
+
+/// Move the UIDs in the selected folder: `UID MOVE` where the server offers
+/// MOVE, else with UIDPLUS `UID COPY` + `UID STORE \Deleted` + `UID EXPUNGE`
+/// of exactly these UIDs. Never a plain EXPUNGE.
+async fn move_uid_set<T>(
+    session: &mut async_imap::Session<T>,
+    caps: MoveCaps,
+    uid_set: &str,
+    to_folder: &str,
+) -> Result<Vec<(u32, u32)>, MoveFailure>
+where
+    T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + std::fmt::Debug + Send,
+{
+    if caps.moves {
+        return uid_transfer(session, "UID MOVE", uid_set, to_folder).await.map_err(MoveFailure::Imap);
+    }
+    if !caps.uidplus {
+        return Err(MoveFailure::Unsupported);
+    }
+    let pairs = uid_transfer(session, "UID COPY", uid_set, to_folder).await.map_err(MoveFailure::Imap)?;
+    session
+        .run_command_and_check_ok(format!("UID STORE {uid_set} +FLAGS.SILENT (\\Deleted)"))
+        .await
+        .map_err(MoveFailure::CopiedNotRemoved)?;
+    session
+        .run_command_and_check_ok(format!("UID EXPUNGE {uid_set}"))
+        .await
+        .map_err(MoveFailure::CopiedNotRemoved)?;
+    Ok(pairs)
+}
+
 /// Run `UID MOVE` or `UID COPY` and collect the UIDs the messages got in the
 /// destination from the server's `COPYUID` response codes (UIDPLUS). async-imap's
 /// `uid_mv`/`uid_copy` read the responses but drop the codes. A server without
@@ -2181,7 +2265,7 @@ mod uid_transfer_tests {
 
     /// APPEND with its literal, answered with `done` ({tag} replaced): the
     /// UID from APPENDUID, and what the server got.
-    async fn append_against(done: &'static str) -> (Result<Option<u32>, async_imap::error::Error>, Vec<String>) {
+    async fn append_against(done: &'static str) -> (Result<Option<(u32, u32)>, async_imap::error::Error>, Vec<String>) {
         let (client_end, server_end) = tokio::io::duplex(4096);
         let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         let seen2 = seen.clone();
@@ -2214,7 +2298,7 @@ mod uid_transfer_tests {
     #[tokio::test]
     async fn append_reads_appenduid() {
         let (r, lines) = append_against("{tag} OK [APPENDUID 7 42] Append completed.\r\n").await;
-        assert_eq!(r.unwrap(), Some(42));
+        assert_eq!(r.unwrap(), Some((7, 42)));
         assert!(
             lines.iter().any(|l| l.ends_with("APPEND \"Arkiv \\\"gammalt\\\"\" (\\Seen r&AOQ-kningar) \"01-Feb-2026 10:00:00 +0100\" {11}")),
             "{lines:?}"
@@ -2292,7 +2376,7 @@ mod uid_transfer_tests {
 
 #[cfg(test)]
 mod delete_uids_tests {
-    use super::delete_uids;
+    use super::{delete_uids, ImapError};
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
     /// Runs `delete_uids` against a scripted server: LOGIN succeeds, a command
@@ -2329,6 +2413,70 @@ mod delete_uids_tests {
         let r = delete_uids(&mut session, uid_set).await;
         let lines = seen.lock().unwrap().clone();
         (r, lines)
+    }
+
+    /// Runs `move_uid_set` against the same scripted server.
+    async fn move_against(caps: super::MoveCaps, refuse: &'static str) -> (Result<Vec<(u32, u32)>, super::MoveFailure>, Vec<String>) {
+        let (client_end, server_end) = tokio::io::duplex(4096);
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let seen2 = seen.clone();
+        tokio::spawn(async move {
+            let (read, mut write) = tokio::io::split(server_end);
+            write.write_all(b"* OK ready\r\n").await.unwrap();
+            let mut lines = BufReader::new(read).lines();
+            while let Ok(Some(line)) = lines.next_line().await {
+                let (tag, command) = line.split_once(' ').unwrap_or((&line, ""));
+                let reply = if command.starts_with("LOGIN") {
+                    format!("{tag} OK logged in\r\n")
+                } else {
+                    seen2.lock().unwrap().push(command.to_string());
+                    if !refuse.is_empty() && command.starts_with(refuse) {
+                        format!("{tag} NO Not now\r\n")
+                    } else if command.starts_with("UID COPY") {
+                        format!("{tag} OK [COPYUID 7 3 90] Copied\r\n")
+                    } else {
+                        format!("{tag} OK Done\r\n")
+                    }
+                };
+                write.write_all(reply.as_bytes()).await.unwrap();
+            }
+        });
+        let mut client = async_imap::Client::new(client_end);
+        client.read_response().await.unwrap();
+        let mut session = client.login("u", "p").await.map_err(|(e, _)| e).unwrap();
+        let r = super::move_uid_set(&mut session, caps, "3", "Archive").await;
+        let lines = seen.lock().unwrap().clone();
+        (r, lines)
+    }
+
+    #[tokio::test]
+    async fn a_move_without_move_uses_uid_expunge_and_never_a_plain_expunge() {
+        let caps = super::MoveCaps { moves: false, uidplus: true };
+        let (r, lines) = move_against(caps, "").await;
+        assert_eq!(r.unwrap(), vec![(3, 90)]);
+        assert_eq!(lines, ["UID COPY 3 \"Archive\"", "UID STORE 3 +FLAGS.SILENT (\\Deleted)", "UID EXPUNGE 3"]);
+
+        // MOVE when offered.
+        let (r, lines) = move_against(super::MoveCaps { moves: true, uidplus: true }, "").await;
+        r.unwrap();
+        assert_eq!(lines, ["UID MOVE 3 \"Archive\""]);
+
+        // Neither: nothing is sent.
+        let (r, lines) = move_against(super::MoveCaps { moves: false, uidplus: false }, "").await;
+        assert!(matches!(r, Err(super::MoveFailure::Unsupported)));
+        assert!(lines.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_copy_whose_originals_stay_says_so() {
+        let caps = super::MoveCaps { moves: false, uidplus: true };
+        let (r, lines) = move_against(caps, "UID EXPUNGE").await;
+        assert!(matches!(r, Err(super::MoveFailure::CopiedNotRemoved(_))));
+        assert!(!lines.iter().any(|l| l == "EXPUNGE"), "{lines:?}");
+        let (r, _) = move_against(caps, "UID COPY").await;
+        assert!(matches!(r, Err(super::MoveFailure::Imap(_))), "nothing copied: may be tried again");
+        assert!(super::is_copied_not_removed(&super::copied_not_removed("Archive", "NO")));
+        assert!(!super::is_copied_not_removed(&ImapError::ProtocolError("NO: x".into())));
     }
 
     #[tokio::test]

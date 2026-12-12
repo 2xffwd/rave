@@ -36,6 +36,8 @@ function job(over: Partial<TagJob>): TagJob {
     created_at: "2026-01-01T00:00:00Z",
     finished_at: null,
     undoable: false,
+    undo_count: 0,
+    moved: 0,
     ...over,
   };
 }
@@ -90,5 +92,41 @@ describe("BulkJobProgress", () => {
     await waitFor(() => expect(toast).toHaveBeenCalled());
     expect(vi.mocked(toast).mock.calls[0][0]).toBe("Mark as read: stopped after 2,000 of 5,000");
     await waitFor(() => expect(api.del).toHaveBeenCalledWith("/tag-jobs/job-3"));
+  });
+
+  it("says when Undo can take back only part of a move, or none of it", async () => {
+    api.jobs = [job({})];
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <BulkJobProgress />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText("Archive")).toBeTruthy();
+    const partly = job({ state: "done", done: 5000, undoable: true, undo_count: 4000, moved: 5000 });
+    api.jobs = [partly];
+    act(() => applyJobProgress(client, partly));
+    await waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
+    const [, options] = vi.mocked(toast).mock.calls[0] as unknown as [string, { description: string; action: { label: string } }];
+    expect(options.description).toBe("Undo can move back 4,000 of 5,000");
+    expect(options.action.label).toBe("Undo");
+  });
+
+  it("offers no Undo for a move the server did not report", async () => {
+    api.jobs = [job({ id: "job-4" })];
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <BulkJobProgress />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText("Archive")).toBeTruthy();
+    const none = job({ id: "job-4", state: "done", done: 5000, undoable: false, undo_count: 0, moved: 5000 });
+    api.jobs = [none];
+    act(() => applyJobProgress(client, none));
+    await waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
+    const [, options] = vi.mocked(toast).mock.calls[0] as unknown as [string, { description: string; action?: unknown }];
+    expect(options.description).toBe("The server did not say where the messages went, so this move cannot be undone");
+    expect(options.action).toBeUndefined();
   });
 });

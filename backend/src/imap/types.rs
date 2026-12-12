@@ -63,6 +63,10 @@ pub struct ImapMessageHeader {
     /// connected account mail was addressed to, `fetch::source`).
     #[serde(skip)]
     pub delivered_to: Vec<String>,
+    /// When the message arrived on the server (INTERNALDATE, Unix seconds),
+    /// `None` when not fetched.
+    #[serde(skip)]
+    pub arrived: Option<i64>,
 }
 
 /// Whether a message is PGP encrypted, signed, or both.

@@ -1507,7 +1507,7 @@
                 in_reply_to: None,
                 references: None,
                 cc: vec![],
-                reaction: None, fetched_from: None, delivered_to: vec![],
+                reaction: None, fetched_from: None, delivered_to: vec![], arrived: None,
             },
             ImapMessageHeader {
                 uid: 2,
@@ -1529,7 +1529,7 @@
                 in_reply_to: None,
                 references: None,
                 cc: vec![],
-                reaction: None, fetched_from: None, delivered_to: vec![],
+                reaction: None, fetched_from: None, delivered_to: vec![], arrived: None,
             },
         ]);
         let imap_client: Arc<dyn ImapClient> = Arc::new(mock);
@@ -2138,7 +2138,7 @@
                 cc: vec![],
                 reaction: None,
                 fetched_from: fetched_from.map(str::to_string),
-                delivered_to: delivered_to.iter().map(|a| a.to_string()).collect(),
+                delivered_to: delivered_to.iter().map(|a| a.to_string()).collect(), arrived: None,
             };
             let headers = vec![
                 // Forwarded: Delivered-To names the account.
@@ -2298,7 +2298,7 @@
                 in_reply_to: None,
                 references: None,
                 cc: vec![],
-                reaction: None, fetched_from: None, delivered_to: vec![],
+                reaction: None, fetched_from: None, delivered_to: vec![], arrived: None,
             }])
             .with_bodies(vec![ImapMessageBody {
                 uid: 42,
@@ -3360,7 +3360,7 @@
                 in_reply_to: None,
                 references: None,
                 cc: vec![],
-                reaction: None, fetched_from: None, delivered_to: vec![],
+                reaction: None, fetched_from: None, delivered_to: vec![], arrived: None,
             }])
             .with_bodies(vec![ImapMessageBody {
                 uid: 42,
@@ -3464,7 +3464,7 @@
                     in_reply_to: None,
                     references: None,
                     cc: vec![],
-                    reaction: None, fetched_from: None, delivered_to: vec![],
+                    reaction: None, fetched_from: None, delivered_to: vec![], arrived: None,
                 }])
                 .with_bodies(vec![ImapMessageBody {
                     uid: 42,
@@ -6210,7 +6210,7 @@
         let header = ImapMessageHeader {
             uid: 42, subject: Some("Shot".into()), from: vec![EmailAddress { name: None, address: "bob@example.com".into() }],
             to: vec![], date: Some("2024-01-01T10:00:00Z".into()), date_epoch: 0, flags: vec![], has_attachments: true,
-            size: 1_400_000, message_id: Some("<shot@example.com>".into()), in_reply_to: None, references: None, cc: vec![], reaction: None, fetched_from: None, delivered_to: vec![],
+            size: 1_400_000, message_id: Some("<shot@example.com>".into()), in_reply_to: None, references: None, cc: vec![], reaction: None, fetched_from: None, delivered_to: vec![], arrived: None,
         };
         let html = r#"<p>Look:</p><img src="cid:ii_shot">"#;
         let mock = MockImapClient::new().with_headers(vec![header]).with_bodies(vec![ImapMessageBody {

@@ -2463,7 +2463,11 @@
     "jobDone": "{action}: {done} av {total} klara",
     "jobStopped": "{action}: stoppad efter {done} av {total}",
     "jobStop": "Stoppa",
-    "jobStopping": "Stoppar…"
+    "jobStopping": "Stoppar…",
+    "setChanged": "{count, plural, one {Urvalet har ändrats: det har nu # meddelande. Fortsätta?} other {Urvalet har ändrats: det har nu # meddelanden. Fortsätta?}}",
+    "goOn": "Fortsätt",
+    "partlyUndoable": "Ångra kan flytta tillbaka {count} av {total}",
+    "notUndoable": "Servern sa inte vart meddelandena tog vägen, så flytten kan inte ångras"
   },
   "snooze": {
     "laterToday": "Senare idag",
@@ -3101,6 +3105,8 @@
       "tagJobBusy": "Ett annat taggjobb pågår fortfarande. Vänta på det eller avbryt det under Inställningar → Taggar.",
       "bulkJobBusy": "En annan åtgärd på många meddelanden pågår fortfarande. Vänta på den eller stoppa den.",
       "deleteNotConfirmed": "Att radera för gott kräver din bekräftelse och gäller bara papperskorgen.",
+      "bulkSetChanged": "Urvalet har ändrats sedan du valde det: det har nu {detail} meddelanden.",
+      "bulkFolderRenumbered": "E-postservern numrerade om meddelandena i {detail}. Välj meddelandena igen.",
       "folderNotArchivable": "”{detail}” är en standardmapp och kan inte arkiveras som taggar eller återställas till",
       "archiveFolderMissing": "Det finns ingen arkivmapp",
       "calendarRecurrenceInvalid": "Upprepningen godtogs inte: {detail}",

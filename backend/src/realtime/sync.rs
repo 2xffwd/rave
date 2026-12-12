@@ -913,6 +913,7 @@ fn upsert_headers(conn: &rusqlite::Connection, folder_name: &str, headers: &[Ima
         }
         let source = crate::fetch::source::SourceFacts::from_header(header).map(|f| sources.classify(&f));
         let _ = db::messages::set_fetched_from(conn, folder_name, header.uid, source.as_deref());
+        let _ = db::messages::set_arrived(conn, folder_name, header.uid, header.arrived);
 
         let _ = db::contacts::populate_known_addresses(conn, from_address, from_name, &to_json, &cc_json, header.date_epoch, direction);
     }
@@ -1029,7 +1030,15 @@ async fn fetch_and_store_new(
         let folder_name = folder_name.to_string();
         let headers = headers.clone();
         let login = creds.email.clone();
+        let user = user_hash.to_string();
         move |conn| {
+            // Before the new rows are stored: a copy cached in another
+            // folder tells a message moved here from a new one.
+            let leaving: HashSet<u32> = if db::mute::has_any(conn) && crate::mute::leaves(conn, &folder_name) {
+                headers.iter().filter(|h| crate::mute::archives_new(conn, &user, &folder_name, h)).map(|h| h.uid).collect()
+            } else {
+                HashSet::new()
+            };
             upsert_headers(conn, &folder_name, &headers);
             // Imported mail is stored like any, but is no new mail.
             let mut quiet = headers
@@ -1037,18 +1046,16 @@ async fn fetch_and_store_new(
                 .filter(|h| db::fetch_import::is_quiet(conn, &folder_name, h.uid, h.message_id.as_deref()))
                 .map(|h| h.uid)
                 .collect::<HashSet<u32>>();
-            // Nor is mail of a muted conversation (crate::mute).
-            let muted: HashSet<u32> = if db::mute::has_any(conn) {
-                headers
-                    .iter()
-                    .filter(|h| db::mute::is_muted(conn, h.message_id.as_deref(), h.in_reply_to.as_deref(), h.references.as_deref()))
-                    .map(|h| h.uid)
-                    .collect()
-            } else {
-                HashSet::new()
-            };
-            quiet.extend(muted.iter().copied());
-            let leaves = !muted.is_empty() && crate::mute::leaves(conn, &folder_name);
+            // Nor is mail of a muted conversation (crate::mute), also what
+            // stays because it was there before or moved back.
+            if db::mute::has_any(conn) {
+                quiet.extend(
+                    headers
+                        .iter()
+                        .filter(|h| db::mute::is_muted(conn, h.message_id.as_deref(), h.in_reply_to.as_deref(), h.references.as_deref(), None))
+                        .map(|h| h.uid),
+                );
+            }
             // Follow-up reminders: a reply ends one; a message brought
             // back sorts at the top of the inbox (crate::follow_up).
             if db::follow_up::has_any(conn) {
@@ -1058,7 +1065,7 @@ async fn fetch_and_store_new(
                 }
                 let _ = db::follow_up::bump_returned(conn, &folder_name);
             }
-            Ok((quiet, if leaves { muted } else { HashSet::new() }))
+            Ok((quiet, leaving))
         }
     })
     .await;
@@ -1075,9 +1082,10 @@ async fn fetch_and_store_new(
     let headers: Vec<_> = if leaving.is_empty() {
         headers
     } else {
-        let mut uids: Vec<u32> = leaving.iter().copied().collect();
-        uids.sort_unstable();
-        if crate::mute::archive(user_hash, creds, imap_client, db_pool_manager, folder_name, uids).await > 0 {
+        let mut messages: Vec<(u32, Option<String>)> =
+            headers.iter().filter(|h| leaving.contains(&h.uid)).map(|h| (h.uid, h.message_id.clone())).collect();
+        messages.sort_unstable();
+        if crate::mute::archive(user_hash, creds, imap_client, db_pool_manager, folder_name, messages).await > 0 {
             headers.into_iter().filter(|h| !leaving.contains(&h.uid)).collect()
         } else {
             headers
@@ -1660,7 +1668,7 @@ mod tests {
             cc: vec![],
             reaction: None,
             fetched_from: None,
-            delivered_to: vec![],
+            delivered_to: vec![], arrived: None,
         }
     }
 
@@ -1714,6 +1722,82 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(inbox, vec![3, 1]);
+    }
+
+    /// Mail of a muted conversation that comes into the inbox again stays
+    /// there: moved back in Rave or another app, back from snooze or a
+    /// follow-up, or there before the mute. Only a new reply leaves, and is
+    /// marked read in the archive after the move.
+    #[tokio::test]
+    async fn mail_that_comes_back_into_a_muted_inbox_stays() {
+        let data_dir = TempDir::new().unwrap();
+        let user_hash = seed_user_with_one_message(data_dir.path(), 0).await;
+        let db_pool_manager = test_db_pool_manager(data_dir.path());
+        db::pool::with_user_db(&db_pool_manager, &user_hash, |conn| {
+            db::folders::upsert_folder(conn, UpsertFolderParams { name: "Archive", delimiter: None, parent: None, flags_csv: "", is_subscribed: true, total_count: 1, unread_count: 0, uid_validity: 1, highest_modseq: 0 })?;
+            // Another mail app moved this one to the inbox; the cache still has it here.
+            db::messages::upsert_message(conn, "Archive", 1, UpsertMessageParams { message_id: Some("<cb-other-app@example.org>"), in_reply_to: Some("<cb-root@example.com>"), references_header: Some("<cb-root@example.com>"), subject: "Re: Plans", from_address: "bob@example.org", from_name: "Bob", to_json: "[]", cc_json: "[]", date: "", date_epoch: 15_000, flags_csv: "\\Seen", size: 1, has_attachments: false, snippet: "", reaction: None })?;
+            db::mute::mute(conn, "<cb-root@example.com>", "Plans", 10_000)
+        })
+        .await
+        .unwrap();
+        let reply = |uid: u32, mid: &str, arrived: i64| ImapMessageHeader {
+            message_id: Some(mid.into()),
+            in_reply_to: Some("<cb-root@example.com>".into()),
+            references: Some("<cb-root@example.com>".into()),
+            arrived: Some(arrived),
+            ..new_header(uid, "Re: Plans", "Bob")
+        };
+        crate::mute::note_moved_in(&user_hash, ["<cb-moved@example.org>".to_string()]);
+        crate::snooze::mark_returned(&user_hash, ["<cb-woken@example.org>".to_string()]);
+        let mock = MockImapClient::new()
+            .with_headers(vec![
+                reply(2, "<cb-before@example.org>", 5_000),
+                reply(3, "<cb-moved@example.org>", 20_000),
+                reply(4, "<cb-woken@example.org>", 20_000),
+                reply(5, "<cb-other-app@example.org>", 15_000),
+                reply(6, "<cb-new@example.org>", 20_000),
+            ])
+            .with_mailbox(&[("INBOX", 6), ("Archive", 1)]);
+        let search_engine = crate::search::engine::SearchEngine::new(data_dir.path().to_path_buf());
+
+        let new = fetch_and_store_new(&user_hash, &test_creds(), &mock, "INBOX", 2, &search_engine, &db_pool_manager).await;
+        assert_eq!((new.count, new.loud), (4, 0), "what stays is still no new mail");
+        assert_eq!(*mock.moves.lock().unwrap(), [("INBOX".to_string(), vec![6], "Archive".to_string())]);
+        // Read only after the move, in the archive, under its new UID.
+        assert_eq!(*mock.flag_changes.lock().unwrap(), [("Archive".to_string(), vec![2], vec!["\\Seen".to_string()], true)]);
+        let inbox: Vec<u32> = db::pool::with_user_db(&db_pool_manager, &user_hash, |conn| {
+            Ok(db::messages::get_messages(conn, "INBOX", 0, 10)?.into_iter().map(|m| m.uid).collect())
+        })
+        .await
+        .unwrap();
+        assert_eq!(inbox, vec![5, 4, 3, 2, 1]);
+    }
+
+    /// When the archive move fails, muted mail is left as it came: unread.
+    #[tokio::test]
+    async fn muted_mail_that_cannot_be_archived_stays_unread() {
+        let data_dir = TempDir::new().unwrap();
+        let user_hash = seed_user_with_one_message(data_dir.path(), 0).await;
+        let db_pool_manager = test_db_pool_manager(data_dir.path());
+        db::pool::with_user_db(&db_pool_manager, &user_hash, |conn| {
+            db::folders::upsert_folder(conn, UpsertFolderParams { name: "Archive", delimiter: None, parent: None, flags_csv: "", is_subscribed: true, total_count: 0, unread_count: 0, uid_validity: 1, highest_modseq: 0 })?;
+            db::mute::mute(conn, "<uf-root@example.com>", "Plans", 1)
+        })
+        .await
+        .unwrap();
+        let muted = ImapMessageHeader {
+            message_id: Some("<uf-re@example.org>".into()),
+            in_reply_to: Some("<uf-root@example.com>".into()),
+            ..new_header(2, "Re: Plans", "Bob")
+        };
+        let mock = MockImapClient::new().with_headers(vec![muted]).with_mailbox(&[("INBOX", 2), ("Archive", 0)]);
+        mock.moves_until_failure(Some(0));
+        let search_engine = crate::search::engine::SearchEngine::new(data_dir.path().to_path_buf());
+
+        let new = fetch_and_store_new(&user_hash, &test_creds(), &mock, "INBOX", 2, &search_engine, &db_pool_manager).await;
+        assert_eq!((new.count, new.loud), (1, 0));
+        assert!(mock.flag_changes.lock().unwrap().is_empty(), "not marked read");
     }
 
     #[tokio::test]

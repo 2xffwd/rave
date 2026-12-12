@@ -76,6 +76,7 @@ describe("useSearch", () => {
 
     await waitFor(() => expect(result.current.data?.pages[0].results.length).toBe(2));
     expect(mockApiPost).toHaveBeenCalledTimes(1);
+    expect(result.current.serverHitsMerged).toBe(false);
 
     await waitFor(() => expect(result.current.data?.pages[0].results.length).toBe(3), { timeout: 3000 });
     expect(mockApiPost).toHaveBeenLastCalledWith(
@@ -87,6 +88,8 @@ describe("useSearch", () => {
     // Newest first, the duplicate INBOX/1 only once.
     expect(result.current.data?.pages[0].results.map((r) => r.uid)).toEqual([7, 2, 1]);
     expect(result.current.data?.pages[0].total_count).toBe(3);
+    // "Select all N matching" would leave the server's hit out: not offered.
+    expect(result.current.serverHitsMerged).toBe(true);
   });
 
   it("does not call apiPost for empty or whitespace queries", async () => {

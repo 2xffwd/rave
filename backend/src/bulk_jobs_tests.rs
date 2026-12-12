@@ -123,7 +123,7 @@ fn steps_per_folder_skip_the_destination() {
 async fn archive_runs_in_batches_and_can_be_undone() {
     let env = Env::new(MockImapClient::new().with_mailbox(&[("INBOX", 1200), ("Archive", 0)]));
     env.cache("INBOX", 1200, "\\Seen").await;
-    let plan = BulkPlan { action: BulkAction::Move, steps: plan_steps(&all("INBOX", 1200), Some("Archive")), undo: Vec::new(), undone: false };
+    let plan = BulkPlan { action: BulkAction::Move, steps: plan_steps(&all("INBOX", 1200), Some("Archive")), undo: Vec::new(), undone: false, moved: 0 };
     let id = env.job("bulk:archive", plan).await;
     crate::tag_jobs::run(&env.ctx(), &id).await;
 
@@ -156,7 +156,7 @@ async fn archive_runs_in_batches_and_can_be_undone() {
 async fn a_lost_connection_stops_and_the_job_resumes_where_it_was() {
     let env = Env::new(MockImapClient::new().with_mailbox(&[("INBOX", 1200), ("Trash", 0)]));
     env.mock.moves_until_failure(Some(1));
-    let plan = BulkPlan { action: BulkAction::Move, steps: plan_steps(&all("INBOX", 1200), Some("Trash")), undo: Vec::new(), undone: false };
+    let plan = BulkPlan { action: BulkAction::Move, steps: plan_steps(&all("INBOX", 1200), Some("Trash")), undo: Vec::new(), undone: false, moved: 0 };
     let id = env.job("bulk:trash", plan).await;
     crate::tag_jobs::run(&env.ctx(), &id).await;
     let row = env.row().await;
@@ -176,7 +176,7 @@ async fn a_lost_connection_stops_and_the_job_resumes_where_it_was() {
 #[tokio::test]
 async fn stop_ends_after_the_current_batch() {
     let env = Env::new(MockImapClient::new().with_mailbox(&[("INBOX", 1200), ("Archive", 0)]));
-    let plan = BulkPlan { action: BulkAction::Move, steps: plan_steps(&all("INBOX", 1200), Some("Archive")), undo: Vec::new(), undone: false };
+    let plan = BulkPlan { action: BulkAction::Move, steps: plan_steps(&all("INBOX", 1200), Some("Archive")), undo: Vec::new(), undone: false, moved: 0 };
     let id = env.job("bulk:archive", plan).await;
     env.sql(|c| store::request_cancel(c, "job-1").map(|_| ())).await;
     crate::tag_jobs::run(&env.ctx(), &id).await;
@@ -194,6 +194,7 @@ async fn flags_change_on_the_server_and_in_the_cache() {
         steps: plan_steps(&all("INBOX", 600), None),
         undo: Vec::new(),
         undone: false,
+        moved: 0,
     };
     let id = env.job("bulk:read", plan).await;
     crate::tag_jobs::run(&env.ctx(), &id).await;
@@ -216,6 +217,7 @@ async fn tags_are_added_and_removed() {
             steps: plan_steps(&all("INBOX", 30), None),
             undo: Vec::new(),
             undone: false,
+            moved: 0,
         };
         env.sql(|c| store::delete_job(c, "job-1").map(|_| ())).await;
         let id = env.job(if add { "bulk:tag" } else { "bulk:untag" }, plan).await;
@@ -230,7 +232,7 @@ async fn tags_are_added_and_removed() {
 async fn delete_expunges_the_trash() {
     let env = Env::new(MockImapClient::new().with_mailbox(&[("Trash", 40), ("INBOX", 5)]));
     env.cache("Trash", 40, "\\Seen").await;
-    let plan = BulkPlan { action: BulkAction::Delete, steps: plan_steps(&all("Trash", 40), None), undo: Vec::new(), undone: false };
+    let plan = BulkPlan { action: BulkAction::Delete, steps: plan_steps(&all("Trash", 40), None), undo: Vec::new(), undone: false, moved: 0 };
     let id = env.job("bulk:delete", plan).await;
     crate::tag_jobs::run(&env.ctx(), &id).await;
     assert_eq!(env.row().await.job.state, "done");
@@ -238,4 +240,88 @@ async fn delete_expunges_the_trash() {
     assert!(boxes["Trash"].is_empty());
     assert_eq!(boxes["INBOX"].len(), 5);
     assert_eq!(env.sql(|c| db::messages::count_messages(c, "Trash")).await, 0);
+}
+
+#[tokio::test]
+async fn a_renumbered_folder_stops_the_job_before_the_next_batch() {
+    let env = Env::new(MockImapClient::new().with_mailbox(&[("INBOX", 1200), ("Archive", 0)]));
+    env.mock.set_uid_validity("INBOX", 5);
+    let mut steps = plan_steps(&all("INBOX", 1200), Some("Archive"));
+    steps[0].uid_validity = 5;
+    let id = env.job("bulk:archive", BulkPlan::new(BulkAction::Move, steps)).await;
+    env.mock.moves_until_failure(Some(1));
+    crate::tag_jobs::run(&env.ctx(), &id).await;
+    assert_eq!(env.row().await.job.done, BATCH as u32);
+    // The server renumbers INBOX meanwhile: resuming touches nothing.
+    env.mock.moves_until_failure(None);
+    env.mock.set_uid_validity("INBOX", 6);
+    env.sql(|c| store::set_state(c, "job-1", store::state::RUNNING, None)).await;
+    crate::tag_jobs::run(&env.ctx(), &id).await;
+    let row = env.row().await;
+    assert_eq!(row.job.state, "failed");
+    assert!(row.job.error.as_deref().unwrap_or("").contains("UIDVALIDITY"), "{:?}", row.job.error);
+    assert_eq!(env.mock.moves.lock().unwrap().len(), 1, "no batch after the change");
+    // The undo knows which UIDVALIDITY its UIDs belong to.
+    assert_eq!(env.plan().await.undo[0].uid_validity, 1);
+}
+
+#[tokio::test]
+async fn an_undo_takes_back_only_what_the_server_reported() {
+    // No stateful mailbox: the server reports new UIDs for two of three.
+    let env = Env::new(MockImapClient::new().with_copyuid(vec![(1, 101), (2, 102)]));
+    env.cache("INBOX", 3, "").await;
+    let id = env.job("bulk:archive", BulkPlan::new(BulkAction::Move, plan_steps(&all("INBOX", 3), Some("Archive")))).await;
+    crate::tag_jobs::run(&env.ctx(), &id).await;
+    let row = env.row().await;
+    assert_eq!((row.job.state.as_str(), row.job.done), ("done", 3));
+    assert!(row.job.undoable);
+    assert_eq!((row.job.undo_count, row.job.moved), (2, 3), "partly undoable");
+
+    // None reported: nothing to undo.
+    let env = Env::new(MockImapClient::new());
+    env.cache("INBOX", 3, "").await;
+    let id = env.job("bulk:archive", BulkPlan::new(BulkAction::Move, plan_steps(&all("INBOX", 3), Some("Archive")))).await;
+    crate::tag_jobs::run(&env.ctx(), &id).await;
+    let row = env.row().await;
+    assert!(!row.job.undoable);
+    assert_eq!((row.job.undo_count, row.job.moved), (0, 3));
+}
+
+/// A server without MOVE copied a batch but could not remove the originals:
+/// the batch is not tried again message by message (that would copy twice).
+#[tokio::test]
+async fn a_copy_that_could_not_be_removed_is_not_copied_again() {
+    let env = Env::new(MockImapClient::new().with_mailbox(&[("INBOX", 3), ("Archive", 0)]));
+    env.cache("INBOX", 3, "").await;
+    env.mock.copy_then_fail_moves(true);
+    let id = env.job("bulk:archive", BulkPlan::new(BulkAction::Move, plan_steps(&all("INBOX", 3), Some("Archive")))).await;
+    crate::tag_jobs::run(&env.ctx(), &id).await;
+    let row = env.row().await;
+    assert_eq!((row.job.state.as_str(), row.job.done, row.job.failed), ("done", 0, 3));
+    assert_eq!(env.mock.moves.lock().unwrap().len(), 1, "one try");
+    assert_eq!(env.mock.mailbox()["Archive"].len(), 3, "one copy each");
+    assert_eq!(env.sql(|c| db::messages::count_messages(c, "INBOX")).await, 3, "still cached where they are");
+}
+
+/// Undoing a bulk archive of a muted conversation: the mail moved back into
+/// the inbox is not archived again by the next sync.
+#[tokio::test]
+async fn moving_back_into_the_inbox_is_remembered_for_mute() {
+    let env = Env::new(MockImapClient::new().with_mailbox(&[("INBOX", 0), ("Archive", 2)]));
+    env.sql(|c| {
+        db::folders::insert_folder_if_new(c, "Archive", None, "")?;
+        for (uid, mid) in [(1, "<bu-a@example.org>"), (2, "<bu-b@example.org>")] {
+            db::messages::upsert_message(c, "Archive", uid, db::messages::UpsertMessageParams {
+                message_id: Some(mid), in_reply_to: Some("<bu-root@example.org>"), references_header: None, subject: "Re", from_address: "bob@example.com", from_name: "",
+                to_json: "[]", cc_json: "[]", date: "", date_epoch: 1, flags_csv: "\\Seen", size: 1, has_attachments: false, snippet: "", reaction: None,
+            })?;
+        }
+        db::mute::mute(c, "<bu-root@example.org>", "Plans", 1)
+    })
+    .await;
+    let id = env.job("bulk:undo", BulkPlan::new(BulkAction::Move, plan_steps(&all("Archive", 2), Some("INBOX")))).await;
+    crate::tag_jobs::run(&env.ctx(), &id).await;
+    assert_eq!(env.row().await.job.state, "done");
+    assert!(crate::mute::was_moved_in(USER, Some("<bu-a@example.org>")));
+    assert!(crate::mute::was_moved_in(USER, Some("<bu-b@example.org>")));
 }
