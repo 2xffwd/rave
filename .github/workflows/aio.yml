@@ -101,6 +101,7 @@ jobs:
         id: dovecot
         run: |
           pin=$(sed -n 's/^ARG DOVECOT_IMAGE=//p' deploy/aio/Dockerfile)
+          pin=${pin%@*}
           version=${pin#*:}
           echo "version=${version%-root}" >> "$GITHUB_OUTPUT"
 

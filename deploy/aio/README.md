@@ -299,16 +299,18 @@ labels `se.sensnology.rave.version`, `se.sensnology.rave.dovecot-version` and
 From the repository root:
 
 ```bash
-docker build -f deploy/aio/Dockerfile --build-arg RAVE_IMAGE=ghcr.io/henrikekblad/rave:0.13.1 -t rave-aio .
+docker build -f deploy/aio/Dockerfile --build-arg RAVE_IMAGE=ghcr.io/henrikekblad/rave:0.14.0 -t rave-aio .
 docker build -f deploy/aio/Dockerfile --build-arg AIO_VARIANT=full \
-  --build-arg RAVE_IMAGE=ghcr.io/henrikekblad/rave:0.13.1 -t rave-aio:full .
+  --build-arg RAVE_IMAGE=ghcr.io/henrikekblad/rave:0.14.0 -t rave-aio:full .
 deploy/aio/test.sh                                     # builds Rave from this checkout first
-RAVE_TEST_IMAGE=ghcr.io/henrikekblad/rave:0.13.1 deploy/aio/test.sh
+RAVE_TEST_IMAGE=ghcr.io/henrikekblad/rave:0.14.0 deploy/aio/test.sh
 RAVE_AIO_TEST_IMAGE=rave-aio:full deploy/aio/test.sh   # an AIO image as it is
 ```
 
 `AIO_BRIDGES` (a build argument, space-separated) chooses the default image's bridges. Building
-takes a few minutes: ffmpeg is compiled from Debian's source.
+takes a few minutes: ffmpeg is compiled from Debian's source. `RAVE_IMAGE` has no default (the
+release workflow passes the release's tag); Dovecot, Tika and Gotenberg are pinned as
+`tag@sha256:digest`, the tag the stack's.
 
 `test.sh` runs the image as Unraid does (one bind-mounted folder, empty fields as `VAR=""`), with a
 fake mail provider and, for the default image, a stock `apache/tika`: a fresh start and the

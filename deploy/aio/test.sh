@@ -130,13 +130,17 @@ wait_for() {
 }
 
 # --- The image ------------------------------------------------------------------
-DOVECOT_PIN=$(sed -n 's/^ARG DOVECOT_IMAGE=//p' "$AIO_DIR/Dockerfile")
+# The AIO's pins are tag@digest, the stack's the tag.
+pinned_by_digest() { grep -Eqx "ARG $1=[^@ ]+:[^@ ]+@sha256:[0-9a-f]{64}" "$AIO_DIR/Dockerfile"; }
+check "the AIO's third-party bases pinned by digest" bash -c "$(declare -f pinned_by_digest); AIO_DIR='$AIO_DIR'; pinned_by_digest DOVECOT_IMAGE && pinned_by_digest TIKA_IMAGE && pinned_by_digest GOTENBERG_IMAGE"
+check "RAVE_IMAGE has no default (never latest)" grep -qx 'ARG RAVE_IMAGE' "$AIO_DIR/Dockerfile"
+DOVECOT_PIN=$(sed -n 's/^ARG DOVECOT_IMAGE=\([^@]*\).*/\1/p' "$AIO_DIR/Dockerfile")
 STACK_PIN=$(sed -n 's/.*image: \${DOVECOT_IMAGE:-\([^}]*\)}.*/\1/p' "$ROOT/deploy/stack/docker-compose.yml")
 check "Dovecot in lockstep with the stack ($DOVECOT_PIN)" [ -n "$DOVECOT_PIN" ] && [ "$DOVECOT_PIN" = "$STACK_PIN" ]
-TIKA_PIN=$(sed -n 's/^ARG TIKA_IMAGE=//p' "$AIO_DIR/Dockerfile")
+TIKA_PIN=$(sed -n 's/^ARG TIKA_IMAGE=\([^@]*\).*/\1/p' "$AIO_DIR/Dockerfile")
 check "Tika of the full image in lockstep with the stack ($TIKA_PIN)" [ -n "$TIKA_PIN" ] && \
   [ "$TIKA_PIN" = "$(sed -n 's/.*image: \${TIKA_IMAGE:-\([^}]*\)}.*/\1/p' "$ROOT/deploy/stack/docker-compose.yml")" ]
-GOTENBERG_PIN=$(sed -n 's/^ARG GOTENBERG_IMAGE=//p' "$AIO_DIR/Dockerfile")
+GOTENBERG_PIN=$(sed -n 's/^ARG GOTENBERG_IMAGE=\([^@]*\).*/\1/p' "$AIO_DIR/Dockerfile")
 check "Gotenberg of the full image in lockstep with the stack ($GOTENBERG_PIN)" [ -n "$GOTENBERG_PIN" ] && \
   [ "$GOTENBERG_PIN" = "$(sed -n 's/.*image: \${GOTENBERG_IMAGE:-\([^}]*\)}.*/\1/p' "$ROOT/deploy/stack/compose.office.yml")" ]
 # Every locked-down flag of the stack's Gotenberg (compose.office.yml), with
