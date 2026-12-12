@@ -356,6 +356,8 @@ select option {
 .task-notes ul[data-type="taskList"] > li > div {
   flex: 1;
   min-width: 0;
+  /* Beside its box, not a line below it (li > * + * spaces other list items). */
+  margin-top: 0;
 }
 .task-notes ul[data-type="taskList"] > li[data-checked="true"] > div {
   color: var(--muted-foreground);

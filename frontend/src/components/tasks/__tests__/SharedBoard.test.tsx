@@ -148,9 +148,10 @@ describe("shared boards", () => {
     await waitFor(() => expect(screen.queryByTestId("board-card")).toBeNull());
     fireEvent.click(screen.getByRole("button", { name: "Assigned to me" }));
     act(() => useUiStore.setState({ taskId: "c1" }));
+    fireEvent.click(await screen.findByTestId("task-assignees-chip"));
     const field = await screen.findByTestId("task-assignees");
-    expect((within(field).getByRole("checkbox", { name: "Bo" }) as HTMLInputElement).checked).toBe(true);
-    fireEvent.click(within(field).getByRole("checkbox", { name: "Ann (you)" }));
+    expect(within(field).getByRole("option", { name: /^Bo/ }).getAttribute("aria-selected")).toBe("true");
+    fireEvent.click(within(field).getByRole("option", { name: /^Ann \(you\)/ }));
     await waitFor(() => expect(api.patch).toHaveBeenCalledWith("/tasks/c1", { assignees: ["@bo:chat.example.com", "@ann:chat.example.com"] }));
   });
 
@@ -160,9 +161,10 @@ describe("shared boards", () => {
     setup(shared());
     await screen.findByTestId("board-card");
     act(() => useUiStore.setState({ taskId: "c1" }));
+    fireEvent.click(await screen.findByTestId("task-assignees-chip"));
     const field = await screen.findByTestId("task-assignees");
-    expect(within(field).queryByRole("checkbox", { name: "me" })).toBeNull();
-    fireEvent.click(within(field).getByRole("checkbox", { name: "Ann (you)" }));
+    expect(within(field).queryByRole("option", { name: /^me/ })).toBeNull();
+    fireEvent.click(within(field).getByRole("option", { name: /^Ann \(you\)/ }));
     await waitFor(() => expect(api.patch).toHaveBeenCalledWith("/tasks/c1", { assignees: ["@bo:chat.example.com", "@ann:chat.example.com"] }));
   });
 

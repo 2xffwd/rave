@@ -220,11 +220,20 @@ describe("labels, milestones and numbers", () => {
   it("sets a task's labels and milestone in its panel", async () => {
     setup();
     act(() => useUiStore.setState({ taskListId: 1, taskId: "b", viewMode: "tasks" }));
-    const panel = await screen.findByTestId("task-marks");
+    const chip = await screen.findByTestId("task-labels");
     expect(screen.getByTestId("task-number").textContent).toBe("#2");
-    fireEvent.click(within(panel).getByRole("checkbox", { name: "Bug" }));
+    expect(within(chip).getAllByTestId("task-label").map((l) => l.textContent)).toEqual(["Docs"]);
+    fireEvent.click(chip);
+    const panel = await screen.findByTestId("task-marks");
+    fireEvent.click(within(panel).getByRole("option", { name: "Bug" }));
     await waitFor(() => expect(api.patch).toHaveBeenCalledWith("/tasks/b", { labels: ["bug", "docs"] }));
-    fireEvent.change(within(panel).getByRole("combobox"), { target: { value: "m14" } });
+    fireEvent.keyDown(within(panel).getByRole("combobox"), { key: "Escape" });
+    // No milestone yet: under + Add.
+    const detail = screen.getByTestId("task-detail");
+    fireEvent.click(within(detail).getByTestId("task-add-property"));
+    fireEvent.click(await screen.findByTestId("task-add-milestone"));
+    const picker = await screen.findByTestId("task-milestone-picker");
+    fireEvent.click(within(picker).getByRole("option", { name: /^1\.4/ }));
     await waitFor(() => expect(api.patch).toHaveBeenCalledWith("/tasks/b", { milestone: "m14" }));
   });
 });

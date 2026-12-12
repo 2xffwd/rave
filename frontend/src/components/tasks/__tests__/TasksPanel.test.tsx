@@ -72,7 +72,17 @@ const tasksOf: Record<number, Task[]> = {
   4: [task({ id: "h", list_id: 4, title: "Read the plan", can_write: false, notes: "- [x] **read** [it](https://example.com/plan)\n- [ ] <i>agree</i>" })],
 };
 
+/** What the server was sent for each task (patches are kept, so a reload shows them). */
+let kept: Record<string, Partial<Task>> = {};
+const withKept = (x: Task): Task => ({ ...x, ...kept[x.id] });
+
 function setup() {
+  api.patch.mockImplementation((path: string, body: Partial<Task>) => {
+    const id = decodeURIComponent(path.split("/")[2]);
+    kept[id] = { ...kept[id], ...body };
+    const t = Object.values(tasksOf).flat().find((x) => x.id === id) ?? task({ id });
+    return Promise.resolve(withKept(t));
+  });
   api.get.mockImplementation((path: string) => {
     if (path === "/tasks/lists") return Promise.resolve({ lists });
     const q = /[?&]q=([^&]*)/.exec(path);
@@ -85,7 +95,7 @@ function setup() {
       return Promise.resolve({ tasks: hits });
     }
     const m = /list_id=(\d+)/.exec(path);
-    if (m) return Promise.resolve({ tasks: tasksOf[Number(m[1])] ?? [] });
+    if (m) return Promise.resolve({ tasks: (tasksOf[Number(m[1])] ?? []).map(withKept) });
     if (path.endsWith("/mail")) return Promise.resolve({ folder: "INBOX", uid: 42 });
     return Promise.reject(new Error(`unexpected ${path}`));
   });
@@ -100,6 +110,7 @@ function setup() {
 describe("TasksPanel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    kept = {};
     env.mobile = false;
     act(() => useUiStore.setState({ taskListId: null, taskId: null, viewMode: "tasks", taskNotesRaw: false }));
   });
@@ -181,7 +192,7 @@ describe("TasksPanel", () => {
     const results = await screen.findByTestId("task-search-results");
     fireEvent.click(within(results).getByRole("button", { name: /Buy stamps/ }));
     const detail = await screen.findByTestId("task-detail");
-    expect((within(detail).getByLabelText("Title") as HTMLInputElement).value).toBe("Buy stamps");
+    expect(within(detail).getByTestId("task-title").textContent).toBe("Buy stamps");
     expect(useUiStore.getState()).toMatchObject({ taskListId: 2, taskId: "e" });
   });
 
@@ -208,7 +219,6 @@ describe("TasksPanel", () => {
 
   it("adds, completes and edits a task (only what changed is sent)", async () => {
     api.post.mockResolvedValue(task({ id: "n", title: "Call the plumber" }));
-    api.patch.mockImplementation((_p: string, body: Partial<Task>) => Promise.resolve(task({ id: "a", ...body })));
     setup();
     await screen.findByText("Write report");
     fireEvent.change(screen.getByLabelText("Add a task"), { target: { value: " Call the plumber " } });
@@ -220,14 +230,19 @@ describe("TasksPanel", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Collect figures/ }));
     const detail = await screen.findByTestId("task-detail");
-    fireEvent.change(within(detail).getByLabelText("Title"), { target: { value: "Collect all figures" } });
-    fireEvent.change(within(detail).getByLabelText("Priority"), { target: { value: "high" } });
-    fireEvent.click(within(detail).getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(api.patch).toHaveBeenCalledWith("/tasks/b", { title: "Collect all figures", priority: 1 }));
+    // Each change is saved on its own.
+    fireEvent.click(within(detail).getByTestId("task-title"));
+    const title = within(detail).getByLabelText("Title");
+    fireEvent.change(title, { target: { value: "Collect all figures" } });
+    fireEvent.keyDown(title, { key: "Enter" });
+    await waitFor(() => expect(api.patch).toHaveBeenCalledWith("/tasks/b", { title: "Collect all figures" }));
+    fireEvent.click(within(detail).getByTestId("task-add-property"));
+    fireEvent.click(await screen.findByTestId("task-add-priority"));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "High" }));
+    await waitFor(() => expect(api.patch).toHaveBeenCalledWith("/tasks/b", { priority: 1 }));
   });
 
   it("notes are Markdown: a checklist count on the row, tick boxes that save at once, the Markdown text on a switch", async () => {
-    api.patch.mockImplementation((_p: string, body: Partial<Task>) => Promise.resolve(task({ id: "g", list_id: 2, ...body })));
     setup();
     await screen.findByText("Write report");
     fireEvent.click(within(screen.getByTestId("task-lists-nav")).getByRole("button", { name: /Errands/ }));
@@ -237,14 +252,16 @@ describe("TasksPanel", () => {
     fireEvent.click(within(row).getByRole("button", { name: /Pack for the trip/ }));
     const detail = await screen.findByTestId("task-detail");
     const notes = within(detail).getByTestId("task-notes");
+    // Shown, not edited: no toolbar, the boxes still tick.
     expect(within(notes).getByText("Bring:")).toBeDefined();
-    // Opened and left alone: nothing to save.
-    expect((within(detail).getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(notes.getAttribute("contenteditable")).toBe("false");
+    expect(within(detail).queryByRole("toolbar")).toBeNull();
     expect((within(notes).getByRole("checkbox", { name: "Done: tent" }) as HTMLInputElement).checked).toBe(true);
 
     fireEvent.click(within(notes).getByRole("checkbox", { name: "Done: stove" }));
     await waitFor(() => expect(api.patch).toHaveBeenCalledWith("/tasks/g", { notes: "Bring:\n\n- [x] tent\n- [x] stove" }));
 
+    fireEvent.click(within(detail).getByTestId("task-notes-edit"));
     fireEvent.click(within(detail).getByRole("button", { name: "Markdown" }));
     expect((within(detail).getByTestId("task-notes-markdown") as HTMLTextAreaElement).value).toBe("Bring:\n\n- [x] tent\n- [x] stove");
     expect(useUiStore.getState().taskNotesRaw).toBe(true);
@@ -271,13 +288,18 @@ describe("TasksPanel", () => {
   });
 
   it("a timed due date carries the zone; Google lists offer the date alone", async () => {
-    api.patch.mockResolvedValue(task({}));
     setup();
     fireEvent.click(await screen.findByRole("button", { name: /Collect figures/ }));
     let detail = await screen.findByTestId("task-detail");
-    fireEvent.change(within(detail).getByLabelText("Due"), { target: { value: "2027-03-01" } });
-    fireEvent.change(within(detail).getByLabelText("Time"), { target: { value: "09:30" } });
-    fireEvent.click(within(detail).getByRole("button", { name: "Save" }));
+    // No due date: offered under + Add.
+    expect(within(detail).queryByTestId("task-due-chip")).toBeNull();
+    fireEvent.click(within(detail).getByTestId("task-add-property"));
+    fireEvent.click(await screen.findByTestId("task-add-due"));
+    const due = await screen.findByTestId("task-due-editor");
+    fireEvent.change(within(due).getByLabelText("Due"), { target: { value: "2027-03-01" } });
+    await waitFor(() => expect(api.patch).toHaveBeenCalledWith("/tasks/b", { due: "2027-03-01", due_all_day: true }));
+    await waitFor(() => expect((within(due).getByLabelText("Time") as HTMLInputElement).disabled).toBe(false));
+    fireEvent.change(within(due).getByLabelText("Time"), { target: { value: "09:30" } });
     await waitFor(() =>
       expect(api.patch).toHaveBeenCalledWith("/tasks/b", {
         due: "2027-03-01T09:30:00",
@@ -289,10 +311,15 @@ describe("TasksPanel", () => {
     fireEvent.click(within(screen.getByTestId("task-lists-nav")).getByRole("button", { name: /Shopping/ }));
     fireEvent.click(await screen.findByRole("button", { name: /Milk/ }));
     detail = await screen.findByTestId("task-detail");
-    expect(within(detail).queryByLabelText("Time")).toBeNull();
-    expect(within(detail).queryByLabelText("Priority")).toBeNull();
-    expect(within(detail).queryByLabelText("Reminder")).toBeNull();
-    expect(within(detail).getByText("This list keeps the date only (no time of day).")).toBeDefined();
+    expect(within(detail).queryByTestId("task-priority")).toBeNull();
+    fireEvent.click(within(detail).getByTestId("task-add-property"));
+    expect(screen.queryByTestId("task-add-priority")).toBeNull();
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    fireEvent.click(within(detail).getByTestId("task-due-chip"));
+    const editor = await screen.findByTestId("task-due-editor");
+    expect(within(editor).queryByLabelText("Time")).toBeNull();
+    expect(within(editor).queryByLabelText("Reminder")).toBeNull();
+    expect(within(editor).getByText("This list keeps the date only (no time of day).")).toBeDefined();
   });
 
   it("opens the email a task was made from", async () => {

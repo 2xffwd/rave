@@ -2856,6 +2856,16 @@
       "goContacts": "Aller à Contacts",
       "goCalendar": "Aller à Agenda",
       "makeTask": "Créer une tâche à partir du message"
+    },
+    "taskPanel": {
+      "title": "Tâche ouverte (Tâches)",
+      "edit": "Modifier les notes",
+      "comment": "Écrire un commentaire",
+      "assign": "Personnes assignées",
+      "labels": "Étiquettes",
+      "milestone": "Jalon",
+      "due": "Échéance",
+      "close": "Fermer la tâche"
     }
   },
   "shell": {
@@ -4174,7 +4184,6 @@
       "notify": "M’avertir",
       "notifyHint": "Quand une carte vous est attribuée, que quelqu’un commente une de vos cartes ou vous mentionne.",
       "history": {
-        "toggle": "Historique",
         "loading": "Chargement de l’historique…",
         "created": "{name} a ajouté la carte",
         "deleted": "{name} a supprimé la carte",
@@ -4196,7 +4205,11 @@
         "comment": "{name} a commenté « {title} »",
         "mention": "{name} vous a mentionné sur « {title} »",
         "open": "Ouvrir"
-      }
+      },
+      "show": "Afficher",
+      "onlyComments": "Commentaires",
+      "all": "Tout",
+      "allHint": "Commentaires et historique : qui a modifié la carte, et quand"
     },
     "assign": {
       "label": "Assignée à",
@@ -4204,7 +4217,11 @@
       "filterMine": "Assignées à moi",
       "nobody": "Personne",
       "you": "{name} (vous)",
-      "assignedTo": "Assignée à {names}"
+      "assignedTo": "Assignée à {names}",
+      "unassignMe": "Assignée à moi (cliquez pour retirer)",
+      "change": "{label}. Modifier",
+      "search": "Rechercher des personnes",
+      "assignMe": "M’assigner"
     },
     "shared": {
       "newBoard": "Nouveau tableau partagé",
@@ -4334,7 +4351,13 @@
       "releaseNew": "Un nouveau jalon « {name} » est créé.",
       "releaseAgain": "{name} est déjà publié : les cartes y sont ajoutées.",
       "releaseDate": "Publié le",
-      "releaseButton": "Archiver {count, plural, one {# carte} other {# cartes}}"
+      "releaseButton": "Archiver {count, plural, one {# carte} other {# cartes}}",
+      "labelsAre": "Étiquettes : {names}",
+      "changeLabels": "Étiquettes : {names}. Modifier",
+      "searchLabels": "Rechercher une étiquette",
+      "createLabel": "Créer l’étiquette « {name} »",
+      "changeMilestone": "Jalon : {name}. Modifier",
+      "searchMilestones": "Rechercher un jalon"
     },
     "links": {
       "title": "Liens",
@@ -4356,7 +4379,51 @@
       "guardDone": "{count, plural, one {Elle est bloquée par une carte qui n’est pas terminée} other {Elle est bloquée par des cartes qui ne sont pas terminées}} : {cards}. La marquer comme terminée quand même ?",
       "guardMove": "{count, plural, one {Elle est bloquée par une carte qui n’est pas terminée} other {Elle est bloquée par des cartes qui ne sont pas terminées}} : {cards}. La déplacer vers {column} quand même ?",
       "doneAnyway": "Marquer comme terminée",
-      "moveAnyway": "Déplacer quand même"
+      "moveAnyway": "Déplacer quand même",
+      "chipBlockedBy": "bloquée par #{number}",
+      "chipBlocks": "bloque #{number}",
+      "chipRelated": "liée à #{number}",
+      "change": "Liens : {links}. Modifier"
+    },
+    "panel": {
+      "search": "Rechercher…",
+      "noMatch": "Aucun résultat",
+      "narrow": "{count, plural, one {# de plus : tapez pour affiner la liste} other {# de plus : tapez pour affiner la liste}}",
+      "saved": "Enregistré",
+      "undo": "Annuler",
+      "open": "Ouverte",
+      "status": "Statut",
+      "statusIs": "Statut : {status}. Modifier",
+      "more": "Plus d’actions",
+      "moveToList": "Déplacer vers une autre liste…",
+      "makeSubtask": "Faire une sous-tâche de…",
+      "copyLink": "Copier le lien",
+      "linkCopied": "Lien copié",
+      "copyFailed": "Impossible de copier le lien",
+      "confirmDelete": "Supprimer « {title} » ? Cette action est définitive.",
+      "openGithub": "Ouvrir #{number} sur GitHub",
+      "editTitle": "Cliquez pour modifier le titre",
+      "subtaskOf": "Sous-tâche de {title}",
+      "edit": "Modifier",
+      "done": "Terminé",
+      "noNotes": "Aucune note",
+      "addNotes": "Ajouter des notes…",
+      "properties": "Propriétés",
+      "add": "Ajouter",
+      "dueDate": "Échéance",
+      "priorityIs": "Priorité : {level}. Modifier",
+      "dueIs": "Échéance {date}. Modifier",
+      "removeDue": "Retirer l’échéance",
+      "moveTitle": "Déplacer vers une autre liste",
+      "moveHint": "La tâche quitte cette liste (et sa place de sous-tâche).",
+      "searchLists": "Rechercher une liste",
+      "noOtherLists": "Aucune autre liste modifiable",
+      "parentTitle": "Faire une sous-tâche de",
+      "parentHint": "Choisissez une tâche de cette liste, ou aucune.",
+      "searchTasks": "Rechercher une tâche",
+      "newTitle": "Nouvelle tâche dans {list}",
+      "newHint": "Personnes assignées, étiquettes et liens s’ajoutent une fois la tâche créée.",
+      "addWithDetails": "Ajouter avec détails…"
     }
   },
   "chat": {

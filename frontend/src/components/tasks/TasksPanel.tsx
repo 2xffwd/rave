@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { CheckSquare, ChevronDown, ChevronLeft, ChevronRight, Flag, List, ListTodo, Loader2, Mail, Pencil, Plus, Search, SquareKanban, Trash2, Users, X } from "lucide-react";
+import { CheckSquare, ChevronDown, ChevronLeft, ChevronRight, Flag, List, ListTodo, Loader2, Mail, Maximize2, Pencil, Plus, Search, SquareKanban, Trash2, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
@@ -26,7 +26,7 @@ import { AccountIcon, KeptBadge, ReadOnlyMark, SEARCH_LIMIT } from "./ListSource
 import { BoardView } from "./BoardView";
 import { BlockedMark, useBlockedGuard } from "./CardLinks";
 import { BoardInvites, BoardSharingDialog, NewBoardDialog, SharedMark, ShareListButton, ShareProgress, useBoardAccounts } from "./SharedBoard";
-import { TaskDetail } from "./TaskDetail";
+import { NewTaskDetail, TaskDetail } from "./TaskDetail";
 import { checklist } from "./boardUtils";
 import { dueTime, isOverdue, priorityLevel, taskRows } from "./taskUtils";
 import { TabDrawer } from "@/components/shared/TabDrawer";
@@ -464,6 +464,8 @@ export function TasksPanel() {
   const done = useMemo(() => taskRows(tasks.filter((t) => t.completed)), [tasks]);
   const [showDone, setShowDone] = useState(false);
   const [title, setTitle] = useState("");
+  // A new task being written in the panel (Add with details), in the list open then.
+  const [draft, setDraft] = useState<{ listId: number; title: string } | null>(null);
   // A search over all lists replaces the open list's tasks (on a phone: the lists).
   const [search, setSearch] = useState("");
   const query = useDebouncedValue(search.trim(), 250);
@@ -481,11 +483,14 @@ export function TasksPanel() {
   const showLists = !isMobile || listId === null;
   // Wide screens show a search's hits in place of the list; a phone shows them under the search, in place of the lists.
   const showResults = searching && !isMobile;
-  const showTasks = !showResults && listId !== null && (!isMobile || !task);
+  // Opening a task leaves the new one unwritten.
+  if (task && draft) setDraft(null);
+  const drafting = draft !== null && draft.listId === listId && !!list && !task;
+  const showTasks = !showResults && listId !== null && (!isMobile || (!task && !drafting));
   const results = searching ? (
     <SearchResults query={query} lists={lists} activeId={taskId} onOpen={(x) => setSelection(x.list_id, x.id)} />
   ) : null;
-  const showDetail = !!task;
+  const showDetail = !!task || drafting;
 
   return (
     <div className="flex h-full min-w-0 flex-1" data-testid="tasks-panel">
@@ -540,6 +545,22 @@ export function TasksPanel() {
                 <Plus className="size-4" />
                 {t("add")}
               </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label={t("panel.addWithDetails")}
+                title={t("panel.addWithDetails")}
+                onClick={() => {
+                  if (listId === null) return;
+                  setDraft({ listId, title: title.trim() });
+                  setTitle("");
+                  if (taskId) setSelection(listId, null);
+                }}
+                data-testid="task-add-details"
+              >
+                <Maximize2 className="size-4" />
+              </Button>
             </form>
           )}
           {list?.can_write === false && <p className="border-b border-border px-4 py-2 text-xs text-muted-foreground">{t("readOnlyList")}</p>}
@@ -589,16 +610,35 @@ export function TasksPanel() {
         <>
         {!isMobile && <ResizeHandle reverse getSize={getDetailWidth} setSize={resizeDetail} />}
         <aside className={cn("min-h-0 border-l border-border bg-background", isMobile ? "w-full" : "shrink-0")} style={isMobile ? undefined : { width: detailWidth }}>
-          <TaskDetail
-            key={`${task.id}|${task.updated_at ?? ""}|${task.completed}`}
-            task={task}
-            list={list}
-            lists={lists}
-            siblings={tasks}
-            isMobile={isMobile}
-            onClose={() => setSelection(listId, null)}
-            onOpenTask={(id) => setSelection(listId, id)}
-          />
+          {task ? (
+            <TaskDetail
+              // Changes come in place (each is saved at once): only another task starts afresh.
+              key={task.id}
+              task={task}
+              list={list}
+              lists={lists}
+              siblings={tasks}
+              isMobile={isMobile}
+              onClose={() => setSelection(listId, null)}
+              onOpenTask={(id) => setSelection(listId, id)}
+              onMoved={(to, id) => setSelection(to, id)}
+            />
+          ) : (
+            list &&
+            draft && (
+              <NewTaskDetail
+                key={`new-${draft.listId}`}
+                list={list}
+                title={draft.title}
+                isMobile={isMobile}
+                onClose={() => setDraft(null)}
+                onCreated={(created) => {
+                  setDraft(null);
+                  setSelection(created.list_id, created.id);
+                }}
+              />
+            )
+          )}
         </aside>
         </>
       )}

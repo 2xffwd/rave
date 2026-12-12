@@ -1,14 +1,29 @@
 "use client";
 
 import { Fragment, useState } from "react";
-import { ArchiveRestore, ChevronDown, ChevronRight, Milestone, Tag } from "lucide-react";
+import { ArchiveRestore, ChevronDown, ChevronRight, Milestone, Plus, Tag } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { useBoard, useUpdateTask } from "@/hooks/useTasks";
+import { useSaveLabels } from "@/hooks/useBoardMarks";
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { Board, BoardCard, BoardMilestone, Task, TaskList } from "@/types/task";
 import { BlockedMark } from "./CardLinks";
-import { archivedGroups, cardRefParts, cardRefs, chipClass, labelsOf, MAX_CARD_LABELS, milestoneOf, sortedMilestones, type MarksFilter } from "./marks";
+import {
+  archivedGroups,
+  cardRefParts,
+  cardRefs,
+  chipClass,
+  LABEL_COLORS,
+  labelsOf,
+  MAX_CARD_LABELS,
+  MAX_LABELS,
+  MAX_NAME_CHARS,
+  milestoneOf,
+  sortedMilestones,
+  swatchClass,
+  type MarksFilter,
+} from "./marks";
+import { CHIP_BUTTON, CHIP_CLASS, PanelPopover, SearchPicker, sameIds, useCardSave, useUndoWhenClosed } from "./Pickers";
 
 /** Labels, milestones and card numbers on cards (backend tasks::marks; docs/tasks.md "Labels, milestones and numbers"). */
 
@@ -105,75 +120,170 @@ export function CardRefLinks({ notes, tasks, self, onOpen }: { notes: string; ta
   );
 }
 
+/** Whether the user may name new labels on the list's board (on a shared board: its managers). */
+export function canManageMarks(list: TaskList | undefined): boolean {
+  return !!list && list.can_write && (!list.shared || list.shared.can_manage);
+}
+
 /**
- * A task's labels and milestone in its panel, saved at once: the board's
- * labels to tick and its milestones to pick. Nothing when the list's board
- * has neither.
+ * A task's labels in its panel: coloured chips opening a picker of the
+ * board's labels to search, saved at each pick; a manager can name a new
+ * one there. Nothing when the card has none (+ Add or `l` opens it).
  */
-export function CardMarksField({ task, list, readOnly }: { task: Task; list: TaskList | undefined; readOnly: boolean }) {
+export function LabelsProperty({
+  task,
+  list,
+  board,
+  readOnly,
+  open,
+  onOpenChange,
+}: {
+  task: Task;
+  list: TaskList | undefined;
+  board: Board | undefined;
+  readOnly: boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
   const t = useTranslations("tasks.marks");
-  const { data: board } = useBoard(list?.id ?? null);
-  const update = useUpdateTask();
-  const milestoneLabel = useMilestoneLabel();
+  const { save } = useCardSave();
+  const saveLabels = useSaveLabels(list?.id ?? 0);
   const labels = board?.labels ?? [];
-  const milestones = sortedMilestones(board?.milestones);
-  if (labels.length === 0 && milestones.length === 0) return null;
-  const mine = new Set(task.labels ?? []);
+  const mine = labelsOf(task, labels);
+  useUndoWhenClosed(open, task.labels ?? [], sameIds, (before) => ({ labels: before }));
+  if (mine.length === 0 && !open) return null;
+  const ids = new Set(mine.map((l) => l.id));
+  const set = (next: Set<string>, all = labels) => save({ labels: all.filter((l) => next.has(l.id)).map((l) => l.id) });
   const toggle = (id: string) => {
-    // In the board's order.
-    const next = labels.filter((l) => (l.id === id ? !mine.has(id) : mine.has(l.id))).map((l) => l.id);
-    update.mutate({ id: task.id, patch: { labels: next } });
+    const next = new Set(ids);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    set(next);
+  };
+  const create = async (name: string) => {
+    if (labels.length >= MAX_LABELS) return;
+    const color = LABEL_COLORS[labels.length % LABEL_COLORS.length];
+    try {
+      const saved = await saveLabels.mutateAsync([...labels.map((l) => ({ id: l.id, name: l.name, color: l.color })), { name: name.slice(0, MAX_NAME_CHARS), color }]);
+      const made = saved.labels?.find((l) => l.name.toLowerCase() === name.slice(0, MAX_NAME_CHARS).toLowerCase());
+      if (made) set(new Set([...ids, made.id]), saved.labels ?? []);
+    } catch {
+      // Told by the mutation's toast.
+    }
+  };
+  const chips = (
+    <>
+      {mine.map((l) => (
+        <span key={l.id} className={cn("max-w-40 truncate rounded px-1.5 py-0.5 text-[11px] font-medium", chipClass(l.color))} data-testid="task-label">
+          {l.name}
+        </span>
+      ))}
+      {mine.length === 0 && <span className="text-muted-foreground">{t("labels")}</span>}
+    </>
+  );
+  const names = mine.map((l) => l.name).join(", ");
+  if (readOnly) {
+    return (
+      <span className="inline-flex flex-wrap items-center gap-1" aria-label={t("labelsAre", { names })} role="img" data-testid="task-labels">
+        {chips}
+      </span>
+    );
+  }
+  const full = mine.length >= MAX_CARD_LABELS;
+  return (
+    <PanelPopover
+      open={open}
+      onOpenChange={onOpenChange}
+      label={t("labels")}
+      trigger={
+        <button
+          type="button"
+          className="inline-flex min-h-7 max-w-full flex-wrap items-center gap-1 rounded-full px-1 py-0.5 text-xs transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          aria-label={mine.length > 0 ? t("changeLabels", { names }) : t("labels")}
+          data-testid="task-labels"
+        >
+          {chips}
+          <Plus className="size-3 text-muted-foreground" aria-hidden />
+        </button>
+      }
+    >
+      <SearchPicker
+        label={t("searchLabels")}
+        items={labels.map((l) => ({
+          id: l.id,
+          label: l.name,
+          leading: <span className={cn("size-3 shrink-0 rounded-full", swatchClass(l.color))} aria-hidden />,
+          disabled: full && !ids.has(l.id),
+        }))}
+        selected={ids}
+        multiple
+        onToggle={toggle}
+        onCreate={canManageMarks(list) && labels.length < MAX_LABELS ? (name) => void create(name) : undefined}
+        createLabel={(name) => t("createLabel", { name })}
+        empty={t("noLabels")}
+        testId="task-marks"
+      />
+    </PanelPopover>
+  );
+}
+
+/** A task's milestone in its panel: a chip opening the board's milestones to search and pick. */
+export function MilestoneProperty({
+  task,
+  board,
+  readOnly,
+  open,
+  onOpenChange,
+}: {
+  task: Task;
+  board: Board | undefined;
+  readOnly: boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const t = useTranslations("tasks.marks");
+  const { save } = useCardSave();
+  const milestoneLabel = useMilestoneLabel();
+  const milestones = sortedMilestones(board?.milestones);
+  const current = milestoneOf(task, milestones);
+  if (!current && !open) return null;
+  const inner = (
+    <>
+      <Milestone className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+      <span className="truncate">{current ? milestoneLabel(current) : t("milestone")}</span>
+    </>
+  );
+  if (readOnly) {
+    return (
+      <span className={CHIP_CLASS} data-testid="task-milestone">
+        {inner}
+      </span>
+    );
+  }
+  const pick = (id: string) => {
+    onOpenChange(false);
+    if (id === (current?.id ?? "")) return;
+    save({ milestone: id || null }, { milestone: current?.id ?? null });
   };
   return (
-    <div className="space-y-2" data-testid="task-marks">
-      {labels.length > 0 && (
-        <fieldset className="space-y-1">
-          <legend className="text-sm font-medium">{t("labels")}</legend>
-          <div className="flex flex-wrap gap-1.5">
-            {labels.map((l) => {
-              const on = mine.has(l.id);
-              return (
-                <button
-                  key={l.id}
-                  type="button"
-                  role="checkbox"
-                  aria-checked={on}
-                  disabled={readOnly || (!on && mine.size >= MAX_CARD_LABELS)}
-                  onClick={() => toggle(l.id)}
-                  className={cn(
-                    "max-w-40 truncate rounded px-2 py-0.5 text-xs font-medium disabled:opacity-60",
-                    on ? chipClass(l.color) : "border border-dashed border-border text-muted-foreground hover:bg-accent",
-                  )}
-                >
-                  {l.name}
-                </button>
-              );
-            })}
-          </div>
-        </fieldset>
-      )}
-      {milestones.length > 0 && (
-        <div className="space-y-1">
-          <label htmlFor="task-milestone" className="text-sm font-medium">
-            {t("milestone")}
-          </label>
-          <select
-            id="task-milestone"
-            className={cn(fieldClass, "h-9 w-full text-sm")}
-            value={task.milestone && milestones.some((m) => m.id === task.milestone) ? task.milestone : ""}
-            disabled={readOnly}
-            onChange={(e) => update.mutate({ id: task.id, patch: { milestone: e.target.value || null } })}
-          >
-            <option value="">{t("noMilestone")}</option>
-            {milestones.map((m) => (
-              <option key={m.id} value={m.id}>
-                {milestoneLabel(m)}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
-    </div>
+    <PanelPopover
+      open={open}
+      onOpenChange={onOpenChange}
+      label={t("milestone")}
+      trigger={
+        <button type="button" className={CHIP_BUTTON} aria-label={current ? t("changeMilestone", { name: current.name }) : t("milestone")} data-testid="task-milestone">
+          {inner}
+        </button>
+      }
+    >
+      <SearchPicker
+        label={t("searchMilestones")}
+        items={[{ id: "", label: t("noMilestone") }, ...milestones.map((m) => ({ id: m.id, label: milestoneLabel(m) }))]}
+        selected={new Set([current?.id ?? ""])}
+        onToggle={pick}
+        testId="task-milestone-picker"
+      />
+    </PanelPopover>
   );
 }
 

@@ -2856,6 +2856,16 @@
       "goContacts": "Gå til Kontakter",
       "goCalendar": "Gå til Kalender",
       "makeTask": "Lag en oppgave av meldingen"
+    },
+    "taskPanel": {
+      "title": "Åpen oppgave (Oppgaver)",
+      "edit": "Rediger notatene",
+      "comment": "Skriv en kommentar",
+      "assign": "Ansvarlige",
+      "labels": "Etiketter",
+      "milestone": "Milepæl",
+      "due": "Forfallsdato",
+      "close": "Lukk oppgaven"
     }
   },
   "shell": {
@@ -4174,7 +4184,6 @@
       "notify": "Varsle meg",
       "notifyHint": "Når et kort tildeles deg, noen kommenterer et av kortene dine eller nevner deg.",
       "history": {
-        "toggle": "Historikk",
         "loading": "Henter historikken…",
         "created": "{name} la til kortet",
         "deleted": "{name} slettet kortet",
@@ -4196,7 +4205,11 @@
         "comment": "{name} kommenterte «{title}»",
         "mention": "{name} nevnte deg på «{title}»",
         "open": "Åpne"
-      }
+      },
+      "show": "Vis",
+      "onlyComments": "Kommentarer",
+      "all": "Alt",
+      "allHint": "Kommentarer og historikk: hvem som endret kortet, og når"
     },
     "assign": {
       "label": "Tildelt",
@@ -4204,7 +4217,11 @@
       "filterMine": "Tildelt meg",
       "nobody": "Ingen",
       "you": "{name} (deg)",
-      "assignedTo": "Tildelt {names}"
+      "assignedTo": "Tildelt {names}",
+      "unassignMe": "Tildelt meg (klikk for å fjerne)",
+      "change": "{label}. Endre",
+      "search": "Søk etter personer",
+      "assignMe": "Tildel meg"
     },
     "shared": {
       "newBoard": "Ny delt tavle",
@@ -4334,7 +4351,13 @@
       "releaseNew": "En ny milepæl «{name}» opprettes.",
       "releaseAgain": "{name} er allerede utgitt: kortene legges til i den.",
       "releaseDate": "Utgitt",
-      "releaseButton": "Arkiver {count, plural, one {# kort} other {# kort}}"
+      "releaseButton": "Arkiver {count, plural, one {# kort} other {# kort}}",
+      "labelsAre": "Etiketter: {names}",
+      "changeLabels": "Etiketter: {names}. Endre",
+      "searchLabels": "Søk i etiketter",
+      "createLabel": "Lag etiketten «{name}»",
+      "changeMilestone": "Milepæl: {name}. Endre",
+      "searchMilestones": "Søk i milepæler"
     },
     "links": {
       "title": "Lenker",
@@ -4356,7 +4379,51 @@
       "guardDone": "{count, plural, one {Det blokkeres av et kort som ikke er ferdig} other {Det blokkeres av kort som ikke er ferdige}}: {cards}. Merke det som ferdig likevel?",
       "guardMove": "{count, plural, one {Det blokkeres av et kort som ikke er ferdig} other {Det blokkeres av kort som ikke er ferdige}}: {cards}. Flytte det til {column} likevel?",
       "doneAnyway": "Merk som ferdig",
-      "moveAnyway": "Flytt likevel"
+      "moveAnyway": "Flytt likevel",
+      "chipBlockedBy": "blokkert av #{number}",
+      "chipBlocks": "blokkerer #{number}",
+      "chipRelated": "relatert til #{number}",
+      "change": "Lenker: {links}. Endre"
+    },
+    "panel": {
+      "search": "Søk…",
+      "noMatch": "Ingenting passer",
+      "narrow": "{count, plural, one {# til: skriv for å snevre inn listen} other {# til: skriv for å snevre inn listen}}",
+      "saved": "Lagret",
+      "undo": "Angre",
+      "open": "Åpen",
+      "status": "Status",
+      "statusIs": "Status: {status}. Endre",
+      "more": "Flere handlinger",
+      "moveToList": "Flytt til en annen liste…",
+      "makeSubtask": "Gjør til deloppgave av…",
+      "copyLink": "Kopier lenke",
+      "linkCopied": "Lenken er kopiert",
+      "copyFailed": "Kunne ikke kopiere lenken",
+      "confirmDelete": "Slette «{title}»? Dette kan ikke angres.",
+      "openGithub": "Åpne #{number} på GitHub",
+      "editTitle": "Klikk for å endre tittelen",
+      "subtaskOf": "Deloppgave av {title}",
+      "edit": "Rediger",
+      "done": "Ferdig",
+      "noNotes": "Ingen notater",
+      "addNotes": "Legg til notater…",
+      "properties": "Egenskaper",
+      "add": "Legg til",
+      "dueDate": "Forfallsdato",
+      "priorityIs": "Prioritet: {level}. Endre",
+      "dueIs": "Forfaller {date}. Endre",
+      "removeDue": "Fjern forfallsdato",
+      "moveTitle": "Flytt til en annen liste",
+      "moveHint": "Oppgaven forlater denne listen (og plassen sin som deloppgave).",
+      "searchLists": "Søk i lister",
+      "noOtherLists": "Ingen annen liste du kan endre",
+      "parentTitle": "Gjør til deloppgave av",
+      "parentHint": "Velg en oppgave i denne listen, eller ingen.",
+      "searchTasks": "Søk i oppgaver",
+      "newTitle": "Ny oppgave i {list}",
+      "newHint": "Ansvarlige, etiketter og lenker kan legges til når oppgaven er laget.",
+      "addWithDetails": "Legg til med detaljer…"
     }
   },
   "chat": {

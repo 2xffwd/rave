@@ -31,6 +31,36 @@ function Keys({ binding, mac, then }: { binding: string; mac: boolean; then: str
   );
 }
 
+/** The open task's own keys (TaskDetail), the same in every set: shown in the Tasks view. */
+const TASK_PANEL_KEYS = [
+  ["e", "edit"],
+  ["c", "comment"],
+  ["a", "assign"],
+  ["l", "labels"],
+  ["m", "milestone"],
+  ["d", "due"],
+  ["Esc", "close"],
+] as const;
+
+function TaskPanelKeys() {
+  const t = useTranslations("shortcuts.taskPanel");
+  return (
+    <section aria-labelledby="shortcut-group-taskPanel" data-testid="shortcuts-task-panel">
+      <h3 id="shortcut-group-taskPanel" className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        {t("title")}
+      </h3>
+      {TASK_PANEL_KEYS.map(([key, action]) => (
+        <div key={action} className="flex items-center justify-between gap-3 py-1">
+          <span className="max-w-[60%] shrink-0 text-sm text-foreground">{t(action)}</span>
+          <kbd className="inline-flex min-w-[24px] items-center justify-center rounded-md border border-border bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">
+            {key}
+          </kbd>
+        </div>
+      ))}
+    </section>
+  );
+}
+
 /** The ? dialog: the keys of the shortcut set in use, grouped like Gmail's list. */
 export function KeyboardShortcuts() {
   const t = useTranslations("shortcuts");
@@ -38,6 +68,7 @@ export function KeyboardShortcuts() {
   const open = useUiStore((s) => s.shortcutsOpen);
   const setOpen = useUiStore((s) => s.setShortcutsOpen);
   const preset = useUiStore((s) => s.shortcutPreset) ?? DEFAULT_SHORTCUT_PRESET;
+  const viewMode = useUiStore((s) => s.viewMode);
   const effectiveAnimationMode = useUiStore((s) => s.effectiveAnimationMode);
   const overlayMotionProps = useMemo(() => createFadeSlideVariants(effectiveAnimationMode, "y"), [effectiveAnimationMode]);
   const contentMotionProps = useMemo(() => createScaleFadeVariants(effectiveAnimationMode), [effectiveAnimationMode]);
@@ -123,6 +154,7 @@ export function KeyboardShortcuts() {
                             ))}
                           </section>
                         ))}
+                        {viewMode === "tasks" && <TaskPanelKeys />}
                       </div>
                     )}
                   </div>
