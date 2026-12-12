@@ -4590,5 +4590,12 @@
     "viewProfile": "Vis profil",
     "viewProfileOf": "Vis profil for {name}",
     "mentionPerson": "Nevn {name}"
+  },
+  "mboxExport": {
+    "exportConversation": "Eksporter samtalen (mbox)",
+    "exportSelected": "Eksporter som mbox",
+    "exportFolder": "Eksporter mappen (mbox)",
+    "started": "{count, plural, one {Eksporterer # melding som {file}} other {Eksporterer # meldinger som {file}}}",
+    "failed": "Kunne ikke eksportere: {error}"
   }
 }

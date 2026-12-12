@@ -41,6 +41,11 @@ vi.mock("@/components/mail/SnoozeMenu", () => ({ SnoozePicker: () => null, useSn
 vi.mock("@/components/mail/SearchBar", () => ({ SearchBar: () => null }));
 const search = vi.hoisted(() => ({ results: null as { uid: number; folder_name: string; flags: string }[] | null }));
 vi.mock("@/hooks/useSearch", () => ({ useShownSearchResults: () => search.results }));
+vi.mock("@/hooks/useExportMbox", () => ({ useExportMbox: () => vi.fn() }));
+vi.mock("@/components/shared/DemoLocked", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/shared/DemoLocked")>()),
+  useDemo: () => false,
+}));
 vi.mock("@/hooks/useMobileNav", () => ({ useMobileNav: () => ({ goBack: vi.fn() }) }));
 
 import { MobileHeader } from "../MobileHeader";

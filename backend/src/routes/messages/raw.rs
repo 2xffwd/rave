@@ -29,14 +29,20 @@ const MAX_STEM_CHARS: usize = 80;
 /// `.eml`. "message.eml" for an empty subject. Non-ASCII letters stay: the
 /// header carries them as `filename*` (RFC 5987) and an ASCII fallback.
 pub(crate) fn eml_filename(subject: &str) -> String {
-    let cleaned: String = subject
+    let stem = safe_stem(subject);
+    if stem.is_empty() { "message.eml".to_string() } else { format!("{stem}.eml") }
+}
+
+/// A file name stem made from `text` as [`eml_filename`] does; empty when
+/// nothing is left.
+pub(crate) fn safe_stem(text: &str) -> String {
+    let cleaned: String = text
         .chars()
         .map(|c| if c.is_control() || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') { ' ' } else { c })
         .collect();
     let collapsed = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
     let stem: String = collapsed.chars().take(MAX_STEM_CHARS).collect();
-    let stem = stem.trim_matches(|c: char| c == '.' || c.is_whitespace());
-    if stem.is_empty() { "message.eml".to_string() } else { format!("{stem}.eml") }
+    stem.trim_matches(|c: char| c == '.' || c.is_whitespace()).to_string()
 }
 
 /// The subject from the source itself, for a message not in the cache.

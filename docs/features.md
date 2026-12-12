@@ -102,6 +102,16 @@ More in [attachment search](attachment-search.md).
   [Gotenberg](../deploy/stack/README.md#office-previews) (optional, `OFFICE_CONVERTER_URL`).
 - Print a message from the toolbar's *⋯* menu, also on phones and in the Android app (Android's
   print service, or *Save as PDF*).
+- Save mail as files: *Download (.eml)* in the *⋯* menu saves one message; *Export conversation
+  (mbox)* next to it saves the whole conversation, across folders and oldest first, as one `.mbox`
+  file named after its subject. *Export as mbox* in the selection's actions (on phones in its
+  *More* menu) does the same for the selected messages, also search results from several folders,
+  and *Export folder (mbox)* in a folder's menu (right-click or press and hold) for every message
+  in it. The file is mboxrd, the format Thunderbird, Apple Mail, mutt and Python's `mailbox`
+  read: each message exactly as the mail server holds it, attachments included, with LF line ends
+  and `From ` lines in the text quoted as `>From `. It is made while it downloads, one message at
+  a time, so a large folder needs no memory on the server and the browser's download can be
+  cancelled at any point. Not in the public demo.
 - The reading pane's buttons fit on one line: Reply, Reply all and Forward with their text, the
   rest as icons whose tooltips name the action and its shortcut, and Snooze, Print and *Make task*
   in the *⋯* menu. *Settings → Appearance → Reading pane buttons* puts text on all of them or on

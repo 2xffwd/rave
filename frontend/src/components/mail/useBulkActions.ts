@@ -21,6 +21,7 @@ import { useShortcutHandlers } from "@/lib/shortcuts/handlers";
 import { findSpecialFolder } from "@/lib/swipe";
 import type { BulkMessageOpResponse } from "@/types/generated/BulkMessageOpResponse";
 import { confirmDialog } from "@/components/shared/ConfirmDialog";
+import { useExportMbox } from "@/hooks/useExportMbox";
 
 /** What the keyboard shortcuts open in whichever selection bar is showing. */
 export type BulkMenuOpeners = {
@@ -65,6 +66,7 @@ export function useBulkActions(openers: BulkMenuOpeners) {
   const snoozedFolder = useSnoozedFolder();
   const snoozeWithUndo = useSnoozeWithUndo();
   const unsnoozeNow = useUnsnoozeNow();
+  const exportMbox = useExportMbox();
 
   const { data: foldersData } = useFolders();
   const folders = foldersData?.folders ?? [];
@@ -215,6 +217,16 @@ export function useBulkActions(openers: BulkMenuOpeners) {
     clearBulkSelection();
   };
 
+  // Export as one .mbox file; the selection stays (nothing changes).
+  const handleExportMbox = () => {
+    const ids = new Map(folders.map((f) => [f.name, f.id]));
+    const messages = selectedMessages.flatMap(({ folder, uid }) => {
+      const id = ids.get(folder);
+      return id ? [{ folder: id, uid }] : [];
+    });
+    if (messages.length > 0) void exportMbox({ kind: "messages", messages });
+  };
+
   // The keyboard shortcuts act on the selection while there is one.
   const { openMove, openTags, openSnooze } = openers;
   useShortcutHandlers("bulk", {
@@ -255,5 +267,6 @@ export function useBulkActions(openers: BulkMenuOpeners) {
     canUnsnooze,
     handleSnooze,
     handleUnsnooze,
+    handleExportMbox,
   };
 }

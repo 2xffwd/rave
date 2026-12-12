@@ -4590,5 +4590,12 @@
     "viewProfile": "Ver perfil",
     "viewProfileOf": "Ver perfil de {name}",
     "mentionPerson": "Mencionar a {name}"
+  },
+  "mboxExport": {
+    "exportConversation": "Exportar conversación (mbox)",
+    "exportSelected": "Exportar como mbox",
+    "exportFolder": "Exportar carpeta (mbox)",
+    "started": "{count, plural, one {Exportando # mensaje como {file}} other {Exportando # mensajes como {file}}}",
+    "failed": "No se pudo exportar: {error}"
   }
 }

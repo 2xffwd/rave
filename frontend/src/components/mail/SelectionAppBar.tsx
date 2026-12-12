@@ -7,6 +7,7 @@ import {
   Archive,
   Check,
   CheckCheck,
+  FileArchive,
   FolderInput,
   Mail,
   MailOpen,
@@ -36,6 +37,7 @@ import type { MessageHeader } from "@/types/message";
 import { formatFolderName } from "./FolderTree";
 import { SnoozePicker } from "./SnoozeMenu";
 import { useBulkActions } from "./useBulkActions";
+import { DemoLockedMenuItem, useDemo } from "@/components/shared/DemoLocked";
 
 type Panel = "more" | "move" | "tags" | "untag" | "snooze";
 
@@ -54,6 +56,8 @@ export function SelectionAppBar() {
   const t = useTranslations("bulk");
   const tl = useTranslations("mailList");
   const tc = useTranslations("common");
+  const tx = useTranslations("mboxExport");
+  const demo = useDemo();
   const [panel, setPanel] = useState<Panel | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const close = useCallback(() => setPanel(null), []);
@@ -222,6 +226,16 @@ export function SelectionAppBar() {
                   <button type="button" role="menuitem" data-menu-item onClick={() => setPanel("untag")} className={itemClass}>
                     <Minus className="size-4" />
                     {t("removeTag")}
+                  </button>
+                )}
+                {demo ? (
+                  <DemoLockedMenuItem reason="lockedJobs" role="menuitem" icon={<FileArchive className="size-4" />} className="py-2">
+                    {tx("exportSelected")}
+                  </DemoLockedMenuItem>
+                ) : (
+                  <button type="button" role="menuitem" data-menu-item onClick={run(actions.handleExportMbox)} className={itemClass}>
+                    <FileArchive className="size-4" />
+                    {tx("exportSelected")}
                   </button>
                 )}
                 <div className="my-1 border-t border-border" />
