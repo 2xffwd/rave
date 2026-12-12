@@ -4255,6 +4255,28 @@
       "releaseAgain": "{name} er allerede udgivet: kortene føjes til den.",
       "releaseDate": "Udgivet den",
       "releaseButton": "Arkivér {count, plural, one {# kort} other {# kort}}"
+    },
+    "links": {
+      "title": "Links",
+      "blockedByType": "Blokeres af",
+      "blocksType": "Blokerer",
+      "relatedType": "Relateret til",
+      "type": "Linktype",
+      "card": "Kortnummer",
+      "add": "Tilføj link",
+      "remove": "Fjern linket til #{number}",
+      "openCard": "Åbn #{number}",
+      "cardDone": "#{number} er færdig",
+      "notANumber": "Skriv et kortnummer, fx #12.",
+      "self": "Et kort kan ikke linkes til sig selv.",
+      "noSuchCard": "Der er intet kort #{number} på tavlen.",
+      "blocked": "Blokeret",
+      "blockedBy": "Blokeres af {cards}",
+      "guardTitle": "Kortet er blokeret",
+      "guardDone": "{count, plural, one {Det blokeres af et kort, der ikke er færdigt} other {Det blokeres af kort, der ikke er færdige}}: {cards}. Markér det som færdigt alligevel?",
+      "guardMove": "{count, plural, one {Det blokeres af et kort, der ikke er færdigt} other {Det blokeres af kort, der ikke er færdige}}: {cards}. Flyt det til {column} alligevel?",
+      "doneAnyway": "Markér som færdig",
+      "moveAnyway": "Flyt alligevel"
     }
   },
   "chat": {
@@ -4601,5 +4623,12 @@
     "viewProfile": "Vis profil",
     "viewProfileOf": "Vis profil for {name}",
     "mentionPerson": "Nævn {name}"
+  },
+  "mboxExport": {
+    "exportConversation": "Eksportér samtalen (mbox)",
+    "exportSelected": "Eksportér som mbox",
+    "exportFolder": "Eksportér mappen (mbox)",
+    "started": "{count, plural, one {Eksporterer # besked som {file}} other {Eksporterer # beskeder som {file}}}",
+    "failed": "Kunne ikke eksportere: {error}"
   }
 }

@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { AlarmClock, AlarmClockOff, Bell, BellOff, BellRing, Download, ListTodo, MoreHorizontal, Printer } from "lucide-react";
+import { AlarmClock, AlarmClockOff, Bell, BellOff, BellRing, Download, FileArchive, ListTodo, MoreHorizontal, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ActionTooltip } from "./ActionTooltip";
+import { DemoLockedMenuItem, useDemo } from "@/components/shared/DemoLocked";
 import { SnoozePicker } from "./SnoozeMenu";
 import { FOLLOW_UP_DAYS, type FollowUp } from "@/hooks/useFollowUps";
 import { useMenuKeyboard } from "@/hooks/useMenuKeyboard";
@@ -42,7 +43,7 @@ export interface MoreMenuFollowUp {
 
 /**
  * The reading pane's "⋯" menu: Snooze (and Unsnooze in the Snoozed folder),
- * Mute, the follow-up reminder, Print, Download (.eml) and Make task. The snooze picker opens under the same button, also
+ * Mute, the follow-up reminder, Print, Download (.eml), Export conversation (mbox) and Make task. The snooze picker opens under the same button, also
  * from the snooze shortcut (the store's `snoozeMenuOpen`). In a narrow bar
  * the last bar buttons come first (`extraItems`).
  */
@@ -56,6 +57,7 @@ export function MessageMoreMenu({
   onUnsnooze,
   onPrint,
   onDownloadEml,
+  onExportMbox,
   onMakeTask,
   mute,
   followUp,
@@ -72,6 +74,8 @@ export function MessageMoreMenu({
   onPrint: () => void;
   /** Save the message's source as a .eml file. */
   onDownloadEml: () => void;
+  /** Save the whole conversation as one .mbox file (locked in the demo). */
+  onExportMbox: () => void;
   onMakeTask: () => void;
   mute?: MoreMenuMute;
   followUp?: MoreMenuFollowUp;
@@ -83,6 +87,8 @@ export function MessageMoreMenu({
   const ts = useTranslations("snooze");
   const tm = useTranslations("mute");
   const tf = useTranslations("followUp");
+  const tx = useTranslations("mboxExport");
+  const demo = useDemo();
   const bindings = useShortcutBindings();
   const snoozeKey = shortcutHint(bindings, "snooze");
   const muteKey = shortcutHint(bindings, "mute");
@@ -236,6 +242,16 @@ export function MessageMoreMenu({
             <Download className="size-3.5" />
             <span className="flex-1">{t("downloadEml")}</span>
           </button>
+          {demo ? (
+            <DemoLockedMenuItem reason="lockedJobs" role="menuitem" icon={<FileArchive className="size-3.5" />}>
+              {tx("exportConversation")}
+            </DemoLockedMenuItem>
+          ) : (
+            <button type="button" role="menuitem" data-menu-item onClick={() => run(onExportMbox)} className={ITEM_CLASS}>
+              <FileArchive className="size-3.5" />
+              <span className="flex-1">{tx("exportConversation")}</span>
+            </button>
+          )}
           <button type="button" role="menuitem" data-menu-item title={t("makeTaskHint")} onClick={() => run(onMakeTask)} className={ITEM_CLASS}>
             <ListTodo className="size-3.5" />
             <span className="flex-1">{t("makeTask")}</span>

@@ -225,8 +225,8 @@ mod tests {
         let now = crate::snooze::now();
         db::pool::with_user_db(&e.dbm, "u1", move |c| {
             cache(c, "Sent", 4, "<offer@example.com>", None, "alice@example.com", now - 4 * db::follow_up::DAY);
-            db::follow_up::add_sent(c, "<offer@example.com>", Some("<offer@example.com>"), "Offer", 3, now - 4 * db::follow_up::DAY, now - 60, now)?;
-            db::follow_up::add_sent(c, "<later@example.com>", None, "Later", 3, now, now + 3 * db::follow_up::DAY, now)?;
+            db::follow_up::add_sent(c, &db::follow_up::SentFollowUp { message_id: "<offer@example.com>", thread_id: Some("<offer@example.com>"), subject: "Offer", days: 3, sent_at: now - 4 * db::follow_up::DAY, remind_at: now - 60 }, now)?;
+            db::follow_up::add_sent(c, &db::follow_up::SentFollowUp { message_id: "<later@example.com>", thread_id: None, subject: "Later", days: 3, sent_at: now, remind_at: now + 3 * db::follow_up::DAY }, now)?;
             Ok(())
         })
         .await
@@ -239,7 +239,7 @@ mod tests {
         assert_eq!(appended[0].0, "INBOX");
         assert!(crate::snooze::was_returned("u1", Some("<offer@example.com>")), "no new mail");
         assert!(matches!(rx.try_recv(), Ok(MailEvent::FolderUpdated { .. })));
-        let all = db::pool::with_user_db(&e.dbm, "u1", |c| db::follow_up::list(c)).await.unwrap();
+        let all = db::pool::with_user_db(&e.dbm, "u1", db::follow_up::list).await.unwrap();
         let offer = all.iter().find(|f| f.subject == "Offer").unwrap();
         assert!(offer.returned_at.is_some());
         assert!(all.iter().find(|f| f.subject == "Later").unwrap().returned_at.is_none());
@@ -255,7 +255,7 @@ mod tests {
         let now = crate::snooze::now();
         db::pool::with_user_db(&e.dbm, "u1", move |c| {
             cache(c, "Sent", 4, "<offer@example.com>", None, "alice@example.com", now - 4 * db::follow_up::DAY);
-            db::follow_up::add_sent(c, "<offer@example.com>", Some("<offer@example.com>"), "Offer", 3, now - 4 * db::follow_up::DAY, now - 60, now)?;
+            db::follow_up::add_sent(c, &db::follow_up::SentFollowUp { message_id: "<offer@example.com>", thread_id: Some("<offer@example.com>"), subject: "Offer", days: 3, sent_at: now - 4 * db::follow_up::DAY, remind_at: now - 60 }, now)?;
             cache(c, "INBOX", 9, "<re@example.org>", Some("<offer@example.com>"), "bob@example.org", now - db::follow_up::DAY);
             Ok(())
         })
@@ -263,7 +263,7 @@ mod tests {
         .unwrap();
         assert_eq!(fire(&e).await, 0);
         assert!(e.imap.appended.lock().unwrap().is_empty());
-        let all = db::pool::with_user_db(&e.dbm, "u1", |c| db::follow_up::list(c)).await.unwrap();
+        let all = db::pool::with_user_db(&e.dbm, "u1", db::follow_up::list).await.unwrap();
         assert!(all.is_empty());
     }
 
@@ -272,12 +272,12 @@ mod tests {
         let e = env();
         let now = crate::snooze::now();
         db::pool::with_user_db(&e.dbm, "u1", move |c| {
-            db::follow_up::add_sent(c, "<gone@example.com>", None, "Gone", 1, now - 2 * db::follow_up::DAY, now - 60, now).map(|_| ())
+            db::follow_up::add_sent(c, &db::follow_up::SentFollowUp { message_id: "<gone@example.com>", thread_id: None, subject: "Gone", days: 1, sent_at: now - 2 * db::follow_up::DAY, remind_at: now - 60 }, now).map(|_| ())
         })
         .await
         .unwrap();
         assert_eq!(fire(&e).await, 0);
-        let all = db::pool::with_user_db(&e.dbm, "u1", |c| db::follow_up::list(c)).await.unwrap();
+        let all = db::pool::with_user_db(&e.dbm, "u1", db::follow_up::list).await.unwrap();
         assert!(all.is_empty());
     }
 }

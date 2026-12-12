@@ -11,6 +11,7 @@ import { AssigneeFaces, useAssignable, type Assignable } from "./Assignees";
 import { BoardColumnsDialog } from "./BoardColumnsDialog";
 import { BoardMarksDialog, ReleaseDialog } from "./BoardMarksDialog";
 import { ArchivedByMilestone, CardMarks, CardRefText, MarksFilterBar } from "./CardMarks";
+import { useBlockedGuard } from "./CardLinks";
 import { matchesFilter, NO_FILTER, type MarksFilter } from "./marks";
 import { PendingMark } from "./SharedBoard";
 import { cardsByColumn, checklist, neighbourColumn, notesExcerptParts, ROLE_KEYS, spotAt } from "./boardUtils";
@@ -394,6 +395,7 @@ export function BoardView({
   }, [loaded, mine, marks]);
   const move = useMoveCard(list.id);
   const archive = useArchiveCard(list.id);
+  const blockedGuard = useBlockedGuard();
   const [dragId, setDragId] = useState<string | null>(null);
   const [drop, setDrop] = useState<Drop | null>(null);
   const [focusId, setFocusId] = useState<string | null>(null);
@@ -425,12 +427,14 @@ export function BoardView({
   const current = board.columns.find((c) => c.id === shownColumn) ?? board.columns[0];
   const columns = isMobile ? [current] : board.columns;
 
-  const moveTo = (card: BoardCard, column: string, index: number) => {
+  const moveTo = async (card: BoardCard, column: string, index: number) => {
     const to = board.columns.find((c) => c.id === column);
     if (!to) return;
     const spot = spotAt(byColumn.get(column) ?? [], card.id, index);
     const sameSpot = card.column === column && (byColumn.get(column) ?? []).findIndex((c) => c.id === card.id) === index;
     if (sameSpot) return;
+    // Into Done while a card it is blocked by is open: asked first.
+    if (to.role === "done" && card.column !== column && !card.completed && !(await blockedGuard(card, columnName(to)))) return;
     move.mutate({ id: card.id, column, ...spot });
     setSaid(tb("moved", { title: card.title, column: columnName(to) }));
   };
@@ -443,13 +447,13 @@ export function BoardView({
     if (e.key === "[" || e.key === "]") {
       const to = neighbourColumn(board.columns, card.column, e.key === "[" ? -1 : 1);
       if (to) {
-        moveTo(card, to.id, 0);
+        void moveTo(card, to.id, 0);
         if (isMobile) setShownColumn(to.id);
       }
     } else if (e.altKey && e.key === "ArrowUp" && i > 0) {
-      moveTo(card, card.column, i - 1);
+      void moveTo(card, card.column, i - 1);
     } else if (e.altKey && e.key === "ArrowDown" && i < col.length - 1) {
-      moveTo(card, card.column, i + 1);
+      void moveTo(card, card.column, i + 1);
     } else {
       handled = false;
     }
@@ -469,7 +473,7 @@ export function BoardView({
     // The index counts the dragged card where it still is; without it, one less below it.
     const col = byColumn.get(column) ?? [];
     const from = col.findIndex((c) => c.id === card.id);
-    moveTo(card, column, from >= 0 && from < index ? index - 1 : index);
+    void moveTo(card, column, from >= 0 && from < index ? index - 1 : index);
   };
 
   return (
@@ -537,7 +541,7 @@ export function BoardView({
             onOpen={(card) => onOpen(card.id)}
             onKey={onKey}
             onMoveTo={(card, to) => {
-              moveTo(card, to, 0);
+              void moveTo(card, to, 0);
               setFocusId(card.id);
             }}
             onArchive={(card) => archive.mutate({ id: card.id, archived: true })}

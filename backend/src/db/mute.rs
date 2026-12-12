@@ -178,7 +178,7 @@ mod tests {
         assert_eq!(msgs.len(), 2);
         assert_eq!(list(&conn).unwrap()[0].thread_id, "<root@example.com>");
 
-        assert_eq!(unmute(&conn, &[thread.clone()]).unwrap(), 1);
+        assert_eq!(unmute(&conn, std::slice::from_ref(&thread)).unwrap(), 1);
         assert!(!is_muted(&conn, Some("<re2@example.com>"), Some("<re1@example.com>"), Some("<root@example.com>")));
         assert!(!has_any(&conn));
     }

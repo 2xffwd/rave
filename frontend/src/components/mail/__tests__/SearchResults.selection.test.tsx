@@ -43,6 +43,12 @@ const data = vi.hoisted(() => ({ results: [] as ReturnType<typeof hit>[] }));
 const flags = vi.hoisted(() => vi.fn(async () => ({ failed_uids: [] })));
 const bulkMove = vi.hoisted(() => vi.fn(async () => ({ failed_uids: [] })));
 const bulkDelete = vi.hoisted(() => vi.fn(async () => ({ failed_uids: [] })));
+const exportMbox = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock("@/hooks/useExportMbox", () => ({ useExportMbox: () => exportMbox }));
+vi.mock("@/components/shared/DemoLocked", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/shared/DemoLocked")>()),
+  useDemo: () => false,
+}));
 
 vi.mock("@/hooks/useSearch", () => ({
   useSearch: () => ({
@@ -64,7 +70,9 @@ vi.mock("@/hooks/useMessages", () => ({
   useBulkDeleteMessages: () => ({ mutateAsync: bulkDelete }),
 }));
 vi.mock("@/hooks/useFolders", () => ({
-  useFolders: () => ({ data: { folders: [{ name: "INBOX" }, { name: "Work" }, { name: "Archive" }, { name: "Trash" }] } }),
+  useFolders: () => ({
+    data: { folders: ["INBOX", "Work", "Archive", "Trash"].map((name) => ({ name, id: `${name}-id` })) },
+  }),
 }));
 vi.mock("@/hooks/useTags", () => ({
   useTags: () => ({ data: { tags: [] } }),
@@ -193,6 +201,18 @@ describe("selecting search results", () => {
     expect(bulkMove).toHaveBeenCalledWith({ fromFolder: "Work", toFolder: "Trash", uids: [1, 3] });
     expect(bulkDelete).not.toHaveBeenCalled();
     expect(selected()).toEqual([]);
+  });
+
+  it("exports the selected hits across folders as one mbox, by folder id", () => {
+    render(<SearchResults />);
+    act(() => useUiStore.getState().selectAllMessages(["1:INBOX", "3:Work"]));
+    fireEvent.click(screen.getByRole("button", { name: "Export as mbox" }));
+    expect(exportMbox).toHaveBeenCalledWith({
+      kind: "messages",
+      messages: [{ folder: "INBOX-id", uid: 1 }, { folder: "Work-id", uid: 3 }],
+    });
+    // Nothing changed: the selection stays.
+    expect(selected()).toEqual(["1:INBOX", "3:Work"]);
   });
 
   it("marks read, archives and moves each hit in its own folder", async () => {

@@ -4255,6 +4255,28 @@
       "releaseAgain": "{name} is al uitgebracht: de kaarten worden eraan toegevoegd.",
       "releaseDate": "Uitgebracht op",
       "releaseButton": "{count, plural, one {# kaart} other {# kaarten}} archiveren"
+    },
+    "links": {
+      "title": "Koppelingen",
+      "blockedByType": "Geblokkeerd door",
+      "blocksType": "Blokkeert",
+      "relatedType": "Gerelateerd aan",
+      "type": "Soort koppeling",
+      "card": "Kaartnummer",
+      "add": "Koppeling toevoegen",
+      "remove": "Koppeling naar #{number} verwijderen",
+      "openCard": "#{number} openen",
+      "cardDone": "#{number} is klaar",
+      "notANumber": "Typ een kaartnummer, bijvoorbeeld #12.",
+      "self": "Een kaart kan niet aan zichzelf worden gekoppeld.",
+      "noSuchCard": "Er is geen kaart #{number} op dit bord.",
+      "blocked": "Geblokkeerd",
+      "blockedBy": "Geblokkeerd door {cards}",
+      "guardTitle": "Deze kaart is geblokkeerd",
+      "guardDone": "{count, plural, one {Hij wordt geblokkeerd door een kaart die nog niet klaar is} other {Hij wordt geblokkeerd door kaarten die nog niet klaar zijn}}: {cards}. Toch als klaar markeren?",
+      "guardMove": "{count, plural, one {Hij wordt geblokkeerd door een kaart die nog niet klaar is} other {Hij wordt geblokkeerd door kaarten die nog niet klaar zijn}}: {cards}. Toch naar {column} verplaatsen?",
+      "doneAnyway": "Als klaar markeren",
+      "moveAnyway": "Toch verplaatsen"
     }
   },
   "chat": {
@@ -4601,5 +4623,12 @@
     "viewProfile": "Profiel bekijken",
     "viewProfileOf": "Profiel van {name} bekijken",
     "mentionPerson": "{name} vermelden"
+  },
+  "mboxExport": {
+    "exportConversation": "Gesprek exporteren (mbox)",
+    "exportSelected": "Exporteren als mbox",
+    "exportFolder": "Map exporteren (mbox)",
+    "started": "{count, plural, one {# bericht wordt geëxporteerd als {file}} other {# berichten worden geëxporteerd als {file}}}",
+    "failed": "Exporteren mislukt: {error}"
   }
 }

@@ -4255,6 +4255,28 @@
       "releaseAgain": "{name} ya está publicado: las tarjetas se añaden a él.",
       "releaseDate": "Publicado el",
       "releaseButton": "Archivar {count, plural, one {# tarjeta} other {# tarjetas}}"
+    },
+    "links": {
+      "title": "Enlaces",
+      "blockedByType": "Bloqueada por",
+      "blocksType": "Bloquea",
+      "relatedType": "Relacionada con",
+      "type": "Tipo de enlace",
+      "card": "Número de tarjeta",
+      "add": "Añadir enlace",
+      "remove": "Quitar el enlace a #{number}",
+      "openCard": "Abrir #{number}",
+      "cardDone": "#{number} está hecha",
+      "notANumber": "Escribe un número de tarjeta, por ejemplo #12.",
+      "self": "Una tarjeta no puede enlazarse consigo misma.",
+      "noSuchCard": "No hay ninguna tarjeta #{number} en este tablero.",
+      "blocked": "Bloqueada",
+      "blockedBy": "Bloqueada por {cards}",
+      "guardTitle": "Esta tarjeta está bloqueada",
+      "guardDone": "{count, plural, one {La bloquea una tarjeta que no está hecha} other {La bloquean tarjetas que no están hechas}}: {cards}. ¿Marcarla como hecha de todos modos?",
+      "guardMove": "{count, plural, one {La bloquea una tarjeta que no está hecha} other {La bloquean tarjetas que no están hechas}}: {cards}. ¿Moverla a {column} de todos modos?",
+      "doneAnyway": "Marcar como hecha",
+      "moveAnyway": "Mover de todos modos"
     }
   },
   "chat": {
@@ -4601,5 +4623,12 @@
     "viewProfile": "Ver perfil",
     "viewProfileOf": "Ver perfil de {name}",
     "mentionPerson": "Mencionar a {name}"
+  },
+  "mboxExport": {
+    "exportConversation": "Exportar conversación (mbox)",
+    "exportSelected": "Exportar como mbox",
+    "exportFolder": "Exportar carpeta (mbox)",
+    "started": "{count, plural, one {Exportando # mensaje como {file}} other {Exportando # mensajes como {file}}}",
+    "failed": "No se pudo exportar: {error}"
   }
 }

@@ -209,7 +209,10 @@ UID.
   [labels or milestones](tasks.md#labels-milestones-and-numbers) has them (`labels`: id, name,
   colour; `milestones`: id, name, date, `open` or `released`). `label`, `milestone` (a name or id;
   `none`; `open` for any open milestone) and `number` filter the tasks: the cards of a release are
-  `milestone: "0.14"` with `status: "all"`.
+  `milestone: "0.14"` with `status: "all"`. `links` are the task's
+  [links to other cards](tasks.md#links-between-cards) of its list, from both sides (`type`
+  `blocks`, `blocked_by` or `related`, `card`: the other card's number, `done`), and `blocked`
+  says a card it is blocked by is not done; the other card is named by its number only.
 - **`create_task`**: a task in a list (default: Rave's own default list), optionally made from a
   message (`folder`, `uid`; needs `mail.read` too): its subject is the title unless one is given,
   and the task links back to the mail. Due as a date, or a local time in `time_zone`. `column`
@@ -232,7 +235,10 @@ UID.
   task's labels (names or ids of its board's labels; `[]` or `null`: none) and `milestone` its
   milestone (a name or id; `null`: none); `create_task` takes them too. On Rave's own and CalDAV
   lists labels are the task's categories, so other apps see them; Google lists' labels and every
-  milestone are kept in Rave (on a shared board, in its room).
+  milestone are kept in Rave (on a shared board, in its room). `links` sets all of a task's links
+  to other cards of its list (`[{type, card}]`; `[]` or `null`: none): a new *blocks* is kept on
+  the other card, and a link removed is taken from whichever card holds it. A card number the list
+  does not have, the task's own, or another type is refused before anything is written.
 - **`claim_task`**: takes a task for the token's user before working on it, without taking it
   from someone else: assigned to them only if it is unassigned (or theirs already, `already_yours`),
   else nothing changes and the answer is `taken` with the Matrix IDs that have it. Claims on one

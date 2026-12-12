@@ -27,6 +27,7 @@ fn snap(title: &str) -> Snap {
         assignees: vec!["@bo:example.com".into()],
         labels: vec![],
         milestone: None,
+        links: vec![],
     }
 }
 
@@ -106,6 +107,13 @@ fn payloads_keep_notes_out_unless_asked() {
     assert_eq!(v["task"]["notes"], "Private notes");
     assert_eq!(v["previous"]["notes"], "Private notes");
     assert_eq!(v["task"]["url"], "https://mail.example.com/#/tasks/3/task-7");
+
+    // Links by the other card's number, the previous ones when they changed.
+    let mut linked = change(Kind::Updated, 9);
+    linked.task.links = vec![crate::tasks::links::Stored { kind: "blocked_by".into(), card: Some(12), uid: None }];
+    linked.changes = vec!["links"];
+    let v = task_payload("ev4", 1_800_000_100, "anna@example.com", "wh_1", "task.updated", &linked, &plain);
+    assert_eq!((v["task"]["links"].clone(), v["previous"].clone()), (json!([{"type": "blocked_by", "card": 12}]), json!({"links": []})));
 
     // A deleted task links to its list.
     let v = task_payload("ev2", 1_800_000_100, "anna@example.com", "wh_1", "task.deleted", &change(Kind::Deleted, 8), &notes);

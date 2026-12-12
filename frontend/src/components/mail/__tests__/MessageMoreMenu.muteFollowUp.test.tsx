@@ -4,6 +4,10 @@ import { ActionTooltipProvider } from "../ActionTooltip";
 import { MessageMoreMenu, type MoreMenuFollowUp, type MoreMenuMute } from "../MessageMoreMenu";
 import type { FollowUp } from "@/hooks/useFollowUps";
 
+vi.mock("@/components/shared/DemoLocked", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/shared/DemoLocked")>()),
+  useDemo: () => false,
+}));
 vi.mock("@/lib/shortcuts/useShortcutBindings", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/shortcuts/useShortcutBindings")>()),
   useShortcutBindings: () => ({ mute: ["m"], snooze: ["b"] }),
@@ -21,6 +25,7 @@ function open(mute?: MoreMenuMute, followUp?: MoreMenuFollowUp) {
         onSnooze={() => {}}
         onPrint={() => {}}
         onDownloadEml={() => {}}
+        onExportMbox={() => {}}
         onMakeTask={() => {}}
         mute={mute}
         followUp={followUp}

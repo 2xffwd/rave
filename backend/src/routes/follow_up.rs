@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::auth::session::SessionState;
 use crate::db;
-use crate::db::follow_up::{DAY, FollowUp};
+use crate::db::follow_up::{DAY, FollowUp, SentFollowUp};
 use crate::error::AppError;
 use crate::folder_cipher::{FolderCipher, FolderId};
 
@@ -101,7 +101,7 @@ pub async fn add_follow_up(
         };
         // Replies already there count from when the message was sent.
         let sent_at = if sent > 0 && sent <= now { sent } else { now };
-        let f = db::follow_up::add_sent(conn, &mid, thread.as_deref(), &subject, days, sent_at, now + days * DAY, now)?;
+        let f = db::follow_up::add_sent(conn, &SentFollowUp { message_id: &mid, thread_id: thread.as_deref(), subject: &subject, days, sent_at, remind_at: now + days * DAY }, now)?;
         Ok(Some(item(conn, f)))
     })
     .await

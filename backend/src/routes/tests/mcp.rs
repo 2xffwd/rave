@@ -1504,6 +1504,36 @@ async fn agents_see_filter_and_set_labels_milestones_and_numbers() {
 }
 
 #[tokio::test]
+async fn agents_see_and_set_links_between_cards() {
+    let e = env(Setup { scopes: "tasks.read tasks.write", ..Setup::default() }).await;
+    let mut ids = Vec::new();
+    for t in ["Fix login", "Ship it"] {
+        let (err, text) = tool(&e, "create_task", json!({ "title": t })).await;
+        assert!(!err, "{text}");
+        ids.push(data_of(&text)["id"].as_str().unwrap().to_string());
+    }
+    // #1 blocks #2, set from #1: #2 holds it (as RELATED-TO on Rave's own list).
+    let (err, text) = tool(&e, "update_task", json!({ "task_id": ids[0], "links": [{ "type": "blocks", "card": 2 }] })).await;
+    assert!(!err, "{text}");
+    assert_eq!(data_of(&text)["links"], json!([{ "type": "blocks", "card": 2, "done": false }]));
+    assert!(raw_task(&e, &ids[1]).contains("RELATED-TO;RELTYPE=DEPENDS-ON:"), "kept on the card that waits");
+    assert!(!text[..text.find("<<<").unwrap()].contains("Ship"), "no card text outside the untrusted block: {text}");
+    let (_, text) = tool(&e, "list_tasks", json!({ "number": 2 })).await;
+    let row = &data_of(&text)["tasks"][0];
+    assert_eq!((row["links"].clone(), row["blocked"].clone()), (json!([{ "type": "blocked_by", "card": 1, "done": false }]), json!(true)));
+    assert!(row["links"][0].get("title").is_none(), "the other card by number only");
+    // Checked: a card of the list, a known type.
+    for bad in [json!([{ "type": "blocks", "card": 9 }]), json!([{ "type": "follows", "card": 2 }]), json!([{ "type": "blocks" }])] {
+        let (err, text) = tool(&e, "update_task", json!({ "task_id": ids[0], "links": bad })).await;
+        assert!(err, "{text}");
+    }
+    // Cleared from #2's side.
+    let (err, text) = tool(&e, "update_task", json!({ "task_id": ids[1], "links": null })).await;
+    assert!(!err, "{text}");
+    assert_eq!((data_of(&text)["links"].clone(), data_of(&text)["blocked"].clone()), (json!([]), json!(false)));
+}
+
+#[tokio::test]
 async fn board_columns_are_listed_and_cards_moved_as_the_web_does() {
     let e = env(Setup { scopes: "tasks.read tasks.write", ..Setup::default() }).await;
     let mut ids = Vec::new();

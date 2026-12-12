@@ -99,9 +99,11 @@ export function useUpdateTask() {
 
 /** A task with a change on it, as shown before the server answers. */
 export function patchedTask(t: Task, patch: TaskPatch): Task {
-  const { assignees, labels, ...rest } = patch;
+  const { assignees, labels, links, ...rest } = patch;
   const next: Task = { ...t, ...rest };
   if (labels !== undefined) next.labels = labels ?? [];
+  // Links removed go at once; new ones come with the server's answer (it knows their cards).
+  if (links !== undefined) next.links = (t.links ?? []).filter((l) => (links ?? []).some((w) => w.type === l.type && w.card === l.card));
   if (assignees !== undefined) {
     next.assignees = assignees ?? [];
     // "me" on a list of the user's own; on a shared board the server says.

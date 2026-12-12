@@ -84,10 +84,14 @@ pub struct Snap {
     /// The task's milestone id as stored; its name in a [`TaskChange`].
     #[serde(default)]
     pub milestone: Option<String>,
+    /// The links the task stores (`super::links`); by card number in a
+    /// [`TaskChange`].
+    #[serde(default)]
+    pub links: Vec<super::links::Stored>,
 }
 
 const SNAP_SQL: &str =
-    "SELECT list_id, title, notes, due, due_all_day, priority, completed, status, column_id, order_key, archived, assignees, labels, milestone FROM tasks WHERE id = ?1";
+    "SELECT list_id, title, notes, due, due_all_day, priority, completed, status, column_id, order_key, archived, assignees, labels, milestone, links FROM tasks WHERE id = ?1";
 
 pub fn snap(conn: &Connection, task_id: &str) -> Result<Option<Snap>, String> {
     conn.query_row(SNAP_SQL, [task_id], |r| {
@@ -106,6 +110,7 @@ pub fn snap(conn: &Connection, task_id: &str) -> Result<Option<Snap>, String> {
             assignees: read_assignees(&r.get::<_, String>(11)?),
             labels: serde_json::from_str(&r.get::<_, String>(12)?).unwrap_or_default(),
             milestone: r.get(13)?,
+            links: super::links::read_stored(&r.get::<_, String>(14)?),
         })
     })
     .optional()
@@ -236,8 +241,8 @@ pub struct TaskChange {
     pub task: Snap,
     pub column: Option<ColumnRef>,
     /// What changed (updates only), in a fixed order: title, notes, due,
-    /// priority, column, position, assignees, labels, milestone, completed,
-    /// archived, list.
+    /// priority, column, position, assignees, labels, milestone, links,
+    /// completed, archived, list.
     pub changes: Vec<&'static str>,
     /// The task before (updates only).
     pub previous: Option<Snap>,
@@ -283,11 +288,26 @@ fn list_info(conn: &Connection, list_id: i64) -> Result<Option<ListInfo>, String
 }
 
 /// A task's labels and milestone by the names its list gives them now (ids
-/// the list no longer has are left out), so a renamed label is no change.
-fn named(info: &ListInfo, s: &mut Snap) {
+/// the list no longer has are left out), so a renamed label is no change;
+/// its links by the other card's number (ones naming no task of the list
+/// by UID left out).
+fn named(conn: &Connection, info: &ListInfo, s: &mut Snap) -> Result<(), String> {
     let marks = super::marks::Marks::of(&info.board);
     s.labels = s.labels.iter().filter_map(|id| marks.label(id).map(|l| l.name.clone())).collect();
     s.milestone = s.milestone.as_deref().and_then(|id| marks.milestone(id).map(|m| m.name.clone()));
+    let mut st = conn.prepare_cached("SELECT number FROM tasks WHERE list_id = ?1 AND uid = ?2 AND number IS NOT NULL LIMIT 1").map_err(sql)?;
+    let mut links = Vec::with_capacity(s.links.len());
+    for l in &s.links {
+        let card = match (&l.uid, l.card) {
+            (Some(u), _) => st.query_row(params![info.list.id, u], |r| r.get::<_, i64>(0)).optional().map_err(sql)?,
+            (None, c) => c,
+        };
+        if let Some(card) = card {
+            links.push(super::links::Stored { kind: l.kind.clone(), card: Some(card), uid: None });
+        }
+    }
+    s.links = links;
+    Ok(())
 }
 
 fn column_of(info: &ListInfo, s: &Snap) -> Option<ColumnRef> {
@@ -328,6 +348,9 @@ pub fn changed_fields(a: &Snap, b: &Snap, col_a: Option<&ColumnRef>, col_b: Opti
     if a.milestone != b.milestone {
         out.push("milestone");
     }
+    if a.links != b.links {
+        out.push("links");
+    }
     if a.completed != b.completed {
         out.push("completed");
     }
@@ -366,11 +389,11 @@ pub fn take(conn: &Connection) -> Result<Vec<TaskChange>, String> {
         let Some(info) = lists.get(&list_now).and_then(Option::as_ref) else { continue };
         let mut before = before;
         if let Some(b) = before.as_mut() {
-            named(lists.get(&b.list_id).and_then(Option::as_ref).unwrap_or(info), b);
+            named(&tx, lists.get(&b.list_id).and_then(Option::as_ref).unwrap_or(info), b)?;
         }
         let mut after = after;
         if let Some(a) = after.as_mut() {
-            named(info, a);
+            named(&tx, info, a)?;
         }
         let by = if by.is_empty() {
             // A whole board read again: the card's last writer.

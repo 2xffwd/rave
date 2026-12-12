@@ -3,8 +3,12 @@
 import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence } from "framer-motion";
-import { FolderPlus, MailOpen, Pencil, Tags, Trash2 } from "lucide-react";
+import { FileArchive, FolderPlus, MailOpen, Pencil, Tags, Trash2 } from "lucide-react";
 import { useDeleteFolder, useMarkAllRead } from "@/hooks/useFolders";
+import { useQueryClient } from "@tanstack/react-query";
+import { resolveFolderId } from "@/lib/folders";
+import { useExportMbox } from "@/hooks/useExportMbox";
+import { toast } from "sonner";
 import { useLongPress } from "@/hooks/useLongPress";
 import { useServerCapability } from "@/hooks/usePgp";
 import { DemoLockedMenuItem } from "@/components/shared/DemoLocked";
@@ -75,6 +79,9 @@ export function FolderContextMenu({
 }: FolderContextMenuProps) {
   const t = useTranslations("folderTree");
   const tc = useTranslations("common");
+  const tx = useTranslations("mboxExport");
+  const exportMbox = useExportMbox();
+  const queryClient = useQueryClient();
   const [menuPos, setMenuPos] = useState<{ x: number; y: number } | null>(
     null,
   );
@@ -254,6 +261,30 @@ export function FolderContextMenu({
           >
             <Pencil className="size-3.5" />
             {tc("rename")}
+          </button>
+          )}
+          {demo ? (
+            <DemoLockedMenuItem reason="lockedJobs" icon={<FileArchive className="size-3.5" />}>
+              {tx("exportFolder")}
+            </DemoLockedMenuItem>
+          ) : (
+          <button
+            type="button"
+            onClick={() => {
+              closeMenu();
+              let folder;
+              try {
+                folder = resolveFolderId(queryClient, folderName);
+              } catch (e) {
+                toast.error(String(e));
+                return;
+              }
+              void exportMbox({ kind: "folder", folder });
+            }}
+            className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm transition-colors hover:bg-accent active:bg-accent/70"
+          >
+            <FileArchive className="size-3.5" />
+            {tx("exportFolder")}
           </button>
           )}
           {demo && canArchiveAsTags(folderName) && (

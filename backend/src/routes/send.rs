@@ -452,7 +452,7 @@ pub async fn send_message_handler(
         let saved = db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
             let now = chrono::Utc::now().timestamp();
             let thread = db::messages::compute_thread_id(Some(&mid), in_reply_to.as_deref(), references.as_deref());
-            db::follow_up::add_sent(conn, &mid, thread.as_deref(), &subject, days, now, now + days * db::follow_up::DAY, now).map(|_| ())
+            db::follow_up::add_sent(conn, &db::follow_up::SentFollowUp { message_id: &mid, thread_id: thread.as_deref(), subject: &subject, days, sent_at: now, remind_at: now + days * db::follow_up::DAY }, now).map(|_| ())
         })
         .await;
         if let Err(e) = saved {

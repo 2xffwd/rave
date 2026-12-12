@@ -9295,6 +9295,8 @@ mod remote_images;
 
 mod pgp_cache;
 
+mod mbox_export;
+
 #[cfg(feature = "matrix")]
 mod chat_search;
 

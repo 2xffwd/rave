@@ -46,19 +46,21 @@ fn query(conn: &Connection, sql: &str, p: impl rusqlite::Params) -> Result<Vec<F
     rows.collect::<Result<Vec<_>, _>>().map_err(|e| format!("Failed to read follow-up: {e}"))
 }
 
+/// A reminder for a message already sent ([`add_sent`]).
+pub struct SentFollowUp<'a> {
+    pub message_id: &'a str,
+    pub thread_id: Option<&'a str>,
+    pub subject: &'a str,
+    pub days: i64,
+    /// Replies count from here.
+    pub sent_at: i64,
+    pub remind_at: i64,
+}
+
 /// A reminder for a message already sent: remind at `remind_at` unless a
 /// reply after `sent_at` arrives. Replaces one the message had.
-#[allow(clippy::too_many_arguments)]
-pub fn add_sent(
-    conn: &Connection,
-    message_id: &str,
-    thread_id: Option<&str>,
-    subject: &str,
-    days: i64,
-    sent_at: i64,
-    remind_at: i64,
-    now: i64,
-) -> Result<FollowUp, String> {
+pub fn add_sent(conn: &Connection, f: &SentFollowUp<'_>, now: i64) -> Result<FollowUp, String> {
+    let SentFollowUp { message_id, thread_id, subject, days, sent_at, remind_at } = *f;
     crate::db::write_atomic(conn, |c| {
         c.execute("DELETE FROM follow_ups WHERE message_id = ?1", params![message_id])
             .map_err(|e| format!("Failed to replace follow-up: {e}"))?;
@@ -256,8 +258,10 @@ mod tests {
     use super::*;
     use crate::db::messages::{UpsertMessageParams, upsert_message};
 
-    #[allow(clippy::too_many_arguments)]
-    fn cache(conn: &Connection, folder: &str, uid: u32, mid: &str, irt: Option<&str>, refs: Option<&str>, from: &str, epoch: i64) {
+    /// (message id, In-Reply-To, References) of a cached message.
+    type Ids<'a> = (&'a str, Option<&'a str>, Option<&'a str>);
+
+    fn cache(conn: &Connection, folder: &str, uid: u32, (mid, irt, refs): Ids<'_>, from: &str, epoch: i64) {
         crate::db::folders::insert_folder_if_new(conn, folder, Some("/"), "").unwrap();
         upsert_message(conn, folder, uid, UpsertMessageParams {
             message_id: Some(mid),
@@ -284,8 +288,8 @@ mod tests {
     #[test]
     fn a_reply_from_someone_else_cancels_it() {
         let conn = crate::db::pool::open_test_db();
-        cache(&conn, "Sent", 1, "<sent@example.com>", None, None, OWN, 1000);
-        let f = add_sent(&conn, "<sent@example.com>", Some("<sent@example.com>"), "Offer", 3, 1000, 1000 + 3 * DAY, 1000).unwrap();
+        cache(&conn, "Sent", 1, ("<sent@example.com>", None, None), OWN, 1000);
+        let f = add_sent(&conn, &SentFollowUp { message_id: "<sent@example.com>", thread_id: Some("<sent@example.com>"), subject: "Offer", days: 3, sent_at: 1000, remind_at: 1000 + 3 * DAY }, 1000).unwrap();
         let own = own_addresses(&conn, "Alice@Example.com");
         assert_eq!(own, vec![OWN.to_string()]);
         assert!(!replied(&conn, &f, &own));
@@ -294,12 +298,12 @@ mod tests {
         assert!(has_due(&conn, 1000 + 3 * DAY));
 
         // A second message of her own in the conversation is no reply.
-        cache(&conn, "Sent", 2, "<nudge@example.com>", Some("<sent@example.com>"), Some("<sent@example.com>"), OWN, 2000);
+        cache(&conn, "Sent", 2, ("<nudge@example.com>", Some("<sent@example.com>"), Some("<sent@example.com>")), OWN, 2000);
         assert!(!replied(&conn, &f, &own));
         assert_eq!(cancel_replied(&conn, &own).unwrap(), 0);
 
         // Bob answers with only In-Reply-To.
-        cache(&conn, "INBOX", 7, "<re@example.org>", Some("<sent@example.com>"), None, "bob@example.org", 3000);
+        cache(&conn, "INBOX", 7, ("<re@example.org>", Some("<sent@example.com>"), None), "bob@example.org", 3000);
         assert!(replied(&conn, &f, &own));
         assert_eq!(cancel_replied(&conn, &own).unwrap(), 1);
         assert!(!has_pending(&conn));
@@ -309,13 +313,13 @@ mod tests {
     fn a_reply_in_the_conversation_counts_only_after_sending() {
         let conn = crate::db::pool::open_test_db();
         // Alice answered Bob's message; Bob's message itself is older.
-        cache(&conn, "INBOX", 1, "<root@example.org>", None, None, "bob@example.org", 500);
-        cache(&conn, "Sent", 1, "<a@example.com>", Some("<root@example.org>"), Some("<root@example.org>"), OWN, 1000);
-        let f = add_sent(&conn, "<a@example.com>", Some("<root@example.org>"), "Offer", 2, 1000, 1000 + 2 * DAY, 1000).unwrap();
+        cache(&conn, "INBOX", 1, ("<root@example.org>", None, None), "bob@example.org", 500);
+        cache(&conn, "Sent", 1, ("<a@example.com>", Some("<root@example.org>"), Some("<root@example.org>")), OWN, 1000);
+        let f = add_sent(&conn, &SentFollowUp { message_id: "<a@example.com>", thread_id: Some("<root@example.org>"), subject: "Offer", days: 2, sent_at: 1000, remind_at: 1000 + 2 * DAY }, 1000).unwrap();
         let own = own_addresses(&conn, OWN);
         assert!(!replied(&conn, &f, &own));
         // Carol writes in the conversation (References from the root).
-        cache(&conn, "INBOX", 2, "<c@example.net>", Some("<root@example.org>"), Some("<root@example.org>"), "carol@example.net", 1500);
+        cache(&conn, "INBOX", 2, ("<c@example.net>", Some("<root@example.org>"), Some("<root@example.org>")), "carol@example.net", 1500);
         assert!(replied(&conn, &f, &own));
     }
 
@@ -341,8 +345,8 @@ mod tests {
     #[test]
     fn a_returned_message_sorts_at_the_top_of_the_inbox_and_keeps_its_note_a_while() {
         let conn = crate::db::pool::open_test_db();
-        cache(&conn, "Sent", 3, "<m@example.com>", None, None, OWN, 1000);
-        let f = add_sent(&conn, "<m@example.com>", Some("<m@example.com>"), "Offer", 1, 1000, 1000 + DAY, 1000).unwrap();
+        cache(&conn, "Sent", 3, ("<m@example.com>", None, None), OWN, 1000);
+        let f = add_sent(&conn, &SentFollowUp { message_id: "<m@example.com>", thread_id: Some("<m@example.com>"), subject: "Offer", days: 1, sent_at: 1000, remind_at: 1000 + DAY }, 1000).unwrap();
         assert_eq!(location(&conn, &f), Some(("Sent".to_string(), 3)));
         assert_eq!(due(&conn, 1000 + DAY).unwrap().len(), 1);
 
@@ -350,8 +354,8 @@ mod tests {
         mark_returned(&conn, &f.id, back).unwrap();
         assert!(due(&conn, back).unwrap().is_empty());
         assert!(!has_pending(&conn));
-        cache(&conn, "INBOX", 9, "<m@example.com>", None, None, OWN, 1000);
-        cache(&conn, "INBOX", 10, "<other@example.org>", None, None, "bob@example.org", 2000);
+        cache(&conn, "INBOX", 9, ("<m@example.com>", None, None), OWN, 1000);
+        cache(&conn, "INBOX", 10, ("<other@example.org>", None, None), "bob@example.org", 2000);
         assert_eq!(bump_returned(&conn, "INBOX").unwrap(), 1);
         assert_eq!(bump_returned(&conn, "INBOX").unwrap(), 0, "once");
         let epoch: i64 = conn.query_row("SELECT date_epoch FROM messages WHERE folder = 'INBOX' AND uid = 9", [], |r| r.get(0)).unwrap();
@@ -366,8 +370,8 @@ mod tests {
     #[test]
     fn setting_it_again_replaces_the_reminder() {
         let conn = crate::db::pool::open_test_db();
-        add_sent(&conn, "<m@example.com>", None, "Offer", 1, 10, 10 + DAY, 10).unwrap();
-        add_sent(&conn, "<m@example.com>", None, "Offer", 5, 10, 10 + 5 * DAY, 20).unwrap();
+        add_sent(&conn, &SentFollowUp { message_id: "<m@example.com>", thread_id: None, subject: "Offer", days: 1, sent_at: 10, remind_at: 10 + DAY }, 10).unwrap();
+        add_sent(&conn, &SentFollowUp { message_id: "<m@example.com>", thread_id: None, subject: "Offer", days: 5, sent_at: 10, remind_at: 10 + 5 * DAY }, 20).unwrap();
         let all = list(&conn).unwrap();
         assert_eq!(all.len(), 1);
         assert_eq!(all[0].days, 5);

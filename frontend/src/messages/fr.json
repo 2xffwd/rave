@@ -4255,6 +4255,28 @@
       "releaseAgain": "{name} est déjà publié : les cartes y sont ajoutées.",
       "releaseDate": "Publié le",
       "releaseButton": "Archiver {count, plural, one {# carte} other {# cartes}}"
+    },
+    "links": {
+      "title": "Liens",
+      "blockedByType": "Bloquée par",
+      "blocksType": "Bloque",
+      "relatedType": "Liée à",
+      "type": "Type de lien",
+      "card": "Numéro de carte",
+      "add": "Ajouter un lien",
+      "remove": "Supprimer le lien vers #{number}",
+      "openCard": "Ouvrir #{number}",
+      "cardDone": "#{number} est terminée",
+      "notANumber": "Saisissez un numéro de carte, par exemple #12.",
+      "self": "Une carte ne peut pas être liée à elle-même.",
+      "noSuchCard": "Il n’y a pas de carte #{number} sur ce tableau.",
+      "blocked": "Bloquée",
+      "blockedBy": "Bloquée par {cards}",
+      "guardTitle": "Cette carte est bloquée",
+      "guardDone": "{count, plural, one {Elle est bloquée par une carte qui n’est pas terminée} other {Elle est bloquée par des cartes qui ne sont pas terminées}} : {cards}. La marquer comme terminée quand même ?",
+      "guardMove": "{count, plural, one {Elle est bloquée par une carte qui n’est pas terminée} other {Elle est bloquée par des cartes qui ne sont pas terminées}} : {cards}. La déplacer vers {column} quand même ?",
+      "doneAnyway": "Marquer comme terminée",
+      "moveAnyway": "Déplacer quand même"
     }
   },
   "chat": {
@@ -4601,5 +4623,12 @@
     "viewProfile": "Voir le profil",
     "viewProfileOf": "Voir le profil de {name}",
     "mentionPerson": "Mentionner {name}"
+  },
+  "mboxExport": {
+    "exportConversation": "Exporter la conversation (mbox)",
+    "exportSelected": "Exporter en mbox",
+    "exportFolder": "Exporter le dossier (mbox)",
+    "started": "{count, plural, one {Export de # message dans {file}} other {Export de # messages dans {file}}}",
+    "failed": "Impossible d’exporter : {error}"
   }
 }

@@ -16,6 +16,7 @@ import {
   AlarmClockOff,
   Bell,
   BellOff,
+  FileArchive,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/useUiStore";
@@ -29,6 +30,7 @@ import { useTranslations } from "@/lib/i18n";
 import { formatFolderName } from "./FolderTree";
 import { useMenuKeyboard } from "@/hooks/useMenuKeyboard";
 import { useBulkActions } from "./useBulkActions";
+import { DemoLocked, LOCKED_CLASS, useDemo } from "@/components/shared/DemoLocked";
 
 const actionClass = cn(
   "flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent active:bg-accent/70 hover:text-foreground",
@@ -47,6 +49,8 @@ export function BulkActionBar() {
   const t = useTranslations("bulk");
   const tl = useTranslations("mailList");
   const tm = useTranslations("mute");
+  const tx = useTranslations("mboxExport");
+  const demo = useDemo();
   const [moveMenuOpen, setMoveMenuOpen] = useState(false);
   const [tagMenuOpen, setTagMenuOpen] = useState(false);
   const [snoozeMenuOpen, setSnoozeMenuOpen] = useState(false);
@@ -75,6 +79,7 @@ export function BulkActionBar() {
     handleUnsnooze,
     allMuted,
     handleMute,
+    handleExportMbox,
   } = useBulkActions({
     openMove: useCallback(() => setMoveMenuOpen(true), []),
     openTags: useCallback(() => setTagMenuOpen(true), []),
@@ -351,6 +356,23 @@ export function BulkActionBar() {
           )}
         </AnimatePresence>
       </div>
+
+      {/* Export as mbox */}
+      {demo ? (
+        <DemoLocked reason="lockedJobs" note="popover" align="start">
+          {(locked) => (
+            <button type="button" aria-label={tx("exportSelected")} className={cn(actionClass, LOCKED_CLASS)} {...locked}>
+              <FileArchive className="size-4" />
+            </button>
+          )}
+        </DemoLocked>
+      ) : (
+        <ActionTooltip label={tx("exportSelected")}>
+          <button type="button" aria-label={tx("exportSelected")} disabled={isBusy} onClick={handleExportMbox} className={actionClass}>
+            <FileArchive className="size-4" />
+          </button>
+        </ActionTooltip>
+      )}
 
       {/* Spacer */}
       <div className="flex-1" />

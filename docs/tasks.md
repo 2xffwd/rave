@@ -169,6 +169,36 @@ Every board has them: Rave's own lists, CalDAV and Google lists, and shared boar
     for cards other apps made, a manager's). Sharing a list takes its labels, milestones and
     numbers along; leaving a board keeps them, the labels becoming the tasks' categories.
 
+## Links between cards
+
+A card can be linked to other cards of the same board by their [numbers](#labels-milestones-and-numbers):
+it **is blocked by** another (it waits for it), it **blocks** another, or it is **related to**
+another.
+
+- **In the open task**, under *Links*: they are listed by kind, *#12* and its title, each opening
+  that card, with an × to remove it. To add one, pick the kind, type the card's number (*12* or
+  *#12*; the box suggests the board's cards) and *Add link*. Saved at once.
+- **Both cards show it**: *#12 blocks #15* shows on #15 as *Blocked by #12*. A card is **blocked**
+  while a card it is blocked by is not done: the card on the board and the row in the list show a
+  red *Blocked* mark (its tooltip says by which cards).
+- **Done while blocked.** Moving a blocked card to *Done* (dragging, the keys, *Move to…*) or
+  ticking it off asks first, naming the open cards that block it; it can still be done.
+- **At most 50 links** on a card. A card that was deleted or moved to another list drops out of
+  the links that named it (a task moved to another list leaves its links behind).
+- **Where they are kept.** A link is stored once, on one of its two cards (*A blocks B* is kept on
+  B, as *B is blocked by A*); the other side is worked out when Rave shows the tasks.
+  - **Rave's own and CalDAV lists:** as `RELATED-TO` lines that name the other task's UID:
+    `RELTYPE=DEPENDS-ON` (RFC 9253) for *is blocked by*, so other apps that know it see it, and
+    `RELTYPE=X-RAVE-RELATED` for *related to* (`X-RAVE-BLOCKS` for *blocks*, which Rave reads but
+    does not write). Other `RELATED-TO` lines (a parent, a sibling) stay as they are. On a CalDAV
+    list a link is written to the server like any change.
+  - **Google lists** have nowhere to put them: Rave keeps them itself.
+  - **Shared boards:** in the card, as `links: [{"type": "blocked_by", "card": 12}]` (`type`:
+    `blocked_by`, `blocks` or `related`; `card`: the other card's number), so every member sees
+    them. Sharing a list takes its links along, and leaving a board keeps them (as `RELATED-TO`
+    in the list kept).
+- **Search** finds a card by its number (`#12`); links are not searched.
+
 ## Shared boards
 
 A **shared board** is a board several people work on together. It lives in a Matrix room, so it
@@ -241,7 +271,9 @@ columns and order.
   send is checked: label and milestone ids as column ids, names up to 60 characters without
   control characters, colours only from the palette (another colour shows as gray), at most 50
   labels and 50 milestones on a board and 20 labels on a card, numbers 1 to 1 000 000 000;
-  anything else is left out.
+  anything else is left out. A card's [links](#links-between-cards) are checked the same way:
+  only the three types and card numbers 1 to 1 000 000 000, each once, at most 50; anything else
+  is left out and the card is shown without it.
 - **Not yet:** the calendar filter, and a scope of its own for agents on shared boards
   with their changes marked as an agent's. The board format is not published for other apps yet.
 
@@ -356,6 +388,11 @@ none) and `milestone` (a name or id; `null`: none). `set_board_labels` and
 board, managers only). Names come from the board, written by its members: they are given to the
 agent inside the untrusted block only.
 
+**Links.** `list_tasks` gives each task its `links` to other cards (`type`, the other card's
+number as `card`, and whether it is `done`) and `blocked`; `update_task` sets them (`links:
+[{type, card}]`, all of them; `[]` or `null`: none), as the open task does. An agent moving a
+blocked card to *Done* is not asked: it sees `blocked` first.
+
 ## Webhooks
 
 Settings → Webhooks can tell another service (Home Assistant, n8n, a script) when a task is
@@ -374,7 +411,7 @@ board. See [webhooks](webhooks.md#task-events).
 | `POST /api/tasks/lists/{id}/release` | *Archive done as release…*: `{milestone, date?}` (an id or name; a new name makes one) → `{board, archived}` |
 | `PUT /api/tasks/{id}/place` | `column` with `after` or `before` (a card id; neither: the bottom) moves a card; `archived` takes it off the board or back; returns the board |
 | `GET /api/tasks?list_id=&status=open\|completed\|all&due_from=&due_to=&q=&label=&milestone=&number=` | tasks (`q`: words in the title or notes, any case, and `label:`, `milestone:`, `#12`; all lists unless `list_id`; at most 200 hits; `label`, `milestone`, `number`: the same filters without the limit) |
-| `POST /api/tasks`, `PATCH`/`DELETE /api/tasks/{id}` | create (`mail: {folder_id, uid}` to make it from a mail), change only the fields given (`list_id` moves it; `assignees`: Matrix IDs of a shared board's members or `"me"`, `[]`/`null` for no one; `labels`: ids or names, `[]`/`null` for none; `milestone`: an id or name, `null` for none), delete; tasks have `assignees`, `assigned_to_me`, `number`, `labels` (ids) and `milestone` (an id) |
+| `POST /api/tasks`, `PATCH`/`DELETE /api/tasks/{id}` | create (`mail: {folder_id, uid}` to make it from a mail), change only the fields given (`list_id` moves it; `assignees`: Matrix IDs of a shared board's members or `"me"`, `[]`/`null` for no one; `labels`: ids or names, `[]`/`null` for none; `milestone`: an id or name, `null` for none; `links`: `[{type: blocks\|blocked_by\|related, card}]`, all of them, `[]`/`null` for none), delete; tasks have `assignees`, `assigned_to_me`, `number`, `labels` (ids), `milestone` (an id), `links` (`[{type, card, id, title, done}]`, both sides) and `blocked` |
 | `GET /api/tasks/{id}/mail` | where its mail is now |
 | `POST /api/tasks/boards` | a new shared board: `{name, account?: main\|external, people?: [Matrix IDs], columns_from?: list id}` → `{list}` |
 | `POST /api/tasks/lists/{id}/share` | share a list as a board: `{name?, account?, people?, include_done?}` → `{list, copied}` (`copied`: a CalDAV or Google list, copied); `list.shared.sharing: {sent, total}` while its cards go out; 422 `BOARD_TOO_MANY` or `BOARD_TOO_LONG` past the limits |

@@ -52,6 +52,7 @@ import { createFadeSlideVariants, createScaleFadeVariants } from "@/lib/motion/v
 import { AnimatedDiv } from "@/lib/motion/AnimatedDiv";
 import { usePrintMessage } from "@/hooks/usePrintMessage";
 import { useDownloadEml } from "@/hooks/useDownloadEml";
+import { useExportMbox } from "@/hooks/useExportMbox";
 import { useForwardAsAttachment, useForwardAttachments } from "@/hooks/useForwardAsAttachment";
 import { ForwardMenu } from "./ForwardMenu";
 import { useElementWidth } from "@/hooks/useElementWidth";
@@ -127,6 +128,7 @@ export function MessageActionBar() {
   const unsnoozeNow = useUnsnoozeNow();
   const printMessage = usePrintMessage();
   const downloadEml = useDownloadEml();
+  const exportMbox = useExportMbox();
   const forwardAsAttachment = useForwardAsAttachment();
   const forwardAttachments = useForwardAttachments();
 
@@ -731,7 +733,7 @@ export function MessageActionBar() {
         />
       )}
 
-      {/* More: Snooze (in the Snoozed folder a new time, and Unsnooze), Print, Download (.eml), Make task */}
+      {/* More: Snooze (in the Snoozed folder a new time, and Unsnooze), Print, Download (.eml), Export conversation (mbox), Make task */}
       <MessageMoreMenu
         disabled={disabled}
         showLabel={allText}
@@ -747,6 +749,9 @@ export function MessageActionBar() {
         }}
         onDownloadEml={() => {
           if (data) downloadEml(data);
+        }}
+        onExportMbox={() => {
+          if (data) void exportMbox({ kind: "thread", folder: data.folder_id, uid: data.uid });
         }}
         onMakeTask={handleMakeTask}
         mute={data ? { muted: !!mutedThread, onToggle: handleToggleMute } : undefined}

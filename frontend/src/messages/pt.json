@@ -4255,6 +4255,28 @@
       "releaseAgain": "{name} já foi lançado: os cartões são-lhe adicionados.",
       "releaseDate": "Lançado a",
       "releaseButton": "Arquivar {count, plural, one {# cartão} other {# cartões}}"
+    },
+    "links": {
+      "title": "Ligações",
+      "blockedByType": "Bloqueado por",
+      "blocksType": "Bloqueia",
+      "relatedType": "Relacionado com",
+      "type": "Tipo de ligação",
+      "card": "Número do cartão",
+      "add": "Adicionar ligação",
+      "remove": "Remover a ligação a #{number}",
+      "openCard": "Abrir #{number}",
+      "cardDone": "#{number} está concluído",
+      "notANumber": "Escreva um número de cartão, por exemplo #12.",
+      "self": "Um cartão não pode ser ligado a si próprio.",
+      "noSuchCard": "Não há nenhum cartão #{number} neste quadro.",
+      "blocked": "Bloqueado",
+      "blockedBy": "Bloqueado por {cards}",
+      "guardTitle": "Este cartão está bloqueado",
+      "guardDone": "{count, plural, one {Está bloqueado por um cartão que não está concluído} other {Está bloqueado por cartões que não estão concluídos}}: {cards}. Marcá-lo como concluído mesmo assim?",
+      "guardMove": "{count, plural, one {Está bloqueado por um cartão que não está concluído} other {Está bloqueado por cartões que não estão concluídos}}: {cards}. Movê-lo para {column} mesmo assim?",
+      "doneAnyway": "Marcar como concluído",
+      "moveAnyway": "Mover mesmo assim"
     }
   },
   "chat": {
@@ -4601,5 +4623,12 @@
     "viewProfile": "Ver perfil",
     "viewProfileOf": "Ver perfil de {name}",
     "mentionPerson": "Mencionar {name}"
+  },
+  "mboxExport": {
+    "exportConversation": "Exportar conversa (mbox)",
+    "exportSelected": "Exportar como mbox",
+    "exportFolder": "Exportar pasta (mbox)",
+    "started": "{count, plural, one {Exportando # mensagem como {file}} other {Exportando # mensagens como {file}}}",
+    "failed": "Não foi possível exportar: {error}"
   }
 }

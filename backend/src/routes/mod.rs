@@ -776,6 +776,10 @@ pub fn create_router(svc: AppServices) -> Router {
         .route("/messages/{folder}/{uid}/unsubscribe", post(messages::unsubscribe::unsubscribe))
         .route("/messages/{folder}/{uid}", get(messages::get_message))
         .route("/messages/{folder}/{uid}/raw", get(messages::raw::download_raw))
+        // Export as mbox: prepared by the POST, downloaded by a plain link
+        // (no CSRF header; the one-time ticket stands in for it).
+        .route("/export/mbox", post(messages::mbox::start_mbox_export))
+        .route("/export/mbox/{token}", get(messages::mbox::download_mbox_export))
         .route("/messages/{folder}/{uid}/thread", get(messages::get_thread))
         .route(
             "/messages/{folder}/{uid}/invite",

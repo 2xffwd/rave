@@ -118,6 +118,10 @@ pub struct TaskView {
     pub labels: Vec<String>,
     /// The milestone's id.
     pub milestone: Option<String>,
+    /// Links to other cards of the list, both sides (`super::links`).
+    pub links: Vec<super::links::LinkView>,
+    /// Blocked by a card that is not done.
+    pub blocked: bool,
 }
 
 const LIST_SQL: &str = "SELECT l.id, l.name, l.color, l.kind, l.source_id,
@@ -276,6 +280,8 @@ fn row_to_task(r: &rusqlite::Row<'_>) -> rusqlite::Result<RawRow> {
             number: r.get(22)?,
             labels: read_assignees(&r.get::<_, String>(23)?),
             milestone: r.get(24)?,
+            links: Vec::new(),
+            blocked: false,
         },
     })
 }
@@ -359,7 +365,7 @@ pub fn tasks(conn: &Connection, f: &Filter) -> Result<Vec<TaskView>, String> {
         }
     }
     let parents = parent_ids(conn, &rows)?;
-    Ok(rows
+    let mut out: Vec<TaskView> = rows
         .into_iter()
         .enumerate()
         .map(|(i, r)| {
@@ -368,7 +374,9 @@ pub fn tasks(conn: &Connection, f: &Filter) -> Result<Vec<TaskView>, String> {
             v.position = i as i64;
             v
         })
-        .collect())
+        .collect();
+    super::links::attach(conn, &mut out)?;
+    Ok(out)
 }
 
 /// Rave ids of the parents the rows name (by UID in the same list).
@@ -396,6 +404,7 @@ pub fn task(conn: &Connection, id: &str) -> Result<Option<TaskView>, String> {
     let parents = parent_ids(conn, std::slice::from_ref(&row))?;
     let mut v = row.view;
     v.parent_id = row.parent_uid.and_then(|p| parents.get(&(v.list_id, p)).cloned());
+    super::links::attach(conn, std::slice::from_mut(&mut v))?;
     Ok(Some(v))
 }
 
@@ -532,7 +541,8 @@ pub fn put_task(conn: &Connection, id: &str, list_id: i64, at: &RemoteRef, raw: 
         ],
     )
     .map_err(sql)?;
-    super::marks::after_put(conn, id, list_id, &t.categories)
+    super::marks::after_put(conn, id, list_id, &t.categories)?;
+    super::links::after_put(conn, id, list_id, t)
 }
 
 /// The Rave id and stored mail link of a synced task (by its href).
