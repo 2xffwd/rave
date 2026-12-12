@@ -208,6 +208,7 @@ struct Batch {
 
 fn store_batch(conn: &Connection, source: i64, list: i64, b: &Batch) -> Result<(), String> {
     let tx = store::write_tx(conn)?;
+    let _by = super::hooks::acting(if super::hooks::first_sync(&tx, list)? { super::hooks::Actor::Quiet } else { super::hooks::Actor::Sync });
     if let Some(keep) = &b.keep_only {
         for href in store::etags(&tx, list)?.into_keys().filter(|h| !keep.contains(h)) {
             store::remove_by_href(&tx, list, &href)?;

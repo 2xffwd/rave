@@ -10,6 +10,16 @@ version may change configuration or behaviour. Details of each change are in
 
 - **Comments on tasks and board cards** ([#41](https://github.com/henrikekblad/rave/issues/41)). The open task has *Comments* at the bottom of its panel. On a shared board they are an end-to-end encrypted thread in the board's chat room, which Element and other Matrix apps show as an ordinary thread under a *Comments on "…"* note (replies written there show on the card), written with the chat's composer: formatting, @mentions of the board's members, files, pictures and voice clips, with the card's files gathered under *Files*. *History* puts who added, renamed, moved, assigned, archived or deleted the card, and when, between the comments. You are notified (in Rave and by push) when someone else assigns a card to you, comments on a card of yours or mentions you; *Notify me* in the board's people dialog turns that off per board. Tasks of other lists keep their comments in Rave. AI agents read comments with `list_task_comments` (`tasks.read`, as untrusted data) and add them with `add_task_comment` (`tasks.write`, marked as an agent's). See [tasks](docs/tasks.md#comments).
 - **Labels, milestones and card numbers on boards** ([#42](https://github.com/henrikekblad/rave/issues/42)). Every board (Rave's own lists, CalDAV and Google lists, shared boards) numbers its cards (*#12*), and `#12` in a card's notes links to that card. *Labels & milestones* above a board names coloured labels and milestones (releases, with a date and open or released); the open task ticks labels and picks a milestone, and cards show them. *Archive done as release…* above the Done column gives every card in it the milestone and archives them, and the archive is grouped by milestone ("0.14 (12 Dec, 14 cards)"). Filters by label and milestone above the board, and `label:`, `milestone:` and `#12` in the task search. On Rave's own and CalDAV lists labels are the tasks' categories, so other apps see them; on a shared board everyone sees the same labels, milestones and numbers, which only managers define. AI agents see and filter them in `list_tasks`, set them with `create_task`/`update_task`, and define them with `set_board_labels` and `set_board_milestones` (V125). See [tasks](docs/tasks.md#labels-milestones-and-numbers).
+- **Webhooks for tasks.** Settings → Webhooks has four more events: *Task added*, *Task changed*,
+  *Task done* and *Task deleted*, for your own lists (Rave's own, CalDAV, Google Tasks) and shared
+  boards, including changes by other members of a board (`by` names who: `me`, their Matrix ID,
+  or `sync` for another app's change in a synced list). Each event has the list, the task's title,
+  column, assignees and due date, which fields changed and what they were, and a link that opens
+  the task in Rave; the notes only if you tick that for the hook. Changes made close together come
+  as one event per task. Loading a list or board for the first time and *Share…* send nothing, and
+  storms are summed up: more than 20 events at once, or over 60 a minute for a hook, come as one
+  `task.many_changed`. Signed, queued and retried like the mail and chat events. See
+  [webhooks](docs/webhooks.md#task-events), with Home Assistant examples (V126).
 
 ### Fixed
 

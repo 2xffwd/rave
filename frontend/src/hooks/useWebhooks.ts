@@ -6,8 +6,17 @@ import { useWebhooksReauthStore, withReauth } from "@/hooks/useReauth";
 import { useAuthStore } from "@/stores/useAuthStore";
 
 /** The events a hook can take (docs/webhooks.md). */
-export const WEBHOOK_EVENTS = ["message.received", "chat.message.received"] as const;
+export const WEBHOOK_EVENTS = [
+  "message.received",
+  "chat.message.received",
+  "task.created",
+  "task.updated",
+  "task.completed",
+  "task.deleted",
+] as const;
 export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number];
+/** The task events (a storm of them goes as one `task.many_changed`). */
+export const TASK_EVENTS: readonly WebhookEvent[] = ["task.created", "task.updated", "task.completed", "task.deleted"];
 
 /** Which chat messages a hook gets. */
 export type ChatFilter = "notify" | "direct_or_mention" | "all";
@@ -17,9 +26,19 @@ export type ChatAccount = "main" | "external";
 export interface WebhookOptions {
   chat_filter: ChatFilter;
   chat_accounts: ChatAccount[];
+  /** Task events carry the task's notes. */
+  task_notes?: boolean;
+  /** Where Rave is opened: task events link to the task there (set from the page). */
+  app_url?: string;
 }
 
-export const DEFAULT_OPTIONS: WebhookOptions = { chat_filter: "notify", chat_accounts: ["main", "external"] };
+export const DEFAULT_OPTIONS: WebhookOptions = { chat_filter: "notify", chat_accounts: ["main", "external"], task_notes: false };
+
+/** The address this page runs at, for links in task events (`https://host/path/`). */
+export function appUrl(): string {
+  const { origin, pathname } = window.location;
+  return origin + pathname.replace(/[^/]*$/, "");
+}
 
 /** A hook as listed: never its URL (only `scheme://host[:port]`) nor its secret. */
 export interface Webhook {
@@ -186,6 +205,7 @@ export function widensWebhook(old: Webhook, change: WebhookChange): boolean {
     const rank = (f: ChatFilter) => CHAT_FILTERS.indexOf(f);
     if (rank(change.options.chat_filter) > rank(old.options.chat_filter)) return true;
     if (change.options.chat_accounts.some((a) => !old.options.chat_accounts.includes(a))) return true;
+    if (change.options.task_notes && !old.options.task_notes) return true;
   }
   return false;
 }

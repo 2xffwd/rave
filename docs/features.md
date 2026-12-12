@@ -283,8 +283,9 @@ More in [browser, PWA and app](apps.md).
   threads, write drafts for you to review, organise mail, use the calendar, tasks and contacts, and
   read your vacation reply, filters and tags, with a token whose permissions you choose and an
   activity log ([MCP](mcp.md)).
-- Webhooks: tell Home Assistant, n8n or your own script when new mail or a chat message arrives,
-  signed, retried and never with the content; the receiver reads the message through MCP
+- Webhooks: tell Home Assistant, n8n or your own script when new mail or a chat message arrives
+  (signed, retried and never with the content; the receiver reads the message through MCP), or
+  when a task or board card is added, changed, done or deleted
   ([webhooks](webhooks.md), example in [contrib/webhook-mcp-mail](../contrib/webhook-mcp-mail/)).
 - 11 languages: English, Swedish, Danish, German, Spanish, Finnish, French, Italian, Norwegian
   (bokmål), Dutch and Brazilian Portuguese. Automatic follows the browser, or choose one under

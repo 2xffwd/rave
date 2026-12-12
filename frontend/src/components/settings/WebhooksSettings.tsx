@@ -8,7 +8,9 @@ import { Input } from "@/components/ui/input";
 import {
   CHAT_FILTERS,
   DEFAULT_OPTIONS,
+  TASK_EVENTS,
   WEBHOOK_EVENTS,
+  appUrl,
   useCreateWebhook,
   useDeleteWebhook,
   useRedeliverWebhook,
@@ -36,8 +38,15 @@ import { ReauthPrompt } from "./ReauthDialog";
 import { CheckRow, SettingsBlock, SettingsLoading, SettingsPage, SettingsSection, StatusBadge, fieldLabelClass } from "./SettingsUi";
 import { confirmDialog } from "@/components/shared/ConfirmDialog";
 
-type EventKey = "mail" | "chat";
-const EVENT_KEYS: Record<WebhookEvent, EventKey> = { "message.received": "mail", "chat.message.received": "chat" };
+type EventKey = "mail" | "chat" | "taskCreated" | "taskUpdated" | "taskCompleted" | "taskDeleted";
+const EVENT_KEYS: Record<WebhookEvent, EventKey> = {
+  "message.received": "mail",
+  "chat.message.received": "chat",
+  "task.created": "taskCreated",
+  "task.updated": "taskUpdated",
+  "task.completed": "taskCompleted",
+  "task.deleted": "taskDeleted",
+};
 type FilterKey = "filterNotify" | "filterDirect" | "filterAll";
 const FILTER_KEYS: Record<ChatFilter, FilterKey> = { notify: "filterNotify", direct_or_mention: "filterDirect", all: "filterAll" };
 type ReasonKey = "reasonGone" | "reasonFailing" | "reasonPassword" | "reasonToken" | "reasonReset" | "reasonUser";
@@ -111,6 +120,7 @@ function HookForm({
       return { ...cur, options: { ...cur.options, chat_accounts: has ? cur.options.chat_accounts.filter((x) => x !== a) : [...cur.options.chat_accounts, a] } };
     });
   const withChat = d.events.includes("chat.message.received");
+  const withTasks = d.events.some((e) => TASK_EVENTS.includes(e));
   const editing = old !== undefined;
   const valid = d.name.trim() !== "" && (editing || d.url.trim() !== "") && d.events.length > 0;
   const submit = (e: FormEvent) => {
@@ -176,6 +186,18 @@ function HookForm({
           <p role="note" className="rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">
             {t("chatWarning")}
           </p>
+        </div>
+      )}
+      {withTasks && (
+        <div className="space-y-2 rounded-md border border-border p-3" data-testid="webhook-task-options">
+          <CheckRow
+            checked={d.options.task_notes ?? false}
+            onChange={() => setD({ ...d, options: { ...d.options, task_notes: !(d.options.task_notes ?? false) } })}
+            hint={t("taskNotesHint")}
+          >
+            {t("taskNotes")}
+          </CheckRow>
+          <p className="text-xs text-muted-foreground">{t("taskStorms")}</p>
         </div>
       )}
       <p className="text-xs text-muted-foreground">{t("metadataOnly")}</p>
@@ -331,7 +353,7 @@ export function WebhooksSettings() {
   };
 
   const add = (d: Draft) =>
-    create.mutate(d, {
+    create.mutate({ ...d, options: { ...d.options, app_url: appUrl() } }, {
       onSuccess: (r) => {
         setShown(r);
         setAdding(false);
@@ -340,7 +362,7 @@ export function WebhooksSettings() {
     });
 
   const save = (hook: Webhook, d: Draft) => {
-    const change = { name: d.name, events: d.events, options: d.options, ...(d.url ? { url: d.url } : {}) };
+    const change = { name: d.name, events: d.events, options: { ...d.options, app_url: appUrl() }, ...(d.url ? { url: d.url } : {}) };
     update.mutate(
       { id: hook.id, change },
       {

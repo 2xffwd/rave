@@ -466,6 +466,7 @@ pub struct Spot {
 /// already that column's). In one transaction; Google's column is set here.
 pub fn place(conn: &Connection, list_id: i64, task_id: &str, to: &str, spot: &Spot) -> Result<(), String> {
     let tx = write_tx(conn)?;
+    super::hooks::touch(&tx, task_id, Some(list_id))?;
     let l = list_row(&tx, list_id)?.ok_or("no such list")?;
     let google = l.kind == "google";
     let board = Board::read(l.board.as_deref());
@@ -496,6 +497,7 @@ pub fn place(conn: &Connection, list_id: i64, task_id: &str, to: &str, spot: &Sp
 pub fn set_archived(conn: &Connection, task_id: &str, archived: bool) -> Result<Option<i64>, String> {
     let list: Option<i64> = conn.query_row("SELECT list_id FROM tasks WHERE id = ?1", [task_id], |r| r.get(0)).optional().map_err(sql)?;
     if list.is_some() {
+        super::hooks::touch(conn, task_id, list)?;
         conn.execute("UPDATE tasks SET archived = ?2 WHERE id = ?1", params![task_id, archived as i64]).map_err(sql)?;
     }
     Ok(list)

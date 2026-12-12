@@ -283,6 +283,7 @@ fn row_to_task(r: &rusqlite::Row<'_>) -> rusqlite::Result<RawRow> {
 /// Assign a task in a list that is not shared to the user, or to no one
 /// (kept in Rave only). Returns whether the task exists.
 pub fn set_mine(conn: &Connection, id: &str, mine: bool) -> Result<bool, String> {
+    super::hooks::touch(conn, id, None)?;
     let v = if mine { serde_json::json!([ME]).to_string() } else { "[]".to_string() };
     Ok(conn.execute("UPDATE tasks SET assignees = ?2 WHERE id = ?1", params![id, v]).map_err(sql)? > 0)
 }
@@ -484,6 +485,7 @@ pub struct RemoteRef {
 /// own (Google's copy has none); the card's order and archived flag are
 /// Rave's and stay.
 pub fn put_task(conn: &Connection, id: &str, list_id: i64, at: &RemoteRef, raw: &str, t: &Todo, position: &str) -> Result<(), String> {
+    super::hooks::touch(conn, id, Some(list_id))?;
     let due = t.due.as_ref();
     let mail = t.mail.as_ref();
     conn.execute(
@@ -566,11 +568,13 @@ pub fn put_remote(conn: &Connection, list_id: i64, at: &RemoteRef, raw: &str, t:
 }
 
 pub fn remove_by_href(conn: &Connection, list_id: i64, href: &str) -> Result<(), String> {
+    super::hooks::touch_href(conn, list_id, href)?;
     conn.execute("DELETE FROM tasks WHERE list_id = ?1 AND href = ?2", params![list_id, href]).map_err(sql)?;
     Ok(())
 }
 
 pub fn remove_task(conn: &Connection, id: &str) -> Result<bool, String> {
+    super::hooks::touch(conn, id, None)?;
     Ok(conn.execute("DELETE FROM tasks WHERE id = ?1", [id]).map_err(sql)? > 0)
 }
 

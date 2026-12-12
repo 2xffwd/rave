@@ -89,13 +89,13 @@ fn chat_filters() {
     assert!(ChatMeta { mention: true, ..base.clone() }.passes(&dm));
     assert!(ChatMeta { reply_to_own: true, ..base.clone() }.passes(&dm));
     assert!(base.passes(&all));
-    let main_only = HookOptions { chat_filter: ChatFilter::All, chat_accounts: vec!["main".into()] };
+    let main_only = HookOptions { chat_filter: ChatFilter::All, chat_accounts: vec!["main".into()], ..HookOptions::default() };
     assert!(!ChatMeta { account: "external".into(), ..base.clone() }.passes(&main_only));
     // Widening.
     assert!(notify.widened_by(&all));
     assert!(!all.widened_by(&notify));
-    assert!(main_only.widened_by(&HookOptions { chat_filter: ChatFilter::Notify, chat_accounts: vec!["main".into(), "external".into()] }));
-    assert!(HookOptions { chat_filter: ChatFilter::Notify, chat_accounts: vec!["x".into()] }.normalized().is_err());
+    assert!(main_only.widened_by(&HookOptions { chat_filter: ChatFilter::Notify, chat_accounts: vec!["main".into(), "external".into()], ..HookOptions::default() }));
+    assert!(HookOptions { chat_filter: ChatFilter::Notify, chat_accounts: vec!["x".into()], ..HookOptions::default() }.normalized().is_err());
     assert_eq!(HookOptions::parse("not json"), HookOptions::default());
 }
 

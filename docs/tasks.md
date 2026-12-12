@@ -356,6 +356,12 @@ none) and `milestone` (a name or id; `null`: none). `set_board_labels` and
 board, managers only). Names come from the board, written by its members: they are given to the
 agent inside the untrusted block only.
 
+## Webhooks
+
+Settings → Webhooks can tell another service (Home Assistant, n8n, a script) when a task is
+added, changed, done or deleted, in your lists and on shared boards, also by other members of a
+board. See [webhooks](webhooks.md#task-events).
+
 ## API
 
 | | |

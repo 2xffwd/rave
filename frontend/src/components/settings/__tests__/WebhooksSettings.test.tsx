@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithIntl } from "@/test/intl";
-import { DEFAULT_OPTIONS, verifySnippets, widensWebhook, type Webhook } from "@/hooks/useWebhooks";
+import { DEFAULT_OPTIONS, appUrl, verifySnippets, widensWebhook, type Webhook } from "@/hooks/useWebhooks";
 import { ApiRequestError } from "@/lib/apiErrors";
 import { WebhooksSettings } from "../WebhooksSettings";
 import { answerConfirm } from "@/test/confirm";
@@ -105,7 +105,7 @@ describe("WebhooksSettings", () => {
     fireEvent.click(within(form).getByRole("button", { name: "Create" }));
     expect(h.create).toHaveBeenCalledTimes(1);
     const [input, cbs] = h.create.mock.calls[0];
-    expect(input).toEqual({ name: "Automation", url: "https://hooks.example.com/in", events: ["message.received"], options: DEFAULT_OPTIONS });
+    expect(input).toEqual({ name: "Automation", url: "https://hooks.example.com/in", events: ["message.received"], options: { ...DEFAULT_OPTIONS, app_url: appUrl() } });
     cbs.onSuccess({ webhook: hook({ name: "Automation" }), secret: SECRET });
     rerender(<WebhooksSettings />);
     const box = screen.getByTestId("webhook-secret");
@@ -133,6 +133,30 @@ describe("WebhooksSettings", () => {
     fireEvent.click(within(form).getByRole("button", { name: "Create" }));
     expect(h.create.mock.calls[0][0].events).toEqual(["message.received", "chat.message.received"]);
     expect(h.create.mock.calls[0][0].options.chat_filter).toBe("all");
+  });
+
+  it("offers task events with notes off by default and links to this page", () => {
+    h.list = list([]);
+    render(<WebhooksSettings />);
+    fireEvent.click(screen.getByRole("button", { name: /New webhook/ }));
+    const form = screen.getByTestId("webhook-form");
+    expect(screen.queryByTestId("webhook-task-options")).toBeNull();
+    fireEvent.click(within(form).getByRole("checkbox", { name: /New mail in the inbox/ }));
+    fireEvent.click(within(form).getByRole("checkbox", { name: /Task added/ }));
+    fireEvent.click(within(form).getByRole("checkbox", { name: /Task done/ }));
+    const opts = screen.getByTestId("webhook-task-options");
+    const notes = within(opts).getByRole("checkbox", { name: /Include the task's notes/ });
+    expect(notes.getAttribute("aria-checked")).toBe("false");
+    expect(opts.textContent).toMatch(/one summary event/);
+    fireEvent.click(notes);
+    fireEvent.change(within(form).getByLabelText("Name"), { target: { value: "Home" } });
+    fireEvent.change(within(form).getByLabelText("Address (URL)"), { target: { value: "https://hooks.example.com" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Create" }));
+    const input = h.create.mock.calls[0][0];
+    expect(input.events).toEqual(["task.created", "task.completed"]);
+    expect(input.options.task_notes).toBe(true);
+    expect(input.options.app_url).toBe(appUrl());
+    expect(appUrl()).toMatch(/^https?:\/\/[^/]+\/$/);
   });
 
   it("explains a refused address", () => {
@@ -238,6 +262,8 @@ describe("widensWebhook", () => {
     expect(widensWebhook(old, { options: { chat_filter: "all", chat_accounts: ["main"] } })).toBe(true);
     expect(widensWebhook(old, { options: { chat_filter: "notify", chat_accounts: ["external"] } })).toBe(true);
     expect(widensWebhook({ ...old, enabled: false }, { enabled: true })).toBe(true);
+    expect(widensWebhook(old, { options: { ...old.options, task_notes: true } })).toBe(true);
+    expect(widensWebhook({ ...old, options: { ...old.options, task_notes: true } }, { options: { ...old.options, task_notes: false } })).toBe(false);
   });
 });
 

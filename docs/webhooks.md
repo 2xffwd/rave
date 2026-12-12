@@ -1,12 +1,13 @@
 # Webhooks
 
 A webhook lets Rave tell a service of yours (Home Assistant, n8n, Node-RED, your own script, an
-agent runner) that something happened: new mail in your inbox, or a new chat message. Rave sends
-an HTTP `POST` with a small JSON body to an address you choose, signed with a secret only you and
-Rave know.
+agent runner) that something happened: new mail in your inbox, a new chat message, or a task added,
+changed, done or deleted. Rave sends an HTTP `POST` with a small JSON body to an address you
+choose, signed with a secret only you and Rave know.
 
-The body says **who, where and when, never the content**: no message text, no attachments, no
-chat text. A receiver that should read the message fetches it through the [MCP server](mcp.md)
+For mail and chat the body says **who, where and when, never the content**: no message text, no
+attachments, no chat text. Task events carry the task's title, list, column, due date and
+assignees, and its notes only if you tick that for the hook ([Task events](#task-events)). A receiver that should read the message fetches it through the [MCP server](mcp.md)
 with its own agent token, which you give only the scopes it needs. The example in
 [`contrib/webhook-mcp-mail`](../contrib/webhook-mcp-mail/) does exactly that: it receives the
 hook, reads the message over MCP and posts a short summary to a chat room.
@@ -21,14 +22,14 @@ there are no server-wide hooks.
    give the final address.
 3. Tick the events (see [Events](#events)). For chat, choose which messages: those that would
    notify you (your notification settings), direct messages and mentions, or all; and from which
-   chat account.
+   chat account. For tasks, choose whether the task's notes go along (off by default).
 4. Rave asks for your password (and second factor, if you have one), then shows the **secret**
    once. Copy it into the receiver. Rave keeps it encrypted and never shows it again; if it is
    lost, make a new one (**New secret**).
 5. Click **Test**: Rave sends a `webhook.test` event at once and shows the answer.
 
 Adding a hook, changing its address, adding events or chat accounts, widening the chat filter,
-turning a hook back on and making a new secret all ask for the password again. Renaming,
+sending task notes, turning a hook back on and making a new secret all ask for the password again. Renaming,
 narrowing, turning off and deleting do not.
 
 **Deliveries** shows the last attempts (status, time taken, error) and recent events, with
@@ -40,6 +41,11 @@ narrowing, turning off and deleting do not.
 |-------|------|
 | `message.received` | New mail arrives in your inbox (including mail Rave fetched from another account into it). Mail that a Sieve filter files into another folder, and mail you move yourself, give no event. |
 | `chat.message.received` | A new chat message from someone else (chat must be on). Filtered by the hook's chat setting: `notify` (what would notify you), `direct_or_mention` or `all`; and by account: `main` (this server's chat account and its bridges) and/or `external` (your own Matrix account). |
+| `task.created` | A task was added to one of your lists (Rave's own, CalDAV, Google Tasks) or to a shared board you are on, by you or by another member of the board. |
+| `task.updated` | A task changed: title, notes, due date, priority, column or place in it, assignees, done or not, archived. `changes` says which. |
+| `task.completed` | A task was marked done (on a board: moved to *Done*). A hook without `task.completed` gets it as `task.updated`. |
+| `task.deleted` | A task was deleted. |
+| `task.many_changed` | Not picked: sent instead of single task events when many come at once ([Many changes at once](#many-changes-at-once)), to any hook with a task event. |
 | `webhook.test` | Only from the **Test** button. |
 
 A hook only announces mail that arrives after it was made. Rave notes the newest message in your
@@ -136,6 +142,170 @@ was fetched from, or `null` for your own mailbox. `hook` is the hook's id.
 
 Never the text, formatted body or file name. Read the message with `chat_read_messages` (scope
 `chat.read`). `ts` is the message's time in milliseconds.
+
+### Task events
+
+```json
+{
+  "event": "task.updated",
+  "id": "8d1f0c2a6b4e4f19a7c3d5e9b1f2a6c4",
+  "sent_at": "2027-01-11T09:30:02Z",
+  "login": "anna@example.com",
+  "by": "@bob:chat.example.com",
+  "changed_at": "2027-01-11T09:29:59Z",
+  "list": { "id": 12, "name": "Garden", "kind": "matrix", "room": "!GaRdEn:chat.example.com" },
+  "task": {
+    "id": "5b0f6e2c-3a1d-4c8e-9f27-6d4b1a0e8c35",
+    "title": "Plant the bulbs",
+    "column": { "id": "doing", "name": "In progress", "role": "in_progress" },
+    "assignees": ["@anna:chat.example.com"],
+    "due": "2027-01-15",
+    "due_all_day": true,
+    "priority": 0,
+    "completed": false,
+    "archived": false,
+    "path": "#/tasks/12/5b0f6e2c-3a1d-4c8e-9f27-6d4b1a0e8c35",
+    "url": "https://mail.example.com/#/tasks/12/5b0f6e2c-3a1d-4c8e-9f27-6d4b1a0e8c35"
+  },
+  "changes": ["column", "assignees"],
+  "previous": {
+    "column": { "id": "todo", "name": "To do", "role": "todo" },
+    "assignees": []
+  },
+  "hook": "wh_8f2c1aQx7z"
+}
+```
+
+- **`by`**: who made the change. `"me"` for you (in Rave, the app or an agent with your token),
+  a Matrix ID for another member of a shared board, `"sync"` for a change another app made in a
+  CalDAV or Google Tasks list (seen at Rave's next sync), or `null` when Rave cannot tell (a
+  change found when Rave read a whole board again after missing some of it).
+- **`list`**: `kind` is `local` (Rave's own), `caldav`, `google` or `matrix` (a shared board, with
+  its `room`).
+- **`task.column`**: the board column the task is in, also when the list is shown as a list
+  (`null` for a done task on a board without a *Done* column). A column named after its role has
+  the role's English name. `assignees` are Matrix IDs on a shared board and `"me"` (or nothing)
+  elsewhere. `due` is a date (`due_all_day`), or a date and time as stored (`…Z` for UTC,
+  otherwise in the task's own time zone). `priority`: 0 none, 1 highest … 9 lowest.
+- **`task.notes`**: only when the hook has **Include the task's notes** on (at most 8000
+  characters; also in `previous` when they changed). Off by default, like chat text, which is
+  never sent.
+- **`changes`** (updates): what changed, from `title`, `notes`, `due`, `priority`, `column`,
+  `position` (moved within its column), `assignees`, `completed`, `archived`, `list`. Several
+  changes made close together come as one event with all of them. **`previous`** has the earlier
+  values of what changed (not `position`; `notes` only with the notes option). Empty for
+  `task.created` and `task.deleted`.
+- **`path`** opens the task in Rave (`#/tasks/<list>/<task>`; a deleted task's list). **`url`** is
+  the same on the address where you set up the hook (the page tells Rave when you save it), or
+  `null` for a hook saved before task events existed: save it once to fill it in.
+- A task moved to another list is a `task.deleted` in the old list and a `task.created` in the new
+  one (with a new `id`).
+- Read more, or change the task, through the [MCP server](mcp.md) (`list_tasks`, `update_task`,
+  `claim_task`) with a token that has `tasks.read` (and `tasks.write`). A hook linked to an agent
+  token needs `tasks.read` for task events.
+
+#### When task events are sent
+
+Rave notes each change as it is saved and sends the events once your tasks have been quiet for
+**2 seconds** (at most **10 seconds** after the first change), comparing each task with how it was
+before: a card drawn, moved and assigned in one go is one event, and a change undone in that time
+is none. Changes from other board members are sent when Rave sees them in the room, changes in
+CalDAV and Google lists at Rave's next sync of the list.
+
+No task events at all for:
+
+- a list or board being loaded the first time: an account's lists when Tasks is turned on or a
+  list is switched on, a shared board you join or create (its first full read);
+- **Share…** of a list (the same tasks become the board's cards, or a copy of them);
+- a whole list going away: deleting it, turning a list or an account's Tasks off, leaving a
+  board, a list detached from an account that went away.
+
+#### Many changes at once
+
+- A batch with **more than 20 events** for a hook (a board read again after a long time offline,
+  a sync bringing a list another app rewrote, a bulk change by an agent) goes as **one**
+  `task.many_changed` instead.
+- A hook gets at most **60 task events a minute** (a summary counts as one). What comes beyond
+  that in the minute is counted and sent as one `task.many_changed` when the minute is over.
+
+```json
+{
+  "event": "task.many_changed",
+  "id": "…",
+  "sent_at": "2027-01-11T09:31:00Z",
+  "login": "anna@example.com",
+  "reason": "burst",
+  "count": 412,
+  "events": { "task.created": 400, "task.updated": 12 },
+  "lists": [
+    { "id": 12, "name": "Garden", "kind": "matrix", "count": 412,
+      "path": "#/tasks/12", "url": "https://mail.example.com/#/tasks/12" }
+  ],
+  "more_lists": false,
+  "from": "2027-01-11T09:30:41Z",
+  "until": "2027-01-11T09:30:58Z",
+  "hook": "wh_8f2c1aQx7z"
+}
+```
+
+`reason` is `burst` (one big batch) or `rate` (over the minute's cap). It names no task: read
+the lists through MCP if you need to know what changed. At most 20 lists are named
+(`more_lists`: there were more). The minute's count is kept in memory, so a restart starts a new
+minute and a summary not yet sent is lost.
+
+#### Home Assistant
+
+Home Assistant cannot check the signature (see [Checking the signature](#checking-the-signature)):
+use a long random webhook id, `local_only: true`, and let the server reach it with
+`WEBHOOK_ALLOWED_PRIVATE_HOSTS=homeassistant.internal:8123`. In Rave, the hook's address is
+`http://homeassistant.internal:8123/api/webhook/<the id>`, with the task events you want.
+
+Tell your phone when someone else gives you a card on a shared board:
+
+```yaml
+- alias: "Rave: a card was given to me"
+  triggers:
+    - trigger: webhook
+      webhook_id: "rave-tasks-7Qm2x9LrT4vB8nKc"
+      allowed_methods: [POST]
+      local_only: true
+  conditions:
+    - condition: template
+      value_template: >
+        {{ trigger.json.event in ['task.created', 'task.updated']
+           and trigger.json.by not in ['me', none]
+           and '@anna:chat.example.com' in trigger.json.task.assignees
+           and (trigger.json.event == 'task.created'
+                or ('assignees' in trigger.json.changes
+                    and '@anna:chat.example.com' not in trigger.json.previous.assignees)) }}
+  actions:
+    - action: notify.mobile_app_annas_phone
+      data:
+        title: "New card on {{ trigger.json.list.name }}"
+        message: "{{ trigger.json.task.title }}"
+        data:
+          clickAction: "{{ trigger.json.task.url }}"
+```
+
+Flash the hall light when a card of the *Chores* board is done, by anyone:
+
+```yaml
+- alias: "Rave: a chore is done"
+  triggers:
+    - trigger: webhook
+      webhook_id: "rave-tasks-7Qm2x9LrT4vB8nKc"
+      allowed_methods: [POST]
+      local_only: true
+  conditions:
+    - "{{ trigger.json.event == 'task.completed' and trigger.json.list.name == 'Chores' }}"
+  actions:
+    - action: light.turn_on
+      target: { entity_id: light.hall }
+      data: { flash: short }
+```
+
+One hook can feed several automations: each one's conditions pick the events it is about. When a
+`task.many_changed` comes, refresh whatever you show from MCP rather than acting on each task.
 
 ### `webhook.test`
 
@@ -235,7 +405,9 @@ Do the real work after answering, or in the background.
 
 - **Content never leaves in the hook.** Only headers of the mail (sender, subject, size) and the
   chat room and sender. Treat even that as personal data: send chat events only to a service you
-  trust, since it learns who writes to you and when.
+  trust, since it learns who writes to you and when. Task events carry the task's title, list,
+  column, due date and assignees (on a shared board, the members' Matrix IDs); its notes only
+  when you turn that on for the hook.
 - **The address must be public and https.** Rave refuses addresses that resolve to private,
   loopback, link-local or cloud metadata ranges, checks again at every connection (so DNS cannot
   be switched afterwards), and does not follow redirects. An administrator can allow some private
