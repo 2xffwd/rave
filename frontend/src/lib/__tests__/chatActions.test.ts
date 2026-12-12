@@ -3,13 +3,16 @@ import {
   allowedReactions,
   canDelete,
   canEdit,
+  inParts,
   lastEditable,
+  MAX_REMOVE,
   matrixToLink,
   raveMessageLink,
   reactionAllowed,
   reactionLimit,
   reactorNames,
   reminderTime,
+  removeInParts,
   roomTakes,
   taskDue,
   taskTitle,
@@ -119,5 +122,37 @@ describe("chat message actions", () => {
     expect(taskDue(new Date(Date.UTC(2026, 5, 3, 12, 34, 56)))).toBe("2026-06-03T12:34Z");
     expect(taskTitle("\n  Call   Bob\nabout it")).toBe("Call Bob");
     expect(taskTitle("x".repeat(200), 10)).toBe("xxxxxxxxx…");
+  });
+});
+
+describe("removing messages in parts", () => {
+  const ids = (n: number) => Array.from({ length: n }, (_, i) => `$e${i}`);
+
+  it("splits a selection into parts the server takes", () => {
+    expect(inParts(ids(3), 2)).toEqual([["$e0", "$e1"], ["$e2"]]);
+    expect(inParts([], 2)).toEqual([]);
+    expect(inParts(ids(MAX_REMOVE * 2 + 1)).map((p) => p.length)).toEqual([MAX_REMOVE, MAX_REMOVE, 1]);
+  });
+
+  it("sends every part and keeps what the server could not remove", async () => {
+    const sent: string[][] = [];
+    const out = await removeInParts(ids(MAX_REMOVE + 2), async (part) => {
+      sent.push(part);
+      return { failed: part.slice(0, 1) };
+    });
+    expect(sent.map((p) => p.length)).toEqual([MAX_REMOVE, 2]);
+    expect(out).toEqual({ left: ["$e0", `$e${MAX_REMOVE}`] });
+  });
+
+  it("stops at a failed request, keeping it and the parts not sent", async () => {
+    const boom = new Error("down");
+    let calls = 0;
+    const out = await removeInParts(ids(MAX_REMOVE * 2 + 1), async () => {
+      if (++calls === 2) throw boom;
+      return { failed: [] };
+    });
+    expect(calls).toBe(2);
+    expect(out.error).toBe(boom);
+    expect(out.left).toEqual(ids(MAX_REMOVE * 2 + 1).slice(MAX_REMOVE));
   });
 });

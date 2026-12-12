@@ -147,3 +147,34 @@ export function taskTitle(text: string, max = 120): string {
   const one = line.replace(/\s+/g, " ").trim();
   return one.length > max ? `${one.slice(0, max - 1)}…` : one;
 }
+
+/** The most messages the server removes from Rave per request. */
+export const MAX_REMOVE = 500;
+
+/** `items` in parts of at most `size`, in order. */
+export function inParts<T>(items: T[], size = MAX_REMOVE): T[][] {
+  const parts: T[][] = [];
+  for (let i = 0; i < items.length; i += size) parts.push(items.slice(i, i + size));
+  return parts;
+}
+
+/**
+ * Remove messages from Rave a part at a time. Returns the ids still to do:
+ * those the server could not remove and, when a request fails, every one
+ * not yet sent (with the error).
+ */
+export async function removeInParts(
+  ids: string[],
+  send: (part: string[]) => Promise<{ failed: string[] }>,
+): Promise<{ left: string[]; error?: unknown }> {
+  const left: string[] = [];
+  const parts = inParts(ids);
+  for (let i = 0; i < parts.length; i++) {
+    try {
+      left.push(...(await send(parts[i])).failed);
+    } catch (error) {
+      return { left: [...left, ...parts.slice(i).flat()], error };
+    }
+  }
+  return { left };
+}

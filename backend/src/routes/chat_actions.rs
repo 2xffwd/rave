@@ -626,6 +626,36 @@ fn remove_local(tx: &rusqlite::Connection, identity: &str, account: &str, b: &Re
     Ok(())
 }
 
+/// The most messages one request removes (the app sends larger selections
+/// in parts).
+pub const MAX_REMOVE: usize = 500;
+
+fn check_remove_count(n: usize) -> Result<(), AppError> {
+    if n == 0 {
+        return Err(AppError::BadRequest("No messages selected".into()));
+    }
+    if n > MAX_REMOVE {
+        return Err(AppError::BadRequest(format!("At most {MAX_REMOVE} messages can be removed at a time"))
+            .with_code(crate::error::codes::CHAT_REMOVE_TOO_MANY)
+            .with_detail(MAX_REMOVE.to_string()));
+    }
+    Ok(())
+}
+
+/// Remove the messages, and the linked private tasks that are reminders or
+/// that the user chose, in the caller's transaction. Tasks go through the
+/// task store, so task webhooks and agents hear of them.
+fn remove_with_tasks(tx: &rusqlite::Connection, identity: &str, account: &str, b: &RemoveMessages, tasks: &[Value]) -> Result<(), String> {
+    for task in tasks {
+        if let Some(id) = task["id"].as_str()
+            && (task["reminder"] == true || b.tasks.iter().any(|t| t == id))
+        {
+            crate::tasks::store::remove_task(tx, id)?;
+        }
+    }
+    remove_local(tx, identity, account, b)
+}
+
 pub async fn remove_messages(
     Extension(session): Extension<SessionState>,
     Extension(pool): Extension<Arc<db::pool::DbPoolManager>>,
@@ -633,9 +663,7 @@ pub async fn remove_messages(
 ) -> Result<Response, AppError> {
     use crate::matrix::index;
     let user = session.user_hash.clone();
-    if b.event_ids.is_empty() {
-        return Err(AppError::BadRequest("No messages selected".into()));
-    }
+    check_remove_count(b.event_ids.len())?;
     b.event_ids.sort();
     b.event_ids.dedup();
     for id in &b.event_ids {
@@ -664,16 +692,11 @@ pub async fn remove_messages(
         if b.preview {
             return Ok(json!({"tasks": tasks}));
         }
-        for task in tasks {
-            if let Some(id) = task["id"].as_str()
-                && (task["reminder"] == true || b.tasks.iter().any(|t| t == id))
-            {
-                tx.execute("DELETE FROM tasks WHERE id=?", [id]).map_err(|e| e.to_string())?;
-            }
-        }
-        remove_local(&tx, &identity, account, &b)?;
-        index::remove_indexed(&user, account, &b.room, &b.event_ids)?;
+        remove_with_tasks(&tx, &identity, account, &b, &tasks)?;
         tx.commit().map_err(|e| e.to_string())?;
+        // Only once the removal is stored (still under the lock): a retry
+        // finds the messages hidden and removes them from search again.
+        index::remove_indexed(&user, account, &b.room, &b.event_ids)?;
         Ok(json!({"removed": b.event_ids, "failed": failed}))
     }).await.map_err(AppError::InternalError)?;
     Ok(Json(result).into_response())
@@ -751,6 +774,37 @@ mod tests {
         let saved = read_saved(&conn).unwrap();
         assert_eq!(saved.len(), 1);
         assert_eq!(saved[0].event_id, "$c");
+    }
+
+    #[test]
+    fn removal_takes_at_most_max_remove_messages() {
+        assert!(check_remove_count(0).is_err());
+        assert!(check_remove_count(1).is_ok());
+        assert!(check_remove_count(MAX_REMOVE).is_ok());
+        let err = check_remove_count(MAX_REMOVE + 1).unwrap_err();
+        assert!(matches!(&err, AppError::Coded { code, .. } if *code == crate::error::codes::CHAT_REMOVE_TOO_MANY), "{err:?}");
+    }
+
+    #[test]
+    fn removing_linked_tasks_notes_them_for_task_webhooks() {
+        let conn = crate::db::pool::open_test_db();
+        conn.execute_batch("INSERT INTO task_lists(id,kind,name) VALUES(100,'local','Tasks');
+            INSERT INTO tasks(id,list_id,uid,raw,title,notes) VALUES
+            ('rem',100,'rem','','Reminder','https://mail.example.com/mail#/chat/!r%3Aexample.com/%24e'),
+            ('pick',100,'pick','','Chosen','https://mail.example.com/mail#/chat/!r%3Aexample.com/%24e'),
+            ('keep',100,'keep','','Kept','https://mail.example.com/mail#/chat/!r%3Aexample.com/%24e');
+            INSERT INTO chat_reminders VALUES('rem');
+            INSERT INTO webhooks(id,name,url_sealed,url_display,secret_sealed,scopes,events,created_at,updated_at)
+            VALUES('wh_1','w',x'01','https://hooks.example.com',x'02','tasks.read','task.deleted',1,1);").unwrap();
+        let b = RemoveMessages { room: "!r:example.com".into(), event_ids: vec!["$e".into()], preview: false, tasks: vec!["pick".into()] };
+        let tasks = linked_tasks(&conn, &b).unwrap();
+        remove_with_tasks(&conn, "@alice:example.com", "main", &b, &tasks).unwrap();
+        let left: Vec<String> = conn.prepare("SELECT id FROM tasks ORDER BY id").unwrap()
+            .query_map([], |r| r.get(0)).unwrap().collect::<Result<_, _>>().unwrap();
+        assert_eq!(left, ["keep"]);
+        let noted: Vec<String> = conn.prepare("SELECT task_id FROM task_hook_changes ORDER BY task_id").unwrap()
+            .query_map([], |r| r.get(0)).unwrap().collect::<Result<_, _>>().unwrap();
+        assert_eq!(noted, ["pick", "rem"]);
     }
 
     #[test]

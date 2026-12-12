@@ -22,10 +22,12 @@ import { errorMessage } from "@/lib/apiErrors";
 import {
   canDelete,
   canEdit,
+  inParts,
   matrixToLink,
   raveMessageLink,
   reactionAllowed,
   reactionLimit,
+  removeInParts,
   roomTakes,
   sharesMatrixLinks,
   taskDue,
@@ -176,8 +178,12 @@ export function useMessageActions({
     setRemoving(true);
     try {
       const path = "/chat/messages/remove";
-      const body = { room: room.id, event_ids: Array.from(selected) };
-      const { tasks } = await apiPost<{ tasks: { id: string; title: string; reminder: boolean }[] }>(path, { ...body, preview: true });
+      const ids = Array.from(selected);
+      const tasks: { id: string; title: string; reminder: boolean }[] = [];
+      for (const part of inParts(ids)) {
+        const preview = await apiPost<{ tasks: typeof tasks }>(path, { room: room.id, event_ids: part, preview: true });
+        tasks.push(...preview.tasks);
+      }
       const review: string[] = [];
       for (const task of tasks) {
         if (!task.reminder && await confirmDialog({
@@ -187,10 +193,12 @@ export function useMessageActions({
       if (!await confirmDialog({
         message: t("confirmLocal", { count: selected.size }), confirmLabel: t("removeLocal"), destructive: true,
       })) return;
-      const { failed } = await apiPost<{ failed: string[] }>(path, { ...body, tasks: review });
-      setSelected(failed.length ? new Set(failed) : null);
-      if (failed.length) toast.error(t("removeFailedCount", { count: failed.length }));
+      const { left, error } = await removeInParts(ids, (part) =>
+        apiPost<{ failed: string[] }>(path, { room: room.id, event_ids: part, tasks: review }));
+      setSelected(left.length ? new Set(left) : null);
       await qc.invalidateQueries({ predicate: ({ queryKey }) => /chat|task|board|search/i.test(String(queryKey[0])) });
+      if (error) throw error;
+      if (left.length) toast.error(t("removeFailedCount", { count: left.length }));
     } catch (err) {
       toast.error(t("deleteFailed", { error: errorMessage(err) }));
     } finally {
