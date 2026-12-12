@@ -63,7 +63,7 @@ function freshBoard(over: Partial<Board> = {}): Board {
     ],
     cards: [
       card({ id: "a", title: "Draft the plan", notes: "- [x] scope\n- [ ] budget" }),
-      card({ id: "b", title: "Book a room" }),
+      card({ id: "b", title: "Book a room", comment_count: 3, last_comment_at: "2027-01-02T10:00:00Z" }),
       card({ id: "c", title: "Ship it", column: "doing" }),
       card({ id: "d", title: "Kick-off", column: "done", completed: true }),
       card({ id: "e", title: "Old idea", archived: true }),
@@ -147,6 +147,10 @@ describe("board view", () => {
     expect(titles(column(/^In progress, 1 card/))).toEqual(["Ship it"]);
     expect(titles(column(/^Done, 1 card/))).toEqual(["Kick-off"]);
     expect(within(cardEl("Draft the plan")).getByTestId("card-checklist").textContent).toBe("1/2");
+    // Comments are counted on the card; none, nothing shown.
+    expect(within(cardEl("Book a room")).getByTestId("card-comments").textContent).toBe("3");
+    expect(within(cardEl("Book a room")).getByTestId("card-comments").getAttribute("title")).toBe("3 comments");
+    expect(within(cardEl("Draft the plan")).queryByTestId("card-comments")).toBeNull();
     expect(screen.queryByText("Old idea")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Archived (1)" }));
     const archived = screen.getByTestId("archived-cards");

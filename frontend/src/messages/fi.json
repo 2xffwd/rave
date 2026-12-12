@@ -4178,6 +4178,7 @@
       "moved": "{title} siirretty sarakkeeseen {column}",
       "keyboardHint": "Paina [ tai ] siirtääksesi kortin edelliseen tai seuraavaan sarakkeeseen, Alt+Ylös tai Alt+Alas siirtääksesi sitä sarakkeen sisällä.",
       "checklist": "{done}/{total} valmiina",
+      "commentCount": "{count, plural, one {# kommentti} other {# kommenttia}}",
       "readOnly": "Vain luku: kortteja ei voi siirtää."
     },
     "comments": {

@@ -4178,6 +4178,7 @@
       "moved": "{title} moved to {column}",
       "keyboardHint": "Press [ or ] to move the card to the column before or after, Alt+Up or Alt+Down to move it within its column.",
       "checklist": "{done} of {total} done",
+      "commentCount": "{count, plural, one {# comment} other {# comments}}",
       "readOnly": "Read-only: cards cannot be moved."
     },
     "comments": {

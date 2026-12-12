@@ -7,7 +7,7 @@ use sha2::{Digest, Sha256};
 mod embedded {
     use refinery::embed_migrations;
     // The macro reads migrations/ at compile time; this file is edited when one
-    // is added so the build picks it up (latest: V130).
+    // is added so the build picks it up (latest: V131).
     embed_migrations!("migrations");
 }
 

@@ -487,9 +487,15 @@ impl Worker {
             "m.room.redaction" => {
                 let target = v["redacts"].as_str().or_else(|| v["content"]["redacts"].as_str()).map(str::to_string);
                 if let Some(t) = target {
+                    let t2 = t.clone();
                     let hit = db::pool::with_user_db(&self.db, &self.user, move |c| shared::holds_event(c, list, &t)).await.unwrap_or(false);
                     if hit {
                         self.read_soon(&rid, Duration::ZERO);
+                    }
+                    // A deleted comment leaves its card's count.
+                    let uncounted = db::pool::with_user_db(&self.db, &self.user, move |c| comments::unindex_comment(c, list, &t2)).await.unwrap_or(false);
+                    if uncounted {
+                        self.publish(list, "changed", Vec::new()).await;
                     }
                 }
             }
@@ -499,7 +505,9 @@ impl Worker {
             }
             "m.room.encrypted" if comments::thread_of(&v["content"]).is_some() => {
                 // A comment not decrypted yet (its key still on the way; the
-                // relation is in the clear): looked at again once it is.
+                // relation is in the clear): counted now, looked at again
+                // once it is.
+                board_comments::index_live(&self.live(room, list), v).await;
                 board_comments::retry_encrypted(room.clone(), self.db.clone(), self.bus.clone(), self.user.clone(), list, v.clone(), own);
             }
             "m.room.message" | "m.room.encrypted" if !own => {

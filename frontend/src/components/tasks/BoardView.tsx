@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
-import { Archive, CheckSquare, Columns3, Flag, Loader2, Mail, PackageCheck, Plus, Tags, UserCheck } from "lucide-react";
+import { Archive, CheckSquare, Columns3, Flag, Loader2, Mail, MessageSquare, PackageCheck, Plus, Tags, UserCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useArchiveCard, useBoard, useMoveCard } from "@/hooks/useTasks";
 import { isEmptyQuery, matchesTaskQuery, parseTaskQuery } from "@/lib/taskQuery";
@@ -98,6 +98,7 @@ function CardView({
   const columnName = useColumnName();
   const ref = useRef<HTMLDivElement>(null);
   const list = checklist(card.notes);
+  const comments = card.comment_count ?? 0;
   const level = priorityLevel(card.priority);
   const excerpt = notesExcerptParts(card.notes);
   useEffect(() => {
@@ -182,13 +183,19 @@ function CardView({
             )}
           </span>
         )}
-        {(card.due || list || card.mail || card.pending || card.assignees.length > 0) && (
+        {(card.due || list || comments > 0 || card.mail || card.pending || card.assignees.length > 0) && (
           <span className="flex flex-wrap items-center gap-1.5 text-muted-foreground">
             <CardDue card={card} />
             {list && (
               <span className="inline-flex items-center gap-0.5 text-[11px]" title={tb("checklist", { done: list.done, total: list.total })} data-testid="card-checklist">
                 <CheckSquare className="size-3" aria-hidden />
                 {list.done}/{list.total}
+              </span>
+            )}
+            {comments > 0 && (
+              <span className="inline-flex items-center gap-0.5 text-[11px]" title={tb("commentCount", { count: comments })} data-testid="card-comments">
+                <MessageSquare className="size-3" aria-hidden />
+                {comments}
               </span>
             )}
             {card.mail && <Mail className="size-3.5" aria-label={t("fromEmail")} />}

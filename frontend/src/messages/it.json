@@ -4178,6 +4178,7 @@
       "moved": "{title} spostata in {column}",
       "keyboardHint": "Premi [ o ] per spostare la scheda nella colonna precedente o successiva, Alt+Su o Alt+Giù per spostarla nella sua colonna.",
       "checklist": "{done} di {total} fatte",
+      "commentCount": "{count, plural, one {# commento} other {# commenti}}",
       "readOnly": "Sola lettura: le schede non si possono spostare."
     },
     "comments": {

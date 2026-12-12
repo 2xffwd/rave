@@ -4178,6 +4178,7 @@
       "moved": "{title} movida a {column}",
       "keyboardHint": "Pulsa [ o ] para mover la tarjeta a la columna anterior o siguiente, Alt+Arriba o Alt+Abajo para moverla dentro de su columna.",
       "checklist": "{done} de {total} hechas",
+      "commentCount": "{count, plural, one {# comentario} other {# comentarios}}",
       "readOnly": "Solo lectura: las tarjetas no se pueden mover."
     },
     "comments": {

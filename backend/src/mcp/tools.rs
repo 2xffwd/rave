@@ -429,7 +429,8 @@ Each task has its number on its list's board (number, shown as #12), its labels 
 labels (name, colour) and milestones (name, date, state open or released). Filter by label, milestone (a name; none; open \
 for any open milestone) or number, e.g. the cards of a release with milestone and status all. \
 links: the task's links to other cards of its list (type blocks, blocked_by or related; card: the other card's number; \
-done: whether that card is done), and blocked: blocked by a card that is not done.",
+done: whether that card is done), and blocked: blocked by a card that is not done. comment_count: the task's comments \
+(read them with list_task_comments) and last_comment_at: when the newest was written (UTC; null: none).",
         schema: || {
             json!({ "type": "object", "properties": {
                 "list_id": { "type": "integer", "description": "One list (ids from the lists in the result)" },
@@ -2217,6 +2218,8 @@ fn task_row(ctx: &ToolCtx, t: &Value) -> Value {
         "number": t["number"],
         "links": link_rows(t),
         "blocked": t["blocked"],
+        "comment_count": t["comment_count"],
+        "last_comment_at": t["last_comment_at"],
     })
 }
 
