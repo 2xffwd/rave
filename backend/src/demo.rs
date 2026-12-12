@@ -75,8 +75,9 @@ enum Class {
 /// the search index, unsubscribing (it would contact the sender's server),
 /// signing in with a password (the demo signs in through `auth/demo`), new or
 /// deleted identities (and [`identity_change_refused`] keeps the name and
-/// address of the existing ones), and the tag jobs that run over many
-/// messages (merge, restore as a folder, archive a folder as tags, resume).
+/// address of the existing ones), and the jobs that run over many messages
+/// (merge, restore as a folder, archive a folder as tags, resume, and the
+/// actions of "Select all N matching" with their undo).
 const WRITES: &[(Method, &str, Class)] = &[
     (Method::POST, "auth/demo", Class::Write),
     (Method::POST, "auth/logout", Class::Write),
@@ -128,6 +129,8 @@ const WRITES: &[(Method, &str, Class)] = &[
     (Method::POST, "tags/*/messages", Class::Write),
     (Method::POST, "tags/*/messages/bulk", Class::Write),
     (Method::DELETE, "tags/*/messages/*/*", Class::Write),
+    // "Select all N matching" may count; its actions run over many messages (refused).
+    (Method::POST, "bulk-jobs/count", Class::Search),
     (Method::POST, "tag-jobs/*/cancel", Class::Write),
     (Method::DELETE, "tag-jobs/*", Class::Write),
     (Method::POST, "contacts", Class::Write),
@@ -1204,6 +1207,10 @@ mod tests {
         assert_eq!(write_class(&Method::POST, &seg("folders/f1/mark-all-read")), Some(Class::Write));
         assert_eq!(write_class(&Method::POST, &seg("folders/mark-all-read")), Some(Class::Write));
         assert_eq!(write_class(&Method::POST, &seg("tag-jobs/j1/resume")), None);
+        // "Select all N matching": counting is a search; the actions and their undo are refused.
+        assert_eq!(write_class(&Method::POST, &seg("bulk-jobs/count")), Some(Class::Search));
+        assert_eq!(write_class(&Method::POST, &seg("bulk-jobs")), None);
+        assert_eq!(write_class(&Method::POST, &seg("tag-jobs/j1/undo")), None);
         // Stopping or dismissing a job is still fine.
         assert_eq!(write_class(&Method::POST, &seg("tag-jobs/j1/cancel")), Some(Class::Write));
         assert_eq!(write_class(&Method::DELETE, &seg("tag-jobs/j1")), Some(Class::Write));

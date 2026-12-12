@@ -466,9 +466,9 @@ pub async fn search_messages(
     let ui_folder = params.folder.as_ref()
         .map(|id| cipher.decrypt(id))
         .transpose()?;
-    let folder = ui_folder.or(parsed.folder);
-    let from = params.from.or(parsed.from);
-    let to = params.to.or(parsed.to);
+    let folder = ui_folder.or(parsed.folder.clone());
+    let from = params.from.or(parsed.from.clone());
+    let to = params.to.or(parsed.to.clone());
     let date_from = params.date_from.or(parsed.date_from);
     let date_to = params.date_to.or(parsed.date_to);
     let has_attachment = params.has_attachment.or(parsed.has_attachment);
@@ -478,34 +478,9 @@ pub async fn search_messages(
     // only the SQLite step can see: the index and the server search are skipped.
     let parsed_has_invite = parsed.has_invite == Some(true);
 
-    // Tags are resolved by name (or keyword) to the keyword in the cached flags.
-    let (tag_names, not_tag_names) = (parsed.tags.clone(), parsed.not_tags.clone());
-    let (tags, not_tags) = if tag_names.is_empty() && not_tag_names.is_empty() {
-        (Vec::new(), Vec::new())
-    } else {
-        db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
-            let resolve = |names: &[String]| {
-                names.iter().map(|n| db::tags::resolve_tag(conn, n)).collect::<Result<Vec<_>, _>>()
-            };
-            Ok((resolve(&tag_names)?, resolve(&not_tag_names)?))
-        })
-        .await
-        .map_err(|e| AppError::InternalError(format!("Search error: {e}")))?
-    };
     // Applied by every stage: in the SQLite query, and to the index and
     // server hits through `message_matches`.
-    let post = db::messages::PostFilters {
-        has_attachment,
-        has_invite: parsed.has_invite,
-        is_read,
-        is_flagged,
-        tags,
-        not_tags,
-        not_from: parsed.not_from.clone(),
-        not_to: parsed.not_to.clone(),
-        not_subject: parsed.not_subject.clone(),
-        not_folders: parsed.not_folders.clone(),
-    };
+    let post = post_filters(&db_pool_manager, &session.user_hash, &parsed, has_attachment, is_read, is_flagged).await?;
 
     let words: Vec<String> = parsed
         .text
@@ -798,6 +773,134 @@ pub async fn search_messages(
         server_search: server_search && filename.is_none(),
     })
     .into_response())
+}
+
+/// The filters every search stage applies (see [`db::messages::PostFilters`]):
+/// tags are resolved by name (or keyword) to the keyword in the cached flags.
+async fn post_filters(
+    db_pool_manager: &db::pool::DbPoolManager,
+    user_hash: &str,
+    parsed: &ParsedQuery,
+    has_attachment: Option<bool>,
+    is_read: Option<bool>,
+    is_flagged: Option<bool>,
+) -> Result<db::messages::PostFilters, AppError> {
+    let (tag_names, not_tag_names) = (parsed.tags.clone(), parsed.not_tags.clone());
+    let (tags, not_tags) = if tag_names.is_empty() && not_tag_names.is_empty() {
+        (Vec::new(), Vec::new())
+    } else {
+        db::pool::with_user_db(db_pool_manager, user_hash, move |conn| {
+            let resolve = |names: &[String]| {
+                names.iter().map(|n| db::tags::resolve_tag(conn, n)).collect::<Result<Vec<_>, _>>()
+            };
+            Ok((resolve(&tag_names)?, resolve(&not_tag_names)?))
+        })
+        .await
+        .map_err(|e| AppError::InternalError(format!("Search error: {e}")))?
+    };
+    Ok(db::messages::PostFilters {
+        has_attachment,
+        has_invite: parsed.has_invite,
+        is_read,
+        is_flagged,
+        tags,
+        not_tags,
+        not_from: parsed.not_from.clone(),
+        not_to: parsed.not_to.clone(),
+        not_subject: parsed.not_subject.clone(),
+        not_folders: parsed.not_folders.clone(),
+    })
+}
+
+/// Every message a search matches in Rave's own cache and index (what the
+/// results list shows, without the IMAP server's extra hits), up to `limit`:
+/// (folder, UID) pairs, newest first. For "Select all N matching" (see
+/// `crate::bulk_jobs`).
+pub(crate) async fn matching_messages(
+    search_engine: &Arc<SearchEngine>,
+    db_pool_manager: &db::pool::DbPoolManager,
+    user_hash: &str,
+    query_text: &str,
+    limit: usize,
+) -> Result<Vec<(String, u32)>, AppError> {
+    let query_text = query_text.trim();
+    if query_text.is_empty() {
+        return Err(AppError::BadRequest("Query parameter 'q' is required and must not be empty".to_string()));
+    }
+    let parsed = parse_search_query(query_text);
+    let (folder, from, to) = (parsed.folder.clone(), parsed.from.clone(), parsed.to.clone());
+    let (date_from, date_to, has_attachment) = (parsed.date_from, parsed.date_to, parsed.has_attachment);
+    let post = post_filters(db_pool_manager, user_hash, &parsed, has_attachment, parsed.is_read, parsed.is_flagged).await?;
+    let has_invite = parsed.has_invite == Some(true);
+
+    let mut found: Vec<(i64, String, u32)> = Vec::new();
+    if parsed.filename.is_none() {
+        let text = parsed.text.replace('"', "");
+        let (folder, from, to, subject, post) =
+            (folder.clone(), from.clone(), to.clone(), parsed.subject_only.clone(), post.clone());
+        let rows = db::pool::with_user_db(db_pool_manager, user_hash, move |conn| {
+            db::messages::search_messages_sqlite(
+                conn,
+                &text,
+                db::messages::SearchFilters {
+                    folder: folder.as_deref(),
+                    from: from.as_deref(),
+                    to: to.as_deref(),
+                    subject: subject.as_deref(),
+                    date_from,
+                    date_to,
+                    post,
+                },
+                limit,
+            )
+        })
+        .await
+        .map_err(|e| AppError::InternalError(format!("Search error: {e}")))?;
+        found.extend(rows.into_iter().map(|m| (m.date_epoch, m.folder, m.uid)));
+    }
+    if (!parsed.text.is_empty() || parsed.filename.is_some()) && !has_invite && found.len() < limit {
+        let query = SearchQuery {
+            text: parsed.text.clone(),
+            subject_only: parsed.subject_only.clone(),
+            folder,
+            from,
+            to,
+            date_from,
+            date_to,
+            has_attachment,
+            filename: parsed.filename.clone(),
+            limit,
+            offset: 0,
+        };
+        let (engine, user) = (search_engine.clone(), user_hash.to_string());
+        let hits = tokio::task::spawn_blocking(move || engine.open_user_index(&user)?.search(&query))
+            .await
+            .ok()
+            .and_then(Result::ok)
+            .map(|(hits, _)| hits)
+            .unwrap_or_default();
+        let mut seen: std::collections::HashSet<(String, u32)> = found.iter().map(|(_, f, u)| (f.clone(), *u)).collect();
+        let hits: Vec<(String, u32)> = hits.into_iter().map(|h| (h.folder, h.uid)).filter(|k| seen.insert(k.clone())).collect();
+        let extra = db::pool::with_user_db(db_pool_manager, user_hash, move |conn| {
+            let mut out = Vec::new();
+            for (folder, uid) in hits {
+                if !db::messages::message_matches(conn, &folder, uid, &post)? {
+                    continue;
+                }
+                // Only messages still in the cache (the index may lag behind a move).
+                if let Some(m) = db::messages::get_single_message(conn, &folder, uid)? {
+                    out.push((m.date_epoch, folder, uid));
+                }
+            }
+            Ok(out)
+        })
+        .await
+        .map_err(|e| AppError::InternalError(format!("Search error: {e}")))?;
+        found.extend(extra);
+    }
+    found.sort_by_key(|m| std::cmp::Reverse(m.0));
+    found.truncate(limit);
+    Ok(found.into_iter().map(|(_, f, u)| (f, u)).collect())
 }
 
 /// Longest preview made around a match in the body, in characters.

@@ -165,6 +165,12 @@ export interface UiState {
    *  tabs on a phone (a wide screen shows the first tab). */
   settingsTab: string;
   selectedMessageUids: MessageSelectionKey[];
+  /**
+   * "Select all N matching": the selection it was turned on for. It holds
+   * while that very selection does (any change of the selection makes a new
+   * array, which ends it); see `selectsAllMatching`.
+   */
+  selectAllMatchingFor: MessageSelectionKey[] | null;
   bulkSelectMode: boolean;
   activeTagId: string | null;
   shortcutsOpen: boolean;
@@ -237,6 +243,8 @@ export interface UiState {
   toggleBulkSelect: (uid: MessageSelectionKey) => void;
   selectAllMessages: (uids: MessageSelectionKey[]) => void;
   clearBulkSelection: () => void;
+  /** Turn "Select all N matching" on (for the selection now) or off. */
+  setSelectAllMatching: (on: boolean) => void;
   setBulkSelectMode: (mode: boolean) => void;
   setShortcutsOpen: (open: boolean) => void;
   setSnoozeMenuOpen: (open: boolean) => void;
@@ -289,6 +297,7 @@ export const useUiStore: UseBoundStore<StoreApi<UiState>> = create<UiState>((set
   viewMode: "mail",
   settingsTab: "",
   selectedMessageUids: [],
+  selectAllMatchingFor: null,
   bulkSelectMode: false,
   activeTagId: null,
   shortcutsOpen: false,
@@ -431,6 +440,8 @@ export const useUiStore: UseBoundStore<StoreApi<UiState>> = create<UiState>((set
     }),
   selectAllMessages: (uids) => set({ selectedMessageUids: uids, bulkSelectMode: true }),
   clearBulkSelection: () => set({ selectedMessageUids: [], bulkSelectMode: false }),
+  setSelectAllMatching: (on) =>
+    set((s) => ({ selectAllMatchingFor: on && s.selectedMessageUids.length > 0 ? s.selectedMessageUids : null })),
   setBulkSelectMode: (mode) =>
     set({ bulkSelectMode: mode, selectedMessageUids: mode ? [] : [] }),
   setShortcutsOpen: (open) => set({ shortcutsOpen: open }),

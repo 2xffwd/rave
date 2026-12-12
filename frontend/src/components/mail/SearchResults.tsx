@@ -33,6 +33,7 @@ import { AvatarSelectToggle } from "./SenderAvatar";
 import { RowCheckbox } from "./MessageListItem";
 import { BulkActionBar } from "./BulkActionBar";
 import { SelectAllCheckbox } from "./SelectAllCheckbox";
+import { SelectAllMatchingBanner } from "./SelectAllMatchingBanner";
 import { ConversationSubRow, newestFirst } from "./ConversationSubRow";
 import { conversationRowKey, useConversationRowsStore, type ListRowRef } from "@/stores/useConversationRowsStore";
 
@@ -258,6 +259,9 @@ function SearchResultRow({
     </div>
   );
 }
+
+/** Results useSearch asks for first: a search that fills them may have more. */
+const SEARCH_FIRST_PAGE = 200;
 
 export function SearchResults() {
   const t = useTranslations("search");
@@ -657,6 +661,15 @@ export function SearchResults() {
                 </div>
               )}
             </div>
+          )}
+
+          {/* "Select all N matching": the first page only holds part of a large search */}
+          {results.length > 0 && (
+            <SelectAllMatchingBanner
+              loaded={results.length}
+              allLoadedSelected={allSelected}
+              more={!!hasNextPage || results.length >= SEARCH_FIRST_PAGE}
+            />
           )}
 
           <AnimatePresence initial={false}>

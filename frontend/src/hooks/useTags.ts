@@ -286,6 +286,24 @@ export function useBulkAddTag() {
   });
 }
 
+/** Remove a tag from the selected messages (the selection bar's tag menu). */
+export function useBulkRemoveTag() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ tagId, messages }: { tagId: string; messages: { uid: number; folder: string }[] }) =>
+      apiPost<TagMessagesResult>(`/tags/${tagId}/messages/bulk`, {
+        messages: messages.map((m) => ({ uid: m.uid, folder: resolveFolderId(queryClient, m.folder) })),
+        add: false,
+      }),
+    onMutate: ({ tagId, messages }) => patchTagged(queryClient, tagId, messages, false),
+    onSuccess: (_result, { tagId }) => {
+      refreshTagViews(queryClient, tagId);
+      refreshSearchResults(queryClient);
+    },
+    onError: (_err, { tagId, messages }) => reloadTagged(queryClient, tagId, messages),
+  });
+}
+
 export function useTagMessages(tagId: string | null) {
   return useQuery({
     queryKey: ["tag-messages", tagId],

@@ -118,6 +118,8 @@ export const SERVER_ERROR_KEYS = {
   WEBHOOK_URL_REFUSED: "webhookUrlRefused",
   TAG_EXISTS: "tagExists",
   TAG_JOB_BUSY: "tagJobBusy",
+  BULK_JOB_BUSY: "bulkJobBusy",
+  DELETE_NOT_CONFIRMED: "deleteNotConfirmed",
   FOLDER_NOT_ARCHIVABLE: "folderNotArchivable",
   ARCHIVE_FOLDER_MISSING: "archiveFolderMissing",
   CALENDAR_RECURRENCE_INVALID: "calendarRecurrenceInvalid",

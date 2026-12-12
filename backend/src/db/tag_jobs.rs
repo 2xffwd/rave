@@ -32,7 +32,7 @@ pub struct JobFailure {
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct TagJob {
     pub id: String,
-    /// `archive_folder` | `merge` | `restore`
+    /// `archive_folder` | `merge` | `restore` | `bulk:<action>` (see `crate::bulk_jobs`)
     pub kind: String,
     /// `running` | `done` | `failed` | `cancelled`
     pub state: String,
@@ -51,6 +51,8 @@ pub struct TagJob {
     pub cancel_requested: bool,
     pub created_at: String,
     pub finished_at: Option<String>,
+    /// A bulk move that has ended and can be moved back (`POST /api/tag-jobs/{id}/undo`).
+    pub undoable: bool,
 }
 
 /// A job with its plan (JSON, see `crate::tag_jobs::JobPlan`).
@@ -63,6 +65,9 @@ const COLUMNS: &str = "id, kind, state, title, total, done, failed, current, err
 
 fn read_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<JobRow> {
     let failures: String = row.get(9)?;
+    let (kind, job_state, plan): (String, String, String) = (row.get(1)?, row.get(2)?, row.get(13)?);
+    // A failed job can still resume: no undo before it has ended for good.
+    let undoable = (job_state == state::DONE || job_state == state::CANCELLED) && crate::bulk_jobs::plan_undoable(&kind, &plan);
     Ok(JobRow {
         job: TagJob {
             id: row.get(0)?,
@@ -78,6 +83,7 @@ fn read_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<JobRow> {
             cancel_requested: row.get::<_, i64>(10)? != 0,
             created_at: row.get(11)?,
             finished_at: row.get(12)?,
+            undoable,
         },
         plan: row.get(13)?,
     })

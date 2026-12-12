@@ -50,6 +50,10 @@ pub struct TagMessageBody {
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct BulkTagBody {
     pub messages: Vec<TagMessageRef>,
+    /// False: remove the tag from the messages instead (default: add).
+    #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub add: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -463,7 +467,8 @@ pub async fn untag_message_handler(
     Ok(Json(serde_json::json!({ "status": "ok" })).into_response())
 }
 
-/// `POST /api/tags/{id}/messages/bulk`
+/// `POST /api/tags/{id}/messages/bulk`: add the tag to the messages (or
+/// remove it, `add: false`).
 pub async fn bulk_tag_handler(
     Extension(session): Extension<SessionState>,
     Extension(imap_client): Extension<Arc<dyn ImapClient>>,
@@ -480,7 +485,7 @@ pub async fn bulk_tag_handler(
     let tag = load_tag(&db_pool_manager, &session.user_hash, &id).await?;
     let creds = crate::routes::messages::build_creds(&session);
     let ctx = TagCtx { imap_client: imap_client.as_ref(), creds: &creds, db_pool_manager: &db_pool_manager, user_hash: &session.user_hash };
-    let local_only = tag_messages(ctx, &tag, decrypted, true).await?;
+    let local_only = tag_messages(ctx, &tag, decrypted, body.add != Some(false)).await?;
 
     Ok(Json(TagMessagesResult { status: "ok".to_string(), count, local_only }).into_response())
 }

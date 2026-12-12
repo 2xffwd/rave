@@ -26,3 +26,17 @@ export function showsSearchResults(state: { searchActive: boolean; searchQuery: 
 export function selectsAcrossFolders(state: { activeTagId: string | null; searchActive: boolean; searchQuery: string }): boolean {
   return !!state.activeTagId || showsSearchResults(state);
 }
+
+/**
+ * Whether "Select all N matching" is on: every message of the folder's list
+ * or the search is selected, not only the loaded rows. It ends with any change
+ * of the selection.
+ */
+export function selectsAllMatching(state: {
+  selectedMessageUids: MessageSelectionKey[];
+  selectAllMatchingFor: MessageSelectionKey[] | null;
+}): boolean {
+  return state.selectAllMatchingFor !== null
+    && state.selectAllMatchingFor === state.selectedMessageUids
+    && state.selectedMessageUids.length > 0;
+}

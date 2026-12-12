@@ -10,7 +10,9 @@ import {
   FolderInput,
   Mail,
   MailOpen,
+  Minus,
   MoreVertical,
+  ShieldOff,
   Star,
   Tag,
   Trash2,
@@ -28,13 +30,14 @@ import { AnimatedDiv } from "@/lib/motion/AnimatedDiv";
 import { getMotionTokens } from "@/lib/motion/config";
 import type { MotionVariants } from "@/lib/motion/variants";
 import { useTranslations } from "@/lib/i18n";
+import { formatNumber } from "@/lib/i18n/format";
 import { cn } from "@/lib/utils";
 import type { MessageHeader } from "@/types/message";
 import { formatFolderName } from "./FolderTree";
 import { SnoozePicker } from "./SnoozeMenu";
 import { useBulkActions } from "./useBulkActions";
 
-type Panel = "more" | "move" | "tags" | "snooze";
+type Panel = "more" | "move" | "tags" | "untag" | "snooze";
 
 const buttonClass =
   "flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent active:bg-accent/70 hover:text-foreground disabled:pointer-events-none disabled:opacity-50";
@@ -93,6 +96,9 @@ export function SelectionAppBar() {
   }, [mode]);
 
   const count = selectedUids.length;
+  // All N matching: the whole set's count (… while it is counted).
+  const shownCount = actions.allMatching ? (actions.matchingCount === null ? "…" : formatNumber(actions.matchingCount)) : String(count);
+  const countLabel = actions.allMatching ? t("selectedAllMatching", { count: shownCount }) : t("selected", { count });
   const run = (fn: () => void) => () => {
     setPanel(null);
     fn();
@@ -113,13 +119,13 @@ export function SelectionAppBar() {
       </button>
       <span
         role="status"
-        aria-label={t("selected", { count })}
+        aria-label={countLabel}
         data-testid="selection-count"
         className="flex min-w-0 flex-1 items-center gap-1 whitespace-nowrap text-base font-semibold tabular-nums"
       >
-        <span aria-hidden="true">{count}</span>
+        <span aria-hidden="true">{shownCount}</span>
         <Check aria-hidden="true" className="size-4 text-muted-foreground" />
-        <span className="sr-only">{t("selected", { count })}</span>
+        <span className="sr-only">{countLabel}</span>
       </span>
 
       {actions.canArchive && (
@@ -177,7 +183,7 @@ export function SelectionAppBar() {
           <div
             role="menu"
             data-state="open"
-            aria-label={panel === "move" ? t("moveToFolder") : panel === "tags" ? t("addTag") : tc("moreActions")}
+            aria-label={panel === "move" ? t("moveToFolder") : panel === "tags" ? t("addTag") : panel === "untag" ? t("removeTag") : tc("moreActions")}
             className="absolute right-0 top-12 z-50 max-h-[70vh] min-w-[200px] overflow-y-auto rounded-md border border-border bg-popover py-1 shadow-md"
           >
             {panel === "more" && (
@@ -202,10 +208,22 @@ export function SelectionAppBar() {
                     {t("unsnooze")}
                   </button>
                 )}
+                {actions.canSpam && (
+                  <button type="button" role="menuitem" data-menu-item onClick={run(actions.handleSpam)} className={itemClass}>
+                    <ShieldOff className="size-4" />
+                    {t("markAsJunk")}
+                  </button>
+                )}
                 <button type="button" role="menuitem" data-menu-item onClick={() => setPanel("tags")} className={itemClass}>
                   <Tag className="size-4" />
                   {t("addTag")}
                 </button>
+                {allTags.length > 0 && (
+                  <button type="button" role="menuitem" data-menu-item onClick={() => setPanel("untag")} className={itemClass}>
+                    <Minus className="size-4" />
+                    {t("removeTag")}
+                  </button>
+                )}
                 <div className="my-1 border-t border-border" />
                 <button
                   type="button"
@@ -246,6 +264,13 @@ export function SelectionAppBar() {
                 {allTags.length === 0 && <span className="block px-3 py-2 text-sm text-muted-foreground">{t("noTags")}</span>}
               </>
             )}
+            {panel === "untag" &&
+              allTags.map((tag) => (
+                <button key={tag.id} type="button" role="menuitem" data-menu-item onClick={run(() => actions.handleBulkUntag(tag.id))} className={itemClass}>
+                  <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: tag.color }} />
+                  {tag.name}
+                </button>
+              ))}
           </div>
         ) : null}
       </div>
