@@ -4239,6 +4239,35 @@
       "all": "Alles",
       "allHint": "Kommentare und Verlauf: wer die Karte wann geändert hat"
     },
+    "activity": {
+      "button": "Aktivität",
+      "heading": "Aktivität",
+      "close": "Aktivität schließen",
+      "kindsLabel": "Arten",
+      "personLabel": "Person",
+      "everyone": "Alle",
+      "since": "Seit deinem letzten Besuch",
+      "loading": "Aktivität wird geladen…",
+      "loadFailed": "Die Aktivität konnte nicht geladen werden.",
+      "empty": "Noch keine Aktivität.",
+      "noMatch": "Nichts passt zu den Filtern.",
+      "more": "Ältere anzeigen",
+      "start": "Der Anfang des Boards",
+      "commented": "{name} hat kommentiert",
+      "undecryptable": "(kann noch nicht entschlüsselt werden)",
+      "untitled": "Eine Karte",
+      "gone": "Nicht mehr auf dem Board",
+      "clearFilters": "Filter zurücksetzen",
+      "kinds": {
+        "created": "Neu",
+        "moved": "Verschoben",
+        "comment": "Kommentare",
+        "assigned": "Zuweisungen",
+        "deleted": "Gelöscht",
+        "edited": "Bearbeitet",
+        "archived": "Archiviert"
+      }
+    },
     "assign": {
       "label": "Zugewiesen an",
       "toMe": "Mir zugewiesen",

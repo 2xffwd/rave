@@ -4239,6 +4239,35 @@
       "all": "Kaikki",
       "allHint": "Kommentit ja historia: kuka muutti korttia ja milloin"
     },
+    "activity": {
+      "button": "Toiminta",
+      "heading": "Toiminta",
+      "close": "Sulje toiminta",
+      "kindsLabel": "Tyypit",
+      "personLabel": "Henkilö",
+      "everyone": "Kaikki",
+      "since": "Edellisen käyntisi jälkeen",
+      "loading": "Ladataan toimintaa…",
+      "loadFailed": "Toimintaa ei voitu ladata.",
+      "empty": "Ei vielä toimintaa.",
+      "noMatch": "Mikään ei vastaa suodattimia.",
+      "more": "Näytä vanhemmat",
+      "start": "Taulun alku",
+      "commented": "{name} kommentoi",
+      "undecryptable": "(ei voi vielä purkaa salausta)",
+      "untitled": "Kortti",
+      "gone": "Ei enää taululla",
+      "clearFilters": "Tyhjennä suodattimet",
+      "kinds": {
+        "created": "Uudet",
+        "moved": "Siirretyt",
+        "comment": "Kommentit",
+        "assigned": "Osoitukset",
+        "deleted": "Poistetut",
+        "edited": "Muokatut",
+        "archived": "Arkistoidut"
+      }
+    },
     "assign": {
       "label": "Vastuussa",
       "toMe": "Annettu minulle",

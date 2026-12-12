@@ -13,6 +13,7 @@
 //! Every task keeps its iCalendar object, so a task moves between kinds of
 //! lists, and a synced list that goes away carries on as a list of Rave's own.
 
+pub mod activity;
 pub mod board;
 pub mod caldav;
 pub mod comments;

@@ -6,6 +6,10 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+### Added
+
+- **Activity log per shared board** ([#67](https://github.com/henrikekblad/rave/issues/67)). *Activity* above a shared board gathers every card's history and comments, newest first, with older entries loading as you scroll: filter by kind (new, moved, comments, assignments, deleted, edited, archived) and by person, agent changes marked; a row opens its card (cards no longer on the board are shown, not opened). The side panel on a wide screen, the whole screen on a phone. AI agents read it with `list_board_activity` (`tasks.read`, as untrusted data). See [tasks](docs/tasks.md#activity).
+
 ## [0.15.0] – 2026-12-12
 
 ### Added

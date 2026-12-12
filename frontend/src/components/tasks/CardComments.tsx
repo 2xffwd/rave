@@ -54,56 +54,57 @@ function boardRoom(room: string, list: TaskList | undefined): ChatRoom {
   };
 }
 
-/** One line of a card's history ("Anna moved it to Review"). */
-function HistoryLine({ h, list }: { h: CardHistoryEntry; list: TaskList | undefined }) {
+/**
+ * The sentence for a card's history entry ("Anna moved it to Review"), as
+ * the card's *All* and the board's activity log show it.
+ */
+export function useHistoryText(list: TaskList | undefined): (h: CardHistoryEntry) => string {
   const t = useTranslations("tasks.comments");
   const assignable = useAssignable(list);
   const { data: board } = useBoard(list?.id ?? null);
   const columnName = useColumnName();
-  const who = h.sender_name || assignable.names.get(h.sender) || h.sender;
-  const column = (id: string | undefined, name: string | null | undefined) => {
-    const c = board?.columns.find((x) => x.id === id);
-    return c ? columnName(c) : (name ?? id ?? "");
-  };
-  const people = (ids: string[] | undefined) => (ids ?? []).map((id) => assignable.names.get(id) ?? id).join(", ");
-  let text: string;
-  switch (h.action) {
-    case "created":
-      text = t("history.created", { name: who });
-      break;
-    case "deleted":
-      text = t("history.deleted", { name: who });
-      break;
-    case "title":
-      text = t("history.title", { name: who, title: typeof h.to === "string" ? h.to : "" });
-      break;
-    case "notes":
-      text = t("history.notes", { name: who });
-      break;
-    case "due":
-      text = h.to ? t("history.due", { name: who }) : t("history.dueRemoved", { name: who });
-      break;
-    case "priority":
-      text = t("history.priority", { name: who });
-      break;
-    case "labels":
-      text = t("history.labels", { name: who });
-      break;
-    case "assigned":
-      text = (h.added ?? []).length > 0 ? t("history.assigned", { name: who, people: people(h.added) }) : t("history.unassigned", { name: who, people: people(h.removed) });
-      break;
-    case "moved":
-      text = t("history.moved", { name: who, column: column(h.to as string | undefined, h.to_name) });
-      break;
-    case "archived":
-      text = t("history.archived", { name: who });
-      break;
-    case "restored":
-      text = t("history.restored", { name: who });
-      break;
-    default:
-      text = t("history.changed", { name: who });
-  }
+  return useCallback(
+    (h: CardHistoryEntry) => {
+      const who = h.sender_name || assignable.names.get(h.sender) || h.sender;
+      const column = (id: string | undefined, name: string | null | undefined) => {
+        const c = board?.columns.find((x) => x.id === id);
+        return c ? columnName(c) : (name ?? id ?? "");
+      };
+      const people = (ids: string[] | undefined) => (ids ?? []).map((id) => assignable.names.get(id) ?? id).join(", ");
+      switch (h.action) {
+        case "created":
+          return t("history.created", { name: who });
+        case "deleted":
+          return t("history.deleted", { name: who });
+        case "title":
+          return t("history.title", { name: who, title: typeof h.to === "string" ? h.to : "" });
+        case "notes":
+          return t("history.notes", { name: who });
+        case "due":
+          return h.to ? t("history.due", { name: who }) : t("history.dueRemoved", { name: who });
+        case "priority":
+          return t("history.priority", { name: who });
+        case "labels":
+          return t("history.labels", { name: who });
+        case "assigned":
+          return (h.added ?? []).length > 0 ? t("history.assigned", { name: who, people: people(h.added) }) : t("history.unassigned", { name: who, people: people(h.removed) });
+        case "moved":
+          return t("history.moved", { name: who, column: column(h.to as string | undefined, h.to_name) });
+        case "archived":
+          return t("history.archived", { name: who });
+        case "restored":
+          return t("history.restored", { name: who });
+        default:
+          return t("history.changed", { name: who });
+      }
+    },
+    [t, assignable.names, board, columnName],
+  );
+}
+
+/** One line of a card's history ("Anna moved it to Review"). */
+function HistoryLine({ h, list }: { h: CardHistoryEntry; list: TaskList | undefined }) {
+  const text = useHistoryText(list)(h);
   return (
     <li className="flex items-baseline gap-2 text-xs text-muted-foreground" data-testid="card-history-entry">
       <History className="size-3 shrink-0 self-center" aria-hidden />

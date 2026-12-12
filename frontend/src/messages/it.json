@@ -4239,6 +4239,35 @@
       "all": "Tutto",
       "allHint": "Commenti e cronologia: chi ha modificato la scheda, e quando"
     },
+    "activity": {
+      "button": "Attività",
+      "heading": "Attività",
+      "close": "Chiudi l’attività",
+      "kindsLabel": "Tipi",
+      "personLabel": "Persona",
+      "everyone": "Tutti",
+      "since": "Dalla tua ultima visita",
+      "loading": "Caricamento dell’attività…",
+      "loadFailed": "Impossibile caricare l’attività.",
+      "empty": "Ancora nessuna attività.",
+      "noMatch": "Nulla corrisponde ai filtri.",
+      "more": "Mostra meno recenti",
+      "start": "L’inizio della bacheca",
+      "commented": "{name} ha commentato",
+      "undecryptable": "(non ancora decifrabile)",
+      "untitled": "Una scheda",
+      "gone": "Non più sulla bacheca",
+      "clearFilters": "Cancella filtri",
+      "kinds": {
+        "created": "Nuove",
+        "moved": "Spostate",
+        "comment": "Commenti",
+        "assigned": "Assegnazioni",
+        "deleted": "Eliminate",
+        "edited": "Modificate",
+        "archived": "Archiviate"
+      }
+    },
     "assign": {
       "label": "Assegnata a",
       "toMe": "Assegnata a me",

@@ -4239,6 +4239,35 @@
       "all": "Alt",
       "allHint": "Kommentarer og historikk: hvem som endret kortet, og når"
     },
+    "activity": {
+      "button": "Aktivitet",
+      "heading": "Aktivitet",
+      "close": "Lukk aktiviteten",
+      "kindsLabel": "Typer",
+      "personLabel": "Person",
+      "everyone": "Alle",
+      "since": "Siden ditt forrige besøk",
+      "loading": "Henter aktiviteten…",
+      "loadFailed": "Aktiviteten kunne ikke hentes.",
+      "empty": "Ingen aktivitet ennå.",
+      "noMatch": "Ingenting samsvarer med filtrene.",
+      "more": "Vis eldre",
+      "start": "Tavlens begynnelse",
+      "commented": "{name} kommenterte",
+      "undecryptable": "(kan ikke dekrypteres ennå)",
+      "untitled": "Et kort",
+      "gone": "Ikke lenger på tavlen",
+      "clearFilters": "Fjern filtre",
+      "kinds": {
+        "created": "Nye",
+        "moved": "Flyttet",
+        "comment": "Kommentarer",
+        "assigned": "Tildelinger",
+        "deleted": "Slettet",
+        "edited": "Endret",
+        "archived": "Arkivert"
+      }
+    },
     "assign": {
       "label": "Tildelt",
       "toMe": "Tildelt meg",

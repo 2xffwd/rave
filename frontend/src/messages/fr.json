@@ -4239,6 +4239,35 @@
       "all": "Tout",
       "allHint": "Commentaires et historique : qui a modifié la carte, et quand"
     },
+    "activity": {
+      "button": "Activité",
+      "heading": "Activité",
+      "close": "Fermer l’activité",
+      "kindsLabel": "Types",
+      "personLabel": "Personne",
+      "everyone": "Tout le monde",
+      "since": "Depuis votre dernière visite",
+      "loading": "Chargement de l’activité…",
+      "loadFailed": "L’activité n’a pas pu être chargée.",
+      "empty": "Aucune activité pour l’instant.",
+      "noMatch": "Rien ne correspond aux filtres.",
+      "more": "Afficher les plus anciennes",
+      "start": "Le début du tableau",
+      "commented": "{name} a commenté",
+      "undecryptable": "(ne peut pas encore être déchiffré)",
+      "untitled": "Une carte",
+      "gone": "N’est plus sur le tableau",
+      "clearFilters": "Effacer les filtres",
+      "kinds": {
+        "created": "Nouvelles",
+        "moved": "Déplacées",
+        "comment": "Commentaires",
+        "assigned": "Attributions",
+        "deleted": "Supprimées",
+        "edited": "Modifiées",
+        "archived": "Archivées"
+      }
+    },
     "assign": {
       "label": "Assignée à",
       "toMe": "Assignée à moi",

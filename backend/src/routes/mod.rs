@@ -1068,6 +1068,7 @@ pub fn create_router(svc: AppServices) -> Router {
         .route("/tasks/{id}/comments/{comment}", delete(task_comments::delete))
         .route("/tasks/{id}/history", get(task_comments::history))
         .route("/tasks/lists/{id}/notify", get(task_comments::get_notify).put(task_comments::set_notify))
+        .route("/tasks/lists/{id}/activity", get(task_comments::activity))
         .route("/calendar/caldav/{id}/calendars/{cal}", put(calendar_caldav::update_calendar))
         .route("/calendar/microsoft", get(calendar_graph::list))
         .route("/calendar/microsoft/{id}", delete(calendar_graph::remove))

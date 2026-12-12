@@ -4239,6 +4239,35 @@
       "all": "Todo",
       "allHint": "Comentarios e historial: quién cambió la tarjeta y cuándo"
     },
+    "activity": {
+      "button": "Actividad",
+      "heading": "Actividad",
+      "close": "Cerrar la actividad",
+      "kindsLabel": "Tipos",
+      "personLabel": "Persona",
+      "everyone": "Todos",
+      "since": "Desde tu última visita",
+      "loading": "Cargando la actividad…",
+      "loadFailed": "No se pudo cargar la actividad.",
+      "empty": "Todavía no hay actividad.",
+      "noMatch": "Nada coincide con los filtros.",
+      "more": "Mostrar anteriores",
+      "start": "El inicio del tablero",
+      "commented": "{name} comentó",
+      "undecryptable": "(aún no se puede descifrar)",
+      "untitled": "Una tarjeta",
+      "gone": "Ya no está en el tablero",
+      "clearFilters": "Quitar filtros",
+      "kinds": {
+        "created": "Nuevas",
+        "moved": "Movidas",
+        "comment": "Comentarios",
+        "assigned": "Asignaciones",
+        "deleted": "Eliminadas",
+        "edited": "Editadas",
+        "archived": "Archivadas"
+      }
+    },
     "assign": {
       "label": "Asignada a",
       "toMe": "Asignada a mí",
