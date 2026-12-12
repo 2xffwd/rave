@@ -554,12 +554,15 @@ export function NewTaskDetail({
   onClose,
   onCreated,
   isMobile,
+  column = null,
 }: {
   list: TaskList;
   title: string;
   onClose: () => void;
   onCreated: (task: Task) => void;
   isMobile: boolean;
+  /** A board: the column chosen first ("＋ Add card" of a column); null: the board's first. */
+  column?: string | null;
 }) {
   const t = useTranslations("tasks");
   const tc = useTranslations("common");
@@ -571,6 +574,12 @@ export function NewTaskDetail({
   const [time, setTime] = useState("");
   const [priority, setPriority] = useState("");
   const features = list.features;
+  // On a board the new card goes to the bottom of the column chosen.
+  const { data: board } = useBoard(list.view === "board" ? list.id : null);
+  const columnName = useColumnName();
+  const move = useMoveCard(list.id);
+  const [columnId, setColumnId] = useState<string | null>(column);
+  const chosenColumn = board ? (board.columns.find((c) => c.id === columnId) ?? board.columns[0] ?? null) : null;
   const submit = () => {
     if (!title.trim() || create.isPending) return;
     rememberTaskList(list.id);
@@ -582,7 +591,15 @@ export function NewTaskDetail({
         ...(date ? duePatch({ due_zone: null, due_all_day: true }, date, features.due_time ? time : "") : {}),
         ...(priority ? { priority: PRIORITY_VALUES[priority as keyof typeof PRIORITY_VALUES] } : {}),
       },
-      { onSuccess: onCreated },
+      {
+        onSuccess: (created) => {
+          if (board && chosenColumn) {
+            const last = (cardsByColumn(board).get(chosenColumn.id) ?? []).at(-1)?.id ?? null;
+            move.mutate({ id: created.id, column: chosenColumn.id, after: last, before: null });
+          }
+          onCreated(created);
+        },
+      },
     );
   };
   const fieldClass =
@@ -653,6 +670,20 @@ export function NewTaskDetail({
               <option value="high">{t("priorities.high")}</option>
               <option value="medium">{t("priorities.medium")}</option>
               <option value="low">{t("priorities.low")}</option>
+            </select>
+          </div>
+        )}
+        {board && chosenColumn && (
+          <div className="space-y-1">
+            <label htmlFor="task-new-column" className="text-sm font-medium">
+              {tp("column")}
+            </label>
+            <select id="task-new-column" className={fieldClass} value={chosenColumn.id} onChange={(e) => setColumnId(e.target.value)}>
+              {board.columns.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {columnName(c)}
+                </option>
+              ))}
             </select>
           </div>
         )}

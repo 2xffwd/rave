@@ -21,7 +21,7 @@ import {
   type ComposeRequest,
   type PushRegistration,
 } from "@/lib/nativeBridge";
-import { attachSharedFiles } from "@/hooks/useShareLaunch";
+import { attachSharedFiles, openSharedContacts } from "@/hooks/useShareLaunch";
 import { chatShareText, offerShare } from "@/lib/chatShare";
 import { refreshOpenedView, signalResume } from "@/lib/mailResume";
 import { useComposeStore } from "@/stores/useComposeStore";
@@ -140,6 +140,8 @@ export function openPendingCompose(isCancelled: () => boolean = () => false): vo
       if (req === null) return;
       clearPendingCompose();
       const files = req.attachments.map(attachmentToFile).filter((f): f is File => f !== null);
+      // Contact cards shared from the phone's contacts app go to Contacts.
+      if (req.share && (await openSharedContacts({ text: req.body, files }))) return;
       const toMail = async () => {
         openCompose(req);
         if (files.length > 0) {

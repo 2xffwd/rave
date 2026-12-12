@@ -3331,7 +3331,6 @@
   },
   "contacts": {
     "title": "Contacts",
-    "new": "New",
     "newContact": "New contact",
     "editContact": "Edit contact",
     "deleteContact": "Delete contact",
@@ -3341,6 +3340,17 @@
     "importVcf": "Import contacts (.vcf)",
     "exportVcf": "Export contacts (.vcf)",
     "imported": "Imported: {created} created, {updated} updated, {skipped} skipped",
+    "shareImport": {
+      "title": "{count, plural, one {# shared contact} other {# shared contacts}}",
+      "picked": "{count} of {total} chosen",
+      "pickAll": "Choose all",
+      "pickNone": "Choose none",
+      "add": "{count, plural, =0 {Add} one {Add # contact} other {Add # contacts}}",
+      "added": "{count, plural, one {# contact added} other {# contacts added}}",
+      "someFailed": "{count, plural, one {# contact could not be added} other {# contacts could not be added}}",
+      "failed": "The contacts could not be added.",
+      "invalid": "The shared file holds no contact Rave can read."
+    },
     "allCount": "All <dim>({count})</dim>",
     "favoritesCount": "Favourites <dim>({count})</dim>",
     "filters": "Filter",
@@ -4039,7 +4049,9 @@
     "deleteList": "Delete list",
     "confirmDeleteList": "Delete the list and its tasks?",
     "add": "Add",
-    "newTask": "Add a task",
+    "newTaskButton": "New task",
+    "addTask": "Add task",
+    "newTaskTitle": "Title of the new task",
     "empty": "No open tasks",
     "readOnlyList": "Read-only: the server does not let you change this list.",
     "completedCount": "Completed ({count})",
@@ -4109,6 +4121,10 @@
     "searchEmpty": "No tasks found",
     "searchCount": "{count, plural, one {# task found} other {# tasks found}}",
     "searchLimit": "The first {count} tasks found. Add words to narrow the search.",
+    "searchList": "Search this list",
+    "searchBoard": "Search this board",
+    "searchHint": "Words in the title or notes, #12 for a card number, label:name, milestone:name",
+    "searchNoMatch": "No tasks match the search",
     "source": {
       "google": "Google Tasks: {account}",
       "caldav": "CalDAV: {account}",
@@ -4158,6 +4174,7 @@
       "noArchived": "No archived cards",
       "empty": "No cards",
       "showMore": "Show {count} more",
+      "addCard": "Add card",
       "moved": "{title} moved to {column}",
       "keyboardHint": "Press [ or ] to move the card to the column before or after, Alt+Up or Alt+Down to move it within its column.",
       "checklist": "{done} of {total} done",
@@ -4422,8 +4439,8 @@
       "parentHint": "Pick a task of this list, or none.",
       "searchTasks": "Search tasks",
       "newTitle": "New task in {list}",
-      "newHint": "Assignees, labels and links can be added once the task is made.",
-      "addWithDetails": "Add with details…"
+      "column": "Column",
+      "newHint": "Assignees, labels and links can be added once the task is made."
     }
   },
   "chat": {

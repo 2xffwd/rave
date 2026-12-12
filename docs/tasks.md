@@ -65,8 +65,9 @@ A task opens in a panel beside the list or board (on a phone, full screen with t
   question).
 - **Comments** below the notes, with *Comments | All* on a shared board (*All* puts the card's
   history between the comments). The box to write a comment stays at the bottom of the panel.
-- **A new task with details:** the button beside *Add* opens an empty task in the panel, with
-  title, notes, due date and priority, made with *Create*; it then opens as any task.
+- **A new task with details:** **New task** above the list or board (on a phone the round **＋**
+  at the bottom right) opens an empty task in the panel, with title, notes, due date and
+  priority (and on a board the column), made with *Create*; it then opens as any task.
 - **Keys** while the panel has the focus and you are not typing: `e` edit the notes, `c` write a
   comment, `a` assignees (on a list of your own: assign to yourself or not), `l` labels,
   `m` milestone, `d` due date, Esc close. The `?` overlay lists them in the Tasks view; the
@@ -101,6 +102,15 @@ list and a due date and save. The task links back to the mail.
 Creating new CalDAV or Google task lists from Rave is not there yet: make them in the server's
 own app, and they appear at the next sync.
 
+**Adding and finding tasks in a list.** *＋ Add task* at the bottom of a list is the quick way:
+type a title and press Enter; the field stays open for the next one, Escape (or leaving it
+empty) closes it. **New task** (the round **＋** on a phone) opens the full form instead (see
+[the task panel](#the-task-panel)). The search field above the list or board searches only it,
+as you type: words in the title or notes (all of them), `#12` for a card number, `label:name`
+and `milestone:name` (`none`, or `open` for any open milestone; a name with spaces in quotes).
+Done tasks that match are shown unfolded. The search in the lists column still searches all
+lists.
+
 ## Both ways
 
 Changes made in Rave are written to the server at once; changes made elsewhere come in with the
@@ -132,6 +142,10 @@ to the mail is kept in Rave only.
 Any list can be shown as a **board** (Kanban): the **List / Board** switch above the list. Rave
 remembers per list which one it opens as.
 
+- **Adding cards.** *＋ Add card* at the bottom of a column opens the new-task form with that
+  column chosen; the card goes to the bottom of the column. **New task** (the round **＋** on a
+  phone) opens it with the first column. A board has no quick-add field: a card always starts in
+  the form.
 - **Columns.** A new board has *To do*, *In progress* and *Done*. **Edit columns** renames,
   reorders, adds and removes them (at most 30). Each column can stand for a **status**: *To do*,
   *In progress*, *Done* or *Cancelled*, at most one column each; a column without a status

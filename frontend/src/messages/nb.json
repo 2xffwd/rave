@@ -3331,7 +3331,6 @@
   },
   "contacts": {
     "title": "Kontakter",
-    "new": "Ny",
     "newContact": "Ny kontakt",
     "editContact": "Rediger kontakt",
     "deleteContact": "Slett kontakt",
@@ -3341,6 +3340,17 @@
     "importVcf": "Importer kontakter (.vcf)",
     "exportVcf": "Eksporter kontakter (.vcf)",
     "imported": "Importert: {created} opprettet, {updated} oppdatert, {skipped} hoppet over",
+    "shareImport": {
+      "title": "{count, plural, one {# delt kontakt} other {# delte kontakter}}",
+      "picked": "{count} av {total} valgt",
+      "pickAll": "Velg alle",
+      "pickNone": "Velg ingen",
+      "add": "{count, plural, =0 {Legg til} one {Legg til # kontakt} other {Legg til # kontakter}}",
+      "added": "{count, plural, one {# kontakt lagt til} other {# kontakter lagt til}}",
+      "someFailed": "{count, plural, one {# kontakt kunne ikke legges til} other {# kontakter kunne ikke legges til}}",
+      "failed": "Kontaktene kunne ikke legges til.",
+      "invalid": "Den delte filen inneholder ingen kontakt Rave kan lese."
+    },
     "allCount": "Alle <dim>({count})</dim>",
     "favoritesCount": "Favoritter <dim>({count})</dim>",
     "filters": "Filter",
@@ -4039,7 +4049,9 @@
     "deleteList": "Slett listen",
     "confirmDeleteList": "Slette listen og oppgavene i den?",
     "add": "Legg til",
-    "newTask": "Legg til en oppgave",
+    "newTaskButton": "Ny oppgave",
+    "addTask": "Legg til oppgave",
+    "newTaskTitle": "Tittel på den nye oppgaven",
     "empty": "Ingen åpne oppgaver",
     "readOnlyList": "Skrivebeskyttet: serveren lar deg ikke endre listen.",
     "completedCount": "Fullført ({count})",
@@ -4109,6 +4121,10 @@
     "searchEmpty": "Fant ingen oppgaver",
     "searchCount": "{count, plural, one {# oppgave funnet} other {# oppgaver funnet}}",
     "searchLimit": "De første {count} oppgavene som ble funnet. Legg til ord for å snevre inn søket.",
+    "searchList": "Søk i listen",
+    "searchBoard": "Søk på tavlen",
+    "searchHint": "Ord i tittelen eller notatene, #12 for et kortnummer, label:navn, milestone:navn",
+    "searchNoMatch": "Ingen oppgaver samsvarer med søket",
     "source": {
       "google": "Google Tasks: {account}",
       "caldav": "CalDAV: {account}",
@@ -4158,6 +4174,7 @@
       "noArchived": "Ingen arkiverte kort",
       "empty": "Ingen kort",
       "showMore": "Vis {count} til",
+      "addCard": "Legg til kort",
       "moved": "{title} flyttet til {column}",
       "keyboardHint": "Trykk [ eller ] for å flytte kortet til kolonnen før eller etter, Alt+Opp eller Alt+Ned for å flytte det i kolonnen.",
       "checklist": "{done} av {total} ferdige",
@@ -4422,8 +4439,8 @@
       "parentHint": "Velg en oppgave i denne listen, eller ingen.",
       "searchTasks": "Søk i oppgaver",
       "newTitle": "Ny oppgave i {list}",
-      "newHint": "Ansvarlige, etiketter og lenker kan legges til når oppgaven er laget.",
-      "addWithDetails": "Legg til med detaljer…"
+      "column": "Kolonne",
+      "newHint": "Ansvarlige, etiketter og lenker kan legges til når oppgaven er laget."
     }
   },
   "chat": {

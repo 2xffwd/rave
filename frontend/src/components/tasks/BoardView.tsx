@@ -1,9 +1,10 @@
 "use client";
 
 import { Fragment, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
-import { Archive, CheckSquare, Columns3, Flag, Loader2, Mail, PackageCheck, Tags, UserCheck } from "lucide-react";
+import { Archive, CheckSquare, Columns3, Flag, Loader2, Mail, PackageCheck, Plus, Tags, UserCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useArchiveCard, useBoard, useMoveCard } from "@/hooks/useTasks";
+import { isEmptyQuery, matchesTaskQuery, parseTaskQuery } from "@/lib/taskQuery";
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { Board, BoardCard, BoardColumn, Task, TaskList } from "@/types/task";
@@ -256,6 +257,7 @@ function ColumnView({
   assignable,
   refs,
   onRelease,
+  add,
 }: {
   column: BoardColumn;
   cards: BoardCard[];
@@ -277,6 +279,8 @@ function ColumnView({
   refs: CardRefs;
   /** Archive done as release… (a Done column, for those who may). */
   onRelease?: () => void;
+  /** "＋ Add card" at the bottom (boards one may change): the new-task form, this column chosen. */
+  add?: () => void;
 }) {
   const tb = useTranslations("tasks.board");
   const tm = useTranslations("tasks.marks");
@@ -352,6 +356,19 @@ function ColumnView({
             </Button>
           </li>
         )}
+        {add && (
+          <li>
+            <button
+              type="button"
+              onClick={add}
+              className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-muted-foreground hover:bg-accent/50 hover:text-foreground"
+              data-testid="card-add-row"
+            >
+              <Plus className="size-4 shrink-0" aria-hidden />
+              {tb("addCard")}
+            </button>
+          </li>
+        )}
       </ul>
     </section>
   );
@@ -374,11 +391,17 @@ export function BoardView({
   activeId,
   onOpen,
   isMobile,
+  query = "",
+  onAdd,
 }: {
   list: TaskList;
   activeId: string | null;
   onOpen: (id: string) => void;
   isMobile: boolean;
+  /** The board's search (lib/taskQuery): the other cards are left out. */
+  query?: string;
+  /** "＋ Add card" of a column: the new-task form with that column chosen. */
+  onAdd?: (column: string) => void;
 }) {
   const tb = useTranslations("tasks.board");
   const ta = useTranslations("tasks.assign");
@@ -389,10 +412,18 @@ export function BoardView({
   const [mine, setMine] = useState(false);
   const [marks, setMarks] = useState<MarksFilter>(NO_FILTER);
   // "Assigned to me" and the label and milestone filters: the other cards are left out (moves place cards among those shown).
+  const search = useMemo(() => parseTaskQuery(query), [query]);
   const board = useMemo(() => {
-    if (!loaded || (!mine && marks === NO_FILTER)) return loaded;
-    return { ...loaded, cards: loaded.cards.filter((c) => (!mine || c.assigned_to_me) && matchesFilter(c, marks, loaded.milestones)) };
-  }, [loaded, mine, marks]);
+    const searching = !isEmptyQuery(search);
+    if (!loaded || (!mine && marks === NO_FILTER && !searching)) return loaded;
+    return {
+      ...loaded,
+      cards: loaded.cards.filter(
+        (c) => (!mine || c.assigned_to_me) && matchesFilter(c, marks, loaded.milestones) && (!searching || matchesTaskQuery(c, search, loaded)),
+      ),
+    };
+  }, [loaded, mine, marks, search]);
+
   const move = useMoveCard(list.id);
   const archive = useArchiveCard(list.id);
   const blockedGuard = useBlockedGuard();
@@ -551,6 +582,7 @@ export function BoardView({
             assignable={assignable}
             refs={refs}
             onRelease={canMove && canManage ? () => setReleasing(true) : undefined}
+            add={canMove && onAdd ? () => onAdd(c.id) : undefined}
           />
         ))}
       </div>

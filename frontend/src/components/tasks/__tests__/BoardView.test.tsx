@@ -227,6 +227,46 @@ describe("board view", () => {
     await waitFor(() => expect(titles(column(/^Done/))).toEqual(["Book a room"]));
   });
 
+  it("searches the board: words, #number, label:", async () => {
+    const b = freshBoard({ labels: [{ id: "l1", name: "Bug", color: "red" }] });
+    b.cards = b.cards.map((c) => (c.id === "c" ? { ...c, number: 3, labels: ["l1"] } : c));
+    setup(b);
+    await screen.findByTestId("task-board");
+    const box = screen.getByLabelText("Search this board");
+    fireEvent.change(box, { target: { value: "plan" } });
+    expect(titles(column(/^To do/))).toEqual(["Draft the plan"]);
+    expect(titles(column(/^In progress/))).toEqual([]);
+    fireEvent.change(box, { target: { value: "#3" } });
+    expect(titles(column(/^In progress/))).toEqual(["Ship it"]);
+    expect(titles(column(/^To do/))).toEqual([]);
+    fireEvent.change(box, { target: { value: "label:bug" } });
+    expect(titles(column(/^In progress/))).toEqual(["Ship it"]);
+    fireEvent.change(box, { target: { value: "" } });
+    expect(titles(column(/^To do/))).toEqual(["Draft the plan", "Book a room"]);
+  });
+
+  it("adds a card with the form: a column's Add card chooses it, the card goes to its bottom; no quick-add field", async () => {
+    api.post.mockImplementation((_p: string, body: { title: string }) => {
+      const made = card({ id: "n", title: body.title });
+      server = { ...server, cards: [made, ...server.cards] };
+      return Promise.resolve(made);
+    });
+    setup();
+    await screen.findByTestId("task-board");
+    expect(screen.queryByTestId("task-add-row")).toBeNull();
+    fireEvent.click(within(column(/^In progress/)).getByTestId("card-add-row"));
+    const form = await screen.findByTestId("task-new");
+    expect((within(form).getByLabelText("Column") as HTMLSelectElement).value).toBe("doing");
+    fireEvent.change(within(form).getByLabelText("Title"), { target: { value: "Write the notes" } });
+    fireEvent.click(within(form).getByTestId("task-create"));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/tasks", { list_id: 1, title: "Write the notes" }));
+    await waitFor(() => expect(lastPlace()).toEqual(["/tasks/n/place", { column: "doing", after: "c", before: null }]));
+    // New task (the header) opens it with the first column.
+    fireEvent.click(screen.getByTestId("task-new-button"));
+    const again = await screen.findByTestId("task-new");
+    expect((within(again).getByLabelText("Column") as HTMLSelectElement).value).toBe("todo");
+  });
+
   it("a read-only list's board cannot be changed", async () => {
     setup(freshBoard({ can_write: false }), list({ can_write: false }));
     await screen.findByTestId("task-board");

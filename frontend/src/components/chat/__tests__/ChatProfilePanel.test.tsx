@@ -60,7 +60,7 @@ describe("ChatProfilePanel", () => {
 
     fireEvent.click(await within(panel).findByTestId("chat-profile-open-contact"));
     expect(useUiStore.getState().viewMode).toBe("contacts");
-    expect(useUiStore.getState().contactFocusId).toBe("c1");
+    expect(useUiStore.getState().contactId).toBe("c1");
 
     fireEvent.click(within(panel).getByTestId("chat-profile-unlink"));
     await waitFor(() => expect(callsTo(fetchMock, "PUT", "/chat/links")).toHaveLength(1));

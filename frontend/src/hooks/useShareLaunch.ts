@@ -20,7 +20,9 @@ import {
   type SharedContent,
 } from "@/lib/shareTarget";
 import { useComposeStore } from "@/stores/useComposeStore";
+import { useUiStore } from "@/stores/useUiStore";
 import { randomUUID } from "@/lib/uuid";
+import { sharedContactsOf, vcardOfShare } from "@/lib/vcardShare";
 
 /** Put a share's files on the open message as draft attachments (like dropping them on it). */
 export async function attachSharedFiles(files: File[]): Promise<void> {
@@ -34,6 +36,30 @@ export async function attachSharedFiles(files: File[]): Promise<void> {
         atts.map((a) => ({ id: a.id, filename: a.filename, contentType: a.content_type, size: a.size })),
       ),
   });
+}
+
+/**
+ * A share of contact cards only (lib/vcardShare): Contacts opens with them
+ * (the form prefilled, or a preview of several). True when the share was
+ * contacts (also when none could be read: said, not sent on as mail).
+ */
+export async function openSharedContacts(share: { text: string; files: File[] }): Promise<boolean> {
+  let vcf: string | null;
+  try {
+    vcf = await vcardOfShare(share);
+  } catch {
+    vcf = null;
+  }
+  if (vcf === null) return false;
+  const shared = sharedContactsOf(vcf);
+  if (shared.cards.length === 0) {
+    toast.error(translate("contacts.shareImport")("invalid"));
+    return true;
+  }
+  const ui = useUiStore.getState();
+  ui.setSharedContacts(shared);
+  ui.setContact(null, true);
+  return true;
 }
 
 function openShared(content: SharedContent): void {
@@ -83,6 +109,7 @@ export function useShareLaunch() {
               toast.warning(t("shareSkipped", { names: content.rejected.map((r) => r.name).join(", ") }));
             }
             const shared = content;
+            if (await openSharedContacts(shared)) return;
             const toMail = async () => {
               openShared(shared);
               if (shared.files.length > 0) {

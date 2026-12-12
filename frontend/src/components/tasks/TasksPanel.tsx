@@ -1,13 +1,17 @@
 "use client";
 
 import { useCallback, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { CheckSquare, ChevronDown, ChevronLeft, ChevronRight, Flag, List, ListTodo, Loader2, Mail, Maximize2, Pencil, Plus, Search, SquareKanban, Trash2, Users, X } from "lucide-react";
+import { AddFab } from "@/components/shared/AddFab";
+import { InlineAdd } from "./InlineAdd";
+import { isEmptyQuery, matchesTaskQuery, needsMarks, parseTaskQuery } from "@/lib/taskQuery";
+import { CheckSquare, ChevronDown, ChevronLeft, ChevronRight, Flag, List, ListTodo, Loader2, Mail, Pencil, Plus, Search, SquareKanban, Trash2, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import {
   rememberTaskList,
+  useBoard,
   useCreateTask,
   useCreateTaskList,
   useDeleteTaskList,
@@ -123,19 +127,21 @@ function TaskRow({ task, depth, active, onOpen, list }: { task: Task; depth: 0 |
   );
 }
 
-/** The search over all lists: an × and Escape clear it. */
-function TaskSearch({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+/** A search field (over all lists, or the open list or board): an × and Escape clear it. */
+function TaskSearch({ value, onChange, label, hint, testId }: { value: string; onChange: (v: string) => void; label?: string; hint?: string; testId?: string }) {
   const t = useTranslations("tasks");
   const ts = useTranslations("search");
   const ref = useRef<HTMLInputElement>(null);
+  const name = label ?? t("search");
   return (
-    <div className="relative border-b border-border p-2">
+    <div className="relative border-b border-border p-2" data-testid={testId}>
       <Search className="pointer-events-none absolute left-4.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
       <input
         ref={ref}
         type="text"
-        placeholder={t("search")}
-        aria-label={t("search")}
+        placeholder={name}
+        aria-label={name}
+        title={hint}
         value={value}
         maxLength={200}
         onChange={(e) => onChange(e.target.value)}
@@ -428,7 +434,7 @@ function ViewToggle({ list }: { list: TaskList }) {
 /**
  * The Tasks view: lists (Rave's own, then each account's), the open list's
  * tasks (open first by due date, subtasks under their parent, a folded
- * Completed section) with a quick-add field, and the open task's details.
+ * Completed section) with a search of its own and an Add task row, and the open task's details.
  * A list can be shown as a board instead (BoardView). On a phone one of the
  * three at a time: lists → tasks → task.
  */
@@ -460,12 +466,23 @@ export function TasksPanel() {
   const list = lists.find((l) => l.id === listId);
   const { data: tasksData, isLoading: tasksLoading } = useTasks({ list_id: listId ?? 0, status: "all" }, listId !== null);
   const tasks = useMemo(() => tasksData?.tasks ?? [], [tasksData]);
-  const open = useMemo(() => taskRows(tasks.filter((t) => !t.completed)), [tasks]);
-  const done = useMemo(() => taskRows(tasks.filter((t) => t.completed)), [tasks]);
   const [showDone, setShowDone] = useState(false);
-  const [title, setTitle] = useState("");
-  // A new task being written in the panel (Add with details), in the list open then.
-  const [draft, setDraft] = useState<{ listId: number; title: string } | null>(null);
+  // The open list's own search and its inline add row: both start afresh in another list.
+  const [scoped, setScoped] = useState<{ list: number | null; q: string; adding: boolean }>({ list: null, q: "", adding: false });
+  const listSearch = scoped.list === listId ? scoped.q : "";
+  const adding = scoped.list === listId && scoped.adding;
+  const setListSearch = (q: string) => setScoped((s) => ({ list: listId, q, adding: s.list === listId && s.adding }));
+  const setAdding = (a: boolean) => setScoped((s) => ({ list: listId, q: s.list === listId ? s.q : "", adding: a }));
+  const listQuery = useMemo(() => parseTaskQuery(listSearch), [listSearch]);
+  const filtering = !isEmptyQuery(listQuery);
+  // label: and milestone: name the board's labels and milestones (a board loads its own).
+  const { data: marks } = useBoard(filtering && needsMarks(listQuery) && list?.view !== "board" ? listId : null);
+  // The list's search: a matching subtask whose parent does not match is shown on its own.
+  const shown = useMemo(() => (filtering ? tasks.filter((x) => matchesTaskQuery(x, listQuery, marks)) : tasks), [tasks, filtering, listQuery, marks]);
+  const open = useMemo(() => taskRows(shown.filter((t) => !t.completed)), [shown]);
+  const done = useMemo(() => taskRows(shown.filter((t) => t.completed)), [shown]);
+  // A new task being written in the panel (New task, ＋), in the list open then.
+  const [draft, setDraft] = useState<{ listId: number; title: string; column: string | null } | null>(null);
   // A search over all lists replaces the open list's tasks (on a phone: the lists).
   const [search, setSearch] = useState("");
   const query = useDebouncedValue(search.trim(), 250);
@@ -473,11 +490,19 @@ export function TasksPanel() {
   const create = useCreateTask();
   const task = tasks.find((x) => x.id === taskId);
 
-  const add = (e: FormEvent) => {
-    e.preventDefault();
-    if (!title.trim() || listId === null) return;
+  const add = (title: string) => {
+    if (listId === null) return;
     rememberTaskList(listId);
-    create.mutate({ list_id: listId, title: title.trim() }, { onSuccess: () => setTitle("") });
+    create.mutate({ list_id: listId, title });
+  };
+  const canAdd = !!list && list.can_write !== false;
+  // New task, a phone's ＋ and a board's "＋ Add card" (its column chosen): the new-task form
+  // in the panel. A plain list's Add task row is the quick way; a board has none.
+  const openNewTask = (column: string | null = null) => {
+    if (listId === null) return;
+    setAdding(false);
+    setDraft({ listId, title: "", column });
+    if (taskId) setSelection(listId, null);
   };
 
   const showLists = !isMobile || listId === null;
@@ -537,35 +562,34 @@ export function TasksPanel() {
             {list && <ViewToggle list={list} />}
             {list && <ShareListButton list={list} onShared={(id) => setSelection(id, null)} />}
             {list && <ListActions key={list.id} list={list} onDeleted={() => setSelection(null, null)} />}
-          </div>
-          {list?.can_write !== false && (
-            <form onSubmit={add} className="flex gap-2 border-b border-border p-2">
-              <Input aria-label={t("newTask")} placeholder={t("newTask")} value={title} maxLength={1000} onChange={(e) => setTitle(e.target.value)} />
-              <Button type="submit" size="sm" disabled={!title.trim() || create.isPending}>
+            {/* Phones: the round ＋ at the bottom instead. */}
+            {canAdd && !isMobile && (
+              <Button size="sm" onClick={() => openNewTask()} data-testid="task-new-button">
                 <Plus className="size-4" />
-                {t("add")}
+                {t("newTaskButton")}
               </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                aria-label={t("panel.addWithDetails")}
-                title={t("panel.addWithDetails")}
-                onClick={() => {
-                  if (listId === null) return;
-                  setDraft({ listId, title: title.trim() });
-                  setTitle("");
-                  if (taskId) setSelection(listId, null);
-                }}
-                data-testid="task-add-details"
-              >
-                <Maximize2 className="size-4" />
-              </Button>
-            </form>
+            )}
+          </div>
+          {list && (
+            <TaskSearch
+              value={listSearch}
+              onChange={setListSearch}
+              label={list.view === "board" ? t("searchBoard") : t("searchList")}
+              hint={t("searchHint")}
+              testId="task-list-search"
+            />
           )}
           {list?.can_write === false && <p className="border-b border-border px-4 py-2 text-xs text-muted-foreground">{t("readOnlyList")}</p>}
           {list?.view === "board" ? (
-            <BoardView key={list.id} list={list} activeId={taskId} isMobile={isMobile} onOpen={(id) => setSelection(list.id, id)} />
+            <BoardView
+              key={list.id}
+              list={list}
+              activeId={taskId}
+              isMobile={isMobile}
+              onOpen={(id) => setSelection(list.id, id)}
+              query={listSearch}
+              onAdd={(column) => openNewTask(column)}
+            />
           ) : (
             <div className="min-h-0 flex-1 overflow-y-auto">
               {tasksLoading ? (
@@ -574,24 +598,39 @@ export function TasksPanel() {
                 </div>
               ) : (
                 <>
-                  {open.length === 0 && <p className="p-6 text-center text-sm text-muted-foreground">{t("empty")}</p>}
+                  {open.length === 0 && !adding && (
+                    <p className="p-6 text-center text-sm text-muted-foreground">{filtering ? t("searchNoMatch") : t("empty")}</p>
+                  )}
                   <ul className="divide-y divide-border" data-testid="open-tasks">
                     {open.map(({ task: x, depth }) => (
                       <TaskRow key={x.id} task={x} depth={depth} active={x.id === taskId} onOpen={() => setSelection(listId, x.id)} />
                     ))}
                   </ul>
+                  {canAdd && (
+                    <InlineAdd
+                      as="div"
+                      className="border-t border-border"
+                      label={t("addTask")}
+                      placeholder={t("newTaskTitle")}
+                      open={adding}
+                      onOpenChange={setAdding}
+                      onAdd={add}
+                      pending={create.isPending}
+                      testId="task-add"
+                    />
+                  )}
                   {done.length > 0 && (
                     <div className="border-t border-border">
                       <button
                         type="button"
                         onClick={() => setShowDone((s) => !s)}
-                        aria-expanded={showDone}
+                        aria-expanded={showDone || filtering}
                         className="flex w-full items-center gap-1 px-3 py-2 text-left text-xs font-medium text-muted-foreground hover:text-foreground"
                       >
-                        {showDone ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
+                        {showDone || filtering ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
                         {t("completedCount", { count: done.length })}
                       </button>
-                      {showDone && (
+                      {(showDone || filtering) && (
                         <ul className="divide-y divide-border" data-testid="completed-tasks">
                           {done.map(({ task: x, depth }) => (
                             <TaskRow key={x.id} task={x} depth={depth} active={x.id === taskId} onOpen={() => setSelection(listId, x.id)} />
@@ -605,6 +644,9 @@ export function TasksPanel() {
             </div>
           )}
         </section>
+      )}
+      {canAdd && showTasks && (
+        <AddFab label={t("newTaskButton")} onClick={() => openNewTask()} covered={showDetail || adding} testId="tasks-fab" />
       )}
       {showDetail && (
         <>
@@ -627,9 +669,10 @@ export function TasksPanel() {
             list &&
             draft && (
               <NewTaskDetail
-                key={`new-${draft.listId}`}
+                key={`new-${draft.listId}-${draft.column ?? ""}`}
                 list={list}
                 title={draft.title}
+                column={draft.column}
                 isMobile={isMobile}
                 onClose={() => setDraft(null)}
                 onCreated={(created) => {

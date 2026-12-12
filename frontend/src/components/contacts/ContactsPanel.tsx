@@ -65,6 +65,8 @@ import type { Contact, ContactBook } from "@/types/contact";
 import { useTranslations } from "@/lib/i18n";
 import { useServerCapability } from "@/hooks/usePgp";
 import { TabDrawer } from "@/components/shared/TabDrawer";
+import { AddFab } from "@/components/shared/AddFab";
+import { SharedContactsDialog } from "@/components/contacts/SharedContactsDialog";
 
 export function ContactsPanel() {
   const t = useTranslations("contacts");
@@ -78,7 +80,9 @@ export function ContactsPanel() {
     id: string;
     name: string;
   } | null>(null);
-  const [selectedContact, setSelectedContact] = useState<Contact | null>(null);
+  // The open contact is in the store (and the URL), so Back returns to the list.
+  const contactId = useUiStore((s) => s.contactId);
+  const setContact = useUiStore((s) => s.setContact);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const effectiveAnimationMode = useUiStore((s) => s.effectiveAnimationMode);
   const panelTransition = useMemo(() => createFadeSlideVariants(effectiveAnimationMode, "x"), [effectiveAnimationMode]);
@@ -106,14 +110,6 @@ export function ContactsPanel() {
   const totalCount = indexed.length;
   // A person's other contacts lead to the contact it is shown as.
   const byId = useMemo(() => new Map(indexed.flatMap((r) => personMembers(r.contact).map((m) => [m.id, r.contact] as const))), [indexed]);
-  // A contact asked for from elsewhere (a chat profile's linked contact): selected once it is loaded.
-  const focusId = useUiStore((s) => s.contactFocusId);
-  const focused = focusId ? byId.get(focusId) : undefined;
-  useEffect(() => {
-    if (!focused) return;
-    setSelectedContact(focused);
-    useUiStore.getState().setContactFocus(null);
-  }, [focused]);
   // What the chips count: the starred, each source (Rave's own under "rave",
   // each book under its id) and each chat network.
   const counts = useMemo(() => {
@@ -175,13 +171,11 @@ export function ContactsPanel() {
   const contacts = useMemo(() => rows.map((r) => r.contact), [rows]);
   const letterOf = useMemo(() => rows.map((r) => r.letter), [rows]);
 
-  // The selected contact from the live data, so edits show without selecting
-  // it again; gone once it is deleted (here or in its address book). It stays
+  // The selected contact from the live data (a linked person's other contact
+  // leads to the one it is shown as), so edits show without selecting it
+  // again; gone once it is deleted (here or in its address book). It stays
   // selected while a search or group hides it.
-  const liveSelectedContact = useMemo(
-    () => (selectedContact ? (byId.get(selectedContact.id) ?? (everyone ? null : selectedContact)) : null),
-    [byId, everyone, selectedContact],
-  );
+  const liveSelectedContact = useMemo(() => (contactId ? (byId.get(contactId) ?? null) : null), [byId, contactId]);
 
   // The list: virtual rows, an index letter per row, the A–Ö rail.
   const listRef = useRef<HTMLDivElement>(null);
@@ -261,10 +255,13 @@ export function ContactsPanel() {
   const handleDelete = useCallback(
     (id: string) => {
       deleteContact.mutate(id, {
-        onSuccess: () => setSelectedContact((s) => (s?.id === id ? null : s)),
+        onSuccess: () => {
+          const open = useUiStore.getState().contactId;
+          if (open && byId.get(open)?.id === byId.get(id)?.id) setContact(null);
+        },
       });
     },
-    [deleteContact],
+    [deleteContact, byId, setContact],
   );
 
   const handleCreateGroup = useCallback(
@@ -350,6 +347,7 @@ export function ContactsPanel() {
   const { data: dupCount } = useDuplicateCount();
   const duplicates = (dupCount?.likely ?? 0) + (dupCount?.possible ?? 0) + (dupCount?.chat ?? 0);
 
+  const sharedOpen = useUiStore((s) => s.sharedContacts !== null);
   const showList = !isMobile || !liveSelectedContact;
   const showDetail = !isMobile || !!liveSelectedContact;
 
@@ -381,13 +379,14 @@ export function ContactsPanel() {
       {!showDuplicates && showList && <div className="flex w-full shrink-0 flex-col border-r border-border md:w-[360px] md:shrink-0">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-border px-4 py-3">
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 items-center gap-2">
             {/* Where the nav rail is hidden the ☰ takes the icon's place. */}
             <TabDrawer title={t("title")} className="-my-2 -ml-3" />
-            <Users className="hidden size-5 text-primary lg:block" />
-            <h1 className="text-base font-semibold text-foreground">{t("title")}</h1>
+            {/* The icon only where the header has room beside New contact. */}
+            <Users className="hidden size-5 shrink-0 text-primary 2xl:block" />
+            <h1 className="truncate text-base font-semibold text-foreground">{t("title")}</h1>
           </div>
-          <div className="flex items-center gap-1">
+          <div className="flex shrink-0 items-center gap-1">
             {duplicates > 0 && (
               <Button
                 variant="ghost"
@@ -441,15 +440,13 @@ export function ContactsPanel() {
             >
               <FolderPlus className="size-4" />
             </Button>
-            <Button
-              size="sm"
-              onClick={() => setDialogOpen(true)}
-              className="gap-1.5"
-              title={t("newContact")}
-            >
-              <UserPlus className="size-4" />
-              {t("new")}
-            </Button>
+            {/* Phones: the round ＋ at the bottom instead. */}
+            {!isMobile && (
+              <Button size="sm" onClick={() => setDialogOpen(true)} className="gap-1.5" data-testid="contacts-new">
+                <UserPlus className="size-4" />
+                {t("newContact")}
+              </Button>
+            )}
           </div>
         </div>
 
@@ -657,7 +654,7 @@ export function ContactsPanel() {
             </div>
           )}
 
-          <div style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
+          <div style={{ height: virtualizer.getTotalSize() + (isMobile ? 88 : 0), position: "relative" }}>
             {virtualizer.getVirtualItems().map((item) => {
               const contact = contacts[item.index];
               const first = item.index === 0 || letterOf[item.index] !== letterOf[item.index - 1];
@@ -682,7 +679,7 @@ export function ContactsPanel() {
                         pressed.current = false;
                         return;
                       }
-                      setSelectedContact(contact);
+                      setContact(contact.id);
                     }}
                     onContextMenu={(e) => {
                       e.preventDefault();
@@ -762,7 +759,7 @@ export function ContactsPanel() {
             <button
               type="button"
               aria-label={t("backToContacts")}
-              onClick={() => setSelectedContact(null)}
+              onClick={() => setContact(null)}
               className="flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
             >
               <ChevronLeft className="size-5" />
@@ -777,7 +774,7 @@ export function ContactsPanel() {
               start={topIndex}
               selectedId={liveSelectedContact?.id ?? null}
               onSelect={(c) => {
-                setSelectedContact(c);
+                setContact(c.id);
                 const i = contacts.findIndex((x) => x.id === c.id);
                 if (i >= 0) virtualizer.scrollToIndex(i, { align: "auto" });
               }}
@@ -840,6 +837,17 @@ export function ContactsPanel() {
         isPending={updateGroup.isPending}
         initialName={editingGroup?.name ?? ""}
         title={t("renameGroup")}
+      />
+
+      {/* A contact (or several) shared to Rave from another app. */}
+      <SharedContactsDialog />
+
+      <AddFab
+        label={t("newContact")}
+        onClick={() => setDialogOpen(true)}
+        covered={!!liveSelectedContact || showDuplicates || dialogOpen || groupDialogOpen || editingGroup !== null || !!mergePair || !!pickFor || !!menu || sharedOpen}
+        testId="contacts-fab"
+        clearRail
       />
     </AnimatedDiv>
   );

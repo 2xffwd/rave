@@ -221,8 +221,9 @@ describe("TasksPanel", () => {
     api.post.mockResolvedValue(task({ id: "n", title: "Call the plumber" }));
     setup();
     await screen.findByText("Write report");
-    fireEvent.change(screen.getByLabelText("Add a task"), { target: { value: " Call the plumber " } });
-    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    fireEvent.click(screen.getByTestId("task-add-row"));
+    fireEvent.change(screen.getByLabelText("Title of the new task"), { target: { value: " Call the plumber " } });
+    fireEvent.submit(screen.getByLabelText("Title of the new task").closest("form")!);
     await waitFor(() => expect(api.post).toHaveBeenCalledWith("/tasks", { list_id: 1, title: "Call the plumber" }));
 
     fireEvent.click(screen.getByRole("checkbox", { name: "Mark Write report as done" }));
@@ -345,6 +346,119 @@ describe("TasksPanel", () => {
     expect(await screen.findByTestId("task-list-view")).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: "Lists" }));
     expect(await screen.findByTestId("task-lists-nav")).toBeDefined();
+  });
+});
+
+describe("TasksPanel: the list's search and adding", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    env.mobile = false;
+    act(() => useUiStore.setState({ taskListId: null, taskId: null, viewMode: "tasks", taskNotesRaw: false }));
+  });
+
+  const openTitles = () => within(screen.getByTestId("open-tasks")).queryAllByTestId("task-row").map((r) => r.querySelector("button span span")?.textContent);
+
+  it("filters the open list by words in the title or notes and by #number; matching done tasks show unfolded", async () => {
+    tasksOf[1][3] = { ...tasksOf[1][3], number: 7 };
+    setup();
+    await screen.findByText("Write report");
+    const box = screen.getByLabelText("Search this list");
+    fireEvent.change(box, { target: { value: "REPORT" } });
+    expect(openTitles()).toEqual(["Write report"]);
+    // Notes count too; a done match is shown without opening Completed.
+    fireEvent.change(box, { target: { value: "stamps" } });
+    expect(openTitles()).toEqual([]);
+    expect(screen.getByText("No tasks match the search")).toBeDefined();
+    expect(within(screen.getByTestId("completed-tasks")).getByText("Old thing")).toBeDefined();
+    fireEvent.change(box, { target: { value: "#7" } });
+    expect(openTitles()).toEqual(["Answer the invoice"]);
+    // Escape clears it; the list is whole again. Not the search over all lists.
+    fireEvent.keyDown(box, { key: "Escape" });
+    expect(openTitles()).toHaveLength(3);
+    expect(api.get).not.toHaveBeenCalledWith(expect.stringContaining("q="));
+    delete tasksOf[1][3].number;
+  });
+
+  it("filters by label: and milestone: with the board's names", async () => {
+    tasksOf[1][0] = { ...tasksOf[1][0], labels: ["l1"], milestone: "m1" };
+    setup();
+    const get = api.get.getMockImplementation()!;
+    api.get.mockImplementation((path: string) =>
+      path === "/tasks/lists/1/board"
+        ? Promise.resolve({ labels: [{ id: "l1", name: "Bug", color: "red" }], milestones: [{ id: "m1", name: "Release 1", state: "open" }], columns: [], cards: [] })
+        : get(path),
+    );
+    await screen.findByText("Write report");
+    fireEvent.change(screen.getByLabelText("Search this list"), { target: { value: "label:bug" } });
+    await waitFor(() => expect(openTitles()).toEqual(["Write report"]));
+    fireEvent.change(screen.getByLabelText("Search this list"), { target: { value: 'milestone:"Release 1"' } });
+    expect(openTitles()).toEqual(["Write report"]);
+    fireEvent.change(screen.getByLabelText("Search this list"), { target: { value: "milestone:none" } });
+    expect([...openTitles()].sort()).toEqual(["Answer the invoice", "Collect figures"]);
+    tasksOf[1][0] = { ...tasksOf[1][0], labels: undefined, milestone: undefined };
+  });
+
+  it("adds from the Add task row: Enter adds and keeps the field open, Escape closes it; New task opens the form", async () => {
+    api.post.mockResolvedValue(task({ id: "n", title: "Call" }));
+    setup();
+    await screen.findByText("Write report");
+    expect(screen.queryByLabelText("Add a task")).toBeNull();
+    fireEvent.click(screen.getByTestId("task-add-row"));
+    const input = screen.getByLabelText("Title of the new task");
+    expect(document.activeElement).toBe(input);
+    fireEvent.change(input, { target: { value: "Call the plumber" } });
+    fireEvent.submit(input.closest("form")!);
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/tasks", { list_id: 1, title: "Call the plumber" }));
+    // Still open and empty for the next one.
+    expect((screen.getByLabelText("Title of the new task") as HTMLInputElement).value).toBe("");
+    fireEvent.change(screen.getByLabelText("Title of the new task"), { target: { value: "   " } });
+    fireEvent.submit(screen.getByLabelText("Title of the new task").closest("form")!);
+    expect(api.post).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(screen.getByLabelText("Title of the new task"), { key: "Escape" });
+    expect(screen.queryByLabelText("Title of the new task")).toBeNull();
+    // The header's New task opens the new-task form in the panel (wide screens have no round ＋).
+    expect(screen.queryByTestId("tasks-fab")).toBeNull();
+    fireEvent.click(screen.getByTestId("task-new-button"));
+    expect(await screen.findByTestId("task-new")).toBeDefined();
+  });
+
+  it("a read-only list has no way to add", async () => {
+    act(() => useUiStore.setState({ taskListId: 4 }));
+    setup();
+    await screen.findByText("Read the plan");
+    expect(screen.queryByTestId("task-add-row")).toBeNull();
+    expect(screen.queryByTestId("task-new-button")).toBeNull();
+    expect(screen.getByLabelText("Search this list")).toBeDefined();
+  });
+
+  it("on a phone: the round ＋ in place of New task opens the form; hidden while a task, the form or the keyboard is up", async () => {
+    env.mobile = true;
+    act(() => useUiStore.setState({ taskListId: 1 }));
+    setup();
+    await screen.findByText("Write report");
+    expect(screen.queryByTestId("task-new-button")).toBeNull();
+    expect(screen.getByTestId("tasks-fab")).toBeDefined();
+    // A text field with focus (the keyboard up): no ＋ over it.
+    act(() => screen.getByLabelText("Search this list").focus());
+    expect(screen.queryByTestId("tasks-fab")).toBeNull();
+    act(() => screen.getByLabelText("Search this list").blur());
+    await waitFor(() => expect(screen.getByTestId("tasks-fab")).toBeDefined());
+    // The Add task row open: none either.
+    fireEvent.click(screen.getByTestId("task-add-row"));
+    expect(screen.queryByTestId("tasks-fab")).toBeNull();
+    fireEvent.keyDown(screen.getByLabelText("Title of the new task"), { key: "Escape" });
+    await waitFor(() => expect(screen.getByTestId("tasks-fab")).toBeDefined());
+    // ＋ opens the new-task form, which covers the list.
+    fireEvent.click(screen.getByTestId("tasks-fab"));
+    expect(await screen.findByTestId("task-new")).toBeDefined();
+    expect(screen.queryByTestId("tasks-fab")).toBeNull();
+    act(() => useUiStore.setState({ taskListId: 1, taskId: "a" }));
+    await screen.findByTestId("task-detail");
+    expect(screen.queryByTestId("tasks-fab")).toBeNull();
+    // On the phone's list of lists: none (a list is chosen first).
+    act(() => useUiStore.setState({ taskListId: null, taskId: null }));
+    await screen.findByTestId("task-lists-nav");
+    expect(screen.queryByTestId("tasks-fab")).toBeNull();
   });
 });
 

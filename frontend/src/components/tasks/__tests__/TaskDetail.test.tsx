@@ -424,10 +424,10 @@ describe("the task panel", () => {
     api.post.mockResolvedValue(card({ id: "n", title: "Call the plumber" }));
     setup();
     await screen.findByTestId("task-board");
-    fireEvent.change(screen.getByLabelText("Add a task"), { target: { value: "Call the plumber" } });
-    fireEvent.click(screen.getByTestId("task-add-details"));
+    fireEvent.click(screen.getByTestId("task-new-button"));
     const panel = await screen.findByTestId("task-new");
-    expect((within(panel).getByLabelText("Title") as HTMLInputElement).value).toBe("Call the plumber");
+    expect((within(panel).getByLabelText("Title") as HTMLInputElement).value).toBe("");
+    fireEvent.change(within(panel).getByLabelText("Title"), { target: { value: "Call the plumber" } });
     fireEvent.change(within(panel).getByLabelText("Priority"), { target: { value: "high" } });
     fireEvent.change(within(panel).getByLabelText("Due"), { target: { value: "2027-04-01" } });
     fireEvent.click(within(panel).getByTestId("task-create"));

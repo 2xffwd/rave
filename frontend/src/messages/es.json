@@ -3331,7 +3331,6 @@
   },
   "contacts": {
     "title": "Contactos",
-    "new": "Nuevo",
     "newContact": "Contacto nuevo",
     "editContact": "Editar contacto",
     "deleteContact": "Eliminar contacto",
@@ -3341,6 +3340,17 @@
     "importVcf": "Importar contactos (.vcf)",
     "exportVcf": "Exportar contactos (.vcf)",
     "imported": "Importados: {created} creados, {updated} actualizados, {skipped} omitidos",
+    "shareImport": {
+      "title": "{count, plural, one {# contacto compartido} other {# contactos compartidos}}",
+      "picked": "{count} de {total} elegidos",
+      "pickAll": "Elegir todos",
+      "pickNone": "No elegir ninguno",
+      "add": "{count, plural, =0 {Añadir} one {Añadir # contacto} other {Añadir # contactos}}",
+      "added": "{count, plural, one {# contacto añadido} other {# contactos añadidos}}",
+      "someFailed": "{count, plural, one {No se pudo añadir # contacto} other {No se pudieron añadir # contactos}}",
+      "failed": "No se pudieron añadir los contactos.",
+      "invalid": "El archivo compartido no contiene ningún contacto que Rave pueda leer."
+    },
     "allCount": "Todos <dim>({count})</dim>",
     "favoritesCount": "Favoritos <dim>({count})</dim>",
     "filters": "Filtro",
@@ -4039,7 +4049,9 @@
     "deleteList": "Eliminar lista",
     "confirmDeleteList": "¿Eliminar la lista y sus tareas?",
     "add": "Añadir",
-    "newTask": "Añadir una tarea",
+    "newTaskButton": "Nueva tarea",
+    "addTask": "Añadir tarea",
+    "newTaskTitle": "Título de la nueva tarea",
     "empty": "No hay tareas pendientes",
     "readOnlyList": "Solo lectura: el servidor no te deja cambiar esta lista.",
     "completedCount": "Completadas ({count})",
@@ -4109,6 +4121,10 @@
     "searchEmpty": "No se encontraron tareas",
     "searchCount": "{count, plural, one {# tarea encontrada} other {# tareas encontradas}}",
     "searchLimit": "Las primeras {count} tareas encontradas. Añade palabras para acotar la búsqueda.",
+    "searchList": "Buscar en esta lista",
+    "searchBoard": "Buscar en este tablero",
+    "searchHint": "Palabras del título o las notas, #12 para un número de tarjeta, label:nombre, milestone:nombre",
+    "searchNoMatch": "Ninguna tarea coincide con la búsqueda",
     "source": {
       "google": "Google Tasks: {account}",
       "caldav": "CalDAV: {account}",
@@ -4158,6 +4174,7 @@
       "noArchived": "No hay tarjetas archivadas",
       "empty": "No hay tarjetas",
       "showMore": "Mostrar {count} más",
+      "addCard": "Añadir tarjeta",
       "moved": "{title} movida a {column}",
       "keyboardHint": "Pulsa [ o ] para mover la tarjeta a la columna anterior o siguiente, Alt+Arriba o Alt+Abajo para moverla dentro de su columna.",
       "checklist": "{done} de {total} hechas",
@@ -4422,8 +4439,8 @@
       "parentHint": "Elige una tarea de esta lista, o ninguna.",
       "searchTasks": "Buscar tareas",
       "newTitle": "Nueva tarea en {list}",
-      "newHint": "Las personas asignadas, etiquetas y enlaces se añaden una vez creada la tarea.",
-      "addWithDetails": "Añadir con detalles…"
+      "column": "Columna",
+      "newHint": "Las personas asignadas, etiquetas y enlaces se añaden una vez creada la tarea."
     }
   },
   "chat": {

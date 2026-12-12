@@ -3331,7 +3331,6 @@
   },
   "contacts": {
     "title": "Kontakter",
-    "new": "Ny",
     "newContact": "Ny kontakt",
     "editContact": "Rediger kontakt",
     "deleteContact": "Slet kontakt",
@@ -3341,6 +3340,17 @@
     "importVcf": "Importér kontakter (.vcf)",
     "exportVcf": "Eksportér kontakter (.vcf)",
     "imported": "Importeret: {created} oprettet, {updated} opdateret, {skipped} sprunget over",
+    "shareImport": {
+      "title": "{count, plural, one {# delt kontakt} other {# delte kontakter}}",
+      "picked": "{count} af {total} valgt",
+      "pickAll": "Vælg alle",
+      "pickNone": "Vælg ingen",
+      "add": "{count, plural, =0 {Tilføj} one {Tilføj # kontakt} other {Tilføj # kontakter}}",
+      "added": "{count, plural, one {# kontakt tilføjet} other {# kontakter tilføjet}}",
+      "someFailed": "{count, plural, one {# kontakt kunne ikke tilføjes} other {# kontakter kunne ikke tilføjes}}",
+      "failed": "Kontakterne kunne ikke tilføjes.",
+      "invalid": "Den delte fil indeholder ingen kontakt, Rave kan læse."
+    },
     "allCount": "Alle <dim>({count})</dim>",
     "favoritesCount": "Favoritter <dim>({count})</dim>",
     "filters": "Filter",
@@ -4039,7 +4049,9 @@
     "deleteList": "Slet listen",
     "confirmDeleteList": "Slet listen og dens opgaver?",
     "add": "Tilføj",
-    "newTask": "Tilføj en opgave",
+    "newTaskButton": "Ny opgave",
+    "addTask": "Tilføj opgave",
+    "newTaskTitle": "Den nye opgaves titel",
     "empty": "Ingen åbne opgaver",
     "readOnlyList": "Skrivebeskyttet: serveren lader dig ikke ændre listen.",
     "completedCount": "Udført ({count})",
@@ -4109,6 +4121,10 @@
     "searchEmpty": "Ingen opgaver fundet",
     "searchCount": "{count, plural, one {# opgave fundet} other {# opgaver fundet}}",
     "searchLimit": "De første {count} opgaver fundet. Tilføj ord for at indsnævre søgningen.",
+    "searchList": "Søg i listen",
+    "searchBoard": "Søg på tavlen",
+    "searchHint": "Ord i titlen eller noterne, #12 for et kortnummer, label:navn, milestone:navn",
+    "searchNoMatch": "Ingen opgaver matcher søgningen",
     "source": {
       "google": "Google Tasks: {account}",
       "caldav": "CalDAV: {account}",
@@ -4158,6 +4174,7 @@
       "noArchived": "Ingen arkiverede kort",
       "empty": "Ingen kort",
       "showMore": "Vis {count} mere",
+      "addCard": "Tilføj kort",
       "moved": "{title} flyttet til {column}",
       "keyboardHint": "Tryk [ eller ] for at flytte kortet til kolonnen før eller efter, Alt+Op eller Alt+Ned for at flytte det inden for kolonnen.",
       "checklist": "{done} af {total} færdige",
@@ -4422,8 +4439,8 @@
       "parentHint": "Vælg en opgave i denne liste, eller ingen.",
       "searchTasks": "Søg i opgaver",
       "newTitle": "Ny opgave i {list}",
-      "newHint": "Ansvarlige, etiketter og links kan tilføjes, når opgaven er oprettet.",
-      "addWithDetails": "Tilføj med detaljer…"
+      "column": "Kolonne",
+      "newHint": "Ansvarlige, etiketter og links kan tilføjes, når opgaven er oprettet."
     }
   },
   "chat": {

@@ -3331,7 +3331,6 @@
   },
   "contacts": {
     "title": "Contatti",
-    "new": "Nuovo",
     "newContact": "Nuovo contatto",
     "editContact": "Modifica contatto",
     "deleteContact": "Elimina contatto",
@@ -3341,6 +3340,17 @@
     "importVcf": "Importa contatti (.vcf)",
     "exportVcf": "Esporta contatti (.vcf)",
     "imported": "Importazione: {created} creati, {updated} aggiornati, {skipped} saltati",
+    "shareImport": {
+      "title": "{count, plural, one {# contatto condiviso} other {# contatti condivisi}}",
+      "picked": "{count} di {total} scelti",
+      "pickAll": "Scegli tutti",
+      "pickNone": "Non sceglierne nessuno",
+      "add": "{count, plural, =0 {Aggiungi} one {Aggiungi # contatto} other {Aggiungi # contatti}}",
+      "added": "{count, plural, one {# contatto aggiunto} other {# contatti aggiunti}}",
+      "someFailed": "{count, plural, one {Impossibile aggiungere # contatto} other {Impossibile aggiungere # contatti}}",
+      "failed": "Impossibile aggiungere i contatti.",
+      "invalid": "Il file condiviso non contiene contatti che Rave possa leggere."
+    },
     "allCount": "Tutti <dim>({count})</dim>",
     "favoritesCount": "Preferiti <dim>({count})</dim>",
     "filters": "Filtro",
@@ -4039,7 +4049,9 @@
     "deleteList": "Elimina elenco",
     "confirmDeleteList": "Eliminare l'elenco e le sue attività?",
     "add": "Aggiungi",
-    "newTask": "Aggiungi un'attività",
+    "newTaskButton": "Nuova attività",
+    "addTask": "Aggiungi attività",
+    "newTaskTitle": "Titolo della nuova attività",
     "empty": "Nessuna attività aperta",
     "readOnlyList": "Sola lettura: il server non consente di modificare questo elenco.",
     "completedCount": "Completate ({count})",
@@ -4109,6 +4121,10 @@
     "searchEmpty": "Nessuna attività trovata",
     "searchCount": "{count, plural, one {# attività trovata} other {# attività trovate}}",
     "searchLimit": "Le prime {count} attività trovate. Aggiungi parole per restringere la ricerca.",
+    "searchList": "Cerca in questo elenco",
+    "searchBoard": "Cerca in questa bacheca",
+    "searchHint": "Parole nel titolo o nelle note, #12 per il numero di una scheda, label:nome, milestone:nome",
+    "searchNoMatch": "Nessuna attività corrisponde alla ricerca",
     "source": {
       "google": "Google Tasks: {account}",
       "caldav": "CalDAV: {account}",
@@ -4158,6 +4174,7 @@
       "noArchived": "Nessuna scheda archiviata",
       "empty": "Nessuna scheda",
       "showMore": "Mostra altre {count}",
+      "addCard": "Aggiungi scheda",
       "moved": "{title} spostata in {column}",
       "keyboardHint": "Premi [ o ] per spostare la scheda nella colonna precedente o successiva, Alt+Su o Alt+Giù per spostarla nella sua colonna.",
       "checklist": "{done} di {total} fatte",
@@ -4422,8 +4439,8 @@
       "parentHint": "Scegli un’attività di questo elenco, o nessuna.",
       "searchTasks": "Cerca attività",
       "newTitle": "Nuova attività in {list}",
-      "newHint": "Assegnatari, etichette e collegamenti si aggiungono dopo aver creato l’attività.",
-      "addWithDetails": "Aggiungi con dettagli…"
+      "column": "Colonna",
+      "newHint": "Assegnatari, etichette e collegamenti si aggiungono dopo aver creato l’attività."
     }
   },
   "chat": {

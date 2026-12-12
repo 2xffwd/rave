@@ -42,7 +42,7 @@ vi.mock("@/hooks/useAllContacts", async (importOriginal) => {
 });
 
 const deleteMutate = vi.fn((_id: string, opts?: { onSuccess?: () => void }) => opts?.onSuccess?.());
-const mutation = { mutate: vi.fn(), isPending: false, isSuccess: false, data: undefined };
+const mutation = { mutate: vi.fn(), mutateAsync: vi.fn(async () => ({ created: 2, updated: 0, skipped: 0 })), isPending: false, isSuccess: false, data: undefined };
 vi.mock("@/hooks/useContacts", () => ({
   useCreateContact: () => mutation,
   useDeleteContact: () => ({ ...mutation, mutate: deleteMutate }),
@@ -80,6 +80,7 @@ vi.mock("@/lib/api", () => ({
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 
 import { ContactsPanel } from "../ContactsPanel";
+import { useUiStore } from "@/stores/useUiStore";
 import { ContactMasonry } from "../ContactMasonry";
 
 function wrapper({ children }: { children: ReactNode }) {
@@ -131,6 +132,7 @@ beforeEach(() => {
   localStorage.clear();
   state.mobile = false;
   deleteMutate.mockClear();
+  useUiStore.setState({ contactId: null, sharedContacts: null });
 });
 
 /** The names in the list, in its order. */
@@ -281,6 +283,33 @@ describe("ContactsPanel", () => {
       expect(screen.getByRole("heading", { name: "Cecilia Carlsson" })).toBeTruthy();
       fireEvent.click(screen.getByLabelText("Back to contacts"));
       expect(screen.getByTestId("contacts-list")).toBeTruthy();
+    });
+
+    it("keeps the open contact in the store (the URL): opening one is a step Back undoes, a link opens it", () => {
+      render(<ContactsPanel />, { wrapper });
+      fireEvent.click(within(screen.getByTestId("contacts-list")).getByText("Cecilia Carlsson"));
+      expect(useUiStore.getState().contactId).toBe("c");
+      // Back (the URL without the contact): the list.
+      act(() => useUiStore.getState().setContact(null));
+      expect(screen.getByTestId("contacts-list")).toBeTruthy();
+      // A link to a contact (#/contacts/b): its card.
+      act(() => useUiStore.getState().setContact("b"));
+      expect(screen.getByRole("heading", { name: "Bertil Berg" })).toBeTruthy();
+      // A link to one that is not there: the list.
+      act(() => useUiStore.getState().setContact("gone"));
+      expect(screen.getByTestId("contacts-list")).toBeTruthy();
+    });
+
+    it("has the round ＋ instead of New, hidden while a contact or the form is open", () => {
+      render(<ContactsPanel />, { wrapper });
+      expect(screen.queryByTestId("contacts-new")).toBeNull();
+      fireEvent.click(screen.getByTestId("contacts-fab"));
+      expect(screen.getByTestId("contact-dialog-content-transition")).toBeTruthy();
+      expect(screen.queryByTestId("contacts-fab")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      expect(screen.getByTestId("contacts-fab")).toBeTruthy();
+      fireEvent.click(within(screen.getByTestId("contacts-list")).getByText("Cecilia Carlsson"));
+      expect(screen.queryByTestId("contacts-fab")).toBeNull();
     });
 
     it("goes back to the list when the open contact disappears (deleted in its address book)", () => {
@@ -779,5 +808,52 @@ describe("ContactsPanel: contacts linked as one person", () => {
     await waitFor(() => expect(apiPut).toHaveBeenCalledWith("/contacts/people/p1/primary", { member: "i" }));
     fireEvent.click(within(linked).getByRole("button", { name: "Unlink" }));
     await waitFor(() => expect(apiDelete).toHaveBeenCalledWith("/contacts/people/p1"));
+  });
+});
+
+describe("ContactsPanel: contacts shared to Rave", () => {
+  const card = (name: string, email: string) => ({ name, emails: [{ types: [], value: email }], phones: [], company: "" });
+
+  it("a desktop has a New contact button and no round ＋", () => {
+    render(<ContactsPanel />, { wrapper });
+    expect(screen.getByTestId("contacts-new").textContent).toContain("New contact");
+    expect(screen.queryByTestId("contacts-fab")).toBeNull();
+  });
+
+  it("one shared card opens the contact form filled in", () => {
+    act(() => useUiStore.getState().setSharedContacts({ cards: [{ ...card("Alice Example", "alice@example.com"), notes: "From the fair" }], vcf: "" }));
+    render(<ContactsPanel />, { wrapper });
+    const dialog = screen.getByTestId("contact-dialog-content-transition");
+    expect((within(dialog).getByDisplayValue("Alice Example") as HTMLInputElement).value).toBe("Alice Example");
+    expect(within(dialog).getByDisplayValue("alice@example.com")).toBeTruthy();
+    expect(within(dialog).getByDisplayValue("From the fair")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(useUiStore.getState().sharedContacts).toBeNull();
+  });
+
+  it("several shared cards: a preview to choose from; all into Rave go through the vCard import", async () => {
+    mutation.mutateAsync.mockClear();
+    act(() => useUiStore.getState().setSharedContacts({ cards: [card("Alice Example", "alice@example.com"), card("Bob Example", "bob@example.com")], vcf: "BEGIN:VCARD..." }));
+    render(<ContactsPanel />, { wrapper });
+    const dialog = screen.getByTestId("shared-contacts-dialog");
+    expect(within(dialog).getByRole("heading").textContent).toBe("2 shared contacts");
+    fireEvent.click(within(dialog).getByTestId("shared-contacts-save"));
+    await waitFor(() => expect(mutation.mutateAsync).toHaveBeenCalledTimes(1));
+    expect((mutation.mutateAsync.mock.calls[0] as unknown as [File])[0].name).toBe("shared.vcf");
+    await waitFor(() => expect(useUiStore.getState().sharedContacts).toBeNull());
+  });
+
+  it("several shared cards into an address book: the chosen ones are created there", async () => {
+    const { apiPost } = await import("@/lib/api");
+    vi.mocked(apiPost).mockClear();
+    state.books = [{ id: 1, name: "Work", account: "Nextcloud", can_write: true, kind: "carddav" }];
+    act(() => useUiStore.getState().setSharedContacts({ cards: [card("Alice Example", "alice@example.com"), card("Bob Example", "bob@example.com")], vcf: "" }));
+    render(<ContactsPanel />, { wrapper });
+    const dialog = screen.getByTestId("shared-contacts-dialog");
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: "Bob Example" }));
+    expect(within(dialog).getByTestId("shared-contacts-save").textContent).toBe("Add 1 contact");
+    fireEvent.click(within(dialog).getByTestId("shared-contacts-save"));
+    await waitFor(() => expect(apiPost).toHaveBeenCalledTimes(1));
+    expect(apiPost).toHaveBeenCalledWith("/contacts", expect.objectContaining({ name: "Alice Example", email: "alice@example.com", book_id: 1 }));
   });
 });
