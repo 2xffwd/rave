@@ -1,6 +1,7 @@
 "use client";
 
-import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { apiPost } from "@/lib/api";
 import { errorMessage } from "@/lib/apiErrors";
@@ -54,4 +55,38 @@ export function useSeeBoard(listId: number) {
 /** Cards changed by others on all the user's shared boards (the Tasks icon's count). */
 export function changedCards(lists: TaskList[] | undefined): number {
   return (lists ?? []).reduce((n, l) => n + (l.shared?.changed ?? 0), 0);
+}
+
+/** How often a board that stays open is noted as visited again (while the page is shown). */
+export const VISIT_EVERY_MS = 2 * 60_000;
+
+/**
+ * The user has a shared board open (`listId`; null: none): the server notes
+ * the visit and answers with the one before (ms, from any of the user's
+ * devices), where the activity log's "since your last visit" divider goes.
+ * It is taken once when the board is opened and kept while the board stays
+ * open (and for a minute after leaving it, so a quick look elsewhere is the
+ * same visit); meanwhile the visit is noted again now and then, so the next
+ * one starts from about when the user left. null: the first visit.
+ */
+export function useBoardVisit(listId: number | null): number | null {
+  const q = useQuery({
+    queryKey: ["board-visit", listId],
+    queryFn: () => apiPost<{ previous: number | null }>(`/tasks/lists/${listId}/visit`, {}),
+    enabled: listId !== null,
+    staleTime: Infinity,
+    gcTime: 60_000,
+    retry: false,
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+  useEffect(() => {
+    if (listId === null) return;
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") void apiPost(`/tasks/lists/${listId}/visit`, {}).catch(() => {});
+    }, VISIT_EVERY_MS);
+    return () => clearInterval(timer);
+  }, [listId]);
+  return q.data?.previous ?? null;
 }

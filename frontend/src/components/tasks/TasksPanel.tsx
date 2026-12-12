@@ -21,6 +21,7 @@ import {
   useUpdateTask,
   useUpdateTaskList,
 } from "@/hooks/useTasks";
+import { useBoardVisit } from "@/hooks/useBoardSeen";
 import { useUiStore } from "@/stores/useUiStore";
 import { getEventColorClasses } from "@/components/calendar/calendarUtils";
 import { useTranslations } from "@/lib/i18n";
@@ -496,6 +497,8 @@ export function TasksPanel() {
   // A shared board's activity log (#67), in the task's place while no task is open.
   const [activityFor, setActivityFor] = useState<number | null>(null);
   const activityOpen = activityFor !== null && activityFor === listId && list?.kind === "matrix";
+  // The shared board's visit before this one (from any device): the activity log's divider.
+  const lastVisit = useBoardVisit(list?.shared ? list.id : null);
 
   const add = (title: string) => {
     if (listId === null) return;
@@ -711,9 +714,7 @@ export function TasksPanel() {
                 canOpen={(id) => tasks.some((x) => x.id === id)}
                 onOpenTask={(id) => setSelection(list.id, id)}
                 onClose={() => setActivityFor(null)}
-                // #65 (board-seen): pass the board's server-side last-seen (ms) as it was before
-                // this visit here to show the "since your last visit" divider; null: none.
-                lastSeen={null}
+                lastSeen={lastVisit}
               />
             )
           )}

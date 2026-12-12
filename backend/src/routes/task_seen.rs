@@ -6,6 +6,10 @@
 //!   seen (`seen`: it had some).
 //! - `POST /lists/{id}/seen` → `{seen: true}`: *Mark all as seen* on a shared
 //!   board.
+//! - `POST /lists/{id}/visit` → `{previous}`: the user has the shared board
+//!   open; `previous` is the last visit before (ms, from any device; null:
+//!   the first), where the activity log's "since your last visit" divider
+//!   goes.
 //!
 //! The changes themselves come with the tasks (`change`) and the lists
 //! (`shared.changed`). Both tell the user's other windows and devices
@@ -57,4 +61,16 @@ pub async fn board_seen(
     }
     tell(&bus, &session.user_hash, list).await;
     Ok(Json(json!({ "seen": true })).into_response())
+}
+
+pub async fn board_visit(
+    Extension(session): Extension<SessionState>,
+    Extension(pool): Extension<Arc<db::pool::DbPoolManager>>,
+    Path(list): Path<i64>,
+) -> Result<Response, AppError> {
+    let previous = db::pool::with_user_db(&pool, &session.user_hash, move |c| seen::visit_now(c, list)).await.map_err(db_err)?;
+    let Some(previous) = previous else {
+        return Err(AppError::NotFound("No such shared board".to_string()));
+    };
+    Ok(Json(json!({ "previous": previous })).into_response())
 }

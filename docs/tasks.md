@@ -418,6 +418,12 @@ opened. On a wide screen the log is the side panel (closing a card opened from i
 it); on a phone it fills the screen. It is read from the board's room, a page at a time, so a
 long history costs nothing until you scroll to it.
 
+A line marks **since your last visit**: what came after the last time you had the board open, on
+any of your devices, is above it. The visit is noted when you open the board (and again every
+couple of minutes while it stays open), so the line stays put while you are on the board and
+moves on the next time you come back; the first time you open a board there is none. A visit is
+not *Mark all as seen*: the marks on the cards stay until you open them or mark them seen.
+
 **How a card's thread is made** (for other Matrix apps and bots): the root is an `m.notice` with
 `"se.sensnology.rave.card.thread": {"card": "<card id>"}`, and the card's state event
 (`se.sensnology.rave.card`) gets the root's event id as `thread`. Comments are messages with
@@ -550,6 +556,7 @@ board. See [webhooks](webhooks.md#task-events).
 | `GET /api/tasks/lists/{id}/activity` | a shared board's activity log, newest first: `?from=` (the `next` of the page before), `limit` (default 50, at most 100), `kinds` (comma-separated: `created, moved, comment, assigned, deleted, edited, archived`), `sender` (a Matrix ID) → `{entries: [{event_id, sender, sender_name, own, ts, action, kind, card, task_id, title, via, …}], next}`; `task_id` null for a card no longer on the board, `next` null at the board's start |
 | `GET`/`PUT /api/tasks/lists/{id}/notify` | `{level}`: a shared board's notifications for you, `off`, `me` (the default) or `all` (`GET` also gives `enabled`; `PUT {enabled}` still works, on is `me`) |
 | `POST /api/tasks/{id}/seen`, `POST /api/tasks/lists/{id}/seen` | a card's changes by others seen (`{seen}`: it had some), or the whole board's (*Mark all as seen*); tasks have `change` (`{new, assigned, moved_from, comments, edited, by, agent, at}`, or none) and shared lists `shared.changed` (cards changed by others since you last looked) |
+| `POST /api/tasks/lists/{id}/visit` | you have the shared board open: the visit is noted → `{previous}`, the visit before (ms, from any of your devices; null: the first), where the activity log's *since your last visit* line goes |
 | `POST /api/tasks/lists/{id}/leave` | `{mode?: leave\|close}` (the last owner: 409 `BOARD_LAST_OWNER` without it) → `{kept}` |
 | `PUT /api/calendar/caldav/{id}/tasks`, `PUT /api/calendar/caldav/{id}/task-lists/{list}` | `{enabled, keep}` |
 | `PUT /api/tasks/google/{account}`, `PUT /api/tasks/google/{account}/lists/{list}` | `{enabled, keep}` |

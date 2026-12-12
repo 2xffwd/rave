@@ -220,3 +220,23 @@ fn a_boards_first_read_is_no_news_a_later_one_is() {
     apply_full(&conn, list, &again, 20).unwrap();
     assert_eq!(changed_count(&conn, list).unwrap(), 1);
 }
+
+#[test]
+fn a_visit_returns_the_one_before_from_any_device() {
+    let a = Anna::new();
+    // First visit: none before.
+    assert_eq!(visit(&a.conn, a.list, 10_000).unwrap(), Some(None));
+    // Another device later: the first one's.
+    assert_eq!(visit(&a.conn, a.list, 20_000).unwrap(), Some(Some(10_000)));
+    // A visit noted with an earlier time never moves it back.
+    assert_eq!(visit(&a.conn, a.list, 15_000).unwrap(), Some(Some(20_000)));
+    assert_eq!(visit(&a.conn, a.list, 30_000).unwrap(), Some(Some(20_000)));
+    // Not *Mark all as seen*: seen_at is its own.
+    let seen = seen_at(&a.conn, a.list).unwrap();
+    assert!(board_seen(&a.conn, a.list).unwrap());
+    assert!(seen_at(&a.conn, a.list).unwrap() >= seen);
+    assert_eq!(visit(&a.conn, a.list, 40_000).unwrap(), Some(Some(30_000)));
+    // Not a shared board.
+    let local = crate::tasks::store::ensure_default_list(&a.conn).unwrap();
+    assert_eq!(visit(&a.conn, local, 50_000).unwrap(), None);
+}

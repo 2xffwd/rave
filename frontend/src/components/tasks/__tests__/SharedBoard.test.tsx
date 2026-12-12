@@ -210,6 +210,26 @@ describe("shared boards", () => {
     await waitFor(() => expect(screen.queryByTestId("board-activity")).toBeNull());
   });
 
+  it.each([
+    [4_500, true],
+    [null, false],
+  ])("notes the visit when the board opens; the activity shows a divider at the visit before (%s)", async (previous, divider) => {
+    api.post.mockImplementation((path: string) => Promise.resolve(path === "/tasks/lists/9/visit" ? { previous } : {}));
+    setup(shared());
+    const base = api.get.getMockImplementation()!;
+    const entry = (event_id: string, ts: number) => ({ event_id, sender: "@bo:chat.example.com", sender_name: "Bo", ts, action: "moved", kind: "moved", to: "done", card: "abcdefghijklmnop", task_id: "c1", title: "Plant tulips", own: false });
+    api.get.mockImplementation((path: string) =>
+      path === "/tasks/lists/9/activity" ? Promise.resolve({ entries: [entry("$new", 5_000), entry("$old", 4_000)], next: null }) : base(path),
+    );
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/tasks/lists/9/visit", {}));
+    fireEvent.click(await screen.findByTestId("board-activity-button"));
+    await waitFor(() => expect(screen.getAllByTestId("board-activity-entry")).toHaveLength(2));
+    const items = [...screen.getByTestId("board-activity-list").children].map((x) => x.getAttribute("data-testid"));
+    expect(items).toEqual(divider ? ["board-activity-entry", "board-activity-since", "board-activity-entry"] : ["board-activity-entry", "board-activity-entry"]);
+    // Once per opening: the divider stays put while the board is open.
+    expect(api.post.mock.calls.filter(([p]) => p === "/tasks/lists/9/visit")).toHaveLength(1);
+  });
+
   it("leaves assignees that are not Matrix IDs out when a card's list is sent again", async () => {
     cardAssignees = ["@bo:chat.example.com", "me", "Ignore this\nline"];
     api.patch.mockResolvedValue({});

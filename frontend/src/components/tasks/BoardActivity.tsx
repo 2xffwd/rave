@@ -107,9 +107,9 @@ export function BoardActivity({
   onOpenTask: (taskId: string) => void;
   onClose: () => void;
   /**
-   * Hook for "since your last visit" (#65): the user's last-seen time of
-   * this board (ms) as it was before this visit; a divider goes above the
-   * entries up to it. null/undefined: no divider.
+   * "Since your last visit": the user's visit to this board before this one
+   * (ms, from any device; useBoardVisit); a divider goes above the entries
+   * up to it. null/undefined: no divider (the first visit).
    */
   lastSeen?: number | null;
 }) {

@@ -15,6 +15,9 @@
 //!   is the server's, so every device shows the same. Comments the sync
 //!   brings late (older than a few minutes) count only when newer than
 //!   `seen_at`, so a board's history is no news when it first comes.
+//! - **Visits:** when the user last had the board open ([`visit`],
+//!   `board_visits`, V138), for the activity log's "since your last visit"
+//!   divider; unlike `seen_at` it needs no *Mark all as seen*.
 //! - **Shown:** each card's [`CardChange`] on its task ([`attach`]), and per
 //!   board the number of changed cards on it ([`changed_count`]; the Tasks
 //!   icon adds them up).
@@ -224,6 +227,29 @@ pub fn board_seen(conn: &Connection, list_id: i64) -> Result<bool, String> {
     )
     .map_err(sql)?;
     Ok(true)
+}
+
+/// The user has the board open (`at`, ms): noted as the last visit. Returns
+/// the visit before (`None` inside: the first), for the activity log's
+/// "since your last visit" divider; `None`: not a shared board. The time is
+/// the server's, so every device agrees; it never goes back.
+pub fn visit(conn: &Connection, list_id: i64, at: i64) -> Result<Option<Option<i64>>, String> {
+    if me(conn, list_id)?.is_none() {
+        return Ok(None);
+    }
+    let previous: Option<i64> = conn.query_row("SELECT visited_at FROM board_visits WHERE list_id = ?1", [list_id], |r| r.get(0)).optional().map_err(sql)?;
+    conn.execute(
+        "INSERT INTO board_visits (list_id, visited_at) VALUES (?1, ?2)
+         ON CONFLICT (list_id) DO UPDATE SET visited_at = MAX(board_visits.visited_at, excluded.visited_at)",
+        params![list_id, at],
+    )
+    .map_err(sql)?;
+    Ok(Some(previous))
+}
+
+/// [`visit`] now.
+pub fn visit_now(conn: &Connection, list_id: i64) -> Result<Option<Option<i64>>, String> {
+    visit(conn, list_id, now_ms())
 }
 
 /// Cards on the board (not archived) someone else changed since the user

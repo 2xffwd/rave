@@ -225,3 +225,25 @@ async fn a_shared_boards_notification_level_is_kept_and_old_clients_still_switch
     let (status, _) = send_json(app.clone(), "GET", &format!("/api/tasks/lists/{local}/notify"), None, auth).await;
     assert_eq!(status, StatusCode::NOT_FOUND, "not a shared board");
 }
+
+#[tokio::test]
+async fn a_shared_boards_visit_returns_the_last_one_before() {
+    let data_dir = TempDir::new().unwrap();
+    let (app, _folder_id, browser_id, account_id, token, user_hash) = setup_bulk_test_messages(&data_dir, "INBOX");
+    let auth = (browser_id.as_str(), account_id.as_str(), token.as_str());
+    let (board, local) = {
+        let conn = test_open_db(data_dir.path().to_str().unwrap(), &user_hash);
+        conn.execute("INSERT INTO task_lists (kind, remote_id, name) VALUES ('matrix', '!board:example.com', 'Board')", []).unwrap();
+        let board = conn.last_insert_rowid();
+        conn.execute("INSERT INTO board_rooms (list_id, account, room_id, user_id) VALUES (?1, 'main', '!board:example.com', '@alice:example.com')", [board]).unwrap();
+        conn.execute("INSERT INTO task_lists (kind, name) VALUES ('local', 'Home')", []).unwrap();
+        (board, conn.last_insert_rowid())
+    };
+    let uri = format!("/api/tasks/lists/{board}/visit");
+    let (status, v) = send_json(app.clone(), "POST", &uri, Some("{}".into()), auth).await;
+    assert_eq!((status, &v), (StatusCode::OK, &json!({ "previous": null })), "the first visit");
+    let (_, v) = send_json(app.clone(), "POST", &uri, Some("{}".into()), auth).await;
+    assert!(v["previous"].as_i64().is_some_and(|t| t > 0), "{v}");
+    let (status, _) = send_json(app.clone(), "POST", &format!("/api/tasks/lists/{local}/visit"), Some("{}".into()), auth).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "not a shared board");
+}
