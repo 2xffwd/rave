@@ -117,15 +117,17 @@ Also on the web at **[rave.sensnology.se/docs](https://rave.sensnology.se/docs/)
 - [Reverse proxy](docs/reverse-proxy.md) · [Existing mail server](docs/mail-server.md) · [Virtualmin with Podman](docs/virtualmin.md)
 - [Attachment search and OCR](docs/attachment-search.md) · [Message bodies on the server](docs/body-cache.md)
 - [AI agents (MCP)](docs/mcp.md) · [Webhooks](docs/webhooks.md) · [Unread badge API](docs/badge-api.md) · [Translating](docs/translating.md) · [Development](docs/development.md) · [Architecture](docs/architecture.md)
-- [Changelog](CHANGELOG.md) · [What Rave adds to Rav](docs/changes.md) · [Roadmap](ROADMAP.md)
+- [Changelog](CHANGELOG.md) · [What Rave adds to Rav](docs/changes.md) · [Roadmap](https://rave.sensnology.se/roadmap)
 
 ## Support Rave
 
 - **Ask, discuss or share your setup.** [Discussions](https://github.com/henrikekblad/rave/discussions) is for
   questions, ideas and how you run Rave. Planning a larger pull request? A short post there first saves time.
-- **Report a problem.** [Open an issue](https://github.com/henrikekblad/rave/issues/new).
+- **Report a problem.** [Open an issue](https://github.com/henrikekblad/rave/issues/new/choose).
   Leave out mail content and addresses; describe what you did and what you expected. Reports from
   setups other than the ones Rave is tested on (other mail servers, proxies, distributions) help most.
+- **Suggest a feature.** [Open a feature request](https://github.com/henrikekblad/rave/issues/new?template=feature.yml);
+  the [roadmap](https://rave.sensnology.se/roadmap) shows what is planned already.
 - **Tell someone who needs it.** If Rave works for you, a word to a friend or in a forum where people
   are looking for a way off Gmail's "Check mail from other accounts" (gone in January 2027) is the
   best way for it to find its next testers.

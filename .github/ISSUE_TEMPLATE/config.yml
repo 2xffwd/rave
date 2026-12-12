@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Documentation
+    url: https://rave.sensnology.se/docs/
+    about: Installing, configuring and using Rave.
+  - name: Questions and ideas (Discussions)
+    url: https://github.com/henrikekblad/rave/discussions
+    about: Ask a question, share your setup, or talk an idea through before opening an issue.
+  - name: Roadmap
+    url: https://rave.sensnology.se/roadmap
+    about: What is being built now, next and later.

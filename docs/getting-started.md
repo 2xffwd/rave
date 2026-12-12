@@ -97,4 +97,4 @@ Podman: [Virtualmin](virtualmin.md).
   [remote access](remote-access.md).
 
 More: [changelog](../CHANGELOG.md) · [what Rave adds to Rav](changes.md) ·
-[Google calendars](google-calendar.md) · [roadmap](../ROADMAP.md)
+[Google calendars](google-calendar.md) · [roadmap](https://rave.sensnology.se/roadmap)

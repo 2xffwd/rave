@@ -596,4 +596,4 @@ As of Roundcube 1.6 (December 2026); plugins can add more.
 | Contacts from CardDAV and Google, both ways | yes | not in core (third-party plugins) |
 | Tasks (own, CalDAV, Google Tasks) | yes | not in core (third-party plugins) |
 
-More: [what Rave adds to Rav](changes.md) · [roadmap](../ROADMAP.md) · [changelog](../CHANGELOG.md)
+More: [what Rave adds to Rav](changes.md) · [roadmap](https://rave.sensnology.se/roadmap) · [changelog](../CHANGELOG.md)
