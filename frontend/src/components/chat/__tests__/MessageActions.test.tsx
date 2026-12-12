@@ -7,6 +7,8 @@ import { CHAT_ON, callsTo, json, stubChatServer } from "@/test/chatServer";
 import { fakeViewport, resetViewport } from "@/test/viewport";
 import { refreshLayout } from "@/lib/layout";
 import type { ChatMessage, ChatRoom } from "@/types/chat";
+import { confirmDialog } from "@/components/shared/ConfirmDialog";
+import { toast } from "sonner";
 
 vi.mock("@/components/shared/ConfirmDialog", () => ({ confirmDialog: vi.fn(async () => true) }));
 
@@ -248,6 +250,10 @@ describe("message actions", () => {
     await waitFor(() => expect(remove).toHaveBeenCalledTimes(2));
     expect(await screen.findByText("Selected: 1")).toBeTruthy();
     expect((within(rowOf("message 2")).getByRole("checkbox") as HTMLInputElement).checked).toBe(true);
+    expect(vi.mocked(confirmDialog)).toHaveBeenLastCalledWith(expect.objectContaining({
+      message: expect.stringMatching(/^Remove 2 messages and their private reminders from Rave\? /),
+    }));
+    expect(vi.mocked(toast.error)).toHaveBeenLastCalledWith("Could not remove 1 message. Try again.");
   });
 
   it("selects incoming, outgoing and kept messages without deleting for everyone", async () => {

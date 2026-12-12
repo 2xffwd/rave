@@ -574,7 +574,7 @@ impl Indexer {
         }
         let tika = crate::search::tika::global().cloned();
         let _guard = history_lock(&self.user, self.acct()).await;
-        let hidden = removed(&self.user, &self.client).await?;
+        let hidden = removed_or_empty(&self.user, &self.client).await;
         let ops: Vec<_> = ops.into_iter().filter(|op| match op {
             Op::Upsert { doc, .. } => !hidden.contains(&(doc.room.clone(), doc.event_id.clone())),
             Op::Delete { room, event_id, .. } | Op::Utd { room, event_id, .. } => !hidden.contains(&(room.clone(), event_id.clone())),
@@ -1226,6 +1226,20 @@ pub async fn removed(user: &str, client: &Client) -> Result<Removed, String> {
     }).await
 }
 
+/// [`removed`] for reading: a hide list that cannot be read counts as
+/// empty (logged), so the room list, the timeline and indexing go on rather
+/// than fail. Removing messages reads it strictly.
+pub async fn removed_or_empty(user: &str, client: &Client) -> Removed {
+    fail_open(user, removed(user, client).await)
+}
+
+fn fail_open(user: &str, hidden: Result<Removed, String>) -> Removed {
+    hidden.unwrap_or_else(|e| {
+        tracing::warn!(user = %short(user), error = %e, "Chat: removed messages unreadable, showing all");
+        Removed::new()
+    })
+}
+
 pub fn remove_indexed(user: &str, account: &str, room: &str, ids: &[String]) -> Result<(), String> {
     let engine = ENGINE.get().ok_or("Chat search unavailable")?;
     if engine.has_chat_index(user) {
@@ -1352,5 +1366,12 @@ mod tests {
         *GENERATIONS.lock().unwrap().entry("user-gen-test|main".into()).or_default() += 1;
         assert!(!current());
         assert_eq!(generation("user-gen-test", "external"), 0);
+    }
+
+    #[test]
+    fn unreadable_hide_list_reads_as_empty() {
+        let hidden: Removed = [("!r:example.com".to_string(), "$e".to_string())].into();
+        assert_eq!(fail_open("user", Ok(hidden.clone())), hidden);
+        assert!(fail_open("user", Err("database locked".into())).is_empty());
     }
 }

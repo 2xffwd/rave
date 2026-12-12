@@ -374,6 +374,10 @@ pub mod codes {
     /// Undoing a suggested chat link: the user linked the person to another
     /// contact since.
     pub const CHAT_LINK_CHANGED: &str = "CHAT_LINK_CHANGED";
+    /// Removing chat messages from Rave: more than one request takes
+    /// (`detail`: the most).
+    #[cfg_attr(not(feature = "matrix"), allow(dead_code))]
+    pub const CHAT_REMOVE_TOO_MANY: &str = "CHAT_REMOVE_TOO_MANY";
 }
 
 /// Whether a mail server's reply says the mailbox is over its quota (IMAP
