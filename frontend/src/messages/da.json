@@ -4178,6 +4178,7 @@
       "moved": "{title} flyttet til {column}",
       "keyboardHint": "Tryk [ eller ] for at flytte kortet til kolonnen før eller efter, Alt+Op eller Alt+Ned for at flytte det inden for kolonnen.",
       "checklist": "{done} af {total} færdige",
+      "commentCount": "{count, plural, one {# kommentar} other {# kommentarer}}",
       "readOnly": "Skrivebeskyttet: kortene kan ikke flyttes."
     },
     "comments": {

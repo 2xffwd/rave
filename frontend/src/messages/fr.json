@@ -4178,6 +4178,7 @@
       "moved": "{title} déplacée vers {column}",
       "keyboardHint": "Appuyez sur [ ou ] pour déplacer la carte vers la colonne précédente ou suivante, Alt+Haut ou Alt+Bas pour la déplacer dans sa colonne.",
       "checklist": "{done} sur {total} faits",
+      "commentCount": "{count, plural, one {# commentaire} other {# commentaires}}",
       "readOnly": "Lecture seule : les cartes ne peuvent pas être déplacées."
     },
     "comments": {

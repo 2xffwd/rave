@@ -241,6 +241,89 @@ pub fn mentions(content: &Value) -> Vec<String> {
 }
 
 // ---------------------------------------------------------------------------
+// Counts
+// ---------------------------------------------------------------------------
+
+/// Note a comment on a card of a shared board (the board worker, a comment
+/// sent): its event, card and time (ms) only, for the counts.
+pub fn index_comment(conn: &Connection, list_id: i64, card: &str, event_id: &str, ts: i64) -> Result<(), String> {
+    conn.execute("INSERT OR IGNORE INTO board_comment_index (list_id, event_id, card_id, ts) VALUES (?1, ?2, ?3, ?4)", params![list_id, event_id, card, ts])
+        .map_err(sql)?;
+    Ok(())
+}
+
+/// A redacted comment leaves the counts; `true` when it was in them.
+pub fn unindex_comment(conn: &Connection, list_id: i64, event_id: &str) -> Result<bool, String> {
+    Ok(conn.execute("DELETE FROM board_comment_index WHERE list_id = ?1 AND event_id = ?2", params![list_id, event_id]).map_err(sql)? > 0)
+}
+
+/// A card's comments as just read from the room (event id, time in ms;
+/// deleted ones left out) replace what was noted of them.
+pub fn reindex_card(conn: &Connection, list_id: i64, card: &str, seen: &[(String, i64)]) -> Result<(), String> {
+    let tx = write_tx(conn)?;
+    tx.execute("DELETE FROM board_comment_index WHERE list_id = ?1 AND card_id = ?2", params![list_id, card]).map_err(sql)?;
+    {
+        let mut st = tx.prepare("INSERT OR IGNORE INTO board_comment_index (list_id, event_id, card_id, ts) VALUES (?1, ?2, ?3, ?4)").map_err(sql)?;
+        for (event, ts) in seen {
+            st.execute(params![list_id, event, card, ts]).map_err(sql)?;
+        }
+    }
+    tx.commit().map_err(sql)
+}
+
+/// The comments of a card read from the room (as the thread read gives
+/// them) that count: event id and time, deleted ones left out.
+pub fn counted(read: &[Value]) -> Vec<(String, i64)> {
+    read.iter()
+        .filter(|c| c["kind"] != "redacted")
+        .filter_map(|c| Some((c["event_id"].as_str()?.to_string(), c["ts"].as_i64()?)))
+        .collect()
+}
+
+fn rfc3339(ms: i64) -> Option<String> {
+    chrono::DateTime::from_timestamp_millis(ms).map(|t| t.to_rfc3339_opts(chrono::SecondsFormat::Secs, true))
+}
+
+/// Fill in the tasks' `comment_count` and `last_comment_at` from what Rave
+/// holds (two grouped queries per list): a shared board's cards from the
+/// comments noted of their threads, any other task from its own comments.
+pub fn attach(conn: &Connection, tasks: &mut [super::store::TaskView]) -> Result<(), String> {
+    use std::collections::{HashMap, HashSet};
+    let lists: HashSet<i64> = tasks.iter().map(|t| t.list_id).collect();
+    let mut local = conn
+        .prepare_cached(
+            "SELECT c.task_id, COUNT(*), MAX(c.created_at) FROM task_comments c JOIN tasks t ON t.id = c.task_id
+             WHERE t.list_id = ?1 AND NOT EXISTS (SELECT 1 FROM board_cards b JOIN task_lists l ON l.id = b.list_id WHERE b.task_id = c.task_id AND l.kind = 'matrix')
+             GROUP BY c.task_id",
+        )
+        .map_err(sql)?;
+    let mut board = conn
+        .prepare_cached(
+            "SELECT b.task_id, COUNT(*), MAX(i.ts) FROM board_comment_index i JOIN board_cards b ON b.list_id = i.list_id AND b.card_id = i.card_id
+             WHERE i.list_id = ?1 AND b.task_id IS NOT NULL GROUP BY b.task_id",
+        )
+        .map_err(sql)?;
+    let mut found: HashMap<String, (i64, i64)> = HashMap::new();
+    for list in lists {
+        for st in [&mut local, &mut board] {
+            for r in st.query_map([list], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?))).map_err(sql)? {
+                let (task, n, last) = r.map_err(sql)?;
+                let e = found.entry(task).or_insert((0, 0));
+                e.0 += n;
+                e.1 = e.1.max(last);
+            }
+        }
+    }
+    for t in tasks.iter_mut() {
+        if let Some(&(n, last)) = found.get(&t.id) {
+            t.comment_count = n;
+            t.last_comment_at = rfc3339(last);
+        }
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
 // Notifications
 // ---------------------------------------------------------------------------
 

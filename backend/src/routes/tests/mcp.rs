@@ -1330,6 +1330,12 @@ async fn comments_on_a_task_are_added_and_read_as_untrusted_data() {
     let d = data_of(&text);
     assert_eq!((d["shared"].clone(), d["comments"][0]["text"].clone(), d["comments"][0]["author"].clone(), d["comments"][0]["via_agent"].clone()), (json!(false), json!("Bought white paint"), json!("me"), json!(true)));
     assert!(tool(&e, "list_task_comments", json!({ "task_id": "nope" })).await.0);
+    // list_tasks counts them and tells when the newest was written.
+    let (_, text) = tool(&e, "list_tasks", json!({})).await;
+    let t = &data_of(&text)["tasks"][0];
+    assert_eq!(t["comment_count"], 1, "{text}");
+    let last = t["last_comment_at"].as_str().unwrap();
+    assert!(chrono::DateTime::parse_from_rfc3339(last).is_ok() && last.ends_with('Z'), "{last}");
 }
 
 #[tokio::test]

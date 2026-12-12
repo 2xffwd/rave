@@ -4178,6 +4178,7 @@
       "moved": "{title} nach {column} verschoben",
       "keyboardHint": "Mit [ oder ] verschieben Sie die Karte in die Spalte davor oder danach, mit Alt+Pfeil hoch oder Alt+Pfeil runter innerhalb der Spalte.",
       "checklist": "{done} von {total} erledigt",
+      "commentCount": "{count, plural, one {# Kommentar} other {# Kommentare}}",
       "readOnly": "Schreibgeschützt: Karten können nicht verschoben werden."
     },
     "comments": {

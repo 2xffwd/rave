@@ -111,7 +111,14 @@ pub async fn list_for(pool: &db::pool::DbPoolManager, user: &str, task: &str) ->
             let (list, card) = (at.list_id, at.card.clone());
             let roots = db::pool::with_user_db(pool, user, move |c| comments::roots(c, list, &card)).await.map_err(db_err)?;
             let (c, room) = room_of(user, &at).await?;
-            let found = crate::matrix::board_comments::read_comments(&c, &room, &roots).await;
+            let (found, whole) = crate::matrix::board_comments::read_comments(&c, &room, &roots).await;
+            if whole {
+                // What was read is what the card's count is.
+                let (list, card, seen) = (at.list_id, at.card.clone(), comments::counted(&found));
+                if let Err(e) = db::pool::with_user_db(pool, user, move |c| comments::reindex_card(c, list, &card, &seen)).await {
+                    tracing::debug!(error = %e, "Boards: a card's comment count not kept");
+                }
+            }
             Ok(json!({ "shared": true, "room": at.room_id, "account": at.account, "thread": roots.first(), "comments": found }))
         }
         #[cfg(not(feature = "matrix"))]
@@ -140,6 +147,9 @@ pub async fn add_for(pool: &db::pool::DbPoolManager, user: &str, task: &str, b: 
             })?;
             let new = crate::matrix::board_comments::NewComment { body: b.body, formatted: b.formatted, plain: b.plain, mentions: b.mentions, agent };
             let event_id = crate::matrix::board_comments::send_comment(&room, &root, new).await?;
+            // Counted at once (the sync's echo brings its server time too).
+            let (list, card, ev) = (at.list_id, at.card.clone(), event_id.clone());
+            let _ = db::pool::with_user_db(pool, user, move |c| comments::index_comment(c, list, &card, &ev, chrono::Utc::now().timestamp_millis())).await;
             Ok(json!({ "event_id": event_id, "thread": root }))
         }
         #[cfg(not(feature = "matrix"))]
