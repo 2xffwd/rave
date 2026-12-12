@@ -1433,3 +1433,138 @@ async fn an_account_pointed_elsewhere_mirrors_nothing_of_the_old_one() {
         assert_eq!(mirror_results(&svc).await, vec![("<m@x>".into(), Some("stale".into()))]);
     }
 }
+
+/// A server that marks no folder `\Trash`: the folder picked as its trash
+/// is where mirrored deletions and cleanup by age go (never expunged).
+#[tokio::test]
+async fn a_picked_trash_folder_is_used_when_the_server_marks_none() {
+    let e = env();
+    let remote = FakeRemote::new();
+    remote.folder("INBOX.Trash", &[]);
+    remote.folder("Sent", &["\\Sent"]);
+    let svc = service(Arc::clone(&e.db), remote.clone(), None);
+    svc.note_session(USER, local_creds());
+    let account = add_account(&svc, AccountFields { cleanup_days: Some(7), ..fields(false, None) }).await;
+    let account = mirror_level(&svc, account.id, fa::mirror::DELETED, now() - 60).await;
+    let young = remote.add("INBOX", Some("<m@x>"), "M", 2, &[]);
+    ledger_row(&svc, &remote, account.id, "INBOX", young, "<m@x>", "lmtp").await;
+    cache_copy(&svc, &remote, "INBOX", young, "INBOX", 1, "<m@x>").await;
+    delete_for_good(&svc, "INBOX", 1, now()).await;
+    let old = remote.add("INBOX", Some("<old@x>"), "Old", 20, &[]);
+    cache_copy(&svc, &remote, "INBOX", old, "INBOX", 2, "<old@x>").await;
+
+    // Nothing picked: blocked, nothing moved.
+    run_account(&svc, USER, &account).await.unwrap();
+    assert!(moves(&remote).is_empty());
+    assert_eq!(svc.load(USER, account.id).await.unwrap().mirror_blocked.as_deref(), Some("no_trash"));
+
+    // The choices: likely trash folders first; INBOX and Sent are never offered.
+    let c = svc.trash_choices(USER, account.id).await.unwrap();
+    assert_eq!(c.marked, None);
+    assert_eq!(c.folders.iter().map(|f| (f.name.as_str(), f.likely)).collect::<Vec<_>>(), vec![("INBOX.Trash", true)]);
+    let refused = svc.pick_trash(USER, account.id, Some("Sent".into())).await.unwrap_err();
+    assert_eq!(refused.code, codes::TRASH_NOT_PICKABLE);
+    let refused = svc.pick_trash(USER, account.id, Some("Nowhere".into())).await.unwrap_err();
+    assert_eq!(refused.code, codes::TRASH_NOT_PICKABLE);
+
+    assert_eq!(svc.pick_trash(USER, account.id, Some("INBOX.Trash".into())).await.unwrap().as_deref(), Some("INBOX.Trash"));
+    let account = svc.load(USER, account.id).await.unwrap();
+    assert_eq!((account.trash_folder.as_deref(), account.mirror_blocked.as_deref()), (Some("INBOX.Trash"), None));
+
+    run_account(&svc, USER, &account).await.unwrap();
+    assert_eq!(moves(&remote), vec![("INBOX".to_string(), vec![young], "INBOX.Trash".to_string())]);
+    assert_eq!(mirror_results(&svc).await[0].1.as_deref(), Some("moved"));
+    let p = svc.cleanup_now(USER, account.id, Some(7), true).await.unwrap();
+    assert_eq!((p.trash.as_deref(), p.blocked, p.moved), (Some("INBOX.Trash"), None, 1));
+    assert_eq!(remote.uids("INBOX"), Vec::<u32>::new());
+    assert_eq!(remote.uids("INBOX.Trash").len(), 2);
+    assert!(remote.state.lock().unwrap().deletes.is_empty(), "only moved, never expunged");
+    assert_eq!(svc.trash_choices(USER, account.id).await.unwrap().picked.as_deref(), Some("INBOX.Trash"));
+}
+
+/// The picked folder is checked at each run: gone at the source, nothing
+/// moves and the account says why; forgetting the pick says no trash again.
+#[tokio::test]
+async fn a_picked_trash_folder_that_is_gone_blocks_again() {
+    let e = env();
+    let remote = FakeRemote::new();
+    remote.folder("Deleted Messages", &[]);
+    let svc = service(Arc::clone(&e.db), remote.clone(), None);
+    svc.note_session(USER, local_creds());
+    let account = add_account(&svc, AccountFields { cleanup_days: Some(7), ..fields(false, None) }).await;
+    let account = mirror_level(&svc, account.id, fa::mirror::DELETED, now() - 60).await;
+    svc.pick_trash(USER, account.id, Some("Deleted Messages".into())).await.unwrap();
+    remote.state.lock().unwrap().folders.remove("Deleted Messages");
+
+    let uid = remote.add("INBOX", Some("<m@x>"), "M", 20, &[]);
+    ledger_row(&svc, &remote, account.id, "INBOX", uid, "<m@x>", "lmtp").await;
+    cache_copy(&svc, &remote, "INBOX", uid, "INBOX", 1, "<m@x>").await;
+    delete_for_good(&svc, "INBOX", 1, now()).await;
+    let account = svc.load(USER, account.id).await.unwrap();
+    run_account(&svc, USER, &account).await.unwrap();
+    assert!(moves(&remote).is_empty());
+    assert_eq!(remote.uids("INBOX"), vec![uid]);
+    let account = svc.load(USER, account.id).await.unwrap();
+    assert_eq!(account.mirror_blocked.as_deref(), Some("trash_missing"));
+    assert_eq!(account.trash_folder.as_deref(), Some("Deleted Messages"), "kept: it may come back");
+    assert_eq!(mirror_results(&svc).await[0].1, None, "waits, unsettled");
+    let p = svc.cleanup_now(USER, account.id, Some(7), true).await.unwrap();
+    assert_eq!((p.trash.as_deref(), p.blocked, p.moved), (None, Some("trash_missing"), 0));
+    assert!(!svc.trash_choices(USER, account.id).await.unwrap().picked_present);
+    assert!(remote.state.lock().unwrap().deletes.is_empty());
+
+    assert_eq!(svc.pick_trash(USER, account.id, None).await.unwrap(), None);
+    let account = svc.load(USER, account.id).await.unwrap();
+    assert_eq!((account.trash_folder, account.mirror_blocked.as_deref()), (None, Some("no_trash")));
+}
+
+/// A server that starts marking a folder `\Trash` overrides the pick, and
+/// no other folder can be picked then.
+#[tokio::test]
+async fn a_trash_folder_the_server_marks_later_wins_over_the_pick() {
+    let e = env();
+    let remote = FakeRemote::new();
+    remote.folder("Papierkorb", &[]);
+    let svc = service(Arc::clone(&e.db), remote.clone(), None);
+    svc.note_session(USER, local_creds());
+    let account = add_account(&svc, fields(false, None)).await;
+    let account = mirror_level(&svc, account.id, fa::mirror::DELETED, now() - 60).await;
+    svc.pick_trash(USER, account.id, Some("Papierkorb".into())).await.unwrap();
+    remote.folder("Trash", &["\\Trash"]);
+
+    let uid = remote.add("INBOX", Some("<m@x>"), "M", 2, &[]);
+    ledger_row(&svc, &remote, account.id, "INBOX", uid, "<m@x>", "lmtp").await;
+    cache_copy(&svc, &remote, "INBOX", uid, "INBOX", 1, "<m@x>").await;
+    delete_for_good(&svc, "INBOX", 1, now()).await;
+    let account = svc.load(USER, account.id).await.unwrap();
+    run_account(&svc, USER, &account).await.unwrap();
+    assert_eq!(moves(&remote), vec![("INBOX".to_string(), vec![uid], "Trash".to_string())]);
+    assert!(remote.uids("Papierkorb").is_empty());
+    let c = svc.trash_choices(USER, account.id).await.unwrap();
+    assert_eq!(c.marked.as_deref(), Some("Trash"));
+    let refused = svc.pick_trash(USER, account.id, Some("Papierkorb".into())).await.unwrap_err();
+    assert_eq!((refused.code, refused.detail.as_deref()), (codes::TRASH_NOT_PICKABLE, Some("Trash")));
+}
+
+/// Pointing the account at another server or login forgets the pick (the
+/// folder belongs to the old one); other changes keep it.
+#[tokio::test]
+async fn a_repointed_account_forgets_the_picked_trash_folder() {
+    for change in ["name", "host", "username"] {
+        let e = env();
+        let remote = FakeRemote::new();
+        remote.folder("Trash", &[]);
+        let svc = service(Arc::clone(&e.db), remote.clone(), None);
+        let account = add_account(&svc, fields(false, None)).await;
+        svc.pick_trash(USER, account.id, Some("Trash".into())).await.unwrap();
+        let mut f = fields(false, None);
+        match change {
+            "name" => f.name = "Work".into(),
+            "host" => f.host = "imap.elsewhere.example".into(),
+            _ => f.username = "someone.else@gmail.example".into(),
+        }
+        let account = save(&svc, account.id, f).await;
+        let expected = (change == "name").then(|| "Trash".to_string());
+        assert_eq!(account.trash_folder, expected, "{change}");
+    }
+}

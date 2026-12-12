@@ -123,6 +123,12 @@ pub mod codes {
     /// The account has no trash folder: nothing is moved there (mail is never
     /// expunged outright at the source).
     pub const NO_TRASH: &str = "FETCH_NO_TRASH";
+    /// The folder picked as the account's trash is gone at the source:
+    /// nothing is moved until another is picked (or the server marks one).
+    pub const TRASH_MISSING: &str = "FETCH_TRASH_MISSING";
+    /// The folder given cannot be the account's trash (not listed, INBOX, or
+    /// a folder of another special use), or the server marks one already.
+    pub const TRASH_NOT_PICKABLE: &str = "FETCH_TRASH_NOT_PICKABLE";
     /// The other server offers neither MOVE nor UIDPLUS: moving there would
     /// need a plain EXPUNGE, which removes other messages too. Nothing is moved.
     pub const MOVE_UNSUPPORTED: &str = "FETCH_MOVE_UNSUPPORTED";

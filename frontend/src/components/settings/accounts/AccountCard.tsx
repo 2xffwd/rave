@@ -14,8 +14,10 @@ import {
   useFetchNow,
   useSaveFetchAccount,
   useSetSend,
+  needsTrash,
   type FetchAccount,
   type FetchAccountInput,
+  type MoveBlocked,
   type RemoveOptions,
   type SendResult,
 } from "@/hooks/useFetchAccounts";
@@ -45,6 +47,7 @@ import { CheckRow, fieldLabelClass, inputClass, StatusBadge } from "../SettingsU
 import { formatAgo } from "../format";
 import { CleanupPanel, SUGGESTED_DAYS } from "./CleanupPanel";
 import { DeliverFolderPicker } from "./DeliverFolder";
+import { TrashFolderPicker } from "./TrashFolder";
 import { SignInForm } from "./SignInForm";
 import { AddMailPanel } from "./AddMailPanel";
 import { ImportPanel, importPercent } from "./ImportPanel";
@@ -53,6 +56,20 @@ import { AddressSummary } from "./AddressSummary";
 import { CardShell, ServiceChip } from "./CardShell";
 import { accountInput, nameTaken, routedThrough, routesThrough, sendsThrough, smtpServerName, type AccountsContext, type ConnectedAccount } from "./model";
 import { confirmDialog } from "@/components/shared/ConfirmDialog";
+
+/** The note on why deletions are not passed on at the source. */
+function mirrorBlockedKey(blocked: MoveBlocked) {
+  return blocked === "no_move" ? "mirrorBlockedNoMove" : blocked === "trash_missing" ? "mirrorBlockedTrashMissing" : "mirrorBlockedNoTrash";
+}
+
+/**
+ * The trash folder at the source can be picked: one is picked already, or
+ * a run found none (the server marks none). Hidden otherwise: a server that
+ * marks one uses it.
+ */
+function showTrashPicker(mail: FetchAccount) {
+  return !!mail.trash_folder || needsTrash(mail.mirror_blocked);
+}
 
 /** One service of an account: icon, name, what it does, its switch; settings below when on. */
 function ServiceRow({
@@ -364,9 +381,10 @@ function ReceiveSettings({ mail, ctx, gmail }: { mail: FetchAccount; ctx: Accoun
       </p>
       {mirror !== "off" && mail.mirror_blocked && (
         <p className="text-xs text-amber-700 dark:text-amber-400" data-testid="mirror-blocked" role="status">
-          {to(mail.mirror_blocked === "no_move" ? "mirrorBlockedNoMove" : "mirrorBlockedNoTrash")}
+          {to(mirrorBlockedKey(mail.mirror_blocked))}
         </p>
       )}
+      {showTrashPicker(mail) && <TrashFolderPicker account={mail} />}
       <OlderMail mail={mail} wholeAccount={gmail || !!mail.import} />
       {(mail.cleanup_days != null || mirror !== "off") && <CleanupPanel account={mail} />}
       {mail.cleanup_days != null && mail.last_cleanup_at != null && (

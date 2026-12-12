@@ -1081,6 +1081,8 @@ pub fn create_router(svc: AppServices) -> Router {
         .route("/fetch-accounts/{id}/send", put(fetch_accounts::send))
         .route("/fetch-accounts/{id}/fetch", post(fetch_accounts::fetch_now))
         .route("/fetch-accounts/{id}/cleanup", post(fetch_accounts::cleanup))
+        .route("/fetch-accounts/{id}/trash-folders", get(fetch_accounts::trash_folders))
+        .route("/fetch-accounts/{id}/trash-folder", put(fetch_accounts::set_trash_folder))
         .route("/fetch-accounts/{id}/import", get(fetch_accounts::import_status))
         .route("/fetch-accounts/{id}/import/estimate", post(fetch_accounts::import_estimate))
         .route("/fetch-accounts/{id}/import/start", post(fetch_accounts::import_start))

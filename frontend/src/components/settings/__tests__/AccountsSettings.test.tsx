@@ -900,6 +900,76 @@ describe("Accounts", () => {
     expect(plan.textContent).not.toMatch(/will be deleted/);
   });
 
+  it("lets the user pick the trash folder at the source when the server marks none, after confirming", async () => {
+    accounts = [gmail, { ...work, mirror_deletes: "deleted", mirror_blocked: "no_trash" }];
+    const base = api.get.getMockImplementation()!;
+    api.get.mockImplementation(async (path: string) =>
+      path === "/fetch-accounts/2/trash-folders"
+        ? {
+            marked: null,
+            picked: null,
+            picked_present: false,
+            folders: [
+              { name: "Papierkorb", likely: true },
+              { name: "Gel&APY-scht", likely: true },
+              { name: "Projects", likely: false },
+            ],
+          }
+        : base(path),
+    );
+    api.put.mockResolvedValue({ trash_folder: "Gel&APY-scht" });
+    renderIt();
+    const d = await card("Work");
+    const section = within(d).getByTestId("trash-folder");
+    expect(section.textContent).toMatch(/marks no folder as its trash/);
+    fireEvent.click(within(section).getByRole("button", { name: "Choose trash folder" }));
+    const select = (await within(section).findByRole("combobox", { name: "Trash folder at the source" })) as HTMLSelectElement;
+    // Likely trash folders first, names decoded; the first of them preselected.
+    expect(Array.from(select.querySelectorAll("optgroup")).map((g) => g.label)).toEqual(["Likely trash folders", "Other folders"]);
+    expect(Array.from(select.options).map((o) => o.textContent)).toEqual(["Papierkorb", "Gelöscht", "Projects"]);
+    expect(select.value).toBe("Papierkorb");
+    fireEvent.change(select, { target: { value: "Gel&APY-scht" } });
+
+    // Cancelling the question changes nothing.
+    fireEvent.click(within(section).getByRole("button", { name: "Use as trash" }));
+    expect(await answerConfirm("Cancel")).toMatch(/will be moved to Gelöscht at the source\. It is never deleted outright/);
+    expect(api.put).not.toHaveBeenCalled();
+
+    fireEvent.click(within(section).getByRole("button", { name: "Use as trash" }));
+    await answerConfirm("Use as trash");
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith("/fetch-accounts/2/trash-folder", { folder: "Gel&APY-scht" }));
+  });
+
+  it("hides the trash folder choice when the server marks one, and says when the picked one is gone", async () => {
+    accounts = [gmail, { ...work, mirror_deletes: "deleted", mirror_blocked: "trash_missing", trash_folder: "Old" }];
+    const base = api.get.getMockImplementation()!;
+    api.get.mockImplementation(async (path: string) =>
+      path === "/fetch-accounts/2/trash-folders"
+        ? { marked: "Trash", picked: "Old", picked_present: false, folders: [{ name: "Old", likely: false }] }
+        : base(path),
+    );
+    renderIt();
+    const d = await card("Work");
+    expect(within(d).getByTestId("mirror-blocked").textContent).toMatch(/picked as the account's trash is gone there/);
+    const section = within(d).getByTestId("trash-folder");
+    expect(section.textContent).toMatch(/The folder picked as the trash, Old, is gone at the source/);
+    fireEvent.click(within(section).getByRole("button", { name: "Change trash folder" }));
+    expect((await within(section).findByTestId("trash-marked")).textContent).toMatch(/marks Trash as its trash: that one is used/);
+    expect(within(section).queryByRole("combobox")).toBeNull();
+    // Forgetting needs no question: nothing is moved anywhere new.
+    api.put.mockResolvedValue({ trash_folder: null });
+    fireEvent.click(within(section).getByRole("button", { name: "Cancel" }));
+    fireEvent.click(within(section).getByRole("button", { name: "Forget" }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith("/fetch-accounts/2/trash-folder", { folder: null }));
+  });
+
+  it("offers no trash folder choice while nothing is blocked", async () => {
+    accounts = [gmail, { ...work, mirror_deletes: "deleted" }];
+    renderIt();
+    const d = await card("Work");
+    expect(within(d).queryByTestId("trash-folder")).toBeNull();
+  });
+
   it("says how a sign-in went when the provider sends the browser back", async () => {
     window.history.replaceState(null, "", "/mail?fetch_oauth=imap#/settings/accounts");
     renderIt();

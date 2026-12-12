@@ -28,11 +28,12 @@
 //!   its ledger result `import` is not a delivered one, and the copy-here
 //!   branch leaves its Message-IDs out; removing an imported archive at the
 //!   source would be a separate, confirmed action).
-//! - How: moved to the folder marked `\Trash` (UID MOVE, or COPY + UID
-//!   EXPUNGE with UIDPLUS; see `RemoteSession::move_to`). Nothing at the
-//!   source is ever expunged outright: an account without a `\Trash` folder,
-//!   or a server with neither MOVE nor UIDPLUS, gets nothing cleaned up, and
-//!   the preview says why (`blocked`). (Before, such an account had its old
+//! - How: moved to the folder marked `\Trash`, else to the one the user
+//!   picked as the trash (`trash_for`; UID MOVE, or COPY + UID EXPUNGE with
+//!   UIDPLUS; see `RemoteSession::move_to`). Nothing at the source is ever
+//!   expunged outright: an account without a trash folder (none marked, none
+//!   picked, or the picked one gone), or a server with neither MOVE nor
+//!   UIDPLUS, gets nothing cleaned up, and the preview says why (`blocked`). (Before, such an account had its old
 //!   mail deleted and expunged; without UIDPLUS a plain EXPUNGE also removed
 //!   any other message marked `\Deleted` in the folder.)
 //! - At most `MAX_PER_RUN` messages per run; the rest go next time. A folder
@@ -82,8 +83,9 @@ pub struct KeptMessage {
 pub struct Plan {
     /// Where the messages go (the source's `\Trash` folder).
     pub trash: Option<String>,
-    /// Why nothing goes: "no_trash" (no `\Trash` folder at the source) or
-    /// "no_move" (neither MOVE nor UIDPLUS); nothing was looked at then.
+    /// Why nothing goes: "no_trash" (no `\Trash` folder at the source and
+    /// none picked), "trash_missing" (the picked one is gone) or "no_move"
+    /// (neither MOVE nor UIDPLUS); nothing was looked at then.
     pub blocked: Option<&'static str>,
     /// The folders looked at.
     pub folders: Vec<String>,
@@ -135,6 +137,83 @@ pub fn cleanup_folders(folders: &[RemoteFolder]) -> (Vec<String>, Option<String>
     (sources, trash)
 }
 
+/// Special uses a folder picked as the trash must not have: mail lives there.
+const NOT_TRASH: &[&str] = &["\\Noselect", "\\NonExistent", "\\All", "\\Archive", "\\Drafts", "\\Flagged", "\\Junk", "\\Sent", "\\Important"];
+
+/// Leaf names (lower case) trash folders go by on servers without
+/// special-use, offered first when the user picks one.
+const LIKELY_TRASH: &[&str] = &[
+    "trash", "deleted", "deleted items", "deleted messages", "bin", "trash can", "recycle bin",
+    // de, fr, es, it, nl, sv, fi, da/nb, pt
+    "papierkorb", "gelöscht", "gelöschte elemente", "gelöschte objekte", "corbeille", "éléments supprimés",
+    "papelera", "elementos eliminados", "cestino", "posta eliminata", "elementi eliminati", "prullenbak",
+    "verwijderde items", "papperskorgen", "papperskorg", "borttaget", "borttagna objekt", "roskakori",
+    "poistetut", "poistetut kohteet", "papirkurv", "slettet", "slettede elementer", "lixeira", "lixo",
+    "itens excluídos", "itens eliminados",
+];
+
+/// The trash at the source: the folder it marks `\Trash`, else the one the
+/// user picked (`picked`), when it is still listed and may be one. `Err`
+/// says why there is none (`mirror::blocked`): "no_trash" (none marked,
+/// none picked) or "trash_missing" (the picked one is gone).
+pub fn trash_for(folders: &[RemoteFolder], picked: Option<&str>) -> Result<String, &'static str> {
+    use db::fetch_accounts::mirror::blocked;
+    if let (_, Some(marked)) = cleanup_folders(folders) {
+        return Ok(marked);
+    }
+    let Some(picked) = picked else { return Err(blocked::NO_TRASH) };
+    folders
+        .iter()
+        .find(|f| f.name == picked && may_be_trash(f))
+        .map(|f| f.name.clone())
+        .ok_or(blocked::TRASH_MISSING)
+}
+
+/// Whether a folder may be picked as the trash: selectable, not INBOX, not
+/// a folder with another special use.
+fn may_be_trash(f: &RemoteFolder) -> bool {
+    !f.name.eq_ignore_ascii_case("INBOX") && !NOT_TRASH.iter().any(|a| f.has(a))
+}
+
+/// Whether a folder's name says it holds deleted mail (`LIKELY_TRASH`; the
+/// leaf after `/` or `.`, in modified UTF-7 as listed, so decoded first).
+fn likely_trash(name: &str) -> bool {
+    let decoded = crate::imap_utf7::decode(name);
+    let leaf = decoded.rsplit(['/', '.']).next().unwrap_or(&decoded).trim().to_lowercase();
+    LIKELY_TRASH.contains(&leaf.as_str())
+}
+
+/// What Settings offers when the user picks the trash folder.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct TrashChoices {
+    /// The folder the server marks `\Trash`: it is used, nothing to pick.
+    pub marked: Option<String>,
+    /// The folder picked (`None`: none).
+    pub picked: Option<String>,
+    /// Whether the picked one is still at the source.
+    pub picked_present: bool,
+    /// The folders that may be picked (IMAP names), likely trash folders first.
+    pub folders: Vec<TrashChoice>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct TrashChoice {
+    pub name: String,
+    /// Its name says it holds deleted mail.
+    pub likely: bool,
+}
+
+/// The folders that may be picked as the trash: likely ones first (each
+/// group by name), INBOX and folders of another special use left out.
+pub fn trash_choices(folders: &[RemoteFolder], picked: Option<&str>) -> TrashChoices {
+    let (_, marked) = cleanup_folders(folders);
+    let mut list: Vec<TrashChoice> =
+        folders.iter().filter(|f| may_be_trash(f)).map(|f| TrashChoice { name: f.name.clone(), likely: likely_trash(&f.name) }).collect();
+    list.sort_by(|a, b| b.likely.cmp(&a.likely).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())));
+    let picked_present = picked.is_some_and(|p| list.iter().any(|f| f.name == p));
+    TrashChoices { marked, picked: picked.map(str::to_string), picked_present, folders: list }
+}
+
 /// Work out what cleanup would move. The folders end up unselected.
 pub async fn plan(
     svc: &FetchService,
@@ -144,10 +223,11 @@ pub async fn plan(
     session: &mut dyn RemoteSession,
 ) -> Result<Plan, FetchError> {
     let folders = session.list_folders().await?;
-    let (sources, trash) = cleanup_folders(&folders);
-    if trash.is_none() {
-        return Ok(Plan { folders: sources, blocked: Some(db::fetch_accounts::mirror::blocked::NO_TRASH), ..Plan::default() });
-    }
+    let (sources, _) = cleanup_folders(&folders);
+    let trash = match trash_for(&folders, account.trash_folder.as_deref()) {
+        Ok(t) => Some(t),
+        Err(why) => return Ok(Plan { folders: sources, blocked: Some(why), ..Plan::default() }),
+    };
     if !can_move(session).await? {
         return Ok(Plan { folders: sources, blocked: Some(db::fetch_accounts::mirror::blocked::NO_MOVE), ..Plan::default() });
     }
@@ -366,5 +446,69 @@ impl FetchService {
         .await;
         session.logout().await;
         result
+    }
+
+    /// The folders at the source that may be picked as the account's trash
+    /// (a LIST at the source), and what is marked or picked now.
+    pub async fn trash_choices(&self, user_hash: &str, id: i64) -> Result<TrashChoices, FetchError> {
+        let lock = self.account_lock(user_hash, id);
+        let _one = lock.lock().await;
+        let account = self.load_fetchable(user_hash, id).await?;
+        let login = self.login_for(user_hash, &account).await?;
+        let mut session = self.connector.connect(&login).await?;
+        let folders = session.list_folders().await;
+        session.logout().await;
+        Ok(trash_choices(&folders?, account.trash_folder.as_deref()))
+    }
+
+    /// Pick the folder at the source mail is moved to as its trash, for a
+    /// server that marks none `\Trash`; `None` forgets the pick (no
+    /// connection then). The folder must be listed there now and may be one
+    /// (`trash_choices`). A note on the account that there was no trash goes:
+    /// the next run checks the folder again.
+    pub async fn pick_trash(&self, user_hash: &str, id: i64, folder: Option<String>) -> Result<Option<String>, FetchError> {
+        use db::fetch_accounts::mirror::blocked;
+        let lock = self.account_lock(user_hash, id);
+        let _one = lock.lock().await;
+        let account = self.load_fetchable(user_hash, id).await?;
+        let db_err = |e: String| FetchError::new(codes::PROTOCOL, &e);
+        let Some(folder) = folder else {
+            // Without a pick, a server that marks none has no trash again.
+            let missing = account.mirror_blocked.as_deref() == Some(blocked::TRASH_MISSING);
+            db::pool::with_user_db(&self.db, user_hash, move |c| {
+                db::fetch_accounts::set_trash_folder(c, id, None)?;
+                if missing {
+                    db::fetch_accounts::set_mirror_blocked(c, id, Some(blocked::NO_TRASH))?;
+                }
+                Ok(())
+            })
+            .await
+            .map_err(db_err)?;
+            return Ok(None);
+        };
+        let login = self.login_for(user_hash, &account).await?;
+        let mut session = self.connector.connect(&login).await?;
+        let folders = session.list_folders().await;
+        session.logout().await;
+        let choices = trash_choices(&folders?, None);
+        if let Some(marked) = choices.marked {
+            return Err(FetchError::new(codes::TRASH_NOT_PICKABLE, "The account's server marks its own trash folder; that one is used").with_detail(marked));
+        }
+        if !choices.folders.iter().any(|f| f.name == folder) {
+            return Err(FetchError::new(codes::TRASH_NOT_PICKABLE, "That folder cannot be the account's trash").with_detail(folder));
+        }
+        let unblock = matches!(account.mirror_blocked.as_deref(), Some(blocked::NO_TRASH | blocked::TRASH_MISSING));
+        let picked = folder.clone();
+        db::pool::with_user_db(&self.db, user_hash, move |c| {
+            db::fetch_accounts::set_trash_folder(c, id, Some(&picked))?;
+            if unblock {
+                db::fetch_accounts::set_mirror_blocked(c, id, None)?;
+            }
+            Ok(())
+        })
+        .await
+        .map_err(db_err)?;
+        tracing::info!(account = id, "Other accounts: trash folder at the source picked");
+        Ok(Some(folder))
     }
 }

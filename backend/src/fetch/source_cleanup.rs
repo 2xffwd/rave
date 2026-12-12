@@ -25,12 +25,14 @@
 //!   the mailbox here over IMAP right then, not only in Rave's cache. One that
 //!   fails a check stays at the source ("skipped": changed, ambiguous, not
 //!   here) and can be chosen again later; one no longer there is "gone".
-//! - How: moved to the source's `\Trash` folder (UID MOVE, or COPY + UID
-//!   EXPUNGE with UIDPLUS; Gmail: from All Mail, so every label goes; Gmail
-//!   empties its trash after 30 days). Without a trash folder, or on a server
-//!   with neither MOVE nor UIDPLUS, nothing is moved (the batch stops with an
-//!   error): imported mail is never expunged outright, and no other message
-//!   is touched. The copies here stay.
+//! - How: moved to the source's `\Trash` folder, else the one the user
+//!   picked as its trash (`cleanup::trash_for`, checked to be there at each
+//!   run), by UID MOVE, or COPY + UID EXPUNGE with UIDPLUS (Gmail: from All
+//!   Mail, so every label goes; Gmail empties its trash after 30 days).
+//!   Without a trash folder (none marked, none picked, the picked one gone),
+//!   or on a server with neither MOVE nor UIDPLUS, nothing is moved (the
+//!   batch stops with an error): imported mail is never expunged outright,
+//!   and no other message is touched. The copies here stay.
 //! - Progress: each message's result is written right after its chunk was
 //!   moved. A batch cut off (a dropped connection, a restart) goes on where it
 //!   stood: what was moved but not recorded is no longer at the source and is
@@ -47,7 +49,7 @@ use std::time::Duration;
 
 use tokio::sync::Notify;
 
-use super::cleanup::cleanup_folders;
+use super::cleanup::trash_for;
 use super::import::is_lockout;
 use super::matching::{own_addresses, same_message};
 use super::remote::{can_move, move_unsupported, uid_set, GmailMeta, RemoteMeta, RemoteSession};
@@ -138,12 +140,18 @@ async fn run(svc: &FetchService, user: &str, id: i64, stop: &AtomicBool) -> Resu
 async fn go(svc: &FetchService, user: &str, account: &FetchAccount, session: &mut dyn RemoteSession, stop: &AtomicBool) -> Result<Outcome, FetchError> {
     let id = account.id;
     let folders = session.list_folders().await?;
-    let (_, trash) = cleanup_folders(&folders);
-    let Some(trash) = trash else {
-        let e = FetchError::new(codes::NO_TRASH, "The account has no trash folder; imported mail is not deleted outright");
-        let (text, at) = (e.to_string(), now());
-        dbq(svc, user, move |c| ic::finish(c, id, state::ERROR, Some(&text), at)).await?;
-        return Ok(Outcome::Failed(e));
+    let trash = match trash_for(&folders, account.trash_folder.as_deref()) {
+        Ok(t) => t,
+        Err(why) => {
+            let e = if why == db::fetch_accounts::mirror::blocked::TRASH_MISSING {
+                FetchError::new(codes::TRASH_MISSING, "The folder picked as the account's trash is gone; imported mail is not deleted outright")
+            } else {
+                FetchError::new(codes::NO_TRASH, "The account has no trash folder; imported mail is not deleted outright")
+            };
+            let (text, at) = (e.to_string(), now());
+            dbq(svc, user, move |c| ic::finish(c, id, state::ERROR, Some(&text), at)).await?;
+            return Ok(Outcome::Failed(e));
+        }
     };
     if !can_move(session).await? {
         let e = move_unsupported();

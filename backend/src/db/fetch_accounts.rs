@@ -43,6 +43,9 @@ pub struct FetchAccount {
     /// Why mirroring could not go on at its last run with something to do
     /// (`mirror::blocked`), V123; `None`: nothing in the way.
     pub mirror_blocked: Option<String>,
+    /// The folder at the source picked as its trash, for a server that
+    /// marks none `\Trash` (V127); `None`: none picked.
+    pub trash_folder: Option<String>,
 }
 
 /// Levels of "delete at the source too" (`fetch_accounts.mirror_deletes`, V119).
@@ -64,6 +67,8 @@ pub mod mirror {
         pub const NO_TRASH: &str = "no_trash";
         /// The server offers neither MOVE nor UIDPLUS.
         pub const NO_MOVE: &str = "no_move";
+        /// The folder picked as the trash (`trash_folder`) is gone at the source.
+        pub const TRASH_MISSING: &str = "trash_missing";
     }
 }
 
@@ -113,7 +118,7 @@ pub struct AccountFields {
 
 const COLUMNS: &str = "id, name, host, port, security, username, auth, password_enc, fetch_spam, enabled, apply_filters,
      cleanup_days, backfill_days, local_login, created_at, updated_at, last_ok_at, last_error, last_error_code,
-     last_error_at, last_cleanup_at, last_cleanup_moved, deliver_folder, mirror_deletes, mirror_since, mirror_blocked";
+     last_error_at, last_cleanup_at, last_cleanup_moved, deliver_folder, mirror_deletes, mirror_since, mirror_blocked, trash_folder";
 
 fn row_to_account(row: &rusqlite::Row<'_>) -> rusqlite::Result<FetchAccount> {
     Ok(FetchAccount {
@@ -143,6 +148,7 @@ fn row_to_account(row: &rusqlite::Row<'_>) -> rusqlite::Result<FetchAccount> {
         mirror_deletes: row.get(23)?,
         mirror_since: row.get(24)?,
         mirror_blocked: row.get(25)?,
+        trash_folder: row.get(26)?,
     })
 }
 
@@ -186,7 +192,8 @@ pub fn insert_account(conn: &Connection, f: &AccountFields, password_enc: &[u8],
 /// given. A changed server or login starts the account over (only new mail
 /// from now on), since the folder state belongs to the old one; the ledger
 /// rows of the old one are settled as `stale`, so neither mirroring nor
-/// removing imported mail at the source looks for them on the new one.
+/// removing imported mail at the source looks for them on the new one, and
+/// the trash folder picked on the old one is forgotten.
 /// Turning mirroring on notes the time (deletions for good before it stay at
 /// the source) and settles what is in the Trash here then
 /// ([`settle_trashed_before`]), as does turning its Trash level on.
@@ -226,6 +233,7 @@ pub fn update_account(
     }
     if repointed {
         settle_stale(conn, id, now)?;
+        set_trash_folder(conn, id, None)?;
     }
     if level == mirror::OFF || repointed {
         set_mirror_blocked(conn, id, None)?;
@@ -294,6 +302,13 @@ pub fn set_mirror_blocked(conn: &Connection, account_id: i64, why: Option<&str>)
     conn.execute("UPDATE fetch_accounts SET mirror_blocked = ?2 WHERE id = ?1", params![account_id, why])
         .map(|_| ())
         .map_err(err("mirror status"))
+}
+
+/// Note the folder at the source picked as its trash, or `None`.
+pub fn set_trash_folder(conn: &Connection, account_id: i64, folder: Option<&str>) -> Result<(), String> {
+    conn.execute("UPDATE fetch_accounts SET trash_folder = ?2 WHERE id = ?1", params![account_id, folder])
+        .map(|_| ())
+        .map_err(err("trash folder"))
 }
 
 /// Insert an account whose secret is sealed for its id (known only after the
