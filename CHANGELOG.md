@@ -6,6 +6,8 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+## [0.15.0] – 2026-12-12
+
 ### Added
 
 - **Remove chat messages from your own history** ([#31](https://github.com/henrikekblad/rave/issues/31)). *Select messages* in a message's menu picks several, and *Remove from Rave* takes them out of your own Rave history (timeline, search, saved messages, kept copies) without deleting them for anyone else; private reminder tasks made from them go too, other linked private tasks only if you say so. Up to 500 messages per request; the app sends a larger selection in parts (V135). See [chat](docs/chat.md#remove-messages-from-rave).
@@ -63,6 +65,14 @@ version may change configuration or behaviour. Details of each change are in
 - **Tasks: moving a task to another list keeps its comments**, and a list kept again into one kept earlier (the same list switched off and on) keeps the comments of tasks that list already had and gives tasks whose numbers are taken there new ones.
 - **Task webhooks: no task event is lost when queueing it fails.** The changes are taken only together with the events queued for them, so a busy or full database leaves them for the next try.
 - **Shared boards: an invite accepted in another Matrix app shows as a board within seconds** ([#44](https://github.com/henrikekblad/rave/issues/44)). A board invite accepted in Element or another app while Rave runs could take up to a minute to show under Tasks, as the chat server does not always tell Rave about the join. For five minutes after a board invite arrives from someone you share a chat with, Rave now checks every 5 seconds, then once a minute again; invites from strangers, or a stream of them, do not keep the check fast, and a room that cannot be settled is tried less and less often.
+
+### Known issues
+
+- **Encrypted Messenger chats still don't come through** with the pinned mautrix-meta (v0.2611.0).
+  The bridge release with the fix (expected around 16 December) comes in the next patch release.
+
+Thanks to @Slugger (#61, and the issues behind much of this release) for their contributions, and
+to everyone who opened issues.
 
 ## [0.14.0] – 2026-12-12
 
