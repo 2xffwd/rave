@@ -498,7 +498,9 @@ bridge_ping() { x curl -s -o /dev/null "http://127.0.0.1:$1/_matrix/app/v1/ping"
 check "chat on: the WhatsApp bridge answers" wait_for 90 bridge_ping 29318
 check "chat on: the Signal bridge answers" wait_for 90 bridge_ping 29328
 check "chat on: the homeserver and the bridges on 127.0.0.1 only" bash -c "$(declare -f container_ip not_outside x); AIO='$AIO'; not_outside 8008 && not_outside 29318 && not_outside 29328"
-check "chat on: data in /data/chat" bash -c "cd '$DATA/chat' && [[ -d config/secrets && -s secrets/registration_token && -s secrets/bridges.json && -d matrix && -d bridges/whatsapp && -d bridges/signal ]]"
+# Inside the container: secrets/ and config/secrets are root-only (700), so a
+# test run as an ordinary user (a CI runner) cannot look into them from outside.
+check "chat on: data in /data/chat" docker exec "$AIO" sh -c "cd /data/chat && [ -d config/secrets ] && [ -s secrets/registration_token ] && [ -s secrets/bridges.json ] && [ -d matrix ] && [ -d bridges/whatsapp ] && [ -d bridges/signal ]"
 check "chat on: secrets and Rave's copy root-only" bash -c "[[ \$(docker exec '$AIO' stat -c '%a %u' /data/chat/config/secrets /data/chat/secrets | tr '\n' ' ') == '700 0 700 0 ' ]]"
 check "chat on: a bridge's directory is its own" bash -c "[[ \$(docker exec '$AIO' stat -c '%a %U' /data/chat/bridges/whatsapp) == '700 mautrix-whatsapp' ]]"
 check "chat on: a bridge cannot read Rave's data or another bridge's" bash -c "! docker exec '$AIO' setpriv --reuid=mautrix-whatsapp --regid=mautrix-whatsapp --init-groups ls /data/rave /data/chat/bridges/signal /data/chat/config/secrets >/dev/null 2>&1"

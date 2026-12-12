@@ -176,9 +176,23 @@ jobs:
         run: |
           docker image inspect -f '{{.Size}}' rave-aio:ci | awk '{ printf "rave-aio ${{ matrix.variant }} ${{ matrix.arch }}: %.0f MB\n", $1 / 1e6 }'
 
+      # The test script of this workflow's commit, in the release's checkout
+      # (it reads that release's Dockerfile and rave-aio beside it): a fix to
+      # the test reaches a release built again by hand.
+      - name: Test script from this commit
+        if: steps.has.outputs.build == 'true'
+        uses: actions/checkout@v4
+        with:
+          path: workflow-src
+          sparse-checkout: deploy/aio/test.sh
+          sparse-checkout-cone-mode: false
+
       - name: Test (deploy/aio/test.sh)
         if: steps.has.outputs.build == 'true'
-        run: RAVE_AIO_TEST_IMAGE=rave-aio:ci bash deploy/aio/test.sh
+        run: |
+          cp workflow-src/deploy/aio/test.sh deploy/aio/test.sh
+          rm -rf workflow-src
+          RAVE_AIO_TEST_IMAGE=rave-aio:ci bash deploy/aio/test.sh
 
       # The same build again, from the builder's cache of the one tested.
       - name: Push by digest
