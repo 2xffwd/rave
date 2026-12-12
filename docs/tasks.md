@@ -58,7 +58,10 @@ A task opens in a panel beside the list or board (on a phone, full screen with t
   *Labels*, *Milestone*, *Links*), so a simple task stays simple.
 - **Saved at once.** Each change is saved when it is made, and *Saved* shows briefly; a notice
   offers *Undo* for the title, notes, due date, priority, labels, assignees, milestone, status and
-  archiving (for a picker, one *Undo* for all its picks once it closes). If the task was changed
+  archiving (for a picker, one *Undo* for all its picks once it closes). *Undo* leaves a field
+  alone once someone (or another app) changed it again since, and says so, rather than bring back
+  an old value over theirs. Labels and links are saved as what you added and took away, so a
+  label or link someone else set on the card meanwhile stays. If the task was changed
   elsewhere at the same moment, the panel says so and shows the latest version.
 - **⋯ menu:** *Move to another list…*, *Make subtask of…* (a task of the same list, or none),
   *Copy link* (a link that opens the task in Rave), *Archive* (on a board) and *Delete* (after a
@@ -215,12 +218,16 @@ Every board has them: Rave's own lists, CalDAV and Google lists, and shared boar
   - **Google lists** have no categories: Rave keeps their labels itself.
   - **Milestones and numbers** of lists that are not shared are Rave's own (never written to a
     CalDAV or Google server). A task moved to another list gets a number there and loses its
-    milestone.
+    milestone, and keeps its comments. A list kept into one kept earlier (the same list switched
+    off and on again) gives tasks whose numbers are taken there new ones.
   - **Shared boards:** the labels and milestones are part of the board (managers change them, as
     columns), and each card carries its labels, milestone and number for everyone on it. Numbers
     are given by the Rave that makes the card; two members making a card at the same moment can
-    pick the same number, and then the card made later gets the next free one from its maker's
-    Rave within seconds. Cards made before numbers existed are numbered by their maker's Rave (or,
+    pick the same number, and then the card whose change reached the chat server later gets a new
+    one from its maker's Rave within seconds (by the server's time, not the time a member's app
+    writes into the card). A number far above the board's others (more than 1 000 past them, as a
+    faulty or hostile app might write) is shown but new cards are not numbered above it; once a
+    board's numbers reach the top, new cards take the lowest free number. Cards made before numbers existed are numbered by their maker's Rave (or,
     for cards other apps made, a manager's). Sharing a list takes its labels, milestones and
     numbers along; leaving a board keeps them, the labels becoming the tasks' categories.
 
@@ -356,7 +363,8 @@ The open task has **Comments** at the bottom of its panel, the newest last.
 - **Notifications.** On a shared board you are told when someone else assigns a card to you,
   comments on a card assigned to you or made by you, or @mentions you in a comment: a notice in the
   open Rave and a push to your devices (Settings → Notifications), once per change, never for your
-  own changes or your agents'. *Notify me* in the board's people dialog turns them off for that
+  own changes or your agents', and at most one a minute per member and board (the rest of a burst
+  is not told). *Notify me* in the board's people dialog turns them off for that
   board.
 - **Agents** read comments with `list_task_comments` and add them with `add_task_comment` (see
   [For agents](#for-agents-mcp)).
@@ -366,7 +374,9 @@ The open task has **Comments** at the bottom of its panel, the newest last.
 (`se.sensnology.rave.card`) gets the root's event id as `thread`. Comments are messages with
 `"m.relates_to": {"rel_type": "m.thread", "event_id": "<root>"}`. An agent's comment carries
 `"se.sensnology.rave.via": "agent"`. When two members start a card's thread at the same moment, the
-card names one root and Rave shows the comments of both together.
+card names one root and Rave shows the comments of both together. Rave takes a root notice only
+from a member who may change cards, for a card the board has, and not one sent inside a thread;
+a card keeps the root it names and at most two others.
 
 ## When a list goes away: tasks are kept
 
@@ -474,7 +484,7 @@ board. See [webhooks](webhooks.md#task-events).
 | `POST /api/tasks/lists/{id}/release` | *Archive done as release…*: `{milestone, date?}` (an id or name; a new name makes one) → `{board, archived}` |
 | `PUT /api/tasks/{id}/place` | `column` with `after` or `before` (a card id; neither: the bottom) moves a card; `archived` takes it off the board or back; returns the board |
 | `GET /api/tasks?list_id=&status=open\|completed\|all&due_from=&due_to=&q=&label=&milestone=&number=` | tasks (`q`: words in the title or notes, any case, and `label:`, `milestone:`, `#12`; all lists unless `list_id`; at most 200 hits; `label`, `milestone`, `number`: the same filters without the limit) |
-| `POST /api/tasks`, `PATCH`/`DELETE /api/tasks/{id}` | create (`mail: {folder_id, uid}` to make it from a mail), change only the fields given (`list_id` moves it; `assignees`: Matrix IDs of a shared board's members or `"me"`, `[]`/`null` for no one; `labels`: ids or names, `[]`/`null` for none; `milestone`: an id or name, `null` for none; `links`: `[{type: blocks\|blocked_by\|related, card}]`, all of them, `[]`/`null` for none), delete; tasks have `assignees`, `assigned_to_me`, `number`, `labels` (ids), `milestone` (an id), `links` (`[{type, card, id, title, done}]`, both sides) and `blocked` |
+| `POST /api/tasks`, `PATCH`/`DELETE /api/tasks/{id}` | create (`mail: {folder_id, uid}` to make it from a mail), change only the fields given (`list_id` moves it; `assignees`: Matrix IDs of a shared board's members or `"me"`, `[]`/`null` for no one; `labels`: ids or names, `[]`/`null` for none; `milestone`: an id or name, `null` for none; `links`: `[{type: blocks\|blocked_by\|related, card}]`, all of them, `[]`/`null` for none; or `labels_add`/`labels_remove` and `links_add`/`links_remove` to change them on what the task has then, keeping others' changes made meanwhile), delete; tasks have `assignees`, `assigned_to_me`, `number`, `labels` (ids), `milestone` (an id), `links` (`[{type, card, id, title, done}]`, both sides) and `blocked` |
 | `GET /api/tasks/{id}/mail` | where its mail is now |
 | `POST /api/tasks/boards` | a new shared board: `{name, account?: main\|external, people?: [Matrix IDs], columns_from?: list id}` → `{list}` |
 | `POST /api/tasks/lists/{id}/share` | share a list as a board: `{name?, account?, people?, include_done?}` → `{list, copied}` (`copied`: a CalDAV or Google list, copied); `list.shared.sharing: {sent, total}` while its cards go out; 422 `BOARD_TOO_MANY` or `BOARD_TOO_LONG` past the limits |
