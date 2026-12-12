@@ -85,7 +85,7 @@ agents, so your password is never sent to another server.
 | `calendar.read` | Read calendar | `list_events`, `find_free_time` |
 | `calendar.write` | Change calendar | `create_event`, `update_event`, `delete_event`, `respond_to_invitation` |
 | `tasks.read` | Read tasks | `list_tasks` |
-| `tasks.write` | Change tasks | `create_task`, `complete_task`, `update_task`, `claim_task`, `delete_task`, `set_board_columns` |
+| `tasks.write` | Change tasks | `create_task`, `complete_task`, `update_task`, `claim_task`, `delete_task`, `set_board_columns`, `set_board_labels`, `set_board_milestones` |
 | `contacts.read` | Read contacts | `search_contacts`, `get_contact` |
 | `contacts.write` | Change contacts | `create_contact`, `update_contact`, `delete_contact` |
 | `settings.read` | Read settings | `get_vacation`, `list_filters`, `list_tags` |
@@ -205,6 +205,11 @@ UID.
   iCalendar status a card there gets (`null`: a column of its own, the task stays open). Its tasks
   have their `column` and `position` in it (1 is the top), or `archived: true` for a card taken
   off the board. A done task on a board without a *Done* or *Cancelled* column has no column.
+  Every task has its card `number` (#12), and its `labels` and `milestone` by name; a list with
+  [labels or milestones](tasks.md#labels-milestones-and-numbers) has them (`labels`: id, name,
+  colour; `milestones`: id, name, date, `open` or `released`). `label`, `milestone` (a name or id;
+  `none`; `open` for any open milestone) and `number` filter the tasks: the cards of a release are
+  `milestone: "0.14"` with `status: "all"`.
 - **`create_task`**: a task in a list (default: Rave's own default list), optionally made from a
   message (`folder`, `uid`; needs `mail.read` too): its subject is the title unless one is given,
   and the task links back to the mail. Due as a date, or a local time in `time_zone`. `column`
@@ -223,7 +228,11 @@ UID.
   written. Moves work on [shared boards](tasks.md#shared-boards) too, with the same scopes.
   `assignees` sets who the task is assigned to: Matrix IDs of a shared board's members, or `"me"`
   (the user, the only choice on a list that is not shared); `[]` or `null` for no one.
-  `list_tasks` shows `assignees` and `assigned_to_me` on every task.
+  `list_tasks` shows `assignees` and `assigned_to_me` on every task. `labels` sets all of a
+  task's labels (names or ids of its board's labels; `[]` or `null`: none) and `milestone` its
+  milestone (a name or id; `null`: none); `create_task` takes them too. On Rave's own and CalDAV
+  lists labels are the task's categories, so other apps see them; Google lists' labels and every
+  milestone are kept in Rave (on a shared board, in its room).
 - **`claim_task`**: takes a task for the token's user before working on it, without taking it
   from someone else: assigned to them only if it is unassigned (or theirs already, `already_yours`),
   else nothing changes and the answer is `taken` with the Matrix IDs that have it. Claims on one
@@ -244,6 +253,13 @@ UID.
   new, one left out is removed (its cards go to their status's column; the tasks do not change).
   Each column's `status` (`NEEDS-ACTION`, `IN-PROCESS`, `COMPLETED`, `CANCELLED`, at most one
   column each) or none, then with a name. On a shared board only its managers can.
+- **`set_board_labels`**, **`set_board_milestones`**: set a board's labels (name and a colour
+  of `gray`, `blue`, `red`, `green`, `yellow`, `purple`, `pink`, `orange`, `teal`) or its
+  milestones (name, `date` `YYYY-MM-DD`, `released`) as *Labels & milestones* does: all of them;
+  one given by its id is kept, one without is new, one left out is removed from the board and its
+  cards. At most 50 of each, names up to 60 characters and different from each other. On a shared
+  board only its managers can. Label and milestone names are written by the board's members:
+  answers carry them inside the untrusted block, never in the summary.
 
 - **`search_contacts`**: your contacts (Rave's own and those of connected address books) by
   name, any email address, company, postal address or phone number, also contacts with only a
