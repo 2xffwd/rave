@@ -168,6 +168,7 @@ describe("shared boards", () => {
     await waitFor(() => expect(mark.getAttribute("title")).toBe("Moved from Done · 2 new comments, by Bo"));
     const todo = screen.getAllByTestId("board-column").find((c) => c.dataset.column === "todo")!;
     expect(within(todo).getByTestId("column-changed").textContent).toBe("1");
+    expect(screen.getByTestId("list-changed").textContent).toBe("1");
     cardChange = null;
     fireEvent.click(screen.getByTestId("board-mark-seen"));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith("/tasks/lists/9/seen", {}));

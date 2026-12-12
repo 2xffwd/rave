@@ -324,6 +324,16 @@ function ListsNav({
                       <SharedMark list={l} />
                       {l.detached && <KeptBadge />}
                       {!l.can_write && <ReadOnlyMark />}
+                      {(l.shared?.changed ?? 0) > 0 && (
+                        <span
+                          className="rounded-full bg-primary px-1.5 py-0.5 text-[11px] font-medium text-primary-foreground"
+                          title={t("changes.count", { count: l.shared!.changed! })}
+                          aria-label={t("changes.count", { count: l.shared!.changed! })}
+                          data-testid="list-changed"
+                        >
+                          {l.shared!.changed}
+                        </span>
+                      )}
                       {l.open > 0 && <span className="text-xs text-muted-foreground">{l.open}</span>}
                     </button>
                   </li>
