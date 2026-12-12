@@ -1440,6 +1440,51 @@ async fn an_agent_sets_a_boards_columns_as_edit_columns_does() {
 }
 
 #[tokio::test]
+async fn agents_see_filter_and_set_labels_milestones_and_numbers() {
+    let e = env(Setup { scopes: "tasks.read tasks.write", ..Setup::default() }).await;
+    let (err, text) = tool(&e, "create_task", json!({ "title": "Fix login" })).await;
+    assert!(!err, "{text}");
+    let made = data_of(&text);
+    let (id, list) = (made["id"].as_str().unwrap().to_string(), made["list_id"].as_i64().unwrap());
+    assert_eq!(made["number"], 1);
+    let (err, text) = tool(&e, "set_board_labels", json!({ "list_id": list, "labels": [{ "name": "Bug", "color": "red" }, { "name": "Docs" }] })).await;
+    assert!(!err, "{text}");
+    assert_eq!(data_of(&text)["labels"][1], json!({ "id": data_of(&text)["labels"][1]["id"], "name": "Docs", "color": "gray" }));
+    let (err, text) = tool(&e, "set_board_labels", json!({ "list_id": list, "labels": [{ "name": "X", "color": "#ff0000" }] })).await;
+    assert!(err, "{text}");
+    let (err, text) = tool(&e, "set_board_milestones", json!({ "list_id": list, "milestones": [{ "name": "0.14", "date": "2026-12-12", "released": true }, { "name": "0.15" }] })).await;
+    assert!(!err, "{text}");
+    assert_eq!(data_of(&text)["milestones"][0]["state"], "released");
+
+    let (err, text) = tool(&e, "update_task", json!({ "task_id": id, "labels": ["bug"], "milestone": "0.14" })).await;
+    assert!(!err, "{text}");
+    let row = data_of(&text);
+    assert_eq!((row["labels"].clone(), row["milestone"].clone(), row["number"].clone()), (json!(["Bug"]), json!("0.14"), json!(1)));
+    assert!(raw_task(&e, &id).contains("CATEGORIES:Bug"), "a label of Rave's own list is the task's category");
+    assert!(!text[..text.find("<<<").unwrap()].contains("Bug"), "names only inside the untrusted block: {text}");
+    let (err, text) = tool(&e, "create_task", json!({ "title": "Write guide", "labels": ["Docs"], "milestone": "0.15" })).await;
+    assert!(!err, "{text}");
+    assert_eq!((data_of(&text)["number"].clone(), data_of(&text)["labels"].clone()), (json!(2), json!(["Docs"])));
+    let (err, text) = tool(&e, "update_task", json!({ "task_id": id, "labels": ["Nope"] })).await;
+    assert!(err, "{text}");
+
+    let titles = |text: &str| data_of(text)["tasks"].as_array().unwrap().iter().map(|t| t["title"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+    let (_, text) = tool(&e, "list_tasks", json!({ "milestone": "0.14", "status": "all" })).await;
+    assert_eq!(titles(&text), ["Fix login"]);
+    let d = data_of(&text);
+    assert_eq!((d["lists"][0]["labels"].as_array().unwrap().len(), d["lists"][0]["milestones"].as_array().unwrap().len()), (2, 2));
+    let (_, text) = tool(&e, "list_tasks", json!({ "milestone": "open" })).await;
+    assert_eq!(titles(&text), ["Write guide"]);
+    let (_, text) = tool(&e, "list_tasks", json!({ "label": "DOCS" })).await;
+    assert_eq!(titles(&text), ["Write guide"]);
+    let (_, text) = tool(&e, "list_tasks", json!({ "number": 1 })).await;
+    assert_eq!(titles(&text), ["Fix login"]);
+    let (err, text) = tool(&e, "update_task", json!({ "task_id": id, "labels": null, "milestone": null })).await;
+    assert!(!err, "{text}");
+    assert!(data_of(&text).get("labels").is_none() && data_of(&text).get("milestone").is_none(), "{text}");
+}
+
+#[tokio::test]
 async fn board_columns_are_listed_and_cards_moved_as_the_web_does() {
     let e = env(Setup { scopes: "tasks.read tasks.write", ..Setup::default() }).await;
     let mut ids = Vec::new();
@@ -1688,6 +1733,8 @@ const NEW_TOOLS: &[(&str, &str)] = &[
     ("delete_event", "calendar.write"),
     ("delete_task", "tasks.write"),
     ("set_board_columns", "tasks.write"),
+    ("set_board_labels", "tasks.write"),
+    ("set_board_milestones", "tasks.write"),
     ("claim_task", "tasks.write"),
     ("get_vacation", "settings.read"),
     ("list_filters", "settings.read"),
