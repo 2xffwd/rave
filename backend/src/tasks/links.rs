@@ -256,6 +256,14 @@ pub struct LinkInput {
     pub card: i64,
 }
 
+/// A task's links as the user (or an agent) sets them: all of them, or some
+/// added and some taken away, so links someone else made meanwhile stay.
+#[derive(Debug, Clone, PartialEq)]
+pub enum LinksWant {
+    All(Vec<LinkInput>),
+    Change { add: Vec<LinkInput>, remove: Vec<LinkInput> },
+}
+
 /// What setting a task's links to `want` stores: the tasks whose stored
 /// links change, with all their links. `by_uid`: the list names tasks by
 /// UID (Rave's own and CalDAV lists), else by number. Removing a link takes
@@ -313,8 +321,8 @@ fn internal(e: String) -> TaskError {
 /// written to whichever tasks store them, on a shared board as card changes
 /// (no notice: an edit), on Rave's own and CalDAV lists as RELATED-TO (on
 /// the server), on Google lists in Rave.
-pub async fn set(b: &Backends<'_>, pool: &db::pool::DbPoolManager, user: &str, id: &str, want: &[LinkInput]) -> Result<TaskView, TaskError> {
-    let (tid, want) = (id.to_string(), want.to_vec());
+pub async fn set(b: &Backends<'_>, pool: &db::pool::DbPoolManager, user: &str, id: &str, want: &LinksWant) -> Result<TaskView, TaskError> {
+    let (tid, want) = (id.to_string(), want.clone());
     let found = db::pool::with_user_db(pool, user, move |c| {
         let Some(s) = store::stored(c, &tid)? else { return Ok(None) };
         let g = Graph::load(c, s.list_id)?;
@@ -330,7 +338,7 @@ pub async fn set(b: &Backends<'_>, pool: &db::pool::DbPoolManager, user: &str, i
     match s.kind.as_str() {
         "matrix" => {
             let (tid, want) = (s.id.clone(), want.clone());
-            db::pool::with_user_db(pool, user, move |c| set_on_board(c, &tid, &want)).await.map_err(internal)??;
+            db::pool::with_user_db(pool, user, move |c| change_on_board(c, &tid, &want)).await.map_err(internal)??;
             super::shared::wake(user);
         }
         "local" | "caldav" => {
@@ -358,18 +366,46 @@ pub async fn set(b: &Backends<'_>, pool: &db::pool::DbPoolManager, user: &str, i
     super::view(pool, user, s.id.clone()).await
 }
 
+/// One link asked for, checked: a type, and a card of the list that is not
+/// the task itself.
+fn pick(g: &Graph, me: &str, w: &LinkInput) -> Result<(&'static str, String), TaskError> {
+    let k = known(w.kind.trim()).ok_or_else(|| TaskError::Invalid(format!("Not a link type: use {}", TYPES.join(", "))))?;
+    let other = g.by_number.get(&w.card).ok_or_else(|| TaskError::Invalid(format!("No card #{} on this board", w.card)))?;
+    if other == me {
+        return Err(TaskError::Invalid("A card cannot be linked to itself".into()));
+    }
+    Ok((k, other.clone()))
+}
+
 /// What setting task `me`'s links to `want` changes, checked: the types,
-/// cards of the list (not itself), at most [`MAX_CARD_LINKS`].
-fn changes_for(g: &Graph, me: &str, kind: &str, want: &[LinkInput]) -> Result<HashMap<String, Vec<Stored>>, TaskError> {
+/// cards of the list (not itself), at most [`MAX_CARD_LINKS`]. A change
+/// goes on the task's links as the list has them now.
+fn changes_for(g: &Graph, me: &str, kind: &str, want: &LinksWant) -> Result<HashMap<String, Vec<Stored>>, TaskError> {
     let mut picked: Vec<(&'static str, String)> = Vec::new();
-    for w in want {
-        let k = known(w.kind.trim()).ok_or_else(|| TaskError::Invalid(format!("Not a link type: use {}", TYPES.join(", "))))?;
-        let other = g.by_number.get(&w.card).ok_or_else(|| TaskError::Invalid(format!("No card #{} on this board", w.card)))?;
-        if other == me {
-            return Err(TaskError::Invalid("A card cannot be linked to itself".into()));
+    let put = |p: (&'static str, String), picked: &mut Vec<(&'static str, String)>| {
+        if !picked.contains(&p) {
+            picked.push(p);
         }
-        if !picked.iter().any(|(x, o)| *x == k && o == other) {
-            picked.push((k, other.clone()));
+    };
+    match want {
+        LinksWant::All(all) => {
+            for w in all {
+                put(pick(g, me, w)?, &mut picked);
+            }
+        }
+        LinksWant::Change { add, remove } => {
+            for e in g.edges().get(me).into_iter().flatten() {
+                put((e.kind, e.other.clone()), &mut picked);
+            }
+            // A link taken away that is no longer there (or names no card): nothing to take.
+            for w in remove {
+                if let (Some(k), Some(other)) = (known(w.kind.trim()), g.by_number.get(&w.card)) {
+                    picked.retain(|(x, o)| !(*x == k && o == other));
+                }
+            }
+            for w in add {
+                put(pick(g, me, w)?, &mut picked);
+            }
         }
     }
     if picked.len() > MAX_CARD_LINKS {
@@ -382,8 +418,14 @@ fn changes_for(g: &Graph, me: &str, kind: &str, want: &[LinkInput]) -> Result<Ha
     Ok(changes)
 }
 
-/// Set a shared card's links (as [`set`] does), in the user's database.
+/// Set a shared card's links (all of them, as [`set`] does), in the user's database.
+#[cfg(test)]
 pub fn set_on_board(conn: &Connection, task_id: &str, want: &[LinkInput]) -> Result<Result<(), TaskError>, String> {
+    change_on_board(conn, task_id, &LinksWant::All(want.to_vec()))
+}
+
+/// Set or change a shared card's links on the board as the user's database has it now.
+pub fn change_on_board(conn: &Connection, task_id: &str, want: &LinksWant) -> Result<Result<(), TaskError>, String> {
     let Some(s) = store::stored(conn, task_id)? else { return Ok(Err(TaskError::NotFound)) };
     let g = Graph::load(conn, s.list_id)?;
     match changes_for(&g, &s.id, &s.kind, want) {

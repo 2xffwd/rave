@@ -4408,6 +4408,7 @@
       "narrow": "{count, plural, one {# más: escribe para acotar la lista} other {# más: escribe para acotar la lista}}",
       "saved": "Guardado",
       "undo": "Deshacer",
+      "undoStale": "No se ha deshecho: se ha vuelto a cambiar desde entonces.",
       "open": "Abierta",
       "status": "Estado",
       "statusIs": "Estado: {status}. Cambiar",

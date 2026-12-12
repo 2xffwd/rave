@@ -24,7 +24,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DateTimeField } from "@/components/calendar/DateTimeField";
 import { confirmDialog } from "@/components/shared/ConfirmDialog";
-import { rememberTaskList, useArchiveCard, useBoard, useCreateTask, useDeleteTask, useMoveCard, useUpdateTask } from "@/hooks/useTasks";
+import { rememberTaskList, useArchiveCard, useBoard, useCreateTask, useDeleteTask, useMoveCard, useUpdateTask, stillAsSaved } from "@/hooks/useTasks";
 import { useTranslations } from "@/lib/i18n";
 import { isTypingTarget } from "@/lib/shortcuts/engine";
 import { cn } from "@/lib/utils";
@@ -200,13 +200,26 @@ export function TaskDetail({
   }, []);
 
   const id = task.id;
+  // The card as it is when Undo is clicked (someone may have changed it since).
+  const latest = useRef({ task, board });
+  useEffect(() => {
+    latest.current = { task, board };
+  });
   const offerUndo = useCallback(
-    (undo: TaskPatch | (() => void)) => {
+    (undo: TaskPatch | (() => void), saved?: TaskPatch) => {
       toast(tp("saved"), {
         id: `task-undo-${id}`,
         action: {
           label: tp("undo"),
-          onClick: () => (typeof undo === "function" ? undo() : update.mutate({ id, patch: undo }, { onSuccess: flashSaved })),
+          onClick: () => {
+            // Changed again since (by someone else): undoing would put back an old value.
+            if (saved && !stillAsSaved(latest.current.task, saved)) {
+              toast(tp("undoStale"));
+              return;
+            }
+            if (typeof undo === "function") undo();
+            else update.mutate({ id, patch: undo }, { onSuccess: flashSaved });
+          },
         },
       });
     },
@@ -220,7 +233,7 @@ export function TaskDetail({
         {
           onSuccess: () => {
             flashSaved();
-            if (undo) offerUndo(undo);
+            if (undo) offerUndo(undo, patch);
           },
         },
       );
@@ -244,7 +257,15 @@ export function TaskDetail({
       {
         onSuccess: (next) => {
           flashSaved();
-          offerUndo(() => move.mutate({ id, column: from, ...spotAt(cardsByColumn(next).get(from) ?? [], id, 0) }, { onSuccess: flashSaved }));
+          offerUndo(() => {
+            // Moved again since: it stays where it is now.
+            const now = latest.current.board?.cards.find((c) => c.id === id);
+            if (now && now.column !== to.id) {
+              toast(tp("undoStale"));
+              return;
+            }
+            move.mutate({ id, column: from, ...spotAt(cardsByColumn(latest.current.board ?? next).get(from) ?? [], id, 0) }, { onSuccess: flashSaved });
+          });
         },
       },
     );

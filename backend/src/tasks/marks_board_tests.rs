@@ -354,3 +354,26 @@ fn numbers_at_the_top_go_on_from_the_lowest_free_one() {
     assert_eq!(anna.card("Evil").task.number, Some(MAX_NUMBER));
     assert_eq!(queued(&anna), 0);
 }
+
+#[test]
+fn a_change_of_labels_keeps_labels_set_meanwhile() {
+    let (mut room, anna, bo) = board_of_two();
+    let labels = with_labels(None, &[LabelInput { id: None, name: "Bug".into(), color: None }, LabelInput { id: None, name: "UI".into(), color: None }, LabelInput { id: None, name: "Docs".into(), color: None }]).unwrap();
+    save(&anna.conn, "u", anna.list, &labels, "labels").unwrap().unwrap();
+    create_card(&anna.conn, anna.list, &title("Fix login"), None).unwrap().unwrap();
+    settle(&mut room, &[&anna, &bo]);
+    let defs = anna.board().marks;
+    let id = |n: &str| defs.labels.iter().find(|l| l.name == n).unwrap().id.clone();
+    // Bo labels it Bug; Anna, from a view without that, adds UI.
+    set_card(&bo.conn, &bo.card("Fix login").task.id, Some(&[id("Bug")]), None).unwrap().unwrap();
+    settle(&mut room, &[&anna, &bo]);
+    let anna_id = anna.card("Fix login").task.id;
+    set_card_ids(&anna.conn, &anna_id, Some(&LabelIds::Change { add: vec![id("UI")], remove: vec![id("Docs")] }), None).unwrap().unwrap();
+    settle(&mut room, &[&anna, &bo]);
+    assert_eq!(bo.card("Fix login").task.labels, [id("Bug"), id("UI")]);
+    // Taking one away leaves the rest.
+    set_card_ids(&anna.conn, &anna_id, Some(&LabelIds::Change { add: vec![], remove: vec![id("Bug")] }), None).unwrap().unwrap();
+    settle(&mut room, &[&anna, &bo]);
+    assert_eq!(bo.card("Fix login").task.labels, [id("UI")]);
+    assert_eq!(LabelIds::All(vec!["x".into()]).apply(&["y".to_string()]), ["x"]);
+}

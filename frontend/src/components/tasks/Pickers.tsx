@@ -24,8 +24,12 @@ export type PropertyKey = "assignees" | "labels" | "milestone" | "due" | "priori
  */
 export interface CardSave {
   save: (patch: TaskPatch, undo?: TaskPatch) => void;
-  /** A change to send back, or what undoes it (a move back to the card's column). */
-  offerUndo: (undo: TaskPatch | (() => void)) => void;
+  /**
+   * A change to send back, or what undoes it (a move back to the card's
+   * column). `saved`: what the user changed; Undo does nothing (and says so)
+   * once the card no longer shows it.
+   */
+  offerUndo: (undo: TaskPatch | (() => void), saved?: TaskPatch) => void;
 }
 
 const CardSaveContext = createContext<CardSave | null>(null);
@@ -39,14 +43,22 @@ export function useCardSave(): CardSave {
 
 /**
  * While a picker is open: what the property was when it opened. When it
- * closes having changed, Undo is offered once for all its picks.
+ * closes having changed, Undo is offered once for all its picks (`undo`
+ * from the value before and after; `saved`: the change as the user made it,
+ * so Undo is skipped once the card no longer shows it).
  */
-export function useUndoWhenClosed<T>(open: boolean, current: T, same: (a: T, b: T) => boolean, undo: (before: T) => TaskPatch): void {
+export function useUndoWhenClosed<T>(
+  open: boolean,
+  current: T,
+  same: (a: T, b: T) => boolean,
+  undo: (before: T, after: T) => TaskPatch,
+  saved?: (before: T, after: T) => TaskPatch,
+): void {
   const { offerUndo } = useCardSave();
-  const latest = useRef({ current, same, undo, offerUndo });
+  const latest = useRef({ current, same, undo, saved, offerUndo });
   const before = useRef<{ value: T } | null>(null);
   useEffect(() => {
-    latest.current = { current, same, undo, offerUndo };
+    latest.current = { current, same, undo, saved, offerUndo };
   });
   useEffect(() => {
     const l = latest.current;
@@ -55,9 +67,14 @@ export function useUndoWhenClosed<T>(open: boolean, current: T, same: (a: T, b: 
     } else if (before.current) {
       const was = before.current.value;
       before.current = null;
-      if (!l.same(was, l.current)) l.offerUndo(l.undo(was));
+      if (!l.same(was, l.current)) l.offerUndo(l.undo(was, l.current), l.saved?.(was, l.current));
     }
   }, [open]);
+}
+
+/** The ids in `a` that are not in `b`. */
+export function idsMissing(a: readonly string[], b: readonly string[]): string[] {
+  return a.filter((x) => !b.includes(x));
 }
 
 /** Two lists of ids with the same members. */

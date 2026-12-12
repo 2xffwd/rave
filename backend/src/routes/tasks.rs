@@ -412,23 +412,45 @@ pub struct TaskBody {
     /// Its links to other cards of its list (all of them); `[]` or `null`: none.
     #[serde(default, deserialize_with = "double_option")]
     pub links: Option<Option<Vec<crate::tasks::links::LinkInput>>>,
+    /// Links to add and to take away, on its links as they are then (others'
+    /// changes made meanwhile stay); not with `links`.
+    #[serde(default)]
+    pub links_add: Option<Vec<crate::tasks::links::LinkInput>>,
+    #[serde(default)]
+    pub links_remove: Option<Vec<crate::tasks::links::LinkInput>>,
+    /// Labels (ids or names) to add and to take away, as for links; not with `labels`.
+    #[serde(default)]
+    pub labels_add: Option<Vec<String>>,
+    #[serde(default)]
+    pub labels_remove: Option<Vec<String>>,
 }
 
-/// Set the links a body asks for (`crate::tasks::links`).
+/// Set the links a body asks for (`crate::tasks::links`): all of them, or a change.
 async fn set_links(pool: &db::pool::DbPoolManager, session: &SessionState, id: &str, b: &TaskBody) -> Result<Option<store::TaskView>, AppError> {
-    let Some(want) = &b.links else { return Ok(None) };
-    let want = want.clone().unwrap_or_default();
+    use crate::tasks::links::LinksWant;
+    let want = match (&b.links, &b.links_add, &b.links_remove) {
+        (None, None, None) => return Ok(None),
+        (Some(all), None, None) => LinksWant::All(all.clone().unwrap_or_default()),
+        (None, add, remove) => LinksWant::Change { add: add.clone().unwrap_or_default(), remove: remove.clone().unwrap_or_default() },
+        _ => return Err(AppError::BadRequest("links goes without links_add and links_remove".to_string())),
+    };
     crate::tasks::links::set(&tasks::Backends::global(), pool, &session.user_hash, id, &want).await.map(Some).map_err(task_error)
 }
 
 /// Set the labels and milestone a body asks for (`crate::tasks::marks`).
 async fn set_marks(pool: &db::pool::DbPoolManager, session: &SessionState, id: &str, b: &TaskBody) -> Result<Option<store::TaskView>, AppError> {
-    if b.labels.is_none() && b.milestone.is_none() {
+    use crate::tasks::marks::LabelsWant;
+    let labels = match (&b.labels, &b.labels_add, &b.labels_remove) {
+        (None, None, None) => None,
+        (Some(all), None, None) => Some(LabelsWant::All(all.clone().unwrap_or_default())),
+        (None, add, remove) => Some(LabelsWant::Change { add: add.clone().unwrap_or_default(), remove: remove.clone().unwrap_or_default() }),
+        _ => return Err(AppError::BadRequest("labels goes without labels_add and labels_remove".to_string())),
+    };
+    if labels.is_none() && b.milestone.is_none() {
         return Ok(None);
     }
-    let labels = b.labels.as_ref().map(|l| l.clone().unwrap_or_default());
     let milestone = b.milestone.as_ref().map(|m| m.as_deref());
-    crate::tasks::marks::set(&tasks::Backends::global(), pool, &session.user_hash, id, labels.as_deref(), milestone).await.map(Some).map_err(task_error)
+    crate::tasks::marks::set_with(&tasks::Backends::global(), pool, &session.user_hash, id, labels, milestone).await.map(Some).map_err(task_error)
 }
 
 /// The patch a body asks for (the parent by its Rave id, the mail by its

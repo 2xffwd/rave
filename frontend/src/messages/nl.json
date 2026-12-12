@@ -4408,6 +4408,7 @@
       "narrow": "{count, plural, one {Nog #: typ om de lijst te beperken} other {Nog #: typ om de lijst te beperken}}",
       "saved": "Opgeslagen",
       "undo": "Ongedaan maken",
+      "undoStale": "Niet ongedaan gemaakt: het is sindsdien opnieuw gewijzigd.",
       "open": "Open",
       "status": "Status",
       "statusIs": "Status: {status}. Wijzigen",

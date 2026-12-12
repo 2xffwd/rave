@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithIntl } from "@/test/intl";
 import { answerConfirm } from "@/test/confirm";
 import { useUiStore } from "@/stores/useUiStore";
-import type { Board, BoardCard, BoardMembers, Task, TaskList, TaskListShared } from "@/types/task";
+import type { Board, BoardCard, BoardMembers, Task, TaskList, TaskListShared, TaskPatch } from "@/types/task";
+import { patchedTask } from "@/hooks/useTasks";
 import { TasksPanel } from "../TasksPanel";
 import { githubLink } from "../TaskDetail";
 
@@ -88,6 +89,7 @@ let lists: TaskList[];
 let members: BoardMembers | null;
 /** What the server was sent for each task (patches are kept, so a reload shows them). */
 let kept: Record<string, Partial<Task>>;
+let client: QueryClient;
 
 function withKept(c: BoardCard): BoardCard {
   return { ...c, ...kept[c.id] } as BoardCard;
@@ -106,8 +108,14 @@ function setup(b: Board = board(), ls: TaskList[] = [list(), other]) {
     if (/^\/tasks\/[^/]+\/comments$/.test(path) && b.kind !== "matrix") return Promise.resolve({ shared: false, room: null, account: null, thread: null, comments: [] });
     return Promise.reject(new Error(`unexpected ${path}`));
   });
-  api.patch.mockImplementation((path: string, body: Partial<Task>) => {
-    kept[id(path)] = { ...kept[id(path)], ...body };
+  api.patch.mockImplementation((path: string, body: TaskPatch) => {
+    const { labels_add, labels_remove, links_add, links_remove, ...plain } = body;
+    kept[id(path)] = { ...kept[id(path)], ...(plain as Partial<Task>) };
+    // A change of labels goes on the labels as the server has them.
+    if (labels_add || labels_remove || links_add || links_remove) {
+      const now = withKept(server.cards.find((c) => c.id === id(path))!);
+      kept[id(path)].labels = patchedTask(now, { labels_add, labels_remove }).labels;
+    }
     return Promise.resolve(withKept(server.cards.find((c) => c.id === id(path))!));
   });
   api.put.mockImplementation((path: string, body: { column?: string; labels?: { id?: string; name: string; color: string }[] }) => {
@@ -122,7 +130,7 @@ function setup(b: Board = board(), ls: TaskList[] = [list(), other]) {
     return Promise.resolve(server);
   });
   api.del.mockResolvedValue({});
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return renderWithIntl(
     <QueryClientProvider client={client}>
       <TasksPanel />
@@ -276,7 +284,8 @@ describe("the task panel", () => {
     fireEvent.change(search, { target: { value: "do" } });
     expect(within(picker).getAllByRole("option").map((o) => o.textContent)).toEqual(["Docs", "Create label “do”"]);
     fireEvent.click(within(picker).getByRole("option", { name: "Docs" }));
-    await waitFor(() => expect(api.patch).toHaveBeenCalledWith("/tasks/a", { labels: ["bug", "docs"] }));
+    // A change, not the whole list: a label someone else set meanwhile stays.
+    await waitFor(() => expect(api.patch).toHaveBeenCalledWith("/tasks/a", { labels_add: ["docs"] }));
 
     fireEvent.change(search, { target: { value: "UX" } });
     fireEvent.click(within(picker).getByTestId("picker-create"));
@@ -289,7 +298,65 @@ describe("the task panel", () => {
         ],
       }),
     );
-    await waitFor(() => expect(api.patch).toHaveBeenLastCalledWith("/tasks/a", { labels: ["bug", "docs", "new2"] }));
+    await waitFor(() => expect(api.patch).toHaveBeenLastCalledWith("/tasks/a", { labels_add: ["new2"] }));
+  });
+
+  it("does not undo a change someone made again since", async () => {
+    setup();
+    const detail = await open("b");
+    fireEvent.click(within(detail).getByTestId("task-title"));
+    const field = within(detail).getByLabelText("Title");
+    fireEvent.change(field, { target: { value: "Write the guide" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    await waitFor(() => expect(within(detail).getByTestId("task-title").textContent).toBe("Write the guide"));
+    // Another member renames it meanwhile: Undo would bring back the old title over theirs.
+    kept.b = { ...kept.b, title: "Write the user guide" };
+    await act(() => client.invalidateQueries());
+    await waitFor(() => expect(within(detail).getByTestId("task-title").textContent).toBe("Write the user guide"));
+    const calls = api.patch.mock.calls.length;
+    undoLast();
+    expect(toast).toHaveBeenLastCalledWith("Not undone: it was changed again since.");
+    expect(api.patch.mock.calls.length).toBe(calls);
+
+    // A move: undone while the card is where the user put it, not once it moved on.
+    const status = within(detail).getByTestId("task-status");
+    fireEvent.click(status);
+    fireEvent.click(within(await screen.findByRole("menu", { name: "Status" })).getByRole("menuitemradio", { name: "In progress" }));
+    await waitFor(() => expect(within(detail).getByTestId("task-status").textContent).toContain("In progress"));
+    kept.b = { ...kept.b, column: "done" } as Partial<Task>;
+    await act(() => client.invalidateQueries());
+    await waitFor(() => expect(within(detail).getByTestId("task-status").textContent).toContain("Done"));
+    const puts = api.put.mock.calls.length;
+    undoLast();
+    expect(toast).toHaveBeenLastCalledWith("Not undone: it was changed again since.");
+    expect(api.put.mock.calls.length).toBe(puts);
+  });
+
+  it("undoes labels as a change, and not once they changed again", async () => {
+    setup();
+    const detail = await open("a");
+    fireEvent.click(await within(detail).findByTestId("task-labels"));
+    const picker = await screen.findByTestId("task-marks");
+    fireEvent.click(within(picker).getByRole("option", { name: "Docs" }));
+    await waitFor(() => expect(api.patch).toHaveBeenCalledWith("/tasks/a", { labels_add: ["docs"] }));
+    fireEvent.keyDown(within(picker).getByRole("combobox"), { key: "Escape" });
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Saved", expect.anything()));
+    undoLast();
+    await waitFor(() => expect(api.patch).toHaveBeenLastCalledWith("/tasks/a", { labels_add: [], labels_remove: ["docs"] }));
+
+    // Added again, then taken off by someone else: nothing to undo.
+    fireEvent.click(within(detail).getByTestId("task-labels"));
+    const again = await screen.findByTestId("task-marks");
+    fireEvent.click(within(again).getByRole("option", { name: "Docs" }));
+    await waitFor(() => expect(api.patch).toHaveBeenLastCalledWith("/tasks/a", { labels_add: ["docs"] }));
+    fireEvent.keyDown(within(again).getByRole("combobox"), { key: "Escape" });
+    kept.a = { ...kept.a, labels: ["bug"] };
+    await act(() => client.invalidateQueries());
+    await waitFor(() => expect(within(detail).getAllByTestId("task-label").map((l) => l.textContent)).toEqual(["Bug"]));
+    const calls = api.patch.mock.calls.length;
+    undoLast();
+    expect(toast).toHaveBeenLastCalledWith("Not undone: it was changed again since.");
+    expect(api.patch.mock.calls.length).toBe(calls);
   });
 
   it("moves the card to another list and makes it a subtask from the ⋯ menu", async () => {

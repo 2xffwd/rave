@@ -4408,6 +4408,7 @@
       "narrow": "{count, plural, one {# more: type to narrow the list} other {# more: type to narrow the list}}",
       "saved": "Saved",
       "undo": "Undo",
+      "undoStale": "Not undone: it was changed again since.",
       "open": "Open",
       "status": "Status",
       "statusIs": "Status: {status}. Change",

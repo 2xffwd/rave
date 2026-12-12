@@ -4408,6 +4408,7 @@
       "narrow": "{count, plural, one {# mere: skriv for at indsnævre listen} other {# mere: skriv for at indsnævre listen}}",
       "saved": "Gemt",
       "undo": "Fortryd",
+      "undoStale": "Ikke fortrudt: det er ændret igen siden.",
       "open": "Åben",
       "status": "Status",
       "statusIs": "Status: {status}. Skift",

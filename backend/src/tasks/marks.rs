@@ -738,9 +738,49 @@ fn internal(e: String) -> TaskError {
     TaskError::Internal(e)
 }
 
+/// A task's labels as the user (or an agent) sets them: all of them, or
+/// some added and some taken away (by id or name), so labels someone else
+/// set meanwhile stay.
+#[derive(Debug, Clone, PartialEq)]
+pub enum LabelsWant {
+    All(Vec<String>),
+    Change { add: Vec<String>, remove: Vec<String> },
+}
+
+/// [`LabelsWant`] by label ids (checked).
+#[derive(Debug, Clone, PartialEq)]
+pub enum LabelIds {
+    All(Vec<String>),
+    Change { add: Vec<String>, remove: Vec<String> },
+}
+
+impl LabelIds {
+    /// The labels a task with `current` has after the change.
+    pub fn apply(&self, current: &[String]) -> Vec<String> {
+        match self {
+            LabelIds::All(ids) => ids.clone(),
+            LabelIds::Change { add, remove } => {
+                let mut out: Vec<String> = current.iter().filter(|c| !remove.contains(c)).cloned().collect();
+                for a in add {
+                    if !out.contains(a) {
+                        out.push(a.clone());
+                    }
+                }
+                out
+            }
+        }
+    }
+}
+
 /// Set a shared card's labels and milestone (ids, checked by the caller),
 /// in one change of its content. No notice: an edit.
 fn set_card(conn: &Connection, task_id: &str, labels: Option<&[String]>, milestone: Option<Option<&str>>) -> Result<Result<(), TaskError>, String> {
+    set_card_ids(conn, task_id, labels.map(|l| LabelIds::All(l.to_vec())).as_ref(), milestone)
+}
+
+/// [`set_card`] with the labels as a change of the card's labels as they
+/// are in this transaction.
+fn set_card_ids(conn: &Connection, task_id: &str, labels: Option<&LabelIds>, milestone: Option<Option<&str>>) -> Result<Result<(), TaskError>, String> {
     let Some(t) = super::shared::target(conn, task_id)? else { return Ok(Err(TaskError::NotFound)) };
     if !t.can_write {
         return Ok(Err(TaskError::ReadOnly));
@@ -748,7 +788,11 @@ fn set_card(conn: &Connection, task_id: &str, labels: Option<&[String]>, milesto
     let tx = super::store::write_tx(conn)?;
     let before = super::shared::visible_content(&tx, t.list_id, &t.card)?;
     let mut p = Map::new();
-    if let Some(l) = labels {
+    if let Some(change) = labels {
+        let l = change.apply(&card_labels(before.get("labels")).unwrap_or_default());
+        if l.len() > MAX_CARD_LABELS {
+            return Ok(Err(TaskError::Invalid(format!("At most {MAX_CARD_LABELS} labels"))));
+        }
         p.insert("labels".into(), if l.is_empty() { Value::Null } else { json!(l) });
     }
     if let Some(m) = milestone {
@@ -762,31 +806,45 @@ fn set_card(conn: &Connection, task_id: &str, labels: Option<&[String]>, milesto
     Ok(Ok(()))
 }
 
-/// Set a task's labels (`Some`: all of them, by id or name; empty: none)
-/// and milestone (`Some(None)` clears it), on whichever kind of list it is:
-/// a shared board's card, the CATEGORIES of a task of Rave's own or of a
-/// CalDAV list (written to its server), or Rave's own record (Google
-/// labels, and milestones off shared boards).
+/// [`set_with`] with all of a task's labels.
+#[cfg(test)]
 pub async fn set(b: &Backends<'_>, pool: &db::pool::DbPoolManager, user: &str, id: &str, labels: Option<&[String]>, milestone: Option<Option<&str>>) -> Result<TaskView, TaskError> {
+    set_with(b, pool, user, id, labels.map(|l| LabelsWant::All(l.to_vec())), milestone).await
+}
+
+/// Set a task's labels (`Some`: all of them, by id or name, or a change of
+/// them, [`LabelsWant`]) and milestone (`Some(None)` clears it), on
+/// whichever kind of list it is: a shared board's card, the CATEGORIES of a
+/// task of Rave's own or of a CalDAV list (written to its server), or
+/// Rave's own record (Google labels, and milestones off shared boards).
+pub async fn set_with(b: &Backends<'_>, pool: &db::pool::DbPoolManager, user: &str, id: &str, labels: Option<LabelsWant>, milestone: Option<Option<&str>>) -> Result<TaskView, TaskError> {
     let tid = id.to_string();
     let found = db::pool::with_user_db(pool, user, move |c| {
         let Some(s) = store::stored(c, &tid)? else { return Ok(None) };
         let marks = of_list(c, s.list_id)?;
-        Ok(Some((s, marks)))
+        let current: String = c.query_row("SELECT labels FROM tasks WHERE id = ?1", [&tid], |r| r.get(0)).map_err(sql)?;
+        Ok(Some((s, marks, current)))
     })
     .await
     .map_err(internal)?;
-    let (s, marks) = found.ok_or(TaskError::NotFound)?;
+    let (s, marks, current) = found.ok_or(TaskError::NotFound)?;
     if !s.can_write {
         return Err(TaskError::ReadOnly);
     }
+    let no_label = |name: String| TaskError::Invalid(format!("No such label on this board: {name}"));
     let labels = match labels {
-        Some(want) => {
-            let ids = marks.pick_labels(want).map_err(|name| TaskError::Invalid(format!("No such label on this board: {name}")))?;
+        Some(LabelsWant::All(want)) => {
+            let ids = marks.pick_labels(&want).map_err(no_label)?;
             if ids.len() > MAX_CARD_LABELS {
                 return Err(TaskError::Invalid(format!("At most {MAX_CARD_LABELS} labels")));
             }
-            Some(ids)
+            Some(LabelIds::All(ids))
+        }
+        Some(LabelsWant::Change { add, remove }) => {
+            let add = marks.pick_labels(&add).map_err(no_label)?;
+            // A label taken away that the board no longer has: nothing to take.
+            let remove = remove.iter().filter_map(|r| marks.find_label(r.trim()).map(|l| l.id.clone())).collect();
+            Some(LabelIds::Change { add, remove })
         }
         None => None,
     };
@@ -799,11 +857,16 @@ pub async fn set(b: &Backends<'_>, pool: &db::pool::DbPoolManager, user: &str, i
     };
     if s.kind == "matrix" {
         let (tid, l, m) = (s.id.clone(), labels.clone(), milestone.clone());
-        db::pool::with_user_db(pool, user, move |c| set_card(c, &tid, l.as_deref(), m.as_ref().map(|m| m.as_deref()))).await.map_err(internal)??;
+        db::pool::with_user_db(pool, user, move |c| set_card_ids(c, &tid, l.as_ref(), m.as_ref().map(|m| m.as_deref()))).await.map_err(internal)??;
         super::shared::wake(user);
         return super::view(pool, user, s.id.clone()).await;
     }
-    if let Some(ids) = &labels {
+    if let Some(change) = &labels {
+        let current: Vec<String> = serde_json::from_str(&current).unwrap_or_default();
+        let ids = &change.apply(&current);
+        if ids.len() > MAX_CARD_LABELS {
+            return Err(TaskError::Invalid(format!("At most {MAX_CARD_LABELS} labels")));
+        }
         if uses_categories(&s.kind) {
             let cats = vtodo::parse(&s.raw, chrono_tz::UTC).map(|t| t.categories).unwrap_or_default();
             let want = marks.categories_with(&cats, ids);

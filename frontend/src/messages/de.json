@@ -4408,6 +4408,7 @@
       "narrow": "{count, plural, one {# weiterer: tippen, um die Liste einzugrenzen} other {# weitere: tippen, um die Liste einzugrenzen}}",
       "saved": "Gespeichert",
       "undo": "Rückgängig",
+      "undoStale": "Nicht rückgängig gemacht: es wurde seitdem erneut geändert.",
       "open": "Offen",
       "status": "Status",
       "statusIs": "Status: {status}. Ändern",

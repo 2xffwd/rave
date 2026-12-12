@@ -295,7 +295,7 @@ async fn link_changes_by_card_number() {
     .await;
 
     // #1 blocks #2: kept on #2 (the card that waits), shown by number.
-    links::set(&b, &pool, USER, &first.id, &[LinkInput { kind: "blocks".into(), card: 2 }]).await.unwrap();
+    links::set(&b, &pool, USER, &first.id, &links::LinksWant::All(vec![LinkInput { kind: "blocks".into(), card: 2 }])).await.unwrap();
     let got = on(&pool, take).await;
     assert_eq!(got.len(), 1, "{got:?}");
     assert_eq!((got[0].task_id.as_str(), got[0].changes.as_slice()), (second.id.as_str(), ["links"].as_slice()));
