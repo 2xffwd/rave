@@ -31,6 +31,10 @@ import urllib.parse
 import urllib.request
 
 
+class DemoLimit(Exception):
+    """429 DEMO_LIMIT: the demo's limit of changes a minute."""
+
+
 class Rave:
     def __init__(self, url):
         self.url = url.rstrip("/")
@@ -38,6 +42,16 @@ class Rave:
         self.account = None
 
     def request(self, method, path, body=None, ok=(200, 201, 202, 204)):
+        # The seed is one client of the demo: past its limit of changes a
+        # minute (DEMO_LIMIT), wait for the window to move on and try again.
+        for _ in range(20):
+            try:
+                return self._request(method, path, body, ok)
+            except DemoLimit:
+                time.sleep(10)
+        return self._request(method, path, body, ok)
+
+    def _request(self, method, path, body, ok):
         data = None if body is None else json.dumps(body).encode()
         req = urllib.request.Request(self.url + "/api" + path, data=data, method=method)
         req.add_header("X-Requested-With", "XMLHttpRequest")
@@ -59,6 +73,8 @@ class Rave:
                 self.cookies[name.strip()] = value
             else:
                 self.cookies.pop(name.strip(), None)
+        if status == 429 and b"DEMO_LIMIT" in raw and 429 not in ok:
+            raise DemoLimit()
         if status not in ok:
             raise RuntimeError(f"{method} {path}: {status} {raw[:300]!r}")
         return json.loads(raw) if raw else None
