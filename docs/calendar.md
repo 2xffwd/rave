@@ -364,7 +364,7 @@ How it works and what to know:
 
 ## Coming next
 
-More calendar work is on the [roadmap](../ROADMAP.md), in this order:
+More calendar work is on the [roadmap](https://rave.sensnology.se/roadmap), in this order:
 
 1. **Invitations from CalDAV calendars**: Rave mailing invitations and updates to guests for
    servers that do not send them themselves, and applying updates that arrive by mail.

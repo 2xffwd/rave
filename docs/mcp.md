@@ -51,7 +51,7 @@ if you use one), header `Authorization: Bearer rave_…`. The server is stateles
 Protocol version `2025-06-18` (also `2025-03-26` and `2025-11-25` when the client asks).
 
 Connectors on claude.ai need OAuth, which Rave does not offer yet; see the
-[roadmap](../ROADMAP.md).
+[roadmap](https://rave.sensnology.se/roadmap).
 
 ### The mail login
 

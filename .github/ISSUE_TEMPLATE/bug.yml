@@ -1,0 +1,74 @@
+name: Bug report
+description: Something in Rave does not work as it should.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please leave out mail content, addresses, names, passwords, tokens and
+        host names: describe what you did and what you expected instead. Questions about setting
+        Rave up fit better in [Discussions](https://github.com/henrikekblad/rave/discussions).
+  - type: input
+    id: version
+    attributes:
+      label: Rave version
+      description: Shown under *About Rave* in the app, or the image tag you run (e.g. 0.14.0).
+      placeholder: "0.14.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How is Rave installed?
+      options:
+        - Docker stack
+        - All-in-one image (Unraid / TrueNAS / Synology)
+        - Proxmox LXC
+        - CasaOS / ZimaOS
+        - umbrelOS
+        - Other (say which below)
+    validations:
+      required: true
+  - type: input
+    id: client
+    attributes:
+      label: Browser or app
+      description: Browser and version, installed PWA, or the Android app (and its version).
+      placeholder: Firefox 133 on Linux / Android app 0.8.0
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open …
+        2. Click …
+        3. See …
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: |
+        The server's log around the time it happened (e.g. `docker compose logs rave --since 10m`)
+        and any errors from the browser's console. **Remove personal data first**: addresses,
+        names, subjects, host names, IP addresses, tokens and passwords.
+      render: text
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: Mail server (Dovecot, Gmail, Outlook…), reverse proxy, screenshots (with personal data hidden).
