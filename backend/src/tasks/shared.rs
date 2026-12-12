@@ -125,6 +125,8 @@ pub struct CardFields {
     /// The milestone's id, and the card's number (`super::marks`).
     pub milestone: Option<String>,
     pub number: Option<i64>,
+    /// Links to other cards by number (`super::links`).
+    pub links: Vec<super::links::Stored>,
 }
 
 /// What a card's content is.
@@ -231,7 +233,8 @@ pub fn read_card(content: &Value) -> CardRead {
     let (milestone, number) = (super::marks::card_milestone(o.get("milestone")), super::marks::card_number(o.get("number")));
     let created_by = o.get("created_by").and_then(Value::as_str).filter(|s| s.len() <= 255).map(str::to_string);
     let created_ts = o.get("created_ts").and_then(Value::as_i64).filter(|t| *t > 0);
-    CardRead::Card(CardFields { title, notes, due, priority, labels, assignees, created_by, created_ts, milestone, number })
+    let links = super::links::card_links(o.get("links"));
+    CardRead::Card(CardFields { title, notes, due, priority, labels, assignees, created_by, created_ts, milestone, number, links })
 }
 
 /// The card fields a task change sets, as content keys (null: removed).
@@ -878,8 +881,8 @@ fn render_with(conn: &Connection, list_id: i64, card: &str, layout: &Board) -> R
     conn.execute("UPDATE tasks SET order_key = ?2, archived = ?3, assignees = ?4 WHERE id = ?1", params![task_id, place.order, place.archived as i64, assignees]).map_err(sql)?;
     // Labels, milestone and number as the card has them (`super::marks`).
     conn.execute(
-        "UPDATE tasks SET labels = ?2, milestone = ?3, number = ?4 WHERE id = ?1",
-        params![task_id, json!(fields.labels).to_string(), fields.milestone, fields.number],
+        "UPDATE tasks SET labels = ?2, milestone = ?3, number = ?4, links = ?5 WHERE id = ?1",
+        params![task_id, json!(fields.labels).to_string(), fields.milestone, fields.number, super::links::stored_json(&fields.links)],
     )
     .map_err(sql)?;
     if let Some(n) = fields.number {
@@ -2282,6 +2285,7 @@ pub fn share_plan(conn: &Connection, list_id: i64, include_done: bool, user: &st
     }
     let mut st = conn.prepare("SELECT title, notes, due, due_all_day, due_zone, priority, created_at, assignees FROM tasks WHERE id = ?1").map_err(sql)?;
     let marks = super::marks::Marks::of(&layout);
+    let graph = super::links::Graph::load(conn, list_id)?;
     let mut cards = Vec::new();
     let (mut too_long, mut first_long) = (0usize, None::<String>);
     for (ci, col) in cols.iter().enumerate() {
@@ -2318,6 +2322,11 @@ pub fn share_plan(conn: &Connection, list_id: i64, include_done: bool, user: &st
             }
             if let Some(m) = milestone.filter(|m| marks.milestone(m).is_some()) {
                 c.insert("milestone".into(), json!(m));
+            }
+            // Links to other cards, by their numbers (`super::links`).
+            let links = super::links::card_json(&super::links::as_card_links(&graph, &f.id));
+            if !links.is_null() {
+                c.insert("links".into(), links);
             }
             if !matches!(read_card(&Value::Object(c.clone())), CardRead::Card(_)) {
                 too_long += 1;

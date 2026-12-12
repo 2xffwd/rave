@@ -18,6 +18,7 @@ pub mod caldav;
 pub mod comments;
 pub mod google;
 pub mod hooks;
+pub mod links;
 pub mod marks;
 pub mod order;
 pub mod shared;
@@ -141,6 +142,11 @@ pub fn three_way(base: &Todo, fresh: &Todo, patch: &Patch) -> Option<Patch> {
     }
     if let Some(c) = &patch.categories
         && clash(base.categories != fresh.categories, &fresh.categories == c)
+    {
+        return None;
+    }
+    if let Some(l) = &patch.links
+        && clash(base.links != fresh.links, &fresh.links == l)
     {
         return None;
     }
@@ -501,9 +507,11 @@ pub async fn move_with(b: &Backends<'_>, pool: &db::pool::DbPoolManager, user: &
     }
     let target = list_target(pool, user, to).await?;
     let z = zone(pool, user).await;
-    // The parent link stays behind (the parent is in the other list).
+    // The parent link and links to other cards stay behind (they are in
+    // the other list).
     let mut p = patch.clone();
     p.parent_uid = Some(None);
+    p.links = Some(Vec::new());
     if target.kind == "google" {
         p.priority = Some(0);
         p.reminder_minutes = Some(None);

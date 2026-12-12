@@ -72,6 +72,7 @@ fn new_tasks_round_trip_every_field() {
         status: None,
         column: Some(Some("review".into())),
         categories: Some(vec!["Bug, urgent".into(), "Docs".into()]),
+        links: Some(vec![("blocked_by".into(), "other-1".into()), ("related".into(), "other-2".into())]),
     };
     let out = new_object("new-1", &patch, at("2027-05-01T12:00:00Z")).unwrap();
     assert!(out.contains("BEGIN:VTIMEZONE") && out.contains("TZID:Europe/Stockholm"), "a zone of its own");
@@ -86,6 +87,9 @@ fn new_tasks_round_trip_every_field() {
     assert_eq!((t.priority, t.parent_uid.as_deref(), t.reminder_minutes), (5, Some("parent-1"), Some(15)));
     assert!(out.contains("CATEGORIES:Bug\\, urgent,Docs"), "{out}");
     assert_eq!(t.categories, ["Bug, urgent", "Docs"], "an escaped comma stays in its category");
+    assert_eq!(t.links, [("blocked_by".to_string(), "other-1".to_string()), ("related".to_string(), "other-2".to_string())], "links as RELATED-TO");
+    assert!(out.contains("RELATED-TO;RELTYPE=DEPENDS-ON:other-1") && out.contains("RELATED-TO;RELTYPE=X-RAVE-RELATED:other-2"));
+    assert_eq!(t.parent_uid.as_deref(), Some("parent-1"), "a link is no parent");
     assert_eq!(t.mail, Some(MailLink { message_id: Some("<abc@example.com>".into()), folder: Some("INBOX/Projects".into()), uid: Some(42) }));
     assert_eq!(t.column.as_deref(), Some("review"));
     // 09:30 Stockholm summer time = 07:30Z; 15 min before.

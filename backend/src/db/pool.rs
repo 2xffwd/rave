@@ -388,6 +388,7 @@ const MIGRATIONS: &[(u32, &str)] = &[
     (125, include_str!("../../migrations/V125__board_labels.sql")),
     (126, include_str!("../../migrations/V126__task_webhooks.sql")),
     (127, include_str!("../../migrations/V127__fetch_trash_folder.sql")),
+    (128, include_str!("../../migrations/V128__card_links.sql")),
 ];
 
 #[cfg(test)]

@@ -255,3 +255,43 @@ fn labels_set_while_a_new_cards_first_event_is_sent_go_out_too() {
     assert_eq!(card.task.assignees, [BO]);
     assert_eq!((card.task.labels.clone(), card.task.milestone.clone()), (vec![bug], Some(m15)));
 }
+
+/// Links between cards (`crate::tasks::links`) on a shared board.
+#[test]
+fn a_link_one_member_makes_is_seen_by_the_other() {
+    use crate::tasks::links::{self, LinkInput};
+    let (mut room, anna, bo) = board_of_two();
+    let fix = create_card(&anna.conn, anna.list, &title("Fix login"), None).unwrap().unwrap();
+    create_card(&anna.conn, anna.list, &title("Ship it"), None).unwrap().unwrap();
+    settle(&mut room, &[&anna, &bo]);
+
+    // Anna marks #1 as blocking #2: card #2 carries it, by number.
+    links::set_on_board(&anna.conn, &fix, &[LinkInput { kind: "blocks".into(), card: 2 }]).unwrap().unwrap();
+    settle(&mut room, &[&anna, &bo]);
+    let ship_key = room.state.iter().find(|((k, _), (_, c, _))| k.as_str() == shared::CARD_EVENT && c["title"] == "Ship it").map(|((_, s), _)| s.clone()).unwrap();
+    assert_eq!(room.state[&(shared::CARD_EVENT.to_string(), ship_key.clone())].1["links"], json!([{"type": "blocked_by", "card": 1}]));
+    let ship = bo.card("Ship it").task;
+    assert!(ship.blocked, "Bo sees it blocked");
+    assert_eq!((ship.links[0].kind.as_str(), ship.links[0].card, ship.links[0].title.as_str()), ("blocked_by", 1, "Fix login"));
+    assert_eq!(bo.card("Fix login").task.links[0].kind, "blocks");
+
+    // #1 done: #2 no longer blocked.
+    let bo_fix = bo.card("Fix login").task.id;
+    shared::update_card(&bo.conn, &bo_fix, &Patch { completed: Some(true), ..Patch::default() }).unwrap().unwrap();
+    settle(&mut room, &[&anna, &bo]);
+    assert!(!anna.card("Ship it").task.blocked);
+
+    // Another app's junk in a card's links is left out; the card stays.
+    let ev = room.put(BO, shared::CARD_EVENT, &ship_key, json!({"title": "Ship it", "number": 2, "links": [{"type": "blocked_by", "card": 1}, {"type": "x", "card": 1}, {"type": "related", "card": -4}, "junk"]}));
+    anna.see(&[ev]);
+    assert_eq!(anna.card("Ship it").task.links.len(), 1);
+
+    // Leaving the board: the list kept holds the link as RELATED-TO.
+    let kept = shared::detach(&bo.conn, bo.list).unwrap().unwrap();
+    let v = board::load(&bo.conn, kept).unwrap().unwrap();
+    let ship = v.cards.iter().find(|c| c.task.title == "Ship it").unwrap().task.clone();
+    let fix = v.cards.iter().find(|c| c.task.title == "Fix login").unwrap().task.clone();
+    assert_eq!(ship.links.iter().map(|l| (l.kind.as_str(), l.card)).collect::<Vec<_>>(), [("blocked_by", 1)]);
+    let raw = store::stored(&bo.conn, &ship.id).unwrap().unwrap().raw;
+    assert_eq!(vtodo::parse(&raw, chrono_tz::UTC).unwrap().links, [("blocked_by".to_string(), fix.uid.clone())]);
+}

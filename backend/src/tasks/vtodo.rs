@@ -5,7 +5,8 @@
 //!
 //! - **Read** ([`parse`]): the first VTODO without RECURRENCE-ID. SUMMARY,
 //!   DESCRIPTION, DUE (else DTSTART + DURATION), PRIORITY, STATUS and
-//!   COMPLETED, RELATED-TO (RELTYPE=PARENT, the default), the first VALARM's
+//!   COMPLETED, RELATED-TO (RELTYPE=PARENT, the default; DEPENDS-ON,
+//!   X-RAVE-BLOCKS and X-RAVE-RELATED as links, `tasks::links`), the first VALARM's
 //!   TRIGGER, and `X-RAVE-MESSAGE` (the mail the task was made from: its
 //!   Message-ID as the value, folder and UID as `X-RAVE-FOLDER`/`X-RAVE-UID`
 //!   parameters; other clients keep or drop an X- property, never act on it),
@@ -76,6 +77,45 @@ pub struct Todo {
     /// CATEGORIES (every line, each value once, as written): on a board the
     /// ones named as its labels are those labels (`tasks::marks`).
     pub categories: Vec<String>,
+    /// Links to other tasks of the list (`tasks::links`): RELATED-TO lines
+    /// with RELTYPE=DEPENDS-ON (RFC 9253: this task is blocked by that one),
+    /// X-RAVE-BLOCKS or X-RAVE-RELATED, as (type, UID).
+    pub links: Vec<(String, String)>,
+}
+
+/// The RELTYPE a link of `kind` is written with (`tasks::links` types).
+pub fn link_reltype(kind: &str) -> Option<&'static str> {
+    match kind {
+        "blocked_by" => Some("DEPENDS-ON"),
+        "blocks" => Some("X-RAVE-BLOCKS"),
+        "related" => Some("X-RAVE-RELATED"),
+        _ => None,
+    }
+}
+
+/// A RELATED-TO line's link type, when it is a link Rave reads.
+fn link_kind(line: &Line) -> Option<&'static str> {
+    let t = line.param("RELTYPE")?;
+    ["blocked_by", "blocks", "related"].into_iter().find(|k| link_reltype(k).is_some_and(|r| r.eq_ignore_ascii_case(t.trim())))
+}
+
+/// Links a task keeps at most (more are not read).
+pub const MAX_LINKS: usize = 100;
+
+fn links_of(c: &Component) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    for l in c.get_all("RELATED-TO") {
+        let Some(kind) = link_kind(l) else { continue };
+        let uid = l.value().trim().to_string();
+        if uid.is_empty() || uid.len() > MAX_UID_BYTES || uid.chars().any(char::is_control) || out.len() >= MAX_LINKS {
+            continue;
+        }
+        let item = (kind.to_string(), uid);
+        if !out.contains(&item) {
+            out.push(item);
+        }
+    }
+    out
 }
 
 /// Categories a task keeps at most, and the longest one read.
@@ -210,6 +250,7 @@ pub fn parse(raw: &str, zone: Tz) -> Option<Todo> {
     t.created_at = c.get("CREATED").and_then(|l| cal.dt(l)).map(|p| rfc3339(p.dt));
     t.updated_at = c.get("LAST-MODIFIED").and_then(|l| cal.dt(l)).map(|p| rfc3339(p.dt));
     t.categories = categories_of(c);
+    t.links = links_of(c);
     if let Some(alarm) = c.subs("VALARM").first() {
         read_alarm(&cal, alarm, start, due_dt, zone, &mut t);
     }
@@ -307,6 +348,9 @@ pub struct Patch {
     /// CATEGORIES, all of them (replaces every CATEGORIES line; empty
     /// removes them).
     pub categories: Option<Vec<String>>,
+    /// Links to other tasks (type, UID), all of them: replaces the
+    /// RELATED-TO lines of the link types, other RELATED-TO lines stay.
+    pub links: Option<Vec<(String, String)>>,
 }
 
 impl Patch {
@@ -354,6 +398,12 @@ impl Patch {
             && (cats.len() > MAX_CATEGORIES || cats.iter().any(|c| c.trim().is_empty() || c.chars().count() > MAX_CATEGORY_CHARS || c.chars().any(char::is_control)))
         {
             return Err("labels");
+        }
+        if let Some(links) = &self.links
+            && (links.len() > MAX_LINKS
+                || links.iter().any(|(k, u)| link_reltype(k).is_none() || u.trim().is_empty() || u.len() > MAX_UID_BYTES || u.chars().any(char::is_control)))
+        {
+            return Err("links");
         }
         Ok(())
     }
@@ -468,6 +518,14 @@ pub fn apply(raw: &str, patch: &Patch, now: DateTime<Utc>) -> Result<String, App
             if !cats.is_empty() {
                 let v: Vec<String> = cats.iter().map(|x| ie::escape_text(x.trim())).collect();
                 c.add(&format!("CATEGORIES:{}", v.join(",")));
+            }
+        }
+        if let Some(links) = &patch.links {
+            c.retain("RELATED-TO", |l| link_kind(l).is_none());
+            for (kind, uid) in links {
+                if let Some(t) = link_reltype(kind) {
+                    c.add(&format!("RELATED-TO;RELTYPE={t}:{}", uid.trim()));
+                }
             }
         }
         if let Some(parent) = &patch.parent_uid {
@@ -587,7 +645,8 @@ pub fn as_card(raw: &str) -> Option<String> {
         for name in ["RRULE", "RDATE", "EXDATE", "EXRULE"] {
             c.remove(name);
         }
-        c.retain("RELATED-TO", |l| !is_parent_link(l));
+        // Links name tasks by UID: the card carries them by number.
+        c.retain("RELATED-TO", |l| !is_parent_link(l) && link_kind(l).is_none());
     }
     cal.retain_components(|c| !(c.kind() == "VTODO" && c.get("RECURRENCE-ID").is_some() && c.uid() == Some(uid.as_str())));
     // Only overrides, no master: nothing to keep.
