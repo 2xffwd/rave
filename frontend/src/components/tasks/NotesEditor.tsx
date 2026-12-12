@@ -9,7 +9,7 @@ import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/useUiStore";
 import { LinkDialog } from "@/components/mail/LinkDialog";
-import { isSafeHref, isTickOnly, notesBaseExtensions, NotesText, parseNotes, pasteNotesText } from "./notesMarkdown";
+import { isSafeHref, isTickOnly, notesBaseExtensions, NotesText, parseNotes, pasteNotesText, tickNotes } from "./notesMarkdown";
 
 const boxClass =
   "w-full rounded-md border border-input bg-background text-sm outline-none dark:bg-input/30";
@@ -122,12 +122,23 @@ export function NotesEditor({
     content: initial,
     onUpdate: ({ editor: e, transaction }) => {
       if (loading.current) return;
-      const next = text.current.next(e.getJSON());
+      const doc = e.getJSON();
+      let next = text.current.next(doc);
+      const tick = isTickOnly(transaction.before, transaction.doc);
+      if (tick) {
+        // Only the boxes changed: change them in the text, rather than writing out the content (which would
+        // lose what the editor cannot hold, such as tables and images, in someone else's note).
+        const ticked = tickNotes(last.current, doc);
+        if (ticked !== null) {
+          next = ticked;
+          text.current.load(ticked, doc);
+        }
+      }
       if (next !== last.current) {
         last.current = next;
         onChangeRef.current(next);
       }
-      if (isTickOnly(transaction.before, transaction.doc)) onTickRef.current?.(next);
+      if (tick) onTickRef.current?.(next);
     },
     editorProps: {
       attributes: {

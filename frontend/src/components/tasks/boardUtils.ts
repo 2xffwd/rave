@@ -52,24 +52,35 @@ export function moveLocally(board: Board, m: CardMove): Board {
   return { ...board, cards: [...rest.slice(0, at), moved, ...rest.slice(at)] };
 }
 
-/** Markdown checklist items in a card's notes ("- [ ]" / "- [x]", not in code blocks): done and total, or null. */
-export function checklist(notes: string): { done: number; total: number } | null {
-  let done = 0;
-  let total = 0;
+/**
+ * The boxes of the Markdown checklist items in notes ("- [ ]" / "- [x]", not
+ * in code blocks), in order: where the box's mark is in the text (the space
+ * or x between the brackets) and whether it is ticked.
+ */
+export function checklistBoxes(notes: string): { at: number; checked: boolean }[] {
+  const out: { at: number; checked: boolean }[] = [];
   let fence: string | null = null;
-  for (const line of notes.split(/\r?\n/)) {
+  let start = 0;
+  for (const raw of notes.split("\n")) {
+    const line = raw.endsWith("\r") ? raw.slice(0, -1) : raw;
+    const lineStart = start;
+    start += raw.length + 1;
     const f = /^\s{0,3}(`{3,}|~{3,})/.exec(line);
     if (f && (fence === null || (f[1][0] === fence[0] && f[1].length >= fence.length))) {
       fence = fence === null ? f[1] : null;
       continue;
     }
     if (fence !== null) continue;
-    const m = /^\s*(?:[-*+]|\d+[.)])\s+\[( |x|X)\](?:\s|$)/.exec(line);
-    if (!m) continue;
-    total++;
-    if (m[1] !== " ") done++;
+    const m = /^(\s*(?:[-*+]|\d+[.)])\s+\[)( |x|X)\](?:\s|$)/.exec(line);
+    if (m) out.push({ at: lineStart + m[1].length, checked: m[2] !== " " });
   }
-  return total > 0 ? { done, total } : null;
+  return out;
+}
+
+/** Markdown checklist items in a card's notes ("- [ ]" / "- [x]", not in code blocks): done and total, or null. */
+export function checklist(notes: string): { done: number; total: number } | null {
+  const boxes = checklistBoxes(notes);
+  return boxes.length > 0 ? { done: boxes.filter((b) => b.checked).length, total: boxes.length } : null;
 }
 
 /**
