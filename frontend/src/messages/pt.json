@@ -4269,6 +4269,35 @@
       "count": "{count, plural, one {# cartão alterado} other {# cartões alterados}}",
       "markAllSeen": "Marcar tudo como visto"
     },
+    "activity": {
+      "button": "Atividade",
+      "heading": "Atividade",
+      "close": "Fechar a atividade",
+      "kindsLabel": "Tipos",
+      "personLabel": "Pessoa",
+      "everyone": "Todos",
+      "since": "Desde a sua última visita",
+      "loading": "A carregar a atividade…",
+      "loadFailed": "Não foi possível carregar a atividade.",
+      "empty": "Ainda sem atividade.",
+      "noMatch": "Nada corresponde aos filtros.",
+      "more": "Mostrar anteriores",
+      "start": "O início do quadro",
+      "commented": "{name} comentou",
+      "undecryptable": "(ainda não pode ser desencriptado)",
+      "untitled": "Um cartão",
+      "gone": "Já não está no quadro",
+      "clearFilters": "Limpar filtros",
+      "kinds": {
+        "created": "Novos",
+        "moved": "Movidos",
+        "comment": "Comentários",
+        "assigned": "Atribuições",
+        "deleted": "Eliminados",
+        "edited": "Editados",
+        "archived": "Arquivados"
+      }
+    },
     "assign": {
       "label": "Atribuída a",
       "toMe": "Atribuída a mim",

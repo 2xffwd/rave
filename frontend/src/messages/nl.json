@@ -4269,6 +4269,35 @@
       "count": "{count, plural, one {# gewijzigde kaart} other {# gewijzigde kaarten}}",
       "markAllSeen": "Alles als gezien markeren"
     },
+    "activity": {
+      "button": "Activiteit",
+      "heading": "Activiteit",
+      "close": "Activiteit sluiten",
+      "kindsLabel": "Soorten",
+      "personLabel": "Persoon",
+      "everyone": "Iedereen",
+      "since": "Sinds je laatste bezoek",
+      "loading": "Activiteit laden…",
+      "loadFailed": "De activiteit kon niet worden geladen.",
+      "empty": "Nog geen activiteit.",
+      "noMatch": "Niets komt overeen met de filters.",
+      "more": "Oudere tonen",
+      "start": "Het begin van het bord",
+      "commented": "{name} reageerde",
+      "undecryptable": "(kan nog niet worden ontsleuteld)",
+      "untitled": "Een kaart",
+      "gone": "Niet meer op het bord",
+      "clearFilters": "Filters wissen",
+      "kinds": {
+        "created": "Nieuw",
+        "moved": "Verplaatst",
+        "comment": "Reacties",
+        "assigned": "Toewijzingen",
+        "deleted": "Verwijderd",
+        "edited": "Bewerkt",
+        "archived": "Gearchiveerd"
+      }
+    },
     "assign": {
       "label": "Toegewezen aan",
       "toMe": "Aan mij toegewezen",

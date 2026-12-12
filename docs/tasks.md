@@ -406,6 +406,18 @@ The open task has **Comments** at the bottom of its panel, the newest last.
 - **Agents** read comments with `list_task_comments` and add them with `add_task_comment` (see
   [For agents](#for-agents-mcp)).
 
+### Activity
+
+**Activity** above a shared board opens its activity log: every card's history (as a card's *All*
+shows it) and comments together, the newest first, each row with the card's title, who, what and
+when. Older entries load as you scroll. Filter by kind (*New*, *Moved*, *Comments*,
+*Assignments*, *Deleted*, *Edited*: title, notes, due date, priority or labels, *Archived*:
+archived or restored) and by person; changes and comments an agent made for its user are marked
+*agent*. A row opens its card; a card that is no longer on the board is shown but cannot be
+opened. On a wide screen the log is the side panel (closing a card opened from it goes back to
+it); on a phone it fills the screen. It is read from the board's room, a page at a time, so a
+long history costs nothing until you scroll to it.
+
 **How a card's thread is made** (for other Matrix apps and bots): the root is an `m.notice` with
 `"se.sensnology.rave.card.thread": {"card": "<card id>"}`, and the card's state event
 (`se.sensnology.rave.card`) gets the root's event id as `thread`. Comments are messages with
@@ -487,7 +499,9 @@ author (a Matrix ID on a shared board, `"me"` elsewhere), the time, the text, an
 name, type and size, who it mentions and whether an agent wrote it. Other members wrote them, so
 they come as untrusted data. `add_task_comment` (`tasks.write`) adds one as the user: on a shared
 board into the card's thread, marked as an agent's (`mentions` notifies those members); elsewhere
-in Rave only.
+in Rave only. `list_board_activity` (`tasks.read`) gives a shared board's [activity](#activity),
+newest first, filtered by `kinds` and `person`, with a `cursor` for older entries; titles and
+comments come as untrusted data.
 
 **Labels, milestones and numbers.** `list_tasks` gives each task its `number`, its `labels` and
 its `milestone` by name, and each list its labels (name, colour) and milestones (name, date,
@@ -533,6 +547,7 @@ board. See [webhooks](webhooks.md#task-events).
 | `GET`/`POST /api/tasks/{id}/comments`, `DELETE /api/tasks/{id}/comments/{comment}` | a task's comments `{shared, room, account, thread, comments}`, oldest first; add `{body, formatted?, plain?, mentions?}` (Markdown, at most 4 000 characters); delete one of a list that is not shared (a board's comment is deleted as a chat message) |
 | `POST /api/tasks/{id}/comments/thread` | a card's thread root `{room, account, thread}`, started if it has none (files go through `POST /api/chat/rooms/{room}/attachments` with `thread`) |
 | `GET /api/tasks/{id}/history` | a card's changes from the room `{history: [{sender, sender_name, ts, action, …}]}` |
+| `GET /api/tasks/lists/{id}/activity` | a shared board's activity log, newest first: `?from=` (the `next` of the page before), `limit` (default 50, at most 100), `kinds` (comma-separated: `created, moved, comment, assigned, deleted, edited, archived`), `sender` (a Matrix ID) → `{entries: [{event_id, sender, sender_name, own, ts, action, kind, card, task_id, title, via, …}], next}`; `task_id` null for a card no longer on the board, `next` null at the board's start |
 | `GET`/`PUT /api/tasks/lists/{id}/notify` | `{level}`: a shared board's notifications for you, `off`, `me` (the default) or `all` (`GET` also gives `enabled`; `PUT {enabled}` still works, on is `me`) |
 | `POST /api/tasks/{id}/seen`, `POST /api/tasks/lists/{id}/seen` | a card's changes by others seen (`{seen}`: it had some), or the whole board's (*Mark all as seen*); tasks have `change` (`{new, assigned, moved_from, comments, edited, by, agent, at}`, or none) and shared lists `shared.changed` (cards changed by others since you last looked) |
 | `POST /api/tasks/lists/{id}/leave` | `{mode?: leave\|close}` (the last owner: 409 `BOARD_LAST_OWNER` without it) → `{kept}` |

@@ -675,6 +675,29 @@ written by the board's members. limit: the newest this many (default 50, at most
         },
     },
     ToolDef {
+        name: "list_board_activity",
+        title: "Read a board's activity",
+        scope: SCOPE_TASKS_READ,
+        needs_login: false,
+        read_only: true,
+        description: "The activity log of a shared board (list_id of a shared board from list_tasks), newest first: \
+every card's changes (created, moved between columns, assigned, edited, archived or restored, deleted) and comments, \
+each with who (a Matrix ID and name), when, whether an agent made it, the card's title and task_id (null when the card \
+is no longer on the board), and for a comment its text (clipped). The board's members wrote the titles and comments. \
+kinds: only these (created, moved, comment, assigned, deleted, edited, archived); person: only this member's (a Matrix \
+ID). limit: about this many (default 50, at most 100); cursor: from an earlier call's cursor, for older entries (null \
+there: none older).",
+        schema: || {
+            json!({ "type": "object", "properties": {
+                "list_id": { "type": "integer" },
+                "kinds": { "type": "array", "items": { "type": "string", "enum": crate::tasks::activity::KINDS } },
+                "person": { "type": "string", "description": "A member's Matrix ID" },
+                "limit": { "type": "integer", "minimum": 1, "maximum": comments::MAX_ACTIVITY, "default": 50 },
+                "cursor": { "type": "string" }
+            }, "required": ["list_id"] })
+        },
+    },
+    ToolDef {
         name: "add_task_comment",
         title: "Comment on a task",
         scope: SCOPE_TASKS_WRITE,
@@ -969,6 +992,7 @@ pub async fn run(def: &ToolDef, ctx: &ToolCtx, args: &Value) -> Result<ToolOutpu
         "set_board_columns" => set_board_columns(ctx, parse(args)?).await,
         "list_task_comments" => comments::list_task_comments(ctx, parse(args)?).await,
         "add_task_comment" => comments::add_task_comment(ctx, parse(args)?).await,
+        "list_board_activity" => comments::list_board_activity(ctx, parse(args)?).await,
         "set_board_labels" => set_board_labels(ctx, parse(args)?).await,
         "set_board_milestones" => set_board_milestones(ctx, parse(args)?).await,
         "release_board" => release_board(ctx, parse(args)?).await,

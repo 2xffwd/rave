@@ -8,6 +8,7 @@ import { translate } from "@/lib/i18n";
 import { useUiStore } from "@/stores/useUiStore";
 import type { BoardInvite, BoardMemberRole, BoardMembers, TaskList } from "@/types/task";
 import type { ChatAccount } from "@/types/chat";
+import { applyActivityUpdate } from "./useBoardActivity";
 import { applyCommentsUpdate } from "./useTaskComments";
 
 /** Shared boards (backend routes/boards.rs; docs/tasks.md "Shared boards"). */
@@ -225,6 +226,8 @@ export function announceBoardJoined(list: { id: number; name?: string | null }):
 /** Lists and boards load again; a change of the user's that lost to someone else's says so. */
 export function applyBoardUpdate(qc: QueryClient, e: BoardUpdateEvent): void {
   const { kind } = e.data;
+  // The board's activity log, when open, loads again.
+  if (kind !== "invite") applyActivityUpdate(qc, e.data.list_id);
   // A card's comments came or went: only they load again.
   if (kind === "comments") {
     applyCommentsUpdate(qc, e.data.cards);

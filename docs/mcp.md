@@ -84,7 +84,7 @@ agents, so your password is never sent to another server.
 | `mail.send` | Send drafts | `send_draft` (only drafts an agent made); also needed for invitation answers that go by mail |
 | `calendar.read` | Read calendar | `list_events`, `find_free_time` |
 | `calendar.write` | Change calendar | `create_event`, `update_event`, `delete_event`, `respond_to_invitation` |
-| `tasks.read` | Read tasks | `list_tasks`, `list_task_comments` |
+| `tasks.read` | Read tasks | `list_tasks`, `list_task_comments`, `list_board_activity` |
 | `tasks.write` | Change tasks | `create_task`, `complete_task`, `update_task`, `claim_task`, `delete_task`, `set_board_columns`, `set_board_labels`, `set_board_milestones`, `release_board`, `add_task_comment` |
 | `contacts.read` | Read contacts | `search_contacts`, `get_contact` |
 | `contacts.write` | Change contacts | `create_contact`, `update_contact`, `delete_contact` |
@@ -290,6 +290,14 @@ UID.
   whether an agent wrote it. On a shared board they are the card's thread in the board's room,
   written by the board's members, so they come wrapped as untrusted data; the summary only counts
   them.
+- **`list_board_activity`**: a shared board's activity log (`list_id`), newest first: every card's
+  changes (created, moved, assigned, edited, archived or restored, deleted) and comments, each with
+  who (Matrix ID and name), when, whether an agent made it, the card's title and `task_id` (null
+  for a card no longer on the board), a move's columns, an assignment's people and a comment's
+  text (clipped). `kinds` and `person` (a Matrix ID) filter it; `limit` is about how many (default
+  50, at most 100); the answer's `cursor`, passed back, gives older entries (null: none older).
+  Titles, names and comments were written by the board's members: they come inside the untrusted
+  block, and the summary only counts them.
 - **`add_task_comment`**: adds a comment as the user (`text`: Markdown, at most 4 000 characters;
   `mentions`: Matrix IDs of board members, who are notified). On a shared board it goes into the
   card's thread in the room, where every member reads it at once (end-to-end encrypted), marked

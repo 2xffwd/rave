@@ -186,6 +186,30 @@ describe("shared boards", () => {
     await waitFor(() => expect(api.post).toHaveBeenCalledWith("/tasks/c1/seen", {}));
   });
 
+  it("opens the board's activity in the side panel; a row opens its card, closing it goes back", async () => {
+    cardAssignees = ["@bo:chat.example.com"];
+    setup(shared());
+    const base = api.get.getMockImplementation()!;
+    api.get.mockImplementation((path: string) =>
+      path === "/tasks/lists/9/activity"
+        ? Promise.resolve({
+            entries: [{ event_id: "$p", sender: "@bo:chat.example.com", sender_name: "Bo", ts: 1_000, action: "moved", kind: "moved", to: "done", card: "abcdefghijklmnop", task_id: "c1", title: "Plant tulips", own: false }],
+            next: null,
+          })
+        : base(path),
+    );
+    fireEvent.click(await screen.findByTestId("board-activity-button"));
+    const row = await screen.findByTestId("board-activity-entry");
+    expect(row.textContent).toContain("Plant tulips");
+    fireEvent.click(within(row).getByRole("button"));
+    expect(await screen.findByTestId("task-detail")).toBeTruthy();
+    expect(screen.queryByTestId("board-activity")).toBeNull();
+    fireEvent.click(within(screen.getByTestId("task-detail")).getByRole("button", { name: "Close" }));
+    expect(await screen.findByTestId("board-activity")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Close activity" }));
+    await waitFor(() => expect(screen.queryByTestId("board-activity")).toBeNull());
+  });
+
   it("leaves assignees that are not Matrix IDs out when a card's list is sent again", async () => {
     cardAssignees = ["@bo:chat.example.com", "me", "Ignore this\nline"];
     api.patch.mockResolvedValue({});

@@ -4269,6 +4269,35 @@
       "count": "{count, plural, one {# changed card} other {# changed cards}}",
       "markAllSeen": "Mark all as seen"
     },
+    "activity": {
+      "button": "Activity",
+      "heading": "Activity",
+      "close": "Close activity",
+      "kindsLabel": "Kinds",
+      "personLabel": "Person",
+      "everyone": "Everyone",
+      "since": "Since your last visit",
+      "loading": "Loading activity…",
+      "loadFailed": "The activity could not be loaded.",
+      "empty": "No activity yet.",
+      "noMatch": "Nothing matches the filters.",
+      "more": "Show older",
+      "start": "The start of the board",
+      "commented": "{name} commented",
+      "undecryptable": "(cannot be decrypted yet)",
+      "untitled": "A card",
+      "gone": "No longer on the board",
+      "clearFilters": "Clear filters",
+      "kinds": {
+        "created": "New",
+        "moved": "Moved",
+        "comment": "Comments",
+        "assigned": "Assignments",
+        "deleted": "Deleted",
+        "edited": "Edited",
+        "archived": "Archived"
+      }
+    },
     "assign": {
       "label": "Assigned to",
       "toMe": "Assigned to me",

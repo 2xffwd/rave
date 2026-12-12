@@ -4269,6 +4269,35 @@
       "count": "{count, plural, one {# ändrat kort} other {# ändrade kort}}",
       "markAllSeen": "Markera alla som sedda"
     },
+    "activity": {
+      "button": "Aktivitet",
+      "heading": "Aktivitet",
+      "close": "Stäng aktiviteten",
+      "kindsLabel": "Typer",
+      "personLabel": "Person",
+      "everyone": "Alla",
+      "since": "Sedan ditt senaste besök",
+      "loading": "Hämtar aktiviteten…",
+      "loadFailed": "Aktiviteten kunde inte hämtas.",
+      "empty": "Ingen aktivitet än.",
+      "noMatch": "Inget matchar filtren.",
+      "more": "Visa äldre",
+      "start": "Tavlans början",
+      "commented": "{name} kommenterade",
+      "undecryptable": "(kan inte dekrypteras än)",
+      "untitled": "Ett kort",
+      "gone": "Finns inte längre på tavlan",
+      "clearFilters": "Rensa filter",
+      "kinds": {
+        "created": "Nya",
+        "moved": "Flyttade",
+        "comment": "Kommentarer",
+        "assigned": "Tilldelningar",
+        "deleted": "Borttagna",
+        "edited": "Ändrade",
+        "archived": "Arkiverade"
+      }
+    },
     "assign": {
       "label": "Tilldelad",
       "toMe": "Tilldelad mig",

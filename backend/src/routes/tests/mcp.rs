@@ -1308,7 +1308,7 @@ async fn task_tools_need_their_scopes() {
     let e = env(Setup { scopes: "tasks.read", ..Setup::default() }).await;
     let v = rpc(&e, "tools/list", json!({})).await;
     let names: Vec<&str> = v["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["list_tasks", "list_task_comments"]);
+    assert_eq!(names, ["list_tasks", "list_task_comments", "list_board_activity"]);
     let (err, text) = tool(&e, "create_task", json!({ "title": "x" })).await;
     assert!(err && text.contains("tasks.write"), "{text}");
     let (err, text) = tool(&e, "add_task_comment", json!({ "task_id": "x", "text": "x" })).await;
@@ -1336,6 +1336,9 @@ async fn comments_on_a_task_are_added_and_read_as_untrusted_data() {
     assert_eq!(t["comment_count"], 1, "{text}");
     let last = t["last_comment_at"].as_str().unwrap();
     assert!(chrono::DateTime::parse_from_rfc3339(last).is_ok() && last.ends_with('Z'), "{last}");
+    // A list that is not a shared board has no activity log.
+    let (err, text) = tool(&e, "list_board_activity", json!({ "list_id": t["list_id"] })).await;
+    assert!(err && text.contains("shared board"), "{text}");
 }
 
 #[tokio::test]

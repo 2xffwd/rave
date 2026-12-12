@@ -3,7 +3,9 @@
 //! on a shared board the card's thread in the board's room, as untrusted
 //! data (other people wrote them; the summary never quotes them);
 //! `add_task_comment` (tasks.write) adds one as the user, marked as an
-//! agent's on a shared board, through the web's own route.
+//! agent's on a shared board, through the web's own route;
+//! `list_board_activity` (tasks.read) reads a shared board's activity log
+//! (every card's history and comments, newest first), as untrusted data too.
 
 use axum::response::IntoResponse;
 use axum::Json;
@@ -83,4 +85,58 @@ pub(super) async fn add_task_comment(ctx: &ToolCtx, a: AddArgs) -> Result<ToolOu
         count: Some(1),
         detail: Some(json!({ "task_id": a.task_id, "comment_id": id })),
     })
+}
+
+/// Activity entries one call returns at most.
+pub const MAX_ACTIVITY: usize = 100;
+
+#[derive(Deserialize)]
+pub(super) struct ActivityArgs {
+    list_id: i64,
+    limit: Option<usize>,
+    #[serde(default)]
+    kinds: Vec<String>,
+    person: Option<String>,
+    cursor: Option<String>,
+}
+
+/// An activity entry as agents see it.
+fn activity_row(e: &Value) -> Value {
+    let mut r = json!({
+        "time": time(e["ts"].as_i64().unwrap_or(0)),
+        "author": e["sender"],
+        "author_name": e["sender_name"],
+        "own": e["own"],
+        "via_agent": e["via"] == "agent",
+        "kind": e["kind"],
+        "action": e["action"],
+        "card_title": e["title"],
+        "task_id": e["task_id"],
+    });
+    for k in ["to", "from", "from_name", "to_name", "added", "removed", "body"] {
+        if !e[k].is_null() {
+            r[if k == "body" { "text" } else { k }] = e[k].clone();
+        }
+    }
+    if e["utd"] == true {
+        r["text"] = json!("(could not be decrypted)");
+    }
+    r
+}
+
+pub(super) async fn list_board_activity(ctx: &ToolCtx, a: ActivityArgs) -> Result<ToolOutput, ToolError> {
+    let limit = a.limit.unwrap_or(50).clamp(1, MAX_ACTIVITY);
+    let q = task_comments::ActivityQuery { from: a.cursor, limit: Some(limit), kinds: Some(a.kinds.join(",")), sender: a.person };
+    let r = task_comments::activity_for(&ctx.services.db_pool_manager, &ctx.session.user_hash, a.list_id, q).await.map(|v| Json(v).into_response());
+    let v = answer(r).await?;
+    let rows: Vec<Value> = v["entries"].as_array().map(|a| a.iter().map(activity_row).collect()).unwrap_or_default();
+    let n = rows.len();
+    let more = !v["next"].is_null();
+    let summary = if more {
+        format!("{n} entries of the board's activity, newest first; pass cursor for older ones.")
+    } else {
+        format!("{n} entries of the board's activity, newest first, back to its start.")
+    };
+    let data = json!({ "list_id": a.list_id, "entries": rows, "cursor": v["next"] });
+    Ok(ToolOutput { text: untrusted(&summary, &data), count: Some(n as i64), detail: Some(json!({ "list_id": a.list_id })) })
 }

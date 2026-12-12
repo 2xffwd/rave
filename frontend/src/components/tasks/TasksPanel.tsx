@@ -4,7 +4,7 @@ import { useCallback, useMemo, useRef, useState, type FormEvent, type ReactNode 
 import { AddFab } from "@/components/shared/AddFab";
 import { InlineAdd } from "./InlineAdd";
 import { isEmptyQuery, matchesTaskQuery, needsMarks, parseTaskQuery } from "@/lib/taskQuery";
-import { CheckSquare, ChevronDown, ChevronLeft, ChevronRight, Flag, List, ListTodo, Loader2, Mail, Pencil, Plus, Search, SquareKanban, Trash2, Users, X } from "lucide-react";
+import { CheckSquare, ChevronDown, ChevronLeft, ChevronRight, Flag, History, List, ListTodo, Loader2, Mail, Pencil, Plus, Search, SquareKanban, Trash2, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
@@ -31,6 +31,7 @@ import { BoardView } from "./BoardView";
 import { BlockedMark, useBlockedGuard } from "./CardLinks";
 import { BoardInvites, BoardSharingDialog, NewBoardDialog, SharedMark, ShareListButton, ShareProgress, useBoardAccounts } from "./SharedBoard";
 import { NewTaskDetail, TaskDetail } from "./TaskDetail";
+import { BoardActivity } from "./BoardActivity";
 import { checklist } from "./boardUtils";
 import { dueTime, isOverdue, priorityLevel, taskRows } from "./taskUtils";
 import { TabDrawer } from "@/components/shared/TabDrawer";
@@ -492,6 +493,9 @@ export function TasksPanel() {
   const searching = search.trim() !== "" && query !== "";
   const create = useCreateTask();
   const task = tasks.find((x) => x.id === taskId);
+  // A shared board's activity log (#67), in the task's place while no task is open.
+  const [activityFor, setActivityFor] = useState<number | null>(null);
+  const activityOpen = activityFor !== null && activityFor === listId && list?.kind === "matrix";
 
   const add = (title: string) => {
     if (listId === null) return;
@@ -514,11 +518,11 @@ export function TasksPanel() {
   // Opening a task leaves the new one unwritten.
   if (task && draft) setDraft(null);
   const drafting = draft !== null && draft.listId === listId && !!list && !task;
-  const showTasks = !showResults && listId !== null && (!isMobile || (!task && !drafting));
+  const showTasks = !showResults && listId !== null && (!isMobile || (!task && !drafting && !activityOpen));
   const results = searching ? (
     <SearchResults query={query} lists={lists} activeId={taskId} onOpen={(x) => setSelection(x.list_id, x.id)} />
   ) : null;
-  const showDetail = !!task || drafting;
+  const showDetail = !!task || drafting || activityOpen;
 
   return (
     <div className="flex h-full min-w-0 flex-1" data-testid="tasks-panel">
@@ -563,6 +567,22 @@ export function TasksPanel() {
             {list?.account && <span className="hidden truncate text-xs text-muted-foreground sm:inline">{list.account}</span>}
             {list && <ShareProgress list={list} />}
             {list && <ViewToggle list={list} />}
+            {list?.kind === "matrix" && (
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-pressed={activityOpen}
+                title={t("activity.heading")}
+                onClick={() => {
+                  setActivityFor(activityOpen ? null : list.id);
+                  if (!activityOpen && taskId) setSelection(list.id, null);
+                }}
+                data-testid="board-activity-button"
+              >
+                <History className="size-4" />
+                <span className="hidden sm:inline">{t("activity.button")}</span>
+              </Button>
+            )}
             {list && <ShareListButton list={list} onShared={(id) => setSelection(id, null)} />}
             {list && <ListActions key={list.id} list={list} onDeleted={() => setSelection(null, null)} />}
             {/* Phones: the round ＋ at the bottom instead. */}
@@ -668,9 +688,7 @@ export function TasksPanel() {
               onOpenTask={(id) => setSelection(listId, id)}
               onMoved={(to, id) => setSelection(to, id)}
             />
-          ) : (
-            list &&
-            draft && (
+          ) : list && draft && drafting ? (
               <NewTaskDetail
                 key={`new-${draft.listId}-${draft.column ?? ""}`}
                 list={list}
@@ -682,6 +700,20 @@ export function TasksPanel() {
                   setDraft(null);
                   setSelection(created.list_id, created.id);
                 }}
+              />
+          ) : (
+            activityOpen &&
+            list && (
+              <BoardActivity
+                key={list.id}
+                list={list}
+                isMobile={isMobile}
+                canOpen={(id) => tasks.some((x) => x.id === id)}
+                onOpenTask={(id) => setSelection(list.id, id)}
+                onClose={() => setActivityFor(null)}
+                // #65 (board-seen): pass the board's server-side last-seen (ms) as it was before
+                // this visit here to show the "since your last visit" divider; null: none.
+                lastSeen={null}
               />
             )
           )}
