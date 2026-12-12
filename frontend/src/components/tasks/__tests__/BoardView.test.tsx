@@ -294,7 +294,8 @@ describe("board view", () => {
     fireEvent.click(within(cardEl("Draft the plan")).getAllByRole("button")[0]);
     const detail = await screen.findByTestId("task-detail");
     api.patch.mockResolvedValue({});
-    fireEvent.click(within(detail).getByRole("checkbox", { name: "Assigned to me" }));
+    fireEvent.click(within(detail).getByTestId("task-add-property"));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Assign to me" }));
     await waitFor(() => expect(api.patch).toHaveBeenCalledWith("/tasks/a", { assignees: ["me"] }));
   });
 

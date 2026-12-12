@@ -141,6 +141,10 @@ describe("links between cards", () => {
   it("shows, opens, adds and removes links in the task's panel", async () => {
     setup();
     act(() => useUiStore.setState({ taskListId: 1, taskId: "b", viewMode: "tasks" }));
+    // A chip per link ("blocked by #1"), opening the links in a popover.
+    const chips = await screen.findByTestId("task-link-chips");
+    expect(chips.textContent).toContain("blocked by #1");
+    fireEvent.click(chips);
     const panel = await screen.findByTestId("task-links");
     const blockedBy = within(panel).getByTestId("task-links-blocked_by");
     expect(blockedBy.textContent).toContain("#1");
@@ -167,11 +171,15 @@ describe("links between cards", () => {
   it("opens the linked card, and asks before a blocked card is ticked off", async () => {
     setup();
     act(() => useUiStore.setState({ taskListId: 1, taskId: "b", viewMode: "tasks" }));
-    const panel = await screen.findByTestId("task-links");
-    const detail = screen.getByTestId("task-detail");
-    fireEvent.click(within(detail).getByRole("checkbox", { name: "Done" }));
-    expect(await answerConfirm("Cancel")).toContain("Mark it done anyway?");
+    const detail = await screen.findByTestId("task-detail");
+    // The status button moves it to Done: asked first.
+    fireEvent.click(await within(detail).findByRole("button", { name: "Status: To do. Change" }));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "Done" }));
+    expect(await answerConfirm("Cancel")).toContain("Move it to Done anyway?");
+    expect(api.put).not.toHaveBeenCalled();
     expect(api.patch).not.toHaveBeenCalled();
+    fireEvent.click(within(detail).getByTestId("task-link-chips"));
+    const panel = await screen.findByTestId("task-links");
     fireEvent.click(within(panel).getByRole("button", { name: /Fix login/ }));
     await waitFor(() => expect(useUiStore.getState().taskId).toBe("a"));
   });

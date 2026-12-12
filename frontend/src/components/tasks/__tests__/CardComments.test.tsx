@@ -57,11 +57,11 @@ const task = (list: TaskList): Task => ({
   assigned_to_me: false,
 });
 
-function render(list: TaskList, refs?: { tasks: Task[]; onOpenTask: (id: string) => void }) {
+function render(list: TaskList, refs?: { tasks: Task[]; onOpenTask: (id: string) => void }, composer = true) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   renderWithIntl(
     <QueryClientProvider client={client}>
-      <CardComments task={task(list)} list={list} tasks={refs?.tasks} onOpenTask={refs?.onOpenTask} />
+      <CardComments task={task(list)} list={list} tasks={refs?.tasks} onOpenTask={refs?.onOpenTask} composer={composer} />
     </QueryClientProvider>,
   );
   return client;
@@ -83,6 +83,14 @@ describe("comments on a task", () => {
     fireEvent.change(screen.getByTestId("card-comment-input"), { target: { value: "Water them" } });
     fireEvent.click(screen.getByRole("button", { name: "Comment" }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith("/tasks/t1/comments", { body: "Water them" }));
+  });
+
+  it("leaves the composer to the task panel when asked (it keeps one at its bottom)", async () => {
+    api.get.mockResolvedValue({ shared: false, room: null, account: null, thread: null, comments: [] });
+    render(local, undefined, false);
+    expect(await screen.findByText("No comments yet.")).toBeDefined();
+    expect(screen.queryByTestId("card-comment-input")).toBeNull();
+    expect(screen.queryByTestId("card-activity-toggle")).toBeNull();
   });
 
   it("links card references (#12) in a plain comment to the card", async () => {
@@ -142,7 +150,10 @@ describe("comments on a task", () => {
     expect(screen.getByTitle("Written by an AI agent for its user")).toBeDefined();
     // History: collapsed until asked for, then between the comments by time.
     expect(api.get).not.toHaveBeenCalledWith("/tasks/t1/history");
+    const toggle = screen.getByTestId("card-activity-toggle");
+    expect(within(toggle).getByRole("button", { name: "Comments" }).getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(screen.getByTestId("card-history-toggle"));
+    expect(screen.getByTestId("card-history-toggle").getAttribute("aria-pressed")).toBe("true");
     const line = await screen.findByTestId("card-history-entry");
     expect(line.textContent).toContain("Bob moved it to Review");
     const list = screen.getByTestId("card-comment-list");

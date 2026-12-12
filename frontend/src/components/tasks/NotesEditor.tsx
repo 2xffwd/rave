@@ -34,8 +34,12 @@ function ToolButton({ label, active, onClick, children }: { label: string; activ
   );
 }
 
-/** Checklist items whose boxes are disabled in read-only notes, labelled by `label`. */
-function checklistItem(label: (item: string) => string) {
+/**
+ * Checklist items whose boxes are disabled in read-only notes, labelled by
+ * `label`. Notes shown (not edited) whose task can be changed keep them
+ * tickable (`tickable`): a tick changes the item as an edit would.
+ */
+function checklistItem(label: (item: string) => string, tickable: boolean) {
   return TaskItem.extend({
     addNodeView() {
       const parent = this.parent?.();
@@ -44,13 +48,22 @@ function checklistItem(label: (item: string) => string) {
         const view = parent(props);
         const box = (view.dom as HTMLElement).querySelector("input[type=checkbox]");
         if (box instanceof HTMLInputElement) {
-          box.disabled = !props.editor.isEditable;
+          box.disabled = !props.editor.isEditable && !tickable;
           box.setAttribute("aria-label", label(props.node.textContent));
+          box.addEventListener("change", () => {
+            if (props.editor.isEditable || !tickable || typeof props.getPos !== "function") return;
+            const pos = props.getPos();
+            if (typeof pos !== "number") return;
+            const { state } = props.editor.view;
+            const node = state.doc.nodeAt(pos);
+            if (!node) return;
+            props.editor.view.dispatch(state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, checked: box.checked }));
+          });
         }
         return view;
       };
     },
-  }).configure({ nested: true, a11y: { checkboxLabel: (node) => label(node.textContent) } });
+  }).configure({ nested: true, a11y: { checkboxLabel: (node) => label(node.textContent) }, onReadOnlyChecked: () => tickable });
 }
 
 /**
@@ -58,7 +71,8 @@ function checklistItem(label: (item: string) => string) {
  * code), with a switch to the Markdown text itself (remembered in the
  * browser). `value` is the stored text; a note opened and left alone keeps
  * its text exactly. Ticking a checklist box calls `onTick` with the new text
- * (the task saves it at once). Read-only notes are shown, not edited.
+ * (the task saves it at once). Read-only notes are shown, not edited; with
+ * `tickable` their checklist can still be ticked (the panel's view mode).
  */
 export function NotesEditor({
   id,
@@ -67,6 +81,9 @@ export function NotesEditor({
   readOnly,
   onChange,
   onTick,
+  tickable = false,
+  autoFocus = false,
+  plain = false,
 }: {
   id: string;
   labelId: string;
@@ -74,6 +91,11 @@ export function NotesEditor({
   readOnly: boolean;
   onChange: (text: string) => void;
   onTick?: (text: string) => void;
+  tickable?: boolean;
+  /** Put the cursor at the end of the notes when it opens. */
+  autoFocus?: boolean;
+  /** Shown as text on the page, without the field's box (read-only). */
+  plain?: boolean;
 }) {
   const t = useTranslations("tasks.notesEditor");
   const raw = useUiStore((s) => s.taskNotesRaw) && !readOnly;
@@ -89,11 +111,13 @@ export function NotesEditor({
     onTickRef.current = onTick;
   });
 
-  const [extensions] = useState(() => notesBaseExtensions(checklistItem((item) => t("checkItem", { item }))));
+  // Made once: the panel shows its notes and edits them in separate editors, so `tickable` stays as it was.
+  const [extensions] = useState(() => notesBaseExtensions(checklistItem((item) => t("checkItem", { item }), tickable)));
   const [initial] = useState(() => parseNotes(value));
   const editor = useEditor({
     immediatelyRender: true,
     editable: !readOnly,
+    autofocus: autoFocus && !readOnly ? "end" : false,
     extensions,
     content: initial,
     onUpdate: ({ editor: e, transaction }) => {
@@ -190,7 +214,7 @@ export function NotesEditor({
 
   if (readOnly) {
     return (
-      <div className={cn(boxClass, "opacity-80")}>
+      <div className={cn(plain ? "-mx-2 text-sm" : cn(boxClass, "opacity-80"))}>
         <EditorContent editor={editor} />
       </div>
     );

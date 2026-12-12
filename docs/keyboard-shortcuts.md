@@ -127,6 +127,13 @@ with the focus, whatever the shortcut set: `e` edit (your own message), `u` mark
 text is selected) and Delete delete it (your own, after asking). In the empty composer ↑ edits
 your last message in its place; there Esc cancels and Enter saves (Shift+Enter is a new line).
 
+## Tasks
+
+In the [task panel](tasks.md#the-task-panel), while it has the focus and you are not typing, in
+every set but *Off*: `e` edit the notes, `c` write a comment, `a` assignees (on a list of your own:
+assign the task to yourself or not), `l` labels, `m` milestone, `d` due date, and Esc closes the
+task. The `?` overlay lists them when the Tasks view is open.
+
 ## Off
 
 No shortcuts at all, also not `?`, Esc in the message list or Ctrl+Enter in compose. Turn them

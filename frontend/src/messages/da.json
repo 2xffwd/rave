@@ -2856,6 +2856,16 @@
       "goContacts": "Gå til Kontakter",
       "goCalendar": "Gå til Kalender",
       "makeTask": "Lav en opgave af beskeden"
+    },
+    "taskPanel": {
+      "title": "Åben opgave (Opgaver)",
+      "edit": "Redigér noterne",
+      "comment": "Skriv en kommentar",
+      "assign": "Ansvarlige",
+      "labels": "Etiketter",
+      "milestone": "Milepæl",
+      "due": "Forfaldsdato",
+      "close": "Luk opgaven"
     }
   },
   "shell": {
@@ -4174,7 +4184,6 @@
       "notify": "Giv mig besked",
       "notifyHint": "Når et kort tildeles dig, nogen kommenterer et af dine kort eller nævner dig.",
       "history": {
-        "toggle": "Historik",
         "loading": "Henter historikken…",
         "created": "{name} tilføjede kortet",
         "deleted": "{name} slettede kortet",
@@ -4196,7 +4205,11 @@
         "comment": "{name} kommenterede “{title}”",
         "mention": "{name} nævnte dig på “{title}”",
         "open": "Åbn"
-      }
+      },
+      "show": "Vis",
+      "onlyComments": "Kommentarer",
+      "all": "Alt",
+      "allHint": "Kommentarer og historik: hvem der ændrede kortet, og hvornår"
     },
     "assign": {
       "label": "Tildelt",
@@ -4204,7 +4217,11 @@
       "filterMine": "Tildelt mig",
       "nobody": "Ingen",
       "you": "{name} (dig)",
-      "assignedTo": "Tildelt {names}"
+      "assignedTo": "Tildelt {names}",
+      "unassignMe": "Tildelt mig (klik for at fjerne)",
+      "change": "{label}. Skift",
+      "search": "Søg efter personer",
+      "assignMe": "Tildel mig"
     },
     "shared": {
       "newBoard": "Ny delt tavle",
@@ -4334,7 +4351,13 @@
       "releaseNew": "En ny milepæl ”{name}” oprettes.",
       "releaseAgain": "{name} er allerede udgivet: kortene føjes til den.",
       "releaseDate": "Udgivet den",
-      "releaseButton": "Arkivér {count, plural, one {# kort} other {# kort}}"
+      "releaseButton": "Arkivér {count, plural, one {# kort} other {# kort}}",
+      "labelsAre": "Etiketter: {names}",
+      "changeLabels": "Etiketter: {names}. Skift",
+      "searchLabels": "Søg i etiketter",
+      "createLabel": "Opret etiketten “{name}”",
+      "changeMilestone": "Milepæl: {name}. Skift",
+      "searchMilestones": "Søg i milepæle"
     },
     "links": {
       "title": "Links",
@@ -4356,7 +4379,51 @@
       "guardDone": "{count, plural, one {Det blokeres af et kort, der ikke er færdigt} other {Det blokeres af kort, der ikke er færdige}}: {cards}. Markér det som færdigt alligevel?",
       "guardMove": "{count, plural, one {Det blokeres af et kort, der ikke er færdigt} other {Det blokeres af kort, der ikke er færdige}}: {cards}. Flyt det til {column} alligevel?",
       "doneAnyway": "Markér som færdig",
-      "moveAnyway": "Flyt alligevel"
+      "moveAnyway": "Flyt alligevel",
+      "chipBlockedBy": "blokeret af #{number}",
+      "chipBlocks": "blokerer #{number}",
+      "chipRelated": "relateret til #{number}",
+      "change": "Links: {links}. Skift"
+    },
+    "panel": {
+      "search": "Søg…",
+      "noMatch": "Intet passer",
+      "narrow": "{count, plural, one {# mere: skriv for at indsnævre listen} other {# mere: skriv for at indsnævre listen}}",
+      "saved": "Gemt",
+      "undo": "Fortryd",
+      "open": "Åben",
+      "status": "Status",
+      "statusIs": "Status: {status}. Skift",
+      "more": "Flere handlinger",
+      "moveToList": "Flyt til en anden liste…",
+      "makeSubtask": "Gør til underopgave af…",
+      "copyLink": "Kopiér link",
+      "linkCopied": "Link kopieret",
+      "copyFailed": "Kunne ikke kopiere linket",
+      "confirmDelete": "Slet “{title}”? Det kan ikke fortrydes.",
+      "openGithub": "Åbn #{number} på GitHub",
+      "editTitle": "Klik for at ændre titlen",
+      "subtaskOf": "Underopgave af {title}",
+      "edit": "Redigér",
+      "done": "Færdig",
+      "noNotes": "Ingen noter",
+      "addNotes": "Tilføj noter…",
+      "properties": "Egenskaber",
+      "add": "Tilføj",
+      "dueDate": "Forfaldsdato",
+      "priorityIs": "Prioritet: {level}. Skift",
+      "dueIs": "Forfalder {date}. Skift",
+      "removeDue": "Fjern forfaldsdato",
+      "moveTitle": "Flyt til en anden liste",
+      "moveHint": "Opgaven forlader denne liste (og sin plads som underopgave).",
+      "searchLists": "Søg i lister",
+      "noOtherLists": "Ingen anden liste, du kan ændre",
+      "parentTitle": "Gør til underopgave af",
+      "parentHint": "Vælg en opgave i denne liste, eller ingen.",
+      "searchTasks": "Søg i opgaver",
+      "newTitle": "Ny opgave i {list}",
+      "newHint": "Ansvarlige, etiketter og links kan tilføjes, når opgaven er oprettet.",
+      "addWithDetails": "Tilføj med detaljer…"
     }
   },
   "chat": {
