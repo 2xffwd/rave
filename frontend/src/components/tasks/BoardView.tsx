@@ -1,14 +1,17 @@
 "use client";
 
 import { Fragment, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
-import { Archive, ArchiveRestore, CheckSquare, Columns3, Flag, Loader2, Mail, UserCheck } from "lucide-react";
+import { Archive, CheckSquare, Columns3, Flag, Loader2, Mail, PackageCheck, Tags, UserCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useArchiveCard, useBoard, useMoveCard } from "@/hooks/useTasks";
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import type { Board, BoardCard, BoardColumn, TaskList } from "@/types/task";
+import type { Board, BoardCard, BoardColumn, Task, TaskList } from "@/types/task";
 import { AssigneeFaces, useAssignable, type Assignable } from "./Assignees";
 import { BoardColumnsDialog } from "./BoardColumnsDialog";
+import { BoardMarksDialog, ReleaseDialog } from "./BoardMarksDialog";
+import { ArchivedByMilestone, CardMarks, CardRefText, MarksFilterBar } from "./CardMarks";
+import { matchesFilter, NO_FILTER, type MarksFilter } from "./marks";
 import { PendingMark } from "./SharedBoard";
 import { cardsByColumn, checklist, neighbourColumn, notesExcerptParts, ROLE_KEYS, spotAt } from "./boardUtils";
 import { dueTime, isOverdue, priorityLevel } from "./taskUtils";
@@ -63,6 +66,8 @@ function CardView({
   dragging,
   showMenu,
   assignable,
+  board,
+  refs,
 }: {
   card: BoardCard;
   index: number;
@@ -81,6 +86,9 @@ function CardView({
   /** The Move to… menu shown all the time (phones), not only on hover. */
   showMenu: boolean;
   assignable: Assignable;
+  board: Board;
+  /** Card references (#12) in its notes: the card of a number, and opening it. */
+  refs: CardRefs;
 }) {
   const t = useTranslations("tasks");
   const tp = useTranslations("tasks.priorities");
@@ -145,6 +153,7 @@ function CardView({
             />
           )}
         </span>
+        <CardMarks card={card} board={board} />
         {excerpt.length > 0 && (
           <span className="line-clamp-2 break-words text-xs text-muted-foreground" data-testid="card-notes">
             {excerpt.map((p, i) =>
@@ -164,7 +173,9 @@ function CardView({
                   {p.text}
                 </a>
               ) : (
-                <span key={i}>{p.text}</span>
+                <span key={i}>
+                  <CardRefText text={p.text} resolve={refs.resolve} onOpen={refs.open} />
+                </span>
               ),
             )}
           </span>
@@ -242,6 +253,8 @@ function ColumnView({
   setDrop,
   onDropAt,
   assignable,
+  refs,
+  onRelease,
 }: {
   column: BoardColumn;
   cards: BoardCard[];
@@ -260,8 +273,12 @@ function ColumnView({
   setDrop: (d: Drop | null) => void;
   onDropAt: (column: string, index: number) => void;
   assignable: Assignable;
+  refs: CardRefs;
+  /** Archive done as release… (a Done column, for those who may). */
+  onRelease?: () => void;
 }) {
   const tb = useTranslations("tasks.board");
+  const tm = useTranslations("tasks.marks");
   const columnName = useColumnName();
   const [limit, setLimit] = useState(PAGE);
   const name = columnName(column);
@@ -290,6 +307,12 @@ function ColumnView({
           {cards.length}
         </span>
       </h2>
+      {onRelease && column.role === "done" && cards.length > 0 && (
+        <Button variant="ghost" size="sm" className="mx-2 justify-start text-xs" onClick={onRelease} data-testid="board-release">
+          <PackageCheck className="size-4" />
+          {tm("release")}
+        </Button>
+      )}
       <ul className="flex min-h-12 flex-1 flex-col gap-2 overflow-y-auto p-2">
         {shown.map((c, i) => (
           <Fragment key={c.id}>
@@ -304,6 +327,8 @@ function ColumnView({
               dragging={c.id === dragId}
               showMenu={showMenu}
               assignable={assignable}
+              board={board}
+              refs={refs}
               onOpen={() => onOpen(c)}
               onKey={(e) => onKey(c, e)}
               onMoveTo={(to) => onMoveTo(c, to)}
@@ -331,23 +356,10 @@ function ColumnView({
   );
 }
 
-function ArchivedCards({ cards, onRestore }: { cards: BoardCard[]; onRestore: (c: BoardCard) => void }) {
-  const t = useTranslations("tasks");
-  const tb = useTranslations("tasks.board");
-  if (cards.length === 0) return <p className="px-3 py-2 text-xs text-muted-foreground">{tb("noArchived")}</p>;
-  return (
-    <ul className="max-h-48 divide-y divide-border overflow-y-auto border-b border-border" data-testid="archived-cards">
-      {cards.map((c) => (
-        <li key={c.id} className="flex items-center gap-2 px-3 py-1.5 text-sm">
-          <span className="min-w-0 flex-1 truncate text-muted-foreground">{c.title || t("untitled")}</span>
-          <Button variant="ghost" size="sm" onClick={() => onRestore(c)}>
-            <ArchiveRestore className="size-4" />
-            {tb("restore")}
-          </Button>
-        </li>
-      ))}
-    </ul>
-  );
+/** Card references (#12) on the board: the card of a number, and opening it. */
+interface CardRefs {
+  resolve: (n: number) => Task | undefined;
+  open: (task: Task) => void;
 }
 
 /**
@@ -369,12 +381,17 @@ export function BoardView({
 }) {
   const tb = useTranslations("tasks.board");
   const ta = useTranslations("tasks.assign");
+  const tm = useTranslations("tasks.marks");
   const columnName = useColumnName();
   const { data: loaded, isLoading } = useBoard(list.id);
   const assignable = useAssignable(list);
   const [mine, setMine] = useState(false);
-  // "Assigned to me": the other cards are left out (moves place cards among those shown).
-  const board = useMemo(() => (loaded && mine ? { ...loaded, cards: loaded.cards.filter((c) => c.assigned_to_me) } : loaded), [loaded, mine]);
+  const [marks, setMarks] = useState<MarksFilter>(NO_FILTER);
+  // "Assigned to me" and the label and milestone filters: the other cards are left out (moves place cards among those shown).
+  const board = useMemo(() => {
+    if (!loaded || (!mine && marks === NO_FILTER)) return loaded;
+    return { ...loaded, cards: loaded.cards.filter((c) => (!mine || c.assigned_to_me) && matchesFilter(c, marks, loaded.milestones)) };
+  }, [loaded, mine, marks]);
   const move = useMoveCard(list.id);
   const archive = useArchiveCard(list.id);
   const [dragId, setDragId] = useState<string | null>(null);
@@ -384,6 +401,8 @@ export function BoardView({
   const [shownColumn, setShownColumn] = useState<string | null>(null);
   const [showArchived, setShowArchived] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [editingMarks, setEditingMarks] = useState(false);
+  const [releasing, setReleasing] = useState(false);
   const byColumn = useMemo(() => (board ? cardsByColumn(board) : new Map<string, BoardCard[]>()), [board]);
   const archived = useMemo(() => board?.cards.filter((c) => c.archived) ?? [], [board]);
 
@@ -395,6 +414,14 @@ export function BoardView({
     );
   }
   const canMove = board.can_write;
+  const canManage = !board.shared || board.shared.can_manage;
+  const refs: CardRefs = {
+    resolve: (n) => loaded?.cards.find((c) => c.number === n),
+    open: (task) => onOpen(task.id),
+  };
+  // Every card in Done goes, also those a filter hides.
+  const doneId = board.columns.find((c) => c.role === "done")?.id;
+  const doneCount = loaded?.cards.filter((c) => !c.archived && c.column === doneId).length ?? 0;
   const current = board.columns.find((c) => c.id === shownColumn) ?? board.columns[0];
   const columns = isMobile ? [current] : board.columns;
 
@@ -454,6 +481,12 @@ export function BoardView({
             {tb("editColumns")}
           </Button>
         )}
+        {canManage && (
+          <Button variant="ghost" size="sm" onClick={() => setEditingMarks(true)} data-testid="board-edit-marks">
+            <Tags className="size-4" />
+            {tm("edit")}
+          </Button>
+        )}
         <Button
           variant={mine ? "secondary" : "ghost"}
           size="sm"
@@ -464,13 +497,14 @@ export function BoardView({
           <UserCheck className="size-4" />
           {ta("filterMine")}
         </Button>
+        {loaded && <MarksFilterBar board={loaded} filter={marks} onChange={setMarks} />}
         <Button variant="ghost" size="sm" aria-expanded={showArchived} onClick={() => setShowArchived((s) => !s)}>
           <Archive className="size-4" />
           {tb("archived", { count: archived.length })}
         </Button>
         {!canMove && <span className="text-xs text-muted-foreground">{tb("readOnly")}</span>}
       </div>
-      {showArchived && <ArchivedCards cards={archived} onRestore={(c) => archive.mutate({ id: c.id, archived: false })} />}
+      {showArchived && <ArchivedByMilestone board={board} cards={archived} onRestore={(c) => archive.mutate({ id: c.id, archived: false })} onOpen={(c) => onOpen(c.id)} />}
       {isMobile && (
         <div role="tablist" aria-label={tb("columns")} className="flex gap-1 overflow-x-auto border-b border-border px-2 py-1.5">
           {board.columns.map((c) => (
@@ -511,6 +545,8 @@ export function BoardView({
             setDrop={setDrop}
             onDropAt={onDropAt}
             assignable={assignable}
+            refs={refs}
+            onRelease={canMove && canManage ? () => setReleasing(true) : undefined}
           />
         ))}
       </div>
@@ -521,6 +557,8 @@ export function BoardView({
         {said}
       </div>
       {editing && loaded && <BoardColumnsDialog board={loaded} list={list} onClose={() => setEditing(false)} />}
+      {editingMarks && loaded && <BoardMarksDialog board={loaded} list={list} onClose={() => setEditingMarks(false)} />}
+      {releasing && loaded && <ReleaseDialog board={loaded} count={doneCount} onClose={() => setReleasing(false)} />}
     </div>
   );
 }

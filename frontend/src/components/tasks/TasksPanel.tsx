@@ -590,6 +590,7 @@ export function TasksPanel() {
             siblings={tasks}
             isMobile={isMobile}
             onClose={() => setSelection(listId, null)}
+            onOpenTask={(id) => setSelection(listId, id)}
           />
         </aside>
         </>
