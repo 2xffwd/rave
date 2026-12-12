@@ -24,6 +24,7 @@ import { cn } from "@/lib/utils";
 import type { Task, TaskList } from "@/types/task";
 import { AccountIcon, KeptBadge, ReadOnlyMark, SEARCH_LIMIT } from "./ListSource";
 import { BoardView } from "./BoardView";
+import { BlockedMark, useBlockedGuard } from "./CardLinks";
 import { BoardInvites, BoardSharingDialog, NewBoardDialog, SharedMark, ShareListButton, ShareProgress, useBoardAccounts } from "./SharedBoard";
 import { TaskDetail } from "./TaskDetail";
 import { checklist } from "./boardUtils";
@@ -75,6 +76,7 @@ function TaskRow({ task, depth, active, onOpen, list }: { task: Task; depth: 0 |
   const t = useTranslations("tasks");
   const tb = useTranslations("tasks.board");
   const update = useUpdateTask();
+  const blockedGuard = useBlockedGuard();
   const items = checklist(task.notes);
   return (
     <li
@@ -86,7 +88,11 @@ function TaskRow({ task, depth, active, onOpen, list }: { task: Task; depth: 0 |
         checked={task.completed}
         disabled={!task.can_write}
         aria-label={task.completed ? t("markOpen", { title: task.title }) : t("markDone", { title: task.title })}
-        onChange={(e) => update.mutate({ id: task.id, patch: { completed: e.target.checked } })}
+        onChange={async (e) => {
+          const done = e.target.checked;
+          if (done && !(await blockedGuard(task))) return;
+          update.mutate({ id: task.id, patch: { completed: done } });
+        }}
       />
       <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-2 text-left">
         <span className="flex min-w-0 flex-1 flex-col">
@@ -109,6 +115,7 @@ function TaskRow({ task, depth, active, onOpen, list }: { task: Task; depth: 0 |
           </span>
         )}
         {task.mail && <Mail className="size-3.5 shrink-0 text-muted-foreground" aria-label={t("fromEmail")} />}
+        {!task.completed && <BlockedMark card={task} />}
         <PriorityMark priority={task.priority} />
         <DueChip task={task} />
       </button>

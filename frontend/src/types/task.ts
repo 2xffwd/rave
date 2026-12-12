@@ -100,6 +100,23 @@ export interface Task {
   labels?: string[];
   /** The milestone's id (the board's `milestones`). */
   milestone?: string | null;
+  /** Links to other cards of its list, both sides (backend tasks::links). */
+  links?: TaskLink[];
+  /** Blocked by a card that is not done. */
+  blocked?: boolean;
+}
+
+export type TaskLinkType = "blocked_by" | "blocks" | "related";
+
+/** A link to another card of the list, as a task shows it. */
+export interface TaskLink {
+  type: TaskLinkType;
+  /** The other card's number (#12). */
+  card: number;
+  /** The other card's task id. */
+  id: string;
+  title: string;
+  done: boolean;
 }
 
 export interface TaskInput {
@@ -127,6 +144,8 @@ export type TaskPatch = Partial<
   labels?: string[] | null;
   /** A milestone id (or name); null: none. */
   milestone?: string | null;
+  /** All its links to other cards of its list; [] or null: none. */
+  links?: { type: TaskLinkType; card: number }[] | null;
 };
 
 /** One list on an account's card (CalDAV or Google). */

@@ -4218,6 +4218,28 @@
       "releaseAgain": "{name} er allerede utgitt: kortene legges til i den.",
       "releaseDate": "Utgitt",
       "releaseButton": "Arkiver {count, plural, one {# kort} other {# kort}}"
+    },
+    "links": {
+      "title": "Lenker",
+      "blockedByType": "Blokkeres av",
+      "blocksType": "Blokkerer",
+      "relatedType": "Relatert til",
+      "type": "Lenketype",
+      "card": "Kortnummer",
+      "add": "Legg til lenke",
+      "remove": "Fjern lenken til #{number}",
+      "openCard": "Åpne #{number}",
+      "cardDone": "#{number} er ferdig",
+      "notANumber": "Skriv et kortnummer, for eksempel #12.",
+      "self": "Et kort kan ikke lenkes til seg selv.",
+      "noSuchCard": "Det finnes ikke noe kort #{number} på tavlen.",
+      "blocked": "Blokkert",
+      "blockedBy": "Blokkeres av {cards}",
+      "guardTitle": "Kortet er blokkert",
+      "guardDone": "{count, plural, one {Det blokkeres av et kort som ikke er ferdig} other {Det blokkeres av kort som ikke er ferdige}}: {cards}. Merke det som ferdig likevel?",
+      "guardMove": "{count, plural, one {Det blokkeres av et kort som ikke er ferdig} other {Det blokkeres av kort som ikke er ferdige}}: {cards}. Flytte det til {column} likevel?",
+      "doneAnyway": "Merk som ferdig",
+      "moveAnyway": "Flytt likevel"
     }
   },
   "chat": {

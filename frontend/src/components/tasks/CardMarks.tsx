@@ -7,6 +7,7 @@ import { useBoard, useUpdateTask } from "@/hooks/useTasks";
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { Board, BoardCard, BoardMilestone, Task, TaskList } from "@/types/task";
+import { BlockedMark } from "./CardLinks";
 import { archivedGroups, cardRefParts, cardRefs, chipClass, labelsOf, MAX_CARD_LABELS, milestoneOf, sortedMilestones, type MarksFilter } from "./marks";
 
 /** Labels, milestones and card numbers on cards (backend tasks::marks; docs/tasks.md "Labels, milestones and numbers"). */
@@ -21,12 +22,12 @@ export function shortDate(day: string | null | undefined): string {
   return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: d.getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
 }
 
-/** A card's number, its labels and its milestone, as a row of small chips (nothing when it has none). */
+/** A card's number, a blocked mark, its labels and its milestone, as a row of small chips (nothing when it has none). */
 export function CardMarks({ card, board }: { card: Task; board: Board }) {
   const t = useTranslations("tasks.marks");
   const labels = labelsOf(card, board.labels);
   const milestone = milestoneOf(card, board.milestones);
-  if (!card.number && labels.length === 0 && !milestone) return null;
+  if (!card.number && labels.length === 0 && !milestone && !card.blocked) return null;
   return (
     <span className="flex flex-wrap items-center gap-1" data-testid="card-marks">
       {card.number ? (
@@ -34,6 +35,7 @@ export function CardMarks({ card, board }: { card: Task; board: Board }) {
           #{card.number}
         </span>
       ) : null}
+      <BlockedMark card={card} />
       {labels.map((l) => (
         <span key={l.id} className={cn("max-w-32 truncate rounded px-1.5 py-0.5 text-[10px] font-medium", chipClass(l.color))} title={t("labelNamed", { name: l.name })} data-testid="card-label">
           {l.name}
