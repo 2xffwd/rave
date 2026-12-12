@@ -116,6 +116,12 @@ pub struct TaskView {
     pub assignees: Vec<String>,
     /// Assigned to the user (on a shared board: their Matrix ID there).
     pub assigned_to_me: bool,
+    /// The card's number on its list's board (#12).
+    pub number: Option<i64>,
+    /// Label ids (the list's board defines them; `super::marks`).
+    pub labels: Vec<String>,
+    /// The milestone's id.
+    pub milestone: Option<String>,
 }
 
 const LIST_SQL: &str = "SELECT l.id, l.name, l.color, l.kind, l.source_id,
@@ -228,7 +234,8 @@ pub fn delete_local_list(conn: &Connection, id: i64) -> Result<bool, String> {
 
 const TASK_SQL: &str = "SELECT t.id, t.list_id, t.uid, t.title, t.notes, t.due, t.due_all_day, t.due_zone, t.priority, t.completed,
         t.completed_at, t.parent_uid, t.reminder_minutes, t.mail_folder, t.mail_uid, t.mail_message_id, t.created_at, t.updated_at,
-        l.can_write, t.position, t.assignees, (SELECT r.user_id FROM board_rooms r WHERE r.list_id = t.list_id)
+        l.can_write, t.position, t.assignees, (SELECT r.user_id FROM board_rooms r WHERE r.list_id = t.list_id),
+        t.number, t.labels, t.milestone
      FROM tasks t JOIN task_lists l ON l.id = t.list_id";
 
 struct RawRow {
@@ -270,6 +277,9 @@ fn row_to_task(r: &rusqlite::Row<'_>) -> rusqlite::Result<RawRow> {
             position: 0,
             assignees,
             assigned_to_me,
+            number: r.get(22)?,
+            labels: read_assignees(&r.get::<_, String>(23)?),
+            milestone: r.get(24)?,
         },
     })
 }
@@ -290,14 +300,10 @@ pub struct Filter {
     /// Due on or after / before or on these days (`YYYY-MM-DD`).
     pub due_from: Option<String>,
     pub due_to: Option<String>,
-    /// Words in the title or notes (case-insensitive, Unicode); every word must match.
+    /// Words in the title or notes (case-insensitive, Unicode); every word
+    /// must match. Also `label:`, `milestone:` and `#12` ([`super::marks::Query`]).
     pub q: Option<String>,
     pub limit: Option<i64>,
-}
-
-/// The search's words, lowercased; none for a blank search.
-fn search_words(q: Option<&str>) -> Vec<String> {
-    q.map(|q| q.split_whitespace().map(str::to_lowercase).collect()).unwrap_or_default()
 }
 
 /// Tasks of the shown lists (or one list), due ones first by due date.
@@ -326,15 +332,27 @@ pub fn tasks(conn: &Connection, f: &Filter) -> Result<Vec<TaskView>, String> {
         sql_text.push_str(&format!(" AND t.due IS NOT NULL AND substr(t.due, 1, 10) <= ?{}", args.len()));
     }
     sql_text.push_str(" ORDER BY t.completed, t.due IS NULL, t.due, t.position, t.created_at, t.id");
-    let words = search_words(f.q.as_deref());
+    let query = super::marks::Query::parse(f.q.as_deref().unwrap_or(""));
+    let words = &query.words;
     let limit = f.limit.map(|n| n.clamp(1, 100_000) as usize);
     // SQLite's LIKE and lower() fold ASCII only, so the search filters here (å matches Å).
-    if let (Some(n), true) = (limit, words.is_empty()) {
+    if let (Some(n), true) = (limit, words.is_empty() && !query.has_marks()) {
         sql_text.push_str(&format!(" LIMIT {n}"));
     }
     let mut st = conn.prepare(&sql_text).map_err(sql)?;
     let mut rows: Vec<RawRow> = st.query_map(rusqlite::params_from_iter(args.iter()), row_to_task).map_err(sql)?.collect::<Result<_, _>>().map_err(sql)?;
-    if !words.is_empty() {
+    if query.has_marks() {
+        // Labels and milestones by name, as each list's board names them.
+        let mut marks: HashMap<i64, super::marks::Marks> = HashMap::new();
+        for id in rows.iter().map(|r| r.view.list_id).collect::<std::collections::HashSet<_>>() {
+            marks.insert(id, super::marks::of_list(conn, id)?);
+        }
+        rows.retain(|r| {
+            let v = &r.view;
+            marks.get(&v.list_id).is_some_and(|m| query.matches(m, &v.labels, v.milestone.as_deref(), v.number))
+        });
+    }
+    if !words.is_empty() || query.has_marks() {
         rows.retain(|r| {
             let text = format!("{}\n{}", r.view.title, r.view.notes).to_lowercase();
             words.iter().all(|w| text.contains(w.as_str()))
@@ -516,7 +534,7 @@ pub fn put_task(conn: &Connection, id: &str, list_id: i64, at: &RemoteRef, raw: 
         ],
     )
     .map_err(sql)?;
-    Ok(())
+    super::marks::after_put(conn, id, list_id, &t.categories)
 }
 
 /// The Rave id and stored mail link of a synced task (by its href).

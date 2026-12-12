@@ -73,6 +73,44 @@ pub struct Todo {
     pub reminder_at: Option<i64>,
     pub created_at: Option<String>,
     pub updated_at: Option<String>,
+    /// CATEGORIES (every line, each value once, as written): on a board the
+    /// ones named as its labels are those labels (`tasks::marks`).
+    pub categories: Vec<String>,
+}
+
+/// Categories a task keeps at most, and the longest one read.
+pub const MAX_CATEGORIES: usize = 100;
+const MAX_CATEGORY_CHARS: usize = 200;
+
+/// The values of CATEGORIES lines (comma-separated, escaped commas kept).
+fn categories_of(c: &Component) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for line in c.get_all("CATEGORIES") {
+        let raw = line.value();
+        let mut part = String::new();
+        let mut chars = raw.chars().peekable();
+        let mut parts = Vec::new();
+        while let Some(ch) = chars.next() {
+            match ch {
+                '\\' => {
+                    if let Some(n) = chars.next() {
+                        part.push('\\');
+                        part.push(n);
+                    }
+                }
+                ',' => parts.push(std::mem::take(&mut part)),
+                other => part.push(other),
+            }
+        }
+        parts.push(part);
+        for p in parts {
+            let v = crate::calendar::ics::clip_chars(crate::calendar::feed::unescape(&p).trim(), MAX_CATEGORY_CHARS);
+            if !v.is_empty() && !v.chars().any(char::is_control) && !out.contains(&v) && out.len() < MAX_CATEGORIES {
+                out.push(v);
+            }
+        }
+    }
+    out
 }
 
 fn text_value(line: &Line, max: usize) -> String {
@@ -171,6 +209,7 @@ pub fn parse(raw: &str, zone: Tz) -> Option<Todo> {
     t.column = c.value("X-RAVE-COLUMN").map(str::trim).filter(|v| is_column_id(v)).map(str::to_string);
     t.created_at = c.get("CREATED").and_then(|l| cal.dt(l)).map(|p| rfc3339(p.dt));
     t.updated_at = c.get("LAST-MODIFIED").and_then(|l| cal.dt(l)).map(|p| rfc3339(p.dt));
+    t.categories = categories_of(c);
     if let Some(alarm) = c.subs("VALARM").first() {
         read_alarm(&cal, alarm, start, due_dt, zone, &mut t);
     }
@@ -265,6 +304,9 @@ pub struct Patch {
     pub parent_uid: Option<Option<String>>,
     pub reminder_minutes: Option<Option<i64>>,
     pub mail: Option<Option<MailLink>>,
+    /// CATEGORIES, all of them (replaces every CATEGORIES line; empty
+    /// removes them).
+    pub categories: Option<Vec<String>>,
 }
 
 impl Patch {
@@ -307,6 +349,11 @@ impl Patch {
             && (p.is_empty() || p.len() > MAX_UID_BYTES || p.chars().any(char::is_control))
         {
             return Err("parent_id");
+        }
+        if let Some(cats) = &self.categories
+            && (cats.len() > MAX_CATEGORIES || cats.iter().any(|c| c.trim().is_empty() || c.chars().count() > MAX_CATEGORY_CHARS || c.chars().any(char::is_control)))
+        {
+            return Err("labels");
         }
         Ok(())
     }
@@ -414,6 +461,13 @@ pub fn apply(raw: &str, patch: &Patch, now: DateTime<Utc>) -> Result<String, App
             c.remove("X-RAVE-COLUMN");
             if let Some(id) = column {
                 c.add(&format!("X-RAVE-COLUMN:{id}"));
+            }
+        }
+        if let Some(cats) = &patch.categories {
+            c.remove("CATEGORIES");
+            if !cats.is_empty() {
+                let v: Vec<String> = cats.iter().map(|x| ie::escape_text(x.trim())).collect();
+                c.add(&format!("CATEGORIES:{}", v.join(",")));
             }
         }
         if let Some(parent) = &patch.parent_uid {

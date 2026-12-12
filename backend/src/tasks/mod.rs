@@ -16,6 +16,7 @@
 pub mod board;
 pub mod caldav;
 pub mod google;
+pub mod marks;
 pub mod order;
 pub mod shared;
 pub mod store;
@@ -133,6 +134,11 @@ pub fn three_way(base: &Todo, fresh: &Todo, patch: &Patch) -> Option<Patch> {
     }
     if let Some(p) = &patch.parent_uid
         && clash(base.parent_uid != fresh.parent_uid, fresh.parent_uid == *p)
+    {
+        return None;
+    }
+    if let Some(c) = &patch.categories
+        && clash(base.categories != fresh.categories, &fresh.categories == c)
     {
         return None;
     }

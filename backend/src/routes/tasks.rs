@@ -7,13 +7,15 @@
 //! - `PUT    /api/tasks/lists/{id}/board`            the board's columns: `columns: [{id?, name, role?}]` (in order;
 //!   no id: a new column)
 //! - `DELETE /api/tasks/lists/{id}`                  a list of Rave's own and its tasks
-//! - `GET    /api/tasks?list_id=&status=&due_from=&due_to=&q=`  tasks (`status`: open, completed or all; `q`: words
-//!   in the title or notes, case-insensitive, at most 200 hits)
+//! - `GET    /api/tasks?list_id=&status=&due_from=&due_to=&q=&label=&milestone=&number=`  tasks (`status`: open,
+//!   completed or all; `q`: words in the title or notes, case-insensitive, and `label:`, `milestone:` and `#12`,
+//!   at most 200 hits; `label`, `milestone`, `number`: the same without the limit)
 //! - `POST   /api/tasks`                             create: `list_id`, `title`, `notes`, `due`, `due_all_day`,
 //!   `due_zone`, `priority`, `parent_id`, `reminder_minutes`, `mail: {folder_id, uid}` (the mail it is made from), `assignees` (as PATCH)
 //! - `PATCH  /api/tasks/{id}`                        change the fields given (`null` clears `due`, `parent_id`,
 //!   `reminder_minutes`); `list_id` moves it; `assignees` (Matrix IDs of a
-//!   shared board's members, or "me"; `[]`/`null`: no one) assigns it
+//!   shared board's members, or "me"; `[]`/`null`: no one) assigns it; `labels` (ids or names) and
+//!   `milestone` (an id or name; `null`: none) as the list's board defines them (`routes::task_marks`)
 //! - `DELETE /api/tasks/{id}`
 //! - `GET    /api/tasks/{id}/mail`                   where the mail it was made from is now (`folder`, `uid`)
 //! - `PUT    /api/tasks/{id}/place`                  a card on its list's board: `column` with `after`/`before` (card
@@ -312,6 +314,17 @@ pub struct TasksQuery {
     pub due_from: Option<String>,
     pub due_to: Option<String>,
     pub q: Option<String>,
+    /// Tasks with this label, this milestone (`none`, `open`: any open one),
+    /// this card number (as `label:`, `milestone:` and `#12` in `q`, but
+    /// without the search's limit).
+    pub label: Option<String>,
+    pub milestone: Option<String>,
+    pub number: Option<i64>,
+}
+
+/// A name for a search operator (quoted; quotes in it dropped).
+fn operand(v: &str) -> String {
+    format!("\"{}\"", v.replace('"', "").trim())
 }
 
 /// Hits a search returns at most.
@@ -339,6 +352,23 @@ pub async fn list_tasks(
         return Err(invalid("q"));
     }
     let limit = search.is_some().then_some(SEARCH_LIMIT);
+    let mut ops: Vec<String> = Vec::new();
+    if let Some(l) = q.label.as_deref().filter(|l| !l.trim().is_empty()) {
+        ops.push(format!("label:{}", operand(l)));
+    }
+    if let Some(m) = q.milestone.as_deref().filter(|m| !m.trim().is_empty()) {
+        ops.push(format!("milestone:{}", operand(m)));
+    }
+    if let Some(n) = q.number {
+        ops.push(format!("#{n}"));
+    }
+    if ops.iter().any(|o| o.chars().count() > 200) {
+        return Err(invalid("label"));
+    }
+    let search = match (search, ops.is_empty()) {
+        (s, true) => s,
+        (s, false) => Some(format!("{} {}", s.unwrap_or_default(), ops.join(" ")).trim().to_string()),
+    };
     let f = Filter { list_id: q.list_id, status: q.status, due_from: q.due_from, due_to: q.due_to, q: search, limit };
     let tasks = db::pool::with_user_db(&pool, &session.user_hash, move |c| store::tasks(c, &f)).await.map_err(db_err)?;
     Ok(Json(serde_json::json!({ "tasks": tasks })).into_response())
@@ -371,6 +401,22 @@ pub struct TaskBody {
     /// members or "me"; `[]` or `null` unassigns it.
     #[serde(default, deserialize_with = "double_option")]
     pub assignees: Option<Option<Vec<String>>>,
+    /// Its labels (ids or names of the board's labels); `[]` or `null`: none.
+    #[serde(default, deserialize_with = "double_option")]
+    pub labels: Option<Option<Vec<String>>>,
+    /// Its milestone (an id or name of the board's milestones); `null`: none.
+    #[serde(default, deserialize_with = "double_option")]
+    pub milestone: Option<Option<String>>,
+}
+
+/// Set the labels and milestone a body asks for (`crate::tasks::marks`).
+async fn set_marks(pool: &db::pool::DbPoolManager, session: &SessionState, id: &str, b: &TaskBody) -> Result<Option<store::TaskView>, AppError> {
+    if b.labels.is_none() && b.milestone.is_none() {
+        return Ok(None);
+    }
+    let labels = b.labels.as_ref().map(|l| l.clone().unwrap_or_default());
+    let milestone = b.milestone.as_ref().map(|m| m.as_deref());
+    crate::tasks::marks::set(&tasks::Backends::global(), pool, &session.user_hash, id, labels.as_deref(), milestone).await.map(Some).map_err(task_error)
 }
 
 /// The patch a body asks for (the parent by its Rave id, the mail by its
@@ -432,6 +478,9 @@ pub async fn create_task(
     if !who.is_empty() {
         task = tasks::assign(&pool, &session.user_hash, &task.id, &who).await.map_err(task_error)?;
     }
+    if let Some(t) = set_marks(&pool, &session, &task.id, &b).await? {
+        task = t;
+    }
     Ok((StatusCode::CREATED, Json(task)).into_response())
 }
 
@@ -457,6 +506,9 @@ pub async fn update_task(
     .map_err(task_error)?;
     if let Some(who) = &b.assignees {
         task = tasks::assign(&pool, &session.user_hash, &task.id, who.as_deref().unwrap_or_default()).await.map_err(task_error)?;
+    }
+    if let Some(t) = set_marks(&pool, &session, &task.id, &b).await? {
+        task = t;
     }
     Ok(Json(task).into_response())
 }
