@@ -137,19 +137,64 @@ pub fn card_at(conn: &Connection, task_id: &str) -> Result<Option<CardAt>, Strin
     Ok(Some(CardAt { list_id, card, account, room_id, me, title }))
 }
 
-/// Remember a thread root of a card.
+/// Thread roots of a card kept besides the one its content names (two
+/// members starting its thread at once; more is someone sending notices).
+pub const MAX_EXTRA_ROOTS: usize = 2;
+
+/// Remember a thread root of a card (the user's own, or one checked by
+/// [`accept_root`]); a card keeps the root its content names and at most
+/// [`MAX_EXTRA_ROOTS`] others, the first seen.
 pub fn note_root(conn: &Connection, list_id: i64, root: &str, card: &str) -> Result<(), String> {
     conn.execute("INSERT OR IGNORE INTO board_threads (list_id, root_event, card_id) VALUES (?1, ?2, ?3)", params![list_id, root, card]).map_err(sql)?;
+    prune_roots(conn, list_id, card)
+}
+
+/// Drop a card's noted roots beyond the one its content names and the
+/// first [`MAX_EXTRA_ROOTS`] others.
+fn prune_roots(conn: &Connection, list_id: i64, card: &str) -> Result<(), String> {
+    let named = shared::card_thread(conn, list_id, card)?.unwrap_or_default();
+    conn.execute(
+        "DELETE FROM board_threads WHERE list_id = ?1 AND card_id = ?2 AND root_event != ?3 AND rowid NOT IN
+             (SELECT rowid FROM board_threads WHERE list_id = ?1 AND card_id = ?2 AND root_event != ?3 ORDER BY rowid LIMIT ?4)",
+        params![list_id, card, named, MAX_EXTRA_ROOTS as i64],
+    )
+    .map_err(sql)?;
     Ok(())
 }
 
-/// Every thread root of a card: the one its content names first, then the
-/// others seen.
+/// A root notice another member sent: noted only when it names a card the
+/// board has, is not itself in a thread, and its sender may change cards
+/// (`sender_level`, their power level in the room). Returns whether it was.
+pub fn accept_root(conn: &Connection, list_id: i64, root: &str, card: &str, sender_level: i64, in_thread: bool) -> Result<bool, String> {
+    if in_thread {
+        return Ok(false);
+    }
+    let Some(r) = shared::room(conn, list_id)? else { return Ok(false) };
+    if sender_level < r.levels.card {
+        return Ok(false);
+    }
+    let live: bool = conn
+        .query_row("SELECT COUNT(*) FROM board_cards WHERE list_id = ?1 AND card_id = ?2 AND task_id IS NOT NULL", params![list_id, card], |r| r.get::<_, i64>(0))
+        .map_err(sql)?
+        > 0;
+    if !live {
+        return Ok(false);
+    }
+    note_root(conn, list_id, root, card)?;
+    Ok(roots(conn, list_id, card)?.iter().any(|x| x == root))
+}
+
+/// Every thread root of a card: the one its content names first, then at
+/// most [`MAX_EXTRA_ROOTS`] others seen.
 pub fn roots(conn: &Connection, list_id: i64, card: &str) -> Result<Vec<String>, String> {
     let mut out: Vec<String> = shared::card_thread(conn, list_id, card)?.into_iter().collect();
+    let named = out.len();
     let mut st = conn.prepare("SELECT root_event FROM board_threads WHERE list_id = ?1 AND card_id = ?2 ORDER BY rowid").map_err(sql)?;
     for r in st.query_map(params![list_id, card], |r| r.get::<_, String>(0)).map_err(sql)? {
         let r = r.map_err(sql)?;
+        if out.len() >= named + MAX_EXTRA_ROOTS {
+            break;
+        }
         if !out.contains(&r) {
             out.push(r);
         }

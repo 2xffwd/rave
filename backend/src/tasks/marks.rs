@@ -448,16 +448,58 @@ pub fn rename_category(cats: &[String], from: &str, to: &str) -> Vec<String> {
     out
 }
 
-/// The number a new card of a list gets: above every number it has shown.
-pub fn next_number(conn: &Connection, list_id: i64) -> Result<i64, String> {
-    let top: i64 = conn
+/// How far above the numbers a board has given or shown another member's
+/// card may be numbered and still count as given (a run of cards deleted
+/// before the user saw them). A number further up (a member wrote one near
+/// [`MAX_NUMBER`]) is not built on: new cards are numbered above the rest.
+pub const NUMBER_GAP: i64 = 1_000;
+
+/// The top of a list's numbers: the highest it gave or showed
+/// (`top_number`), raised by its tasks' numbers that follow on from it in
+/// steps of at most [`NUMBER_GAP`].
+fn sane_top(conn: &Connection, list_id: i64) -> Result<i64, String> {
+    let stored: i64 = conn.prepare_cached("SELECT COALESCE((SELECT top_number FROM task_lists WHERE id = ?1), 0)").map_err(sql)?.query_row([list_id], |r| r.get(0)).map_err(sql)?;
+    let mut st = conn.prepare_cached("SELECT DISTINCT number FROM tasks WHERE list_id = ?1 AND number > ?2 ORDER BY number").map_err(sql)?;
+    let mut top = stored;
+    for n in st.query_map(params![list_id, stored], |r| r.get::<_, i64>(0)).map_err(sql)? {
+        let n = n.map_err(sql)?;
+        if n - top > NUMBER_GAP {
+            break;
+        }
+        top = n;
+    }
+    Ok(top)
+}
+
+/// The lowest number no task of the list has.
+fn lowest_free(conn: &Connection, list_id: i64) -> Result<i64, String> {
+    let n: Option<i64> = conn
         .query_row(
-            "SELECT MAX(COALESCE((SELECT MAX(number) FROM tasks WHERE list_id = ?1), 0), COALESCE((SELECT top_number FROM task_lists WHERE id = ?1), 0))",
-            [list_id],
+            "SELECT MIN(n) FROM (SELECT 1 AS n UNION ALL SELECT number + 1 FROM tasks WHERE list_id = ?1 AND number IS NOT NULL)
+             WHERE n <= ?2 AND n NOT IN (SELECT number FROM tasks WHERE list_id = ?1 AND number IS NOT NULL)",
+            params![list_id, MAX_NUMBER],
             |r| r.get(0),
         )
         .map_err(sql)?;
-    Ok((top + 1).min(MAX_NUMBER))
+    Ok(n.unwrap_or(MAX_NUMBER))
+}
+
+/// The number a new card of a list gets: above every number it has given
+/// or shown (no task has it: one would have raised the top), or, once that
+/// reaches [`MAX_NUMBER`], the lowest number no card has.
+pub fn next_number(conn: &Connection, list_id: i64) -> Result<i64, String> {
+    let top = sane_top(conn, list_id)?;
+    if top < MAX_NUMBER {
+        return Ok(top + 1);
+    }
+    lowest_free(conn, list_id)
+}
+
+/// A card of a shared board drawn with its number: the list's top goes up
+/// when the number follows on from it (not when it is far above).
+pub fn note_shown(conn: &Connection, list_id: i64) -> Result<(), String> {
+    let top = sane_top(conn, list_id)?;
+    note_number(conn, list_id, top)
 }
 
 /// A number a list gave or showed: not given again.
@@ -514,13 +556,16 @@ pub fn keep_from_board(conn: &Connection, list_id: i64) -> Result<(), String> {
     fill_numbers(conn, list_id)
 }
 
-/// A card's number as others may already use it: the card made first
-/// (then by id) keeps a number two cards have.
+/// A card's number as others may already use it: of two cards with one
+/// number, the one whose content event came first (then by id) keeps it.
+/// The time is the homeserver's (`content_ts`), the same for every member,
+/// not the `created_ts` a member writes into the card.
 struct Numbered {
     card: String,
     number: Option<i64>,
     created_by: Option<String>,
     created_ts: i64,
+    content_ts: i64,
 }
 
 /// Whether another live card of the board has the number card `card` has.
@@ -536,9 +581,11 @@ pub fn duplicated(conn: &Connection, list_id: i64, card: &str) -> Result<bool, S
 }
 
 /// Renumber what the user's Rave is to renumber on a shared board: their
-/// cards that share a number with one made before, and (`unnumbered`)
-/// their cards without a number, or, for a manager, cards without a number
-/// made by other apps. Returns whether anything was queued.
+/// cards that share a number with one whose event came before, and
+/// (`unnumbered`) their cards without a number, or, for a manager, cards
+/// without a number made by other apps (in the order made). Each gets a
+/// number no card has ([`next_number`]), so a renumbered card never clashes
+/// again. Returns whether anything was queued.
 pub fn fix_numbers(conn: &Connection, list_id: i64, unnumbered: bool) -> Result<bool, String> {
     let Some(r) = super::shared::room(conn, list_id)? else { return Ok(false) };
     if r.user_id.is_empty() || r.levels.me < r.levels.card {
@@ -548,7 +595,7 @@ pub fn fix_numbers(conn: &Connection, list_id: i64, unnumbered: bool) -> Result<
     let mut cards: Vec<Numbered> = {
         let mut st = conn
             .prepare(
-                "SELECT c.card_id, t.number, json_extract(c.content_json, '$.created_by'), json_extract(c.content_json, '$.created_ts')
+                "SELECT c.card_id, t.number, json_extract(c.content_json, '$.created_by'), json_extract(c.content_json, '$.created_ts'), COALESCE(c.content_ts, c.updated_ts)
                  FROM board_cards c JOIN tasks t ON t.id = c.task_id WHERE c.list_id = ?1",
             )
             .map_err(sql)?;
@@ -558,42 +605,48 @@ pub fn fix_numbers(conn: &Connection, list_id: i64, unnumbered: bool) -> Result<
                 number: x.get(1)?,
                 created_by: x.get::<_, Option<String>>(2).ok().flatten(),
                 created_ts: x.get::<_, Option<i64>>(3).ok().flatten().unwrap_or(i64::MAX),
+                content_ts: x.get::<_, Option<i64>>(4).ok().flatten().unwrap_or(i64::MAX),
             })
         })
         .map_err(sql)?
         .collect::<Result<_, _>>()
         .map_err(sql)?
     };
-    cards.sort_by(|a, b| a.created_ts.cmp(&b.created_ts).then_with(|| a.card.cmp(&b.card)));
+    let mine = |c: &Numbered| c.created_by.as_deref() == Some(r.user_id.as_str());
+    cards.sort_by(|a, b| a.content_ts.cmp(&b.content_ts).then_with(|| a.card.cmp(&b.card)));
     let mut seen = HashSet::new();
-    let mut todo: Vec<String> = Vec::new();
+    let mut todo: Vec<(String, Option<i64>)> = Vec::new();
     for c in &cards {
-        let mine = c.created_by.as_deref() == Some(r.user_id.as_str());
-        match c.number {
-            Some(n) if !seen.insert(n) => {
-                if mine {
-                    todo.push(c.card.clone());
-                }
+        if let Some(n) = c.number {
+            if !seen.insert(n) && mine(c) {
+                todo.push((c.card.clone(), c.number));
             }
-            Some(_) => {}
-            None if unnumbered => {
-                let by_app = c.created_by.as_deref().is_none_or(|u| !super::shared::is_user_id(u));
-                if mine || (by_app && manager) {
-                    todo.push(c.card.clone());
-                }
+        }
+    }
+    if unnumbered {
+        cards.sort_by(|a, b| a.created_ts.cmp(&b.created_ts).then_with(|| a.card.cmp(&b.card)));
+        for c in cards.iter().filter(|c| c.number.is_none()) {
+            let by_app = c.created_by.as_deref().is_none_or(|u| !super::shared::is_user_id(u));
+            if mine(c) || (by_app && manager) {
+                todo.push((c.card.clone(), None));
             }
-            None => {}
         }
     }
     todo.truncate(RENUMBER_BATCH);
-    for card in &todo {
+    let mut queued = false;
+    for (card, had) in &todo {
         let n = next_number(conn, list_id)?;
+        // Never the number it has (that would go round for ever).
+        if Some(n) == *had {
+            continue;
+        }
         let mut p = Map::new();
         p.insert("number".into(), json!(n));
         super::shared::queue_card_fields(conn, list_id, card, p)?;
         note_number(conn, list_id, n)?;
+        queued = true;
     }
-    Ok(!todo.is_empty())
+    Ok(queued)
 }
 
 // ---------------------------------------------------------------------------

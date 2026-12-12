@@ -192,6 +192,33 @@ fn board_changes_name_the_member() {
 }
 
 #[test]
+fn the_users_own_renumbering_is_theirs_not_the_members() {
+    const MINE: &str = "aaaaaaaaaaaaaaaa";
+    const THEIRS: &str = "bbbbbbbbbbbbbbbb";
+    let c = open_test_db();
+    add_hook(&c, "task.created task.updated task.deleted");
+    let list = shared::create_list(&c, "main", ROOM, ANNA, "Board").unwrap().unwrap();
+    shared::set_levels(&c, list, &Levels { me: 100, ..Levels::default() }, Some(2)).unwrap();
+    let state = [
+        ev(1, ANNA, BOARD_EVENT, "", shared::initial_board("Release", None)),
+        ev(5, ANNA, CARD_EVENT, MINE, json!({"title": "Mine", "created_by": ANNA, "number": 1})),
+        ev(6, ANNA, PLACE_EVENT, MINE, json!({"column": "todo", "order": "a0"})),
+    ];
+    shared::apply_full(&c, list, &state, 5).unwrap();
+    // Anna renames her card; Bo's card with her number comes in, its event
+    // older than hers: her Rave renumbers hers in the same batch.
+    let id: String = c.query_row("SELECT task_id FROM board_cards WHERE card_id = ?1", [MINE], |r| r.get(0)).unwrap();
+    shared::update_card(&c, &id, &title("Mine v2")).unwrap().unwrap();
+    let theirs = ev(2, BO, CARD_EVENT, THEIRS, json!({"title": "Theirs", "created_by": BO, "number": 1}));
+    assert!(shared::apply_live(&c, list, &theirs).unwrap().send, "renumbered");
+    let got = take(&c).unwrap();
+    let mine = got.iter().find(|g| g.task_id == id).unwrap();
+    assert_eq!((mine.by.as_deref(), mine.changes.as_slice()), (Some("me"), ["title"].as_slice()), "{got:?}");
+    let theirs = got.iter().find(|g| g.task.title == "Theirs").unwrap();
+    assert_eq!((theirs.kind, theirs.by.as_deref()), (Kind::Created, Some(BO)));
+}
+
+#[test]
 fn changed_fields_in_order() {
     let a = Snap {
         list_id: 1,

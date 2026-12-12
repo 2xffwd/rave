@@ -885,8 +885,8 @@ fn render_with(conn: &Connection, list_id: i64, card: &str, layout: &Board) -> R
         params![task_id, json!(fields.labels).to_string(), fields.milestone, fields.number, super::links::stored_json(&fields.links)],
     )
     .map_err(sql)?;
-    if let Some(n) = fields.number {
-        super::marks::note_number(conn, list_id, n)?;
+    if fields.number.is_some() {
+        super::marks::note_shown(conn, list_id)?;
     }
     conn.execute("UPDATE board_cards SET task_id = ?3 WHERE list_id = ?1 AND card_id = ?2", params![list_id, card, task_id]).map_err(sql)?;
     Ok(())
@@ -929,9 +929,9 @@ fn hold(conn: &Connection, list_id: i64, ev: &StateEvent) -> Result<bool, String
         }
         CARD_EVENT => {
             conn.execute(
-                "INSERT INTO board_cards (list_id, card_id, content_event, content_json, updated_by, updated_ts) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                "INSERT INTO board_cards (list_id, card_id, content_event, content_json, updated_by, updated_ts, content_ts) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)
                  ON CONFLICT (list_id, card_id) DO UPDATE SET content_event = excluded.content_event, content_json = excluded.content_json,
-                     updated_by = excluded.updated_by, updated_ts = excluded.updated_ts",
+                     updated_by = excluded.updated_by, updated_ts = excluded.updated_ts, content_ts = excluded.content_ts",
                 params![list_id, ev.state_key, ev.event_id, content, ev.sender, ev.ts],
             )
             .map_err(sql)?;
@@ -1080,9 +1080,13 @@ pub fn apply_live(conn: &Connection, list_id: i64, ev: &StateEvent) -> Result<Ou
     } else {
         render_card(&tx, list_id, &ev.state_key)?;
     }
-    // A card numbered as one of the user's made later: theirs gets another.
-    if ev.kind == CARD_EVENT && super::marks::duplicated(&tx, list_id, &ev.state_key)? && super::marks::fix_numbers(&tx, list_id, false)? {
-        out.send = true;
+    // A card numbered as one of the user's made later: theirs gets another
+    // (the user's Rave renumbers it, not the member whose event came in).
+    if ev.kind == CARD_EVENT && super::marks::duplicated(&tx, list_id, &ev.state_key)? {
+        let _me = super::hooks::acting(super::hooks::Actor::Me);
+        if super::marks::fix_numbers(&tx, list_id, false)? {
+            out.send = true;
+        }
     }
     tx.commit().map_err(sql)?;
     out.changed = true;
@@ -1129,8 +1133,13 @@ pub fn apply_full(conn: &Connection, list_id: i64, events: &[StateEvent], now: i
     }
     tx.execute("UPDATE board_rooms SET state_synced_at = ?2 WHERE list_id = ?1", params![list_id, now]).map_err(sql)?;
     render_board(&tx, list_id, true)?;
-    // Cards of the user's without a number, or numbered as another made before.
-    if super::marks::fix_numbers(&tx, list_id, true)? {
+    // Cards of the user's without a number, or numbered as another made
+    // before (the user's renumbering, not a member's).
+    let renumbered = {
+        let _me = super::hooks::acting(if first { super::hooks::Actor::Quiet } else { super::hooks::Actor::Me });
+        super::marks::fix_numbers(&tx, list_id, true)?
+    };
+    if renumbered {
         out.send = true;
     }
     tx.commit().map_err(sql)?;
