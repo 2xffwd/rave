@@ -530,6 +530,12 @@ if [[ -z $FULL ]]; then
 fi
 hs_up() { x curl -fsS -o /dev/null http://127.0.0.1:8008/_matrix/client/versions; }
 check "chat on: the homeserver answers" wait_for 60 hs_up
+check "chat on: the homeserver's admin account was made" bash -c "docker logs '$AIO' 2>&1 | grep -q 'making the homeserver.s admin account'"
+check "chat on: its password is not in the log" bash -c "pw=\$(docker exec '$AIO' cat /data/chat/config/secrets/admin_password); [[ \${#pw} -ge 20 ]] && ! docker logs '$AIO' 2>&1 | grep -qF \"\$pw\""
+admin_login() {
+  x sh -c 'curl -s -o /dev/null -w "%{http_code}" -d "{\"type\":\"m.login.password\",\"identifier\":{\"type\":\"m.id.user\",\"user\":\"_rave_admin\"},\"password\":\"$(cat /data/chat/config/secrets/admin_password)\"}" http://127.0.0.1:8008/_matrix/client/v3/login'
+}
+check "chat on: the admin account signs in with it" bash -c "$(declare -f admin_login x); AIO='$AIO'; [[ \$(admin_login) == 200 ]]"
 # The chat processes: name:uid, from the binaries they run (their command
 # line: /proc/<pid>/exe of another user's process needs CAP_SYS_PTRACE).
 chat_procs() {

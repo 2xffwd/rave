@@ -1959,7 +1959,7 @@ chat_source() {
 # SHA-256 of the stack's chat scripts at this rave-admin's release (the
 # ones fetched from GitHub for it): deploy/lxc/test.sh fails when they no
 # longer match deploy/stack/chat, so a change there updates them here.
-CHAT_SCRIPT_PINS='init.sh|599ddd0f9b3f395d3fd71984e90cf6cc5afa3b358e9bdee2b6dd60737c7dbd59
+CHAT_SCRIPT_PINS='init.sh|43ddea81989cee19127d9964e794ce1c1b9637f945377f55c25b78ebe459f4af
 bridge-start.sh|7f5a24e2ee015d5625871af8ab7cec4e65d4e6cfb21184173b1297f9b4c26379'
 
 chat_script_pin() { # chat_script_pin <file>: its pinned SHA-256
@@ -2205,6 +2205,10 @@ cmd_chat_prepare() {
   # the secrets; secrets/ (every token and the admin password) stays root's.
   chown root:continuwuity "$CHAT_CONFIG/continuwuity.toml"
   chmod 0640 "$CHAT_CONFIG/continuwuity.toml"
+  if [[ -f $CHAT_CONFIG/continuwuity-admin.toml ]]; then
+    chown root:continuwuity "$CHAT_CONFIG/continuwuity-admin.toml"
+    chmod 0640 "$CHAT_CONFIG/continuwuity-admin.toml"
+  fi
   local d id
   for d in "$CHAT_CONFIG"/*/; do
     id=$(basename "$d")
@@ -2218,6 +2222,29 @@ cmd_chat_prepare() {
   chown -R root:rave "$CHAT_SECRETS"
   chmod 0750 "$CHAT_SECRETS"
   find "$CHAT_SECRETS" -type f -exec chmod 0640 {} +
+  chat_admin_account
+}
+
+# A new database: the homeserver's admin account, made by a run of its own
+# with continuwuity-admin.toml (chat/init.sh), which makes it and stops, so
+# that the journal never gets the admin password (Continuwuity prints it):
+# its output is shown without those lines. When that fails the database is
+# emptied again, so that the next start makes the account rather than
+# leaving the admin role to the first Rave user.
+chat_admin_account() {
+  local cfg=$CHAT_CONFIG/continuwuity-admin.toml out rc=0
+  [[ -f $cfg ]] && grep -q 'users create-user' "$cfg" || return 0
+  echo "Making the homeserver's admin account (a new database)."
+  install -d -o continuwuity -g continuwuity -m 0700 "$CHAT_HS_DIR"
+  out=$(mktemp)
+  (cd "$CHAT_HS_DIR" && runuser -u continuwuity -- env -i PATH=/usr/bin:/bin CONTINUWUITY_LOG_COLORS=false \
+    timeout 120 "$CHAT_OPT/bin/continuwuity" -c "$cfg") >"$out" 2>&1 || rc=$?
+  grep -vF -f "$CHAT_CONFIG/secrets/admin_password" "$out" || true
+  rm -f "$out"
+  if ((rc != 0)); then
+    find "$CHAT_HS_DIR" -mindepth 1 -delete
+    die "the homeserver could not make its admin account (status $rc, above)"
+  fi
 }
 
 # A variable as the running Rave has it (empty when it does not run).

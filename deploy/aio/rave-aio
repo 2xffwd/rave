@@ -437,13 +437,14 @@ chat_prepare() {
   # The homeserver reads its configuration, each bridge its directory, Rave
   # the secrets (group rave, as on the LXC install); config/secrets (every
   # token and the admin password) stays root's.
-  chown root:continuwuity "$CHAT_CONFIG/continuwuity.toml"
-  chmod 0640 "$CHAT_CONFIG/continuwuity.toml"
+  chown root:continuwuity "$CHAT_CONFIG/continuwuity.toml" "$CHAT_CONFIG/continuwuity-admin.toml"
+  chmod 0640 "$CHAT_CONFIG/continuwuity.toml" "$CHAT_CONFIG/continuwuity-admin.toml"
   chown -R "root:$RAVE_USER" "$CHAT_SECRETS"
   chmod 0750 "$CHAT_SECRETS"
   find "$CHAT_SECRETS" -type f -exec chmod 0640 {} +
   # A database copied in from elsewhere (a restore) gets its owner back.
   [[ $(stat -c %u "$CHAT_HS_DIR") == $(id -u continuwuity) ]] || chown -R continuwuity:continuwuity "$CHAT_HS_DIR"
+  chat_admin_account
   for d in "$CHAT_CONFIG"/*/; do
     id=$(basename "$d")
     [[ $id == secrets || $id == doublepuppet ]] && continue
@@ -476,6 +477,27 @@ as_user() {
   exec env -i "${BASE_ENV[@]}" HOME="$dir" "${envs[@]}" \
     setpriv --reuid="$user" --regid="$user" --init-groups --no-new-privs \
     --inh-caps=-all --bounding-set=-all -- "$@"
+}
+
+# A new database: the homeserver's admin account, made by a run of its own
+# with continuwuity-admin.toml (chat/init.sh), which makes it and stops. Its
+# output goes to the log without the lines that hold the admin password
+# (Continuwuity prints it). When that fails the database is emptied again,
+# so that the next start makes the account rather than leaving the admin
+# role to the first Rave user.
+chat_admin_account() {
+  local log=$RUN_DIR/matrix-admin.log rc=0
+  grep -q 'users create-user' "$CHAT_CONFIG/continuwuity-admin.toml" || return 0
+  say "chat: making the homeserver's admin account (a new database)"
+  (umask 077 && : >"$log")
+  (as_user continuwuity "$CHAT_HS_DIR" CONTINUWUITY_LOG_COLORS=false -- \
+    timeout 120 "$CHAT_BIN/continuwuity" -c "$CHAT_CONFIG/continuwuity-admin.toml") >"$log" 2>&1 || rc=$?
+  grep -vF -f "$CHAT_CONFIG/secrets/admin_password" "$log" | sed 's/^/[matrix-admin] /' >&2 || true
+  rm -f "$log"
+  if ((rc != 0)); then
+    find "$CHAT_HS_DIR" -mindepth 1 -delete
+    fail "chat: the homeserver could not make its admin account (status $rc, above)"
+  fi
 }
 
 run_homeserver() {

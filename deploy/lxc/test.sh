@@ -756,7 +756,8 @@ STACK_CHAT=$HERE/../stack/chat
 COMPOSE=$HERE/../stack/docker-compose.yml
 # The pinned versions are the stack's images' (instagram: its ig- tag).
 pin_version() { awk -F'|' -v n="$1" '$1 == n || $1 ~ "^CHAT_PINS=.?" n "$" { print $2 }' <(sed "s/^CHAT_PINS='//" "$ADMIN"); }
-image_version() { sed -n "s|.*\${$1:-[^}]*:\(ig-\)\{0,1\}\(v[0-9.]*\)}.*|\2|p" "$COMPOSE"; }
+# (One version: matrix-admin and matrix are the same image.)
+image_version() { sed -n "s|.*\${$1:-[^}]*:\(ig-\)\{0,1\}\(v[0-9.]*\)}.*|\2|p" "$COMPOSE" | sort -u; }
 same_version() { [[ -n $(pin_version "$1") && $(pin_version "$1") == "$(image_version "$2")" ]]; }
 check "chat: Continuwuity is the stack's version" same_version continuwuity MATRIX_IMAGE
 for b in $(sed -n 's/^mautrix-\([a-z]*\)|.*/\1/p' "$ADMIN"); do
@@ -805,8 +806,9 @@ check "chat prepare: the bridge on localhost" grep -qx 'url: http://127.0.0.1:29
 check "chat prepare: Rave provisions it there" grep -q '"provisioning_url":"http://127.0.0.1:29335/_matrix/provision"' "$ROOT/var/lib/rave-chat/secrets/bridges.json"
 check "chat prepare: the homeserver on localhost" grep -qx 'address = \["127.0.0.1"\]' "$CFG/continuwuity.toml"
 check "chat prepare: its database in its state directory" grep -qx 'database_path = "/var/lib/continuwuity"' "$CFG/continuwuity.toml"
-check "chat prepare: the admin account on a new database" grep -q 'users create-user _rave_admin' "$CFG/continuwuity.toml"
-check "chat prepare: a start with the first-start config survives the admin being there" grep -qx 'admin_execute_errors_ignore = true' "$CFG/continuwuity.toml"
+check "chat prepare: the admin account on a new database, in a run of its own" grep -q 'users create-user _rave_admin' "$CFG/continuwuity-admin.toml"
+check "chat prepare: ... which then stops" grep -q '"server shutdown"' "$CFG/continuwuity-admin.toml"
+check "chat prepare: the homeserver's own config never has the admin password" bash -c "! grep -qF \"\$(cat '$CFG/secrets/admin_password')\" '$CFG/continuwuity.toml'"
 check "chat prepare: bridges reach it on localhost" grep -qx "HOMESERVER_URL='http://127.0.0.1:8008'" "$CFG/slack/bridge.env"
 check "chat prepare: bridges listen on localhost" grep -qx "LISTEN='127.0.0.1'" "$CFG/slack/bridge.env"
 check "chat prepare: telegram left out without its keys" test ! -e "$CFG/telegram/bridge.env"
@@ -821,7 +823,8 @@ touch "$ROOT/var/lib/continuwuity/db"
 check "chat prepare again: runs" prep
 check "chat prepare again: the same token" test "$token" = "$(cat "$ROOT/var/lib/rave-chat/secrets/registration_token")"
 check "chat prepare again: the same bridge tokens" test "$as" = "$(grep '^as_token' "$CFG/whatsapp/registration.yaml")"
-check "chat prepare again: no admin account on an existing database" bash -c "! grep -q 'create-user' '$CFG/continuwuity.toml'"
+check "chat prepare again: no admin account on an existing database" bash -c "! grep -q 'create-user' '$CFG/continuwuity.toml' '$CFG/continuwuity-admin.toml'"
+check "chat prepare again: the admin run would only stop, on a database of its own" bash -c "grep -q '\"server shutdown\"' '$CFG/continuwuity-admin.toml' && ! grep -q '/var/lib/continuwuity' '$CFG/continuwuity-admin.toml'"
 check "chat prepare again: failing startup commands stop the homeserver again" grep -qx 'admin_execute_errors_ignore = false' "$CFG/continuwuity.toml"
 sed -i 's/^CHAT_BRIDGES=.*/CHAT_BRIDGES=whatsapp/' "$ROOT/etc/rave/rave.env"
 check "chat prepare, a bridge taken out: runs" prep
@@ -842,7 +845,7 @@ check "chat disable: its data kept" test -s "$CFG/continuwuity.toml" -a -e "$ROO
 check "chat disable: says how to come back" grep -q 'rave-admin chat enable' "$TMP/out"
 
 # bridge-start.sh as the LXC's bridge service, with a stand-in for the bridge.
-if command -v yq >/dev/null && yq --version 2>&1 | grep -q 'mikefarah'; then
+if command -v yq >/dev/null && grep -q 'mikefarah' <<<"$(yq --version 2>&1)"; then
   D=$TMP/bridge-data
   mkdir -p "$D"
   cat >"$BIN/fake-bridge" <<'EOF'
