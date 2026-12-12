@@ -81,6 +81,7 @@ pub mod setup;
 pub mod status;
 pub mod snooze;
 pub mod spam;
+pub mod bulk_jobs;
 pub mod tag_admin;
 pub mod tags;
 pub(crate) mod untrusted;
@@ -908,6 +909,9 @@ pub fn create_router(svc: AppServices) -> Router {
         .route("/tag-jobs/{id}", delete(tag_admin::delete_job_handler))
         .route("/tag-jobs/{id}/cancel", post(tag_admin::cancel_job_handler))
         .route("/tag-jobs/{id}/resume", post(tag_admin::resume_job_handler))
+        .route("/tag-jobs/{id}/undo", post(bulk_jobs::undo_handler))
+        .route("/bulk-jobs", post(bulk_jobs::start_handler))
+        .route("/bulk-jobs/count", post(bulk_jobs::count_handler))
         .route(
             "/tags/{id}/messages",
             post(tags::tag_message_handler).get(tags::list_tag_messages_handler),

@@ -8,13 +8,17 @@ import { isOwnFlagEcho } from "@/lib/ownFlagChanges";
 import { RESUME_EVENT } from "@/lib/mailResume";
 import { applyChatEvent, isChatEvent } from "@/hooks/useChat";
 import { applyBoardUpdate, showTaskNotify, type BoardUpdateEvent, type TaskNotifyEvent } from "@/hooks/useBoards";
+import { applyJobProgress } from "@/hooks/useTagJobs";
+import type { TagJob } from "@/types/generated/TagJob";
 import { INITIAL_LIVE_PROBE, LIVE_OPEN_TIMEOUT_MS, nextLiveProbe, type LiveEvent } from "@/lib/liveUpdates";
 
 export type WsStatus = "connected" | "connecting" | "disconnected";
 
 export interface MailEvent {
-  type: "FolderStateChanged" | "NewMail" | "FlagsChanged" | "FolderUpdated" | "OutboxStateChanged";
+  type: "FolderStateChanged" | "NewMail" | "FlagsChanged" | "FolderUpdated" | "OutboxStateChanged" | "JobProgress";
   data?: {
+    /** JobProgress: the job as `GET /api/tag-jobs` lists it. */
+    job?: TagJob;
     folder?: string;
     count?: number;
     latest_sender?: string;
@@ -216,6 +220,11 @@ export function useWebSocket(onEvent?: (event: MailEvent) => void) {
               break;
             case "OutboxStateChanged":
               queryClient.invalidateQueries({ queryKey: ["outbox"] });
+              break;
+            case "JobProgress":
+              // A job over many messages moved on or ended (its folders
+              // announce their own changes).
+              if (mailEvent.data?.job) applyJobProgress(queryClient, mailEvent.data.job);
               break;
           }
         } catch {

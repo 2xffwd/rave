@@ -17,6 +17,7 @@ import {
   useTagJobs,
   type TagJob,
 } from "@/hooks/useTagJobs";
+import { isBulkJob } from "@/hooks/useBulkJobs";
 import { useFolders } from "@/hooks/useFolders";
 import { useServerCapability } from "@/hooks/usePgp";
 import { useClickOutside } from "@/hooks/useClickOutside";
@@ -67,7 +68,8 @@ export function TagsSettings() {
   const [action, setAction] = useState<RowAction>(null);
   const tags = useMemo(() => data?.tags ?? [], [data]);
   const rows = useMemo(() => flattenTagTree(buildTagTree(tags, sort), collapsed), [tags, sort, collapsed]);
-  const jobs = jobData?.jobs ?? [];
+  // The bulk actions of "Select all N matching" show by the message list (BulkJobProgress).
+  const jobs = (jobData?.jobs ?? []).filter((j) => !isBulkJob(j));
   const demo = useServerCapability("demo", false);
 
   const toggle = (path: string) =>

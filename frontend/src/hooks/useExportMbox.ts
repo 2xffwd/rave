@@ -13,13 +13,15 @@ export interface MboxMessageRef {
 
 /**
  * What `POST /api/export/mbox` exports (`kind` says which; folders are the
- * API's folder ids). A whole search or folder selection ("Select all
- * matching") becomes one more kind here and on the server.
+ * API's folder ids). `matching` is a whole folder list or search, as
+ * "Select all N matching" has it.
  */
 export type MboxSelection =
   | { kind: "thread"; folder: string; uid: number }
   | { kind: "messages"; messages: MboxMessageRef[] }
-  | { kind: "folder"; folder: string };
+  | { kind: "folder"; folder: string }
+  /** "Select all N matching": a folder's list (its id and list query) or a search. */
+  | { kind: "matching"; set: { folder: string; list: string } | { query: string } };
 
 /** The server's one-time ticket for the download. */
 export interface MboxTicket {

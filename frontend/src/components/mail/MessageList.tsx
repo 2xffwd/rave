@@ -38,6 +38,7 @@ import { useListScope, useListTitle } from "@/hooks/useFolderSources";
 import { QuickFilterChips } from "@/components/mail/QuickFilterChips";
 import { BulkActionBar } from "./BulkActionBar";
 import { SelectAllCheckbox } from "./SelectAllCheckbox";
+import { SelectAllMatchingBanner } from "./SelectAllMatchingBanner";
 import { EmptyFolderButton, EmptyFolderDialog } from "./EmptyFolderDialog";
 import { useFolders } from "@/hooks/useFolders";
 import { emptiableKind } from "@/lib/swipe";
@@ -864,6 +865,15 @@ export function MessageList() {
         </div>
         )}
       </div>
+
+      {/* "Select all N matching" once the loaded rows are all selected (not on a tag's list) */}
+      {!isTagView && !showingPrevious && (
+        <SelectAllMatchingBanner
+          loaded={messages.length}
+          allLoadedSelected={allSelected}
+          more={!!hasNextPage || totalCount > messages.length}
+        />
+      )}
 
       {/* Quick filters (not on a tag's list) */}
       {!isTagView && (

@@ -58,6 +58,9 @@ pub enum MboxSelection {
     Messages { messages: Vec<MessageRef> },
     /// Every message in a folder, as the IMAP server lists it now.
     Folder { folder: FolderId },
+    /// "Select all N matching": every message of a folder's list (with its
+    /// filters) or of a search, as `crate::routes::bulk_jobs` resolves it.
+    Matching { set: crate::routes::bulk_jobs::MatchingSet },
 }
 
 #[derive(Debug, Deserialize)]
@@ -204,6 +207,7 @@ async fn resolve(
     session: &SessionState,
     imap_client: &Arc<dyn ImapClient>,
     db_pool_manager: &Arc<db::pool::DbPoolManager>,
+    search_engine: &Arc<crate::search::engine::SearchEngine>,
     selection: MboxSelection,
 ) -> Result<(Vec<(String, u32)>, String), AppError> {
     let cipher = cipher_for(session);
@@ -276,6 +280,30 @@ async fn resolve(
             let name = mbox_filename(&folder, "folder");
             Ok((uids.into_iter().map(|u| (folder.clone(), u)).collect(), name))
         }
+        MboxSelection::Matching { set } => {
+            let found = crate::routes::bulk_jobs::resolve_matching(
+                imap_client,
+                db_pool_manager,
+                search_engine,
+                session,
+                &set,
+                MAX_SELECTED + 1,
+                true,
+            )
+            .await?;
+            if found.len() > MAX_SELECTED {
+                return Err(AppError::BadRequest(format!("At most {MAX_SELECTED} messages at a time")));
+            }
+            if found.is_empty() {
+                return Err(AppError::BadRequest("No messages selected".to_string()));
+            }
+            let stem = match &set.folder {
+                Some(id) if set.query.is_none() => cipher.decrypt(id)?,
+                _ => format!("search {}", chrono::Utc::now().format("%Y-%m-%d")),
+            };
+            // Newest first as resolved: the file is oldest first.
+            Ok((found.into_iter().rev().collect(), mbox_filename(&stem, "messages")))
+        }
     }
 }
 
@@ -284,9 +312,10 @@ pub async fn start_mbox_export(
     Extension(session): Extension<SessionState>,
     Extension(imap_client): Extension<Arc<dyn ImapClient>>,
     Extension(db_pool_manager): Extension<Arc<db::pool::DbPoolManager>>,
+    Extension(search_engine): Extension<Arc<crate::search::engine::SearchEngine>>,
     Json(selection): Json<MboxSelection>,
 ) -> Result<Json<MboxTicket>, AppError> {
-    let (messages, file_name) = resolve(&session, &imap_client, &db_pool_manager, selection).await?;
+    let (messages, file_name) = resolve(&session, &imap_client, &db_pool_manager, &search_engine, selection).await?;
     let count = messages.len();
     let token = add_ticket(Plan { account_id: session.account_id.clone(), messages, file_name: file_name.clone(), created: Instant::now() });
     Ok(Json(MboxTicket { token, file_name, count }))
