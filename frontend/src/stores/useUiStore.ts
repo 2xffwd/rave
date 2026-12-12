@@ -162,6 +162,8 @@ export interface UiState {
   sharedContacts: SharedContacts | null;
   /** A board invite (its room) to show under Tasks (from the chat list's hint), until Tasks has shown it. */
   boardInviteFocus: string | null;
+  /** A shared board (its list) to open with only its changed cards shown (the Tasks icon), until the board has read it. */
+  boardChangedFocus: number | null;
   /** Chat view: what is typed in the chat list's search field (also filled by "Show all in chat" in mail search). */
   chatSearchQuery: string;
   /** The "Make task" dialog for this message (null: closed). */
@@ -243,6 +245,7 @@ export interface UiState {
   setChatRoom: (roomId: string | null) => void;
   setChatFocus: (eventId: string | null) => void;
   setBoardInviteFocus: (room: string | null) => void;
+  setBoardChangedFocus: (listId: number | null) => void;
   /** Open a contact (null: the list); `show` also goes to the Contacts view. */
   setContact: (id: string | null, show?: boolean) => void;
   setSharedContacts: (shared: SharedContacts | null) => void;
@@ -432,6 +435,8 @@ export const useUiStore: UseBoundStore<StoreApi<UiState>> = create<UiState>((set
   setChatFocus: (eventId) => set({ chatFocusEventId: eventId }),
   boardInviteFocus: null,
   setBoardInviteFocus: (room) => set({ boardInviteFocus: room }),
+  boardChangedFocus: null,
+  setBoardChangedFocus: (listId) => set({ boardChangedFocus: listId }),
   contactId: null,
   setContact: (id, show = false) => set(show ? { contactId: id, viewMode: "contacts" } : { contactId: id }),
   sharedContacts: null,

@@ -133,7 +133,15 @@
     "markAllChatsReadDescription": "Jeder Chat mit ungelesenen Nachrichten in all deinen Chat-Konten wird bis zur neuesten Nachricht als gelesen markiert, auch stummgeschaltete.",
     "markedAllChatsRead": "{count, plural, =0 {Nichts zu markieren} one {# Chat als gelesen markiert} other {# Chats als gelesen markiert}}",
     "markAllChatsReadPartly": "{count, plural, one {# Chat konnte nicht markiert werden} other {# Chats konnten nicht markiert werden}}",
-    "markAllChatsReadFailed": "Die Chats konnten nicht als gelesen markiert werden"
+    "markAllChatsReadFailed": "Die Chats konnten nicht als gelesen markiert werden",
+    "markAllBoardsSeen": "Alle als gesehen markieren",
+    "markAllBoardsSeenTitle": "{count, plural, one {# geänderte Karte als gesehen markieren?} other {# geänderte Karten als gesehen markieren?}}",
+    "markAllBoardsSeenDescription": "Was andere auf all deinen geteilten Boards geändert haben, wird als gesehen markiert, auch auf deinen anderen Geräten.",
+    "markAllBoardsSeenConfirm": "Als gesehen markieren",
+    "markedAllBoardsSeen": "{count, plural, =0 {Nichts zu markieren} one {# Board als gesehen markiert} other {# Boards als gesehen markiert}}",
+    "markAllBoardsSeenPartly": "{count, plural, one {# Board konnte nicht markiert werden} other {# Boards konnten nicht markiert werden}}",
+    "markAllBoardsSeenFailed": "Die Boards konnten nicht als gesehen markiert werden",
+    "openChangedBoard": "{name} öffnen ({count})"
   },
   "swipe": {
     "actions": {
@@ -4267,7 +4275,9 @@
       "by": "{reasons}, von {name}",
       "byAgent": "{reasons}, von einem Agenten",
       "count": "{count, plural, one {# geänderte Karte} other {# geänderte Karten}}",
-      "markAllSeen": "Alle als gesehen markieren"
+      "markAllSeen": "Alle als gesehen markieren",
+      "filter": "Geändert ({count})",
+      "showChanged": "{count, plural, one {# geänderte Karte, nur geänderte Karten zeigen} other {# geänderte Karten, nur geänderte Karten zeigen}}"
     },
     "activity": {
       "button": "Aktivität",

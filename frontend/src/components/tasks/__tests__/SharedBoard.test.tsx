@@ -50,6 +50,8 @@ const boardList = (s: TaskListShared, can_write = true): TaskList => ({
 let cardAssignees: string[] = [];
 /** What someone else changed on the card since the user last looked. */
 let cardChange: TaskChange | null = null;
+/** A second card in the To do column, one nobody else changed. */
+let otherCard = false;
 
 function board(s: TaskListShared, can_write = true): Board {
   return {
@@ -91,6 +93,37 @@ function board(s: TaskListShared, can_write = true): Board {
         pending: true,
         change: cardChange,
       },
+      ...(otherCard
+        ? [
+            {
+              id: "c2",
+              list_id: 9,
+              uid: "bcdefghijklmnopq",
+              title: "Water roses",
+              notes: "",
+              due: null,
+              due_all_day: false,
+              due_zone: null,
+              priority: 0,
+              completed: false,
+              completed_at: null,
+              parent_id: null,
+              reminder_minutes: null,
+              mail: null,
+              created_at: null,
+              updated_at: null,
+              can_write,
+              position: 1,
+              assignees: [],
+              assigned_to_me: false,
+              column: "todo",
+              order_key: "a1",
+              archived: false,
+              pending: false,
+              change: null,
+            },
+          ]
+        : []),
     ],
     shared: s,
   };
@@ -138,7 +171,8 @@ describe("shared boards", () => {
     vi.clearAllMocks();
     cardAssignees = [];
     cardChange = null;
-    act(() => useUiStore.setState({ taskListId: 9, taskId: null, viewMode: "tasks" }));
+    otherCard = false;
+    act(() => useUiStore.setState({ taskListId: 9, taskId: null, viewMode: "tasks", boardChangedFocus: null }));
   });
 
   it("shows who a card is assigned to, filters the user's cards and assigns members in the card's panel", async () => {
@@ -173,6 +207,40 @@ describe("shared boards", () => {
     fireEvent.click(screen.getByTestId("board-mark-seen"));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith("/tasks/lists/9/seen", {}));
     await waitFor(() => expect(screen.queryByTestId("card-change")).toBeNull());
+  });
+
+  it("shows only the changed cards with Changed, also from a column's badge, and turns it off once all are seen", async () => {
+    cardChange = { new: true, assigned: false, moved_from: null, comments: 0, edited: false, by: "@bo:chat.example.com", agent: false, at: 1 };
+    otherCard = true;
+    api.post.mockResolvedValue({ seen: true });
+    setup(shared({ changed: 1 }));
+    await waitFor(() => expect(screen.getAllByTestId("board-card")).toHaveLength(2));
+    const filter = screen.getByRole("button", { name: "Changed (1)" });
+    expect(filter.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(filter);
+    expect(filter.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getAllByTestId("board-card").map((c) => c.dataset.card)).toEqual(["c1"]);
+    fireEvent.click(filter);
+    expect(screen.getAllByTestId("board-card")).toHaveLength(2);
+    // The column's count of changed cards turns the filter on.
+    fireEvent.click(screen.getByRole("button", { name: "1 changed card, show only changed cards" }));
+    expect(screen.getByRole("button", { name: "Changed (1)" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getAllByTestId("board-card")).toHaveLength(1);
+    // All seen: the filter goes off (and away), the board is not left empty.
+    cardChange = null;
+    fireEvent.click(screen.getByTestId("board-mark-seen"));
+    await waitFor(() => expect(screen.getAllByTestId("board-card")).toHaveLength(2));
+    expect(screen.queryByTestId("board-filter-changed")).toBeNull();
+  });
+
+  it("opens with Changed on when the Tasks icon asked for it", async () => {
+    cardChange = { new: true, assigned: false, moved_from: null, comments: 0, edited: false, by: "@bo:chat.example.com", agent: false, at: 1 };
+    otherCard = true;
+    act(() => useUiStore.setState({ boardChangedFocus: 9 }));
+    setup(shared({ changed: 1 }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Changed (1)" }).getAttribute("aria-pressed")).toBe("true"));
+    expect(screen.getAllByTestId("board-card").map((c) => c.dataset.card)).toEqual(["c1"]);
+    expect(useUiStore.getState().boardChangedFocus).toBeNull();
   });
 
   it("names an agent's change and sees a card when it is opened", async () => {

@@ -351,9 +351,16 @@ On a shared board, cards someone else changed since you last looked are marked:
   *2 new comments* or *Edited* (several when several happened); who did it shows when you point
   at it. The card has a coloured edge, and each column's header counts its changed cards (on a
   phone, a dot on the column's tab).
+- **Changed (N)** above the board shows only the changed cards (with the other filters, like
+  *Assigned to me*); clicking a column's count of changed cards turns it on too. When none are
+  left (all opened or seen), it turns itself off.
 - **Opening the card** takes its mark away. **Mark all as seen** above the board takes them all.
 - The **Tasks icon** counts the changed cards on all your shared boards, like the unread count on
-  Mail. It updates as changes come in; nothing is pushed to your devices for it.
+  Mail. It updates as changes come in; nothing is pushed to your devices for it. With a count,
+  clicking it (or tapping the Tasks tab on a phone) opens the next board with changes, as a board
+  with **Changed** on; click again for the board after it. Without one it opens Tasks as before.
+- **Right-click** the Tasks icon (long press on a phone) for **Mark all as seen**, which asks first
+  and then marks every shared board as seen, and for each board with changes (*Open Garden (3)*).
 - Rave keeps what you have seen on the server, so your phone and your computer agree.
 - **Someone else** is another member, or an AI agent or script working with your own account
   (MCP): an agent's card changes carry `"via": "agent"` in the card's events and its comments

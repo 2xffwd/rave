@@ -52,6 +52,25 @@ export function useSeeBoard(listId: number) {
   });
 }
 
+/**
+ * *Mark all as seen* on every shared board with changes (the Tasks icon's
+ * menu): each board as its own button does, all at once; how many boards
+ * were marked and how many could not be.
+ */
+export function useSeeBoards() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (listIds: number[]) => {
+      const done = await Promise.allSettled(listIds.map((id) => apiPost<{ seen: boolean }>(`/tasks/lists/${id}/seen`, {})));
+      const failed = done.filter((r) => r.status === "rejected").length;
+      if (failed === listIds.length && failed > 0) throw (done[0] as PromiseRejectedResult).reason;
+      return { marked: listIds.length - failed, failed };
+    },
+    onMutate: (listIds) => listIds.forEach((id) => clearMarks(qc, id, null)),
+    onSettled: () => reload(qc),
+  });
+}
+
 /** Cards changed by others on all the user's shared boards (the Tasks icon's count). */
 export function changedCards(lists: TaskList[] | undefined): number {
   return (lists ?? []).reduce((n, l) => n + (l.shared?.changed ?? 0), 0);

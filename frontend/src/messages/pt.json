@@ -133,7 +133,15 @@
     "markAllChatsReadDescription": "Cada conversa com mensagens não lidas, em todas as suas contas de chat, é marcada como lida até a última mensagem, inclusive as silenciadas.",
     "markedAllChatsRead": "{count, plural, =0 {Nada para marcar} one {# conversa marcada como lida} other {# conversas marcadas como lidas}}",
     "markAllChatsReadPartly": "{count, plural, one {Não foi possível marcar # conversa} other {Não foi possível marcar # conversas}}",
-    "markAllChatsReadFailed": "Não foi possível marcar as conversas como lidas"
+    "markAllChatsReadFailed": "Não foi possível marcar as conversas como lidas",
+    "markAllBoardsSeen": "Marcar tudo como visto",
+    "markAllBoardsSeenTitle": "{count, plural, one {Marcar # cartão alterado como visto?} other {Marcar # cartões alterados como vistos?}}",
+    "markAllBoardsSeenDescription": "O que outras pessoas alteraram em todos os seus quadros compartilhados é marcado como visto, também nos seus outros dispositivos.",
+    "markAllBoardsSeenConfirm": "Marcar como visto",
+    "markedAllBoardsSeen": "{count, plural, =0 {Nada para marcar} one {# quadro marcado como visto} other {# quadros marcados como vistos}}",
+    "markAllBoardsSeenPartly": "{count, plural, one {Não foi possível marcar # quadro} other {Não foi possível marcar # quadros}}",
+    "markAllBoardsSeenFailed": "Não foi possível marcar os quadros como vistos",
+    "openChangedBoard": "Abrir {name} ({count})"
   },
   "swipe": {
     "actions": {
@@ -4267,7 +4275,9 @@
       "by": "{reasons}, por {name}",
       "byAgent": "{reasons}, por um agente",
       "count": "{count, plural, one {# cartão alterado} other {# cartões alterados}}",
-      "markAllSeen": "Marcar tudo como visto"
+      "markAllSeen": "Marcar tudo como visto",
+      "filter": "Alterados ({count})",
+      "showChanged": "{count, plural, one {# cartão alterado, mostrar só os cartões alterados} other {# cartões alterados, mostrar só os cartões alterados}}"
     },
     "activity": {
       "button": "Atividade",

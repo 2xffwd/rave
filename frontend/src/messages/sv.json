@@ -133,7 +133,15 @@
     "markAllChatsReadDescription": "Alla chattar med olästa meddelanden, i alla dina chattkonton, markeras som lästa fram till det senaste meddelandet, även tystade chattar.",
     "markedAllChatsRead": "{count, plural, =0 {Inget att markera} one {# chatt markerad som läst} other {# chattar markerade som lästa}}",
     "markAllChatsReadPartly": "{count, plural, one {# chatt kunde inte markeras} other {# chattar kunde inte markeras}}",
-    "markAllChatsReadFailed": "Kunde inte markera chattarna som lästa"
+    "markAllChatsReadFailed": "Kunde inte markera chattarna som lästa",
+    "markAllBoardsSeen": "Markera alla som sedda",
+    "markAllBoardsSeenTitle": "{count, plural, one {Markera # ändrat kort som sett?} other {Markera # ändrade kort som sedda?}}",
+    "markAllBoardsSeenDescription": "Det andra har ändrat på alla dina delade tavlor markeras som sett, även på dina andra enheter.",
+    "markAllBoardsSeenConfirm": "Markera som sedda",
+    "markedAllBoardsSeen": "{count, plural, =0 {Inget att markera} one {# tavla markerad som sedd} other {# tavlor markerade som sedda}}",
+    "markAllBoardsSeenPartly": "{count, plural, one {# tavla kunde inte markeras} other {# tavlor kunde inte markeras}}",
+    "markAllBoardsSeenFailed": "Kunde inte markera tavlorna som sedda",
+    "openChangedBoard": "Öppna {name} ({count})"
   },
   "swipe": {
     "actions": {
@@ -4267,7 +4275,9 @@
       "by": "{reasons}, av {name}",
       "byAgent": "{reasons}, av en agent",
       "count": "{count, plural, one {# ändrat kort} other {# ändrade kort}}",
-      "markAllSeen": "Markera alla som sedda"
+      "markAllSeen": "Markera alla som sedda",
+      "filter": "Ändrade ({count})",
+      "showChanged": "{count, plural, one {# ändrat kort, visa bara ändrade kort} other {# ändrade kort, visa bara ändrade kort}}"
     },
     "activity": {
       "button": "Aktivitet",

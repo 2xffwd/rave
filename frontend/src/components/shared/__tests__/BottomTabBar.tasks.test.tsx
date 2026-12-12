@@ -17,6 +17,11 @@ vi.mock("@/components/shared/CalendarNavBadge", () => ({ CalendarDot: () => null
 const tasks = vi.hoisted(() => ({ changed: 0 }));
 vi.mock("@/hooks/useTasks", () => ({
   useTaskLists: () => ({ data: { lists: [{ id: 1, kind: "matrix", shared: { changed: tasks.changed } }, { id: 2, kind: "local", shared: null }] } }),
+  useSetListView: () => ({ mutate: vi.fn() }),
+}));
+vi.mock("@/hooks/useBoardSeen", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/useBoardSeen")>()),
+  useSeeBoards: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 vi.mock("@/hooks/useNavBadges", () => ({ useMailUnread: () => 0, useMarkAllMailRead: () => ({ mutate: vi.fn(), isPending: false }), useOpenOldestUnread: () => async () => false }));
 

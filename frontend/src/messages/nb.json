@@ -133,7 +133,15 @@
     "markAllChatsReadDescription": "Alle chatter med uleste meldinger, i alle chattekontoene dine, merkes som lest frem til siste melding, også dempede chatter.",
     "markedAllChatsRead": "{count, plural, =0 {Ingenting å merke} one {# chat merket som lest} other {# chatter merket som lest}}",
     "markAllChatsReadPartly": "{count, plural, one {# chat kunne ikke merkes} other {# chatter kunne ikke merkes}}",
-    "markAllChatsReadFailed": "Kunne ikke merke chattene som lest"
+    "markAllChatsReadFailed": "Kunne ikke merke chattene som lest",
+    "markAllBoardsSeen": "Merk alle som sett",
+    "markAllBoardsSeenTitle": "{count, plural, one {Merke # endret kort som sett?} other {Merke # endrede kort som sett?}}",
+    "markAllBoardsSeenDescription": "Det andre har endret på alle de delte tavlene dine, merkes som sett, også på de andre enhetene dine.",
+    "markAllBoardsSeenConfirm": "Merk som sett",
+    "markedAllBoardsSeen": "{count, plural, =0 {Ingenting å merke} one {# tavle merket som sett} other {# tavler merket som sett}}",
+    "markAllBoardsSeenPartly": "{count, plural, one {# tavle kunne ikke merkes} other {# tavler kunne ikke merkes}}",
+    "markAllBoardsSeenFailed": "Kunne ikke merke tavlene som sett",
+    "openChangedBoard": "Åpne {name} ({count})"
   },
   "swipe": {
     "actions": {
@@ -4267,7 +4275,9 @@
       "by": "{reasons}, av {name}",
       "byAgent": "{reasons}, av en agent",
       "count": "{count, plural, one {# endret kort} other {# endrede kort}}",
-      "markAllSeen": "Merk alle som sett"
+      "markAllSeen": "Merk alle som sett",
+      "filter": "Endret ({count})",
+      "showChanged": "{count, plural, one {# endret kort, vis bare endrede kort} other {# endrede kort, vis bare endrede kort}}"
     },
     "activity": {
       "button": "Aktivitet",
