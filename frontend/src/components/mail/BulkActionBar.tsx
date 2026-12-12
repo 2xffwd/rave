@@ -14,6 +14,8 @@ import {
   Loader2,
   AlarmClock,
   AlarmClockOff,
+  Bell,
+  BellOff,
   ShieldOff,
   Minus,
   FileArchive,
@@ -49,6 +51,7 @@ const actionClass = cn(
 export function BulkActionBar() {
   const t = useTranslations("bulk");
   const tl = useTranslations("mailList");
+  const tm = useTranslations("mute");
   const tx = useTranslations("mboxExport");
   const demo = useDemo();
   const [moveMenuOpen, setMoveMenuOpen] = useState(false);
@@ -82,6 +85,8 @@ export function BulkActionBar() {
     canUnsnooze,
     handleSnooze,
     handleUnsnooze,
+    allMuted,
+    handleMute,
     handleExportMbox,
   } = useBulkActions({
     openMove: useCallback(() => setMoveMenuOpen(true), []),
@@ -292,6 +297,21 @@ export function BulkActionBar() {
             </div>
           )}
         </div>
+      )}
+
+      {/* Mute / unmute (the rows on screen; not over all matching) */}
+      {!allMatching && (
+      <ActionTooltip label={allMuted ? tm("unmute") : tm("muteConversation")}>
+        <button
+          type="button"
+          aria-label={allMuted ? tm("unmute") : tm("muteConversation")}
+          disabled={isBusy}
+          onClick={handleMute}
+          className={actionClass}
+        >
+          {allMuted ? <Bell className="size-4" /> : <BellOff className="size-4" />}
+        </button>
+      </ActionTooltip>
       )}
 
       {/* Unsnooze */}

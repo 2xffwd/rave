@@ -367,6 +367,19 @@ pub struct SendRequest {
     /// absent or null means the usual undo-send delay.
     #[serde(default)]
     pub send_at: Option<String>,
+    /// "Remind me if no reply in N days" (1 to `follow_up::MAX_DAYS`): the
+    /// message comes back to the inbox when nobody has replied by then.
+    #[serde(default)]
+    pub follow_up_days: Option<i64>,
+}
+
+/// The follow-up reminder's days, checked.
+pub(crate) fn follow_up_days(days: Option<i64>) -> Result<Option<i64>, AppError> {
+    match days {
+        None => Ok(None),
+        Some(d) if (1..=crate::follow_up::MAX_DAYS).contains(&d) => Ok(Some(d)),
+        Some(_) => Err(AppError::BadRequest(format!("follow_up_days must be 1 to {}", crate::follow_up::MAX_DAYS))),
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -396,6 +409,7 @@ pub async fn send_message_handler(
     let draft_id = normalize_optional_draft_id(req.draft_id.as_deref())?;
 
     let pgp = req.pgp.take().map(resolve_pgp_params).transpose()?;
+    let follow_up_days = follow_up_days(req.follow_up_days)?;
 
     // A draft also queued in the Outbox ("Send later") goes only once.
     if let Some(d) = draft_id.clone() {
@@ -415,6 +429,7 @@ pub async fn send_message_handler(
     }
 
     let creds = SendCredentials::for_session(&session);
+    let follow_up = follow_up_days.map(|days| (days, req.subject.clone(), req.in_reply_to.clone(), req.references.clone()));
     let job = SendJob {
         to: req.to,
         cc: req.cc,
@@ -431,6 +446,19 @@ pub async fn send_message_handler(
     };
 
     let message_id = perform_send(&config, &transport, &smtp_client, &imap_client, &db_pool_manager, &creds, job).await?;
+
+    if let Some((days, subject, in_reply_to, references)) = follow_up {
+        let mid = message_id.clone();
+        let saved = db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
+            let now = chrono::Utc::now().timestamp();
+            let thread = db::messages::compute_thread_id(Some(&mid), in_reply_to.as_deref(), references.as_deref());
+            db::follow_up::add_sent(conn, &db::follow_up::SentFollowUp { message_id: &mid, thread_id: thread.as_deref(), subject: &subject, days, sent_at: now, remind_at: now + days * db::follow_up::DAY }, now).map(|_| ())
+        })
+        .await;
+        if let Err(e) = saved {
+            tracing::warn!(error = %e, "Follow-up: could not save the reminder");
+        }
+    }
 
     Ok(Json(SendResponse {
         status: "sent".to_string(),

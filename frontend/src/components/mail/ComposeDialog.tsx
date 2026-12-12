@@ -66,6 +66,7 @@ import {
   AttachmentPreviewDialog,
   AttachmentReminderDialog,
   SendLaterMenu,
+  FollowUpMenu,
 } from "./ComposeDialog/index";
 import { needsAttachmentReminder } from "@/lib/attachmentReminder";
 import { formatSendTime } from "@/lib/sendLater";
@@ -165,6 +166,8 @@ export function ComposeDialog() {
     reset,
     pgpMode,
     setPgpMode,
+    followUpDays,
+    setFollowUpDays,
   } = useComposeStore();
   const t = useTranslations("compose");
   const tc = useTranslations("common");
@@ -517,6 +520,7 @@ export function ComposeDialog() {
         draftId: sendDraftId,
         fromIdentityId,
         sendAt,
+        followUpDays,
       };
       let pgpParams: PgpSendRequest | null = null;
       if (pgp) {
@@ -608,6 +612,7 @@ export function ComposeDialog() {
     setDraftId,
     saveDraftMutation,
     fromIdentityId,
+    followUpDays,
     displayPrefs,
     enqueueMutation,
     cancelMutation,
@@ -1477,6 +1482,7 @@ export function ComposeDialog() {
                   onPick={(at) => handleSend(at)}
                 />
                 </div>
+                <FollowUpMenu days={followUpDays} onChange={setFollowUpDays} />
                 {demo ? (
                 <DemoLocked reason="lockedUploads" note="popover" side="top" align="start">
                   {(locked) => (

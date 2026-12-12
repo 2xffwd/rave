@@ -2418,7 +2418,11 @@
     "mailFor": "E-post til {account}",
     "expandConversation": "Vis samtalens {count} meldinger",
     "collapseConversation": "Skjul samtalens meldinger",
-    "conversationLoading": "Henter samtalen…"
+    "conversationLoading": "Henter samtalen…",
+    "noReplyIn": "Ikke svar på {days, plural, one {# dag} other {# dager}}",
+    "muted": "Dempet",
+    "mutedHint": "Dempet: nye svar hopper over innboksen",
+    "followUpWaiting": "Påminnelse {time} hvis ikke svar"
   },
   "bulk": {
     "confirmDeleteForever": "{count, plural, one {Slette denne meldingen permanent? Det kan ikke angres.} other {Slette disse # meldingene permanent? Det kan ikke angres.}}",
@@ -2478,6 +2482,38 @@
     "undoFailed": "Kunne ikke angre: {error}",
     "unsnoozeFailed": "Kunne ikke avbryte utsettelsen: {error}",
     "unsnoozed": "Utsettelse avbrutt"
+  },
+  "mute": {
+    "mute": "Demp",
+    "unmute": "Opphev demping",
+    "muteConversation": "Demp samtalen",
+    "muteHint": "Nye svar hopper over innboksen og gir ingen varsling",
+    "muted": "Samtalen er dempet",
+    "mutedArchived": "Samtalen er dempet og arkivert",
+    "unmuted": "Samtalen er ikke lenger dempet",
+    "muteFailed": "Kunne ikke dempe: {error}",
+    "unmuteFailed": "Kunne ikke oppheve dempingen: {error}",
+    "undoFailed": "Angre mislyktes: {error}",
+    "banner": "Samtalen er dempet: nye svar hopper over innboksen og gir ingen varsling."
+  },
+  "followUp": {
+    "set": "Du får en påminnelse hvis ingen svarer innen {days, plural, one {# dag} other {# dager}}",
+    "setFailed": "Kunne ikke sette påminnelsen: {error}",
+    "dismissed": "Påminnelsen fjernet",
+    "cancelled": "Påminnelsen avbrutt",
+    "cancelFailed": "Kunne ikke fjerne påminnelsen: {error}",
+    "composeOn": "Påminn meg hvis ikke svar innen {days, plural, one {# dag} other {# dager}} (klikk for å endre)",
+    "composeOff": "Påminn meg hvis ikke svar",
+    "short": "{days} d",
+    "remindIfNoReply": "Påminn meg hvis ikke svar innen",
+    "inDays": "{days, plural, one {# dag} other {# dager}}",
+    "noReminder": "Ingen påminnelse",
+    "dismiss": "Fjern",
+    "cancelReminder": "Avbryt påminnelsen",
+    "hint": "Hvis ingen svarer i tide, kommer meldingen tilbake øverst i innboksen",
+    "remindEllipsis": "Påminn meg hvis ikke svar…",
+    "noteBack": "Ikke svar på {days, plural, one {# dag} other {# dager}}: meldingen er tilbake i innboksen så du kan følge opp.",
+    "noteWaiting": "Du får en påminnelse {time} hvis ingen svarer."
   },
   "tags": {
     "localOnly": "Denne e-postserveren tillater ikke etiketter (IMAP-nøkkelord) i denne mappen. Etiketten lagres bare i Rave; andre e-postprogrammer ser den ikke.",
@@ -2753,6 +2789,7 @@
       "moveTo": "Flytt til mappe",
       "label": "Etiketter",
       "snooze": "Utsett",
+      "mute": "Demp / opphev demping av samtalen",
       "select": "Merk meldingen",
       "selectAll": "Merk alle",
       "selectNone": "Fjern merking",

@@ -9287,6 +9287,8 @@ mod sign_in_sync;
 
 mod webhooks;
 
+mod mute_follow_up;
+
 mod contacts;
 
 mod remote_images;

@@ -2418,7 +2418,11 @@
     "mailFor": "Post für {account}",
     "expandConversation": "Die {count} Nachrichten der Unterhaltung anzeigen",
     "collapseConversation": "Nachrichten der Unterhaltung ausblenden",
-    "conversationLoading": "Unterhaltung wird geladen…"
+    "conversationLoading": "Unterhaltung wird geladen…",
+    "noReplyIn": "Keine Antwort seit {days, plural, one {# Tag} other {# Tagen}}",
+    "muted": "Stummgeschaltet",
+    "mutedHint": "Stummgeschaltet: Neue Antworten überspringen den Posteingang",
+    "followUpWaiting": "Erinnerung {time}, wenn keine Antwort"
   },
   "bulk": {
     "confirmDeleteForever": "{count, plural, one {Diese Nachricht endgültig löschen? Das lässt sich nicht rückgängig machen.} other {Diese # Nachrichten endgültig löschen? Das lässt sich nicht rückgängig machen.}}",
@@ -2478,6 +2482,38 @@
     "undoFailed": "Rückgängig machen fehlgeschlagen: {error}",
     "unsnoozeFailed": "Zurückholen fehlgeschlagen: {error}",
     "unsnoozed": "Zurückgeholt"
+  },
+  "mute": {
+    "mute": "Stummschalten",
+    "unmute": "Stummschaltung aufheben",
+    "muteConversation": "Unterhaltung stummschalten",
+    "muteHint": "Neue Antworten überspringen den Posteingang und lösen keine Benachrichtigung aus",
+    "muted": "Unterhaltung stummgeschaltet",
+    "mutedArchived": "Unterhaltung stummgeschaltet und archiviert",
+    "unmuted": "Stummschaltung aufgehoben",
+    "muteFailed": "Stummschalten fehlgeschlagen: {error}",
+    "unmuteFailed": "Aufheben der Stummschaltung fehlgeschlagen: {error}",
+    "undoFailed": "Rückgängig fehlgeschlagen: {error}",
+    "banner": "Diese Unterhaltung ist stummgeschaltet: Neue Antworten überspringen den Posteingang und lösen keine Benachrichtigung aus."
+  },
+  "followUp": {
+    "set": "Du wirst erinnert, wenn innerhalb von {days, plural, one {# Tag} other {# Tagen}} niemand antwortet",
+    "setFailed": "Erinnerung konnte nicht gesetzt werden: {error}",
+    "dismissed": "Erinnerung entfernt",
+    "cancelled": "Erinnerung abgebrochen",
+    "cancelFailed": "Erinnerung konnte nicht entfernt werden: {error}",
+    "composeOn": "Erinnern, wenn keine Antwort in {days, plural, one {# Tag} other {# Tagen}} (zum Ändern klicken)",
+    "composeOff": "Erinnern, wenn keine Antwort",
+    "short": "{days} T",
+    "remindIfNoReply": "Erinnern, wenn keine Antwort in",
+    "inDays": "{days, plural, one {# Tag} other {# Tagen}}",
+    "noReminder": "Keine Erinnerung",
+    "dismiss": "Entfernen",
+    "cancelReminder": "Erinnerung abbrechen",
+    "hint": "Antwortet niemand rechtzeitig, kommt die Nachricht oben in den Posteingang zurück",
+    "remindEllipsis": "Erinnern, wenn keine Antwort…",
+    "noteBack": "Keine Antwort seit {days, plural, one {# Tag} other {# Tagen}}: Die Nachricht ist zum Nachfassen zurück im Posteingang.",
+    "noteWaiting": "Du wirst {time} erinnert, wenn niemand antwortet."
   },
   "tags": {
     "localOnly": "Dieser Mailserver erlaubt in diesem Ordner keine Tags (IMAP-Schlüsselwörter). Der Tag wird nur in Rave gespeichert; andere Mailprogramme sehen ihn nicht.",
@@ -2753,6 +2789,7 @@
       "moveTo": "In Ordner verschieben",
       "label": "Tags",
       "snooze": "Zurückstellen",
+      "mute": "Unterhaltung stummschalten / Stummschaltung aufheben",
       "select": "Nachricht auswählen",
       "selectAll": "Alle auswählen",
       "selectNone": "Keine auswählen",

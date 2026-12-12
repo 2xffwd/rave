@@ -2418,7 +2418,11 @@
     "mailFor": "Post till {account}",
     "expandConversation": "Visa konversationens {count} meddelanden",
     "collapseConversation": "Dölj konversationens meddelanden",
-    "conversationLoading": "Hämtar konversationen…"
+    "conversationLoading": "Hämtar konversationen…",
+    "noReplyIn": "Inget svar på {days, plural, one {# dag} other {# dagar}}",
+    "muted": "Tystad",
+    "mutedHint": "Tystad: nya svar hoppar över inkorgen",
+    "followUpWaiting": "Påminnelse {time} om inget svar"
   },
   "bulk": {
     "confirmDeleteForever": "{count, plural, one {Radera meddelandet för gott? Det går inte att ångra.} other {Radera de # meddelandena för gott? Det går inte att ångra.}}",
@@ -2478,6 +2482,38 @@
     "undoFailed": "Det gick inte att ångra: {error}",
     "unsnoozeFailed": "Det gick inte att avsluta snooze: {error}",
     "unsnoozed": "Snooze avslutad"
+  },
+  "mute": {
+    "mute": "Tysta",
+    "unmute": "Slå på igen",
+    "muteConversation": "Tysta konversationen",
+    "muteHint": "Nya svar hoppar över inkorgen och ger ingen avisering",
+    "muted": "Konversationen tystad",
+    "mutedArchived": "Konversationen tystad och arkiverad",
+    "unmuted": "Konversationen är inte längre tystad",
+    "muteFailed": "Kunde inte tysta: {error}",
+    "unmuteFailed": "Kunde inte slå på igen: {error}",
+    "undoFailed": "Ångra misslyckades: {error}",
+    "banner": "Konversationen är tystad: nya svar hoppar över inkorgen och ger ingen avisering."
+  },
+  "followUp": {
+    "set": "Du får en påminnelse om ingen svarar inom {days, plural, one {# dag} other {# dagar}}",
+    "setFailed": "Kunde inte ställa in påminnelsen: {error}",
+    "dismissed": "Påminnelsen borttagen",
+    "cancelled": "Påminnelsen avbruten",
+    "cancelFailed": "Kunde inte ta bort påminnelsen: {error}",
+    "composeOn": "Påminn mig om inget svar inom {days, plural, one {# dag} other {# dagar}} (klicka för att ändra)",
+    "composeOff": "Påminn mig om inget svar",
+    "short": "{days} d",
+    "remindIfNoReply": "Påminn mig om inget svar inom",
+    "inDays": "{days, plural, one {# dag} other {# dagar}}",
+    "noReminder": "Ingen påminnelse",
+    "dismiss": "Ta bort",
+    "cancelReminder": "Avbryt påminnelsen",
+    "hint": "Om ingen svarar i tid kommer meddelandet tillbaka överst i inkorgen",
+    "remindEllipsis": "Påminn mig om inget svar…",
+    "noteBack": "Inget svar på {days, plural, one {# dag} other {# dagar}}: meddelandet är tillbaka i inkorgen så att du kan följa upp.",
+    "noteWaiting": "Du får en påminnelse {time} om ingen svarar."
   },
   "tags": {
     "localOnly": "E-postservern tillåter inte etiketter (IMAP-nyckelord) i den här mappen. Etiketten sparas bara i Rave; andra e-postprogram ser den inte.",
@@ -2753,6 +2789,7 @@
       "moveTo": "Flytta till mapp",
       "label": "Etiketter",
       "snooze": "Snooza",
+      "mute": "Tysta / slå på konversationen",
       "select": "Markera meddelandet",
       "selectAll": "Markera alla",
       "selectNone": "Avmarkera alla",

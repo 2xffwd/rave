@@ -706,6 +706,23 @@ impl WebPush {
         self.deliver(user_hash, &subs, &payload).await
     }
 
+    /// A sent message without a reply is back (follow-up reminder, when
+    /// notifications are on): "No reply: <subject>", opening it in the inbox.
+    pub async fn push_follow_up(&self, user_hash: &str, id: &str, uid: Option<u32>, subject: &str, days: i64) -> Result<(), String> {
+        let subs = self.store.list(user_hash).await;
+        if subs.is_empty() {
+            return Ok(());
+        }
+        let (enabled, sound) = self.enabled_and_sound(user_hash).await;
+        if !enabled {
+            return Ok(());
+        }
+        let mut payload = follow_up_payload(id, uid, subject, days);
+        payload.unread = self.unread(user_hash).await;
+        payload.silent = !sound;
+        self.deliver(user_hash, &subs, &payload).await
+    }
+
     /// A chat message the user's push rules say to notify about (feature
     /// `matrix`): "<sender> in <room>", a short preview of the text when it
     /// was decrypted, one notification per room, kind `chat`. Not when
@@ -1142,6 +1159,27 @@ fn snoozed_payload(group_id: &str, folder: &str, uid: Option<u32>, subject: &str
         body: format!("Back in {folder_label}"),
         tag: format!("rav-snooze-{group_id}"),
         hash,
+        icon: None,
+        badge: None,
+        kind: None,
+        start: None,
+        location: None,
+        unread: None,
+        silent: false,
+    }
+}
+
+fn follow_up_payload(id: &str, uid: Option<u32>, subject: &str, days: i64) -> Payload {
+    let subject = if subject.is_empty() { "(no subject)" } else { subject };
+    let body = if days == 1 { "No reply in 1 day; back in Inbox".to_string() } else { format!("No reply in {days} days; back in Inbox") };
+    Payload {
+        title: format!("No reply: {subject}"),
+        body,
+        tag: format!("rav-follow-up-{id}"),
+        hash: match uid {
+            Some(uid) => format!("#/mail/INBOX/{uid}"),
+            None => "#/mail/INBOX".to_string(),
+        },
         icon: None,
         badge: None,
         kind: None,
@@ -1696,6 +1734,16 @@ mod tests {
         assert_eq!(p.body, "Back in Inbox");
         assert_eq!(p.hash, "#/mail/INBOX/12");
         assert_eq!(p.tag, "rav-snooze-g1");
+    }
+
+    #[test]
+    fn follow_up_payload_says_why_the_message_is_back() {
+        let p = follow_up_payload("f1", Some(7), "Offer", 3);
+        assert_eq!(p.title, "No reply: Offer");
+        assert_eq!(p.body, "No reply in 3 days; back in Inbox");
+        assert_eq!(p.hash, "#/mail/INBOX/7");
+        assert_eq!(p.tag, "rav-follow-up-f1");
+        assert_eq!(follow_up_payload("f2", None, "", 1).body, "No reply in 1 day; back in Inbox");
     }
 
     #[test]

@@ -121,6 +121,7 @@ pub async fn enqueue_handler(
 
     // Checked up front so a bad time is a 400, not an internal error.
     resolve_send_after(Utc::now(), 0, req.send_at.as_deref())?;
+    let follow_up_days = send::follow_up_days(req.follow_up_days)?;
 
     let (entry, replaced) = db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
         let replaced = match &draft_id {
@@ -151,7 +152,13 @@ pub async fn enqueue_handler(
             send_after: &send_after,
             scheduled,
         })
-        .map(|entry| Ok((entry, replaced)))
+        .and_then(|entry| {
+            // "Remind me if no reply in N days": starts when the message goes.
+            if let Some(days) = follow_up_days {
+                db::follow_up::add_queued(conn, &entry.id, &req.subject, days, Utc::now().timestamp())?;
+            }
+            Ok(Ok((entry, replaced)))
+        })
     })
     .await
     .map_err(AppError::InternalError)?

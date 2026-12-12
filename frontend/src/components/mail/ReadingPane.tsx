@@ -7,6 +7,7 @@ import { LinkifiedText } from "@/components/mail/LinkifiedText";
 import { useDisplayPreferences } from "@/hooks/useDisplayPreferences";
 import type { LightEmailsDark } from "./EmailRenderer";
 import { InviteCard } from "./InviteCard";
+import { ConversationNotes } from "./ConversationNotes";
 import { cn } from "@/lib/utils";
 import { useState, useEffect, useLayoutEffect, useRef, useMemo, type ReactNode } from "react";
 import { useElementWidth } from "@/hooks/useElementWidth";
@@ -749,6 +750,9 @@ export function ReadingPane() {
       {data.attachments.some(
         (a) => /^(text\/calendar|application\/ics)/i.test(a.content_type) || /\.ics$/i.test(a.filename ?? ""),
       ) && <InviteCard folder={data.folder_name} uid={data.uid} />}
+
+      {/* Follow-up reminder and muted conversation */}
+      <ConversationNotes folder={data.folder_name} uid={data.uid} />
 
       {/* Remote resources banner */}
       {showRemoteBanner && (

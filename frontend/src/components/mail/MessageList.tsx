@@ -13,6 +13,8 @@ import { PenLine, PanelBottom, PanelRight, Inbox, Tag, RefreshCw } from "lucide-
 import { useMessages, useMessage, useMessageByMessageId, useRefreshFolder } from "@/hooks/useMessages";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { useSnoozedFolder, useSnoozeTimes } from "@/hooks/useSnooze";
+import { mutedKey, useMutedMessages } from "@/hooks/useMute";
+import { useFollowUps } from "@/hooks/useFollowUps";
 import { useTags, useTagMessages } from "@/hooks/useTags";
 import { useGetDraftAttachments, useOutboxList } from "@/hooks/useCompose";
 import { extractHeader, buildReplyQuoteHtml, buildReplyQuoteText } from "@/lib/email-utils";
@@ -139,6 +141,8 @@ export function MessageList() {
   const listTitle = useListTitle();
   const snoozedFolder = useSnoozedFolder();
   const snoozeTimes = useSnoozeTimes();
+  const mutedMessages = useMutedMessages();
+  const followUps = useFollowUps();
   // Drafts scheduled with "Send later": shown as scheduled and not opened for
   // editing, so the message can't be sent a second time from Drafts.
   const { data: outboxData } = useOutboxList();
@@ -1061,6 +1065,8 @@ export function MessageList() {
                       onClick={rowClick(message)}
                       mobile={isMobile}
                       snoozedUntil={message.folder_name === snoozedFolder ? snoozeTimes.get(message.uid) : undefined}
+                      muted={mutedMessages.has(mutedKey(message.folder_name, message.uid))}
+                      followUp={followUps.get(mutedKey(message.folder_name, message.uid))}
                       scheduledFor={isDraftMessage && isActiveFolder ? scheduledDrafts.get(message.uid) : undefined}
                       bulkSelectMode={isMobile ? phoneSelecting : bulkSelectMode}
                       isBulkSelected={selectedMessageUids.includes(row.key)}

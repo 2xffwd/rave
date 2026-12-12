@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { ChevronLeft, Menu, Reply, MoreHorizontal, Trash2, Archive, Forward, Type, FileCode, Search, AlarmClock, AlarmClockOff, Printer, ListTodo, Download, Paperclip, FileArchive } from "lucide-react";
+import { ChevronLeft, Menu, Reply, MoreHorizontal, Trash2, Archive, Forward, Type, FileCode, Search, AlarmClock, AlarmClockOff, Printer, ListTodo, Download, Paperclip, Bell, BellOff, FileArchive } from "lucide-react";
 import { SnoozePicker, useSnoozeWithUndo, useUnsnoozeNow } from "@/components/mail/SnoozeMenu";
+import { mutedKey, useMutedMessages, useMuteWithUndo, useUnmuteNow } from "@/hooks/useMute";
 import { useSnoozedFolder } from "@/hooks/useSnooze";
 import { SearchBar } from "@/components/mail/SearchBar";
 import { SelectionAppBar } from "@/components/mail/SelectionAppBar";
@@ -126,6 +127,11 @@ function ReadingHeader() {
   const snoozedFolder = useSnoozedFolder();
   const snoozeWithUndo = useSnoozeWithUndo();
   const unsnoozeNow = useUnsnoozeNow();
+  const tm = useTranslations("mute");
+  const mutedMessages = useMutedMessages();
+  const muteWithUndo = useMuteWithUndo();
+  const unmuteNow = useUnmuteNow();
+  const mutedThread = data ? mutedMessages.get(mutedKey(activeFolder, data.uid)) : undefined;
   const printMessage = usePrintMessage();
   const downloadEml = useDownloadEml();
   const exportMbox = useExportMbox();
@@ -381,6 +387,20 @@ function ReadingHeader() {
             >
               <ListTodo className="size-3.5" />
               {ta("makeTask")}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMenuOpen(false);
+                if (!data) return;
+                if (mutedThread) unmuteNow({ threadIds: [mutedThread] });
+                else muteWithUndo(activeFolder, [data.uid]);
+              }}
+              disabled={!data}
+              className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm transition-colors hover:bg-accent active:bg-accent/70 disabled:pointer-events-none disabled:opacity-40"
+            >
+              {mutedThread ? <Bell className="size-3.5" /> : <BellOff className="size-3.5" />}
+              {mutedThread ? tm("unmute") : tm("muteConversation")}
             </button>
             <div className="my-1 border-t border-border" />
             <button

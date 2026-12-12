@@ -25,6 +25,9 @@ const message = {
   html: null,
 };
 
+vi.mock("@/hooks/useMute", async () => (await import("@/test/muteFollowUpMocks")).muteModule);
+vi.mock("@/hooks/useFollowUps", async () => (await import("@/test/muteFollowUpMocks")).followUpModule);
+vi.mock("@/hooks/useIdentities", () => ({ useIdentities: () => ({ data: [] }) }));
 vi.mock("@/hooks/useDisplayPreferences", () => ({
   useDisplayPreferences: () => ({ data: prefs }),
 }));
@@ -212,7 +215,7 @@ describe("MessageActionBar buttons", () => {
     for (const name of OTHERS) expect(hasText(name), name).toBe(false);
   });
 
-  it("Print, Make task and Snooze are in the More menu, not on the bar", () => {
+  it("Print, Make task, Snooze and Mute are in the More menu, not on the bar", () => {
     render(<MessageActionBar />);
     for (const name of [/print/i, /make task/i, /^snooze/i, /unsnooze/i]) expect(screen.queryByRole("button", { name })).toBeNull();
 
@@ -225,6 +228,7 @@ describe("MessageActionBar buttons", () => {
     const items = within(menu).getAllByRole("menuitem").map((i) => i.textContent);
     expect(items).toEqual([
       expect.stringMatching(/^Snooze/),
+      expect.stringMatching(/^Mute conversation/),
       "Print",
       "Download (.eml)",
       "Export conversation (mbox)",

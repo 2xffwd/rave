@@ -45,7 +45,7 @@ pub fn now() -> i64 {
     chrono::Utc::now().timestamp()
 }
 
-fn mark_returned(user_hash: &str, message_ids: impl IntoIterator<Item = String>) {
+pub(crate) fn mark_returned(user_hash: &str, message_ids: impl IntoIterator<Item = String>) {
     let mut entry = RETURNED.entry(user_hash.to_string()).or_default();
     entry.retain(|_, at| at.elapsed() < RETURNED_TTL);
     for mid in message_ids {

@@ -2418,7 +2418,11 @@
     "mailFor": "E-mail para {account}",
     "expandConversation": "Mostrar as {count} mensagens da conversa",
     "collapseConversation": "Ocultar as mensagens da conversa",
-    "conversationLoading": "A carregar a conversa…"
+    "conversationLoading": "A carregar a conversa…",
+    "noReplyIn": "Sem resposta em {days, plural, one {# dia} other {# dias}}",
+    "muted": "Silenciada",
+    "mutedHint": "Silenciada: as novas respostas saltam a caixa de entrada",
+    "followUpWaiting": "Lembrete {time} se não houver resposta"
   },
   "bulk": {
     "confirmDeleteForever": "{count, plural, one {Excluir esta mensagem permanentemente? Não é possível desfazer.} other {Excluir estas # mensagens permanentemente? Não é possível desfazer.}}",
@@ -2478,6 +2482,38 @@
     "undoFailed": "Não foi possível desfazer: {error}",
     "unsnoozeFailed": "Não foi possível cancelar o adiamento: {error}",
     "unsnoozed": "Adiamento cancelado"
+  },
+  "mute": {
+    "mute": "Silenciar",
+    "unmute": "Reativar",
+    "muteConversation": "Silenciar conversa",
+    "muteHint": "As novas respostas saltam a caixa de entrada e não dão notificação",
+    "muted": "Conversa silenciada",
+    "mutedArchived": "Conversa silenciada e arquivada",
+    "unmuted": "A conversa já não está silenciada",
+    "muteFailed": "Não foi possível silenciar: {error}",
+    "unmuteFailed": "Não foi possível reativar: {error}",
+    "undoFailed": "Não foi possível anular: {error}",
+    "banner": "Esta conversa está silenciada: as novas respostas saltam a caixa de entrada e não dão notificação."
+  },
+  "followUp": {
+    "set": "Vai receber um lembrete se ninguém responder em {days, plural, one {# dia} other {# dias}}",
+    "setFailed": "Não foi possível definir o lembrete: {error}",
+    "dismissed": "Lembrete removido",
+    "cancelled": "Lembrete cancelado",
+    "cancelFailed": "Não foi possível remover o lembrete: {error}",
+    "composeOn": "Lembrar-me sem resposta em {days, plural, one {# dia} other {# dias}} (clique para alterar)",
+    "composeOff": "Lembrar-me se não houver resposta",
+    "short": "{days} d",
+    "remindIfNoReply": "Lembrar-me se não houver resposta em",
+    "inDays": "{days, plural, one {# dia} other {# dias}}",
+    "noReminder": "Sem lembrete",
+    "dismiss": "Remover",
+    "cancelReminder": "Cancelar lembrete",
+    "hint": "Se ninguém responder a tempo, a mensagem volta ao topo da caixa de entrada",
+    "remindEllipsis": "Lembrar-me se não houver resposta…",
+    "noteBack": "Sem resposta em {days, plural, one {# dia} other {# dias}}: esta mensagem voltou à caixa de entrada para dar seguimento.",
+    "noteWaiting": "Vai receber um lembrete {time} se ninguém responder."
   },
   "tags": {
     "localOnly": "Este servidor de e-mail não permite marcadores (palavras-chave IMAP) nesta pasta. O marcador fica salvo só no Rave; outros programas de e-mail não vão vê-lo.",
@@ -2753,6 +2789,7 @@
       "moveTo": "Mover para pasta",
       "label": "Marcadores",
       "snooze": "Adiar",
+      "mute": "Silenciar / reativar a conversa",
       "select": "Selecionar a mensagem",
       "selectAll": "Selecionar todas",
       "selectNone": "Desmarcar todas",

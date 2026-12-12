@@ -107,14 +107,21 @@ pub async fn list_snoozes(
 /// Where a new Snoozed folder goes: at the top level, or under INBOX on
 /// servers that keep every folder there (`INBOX.Archive`, …).
 fn new_folder_name(folders: &[db::folders::CachedFolder]) -> String {
+    new_folder_named(folders, snooze::FOLDER)
+}
+
+/// Where a new folder `leaf` goes (the Snoozed folder, or an Archive Rave
+/// makes): at the top level, or under INBOX on servers that keep every
+/// folder there.
+pub(crate) fn new_folder_named(folders: &[db::folders::CachedFolder], leaf: &str) -> String {
     let others: Vec<&db::folders::CachedFolder> = folders.iter().filter(|f| f.name != "INBOX").collect();
     if let Some(d) = folders.iter().find(|f| f.name == "INBOX").and_then(|f| f.delimiter.clone())
         && !others.is_empty()
         && others.iter().all(|f| f.name.starts_with(&format!("INBOX{d}")))
     {
-        return format!("INBOX{d}{}", snooze::FOLDER);
+        return format!("INBOX{d}{leaf}");
     }
-    snooze::FOLDER.to_string()
+    leaf.to_string()
 }
 
 /// `POST /api/snooze`

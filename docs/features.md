@@ -113,8 +113,8 @@ More in [attachment search](attachment-search.md).
   a time, so a large folder needs no memory on the server and the browser's download can be
   cancelled at any point. Not in the public demo.
 - The reading pane's buttons fit on one line: Reply, Reply all and Forward with their text, the
-  rest as icons whose tooltips name the action and its shortcut, and Snooze, Print and *Make task*
-  in the *⋯* menu. *Settings → Appearance → Reading pane buttons* puts text on all of them or on
+  rest as icons whose tooltips name the action and its shortcut, and Snooze, Mute, the follow-up
+  reminder, Print and *Make task* in the *⋯* menu. *Settings → Appearance → Reading pane buttons* puts text on all of them or on
   none; *Automatic* drops the text of the reply buttons too when the pane is narrow.
 - Quick filters above the message list: *Unread*, *Starred* and *Attachments*, alone or together,
   in any folder, year of the archive or account's inbox. Over search results the same chips add
@@ -129,6 +129,7 @@ More in [attachment search](attachment-search.md).
   With unread mail, a tap on it opens the oldest unread message in those folders, so tapping
   again and again works through them oldest first.
 - Stars, snooze, undo, and several accounts side by side.
+- [Mute a conversation, and follow-up reminders](#mute-and-follow-up-reminders).
 - Selecting messages: a checkbox at each row's left edge (or a click on the sender's circle),
   Shift-click for the range from the last one; the selection's actions take the place of the
   list's header (on phones, of the top bar) so the list does not move. On a phone the circle
@@ -163,6 +164,32 @@ More in [attachment search](attachment-search.md).
 <p align="center">
   <img src="screenshots/desktop-pdf-preview.webp" alt="A PDF invoice opened in the attachment preview" width="70%">
 </p>
+
+### Mute and follow-up reminders
+
+- **Mute a conversation** you no longer want to hear about: *Mute conversation* in the reading
+  pane's *⋯* menu, the bell in the selection bar, or `m` (Gmail set; `k` in the Thunderbird set,
+  like Thunderbird's *Ignore thread*). In the inbox the conversation is archived (and marked read)
+  at once, with Undo. From then on every new reply in it skips the inbox: it goes to the archive
+  marked read, and gives no notification, no push and no `message.received`
+  [webhook](webhooks.md); in another folder (where a filter put it) it stays but is quiet. Rave
+  knows a reply by its References and In-Reply-To headers, also when a client kept only
+  In-Reply-To. This covers mail [fetched from other accounts](other-accounts.md), also those
+  delivered into a folder of their own, and mail the server's Sieve filters leave in the inbox.
+  Muted rows show a crossed-out bell, and the open message says it is muted, with *Unmute*;
+  *Unmute* is also in the *⋯* menu and the selection bar. Without an archive folder, Rave makes
+  one named *Archive*.
+- **Follow-up reminders:** *Remind me if no reply…* in the *⋯* menu of a message you sent (from
+  your address or one of your identities), or the bell beside *Send* while writing, picks 1, 2,
+  3, 5, 7 or 14 days. If nobody else has written in the conversation by then, the sent message
+  comes back to the top of the inbox, unread, with a note (*No reply in 3 days*) and a
+  notification (*No reply: subject*), like a [snooze](#reading-and-writing). A reply cancels the
+  reminder, as does *Cancel reminder* (in the menu, or on the note above the open message); the
+  note of a message that came back goes away with *Dismiss*, a reply, or after 30 days. Chosen
+  while writing, the days count from when the message is sent (after undo send or *Send later*);
+  set later, from then. A waiting reminder shows as a bell on the row in Sent. The message comes
+  back as a copy in the inbox; the one in Sent stays. Like snooze, it comes back while Rave is
+  open or the background watch has your login (with notifications on, or other accounts).
 
 ### Tags and the archive
 

@@ -16,6 +16,7 @@ import { useCurrentMatchingSet, useMatchingCount, useStartBulkJob, type StartBul
 import { errorMessage } from "@/lib/apiErrors";
 import { useSnoozedFolder } from "@/hooks/useSnooze";
 import { useSnoozeWithUndo, useUnsnoozeNow } from "./SnoozeMenu";
+import { mutedKey, useMutedMessages, useMuteWithUndo, useUnmuteNow } from "@/hooks/useMute";
 import { useTranslations } from "@/lib/i18n";
 import { useShortcutHandlers } from "@/lib/shortcuts/handlers";
 import { findSpecialFolder } from "@/lib/swipe";
@@ -66,6 +67,9 @@ export function useBulkActions(openers: BulkMenuOpeners) {
   const snoozedFolder = useSnoozedFolder();
   const snoozeWithUndo = useSnoozeWithUndo();
   const unsnoozeNow = useUnsnoozeNow();
+  const mutedMessages = useMutedMessages();
+  const muteWithUndo = useMuteWithUndo();
+  const unmuteNow = useUnmuteNow();
   const exportMbox = useExportMbox();
 
   const { data: foldersData } = useFolders();
@@ -217,6 +221,22 @@ export function useBulkActions(openers: BulkMenuOpeners) {
     clearBulkSelection();
   };
 
+  // Mute the selected conversations; when all of them are muted, unmute.
+  const allMuted = selectedMessages.length > 0 && selectedMessages.every(({ folder, uid }) => mutedMessages.has(mutedKey(folder, uid)));
+  const handleMute = () => {
+    // Only the rows on screen: never over all matching.
+    if (allMatching) return;
+    if (allMuted) {
+      const threadIds = Array.from(new Set(selectedMessages.map(({ folder, uid }) => mutedMessages.get(mutedKey(folder, uid))!)));
+      unmuteNow({ threadIds });
+      clearBulkSelection();
+      return;
+    }
+    for (const [folder, uids] of byFolder) {
+      muteWithUndo(folder, uids, clearBulkSelection);
+    }
+  };
+
   // Export as one .mbox file; the selection stays (nothing changes).
   const handleExportMbox = () => {
     const ids = new Map(folders.map((f) => [f.name, f.id]));
@@ -247,6 +267,7 @@ export function useBulkActions(openers: BulkMenuOpeners) {
     snooze: () => {
       if (canSnooze) openSnooze();
     },
+    mute: handleMute,
   });
 
   return {
@@ -274,6 +295,8 @@ export function useBulkActions(openers: BulkMenuOpeners) {
     canUnsnooze,
     handleSnooze,
     handleUnsnooze,
+    allMuted,
+    handleMute,
     handleExportMbox,
   };
 }

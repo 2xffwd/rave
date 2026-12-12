@@ -1028,25 +1028,64 @@ async fn fetch_and_store_new(
     let upsert_result = db::pool::with_user_db(db_pool_manager, user_hash, {
         let folder_name = folder_name.to_string();
         let headers = headers.clone();
+        let login = creds.email.clone();
         move |conn| {
             upsert_headers(conn, &folder_name, &headers);
             // Imported mail is stored like any, but is no new mail.
-            Ok(headers
+            let mut quiet = headers
                 .iter()
                 .filter(|h| db::fetch_import::is_quiet(conn, &folder_name, h.uid, h.message_id.as_deref()))
                 .map(|h| h.uid)
-                .collect::<HashSet<u32>>())
+                .collect::<HashSet<u32>>();
+            // Nor is mail of a muted conversation (crate::mute).
+            let muted: HashSet<u32> = if db::mute::has_any(conn) {
+                headers
+                    .iter()
+                    .filter(|h| db::mute::is_muted(conn, h.message_id.as_deref(), h.in_reply_to.as_deref(), h.references.as_deref()))
+                    .map(|h| h.uid)
+                    .collect()
+            } else {
+                HashSet::new()
+            };
+            quiet.extend(muted.iter().copied());
+            let leaves = !muted.is_empty() && crate::mute::leaves(conn, &folder_name);
+            // Follow-up reminders: a reply ends one; a message brought
+            // back sorts at the top of the inbox (crate::follow_up).
+            if db::follow_up::has_any(conn) {
+                let own = db::follow_up::own_addresses(conn, &login);
+                if let Err(e) = db::follow_up::cancel_replied(conn, &own) {
+                    tracing::warn!(error = %e, "Follow-up: could not check for replies");
+                }
+                let _ = db::follow_up::bump_returned(conn, &folder_name);
+            }
+            Ok((quiet, if leaves { muted } else { HashSet::new() }))
         }
     })
     .await;
 
-    let quiet = match upsert_result {
+    let (quiet, leaving) = match upsert_result {
         Ok(q) => q,
         Err(e) => {
             tracing::warn!(error = %e, "Failed to open DB for new message upsert");
             return NewMessages::default();
         }
     };
+
+    // Muted mail leaves the inbox before anyone sees it.
+    let headers: Vec<_> = if leaving.is_empty() {
+        headers
+    } else {
+        let mut uids: Vec<u32> = leaving.iter().copied().collect();
+        uids.sort_unstable();
+        if crate::mute::archive(user_hash, creds, imap_client, db_pool_manager, folder_name, uids).await > 0 {
+            headers.into_iter().filter(|h| !leaving.contains(&h.uid)).collect()
+        } else {
+            headers
+        }
+    };
+    if headers.is_empty() {
+        return NewMessages::default();
+    }
 
     index_headers(search_engine, user_hash, folder_name, &headers).await;
 
@@ -1059,7 +1098,8 @@ async fn fetch_and_store_new(
         .collect();
     crate::avatars::prefetch_senders(db_pool_manager, user_hash, senders).await;
 
-    let mut new = NewMessages { count: headers.len() as u32, loud: (headers.len() - quiet.len()) as u32, ..Default::default() };
+    let loud = headers.iter().filter(|h| !quiet.contains(&h.uid)).count();
+    let mut new = NewMessages { count: headers.len() as u32, loud: loud as u32, ..Default::default() };
     if let Some(latest) = headers.iter().filter(|h| !quiet.contains(&h.uid)).max_by_key(|h| h.uid) {
         new.latest_sender = latest.from.first().map(|a| a.name.clone().unwrap_or_else(|| a.address.clone()));
         new.latest_subject = latest.subject.clone();
@@ -1640,6 +1680,40 @@ mod tests {
         .unwrap();
 
         user_hash
+    }
+
+    /// A reply in a muted conversation skips the inbox: read, in the archive,
+    /// no new mail; other new mail stays (crate::mute).
+    #[tokio::test]
+    async fn muted_replies_leave_the_inbox_as_they_arrive() {
+        let data_dir = TempDir::new().unwrap();
+        let user_hash = seed_user_with_one_message(data_dir.path(), 0).await;
+        let db_pool_manager = test_db_pool_manager(data_dir.path());
+        db::pool::with_user_db(&db_pool_manager, &user_hash, |conn| {
+            db::folders::upsert_folder(conn, UpsertFolderParams { name: "Archive", delimiter: None, parent: None, flags_csv: "", is_subscribed: true, total_count: 0, unread_count: 0, uid_validity: 1, highest_modseq: 0 })?;
+            db::mute::mute(conn, "<root@example.com>", "Plans", 1)
+        })
+        .await
+        .unwrap();
+        let muted = ImapMessageHeader {
+            message_id: Some("<re@example.org>".into()),
+            in_reply_to: Some("<root@example.com>".into()),
+            references: Some("<root@example.com>".into()),
+            ..new_header(2, "Re: Plans", "Bob")
+        };
+        let other = ImapMessageHeader { message_id: Some("<new@example.org>".into()), ..new_header(3, "Hello", "Carol") };
+        let mock = MockImapClient::new().with_headers(vec![muted, other]).with_mailbox(&[("INBOX", 3), ("Archive", 0)]);
+        let search_engine = crate::search::engine::SearchEngine::new(data_dir.path().to_path_buf());
+
+        let new = fetch_and_store_new(&user_hash, &test_creds(), &mock, "INBOX", 2, &search_engine, &db_pool_manager).await;
+        assert_eq!((new.count, new.loud, new.latest_uid), (1, 1, Some(3)), "only the other mail is new");
+        assert_eq!(*mock.moves.lock().unwrap(), [("INBOX".to_string(), vec![2], "Archive".to_string())]);
+        let inbox: Vec<u32> = db::pool::with_user_db(&db_pool_manager, &user_hash, |conn| {
+            Ok(db::messages::get_messages(conn, "INBOX", 0, 10)?.into_iter().map(|m| m.uid).collect())
+        })
+        .await
+        .unwrap();
+        assert_eq!(inbox, vec![3, 1]);
     }
 
     #[tokio::test]

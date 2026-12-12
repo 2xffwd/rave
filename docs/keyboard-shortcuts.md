@@ -11,7 +11,7 @@ Ctrl+P (⌘P) for the command palette. On a Mac, Ctrl+Enter, Ctrl+K and Ctrl+P a
 Mac as well, since several ⌘ keys (⌘Q, ⌘M, ⌘N) belong to the browser there.
 
 While messages are selected (with `x`, the `*` keys or the checkboxes), archive, delete, star,
-read/unread, move, tags and snooze act on the selection instead of the open message.
+read/unread, move, tags, snooze and mute act on the selection instead of the open message.
 
 <p align="center">
   <img src="screenshots/desktop-shortcuts.webp" alt="The keyboard shortcut reference opened with ? over the inbox: the Gmail set's keys for composing, navigation, actions and selection, with a Change link to the setting" width="100%">
@@ -59,6 +59,7 @@ The keys of [Gmail's list](https://support.google.com/mail/answer/6594), for wha
 | `v` | Move to folder (opens the menu; arrow keys and Enter pick) |
 | `l` | Tags (opens the tag menu) |
 | `b` | Snooze |
+| `m` | Mute the conversation (again: unmute) |
 | Shift+T | Make a task from the message ([tasks](tasks.md)) |
 
 ### Selection
@@ -86,7 +87,7 @@ The keys of [Gmail's list](https://support.google.com/mail/answer/6594), for wha
 
 Press the second key of a pair within 1.5 seconds.
 
-Not in Rave, so not in the set: mute (`m`), importance (`+`, `-`), chat, going to Tasks
+Not in Rave, so not in the set: importance (`+`, `-`), chat, going to Tasks
 (`g k` is the Calendar; Tasks is in the rail and the command palette), the toolbar and
 "more actions" keys (`,`, `.`), compose in a new tab (`d`), reply or forward in a new window
 (Shift+R, Shift+A, Shift+F), next/previous page (`g n`, `g p`) and labels by name (`g l`).
@@ -109,7 +110,7 @@ message is `n` only.
 Thunderbird's keys, for what Rave has: Ctrl+M write, Ctrl+R reply, Ctrl+Shift+R reply all, Ctrl+L
 forward, Ctrl+Enter send, `f` or ↓ next message, `b` or ↑ previous, Enter open, Esc back to the
 list, Ctrl+Shift+K or Ctrl+K search, `a` archive, Delete delete, `j` junk, Ctrl+Z undo, `s` star,
-`m` read/unread, Ctrl+A select all, Ctrl+Shift+B address book (Contacts), and Shift+T make a task
+`m` read/unread, `k` mute the conversation (Thunderbird's *Ignore thread*), Ctrl+A select all, Ctrl+Shift+B address book (Contacts), and Shift+T make a task
 from the message (Thunderbird has no key for that; its Ctrl+D for a new task bookmarks the page
 in a browser).
 

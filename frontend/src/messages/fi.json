@@ -2418,7 +2418,11 @@
     "mailFor": "Postia tilille {account}",
     "expandConversation": "Näytä keskustelun {count} viestiä",
     "collapseConversation": "Piilota keskustelun viestit",
-    "conversationLoading": "Ladataan keskustelua…"
+    "conversationLoading": "Ladataan keskustelua…",
+    "noReplyIn": "Ei vastausta {days, plural, one {# päivään} other {# päivään}}",
+    "muted": "Mykistetty",
+    "mutedHint": "Mykistetty: uudet vastaukset ohittavat Saapuneet",
+    "followUpWaiting": "Muistutus {time}, jos ei vastausta"
   },
   "bulk": {
     "confirmDeleteForever": "{count, plural, one {Poistetaanko viesti pysyvästi? Tätä ei voi perua.} other {Poistetaanko nämä # viestiä pysyvästi? Tätä ei voi perua.}}",
@@ -2478,6 +2482,38 @@
     "undoFailed": "Kumoaminen epäonnistui: {error}",
     "unsnoozeFailed": "Torkutuksen peruminen epäonnistui: {error}",
     "unsnoozed": "Torkutus peruttu"
+  },
+  "mute": {
+    "mute": "Mykistä",
+    "unmute": "Poista mykistys",
+    "muteConversation": "Mykistä keskustelu",
+    "muteHint": "Uudet vastaukset ohittavat Saapuneet eivätkä anna ilmoitusta",
+    "muted": "Keskustelu mykistetty",
+    "mutedArchived": "Keskustelu mykistetty ja arkistoitu",
+    "unmuted": "Keskustelun mykistys poistettu",
+    "muteFailed": "Mykistys epäonnistui: {error}",
+    "unmuteFailed": "Mykistyksen poisto epäonnistui: {error}",
+    "undoFailed": "Kumoaminen epäonnistui: {error}",
+    "banner": "Keskustelu on mykistetty: uudet vastaukset ohittavat Saapuneet eivätkä anna ilmoitusta."
+  },
+  "followUp": {
+    "set": "Saat muistutuksen, jos kukaan ei vastaa {days, plural, one {# päivän} other {# päivän}} kuluessa",
+    "setFailed": "Muistutusta ei voitu asettaa: {error}",
+    "dismissed": "Muistutus poistettu",
+    "cancelled": "Muistutus peruttu",
+    "cancelFailed": "Muistutusta ei voitu poistaa: {error}",
+    "composeOn": "Muistuta, jos ei vastausta {days, plural, one {# päivän} other {# päivän}} kuluessa (vaihda napsauttamalla)",
+    "composeOff": "Muistuta, jos ei vastausta",
+    "short": "{days} pv",
+    "remindIfNoReply": "Muistuta, jos ei vastausta",
+    "inDays": "{days, plural, one {# päivän kuluessa} other {# päivän kuluessa}}",
+    "noReminder": "Ei muistutusta",
+    "dismiss": "Poista",
+    "cancelReminder": "Peru muistutus",
+    "hint": "Jos kukaan ei vastaa ajoissa, viesti palaa Saapuneet-kansion kärkeen",
+    "remindEllipsis": "Muistuta, jos ei vastausta…",
+    "noteBack": "Ei vastausta {days, plural, one {# päivään} other {# päivään}}: viesti on taas Saapuneissa, jotta voit muistuttaa.",
+    "noteWaiting": "Saat muistutuksen {time}, jos kukaan ei vastaa."
   },
   "tags": {
     "localOnly": "Tämä postipalvelin ei salli tunnisteita (IMAP-avainsanoja) tässä kansiossa. Tunniste säilytetään vain Ravessa; muut sähköpostiohjelmat eivät näe sitä.",
@@ -2753,6 +2789,7 @@
       "moveTo": "Siirrä kansioon",
       "label": "Tunnisteet",
       "snooze": "Torkuta",
+      "mute": "Mykistä keskustelu / poista mykistys",
       "select": "Valitse viesti",
       "selectAll": "Valitse kaikki",
       "selectNone": "Poista valinnat",

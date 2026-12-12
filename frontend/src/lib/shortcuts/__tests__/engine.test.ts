@@ -139,6 +139,12 @@ describe("presets", () => {
     expect(g.goInbox).toEqual(["g i"]);
     expect(g.selectAll).toEqual(["* a"]);
     expect(g.toggleRead).toBeUndefined();
+    expect(g.mute).toEqual(["m"]);
+  });
+
+  it("mute: Gmail's m, Thunderbird's Ignore thread (k), none in Outlook", () => {
+    expect(resolveBindings("thunderbird").mute).toEqual(["k"]);
+    expect(resolveBindings("outlook").mute).toBeUndefined();
   });
 
   it("off has no keys; overrides go on top of a set", () => {
