@@ -505,6 +505,10 @@ impl WebPush {
         if matches!(event, MailEvent::ChatBridgeLogin { .. } | MailEvent::ChatRoomUpdate { .. } | MailEvent::ChatTimelineChange { .. } | MailEvent::ChatTyping { .. }) {
             return;
         }
+        // A board's notice is pushed on its own (push_task).
+        if matches!(event, MailEvent::TaskNotify { .. }) {
+            return;
+        }
         // Anything that may change the unread count: the app's badge follows.
         if !matches!(event, MailEvent::OutboxStateChanged { .. }) {
             self.schedule_badge(user_hash);
@@ -736,6 +740,35 @@ impl WebPush {
             start: None,
             location: None,
             unread: self.unread(user_hash).await,
+            silent: !sound,
+        };
+        self.deliver(user_hash, &subs, &payload).await
+    }
+
+    /// Something on a shared board that concerns the user (an assignment, a
+    /// comment on their card, a mention): kind `task`, one notification per
+    /// card, opening it. Not when notifications are off.
+    #[cfg_attr(not(feature = "matrix"), allow(dead_code))]
+    pub async fn push_task(&self, user_hash: &str, list_id: i64, task_id: &str, title: &str, body: &str) -> Result<(), String> {
+        let subs = self.store.list(user_hash).await;
+        if subs.is_empty() {
+            return Ok(());
+        }
+        let (enabled, sound) = self.enabled_and_sound(user_hash).await;
+        if !enabled {
+            return Ok(());
+        }
+        let payload = Payload {
+            title: clip_chars(title, 120),
+            body: clip_chars(body, 200),
+            tag: format!("rav-task-{task_id}"),
+            hash: format!("#/tasks/{list_id}/{}", urlencoding_component(task_id)),
+            icon: None,
+            badge: None,
+            kind: Some("task".to_string()),
+            start: None,
+            location: None,
+            unread: None,
             silent: !sound,
         };
         self.deliver(user_hash, &subs, &payload).await

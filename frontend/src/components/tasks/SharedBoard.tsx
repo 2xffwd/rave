@@ -25,6 +25,7 @@ import {
 } from "@/hooks/useBoards";
 import type { ChatAccount } from "@/types/chat";
 import type { BoardMemberRole, TaskList } from "@/types/task";
+import { BoardNotifySwitch } from "./CardComments";
 
 const ROLES: BoardMemberRole[] = ["owner", "manager", "member", "viewer"];
 
@@ -540,6 +541,7 @@ export function BoardSharingDialog({ list, onClose, onLeft }: { list: TaskList; 
         </span>
         <Switch checked={shared.notices} disabled={!shared.can_manage || notices.isPending} onChange={(on) => notices.mutate(on)} aria-labelledby="board-notices-label" />
       </div>
+      <BoardNotifySwitch listId={list.id} />
       <PrivacyNote internal={internal} />
       <LeaveBoard list={list} onLeft={onLeft} />
       <div className={cn("flex justify-end")}>

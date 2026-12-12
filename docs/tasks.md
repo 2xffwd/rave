@@ -194,9 +194,42 @@ columns and order.
 - **Agents (MCP)** with the task scopes work on shared boards as on any list: they read the
   cards and add, change, move, assign and delete them as the token's user, and `claim_task`
   takes a card only if no one has it yet (see [For agents](#for-agents-mcp)).
-- **Not yet:** comments on cards, labels and card numbers, notifications for board changes
-  (also for assignments), the calendar filter, and a scope of its own for agents on shared boards
-  with their changes marked as an agent's. The board format is not published for other apps yet.
+- **Not yet:** labels and card numbers, the calendar filter, and a scope of its own for agents
+  on shared boards with their changes marked as an agent's. The board format is not published for
+  other apps yet.
+
+## Comments
+
+The open task has **Comments** at the bottom of its panel, the newest last.
+
+- **On a shared board** a card's comments are a conversation in the board's chat room, **end-to-end
+  encrypted** like any message there (unlike the card itself). Everyone on the board reads and
+  writes them, also from other Matrix apps:
+  - In Element and other Matrix apps, a card's comments are an ordinary **thread** under a short
+    note, *Comments on "Fix login"*, that Rave posts to the room at the card's first comment. A
+    reply written in that thread shows on the card in Rave.
+  - The composer is the chat's: formatting, emoji, **@mentions** of the board's members, files,
+    pictures and voice clips (sent encrypted, as in chat). The files of a card's comments are listed
+    under **Files**, where every member can open them.
+  - **History** (collapsed at first) puts who added, renamed, moved, assigned, archived or deleted
+    the card, and when, between the comments. It is read from the room, where every change of a
+    card is kept.
+  - You can delete your own comments.
+- **On any other list** comments are kept in Rave only (text, no files).
+- **Notifications.** On a shared board you are told when someone else assigns a card to you,
+  comments on a card assigned to you or made by you, or @mentions you in a comment: a notice in the
+  open Rave and a push to your devices (Settings → Notifications), once per change, never for your
+  own changes or your agents'. *Notify me* in the board's people dialog turns them off for that
+  board.
+- **Agents** read comments with `list_task_comments` and add them with `add_task_comment` (see
+  [For agents](#for-agents-mcp)).
+
+**How a card's thread is made** (for other Matrix apps and bots): the root is an `m.notice` with
+`"se.sensnology.rave.card.thread": {"card": "<card id>"}`, and the card's state event
+(`se.sensnology.rave.card`) gets the root's event id as `thread`. Comments are messages with
+`"m.relates_to": {"rel_type": "m.thread", "event_id": "<root>"}`. An agent's comment carries
+`"se.sensnology.rave.via": "agent"`. When two members start a card's thread at the same moment, the
+card names one root and Rave shows the comments of both together.
 
 ## When a list goes away: tasks are kept
 
@@ -233,7 +266,7 @@ lists and shared boards are not available there.
 ## For agents (MCP)
 
 `list_tasks`, `create_task` (also from a message), `complete_task`, `update_task`,
-`claim_task`, `delete_task` and `set_board_columns`, with the scopes `tasks.read` and `tasks.write`. Making a task from a message needs `mail.read` as well,
+`claim_task`, `delete_task`, `set_board_columns`, `list_task_comments` and `add_task_comment`, with the scopes `tasks.read` and `tasks.write`. Making a task from a message needs `mail.read` as well,
 and a token without `mail.read` sees no mail link on tasks. See [AI agents](mcp.md).
 
 Agents can work on [boards](#boards): `list_tasks` gives a board's columns (id, name, the status
@@ -258,6 +291,13 @@ card from the user's homeserver before it answers `claimed`; it answers `unconfi
 has not come or the card could not be read. A claim through another server that has not reached
 the user's homeserver yet can still win later, so `claimed` is not a lock. A token with `tasks.read` only cannot claim.
 
+**Comments.** `list_task_comments` (`tasks.read`) gives a task's comments, oldest first: the
+author (a Matrix ID on a shared board, `"me"` elsewhere), the time, the text, an attached file's
+name, type and size, who it mentions and whether an agent wrote it. Other members wrote them, so
+they come as untrusted data. `add_task_comment` (`tasks.write`) adds one as the user: on a shared
+board into the card's thread, marked as an agent's (`mentions` notifies those members); elsewhere
+in Rave only.
+
 ## API
 
 | | |
@@ -274,6 +314,10 @@ the user's homeserver yet can still win later, so `claimed` is not a lock. A tok
 | `GET /api/tasks/boards/invites`, `POST /api/tasks/boards/invites/{room}/join\|decline` | board invitations |
 | `GET`/`POST /api/tasks/lists/{id}/members`, `PUT`/`DELETE /api/tasks/lists/{id}/members/{user}` | who is on a shared board; invite `{user}`; set `{role: owner\|manager\|member\|viewer}`; remove |
 | `PUT /api/tasks/lists/{id}/sharing` | `{notices: bool}` |
+| `GET`/`POST /api/tasks/{id}/comments`, `DELETE /api/tasks/{id}/comments/{comment}` | a task's comments `{shared, room, account, thread, comments}`, oldest first; add `{body, formatted?, plain?, mentions?}` (Markdown, at most 4 000 characters); delete one of a list that is not shared (a board's comment is deleted as a chat message) |
+| `POST /api/tasks/{id}/comments/thread` | a card's thread root `{room, account, thread}`, started if it has none (files go through `POST /api/chat/rooms/{room}/attachments` with `thread`) |
+| `GET /api/tasks/{id}/history` | a card's changes from the room `{history: [{sender, sender_name, ts, action, …}]}` |
+| `GET`/`PUT /api/tasks/lists/{id}/notify` | `{enabled}`: a shared board's notifications for you |
 | `POST /api/tasks/lists/{id}/leave` | `{mode?: leave\|close}` (the last owner: 409 `BOARD_LAST_OWNER` without it) → `{kept}` |
 | `PUT /api/calendar/caldav/{id}/tasks`, `PUT /api/calendar/caldav/{id}/task-lists/{list}` | `{enabled, keep}` |
 | `PUT /api/tasks/google/{account}`, `PUT /api/tasks/google/{account}/lists/{list}` | `{enabled, keep}` |

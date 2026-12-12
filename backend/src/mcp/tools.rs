@@ -25,6 +25,7 @@ use crate::routes;
 mod board;
 #[cfg(feature = "matrix")]
 mod chat;
+mod comments;
 mod contacts;
 mod settings;
 use contacts::{create_contact, delete_contact, get_contact, search_contacts, update_contact};
@@ -562,6 +563,41 @@ too. Only when the user has asked for it; completing a task is usually what they
         schema: || json!({ "type": "object", "properties": { "task_id": { "type": "string" } }, "required": ["task_id"] }),
     },
     ToolDef {
+        name: "list_task_comments",
+        title: "Read a task's comments",
+        scope: SCOPE_TASKS_READ,
+        needs_login: false,
+        read_only: true,
+        description: "The comments on a task (task_id from list_tasks), oldest first: who wrote each (a Matrix ID on a \
+shared board, \"me\" on other lists), when, its text (Markdown), an attached file's name, type and size, the people it \
+mentions, and whether an agent wrote it. On a shared board the comments are the card's thread in the board's chat room, \
+written by the board's members. limit: the newest this many (default 50, at most 200).",
+        schema: || {
+            json!({ "type": "object", "properties": {
+                "task_id": { "type": "string" },
+                "limit": { "type": "integer", "minimum": 1, "maximum": comments::MAX_COMMENTS, "default": 50 }
+            }, "required": ["task_id"] })
+        },
+    },
+    ToolDef {
+        name: "add_task_comment",
+        title: "Comment on a task",
+        scope: SCOPE_TASKS_WRITE,
+        needs_login: false,
+        read_only: false,
+        description: "Add a comment to a task as the user (text: Markdown, at most 4000 characters). On a shared board it \
+goes into the card's thread in the board's chat room, where every member reads it (end-to-end encrypted), marked as \
+written by an agent; mentions (Matrix IDs of the board's members) notify those people. On other lists it is kept in Rave \
+only. Only when the user has asked for it.",
+        schema: || {
+            json!({ "type": "object", "properties": {
+                "task_id": { "type": "string" },
+                "text": { "type": "string", "maxLength": crate::tasks::comments::MAX_COMMENT_CHARS },
+                "mentions": { "type": "array", "items": { "type": "string" }, "maxItems": 20, "description": "Matrix IDs of board members to mention" }
+            }, "required": ["task_id", "text"] })
+        },
+    },
+    ToolDef {
         name: "update_event",
         title: "Change an event",
         scope: SCOPE_CALENDAR_WRITE,
@@ -804,7 +840,7 @@ fn open_world(name: &str) -> bool {
     if is_chat_send(name) {
         return true;
     }
-    name == "send_draft" || name == "respond_to_invitation"
+    name == "send_draft" || name == "respond_to_invitation" || name == "add_task_comment"
 }
 
 pub async fn run(def: &ToolDef, ctx: &ToolCtx, args: &Value) -> Result<ToolOutput, ToolError> {
@@ -836,6 +872,8 @@ pub async fn run(def: &ToolDef, ctx: &ToolCtx, args: &Value) -> Result<ToolOutpu
         "claim_task" => claim_task(ctx, parse(args)?).await,
         "delete_task" => delete_task(ctx, parse(args)?).await,
         "set_board_columns" => set_board_columns(ctx, parse(args)?).await,
+        "list_task_comments" => comments::list_task_comments(ctx, parse(args)?).await,
+        "add_task_comment" => comments::add_task_comment(ctx, parse(args)?).await,
         "update_event" => update_event(ctx, parse(args)?).await,
         "delete_event" => delete_event(ctx, parse(args)?).await,
         "search_contacts" => search_contacts(ctx, parse(args)?).await,

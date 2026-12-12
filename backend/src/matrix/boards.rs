@@ -41,9 +41,10 @@ use matrix_sdk_ui::sync_service::SyncService;
 use serde_json::{json, Value};
 use tokio::sync::{mpsc, Notify};
 
-use super::Account;
+use super::{board_comments, Account};
 use crate::db;
 use crate::realtime::events::{EventBus, MailEvent};
+use crate::tasks::comments;
 use crate::tasks::shared::{self, StateEvent};
 
 /// State events sent per board at most this often (§10: 5/s).
@@ -277,6 +278,10 @@ impl Worker {
         self.account.as_str()
     }
 
+    fn live<'a>(&'a self, room: &'a Room, list: i64) -> board_comments::Live<'a> {
+        board_comments::Live { room, pool: &self.db, bus: &self.bus, user: &self.user, list }
+    }
+
     async fn publish(&self, list_id: i64, kind: &str, cards: Vec<String>) {
         self.bus.publish(&self.user, MailEvent::BoardUpdate { list_id, kind: kind.to_string(), cards, by: None, column: None, title: None }).await;
     }
@@ -435,9 +440,15 @@ impl Worker {
             shared::BOARD_EVENT | shared::CARD_EVENT | shared::PLACE_EVENT => {
                 let Some(ev) = StateEvent::parse(v) else { return };
                 if !own {
-                    self.state_from.insert((rid.clone(), sender), Instant::now());
+                    self.state_from.insert((rid.clone(), sender.clone()), Instant::now());
                 }
-                match db::pool::with_user_db(&self.db, &self.user, move |c| shared::apply_live(c, list, &ev)).await {
+                // Who the card was assigned to, for the notice after it went in.
+                let held = if kind == shared::CARD_EVENT && !own { board_comments::held_assignees(&self.live(room, list), &ev.state_key).await } else { None };
+                let applied = db::pool::with_user_db(&self.db, &self.user, move |c| shared::apply_live(c, list, &ev)).await;
+                if held.is_some() {
+                    board_comments::on_card_event(&self.live(room, list), v, held).await;
+                }
+                match applied {
                     Ok(o) => {
                         if o.gap {
                             self.read_soon(&rid, READ_SOON);
@@ -472,6 +483,15 @@ impl Worker {
                         self.read_soon(&rid, Duration::ZERO);
                     }
                 }
+            }
+            "m.room.message" if comments::root_card(&v["content"]).is_some() || comments::thread_of(&v["content"]).is_some() => {
+                // A card's comment, or a thread's root: not a change notice.
+                board_comments::on_message(&self.live(room, list), v, own).await;
+            }
+            "m.room.encrypted" if comments::thread_of(&v["content"]).is_some() => {
+                // A comment not decrypted yet (its key still on the way; the
+                // relation is in the clear): looked at again once it is.
+                board_comments::retry_encrypted(room.clone(), self.db.clone(), self.bus.clone(), self.user.clone(), list, v.clone(), own);
             }
             "m.room.message" | "m.room.encrypted" if !own => {
                 // A notice whose changes the sync did not bring (a busy

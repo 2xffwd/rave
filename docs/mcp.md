@@ -84,8 +84,8 @@ agents, so your password is never sent to another server.
 | `mail.send` | Send drafts | `send_draft` (only drafts an agent made); also needed for invitation answers that go by mail |
 | `calendar.read` | Read calendar | `list_events`, `find_free_time` |
 | `calendar.write` | Change calendar | `create_event`, `update_event`, `delete_event`, `respond_to_invitation` |
-| `tasks.read` | Read tasks | `list_tasks` |
-| `tasks.write` | Change tasks | `create_task`, `complete_task`, `update_task`, `claim_task`, `delete_task`, `set_board_columns` |
+| `tasks.read` | Read tasks | `list_tasks`, `list_task_comments` |
+| `tasks.write` | Change tasks | `create_task`, `complete_task`, `update_task`, `claim_task`, `delete_task`, `set_board_columns`, `add_task_comment` |
 | `contacts.read` | Read contacts | `search_contacts`, `get_contact` |
 | `contacts.write` | Change contacts | `create_contact`, `update_contact`, `delete_contact` |
 | `settings.read` | Read settings | `get_vacation`, `list_filters`, `list_tags` |
@@ -244,6 +244,16 @@ UID.
   new, one left out is removed (its cards go to their status's column; the tasks do not change).
   Each column's `status` (`NEEDS-ACTION`, `IN-PROCESS`, `COMPLETED`, `CANCELLED`, at most one
   column each) or none, then with a name. On a shared board only its managers can.
+- **`list_task_comments`**: a task's comments, oldest first (the newest `limit`, default 50, at
+  most 200): the author (a Matrix ID and name on a shared board, `"me"` on other lists), the time,
+  the text, an attached file's name, type and size (not its contents), who it mentions, and
+  whether an agent wrote it. On a shared board they are the card's thread in the board's room,
+  written by the board's members, so they come wrapped as untrusted data; the summary only counts
+  them.
+- **`add_task_comment`**: adds a comment as the user (`text`: Markdown, at most 4 000 characters;
+  `mentions`: Matrix IDs of board members, who are notified). On a shared board it goes into the
+  card's thread in the room, where every member reads it at once (end-to-end encrypted), marked
+  as an agent's (`se.sensnology.rave.via: "agent"`); on other lists it stays in Rave.
 
 - **`search_contacts`**: your contacts (Rave's own and those of connected address books) by
   name, any email address, company, postal address or phone number, also contacts with only a
