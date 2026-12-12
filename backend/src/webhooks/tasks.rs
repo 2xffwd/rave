@@ -374,11 +374,11 @@ fn drain_in(c: &rusqlite::Connection, this: &Webhooks, owner: &str, login: &str,
             let (event_id, event, body) = match o {
                 Out::One(event, ch) => {
                     let i = changes.iter().position(|x| std::ptr::eq(x, ch)).unwrap_or(0);
-                    (ids[i].clone(), event, task_payload(&ids[i], at, &login, &h.id, event, ch, &opts))
+                    (ids[i].clone(), event, task_payload(&ids[i], at, login, &h.id, event, ch, &opts))
                 }
                 Out::Many(s, reason) => {
                     let id = new_event_id();
-                    let body = summary_payload(&id, at, &login, &h.id, &s, reason, &opts);
+                    let body = summary_payload(&id, at, login, &h.id, &s, reason, &opts);
                     (id, EVENT_TASK_MANY, body)
                 }
             };

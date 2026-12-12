@@ -419,10 +419,11 @@ pub async fn address_join(
     let mut board = is_board_room(&c, &rid, None, member == Member::Joined).await;
     // A room the user is not in: its summary may say it is a board, so the
     // board limit is checked before joining.
-    if !board && member != Member::Joined {
-        if let Ok(p) = c.client.get_room_preview(&id, via.clone()).await {
-            board = p.room_type.as_ref().is_some_and(|t| t.to_string() == shared::ROOM_TYPE);
-        }
+    if !board
+        && member != Member::Joined
+        && let Ok(p) = c.client.get_room_preview(&id, via.clone()).await
+    {
+        board = p.room_type.as_ref().is_some_and(|t| t.to_string() == shared::ROOM_TYPE);
     }
     if board && member != Member::Joined {
         let (account, rid2) = (c.account.as_str(), rid.to_string());
@@ -461,10 +462,11 @@ pub async fn address_join(
             Err(e) => {
                 // Over the board limit after all (a board found only once
                 // in it, or another joined meanwhile): out again.
-                if joined_now && matches!(&e, AppError::Status { code, .. } if *code == super::boards::LIMIT) {
-                    if let Err(err) = leave.leave().await {
-                        tracing::info!(error = %err, "Boards: a board room over the limit not left");
-                    }
+                if joined_now
+                    && matches!(&e, AppError::Status { code, .. } if *code == super::boards::LIMIT)
+                    && let Err(err) = leave.leave().await
+                {
+                    tracing::info!(error = %err, "Boards: a board room over the limit not left");
                 }
                 return Err(e);
             }

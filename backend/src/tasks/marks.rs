@@ -617,10 +617,11 @@ pub fn fix_numbers(conn: &Connection, list_id: i64, unnumbered: bool) -> Result<
     let mut seen = HashSet::new();
     let mut todo: Vec<(String, Option<i64>)> = Vec::new();
     for c in &cards {
-        if let Some(n) = c.number {
-            if !seen.insert(n) && mine(c) {
-                todo.push((c.card.clone(), c.number));
-            }
+        if let Some(n) = c.number
+            && !seen.insert(n)
+            && mine(c)
+        {
+            todo.push((c.card.clone(), c.number));
         }
     }
     if unnumbered {

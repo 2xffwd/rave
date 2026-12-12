@@ -384,21 +384,21 @@ fn take_in(tx: &Connection) -> Result<Vec<TaskChange>, String> {
     let mut out = Vec::new();
     for (task_id, list_id, before, by, at) in rows {
         let before: Option<Snap> = before.and_then(|b| serde_json::from_str(&b).ok());
-        let after = snap(&tx, &task_id)?;
+        let after = snap(tx, &task_id)?;
         let list_now = after.as_ref().map_or(list_id, |s| s.list_id);
         for l in [list_now, before.as_ref().map_or(list_now, |s| s.list_id)] {
             if let std::collections::hash_map::Entry::Vacant(e) = lists.entry(l) {
-                e.insert(list_info(&tx, l)?);
+                e.insert(list_info(tx, l)?);
             }
         }
         let Some(info) = lists.get(&list_now).and_then(Option::as_ref) else { continue };
         let mut before = before;
         if let Some(b) = before.as_mut() {
-            named(&tx, lists.get(&b.list_id).and_then(Option::as_ref).unwrap_or(info), b)?;
+            named(tx, lists.get(&b.list_id).and_then(Option::as_ref).unwrap_or(info), b)?;
         }
         let mut after = after;
         if let Some(a) = after.as_mut() {
-            named(&tx, info, a)?;
+            named(tx, info, a)?;
         }
         let by = if by.is_empty() {
             // A whole board read again: the card's last writer.
