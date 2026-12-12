@@ -128,6 +128,15 @@ The ☰ above the chat list (the **+** beside *Chat* on a wide screen) has two e
   to 50 MB each, less where the network takes less.
 - **Voice messages** from the microphone button, sent as voice notes.
 - **@-mentions** of anyone in the chat, and emoji.
+- **Typed or pasted mentions.** A name written as `@Name` without picking it from the list (a
+  message drafted elsewhere and pasted, say) becomes a mention when you send, if it names exactly
+  one person in the chat: their whole display name however written (`@anna berg`; the longest
+  name wins, so `@Anna Berg` beats `@Anna`), else a word that is the first word of one person's
+  name or their Matrix ID's local part (`@anna`), or a full Matrix ID (`@anna:example.com`). It
+  is the same mention as picking them: the text becomes `@Anna Berg`, the sent message shows the
+  pill and bridges pass it on as a mention. Names that fit two people or yourself, names nobody
+  has, `@` inside a word (`anna@example.com`), in code or in a web address stay as typed; bridge
+  bots and you are never mentioned. It works in threads and edits too.
 - **Share to chat**: sharing to Rave from Android's share sheet, the app or the installed web app
   asks *New mail* or *Send in chat…*; the chosen chat opens with the text and files in its
   composer.
