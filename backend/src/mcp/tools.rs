@@ -427,7 +427,9 @@ the task stays open); its tasks have their column, and their position in it (1 =
 assignees: who a task is assigned to (Matrix IDs on a shared board; \"me\", the user, on other lists), and assigned_to_me. \
 Each task has its number on its list's board (number, shown as #12), its labels and its milestone (by name); each list its \
 labels (name, colour) and milestones (name, date, state open or released). Filter by label, milestone (a name; none; open \
-for any open milestone) or number, e.g. the cards of a release with milestone and status all.",
+for any open milestone) or number, e.g. the cards of a release with milestone and status all. \
+links: the task's links to other cards of its list (type blocks, blocked_by or related; card: the other card's number; \
+done: whether that card is done), and blocked: blocked by a card that is not done.",
         schema: || {
             json!({ "type": "object", "properties": {
                 "list_id": { "type": "integer", "description": "One list (ids from the lists in the result)" },
@@ -503,7 +505,9 @@ assignees sets who it is assigned to: Matrix IDs of a shared board's members, or
 list that is not shared); [] or null unassigns it. To take a task without overwriting someone else's, use claim_task. \
 labels sets all of its labels (names or ids of its list's labels, from list_tasks; [] or null: none) and milestone its \
 milestone (a name or id; null: none). On Rave's own and CalDAV lists labels are the task's categories (other apps see them); \
-milestones and Google lists' labels are kept in Rave.",
+milestones and Google lists' labels are kept in Rave. \
+links sets all of its links to other cards of the same list ([{type, card}]: type blocks, blocked_by or related, card the \
+other card's number from list_tasks; [] or null: none); a link the other card holds is changed there.",
         schema: || {
             json!({ "type": "object", "properties": {
                 "task_id": { "type": "string" },
@@ -518,7 +522,12 @@ milestones and Google lists' labels are kept in Rave.",
                 "assignees": { "type": ["array", "null"], "items": { "type": "string" }, "maxItems": 20,
                     "description": "Matrix IDs of a shared board's members, or \"me\"; [] or null: no one" },
                 "labels": { "type": ["array", "null"], "items": { "type": "string" }, "maxItems": 20, "description": "All its labels (names or ids); [] or null: none" },
-                "milestone": { "type": ["string", "null"], "description": "Its milestone (a name or id); null: none" }
+                "milestone": { "type": ["string", "null"], "description": "Its milestone (a name or id); null: none" },
+                "links": { "type": ["array", "null"], "maxItems": 50, "description": "All its links to other cards of its list; [] or null: none",
+                    "items": { "type": "object", "properties": {
+                        "type": { "type": "string", "enum": ["blocks", "blocked_by", "related"] },
+                        "card": { "type": "integer", "minimum": 1, "description": "The other card's number (#12)" }
+                    }, "required": ["type", "card"] } }
             }, "required": ["task_id"] })
         },
     },
@@ -2206,7 +2215,15 @@ fn task_row(ctx: &ToolCtx, t: &Value) -> Value {
         "assignees": t["assignees"],
         "assigned_to_me": t["assigned_to_me"],
         "number": t["number"],
+        "links": link_rows(t),
+        "blocked": t["blocked"],
     })
+}
+
+/// A task's links as agents see them: the other card's number, not its
+/// title (`list_tasks` has that card).
+fn link_rows(t: &Value) -> Value {
+    t["links"].as_array().into_iter().flatten().map(|l| json!({ "type": l["type"], "card": l["card"], "done": l["done"] })).collect()
 }
 
 #[derive(Deserialize)]
@@ -2446,6 +2463,12 @@ struct UpdateTaskArgs {
     labels: Option<Option<Vec<String>>>,
     #[serde(default, deserialize_with = "some_value")]
     milestone: Option<Option<String>>,
+    #[serde(default, deserialize_with = "some_links")]
+    links: Option<Option<Vec<crate::tasks::links::LinkInput>>>,
+}
+
+fn some_links<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<Vec<crate::tasks::links::LinkInput>>>, D::Error> {
+    Option::<Vec<crate::tasks::links::LinkInput>>::deserialize(d).map(Some)
 }
 
 fn some_list<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<Vec<String>>>, D::Error> {
@@ -2470,7 +2493,8 @@ async fn update_task(ctx: &ToolCtx, a: UpdateTaskArgs) -> Result<ToolOutput, Too
         || a.completed.is_some()
         || a.assignees.is_some()
         || a.labels.is_some()
-        || a.milestone.is_some();
+        || a.milestone.is_some()
+        || a.links.is_some();
     if let Some(t) = target.as_ref().filter(|_| !fields) {
         let row = board::place(ctx, &a.task_id, column, t).await?;
         return Ok(ToolOutput { text: untrusted("Task moved.", &row), count: Some(1), detail: Some(json!({ "task_id": a.task_id })) });
@@ -2483,6 +2507,7 @@ async fn update_task(ctx: &ToolCtx, a: UpdateTaskArgs) -> Result<ToolOutput, Too
         assignees: a.assignees,
         labels: a.labels,
         milestone: a.milestone,
+        links: a.links,
         ..Default::default()
     };
     match &a.due {
