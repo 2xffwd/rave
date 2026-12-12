@@ -59,7 +59,9 @@ pub enum MailEvent {
     /// (the user's change to `cards` lost to someone else's at the same
     /// time), `move_lost` (the user's move of the card in `cards` lost to
     /// `by`'s at the same time: it stays in `column`; `title` the card's),
-    /// `added` (a board joined), `gone` (the user left or was removed;
+    /// `added` (a board joined; `joined` when the user joined it elsewhere
+    /// just now, not one of their own nor one found at start, with its name
+    /// in `title`), `gone` (the user left or was removed;
     /// `cards` holds the id of the list its cards were kept in, if any) or
     /// `invite` (`list_id` 0: a new board invite). Lists and boards load
     /// again; nothing is notified.
@@ -75,6 +77,9 @@ pub enum MailEvent {
         column: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         title: Option<String>,
+        /// `added`: a board someone else made, joined while Rave was running.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        joined: bool,
     },
     /// Something on a shared board concerns the user (`crate::tasks::comments`):
     /// `reason` `assigned` (a card was assigned to them), `comment` (on a
@@ -317,5 +322,15 @@ mod tests {
 
         let channels = bus.channels.read().await;
         assert!(channels.contains_key("user1"));
+    }
+
+    #[test]
+    fn board_added_says_joined_only_when_set() {
+        let ev = |joined: bool| MailEvent::BoardUpdate { list_id: 4, kind: "added".into(), cards: vec![], by: None, column: None, title: joined.then(|| "Garden".to_string()), joined };
+        let quiet = serde_json::to_value(ev(false)).unwrap();
+        assert!(quiet["data"].get("joined").is_none() && quiet["data"].get("title").is_none(), "{quiet}");
+        let told = serde_json::to_value(ev(true)).unwrap();
+        assert_eq!(told["data"]["joined"], true);
+        assert_eq!(told["data"]["title"], "Garden");
     }
 }

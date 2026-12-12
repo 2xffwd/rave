@@ -7,7 +7,8 @@ import { useUiStore } from "@/stores/useUiStore";
 import { CHAT_ON, callsTo, json, stubChatServer } from "@/test/chatServer";
 
 vi.mock("@/hooks/useIsMobile", () => ({ useIsMobile: () => true }));
-vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+const toast = vi.hoisted(() => Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }));
+vi.mock("sonner", () => ({ toast }));
 
 const ROOM = (id: string, name: string) => ({ id, name, network: null, ts: 1, unread: 0, notifications: 0, members: 2, account: "main", homeserver: "chat.example.com" });
 
@@ -45,6 +46,7 @@ function renderPanel(routes: Record<string, (body: unknown) => Response | undefi
 beforeEach(() => {
   useUiStore.setState({ viewMode: "chat", chatRoomId: null, settingsTab: "" });
   useChatNewStore.setState({ dialog: null });
+  toast.mockClear();
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -163,6 +165,8 @@ describe("Join by address: rooms the user is in, and task boards", () => {
     await waitFor(() => expect(useUiStore.getState().viewMode).toBe("tasks"));
     expect(useUiStore.getState().taskListId).toBe(42);
     expect(useUiStore.getState().chatRoomId).toBeNull();
+    // A board the user was on already: nothing new to tell.
+    expect(toast).not.toHaveBeenCalled();
     expect(JSON.parse(String(callsTo(fetchMock, "POST", "/chat/address/join")[0][1]?.body))).toEqual({
       address: "https://matrix.to/#/!b:matrix.org?via=matrix.org",
       account: "external",
@@ -172,7 +176,7 @@ describe("Join by address: rooms the user is in, and task boards", () => {
   it("a board invitation is accepted as a board", async () => {
     renderPanel({
       "POST /chat/address": () => json(200, PREVIEW({ state: "invited", is_board: true, action: "accept_board" })),
-      "POST /chat/address/join": () => json(200, { room: "!b:matrix.org", joined: true, account: "external", board: true, list: { id: 7, name: "Sprint" } }),
+      "POST /chat/address/join": () => json(200, { room: "!b:matrix.org", joined: true, account: "external", board: true, list: { id: 7, name: "Sprint" }, board_joined: true }),
     });
     useChatNewStore.setState({ dialog: "join" });
     const preview = await lookUp();
@@ -181,6 +185,7 @@ describe("Join by address: rooms the user is in, and task boards", () => {
     fireEvent.click(confirm(preview));
     await waitFor(() => expect(useUiStore.getState().taskListId).toBe(7));
     expect(useUiStore.getState().viewMode).toBe("tasks");
+    expect(toast).toHaveBeenCalledWith("\u201cSprint\u201d is now under Tasks", expect.anything());
   });
 
   it("an invite-only board the user is not on asks for the owner's invitation", async () => {

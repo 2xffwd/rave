@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { apiDelete, apiGet, apiPost, apiPut } from "@/lib/api";
 import { ApiRequestError, errorMessage } from "@/lib/apiErrors";
 import { translate } from "@/lib/i18n";
+import { useUiStore } from "@/stores/useUiStore";
 import type { BoardInvite, BoardMemberRole, BoardMembers, TaskList } from "@/types/task";
 import type { ChatAccount } from "@/types/chat";
 import { applyCommentsUpdate } from "./useTaskComments";
@@ -108,6 +109,9 @@ export function useAnswerInvite() {
   return useMutation({
     mutationFn: ({ room, join }: { room: string; join: boolean }) =>
       apiPost<{ list?: TaskList }>(`/tasks/boards/invites/${encodeURIComponent(room)}/${join ? "join" : "decline"}`, {}),
+    onSuccess: (r) => {
+      if (r.list) announceBoardJoined(r.list);
+    },
     onError: (err) => toast.error(boardErrorMessage(err)),
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: INVITES });
@@ -180,8 +184,42 @@ export interface BoardUpdateEvent {
     /** move_lost: who moved the card, the column it stays in, its title. */
     by?: string;
     column?: string;
+    /** move_lost: the card's title; added (joined): the board's name. */
     title?: string;
+    /** added: a board someone else made, joined just now in another Matrix app. */
+    joined?: boolean;
   };
+}
+
+/** Boards already told about in this page (one notice per board). */
+const announced = new Set<number>();
+
+/** Forget the boards told about (tests). */
+export function resetBoardAnnouncements(): void {
+  announced.clear();
+}
+
+/**
+ * A board the user joined (an invite accepted, a board's address joined, or
+ * one accepted in another Matrix app) is not in Chat: a notice says it is
+ * under Tasks, once per board, with a way to it. Boards the user made or
+ * shared, and those already there at start, are not told (they never come
+ * here).
+ */
+export function announceBoardJoined(list: { id: number; name?: string | null }): void {
+  if (announced.has(list.id)) return;
+  announced.add(list.id);
+  const t = translate("tasks.shared");
+  toast(t("nowUnderTasks", { board: list.name || t("untitledBoard") }), {
+    action: {
+      label: t("nowUnderTasksOpen"),
+      onClick: () => {
+        const ui = useUiStore.getState();
+        ui.setTaskSelection(list.id, null);
+        ui.setViewMode("tasks");
+      },
+    },
+  });
 }
 
 /** Lists and boards load again; a change of the user's that lost to someone else's says so. */
@@ -197,6 +235,7 @@ export function applyBoardUpdate(qc: QueryClient, e: BoardUpdateEvent): void {
     return;
   }
   reload(qc);
+  if (kind === "added" && e.data.joined) announceBoardJoined({ id: e.data.list_id, name: e.data.title });
   if (kind === "added" || kind === "gone") {
     void qc.invalidateQueries({ queryKey: INVITES });
     void qc.invalidateQueries({ queryKey: ["task-board-members"] });

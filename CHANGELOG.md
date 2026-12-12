@@ -34,6 +34,7 @@ version may change configuration or behaviour. Details of each change are in
   composer at the cursor. The sender's menu (right-click or press and hold) adds *View profile*
   and *Copy Matrix ID*. For the main and your own Matrix account. See
   [chat](docs/chat.md#what-you-can-do).
+- **Shared boards are easier to find from Chat.** Board rooms don't show in Chat; find them under Tasks. While you have a board invitation (on either chat account) a small line at the top of the chat list says so, *Board invite: Garden — boards are under Tasks*, with *Open in Tasks* (which shows the invitation there) and × to hide it for that invitation in this browser. A board you join, whether under Tasks, through its address in Chat or by accepting it in another Matrix app while Rave runs, brings a notice once, *"Garden" is now under Tasks*, with *Open*; boards you make or share yourself, and those already there at start, don't. See [tasks](docs/tasks.md#shared-boards).
 
 ### Fixed
 

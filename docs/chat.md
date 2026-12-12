@@ -540,7 +540,9 @@ administrators are in the [stack guide](../deploy/stack/README.md#chat-beta).
 
 - **Shared task boards** are Matrix rooms too ([tasks](tasks.md#shared-boards)). They are left
   out of the chat list, notifications, unread counts, webhooks and chat search; they show only in
-  Tasks. Their cards are room state, which is not end-to-end encrypted.
+  Tasks. Their cards are room state, which is not end-to-end encrypted. Board rooms don't show in
+  Chat; find them under Tasks. While you have a board invitation, a line at the top of the chat
+  list says so, with *Open in Tasks* (and × to hide it for that invitation).
 
 ## Known limits
 

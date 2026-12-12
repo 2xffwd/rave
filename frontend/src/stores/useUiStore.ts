@@ -157,6 +157,8 @@ export interface UiState {
   chatFocusEventId: string | null;
   /** A contact to show in Contacts (from a chat profile's linked contact), until Contacts has selected it. */
   contactFocusId: string | null;
+  /** A board invite (its room) to show under Tasks (from the chat list's hint), until Tasks has shown it. */
+  boardInviteFocus: string | null;
   /** Chat view: what is typed in the chat list's search field (also filled by "Show all in chat" in mail search). */
   chatSearchQuery: string;
   /** The "Make task" dialog for this message (null: closed). */
@@ -237,6 +239,7 @@ export interface UiState {
   setTaskSelection: (listId: number | null, taskId: string | null) => void;
   setChatRoom: (roomId: string | null) => void;
   setChatFocus: (eventId: string | null) => void;
+  setBoardInviteFocus: (room: string | null) => void;
   setContactFocus: (id: string | null) => void;
   setChatSearchQuery: (query: string) => void;
   setMakeTaskFor: (target: MakeTaskTarget | null) => void;
@@ -422,6 +425,8 @@ export const useUiStore: UseBoundStore<StoreApi<UiState>> = create<UiState>((set
   setChatRoom: (roomId) => set({ chatRoomId: roomId }),
   chatFocusEventId: null,
   setChatFocus: (eventId) => set({ chatFocusEventId: eventId }),
+  boardInviteFocus: null,
+  setBoardInviteFocus: (room) => set({ boardInviteFocus: room }),
   contactFocusId: null,
   setContactFocus: (id) => set({ contactFocusId: id }),
   chatSearchQuery: "",
