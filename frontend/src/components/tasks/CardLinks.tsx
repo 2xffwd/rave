@@ -32,14 +32,6 @@ export function parseCardNumber(v: string): number | null {
   return n >= 1 && n <= 1_000_000_000 ? n : null;
 }
 
-/** A task's links with one added or one removed, as the server takes them (all of them). */
-export function linksWith(task: Pick<Task, "links">, change: { add?: { type: TaskLinkType; card: number }; remove?: TaskLink }): { type: TaskLinkType; card: number }[] {
-  const all = (task.links ?? []).map((l) => ({ type: l.type, card: l.card }));
-  const kept = change.remove ? all.filter((l) => !(l.type === change.remove?.type && l.card === change.remove?.card)) : all;
-  if (change.add && !kept.some((l) => l.type === change.add?.type && l.card === change.add?.card)) kept.push(change.add);
-  return kept;
-}
-
 /**
  * Asks before a blocked card is marked done or moved to Done (`column`: the
  * column's name, for a move). True: go on.
@@ -93,7 +85,9 @@ export function CardLinksField({ task, siblings, readOnly, onOpen }: { task: Tas
   // A card no one numbered yet cannot be named by another.
   if (!task.number && links.length === 0) return null;
   const typeLabel = (k: TaskLinkType) => (k === "blocked_by" ? t("blockedByType") : k === "blocks" ? t("blocksType") : t("relatedType"));
-  const save = (next: { type: TaskLinkType; card: number }[]) => saveCard({ links: next });
+  // A change, not the whole list: a link someone else made meanwhile stays.
+  const addLink = (link: { type: TaskLinkType; card: number }) => saveCard({ links_add: [link] });
+  const removeLink = (l: TaskLink) => saveCard({ links_remove: [{ type: l.type, card: l.card }] });
   const add = () => {
     const n = parseCardNumber(card);
     if (n === null) return setError(t("notANumber"));
@@ -101,7 +95,8 @@ export function CardLinksField({ task, siblings, readOnly, onOpen }: { task: Tas
     if (!siblings.some((s) => s.number === n && s.id !== task.id)) return setError(t("noSuchCard", { number: n }));
     setError("");
     setCard("");
-    save(linksWith(task, { add: { type, card: n } }));
+    if (links.some((l) => l.type === type && l.card === n)) return;
+    addLink({ type, card: n });
   };
   const others = siblings.filter((s) => s.id !== task.id && s.number);
   return (
@@ -127,7 +122,7 @@ export function CardLinksField({ task, siblings, readOnly, onOpen }: { task: Tas
                     {l.title || tt("untitled")}
                   </button>
                   {!readOnly && (
-                    <Button type="button" variant="ghost" size="icon" className="size-6" aria-label={t("remove", { number: l.card })} onClick={() => save(linksWith(task, { remove: l }))}>
+                    <Button type="button" variant="ghost" size="icon" className="size-6" aria-label={t("remove", { number: l.card })} onClick={() => removeLink(l)}>
                       <X className="size-3.5" />
                     </Button>
                   )}

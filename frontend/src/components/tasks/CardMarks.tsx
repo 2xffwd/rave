@@ -23,7 +23,7 @@ import {
   swatchClass,
   type MarksFilter,
 } from "./marks";
-import { CHIP_BUTTON, CHIP_CLASS, PanelPopover, SearchPicker, sameIds, useCardSave, useUndoWhenClosed } from "./Pickers";
+import { CHIP_BUTTON, CHIP_CLASS, PanelPopover, SearchPicker, idsMissing, sameIds, useCardSave, useUndoWhenClosed } from "./Pickers";
 
 /** Labels, milestones and card numbers on cards (backend tasks::marks; docs/tasks.md "Labels, milestones and numbers"). */
 
@@ -150,23 +150,25 @@ export function LabelsProperty({
   const saveLabels = useSaveLabels(list?.id ?? 0);
   const labels = board?.labels ?? [];
   const mine = labelsOf(task, labels);
-  useUndoWhenClosed(open, task.labels ?? [], sameIds, (before) => ({ labels: before }));
+  // Saved and undone as changes, not the whole list: labels someone else
+  // set meanwhile stay.
+  useUndoWhenClosed(
+    open,
+    task.labels ?? [],
+    sameIds,
+    (before, after) => ({ labels_add: idsMissing(before, after), labels_remove: idsMissing(after, before) }),
+    (before, after) => ({ labels_add: idsMissing(after, before), labels_remove: idsMissing(before, after) }),
+  );
   if (mine.length === 0 && !open) return null;
   const ids = new Set(mine.map((l) => l.id));
-  const set = (next: Set<string>, all = labels) => save({ labels: all.filter((l) => next.has(l.id)).map((l) => l.id) });
-  const toggle = (id: string) => {
-    const next = new Set(ids);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    set(next);
-  };
+  const toggle = (id: string) => save(ids.has(id) ? { labels_remove: [id] } : { labels_add: [id] });
   const create = async (name: string) => {
     if (labels.length >= MAX_LABELS) return;
     const color = LABEL_COLORS[labels.length % LABEL_COLORS.length];
     try {
       const saved = await saveLabels.mutateAsync([...labels.map((l) => ({ id: l.id, name: l.name, color: l.color })), { name: name.slice(0, MAX_NAME_CHARS), color }]);
       const made = saved.labels?.find((l) => l.name.toLowerCase() === name.slice(0, MAX_NAME_CHARS).toLowerCase());
-      if (made) set(new Set([...ids, made.id]), saved.labels ?? []);
+      if (made) save({ labels_add: [made.id] });
     } catch {
       // Told by the mutation's toast.
     }

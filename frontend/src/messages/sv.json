@@ -4412,6 +4412,7 @@
       "narrow": "{count, plural, one {# till: skriv för att smalna av listan} other {# till: skriv för att smalna av listan}}",
       "saved": "Sparat",
       "undo": "Ångra",
+      "undoStale": "Inte ångrat: det har ändrats igen sedan dess.",
       "open": "Öppen",
       "status": "Status",
       "statusIs": "Status: {status}. Ändra",

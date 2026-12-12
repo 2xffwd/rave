@@ -58,6 +58,15 @@ fn title(t: &str) -> Patch {
     Patch { title: Some(t.into()), ..Patch::default() }
 }
 
+/// All of a task's links (as agents set them).
+async fn set(b: &Backends<'_>, pool: &db::pool::DbPoolManager, user: &str, id: &str, want: &[LinkInput]) -> Result<TaskView, TaskError> {
+    super::set(b, pool, user, id, &LinksWant::All(want.to_vec())).await
+}
+
+async fn change(b: &Backends<'_>, pool: &db::pool::DbPoolManager, id: &str, add: &[LinkInput], remove: &[LinkInput]) -> Result<TaskView, TaskError> {
+    super::set(b, pool, USER, id, &LinksWant::Change { add: add.to_vec(), remove: remove.to_vec() }).await
+}
+
 fn link(kind: &str, card: i64) -> LinkInput {
     LinkInput { kind: kind.into(), card }
 }
@@ -164,4 +173,24 @@ fn a_change_planned_on_both_sides() {
     assert_eq!(ch.get("c"), Some(&Vec::new()));
     assert_eq!(ch.get("a"), Some(&vec![by_card(BLOCKED_BY, 2), by_card(RELATED, 3)]));
     assert!(!ch.contains_key("b"), "an untouched card is not written");
+}
+
+#[tokio::test]
+async fn a_change_of_links_keeps_links_made_meanwhile() {
+    let (_tmp, pool) = pool();
+    let b = none();
+    let list = db::pool::with_user_db(&pool, USER, store::ensure_default_list).await.unwrap();
+    let one = create_with(&b, &pool, USER, list, &title("One")).await.unwrap();
+    let two = create_with(&b, &pool, USER, list, &title("Two")).await.unwrap();
+    create_with(&b, &pool, USER, list, &title("Three")).await.unwrap();
+    // The panel showed #1 without links; meanwhile #2 was marked as blocking it.
+    set(&b, &pool, USER, &two.id, &[link("blocks", 1)]).await.unwrap();
+    // Adding "related to #3" from the old view keeps that.
+    let t = change(&b, &pool, &one.id, &[link("related", 3)], &[]).await.unwrap();
+    assert_eq!(shown(&t), pairs(&[("blocked_by", 2), ("related", 3)]));
+    // Taking one away takes only that; one no longer there is nothing.
+    let t = change(&b, &pool, &one.id, &[], &[link("related", 3), link("blocks", 3), link("related", 99)]).await.unwrap();
+    assert_eq!(shown(&t), pairs(&[("blocked_by", 2)]));
+    // What is added is checked as before.
+    assert!(matches!(change(&b, &pool, &one.id, &[link("blocks", 1)], &[]).await, Err(TaskError::Invalid(_))));
 }

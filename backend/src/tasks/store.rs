@@ -776,8 +776,20 @@ fn detach_list_with(conn: &Connection, list_id: i64, account: &str, capped: bool
         if there + n > MAX_TASKS_PER_LIST {
             return Ok(Detach::Full);
         }
+        // A task the list has already stays as it is there, with the
+        // comments of the one not kept (Rave's own, gone with it else).
+        conn.execute(
+            "UPDATE task_comments SET task_id = (SELECT kept.id FROM tasks kept JOIN tasks gone ON gone.uid = kept.uid WHERE kept.list_id = ?2 AND gone.id = task_comments.task_id)
+             WHERE task_id IN (SELECT id FROM tasks WHERE list_id = ?1 AND uid IN (SELECT uid FROM tasks WHERE list_id = ?2))",
+            params![list_id, into],
+        )
+        .map_err(sql)?;
         conn.execute("DELETE FROM tasks WHERE list_id = ?1 AND uid IN (SELECT uid FROM tasks WHERE list_id = ?2)", params![list_id, into]).map_err(sql)?;
+        // Numbers the list has given already: those tasks get new ones.
+        conn.execute("UPDATE tasks SET number = NULL WHERE list_id = ?1 AND number IN (SELECT number FROM tasks WHERE list_id = ?2 AND number IS NOT NULL)", params![list_id, into])
+            .map_err(sql)?;
         conn.execute("UPDATE tasks SET list_id = ?2, href = NULL, url_path = NULL, etag = NULL WHERE list_id = ?1", params![list_id, into]).map_err(sql)?;
+        super::marks::fill_numbers(conn, into)?;
         return Ok(Detach::Into(into));
     }
     let lists: i64 = conn.query_row("SELECT COUNT(*) FROM task_lists WHERE kind = 'local'", [], |r| r.get(0)).map_err(sql)?;

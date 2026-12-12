@@ -150,6 +150,12 @@ export type TaskPatch = Partial<
   milestone?: string | null;
   /** All its links to other cards of its list; [] or null: none. */
   links?: { type: TaskLinkType; card: number }[] | null;
+  /** Labels to add and to take away, on its labels as the server has them (others' changes stay); not with `labels`. */
+  labels_add?: string[];
+  labels_remove?: string[];
+  /** Links to add and to take away, as for labels; not with `links`. */
+  links_add?: { type: TaskLinkType; card: number }[];
+  links_remove?: { type: TaskLinkType; card: number }[];
 };
 
 /** One list on an account's card (CalDAV or Google). */

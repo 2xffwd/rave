@@ -4412,6 +4412,7 @@
       "narrow": "{count, plural, one {# lisää: kirjoita rajataksesi luetteloa} other {# lisää: kirjoita rajataksesi luetteloa}}",
       "saved": "Tallennettu",
       "undo": "Kumoa",
+      "undoStale": "Ei kumottu: sitä on muutettu sen jälkeen uudelleen.",
       "open": "Avoin",
       "status": "Tila",
       "statusIs": "Tila: {status}. Muuta",

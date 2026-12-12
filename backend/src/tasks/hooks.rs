@@ -20,7 +20,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
 use super::board::{Board, Held};
-use super::store::{read_assignees, sql, write_tx};
+use super::store::{read_assignees, sql};
 
 /// Who is changing tasks on this thread.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -364,12 +364,17 @@ pub fn changed_fields(a: &Snap, b: &Snap, col_a: Option<&ColumnRef>, col_b: Opti
 }
 
 /// Take every noted change (they are removed) and compare: one
-/// [`TaskChange`] per task that really changed.
+/// [`TaskChange`] per task that really changed. Inside the caller's
+/// transaction when one is open (the changes go only when what is made of
+/// them is stored too), else in one of its own.
 pub fn take(conn: &Connection) -> Result<Vec<TaskChange>, String> {
     if !has_changes(conn) {
         return Ok(Vec::new());
     }
-    let tx = write_tx(conn)?;
+    crate::db::write_atomic(conn, take_in)
+}
+
+fn take_in(tx: &Connection) -> Result<Vec<TaskChange>, String> {
     let rows: Vec<(String, i64, Option<String>, String, i64)> = {
         let mut st = tx.prepare("SELECT task_id, list_id, before, by, last_at FROM task_hook_changes ORDER BY first_at, task_id").map_err(sql)?;
         st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))).map_err(sql)?.collect::<Result<_, _>>().map_err(sql)?
@@ -379,21 +384,21 @@ pub fn take(conn: &Connection) -> Result<Vec<TaskChange>, String> {
     let mut out = Vec::new();
     for (task_id, list_id, before, by, at) in rows {
         let before: Option<Snap> = before.and_then(|b| serde_json::from_str(&b).ok());
-        let after = snap(&tx, &task_id)?;
+        let after = snap(tx, &task_id)?;
         let list_now = after.as_ref().map_or(list_id, |s| s.list_id);
         for l in [list_now, before.as_ref().map_or(list_now, |s| s.list_id)] {
             if let std::collections::hash_map::Entry::Vacant(e) = lists.entry(l) {
-                e.insert(list_info(&tx, l)?);
+                e.insert(list_info(tx, l)?);
             }
         }
         let Some(info) = lists.get(&list_now).and_then(Option::as_ref) else { continue };
         let mut before = before;
         if let Some(b) = before.as_mut() {
-            named(&tx, lists.get(&b.list_id).and_then(Option::as_ref).unwrap_or(info), b)?;
+            named(tx, lists.get(&b.list_id).and_then(Option::as_ref).unwrap_or(info), b)?;
         }
         let mut after = after;
         if let Some(a) = after.as_mut() {
-            named(&tx, info, a)?;
+            named(tx, info, a)?;
         }
         let by = if by.is_empty() {
             // A whole board read again: the card's last writer.
@@ -445,7 +450,6 @@ pub fn take(conn: &Connection) -> Result<Vec<TaskChange>, String> {
         };
         out.push(change);
     }
-    tx.commit().map_err(sql)?;
     Ok(out)
 }
 

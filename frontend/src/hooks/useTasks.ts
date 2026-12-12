@@ -99,11 +99,18 @@ export function useUpdateTask() {
 
 /** A task with a change on it, as shown before the server answers. */
 export function patchedTask(t: Task, patch: TaskPatch): Task {
-  const { assignees, labels, links, ...rest } = patch;
+  const { assignees, labels, links, labels_add, labels_remove, links_remove, ...rest } = patch;
+  // New links come with the server's answer (it knows their cards).
+  delete rest.links_add;
   const next: Task = { ...t, ...rest };
   if (labels !== undefined) next.labels = labels ?? [];
+  if (labels_add || labels_remove) {
+    const kept = (t.labels ?? []).filter((id) => !(labels_remove ?? []).includes(id));
+    next.labels = [...kept, ...(labels_add ?? []).filter((id) => !kept.includes(id))];
+  }
   // Links removed go at once; new ones come with the server's answer (it knows their cards).
   if (links !== undefined) next.links = (t.links ?? []).filter((l) => (links ?? []).some((w) => w.type === l.type && w.card === l.card));
+  if (links_remove) next.links = (t.links ?? []).filter((l) => !links_remove.some((w) => w.type === l.type && w.card === l.card));
   if (assignees !== undefined) {
     next.assignees = assignees ?? [];
     // "me" on a list of the user's own; on a shared board the server says.
@@ -111,6 +118,29 @@ export function patchedTask(t: Task, patch: TaskPatch): Task {
     else if (next.assignees.includes("me")) next.assigned_to_me = true;
   }
   return next;
+}
+
+/**
+ * Whether a task still shows a change the user saved (`saved`), so undoing
+ * it puts back only what they changed: false once someone (or something)
+ * changed the same field since. Fields whose stored form differs from what
+ * is sent (due dates, reminders) are not compared.
+ */
+export function stillAsSaved(t: Task, saved: TaskPatch): boolean {
+  const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x) => b.includes(x));
+  const hasLink = (l: { type: string; card: number }) => (t.links ?? []).some((x) => x.type === l.type && x.card === l.card);
+  for (const key of ["title", "notes", "priority", "completed", "parent_id"] as const) {
+    if (key in saved && (saved[key] ?? null) !== (t[key] ?? null)) return false;
+  }
+  if ("milestone" in saved && (saved.milestone ?? null) !== (t.milestone ?? null)) return false;
+  if (saved.labels !== undefined && !same(saved.labels ?? [], t.labels ?? [])) return false;
+  if (saved.labels_add?.some((id) => !(t.labels ?? []).includes(id))) return false;
+  if (saved.labels_remove?.some((id) => (t.labels ?? []).includes(id))) return false;
+  if (saved.links_add?.some((l) => !hasLink(l))) return false;
+  if (saved.links_remove?.some(hasLink)) return false;
+  // "me" is not what the task lists: only other ids are compared.
+  if (saved.assignees !== undefined && !(saved.assignees ?? []).includes("me") && !same(saved.assignees ?? [], t.assignees ?? [])) return false;
+  return true;
 }
 
 export function useDeleteTask() {

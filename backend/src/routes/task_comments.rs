@@ -148,8 +148,8 @@ pub async fn add_for(pool: &db::pool::DbPoolManager, user: &str, task: &str, b: 
             let new = crate::matrix::board_comments::NewComment { body: b.body, formatted: b.formatted, plain: b.plain, mentions: b.mentions, agent };
             let event_id = crate::matrix::board_comments::send_comment(&room, &root, new).await?;
             // Counted at once (the sync's echo brings its server time too).
-            let (list, card, ev) = (at.list_id, at.card.clone(), event_id.clone());
-            let _ = db::pool::with_user_db(pool, user, move |c| comments::index_comment(c, list, &card, &ev, chrono::Utc::now().timestamp_millis())).await;
+            let (list, card, ev, r) = (at.list_id, at.card.clone(), event_id.clone(), root.clone());
+            let _ = db::pool::with_user_db(pool, user, move |c| comments::index_reply(c, list, &card, Some(&r), &ev, chrono::Utc::now().timestamp_millis())).await;
             Ok(json!({ "event_id": event_id, "thread": root }))
         }
         #[cfg(not(feature = "matrix"))]

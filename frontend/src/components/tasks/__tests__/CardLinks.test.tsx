@@ -6,7 +6,8 @@ import { answerConfirm } from "@/test/confirm";
 import { useUiStore } from "@/stores/useUiStore";
 import type { Board, BoardCard, Task, TaskList } from "@/types/task";
 import { TasksPanel } from "../TasksPanel";
-import { linksWith, openBlockers, parseCardNumber } from "../CardLinks";
+import { openBlockers, parseCardNumber } from "../CardLinks";
+import { patchedTask } from "@/hooks/useTasks";
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), del: vi.fn() }));
 vi.mock("@/lib/api", () => ({ apiGet: api.get, apiPost: api.post, apiPut: api.put, apiPatch: api.patch, apiDelete: api.del }));
@@ -111,9 +112,11 @@ describe("links between cards", () => {
   it("reads card numbers and builds the full set of links", () => {
     expect([parseCardNumber("12"), parseCardNumber("#12"), parseCardNumber(" # 7 "), parseCardNumber("0"), parseCardNumber("x"), parseCardNumber("#1.5")]).toEqual([12, 12, 7, null, null, null]);
     const t = { links: [{ type: "blocked_by" as const, card: 1, id: "a", title: "A", done: true }, { type: "related" as const, card: 3, id: "c", title: "C", done: false }] };
-    expect(linksWith(t, { add: { type: "blocks", card: 4 } })).toEqual([{ type: "blocked_by", card: 1 }, { type: "related", card: 3 }, { type: "blocks", card: 4 }]);
-    expect(linksWith(t, { add: { type: "related", card: 3 } })).toHaveLength(2);
-    expect(linksWith(t, { remove: t.links[0] })).toEqual([{ type: "related", card: 3 }]);
+    // A change shown before the server answers: removed links go at once, others stay.
+    const task = { ...t, labels: ["bug", "ui"] } as unknown as Task;
+    expect(patchedTask(task, { links_remove: [{ type: "related", card: 3 }] }).links?.map((l) => l.card)).toEqual([1]);
+    expect(patchedTask(task, { links_add: [{ type: "blocks", card: 4 }] }).links).toHaveLength(2);
+    expect(patchedTask(task, { labels_add: ["docs", "ui"], labels_remove: ["bug"] }).labels).toEqual(["ui", "docs"]);
     expect(openBlockers(t)).toEqual([]);
   });
 
@@ -161,11 +164,12 @@ describe("links between cards", () => {
     expect(within(panel).getByRole("alert").textContent).toBe("A card cannot be linked to itself.");
     fireEvent.change(number, { target: { value: "#3" } });
     fireEvent.keyDown(number, { key: "Enter" });
-    await waitFor(() => expect(api.patch).toHaveBeenCalledWith("/tasks/b", { links: [{ type: "blocked_by", card: 1 }, { type: "related", card: 3 }] }));
+    // Sent as a change: a link someone else made meanwhile stays.
+    await waitFor(() => expect(api.patch).toHaveBeenCalledWith("/tasks/b", { links_add: [{ type: "related", card: 3 }] }));
 
     // Remove, then jump to the linked card.
     fireEvent.click(within(panel).getByRole("button", { name: "Remove link to #1" }));
-    await waitFor(() => expect(api.patch).toHaveBeenCalledWith("/tasks/b", { links: [] }));
+    await waitFor(() => expect(api.patch).toHaveBeenCalledWith("/tasks/b", { links_remove: [{ type: "blocked_by", card: 1 }] }));
   });
 
   it("opens the linked card, and asks before a blocked card is ticked off", async () => {

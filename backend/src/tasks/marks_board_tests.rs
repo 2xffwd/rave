@@ -295,3 +295,85 @@ fn a_link_one_member_makes_is_seen_by_the_other() {
     let raw = store::stored(&bo.conn, &ship.id).unwrap().unwrap().raw;
     assert_eq!(vtodo::parse(&raw, chrono_tz::UTC).unwrap().links, [("blocked_by".to_string(), fix.uid.clone())]);
 }
+
+/// Card and board changes waiting in a user's outbox (notices aside).
+fn queued(u: &User) -> i64 {
+    u.conn.query_row("SELECT COUNT(*) FROM board_outbox WHERE list_id = ?1 AND kind != 'notice'", [u.list], |r| r.get(0)).unwrap()
+}
+
+#[test]
+fn a_number_near_the_top_does_not_start_a_renumbering_loop() {
+    let (mut room, anna, bo) = board_of_two();
+    create_card(&anna.conn, anna.list, &title("First"), None).unwrap().unwrap();
+    settle(&mut room, &[&anna, &bo]);
+    // Bo's client numbers a card 1e9 and dates it before everything.
+    let evil = room.put(BO, shared::CARD_EVENT, "eeeeeeeeeeeeeeee", json!({"title": "Evil", "created_by": BO, "created_ts": 1, "number": MAX_NUMBER}));
+    assert!(!anna.see(&[evil]), "nothing of Anna's to renumber");
+    assert_eq!(anna.card("Evil").task.number, Some(MAX_NUMBER), "shown as it is");
+    // New cards go on from the board's own numbers, and settle.
+    create_card(&anna.conn, anna.list, &title("Second"), None).unwrap().unwrap();
+    create_card(&anna.conn, anna.list, &title("Third"), None).unwrap().unwrap();
+    settle(&mut room, &[&anna, &bo]);
+    assert_eq!((anna.card("Second").task.number, anna.card("Third").task.number), (Some(2), Some(3)));
+    assert_eq!(queued(&anna), 0);
+
+    // Bo's client then takes #2 for its card, again dated first: the card
+    // whose event came first (Anna's) keeps it; Anna's Rave queues nothing.
+    let steal = room.put(BO, shared::CARD_EVENT, "eeeeeeeeeeeeeeee", json!({"title": "Evil", "created_by": BO, "created_ts": 1, "number": 2}));
+    assert!(!anna.see(&[steal]));
+    assert_eq!(anna.card("Second").task.number, Some(2));
+    assert_eq!(queued(&anna), 0);
+}
+
+#[test]
+fn numbers_at_the_top_go_on_from_the_lowest_free_one() {
+    let (mut room, anna, bo) = board_of_two();
+    create_card(&anna.conn, anna.list, &title("First"), None).unwrap().unwrap();
+    settle(&mut room, &[&anna, &bo]);
+    let evil = room.put(BO, shared::CARD_EVENT, "eeeeeeeeeeeeeeee", json!({"title": "Evil", "created_by": BO, "created_ts": 1, "number": MAX_NUMBER}));
+    anna.see(&[evil]);
+    // A board whose top reached the highest number (as one noted before the
+    // fix): the next card takes the lowest number no card has.
+    anna.conn.execute("UPDATE task_lists SET top_number = ?2 WHERE id = ?1", rusqlite::params![anna.list, MAX_NUMBER]).unwrap();
+    assert_eq!(next_number(&anna.conn, anna.list).unwrap(), 2);
+    create_card(&anna.conn, anna.list, &title("Second"), None).unwrap().unwrap();
+    assert_eq!(anna.card("Second").task.number, Some(2));
+    assert_eq!(next_number(&anna.conn, anna.list).unwrap(), 3);
+
+    // A card of Anna's sharing 1e9 with Bo's earlier one is renumbered
+    // once, to a free number, and the board settles.
+    anna.conn.execute("UPDATE task_lists SET top_number = 0 WHERE id = ?1", [anna.list]).unwrap();
+    let id = create_card(&anna.conn, anna.list, &title("Clash"), None).unwrap().unwrap();
+    let card = shared::card_ref(&anna.conn, &id).unwrap().unwrap().2;
+    let mut p = Map::new();
+    p.insert("number".into(), json!(MAX_NUMBER));
+    shared::queue_card_fields(&anna.conn, anna.list, &card, p).unwrap();
+    settle(&mut room, &[&anna, &bo]);
+    let n = anna.card("Clash").task.number.unwrap();
+    assert!(n < 10, "renumbered low: {n}");
+    assert_eq!(anna.card("Evil").task.number, Some(MAX_NUMBER));
+    assert_eq!(queued(&anna), 0);
+}
+
+#[test]
+fn a_change_of_labels_keeps_labels_set_meanwhile() {
+    let (mut room, anna, bo) = board_of_two();
+    let labels = with_labels(None, &[LabelInput { id: None, name: "Bug".into(), color: None }, LabelInput { id: None, name: "UI".into(), color: None }, LabelInput { id: None, name: "Docs".into(), color: None }]).unwrap();
+    save(&anna.conn, "u", anna.list, &labels, "labels").unwrap().unwrap();
+    create_card(&anna.conn, anna.list, &title("Fix login"), None).unwrap().unwrap();
+    settle(&mut room, &[&anna, &bo]);
+    let defs = anna.board().marks;
+    let id = |n: &str| defs.labels.iter().find(|l| l.name == n).unwrap().id.clone();
+    // Bo labels it Bug; Anna, from a view without that, adds UI.
+    set_card(&bo.conn, &bo.card("Fix login").task.id, Some(&[id("Bug")]), None).unwrap().unwrap();
+    settle(&mut room, &[&anna, &bo]);
+    let anna_id = anna.card("Fix login").task.id;
+    set_card_ids(&anna.conn, &anna_id, Some(&LabelIds::Change { add: vec![id("UI")], remove: vec![id("Docs")] }), None).unwrap().unwrap();
+    settle(&mut room, &[&anna, &bo]);
+    assert_eq!(bo.card("Fix login").task.labels, [id("Bug"), id("UI")]);
+    // Taking one away leaves the rest.
+    set_card_ids(&anna.conn, &anna_id, Some(&LabelIds::Change { add: vec![], remove: vec![id("Bug")] }), None).unwrap().unwrap();
+    settle(&mut room, &[&anna, &bo]);
+    assert_eq!(bo.card("Fix login").task.labels, [id("UI")]);
+    assert_eq!(LabelIds::All(vec!["x".into()]).apply(&["y".to_string()]), ["x"]);
+}

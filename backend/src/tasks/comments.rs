@@ -108,6 +108,13 @@ pub fn add_local(conn: &Connection, task_id: &str, body: &str, via: Option<&str>
     Ok(Ok(c))
 }
 
+/// A task moved to another list (a new id there): its comments go along
+/// (they would go with the old task else). Nothing when the new task is not
+/// stored here.
+pub fn move_local(conn: &Connection, from: &str, to: &str) -> Result<usize, String> {
+    conn.execute("UPDATE task_comments SET task_id = ?2 WHERE task_id = ?1 AND EXISTS (SELECT 1 FROM tasks WHERE id = ?2)", params![from, to]).map_err(sql)
+}
+
 /// Delete one of a task's comments; `false`: there was none.
 pub fn delete_local(conn: &Connection, task_id: &str, id: &str) -> Result<bool, String> {
     Ok(conn.execute("DELETE FROM task_comments WHERE task_id = ?1 AND id = ?2", params![task_id, id]).map_err(sql)? > 0)
@@ -137,19 +144,73 @@ pub fn card_at(conn: &Connection, task_id: &str) -> Result<Option<CardAt>, Strin
     Ok(Some(CardAt { list_id, card, account, room_id, me, title }))
 }
 
-/// Remember a thread root of a card.
+/// Thread roots of a card kept besides the one its content names (two
+/// members starting its thread at once; more is someone sending notices).
+pub const MAX_EXTRA_ROOTS: usize = 2;
+
+/// Remember a thread root of a card (the user's own, or one checked by
+/// [`accept_root`]); a card keeps the root its content names and at most
+/// [`MAX_EXTRA_ROOTS`] others, the first seen.
 pub fn note_root(conn: &Connection, list_id: i64, root: &str, card: &str) -> Result<(), String> {
     conn.execute("INSERT OR IGNORE INTO board_threads (list_id, root_event, card_id) VALUES (?1, ?2, ?3)", params![list_id, root, card]).map_err(sql)?;
+    prune_roots(conn, list_id, card)
+}
+
+/// Drop a card's noted roots beyond the one its content names and the
+/// first [`MAX_EXTRA_ROOTS`] others.
+fn prune_roots(conn: &Connection, list_id: i64, card: &str) -> Result<(), String> {
+    let named = shared::card_thread(conn, list_id, card)?.unwrap_or_default();
+    let keep = "SELECT rowid FROM board_threads WHERE list_id = ?1 AND card_id = ?2 AND root_event != ?3 ORDER BY rowid LIMIT ?4";
+    // The replies counted under a root dropped leave the card's count too.
+    conn.execute(
+        &format!(
+            "DELETE FROM board_comment_index WHERE list_id = ?1 AND root_event IN
+                 (SELECT root_event FROM board_threads WHERE list_id = ?1 AND card_id = ?2 AND root_event != ?3 AND rowid NOT IN ({keep}))"
+        ),
+        params![list_id, card, named, MAX_EXTRA_ROOTS as i64],
+    )
+    .map_err(sql)?;
+    conn.execute(
+        &format!("DELETE FROM board_threads WHERE list_id = ?1 AND card_id = ?2 AND root_event != ?3 AND rowid NOT IN ({keep})"),
+        params![list_id, card, named, MAX_EXTRA_ROOTS as i64],
+    )
+    .map_err(sql)?;
     Ok(())
 }
 
-/// Every thread root of a card: the one its content names first, then the
-/// others seen.
+/// A root notice another member sent: noted only when it names a card the
+/// board has, is not itself in a thread, and its sender may change cards
+/// (`sender_level`, their power level in the room). Returns whether it was.
+pub fn accept_root(conn: &Connection, list_id: i64, root: &str, card: &str, sender_level: i64, in_thread: bool) -> Result<bool, String> {
+    if in_thread {
+        return Ok(false);
+    }
+    let Some(r) = shared::room(conn, list_id)? else { return Ok(false) };
+    if sender_level < r.levels.card {
+        return Ok(false);
+    }
+    let live: bool = conn
+        .query_row("SELECT COUNT(*) FROM board_cards WHERE list_id = ?1 AND card_id = ?2 AND task_id IS NOT NULL", params![list_id, card], |r| r.get::<_, i64>(0))
+        .map_err(sql)?
+        > 0;
+    if !live {
+        return Ok(false);
+    }
+    note_root(conn, list_id, root, card)?;
+    Ok(roots(conn, list_id, card)?.iter().any(|x| x == root))
+}
+
+/// Every thread root of a card: the one its content names first, then at
+/// most [`MAX_EXTRA_ROOTS`] others seen.
 pub fn roots(conn: &Connection, list_id: i64, card: &str) -> Result<Vec<String>, String> {
     let mut out: Vec<String> = shared::card_thread(conn, list_id, card)?.into_iter().collect();
+    let named = out.len();
     let mut st = conn.prepare("SELECT root_event FROM board_threads WHERE list_id = ?1 AND card_id = ?2 ORDER BY rowid").map_err(sql)?;
     for r in st.query_map(params![list_id, card], |r| r.get::<_, String>(0)).map_err(sql)? {
         let r = r.map_err(sql)?;
+        if out.len() >= named + MAX_EXTRA_ROOTS {
+            break;
+        }
         if !out.contains(&r) {
             out.push(r);
         }
@@ -241,14 +302,109 @@ pub fn mentions(content: &Value) -> Vec<String> {
 }
 
 // ---------------------------------------------------------------------------
+// Rate limits (live comments and notifications)
+// ---------------------------------------------------------------------------
+
+/// What [`Debounce::admit`] says about an event.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Gate {
+    /// Go now.
+    Now,
+    /// Go once after this many ms (for every event until then).
+    Later(i64),
+    /// One is already waiting.
+    Skip,
+}
+
+/// Keys kept by [`Debounce`] and [`Cooldown`] before old ones are dropped.
+const MAX_KEYS: usize = 4_096;
+
+/// At most one event per key per `gap_ms`: the first at once, those in the
+/// gap after it as one at its end.
+#[derive(Debug, Default)]
+pub struct Debounce {
+    gap_ms: i64,
+    keys: std::collections::HashMap<String, (i64, bool)>,
+}
+
+impl Debounce {
+    pub fn new(gap_ms: i64) -> Debounce {
+        Debounce { gap_ms, keys: Default::default() }
+    }
+
+    pub fn admit(&mut self, key: &str, now: i64) -> Gate {
+        if self.keys.len() >= MAX_KEYS {
+            let gap = self.gap_ms;
+            self.keys.retain(|_, (at, waiting)| *waiting || now - *at < gap);
+        }
+        match self.keys.get_mut(key) {
+            Some((at, waiting)) if now - *at < self.gap_ms => {
+                if *waiting {
+                    Gate::Skip
+                } else {
+                    *waiting = true;
+                    Gate::Later(*at + self.gap_ms - now)
+                }
+            }
+            _ => {
+                self.keys.insert(key.to_string(), (now, false));
+                Gate::Now
+            }
+        }
+    }
+
+    /// The event waiting ([`Gate::Later`]) went.
+    pub fn fired(&mut self, key: &str, now: i64) {
+        self.keys.insert(key.to_string(), (now, false));
+    }
+}
+
+/// At most one event per key per `gap_ms`; the rest are dropped.
+#[derive(Debug, Default)]
+pub struct Cooldown {
+    gap_ms: i64,
+    keys: std::collections::HashMap<String, i64>,
+}
+
+impl Cooldown {
+    pub fn new(gap_ms: i64) -> Cooldown {
+        Cooldown { gap_ms, keys: Default::default() }
+    }
+
+    pub fn allow(&mut self, key: &str, now: i64) -> bool {
+        if self.keys.len() >= MAX_KEYS {
+            let gap = self.gap_ms;
+            self.keys.retain(|_, at| now - *at < gap);
+        }
+        match self.keys.get(key) {
+            Some(at) if now - *at < self.gap_ms => false,
+            _ => {
+                self.keys.insert(key.to_string(), now);
+                true
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Counts
 // ---------------------------------------------------------------------------
 
 /// Note a comment on a card of a shared board (the board worker, a comment
 /// sent): its event, card and time (ms) only, for the counts.
+#[cfg(test)]
 pub fn index_comment(conn: &Connection, list_id: i64, card: &str, event_id: &str, ts: i64) -> Result<(), String> {
-    conn.execute("INSERT OR IGNORE INTO board_comment_index (list_id, event_id, card_id, ts) VALUES (?1, ?2, ?3, ?4)", params![list_id, event_id, card, ts])
-        .map_err(sql)?;
+    index_reply(conn, list_id, card, None, event_id, ts)
+}
+
+/// [`index_comment`] with the thread root it came under, so it leaves the
+/// count if that root is dropped ([`prune_roots`]).
+pub fn index_reply(conn: &Connection, list_id: i64, card: &str, root: Option<&str>, event_id: &str, ts: i64) -> Result<(), String> {
+    conn.execute(
+        "INSERT OR IGNORE INTO board_comment_index (list_id, event_id, card_id, ts, root_event) VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![list_id, event_id, card, ts, root],
+    )
+    .map_err(sql)?;
     Ok(())
 }
 

@@ -4412,6 +4412,7 @@
       "narrow": "{count, plural, one {# de plus : tapez pour affiner la liste} other {# de plus : tapez pour affiner la liste}}",
       "saved": "Enregistré",
       "undo": "Annuler",
+      "undoStale": "Non annulé : cela a été modifié de nouveau depuis.",
       "open": "Ouverte",
       "status": "Statut",
       "statusIs": "Statut : {status}. Modifier",

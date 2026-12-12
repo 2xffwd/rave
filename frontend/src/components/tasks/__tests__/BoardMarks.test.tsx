@@ -226,7 +226,7 @@ describe("labels, milestones and numbers", () => {
     fireEvent.click(chip);
     const panel = await screen.findByTestId("task-marks");
     fireEvent.click(within(panel).getByRole("option", { name: "Bug" }));
-    await waitFor(() => expect(api.patch).toHaveBeenCalledWith("/tasks/b", { labels: ["bug", "docs"] }));
+    await waitFor(() => expect(api.patch).toHaveBeenCalledWith("/tasks/b", { labels_add: ["bug"] }));
     fireEvent.keyDown(within(panel).getByRole("combobox"), { key: "Escape" });
     // No milestone yet: under + Add.
     const detail = screen.getByTestId("task-detail");

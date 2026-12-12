@@ -106,10 +106,21 @@ const STALE_INVITE_SWEEP: Duration = Duration::from_secs(60);
 /// The first such check after the client starts (an invite accepted in
 /// another client while Rave was not running).
 const STALE_INVITE_FIRST: Duration = Duration::from_secs(10);
-/// While a board invite is open the check runs this often at first (a board
-/// accepted in another client shows within seconds), then less often the
-/// longer the same invites stay open (see [`stale_invite_wait`]).
+/// While a board invite from someone the user shares a room with is new,
+/// the check runs this often (a board accepted in another client shows
+/// within seconds), for [`FAST_PHASE`] (see [`InvitePace`]).
 const BOARD_INVITE_SWEEP: Duration = Duration::from_secs(5);
+/// How long the check runs often after a new board invite.
+const FAST_PHASE: Duration = Duration::from_secs(5 * 60);
+/// A new fast phase starts at most this long after the last one started
+/// (so a stream of invites does not keep the check fast).
+const FAST_GAP: Duration = Duration::from_secs(10 * 60);
+/// A room that could not be settled is tried again after this, doubling
+/// with each failure, at most [`SETTLE_BACKOFF_MAX`].
+const SETTLE_BACKOFF: Duration = Duration::from_secs(60);
+const SETTLE_BACKOFF_MAX: Duration = Duration::from_secs(3600);
+/// Joined rooms looked through for an inviter (whether the user knows them).
+const MAX_INVITER_ROOMS: usize = 500;
 /// Joining a portal is tried this often before it is left as an invite.
 const MAX_JOIN_ATTEMPTS: u8 = 3;
 /// Starting a stored client at boot is retried this often.
@@ -1046,22 +1057,27 @@ impl MatrixManager {
             let (client, user) = (client.clone(), user.to_string());
             tasks.push(tokio::spawn(async move {
                 tokio::time::sleep(STALE_INVITE_FIRST).await;
-                // Board invites the check last saw, and since when.
-                let mut board_invites: HashSet<OwnedRoomId> = HashSet::new();
-                let mut open_since = Instant::now();
+                let mut pace = InvitePace::default();
+                // Whether a board invite's inviter is someone the user shares a room with (per invite).
+                let mut known: HashMap<OwnedRoomId, bool> = HashMap::new();
+                let mut failed: HashMap<OwnedRoomId, (u32, Instant)> = HashMap::new();
                 let mut checked: Option<Instant> = None;
                 loop {
                     // Only the local room list is looked at each tick; the
                     // homeserver is asked when a check is due.
-                    let now_open: HashSet<OwnedRoomId> = client.invited_rooms().into_iter().filter(boards::is_board).map(|r| r.room_id().to_owned()).collect();
-                    if now_open.iter().any(|r| !board_invites.contains(r)) {
-                        open_since = Instant::now();
+                    let open: Vec<Room> = client.invited_rooms().into_iter().filter(boards::is_board).collect();
+                    known.retain(|id, _| open.iter().any(|r| r.room_id() == id));
+                    for r in &open {
+                        if !known.contains_key(r.room_id()) {
+                            let k = inviter_known(&client, r).await;
+                            known.insert(r.room_id().to_owned(), k);
+                        }
                     }
-                    board_invites = now_open;
-                    let wait = stale_invite_wait(!board_invites.is_empty(), open_since.elapsed());
+                    let from_known: HashSet<OwnedRoomId> = known.iter().filter(|(_, k)| **k).map(|(id, _)| id.clone()).collect();
+                    let wait = pace.wait(&from_known, Instant::now());
                     if checked.is_none_or(|t| t.elapsed() >= wait) {
                         checked = Some(Instant::now());
-                        settle_joined_invites(&client, &user).await;
+                        settle_joined_invites(&client, &user, &mut failed).await;
                     }
                     tokio::time::sleep(BOARD_INVITE_SWEEP).await;
                 }
@@ -1438,9 +1454,11 @@ async fn join_bridge_invites(client: &Client, bridges: &BridgeLogins, user: &str
 
 /// Mark the rooms that are invites here but joined at the homeserver as
 /// joined. Joining a room one is in changes nothing on the server; the SDK
-/// then records the room as joined.
-async fn settle_joined_invites(client: &Client, user: &str) {
+/// then records the room as joined. A room that fails is left alone for a
+/// while (`failed`: its failures and when it may be tried again).
+async fn settle_joined_invites(client: &Client, user: &str, failed: &mut HashMap<OwnedRoomId, (u32, Instant)>) {
     let invited = client.invited_rooms();
+    failed.retain(|id, _| invited.iter().any(|r| r.room_id() == id));
     if invited.is_empty() {
         return;
     }
@@ -1451,31 +1469,73 @@ async fn settle_joined_invites(client: &Client, user: &str) {
             return;
         }
     };
+    let now = Instant::now();
     for room in stale_invites(invited.iter().map(|r| r.room_id()), &joined) {
+        if failed.get(room).is_some_and(|(_, next)| *next > now) {
+            continue;
+        }
         match client.join_room_by_id(room).await {
             Ok(_) => {
+                failed.remove(room);
                 tracing::info!(user = %short(user), "Matrix: an invite joined elsewhere is now a joined room");
                 // A board room: its list now, not at the next sweep.
                 boards::rooms_changed(user);
             }
-            Err(e) => tracing::warn!(user = %short(user), error = %e, "Matrix: could not settle a room joined elsewhere"),
+            Err(e) => {
+                let n = failed.get(room).map_or(0, |(n, _)| *n) + 1;
+                failed.insert(room.to_owned(), (n, now + settle_backoff(n)));
+                tracing::warn!(user = %short(user), error = %e, "Matrix: could not settle a room joined elsewhere");
+            }
         }
     }
 }
 
-/// How long after the last check of invites joined elsewhere the next is
-/// due: often while a board invite is open (its board should show within
-/// seconds of being accepted in another client), backing off the longer the
-/// same board invites stay open, and seldom with only chat invites.
-fn stale_invite_wait(board_invites: bool, open_for: Duration) -> Duration {
-    if !board_invites {
-        STALE_INVITE_SWEEP
-    } else if open_for < Duration::from_secs(10 * 60) {
-        BOARD_INVITE_SWEEP
-    } else if open_for < Duration::from_secs(3600) {
-        BOARD_INVITE_SWEEP * 3
-    } else {
-        STALE_INVITE_SWEEP / 2
+/// Wait after the `n`th failure to settle a room in a row.
+fn settle_backoff(n: u32) -> Duration {
+    SETTLE_BACKOFF.saturating_mul(1 << n.saturating_sub(1).min(10)).min(SETTLE_BACKOFF_MAX)
+}
+
+/// Whether the one who sent an invite is someone the user shares a room
+/// with (a DM or another room): a stranger's invites do not speed up the
+/// check.
+async fn inviter_known(client: &Client, room: &Room) -> bool {
+    let Ok(invite) = room.invite_details().await else { return false };
+    let inviter = invite.inviter_id;
+    if client.get_dm_room(&inviter).is_some() {
+        return true;
+    }
+    for r in client.joined_rooms().into_iter().take(MAX_INVITER_ROOMS) {
+        if matches!(r.get_member_no_sync(&inviter).await, Ok(Some(m)) if *m.membership() == MembershipState::Join) {
+            return true;
+        }
+    }
+    false
+}
+
+/// How often invites joined elsewhere are checked for: often for a while
+/// after a new board invite from someone the user knows (its board should
+/// show within seconds of being accepted in another client), else seldom.
+/// A fast phase lasts [`FAST_PHASE`], and a new one starts at most
+/// [`FAST_GAP`] after the last one started, however many invites come.
+#[derive(Default)]
+struct InvitePace {
+    seen: HashSet<OwnedRoomId>,
+    fast_since: Option<Instant>,
+}
+
+impl InvitePace {
+    /// The wait before the next check, with `open` the board invites from
+    /// people the user knows that are open now.
+    fn wait(&mut self, open: &HashSet<OwnedRoomId>, now: Instant) -> Duration {
+        let new = open.iter().any(|r| !self.seen.contains(r));
+        self.seen.clone_from(open);
+        if new && self.fast_since.is_none_or(|t| now.duration_since(t) >= FAST_GAP) {
+            self.fast_since = Some(now);
+        }
+        match self.fast_since {
+            Some(t) if !open.is_empty() && now.duration_since(t) < FAST_PHASE => BOARD_INVITE_SWEEP,
+            _ => STALE_INVITE_SWEEP,
+        }
     }
 }
 
@@ -1773,15 +1833,32 @@ mod tests {
     }
 
     #[test]
-    fn board_invites_are_checked_often_then_less() {
-        let min = |m: u64| Duration::from_secs(m * 60);
-        assert_eq!(stale_invite_wait(false, Duration::ZERO), STALE_INVITE_SWEEP);
-        assert_eq!(stale_invite_wait(false, min(600)), STALE_INVITE_SWEEP);
-        assert_eq!(stale_invite_wait(true, Duration::ZERO), BOARD_INVITE_SWEEP);
-        assert_eq!(stale_invite_wait(true, min(9)), BOARD_INVITE_SWEEP);
-        assert_eq!(stale_invite_wait(true, min(10)), Duration::from_secs(15));
-        assert_eq!(stale_invite_wait(true, min(600)), Duration::from_secs(30));
-        assert!(stale_invite_wait(true, min(600)) < STALE_INVITE_SWEEP);
+    fn board_invites_are_checked_often_for_a_while_not_for_ever() {
+        let room = |n: u32| OwnedRoomId::try_from(format!("!r{n}:example.com")).unwrap();
+        let set = |ns: &[u32]| ns.iter().map(|n| room(*n)).collect::<HashSet<_>>();
+        let t0 = Instant::now();
+        let at = |s: u64| t0 + Duration::from_secs(s);
+        let mut p = InvitePace::default();
+        assert_eq!(p.wait(&set(&[]), at(0)), STALE_INVITE_SWEEP);
+        assert_eq!(p.wait(&set(&[1]), at(0)), BOARD_INVITE_SWEEP, "a new invite");
+        assert_eq!(p.wait(&set(&[1]), at(299)), BOARD_INVITE_SWEEP);
+        assert_eq!(p.wait(&set(&[1]), at(300)), STALE_INVITE_SWEEP, "the same set: seldom after the fast phase");
+        // A stream of new invites (one a minute) gets one fast phase per gap, no more.
+        let mut fast = 0;
+        for m in 0..120u32 {
+            if p.wait(&set(&[1, 100 + m]), at(301 + u64::from(m) * 60)) == BOARD_INVITE_SWEEP {
+                fast += 1;
+            }
+        }
+        assert!(fast <= 120 / 10 * 5 + 5, "{fast} fast checks");
+        assert_eq!(p.wait(&set(&[]), at(100_000)), STALE_INVITE_SWEEP, "none open");
+    }
+
+    #[test]
+    fn a_room_that_cannot_be_settled_backs_off() {
+        assert_eq!(settle_backoff(1), SETTLE_BACKOFF);
+        assert_eq!(settle_backoff(2), SETTLE_BACKOFF * 2);
+        assert_eq!(settle_backoff(30), SETTLE_BACKOFF_MAX);
     }
 
     #[test]

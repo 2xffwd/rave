@@ -230,3 +230,35 @@ async fn a_batch_of_task_changes_is_queued_per_hook() {
     let head = db::pool::with_user_db(&svc.pool, USER, |c| db::webhooks::heads(c, now())).await.unwrap();
     assert!(head.iter().any(|h| h.event_type == "task.created"), "queued like any event");
 }
+
+#[tokio::test]
+async fn task_changes_stay_when_their_events_cannot_be_queued() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().to_str().unwrap().to_string();
+    crate::auth::user_data::provision_user_data(&dir, USER).unwrap();
+    let svc = service(&dir);
+    let hook = add_hook(&svc, "task.created task.updated", "{}").await;
+    let b = crate::tasks::Backends { caldav: None, google: None };
+    let list = db::pool::with_user_db(&svc.pool, USER, crate::tasks::store::ensure_default_list).await.unwrap();
+    crate::tasks::create_with(&b, &svc.pool, USER, list, &crate::tasks::vtodo::Patch { title: Some("Water the plants".into()), ..Default::default() }).await.unwrap();
+    // The queue refuses (as a full disk or a busy database would).
+    db::pool::with_user_db(&svc.pool, USER, |c| {
+        c.execute_batch("CREATE TRIGGER refuse BEFORE INSERT ON webhook_events BEGIN SELECT RAISE(ABORT, 'refused'); END;").map_err(|e| e.to_string())
+    })
+    .await
+    .unwrap();
+    svc.task_touched_by(USER);
+    svc.drain_tasks(true).await;
+    assert!(bodies(&svc, &hook).await.is_empty());
+    let noted = db::pool::with_user_db(&svc.pool, USER, |c| Ok(crate::tasks::hooks::has_changes(c))).await.unwrap();
+    assert!(noted, "the change is still there to take");
+    assert!(svc.task_windows.lock().unwrap().is_empty(), "the hook's window did not move on");
+    // Once the queue takes events again, the change goes out.
+    db::pool::with_user_db(&svc.pool, USER, |c| c.execute_batch("DROP TRIGGER refuse;").map_err(|e| e.to_string())).await.unwrap();
+    svc.task_touched_by(USER);
+    svc.drain_tasks(true).await;
+    let got = bodies(&svc, &hook).await;
+    assert_eq!(got.len(), 1, "{got:?}");
+    assert_eq!(got[0]["event"], "task.created");
+    assert_eq!(svc.task_windows.lock().unwrap().len(), 1);
+}

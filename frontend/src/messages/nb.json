@@ -4412,6 +4412,7 @@
       "narrow": "{count, plural, one {# til: skriv for å snevre inn listen} other {# til: skriv for å snevre inn listen}}",
       "saved": "Lagret",
       "undo": "Angre",
+      "undoStale": "Ikke angret: det er endret igjen siden.",
       "open": "Åpen",
       "status": "Status",
       "statusIs": "Status: {status}. Endre",
