@@ -188,7 +188,7 @@ async fn backfill_skips_mail_already_here() {
     let header = crate::imap::client::ImapMessageHeader {
         uid: 1, subject: None, from: vec![crate::imap::client::EmailAddress { name: None, address: from }], to: vec![],
         date: None, date_epoch: date, flags: vec![], has_attachments: false, size, message_id: Some("<searched@x>".into()),
-        in_reply_to: None, references: None, cc: vec![], reaction: None, fetched_from: None, delivered_to: vec![],
+        in_reply_to: None, references: None, cc: vec![], reaction: None, fetched_from: None, delivered_to: vec![], arrived: None,
     };
     let local = Arc::new(MockImapClient::new().with_server_message_id("Archive", "<searched@x>").with_headers(vec![header]));
     let svc = service_with(Arc::clone(&e.db), remote.clone(), None, local.clone());

@@ -185,6 +185,10 @@ async fn wake_group(ctx: &Ctx<'_>, snoozed_folder: &str, original_folder: &str, 
     }
 
     let uids: Vec<u32> = present.iter().flat_map(|(_, u)| u.iter().copied()).collect();
+    let message_ids: Vec<String> = present.iter().map(|(s, _)| s.message_id.clone()).collect();
+    // Marked before they land, so a sync that finds them first neither takes
+    // them for new mail nor archives them again (a muted conversation).
+    mark_returned(ctx.user_hash, message_ids.iter().cloned());
     let mut dest = original_folder.to_string();
     let copied = match ctx.imap_client.move_message_bulk(ctx.creds, snoozed_folder, &uids, &dest).await {
         Ok(pairs) => pairs,
@@ -206,7 +210,6 @@ async fn wake_group(ctx: &Ctx<'_>, snoozed_folder: &str, original_folder: &str, 
         }
     };
 
-    let message_ids: Vec<String> = present.iter().map(|(s, _)| s.message_id.clone()).collect();
     mark_returned(ctx.user_hash, message_ids.iter().cloned());
 
     // Unread again, and the new UIDs for the notification's link: from the

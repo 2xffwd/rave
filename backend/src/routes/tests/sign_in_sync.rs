@@ -24,7 +24,7 @@ fn header(uid: u32, subject: &str) -> ImapMessageHeader {
         cc: vec![],
         reaction: None,
         fetched_from: None,
-        delivered_to: vec![],
+        delivered_to: vec![], arrived: None,
     }
 }
 

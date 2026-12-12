@@ -142,7 +142,8 @@ pub async fn mute_conversations(
     if leaves && !members.is_empty() {
         let creds = build_creds(&session);
         let uids: Vec<u32> = members.iter().map(|m| m.uid).collect();
-        let moved = crate::mute::archive(&session.user_hash, &creds, imap_client.as_ref(), &db_pool_manager, &folder, uids.clone()).await;
+        let messages = members.iter().map(|m| (m.uid, m.message_id.clone())).collect();
+        let moved = crate::mute::archive(&session.user_hash, &creds, imap_client.as_ref(), &db_pool_manager, &folder, messages).await;
         if moved > 0 {
             archived = members.iter().filter_map(|m| m.message_id.clone()).collect();
             remove_from_search_index(&search_engine, &session.user_hash, &folder, uids).await;

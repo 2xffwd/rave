@@ -79,6 +79,14 @@ pub struct MockImapClient {
     raw_messages: Mutex<std::collections::HashMap<(String, u32), Vec<u8>>>,
     /// Every `fetch_raw_bytes` call: (folder, uid).
     pub raw_fetches: Mutex<Vec<(String, u32)>>,
+    /// Every `add_flags_bulk` / `remove_flags_bulk` that went through:
+    /// (folder, uids, flags, add).
+    pub flag_changes: Mutex<Vec<KeywordStore>>,
+    /// UIDVALIDITY per folder for `folder_status_extended` (else 1).
+    uid_validities: Mutex<std::collections::HashMap<String, u32>>,
+    /// Moves on the stateful mailbox copy the messages but then fail, as a
+    /// server without MOVE whose STORE or EXPUNGE fails after the COPY.
+    copy_then_fail: Mutex<bool>,
 }
 
 /// The stateful mailbox: folder -> UID -> flags.
@@ -121,7 +129,21 @@ impl MockImapClient {
             deleted_folders: Mutex::new(Vec::new()),
             raw_messages: Mutex::new(std::collections::HashMap::new()),
             raw_fetches: Mutex::new(Vec::new()),
+            flag_changes: Mutex::new(Vec::new()),
+            uid_validities: Mutex::new(std::collections::HashMap::new()),
+            copy_then_fail: Mutex::new(false),
         }
+    }
+
+    /// The folder's UIDVALIDITY as `folder_status_extended` reports it.
+    pub fn set_uid_validity(&self, folder: &str, value: u32) {
+        self.uid_validities.lock().unwrap().insert(folder.to_string(), value);
+    }
+
+    /// Moves copy the messages, then fail without removing them (see
+    /// `copy_then_fail`).
+    pub fn copy_then_fail_moves(&self, on: bool) {
+        *self.copy_then_fail.lock().unwrap() = on;
     }
 
     /// The source `fetch_raw_bytes` returns for these messages (others are
@@ -527,28 +549,30 @@ impl ImapClient for MockImapClient {
     async fn add_flags_bulk(
         &self,
         creds: &ImapCredentials,
-        _folder: &str,
-        _uids: &[u32],
-        _flags: &[&str],
+        folder: &str,
+        uids: &[u32],
+        flags: &[&str],
     ) -> Result<(), ImapError> {
         self.note_login(creds);
         if let Some(ref err) = *self.should_fail.lock().unwrap() {
             return Err(clone_error(err));
         }
+        self.flag_changes.lock().unwrap().push((folder.to_string(), uids.to_vec(), flags.iter().map(|f| f.to_string()).collect(), true));
         Ok(())
     }
 
     async fn remove_flags_bulk(
         &self,
         creds: &ImapCredentials,
-        _folder: &str,
-        _uids: &[u32],
-        _flags: &[&str],
+        folder: &str,
+        uids: &[u32],
+        flags: &[&str],
     ) -> Result<(), ImapError> {
         self.note_login(creds);
         if let Some(ref err) = *self.should_fail.lock().unwrap() {
             return Err(clone_error(err));
         }
+        self.flag_changes.lock().unwrap().push((folder.to_string(), uids.to_vec(), flags.iter().map(|f| f.to_string()).collect(), false));
         Ok(())
     }
 
@@ -648,6 +672,16 @@ impl ImapClient for MockImapClient {
                 return Err(ImapError::FolderNotFound(to_folder.to_string()));
             }
             let src = boxes.get_mut(from_folder).ok_or_else(|| ImapError::FolderNotFound(from_folder.to_string()))?;
+            if *self.copy_then_fail.lock().unwrap() {
+                let copied: Vec<Vec<String>> = uids.iter().filter_map(|u| src.get(u).cloned()).collect();
+                let dest = boxes.get_mut(to_folder).expect("checked");
+                let first = dest.keys().max().copied().unwrap_or(0) + 1;
+                for (next, flags) in (first..).zip(copied) {
+                    dest.insert(next, flags);
+                }
+                self.moves.lock().unwrap().push((from_folder.to_string(), uids.to_vec(), to_folder.to_string()));
+                return Err(crate::imap::client::copied_not_removed(to_folder, "NO STORE failed"));
+            }
             let taken: Vec<(u32, Vec<String>)> = uids.iter().filter_map(|u| src.remove(u).map(|f| (*u, f))).collect();
             let dest = boxes.get_mut(to_folder).expect("checked");
             let first = dest.keys().max().copied().unwrap_or(0) + 1;
@@ -878,7 +912,7 @@ impl ImapClient for MockImapClient {
     async fn folder_status_extended(
         &self,
         creds: &ImapCredentials,
-        _folder: &str,
+        folder: &str,
     ) -> Result<FolderStatusExtended, ImapError> {
         self.note_login(creds);
         {
@@ -887,23 +921,24 @@ impl ImapClient for MockImapClient {
                 return Err(clone_error(err));
             }
         }
-        {
-            let status = self.folder_status_ext.lock().unwrap();
-            if let Some(ref s) = *status {
-                return Ok(s.clone());
+        let mut status = match self.folder_status_ext.lock().unwrap().clone() {
+            Some(s) => s,
+            None => {
+                // Derive from headers.
+                let headers = self.headers.lock().unwrap();
+                let exists = headers.len() as u32;
+                let uid_next = headers.iter().map(|h| h.uid).max().unwrap_or(0) + 1;
+                FolderStatusExtended { uid_validity: 1, exists, uid_next, unseen: 0, highest_modseq: 0 }
             }
+        };
+        if let Some(mbox) = self.mailboxes.lock().unwrap().as_ref().and_then(|b| b.get(folder)) {
+            status.exists = mbox.len() as u32;
+            status.uid_next = mbox.keys().max().copied().unwrap_or(0) + 1;
         }
-        // Derive from headers.
-        let headers = self.headers.lock().unwrap();
-        let exists = headers.len() as u32;
-        let uid_next = headers.iter().map(|h| h.uid).max().unwrap_or(0) + 1;
-        Ok(FolderStatusExtended {
-            uid_validity: 1,
-            exists,
-            uid_next,
-            unseen: 0,
-            highest_modseq: 0,
-        })
+        if let Some(v) = self.uid_validities.lock().unwrap().get(folder) {
+            status.uid_validity = *v;
+        }
+        Ok(status)
     }
 
     async fn fetch_changed_flags(
@@ -1041,7 +1076,7 @@ mod tests {
             cc: vec![],
             reaction: None,
             fetched_from: None,
-            delivered_to: vec![],
+            delivered_to: vec![], arrived: None,
         }]);
 
         let headers = mock

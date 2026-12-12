@@ -1322,7 +1322,11 @@ pub async fn move_message_handler(
 
     remove_from_search_index(&search_engine, &session.user_hash, &from_folder, vec![body.uid]).await;
 
+    let user = session.user_hash.clone();
     db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
+        // Moved into the inbox by hand: a muted conversation leaves it there.
+        crate::mute::note_move(conn, &user, &from_folder, &[body.uid], &to_folder);
+
         // Check if the message was unread before removing it from the source
         // cache, so we can adjust the destination folder's unread count.
         let was_unread = db::messages::get_single_message(conn, &from_folder, body.uid)?
@@ -1389,7 +1393,10 @@ pub async fn bulk_move_messages(
     remove_from_search_index(&search_engine, &session.user_hash, &from_folder, body.uids.clone()).await;
 
     let uids = body.uids.clone();
+    let user = session.user_hash.clone();
     let failed_uids = db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
+        // Moved into the inbox by hand: a muted conversation leaves it there.
+        crate::mute::note_move(conn, &user, &from_folder, &uids, &to_folder);
         let tx = crate::db::write_tx(conn).map_err(|e| format!("Transaction error: {e}"))?;
 
         let found = db::messages::filter_existing_uids(&tx, &from_folder, &uids)?;

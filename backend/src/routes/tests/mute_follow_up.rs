@@ -35,7 +35,7 @@ async fn muting_in_the_inbox_archives_the_conversation_and_unmute_with_undo_ends
     let conn = test_open_db(data_dir.path().to_str().unwrap(), &user_hash);
     let left: i64 = conn.query_row("SELECT COUNT(*) FROM messages WHERE folder = 'INBOX'", [], |r| r.get(0)).unwrap();
     assert_eq!(left, 0, "the conversation left the inbox");
-    assert!(crate::db::mute::is_muted(&conn, Some("<three@example.com>"), None, Some("<one@example.com>")));
+    assert!(crate::db::mute::is_muted(&conn, Some("<three@example.com>"), None, Some("<one@example.com>"), None));
     drop(conn);
 
     let (status, json) = send_json(app.clone(), "GET", "/api/mute", None, auth).await;
