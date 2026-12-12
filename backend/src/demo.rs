@@ -162,6 +162,14 @@ const WRITES: &[(Method, &str, Class)] = &[
     (Method::DELETE, "tasks/lists/*", Class::Write),
     (Method::PUT, "tasks/lists/*/board", Class::Write),
     (Method::PUT, "tasks/*/place", Class::Write),
+    // Labels, milestones, *Archive done as release* and comments of those
+    // lists (Rave's own comments; a shared board's would be chat messages,
+    // but the demo has no shared boards).
+    (Method::PUT, "tasks/lists/*/labels", Class::Write),
+    (Method::PUT, "tasks/lists/*/milestones", Class::Write),
+    (Method::POST, "tasks/lists/*/release", Class::Write),
+    (Method::POST, "tasks/*/comments", Class::Write),
+    (Method::DELETE, "tasks/*/comments/*", Class::Write),
     (Method::POST, "calendar/events", Class::Write),
     (Method::PUT, "calendar/events/*", Class::Write),
     (Method::DELETE, "calendar/events/*", Class::Write),
@@ -252,6 +260,7 @@ const ROW_CAPS: &[(Method, &str, &str, i64)] = &[
     (Method::POST, "calendar/events", "calendar_events", 150),
     (Method::POST, "tasks", "tasks", 300),
     (Method::POST, "tasks/lists", "task_lists", 20),
+    (Method::POST, "tasks/*/comments", "task_comments", 300),
     (Method::POST, "filters", "filter_rules", 20),
     (Method::POST, "contact-groups", "contact_groups", 20),
     (Method::POST, "contact-groups/*/members", "contact_group_members", 300),
@@ -1065,6 +1074,17 @@ mod tests {
         assert_eq!(write_class(&Method::PUT, &seg("tasks/lists/1/board")), Some(Class::Write));
         assert_eq!(write_class(&Method::PUT, &seg("tasks/abc/place")), Some(Class::Write));
         assert!(!read_refused(&seg("tasks/lists/1/board")));
+        // Labels, milestones, the release and comments of those lists.
+        assert_eq!(write_class(&Method::PUT, &seg("tasks/lists/1/labels")), Some(Class::Write));
+        assert_eq!(write_class(&Method::PUT, &seg("tasks/lists/1/milestones")), Some(Class::Write));
+        assert_eq!(write_class(&Method::POST, &seg("tasks/lists/1/release")), Some(Class::Write));
+        assert_eq!(write_class(&Method::POST, &seg("tasks/abc/comments")), Some(Class::Write));
+        assert_eq!(write_class(&Method::DELETE, &seg("tasks/abc/comments/c1")), Some(Class::Write));
+        assert_eq!(row_cap(&Method::POST, &seg("tasks/abc/comments")), Some(("task_comments", 300)));
+        assert!(!read_refused(&seg("tasks/abc/comments")) && !read_refused(&seg("tasks/abc/history")));
+        // A card's chat thread and a shared board's notifications: shared boards only.
+        assert_eq!(write_class(&Method::POST, &seg("tasks/abc/comments/thread")), None);
+        assert_eq!(write_class(&Method::PUT, &seg("tasks/lists/1/notify")), None);
         assert!(!read_refused(&seg("tasks")) && !read_refused(&seg("tasks/lists")) && !read_refused(&seg("tasks/abc/mail")));
         assert_eq!(write_class(&Method::PUT, &seg("calendar/caldav/1/tasks")), None);
         assert_eq!(write_class(&Method::PUT, &seg("calendar/caldav/1/task-lists/2")), None);
