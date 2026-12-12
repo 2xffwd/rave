@@ -111,6 +111,7 @@
     "search": "Cerca",
     "settings": "Impostazioni",
     "tasks": "Attività",
+    "tasksChanged": "{label}, {count, plural, one {# scheda modificata} other {# schede modificate}}",
     "chat": "Chat",
     "unreadLabel": "{label}, {count} da leggere",
     "markAllMailRead": "Segna tutto come letto",
@@ -4238,6 +4239,18 @@
       "onlyComments": "Commenti",
       "all": "Tutto",
       "allHint": "Commenti e cronologia: chi ha modificato la scheda, e quando"
+    },
+    "changes": {
+      "new": "Nuova",
+      "assigned": "Assegnata a te",
+      "moved": "Spostata da {column}",
+      "movedAway": "Spostata",
+      "comments": "{count, plural, one {# nuovo commento} other {# nuovi commenti}}",
+      "edited": "Modificata",
+      "by": "{reasons}, da {name}",
+      "byAgent": "{reasons}, da un agente",
+      "count": "{count, plural, one {# scheda modificata} other {# schede modificate}}",
+      "markAllSeen": "Segna tutto come visto"
     },
     "assign": {
       "label": "Assegnata a",

@@ -6,6 +6,10 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+### Added
+
+- **Changes on shared boards since you last looked** ([#65](https://github.com/henrikekblad/rave/issues/65), [#66](https://github.com/henrikekblad/rave/issues/66)). Cards someone else changed since you last looked get a dot and a short reason (*New*, *Assigned to you*, *Moved from Next*, *2 new comments*, *Edited*; who did it on hover), and each column's header counts them. Opening a card takes its mark away, *Mark all as seen* above the board the rest. The Tasks icon counts the changed cards on all your shared boards, like unread mail, and updates live (no push). What you have seen is kept on the server, so phone and computer agree. Changes AI agents make with your own account count as someone else's: their card changes are now marked as an agent's in the board's events (`via`), as their comments already were. Agents see the same in `list_tasks` (`change`) (V136). See [tasks](docs/tasks.md#changes-since-you-last-looked).
+
 ## [0.15.0] – 2026-12-12
 
 ### Added

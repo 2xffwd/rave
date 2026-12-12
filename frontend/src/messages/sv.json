@@ -111,6 +111,7 @@
     "search": "Sök",
     "settings": "Inställningar",
     "tasks": "Uppgifter",
+    "tasksChanged": "{label}, {count, plural, one {# ändrat kort} other {# ändrade kort}}",
     "chat": "Chatt",
     "unreadLabel": "{label}, {count} olästa",
     "markAllMailRead": "Markera alla som lästa",
@@ -4238,6 +4239,18 @@
       "onlyComments": "Kommentarer",
       "all": "Allt",
       "allHint": "Kommentarer och historik: vem som ändrade kortet, och när"
+    },
+    "changes": {
+      "new": "Ny",
+      "assigned": "Tilldelad dig",
+      "moved": "Flyttad från {column}",
+      "movedAway": "Flyttad",
+      "comments": "{count, plural, one {# ny kommentar} other {# nya kommentarer}}",
+      "edited": "Ändrad",
+      "by": "{reasons}, av {name}",
+      "byAgent": "{reasons}, av en agent",
+      "count": "{count, plural, one {# ändrat kort} other {# ändrade kort}}",
+      "markAllSeen": "Markera alla som sedda"
     },
     "assign": {
       "label": "Tilldelad",

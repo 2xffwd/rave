@@ -500,7 +500,12 @@ impl Worker {
                         self.read_soon(&rid, Duration::ZERO);
                     }
                     // A deleted comment leaves its card's count.
-                    let uncounted = db::pool::with_user_db(&self.db, &self.user, move |c| comments::unindex_comment(c, list, &t2)).await.unwrap_or(false);
+                    let uncounted = db::pool::with_user_db(&self.db, &self.user, move |c| {
+                        let news = crate::tasks::seen::forget_event(c, list, &t2)?;
+                        Ok(comments::unindex_comment(c, list, &t2)? || news)
+                    })
+                    .await
+                    .unwrap_or(false);
                     if uncounted {
                         self.publish(list, "changed", Vec::new()).await;
                     }

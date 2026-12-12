@@ -111,6 +111,7 @@
     "search": "Rechercher",
     "settings": "Paramètres",
     "tasks": "Tâches",
+    "tasksChanged": "{label}, {count, plural, one {# carte modifiée} other {# cartes modifiées}}",
     "chat": "Chat",
     "unreadLabel": "{label}, {count} non lus",
     "markAllMailRead": "Tout marquer comme lu",
@@ -4238,6 +4239,18 @@
       "onlyComments": "Commentaires",
       "all": "Tout",
       "allHint": "Commentaires et historique : qui a modifié la carte, et quand"
+    },
+    "changes": {
+      "new": "Nouvelle",
+      "assigned": "Assignée à vous",
+      "moved": "Déplacée depuis {column}",
+      "movedAway": "Déplacée",
+      "comments": "{count, plural, one {# nouveau commentaire} other {# nouveaux commentaires}}",
+      "edited": "Modifiée",
+      "by": "{reasons}, par {name}",
+      "byAgent": "{reasons}, par un agent",
+      "count": "{count, plural, one {# carte modifiée} other {# cartes modifiées}}",
+      "markAllSeen": "Tout marquer comme vu"
     },
     "assign": {
       "label": "Assignée à",

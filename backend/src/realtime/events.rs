@@ -63,8 +63,9 @@ pub enum MailEvent {
     /// just now, not one of their own nor one found at start, with its name
     /// in `title`), `gone` (the user left or was removed;
     /// `cards` holds the id of the list its cards were kept in, if any) or
-    /// `invite` (`list_id` 0: a new board invite). Lists and boards load
-    /// again; nothing is notified.
+    /// `invite` (`list_id` 0: a new board invite), or `seen` (the user saw
+    /// a card's or the board's changes, `crate::tasks::seen`, maybe on
+    /// another device). Lists and boards load again; nothing is notified.
     BoardUpdate {
         list_id: i64,
         kind: String,

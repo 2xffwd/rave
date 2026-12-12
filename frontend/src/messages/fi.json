@@ -111,6 +111,7 @@
     "search": "Haku",
     "settings": "Asetukset",
     "tasks": "Tehtävät",
+    "tasksChanged": "{label}, {count, plural, one {# muuttunut kortti} other {# muuttunutta korttia}}",
     "chat": "Chat",
     "unreadLabel": "{label}, {count} lukematonta",
     "markAllMailRead": "Merkitse kaikki luetuiksi",
@@ -4238,6 +4239,18 @@
       "onlyComments": "Kommentit",
       "all": "Kaikki",
       "allHint": "Kommentit ja historia: kuka muutti korttia ja milloin"
+    },
+    "changes": {
+      "new": "Uusi",
+      "assigned": "Annettu sinulle",
+      "moved": "Siirretty sarakkeesta {column}",
+      "movedAway": "Siirretty",
+      "comments": "{count, plural, one {# uusi kommentti} other {# uutta kommenttia}}",
+      "edited": "Muokattu",
+      "by": "{reasons}, tekijä {name}",
+      "byAgent": "{reasons}, tekijä agentti",
+      "count": "{count, plural, one {# muuttunut kortti} other {# muuttunutta korttia}}",
+      "markAllSeen": "Merkitse kaikki nähdyiksi"
     },
     "assign": {
       "label": "Vastuussa",

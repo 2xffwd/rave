@@ -111,6 +111,7 @@
     "search": "Suche",
     "settings": "Einstellungen",
     "tasks": "Aufgaben",
+    "tasksChanged": "{label}, {count, plural, one {# geänderte Karte} other {# geänderte Karten}}",
     "chat": "Chat",
     "unreadLabel": "{label}, {count} ungelesen",
     "markAllMailRead": "Alle als gelesen markieren",
@@ -4238,6 +4239,18 @@
       "onlyComments": "Kommentare",
       "all": "Alles",
       "allHint": "Kommentare und Verlauf: wer die Karte wann geändert hat"
+    },
+    "changes": {
+      "new": "Neu",
+      "assigned": "Dir zugewiesen",
+      "moved": "Verschoben aus {column}",
+      "movedAway": "Verschoben",
+      "comments": "{count, plural, one {# neuer Kommentar} other {# neue Kommentare}}",
+      "edited": "Bearbeitet",
+      "by": "{reasons}, von {name}",
+      "byAgent": "{reasons}, von einem Agenten",
+      "count": "{count, plural, one {# geänderte Karte} other {# geänderte Karten}}",
+      "markAllSeen": "Alle als gesehen markieren"
     },
     "assign": {
       "label": "Zugewiesen an",

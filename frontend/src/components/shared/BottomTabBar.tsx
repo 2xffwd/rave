@@ -14,6 +14,7 @@ import { useOpenNextUnreadChat } from "@/hooks/useChatBadge";
 import { NavBadge, useNavItemMenu, type NavMenuItem } from "@/components/shared/NavBadge";
 import { useChatNavBadge, useMailNavBadge } from "@/components/shared/NavMarkRead";
 import { CalendarDot, useCalendarNavBadge } from "@/components/shared/CalendarNavBadge";
+import { useTasksNavBadge } from "@/components/shared/TasksNavBadge";
 
 /** What a tab shows beyond its icon and name: its label then, unread count, dot and menu. */
 interface TabExtras {
@@ -139,7 +140,8 @@ export function BottomTabBar() {
   const openNextUnreadChat = useOpenNextUnreadChat();
   const calendar = useCalendarNavBadge();
   const chat = useChatNavBadge();
-  const badges: Record<string, TabExtras | undefined> = { mail, chat, calendar: { ...calendar, dot: calendar.state } };
+  const tasks = useTasksNavBadge();
+  const badges: Record<string, TabExtras | undefined> = { mail, chat, calendar: { ...calendar, dot: calendar.state }, tasks };
 
   const handleTab = (tab: string) => {
     switch (tab) {

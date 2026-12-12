@@ -126,6 +126,10 @@ pub struct TaskView {
     pub comment_count: i64,
     /// When the newest of them was written (RFC 3339, UTC).
     pub last_comment_at: Option<String>,
+    /// A shared card someone else changed since the user last looked
+    /// (`super::seen`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub change: Option<super::seen::CardChange>,
 }
 
 const LIST_SQL: &str = "SELECT l.id, l.name, l.color, l.kind, l.source_id,
@@ -288,6 +292,7 @@ fn row_to_task(r: &rusqlite::Row<'_>) -> rusqlite::Result<RawRow> {
             blocked: false,
             comment_count: 0,
             last_comment_at: None,
+            change: None,
         },
     })
 }
@@ -383,6 +388,7 @@ pub fn tasks(conn: &Connection, f: &Filter) -> Result<Vec<TaskView>, String> {
         .collect();
     super::links::attach(conn, &mut out)?;
     super::comments::attach(conn, &mut out)?;
+    super::seen::attach(conn, &mut out)?;
     Ok(out)
 }
 
@@ -413,6 +419,7 @@ pub fn task(conn: &Connection, id: &str) -> Result<Option<TaskView>, String> {
     v.parent_id = row.parent_uid.and_then(|p| parents.get(&(v.list_id, p)).cloned());
     super::links::attach(conn, std::slice::from_mut(&mut v))?;
     super::comments::attach(conn, std::slice::from_mut(&mut v))?;
+    super::seen::attach(conn, std::slice::from_mut(&mut v))?;
     Ok(Some(v))
 }
 

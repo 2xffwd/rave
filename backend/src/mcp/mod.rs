@@ -698,7 +698,8 @@ async fn run_checked(services: &AppServices, token: &VerifiedToken, def: &'stati
         KeptLogin::None | KeptLogin::OtherServer => None,
     };
     let ctx = ToolCtx { services: services.clone(), session: session_for(token, login.as_ref(), &services.config), token: token.clone() };
-    let outcome = tools::run(def, &ctx, args).await;
+    // Card changes on shared boards are marked as an agent's (`db::pool::as_agent`).
+    let outcome = crate::db::pool::as_agent(tools::run(def, &ctx, args)).await;
     // The agent counts as a client while it uses the mail login: the kept
     // login is not dropped as unused. Pings and index-only tools do not
     // keep the password alive.

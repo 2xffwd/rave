@@ -27,6 +27,7 @@ import { useOpenNextUnreadChat } from "@/hooks/useChatBadge";
 import { NavBadge, useNavItemMenu, type NavMenuItem } from "@/components/shared/NavBadge";
 import { useChatNavBadge, useMailNavBadge } from "@/components/shared/NavMarkRead";
 import { CalendarDot, useCalendarNavBadge } from "@/components/shared/CalendarNavBadge";
+import { useTasksNavBadge } from "@/components/shared/TasksNavBadge";
 
 type NavButtonClickEvent = MouseEvent<Element>;
 
@@ -125,6 +126,7 @@ export function NavRail() {
   const openNextUnreadChat = useOpenNextUnreadChat();
   const calendar = useCalendarNavBadge();
   const chatBadge = useChatNavBadge();
+  const tasks = useTasksNavBadge();
 
   const toggleTheme = useCallback((event: NavButtonClickEvent) => {
     const next = resolvedTheme === "dark" ? "light" : "dark";
@@ -203,9 +205,10 @@ export function NavRail() {
           />
           <NavButton
             icon={<ListTodo className="size-5" />}
-            label={t("tasks")}
+            label={tasks.label}
             active={viewMode === "tasks"}
             onClick={() => setViewMode(viewMode === "tasks" ? "mail" : "tasks")}
+            badge={tasks.unread}
           />
           {chat && (
             <NavButton

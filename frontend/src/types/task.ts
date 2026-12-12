@@ -25,6 +25,8 @@ export interface TaskListShared {
   pending: number;
   /** The whole board has been read at least once. */
   loaded: boolean;
+  /** Cards (not archived) someone else changed since the user last looked (backend tasks::seen). */
+  changed?: number;
   /** A list shared as this board whose cards are still going out: how many of all are sent. */
   sharing?: { sent: number; total: number } | null;
 }
@@ -108,6 +110,28 @@ export interface Task {
   comment_count?: number;
   /** When the newest comment was written (RFC 3339, UTC); null: none. */
   last_comment_at?: string | null;
+  /** A shared card someone else changed since the user last looked (backend tasks::seen). */
+  change?: TaskChange | null;
+}
+
+/** What someone else (another member, or an agent with the user's account) changed on a shared card since the user last looked. */
+export interface TaskChange {
+  /** Made since. */
+  new: boolean;
+  /** Assigned to the user. */
+  assigned: boolean;
+  /** Moved: the column (id) it was in before. */
+  moved_from: string | null;
+  /** New comments. */
+  comments: number;
+  /** Other fields changed. */
+  edited: boolean;
+  /** Who made the latest of these changes (Matrix ID). */
+  by: string;
+  /** An agent did, with the user's own account. */
+  agent: boolean;
+  /** When (ms). */
+  at: number;
 }
 
 export type TaskLinkType = "blocked_by" | "blocks" | "related";

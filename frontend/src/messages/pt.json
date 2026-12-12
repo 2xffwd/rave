@@ -111,6 +111,7 @@
     "search": "Pesquisar",
     "settings": "Configurações",
     "tasks": "Tarefas",
+    "tasksChanged": "{label}, {count, plural, one {# cartão alterado} other {# cartões alterados}}",
     "chat": "Chat",
     "unreadLabel": "{label}, {count} não lidas",
     "markAllMailRead": "Marcar tudo como lido",
@@ -4238,6 +4239,18 @@
       "onlyComments": "Comentários",
       "all": "Tudo",
       "allHint": "Comentários e histórico: quem alterou o cartão, e quando"
+    },
+    "changes": {
+      "new": "Novo",
+      "assigned": "Atribuído a você",
+      "moved": "Movido de {column}",
+      "movedAway": "Movido",
+      "comments": "{count, plural, one {# novo comentário} other {# novos comentários}}",
+      "edited": "Editado",
+      "by": "{reasons}, por {name}",
+      "byAgent": "{reasons}, por um agente",
+      "count": "{count, plural, one {# cartão alterado} other {# cartões alterados}}",
+      "markAllSeen": "Marcar tudo como visto"
     },
     "assign": {
       "label": "Atribuída a",

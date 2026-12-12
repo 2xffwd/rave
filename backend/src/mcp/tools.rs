@@ -430,7 +430,9 @@ labels (name, colour) and milestones (name, date, state open or released). Filte
 for any open milestone) or number, e.g. the cards of a release with milestone and status all. \
 links: the task's links to other cards of its list (type blocks, blocked_by or related; card: the other card's number; \
 done: whether that card is done), and blocked: blocked by a card that is not done. comment_count: the task's comments \
-(read them with list_task_comments) and last_comment_at: when the newest was written (UTC; null: none).",
+(read them with list_task_comments) and last_comment_at: when the newest was written (UTC; null: none). \
+change (shared boards; null: none): what someone else changed on the card since the user last looked (new, assigned to \
+the user, moved_from: the column id it left, comments: new ones, edited; by: who, agent: an agent with the user's account).",
         schema: || {
             json!({ "type": "object", "properties": {
                 "list_id": { "type": "integer", "description": "One list (ids from the lists in the result)" },
@@ -2220,6 +2222,8 @@ fn task_row(ctx: &ToolCtx, t: &Value) -> Value {
         "blocked": t["blocked"],
         "comment_count": t["comment_count"],
         "last_comment_at": t["last_comment_at"],
+        // A shared card someone else changed since the user last looked.
+        "change": t["change"],
     })
 }
 

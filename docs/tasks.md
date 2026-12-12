@@ -339,8 +339,30 @@ columns and order.
   anything else is left out. A card's [links](#links-between-cards) are checked the same way:
   only the three types and card numbers 1 to 1 000 000 000, each once, at most 50; anything else
   is left out and the card is shown without it.
-- **Not yet:** the calendar filter, and a scope of its own for agents on shared boards
-  with their changes marked as an agent's. The board format is not published for other apps yet.
+- **Not yet:** the calendar filter, and a scope of its own for agents on shared boards. The board
+  format is not published for other apps yet.
+
+### Changes since you last looked
+
+On a shared board, cards someone else changed since you last looked are marked:
+
+- A dot and a short reason under the card's title: *New*, *Assigned to you*, *Moved from Next*,
+  *2 new comments* or *Edited* (several when several happened); who did it shows when you point
+  at it. The card has a coloured edge, and each column's header counts its changed cards (on a
+  phone, a dot on the column's tab).
+- **Opening the card** takes its mark away. **Mark all as seen** above the board takes them all.
+- The **Tasks icon** counts the changed cards on all your shared boards, like the unread count on
+  Mail. It updates as changes come in; nothing is pushed to your devices for it.
+- Rave keeps what you have seen on the server, so your phone and your computer agree.
+- **Someone else** is another member, or an AI agent or script working with your own account
+  (MCP): an agent's card changes carry `"via": "agent"` in the card's events and its comments
+  `"se.sensnology.rave.via": "agent"`, and other members' Rave sees them as yours. Your own
+  changes are never marked.
+- *Edited* is a change of the title, notes, due date, priority, labels, milestone, links or other
+  people's assignments; a card renumbered or getting its comment thread is not. A card moved back
+  to the column you last saw it in is not marked as moved. Archived cards are not counted.
+- Agents see the same in `list_tasks` (`change`; see [For agents](#for-agents-mcp)); reading it
+  marks nothing as seen.
 
 ## Comments
 
@@ -499,6 +521,7 @@ board. See [webhooks](webhooks.md#task-events).
 | `POST /api/tasks/{id}/comments/thread` | a card's thread root `{room, account, thread}`, started if it has none (files go through `POST /api/chat/rooms/{room}/attachments` with `thread`) |
 | `GET /api/tasks/{id}/history` | a card's changes from the room `{history: [{sender, sender_name, ts, action, …}]}` |
 | `GET`/`PUT /api/tasks/lists/{id}/notify` | `{enabled}`: a shared board's notifications for you |
+| `POST /api/tasks/{id}/seen`, `POST /api/tasks/lists/{id}/seen` | a card's changes by others seen (`{seen}`: it had some), or the whole board's (*Mark all as seen*); tasks have `change` (`{new, assigned, moved_from, comments, edited, by, agent, at}`, or none) and shared lists `shared.changed` (cards changed by others since you last looked) |
 | `POST /api/tasks/lists/{id}/leave` | `{mode?: leave\|close}` (the last owner: 409 `BOARD_LAST_OWNER` without it) → `{kept}` |
 | `PUT /api/calendar/caldav/{id}/tasks`, `PUT /api/calendar/caldav/{id}/task-lists/{list}` | `{enabled, keep}` |
 | `PUT /api/tasks/google/{account}`, `PUT /api/tasks/google/{account}/lists/{list}` | `{enabled, keep}` |

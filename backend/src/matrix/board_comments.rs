@@ -455,16 +455,37 @@ pub async fn on_message(l: &Live<'_>, v: &Value, own: bool) {
     .await;
     let Ok(Some((me, card))) = found else { return };
     refetch_comments(l, &card.task_id).await;
+    let sender = v["sender"].as_str().unwrap_or_default();
+    if content["m.relates_to"]["rel_type"] != "m.replace" {
+        note_comment(l, v, &root, sender).await;
+    }
     if own || !recent(v) || content["m.relates_to"]["rel_type"] == "m.replace" {
         return;
     }
-    let sender = v["sender"].as_str().unwrap_or_default();
     let Some(reason) = comments::comment_reason(&me, sender, &comments::mentions(content), &card.assignees, card.created_by.as_deref()) else { return };
     let preview = message_shown(content).and_then(|s| match s.kind {
         "media" => s.filename.or(s.body),
         _ => s.body,
     });
     notify(l, event, &card.task_id, &card.title, reason, sender, preview).await;
+}
+
+/// Someone else's comment (or an agent's with the user's account) marks its
+/// card as changed since the user last looked (`crate::tasks::seen`); the
+/// board's counts load again.
+async fn note_comment(l: &Live<'_>, v: &Value, root: &str, sender: &str) {
+    let (Some(event), Some(ts)) = (v["event_id"].as_str(), v["origin_server_ts"].as_i64()) else { return };
+    let agent = v["content"][comments::VIA_KEY].as_str() == Some("agent");
+    let (list, root, event, sender, live) = (l.list, root.to_string(), event.to_string(), sender.to_string(), recent(v));
+    let noted = db::pool::with_user_db(l.pool, l.user, move |conn| {
+        let Some(card) = comments::card_of_root(conn, list, &root)? else { return Ok(false) };
+        crate::tasks::seen::note_comment(conn, list, &card, crate::tasks::seen::Comment { event_id: &event, sender: &sender, agent, ts, live })
+    })
+    .await;
+    if matches!(noted, Ok(true)) {
+        let ev = MailEvent::BoardUpdate { list_id: l.list, kind: "changed".into(), cards: Vec::new(), by: None, column: None, title: None, joined: false };
+        l.bus.publish(l.user, ev).await;
+    }
 }
 
 /// Make the browser read a card's comments again: at once, or (in a burst)

@@ -111,6 +111,7 @@
     "search": "Søg",
     "settings": "Indstillinger",
     "tasks": "Opgaver",
+    "tasksChanged": "{label}, {count, plural, one {# ændret kort} other {# ændrede kort}}",
     "chat": "Chat",
     "unreadLabel": "{label}, {count} ulæste",
     "markAllMailRead": "Markér alle som læst",
@@ -4238,6 +4239,18 @@
       "onlyComments": "Kommentarer",
       "all": "Alt",
       "allHint": "Kommentarer og historik: hvem der ændrede kortet, og hvornår"
+    },
+    "changes": {
+      "new": "Ny",
+      "assigned": "Tildelt dig",
+      "moved": "Flyttet fra {column}",
+      "movedAway": "Flyttet",
+      "comments": "{count, plural, one {# ny kommentar} other {# nye kommentarer}}",
+      "edited": "Ændret",
+      "by": "{reasons}, af {name}",
+      "byAgent": "{reasons}, af en agent",
+      "count": "{count, plural, one {# ændret kort} other {# ændrede kort}}",
+      "markAllSeen": "Markér alle som set"
     },
     "assign": {
       "label": "Tildelt",
