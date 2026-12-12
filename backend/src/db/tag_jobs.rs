@@ -53,6 +53,11 @@ pub struct TagJob {
     pub finished_at: Option<String>,
     /// A bulk move that has ended and can be moved back (`POST /api/tag-jobs/{id}/undo`).
     pub undoable: bool,
+    /// A bulk move: messages its undo would move back, of `moved`. Fewer
+    /// when the server did not say where some of them went (no COPYUID).
+    pub undo_count: u32,
+    /// A bulk move: messages it moved.
+    pub moved: u32,
 }
 
 /// A job with its plan (JSON, see `crate::tag_jobs::JobPlan`).
@@ -67,7 +72,8 @@ fn read_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<JobRow> {
     let failures: String = row.get(9)?;
     let (kind, job_state, plan): (String, String, String) = (row.get(1)?, row.get(2)?, row.get(13)?);
     // A failed job can still resume: no undo before it has ended for good.
-    let undoable = (job_state == state::DONE || job_state == state::CANCELLED) && crate::bulk_jobs::plan_undoable(&kind, &plan);
+    let undo = crate::bulk_jobs::plan_undo(&kind, &plan);
+    let undoable = (job_state == state::DONE || job_state == state::CANCELLED) && undo.undoable;
     Ok(JobRow {
         job: TagJob {
             id: row.get(0)?,
@@ -84,6 +90,8 @@ fn read_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<JobRow> {
             created_at: row.get(11)?,
             finished_at: row.get(12)?,
             undoable,
+            undo_count: undo.count,
+            moved: undo.moved,
         },
         plan: row.get(13)?,
     })
