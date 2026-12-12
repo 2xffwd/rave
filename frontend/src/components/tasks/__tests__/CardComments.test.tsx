@@ -169,6 +169,7 @@ describe("comments on a task", () => {
     const spy = vi.spyOn(client, "invalidateQueries");
     applyBoardUpdate(client, { type: "BoardUpdate", data: { list_id: 9, kind: "comments", cards: ["t1"] } });
     expect(spy).toHaveBeenCalledWith({ queryKey: ["task-comments", "t1"] });
+    expect(spy).toHaveBeenCalledWith({ queryKey: ["task-board"] });
     expect(spy).not.toHaveBeenCalledWith({ queryKey: ["task-lists"] });
     showTaskNotify({ type: "TaskNotify", data: { list_id: 9, task_id: "t1", reason: "mention", by: "Bob", title: "Plant tulips", preview: "@Anna look" } });
     expect(toast).toHaveBeenCalledWith("Bob mentioned you on “Plant tulips”", expect.objectContaining({ description: "@Anna look" }));

@@ -79,6 +79,9 @@ export function useCardHistory(taskId: string, enabled: boolean) {
 
 function reloadComments(qc: QueryClient, taskId: string) {
   void qc.invalidateQueries({ queryKey: commentsKey(taskId) });
+  // Tasks and board cards carry the comment count.
+  void qc.invalidateQueries({ queryKey: ["task-board"] });
+  void qc.invalidateQueries({ queryKey: ["tasks"] });
 }
 
 export function useAddTaskComment(taskId: string) {

@@ -4178,6 +4178,10 @@
       "moved": "{title} verplaatst naar {column}",
       "keyboardHint": "Druk op [ of ] om de kaart naar de vorige of volgende kolom te verplaatsen, Alt+Omhoog of Alt+Omlaag om hem binnen de kolom te verplaatsen.",
       "checklist": "{done} van {total} klaar",
+      "commentCount": "{count, plural, one {# opmerking} other {# opmerkingen}}",
+      "searchResults": "Zoekresultaten",
+      "searchCount": "{count, plural, one {# kaart komt overeen} other {# kaarten komen overeen}}",
+      "searchNone": "Geen kaarten komen overeen",
       "readOnly": "Alleen-lezen: kaarten kunnen niet worden verplaatst."
     },
     "comments": {

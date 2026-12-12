@@ -4178,6 +4178,10 @@
       "moved": "{title} flyttad till {column}",
       "keyboardHint": "Tryck [ eller ] för att flytta kortet till kolumnen före eller efter, Alt+Upp eller Alt+Ned för att flytta det inom kolumnen.",
       "checklist": "{done} av {total} klara",
+      "commentCount": "{count, plural, one {# kommentar} other {# kommentarer}}",
+      "searchResults": "Sökresultat",
+      "searchCount": "{count, plural, one {# kort matchar} other {# kort matchar}}",
+      "searchNone": "Inga kort matchar",
       "readOnly": "Skrivskyddad: korten kan inte flyttas."
     },
     "comments": {

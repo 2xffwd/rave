@@ -134,8 +134,10 @@ function TaskSearch({ value, onChange, label, hint, testId }: { value: string; o
   const ref = useRef<HTMLInputElement>(null);
   const name = label ?? t("search");
   return (
-    <div className="relative border-b border-border p-2" data-testid={testId}>
-      <Search className="pointer-events-none absolute left-4.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+    <div className="border-b border-border p-2" data-testid={testId}>
+      {/* The icons centre on the field itself (the row around it can be taller on a phone). */}
+      <div className="relative">
+      <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
       <input
         ref={ref}
         type="text"
@@ -164,11 +166,12 @@ function TaskSearch({ value, onChange, label, hint, testId }: { value: string; o
           }}
           aria-label={ts("clear")}
           title={ts("clear")}
-          className="touch-expand absolute right-4.5 top-1/2 flex size-4 -translate-y-1/2 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground"
+          className="touch-expand absolute right-2.5 top-1/2 flex size-4 -translate-y-1/2 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground"
         >
           <X className="size-3.5" />
         </button>
       )}
+      </div>
     </div>
   );
 }

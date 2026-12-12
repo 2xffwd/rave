@@ -63,7 +63,7 @@ function freshBoard(over: Partial<Board> = {}): Board {
     ],
     cards: [
       card({ id: "a", title: "Draft the plan", notes: "- [x] scope\n- [ ] budget" }),
-      card({ id: "b", title: "Book a room" }),
+      card({ id: "b", title: "Book a room", comment_count: 3, last_comment_at: "2027-01-02T10:00:00Z" }),
       card({ id: "c", title: "Ship it", column: "doing" }),
       card({ id: "d", title: "Kick-off", column: "done", completed: true }),
       card({ id: "e", title: "Old idea", archived: true }),
@@ -147,6 +147,10 @@ describe("board view", () => {
     expect(titles(column(/^In progress, 1 card/))).toEqual(["Ship it"]);
     expect(titles(column(/^Done, 1 card/))).toEqual(["Kick-off"]);
     expect(within(cardEl("Draft the plan")).getByTestId("card-checklist").textContent).toBe("1/2");
+    // Comments are counted on the card; none, nothing shown.
+    expect(within(cardEl("Book a room")).getByTestId("card-comments").textContent).toBe("3");
+    expect(within(cardEl("Book a room")).getByTestId("card-comments").getAttribute("title")).toBe("3 comments");
+    expect(within(cardEl("Draft the plan")).queryByTestId("card-comments")).toBeNull();
     expect(screen.queryByText("Old idea")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Archived (1)" }));
     const archived = screen.getByTestId("archived-cards");
@@ -243,6 +247,66 @@ describe("board view", () => {
     expect(titles(column(/^In progress/))).toEqual(["Ship it"]);
     fireEvent.change(box, { target: { value: "" } });
     expect(titles(column(/^To do/))).toEqual(["Draft the plan", "Book a room"]);
+  });
+
+  it("on a phone lists the search's matches from every column, named, and clearing it shows the column again", async () => {
+    env.mobile = true;
+    const b = freshBoard();
+    b.cards = [
+      ...b.cards.map((c) => (c.id === "c" ? { ...c, title: "Plan the launch" } : c.id === "d" ? { ...c, title: "Plan review" } : c)),
+      card({ id: "f", title: "Old plan", column: "doing", archived: true }),
+    ];
+    setup(b);
+    await screen.findByTestId("task-board");
+    fireEvent.click(screen.getByRole("tab", { name: /In progress/ }));
+    const box = screen.getByLabelText("Search this board");
+    fireEvent.change(box, { target: { value: "plan" } });
+    const results = screen.getByTestId("board-search-results");
+    expect(screen.queryByRole("tablist")).toBeNull();
+    expect(screen.queryByTestId("board-column")).toBeNull();
+    expect(screen.getByTestId("board-search-count").textContent).toBe("3 cards match");
+    const cards = within(results).getAllByTestId("board-card");
+    expect(cards.map((c) => within(c).getByTestId("card-title").textContent)).toEqual(["Draft the plan", "Plan the launch", "Plan review"]);
+    expect(cards.map((c) => within(c).getByTestId("card-column").textContent)).toEqual(["To do", "In progress", "Done"]);
+    // No Move to… menu here.
+    expect(within(results).queryByRole("combobox")).toBeNull();
+    // One match: singular.
+    fireEvent.change(box, { target: { value: "launch" } });
+    expect(screen.getByTestId("board-search-count").textContent).toBe("1 card matches");
+    // Escape clears: the column chosen before is back.
+    fireEvent.keyDown(box, { key: "Escape" });
+    expect(screen.queryByTestId("board-search-results")).toBeNull();
+    expect(screen.getByRole("tab", { name: /In progress/ }).getAttribute("aria-selected")).toBe("true");
+    expect(titles(column(/^In progress/))).toEqual(["Plan the launch"]);
+    // And the × too.
+    fireEvent.change(box, { target: { value: "plan" } });
+    expect(screen.getByTestId("board-search-results")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+    expect(screen.getAllByTestId("board-column")).toHaveLength(1);
+    expect(screen.getByRole("tab", { name: /In progress/ }).getAttribute("aria-selected")).toBe("true");
+    // Tapping a result opens the card.
+    fireEvent.change(box, { target: { value: "review" } });
+    fireEvent.click(within(screen.getByTestId("board-search-results")).getAllByRole("button")[0]);
+    expect(useUiStore.getState()).toMatchObject({ taskId: "d" });
+  });
+
+  it("on a phone says so when no card matches the search", async () => {
+    env.mobile = true;
+    setup();
+    await screen.findByTestId("task-board");
+    fireEvent.change(screen.getByLabelText("Search this board"), { target: { value: "zebra" } });
+    expect(screen.getByTestId("board-search-count").textContent).toBe("No cards match");
+    expect(screen.queryAllByTestId("board-card")).toHaveLength(0);
+  });
+
+  it("on a wide screen the search keeps the columns, no result list", async () => {
+    setup();
+    await screen.findByTestId("task-board");
+    fireEvent.change(screen.getByLabelText("Search this board"), { target: { value: "plan" } });
+    expect(screen.queryByTestId("board-search-results")).toBeNull();
+    expect(screen.getAllByTestId("board-column")).toHaveLength(3);
+    expect(screen.queryByTestId("card-column")).toBeNull();
+    expect(titles(column(/^To do/))).toEqual(["Draft the plan"]);
   });
 
   it("adds a card with the form: a column's Add card chooses it, the card goes to its bottom; no quick-add field", async () => {

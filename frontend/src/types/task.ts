@@ -104,6 +104,10 @@ export interface Task {
   links?: TaskLink[];
   /** Blocked by a card that is not done. */
   blocked?: boolean;
+  /** Its comments (deleted ones not counted). */
+  comment_count?: number;
+  /** When the newest comment was written (RFC 3339, UTC); null: none. */
+  last_comment_at?: string | null;
 }
 
 export type TaskLinkType = "blocked_by" | "blocks" | "related";

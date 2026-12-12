@@ -10,3 +10,9 @@ UPDATE board_cards SET content_ts = updated_ts;
 UPDATE task_lists SET top_number = 0
 WHERE kind = 'matrix'
   AND top_number > 2 * (SELECT COUNT(*) FROM board_cards WHERE board_cards.list_id = task_lists.id) + 1000;
+
+-- The thread root a counted comment came under (V131's index), so the
+-- replies under a root Rave drops (more roots than a card keeps) leave the
+-- card's count with it (tasks::comments::prune_roots). NULL: read with the
+-- card's comments, under a root it kept.
+ALTER TABLE board_comment_index ADD COLUMN root_event TEXT;

@@ -4178,6 +4178,10 @@
       "moved": "{title} movida a {column}",
       "keyboardHint": "Pulsa [ o ] para mover la tarjeta a la columna anterior o siguiente, Alt+Arriba o Alt+Abajo para moverla dentro de su columna.",
       "checklist": "{done} de {total} hechas",
+      "commentCount": "{count, plural, one {# comentario} other {# comentarios}}",
+      "searchResults": "Resultados de la búsqueda",
+      "searchCount": "{count, plural, one {# tarjeta coincide} other {# tarjetas coinciden}}",
+      "searchNone": "Ninguna tarjeta coincide",
       "readOnly": "Solo lectura: las tarjetas no se pueden mover."
     },
     "comments": {

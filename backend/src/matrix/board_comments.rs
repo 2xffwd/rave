@@ -13,6 +13,9 @@
 //!   SDK), every root of the card together, oldest first.
 //! - **History**: the card's content and place events, read back one by one
 //!   through `unsigned.replaces_state`.
+//! - **Counts**: a comment seen live ([`index_live`]) or read goes into
+//!   `board_comment_index` (event, card, time), a redaction takes it out;
+//!   task lists count from there, never from the homeserver.
 //! - **Live** ([`on_card_event`], [`on_message`], from the board worker):
 //!   root notices are noted, a comment makes the browser read the card's
 //!   comments again, and the user is notified (in Rave and by push) of a
@@ -154,10 +157,12 @@ pub async fn send_comment(room: &Room, root: &str, c: NewComment) -> Result<Stri
     Ok(sent.response.event_id.to_string())
 }
 
-/// The events of one thread (newest first), at most `max`.
-async fn thread_events(room: &Room, root: &str, max: usize) -> Vec<Value> {
-    let Ok(root) = event_id(root) else { return Vec::new() };
+/// The events of one thread (newest first), at most `max`; `false`: the
+/// read failed part way.
+async fn thread_events(room: &Room, root: &str, max: usize) -> (Vec<Value>, bool) {
+    let Ok(root) = event_id(root) else { return (Vec::new(), false) };
     let mut out = Vec::new();
+    let mut whole = true;
     let mut from: Option<String> = None;
     loop {
         let opts = RelationsOptions {
@@ -171,6 +176,7 @@ async fn thread_events(room: &Room, root: &str, max: usize) -> Vec<Value> {
             Ok(p) => p,
             Err(e) => {
                 tracing::debug!(error = %e, "Boards: a card's comments not read");
+                whole = false;
                 break;
             }
         };
@@ -185,16 +191,20 @@ async fn thread_events(room: &Room, root: &str, max: usize) -> Vec<Value> {
         }
     }
     out.truncate(max);
-    out
+    (out, whole)
 }
 
 /// A card's comments (every root's thread), oldest first, in the shape of
-/// the chat's timeline messages plus `mentions`, `via` and `root`.
-pub async fn read_comments(c: &UserClient, room: &Room, roots: &[String]) -> Vec<Value> {
+/// the chat's timeline messages plus `mentions`, `via` and `root`; `false`:
+/// a thread could not be read whole.
+pub async fn read_comments(c: &UserClient, room: &Room, roots: &[String]) -> (Vec<Value>, bool) {
     let own = c.client.user_id().map(|u| u.to_string()).unwrap_or_default();
     let mut events = Vec::new();
+    let mut whole = true;
     for r in roots {
-        for v in thread_events(room, r, MAX_COMMENTS).await {
+        let (got, ok) = thread_events(room, r, MAX_COMMENTS).await;
+        whole &= ok;
+        for v in got {
             events.push((r.clone(), v));
         }
     }
@@ -214,7 +224,7 @@ pub async fn read_comments(c: &UserClient, room: &Room, roots: &[String]) -> Vec
         let (name, avatar) = names.get(&sender).cloned().unwrap_or_default();
         out.push(comment_json(c, &v, &root, &sender, name, avatar, sender == own));
     }
-    out
+    (out, whole)
 }
 
 fn comment_json(c: &UserClient, v: &Value, root: &str, sender: &str, name: String, avatar: Option<String>, own: bool) -> Value {
@@ -404,6 +414,21 @@ pub async fn on_card_event(l: &Live<'_>, v: &Value, held: Option<(String, Vec<St
     notify(l, event, &task, &after.title, Reason::Assigned, sender, None).await;
 }
 
+/// A comment in a board room (also one not decrypted yet: its thread
+/// relation is in the clear) goes into the card's count.
+pub async fn index_live(l: &Live<'_>, v: &Value) {
+    let (Some(event), Some(root), Some(ts)) = (v["event_id"].as_str(), comments::thread_of(&v["content"]), v["origin_server_ts"].as_i64()) else { return };
+    let (list, event) = (l.list, event.to_string());
+    let r = db::pool::with_user_db(l.pool, l.user, move |conn| match comments::card_of_root(conn, list, &root)? {
+        Some(card) => comments::index_reply(conn, list, &card, Some(&root), &event, ts),
+        None => Ok(()),
+    })
+    .await;
+    if let Err(e) = r {
+        tracing::debug!(error = %e, "Boards: a comment not counted");
+    }
+}
+
 /// A message in a board room: a root notice is noted, a comment makes the
 /// browser read the card's comments again and may notify the user.
 pub async fn on_message(l: &Live<'_>, v: &Value, own: bool) {
@@ -420,6 +445,7 @@ pub async fn on_message(l: &Live<'_>, v: &Value, own: bool) {
         return;
     }
     let Some(root) = comments::thread_of(content) else { return };
+    index_live(l, v).await;
     let (list, root2) = (l.list, root.clone());
     let found = db::pool::with_user_db(l.pool, l.user, move |conn| {
         let Some(card) = comments::card_of_root(conn, list, &root2)? else { return Ok(None) };

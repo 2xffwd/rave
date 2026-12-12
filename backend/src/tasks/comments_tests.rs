@@ -175,6 +175,19 @@ fn root_notices_from_others_are_checked_and_capped() {
     let rows: i64 = conn.query_row("SELECT COUNT(*) FROM board_threads WHERE list_id = ?1", [list], |r| r.get(0)).unwrap();
     assert_eq!(rows, MAX_EXTRA_ROOTS as i64, "pruned");
     assert_eq!(card_of_root(&conn, list, "$spam3").unwrap(), None, "its comments go nowhere");
+
+    // Roots noted before the cap (an older Rave), with replies counted under
+    // them: dropped at the next root noted, and their replies with them.
+    for (i, r) in ["$old1", "$old2"].iter().enumerate() {
+        conn.execute("INSERT INTO board_threads (list_id, root_event, card_id) VALUES (?1, ?2, ?3)", rusqlite::params![list, r, CARD]).unwrap();
+        index_reply(&conn, list, CARD, Some(r), &format!("$spam-reply{i}"), 5).unwrap();
+    }
+    index_reply(&conn, list, CARD, Some("$r3"), "$reply", 6).unwrap();
+    let task = card_people(&conn, list, CARD).unwrap().unwrap().task_id;
+    assert_eq!(crate::tasks::store::task(&conn, &task).unwrap().unwrap().comment_count, 3);
+    assert!(!accept_root(&conn, list, "$late", CARD, 10, false).unwrap());
+    assert_eq!(roots(&conn, list, CARD).unwrap(), ["$named", "$r3", "$r4"]);
+    assert_eq!(crate::tasks::store::task(&conn, &task).unwrap().unwrap().comment_count, 1, "only the kept root's reply counts");
 }
 
 #[test]
@@ -216,6 +229,7 @@ fn a_detached_list_merged_into_an_earlier_one_keeps_comments_and_numbers_apart()
     // The copy not kept gave its comment to the task kept; the others keep theirs.
     assert_eq!(local_comments(&conn, "kept").unwrap().iter().map(|c| c.body.as_str()).collect::<Vec<_>>(), ["On the copy"]);
     assert_eq!(local_comments(&conn, "other").unwrap().len(), 1);
+    assert_eq!(crate::tasks::store::task(&conn, "kept").unwrap().unwrap().comment_count, 1);
     // No number twice: the one taken already gets a new one.
     let mut st = conn.prepare("SELECT id, number FROM tasks WHERE list_id = ?1 ORDER BY id").unwrap();
     let nums: Vec<(String, Option<i64>)> = st.query_map([into], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().map(Result::unwrap).collect();
@@ -240,4 +254,64 @@ async fn comments_go_along_when_a_task_moves_to_another_list() {
     let id = moved.id.clone();
     let got = crate::db::pool::with_user_db(&pool, USER, move |c| local_comments(c, &id)).await.unwrap();
     assert_eq!(got.iter().map(|c| c.body.as_str()).collect::<Vec<_>>(), ["Buy brushes first"]);
+    assert_eq!(moved.comment_count, 1, "counted under the new id");
+}
+
+fn counts(conn: &Connection, id: &str) -> (i64, Option<String>) {
+    let t = crate::tasks::store::task(conn, id).unwrap().unwrap();
+    (t.comment_count, t.last_comment_at)
+}
+
+#[test]
+fn a_local_tasks_comments_are_counted_with_the_newest_time() {
+    let conn = open_test_db();
+    let task = local_task(&conn);
+    assert_eq!(counts(&conn, &task), (0, None));
+    let a = add_local(&conn, &task, "First", None).unwrap().unwrap();
+    add_local(&conn, &task, "Second", None).unwrap().unwrap();
+    conn.execute("UPDATE task_comments SET created_at = 1700000000000 WHERE id = ?1", [&a.id]).unwrap();
+    conn.execute("UPDATE task_comments SET created_at = 1700000060000 WHERE id != ?1", [&a.id]).unwrap();
+    assert_eq!(counts(&conn, &task), (2, Some("2023-11-14T22:14:20Z".to_string())));
+    // The listing counts the same, per task.
+    conn.execute("INSERT INTO tasks (id, list_id, uid, raw, title) SELECT 't2', list_id, 'u2', '', 'Sand' FROM tasks WHERE id = 't1'", []).unwrap();
+    let all = crate::tasks::store::tasks(&conn, &crate::tasks::store::Filter::default()).unwrap();
+    let by: Vec<(&str, i64)> = all.iter().map(|t| (t.title.as_str(), t.comment_count)).collect();
+    assert!(by.contains(&("Paint", 2)) && by.contains(&("Sand", 0)), "{by:?}");
+    // A deleted comment no longer counts.
+    delete_local(&conn, &task, &a.id).unwrap();
+    assert_eq!(counts(&conn, &task), (1, Some("2023-11-14T22:14:20Z".to_string())));
+}
+
+#[test]
+fn a_cards_comments_are_counted_from_what_the_room_brought() {
+    let conn = open_test_db();
+    let list = board(&conn, 0);
+    apply_live(&conn, list, &card_event("$c1", None, json!({"title": "Plan", "thread": "$root"}))).unwrap();
+    let task = card_people(&conn, list, CARD).unwrap().unwrap().task_id;
+    assert_eq!(counts(&conn, &task), (0, None));
+    // Live: two comments (one twice, as the sync can bring it again).
+    index_comment(&conn, list, CARD, "$m1", 1_700_000_000_000).unwrap();
+    index_comment(&conn, list, CARD, "$m2", 1_700_000_120_000).unwrap();
+    index_comment(&conn, list, CARD, "$m2", 1_700_000_120_000).unwrap();
+    assert_eq!(counts(&conn, &task), (2, Some("2023-11-14T22:15:20Z".to_string())));
+    // A redaction takes one out.
+    assert!(unindex_comment(&conn, list, "$m2").unwrap());
+    assert!(!unindex_comment(&conn, list, "$m2").unwrap());
+    assert_eq!(counts(&conn, &task), (1, Some("2023-11-14T22:13:20Z".to_string())));
+    // Reading the thread replaces what was noted; deleted comments do not count.
+    let read = vec![
+        json!({"event_id": "$m1", "ts": 1_700_000_000_000_i64, "kind": "message"}),
+        json!({"event_id": "$m3", "ts": 1_700_000_300_000_i64, "kind": "utd"}),
+        json!({"event_id": "$m4", "ts": 1_700_000_400_000_i64, "kind": "redacted"}),
+    ];
+    let seen = counted(&read);
+    assert_eq!(seen, vec![("$m1".to_string(), 1_700_000_000_000), ("$m3".to_string(), 1_700_000_300_000)]);
+    reindex_card(&conn, list, CARD, &seen).unwrap();
+    assert_eq!(counts(&conn, &task), (2, Some("2023-11-14T22:18:20Z".to_string())));
+    reindex_card(&conn, list, CARD, &[]).unwrap();
+    assert_eq!(counts(&conn, &task), (0, None));
+    // They go with the board.
+    index_comment(&conn, list, CARD, "$m5", 1).unwrap();
+    conn.execute("DELETE FROM task_lists WHERE id = ?1", [list]).unwrap();
+    assert_eq!(conn.query_row("SELECT COUNT(*) FROM board_comment_index", [], |r| r.get::<_, i64>(0)).unwrap(), 0);
 }
