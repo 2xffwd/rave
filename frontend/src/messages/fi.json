@@ -4564,5 +4564,12 @@
     "viewProfile": "Näytä profiili",
     "viewProfileOf": "Näytä käyttäjän {name} profiili",
     "mentionPerson": "Mainitse {name}"
+  },
+  "mboxExport": {
+    "exportConversation": "Vie keskustelu (mbox)",
+    "exportSelected": "Vie mbox-tiedostona",
+    "exportFolder": "Vie kansio (mbox)",
+    "started": "{count, plural, one {Viedään # viesti tiedostoon {file}} other {Viedään # viestiä tiedostoon {file}}}",
+    "failed": "Vienti epäonnistui: {error}"
   }
 }

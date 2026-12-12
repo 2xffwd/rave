@@ -10,6 +10,7 @@ pub mod inline_image;
 pub mod unsubscribe;
 pub mod office_preview;
 pub mod raw;
+pub mod mbox;
 use types::*;
 
 use crate::auth::session::SessionState;
@@ -692,6 +693,21 @@ fn thread_message(cipher: &crate::folder_cipher::FolderCipher, m: db::messages::
     }
 }
 
+/// The conversation of a cached message across folders, oldest first; `None`
+/// when the message is not in the cache.
+pub(crate) fn thread_members(conn: &rusqlite::Connection, folder: &str, uid: u32) -> Result<Option<Vec<db::messages::CachedMessage>>, String> {
+    let Some(msg) = db::messages::get_single_message(conn, folder, uid)? else {
+        return Ok(None);
+    };
+    let thread = match msg.message_id.as_deref().filter(|id| !id.is_empty()) {
+        Some(id) => db::messages::get_full_thread(conn, id, msg.references_header.as_deref())?,
+        None => vec![],
+    };
+    // The message itself is always a member (a thread lookup by
+    // Message-ID that misses it would leave it out).
+    Ok(Some(if thread.iter().any(|m| m.uid == msg.uid && m.folder == msg.folder) { thread } else { vec![msg] }))
+}
+
 /// `GET /api/messages/{folder}/{uid}/thread`: the message's conversation
 /// across folders, oldest first, as the reading pane's `thread` lists it, from
 /// the cache only. For the message list's expanded conversations: unlike
@@ -707,18 +723,7 @@ pub async fn get_thread(
     let folder = cipher.decrypt(&folder_id)?;
     let members = {
         let folder = folder.clone();
-        db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
-            let Some(msg) = db::messages::get_single_message(conn, &folder, uid)? else {
-                return Ok(None);
-            };
-            let thread = match msg.message_id.as_deref().filter(|id| !id.is_empty()) {
-                Some(id) => db::messages::get_full_thread(conn, id, msg.references_header.as_deref())?,
-                None => vec![],
-            };
-            // The message itself is always a member (a thread lookup by
-            // Message-ID that misses it would leave it out).
-            Ok(Some(if thread.iter().any(|m| m.uid == msg.uid && m.folder == msg.folder) { thread } else { vec![msg] }))
-        })
+        db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| thread_members(conn, &folder, uid))
         .await
         .map_err(AppError::InternalError)?
     };

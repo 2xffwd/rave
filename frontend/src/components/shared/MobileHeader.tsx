@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { ChevronLeft, Menu, Reply, MoreHorizontal, Trash2, Archive, Forward, Type, FileCode, Search, AlarmClock, AlarmClockOff, Printer, ListTodo, Download, Paperclip } from "lucide-react";
+import { ChevronLeft, Menu, Reply, MoreHorizontal, Trash2, Archive, Forward, Type, FileCode, Search, AlarmClock, AlarmClockOff, Printer, ListTodo, Download, Paperclip, FileArchive } from "lucide-react";
 import { SnoozePicker, useSnoozeWithUndo, useUnsnoozeNow } from "@/components/mail/SnoozeMenu";
 import { useSnoozedFolder } from "@/hooks/useSnooze";
 import { SearchBar } from "@/components/mail/SearchBar";
@@ -16,6 +16,8 @@ import { useReplyToOpenMessage } from "@/hooks/useReplyToOpenMessage";
 import { useSwipeActions } from "@/hooks/useSwipeActions";
 import { usePrintMessage } from "@/hooks/usePrintMessage";
 import { useDownloadEml } from "@/hooks/useDownloadEml";
+import { useExportMbox } from "@/hooks/useExportMbox";
+import { DemoLockedMenuItem, useDemo } from "@/components/shared/DemoLocked";
 import { useForwardAsAttachment, useForwardAttachments } from "@/hooks/useForwardAsAttachment";
 import { formatFolderName } from "@/components/mail/FolderTree";
 import { useListScope, useListTitle } from "@/hooks/useFolderSources";
@@ -95,6 +97,8 @@ function ReadingHeader() {
   const ta = useTranslations("reader.actions");
   const tv = useTranslations("reader.view");
   const tc = useTranslations("common");
+  const tx = useTranslations("mboxExport");
+  const demo = useDemo();
   const { goBack } = useMobileNav();
   const activeFolder = useUiStore((s) => s.activeFolder);
   const selectedMessageUid = useUiStore((s) => s.selectedMessageUid);
@@ -124,6 +128,7 @@ function ReadingHeader() {
   const unsnoozeNow = useUnsnoozeNow();
   const printMessage = usePrintMessage();
   const downloadEml = useDownloadEml();
+  const exportMbox = useExportMbox();
   const forwardAsAttachment = useForwardAsAttachment();
   const forwardAttachments = useForwardAttachments();
 
@@ -347,6 +352,24 @@ function ReadingHeader() {
               <Download className="size-3.5" />
               {ta("downloadEml")}
             </button>
+            {demo ? (
+              <DemoLockedMenuItem reason="lockedJobs" icon={<FileArchive className="size-3.5" />}>
+                {tx("exportConversation")}
+              </DemoLockedMenuItem>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  if (data) void exportMbox({ kind: "thread", folder: data.folder_id, uid: data.uid });
+                }}
+                disabled={!data}
+                className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm transition-colors hover:bg-accent active:bg-accent/70 disabled:pointer-events-none disabled:opacity-40"
+              >
+                <FileArchive className="size-3.5" />
+                {tx("exportConversation")}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {

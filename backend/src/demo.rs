@@ -10,7 +10,7 @@
 //!   else that is not a GET (uploads, imports, key and push registration,
 //!   every route added later) is refused with 403 `DEMO_MODE`. Reads are open
 //!   except those in [`READS_REFUSED`] (other visitors' sessions and devices,
-//!   lookups on other servers). It also caps request bodies, limits sends,
+//!   lookups on other servers, exports as mbox). It also caps request bodies, limits sends,
 //!   new drafts, searches and other changes per client address, and lets the
 //!   pages be framed by `DEMO_FRAME_ANCESTORS`.
 //!   Changes are counted per client and over all clients together; text
@@ -225,6 +225,8 @@ const READS_REFUSED: &[&str] = &[
     // Matrix account (device-code status, the OAuth callback).
     "chat/bridges",
     "chat/connect",
+    // Export as mbox: a whole folder pulled through the shared server.
+    "export",
 ];
 
 /// Longest text value in a change (JSON string), in bytes, except
@@ -1048,6 +1050,9 @@ mod tests {
         assert!(!read_refused(&seg("folders")));
         // A message's source is mail the visitor can already read.
         assert!(!read_refused(&seg("messages/abc/42/raw")));
+        // Export as mbox (many messages at once): refused, preparing and downloading.
+        assert_eq!(write_class(&Method::POST, &seg("export/mbox")), None);
+        assert!(read_refused(&seg("export/mbox/abc")));
         // Tasks of Rave's own work in the demo; CalDAV and Google task lists do not.
         assert_eq!(write_class(&Method::POST, &seg("tasks")), Some(Class::Write));
         assert_eq!(write_class(&Method::PATCH, &seg("tasks/abc")), Some(Class::Write));
