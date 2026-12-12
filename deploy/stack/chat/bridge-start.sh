@@ -130,8 +130,13 @@ fi
 export WA_TEMPLATE="{{or $WA_NAME \"Unknown user\"}}"
 export SIGNAL_TEMPLATE="{{or $SIGNAL_NAME \"Unknown user\"}}"
 case $BRIDGE in
+  # WhatsApp shows the bridge as a linked device. As Chrome on Windows it
+  # looks like an ordinary WhatsApp Web session, not an unknown client
+  # (users report fewer account suspensions that way); it takes effect at
+  # the next linking.
   whatsapp) yq -I4 e -i '
-    .network.os_name = "Rave" |
+    .network.os_name = "Windows" |
+    .network.browser_name = "chrome" |
     .network.displayname_template = strenv(WA_TEMPLATE) |
     .network.history_sync.max_initial_conversations = 100 |
     .network.history_sync.request_full_sync = false

@@ -364,7 +364,7 @@ network:
 
 | Network | How you sign in |
 |---|---|
-| WhatsApp | Scan a QR code with WhatsApp on your phone (Linked devices), or enter your phone number and type the pairing code Rave shows into the phone. |
+| WhatsApp | Scan a QR code with WhatsApp on your phone (Linked devices), or enter your phone number and type the pairing code Rave shows into the phone. The phone lists Rave as Chrome on Windows, like an ordinary WhatsApp Web session. |
 | Signal | Scan a QR code with Signal on your phone (Linked devices). |
 | Telegram | Your phone number, then the code Telegram sends. Telegram's QR sign-in is not offered: it fails for accounts kept in another Telegram data centre than the bridge's first. |
 | Google Messages | Your Google account's sign-in, copied from a private browser window on a computer (below), then tap the matching emoji in Messages on your phone. Google has removed the QR scanner from Device pairing in most versions of Messages; if yours still has it, the QR code works too. |
