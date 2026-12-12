@@ -1502,11 +1502,20 @@ pub fn update_card(conn: &Connection, task_id: &str, patch: &Patch) -> Result<Re
     if !t.can_write {
         return Ok(Err(TaskError::ReadOnly));
     }
-    let c = content_patch(patch);
+    let mut c = content_patch(patch);
     let tx = write_tx(conn)?;
     let b = layout(&tx, t.list_id)?;
     let before = visible_content(&tx, t.list_id, &t.card)?;
     let title = before.get("title").and_then(Value::as_str).unwrap_or("").to_string();
+    // Appended to the notes as the card has them now (in this transaction);
+    // only the notes go out, as for any notes change.
+    if let Some(add) = &patch.notes_append {
+        let notes = vtodo::append_notes(before.get("notes").and_then(Value::as_str).unwrap_or(""), add);
+        if notes.chars().count() > MAX_NOTES_CHARS {
+            return Ok(Err(TaskError::Invalid(format!("The notes would be over the {MAX_NOTES_CHARS} characters a shared board's card holds"))));
+        }
+        c.insert("notes".into(), Value::String(notes));
+    }
     if !c.is_empty() {
         let after = apply_patch(&before, &c);
         if !matches!(read_card(&Value::Object(after.clone())), CardRead::Card(_)) {

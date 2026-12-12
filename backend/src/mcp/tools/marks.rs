@@ -148,7 +148,8 @@ pub(super) async fn set_milestones(ctx: &ToolCtx, list_id: i64, milestones: Vec<
 /// *Archive done as release…* (the web's own route, so on a shared board
 /// only managers, and its cards change in its room): every card in the
 /// board's Done column gets the milestone (an id or name; a new name makes
-/// one) and is archived, and the milestone is marked released on `date`
+/// one) and is archived (only cards with this milestone or none; others
+/// stay in Done), and the milestone is marked released on `date`
 /// (default: the one it has, else today). Returns how many cards were
 /// archived and the milestone.
 pub(super) async fn release(ctx: &ToolCtx, list_id: i64, milestone: &str, date: Option<String>) -> Result<Value, ToolError> {

@@ -488,9 +488,6 @@ export function BoardView({
     resolve: (n) => loaded?.cards.find((c) => c.number === n),
     open: (task) => onOpen(task.id),
   };
-  // Every card in Done goes, also those a filter hides.
-  const doneId = board.columns.find((c) => c.role === "done")?.id;
-  const doneCount = loaded?.cards.filter((c) => !c.archived && c.column === doneId).length ?? 0;
   const current = board.columns.find((c) => c.id === shownColumn) ?? board.columns[0];
   const columns = isMobile ? [current] : board.columns;
   // A phone searching: every match in one list, columns in order (one column shown would hide the others' matches).
@@ -675,7 +672,7 @@ export function BoardView({
       </div>
       {editing && loaded && <BoardColumnsDialog board={loaded} list={list} onClose={() => setEditing(false)} />}
       {editingMarks && loaded && <BoardMarksDialog board={loaded} list={list} onClose={() => setEditingMarks(false)} />}
-      {releasing && loaded && <ReleaseDialog board={loaded} count={doneCount} onClose={() => setReleasing(false)} />}
+      {releasing && loaded && <ReleaseDialog board={loaded} onClose={() => setReleasing(false)} />}
     </div>
   );
 }

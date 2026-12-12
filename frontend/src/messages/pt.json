@@ -4434,6 +4434,7 @@
       "release": "Arquivar feitas como versão…",
       "releaseTitle": "Arquivar feitas como versão",
       "releaseHint": "{count, plural, one {O cartão em Feito recebe} other {Os # cartões em Feito recebem}} o marco e {count, plural, one {é arquivado} other {são arquivados}}. O marco fica marcado como lançado.",
+      "releaseOthers": "{count, plural, one {# cartão com outro marco fica} other {# cartões com outro marco ficam}} em Feito.",
       "releaseName": "p. ex. 1.4",
       "releaseNew": "É criado um novo marco «{name}».",
       "releaseAgain": "{name} já foi lançado: os cartões são-lhe adicionados.",

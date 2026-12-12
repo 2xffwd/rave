@@ -4,7 +4,7 @@
 //! - `PUT  /api/tasks/lists/{id}/labels`      `labels: [{id?, name, color}]` (all of them, in order; no id: a new one);
 //!   returns the board
 //! - `PUT  /api/tasks/lists/{id}/milestones`  `milestones: [{id?, name, date?, state?: open|released}]`; returns the board
-//! - `POST /api/tasks/lists/{id}/release`     *Archive done as release…*: `milestone` (an id or name; a new name makes
+//! - `POST /api/tasks/lists/{id}/release`     *Archive done as release…* (the Done cards of this milestone or none): `milestone` (an id or name; a new name makes
 //!   one), `date?`; returns `{board, archived}`
 //!
 //! On a shared board only managers change these (403 otherwise). A task's

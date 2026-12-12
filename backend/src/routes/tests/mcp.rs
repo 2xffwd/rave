@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::auth::app_tokens as tokens;
+
 use crate::mcp::{McpLimits, McpState};
 use serde_json::{Value, json};
 
@@ -1549,6 +1550,28 @@ async fn an_agent_archives_the_done_cards_as_a_release() {
     let (_, text) = tool(&e, "list_tasks", json!({ "milestone": "0.15", "status": "all" })).await;
     assert_eq!(data_of(&text)["tasks"].as_array().unwrap().len(), 2);
 
+    // The next release takes the Done cards of its milestone or none; one
+    // planned for a later milestone stays in Done, its milestone kept (#72).
+    let (err, text) = tool(&e, "set_board_milestones", json!({ "list_id": list, "milestones": [{ "id": ms, "name": "0.15", "date": "2026-12-12", "released": true }, { "name": "0.16" }, { "name": "0.17" }] })).await;
+    assert!(!err, "{text}");
+    let mut later = Vec::new();
+    for (t, m) in [("For 0.16", Some("0.16")), ("For 0.17", Some("0.17")), ("Unplanned", None)] {
+        let (err, text) = tool(&e, "create_task", json!({ "title": t, "milestone": m })).await;
+        assert!(!err, "{text}");
+        let id = data_of(&text)["id"].as_str().unwrap().to_string();
+        assert!(!tool(&e, "complete_task", json!({ "task_id": id })).await.0);
+        later.push(id);
+    }
+    let (err, text) = tool(&e, "release_board", json!({ "list_id": list, "milestone": "0.16" })).await;
+    assert!(!err, "{text}");
+    assert_eq!(data_of(&text)["archived"], 2, "{text}");
+    for id in [&later[0], &later[2]] {
+        let row = listed(&e, id).await;
+        assert_eq!((row["archived"].clone(), row["milestone"].clone()), (json!(true), json!("0.16")), "{row}");
+    }
+    let stays = listed(&e, &later[1]).await;
+    assert!(stays.get("archived").is_none() && stays["milestone"] == "0.17" && stays["completed"] == true, "{stays}");
+
     // The milestone by id again, nothing left in Done: none archived, the date kept.
     let (err, text) = tool(&e, "release_board", json!({ "list_id": list, "milestone": ms })).await;
     assert!(!err, "{text}");
@@ -1578,32 +1601,180 @@ async fn only_a_shared_boards_managers_release() {
             content,
             replaces: None,
         };
+        let mut board = shared::initial_board("Board", None);
+        board["milestones"] = json!([{ "id": "m14", "name": "0.14", "state": "open" }]);
         let events = [
-            ev(shared::BOARD_EVENT, "", 1, shared::initial_board("Board", None)),
+            ev(shared::BOARD_EVENT, "", 1, board),
             ev(shared::CARD_EVENT, "aaaaaaaaaaaaaaaa", 2, json!({ "title": "Fix login" })),
             ev(shared::PLACE_EVENT, "aaaaaaaaaaaaaaaa", 3, json!({ "column": "done" })),
+            ev(shared::CARD_EVENT, "bbbbbbbbbbbbbbbb", 4, json!({ "title": "Planned", "milestone": "m14" })),
+            ev(shared::PLACE_EVENT, "bbbbbbbbbbbbbbbb", 5, json!({ "column": "done" })),
         ];
-        shared::apply_full(&conn, list, &events, 5).unwrap();
+        shared::apply_full(&conn, list, &events, 7).unwrap();
         list
     };
     let (err, text) = tool(&e, "release_board", json!({ "list_id": list, "milestone": "0.15" })).await;
     assert!(err && text.contains("read-only"), "{text}");
     let (_, text) = tool(&e, "list_tasks", json!({ "list_id": list, "status": "all" })).await;
     let d = data_of(&text);
-    assert!(d["lists"].as_array().unwrap().iter().all(|l| l.get("milestones").is_none()), "no milestone made: {text}");
-    assert!(d["tasks"][0].get("archived").is_none(), "nothing archived: {text}");
+    let board = d["lists"].as_array().unwrap().iter().find(|l| l["id"] == list).unwrap();
+    assert_eq!(board["milestones"].as_array().unwrap().len(), 1, "no milestone made: {text}");
+    assert!(d["tasks"].as_array().unwrap().iter().all(|t| t.get("archived").is_none()), "nothing archived: {text}");
     // A manager can: the card and the milestone change in the room.
     let manager = shared::Levels { me: shared::MANAGER, ..Default::default() };
     shared::set_levels(&e.db(), list, &manager, None).unwrap();
     let (err, text) = tool(&e, "release_board", json!({ "list_id": list, "milestone": "0.15" })).await;
     assert!(!err, "{text}");
     assert_eq!((data_of(&text)["archived"].clone(), data_of(&text)["milestone"]["name"].clone()), (json!(1), json!("0.15")), "{text}");
-    let card = d["tasks"][0]["id"].as_str().unwrap().to_string();
+    let id_of = |title: &str| d["tasks"].as_array().unwrap().iter().find(|t| t["title"] == title).unwrap()["id"].as_str().unwrap().to_string();
+    let card = id_of("Fix login");
     assert_eq!(listed(&e, &card).await["archived"], true);
+    let planned = listed(&e, &id_of("Planned")).await;
+    assert!(planned.get("archived").is_none() && planned["milestone"] == "0.14" && planned["column"] == "done", "another milestone's card stays: {planned}");
     // update_task brings a shared card back the board's way (a place change for the room).
     let (err, text) = tool(&e, "update_task", json!({ "task_id": card, "archived": false })).await;
     assert!(!err, "{text}");
     assert!(listed(&e, &card).await.get("archived").is_none());
+}
+
+/// list_tasks' page and update_tasks' most changes (crate::mcp::tools).
+const MAX_TASKS: usize = 200;
+const MAX_TASK_CHANGES: usize = 50;
+
+#[tokio::test]
+async fn update_task_appends_to_the_notes() {
+    let e = env(Setup { scopes: "tasks.read tasks.write", ..Setup::default() }).await;
+    let (_, text) = tool(&e, "create_task", json!({ "title": "Call the venue", "notes": "Ask about parking" })).await;
+    let id = data_of(&text)["id"].as_str().unwrap().to_string();
+    let (err, text) = tool(&e, "update_task", json!({ "task_id": id, "notes_append": "2026-12-12: no answer", "priority": 1 })).await;
+    assert!(!err, "{text}");
+    assert_eq!((data_of(&text)["notes"].as_str(), data_of(&text)["priority"].as_i64()), (Some("Ask about parking\n\n2026-12-12: no answer"), Some(1)));
+    // Not with notes; nothing changed then.
+    let (err, text) = tool(&e, "update_task", json!({ "task_id": id, "notes": "x", "notes_append": "y" })).await;
+    assert!(err && text.contains("notes_append"), "{text}");
+    // Too long then: refused, not cut.
+    let (err, text) = tool(&e, "update_task", json!({ "task_id": id, "notes_append": "x".repeat(crate::tasks::vtodo::MAX_NOTES_CHARS - 10) })).await;
+    assert!(err && text.contains("too long"), "{text}");
+    assert_eq!(listed(&e, &id).await["notes"], "Ask about parking\n\n2026-12-12: no answer");
+}
+
+#[tokio::test]
+async fn notes_appended_on_a_shared_card_go_out_as_a_notes_change() {
+    use crate::tasks::shared;
+    let e = env(Setup { scopes: "tasks.read tasks.write", ..Setup::default() }).await;
+    let list = {
+        let conn = e.db();
+        let list = shared::create_list(&conn, "main", "!board:example.com", "@me:example.com", "Board").unwrap().unwrap();
+        shared::set_levels(&conn, list, &shared::Levels::default(), Some(2)).unwrap();
+        let ev = |kind: &str, key: &str, n: u32, content: Value| shared::StateEvent {
+            kind: kind.into(),
+            state_key: key.into(),
+            event_id: format!("$e{n}"),
+            sender: "@other:example.com".into(),
+            ts: 1,
+            content,
+            replaces: None,
+        };
+        let events = [
+            ev(shared::BOARD_EVENT, "", 1, shared::initial_board("Board", None)),
+            ev(shared::CARD_EVENT, "aaaaaaaaaaaaaaaa", 2, json!({ "title": "Fix login", "notes": "Seen on Android" })),
+            ev(shared::CARD_EVENT, "bbbbbbbbbbbbbbbb", 3, json!({ "title": "Long one", "notes": "x".repeat(shared::MAX_NOTES_CHARS - 5) })),
+        ];
+        shared::apply_full(&conn, list, &events, 4).unwrap();
+        list
+    };
+    let (_, text) = tool(&e, "list_tasks", json!({ "list_id": list })).await;
+    let id_of = |title: &str| data_of(&text)["tasks"].as_array().unwrap().iter().find(|t| t["title"] == title).unwrap()["id"].as_str().unwrap().to_string();
+    let (err, out) = tool(&e, "update_task", json!({ "task_id": id_of("Fix login"), "notes_append": "Also on iOS" })).await;
+    assert!(!err, "{out}");
+    assert_eq!(data_of(&out)["notes"], "Seen on Android\n\nAlso on iOS");
+    let patch: String = e.db().query_row("SELECT patch_json FROM board_outbox WHERE kind = 'content' ORDER BY rowid DESC LIMIT 1", [], |r| r.get(0)).unwrap();
+    let patch: Value = serde_json::from_str(&patch).unwrap();
+    assert_eq!(patch["notes"], "Seen on Android\n\nAlso on iOS");
+    assert!(patch.get("title").is_none(), "only what changed goes out: {patch}");
+    // Over a shared card's 8000 characters: refused, nothing queued.
+    let queued: i64 = e.db().query_row("SELECT COUNT(*) FROM board_outbox WHERE kind = 'content'", [], |r| r.get(0)).unwrap();
+    let (err, out) = tool(&e, "update_task", json!({ "task_id": id_of("Long one"), "notes_append": "more text" })).await;
+    assert!(err && out.contains("8000"), "{out}");
+    assert_eq!(e.db().query_row("SELECT COUNT(*) FROM board_outbox WHERE kind = 'content'", [], |r| r.get::<_, i64>(0)).unwrap(), queued);
+}
+
+#[tokio::test]
+async fn update_tasks_makes_each_change_in_one_call() {
+    let e = env(Setup { scopes: "tasks.read tasks.write", limits: McpLimits { calls_per_minute: 8, ..Default::default() }, ..Setup::default() }).await;
+    let mut ids = Vec::new();
+    for t in ["Alpha", "Beta", "Gamma"] {
+        let (_, text) = tool(&e, "create_task", json!({ "title": t })).await;
+        ids.push(data_of(&text)["id"].as_str().unwrap().to_string());
+    }
+    let changes = json!([
+        { "task_id": ids[0], "title": "Alpha 2", "notes_append": "Moved on" },
+        { "task_id": "no-such-task", "title": "x" },
+        { "task_id": ids[1], "completed": true },
+        { "title": "no task_id" },
+        { "task_id": ids[2], "column": "Nowhere" },
+    ]);
+    let (err, text) = tool(&e, "update_tasks", json!({ "changes": changes })).await;
+    assert!(!err, "{text}");
+    assert!(text.starts_with("2 of 5 changes made, 3 failed"), "{text}");
+    let d = data_of(&text);
+    let oks: Vec<bool> = d["results"].as_array().unwrap().iter().map(|r| r["ok"].as_bool().unwrap()).collect();
+    assert_eq!(oks, [true, false, true, false, false]);
+    assert_eq!(d["results"][0]["task"]["title"], "Alpha 2");
+    assert_eq!(d["results"][2]["task"]["completed"], true);
+    assert!(d["results"][1]["error"].as_str().is_some() && d["results"][4]["error"].as_str().is_some(), "{text}");
+    assert_eq!(listed(&e, &ids[0]).await["notes"], "Moved on");
+    assert_eq!(listed(&e, &ids[2]).await["title"], "Gamma", "a failed change changes nothing");
+    // One audit row for the call: how many it made.
+    let rows = audit_rows(&e);
+    let batch: Vec<_> = rows.iter().filter(|r| r.0 == "update_tasks").collect();
+    assert_eq!((batch.len(), batch[0].1.as_str(), batch[0].2), (1, "ok", Some(2)), "{rows:?}");
+    // Too many or none: refused as a whole.
+    let many: Vec<Value> = (0..=MAX_TASK_CHANGES).map(|_| json!({ "task_id": ids[0], "priority": 1 })).collect();
+    assert!(tool(&e, "update_tasks", json!({ "changes": many })).await.0);
+    // 3 creates, 2 batches (of 5 and 51 changes), 2 list_tasks = 7 calls of 8: one more, then limited.
+    assert!(!tool(&e, "list_tasks", json!({})).await.0);
+    let (err, text) = tool(&e, "update_tasks", json!({ "changes": [{ "task_id": ids[0], "priority": 2 }] })).await;
+    assert!(err && text.contains("Rate limit"), "{text}");
+}
+
+#[tokio::test]
+async fn list_tasks_pages_with_a_cursor_and_filters_archived_cards() {
+    let e = env(Setup { scopes: "tasks.read tasks.write", limits: McpLimits { calls_per_minute: 1000, ..Default::default() }, ..Setup::default() }).await;
+    let mut ids = Vec::new();
+    for i in 0..(MAX_TASKS + 5) {
+        let (err, text) = tool(&e, "create_task", json!({ "title": format!("Task {i}") })).await;
+        assert!(!err, "{text}");
+        ids.push(data_of(&text)["id"].as_str().unwrap().to_string());
+    }
+    let list = listed(&e, &ids[0]).await["list_id"].as_i64().unwrap();
+    let cols = json!([{ "name": "", "status": "NEEDS-ACTION" }, { "name": "", "status": "COMPLETED" }]);
+    assert!(!tool(&e, "set_board_columns", json!({ "list_id": list, "columns": cols })).await.0);
+    let (err, text) = tool(&e, "update_tasks", json!({ "changes": [{ "task_id": ids[3], "archived": true }, { "task_id": ids[MAX_TASKS + 2], "archived": true }] })).await;
+    assert!(!err && text.starts_with("All 2 changes made"), "{text}");
+
+    let (_, text) = tool(&e, "list_tasks", json!({})).await;
+    let d = data_of(&text);
+    assert_eq!((d["total"].as_u64(), d["tasks"].as_array().unwrap().len()), (Some(MAX_TASKS as u64 + 5), MAX_TASKS));
+    let numbers = |d: &Value| d["tasks"].as_array().unwrap().iter().map(|t| t["number"].as_i64().unwrap()).collect::<Vec<_>>();
+    assert_eq!(numbers(&d), (1..=MAX_TASKS as i64).collect::<Vec<_>>(), "by card number");
+    let cursor = d["next_cursor"].as_str().unwrap().to_string();
+    // A change between pages moves nothing across them.
+    assert!(!tool(&e, "complete_task", json!({ "task_id": ids[0] })).await.0);
+    let (_, text) = tool(&e, "list_tasks", json!({ "cursor": cursor })).await;
+    let d = data_of(&text);
+    assert_eq!(numbers(&d), (MAX_TASKS as i64 + 1..=MAX_TASKS as i64 + 5).collect::<Vec<_>>());
+    assert!(d["next_cursor"].is_null(), "the last page: {text}");
+    assert!(tool(&e, "list_tasks", json!({ "cursor": "not a cursor" })).await.0);
+
+    // Archived cards: only, or left out (with them by default, as before).
+    let (_, text) = tool(&e, "list_tasks", json!({ "archived": "only" })).await;
+    assert_eq!(numbers(&data_of(&text)), [4, MAX_TASKS as i64 + 3]);
+    let (_, text) = tool(&e, "list_tasks", json!({ "archived": "exclude", "status": "all" })).await;
+    let d = data_of(&text);
+    assert_eq!(d["total"].as_u64(), Some(MAX_TASKS as u64 + 3));
+    assert!(!numbers(&d).contains(&4) && d["next_cursor"].is_string());
+    assert!(tool(&e, "list_tasks", json!({ "archived": "maybe" })).await.0);
 }
 
 #[tokio::test]

@@ -4434,6 +4434,7 @@
       "release": "Arkivér færdige som udgivelse…",
       "releaseTitle": "Arkivér færdige som udgivelse",
       "releaseHint": "{count, plural, one {Kortet i Færdig får} other {De # kort i Færdig får}} milepælen og arkiveres. Milepælen markeres som udgivet.",
+      "releaseOthers": "{count, plural, one {# kort med en anden milepæl bliver} other {# kort med en anden milepæl bliver}} i Færdig.",
       "releaseName": "f.eks. 1.4",
       "releaseNew": "En ny milepæl ”{name}” oprettes.",
       "releaseAgain": "{name} er allerede udgivet: kortene føjes til den.",

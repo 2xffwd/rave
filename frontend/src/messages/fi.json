@@ -4434,6 +4434,7 @@
       "release": "Arkistoi valmiit julkaisuna…",
       "releaseTitle": "Arkistoi valmiit julkaisuna",
       "releaseHint": "{count, plural, one {Valmis-sarakkeen kortti saa} other {Valmis-sarakkeen # korttia saavat}} virstanpylvään ja {count, plural, one {arkistoidaan} other {arkistoidaan}}. Virstanpylväs merkitään julkaistuksi.",
+      "releaseOthers": "{count, plural, one {# kortti, jolla on toinen virstanpylväs, jää} other {# korttia, joilla on toinen virstanpylväs, jäävät}} Valmis-sarakkeeseen.",
       "releaseName": "esim. 1.4",
       "releaseNew": "Uusi virstanpylväs ”{name}” luodaan.",
       "releaseAgain": "{name} on jo julkaistu: kortit lisätään siihen.",

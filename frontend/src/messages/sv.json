@@ -4434,6 +4434,7 @@
       "release": "Arkivera klara som release…",
       "releaseTitle": "Arkivera klara som release",
       "releaseHint": "{count, plural, one {Kortet i Klar får} other {De # korten i Klar får}} milstolpen och arkiveras. Milstolpen markeras som släppt.",
+      "releaseOthers": "{count, plural, one {# kort med en annan milstolpe stannar} other {# kort med en annan milstolpe stannar}} i Klar.",
       "releaseName": "t.ex. 1.4",
       "releaseNew": "En ny milstolpe ”{name}” skapas.",
       "releaseAgain": "{name} är redan släppt: korten läggs till i den.",

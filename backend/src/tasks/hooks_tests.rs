@@ -269,15 +269,17 @@ async fn labels_and_milestone_changes_by_name() {
     let was = c.previous.as_ref().unwrap();
     assert!(was.labels.is_empty() && was.milestone.is_none());
 
-    // Archive done as release: the milestone and archived.
+    // Archive done as release (a card without a milestone; one of 0.15
+    // would stay in Done): the milestone and archived.
     crate::tasks::update_with(&b, &pool, USER, &t.id, &Patch { completed: Some(true), ..Patch::default() }).await.unwrap();
+    marks::set(&b, &pool, USER, &t.id, None, Some(None)).await.unwrap();
     on(&pool, take).await;
     marks::release(&pool, USER, list, "0.14", None).await.unwrap();
     let got = on(&pool, take).await;
     assert_eq!(got.len(), 1, "{got:?}");
     assert_eq!(got[0].changes, ["milestone", "archived"]);
     assert_eq!(got[0].task.milestone.as_deref(), Some("0.14"));
-    assert_eq!(got[0].previous.as_ref().unwrap().milestone.as_deref(), Some("0.15"));
+    assert!(got[0].previous.as_ref().unwrap().milestone.is_none());
 }
 
 #[tokio::test]

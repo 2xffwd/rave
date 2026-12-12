@@ -14,6 +14,7 @@ version may change configuration or behaviour. Details of each change are in
 
 ### Changed
 
+- **Easier board upkeep for agents** ([#72](https://github.com/henrikekblad/rave/issues/72)). *Archive done as release…* (in the app and the MCP tool `release_board`) takes only the cards in Done that have this milestone or none; cards planned for another milestone stay in Done, and the dialog counts both. `update_task` takes `notes_append` to add a line to a task's notes without reading them first (written onto the notes as they are then; on a shared board only the notes go out). The new tool `update_tasks` (`tasks.write`) makes up to 50 `update_task` changes in one call, counted once against the token's rate limit, with ok or the error per change. `list_tasks` comes by list and card number in pages of 200 (`cursor`, `next_cursor`) and filters `archived` (`include`, `exclude`, `only`). See [AI agents](docs/mcp.md).
 - **Notification levels per board** ([#68](https://github.com/henrikekblad/rave/issues/68)). *Notify me* in a shared board's people dialog is now *Notifications* with three levels: *Off*, *Only me* (what concerns you: assigned to you, a comment on your card, a mention; the default, and what *Notify me* on becomes) and *Everything*: also everyone else's changes on the board, your agents' included, bundled into at most one notification per board every 10 minutes that sums up who did what (*Alex moved 3 cards, commented on #42*), in Rave and by push. Your own changes never notify (V137). See [tasks](docs/tasks.md#comments).
 
 ## [0.15.0] – 2026-12-12

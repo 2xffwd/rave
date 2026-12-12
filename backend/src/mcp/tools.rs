@@ -46,8 +46,10 @@ pub const MAX_THREAD_BODY_CHARS: usize = 10_000;
 pub const MAX_ATTACHMENT_CHARS: usize = 50_000;
 /// Most events list_events returns.
 pub const MAX_EVENTS: usize = 200;
-/// Most tasks list_tasks returns.
+/// Most tasks list_tasks returns (a page; `cursor` for the next).
 pub const MAX_TASKS: usize = 200;
+/// Most changes one update_tasks call makes.
+pub const MAX_TASK_CHANGES: usize = 50;
 /// Most contacts search_contacts returns.
 pub const MAX_CONTACTS: usize = 50;
 /// Longest text any tool result may have.
@@ -512,29 +514,26 @@ labels sets all of its labels (names or ids of its list's labels, from list_task
 milestone (a name or id; null: none). On Rave's own and CalDAV lists labels are the task's categories (other apps see them); \
 milestones and Google lists' labels are kept in Rave. \
 links sets all of its links to other cards of the same list ([{type, card}]: type blocks, blocked_by or related, card the \
-other card's number from list_tasks; [] or null: none); a link the other card holds is changed there.",
+other card's number from list_tasks; [] or null: none); a link the other card holds is changed there. \
+notes_append adds text to the notes as they are when the change is written, on a line of its own (a blank line after \
+notes already there), without reading them first; not with notes. Notes that would then be too long are refused, not \
+cut (a shared board's card holds 8000 characters).",
+        schema: update_task_schema,
+    },
+    ToolDef {
+        name: "update_tasks",
+        title: "Change several tasks",
+        scope: SCOPE_TASKS_WRITE,
+        needs_login: false,
+        read_only: false,
+        description: "Several update_task changes in one call (at most 50; it counts as one call against the token's \
+rate limit): changes is a list of update_task's arguments, each with its task_id. They are made in order, each as \
+update_task makes it; one that fails does not stop the others. Returns, per change in order, ok and the task (id, number, \
+title, completed, column, position, archived, milestone) or the error.",
         schema: || {
             json!({ "type": "object", "properties": {
-                "task_id": { "type": "string" },
-                "title": { "type": "string" },
-                "notes": { "type": "string" },
-                "due": { "type": ["string", "null"] },
-                "time_zone": { "type": "string" },
-                "priority": { "type": "integer", "minimum": 0, "maximum": 9 },
-                "completed": { "type": "boolean" },
-                "column": { "type": "string", "description": "A column of the list's board: its id, or its name (any case)" },
-                "position": { "type": "string", "enum": ["top", "bottom"], "description": "Where in the column (default bottom)" },
-                "archived": { "type": "boolean", "description": "true: archive the card (off the board); false: bring it back" },
-                "assignees": { "type": ["array", "null"], "items": { "type": "string" }, "maxItems": 20,
-                    "description": "Matrix IDs of a shared board's members, or \"me\"; [] or null: no one" },
-                "labels": { "type": ["array", "null"], "items": { "type": "string" }, "maxItems": 20, "description": "All its labels (names or ids); [] or null: none" },
-                "milestone": { "type": ["string", "null"], "description": "Its milestone (a name or id); null: none" },
-                "links": { "type": ["array", "null"], "maxItems": 50, "description": "All its links to other cards of its list; [] or null: none",
-                    "items": { "type": "object", "properties": {
-                        "type": { "type": "string", "enum": ["blocks", "blocked_by", "related"] },
-                        "card": { "type": "integer", "minimum": 1, "description": "The other card's number (#12)" }
-                    }, "required": ["type", "card"] } }
-            }, "required": ["task_id"] })
+                "changes": { "type": "array", "minItems": 1, "maxItems": MAX_TASK_CHANGES, "items": update_task_schema() }
+            }, "required": ["changes"] })
         },
     },
     ToolDef {
@@ -634,8 +633,8 @@ managers can change them.",
         needs_login: false,
         read_only: false,
         description: "Archive the done cards of a task list's board as a release, as Archive done as release in Rave does: \
-every card in the board's Done column (not already archived) gets the milestone and is archived, and the milestone is \
-marked released. milestone: a milestone's id or name (from list_tasks); a name the board does not have makes a new one. \
+every card in the board's Done column (not already archived) that has this milestone or none gets the milestone and is \
+archived, and the milestone is marked released; cards in Done with another milestone stay there, as they are. milestone: a milestone's id or name (from list_tasks); a name the board does not have makes a new one. \
 date: YYYY-MM-DD, when it was released (default: the milestone's own date, else today). Returns how many cards were \
 archived and the milestone (id, name, released: its date). Archived cards stay in list_tasks with archived; find them by \
 milestone with status all. On a shared board only its managers can do this.",
@@ -874,6 +873,32 @@ Rave's editor cannot show are given as their Sieve text. Read only: agents canno
     chat::OPEN_DIRECT,
 ];
 
+/// update_task's arguments (also each change of update_tasks).
+fn update_task_schema() -> Value {
+    json!({ "type": "object", "properties": {
+        "task_id": { "type": "string" },
+        "title": { "type": "string" },
+        "notes": { "type": "string" },
+        "notes_append": { "type": "string", "description": "Added to the notes as they are then, on a line of its own; not with notes" },
+        "due": { "type": ["string", "null"] },
+        "time_zone": { "type": "string" },
+        "priority": { "type": "integer", "minimum": 0, "maximum": 9 },
+        "completed": { "type": "boolean" },
+        "column": { "type": "string", "description": "A column of the list's board: its id, or its name (any case)" },
+        "position": { "type": "string", "enum": ["top", "bottom"], "description": "Where in the column (default bottom)" },
+        "archived": { "type": "boolean", "description": "true: archive the card (off the board); false: bring it back" },
+        "assignees": { "type": ["array", "null"], "items": { "type": "string" }, "maxItems": 20,
+            "description": "Matrix IDs of a shared board's members, or \"me\"; [] or null: no one" },
+        "labels": { "type": ["array", "null"], "items": { "type": "string" }, "maxItems": 20, "description": "All its labels (names or ids); [] or null: none" },
+        "milestone": { "type": ["string", "null"], "description": "Its milestone (a name or id); null: none" },
+        "links": { "type": ["array", "null"], "maxItems": 50, "description": "All its links to other cards of its list; [] or null: none",
+            "items": { "type": "object", "properties": {
+                "type": { "type": "string", "enum": ["blocks", "blocked_by", "related"] },
+                "card": { "type": "integer", "minimum": 1, "description": "The other card's number (#12)" }
+            }, "required": ["type", "card"] } }
+    }, "required": ["task_id"] })
+}
+
 /// A tool that sends a chat message as the user (the chat send limit).
 #[cfg(feature = "matrix")]
 pub fn is_chat_send(name: &str) -> bool {
@@ -987,6 +1012,7 @@ pub async fn run(def: &ToolDef, ctx: &ToolCtx, args: &Value) -> Result<ToolOutpu
         "create_task" => create_task(ctx, parse(args)?).await,
         "complete_task" => complete_task(ctx, parse(args)?).await,
         "update_task" => update_task(ctx, parse(args)?).await,
+        "update_tasks" => update_tasks(ctx, parse(args)?).await,
         "claim_task" => claim_task(ctx, parse(args)?).await,
         "delete_task" => delete_task(ctx, parse(args)?).await,
         "set_board_columns" => set_board_columns(ctx, parse(args)?).await,
@@ -2290,10 +2316,40 @@ struct ListTasksArgs {
     label: Option<String>,
     milestone: Option<String>,
     number: Option<i64>,
+    archived: Option<String>,
+    cursor: Option<String>,
+}
+
+/// Where a task is in list_tasks' order (list, card number, id; no number
+/// last), none of which a change moves: a page starts after the cursor's.
+type TaskKey = (i64, i64, String);
+
+fn task_key(t: &Value) -> TaskKey {
+    (t["list_id"].as_i64().unwrap_or(0), t["number"].as_i64().unwrap_or(i64::MAX), t["id"].as_str().unwrap_or("").to_string())
+}
+
+fn cursor_of(k: &TaskKey) -> String {
+    use base64::Engine;
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(json!([k.0, k.1, k.2]).to_string())
+}
+
+fn key_of_cursor(c: &str) -> Option<TaskKey> {
+    use base64::Engine;
+    let raw = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(c.trim()).ok()?;
+    let v: Value = serde_json::from_slice(&raw).ok()?;
+    Some((v[0].as_i64()?, v[1].as_i64()?, v[2].as_str()?.to_string()))
 }
 
 async fn list_tasks(ctx: &ToolCtx, a: ListTasksArgs) -> Result<ToolOutput, ToolError> {
     let pool = || Extension(ctx.services.db_pool_manager.clone());
+    let archived = a.archived.as_deref().unwrap_or("include");
+    if !matches!(archived, "include" | "exclude" | "only") {
+        return Err("archived is include, exclude or only".into());
+    }
+    let after = match a.cursor.as_deref().filter(|c| !c.trim().is_empty()) {
+        Some(c) => Some(key_of_cursor(c).ok_or("Invalid cursor: pass next_cursor of the previous page")?),
+        None => None,
+    };
     let lists = answer(routes::tasks::lists(Extension(ctx.session.clone()), pool()).await).await?;
     let q = routes::tasks::TasksQuery {
         list_id: a.list_id,
@@ -2306,8 +2362,7 @@ async fn list_tasks(ctx: &ToolCtx, a: ListTasksArgs) -> Result<ToolOutput, ToolE
         number: a.number,
     };
     let v = answer(routes::tasks::list_tasks(Extension(ctx.session.clone()), pool(), Query(q)).await).await?;
-    let all = v["tasks"].as_array().cloned().unwrap_or_default();
-    let total = all.len();
+    let mut all = v["tasks"].as_array().cloned().unwrap_or_default();
     let lists = lists["lists"].as_array().cloned().unwrap_or_default();
     // The boards of the lists asked for: their columns, where each card is.
     let wanted: Vec<(i64, String)> = lists
@@ -2318,7 +2373,16 @@ async fn list_tasks(ctx: &ToolCtx, a: ListTasksArgs) -> Result<ToolOutput, ToolE
     let ids: Vec<i64> = wanted.iter().map(|(id, _)| *id).collect();
     let boards = board::boards(ctx, wanted).await?;
     let defs = marks::of_lists(ctx, ids).await?;
-    let rows: Vec<Value> = all
+    if archived != "include" {
+        let only = archived == "only";
+        all.retain(|t| t["id"].as_str().is_some_and(|id| t["list_id"].as_i64().and_then(|l| boards.get(&l)).is_some_and(|b| b.archived(id)) == only));
+    }
+    let total = all.len();
+    all.sort_by_cached_key(task_key);
+    let skip = after.map_or(0, |k| all.partition_point(|t| task_key(t) <= k));
+    let page = &all[skip..];
+    let next_cursor = (page.len() > MAX_TASKS).then(|| cursor_of(&task_key(&page[MAX_TASKS - 1])));
+    let rows: Vec<Value> = page
         .iter()
         .take(MAX_TASKS)
         .map(|t| {
@@ -2344,8 +2408,12 @@ async fn list_tasks(ctx: &ToolCtx, a: ListTasksArgs) -> Result<ToolOutput, ToolE
         })
         .collect();
     let count = rows.len();
-    let data = json!({ "lists": lists, "total": total, "tasks": rows });
-    let summary = if total > count { format!("{count} of {total} tasks (filter for the rest).") } else { format!("{count} tasks.") };
+    let data = json!({ "lists": lists, "total": total, "tasks": rows, "next_cursor": next_cursor });
+    let summary = match (&next_cursor, skip) {
+        (Some(_), _) => format!("{count} of {total} tasks; more with cursor next_cursor."),
+        (None, 0) => format!("{count} tasks."),
+        (None, _) => format!("The last {count} of {total} tasks."),
+    };
     Ok(ToolOutput { text: untrusted(&summary, &data), count: Some(count as i64), detail: None })
 }
 
@@ -2522,6 +2590,7 @@ struct UpdateTaskArgs {
     task_id: String,
     title: Option<String>,
     notes: Option<String>,
+    notes_append: Option<String>,
     #[serde(default, deserialize_with = "some_value")]
     due: Option<Option<String>>,
     time_zone: Option<String>,
@@ -2553,6 +2622,15 @@ fn some_value<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<St
 }
 
 async fn update_task(ctx: &ToolCtx, a: UpdateTaskArgs) -> Result<ToolOutput, ToolError> {
+    let (said, row, detail) = change_task(ctx, a).await?;
+    Ok(ToolOutput { text: untrusted(said, &row), count: Some(1), detail: Some(detail) })
+}
+
+/// update_task's change: what to say, the task's row and the audit detail.
+async fn change_task(ctx: &ToolCtx, a: UpdateTaskArgs) -> Result<(&'static str, Value, Value), ToolError> {
+    if a.notes.is_some() && a.notes_append.is_some() {
+        return Err("notes_append goes without notes".into());
+    }
     // A column is checked on the task's board before anything is changed.
     let target = board::Target::of(a.column, a.position)?;
     let column = match &target {
@@ -2561,6 +2639,7 @@ async fn update_task(ctx: &ToolCtx, a: UpdateTaskArgs) -> Result<ToolOutput, Too
     };
     let fields = a.title.is_some()
         || a.notes.is_some()
+        || a.notes_append.is_some()
         || a.due.is_some()
         || a.priority.is_some()
         || a.completed.is_some()
@@ -2583,11 +2662,12 @@ async fn update_task(ctx: &ToolCtx, a: UpdateTaskArgs) -> Result<ToolOutput, Too
             Some(false) => "Task back on the board.",
             None => "Task moved.",
         };
-        return Ok(ToolOutput { text: untrusted(said, &row), count: Some(1), detail: Some(json!({ "task_id": a.task_id, "archived": archive })) });
+        return Ok((said, row, json!({ "task_id": a.task_id, "archived": archive })));
     }
     let mut body = routes::tasks::TaskBody {
         title: a.title,
         notes: a.notes,
+        notes_append: a.notes_append,
         priority: a.priority,
         completed: a.completed,
         assignees: a.assignees,
@@ -2625,7 +2705,57 @@ async fn update_task(ctx: &ToolCtx, a: UpdateTaskArgs) -> Result<ToolOutput, Too
             .map_err(|e| ToolError { message: format!("The task was changed, but not {} on the board: {}", if x { "archived" } else { "brought back" }, e.message), ..e })?;
     }
     marks::mark_one(ctx, &mut row, &v).await?;
-    Ok(ToolOutput { text: untrusted("Task changed.", &row), count: Some(1), detail: Some(json!({ "task_id": a.task_id })) })
+    Ok(("Task changed.", row, json!({ "task_id": a.task_id })))
+}
+
+#[derive(Deserialize)]
+struct UpdateTasksArgs {
+    changes: Vec<Value>,
+}
+
+/// Several update_task changes, in order, each on its own (one failing
+/// stops none of the others). One tool call, so one against the rate limit
+/// and one audit row (how many, which tasks, which failed).
+async fn update_tasks(ctx: &ToolCtx, a: UpdateTasksArgs) -> Result<ToolOutput, ToolError> {
+    if a.changes.is_empty() || a.changes.len() > MAX_TASK_CHANGES {
+        return Err(format!("changes: 1 to {MAX_TASK_CHANGES} changes").into());
+    }
+    let n = a.changes.len();
+    let (mut results, mut ids, mut failed) = (Vec::with_capacity(n), Vec::with_capacity(n), Vec::new());
+    for change in &a.changes {
+        let task_id = change["task_id"].as_str().map(|t| cut(t, 100).0);
+        let outcome = match parse::<UpdateTaskArgs>(change) {
+            Ok(args) => change_task(ctx, args).await,
+            Err(e) => Err(e),
+        };
+        ids.push(task_id.clone());
+        results.push(match outcome {
+            Ok((_, row, _)) => {
+                let mut task = json!({});
+                for k in ["id", "number", "title", "completed", "column", "position", "archived", "milestone"] {
+                    if let Some(v) = row.get(k).filter(|v| !v.is_null()) {
+                        task[k] = v.clone();
+                    }
+                }
+                json!({ "task_id": task_id, "ok": true, "task": task })
+            }
+            Err(e) => {
+                failed.push(task_id.clone());
+                let mut r = json!({ "task_id": task_id, "ok": false, "error": e.message });
+                if let Some(d) = e.data {
+                    r["error_data"] = d;
+                }
+                r
+            }
+        });
+    }
+    let ok = n - failed.len();
+    let summary = match failed.len() {
+        0 => format!("All {n} changes made."),
+        f => format!("{ok} of {n} changes made, {f} failed (see each change's error)."),
+    };
+    let data = json!({ "changed": ok, "failed": failed.len(), "results": results });
+    Ok(ToolOutput { text: untrusted(&summary, &data), count: Some(ok as i64), detail: Some(json!({ "changes": n, "ok": ok, "failed": failed, "task_ids": ids })) })
 }
 
 #[derive(Deserialize)]

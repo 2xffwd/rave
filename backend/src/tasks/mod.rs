@@ -357,9 +357,24 @@ pub async fn update_with(b: &Backends<'_>, pool: &db::pool::DbPoolManager, user:
     let z = zone(pool, user).await;
     let result = match s.kind.as_str() {
         "local" => {
-            let raw = vtodo::apply(&s.raw, patch, chrono::Utc::now())?;
-            let todo = vtodo::parse(&raw, z).ok_or(TaskError::Invalid("unreadable".into()))?;
-            keep(pool, user, s.list_id, Some(s.id.clone()), kept(RemoteRef::default(), raw, todo, String::new())).await.map(|_| ())
+            // Read, changed and written in one write transaction: a change
+            // made meanwhile stays (and notes_append adds to the notes as
+            // they are then).
+            let (id, list, p) = (s.id.clone(), s.list_id, patch.clone());
+            db::pool::with_user_db(pool, user, move |c| {
+                let tx = store::write_tx(c)?;
+                let Some(now) = store::stored(&tx, &id)? else { return Ok(Err(TaskError::NotFound)) };
+                let raw = match vtodo::apply(&now.raw, &p, chrono::Utc::now()) {
+                    Ok(raw) => raw,
+                    Err(e) => return Ok(Err(e.into())),
+                };
+                let Some(todo) = vtodo::parse(&raw, z) else { return Ok(Err(TaskError::Invalid("unreadable".into()))) };
+                store::put_task(&tx, &id, list, &RemoteRef::default(), &raw, &todo, "")?;
+                tx.commit().map_err(store::sql)?;
+                Ok(Ok(()))
+            })
+            .await
+            .map_err(internal)?
         }
         "caldav" => match b.caldav()?.update_task(user, &s, patch, z).await {
             Ok((at, raw)) => {

@@ -333,6 +333,10 @@ pub fn is_column_id(id: &str) -> bool {
 pub struct Patch {
     pub title: Option<String>,
     pub notes: Option<String>,
+    /// Text added to the notes as they are when the change is written (on a
+    /// line of its own, a blank line after notes already there; see
+    /// [`append_notes`]). Not together with `notes`.
+    pub notes_append: Option<String>,
     /// `Some(None)` removes the due date.
     pub due: Option<Option<DueInput>>,
     pub priority: Option<i64>,
@@ -365,6 +369,11 @@ impl Patch {
         }
         if self.notes.as_ref().is_some_and(|t| t.chars().count() > MAX_NOTES_CHARS) {
             return Err("notes");
+        }
+        if let Some(add) = &self.notes_append
+            && (self.notes.is_some() || add.trim().is_empty() || add.chars().count() > MAX_NOTES_CHARS)
+        {
+            return Err("notes_append");
         }
         if let Some(Some(d)) = &self.due
             && d.dt().is_none()
@@ -408,6 +417,16 @@ impl Patch {
         Ok(())
     }
 }
+
+/// The notes with `add` appended: on a line of its own, a blank line
+/// between it and notes already there.
+pub fn append_notes(current: &str, add: &str) -> String {
+    let (current, add) = (current.trim_end(), add.trim_matches(['\r', '\n']).trim_end());
+    if current.trim().is_empty() { add.to_string() } else { format!("{current}\n\n{add}") }
+}
+
+/// The notes a change appends to are over the limit (the field the error names).
+pub const NOTES_TOO_LONG: &str = "notes_append (the notes would be too long)";
 
 fn vtimezone_for(cal: &mut Ical, zone: Tz, around: NaiveDateTime) {
     let tzid = zone.name();
@@ -466,7 +485,11 @@ pub fn apply(raw: &str, patch: &Patch, now: DateTime<Utc>) -> Result<String, App
         if let Some(title) = &patch.title {
             c.set("SUMMARY", &format!("SUMMARY:{}", ie::escape_text(title.trim())));
         }
-        if let Some(notes) = &patch.notes {
+        let appended = patch.notes_append.as_ref().map(|add| append_notes(&c.get("DESCRIPTION").map(|l| text_value(l, usize::MAX)).unwrap_or_default(), add));
+        if appended.as_ref().is_some_and(|n| n.chars().count() > MAX_NOTES_CHARS) {
+            return Err(ApplyError::Invalid(NOTES_TOO_LONG));
+        }
+        if let Some(notes) = patch.notes.as_ref().or(appended.as_ref()) {
             if notes.trim().is_empty() {
                 c.remove("DESCRIPTION");
             } else {

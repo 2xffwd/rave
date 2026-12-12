@@ -4434,6 +4434,7 @@
       "release": "Erledigte als Release archivieren…",
       "releaseTitle": "Erledigte als Release archivieren",
       "releaseHint": "{count, plural, one {Die Karte in Erledigt bekommt} other {Die # Karten in Erledigt bekommen}} den Meilenstein und {count, plural, one {wird} other {werden}} archiviert. Der Meilenstein wird als veröffentlicht markiert.",
+      "releaseOthers": "{count, plural, one {# Karte mit einem anderen Meilenstein bleibt} other {# Karten mit einem anderen Meilenstein bleiben}} in Erledigt.",
       "releaseName": "z. B. 1.4",
       "releaseNew": "Ein neuer Meilenstein „{name}“ wird angelegt.",
       "releaseAgain": "{name} ist schon veröffentlicht: Die Karten kommen hinzu.",

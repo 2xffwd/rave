@@ -199,9 +199,10 @@ Every board has them: Rave's own lists, CalDAV and Google lists, and shared boar
   coloured chips.
 - **Milestones** are releases: a name, an optional date, and *Open* or *Released* (at most 50 per
   board). The open task picks one; the card shows it as a small tag.
-- **Archive done as release…** above the *Done* column gives every card in it a milestone (one of
-  the board's, or a new name) and archives them, and marks the milestone released on the date
-  given (today by default). *Archived* then groups the archive by milestone, newest first:
+- **Archive done as release…** above the *Done* column gives every card in it that has this
+  milestone or none the milestone (one of the board's, or a new name) and archives them, and marks
+  the milestone released on the date given (today by default). Cards in *Done* planned for another
+  milestone stay there as they are; the dialog counts both. *Archived* then groups the archive by milestone, newest first:
   "0.14 (12 Dec, 14 cards)", each opening to its cards.
 - **Filters** above the board: by label, and by milestone (one of them, *Open milestones* for
   everything planned, or *No milestone*). They combine with *Assigned to me*.
@@ -473,7 +474,7 @@ not available there.
 ## For agents (MCP)
 
 `list_tasks`, `create_task` (also from a message), `complete_task`, `update_task`,
-`claim_task`, `delete_task`, `set_board_columns`, `set_board_labels`, `set_board_milestones`,
+`update_tasks`, `claim_task`, `delete_task`, `set_board_columns`, `set_board_labels`, `set_board_milestones`,
 `release_board`, `list_task_comments` and `add_task_comment`, with the scopes `tasks.read` and `tasks.write`. Making a task from a message needs `mail.read` as well,
 and a token without `mail.read` sees no mail link on tasks. See [AI agents](mcp.md).
 
@@ -517,7 +518,14 @@ release notes. `create_task` and `update_task` take `labels` (names or ids; `[]`
 none) and `milestone` (a name or id; `null`: none). `set_board_labels` and
 `set_board_milestones` set a board's definitions as *Labels & milestones* does, and
 `release_board` does *Archive done as release…* (all three on a shared board for managers
-only). Names come from the board, written by its members: they are given to the agent inside the
+only; it takes the Done cards of that milestone or none, as the app does).
+
+**Board upkeep.** `update_task` takes `notes_append` to add a line to a card's notes without
+reading them first (applied to the notes as they are then; on a shared board only the notes go
+to the room). `update_tasks` makes up to 50 `update_task` changes in one call, counted once
+against the token's rate limit, each reported on its own. `list_tasks` pages with `cursor` and
+`next_cursor` (200 at a time, by list and card number) and filters `archived` (`include`, the
+default, `exclude` or `only`). Names come from the board, written by its members: they are given to the agent inside the
 untrusted block only.
 
 **Links.** `list_tasks` gives each task its `links` to other cards (`type`, the other card's
@@ -540,10 +548,10 @@ board. See [webhooks](webhooks.md#task-events).
 | `GET`/`PUT /api/tasks/lists/{id}/board` | the list as a board (columns, cards in order with `column`, `order_key`, `archived`); `PUT` sets the columns: `columns: [{id?, name, role?}]` in order, no id for a new one, `role`: `todo`, `in_progress`, `done` or `cancelled` |
 | `PUT /api/tasks/lists/{id}/labels` | `labels: [{id?, name, color}]`, all of them in order (no id: a new one); returns the board (`labels`, `milestones`, cards with `number`, `labels`, `milestone`) |
 | `PUT /api/tasks/lists/{id}/milestones` | `milestones: [{id?, name, date?, state?: open\|released}]`; returns the board |
-| `POST /api/tasks/lists/{id}/release` | *Archive done as release…*: `{milestone, date?}` (an id or name; a new name makes one) → `{board, archived}` |
+| `POST /api/tasks/lists/{id}/release` | *Archive done as release…* (the Done cards of that milestone or none): `{milestone, date?}` (an id or name; a new name makes one) → `{board, archived}` |
 | `PUT /api/tasks/{id}/place` | `column` with `after` or `before` (a card id; neither: the bottom) moves a card; `archived` takes it off the board or back; returns the board |
 | `GET /api/tasks?list_id=&status=open\|completed\|all&due_from=&due_to=&q=&label=&milestone=&number=` | tasks (`q`: words in the title or notes, any case, and `label:`, `milestone:`, `#12`; all lists unless `list_id`; at most 200 hits; `label`, `milestone`, `number`: the same filters without the limit) |
-| `POST /api/tasks`, `PATCH`/`DELETE /api/tasks/{id}` | create (`mail: {folder_id, uid}` to make it from a mail), change only the fields given (`list_id` moves it; `assignees`: Matrix IDs of a shared board's members or `"me"`, `[]`/`null` for no one; `labels`: ids or names, `[]`/`null` for none; `milestone`: an id or name, `null` for none; `links`: `[{type: blocks\|blocked_by\|related, card}]`, all of them, `[]`/`null` for none; or `labels_add`/`labels_remove` and `links_add`/`links_remove` to change them on what the task has then, keeping others' changes made meanwhile), delete; tasks have `assignees`, `assigned_to_me`, `number`, `labels` (ids), `milestone` (an id), `links` (`[{type, card, id, title, done}]`, both sides), `blocked`, `comment_count` (comments, deleted ones not counted) and `last_comment_at` (the newest one's time, RFC 3339 UTC, or `null`) |
+| `POST /api/tasks`, `PATCH`/`DELETE /api/tasks/{id}` | create (`mail: {folder_id, uid}` to make it from a mail), change only the fields given (`list_id` moves it; `assignees`: Matrix IDs of a shared board's members or `"me"`, `[]`/`null` for no one; `labels`: ids or names, `[]`/`null` for none; `milestone`: an id or name, `null` for none; `links`: `[{type: blocks\|blocked_by\|related, card}]`, all of them, `[]`/`null` for none; or `labels_add`/`labels_remove` and `links_add`/`links_remove` to change them on what the task has then, keeping others' changes made meanwhile; `notes_append` adds a line to the notes as they are then, not with `notes`), delete; tasks have `assignees`, `assigned_to_me`, `number`, `labels` (ids), `milestone` (an id), `links` (`[{type, card, id, title, done}]`, both sides), `blocked`, `comment_count` (comments, deleted ones not counted) and `last_comment_at` (the newest one's time, RFC 3339 UTC, or `null`) |
 | `GET /api/tasks/{id}/mail` | where its mail is now |
 | `POST /api/tasks/boards` | a new shared board: `{name, account?: main\|external, people?: [Matrix IDs], columns_from?: list id}` → `{list}` |
 | `POST /api/tasks/lists/{id}/share` | share a list as a board: `{name?, account?, people?, include_done?}` → `{list, copied}` (`copied`: a CalDAV or Google list, copied); `list.shared.sharing: {sent, total}` while its cards go out; 422 `BOARD_TOO_MANY` or `BOARD_TOO_LONG` past the limits |

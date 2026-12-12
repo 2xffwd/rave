@@ -85,7 +85,7 @@ agents, so your password is never sent to another server.
 | `calendar.read` | Read calendar | `list_events`, `find_free_time` |
 | `calendar.write` | Change calendar | `create_event`, `update_event`, `delete_event`, `respond_to_invitation` |
 | `tasks.read` | Read tasks | `list_tasks`, `list_task_comments`, `list_board_activity` |
-| `tasks.write` | Change tasks | `create_task`, `complete_task`, `update_task`, `claim_task`, `delete_task`, `set_board_columns`, `set_board_labels`, `set_board_milestones`, `release_board`, `add_task_comment` |
+| `tasks.write` | Change tasks | `create_task`, `complete_task`, `update_task`, `update_tasks`, `claim_task`, `delete_task`, `set_board_columns`, `set_board_labels`, `set_board_milestones`, `release_board`, `add_task_comment` |
 | `contacts.read` | Read contacts | `search_contacts`, `get_contact` |
 | `contacts.write` | Change contacts | `create_contact`, `update_contact`, `delete_contact` |
 | `settings.read` | Read settings | `get_vacation`, `list_filters`, `list_tags` |
@@ -197,7 +197,12 @@ UID.
   Sender (the reply would go to an address the sender chose).
 
 - **`list_tasks`**: the task lists (Rave's own, CalDAV, Google Tasks) and their tasks, open
-  ones by default (`status`, `list_id`, `due_from`, `due_to` to filter), at most 200. Task text
+  ones by default (`status`, `list_id`, `due_from`, `due_to` to filter). Tasks come by list, then
+  card number, at most 200 at a time: when more match, `next_cursor` is set; pass it as `cursor`
+  (with the same filters) for the next page (`null` on the last). The order is by what a change
+  does not move, so a card moved, done or edited between pages is neither skipped nor listed
+  twice; `total` counts every match. `archived`: `include` (the default), `exclude` or `only`
+  the cards taken off their board. Task text
   can come from other apps and other people (a shared list, a task made from a mail), so it is
   wrapped as untrusted data like mail. A list shown as a [board](tasks.md#boards) (or with
   columns set) has its `columns` in order: `id`, `name` (a status column without a name of its
@@ -241,6 +246,12 @@ UID.
   keeps its column and status), `archived: false` brings it back to its column; with a `column`
   the card is moved first. It goes the board's own way, so a shared board's room, the card's
   history and task webhooks see it as when it is archived in Rave.
+  `notes_append` adds text to the notes as they are when the change is written, on a line of its
+  own (a blank line after notes already there), without reading them first: read, changed and
+  written in one step, so a change made meanwhile stays (on a shared board only the notes go to
+  the room, as for any notes change; a CalDAV or Google task is appended to the server's copy). Not
+  together with `notes`; notes that would then be over the limit (50,000 characters, 8,000 on a
+  shared board's card, about 8,000 on Google) are refused, not cut.
   `assignees` sets who the task is assigned to: Matrix IDs of a shared board's members, or `"me"`
   (the user, the only choice on a list that is not shared); `[]` or `null` for no one.
   `list_tasks` shows `assignees` and `assigned_to_me` on every task. `labels` sets all of a
@@ -251,6 +262,13 @@ UID.
   to other cards of its list (`[{type, card}]`; `[]` or `null`: none): a new *blocks* is kept on
   the other card, and a link removed is taken from whichever card holds it. A card number the list
   does not have, the task's own, or another type is refused before anything is written.
+- **`update_tasks`**: several `update_task` changes in one call, for clean-ups: `changes` is a
+  list of `update_task`'s arguments (each with its `task_id`), at most 50. They are made in order,
+  each as `update_task` makes it, and one that fails does not stop the others. The answer gives,
+  per change in order, `ok` and the task (`id`, `number`, `title`, `completed`, `column`,
+  `position`, `archived`, `milestone`) or the `error`, with how many were `changed` and `failed`.
+  It counts as one call against the token's [rate limit](#security-model) and has one row in the audit log
+  (how many changes, which tasks, which failed).
 - **`claim_task`**: takes a task for the token's user before working on it, without taking it
   from someone else: assigned to them only if it is unassigned (or theirs already, `already_yours`),
   else nothing changes and the answer is `taken` with the Matrix IDs that have it. Claims on one
@@ -279,8 +297,10 @@ UID.
   board only its managers can. Label and milestone names are written by the board's members:
   answers carry them inside the untrusted block, never in the summary.
 - **`release_board`**: *Archive done as release…* for a list's board: every card in its Done
-  column that is not archived yet gets the `milestone` (its id or name; a name the board does not
-  have makes a new one) and is archived, and the milestone is marked released on `date`
+  column that is not archived yet and has this `milestone` or none gets the milestone (its id or
+  name; a name the board does not have makes a new one) and is archived; cards in Done with
+  another milestone stay there, their milestone untouched. A card whose milestone the board no
+  longer has counts as having none. The milestone is and the milestone is marked released on `date`
   (`YYYY-MM-DD`; default its own date, else today). The answer says how many cards were archived
   and gives the milestone (`id`, `name`, `released`: its date). On a shared board only its
   managers can.
@@ -432,7 +452,8 @@ to a chat room. [`contrib/webhook-mcp-mail`](../contrib/webhook-mcp-mail/) is a 
 - **Least privilege**: scopes per token; the default cannot send, organise, or change the
   calendar, tasks or contacts.
 - **Limits**: 60 tool calls per minute per token, counted before anything else (unknown tools
-  and calls outside the token's scopes count too); 10 sends per hour per token (`send_draft` and
+  and calls outside the token's scopes count too; an `update_tasks` call is one, however many
+  changes it holds); 10 sends per hour per token (`send_draft` and
   invitation answers by mail together); 10 chat messages a minute and 100 a day per token; at
   most 4 requests of one token at a time (more get 429).
   Wrong tokens count against the per-address limit shared with the badge API (20 per 10 minutes,

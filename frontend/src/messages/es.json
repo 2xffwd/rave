@@ -4434,6 +4434,7 @@
       "release": "Archivar hechas como versión…",
       "releaseTitle": "Archivar hechas como versión",
       "releaseHint": "{count, plural, one {La tarjeta de Hecho recibe} other {Las # tarjetas de Hecho reciben}} el hito y {count, plural, one {se archiva} other {se archivan}}. El hito se marca como publicado.",
+      "releaseOthers": "{count, plural, one {# tarjeta con otro hito se queda} other {# tarjetas con otro hito se quedan}} en Hecho.",
       "releaseName": "p. ej. 1.4",
       "releaseNew": "Se crea un hito nuevo «{name}».",
       "releaseAgain": "{name} ya está publicado: las tarjetas se añaden a él.",

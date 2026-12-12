@@ -389,6 +389,9 @@ pub struct TaskBody {
     pub list_id: Option<i64>,
     pub title: Option<String>,
     pub notes: Option<String>,
+    /// Text added to the notes as they are when the change is written (a
+    /// change only; not with `notes`).
+    pub notes_append: Option<String>,
     #[serde(default, deserialize_with = "double_option")]
     pub due: Option<Option<String>>,
     pub due_all_day: Option<bool>,
@@ -458,7 +461,7 @@ async fn set_marks(pool: &db::pool::DbPoolManager, session: &SessionState, id: &
 /// The patch a body asks for (the parent by its Rave id, the mail by its
 /// folder id: both looked up).
 async fn patch_of(pool: &db::pool::DbPoolManager, session: &SessionState, b: &TaskBody, list: Option<i64>) -> Result<Patch, AppError> {
-    let mut p = Patch { title: b.title.clone(), notes: b.notes.clone(), priority: b.priority, completed: b.completed, ..Patch::default() };
+    let mut p = Patch { title: b.title.clone(), notes: b.notes.clone(), notes_append: b.notes_append.clone(), priority: b.priority, completed: b.completed, ..Patch::default() };
     if let Some(due) = &b.due {
         p.due = Some(due.as_ref().filter(|d| !d.trim().is_empty()).map(|d| DueInput {
             value: d.trim().to_string(),
@@ -501,6 +504,9 @@ pub async fn create_task(
         Some(l) => l,
         None => db::pool::with_user_db(&pool, &session.user_hash, store::ensure_default_list).await.map_err(db_err)?,
     };
+    if b.notes_append.is_some() {
+        return Err(invalid("notes_append"));
+    }
     let patch = patch_of(&pool, &session, &b, Some(list)).await?;
     if patch.title.as_deref().is_none_or(|t| t.trim().is_empty()) {
         return Err(invalid("title"));

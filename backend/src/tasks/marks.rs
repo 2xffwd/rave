@@ -987,8 +987,20 @@ async fn load(pool: &db::pool::DbPoolManager, user: &str, list_id: i64) -> Resul
     db::pool::with_user_db(pool, user, move |c| board::load(c, list_id)).await.map_err(|e| DefError::Task(internal(e)))?.ok_or(DefError::Task(TaskError::NotFound))
 }
 
+/// The cards *Archive done as release…* takes: those in the board's Done
+/// column, not archived yet, with milestone `id` (the one released; `None`:
+/// a new one) or none (a milestone the board no longer has counts as
+/// none). Cards of another milestone stay in Done.
+fn released_cards<'a>(view: &'a BoardView, marks: &'a Marks, id: Option<&'a str>) -> impl Iterator<Item = &'a board::Card> + 'a {
+    let done: HashSet<&str> = view.columns.iter().filter(|col| col.role() == Some(board::Role::Done)).map(|col| col.id.as_str()).collect();
+    view.cards.iter().filter(move |k| {
+        !k.archived && done.contains(k.column.as_str()) && k.task.milestone.as_deref().is_none_or(|m| Some(m) == id || marks.milestone(m).is_none())
+    })
+}
+
 /// *Archive done as release…*: every card in the board's Done column (not
-/// archived yet) gets milestone `want` (an id or name; a name the board
+/// archived yet) with this milestone or none ([`released_cards`]) gets
+/// milestone `want` (an id or name; a name the board
 /// does not have makes a new milestone) and is archived; the milestone is
 /// marked released, on `date` (default: its own date, else today). On a
 /// shared board only managers can (it changes the milestones). Returns the
@@ -1008,10 +1020,10 @@ pub async fn release(pool: &db::pool::DbPoolManager, user: &str, list_id: i64, w
         if !view.can_write || view.shared.as_ref().is_some_and(|s| !s.can_manage) {
             return Ok(Err(DefError::Task(TaskError::ReadOnly)));
         }
-        let done: HashSet<&str> = view.columns.iter().filter(|col| col.role() == Some(board::Role::Done)).map(|col| col.id.as_str()).collect();
-        let cards: Vec<String> = view.cards.iter().filter(|k| !k.archived && done.contains(k.column.as_str())).map(|k| k.task.id.clone()).collect();
         let stored = board::stored_layout(c, list_id)?.flatten();
         let marks = Marks::of_stored(stored.as_deref());
+        let found = marks.find_milestone(&want).map(|m| m.id.clone());
+        let cards: Vec<String> = released_cards(&view, &marks, found.as_deref()).map(|k| k.task.id.clone()).collect();
         let today = || {
             let zone = vtodo::zone_or_utc(crate::db::calendar::saved_time_zone(c).as_deref());
             chrono::Utc::now().with_timezone(&zone).format("%Y-%m-%d").to_string()
@@ -1021,7 +1033,6 @@ pub async fn release(pool: &db::pool::DbPoolManager, user: &str, list_id: i64, w
             .iter()
             .map(|m| MilestoneInput { id: Some(m.id.clone()), name: m.name.clone(), date: m.date.clone(), state: Some(m.state.clone()) })
             .collect();
-        let found = marks.find_milestone(&want).map(|m| m.id.clone());
         match found.as_deref().and_then(|id| input.iter_mut().find(|m| m.id.as_deref() == Some(id))) {
             Some(m) => {
                 m.state = Some(RELEASED.to_string());

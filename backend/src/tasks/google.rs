@@ -509,6 +509,14 @@ impl<'a> GoogleTasks<'a> {
                 return Err(TaskError::Conflict { fresh: Some((at, fresh_raw)) });
             }
         }
+        // Appended to the notes as Google has them now.
+        if let Some(add) = &patch.notes_append {
+            let notes = vtodo::append_notes(current.notes.as_deref().unwrap_or(""), add);
+            if notes.chars().count() > MAX_GOOGLE_NOTES {
+                return Err(TaskError::Invalid(format!("Invalid {}", vtodo::NOTES_TOO_LONG)));
+            }
+            body["notes"] = json!(notes);
+        }
         let mut t = current;
         if let Some(obj) = body.as_object_mut()
             && !obj.is_empty()

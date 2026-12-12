@@ -59,10 +59,27 @@ fn a_change_keeps_everything_else_byte_for_byte() {
 }
 
 #[test]
+fn notes_are_appended_to_what_the_object_holds() {
+    let raw = new_object("n-1", &Patch { title: Some("Call".into()), ..Patch::default() }, at("2027-05-01T12:00:00Z")).unwrap();
+    let add = |raw: &str, text: &str| apply(raw, &Patch { notes_append: Some(text.into()), ..Patch::default() }, at("2027-05-02T12:00:00Z"));
+    let once = add(&raw, "Rang Alice; no answer").unwrap();
+    assert_eq!(parse(&once, chrono_tz::UTC).unwrap().notes, "Rang Alice; no answer", "no blank line before the first");
+    let twice = add(&once, "\nMailed Bob\n").unwrap();
+    assert_eq!(parse(&twice, chrono_tz::UTC).unwrap().notes, "Rang Alice; no answer\n\nMailed Bob");
+    // Not with notes, not empty; too long then: refused, nothing cut.
+    let both = Patch { notes: Some("x".into()), notes_append: Some("y".into()), ..Patch::default() };
+    assert_eq!(both.check(), Err("notes_append"));
+    assert_eq!(add(&twice, " \n "), Err(ApplyError::Invalid("notes_append")));
+    let full = apply(&raw, &Patch { notes: Some("x".repeat(MAX_NOTES_CHARS - 2)), ..Patch::default() }, at("2027-05-02T12:00:00Z")).unwrap();
+    assert_eq!(add(&full, "y"), Err(ApplyError::Invalid(NOTES_TOO_LONG)));
+}
+
+#[test]
 fn new_tasks_round_trip_every_field() {
     let patch = Patch {
         title: Some("Réserver la salle; vite, svp".into()),
         notes: Some("Line one\nLine two: ÅÄÖ 🎉".into()),
+        notes_append: None,
         due: Some(Some(DueInput { value: "2027-06-01T09:30".into(), all_day: false, zone: Some("Europe/Stockholm".into()) })),
         priority: Some(5),
         completed: Some(false),

@@ -5,7 +5,7 @@ import { renderWithIntl } from "@/test/intl";
 import { useUiStore } from "@/stores/useUiStore";
 import type { Board, BoardCard, BoardMilestone, Task, TaskList } from "@/types/task";
 import { TasksPanel } from "../TasksPanel";
-import { archivedGroups, cardRefParts, cardRefs, chipClass, matchesFilter, sortedMilestones } from "../marks";
+import { archivedGroups, cardRefParts, cardRefs, chipClass, matchesFilter, releasedCards, sortedMilestones } from "../marks";
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), del: vi.fn() }));
 vi.mock("@/lib/api", () => ({ apiGet: api.get, apiPost: api.post, apiPut: api.put, apiPatch: api.patch, apiDelete: api.del }));
@@ -184,6 +184,30 @@ describe("labels, milestones and numbers", () => {
     expect(within(dialog).getByText(/A new milestone “2.0” is made/)).toBeTruthy();
     fireEvent.click(within(dialog).getByTestId("board-release-submit"));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith("/tasks/lists/1/release", { milestone: "2.0", date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }));
+  });
+
+  it("counts the Done cards of this milestone or none, as the server releases them", async () => {
+    const cards = [
+      card({ id: "c", number: 3, title: "Ship", column: "done", completed: true }),
+      card({ id: "f", number: 6, title: "For 1.4", column: "done", completed: true, milestone: "m14" }),
+      card({ id: "g", number: 7, title: "For 1.3", column: "done", completed: true, milestone: "m13" }),
+      card({ id: "h", number: 8, title: "Gone milestone", column: "done", completed: true, milestone: "m99" }),
+      card({ id: "i", number: 9, title: "Archived", column: "done", completed: true, archived: true }),
+    ];
+    expect(releasedCards({ columns: board().columns, cards, milestones: MILESTONES }, "m14").cards.map((c) => c.id)).toEqual(["c", "f", "h"]);
+    expect(releasedCards({ columns: board().columns, cards, milestones: MILESTONES }, undefined)).toMatchObject({ others: 2 });
+    setup(board({ cards }));
+    await screen.findByTestId("task-board");
+    fireEvent.click(screen.getByTestId("board-release"));
+    const dialog = await screen.findByRole("dialog", { name: "Archive done as release" });
+    const hint = within(dialog).getByTestId("board-release-hint");
+    expect(hint.textContent).toContain("The 3 cards in Done get");
+    expect(hint.textContent).toContain("1 card with another milestone stays in Done.");
+    expect(within(dialog).getByTestId("board-release-submit").textContent).toContain("Archive 3 cards");
+    // A new name: only the cards without a (known) milestone go.
+    fireEvent.change(within(dialog).getByPlaceholderText("e.g. 1.4"), { target: { value: "2.0" } });
+    expect(hint.textContent).toContain("The 2 cards in Done get");
+    expect(hint.textContent).toContain("2 cards with another milestone stay in Done.");
   });
 
   it("edits labels and milestones, and not on a shared board it does not manage", async () => {

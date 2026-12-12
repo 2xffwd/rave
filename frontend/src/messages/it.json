@@ -4434,6 +4434,7 @@
       "release": "Archivia completate come release…",
       "releaseTitle": "Archivia completate come release",
       "releaseHint": "{count, plural, one {La scheda in Fatto riceve} other {Le # schede in Fatto ricevono}} il traguardo e {count, plural, one {viene archiviata} other {vengono archiviate}}. Il traguardo è segnato come rilasciato.",
+      "releaseOthers": "{count, plural, one {# scheda con un altro traguardo resta} other {# schede con un altro traguardo restano}} in Fatto.",
       "releaseName": "es. 1.4",
       "releaseNew": "Viene creato un nuovo traguardo «{name}».",
       "releaseAgain": "{name} è già rilasciato: le schede vi vengono aggiunte.",

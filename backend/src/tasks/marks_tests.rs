@@ -197,8 +197,14 @@ async fn a_list_of_raves_own_numbers_labels_and_releases() {
     let t = set(&b, &pool, USER, &c.id, None, Some(Some("0.15"))).await.unwrap();
     assert_eq!(t.milestone.as_deref(), Some(m15.as_str()));
     update_with(&b, &pool, USER, &a.id, &Patch { completed: Some(true), ..Patch::default() }).await.unwrap();
+    // Done, but planned for 0.15: it stays in Done when 0.14 is released.
+    let d = create_with(&b, &pool, USER, list, &title("Port docs")).await.unwrap();
+    set(&b, &pool, USER, &d.id, None, Some(Some("0.15"))).await.unwrap();
+    update_with(&b, &pool, USER, &d.id, &Patch { completed: Some(true), ..Patch::default() }).await.unwrap();
     let (view, n) = release(&pool, USER, list, "0.14", Some("2026-12-12")).await.unwrap();
     assert_eq!(n, 1);
+    let kept = view.cards.iter().find(|k| k.task.id == d.id).unwrap();
+    assert!(!kept.archived && kept.task.milestone.as_deref() == Some(m15.as_str()), "another milestone's card stays in Done");
     let m14 = view.marks.milestones.iter().find(|m| m.name == "0.14").unwrap();
     assert_eq!((m14.state.as_str(), m14.date.as_deref()), (RELEASED, Some("2026-12-12")));
     let done = view.cards.iter().find(|k| k.task.id == a.id).unwrap();
@@ -213,7 +219,7 @@ async fn a_list_of_raves_own_numbers_labels_and_releases() {
         async move { db::pool::with_user_db(&pool, USER, move |c| store::tasks(c, &f)).await.unwrap().into_iter().map(|t| t.title).collect::<Vec<_>>() }
     };
     assert_eq!(find("milestone:0.14").await, ["Fix login"]);
-    assert_eq!(find("milestone:open").await, ["Write docs"]);
+    assert_eq!(find("milestone:open").await, ["Write docs", "Port docs"]);
     assert_eq!(find("label:defect").await, ["Fix login"]);
     assert_eq!(find("#2").await, ["Write docs"]);
     assert_eq!(find("login #1").await, ["Fix login"]);

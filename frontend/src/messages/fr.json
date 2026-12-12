@@ -4434,6 +4434,7 @@
       "release": "Archiver les terminées comme version…",
       "releaseTitle": "Archiver les terminées comme version",
       "releaseHint": "{count, plural, one {La carte de Terminé reçoit} other {Les # cartes de Terminé reçoivent}} le jalon et {count, plural, one {est archivée} other {sont archivées}}. Le jalon est marqué comme publié.",
+      "releaseOthers": "{count, plural, one {# carte d’un autre jalon reste} other {# cartes d’un autre jalon restent}} dans Terminé.",
       "releaseName": "p. ex. 1.4",
       "releaseNew": "Un nouveau jalon « {name} » est créé.",
       "releaseAgain": "{name} est déjà publié : les cartes y sont ajoutées.",

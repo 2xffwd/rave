@@ -9,7 +9,7 @@ import { useRelease, useSaveLabels, useSaveMilestones } from "@/hooks/useBoardMa
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { Board, BoardLabelInput, BoardMilestoneInput, LabelColor, TaskList } from "@/types/task";
-import { LABEL_COLORS, MAX_LABELS, MAX_MILESTONES, MAX_NAME_CHARS, chipClass, sortedMilestones, swatchClass } from "./marks";
+import { LABEL_COLORS, MAX_LABELS, MAX_MILESTONES, MAX_NAME_CHARS, chipClass, releasedCards, sortedMilestones, swatchClass } from "./marks";
 
 const fieldClass =
   "h-9 rounded-md border border-input bg-background px-2 text-sm text-foreground outline-none focus:border-ring focus:ring-[3px] focus:ring-ring/50 dark:bg-input/30";
@@ -213,11 +213,12 @@ function today(): string {
 }
 
 /**
- * *Archive done as release…*: every card in the Done column gets the
- * milestone (an open one, or a new name) and is archived; the milestone is
- * marked released on the date.
+ * *Archive done as release…*: every card in the Done column with this
+ * milestone or none gets the milestone (an open one, or a new name) and is
+ * archived; cards of another milestone stay. The milestone is marked
+ * released on the date.
  */
-export function ReleaseDialog({ board, count, onClose }: { board: Board; count: number; onClose: () => void }) {
+export function ReleaseDialog({ board, onClose }: { board: Board; onClose: () => void }) {
   const t = useTranslations("tasks.marks");
   const tc = useTranslations("common");
   const release = useRelease(board.list_id);
@@ -225,6 +226,9 @@ export function ReleaseDialog({ board, count, onClose }: { board: Board; count: 
   const [name, setName] = useState(open[0]?.name ?? "");
   const [date, setDate] = useState(today());
   const known = (board.milestones ?? []).find((m) => m.name.trim().toLowerCase() === name.trim().toLowerCase());
+  // Every card in Done that goes (also those a filter hides), as the server counts them.
+  const { cards, others } = releasedCards(board, known?.id);
+  const count = cards.length;
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
@@ -232,7 +236,10 @@ export function ReleaseDialog({ board, count, onClose }: { board: Board; count: 
   };
   return (
     <Sheet title={t("releaseTitle")} onClose={onClose} testId="board-release">
-      <p className="mt-1 text-xs text-muted-foreground">{t("releaseHint", { count })}</p>
+      <p className="mt-1 text-xs text-muted-foreground" data-testid="board-release-hint">
+        {t("releaseHint", { count })}
+        {others > 0 && <> {t("releaseOthers", { count: others })}</>}
+      </p>
       <form onSubmit={submit} className="mt-3 flex flex-col gap-3">
         <label className="space-y-1 text-sm">
           <span className="font-medium">{t("milestone")}</span>

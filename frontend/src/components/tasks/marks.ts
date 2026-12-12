@@ -1,4 +1,4 @@
-import type { BoardCard, BoardLabel, BoardMilestone, LabelColor, Task } from "@/types/task";
+import type { Board, BoardCard, BoardLabel, BoardMilestone, LabelColor, Task } from "@/types/task";
 
 /** Labels, milestones and card numbers on boards (backend tasks::marks; docs/tasks.md "Labels, milestones and numbers"). */
 
@@ -34,6 +34,19 @@ const SWATCH: Record<LabelColor, string> = {
   orange: "bg-orange-500",
   teal: "bg-teal-500",
 };
+
+/**
+ * The cards *Archive done as release…* takes (as the server does, tasks::marks::release): in the Done column, not
+ * archived, with the milestone released (`milestoneId`; undefined: a new one) or none (a milestone the board no longer
+ * has counts as none). `others`: the Done cards of another milestone, which stay.
+ */
+export function releasedCards(board: Pick<Board, "columns" | "cards" | "milestones">, milestoneId: string | undefined): { cards: BoardCard[]; others: number } {
+  const done = new Set(board.columns.filter((c) => c.role === "done").map((c) => c.id));
+  const known = new Set((board.milestones ?? []).map((m) => m.id));
+  const inDone = board.cards.filter((c) => !c.archived && done.has(c.column));
+  const cards = inDone.filter((c) => !c.milestone || c.milestone === milestoneId || !known.has(c.milestone));
+  return { cards, others: inDone.length - cards.length };
+}
 
 export function chipClass(color: string): string {
   return CHIP[(LABEL_COLORS as string[]).includes(color) ? (color as LabelColor) : "gray"];

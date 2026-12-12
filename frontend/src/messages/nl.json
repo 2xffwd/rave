@@ -4434,6 +4434,7 @@
       "release": "Klaar archiveren als release…",
       "releaseTitle": "Klaar archiveren als release",
       "releaseHint": "{count, plural, one {De kaart in Klaar krijgt} other {De # kaarten in Klaar krijgen}} de mijlpaal en {count, plural, one {wordt} other {worden}} gearchiveerd. De mijlpaal wordt als uitgebracht gemarkeerd.",
+      "releaseOthers": "{count, plural, one {# kaart met een andere mijlpaal blijft} other {# kaarten met een andere mijlpaal blijven}} in Klaar.",
       "releaseName": "bijv. 1.4",
       "releaseNew": "Er wordt een nieuwe mijlpaal ‘{name}’ gemaakt.",
       "releaseAgain": "{name} is al uitgebracht: de kaarten worden eraan toegevoegd.",

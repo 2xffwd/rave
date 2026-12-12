@@ -70,6 +70,11 @@ impl Places {
         self.columns.iter().map(|c| json!({ "id": c.id, "name": column_name(c), "status": c.role().map(|_| c.held(self.google).status()) })).collect()
     }
 
+    /// Whether a task is archived (taken off the board).
+    pub(super) fn archived(&self, id: &str) -> bool {
+        self.at.get(id).is_some_and(|&(_, archived)| archived)
+    }
+
     /// Add where the task is on the board to its row: `column`, `position`
     /// (from 1, top first) or `archived`. Nothing for a card not on the board
     /// (a done task on a board without a Done or Cancelled column).

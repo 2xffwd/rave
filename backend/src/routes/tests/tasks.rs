@@ -154,6 +154,53 @@ async fn a_list_shown_as_a_board_moves_its_cards() {
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
+/// *Archive done as release…* takes the Done cards of the milestone or of
+/// none; a PATCH appends to the notes (#72).
+#[tokio::test]
+async fn a_release_leaves_other_milestones_in_done_and_notes_are_appended() {
+    let data_dir = TempDir::new().unwrap();
+    let (app, _folder_id, browser_id, account_id, token, _user_hash) = setup_bulk_test_messages(&data_dir, "INBOX");
+    let auth = (browser_id.as_str(), account_id.as_str(), token.as_str());
+    let (_, v) = send_json(app.clone(), "GET", "/api/tasks/lists", None, auth).await;
+    let list = v["lists"][0]["id"].as_i64().unwrap();
+    let ms = json!({ "milestones": [{ "name": "1.0" }, { "name": "2.0" }] });
+    let (status, b) = send_json(app.clone(), "PUT", &format!("/api/tasks/lists/{list}/milestones"), Some(ms.to_string()), auth).await;
+    assert_eq!(status, StatusCode::OK, "{b}");
+    let mut ids = Vec::new();
+    for (title, milestone) in [("Plain", None), ("For 1.0", Some("1.0")), ("For 2.0", Some("2.0"))] {
+        let (_, t) = send_json(app.clone(), "POST", "/api/tasks", Some(json!({ "list_id": list, "title": title, "milestone": milestone }).to_string()), auth).await;
+        let id = t["id"].as_str().unwrap().to_string();
+        let (status, t) = send_json(app.clone(), "PATCH", &format!("/api/tasks/{id}"), Some(r#"{"completed":true}"#.into()), auth).await;
+        assert_eq!(status, StatusCode::OK, "{t}");
+        ids.push(id);
+    }
+    let (status, v) = send_json(app.clone(), "POST", &format!("/api/tasks/lists/{list}/release"), Some(json!({ "milestone": "1.0" }).to_string()), auth).await;
+    assert_eq!(status, StatusCode::OK, "{v}");
+    assert_eq!(v["archived"], 2, "{v}");
+    let card = |id: &str| v["board"]["cards"].as_array().unwrap().iter().find(|c| c["id"] == id).unwrap().clone();
+    let m1 = v["board"]["milestones"][0]["id"].clone();
+    assert_eq!((card(&ids[0])["archived"].clone(), card(&ids[0])["milestone"].clone()), (json!(true), m1.clone()));
+    assert_eq!(card(&ids[1])["archived"], true);
+    let other = card(&ids[2]);
+    assert_eq!((other["archived"].clone(), other["column"].clone(), other["milestone"].clone()), (json!(false), json!("done"), v["board"]["milestones"][1]["id"].clone()), "another milestone's card stays in Done: {other}");
+
+    // notes_append: on a line of its own, a blank line after notes already there.
+    let uri = format!("/api/tasks/{}", ids[2]);
+    let (_, t) = send_json(app.clone(), "PATCH", &uri, Some(json!({ "notes_append": "Called Alice" }).to_string()), auth).await;
+    assert_eq!(t["notes"], "Called Alice");
+    let (_, t) = send_json(app.clone(), "PATCH", &uri, Some(json!({ "notes_append": "Mailed Bob\n" }).to_string()), auth).await;
+    assert_eq!(t["notes"], "Called Alice\n\nMailed Bob");
+    for bad in [json!({ "notes": "x", "notes_append": "y" }), json!({ "notes_append": "  " }), json!({ "notes_append": "x".repeat(50_000) })] {
+        let (status, v) = send_json(app.clone(), "PATCH", &uri, Some(bad.to_string()), auth).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{v}");
+    }
+    let (status, v) = send_json(app.clone(), "POST", "/api/tasks", Some(json!({ "list_id": list, "title": "x", "notes_append": "y" }).to_string()), auth).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{v}");
+    let (_, t) = send_json(app.clone(), "GET", &format!("/api/tasks?list_id={list}&status=all"), None, auth).await;
+    let notes = t["tasks"].as_array().unwrap().iter().find(|x| x["id"] == ids[2].as_str()).unwrap()["notes"].clone();
+    assert_eq!(notes, "Called Alice\n\nMailed Bob", "nothing cut or changed by the refusals");
+}
+
 /// Sharing a list of Rave's own whose tasks hold what a card cannot: told
 /// what would be lost (before any chat server is asked), shared only when
 /// the request accepts it.
