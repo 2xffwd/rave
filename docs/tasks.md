@@ -342,8 +342,13 @@ notes up to 50 000; 100 task lists per account and 100 lists of Rave's own.
 
 ## In the demo
 
-The demo has Rave's own lists (with a few example tasks), also as boards; CalDAV and Google
-lists and shared boards are not available there.
+The demo has Rave's own lists (with a few example tasks), also as boards: *Website relaunch*
+on columns of its own, with labels, a released milestone whose cards are in the archive, an open
+one, links (one card blocked by two others), checklists, priorities and comments, and a small
+*Garden project* on the default columns. Visitors can try all of it (labels, milestones,
+*Archive done as release…*, links and comments included); like everything in the demo it is
+shared by every visitor until the hourly reset. CalDAV and Google lists and shared boards are
+not available there.
 
 ## For agents (MCP)
 
