@@ -159,6 +159,8 @@ fn task_json(c: &TaskChange, opts: &HookOptions) -> Value {
         "title": clip(&t.title, MAX_TITLE_CHARS),
         "column": c.column,
         "assignees": t.assignees,
+        "labels": t.labels,
+        "milestone": t.milestone,
         "due": t.due,
         "due_all_day": t.due_all_day,
         "priority": t.priority,
@@ -197,6 +199,12 @@ fn previous_json(c: &TaskChange, opts: &HookOptions) -> Value {
             }
             "assignees" => {
                 v.insert("assignees".into(), json!(p.assignees));
+            }
+            "labels" => {
+                v.insert("labels".into(), json!(p.labels));
+            }
+            "milestone" => {
+                v.insert("milestone".into(), json!(p.milestone));
             }
             "completed" => {
                 v.insert("completed".into(), json!(p.completed));

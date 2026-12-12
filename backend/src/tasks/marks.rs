@@ -754,12 +754,26 @@ pub async fn set(b: &Backends<'_>, pool: &db::pool::DbPoolManager, user: &str, i
             }
         } else {
             let (tid, v) = (s.id.clone(), json!(ids).to_string());
-            db::pool::with_user_db(pool, user, move |c| c.execute("UPDATE tasks SET labels = ?2 WHERE id = ?1", params![tid, v]).map_err(sql)).await.map_err(internal)?;
+            db::pool::with_user_db(pool, user, move |c| {
+                let tx = store::write_tx(c)?;
+                super::hooks::touch(&tx, &tid, None)?;
+                tx.execute("UPDATE tasks SET labels = ?2 WHERE id = ?1", params![tid, v]).map_err(sql)?;
+                tx.commit().map_err(sql)
+            })
+            .await
+            .map_err(internal)?;
         }
     }
     if let Some(m) = milestone {
         let tid = s.id.clone();
-        db::pool::with_user_db(pool, user, move |c| c.execute("UPDATE tasks SET milestone = ?2 WHERE id = ?1", params![tid, m]).map_err(sql)).await.map_err(internal)?;
+        db::pool::with_user_db(pool, user, move |c| {
+            let tx = store::write_tx(c)?;
+            super::hooks::touch(&tx, &tid, None)?;
+            tx.execute("UPDATE tasks SET milestone = ?2 WHERE id = ?1", params![tid, m]).map_err(sql)?;
+            tx.commit().map_err(sql)
+        })
+        .await
+        .map_err(internal)?;
     }
     super::view(pool, user, s.id.clone()).await
 }
@@ -904,6 +918,7 @@ pub async fn release(pool: &db::pool::DbPoolManager, user: &str, list_id: i64, w
         if !shared {
             let tx = store::write_tx(c)?;
             for t in &cards {
+                super::hooks::touch(&tx, t, None)?;
                 tx.execute("UPDATE tasks SET milestone = ?2, archived = 1 WHERE id = ?1", params![t, id]).map_err(sql)?;
             }
             tx.commit().map_err(sql)?;

@@ -25,6 +25,8 @@ fn snap(title: &str) -> Snap {
         order_key: String::new(),
         archived: false,
         assignees: vec!["@bo:example.com".into()],
+        labels: vec![],
+        milestone: None,
     }
 }
 

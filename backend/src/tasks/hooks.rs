@@ -78,10 +78,16 @@ pub struct Snap {
     pub order_key: String,
     pub archived: bool,
     pub assignees: Vec<String>,
+    /// The task's label ids as stored; their names in a [`TaskChange`].
+    #[serde(default)]
+    pub labels: Vec<String>,
+    /// The task's milestone id as stored; its name in a [`TaskChange`].
+    #[serde(default)]
+    pub milestone: Option<String>,
 }
 
 const SNAP_SQL: &str =
-    "SELECT list_id, title, notes, due, due_all_day, priority, completed, status, column_id, order_key, archived, assignees FROM tasks WHERE id = ?1";
+    "SELECT list_id, title, notes, due, due_all_day, priority, completed, status, column_id, order_key, archived, assignees, labels, milestone FROM tasks WHERE id = ?1";
 
 pub fn snap(conn: &Connection, task_id: &str) -> Result<Option<Snap>, String> {
     conn.query_row(SNAP_SQL, [task_id], |r| {
@@ -98,6 +104,8 @@ pub fn snap(conn: &Connection, task_id: &str) -> Result<Option<Snap>, String> {
             order_key: r.get(9)?,
             archived: r.get::<_, i64>(10)? != 0,
             assignees: read_assignees(&r.get::<_, String>(11)?),
+            labels: serde_json::from_str(&r.get::<_, String>(12)?).unwrap_or_default(),
+            milestone: r.get(13)?,
         })
     })
     .optional()
@@ -228,7 +236,8 @@ pub struct TaskChange {
     pub task: Snap,
     pub column: Option<ColumnRef>,
     /// What changed (updates only), in a fixed order: title, notes, due,
-    /// priority, column, position, assignees, completed, archived, list.
+    /// priority, column, position, assignees, labels, milestone, completed,
+    /// archived, list.
     pub changes: Vec<&'static str>,
     /// The task before (updates only).
     pub previous: Option<Snap>,
@@ -273,6 +282,14 @@ fn list_info(conn: &Connection, list_id: i64) -> Result<Option<ListInfo>, String
     .map_err(sql)
 }
 
+/// A task's labels and milestone by the names its list gives them now (ids
+/// the list no longer has are left out), so a renamed label is no change.
+fn named(info: &ListInfo, s: &mut Snap) {
+    let marks = super::marks::Marks::of(&info.board);
+    s.labels = s.labels.iter().filter_map(|id| marks.label(id).map(|l| l.name.clone())).collect();
+    s.milestone = s.milestone.as_deref().and_then(|id| marks.milestone(id).map(|m| m.name.clone()));
+}
+
 fn column_of(info: &ListInfo, s: &Snap) -> Option<ColumnRef> {
     let held = Held::of(s.status.as_deref(), s.completed, info.google);
     let i = info.board.column_for(held, s.column_id.as_deref(), info.google)?;
@@ -304,6 +321,12 @@ pub fn changed_fields(a: &Snap, b: &Snap, col_a: Option<&ColumnRef>, col_b: Opti
     }
     if a.assignees != b.assignees {
         out.push("assignees");
+    }
+    if a.labels != b.labels {
+        out.push("labels");
+    }
+    if a.milestone != b.milestone {
+        out.push("milestone");
     }
     if a.completed != b.completed {
         out.push("completed");
@@ -341,6 +364,14 @@ pub fn take(conn: &Connection) -> Result<Vec<TaskChange>, String> {
             }
         }
         let Some(info) = lists.get(&list_now).and_then(Option::as_ref) else { continue };
+        let mut before = before;
+        if let Some(b) = before.as_mut() {
+            named(lists.get(&b.list_id).and_then(Option::as_ref).unwrap_or(info), b);
+        }
+        let mut after = after;
+        if let Some(a) = after.as_mut() {
+            named(info, a);
+        }
         let by = if by.is_empty() {
             // A whole board read again: the card's last writer.
             let who: Option<String> = tx

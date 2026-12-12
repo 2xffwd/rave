@@ -14,8 +14,8 @@ version may change configuration or behaviour. Details of each change are in
   *Task done* and *Task deleted*, for your own lists (Rave's own, CalDAV, Google Tasks) and shared
   boards, including changes by other members of a board (`by` names who: `me`, their Matrix ID,
   or `sync` for another app's change in a synced list). Each event has the list, the task's title,
-  column, assignees and due date, which fields changed and what they were, and a link that opens
-  the task in Rave; the notes only if you tick that for the hook. Changes made close together come
+  column, assignees, labels, milestone and due date, which fields changed and what they were,
+  and a link that opens the task in Rave; the notes only if you tick that for the hook. Changes made close together come
   as one event per task. Loading a list or board for the first time and *Share…* send nothing, and
   storms are summed up: more than 20 events at once, or over 60 a minute for a hook, come as one
   `task.many_changed`. Signed, queued and retried like the mail and chat events. See

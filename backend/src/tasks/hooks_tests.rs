@@ -206,9 +206,48 @@ fn changed_fields_in_order() {
         order_key: "a0".into(),
         archived: false,
         assignees: vec![],
+        labels: vec![],
+        milestone: None,
     };
     let b = Snap { order_key: "a1".into(), due: Some("2027-01-02".into()), due_all_day: true, ..a.clone() };
     assert_eq!(changed_fields(&a, &b, None, None), ["due", "position"]);
     let col = |id: &str| ColumnRef { id: id.into(), name: String::new(), role: None };
     assert_eq!(changed_fields(&a, &b, Some(&col("x")), Some(&col("y"))), ["due", "column"], "a move is not also a position change");
+}
+
+#[tokio::test]
+async fn labels_and_milestone_changes_by_name() {
+    use crate::tasks::marks::{self, LabelInput, MilestoneInput};
+    let (_tmp, pool) = pool();
+    let b = Backends { caldav: None, google: None };
+    let list = on(&pool, store::ensure_default_list).await;
+    let t = crate::tasks::create_with(&b, &pool, USER, list, &title("Fix login")).await.unwrap();
+    marks::set_labels(&b, &pool, USER, list, vec![LabelInput { id: None, name: "Bug".into(), color: Some("red".into()) }]).await.unwrap();
+    marks::set_milestones(&pool, USER, list, vec![MilestoneInput { id: None, name: "0.15".into(), date: None, state: None }]).await.unwrap();
+    on(&pool, |c| {
+        add_hook(c, "task.updated");
+        Ok(())
+    })
+    .await;
+
+    // A label (the task's categories) and a milestone (kept in Rave): one update, by name.
+    marks::set(&b, &pool, USER, &t.id, Some(&["Bug".to_string()]), None).await.unwrap();
+    marks::set(&b, &pool, USER, &t.id, None, Some(Some("0.15"))).await.unwrap();
+    let got = on(&pool, take).await;
+    assert_eq!(got.len(), 1, "{got:?}");
+    let c = &got[0];
+    assert_eq!(c.changes, ["labels", "milestone"]);
+    assert_eq!((c.task.labels.as_slice(), c.task.milestone.as_deref()), (["Bug".to_string()].as_slice(), Some("0.15")));
+    let was = c.previous.as_ref().unwrap();
+    assert!(was.labels.is_empty() && was.milestone.is_none());
+
+    // Archive done as release: the milestone and archived.
+    crate::tasks::update_with(&b, &pool, USER, &t.id, &Patch { completed: Some(true), ..Patch::default() }).await.unwrap();
+    on(&pool, take).await;
+    marks::release(&pool, USER, list, "0.14", None).await.unwrap();
+    let got = on(&pool, take).await;
+    assert_eq!(got.len(), 1, "{got:?}");
+    assert_eq!(got[0].changes, ["milestone", "archived"]);
+    assert_eq!(got[0].task.milestone.as_deref(), Some("0.14"));
+    assert_eq!(got[0].previous.as_ref().unwrap().milestone.as_deref(), Some("0.15"));
 }
