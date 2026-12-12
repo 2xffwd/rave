@@ -132,7 +132,20 @@ More in [attachment search](attachment-search.md).
 - Selecting messages: a checkbox at each row's left edge (or a click on the sender's circle),
   Shift-click for the range from the last one; the selection's actions take the place of the
   list's header (on phones, of the top bar) so the list does not move. On a phone the circle
-  flips round to a check.
+  flips round to a check. The selection can be archived, deleted, moved, marked read or unread,
+  starred, snoozed, marked as junk, and tagged or untagged (the minus next to a tag in the tag
+  menu).
+- *Select all N matching*, as in Gmail: once every loaded row of a folder (with its year, account
+  and quick filters) or of a search (operators included) is selected and there are more, a line
+  above the list offers to select all of them. The selection's actions (all but snooze) then run
+  on the server over the whole set, in batches of 500, as a background job: a card above the list
+  shows how far it got and has *Stop* (it stops after the batch it is on; what is done stays
+  done), and the list follows as it goes. A job cut short by a restart or a lost connection goes
+  on where it was (or *Resume*). When it ends a notice says how many were done; a move (archive,
+  move, trash, junk) offers *Undo*, which moves them back. Marking, starring and tags have no
+  undo, as for a single message. *Export as mbox* saves the whole set as one file. Delete moves to the trash; only the whole trash (or an account
+  without one) is deleted for good, after a confirmation that names the number. A job takes up
+  to 100,000 messages; one job runs at a time (tag jobs included). Not in the demo.
 - A long subject in the reading pane is cut at two lines; a click or tap unfolds it.
 - After Delete or Junk the reader opens the next message, or with Settings → Reading → *After
   Delete or Junk* set to *Return to message list*, goes back to the list with nothing open (also

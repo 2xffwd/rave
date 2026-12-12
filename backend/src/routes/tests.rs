@@ -9293,6 +9293,8 @@ mod remote_images;
 
 mod pgp_cache;
 
+mod bulk_jobs;
+
 mod mbox_export;
 
 #[cfg(feature = "matrix")]

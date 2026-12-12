@@ -182,6 +182,18 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   `$Junk`/`NonJunk` and the like, `$Important`, Apple Mail's flag bits) are not tags. Folders whose
   PERMANENTFLAGS lack `\*` keep tags in Rave only (`message_tags`), with a note in the app; tags given
   before this change are pushed to the server once on the next sync.
+- **"Select all N matching"** (`routes::bulk_jobs`, `crate::bulk_jobs`): `POST /api/bulk-jobs/count`
+  counts a set (a folder with its list query string, or a search with its operators: the cache and
+  Rave's index, as the results list); `POST /api/bulk-jobs` runs one action over it (read, unread,
+  star, unstar, archive, move, trash, spam, delete, tag, untag) as a `tag_jobs` row of kind
+  `bulk:<action>`. The set is fixed at the start (a whole folder from the server's UID list, a
+  filtered list or a search from the cache), kept per folder as an IMAP sequence set with how far
+  each got, and worked through in batches of 500 that are harmless to repeat, so a restart resumes
+  it. Progress of every job is pushed as `JobProgress` over the WebSocket. A move keeps the
+  server's COPYUID per batch, and `POST /api/tag-jobs/{id}/undo` moves the messages back (once, a
+  move that has ended). `delete` needs `confirmed` and refuses (`DELETE_NOT_CONFIRMED`) anything
+  outside the trash unless the account has none. At most 100,000 messages; refused in the demo.
+  The same resolution serves the mbox export's `{"kind":"matching","set":…}` (at most 50,000).
 
 *In the app*
 

@@ -162,11 +162,11 @@ async fn open_script(config: &AppConfig, session: &SessionState) -> Result<crate
     })
 }
 
-fn db_err(e: String) -> AppError {
+pub(crate) fn db_err(e: String) -> AppError {
     AppError::InternalError(format!("Database error: {e}"))
 }
 
-fn busy() -> AppError {
+pub(crate) fn busy() -> AppError {
     AppError::Status { status: StatusCode::CONFLICT, code: codes::TAG_JOB_BUSY, message: "A tag job is running already".into() }
 }
 
@@ -177,7 +177,7 @@ fn not_archivable(folder: &str) -> AppError {
 }
 
 /// What a job started from this session needs.
-fn job_ctx(services: &AppServices, session: &SessionState) -> Result<JobCtx, AppError> {
+pub(crate) fn job_ctx(services: &AppServices, session: &SessionState) -> Result<JobCtx, AppError> {
     Ok(JobCtx {
         imap: services.imap_client.clone(),
         creds: crate::routes::messages::build_creds(session),
@@ -189,7 +189,7 @@ fn job_ctx(services: &AppServices, session: &SessionState) -> Result<JobCtx, App
 }
 
 /// Record a job and start it; 409 when one runs already.
-async fn start_job(ctx: JobCtx, kind: &str, title: &str, plan: &JobPlan, total: u32) -> Result<String, AppError> {
+pub(crate) async fn start_job(ctx: JobCtx, kind: &str, title: &str, plan: &JobPlan, total: u32) -> Result<String, AppError> {
     if tag_jobs::running(&ctx.user_hash).is_some() {
         return Err(busy());
     }

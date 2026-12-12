@@ -234,9 +234,16 @@ vi.mock("@/hooks/useMessages", () => ({
   useBulkDeleteMessages: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(async () => ({ failed_uids: [] })) }),
 }));
 
+vi.mock("@/hooks/useSpamReport", () => ({ useReportSpam: () => ({ mutate: vi.fn() }), useReportHam: () => ({ mutate: vi.fn() }) }));
+vi.mock("@/hooks/useBulkJobs", () => ({
+  useCurrentMatchingSet: () => null,
+  useMatchingCount: () => ({ data: undefined }),
+  useStartBulkJob: () => ({ mutate: vi.fn() }),
+}));
 vi.mock("@/hooks/useTags", () => ({
   useTags: () => ({ data: { tags: [{ id: "t-1", name: "Work", color: "#0ea5e9" }] } }),
   useBulkAddTag: () => ({ mutate: vi.fn() }),
+  useBulkRemoveTag: () => ({ mutate: vi.fn() }),
 }));
 
 vi.mock("@/hooks/useClickOutside", () => ({

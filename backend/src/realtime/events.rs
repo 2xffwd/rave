@@ -50,6 +50,10 @@ pub enum MailEvent {
         state: String,
         fail_reason: Option<String>,
     },
+    /// A background job over many messages (a tag job, or a bulk action of
+    /// "Select all N matching") moved on or ended: the job as
+    /// `GET /api/tag-jobs` lists it.
+    JobProgress { job: crate::db::tag_jobs::TagJob },
     /// A shared task board changed (crate::matrix::boards): `kind` `changed`
     /// (cards or settings; `cards` the card ids when known), `conflict`
     /// (the user's change to `cards` lost to someone else's at the same

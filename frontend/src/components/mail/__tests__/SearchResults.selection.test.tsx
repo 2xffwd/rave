@@ -72,9 +72,16 @@ vi.mock("@/hooks/useFolders", () => ({
     data: { folders: ["INBOX", "Work", "Archive", "Trash"].map((name) => ({ name, id: `${name}-id` })) },
   }),
 }));
+vi.mock("@/hooks/useSpamReport", () => ({ useReportSpam: () => ({ mutate: vi.fn() }) }));
+vi.mock("@/hooks/useBulkJobs", () => ({
+  useCurrentMatchingSet: () => null,
+  useMatchingCount: () => ({ data: undefined }),
+  useStartBulkJob: () => ({ mutate: vi.fn() }),
+}));
 vi.mock("@/hooks/useTags", () => ({
   useTags: () => ({ data: { tags: [] } }),
   useBulkAddTag: () => ({ mutate: vi.fn() }),
+  useBulkRemoveTag: () => ({ mutate: vi.fn() }),
   useTagMessages: () => ({ data: undefined }),
 }));
 vi.mock("@/hooks/useFolderSources", () => ({ useListScope: () => undefined, useListTitle: () => "Inbox" }));

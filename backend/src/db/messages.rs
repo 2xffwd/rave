@@ -464,6 +464,20 @@ pub fn count_messages_in(conn: &Connection, folder: &str, filter: impl Into<List
     .map_err(|e| format!("Failed to count messages: {e}"))
 }
 
+/// The UIDs of a folder's cached messages that `filter` lets through,
+/// newest first, at most `limit` ("Select all N matching").
+pub fn uids_in(conn: &Connection, folder: &str, filter: impl Into<ListFilter>, limit: usize) -> Result<Vec<u32>, String> {
+    let (cond, mut args) = filter.into().args(folder);
+    args.push(rusqlite::types::Value::from(limit as i64));
+    let mut stmt = conn
+        .prepare(&format!("SELECT uid FROM messages WHERE folder = ?{cond} ORDER BY date_epoch DESC, uid DESC LIMIT ?"))
+        .map_err(|e| format!("Failed to prepare uids_in: {e}"))?;
+    let rows = stmt
+        .query_map(rusqlite::params_from_iter(args), |row| row.get::<_, u32>(0))
+        .map_err(|e| format!("Failed to query messages: {e}"))?;
+    rows.collect::<Result<_, _>>().map_err(|e| format!("Failed to read message row: {e}"))
+}
+
 /// Messages and unread messages of one year of a folder (archive by year).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]

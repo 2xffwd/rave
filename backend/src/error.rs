@@ -301,6 +301,12 @@ pub mod codes {
     pub const TAG_EXISTS: &str = "TAG_EXISTS";
     /// A tag job (merge, archive as tags, restore) is running already.
     pub const TAG_JOB_BUSY: &str = "TAG_JOB_BUSY";
+    /// "Select all N matching": another job over many messages (a bulk
+    /// action or a tag job) is running already.
+    pub const BULK_JOB_BUSY: &str = "BULK_JOB_BUSY";
+    /// "Select all N matching": deleting for good was not confirmed, or the
+    /// messages are not in the trash (they go to the trash first).
+    pub const DELETE_NOT_CONFIRMED: &str = "DELETE_NOT_CONFIRMED";
     /// A standard folder (Inbox, Sent, ...) cannot be archived as tags or
     /// restored into; `detail` has the folder.
     pub const FOLDER_NOT_ARCHIVABLE: &str = "FOLDER_NOT_ARCHIVABLE";
