@@ -85,6 +85,8 @@ interface ComposeState {
   signatureHtml: string;
   signatureEnabled: boolean;
   pgpMode: 'off' | 'sign' | 'encrypt';
+  /** "Remind me if no reply in N days" for this message; null: no reminder. */
+  followUpDays: number | null;
 
   openCompose: () => void;
   openReply: (params: ReplyParams) => void;
@@ -102,6 +104,7 @@ interface ComposeState {
   setSignatureHtml: (html: string) => void;
   setSignatureEnabled: (enabled: boolean) => void;
   setPgpMode: (mode: 'off' | 'sign' | 'encrypt') => void;
+  setFollowUpDays: (days: number | null) => void;
   addAttachments: (atts: ComposeAttachment[]) => void;
   removeAttachment: (id: string) => void;
   reset: () => void;
@@ -209,6 +212,7 @@ const initialState = {
   signatureHtml: "",
   signatureEnabled: true,
   pgpMode: 'off' as 'off' | 'sign' | 'encrypt',
+  followUpDays: null as number | null,
 };
 
 export const useComposeStore = create<ComposeState>((set) => ({
@@ -291,6 +295,8 @@ export const useComposeStore = create<ComposeState>((set) => ({
   setSignatureEnabled: (enabled) => set({ signatureEnabled: enabled }),
 
   setPgpMode: (mode) => set({ pgpMode: mode }),
+
+  setFollowUpDays: (days) => set({ followUpDays: days }),
 
   addAttachments: (atts) =>
     set((state) => ({ attachments: [...state.attachments, ...atts] })),

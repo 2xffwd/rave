@@ -7,6 +7,8 @@ const list = vi.hoisted(() => ({ messages: [] as { uid: number; flags: string[] 
 const flags = vi.hoisted(() => vi.fn(async () => ({ failed_uids: [] })));
 const bulkMove = vi.hoisted(() => vi.fn(async () => ({ failed_uids: [] })));
 const bulkDelete = vi.hoisted(() => vi.fn(async () => ({ failed_uids: [] })));
+vi.mock("@/hooks/useMute", async () => (await import("@/test/muteFollowUpMocks")).muteModule);
+vi.mock("@/hooks/useFollowUps", async () => (await import("@/test/muteFollowUpMocks")).followUpModule);
 vi.mock("@/hooks/useMessages", () => ({
   useMessage: () => ({ data: undefined }),
   useMessages: () => ({ data: { pages: [{ total_count: list.messages.length, messages: list.messages }] } }),

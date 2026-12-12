@@ -58,6 +58,9 @@ import { useElementWidth } from "@/hooks/useElementWidth";
 import { useJunkSender } from "@/hooks/useFilters";
 import { useSnoozedFolder } from "@/hooks/useSnooze";
 import { useSnoozeWithUndo, useUnsnoozeNow } from "./SnoozeMenu";
+import { mutedKey, useMutedMessages, useMuteWithUndo, useUnmuteNow } from "@/hooks/useMute";
+import { useFollowUpFor, useRemoveFollowUp, useSetFollowUp } from "@/hooks/useFollowUps";
+import { useIdentities } from "@/hooks/useIdentities";
 import { MessageMoreMenu } from "./MessageMoreMenu";
 import { useTranslations } from "@/lib/i18n";
 import { rememberUndo, useShortcutHandlers } from "@/lib/shortcuts/handlers";
@@ -418,6 +421,29 @@ export function MessageActionBar() {
     });
   };
 
+  // Mute: new replies in the conversation skip the inbox (in the inbox it is archived now).
+  const mutedMessages = useMutedMessages();
+  const muteWithUndo = useMuteWithUndo();
+  const unmuteNow = useUnmuteNow();
+  const mutedThread = data ? mutedMessages.get(mutedKey(activeFolder, data.uid)) : undefined;
+  const handleToggleMute = () => {
+    if (!data) return;
+    if (mutedThread) unmuteNow({ threadIds: [mutedThread] });
+    else muteWithUndo(activeFolder, [data.uid]);
+  };
+
+  // Follow-up reminder on a message of the user's own.
+  const followUp = useFollowUpFor(activeFolder, data?.uid ?? null);
+  const setFollowUp = useSetFollowUp();
+  const removeFollowUp = useRemoveFollowUp();
+  const { data: identities } = useIdentities();
+  const ownMessage = useMemo(() => {
+    if (!data) return false;
+    const from = data.from_address.toLowerCase();
+    const me = useAuthStore.getState().activeAccount()?.email?.toLowerCase();
+    return from === me || (identities ?? []).some((i) => i.email.toLowerCase() === from);
+  }, [data, identities]);
+
   // "Make task": a small form prefilled with the subject and a link back here.
   const handleMakeTask = () => {
     if (data) useUiStore.getState().setMakeTaskFor({ folder: activeFolder, uid: data.uid, subject: data.subject ?? "" });
@@ -441,6 +467,7 @@ export function MessageActionBar() {
     },
     star: handleToggleStar,
     makeTask: handleMakeTask,
+    mute: handleToggleMute,
   });
 
   const moveLabel = t("moveTo");
@@ -722,6 +749,17 @@ export function MessageActionBar() {
           if (data) downloadEml(data);
         }}
         onMakeTask={handleMakeTask}
+        mute={data ? { muted: !!mutedThread, onToggle: handleToggleMute } : undefined}
+        followUp={
+          data
+            ? {
+                current: followUp,
+                canSet: ownMessage,
+                onSet: (days) => setFollowUp(activeFolder, data.uid, days),
+                onRemove: () => followUp && removeFollowUp(followUp),
+              }
+            : undefined
+        }
         extraItems={
           overflow
             ? [

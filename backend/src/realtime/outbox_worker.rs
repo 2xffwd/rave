@@ -305,10 +305,17 @@ async fn process_entry(entry: &OutboxEntry, creds: &SendCredentials, deps: &Outb
     };
 
     match result {
-        Ok(_message_id) => {
+        Ok(message_id) => {
             let _ = db::pool::with_user_db(db_pool_manager, user_hash, {
                 let id = entry.id.clone();
-                move |conn| db::outbox::delete(conn, &id)
+                let thread = db::messages::compute_thread_id(Some(&message_id), entry.in_reply_to.as_deref(), entry.references_hdr.as_deref());
+                move |conn| {
+                    // A follow-up reminder chosen in Compose counts from now.
+                    if let Err(e) = db::follow_up::attach_sent(conn, &id, &message_id, thread.as_deref(), chrono::Utc::now().timestamp()) {
+                        tracing::warn!(error = %e, "Follow-up: could not start the reminder");
+                    }
+                    db::outbox::delete(conn, &id)
+                }
             })
             .await;
             event_bus

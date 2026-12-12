@@ -304,7 +304,21 @@ async fn worker_loop(user_hash: String, shared_creds: Arc<RwLock<ImapCredentials
         )
         .await
         .unwrap_or(0);
-        if woken > 0 {
+        // Sent messages without a reply whose follow-up reminder is due come back.
+        let followed = tokio::time::timeout(
+            Duration::from_secs(SYNC_CYCLE_TIMEOUT_SECS),
+            crate::follow_up::fire_due(crate::snooze::Ctx {
+                user_hash: &user_hash,
+                creds: &creds,
+                imap_client: imap_client.as_ref(),
+                db_pool_manager: &db_pool_manager,
+                event_bus: &event_bus,
+                search_engine: &search_engine,
+            }),
+        )
+        .await
+        .unwrap_or(0);
+        if woken > 0 || followed > 0 {
             bell.notify_one();
         }
 

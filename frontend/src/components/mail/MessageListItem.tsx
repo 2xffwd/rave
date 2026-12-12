@@ -3,7 +3,8 @@
 import { formatListDate } from "@/lib/i18n/format";
 import { memo, useState, useCallback, useMemo, useRef } from "react";
 import { motion } from "framer-motion";
-import { Star, Paperclip, ChevronDown, ChevronRight } from "lucide-react";
+import { Star, Paperclip, ChevronDown, ChevronRight, BellOff, BellRing } from "lucide-react";
+import type { FollowUp } from "@/hooks/useFollowUps";
 import { cn } from "@/lib/utils";
 import { usePrefetchMessage, useUpdateFlags } from "@/hooks/useMessages";
 import { createScaleFadeVariants } from "@/lib/motion/variants";
@@ -34,6 +35,11 @@ interface MessageListItemProps {
   mobile?: boolean;
   /** In the Snoozed folder: when the conversation comes back (shown instead of the date). */
   snoozedUntil?: Date;
+  /** The conversation is muted (new replies skip the inbox). */
+  muted?: boolean;
+  /** The message's follow-up reminder: a note once it is back without a reply
+   *  (shown instead of the date), a bell while it waits. */
+  followUp?: FollowUp;
   /** A draft scheduled with "Send later": when it goes (shown instead of the date). */
   scheduledFor?: Date;
   /** Phone layout: swiping the row right or left (off in bulk selection). */
@@ -54,6 +60,26 @@ export function messageRowHeight(density: MessageListItemProps["density"], mobil
 }
 
 const formatDate = (dateStr: string) => formatListDate(dateStr);
+
+/** Small marks beside the attachment clip: muted, and a follow-up reminder waiting. */
+function RowMarks({ muted, followUp }: { muted: boolean; followUp?: FollowUp }) {
+  const t = useTranslations("mailList");
+  const waiting = followUp && !followUp.returned_at && followUp.remind_at ? new Date(followUp.remind_at) : null;
+  return (
+    <>
+      {muted && (
+        <span title={t("mutedHint")} className="shrink-0">
+          <BellOff aria-label={t("muted")} className="size-3.5 text-muted-foreground" />
+        </span>
+      )}
+      {waiting && (
+        <span title={t("followUpWaiting", { time: formatSnoozeTime(waiting) })} className="shrink-0">
+          <BellRing aria-label={t("followUpWaiting", { time: formatSnoozeTime(waiting) })} className="size-3.5 text-muted-foreground" />
+        </span>
+      )}
+    </>
+  );
+}
 
 const CHECK_PATH = "M2.5 6l2.5 2.5 4.5-5";
 
@@ -177,6 +203,8 @@ export const MessageListItem = memo(function MessageListItem({
   effectiveAnimationMode,
   mobile = false,
   snoozedUntil,
+  muted = false,
+  followUp,
   scheduledFor,
   swipe,
   showAvatar = mobile,
@@ -191,7 +219,8 @@ export const MessageListItem = memo(function MessageListItem({
   const sender = message.from_name || message.from_address;
   const formattedDate = scheduledFor
     ? t("scheduledFor", { time: formatSendTime(scheduledFor) })
-    : snoozedUntil ? t("snoozedUntil", { time: formatSnoozeTime(snoozedUntil) }) : formatDate(message.date);
+    : snoozedUntil ? t("snoozedUntil", { time: formatSnoozeTime(snoozedUntil) })
+    : followUp?.returned_at ? t("noReplyIn", { days: followUp.days }) : formatDate(message.date);
   const subject = message.subject || t("noSubject");
   const updateFlags = useUpdateFlags();
   const prefetch = usePrefetchMessage();
@@ -388,7 +417,8 @@ export const MessageListItem = memo(function MessageListItem({
         )}
 
         {/* The account it came through */}
-        <MailSourceIcon fetchedFrom={message.fetched_from} />
+        <RowMarks muted={muted} followUp={followUp} />
+            <MailSourceIcon fetchedFrom={message.fetched_from} />
 
         {/* Attachment icon */}
         {message.has_attachments && (
@@ -476,6 +506,7 @@ export const MessageListItem = memo(function MessageListItem({
             {isThread && (
               <ThreadBadge count={message.thread_count} expanded={expanded} onToggle={toggleExpand} className="px-2 py-1" />
             )}
+            <RowMarks muted={muted} followUp={followUp} />
             <MailSourceIcon fetchedFrom={message.fetched_from} />
             {message.has_attachments && <Paperclip className="size-3.5 shrink-0 text-muted-foreground" />}
             {isUnread && (
@@ -632,7 +663,8 @@ export const MessageListItem = memo(function MessageListItem({
         )}
 
         {/* The account it came through */}
-        <MailSourceIcon fetchedFrom={message.fetched_from} />
+        <RowMarks muted={muted} followUp={followUp} />
+            <MailSourceIcon fetchedFrom={message.fetched_from} />
 
         {/* Attachment icon */}
         {message.has_attachments && (

@@ -2418,7 +2418,11 @@
     "mailFor": "Correo para {account}",
     "expandConversation": "Mostrar los {count} mensajes de la conversación",
     "collapseConversation": "Ocultar los mensajes de la conversación",
-    "conversationLoading": "Cargando la conversación…"
+    "conversationLoading": "Cargando la conversación…",
+    "noReplyIn": "Sin respuesta en {days, plural, one {# día} other {# días}}",
+    "muted": "Silenciada",
+    "mutedHint": "Silenciada: las nuevas respuestas no pasan por la bandeja de entrada",
+    "followUpWaiting": "Recordatorio {time} si no hay respuesta"
   },
   "bulk": {
     "confirmDeleteForever": "{count, plural, one {¿Eliminar este mensaje definitivamente? No se puede deshacer.} other {¿Eliminar estos # mensajes definitivamente? No se puede deshacer.}}",
@@ -2454,6 +2458,38 @@
     "undoFailed": "No se pudo deshacer: {error}",
     "unsnoozeFailed": "No se pudo dejar de posponer: {error}",
     "unsnoozed": "Ya no está pospuesto"
+  },
+  "mute": {
+    "mute": "Silenciar",
+    "unmute": "Dejar de silenciar",
+    "muteConversation": "Silenciar conversación",
+    "muteHint": "Las nuevas respuestas no pasan por la bandeja de entrada ni avisan",
+    "muted": "Conversación silenciada",
+    "mutedArchived": "Conversación silenciada y archivada",
+    "unmuted": "La conversación ya no está silenciada",
+    "muteFailed": "No se pudo silenciar: {error}",
+    "unmuteFailed": "No se pudo dejar de silenciar: {error}",
+    "undoFailed": "No se pudo deshacer: {error}",
+    "banner": "Esta conversación está silenciada: las nuevas respuestas no pasan por la bandeja de entrada ni avisan."
+  },
+  "followUp": {
+    "set": "Recibirás un recordatorio si nadie responde en {days, plural, one {# día} other {# días}}",
+    "setFailed": "No se pudo crear el recordatorio: {error}",
+    "dismissed": "Recordatorio quitado",
+    "cancelled": "Recordatorio cancelado",
+    "cancelFailed": "No se pudo quitar el recordatorio: {error}",
+    "composeOn": "Recordarme si no hay respuesta en {days, plural, one {# día} other {# días}} (haz clic para cambiar)",
+    "composeOff": "Recordarme si no hay respuesta",
+    "short": "{days} d",
+    "remindIfNoReply": "Recordarme si no hay respuesta en",
+    "inDays": "{days, plural, one {# día} other {# días}}",
+    "noReminder": "Sin recordatorio",
+    "dismiss": "Quitar",
+    "cancelReminder": "Cancelar recordatorio",
+    "hint": "Si nadie responde a tiempo, el mensaje vuelve al principio de la bandeja de entrada",
+    "remindEllipsis": "Recordarme si no hay respuesta…",
+    "noteBack": "Sin respuesta en {days, plural, one {# día} other {# días}}: este mensaje ha vuelto a tu bandeja de entrada para hacer seguimiento.",
+    "noteWaiting": "Recibirás un recordatorio {time} si nadie responde."
   },
   "tags": {
     "localOnly": "Este servidor de correo no permite etiquetas (palabras clave IMAP) en esta carpeta. La etiqueta solo se guarda en Rave; otros programas de correo no la verán.",
@@ -2729,6 +2765,7 @@
       "moveTo": "Mover a carpeta",
       "label": "Etiquetas",
       "snooze": "Posponer",
+      "mute": "Silenciar / dejar de silenciar la conversación",
       "select": "Seleccionar el mensaje",
       "selectAll": "Seleccionar todo",
       "selectNone": "No seleccionar ninguno",

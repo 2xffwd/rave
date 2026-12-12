@@ -43,12 +43,12 @@ function isPressable(el: Element | null): boolean {
 const MAIL_ONLY = new Set<ShortcutAction>([
   "reply", "replyAll", "forward", "next", "prev", "nextInThread", "prevInThread", "open", "archive",
   "archivePrev", "archiveNext", "delete", "spam", "star", "markRead", "markUnread", "toggleRead",
-  "moveTo", "label", "snooze", "makeTask", "select", "selectAll", "selectNone", "selectRead", "selectUnread",
+  "moveTo", "label", "snooze", "mute", "makeTask", "select", "selectAll", "selectNone", "selectRead", "selectUnread",
   "selectStarred", "selectUnstarred",
 ]);
 
 /** While messages are selected, these act on the selection instead of the open message. */
-const BULK_ACTIONS = new Set<ShortcutAction>(["archive", "delete", "star", "markRead", "markUnread", "moveTo", "label", "snooze"]);
+const BULK_ACTIONS = new Set<ShortcutAction>(["archive", "delete", "star", "markRead", "markUnread", "moveTo", "label", "snooze", "mute"]);
 
 type Target = { folder: string; uid: number };
 
@@ -338,6 +338,7 @@ export function useKeyboardShortcuts() {
           reply?.();
           return !!reply;
         case "makeTask":
+        case "mute":
         case "replyAll":
         case "forward":
         case "archive":

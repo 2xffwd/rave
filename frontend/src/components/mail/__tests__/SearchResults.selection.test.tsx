@@ -9,6 +9,8 @@ import { refreshLayout } from "@/lib/layout";
 // the results reload afterwards: hooks/__tests__/searchRefresh.test.tsx.
 
 // The chat block over the results has its own tests (ChatSearch.test.tsx).
+vi.mock("@/hooks/useMute", async () => (await import("@/test/muteFollowUpMocks")).muteModule);
+vi.mock("@/hooks/useFollowUps", async () => (await import("@/test/muteFollowUpMocks")).followUpModule);
 vi.mock("@/components/chat/ChatSearchSection", () => ({ ChatSearchSection: () => null }));
 vi.mock("framer-motion", async () => {
   const React = await import("react");

@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { AlarmClock, AlarmClockOff, Download, ListTodo, MoreHorizontal, Printer } from "lucide-react";
+import { AlarmClock, AlarmClockOff, Bell, BellOff, BellRing, Download, ListTodo, MoreHorizontal, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ActionTooltip } from "./ActionTooltip";
 import { SnoozePicker } from "./SnoozeMenu";
+import { FOLLOW_UP_DAYS, type FollowUp } from "@/hooks/useFollowUps";
 import { useMenuKeyboard } from "@/hooks/useMenuKeyboard";
 import { useTranslations } from "@/lib/i18n";
 import { shortcutHint, useShortcutBindings } from "@/lib/shortcuts/useShortcutBindings";
@@ -22,9 +23,26 @@ export interface MoreMenuExtraItem {
   shortcut?: string | null;
 }
 
+/** Mute or unmute the open message's conversation. */
+export interface MoreMenuMute {
+  muted: boolean;
+  onToggle: () => void;
+}
+
+/** The open message's follow-up reminder ("Remind me if no reply in N days"). */
+export interface MoreMenuFollowUp {
+  /** Its reminder, waiting or brought back. */
+  current?: FollowUp;
+  /** A message of the user's own, so a reminder can be set. */
+  canSet: boolean;
+  onSet: (days: number) => void;
+  /** Cancel the reminder, or dismiss the note of a message brought back. */
+  onRemove: () => void;
+}
+
 /**
  * The reading pane's "⋯" menu: Snooze (and Unsnooze in the Snoozed folder),
- * Print, Download (.eml) and Make task. The snooze picker opens under the same button, also
+ * Mute, the follow-up reminder, Print, Download (.eml) and Make task. The snooze picker opens under the same button, also
  * from the snooze shortcut (the store's `snoozeMenuOpen`). In a narrow bar
  * the last bar buttons come first (`extraItems`).
  */
@@ -39,6 +57,8 @@ export function MessageMoreMenu({
   onPrint,
   onDownloadEml,
   onMakeTask,
+  mute,
+  followUp,
   extraItems = [],
 }: {
   disabled: boolean;
@@ -53,31 +73,44 @@ export function MessageMoreMenu({
   /** Save the message's source as a .eml file. */
   onDownloadEml: () => void;
   onMakeTask: () => void;
+  mute?: MoreMenuMute;
+  followUp?: MoreMenuFollowUp;
   /** Bar buttons that did not fit, shown first. */
   extraItems?: MoreMenuExtraItem[];
 }) {
   const tc = useTranslations("common");
   const t = useTranslations("reader.actions");
   const ts = useTranslations("snooze");
+  const tm = useTranslations("mute");
+  const tf = useTranslations("followUp");
   const bindings = useShortcutBindings();
   const snoozeKey = shortcutHint(bindings, "snooze");
+  const muteKey = shortcutHint(bindings, "mute");
+  // The day choices of the follow-up reminder, in place of the menu.
+  const [daysOpen, setDaysOpen] = useState(false);
   const makeTaskKey = shortcutHint(bindings, "makeTask");
   const [menuOpen, setMenuOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
 
-  const close = useCallback(() => setMenuOpen(false), []);
+  const close = useCallback(() => {
+    setMenuOpen(false);
+    setDaysOpen(false);
+  }, []);
   // Escape gives the focus back to the button, as a menu should.
   const closeAndFocus = useCallback(() => {
     setMenuOpen(false);
+    setDaysOpen(false);
     buttonRef.current?.focus();
   }, []);
-  useMenuKeyboard(menuRef, menuOpen, closeAndFocus);
+  useMenuKeyboard(menuRef, menuOpen && !daysOpen, closeAndFocus);
+  const daysRef = useRef<HTMLDivElement>(null);
+  useMenuKeyboard(daysRef, daysOpen, closeAndFocus);
 
   const pickerOpen = snoozeOpen && !snoozeDisabled && !disabled;
   useEffect(() => {
-    if (!menuOpen && !pickerOpen) return;
+    if (!menuOpen && !pickerOpen && !daysOpen) return;
     function onDown(e: MouseEvent) {
       if (ref.current && !ref.current.contains(e.target as Node)) {
         close();
@@ -96,7 +129,7 @@ export function MessageMoreMenu({
       document.removeEventListener("mousedown", onDown);
       document.removeEventListener("keydown", onKey, true);
     };
-  }, [menuOpen, pickerOpen, close, onSnoozeOpenChange]);
+  }, [menuOpen, pickerOpen, daysOpen, close, onSnoozeOpenChange]);
 
   const run = (action: () => void) => {
     setMenuOpen(false);
@@ -167,6 +200,34 @@ export function MessageMoreMenu({
               <span className="flex-1">{t("unsnooze")}</span>
             </button>
           )}
+          {mute && (
+            <button type="button" role="menuitem" data-menu-item title={mute.muted ? undefined : tm("muteHint")} onClick={() => run(mute.onToggle)} className={ITEM_CLASS}>
+              {mute.muted ? <Bell className="size-3.5" /> : <BellOff className="size-3.5" />}
+              <span className="flex-1">{mute.muted ? tm("unmute") : tm("muteConversation")}</span>
+              {muteKey && <kbd className="text-xs text-muted-foreground">{muteKey}</kbd>}
+            </button>
+          )}
+          {followUp?.current ? (
+            <button type="button" role="menuitem" data-menu-item onClick={() => run(followUp.onRemove)} className={ITEM_CLASS}>
+              <BellRing className="size-3.5" />
+              <span className="flex-1">{followUp.current.returned_at ? tf("dismiss") : tf("cancelReminder")}</span>
+            </button>
+          ) : followUp?.canSet ? (
+            <button
+              type="button"
+              role="menuitem"
+              data-menu-item
+              title={tf("hint")}
+              onClick={() => {
+                setMenuOpen(false);
+                setDaysOpen(true);
+              }}
+              className={ITEM_CLASS}
+            >
+              <BellRing className="size-3.5" />
+              <span className="flex-1">{tf("remindEllipsis")}</span>
+            </button>
+          ) : null}
           <button type="button" role="menuitem" data-menu-item onClick={() => run(onPrint)} className={ITEM_CLASS}>
             <Printer className="size-3.5" />
             <span className="flex-1">{t("print")}</span>
@@ -180,6 +241,32 @@ export function MessageMoreMenu({
             <span className="flex-1">{t("makeTask")}</span>
             {makeTaskKey && <kbd className="text-xs text-muted-foreground">{makeTaskKey}</kbd>}
           </button>
+        </div>
+      )}
+
+      {daysOpen && followUp && (
+        <div
+          ref={daysRef}
+          role="menu"
+          aria-label={tf("remindIfNoReply")}
+          className="absolute right-0 top-full z-50 mt-1 min-w-[220px] rounded-md border border-border bg-popover py-1 shadow-md"
+        >
+          <div className="px-3 pb-1 pt-0.5 text-xs font-medium text-muted-foreground">{tf("remindIfNoReply")}</div>
+          {FOLLOW_UP_DAYS.map((d) => (
+            <button
+              key={d}
+              type="button"
+              role="menuitem"
+              data-menu-item
+              onClick={() => {
+                setDaysOpen(false);
+                followUp.onSet(d);
+              }}
+              className={ITEM_CLASS}
+            >
+              <span className="flex-1">{tf("inDays", { days: d })}</span>
+            </button>
+          ))}
         </div>
       )}
 

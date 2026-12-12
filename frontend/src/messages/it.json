@@ -2418,7 +2418,11 @@
     "mailFor": "Posta per {account}",
     "expandConversation": "Mostra i {count} messaggi della conversazione",
     "collapseConversation": "Nascondi i messaggi della conversazione",
-    "conversationLoading": "Caricamento della conversazione…"
+    "conversationLoading": "Caricamento della conversazione…",
+    "noReplyIn": "Nessuna risposta da {days, plural, one {# giorno} other {# giorni}}",
+    "muted": "Silenziata",
+    "mutedHint": "Silenziata: le nuove risposte saltano la posta in arrivo",
+    "followUpWaiting": "Promemoria {time} se nessuna risposta"
   },
   "bulk": {
     "confirmDeleteForever": "{count, plural, one {Eliminare definitivamente questo messaggio? Non si può annullare.} other {Eliminare definitivamente questi # messaggi? Non si può annullare.}}",
@@ -2454,6 +2458,38 @@
     "undoFailed": "Impossibile annullare: {error}",
     "unsnoozeFailed": "Impossibile annullare il posticipo: {error}",
     "unsnoozed": "Posticipo annullato"
+  },
+  "mute": {
+    "mute": "Silenzia",
+    "unmute": "Riattiva",
+    "muteConversation": "Silenzia conversazione",
+    "muteHint": "Le nuove risposte saltano la posta in arrivo e non danno notifiche",
+    "muted": "Conversazione silenziata",
+    "mutedArchived": "Conversazione silenziata e archiviata",
+    "unmuted": "Conversazione riattivata",
+    "muteFailed": "Impossibile silenziare: {error}",
+    "unmuteFailed": "Impossibile riattivare: {error}",
+    "undoFailed": "Annullamento non riuscito: {error}",
+    "banner": "Questa conversazione è silenziata: le nuove risposte saltano la posta in arrivo e non danno notifiche."
+  },
+  "followUp": {
+    "set": "Riceverai un promemoria se nessuno risponde entro {days, plural, one {# giorno} other {# giorni}}",
+    "setFailed": "Impossibile impostare il promemoria: {error}",
+    "dismissed": "Promemoria rimosso",
+    "cancelled": "Promemoria annullato",
+    "cancelFailed": "Impossibile rimuovere il promemoria: {error}",
+    "composeOn": "Ricordamelo se nessuna risposta entro {days, plural, one {# giorno} other {# giorni}} (fai clic per cambiare)",
+    "composeOff": "Ricordamelo se nessuna risposta",
+    "short": "{days} g",
+    "remindIfNoReply": "Ricordamelo se nessuna risposta entro",
+    "inDays": "{days, plural, one {# giorno} other {# giorni}}",
+    "noReminder": "Nessun promemoria",
+    "dismiss": "Rimuovi",
+    "cancelReminder": "Annulla promemoria",
+    "hint": "Se nessuno risponde in tempo, il messaggio torna in cima alla posta in arrivo",
+    "remindEllipsis": "Ricordamelo se nessuna risposta…",
+    "noteBack": "Nessuna risposta da {days, plural, one {# giorno} other {# giorni}}: il messaggio è tornato nella posta in arrivo per un sollecito.",
+    "noteWaiting": "Riceverai un promemoria {time} se nessuno risponde."
   },
   "tags": {
     "localOnly": "Questo server di posta non consente etichette (parole chiave IMAP) in questa cartella. L'etichetta viene salvata solo in Rave; gli altri programmi di posta non la vedranno.",
@@ -2729,6 +2765,7 @@
       "moveTo": "Sposta nella cartella",
       "label": "Etichette",
       "snooze": "Posticipa",
+      "mute": "Silenzia / riattiva la conversazione",
       "select": "Seleziona il messaggio",
       "selectAll": "Seleziona tutti",
       "selectNone": "Deseleziona tutti",

@@ -2418,7 +2418,11 @@
     "mailFor": "Mail voor {account}",
     "expandConversation": "De {count} berichten van het gesprek tonen",
     "collapseConversation": "Berichten van het gesprek verbergen",
-    "conversationLoading": "Gesprek laden…"
+    "conversationLoading": "Gesprek laden…",
+    "noReplyIn": "Geen antwoord in {days, plural, one {# dag} other {# dagen}}",
+    "muted": "Gedempt",
+    "mutedHint": "Gedempt: nieuwe antwoorden slaan het Postvak IN over",
+    "followUpWaiting": "Herinnering {time} als er geen antwoord is"
   },
   "bulk": {
     "confirmDeleteForever": "{count, plural, one {Dit bericht definitief verwijderen? Dit kan niet ongedaan worden gemaakt.} other {Deze # berichten definitief verwijderen? Dit kan niet ongedaan worden gemaakt.}}",
@@ -2454,6 +2458,38 @@
     "undoFailed": "Ongedaan maken mislukt: {error}",
     "unsnoozeFailed": "Kan uitstellen niet opheffen: {error}",
     "unsnoozed": "Niet meer uitgesteld"
+  },
+  "mute": {
+    "mute": "Dempen",
+    "unmute": "Dempen opheffen",
+    "muteConversation": "Gesprek dempen",
+    "muteHint": "Nieuwe antwoorden slaan het Postvak IN over en geven geen melding",
+    "muted": "Gesprek gedempt",
+    "mutedArchived": "Gesprek gedempt en gearchiveerd",
+    "unmuted": "Gesprek niet meer gedempt",
+    "muteFailed": "Dempen mislukt: {error}",
+    "unmuteFailed": "Dempen opheffen mislukt: {error}",
+    "undoFailed": "Ongedaan maken mislukt: {error}",
+    "banner": "Dit gesprek is gedempt: nieuwe antwoorden slaan het Postvak IN over en geven geen melding."
+  },
+  "followUp": {
+    "set": "Je krijgt een herinnering als niemand binnen {days, plural, one {# dag} other {# dagen}} antwoordt",
+    "setFailed": "Herinnering instellen mislukt: {error}",
+    "dismissed": "Herinnering verwijderd",
+    "cancelled": "Herinnering geannuleerd",
+    "cancelFailed": "Herinnering verwijderen mislukt: {error}",
+    "composeOn": "Herinner me als er binnen {days, plural, one {# dag} other {# dagen}} geen antwoord is (klik om te wijzigen)",
+    "composeOff": "Herinner me als er geen antwoord komt",
+    "short": "{days} d",
+    "remindIfNoReply": "Herinner me als er geen antwoord is binnen",
+    "inDays": "{days, plural, one {# dag} other {# dagen}}",
+    "noReminder": "Geen herinnering",
+    "dismiss": "Verwijderen",
+    "cancelReminder": "Herinnering annuleren",
+    "hint": "Als niemand op tijd antwoordt, komt het bericht bovenaan in het Postvak IN terug",
+    "remindEllipsis": "Herinner me als er geen antwoord komt…",
+    "noteBack": "Geen antwoord in {days, plural, one {# dag} other {# dagen}}: dit bericht staat weer in je Postvak IN om op te volgen.",
+    "noteWaiting": "Je krijgt {time} een herinnering als niemand antwoordt."
   },
   "tags": {
     "localOnly": "Deze mailserver staat geen labels (IMAP-trefwoorden) toe in deze map. Het label wordt alleen in Rave bewaard; andere e-mailprogramma's zien het niet.",
@@ -2729,6 +2765,7 @@
       "moveTo": "Verplaatsen naar map",
       "label": "Labels",
       "snooze": "Uitstellen",
+      "mute": "Gesprek dempen / dempen opheffen",
       "select": "Bericht selecteren",
       "selectAll": "Alles selecteren",
       "selectNone": "Niets selecteren",

@@ -4,8 +4,8 @@
  * (hooks/useKeyboardShortcuts) and the ? dialog both read these, so the dialog
  * always shows the keys that work. Binding syntax: lib/shortcuts/engine.ts.
  *
- * An action Rave has no feature for is left out of every set (mute,
- * importance, chat). A set without a key for an action simply has none.
+ * An action Rave has no feature for is left out of every set (importance,
+ * chat). A set without a key for an action simply has none.
  */
 import type { BindingMap } from "./engine";
 
@@ -40,6 +40,7 @@ export const SHORTCUT_ACTIONS = [
   "moveTo",
   "label",
   "snooze",
+  "mute",
   "makeTask",
   // Selection
   "select",
@@ -106,6 +107,7 @@ const GMAIL: ShortcutBindings = {
   moveTo: ["v"],
   label: ["l"],
   snooze: ["b"],
+  mute: ["m"],
   // Gmail: Shift+T adds the conversation to Tasks.
   makeTask: ["Shift+T"],
   select: ["x"],
@@ -184,6 +186,8 @@ const THUNDERBIRD: ShortcutBindings = {
   undo: ["Ctrl+z"],
   star: ["s"],
   toggleRead: ["m"],
+  // Thunderbird's Ignore Thread (K): new replies in it are not shown as new.
+  mute: ["k"],
   // Thunderbird has no default key for a task from a message (its new-task
   // key, Ctrl+D, bookmarks the page in a browser); Shift+T as in Gmail.
   makeTask: ["Shift+T"],
@@ -236,6 +240,7 @@ export const SHORTCUT_GROUPS: { id: ShortcutGroupId; actions: ShortcutAction[] }
       "moveTo",
       "label",
       "snooze",
+      "mute",
       "makeTask",
     ],
   },

@@ -2418,7 +2418,11 @@
     "mailFor": "Courrier pour {account}",
     "expandConversation": "Afficher les {count} messages de la conversation",
     "collapseConversation": "Masquer les messages de la conversation",
-    "conversationLoading": "Chargement de la conversation…"
+    "conversationLoading": "Chargement de la conversation…",
+    "noReplyIn": "Pas de réponse depuis {days, plural, one {# jour} other {# jours}}",
+    "muted": "Ignorée",
+    "mutedHint": "Ignorée : les nouvelles réponses évitent la boîte de réception",
+    "followUpWaiting": "Rappel {time} sans réponse"
   },
   "bulk": {
     "confirmDeleteForever": "{count, plural, one {Supprimer définitivement ce message ? Cette action est irréversible.} other {Supprimer définitivement ces # messages ? Cette action est irréversible.}}",
@@ -2454,6 +2458,38 @@
     "undoFailed": "Échec de l’annulation : {error}",
     "unsnoozeFailed": "Impossible de sortir de l’attente : {error}",
     "unsnoozed": "Sorti de l’attente"
+  },
+  "mute": {
+    "mute": "Ignorer",
+    "unmute": "Ne plus ignorer",
+    "muteConversation": "Ignorer la conversation",
+    "muteHint": "Les nouvelles réponses évitent la boîte de réception et ne déclenchent aucune notification",
+    "muted": "Conversation ignorée",
+    "mutedArchived": "Conversation ignorée et archivée",
+    "unmuted": "La conversation n’est plus ignorée",
+    "muteFailed": "Impossible d’ignorer : {error}",
+    "unmuteFailed": "Impossible de ne plus ignorer : {error}",
+    "undoFailed": "Échec de l’annulation : {error}",
+    "banner": "Cette conversation est ignorée : les nouvelles réponses évitent la boîte de réception et ne déclenchent aucune notification."
+  },
+  "followUp": {
+    "set": "Vous recevrez un rappel si personne ne répond sous {days, plural, one {# jour} other {# jours}}",
+    "setFailed": "Impossible de créer le rappel : {error}",
+    "dismissed": "Rappel retiré",
+    "cancelled": "Rappel annulé",
+    "cancelFailed": "Impossible de retirer le rappel : {error}",
+    "composeOn": "Me rappeler sans réponse sous {days, plural, one {# jour} other {# jours}} (cliquer pour modifier)",
+    "composeOff": "Me rappeler sans réponse",
+    "short": "{days} j",
+    "remindIfNoReply": "Me rappeler sans réponse sous",
+    "inDays": "{days, plural, one {# jour} other {# jours}}",
+    "noReminder": "Aucun rappel",
+    "dismiss": "Retirer",
+    "cancelReminder": "Annuler le rappel",
+    "hint": "Si personne ne répond à temps, le message revient en haut de la boîte de réception",
+    "remindEllipsis": "Me rappeler sans réponse…",
+    "noteBack": "Pas de réponse depuis {days, plural, one {# jour} other {# jours}} : ce message est de retour dans votre boîte de réception pour une relance.",
+    "noteWaiting": "Vous recevrez un rappel {time} si personne ne répond."
   },
   "tags": {
     "localOnly": "Ce serveur de messagerie n’autorise pas les étiquettes (mots-clés IMAP) dans ce dossier. L’étiquette est conservée uniquement dans Rave ; les autres logiciels de messagerie ne la verront pas.",
@@ -2729,6 +2765,7 @@
       "moveTo": "Déplacer vers un dossier",
       "label": "Étiquettes",
       "snooze": "Mettre en attente",
+      "mute": "Ignorer / ne plus ignorer la conversation",
       "select": "Sélectionner le message",
       "selectAll": "Tout sélectionner",
       "selectNone": "Ne rien sélectionner",

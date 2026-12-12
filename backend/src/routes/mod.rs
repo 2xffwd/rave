@@ -62,6 +62,8 @@ pub mod messages;
 pub mod notification_preferences;
 pub mod oauth_bounce;
 pub mod outbox;
+pub mod follow_up;
+pub mod mute;
 pub mod quota;
 pub mod relay_senders;
 pub mod remote_images;
@@ -803,6 +805,10 @@ pub fn create_router(svc: AppServices) -> Router {
         .route("/messages/move/bulk", post(messages::bulk_move_messages))
         .route("/snooze", get(snooze::list_snoozes).post(snooze::snooze_messages))
         .route("/snooze/unsnooze", post(snooze::unsnooze_messages))
+        .route("/mute", get(mute::list_muted).post(mute::mute_conversations))
+        .route("/mute/unmute", post(mute::unmute_conversations))
+        .route("/follow-ups", get(follow_up::list_follow_ups).post(follow_up::add_follow_up))
+        .route("/follow-ups/{id}", delete(follow_up::remove_follow_up))
         // A signed or encrypted message carries its attachments in the request.
         .route(
             "/messages/send",

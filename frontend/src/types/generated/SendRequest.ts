@@ -25,4 +25,9 @@ pgp: PgpSendRequest | null,
  * turns the user's local pick into UTC). Only the outbox honours it;
  * absent or null means the usual undo-send delay.
  */
-send_at: string | null, };
+send_at: string | null, 
+/**
+ * "Remind me if no reply in N days" (1 to `follow_up::MAX_DAYS`): the
+ * message comes back to the inbox when nobody has replied by then.
+ */
+follow_up_days: number | null, };

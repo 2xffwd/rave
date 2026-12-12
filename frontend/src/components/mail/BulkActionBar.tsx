@@ -14,6 +14,8 @@ import {
   Loader2,
   AlarmClock,
   AlarmClockOff,
+  Bell,
+  BellOff,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/useUiStore";
@@ -44,6 +46,7 @@ const actionClass = cn(
 export function BulkActionBar() {
   const t = useTranslations("bulk");
   const tl = useTranslations("mailList");
+  const tm = useTranslations("mute");
   const [moveMenuOpen, setMoveMenuOpen] = useState(false);
   const [tagMenuOpen, setTagMenuOpen] = useState(false);
   const [snoozeMenuOpen, setSnoozeMenuOpen] = useState(false);
@@ -70,6 +73,8 @@ export function BulkActionBar() {
     canUnsnooze,
     handleSnooze,
     handleUnsnooze,
+    allMuted,
+    handleMute,
   } = useBulkActions({
     openMove: useCallback(() => setMoveMenuOpen(true), []),
     openTags: useCallback(() => setTagMenuOpen(true), []),
@@ -265,6 +270,19 @@ export function BulkActionBar() {
           )}
         </div>
       )}
+
+      {/* Mute / unmute */}
+      <ActionTooltip label={allMuted ? tm("unmute") : tm("muteConversation")}>
+        <button
+          type="button"
+          aria-label={allMuted ? tm("unmute") : tm("muteConversation")}
+          disabled={isBusy}
+          onClick={handleMute}
+          className={actionClass}
+        >
+          {allMuted ? <Bell className="size-4" /> : <BellOff className="size-4" />}
+        </button>
+      </ActionTooltip>
 
       {/* Unsnooze */}
       {canUnsnooze && (

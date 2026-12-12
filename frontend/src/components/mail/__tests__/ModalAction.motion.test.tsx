@@ -3,6 +3,8 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { Children, isValidElement, useRef, type Key, type ReactNode } from "react";
 
+vi.mock("@/hooks/useMute", async () => (await import("@/test/muteFollowUpMocks")).muteModule);
+vi.mock("@/hooks/useFollowUps", async () => (await import("@/test/muteFollowUpMocks")).followUpModule);
 vi.mock("framer-motion", async () => {
   const React = await import("react");
 
@@ -277,6 +279,7 @@ vi.mock("../ComposeDialog/index", () => ({
   DiscardAlertDialog: () => null,
   AttachmentReminderDialog: () => null,
   SendLaterMenu: () => null,
+  FollowUpMenu: () => null,
   AttachmentPreviewDialog: () => null,
 }));
 

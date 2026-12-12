@@ -440,7 +440,7 @@ impl BackgroundWatch {
     }
 
     /// Whether the user wants mail watched without a client (push, vacation
-    /// responder, or snoozed mail to bring back).
+    /// responder, or snoozed mail or follow-up reminders to bring back).
     async fn wanted(&self, user_hash: &str) -> bool {
         let badge = self.users.lock().unwrap().get(user_hash).is_some_and(|w| badge_recent(w.badge_seen, now()));
         if badge {
@@ -460,7 +460,8 @@ impl BackgroundWatch {
             Ok(db::vacation::get_vacation(conn)
                 .map(|v| v.enabled)
                 .unwrap_or(false)
-                || db::snooze::has_pending(conn))
+                || db::snooze::has_pending(conn)
+                || db::follow_up::has_pending(conn))
         })
         .await
         .unwrap_or(false)
@@ -520,11 +521,13 @@ impl BackgroundWatch {
         self.ring_if_snooze_due(user_hash).await;
     }
 
-    /// A snooze is due: let the sync worker run now (it wakes snoozes after
-    /// each cycle) rather than at its next keepalive.
+    /// A snooze or follow-up reminder is due: let the sync worker run now
+    /// (it wakes snoozes and fires reminders after each cycle) rather than at
+    /// its next keepalive.
     async fn ring_if_snooze_due(&self, user_hash: &str) {
         let due = db::pool::with_user_db(&self.db_pool_manager, user_hash, |conn| {
-            Ok(db::snooze::has_due(conn, crate::snooze::now()))
+            let now = crate::snooze::now();
+            Ok(db::snooze::has_due(conn, now) || db::follow_up::has_due(conn, now))
         })
         .await
         .unwrap_or(false);

@@ -2418,7 +2418,11 @@
     "mailFor": "Mail for {account}",
     "expandConversation": "Show the conversation's {count} messages",
     "collapseConversation": "Hide the conversation's messages",
-    "conversationLoading": "Loading the conversation…"
+    "conversationLoading": "Loading the conversation…",
+    "noReplyIn": "No reply in {days, plural, one {# day} other {# days}}",
+    "muted": "Muted",
+    "mutedHint": "Muted: new replies skip the inbox",
+    "followUpWaiting": "Reminder {time} if no reply"
   },
   "bulk": {
     "confirmDeleteForever": "{count, plural, one {Delete this message for good? This can't be undone.} other {Delete these # messages for good? This can't be undone.}}",
@@ -2454,6 +2458,38 @@
     "undoFailed": "Undo failed: {error}",
     "unsnoozeFailed": "Could not unsnooze: {error}",
     "unsnoozed": "Unsnoozed"
+  },
+  "mute": {
+    "mute": "Mute",
+    "unmute": "Unmute",
+    "muteConversation": "Mute conversation",
+    "muteHint": "New replies skip the inbox and give no notification",
+    "muted": "Conversation muted",
+    "mutedArchived": "Conversation muted and archived",
+    "unmuted": "Conversation unmuted",
+    "muteFailed": "Could not mute: {error}",
+    "unmuteFailed": "Could not unmute: {error}",
+    "undoFailed": "Undo failed: {error}",
+    "banner": "This conversation is muted: new replies skip the inbox and give no notification."
+  },
+  "followUp": {
+    "set": "You will be reminded if nobody replies in {days, plural, one {# day} other {# days}}",
+    "setFailed": "Could not set the reminder: {error}",
+    "dismissed": "Reminder dismissed",
+    "cancelled": "Reminder cancelled",
+    "cancelFailed": "Could not remove the reminder: {error}",
+    "composeOn": "Remind me if no reply in {days, plural, one {# day} other {# days}} (click to change)",
+    "composeOff": "Remind me if no reply",
+    "short": "{days} d",
+    "remindIfNoReply": "Remind me if no reply in",
+    "inDays": "{days, plural, one {# day} other {# days}}",
+    "noReminder": "No reminder",
+    "dismiss": "Dismiss",
+    "cancelReminder": "Cancel reminder",
+    "hint": "If nobody replies in time, the message comes back to the top of the inbox",
+    "remindEllipsis": "Remind me if no reply…",
+    "noteBack": "No reply in {days, plural, one {# day} other {# days}}: this message is back in your inbox to follow up.",
+    "noteWaiting": "You will be reminded {time} if nobody replies."
   },
   "tags": {
     "localOnly": "This mail server does not allow tags (IMAP keywords) in this folder. The tag is kept in Rave only; other mail programs won't see it.",
@@ -2729,6 +2765,7 @@
       "moveTo": "Move to folder",
       "label": "Tags",
       "snooze": "Snooze",
+      "mute": "Mute / unmute the conversation",
       "select": "Select message",
       "selectAll": "Select all",
       "selectNone": "Select none",

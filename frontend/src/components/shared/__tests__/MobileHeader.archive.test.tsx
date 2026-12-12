@@ -4,6 +4,7 @@ import { useUiStore } from "@/stores/useUiStore";
 import { installFakeBridge } from "@/test/fakeNativeBridge";
 
 const swipe = vi.hoisted(() => ({ archiveOpen: vi.fn(async () => {}), archive: "Arkiv" as string | null }));
+vi.mock("@/hooks/useMute", async () => (await import("@/test/muteFollowUpMocks")).muteModule);
 vi.mock("@/hooks/useSwipeActions", () => ({
   useSwipeActions: () => ({ folders: { archive: swipe.archive, trash: "Trash", spam: "Junk", snoozed: null }, run: vi.fn(), archiveOpen: swipe.archiveOpen }),
 }));

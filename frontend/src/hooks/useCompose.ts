@@ -30,6 +30,8 @@ export type SendParams = {
   pgp?: PgpSendRequest | null;
   /** "Send later": when to send (sent to the server as a UTC instant). */
   sendAt?: Date | null;
+  /** "Remind me if no reply in N days": the message comes back to the inbox then without a reply. */
+  followUpDays?: number | null;
 };
 
 /**
@@ -54,6 +56,7 @@ function toSendRequest(params: SendParams): SendRequest {
     from_identity_id: params.fromIdentityId,
     pgp: params.pgp ?? null,
     send_at: params.sendAt ? params.sendAt.toISOString() : null,
+    follow_up_days: params.followUpDays ?? null,
   };
 }
 

@@ -2418,7 +2418,11 @@
     "mailFor": "Post til {account}",
     "expandConversation": "Vis samtalens {count} beskeder",
     "collapseConversation": "Skjul samtalens beskeder",
-    "conversationLoading": "Henter samtalen…"
+    "conversationLoading": "Henter samtalen…",
+    "noReplyIn": "Intet svar i {days, plural, one {# dag} other {# dage}}",
+    "muted": "Lydløs",
+    "mutedHint": "Lydløs: nye svar springer indbakken over",
+    "followUpWaiting": "Påmindelse {time}, hvis intet svar"
   },
   "bulk": {
     "confirmDeleteForever": "{count, plural, one {Slet denne besked permanent? Det kan ikke fortrydes.} other {Slet disse # beskeder permanent? Det kan ikke fortrydes.}}",
@@ -2454,6 +2458,38 @@
     "undoFailed": "Kunne ikke fortryde: {error}",
     "unsnoozeFailed": "Kunne ikke fortryde udsættelse: {error}",
     "unsnoozed": "Udsættelse fortrudt"
+  },
+  "mute": {
+    "mute": "Lydløs",
+    "unmute": "Slå lyd til",
+    "muteConversation": "Gør samtalen lydløs",
+    "muteHint": "Nye svar springer indbakken over og giver ingen notifikation",
+    "muted": "Samtalen er gjort lydløs",
+    "mutedArchived": "Samtalen er gjort lydløs og arkiveret",
+    "unmuted": "Samtalen er ikke længere lydløs",
+    "muteFailed": "Kunne ikke gøre lydløs: {error}",
+    "unmuteFailed": "Kunne ikke slå lyd til: {error}",
+    "undoFailed": "Fortryd mislykkedes: {error}",
+    "banner": "Samtalen er lydløs: nye svar springer indbakken over og giver ingen notifikation."
+  },
+  "followUp": {
+    "set": "Du får en påmindelse, hvis ingen svarer inden for {days, plural, one {# dag} other {# dage}}",
+    "setFailed": "Kunne ikke sætte påmindelsen: {error}",
+    "dismissed": "Påmindelsen fjernet",
+    "cancelled": "Påmindelsen annulleret",
+    "cancelFailed": "Kunne ikke fjerne påmindelsen: {error}",
+    "composeOn": "Påmind mig, hvis intet svar inden for {days, plural, one {# dag} other {# dage}} (klik for at ændre)",
+    "composeOff": "Påmind mig, hvis intet svar",
+    "short": "{days} d",
+    "remindIfNoReply": "Påmind mig, hvis intet svar inden for",
+    "inDays": "{days, plural, one {# dag} other {# dage}}",
+    "noReminder": "Ingen påmindelse",
+    "dismiss": "Fjern",
+    "cancelReminder": "Annuller påmindelsen",
+    "hint": "Hvis ingen svarer i tide, kommer beskeden tilbage øverst i indbakken",
+    "remindEllipsis": "Påmind mig, hvis intet svar…",
+    "noteBack": "Intet svar i {days, plural, one {# dag} other {# dage}}: beskeden er tilbage i indbakken, så du kan følge op.",
+    "noteWaiting": "Du får en påmindelse {time}, hvis ingen svarer."
   },
   "tags": {
     "localOnly": "Denne mailserver tillader ikke etiketter (IMAP-nøgleord) i denne mappe. Etiketten gemmes kun i Rave; andre mailprogrammer kan ikke se den.",
@@ -2729,6 +2765,7 @@
       "moveTo": "Flyt til mappe",
       "label": "Etiketter",
       "snooze": "Udsæt",
+      "mute": "Gør samtalen lydløs / slå lyd til",
       "select": "Markér beskeden",
       "selectAll": "Markér alle",
       "selectNone": "Fjern markering",
