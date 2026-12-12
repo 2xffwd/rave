@@ -94,11 +94,20 @@ registration_token=$(secret registration_token)
 admin_password=$(secret admin_password)
 
 # Double puppeting: one more appservice, without a URL (the homeserver sends
-# it nothing), whose token may act as any user of this server. The bridges
-# use it to send what someone writes on their phone as that person's own
-# Matrix account instead of as their ghost (mautrix "automatic double
-# puppeting", double_puppet.secrets). Not exclusive: users still register
-# normally. Only the bridges get the token (bridge.env).
+# it nothing), whose token may act as Rave's users. The bridges use it to
+# send what someone writes on their phone as that person's own Matrix
+# account instead of as their ghost (mautrix "automatic double puppeting",
+# double_puppet.secrets). Not exclusive: users still register normally. Only
+# the bridges get the token (bridge.env).
+#
+# Only the local parts Rave gives its users (backend/src/matrix/internal.rs:
+# they start with a-z or 0-9), and not the homeserver's own: neither the
+# admin account (_rave_admin, starting with _) nor the server's user
+# (@conduit), which runs the admin room. The regex crate has no lookahead,
+# so "not conduit" is spelt out: anything starting with a, b, d-z or 0-9,
+# or c, co, ... condui alone or followed by another letter than conduit's
+# next, or conduit with more after it.
+dp_users='([abd-z0-9][^:]*|c(o(n(d(u(i(t[^:]+|[^t:][^:]*)?|[^i:][^:]*)?|[^u:][^:]*)?|[^d:][^:]*)?|[^n:][^:]*)?|[^o:][^:]*)?)'
 dp_as_token=$(secret doublepuppet_as_token)
 dp_hs_token=$(secret doublepuppet_hs_token)
 dp_sender=$(secret doublepuppet_sender | tr 'A-Z' 'a-z')
@@ -112,7 +121,7 @@ sender_localpart: $dp_sender
 rate_limited: false
 namespaces:
   users:
-  - regex: '^@.*:${esc_domain}\$'
+  - regex: '^@${dp_users}:${esc_domain}\$'
     exclusive: false
   aliases: []
   rooms: []

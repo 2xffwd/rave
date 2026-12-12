@@ -573,6 +573,13 @@ check "chat on: Rave offers the internal chat with bridges" wait_for 60 internal
 api anna -X POST "$API/chat/connect/internal" >"$TMP/chat-connect.json"
 check "chat on: anna turns chat on (an account on chat.internal)" jq -e '.user_id | test("^@.+:chat\\.internal$")' "$TMP/chat-connect.json"
 CHAT_USER=$(jq -r '.user_id // empty' "$TMP/chat-connect.json")
+# The bridges' double-puppet token acts as Rave's users, not as the
+# homeserver's admin account or its server user.
+dp_whoami() {
+  x sh -c 'curl -s -o /dev/null -w "%{http_code}" -H "Authorization: Bearer $(cat /data/chat/config/secrets/doublepuppet_as_token)" "http://127.0.0.1:8008/_matrix/client/v3/account/whoami?user_id=$1"' sh "$1"
+}
+check "chat on: the double-puppet token acts as anna's chat account" bash -c "$(declare -f dp_whoami x); AIO='$AIO'; [[ \$(dp_whoami '$CHAT_USER') == 200 ]]"
+check "chat on: ... but not as the homeserver's admin or server user" bash -c "$(declare -f dp_whoami x); AIO='$AIO'; [[ \$(dp_whoami '@_rave_admin:chat.internal') =~ ^4 && \$(dp_whoami '@conduit:chat.internal') =~ ^4 ]]"
 chat_connected() { [[ $(chat_state anna | jq -r '.connected') == true ]]; }
 check "chat on: Rave reports her connected" wait_for 60 chat_connected
 # The bridges' provisioning API through Rave: whoami with each one's login
