@@ -573,7 +573,7 @@ builtin_converter() {
 # Tika as the stack runs it (tika-config.xml: the parsing process's heap and
 # time limit), on 127.0.0.1.
 run_tika() {
-  local home=/tmp/rave-aio-tika
+  local home=$RUN_DIR/tika
   rm -rf "$home"
   install -d -m 0700 -o rave-tika -g rave-tika "$home"
   as_user rave-tika "$home" JAVA_TOOL_OPTIONS=-Xmx256m TMPDIR="$home" -- \
@@ -585,7 +585,8 @@ run_tika() {
 # test.sh checks they are the same): only LibreOffice conversions, nothing a
 # document links to is fetched, no macros, a fresh LibreOffice for every
 # document, started on the first preview and stopped when idle. Its home and
-# temporary files are made new at each start.
+# temporary files are made new at each start, in root's /run/rave-aio (not in
+# /tmp, where anyone could put something in their place first).
 GOTENBERG_FLAGS=(
   --gotenberg-hide-banner=true
   --api-disable-download-from=true
@@ -602,7 +603,7 @@ GOTENBERG_FLAGS=(
   --libreoffice-restart-after=1
 )
 run_gotenberg() {
-  local home=/tmp/rave-aio-gotenberg
+  local home=$RUN_DIR/gotenberg
   rm -rf "$home"
   install -d -m 0700 -o gotenberg -g gotenberg "$home" "$home/tmp"
   as_user gotenberg "$home" TMPDIR="$home/tmp" \
@@ -725,7 +726,7 @@ start() {
   office=$(builtin_converter RAVE_BUILTIN_OFFICE OFFICE_CONVERTER_URL /usr/bin/gotenberg Gotenberg)
   rave_defaults
   prepare_rave_data
-  mkdir -p "$RUN_DIR"
+  install -d -m 0755 -o root -g root "$RUN_DIR"
   rm -f "$RUN_DIR/builtin"
 
   say "Rave ${RAVE_AIO_VERSION:-?}, Dovecot ${RAVE_AIO_DOVECOT_VERSION:-?} (image ${RAVE_AIO_VARIANT:-default}); built-in mail server $([[ $builtin == 1 ]] && echo on || echo "off (IMAP_HOST=$IMAP_HOST)")"
