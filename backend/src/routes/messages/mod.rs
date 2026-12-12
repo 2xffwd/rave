@@ -1034,10 +1034,11 @@ pub async fn get_message(
         let admin_ids = crate::sender_trust::parse_id_list(&config.trusted_authserv_ids);
         let login = session.email.clone();
         let raw = raw_headers.clone();
-        let (name, address, message_id, fetched_from) =
-            (msg.from_name.clone(), msg.from_address.clone(), msg.message_id.clone(), msg.fetched_from.clone());
+        let (name, address, message_id, fetched_from, folder) =
+            (msg.from_name.clone(), msg.from_address.clone(), msg.message_id.clone(), msg.fetched_from.clone(), msg.folder.clone());
         db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
             let facts = crate::sender_trust::MessageFacts {
+                folder: &folder,
                 raw_headers: &raw,
                 from_name: &name,
                 from_address: &address,

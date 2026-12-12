@@ -3345,6 +3345,7 @@
       "picked": "{count} de {total} escolhidos",
       "pickAll": "Escolher todos",
       "pickNone": "Não escolher nenhum",
+      "mergeNote": "Um cartão cujo contacto já existe só preenche o que lhe falta; nada é substituído.",
       "add": "{count, plural, =0 {Adicionar} one {Adicionar # contato} other {Adicionar # contatos}}",
       "added": "{count, plural, one {# contato adicionado} other {# contatos adicionados}}",
       "someFailed": "{count, plural, one {Não foi possível adicionar # contato} other {Não foi possível adicionar # contatos}}",

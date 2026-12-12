@@ -166,10 +166,12 @@ entered for: change the server, port, security or username and it must be typed 
 - Messages over `FETCH_MAX_MESSAGE_MB` (50) are not downloaded. They stay at the source, are
   recorded as too large (not tried again, never cleaned up) and counted under the account as
   not delivered.
-- Each message gets one added header at the top, `X-Rave-Fetched-From: <account name>`, which
-  filters can use. A header added above the others does not break DKIM. It also tells the
-  [sender check](features.md#sender-check) that the authentication results below it were written
-  by the account's own server (Gmail, Outlook.com, ...) when the mail reached it there.
+- Each message gets a header added at the top, `X-Rave-Fetched-From: <account name>`, which
+  filters can use, and right below it `X-Rave-Fetch-Token: <random value>`, kept with the
+  account's fetch record. Headers added above the others do not break DKIM. Together they tell
+  the [sender check](features.md#sender-check) that the authentication results below them were
+  written by the account's own server (Gmail, Outlook.com, ...) when the mail reached it there; a
+  sender who writes the first line into their own mail cannot know the token.
 - Settings → Server → Status shows each account's last check, its last error and today's count.
   *Fetch now* runs a fetch at once.
 - Without LMTP, fetched mail is stored with your own IMAP login. The server keeps it while you have

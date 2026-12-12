@@ -120,30 +120,27 @@ fn split_unquoted(value: &str, sep: char) -> Vec<String> {
 }
 
 /// `key = value` pairs of one resinfo, in order: whitespace around `=` and
-/// `.` is allowed by the grammar, so it is closed up first.
+/// `.` is allowed by the grammar, so it is closed up first (one pass: a run
+/// of whitespace is looked at once, with the characters on both sides).
 fn pairs(resinfo: &str) -> Vec<(String, String)> {
     let mut closed = String::with_capacity(resinfo.len());
     let mut quoted = false;
-    let chars: Vec<char> = resinfo.chars().collect();
-    let mut i = 0;
-    while i < chars.len() {
-        let c = chars[i];
+    let mut chars = resinfo.chars().peekable();
+    while let Some(c) = chars.next() {
+        if !quoted && c.is_whitespace() {
+            while chars.next_if(|c| c.is_whitespace()).is_some() {}
+            let prev = closed.chars().next_back();
+            let next = chars.peek().copied();
+            // Dropped next to `=` or `.`, and at the end.
+            if !(matches!(prev, Some('=') | Some('.')) || matches!(next, Some('=') | Some('.') | None)) {
+                closed.push(' ');
+            }
+            continue;
+        }
         if c == '"' {
             quoted = !quoted;
         }
-        if !quoted && c.is_whitespace() {
-            // Drop whitespace next to `=` or `.`.
-            let prev = closed.chars().last();
-            let next = chars[i..].iter().find(|c| !c.is_whitespace()).copied();
-            if matches!(prev, Some('=') | Some('.')) || matches!(next, Some('=') | Some('.')) {
-                i += 1;
-                continue;
-            }
-            closed.push(' ');
-        } else {
-            closed.push(c);
-        }
-        i += 1;
+        closed.push(c);
     }
     split_unquoted(&closed, ' ')
         .into_iter()
@@ -163,10 +160,27 @@ fn domain_of(value: &str) -> Option<String> {
     (!d.is_empty()).then(|| d.to_ascii_lowercase())
 }
 
+/// Longest value parsed; the rest is ignored. Real headers are well below
+/// it (a few hundred bytes per check); this only bounds the work a sender
+/// can cause with a huge one.
+pub const MAX_VALUE: usize = 16 * 1024;
+
+/// `value` cut to [`MAX_VALUE`] bytes (at a character boundary).
+fn cap(value: &str) -> &str {
+    if value.len() <= MAX_VALUE {
+        return value;
+    }
+    let mut end = MAX_VALUE;
+    while !value.is_char_boundary(end) {
+        end -= 1;
+    }
+    &value[..end]
+}
+
 /// Parse one `Authentication-Results` value (unfolded). `None` for a value
 /// that is not one (empty).
 pub fn parse(value: &str) -> Option<AuthResults> {
-    let stripped = strip_comments(value);
+    let stripped = strip_comments(cap(value));
     let mut parts = split_unquoted(&stripped, ';').into_iter();
     let head = parts.next()?;
     let head = head.trim();
@@ -249,6 +263,22 @@ mod tests {
         assert_eq!(r.spf.unwrap().result, Outcome::Pass);
         assert_eq!(r.dkim[0].result, Outcome::Pass);
         assert_eq!(r.dmarc.unwrap().result, Outcome::Pass);
+    }
+
+    #[test]
+    fn long_values_are_cheap() {
+        // Long runs of whitespace once took a scan to the end per character.
+        let spaces = " ".repeat(200_000);
+        let started = std::time::Instant::now();
+        let r = parse(&format!("mx.example.com; dkim{spaces}={spaces}pass{spaces}header.d{spaces}.{spaces}={spaces}example.org")).unwrap();
+        assert!(started.elapsed() < std::time::Duration::from_secs(1));
+        // Cut at MAX_VALUE: what is past it is not read.
+        assert!(r.dkim.is_empty() || r.dkim[0].result == Outcome::Pass);
+        let r = parse("mx.example.com; dkim = pass header . d = example.org").unwrap();
+        assert_eq!(r.dkim[0], MethodResult { result: Outcome::Pass, domain: Some("example.org".into()) });
+        let long = format!("mx.example.com; dmarc=pass header.from=example.org; {}", "x".repeat(MAX_VALUE));
+        assert_eq!(parse(&long).unwrap().dmarc.unwrap().result, Outcome::Pass);
+        assert_eq!(cap(&"å".repeat(MAX_VALUE)).len(), MAX_VALUE);
     }
 
     #[test]

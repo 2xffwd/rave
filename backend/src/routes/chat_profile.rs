@@ -17,7 +17,11 @@
 //!   ghost's membership (`com.beeper.bridge.identifiers`, bridges with
 //!   `ghost_extra_profile_info`), else for this server's bridges the
 //!   network login's contact list (kept a few minutes, see
-//!   [`super::chat_new::contacts_of`]); empty when not known.
+//!   [`super::chat_new::contacts_of`]); empty when not known. On the
+//!   external account only for a ghost named with the bridge's prefix *and*
+//!   marked by the bridge ([`Ghost::Sure`]): the prefix is the bridge's
+//!   reserved namespace, while anyone on that server can put the marker
+//!   fields into their own membership and claim any number.
 //! - 404 when the person never was in the room; 400 for a malformed ID.
 
 use std::time::Duration;
@@ -69,18 +73,20 @@ pub async fn profile(
 
     let bridges = matrix::global().and_then(|m| m.bridges());
     let ours = bridges.and_then(|b| b.bridge_of(uid));
+    // Whether the bridge's own word on who this is (its identifiers) can be
+    // believed: always for this server's bridges, else only a sure ghost.
+    let mut sure = ours.is_some();
     let bridge: Option<(String, Option<String>)> = match ours {
         Some(cfg) => Some((cfg.id.clone(), Some(cfg.name.clone()))),
         None => {
             let room_bot = c.meta.bridge_bot(&room).await;
-            room_network
-                .as_ref()
-                .filter(|_| looks_like_ghost(uid, room_bot.as_deref(), &content))
-                .map(|n| (n.clone(), None))
+            let ghost = ghost_of(uid, room_bot.as_deref(), &content);
+            sure = ghost == Ghost::Sure;
+            room_network.as_ref().filter(|_| ghost != Ghost::No).map(|n| (n.clone(), None))
         }
     };
     let ghost = bridge.is_some() && !bot && !own;
-    let mut ids = if ghost { identifiers(&content) } else { Vec::new() };
+    let mut ids = if ghost && sure { identifiers(&content) } else { Vec::new() };
     if ids.is_empty()
         && ghost
         && c.account == Account::Main
@@ -164,24 +170,41 @@ pub fn identifiers(content: &Value) -> Vec<String> {
     strings(&content["com.beeper.bridge.identifiers"])
 }
 
+/// How sure Rave is that a member of a bridged room is the bridge's ghost
+/// (see [`ghost_of`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ghost {
+    No,
+    /// Marked or named like one, not both: shown as the network's, but what
+    /// the membership says they are (identifiers) is not shown.
+    Likely,
+    /// Named with the bridge's prefix and marked by the bridge.
+    Sure,
+}
+
 /// In a bridged room of an account whose bridges Rave does not know (the
 /// external account): whether `user` is the bridge's ghost. On the bot's
-/// server, not the bot, and either marked by the bridge in their
-/// membership or named with the bot's prefix (`@whatsapp_…` next to
-/// `@whatsappbot`).
-pub fn looks_like_ghost(user: &str, bot: Option<&str>, content: &Value) -> bool {
-    let Some(bot) = bot else { return false };
+/// server, not the bot, and marked by the bridge in their membership
+/// and/or named with the bot's prefix (`@whatsapp_…` next to
+/// `@whatsappbot`): both is [`Ghost::Sure`], one [`Ghost::Likely`].
+pub fn ghost_of(user: &str, bot: Option<&str>, content: &Value) -> Ghost {
+    let Some(bot) = bot else { return Ghost::No };
     if user == bot {
-        return false;
+        return Ghost::No;
     }
     let split = |id: &str| id.strip_prefix('@').and_then(|s| s.split_once(':')).map(|(l, s)| (l.to_string(), s.to_string()));
-    let (Some((local, server)), Some((bot_local, bot_server))) = (split(user), split(bot)) else { return false };
+    let (Some((local, server)), Some((bot_local, bot_server))) = (split(user), split(bot)) else { return Ghost::No };
     if server != bot_server {
-        return false;
+        return Ghost::No;
     }
     let marked = content.as_object().is_some_and(|o| o.keys().any(|k| k.starts_with("com.beeper.bridge.")));
     let stem = bot_local.strip_suffix("bot").unwrap_or(&bot_local);
-    marked || (!stem.is_empty() && local.starts_with(&format!("{stem}_")))
+    let named = !stem.is_empty() && local.starts_with(&format!("{stem}_"));
+    match (marked, named) {
+        (true, true) => Ghost::Sure,
+        (false, false) => Ghost::No,
+        _ => Ghost::Likely,
+    }
 }
 
 #[cfg(test)]
@@ -205,12 +228,22 @@ mod tests {
     fn ghosts_of_an_unknown_bridge() {
         let plain = json!({ "membership": "join" });
         let bot = Some("@whatsappbot:example.com");
-        assert!(looks_like_ghost("@whatsapp_46700000001:example.com", bot, &plain));
-        assert!(!looks_like_ghost("@whatsappbot:example.com", bot, &plain));
-        assert!(!looks_like_ghost("@bob:example.com", bot, &plain));
-        assert!(!looks_like_ghost("@whatsapp_1:other.example", bot, &plain));
-        assert!(!looks_like_ghost("@whatsapp_1:example.com", None, &plain));
+        assert_eq!(ghost_of("@whatsapp_46700000001:example.com", bot, &plain), Ghost::Likely);
+        assert_eq!(ghost_of("@whatsappbot:example.com", bot, &plain), Ghost::No);
+        assert_eq!(ghost_of("@bob:example.com", bot, &plain), Ghost::No);
+        assert_eq!(ghost_of("@whatsapp_1:other.example", bot, &plain), Ghost::No);
+        assert_eq!(ghost_of("@whatsapp_1:example.com", None, &plain), Ghost::No);
         let marked = json!({ "membership": "join", "com.beeper.bridge.remote_id": "x" });
-        assert!(looks_like_ghost("@sh-anna:example.com", Some("@signalbridge:example.com"), &marked));
+        assert_eq!(ghost_of("@sh-anna:example.com", Some("@signalbridge:example.com"), &marked), Ghost::Likely);
+        // Both: the bridge's namespace and its marker.
+        assert_eq!(ghost_of("@whatsapp_46700000001:example.com", bot, &marked), Ghost::Sure);
+    }
+
+    #[test]
+    fn a_user_cannot_claim_identifiers_with_the_marker_alone() {
+        // Anyone on the bridge's server can set these fields in their own
+        // membership: not named with the bridge's prefix, not sure.
+        let claimed = json!({ "membership": "join", "com.beeper.bridge.identifiers": ["tel:+46700000009"] });
+        assert_eq!(ghost_of("@mallory:example.com", Some("@whatsappbot:example.com"), &claimed), Ghost::Likely);
     }
 }

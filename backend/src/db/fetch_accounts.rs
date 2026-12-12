@@ -513,8 +513,33 @@ pub const PENDING: &str = "pending";
 /// delivering it. A crash before [`ledger_record`] leaves this row: the next
 /// run then checks whether the message did arrive here instead of
 /// delivering it blindly again, and cleanup never counts it as delivered.
-pub fn ledger_begin(conn: &Connection, e: &LedgerEntry) -> Result<(), String> {
-    ledger_insert(conn, &LedgerEntry { result: PENDING.into(), ..e.clone() }).map(|_| ())
+///
+/// Returns the delivery's trust token (V134): `fresh` for a new row, else the
+/// one a `pending` row from an earlier try already holds, so every copy that
+/// may have arrived carries the token the ledger keeps (see
+/// `crate::sender_trust`).
+pub fn ledger_begin(conn: &Connection, e: &LedgerEntry, fresh: &str) -> Result<String, String> {
+    ledger_insert(conn, &LedgerEntry { result: PENDING.into(), ..e.clone() })?;
+    conn.execute(
+        "UPDATE fetch_ledger SET trust_token = ?3 WHERE account_id = ?1 AND message_key = ?2 AND trust_token IS NULL",
+        params![e.account_id, e.message_key, fresh],
+    )
+    .map_err(err("ledger token"))?;
+    conn.query_row(
+        "SELECT trust_token FROM fetch_ledger WHERE account_id = ?1 AND message_key = ?2",
+        params![e.account_id, e.message_key],
+        |r| r.get::<_, Option<String>>(0),
+    )
+    .map_err(err("ledger token"))
+    .map(|t| t.unwrap_or_else(|| fresh.to_string()))
+}
+
+/// A new trust token for a delivery: 128 random bits, hex.
+pub fn new_trust_token() -> String {
+    use rand::RngCore;
+    let mut b = [0u8; 16];
+    rand::rng().fill_bytes(&mut b);
+    b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
 /// Record a message's result: a new row, or the result of a `pending` one.

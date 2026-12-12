@@ -51,6 +51,40 @@ describe("parseVCards", () => {
     expect(parseVCards("not a card")).toEqual([]);
   });
 
+  it("reads vCard 2.1 from Android: quoted-printable names, charsets and soft line breaks", () => {
+    const vcf = [
+      "BEGIN:VCARD",
+      "VERSION:2.1",
+      "N;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:=C3=85ngstr=C3=B6m;=C3=85sa;;;",
+      "FN;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:=C3=85sa =C3=85ngstr=C3=B6m",
+      "TEL;CELL;PREF:+46700000001",
+      "EMAIL;HOME:asa@example.com",
+      "NOTE;ENCODING=QUOTED-PRINTABLE:Tr=C3=A4ffas p=C3=A5 jobbet, ring f=C3=B6rst =",
+      "och sedan igen",
+      "ADR;HOME;CHARSET=ISO-8859-1;ENCODING=QUOTED-PRINTABLE:;;Storgatan 1;G=F6teborg;;411 01;Sverige",
+      "BDAY:1990-04-01",
+      "END:VCARD",
+      "BEGIN:VCARD",
+      "VERSION:2.1",
+      "N;QUOTED-PRINTABLE;CHARSET=UTF-8:M=C3=BCller;J=C3=B6rg",
+      "TEL;WORK:+49300000000",
+      "END:VCARD",
+    ].join("\r\n");
+    const cards = parseVCards(vcf);
+    expect(cards).toHaveLength(2);
+    expect(cards[0].name).toBe("Åsa Ångström");
+    expect(cards[0].phones).toEqual([{ types: ["cell"], value: "+46700000001" }]);
+    expect(cards[0].emails).toEqual([{ types: ["home"], value: "asa@example.com" }]);
+    expect(cards[0].notes).toBe("Träffas på jobbet, ring först och sedan igen");
+    expect(cards[0].addresses).toEqual([
+      { types: ["home"], street: "Storgatan 1", city: "Göteborg", region: "", postal_code: "411 01", country: "Sverige" },
+    ]);
+    expect(cards[0].birthday).toBe("1990-04-01");
+    expect(cards[1].name).toBe("Jörg Müller");
+    // A plain value with "=" in it is left as it is.
+    expect(parseVCards("BEGIN:VCARD\nFN:A=B=\nTEL:1\nEND:VCARD")[0].name).toBe("A=B=");
+  });
+
   it("saves the first address as the contact's main one", () => {
     const input = contactInput({ name: "Anna", phones: [{ types: ["cell"], value: "070" }], emails: [{ types: ["home"], value: "a@example.com" }, { types: [], value: "b@example.com" }], company: "" });
     expect(input).toEqual({ name: "Anna", email: "a@example.com", email_kind: { types: ["home"] }, emails: [{ types: [], value: "b@example.com" }], phones: [{ types: ["cell"], value: "070" }], company: undefined });

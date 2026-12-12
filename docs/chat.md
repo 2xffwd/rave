@@ -136,7 +136,12 @@ The ☰ above the chat list (the **+** beside *Chat* on a wide screen) has two e
   is the same mention as picking them: the text becomes `@Anna Berg`, the sent message shows the
   pill and bridges pass it on as a mention. Names that fit two people or yourself, names nobody
   has, `@` inside a word (`anna@example.com`), in code or in a web address stay as typed; bridge
-  bots and you are never mentioned. It works in threads and edits too.
+  bots and you are never mentioned. When in doubt the text stays too: `@Bob` with both Bob and
+  Bob Lind in the chat, `@Bob Lindq…` that may go on to someone else's name, a name glued to
+  more letters, a match only through styled or look-alike letters while someone else's name
+  matches as written, and `@all`, `@here` or `@room`. In big chats whose member list Rave only
+  has in part, a first name alone is never enough (the whole name or Matrix ID is). It works in
+  threads and edits too.
 - **Share to chat**: sharing to Rave from Android's share sheet, the app or the installed web app
   asks *New mail* or *Send in chat…*; the chosen chat opens with the text and files in its
   composer.
@@ -164,7 +169,9 @@ Keyboard shortcuts for these are in [Keyboard shortcuts](keyboard-shortcuts.md#c
   Element: picture, name, their **Matrix ID** with a copy button, the network they are on (for a
   Matrix user also their server), and for someone on a bridged network what the bridge says they
   are there, such as their phone number, when it says so (bridges that put it in the person's
-  profile, or for this server's bridges the network's contact list). It also shows the linked
+  profile, or for this server's bridges the network's contact list). On your own Matrix account
+  that is shown only for someone named with the bridge's prefix and marked by the bridge, since
+  anyone on that server could write such fields into their own profile. It also shows the linked
   contact (a click opens its card in Contacts, with **Send mail**, **Change contact…** and
   **Unlink contact**), or **Link to contact…**; and **Send message** (the chat with them, as a
   click on a mention: an existing one opens, else Rave asks before starting one) and **Mention**.

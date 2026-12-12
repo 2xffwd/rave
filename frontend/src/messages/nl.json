@@ -3345,6 +3345,7 @@
       "picked": "{count} van {total} gekozen",
       "pickAll": "Alles kiezen",
       "pickNone": "Niets kiezen",
+      "mergeNote": "Een kaart waarvan het contact er al is, vult alleen aan wat dat contact mist; er wordt niets vervangen.",
       "add": "{count, plural, =0 {Toevoegen} one {# contact toevoegen} other {# contacten toevoegen}}",
       "added": "{count, plural, one {# contact toegevoegd} other {# contacten toegevoegd}}",
       "someFailed": "{count, plural, one {# contact kon niet worden toegevoegd} other {# contacten konden niet worden toegevoegd}}",

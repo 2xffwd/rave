@@ -3345,6 +3345,7 @@
       "picked": "{count} of {total} chosen",
       "pickAll": "Choose all",
       "pickNone": "Choose none",
+      "mergeNote": "A card whose contact is already here only fills in what that contact lacks; nothing there is replaced.",
       "add": "{count, plural, =0 {Add} one {Add # contact} other {Add # contacts}}",
       "added": "{count, plural, one {# contact added} other {# contacts added}}",
       "someFailed": "{count, plural, one {# contact could not be added} other {# contacts could not be added}}",

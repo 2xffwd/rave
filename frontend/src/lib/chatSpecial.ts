@@ -38,17 +38,61 @@ function vcardBirthday(v: string): string {
   return m ? `--${m[1]}-${m[2]}` : "";
 }
 
+/** Whether a property's parameters say its value is quoted-printable (vCard 2.1: `ENCODING=QUOTED-PRINTABLE`, or bare). */
+const isQuotedPrintable = (head: string) => /;(?:ENCODING=)?QUOTED-PRINTABLE(?:;|$)/i.test(head);
+
+/**
+ * A quoted-printable value (vCard 2.1, as Android and Samsung write names with
+ * letters outside ASCII: `=C3=85sa` → Åsa) in its `CHARSET` (UTF-8 when not
+ * given or not known).
+ */
+function decodeQuotedPrintable(value: string, head: string): string {
+  const bytes: number[] = [];
+  for (let i = 0; i < value.length; i++) {
+    const hex = value[i] === "=" ? value.slice(i + 1, i + 3) : "";
+    if (/^[0-9A-Fa-f]{2}$/.test(hex)) {
+      bytes.push(parseInt(hex, 16));
+      i += 2;
+    } else {
+      for (const b of new TextEncoder().encode(value[i])) bytes.push(b);
+    }
+  }
+  const charset = /;CHARSET=([^;:]+)/i.exec(head)?.[1]?.replace(/"/g, "").trim() || "utf-8";
+  try {
+    return new TextDecoder(charset).decode(new Uint8Array(bytes));
+  } catch {
+    return new TextDecoder("utf-8").decode(new Uint8Array(bytes));
+  }
+}
+
+/**
+ * Logical lines: folded lines (RFC 6350 3.2) back together, and the soft
+ * line breaks of quoted-printable values (vCard 2.1: a line ending in `=`
+ * goes on on the next).
+ */
+function contentLines(text: string): string[] {
+  const out: string[] = [];
+  for (const raw of text.replace(/\r\n|\r/g, "\n").split("\n")) {
+    const last = out.length - 1;
+    if (last >= 0 && /^[ \t]/.test(raw)) out[last] += raw.slice(1);
+    else if (last >= 0 && out[last].endsWith("=") && isQuotedPrintable(out[last].slice(0, Math.max(0, out[last].indexOf(":")))))
+      out[last] = out[last].slice(0, -1) + raw;
+    else out.push(raw);
+  }
+  return out;
+}
+
 /** The vCard's contacts (most `max`, by default {@link MAX_CARDS}); those without a name, number or address left out. */
 export function parseVCards(text: string, max = MAX_CARDS): VCardContact[] {
-  // Folded lines (RFC 6350 3.2) go back together.
-  const lines = text.replace(/\r\n|\r/g, "\n").replace(/\n[ \t]/g, "").split("\n");
+  const lines = contentLines(text);
   const out: VCardContact[] = [];
   let cur: (VCardContact & { n: string }) | null = null;
   for (const line of lines) {
     const colon = line.indexOf(":");
     if (colon < 0) continue;
     const head = line.slice(0, colon);
-    const value = line.slice(colon + 1).trim();
+    const rawValue = line.slice(colon + 1);
+    const value = (isQuotedPrintable(head) ? decodeQuotedPrintable(rawValue, head) : rawValue).trim();
     const [rawName, ...params] = head.split(";");
     // `item1.TEL` → TEL
     const prop = rawName.replace(/^[^.]*\./, "").toUpperCase();

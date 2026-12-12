@@ -831,16 +831,25 @@ describe("ContactsPanel: contacts shared to Rave", () => {
     expect(useUiStore.getState().sharedContacts).toBeNull();
   });
 
-  it("several shared cards: a preview to choose from; all into Rave go through the vCard import", async () => {
+  it("several shared cards: a preview to choose from; into Rave the chosen cards go to the card import", async () => {
+    const { apiPost } = await import("@/lib/api");
+    vi.mocked(apiPost).mockClear();
+    vi.mocked(apiPost).mockImplementation(async () => ({ created: 2, updated: 0, skipped: 0 }));
     mutation.mutateAsync.mockClear();
     act(() => useUiStore.getState().setSharedContacts({ cards: [card("Alice Example", "alice@example.com"), card("Bob Example", "bob@example.com")], vcf: "BEGIN:VCARD..." }));
     render(<ContactsPanel />, { wrapper });
     const dialog = screen.getByTestId("shared-contacts-dialog");
     expect(within(dialog).getByRole("heading").textContent).toBe("2 shared contacts");
     fireEvent.click(within(dialog).getByTestId("shared-contacts-save"));
-    await waitFor(() => expect(mutation.mutateAsync).toHaveBeenCalledTimes(1));
-    expect((mutation.mutateAsync.mock.calls[0] as unknown as [File])[0].name).toBe("shared.vcf");
+    await waitFor(() => expect(apiPost).toHaveBeenCalledTimes(1));
+    expect(apiPost).toHaveBeenCalledWith(
+      "/contacts/import-cards",
+      { cards: [expect.objectContaining({ name: "Alice Example", email: "alice@example.com" }), expect.objectContaining({ name: "Bob Example", email: "bob@example.com" })] },
+    );
+    // The raw file is not uploaded.
+    expect(mutation.mutateAsync).not.toHaveBeenCalled();
     await waitFor(() => expect(useUiStore.getState().sharedContacts).toBeNull());
+    vi.mocked(apiPost).mockImplementation(async () => ({}));
   });
 
   it("several shared cards into an address book: the chosen ones are created there", async () => {

@@ -3345,6 +3345,7 @@
       "picked": "{count} av {total} valda",
       "pickAll": "Välj alla",
       "pickNone": "Välj ingen",
+      "mergeNote": "Ett kort vars kontakt redan finns fyller bara i det som saknas hos den; inget där ersätts.",
       "add": "{count, plural, =0 {Lägg till} one {Lägg till # kontakt} other {Lägg till # kontakter}}",
       "added": "{count, plural, one {# kontakt tillagd} other {# kontakter tillagda}}",
       "someFailed": "{count, plural, one {# kontakt kunde inte läggas till} other {# kontakter kunde inte läggas till}}",
