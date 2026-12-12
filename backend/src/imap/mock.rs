@@ -74,6 +74,11 @@ pub struct MockImapClient {
     pub moves: Mutex<Vec<(String, Vec<u32>, String)>>,
     /// Every folder deleted on the stateful mailbox.
     pub deleted_folders: Mutex<Vec<String>>,
+    /// Sources `fetch_raw_bytes` returns: (folder, UID) -> RFC 822 bytes.
+    /// While any are set, a message not among them is not found.
+    raw_messages: Mutex<std::collections::HashMap<(String, u32), Vec<u8>>>,
+    /// Every `fetch_raw_bytes` call: (folder, uid).
+    pub raw_fetches: Mutex<Vec<(String, u32)>>,
 }
 
 /// The stateful mailbox: folder -> UID -> flags.
@@ -114,7 +119,20 @@ impl MockImapClient {
             moves_left: Mutex::new(None),
             moves: Mutex::new(Vec::new()),
             deleted_folders: Mutex::new(Vec::new()),
+            raw_messages: Mutex::new(std::collections::HashMap::new()),
+            raw_fetches: Mutex::new(Vec::new()),
         }
+    }
+
+    /// The source `fetch_raw_bytes` returns for these messages (others are
+    /// then not found).
+    pub fn with_raw_messages(self, messages: Vec<(&str, u32, Vec<u8>)>) -> Self {
+        let mut map = self.raw_messages.lock().unwrap();
+        for (folder, uid, raw) in messages {
+            map.insert((folder.to_string(), uid), raw);
+        }
+        drop(map);
+        self
     }
 
     /// Work on a stateful mailbox: these folders with `count` messages each
@@ -943,12 +961,17 @@ impl ImapClient for MockImapClient {
     async fn fetch_raw_bytes(
         &self,
         creds: &ImapCredentials,
-        _folder: &str,
-        _uid: u32,
+        folder: &str,
+        uid: u32,
     ) -> Result<Vec<u8>, ImapError> {
         self.note_login(creds);
+        self.raw_fetches.lock().unwrap().push((folder.to_string(), uid));
         if let Some(ref err) = *self.should_fail.lock().unwrap() {
             return Err(clone_error(err));
+        }
+        let raw = self.raw_messages.lock().unwrap();
+        if !raw.is_empty() {
+            return raw.get(&(folder.to_string(), uid)).cloned().ok_or(ImapError::MessageNotFound { folder: folder.to_string(), uid });
         }
         Ok(b"From: test@example.com\r\nSubject: Test\r\n\r\nBody".to_vec())
     }

@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { AlarmClock, AlarmClockOff, Download, ListTodo, MoreHorizontal, Printer } from "lucide-react";
+import { AlarmClock, AlarmClockOff, Download, FileArchive, ListTodo, MoreHorizontal, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ActionTooltip } from "./ActionTooltip";
+import { DemoLockedMenuItem, useDemo } from "@/components/shared/DemoLocked";
 import { SnoozePicker } from "./SnoozeMenu";
 import { useMenuKeyboard } from "@/hooks/useMenuKeyboard";
 import { useTranslations } from "@/lib/i18n";
@@ -24,7 +25,7 @@ export interface MoreMenuExtraItem {
 
 /**
  * The reading pane's "⋯" menu: Snooze (and Unsnooze in the Snoozed folder),
- * Print, Download (.eml) and Make task. The snooze picker opens under the same button, also
+ * Print, Download (.eml), Export conversation (mbox) and Make task. The snooze picker opens under the same button, also
  * from the snooze shortcut (the store's `snoozeMenuOpen`). In a narrow bar
  * the last bar buttons come first (`extraItems`).
  */
@@ -38,6 +39,7 @@ export function MessageMoreMenu({
   onUnsnooze,
   onPrint,
   onDownloadEml,
+  onExportMbox,
   onMakeTask,
   extraItems = [],
 }: {
@@ -52,6 +54,8 @@ export function MessageMoreMenu({
   onPrint: () => void;
   /** Save the message's source as a .eml file. */
   onDownloadEml: () => void;
+  /** Save the whole conversation as one .mbox file (locked in the demo). */
+  onExportMbox: () => void;
   onMakeTask: () => void;
   /** Bar buttons that did not fit, shown first. */
   extraItems?: MoreMenuExtraItem[];
@@ -59,6 +63,8 @@ export function MessageMoreMenu({
   const tc = useTranslations("common");
   const t = useTranslations("reader.actions");
   const ts = useTranslations("snooze");
+  const tx = useTranslations("mboxExport");
+  const demo = useDemo();
   const bindings = useShortcutBindings();
   const snoozeKey = shortcutHint(bindings, "snooze");
   const makeTaskKey = shortcutHint(bindings, "makeTask");
@@ -175,6 +181,16 @@ export function MessageMoreMenu({
             <Download className="size-3.5" />
             <span className="flex-1">{t("downloadEml")}</span>
           </button>
+          {demo ? (
+            <DemoLockedMenuItem reason="lockedJobs" role="menuitem" icon={<FileArchive className="size-3.5" />}>
+              {tx("exportConversation")}
+            </DemoLockedMenuItem>
+          ) : (
+            <button type="button" role="menuitem" data-menu-item onClick={() => run(onExportMbox)} className={ITEM_CLASS}>
+              <FileArchive className="size-3.5" />
+              <span className="flex-1">{tx("exportConversation")}</span>
+            </button>
+          )}
           <button type="button" role="menuitem" data-menu-item title={t("makeTaskHint")} onClick={() => run(onMakeTask)} className={ITEM_CLASS}>
             <ListTodo className="size-3.5" />
             <span className="flex-1">{t("makeTask")}</span>

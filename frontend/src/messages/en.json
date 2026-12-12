@@ -4564,5 +4564,12 @@
     "viewProfile": "View profile",
     "viewProfileOf": "View profile of {name}",
     "mentionPerson": "Mention {name}"
+  },
+  "mboxExport": {
+    "exportConversation": "Export conversation (mbox)",
+    "exportSelected": "Export as mbox",
+    "exportFolder": "Export folder (mbox)",
+    "started": "{count, plural, one {Exporting # message as {file}} other {Exporting # messages as {file}}}",
+    "failed": "Could not export: {error}"
   }
 }

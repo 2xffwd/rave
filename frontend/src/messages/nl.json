@@ -4564,5 +4564,12 @@
     "viewProfile": "Profiel bekijken",
     "viewProfileOf": "Profiel van {name} bekijken",
     "mentionPerson": "{name} vermelden"
+  },
+  "mboxExport": {
+    "exportConversation": "Gesprek exporteren (mbox)",
+    "exportSelected": "Exporteren als mbox",
+    "exportFolder": "Map exporteren (mbox)",
+    "started": "{count, plural, one {# bericht wordt geëxporteerd als {file}} other {# berichten worden geëxporteerd als {file}}}",
+    "failed": "Exporteren mislukt: {error}"
   }
 }

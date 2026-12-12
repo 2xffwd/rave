@@ -4564,5 +4564,12 @@
     "viewProfile": "Vis profil",
     "viewProfileOf": "Vis profil for {name}",
     "mentionPerson": "Nævn {name}"
+  },
+  "mboxExport": {
+    "exportConversation": "Eksportér samtalen (mbox)",
+    "exportSelected": "Eksportér som mbox",
+    "exportFolder": "Eksportér mappen (mbox)",
+    "started": "{count, plural, one {Eksporterer # besked som {file}} other {Eksporterer # beskeder som {file}}}",
+    "failed": "Kunne ikke eksportere: {error}"
   }
 }
