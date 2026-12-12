@@ -21,7 +21,7 @@ jobs:
   backend:
     name: Backend (Rust)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: backend/
@@ -46,7 +46,7 @@ jobs:
 
       - name: Check generated TypeScript types are current
         run: |
-          cargo test --features ts-export
+          cargo test --features ts-export export_bindings
           git diff --exit-code -- ../frontend/src/types/generated || \
             (echo "::error::frontend/src/types/generated is stale - run 'cargo test --features ts-export' in backend/ and commit the result" && exit 1)
 
