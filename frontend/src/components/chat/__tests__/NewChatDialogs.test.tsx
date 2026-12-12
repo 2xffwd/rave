@@ -62,7 +62,7 @@ describe("Join by address", () => {
   it("looks the address up, shows the room and joins it, then opens it", async () => {
     const { fetchMock, list } = renderPanel({
       "POST /chat/address": () =>
-        json(200, { room: "!dev:chat.example.com", alias: "#dev:chat.example.com", name: "Dev talk", topic: "All things dev", avatar: null, members: 12, join_rule: "public", state: null, is_space: false, account: "main" }),
+        json(200, { room: "!dev:chat.example.com", alias: "#dev:chat.example.com", name: "Dev talk", topic: "All things dev", avatar: null, members: 12, join_rule: "public", state: null, is_space: false, is_board: false, action: "join", account: "main" }),
       "POST /chat/address/join": () => {
         list([ROOM("!dev:chat.example.com", "Dev talk")]);
         return json(200, { room: "!dev:chat.example.com", joined: true, account: "main" });
@@ -89,7 +89,7 @@ describe("Join by address", () => {
       "POST /chat/address": () =>
         remote
           ? json(422, { error: { code: "CHAT_ADDRESS_REMOTE", message: "no", status: 422 } })
-          : json(200, { room: "!p:chat.example.com", alias: null, name: "Private", topic: null, avatar: null, members: 3, join_rule: "invite", state: null, is_space: false, account: "main" }),
+          : json(200, { room: "!p:chat.example.com", alias: null, name: "Private", topic: null, avatar: null, members: 3, join_rule: "invite", state: null, is_space: false, is_board: false, action: "closed", account: "main" }),
     });
     useChatNewStore.setState({ dialog: "join" });
     const dialog = await screen.findByTestId("chat-join-dialog");
@@ -103,6 +103,93 @@ describe("Join by address", () => {
     const preview = await screen.findByTestId("chat-join-preview");
     expect(within(preview).getByText(/Only invited people/)).toBeTruthy();
     expect((within(preview).getByTestId("chat-join-confirm") as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe("Join by address: rooms the user is in, and task boards", () => {
+  const PREVIEW = (over: Record<string, unknown>) => ({
+    room: "!b:matrix.org",
+    alias: null,
+    name: "Sprint",
+    topic: null,
+    avatar: null,
+    members: 2,
+    join_rule: "invite",
+    state: null,
+    is_space: false,
+    is_board: false,
+    action: "join",
+    account: "external",
+    ...over,
+  });
+  const lookUp = async () => {
+    const dialog = await screen.findByTestId("chat-join-dialog");
+    fireEvent.change(within(dialog).getByTestId("chat-join-address"), { target: { value: "https://matrix.to/#/!b:matrix.org?via=matrix.org" } });
+    fireEvent.click(within(dialog).getByTestId("chat-join-lookup"));
+    return screen.findByTestId("chat-join-preview");
+  };
+  const confirm = (preview: HTMLElement) => within(preview).getByTestId("chat-join-confirm") as HTMLButtonElement;
+
+  beforeEach(() => useUiStore.setState({ taskListId: null, taskId: null }));
+
+  it("an invite-only chat the user is in opens, without the invite-only note", async () => {
+    const { list } = renderPanel({
+      "POST /chat/address": () => json(200, PREVIEW({ state: "joined", action: "open" })),
+      "POST /chat/address/join": () => {
+        list([ROOM("!b:matrix.org", "Sprint")]);
+        return json(200, { room: "!b:matrix.org", joined: true, account: "external" });
+      },
+    });
+    useChatNewStore.setState({ dialog: "join" });
+    const preview = await lookUp();
+    expect(within(preview).queryByText(/Only invited people/)).toBeNull();
+    expect(confirm(preview).disabled).toBe(false);
+    expect(confirm(preview).textContent).toBe("Open");
+    fireEvent.click(confirm(preview));
+    await waitFor(() => expect(useUiStore.getState().chatRoomId).toBe("!b:matrix.org"));
+  });
+
+  it("a board the user is on says so and opens its list under Tasks", async () => {
+    const { fetchMock } = renderPanel({
+      "POST /chat/address": () => json(200, PREVIEW({ state: "joined", is_board: true, action: "open_board" })),
+      "POST /chat/address/join": () => json(200, { room: "!b:matrix.org", joined: true, account: "external", board: true, list: { id: 42, name: "Sprint" } }),
+    });
+    useChatNewStore.setState({ dialog: "join" });
+    const preview = await lookUp();
+    expect(within(preview).getByTestId("chat-join-note").textContent).toMatch(/shared task board you are on/);
+    expect(within(preview).queryByText(/Only invited people/)).toBeNull();
+    expect(confirm(preview).textContent).toBe("Open in Tasks");
+    fireEvent.click(confirm(preview));
+    await waitFor(() => expect(useUiStore.getState().viewMode).toBe("tasks"));
+    expect(useUiStore.getState().taskListId).toBe(42);
+    expect(useUiStore.getState().chatRoomId).toBeNull();
+    expect(JSON.parse(String(callsTo(fetchMock, "POST", "/chat/address/join")[0][1]?.body))).toEqual({
+      address: "https://matrix.to/#/!b:matrix.org?via=matrix.org",
+      account: "external",
+    });
+  });
+
+  it("a board invitation is accepted as a board", async () => {
+    renderPanel({
+      "POST /chat/address": () => json(200, PREVIEW({ state: "invited", is_board: true, action: "accept_board" })),
+      "POST /chat/address/join": () => json(200, { room: "!b:matrix.org", joined: true, account: "external", board: true, list: { id: 7, name: "Sprint" } }),
+    });
+    useChatNewStore.setState({ dialog: "join" });
+    const preview = await lookUp();
+    expect(within(preview).getByTestId("chat-join-note").textContent).toMatch(/invited to/);
+    expect(confirm(preview).textContent).toBe("Join board");
+    fireEvent.click(confirm(preview));
+    await waitFor(() => expect(useUiStore.getState().taskListId).toBe(7));
+    expect(useUiStore.getState().viewMode).toBe("tasks");
+  });
+
+  it("an invite-only board the user is not on asks for the owner's invitation", async () => {
+    renderPanel({ "POST /chat/address": () => json(200, PREVIEW({ is_board: true, action: "closed_board" })) });
+    useChatNewStore.setState({ dialog: "join" });
+    const preview = await lookUp();
+    expect(within(preview).getByTestId("chat-join-note").textContent).toMatch(/Ask the board's owner to invite you/);
+    expect(within(preview).queryByText(/Only invited people can join this chat/)).toBeNull();
+    expect(confirm(preview).disabled).toBe(true);
   });
 });
 

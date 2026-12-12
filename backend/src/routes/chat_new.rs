@@ -3,8 +3,10 @@
 //!
 //! Matrix:
 //! - `POST /api/chat/address` `{address, account?}` → a preview of the room
-//!   (`#room:server`, `!id:server`, a matrix.to link or a `matrix:` URI);
-//!   `POST /api/chat/address/join` the same → `{room, joined}`.
+//!   (`#room:server`, `!id:server`, a matrix.to link or a `matrix:` URI)
+//!   with `action`: what to offer (open, accept, join; a shared task board
+//!   opens under Tasks); `POST /api/chat/address/join` the same → `{room,
+//!   joined}` (a board: also `{board, list}`).
 //! - `POST /api/chat/people` `{account?, query}` → `{people}` from the
 //!   homeserver's user directory (a full Matrix ID is always offered).
 //! - `POST /api/chat/new` `{account?, people, name?}` → `{room, created,
@@ -26,7 +28,7 @@
 //! The demo refuses all of it (writes, and reads under `chat/bridges`).
 
 use std::collections::HashMap;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use axum::extract::Path;
@@ -34,20 +36,23 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use matrix_sdk::ruma::api::client::room::create_room;
+use matrix_sdk::ruma::api::client::state::get_state_event_for_key;
 use matrix_sdk::ruma::api::error::ErrorKind;
 use matrix_sdk::ruma::events::room::encryption::RoomEncryptionEventContent;
-use matrix_sdk::ruma::events::InitialStateEvent;
+use matrix_sdk::ruma::events::{InitialStateEvent, StateEventType};
 use matrix_sdk::ruma::matrix_uri::MatrixId;
 use matrix_sdk::ruma::room::RoomType;
-use matrix_sdk::ruma::{MatrixToUri, MatrixUri, OwnedRoomOrAliasId, OwnedServerName, OwnedUserId, RoomAliasId, RoomId, RoomOrAliasId, UserId};
+use matrix_sdk::ruma::{MatrixToUri, MatrixUri, OwnedRoomId, OwnedRoomOrAliasId, OwnedServerName, OwnedUserId, RoomAliasId, RoomId, RoomOrAliasId, UserId};
 use matrix_sdk::RoomState;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
 use crate::auth::session::SessionState;
+use crate::db;
 use crate::error::AppError;
 use crate::matrix::bridges::{LoginError, Provisioner};
-use crate::matrix::{self, Account, UserClient};
+use crate::matrix::{self, boards, Account, UserClient};
+use crate::tasks::shared;
 
 use super::chat::{account_client, client, login_error};
 use super::chat_direct::{dm_lock, existing, remember_dm, wait_joined};
@@ -215,7 +220,125 @@ fn join_error(e: &matrix_sdk::Error, failed: &'static str) -> AppError {
     }
 }
 
+/// The user's membership of a room, as far as joining it by address goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Member {
+    Joined,
+    Invited,
+    /// Not in the room nor invited (also left, knocked or banned).
+    Out,
+}
+
+/// What the join dialog offers for a room address. A shared task board is
+/// not a chat (it is left out of the chat list): it opens under Tasks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AddressAction {
+    /// In the chat already: open it.
+    Open,
+    Accept,
+    Join,
+    /// Invited people only.
+    Closed,
+    /// On the board already: open it in Tasks.
+    OpenBoard,
+    /// Invited to the board: accept as a board, then open it in Tasks.
+    AcceptBoard,
+    JoinBoard,
+    /// Invited people only: the board's owner invites.
+    ClosedBoard,
+}
+
+impl AddressAction {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            AddressAction::Open => "open",
+            AddressAction::Accept => "accept",
+            AddressAction::Join => "join",
+            AddressAction::Closed => "closed",
+            AddressAction::OpenBoard => "open_board",
+            AddressAction::AcceptBoard => "accept_board",
+            AddressAction::JoinBoard => "join_board",
+            AddressAction::ClosedBoard => "closed_board",
+        }
+    }
+}
+
+/// What to offer for a room: membership first (a member is never told the
+/// room is for invited people only), then the join rule.
+pub fn address_action(member: Member, board: bool, join_rule: Option<&str>) -> AddressAction {
+    let closed = matches!(join_rule, Some("invite" | "knock" | "private"));
+    match (member, board) {
+        (Member::Joined, false) => AddressAction::Open,
+        (Member::Joined, true) => AddressAction::OpenBoard,
+        (Member::Invited, false) => AddressAction::Accept,
+        (Member::Invited, true) => AddressAction::AcceptBoard,
+        (Member::Out, false) if closed => AddressAction::Closed,
+        (Member::Out, true) if closed => AddressAction::ClosedBoard,
+        (Member::Out, false) => AddressAction::Join,
+        (Member::Out, true) => AddressAction::JoinBoard,
+    }
+}
+
+/// Whether the homeserver has the user in the room: a room joined in another
+/// client can be an invite here, or not here at all, until the sync brings
+/// the join (sliding sync does not always send it).
+async fn joined_at_server(c: &UserClient, rid: &RoomId) -> bool {
+    match c.client.send(matrix_sdk::ruma::api::client::membership::joined_rooms::v3::Request::new()).await {
+        Ok(r) => r.joined_rooms.iter().any(|x| x == rid),
+        Err(e) => {
+            tracing::debug!(error = %e, "Matrix: joined rooms");
+            false
+        }
+    }
+}
+
+/// The user's membership of `rid`: the client's, else what the preview saw,
+/// with the homeserver asked whether the user is in it.
+async fn membership(c: &UserClient, rid: &RoomId, seen: Option<RoomState>) -> Member {
+    let local = c.client.get_room(rid).map(|r| r.state());
+    if local == Some(RoomState::Joined) || seen == Some(RoomState::Joined) || joined_at_server(c, rid).await {
+        Member::Joined
+    } else if local == Some(RoomState::Invited) || seen == Some(RoomState::Invited) {
+        Member::Invited
+    } else {
+        Member::Out
+    }
+}
+
+/// The room type in the room's create event (`None`: none, or not readable:
+/// only a member reads a private room's state).
+async fn create_type(c: &UserClient, rid: &RoomId) -> Option<String> {
+    let req = get_state_event_for_key::v3::Request::new(rid.to_owned(), StateEventType::RoomCreate, String::new());
+    let resp = c.client.send(req).await.ok()?;
+    let v: Value = serde_json::from_str(resp.event_or_content.get()).ok()?;
+    // The content, or (`format=event`) the whole event.
+    v.get("type").or_else(|| v.pointer("/content/type")).and_then(Value::as_str).map(str::to_string)
+}
+
+/// Whether `rid` is a shared task board, by the type the preview found, the
+/// client's copy of the room (an invite's state included), else the create
+/// event itself when the user is in the room.
+async fn is_board_room(c: &UserClient, rid: &RoomId, previewed: Option<&RoomType>, joined: bool) -> bool {
+    if let Some(t) = previewed {
+        return t.to_string() == shared::ROOM_TYPE;
+    }
+    if c.client.get_room(rid).is_some_and(|r| boards::is_board(&r)) {
+        return true;
+    }
+    joined && create_type(c, rid).await.as_deref() == Some(shared::ROOM_TYPE)
+}
+
+/// The room ID an address leads to.
+async fn room_id_of(c: &UserClient, id: &RoomOrAliasId) -> Result<OwnedRoomId, AppError> {
+    match <&RoomAliasId>::try_from(id) {
+        Ok(alias) => Ok(c.client.resolve_room_alias(alias).await.map_err(|e| join_error(&matrix_sdk::Error::from(e), CHAT_JOIN_FAILED))?.room_id),
+        Err(_) => <&RoomId>::try_from(id).map(ToOwned::to_owned).map_err(|_| refused(StatusCode::BAD_REQUEST, CHAT_ADDRESS_INVALID, "Not a chat address")),
+    }
+}
+
 /// `POST /api/chat/address`: what a room address leads to, before joining.
+/// `action` says what the dialog offers ([`AddressAction`]); `is_board`: a
+/// shared task board (opened under Tasks, not in the chat).
 pub async fn address_preview(Extension(session): Extension<SessionState>, Json(b): Json<AddressBody>) -> Result<Response, AppError> {
     let (c, id, via) = address_client(&session.user_hash, &b).await?;
     let state_name = |s: RoomState| match s {
@@ -225,6 +348,11 @@ pub async fn address_preview(Extension(session): Extension<SessionState>, Json(b
         RoomState::Knocked => "knocked",
         RoomState::Banned => "banned",
     };
+    let member_name = |m: Member| match m {
+        Member::Joined => Some("joined"),
+        Member::Invited => Some("invited"),
+        Member::Out => None,
+    };
     let preview = match c.client.get_room_preview(&id, via).await {
         Ok(p) => p,
         Err(e) if matches!(e.client_api_error_kind(), Some(ErrorKind::NotFound)) => return Err(join_error(&e, CHAT_JOIN_FAILED)),
@@ -232,15 +360,15 @@ pub async fn address_preview(Extension(session): Extension<SessionState>, Json(b
         // the summary API): the room is there, joining will tell the rest.
         Err(e) => {
             tracing::debug!(error = %e, "Matrix: room preview");
-            let rid = match <&RoomAliasId>::try_from(&*id) {
-                Ok(alias) => c.client.resolve_room_alias(alias).await.map_err(|e| join_error(&matrix_sdk::Error::from(e), CHAT_JOIN_FAILED))?.room_id,
-                Err(_) => <&RoomId>::try_from(&*id).map(ToOwned::to_owned).map_err(|_| refused(StatusCode::BAD_REQUEST, CHAT_ADDRESS_INVALID, "Not a chat address"))?,
-            };
-            let state = c.client.get_room(&rid).map(|r| state_name(r.state()));
+            let rid = room_id_of(&c, &id).await?;
+            let member = membership(&c, &rid, None).await;
+            let board = is_board_room(&c, &rid, None, member == Member::Joined).await;
+            let state = member_name(member).or_else(|| c.client.get_room(&rid).map(|r| state_name(r.state())));
             let alias = <&RoomAliasId>::try_from(&*id).ok().map(|a| a.as_str().to_string());
             return Ok(Json(json!({
                 "room": rid.as_str(), "alias": alias, "name": null, "topic": null, "avatar": null, "members": null,
-                "join_rule": null, "state": state, "is_space": false, "account": c.account.as_str(),
+                "join_rule": null, "state": state, "is_space": false, "is_board": board,
+                "action": address_action(member, board, None).as_str(), "account": c.account.as_str(),
             }))
             .into_response());
         }
@@ -250,7 +378,9 @@ pub async fn address_preview(Extension(session): Extension<SessionState>, Json(b
         .as_ref()
         .and_then(|j| serde_json::to_value(j).ok())
         .and_then(|v| v["join_rule"].as_str().map(str::to_string));
-    let state = preview.state.map(state_name);
+    let member = membership(&c, &preview.room_id, preview.state).await;
+    let board = is_board_room(&c, &preview.room_id, preview.room_type.as_ref(), member == Member::Joined).await;
+    let state = member_name(member).or_else(|| preview.state.map(state_name));
     // A room the user is in: its own name (the SDK's computed name can be
     // "Empty Room" before the room's state has synced).
     let name = c.client.get_room(&preview.room_id).and_then(|r| r.name()).or(preview.name.clone());
@@ -264,22 +394,49 @@ pub async fn address_preview(Extension(session): Extension<SessionState>, Json(b
         "join_rule": join_rule,
         "state": state,
         "is_space": preview.room_type == Some(RoomType::Space),
+        "is_board": board,
+        "action": address_action(member, board, join_rule.as_deref()).as_str(),
         "account": c.account.as_str(),
     }))
     .into_response())
 }
 
 /// `POST /api/chat/address/join`: join the room an address leads to (or
-/// accept its invite); the chat list gets it at the next sync.
-pub async fn address_join(Extension(session): Extension<SessionState>, Json(b): Json<AddressBody>) -> Result<Response, AppError> {
-    let (c, id, via) = address_client(&session.user_hash, &b).await?;
-    if let Ok(rid) = <&RoomId>::try_from(&*id)
-        && c.client.get_room(rid).is_some_and(|r| r.state() == RoomState::Joined)
-    {
-        return Ok(Json(json!({ "room": rid.as_str(), "joined": true, "account": c.account.as_str() })).into_response());
+/// accept its invite); the chat list gets it at the next sync → `{room,
+/// joined, account}`. A shared task board is joined as a board (as under
+/// Tasks; one the user is in already gets its list if Rave has none yet)
+/// → also `{board: true, list}`.
+pub async fn address_join(
+    Extension(session): Extension<SessionState>,
+    Extension(pool): Extension<Arc<db::pool::DbPoolManager>>,
+    Json(b): Json<AddressBody>,
+) -> Result<Response, AppError> {
+    let user = session.user_hash.clone();
+    let (c, id, via) = address_client(&user, &b).await?;
+    let rid = room_id_of(&c, &id).await?;
+    let member = membership(&c, &rid, None).await;
+    let mut board = is_board_room(&c, &rid, None, member == Member::Joined).await;
+    let local = c.client.get_room(&rid).filter(|r| r.state() == RoomState::Joined);
+    // A board the user is in or invited to joins as a board: a room joined
+    // in another client that is still an invite (or unknown) here is joined
+    // again; nothing changes on the server, the client records it as joined.
+    let room = match local {
+        Some(r) => r,
+        None if board && member == Member::Invited => c.client.get_room(&rid).ok_or_else(|| refused(StatusCode::NOT_FOUND, CHAT_ADDRESS_NOT_FOUND, "No chat has this address"))?,
+        None => c.client.join_room_by_id_or_alias(&id, &via).await.map_err(|e| join_error(&e, CHAT_JOIN_FAILED))?,
+    };
+    // A room joined just now: a board's type is readable once in it.
+    if !board && member == Member::Out {
+        board = is_board_room(&c, &rid, None, true).await;
     }
-    let room = c.client.join_room_by_id_or_alias(&id, &via).await.map_err(|e| join_error(&e, CHAT_JOIN_FAILED))?;
-    Ok(Json(json!({ "room": room.room_id().as_str(), "joined": true, "account": c.account.as_str() })).into_response())
+    let mut out = json!({ "room": room.room_id().as_str(), "joined": true, "account": c.account.as_str() });
+    if board {
+        // An invite is accepted by open_board, after its limit check.
+        let join = room.state() != RoomState::Joined;
+        out["list"] = super::boards::open_board(&pool, &user, &c, room, join).await?;
+        out["board"] = json!(true);
+    }
+    Ok(Json(out).into_response())
 }
 
 // ---------------------------------------------------------------------------
@@ -780,6 +937,30 @@ pub async fn bridge_chat(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_an_address_offers() {
+        use AddressAction::*;
+        use Member::*;
+        // A member is never told the room takes invited people only (the
+        // board joined in Element, then looked up by its matrix.to link).
+        assert_eq!(address_action(Joined, false, Some("invite")), Open);
+        assert_eq!(address_action(Joined, true, Some("invite")), OpenBoard);
+        assert_eq!(address_action(Joined, true, None), OpenBoard);
+        // Invited: accepted, a board as a board.
+        assert_eq!(address_action(Invited, false, Some("invite")), Accept);
+        assert_eq!(address_action(Invited, true, Some("invite")), AcceptBoard);
+        // Neither: the join rule decides.
+        assert_eq!(address_action(Out, false, Some("invite")), Closed);
+        assert_eq!(address_action(Out, false, Some("knock")), Closed);
+        assert_eq!(address_action(Out, true, Some("invite")), ClosedBoard);
+        assert_eq!(address_action(Out, false, Some("public")), Join);
+        assert_eq!(address_action(Out, true, Some("public")), JoinBoard);
+        // Unknown join rule (no summary): joining tells.
+        assert_eq!(address_action(Out, false, None), Join);
+        assert_eq!(OpenBoard.as_str(), "open_board");
+        assert_eq!(ClosedBoard.as_str(), "closed_board");
+    }
 
     #[test]
     fn addresses() {
