@@ -192,3 +192,36 @@ async fn sharing_a_list_that_would_lose_subtasks_and_repeats_asks_first() {
     let (_, l) = send_json(app.clone(), "GET", "/api/tasks/lists", None, auth).await;
     assert!(l["lists"].as_array().unwrap().iter().any(|x| x["id"] == list && x["kind"] == "local"), "nothing changed: {l}");
 }
+
+#[tokio::test]
+async fn a_shared_boards_notification_level_is_kept_and_old_clients_still_switch_it() {
+    let data_dir = TempDir::new().unwrap();
+    let (app, _folder_id, browser_id, account_id, token, user_hash) = setup_bulk_test_messages(&data_dir, "INBOX");
+    let auth = (browser_id.as_str(), account_id.as_str(), token.as_str());
+    let (board, local) = {
+        let conn = test_open_db(data_dir.path().to_str().unwrap(), &user_hash);
+        conn.execute("INSERT INTO task_lists (kind, remote_id, name) VALUES ('matrix', '!board:example.com', 'Board')", []).unwrap();
+        let board = conn.last_insert_rowid();
+        conn.execute("INSERT INTO task_lists (kind, name) VALUES ('local', 'Home')", []).unwrap();
+        (board, conn.last_insert_rowid())
+    };
+    let uri = format!("/api/tasks/lists/{board}/notify");
+    let (status, v) = send_json(app.clone(), "GET", &uri, None, auth).await;
+    assert_eq!(status, StatusCode::OK, "{v}");
+    assert_eq!(v, json!({ "level": "me", "enabled": true }), "only what concerns the user, by default");
+    let (status, v) = send_json(app.clone(), "PUT", &uri, Some(json!({ "level": "all" }).to_string()), auth).await;
+    assert_eq!((status, v), (StatusCode::OK, json!({ "level": "all", "enabled": true })));
+    let (_, v) = send_json(app.clone(), "GET", &uri, None, auth).await;
+    assert_eq!(v["level"], "all");
+    // As before levels: off, and on is `me`.
+    let (_, v) = send_json(app.clone(), "PUT", &uri, Some(json!({ "enabled": false }).to_string()), auth).await;
+    assert_eq!(v, json!({ "level": "off", "enabled": false }));
+    let (_, v) = send_json(app.clone(), "PUT", &uri, Some(json!({ "enabled": true }).to_string()), auth).await;
+    assert_eq!(v["level"], "me");
+    for body in [json!({}), json!({ "level": "loud" })] {
+        let (status, _) = send_json(app.clone(), "PUT", &uri, Some(body.to_string()), auth).await;
+        assert!(status.is_client_error(), "{body}");
+    }
+    let (status, _) = send_json(app.clone(), "GET", &format!("/api/tasks/lists/{local}/notify"), None, auth).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "not a shared board");
+}

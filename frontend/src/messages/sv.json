@@ -4209,8 +4209,13 @@
       "byAgent": "Skriven av en AI-agent åt sin användare",
       "files": "{count, plural, one {Fil (#)} other {Filer (#)}}",
       "file": "Fil",
-      "notify": "Avisera mig",
+      "notify": "Aviseringar",
+      "notifyOff": "Av",
+      "notifyMe": "Bara mig",
+      "notifyAll": "Allt",
       "notifyHint": "När ett kort tilldelas dig, någon kommenterar ett av dina kort eller nämner dig.",
+      "notifyHintOff": "Inget från den här tavlan.",
+      "notifyHintAll": "Även alla andras ändringar på tavlan, agenters också, samlade: högst en avisering var tionde minut.",
       "history": {
         "loading": "Hämtar historiken…",
         "created": "{name} lade till kortet",
@@ -4232,12 +4237,24 @@
         "assigned": "{name} tilldelade dig ”{title}”",
         "comment": "{name} kommenterade ”{title}”",
         "mention": "{name} nämnde dig på ”{title}”",
-        "open": "Öppna"
+        "open": "Öppna",
+        "board": "Ändringar på ”{title}”"
       },
       "show": "Visa",
       "onlyComments": "Kommentarer",
       "all": "Allt",
-      "allHint": "Kommentarer och historik: vem som ändrade kortet, och när"
+      "allHint": "Kommentarer och historik: vem som ändrade kortet, och när",
+      "digest": {
+        "aCard": "ett kort",
+        "agent": "{name} (agent)",
+        "added": "{count, plural, =1 {lade till {card}} other {lade till # kort}}",
+        "moved": "{count, plural, =1 {flyttade {card}} other {flyttade # kort}}",
+        "changed": "{count, plural, =1 {ändrade {card}} other {ändrade # kort}}",
+        "commented": "{count, plural, =1 {kommenterade {card}} other {kommenterade # kort}}",
+        "archived": "{count, plural, =1 {arkiverade {card}} other {arkiverade # kort}}",
+        "restored": "{count, plural, =1 {återställde {card}} other {återställde # kort}}",
+        "deleted": "{count, plural, =1 {tog bort {card}} other {tog bort # kort}}"
+      }
     },
     "assign": {
       "label": "Tilldelad",

@@ -10,6 +10,10 @@ version may change configuration or behaviour. Details of each change are in
 
 - **Agents archive cards and release boards** ([#69](https://github.com/henrikekblad/rave/issues/69)). The MCP tool `release_board` (`tasks.write`) does what *Archive done as release…* does: every card in a board's Done column gets the milestone (an existing one by name or id, or a new name) and is archived, and the milestone is marked released (on `date`, default today); it answers how many cards were archived and the milestone. `update_task` takes `archived: true` or `false` to archive a single card or bring it back, the board's own way, so shared boards, the card's history and webhooks see it as when it is done in Rave. On a shared board only managers release. See [AI agents](docs/mcp.md).
 
+### Changed
+
+- **Notification levels per board** ([#68](https://github.com/henrikekblad/rave/issues/68)). *Notify me* in a shared board's people dialog is now *Notifications* with three levels: *Off*, *Only me* (what concerns you: assigned to you, a comment on your card, a mention; the default, and what *Notify me* on becomes) and *Everything*: also everyone else's changes on the board, your agents' included, bundled into at most one notification per board every 10 minutes that sums up who did what (*Alex moved 3 cards, commented on #42*), in Rave and by push. Your own changes never notify (V137). See [tasks](docs/tasks.md#comments).
+
 ## [0.15.0] – 2026-12-12
 
 ### Added

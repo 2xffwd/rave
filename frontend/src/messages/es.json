@@ -4209,8 +4209,13 @@
       "byAgent": "Escrito por un agente de IA para su usuario",
       "files": "{count, plural, one {Archivo (#)} other {Archivos (#)}}",
       "file": "Archivo",
-      "notify": "Avisarme",
+      "notify": "Notificaciones",
+      "notifyOff": "Desactivadas",
+      "notifyMe": "Solo lo mío",
+      "notifyAll": "Todo",
       "notifyHint": "Cuando se te asigna una tarjeta, alguien comenta una de tus tarjetas o te menciona.",
+      "notifyHintOff": "Nada de este tablero.",
+      "notifyHintAll": "También todos los cambios de los demás en el tablero, incluidos los de agentes, agrupados: como mucho una notificación cada 10 minutos.",
       "history": {
         "loading": "Cargando el historial…",
         "created": "{name} añadió la tarjeta",
@@ -4232,12 +4237,24 @@
         "assigned": "{name} te asignó «{title}»",
         "comment": "{name} comentó «{title}»",
         "mention": "{name} te mencionó en «{title}»",
-        "open": "Abrir"
+        "open": "Abrir",
+        "board": "Cambios en «{title}»"
       },
       "show": "Mostrar",
       "onlyComments": "Comentarios",
       "all": "Todo",
-      "allHint": "Comentarios e historial: quién cambió la tarjeta y cuándo"
+      "allHint": "Comentarios e historial: quién cambió la tarjeta y cuándo",
+      "digest": {
+        "aCard": "una tarjeta",
+        "agent": "{name} (agente)",
+        "added": "{count, plural, =1 {añadió {card}} other {añadió # tarjetas}}",
+        "moved": "{count, plural, =1 {movió {card}} other {movió # tarjetas}}",
+        "changed": "{count, plural, =1 {cambió {card}} other {cambió # tarjetas}}",
+        "commented": "{count, plural, =1 {comentó {card}} other {comentó # tarjetas}}",
+        "archived": "{count, plural, =1 {archivó {card}} other {archivó # tarjetas}}",
+        "restored": "{count, plural, =1 {restauró {card}} other {restauró # tarjetas}}",
+        "deleted": "{count, plural, =1 {eliminó {card}} other {eliminó # tarjetas}}"
+      }
     },
     "assign": {
       "label": "Asignada a",

@@ -4209,8 +4209,13 @@
       "byAgent": "Tekoälyagentin käyttäjänsä puolesta kirjoittama",
       "files": "{count, plural, one {Tiedosto (#)} other {Tiedostot (#)}}",
       "file": "Tiedosto",
-      "notify": "Ilmoita minulle",
+      "notify": "Ilmoitukset",
+      "notifyOff": "Pois",
+      "notifyMe": "Vain minua koskevat",
+      "notifyAll": "Kaikki",
       "notifyHint": "Kun sinulle annetaan kortti, joku kommentoi korttiasi tai mainitsee sinut.",
+      "notifyHintOff": "Ei mitään tältä taululta.",
+      "notifyHintAll": "Myös kaikkien muiden muutokset taululla, myös agenttien, koottuina: enintään yksi ilmoitus 10 minuutin välein.",
       "history": {
         "loading": "Ladataan historiaa…",
         "created": "{name} lisäsi kortin",
@@ -4232,12 +4237,24 @@
         "assigned": "{name} antoi sinulle kortin ”{title}”",
         "comment": "{name} kommentoi korttia ”{title}”",
         "mention": "{name} mainitsi sinut kortissa ”{title}”",
-        "open": "Avaa"
+        "open": "Avaa",
+        "board": "Muutoksia taululla ”{title}”"
       },
       "show": "Näytä",
       "onlyComments": "Kommentit",
       "all": "Kaikki",
-      "allHint": "Kommentit ja historia: kuka muutti korttia ja milloin"
+      "allHint": "Kommentit ja historia: kuka muutti korttia ja milloin",
+      "digest": {
+        "aCard": "kortin",
+        "agent": "{name} (agentti)",
+        "added": "{count, plural, =1 {lisäsi {card}} other {lisäsi # korttia}}",
+        "moved": "{count, plural, =1 {siirsi {card}} other {siirsi # korttia}}",
+        "changed": "{count, plural, =1 {muutti {card}} other {muutti # korttia}}",
+        "commented": "{count, plural, =1 {kommentoi {card}} other {kommentoi # korttia}}",
+        "archived": "{count, plural, =1 {arkistoi {card}} other {arkistoi # korttia}}",
+        "restored": "{count, plural, =1 {palautti {card}} other {palautti # korttia}}",
+        "deleted": "{count, plural, =1 {poisti {card}} other {poisti # korttia}}"
+      }
     },
     "assign": {
       "label": "Vastuussa",

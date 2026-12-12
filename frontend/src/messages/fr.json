@@ -4209,8 +4209,13 @@
       "byAgent": "Écrit par un agent IA pour son utilisateur",
       "files": "{count, plural, one {Fichier (#)} other {Fichiers (#)}}",
       "file": "Fichier",
-      "notify": "M’avertir",
+      "notify": "Notifications",
+      "notifyOff": "Désactivées",
+      "notifyMe": "Seulement moi",
+      "notifyAll": "Tout",
       "notifyHint": "Quand une carte vous est attribuée, que quelqu’un commente une de vos cartes ou vous mentionne.",
+      "notifyHintOff": "Rien de ce tableau.",
+      "notifyHintAll": "Aussi toutes les modifications des autres sur le tableau, agents compris, regroupées : au plus une notification toutes les 10 minutes.",
       "history": {
         "loading": "Chargement de l’historique…",
         "created": "{name} a ajouté la carte",
@@ -4232,12 +4237,24 @@
         "assigned": "{name} vous a attribué « {title} »",
         "comment": "{name} a commenté « {title} »",
         "mention": "{name} vous a mentionné sur « {title} »",
-        "open": "Ouvrir"
+        "open": "Ouvrir",
+        "board": "Modifications sur « {title} »"
       },
       "show": "Afficher",
       "onlyComments": "Commentaires",
       "all": "Tout",
-      "allHint": "Commentaires et historique : qui a modifié la carte, et quand"
+      "allHint": "Commentaires et historique : qui a modifié la carte, et quand",
+      "digest": {
+        "aCard": "une carte",
+        "agent": "{name} (agent)",
+        "added": "{count, plural, =1 {a ajouté {card}} other {a ajouté # cartes}}",
+        "moved": "{count, plural, =1 {a déplacé {card}} other {a déplacé # cartes}}",
+        "changed": "{count, plural, =1 {a modifié {card}} other {a modifié # cartes}}",
+        "commented": "{count, plural, =1 {a commenté {card}} other {a commenté # cartes}}",
+        "archived": "{count, plural, =1 {a archivé {card}} other {a archivé # cartes}}",
+        "restored": "{count, plural, =1 {a restauré {card}} other {a restauré # cartes}}",
+        "deleted": "{count, plural, =1 {a supprimé {card}} other {a supprimé # cartes}}"
+      }
     },
     "assign": {
       "label": "Assignée à",

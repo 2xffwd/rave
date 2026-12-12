@@ -458,10 +458,10 @@ impl Worker {
                 if !own {
                     self.state_from.insert((rid.clone(), sender.clone()), Instant::now());
                 }
-                // Who the card was assigned to, for the notice after it went in.
-                let held = if kind == shared::CARD_EVENT && !own { board_comments::held_assignees(&self.live(room, list), &ev.state_key).await } else { None };
+                // The card as it was, for the notifications after it went in.
+                let held = if kind != shared::BOARD_EVENT { board_comments::held(&self.live(room, list), v, own).await } else { None };
                 let applied = db::pool::with_user_db(&self.db, &self.user, move |c| shared::apply_live(c, list, &ev)).await;
-                if held.is_some() {
+                if let Some(held) = held {
                     board_comments::on_card_event(&self.live(room, list), v, held).await;
                 }
                 match applied {

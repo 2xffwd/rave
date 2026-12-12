@@ -4209,8 +4209,13 @@
       "byAgent": "Skrevet af en AI-agent for dens bruger",
       "files": "{count, plural, one {Fil (#)} other {Filer (#)}}",
       "file": "Fil",
-      "notify": "Giv mig besked",
+      "notify": "Notifikationer",
+      "notifyOff": "Fra",
+      "notifyMe": "Kun mig",
+      "notifyAll": "Alt",
       "notifyHint": "Når et kort tildeles dig, nogen kommenterer et af dine kort eller nævner dig.",
+      "notifyHintOff": "Intet fra denne tavle.",
+      "notifyHintAll": "Også alle andres ændringer på tavlen, agenters med, samlet: højst én notifikation hvert 10. minut.",
       "history": {
         "loading": "Henter historikken…",
         "created": "{name} tilføjede kortet",
@@ -4232,12 +4237,24 @@
         "assigned": "{name} tildelte dig “{title}”",
         "comment": "{name} kommenterede “{title}”",
         "mention": "{name} nævnte dig på “{title}”",
-        "open": "Åbn"
+        "open": "Åbn",
+        "board": "Ændringer på “{title}”"
       },
       "show": "Vis",
       "onlyComments": "Kommentarer",
       "all": "Alt",
-      "allHint": "Kommentarer og historik: hvem der ændrede kortet, og hvornår"
+      "allHint": "Kommentarer og historik: hvem der ændrede kortet, og hvornår",
+      "digest": {
+        "aCard": "et kort",
+        "agent": "{name} (agent)",
+        "added": "{count, plural, =1 {tilføjede {card}} other {tilføjede # kort}}",
+        "moved": "{count, plural, =1 {flyttede {card}} other {flyttede # kort}}",
+        "changed": "{count, plural, =1 {ændrede {card}} other {ændrede # kort}}",
+        "commented": "{count, plural, =1 {kommenterede {card}} other {kommenterede # kort}}",
+        "archived": "{count, plural, =1 {arkiverede {card}} other {arkiverede # kort}}",
+        "restored": "{count, plural, =1 {gendannede {card}} other {gendannede # kort}}",
+        "deleted": "{count, plural, =1 {slettede {card}} other {slettede # kort}}"
+      }
     },
     "assign": {
       "label": "Tildelt",
