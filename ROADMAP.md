@@ -22,9 +22,6 @@ is in the [changelog](CHANGELOG.md).
   installs by hand from the docs (Synology too, as a Container Manager project).
 - **Your own keyboard shortcuts**: change single keys on top of the Gmail, Outlook or Thunderbird
   set.
-- **Webhooks for tasks**: events when a task or board card is created, changed (assignee, column,
-  priority, due date, notes), completed or deleted, for your own lists and shared boards, signed
-  and retried like the mail and chat events.
 
 ## Later
 

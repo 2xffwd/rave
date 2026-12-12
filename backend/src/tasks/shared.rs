@@ -1007,6 +1007,7 @@ pub fn apply_live(conn: &Connection, list_id: i64, ev: &StateEvent) -> Result<Ou
         return Ok(out);
     }
     let tx = write_tx(conn)?;
+    let _by = super::hooks::acting(super::hooks::Actor::Member(ev.sender.clone()));
     // Replaced an event Rave did not have: something was missed.
     if ev.replaces.is_some() && ev.replaces != held {
         out.gap = true;
@@ -1081,6 +1082,9 @@ pub fn apply_live(conn: &Connection, list_id: i64, ev: &StateEvent) -> Result<Ou
 pub fn apply_full(conn: &Connection, list_id: i64, events: &[StateEvent], now: i64) -> Result<Outcome, String> {
     let mut out = Outcome::default();
     let tx = write_tx(conn)?;
+    // The board's first read is its projection, not a change (no task events).
+    let first: bool = tx.query_row("SELECT state_synced_at IS NULL FROM board_rooms WHERE list_id = ?1", [list_id], |r| r.get(0)).optional().map_err(sql)?.unwrap_or(true);
+    let _by = super::hooks::acting(if first { super::hooks::Actor::Quiet } else { super::hooks::Actor::Board });
     for ev in events {
         if (ev.kind == BOARD_EVENT && !ev.state_key.is_empty()) || (ev.kind != BOARD_EVENT && !is_card_id(&ev.state_key)) {
             continue;
@@ -2253,6 +2257,8 @@ fn drop_orphan_links(conn: &Connection, list_id: i64) -> Result<(), String> {
 /// outbox (no change notices: the room is new). Returns the board's list.
 pub fn share_list(conn: &Connection, list_id: i64, include_done: bool, room: (&str, &str, &str), name: &str, board: &Value) -> Result<Result<i64, ShareRefused>, String> {
     let (account, room_id, user) = room;
+    // The same tasks on a board now (or a copy of them): no task events.
+    let _quiet = super::hooks::acting(super::hooks::Actor::Quiet);
     let (_, cards) = match share_plan(conn, list_id, include_done, user)? {
         Ok(p) => p,
         Err(e) => return Ok(Err(e)),

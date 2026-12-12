@@ -258,6 +258,12 @@ card from the user's homeserver before it answers `claimed`; it answers `unconfi
 has not come or the card could not be read. A claim through another server that has not reached
 the user's homeserver yet can still win later, so `claimed` is not a lock. A token with `tasks.read` only cannot claim.
 
+## Webhooks
+
+Settings → Webhooks can tell another service (Home Assistant, n8n, a script) when a task is
+added, changed, done or deleted, in your lists and on shared boards, also by other members of a
+board. See [webhooks](webhooks.md#task-events).
+
 ## API
 
 | | |

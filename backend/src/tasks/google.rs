@@ -415,6 +415,7 @@ impl<'a> GoogleTasks<'a> {
         .map_err(|e| TaskError::Internal(e.to_string()))?;
         db::pool::with_user_db(pool, user, move |c| {
             let tx = c.unchecked_transaction().map_err(store::sql)?;
+            let _by = super::hooks::acting(if super::hooks::first_sync(&tx, list_id)? { super::hooks::Actor::Quiet } else { super::hooks::Actor::Sync });
             for href in store::etags(&tx, list_id)?.into_keys().filter(|h| !keep.contains(h)) {
                 store::remove_by_href(&tx, list_id, &href)?;
             }

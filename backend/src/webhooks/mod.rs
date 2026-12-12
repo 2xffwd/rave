@@ -21,6 +21,8 @@
 //!   and rules as `CALENDAR_ALLOWED_PRIVATE_HOSTS`, `calendar::http`).
 //!   Redirects are never followed.
 //! - Not in DEMO_MODE, nor with `WEBHOOKS_ENABLED=false`.
+//! - Task events ([`tasks`]): the task store notes changes
+//!   (`crate::tasks::hooks`); they go out in batches, with a cap per minute.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -41,8 +43,16 @@ use crate::secret_box::SecretBox;
 pub const EVENT_MAIL: &str = "message.received";
 pub const EVENT_CHAT: &str = "chat.message.received";
 pub const EVENT_TEST: &str = "webhook.test";
+pub const EVENT_TASK_CREATED: &str = "task.created";
+pub const EVENT_TASK_UPDATED: &str = "task.updated";
+pub const EVENT_TASK_COMPLETED: &str = "task.completed";
+pub const EVENT_TASK_DELETED: &str = "task.deleted";
+/// Sent instead of single task events in a storm, to every hook with a task event.
+pub const EVENT_TASK_MANY: &str = "task.many_changed";
+/// The task events a user can pick.
+pub const TASK_EVENTS: &[&str] = &[EVENT_TASK_CREATED, EVENT_TASK_UPDATED, EVENT_TASK_COMPLETED, EVENT_TASK_DELETED];
 /// The events a user can pick.
-pub const EVENTS: &[&str] = &[EVENT_MAIL, EVENT_CHAT];
+pub const EVENTS: &[&str] = &[EVENT_MAIL, EVENT_CHAT, EVENT_TASK_CREATED, EVENT_TASK_UPDATED, EVENT_TASK_COMPLETED, EVENT_TASK_DELETED];
 
 pub const MAX_PER_USER: i64 = 5;
 pub const MAX_NAME_CHARS: usize = 64;
@@ -98,6 +108,7 @@ pub fn scope_of(event: &str) -> Option<&'static str> {
         EVENT_MAIL => Some(crate::auth::app_tokens::SCOPE_MAIL_READ),
         // chat.read (`app_tokens::SCOPE_CHAT_READ` exists with the matrix feature only).
         EVENT_CHAT => Some("chat.read"),
+        e if TASK_EVENTS.contains(&e) => Some(crate::auth::app_tokens::SCOPE_TASKS_READ),
         _ => None,
     }
 }
@@ -112,7 +123,8 @@ pub fn event_lists(events: &[String]) -> Result<(String, String), String> {
     if list.is_empty() {
         return Err("Pick at least one event".into());
     }
-    let scopes: Vec<&str> = list.iter().filter_map(|e| scope_of(e)).collect();
+    let mut scopes: Vec<&str> = list.iter().filter_map(|e| scope_of(e)).collect();
+    scopes.dedup();
     Ok((list.join(" "), scopes.join(" ")))
 }
 
@@ -152,12 +164,42 @@ pub struct HookOptions {
     /// `main` (Rave's own chat account) and/or `external` (the user's own Matrix account).
     #[serde(default = "default_accounts")]
     pub chat_accounts: Vec<String>,
+    /// Task events carry the task's notes (off: never).
+    #[serde(default)]
+    pub task_notes: bool,
+    /// Where the user opens Rave (`https://host/path/`): task events link
+    /// to the task there. Set by the page; `None`: only the `#/…` path.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app_url: Option<String>,
 }
 
 impl Default for HookOptions {
     fn default() -> Self {
-        HookOptions { chat_filter: ChatFilter::Notify, chat_accounts: default_accounts() }
+        HookOptions { chat_filter: ChatFilter::Notify, chat_accounts: default_accounts(), task_notes: false, app_url: None }
     }
+}
+
+/// Longest `app_url` kept.
+pub const MAX_APP_URL_LEN: usize = 512;
+
+/// An address Rave is opened at, as links in task events start: http(s),
+/// no query or fragment, ending in `/`. `None` when it is not one.
+pub fn clean_app_url(raw: &str) -> Option<String> {
+    let raw = raw.trim();
+    if raw.is_empty() || raw.len() > MAX_APP_URL_LEN {
+        return None;
+    }
+    let mut u = url::Url::parse(raw).ok()?;
+    if !matches!(u.scheme(), "http" | "https") || u.host_str().is_none() || !u.username().is_empty() || u.password().is_some() {
+        return None;
+    }
+    u.set_query(None);
+    u.set_fragment(None);
+    let mut s = u.to_string();
+    if !s.ends_with('/') {
+        s.push('/');
+    }
+    Some(s)
 }
 
 impl HookOptions {
@@ -171,12 +213,16 @@ impl HookOptions {
             return Err(format!("Unknown chat account: {bad}"));
         }
         self.chat_accounts = ["main", "external"].iter().filter(|a| self.chat_accounts.iter().any(|x| x == *a)).map(|a| a.to_string()).collect();
+        self.app_url = match self.app_url.as_deref().map(str::trim).filter(|u| !u.is_empty()) {
+            Some(u) => Some(clean_app_url(u).ok_or("Invalid app_url")?),
+            None => None,
+        };
         Ok(self)
     }
 
     /// Whether `new` lets more through than `self`.
     pub fn widened_by(&self, new: &HookOptions) -> bool {
-        new.chat_filter.rank() > self.chat_filter.rank() || new.chat_accounts.iter().any(|a| !self.chat_accounts.contains(a))
+        new.chat_filter.rank() > self.chat_filter.rank() || new.chat_accounts.iter().any(|a| !self.chat_accounts.contains(a)) || (new.task_notes && !self.task_notes)
     }
 }
 
@@ -591,6 +637,11 @@ pub struct Webhooks {
     tests: Mutex<HashMap<(String, String), Instant>>,
     wake: Notify,
     slots: Arc<Semaphore>,
+    /// Users with task changes noted: (first, last) note, and whether this
+    /// is the look again after a batch (a write may commit just after it).
+    task_pending: Mutex<HashMap<String, (Instant, Instant, bool)>>,
+    /// Task events per (user, hook) in the current minute.
+    task_windows: Mutex<HashMap<(String, String), tasks::Window>>,
 }
 
 static GLOBAL: OnceLock<Arc<Webhooks>> = OnceLock::new();
@@ -661,6 +712,8 @@ impl Webhooks {
             tests: Mutex::new(HashMap::new()),
             wake: Notify::new(),
             slots: Arc::new(Semaphore::new(MAX_IN_FLIGHT)),
+            task_pending: Mutex::new(HashMap::new()),
+            task_windows: Mutex::new(HashMap::new()),
         }
     }
 
@@ -686,7 +739,14 @@ impl Webhooks {
 
     async fn start(self: &Arc<Self>, data_dir: &str) {
         for user in db::pool::users_with_db(data_dir) {
-            if db::pool::with_user_db(&self.pool, &user, |c| Ok(db::webhooks::has_queued(c))).await.unwrap_or(false) {
+            let (queued, tasks) = db::pool::with_user_db(&self.pool, &user, |c| Ok((db::webhooks::has_queued(c), crate::tasks::hooks::has_changes(c))))
+                .await
+                .unwrap_or((false, false));
+            if tasks {
+                let at = Instant::now();
+                self.task_pending.lock().unwrap().insert(user.clone(), (at, at, false));
+            }
+            if queued {
                 self.pending.lock().unwrap().insert(user);
             }
         }
@@ -694,6 +754,7 @@ impl Webhooks {
         tokio::spawn(async move {
             loop {
                 let _ = tokio::time::timeout(TICK, this.wake.notified()).await;
+                this.drain_tasks(false).await;
                 this.dispatch().await;
             }
         });
@@ -717,6 +778,8 @@ impl Webhooks {
     pub fn forget(&self, user: &str) {
         self.wants.lock().unwrap().remove(user);
         self.pending.lock().unwrap().remove(user);
+        self.task_pending.lock().unwrap().remove(user);
+        self.task_windows.lock().unwrap().retain(|(u, _), _| u != user);
     }
 
     async fn wants(&self, user: &str) -> Wants {
@@ -1120,6 +1183,9 @@ impl Webhooks {
         self.wants.lock().unwrap().remove(user);
     }
 }
+
+pub mod tasks;
+pub use tasks::task_touched;
 
 #[cfg(test)]
 mod tests;
