@@ -4179,6 +4179,9 @@
       "keyboardHint": "Mit [ oder ] verschieben Sie die Karte in die Spalte davor oder danach, mit Alt+Pfeil hoch oder Alt+Pfeil runter innerhalb der Spalte.",
       "checklist": "{done} von {total} erledigt",
       "commentCount": "{count, plural, one {# Kommentar} other {# Kommentare}}",
+      "searchResults": "Suchergebnisse",
+      "searchCount": "{count, plural, one {# Karte passt} other {# Karten passen}}",
+      "searchNone": "Keine Karten passen",
       "readOnly": "Schreibgeschützt: Karten können nicht verschoben werden."
     },
     "comments": {

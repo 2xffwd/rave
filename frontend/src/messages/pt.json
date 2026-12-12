@@ -4179,6 +4179,9 @@
       "keyboardHint": "Prima [ ou ] para mover o cartão para a coluna anterior ou seguinte, Alt+Cima ou Alt+Baixo para o mover dentro da coluna.",
       "checklist": "{done} de {total} feitos",
       "commentCount": "{count, plural, one {# comentário} other {# comentários}}",
+      "searchResults": "Resultados da pesquisa",
+      "searchCount": "{count, plural, one {# cartão corresponde} other {# cartões correspondem}}",
+      "searchNone": "Nenhum cartão corresponde",
       "readOnly": "Só de leitura: os cartões não podem ser movidos."
     },
     "comments": {
