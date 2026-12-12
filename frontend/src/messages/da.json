@@ -2463,7 +2463,11 @@
     "jobDone": "{action}: {done} af {total} færdige",
     "jobStopped": "{action}: stoppet efter {done} af {total}",
     "jobStop": "Stop",
-    "jobStopping": "Stopper…"
+    "jobStopping": "Stopper…",
+    "setChanged": "{count, plural, one {Udvalget er ændret: det har nu # besked. Fortsæt?} other {Udvalget er ændret: det har nu # beskeder. Fortsæt?}}",
+    "goOn": "Fortsæt",
+    "partlyUndoable": "Fortryd kan flytte {count} af {total} tilbage",
+    "notUndoable": "Serveren oplyste ikke, hvor beskederne kom hen, så flytningen kan ikke fortrydes"
   },
   "snooze": {
     "laterToday": "Senere i dag",
@@ -3101,6 +3105,8 @@
       "tagJobBusy": "Et andet etiketjob kører stadig. Vent på det, eller annuller det i Indstillinger → Etiketter.",
       "bulkJobBusy": "En anden handling på mange beskeder kører stadig. Vent på den, eller stop den.",
       "deleteNotConfirmed": "Permanent sletning kræver din bekræftelse og gælder kun papirkurven.",
+      "bulkSetChanged": "Udvalget er ændret, siden du valgte det: det har nu {detail} beskeder.",
+      "bulkFolderRenumbered": "Mailserveren har omnummereret beskederne i {detail}. Vælg beskederne igen.",
       "folderNotArchivable": "“{detail}” er en standardmappe og kan ikke arkiveres som etiketter eller gendannes til",
       "archiveFolderMissing": "Der er ingen arkivmappe",
       "calendarRecurrenceInvalid": "Gentagelsesindstillingerne blev afvist: {detail}",

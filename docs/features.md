@@ -143,10 +143,21 @@ More in [attachment search](attachment-search.md).
   shows how far it got and has *Stop* (it stops after the batch it is on; what is done stays
   done), and the list follows as it goes. A job cut short by a restart or a lost connection goes
   on where it was (or *Resume*). When it ends a notice says how many were done; a move (archive,
-  move, trash, junk) offers *Undo*, which moves them back. Marking, starring and tags have no
-  undo, as for a single message. *Export as mbox* saves the whole set as one file. Delete moves to the trash; only the whole trash (or an account
-  without one) is deleted for good, after a confirmation that names the number. A job takes up
-  to 100,000 messages; one job runs at a time (tag jobs included). Not in the demo.
+  move, trash, junk) offers *Undo*, which moves them back. Undo takes back the messages whose new
+  place the server reported (UIDPLUS); when it did not report all of them the notice says how
+  many of them it can move back, and when none, that the move cannot be undone. Marking, starring
+  and tags have no undo, as for a single message. *Export as mbox* saves the whole set as one
+  file. Delete moves to the trash; only the trash itself (the folder the server marks as trash,
+  or one named *Trash* when none is marked; not a subfolder that happens to be called *Trash*),
+  or an account without one, is deleted for good, after a confirmation that names the number.
+  The job acts on the set whose number you saw: when mail came or went in the meantime, Rave
+  says so with the new number and asks again. When the server renumbers a folder's messages
+  (its UIDVALIDITY changes) the job stops with an error rather than act on other messages, and
+  Undo is refused for the same reason. A server that offers neither MOVE nor UIDPLUS cannot be
+  moved on safely: nothing is moved there. For a search, the set is what Rave's own index finds:
+  when the server's full-text search added hits of its own to the results, *Select all N
+  matching* is not offered. A job takes up to 100,000 messages; one job runs at a time (tag jobs
+  included). Not in the demo.
 - A long subject in the reading pane is cut at two lines; a click or tap unfolds it.
 - After Delete or Junk the reader opens the next message, or with Settings → Reading → *After
   Delete or Junk* set to *Return to message list*, goes back to the list with nothing open (also
@@ -178,7 +189,10 @@ More in [attachment search](attachment-search.md).
   delivered into a folder of their own, and mail the server's Sieve filters leave in the inbox.
   Muted rows show a crossed-out bell, and the open message says it is muted, with *Unmute*;
   *Unmute* is also in the *⋯* menu and the selection bar. Without an archive folder, Rave makes
-  one named *Archive*.
+  one named *Archive*. Only new replies leave: what you move back into the inbox yourself (also
+  with Undo, in Rave or another mail app), a snoozed message that wakes, a follow-up reminder's
+  message, and mail that arrived before you muted the conversation stay there. Muted mail is
+  marked read once it is in the archive; when it cannot be moved it stays unread.
 - **Follow-up reminders:** *Remind me if no reply…* in the *⋯* menu of a message you sent (from
   your address or one of your identities), or the bell beside *Send* while writing, picks 1, 2,
   3, 5, 7 or 14 days. If nobody else has written in the conversation by then, the sent message
@@ -188,7 +202,11 @@ More in [attachment search](attachment-search.md).
   note of a message that came back goes away with *Dismiss*, a reply, or after 30 days. Chosen
   while writing, the days count from when the message is sent (after undo send or *Send later*);
   set later, from then. A waiting reminder shows as a bell on the row in Sent. The message comes
-  back as a copy in the inbox; the one in Sent stays. Like snooze, it comes back while Rave is
+  back as a copy in the inbox; the one in Sent stays. The reminder is about that one message:
+  the one you set it on, or the copy Rave put in Sent; if that is gone, only a copy in Sent from
+  one of your addresses, never someone else's mail that carries the same Message-ID. A message
+  you deleted (only in the trash) ends the reminder; trash and junk get none. Replies count by
+  when they arrived, and only from others: your login, identities and connected accounts are you. Like snooze, it comes back while Rave is
   open or the background watch has your login (with notifications on, or other accounts).
 
 ### Tags and the archive

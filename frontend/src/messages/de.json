@@ -2463,7 +2463,11 @@
     "jobDone": "{action}: {done} von {total} erledigt",
     "jobStopped": "{action}: gestoppt nach {done} von {total}",
     "jobStop": "Stoppen",
-    "jobStopping": "Wird gestoppt…"
+    "jobStopping": "Wird gestoppt…",
+    "setChanged": "{count, plural, one {Die Auswahl hat sich geändert: Sie umfasst jetzt # Nachricht. Fortfahren?} other {Die Auswahl hat sich geändert: Sie umfasst jetzt # Nachrichten. Fortfahren?}}",
+    "goOn": "Fortfahren",
+    "partlyUndoable": "Rückgängig kann {count} von {total} zurückverschieben",
+    "notUndoable": "Der Server hat nicht gemeldet, wohin die Nachrichten gingen, daher lässt sich das Verschieben nicht rückgängig machen"
   },
   "snooze": {
     "laterToday": "Später heute",
@@ -3101,6 +3105,8 @@
       "tagJobBusy": "Ein anderer Tag-Vorgang läuft noch. Warte darauf oder brich ihn unter Einstellungen → Tags ab.",
       "bulkJobBusy": "Eine andere Aktion auf vielen Nachrichten läuft noch. Warte darauf oder stoppe sie.",
       "deleteNotConfirmed": "Endgültiges Löschen braucht deine Bestätigung und gilt nur für den Papierkorb.",
+      "bulkSetChanged": "Die Auswahl hat sich geändert, seit du sie getroffen hast: Sie umfasst jetzt {detail} Nachrichten.",
+      "bulkFolderRenumbered": "Der Mailserver hat die Nachrichten in {detail} neu nummeriert. Wähle die Nachrichten erneut aus.",
       "folderNotArchivable": "„{detail}“ ist ein Standardordner und kann nicht als Tags archiviert oder als Ziel einer Wiederherstellung verwendet werden",
       "archiveFolderMissing": "Es gibt keinen Archivordner",
       "calendarRecurrenceInvalid": "Die Wiederholungseinstellungen wurden abgelehnt: {detail}",

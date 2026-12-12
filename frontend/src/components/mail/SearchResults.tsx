@@ -322,6 +322,7 @@ export function SearchResults() {
     isError,
     isFetchingNextPage,
     hasNextPage,
+    serverHitsMerged,
     fetchNextPage,
   } = useSearch(searchQuery, undefined, searchSortOrder);
 
@@ -663,12 +664,13 @@ export function SearchResults() {
             </div>
           )}
 
-          {/* "Select all N matching": the first page only holds part of a large search */}
+          {/* "Select all N matching": the first page only holds part of a large search.
+              Not with the IMAP server's extra hits in the list: the set would leave them out. */}
           {results.length > 0 && (
             <SelectAllMatchingBanner
               loaded={results.length}
               allLoadedSelected={allSelected}
-              more={!!hasNextPage || results.length >= SEARCH_FIRST_PAGE}
+              more={!serverHitsMerged && (!!hasNextPage || results.length >= SEARCH_FIRST_PAGE)}
             />
           )}
 

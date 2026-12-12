@@ -120,6 +120,8 @@ export const SERVER_ERROR_KEYS = {
   TAG_JOB_BUSY: "tagJobBusy",
   BULK_JOB_BUSY: "bulkJobBusy",
   DELETE_NOT_CONFIRMED: "deleteNotConfirmed",
+  BULK_SET_CHANGED: "bulkSetChanged",
+  BULK_FOLDER_RENUMBERED: "bulkFolderRenumbered",
   FOLDER_NOT_ARCHIVABLE: "folderNotArchivable",
   ARCHIVE_FOLDER_MISSING: "archiveFolderMissing",
   CALENDAR_RECURRENCE_INVALID: "calendarRecurrenceInvalid",

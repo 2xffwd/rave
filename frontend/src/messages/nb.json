@@ -2463,7 +2463,11 @@
     "jobDone": "{action}: {done} av {total} ferdige",
     "jobStopped": "{action}: stoppet etter {done} av {total}",
     "jobStop": "Stopp",
-    "jobStopping": "Stopper…"
+    "jobStopping": "Stopper…",
+    "setChanged": "{count, plural, one {Utvalget er endret: det har nå # melding. Fortsette?} other {Utvalget er endret: det har nå # meldinger. Fortsette?}}",
+    "goOn": "Fortsett",
+    "partlyUndoable": "Angre kan flytte {count} av {total} tilbake",
+    "notUndoable": "Serveren sa ikke hvor meldingene ble av, så flyttingen kan ikke angres"
   },
   "snooze": {
     "laterToday": "Senere i dag",
@@ -3101,6 +3105,8 @@
       "tagJobBusy": "En annen etikettjobb kjører fortsatt. Vent på den eller avbryt den i Innstillinger → Etiketter.",
       "bulkJobBusy": "En annen handling på mange meldinger kjører fortsatt. Vent på den eller stopp den.",
       "deleteNotConfirmed": "Permanent sletting krever at du bekrefter, og gjelder bare papirkurven.",
+      "bulkSetChanged": "Utvalget er endret siden du valgte det: det har nå {detail} meldinger.",
+      "bulkFolderRenumbered": "E-postserveren har nummerert om meldingene i {detail}. Velg meldingene på nytt.",
       "folderNotArchivable": "«{detail}» er en standardmappe og kan ikke arkiveres som etiketter eller gjenopprettes til",
       "archiveFolderMissing": "Det finnes ingen arkivmappe",
       "calendarRecurrenceInvalid": "Gjentakelsesinnstillingene ble avvist: {detail}",

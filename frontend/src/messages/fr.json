@@ -2463,7 +2463,11 @@
     "jobDone": "{action} : {done} sur {total} effectués",
     "jobStopped": "{action} : arrêté après {done} sur {total}",
     "jobStop": "Arrêter",
-    "jobStopping": "Arrêt…"
+    "jobStopping": "Arrêt…",
+    "setChanged": "{count, plural, one {La sélection a changé : elle compte maintenant # message. Continuer ?} other {La sélection a changé : elle compte maintenant # messages. Continuer ?}}",
+    "goOn": "Continuer",
+    "partlyUndoable": "Annuler peut remettre {count} sur {total}",
+    "notUndoable": "Le serveur n’a pas indiqué où sont allés les messages : ce déplacement ne peut pas être annulé"
   },
   "snooze": {
     "laterToday": "Plus tard aujourd’hui",
@@ -3101,6 +3105,8 @@
       "tagJobBusy": "Une autre tâche sur les étiquettes est encore en cours. Attendez-la ou annulez-la dans Paramètres → Étiquettes.",
       "bulkJobBusy": "Une autre action sur de nombreux messages est encore en cours. Attendez-la ou arrêtez-la.",
       "deleteNotConfirmed": "La suppression définitive demande votre confirmation et ne concerne que la corbeille.",
+      "bulkSetChanged": "La sélection a changé depuis votre choix : elle compte maintenant {detail} messages.",
+      "bulkFolderRenumbered": "Le serveur de messagerie a renuméroté les messages de {detail}. Sélectionnez à nouveau les messages.",
       "folderNotArchivable": "« {detail} » est un dossier standard : il ne peut pas être archivé sous forme d’étiquettes ni servir de destination de restauration",
       "archiveFolderMissing": "Il n’y a pas de dossier d’archives",
       "calendarRecurrenceInvalid": "Les paramètres de répétition ont été refusés : {detail}",

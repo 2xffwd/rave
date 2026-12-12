@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { apiPost } from "@/lib/api";
+import { ApiRequestError } from "@/lib/apiErrors";
 import { resolveFolderId } from "@/lib/folders";
 import { listScopeParams, type QuickFilter } from "@/lib/messageLists";
 import { showsSearchResults } from "@/lib/messageSelection";
@@ -99,6 +100,11 @@ export interface StartBulkJob {
   tagId?: string;
   /** Delete: the user said yes to deleting for good. */
   confirmed?: boolean;
+  /**
+   * How many messages the user saw (the count); the server refuses with
+   * `BULK_SET_CHANGED` and the new count when the set is no longer that.
+   */
+  expected?: number;
 }
 
 /** Jobs started from this page: their end is announced even if it came before any progress. */
@@ -115,9 +121,14 @@ export function useStartBulkJob() {
         ...(r.to ? { to: resolveFolderId(queryClient, r.to) } : {}),
         ...(r.tagId ? { tag_id: r.tagId } : {}),
         ...(r.confirmed ? { confirmed: true } : {}),
+        ...(r.expected !== undefined ? { expected: r.expected } : {}),
       }),
     onSuccess: (started) => {
       jobsStartedHere.add(started.job_id);
+    },
+    // Mail came or went since the count: count again.
+    onError: (e) => {
+      if (e instanceof ApiRequestError && e.code === "BULK_SET_CHANGED") void queryClient.invalidateQueries({ queryKey: ["bulk-count"] });
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["tag-jobs"] }),
   });

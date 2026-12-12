@@ -36,4 +36,13 @@ error: string | null, failures: Array<JobFailure>, cancel_requested: boolean, cr
 /**
  * A bulk move that has ended and can be moved back (`POST /api/tag-jobs/{id}/undo`).
  */
-undoable: boolean, };
+undoable: boolean, 
+/**
+ * A bulk move: messages its undo would move back, of `moved`. Fewer
+ * when the server did not say where some of them went (no COPYUID).
+ */
+undo_count: number, 
+/**
+ * A bulk move: messages it moved.
+ */
+moved: number, };

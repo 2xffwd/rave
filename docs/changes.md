@@ -190,9 +190,15 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   filtered list or a search from the cache), kept per folder as an IMAP sequence set with how far
   each got, and worked through in batches of 500 that are harmless to repeat, so a restart resumes
   it. Progress of every job is pushed as `JobProgress` over the WebSocket. A move keeps the
-  server's COPYUID per batch, and `POST /api/tag-jobs/{id}/undo` moves the messages back (once, a
-  move that has ended). `delete` needs `confirmed` and refuses (`DELETE_NOT_CONFIRMED`) anything
-  outside the trash unless the account has none. At most 100,000 messages; refused in the demo.
+  server's COPYUID per batch (saved before the batch counts as done), and
+  `POST /api/tag-jobs/{id}/undo` moves the messages back (once, a move that has ended); the job's
+  `undo_count` of `moved` says how many it can. Each step keeps its folder's UIDVALIDITY (and the
+  undo's, the destination's), checked by STATUS before every batch and before Undo: a change stops
+  the job, or refuses with `BULK_FOLDER_RENUMBERED`. `expected` (the count the user saw, required
+  for `delete`) makes the start refuse with `BULK_SET_CHANGED` and the new count as `detail` when
+  the set differs; a whole folder is counted by STATUS, as the job takes the server's UID list.
+  `delete` needs `confirmed` and refuses (`DELETE_NOT_CONFIRMED`) anything outside the trash
+  (`folder_kind::emptiable`, not a leaf name) unless the account has none. At most 100,000 messages; refused in the demo.
   The same resolution serves the mbox export's `{"kind":"matching","set":…}` (at most 50,000).
 
 *In the app*

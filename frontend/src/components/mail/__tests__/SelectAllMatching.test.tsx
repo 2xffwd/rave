@@ -105,7 +105,7 @@ describe("Select all N matching", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Archive" }));
     await waitFor(() => expect(lastBody("/bulk-jobs")).toBeTruthy());
-    expect(lastBody("/bulk-jobs")).toEqual({ set: { folder: "id-INBOX", list: "unread=1" }, action: "archive", to: "id-Archive" });
+    expect(lastBody("/bulk-jobs")).toEqual({ set: { folder: "id-INBOX", list: "unread=1" }, action: "archive", to: "id-Archive", expected: 5000 });
     expect(useUiStore.getState().selectedMessageUids).toEqual([]);
   });
 
@@ -125,7 +125,7 @@ describe("Select all N matching", () => {
     await screen.findByText("All 5,000 selected");
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(lastBody("/bulk-jobs")).toBeTruthy());
-    expect(lastBody("/bulk-jobs")).toEqual({ set: { folder: "id-INBOX", list: "" }, action: "trash", to: "id-Trash" });
+    expect(lastBody("/bulk-jobs")).toEqual({ set: { folder: "id-INBOX", list: "" }, action: "trash", to: "id-Trash", expected: 5000 });
     unmount();
 
     api.post.mockClear();
@@ -139,6 +139,26 @@ describe("Select all N matching", () => {
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     await answerConfirm("Delete");
     await waitFor(() => expect(lastBody("/bulk-jobs")).toBeTruthy());
-    expect(lastBody("/bulk-jobs")).toEqual({ set: { folder: "id-Trash", list: "" }, action: "delete", confirmed: true });
+    expect(lastBody("/bulk-jobs")).toEqual({ set: { folder: "id-Trash", list: "" }, action: "delete", confirmed: true, expected: 5000 });
+  });
+
+  it("asks again with the new count when the set changed before the job started", async () => {
+    const { ApiRequestError } = await import("@/lib/apiErrors");
+    let refused = false;
+    api.post.mockImplementation(async (path: string) => {
+      if (path === "/bulk-jobs/count") return { count: 5000, capped: false };
+      if (path === "/bulk-jobs" && !refused) {
+        refused = true;
+        throw new ApiRequestError({ code: "BULK_SET_CHANGED", message: "changed", status: 409, detail: "4990" }, 409);
+      }
+      if (path === "/bulk-jobs") return { job_id: "job-1", total: 4990 };
+      return {};
+    });
+    useUiStore.getState().setSelectAllMatching(true);
+    render(<BulkActionBar />, { wrapper: wrapper() });
+    await screen.findByText("All 5,000 selected");
+    fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+    expect(await answerConfirm("Go on")).toMatch(/4,?990 messages/);
+    await waitFor(() => expect(lastBody("/bulk-jobs")).toEqual({ set: { folder: "id-INBOX", list: "" }, action: "archive", to: "id-Archive", expected: 4990 }));
   });
 });

@@ -18,4 +18,11 @@ tag_id: string | null,
 /**
  * Delete: the user confirmed deleting for good.
  */
-confirmed: boolean, };
+confirmed: boolean, 
+/**
+ * How many messages the user saw and agreed to act on (`count` of
+ * `POST /api/bulk-jobs/count`). When the set has changed since, the job
+ * does not start (409 `BULK_SET_CHANGED` with the new count). Required
+ * for deleting for good.
+ */
+expected: number | null, };

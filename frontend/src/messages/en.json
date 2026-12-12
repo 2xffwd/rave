@@ -2463,7 +2463,11 @@
     "jobDone": "{action}: {done} of {total} done",
     "jobStopped": "{action}: stopped after {done} of {total}",
     "jobStop": "Stop",
-    "jobStopping": "Stopping…"
+    "jobStopping": "Stopping…",
+    "setChanged": "{count, plural, one {The selection changed: it now has # message. Go on?} other {The selection changed: it now has # messages. Go on?}}",
+    "goOn": "Go on",
+    "partlyUndoable": "Undo can move back {count} of {total}",
+    "notUndoable": "The server did not say where the messages went, so this move cannot be undone"
   },
   "snooze": {
     "laterToday": "Later today",
@@ -3101,6 +3105,8 @@
       "tagJobBusy": "Another tag job is still running. Wait for it or cancel it in Settings → Tags.",
       "bulkJobBusy": "Another action on many messages is still running. Wait for it or stop it.",
       "deleteNotConfirmed": "Deleting for good needs your confirmation and only applies to the trash.",
+      "bulkSetChanged": "The selection changed since you chose it: it now has {detail} messages.",
+      "bulkFolderRenumbered": "The mail server renumbered the messages in {detail}. Select the messages again.",
       "folderNotArchivable": "“{detail}” is a standard folder and cannot be archived as tags or restored into",
       "archiveFolderMissing": "There is no archive folder",
       "calendarRecurrenceInvalid": "The repeat settings were refused: {detail}",

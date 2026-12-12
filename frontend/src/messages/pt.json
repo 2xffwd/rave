@@ -2463,7 +2463,11 @@
     "jobDone": "{action}: {done} de {total} concluídas",
     "jobStopped": "{action}: interrompido após {done} de {total}",
     "jobStop": "Parar",
-    "jobStopping": "Parando…"
+    "jobStopping": "Parando…",
+    "setChanged": "{count, plural, one {A seleção mudou: agora tem # mensagem. Continuar?} other {A seleção mudou: agora tem # mensagens. Continuar?}}",
+    "goOn": "Continuar",
+    "partlyUndoable": "Desfazer pode devolver {count} de {total}",
+    "notUndoable": "O servidor não informou para onde as mensagens foram, então esta movimentação não pode ser desfeita"
   },
   "snooze": {
     "laterToday": "Mais tarde hoje",
@@ -3101,6 +3105,8 @@
       "tagJobBusy": "Outra tarefa de marcadores ainda está em andamento. Aguarde ou cancele em Configurações → Marcadores.",
       "bulkJobBusy": "Outra ação em muitas mensagens ainda está em andamento. Aguarde ou pare-a.",
       "deleteNotConfirmed": "Excluir definitivamente exige sua confirmação e só vale para a lixeira.",
+      "bulkSetChanged": "A seleção mudou desde que você a escolheu: agora tem {detail} mensagens.",
+      "bulkFolderRenumbered": "O servidor de e-mail renumerou as mensagens em {detail}. Selecione as mensagens novamente.",
       "folderNotArchivable": "“{detail}” é uma pasta padrão e não pode ser arquivada como marcadores nem receber uma restauração",
       "archiveFolderMissing": "Não há pasta de arquivo",
       "calendarRecurrenceInvalid": "As configurações de repetição foram recusadas: {detail}",

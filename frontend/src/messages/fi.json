@@ -2463,7 +2463,11 @@
     "jobDone": "{action}: {done}/{total} valmis",
     "jobStopped": "{action}: pysäytetty, {done}/{total} tehty",
     "jobStop": "Pysäytä",
-    "jobStopping": "Pysäytetään…"
+    "jobStopping": "Pysäytetään…",
+    "setChanged": "{count, plural, one {Valinta on muuttunut: siinä on nyt # viesti. Jatketaanko?} other {Valinta on muuttunut: siinä on nyt # viestiä. Jatketaanko?}}",
+    "goOn": "Jatka",
+    "partlyUndoable": "Kumoa voi siirtää takaisin {count}/{total}",
+    "notUndoable": "Palvelin ei kertonut, minne viestit siirtyivät, joten siirtoa ei voi kumota"
   },
   "snooze": {
     "laterToday": "Myöhemmin tänään",
@@ -3101,6 +3105,8 @@
       "tagJobBusy": "Toinen tunnistetyö on vielä käynnissä. Odota sen valmistumista tai peruuta se kohdassa Asetukset → Tunnisteet.",
       "bulkJobBusy": "Toinen monen viestin toiminto on vielä käynnissä. Odota sitä tai pysäytä se.",
       "deleteNotConfirmed": "Pysyvä poisto vaatii vahvistuksesi ja koskee vain roskakoria.",
+      "bulkSetChanged": "Valinta on muuttunut sen jälkeen, kun valitsit sen: siinä on nyt {detail} viestiä.",
+      "bulkFolderRenumbered": "Sähköpostipalvelin numeroi kansion {detail} viestit uudelleen. Valitse viestit uudelleen.",
       "folderNotArchivable": "”{detail}” on vakiokansio, eikä sitä voi arkistoida tunnisteiksi tai palauttaa siihen",
       "archiveFolderMissing": "Arkistokansiota ei ole",
       "calendarRecurrenceInvalid": "Toistoasetukset hylättiin: {detail}",

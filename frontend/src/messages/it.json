@@ -2463,7 +2463,11 @@
     "jobDone": "{action}: {done} di {total} completati",
     "jobStopped": "{action}: interrotto dopo {done} di {total}",
     "jobStop": "Interrompi",
-    "jobStopping": "Interruzione…"
+    "jobStopping": "Interruzione…",
+    "setChanged": "{count, plural, one {La selezione è cambiata: ora contiene # messaggio. Continuare?} other {La selezione è cambiata: ora contiene # messaggi. Continuare?}}",
+    "goOn": "Continua",
+    "partlyUndoable": "Annulla può riportare indietro {count} di {total}",
+    "notUndoable": "Il server non ha indicato dove sono finiti i messaggi, quindi lo spostamento non si può annullare"
   },
   "snooze": {
     "laterToday": "Più tardi oggi",
@@ -3101,6 +3105,8 @@
       "tagJobBusy": "È ancora in corso un'altra operazione sulle etichette. Attendi o annullala in Impostazioni → Etichette.",
       "bulkJobBusy": "È ancora in corso un’altra azione su molti messaggi. Attendi o interrompila.",
       "deleteNotConfirmed": "L’eliminazione definitiva richiede la tua conferma e vale solo per il cestino.",
+      "bulkSetChanged": "La selezione è cambiata da quando l’hai scelta: ora contiene {detail} messaggi.",
+      "bulkFolderRenumbered": "Il server di posta ha rinumerato i messaggi in {detail}. Seleziona di nuovo i messaggi.",
       "folderNotArchivable": "“{detail}” è una cartella standard e non può essere archiviata come etichette né usata come destinazione di un ripristino",
       "archiveFolderMissing": "Non c'è una cartella Archivio",
       "calendarRecurrenceInvalid": "Le impostazioni di ripetizione sono state rifiutate: {detail}",
