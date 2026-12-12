@@ -308,7 +308,7 @@ export function TaskDetail({
         </div>
       </form>
       <div className="pt-4">
-        <CardComments task={task} list={list} />
+        <CardComments task={task} list={list} tasks={siblings} onOpenTask={onOpenTask} />
       </div>
       </div>
     </div>

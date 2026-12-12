@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { Bot, ChevronDown, ChevronRight, File as FileIcon, History, Lock, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -28,6 +28,7 @@ import { formatDateTime, formatFileSize } from "@/lib/i18n/format";
 import { useTranslations } from "@/lib/i18n";
 import type { VoiceClip } from "@/hooks/useVoiceRecorder";
 import type { ChatRoom } from "@/types/chat";
+import { CardRefText } from "./CardMarks";
 import type { Task, TaskList } from "@/types/task";
 import { useAssignable } from "./Assignees";
 import { useColumnName } from "./BoardView";
@@ -118,11 +119,14 @@ function CommentRow({
   room,
   canDelete,
   onDelete,
+  refs,
 }: {
   c: TaskComment;
   room: string | null;
   canDelete: boolean;
   onDelete: () => void;
+  /** Card references (#12) in a plain comment as links to the card. */
+  refs?: (plain: string) => ReactNode;
 }) {
   const t = useTranslations("tasks.comments");
   const name = c.own ? t("you") : c.sender_name || c.sender || t("you");
@@ -157,14 +161,14 @@ function CommentRow({
           {c.kind === "media" && room ? (
             <div className="mt-1 flex flex-col gap-1">
               <ChatMediaView room={room} m={{ ...c, sender: c.sender ?? "" }} />
-              {c.body && c.body !== c.filename && <MessageBody body={c.body} />}
+              {c.body && c.body !== c.filename && <MessageBody body={c.body} text={refs} />}
             </div>
           ) : c.kind === "utd" ? (
             <span className="text-muted-foreground italic">{t("undecryptable")}</span>
           ) : c.kind === "redacted" ? (
             <span className="text-muted-foreground italic">{t("deleted")}</span>
           ) : (
-            <MessageBody body={c.body ?? ""} formatted={c.formatted} />
+            <MessageBody body={c.body ?? ""} formatted={c.formatted} text={refs} />
           )}
         </div>
       </div>
@@ -286,7 +290,18 @@ function BoardComposer({ task, list, room }: { task: Task; list: TaskList | unde
  * history (who changed, moved or assigned it, collapsed at first) and the
  * chat composer; on other lists comments kept in Rave.
  */
-export function CardComments({ task, list }: { task: Task; list: TaskList | undefined }) {
+export function CardComments({
+  task,
+  list,
+  tasks,
+  onOpenTask,
+}: {
+  task: Task;
+  list: TaskList | undefined;
+  /** The list's tasks, for card references (#12) in comments. */
+  tasks?: Task[];
+  onOpenTask?: (id: string) => void;
+}) {
   const t = useTranslations("tasks.comments");
   const { data, isLoading, isError } = useTaskComments(task.id);
   const shared = data?.shared ?? list?.kind === "matrix";
@@ -301,6 +316,14 @@ export function CardComments({ task, list }: { task: Task; list: TaskList | unde
     if (showHistory) for (const h of history.data ?? []) all.push({ kind: "history", ts: h.ts, h });
     return all.sort((a, b) => a.ts - b.ts);
   }, [data, history.data, showHistory]);
+
+  const renderRefs = useCallback(
+    (plain: string) => (
+      <CardRefText text={plain} resolve={(n) => tasks?.find((x) => x.number === n && x.id !== task.id)} onOpen={(x) => onOpenTask?.(x.id)} />
+    ),
+    [tasks, onOpenTask, task.id],
+  );
+  const refs = tasks && onOpenTask ? renderRefs : undefined;
 
   const count = data?.comments.length ?? 0;
   return (
@@ -335,6 +358,7 @@ export function CardComments({ task, list }: { task: Task; list: TaskList | unde
               room={room}
               canDelete={it.c.own && it.c.kind !== "redacted"}
               onDelete={() => remove.mutate({ id: it.c.event_id, room }, { onError: (err) => toast.error(errorMessage(err)) })}
+              refs={refs}
             />
           ) : (
             <HistoryLine key={`h-${it.h.event_id}-${it.h.action}`} h={it.h} list={list} />

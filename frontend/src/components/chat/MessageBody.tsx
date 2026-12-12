@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, type MouseEvent, type ReactNode, useContext, useMemo } from "react";
+import { createContext, Fragment, type MouseEvent, type ReactNode, useContext, useMemo } from "react";
 import { mentionTarget, mentionText } from "@/lib/chatFormat";
 import { sanitizeChatHtml } from "@/lib/sanitize";
 import { cn } from "@/lib/utils";
@@ -43,11 +43,17 @@ export function mentionClick(e: MouseEvent, onMention: ((userId: string, label: 
  * A chat message's text: its Matrix HTML when it has some (sanitized with a
  * strict allow-list), else the plain body with its line breaks. Mentions
  * open the chat with that person where a {@link MentionContext} says how.
+ * `text` renders the plain body's text between its links (card references
+ * in task comments, say); HTML bodies are shown as they are.
  */
-export function MessageBody({ body, formatted }: { body: string; formatted?: string | null }) {
+export function MessageBody({ body, formatted, text }: { body: string; formatted?: string | null; text?: (plain: string) => ReactNode }) {
   const onMention = useContext(MentionContext);
   const html = useMemo(() => (formatted ? linkifyHtml(sanitizeChatHtml(formatted)) : null), [formatted]);
-  const linked = useMemo(() => (html !== null && html.trim() !== "" ? null : linkify(body)), [html, body]);
+  const linked = useMemo(() => {
+    if (html !== null && html.trim() !== "") return null;
+    const pieces = linkify(body);
+    return text ? pieces.map((p, i) => (typeof p === "string" ? <Fragment key={`t${i}`}>{text(p)}</Fragment> : p)) : pieces;
+  }, [html, body, text]);
   const onClick = (e: MouseEvent) => mentionClick(e, onMention);
   if (linked === null && html !== null) {
     return <div className={HTML_CLASS} data-testid="chat-html" onClick={onClick} dangerouslySetInnerHTML={{ __html: html }} />;

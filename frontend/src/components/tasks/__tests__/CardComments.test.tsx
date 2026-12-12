@@ -57,11 +57,11 @@ const task = (list: TaskList): Task => ({
   assigned_to_me: false,
 });
 
-function render(list: TaskList) {
+function render(list: TaskList, refs?: { tasks: Task[]; onOpenTask: (id: string) => void }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   renderWithIntl(
     <QueryClientProvider client={client}>
-      <CardComments task={task(list)} list={list} />
+      <CardComments task={task(list)} list={list} tasks={refs?.tasks} onOpenTask={refs?.onOpenTask} />
     </QueryClientProvider>,
   );
   return client;
@@ -83,6 +83,22 @@ describe("comments on a task", () => {
     fireEvent.change(screen.getByTestId("card-comment-input"), { target: { value: "Water them" } });
     fireEvent.click(screen.getByRole("button", { name: "Comment" }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith("/tasks/t1/comments", { body: "Water them" }));
+  });
+
+  it("links card references (#12) in a plain comment to the card", async () => {
+    api.get.mockImplementation((path: string) => {
+      if (path === "/tasks/t1/comments")
+        return Promise.resolve({ shared: false, room: null, account: null, thread: null, comments: [{ event_id: "c1", sender: null, sender_name: null, own: true, ts: 1, kind: "message", body: "Same as #12, not #99, see https://example.com", via: null }] });
+      return Promise.reject(new Error(`unexpected ${path}`));
+    });
+    const onOpenTask = vi.fn();
+    const other: Task = { ...task(local), id: "t12", title: "Buy bulbs", number: 12 };
+    render(local, { tasks: [task(local), other], onOpenTask });
+    const ref = await screen.findByRole("button", { name: "#12" });
+    expect(screen.getByText(/not #99, see/)).toBeDefined();
+    expect(screen.getByRole("link", { name: "https://example.com" })).toBeDefined();
+    fireEvent.click(ref);
+    expect(onOpenTask).toHaveBeenCalledWith("t12");
   });
 
   it("shows a board card's thread with its files, and its history on request", async () => {
