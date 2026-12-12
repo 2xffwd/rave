@@ -423,14 +423,15 @@ not available there.
 
 `list_tasks`, `create_task` (also from a message), `complete_task`, `update_task`,
 `claim_task`, `delete_task`, `set_board_columns`, `set_board_labels`, `set_board_milestones`,
-`list_task_comments` and `add_task_comment`, with the scopes `tasks.read` and `tasks.write`. Making a task from a message needs `mail.read` as well,
+`release_board`, `list_task_comments` and `add_task_comment`, with the scopes `tasks.read` and `tasks.write`. Making a task from a message needs `mail.read` as well,
 and a token without `mail.read` sees no mail link on tasks. See [AI agents](mcp.md).
 
 Agents can work on [boards](#boards): `list_tasks` gives a board's columns (id, name, the status
 they set) and each card's column and position in it, or that it is archived. `create_task` and
 `update_task` take a `column` (its id or name) and a `position` (`top` or `bottom`) and move the
 card as dragging it does, so the status, `X-RAVE-COLUMN` and the list's server change the same
-way. `set_board_columns` adds, renames, reorders and removes columns as *Edit columns* does
+way. `update_task` with `archived` archives a card or brings it back, as the board does.
+`set_board_columns` adds, renames, reorders and removes columns as *Edit columns* does
 (on a shared board, managers only). This works on shared boards too.
 
 **Assignees and claiming.** `list_tasks` shows who each task is assigned to (`assignees`:
@@ -461,9 +462,10 @@ its `milestone` by name, and each list its labels (name, colour) and milestones 
 and `number`, so an agent can list the cards of milestone `0.14` (with `status: all`) to draft
 release notes. `create_task` and `update_task` take `labels` (names or ids; `[]` or `null`:
 none) and `milestone` (a name or id; `null`: none). `set_board_labels` and
-`set_board_milestones` set a board's definitions as *Labels & milestones* does (on a shared
-board, managers only). Names come from the board, written by its members: they are given to the
-agent inside the untrusted block only.
+`set_board_milestones` set a board's definitions as *Labels & milestones* does, and
+`release_board` does *Archive done as release…* (all three on a shared board for managers
+only). Names come from the board, written by its members: they are given to the agent inside the
+untrusted block only.
 
 **Links.** `list_tasks` gives each task its `links` to other cards (`type`, the other card's
 number as `card`, and whether it is `done`) and `blocked`; `update_task` sets them (`links:

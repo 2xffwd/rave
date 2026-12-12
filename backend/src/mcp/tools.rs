@@ -502,6 +502,8 @@ meanwhile, the change is refused as a conflict and the task's current version is
 column moves the card to that column of its list's board (an id or name from list_tasks), position to the top or bottom \
 of it (default bottom; position alone: within its column), as the user's drag does: a column with a status sets the task's \
 status (done ticks it off), a column of its own keeps it open; an archived card comes back on the board. \
+archived true archives the card (takes it off its board, as Archive in Rave does; it keeps its column and status), false \
+brings it back to its column; with column, the card is moved first. \
 assignees sets who it is assigned to: Matrix IDs of a shared board's members, or \"me\" (the user; the only choice on a \
 list that is not shared); [] or null unassigns it. To take a task without overwriting someone else's, use claim_task. \
 labels sets all of its labels (names or ids of its list's labels, from list_tasks; [] or null: none) and milestone its \
@@ -520,6 +522,7 @@ other card's number from list_tasks; [] or null: none); a link the other card ho
                 "completed": { "type": "boolean" },
                 "column": { "type": "string", "description": "A column of the list's board: its id, or its name (any case)" },
                 "position": { "type": "string", "enum": ["top", "bottom"], "description": "Where in the column (default bottom)" },
+                "archived": { "type": "boolean", "description": "true: archive the card (off the board); false: bring it back" },
                 "assignees": { "type": ["array", "null"], "items": { "type": "string" }, "maxItems": 20,
                     "description": "Matrix IDs of a shared board's members, or \"me\"; [] or null: no one" },
                 "labels": { "type": ["array", "null"], "items": { "type": "string" }, "maxItems": 20, "description": "All its labels (names or ids); [] or null: none" },
@@ -620,6 +623,26 @@ managers can change them.",
                     "released": { "type": "boolean", "default": false }
                 }, "required": ["name"] } }
             }, "required": ["list_id", "milestones"] })
+        },
+    },
+    ToolDef {
+        name: "release_board",
+        title: "Archive a board's done cards as a release",
+        scope: SCOPE_TASKS_WRITE,
+        needs_login: false,
+        read_only: false,
+        description: "Archive the done cards of a task list's board as a release, as Archive done as release in Rave does: \
+every card in the board's Done column (not already archived) gets the milestone and is archived, and the milestone is \
+marked released. milestone: a milestone's id or name (from list_tasks); a name the board does not have makes a new one. \
+date: YYYY-MM-DD, when it was released (default: the milestone's own date, else today). Returns how many cards were \
+archived and the milestone (id, name, released: its date). Archived cards stay in list_tasks with archived; find them by \
+milestone with status all. On a shared board only its managers can do this.",
+        schema: || {
+            json!({ "type": "object", "properties": {
+                "list_id": { "type": "integer" },
+                "milestone": { "type": "string", "description": "A milestone's id or name; a new name makes one" },
+                "date": { "type": "string", "description": "YYYY-MM-DD: released on (default: its date, else today)" }
+            }, "required": ["list_id", "milestone"] })
         },
     },
     ToolDef {
@@ -946,6 +969,7 @@ pub async fn run(def: &ToolDef, ctx: &ToolCtx, args: &Value) -> Result<ToolOutpu
         "add_task_comment" => comments::add_task_comment(ctx, parse(args)?).await,
         "set_board_labels" => set_board_labels(ctx, parse(args)?).await,
         "set_board_milestones" => set_board_milestones(ctx, parse(args)?).await,
+        "release_board" => release_board(ctx, parse(args)?).await,
         "update_event" => update_event(ctx, parse(args)?).await,
         "delete_event" => delete_event(ctx, parse(args)?).await,
         "search_contacts" => search_contacts(ctx, parse(args)?).await,
@@ -2443,6 +2467,23 @@ async fn set_board_milestones(ctx: &ToolCtx, a: SetMilestonesArgs) -> Result<Too
     Ok(ToolOutput { text: untrusted("The board's labels and milestones now:", &data), count: Some(1), detail: Some(json!({ "list_id": a.list_id })) })
 }
 
+#[derive(Deserialize)]
+struct ReleaseArgs {
+    list_id: i64,
+    milestone: String,
+    date: Option<String>,
+}
+
+async fn release_board(ctx: &ToolCtx, a: ReleaseArgs) -> Result<ToolOutput, ToolError> {
+    let data = marks::release(ctx, a.list_id, &a.milestone, a.date).await?;
+    let n = data["archived"].as_u64().unwrap_or(0);
+    Ok(ToolOutput {
+        text: untrusted("Done cards archived as a release:", &data),
+        count: Some(n as i64),
+        detail: Some(json!({ "list_id": a.list_id, "archived": n, "milestone": data["milestone"]["id"] })),
+    })
+}
+
 async fn set_board_columns(ctx: &ToolCtx, a: SetColumnsArgs) -> Result<ToolOutput, ToolError> {
     let data = board::set_columns(ctx, a.list_id, a.columns).await?;
     Ok(ToolOutput { text: untrusted("The board's columns now:", &data), count: Some(1), detail: Some(json!({ "list_id": a.list_id })) })
@@ -2468,6 +2509,7 @@ struct UpdateTaskArgs {
     milestone: Option<Option<String>>,
     #[serde(default, deserialize_with = "some_links")]
     links: Option<Option<Vec<crate::tasks::links::LinkInput>>>,
+    archived: Option<bool>,
 }
 
 fn some_links<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<Vec<crate::tasks::links::LinkInput>>>, D::Error> {
@@ -2498,9 +2540,22 @@ async fn update_task(ctx: &ToolCtx, a: UpdateTaskArgs) -> Result<ToolOutput, Too
         || a.labels.is_some()
         || a.milestone.is_some()
         || a.links.is_some();
-    if let Some(t) = target.as_ref().filter(|_| !fields) {
-        let row = board::place(ctx, &a.task_id, column, t).await?;
-        return Ok(ToolOutput { text: untrusted("Task moved.", &row), count: Some(1), detail: Some(json!({ "task_id": a.task_id })) });
+    // A move brings an archived card back, so archived false then has nothing left to do.
+    let archive = a.archived.filter(|&x| x || target.is_none());
+    if !fields && (target.is_some() || archive.is_some()) {
+        let mut row = Value::Null;
+        if let Some(t) = &target {
+            row = board::place(ctx, &a.task_id, column, t).await?;
+        }
+        if let Some(x) = archive {
+            row = board::set_archived(ctx, &a.task_id, x).await?;
+        }
+        let said = match archive {
+            Some(true) => "Task archived.",
+            Some(false) => "Task back on the board.",
+            None => "Task moved.",
+        };
+        return Ok(ToolOutput { text: untrusted(said, &row), count: Some(1), detail: Some(json!({ "task_id": a.task_id, "archived": archive })) });
     }
     let mut body = routes::tasks::TaskBody {
         title: a.title,
@@ -2536,6 +2591,11 @@ async fn update_task(ctx: &ToolCtx, a: UpdateTaskArgs) -> Result<ToolOutput, Too
             row
         }
     };
+    if let Some(x) = archive {
+        row = board::set_archived(ctx, &a.task_id, x)
+            .await
+            .map_err(|e| ToolError { message: format!("The task was changed, but not {} on the board: {}", if x { "archived" } else { "brought back" }, e.message), ..e })?;
+    }
     marks::mark_one(ctx, &mut row, &v).await?;
     Ok(ToolOutput { text: untrusted("Task changed.", &row), count: Some(1), detail: Some(json!({ "task_id": a.task_id })) })
 }

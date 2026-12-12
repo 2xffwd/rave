@@ -85,7 +85,7 @@ agents, so your password is never sent to another server.
 | `calendar.read` | Read calendar | `list_events`, `find_free_time` |
 | `calendar.write` | Change calendar | `create_event`, `update_event`, `delete_event`, `respond_to_invitation` |
 | `tasks.read` | Read tasks | `list_tasks`, `list_task_comments` |
-| `tasks.write` | Change tasks | `create_task`, `complete_task`, `update_task`, `claim_task`, `delete_task`, `set_board_columns`, `set_board_labels`, `set_board_milestones`, `add_task_comment` |
+| `tasks.write` | Change tasks | `create_task`, `complete_task`, `update_task`, `claim_task`, `delete_task`, `set_board_columns`, `set_board_labels`, `set_board_milestones`, `release_board`, `add_task_comment` |
 | `contacts.read` | Read contacts | `search_contacts`, `get_contact` |
 | `contacts.write` | Change contacts | `create_contact`, `update_contact`, `delete_contact` |
 | `settings.read` | Read settings | `get_vacation`, `list_filters`, `list_tags` |
@@ -233,6 +233,10 @@ UID.
   card comes back on the board. `column` is a column's id or its name in any case; an unknown
   name, or one that several columns have, is refused with the board's columns, before anything is
   written. Moves work on [shared boards](tasks.md#shared-boards) too, with the same scopes.
+  `archived: true` archives the card (takes it off its board, as *Archive* on the board does; it
+  keeps its column and status), `archived: false` brings it back to its column; with a `column`
+  the card is moved first. It goes the board's own way, so a shared board's room, the card's
+  history and task webhooks see it as when it is archived in Rave.
   `assignees` sets who the task is assigned to: Matrix IDs of a shared board's members, or `"me"`
   (the user, the only choice on a list that is not shared); `[]` or `null` for no one.
   `list_tasks` shows `assignees` and `assigned_to_me` on every task. `labels` sets all of a
@@ -270,6 +274,12 @@ UID.
   cards. At most 50 of each, names up to 60 characters and different from each other. On a shared
   board only its managers can. Label and milestone names are written by the board's members:
   answers carry them inside the untrusted block, never in the summary.
+- **`release_board`**: *Archive done as release…* for a list's board: every card in its Done
+  column that is not archived yet gets the `milestone` (its id or name; a name the board does not
+  have makes a new one) and is archived, and the milestone is marked released on `date`
+  (`YYYY-MM-DD`; default its own date, else today). The answer says how many cards were archived
+  and gives the milestone (`id`, `name`, `released`: its date). On a shared board only its
+  managers can.
 - **`list_task_comments`**: a task's comments, oldest first (the newest `limit`, default 50, at
   most 200): the author (a Matrix ID and name on a shared board, `"me"` on other lists), the time,
   the text, an attached file's name, type and size (not its contents), who it mentions, and

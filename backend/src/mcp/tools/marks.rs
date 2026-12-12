@@ -1,11 +1,12 @@
 //! Labels, milestones and card numbers in the task tools (docs/tasks.md
 //! "Labels, milestones and numbers"): `list_tasks` shows a task's number,
 //! labels and milestone by name and the lists' definitions, and filters by
-//! them; `create_task` and `update_task` set them; `set_board_labels` and
-//! `set_board_milestones` change the definitions through the web's own
-//! routes (`routes::task_marks`), so a shared board's go to its room, for
-//! managers only. Names come from the board (on a shared board, from other
-//! members): they reach the agent only inside the untrusted block.
+//! them; `create_task` and `update_task` set them; `set_board_labels`,
+//! `set_board_milestones` and `release_board` change the definitions (and
+//! release archives the Done cards) through the web's own routes
+//! (`routes::task_marks`), so a shared board's go to its room, for managers
+//! only. Names come from the board (on a shared board, from other members):
+//! they reach the agent only inside the untrusted block.
 
 use std::collections::HashMap;
 
@@ -142,4 +143,28 @@ pub(super) async fn set_milestones(ctx: &ToolCtx, list_id: i64, milestones: Vec<
         ..e
     })?;
     Ok(defs(&v, list_id))
+}
+
+/// *Archive done as release…* (the web's own route, so on a shared board
+/// only managers, and its cards change in its room): every card in the
+/// board's Done column gets the milestone (an id or name; a new name makes
+/// one) and is archived, and the milestone is marked released on `date`
+/// (default: the one it has, else today). Returns how many cards were
+/// archived and the milestone.
+pub(super) async fn release(ctx: &ToolCtx, list_id: i64, milestone: &str, date: Option<String>) -> Result<Value, ToolError> {
+    let body = serde_json::from_value(json!({ "milestone": milestone, "date": date })).map_err(|e| ToolError::from(e.to_string()))?;
+    let v = answer(routes::task_marks::release(Extension(ctx.session.clone()), Extension(ctx.services.db_pool_manager.clone()), Path(list_id), Json(body)).await)
+        .await
+        .map_err(|e| ToolError { message: format!("{} (milestone: a name up to {} characters or an id, date YYYY-MM-DD)", e.message, marks::MAX_NAME_CHARS), ..e })?;
+    let want = milestone.trim();
+    let all = v["board"]["milestones"].as_array().cloned().unwrap_or_default();
+    let found = all
+        .iter()
+        .find(|m| m["id"] == want)
+        .or_else(|| all.iter().find(|m| m["name"].as_str().is_some_and(|n| n.to_lowercase() == want.to_lowercase())));
+    Ok(json!({
+        "list_id": list_id,
+        "archived": v["archived"],
+        "milestone": found.map(|m| json!({ "id": m["id"], "name": m["name"], "released": m["date"], "state": m["state"] })),
+    }))
 }

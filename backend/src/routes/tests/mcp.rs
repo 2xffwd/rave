@@ -1510,6 +1510,138 @@ async fn agents_see_filter_and_set_labels_milestones_and_numbers() {
 }
 
 #[tokio::test]
+async fn an_agent_archives_the_done_cards_as_a_release() {
+    let e = env(Setup { scopes: "tasks.read tasks.write", ..Setup::default() }).await;
+    let mut ids = Vec::new();
+    for t in ["Fix login", "Write guide", "Plan next"] {
+        let (err, text) = tool(&e, "create_task", json!({ "title": t })).await;
+        assert!(!err, "{text}");
+        ids.push(data_of(&text)["id"].as_str().unwrap().to_string());
+    }
+    let list = listed(&e, &ids[0]).await["list_id"].as_i64().unwrap();
+    for id in &ids[..2] {
+        let (err, text) = tool(&e, "complete_task", json!({ "task_id": id })).await;
+        assert!(!err, "{text}");
+    }
+    // A bad date or an empty name: refused, nothing archived.
+    for bad in [json!({ "list_id": list, "milestone": "0.15", "date": "12/12/2026" }), json!({ "list_id": list, "milestone": " " })] {
+        let (err, text) = tool(&e, "release_board", bad).await;
+        assert!(err, "{text}");
+    }
+    assert!(listed(&e, &ids[0]).await.get("archived").is_none());
+
+    // A new name makes the milestone, released on the date given.
+    let (err, text) = tool(&e, "release_board", json!({ "list_id": list, "milestone": "0.15", "date": "2026-12-12" })).await;
+    assert!(!err, "{text}");
+    let d = data_of(&text);
+    assert_eq!(d["archived"], 2, "{text}");
+    assert_eq!((d["milestone"]["name"].as_str(), d["milestone"]["released"].as_str(), d["milestone"]["state"].as_str()), (Some("0.15"), Some("2026-12-12"), Some("released")));
+    let ms = d["milestone"]["id"].as_str().unwrap().to_string();
+    for id in &ids[..2] {
+        let row = listed(&e, id).await;
+        assert_eq!((row["archived"].clone(), row["milestone"].clone()), (json!(true), json!("0.15")), "{row}");
+    }
+    let open = listed(&e, &ids[2]).await;
+    assert!(open.get("archived").is_none() && open.get("milestone").is_none(), "an open card stays: {open}");
+    let (_, text) = tool(&e, "list_tasks", json!({ "milestone": "0.15", "status": "all" })).await;
+    assert_eq!(data_of(&text)["tasks"].as_array().unwrap().len(), 2);
+
+    // The milestone by id again, nothing left in Done: none archived, the date kept.
+    let (err, text) = tool(&e, "release_board", json!({ "list_id": list, "milestone": ms })).await;
+    assert!(!err, "{text}");
+    assert_eq!((data_of(&text)["archived"].clone(), data_of(&text)["milestone"]["released"].clone()), (json!(0), json!("2026-12-12")));
+
+    // A token that only reads.
+    let r = env(Setup { scopes: "tasks.read", ..Setup::default() }).await;
+    let (err, text) = tool(&r, "release_board", json!({ "list_id": list, "milestone": "0.16" })).await;
+    assert!(err && text.contains("tasks.write"), "{text}");
+}
+
+#[tokio::test]
+async fn only_a_shared_boards_managers_release() {
+    use crate::tasks::shared;
+    let e = env(Setup { scopes: "tasks.read tasks.write", ..Setup::default() }).await;
+    // A shared board with a card in Done; the user a member (the default levels: not a manager).
+    let list = {
+        let conn = e.db();
+        let list = shared::create_list(&conn, "main", "!board:example.com", "@me:example.com", "Board").unwrap().unwrap();
+        shared::set_levels(&conn, list, &shared::Levels::default(), Some(2)).unwrap();
+        let ev = |kind: &str, key: &str, n: u32, content: Value| shared::StateEvent {
+            kind: kind.into(),
+            state_key: key.into(),
+            event_id: format!("$e{n}"),
+            sender: "@other:example.com".into(),
+            ts: 1,
+            content,
+            replaces: None,
+        };
+        let events = [
+            ev(shared::BOARD_EVENT, "", 1, shared::initial_board("Board", None)),
+            ev(shared::CARD_EVENT, "aaaaaaaaaaaaaaaa", 2, json!({ "title": "Fix login" })),
+            ev(shared::PLACE_EVENT, "aaaaaaaaaaaaaaaa", 3, json!({ "column": "done" })),
+        ];
+        shared::apply_full(&conn, list, &events, 5).unwrap();
+        list
+    };
+    let (err, text) = tool(&e, "release_board", json!({ "list_id": list, "milestone": "0.15" })).await;
+    assert!(err && text.contains("read-only"), "{text}");
+    let (_, text) = tool(&e, "list_tasks", json!({ "list_id": list, "status": "all" })).await;
+    let d = data_of(&text);
+    assert!(d["lists"].as_array().unwrap().iter().all(|l| l.get("milestones").is_none()), "no milestone made: {text}");
+    assert!(d["tasks"][0].get("archived").is_none(), "nothing archived: {text}");
+    // A manager can: the card and the milestone change in the room.
+    let manager = shared::Levels { me: shared::MANAGER, ..Default::default() };
+    shared::set_levels(&e.db(), list, &manager, None).unwrap();
+    let (err, text) = tool(&e, "release_board", json!({ "list_id": list, "milestone": "0.15" })).await;
+    assert!(!err, "{text}");
+    assert_eq!((data_of(&text)["archived"].clone(), data_of(&text)["milestone"]["name"].clone()), (json!(1), json!("0.15")), "{text}");
+    let card = d["tasks"][0]["id"].as_str().unwrap().to_string();
+    assert_eq!(listed(&e, &card).await["archived"], true);
+    // update_task brings a shared card back the board's way (a place change for the room).
+    let (err, text) = tool(&e, "update_task", json!({ "task_id": card, "archived": false })).await;
+    assert!(!err, "{text}");
+    assert!(listed(&e, &card).await.get("archived").is_none());
+}
+
+#[tokio::test]
+async fn update_task_archives_a_card_and_brings_it_back() {
+    let e = env(Setup { scopes: "tasks.read tasks.write", ..Setup::default() }).await;
+    let (_, text) = tool(&e, "create_task", json!({ "title": "Write the notes" })).await;
+    let id = data_of(&text)["id"].as_str().unwrap().to_string();
+    let list = data_of(&text)["list_id"].as_i64().unwrap();
+    let cols = json!([{ "name": "", "status": "NEEDS-ACTION" }, { "name": "", "status": "COMPLETED" }]);
+    let (err, text) = tool(&e, "set_board_columns", json!({ "list_id": list, "columns": cols })).await;
+    assert!(!err, "{text}");
+    assert_eq!(listed(&e, &id).await["position"], 1);
+
+    let (err, text) = tool(&e, "update_task", json!({ "task_id": id, "archived": true })).await;
+    assert!(!err, "{text}");
+    assert!(text.starts_with("Task archived."), "{text}");
+    assert_eq!(data_of(&text)["archived"], true, "{text}");
+    let row = listed(&e, &id).await;
+    assert_eq!(row["archived"], true, "{row}");
+    assert!(row.get("position").is_none(), "off the board: {row}");
+    let stored: i64 = e.db().query_row("SELECT archived FROM tasks WHERE id = ?1", [&id], |r| r.get(0)).unwrap();
+    assert_eq!(stored, 1, "archived as the web's board does");
+
+    let (err, text) = tool(&e, "update_task", json!({ "task_id": id, "archived": false })).await;
+    assert!(!err, "{text}");
+    let row = listed(&e, &id).await;
+    assert!(row.get("archived").is_none(), "{row}");
+    assert_eq!(row["position"], 1, "back in its column: {row}");
+
+    // With other fields: changed and archived.
+    let (err, text) = tool(&e, "update_task", json!({ "task_id": id, "title": "Notes written", "archived": true })).await;
+    assert!(!err, "{text}");
+    let row = listed(&e, &id).await;
+    assert_eq!((row["title"].clone(), row["archived"].clone()), (json!("Notes written"), json!(true)), "{row}");
+    // A move brings it back, archived false with it changes nothing more.
+    let (err, text) = tool(&e, "update_task", json!({ "task_id": id, "column": "To do", "archived": false })).await;
+    assert!(!err, "{text}");
+    assert!(listed(&e, &id).await.get("archived").is_none());
+}
+
+#[tokio::test]
 async fn agents_see_and_set_links_between_cards() {
     let e = env(Setup { scopes: "tasks.read tasks.write", ..Setup::default() }).await;
     let mut ids = Vec::new();
@@ -1790,6 +1922,7 @@ const NEW_TOOLS: &[(&str, &str)] = &[
     ("set_board_columns", "tasks.write"),
     ("set_board_labels", "tasks.write"),
     ("set_board_milestones", "tasks.write"),
+    ("release_board", "tasks.write"),
     ("claim_task", "tasks.write"),
     ("get_vacation", "settings.read"),
     ("list_filters", "settings.read"),
