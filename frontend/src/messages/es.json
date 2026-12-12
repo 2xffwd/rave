@@ -111,6 +111,7 @@
     "search": "Buscar",
     "settings": "Configuración",
     "tasks": "Tareas",
+    "tasksChanged": "{label}, {count, plural, one {# tarjeta cambiada} other {# tarjetas cambiadas}}",
     "chat": "Chat",
     "unreadLabel": "{label}, {count} sin leer",
     "markAllMailRead": "Marcar todo como leído",
@@ -4238,6 +4239,18 @@
       "onlyComments": "Comentarios",
       "all": "Todo",
       "allHint": "Comentarios e historial: quién cambió la tarjeta y cuándo"
+    },
+    "changes": {
+      "new": "Nueva",
+      "assigned": "Asignada a ti",
+      "moved": "Movida desde {column}",
+      "movedAway": "Movida",
+      "comments": "{count, plural, one {# comentario nuevo} other {# comentarios nuevos}}",
+      "edited": "Editada",
+      "by": "{reasons}, por {name}",
+      "byAgent": "{reasons}, por un agente",
+      "count": "{count, plural, one {# tarjeta cambiada} other {# tarjetas cambiadas}}",
+      "markAllSeen": "Marcar todo como visto"
     },
     "assign": {
       "label": "Asignada a",

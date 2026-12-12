@@ -111,6 +111,7 @@
     "search": "Zoeken",
     "settings": "Instellingen",
     "tasks": "Taken",
+    "tasksChanged": "{label}, {count, plural, one {# gewijzigde kaart} other {# gewijzigde kaarten}}",
     "chat": "Chat",
     "unreadLabel": "{label}, {count} ongelezen",
     "markAllMailRead": "Alles als gelezen markeren",
@@ -4238,6 +4239,18 @@
       "onlyComments": "Reacties",
       "all": "Alles",
       "allHint": "Reacties en geschiedenis: wie de kaart wanneer wijzigde"
+    },
+    "changes": {
+      "new": "Nieuw",
+      "assigned": "Aan jou toegewezen",
+      "moved": "Verplaatst uit {column}",
+      "movedAway": "Verplaatst",
+      "comments": "{count, plural, one {# nieuwe reactie} other {# nieuwe reacties}}",
+      "edited": "Bewerkt",
+      "by": "{reasons}, door {name}",
+      "byAgent": "{reasons}, door een agent",
+      "count": "{count, plural, one {# gewijzigde kaart} other {# gewijzigde kaarten}}",
+      "markAllSeen": "Alles als gezien markeren"
     },
     "assign": {
       "label": "Toegewezen aan",

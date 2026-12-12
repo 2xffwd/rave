@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DateTimeField } from "@/components/calendar/DateTimeField";
 import { confirmDialog } from "@/components/shared/ConfirmDialog";
+import { useSeeCard } from "@/hooks/useBoardSeen";
 import { rememberTaskList, useArchiveCard, useBoard, useCreateTask, useDeleteTask, useMoveCard, useUpdateTask, stillAsSaved } from "@/hooks/useTasks";
 import { useTranslations } from "@/lib/i18n";
 import { isTypingTarget } from "@/lib/shortcuts/engine";
@@ -200,6 +201,13 @@ export function TaskDetail({
   }, []);
 
   const id = task.id;
+  // Opening a card someone else changed: its changes are seen (on every device).
+  const { mutate: seeCard } = useSeeCard();
+  const changed = !!task.change;
+  const listId = task.list_id;
+  useEffect(() => {
+    if (changed) seeCard({ id, list_id: listId });
+  }, [id, listId, changed, seeCard]);
   // The card as it is when Undo is clicked (someone may have changed it since).
   const latest = useRef({ task, board });
   useEffect(() => {

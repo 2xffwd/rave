@@ -53,6 +53,19 @@ pub const CARD_EVENT: &str = "se.sensnology.rave.card";
 pub const PLACE_EVENT: &str = "se.sensnology.rave.card.place";
 /// The structured changes in a notice.
 pub const CHANGE_KEY: &str = "se.sensnology.rave.board.change";
+/// In a card's content or place: `"agent"` when an MCP agent made that
+/// change with the user's account (a person's change drops it).
+pub const VIA_KEY: &str = "via";
+
+/// Mark a card's content patch or place as an agent's when an MCP agent is
+/// making the change ([`crate::db::pool::by_agent`]), else drop the mark.
+fn mark_agent(m: &mut Map<String, Value>) {
+    if crate::db::pool::by_agent() {
+        m.insert(VIA_KEY.into(), json!("agent"));
+    } else {
+        m.remove(VIA_KEY);
+    }
+}
 
 /// A card's content event, serialised.
 pub const MAX_CARD_BYTES: usize = 16 * 1024;
@@ -200,7 +213,7 @@ pub fn due_json(d: &DueInput) -> Value {
 /// Read a card's content (another member's text: checked, never trusted).
 pub fn read_card(content: &Value) -> CardRead {
     let Some(o) = content.as_object() else { return CardRead::Unreadable };
-    if o.is_empty() || (o.get("title").is_none() && o.keys().all(|k| k.starts_with("se.sensnology.") || k == "via")) {
+    if o.is_empty() || (o.get("title").is_none() && o.keys().all(|k| k.starts_with("se.sensnology.") || k == VIA_KEY)) {
         return CardRead::Deleted;
     }
     if serde_json::to_string(content).map_or(true, |s| s.len() > MAX_CARD_BYTES) {
@@ -259,7 +272,7 @@ pub fn content_patch(p: &Patch) -> Map<String, Value> {
 /// person drops the agent mark.
 pub fn apply_patch(base: &Map<String, Value>, patch: &Map<String, Value>) -> Map<String, Value> {
     let mut out = base.clone();
-    out.remove("via");
+    out.remove(VIA_KEY);
     for (k, v) in patch {
         if v.is_null() {
             out.remove(k);
@@ -608,6 +621,8 @@ pub struct SharedView {
     pub pending: i64,
     /// The whole state has been read at least once.
     pub loaded: bool,
+    /// Cards someone else changed since the user last looked (`super::seen`).
+    pub changed: i64,
     /// A list shared as this board whose cards are still going out.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sharing: Option<ShareProgress>,
@@ -638,6 +653,7 @@ pub fn shared_view(conn: &Connection, list_id: i64) -> Result<Option<SharedView>
         newer_format: b.get("format").and_then(Value::as_u64).is_some_and(|f| f > u64::from(board::FORMAT)),
         pending,
         loaded: r.state_synced_at.is_some(),
+        changed: super::seen::changed_count(conn, list_id)?,
         sharing: share_progress(conn, list_id)?,
     }))
 }
@@ -1071,6 +1087,7 @@ pub fn apply_live(conn: &Connection, list_id: i64, ev: &StateEvent) -> Result<Ou
             tx.execute("DELETE FROM board_outbox WHERE id = ?1", [f.id]).map_err(sql)?;
         }
     }
+    super::seen::note_state(&tx, list_id, ev, &before)?;
     if !hold(&tx, list_id, ev)? {
         tx.commit().map_err(sql)?;
         return Ok(out);
@@ -1102,6 +1119,10 @@ pub fn apply_full(conn: &Connection, list_id: i64, events: &[StateEvent], now: i
     // The board's first read is its projection, not a change (no task events).
     let first: bool = tx.query_row("SELECT state_synced_at IS NULL FROM board_rooms WHERE list_id = ?1", [list_id], |r| r.get(0)).optional().map_err(sql)?.unwrap_or(true);
     let _by = super::hooks::acting(if first { super::hooks::Actor::Quiet } else { super::hooks::Actor::Board });
+    if first {
+        // What changes since is news (`super::seen`).
+        super::seen::seen_at(&tx, list_id)?;
+    }
     for ev in events {
         if (ev.kind == BOARD_EVENT && !ev.state_key.is_empty()) || (ev.kind != BOARD_EVENT && !is_card_id(&ev.state_key)) {
             continue;
@@ -1110,6 +1131,11 @@ pub fn apply_full(conn: &Connection, list_id: i64, events: &[StateEvent], now: i
         let (held, content) = held_of(&tx, list_id, &ev.kind, &ev.state_key)?;
         if held.as_deref() == Some(ev.event_id.as_str()) && ev.content.as_object() == Some(&content) {
             continue;
+        }
+        // Read again after something was missed: changes by others are news
+        // (the first read is the board as it was).
+        if !first && held.as_deref() != Some(ev.event_id.as_str()) {
+            super::seen::note_state(&tx, list_id, ev, &content)?;
         }
         out.changed |= hold(&tx, list_id, ev)?;
     }
@@ -1199,7 +1225,10 @@ fn queue(conn: &Connection, at: (i64, &str, &str), base: (Option<String>, Option
 /// Queue a change of fields of a card's content or the board: joined to an
 /// unsent one, else made on what the user sees (the held event, or the one
 /// a sent change of theirs is about to become).
-fn queue_fields(conn: &Connection, list_id: i64, kind: &str, card: &str, patch: Map<String, Value>) -> Result<(), String> {
+fn queue_fields(conn: &Connection, list_id: i64, kind: &str, card: &str, mut patch: Map<String, Value>) -> Result<(), String> {
+    if kind == "content" {
+        mark_agent(&mut patch);
+    }
     let unsent: Option<(i64, String, Option<String>)> = conn
         .query_row(
             "SELECT id, patch_json, exact_json FROM board_outbox WHERE list_id = ?1 AND kind = ?2 AND card_id = ?3 AND sent_event IS NULL ORDER BY id DESC LIMIT 1",
@@ -1219,6 +1248,8 @@ fn queue_fields(conn: &Connection, list_id: i64, kind: &str, card: &str, patch: 
             }
             None => {
                 let mut p: Map<String, Value> = serde_json::from_str(&p).unwrap_or_default();
+                // The latest change says whose it is.
+                p.remove(VIA_KEY);
                 p.extend(patch);
                 conn.execute("UPDATE board_outbox SET patch_json = ?2 WHERE id = ?1", params![id, Value::Object(p).to_string()]).map_err(sql)?;
             }
@@ -1280,7 +1311,10 @@ fn queue_place_as(conn: &Connection, list_id: i64, card: &str, place: &Place, ma
         .map_err(sql)?
         > 0;
     let mark = mark.filter(|_| !moved);
-    let v = place.to_json();
+    let mut v = place.to_json();
+    if let Some(m) = v.as_object_mut() {
+        mark_agent(m);
+    }
     // Replaced in its row: one the writer has taken already is split off
     // again when it went out ([`state_sent`]).
     let unsent: Option<i64> = conn
@@ -1400,6 +1434,7 @@ pub fn create_card_for(conn: &Connection, list_id: i64, patch: &Patch, column: O
     }
     c.insert("created_ts".into(), json!(now_ms()));
     c.insert("number".into(), json!(super::marks::next_number(conn, list_id)?));
+    mark_agent(&mut c);
     if !who.is_empty() {
         c.insert("assignees".into(), json!(who));
     }

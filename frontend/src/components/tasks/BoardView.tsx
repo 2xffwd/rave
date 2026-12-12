@@ -1,9 +1,10 @@
 "use client";
 
 import { Fragment, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
-import { Archive, CheckSquare, Columns3, Flag, Loader2, Mail, MessageSquare, PackageCheck, Plus, Tags, UserCheck } from "lucide-react";
+import { Archive, CheckCheck, CheckSquare, Columns3, Flag, Loader2, Mail, MessageSquare, PackageCheck, Plus, Tags, UserCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useArchiveCard, useBoard, useMoveCard } from "@/hooks/useTasks";
+import { useSeeBoard } from "@/hooks/useBoardSeen";
 import { isEmptyQuery, matchesTaskQuery, parseTaskQuery } from "@/lib/taskQuery";
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -11,6 +12,7 @@ import type { Board, BoardCard, BoardColumn, Task, TaskList } from "@/types/task
 import { AssigneeFaces, useAssignable, type Assignable } from "./Assignees";
 import { BoardColumnsDialog } from "./BoardColumnsDialog";
 import { BoardMarksDialog, ReleaseDialog } from "./BoardMarksDialog";
+import { CardChangeMark, useChangeReasons } from "./CardChange";
 import { ArchivedByMilestone, CardMarks, CardRefText, MarksFilterBar } from "./CardMarks";
 import { useBlockedGuard } from "./CardLinks";
 import { matchesFilter, NO_FILTER, type MarksFilter } from "./marks";
@@ -104,6 +106,7 @@ function CardView({
   const comments = card.comment_count ?? 0;
   const level = priorityLevel(card.priority);
   const excerpt = notesExcerptParts(card.notes);
+  const reasons = useChangeReasons(columns, columnName);
   useEffect(() => {
     // A card moved by keyboard is a new element in its new column: focus follows it.
     if (focus) ref.current?.focus();
@@ -126,6 +129,7 @@ function CardView({
       className={cn(
         "group relative rounded-md border border-border bg-card text-sm shadow-xs",
         active && "ring-2 ring-ring",
+        card.change && "border-l-2 border-l-primary",
         dragging && "opacity-40",
         canMove && "cursor-grab",
       )}
@@ -164,6 +168,7 @@ function CardView({
             />
           )}
         </span>
+        {card.change && <CardChangeMark reasons={reasons(card.change)} change={card.change} assignable={assignable} />}
         <CardMarks card={card} board={board} />
         {excerpt.length > 0 && (
           <span className="line-clamp-2 break-words text-xs text-muted-foreground" data-testid="card-notes">
@@ -299,9 +304,11 @@ function ColumnView({
 }) {
   const tb = useTranslations("tasks.board");
   const tm = useTranslations("tasks.marks");
+  const tch = useTranslations("tasks.changes");
   const columnName = useColumnName();
   const [limit, setLimit] = useState(PAGE);
   const name = columnName(column);
+  const changed = cards.filter((c) => c.change).length;
   const shown = cards.slice(0, Math.max(limit, cards.findIndex((c) => c.id === focusId || c.id === activeId) + 1));
   const line = <li aria-hidden className="h-0.5 rounded bg-primary" data-testid="drop-line" />;
   return (
@@ -323,6 +330,16 @@ function ColumnView({
     >
       <h2 className="flex items-center gap-2 px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
         <span className="min-w-0 flex-1 truncate">{name}</span>
+        {changed > 0 && (
+          <span
+            className="rounded-full bg-primary px-1.5 py-0.5 text-[11px] font-medium normal-case text-primary-foreground"
+            title={tch("count", { count: changed })}
+            aria-label={tch("count", { count: changed })}
+            data-testid="column-changed"
+          >
+            {changed}
+          </span>
+        )}
         <span className="rounded bg-background px-1.5 py-0.5 text-[11px] font-medium normal-case" data-testid="column-count">
           {cards.length}
         </span>
@@ -421,8 +438,10 @@ export function BoardView({
   const tb = useTranslations("tasks.board");
   const ta = useTranslations("tasks.assign");
   const tm = useTranslations("tasks.marks");
+  const tch = useTranslations("tasks.changes");
   const columnName = useColumnName();
   const { data: loaded, isLoading } = useBoard(list.id);
+  const seeBoard = useSeeBoard(list.id);
   const assignable = useAssignable(list);
   const [mine, setMine] = useState(false);
   const [marks, setMarks] = useState<MarksFilter>(NO_FILTER);
@@ -453,6 +472,8 @@ export function BoardView({
   const [releasing, setReleasing] = useState(false);
   const byColumn = useMemo(() => (board ? cardsByColumn(board) : new Map<string, BoardCard[]>()), [board]);
   const archived = useMemo(() => board?.cards.filter((c) => c.archived) ?? [], [board]);
+  // Cards others changed since the user last looked, also those a filter hides.
+  const changedCount = loaded?.shared ? loaded.cards.filter((c) => c.change && !c.archived).length : 0;
 
   if (isLoading || !board) {
     return (
@@ -550,6 +571,12 @@ export function BoardView({
           {ta("filterMine")}
         </Button>
         {loaded && <MarksFilterBar board={loaded} filter={marks} onChange={setMarks} />}
+        {changedCount > 0 && (
+          <Button variant="ghost" size="sm" onClick={() => seeBoard.mutate()} disabled={seeBoard.isPending} title={tch("count", { count: changedCount })} data-testid="board-mark-seen">
+            <CheckCheck className="size-4" />
+            {tch("markAllSeen")}
+          </Button>
+        )}
         <Button variant="ghost" size="sm" aria-expanded={showArchived} onClick={() => setShowArchived((s) => !s)}>
           <Archive className="size-4" />
           {tb("archived", { count: archived.length })}
@@ -569,6 +596,7 @@ export function BoardView({
               className={cn("shrink-0 rounded-full px-3 py-1 text-xs", c.id === current.id ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground")}
             >
               {columnName(c)} {byColumn.get(c.id)?.length ?? 0}
+              {byColumn.get(c.id)?.some((x) => x.change) && <span aria-hidden className="ml-1 inline-block size-1.5 rounded-full bg-current align-middle" data-testid="tab-changed" />}
             </button>
           ))}
         </div>

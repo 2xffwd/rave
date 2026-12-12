@@ -111,6 +111,7 @@
     "search": "Search",
     "settings": "Settings",
     "tasks": "Tasks",
+    "tasksChanged": "{label}, {count, plural, one {# changed card} other {# changed cards}}",
     "chat": "Chat",
     "unreadLabel": "{label}, {count} unread",
     "markAllMailRead": "Mark all as read",
@@ -4238,6 +4239,18 @@
       "onlyComments": "Comments",
       "all": "All",
       "allHint": "Comments and history: who changed the card, and when"
+    },
+    "changes": {
+      "new": "New",
+      "assigned": "Assigned to you",
+      "moved": "Moved from {column}",
+      "movedAway": "Moved",
+      "comments": "{count, plural, one {# new comment} other {# new comments}}",
+      "edited": "Edited",
+      "by": "{reasons}, by {name}",
+      "byAgent": "{reasons}, by an agent",
+      "count": "{count, plural, one {# changed card} other {# changed cards}}",
+      "markAllSeen": "Mark all as seen"
     },
     "assign": {
       "label": "Assigned to",

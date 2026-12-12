@@ -5,7 +5,7 @@ import { renderWithIntl } from "@/test/intl";
 import { useUiStore } from "@/stores/useUiStore";
 import { ApiRequestError } from "@/lib/apiErrors";
 import { applyBoardUpdate } from "@/hooks/useBoards";
-import type { Board, BoardMembers, TaskList, TaskListShared } from "@/types/task";
+import type { Board, BoardMembers, TaskChange, TaskList, TaskListShared } from "@/types/task";
 import { TasksPanel } from "../TasksPanel";
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), del: vi.fn() }));
@@ -48,6 +48,8 @@ const boardList = (s: TaskListShared, can_write = true): TaskList => ({
 
 /** Who the board's card is assigned to; the tasks route serves the card too when set. */
 let cardAssignees: string[] = [];
+/** What someone else changed on the card since the user last looked. */
+let cardChange: TaskChange | null = null;
 
 function board(s: TaskListShared, can_write = true): Board {
   return {
@@ -87,6 +89,7 @@ function board(s: TaskListShared, can_write = true): Board {
         order_key: "a0",
         archived: false,
         pending: true,
+        change: cardChange,
       },
     ],
     shared: s,
@@ -134,6 +137,7 @@ describe("shared boards", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     cardAssignees = [];
+    cardChange = null;
     act(() => useUiStore.setState({ taskListId: 9, taskId: null, viewMode: "tasks" }));
   });
 
@@ -153,6 +157,33 @@ describe("shared boards", () => {
     expect(within(field).getByRole("option", { name: /^Bo/ }).getAttribute("aria-selected")).toBe("true");
     fireEvent.click(within(field).getByRole("option", { name: /^Ann \(you\)/ }));
     await waitFor(() => expect(api.patch).toHaveBeenCalledWith("/tasks/c1", { assignees: ["@bo:chat.example.com", "@ann:chat.example.com"] }));
+  });
+
+  it("marks a card others changed, counts it on its column, and clears it when opened or all are seen", async () => {
+    cardChange = { new: false, assigned: false, moved_from: "done", comments: 2, edited: false, by: "@bo:chat.example.com", agent: false, at: 1 };
+    api.post.mockResolvedValue({ seen: true });
+    setup(shared({ changed: 1 }));
+    const card = await screen.findByTestId("board-card");
+    const mark = within(card).getByTestId("card-change");
+    await waitFor(() => expect(mark.getAttribute("title")).toBe("Moved from Done · 2 new comments, by Bo"));
+    const todo = screen.getAllByTestId("board-column").find((c) => c.dataset.column === "todo")!;
+    expect(within(todo).getByTestId("column-changed").textContent).toBe("1");
+    cardChange = null;
+    fireEvent.click(screen.getByTestId("board-mark-seen"));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/tasks/lists/9/seen", {}));
+    await waitFor(() => expect(screen.queryByTestId("card-change")).toBeNull());
+  });
+
+  it("names an agent's change and sees a card when it is opened", async () => {
+    cardChange = { new: true, assigned: true, moved_from: null, comments: 0, edited: true, by: "@ann:chat.example.com", agent: true, at: 1 };
+    // The tasks route serves the card too (the open card is read from it).
+    cardAssignees = ["@ann:chat.example.com"];
+    api.post.mockResolvedValue({ seen: true });
+    setup(shared({ changed: 1 }));
+    const card = await screen.findByTestId("board-card");
+    expect(within(card).getByTestId("card-change").getAttribute("title")).toBe("New · Assigned to you, by an agent");
+    act(() => useUiStore.setState({ taskId: "c1" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/tasks/c1/seen", {}));
   });
 
   it("leaves assignees that are not Matrix IDs out when a card's list is sent again", async () => {

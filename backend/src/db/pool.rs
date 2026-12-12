@@ -221,6 +221,43 @@ impl DbPoolManager {
     }
 }
 
+tokio::task_local! {
+    static AGENT: bool;
+}
+
+thread_local! {
+    static AGENT_HERE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Run `f` as an MCP agent's work: the database work it does through
+/// [`with_user_db`] sees [`by_agent`] (a shared board marks the agent's card
+/// changes as an agent's, so members and the user's own Rave tell them apart).
+pub async fn as_agent<F: std::future::Future>(f: F) -> F::Output {
+    AGENT.scope(true, f).await
+}
+
+/// Whether the database work on this thread is an MCP agent's ([`as_agent`]).
+pub fn by_agent() -> bool {
+    AGENT_HERE.with(|a| a.get())
+}
+
+/// Sets [`by_agent`] for a blocking task and puts it back when dropped
+/// (the blocking pool's threads are reused); tests set it directly.
+#[must_use]
+pub struct AgentHere(bool);
+
+impl AgentHere {
+    pub fn set(on: bool) -> AgentHere {
+        AgentHere(AGENT_HERE.with(|a| a.replace(on)))
+    }
+}
+
+impl Drop for AgentHere {
+    fn drop(&mut self) {
+        AGENT_HERE.with(|a| a.set(self.0));
+    }
+}
+
 /// Runs `f` against a pooled connection for `user_hash`, off the async
 /// executor thread. This is the only supported way to touch a user's SQLite
 /// database from request or worker code.
@@ -230,10 +267,12 @@ where
     T: Send + 'static,
 {
     let pool = manager.get_pool(user_hash)?;
+    let agent = AGENT.try_with(|a| *a).unwrap_or(false);
     tokio::task::spawn_blocking(move || {
         let conn = pool
             .get()
             .map_err(|e| format!("Failed to get pooled connection: {e}"))?;
+        let _agent = AgentHere::set(agent);
         f(&conn)
     })
     .await
@@ -396,6 +435,7 @@ const MIGRATIONS: &[(u32, &str)] = &[
     (133, include_str!("../../migrations/V133__mail_review_fixes.sql")),
     (134, include_str!("../../migrations/V134__fetch_trust_token.sql")),
     (135, include_str!("../../migrations/V135__chat_removed.sql")),
+    (136, include_str!("../../migrations/V136__board_seen.sql")),
 ];
 
 #[cfg(test)]
