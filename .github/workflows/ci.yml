@@ -47,7 +47,7 @@ jobs:
       - name: Check generated TypeScript types are current
         run: |
           cargo test --features ts-export export_bindings
-          git diff --exit-code -- ../frontend/src/types/generated || \
+          test -z "$(git status --porcelain -- ../frontend/src/types/generated)" || \
             (echo "::error::frontend/src/types/generated is stale - run 'cargo test --features ts-export' in backend/ and commit the result" && exit 1)
 
   # The chat code (cargo feature `matrix`, built into the published image)
