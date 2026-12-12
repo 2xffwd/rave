@@ -17,6 +17,7 @@
 pub mod board;
 pub mod caldav;
 pub mod comments;
+pub mod digest;
 pub mod google;
 pub mod hooks;
 pub mod links;

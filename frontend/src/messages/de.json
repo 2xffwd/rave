@@ -4210,8 +4210,13 @@
       "byAgent": "Von einem KI-Agenten für seinen Benutzer geschrieben",
       "files": "{count, plural, one {Datei (#)} other {Dateien (#)}}",
       "file": "Datei",
-      "notify": "Mich benachrichtigen",
+      "notify": "Benachrichtigungen",
+      "notifyOff": "Aus",
+      "notifyMe": "Nur mich betreffend",
+      "notifyAll": "Alles",
       "notifyHint": "Wenn dir eine Karte zugewiesen wird, jemand eine deiner Karten kommentiert oder dich erwähnt.",
+      "notifyHintOff": "Nichts von diesem Board.",
+      "notifyHintAll": "Auch alle Änderungen der anderen am Board, auch die von Agenten, gebündelt: höchstens eine Benachrichtigung alle 10 Minuten.",
       "history": {
         "loading": "Verlauf wird geladen…",
         "created": "{name} hat die Karte hinzugefügt",
@@ -4233,12 +4238,24 @@
         "assigned": "{name} hat dir „{title}“ zugewiesen",
         "comment": "{name} hat „{title}“ kommentiert",
         "mention": "{name} hat dich bei „{title}“ erwähnt",
-        "open": "Öffnen"
+        "open": "Öffnen",
+        "board": "Änderungen an „{title}“"
       },
       "show": "Anzeigen",
       "onlyComments": "Kommentare",
       "all": "Alles",
-      "allHint": "Kommentare und Verlauf: wer die Karte wann geändert hat"
+      "allHint": "Kommentare und Verlauf: wer die Karte wann geändert hat",
+      "digest": {
+        "aCard": "eine Karte",
+        "agent": "{name} (Agent)",
+        "added": "{count, plural, =1 {hat {card} hinzugefügt} other {hat # Karten hinzugefügt}}",
+        "moved": "{count, plural, =1 {hat {card} verschoben} other {hat # Karten verschoben}}",
+        "changed": "{count, plural, =1 {hat {card} geändert} other {hat # Karten geändert}}",
+        "commented": "{count, plural, =1 {hat {card} kommentiert} other {hat # Karten kommentiert}}",
+        "archived": "{count, plural, =1 {hat {card} archiviert} other {hat # Karten archiviert}}",
+        "restored": "{count, plural, =1 {hat {card} wiederhergestellt} other {hat # Karten wiederhergestellt}}",
+        "deleted": "{count, plural, =1 {hat {card} gelöscht} other {hat # Karten gelöscht}}"
+      }
     },
     "changes": {
       "new": "Neu",

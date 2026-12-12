@@ -436,6 +436,7 @@ const MIGRATIONS: &[(u32, &str)] = &[
     (134, include_str!("../../migrations/V134__fetch_trust_token.sql")),
     (135, include_str!("../../migrations/V135__chat_removed.sql")),
     (136, include_str!("../../migrations/V136__board_seen.sql")),
+    (137, include_str!("../../migrations/V137__board_notify_level.sql")),
 ];
 
 #[cfg(test)]
@@ -552,6 +553,26 @@ mod tests {
         conn.execute("DELETE FROM task_lists WHERE id = 4", []).unwrap();
         let left: i64 = conn.query_row("SELECT COUNT(*) FROM tasks", [], |r| r.get(0)).unwrap();
         assert_eq!(left, 0, "tasks still go with their list");
+    }
+
+    /// V137 turns a shared board's notify on/off into a level: on is `me`,
+    /// off is `off`; boards without a row stay at the default.
+    #[test]
+    fn board_notify_level_migration_keeps_on_and_off() {
+        let conn = Connection::open_in_memory().unwrap();
+        for &(_, sql) in MIGRATIONS.iter().filter(|(v, _)| *v < 137) {
+            conn.execute_batch(sql).unwrap();
+        }
+        conn.execute_batch(
+            "INSERT INTO task_lists (id, kind, remote_id, name) VALUES (1, 'matrix', '!a:example.com', 'A'), (2, 'matrix', '!b:example.com', 'B');
+             INSERT INTO board_notify (list_id, enabled) VALUES (1, 1), (2, 0);",
+        )
+        .unwrap();
+        let (_, v137) = MIGRATIONS.iter().find(|(v, _)| *v == 137).unwrap();
+        conn.execute_batch(v137).unwrap();
+        let level = |id: i64| conn.query_row("SELECT level FROM board_notify WHERE list_id = ?1", [id], |r| r.get::<_, String>(0)).unwrap();
+        assert_eq!((level(1).as_str(), level(2).as_str()), ("me", "off"));
+        assert!(conn.execute("UPDATE board_notify SET level = 'loud' WHERE list_id = 1", []).is_err(), "only the three levels");
     }
 
     /// V087 makes the inbox's direct mail unknown again (for the backfill to

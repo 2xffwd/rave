@@ -18,7 +18,8 @@
 //! - **Notifications** ([`comment_reason`], [`newly_assigned`]): a card
 //!   assigned to the user, a comment on a card assigned to them or made by
 //!   them, an @mention of them; never for their own changes, once per event
-//!   ([`first_notice`]), and per board on or off ([`notify_enabled`]).
+//!   ([`first_notice`]), per board off, only these, or everything
+//!   ([`Level`]; everyone else's changes come bundled, `super::digest`).
 //! - **History** ([`history`]): who changed, moved or assigned a card and
 //!   when, from the chain of its state events (each names the one it
 //!   replaced).
@@ -522,18 +523,57 @@ pub fn newly_assigned(me: &str, sender: &str, before: &[String], after: &[String
     !me.is_empty() && sender != me && after.iter().any(|a| a == me) && !before.iter().any(|a| a == me)
 }
 
-/// Whether the board's notifications reach the user (default on).
-pub fn notify_enabled(conn: &Connection, list_id: i64) -> Result<bool, String> {
-    Ok(conn.query_row("SELECT enabled FROM board_notify WHERE list_id = ?1", [list_id], |r| r.get::<_, i64>(0)).optional().map_err(sql)?.unwrap_or(1) != 0)
+/// How much of a shared board the user is told about (V137).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Level {
+    /// Nothing.
+    Off,
+    /// What concerns them ([`Reason`]): the default.
+    #[default]
+    Me,
+    /// That, and everyone else's changes, bundled (`crate::tasks::digest`).
+    All,
 }
 
-pub fn set_notify(conn: &Connection, list_id: i64, on: bool) -> Result<(), String> {
+impl Level {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Level::Off => "off",
+            Level::Me => "me",
+            Level::All => "all",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Level> {
+        match s {
+            "off" => Some(Level::Off),
+            "me" => Some(Level::Me),
+            "all" => Some(Level::All),
+            _ => None,
+        }
+    }
+}
+
+/// The board's notification level for the user (default [`Level::Me`]).
+pub fn notify_level(conn: &Connection, list_id: i64) -> Result<Level, String> {
+    let stored: Option<String> = conn.query_row("SELECT level FROM board_notify WHERE list_id = ?1", [list_id], |r| r.get(0)).optional().map_err(sql)?;
+    Ok(stored.as_deref().and_then(Level::parse).unwrap_or_default())
+}
+
+pub fn set_notify_level(conn: &Connection, list_id: i64, level: Level) -> Result<(), String> {
     conn.execute(
-        "INSERT INTO board_notify (list_id, enabled) VALUES (?1, ?2) ON CONFLICT(list_id) DO UPDATE SET enabled = excluded.enabled",
-        params![list_id, on as i64],
+        "INSERT INTO board_notify (list_id, enabled, level) VALUES (?1, ?2, ?3)
+         ON CONFLICT(list_id) DO UPDATE SET enabled = excluded.enabled, level = excluded.level",
+        params![list_id, (level != Level::Off) as i64, level.as_str()],
     )
     .map_err(sql)?;
     Ok(())
+}
+
+/// Whether the board's notifications reach the user (any level but off).
+pub fn notify_enabled(conn: &Connection, list_id: i64) -> Result<bool, String> {
+    Ok(notify_level(conn, list_id)? != Level::Off)
 }
 
 /// Note an event as notified; `false` when it was already (the sync can

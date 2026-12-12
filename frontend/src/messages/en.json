@@ -4210,8 +4210,13 @@
       "byAgent": "Written by an AI agent for its user",
       "files": "{count, plural, one {File (#)} other {Files (#)}}",
       "file": "File",
-      "notify": "Notify me",
+      "notify": "Notifications",
+      "notifyOff": "Off",
+      "notifyMe": "Only me",
+      "notifyAll": "Everything",
       "notifyHint": "When a card is assigned to you, someone comments on a card of yours, or mentions you.",
+      "notifyHintOff": "Nothing from this board.",
+      "notifyHintAll": "Also everyone else's changes on the board, agents' too, bundled: at most one notification every 10 minutes.",
       "history": {
         "loading": "Loading history…",
         "created": "{name} added the card",
@@ -4233,12 +4238,24 @@
         "assigned": "{name} assigned you “{title}”",
         "comment": "{name} commented on “{title}”",
         "mention": "{name} mentioned you on “{title}”",
-        "open": "Open"
+        "open": "Open",
+        "board": "Changes on “{title}”"
       },
       "show": "Show",
       "onlyComments": "Comments",
       "all": "All",
-      "allHint": "Comments and history: who changed the card, and when"
+      "allHint": "Comments and history: who changed the card, and when",
+      "digest": {
+        "aCard": "a card",
+        "agent": "{name} (agent)",
+        "added": "{count, plural, =1 {added {card}} other {added # cards}}",
+        "moved": "{count, plural, =1 {moved {card}} other {moved # cards}}",
+        "changed": "{count, plural, =1 {changed {card}} other {changed # cards}}",
+        "commented": "{count, plural, =1 {commented on {card}} other {commented on # cards}}",
+        "archived": "{count, plural, =1 {archived {card}} other {archived # cards}}",
+        "restored": "{count, plural, =1 {restored {card}} other {restored # cards}}",
+        "deleted": "{count, plural, =1 {deleted {card}} other {deleted # cards}}"
+      }
     },
     "changes": {
       "new": "New",

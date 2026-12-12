@@ -4210,8 +4210,13 @@
       "byAgent": "Geschreven door een AI-agent voor zijn gebruiker",
       "files": "{count, plural, one {Bestand (#)} other {Bestanden (#)}}",
       "file": "Bestand",
-      "notify": "Laat het me weten",
+      "notify": "Meldingen",
+      "notifyOff": "Uit",
+      "notifyMe": "Alleen wat mij aangaat",
+      "notifyAll": "Alles",
       "notifyHint": "Als een kaart aan jou wordt toegewezen, iemand reageert op een van je kaarten of je noemt.",
+      "notifyHintOff": "Niets van dit bord.",
+      "notifyHintAll": "Ook alle wijzigingen van anderen op het bord, ook van agents, gebundeld: hooguit één melding per 10 minuten.",
       "history": {
         "loading": "Geschiedenis laden…",
         "created": "{name} heeft de kaart toegevoegd",
@@ -4233,12 +4238,24 @@
         "assigned": "{name} heeft ‘{title}’ aan je toegewezen",
         "comment": "{name} reageerde op ‘{title}’",
         "mention": "{name} noemde je bij ‘{title}’",
-        "open": "Openen"
+        "open": "Openen",
+        "board": "Wijzigingen op ‘{title}’"
       },
       "show": "Tonen",
       "onlyComments": "Reacties",
       "all": "Alles",
-      "allHint": "Reacties en geschiedenis: wie de kaart wanneer wijzigde"
+      "allHint": "Reacties en geschiedenis: wie de kaart wanneer wijzigde",
+      "digest": {
+        "aCard": "een kaart",
+        "agent": "{name} (agent)",
+        "added": "{count, plural, =1 {voegde {card} toe} other {voegde # kaarten toe}}",
+        "moved": "{count, plural, =1 {verplaatste {card}} other {verplaatste # kaarten}}",
+        "changed": "{count, plural, =1 {wijzigde {card}} other {wijzigde # kaarten}}",
+        "commented": "{count, plural, =1 {reageerde op {card}} other {reageerde op # kaarten}}",
+        "archived": "{count, plural, =1 {archiveerde {card}} other {archiveerde # kaarten}}",
+        "restored": "{count, plural, =1 {zette {card} terug} other {zette # kaarten terug}}",
+        "deleted": "{count, plural, =1 {verwijderde {card}} other {verwijderde # kaarten}}"
+      }
     },
     "changes": {
       "new": "Nieuw",

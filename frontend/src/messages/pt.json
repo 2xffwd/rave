@@ -4210,8 +4210,13 @@
       "byAgent": "Escrito por um agente de IA para o seu utilizador",
       "files": "{count, plural, one {Ficheiro (#)} other {Ficheiros (#)}}",
       "file": "Ficheiro",
-      "notify": "Avisar-me",
+      "notify": "Notificações",
+      "notifyOff": "Desativadas",
+      "notifyMe": "Só o que me diz respeito",
+      "notifyAll": "Tudo",
       "notifyHint": "Quando um cartão lhe é atribuído, alguém comenta um dos seus cartões ou o menciona.",
+      "notifyHintOff": "Nada deste quadro.",
+      "notifyHintAll": "Também todas as alterações dos outros no quadro, incluindo as de agentes, agrupadas: no máximo uma notificação a cada 10 minutos.",
       "history": {
         "loading": "A carregar o histórico…",
         "created": "{name} adicionou o cartão",
@@ -4233,12 +4238,24 @@
         "assigned": "{name} atribuiu-lhe «{title}»",
         "comment": "{name} comentou «{title}»",
         "mention": "{name} mencionou-o em «{title}»",
-        "open": "Abrir"
+        "open": "Abrir",
+        "board": "Alterações em «{title}»"
       },
       "show": "Mostrar",
       "onlyComments": "Comentários",
       "all": "Tudo",
-      "allHint": "Comentários e histórico: quem alterou o cartão, e quando"
+      "allHint": "Comentários e histórico: quem alterou o cartão, e quando",
+      "digest": {
+        "aCard": "um cartão",
+        "agent": "{name} (agente)",
+        "added": "{count, plural, =1 {adicionou {card}} other {adicionou # cartões}}",
+        "moved": "{count, plural, =1 {moveu {card}} other {moveu # cartões}}",
+        "changed": "{count, plural, =1 {alterou {card}} other {alterou # cartões}}",
+        "commented": "{count, plural, =1 {comentou {card}} other {comentou # cartões}}",
+        "archived": "{count, plural, =1 {arquivou {card}} other {arquivou # cartões}}",
+        "restored": "{count, plural, =1 {restaurou {card}} other {restaurou # cartões}}",
+        "deleted": "{count, plural, =1 {eliminou {card}} other {eliminou # cartões}}"
+      }
     },
     "changes": {
       "new": "Novo",

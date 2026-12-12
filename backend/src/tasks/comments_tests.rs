@@ -110,10 +110,16 @@ fn a_cards_thread_roots_come_from_its_content_and_from_root_notices() {
     assert_eq!(card_of_root(&conn, list, "$root2").unwrap().as_deref(), Some(CARD), "from the card's content");
     assert_eq!(card_of_root(&conn, list, "$nope").unwrap(), None);
 
-    // Notifications per board, on by default.
+    // Notifications per board: only what concerns the user by default.
+    assert_eq!(notify_level(&conn, list).unwrap(), Level::Me);
     assert!(notify_enabled(&conn, list).unwrap());
-    set_notify(&conn, list, false).unwrap();
+    set_notify_level(&conn, list, Level::Off).unwrap();
     assert!(!notify_enabled(&conn, list).unwrap());
+    set_notify_level(&conn, list, Level::All).unwrap();
+    assert_eq!(notify_level(&conn, list).unwrap(), Level::All);
+    assert!(notify_enabled(&conn, list).unwrap());
+    let enabled: i64 = conn.query_row("SELECT enabled FROM board_notify WHERE list_id = ?1", [list], |r| r.get(0)).unwrap();
+    assert_eq!(enabled, 1, "kept in step for an older Rave");
 }
 
 #[test]

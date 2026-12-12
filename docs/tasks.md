@@ -386,12 +386,23 @@ The open task has **Comments** at the bottom of its panel, the newest last.
   tasks in the API and for agents have `comment_count` and `last_comment_at`. On a shared board
   Rave counts the comments it has seen arrive in the room (deleted ones taken out) and recounts a
   card whenever its comments are read, so it never asks the chat server per card.
-- **Notifications.** On a shared board you are told when someone else assigns a card to you,
-  comments on a card assigned to you or made by you, or @mentions you in a comment: a notice in the
-  open Rave and a push to your devices (Settings → Notifications), once per change, never for your
-  own changes or your agents', and at most one a minute per member and board (the rest of a burst
-  is not told). *Notify me* in the board's people dialog turns them off for that
-  board.
+- **Notifications.** *Notifications* in the board's people dialog sets how much of each shared
+  board you are told about, as a notice in the open Rave and a push to your devices (Settings →
+  Notifications):
+  - **Only me** (the default): when someone else assigns a card to you, comments on a card assigned
+    to you or made by you, or @mentions you in a comment; once per change, never for your own
+    changes or your agents', and at most one a minute per member and board (the rest of a burst is
+    not told).
+  - **Everything**: that, and also everyone else's changes on the board, bundled: at most one
+    notification per board every 10 minutes, summing up who did what (*Alex moved 3 cards,
+    commented on #42*). A card added, changed, moved to another column, archived, restored or
+    deleted counts, and a comment; reordering within a column does not. Changes your agents make
+    with your account count too (marked *(agent)*), your own direct changes never. The first change
+    after a quiet time waits a minute for the rest of its burst. What you were already told on its
+    own (assigned to you, a comment on your card, a mention) is left out; what the once-a-minute
+    limit held back is in the bundle. The notice opens the card when the bundle is about one card,
+    else the board. Bundles waiting when Rave restarts are not sent.
+  - **Off**: nothing from that board.
 - **Agents** read comments with `list_task_comments` and add them with `add_task_comment` (see
   [For agents](#for-agents-mcp)).
 
@@ -522,7 +533,7 @@ board. See [webhooks](webhooks.md#task-events).
 | `GET`/`POST /api/tasks/{id}/comments`, `DELETE /api/tasks/{id}/comments/{comment}` | a task's comments `{shared, room, account, thread, comments}`, oldest first; add `{body, formatted?, plain?, mentions?}` (Markdown, at most 4 000 characters); delete one of a list that is not shared (a board's comment is deleted as a chat message) |
 | `POST /api/tasks/{id}/comments/thread` | a card's thread root `{room, account, thread}`, started if it has none (files go through `POST /api/chat/rooms/{room}/attachments` with `thread`) |
 | `GET /api/tasks/{id}/history` | a card's changes from the room `{history: [{sender, sender_name, ts, action, …}]}` |
-| `GET`/`PUT /api/tasks/lists/{id}/notify` | `{enabled}`: a shared board's notifications for you |
+| `GET`/`PUT /api/tasks/lists/{id}/notify` | `{level}`: a shared board's notifications for you, `off`, `me` (the default) or `all` (`GET` also gives `enabled`; `PUT {enabled}` still works, on is `me`) |
 | `POST /api/tasks/{id}/seen`, `POST /api/tasks/lists/{id}/seen` | a card's changes by others seen (`{seen}`: it had some), or the whole board's (*Mark all as seen*); tasks have `change` (`{new, assigned, moved_from, comments, edited, by, agent, at}`, or none) and shared lists `shared.changed` (cards changed by others since you last looked) |
 | `POST /api/tasks/lists/{id}/leave` | `{mode?: leave\|close}` (the last owner: 409 `BOARD_LAST_OWNER` without it) → `{kept}` |
 | `PUT /api/calendar/caldav/{id}/tasks`, `PUT /api/calendar/caldav/{id}/task-lists/{list}` | `{enabled, keep}` |

@@ -248,34 +248,66 @@ export function applyBoardUpdate(qc: QueryClient, e: BoardUpdateEvent): void {
   if (kind === "gone") toast.info(translate("tasks.shared")("gone"));
 }
 
-/** Something on a shared board concerns the user (backend MailEvent::TaskNotify). */
+/** One person's part of a board's bundle of changes. */
+export interface BoardDigestActor {
+  name: string;
+  /** Made by an agent with that account. */
+  agent: boolean;
+  changes: { change: "added" | "moved" | "changed" | "commented" | "archived" | "restored" | "deleted"; count: number; card?: string }[];
+}
+
+/**
+ * Something on a shared board concerns the user (backend MailEvent::TaskNotify);
+ * `board`: a bundle of everyone else's changes (level Everything).
+ */
 export interface TaskNotifyEvent {
   type: "TaskNotify";
   data: {
     list_id: number;
+    /** The card; empty for a bundle about several cards (opens the board). */
     task_id: string;
-    reason: "assigned" | "comment" | "mention" | string;
+    reason: "assigned" | "comment" | "mention" | "board" | string;
     /** Who (their name on the board). */
     by: string;
-    /** The card's title. */
+    /** The card's title (the board's name for a bundle). */
     title: string;
-    /** A comment's text, short. */
+    /** A comment's text, short (a bundle in English). */
     preview?: string;
+    /** A bundle's parts. */
+    summary?: BoardDigestActor[];
   };
 }
 
-/** The open Rave tells it with a notice that opens the card (a push goes to the user's devices apart). */
+/** A bundle of a board's changes in the user's language: "Alex moved 3 cards, commented on #42; Bo added a card". */
+export function boardDigestText(actors: BoardDigestActor[]): string {
+  const t = translate("tasks.comments");
+  return actors
+    .map((a) => {
+      const did = a.changes.map((c) => t(`digest.${c.change}`, { count: c.count, card: c.card || t("digest.aCard") })).join(", ");
+      return `${a.agent ? t("digest.agent", { name: a.name }) : a.name} ${did}`;
+    })
+    .join("; ");
+}
+
+/** The open Rave tells it with a notice that opens the card, or the board (a push goes to the user's devices apart). */
 export function showTaskNotify(e: TaskNotifyEvent): void {
   const t = translate("tasks.comments");
-  const { list_id, task_id, reason, by, title, preview } = e.data;
+  const { list_id, task_id, reason, by, title, preview, summary } = e.data;
   const head =
-    reason === "assigned" ? t("notice.assigned", { name: by, title }) : reason === "mention" ? t("notice.mention", { name: by, title }) : t("notice.comment", { name: by, title });
+    reason === "board"
+      ? t("notice.board", { title })
+      : reason === "assigned"
+        ? t("notice.assigned", { name: by, title })
+        : reason === "mention"
+          ? t("notice.mention", { name: by, title })
+          : t("notice.comment", { name: by, title });
+  const description = reason === "board" && summary?.length ? boardDigestText(summary) : preview;
   toast(head, {
-    description: preview || undefined,
+    description: description || undefined,
     action: {
       label: t("notice.open"),
       onClick: () => {
-        window.location.hash = `#/tasks/${list_id}/${encodeURIComponent(task_id)}`;
+        window.location.hash = task_id ? `#/tasks/${list_id}/${encodeURIComponent(task_id)}` : `#/tasks/${list_id}`;
       },
     },
   });

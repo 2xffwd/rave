@@ -25,8 +25,11 @@
 //! - `GET /{id}/history` → `{history: [{event_id, sender, sender_name, ts,
 //!   action, ...}]}`, oldest first (`crate::tasks::comments::history`); empty
 //!   for a list that is not shared.
-//! - `GET`/`PUT /lists/{id}/notify` `{enabled}`: a shared board's
-//!   notifications for the user on or off.
+//! - `GET`/`PUT /lists/{id}/notify` `{level}`: a shared board's
+//!   notifications for the user, `off`, `me` (what concerns them: the
+//!   default) or `all` (also everyone else's changes, bundled); `GET` also
+//!   gives `enabled` (any level but off), and `PUT {enabled}` still works
+//!   (on is `me`).
 
 use std::sync::Arc;
 
@@ -235,19 +238,27 @@ async fn shared_list(pool: &db::pool::DbPoolManager, user: &str, list: i64) -> R
     if is { Ok(()) } else { Err(AppError::NotFound("No such shared board".to_string())) }
 }
 
+fn notify_json(level: comments::Level) -> Value {
+    json!({ "level": level, "enabled": level != comments::Level::Off })
+}
+
+/// The board's notification level for the user: `{level: off|me|all,
+/// enabled}` (`enabled`: any level but off, as before levels).
 pub async fn get_notify(
     Extension(session): Extension<SessionState>,
     Extension(pool): Extension<Arc<db::pool::DbPoolManager>>,
     Path(list): Path<i64>,
 ) -> Result<Response, AppError> {
     shared_list(&pool, &session.user_hash, list).await?;
-    let on = db::pool::with_user_db(&pool, &session.user_hash, move |c| comments::notify_enabled(c, list)).await.map_err(db_err)?;
-    Ok(Json(json!({ "enabled": on })).into_response())
+    let level = db::pool::with_user_db(&pool, &session.user_hash, move |c| comments::notify_level(c, list)).await.map_err(db_err)?;
+    Ok(Json(notify_json(level)).into_response())
 }
 
+/// `{level}`, or (as before levels) `{enabled}`: on is `me`.
 #[derive(Deserialize)]
 pub struct NotifyBody {
-    pub enabled: bool,
+    pub level: Option<comments::Level>,
+    pub enabled: Option<bool>,
 }
 
 pub async fn set_notify(
@@ -256,7 +267,13 @@ pub async fn set_notify(
     Path(list): Path<i64>,
     Json(b): Json<NotifyBody>,
 ) -> Result<Response, AppError> {
+    let level = match (b.level, b.enabled) {
+        (Some(l), _) => l,
+        (None, Some(true)) => comments::Level::Me,
+        (None, Some(false)) => comments::Level::Off,
+        (None, None) => return Err(AppError::BadRequest("level: off, me or all".to_string())),
+    };
     shared_list(&pool, &session.user_hash, list).await?;
-    db::pool::with_user_db(&pool, &session.user_hash, move |c| comments::set_notify(c, list, b.enabled)).await.map_err(db_err)?;
-    Ok(Json(json!({ "enabled": b.enabled })).into_response())
+    db::pool::with_user_db(&pool, &session.user_hash, move |c| comments::set_notify_level(c, list, level)).await.map_err(db_err)?;
+    Ok(Json(notify_json(level)).into_response())
 }

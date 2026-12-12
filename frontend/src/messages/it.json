@@ -4210,8 +4210,13 @@
       "byAgent": "Scritto da un agente IA per il suo utente",
       "files": "{count, plural, one {File (#)} other {File (#)}}",
       "file": "File",
-      "notify": "Avvisami",
+      "notify": "Notifiche",
+      "notifyOff": "Disattivate",
+      "notifyMe": "Solo ciò che mi riguarda",
+      "notifyAll": "Tutto",
       "notifyHint": "Quando ti viene assegnata una scheda, qualcuno commenta una tua scheda o ti menziona.",
+      "notifyHintOff": "Niente da questa bacheca.",
+      "notifyHintAll": "Anche tutte le modifiche degli altri alla bacheca, comprese quelle degli agenti, raggruppate: al massimo una notifica ogni 10 minuti.",
       "history": {
         "loading": "Caricamento della cronologia…",
         "created": "{name} ha aggiunto la scheda",
@@ -4233,12 +4238,24 @@
         "assigned": "{name} ti ha assegnato «{title}»",
         "comment": "{name} ha commentato «{title}»",
         "mention": "{name} ti ha menzionato in «{title}»",
-        "open": "Apri"
+        "open": "Apri",
+        "board": "Modifiche a «{title}»"
       },
       "show": "Mostra",
       "onlyComments": "Commenti",
       "all": "Tutto",
-      "allHint": "Commenti e cronologia: chi ha modificato la scheda, e quando"
+      "allHint": "Commenti e cronologia: chi ha modificato la scheda, e quando",
+      "digest": {
+        "aCard": "una scheda",
+        "agent": "{name} (agente)",
+        "added": "{count, plural, =1 {ha aggiunto {card}} other {ha aggiunto # schede}}",
+        "moved": "{count, plural, =1 {ha spostato {card}} other {ha spostato # schede}}",
+        "changed": "{count, plural, =1 {ha modificato {card}} other {ha modificato # schede}}",
+        "commented": "{count, plural, =1 {ha commentato {card}} other {ha commentato # schede}}",
+        "archived": "{count, plural, =1 {ha archiviato {card}} other {ha archiviato # schede}}",
+        "restored": "{count, plural, =1 {ha ripristinato {card}} other {ha ripristinato # schede}}",
+        "deleted": "{count, plural, =1 {ha eliminato {card}} other {ha eliminato # schede}}"
+      }
     },
     "changes": {
       "new": "Nuova",

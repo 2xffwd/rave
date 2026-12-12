@@ -791,6 +791,34 @@ impl WebPush {
         self.deliver(user_hash, &subs, &payload).await
     }
 
+    /// A bundle of changes on a shared board (`crate::tasks::digest`): opens
+    /// the board.
+    #[cfg_attr(not(feature = "matrix"), allow(dead_code))]
+    pub async fn push_board(&self, user_hash: &str, list_id: i64, title: &str, body: &str) -> Result<(), String> {
+        let subs = self.store.list(user_hash).await;
+        if subs.is_empty() {
+            return Ok(());
+        }
+        let (enabled, sound) = self.enabled_and_sound(user_hash).await;
+        if !enabled {
+            return Ok(());
+        }
+        let payload = Payload {
+            title: clip_chars(title, 120),
+            body: clip_chars(body, 200),
+            tag: format!("rav-board-{list_id}"),
+            hash: format!("#/tasks/{list_id}"),
+            icon: None,
+            badge: None,
+            kind: Some("task".to_string()),
+            start: None,
+            location: None,
+            unread: None,
+            silent: !sound,
+        };
+        self.deliver(user_hash, &subs, &payload).await
+    }
+
     /// A notice about the user's own settings (when notifications are on),
     /// e.g. a webhook turned off after repeated failures; `hash` is the page
     /// it opens.

@@ -260,7 +260,7 @@ describe("shared boards", () => {
     expect(invites.querySelectorAll("[data-focused]")).toHaveLength(1);
   });
 
-  it("changes roles, turns notices and the user's notifications off, and asks the last owner before leaving", async () => {
+  it("changes roles, turns notices off, sets the user's notification level, and asks the last owner before leaving", async () => {
     setup(shared());
     api.put.mockResolvedValue({ status: "ok" });
     fireEvent.click(await screen.findByTestId("board-people"));
@@ -269,10 +269,15 @@ describe("shared boards", () => {
     await waitFor(() => expect(api.put).toHaveBeenCalledWith("/tasks/lists/9/members/%40bo%3Achat.example.com", { role: "viewer" }));
     fireEvent.click(within(dialog).getByRole("switch", { name: "Change notices in the chat" }));
     await waitFor(() => expect(api.put).toHaveBeenCalledWith("/tasks/lists/9/sharing", { notices: false }));
-    const notify = within(dialog).getByRole("switch", { name: "Notify me" });
-    await waitFor(() => expect((notify as HTMLButtonElement).disabled).toBe(false));
-    fireEvent.click(notify);
-    await waitFor(() => expect(api.put).toHaveBeenCalledWith("/tasks/lists/9/notify", { enabled: false }));
+    const notify = within(dialog).getByRole("combobox", { name: "Notifications" });
+    await waitFor(() => expect((notify as HTMLSelectElement).disabled).toBe(false));
+    expect((notify as HTMLSelectElement).value).toBe("me");
+    expect(within(dialog).getByText("When a card is assigned to you, someone comments on a card of yours, or mentions you.")).toBeTruthy();
+    api.put.mockResolvedValueOnce({ level: "all", enabled: true });
+    fireEvent.change(notify, { target: { value: "all" } });
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith("/tasks/lists/9/notify", { level: "all" }));
+    await waitFor(() => expect(within(dialog).getByText(/bundled: at most one notification every 10 minutes/)).toBeTruthy());
+    expect((notify as HTMLSelectElement).value).toBe("all");
 
     api.post.mockRejectedValueOnce(new ApiRequestError({ code: "BOARD_LAST_OWNER", message: "last owner" }, 409)).mockResolvedValueOnce({ kept: 12 });
     fireEvent.click(within(dialog).getByRole("button", { name: "Leave board" }));

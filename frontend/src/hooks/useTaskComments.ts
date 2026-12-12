@@ -113,11 +113,15 @@ export function useDeleteTaskComment(taskId: string) {
   });
 }
 
-/** A shared board's notifications for the user (assigned to them, comments on their cards, mentions). */
+/** How much of a shared board the user is told about: nothing, what concerns them (the default), or everything (others' changes bundled). */
+export type BoardNotifyLevel = "off" | "me" | "all";
+
+/** A shared board's notification level for the user. */
 export function useBoardNotify(listId: number, enabled: boolean) {
   return useQuery({
     queryKey: notifyKey(listId),
-    queryFn: () => apiGet<{ enabled: boolean }>(`/tasks/lists/${listId}/notify`).then((r) => r.enabled),
+    queryFn: () =>
+      apiGet<{ level?: BoardNotifyLevel; enabled: boolean }>(`/tasks/lists/${listId}/notify`).then((r): BoardNotifyLevel => r.level ?? (r.enabled ? "me" : "off")),
     enabled,
   });
 }
@@ -125,8 +129,8 @@ export function useBoardNotify(listId: number, enabled: boolean) {
 export function useSetBoardNotify(listId: number) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (on: boolean) => apiPut<{ enabled: boolean }>(`/tasks/lists/${listId}/notify`, { enabled: on }),
-    onSuccess: (r) => qc.setQueryData(notifyKey(listId), r.enabled),
+    mutationFn: (level: BoardNotifyLevel) => apiPut<{ level: BoardNotifyLevel }>(`/tasks/lists/${listId}/notify`, { level }),
+    onSuccess: (r) => qc.setQueryData(notifyKey(listId), r.level),
   });
 }
 

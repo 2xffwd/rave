@@ -174,4 +174,26 @@ describe("comments on a task", () => {
     showTaskNotify({ type: "TaskNotify", data: { list_id: 9, task_id: "t1", reason: "mention", by: "Bob", title: "Plant tulips", preview: "@Anna look" } });
     expect(toast).toHaveBeenCalledWith("Bob mentioned you on “Plant tulips”", expect.objectContaining({ description: "@Anna look" }));
   });
+
+  it("tells a bundle of a board's changes in the user's language and opens the board", () => {
+    showTaskNotify({
+      type: "TaskNotify",
+      data: {
+        list_id: 9,
+        task_id: "",
+        reason: "board",
+        by: "",
+        title: "Garden",
+        preview: "in English",
+        summary: [
+          { name: "Alex", agent: false, changes: [{ change: "moved", count: 3 }, { change: "commented", count: 1, card: "#42" }] },
+          { name: "Bob", agent: true, changes: [{ change: "added", count: 1 }] },
+        ],
+      },
+    });
+    expect(toast).toHaveBeenCalledWith("Changes on “Garden”", expect.objectContaining({ description: "Alex moved 3 cards, commented on #42; Bob (agent) added a card" }));
+    const action = (vi.mocked(toast).mock.calls.at(-1)?.[1] as { action: { onClick: () => void } }).action;
+    action.onClick();
+    expect(window.location.hash).toBe("#/tasks/9");
+  });
 });

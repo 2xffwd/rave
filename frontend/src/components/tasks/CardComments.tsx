@@ -4,7 +4,6 @@ import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { Bot, File as FileIcon, History, Lock, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { ChatAvatar } from "@/components/chat/ChatAvatar";
 import { ChatMediaView } from "@/components/chat/ChatMedia";
@@ -20,6 +19,7 @@ import {
   useDeleteTaskComment,
   useSetBoardNotify,
   useTaskComments,
+  type BoardNotifyLevel,
   type CardHistoryEntry,
   type TaskComment,
 } from "@/hooks/useTaskComments";
@@ -407,25 +407,39 @@ export function CommentComposer({ task, list, inset = false }: { task: Task; lis
   return <LocalComposer busy={add.isPending} onSend={(body) => add.mutate({ body }, { onError: (err) => toast.error(t("sendFailed", { error: errorMessage(err) })) })} />;
 }
 
-/** A shared board's notifications for the user, in the board's people dialog. */
-export function BoardNotifySwitch({ listId }: { listId: number }) {
+const NOTIFY_LEVELS: { level: BoardNotifyLevel; label: "notifyOff" | "notifyMe" | "notifyAll"; hint: "notifyHintOff" | "notifyHint" | "notifyHintAll" }[] = [
+  { level: "off", label: "notifyOff", hint: "notifyHintOff" },
+  { level: "me", label: "notifyMe", hint: "notifyHint" },
+  { level: "all", label: "notifyAll", hint: "notifyHintAll" },
+];
+
+/** A shared board's notification level for the user (off, only me, everything), in the board's people dialog. */
+export function BoardNotifyLevelPicker({ listId }: { listId: number }) {
   const t = useTranslations("tasks.comments");
-  const { data: on } = useBoardNotify(listId, true);
+  const { data: level } = useBoardNotify(listId, true);
   const set = useSetBoardNotify(listId);
+  const shown = NOTIFY_LEVELS.find((l) => l.level === (level ?? "me")) ?? NOTIFY_LEVELS[1];
   return (
     <div className="flex items-center justify-between gap-3">
       <span className="text-sm">
-        <span id="board-notify-label" className="block">
+        <label htmlFor="board-notify-level" className="block">
           {t("notify")}
-        </span>
-        <span className="block text-xs text-muted-foreground">{t("notifyHint")}</span>
+        </label>
+        <span className="block text-xs text-muted-foreground">{t(shown.hint)}</span>
       </span>
-      <Switch
-        checked={on ?? true}
-        disabled={on === undefined || set.isPending}
-        onChange={(v) => set.mutate(v, { onError: (err) => toast.error(errorMessage(err)) })}
-        aria-labelledby="board-notify-label"
-      />
+      <select
+        id="board-notify-level"
+        className="h-8 shrink-0 rounded-md border border-input bg-background px-2 text-sm text-foreground outline-none focus:border-ring focus:ring-[3px] focus:ring-ring/50 disabled:opacity-60 dark:bg-input/30"
+        value={shown.level}
+        disabled={level === undefined || set.isPending}
+        onChange={(e) => set.mutate(e.target.value as BoardNotifyLevel, { onError: (err) => toast.error(errorMessage(err)) })}
+      >
+        {NOTIFY_LEVELS.map((l) => (
+          <option key={l.level} value={l.level}>
+            {t(l.label)}
+          </option>
+        ))}
+      </select>
     </div>
   );
 }

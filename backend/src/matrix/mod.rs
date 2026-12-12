@@ -37,6 +37,7 @@
 //!   badge, push and search.
 
 pub mod board_comments;
+pub mod board_digest;
 pub mod boards;
 pub mod bridges;
 pub mod external;
