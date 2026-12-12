@@ -23,6 +23,8 @@ pub mod chat_source;
 #[cfg(feature = "matrix")]
 pub mod chat_notify;
 #[cfg(feature = "matrix")]
+pub mod chat_profile;
+#[cfg(feature = "matrix")]
 pub mod chat_typing;
 #[cfg(feature = "matrix")]
 pub mod chat_kept;
@@ -1174,6 +1176,7 @@ pub fn create_router(svc: AppServices) -> Router {
             .route("/chat/rooms/{id}/read", post(chat::read))
             .route("/chat/rooms/{id}/typing", put(chat_typing::typing))
             .route("/chat/rooms/{id}/members", get(chat_compose::members))
+            .route("/chat/rooms/{id}/members/{user}", get(chat_profile::profile))
             .route("/chat/rooms/{id}/media/{event_id}", get(chat_media::media))
             .route("/chat/avatar", get(chat_media::avatar))
             .route(

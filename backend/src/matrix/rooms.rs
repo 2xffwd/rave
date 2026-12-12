@@ -1135,6 +1135,12 @@ impl RoomMeta {
         tokio::time::timeout(LAST_PAGINATION_TIMEOUT, pages).await.ok().flatten()
     }
 
+    /// The bot of the bridge a room is bridged by, when its `m.bridge`
+    /// state names one.
+    pub async fn bridge_bot(&self, room: &Room) -> Option<String> {
+        self.bridge(room).await.info.and_then(|i| i.bot)
+    }
+
     /// The bridge bots that may be in a room: the configured ones and the
     /// room's own bridge's.
     pub async fn bots_of(&self, room: &Room) -> Vec<String> {

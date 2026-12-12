@@ -575,7 +575,7 @@ fn contacts_cache() -> &'static ContactsCache {
 
 /// A login's contacts, kept a few minutes so typing a search does not ask
 /// the network each time.
-async fn contacts_of(prov: &Provisioner, user: &str, mxid: &str, bridge: &str, login: Option<&str>) -> Result<Vec<Value>, AppError> {
+pub(crate) async fn contacts_of(prov: &Provisioner, user: &str, mxid: &str, bridge: &str, login: Option<&str>) -> Result<Vec<Value>, AppError> {
     let key = (user.to_string(), bridge.to_string(), login.unwrap_or_default().to_string());
     if let Some((at, list)) = contacts_cache().lock().unwrap().get(&key)
         && at.elapsed() < CONTACTS_TTL
