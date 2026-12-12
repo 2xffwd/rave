@@ -559,7 +559,7 @@ impl Worker {
         let mut sent = 0;
         for job in jobs {
             match job {
-                shared::Job::State { entry, event_type, state_key, content, sent_on, base } => {
+                shared::Job::State { entry, event_type, state_key, content, sent_on, base, taken } => {
                     if let Some(t) = self.sent_at.get(&list) {
                         let since = t.elapsed();
                         if since < gap {
@@ -573,7 +573,7 @@ impl Worker {
                             sent += 1;
                             let id = resp.event_id.to_string();
                             let now = now_ms();
-                            let _ = db::pool::with_user_db(&self.db, &self.user, move |c| shared::state_sent(c, entry, &id, sent_on.as_deref(), &base, now)).await;
+                            let _ = db::pool::with_user_db(&self.db, &self.user, move |c| shared::state_sent(c, entry, &id, sent_on.as_deref(), &base, &taken, now)).await;
                             // The room's name follows the board's title.
                             if let Some(t) = title.filter(|t| room.name().as_deref() != Some(t.as_str()))
                                 && let Err(e) = room.set_name(t).await

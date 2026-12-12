@@ -186,9 +186,9 @@ impl Room {
         let (mut evs, mut notices) = (Vec::new(), Vec::new());
         for j in jobs {
             match j {
-                Job::State { entry, event_type, state_key, content, sent_on, base } => {
+                Job::State { entry, event_type, state_key, content, sent_on, base, taken } => {
                     let ev = self.put(u.me, event_type, &state_key, content);
-                    state_sent(&u.conn, entry, &ev.event_id, sent_on.as_deref(), &base, 0).unwrap();
+                    state_sent(&u.conn, entry, &ev.event_id, sent_on.as_deref(), &base, &taken, 0).unwrap();
                     evs.push(ev);
                 }
                 Job::Notice { entries, content } => {
@@ -916,4 +916,156 @@ fn sharing_tells_what_cards_cannot_carry_and_keeps_the_rest() {
     assert!(d.parent_id.is_none() && !raw_of(&dug).contains("RELATED-TO"));
     let p: Option<String> = conn.query_row("SELECT parent_uid FROM tasks WHERE id = ?1", [&dug], |r| r.get(0)).unwrap();
     assert_eq!(p, None);
+}
+
+/// A change the homeserver took but has not answered yet: (entry, event
+/// id, sent_on, base, taken).
+type Unanswered = (i64, String, Option<String>, Value, Taken);
+
+/// The writer's send without its end: the events are in the room (their
+/// echoes not delivered), the homeserver's answers not back yet.
+fn send_unanswered(room: &mut Room, u: &User) -> (Vec<StateEvent>, Vec<Unanswered>) {
+    let (mut evs, mut waiting) = (Vec::new(), Vec::new());
+    for j in due_jobs(&u.conn, u.list, FAR).unwrap().0 {
+        match j {
+            Job::State { entry, event_type, state_key, content, sent_on, base, taken } => {
+                let ev = room.put(u.me, event_type, &state_key, content);
+                waiting.push((entry, ev.event_id.clone(), sent_on, base, taken));
+                evs.push(ev);
+            }
+            Job::Notice { entries, .. } => notice_sent(&u.conn, u.list, &entries, 0).unwrap(),
+        }
+    }
+    (evs, waiting)
+}
+
+fn answer(u: &User, waiting: Vec<Unanswered>) {
+    for (entry, id, sent_on, base, taken) in waiting {
+        state_sent(&u.conn, entry, &id, sent_on.as_deref(), &base, &taken, 0).unwrap();
+    }
+}
+
+#[test]
+fn an_assignment_made_while_a_new_card_is_sent_stays() {
+    // A card made, then assigned at once (PATCH /api/tasks/{id} with
+    // assignees, or create_task with assignees before they went into the
+    // first event): the writer had taken the card's first event already,
+    // the assignment was joined to it and dropped by its echo.
+    let (mut room, anna, bo) = board_of_two();
+    let id = create_card(&anna.conn, anna.list, &title("Ship"), None).unwrap().unwrap();
+    let (evs, waiting) = send_unanswered(&mut room, &anna);
+    assign_card(&anna.conn, &id, &[BO.into()]).unwrap().unwrap();
+    assert_eq!(anna.card("Ship").task.assignees, [BO], "shown at once");
+    answer(&anna, waiting);
+    both(&anna, &bo, &evs);
+    assert_eq!(anna.card("Ship").task.assignees, [BO], "still shown after the echo of the card without it");
+    let (evs, _, _) = room.flush(&anna);
+    assert_eq!(evs.len(), 1);
+    assert_eq!(evs[0].content["assignees"], json!([BO]));
+    assert_eq!(evs[0].content["title"], "Ship", "on top of the card as sent");
+    both(&anna, &bo, &evs);
+    assert_eq!(anna.outbox(), 0);
+    assert_eq!(anna.card("Ship").task.assignees, [BO]);
+    assert!(bo.card("Ship").task.assigned_to_me);
+}
+
+#[test]
+fn an_assignment_made_before_a_sent_card_came_back_stays() {
+    // Sent and answered, the echo still on its way (a slow homeserver).
+    let (mut room, anna, bo) = board_of_two();
+    let id = create_card(&anna.conn, anna.list, &title("Ship"), None).unwrap().unwrap();
+    let (first, _, _) = room.flush(&anna);
+    assign_card(&anna.conn, &id, &[BO.into()]).unwrap().unwrap();
+    assert!(room.flush(&anna).0.is_empty(), "waits for the card's echo");
+    both(&anna, &bo, &first);
+    assert_eq!(anna.card("Ship").task.assignees, [BO]);
+    let (evs, _, _) = room.flush(&anna);
+    assert_eq!(evs[0].content["assignees"], json!([BO]));
+    both(&anna, &bo, &evs);
+    assert_eq!(anna.outbox(), 0);
+    assert_eq!(bo.card("Ship").task.assignees, [BO]);
+    assert_eq!(anna.card("Ship").task.assignees, [BO]);
+}
+
+#[test]
+fn an_echo_before_the_answer_confirms_and_a_joined_change_follows() {
+    // Sync brought the echo before the homeserver answered the send.
+    let (mut room, anna, bo) = board_of_two();
+    let id = create_card(&anna.conn, anna.list, &title("Ship"), None).unwrap().unwrap();
+    let (evs, waiting) = send_unanswered(&mut room, &anna);
+    assign_card(&anna.conn, &id, &["me".into()]).unwrap().unwrap();
+    both(&anna, &bo, &evs);
+    assert!(anna.card("Ship").task.assigned_to_me);
+    answer(&anna, waiting);
+    let (evs, _, _) = room.flush(&anna);
+    assert_eq!(evs.len(), 1, "no full read needed: the answer found its echo");
+    assert_eq!(evs[0].content["assignees"], json!([ANNA]));
+    both(&anna, &bo, &evs);
+    assert_eq!(anna.outbox(), 0);
+    assert_eq!(bo.card("Ship").task.assignees, [ANNA]);
+}
+
+#[test]
+fn a_quick_edit_while_a_new_card_is_sent_stays() {
+    // The web UI: a card made, its title and notes changed at once.
+    let (mut room, anna, bo) = board_of_two();
+    let id = create_card(&anna.conn, anna.list, &title("Shp"), None).unwrap().unwrap();
+    let (evs, waiting) = send_unanswered(&mut room, &anna);
+    update_card(&anna.conn, &id, &Patch { notes: Some("before Friday".into()), ..title("Ship") }).unwrap().unwrap();
+    answer(&anna, waiting);
+    both(&anna, &bo, &evs);
+    assert_eq!(anna.card("Ship").task.notes, "before Friday");
+    let (evs, _, _) = room.flush(&anna);
+    both(&anna, &bo, &evs);
+    assert_eq!(anna.outbox(), 0);
+    let c = bo.card("Ship");
+    assert_eq!(c.task.notes, "before Friday");
+    // A second quick edit, now on the edit still on its way.
+    update_card(&anna.conn, &id, &title("Ship it")).unwrap().unwrap();
+    let (evs, waiting) = send_unanswered(&mut room, &anna);
+    update_card(&anna.conn, &id, &Patch { notes: Some("".into()), ..Patch::default() }).unwrap().unwrap();
+    answer(&anna, waiting);
+    both(&anna, &bo, &evs);
+    let (evs, _, _) = room.flush(&anna);
+    both(&anna, &bo, &evs);
+    assert_eq!(anna.outbox(), 0);
+    let c = bo.card("Ship it");
+    assert_eq!(c.task.notes, "", "the removed notes went out too");
+}
+
+#[test]
+fn a_card_made_assigned_is_one_event() {
+    let (mut room, anna, bo) = board_of_two();
+    create_card_for(&anna.conn, anna.list, &title("Ship"), None, &["me".into(), BO.into()]).unwrap().unwrap();
+    assert_eq!(anna.card("Ship").task.assignees, [ANNA, BO]);
+    let (evs, notices, _) = room.flush(&anna);
+    assert_eq!(evs.iter().map(|e| e.kind.as_str()).collect::<Vec<_>>(), [CARD_EVENT, PLACE_EVENT]);
+    assert_eq!(evs[0].content["assignees"], json!([ANNA, BO]));
+    assert_eq!(notices[0]["body"], "Added \u{201c}Ship\u{201d} to To do", "told as made, as an assignment right after it was");
+    both(&anna, &bo, &evs);
+    assert_eq!(anna.outbox(), 0);
+    assert!(bo.card("Ship").task.assigned_to_me);
+    assert!(matches!(create_card_for(&anna.conn, anna.list, &title("No"), None, &["bo".into()]).unwrap(), Err(TaskError::Invalid(_))));
+}
+
+#[test]
+fn a_move_made_while_a_new_card_is_sent_stays() {
+    // The MCP create_task with a column: the card is made in To do, then
+    // moved; the writer had taken its first place already.
+    let (mut room, anna, bo) = board_of_two();
+    let id = create_card(&anna.conn, anna.list, &title("Ship"), None).unwrap().unwrap();
+    let (evs, waiting) = send_unanswered(&mut room, &anna);
+    move_card(&anna.conn, &id, "doing", &Spot::default()).unwrap().unwrap();
+    answer(&anna, waiting);
+    // The writer looks again before the echoes came: the move waits for them.
+    let (early, _, _) = room.flush(&anna);
+    assert!(early.is_empty(), "{early:?}");
+    let (oa, _) = both(&anna, &bo, &evs);
+    assert_eq!(anna.card("Ship").column, "doing");
+    let (evs, _, _) = room.flush(&anna);
+    assert_eq!(evs.iter().map(|e| e.kind.as_str()).collect::<Vec<_>>(), [PLACE_EVENT]);
+    let (ob, _) = both(&anna, &bo, &evs);
+    assert!(oa.moves.is_empty() && ob.moves.is_empty() && !ob.send, "no move of someone else's: {:?}", ob.moves);
+    assert_eq!(anna.outbox(), 0);
+    assert_eq!((anna.card("Ship").column.as_str(), bo.card("Ship").column.as_str()), ("doing", "doing"));
 }

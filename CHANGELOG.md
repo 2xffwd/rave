@@ -45,6 +45,7 @@ version may change configuration or behaviour. Details of each change are in
 
 ### Fixed
 
+- **Shared boards: a card assigned or edited right after it was made keeps the change.** An AI agent's *create_task* with assignees on a slow chat server (matrix.org), or a title or notes changed at once in the web app, could be dropped when the card came back from the server, though the reply showed it. A card made with assignees now carries them in its first event, and a change made while an earlier one is being sent goes out after it.
 - **Links in task notes can be opened.** On a board card the links in the notes' first lines open
   in a new tab (not the card), and in the notes editor a bar shows the link at the cursor to open
   or change (a plain click only placed the cursor).
