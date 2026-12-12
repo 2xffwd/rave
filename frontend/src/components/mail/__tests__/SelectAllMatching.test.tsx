@@ -15,6 +15,7 @@ const api = vi.hoisted(() => ({
     void body;
     if (path === "/bulk-jobs/count") return { count: 5000, capped: false };
     if (path === "/bulk-jobs") return { job_id: "job-1", total: 5000 };
+    if (path === "/export/mbox") return { token: "tok", fileName: "INBOX.mbox", count: 5000 };
     return {};
   }),
 }));
@@ -22,7 +23,8 @@ const api = vi.hoisted(() => ({
 vi.mock("@/lib/api", async (orig) => ({
   ...(await orig<typeof import("@/lib/api")>()),
   apiPost: (path: string, body?: unknown) => api.post(path, body),
-  apiGet: async () => ({}),
+  apiGet: async () => ({ capabilities: [] }),
+  downloadViaLink: () => {},
 }));
 vi.mock("@/hooks/useFolders", () => ({ useFolders: () => ({ data: { folders: FOLDERS } }) }));
 vi.mock("@/hooks/useTags", () => ({
@@ -105,6 +107,16 @@ describe("Select all N matching", () => {
     await waitFor(() => expect(lastBody("/bulk-jobs")).toBeTruthy());
     expect(lastBody("/bulk-jobs")).toEqual({ set: { folder: "id-INBOX", list: "unread=1" }, action: "archive", to: "id-Archive" });
     expect(useUiStore.getState().selectedMessageUids).toEqual([]);
+  });
+
+  it("Export as mbox takes the whole set too", async () => {
+    useUiStore.setState({ listFilters: ["unread"] });
+    useUiStore.getState().setSelectAllMatching(true);
+    render(<BulkActionBar />, { wrapper: wrapper() });
+    await screen.findByText("All 5,000 selected");
+    fireEvent.click(screen.getByRole("button", { name: "Export as mbox" }));
+    await waitFor(() => expect(lastBody("/export/mbox")).toBeTruthy());
+    expect(lastBody("/export/mbox")).toEqual({ kind: "matching", set: { folder: "id-INBOX", list: "unread=1" } });
   });
 
   it("Delete moves the whole set to the trash; only the trash is deleted for good, after asking (#19)", async () => {

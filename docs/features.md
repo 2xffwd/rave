@@ -143,7 +143,7 @@ More in [attachment search](attachment-search.md).
   done), and the list follows as it goes. A job cut short by a restart or a lost connection goes
   on where it was (or *Resume*). When it ends a notice says how many were done; a move (archive,
   move, trash, junk) offers *Undo*, which moves them back. Marking, starring and tags have no
-  undo, as for a single message. Delete moves to the trash; only the whole trash (or an account
+  undo, as for a single message. *Export as mbox* saves the whole set as one file. Delete moves to the trash; only the whole trash (or an account
   without one) is deleted for good, after a confirmation that names the number. A job takes up
   to 100,000 messages; one job runs at a time (tag jobs included). Not in the demo.
 - A long subject in the reading pane is cut at two lines; a click or tap unfolds it.

@@ -193,6 +193,7 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   server's COPYUID per batch, and `POST /api/tag-jobs/{id}/undo` moves the messages back (once, a
   move that has ended). `delete` needs `confirmed` and refuses (`DELETE_NOT_CONFIRMED`) anything
   outside the trash unless the account has none. At most 100,000 messages; refused in the demo.
+  The same resolution serves the mbox export's `{"kind":"matching","set":…}` (at most 50,000).
 
 *In the app*
 

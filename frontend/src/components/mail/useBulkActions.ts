@@ -220,6 +220,13 @@ export function useBulkActions(openers: BulkMenuOpeners) {
   // Export as one .mbox file; the selection stays (nothing changes).
   const handleExportMbox = () => {
     const ids = new Map(folders.map((f) => [f.name, f.id]));
+    // All N matching: the server works out the whole set.
+    if (allMatching && matchingSet) {
+      if ("query" in matchingSet) return void exportMbox({ kind: "matching", set: { query: matchingSet.query } });
+      const id = ids.get(matchingSet.folder);
+      if (id) void exportMbox({ kind: "matching", set: { folder: id, list: matchingSet.list } });
+      return;
+    }
     const messages = selectedMessages.flatMap(({ folder, uid }) => {
       const id = ids.get(folder);
       return id ? [{ folder: id, uid }] : [];

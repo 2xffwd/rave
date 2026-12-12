@@ -4,6 +4,8 @@
 //! routes (`/api/tag-jobs`), as the job is one of them; a move can be undone
 //! here (`POST /api/tag-jobs/{id}/undo`).
 
+use std::sync::Arc;
+
 use axum::extract::Path;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
@@ -16,13 +18,15 @@ use crate::db;
 use crate::db::tag_jobs as store;
 use crate::error::{codes, AppError};
 use crate::folder_cipher::{FolderCipher, FolderId};
+use crate::imap::client::ImapClient;
+use crate::search::engine::SearchEngine;
 use crate::routes::messages::types::{ListMessagesQuery, ListSource};
 use crate::routes::tag_admin::{db_err, job_ctx, start_job};
 use crate::routes::AppServices;
 use crate::tag_jobs::{self, JobPlan};
 
 /// Which messages: a folder's list (as the list asks for it) or a search.
-#[derive(Deserialize, Clone)]
+#[derive(Deserialize, Clone, Debug)]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct MatchingSet {
@@ -155,16 +159,30 @@ fn parse_list(list: &str) -> Result<ListMessagesQuery, AppError> {
     Ok(query)
 }
 
-/// Every message of the set, (folder, UID), at most `limit`. `exact` asks the
-/// server for a whole folder (the job); the count uses the cache.
+/// [`resolve_matching`] with the app's services.
 async fn resolve(services: &AppServices, session: &SessionState, set: &MatchingSet, limit: usize, exact: bool) -> Result<Vec<(String, u32)>, AppError> {
+    resolve_matching(&services.imap_client, &services.db_pool_manager, &services.search_engine, session, set, limit, exact).await
+}
+
+/// Every message of the set, (folder, UID), newest first, at most `limit`.
+/// `exact` asks the server for a whole folder (acting on it); otherwise the
+/// cache answers. Also the mbox export of "Select all N matching".
+pub(crate) async fn resolve_matching(
+    imap_client: &Arc<dyn ImapClient>,
+    db_pool_manager: &Arc<db::pool::DbPoolManager>,
+    search_engine: &Arc<SearchEngine>,
+    session: &SessionState,
+    set: &MatchingSet,
+    limit: usize,
+    exact: bool,
+) -> Result<Vec<(String, u32)>, AppError> {
     let cipher = FolderCipher::new(&session.folder_key);
     match (&set.folder, &set.query) {
         (Some(folder_id), None) => {
             let folder = cipher.decrypt(folder_id)?;
             let query = parse_list(&set.list)?;
             let f = folder.clone();
-            let cached = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |conn| {
+            let cached = db::pool::with_user_db(db_pool_manager, &session.user_hash, move |conn| {
                 let Some(filter) = list_filter(conn, &query)? else { return Ok(None) };
                 if filter.is_all() {
                     return Ok(Some(None));
@@ -180,8 +198,7 @@ async fn resolve(services: &AppServices, session: &SessionState, set: &MatchingS
                 // may not have every message yet), the cache when counting.
                 None if exact => {
                     let creds = crate::routes::messages::build_creds(session);
-                    let mut uids: Vec<u32> = services
-                        .imap_client
+                    let mut uids: Vec<u32> = imap_client
                         .fetch_uids_and_flags(&creds, &folder)
                         .await
                         .map_err(|e| AppError::ServiceUnavailable(format!("IMAP error: {e}")))?
@@ -195,7 +212,7 @@ async fn resolve(services: &AppServices, session: &SessionState, set: &MatchingS
                 }
                 None => {
                     let f = folder.clone();
-                    db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |conn| {
+                    db::pool::with_user_db(db_pool_manager, &session.user_hash, move |conn| {
                         db::messages::uids_in(conn, &f, db::messages::ListFilter::default(), limit)
                     })
                     .await
@@ -205,7 +222,7 @@ async fn resolve(services: &AppServices, session: &SessionState, set: &MatchingS
             Ok(uids.into_iter().map(|uid| (folder.clone(), uid)).collect())
         }
         (None, Some(q)) => {
-            crate::routes::search::matching_messages(&services.search_engine, &services.db_pool_manager, &session.user_hash, q, limit).await
+            crate::routes::search::matching_messages(search_engine, db_pool_manager, &session.user_hash, q, limit).await
         }
         _ => Err(AppError::BadRequest("Give either a folder or a search".into())),
     }

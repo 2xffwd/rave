@@ -141,3 +141,16 @@ async fn archive_a_search_then_undo() {
     let (status, _) = env.send("POST", &format!("/api/tag-jobs/{id}/undo"), Some(json!({}))).await;
     assert_eq!(status, StatusCode::NOT_FOUND, "undone once");
 }
+
+#[tokio::test]
+async fn mbox_export_takes_the_whole_matching_set() {
+    let env = Env::new();
+    let (status, body) = env.send("POST", "/api/export/mbox", Some(json!({ "kind": "matching", "set": { "query": "from:bob@example.com" } }))).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["count"], 5, "the search's matches, not only the loaded rows");
+    assert!(body["fileName"].as_str().unwrap().starts_with("search"), "{body}");
+    let (_, body) = env.send("POST", "/api/export/mbox", Some(json!({ "kind": "matching", "set": { "folder": env.id("INBOX"), "list": "unread=1" } }))).await;
+    assert_eq!(body["count"], 3, "a folder's list with its filters");
+    let (status, _) = env.send("POST", "/api/export/mbox", Some(json!({ "kind": "matching", "set": { "query": "from:nobody@example.com" } }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
