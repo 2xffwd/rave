@@ -527,7 +527,7 @@ export function TaskDetail({
           </section>
           <CardComments task={task} list={list} tasks={siblings} onOpenTask={onOpenTask} composer={false} />
         </div>
-        <div ref={footerRef} className="shrink-0 border-t border-border bg-background px-3 py-2" data-testid="task-composer">
+        <div ref={footerRef} className="shrink-0 border-t border-border bg-background px-3 py-2 [&_[data-testid=card-composer]]:border-t-0" data-testid="task-composer">
           <CommentComposer task={task} list={list} />
         </div>
         {dialog === "move" && (
