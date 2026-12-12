@@ -1268,9 +1268,26 @@ fn queue_place_as(conn: &Connection, list_id: i64, card: &str, place: &Place, ma
         .map_err(sql)?
         > 0;
     let mark = mark.filter(|_| !moved);
-    conn.execute("DELETE FROM board_outbox WHERE list_id = ?1 AND kind = 'place' AND card_id = ?2 AND sent_event IS NULL", params![list_id, card]).map_err(sql)?;
     let v = place.to_json();
-    queue(conn, (list_id, card, "place"), (mark.map(str::to_string), None), &v, None, now_ms())
+    // Replaced in its row: one the writer has taken already is split off
+    // again when it went out ([`state_sent`]).
+    let unsent: Option<i64> = conn
+        .query_row(
+            "SELECT id FROM board_outbox WHERE list_id = ?1 AND kind = 'place' AND card_id = ?2 AND sent_event IS NULL ORDER BY id DESC LIMIT 1",
+            params![list_id, card],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(sql)?;
+    let Some(id) = unsent else { return queue(conn, (list_id, card, "place"), (mark.map(str::to_string), None), &v, None, now_ms()) };
+    conn.execute("DELETE FROM board_outbox WHERE list_id = ?1 AND kind = 'place' AND card_id = ?2 AND sent_event IS NULL AND id != ?3", params![list_id, card, id]).map_err(sql)?;
+    let now = now_ms();
+    conn.execute(
+        "UPDATE board_outbox SET base_event = ?2, base_json = NULL, patch_json = ?3, exact_json = NULL, retried = 0, next_at = ?4, created_at = ?4 WHERE id = ?1",
+        params![id, mark, v.to_string(), now],
+    )
+    .map_err(sql)?;
+    Ok(())
 }
 
 /// Queue a notice line when the board posts that kind of change.
@@ -1334,10 +1351,22 @@ fn bottom_key(conn: &Connection, list_id: i64, b: &Board, column: &str, except: 
     Ok(order::key_between(last.as_deref(), None).unwrap_or_default())
 }
 
-/// A new card on a shared board from a task's fields (`column`: where; else
-/// the column of the task's status). Returns the task's id.
+/// A card without assignees (the tests' shorthand).
+#[cfg(test)]
 pub fn create_card(conn: &Connection, list_id: i64, patch: &Patch, column: Option<&str>) -> Result<Result<String, TaskError>, String> {
+    create_card_for(conn, list_id, patch, column, &[])
+}
+
+/// A new card on a shared board from a task's fields (`column`: where; else
+/// the column of the task's status), assigned to `assignees` (Matrix IDs or
+/// "me", as [`assign_card`] takes them) in its first content event. Returns
+/// the task's id.
+pub fn create_card_for(conn: &Connection, list_id: i64, patch: &Patch, column: Option<&str>, assignees: &[String]) -> Result<Result<String, TaskError>, String> {
     let Some(r) = room(conn, list_id)? else { return Ok(Err(TaskError::NotFound)) };
+    let who = match clean_assignees(assignees, &r.user_id) {
+        Ok(w) => w,
+        Err(e) => return Ok(Err(e)),
+    };
     let can_write: bool = conn.query_row("SELECT can_write FROM task_lists WHERE id = ?1", [list_id], |x| x.get::<_, i64>(0)).map_err(sql)? != 0;
     if !can_write {
         return Ok(Err(TaskError::ReadOnly));
@@ -1359,6 +1388,9 @@ pub fn create_card(conn: &Connection, list_id: i64, patch: &Patch, column: Optio
     }
     c.insert("created_ts".into(), json!(now_ms()));
     c.insert("number".into(), json!(super::marks::next_number(conn, list_id)?));
+    if !who.is_empty() {
+        c.insert("assignees".into(), json!(who));
+    }
     if serde_json::to_string(&c).map_or(true, |s| s.len() > MAX_CARD_BYTES) {
         return Ok(Err(TaskError::Limit));
     }
@@ -1389,6 +1421,9 @@ pub fn create_card(conn: &Connection, list_id: i64, patch: &Patch, column: Optio
     let Some(task) = task else { return Ok(Err(TaskError::Invalid("unreadable".into()))) };
     set_local(&tx, &task, patch)?;
     tx.commit().map_err(sql)?;
+    if !who.is_empty() {
+        note_assignment(&r.room_id, &card, &who);
+    }
     Ok(Ok(task))
 }
 
@@ -1842,9 +1877,20 @@ pub enum Job {
     /// A state event; `entries` are confirmed by its echo.
     /// `base`: the content it was made on (the held one), kept to merge
     /// with a change that turns out to have come in between.
-    State { entry: i64, event_type: &'static str, state_key: String, content: Value, sent_on: Option<String>, base: Value },
+    /// `taken`: the entry as it was when this job was made, handed back to
+    /// [`state_sent`] (a change joined to it meanwhile did not go out).
+    State { entry: i64, event_type: &'static str, state_key: String, content: Value, sent_on: Option<String>, base: Value, taken: Taken },
     /// A notice (`m.room.message`) for the changes of `entries`.
     Notice { entries: Vec<i64>, content: Value },
+}
+
+/// An outbox entry's change as a job took it (its `patch_json` and
+/// `exact_json`).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Taken {
+    pub patch: String,
+    pub exact: Option<String>,
+    pub base_event: Option<String>,
 }
 
 /// What can go out of a board's outbox now. A card or the board with a
@@ -1873,6 +1919,7 @@ pub fn due_jobs(conn: &Connection, list_id: i64, now: i64) -> Result<(Vec<Job>, 
             .map_err(sql)?
     };
     for (id, kind, card, base_event, base_json, patch, exact, retried) in rows {
+        let taken = Taken { patch: patch.clone(), exact: exact.clone(), base_event: base_event.clone() };
         let (ek, key) = match kind.as_str() {
             "board" => (BOARD_EVENT, String::new()),
             "content" => (CARD_EVENT, card.clone()),
@@ -1904,7 +1951,7 @@ pub fn due_jobs(conn: &Connection, list_id: i64, now: i64) -> Result<(Vec<Job>, 
                 apply_patch(&cur, &patch)
             }
         };
-        jobs.push(Job::State { entry: id, event_type: ek, state_key: key, content: Value::Object(content), sent_on: held, base: Value::Object(cur) });
+        jobs.push(Job::State { entry: id, event_type: ek, state_key: key, content: Value::Object(content), sent_on: held, base: Value::Object(cur), taken });
     }
     if !conflicts.is_empty() {
         let mut seen = HashSet::new();
@@ -1932,8 +1979,68 @@ pub fn due_jobs(conn: &Connection, list_id: i64, now: i64) -> Result<(Vec<Job>, 
 }
 
 /// A state change went out: waiting for its echo (`base`: what it was made
-/// on, [`Job::State`]).
-pub fn state_sent(conn: &Connection, entry: i64, event_id: &str, sent_on: Option<&str>, base: &Value, now: i64) -> Result<(), String> {
+/// on, `taken`: the entry as the job took it, [`Job::State`]).
+///
+/// The entry stays unsent while the event travels, so a change made then
+/// (an assignment right after a card is made, a quick edit, a move) was
+/// joined to it without going out: the entry is put back to what was sent,
+/// and the rest becomes a change of its own on top of the sent event (it
+/// goes out after the echo). An echo that came before this (sync is quicker than the
+/// homeserver's answer at times) has confirmed the entry already.
+pub fn state_sent(conn: &Connection, entry: i64, event_id: &str, sent_on: Option<&str>, base: &Value, taken: &Taken, now: i64) -> Result<(), String> {
+    type Row = (i64, String, String, String, Option<String>, Option<String>);
+    let row: Option<Row> = conn
+        .query_row("SELECT list_id, kind, card_id, patch_json, exact_json, base_event FROM board_outbox WHERE id = ?1", [entry], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?))
+        })
+        .optional()
+        .map_err(sql)?;
+    // Gone meanwhile (the card deleted): nothing waits for this echo.
+    let Some((list_id, kind, card, patch_now, exact_now, base_now)) = row else { return Ok(()) };
+    let changed = patch_now != taken.patch || exact_now != taken.exact || base_now != taken.base_event;
+    if changed && kind == "place" {
+        // Moved again: the new place follows the one sent.
+        conn.execute("UPDATE board_outbox SET patch_json = ?2, exact_json = ?3, base_event = ?4 WHERE id = ?1", params![entry, taken.patch, taken.exact, taken.base_event])
+            .map_err(sql)?;
+        let p: Value = serde_json::from_str(&patch_now).unwrap_or(Value::Null);
+        queue(conn, (list_id, &card, &kind), (base_now, None), &p, None, now)?;
+    } else if changed {
+        let parse = |s: &str| serde_json::from_str::<Map<String, Value>>(s).unwrap_or_default();
+        let base_map = base.as_object().cloned().unwrap_or_default();
+        let sent = match &taken.exact {
+            Some(e) => parse(e),
+            None => apply_patch(&base_map, &parse(&taken.patch)),
+        };
+        let want = match &exact_now {
+            Some(e) => parse(e),
+            None => apply_patch(&sent, &parse(&patch_now)),
+        };
+        let mut rest = Map::new();
+        for (k, v) in &want {
+            if sent.get(k) != Some(v) {
+                rest.insert(k.clone(), v.clone());
+            }
+        }
+        for k in sent.keys() {
+            if !want.contains_key(k) {
+                rest.insert(k.clone(), Value::Null);
+            }
+        }
+        conn.execute("UPDATE board_outbox SET patch_json = ?2, exact_json = ?3 WHERE id = ?1", params![entry, taken.patch, taken.exact]).map_err(sql)?;
+        if !rest.is_empty() {
+            queue(conn, (list_id, &card, &kind), (Some(event_id.to_string()), Some(Value::Object(sent).to_string())), &Value::Object(rest), None, now)?;
+        }
+    }
+    let ek = match kind.as_str() {
+        "board" => BOARD_EVENT,
+        "content" => CARD_EVENT,
+        _ => PLACE_EVENT,
+    };
+    let key = if kind == "board" { "" } else { card.as_str() };
+    if held_of(conn, list_id, ek, key)?.0.as_deref() == Some(event_id) {
+        conn.execute("DELETE FROM board_outbox WHERE id = ?1", [entry]).map_err(sql)?;
+        return Ok(());
+    }
     conn.execute(
         "UPDATE board_outbox SET sent_event = ?2, sent_on = ?3, sent_at = ?4, base_json = ?5, attempts = attempts + 1 WHERE id = ?1",
         params![entry, event_id, sent_on, now, base.to_string()],

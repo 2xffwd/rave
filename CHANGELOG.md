@@ -33,6 +33,7 @@ version may change configuration or behaviour. Details of each change are in
 ### Fixed
 
 - **No more "database is locked" when two things change the same account at once.** Saving contacts, calendar events, tags, connected accounts, imports and the rest waits for a write in progress (a sync, another tab, an agent) instead of failing with "database is locked"; changing a connected account, starting an import and recording a vacation reply are now one write each.
+- **Shared boards: a card assigned or edited right after it was made keeps the change.** An AI agent's *create_task* with assignees on a slow chat server (matrix.org), or a title or notes changed at once in the web app, could be dropped when the card came back from the server, though the reply showed it. A card made with assignees now carries them in its first event, and a change made while an earlier one is being sent goes out after it.
 
 ## [0.14.0] – 2026-12-12
 

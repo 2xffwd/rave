@@ -218,7 +218,9 @@ async fn keep(pool: &db::pool::DbPoolManager, user: &str, list: i64, id: Option<
 }
 
 /// Write a new object into a list. Returns the task's Rave id.
-async fn write_new(b: &Backends<'_>, pool: &db::pool::DbPoolManager, user: &str, list: &ListTarget, raw: String, z: chrono_tz::Tz) -> Result<String, TaskError> {
+/// `assignees`: on a shared board, who the new card is assigned to (in its
+/// first event); ignored elsewhere.
+async fn write_new(b: &Backends<'_>, pool: &db::pool::DbPoolManager, user: &str, list: &ListTarget, raw: String, z: chrono_tz::Tz, assignees: &[String]) -> Result<String, TaskError> {
     if !list.can_write {
         return Err(TaskError::ReadOnly);
     }
@@ -249,8 +251,8 @@ async fn write_new(b: &Backends<'_>, pool: &db::pool::DbPoolManager, user: &str,
             keep(pool, user, list.id, None, kept(at, stored, read, position)).await
         }
         "matrix" => {
-            let (patch, list_id) = (patch_of_todo(&todo), list.id);
-            let id = db::pool::with_user_db(pool, user, move |c| shared::create_card(c, list_id, &patch, None)).await.map_err(internal)??;
+            let (patch, list_id, who) = (patch_of_todo(&todo), list.id, assignees.to_vec());
+            let id = db::pool::with_user_db(pool, user, move |c| shared::create_card_for(c, list_id, &patch, None, &who)).await.map_err(internal)??;
             shared::wake(user);
             Ok(id)
         }
@@ -277,20 +279,37 @@ async fn list_target(pool: &db::pool::DbPoolManager, user: &str, list: i64) -> R
     db::pool::with_user_db(pool, user, move |c| store::list_target(c, list)).await.map_err(internal)?.ok_or(TaskError::NotFound)
 }
 
-/// Create a task in a list from the fields of `patch`.
-pub async fn create(pool: &db::pool::DbPoolManager, user: &str, list: i64, patch: &Patch) -> Result<TaskView, TaskError> {
-    create_with(&Backends::global(), pool, user, list, patch).await
+/// Create a task in a list from the fields of `patch`, assigned to
+/// `assignees` (as [`assign`] takes them; none: no one): on a shared board
+/// in the card's first event, so no second change has to follow it to the
+/// homeserver.
+pub async fn create_assigned(pool: &db::pool::DbPoolManager, user: &str, list: i64, patch: &Patch, assignees: &[String]) -> Result<TaskView, TaskError> {
+    let b = Backends::global();
+    if assignees.is_empty() {
+        return create_with(&b, pool, user, list, patch).await;
+    }
+    let target = list_target(pool, user, list).await?;
+    let shared = target.kind == "matrix";
+    let task = create_in(&b, pool, user, target, patch, assignees).await?;
+    if shared {
+        return Ok(task);
+    }
+    assign(pool, user, &task.id, assignees).await
 }
 
 pub async fn create_with(b: &Backends<'_>, pool: &db::pool::DbPoolManager, user: &str, list: i64, patch: &Patch) -> Result<TaskView, TaskError> {
-    patch.check().map_err(|f| TaskError::Invalid(format!("Invalid {f}")))?;
     let target = list_target(pool, user, list).await?;
+    create_in(b, pool, user, target, patch, &[]).await
+}
+
+async fn create_in(b: &Backends<'_>, pool: &db::pool::DbPoolManager, user: &str, target: ListTarget, patch: &Patch, assignees: &[String]) -> Result<TaskView, TaskError> {
+    patch.check().map_err(|f| TaskError::Invalid(format!("Invalid {f}")))?;
     if target.kind == "google" && (patch.priority.is_some_and(|p| p != 0) || matches!(patch.reminder_minutes, Some(Some(_)))) {
         return Err(TaskError::Invalid("Google Tasks has no priority or reminders".into()));
     }
     let z = zone(pool, user).await;
     let raw = vtodo::new_object(&uuid::Uuid::new_v4().to_string(), patch, chrono::Utc::now())?;
-    let id = write_new(b, pool, user, &target, raw, z).await?;
+    let id = write_new(b, pool, user, &target, raw, z, assignees).await?;
     view(pool, user, id).await
 }
 
@@ -490,7 +509,7 @@ pub async fn move_with(b: &Backends<'_>, pool: &db::pool::DbPoolManager, user: &
         p.reminder_minutes = Some(None);
     }
     let raw = vtodo::apply(&s.raw, &p, chrono::Utc::now())?;
-    let new_id = write_new(b, pool, user, &target, raw, z).await?;
+    let new_id = write_new(b, pool, user, &target, raw, z, &[]).await?;
     if let Err(e) = delete_with(b, pool, user, &s.id).await {
         let _ = delete_with(b, pool, user, &new_id).await;
         return Err(e);

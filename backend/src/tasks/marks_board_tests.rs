@@ -34,9 +34,9 @@ impl Room {
         let (jobs, _) = due_jobs(&u.conn, u.list, FAR).unwrap();
         let mut evs = Vec::new();
         for j in jobs {
-            if let Job::State { entry, event_type, state_key, content, sent_on, base } = j {
+            if let Job::State { entry, event_type, state_key, content, sent_on, base, taken } = j {
                 let ev = self.put(u.me, event_type, &state_key, content);
-                state_sent(&u.conn, entry, &ev.event_id, sent_on.as_deref(), &base, 0).unwrap();
+                state_sent(&u.conn, entry, &ev.event_id, sent_on.as_deref(), &base, &taken, 0).unwrap();
                 evs.push(ev);
             }
         }

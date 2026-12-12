@@ -469,15 +469,13 @@ pub async fn create_task(
     if patch.title.as_deref().is_none_or(|t| t.trim().is_empty()) {
         return Err(invalid("title"));
     }
-    // Assignees are checked before the task is made, then set on it.
+    // Assignees are checked before the task is made, then set on it (on a
+    // shared board in the card's first event).
     let who = b.assignees.clone().flatten().unwrap_or_default();
     if !who.is_empty() {
         tasks::check_assignees(&pool, &session.user_hash, list, &who).await.map_err(task_error)?;
     }
-    let mut task = tasks::create(&pool, &session.user_hash, list, &patch).await.map_err(task_error)?;
-    if !who.is_empty() {
-        task = tasks::assign(&pool, &session.user_hash, &task.id, &who).await.map_err(task_error)?;
-    }
+    let mut task = tasks::create_assigned(&pool, &session.user_hash, list, &patch, &who).await.map_err(task_error)?;
     if let Some(t) = set_marks(&pool, &session, &task.id, &b).await? {
         task = t;
     }
