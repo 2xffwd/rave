@@ -60,6 +60,7 @@ version may change configuration or behaviour. Details of each change are in
 - **An address book switched off and on lost its chat contact links.** Its contacts came back as new contacts, so people in chats linked to them showed their network names again. They now come back as the same contacts, also when Google's contacts are switched off and on, or a card removed at its server comes back.
 - **Pictures from Google Messages (MMS) did not show or download.** The bridge first sends a placeholder and edits it into the picture when the phone has it; Rave now serves the picture from the edit.
 - **Google Messages showed up as three networks** (*Gmessages-sms*, *Gmessages-rcs* and *Google Messages*) in the chat filters and badges; they are one network again.
+- **No more "database is locked" when two things change the same account at once.** Saving contacts, calendar events, tags, connected accounts, imports and the rest waits for a write in progress (a sync, another tab, an agent) instead of failing with "database is locked"; changing a connected account, starting an import and recording a vacation reply are now one write each.
 
 ### Known issues
 

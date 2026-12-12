@@ -198,6 +198,16 @@ pub fn update_account(
     password_enc: Option<&[u8]>,
     now: i64,
 ) -> Result<bool, String> {
+    crate::db::write_atomic(conn, |conn| update_account_in(conn, id, f, password_enc, now))
+}
+
+fn update_account_in(
+    conn: &Connection,
+    id: i64,
+    f: &AccountFields,
+    password_enc: Option<&[u8]>,
+    now: i64,
+) -> Result<bool, String> {
     let Some(old) = get_account(conn, id)? else { return Ok(false) };
     let level = f.mirror_deletes.clone().unwrap_or_else(|| old.mirror_deletes.clone());
     let since = match (old.mirror_deletes.as_str(), level.as_str()) {
@@ -304,7 +314,7 @@ pub fn insert_account_sealed(
     seal: impl Fn(i64) -> Vec<u8>,
     now: i64,
 ) -> Result<i64, String> {
-    let tx = conn.unchecked_transaction().map_err(err("insert fetch account"))?;
+    let tx = crate::db::write_tx(conn).map_err(err("insert fetch account"))?;
     let id = insert_account(&tx, f, &[], now)?;
     tx.execute("UPDATE fetch_accounts SET password_enc = ?2 WHERE id = ?1", params![id, seal(id)])
         .map_err(err("insert fetch account"))?;
@@ -343,7 +353,7 @@ pub enum IdentityChoice {
 /// connection is unlinked here (the caller disconnects it first when asked).
 /// Local mail is never touched.
 pub fn delete_account_with(conn: &Connection, id: i64, identities: IdentityChoice) -> Result<bool, String> {
-    let tx = conn.unchecked_transaction().map_err(err("delete fetch account"))?;
+    let tx = crate::db::write_tx(conn).map_err(err("delete fetch account"))?;
     tx.execute("DELETE FROM identity_smtp WHERE mode = 'account' AND account_id = ?1", [id])
         .map_err(err("delete fetch account"))?;
     if identities == IdentityChoice::Delete {
@@ -1009,6 +1019,21 @@ mod tests {
             deliver_folder: None,
             mirror_deletes: None,
         }
+    }
+
+    #[test]
+    fn an_account_changed_while_another_connection_writes() {
+        // Read, then written (and its folder state reset) as one write that
+        // waits for the other connection's.
+        let p = crate::db::write_tx_tests::pair();
+        let id = insert_account(&p.a, &fields(), b"sealed", 10).unwrap();
+        set_folder_state(&p.a, id, "inbox", &FolderState { remote_name: "INBOX".into(), uid_validity: 1, last_uid: 9 }).unwrap();
+        let mut f = fields();
+        f.username = "other@gmail.com".into();
+        let (r, b) = crate::db::write_tx_tests::while_writing(&p.a, p.b, move |b| update_account(b, id, &f, None, 20));
+        assert!(r.unwrap());
+        assert_eq!(get_account(&b, id).unwrap().unwrap().username, "other@gmail.com");
+        assert!(get_folder_state(&b, id, "inbox").unwrap().is_none());
     }
 
     fn entry(account_id: i64, key: &str) -> LedgerEntry {

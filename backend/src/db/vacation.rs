@@ -127,6 +127,14 @@ pub fn should_reply_and_record(
     sender_email: &str,
     interval_hours: i64,
 ) -> Result<bool, String> {
+    crate::db::write_atomic(conn, |conn| should_reply_and_record_in(conn, sender_email, interval_hours))
+}
+
+fn should_reply_and_record_in(
+    conn: &Connection,
+    sender_email: &str,
+    interval_hours: i64,
+) -> Result<bool, String> {
     let existing: Option<String> = conn
         .query_row(
             "SELECT replied_at FROM vacation_replies WHERE sender_email = ?1",

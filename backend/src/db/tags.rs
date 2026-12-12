@@ -385,7 +385,7 @@ pub fn rename_tag(conn: &Connection, id: &str, new_name: &str, with_branch: bool
     if let Some((_, taken)) = renamed.iter().find(|(_, n)| others.contains(&n.to_lowercase())) {
         return Err(RenameError::Exists(taken.clone()));
     }
-    let tx = conn.unchecked_transaction().map_err(|e| RenameError::Db(format!("Failed to begin: {e}")))?;
+    let tx = crate::db::write_tx(conn).map_err(|e| RenameError::Db(format!("Failed to begin: {e}")))?;
     // Through a temporary name first: `A` → `B` while `B`... is in the same
     // branch would hit the UNIQUE index half-way.
     for (id, _) in &renamed {
@@ -476,7 +476,7 @@ pub fn pending_tag_removals(conn: &Connection) -> Result<Vec<String>, String> {
 /// no such tag.
 pub fn start_tag_removal(conn: &Connection, id: &str) -> Result<Option<String>, String> {
     let Some(tag) = get_tag(conn, id)? else { return Ok(None) };
-    let tx = conn.unchecked_transaction().map_err(|e| format!("Failed to begin: {e}"))?;
+    let tx = crate::db::write_tx(conn).map_err(|e| format!("Failed to begin: {e}"))?;
     for (folder, uids) in uids_with_keyword(&tx, &tag.keyword)? {
         set_keyword_in_cache(&tx, &folder, &uids, &tag.keyword, false)?;
     }

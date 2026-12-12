@@ -80,7 +80,7 @@ pub fn pending(conn: &rusqlite::Connection) -> bool {
 /// Begin a rebuild: remember it, and leave every body not cached to the deep
 /// indexer. One transaction, so a crash leaves either nothing or all of it.
 fn begin(conn: &rusqlite::Connection) -> Result<(), String> {
-    let tx = conn.unchecked_transaction().map_err(|e| format!("Failed to begin: {e}"))?;
+    let tx = crate::db::write_tx(conn).map_err(|e| format!("Failed to begin: {e}"))?;
     tx.execute("DELETE FROM search_rebuild", []).map_err(|e| e.to_string())?;
     tx.execute(
         "INSERT INTO search_rebuild (id, cleared, after_rowid, started_at) VALUES (1, 0, 0, ?1)",
@@ -146,7 +146,7 @@ pub async fn rebuild(search_engine: &SearchEngine, db_pool_manager: &db::pool::D
             .map_err(|e| format!("Index task failed: {e}"))??;
         // After the commit: a crash before this does the batch again.
         db::pool::with_user_db(db_pool_manager, user_hash, move |conn| {
-            let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+            let tx = crate::db::write_tx(conn).map_err(|e| e.to_string())?;
             for rowid in &with_body {
                 tx.execute("UPDATE messages SET indexed = 1 WHERE rowid = ?1 AND indexed = 0", [rowid]).map_err(|e| e.to_string())?;
             }

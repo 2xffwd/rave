@@ -182,7 +182,7 @@ fn ensure_book(conn: &Connection, account: i64) -> Result<i64, String> {
 /// Rave's own that a person took over are Rave's own again). Nothing changes
 /// at Google.
 pub fn release(conn: &Connection, account: i64, keep: bool) -> Result<(), String> {
-    let tx = conn.unchecked_transaction().map_err(sql)?;
+    let tx = crate::db::write_tx(conn).map_err(sql)?;
     let books: Vec<i64> = {
         let mut st = tx.prepare("SELECT id FROM card_books WHERE google_id = ?1").map_err(sql)?;
         st.query_map([account], |r| r.get(0)).map_err(sql)?.collect::<Result<_, _>>().map_err(sql)?
@@ -752,7 +752,7 @@ pub const STORE_BATCH: usize = 250;
 /// Store some of a listing's persons (one transaction). Persons whose etag
 /// did not change are left as they are, but for their star ([`note_star`]).
 pub fn store_people(conn: &Connection, account: i64, people: &[Value]) -> Result<(), String> {
-    let tx = conn.unchecked_transaction().map_err(sql)?;
+    let tx = crate::db::write_tx(conn).map_err(sql)?;
     let Some(book) = live_book(&tx, account)? else { return Ok(()) };
     for p in people {
         let Some(href) = resource_name(p) else { continue };
@@ -773,7 +773,7 @@ pub fn store_people(conn: &Connection, account: i64, people: &[Value]) -> Result
 /// is gone removed, the sync token kept; after the first sync, how it went
 /// ([`Summary`]).
 pub fn finish_listing(conn: &Connection, account: i64, l: &Listing) -> Result<(), String> {
-    let tx = conn.unchecked_transaction().map_err(sql)?;
+    let tx = crate::db::write_tx(conn).map_err(sql)?;
     let Some(book) = live_book(&tx, account)? else { return Ok(()) };
     if l.full {
         let keep: HashSet<&str> = l.people.iter().filter_map(resource_name).chain(l.skipped.iter().map(String::as_str)).collect();
@@ -852,7 +852,7 @@ fn photo_failed(conn: &Connection, book: i64, href: &str, src: &str, now: i64) -
 /// unless the person's photo changed meanwhile, or it would take the book
 /// over its byte limit (then none).
 fn set_photo(conn: &Connection, book: i64, href: &str, src: &str, photo: Option<&Photo>) -> Result<(), String> {
-    let tx = conn.unchecked_transaction().map_err(sql)?;
+    let tx = crate::db::write_tx(conn).map_err(sql)?;
     let row: Option<(Option<String>, Option<String>)> = tx
         .query_row("SELECT person, photo_src FROM card_objects WHERE book_id = ?1 AND href = ?2", params![book, href], |r| Ok((r.get(0)?, r.get(1)?)))
         .optional()
@@ -1298,7 +1298,7 @@ impl<'a> GoogleContacts<'a> {
     async fn keep_person(&self, pool: &db::pool::DbPoolManager, user: &str, account: i64, book: i64, p: Value) -> Result<(), EditError> {
         let p = trimmed(&p);
         db::pool::with_user_db(pool, user, move |c| {
-            let tx = c.unchecked_transaction().map_err(sql)?;
+            let tx = crate::db::write_tx(c).map_err(sql)?;
             if live_book(&tx, account)? != Some(book) {
                 return Ok(());
             }
@@ -1476,7 +1476,7 @@ impl<'a> GoogleContacts<'a> {
         }
         let (book, href, person) = (loc.book, loc.href.clone(), with_starred(&loc.person, on));
         db::pool::with_user_db(pool, user, move |c| {
-            let tx = c.unchecked_transaction().map_err(sql)?;
+            let tx = crate::db::write_tx(c).map_err(sql)?;
             if !person.is_null() {
                 tx.execute("UPDATE card_objects SET person = ?3 WHERE book_id = ?1 AND href = ?2", params![book, href, person.to_string()]).map_err(sql)?;
             }

@@ -163,8 +163,7 @@ pub fn check_code(conn: &Connection, secret_b32: &str, code: &str, source: &str)
     // Dropped without a commit (an error, or a COMMIT that failed and left
     // the transaction open), it rolls back: the pooled connection is never
     // handed on inside a transaction.
-    let tx = rusqlite::Transaction::new_unchecked(conn, rusqlite::TransactionBehavior::Immediate)
-        .map_err(|e| format!("DB error starting the code check: {e}"))?;
+    let tx = crate::db::write_tx(conn).map_err(|e| format!("DB error starting the code check: {e}"))?;
     let outcome = if is_locked_out_from(&tx, source)? {
         CodeCheck::LockedOut
     } else if verify_and_record(&tx, secret_b32, code)? {

@@ -835,7 +835,7 @@ pub fn dismissed(conn: &Connection) -> Result<HashSet<(String, String)>, String>
 
 /// Not duplicates: every pair of `members` remembered (or, `on` false, forgotten).
 pub fn set_dismissed(conn: &Connection, members: &[String], on: bool, now: i64) -> Result<(), String> {
-    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    let tx = crate::db::write_tx(conn).map_err(|e| e.to_string())?;
     for (n, x) in members.iter().enumerate() {
         for y in &members[n + 1..] {
             if x == y {

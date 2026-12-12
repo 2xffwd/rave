@@ -99,6 +99,10 @@ pub fn set_estimate(conn: &Connection, account_id: i64, total: u32, bytes: u64, 
 /// Start (or resume) the account's import. A finished one starts over from
 /// the top (the ledger skips what is here already).
 pub fn start(conn: &Connection, account_id: i64, now: i64) -> Result<(), String> {
+    crate::db::write_atomic(conn, |conn| start_in(conn, account_id, now))
+}
+
+fn start_in(conn: &Connection, account_id: i64, now: i64) -> Result<(), String> {
     offer(conn, account_id, now)?;
     let was_done = get_job(conn, account_id)?.is_some_and(|j| j.state == state::DONE);
     if was_done {

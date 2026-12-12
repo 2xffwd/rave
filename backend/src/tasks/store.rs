@@ -31,13 +31,9 @@ pub fn sql(e: rusqlite::Error) -> String {
     e.to_string()
 }
 
-/// A transaction that writes: it takes the write lock at its start
-/// (`BEGIN IMMEDIATE`), waiting out another connection's write (the busy
-/// timeout). A deferred one that reads first and writes after fails at once
-/// with "database is locked" when another connection wrote meanwhile (WAL:
-/// its snapshot is stale and SQLite does not wait).
+/// [`crate::db::write_tx`] with the tasks' error type.
 pub fn write_tx(conn: &Connection) -> Result<rusqlite::Transaction<'_>, String> {
-    rusqlite::Transaction::new_unchecked(conn, rusqlite::TransactionBehavior::Immediate).map_err(sql)
+    crate::db::write_tx(conn).map_err(sql)
 }
 
 /// The user as the assignee of a task in a list that is not shared (V122).
@@ -765,7 +761,7 @@ fn detach_list_with(conn: &Connection, list_id: i64, account: &str, capped: bool
 /// `keep` leaves the tasks with the switched-off list (on again, they show
 /// again). Returns whether the list exists.
 pub fn switch_off_list(conn: &Connection, kind: &str, source: i64, list_id: i64, keep: bool, account: &str) -> Result<bool, String> {
-    let tx = conn.unchecked_transaction().map_err(sql)?;
+    let tx = write_tx(conn)?;
     let found = tx
         .execute("UPDATE task_lists SET enabled = 0, sync_token = NULL, ctag = NULL WHERE id = ?1 AND kind = ?2 AND source_id = ?3", params![list_id, kind, source])
         .map_err(sql)?
@@ -810,7 +806,7 @@ pub fn list_gone(conn: &Connection, list_id: i64, account: &str) -> Result<(), S
 
 /// [`list_gone`]; returns whether the list stayed on the account, switched off.
 pub fn list_gone_kept(conn: &Connection, list_id: i64, account: &str) -> Result<bool, String> {
-    let tx = conn.unchecked_transaction().map_err(sql)?;
+    let tx = write_tx(conn)?;
     let full = detach_list(&tx, list_id, account)? == Detach::Full;
     if full {
         keep_off(&tx, list_id)?;

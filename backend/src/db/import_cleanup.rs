@@ -322,7 +322,7 @@ pub enum Refused {
 /// the batch runs. `token` is the preview's the user confirmed: the very
 /// messages it showed as verified, not only as many.
 pub fn start(conn: &Connection, account_id: i64, folders: &[String], token: &str, now: i64) -> Result<Result<u32, Refused>, String> {
-    let tx = conn.unchecked_transaction().map_err(err("source cleanup"))?;
+    let tx = crate::db::write_tx(conn).map_err(err("source cleanup"))?;
     if get(&tx, account_id)?.is_some_and(|b| b.state == state::RUNNING) {
         return Ok(Err(Refused::Busy));
     }
@@ -448,7 +448,7 @@ pub fn id_shared(conn: &Connection, account_id: i64, ledger_id: i64, message_id:
 /// batch was stopped while its chunk was being moved); a skip only while it
 /// is queued.
 pub fn record(conn: &Connection, account_id: i64, results: &[(i64, &str)], now: i64) -> Result<(), String> {
-    let tx = conn.unchecked_transaction().map_err(err("source cleanup"))?;
+    let tx = crate::db::write_tx(conn).map_err(err("source cleanup"))?;
     let (mut moved, mut gone, mut skipped) = (0u32, 0u32, 0u32);
     {
         let mut q = tx
@@ -575,6 +575,20 @@ mod tests {
         let p = preview(&conn, a).unwrap();
         assert_eq!((p.removed, p.verified), (1, 2), "the skipped one can be chosen again");
         assert_eq!(get(&conn, a).unwrap().unwrap().finished_at, Some(9));
+    }
+
+    #[test]
+    fn a_batch_started_while_another_connection_writes() {
+        // start reads the ledger, then queues: on its own connection while
+        // another writes, it waits instead of "database is locked".
+        let p = crate::db::write_tx_tests::pair();
+        let a = account(&p.a);
+        row(&p.a, a, 1, Some("<a@example.com>"), "import", "INBOX");
+        copy(&p.a, "INBOX", 1, "<a@example.com>", 1000);
+        let tok = preview(&p.a, a).unwrap().token;
+        let (r, b) = crate::db::write_tx_tests::while_writing(&p.a, p.b, move |b| start(b, a, &["INBOX".into()], &tok, 1));
+        assert_eq!(r.unwrap(), Ok(1));
+        assert_eq!(get(&b, a).unwrap().unwrap().state, state::RUNNING);
     }
 
     #[test]

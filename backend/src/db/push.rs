@@ -91,7 +91,7 @@ pub fn list_native(conn: &Connection) -> Result<Vec<NativeDeviceRow>, String> {
 /// longest ago are dropped. Returns how many were dropped for the cap.
 pub fn upsert_native(conn: &Connection, d: &NativeDeviceRow, now: i64) -> Result<usize, String> {
     let err = |e: rusqlite::Error| format!("Failed to save app push device: {e}");
-    let tx = conn.unchecked_transaction().map_err(err)?;
+    let tx = crate::db::write_tx(conn).map_err(err)?;
     tx.execute("DELETE FROM native_push_devices WHERE push_ref = ?1 AND device_id <> ?2", params![d.push_ref, d.device_id])
         .map_err(err)?;
     tx.execute(
