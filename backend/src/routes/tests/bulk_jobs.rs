@@ -16,6 +16,7 @@ struct Env {
     headers: Vec<(&'static str, String)>,
     cipher: crate::folder_cipher::FolderCipher,
     mock: Arc<MockImapClient>,
+    user_hash: String,
 }
 
 impl Env {
@@ -59,7 +60,7 @@ impl Env {
         let imap_client: Arc<dyn ImapClient> = mock.clone();
         let app = create_router(AppServices { config, store, imap_client, search_engine: test_search_engine(&dd), db_pool_manager: test_db_pool_manager(&dd), ..test_services("/tmp") });
         let cipher = crate::folder_cipher::FolderCipher::from_session_token(&token);
-        Env { _static: static_dir, _data: data_dir, app, headers: auth_headers(&browser_id, &account_id, &token), cipher, mock }
+        Env { _static: static_dir, _data: data_dir, app, headers: auth_headers(&browser_id, &account_id, &token), cipher, mock, user_hash }
     }
 
     fn id(&self, folder: &str) -> String {
@@ -86,8 +87,11 @@ impl Env {
     async fn ended(&self, id: &str) -> serde_json::Value {
         for _ in 0..100 {
             let (_, body) = self.send("GET", "/api/tag-jobs", None).await;
+            // The job notes its end before it leaves the running slot, so a
+            // job started right after could still find the user busy.
             if let Some(job) = body["jobs"].as_array().and_then(|j| j.iter().find(|j| j["id"] == id))
                 && job["state"] != "running"
+                && crate::tag_jobs::running(&self.user_hash).is_none()
             {
                 return job.clone();
             }
