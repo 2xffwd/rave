@@ -54,6 +54,10 @@ pub struct FilterRule {
     /// unchanged otherwise, and never evaluated locally.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub raw: Option<String>,
+    /// Made by an AI agent (MCP `filters.write`): agents may change or delete
+    /// only these. In server-side Sieve mode the mark is a `# rave:agent`
+    /// comment before the rule.
+    pub agent: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -107,7 +111,7 @@ fn default_match_mode() -> String {
 
 const SELECT_COLS: &str =
     "id, name, enabled, priority, conditions, action_type, action_value,
-     created_at, updated_at, match_mode, stop_processing, actions";
+     created_at, updated_at, match_mode, stop_processing, actions, agent";
 
 fn parse_rule(row: &rusqlite::Row<'_>) -> rusqlite::Result<FilterRule> {
     let enabled_int: i32 = row.get(2)?;
@@ -117,6 +121,7 @@ fn parse_rule(row: &rusqlite::Row<'_>) -> rusqlite::Result<FilterRule> {
     let match_mode: String = row.get(9)?;
     let stop_processing_int: i32 = row.get(10)?;
     let actions_json: String = row.get(11)?;
+    let agent: i32 = row.get(12)?;
 
     let conditions: Vec<FilterCondition> =
         serde_json::from_str(&conditions_json).unwrap_or_default();
@@ -140,6 +145,7 @@ fn parse_rule(row: &rusqlite::Row<'_>) -> rusqlite::Result<FilterRule> {
         created_at: row.get(7)?,
         updated_at: row.get(8)?,
         raw: None,
+        agent: agent != 0,
     })
 }
 
@@ -162,7 +168,13 @@ pub fn list_filters(conn: &Connection) -> Result<Vec<FilterRule>, String> {
     Ok(rules)
 }
 
+#[cfg(test)]
 pub fn create_filter(conn: &Connection, data: &CreateFilterRule) -> Result<FilterRule, String> {
+    create_filter_by(conn, data, false)
+}
+
+/// Create a rule, marked as an agent's when `agent` (see [`FilterRule::agent`]).
+pub fn create_filter_by(conn: &Connection, data: &CreateFilterRule, agent: bool) -> Result<FilterRule, String> {
     validate_actions(&data.actions)?;
     let id = Uuid::new_v4().to_string();
     let conditions_json =
@@ -175,8 +187,8 @@ pub fn create_filter(conn: &Connection, data: &CreateFilterRule) -> Result<Filte
         "INSERT INTO filter_rules
              (id, name, enabled, priority, conditions,
               action_type, action_value,
-              match_mode, stop_processing, actions)
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
+              match_mode, stop_processing, actions, agent)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
         params![
             id,
             data.name,
@@ -188,6 +200,7 @@ pub fn create_filter(conn: &Connection, data: &CreateFilterRule) -> Result<Filte
             data.match_mode,
             data.stop_processing as i32,
             actions_json,
+            agent as i32,
         ],
     )
     .map_err(|e| format!("Failed to insert filter: {e}"))?;
