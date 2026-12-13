@@ -722,7 +722,17 @@
       "mailBackupStale": "Pas à jour",
       "mailBackupError": "Échec",
       "mailBackupWaiting": "Pas encore",
-      "mailBackupOff": "Désactivée"
+      "mailBackupOff": "Désactivée",
+      "signIn": "Se connecter avec Google / Microsoft",
+      "signInOffered": "Proposé",
+      "signInOff": "Non configuré",
+      "signInIncomplete": "Non proposé",
+      "signInOfferedDetail": "Proposé pour connecter des comptes et des agendas.",
+      "signInOffDetail": "Non configuré sur ce serveur : aucune de {names} n'est définie.",
+      "signInIncompleteDetail": "À moitié configuré, donc non proposé : {problems}.",
+      "signInMissing": "manque {names}",
+      "signInNotHttps": "{name} n'est pas en https (http seulement vers localhost)",
+      "signInNoHost": "{name} n'a pas d'hôte (RAVE_DOMAIN est-il vide ?)"
     },
     "sessions": {
       "title": "Sessions",

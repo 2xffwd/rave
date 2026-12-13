@@ -722,7 +722,17 @@
       "mailBackupStale": "Utdatert",
       "mailBackupError": "Mislyktes",
       "mailBackupWaiting": "Ikke ennå",
-      "mailBackupOff": "Av"
+      "mailBackupOff": "Av",
+      "signIn": "Logg på med Google / Microsoft",
+      "signInOffered": "Tilbys",
+      "signInOff": "Ikke satt opp",
+      "signInIncomplete": "Tilbys ikke",
+      "signInOfferedDetail": "Tilbys når kontoer og kalendere kobles til.",
+      "signInOffDetail": "Ikke satt opp på denne serveren: ingen av {names} er satt.",
+      "signInIncompleteDetail": "Halvveis satt opp, så den tilbys ikke: {problems}.",
+      "signInMissing": "{names} mangler",
+      "signInNotHttps": "{name} er ikke https (http bare til localhost)",
+      "signInNoHost": "{name} mangler vert (er RAVE_DOMAIN tom?)"
     },
     "sessions": {
       "title": "Økter",

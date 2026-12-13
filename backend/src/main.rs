@@ -318,6 +318,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     body_cache::init(&config);
     body_cache::spawn_maintenance(Arc::clone(&db_pool_manager), config.data_dir.clone());
 
+    // Sign in with Google / Microsoft: say so when it is only half set up.
+    fetch::oauth::warn_incomplete(&config);
+
     // Google calendars, when an OAuth client is configured.
     if let Err(e) = calendar::google::init(&config) {
         tracing::warn!(error = %e, "Google calendars disabled");

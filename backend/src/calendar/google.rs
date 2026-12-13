@@ -70,8 +70,12 @@ pub struct GoogleCalendar {
 
 static GLOBAL: OnceLock<Arc<GoogleCalendar>> = OnceLock::new();
 
-/// Set up Google calendars when the OAuth client is configured.
+/// Set up Google calendars when the OAuth client is configured (all three
+/// variables, and a redirect URI Google takes: `fetch::oauth::sign_in_setup`).
 pub fn init(config: &crate::config::AppConfig) -> Result<(), String> {
+    if !crate::fetch::oauth::google_offered(config) {
+        return Ok(());
+    }
     let (Some(id), Some(secret), Some(redirect)) = (
         config.google_client_id.clone().filter(|s| !s.is_empty()),
         config.google_client_secret.clone().filter(|s| !s.is_empty()),

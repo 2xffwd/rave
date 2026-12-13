@@ -583,6 +583,15 @@ when the provider sends it back. Token renewals run one at a time per account. I
 then logs in with SASL XOAUTH2. Rave stores the refresh token encrypted and renews access tokens
 when they expire. Outlook.com and Hotmail accept nothing else.
 
+**Half set up?** A provider is offered only when all three of its variables are set and its
+redirect URI is https with a host (plain http only to `localhost` / `127.0.0.1`). When only some
+are, Rave logs one warning at start naming what is wrong, never the values, e.g. *Sign in with
+Google (other accounts' mail and Google calendars) is not offered: missing GOOGLE_REDIRECT_URI* or
+*... GOOGLE_REDIRECT_URI has no host (is RAVE_DOMAIN empty?)* (`https:///api/...`, an empty
+`RAVE_DOMAIN` in the stack). Administrators see the same under Settings → Status, *Sign in with
+Google / Microsoft*: *Offered*, *Not set up* (none of its variables set) or *Not offered* with the
+reason.
+
 **Google** reuses the calendar's OAuth client (see [google-calendar.md](google-calendar.md)) and
 its redirect URI, `https://<your host>/api/calendar/google/callback`. When an account is added with
 both mail and calendar, one sign-in asks for both scopes (`https://mail.google.com/` and

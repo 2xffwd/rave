@@ -722,7 +722,17 @@
       "mailBackupStale": "Out of date",
       "mailBackupError": "Failed",
       "mailBackupWaiting": "Not yet",
-      "mailBackupOff": "Off"
+      "mailBackupOff": "Off",
+      "signIn": "Sign in with Google / Microsoft",
+      "signInOffered": "Offered",
+      "signInOff": "Not set up",
+      "signInIncomplete": "Not offered",
+      "signInOfferedDetail": "Offered when connecting accounts and calendars.",
+      "signInOffDetail": "Not set up on this server: none of {names} is set.",
+      "signInIncompleteDetail": "Half set up, so not offered: {problems}.",
+      "signInMissing": "missing {names}",
+      "signInNotHttps": "{name} is not https (http only to localhost)",
+      "signInNoHost": "{name} has no host (is RAVE_DOMAIN empty?)"
     },
     "sessions": {
       "title": "Sessions",

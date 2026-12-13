@@ -722,7 +722,17 @@
       "mailBackupStale": "Устарело",
       "mailBackupError": "Не удалось",
       "mailBackupWaiting": "Пока нет",
-      "mailBackupOff": "Выкл."
+      "mailBackupOff": "Выкл.",
+      "signIn": "Вход через Google / Microsoft",
+      "signInOffered": "Доступен",
+      "signInOff": "Не настроен",
+      "signInIncomplete": "Недоступен",
+      "signInOfferedDetail": "Доступен при подключении аккаунтов и календарей.",
+      "signInOffDetail": "Не настроен на этом сервере: ни одна из {names} не задана.",
+      "signInIncompleteDetail": "Настроен не полностью, поэтому недоступен: {problems}.",
+      "signInMissing": "не хватает {names}",
+      "signInNotHttps": "{name} не https (http только для localhost)",
+      "signInNoHost": "в {name} нет хоста (RAVE_DOMAIN пуст?)"
     },
     "sessions": {
       "title": "Сеансы",

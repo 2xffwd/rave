@@ -722,7 +722,17 @@
       "mailBackupStale": "Vanhentunut",
       "mailBackupError": "Epäonnistui",
       "mailBackupWaiting": "Ei vielä",
-      "mailBackupOff": "Pois"
+      "mailBackupOff": "Pois",
+      "signIn": "Kirjautuminen: Google / Microsoft",
+      "signInOffered": "Tarjolla",
+      "signInOff": "Ei määritetty",
+      "signInIncomplete": "Ei tarjolla",
+      "signInOfferedDetail": "Tarjolla tilejä ja kalentereita yhdistettäessä.",
+      "signInOffDetail": "Ei määritetty tällä palvelimella: mitään muuttujista {names} ei ole asetettu.",
+      "signInIncompleteDetail": "Puoliksi määritetty, joten ei tarjolla: {problems}.",
+      "signInMissing": "puuttuu {names}",
+      "signInNotHttps": "{name} ei ole https (http vain localhostiin)",
+      "signInNoHost": "{name}: isäntä puuttuu (onko RAVE_DOMAIN tyhjä?)"
     },
     "sessions": {
       "title": "Istunnot",

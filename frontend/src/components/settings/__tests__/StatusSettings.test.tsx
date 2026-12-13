@@ -228,4 +228,46 @@ describe("StatusSettings", () => {
     expect(screen.getByText("Reconnecting")).toBeDefined();
     expect(screen.getByText(/connection refused/)).toBeDefined();
   });
+
+  it("shows administrators which sign-ins are offered, and why not", () => {
+    h.status = {
+      ...status(),
+      sign_in: [
+        { provider: "google", state: "incomplete", missing: ["GOOGLE_REDIRECT_URI"], redirect_var: "GOOGLE_REDIRECT_URI", redirect_problem: null },
+        { provider: "microsoft", state: "offered", missing: [], redirect_var: "MICROSOFT_REDIRECT_URI", redirect_problem: null },
+      ],
+    };
+    renderIt();
+    expect(screen.getByText("Sign in with Google / Microsoft")).toBeDefined();
+    expect(screen.getByText("Google")).toBeDefined();
+    expect(screen.getByText("Not offered")).toBeDefined();
+    expect(screen.getByText("Half set up, so not offered: missing GOOGLE_REDIRECT_URI.")).toBeDefined();
+    expect(screen.getByText("Microsoft")).toBeDefined();
+    expect(screen.getByText("Offered")).toBeDefined();
+    expect(screen.getByText("Offered when connecting accounts and calendars.")).toBeDefined();
+  });
+
+  it("names a redirect URI the provider would refuse, and a provider not set up", () => {
+    h.status = {
+      ...status(),
+      sign_in: [
+        { provider: "google", state: "incomplete", missing: ["GOOGLE_CLIENT_SECRET"], redirect_var: "GOOGLE_REDIRECT_URI", redirect_problem: "no_host" },
+        { provider: "microsoft", state: "off", missing: [], redirect_var: "MICROSOFT_REDIRECT_URI", redirect_problem: null },
+      ],
+    };
+    renderIt();
+    expect(
+      screen.getByText("Half set up, so not offered: missing GOOGLE_CLIENT_SECRET; GOOGLE_REDIRECT_URI has no host (is RAVE_DOMAIN empty?)."),
+    ).toBeDefined();
+    expect(screen.getByText("Not set up")).toBeDefined();
+    expect(
+      screen.getByText("Not set up on this server: none of MICROSOFT_CLIENT_ID, MICROSOFT_CLIENT_SECRET, MICROSOFT_REDIRECT_URI is set."),
+    ).toBeDefined();
+  });
+
+  it("has no sign-in section for others than administrators", () => {
+    h.status = { ...status(), sign_in: null };
+    renderIt();
+    expect(screen.queryByText("Sign in with Google / Microsoft")).toBeNull();
+  });
 });

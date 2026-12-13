@@ -13,6 +13,7 @@ import {
   type BodyCacheStatus,
   type MailBackupStatus,
   type ServerStatus,
+  type SignInSetup,
 } from "@/hooks/useStatus";
 import { clearLocalCache } from "@/lib/clearLocalCache";
 import { cn } from "@/lib/utils";
@@ -193,6 +194,44 @@ function MailBackupSection({ backup }: { backup: MailBackupStatus }) {
   );
 }
 
+const SIGN_IN_PROVIDER = { google: "Google", microsoft: "Microsoft" } as const;
+const SIGN_IN_VARS = {
+  google: ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REDIRECT_URI"],
+  microsoft: ["MICROSOFT_CLIENT_ID", "MICROSOFT_CLIENT_SECRET", "MICROSOFT_REDIRECT_URI"],
+} as const;
+
+/** Administrators: which Sign in with Google / Microsoft the server offers, and why not. */
+function SignInSection({ setups }: { setups: SignInSetup[] }) {
+  const t = useTranslations("settings.status");
+  const describe = (s: SignInSetup) => {
+    if (s.state === "offered") return t("signInOfferedDetail");
+    if (s.state === "off") return t("signInOffDetail", { names: SIGN_IN_VARS[s.provider].join(", ") });
+    const problems = [
+      s.missing.length > 0 ? t("signInMissing", { names: s.missing.join(", ") }) : "",
+      s.redirect_problem === "not_https"
+        ? t("signInNotHttps", { name: s.redirect_var })
+        : s.redirect_problem === "no_host"
+          ? t("signInNoHost", { name: s.redirect_var })
+          : "",
+    ].filter(Boolean);
+    return t("signInIncompleteDetail", { problems: problems.join("; ") });
+  };
+  const badge = {
+    offered: { text: t("signInOffered"), tone: "ok" },
+    off: { text: t("signInOff"), tone: "muted" },
+    incomplete: { text: t("signInIncomplete"), tone: "warn" },
+  } as const satisfies Record<SignInSetup["state"], { text: string; tone: Tone }>;
+  return (
+    <SettingsSection id="setting-sign-in-status" title={t("signIn")}>
+      {setups.map((s) => (
+        <SettingsRow key={s.provider} label={SIGN_IN_PROVIDER[s.provider]} description={describe(s)}>
+          <StatusBadge tone={badge[s.state].tone}>{badge[s.state].text}</StatusBadge>
+        </SettingsRow>
+      ))}
+    </SettingsSection>
+  );
+}
+
 /** Settings → Account → Status: sync, storage and version. */
 export function StatusSettings() {
   const { data: status, isLoading, isError } = useServerStatus();
@@ -310,6 +349,8 @@ export function StatusSettings() {
       )}
 
       {status?.mail_backup && <MailBackupSection backup={status.mail_backup} />}
+
+      {status?.sign_in && status.sign_in.length > 0 && <SignInSection setups={status.sign_in} />}
 
       <SettingsSection id="setting-storage" title={t("storage")}>
         <SettingsRow label={t("mailbox")} description={t("mailboxDescription")}>

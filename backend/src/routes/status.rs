@@ -1,5 +1,7 @@
 //! Settings → Account → Status: read-only state of the user's sync, push and
-//! storage on the server, and the Rave version.
+//! storage on the server, and the Rave version. Administrators also see
+//! which *Sign in with Google / Microsoft* the server offers, and why not
+//! (names of missing variables, never their values).
 //!
 //! - `GET /api/status`
 //! - `POST /api/search/rebuild`: rebuild the search index (from the cache,
@@ -35,6 +37,9 @@ pub struct StatusResponse {
     /// The server's copy of this login's mailbox from the server it is handed
     /// on to (`rave-admin mail-backup`); `None` when there is none for it.
     pub mail_backup: Option<MailBackupStatus>,
+    /// Sign in with Google / Microsoft as set up on the server; only for
+    /// administrators (`None` for everyone else).
+    pub sign_in: Option<Vec<crate::fetch::oauth::SignInSetup>>,
 }
 
 /// `DATA_DIR/mail-backup.json`, written by `rave-admin mail-backup` (as root)
@@ -296,6 +301,11 @@ pub async fn get_status(
         tokio::task::spawn_blocking(move || read_mail_backup(&dir, &login)).await.unwrap_or(None)
     };
 
+    // Administrators: named in RAVE_ADMINS (or the first-run administrator)
+    // and signed in to the configured mail server.
+    let admin = config.is_admin(&session.email) && config.is_configured_server(&session.imap_host, session.imap_port, session.imap_tls);
+    let sign_in = admin.then(|| crate::fetch::oauth::sign_in_setup(&config));
+
     let status = StatusResponse {
         version: env!("CARGO_PKG_VERSION"),
         sync: SyncStatus {
@@ -336,6 +346,7 @@ pub async fn get_status(
         other_accounts,
         search,
         mail_backup,
+        sign_in,
     };
     Ok(Json(status).into_response())
 }

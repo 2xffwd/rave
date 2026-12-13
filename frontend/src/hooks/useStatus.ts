@@ -73,6 +73,21 @@ export interface ServerStatus {
    * handed on to (rave-admin mail-backup); null when there is none for it.
    */
   mail_backup?: MailBackupStatus | null;
+  /**
+   * Sign in with Google / Microsoft as set up on the server (backend
+   * fetch/oauth.rs sign_in_setup); only for administrators, else null.
+   */
+  sign_in?: SignInSetup[] | null;
+}
+
+export interface SignInSetup {
+  provider: "google" | "microsoft";
+  /** off: none of its variables set; incomplete: some missing or a bad redirect URI. */
+  state: "offered" | "off" | "incomplete";
+  /** Names of the variables not set (only when some others are). */
+  missing: string[];
+  redirect_var: string;
+  redirect_problem: "not_https" | "no_host" | null;
 }
 
 export interface MailBackupStatus {
