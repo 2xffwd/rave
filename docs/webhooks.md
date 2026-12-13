@@ -1,7 +1,7 @@
 # Webhooks
 
 A webhook lets Rave tell a service of yours (Home Assistant, n8n, Node-RED, your own script, an
-agent runner) that something happened: new mail in your inbox, a new chat message, or a task added,
+agent runner) that something happened: new mail in your inbox (or other folders you choose), a new chat message, or a task added,
 changed, done or deleted. Rave sends an HTTP `POST` with a small JSON body to an address you
 choose, signed with a secret only you and Rave know.
 
@@ -20,16 +20,19 @@ there are no server-wide hooks.
 1. Open **Settings → Webhooks** and click **New webhook**.
 2. Give it a name and the address to send to (`https://…`). Rave does not follow redirects, so
    give the final address.
-3. Tick the events (see [Events](#events)). For chat, choose which messages: those that would
-   notify you (your notification settings), direct messages and mentions, or all; and from which
-   chat account. For tasks, choose whether the task's notes go along (off by default).
+3. Tick the events (see [Events](#events)). For new mail, choose which folders: the inbox (the
+   default), all folders, or folders you pick ([Which folders](#which-folders)). For chat, choose
+   which messages: those that would notify you (your notification settings), direct messages and
+   mentions, or all; and from which chat account. For tasks, choose whether the task's notes go
+   along (off by default).
 4. Rave asks for your password (and second factor, if you have one), then shows the **secret**
    once. Copy it into the receiver. Rave keeps it encrypted and never shows it again; if it is
    lost, make a new one (**New secret**).
 5. Click **Test**: Rave sends a `webhook.test` event at once and shows the answer.
 
-Adding a hook, changing its address, adding events or chat accounts, widening the chat filter,
-sending task notes, turning a hook back on and making a new secret all ask for the password again. Renaming,
+Adding a hook, changing its address, adding events, mail folders or chat accounts, widening the
+chat filter, sending task notes, turning a hook back on and making a new secret all ask for the
+password again. Renaming,
 narrowing, turning off and deleting do not.
 
 **Deliveries** shows the last attempts (status, time taken, error) and recent events, with
@@ -39,7 +42,7 @@ narrowing, turning off and deleting do not.
 
 | Event | When |
 |-------|------|
-| `message.received` | New mail arrives in your inbox (including mail Rave fetched from another account into it). Mail that a Sieve filter files into another folder, and mail you move yourself, give no event. |
+| `message.received` | New mail arrives in your inbox (including mail Rave fetched from another account into it), or in another folder the hook covers ([Which folders](#which-folders)): mail a filter files there, or that Rave fetches into it. Mail you move yourself gives no event. |
 | `chat.message.received` | A new chat message from someone else (chat must be on). Filtered by the hook's chat setting: `notify` (what would notify you), `direct_or_mention` or `all`; and by account: `main` (this server's chat account and its bridges) and/or `external` (your own Matrix account). |
 | `task.created` | A task was added to one of your lists (Rave's own, CalDAV, Google Tasks) or to a shared board you are on, by you or by another member of the board. |
 | `task.updated` | A task changed: title, notes, due date, priority, column or place in it, assignees, labels, milestone, links to other cards, done or not, archived. `changes` says which. |
@@ -55,7 +58,43 @@ Rave loads your inbox, and when the server rebuilds it (a new UIDVALIDITY), Rave
 and sends nothing.
 
 When more than 100 new messages arrive at once (an import, a first sync), Rave sends no events for
-them and writes one line in the delivery log instead.
+them and writes one line in the delivery log instead (per folder).
+
+### Which folders
+
+Each hook chooses which folders `message.received` covers:
+
+| Choice | Covers |
+|--------|--------|
+| **Inbox only** (default; `"mail_folders": "inbox"`) | The inbox, as before. |
+| **All folders** (`"all"`) | The inbox and every other folder except **Sent**, **Drafts**, **Trash** and **Spam** (by the server's special-use flags, else by the usual names), Gmail's virtual folders (*All Mail*, *Starred*, *Important*), an *Outbox* or *Templates* folder, and Rave's *Snoozed* folder. |
+| **Folders I pick** (`"picked"`, the IMAP names in `mail_folder_list`) | Exactly those, the inbox only if picked. Sent, Drafts, Trash and Spam can be picked too. |
+
+In another folder than the inbox, an event means **new mail landed there**:
+
+- mail a filter files there: the server's Sieve filters, or one of Rave's own rules that moves it
+  out of the inbox (it then gives no inbox event, only this one);
+- mail Rave fetches from another account into that folder (its *Deliver to folder*, or Spam).
+
+No event for:
+
+- mail **you move** there: in Rave (the app, an agent through MCP, a bulk move, a snooze), or with
+  another mail program (Rave sees it leave its old folder, or finds it still in its old folder);
+- a copy of mail that is in another folder too (a Gmail label on inbox mail gives one event,
+  for whichever folder Rave sees it in first); Gmail's *All Mail* does not count as that other
+  folder;
+- mail that arrived (the server's arrival time) before the hook covered the folder: when it was
+  made, turned on, given `message.received`, or given more folders. A folder Rave loads for the
+  first time sends nothing either;
+- imported, muted or snoozed mail, as in the inbox.
+
+A hook that covers more than the inbox gets **one event per message** (by its Message-ID), whatever
+folder it shows up in and if it moves on later. `folder` in the body says where it was seen;
+read the message there with the MCP tools. A picked folder that is renamed or deleted stays in
+the list (no events) until you untick it.
+
+Other folders are checked when Rave syncs your mailbox: at once on servers with IMAP NOTIFY,
+otherwise within about 30 seconds.
 
 New mail is seen while Rave watches your inbox in the background, which it does while it keeps
 your mail login (see `BACKGROUND_WATCH` in [configuration](configuration.md)). A user with a mail
@@ -106,7 +145,8 @@ X-Rave-Signature: sha256=5c0f…
 }
 ```
 
-`folder` and `uid` are what the MCP tools `get_message`, `get_thread`, `add_tags` and the like
+`folder` is the folder the mail arrived in (`INBOX`, or another folder the hook covers, as its
+IMAP name). `folder` and `uid` are what the MCP tools `get_message`, `get_thread`, `add_tags` and the like
 take. `uid_validity` changes only if the mail server renumbers the folder; check it if you store
 UIDs. `subject` is cut at 300 characters. `account` is the address of the other account the mail
 was fetched from, or `null` for your own mailbox. `hook` is the hook's id.
