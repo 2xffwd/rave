@@ -136,6 +136,19 @@ describe("AgentsSettings", () => {
     expect(screen.getByText("Tick at least one permission.")).toBeDefined();
   });
 
+  it("offers changing filters, unticked, saying it only files and tags", () => {
+    render(<AgentsSettings />);
+    fireEvent.click(screen.getByRole("button", { name: /New agent token/ }));
+    const form = screen.getByTestId("mcp-token-form");
+    const box = within(form).getByRole("checkbox", { name: /Change filters/ });
+    expect(box.getAttribute("aria-checked")).toBe("false");
+    expect(within(form).getByText(/never forwarding, replies or deleting, and never your own filters/)).toBeDefined();
+    fireEvent.click(box);
+    fireEvent.change(screen.getByLabelText("Token name"), { target: { value: "Sorter" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Create" }));
+    expect(h.create.mock.calls[0][0].scopes).toEqual(["mail.read", "mail.draft", "calendar.read", "tasks.read", "contacts.read", "settings.read", "filters.write"]);
+  });
+
   it("offers the contact and settings permissions, explained, and lists them on tokens", () => {
     h.tokens = [{ id: "ee", name: "Address helper", scope: "contacts.read contacts.write settings.read", created_at: now - 60, last_used_at: null }];
     render(<AgentsSettings />);
@@ -157,7 +170,7 @@ describe("AgentsSettings", () => {
 
   it("has every permission's label and explanation in all eleven languages", () => {
     const all = import.meta.glob("@/messages/*.json", { eager: true, import: "default" }) as Record<string, { settings: { agents: { scopes: Record<string, string> } } }>;
-    const keys = ["contactsRead", "contactsWrite", "settingsRead", "mailRead", "tasksWrite", "calendarWrite", "chatRead", "chatSend"];
+    const keys = ["contactsRead", "contactsWrite", "settingsRead", "filtersWrite", "mailRead", "tasksWrite", "calendarWrite", "chatRead", "chatSend"];
     expect(Object.keys(all)).toHaveLength(11);
     for (const [file, m] of Object.entries(all)) {
       for (const k of keys) {

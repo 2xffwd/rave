@@ -142,6 +142,14 @@ describe("FiltersSettings", () => {
     expect(badges).toHaveLength(1);
   });
 
+  it("marks the filters an AI agent made", () => {
+    setup([ruleA, { ...ruleB, agent: true }]);
+    render(<FiltersSettings />);
+    const badges = screen.getAllByText("agent");
+    expect(badges).toHaveLength(1);
+    expect(badges[0].getAttribute("title")).toBe("Made by an AI agent: agents can change or delete it");
+  });
+
   it("renders enabled checkboxes reflecting rule state", () => {
     setup([ruleA, ruleB]);
     render(<FiltersSettings />);

@@ -39,6 +39,7 @@ export const MCP_SCOPES = [
   "contacts.read",
   "contacts.write",
   "settings.read",
+  "filters.write",
   "chat.read",
   "chat.send",
 ] as const;

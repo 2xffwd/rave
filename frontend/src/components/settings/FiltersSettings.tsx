@@ -726,6 +726,11 @@ export function FiltersSettings() {
                   {rule.stop_processing && (
                     <span className="shrink-0 rounded px-1 py-0.5 text-xs bg-muted text-muted-foreground">{t("stops")}</span>
                   )}
+                  {rule.agent && (
+                    <span className="shrink-0 rounded px-1 py-0.5 text-xs bg-muted text-muted-foreground" title={t("agentMadeHint")}>
+                      {t("agentMade")}
+                    </span>
+                  )}
                 </div>
                 <div className="text-xs text-muted-foreground truncate">{ruleDescription(rule, tagNames, t)}</div>
               </div>

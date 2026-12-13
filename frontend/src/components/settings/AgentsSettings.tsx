@@ -33,7 +33,7 @@ import { confirmDialog } from "@/components/shared/ConfirmDialog";
 /**
  * Ticked when the form opens: reading mail, contacts and settings, drafting,
  * and reading the calendar and tasks. Never sending, nor changing the
- * calendar, tasks or contacts, nor chat (personal: family and work chats).
+ * calendar, tasks, contacts or filters, nor chat (personal: family and work chats).
  */
 export const DEFAULT_SCOPES: McpScope[] = ["mail.read", "mail.draft", "calendar.read", "tasks.read", "contacts.read", "settings.read"];
 
@@ -49,6 +49,7 @@ type ScopeKey =
   | "contactsRead"
   | "contactsWrite"
   | "settingsRead"
+  | "filtersWrite"
   | "chatRead"
   | "chatSend";
 
@@ -65,6 +66,7 @@ const SCOPE_KEYS: Record<McpScope, ScopeKey> = {
   "contacts.read": "contactsRead",
   "contacts.write": "contactsWrite",
   "settings.read": "settingsRead",
+  "filters.write": "filtersWrite",
   "chat.read": "chatRead",
   "chat.send": "chatSend",
 };
