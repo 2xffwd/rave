@@ -97,7 +97,10 @@ then `sudo /var/packages/ContainerManager/target/usr/bin/docker compose up -d`.
 You can also type a value into the YAML (the project's *YAML Configurations*) in place of its
 `${...}`, as before: a value written there wins over `.env`. Keep each setting in one place.
 Settings that are not in `compose.yaml` do not reach Rave from `.env`: for another of Rave's
-[settings](configuration.md), add a line like the others under `environment:`. The file sets
+[settings](configuration.md), add a line like the others under `environment:`, or add
+`env_file: .env` under the `rave` service so every variable in `.env` is passed on (the `.env`
+must then exist, even empty, or the project won't start; see
+[the AIO README](../deploy/aio/README.md#with-a-compose-file)). The file sets
 these defaults:
 
 | Variable | |

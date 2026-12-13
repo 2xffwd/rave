@@ -62,6 +62,19 @@ set there (`GOOGLE_CLIENT_ID` and the rest) reach Rave through that file. Variab
 *secret* in Dockhand are not written to it: leave the sign-in secrets unmarked there, or put
 them in `.env` yourself.
 
+**Every variable in `.env`, not only the listed ones:** add this under the `rave` service:
+
+```yaml
+    env_file: .env
+```
+
+Then each variable in `.env` reaches Rave, including settings the file does not list. The file
+must exist then, even empty (`touch .env`): without it the project does not start ("Failed to
+load .env"). Values under `environment:` still win over `.env`, so with the `${VAR:-default}`
+lines kept, a setting set in both places takes the `.env` value either way. A good fit for
+Dockhand, which always writes `.env`; on Synology, remember the file when you replace
+`compose.yaml` on an update.
+
 ### Attachment search
 
 The `full` image reads the text inside PDF and Office attachments with its own Tika
