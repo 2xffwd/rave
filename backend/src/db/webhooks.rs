@@ -125,7 +125,7 @@ pub fn set_mail_baseline(conn: &Connection, hook_id: &str, baseline: (u32, u32))
     Ok(())
 }
 
-/// When a hook began to cover folders beyond the inbox (V140; Unix seconds,
+/// When a hook began to cover folders beyond the inbox (V139; Unix seconds,
 /// 0: not known): mail that arrived there before gives no event.
 pub fn mail_since(conn: &Connection, hook_id: &str) -> Result<i64, String> {
     conn.query_row("SELECT mail_since FROM webhooks WHERE id = ?1", params![hook_id], |r| r.get::<_, i64>(0))

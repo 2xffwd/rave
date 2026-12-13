@@ -16,7 +16,7 @@
 //!   copy of a message cached in another folder (Gmail's virtual *All Mail*,
 //!   *Starred* and *Important* do not count);
 //! - not imported, not muted, not back from snooze (as in the inbox);
-//! - arrived (INTERNALDATE) at or after the hook's `mail_since` (V140): when
+//! - arrived (INTERNALDATE) at or after the hook's `mail_since` (V139): when
 //!   it was made, turned on, given `message.received` or more folders.
 //!
 //! A hook beyond the inbox gets one event per Message-ID ([`dedupe_key`]):
@@ -244,7 +244,7 @@ impl Webhooks {
                 }
                 let since = db::webhooks::mail_since(c, &h.id)?;
                 if since == 0 {
-                    // Not known (a hook from before V140 given folders some
+                    // Not known (a hook from before V139 given folders some
                     // other way): from now on.
                     db::webhooks::set_mail_since(c, &h.id, at)?;
                     continue;
