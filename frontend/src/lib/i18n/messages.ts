@@ -21,6 +21,7 @@ const LOADERS: Record<Exclude<Locale, "en">, () => Promise<{ default: unknown }>
   nb: () => import("@/messages/nb.json"),
   nl: () => import("@/messages/nl.json"),
   pt: () => import("@/messages/pt.json"),
+  ru: () => import("@/messages/ru.json"),
 };
 
 type Tree = { [key: string]: string | Tree };

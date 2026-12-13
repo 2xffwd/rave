@@ -9,7 +9,7 @@
  * docs/translating.md.
  */
 
-export const LOCALES = ["en", "sv", "da", "de", "es", "fi", "fr", "it", "nb", "nl", "pt"] as const;
+export const LOCALES = ["en", "sv", "da", "de", "es", "fi", "fr", "it", "nb", "nl", "pt", "ru"] as const;
 export type Locale = (typeof LOCALES)[number];
 export type LanguagePref = "auto" | Locale;
 
@@ -38,6 +38,7 @@ export const LANGUAGES: Record<Locale, LanguageInfo> = {
   nb: { name: "Norsk (bokmål)", formatTag: "nb-NO", isoTag: "nb-SE" },
   nl: { name: "Nederlands", formatTag: "nl-NL", isoTag: "nl-SE" },
   pt: { name: "Português (Brasil)", formatTag: "pt-BR", isoTag: "pt-SE" },
+  ru: { name: "Русский", formatTag: "ru-RU", isoTag: "ru-SE" },
 };
 
 /** Browser language codes that mean one of LOCALES (Norwegian "no"/"nn" → Bokmål). */

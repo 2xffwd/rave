@@ -190,10 +190,10 @@ describe("AgentsSettings", () => {
     expect(h.create.mock.calls[0][0].scopes).toEqual(["mail.read", "mail.draft", "calendar.read", "tasks.read", "contacts.read", "contacts.write", "settings.read"]);
   });
 
-  it("has every permission's label and explanation in all eleven languages", () => {
+  it("has every permission's label and explanation in all twelve languages", () => {
     const all = import.meta.glob("@/messages/*.json", { eager: true, import: "default" }) as Record<string, { settings: { agents: { scopes: Record<string, string> } } }>;
     const keys = ["contactsRead", "contactsWrite", "settingsRead", "filtersWrite", "mailRead", "tasksWrite", "calendarWrite", "chatRead", "chatSend"];
-    expect(Object.keys(all)).toHaveLength(11);
+    expect(Object.keys(all)).toHaveLength(12);
     for (const [file, m] of Object.entries(all)) {
       for (const k of keys) {
         expect(m.settings.agents.scopes[k], `${file} ${k}`).toBeTruthy();
@@ -300,7 +300,7 @@ describe("AgentsSettings", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("has the editing texts in all eleven languages", () => {
+  it("has the editing texts in all twelve languages", () => {
     const all = import.meta.glob("@/messages/*.json", { eager: true, import: "default" }) as Record<string, { settings: { agents: Record<string, unknown> } }>;
     for (const [file, m] of Object.entries(all)) {
       for (const k of ["edit", "editNamed", "updated", "updateFailed", "widenNote", "reauthTitle", "reauthDescription"]) {
