@@ -5,6 +5,7 @@ import { RoomView } from "../RoomView";
 import { json, stubChatServer } from "@/test/chatServer";
 import { fakeViewport, resetViewport } from "@/test/viewport";
 import { refreshLayout } from "@/lib/layout";
+import { clearChatDrafts } from "@/lib/chatDrafts";
 import type { ChatMessage, ChatRoom } from "@/types/chat";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -56,17 +57,18 @@ function setup(messages: ChatMessage[], room: ChatRoom = ROOM, extra: Parameters
     ...extra,
   });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
+  const { unmount } = render(
     <QueryClientProvider client={client}>
       <RoomView room={room} />
     </QueryClientProvider>,
   );
-  return { fetchMock, sent, client };
+  return { fetchMock, sent, client, unmount };
 }
 
 const box = () => screen.getByLabelText("Write a message") as HTMLTextAreaElement;
 
 afterEach(() => {
+  clearChatDrafts();
   localStorage.removeItem("rave.chat.formatBar");
   vi.unstubAllGlobals();
   resetViewport();
@@ -74,6 +76,23 @@ afterEach(() => {
 });
 
 describe("chat composer", () => {
+  it("keeps what was being written when the room is left and opened again, until it is sent", async () => {
+    const first = setup([msg(1)]);
+    await screen.findByText("message 1");
+    fireEvent.change(box(), { target: { value: "half a thought" } });
+    first.unmount();
+    const second = setup([msg(1)]);
+    await screen.findByText("message 1");
+    expect(box().value).toBe("half a thought");
+    fireEvent.click(screen.getByTestId("chat-send"));
+    await waitFor(() => expect(second.sent).toHaveLength(1));
+    expect(box().value).toBe("");
+    second.unmount();
+    setup([msg(1)]);
+    await screen.findByText("message 1");
+    expect(box().value).toBe("");
+  });
+
   it("shows the add and voice buttons locked in the public demo, which refuses uploads", async () => {
     const { fetchMock } = setup([msg(1)], ROOM, { "GET /health": () => json(200, { status: "ok", capabilities: ["demo"] }) });
     await screen.findByText("message 1");

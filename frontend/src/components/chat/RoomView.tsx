@@ -8,6 +8,7 @@ import { ChatMediaView, LinkPreviewCard } from "./ChatMedia";
 import { DeletedLabel, DisappearingMark, ForwardedLabel, SpecialContent, SystemLine } from "./ChatSpecial";
 import { isSpecial, sameRun } from "@/lib/chatSpecial";
 import { withoutUnfurlFallback } from "@/lib/chatMedia";
+import { chatDraftKey } from "@/lib/chatDrafts";
 import { dropHandlers, useChatFiles, type PendingFile } from "./ChatFiles";
 import { TypingLine } from "@/components/chat/TypingIndicator";
 import { Composer, type ComposerHandle, type ComposerSend } from "./Composer";
@@ -659,6 +660,7 @@ function ThreadPanel({
           room={room}
           placeholder={t("threadPlaceholder")}
           testId="chat-thread-composer"
+          draftKey={chatDraftKey(room.id, root.event_id)}
           autoFocus={!mobile}
           thread={{ alsoInRoom, setAlsoInRoom }}
           staged={staged}
@@ -1078,6 +1080,7 @@ export function RoomView({ room, onBack }: { room: ChatRoom; onBack?: () => void
           replyTo={replyTo}
           onCancelReply={() => setReplyTo(null)}
           initialText={shareText}
+          draftKey={chatDraftKey(room.id)}
           onEditLast={() => {
             const last = lastEditable(messages, room.features);
             if (last) actions.startEdit(last.event_id);

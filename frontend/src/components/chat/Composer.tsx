@@ -46,6 +46,7 @@ import {
 } from "@/lib/chatFormat";
 import { foldName, mentionMatches, roomTitle } from "@/lib/chat";
 import { mentionTokens } from "@/lib/autoMention";
+import { chatDraft, setChatDraft } from "@/lib/chatDrafts";
 import { formatFileSize } from "@/lib/i18n/format";
 import { useTranslations } from "@/lib/i18n";
 import { useTypingNotice } from "@/hooks/useChatTyping";
@@ -428,6 +429,7 @@ export function Composer({
   thread,
   initialText,
   initialMentions,
+  draftKey,
   autoFocus,
   edit: editMode,
   onEditLast,
@@ -449,6 +451,8 @@ export function Composer({
   initialText?: string | null;
   /** The people the initial text mentions (an edited message's). */
   initialMentions?: Mention[];
+  /** Keeps what is being written under this key (lib/chatDrafts), so it is back after switching away. */
+  draftKey?: string;
   autoFocus?: boolean;
   /** Editing a message in its place: Cancel and Save instead of files and send; Esc cancels. */
   edit?: { onCancel: () => void } | null;
@@ -464,8 +468,13 @@ export function Composer({
   const labelOf = useShownLabel();
   const mobile = useIsMobile();
   const allowed = useMemo(() => allowedFormats(room.features), [room.features]);
-  const [text, setText] = useState(initialText ?? "");
-  const [mentions, setMentions] = useState<Mention[]>(initialMentions ?? []);
+  const [text, setText] = useState(() => initialText ?? (draftKey ? chatDraft(draftKey)?.text : undefined) ?? "");
+  const [mentions, setMentions] = useState<Mention[]>(
+    () => initialMentions ?? (draftKey && !initialText ? chatDraft(draftKey)?.mentions : undefined) ?? [],
+  );
+  useEffect(() => {
+    if (draftKey) setChatDraft(draftKey, { text, mentions });
+  }, [draftKey, text, mentions]);
   // "Typing…" for the others in the room (not while editing a message).
   const typingNotice = useTypingNotice(room.id, text, !editMode);
   const [focused, setFocused] = useState(false);
