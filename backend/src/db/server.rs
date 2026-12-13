@@ -12,7 +12,7 @@ use serde::Serialize;
 mod embedded {
     use refinery::embed_migrations;
     // Read at compile time; this file is edited when one is added so the
-    // build picks it up (latest: V139).
+    // build picks it up (latest: V013).
     embed_migrations!("migrations_server");
 }
 

@@ -1,7 +1,7 @@
 -- OAuth 2.1 for the MCP endpoint (crate::mcp::oauth): clients that registered
 -- themselves (RFC 7591), authorization codes, and access and refresh tokens.
--- Numbered V139 to stay clear of the user database's migrations made in
--- parallel; refinery allows gaps.
+-- The server database has its own numbering (V001..), apart from the user
+-- databases' migrations.
 --
 -- A user's approval of a client is a row of app_tokens (a "connection"): it
 -- carries the user, the name and the scopes, shows in Settings → AI agents

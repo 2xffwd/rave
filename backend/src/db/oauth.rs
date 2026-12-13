@@ -1,4 +1,4 @@
-//! OAuth for the MCP endpoint in the server database (V139; see
+//! OAuth for the MCP endpoint in the server database (V013; see
 //! `crate::mcp::oauth`): registered clients, authorization codes, and access
 //! and refresh tokens. Codes and tokens are kept only as SHA-256 hashes.
 //!
