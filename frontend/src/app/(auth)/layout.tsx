@@ -6,6 +6,7 @@ import { fetchAccounts } from "@/lib/api";
 import { loginUrlKeepingView } from "@/lib/urlState";
 import { stashMailtoFromLocation } from "@/lib/mailto";
 import { stashShareFromLocation } from "@/lib/shareTarget";
+import { stashAuthorizeFromLocation } from "@/lib/oauthAuthorize";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { ComposeDialog } from "@/components/shared/LazyPanels";
 import { ForcedPasswordChange } from "@/components/shared/ForcedPasswordChange";
@@ -38,11 +39,13 @@ export default function AuthLayout({
     if (rememberedAccount) setAuthenticated(true); // eslint-disable-line react-hooks/set-state-in-effect -- localStorage is only readable after hydration
   }, [rememberedAccount]);
 
-  // A mailto: link or a share this page was opened with is kept before any
-  // redirect to the login page (the mail page opens it once signed in).
+  // A mailto: link, a share or an app's OAuth request this page was opened
+  // with is kept before any redirect to the login page (the mail page opens
+  // it once signed in).
   useEffect(() => {
     stashMailtoFromLocation();
     stashShareFromLocation();
+    stashAuthorizeFromLocation();
   }, []);
 
   useEffect(() => {

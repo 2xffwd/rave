@@ -11,6 +11,7 @@ const h = vi.hoisted(() => ({
   tokens: [] as unknown[],
   audit: [] as unknown[],
   demo: false,
+  oauth: false,
   chat: false,
   enabled: [] as boolean[],
 }));
@@ -30,7 +31,7 @@ vi.mock("@/hooks/useAppTokens", async (importOriginal) => {
   };
 });
 
-vi.mock("@/hooks/usePgp", () => ({ useServerCapability: (cap: string) => cap === "demo" && h.demo }));
+vi.mock("@/hooks/usePgp", () => ({ useServerCapability: (cap: string) => (cap === "demo" && h.demo) || (cap === "mcp_oauth" && h.oauth) }));
 vi.mock("@/hooks/useMfa", () => ({ useMfaStatus: () => ({ data: { totp_enabled: false, passkey_count: 0, second_factor_count: 0 } }) }));
 vi.mock("@/hooks/useChat", () => ({ useChatAvailable: () => h.chat }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -45,6 +46,7 @@ describe("AgentsSettings", () => {
     h.revoke.mockReset();
     h.update.mockReset();
     h.demo = false;
+    h.oauth = false;
     h.chat = false;
     h.enabled = [];
     h.tokens = [
@@ -74,6 +76,26 @@ describe("AgentsSettings", () => {
     expect(screen.queryByText("Badge script")).toBeNull();
     expect(screen.getByTestId("mcp-endpoint").textContent).toBe(mcpEndpoint());
     expect(mcpEndpoint("https://mail.example.com")).toBe("https://mail.example.com/api/mcp");
+  });
+
+  it("marks OAuth connections and says how to add Rave as a connector", async () => {
+    h.oauth = true;
+    h.tokens = [{ id: "cc", name: "Claude", scope: "mail.read", created_at: now - 60, last_used_at: null, oauth: true }, ...h.tokens];
+    render(<AgentsSettings />);
+    const rows = screen.getAllByTestId("mcp-token-row");
+    expect(within(rows[0]).getByTestId("mcp-token-oauth").textContent).toBe("Connected app");
+    expect(within(rows[1]).queryByTestId("mcp-token-oauth")).toBeNull();
+    const connector = screen.getByTestId("mcp-connector");
+    expect(connector.textContent).toContain(mcpEndpoint());
+    expect(connector.textContent).toMatch(/Add custom connector/);
+    fireEvent.click(within(rows[0]).getByRole("button", { name: "Revoke Claude" }));
+    expect(await answerConfirm("Revoke")).toMatch(/Disconnect “Claude”/);
+    expect(h.revoke).toHaveBeenCalledWith("cc", expect.anything());
+  });
+
+  it("shows no connector hint where OAuth is off", () => {
+    render(<AgentsSettings />);
+    expect(screen.queryByTestId("mcp-connector")).toBeNull();
   });
 
   it("creates a token with the default scopes ticked and send unticked, warning when send is ticked", () => {

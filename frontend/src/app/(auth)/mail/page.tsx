@@ -5,6 +5,7 @@ import { useMailtoLaunch } from "@/hooks/useMailtoLaunch";
 import { useShareLaunch } from "@/hooks/useShareLaunch";
 import { useWebcalLaunch } from "@/hooks/useWebcalLaunch";
 import { SubscriptionDialog } from "@/components/calendar/SubscriptionDialog";
+import { OAuthConsentDialog } from "@/components/shared/OAuthConsentDialog";
 import { MakeTaskDialog } from "@/components/tasks/MakeTaskDialog";
 import dynamic from "next/dynamic";
 import { useChatShareStore } from "@/stores/useChatShareStore";
@@ -154,6 +155,7 @@ export default function MailPage() {
       <KeyboardShortcuts />
       <CommandPalette />
       <SubscriptionDialog />
+      <OAuthConsentDialog />
       <MakeTaskDialog />
       {shareChoice && <ShareToChat />}
     </WsContext.Provider>

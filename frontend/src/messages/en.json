@@ -1958,7 +1958,11 @@
       "auditOk": "OK",
       "auditError": "Error",
       "auditLimited": "Rate limited",
-      "auditCount": "{count, plural, one {# result} other {# results}}"
+      "auditCount": "{count, plural, one {# result} other {# results}}",
+      "connectedApp": "Connected app",
+      "confirmDisconnect": "Disconnect “{name}”? The app loses access at once; connect it again from the app to get it back.",
+      "connectorTitle": "claude.ai and other apps that sign in",
+      "connectorHint": "In claude.ai: Settings → Connectors → Add custom connector, paste this address and click Connect. You sign in to Rave and choose what the app may do; the connection then shows up under Agent tokens."
     },
     "webhooks": {
       "title": "Webhooks",
@@ -3142,7 +3146,8 @@
       "contactUndoLater": "A later merge or link of these contacts is still in place. Undo that first.",
       "chatLinkLinked": "This person is linked to a contact already.",
       "chatLinkChanged": "The person was linked to another contact since.",
-      "contactLinkNotLinkable": "Only contacts of different address books are linked as one person."
+      "contactLinkNotLinkable": "Only contacts of different address books are linked as one person.",
+      "oauthDisabled": "Connecting apps is turned off on this server."
     }
   },
   "compose": {
@@ -4889,5 +4894,21 @@
     "exportFolder": "Export folder (mbox)",
     "started": "{count, plural, one {Exporting # message as {file}} other {Exporting # messages as {file}}}",
     "failed": "Could not export: {error}"
+  },
+  "oauthConsent": {
+    "title": "Connect {client} to Rave?",
+    "intro": "{client} wants to work with your mail, calendar and other data in Rave as {account}, as an AI agent.",
+    "returnsTo": "After you answer, you go back to {host}.",
+    "onlyIfYou": "Only allow this if you just added Rave in this app yourself. Never allow an app you do not recognise.",
+    "reconnect": "This app is connected already; allowing replaces that connection.",
+    "scopesLabel": "What the app may do",
+    "manage": "You can change or revoke this at any time under Settings → AI agents.",
+    "allow": "Allow",
+    "deny": "Deny",
+    "loading": "Checking the request…",
+    "invalid": "This app cannot connect: {error}",
+    "failed": "Could not answer the app: {error}",
+    "close": "Close",
+    "invalidTitle": "App not connected"
   }
 }

@@ -1958,7 +1958,11 @@
       "auditOk": "OK",
       "auditError": "Erreur",
       "auditLimited": "Limité",
-      "auditCount": "{count, plural, one {# résultat} other {# résultats}}"
+      "auditCount": "{count, plural, one {# résultat} other {# résultats}}",
+      "connectedApp": "Application connectée",
+      "confirmDisconnect": "Déconnecter « {name} » ? L’application perd l’accès immédiatement ; reconnectez-la depuis l’application pour le retrouver.",
+      "connectorTitle": "claude.ai et autres applications qui se connectent",
+      "connectorHint": "Dans claude.ai : Paramètres → Connecteurs → Ajouter un connecteur personnalisé, collez cette adresse et cliquez sur Connecter. Vous vous connectez à Rave et choisissez ce que l’application peut faire ; la connexion apparaît ensuite sous Jetons d’agents."
     },
     "webhooks": {
       "title": "Webhooks",
@@ -3142,7 +3146,8 @@
       "contactUndoLater": "Une fusion ou une liaison ultérieure de ces contacts est toujours en place. Annulez-la d’abord.",
       "chatLinkLinked": "Cette personne est déjà liée à un contact.",
       "chatLinkChanged": "La personne a depuis été liée à un autre contact.",
-      "contactLinkNotLinkable": "Seuls les contacts de carnets d'adresses différents sont liés comme une seule personne."
+      "contactLinkNotLinkable": "Seuls les contacts de carnets d'adresses différents sont liés comme une seule personne.",
+      "oauthDisabled": "La connexion d’applications est désactivée sur ce serveur."
     }
   },
   "compose": {
@@ -4889,5 +4894,21 @@
     "exportFolder": "Exporter le dossier (mbox)",
     "started": "{count, plural, one {Export de # message dans {file}} other {Export de # messages dans {file}}}",
     "failed": "Impossible d’exporter : {error}"
+  },
+  "oauthConsent": {
+    "title": "Connecter {client} à Rave ?",
+    "intro": "{client} souhaite travailler avec vos e-mails, votre agenda et vos autres données dans Rave en tant que {account}, comme agent IA.",
+    "returnsTo": "Après votre réponse, vous revenez à {host}.",
+    "onlyIfYou": "N’autorisez ceci que si vous venez vous-même d’ajouter Rave dans cette application. N’autorisez jamais une application que vous ne reconnaissez pas.",
+    "reconnect": "Cette application est déjà connectée ; autoriser remplace cette connexion.",
+    "scopesLabel": "Ce que l’application peut faire",
+    "manage": "Vous pouvez modifier ou révoquer ceci à tout moment dans Paramètres → Agents IA.",
+    "allow": "Autoriser",
+    "deny": "Refuser",
+    "loading": "Vérification de la demande…",
+    "invalid": "Cette application ne peut pas se connecter : {error}",
+    "failed": "Impossible de répondre à l’application : {error}",
+    "close": "Fermer",
+    "invalidTitle": "Application non connectée"
   }
 }

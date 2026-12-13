@@ -15,6 +15,8 @@ export interface AppToken {
   last_used_at: number | null;
   /** An agent token unused for 90 days: it no longer works. */
   expired?: boolean;
+  /** A connection an app made by signing in with OAuth (claude.ai): no token to copy; revoking disconnects it. */
+  oauth?: boolean;
 }
 
 export interface CreatedAppToken extends AppToken {
@@ -43,6 +45,26 @@ export const MCP_SCOPES = [
   "chat.send",
 ] as const;
 export type McpScope = (typeof MCP_SCOPES)[number];
+
+/** Message keys of the scopes (settings.agents.scopes.*). */
+export const SCOPE_KEYS = {
+  "mail.read": "mailRead",
+  "mail.draft": "mailDraft",
+  "mail.organize": "mailOrganize",
+  "mail.send": "mailSend",
+  "calendar.read": "calendarRead",
+  "calendar.write": "calendarWrite",
+  "tasks.read": "tasksRead",
+  "tasks.write": "tasksWrite",
+  "contacts.read": "contactsRead",
+  "contacts.write": "contactsWrite",
+  "settings.read": "settingsRead",
+  "chat.read": "chatRead",
+  "chat.send": "chatSend",
+} as const satisfies Record<McpScope, string>;
+
+/** Scopes that send something in the user's name (marked in amber, with a warning). */
+export const SENDING: readonly McpScope[] = ["mail.send", "chat.send"];
 
 /** Whether a token is an AI agent's (MCP scopes) rather than a badge token. */
 export function isMcpToken(scope: string): boolean {

@@ -1958,7 +1958,11 @@
       "auditOk": "OK",
       "auditError": "Fout",
       "auditLimited": "Beperkt",
-      "auditCount": "{count, plural, one {# resultaat} other {# resultaten}}"
+      "auditCount": "{count, plural, one {# resultaat} other {# resultaten}}",
+      "connectedApp": "Gekoppelde app",
+      "confirmDisconnect": "“{name}” ontkoppelen? De app verliest meteen de toegang; koppel hem opnieuw vanuit de app om die terug te krijgen.",
+      "connectorTitle": "claude.ai en andere apps die inloggen",
+      "connectorHint": "In claude.ai: Instellingen → Connectors → Aangepaste connector toevoegen, plak dit adres en klik op Verbinden. Je logt in bij Rave en kiest wat de app mag; de koppeling verschijnt daarna onder Agenttokens."
     },
     "webhooks": {
       "title": "Webhooks",
@@ -3142,7 +3146,8 @@
       "contactUndoLater": "Een latere samenvoeging of koppeling van deze contacten is nog van kracht. Maak die eerst ongedaan.",
       "chatLinkLinked": "Deze persoon is al aan een contact gekoppeld.",
       "chatLinkChanged": "De persoon is sindsdien aan een ander contact gekoppeld.",
-      "contactLinkNotLinkable": "Alleen contacten uit verschillende adresboeken worden als één persoon gekoppeld."
+      "contactLinkNotLinkable": "Alleen contacten uit verschillende adresboeken worden als één persoon gekoppeld.",
+      "oauthDisabled": "Apps koppelen staat uit op deze server."
     }
   },
   "compose": {
@@ -4889,5 +4894,21 @@
     "exportFolder": "Map exporteren (mbox)",
     "started": "{count, plural, one {# bericht wordt geëxporteerd als {file}} other {# berichten worden geëxporteerd als {file}}}",
     "failed": "Exporteren mislukt: {error}"
+  },
+  "oauthConsent": {
+    "title": "{client} koppelen aan Rave?",
+    "intro": "{client} wil als AI-agent met je mail, agenda en andere gegevens in Rave werken als {account}.",
+    "returnsTo": "Na je antwoord ga je terug naar {host}.",
+    "onlyIfYou": "Sta dit alleen toe als je Rave net zelf in deze app hebt toegevoegd. Sta nooit een app toe die je niet herkent.",
+    "reconnect": "Deze app is al gekoppeld; als je toestaat, wordt die koppeling vervangen.",
+    "scopesLabel": "Wat de app mag",
+    "manage": "Je kunt dit altijd wijzigen of intrekken onder Instellingen → AI-agents.",
+    "allow": "Toestaan",
+    "deny": "Weigeren",
+    "loading": "Verzoek controleren…",
+    "invalid": "Deze app kan niet koppelen: {error}",
+    "failed": "Kon de app niet antwoorden: {error}",
+    "close": "Sluiten",
+    "invalidTitle": "App niet gekoppeld"
   }
 }

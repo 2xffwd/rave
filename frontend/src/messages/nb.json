@@ -1958,7 +1958,11 @@
       "auditOk": "OK",
       "auditError": "Feil",
       "auditLimited": "Begrenset",
-      "auditCount": "{count, plural, one {# treff} other {# treff}}"
+      "auditCount": "{count, plural, one {# treff} other {# treff}}",
+      "connectedApp": "Tilkoblet app",
+      "confirmDisconnect": "Koble fra «{name}»? Appen mister tilgangen med en gang; koble den til igjen fra appen for å få den tilbake.",
+      "connectorTitle": "claude.ai og andre apper som logger inn",
+      "connectorHint": "I claude.ai: Innstillinger → Koblinger → Legg til egendefinert kobling, lim inn denne adressen og klikk Koble til. Du logger inn i Rave og velger hva appen får gjøre; tilkoblingen vises deretter under Agenttokener."
     },
     "webhooks": {
       "title": "Webhooks",
@@ -3142,7 +3146,8 @@
       "contactUndoLater": "En senere sammenslåing eller kobling av disse kontaktene er fortsatt på plass. Angre den først.",
       "chatLinkLinked": "Personen er allerede lenket til en kontakt.",
       "chatLinkChanged": "Personen er siden lenket til en annen kontakt.",
-      "contactLinkNotLinkable": "Bare kontakter fra forskjellige adressebøker kobles sammen som én person."
+      "contactLinkNotLinkable": "Bare kontakter fra forskjellige adressebøker kobles sammen som én person.",
+      "oauthDisabled": "Tilkobling av apper er slått av på denne serveren."
     }
   },
   "compose": {
@@ -4889,5 +4894,21 @@
     "exportFolder": "Eksporter mappen (mbox)",
     "started": "{count, plural, one {Eksporterer # melding som {file}} other {Eksporterer # meldinger som {file}}}",
     "failed": "Kunne ikke eksportere: {error}"
+  },
+  "oauthConsent": {
+    "title": "Koble {client} til Rave?",
+    "intro": "{client} vil arbeide med e-posten, kalenderen og andre data i Rave som {account}, som en KI-agent.",
+    "returnsTo": "Når du har svart, kommer du tilbake til {host}.",
+    "onlyIfYou": "Tillat dette bare hvis du selv nettopp la til Rave i appen. Tillat aldri en app du ikke kjenner igjen.",
+    "reconnect": "Appen er allerede tilkoblet; hvis du tillater, erstattes den tilkoblingen.",
+    "scopesLabel": "Hva appen får gjøre",
+    "manage": "Du kan når som helst endre eller tilbakekalle dette under Innstillinger → KI-agenter.",
+    "allow": "Tillat",
+    "deny": "Avslå",
+    "loading": "Kontrollerer forespørselen…",
+    "invalid": "Appen kan ikke koble til: {error}",
+    "failed": "Kunne ikke svare appen: {error}",
+    "close": "Lukk",
+    "invalidTitle": "Appen ble ikke koblet til"
   }
 }
