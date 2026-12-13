@@ -264,6 +264,36 @@ describe("board view", () => {
     expect(screen.getByRole("tab", { name: /In progress/ }).getAttribute("aria-selected")).toBe("true");
   });
 
+  it("keeps a column's scroll position while a card is open on a phone", async () => {
+    // jsdom keeps no scroll position: a plain property stands in for it.
+    const original = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop");
+    Object.defineProperty(Element.prototype, "scrollTop", {
+      configurable: true,
+      get(this: Element & { _top?: number }) {
+        return this._top ?? 0;
+      },
+      set(this: Element & { _top?: number }, v: number) {
+        this._top = v;
+      },
+    });
+    try {
+      env.mobile = true;
+      setup();
+      await screen.findByTestId("task-board");
+      fireEvent.click(screen.getByRole("tab", { name: /In progress/ }));
+      const list = () => within(screen.getByTestId("board-column")).getByRole("list");
+      list().scrollTop = 240;
+      fireEvent.scroll(list());
+      act(() => useUiStore.setState({ taskId: "c" }));
+      await waitFor(() => expect(screen.queryByTestId("task-board")).toBeNull());
+      act(() => useUiStore.setState({ taskId: null }));
+      await screen.findByTestId("task-board");
+      await waitFor(() => expect(list().scrollTop).toBe(240));
+    } finally {
+      if (original) Object.defineProperty(Element.prototype, "scrollTop", original);
+    }
+  });
+
   it("on a phone lists the search's matches from every column, named, and clearing it shows the column again", async () => {
     env.mobile = true;
     const b = freshBoard();
