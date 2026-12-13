@@ -36,7 +36,7 @@
 //!   scopes, the audit log, rate limits, the 90-day idle expiry and
 //!   revocation on a password change, and is listed, edited and revoked in
 //!   Settings → AI agents.
-//! - On with `MCP_ENABLED` unless `MCP_OAUTH_ENABLED=false`; never in
+//! - Only with `MCP_OAUTH_ENABLED=true` (off by default) and `MCP_ENABLED`; never in
 //!   DEMO_MODE; only with Rave's public address configured
 //!   (`WEBAUTHN_RP_ORIGIN`, the issuer and the resource): never taken from
 //!   request headers.
@@ -105,8 +105,8 @@ pub fn log_at_start(config: &AppConfig) {
     if config.mcp_enabled && config.mcp_oauth_enabled && !config.demo.mode && issuer(config).is_none() {
         tracing::warn!(
             "OAuth for AI agents (claude.ai connectors) is off: it needs Rave's public address in WEBAUTHN_RP_ORIGIN \
-             (https://host, or http to a loopback address). Set it to connect apps with OAuth, or MCP_OAUTH_ENABLED=false \
-             to silence this; agent tokens work either way"
+             (https://host, or http to a loopback address). Set it to connect apps with OAuth, or remove \
+             MCP_OAUTH_ENABLED=true; agent tokens work either way"
         );
     }
 }

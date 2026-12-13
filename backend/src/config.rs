@@ -406,8 +406,9 @@ pub struct AppConfig {
     /// apps) may sign in with OAuth 2.1 and the user's approval in the web
     /// app, instead of a token made by hand (`crate::mcp::oauth`). Only
     /// together with `MCP_ENABLED`; false refuses the OAuth endpoints and the
-    /// access tokens they issued (connections stay listed, to revoke).
-    #[serde(default = "default_true")]
+    /// access tokens they issued (connections stay listed, to revoke). Off
+    /// unless set (beta in 0.16).
+    #[serde(default)]
     pub mcp_oauth_enabled: bool,
 
     /// `WEBHOOKS_ENABLED`: users may set up outgoing webhooks (Settings →
@@ -1169,6 +1170,7 @@ mod tests {
         assert_eq!(config.environment, "development");
         assert!(!config.allow_custom_mail_servers, "off unless turned on");
         assert!(config.csp_enabled);
+        assert!(!config.mcp_oauth_enabled, "OAuth for agents is off unless turned on (beta)");
         assert_eq!(config.db_pool_max_connections_per_user, 4);
         assert_eq!(config.db_pool_idle_timeout_secs, 600);
         assert_eq!(config.db_pool_max_users, 500);

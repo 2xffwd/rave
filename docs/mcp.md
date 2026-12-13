@@ -53,8 +53,9 @@ Protocol version `2025-06-18` (also `2025-03-26` and `2025-11-25` when the clien
 ### Connecting with OAuth (claude.ai connectors)
 
 Clients that sign in rather than take a pasted token (connectors on claude.ai and in the Claude
-apps, and other MCP clients that follow the MCP authorization spec) connect with OAuth 2.1. It
-needs Rave's public address in `WEBAUTHN_RP_ORIGIN` (`https://mail.example.com`; plain `http`
+apps, and other MCP clients that follow the MCP authorization spec) connect with OAuth 2.1. It is
+off by default while it is new (beta): the server's administrator turns it on with
+`MCP_OAUTH_ENABLED=true`. It also needs Rave's public address in `WEBAUTHN_RP_ORIGIN` (`https://mail.example.com`; plain `http`
 only to `localhost` or `127.0.0.1`, for trying it): without one the OAuth endpoints answer 404,
 Settings shows no OAuth, and Rave logs a warning at start. Agent tokens work either way.
 
@@ -110,8 +111,8 @@ host-root forms clients build by path insertion (RFC 8414, RFC 9728):
 proxy has to send them to Rave too (for example `location /.well-known/oauth-` in nginx).
 Clients that follow the 401's `resource_metadata` need nothing extra.
 
-`MCP_OAUTH_ENABLED=false` turns OAuth off (see [configuration](configuration.md)); tokens made by
-hand keep working.
+OAuth is off by default while it is new (beta): set `MCP_OAUTH_ENABLED=true` to turn it on (see
+[configuration](configuration.md)). Tokens made by hand work either way.
 
 ### The mail login
 
