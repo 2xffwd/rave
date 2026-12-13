@@ -391,6 +391,10 @@ export function MessageList() {
   // message of it in this folder, so an older message of the conversation
   // (opened from the thread view) is shown by that row, expanded.
   const conversationView = useUiStore((s) => s.conversationView);
+  // In conversation view the server counts a folder's conversations, not its
+  // messages (a change of the setting resets the lists, so the count is never
+  // the other kind). A tag's list has a row per message.
+  const countsConversations = conversationView && !isTagView;
   const openDetailQuery = useMessage(isTagView ? "" : activeFolder, scrollTargetUid ?? 0);
   const openDetail =
     openDetailQuery.data && openDetailQuery.data.uid === scrollTargetUid && openDetailQuery.data.folder_name === activeFolder
@@ -850,7 +854,9 @@ export function MessageList() {
         {!desktopSelecting && (
         <div className="flex shrink-0 items-center gap-1.5">
           <span className="text-xs text-muted-foreground">
-            {isLoading && !data ? "\u2026" : t("messageCount", { count: totalCount })}
+            {isLoading && !data
+              ? "\u2026"
+              : t(countsConversations ? "conversationCount" : "messageCount", { count: totalCount })}
           </span>
           <button
             type="button"

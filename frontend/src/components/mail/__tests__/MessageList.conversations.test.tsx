@@ -361,3 +361,53 @@ describe("expandable conversation rows", () => {
     tag.messages = [];
   });
 });
+
+describe("the list's count", () => {
+  beforeEach(() => {
+    uids = { INBOX: [3, 2, 1] };
+    threadCounts = { "INBOX:3": 4 };
+    threads = {};
+    detail = null;
+    mockUseMessages.mockImplementation((folder: string) => listQuery(folder));
+    mockUseMessage.mockImplementation(() => ({ data: undefined, isPending: false, isLoading: false }));
+    mockUseThreads.mockImplementation(() => new Map());
+    useConversationRowsStore.setState({ expanded: [], folded: null, order: null, orderAt: -1 });
+    useUiStore.setState({
+      viewMode: "mail",
+      activeFolder: "INBOX",
+      activeTagId: null,
+      conversationView: true,
+      selectedMessageUid: null,
+      selectedMessageUids: [],
+      bulkSelectMode: false,
+      searchActive: false,
+    });
+  });
+
+  it("counts conversations in conversation view", () => {
+    render(<MessageList />);
+    expect(screen.getByText("3 conversations")).toBeTruthy();
+    expect(screen.queryByText(/messages$/)).toBeNull();
+  });
+
+  it("says one conversation for a single one", () => {
+    uids = { INBOX: [3] };
+    render(<MessageList />);
+    expect(screen.getByText("1 conversation")).toBeTruthy();
+  });
+
+  it("counts messages with conversation view off", () => {
+    useUiStore.setState({ conversationView: false });
+    render(<MessageList />);
+    expect(screen.getByText("3 messages")).toBeTruthy();
+    expect(screen.queryByText(/conversations?$/)).toBeNull();
+  });
+
+  it("counts messages in a tag's list, which has a row per message", () => {
+    tag.messages = [message("INBOX", 3), message("Sent", 2)];
+    useUiStore.setState({ activeTagId: "t1" });
+    render(<MessageList />);
+    expect(screen.getByText("2 messages")).toBeTruthy();
+    tag.messages = [];
+  });
+});
