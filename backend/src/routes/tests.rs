@@ -6746,6 +6746,47 @@
         assert_eq!(pending, 0, "pass 1 is done");
     }
 
+    #[tokio::test]
+    async fn status_shows_sign_in_setup_to_administrators_only() {
+        let data_dir = TempDir::new().unwrap();
+        let data = data_dir.path().to_str().unwrap();
+        let store = test_store();
+        let alice = sign_in(&store, data, "alice@example.com", "Firefox").await;
+        let bob = sign_in(&store, data, "bob@example.com", "Firefox").await;
+        let static_dir = setup_static_dir();
+        let mut config = (*test_config_with_imap(static_dir.path().to_str().unwrap(), data)).clone();
+        config.rave_admins = "alice@example.com".into();
+        config.google_client_id = Some("google-id-value".into());
+        config.google_client_secret = Some("google-secret-value".into());
+        config.microsoft_client_id = Some("ms-id-value".into());
+        config.microsoft_client_secret = Some("ms-secret-value".into());
+        config.microsoft_redirect_uri = Some("https:///api/fetch-accounts/oauth/microsoft/callback".into());
+        let app = create_router(AppServices {
+            config: Arc::new(config),
+            store,
+            search_engine: test_search_engine(data),
+            db_pool_manager: test_db_pool_manager(data),
+            ..test_services("/tmp")
+        });
+
+        let (status, body) = call_with(app.clone(), "GET", "/api/status", (&alice.0, &alice.1, &alice.2), &[]).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(!body.contains("-value"), "never the values: {body}");
+        let json: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(
+            json["sign_in"],
+            serde_json::json!([
+                { "provider": "google", "state": "incomplete", "missing": ["GOOGLE_REDIRECT_URI"], "redirect_var": "GOOGLE_REDIRECT_URI", "redirect_problem": null },
+                { "provider": "microsoft", "state": "incomplete", "missing": [], "redirect_var": "MICROSOFT_REDIRECT_URI", "redirect_problem": "no_host" },
+            ])
+        );
+
+        let (status, body) = call_with(app, "GET", "/api/status", (&bob.0, &bob.1, &bob.2), &[]).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let json: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(json["sign_in"], serde_json::Value::Null, "not an administrator");
+    }
+
     // -----------------------------------------------------------------------
     // Other accounts (fetch accounts)
     // -----------------------------------------------------------------------
