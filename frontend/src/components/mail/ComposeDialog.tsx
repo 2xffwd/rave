@@ -1408,7 +1408,7 @@ export function ComposeDialog() {
                   <div className="mt-2 overflow-y-auto border-l-2 border-border pl-3 text-sm text-muted-foreground" style={{ maxHeight: "11rem" }}>
                     {isHtml && quotedHtml ? (
                       <div
-                        className="prose prose-sm max-w-none dark:prose-invert"
+                        className="mail-rich prose prose-sm max-w-none dark:prose-invert"
                         dangerouslySetInnerHTML={{ __html: sanitizedQuote }}
                       />
                     ) : (

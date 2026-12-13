@@ -166,7 +166,7 @@ export function IdentityForm({
           <div className="mt-2">
             <span className={fieldLabelClass}>{t("preview")}</span>
             <div
-              className="prose prose-sm max-w-none rounded-md border border-border bg-background px-3 py-2 text-xs dark:prose-invert"
+              className="mail-rich prose prose-sm max-w-none rounded-md border border-border bg-background px-3 py-2 text-xs dark:prose-invert"
               dangerouslySetInnerHTML={{ __html: sanitizeHtml(form.signature_html) }}
             />
           </div>

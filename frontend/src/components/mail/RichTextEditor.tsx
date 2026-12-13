@@ -222,7 +222,7 @@ export function RichTextEditor({
       },
       attributes: {
         class:
-          `prose prose-sm dark:prose-invert max-w-none ${compact ? "min-h-[100px]" : "min-h-[200px]"} outline-none px-4 py-3`,
+          `mail-rich prose prose-sm dark:prose-invert max-w-none ${compact ? "min-h-[100px]" : "min-h-[200px]"} outline-none px-4 py-3`,
       },
     },
   });
