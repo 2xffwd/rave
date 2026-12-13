@@ -9,7 +9,7 @@ import type { TaskList } from "@/types/task";
 /** The Tasks icon with changed cards on shared boards: a click opens the next board with changes; its menu marks all seen. */
 
 vi.mock("@/hooks/useChat", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/hooks/useChat")>()), useChatConnected: () => false }));
-vi.mock("@/hooks/useChatBadge", () => ({ useChatUnread: () => 0, useMarkAllChatsRead: () => ({ mutate: vi.fn(), isPending: false }), useOpenNextUnreadChat: () => () => false }));
+vi.mock("@/hooks/useChatBadge", () => ({ useChatUnread: () => 0, useMarkAllChatsRead: () => ({ mutate: vi.fn(), isPending: false }), useOpenNextUnreadChat: () => () => false, showChatList: vi.fn() }));
 vi.mock("@/hooks/useNavBadges", () => ({ useMailUnread: () => 0, useMarkAllMailRead: () => ({ mutate: vi.fn(), isPending: false }), useOpenOldestUnread: () => async () => false }));
 vi.mock("@/components/shared/CalendarNavBadge", () => ({ CalendarDot: () => null, useCalendarNavBadge: () => ({ state: null, label: "Calendar", items: [] }) }));
 vi.mock("@/hooks/useDisplayPreferences", async (importOriginal) => ({

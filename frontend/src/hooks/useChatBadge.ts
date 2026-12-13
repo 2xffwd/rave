@@ -46,27 +46,39 @@ export function useMarkAllChatsRead() {
 }
 
 /**
- * Open the next unread chat (see `nextUnreadChat`); false when there is none,
- * so the Chat icon does what it does without unread chats.
+ * The Chat icon from another view: the chat view with its list and no chat
+ * open (on a phone, the list), so nothing is read until the user picks a chat.
  */
+export function showChatList() {
+  const ui = useUiStore.getState();
+  ui.setChatRoom(null);
+  ui.setViewMode("chat");
+}
+
 /** Rooms the taps of a run opened (see useOpenOldestUnread); a pause of a few minutes starts a new run. */
 const RUN_PAUSE_MS = 5 * 60 * 1000;
 const chatRun: { at: number; seen: string[] } = { at: 0, seen: [] };
 
+/**
+ * The Chat icon in the chat view: open the next unread chat (see
+ * `nextUnreadChat`). False when the chat view is not shown yet (the first
+ * click shows the list, see `showChatList`) or there is no other unread chat,
+ * so the icon does what it does without unread chats.
+ */
 export function useOpenNextUnreadChat(): () => boolean {
   const qc = useQueryClient();
   const { data: prefs } = useNotificationPreferences();
   return useCallback(() => {
-    const rooms = qc.getQueryData<ChatRoomsResponse>(CHAT_ROOMS_KEY)?.rooms ?? [];
     const ui = useUiStore.getState();
-    const open = ui.viewMode === "chat" ? ui.chatRoomId : null;
+    if (ui.viewMode !== "chat") return false;
+    const rooms = qc.getQueryData<ChatRoomsResponse>(CHAT_ROOMS_KEY)?.rooms ?? [];
+    const open = ui.chatRoomId;
     if (Date.now() - chatRun.at > RUN_PAUSE_MS) chatRun.seen = [];
     chatRun.at = Date.now();
     const skip = open ? [open, ...chatRun.seen] : chatRun.seen;
     const next = nextUnreadChat(rooms, prefs?.chat_muted_networks ?? [], prefs?.chat_muted_logins ?? [], skip);
     if (!next) return false;
     chatRun.seen.push(next.id);
-    ui.setViewMode("chat");
     ui.setChatRoom(next.id);
     return true;
   }, [qc, prefs]);

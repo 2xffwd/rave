@@ -23,7 +23,7 @@ import { ConnectionStatus } from "@/components/shared/ConnectionStatus";
 import { useWsStatus } from "@/lib/ws-context";
 import { useTranslations } from "@/lib/i18n";
 import { useChatConnected } from "@/hooks/useChat";
-import { useOpenNextUnreadChat } from "@/hooks/useChatBadge";
+import { showChatList, useOpenNextUnreadChat } from "@/hooks/useChatBadge";
 import { NavBadge, useNavItemMenu, type NavMenuItem } from "@/components/shared/NavBadge";
 import { useChatNavBadge, useMailNavBadge } from "@/components/shared/NavMarkRead";
 import { CalendarDot, useCalendarNavBadge } from "@/components/shared/CalendarNavBadge";
@@ -223,9 +223,11 @@ export function NavRail() {
               label={chatBadge.label}
               active={viewMode === "chat"}
               onClick={() => {
-                // Unread chats: the one waiting longest opens (repeated clicks work through them).
+                // From elsewhere: the chat list, no chat open (nothing read until one is picked).
+                // In chat, unread chats: the one waiting longest opens (repeated clicks work through them).
                 if (chatBadge.unread > 0 && openNextUnreadChat()) return;
-                setViewMode(viewMode === "chat" ? "mail" : "chat");
+                if (viewMode === "chat") setViewMode("mail");
+                else showChatList();
               }}
               badge={chatBadge.unread}
               menu={chatBadge.items}

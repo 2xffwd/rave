@@ -25,6 +25,8 @@ vi.mock("@/hooks/useDisplayPreferences", async (importOriginal) => ({
   useUpdateDisplayPreferences: () => ({ mutate: vi.fn() }),
 }));
 vi.mock("@/hooks/useMobileNav", () => ({ useMobileNav: () => ({ navigateTo: vi.fn() }) }));
+const layout = vi.hoisted(() => ({ mobile: false }));
+vi.mock("@/hooks/useIsMobile", () => ({ useIsMobile: () => layout.mobile }));
 const api = vi.hoisted(() => ({ apiPost: vi.fn() }));
 vi.mock("@/lib/api", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/api")>()), apiPost: api.apiPost }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -40,7 +42,8 @@ beforeEach(() => {
   chat.rooms = [room("a", 2), room("b", 0, { notifications: 3, network: "whatsapp" }), room("muted", 9, { muted: true }), room("low", 4, { low_priority: true }), room("sig", 6, { network: "signal" })];
   chat.muted = ["signal"];
   api.apiPost.mockReset();
-  act(() => useUiStore.setState({ viewMode: "mail" }));
+  layout.mobile = false;
+  act(() => useUiStore.setState({ viewMode: "mail", chatRoomId: null }));
 });
 
 describe("Chat icon badge", () => {
@@ -75,8 +78,18 @@ describe("Chat icon tap", () => {
     return qc;
   };
 
-  it("opens the unread chat waiting longest, then the next one, past the open room", () => {
+  it("from another view shows the chat list with no chat open, so nothing is read", () => {
+    chat.rooms = [room("old", 2, { ts: 10 })];
+    act(() => useUiStore.setState({ chatRoomId: "old" }));
+    renderWithIntl(withQuery(<NavRail />, cache()));
+    fireEvent.click(screen.getByRole("button", { name: "Chat, 2 unread" }));
+    expect(useUiStore.getState()).toMatchObject({ viewMode: "chat", chatRoomId: null });
+    expect(api.apiPost).not.toHaveBeenCalled();
+  });
+
+  it("in chat opens the unread chat waiting longest, then the next one, past the open room", () => {
     chat.rooms = [room("new", 1, { ts: 30 }), room("old", 2, { ts: 10 }), room("read", 0, { ts: 5 }), room("off", 3, { ts: 1, notify: "off" })];
+    act(() => useUiStore.setState({ viewMode: "chat" }));
     renderWithIntl(withQuery(<NavRail />, cache()));
     const button = screen.getByRole("button", { name: "Chat, 3 unread" });
     fireEvent.click(button);
@@ -88,9 +101,32 @@ describe("Chat icon tap", () => {
     expect(useUiStore.getState().chatRoomId).not.toBe("old");
   });
 
-  it("on the phone too; without unread chats the tab just opens chat", () => {
+  it("in chat without unread chats goes back to Mail, as before", () => {
     chat.rooms = [room("a", 0)];
-    act(() => useUiStore.setState({ chatRoomId: null }));
+    act(() => useUiStore.setState({ viewMode: "chat", chatRoomId: "a" }));
+    renderWithIntl(withQuery(<NavRail />, cache()));
+    fireEvent.click(screen.getByRole("button", { name: "Chat" }));
+    expect(useUiStore.getState().viewMode).toBe("mail");
+  });
+
+  it("on the phone: the list first, then the next unread chat, then back to the list", () => {
+    layout.mobile = true;
+    chat.rooms = [room("lone", 1, { ts: 10 })];
+    act(() => useUiStore.setState({ chatRoomId: "lone" }));
+    renderWithIntl(withQuery(<BottomTabBar />, cache()));
+    const tab = screen.getByRole("button", { name: "Chat, 1 unread" });
+    fireEvent.click(tab);
+    expect(useUiStore.getState()).toMatchObject({ viewMode: "chat", chatRoomId: null });
+    fireEvent.click(tab);
+    expect(useUiStore.getState()).toMatchObject({ viewMode: "chat", chatRoomId: "lone" });
+    // No other unread chat: the tab goes back to the list.
+    fireEvent.click(tab);
+    expect(useUiStore.getState()).toMatchObject({ viewMode: "chat", chatRoomId: null });
+  });
+
+  it("on the phone without unread chats the tab just opens the list", () => {
+    chat.rooms = [room("a", 0)];
+    layout.mobile = true;
     renderWithIntl(withQuery(<BottomTabBar />, cache()));
     fireEvent.click(screen.getByRole("button", { name: "Chat" }));
     expect(useUiStore.getState()).toMatchObject({ viewMode: "chat", chatRoomId: null });
