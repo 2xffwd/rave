@@ -13,10 +13,10 @@
 # Before you create the project: make the folders /docker/rave and
 # /docker/rave/data in File Station (Container Manager does not create a
 # missing folder for a volume), and change /volume1 below if the docker
-# shared folder is on another volume. Every setting is an environment
-# variable here; an empty value means the default. To change one later:
-# Project -> rave -> YAML Configurations -> Edit, then rebuild the project
-# (the container is recreated, the data folder stays).
+# shared folder is on another volume. Settings go in a .env file in the
+# same folder (optional; see environment: below). To change one later, edit
+# .env (or Project -> rave -> YAML Configurations -> Edit), then rebuild
+# the project (the container is recreated, the data folder stays).
 
 services:
   rave:
@@ -49,52 +49,72 @@ services:
       # the keys of connected accounts), mail/ (Maildir), auth/ (the user
       # list), ssl/ (the IMAPS certificate). The folder must exist.
       - /volume1/docker/rave/data:/data
+    # Settings: put them in a file named .env next to this one (start from
+    # deploy/aio/.env.example, which explains each), or type a value here in
+    # place of its ${...}. Each line below takes the variable from .env and
+    # falls back to the default after ":-"; an empty value means Rave's own
+    # default. A value typed here in place of ${...} wins over .env. Only
+    # the variables listed here reach Rave: add a line like these for
+    # another of Rave's settings (docs/configuration.md).
     environment:
-      TZ: Etc/UTC
-      # Searching inside attachments: http://tika:9998 once the tika
-      # service below is on. Empty: attachment names stay searchable;
-      # adding Tika later reads the mail you already have.
-      TIKA_URL: ""
-      # Empty: the login made on the first-run page is the administrator.
-      RAVE_ADMINS: ""
-      # Empty unless DSM's reverse proxy is in front; then the gateway of
-      # the rave-edge network below, "172.31.211.1", and the port published
-      # on 127.0.0.1 only (every address listed may claim to be any client).
-      TRUSTED_PROXIES: ""
-      # auto: Secure cookies over https, plain ones over http on the LAN.
-      # "true" once Rave is reached only through the reverse proxy.
-      COOKIE_SECURE: auto
-      # auto: the built-in mail server, unless IMAP_HOST names your own
-      # (then also IMAP_PORT, SMTP_HOST, SMTP_PORT as it needs).
-      RAVE_BUILTIN_IMAP: auto
-      IMAP_HOST: ""
-      # Administrators set up an authenticator app before Administration
-      # opens; false only when Rave is reachable on your LAN alone.
-      RAVE_ADMIN_REQUIRE_2FA: "true"
+      TZ: ${TZ:-Etc/UTC}
       # Owner of the mail files. 1026:100 is usually the first user made in
       # DSM and the "users" group; see `id` over SSH for yours. An account
       # with read/write on the docker shared folder.
-      MAIL_UID: "1026"
-      MAIL_GID: "100"
+      MAIL_UID: ${MAIL_UID:-1026}
+      MAIL_GID: ${MAIL_GID:-100}
+      # Administrators set up an authenticator app before Administration
+      # opens; false only when Rave is reachable on your LAN alone.
+      RAVE_ADMIN_REQUIRE_2FA: ${RAVE_ADMIN_REQUIRE_2FA:-true}
+      # auto: Secure cookies over https, plain ones over http on the LAN.
+      COOKIE_SECURE: ${COOKIE_SECURE:-auto}
+      # Chat (beta): users may connect their own Matrix account; off: no one.
+      MATRIX_EXTERNAL: ${MATRIX_EXTERNAL:-on}
+      # Chat (beta) with WhatsApp, Signal and other networks: on runs the
+      # internal Matrix server and these bridges inside the container.
+      RAVE_CHAT: ${RAVE_CHAT:-off}
+      CHAT_BRIDGES: ${CHAT_BRIDGES:-whatsapp,signal}
+      # Empty unless set in .env (see .env.example for each).
+      RAVE_ADMINS: ${RAVE_ADMINS:-}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      WEBAUTHN_RP_ID: ${WEBAUTHN_RP_ID:-}
+      WEBAUTHN_RP_ORIGIN: ${WEBAUTHN_RP_ORIGIN:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-}
+      MICROSOFT_CLIENT_ID: ${MICROSOFT_CLIENT_ID:-}
+      MICROSOFT_CLIENT_SECRET: ${MICROSOFT_CLIENT_SECRET:-}
+      MICROSOFT_REDIRECT_URI: ${MICROSOFT_REDIRECT_URI:-}
+      MICROSOFT_TENANT: ${MICROSOFT_TENANT:-}
+      RAVE_BUILTIN_IMAP: ${RAVE_BUILTIN_IMAP:-}
+      IMAP_HOST: ${IMAP_HOST:-}
+      IMAP_PORT: ${IMAP_PORT:-}
+      TLS_ENABLED: ${TLS_ENABLED:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      RAVE_IMAPS_NAME: ${RAVE_IMAPS_NAME:-}
+      TELEGRAM_API_ID: ${TELEGRAM_API_ID:-}
+      TELEGRAM_API_HASH: ${TELEGRAM_API_HASH:-}
+      MCP_ENABLED: ${MCP_ENABLED:-}
+      MCP_OAUTH_ENABLED: ${MCP_OAUTH_ENABLED:-}
+      WEBHOOKS_ENABLED: ${WEBHOOKS_ENABLED:-}
+      # Attachment search: http://tika:9998 once the tika service below is
+      # on. Empty: attachment names stay searchable.
+      TIKA_URL: ${TIKA_URL:-}
+      RAVE_BUILTIN_TIKA: ${RAVE_BUILTIN_TIKA:-}
+      OFFICE_CONVERTER_URL: ${OFFICE_CONVERTER_URL:-}
+      RAVE_BUILTIN_OFFICE: ${RAVE_BUILTIN_OFFICE:-}
+      GOTENBERG_LIBREOFFICE_MEMORY: ${GOTENBERG_LIBREOFFICE_MEMORY:-}
+      GOTENBERG_BODY_LIMIT: ${GOTENBERG_BODY_LIMIT:-}
+      OFFICE_PREVIEW_TIMEOUT_SECS: ${OFFICE_PREVIEW_TIMEOUT_SECS:-}
+      FETCH_ACCOUNTS_ENABLED: ${FETCH_ACCOUNTS_ENABLED:-}
       # Messages fetched at once from your other accounts (default 4); 2
       # lowers the peak memory of a first import.
-      FETCH_MAX_PARALLEL_DOWNLOADS: ""
-      # Passkeys behind HTTPS (optional): your host name and its https URL.
-      WEBAUTHN_RP_ID: ""
-      WEBAUTHN_RP_ORIGIN: ""
-      # Chat (beta): users may connect their own Matrix account (Settings →
-      # Chat). "off": no one can.
-      MATRIX_EXTERNAL: "on"
-      # Chat (beta) with WhatsApp, Signal and other networks: "on" runs the
-      # internal Matrix server and the bridges below inside the container.
-      # "off" again keeps its data.
-      RAVE_CHAT: "off"
-      # whatsapp, signal, telegram, gmessages; with :full also facebook,
-      # instagram, slack, linkedin, bluesky, twitter.
-      CHAT_BRIDGES: whatsapp,signal
-      # Telegram only with an app id and hash from my.telegram.org/apps.
-      TELEGRAM_API_ID: ""
-      TELEGRAM_API_HASH: ""
+      FETCH_MAX_PARALLEL_DOWNLOADS: ${FETCH_MAX_PARALLEL_DOWNLOADS:-}
+      FETCH_MAX_MESSAGE_MB: ${FETCH_MAX_MESSAGE_MB:-}
+      FETCH_MAX_ACCOUNTS: ${FETCH_MAX_ACCOUNTS:-}
+      FETCH_ALLOW_PRIVATE_HOSTS: ${FETCH_ALLOW_PRIVATE_HOSTS:-}
+      CALENDAR_ALLOWED_PRIVATE_HOSTS: ${CALENDAR_ALLOWED_PRIVATE_HOSTS:-}
     networks:
       - rave-internal
       - rave-edge
