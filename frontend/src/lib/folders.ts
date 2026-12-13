@@ -44,3 +44,12 @@ export function applyFolderUnread(queryClient: QueryClient, folder: string, unre
     return { ...old, folders: old.folders.map((f) => (f.name === folder ? { ...f, unread_count: unread } : f)) };
   });
 }
+
+/**
+ * The folder a message sent gets its copy in, as the server picks it: the one
+ * marked `\Sent`, else "Sent".
+ */
+export function sentFolderName(queryClient: QueryClient): string {
+  const folders = queryClient.getQueryData<FoldersResponse>(["folders"])?.folders;
+  return folders?.find((f) => f.attributes.some((a) => a.toLowerCase() === "\\sent"))?.name ?? "Sent";
+}

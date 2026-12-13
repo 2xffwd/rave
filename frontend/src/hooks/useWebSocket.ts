@@ -9,6 +9,7 @@ import { RESUME_EVENT } from "@/lib/mailResume";
 import { applyChatEvent, isChatEvent } from "@/hooks/useChat";
 import { applyBoardUpdate, showTaskNotify, type BoardUpdateEvent, type TaskNotifyEvent } from "@/hooks/useBoards";
 import { applyJobProgress } from "@/hooks/useTagJobs";
+import { sentFolderName } from "@/lib/folders";
 import type { TagJob } from "@/types/generated/TagJob";
 import { INITIAL_LIVE_PROBE, LIVE_OPEN_TIMEOUT_MS, nextLiveProbe, type LiveEvent } from "@/lib/liveUpdates";
 
@@ -220,6 +221,12 @@ export function useWebSocket(onEvent?: (event: MailEvent) => void) {
               break;
             case "OutboxStateChanged":
               queryClient.invalidateQueries({ queryKey: ["outbox"] });
+              // Out (not when queued): Sent's list and count, also when it is
+              // open. The sync announces the copy itself once it is cached.
+              if (mailEvent.data?.state === "sent") {
+                scheduleInvalidation(sentFolderName(queryClient));
+                scheduleInvalidation("folders");
+              }
               break;
             case "JobProgress":
               // A job over many messages moved on or ended (its folders
