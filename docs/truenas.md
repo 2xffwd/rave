@@ -1,11 +1,12 @@
-# Rave on TrueNAS SCALE
+# Rave on TrueNAS SCALE / Community Edition
 
 Rave is in the TrueNAS apps catalog ([community train](https://apps.truenas.com/catalog/rave_community/)).
 The app runs the [all-in-one image](../deploy/aio/README.md), with Rave and its mailbox store
 (Dovecot) inside and all data in one dataset, and Apache Tika beside it for attachment search. It
 answers over plain http on your LAN, on port **30657**.
 
-You need TrueNAS SCALE with apps set up on a pool, and about 2 GB of free memory (500 MB without
+You need TrueNAS SCALE or Community Edition (24.10 or later; tested on 25.10 and 27.0) with apps
+set up on a pool, and about 2 GB of free memory (500 MB without
 Tika).
 
 ## Installing from the catalog
@@ -86,8 +87,9 @@ open Rave to the internet:
 1. Put an HTTPS reverse proxy in front of the WebUI port (Nginx Proxy Manager or Caddy from the
    apps catalog, or one elsewhere on your network; [examples](reverse-proxy.md)).
 2. Add the proxy's own address under **Trusted Proxies**: the address it reaches Rave from (for a
-   proxy app on the same TrueNAS, the Docker gateway it comes through, e.g. `172.16.0.1`; Rave's
-   log shows the client address of each sign-in), or the address of another machine. Empty by
+   proxy app on the same TrueNAS, the Docker gateway it comes through, e.g. `172.16.0.1` or
+   `172.16.1.1`: it differs per app, and Rave's log shows the client address of each sign-in),
+   or the address of another machine. Empty by
    default: the port is open to your whole LAN, and every address listed could claim to be any
    client.
 3. For passkeys, add `WEBAUTHN_RP_ID` = `mail.example.com` and `WEBAUTHN_RP_ORIGIN` =
@@ -148,11 +150,13 @@ security fixes) instead of the catalog's pace. It answers on port **3011**.
 2. Download [rave.yaml](https://raw.githubusercontent.com/henrikekblad/rave/main/deploy/truenas/rave.yaml)
    and change the one path in it, `/mnt/tank/apps/rave`, to your dataset's.
 3. *Apps* → *Discover Apps* → the three dots at the top right → **Install via YAML**. *Name*:
-   `rave`; paste the file into *Custom Config*; *Save*.
+   `rave` (another name, e.g. `rave-yaml`, if the catalog app is installed too; the container is
+   then `ix-<name>-rave-1`); paste the file into *Custom Config*; *Save*.
+4. A custom app has no *Web UI* button: open `http://<your TrueNAS address>:3011`.
 
 The settings are then environment variables in the YAML (*Edit*), with the same names as in
 [deploy/aio/README.md](../deploy/aio/README.md#settings): `TIKA_URL` (`""` without the `tika`
 service), `RAVE_ADMINS`, `TRUSTED_PROXIES`, `RAVE_BUILTIN_IMAP` and `IMAP_HOST`,
 `RAVE_ADMIN_REQUIRE_2FA`, `MAIL_UID`/`MAIL_GID`, `WEBAUTHN_RP_ID`/`WEBAUTHN_RP_ORIGIN`. For IMAPS,
 remove the `#` in front of `- "993:993"` under `ports`. To stay on one release, put a version in
-the image tag (`rave-aio:0.11`). Tested on TrueNAS 25.10.
+the image tag (`rave-aio:0.16`). Tested on TrueNAS 25.10 and 27.0.
