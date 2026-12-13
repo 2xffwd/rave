@@ -3085,7 +3085,7 @@ async fn update_event(ctx: &ToolCtx, a: UpdateEventArgs) -> Result<ToolOutput, T
             Extension(ctx.session.clone()),
             Extension(s.db_pool_manager.clone()),
             Path(a.event_id.clone()),
-            Query(routes::calendar::ScopeQuery { scope }),
+            Query(routes::calendar::ScopeQuery { scope, quiet: false }),
             Json(routes::calendar::UpdateEventBody { event: body, time_zone: zone }),
         )
         .await,
@@ -3121,7 +3121,7 @@ async fn delete_event(ctx: &ToolCtx, a: DeleteEventArgs) -> Result<ToolOutput, T
             Extension(ctx.session.clone()),
             Extension(ctx.services.db_pool_manager.clone()),
             Path(a.event_id.clone()),
-            Query(routes::calendar::ScopeQuery { scope }),
+            Query(routes::calendar::ScopeQuery { scope, quiet: false }),
         )
         .await,
     )

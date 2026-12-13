@@ -241,12 +241,12 @@ impl GoogleCalendar {
         google_json(resp, "the change").await
     }
 
-    async fn delete_raw(&self, token: &str, calendar_id: &str, event_id: &str) -> Result<(), String> {
+    async fn delete_raw(&self, token: &str, calendar_id: &str, event_id: &str, send: &str) -> Result<(), String> {
         let resp = self
             .http
             .delete(self.event_url(calendar_id, event_id))
             .bearer_auth(token)
-            .query(&[("sendUpdates", "all")])
+            .query(&[("sendUpdates", send)])
             .send()
             .await
             .map_err(|e| e.to_string())?;
@@ -402,7 +402,7 @@ impl GoogleCalendar {
         let tz_name = input.time_zone.clone().unwrap_or_else(|| "UTC".into());
         let tz = zone(Some(&tz_name));
         let mut patch = changed_fields(input, &cur, tz, &tz_name);
-        let send = send_updates_for(&input.attendees, &cur.guests);
+        let send = if input.quiet { "none" } else { send_updates_for(&input.attendees, &cur.guests) };
         let cal = cur.calendar_id.clone();
 
         let Some(series) = cur.series.clone().filter(|_| scope != Scope::This) else {
@@ -524,7 +524,7 @@ impl GoogleCalendar {
         if let Err(e) = self.patch_raw(&token, &cal, &series, &trim, send).await {
             // Undo: no duplicate series.
             if let Some(id) = created.get("id").and_then(Value::as_str)
-                && let Err(undo) = self.delete_raw(&token, &cal, id).await
+                && let Err(undo) = self.delete_raw(&token, &cal, id, send).await
             {
                 tracing::warn!(error = %undo, "Removing the new Google series after a failed split failed");
             }
@@ -535,7 +535,7 @@ impl GoogleCalendar {
     }
 
     /// Delete a Google event; for an instance of a series, `scope` says
-    /// which instances.
+    /// which instances. `quiet`: the guests are not told.
     pub async fn delete_event(
         &self,
         pool: &db::pool::DbPoolManager,
@@ -543,6 +543,7 @@ impl GoogleCalendar {
         account_id: i64,
         event_id: &str,
         scope: Scope,
+        quiet: bool,
     ) -> Result<(), String> {
         let cur = self.current(pool, user_hash, account_id, event_id).await?;
         let token = self.access_token(pool, user_hash, account_id).await?;
@@ -565,7 +566,7 @@ impl GoogleCalendar {
                         None => return Err("Unreadable instance start".into()),
                     };
                     let (old_rule, _) = split_rules(&rule, split_at, form, 0);
-                    let send = send_updates_for(&[], &cur.guests);
+                    let send = if quiet { "none" } else { send_updates_for(&[], &cur.guests) };
                     self.patch_raw(&token, &cal, series, &json!({ "recurrence": with_rrule(&lines, &old_rule) }), send).await?;
                     self.resync(pool, user_hash, account_id, &token, &cal).await?;
                     return Ok(());
@@ -573,7 +574,7 @@ impl GoogleCalendar {
             }
             _ => event_id.to_string(),
         };
-        self.delete_raw(&token, &cal, &target).await?;
+        self.delete_raw(&token, &cal, &target, if quiet { "none" } else { "all" }).await?;
         if target == event_id {
             let ev = event_id.to_string();
             db::pool::with_user_db(pool, user_hash, move |conn| {
