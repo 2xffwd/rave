@@ -61,7 +61,8 @@ pub type CredsSource = Arc<dyn Fn(&str) -> Option<ImapCredentials> + Send + Sync
 #[derive(Debug, Clone, Copy)]
 pub struct McpLimits {
     pub calls_per_minute: usize,
-    /// Sends: `send_draft`, and invitation answers that go by mail.
+    /// Sends: `send_draft`, invitation answers that go by mail, and event
+    /// changes whose guests a calendar mails (Google, Outlook, CalDAV).
     pub sends_per_hour: usize,
     /// Requests of one token being handled at the same time.
     pub concurrent: usize,
@@ -171,7 +172,8 @@ impl McpState {
         }
     }
 
-    /// Count a send of `token` (`send_draft`, an invitation answered by mail).
+    /// Count a send of `token` (`send_draft`, an invitation answered by mail,
+    /// an event change a calendar mails to its guests).
     pub(crate) fn take_send(&self, token: &str) -> Result<(), String> {
         self.take(token, "send", self.limits.sends_per_hour, SEND_WINDOW)
             .map_err(|wait| format!("Send limit for this token reached; try again in {} s.", wait.as_secs().max(1)))

@@ -1902,7 +1902,7 @@
         "calendarRead": "Lukea kalenteria",
         "calendarReadHint": "Näyttää tapahtumia ja etsiä vapaata aikaa",
         "calendarWrite": "Muuttaa kalenteria",
-        "calendarWriteHint": "Lisätä tapahtumia, muuttaa ja poistaa omia tapahtumiasi (ei kokouksia, joissa on vieraita) ja vastata kutsuihin; sähköpostilla lähtevä vastaus vaatii myös Lähettää luonnoksia -oikeuden",
+        "calendarWriteHint": "Lisätä, muuttaa ja poistaa tapahtumia kalentereistasi, myös järjestämiäsi kokouksia, ja vastata kutsuihin; vieraille ilmoittaminen tai sähköpostilla lähtevä vastaus vaatii myös Lähettää luonnoksia -oikeuden",
         "tasksRead": "Lukea tehtäviä",
         "tasksReadHint": "Listata tehtävälistasi ja tehtäväsi",
         "tasksWrite": "Muuttaa tehtäviä",

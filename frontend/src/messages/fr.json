@@ -1902,7 +1902,7 @@
         "calendarRead": "Lire l’agenda",
         "calendarReadHint": "Lister les événements et trouver des créneaux libres",
         "calendarWrite": "Modifier l’agenda",
-        "calendarWriteHint": "Ajouter des événements, modifier et supprimer vos propres événements (pas les réunions avec des invités) et répondre aux invitations ; une réponse envoyée par e-mail demande aussi Envoyer des brouillons",
+        "calendarWriteHint": "Ajouter, modifier et supprimer des événements de vos agendas, y compris les réunions que vous organisez, et répondre aux invitations ; prévenir les invités, ou une réponse envoyée par e-mail, demande aussi Envoyer des brouillons",
         "tasksRead": "Lire les tâches",
         "tasksReadHint": "Lister vos listes de tâches et vos tâches",
         "tasksWrite": "Modifier les tâches",

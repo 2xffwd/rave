@@ -2430,22 +2430,36 @@ async fn events_are_changed_and_deleted_with_their_recurrence_scope() {
 }
 
 #[tokio::test]
-async fn meetings_are_not_changed_or_deleted_by_agents() {
+async fn meetings_in_raves_calendar_are_changed_but_their_guests_not_told() {
     let e = env(Setup::default()).await;
     let meeting = local_event(&e, "Review", "2027-02-03T10:00:00", "2027-02-03T11:00:00", None, r#"["bob@example.com"]"#);
-    let (err, text) = tool(&e, "update_event", json!({ "event_id": meeting, "title": "Cancelled?" })).await;
-    assert!(err && text.contains("attendees"), "{text}");
+    let (err, text) = tool(&e, "update_event", json!({ "event_id": meeting, "title": "Review (short)", "attendees": ["bob@example.com", "carol@example.com"] })).await;
+    assert!(!err, "{text}");
+    assert!(text.contains("Rave's own calendar sends no invitations"), "{text}");
+    assert_eq!(data_of(&text)["guests"]["guests_told"], false);
+    let ev = crate::db::calendar::get_event(&e.db(), &meeting).unwrap().unwrap();
+    assert_eq!((ev.title.as_str(), ev.attendees.as_str()), ("Review (short)", r#"["bob@example.com","carol@example.com"]"#));
+    let (err, text) = tool(&e, "update_event", json!({ "event_id": meeting, "attendees": ["not an address"] })).await;
+    assert!(err && text.contains("Not an email address"), "{text}");
     let (err, text) = tool(&e, "delete_event", json!({ "event_id": meeting })).await;
-    assert!(err && text.contains("attendees"), "{text}");
-    assert_eq!(crate::db::calendar::get_event(&e.db(), &meeting).unwrap().unwrap().title, "Review");
-    // Someone else's event (an organizer that is not the user).
+    assert!(!err, "{text}");
+    assert_eq!(serde_json::from_str::<Value>(&text).unwrap()["guests"]["guests_told"], false);
+    assert!(crate::db::calendar::get_event(&e.db(), &meeting).unwrap().is_none());
+    // Someone else's event (an organizer that is not the user) or an invitation: refused.
     let other = local_event(&e, "Their party", "2027-02-04T18:00:00", "2027-02-04T22:00:00", None, "[]");
     e.db().execute("UPDATE calendar_events SET organizer = 'host@example.com' WHERE id = ?1", [&other]).unwrap();
-    assert!(tool(&e, "delete_event", json!({ "event_id": other })).await.0);
+    let (err, text) = tool(&e, "delete_event", json!({ "event_id": other })).await;
+    assert!(err && text.contains("someone else's meeting"), "{text}");
+    let invite = local_event(&e, "Invited", "2027-02-05T18:00:00", "2027-02-05T19:00:00", None, "[]");
+    e.db().execute("UPDATE calendar_events SET source = 'invite' WHERE id = ?1", [&invite]).unwrap();
+    assert!(tool(&e, "update_event", json!({ "event_id": invite, "title": "Mine now" })).await.0);
     // The user's own organizer address is fine.
     e.db().execute("UPDATE calendar_events SET organizer = ?2 WHERE id = ?1", rusqlite::params![other, LOGIN]).unwrap();
-    assert!(!tool(&e, "update_event", json!({ "event_id": other, "location": "Home" })).await.0);
+    let (err, text) = tool(&e, "update_event", json!({ "event_id": other, "location": "Home" })).await;
+    assert!(!err && !text.contains("guests"), "no guests, nothing said about them: {text}");
     assert!(tool(&e, "delete_event", json!({ "event_id": "missing" })).await.0);
+    let detail: String = e.db().query_row("SELECT detail FROM mcp_audit WHERE tool = 'update_event' AND outcome = 'ok' ORDER BY id LIMIT 1", [], |r| r.get(0)).unwrap();
+    assert_eq!(serde_json::from_str::<Value>(&detail).unwrap()["guests_told"], false, "{detail}");
 }
 
 #[tokio::test]
@@ -2466,40 +2480,49 @@ async fn google_events_are_judged_by_googles_own_organizer_mark() {
                       (1, 'alice.g@gmail.example', 'run_2', 'Run', '2027-02-06T09:00:00Z', '2027-02-06T10:00:00Z', 0, 'alice.g@gmail.example', '[\"bob@example.com\"]', 0, 'run');",
         )
         .unwrap();
-    let refused = |text: &str| text.contains("attendees or is an invitation");
-    // The user's own event and a secondary calendar's: not meetings (Google
-    // is not set up in the test, so the change itself fails later).
-    for id in ["google:1:own", "google:1:fam"] {
+    let refused = |text: &str| text.contains("someone else's meeting");
+    // The user's own event, a secondary calendar's, and one whose guests
+    // cannot be read (handled as a meeting): passed on (Google is not set up
+    // in the test, so the change itself fails later).
+    for id in ["google:1:own", "google:1:fam", "google:1:odd"] {
         let (_, text) = tool(&e, "update_event", json!({ "event_id": id, "location": "Home" })).await;
         assert!(!refused(&text), "{id}: {text}");
         let (_, text) = tool(&e, "delete_event", json!({ "event_id": id })).await;
         assert!(!refused(&text), "{id}: {text}");
     }
-    // Someone else's (Google says it is not self), and unreadable attendees: refused.
-    for id in ["google:1:theirs", "google:1:odd"] {
+    // Someone else's (Google says it is not self): refused.
+    for id in ["google:1:theirs"] {
         let (err, text) = tool(&e, "update_event", json!({ "event_id": id, "location": "Home" })).await;
         assert!(err && refused(&text), "{id}: {text}");
         let (err, text) = tool(&e, "delete_event", json!({ "event_id": id })).await;
         assert!(err && refused(&text), "{id}: {text}");
     }
-    // A series with a meeting in another occurrence: only scope this.
+    // A series with guests in another occurrence: the whole series goes to
+    // Google (which tells the guests); with someone else's occurrence, only this.
+    for scope in ["all", "following", "this"] {
+        let (err, text) = tool(&e, "delete_event", json!({ "event_id": "google:1:run_1", "scope": scope })).await;
+        assert!(err && text.contains("Google calendars are not set up"), "{scope}: {text}");
+    }
+    e.db().execute("UPDATE google_events SET guest_copy = 1 WHERE event_id = 'run_2'", []).unwrap();
     for scope in ["all", "following"] {
         let (err, text) = tool(&e, "delete_event", json!({ "event_id": "google:1:run_1", "scope": scope })).await;
         assert!(err && text.contains("An occurrence of this series"), "{scope}: {text}");
     }
-    let (_, text) = tool(&e, "delete_event", json!({ "event_id": "google:1:run_1", "scope": "this" })).await;
-    assert!(!refused(&text) && !text.contains("An occurrence of this series"), "{text}");
 }
 
 #[tokio::test]
-async fn a_meeting_in_a_series_keeps_the_whole_series_from_agents() {
+async fn someone_elses_occurrence_keeps_the_whole_series_from_agents() {
     let e = env(Setup::default()).await;
     let series = local_event(&e, "Standup", "2027-03-01T09:00:00", "2027-03-01T09:15:00", Some("FREQ=DAILY;COUNT=5"), "[]");
     let days = events_on(&e, "2027-03-01", "2027-03-07").await;
     let (second, third) = (days[1]["id"].as_str().unwrap().to_string(), days[2]["id"].as_str().unwrap().to_string());
-    // The third occurrence becomes a meeting (an override with a guest).
+    // The third occurrence gets a guest (an override): the series changes, the guest is not told.
     assert!(!tool(&e, "update_event", json!({ "event_id": third, "title": "Standup with Bob", "scope": "this" })).await.0);
     e.db().execute("UPDATE calendar_events SET attendees = '[\"bob@example.com\"]' WHERE series_id = ?1", [&series]).unwrap();
+    let (err, text) = tool(&e, "update_event", json!({ "event_id": second, "location": "Room 2", "scope": "all" })).await;
+    assert!(!err && text.contains("guests were not told"), "{text}");
+    // Then it is someone else's: only other occurrences, one at a time.
+    e.db().execute("UPDATE calendar_events SET organizer = 'host@example.com' WHERE series_id = ?1", [&series]).unwrap();
     for scope in ["all", "following"] {
         let (err, text) = tool(&e, "update_event", json!({ "event_id": second, "title": "Renamed", "scope": scope })).await;
         assert!(err && text.contains("An occurrence of this series"), "{scope}: {text}");
@@ -2509,6 +2532,127 @@ async fn a_meeting_in_a_series_keeps_the_whole_series_from_agents() {
     assert_eq!(events_on(&e, "2027-03-01", "2027-03-07").await.len(), 5, "nothing deleted");
     let (err, text) = tool(&e, "update_event", json!({ "event_id": second, "title": "Only this", "scope": "this" })).await;
     assert!(!err, "{text}");
+}
+
+/// Calendars of every kind: Google (writable, read-only, hidden), CalDAV
+/// (writable, read-only, hidden), Outlook and a subscription.
+fn seed_calendars(e: &Env) {
+    e.db()
+        .execute_batch(
+            "INSERT INTO google_accounts (id, email, refresh_token_enc) VALUES (1, 'alice.g@gmail.example', x'00');
+             INSERT INTO google_calendars (account_id, calendar_id, summary, selected, access_role, is_primary)
+               VALUES (1, 'alice.g@gmail.example', 'Alice', 1, 'owner', 1),
+                      (1, 'holidays@group.v.calendar.google.com', 'Holidays', 1, 'reader', 0),
+                      (1, 'hidden@group.calendar.google.com', 'Hidden', 0, 'owner', 0);
+             INSERT INTO cal_sources (id, kind, name, url_enc) VALUES (10, 'caldav', 'Work server', x'00'), (11, 'graph', 'alice@outlook.example', x'00'),
+                                                                 (12, 'ics', 'Football', x'00');
+             INSERT INTO cal_calendars (id, source_id, remote_id, name, visible, writable, can_write)
+               VALUES (20, 10, 'https://dav.example.com/work/', 'Work', 1, 1, 1),
+                      (21, 10, 'https://dav.example.com/shared/', 'Shared', 1, 0, 0),
+                      (22, 10, 'https://dav.example.com/old/', 'Old', 0, 1, 1),
+                      (23, 11, 'AAMk', 'Calendar', 1, 1, 1),
+                      (24, 12, '', 'Fixtures', 1, 0, 0);",
+        )
+        .unwrap();
+}
+
+#[tokio::test]
+async fn calendars_are_listed_and_new_events_go_to_writable_ones() {
+    let e = env(Setup::default()).await;
+    seed_calendars(&e);
+    let (err, text) = tool(&e, "list_calendars", json!({})).await;
+    assert!(!err, "{text}");
+    assert!(text.contains("this token has it"), "{text}");
+    let rows: Vec<(String, bool, String)> = data_of(&text)["calendars"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| (c["id"].as_str().unwrap().to_string(), c["writable"].as_bool().unwrap(), c["guests_told_by"].as_str().unwrap().to_string()))
+        .collect();
+    let ids: Vec<(&str, bool)> = rows.iter().map(|r| (r.0.as_str(), r.1)).collect();
+    assert_eq!(ids, [
+        ("rave", true),
+        ("google:1:alice.g@gmail.example", true),
+        ("google:1:holidays@group.v.calendar.google.com", false),
+        ("caldav:21", false),
+        ("caldav:20", true),
+        ("microsoft:23", true),
+        ("subscription:24", false),
+    ], "hidden calendars are left out");
+    assert_eq!(rows[0].2, "nobody");
+    assert_eq!(rows[1].2, "Google");
+    assert_eq!(rows[5].2, "Outlook");
+
+    let new = |calendar: &str| json!({ "title": "Call", "start": "2027-04-01T10:00", "end": "2027-04-01T10:30", "calendar_id": calendar });
+    for refused in ["google:1:holidays@group.v.calendar.google.com", "google:1:hidden@group.calendar.google.com", "google:x:y", "caldav:21", "caldav:22",
+        "caldav:23", "microsoft:20", "subscription:24", "caldav:999", "work"]
+    {
+        let (err, text) = tool(&e, "create_event", new(refused)).await;
+        assert!(err && text.contains("Not a calendar the user can add events to"), "{refused}: {text}");
+    }
+    // Writable ones reach their calendar's service (not set up in tests).
+    let (err, text) = tool(&e, "create_event", new("google:1:alice.g@gmail.example")).await;
+    assert!(err && text.contains("Google calendars are not set up"), "{text}");
+    for writable in ["caldav:20", "microsoft:23"] {
+        let (err, text) = tool(&e, "create_event", new(writable)).await;
+        assert!(err && text.contains("read-only") && !text.contains("Not a calendar"), "{writable}: {text}");
+    }
+    // Rave's own, by name or by default.
+    for calendar in [json!("rave"), Value::Null] {
+        let mut args = new("rave");
+        args["calendar_id"] = calendar;
+        let (err, text) = tool(&e, "create_event", args).await;
+        assert!(!err, "{text}");
+        assert_eq!(data_of(&text)["calendar_id"], "rave");
+    }
+}
+
+#[tokio::test]
+async fn guests_are_told_only_with_mail_send() {
+    let e = env(Setup { limits: McpLimits { sends_per_hour: 1, ..Default::default() }, ..Default::default() }).await;
+    seed_calendars(&e);
+    let meeting = |calendar: &str| {
+        json!({ "title": "Planning", "start": "2027-04-02T10:00", "end": "2027-04-02T11:00", "calendar_id": calendar,
+                "attendees": ["bob@example.com", "Bob@example.com", LOGIN] })
+    };
+
+    // Without mail.send.
+    let quiet = Env { token: mint(&e.server_db, &e.user_hash, "calendar.read calendar.write").await, ..e };
+    let (err, text) = tool(&quiet, "list_calendars", json!({})).await;
+    assert!(!err && text.contains("this token does not have it"), "{text}");
+    // Rave's own calendar: saved with its guests, nobody told.
+    let (err, text) = tool(&quiet, "create_event", meeting("rave")).await;
+    assert!(!err, "{text}");
+    assert!(text.contains("The guests were not told: Rave's own calendar"), "{text}");
+    let d = data_of(&text);
+    assert_eq!(d["attendees"], json!(["bob@example.com", LOGIN]), "repeats dropped");
+    let stored = crate::db::calendar::get_event(&quiet.db(), d["id"].as_str().unwrap()).unwrap().unwrap();
+    assert_eq!(stored.attendees, format!(r#"["bob@example.com","{LOGIN}"]"#));
+    // Google: asked to keep quiet, so not refused (the change itself fails
+    // here, Google not being set up).
+    let (err, text) = tool(&quiet, "create_event", meeting("google:1:alice.g@gmail.example")).await;
+    assert!(err && text.contains("Google calendars are not set up"), "{text}");
+    // Outlook and a CalDAV server that may schedule mail the guests themselves: refused.
+    for calendar in ["microsoft:23", "caldav:20"] {
+        let (err, text) = tool(&quiet, "create_event", meeting(calendar)).await;
+        assert!(err && text.contains("mail.send") && text.contains("Leave the guests out"), "{calendar}: {text}");
+    }
+    // Only the user as guest is no meeting: nothing to tell.
+    let mut alone = meeting("microsoft:23");
+    alone["attendees"] = json!([LOGIN]);
+    let (err, text) = tool(&quiet, "create_event", alone).await;
+    assert!(err && text.contains("read-only") && !text.contains("mail.send"), "{text}");
+
+    // With mail.send: the calendar mails the guests, and that is a send.
+    let e = Env { token: mint(&quiet.server_db, &quiet.user_hash, "calendar.read calendar.write mail.send").await, ..quiet };
+    let (err, text) = tool(&e, "create_event", meeting("rave")).await;
+    assert!(!err && text.contains("not told"), "Rave's calendar still sends nothing: {text}");
+    let (err, text) = tool(&e, "create_event", meeting("microsoft:23")).await;
+    assert!(err && text.contains("read-only") && !text.contains("mail.send"), "passed on to Outlook: {text}");
+    let (err, text) = tool(&e, "create_event", meeting("google:1:alice.g@gmail.example")).await;
+    assert!(err && text.contains("Send limit"), "the hour's one send went to Outlook: {text}");
+    let (err, text) = tool(&e, "create_event", meeting("rave")).await;
+    assert!(!err, "no send, no limit: {text}");
 }
 
 #[tokio::test]

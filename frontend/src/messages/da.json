@@ -1902,7 +1902,7 @@
         "calendarRead": "Læse kalenderen",
         "calendarReadHint": "Vise begivenheder og finde ledig tid",
         "calendarWrite": "Ændre kalenderen",
-        "calendarWriteHint": "Tilføje begivenheder, ændre og slette dine egne begivenheder (ikke møder med gæster) og besvare invitationer; et svar, der går med mail, kræver også Sende kladder",
+        "calendarWriteHint": "Tilføje, ændre og slette begivenheder i dine kalendere, også møder du arrangerer, og besvare invitationer; at give gæsterne besked, eller et svar, der går med mail, kræver også Sende kladder",
         "tasksRead": "Læse opgaver",
         "tasksReadHint": "Vise dine opgavelister og opgaver",
         "tasksWrite": "Ændre opgaver",

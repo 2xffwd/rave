@@ -1902,7 +1902,7 @@
         "calendarRead": "Leer el calendario",
         "calendarReadHint": "Listar eventos y buscar tiempo libre",
         "calendarWrite": "Cambiar el calendario",
-        "calendarWriteHint": "Añadir eventos, cambiar y eliminar tus propios eventos (no reuniones con invitados) y responder a invitaciones; una respuesta que va por correo también necesita Enviar borradores",
+        "calendarWriteHint": "Añadir, cambiar y eliminar eventos de tus calendarios, también reuniones que organizas, y responder a invitaciones; avisar a los invitados, o una respuesta que va por correo, también necesita Enviar borradores",
         "tasksRead": "Leer tareas",
         "tasksReadHint": "Listar tus listas de tareas y tareas",
         "tasksWrite": "Cambiar tareas",

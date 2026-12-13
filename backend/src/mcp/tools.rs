@@ -23,6 +23,7 @@ use crate::folder_cipher::{FolderCipher, FolderId};
 use crate::routes;
 
 mod board;
+mod calendars;
 mod marks;
 #[cfg(feature = "matrix")]
 mod chat;
@@ -377,13 +378,29 @@ expanded. Times are as stored: with an offset or Z, or floating local times in t
         },
     },
     ToolDef {
+        name: "list_calendars",
+        title: "List calendars",
+        scope: SCOPE_CALENDAR_READ,
+        needs_login: false,
+        read_only: true,
+        description: "The calendars shown in Rave: Rave's own (id rave), Google, CalDAV and Outlook / Microsoft 365 \
+calendars and subscriptions, with whether events can be added (writable) and who tells an event's guests \
+(guests_told_by). An id is create_event's calendar_id.",
+        schema: || json!({ "type": "object", "properties": {} }),
+    },
+    ToolDef {
         name: "create_event",
         title: "Create an event",
         scope: SCOPE_CALENDAR_WRITE,
         needs_login: false,
         read_only: false,
-        description: "Add an event to the user's own calendar in Rave (no attendees, so no invitations are sent). \
-Times are local in time_zone (default: the user's calendar zone), YYYY-MM-DDTHH:MM:SS; for all_day, dates.",
+        description: "Add an event to one of the user's calendars: calendar_id from list_calendars (a writable one), else Rave's \
+own. Times are local in time_zone (default: the user's calendar zone), YYYY-MM-DDTHH:MM:SS; for all_day, dates. \
+attendees: guests' email addresses. Invitations are mailed only by a calendar that sends them (Google, Outlook, a \
+CalDAV server that schedules; Rave's own calendar sends none) and only if this token also has the scope mail.send \
+(it counts against the send limit). Without mail.send a Google event is saved with its guests but nobody is told, \
+and Outlook or a scheduling CalDAV server is refused; the result says whether the guests were told. Only add guests \
+when the user asked for it.",
         schema: || {
             json!({ "type": "object", "properties": {
                 "title": { "type": "string" },
@@ -392,7 +409,9 @@ Times are local in time_zone (default: the user's calendar zone), YYYY-MM-DDTHH:
                 "all_day": { "type": "boolean", "default": false },
                 "location": { "type": "string" },
                 "description": { "type": "string" },
-                "time_zone": { "type": "string", "description": "IANA zone" }
+                "time_zone": { "type": "string", "description": "IANA zone" },
+                "calendar_id": { "type": "string", "description": "From list_calendars; default rave (Rave's own calendar)" },
+                "attendees": { "type": "array", "items": { "type": "string" }, "maxItems": calendars::MAX_GUESTS, "description": "Guests' email addresses" }
             }, "required": ["title", "start", "end"] })
         },
     },
@@ -724,13 +743,15 @@ only. Only when the user has asked for it.",
         scope: SCOPE_CALENDAR_WRITE,
         needs_login: false,
         read_only: false,
-        description: "Change the title, time, location or description of an event in the user's calendars (event_id from \
-list_events); only the fields given change. Times: start and end together, local YYYY-MM-DDTHH:MM:SS in time_zone \
-(default: the event's zone, else the user's calendar zone), dates for an all-day event. Events with attendees, \
-invitations and other people's meetings are refused (no updates are sent to guests), as are read-only calendars. A \
-recurring event (recurring true in list_events) needs scope: this (only this occurrence), following (this and the \
-later ones) or all. Connected calendars are changed on their server; a clash with a change made there is refused as a \
-conflict.",
+        description: "Change the title, time, location, description or guests of an event in the user's calendars (event_id \
+from list_events); only the fields given change. Times: start and end together, local YYYY-MM-DDTHH:MM:SS in time_zone \
+(default: the event's zone, else the user's calendar zone), dates for an all-day event. attendees replaces the guest \
+list ([] removes every guest). Changing a meeting tells its guests as create_event does: only with the scope mail.send, \
+else Google is asked not to mail them and Outlook or a scheduling CalDAV server is refused; the result says whether \
+they were told. Invitations and other people's meetings are refused (answer them with respond_to_invitation), as are \
+read-only calendars. A recurring event (recurring true in list_events) needs scope: this (only this occurrence), \
+following (this and the later ones) or all. Connected calendars are changed on their server; a clash with a change \
+made there is refused as a conflict.",
         schema: || {
             json!({ "type": "object", "properties": {
                 "event_id": { "type": "string" },
@@ -740,6 +761,7 @@ conflict.",
                 "location": { "type": "string" },
                 "description": { "type": "string" },
                 "time_zone": { "type": "string", "description": "IANA zone of start and end" },
+                "attendees": { "type": "array", "items": { "type": "string" }, "maxItems": calendars::MAX_GUESTS, "description": "The guests' email addresses (replaces the list)" },
                 "scope": { "type": "string", "enum": ["this", "following", "all"], "description": "Which occurrences of a recurring event" }
             }, "required": ["event_id"] })
         },
@@ -751,8 +773,9 @@ conflict.",
         needs_login: false,
         read_only: false,
         description: "Delete an event from the user's calendars (event_id from list_events), as Rave's calendar does. The \
-same limits as update_event: no events with attendees, invitations or other people's meetings, no read-only calendars, \
-and a recurring event needs scope (this, following or all). Only when the user has asked for it.",
+same rules as update_event: a meeting's guests get a cancellation only with the scope mail.send (else Google is asked \
+not to mail them, and Outlook or a scheduling CalDAV server is refused), no invitations or other people's meetings, no \
+read-only calendars, and a recurring event needs scope (this, following or all). Only when the user has asked for it.",
         schema: || {
             json!({ "type": "object", "properties": {
                 "event_id": { "type": "string" },
@@ -987,7 +1010,8 @@ fn open_world(name: &str) -> bool {
     if is_chat_send(name) {
         return true;
     }
-    name == "send_draft" || name == "respond_to_invitation" || name == "add_task_comment"
+    // Event changes reach a meeting's guests (by the calendar's own mail).
+    matches!(name, "send_draft" | "respond_to_invitation" | "add_task_comment" | "create_event" | "update_event" | "delete_event")
 }
 
 pub async fn run(def: &ToolDef, ctx: &ToolCtx, args: &Value) -> Result<ToolOutput, ToolError> {
@@ -1010,6 +1034,7 @@ pub async fn run(def: &ToolDef, ctx: &ToolCtx, args: &Value) -> Result<ToolOutpu
         "send_draft" => send_draft(ctx, parse(args)?).await,
         "list_events" => list_events(ctx, parse(args)?).await,
         "find_free_time" => find_free_time(ctx, parse(args)?).await,
+        "list_calendars" => calendars::list_calendars(ctx).await,
         "create_event" => create_event(ctx, parse(args)?).await,
         "respond_to_invitation" => respond(ctx, parse(args)?).await,
         "list_tasks" => list_tasks(ctx, parse(args)?).await,
@@ -2187,6 +2212,9 @@ struct EventArgs {
     #[serde(default)]
     description: String,
     time_zone: Option<String>,
+    calendar_id: Option<String>,
+    #[serde(default)]
+    attendees: Vec<String>,
 }
 
 async fn create_event(ctx: &ToolCtx, a: EventArgs) -> Result<ToolOutput, ToolError> {
@@ -2198,7 +2226,12 @@ async fn create_event(ctx: &ToolCtx, a: EventArgs) -> Result<ToolOutput, ToolErr
     }
     let zone = user_zone(ctx, a.time_zone.as_deref()).await?;
     let (start, end) = event_times(a.all_day, &a.start, &a.end)?;
-    let body = serde_json::from_value(json!({
+    let guests = calendars::guest_list(&a.attendees)?;
+    let target = calendars::target(ctx, a.calendar_id.as_deref()).await?;
+    let mine = my_addresses_lower(ctx).await;
+    let others = guests.iter().any(|g| !mine.contains(&g.to_lowercase()));
+    let told = calendars::plan(ctx, target.home, others).await?;
+    let mut body = json!({
         "title": a.title.trim(),
         "description": a.description,
         "location": a.location,
@@ -2206,15 +2239,39 @@ async fn create_event(ctx: &ToolCtx, a: EventArgs) -> Result<ToolOutput, ToolErr
         "end_time": end,
         "all_day": a.all_day,
         "recurrence_rule": null,
+        "attendees": serde_json::to_string(&guests).unwrap_or_else(|_| "[]".into()),
         "time_zone": zone.name(),
-    }))
-    .map_err(|e| ToolError::from(e.to_string()))?;
+        "quiet": told.as_ref().is_some_and(|t| t.quiet),
+    });
+    if let (Some(b), Some(t)) = (body.as_object_mut(), target.body.as_object()) {
+        b.extend(t.clone());
+    }
+    let body = serde_json::from_value(body).map_err(|e| ToolError::from(e.to_string()))?;
     let v = answer(
         routes::calendar::create_event(Extension(ctx.session.clone()), Extension(ctx.services.db_pool_manager.clone()), Json(body)).await,
     )
     .await?;
-    let data = json!({ "id": v["id"], "title": v["title"], "start": v["start_time"], "end": v["end_time"], "all_day": v["all_day"], "time_zone": v["time_zone"] });
-    Ok(ToolOutput { text: format!("Event created in the user's Rave calendar.\n{data}"), count: Some(1), detail: None })
+    let mut data = json!({ "id": v["id"], "title": v["title"], "start": v["start_time"], "end": v["end_time"], "all_day": v["all_day"], "time_zone": v["time_zone"], "status": v["status"] });
+    let calendar = a.calendar_id.as_deref().map(str::trim).filter(|c| !c.is_empty()).unwrap_or("rave").to_string();
+    data["calendar_id"] = json!(calendar);
+    data["attendees"] = json!(guests);
+    let mut detail = json!({ "calendar_id": calendar, "attendees": guests.len() });
+    let mut summary = String::from("Event created.");
+    if let Some(t) = &told {
+        data["guests"] = t.json();
+        detail["guests_told"] = json!(t.told);
+        summary = format!("Event created. {}", t.note);
+    }
+    Ok(ToolOutput { text: untrusted(&summary, &data), count: Some(1), detail: Some(detail) })
+}
+
+/// The user's addresses (identities, login, connected accounts), lower case.
+async fn my_addresses_lower(ctx: &ToolCtx) -> Vec<String> {
+    routes::calendar::my_addresses(&ctx.services.db_pool_manager, &ctx.session)
+        .await
+        .into_iter()
+        .map(|m| m.trim().to_lowercase())
+        .collect()
 }
 
 #[derive(Deserialize)]
@@ -2917,13 +2974,6 @@ fn event_times(all_day: bool, start: &str, end: &str) -> Result<(String, String)
     Ok((start, end))
 }
 
-/// Whether an event's stored `attendees` (a JSON list) names anyone. Unreadable
-/// counts as attendees: an agent is refused rather than let through.
-fn has_attendees(json: &str) -> bool {
-    let j = json.trim();
-    !j.is_empty() && serde_json::from_str::<Option<Vec<Value>>>(j).map_or(true, |v| v.is_some_and(|v| !v.is_empty()))
-}
-
 /// One row of a series, as far as the meeting check goes.
 struct SeriesRow {
     attendees: String,
@@ -2974,40 +3024,45 @@ fn series_rows(conn: &rusqlite::Connection, id: &str, series: Option<&str>) -> R
     read("SELECT attendees, organizer, source, 0 FROM calendar_events WHERE id = ?1 OR series_id = ?1", &[&master])
 }
 
-const MEETING_REFUSAL: &str = "This event has attendees or is an invitation: agents do not change or delete meetings (the guests \
-would not be told). The user can change it in Rave.";
+const MEETING_REFUSAL: &str = "This event is an invitation or someone else's meeting: agents do not change or delete it. \
+Answer it with respond_to_invitation; the user can remove it in Rave.";
 
-/// The event as `GET /api/calendar/events/{id}` gives it, when an agent may
-/// change or delete it: not a meeting (attendees, an invitation, someone
-/// else's event), and a recurring one only with `scope`; with `following`
-/// or `all`, no other occurrence of the series may be a meeting either.
-/// Read-only calendars are refused by the calendar routes themselves.
+/// An event an agent may change or delete: as `GET /api/calendar/events/{id}`
+/// gives it, the recurrence scope, and whether the change reaches guests
+/// (the event, or with `following`/`all` any occurrence of its series, has
+/// guests other than the user).
+struct Writable {
+    event: Value,
+    scope: Scope,
+    guests: bool,
+}
+
+/// The event when an agent may change or delete it: not an invitation or
+/// someone else's meeting, and a recurring one only with `scope`; with
+/// `following` or `all`, no other occurrence of the series may be one
+/// either. Who tells the guests is [`calendars::plan`]'s; read-only
+/// calendars are refused by the calendar routes themselves.
 ///
 /// Other calendars (Google, CalDAV, Microsoft) store an organizer for every
 /// event, the user's own too (or a secondary calendar's id), so there the
 /// provider's own "someone else organizes it" (`guest_copy`) decides; in
 /// Rave's own calendar an organizer that is none of the user's addresses does.
-async fn writable_event(ctx: &ToolCtx, id: &str, scope: Option<&str>) -> Result<(Value, Scope), ToolError> {
+async fn writable_event(ctx: &ToolCtx, id: &str, scope: Option<&str>) -> Result<Writable, ToolError> {
     let e = answer(routes::calendar::get_event(Extension(ctx.session.clone()), Extension(ctx.services.db_pool_manager.clone()), Path(id.to_string())).await)
         .await?;
     let remote = crate::calendar::store::is_remote_id(id);
-    let mine: Vec<String> = routes::calendar::my_addresses(&ctx.services.db_pool_manager, &ctx.session)
-        .await
-        .into_iter()
-        .map(|m| m.trim().to_lowercase())
-        .collect();
+    let mine = my_addresses_lower(ctx).await;
     let someone_elses = |organizer: &str| {
         let o = organizer.trim().to_lowercase();
         let o = o.trim_start_matches("mailto:");
         !o.is_empty() && !mine.iter().any(|m| m == o)
     };
-    let meeting = has_attendees(e["attendees"].as_str().unwrap_or(""))
-        || e["guest_copy"].as_bool() == Some(true)
-        || e["source"] == "invite"
-        || (!remote && someone_elses(e["organizer"].as_str().unwrap_or("")));
-    if meeting {
+    let invitation =
+        e["guest_copy"].as_bool() == Some(true) || e["source"] == "invite" || (!remote && someone_elses(e["organizer"].as_str().unwrap_or("")));
+    if invitation {
         return Err(MEETING_REFUSAL.into());
     }
+    let mut guests = calendars::others_in(e["attendees"].as_str().unwrap_or(""), &mine);
     let recurring = !e["recurrence_rule"].is_null() || !e["series_id"].is_null();
     let scope = match (recurring, scope.map(str::trim)) {
         (_, Some("this")) | (false, None) => Scope::This,
@@ -3023,16 +3078,14 @@ or all (every occurrence)."
     if recurring && scope != Scope::This {
         let (id, series) = (id.to_string(), e["series_id"].as_str().map(str::to_string));
         let rows = user_db(ctx, move |c| series_rows(c, &id, series.as_deref())).await?;
-        let sibling_meeting = rows
-            .iter()
-            .any(|r| has_attendees(&r.attendees) || r.guest_copy || r.source == "invite" || (!remote && someone_elses(&r.organizer)));
-        if sibling_meeting {
-            return Err("An occurrence of this series has attendees or is an invitation: agents do not change or delete \
-meetings (the guests would not be told). Use scope this for an occurrence without attendees, or the user can change it in Rave."
+        if rows.iter().any(|r| r.guest_copy || r.source == "invite" || (!remote && someone_elses(&r.organizer))) {
+            return Err("An occurrence of this series is an invitation or someone else's meeting: agents do not change or delete \
+it. Use scope this for another occurrence, or the user can change it in Rave."
                 .into());
         }
+        guests |= rows.iter().any(|r| calendars::others_in(&r.attendees, &mine));
     }
-    Ok((e, scope))
+    Ok(Writable { event: e, scope, guests })
 }
 
 #[derive(Deserialize)]
@@ -3044,6 +3097,7 @@ struct UpdateEventArgs {
     location: Option<String>,
     description: Option<String>,
     time_zone: Option<String>,
+    attendees: Option<Vec<String>>,
     scope: Option<String>,
 }
 
@@ -3057,14 +3111,20 @@ async fn update_event(ctx: &ToolCtx, a: UpdateEventArgs) -> Result<ToolOutput, T
     if a.start.is_some() != a.end.is_some() {
         return Err("Give start and end together".into());
     }
-    if [&a.title, &a.start, &a.location, &a.description].iter().all(|f| f.is_none()) {
-        return Err("Give at least one of title, start and end, location, description".into());
+    if [&a.title, &a.start, &a.location, &a.description].iter().all(|f| f.is_none()) && a.attendees.is_none() {
+        return Err("Give at least one of title, start and end, location, description, attendees".into());
     }
-    let (current, scope) = writable_event(ctx, &a.event_id, a.scope.as_deref()).await?;
+    let guests = a.attendees.as_deref().map(calendars::guest_list).transpose()?;
+    let Writable { event: current, scope, guests: had_guests } = writable_event(ctx, &a.event_id, a.scope.as_deref()).await?;
+    let mine = my_addresses_lower(ctx).await;
+    let gets_guests = guests.as_ref().is_some_and(|g| g.iter().any(|g| !mine.contains(&g.to_lowercase())));
+    let home = calendars::home_of(ctx, &a.event_id).await?;
+    let told = calendars::plan(ctx, home, had_guests || gets_guests).await?;
     let mut body = db::calendar::UpdateEvent {
         title: a.title.map(|t| t.trim().to_string()),
         location: a.location,
         description: a.description,
+        attendees: guests.as_ref().map(|g| serde_json::to_string(g).unwrap_or_else(|_| "[]".into())),
         ..Default::default()
     };
     let mut zone = None;
@@ -3085,18 +3145,24 @@ async fn update_event(ctx: &ToolCtx, a: UpdateEventArgs) -> Result<ToolOutput, T
             Extension(ctx.session.clone()),
             Extension(s.db_pool_manager.clone()),
             Path(a.event_id.clone()),
-            Query(routes::calendar::ScopeQuery { scope, quiet: false }),
+            Query(routes::calendar::ScopeQuery { scope, quiet: told.as_ref().is_some_and(|t| t.quiet) }),
             Json(routes::calendar::UpdateEventBody { event: body, time_zone: zone }),
         )
         .await,
     )
     .await?;
-    let data = json!({ "id": v["id"], "title": v["title"], "start": v["start_time"], "end": v["end_time"], "all_day": v["all_day"], "time_zone": v["time_zone"], "status": v["status"] });
-    Ok(ToolOutput {
-        text: untrusted("Event changed.", &data),
-        count: Some(1),
-        detail: Some(json!({ "event_id": a.event_id, "scope": scope_name(scope) })),
-    })
+    let mut data = json!({ "id": v["id"], "title": v["title"], "start": v["start_time"], "end": v["end_time"], "all_day": v["all_day"], "time_zone": v["time_zone"], "status": v["status"] });
+    let mut detail = json!({ "event_id": a.event_id, "scope": scope_name(scope) });
+    if let Some(g) = &guests {
+        detail["attendees"] = json!(g.len());
+    }
+    let mut summary = String::from("Event changed.");
+    if let Some(t) = &told {
+        data["guests"] = t.json();
+        detail["guests_told"] = json!(t.told);
+        summary = format!("Event changed. {}", t.note);
+    }
+    Ok(ToolOutput { text: untrusted(&summary, &data), count: Some(1), detail: Some(detail) })
 }
 
 fn scope_name(s: Scope) -> &'static str {
@@ -3114,23 +3180,27 @@ struct DeleteEventArgs {
 }
 
 async fn delete_event(ctx: &ToolCtx, a: DeleteEventArgs) -> Result<ToolOutput, ToolError> {
-    let (event, scope) = writable_event(ctx, &a.event_id, a.scope.as_deref()).await?;
+    let Writable { event, scope, guests } = writable_event(ctx, &a.event_id, a.scope.as_deref()).await?;
     let title = cut(event["title"].as_str().unwrap_or(""), AUDIT_NAME_CHARS).0;
+    let home = calendars::home_of(ctx, &a.event_id).await?;
+    let told = calendars::plan(ctx, home, guests).await?;
     answer(
         routes::calendar::delete_event(
             Extension(ctx.session.clone()),
             Extension(ctx.services.db_pool_manager.clone()),
             Path(a.event_id.clone()),
-            Query(routes::calendar::ScopeQuery { scope, quiet: false }),
+            Query(routes::calendar::ScopeQuery { scope, quiet: told.as_ref().is_some_and(|t| t.quiet) }),
         )
         .await,
     )
     .await?;
-    Ok(ToolOutput {
-        text: json!({ "status": "deleted", "event_id": a.event_id, "scope": scope_name(scope) }).to_string(),
-        count: Some(1),
-        detail: Some(json!({ "event_id": a.event_id, "scope": scope_name(scope), "title": title })),
-    })
+    let mut out = json!({ "status": "deleted", "event_id": a.event_id, "scope": scope_name(scope) });
+    let mut detail = json!({ "event_id": a.event_id, "scope": scope_name(scope), "title": title });
+    if let Some(t) = &told {
+        out["guests"] = t.json();
+        detail["guests_told"] = json!(t.told);
+    }
+    Ok(ToolOutput { text: out.to_string(), count: Some(1), detail: Some(detail) })
 }
 
 #[cfg(test)]
