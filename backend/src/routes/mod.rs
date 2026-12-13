@@ -1335,7 +1335,12 @@ pub fn create_router(svc: AppServices) -> Router {
         .route("/.well-known/openid-configuration", get(crate::mcp::oauth::authorization_server))
         .fallback_service(static_service)
         .layer(middleware::from_fn(static_cache_headers))
-        .layer(middleware::from_fn(deny_framing_consent))
+        .layer(middleware::from_fn({
+            // Only the demo may be framed: its CSP says by whom (itself, and
+            // the sites DEMO_FRAME_ANCESTORS names).
+            let framing_allowed = demo_state.is_some();
+            move |req, next| deny_framing(framing_allowed, req, next)
+        }))
         .layer(middleware::from_fn({
             let csp = crate::csp::AppCsp::load(&config)
                 .map(|c| Arc::new(c.with_frame_ancestors(demo_state.as_ref().and_then(|d| d.frame_ancestors_directive()))));
@@ -1426,17 +1431,27 @@ fn compression_layer() -> CompressionLayer<impl Predicate> {
         .compress_when(predicate)
 }
 
-/// The web app opened for an app's OAuth consent (`/mail?authorize=…`, see
-/// `crate::mcp::oauth`) must not be framed, even where the
-/// Content-Security-Policy (frame-ancestors) is turned off: another site
-/// could otherwise lay the dialog under its own page and get the user to
-/// click Allow.
-async fn deny_framing_consent(req: axum::extract::Request, next: middleware::Next) -> axum::response::Response {
-    let consent = req.uri().path().ends_with("/mail")
-        && req.uri().query().is_some_and(|q| q.split('&').any(|kv| kv.starts_with("authorize=")));
+/// No page of the web app may be framed by another site (`X-Frame-Options:
+/// DENY` on every answer outside the API), even where the Content-Security-Policy
+/// (frame-ancestors) is turned off: a site could otherwise lay a dialog,
+/// such as an app's OAuth consent (`/mail?authorize=…`, see
+/// `crate::mcp::oauth`), under its own page and get the user to click it.
+/// Only the demo (DEMO_MODE, framed where its CSP's frame-ancestors says:
+/// itself and DEMO_FRAME_ANCESTORS) goes without. A page opened with an authorization request never
+/// sends it on as a Referer.
+async fn deny_framing(framing_allowed: bool, req: axum::extract::Request, next: middleware::Next) -> axum::response::Response {
+    let consent = req
+        .uri()
+        .query()
+        .is_some_and(|q| url::form_urlencoded::parse(q.as_bytes()).any(|(k, _)| k == "authorize"));
+    // Everything but the API, as the CSP (crate::csp::apply): the pages,
+    // whatever their content type is said to be.
+    let page = !req.uri().path().contains("/api/");
     let mut resp = next.run(req).await;
-    if consent {
+    if page && !framing_allowed {
         resp.headers_mut().insert(header::X_FRAME_OPTIONS, axum::http::HeaderValue::from_static("DENY"));
+    }
+    if consent {
         resp.headers_mut().insert(header::REFERRER_POLICY, axum::http::HeaderValue::from_static("no-referrer"));
     }
     resp

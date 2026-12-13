@@ -543,9 +543,13 @@ async fn the_consent_needs_a_session_and_the_csrf_header() {
     assert_eq!(call(&e.app, req.body(Body::from(body)).unwrap()).await.status, StatusCode::UNAUTHORIZED);
     let req = Request::builder().uri(format!("/api/oauth/consent?{}", query(&[("request", &raw)])));
     assert_eq!(call(&e.app, req.body(Body::empty()).unwrap()).await.status, StatusCode::UNAUTHORIZED);
-    // The web app's page for it cannot be framed, even without a CSP.
-    let a = get(&e.app, &format!("/mail?{}", query(&[("authorize", &raw)]))).await;
-    assert_eq!(a.headers["x-frame-options"], "DENY");
+    // The web app's page for it cannot be framed, even without a CSP, in
+    // any spelling of the address.
+    for uri in [format!("/mail?{}", query(&[("authorize", &raw)])), format!("/mail/?{}", query(&[("authorize", &raw)])), "/mail?%61uthorize=x".into()] {
+        let a = get(&e.app, &uri).await;
+        assert_eq!(a.headers["x-frame-options"], "DENY", "{uri}");
+        assert_eq!(a.headers["referrer-policy"], "no-referrer", "{uri}");
+    }
 }
 
 #[tokio::test]

@@ -6323,7 +6323,15 @@
         assert!(csp.contains("connect-src 'self' blob: ws://mail.example.com wss://mail.example.com;"), "{csp}");
         assert!(csp.contains("frame-ancestors 'none'"));
         assert!(get(app.clone(), "/mail").await.is_some(), "and on the app page");
-        assert!(get(app, "/api/health").await.is_none(), "not on the API");
+        assert!(get(app.clone(), "/api/health").await.is_none(), "not on the API");
+        // No other site may frame a page, even with the CSP turned off.
+        for (uri, framed) in [("/", true), ("/mail", true), ("/mail/?authorize=x", true), ("/api/health", false)] {
+            let mut config = (*test_config(dir.path().to_str().unwrap())).clone();
+            config.csp_enabled = false;
+            let app = create_router(AppServices { config: Arc::new(config), store: test_store(), ..test_services("/tmp") });
+            let res = app.oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap()).await.unwrap();
+            assert_eq!(res.headers().get("x-frame-options").is_some_and(|v| v == "DENY"), framed, "{uri}");
+        }
 
         // No hash file: no policy (the inline scripts could not run).
         let bare = setup_static_dir();
@@ -9100,6 +9108,7 @@ exit 0
             let app = demo_app(bare.path().to_str().unwrap(), |d| d.frame_ancestors.clear());
             let (_, _, headers) = send(&app, "GET", "/", vec![]).await;
             assert_eq!(headers["content-security-policy"], "frame-ancestors 'self'");
+            assert!(!headers.contains_key("x-frame-options"), "the demo's CSP decides");
 
             // /demo opens the start page, which signs in by itself.
             let (status, _, headers) = send(&app, "GET", "/demo", vec![]).await;
