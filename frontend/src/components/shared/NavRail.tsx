@@ -209,7 +209,7 @@ export function NavRail() {
             label={tasks.label}
             active={viewMode === "tasks"}
             onClick={() => {
-              // Changed cards on shared boards: the next board with changes opens (repeated clicks go through them).
+              // Changed cards on shared boards: in Tasks, the next board with changes opens (repeated clicks go through them).
               if (tasks.unread > 0 && openNextChangedBoard()) return;
               setViewMode(viewMode === "tasks" ? "mail" : "tasks");
             }}

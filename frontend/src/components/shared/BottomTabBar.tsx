@@ -163,7 +163,7 @@ export function BottomTabBar() {
         setViewMode("contacts");
         break;
       case "tasks":
-        // Changed cards on shared boards: the next board with changes opens (repeated taps go through them).
+        // Changed cards on shared boards: in Tasks, the next board with changes opens (repeated taps go through them).
         if (tasks.unread > 0 && openNextChangedBoard()) break;
         setViewMode("tasks");
         break;
