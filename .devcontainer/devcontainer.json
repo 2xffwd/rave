@@ -1,0 +1,38 @@
+{
+  "name": "Rave",
+  "dockerComposeFile": ["compose.yml"],
+  "service": "workspace",
+  "workspaceFolder": "/workspaces/rave",
+  "shutdownAction": "stopCompose",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-outside-of-docker:1": {}
+  },
+  "forwardPorts": [3000, 3001],
+  "portsAttributes": {
+    "3000": {
+      "label": "Rave frontend"
+    },
+    "3001": {
+      "label": "Rave backend"
+    }
+  },
+  "postCreateCommand": "sudo chown vscode:vscode /data frontend/node_modules backend/target && mkdir -p /tmp/rave-static && cd frontend && bun install && cd ../backend && cargo fetch",
+  "postStartCommand": "if [ -d /chat-secrets ]; then sudo chown vscode:vscode /chat-secrets/registration_token /chat-secrets/bridges.json; fi",
+  "remoteUser": "vscode",
+  "customizations": {
+    "vscode": {
+      "settings": {
+        "rust-analyzer.cargo.features": [],
+        "rust-analyzer.check.command": "check",
+        "rust-analyzer.cargo.targetDir": true
+      },
+      "extensions": [
+        "dbaeumer.vscode-eslint",
+        "openai.chatgpt",
+        "rust-lang.rust-analyzer",
+        "tamasfe.even-better-toml",
+        "vadimcn.vscode-lldb"
+      ]
+    }
+  }
+}

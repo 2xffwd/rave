@@ -1,5 +1,69 @@
 # Development
 
+## Dev container
+
+With Docker and a [Dev Containers](https://containers.dev/) client installed, open the repository
+in the container (in VS Code: **Dev Containers: Reopen in Container**). The first build installs
+Rust stable with clippy, Node.js 24, Bun and the native libraries used by the backend. It also
+starts Dovecot (IMAP, LMTP and ManageSieve) and the selected services on a private
+Compose network. Once the container starts, it installs the frontend packages and fetches the
+Rust crates. Ports 3000 and 3001 are forwarded for the frontend and backend development servers.
+The host's Docker daemon is also available for image and deployment work.
+Named volumes retain `frontend/node_modules`,
+`backend/target`, Rave's development data and the local mailbox across container rebuilds.
+
+Choose optional services in the `dockerComposeFile` list in
+[`.devcontainer/devcontainer.json`](../.devcontainer/devcontainer.json). Keep `compose.yml`
+first, then add or remove either file and run **Dev Containers: Rebuild Container**.
+
+| File | Service | Selected |
+|---|---|---|
+| `compose.chat.yml` | Private Matrix server and the Rust `matrix` feature | No |
+| `compose.tika.yml` | Apache Tika for attachment text extraction | No |
+
+The container limits Cargo to four parallel jobs and uses mold for linking. Terminal builds
+omit debug information in the dev and test profiles to save memory and disk space. For tighter
+memory limits, try `CARGO_BUILD_JOBS=2 cargo test` in `backend/`.
+
+Rust Analyzer runs `cargo check` with the default features in a separate target directory.
+This avoids waiting on terminal builds but uses extra disk space. For chat work, set
+`rust-analyzer.cargo.features` to `["matrix"]` in VS Code and run targeted tests with
+`cargo test --features matrix chat::` in `backend/`.
+
+Start the two development servers in separate terminals:
+
+```bash
+cd backend && cargo run --features "$RAVE_FEATURES" --bin rav-email-server
+cd frontend && bun run dev
+```
+
+Open `http://localhost:3000` and sign in as `alice@example.com` with password
+`rave-development`. This development-only account and Dovecot are reachable only inside the
+Compose network. The frontend proxies API and WebSocket requests to the backend on port 3001.
+
+To try [chat](chat.md), add `compose.chat.yml` and rebuild the container, then open **Settings → Chat** and enable the internal account.
+The dev container runs Matrix without federation or third-party bridges. Its database and
+registration secrets persist in Compose volumes.
+
+The Android app still needs a host or separate container with JDK 17 and Android SDK platform 36;
+see [`android/README.md`](../android/README.md).
+
+### Debugging in VS Code
+
+Open the repository root and keep `bun run dev` running in `frontend/`. Select a configuration
+in **Run and Debug** and press **F5**. The browser configurations require Chrome on the host.
+The dev container installs CodeLLDB for Rust debugging. F5 builds the backend with full debug
+information so you can inspect variables. Switching between F5 and terminal builds can trigger
+a rebuild because the debug settings differ.
+
+| Configuration | What to do with the backend |
+|---|---|
+| Rave frontend (Chrome) | Keep the backend running. VS Code opens Chrome at `/mail`. |
+| Rave backend (Rust) | Stop any server on port 3001. VS Code builds and launches the backend. |
+| Rave both | Stop any server on port 3001. VS Code launches the backend and Chrome together. |
+
+## Build and test
+
 See the [Rave architecture overview](architecture.md) for the system diagram, mail flow and deployment layouts.
 
 ```bash

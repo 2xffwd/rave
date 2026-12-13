@@ -28,6 +28,7 @@ const eslintConfig = defineConfig([
     // Default ignores of eslint-config-next:
     ".next/**",
     "out/**",
+    "public/pdfjs/**", // Third-party assets copied by scripts/copy-pdfjs.mjs.
     "build/**",
     "next-env.d.ts",
   ]),
