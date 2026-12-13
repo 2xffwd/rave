@@ -102,6 +102,7 @@ fn chat_filters() {
 #[test]
 fn payloads_carry_no_content() {
     let m = MailMeta {
+        folder: "INBOX".into(),
         uid: 42,
         uid_validity: 7,
         message_id: Some("<a@example.com>".into()),
@@ -112,6 +113,7 @@ fn payloads_carry_no_content() {
         size: 100,
         has_attachments: true,
         account: None,
+        arrived: Some(1_800_000_001),
     };
     let v = mail_payload("e1", 1_800_000_003, "alex@example.com", "wh_x", &m);
     assert_eq!(v["event"], EVENT_MAIL);
@@ -242,6 +244,7 @@ async fn add_hook(svc: &Webhooks, url: &str, secret: &str, token_id: Option<&str
 
 fn mail(uid: u32) -> MailMeta {
     MailMeta {
+        folder: "INBOX".into(),
         uid,
         uid_validity: 1,
         message_id: None,
@@ -252,6 +255,7 @@ fn mail(uid: u32) -> MailMeta {
         size: 10,
         has_attachments: false,
         account: None,
+        arrived: None,
     }
 }
 

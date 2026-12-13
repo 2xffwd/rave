@@ -53,6 +53,8 @@ pub fn note_moved_in(user_hash: &str, message_ids: impl IntoIterator<Item = Stri
 /// would leave `to`, remember them ([`note_moved_in`]). Call before their
 /// cache rows go.
 pub fn note_move(conn: &rusqlite::Connection, user_hash: &str, from: &str, uids: &[u32], to: &str) {
+    // Nor is it new mail for a webhook covering `to` (crate::webhooks::folders).
+    crate::webhooks::note_left(conn, user_hash, from, uids);
     if uids.is_empty() || !db::mute::has_any(conn) || !leaves(conn, to) {
         return;
     }

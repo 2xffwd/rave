@@ -256,9 +256,11 @@ pub async fn snooze_messages(
         let folder = folder.clone();
         let snoozed = snoozed.clone();
         let uids = uids.clone();
+        let user = session.user_hash.clone();
         move |conn| {
             let rows: Vec<Snooze> = rows.into_iter().map(|mut r| { r.snoozed_folder = snoozed.clone(); r }).collect();
             db::snooze::add(conn, &rows, now)?;
+            crate::webhooks::note_left(conn, &user, &folder, &uids);
             for uid in &uids {
                 db::messages::delete_message(conn, &folder, *uid)?;
             }

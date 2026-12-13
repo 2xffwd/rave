@@ -1,8 +1,8 @@
 //! Outgoing webhooks: Rave POSTs a small signed JSON event to a URL the user
-//! sets up (Settings → Webhooks) when new mail lands in the inbox or a chat
-//! message arrives. A webhook is the push channel; the content is fetched
-//! through MCP (`crate::mcp`) or the API with the receiver's own token. The
-//! contract is in docs/webhooks.md.
+//! sets up (Settings → Webhooks) when new mail lands in the inbox (or other
+//! folders the hook covers, [`folders`]) or a chat message arrives. A webhook
+//! is the push channel; the content is fetched through MCP (`crate::mcp`) or
+//! the API with the receiver's own token. The contract is in docs/webhooks.md.
 //!
 //! - Per user, at most [`MAX_PER_USER`] hooks, stored in the user's database
 //!   (`db::webhooks`, V115). The URL and the signing secret are sealed
@@ -171,13 +171,45 @@ pub struct HookOptions {
     /// to the task there. Set by the page; `None`: only the `#/…` path.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app_url: Option<String>,
+    /// Which folders `message.received` covers ([`folders`]).
+    #[serde(default)]
+    pub mail_folders: MailFolders,
+    /// The folders picked (IMAP names), with [`MailFolders::Picked`] only.
+    #[serde(default)]
+    pub mail_folder_list: Vec<String>,
 }
 
 impl Default for HookOptions {
     fn default() -> Self {
-        HookOptions { chat_filter: ChatFilter::Notify, chat_accounts: default_accounts(), task_notes: false, app_url: None }
+        HookOptions {
+            chat_filter: ChatFilter::Notify,
+            chat_accounts: default_accounts(),
+            task_notes: false,
+            app_url: None,
+            mail_folders: MailFolders::Inbox,
+            mail_folder_list: Vec::new(),
+        }
     }
 }
+
+/// Which folders a hook's `message.received` covers (docs/webhooks.md).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum MailFolders {
+    /// The inbox only (as before #77).
+    #[default]
+    Inbox,
+    /// The inbox and every other folder but Sent, Drafts, Trash, Spam and
+    /// the like ([`folders::excluded_from_all`]).
+    All,
+    /// The folders in `mail_folder_list` (any folder, Sent and Spam too).
+    Picked,
+}
+
+/// At most this many picked folders per hook.
+pub const MAX_PICKED_FOLDERS: usize = 100;
+/// Longest folder name kept.
+const MAX_FOLDER_NAME: usize = 1000;
 
 /// Longest `app_url` kept.
 pub const MAX_APP_URL_LEN: usize = 512;
@@ -217,6 +249,28 @@ impl HookOptions {
             Some(u) => Some(clean_app_url(u).ok_or("Invalid app_url")?),
             None => None,
         };
+        if self.mail_folders == MailFolders::Picked {
+            let mut list: Vec<String> = Vec::new();
+            for f in std::mem::take(&mut self.mail_folder_list) {
+                // IMAP names are kept as they are; only the inbox's case is one.
+                let f = if f.eq_ignore_ascii_case(folders::INBOX) { folders::INBOX.to_string() } else { f };
+                if f.trim().is_empty() || f.len() > MAX_FOLDER_NAME {
+                    return Err("Invalid folder name".into());
+                }
+                if !list.contains(&f) {
+                    list.push(f);
+                }
+            }
+            if list.is_empty() {
+                return Err("Pick at least one folder".into());
+            }
+            if list.len() > MAX_PICKED_FOLDERS {
+                return Err(format!("At most {MAX_PICKED_FOLDERS} folders"));
+            }
+            self.mail_folder_list = list;
+        } else {
+            self.mail_folder_list.clear();
+        }
         Ok(self)
     }
 
@@ -322,8 +376,10 @@ fn rfc3339(ts: i64) -> String {
     chrono::DateTime::from_timestamp(ts, 0).unwrap_or_default().format("%Y-%m-%dT%H:%M:%SZ").to_string()
 }
 
-/// A new message in the inbox (metadata only).
+/// A new message in the inbox or another folder a hook covers (metadata only).
 pub struct MailMeta {
+    /// The folder it arrived in (IMAP name).
+    pub folder: String,
     pub uid: u32,
     pub uid_validity: u32,
     pub message_id: Option<String>,
@@ -334,6 +390,8 @@ pub struct MailMeta {
     pub size: u32,
     pub has_attachments: bool,
     pub account: Option<String>,
+    /// When it arrived on the server (INTERNALDATE), if known; not sent.
+    pub arrived: Option<i64>,
 }
 
 /// Which of a batch of new inbox mail a hook gets, and the hook's baseline
@@ -365,7 +423,7 @@ pub fn mail_payload(id: &str, sent_at: i64, login: &str, hook: &str, m: &MailMet
         "id": id,
         "sent_at": rfc3339(sent_at),
         "login": login,
-        "folder": "INBOX",
+        "folder": m.folder,
         "uid": m.uid,
         "uid_validity": m.uid_validity,
         "message_id": m.message_id,
@@ -807,7 +865,8 @@ impl Webhooks {
     }
 
     /// New mail in the inbox, after Rave's filter rules (the survivors that
-    /// notifications count as new mail): one event per message and hook.
+    /// notifications count as new mail): one event per message and hook
+    /// that covers the inbox. Other folders: [`Webhooks::folder_mail_received`].
     /// `first_load`: the inbox had nothing cached before this batch.
     pub async fn mail_received(&self, user: &str, login: &str, messages: Vec<MailMeta>, first_load: bool) {
         if messages.is_empty() || !self.wants_mail(user).await {
@@ -815,13 +874,20 @@ impl Webhooks {
         }
         let login = login.to_string();
         let res = db::pool::with_user_db(&self.pool, user, move |c| {
-            let hooks = db::webhooks::enabled_for(c, EVENT_MAIL)?;
+            let hooks: Vec<(db::webhooks::Hook, HookOptions)> = db::webhooks::enabled_for(c, EVENT_MAIL)?
+                .into_iter()
+                .map(|h| {
+                    let o = HookOptions::parse(&h.options);
+                    (h, o)
+                })
+                .filter(|(_, o)| o.covers_inbox())
+                .collect();
             let at = now();
             // One event id per message, the same for every hook that gets it.
             let ids: Vec<String> = messages.iter().map(|_| new_event_id()).collect();
             let mut queued = 0usize;
             let mut bursts = Vec::new();
-            for h in &hooks {
+            for (h, opts) in &hooks {
                 let (picked, moved) = mail_after_baseline(db::webhooks::mail_baseline(c, &h.id)?, first_load, &messages);
                 if let Some(b) = moved {
                     db::webhooks::set_mail_baseline(c, &h.id, b)?;
@@ -845,7 +911,7 @@ impl Webhooks {
                 }
                 for i in picked {
                     let m = &messages[i];
-                    let dedupe = format!("mail:INBOX:{}:{}", m.uid_validity, m.uid);
+                    let dedupe = folders::dedupe_key(opts, m);
                     let body = mail_payload(&ids[i], at, &login, &h.id, m).to_string();
                     let delivery = new_event_id();
                     let e = db::webhooks::NewEvent {
@@ -1184,7 +1250,9 @@ impl Webhooks {
     }
 }
 
+pub mod folders;
 pub mod tasks;
+pub use folders::note_left;
 pub use tasks::task_touched;
 
 #[cfg(test)]

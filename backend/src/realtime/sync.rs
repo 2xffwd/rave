@@ -963,6 +963,10 @@ async fn index_headers(search_engine: &SearchEngine, user_hash: &str, folder_nam
 struct NewMessages {
     count: u32,
     loud: u32,
+    /// UIDs announced to webhooks as new mail in a folder other than the
+    /// inbox (`crate::webhooks::folders`).
+    #[cfg_attr(not(test), allow(dead_code))]
+    arrivals: Vec<u32>,
     latest_sender: Option<String>,
     latest_subject: Option<String>,
     latest_uid: Option<u32>,
@@ -1065,12 +1069,15 @@ async fn fetch_and_store_new(
                 }
                 let _ = db::follow_up::bump_returned(conn, &folder_name);
             }
-            Ok((quiet, leaving))
+            // New mail in another folder than the inbox, for webhooks that
+            // cover it (the inbox's go after Rave's filter rules, realtime::idle).
+            let arrivals = crate::webhooks::folders::arrivals(conn, &user, &folder_name, &headers, &quiet);
+            Ok((quiet, leaving, arrivals))
         }
     })
     .await;
 
-    let (quiet, leaving) = match upsert_result {
+    let (quiet, leaving, arrivals) = match upsert_result {
         Ok(q) => q,
         Err(e) => {
             tracing::warn!(error = %e, "Failed to open DB for new message upsert");
@@ -1106,8 +1113,14 @@ async fn fetch_and_store_new(
         .collect();
     crate::avatars::prefetch_senders(db_pool_manager, user_hash, senders).await;
 
+    let arrivals: Vec<crate::webhooks::MailMeta> = arrivals.into_iter().filter(|m| !leaving.contains(&m.uid)).collect();
+    let arrival_uids: Vec<u32> = arrivals.iter().map(|m| m.uid).collect();
+    if let Some(hooks) = crate::webhooks::global() {
+        hooks.folder_mail_received(user_hash, &creds.email, folder_name, arrivals).await;
+    }
+
     let loud = headers.iter().filter(|h| !quiet.contains(&h.uid)).count();
-    let mut new = NewMessages { count: headers.len() as u32, loud: loud as u32, ..Default::default() };
+    let mut new = NewMessages { count: headers.len() as u32, loud: loud as u32, arrivals: arrival_uids, ..Default::default() };
     if let Some(latest) = headers.iter().filter(|h| !quiet.contains(&h.uid)).max_by_key(|h| h.uid) {
         new.latest_sender = latest.from.first().map(|a| a.name.clone().unwrap_or_else(|| a.address.clone()));
         new.latest_subject = latest.subject.clone();
@@ -1398,12 +1411,15 @@ async fn sync_condstore(
         if let Ok(imap_state) = imap_client.fetch_uids_and_flags(creds, folder_name).await {
             db::pool::with_user_db(db_pool_manager, user_hash, {
                 let folder_name = folder_name.to_string();
+                let user = user_hash.to_string();
                 move |conn| {
                     let imap_uids: HashSet<u32> = imap_state.iter().map(|(uid, _)| *uid).collect();
                     let cached = db::messages::get_all_uids_and_flags(conn, &folder_name)
                         .unwrap_or_default();
                     let mut any_deleted = false;
                     let vanished: Vec<u32> = cached.iter().map(|(u, _)| *u).filter(|u| !imap_uids.contains(u)).collect();
+                    // Moved by another mail program: no new mail where it went.
+                    crate::webhooks::note_left(conn, &user, &folder_name, &vanished);
                     // Fetched mail deleted by another mail program (see fetch::cleanup).
                     if let Err(e) = db::fetch_accounts::record_vanished(conn, &folder_name, &vanished, crate::body_cache::now()) {
                         tracing::debug!(error = %e, "Recording deleted mail failed");
@@ -1541,9 +1557,12 @@ async fn sync_full(
         let uid_validity = status.uid_validity;
         let exists = status.exists;
         let highest_modseq = status.highest_modseq;
+        let user = user_hash.to_string();
         move |conn| {
             let mut folder_changed = false;
             let vanished: Vec<u32> = cached.iter().map(|(u, _)| *u).filter(|u| !imap_map.contains_key(u)).collect();
+            // Moved by another mail program: no new mail where it went.
+            crate::webhooks::note_left(conn, &user, &folder_name, &vanished);
             // Fetched mail deleted by another mail program (see fetch::cleanup).
             if let Err(e) = db::fetch_accounts::record_vanished(conn, &folder_name, &vanished, crate::body_cache::now()) {
                 tracing::debug!(error = %e, "Recording deleted mail failed");
@@ -1722,6 +1741,52 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(inbox, vec![3, 1]);
+    }
+
+    /// A webhook covering other folders hears of mail filed or delivered
+    /// there, not of mail the user moved there in Rave or that another mail
+    /// program moved out of a folder the sync saw it leave
+    /// (crate::webhooks::folders).
+    #[tokio::test]
+    async fn mail_filed_into_another_folder_is_new_for_webhooks_moves_are_not() {
+        let data_dir = TempDir::new().unwrap();
+        let user_hash = seed_user_with_one_message(data_dir.path(), 0).await;
+        let db_pool_manager = test_db_pool_manager(data_dir.path());
+        let user = user_hash.clone();
+        db::pool::with_user_db(&db_pool_manager, &user_hash, move |conn| {
+            db::folders::upsert_folder(conn, UpsertFolderParams { name: "Receipts", delimiter: None, parent: None, flags_csv: "", is_subscribed: true, total_count: 0, unread_count: 0, uid_validity: 3, highest_modseq: 0 })?;
+            db::messages::upsert_message(conn, "INBOX", 2, UpsertMessageParams { message_id: Some("<wh-moved@example.org>"), in_reply_to: None, references_header: None, subject: "Moved", from_address: "bob@example.org", from_name: "Bob", to_json: "[]", cc_json: "[]", date: "", date_epoch: 2, flags_csv: "", size: 1, has_attachments: false, snippet: "", reaction: None })?;
+            let options = serde_json::json!({ "mail_folders": "all" }).to_string();
+            let hook = db::webhooks::Hook {
+                id: "wh_folders01".into(), name: "Agent".into(), url_sealed: vec![1], url_display: "https://hooks.example.com".into(),
+                secret_sealed: vec![1], prev_secret_sealed: None, prev_secret_until: None, scopes: "mail.read".into(),
+                events: "message.received".into(), options, token_id: None, enabled: true, disabled_reason: None, fail_streak: 0,
+                first_fail_at: None, last_success_at: None, last_error: None, last_attempt_at: None, created_at: 1, updated_at: 1,
+            };
+            db::webhooks::insert(conn, &hook, 5)?;
+            // The user moves INBOX 2 to Receipts in Rave.
+            crate::mute::note_move(conn, &user, "INBOX", &[2], "Receipts");
+            Ok(())
+        })
+        .await
+        .unwrap();
+        let header = |uid: u32, mid: &str| ImapMessageHeader { message_id: Some(mid.into()), arrived: Some(1_900_000_000), ..new_header(uid, "Receipt", "Shop") };
+        let mock = MockImapClient::new()
+            .with_headers(vec![header(1, "<wh-filed@example.org>"), header(2, "<wh-moved@example.org>")])
+            .with_mailbox(&[("INBOX", 1), ("Receipts", 2)]);
+        let search_engine = crate::search::engine::SearchEngine::new(data_dir.path().to_path_buf());
+        let new = fetch_and_store_new(&user_hash, &test_creds(), &mock, "Receipts", 1, &search_engine, &db_pool_manager).await;
+        assert_eq!(new.count, 2);
+        assert_eq!(new.arrivals, vec![1], "the filed one only");
+        // Gone from a folder in a sync (moved by another mail program), then found here.
+        crate::webhooks::folders::note_left_ids(&user_hash, ["<wh-other-app@example.org>".to_string()]);
+        let mock = MockImapClient::new().with_headers(vec![header(3, "<wh-other-app@example.org>")]).with_mailbox(&[("Receipts", 3)]);
+        let new = fetch_and_store_new(&user_hash, &test_creds(), &mock, "Receipts", 3, &search_engine, &db_pool_manager).await;
+        assert_eq!((new.count, new.arrivals.len()), (1, 0));
+        // The inbox has its own path (after Rave's filter rules).
+        let mock = MockImapClient::new().with_headers(vec![header(5, "<wh-inbox@example.org>")]).with_mailbox(&[("INBOX", 5)]);
+        let new = fetch_and_store_new(&user_hash, &test_creds(), &mock, "INBOX", 5, &search_engine, &db_pool_manager).await;
+        assert_eq!((new.count, new.arrivals.len()), (1, 0));
     }
 
     /// Mail of a muted conversation that comes into the inbox again stays

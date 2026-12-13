@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithIntl } from "@/test/intl";
-import { DEFAULT_OPTIONS, appUrl, verifySnippets, widensWebhook, type Webhook } from "@/hooks/useWebhooks";
+import { DEFAULT_OPTIONS, appUrl, coversFolder, verifySnippets, widensWebhook, type Webhook } from "@/hooks/useWebhooks";
 import { ApiRequestError } from "@/lib/apiErrors";
 import { WebhooksSettings } from "../WebhooksSettings";
 import { answerConfirm } from "@/test/confirm";
@@ -17,6 +17,7 @@ const h = vi.hoisted(() => ({
   deliveries: { attempts: [] as unknown[], events: [] as unknown[] },
   toastError: vi.fn(),
   toastSuccess: vi.fn(),
+  folders: ["INBOX", "Receipts", "Sent", "Lists/Rust"],
 }));
 
 vi.mock("@/hooks/useWebhooks", async (importOriginal) => {
@@ -31,6 +32,7 @@ vi.mock("@/hooks/useWebhooks", async (importOriginal) => {
     useTestWebhook: () => ({ mutate: h.test, isPending: false }),
     useWebhookDeliveries: () => ({ data: h.deliveries, isLoading: false, isError: false }),
     useRedeliverWebhook: () => ({ mutate: h.redeliver, isPending: false }),
+    useMailFolders: () => ({ names: h.folders, excluded: (f: string) => f === "Sent" }),
   };
 });
 vi.mock("@/hooks/useMfa", () => ({ useMfaStatus: () => ({ data: { totp_enabled: false, passkey_count: 0, second_factor_count: 0 } }) }));
@@ -97,7 +99,7 @@ describe("WebhooksSettings", () => {
     expect(screen.getByText("No webhooks yet.")).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: /New webhook/ }));
     const form = screen.getByTestId("webhook-form");
-    expect(within(form).getByRole("checkbox", { name: /New mail in the inbox/ }).getAttribute("aria-checked")).toBe("true");
+    expect(within(form).getByRole("checkbox", { name: /New mail/ }).getAttribute("aria-checked")).toBe("true");
     // Chat is not offered without chat on the server.
     expect(within(form).queryByRole("checkbox", { name: /New chat message/ })).toBeNull();
     fireEvent.change(within(form).getByLabelText("Name"), { target: { value: " Automation " } });
@@ -141,7 +143,7 @@ describe("WebhooksSettings", () => {
     fireEvent.click(screen.getByRole("button", { name: /New webhook/ }));
     const form = screen.getByTestId("webhook-form");
     expect(screen.queryByTestId("webhook-task-options")).toBeNull();
-    fireEvent.click(within(form).getByRole("checkbox", { name: /New mail in the inbox/ }));
+    fireEvent.click(within(form).getByRole("checkbox", { name: /New mail/ }));
     fireEvent.click(within(form).getByRole("checkbox", { name: /Task added/ }));
     fireEvent.click(within(form).getByRole("checkbox", { name: /Task done/ }));
     const opts = screen.getByTestId("webhook-task-options");
@@ -157,6 +159,70 @@ describe("WebhooksSettings", () => {
     expect(input.options.task_notes).toBe(true);
     expect(input.options.app_url).toBe(appUrl());
     expect(appUrl()).toMatch(/^https?:\/\/[^/]+\/$/);
+  });
+
+  it("lets new-mail events cover all folders or picked ones", () => {
+    h.list = list([]);
+    render(<WebhooksSettings />);
+    fireEvent.click(screen.getByRole("button", { name: /New webhook/ }));
+    const form = screen.getByTestId("webhook-form");
+    const opts = screen.getByTestId("webhook-mail-options");
+    expect(within(opts).getByRole("radio", { name: "Inbox only" })).toHaveProperty("checked", true);
+    fireEvent.click(within(opts).getByRole("radio", { name: "All folders" }));
+    expect(opts.textContent).toMatch(/except Sent, Drafts, Trash and Spam/);
+    expect(opts.textContent).toMatch(/not mail you move there yourself/);
+    fireEvent.click(within(opts).getByRole("radio", { name: "Folders I pick" }));
+    const picker = screen.getByTestId("webhook-folder-list");
+    expect(within(picker).getAllByRole("checkbox").map((c) => c.textContent)).toEqual(["Inbox", "Receipts", "Sent", "Lists/Rust"]);
+    fireEvent.change(within(form).getByLabelText("Name"), { target: { value: "Agent" } });
+    fireEvent.change(within(form).getByLabelText("Address (URL)"), { target: { value: "https://hooks.example.com" } });
+    // Nothing picked yet: cannot be saved.
+    expect(within(picker).getByText("Pick at least one folder")).toBeDefined();
+    expect(within(form).getByRole("button", { name: "Create" })).toHaveProperty("disabled", true);
+    fireEvent.click(within(picker).getByRole("checkbox", { name: "Receipts" }));
+    fireEvent.click(within(picker).getByRole("checkbox", { name: "Sent" }));
+    fireEvent.click(within(form).getByRole("button", { name: "Create" }));
+    const input = h.create.mock.calls[0][0];
+    expect(input.events).toEqual(["message.received"]);
+    expect(input.options.mail_folders).toBe("picked");
+    expect(input.options.mail_folder_list).toEqual(["Receipts", "Sent"]);
+  });
+
+  it("shows a hook's folders and notes when more folders ask for the password", () => {
+    h.list = list([
+      hook({ options: { ...DEFAULT_OPTIONS, mail_folders: "picked", mail_folder_list: ["Receipts", "Old"] } }),
+      hook({ id: "h2", name: "Everything", options: { ...DEFAULT_OPTIONS, mail_folders: "all" } }),
+    ]);
+    render(<WebhooksSettings />);
+    const rows = screen.getAllByTestId("webhook-row");
+    expect(within(rows[0]).getByText(/New mail · Receipts, Old/)).toBeDefined();
+    expect(within(rows[1]).getByText(/New mail · All folders/)).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Edit Home automation" }));
+    const form = screen.getByTestId("webhook-form");
+    const picker = screen.getByTestId("webhook-folder-list");
+    // A picked folder that is gone stays listed, to be unticked.
+    const old = within(picker).getByRole("checkbox", { name: "Old" });
+    expect(old.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(old);
+    expect(within(form).queryByText(/asks for your password/)).toBeNull();
+    fireEvent.click(within(picker).getByRole("checkbox", { name: "Lists/Rust" }));
+    expect(within(form).getByText(/asks for your password/)).toBeDefined();
+    fireEvent.click(within(form).getByRole("button", { name: "Save" }));
+    expect(h.update.mock.calls[0][0].change.options.mail_folder_list).toEqual(["Receipts", "Lists/Rust"]);
+  });
+
+  it("puts the folder choice back to the inbox without new-mail events", () => {
+    h.list = list([hook({ events: ["message.received", "task.created"], options: { ...DEFAULT_OPTIONS, mail_folders: "all" } })]);
+    render(<WebhooksSettings />);
+    fireEvent.click(screen.getByRole("button", { name: "Edit Home automation" }));
+    const form = screen.getByTestId("webhook-form");
+    fireEvent.click(within(form).getByRole("checkbox", { name: /New mail/ }));
+    expect(screen.queryByTestId("webhook-mail-options")).toBeNull();
+    fireEvent.click(within(form).getByRole("button", { name: "Save" }));
+    const change = h.update.mock.calls[0][0].change;
+    expect(change.events).toEqual(["task.created"]);
+    expect(change.options.mail_folders).toBe("inbox");
+    expect(change.options.mail_folder_list).toEqual([]);
   });
 
   it("explains a refused address", () => {
@@ -264,6 +330,30 @@ describe("widensWebhook", () => {
     expect(widensWebhook({ ...old, enabled: false }, { enabled: true })).toBe(true);
     expect(widensWebhook(old, { options: { ...old.options, task_notes: true } })).toBe(true);
     expect(widensWebhook({ ...old, options: { ...old.options, task_notes: true } }, { options: { ...old.options, task_notes: false } })).toBe(false);
+  });
+});
+
+describe("mail folders", () => {
+  const sent = (f: string) => f === "Sent";
+  it("covers the inbox by default, all but excluded folders, or picked ones", () => {
+    expect(coversFolder(DEFAULT_OPTIONS, "INBOX")).toBe(true);
+    expect(coversFolder(DEFAULT_OPTIONS, "Receipts")).toBe(false);
+    expect(coversFolder({ ...DEFAULT_OPTIONS, mail_folders: undefined }, "INBOX")).toBe(true);
+    const all = { ...DEFAULT_OPTIONS, mail_folders: "all" as const };
+    expect(coversFolder(all, "Receipts", sent)).toBe(true);
+    expect(coversFolder(all, "Sent", sent)).toBe(false);
+    const picked = { ...DEFAULT_OPTIONS, mail_folders: "picked" as const, mail_folder_list: ["Sent"] };
+    expect(coversFolder(picked, "Sent", sent)).toBe(true);
+    expect(coversFolder(picked, "INBOX", sent)).toBe(false);
+  });
+  it("asks for the password for folders not covered before", () => {
+    const old = hook();
+    const all = { ...DEFAULT_OPTIONS, mail_folders: "all" as const };
+    expect(widensWebhook(old, { options: all })).toBe(true);
+    expect(widensWebhook(hook({ options: all }), { options: DEFAULT_OPTIONS })).toBe(false);
+    expect(widensWebhook(hook({ options: all }), { options: { ...DEFAULT_OPTIONS, mail_folders: "picked", mail_folder_list: ["Receipts"] } }, sent)).toBe(false);
+    expect(widensWebhook(hook({ options: all }), { options: { ...DEFAULT_OPTIONS, mail_folders: "picked", mail_folder_list: ["Sent"] } }, sent)).toBe(true);
+    expect(widensWebhook(hook({ options: { ...DEFAULT_OPTIONS, mail_folders: "picked", mail_folder_list: ["Receipts"] } }), { options: DEFAULT_OPTIONS })).toBe(true);
   });
 });
 

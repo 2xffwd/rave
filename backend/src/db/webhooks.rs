@@ -125,6 +125,28 @@ pub fn set_mail_baseline(conn: &Connection, hook_id: &str, baseline: (u32, u32))
     Ok(())
 }
 
+/// When a hook began to cover folders beyond the inbox (V139; Unix seconds,
+/// 0: not known): mail that arrived there before gives no event.
+pub fn mail_since(conn: &Connection, hook_id: &str) -> Result<i64, String> {
+    conn.query_row("SELECT mail_since FROM webhooks WHERE id = ?1", params![hook_id], |r| r.get::<_, i64>(0))
+        .optional()
+        .map_err(sql)
+        .map(Option::unwrap_or_default)
+}
+
+pub fn set_mail_since(conn: &Connection, hook_id: &str, at: i64) -> Result<(), String> {
+    conn.execute("UPDATE webhooks SET mail_since = ?2 WHERE id = ?1", params![hook_id, at]).map_err(sql)?;
+    Ok(())
+}
+
+/// Whether an enabled `message.received` hook covers folders beyond the
+/// inbox (false when the table is missing).
+pub fn any_beyond_inbox(conn: &Connection) -> bool {
+    enabled_for(conn, crate::webhooks::EVENT_MAIL)
+        .map(|hooks| hooks.iter().any(|h| crate::webhooks::HookOptions::parse(&h.options).beyond_inbox()))
+        .unwrap_or(false)
+}
+
 /// Insert a new hook, unless the user has `max` already. Returns whether it was added.
 pub fn insert(conn: &Connection, h: &Hook, max: i64) -> Result<bool, String> {
     let n: i64 = conn.query_row("SELECT COUNT(*) FROM webhooks", [], |r| r.get(0)).map_err(sql)?;

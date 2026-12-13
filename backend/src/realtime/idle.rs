@@ -744,6 +744,7 @@ pub(crate) async fn process_new_messages(ctx: MessageProcessingCtx<'_>, max_uid_
         let metas = survivors
             .iter()
             .map(|m| crate::webhooks::MailMeta {
+                folder: "INBOX".to_string(),
                 uid: m.uid,
                 uid_validity,
                 message_id: m.message_id.clone(),
@@ -754,6 +755,7 @@ pub(crate) async fn process_new_messages(ctx: MessageProcessingCtx<'_>, max_uid_
                 size: m.size,
                 has_attachments: m.has_attachments,
                 account: m.fetched_from.clone(),
+                arrived: None,
             })
             .collect();
         hooks.mail_received(user_hash, &creds.email, metas, max_uid_before == 0).await;

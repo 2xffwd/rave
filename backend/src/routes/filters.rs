@@ -591,7 +591,10 @@ pub async fn apply_filters_handler(
                             match imap_client.move_message(&creds, "INBOX", msg.uid, target).await {
                                 Ok(_) => {
                                     let uid = msg.uid;
+                                    let user = session.user_hash.clone();
                                     let _ = db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
+                                        // Run by hand on mail already there: no new mail where it goes.
+                                        crate::webhooks::note_left(conn, &user, "INBOX", &[uid]);
                                         db::messages::delete_message(conn, "INBOX", uid)
                                     }).await;
                                     continue 'msg;
