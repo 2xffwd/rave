@@ -2417,6 +2417,7 @@
     "markAsRead": "Отметить как прочитанное",
     "markAsUnread": "Отметить как непрочитанное",
     "messageCount": "{count, plural, one {# письмо} few {# письма} many {# писем} other {# письма}}",
+    "conversationCount": "{count, plural, one {# цепочка} few {# цепочки} many {# цепочек} other {# цепочки}}",
     "movedToSpam": "Перемещено в спам",
     "movedToTrash": "Перемещено в корзину",
     "noSubject": "(без темы)",

@@ -2417,6 +2417,7 @@
     "markAsRead": "Merkitse luetuksi",
     "markAsUnread": "Merkitse lukemattomaksi",
     "messageCount": "{count, plural, one {# viesti} other {# viestiä}}",
+    "conversationCount": "{count, plural, one {# keskustelu} other {# keskustelua}}",
     "movedToSpam": "Siirretty roskapostiin",
     "movedToTrash": "Siirretty roskakoriin",
     "noSubject": "(ei aihetta)",

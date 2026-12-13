@@ -2417,6 +2417,7 @@
     "markAsRead": "Markeren als gelezen",
     "markAsUnread": "Markeren als ongelezen",
     "messageCount": "{count, plural, one {# bericht} other {# berichten}}",
+    "conversationCount": "{count, plural, one {# gesprek} other {# gesprekken}}",
     "movedToSpam": "Naar spam verplaatst",
     "movedToTrash": "Naar prullenbak verplaatst",
     "noSubject": "(geen onderwerp)",

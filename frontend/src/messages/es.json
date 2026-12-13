@@ -2417,6 +2417,7 @@
     "markAsRead": "Marcar como leído",
     "markAsUnread": "Marcar como no leído",
     "messageCount": "{count, plural, one {# mensaje} other {# mensajes}}",
+    "conversationCount": "{count, plural, one {# conversación} other {# conversaciones}}",
     "movedToSpam": "Movido a spam",
     "movedToTrash": "Movido a la papelera",
     "noSubject": "(sin asunto)",

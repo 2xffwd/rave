@@ -2417,6 +2417,7 @@
     "markAsRead": "Merk som lest",
     "markAsUnread": "Merk som ulest",
     "messageCount": "{count, plural, one {# melding} other {# meldinger}}",
+    "conversationCount": "{count, plural, one {# samtale} other {# samtaler}}",
     "movedToSpam": "Flyttet til søppelpost",
     "movedToTrash": "Flyttet til papirkurven",
     "noSubject": "(uten emne)",
