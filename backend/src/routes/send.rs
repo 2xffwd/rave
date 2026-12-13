@@ -300,6 +300,9 @@ pub(crate) async fn send_and_keep(
                             move |conn| db::folders::invalidate_folder_freshness(conn, &sent_folder)
                         })
                         .await;
+                        // Have the sync cache the copy now (and announce
+                        // Sent), so Sent lists it as soon as the send is done.
+                        crate::realtime::worker::ring_after_append(&creds.user_hash);
                     }
                 }
             }

@@ -5,6 +5,7 @@ import { createElement, type ReactNode } from "react";
 
 import { useWebSocket } from "../useWebSocket";
 import { signalResume } from "@/lib/mailResume";
+import { useAuthStore } from "@/stores/useAuthStore";
 
 class FakeWebSocket {
   static instances: FakeWebSocket[] = [];
@@ -39,8 +40,7 @@ function setVisibility(state: DocumentVisibilityState) {
   document.dispatchEvent(new Event("visibilitychange"));
 }
 
-function setup() {
-  const queryClient = new QueryClient();
+function setup(queryClient = new QueryClient()) {
   const invalidate = vi.spyOn(queryClient, "invalidateQueries");
   const wrapper = ({ children }: { children: ReactNode }) =>
     createElement(QueryClientProvider, { client: queryClient }, children);
@@ -282,5 +282,56 @@ describe("useWebSocket: live updates that never work", () => {
     Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
     act(() => latestSocket().drop());
     expect(result.current.liveUpdatesFailing).toBe(false);
+  });
+});
+
+describe("useWebSocket: a message sent from the outbox", () => {
+  const ACCOUNT = { id: "acc-1", email: "alice@example.com", imapHost: "imap", smtpHost: "smtp" };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    FakeWebSocket.instances = [];
+    vi.stubGlobal("WebSocket", FakeWebSocket);
+    useAuthStore.setState({ accounts: [ACCOUNT], activeAccountId: ACCOUNT.id });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  function outboxState(state: string) {
+    const event = { type: "OutboxStateChanged", data: { id: "out-1", state } };
+    act(() => latestSocket().onmessage?.({ data: JSON.stringify({ accountId: ACCOUNT.id, event }) }));
+    act(() => vi.advanceTimersByTime(300));
+  }
+
+  /** A folder list whose sent folder is "Sent Items" (marked \Sent). */
+  function withFolders() {
+    const queryClient = new QueryClient();
+    const folder = (name: string, attributes: string[]) => ({ name, attributes, recent_messages: [] });
+    queryClient.setQueryData(["folders"], { folders: [folder("INBOX", []), folder("Sent Items", ["\\Sent"])] });
+    return setup(queryClient);
+  }
+
+  it("refreshes the sent folder's list and the folder counts once it went out", () => {
+    const { invalidatedKeys } = withFolders();
+    act(() => latestSocket().open());
+    outboxState("sent");
+    expect(invalidatedKeys()).toEqual([["outbox"], ["messages", "Sent Items"], ["folders"]]);
+  });
+
+  it("leaves Sent alone while the message waits or is being sent", () => {
+    const { invalidatedKeys } = withFolders();
+    act(() => latestSocket().open());
+    for (const state of ["scheduled", "sending", "failed", "cancelled"]) outboxState(state);
+    expect(invalidatedKeys()).toEqual([["outbox"], ["outbox"], ["outbox"], ["outbox"]]);
+  });
+
+  it("refreshes \"Sent\" when no folder is marked as the sent one, as the server files it there", () => {
+    const { invalidatedKeys } = setup();
+    act(() => latestSocket().open());
+    outboxState("sent");
+    expect(invalidatedKeys()).toContainEqual(["messages", "Sent"]);
   });
 });

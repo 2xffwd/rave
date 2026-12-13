@@ -48,7 +48,8 @@ export function useFolders() {
               pages: [
                 {
                   messages: folder.recent_messages,
-                  total_count: folder.total_count,
+                  // The list counts conversations; the folder, messages.
+                  total_count: folder.thread_total ?? folder.total_count,
                   page: 0,
                   per_page: PREVIEW_PER_PAGE,
                   syncing: false,

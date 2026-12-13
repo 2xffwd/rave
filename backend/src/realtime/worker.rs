@@ -220,6 +220,24 @@ pub(crate) fn ring_urgent(user_hash: &str, bell: &Notify) {
     bell.notify_one();
 }
 
+/// A copy was just added to one of the user's folders (the Sent copy of a
+/// message sent): ring the user's sync worker, if one runs, so it caches the
+/// copy and announces the folder now instead of at the next keepalive. With
+/// no worker running, the next list of that folder pokes one.
+pub(crate) fn ring_after_append(user_hash: &str) {
+    if let Some(bell) = BELLS.get(user_hash).map(|b| b.clone()) {
+        ring_urgent(user_hash, &bell);
+    }
+}
+
+/// A bell registered as a running worker's, for tests of what rings it.
+#[cfg(test)]
+pub(crate) fn test_bell(user_hash: &str) -> Arc<Notify> {
+    let bell = Arc::new(Notify::new());
+    BELLS.insert(user_hash.to_string(), bell.clone());
+    bell
+}
+
 /// True if the server reported news since the cycle began (consumed). The
 /// worker's bell is still rung, so it runs the next cycle at once.
 pub(crate) fn wake_pending(user_hash: &str) -> bool {

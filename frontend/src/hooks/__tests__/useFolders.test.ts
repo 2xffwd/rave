@@ -86,6 +86,32 @@ describe("useFolders", () => {
     expect(cached!.pages[0].total_count).toBe(1);
   });
 
+  it("gives the seeded list the folder's conversation count, as the list counts (#84)", async () => {
+    // 359 messages in 205 conversations: the folder's own count is messages.
+    mockApiGet.mockResolvedValue({
+      folders: [
+        {
+          name: "Sent",
+          delimiter: "/",
+          attributes: ["\\Sent"],
+          is_subscribed: true,
+          total_count: 359,
+          unread_count: 0,
+          recent_messages: [{ ...mockMessage, folder_name: "Sent", thread_count: 3 }],
+          thread_total: 205,
+        },
+      ],
+    });
+
+    const { queryClient, wrapper } = createWrapper();
+    const { result } = renderHook(() => useFolders(), { wrapper });
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    const cached = queryClient.getQueryData<InfiniteData<MessagesResponse>>(["messages", "Sent"]);
+    expect(cached!.pages[0].total_count).toBe(205);
+  });
+
   it("does not overwrite an existing message cache entry", async () => {
     mockApiGet.mockResolvedValue({
       folders: [

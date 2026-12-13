@@ -13,4 +13,9 @@ id: FolderId, name: string, delimiter: string | null, attributes: Array<string>,
 /**
  * Top N most recent messages, ready to seed the client cache.
  */
-recent_messages: Array<MessageSummary>, };
+recent_messages: Array<MessageSummary>, 
+/**
+ * With the previews: the folder's conversations, counted as its list
+ * counts them (`total_count` counts messages), for the seeded list.
+ */
+thread_total?: number, };
