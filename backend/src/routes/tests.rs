@@ -1421,6 +1421,45 @@
         assert_eq!(recent[0]["uid"], 1);
     }
 
+    /// The previews seed the folder's list, which counts conversations:
+    /// their count comes along (the folder's own counts messages, #84).
+    #[tokio::test]
+    async fn get_folders_counts_the_conversations_of_the_previews() {
+        let static_dir = setup_static_dir();
+        let data_dir = TempDir::new().unwrap();
+        let dir = data_dir.path().to_str().unwrap();
+        let config = test_config_with_imap(static_dir.path().to_str().unwrap(), dir);
+        let store = test_store();
+        let (browser_id, account_id, token) = setup_test_account(&store, "alice@example.com");
+        let user_hash = crate::auth::user_data::hash_email("alice@example.com");
+        provision_user_db(dir, &user_hash);
+
+        // Three messages: a question and its answer, and one on its own.
+        let conn = test_open_db(dir, &user_hash);
+        crate::db::folders::upsert_folder(&conn, UpsertFolderParams { name: "Sent", delimiter: None, parent: None, flags_csv: "\\Sent", is_subscribed: true, total_count: 3, unread_count: 0, uid_validity: 1, highest_modseq: 0 }).unwrap();
+        for (uid, mid, refs) in [(1, "<q@example.com>", None), (2, "<a@example.com>", Some("<q@example.com>")), (3, "<other@example.com>", None)] {
+            crate::db::messages::upsert_message(&conn, "Sent", uid, UpsertMessageParams { message_id: Some(mid), in_reply_to: refs, references_header: refs, subject: "Hello", from_address: "alice@example.com", from_name: "Alice", to_json: "[]", cc_json: "[]", date: "2024-01-01", date_epoch: i64::from(uid), flags_csv: "\\Seen", size: 0, has_attachments: false, snippet: "", reaction: None }).unwrap();
+        }
+        drop(conn);
+
+        let mock = MockImapClient::new().with_folders(vec![ImapFolder { name: "Sent".to_string(), delimiter: Some("/".to_string()), attributes: vec!["\\Sent".to_string()] }]);
+        let app = create_router(AppServices { config, store, imap_client: Arc::new(mock), search_engine: test_search_engine(dir), db_pool_manager: test_db_pool_manager(dir), ..test_services("/tmp") });
+
+        for (uri, threads) in [("/api/folders", serde_json::json!(2)), ("/api/folders?previews=false", serde_json::Value::Null)] {
+            let mut req = Request::builder().uri(uri).header("x-requested-with", "XMLHttpRequest");
+            for (name, value) in auth_headers(&browser_id, &account_id, &token) {
+                req = req.header(name, value);
+            }
+            let response = app.clone().oneshot(req.body(Body::empty()).unwrap()).await.unwrap();
+            assert_eq!(response.status(), StatusCode::OK);
+            let body = response.into_body().collect().await.unwrap().to_bytes();
+            let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+            let sent = &json["folders"][0];
+            assert_eq!(sent["total_count"], 3, "{uri}");
+            assert_eq!(sent["thread_total"], threads, "{uri}");
+        }
+    }
+
     #[tokio::test]
     async fn get_folders_returns_503_when_imap_fails() {
         let static_dir = setup_static_dir();

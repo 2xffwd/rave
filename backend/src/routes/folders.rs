@@ -37,6 +37,11 @@ struct FolderEntry {
     unread_count: u32,
     /// Top N most recent messages, ready to seed the client cache.
     recent_messages: Vec<MessageSummary>,
+    /// With the previews: the folder's conversations, counted as its list
+    /// counts them (`total_count` counts messages), for the seeded list.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    thread_total: Option<u32>,
 }
 
 /// How many seconds the folder list cache is considered fresh.
@@ -117,7 +122,7 @@ pub async fn list_folders(
 
     struct FoldersPage {
         cached: Vec<db::folders::CachedFolder>,
-        folder_previews: Vec<(String, Vec<db::messages::ThreadedMessage>)>,
+        folder_previews: Vec<(Vec<db::messages::ThreadedMessage>, Option<u32>)>,
         tags_map: std::collections::HashMap<(u32, String), Vec<db::tags::MessageTag>>,
     }
 
@@ -129,20 +134,21 @@ pub async fn list_folders(
         let cached = db::folders::get_all_folders(conn)?;
 
         // Fetch threaded message previews for every folder, then batch-fetch their tags.
-        let mut folder_previews: Vec<(String, Vec<db::messages::ThreadedMessage>)> = Vec::new();
+        let mut folder_previews: Vec<(Vec<db::messages::ThreadedMessage>, Option<u32>)> = Vec::new();
         for f in &cached {
             let previews = if want_previews {
-                db::messages::get_threaded_messages(conn, &f.name, 0, FOLDER_PREVIEW_LIMIT)?
+                let previews = db::messages::get_threaded_messages(conn, &f.name, 0, FOLDER_PREVIEW_LIMIT)?;
+                (previews, Some(db::messages::count_threads(conn, &f.name)?))
             } else {
-                Vec::new()
+                (Vec::new(), None)
             };
-            folder_previews.push((f.name.clone(), previews));
+            folder_previews.push(previews);
         }
 
         // One tags lookup covering all preview messages across all folders.
         let all_refs: Vec<(u32, &str, &str)> = folder_previews
             .iter()
-            .flat_map(|(_, msgs)| msgs.iter().map(|t| (t.msg.uid, t.msg.folder.as_str(), t.msg.flags.as_str())))
+            .flat_map(|(msgs, _)| msgs.iter().map(|t| (t.msg.uid, t.msg.folder.as_str(), t.msg.flags.as_str())))
             .collect();
         let tags_map = db::tags::get_tags_for_messages(conn, &all_refs).unwrap_or_default();
 
@@ -156,7 +162,7 @@ pub async fn list_folders(
     let folders: Vec<FolderEntry> = cached
         .into_iter()
         .zip(folder_previews)
-        .map(|(f, (_, previews))| {
+        .map(|(f, (previews, thread_total))| {
             let attributes: Vec<String> = if f.flags.is_empty() {
                 vec![]
             } else {
@@ -199,6 +205,7 @@ pub async fn list_folders(
                 total_count: f.total_count,
                 unread_count: f.unread_count,
                 recent_messages,
+                thread_total,
             }
         })
         .collect();
