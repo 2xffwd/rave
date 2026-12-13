@@ -64,7 +64,7 @@ Settings shows no OAuth, and Rave logs a warning at start. Agent tokens work eit
    button). Leave the advanced OAuth settings empty: the app registers itself.
 2. Click **Connect**. Rave opens in a browser window; sign in if you are not signed in already.
 3. Rave asks: which app (the name it gave itself, which Rave cannot check), the account it
-   gets, the address it sends you back to (in full; an address with letters from other
+   gets, where it sends you back to (scheme, host and port; an address with letters from other
    alphabets that could pass for familiar ones is flagged and also shown as sent, `xn--…`),
    and what it may do. An app you never connected is marked *Not seen before* and nothing is
    ticked: tick what it needs. Reconnecting an app ticks what it had before. Sending

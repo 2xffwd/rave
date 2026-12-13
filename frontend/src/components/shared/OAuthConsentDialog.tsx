@@ -232,7 +232,7 @@ function ConsentForm({ request, onClose }: { request: string; onClose: () => voi
                 </p>
               )}
               {sending && <p className="mt-2 text-xs text-muted-foreground">{t("sendNeedsPassword")}</p>}
-              {scopes.length === 0 && <p className="mt-2 text-xs text-destructive">{ta("noScope")}</p>}
+              {scopes.length === 0 && <p className="mt-2 text-xs text-muted-foreground">{ta("noScope")}</p>}
               <p className="mt-3 text-xs text-muted-foreground">{t("manage")}</p>
               {answerError && (
                 <p role="alert" className="mt-3 rounded-md bg-destructive/10 px-4 py-3 text-sm text-destructive">
