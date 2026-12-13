@@ -64,9 +64,12 @@ and search covers encrypted chats too. The other side of that is in
 - Each chat shows its picture (from the network, else the person's), its network's icon, the
   latest message and its unread count. Unnamed group chats are named after the people in them.
 - The **Chat icon** in the left rail (the bottom bar on a phone) counts the unread messages of
-  the chats that notify you. With unread chats a tap opens the one that has waited longest, and
-  further taps work through the rest. Its menu (right-click or long press) has **Mark all chats
-  as read**. The tab title and the app icon show mail and chat as one number.
+  the chats that notify you. From mail or another view a tap shows the chat list with no chat
+  open (on a phone, the list), so nothing is read until you open a chat. Once you are in chat,
+  with unread chats a tap opens the one that has waited longest, and further taps work through
+  the rest; with none left it goes back to mail (on a phone, to the list). Its menu (right-click
+  or long press) has **Mark all chats as read**. The tab title and the app icon show mail and
+  chat as one number.
 - The divider between the list and the open chat can be dragged; the width is remembered.
 
 **Starting chats**
