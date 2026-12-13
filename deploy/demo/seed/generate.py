@@ -74,6 +74,7 @@ import json
 import math
 import os
 import random
+import re
 import struct
 import sys
 import zipfile
@@ -810,6 +811,22 @@ def _col(i):
     return s
 
 
+def _formula_value(formula, rows):
+    """The value of a =SUM(X2:X9) formula over the rows given (1-based, as in
+    the sheet); None for any other formula."""
+    m = re.fullmatch(r"=SUM\(([A-Z])(\d+):\1(\d+)\)", formula)
+    if not m:
+        return None
+    col = ord(m.group(1)) - ord("A")
+    total = 0
+    for r in range(int(m.group(2)), int(m.group(3)) + 1):
+        row = rows[r - 1] if r - 1 < len(rows) else []
+        v = row[col] if col < len(row) else None
+        if isinstance(v, (int, float)):
+            total += v
+    return round(total, 2) if isinstance(total, float) else total
+
+
 def make_xlsx(sheet_name, rows):
     ct = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
           '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
@@ -826,7 +843,7 @@ def make_xlsx(sheet_name, rows):
     wb = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
           '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
           'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
-          '<sheets><sheet name="%s" sheetId="1" r:id="rId1"/></sheets></workbook>' % _xml(sheet_name[:31]))
+          '<sheets><sheet name="%s" sheetId="1" r:id="rId1"/></sheets><calcPr fullCalcOnLoad="1"/></workbook>' % _xml(sheet_name[:31]))
     wbrels = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
               '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
               '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
@@ -851,7 +868,11 @@ def make_xlsx(sheet_name, rows):
             if isinstance(v, (int, float)):
                 cells.append('<c r="%s"%s><v>%s</v></c>' % (ref, style, v))
             elif isinstance(v, str) and v.startswith("="):
-                cells.append('<c r="%s"%s><f>%s</f></c>' % (ref, style, _xml(v[1:])))
+                # The value too, as Excel saves it: viewers that show stored
+                # values (no recalculation on open) would show an empty cell.
+                value = _formula_value(v, rows)
+                cached = "" if value is None else "<v>%s</v>" % value
+                cells.append('<c r="%s"%s><f>%s</f>%s</c>' % (ref, style, _xml(v[1:]), cached))
             else:
                 cells.append('<c r="%s" t="inlineStr"%s><is><t>%s</t></is></c>' % (ref, style, _xml(str(v))))
         xr.append('<row r="%d">%s</row>' % (r, "".join(cells)))
