@@ -360,8 +360,8 @@ More in [browser, PWA and app](apps.md).
   (signed, retried and never with the content; the receiver reads the message through MCP), or
   when a task or board card is added, changed, done or deleted
   ([webhooks](webhooks.md), example in [contrib/webhook-mcp-mail](../contrib/webhook-mcp-mail/)).
-- 11 languages: English, Swedish, Danish, German, Spanish, Finnish, French, Italian, Norwegian
-  (bokmål), Dutch and Brazilian Portuguese. Automatic follows the browser, or choose one under
+- 12 languages: English, Swedish, Danish, German, Spanish, Finnish, French, Italian, Norwegian
+  (bokmål), Dutch, Brazilian Portuguese and Russian. Automatic follows the browser, or choose one under
   Settings → Appearance ([translations welcome](translating.md)).
 
 <p align="center">
