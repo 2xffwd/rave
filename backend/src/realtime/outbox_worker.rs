@@ -427,7 +427,11 @@ mod identity_transport_tests {
     }
 
     async fn scheduled(e: &Env, from_identity_id: Option<i64>) -> OutboxEntry {
-        db::pool::with_user_db(&e.deps.db_pool_manager, USER, move |c| {
+        scheduled_for(e, USER, from_identity_id).await
+    }
+
+    async fn scheduled_for(e: &Env, user: &str, from_identity_id: Option<i64>) -> OutboxEntry {
+        db::pool::with_user_db(&e.deps.db_pool_manager, user, move |c| {
             let to = vec!["kund@example.com".to_string()];
             db::outbox::enqueue(
                 c,
@@ -474,6 +478,24 @@ mod identity_transport_tests {
         assert!(e.smtp.last_sent().unwrap().from.contains("anna@company.example"));
         let left = db::pool::with_user_db(&e.deps.db_pool_manager, USER, move |c| db::outbox::get(c, &entry.id)).await.unwrap();
         assert!(left.is_none(), "sent and removed from the outbox");
+    }
+
+    #[tokio::test]
+    async fn a_send_rings_the_sync_to_cache_the_sent_copy() {
+        let e = env();
+        // Its own user: the bells are shared by every test in the process.
+        let user = "cafe02";
+        crate::auth::user_data::provision_user_data(&e.deps.config.data_dir, user).unwrap();
+        let mut events = e.deps.event_bus.subscribe(user).await;
+        let bell = crate::realtime::worker::test_bell(user);
+        let entry = scheduled_for(&e, user, None).await;
+        process_entry(&entry, &SendCredentials { user_hash: user.into(), ..creds() }, &e.deps).await;
+        tokio::time::timeout(Duration::from_secs(1), bell.notified()).await.expect("the sync worker was rung");
+        let mut states = Vec::new();
+        while let Ok(MailEvent::OutboxStateChanged { state, .. }) = events.try_recv() {
+            states.push(state);
+        }
+        assert_eq!(states, ["sending", "sent"]);
     }
 
     #[tokio::test]
