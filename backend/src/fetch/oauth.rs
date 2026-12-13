@@ -70,12 +70,15 @@ pub struct Provider {
     pub imap_port: u16,
 }
 
-/// The providers this server offers.
+/// The providers this server offers: those whose sign-in is fully and
+/// correctly set up (`sign_in_setup`).
 pub fn providers(config: &AppConfig) -> Vec<Provider> {
     let set = |v: &Option<String>| v.clone().filter(|s| !s.trim().is_empty());
+    let offered = |id: &str| sign_in_setup(config).iter().any(|s| s.provider == id && s.state == SignInState::Offered);
     let mut out = Vec::new();
-    if let (Some(id), Some(secret), Some(redirect)) =
-        (set(&config.google_client_id), set(&config.google_client_secret), set(&config.google_redirect_uri))
+    if offered("google")
+        && let (Some(id), Some(secret), Some(redirect)) =
+            (set(&config.google_client_id), set(&config.google_client_secret), set(&config.google_redirect_uri))
     {
         out.push(Provider {
             id: "google",
@@ -89,8 +92,9 @@ pub fn providers(config: &AppConfig) -> Vec<Provider> {
             imap_port: 993,
         });
     }
-    if let (Some(id), Some(secret), Some(redirect)) =
-        (set(&config.microsoft_client_id), set(&config.microsoft_client_secret), set(&config.microsoft_redirect_uri))
+    if offered("microsoft")
+        && let (Some(id), Some(secret), Some(redirect)) =
+            (set(&config.microsoft_client_id), set(&config.microsoft_client_secret), set(&config.microsoft_redirect_uri))
     {
         let tenant = set(&config.microsoft_tenant).unwrap_or_else(|| "common".into());
         out.push(Provider {
@@ -106,6 +110,144 @@ pub fn providers(config: &AppConfig) -> Vec<Provider> {
         });
     }
     out
+}
+
+/// Whether a provider's sign-in is offered (see [`SignInSetup`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SignInState {
+    /// All its variables are set and the redirect URI looks right.
+    Offered,
+    /// None of its variables are set: not wanted on this server.
+    Off,
+    /// Some are set, but one is missing or the redirect URI is wrong.
+    Incomplete,
+}
+
+/// What is wrong with a redirect URI the provider would refuse.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RedirectProblem {
+    /// Not https (http only to localhost / 127.0.0.1), or no URL at all.
+    NotHttps,
+    /// `https:///api/...`, e.g. RAVE_DOMAIN empty in the stack.
+    NoHost,
+}
+
+/// How one provider's sign-in is set up, for the start-up warning and
+/// Settings → Status. Only variable names, never their values.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SignInSetup {
+    pub provider: &'static str,
+    pub state: SignInState,
+    /// The variables that are not set (only when some others are).
+    pub missing: Vec<&'static str>,
+    /// The redirect URI's variable, and its problem when it has one.
+    pub redirect_var: &'static str,
+    pub redirect_problem: Option<RedirectProblem>,
+}
+
+impl SignInSetup {
+    /// What is wrong, in words for the log ("missing X, Y; Z is not https").
+    pub fn problems(&self) -> String {
+        let mut parts = Vec::new();
+        if !self.missing.is_empty() {
+            parts.push(format!("missing {}", self.missing.join(", ")));
+        }
+        match self.redirect_problem {
+            Some(RedirectProblem::NotHttps) => {
+                parts.push(format!("{} is not https (http only to localhost)", self.redirect_var))
+            }
+            Some(RedirectProblem::NoHost) => {
+                parts.push(format!("{} has no host (is RAVE_DOMAIN empty?)", self.redirect_var))
+            }
+            None => {}
+        }
+        parts.join("; ")
+    }
+}
+
+/// The problem of a redirect URI, if the provider would refuse it: https
+/// with a host, or http to localhost / 127.0.0.1.
+pub fn redirect_problem(uri: &str) -> Option<RedirectProblem> {
+    let uri = uri.trim();
+    // No "://" at all: not a URL the provider takes.
+    let Some((scheme, rest)) = uri.split_once("://") else { return Some(RedirectProblem::NotHttps) };
+    let scheme = scheme.to_ascii_lowercase();
+    if scheme != "https" && scheme != "http" {
+        return Some(RedirectProblem::NotHttps);
+    }
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let host_port = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
+    let host = if let Some(v6) = host_port.strip_prefix('[') {
+        v6.split(']').next().unwrap_or("")
+    } else {
+        host_port.split(':').next().unwrap_or("")
+    };
+    if host.is_empty() {
+        return Some(RedirectProblem::NoHost);
+    }
+    let local = host.eq_ignore_ascii_case("localhost") || host == "127.0.0.1";
+    (scheme == "http" && !local).then_some(RedirectProblem::NotHttps)
+}
+
+fn classify(provider: &'static str, vars: [(&'static str, &Option<String>); 3]) -> SignInSetup {
+    let set = |v: &Option<String>| v.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+    let missing: Vec<&'static str> = vars.iter().filter(|(_, v)| set(v).is_none()).map(|(name, _)| *name).collect();
+    let (redirect_var, redirect) = vars[2];
+    let redirect_problem = set(redirect).and_then(|uri| redirect_problem(&uri));
+    let (state, missing) = if missing.len() == vars.len() {
+        (SignInState::Off, Vec::new())
+    } else if missing.is_empty() && redirect_problem.is_none() {
+        (SignInState::Offered, missing)
+    } else {
+        (SignInState::Incomplete, missing)
+    };
+    SignInSetup { provider, state, missing, redirect_var, redirect_problem }
+}
+
+/// Google's and Microsoft's sign-in setup, in that order. Google's client
+/// is shared by other accounts' mail and Google calendars
+/// (`calendar::google`); MICROSOFT_TENANT has a default.
+pub fn sign_in_setup(config: &AppConfig) -> Vec<SignInSetup> {
+    vec![
+        classify(
+            "google",
+            [
+                ("GOOGLE_CLIENT_ID", &config.google_client_id),
+                ("GOOGLE_CLIENT_SECRET", &config.google_client_secret),
+                ("GOOGLE_REDIRECT_URI", &config.google_redirect_uri),
+            ],
+        ),
+        classify(
+            "microsoft",
+            [
+                ("MICROSOFT_CLIENT_ID", &config.microsoft_client_id),
+                ("MICROSOFT_CLIENT_SECRET", &config.microsoft_client_secret),
+                ("MICROSOFT_REDIRECT_URI", &config.microsoft_redirect_uri),
+            ],
+        ),
+    ]
+}
+
+/// Whether Google's OAuth client is fully and correctly set up.
+pub fn google_offered(config: &AppConfig) -> bool {
+    sign_in_setup(config).iter().any(|s| s.provider == "google" && s.state == SignInState::Offered)
+}
+
+/// At start: one warning line per provider whose sign-in is half set up
+/// (some variables set, others missing, or a redirect URI it would refuse).
+pub fn warn_incomplete(config: &AppConfig) {
+    for setup in sign_in_setup(config) {
+        if setup.state != SignInState::Incomplete {
+            continue;
+        }
+        let what = match setup.provider {
+            "google" => "Sign in with Google (other accounts' mail and Google calendars)",
+            _ => "Sign in with Microsoft (other accounts' mail and Outlook calendars)",
+        };
+        tracing::warn!("{what} is not offered: {}", setup.problems());
+    }
 }
 
 /// The options chosen in the form before signing in.
@@ -576,5 +718,85 @@ mod tests {
         let ms = B64.encode(br#"{"preferred_username":"bo@hotmail.com"}"#);
         assert_eq!(id_token_email(&format!("h.{ms}.s")).as_deref(), Some("bo@hotmail.com"));
         assert!(id_token_email("garbage").is_none());
+    }
+
+    fn config(vars: &[(&str, &str)]) -> AppConfig {
+        let mut c: AppConfig = figment::Figment::new().extract().unwrap();
+        for (k, v) in vars {
+            let v = Some(v.to_string());
+            match *k {
+                "gid" => c.google_client_id = v,
+                "gsec" => c.google_client_secret = v,
+                "guri" => c.google_redirect_uri = v,
+                "mid" => c.microsoft_client_id = v,
+                "msec" => c.microsoft_client_secret = v,
+                "muri" => c.microsoft_redirect_uri = v,
+                _ => unreachable!(),
+            }
+        }
+        c
+    }
+
+    const GURI: &str = "https://rave.example/api/calendar/google/callback";
+
+    #[test]
+    fn redirect_uris_providers_take() {
+        for ok in [GURI, "HTTPS://Rave.Example:8443/cb", "http://localhost:3000/cb", "http://127.0.0.1/cb", "https://user@rave.example/cb"] {
+            assert_eq!(redirect_problem(ok), None, "{ok}");
+        }
+        for (uri, problem) in [
+            ("https:///api/calendar/google/callback", RedirectProblem::NoHost),
+            ("https://:443/cb", RedirectProblem::NoHost),
+            ("https://", RedirectProblem::NoHost),
+            ("http://rave.example/cb", RedirectProblem::NotHttps),
+            ("http://192.168.1.5/cb", RedirectProblem::NotHttps),
+            ("ftp://rave.example/cb", RedirectProblem::NotHttps),
+            ("rave.example/cb", RedirectProblem::NotHttps),
+        ] {
+            assert_eq!(redirect_problem(uri), Some(problem), "{uri}");
+        }
+    }
+
+    #[test]
+    fn sign_in_setup_names_what_is_missing() {
+        let setup = sign_in_setup(&config(&[]));
+        assert_eq!(setup.iter().map(|s| (s.provider, s.state)).collect::<Vec<_>>(), [("google", SignInState::Off), ("microsoft", SignInState::Off)]);
+        assert!(setup.iter().all(|s| s.missing.is_empty() && s.redirect_problem.is_none()));
+        assert!(providers(&config(&[])).is_empty());
+
+        let c = config(&[("gid", "id"), ("gsec", "  "), ("mid", "m"), ("msec", "s"), ("muri", "https://rave.example/cb")]);
+        let setup = sign_in_setup(&c);
+        assert_eq!(setup[0].state, SignInState::Incomplete);
+        assert_eq!(setup[0].missing, ["GOOGLE_CLIENT_SECRET", "GOOGLE_REDIRECT_URI"], "blank counts as missing");
+        assert_eq!(setup[0].problems(), "missing GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URI");
+        assert_eq!(setup[1].state, SignInState::Offered);
+        assert_eq!(providers(&c).iter().map(|p| p.id).collect::<Vec<_>>(), ["microsoft"]);
+        assert!(!google_offered(&c));
+    }
+
+    #[test]
+    fn a_bad_redirect_uri_is_not_offered() {
+        let c = config(&[("gid", "id"), ("gsec", "sec"), ("guri", "https:///api/calendar/google/callback"), ("muri", "http://rave.example/cb")]);
+        let setup = sign_in_setup(&c);
+        assert_eq!((setup[0].state, setup[0].redirect_problem), (SignInState::Incomplete, Some(RedirectProblem::NoHost)));
+        assert_eq!(setup[0].problems(), "GOOGLE_REDIRECT_URI has no host (is RAVE_DOMAIN empty?)");
+        assert_eq!(setup[1].missing, ["MICROSOFT_CLIENT_ID", "MICROSOFT_CLIENT_SECRET"]);
+        assert_eq!(
+            setup[1].problems(),
+            "missing MICROSOFT_CLIENT_ID, MICROSOFT_CLIENT_SECRET; MICROSOFT_REDIRECT_URI is not https (http only to localhost)"
+        );
+        assert!(providers(&c).is_empty() && !google_offered(&c));
+
+        let c = config(&[("gid", "id"), ("gsec", "sec"), ("guri", GURI)]);
+        assert!(google_offered(&c));
+        assert_eq!(providers(&c)[0].redirect_uri, GURI);
+    }
+
+    #[test]
+    fn setup_never_carries_values() {
+        let c = config(&[("gid", "the-id"), ("gsec", "the-secret"), ("guri", "http://rave.example/cb")]);
+        let json = serde_json::to_string(&sign_in_setup(&c)).unwrap();
+        assert!(!json.contains("the-id") && !json.contains("the-secret") && !json.contains("rave.example"), "{json}");
+        assert!(json.contains(r#""state":"incomplete""#) && json.contains(r#""redirect_problem":"not_https""#), "{json}");
     }
 }
