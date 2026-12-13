@@ -23,6 +23,13 @@ Google requires each installation to have its own OAuth client:
    GOOGLE_REDIRECT_URI=https://<your host>/api/calendar/google/callback
    ```
 
+   All three are needed, and the redirect URI must be https with a host (or http to
+   `localhost`). If one is missing or the URI is wrong (`https:///api/...` when `RAVE_DOMAIN` is
+   empty), neither Google calendars nor *Sign in with Google* for mail is offered: Rave logs a
+   warning at start naming the missing variable or the problem, and administrators see the
+   reason under Settings → Status, *Sign in with Google / Microsoft* (see
+   [other accounts](other-accounts.md#sign-in-with-google--microsoft-oauth-20)).
+
 **Tasks and contacts are asked for only when used.** Connecting an account asks Google for the
 calendar only. When a user turns on *Sync tasks* or *Sync contacts* on a Google account's card,
 Rave asks Google once more for that scope alone (*Approve access at Google*, an incremental
