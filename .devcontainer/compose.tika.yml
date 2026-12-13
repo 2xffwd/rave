@@ -1,0 +1,18 @@
+services:
+  workspace:
+    depends_on:
+      tika:
+        condition: service_started
+    environment:
+      TIKA_URL: http://tika:9998
+
+  tika:
+    image: apache/tika:3.4.0.0
+    command: ["-c", "/tika-config.xml"]
+    environment:
+      JAVA_TOOL_OPTIONS: -Xmx256m
+    volumes:
+      - ../deploy/stack/tika/tika-config.xml:/tika-config.xml:ro
+    mem_limit: 1536m
+    networks:
+      - mail

@@ -1,0 +1,42 @@
+services:
+  workspace:
+    depends_on:
+      matrix:
+        condition: service_started
+    environment:
+      RAVE_FEATURES: stickers,matrix
+      MATRIX_MODE: internal
+      MATRIX_HOMESERVER_URL: http://matrix:8008
+      MATRIX_SERVER_NAME: chat.internal
+    volumes:
+      - chat-secrets:/chat-secrets
+
+  chat-init:
+    image: alpine:3.22
+    command: ["sh", "/stack/init.sh"]
+    environment:
+      CHAT_BRIDGES: none
+    volumes:
+      - ../deploy/stack/chat/init.sh:/stack/init.sh:ro
+      - chat-config:/chat-config
+      - chat-secrets:/chat-secrets
+      - matrix-data:/hs-data:ro
+    network_mode: none
+
+  matrix:
+    image: forgejo.ellis.link/continuwuation/continuwuity:v26.11.1
+    depends_on:
+      chat-init:
+        condition: service_completed_successfully
+    environment:
+      CONTINUWUITY_CONFIG: /chat-config/continuwuity.toml
+    volumes:
+      - chat-config:/chat-config:ro
+      - matrix-data:/var/lib/continuwuity
+    networks:
+      - mail
+
+volumes:
+  chat-config: {}
+  chat-secrets: {}
+  matrix-data: {}

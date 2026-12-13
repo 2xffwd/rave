@@ -1,0 +1,28 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Rave frontend (Chrome)",
+      "type": "chrome",
+      "request": "launch",
+      "url": "http://localhost:3000/mail",
+      "webRoot": "${workspaceFolder}/frontend"
+    },
+    {
+      "name": "Rave backend (Rust)",
+      "type": "lldb",
+      "request": "launch",
+      "preLaunchTask": "Build Rave backend",
+      "program": "${workspaceFolder}/backend/target/debug/rav-email-server",
+      "cwd": "${workspaceFolder}/backend",
+      "initCommands": ["settings set target.disable-aslr false"]
+    }
+  ],
+  "compounds": [
+    {
+      "name": "Rave both",
+      "configurations": ["Rave frontend (Chrome)", "Rave backend (Rust)"],
+      "stopAll": true
+    }
+  ]
+}

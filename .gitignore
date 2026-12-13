@@ -42,7 +42,9 @@ run.sh
 # IDE / Editor
 # =============================================================================
 .idea/
-.vscode/
+**/.vscode/*
+!/.vscode/launch.json
+!/.vscode/tasks.json
 *.swp
 *.swo
 *~

@@ -1,0 +1,99 @@
+services:
+  workspace:
+    build:
+      context: ..
+      dockerfile: .devcontainer/Dockerfile
+    command: sleep infinity
+    depends_on:
+      dovecot:
+        condition: service_healthy
+    environment:
+      HOST: 0.0.0.0
+      DATA_DIR: /data
+      STATIC_DIR: /tmp/rave-static
+      ENVIRONMENT: development
+      COOKIE_SECURE: "false"
+      CSP_ENABLED: "false"
+      IMAP_HOST: dovecot
+      IMAP_PORT: "143"
+      TLS_ENABLED: "false"
+      SIEVE_HOST: dovecot
+      SIEVE_PORT: "4190"
+      SIEVE_SCRIPT: active
+      LMTP_HOST: dovecot
+      LMTP_PORT: "24"
+      LMTP_RECIPIENT: "{login}"
+      RAVE_FEATURES: stickers
+      CARGO_BUILD_JOBS: "4"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      RUSTFLAGS: "-C link-arg=-fuse-ld=mold"
+      SERVER_SEARCH: "off"
+      FETCH_ACCOUNTS_ENABLED: "true"
+      IDENTITY_SMTP_ENABLED: "true"
+      LOGIN_CASE: lower
+      LOGIN_REQUIRE_ADDRESS: "true"
+      SESSION_PERSIST: "true"
+      NEXT_PUBLIC_API_URL: http://localhost:3001
+      RUST_LOG: info,tantivy=warn,async_imap=warn
+    volumes:
+      - ..:/workspaces/rave:cached
+      - frontend-node-modules:/workspaces/rave/frontend/node_modules
+      - backend-target:/workspaces/rave/backend/target
+      - rave-data:/data
+    networks:
+      - development
+      - mail
+
+  dovecot-init:
+    image: dovecot/dovecot:2.4.5-root
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        mkdir -p /etc/dovecot/auth
+        touch /etc/dovecot/auth/passwd
+        if ! grep -q '^alice@example\.com:' /etc/dovecot/auth/passwd; then
+          hash=$$(printf '%s\n%s\n' 'rave-development' 'rave-development' | doveadm pw -s ARGON2ID | tr -d '\r\n')
+          printf 'alice@example.com:%s::::::\n' "$$hash" >> /etc/dovecot/auth/passwd
+        fi
+        chmod 0600 /etc/dovecot/auth/passwd
+    volumes:
+      - dovecot-auth:/etc/dovecot/auth
+    network_mode: none
+
+  dovecot:
+    image: dovecot/dovecot:2.4.5-root
+    command: ["sh", "/stack/start.sh"]
+    depends_on:
+      dovecot-init:
+        condition: service_completed_successfully
+    volumes:
+      - ../deploy/stack/dovecot/dovecot.conf:/etc/dovecot/dovecot.conf:ro
+      - ../deploy/stack/dovecot/start.sh:/stack/start.sh:ro
+      - dovecot-auth:/etc/dovecot/auth
+      - mail:/srv/vmail
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "143"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+    networks:
+      - mail
+
+networks:
+  development: {}
+  mail:
+    internal: true
+
+volumes:
+  frontend-node-modules:
+    name: rave-frontend-node-modules
+  backend-target:
+    name: rave-backend-target
+  rave-data:
+    name: rave-dev-data
+  dovecot-auth:
+    name: rave-dev-dovecot-auth
+  mail:
+    name: rave-dev-mail
