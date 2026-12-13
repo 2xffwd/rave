@@ -88,22 +88,39 @@ case " $* " in
   # The messages here: FAKE_HERE, else as many as the last copy left.
   *" search "*) [[ ${FAKE_HERE_FAIL:-0} == 1 ]] && exit 68
     for ((i = 1; i < $#; i++)); do [[ ${!i} == -u ]] && { j=$((i + 1)); login=${!j}; }; done
-    # Saved since the last copy: FAKE_SAVED.
-    [[ " $* " == *" SAVEDSINCE "* ]] && { for ((n = 0; n < ${FAKE_SAVED:-0}; n++)); do echo "guid$n $n"; done; exit 0; }
+    # Saved since the date: what copies saved then or later (their times in
+    # .saved), and FAKE_SAVED more (delivered here).
+    if [[ " $* " == *" SAVEDSINCE "* ]]; then
+      saved=$(awk -v s="${!#}" '$1 >= s' "$FAKE_DIR/vmail/$login/Maildir/.saved" 2>/dev/null | wc -l)
+      for ((n = 0; n < saved + ${FAKE_SAVED:-0}; n++)); do echo "guid$n $n"; done
+      exit 0
+    fi
     here=${FAKE_HERE:-$(cat "$FAKE_DIR/vmail/$login/Maildir/.count" 2>/dev/null || echo 0)}
     for ((n = 0; n < here; n++)); do echo "guid$n $n"; done ;;
   *" mailbox status "*) [[ ${FAKE_THERE_FAIL:-0} == 1 ]] && { echo "Authentication failed" >&2; exit 77; }
     printf 'messages\n%s\n' "${FAKE_THERE:-0}" ;;
   # FAKE_BACKUP_RC_ONCE: that exit for the first backup only, as when the copy
   # here no longer fits the mailbox there and a fresh one does.
-  *" backup "*) if [[ -n ${FAKE_BACKUP_RC_ONCE:-} && ! -e $FAKE_DIR/backup.once ]]; then
+  # FAKE_BACKUP_SAVES: messages a backup saved here before it failed (or was
+  # stopped); FAKE_BACKUP_KILL=1: the run is stopped meanwhile (systemctl
+  # stop). A copy made leaves FAKE_THERE. When messages were saved: in .saved.
+  *" backup "*) dir=$FAKE_DIR/vmail/${*: -2:1}/Maildir
+    count=$(cat "$dir/.count" 2>/dev/null || echo 0)
+    saves() { mkdir -p "$dir"; for ((n = 0; n < $1; n++)); do date +%s >>"$dir/.saved"; done; }
+    if [[ -n ${FAKE_BACKUP_SAVES:-} ]]; then
+      saves "$FAKE_BACKUP_SAVES"
+      count=$((count + FAKE_BACKUP_SAVES))
+      echo "$count" >"$dir/.count"
+    fi
+    [[ ${FAKE_BACKUP_KILL:-0} == 1 ]] && { kill -TERM "$PPID"; exit 143; }
+    if [[ -n ${FAKE_BACKUP_RC_ONCE:-} && ! -e $FAKE_DIR/backup.once ]]; then
       touch "$FAKE_DIR/backup.once"
       exit "$FAKE_BACKUP_RC_ONCE"
     fi
     rm -f "$FAKE_DIR/backup.once"
     if [[ ${FAKE_BACKUP_RC:-0} == 0 ]]; then
-      mkdir -p "$FAKE_DIR/vmail/${*: -2:1}/Maildir"
-      echo "${FAKE_THERE:-0}" >"$FAKE_DIR/vmail/${*: -2:1}/Maildir/.count"
+      saves $((${FAKE_THERE:-0} > count ? ${FAKE_THERE:-0} - count : 0))
+      echo "${FAKE_THERE:-0}" >"$dir/.count"
     fi
     exit "${FAKE_BACKUP_RC:-0}" ;;
 esac
@@ -416,7 +433,7 @@ check "proxy, running Dovecot refuses: no login handed on" bash -c "! ls '$LISTS
 echo 'anna@own.example::::::' >"$LISTS/proxy-imap"
 MB_STATE=$ROOT/var/lib/rave-mail-backup/last
 mkdir -p "$(dirname "$MB_STATE")"
-printf 'ok 2026-01-01T00:00:00+00:00 anna@own.example 4 4\nfresh anna@own.example\nerror 2026-01-02T00:00:00+00:00 anna@own.example no answer\n' >"$MB_STATE"
+printf 'ok 2026-01-01T00:00:00+00:00 anna@own.example 4 4\nfresh anna@own.example\nerror 2026-01-02T00:00:00+00:00 anna@own.example no answer\ntried 2026-01-02T00:00:00+00:00 anna@own.example 5\n' >"$MB_STATE"
 : >"$LOG"
 check "proxy, another login: runs" bash -c "FAKE_LIST_DIR='$LISTS' RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' mail-proxy --no-restart >/dev/null 2>&1"
 check "proxy, another login: no list while checking" grep -qx 'lists while checking: ' "$LOG"
@@ -426,7 +443,7 @@ check "proxy, another login: the new list after the restart" test "$(cat "$LISTS
 check "proxy, another login: its list root-only" test "$(stat -c %a "$LISTS/proxy-imap")" = 600
 check "proxy, another login: the copies of the previous one forgotten" test ! -e "$MB_STATE"
 check "proxy, another login: a copy being made stopped before the list goes" bash -c "grep -E '^systemctl stop rave-mail-backup.service|^lists at restart' '$LOG' | cut -c1-12 | paste -sd'|' | grep -qx 'systemctl st|lists at res'"
-printf 'ok 2026-01-01T00:00:00+00:00 bob@own.example 4 4\nfresh bob@own.example\n' >"$MB_STATE"
+printf 'ok 2026-01-01T00:00:00+00:00 bob@own.example 4 4\nfresh bob@own.example\ntried 2026-01-02T00:00:00+00:00 bob@own.example 5\n' >"$MB_STATE"
 # Only the password changes: the list stays throughout.
 echo 'MAIL_PROXY_PASSWORD=new' >>"$ROOT/etc/rave/rave.env"
 : >"$LOG"
@@ -446,7 +463,7 @@ check "proxy, new password refused: started again with its list" grep -qx 'lists
 check "proxy, new password refused: the list never left" bash -c "! grep -qE '^lists (while checking|at [a-z]+): $' '$LOG'"
 rm -f "$DOWN"
 sed -i '/^MAIL_PROXY_PASSWORD=newer$/d' "$ROOT/etc/rave/rave.env"
-check "proxy, same login: its copies kept" test "$(wc -l <"$MB_STATE")" = 2
+check "proxy, same login: its copies kept" test "$(wc -l <"$MB_STATE")" = 3
 
 s12=$(sum "$PROXY")
 echo 'MAIL_PROXY_LOGIN=anna@provider.example' >>"$ROOT/etc/rave/rave.env"
@@ -559,6 +576,32 @@ check "backup, exit 2: the copy recorded" grep -q '^ok .* anna@own.example 4 4$'
 : >"$LOG"
 check "backup, exit 2 twice: fails" bash -c "! FAKE_BACKUP_RC=2 FAKE_THERE=4 RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' mail-backup run >'$TMP/out' 2>&1 && grep -q 'exit 2' '$STATE'"
 check "backup, exit 2 twice: run again only once" test "$(grep -c ' backup -R ' "$LOG")" = 2
+# A copy that failed partway had saved messages here: the next run counts
+# what came here from where it ended, not from the last copy (#81).
+check "backup, failed partway: fails" bash -c "! FAKE_BACKUP_RC=75 FAKE_BACKUP_SAVES=3 FAKE_THERE=7 RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' mail-backup run >'$TMP/out' 2>&1"
+check "backup, failed partway: where it ended recorded" grep -qE '^tried [0-9T:+-]+ anna@own.example 7$' "$STATE"
+check "backup, failed partway: the last copy kept" grep -q '^ok .* anna@own.example 4 4$' "$STATE"
+check "backup, failed partway: still the last copy on the status page" bash -c "jq -e '.messages == 4 and (.last_error | test(\"exit 75\"))' '$JSON' >/dev/null"
+check "backup, failed partway: the next copy is made" run_mb FAKE_THERE=7
+check "backup, failed partway: then recorded as a copy" bash -c "grep -q '^ok .* anna@own.example 7 7$' '$STATE' && ! grep -q '^tried ' '$STATE'"
+# Stopped while copying (systemctl stop, a timeout): the same.
+check "backup, stopped partway: stops" bash -c "! FAKE_BACKUP_KILL=1 FAKE_BACKUP_SAVES=2 FAKE_THERE=9 RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' mail-backup run >'$TMP/out' 2>&1"
+check "backup, stopped partway: where it got to recorded" grep -qE '^tried [0-9T:+-]+ anna@own.example 9$' "$STATE"
+check "backup, stopped partway: settings removed" bash -c "! ls '$ROOT'/etc/dovecot/.rave-mail-backup.* 2>/dev/null"
+check "backup, stopped partway: the next copy is made" run_mb FAKE_THERE=9
+# Mail delivered here after a failed copy is still found.
+check "backup, failed again" bash -c "! FAKE_BACKUP_RC=75 FAKE_BACKUP_SAVES=1 FAKE_THERE=10 RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' mail-backup run >/dev/null 2>&1"
+: >"$LOG"
+check "backup, delivered here after a failed copy: refused" bash -c "! FAKE_SAVED=1 FAKE_HERE=10 FAKE_THERE=10 RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' mail-backup run >'$TMP/out' 2>&1 && grep -q '1 messages in anna@own.example.s mailbox here came after the last copy' '$TMP/out' && ! grep -q ' backup -R ' '$LOG'"
+check "backup, more here than a failed copy left: refused" bash -c "! FAKE_HERE=12 FAKE_THERE=10 RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' mail-backup run >'$TMP/out' 2>&1 && grep -q '2 messages in anna@own.example.s mailbox here came after the last copy' '$TMP/out' && ! grep -q ' backup -R ' '$LOG'"
+check "backup, refused: what the failed copy got to kept" grep -qE '^tried [0-9T:+-]+ anna@own.example 10$' "$STATE"
+check "backup, after a failed copy: copied" run_mb FAKE_THERE=10
+# A record from before tried lines (only ok): as before.
+echo "ok $(date -Is) anna@own.example 10 10" >"$STATE"
+check "backup, old record: copied" run_mb FAKE_THERE=10
+echo "ok $(date -Is) anna@own.example 10 10" >"$STATE"
+check "backup, old record, delivered here: refused" bash -c "! FAKE_SAVED=1 FAKE_THERE=10 RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' mail-backup run >'$TMP/out' 2>&1 && grep -q '1 messages in anna@own.example.s mailbox here came after the last copy' '$TMP/out'"
+check "backup, old record, more here: refused" bash -c "! FAKE_HERE=11 FAKE_THERE=10 RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' mail-backup run >'$TMP/out' 2>&1 && grep -q '1 messages in anna@own.example.s mailbox here came after the last copy' '$TMP/out'"
 # The copy here no longer fits the mailbox there (a new UIDVALIDITY there):
 # doveadm backup exits 65 every time, so the copy starts over.
 A=$TMP/vmail/anna@own.example/Maildir

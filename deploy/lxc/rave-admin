@@ -1257,6 +1257,8 @@ mail_backup_there() {
 
 # $MAIL_BACKUP_STATE/last: "ok <date> <login> <messages here> <messages there>"
 # for the last copy, "error <date> <login> <why>" for a failure since,
+# "tried <date> <login> <messages here>" when doveadm backup ran since but
+# the copy failed or was stopped (it may have saved messages here),
 # "fresh <login>" once the login's mailbox here was emptied for its first copy.
 mail_backup_last() {
   [[ -f $MAIL_BACKUP_STATE/last ]] || return 0
@@ -1270,7 +1272,7 @@ mail_backup_last() {
 mail_backup_forget_others() {
   local login=${1,,} kept
   [[ -f $MAIL_BACKUP_STATE/last ]] || return 0
-  kept=$(awk -v l="$login" 'l != "" && (($1 == "ok" || $1 == "error") && $3 == l || $1 == "fresh" && $2 == l)' "$MAIL_BACKUP_STATE/last")
+  kept=$(awk -v l="$login" 'l != "" && (($1 == "ok" || $1 == "error" || $1 == "tried") && $3 == l || $1 == "fresh" && $2 == l)' "$MAIL_BACKUP_STATE/last")
   if [[ -z $kept ]]; then
     rm -f "$MAIL_BACKUP_STATE/last"
   else
@@ -1283,18 +1285,34 @@ mail_backup_forget_others() {
 # about it goes, so the next copy is a first one, in an emptied mailbox.
 mail_backup_forget_copy() {
   [[ -f $MAIL_BACKUP_STATE/last ]] || return 0
-  awk -v l="$MAIL_PROXY_LOGIN" '!($1 == "ok" && $3 == l || $1 == "fresh" && $2 == l)' \
+  awk -v l="$MAIL_PROXY_LOGIN" '!(($1 == "ok" || $1 == "tried") && $3 == l || $1 == "fresh" && $2 == l)' \
     "$MAIL_BACKUP_STATE/last" >"$MAIL_BACKUP_STATE/last.new"
   mv -f "$MAIL_BACKUP_STATE/last.new" "$MAIL_BACKUP_STATE/last"
 }
 
-# Messages saved in the login's mailbox here since $1 (a date): only copies
-# save there, and none since the last one, so these were delivered here.
+# Messages saved in the login's mailbox here after $1 (when the last copy,
+# or a copy that failed since, ended): only copies save there, so these were
+# delivered here. SAVEDSINCE counts the second itself, in which that copy
+# may still have saved: from the next one.
 mail_backup_saved_since() {
   local since out
   since=$(date -d "$1" +%s 2>/dev/null) || return 1
-  out=$(doveadm search -u "$MAIL_PROXY_LOGIN" SAVEDSINCE "$since") || return 1
+  out=$(doveadm search -u "$MAIL_PROXY_LOGIN" SAVEDSINCE "$((since + 1))") || return 1
   if [[ -z $out ]]; then echo 0; else wc -l <<<"$out"; fi
+}
+
+# doveadm backup ran but the copy was not made (it failed, or the run was
+# stopped): it may have saved messages here all the same. Recorded with the
+# messages here now, so the next run counts deliveries from here on.
+mail_backup_tried() {
+  local here
+  here=$(mail_backup_here 2>/dev/null) || here='?'
+  mkdir -p "$MAIL_BACKUP_STATE"
+  {
+    grep -v '^tried ' "$MAIL_BACKUP_STATE/last" 2>/dev/null || true
+    echo "tried $(date -Is) $MAIL_PROXY_LOGIN $here"
+  } >"$MAIL_BACKUP_STATE/last.new"
+  mv -f "$MAIL_BACKUP_STATE/last.new" "$MAIL_BACKUP_STATE/last"
 }
 
 # One at a time: a copy, emptying the mailbox for the first one, switching
@@ -1417,7 +1435,8 @@ cmd_mail_backup_run() {
   mail_backup_lock
   mail_backup_env
   mkdir -p "$MAIL_BACKUP_STATE"
-  local conf here there copied_at copied_for copied_here delivered=0 emptied=0 rc=0
+  local conf here there copied_at copied_for copied_here tried_at tried_for tried_here
+  local delivered=0 emptied=0 rc=0
   conf=$(mktemp "$DOVECOT_DIR/.rave-mail-backup.XXXXXX")
   chmod 0600 "$conf"
   # shellcheck disable=SC2064 # the name is fixed now
@@ -1427,10 +1446,17 @@ cmd_mail_backup_run() {
     mail_backup_failed "no answer from $MAIL_PROXY_HOST as $MAIL_PROXY_USER (doveadm, above): the copy stays as it was"
   here=$(mail_backup_here) || mail_backup_failed "cannot read $MAIL_PROXY_LOGIN's mailbox here (doveadm, above)"
   read -r copied_at copied_for copied_here _ <<<"$(mail_backup_last ok)"
+  read -r tried_at tried_for tried_here _ <<<"$(mail_backup_last tried)"
   if [[ $copied_for == "$MAIL_PROXY_LOGIN" ]] && ((here > 0)); then
     # Only copies save in the mailbox here: a message saved since the last
     # one was delivered to it (LMTP, Sieve), and the copy would delete it.
     # Also more messages than the last copy left (should the search fail).
+    # A copy that failed or was stopped since saved messages too: counted
+    # from where it ended instead.
+    if [[ $tried_for == "$MAIL_PROXY_LOGIN" ]] &&
+      (($(date -d "$tried_at" +%s 2>/dev/null || echo 0) >= $(date -d "$copied_at" +%s 2>/dev/null || echo 0))); then
+      copied_at=$tried_at copied_here=$tried_here
+    fi
     delivered=$(mail_backup_saved_since "$copied_at") || delivered=0
     if [[ $copied_here =~ ^[0-9]+$ ]] && ((here - copied_here > delivered)); then
       delivered=$((here - copied_here))
@@ -1446,6 +1472,13 @@ cmd_mail_backup_run() {
     mail_backup_failed "$MAIL_PROXY_HOST has $there messages, the copy here $here: not copied, so the copy stays. If the mail there was removed on purpose: rave-admin mail-backup run --force"
   fi
   echo "Copying $MAIL_PROXY_LOGIN's mailbox from $MAIL_PROXY_HOST ($there messages there, $here here)..."
+  # From here the copy may save messages here: when it ends without one
+  # made (a failure below, or stopped: systemctl stop, a timeout, Ctrl-C),
+  # where it got to is recorded (tried).
+  # shellcheck disable=SC2064 # the name is fixed now
+  trap "rm -f '$conf'; mail_backup_tried || true" EXIT
+  trap 'exit 143' TERM
+  trap 'exit 130' INT
   mail_backup_doveadm "$conf" || rc=$?
   if ((rc == 65 && !emptied)); then
     # The copy here and the mailbox there no longer fit together (a new
@@ -1463,6 +1496,9 @@ cmd_mail_backup_run() {
   here=$(mail_backup_here) || here='?'
   echo "ok $(date -Is) $MAIL_PROXY_LOGIN $here $there" >"$MAIL_BACKUP_STATE/last.new"
   mv -f "$MAIL_BACKUP_STATE/last.new" "$MAIL_BACKUP_STATE/last"
+  # shellcheck disable=SC2064 # the name is fixed now
+  trap "rm -f '$conf'" EXIT
+  trap - TERM INT
   mail_backup_publish || note "could not write $DATA_DIR/mail-backup.json for Rave's status page"
   echo "Done: $here messages here."
 }
