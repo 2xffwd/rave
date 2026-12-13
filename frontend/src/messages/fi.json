@@ -4911,10 +4911,15 @@
   "oauthConsent": {
     "title": "Yhdistetäänkö {client} Raveen?",
     "intro": "{client} haluaa käsitellä sähköpostiasi, kalenteriasi ja muita tietojasi Ravessa tilillä {account} tekoälyagenttina.",
-    "returnsTo": "Vastattuasi palaat osoitteeseen {host}.",
+    "selfNamed": "”{client}” on nimi, jonka sovellus antoi itselleen; Rave ei voi tarkistaa sitä.",
+    "notSeenBefore": "Ei nähty aiemmin.",
+    "notSeenBeforeHint": "Et ole yhdistänyt tätä sovellusta. Mitään ei ole valittu: valitse vain se, mitä se tarvitsee.",
+    "returnsTo": "Kun olet vastannut, selain siirtyy osoitteeseen:",
+    "idnWarning": "Osoitteessa on muiden aakkostojen kirjaimia, jotka voivat näyttää tutuilta. Lähetettynä: {ascii}",
     "onlyIfYou": "Salli tämä vain, jos lisäsit juuri itse Raven tähän sovellukseen. Älä koskaan salli sovellusta, jota et tunnista.",
     "reconnect": "Sovellus on jo yhdistetty; salliminen korvaa sen yhteyden.",
     "scopesLabel": "Mitä sovellus saa tehdä",
+    "sendNeedsPassword": "Jos sallit sen lähettää, Rave kysyy salasanaasi uudelleen.",
     "manage": "Voit muuttaa tai perua tämän milloin tahansa kohdassa Asetukset → Tekoälyagentit.",
     "allow": "Salli",
     "deny": "Estä",
@@ -4922,6 +4927,8 @@
     "invalid": "Sovellus ei voi yhdistää: {error}",
     "failed": "Sovellukselle ei voitu vastata: {error}",
     "close": "Sulje",
-    "invalidTitle": "Sovellusta ei yhdistetty"
+    "invalidTitle": "Sovellusta ei yhdistetty",
+    "reauthTitle": "Vahvista, että se olet sinä",
+    "reauthDescription": "Sovelluksen salliminen lähettää nimissäsi vaatii salasanasi uudelleen."
   }
 }

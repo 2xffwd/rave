@@ -4911,10 +4911,15 @@
   "oauthConsent": {
     "title": "{client} koppelen aan Rave?",
     "intro": "{client} wil als AI-agent met je mail, agenda en andere gegevens in Rave werken als {account}.",
-    "returnsTo": "Na je antwoord ga je terug naar {host}.",
+    "selfNamed": "‘{client}’ is de naam die de app zichzelf heeft gegeven; Rave kan die niet controleren.",
+    "notSeenBefore": "Nog niet eerder gezien.",
+    "notSeenBeforeHint": "Je hebt deze app nog niet verbonden. Niets is aangevinkt: vink alleen aan wat hij nodig heeft.",
+    "returnsTo": "Na je antwoord gaat de browser naar:",
+    "idnWarning": "Dit adres bevat letters uit andere alfabetten die op bekende letters kunnen lijken. Zoals verzonden: {ascii}",
     "onlyIfYou": "Sta dit alleen toe als je Rave net zelf in deze app hebt toegevoegd. Sta nooit een app toe die je niet herkent.",
     "reconnect": "Deze app is al gekoppeld; als je toestaat, wordt die koppeling vervangen.",
     "scopesLabel": "Wat de app mag",
+    "sendNeedsPassword": "Als je verzenden toestaat, vraagt Rave opnieuw om je wachtwoord.",
     "manage": "Je kunt dit altijd wijzigen of intrekken onder Instellingen → AI-agents.",
     "allow": "Toestaan",
     "deny": "Weigeren",
@@ -4922,6 +4927,8 @@
     "invalid": "Deze app kan niet koppelen: {error}",
     "failed": "Kon de app niet antwoorden: {error}",
     "close": "Sluiten",
-    "invalidTitle": "App niet gekoppeld"
+    "invalidTitle": "App niet gekoppeld",
+    "reauthTitle": "Bevestig dat jij het bent",
+    "reauthDescription": "Om een app namens jou te laten verzenden is je wachtwoord opnieuw nodig."
   }
 }

@@ -4911,10 +4911,15 @@
   "oauthConsent": {
     "title": "Collegare {client} a Rave?",
     "intro": "{client} vuole lavorare con la tua posta, il tuo calendario e altri dati in Rave come {account}, come agente IA.",
-    "returnsTo": "Dopo la risposta tornerai a {host}.",
+    "selfNamed": "«{client}» è il nome che l’app si è data; Rave non può verificarlo.",
+    "notSeenBefore": "Mai vista prima.",
+    "notSeenBeforeHint": "Non hai mai collegato questa app. Nulla è selezionato: seleziona solo ciò che le serve.",
+    "returnsTo": "Dopo la tua risposta, il browser va a:",
+    "idnWarning": "Questo indirizzo contiene lettere di altri alfabeti che possono sembrare lettere note. Come viene inviato: {ascii}",
     "onlyIfYou": "Consenti solo se hai appena aggiunto tu stesso Rave in questa app. Non consentire mai un’app che non riconosci.",
     "reconnect": "Questa app è già collegata; consentendo, quel collegamento viene sostituito.",
     "scopesLabel": "Cosa può fare l’app",
+    "sendNeedsPassword": "Consentirle di inviare richiede di nuovo la tua password.",
     "manage": "Puoi modificare o revocare questo in qualsiasi momento in Impostazioni → Agenti IA.",
     "allow": "Consenti",
     "deny": "Nega",
@@ -4922,6 +4927,8 @@
     "invalid": "Questa app non può collegarsi: {error}",
     "failed": "Impossibile rispondere all’app: {error}",
     "close": "Chiudi",
-    "invalidTitle": "App non collegata"
+    "invalidTitle": "App non collegata",
+    "reauthTitle": "Conferma che sei tu",
+    "reauthDescription": "Per lasciare che un’app invii a tuo nome serve di nuovo la tua password."
   }
 }

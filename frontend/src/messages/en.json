@@ -4911,10 +4911,15 @@
   "oauthConsent": {
     "title": "Connect {client} to Rave?",
     "intro": "{client} wants to work with your mail, calendar and other data in Rave as {account}, as an AI agent.",
-    "returnsTo": "After you answer, you go back to {host}.",
+    "selfNamed": "“{client}” is the name the app gave itself; Rave cannot check it.",
+    "notSeenBefore": "Not seen before.",
+    "notSeenBeforeHint": "You have not connected this app. Nothing is ticked: tick only what it needs.",
+    "returnsTo": "After you answer, your browser goes to:",
+    "idnWarning": "This address has letters from other alphabets that can look like familiar ones. As sent: {ascii}",
     "onlyIfYou": "Only allow this if you just added Rave in this app yourself. Never allow an app you do not recognise.",
     "reconnect": "This app is connected already; allowing replaces that connection.",
     "scopesLabel": "What the app may do",
+    "sendNeedsPassword": "Allowing it to send asks for your password again.",
     "manage": "You can change or revoke this at any time under Settings → AI agents.",
     "allow": "Allow",
     "deny": "Deny",
@@ -4922,6 +4927,8 @@
     "invalid": "This app cannot connect: {error}",
     "failed": "Could not answer the app: {error}",
     "close": "Close",
-    "invalidTitle": "App not connected"
+    "invalidTitle": "App not connected",
+    "reauthTitle": "Confirm it is you",
+    "reauthDescription": "Letting an app send in your name needs your password again."
   }
 }

@@ -18,10 +18,21 @@ export function authorizeFromSearch(search: string): string | null {
 }
 
 /**
- * Move an authorization request from the address into session storage (and
- * out of the address and the history). Returns whether there was one.
+ * Whether a path is the mail page (`/mail`, under any base path), the only
+ * page the server sends an authorization request to. A link to another
+ * page with `?authorize=` is not one, and is never kept for later.
+ */
+export function isAuthorizePage(pathname: string): boolean {
+  return /\/mail\/?$/.test(pathname);
+}
+
+/**
+ * Move an authorization request from the mail page's address into session
+ * storage (and out of the address and the history). Returns whether there
+ * was one.
  */
 export function stashAuthorizeFromLocation(): boolean {
+  if (!isAuthorizePage(window.location.pathname)) return false;
   const request = authorizeFromSearch(window.location.search);
   if (request === null) return false;
   try {

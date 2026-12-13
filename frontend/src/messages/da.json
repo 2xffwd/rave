@@ -4911,10 +4911,15 @@
   "oauthConsent": {
     "title": "Forbind {client} med Rave?",
     "intro": "{client} vil arbejde med din mail, kalender og andre data i Rave som {account}, som en AI-agent.",
-    "returnsTo": "Når du har svaret, kommer du tilbage til {host}.",
+    "selfNamed": "“{client}” er det navn, appen selv har givet sig; Rave kan ikke kontrollere det.",
+    "notSeenBefore": "Ikke set før.",
+    "notSeenBeforeHint": "Du har ikke forbundet denne app. Intet er markeret: markér kun det, den har brug for.",
+    "returnsTo": "Når du har svaret, går browseren til:",
+    "idnWarning": "Adressen har bogstaver fra andre alfabeter, der kan ligne kendte. Som den sendes: {ascii}",
     "onlyIfYou": "Tillad kun dette, hvis du selv lige har tilføjet Rave i appen. Tillad aldrig en app, du ikke genkender.",
     "reconnect": "Appen er allerede forbundet; hvis du tillader, erstattes den forbindelse.",
     "scopesLabel": "Hvad appen må",
+    "sendNeedsPassword": "Hvis du lader den sende, beder Rave om din adgangskode igen.",
     "manage": "Du kan til enhver tid ændre eller tilbagekalde dette under Indstillinger → AI-agenter.",
     "allow": "Tillad",
     "deny": "Afvis",
@@ -4922,6 +4927,8 @@
     "invalid": "Appen kan ikke forbinde: {error}",
     "failed": "Kunne ikke svare appen: {error}",
     "close": "Luk",
-    "invalidTitle": "Appen blev ikke forbundet"
+    "invalidTitle": "Appen blev ikke forbundet",
+    "reauthTitle": "Bekræft, at det er dig",
+    "reauthDescription": "For at lade en app sende i dit navn skal du indtaste din adgangskode igen."
   }
 }

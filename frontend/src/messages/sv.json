@@ -4911,10 +4911,15 @@
   "oauthConsent": {
     "title": "Ansluta {client} till Rave?",
     "intro": "{client} vill arbeta med din e-post, kalender och annan data i Rave som {account}, som en AI-agent.",
-    "returnsTo": "När du har svarat kommer du tillbaka till {host}.",
+    "selfNamed": "”{client}” är namnet appen gav sig själv; Rave kan inte kontrollera det.",
+    "notSeenBefore": "Inte sedd tidigare.",
+    "notSeenBeforeHint": "Du har inte anslutit den här appen. Inget är förkryssat: kryssa bara i det den behöver.",
+    "returnsTo": "När du har svarat går webbläsaren till:",
+    "idnWarning": "Adressen har bokstäver från andra alfabet som kan se ut som välkända. Som den skickas: {ascii}",
     "onlyIfYou": "Tillåt bara detta om du själv just lade till Rave i appen. Tillåt aldrig en app du inte känner igen.",
     "reconnect": "Appen är redan ansluten; om du tillåter ersätts den anslutningen.",
     "scopesLabel": "Vad appen får göra",
+    "sendNeedsPassword": "Om du låter den skicka frågar Rave efter ditt lösenord igen.",
     "manage": "Du kan ändra eller återkalla detta när som helst under Inställningar → AI-agenter.",
     "allow": "Tillåt",
     "deny": "Neka",
@@ -4922,6 +4927,8 @@
     "invalid": "Appen kan inte ansluta: {error}",
     "failed": "Kunde inte svara appen: {error}",
     "close": "Stäng",
-    "invalidTitle": "Appen anslöts inte"
+    "invalidTitle": "Appen anslöts inte",
+    "reauthTitle": "Bekräfta att det är du",
+    "reauthDescription": "För att låta en app skicka i ditt namn behövs ditt lösenord igen."
   }
 }

@@ -41,7 +41,8 @@ export default function AuthLayout({
 
   // A mailto: link, a share or an app's OAuth request this page was opened
   // with is kept before any redirect to the login page (the mail page opens
-  // it once signed in).
+  // it once signed in). An OAuth request only on the mail page, where the
+  // server sends it (lib/oauthAuthorize).
   useEffect(() => {
     stashMailtoFromLocation();
     stashShareFromLocation();

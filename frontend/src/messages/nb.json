@@ -4911,10 +4911,15 @@
   "oauthConsent": {
     "title": "Koble {client} til Rave?",
     "intro": "{client} vil arbeide med e-posten, kalenderen og andre data i Rave som {account}, som en KI-agent.",
-    "returnsTo": "Når du har svart, kommer du tilbake til {host}.",
+    "selfNamed": "«{client}» er navnet appen ga seg selv; Rave kan ikke kontrollere det.",
+    "notSeenBefore": "Ikke sett før.",
+    "notSeenBeforeHint": "Du har ikke koblet til denne appen. Ingenting er krysset av: kryss bare av det den trenger.",
+    "returnsTo": "Når du har svart, går nettleseren til:",
+    "idnWarning": "Adressen har bokstaver fra andre alfabeter som kan ligne kjente. Slik den sendes: {ascii}",
     "onlyIfYou": "Tillat dette bare hvis du selv nettopp la til Rave i appen. Tillat aldri en app du ikke kjenner igjen.",
     "reconnect": "Appen er allerede tilkoblet; hvis du tillater, erstattes den tilkoblingen.",
     "scopesLabel": "Hva appen får gjøre",
+    "sendNeedsPassword": "Lar du den sende, spør Rave om passordet ditt igjen.",
     "manage": "Du kan når som helst endre eller tilbakekalle dette under Innstillinger → KI-agenter.",
     "allow": "Tillat",
     "deny": "Avslå",
@@ -4922,6 +4927,8 @@
     "invalid": "Appen kan ikke koble til: {error}",
     "failed": "Kunne ikke svare appen: {error}",
     "close": "Lukk",
-    "invalidTitle": "Appen ble ikke koblet til"
+    "invalidTitle": "Appen ble ikke koblet til",
+    "reauthTitle": "Bekreft at det er deg",
+    "reauthDescription": "For å la en app sende i ditt navn trengs passordet ditt igjen."
   }
 }

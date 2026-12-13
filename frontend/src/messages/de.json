@@ -4911,10 +4911,15 @@
   "oauthConsent": {
     "title": "{client} mit Rave verbinden?",
     "intro": "{client} möchte als KI-Agent mit deinen E-Mails, deinem Kalender und anderen Daten in Rave als {account} arbeiten.",
-    "returnsTo": "Nach deiner Antwort geht es zurück zu {host}.",
+    "selfNamed": "„{client}“ ist der Name, den sich die App selbst gegeben hat; Rave kann ihn nicht prüfen.",
+    "notSeenBefore": "Noch nie gesehen.",
+    "notSeenBeforeHint": "Sie haben diese App noch nicht verbunden. Nichts ist angehakt: haken Sie nur an, was sie braucht.",
+    "returnsTo": "Nach Ihrer Antwort geht der Browser zu:",
+    "idnWarning": "Diese Adresse enthält Buchstaben aus anderen Alphabeten, die vertrauten ähneln können. So gesendet: {ascii}",
     "onlyIfYou": "Erlaube dies nur, wenn du Rave gerade selbst in dieser App hinzugefügt hast. Erlaube nie eine App, die du nicht kennst.",
     "reconnect": "Diese App ist bereits verbunden; wenn du erlaubst, wird diese Verbindung ersetzt.",
     "scopesLabel": "Was die App darf",
+    "sendNeedsPassword": "Wenn Sie das Senden erlauben, fragt Rave erneut nach Ihrem Passwort.",
     "manage": "Du kannst dies jederzeit unter Einstellungen → KI-Agenten ändern oder widerrufen.",
     "allow": "Erlauben",
     "deny": "Ablehnen",
@@ -4922,6 +4927,8 @@
     "invalid": "Diese App kann sich nicht verbinden: {error}",
     "failed": "Die App konnte keine Antwort erhalten: {error}",
     "close": "Schließen",
-    "invalidTitle": "App nicht verbunden"
+    "invalidTitle": "App nicht verbunden",
+    "reauthTitle": "Bestätigen Sie, dass Sie es sind",
+    "reauthDescription": "Damit eine App in Ihrem Namen senden darf, ist Ihr Passwort erneut nötig."
   }
 }
