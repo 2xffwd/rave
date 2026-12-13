@@ -12,6 +12,7 @@ export type ServerCapability =
   | 'calendar_subscriptions'
   | 'calendar_caldav'
   | 'mcp'
+  | 'mcp_oauth'
   | 'webhooks'
   | 'avatars'
   | 'demo';

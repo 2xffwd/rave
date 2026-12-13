@@ -113,6 +113,7 @@ export const SERVER_ERROR_KEYS = {
   DELETION_PENDING: "deletionPending",
   NOT_PENDING: "notPending",
   TOKEN_LIMIT: "tokenLimit",
+  OAUTH_DISABLED: "oauthDisabled",
   WEBHOOKS_DISABLED: "webhooksDisabled",
   WEBHOOK_LIMIT: "webhookLimit",
   WEBHOOK_URL_REFUSED: "webhookUrlRefused",

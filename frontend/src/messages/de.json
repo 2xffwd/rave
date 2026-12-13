@@ -1958,7 +1958,11 @@
       "auditOk": "OK",
       "auditError": "Fehler",
       "auditLimited": "Begrenzt",
-      "auditCount": "{count, plural, one {# Ergebnis} other {# Ergebnisse}}"
+      "auditCount": "{count, plural, one {# Ergebnis} other {# Ergebnisse}}",
+      "connectedApp": "Verbundene App",
+      "confirmDisconnect": "„{name}“ trennen? Die App verliert sofort den Zugriff; verbinde sie in der App erneut, um ihn zurückzubekommen.",
+      "connectorTitle": "claude.ai und andere Apps, die sich anmelden",
+      "connectorHint": "In claude.ai: Einstellungen → Konnektoren → Benutzerdefinierten Konnektor hinzufügen, diese Adresse einfügen und auf Verbinden klicken. Du meldest dich bei Rave an und wählst, was die App darf; die Verbindung erscheint dann unter Agenten-Tokens."
     },
     "webhooks": {
       "title": "Webhooks",
@@ -3142,7 +3146,8 @@
       "contactUndoLater": "Eine spätere Zusammenführung oder Verknüpfung dieser Kontakte besteht noch. Mach sie zuerst rückgängig.",
       "chatLinkLinked": "Diese Person ist bereits mit einem Kontakt verknüpft.",
       "chatLinkChanged": "Die Person wurde inzwischen mit einem anderen Kontakt verknüpft.",
-      "contactLinkNotLinkable": "Nur Kontakte aus verschiedenen Adressbüchern werden als eine Person verknüpft."
+      "contactLinkNotLinkable": "Nur Kontakte aus verschiedenen Adressbüchern werden als eine Person verknüpft.",
+      "oauthDisabled": "Das Verbinden von Apps ist auf diesem Server ausgeschaltet."
     }
   },
   "compose": {
@@ -4889,5 +4894,21 @@
     "exportFolder": "Ordner exportieren (mbox)",
     "started": "{count, plural, one {# Nachricht wird als {file} exportiert} other {# Nachrichten werden als {file} exportiert}}",
     "failed": "Export fehlgeschlagen: {error}"
+  },
+  "oauthConsent": {
+    "title": "{client} mit Rave verbinden?",
+    "intro": "{client} möchte als KI-Agent mit deinen E-Mails, deinem Kalender und anderen Daten in Rave als {account} arbeiten.",
+    "returnsTo": "Nach deiner Antwort geht es zurück zu {host}.",
+    "onlyIfYou": "Erlaube dies nur, wenn du Rave gerade selbst in dieser App hinzugefügt hast. Erlaube nie eine App, die du nicht kennst.",
+    "reconnect": "Diese App ist bereits verbunden; wenn du erlaubst, wird diese Verbindung ersetzt.",
+    "scopesLabel": "Was die App darf",
+    "manage": "Du kannst dies jederzeit unter Einstellungen → KI-Agenten ändern oder widerrufen.",
+    "allow": "Erlauben",
+    "deny": "Ablehnen",
+    "loading": "Anfrage wird geprüft…",
+    "invalid": "Diese App kann sich nicht verbinden: {error}",
+    "failed": "Die App konnte keine Antwort erhalten: {error}",
+    "close": "Schließen",
+    "invalidTitle": "App nicht verbunden"
   }
 }

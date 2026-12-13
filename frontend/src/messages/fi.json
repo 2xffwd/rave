@@ -1958,7 +1958,11 @@
       "auditOk": "OK",
       "auditError": "Virhe",
       "auditLimited": "Rajoitettu",
-      "auditCount": "{count, plural, one {# tulos} other {# tulosta}}"
+      "auditCount": "{count, plural, one {# tulos} other {# tulosta}}",
+      "connectedApp": "Yhdistetty sovellus",
+      "confirmDisconnect": "Katkaistaanko yhteys sovellukseen ”{name}”? Sovellus menettää pääsyn heti; yhdistä se uudelleen sovelluksesta saadaksesi sen takaisin.",
+      "connectorTitle": "claude.ai ja muut sovellukset, jotka kirjautuvat",
+      "connectorHint": "claude.ai:ssa: Asetukset → Liittimet → Lisää mukautettu liitin, liitä tämä osoite ja valitse Yhdistä. Kirjaudut Raveen ja valitset, mitä sovellus saa tehdä; yhteys näkyy sitten kohdassa Agenttien tunnukset."
     },
     "webhooks": {
       "title": "Webhookit",
@@ -3142,7 +3146,8 @@
       "contactUndoLater": "Näiden yhteystietojen myöhempi yhdistäminen tai linkitys on yhä voimassa. Peru se ensin.",
       "chatLinkLinked": "Henkilö on jo linkitetty yhteystietoon.",
       "chatLinkChanged": "Henkilö on sittemmin linkitetty toiseen yhteystietoon.",
-      "contactLinkNotLinkable": "Vain eri osoitekirjojen yhteystiedot linkitetään yhdeksi henkilöksi."
+      "contactLinkNotLinkable": "Vain eri osoitekirjojen yhteystiedot linkitetään yhdeksi henkilöksi.",
+      "oauthDisabled": "Sovellusten yhdistäminen on poistettu käytöstä tällä palvelimella."
     }
   },
   "compose": {
@@ -4889,5 +4894,21 @@
     "exportFolder": "Vie kansio (mbox)",
     "started": "{count, plural, one {Viedään # viesti tiedostoon {file}} other {Viedään # viestiä tiedostoon {file}}}",
     "failed": "Vienti epäonnistui: {error}"
+  },
+  "oauthConsent": {
+    "title": "Yhdistetäänkö {client} Raveen?",
+    "intro": "{client} haluaa käsitellä sähköpostiasi, kalenteriasi ja muita tietojasi Ravessa tilillä {account} tekoälyagenttina.",
+    "returnsTo": "Vastattuasi palaat osoitteeseen {host}.",
+    "onlyIfYou": "Salli tämä vain, jos lisäsit juuri itse Raven tähän sovellukseen. Älä koskaan salli sovellusta, jota et tunnista.",
+    "reconnect": "Sovellus on jo yhdistetty; salliminen korvaa sen yhteyden.",
+    "scopesLabel": "Mitä sovellus saa tehdä",
+    "manage": "Voit muuttaa tai perua tämän milloin tahansa kohdassa Asetukset → Tekoälyagentit.",
+    "allow": "Salli",
+    "deny": "Estä",
+    "loading": "Tarkistetaan pyyntöä…",
+    "invalid": "Sovellus ei voi yhdistää: {error}",
+    "failed": "Sovellukselle ei voitu vastata: {error}",
+    "close": "Sulje",
+    "invalidTitle": "Sovellusta ei yhdistetty"
   }
 }

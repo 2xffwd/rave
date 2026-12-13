@@ -116,6 +116,7 @@
             first_admin: Default::default(),
             identity_smtp_enabled: true,
             mcp_enabled: true,
+            mcp_oauth_enabled: true,
         })
     }
 
@@ -218,6 +219,7 @@
             first_admin: Default::default(),
             identity_smtp_enabled: true,
             mcp_enabled: true,
+            mcp_oauth_enabled: true,
         })
     }
 
@@ -320,6 +322,7 @@
             first_admin: Default::default(),
             identity_smtp_enabled: true,
             mcp_enabled: true,
+            mcp_oauth_enabled: true,
         })
     }
 
@@ -539,6 +542,7 @@
             first_admin: Default::default(),
             identity_smtp_enabled: true,
             mcp_enabled: true,
+            mcp_oauth_enabled: true,
         }).expect("test PasskeyService with WebAuthn"))
     }
 
@@ -641,6 +645,7 @@
             first_admin: Default::default(),
             identity_smtp_enabled: true,
             mcp_enabled: true,
+            mcp_oauth_enabled: true,
         }).expect("test PasskeyService"))
     }
 
@@ -9277,6 +9282,7 @@ exit 0
     }
 
 mod mcp;
+mod mcp_oauth;
 
 mod tasks;
 

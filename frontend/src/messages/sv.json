@@ -1958,7 +1958,11 @@
       "auditOk": "OK",
       "auditError": "Fel",
       "auditLimited": "Begränsad",
-      "auditCount": "{count, plural, one {# träff} other {# träffar}}"
+      "auditCount": "{count, plural, one {# träff} other {# träffar}}",
+      "connectedApp": "Ansluten app",
+      "confirmDisconnect": "Koppla från ”{name}”? Appen förlorar åtkomsten direkt; anslut den igen från appen för att få tillbaka den.",
+      "connectorTitle": "claude.ai och andra appar som loggar in",
+      "connectorHint": "I claude.ai: Inställningar → Kopplingar → Lägg till anpassad koppling, klistra in den här adressen och klicka på Anslut. Du loggar in i Rave och väljer vad appen får göra; anslutningen visas sedan under Agenttokens."
     },
     "webhooks": {
       "title": "Webhooks",
@@ -3142,7 +3146,8 @@
       "contactUndoLater": "En senare sammanslagning eller länkning av de här kontakterna finns kvar. Ångra den först.",
       "chatLinkLinked": "Personen är redan länkad till en kontakt.",
       "chatLinkChanged": "Personen har länkats till en annan kontakt sedan dess.",
-      "contactLinkNotLinkable": "Bara kontakter från olika adressböcker länkas som en person."
+      "contactLinkNotLinkable": "Bara kontakter från olika adressböcker länkas som en person.",
+      "oauthDisabled": "Att ansluta appar är avstängt på den här servern."
     }
   },
   "compose": {
@@ -4889,5 +4894,21 @@
     "exportFolder": "Exportera mappen (mbox)",
     "started": "{count, plural, one {Exporterar # meddelande som {file}} other {Exporterar # meddelanden som {file}}}",
     "failed": "Kunde inte exportera: {error}"
+  },
+  "oauthConsent": {
+    "title": "Ansluta {client} till Rave?",
+    "intro": "{client} vill arbeta med din e-post, kalender och annan data i Rave som {account}, som en AI-agent.",
+    "returnsTo": "När du har svarat kommer du tillbaka till {host}.",
+    "onlyIfYou": "Tillåt bara detta om du själv just lade till Rave i appen. Tillåt aldrig en app du inte känner igen.",
+    "reconnect": "Appen är redan ansluten; om du tillåter ersätts den anslutningen.",
+    "scopesLabel": "Vad appen får göra",
+    "manage": "Du kan ändra eller återkalla detta när som helst under Inställningar → AI-agenter.",
+    "allow": "Tillåt",
+    "deny": "Neka",
+    "loading": "Kontrollerar begäran…",
+    "invalid": "Appen kan inte ansluta: {error}",
+    "failed": "Kunde inte svara appen: {error}",
+    "close": "Stäng",
+    "invalidTitle": "Appen anslöts inte"
   }
 }

@@ -6,6 +6,7 @@ pub mod chat_links;
 #[cfg_attr(not(feature = "matrix"), allow(dead_code))]
 pub mod chat_snooze;
 pub mod mcp_audit;
+pub mod oauth;
 pub mod mfa;
 #[cfg(feature = "stickers")]
 pub mod stickers;

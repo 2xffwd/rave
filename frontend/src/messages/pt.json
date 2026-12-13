@@ -1958,7 +1958,11 @@
       "auditOk": "OK",
       "auditError": "Erro",
       "auditLimited": "Limitado",
-      "auditCount": "{count, plural, one {# resultado} other {# resultados}}"
+      "auditCount": "{count, plural, one {# resultado} other {# resultados}}",
+      "connectedApp": "App conectado",
+      "confirmDisconnect": "Desconectar “{name}”? O app perde o acesso na hora; conecte-o de novo pelo app para recuperá-lo.",
+      "connectorTitle": "claude.ai e outros apps que fazem login",
+      "connectorHint": "No claude.ai: Configurações → Conectores → Adicionar conector personalizado, cole este endereço e clique em Conectar. Você faz login no Rave e escolhe o que o app pode fazer; a conexão aparece depois em Tokens de agentes."
     },
     "webhooks": {
       "title": "Webhooks",
@@ -3142,7 +3146,8 @@
       "contactUndoLater": "Uma junção ou ligação posterior destes contactos ainda está em vigor. Anule-a primeiro.",
       "chatLinkLinked": "Esta pessoa já está ligada a um contacto.",
       "chatLinkChanged": "A pessoa foi entretanto ligada a outro contacto.",
-      "contactLinkNotLinkable": "Só contactos de livros de endereços diferentes são ligados como uma pessoa."
+      "contactLinkNotLinkable": "Só contactos de livros de endereços diferentes são ligados como uma pessoa.",
+      "oauthDisabled": "Conectar apps está desativado neste servidor."
     }
   },
   "compose": {
@@ -4889,5 +4894,21 @@
     "exportFolder": "Exportar pasta (mbox)",
     "started": "{count, plural, one {Exportando # mensagem como {file}} other {Exportando # mensagens como {file}}}",
     "failed": "Não foi possível exportar: {error}"
+  },
+  "oauthConsent": {
+    "title": "Conectar {client} ao Rave?",
+    "intro": "{client} quer trabalhar com seus e-mails, sua agenda e outros dados no Rave como {account}, como agente de IA.",
+    "returnsTo": "Depois de responder, você volta para {host}.",
+    "onlyIfYou": "Só permita isto se você mesmo acabou de adicionar o Rave neste app. Nunca permita um app que você não reconhece.",
+    "reconnect": "Este app já está conectado; permitir substitui essa conexão.",
+    "scopesLabel": "O que o app pode fazer",
+    "manage": "Você pode alterar ou revogar isto a qualquer momento em Configurações → Agentes de IA.",
+    "allow": "Permitir",
+    "deny": "Negar",
+    "loading": "Verificando a solicitação…",
+    "invalid": "Este app não pode se conectar: {error}",
+    "failed": "Não foi possível responder ao app: {error}",
+    "close": "Fechar",
+    "invalidTitle": "App não conectado"
   }
 }

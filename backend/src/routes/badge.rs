@@ -67,7 +67,7 @@ async fn authenticate(
         Err(app_tokens::BearerRefusal::RateLimited) => {
             return Err(Box::new(json_error(StatusCode::TOO_MANY_REQUESTS, "RATE_LIMITED", "Too many failed attempts; wait a few minutes")));
         }
-        Err(app_tokens::BearerRefusal::Invalid | app_tokens::BearerRefusal::Expired) => return Err(Box::new(unauthorized())),
+        Err(app_tokens::BearerRefusal::Invalid | app_tokens::BearerRefusal::Expired | app_tokens::BearerRefusal::AccessExpired) => return Err(Box::new(unauthorized())),
     };
     // A genuine token, but not for this (an MCP token; not a guess, so not counted).
     if !app_tokens::has_scope(&token.scope, app_tokens::SCOPE_UNREAD) {

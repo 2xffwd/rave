@@ -320,6 +320,11 @@ pub mod codes {
     pub const ARCHIVE_FOLDER_MISSING: &str = "ARCHIVE_FOLDER_MISSING";
     /// AI agents (MCP) are turned off on this server (`MCP_ENABLED=false`).
     pub const MCP_DISABLED: &str = "MCP_DISABLED";
+    /// OAuth for AI agents is off (`MCP_OAUTH_ENABLED=false`, `MCP_ENABLED=false`).
+    pub const OAUTH_DISABLED: &str = "OAUTH_DISABLED";
+    /// An app's OAuth authorization request is not valid (unknown app, a
+    /// redirect URI it did not register, no PKCE); the message says why.
+    pub const OAUTH_REQUEST_INVALID: &str = "OAUTH_REQUEST_INVALID";
     /// Webhooks are off on this server (WEBHOOKS_ENABLED=false, DEMO_MODE).
     pub const WEBHOOKS_DISABLED: &str = "WEBHOOKS_DISABLED";
     /// The user has the most webhooks allowed.

@@ -1958,7 +1958,11 @@
       "auditOk": "OK",
       "auditError": "Fejl",
       "auditLimited": "Begrænset",
-      "auditCount": "{count, plural, one {# resultat} other {# resultater}}"
+      "auditCount": "{count, plural, one {# resultat} other {# resultater}}",
+      "connectedApp": "Forbundet app",
+      "confirmDisconnect": "Afbryd forbindelsen til “{name}”? Appen mister adgangen med det samme; forbind den igen fra appen for at få den tilbage.",
+      "connectorTitle": "claude.ai og andre apps, der logger ind",
+      "connectorHint": "I claude.ai: Indstillinger → Connectors → Tilføj brugerdefineret connector, indsæt denne adresse, og klik på Forbind. Du logger ind i Rave og vælger, hvad appen må; forbindelsen vises derefter under Agenttokens."
     },
     "webhooks": {
       "title": "Webhooks",
@@ -3142,7 +3146,8 @@
       "contactUndoLater": "En senere fletning eller sammenkædning af disse kontakter er stadig på plads. Fortryd den først.",
       "chatLinkLinked": "Personen er allerede linket til en kontakt.",
       "chatLinkChanged": "Personen er siden linket til en anden kontakt.",
-      "contactLinkNotLinkable": "Kun kontakter fra forskellige adressebøger kædes sammen som én person."
+      "contactLinkNotLinkable": "Kun kontakter fra forskellige adressebøger kædes sammen som én person.",
+      "oauthDisabled": "Forbindelse af apps er slået fra på denne server."
     }
   },
   "compose": {
@@ -4889,5 +4894,21 @@
     "exportFolder": "Eksportér mappen (mbox)",
     "started": "{count, plural, one {Eksporterer # besked som {file}} other {Eksporterer # beskeder som {file}}}",
     "failed": "Kunne ikke eksportere: {error}"
+  },
+  "oauthConsent": {
+    "title": "Forbind {client} med Rave?",
+    "intro": "{client} vil arbejde med din mail, kalender og andre data i Rave som {account}, som en AI-agent.",
+    "returnsTo": "Når du har svaret, kommer du tilbage til {host}.",
+    "onlyIfYou": "Tillad kun dette, hvis du selv lige har tilføjet Rave i appen. Tillad aldrig en app, du ikke genkender.",
+    "reconnect": "Appen er allerede forbundet; hvis du tillader, erstattes den forbindelse.",
+    "scopesLabel": "Hvad appen må",
+    "manage": "Du kan til enhver tid ændre eller tilbagekalde dette under Indstillinger → AI-agenter.",
+    "allow": "Tillad",
+    "deny": "Afvis",
+    "loading": "Kontrollerer anmodningen…",
+    "invalid": "Appen kan ikke forbinde: {error}",
+    "failed": "Kunne ikke svare appen: {error}",
+    "close": "Luk",
+    "invalidTitle": "Appen blev ikke forbundet"
   }
 }

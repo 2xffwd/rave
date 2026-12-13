@@ -1958,7 +1958,11 @@
       "auditOk": "OK",
       "auditError": "Errore",
       "auditLimited": "Limitato",
-      "auditCount": "{count, plural, one {# risultato} other {# risultati}}"
+      "auditCount": "{count, plural, one {# risultato} other {# risultati}}",
+      "connectedApp": "App collegata",
+      "confirmDisconnect": "Scollegare “{name}”? L’app perde subito l’accesso; ricollegala dall’app per riaverlo.",
+      "connectorTitle": "claude.ai e altre app che accedono",
+      "connectorHint": "In claude.ai: Impostazioni → Connettori → Aggiungi connettore personalizzato, incolla questo indirizzo e fai clic su Connetti. Accedi a Rave e scegli cosa può fare l’app; il collegamento compare poi in Token degli agenti."
     },
     "webhooks": {
       "title": "Webhooks",
@@ -3142,7 +3146,8 @@
       "contactUndoLater": "Un’unione o un collegamento successivo di questi contatti è ancora attivo. Annullalo prima.",
       "chatLinkLinked": "Questa persona è già collegata a un contatto.",
       "chatLinkChanged": "La persona è stata poi collegata a un altro contatto.",
-      "contactLinkNotLinkable": "Solo i contatti di rubriche diverse vengono collegati come una persona."
+      "contactLinkNotLinkable": "Solo i contatti di rubriche diverse vengono collegati come una persona.",
+      "oauthDisabled": "Il collegamento di app è disattivato su questo server."
     }
   },
   "compose": {
@@ -4889,5 +4894,21 @@
     "exportFolder": "Esporta cartella (mbox)",
     "started": "{count, plural, one {Esportazione di # messaggio in {file}} other {Esportazione di # messaggi in {file}}}",
     "failed": "Impossibile esportare: {error}"
+  },
+  "oauthConsent": {
+    "title": "Collegare {client} a Rave?",
+    "intro": "{client} vuole lavorare con la tua posta, il tuo calendario e altri dati in Rave come {account}, come agente IA.",
+    "returnsTo": "Dopo la risposta tornerai a {host}.",
+    "onlyIfYou": "Consenti solo se hai appena aggiunto tu stesso Rave in questa app. Non consentire mai un’app che non riconosci.",
+    "reconnect": "Questa app è già collegata; consentendo, quel collegamento viene sostituito.",
+    "scopesLabel": "Cosa può fare l’app",
+    "manage": "Puoi modificare o revocare questo in qualsiasi momento in Impostazioni → Agenti IA.",
+    "allow": "Consenti",
+    "deny": "Nega",
+    "loading": "Verifica della richiesta…",
+    "invalid": "Questa app non può collegarsi: {error}",
+    "failed": "Impossibile rispondere all’app: {error}",
+    "close": "Chiudi",
+    "invalidTitle": "App non collegata"
   }
 }

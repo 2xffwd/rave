@@ -402,6 +402,14 @@ pub struct AppConfig {
     #[serde(default = "default_true")]
     pub mcp_enabled: bool,
 
+    /// `MCP_OAUTH_ENABLED`: MCP clients (claude.ai connectors, the Claude
+    /// apps) may sign in with OAuth 2.1 and the user's approval in the web
+    /// app, instead of a token made by hand (`crate::mcp::oauth`). Only
+    /// together with `MCP_ENABLED`; false refuses the OAuth endpoints and the
+    /// access tokens they issued (connections stay listed, to revoke).
+    #[serde(default = "default_true")]
+    pub mcp_oauth_enabled: bool,
+
     /// `WEBHOOKS_ENABLED`: users may set up outgoing webhooks (Settings →
     /// Webhooks, see `crate::webhooks`). Always off in DEMO_MODE.
     #[serde(default = "default_true")]
@@ -708,6 +716,7 @@ impl AppConfig {
         self.identity_smtp_enabled = false;
         // No agents reading the shared demo mailbox (see crate::mcp).
         self.mcp_enabled = false;
+        self.mcp_oauth_enabled = false;
         // Nothing leaves the demo for addresses visitors type.
         self.webhooks_enabled = false;
         self.image_proxy_enabled = false;
