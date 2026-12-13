@@ -1960,7 +1960,7 @@ chat_source() {
 # ones fetched from GitHub for it): deploy/lxc/test.sh fails when they no
 # longer match deploy/stack/chat, so a change there updates them here.
 CHAT_SCRIPT_PINS='init.sh|43ddea81989cee19127d9964e794ce1c1b9637f945377f55c25b78ebe459f4af
-bridge-start.sh|7f5a24e2ee015d5625871af8ab7cec4e65d4e6cfb21184173b1297f9b4c26379'
+bridge-start.sh|9604766c47a3263e92f0fa1368af5bd5f1a8dc6f65b4c05fef524ea8820d5872'
 
 chat_script_pin() { # chat_script_pin <file>: its pinned SHA-256
   sed -n "s/^$1|//p" <<<"$CHAT_SCRIPT_PINS"

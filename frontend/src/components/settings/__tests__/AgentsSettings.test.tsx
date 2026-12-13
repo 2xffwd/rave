@@ -182,7 +182,7 @@ describe("AgentsSettings", () => {
     expect(within(form).getByText(/by name, company, address or phone/)).toBeDefined();
     expect(within(form).getByText(/not read-only ones/)).toBeDefined();
     expect(within(form).getByText(/vacation reply, filters and tags; never changes them/)).toBeDefined();
-    expect(within(form).getByText(/change and delete your own events \(not meetings with guests\)/)).toBeDefined();
+    expect(within(form).getByText(/change and delete events in your calendars, meetings you organize included/)).toBeDefined();
     // Changing contacts is never ticked to start with.
     fireEvent.click(within(form).getByRole("checkbox", { name: /Change contacts/ }));
     fireEvent.change(screen.getByLabelText("Token name"), { target: { value: "Helper" } });
