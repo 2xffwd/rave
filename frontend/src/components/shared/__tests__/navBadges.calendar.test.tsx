@@ -21,7 +21,7 @@ vi.mock("@/hooks/useDisplayPreferences", async (importOriginal) => ({
   useDisplayPreferences: () => ({ data: { mobile_nav_tabs: '["calendar"]', mobile_compose: "fab" } }),
   useUpdateDisplayPreferences: () => ({ mutate: vi.fn() }),
 }));
-vi.mock("@/hooks/useChatBadge", () => ({ useChatUnread: () => 0, useMarkAllChatsRead: () => ({ mutate: vi.fn(), isPending: false }), useOpenNextUnreadChat: () => () => false }));
+vi.mock("@/hooks/useChatBadge", () => ({ useChatUnread: () => 0, useMarkAllChatsRead: () => ({ mutate: vi.fn(), isPending: false }), useOpenNextUnreadChat: () => () => false, showChatList: vi.fn() }));
 vi.mock("@/hooks/useMobileNav", () => ({ useMobileNav: () => ({ navigateTo: vi.fn() }) }));
 vi.mock("@/hooks/useChat", () => ({ useChatConnected: () => false }));
 

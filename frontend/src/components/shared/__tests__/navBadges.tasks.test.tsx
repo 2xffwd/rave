@@ -6,10 +6,13 @@ import { renderWithIntl } from "@/test/intl";
 import { useUiStore } from "@/stores/useUiStore";
 import type { TaskList } from "@/types/task";
 
-/** The Tasks icon with changed cards on shared boards: a click opens the next board with changes; its menu marks all seen. */
+/**
+ * The Tasks icon with changed cards on shared boards: from another view a click shows Tasks; in Tasks it opens the
+ * next board with changes; its menu marks all seen.
+ */
 
 vi.mock("@/hooks/useChat", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/hooks/useChat")>()), useChatConnected: () => false }));
-vi.mock("@/hooks/useChatBadge", () => ({ useChatUnread: () => 0, useMarkAllChatsRead: () => ({ mutate: vi.fn(), isPending: false }), useOpenNextUnreadChat: () => () => false }));
+vi.mock("@/hooks/useChatBadge", () => ({ useChatUnread: () => 0, useMarkAllChatsRead: () => ({ mutate: vi.fn(), isPending: false }), useOpenNextUnreadChat: () => () => false, showChatList: vi.fn() }));
 vi.mock("@/hooks/useNavBadges", () => ({ useMailUnread: () => 0, useMarkAllMailRead: () => ({ mutate: vi.fn(), isPending: false }), useOpenOldestUnread: () => async () => false }));
 vi.mock("@/components/shared/CalendarNavBadge", () => ({ CalendarDot: () => null, useCalendarNavBadge: () => ({ state: null, label: "Calendar", items: [] }) }));
 vi.mock("@/hooks/useDisplayPreferences", async (importOriginal) => ({
@@ -60,10 +63,12 @@ beforeEach(() => {
 });
 
 describe("Tasks icon click", () => {
-  it("opens the boards with changes in turn, as boards with Changed on", async () => {
+  it("from another view shows Tasks, then opens the boards with changes in turn, as boards with Changed on", async () => {
     api.apiPut.mockResolvedValue({});
     renderWithIntl(withQuery(<NavRail />, cache()));
     const button = screen.getByRole("button", { name: "Tasks, 3 changed cards" });
+    fireEvent.click(button);
+    expect(useUiStore.getState()).toMatchObject({ viewMode: "tasks", taskListId: null, boardChangedFocus: null });
     fireEvent.click(button);
     expect(useUiStore.getState()).toMatchObject({ viewMode: "tasks", taskListId: 2, taskId: null, boardChangedFocus: 2 });
     expect(api.apiPut).not.toHaveBeenCalled();
@@ -93,7 +98,10 @@ describe("Tasks icon click", () => {
 
   it("on the phone's tab too", () => {
     renderWithIntl(withQuery(<BottomTabBar />, cache()));
-    fireEvent.click(screen.getByRole("button", { name: "Tasks, 3 changed cards" }));
+    const tab = screen.getByRole("button", { name: "Tasks, 3 changed cards" });
+    fireEvent.click(tab);
+    expect(useUiStore.getState()).toMatchObject({ viewMode: "tasks", taskListId: null, boardChangedFocus: null });
+    fireEvent.click(tab);
     expect(useUiStore.getState()).toMatchObject({ viewMode: "tasks", taskListId: 2, boardChangedFocus: 2 });
   });
 });

@@ -35,18 +35,21 @@ function useOpenChangedBoard(): (list: TaskList) => void {
 }
 
 /**
- * The Tasks icon with a count: open the next shared board with changes (the
- * one after the board shown, round to the first); false when there is none
- * other than the one shown, so the icon does what it does without changes.
+ * The Tasks icon with a count, in the Tasks view: open the next shared board
+ * with changes (the one after the board shown, round to the first). False when
+ * the Tasks view is not shown yet (the first click shows it as it was) or there
+ * is no board with changes other than the one shown, so the icon does what it
+ * does without changes.
  */
 export function useOpenNextChangedBoard(): () => boolean {
   const { data } = useTaskLists();
   const openBoard = useOpenChangedBoard();
   return useCallback(() => {
+    const ui = useUiStore.getState();
+    if (ui.viewMode !== "tasks") return false;
     const lists = data?.lists ?? [];
     const boards = changedBoards(lists);
-    const ui = useUiStore.getState();
-    const shown = ui.viewMode === "tasks" ? ui.taskListId : null;
+    const shown = ui.taskListId;
     const at = shown === null ? -1 : lists.findIndex((l) => l.id === shown);
     const next = boards.find((b) => lists.indexOf(b) > at) ?? boards.find((b) => b.id !== shown);
     if (!next || next.id === shown) return false;

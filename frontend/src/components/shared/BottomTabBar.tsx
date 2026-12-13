@@ -7,10 +7,11 @@ import { useOpenOldestUnread } from "@/hooks/useNavBadges";
 import { useDisplayPreferences, parseMobileNavTabs } from "@/hooks/useDisplayPreferences";
 import { useComposeStore } from "@/stores/useComposeStore";
 import { useIsCompactDesktop } from "@/hooks/useMediaQuery";
+import { useIsMobile } from "@/hooks/useIsMobile";
 import { cn } from "@/lib/utils";
 import { useTranslations } from "@/lib/i18n";
 import { useChatConnected } from "@/hooks/useChat";
-import { useOpenNextUnreadChat } from "@/hooks/useChatBadge";
+import { showChatList, useOpenNextUnreadChat } from "@/hooks/useChatBadge";
 import { NavBadge, useNavItemMenu, type NavMenuItem } from "@/components/shared/NavBadge";
 import { useChatNavBadge, useMailNavBadge } from "@/components/shared/NavMarkRead";
 import { CalendarDot, useCalendarNavBadge } from "@/components/shared/CalendarNavBadge";
@@ -132,6 +133,7 @@ export function BottomTabBar() {
   const setViewMode = useUiStore((s) => s.setViewMode);
   const setSearchActive = useUiStore((s) => s.setSearchActive);
   const { navigateTo } = useMobileNav();
+  const isMobile = useIsMobile();
   const openCompose = useComposeStore((s) => s.openCompose);
 
   const visibleTabs = useBottomTabs();
@@ -161,14 +163,16 @@ export function BottomTabBar() {
         setViewMode("contacts");
         break;
       case "tasks":
-        // Changed cards on shared boards: the next board with changes opens (repeated taps go through them).
+        // Changed cards on shared boards: in Tasks, the next board with changes opens (repeated taps go through them).
         if (tasks.unread > 0 && openNextChangedBoard()) break;
         setViewMode("tasks");
         break;
       case "chat":
-        // Unread chats: the one waiting longest opens (repeated taps work through them).
+        // From elsewhere: the chat list, no chat open (nothing read until one is picked).
+        // In chat, unread chats: the one waiting longest opens (repeated taps work through them);
+        // with none left, a phone goes back to the list.
         if ((chat.unread ?? 0) > 0 && openNextUnreadChat()) break;
-        setViewMode("chat");
+        if (viewMode !== "chat" || isMobile) showChatList();
         break;
       case "search":
         setViewMode("mail");

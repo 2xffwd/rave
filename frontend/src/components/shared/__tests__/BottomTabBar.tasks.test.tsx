@@ -11,7 +11,9 @@ vi.mock("@/hooks/useDisplayPreferences", async (importOriginal) => ({
 }));
 const chat = vi.hoisted(() => ({ connected: false }));
 vi.mock("@/hooks/useChat", () => ({ useChatConnected: () => chat.connected }));
-vi.mock("@/hooks/useChatBadge", () => ({ useChatUnread: () => 0, useMarkAllChatsRead: () => ({ mutate: vi.fn(), isPending: false }), useOpenNextUnreadChat: () => () => false }));
+vi.mock("@/hooks/useChatBadge", () => ({ useChatUnread: () => 0, useMarkAllChatsRead: () => ({ mutate: vi.fn(), isPending: false }), useOpenNextUnreadChat: () => () => false,
+  showChatList: () => useUiStore.setState({ viewMode: "chat", chatRoomId: null }),
+}));
 vi.mock("@/hooks/useMobileNav", () => ({ useMobileNav: () => ({ navigateTo: vi.fn() }) }));
 vi.mock("@/components/shared/CalendarNavBadge", () => ({ CalendarDot: () => null, useCalendarNavBadge: () => ({ state: null, label: "Calendar", items: [] }) }));
 const tasks = vi.hoisted(() => ({ changed: 0 }));

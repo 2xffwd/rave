@@ -37,7 +37,7 @@ vi.mock("@/hooks/useFolders", () => ({
 
 vi.mock("@/hooks/useChatBadge", () => ({
   useChatUnread: () => 0,
-  useOpenNextUnreadChat: () => () => false,
+  useOpenNextUnreadChat: () => () => false, showChatList: vi.fn(),
 }));
 
 vi.mock("@/hooks/useWebSocket", () => ({
