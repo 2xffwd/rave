@@ -589,7 +589,7 @@ are, Rave logs one warning at start naming what is wrong, never the values, e.g.
 Google (other accounts' mail and Google calendars) is not offered: missing GOOGLE_REDIRECT_URI* or
 *... GOOGLE_REDIRECT_URI has no host (is RAVE_DOMAIN empty?)* (`https:///api/...`, an empty
 `RAVE_DOMAIN` in the stack). Administrators see the same under Settings → Status, *Sign in with
-Google / Microsoft*: *Offered*, *Not set up* (none of its variables set) or *Not offered* with the
+Google / Microsoft*: *Offered*, *Not set up* (neither client id nor secret set; a redirect URI alone does not count) or *Not offered* with the
 reason.
 
 **Google** reuses the calendar's OAuth client (see [google-calendar.md](google-calendar.md)) and

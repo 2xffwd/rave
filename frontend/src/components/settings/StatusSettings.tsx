@@ -196,8 +196,9 @@ function MailBackupSection({ backup }: { backup: MailBackupStatus }) {
 
 const SIGN_IN_PROVIDER = { google: "Google", microsoft: "Microsoft" } as const;
 const SIGN_IN_VARS = {
-  google: ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REDIRECT_URI"],
-  microsoft: ["MICROSOFT_CLIENT_ID", "MICROSOFT_CLIENT_SECRET", "MICROSOFT_REDIRECT_URI"],
+  // The client id and secret: whether a redirect URI is set says nothing (the stack always sets them).
+  google: ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"],
+  microsoft: ["MICROSOFT_CLIENT_ID", "MICROSOFT_CLIENT_SECRET"],
 } as const;
 
 /** Administrators: which Sign in with Google / Microsoft the server offers, and why not. */

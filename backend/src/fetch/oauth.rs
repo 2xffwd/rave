@@ -196,7 +196,10 @@ fn classify(provider: &'static str, vars: [(&'static str, &Option<String>); 3]) 
     let missing: Vec<&'static str> = vars.iter().filter(|(_, v)| set(v).is_none()).map(|(name, _)| *name).collect();
     let (redirect_var, redirect) = vars[2];
     let redirect_problem = set(redirect).and_then(|uri| redirect_problem(&uri));
-    let (state, missing) = if missing.len() == vars.len() {
+    // The client id and secret decide whether it is meant to be on: the
+    // stack's compose file always sets the redirect URIs (from RAVE_DOMAIN),
+    // and a redirect URI alone is not a half-made setup.
+    let (state, missing) = if set(vars[0].1).is_none() && set(vars[1].1).is_none() {
         (SignInState::Off, Vec::new())
     } else if missing.is_empty() && redirect_problem.is_none() {
         (SignInState::Offered, missing)
@@ -776,19 +779,21 @@ mod tests {
 
     #[test]
     fn a_bad_redirect_uri_is_not_offered() {
-        let c = config(&[("gid", "id"), ("gsec", "sec"), ("guri", "https:///api/calendar/google/callback"), ("muri", "http://rave.example/cb")]);
+        let c = config(&[("gid", "id"), ("gsec", "sec"), ("guri", "https:///api/calendar/google/callback"), ("mid", "m"), ("muri", "http://rave.example/cb")]);
         let setup = sign_in_setup(&c);
         assert_eq!((setup[0].state, setup[0].redirect_problem), (SignInState::Incomplete, Some(RedirectProblem::NoHost)));
         assert_eq!(setup[0].problems(), "GOOGLE_REDIRECT_URI has no host (is RAVE_DOMAIN empty?)");
-        assert_eq!(setup[1].missing, ["MICROSOFT_CLIENT_ID", "MICROSOFT_CLIENT_SECRET"]);
+        assert_eq!(setup[1].missing, ["MICROSOFT_CLIENT_SECRET"]);
         assert_eq!(
             setup[1].problems(),
-            "missing MICROSOFT_CLIENT_ID, MICROSOFT_CLIENT_SECRET; MICROSOFT_REDIRECT_URI is not https (http only to localhost)"
+            "missing MICROSOFT_CLIENT_SECRET; MICROSOFT_REDIRECT_URI is not https (http only to localhost)"
         );
         assert!(providers(&c).is_empty() && !google_offered(&c));
 
-        let c = config(&[("gid", "id"), ("gsec", "sec"), ("guri", GURI)]);
+        let c = config(&[("gid", "id"), ("gsec", "sec"), ("guri", GURI), ("muri", "https://rave.example/cb")]);
         assert!(google_offered(&c));
+        // A redirect URI alone (the stack sets them from RAVE_DOMAIN) is not set up, not half set up.
+        assert_eq!((sign_in_setup(&c)[1].state, sign_in_setup(&c)[1].missing.len()), (SignInState::Off, 0));
         assert_eq!(providers(&c)[0].redirect_uri, GURI);
     }
 

@@ -261,7 +261,7 @@ describe("StatusSettings", () => {
     ).toBeDefined();
     expect(screen.getByText("Not set up")).toBeDefined();
     expect(
-      screen.getByText("Not set up on this server: none of MICROSOFT_CLIENT_ID, MICROSOFT_CLIENT_SECRET, MICROSOFT_REDIRECT_URI is set."),
+      screen.getByText("Not set up on this server: none of MICROSOFT_CLIENT_ID, MICROSOFT_CLIENT_SECRET is set."),
     ).toBeDefined();
   });
 
