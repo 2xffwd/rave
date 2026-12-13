@@ -234,7 +234,8 @@ contacts.read).",
         read_only: false,
         description: "Write a new message as a draft in the Drafts folder, for the user to review and send from Rave. \
 Never sends. A plain-text body, or HTML (sanitized: no scripts, forms or style sheets; links and images only http(s) and \
-mailto) with the plain text made from it unless body is given too. From is the given identity (list_accounts), else the default one. Returns the draft_id.",
+mailto) with the plain text made from it unless body is given too. Attachments: files from the user's mail or small \
+inline files. From is the given identity (list_accounts), else the default one. Returns the draft_id.",
         schema: || {
             json!({ "type": "object", "properties": {
                 "to": addresses_schema("Recipients, e.g. \"anna@example.com\" or \"Anna <anna@example.com>\""),
@@ -243,6 +244,7 @@ mailto) with the plain text made from it unless body is given too. From is the g
                 "subject": { "type": "string" },
                 "body": { "type": "string", "description": "Plain text (with html: the plain-text version; left out, made from the HTML)" },
                 "html": { "type": "string", "description": "The body as HTML (optional)" },
+                "attachments": draft_parts::attachments_schema(),
                 "from_identity_id": { "type": "integer", "description": "Identity id from list_accounts" }
             }, "required": ["to", "subject"] })
         },
@@ -256,11 +258,14 @@ mailto) with the plain text made from it unless body is given too. From is the g
         description: "Write a reply to a message as a draft in Drafts, as Rave's Reply (or Reply all) would: the sender as \
 recipient, Re: subject, threading headers, the original quoted below your text, and From the identity Rave would pick for \
 the reply. Never sends. A plain-text body, or HTML (sanitized as for create_draft; the quote then comes as HTML too). \
+Attachments as for create_draft; forward_attachments also puts the original's attachments on the reply (needs mail.read). \
 Returns the draft_id.",
         schema: || {
             let mut p = folder_uid_props();
             p["body"] = json!({ "type": "string", "description": "Your reply, plain text (the quote is added below it); with html, its plain-text version (left out, made from the HTML)" });
             p["html"] = json!({ "type": "string", "description": "Your reply as HTML (optional; the quote is added below it)" });
+            p["attachments"] = draft_parts::attachments_schema();
+            p["forward_attachments"] = json!({ "type": "boolean", "default": false, "description": "Attach the original's attachments, as a forward would (needs mail.read)" });
             p["reply_all"] = json!({ "type": "boolean", "default": false, "description": "Also to everyone in To and Cc" });
             p["from_identity_id"] = json!({ "type": "integer", "description": "Override the identity Rave picks" });
             json!({ "type": "object", "properties": p, "required": ["folder", "uid"] })
@@ -1259,7 +1264,7 @@ fn message_view(detail: &Value, max_body: usize, in_drafts: bool) -> Value {
         .map(|a| {
             a.iter()
                 .filter(|x| !x["inline"].as_bool().unwrap_or(false))
-                .map(|x| json!({ "filename": x["filename"], "content_type": x["content_type"], "size": x["size"] }))
+                .map(|x| json!({ "id": x["id"], "filename": x["filename"], "content_type": x["content_type"], "size": x["size"] }))
                 .collect()
         })
         .unwrap_or_default();
@@ -1569,6 +1574,8 @@ struct NewDraft {
     body: String,
     /// Sanitized already (`draft_parts::clean_html`).
     html: Option<String>,
+    /// Checked already (`draft_parts::collect`).
+    files: Vec<routes::attachments::NewDraftFile>,
     in_reply_to: Option<String>,
     references: Option<String>,
     identity: Option<i64>,
@@ -1604,7 +1611,20 @@ async fn save_draft(ctx: &ToolCtx, d: NewDraft) -> Result<(String, Value), ToolE
         Some(id) => Some(id),
         None => user_db(ctx, |c| Ok(db::identities::list_identities(c)?.into_iter().find(|i| i.is_default).map(|i| i.id))).await?,
     };
-    let uuid = uuid::Uuid::new_v4().to_string();
+    let draft_uuid = uuid::Uuid::new_v4();
+    let uuid = draft_uuid.to_string();
+    // The files first, as the compose window puts them on a draft (it saves
+    // after): a draft is never there without the files it was made with.
+    let attachments = d.files.len();
+    let files_size: usize = d.files.iter().map(|f| f.data.len()).sum();
+    if !d.files.is_empty() {
+        let s = &ctx.services;
+        if let Err(e) = routes::attachments::stage_files(&s.config, &s.db_pool_manager, &ctx.session.user_hash, draft_uuid, d.files).await {
+            tracing::warn!(error = %e, "MCP: could not put the files on a draft");
+            discard_files(ctx, draft_uuid).await;
+            return Err("Rave could not store the attachments".into());
+        }
+    }
     let req: routes::drafts::SaveDraftRequest = serde_json::from_value(json!({
         "to": d.to.join(", "),
         "cc": d.cc.join(", "),
@@ -1617,15 +1637,42 @@ async fn save_draft(ctx: &ToolCtx, d: NewDraft) -> Result<(String, Value), ToolE
         "from_identity_id": identity,
     }))
     .map_err(|e| ToolError::from(e.to_string()))?;
-    let v = answer(
+    let v = match answer(
         routes::drafts::save_draft_handler(Extension(ctx.session.clone()), ctx.services.clone(), Path(uuid.clone()), Json(req)).await,
     )
-    .await?;
+    .await
+    {
+        Ok(v) => v,
+        Err(e) => {
+            if attachments > 0 {
+                discard_files(ctx, draft_uuid).await;
+            }
+            return Err(e);
+        }
+    };
     // Only drafts an agent made can be sent by an agent (send_draft).
     let (draft, token_id) = (uuid.clone(), ctx.token.id.clone());
     user_db(ctx, move |c| db::drafts::set_mcp_token(c, &draft, &token_id)).await?;
     let drafts = drafts_folder(ctx).await?;
-    Ok((uuid.clone(), json!({ "draft_id": uuid, "folder": drafts, "uid": v["uid"], "from_identity_id": identity })))
+    let mut out = json!({ "draft_id": uuid, "folder": drafts, "uid": v["uid"], "from_identity_id": identity });
+    if attachments > 0 {
+        out["attachments"] = json!(attachments);
+        out["attachments_bytes"] = json!(files_size);
+    }
+    Ok((uuid.clone(), out))
+}
+
+/// Files put on a draft whose save then failed: gone again (the staging row,
+/// so its file rows, and the files).
+async fn discard_files(ctx: &ToolCtx, draft_uuid: uuid::Uuid) {
+    let id = draft_uuid.to_string();
+    let _ = user_db(ctx, move |c| db::drafts::delete_staging(c, &id)).await;
+    if let Ok(dir) = routes::draft_paths::attachment_dir(&ctx.services.config.data_dir, &ctx.session.user_hash, draft_uuid)
+        && let Err(e) = tokio::fs::remove_dir_all(&dir).await
+        && e.kind() != std::io::ErrorKind::NotFound
+    {
+        tracing::warn!(error = %e, "MCP: could not remove a failed draft's files");
+    }
 }
 
 #[derive(Deserialize)]
@@ -1638,6 +1685,8 @@ struct CreateDraftArgs {
     subject: String,
     body: Option<String>,
     html: Option<String>,
+    #[serde(default)]
+    attachments: Vec<draft_parts::AttachmentArg>,
     from_identity_id: Option<i64>,
 }
 
@@ -1646,6 +1695,7 @@ async fn create_draft(ctx: &ToolCtx, a: CreateDraftArgs) -> Result<ToolOutput, T
         return Err("Give at least one recipient".into());
     }
     let (body, html) = draft_bodies(a.body, a.html)?;
+    let files = draft_parts::collect(ctx, None, a.attachments).await?;
     let (_, saved) = save_draft(
         ctx,
         NewDraft {
@@ -1655,6 +1705,7 @@ async fn create_draft(ctx: &ToolCtx, a: CreateDraftArgs) -> Result<ToolOutput, T
             subject: a.subject,
             body,
             html,
+            files,
             in_reply_to: None,
             references: None,
             identity: a.from_identity_id,
@@ -1674,6 +1725,10 @@ struct ReplyArgs {
     uid: u32,
     body: Option<String>,
     html: Option<String>,
+    #[serde(default)]
+    attachments: Vec<draft_parts::AttachmentArg>,
+    #[serde(default)]
+    forward_attachments: bool,
     #[serde(default)]
     reply_all: bool,
     from_identity_id: Option<i64>,
@@ -1749,6 +1804,8 @@ async fn draft_reply(ctx: &ToolCtx, a: ReplyArgs) -> Result<ToolOutput, ToolErro
     let original = body_text(&detail);
     let body = format!("{}\n\n{}", text.trim_end(), quote(&original, &from, date));
     let html = html.map(|h| format!("{h}{}", draft_parts::quote_html(&original, &from, date)));
+    let forward = a.forward_attachments.then_some((a.folder.as_str(), a.uid, &detail));
+    let files = draft_parts::collect(ctx, forward, a.attachments).await?;
     let (_, saved) = save_draft(
         ctx,
         NewDraft {
@@ -1758,6 +1815,7 @@ async fn draft_reply(ctx: &ToolCtx, a: ReplyArgs) -> Result<ToolOutput, ToolErro
             subject: reply_subject(detail["subject"].as_str().unwrap_or("")),
             body,
             html,
+            files,
             in_reply_to: message_id,
             references,
             identity,

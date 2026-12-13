@@ -799,6 +799,180 @@ async fn draft_reply_quotes_in_html() {
     assert!(draft.contains("> The numbers <are> attached."), "and in the plain text: {draft}");
 }
 
+/// A message with two files, an image shown in its text and a PGP signature.
+fn mail_with_files() -> MockImapClient {
+    let file = |name: &str, ct: &str, data: &[u8], cid: Option<&str>| ImapAttachment {
+        filename: Some(name.into()),
+        content_type: ct.into(),
+        size: data.len(),
+        data: data.to_vec(),
+        content_id: cid.map(str::to_string),
+    };
+    MockImapClient::new().with_bodies(vec![ImapMessageBody {
+        uid: 1,
+        text_plain: Some("The numbers <are> attached.".into()),
+        text_html: Some(r#"<p>The numbers are attached.</p><img src="cid:logo@example.com">"#.into()),
+        attachments: vec![
+            file("budget.pdf", "application/pdf", b"%PDF-1.4 budget", None),
+            file("logo.png", "image/png", b"\x89PNG logo", Some("logo@example.com")),
+            file("notes.txt", "text/plain", b"some notes", None),
+            file("signature.asc", "application/pgp-signature", b"-----BEGIN PGP SIGNATURE-----", None),
+        ],
+        raw_headers: "Message-ID: <budget@example.com>\r\nSubject: Budget 2027\r\n".into(),
+        pgp_status: None,
+    }])
+}
+
+/// The files on a draft: (filename, content type, content).
+fn draft_files(e: &Env, id: &str) -> Vec<(String, String, Vec<u8>)> {
+    crate::db::drafts::get_draft_attachments(&e.db(), id)
+        .unwrap()
+        .into_iter()
+        .map(|a| {
+            assert!(a.file_path.starts_with(e.data()), "under the data directory: {}", a.file_path);
+            (a.filename, a.content_type, std::fs::read(&a.file_path).unwrap())
+        })
+        .collect()
+}
+
+fn b64(data: &[u8]) -> String {
+    use base64::Engine;
+    base64::engine::general_purpose::STANDARD.encode(data)
+}
+
+#[tokio::test]
+async fn create_draft_takes_files_from_mail_and_inline() {
+    let e = env(Setup { mock: mail_with_files(), ..Default::default() }).await;
+    // get_message gives each attachment's id.
+    let (_, text) = tool(&e, "get_message", json!({ "folder": "INBOX", "uid": 1 })).await;
+    let listed = data_of(&text)["attachments"].clone();
+    assert_eq!(listed[0]["id"], "0");
+    assert_eq!(listed[1]["filename"], "notes.txt");
+    assert_eq!(listed[1]["id"], "2", "the image in the text is not listed, ids stay the message's");
+
+    let args = json!({
+        "to": ["bob@example.com"],
+        "subject": "Numbers",
+        "body": "Here are the numbers.",
+        "attachments": [
+            { "folder": "INBOX", "uid": 1, "attachment_id": "0" },
+            { "folder": "INBOX", "uid": 1, "filename": "notes.txt" },
+            { "filename": "summary.csv", "content_type": "text/csv", "base64": b64(b"a,b\n1,2\n") }
+        ]
+    });
+    let (err, text) = tool(&e, "create_draft", args).await;
+    assert!(!err, "{text}");
+    let d = json_tail(&text);
+    assert_eq!(d["attachments"], 3);
+    let id = d["draft_id"].as_str().unwrap();
+    let files = draft_files(&e, id);
+    assert_eq!(
+        files,
+        vec![
+            ("budget.pdf".to_string(), "application/pdf".to_string(), b"%PDF-1.4 budget".to_vec()),
+            ("notes.txt".to_string(), "text/plain".to_string(), b"some notes".to_vec()),
+            ("summary.csv".to_string(), "text/csv".to_string(), b"a,b\n1,2\n".to_vec()),
+        ]
+    );
+    // The file's content stays out of the audit log, and names from mail out of the plain result.
+    let rows = audit_rows(&e);
+    let args = &rows.iter().find(|r| r.0 == "create_draft").unwrap().3;
+    assert!(!args.contains(&b64(b"a,b\n1,2\n")), "{args}");
+    assert!(!text.contains("budget.pdf"), "{text}");
+}
+
+#[tokio::test]
+async fn draft_files_are_checked_and_capped() {
+    let e = env(Setup { mock: mail_with_files(), ..Default::default() }).await;
+    let call = |attachments: Value| tool(&e, "create_draft", json!({ "to": ["bob@example.com"], "subject": "x", "body": "y", "attachments": attachments }));
+    let before = e.mock.appended.lock().unwrap().len();
+    for (attachments, says) in [
+        (json!([{ "filename": "../../etc/passwd", "base64": b64(b"x") }]), "no folders"),
+        (json!([{ "filename": "a\u{0}b", "base64": b64(b"x") }]), "no folders"),
+        (json!([{ "base64": b64(b"x") }]), "filename"),
+        (json!([{ "filename": "a.txt", "content_type": "text/plain\r\nBcc: eve@example.com", "base64": b64(b"x") }]), "content_type"),
+        (json!([{ "filename": "a.txt", "base64": "not base64!" }]), "does not decode"),
+        (json!([{ "filename": "big.bin", "base64": b64(&vec![0u8; 512 * 1024 + 1]) }]), "at most"),
+        (
+            json!([
+                { "filename": "a.bin", "base64": b64(&vec![0u8; 360 * 1024]) },
+                { "filename": "b.bin", "base64": b64(&vec![0u8; 360 * 1024]) }
+            ]),
+            "together",
+        ),
+        (json!((0..21).map(|i| json!({ "filename": format!("f{i}.txt"), "base64": b64(b"x") })).collect::<Vec<_>>()), "At most"),
+        (json!([{ "folder": "INBOX", "uid": 1, "attachment_id": "1" }]), "No attachment with that id"),
+        (json!([{ "folder": "INBOX", "uid": 1, "attachment_id": "9" }]), "No attachment with that id"),
+        (json!([{ "folder": "INBOX", "uid": 1, "filename": "missing.doc" }]), "no attachment of that name"),
+        (json!([{ "folder": "INBOX", "uid": 1 }]), "attachment_id"),
+        (json!([{ "folder": "Nowhere", "uid": 1, "attachment_id": "0" }]), "No folder"),
+        (json!([{ "folder": "INBOX", "uid": 1, "attachment_id": "0", "base64": b64(b"x") }]), "not both"),
+        (json!([{ "path": "/etc/passwd" }]), "unknown field"),
+    ] {
+        let (err, text) = call(attachments.clone()).await;
+        assert!(err, "accepted {attachments}: {text}");
+        assert!(text.contains(says), "{attachments}: {text}");
+    }
+    assert_eq!(e.mock.appended.lock().unwrap().len(), before, "no draft saved");
+    let staged: i64 = e.db().query_row("SELECT COUNT(*) FROM draft_attachments", [], |r| r.get(0)).unwrap();
+    assert_eq!(staged, 0, "no files kept");
+}
+
+#[tokio::test]
+async fn files_from_mail_need_mail_read() {
+    let e = env(Setup { scopes: "mail.draft", mock: mail_with_files(), ..Default::default() }).await;
+    let (err, text) = tool(&e, "create_draft", json!({ "to": ["bob@example.com"], "subject": "x", "body": "y", "attachments": [{ "folder": "INBOX", "uid": 1, "attachment_id": "0" }] })).await;
+    assert!(err && text.contains("mail.read"), "{text}");
+    let (err, text) = tool(&e, "draft_reply", json!({ "folder": "INBOX", "uid": 1, "body": "y", "forward_attachments": true })).await;
+    assert!(err && text.contains("mail.read"), "{text}");
+    // Inline files need no more than mail.draft.
+    let (err, text) = tool(&e, "create_draft", json!({ "to": ["bob@example.com"], "subject": "x", "body": "y", "attachments": [{ "filename": "a.txt", "content_type": "text/plain", "base64": b64(b"hello") }] })).await;
+    assert!(!err, "{text}");
+    let id = json_tail(&text)["draft_id"].as_str().unwrap().to_string();
+    assert_eq!(draft_files(&e, &id), vec![("a.txt".to_string(), "text/plain".to_string(), b"hello".to_vec())]);
+}
+
+#[tokio::test]
+async fn draft_reply_forwards_the_originals_files() {
+    let e = env(Setup { mock: mail_with_files(), ..Default::default() }).await;
+    let (err, text) = tool(&e, "draft_reply", json!({ "folder": "INBOX", "uid": 1, "body": "Thanks.", "forward_attachments": true })).await;
+    assert!(!err, "{text}");
+    let draft = appended(&e);
+    assert!(draft.contains("In-Reply-To: <budget@example.com>"), "threading kept: {draft}");
+    let id = json_tail(&text)["draft_id"].as_str().unwrap().to_string();
+    let names: Vec<String> = draft_files(&e, &id).into_iter().map(|f| f.0).collect();
+    assert_eq!(names, ["budget.pdf", "notes.txt"], "not the image in the text, not the signature");
+}
+
+#[tokio::test]
+async fn an_agents_draft_with_files_is_sent_with_them() {
+    // The draft as the server keeps it (the mock gives the first append uid 1
+    // and does not read appends back).
+    let mock = MockImapClient::new().with_bodies(vec![ImapMessageBody {
+        uid: 1,
+        text_plain: Some("Here".into()),
+        text_html: Some("<p>Here</p>".into()),
+        attachments: vec![],
+        raw_headers: "From: alice@example.com\r\nTo: bob@example.com\r\n".into(),
+        pgp_status: None,
+    }]);
+    let e = env(Setup { mock, config: |c| c.smtp_host = Some("smtp.example.com".into()), ..Default::default() }).await;
+    let file = json!({ "filename": "a.txt", "content_type": "text/plain", "base64": b64(b"hello") });
+    let (err, text) = tool(&e, "create_draft", json!({ "to": ["bob@example.com"], "subject": "Numbers", "html": "<p>Here</p>", "attachments": [file] })).await;
+    assert!(!err, "{text}");
+    let d = json_tail(&text);
+    assert_eq!(d["uid"], 1);
+    let id = d["draft_id"].as_str().unwrap().to_string();
+    message(&e.db(), "Drafts", 1, "Numbers", LOGIN, r#"[{"name":null,"address":"bob@example.com"}]"#, None);
+    let (err, text) = tool(&e, "send_draft", json!({ "draft_id": id })).await;
+    assert!(!err, "{text}");
+    let (draft, html): (Option<String>, Option<String>) =
+        e.db().query_row("SELECT draft_id, html_body FROM outbox", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
+    assert_eq!(draft.as_deref(), Some(id.as_str()), "the Outbox sends the draft's files");
+    assert_eq!(html.as_deref(), Some("<p>Here</p>"));
+    assert_eq!(draft_files(&e, &id).len(), 1);
+}
+
 #[tokio::test]
 async fn sends_per_token_are_limited() {
     let e = env(Setup { limits: McpLimits { sends_per_hour: 1, ..Default::default() }, ..Default::default() }).await;
