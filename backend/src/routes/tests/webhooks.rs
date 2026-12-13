@@ -120,6 +120,47 @@ async fn narrowing_is_free_widening_needs_reauth() {
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
+/// Which folders new-mail events cover (#77): more folders need the
+/// password again and restart the folders' baseline; fewer do not.
+#[tokio::test]
+async fn more_mail_folders_need_reauth_and_a_new_baseline() {
+    crate::webhooks::install_for_tests();
+    let env = Env::new().await;
+    let auth = env.session(USER);
+    let (_, body) = env.send("POST", "/api/webhooks", Some(&auth), Some(create_body("https://hooks.example.com/a"))).await;
+    assert_eq!(body["webhook"]["options"]["mail_folders"], "inbox");
+    let id = body["webhook"]["id"].as_str().unwrap().to_string();
+    let path = format!("/api/webhooks/{id}");
+    let since = |env: &Env| env.db(USER).query_row("SELECT mail_since FROM webhooks", [], |r| r.get::<_, i64>(0)).unwrap();
+    assert!(since(&env) > 0, "set when made");
+    env.db(USER).execute("UPDATE webhooks SET mail_since = 5", []).unwrap();
+    {
+        let conn = env.db(USER);
+        crate::db::folders::insert_folder_if_new(&conn, "Sent", Some("/"), "\\Sent").unwrap();
+    }
+    let plain = env.plain_session(USER);
+
+    let all = json!({ "options": { "mail_folders": "all" } });
+    let (status, body) = env.send("PATCH", &path, Some(&plain), Some(all.clone())).await;
+    assert_eq!((status, code(&body)), (StatusCode::UNAUTHORIZED, "REAUTH_REQUIRED"), "{body}");
+    let (status, body) = env.send("PATCH", &path, Some(&auth), Some(all)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["webhook"]["options"]["mail_folders"], "all");
+    assert!(since(&env) > 5, "mail filed before does not count");
+
+    // Fewer folders: free, and the baseline stays.
+    env.db(USER).execute("UPDATE webhooks SET mail_since = 5", []).unwrap();
+    let (status, body) = env.send("PATCH", &path, Some(&plain), Some(json!({ "options": { "mail_folders": "picked", "mail_folder_list": ["Receipts", "Receipts"] } }))).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["webhook"]["options"]["mail_folder_list"], json!(["Receipts"]));
+    assert_eq!(since(&env), 5);
+    // Sent is not in "all folders", nor picked before.
+    let (status, body) = env.send("PATCH", &path, Some(&plain), Some(json!({ "options": { "mail_folders": "picked", "mail_folder_list": ["Receipts", "Sent"] } }))).await;
+    assert_eq!((status, code(&body)), (StatusCode::UNAUTHORIZED, "REAUTH_REQUIRED"), "{body}");
+    let (status, _) = env.send("PATCH", &path, Some(&auth), Some(json!({ "options": { "mail_folders": "picked", "mail_folder_list": [] } }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "pick at least one");
+}
+
 #[tokio::test]
 async fn rotation_and_deletion() {
     crate::webhooks::install_for_tests();

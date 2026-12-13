@@ -438,6 +438,7 @@ const MIGRATIONS: &[(u32, &str)] = &[
     (136, include_str!("../../migrations/V136__board_seen.sql")),
     (137, include_str!("../../migrations/V137__board_notify_level.sql")),
     (138, include_str!("../../migrations/V138__board_visits.sql")),
+    (140, include_str!("../../migrations/V140__webhook_mail_folders.sql")),
 ];
 
 #[cfg(test)]
