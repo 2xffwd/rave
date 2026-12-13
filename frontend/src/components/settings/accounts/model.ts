@@ -1,6 +1,7 @@
 import type { FetchAccount, FetchAccountInput } from "@/hooks/useFetchAccounts";
 import type { GoogleAccount } from "@/hooks/useGoogleCalendars";
 import type { Identity } from "@/types/identity";
+import { ApiRequestError } from "@/lib/apiErrors";
 
 export type Provider = "google" | "microsoft" | "generic";
 
@@ -27,6 +28,19 @@ export function providerOf(mail: Pick<FetchAccount, "auth" | "host"> | null, cal
   if (mail?.auth === "microsoft" || /office365\.com$|outlook\.com$/i.test(mail?.host ?? "")) return "microsoft";
   if (!mail && calendar) return "google";
   return "generic";
+}
+
+/** Gmail's IMAP server (imap.gmail.com, googlemail). */
+export function isGoogleHost(host: string): boolean {
+  return /(^|\.)(gmail|googlemail)\.com$/i.test(host.trim());
+}
+
+/**
+ * Google refused the password: its normal password never works over IMAP,
+ * so the app-password hint (and 2-Step Verification first) goes next to the error.
+ */
+export function googlePasswordRefused(err: unknown, host: string): boolean {
+  return err instanceof ApiRequestError && err.code === "FETCH_AUTH_FAILED" && isGoogleHost(host);
 }
 
 /** The cards: one per mail account, then calendar-only Google accounts. */

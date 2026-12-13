@@ -13,7 +13,7 @@ import { DeliverFolderPicker } from "./DeliverFolder";
 import { ExistingMailChoice, type ExistingMail } from "./ExistingMailChoice";
 import { ProviderIcon } from "./ProviderIcon";
 import { DEFAULT_PORT, PROVIDER_NAME, ServerFields, type ServerState } from "./SignInForm";
-import { nameTaken, type AccountsContext, type Provider } from "./model";
+import { googlePasswordRefused, nameTaken, type AccountsContext, type Provider } from "./model";
 
 const FOUND_VIA = {
   ispdb: "foundViaIspdb",
@@ -68,6 +68,7 @@ export function AddAccountForm({ ctx, onDone }: { ctx: AccountsContext; onDone: 
   const [usePassword, setUsePassword] = useState(false);
   const [server, setServer] = useState<ServerState>({ host: "", port: "993", security: "tls", username: "", password: "" });
   const [error, setError] = useState<string | null>(null);
+  const [googleRefused, setGoogleRefused] = useState(false);
   const autoconfig = useAutoconfig();
   const save = useSaveFetchAccount();
   const oauthStart = useOAuthStart();
@@ -150,6 +151,7 @@ export function AddAccountForm({ ctx, onDone }: { ctx: AccountsContext; onDone: 
 
   const addWithPassword = () => {
     setError(null);
+    setGoogleRefused(false);
     if (!nameFree()) return;
     save.mutate(
       {
@@ -171,13 +173,17 @@ export function AddAccountForm({ ctx, onDone }: { ctx: AccountsContext; onDone: 
           if (wantsCalendar) connectGoogle.mutate(email.trim(), { onError: (e) => toast.error(errorMessage(e)) });
           onDone();
         },
-        onError: (e) => setError(errorMessage(e)),
+        onError: (e) => {
+          setError(errorMessage(e));
+          setGoogleRefused(googlePasswordRefused(e, server.host));
+        },
       },
     );
   };
 
   const signIn = () => {
     setError(null);
+    setGoogleRefused(false);
     if (!mailWanted && wantsCalendar) {
       // Only the calendar: Google's calendar connection on its own.
       connectGoogle.mutate(email.trim(), { onError: (e) => setError(errorMessage(e)) });
@@ -295,7 +301,7 @@ export function AddAccountForm({ ctx, onDone }: { ctx: AccountsContext; onDone: 
 
       <div className="space-y-3">
         <div className={fieldLabelClass}>{t("signIn")}</div>
-        {hintKey && !viaOauth && <p className="text-xs text-amber-700 dark:text-amber-400">{to(hintKey)}</p>}
+        {hintKey && !viaOauth && !googleRefused && <p className="text-xs text-amber-700 dark:text-amber-400">{to(hintKey)}</p>}
         {viaOauth ? (
           <div className="flex flex-wrap items-center gap-3">
             <Button type="button" onClick={signIn} disabled={busy || nothing}>
@@ -326,6 +332,7 @@ export function AddAccountForm({ ctx, onDone }: { ctx: AccountsContext; onDone: 
           {error}
         </p>
       )}
+      {error && googleRefused && <p className="text-xs text-amber-700 dark:text-amber-400">{to("hintAppPasswordGoogle")}</p>}
 
       <div className="flex flex-wrap items-center gap-2">
         {!viaOauth && (

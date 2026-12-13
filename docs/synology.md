@@ -66,7 +66,9 @@ project, not both.
    password, and press *Create administrator*. Then sign in. The code changes on every start and
    works only while Rave has no users; the page is gone for good once the administrator exists.
 3. Add your mail accounts: Settings → My account → Accounts → *Add account*. A Gmail
-   [app password](https://myaccount.google.com/apppasswords) works straight away.
+   [app password](https://myaccount.google.com/apppasswords) works once the
+   Google account has [2-Step Verification](https://myaccount.google.com/signinoptions/twosv) on (the
+   normal Google password does not work).
 4. More people: Settings → Administration → Users. An administrator needs two-step verification
    (an authenticator app, under Settings → My account → Security) before that page opens. On a home
    network you can set `RAVE_ADMIN_REQUIRE_2FA: "false"` instead.

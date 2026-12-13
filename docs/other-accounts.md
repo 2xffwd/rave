@@ -101,7 +101,7 @@ password for IMAP:
 
 | Provider | Login |
 |---|---|
-| Gmail / Google Workspace | An [app password](https://myaccount.google.com/apppasswords) (needs 2-step verification), or *Sign in with Google* |
+| Gmail / Google Workspace | An [app password](https://myaccount.google.com/apppasswords) (needs [2-Step Verification](https://myaccount.google.com/signinoptions/twosv) on; the normal password is refused), or *Sign in with Google* |
 | Outlook.com / Hotmail / Microsoft 365 | Only *Sign in with Microsoft* (OAuth); passwords are refused |
 | iCloud | An app-specific password (appleid.apple.com → Sign-In and Security) |
 | Yahoo | An app password (Account security → Generate app password) |

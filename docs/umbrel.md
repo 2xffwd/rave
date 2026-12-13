@@ -49,7 +49,9 @@ clone over https, such as one on GitHub, and add its address as above.
    user, Rave shows its [first-run page](configuration.md#first-run-setup) instead, with a setup
    code in the app's log (right-click Rave → *Settings* → *Advanced* → *View logs*).
 3. Add your mail accounts: Settings → My account → Accounts → *Add account*. A Gmail
-   [app password](https://myaccount.google.com/apppasswords) works straight away; see
+   [app password](https://myaccount.google.com/apppasswords) works once the
+   Google account has [2-Step Verification](https://myaccount.google.com/signinoptions/twosv) on (the
+   normal Google password does not work); see
    [other accounts](other-accounts.md) for *Sign in with Google* and *Sign in with Microsoft*.
 4. More people: Settings → Administration → Users. Before that page opens, an administrator
    needs two-step verification (an authenticator app, under Settings → My account → Security).

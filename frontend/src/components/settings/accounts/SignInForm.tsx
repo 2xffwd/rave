@@ -16,7 +16,7 @@ import {
 import { errorMessage } from "@/lib/apiErrors";
 import { useTranslations } from "@/lib/i18n";
 import { fieldLabelClass, inputClass, selectClass } from "../SettingsUi";
-import { accountInput, nameTaken, type AccountsContext } from "./model";
+import { accountInput, googlePasswordRefused, nameTaken, type AccountsContext } from "./model";
 
 export const PROVIDER_NAME: Record<string, string> = { google: "Google", microsoft: "Microsoft" };
 export const DEFAULT_PORT: Record<FetchSecurity, number> = { tls: 993, starttls: 143, plain: 143 };
@@ -109,6 +109,7 @@ export function SignInForm({ account, ctx, onDone }: { account: FetchAccount; ct
   });
   const [tested, setTested] = useState<FetchTestResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [googleRefused, setGoogleRefused] = useState(false);
   const save = useSaveFetchAccount();
   const test = useTestFetchAccount();
   const oauthStart = useOAuthStart();
@@ -127,11 +128,18 @@ export function SignInForm({ account, ctx, onDone }: { account: FetchAccount; ct
           }),
     });
 
+  /** The error to show; Google refusing the password also gets the app-password hint. */
+  const failed = (e: unknown) => {
+    setError(errorMessage(e));
+    setGoogleRefused(!viaOauth && googlePasswordRefused(e, server.host));
+  };
+
   const others = (useFetchAccounts({ poll: false }).data?.accounts ?? []).filter((a) => a.id !== account.id);
 
   const submit = () => {
     if (nameTaken(name, others)) {
       setError(ta("nameTaken"));
+      setGoogleRefused(false);
       return;
     }
     save.mutate(
@@ -141,7 +149,7 @@ export function SignInForm({ account, ctx, onDone }: { account: FetchAccount; ct
           toast.success(t("saved"));
           onDone();
         },
-        onError: (e) => setError(errorMessage(e)),
+        onError: failed,
       },
     );
   };
@@ -185,6 +193,7 @@ export function SignInForm({ account, ctx, onDone }: { account: FetchAccount; ct
             setServer((s) => ({ ...s, ...p }));
             setTested(null);
             setError(null);
+            setGoogleRefused(false);
           }}
           allowPlain={ctx.allowPlain}
           passwordPlaceholder={t("passwordKeep")}
@@ -202,11 +211,12 @@ export function SignInForm({ account, ctx, onDone }: { account: FetchAccount; ct
           {error}
         </p>
       )}
+      {error && googleRefused && <p className="text-xs text-amber-700 dark:text-amber-400">{t("hintAppPasswordGoogle")}</p>}
       <div className="flex flex-wrap items-center gap-2">
         <Button
           type="button"
           variant="outline"
-          onClick={() => test.mutate({ ...input(), id: account.id }, { onSuccess: setTested, onError: (e) => setError(errorMessage(e)) })}
+          onClick={() => test.mutate({ ...input(), id: account.id }, { onSuccess: setTested, onError: failed })}
           disabled={test.isPending}
         >
           {test.isPending && <Loader2 className="size-4 animate-spin" />}

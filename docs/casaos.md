@@ -47,7 +47,9 @@ administrator in the browser.
    for good once the administrator exists. It keeps someone else on your network from claiming
    a fresh install first: they would need your server's log too.
 3. Add your mail accounts: Settings → My account → Accounts → *Add account*. A Gmail
-   [app password](https://myaccount.google.com/apppasswords) works straight away; see
+   [app password](https://myaccount.google.com/apppasswords) works once the
+   Google account has [2-Step Verification](https://myaccount.google.com/signinoptions/twosv) on (the
+   normal Google password does not work); see
    [other accounts](other-accounts.md) for *Sign in with Google* and *Sign in with Microsoft*.
    Under *Existing mail*, choose how much of the old mail to bring in.
 4. More people: Settings → Administration → Users. Before that page opens, an administrator

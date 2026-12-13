@@ -5,6 +5,7 @@ import { renderWithIntl } from "@/test/intl";
 import { useAuthStore } from "@/stores/useAuthStore";
 import type { FetchAccount, ImportJob, SourceCleanupBatch, SourceCleanupView } from "@/hooks/useFetchAccounts";
 import { answerConfirm } from "@/test/confirm";
+import { ApiRequestError } from "@/lib/apiErrors";
 import { AccountsSettings } from "../accounts/AccountsSettings";
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn() }));
@@ -147,6 +148,41 @@ describe("Import the whole account", () => {
     await waitFor(() => expect(api.post).toHaveBeenCalledWith("/fetch-accounts", expect.objectContaining({ backfill_days: 30, import_whole: false })));
   });
 
+  it("adds the Google app-password hint when Gmail refuses the password, not for other servers", async () => {
+    api.post.mockRejectedValue(new ApiRequestError({ code: "FETCH_AUTH_FAILED", message: "Login failed", status: 400 }));
+    accounts = [];
+    renderIt();
+    fireEvent.click(await screen.findByRole("button", { name: /Add account/ }));
+    fireEvent.change(screen.getByLabelText("Email address"), { target: { value: "anna@gmail.example" } });
+    fireEvent.click(screen.getByRole("button", { name: /Continue/ }));
+    fireEvent.change(await screen.findByLabelText("Password or app password"), { target: { value: "normal-password" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Add account$/ }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toMatch(/rejected the username or password/);
+    // Once, right after the error (no longer above the fields).
+    const hints = screen.getAllByText(/Turn on 2-Step Verification first/);
+    expect(hints).toHaveLength(1);
+    expect(alert.nextElementSibling).toBe(hints[0]);
+
+    fireEvent.click(screen.getByRole("button", { name: /Change/ }));
+    fireEvent.change(screen.getByLabelText("Email address"), { target: { value: "anna@work.example" } });
+    fireEvent.click(screen.getByRole("button", { name: /Continue/ }));
+    fireEvent.change(await screen.findByLabelText("Password or app password"), { target: { value: "pw" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Add account$/ }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/rejected the username or password/);
+    expect(screen.queryByText(/2-Step Verification/)).toBeNull();
+  });
+
+  it("says about N days when the account is more than a day's quota", async () => {
+    accounts = [{ ...gmail, import: job({ state: "offered", started_at: null, total_estimate: null, bytes_estimate: null }) }];
+    api.post.mockResolvedValue({ folder: "[Gmail]/All Mail", messages: 3000, bytes: 3 * GB, storage_used: null, days: 2, daily_bytes: 2 * GB, local_free: null, disk_warning: false });
+    renderIt();
+    const est = await within(await card("Gmail")).findByTestId("import-estimate");
+    await waitFor(() => expect(est.textContent).toMatch(/3,000 messages, about 3.0 GB: about 2 days at 2.0 GB a day/));
+    expect(est.textContent).not.toMatch(/less than a day/);
+  });
+
   it("shows the estimate before starting, then starts", async () => {
     accounts = [{ ...gmail, import: job({ state: "offered", started_at: null, total_estimate: null, bytes_estimate: null }) }];
     api.post.mockImplementation(async (path: string) => {
@@ -179,7 +215,7 @@ describe("Import the whole account", () => {
     const panel = within(g).getByTestId("import-panel");
     expect(api.post).not.toHaveBeenCalled();
     fireEvent.click(within(panel).getByRole("button", { name: "Import the whole account…" }));
-    await waitFor(() => expect(within(panel).getByTestId("import-estimate").textContent).toMatch(/10 messages, about 1.0 MB: about 1 day/));
+    await waitFor(() => expect(within(panel).getByTestId("import-estimate").textContent).toMatch(/10 messages, about 1.0 MB: less than a day \(Gmail allows about 2.0 GB a day\)/));
     fireEvent.click(within(panel).getByRole("button", { name: "Not now" }));
     expect(within(panel).queryByTestId("import-estimate")).toBeNull();
   });

@@ -51,7 +51,9 @@ away from home, app install, notifications and passkeys, see
 ## Your first account
 
 Settings → My account → Accounts → Add account. A Gmail
-[app password](https://myaccount.google.com/apppasswords) works straight away. *Sign in with
+[app password](https://myaccount.google.com/apppasswords) works once the
+Google account has [2-Step Verification](https://myaccount.google.com/signinoptions/twosv) on (the
+normal Google password does not work). *Sign in with
 Google* and Outlook.com (*Sign in with Microsoft*) need an OAuth app you register once for your
 server ([other accounts](other-accounts.md)). Under *Existing mail*, choose *The last
 N days* to bring recent mail in, or for Gmail *The whole account*.

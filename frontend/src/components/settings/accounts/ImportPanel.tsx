@@ -173,7 +173,8 @@ export function ImportPanel({ mail, embedded = false }: { mail: FetchAccount; em
           {estimate.data && (
             <>
               <p className="text-sm text-foreground">
-                {t("estimate", {
+                {/* Under a day's quota "about 1 day" overstates it. */}
+                {t(estimate.data.bytes <= estimate.data.daily_bytes ? "estimateUnderDay" : "estimate", {
                   messages: estimate.data.messages,
                   size: formatFileSize(estimate.data.bytes),
                   days: estimate.data.days,
