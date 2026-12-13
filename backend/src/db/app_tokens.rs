@@ -16,6 +16,10 @@ pub struct AppToken {
     /// An agent (MCP) token unused for 90 days: it no longer works
     /// (`crate::auth::app_tokens::idle_expired`).
     pub expired: bool,
+    /// A connection an app made with OAuth (`crate::mcp::oauth`) rather than
+    /// a token made by hand: it has no token to copy, and revoking it
+    /// disconnects the app.
+    pub oauth: bool,
 }
 
 /// What a bearer request needs to check a token.
@@ -29,6 +33,8 @@ pub struct StoredToken {
     pub secret_sha256: String,
     pub created_at: i64,
     pub last_used_at: Option<i64>,
+    /// Set for an OAuth connection (`crate::db::oauth`): the client it is for.
+    pub oauth_client_id: Option<String>,
 }
 
 pub struct NewToken<'a> {
@@ -64,7 +70,7 @@ pub fn list(conn: &Connection, user_hash: &str) -> Result<Vec<AppToken>, String>
     let now = chrono::Utc::now().timestamp();
     let mut stmt = conn
         .prepare(
-            "SELECT id, name, scope, created_at, last_used_at FROM app_tokens
+            "SELECT id, name, scope, created_at, last_used_at, oauth_client_id IS NOT NULL FROM app_tokens
              WHERE user_hash = ?1 ORDER BY created_at DESC, id",
         )
         .map_err(sql)?;
@@ -72,7 +78,7 @@ pub fn list(conn: &Connection, user_hash: &str) -> Result<Vec<AppToken>, String>
         .query_map([user_hash], |r| {
             let (scope, created_at, last_used_at): (String, i64, Option<i64>) = (r.get(2)?, r.get(3)?, r.get(4)?);
             let expired = crate::auth::app_tokens::idle_expired(&scope, created_at, last_used_at, now);
-            Ok(AppToken { id: r.get(0)?, name: r.get(1)?, scope, created_at, last_used_at, expired })
+            Ok(AppToken { id: r.get(0)?, name: r.get(1)?, scope, created_at, last_used_at, expired, oauth: r.get(5)? })
         })
         .map_err(sql)?;
     rows.collect::<Result<_, _>>().map_err(sql)
@@ -80,7 +86,7 @@ pub fn list(conn: &Connection, user_hash: &str) -> Result<Vec<AppToken>, String>
 
 pub fn find(conn: &Connection, id: &str) -> Result<Option<StoredToken>, String> {
     conn.query_row(
-        "SELECT id, name, user_hash, login, scope, secret_sha256, created_at, last_used_at FROM app_tokens WHERE id = ?1",
+        "SELECT id, name, user_hash, login, scope, secret_sha256, created_at, last_used_at, oauth_client_id FROM app_tokens WHERE id = ?1",
         [id],
         |r| {
             Ok(StoredToken {
@@ -92,6 +98,7 @@ pub fn find(conn: &Connection, id: &str) -> Result<Option<StoredToken>, String> 
                 secret_sha256: r.get(5)?,
                 created_at: r.get(6)?,
                 last_used_at: r.get(7)?,
+                oauth_client_id: r.get(8)?,
             })
         },
     )

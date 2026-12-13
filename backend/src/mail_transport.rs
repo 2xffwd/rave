@@ -270,6 +270,7 @@ mod tests {
             first_admin: Default::default(),
             identity_smtp_enabled: true,
             mcp_enabled: true,
+            mcp_oauth_enabled: true,
         }
     }
 
