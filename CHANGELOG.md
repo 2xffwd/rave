@@ -21,7 +21,7 @@ version may change configuration or behaviour. Details of each change are in
 
 ### Fixed
 
-- **Gmail: clearer help when Google refuses the password, and a fair import estimate.** Google's normal password does not work for mail in other apps, and its app passwords only appear once 2-Step Verification is on; the hint when adding a Gmail account now says so, and it also shows next to the error when Gmail refuses the password (adding the account or *Test connection*). The setup guides say the same. Importing a whole account that fits in Gmail's daily allowance now says *less than a day* instead of *about 1 day*.
+- **Gmail: clearer help when Google refuses the password, and a fair import estimate** ([#78](https://github.com/henrikekblad/rave/issues/78)). Google's normal password does not work for mail in other apps, and its app passwords only appear once 2-Step Verification is on; the hint when adding a Gmail account now says so, and it also shows next to the error when Gmail refuses the password (adding the account or *Test connection*). The setup guides say the same. Importing a whole account that fits in Gmail's daily allowance now says *less than a day* instead of *about 1 day*.
 
 ## [0.15.0] – 2026-12-12
 
