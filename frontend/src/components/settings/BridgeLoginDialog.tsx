@@ -23,7 +23,7 @@ import { networkName } from "@/lib/chat";
 import { useTranslations } from "@/lib/i18n";
 import type { BridgeCookiesParams, BridgeInputAttachment, BridgeInputField, BridgeStep, ChatBridge } from "@/types/chat";
 import { NetworkIcon } from "@/components/chat/NetworkIcon";
-import { COOKIE_HINTS, cookiesHost, cookiesUrl, fieldDefault, FLOW_NOTES, loginFlows, PHONE_NETWORKS, UNOFFICIAL_NETWORKS } from "./bridgeNetworks";
+import { COOKIE_HINTS, cookiesHost, cookiesUrl, fieldDefault, FLOW_NOTES, loginFlows, NO_APP_SIGN_IN, PHONE_NETWORKS, UNOFFICIAL_NETWORKS } from "./bridgeNetworks";
 import { fieldLabelClass, inputClass } from "./SettingsUi";
 
 export function WhatsAppWarning() {
@@ -199,7 +199,7 @@ function AppSignIn({
   const [state, setState] = useState<"idle" | "waiting" | "cancelled" | "busy" | "error" | "incomplete">("idle");
   const url = cookiesUrl(params);
   const fields = params?.fields ?? [];
-  if (!url || fields.length === 0) return null;
+  if (!url || fields.length === 0 || NO_APP_SIGN_IN.has(networkId)) return null;
 
   if (!isNativeApp()) {
     const android = typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent);
@@ -719,7 +719,7 @@ export function BridgeLoginDialog({ bridge, onClose }: { bridge: ChatBridge; onC
           </p>
         )}
         <p className="text-sm">{t("chooseMethod")}</p>
-        {!isNativeApp() && (networkId === "slack" || networkId in COOKIE_HINTS) && (
+        {!isNativeApp() && (networkId === "slack" || networkId in COOKIE_HINTS) && !NO_APP_SIGN_IN.has(networkId) && (
           <p className="flex gap-2 text-xs text-muted-foreground" data-testid="bridge-app-tip">
             <Smartphone className="mt-px size-3.5 shrink-0" aria-hidden />
             {/Android/i.test(typeof navigator === "undefined" ? "" : navigator.userAgent)

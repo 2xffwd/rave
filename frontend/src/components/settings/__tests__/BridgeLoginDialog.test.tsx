@@ -57,6 +57,20 @@ const MESSENGER_COOKIES: BridgeStep = {
 
 afterEach(() => vi.unstubAllGlobals());
 
+/** Google Messages' cookie step (the test's own made-up host). */
+const GMESSAGES_COOKIES: BridgeStep = {
+  type: "cookies",
+  step_id: "fi.mau.gmessages.cookies",
+  cookies: {
+    url: "https://accounts.example.com/AccountChooser",
+    fields: ["SID", "HSID", "SSID", "OSID", "APISID", "SAPISID"].map((n) => ({
+      id: n,
+      required: true,
+      sources: [{ type: "cookie", name: n, cookie_domain: "example.com" }],
+    })),
+  },
+};
+
 /** Slack's token step as mautrix-slack sends it (the test's own made-up host). */
 const SLACK_TOKEN_STEP: BridgeStep = {
   type: "cookies",
@@ -173,6 +187,16 @@ describe("BridgeLoginDialog in the Android app", () => {
     fireEvent.click(screen.getByRole("button", { name: /Auth token & cookie/ }));
     expect((await screen.findByTestId("bridge-app-note")).textContent).toMatch(/Update the Rave app/);
     expect(screen.queryByRole("button", { name: "Sign in in the app" })).toBeNull();
+  });
+
+  it("does not offer the app's sign-in for Google Messages (Google refuses WebViews)", async () => {
+    env = inApp();
+    setup(bridge("gmessages", [{ id: "google", name: "Google Account" }]), GMESSAGES_COOKIES);
+    expect(screen.queryByTestId("bridge-app-tip")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Google Account/ }));
+    await screen.findByTestId("bridge-cookies-step");
+    expect(screen.queryByRole("button", { name: "Sign in in the app" })).toBeNull();
+    expect(screen.queryByTestId("bridge-app-note")).toBeNull();
   });
 });
 

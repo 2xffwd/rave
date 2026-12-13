@@ -51,6 +51,12 @@ export const COOKIE_HINTS: Record<string, "cookiesHintGmessages" | "cookiesHintM
   twitter: "cookiesHintSession",
 };
 
+/**
+ * Networks whose cookie sign-in the Android app cannot do: the sign-in is a
+ * Google account, and Google refuses sign-ins inside an app's WebView.
+ */
+export const NO_APP_SIGN_IN = new Set(["gmessages"]);
+
 /** Defaults for input fields the bridge leaves empty. */
 const FIELD_DEFAULTS: Record<string, Record<string, string>> = {
   bluesky: { domain: "bsky.social" },
