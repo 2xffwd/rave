@@ -479,7 +479,7 @@ describe("Accounts", () => {
     }
   });
 
-  it("shows the demo's example accounts switched off, with nothing to change and no errors", async () => {
+  it("labels the demo's example accounts as demo accounts, not Off, with nothing to change and no errors (#85)", async () => {
     capabilities = ["demo", "smtp_default"];
     googleConfigured = false;
     calendars = [];
@@ -491,10 +491,16 @@ describe("Accounts", () => {
     renderIt();
     const g = await card("Gmail");
     expect(g.querySelector("[data-provider]")?.getAttribute("data-provider")).toBe("google");
-    expect(within(g).getByText("Off")).toBeTruthy();
+    // Never fetched, yet their mail is in the inbox: a Demo account chip and why, not Off.
+    expect(within(g).getAllByTestId("service-chip").map((c) => c.textContent)).toEqual(["Demo account"]);
+    expect(within(g).queryByText("Off")).toBeNull();
+    expect(within(g).getByTestId("demo-account-hint").textContent).toBe(
+      "Its mail is already in the demo's inbox; the demo doesn't connect to real servers.",
+    );
     expect(within(g).queryByTestId("summary-error")).toBeNull();
     expect(within(g).queryByTestId("account-status")).toBeNull();
-    expect(within(g).getByText("Fetching mail from other accounts is turned off on this server.")).toBeTruthy();
+    expect(within(g).getByText("Nothing is fetched: this account's mail is already in the demo.")).toBeTruthy();
+    expect(within(g).queryByText("Fetching mail from other accounts is turned off on this server.")).toBeNull();
     // One locked "Example account" in place of the sign-in and remove buttons.
     expect(within(g).queryByRole("button", { name: /Sign-in settings/i })).toBeNull();
     expect(within(g).queryByRole("button", { name: /Remove/i })).toBeNull();
@@ -503,10 +509,11 @@ describe("Accounts", () => {
     expect(lock.getAttribute("aria-disabled")).toBe("true");
     fireEvent.click(lock);
     expect(within(g).getByRole("tooltip").textContent).toBe("Not available in the demo: it can't connect to other servers");
-    // The address table names the account, marked off.
+    // The address table names the account, marked as a demo account.
     const rows = screen.getAllByTestId("overview-row");
     const gmailRow = rows.find((r) => r.textContent?.includes("anna@gmail.example"))!;
-    expect(gmailRow.textContent).toContain("Gmail (off)");
+    expect(gmailRow.textContent).toContain("Gmail (demo account)");
+    expect(gmailRow.textContent).not.toContain("(off)");
     expect(within(g).queryByRole("button", { name: /Fetch now|Check now/ })).toBeNull();
     expect(within(g).getByText("Google contacts are not set up on this server.")).toBeTruthy();
     expect(within(g).queryByText(/coming later/i)).toBeNull();
@@ -518,6 +525,16 @@ describe("Accounts", () => {
     expect(add.getAttribute("aria-disabled")).toBe("true");
     expect(add.hasAttribute("data-demo-locked")).toBe(true);
     expect(within(d).queryByText(/coming later/i)).toBeNull();
+  });
+
+  it("still shows a switched-off account as Off outside the demo (#85)", async () => {
+    calendars = [];
+    accounts = [{ ...work, enabled: false, last_ok_at: null, deliver_folder: null }];
+    renderIt();
+    const d = await card("Work");
+    expect(within(d).getAllByTestId("service-chip").map((c) => c.textContent)).toEqual(["Off"]);
+    expect(within(d).queryByTestId("demo-account-hint")).toBeNull();
+    expect(screen.queryByText(/demo account/i)).toBeNull();
   });
 
   it("has no demo notes outside the demo", async () => {

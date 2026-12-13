@@ -434,6 +434,8 @@ function UnroutedList({ identities, smtpDefault, intro }: { identities: Identity
 /** Mail: receive and send, and the account's addresses. */
 function MailService({ account, ctx }: { account: ConnectedAccount; ctx: AccountsContext }) {
   const t = useTranslations("settings.accounts");
+  const td = useTranslations("demo");
+  const demo = useDemo();
   const tc = useTranslations("common");
   const mail = account.mail;
   const save = useSaveFetchAccount();
@@ -444,7 +446,8 @@ function MailService({ account, ctx }: { account: ConnectedAccount; ctx: Account
   const sending = routed.length > 0;
 
   if (!ctx.fetchEnabled) {
-    return <ServiceRow icon={Mail} title={t("mail")} description={t("mailUnavailable")} />;
+    // The demo's example accounts: their mail is in the demo already, nothing is fetched.
+    return <ServiceRow icon={Mail} title={t("mail")} description={demo ? td("accountMail") : t("mailUnavailable")} />;
   }
 
   if (!mail) {
@@ -1212,7 +1215,9 @@ export function AccountCard({
   const mail = account.mail;
   const failing = accountProblem(account) != null;
   const sending = sendsThrough(account, ctx.identities);
-  const off = !mail?.enabled && !sending && !account.calendar;
+  // The demo's example accounts are never fetched, yet their mail is in the inbox: labelled, not "Off".
+  const demoAccount = demo && !mail?.enabled;
+  const off = !demoAccount && !mail?.enabled && !sending && !account.calendar;
 
   const summary = (
     <>
@@ -1221,7 +1226,13 @@ export function AccountCard({
         {sending && <ServiceChip tone="ok">{t("chipSending")}</ServiceChip>}
         {account.calendar && <ServiceChip tone="ok">{t("chipCalendar")}</ServiceChip>}
         {off && <ServiceChip tone="muted">{t("chipOff")}</ServiceChip>}
+        {demoAccount && <ServiceChip tone="ok">{td("demoAccount")}</ServiceChip>}
       </div>
+      {demoAccount && (
+        <p className="text-xs text-muted-foreground" data-testid="demo-account-hint">
+          {td("demoAccountHint")}
+        </p>
+      )}
       {failing && <p className="line-clamp-2 text-xs text-destructive" data-testid="summary-error">{mail!.last_error}</p>}
       <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
         {mail?.enabled && (
