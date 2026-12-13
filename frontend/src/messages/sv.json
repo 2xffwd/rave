@@ -1904,7 +1904,7 @@
         "calendarRead": "Läsa kalendern",
         "calendarReadHint": "Lista händelser och hitta lediga tider",
         "calendarWrite": "Ändra kalendern",
-        "calendarWriteHint": "Lägga till händelser, ändra och ta bort dina egna händelser (inte möten med gäster) och svara på inbjudningar; ett svar som går med e-post kräver också Skicka utkast",
+        "calendarWriteHint": "Lägga till, ändra och ta bort händelser i dina kalendrar, även möten du ordnar, och svara på inbjudningar; att meddela gästerna, eller ett svar som går med e-post, kräver också Skicka utkast",
         "tasksRead": "Läsa uppgifter",
         "tasksReadHint": "Lista dina uppgiftslistor och uppgifter",
         "tasksWrite": "Ändra uppgifter",

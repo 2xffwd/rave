@@ -1197,6 +1197,21 @@ impl CalDavAccounts {
         r
     }
 
+    /// Whether the server of a writable CalDAV calendar sends invitations
+    /// itself (`calendar-auto-schedule`): then guests written into an event
+    /// are mailed by the server.
+    pub async fn schedules(&self, user: &str, calendar: i64) -> Result<bool, EditError> {
+        let (source, collection, writable) =
+            db::pool::with_user_db(&self.pool, user, move |c| writable_calendar(c, calendar)).await.map_err(internal)?.ok_or(EditError::NotFound)?;
+        if !writable {
+            return Err(EditError::ReadOnly);
+        }
+        let (row, password) = self.edit_session(user, source).await?;
+        let cal_url = url::Url::parse(&collection).map_err(|_| EditError::NotFound)?;
+        let session = DavSession::new(&self.http, &row.login, &password, row.origins.clone(), AuthState::from_stored(row.auth.as_deref()));
+        Ok(caldav::auto_schedule(&session, &cal_url).await?)
+    }
+
     /// Answer an invitation in the user's copy (the event `id`): their
     /// PARTSTAT set and written back. `partstat`: ACCEPTED, TENTATIVE or DECLINED.
     pub async fn respond(&self, user: &str, id: &str, partstat: &str, me: &[String]) -> Result<Answered, EditError> {

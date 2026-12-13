@@ -138,6 +138,10 @@ pub struct CreateEventBody {
     /// IANA zone of the event's local times (the browser's), for Google.
     #[serde(default)]
     pub time_zone: Option<String>,
+    /// Google: the guests are not told (an agent without `mail.send`).
+    /// Outlook and CalDAV servers decide themselves; agents check first.
+    #[serde(default)]
+    pub quiet: bool,
 }
 
 fn attendee_list(json: &str) -> Vec<String> {
@@ -163,6 +167,9 @@ async fn google_event_response(db_pool_manager: &db::pool::DbPoolManager, user_h
 pub struct ScopeQuery {
     #[serde(default)]
     pub scope: db::calendar_series::Scope,
+    /// Google: the guests are not told (see [`CreateEventBody::quiet`]).
+    #[serde(default)]
+    pub quiet: bool,
 }
 
 /// A repeat rule from the form, checked (`None` and `Some("")` pass).
@@ -193,7 +200,7 @@ fn google_refusal(e: String) -> AppError {
 pub async fn create_event(
     Extension(session): Extension<SessionState>,
     Extension(db_pool_manager): Extension<Arc<db::pool::DbPoolManager>>,
-    Json(CreateEventBody { event: mut body, google, caldav, graph, time_zone }): Json<CreateEventBody>,
+    Json(CreateEventBody { event: mut body, google, caldav, graph, time_zone, quiet }): Json<CreateEventBody>,
 ) -> Result<Response, AppError> {
     if body.title.trim().is_empty() {
         return Err(AppError::BadRequest("Title is required".to_string()));
@@ -219,6 +226,7 @@ pub async fn create_event(
             attendees: attendee_list(&body.attendees),
             time_zone,
             recurrence: body.recurrence_rule.clone(),
+            quiet,
         };
         let id = g
             .create_event(&db_pool_manager, &session.user_hash, target.account_id, &target.calendar_id, &input)
@@ -290,7 +298,7 @@ pub async fn update_event(
     Extension(session): Extension<SessionState>,
     Extension(db_pool_manager): Extension<Arc<db::pool::DbPoolManager>>,
     Path(id): Path<String>,
-    Query(ScopeQuery { scope }): Query<ScopeQuery>,
+    Query(ScopeQuery { scope, quiet }): Query<ScopeQuery>,
     Json(UpdateEventBody { event: mut body, time_zone }): Json<UpdateEventBody>,
 ) -> Result<Response, AppError> {
     body.recurrence_rule = checked_rule(body.recurrence_rule.take())?;
@@ -367,6 +375,7 @@ pub async fn update_event(
             attendees: attendee_list(&body.attendees.unwrap_or(current.attendees)),
             time_zone,
             recurrence: body.recurrence_rule,
+            quiet,
         };
         let new_id = g
             .update_event(&db_pool_manager, &session.user_hash, account_id, &event_id, &input, scope)
@@ -514,7 +523,7 @@ pub async fn delete_event(
     Extension(session): Extension<SessionState>,
     Extension(db_pool_manager): Extension<Arc<db::pool::DbPoolManager>>,
     Path(id): Path<String>,
-    Query(ScopeQuery { scope }): Query<ScopeQuery>,
+    Query(ScopeQuery { scope, quiet }): Query<ScopeQuery>,
 ) -> Result<Response, AppError> {
     if is_graph_event(&db_pool_manager, &session.user_hash, &id).await? {
         graph_service()?.delete_event(&session.user_hash, &id, scope).await.map_err(caldav_refusal)?;
@@ -528,7 +537,7 @@ pub async fn delete_event(
     if let Some((account_id, event_id)) = crate::calendar::google::parse_id(&id) {
         let g = crate::calendar::google::global()
             .ok_or_else(|| AppError::ServiceUnavailable("Google calendars are not set up".to_string()))?;
-        g.delete_event(&db_pool_manager, &session.user_hash, account_id, &event_id, scope)
+        g.delete_event(&db_pool_manager, &session.user_hash, account_id, &event_id, scope, quiet)
             .await
             .map_err(google_refusal)?;
         return Ok(Json(serde_json::json!({ "status": "deleted" })).into_response());

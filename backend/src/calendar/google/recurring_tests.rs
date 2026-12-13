@@ -190,6 +190,7 @@ fn form(day: &str) -> EventInput {
         attendees: vec!["me@example.com".into(), "guest@example.com".into()],
         time_zone: Some(TZ.into()),
         recurrence: Some("FREQ=WEEKLY;COUNT=6".into()),
+        quiet: false,
     }
 }
 
@@ -206,6 +207,7 @@ async fn a_new_series_is_created_with_its_rule_and_zone() {
         attendees: vec![],
         time_zone: Some(TZ.into()),
         recurrence: Some("FREQ=WEEKLY;BYDAY=MO;UNTIL=20270331".into()),
+        quiet: false,
     };
     f.g.create_event(&f.pool, USER, 1, "primary", &input).await.unwrap();
     let w = f.fake.writes();
@@ -340,9 +342,9 @@ async fn a_failed_trim_removes_the_new_series() {
 #[tokio::test]
 async fn deleting_one_following_or_all() {
     let f = fixture().await;
-    f.g.delete_event(&f.pool, USER, 1, "ser1_20270104T080000Z", Scope::This).await.unwrap();
-    f.g.delete_event(&f.pool, USER, 1, "ser1_20270118T080000Z", Scope::Following).await.unwrap();
-    f.g.delete_event(&f.pool, USER, 1, "ser1_20270111T080000Z", Scope::All).await.unwrap();
+    f.g.delete_event(&f.pool, USER, 1, "ser1_20270104T080000Z", Scope::This, false).await.unwrap();
+    f.g.delete_event(&f.pool, USER, 1, "ser1_20270118T080000Z", Scope::Following, false).await.unwrap();
+    f.g.delete_event(&f.pool, USER, 1, "ser1_20270111T080000Z", Scope::All, false).await.unwrap();
     let w = f.fake.writes();
     assert_eq!(w.iter().map(|s| (s.method.as_str(), s.path.as_str())).collect::<Vec<_>>(), [
         ("DELETE", "/calendars/primary/events/ser1_20270104T080000Z"),
@@ -350,6 +352,39 @@ async fn deleting_one_following_or_all() {
         ("DELETE", "/calendars/primary/events/ser1"),
     ]);
     assert_eq!(w[1].body, json!({ "recurrence": ["RRULE:FREQ=WEEKLY;UNTIL=20270118T075959Z", "EXDATE;TZID=Europe/Stockholm:20270125T090000"] }));
+}
+
+#[tokio::test]
+async fn quiet_changes_tell_no_guests() {
+    // An agent without the right to send mail: Google is asked not to mail
+    // the guests, for a new meeting, a change and the deletions.
+    let f = fixture().await;
+    let input = EventInput {
+        title: "Review".into(),
+        description: String::new(),
+        location: String::new(),
+        start_time: "2027-01-08T10:00:00".into(),
+        end_time: "2027-01-08T11:00:00".into(),
+        all_day: false,
+        attendees: vec!["guest@example.com".into()],
+        time_zone: Some(TZ.into()),
+        recurrence: None,
+        quiet: true,
+    };
+    f.g.create_event(&f.pool, USER, 1, "primary", &input).await.unwrap();
+    let mut changed = form("11");
+    changed.title = "Standup (moved)".into();
+    changed.quiet = true;
+    f.g.update_event(&f.pool, USER, 1, "ser1_20270111T080000Z", &changed, Scope::This).await.unwrap();
+    f.g.delete_event(&f.pool, USER, 1, "ser1_20270118T080000Z", Scope::Following, true).await.unwrap();
+    f.g.delete_event(&f.pool, USER, 1, "ser1_20270104T080000Z", Scope::This, true).await.unwrap();
+    let w = f.fake.writes();
+    assert_eq!(w.len(), 4, "{w:?}");
+    assert_eq!(w[0].body["attendees"], json!([{ "email": "guest@example.com" }]), "the guest is still on the event");
+    assert!(w.iter().all(|s| s.query.contains("sendUpdates=none")), "{w:?}");
+    // Not quiet, the guests are told.
+    f.g.delete_event(&f.pool, USER, 1, "ser1_20270111T080000Z", Scope::This, false).await.unwrap();
+    assert_eq!(f.fake.writes()[4].query, "sendUpdates=all");
 }
 
 #[tokio::test]
@@ -414,6 +449,7 @@ async fn a_single_event_can_start_repeating() {
         attendees: vec![],
         time_zone: Some(TZ.into()),
         recurrence: Some("FREQ=DAILY;COUNT=3".into()),
+        quiet: false,
     };
     f.g.update_event(&f.pool, USER, 1, "solo", &input, Scope::This).await.unwrap();
     let w = f.fake.writes();

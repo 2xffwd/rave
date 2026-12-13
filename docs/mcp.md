@@ -124,8 +124,8 @@ agents, so your password is never sent to another server.
 | `mail.read` | Read mail | `search_mail`, `get_message`, `get_thread`, `get_attachment_text`, `list_folders`, `list_accounts`, `lookup_contact` |
 | `mail.draft` | Write drafts | `create_draft`, `draft_reply` |
 | `mail.organize` | Organise mail | `move`, `archive`, `set_flags`, `add_tags`, `remove_tags`, `snooze` |
-| `mail.send` | Send drafts | `send_draft` (only drafts an agent made); also needed for invitation answers that go by mail |
-| `calendar.read` | Read calendar | `list_events`, `find_free_time` |
+| `mail.send` | Send drafts | `send_draft` (only drafts an agent made); also needed for invitation answers that go by mail and for telling an event's guests |
+| `calendar.read` | Read calendar | `list_calendars`, `list_events`, `find_free_time` |
 | `calendar.write` | Change calendar | `create_event`, `update_event`, `delete_event`, `respond_to_invitation` |
 | `tasks.read` | Read tasks | `list_tasks`, `list_task_comments`, `list_board_activity` |
 | `tasks.write` | Change tasks | `create_task`, `complete_task`, `update_task`, `update_tasks`, `claim_task`, `delete_task`, `set_board_columns`, `set_board_labels`, `set_board_milestones`, `release_board`, `add_task_comment` |
@@ -172,6 +172,10 @@ token without `mail.read` the tasks' link to their mail (folder, UID, Message-ID
 server that schedules): that needs only `calendar.write`. When the answer has to be mailed to the
 organizer it is a send: it needs `mail.send` as well and counts against the send limit.
 
+Events with guests work the same way: an invitation, update or cancellation is mail to other
+people, so it goes out only for a token with `mail.send` as well, and counts against the send
+limit (see [Events with guests](#events-with-guests)).
+
 An agent sees only the tools its token allows. Badge tokens (Settings → Security → App tokens,
 see [badge API](badge-api.md)) are separate: they cannot use MCP, and agent tokens cannot read
 the badge.
@@ -216,31 +220,65 @@ UID.
   Outbox and waits at least a minute (or your undo-send delay if longer), so you can still cancel
   it there. There is no tool that sends text in one step, and none that forwards. Messages in
   Drafts are shown without their Message-ID (it carries the draft's id).
+- **`list_calendars`**: the calendars Rave shows (hidden ones left out): Rave's own (`rave`),
+  Google (`google:<account>:<calendar>`), CalDAV (`caldav:<n>`), Outlook / Microsoft 365
+  (`microsoft:<n>`) and subscriptions (`subscription:<n>`), with the account, whether events can
+  be added (`writable`, as the event form's calendar list) and who tells an event's guests
+  (`guests_told_by`). Names come from the calendars' providers, so the list is untrusted data.
 - **`list_events`** (your calendars, recurring events expanded, at most 200),
   **`find_free_time`** (free stretches within working hours, all-day events not counted as busy).
-- **`create_event`**: an event in Rave's own calendar, without attendees (so no invitations).
+- **`create_event`**: an event in the calendar `calendar_id` names (a writable one from
+  `list_calendars`; Rave's own when left out), through the same route as the web's event form,
+  so a connected calendar gets it on its server. `attendees` lists guests' addresses (at most
+  50); see [Events with guests](#events-with-guests).
 - **`update_event`**: changes the title, the time (start and end together, local in
-  `time_zone`, else the event's zone; dates for an all-day event), the location or the
-  description of an event, in Rave's calendar or a connected one (Google, CalDAV, Microsoft),
-  through the same route as the web's event form, so connected calendars are written to their
-  server and a clash with a change made there is refused as a conflict. Only the fields given
-  change. **`delete_event`** deletes one the same way.
+  `time_zone`, else the event's zone; dates for an all-day event), the location, the
+  description or the guests (`attendees` replaces the list, `[]` removes every guest) of an
+  event, in Rave's calendar or a connected one (Google, CalDAV, Microsoft), through the same
+  route as the web's event form, so connected calendars are written to their server and a clash
+  with a change made there is refused as a conflict. Only the fields given change.
+  **`delete_event`** deletes one the same way.
   - A recurring event needs `scope`, as the web asks: `this` (only this occurrence),
     `following` (this one and the later ones) or `all`. Without it the tool refuses and says so,
     rather than guessing.
-  - Events with attendees, invitations (also ones you were sent by mail) and events someone
-    else organizes are refused: changing or deleting a meeting would mean telling the guests,
-    and agents do not send invitations or cancellations. For a connected calendar "someone
-    else organizes it" is what the calendar says (Google's and Microsoft's own organizer mark,
-    for CalDAV the organizer compared with your addresses, connected accounts' included), since
-    Google names an organizer for every event, your own too. With `following` or `all`, the
-    change is refused when any occurrence of the series is a meeting. Read-only calendars
-    (subscriptions, shared calendars you cannot write) are refused by the calendar itself.
+  - Invitations (also ones you were sent by mail) and events someone else organizes are
+    refused: answer them with `respond_to_invitation`, or change them in Rave. For a connected
+    calendar "someone else organizes it" is what the calendar says (Google's and Microsoft's own
+    organizer mark, for CalDAV the organizer compared with your addresses, connected accounts'
+    included), since Google names an organizer for every event, your own too. With `following`
+    or `all`, the change is refused when any occurrence of the series is such a meeting.
+    Read-only calendars (subscriptions, shared calendars you cannot write) are refused by the
+    calendar itself.
 - **`respond_to_invitation`**: accept, tentatively accept or decline, either an event in a
   connected calendar or an invitation mail. The organizer is told (by their calendar or by a
   reply mail), as when you answer in Rave. A reply mail needs `mail.send` too (see
   [Scopes](#scopes)), and is refused when the invitation's organizer is not the mail's From or
   Sender (the reply would go to an address the sender chose).
+
+
+### Events with guests
+
+Rave mails no invitations itself, in the app or for agents: Google and Outlook send their own,
+a CalDAV server that handles invitations (Nextcloud, iCloud, Fastmail: `calendar-auto-schedule`)
+sends them, and Rave's own calendar and other CalDAV servers (Radicale, Baïkal) send none. An
+agent's change follows the same path, with one more rule: mail to the guests is a send, so it
+goes out only if the token also has `mail.send`, and then counts once against the token's send
+limit (whatever the number of guests). A change reaches guests when the event has, or gets,
+guests other than you; with `following` or `all`, when any occurrence of the series has.
+
+| Calendar | With `mail.send` | Without `mail.send` |
+|---|---|---|
+| Rave's own | saved, nobody told | saved, nobody told |
+| Google | saved, Google mails the guests | saved with the guests, Google asked not to mail them (`sendUpdates=none`) |
+| Outlook / Microsoft 365 | saved, Outlook mails the guests | refused (Outlook cannot be asked to keep quiet) |
+| CalDAV, server sends invitations | saved, the server mails the guests | refused |
+| CalDAV, server sends none | saved, nobody told | saved, nobody told |
+
+Rave asks a CalDAV server whether it sends invitations before the change; when it cannot tell,
+the change is refused without `mail.send`, and with it goes through as *may be told*. The result
+says what happened (`guests` with `guests_told`: `true`, `false` or `null` for *may be*, and a
+note the agent can pass on), and so does the activity log (`guests_told`). Changes saved without
+telling the guests are yours to tell them about.
 
 - **`list_tasks`**: the task lists (Rave's own, CalDAV, Google Tasks) and their tasks, open
   ones by default (`status`, `list_id`, `due_from`, `due_to` to filter). Tasks come by list, then
@@ -510,7 +548,9 @@ How chat sending is kept safe:
 - **Sending without a draft**: there is no tool that sends text in one step, and none that
   forwards. An agent writes a draft; `send_draft` sends only drafts agents made, through the
   Outbox.
-- **Meetings**: no tool creates, changes or deletes events with attendees.
+- **Invitations by Rave itself**: agents, like the app, never mail invitations, updates or
+  cancellations from Rave; only a calendar that sends its own does (see
+  [Events with guests](#events-with-guests)).
 - **Chat files and actions**: agents cannot send files, react, edit, delete, forward, leave or
   join chats, or mark them read.
 
@@ -538,8 +578,8 @@ to a chat room. [`contrib/webhook-mcp-mail`](../contrib/webhook-mcp-mail/) is a 
   calendar, tasks or contacts.
 - **Limits**: 60 tool calls per minute per token, counted before anything else (unknown tools
   and calls outside the token's scopes count too; an `update_tasks` call is one, however many
-  changes it holds); 10 sends per hour per token (`send_draft` and
-  invitation answers by mail together); 10 chat messages a minute and 100 a day per token; at
+  changes it holds); 10 sends per hour per token (`send_draft`,
+  invitation answers by mail and event changes whose guests a calendar mails, together); 10 chat messages a minute and 100 a day per token; at
   most 4 requests of one token at a time (more get 429).
   Wrong tokens count against the per-address limit shared with the badge API (20 per 10 minutes,
   then 429); only failures are throttled, so a valid token still works from that address.
@@ -547,8 +587,9 @@ to a chat room. [`contrib/webhook-mcp-mail`](../contrib/webhook-mcp-mail/) is a 
   wrapped, so the untrusted-data markers always close.
 - **Activity log**: every tool call (also refused ones) is logged with the token, the tool, a
   summary of its arguments (no message bodies; long values cut short), the outcome, how many
-  results and how long it took. A changed or deleted event is logged with its id and the
-  recurrence scope used, a contact or task with its id; a deleted event, task or contact also
+  results and how long it took. A created event is logged with its calendar and the number
+  of guests, a changed or deleted event with its id and the recurrence scope used (and whether
+  the guests were told), a contact or task with its id; a deleted event, task or contact also
   with its title or name (cut at 80 characters). A sent draft is logged with its recipients (addresses only), its
   subject (cut at 80 characters) and the Outbox id; an invitation answer with the organizer's
   address and how it went (`mail`, `google`, `caldav`, `microsoft`). Calls refused by the rate
@@ -598,7 +639,8 @@ These reduce the risk; they do not remove it. A model can still be talked into m
 tools it has. So:
 
 - Give each agent only the scopes it needs. Leave **Send drafts** off unless you really want the
-  agent to send without you, and review drafts yourself.
+  agent to send without you, and review drafts yourself. With **Change calendar** it also lets
+  the agent's event changes reach their guests.
 - Be careful with **Organise mail** for agents that read untrusted mail in bulk: a crafted
   message could get an agent to archive or snooze mail you need. The same goes for **Change
   calendar**, **Change tasks** and **Change contacts**, which can delete.

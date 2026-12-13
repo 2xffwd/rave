@@ -849,6 +849,35 @@ async fn events_are_created_changed_and_deleted_with_etags() {
 }
 
 #[tokio::test]
+async fn guests_are_written_and_the_server_says_whether_it_invites_them() {
+    let (fake, f, id) = writable_setup(standard(Mode::Basic, true)).await;
+    let cal = f.view(id).await.calendars[0].id;
+    // Without calendar-auto-schedule the server sends nothing (nor does Rave).
+    assert!(!f.svc.schedules(USER, cal).await.unwrap());
+    let input = EventInput {
+        title: "Planning".into(),
+        description: String::new(),
+        location: String::new(),
+        start: "2027-03-11T09:00:00".into(),
+        end: "2027-03-11T10:00:00".into(),
+        all_day: false,
+        zone: STOCKHOLM,
+        meeting_url: None,
+        attendees: vec!["bob@example.com".into()],
+        rule: None,
+        reminder_minutes: None,
+    };
+    f.svc.create_event(USER, cal, &input, &me()).await.unwrap();
+    let (_, name, _, _) = fake.lock().unwrap().writes.last().cloned().unwrap();
+    let body = object(&fake, "work", &name).unwrap();
+    assert!(body.contains("ORGANIZER:mailto:alex@example.com\r\nATTENDEE;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:bob@example.com\r\n"), "{body}");
+    fake.lock().unwrap().auto_schedule = true;
+    assert!(f.svc.schedules(USER, cal).await.unwrap(), "the server invites the guests");
+    // A calendar of no CalDAV account: not found.
+    assert!(matches!(f.svc.schedules(USER, cal + 100).await, Err(EditError::NotFound)));
+}
+
+#[tokio::test]
 async fn a_conflict_refetches_and_applies_the_change_again_once() {
     let (fake, f, _) = writable_setup(standard(Mode::Basic, true)).await;
     let review = f.at("2027-03-05T10:00:00Z").await;

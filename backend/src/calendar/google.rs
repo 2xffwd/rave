@@ -958,6 +958,9 @@ pub struct EventInput {
     /// `Some("")` when editing: no longer repeats. None: does not repeat (new
     /// events) or unchanged.
     pub recurrence: Option<String>,
+    /// Guests are not told (`sendUpdates=none`): an agent's change without
+    /// the right to send mail (`mail.send`).
+    pub quiet: bool,
 }
 
 impl EventInput {
@@ -1030,7 +1033,7 @@ fn event_body(input: &EventInput) -> serde_json::Value {
 
 /// Guests get Google's invitation (and later updates) only when there are any.
 fn send_updates(input: &EventInput) -> &'static str {
-    if input.attendees.is_empty() { "none" } else { "all" }
+    if input.quiet || input.attendees.is_empty() { "none" } else { "all" }
 }
 
 fn writable(role: &str) -> bool {

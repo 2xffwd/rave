@@ -1904,7 +1904,7 @@
         "calendarRead": "Read calendar",
         "calendarReadHint": "List events and find free time",
         "calendarWrite": "Change calendar",
-        "calendarWriteHint": "Add events, change and delete your own events (not meetings with guests), and answer invitations; an answer that goes by mail also needs the permission to send",
+        "calendarWriteHint": "Add, change and delete events in your calendars, meetings you organize included, and answer invitations; telling the guests, or an answer that goes by mail, also needs the permission to send",
         "tasksRead": "Read tasks",
         "tasksReadHint": "List your task lists and tasks",
         "tasksWrite": "Change tasks",
