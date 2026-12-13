@@ -2270,7 +2270,7 @@
       "cookiesStepDevtools": "Avaa kehittäjätyökalut (F12 tai Macissa ⌥⌘I), valitse Verkko ja lataa sivu uudelleen.",
       "cookiesStepCopy": "Napsauta hiiren oikealla pyyntöä osoitteeseen {host} ja valitse Kopioi → Kopioi cURL-muodossa. Chromessa ja Edgessä ota ensin käyttöön \"Allow to generate HAR with sensitive data\" kehittäjätyökalujen asetuksista, muuten evästeet jäävät pois; Firefox ottaa ne mukaan.",
       "cookiesStepPaste": "Liitä se alle ja sulje yksityinen ikkuna kirjautumatta ulos (uloskirjautuminen päättäisi myös tämän istunnon).",
-      "cookiesHintGmessages": "Käytä Google-tiliä, johon puhelimen Google Viestit on yhdistetty. Avaa kirjautumisen jälkeen messages.google.com/web ja kopioi pyyntö osoitteeseen {host}. Vahvista sitten puhelimessa.",
+      "cookiesHintGmessages": "Käytä Google-tiliä, johon puhelimen Google Viestit on yhdistetty. Avaa kirjautumisen jälkeen messages.google.com/web ja kopioi pyyntö osoitteeseen {host}. Vahvista sitten puhelimessa. Käytä Firefoxia: Chrome ja Edge sitovat Googlen evästeet laitteeseen, ja kirjautuminen lakkaa pian toimimasta sillassa.",
       "cookiesSlackIntro": "Slack kirjautuu selaimesta. Avaa työtilasi tietokoneen selaimessa (ei Slack-sovelluksessa) ja kirjaudu:",
       "cookiesSlackDevtools": "Avaa kehittäjätyökalut (F12, tai Macissa ⌥⌘I), valitse Verkko, kirjoita suodattimeen api ja lataa sivu uudelleen.",
       "cookiesSlackCopy": "Napsauta hiiren oikealla pyyntöä osoitteeseen …slack.com/api/, valitse Kopioi → Kopioi cURL-muodossa ja liitä se alle: sekä token että eväste d poimitaan. Chromessa ja Edgessä ”Allow to generate HAR with sensitive data” on oltava päällä kehittäjätyökalujen asetuksissa, muuten eväste jää pois; Firefox ottaa sen mukaan.",

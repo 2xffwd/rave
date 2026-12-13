@@ -2270,7 +2270,7 @@
       "cookiesStepDevtools": "Åbn udviklerværktøjerne (F12, eller ⌥⌘I på Mac), vælg Netværk, og genindlæs siden.",
       "cookiesStepCopy": "Højreklik på en forespørgsel til {host}, og vælg Kopiér → Kopiér som cURL. I Chrome og Edge skal du først slå \"Allow to generate HAR with sensitive data\" til i udviklerværktøjernes indstillinger, ellers udelades cookies; Firefox tager dem med.",
       "cookiesStepPaste": "Indsæt den nedenfor, og luk derefter det private vindue uden at logge ud (at logge ud afslutter også denne session).",
-      "cookiesHintGmessages": "Brug den Google-konto, som Google Beskeder på telefonen er parret med. Åbn messages.google.com/web efter login, og kopiér en forespørgsel til {host}. Bekræft derefter på telefonen.",
+      "cookiesHintGmessages": "Brug den Google-konto, som Google Beskeder på telefonen er parret med. Åbn messages.google.com/web efter login, og kopiér en forespørgsel til {host}. Bekræft derefter på telefonen. Brug Firefox: Chrome og Edge binder Googles cookies til enheden, og login holder snart op med at virke i broen.",
       "cookiesSlackIntro": "Slack logges ind fra browseren. Åbn dit arbejdsområde i en browser på en computer (ikke Slack-appen), og log ind:",
       "cookiesSlackDevtools": "Åbn udviklerværktøjerne (F12, eller ⌥⌘I på Mac), vælg Netværk, skriv api i filteret, og genindlæs siden.",
       "cookiesSlackCopy": "Højreklik på en forespørgsel til …slack.com/api/, vælg Kopiér → Kopiér som cURL, og indsæt den nedenfor: både token og cookien d findes. I Chrome og Edge skal ”Allow to generate HAR with sensitive data” være slået til i udviklerværktøjernes indstillinger, ellers udelades cookien; Firefox tager den med.",

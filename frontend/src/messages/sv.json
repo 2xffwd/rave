@@ -2270,7 +2270,7 @@
       "cookiesStepDevtools": "Öppna utvecklarverktygen (F12, eller ⌥⌘I på Mac), välj Nätverk och ladda om sidan.",
       "cookiesStepCopy": "Högerklicka på en förfrågan till {host} och välj Kopiera → Kopiera som cURL. I Chrome och Edge måste du först slå på ”Allow to generate HAR with sensitive data” i utvecklarverktygens inställningar, annars utelämnas kakorna; Firefox tar med dem.",
       "cookiesStepPaste": "Klistra in den nedan och stäng sedan det privata fönstret utan att logga ut (en utloggning avslutar även den här sessionen).",
-      "cookiesHintGmessages": "Använd det Google-konto som Google Messages på telefonen är kopplat till. Öppna messages.google.com/web efter inloggningen och kopiera en förfrågan till {host}. Bekräfta sedan på telefonen.",
+      "cookiesHintGmessages": "Använd det Google-konto som Google Messages på telefonen är kopplat till. Öppna messages.google.com/web efter inloggningen och kopiera en förfrågan till {host}. Bekräfta sedan på telefonen. Använd Firefox: Chrome och Edge binder Googles cookies till enheten, och inloggningen slutar snart fungera i bryggan.",
       "cookiesSlackIntro": "Slack loggas in från webbläsaren. Öppna din arbetsyta i en webbläsare på en dator (inte Slack-appen) och logga in:",
       "cookiesSlackDevtools": "Öppna utvecklarverktygen (F12, eller ⌥⌘I på Mac), välj Nätverk, skriv api i filtret och ladda om sidan.",
       "cookiesSlackCopy": "Högerklicka på en förfrågan till …slack.com/api/, välj Kopiera → Kopiera som cURL och klistra in den nedan: både token och kakan d plockas ut. I Chrome och Edge måste ”Allow to generate HAR with sensitive data” vara påslaget i utvecklarverktygens inställningar, annars utelämnas kakan; Firefox tar med den.",

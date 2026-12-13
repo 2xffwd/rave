@@ -2270,7 +2270,7 @@
       "cookiesStepDevtools": "Åpne utviklerverktøyene (F12, eller ⌥⌘I på Mac), velg Nettverk og last inn siden på nytt.",
       "cookiesStepCopy": "Høyreklikk på en forespørsel til {host} og velg Kopier → Kopier som cURL. I Chrome og Edge må du først slå på «Allow to generate HAR with sensitive data» i utviklerverktøyenes innstillinger, ellers utelates informasjonskapslene; Firefox tar dem med.",
       "cookiesStepPaste": "Lim den inn nedenfor, og lukk så det private vinduet uten å logge ut (utlogging avslutter også denne økten).",
-      "cookiesHintGmessages": "Bruk Google-kontoen som Google Meldinger på telefonen er koblet til. Åpne messages.google.com/web etter innloggingen og kopier en forespørsel til {host}. Bekreft deretter på telefonen.",
+      "cookiesHintGmessages": "Bruk Google-kontoen som Google Meldinger på telefonen er koblet til. Åpne messages.google.com/web etter innloggingen og kopier en forespørsel til {host}. Bekreft deretter på telefonen. Bruk Firefox: Chrome og Edge binder Googles informasjonskapsler til enheten, og innloggingen slutter snart å virke i broen.",
       "cookiesSlackIntro": "Slack logges inn fra nettleseren. Åpne arbeidsområdet ditt i en nettleser på en datamaskin (ikke Slack-appen) og logg inn:",
       "cookiesSlackDevtools": "Åpne utviklerverktøyene (F12, eller ⌥⌘I på Mac), velg Nettverk, skriv api i filteret og last inn siden på nytt.",
       "cookiesSlackCopy": "Høyreklikk på en forespørsel til …slack.com/api/, velg Kopier → Kopier som cURL og lim den inn nedenfor: både token og informasjonskapselen d plukkes ut. I Chrome og Edge må «Allow to generate HAR with sensitive data» være slått på i utviklerverktøyenes innstillinger, ellers utelates kapselen; Firefox tar den med.",

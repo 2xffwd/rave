@@ -2270,7 +2270,7 @@
       "cookiesStepDevtools": "Open the developer tools (F12, or ⌥⌘I on a Mac), choose Network and reload the page.",
       "cookiesStepCopy": "Right-click a request to {host} and choose Copy → Copy as cURL. In Chrome and Edge, first turn on \"Allow to generate HAR with sensitive data\" in the developer tools' settings, or the cookies are left out; Firefox includes them.",
       "cookiesStepPaste": "Paste it below, then close the private window without signing out (signing out would end this session too).",
-      "cookiesHintGmessages": "Use the Google account that Google Messages on your phone is paired with. After signing in, open messages.google.com/web and copy a request to {host}. Then confirm on your phone.",
+      "cookiesHintGmessages": "Use the Google account that Google Messages on your phone is paired with. After signing in, open messages.google.com/web and copy a request to {host}. Then confirm on your phone. Use Firefox: Chrome and Edge bind Google's cookies to the device, and the sign-in soon stops working in the bridge.",
       "cookiesSlackIntro": "Slack signs in from the browser. Open your workspace in a browser on a computer (not the Slack app) and sign in:",
       "cookiesSlackDevtools": "Open the developer tools (F12, or ⌥⌘I on a Mac), choose Network, type api in the filter and reload the page.",
       "cookiesSlackCopy": "Right-click a request to …slack.com/api/, choose Copy → Copy as cURL and paste it below: both the token and the d cookie are picked out. In Chrome and Edge, “Allow to generate HAR with sensitive data” must be on in the developer tools' settings, or the cookie is left out; Firefox includes it.",
