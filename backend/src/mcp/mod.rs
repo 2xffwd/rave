@@ -577,12 +577,13 @@ fn cut(s: &str, max: usize) -> String {
     out
 }
 
-/// The arguments for the audit log: strings cut short, `body` only as its
-/// length, nothing nested deeper than two levels.
+/// The arguments for the audit log: strings cut short, a body (`body`,
+/// `html`, an inline file's `base64`) only as its length, nothing nested
+/// deeper than two levels.
 pub fn summarize_args(args: &Value) -> String {
     fn walk(v: &Value, key: Option<&str>, depth: u8) -> Value {
         match v {
-            Value::String(s) if key == Some("body") => json!(format!("[{} chars]", s.chars().count())),
+            Value::String(s) if matches!(key, Some("body" | "html" | "base64")) => json!(format!("[{} chars]", s.chars().count())),
             Value::String(s) => json!(cut(s, 80)),
             Value::Array(a) if depth < 2 => {
                 let mut out: Vec<Value> = a.iter().take(20).map(|x| walk(x, None, depth + 1)).collect();

@@ -1512,7 +1512,7 @@ pub(crate) fn prepare_body_for_cache(body: &crate::imap::client::ImapMessageBody
 /// type in another case; those are reported as `application/pdf` so they can
 /// be previewed. The filename alone is not trusted: the data must start with
 /// the PDF signature.
-fn attachment_content_type(content_type: &str, filename: Option<&str>, data: &[u8]) -> String {
+pub(crate) fn attachment_content_type(content_type: &str, filename: Option<&str>, data: &[u8]) -> String {
     let is_pdf = content_type.eq_ignore_ascii_case("application/pdf")
         || (content_type.eq_ignore_ascii_case("application/octet-stream")
             && filename.is_some_and(|name| name.to_ascii_lowercase().ends_with(".pdf"))

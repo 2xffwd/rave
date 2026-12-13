@@ -14,13 +14,13 @@ use crate::error::AppError;
 use super::draft_paths;
 
 /// Maximum attachment file size: 25 MB.
-const MAX_ATTACHMENT_SIZE: usize = 25 * 1024 * 1024;
+pub(crate) const MAX_ATTACHMENT_SIZE: usize = 25 * 1024 * 1024;
 /// One upload request: one file at the most size, with the multipart framing
 /// (the app puts files up one a request, so a proxy's limit in front fits).
 pub(crate) const MAX_UPLOAD_BODY: usize = MAX_ATTACHMENT_SIZE + 1024 * 1024;
 
 #[derive(Debug, Serialize)]
-struct UploadResponse {
+pub(crate) struct UploadResponse {
     id: String,
     filename: String,
     content_type: String,
@@ -39,6 +39,64 @@ struct AttachmentItem {
 #[derive(Debug, Serialize)]
 struct DeleteResponse {
     status: String,
+}
+
+/// A file to put on a draft.
+pub(crate) struct NewDraftFile {
+    pub filename: String,
+    pub content_type: String,
+    pub data: Vec<u8>,
+}
+
+/// Put files on a draft as an upload does: each written under the draft's
+/// attachment directory with a fresh id as its name (never the file's own
+/// name) and listed in `draft_attachments`, where Send and the compose window
+/// find them. Also used by AI agents' drafts (`crate::mcp`).
+pub(crate) async fn stage_files(
+    config: &AppConfig,
+    db_pool_manager: &db::pool::DbPoolManager,
+    user_hash: &str,
+    draft_uuid: uuid::Uuid,
+    files: Vec<NewDraftFile>,
+) -> Result<Vec<UploadResponse>, AppError> {
+    let att_dir = draft_paths::attachment_dir(&config.data_dir, user_hash, draft_uuid)?;
+    tokio::fs::create_dir_all(&att_dir)
+        .await
+        .map_err(|e| AppError::InternalError(format!("Failed to create attachment dir: {e}")))?;
+
+    let mut saved = Vec::new();
+    for f in files {
+        let att_id = uuid::Uuid::new_v4().to_string();
+        let file_path = att_dir.join(&att_id);
+
+        tokio::fs::write(&file_path, &f.data)
+            .await
+            .map_err(|e| AppError::InternalError(format!("Failed to write attachment: {e}")))?;
+
+        let size = f.data.len() as i64;
+
+        saved.push((att_id, f.filename, f.content_type, size, file_path.to_str().unwrap_or("").to_string()));
+    }
+
+    let draft_id = draft_uuid.to_string();
+    db::pool::with_user_db(db_pool_manager, user_hash, {
+        let saved = saved.clone();
+        move |conn| {
+            for (att_id, filename, content_type, size, file_path) in &saved {
+                db::drafts::add_draft_attachment(
+                    conn, att_id, &draft_id, filename, content_type, *size, file_path,
+                )?;
+            }
+            Ok(())
+        }
+    })
+    .await
+    .map_err(AppError::InternalError)?;
+
+    Ok(saved
+        .into_iter()
+        .map(|(id, filename, content_type, size, _)| UploadResponse { id, filename, content_type, size })
+        .collect())
 }
 
 /// Handler for `GET /api/drafts/{draft_uuid}/attachments`.
@@ -85,12 +143,8 @@ pub async fn upload_attachment(
 ) -> Result<Response, AppError> {
     // Draft ids are client-supplied: validate before using them in a path.
     let draft_uuid = draft_paths::parse_draft_id(&draft_id)?;
-    let att_dir = draft_paths::attachment_dir(&config.data_dir, &session.user_hash, draft_uuid)?;
-    tokio::fs::create_dir_all(&att_dir)
-        .await
-        .map_err(|e| AppError::InternalError(format!("Failed to create attachment dir: {e}")))?;
 
-    let mut saved = Vec::new();
+    let mut files = Vec::new();
 
     while let Some(field) = multipart
         .next_field()
@@ -120,42 +174,14 @@ pub async fn upload_attachment(
             .with_detail(filename));
         }
 
-        let att_id = uuid::Uuid::new_v4().to_string();
-        let file_path = att_dir.join(&att_id);
-
-        tokio::fs::write(&file_path, &data)
-            .await
-            .map_err(|e| AppError::InternalError(format!("Failed to write attachment: {e}")))?;
-
-        let size = data.len() as i64;
-
-        saved.push((att_id, filename, content_type, size, file_path.to_str().unwrap_or("").to_string()));
+        files.push(NewDraftFile { filename, content_type, data: data.into() });
     }
 
-    if saved.is_empty() {
+    if files.is_empty() {
         return Err(AppError::BadRequest("No files uploaded".to_string()));
     }
 
-    let draft_id = draft_uuid.to_string();
-    db::pool::with_user_db(&db_pool_manager, &session.user_hash, {
-        let draft_id = draft_id.clone();
-        let saved = saved.clone();
-        move |conn| {
-            for (att_id, filename, content_type, size, file_path) in &saved {
-                db::drafts::add_draft_attachment(
-                    conn, att_id, &draft_id, filename, content_type, *size, file_path,
-                )?;
-            }
-            Ok(())
-        }
-    })
-    .await
-    .map_err(AppError::InternalError)?;
-
-    let uploaded: Vec<UploadResponse> = saved
-        .into_iter()
-        .map(|(id, filename, content_type, size, _)| UploadResponse { id, filename, content_type, size })
-        .collect();
+    let uploaded = stage_files(&config, &db_pool_manager, &session.user_hash, draft_uuid, files).await?;
 
     Ok(Json(serde_json::json!({
         "attachments": uploaded,
