@@ -28,6 +28,7 @@ mod marks;
 mod chat;
 mod comments;
 mod contacts;
+mod filters;
 mod settings;
 use contacts::{create_contact, delete_contact, get_contact, search_contacts, update_contact};
 use settings::{get_vacation, list_filters, list_tags};
@@ -853,7 +854,8 @@ how often one sender gets it. Read only: agents cannot turn it on or change it; 
         read_only: true,
         description: "The user's mail filters (Sieve rules) in a readable form, in the order they run: name, whether it \
 is on, the conditions (all or any must match) and the actions (move to a folder, tag, mark read, forward, ...). Rules \
-Rave's editor cannot show are given as their Sieve text. Read only: agents cannot create or change filters.",
+Rave's editor cannot show are given as their Sieve text. Each has its id and agent (true: an agent made it). With \
+filters.write, agents can create filters that file and tag, and change or delete those an agent made.",
         schema: || json!({ "type": "object", "properties": {} }),
     },
     ToolDef {
@@ -865,6 +867,9 @@ Rave's editor cannot show are given as their Sieve text. Read only: agents canno
         description: "The user's tags with their colours and how many messages have each. Read only.",
         schema: || json!({ "type": "object", "properties": {} }),
     },
+    filters::CREATE,
+    filters::UPDATE,
+    filters::DELETE,
     #[cfg(feature = "matrix")]
     chat::LIST_ROOMS,
     #[cfg(feature = "matrix")]
@@ -1036,6 +1041,9 @@ pub async fn run(def: &ToolDef, ctx: &ToolCtx, args: &Value) -> Result<ToolOutpu
         "get_vacation" => get_vacation(ctx).await,
         "list_filters" => list_filters(ctx).await,
         "list_tags" => list_tags(ctx).await,
+        "create_filter" => filters::create_filter(ctx, parse(args)?).await,
+        "update_filter" => filters::update_filter(ctx, parse(args)?).await,
+        "delete_filter" => filters::delete_filter(ctx, parse(args)?).await,
         #[cfg(feature = "matrix")]
         "chat_list_rooms" => chat::list_rooms(ctx, parse(args)?).await,
         #[cfg(feature = "matrix")]
