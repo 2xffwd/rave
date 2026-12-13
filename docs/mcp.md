@@ -53,24 +53,32 @@ Protocol version `2025-06-18` (also `2025-03-26` and `2025-11-25` when the clien
 ### Connecting with OAuth (claude.ai connectors)
 
 Clients that sign in rather than take a pasted token (connectors on claude.ai and in the Claude
-apps, and other MCP clients that follow the MCP authorization spec) connect with OAuth 2.1:
+apps, and other MCP clients that follow the MCP authorization spec) connect with OAuth 2.1. It
+needs Rave's public address in `WEBAUTHN_RP_ORIGIN` (`https://mail.example.com`; plain `http`
+only to `localhost` or `127.0.0.1`, for trying it): without one the OAuth endpoints answer 404,
+Settings shows no OAuth, and Rave logs a warning at start. Agent tokens work either way.
 
 1. In claude.ai: **Settings → Connectors → Add custom connector**. Give it a name and paste the
    MCP endpoint, `https://<your Rave>/api/mcp` (Settings → AI agents shows it with a copy
    button). Leave the advanced OAuth settings empty: the app registers itself.
 2. Click **Connect**. Rave opens in a browser window; sign in if you are not signed in already.
-3. Rave asks: which app, the account it gets, where it sends you back to, and what it may do.
-   The permissions it asked for are listed with the same ones ticked as for a new token
-   (sending and changing the calendar, tasks or contacts never by themselves); untick what it
-   should not do and click **Allow** (or **Deny**).
+3. Rave asks: which app (the name it gave itself, which Rave cannot check), the account it
+   gets, the address it sends you back to (in full; an address with letters from other
+   alphabets that could pass for familiar ones is flagged and also shown as sent, `xn--…`),
+   and what it may do. An app you never connected is marked *Not seen before* and nothing is
+   ticked: tick what it needs. Reconnecting an app ticks what it had before. Sending
+   (`mail.send`, `chat.send`) is never ticked by itself, and allowing it asks for your password
+   again (and your second factor, if you have one), as giving a token more permissions does.
+   Click **Allow** (or **Deny**).
 4. The connection shows up under **Agent tokens** as a *Connected app*, named after the app. It
    works exactly like a token: the same scopes (**Edit permissions** changes them), the same
    activity log, rate limits and 90-day idle expiry, and it is revoked the same ways (**Revoke**,
    changing your password, an administrator disabling you). Connecting the same app again
    replaces its connection.
 
-Only allow apps you just added yourself: anyone can send you a link that asks Rave to connect
-some app to your account. Rave shows where it will send you back to for that reason.
+Only allow apps you just added yourself: anyone can register an app with any name and send you
+a link that asks Rave to connect it to your account. Check the address Rave will send you back
+to (claude.ai's is `https://claude.ai`); the name proves nothing.
 
 How it works, for other clients: a request to `/api/mcp` without a token gets 401 with
 `WWW-Authenticate: Bearer resource_metadata="https://<your Rave>/.well-known/oauth-protected-resource/api/mcp"`
@@ -79,19 +87,28 @@ How it works, for other clients: a request to `/api/mcp` without a token gets 40
 Clients register themselves (`/api/oauth/register`, RFC 7591): redirect URIs must be `https`,
 or plain `http` to a loopback address (`127.0.0.1`, `[::1]`, `localhost`; any port) for apps on
 your computer. Public clients (`token_endpoint_auth_method: none`) and clients with a secret
-(`client_secret_basic`, the default, or `client_secret_post`) are both accepted. Authorization
-code with PKCE (S256 only; `plain` and requests without PKCE are refused), `resource` (RFC 8707)
-must be the MCP URL when given, and tokens are only accepted there. Access tokens last an hour;
-refresh tokens rotate on every use. Revocation: `/api/oauth/revoke` (RFC 7009; a refresh token
-disconnects the app, an access token ends only itself).
+(`client_secret_basic`, the default, or `client_secret_post`) are both accepted, and a client
+must authenticate the way it registered (a public client may send HTTP Basic with an empty
+secret). Authorization code with PKCE (S256 only; `plain` and requests without PKCE are
+refused), `resource` (RFC 8707) must be the MCP URL when given, and tokens are only accepted
+there. Access tokens last an hour; refresh tokens rotate on every use, and a refresh may ask for
+fewer scopes than the connection has (`scope`, RFC 6749 §6: that access token gets only those,
+the new refresh token keeps them all). A refresh that is refused (a wider `scope`, another
+`resource`) leaves the refresh token usable. The refresh token just replaced, presented again
+within a minute while the new one is unused (two requests at once, or an answer lost on the
+way), is refused with `invalid_grant` but the connection stays; any other reuse revokes it.
+Revocation: `/api/oauth/revoke` (RFC 7009; a refresh token disconnects the app, an access token
+ends only itself). The metadata is sent with `Cache-Control: no-store`.
 
-Rave works out its own address from `WEBAUTHN_RP_ORIGIN` when set, otherwise from the request
-(`Host`, or `X-Forwarded-Host` from a proxy in `TRUSTED_PROXIES`, https when the proxy sends
-`X-Forwarded-Proto: https`). Behind a proxy, set `WEBAUTHN_RP_ORIGIN` or make sure the proxy
-passes those headers, or the addresses in the metadata are wrong and clients refuse them. With
-`BASE_PATH`, the metadata is under it (`https://host/<base>/.well-known/…`); clients find it from
-the 401's `resource_metadata`, and those that look at the host's root
-(`/.well-known/oauth-authorization-server/<base>`) need the proxy to send that path to Rave too.
+The issuer and the MCP URL tokens are bound to come from `WEBAUTHN_RP_ORIGIN` (with `BASE_PATH`),
+never from the request's `Host` or `X-Forwarded-*` headers. With `BASE_PATH`, the metadata is
+under it (`https://host/<base>/.well-known/oauth-protected-resource/api/mcp`,
+`https://host/<base>/.well-known/oauth-authorization-server`), and Rave also answers the
+host-root forms clients build by path insertion (RFC 8414, RFC 9728):
+`/.well-known/oauth-authorization-server/<base>`, `/.well-known/openid-configuration/<base>` and
+`/.well-known/oauth-protected-resource/<base>/api/mcp`. Those are outside the base path, so the
+proxy has to send them to Rave too (for example `location /.well-known/oauth-` in nginx).
+Clients that follow the 401's `resource_metadata` need nothing extra.
 
 `MCP_OAUTH_ENABLED=false` turns OAuth off (see [configuration](configuration.md)); tokens made by
 hand keep working.
@@ -626,11 +643,20 @@ to a chat room. [`contrib/webhook-mcp-mail`](../contrib/webhook-mcp-mail/) is a 
   request (unknown app, a redirect URI it did not register, no PKCE, another resource) is shown
   as a page and never sent to the app's redirect URI, so Rave cannot be used as an open
   redirector by registering one; the browser goes to the app only after you click Allow or
-  Deny. The consent is a signed-in session's request with Rave's CSRF header, and the page that
-  shows it cannot be framed (`X-Frame-Options: DENY`, on top of the CSP's `frame-ancestors`,
-  and the dialog does not show inside a frame). Registration takes no authentication: 10 per
-  address, then one a minute; at most 1000 registered apps, and registrations that never
-  connect are dropped after a day. Token requests are limited per address too.
+  Deny. The consent is a signed-in session's request with Rave's CSRF header; allowing sending
+  needs a recent sign-in (the password again). The request is only taken from the mail page's
+  address (`/mail?authorize=…`, where Rave sends it), and no page of Rave can be framed by
+  another site (`X-Frame-Options: DENY` on every page, on top of the CSP's `frame-ancestors`;
+  only the demo, where `DEMO_FRAME_ANCESTORS` allows); the dialog does not show inside a frame
+  either. The app's name is cleaned of control and invisible formatting characters (bidi
+  overrides, zero-width characters) and cut at 64 characters. Registration takes no
+  authentication: 5 per address (IPv6 per /64), then one every 10 minutes; an address may have
+  at most 20 registrations that were never used, and they are dropped after 30 minutes. At most
+  1000 registered apps: at the cap the oldest never-used registration makes room. Token
+  requests are limited per address too. A request to `/api/mcp` without any `Authorization`
+  header (a client discovering OAuth) does not count as a failed token. Changing your password
+  also drops codes you allowed that the app has not exchanged yet. Only the last few used
+  refresh tokens of a connection are kept (to recognise a replay).
 - `MCP_ENABLED=false` turns the endpoint and agent tokens off for the whole server (see
   [configuration](configuration.md)). The public demo (`DEMO_MODE`) refuses MCP entirely.
 
