@@ -1395,6 +1395,19 @@ mail_backup_fresh() {
   mv -f "$MAIL_BACKUP_STATE/last.new" "$MAIL_BACKUP_STATE/last"
 }
 
+# doveadm backup from the other server ($1: its settings). Exit 2 ("some
+# changes couldn't be synced, run again": mail came or went there during the
+# copy) runs it once more straight away, as doveadm asks.
+mail_backup_doveadm() {
+  local rc=0
+  doveadm -c "$1" backup -R -u "$MAIL_PROXY_LOGIN" imapc: || rc=$?
+  ((rc == 2)) || return "$rc"
+  echo "Not everything was copied (doveadm exit 2, above): running it again..."
+  rc=0
+  doveadm -c "$1" backup -R -u "$MAIL_PROXY_LOGIN" imapc: || rc=$?
+  return "$rc"
+}
+
 # rave-admin mail-backup run: one copy (the timer's job). Refused, so the
 # copy stays as it is, when the other server suddenly has much less mail
 # than the copy (none, or under half of 50 or more): --force.
@@ -1433,7 +1446,7 @@ cmd_mail_backup_run() {
     mail_backup_failed "$MAIL_PROXY_HOST has $there messages, the copy here $here: not copied, so the copy stays. If the mail there was removed on purpose: rave-admin mail-backup run --force"
   fi
   echo "Copying $MAIL_PROXY_LOGIN's mailbox from $MAIL_PROXY_HOST ($there messages there, $here here)..."
-  doveadm -c "$conf" backup -R -u "$MAIL_PROXY_LOGIN" imapc: || rc=$?
+  mail_backup_doveadm "$conf" || rc=$?
   if ((rc == 65 && !emptied)); then
     # The copy here and the mailbox there no longer fit together (a new
     # UIDVALIDITY there, a message delivered here: "INBOX can't be
@@ -1443,7 +1456,7 @@ cmd_mail_backup_run() {
     mail_backup_forget_copy
     mail_backup_fresh 1 || mail_backup_failed "doveadm backup could not go on from the last copy (exit 65), and $MAIL_PROXY_LOGIN's mailbox here was not emptied to start over (above)"
     rc=0
-    doveadm -c "$conf" backup -R -u "$MAIL_PROXY_LOGIN" imapc: || rc=$?
+    mail_backup_doveadm "$conf" || rc=$?
     ((rc == 0)) || mail_backup_failed "doveadm backup failed (exit $rc, above), also after starting over in an empty mailbox; the next copy tries again"
   fi
   ((rc == 0)) || mail_backup_failed "doveadm backup failed (exit $rc, above); the next copy goes on from there"

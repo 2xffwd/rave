@@ -550,6 +550,15 @@ MB_FORCE=
 check "backup: delivered here, total unchanged: refused" bash -c "! FAKE_SAVED=1 FAKE_HERE=2 FAKE_THERE=2 RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' mail-backup run >'$TMP/out' 2>&1 && grep -q '1 messages in anna@own.example.s mailbox here came after the last copy' '$TMP/out' && ! grep -q ' backup -R ' '$LOG'"
 check "backup: delivered here: asked for what was saved since the last copy" grep -qE "^doveadm search -u anna@own.example SAVEDSINCE [0-9]+$" "$LOG"
 check "backup: delivered here: --force says it deletes it" grep -q 'run --force, which deletes it here' "$TMP/out"
+# Mail came or went there during the copy: doveadm backup exits 2 ("run
+# again"), and is run again straight away.
+: >"$LOG"
+check "backup, exit 2: run again and copied" run_mb FAKE_BACKUP_RC_ONCE=2 FAKE_THERE=4
+check "backup, exit 2: says so, two backups" bash -c "grep -q 'running it again' '$TMP/out' && test \"\$(grep -c ' backup -R ' '$LOG')\" = 2"
+check "backup, exit 2: the copy recorded" grep -q '^ok .* anna@own.example 4 4$' "$STATE"
+: >"$LOG"
+check "backup, exit 2 twice: fails" bash -c "! FAKE_BACKUP_RC=2 FAKE_THERE=4 RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' mail-backup run >'$TMP/out' 2>&1 && grep -q 'exit 2' '$STATE'"
+check "backup, exit 2 twice: run again only once" test "$(grep -c ' backup -R ' "$LOG")" = 2
 # The copy here no longer fits the mailbox there (a new UIDVALIDITY there):
 # doveadm backup exits 65 every time, so the copy starts over.
 A=$TMP/vmail/anna@own.example/Maildir
