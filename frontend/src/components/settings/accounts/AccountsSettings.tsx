@@ -169,14 +169,17 @@ export function AccountsSettings() {
     return {
       identity,
       // A switched-off account still owns the address: named, marked off.
+      // The demo's example accounts are never fetched, but their mail is there.
       receivesIn: !owner
         ? t("receivesMailbox")
         : owner.mail
           ? owner.mail.enabled
             ? owner.name
-            : t("receivesOff", { name: owner.name })
+            : demo
+              ? td("receivesDemo", { name: owner.name })
+              : t("receivesOff", { name: owner.name })
           : null,
-      fetched: !owner || !!owner.mail?.enabled,
+      fetched: !owner || !!owner.mail?.enabled || (demo && !!owner.mail),
       fixedEmail: owner != null && identity.email.toLowerCase() === owner.email.toLowerCase(),
     };
   });

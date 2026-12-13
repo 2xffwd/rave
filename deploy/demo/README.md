@@ -83,8 +83,10 @@ with an identity of its address. The snapshot keeps them; the running demo start
 They never connect anywhere: other accounts are off in `DEMO_MODE` (no fetching, IDLE, OAuth or
 token refresh is ever started), the accounts are stored switched off and without a password or
 token, and the demo's networks have no way out. Settings → Accounts lists them read-only (the
-list is the one `fetch-accounts` read the demo lets through), marked *Off* with "Fetching mail
-from other accounts is turned off on this server" and the sign-in and remove buttons locked.
+list is the one `fetch-accounts` read the demo lets through), marked *Demo account* rather than
+*Off* (their mail is in the inbox, so *Off* made the merged inbox look fake), with a line that
+their mail is already in the demo and the demo doesn't connect to real servers, and the sign-in
+and remove buttons locked. The address table names them as `Gmail (demo account)`.
 
 ## Resources
 
