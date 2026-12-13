@@ -2,7 +2,8 @@
 //! registration, the consent dialog's endpoints, the token and revocation
 //! endpoints, and the access tokens at `/api/mcp`; with the security checks
 //! (PKCE, redirect URIs, code and refresh token replay, CSRF, framing, the
-//! resource binding, MCP_OAUTH_ENABLED).
+//! resource binding, MCP_OAUTH_ENABLED, the configured public origin, the
+//! registration limits, the consent's phishing defences).
 
 use super::*;
 use base64::Engine;
@@ -20,6 +21,8 @@ const CHALLENGE: &str = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
 struct Env {
     app: Router,
     server_db: Arc<crate::db::server::ServerDb>,
+    admin: Arc<crate::routes::admin::AdminState>,
+    account_id: String,
     session: Vec<(&'static str, String)>,
     _data: TempDir,
     _static: TempDir,
@@ -36,16 +39,19 @@ async fn env_with(config: fn(&mut AppConfig)) -> Env {
     let store = test_store();
     let (browser_id, account_id, token) = setup_test_account(&store, LOGIN);
     let server_db = Arc::new(crate::db::server::ServerDb::open_in_memory());
+    let admin = Arc::new(crate::routes::admin::AdminState::default());
     let app = create_router(AppServices {
         config: Arc::new(cfg),
         store,
         search_engine: test_search_engine(&data),
         db_pool_manager: test_db_pool_manager(&data),
         server_db: server_db.clone(),
+        admin: admin.clone(),
         mcp: Arc::new(crate::mcp::McpState::new(Arc::new(|_: &str| None))),
         ..test_services("/tmp")
     });
-    Env { app, server_db, session: auth_headers(&browser_id, &account_id, &token), _data: data_dir, _static: static_dir }
+    let session = auth_headers(&browser_id, &account_id, &token);
+    Env { app, server_db, admin, account_id: account_id.to_string(), session, _data: data_dir, _static: static_dir }
 }
 
 async fn env() -> Env {
@@ -234,21 +240,23 @@ async fn the_whole_flow_connects_an_app_like_an_agent_token() {
     assert_eq!(location, format!("/mail?{}", query(&[("authorize", &raw)])));
     assert_eq!(a.headers["x-frame-options"], "DENY");
 
-    // The consent dialog: the app, where it goes back to, the scopes; sending unticked.
+    // The consent dialog: the app, where it goes back to, the scopes; an
+    // app the user never connected gets nothing ticked.
     let info = consent_info(&e, &raw).await;
     assert_eq!(info.status, StatusCode::OK, "{}", info.text);
     assert_eq!(info.json["client_name"], "Example Assistant");
-    assert_eq!(info.json["redirect_host"], "client.example.com");
+    assert_eq!(info.json["redirect_origin"], "https://client.example.com");
+    assert_eq!(info.json["redirect_idn"], false);
     assert_eq!(info.json["account"], LOGIN);
     assert_eq!(info.json["reconnect"], false);
     assert_eq!(
         info.json["scopes"],
         json!([
-            { "scope": "mail.read", "checked": true },
+            { "scope": "mail.read", "checked": false },
             { "scope": "mail.send", "checked": false },
-            { "scope": "calendar.read", "checked": true },
+            { "scope": "calendar.read", "checked": false },
         ]),
-        "only what the app asked for, sending never ticked by itself"
+        "only what the app asked for, none ticked for an app never connected"
     );
 
     // Allow, with calendar.read unticked.
@@ -320,18 +328,110 @@ async fn the_whole_flow_connects_an_app_like_an_agent_token() {
     assert_eq!(r.json["error"], "invalid_grant");
 }
 
+async fn refresh(e: &Env, client_id: &str, refresh: &str, scope: Option<&str>) -> Answer {
+    let mut form = vec![("grant_type", "refresh_token"), ("refresh_token", refresh), ("client_id", client_id)];
+    if let Some(s) = scope {
+        form.push(("scope", s));
+    }
+    token(e, &form, None).await
+}
+
+/// Move a used refresh token's use back by `secs` (out of the grace window).
+async fn age_refresh(e: &Env, refresh: &str, secs: i64) {
+    let hash = crate::auth::app_tokens::hash_secret(refresh);
+    crate::db::server::with_server_db(&e.server_db, move |c| {
+        c.execute("UPDATE oauth_tokens SET used_at = used_at - ?2 WHERE token_sha256 = ?1", rusqlite::params![hash, secs]).map_err(|e| e.to_string())
+    })
+    .await
+    .unwrap();
+}
+
 #[tokio::test]
 async fn a_reused_refresh_token_revokes_the_connection() {
     let e = env().await;
     let client_id = public_client(&e).await;
-    let (_, refresh) = connect(&e, &client_id, &["mail.read"]).await;
-    let r = token(&e, &[("grant_type", "refresh_token"), ("refresh_token", &refresh), ("client_id", &client_id)], None).await;
+    let (_, refresh1) = connect(&e, &client_id, &["mail.read"]).await;
+    let r = refresh(&e, &client_id, &refresh1, None).await;
     let access2 = r.json["access_token"].as_str().unwrap().to_string();
-    // The old one again (stolen): refused, and the whole connection goes.
-    let again = token(&e, &[("grant_type", "refresh_token"), ("refresh_token", &refresh), ("client_id", &client_id)], None).await;
+    // The old one again (stolen), after the grace minute: refused, and the whole connection goes.
+    age_refresh(&e, &refresh1, crate::db::oauth::REFRESH_GRACE_SECS + 1).await;
+    let again = refresh(&e, &client_id, &refresh1, None).await;
     assert_eq!((again.status, again.json["error"].as_str()), (StatusCode::BAD_REQUEST, Some("invalid_grant")));
     assert_eq!(mcp(&e, Some(&access2), "tools/list").await.status, StatusCode::UNAUTHORIZED);
     assert!(connections(&e).await.is_empty());
+}
+
+#[tokio::test]
+async fn the_refresh_token_just_replaced_is_refused_without_revoking() {
+    let e = env().await;
+    let client_id = public_client(&e).await;
+    let (_, refresh1) = connect(&e, &client_id, &["mail.read"]).await;
+    let r = refresh(&e, &client_id, &refresh1, None).await;
+    let (access2, refresh2) = (r.json["access_token"].as_str().unwrap().to_string(), r.json["refresh_token"].as_str().unwrap().to_string());
+    // A second worker, or a retry after a lost answer, within the minute: refused, nothing revoked.
+    let again = refresh(&e, &client_id, &refresh1, None).await;
+    assert_eq!(again.json["error"], "invalid_grant", "{}", again.text);
+    assert_eq!(mcp(&e, Some(&access2), "tools/list").await.status, StatusCode::OK);
+    assert_eq!(connections(&e).await.len(), 1);
+    // Once its successor was used, the old one again is a replay.
+    let r = refresh(&e, &client_id, &refresh2, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    let access3 = r.json["access_token"].as_str().unwrap().to_string();
+    assert_eq!(refresh(&e, &client_id, &refresh1, None).await.json["error"], "invalid_grant");
+    assert_eq!(mcp(&e, Some(&access3), "tools/list").await.status, StatusCode::UNAUTHORIZED);
+    assert!(connections(&e).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_refused_refresh_leaves_the_token_usable() {
+    let e = env().await;
+    let client_id = public_client(&e).await;
+    let (_, refresh1) = connect(&e, &client_id, &["mail.read", "calendar.read"]).await;
+    // The user narrows the connection in Settings; the app still asks for what it had.
+    let id = connections(&e).await[0]["id"].as_str().unwrap().to_string();
+    crate::db::server::with_server_db(&e.server_db, move |c| c.execute("UPDATE app_tokens SET scope = 'mail.read' WHERE id = ?1", [id]).map_err(|e| e.to_string()))
+        .await
+        .unwrap();
+    let a = refresh(&e, &client_id, &refresh1, Some("mail.read calendar.read")).await;
+    assert_eq!(a.json["error"], "invalid_scope");
+    let a = refresh(&e, &client_id, &refresh1, Some("mail.read")).await;
+    assert_eq!(a.status, StatusCode::OK, "the same token still works: {}", a.text);
+    assert_eq!(connections(&e).await.len(), 1, "and nothing was revoked");
+}
+
+#[tokio::test]
+async fn a_refresh_may_ask_for_fewer_scopes() {
+    let e = env().await;
+    let client_id = public_client(&e).await;
+    let (_, refresh1) = connect(&e, &client_id, &["mail.read", "calendar.read"]).await;
+    let a = refresh(&e, &client_id, &refresh1, Some("mail.read")).await;
+    assert_eq!((a.status, a.json["scope"].as_str()), (StatusCode::OK, Some("mail.read")), "{}", a.text);
+    let narrow = a.json["access_token"].as_str().unwrap().to_string();
+    let names = tool_names(&mcp(&e, Some(&narrow), "tools/list").await);
+    assert!(names.contains(&"search_mail".to_string()) && !names.contains(&"list_events".to_string()), "{names:?}");
+    // The new refresh token keeps the connection's scopes (RFC 6749 §6).
+    let a = refresh(&e, &client_id, a.json["refresh_token"].as_str().unwrap(), None).await;
+    assert_eq!(a.json["scope"], "mail.read calendar.read");
+    let wide = a.json["access_token"].as_str().unwrap().to_string();
+    assert!(tool_names(&mcp(&e, Some(&wide), "tools/list").await).contains(&"list_events".to_string()));
+}
+
+#[tokio::test]
+async fn only_the_last_few_used_refresh_tokens_are_kept() {
+    let e = env().await;
+    let client_id = public_client(&e).await;
+    let (_, mut current) = connect(&e, &client_id, &["mail.read"]).await;
+    for _ in 0..12 {
+        let a = refresh(&e, &client_id, &current, None).await;
+        assert_eq!(a.status, StatusCode::OK, "{}", a.text);
+        current = a.json["refresh_token"].as_str().unwrap().to_string();
+    }
+    let used: i64 = crate::db::server::with_server_db(&e.server_db, |c| {
+        c.query_row("SELECT COUNT(*) FROM oauth_tokens WHERE kind = 'refresh' AND used_at IS NOT NULL", [], |r| r.get(0)).map_err(|e| e.to_string())
+    })
+    .await
+    .unwrap();
+    assert_eq!(used, crate::db::oauth::USED_REFRESH_KEEP);
 }
 
 #[tokio::test]
@@ -377,17 +477,25 @@ async fn pkce_is_required_and_s256_only() {
 }
 
 #[tokio::test]
-async fn redirect_uris_are_checked_and_never_used_for_errors() {
+async fn registered_redirect_uris_are_https_or_loopback() {
     let e = env().await;
-    for bad in ["http://client.example.com/cb", "javascript:alert(1)", "https://client.example.com/cb#x", "https://u:p@client.example.com/cb"] {
+    for bad in ["http://client.example.com/cb", "javascript:alert(1)", "https://client.example.com/cb#x"] {
         let a = register(&e, json!({ "redirect_uris": [bad], "token_endpoint_auth_method": "none" })).await;
         assert_eq!((a.status, a.json["error"].as_str()), (StatusCode::BAD_REQUEST, Some("invalid_redirect_uri")), "{bad}");
     }
     assert_eq!(register(&e, json!({ "redirect_uris": [] })).await.json["error"], "invalid_redirect_uri");
+    let e = env().await;
+    assert_eq!(register(&e, json!({ "redirect_uris": ["https://u:p@client.example.com/cb"] })).await.json["error"], "invalid_redirect_uri");
     assert_eq!(register(&e, json!({ "redirect_uris": [REDIRECT], "grant_types": ["client_credentials"] })).await.json["error"], "invalid_client_metadata");
+    // A burst of 5 registrations per address: a fresh router for the rest.
+    let e = env().await;
     let native = register(&e, json!({ "redirect_uris": ["http://127.0.0.1:4000/cb"], "token_endpoint_auth_method": "none" })).await;
     assert_eq!(native.status, StatusCode::CREATED, "loopback http for native apps");
+}
 
+#[tokio::test]
+async fn redirect_uris_are_checked_and_never_used_for_errors() {
+    let e = env().await;
     let client_id = public_client(&e).await;
     // Another redirect URI than registered: a page, no redirect anywhere.
     let a = get(&e.app, &format!("/api/oauth/authorize?{}", auth_query(&client_id, &[("redirect_uri", "https://evil.example/cb")]))).await;
@@ -449,14 +557,62 @@ async fn the_user_picks_only_from_what_the_app_asked_for() {
     assert_eq!(a.status, StatusCode::BAD_REQUEST);
     assert_eq!(a.json["error"]["code"], "OAUTH_REQUEST_INVALID");
     assert_eq!(consent(&e, &raw, true, &[]).await.status, StatusCode::BAD_REQUEST, "at least one");
-    // No (known) scope asked for: everything offered, the token defaults ticked.
-    let info = consent_info(&e, &auth_query(&client_id, &[("scope", "openid profile")])).await;
+    // No (known) scope asked for: everything offered, nothing ticked.
+    let wide = auth_query(&client_id, &[("scope", "openid profile")]);
+    let info = consent_info(&e, &wide).await;
     let scopes = info.json["scopes"].as_array().unwrap();
     // Chat's only where the user has chat (never here).
     let all: Vec<&str> = crate::auth::app_tokens::MCP_SCOPES.iter().copied().filter(|s| !s.starts_with("chat.")).collect();
     assert_eq!(scopes.iter().map(|s| s["scope"].as_str().unwrap()).collect::<Vec<_>>(), all);
-    let ticked: Vec<&str> = scopes.iter().filter(|s| s["checked"] == true).map(|s| s["scope"].as_str().unwrap()).collect();
-    assert_eq!(ticked, crate::mcp::oauth::DEFAULT_SCOPES);
+    assert!(scopes.iter().all(|s| s["checked"] == false));
+
+    // Connected once (sending after a fresh sign-in): its scopes are ticked
+    // next time, sending still never by itself.
+    e.admin.stamp_ago(&e.account_id, std::time::Duration::from_secs(1));
+    connect(&e, &client_id, &["mail.read", "mail.send"]).await;
+    let info = consent_info(&e, &wide).await;
+    assert_eq!(info.json["reconnect"], true);
+    let ticked: Vec<&str> = info.json["scopes"].as_array().unwrap().iter().filter(|s| s["checked"] == true).map(|s| s["scope"].as_str().unwrap()).collect();
+    assert_eq!(ticked, ["mail.read"], "not calendar.read, which it was not given");
+}
+
+#[tokio::test]
+async fn sending_needs_a_recent_sign_in() {
+    let e = env().await;
+    let client_id = public_client(&e).await;
+    let raw = auth_query(&client_id, &[]);
+    let a = consent(&e, &raw, true, &["mail.read", "mail.send"]).await;
+    assert_eq!((a.status, a.json["error"]["code"].as_str()), (StatusCode::UNAUTHORIZED, Some("REAUTH_REQUIRED")), "{}", a.text);
+    e.admin.stamp_ago(&e.account_id, crate::routes::admin::REAUTH_TTL + std::time::Duration::from_secs(5));
+    assert_eq!(consent(&e, &raw, true, &["mail.send"]).await.status, StatusCode::UNAUTHORIZED, "a stale one is not enough");
+    // Without sending, no sign-in needed; denying never.
+    assert_eq!(consent(&e, &raw, true, &["mail.read"]).await.status, StatusCode::OK);
+    assert_eq!(consent(&e, &raw, false, &["mail.send"]).await.status, StatusCode::OK);
+    e.admin.stamp_ago(&e.account_id, std::time::Duration::from_secs(1));
+    assert_eq!(consent(&e, &raw, true, &["mail.read", "mail.send"]).await.status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn the_consent_shows_who_the_app_claims_to_be_and_where_it_really_goes() {
+    let e = env().await;
+    // "Claude" with a zero-width space and a right-to-left override, going
+    // back to a look-alike of claude.ai (a Cyrillic а).
+    let a = register(
+        &e,
+        json!({ "client_name": "Cl\u{200B}aude \u{202E}deifirev", "redirect_uris": ["https://cl\u{0430}ude.ai/cb"], "token_endpoint_auth_method": "none" }),
+    )
+    .await;
+    assert_eq!(a.status, StatusCode::CREATED, "{}", a.text);
+    assert_eq!(a.json["client_name"], "Claude deifirev", "format characters are stripped");
+    let client_id = a.json["client_id"].as_str().unwrap().to_string();
+    let redirect = a.json["redirect_uris"][0].as_str().unwrap().to_string();
+    let raw = auth_query(&client_id, &[("redirect_uri", &redirect)]);
+    let info = consent_info(&e, &raw).await;
+    assert_eq!(info.status, StatusCode::OK, "{}", info.text);
+    assert_eq!(info.json["redirect_idn"], true);
+    assert_eq!(info.json["redirect_origin"], "https://cl\u{0430}ude.ai");
+    assert!(info.json["redirect_origin_ascii"].as_str().unwrap().starts_with("https://xn--"));
+    assert_eq!(info.json["reconnect"], false);
 }
 
 #[tokio::test]
@@ -488,8 +644,38 @@ async fn confidential_clients_authenticate() {
     let code = code_for(&e, &id, &["mail.read"]).await;
     let form = [("grant_type", "authorization_code"), ("code", code.as_str()), ("redirect_uri", REDIRECT), ("code_verifier", VERIFIER), ("client_id", &id)];
     assert_eq!(token(&e, &form, None).await.json["error"], "invalid_client", "no secret");
-    let ok = token(&e, &form[..4], Some(&basic(&secret))).await;
+    // The secret in the body: not how this client registered.
+    let code = code_for(&e, &id, &["mail.read"]).await;
+    let form = [("grant_type", "authorization_code"), ("code", code.as_str()), ("redirect_uri", REDIRECT), ("code_verifier", VERIFIER), ("client_id", &id), ("client_secret", &secret)];
+    assert_eq!(token(&e, &form, None).await.json["error"], "invalid_client", "client_secret_post for a client_secret_basic client");
+    let code = code_for(&e, &id, &["mail.read"]).await;
+    let form = [("grant_type", "authorization_code"), ("code", code.as_str()), ("redirect_uri", REDIRECT), ("code_verifier", VERIFIER)];
+    let ok = token(&e, &form, Some(&basic(&secret))).await;
     assert_eq!(ok.status, StatusCode::OK, "{}", ok.text);
+}
+
+#[tokio::test]
+async fn clients_authenticate_the_way_they_registered() {
+    let e = env().await;
+    let a = register(&e, json!({ "client_name": "Post app", "redirect_uris": [REDIRECT], "token_endpoint_auth_method": "client_secret_post" })).await;
+    let (id, secret) = (a.json["client_id"].as_str().unwrap().to_string(), a.json["client_secret"].as_str().unwrap().to_string());
+    let basic = base64::engine::general_purpose::STANDARD.encode(format!("{id}:{secret}"));
+    let code = code_for(&e, &id, &["mail.read"]).await;
+    let form = [("grant_type", "authorization_code"), ("code", code.as_str()), ("redirect_uri", REDIRECT), ("code_verifier", VERIFIER)];
+    assert_eq!(token(&e, &form, Some(&basic)).await.json["error"], "invalid_client", "Basic for a client_secret_post client");
+    let code = code_for(&e, &id, &["mail.read"]).await;
+    let form = [("grant_type", "authorization_code"), ("code", code.as_str()), ("redirect_uri", REDIRECT), ("code_verifier", VERIFIER), ("client_id", &id), ("client_secret", &secret)];
+    assert_eq!(token(&e, &form, None).await.status, StatusCode::OK);
+
+    // A public client: no secret, or Basic with an empty one.
+    let public = public_client(&e).await;
+    let code = code_for(&e, &public, &["mail.read"]).await;
+    let form = [("grant_type", "authorization_code"), ("code", code.as_str()), ("redirect_uri", REDIRECT), ("code_verifier", VERIFIER), ("client_id", &public), ("client_secret", "made-up")];
+    assert_eq!(token(&e, &form, None).await.json["error"], "invalid_client", "a secret for a public client");
+    let code = code_for(&e, &public, &["mail.read"]).await;
+    let form = [("grant_type", "authorization_code"), ("code", code.as_str()), ("redirect_uri", REDIRECT), ("code_verifier", VERIFIER)];
+    let empty = base64::engine::general_purpose::STANDARD.encode(format!("{public}:"));
+    assert_eq!(token(&e, &form, Some(&empty)).await.status, StatusCode::OK);
 }
 
 #[tokio::test]
@@ -599,7 +785,118 @@ async fn registration_is_limited_per_address() {
         }
         assert_eq!(a.status, StatusCode::CREATED);
     }
-    assert!(limited, "a burst of 10, then one a minute");
+    assert!(limited, "a burst of 5, then one every 10 minutes");
+}
+
+/// Never-used registrations from `from`, `n` of them, made at `at`.
+async fn fill_registrations(e: &Env, from: &'static str, n: usize, at: i64) {
+    crate::db::server::with_server_db(&e.server_db, move |c| {
+        for i in 0..n {
+            c.execute(
+                "INSERT INTO oauth_clients (client_id, client_name, redirect_uris, auth_method, created_at, registered_from) VALUES (?1, 'x', '[]', 'none', ?2, ?3)",
+                rusqlite::params![format!("rvc_fill_{from}_{i}"), at, from],
+            )
+            .map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    })
+    .await
+    .unwrap();
+}
+
+async fn registrations(e: &Env) -> i64 {
+    crate::db::server::with_server_db(&e.server_db, |c| c.query_row("SELECT COUNT(*) FROM oauth_clients", [], |r| r.get(0)).map_err(|e| e.to_string()))
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn an_address_keeps_few_unused_registrations_and_the_oldest_make_room() {
+    let e = env().await;
+    let now = chrono::Utc::now().timestamp();
+    // The test requests come from 127.0.0.1.
+    fill_registrations(&e, "127.0.0.1", 20, now).await;
+    let a = register(&e, json!({ "redirect_uris": [REDIRECT], "token_endpoint_auth_method": "none" })).await;
+    assert_eq!((a.status, a.json["error"].as_str()), (StatusCode::TOO_MANY_REQUESTS, Some("temporarily_unavailable")), "{}", a.text);
+
+    // Never used for half an hour: gone at the next registration.
+    let e = env().await;
+    fill_registrations(&e, "127.0.0.1", 20, now - crate::db::oauth::UNUSED_CLIENT_SECS - 1).await;
+    assert_eq!(register(&e, json!({ "redirect_uris": [REDIRECT], "token_endpoint_auth_method": "none" })).await.status, StatusCode::CREATED);
+    assert_eq!(registrations(&e).await, 1);
+
+    // The registrations full (from many addresses): the oldest never-used one makes room.
+    let e = env().await;
+    fill_registrations(&e, "2001:db8::", 1000, now).await;
+    let client_id = public_client(&e).await;
+    assert_eq!(registrations(&e).await, 1000);
+    assert!(consent_info(&e, &auth_query(&client_id, &[])).await.status.is_success());
+}
+
+#[tokio::test]
+async fn a_request_without_any_token_is_no_failed_guess() {
+    let e = env().await;
+    // Discovery probes (claude.ai's, from shared addresses): never 429.
+    for _ in 0..30 {
+        let a = mcp(&e, None, "tools/list").await;
+        assert_eq!(a.status, StatusCode::UNAUTHORIZED);
+        assert!(a.headers["www-authenticate"].to_str().unwrap().contains("resource_metadata="));
+    }
+    // Wrong tokens still count.
+    let mut limited = false;
+    for _ in 0..30 {
+        if mcp(&e, Some("rvat_madeup"), "tools/list").await.status == StatusCode::TOO_MANY_REQUESTS {
+            limited = true;
+            break;
+        }
+    }
+    assert!(limited);
+}
+
+#[tokio::test]
+async fn the_address_is_the_configured_one_never_the_request_headers() {
+    let e = env().await;
+    let req = Request::builder()
+        .uri("/.well-known/oauth-authorization-server")
+        .header("host", "evil.example")
+        .header("x-forwarded-host", "evil.example")
+        .header("x-forwarded-proto", "http")
+        .body(Body::empty())
+        .unwrap();
+    let a = call(&e.app, req).await;
+    assert_eq!(a.json["issuer"], ORIGIN);
+    assert_eq!(a.headers["cache-control"], "no-store");
+    assert_eq!(get(&e.app, "/.well-known/oauth-protected-resource/api/mcp").await.headers["cache-control"], "no-store");
+
+    // Without a configured public origin (or with a plain-http one): OAuth is off.
+    for origin in [None, Some("http://mail.example.com")] {
+        let e = env_with(if origin.is_none() { |c: &mut AppConfig| c.webauthn_rp_origin = None } else { |c: &mut AppConfig| c.webauthn_rp_origin = Some("http://mail.example.com".into()) }).await;
+        for uri in ["/.well-known/oauth-protected-resource/api/mcp", "/.well-known/oauth-authorization-server"] {
+            assert_eq!(get(&e.app, uri).await.status, StatusCode::NOT_FOUND, "{origin:?} {uri}");
+        }
+        assert_eq!(register(&e, json!({ "redirect_uris": [REDIRECT] })).await.status, StatusCode::NOT_FOUND);
+        let a = mcp(&e, None, "tools/list").await;
+        assert!(!a.headers["www-authenticate"].to_str().unwrap().contains("resource_metadata"), "{origin:?}");
+        let health = get(&e.app, "/api/health").await;
+        assert!(!health.json["capabilities"].as_array().unwrap().contains(&json!("mcp_oauth")), "{origin:?}");
+    }
+}
+
+#[tokio::test]
+async fn discovery_under_a_base_path() {
+    let e = env_with(|c| c.base_path = Some("/rave".into())).await;
+    // Path insertion at the host's root (RFC 8414 §3.1, RFC 9728 §3.1), and under the base path.
+    for uri in ["/.well-known/oauth-authorization-server/rave", "/.well-known/openid-configuration/rave", "/rave/.well-known/oauth-authorization-server"] {
+        let a = get(&e.app, uri).await;
+        assert_eq!(a.status, StatusCode::OK, "{uri}");
+        assert_eq!(a.json["issuer"], "https://mail.example.com/rave", "{uri}");
+        assert_eq!(a.json["token_endpoint"], "https://mail.example.com/rave/api/oauth/token");
+    }
+    for uri in ["/.well-known/oauth-protected-resource/rave/api/mcp", "/rave/.well-known/oauth-protected-resource/api/mcp"] {
+        let a = get(&e.app, uri).await;
+        assert_eq!(a.status, StatusCode::OK, "{uri}");
+        assert_eq!(a.json["resource"], "https://mail.example.com/rave/api/mcp");
+    }
 }
 
 #[tokio::test]

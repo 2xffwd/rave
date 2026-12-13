@@ -441,7 +441,7 @@ struct RealIpKeyExtractor {
 }
 
 /// The rate-limit key of `ip`: itself for IPv4, its /64 for IPv6.
-fn rate_limit_key(ip: IpAddr) -> IpAddr {
+pub(crate) fn rate_limit_key(ip: IpAddr) -> IpAddr {
     match ip {
         IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
             Some(v4) => IpAddr::V4(v4),
@@ -604,12 +604,12 @@ pub fn create_router(svc: AppServices) -> Router {
 
     // OAuth for AI agents (crate::mcp::oauth): clients register themselves
     // without any authentication, so few registrations per address (a
-    // burst of 10, then one a minute); the authorization, token and
-    // revocation endpoints a little more.
+    // burst of 5, then one every 10 minutes; an MCP client registers once
+    // per connection); the authorization, token and revocation endpoints more.
     let oauth_register_governor = GovernorConfigBuilder::default()
         .key_extractor(key_extractor.clone())
-        .period(Duration::from_secs(60))
-        .burst_size(10)
+        .period(Duration::from_secs(600))
+        .burst_size(5)
         .finish()
         .expect("valid governor config");
     let oauth_governor = GovernorConfigBuilder::default()
@@ -1351,8 +1351,15 @@ pub fn create_router(svc: AppServices) -> Router {
     }
 
     // If BASE_PATH is set (e.g. "/rav"), nest the entire app under that prefix.
-    let router = match config.base_path.as_deref() {
-        Some(bp) if !bp.is_empty() => Router::new().nest(bp, inner),
+    // OAuth discovery by path insertion (RFC 8414 §3.1, RFC 9728 §3.1) is
+    // at the host's root, `/.well-known/<kind>/<base>`: routed here too, for
+    // a proxy that sends those paths to Rave.
+    let router = match config.base_path.as_deref().map(|bp| bp.trim_end_matches('/')) {
+        Some(bp) if !bp.is_empty() => Router::new()
+            .route(&format!("/.well-known/oauth-authorization-server{bp}"), get(crate::mcp::oauth::authorization_server))
+            .route(&format!("/.well-known/openid-configuration{bp}"), get(crate::mcp::oauth::authorization_server))
+            .route(&format!("/.well-known/oauth-protected-resource{bp}/api/mcp"), get(crate::mcp::oauth::protected_resource))
+            .nest(bp, inner),
         _ => inner,
     };
 

@@ -233,8 +233,10 @@ pub enum BearerRefusal {
 /// or an OAuth access token (`rvat_…`, MCP only by its scopes): the token
 /// exists and its secret matches, its user may still be read.
 /// Failures count against the address's failure limiter, and once it is
-/// blocked they are answered 429; a genuine token passes regardless. The
-/// scope is the caller's to check.
+/// blocked they are answered 429; a genuine token passes regardless. A
+/// request without any `Authorization` header is no guess (an MCP client's
+/// first request, which discovers OAuth from the 401): refused, not counted.
+/// The scope is the caller's to check.
 pub async fn verify_bearer(
     headers: &axum::http::HeaderMap,
     ip: IpAddr,
@@ -242,6 +244,9 @@ pub async fn verify_bearer(
     server_db: &std::sync::Arc<crate::db::server::ServerDb>,
     pool: &crate::db::pool::DbPoolManager,
 ) -> Result<VerifiedToken, BearerRefusal> {
+    if !headers.contains_key(axum::http::header::AUTHORIZATION) {
+        return Err(BearerRefusal::Invalid);
+    }
     let refuse = || {
         if state.limiter.blocked(ip) {
             return BearerRefusal::RateLimited;
@@ -267,7 +272,12 @@ pub async fn verify_bearer(
             return Err(BearerRefusal::AccessExpired);
         }
         resource = Some(access.resource);
-        access.grant
+        let mut grant = access.grant;
+        // A token issued for fewer scopes: those the connection still has.
+        if let Some(narrow) = &access.scope {
+            grant.scope = grant.scope.split_whitespace().filter(|s| has_scope(narrow, s)).collect::<Vec<_>>().join(" ");
+        }
+        grant
     } else {
         let Some((id, hash)) = bearer.and_then(parse).map(|(id, secret)| (id.to_string(), hash_secret(secret))) else {
             return Err(refuse());

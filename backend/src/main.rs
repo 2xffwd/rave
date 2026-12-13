@@ -171,6 +171,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     config.check_demo()?;
     config.check_cookie_secure()?;
     routes::log_cookie_mode(&config);
+    mcp::oauth::log_at_start(&config);
     // The administrator made on the first-run page, if any (routes::setup).
     routes::setup::load(&config);
     if config.demo.mode {

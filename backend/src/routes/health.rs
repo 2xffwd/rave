@@ -351,7 +351,7 @@ mod tests {
         let json: serde_json::Value =
             serde_json::from_slice(&body).expect("body should be valid JSON");
         assert_eq!(json["status"], "ok");
-        assert_eq!(json["capabilities"], serde_json::json!(["pgp", "identity_smtp", "calendar_subscriptions", "calendar_caldav", "mcp", "mcp_oauth", "webhooks"]));
+        assert_eq!(json["capabilities"], serde_json::json!(["pgp", "identity_smtp", "calendar_subscriptions", "calendar_caldav", "mcp", "webhooks"]));
         // Not in the demo: subscriptions fetch from other servers.
         let mut demo = (*config).clone();
         demo.demo.mode = true;
@@ -365,10 +365,16 @@ mod tests {
         let mut off = (*config).clone();
         off.mcp_enabled = false;
         assert!(!super::capabilities(&off, false, false).contains(&"mcp"));
-        // OAuth: only with MCP on, and never in the demo.
+        // OAuth: only with Rave's public address, with MCP on, and never in the demo.
+        assert!(!super::capabilities(&config, false, false).contains(&"mcp_oauth"), "no WEBAUTHN_RP_ORIGIN");
+        let mut public = (*config).clone();
+        public.webauthn_rp_origin = Some("https://mail.example.com".into());
+        assert!(super::capabilities(&public, false, false).contains(&"mcp_oauth"));
+        off.webauthn_rp_origin = public.webauthn_rp_origin.clone();
+        demo.webauthn_rp_origin = public.webauthn_rp_origin.clone();
         assert!(!super::capabilities(&off, false, false).contains(&"mcp_oauth"));
         assert!(!super::capabilities(&demo, false, false).contains(&"mcp_oauth"));
-        let mut no_oauth = (*config).clone();
+        let mut no_oauth = public.clone();
         no_oauth.mcp_oauth_enabled = false;
         assert!(!super::capabilities(&no_oauth, false, false).contains(&"mcp_oauth"));
 

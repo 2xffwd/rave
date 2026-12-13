@@ -255,7 +255,7 @@ fn unauthorized(scope_error: bool, metadata: Option<&str>) -> Response {
 /// when OAuth is on, so MCP clients find where to sign in.
 fn insert_www_authenticate(resp: &mut Response, value: &str, metadata: Option<&str>) {
     let value = match metadata {
-        // The URL comes from the configured origin or a checked Host (`oauth::public_base`).
+        // The URL comes from the configured public origin (`oauth::issuer`).
         Some(url) if !url.contains('"') => format!(r#"{value}, resource_metadata="{url}""#),
         _ => value.to_string(),
     };
@@ -343,7 +343,7 @@ pub async fn post(
         return json_error(StatusCode::BAD_REQUEST, "BAD_REQUEST", "Unsupported MCP-Protocol-Version");
     }
     let oauth = oauth::enabled(&services.config);
-    let base = oauth.then(|| oauth::public_base(&services.config, &headers, forwarded_trusted));
+    let base = oauth.then(|| oauth::issuer(&services.config)).flatten();
     let metadata = base.as_deref().map(oauth::resource_metadata_url);
     let metadata = metadata.as_deref();
     let invalid_token = |code: &str, msg: &str| {

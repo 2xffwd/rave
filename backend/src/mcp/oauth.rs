@@ -8,20 +8,27 @@
 //! - Clients register themselves (RFC 7591, [`register`]): https redirect
 //!   URIs, or plain http to a loopback address (native apps, RFC 8252).
 //!   Public clients (`none`) or with a secret (`client_secret_basic` /
-//!   `client_secret_post`). Per-IP rate limit, a cap on registrations, and
-//!   registrations that never connect are pruned after a day.
+//!   `client_secret_post`; the method registered is the one accepted).
+//!   Limited per address (IPv6 per /64), at most a few never-used
+//!   registrations per address, which are dropped after half an hour; at the
+//!   cap on registrations the oldest never-used one makes room.
 //! - Authorization code with PKCE, S256 only ([`authorize`]): the request is
 //!   checked, then the browser goes to the web app (`/mail?authorize=…`),
 //!   which asks the signed-in user (the consent dialog, [`consent_info`],
-//!   [`consent`]: session and CSRF header). The user sees the app's name and
-//!   where it sends them back, and picks the scopes; sending scopes are never
-//!   ticked by themselves. A bad request is shown as a page and never sent
+//!   [`consent`]: session and CSRF header). The user sees the name the app
+//!   gave itself, the origin it sends them back to, and whether they
+//!   connected it before, and picks the scopes: none are ticked for an app
+//!   the user never connected, its earlier ones for one they did, sending
+//!   never; sending needs a recent sign-in (the password again). A bad request is shown as a page and never sent
 //!   back to the client, so Rave is no open redirector for anyone who
 //!   registers a redirect URI; the browser goes to the client only after the
 //!   user clicked Allow or Deny.
 //! - Tokens ([`token`]): access tokens for an hour, refresh tokens rotate on
 //!   every use; a refresh token or code presented twice revokes the
-//!   connection (it was stolen, or replayed). Only hashes are stored. Each
+//!   connection (it was stolen, or replayed), except the refresh token just
+//!   replaced, again within a minute while its successor is unused (two
+//!   requests at once, a lost answer): refused, the connection stays. A
+//!   refresh may ask for fewer scopes (RFC 6749 §6). Only hashes are stored. Each
 //!   token is bound to the MCP URL (`resource`, RFC 8707) and only accepted
 //!   there. Revocation: RFC 7009 ([`revoke`]).
 //! - The user's approval is a connection: a row of `app_tokens` (see
@@ -29,7 +36,10 @@
 //!   scopes, the audit log, rate limits, the 90-day idle expiry and
 //!   revocation on a password change, and is listed, edited and revoked in
 //!   Settings → AI agents.
-//! - On with `MCP_ENABLED` unless `MCP_OAUTH_ENABLED=false`; never in DEMO_MODE.
+//! - On with `MCP_ENABLED` unless `MCP_OAUTH_ENABLED=false`; never in
+//!   DEMO_MODE; only with Rave's public address configured
+//!   (`WEBAUTHN_RP_ORIGIN`, the issuer and the resource): never taken from
+//!   request headers.
 
 use std::sync::Arc;
 
@@ -51,7 +61,8 @@ use crate::config::AppConfig;
 use crate::db::oauth as store;
 use crate::db::server::with_server_db;
 use crate::error::{AppError, codes};
-use crate::routes::{AppServices, FromTrustedProxy};
+use crate::routes::admin::AdminState;
+use crate::routes::{AppServices, ClientIp};
 
 /// Access tokens: `rvat_` and 32 random bytes.
 pub const ACCESS_PREFIX: &str = "rvat_";
@@ -66,52 +77,61 @@ const REFRESH_TTL: i64 = app_tokens::MCP_IDLE_EXPIRY_SECS;
 const CODE_TTL: i64 = 120;
 /// Registered clients at most (after pruning the unused ones).
 const MAX_CLIENTS: u32 = 1000;
+/// Never-used registrations one address may have (an IPv6 one per /64).
+const MAX_UNUSED_PER_ADDRESS: u32 = 20;
 const MAX_REDIRECT_URIS: usize = 10;
 const MAX_URI_LEN: usize = 2000;
 const MAX_STATE_LEN: usize = 2048;
-const MAX_CLIENT_NAME: usize = 100;
+const MAX_CLIENT_NAME: usize = 64;
 const MAX_REGISTRATION_BODY: usize = 16 * 1024;
 const MAX_FORM_BODY: usize = 16 * 1024;
-/// Ticked on the consent dialog (as for a new agent token): reading, and
-/// drafting. Never sending, changing the calendar, tasks or contacts, or chat.
-pub const DEFAULT_SCOPES: &[&str] = &[
-    app_tokens::SCOPE_MAIL_READ,
-    app_tokens::SCOPE_MAIL_DRAFT,
-    app_tokens::SCOPE_CALENDAR_READ,
-    app_tokens::SCOPE_TASKS_READ,
-    app_tokens::SCOPE_CONTACTS_READ,
-    app_tokens::SCOPE_SETTINGS_READ,
-];
+/// Scopes that act in the user's name towards other people: never ticked on
+/// the consent dialog, and allowing them needs a recent sign-in.
+const SEND_SCOPES: &[&str] = &[app_tokens::SCOPE_MAIL_SEND, "chat.send"];
 
-/// Whether OAuth is offered: MCP on, OAuth not turned off, not the demo.
+/// Whether OAuth is offered: MCP on, OAuth not turned off, not the demo, and
+/// Rave's public address configured (see [`issuer`]).
 pub fn enabled(config: &AppConfig) -> bool {
-    config.mcp_enabled && config.mcp_oauth_enabled && !config.demo.mode
+    config.mcp_enabled && config.mcp_oauth_enabled && !config.demo.mode && issuer(config).is_some()
 }
 
-/// This server's address as clients reach it, with BASE_PATH: the issuer.
-/// `WEBAUTHN_RP_ORIGIN` when set; else the request's host (`X-Forwarded-Host`
-/// from a trusted proxy, or `Host`), https when the proxy says so. A forged
-/// header changes only the answer to the request that carries it.
-pub fn public_base(config: &AppConfig, headers: &HeaderMap, from_trusted_proxy: bool) -> String {
-    base_from(config.webauthn_rp_origin.as_deref(), config.base_path.as_deref(), headers, from_trusted_proxy)
+/// The issuer when OAuth is offered ([`enabled`]).
+fn offered(config: &AppConfig) -> Option<String> {
+    enabled(config).then(|| issuer(config)).flatten()
 }
 
-fn base_from(origin: Option<&str>, base_path: Option<&str>, headers: &HeaderMap, from_trusted_proxy: bool) -> String {
-    let base = base_path.unwrap_or("").trim_end_matches('/');
-    if let Some(origin) = origin.map(str::trim).filter(|o| !o.is_empty()) {
-        return format!("{}{base}", origin.trim_end_matches('/'));
+/// Log once at start when OAuth would be on but has no public address.
+pub fn log_at_start(config: &AppConfig) {
+    if config.mcp_enabled && config.mcp_oauth_enabled && !config.demo.mode && issuer(config).is_none() {
+        tracing::warn!(
+            "OAuth for AI agents (claude.ai connectors) is off: it needs Rave's public address in WEBAUTHN_RP_ORIGIN \
+             (https://host, or http to a loopback address). Set it to connect apps with OAuth, or MCP_OAUTH_ENABLED=false \
+             to silence this; agent tokens work either way"
+        );
     }
-    let first = |name: &str| {
-        headers.get(name).and_then(|v| v.to_str().ok()).and_then(|v| v.split(',').next()).map(str::trim).filter(|v| !v.is_empty())
+}
+
+/// This server's public address with BASE_PATH (the issuer, and the base of
+/// the MCP URL tokens are bound to): `WEBAUTHN_RP_ORIGIN`, https, or plain
+/// http to a loopback address (trying it on one's own computer). `None`
+/// without one, and OAuth is then off: never from the request's `Host` or
+/// forwarded headers, which a client or a misconfigured proxy chooses.
+pub fn issuer(config: &AppConfig) -> Option<String> {
+    issuer_from(config.webauthn_rp_origin.as_deref(), config.base_path.as_deref())
+}
+
+fn issuer_from(origin: Option<&str>, base_path: Option<&str>) -> Option<String> {
+    let u = url::Url::parse(origin?.trim()).ok()?;
+    let scheme_ok = match u.scheme() {
+        "https" => true,
+        "http" => loopback(&u),
+        _ => false,
     };
-    let host = from_trusted_proxy
-        .then(|| first("x-forwarded-host"))
-        .flatten()
-        .or_else(|| first(header::HOST.as_str()))
-        .filter(|h| h.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'-' | b':' | b'[' | b']')))
-        .unwrap_or("localhost");
-    let scheme = if crate::routes::forwarded_https(headers) { "https" } else { "http" };
-    format!("{scheme}://{}{base}", host.to_ascii_lowercase())
+    if !scheme_ok || u.path() != "/" || u.query().is_some() || u.fragment().is_some() || !u.username().is_empty() || u.password().is_some() {
+        return None;
+    }
+    let base = base_path.unwrap_or("").trim_end_matches('/');
+    Some(format!("{}{base}", u.origin().ascii_serialization()))
 }
 
 /// The MCP URL: the resource tokens are for.
@@ -172,39 +192,25 @@ fn db_failed(e: String) -> Response {
 // ---------------------------------------------------------------------------
 
 /// `GET /.well-known/oauth-protected-resource[/api/mcp]` (RFC 9728).
-pub async fn protected_resource(
-    headers: HeaderMap,
-    FromTrustedProxy(trusted): FromTrustedProxy,
-    Extension(config): Extension<Arc<AppConfig>>,
-) -> Response {
-    if !enabled(&config) {
-        return not_offered();
-    }
-    let base = public_base(&config, &headers, trusted);
-    axum::Json(json!({
+pub async fn protected_resource(Extension(config): Extension<Arc<AppConfig>>) -> Response {
+    let Some(base) = offered(&config) else { return not_offered() };
+    no_store(axum::Json(json!({
         "resource": mcp_url(&base),
         "authorization_servers": [base],
         "scopes_supported": app_tokens::MCP_SCOPES,
         "bearer_methods_supported": ["header"],
         "resource_name": "Rave",
     }))
-    .into_response()
+    .into_response())
 }
 
 /// `GET /.well-known/oauth-authorization-server` and
 /// `/.well-known/openid-configuration` (RFC 8414; the second for clients
 /// that look there when the issuer has a path, BASE_PATH).
-pub async fn authorization_server(
-    headers: HeaderMap,
-    FromTrustedProxy(trusted): FromTrustedProxy,
-    Extension(config): Extension<Arc<AppConfig>>,
-) -> Response {
-    if !enabled(&config) {
-        return not_offered();
-    }
-    let base = public_base(&config, &headers, trusted);
+pub async fn authorization_server(Extension(config): Extension<Arc<AppConfig>>) -> Response {
+    let Some(base) = offered(&config) else { return not_offered() };
     let auth_methods = ["none", "client_secret_basic", "client_secret_post"];
-    axum::Json(json!({
+    no_store(axum::Json(json!({
         "issuer": base,
         "authorization_endpoint": format!("{base}/api/oauth/authorize"),
         "token_endpoint": format!("{base}/api/oauth/token"),
@@ -219,7 +225,7 @@ pub async fn authorization_server(
         "scopes_supported": app_tokens::MCP_SCOPES,
         "authorization_response_iss_parameter_supported": true,
     }))
-    .into_response()
+    .into_response())
 }
 
 // ---------------------------------------------------------------------------
@@ -273,9 +279,40 @@ fn redirect_matches(registered: &str, given: &str) -> bool {
         && g.password().is_none()
 }
 
-/// A client's name as shown to users: no control characters, at most 100 characters.
+/// Unicode format characters (general category Cf): invisible, and some
+/// reorder the text around them (bidi overrides and isolates, zero-width
+/// joiners, soft hyphen, tags), so a name could read as something else.
+fn format_char(c: char) -> bool {
+    matches!(
+        u32::from(c),
+        0xAD | 0x600..=0x605
+            | 0x61C
+            | 0x6DD
+            | 0x70F
+            | 0x890..=0x891
+            | 0x8E2
+            | 0x180E
+            | 0x200B..=0x200F
+            | 0x202A..=0x202E
+            | 0x2060..=0x2064
+            | 0x2066..=0x206F
+            | 0xFEFF
+            | 0xFFF9..=0xFFFB
+            | 0x110BD
+            | 0x110CD
+            | 0x13430..=0x1343F
+            | 0x1BCA0..=0x1BCA3
+            | 0x1D173..=0x1D17A
+            | 0xE0001
+            | 0xE0020..=0xE007F
+    )
+}
+
+/// A client's name as shown to users: no control or format characters,
+/// whitespace collapsed, at most [`MAX_CLIENT_NAME`] characters. Still only
+/// what the app says it is called: the dialog labels it so.
 fn clean_name(name: &str) -> String {
-    let clean: String = name.chars().filter(|c| !c.is_control()).collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ");
+    let clean: String = name.chars().filter(|c| !c.is_control() && !format_char(*c)).collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ");
     clean.chars().take(MAX_CLIENT_NAME).collect()
 }
 
@@ -283,8 +320,9 @@ fn registration_error(error: &str, description: &str) -> Response {
     oauth_error(StatusCode::BAD_REQUEST, error, description)
 }
 
-/// `POST /api/oauth/register` (RFC 7591): no authentication, limited per address.
-pub async fn register(services: AppServices, body: Bytes) -> Response {
+/// `POST /api/oauth/register` (RFC 7591): no authentication, limited per
+/// address (requests by the router's rate limit, never-used registrations here).
+pub async fn register(ClientIp(ip): ClientIp, services: AppServices, body: Bytes) -> Response {
     if !enabled(&services.config) {
         return not_offered();
     }
@@ -347,15 +385,20 @@ pub async fn register(services: AppServices, body: Bytes) -> Response {
         created_at: now,
     };
     let row = client.clone();
-    let stored = with_server_db(&services.server_db, move |c| {
-        store::prune_clients(c, now)?;
-        store::register_client(c, &row, MAX_CLIENTS)
-    })
-    .await;
+    let from = crate::routes::rate_limit_key(ip).to_string();
+    let stored = with_server_db(&services.server_db, move |c| store::register_client(c, &row, &from, MAX_CLIENTS, MAX_UNUSED_PER_ADDRESS)).await;
     match stored {
-        Ok(true) => {}
-        Ok(false) => {
-            tracing::warn!("OAuth: client registration refused, {MAX_CLIENTS} clients registered");
+        Ok(store::Registered::Stored) => {}
+        Ok(store::Registered::AddressFull) => {
+            tracing::info!(%ip, "OAuth: client registration refused, too many unused ones from the address");
+            return oauth_error(
+                StatusCode::TOO_MANY_REQUESTS,
+                "temporarily_unavailable",
+                "Too many registrations from this address that were never used; try again later",
+            );
+        }
+        Ok(store::Registered::Full) => {
+            tracing::warn!("OAuth: client registration refused, {MAX_CLIENTS} clients registered and all in use");
             return oauth_error(StatusCode::SERVICE_UNAVAILABLE, "temporarily_unavailable", "Too many registered clients; try again later");
         }
         Err(e) => return db_failed(e),
@@ -505,17 +548,12 @@ fn frame_and_cache_headers(h: &mut HeaderMap) {
 /// `GET /api/oauth/authorize` (the authorization endpoint): check the
 /// request, then send the browser to the web app, which asks the user
 /// (signing in first if need be).
-pub async fn authorize(
-    headers: HeaderMap,
-    FromTrustedProxy(trusted): FromTrustedProxy,
-    services: AppServices,
-    RawQuery(raw): RawQuery,
-) -> Response {
-    if !enabled(&services.config) {
+pub async fn authorize(services: AppServices, RawQuery(raw): RawQuery) -> Response {
+    let Some(issuer) = offered(&services.config) else {
         return error_page("Connecting apps with OAuth is turned off on this Rave server.");
-    }
+    };
     let raw = raw.unwrap_or_default();
-    let mcp = mcp_url(&public_base(&services.config, &headers, trusted));
+    let mcp = mcp_url(&issuer);
     if let Err(message) = parse_request(&services.server_db, &raw, &mcp).await {
         return error_page(&message);
     }
@@ -536,37 +574,51 @@ fn consent_refused(message: String) -> AppError {
     AppError::BadRequest(message).with_code(codes::OAUTH_REQUEST_INVALID)
 }
 
-fn host_of(uri: &str) -> String {
-    url::Url::parse(uri).ok().and_then(|u| u.host_str().map(str::to_string)).unwrap_or_default()
+/// Where a redirect URI sends the browser, as the user should read it:
+/// `(origin, origin as sent (punycode), whether the host has non-ASCII letters)`.
+/// A look-alike name (`claude.ai` in Cyrillic) shows as what it is, flagged.
+pub fn redirect_origin(uri: &str) -> (String, String, bool) {
+    let Ok(u) = url::Url::parse(uri) else { return (String::new(), String::new(), false) };
+    let ascii = u.origin().ascii_serialization();
+    let host = u.host_str().unwrap_or("");
+    let (unicode_host, decoded) = idna::domain_to_unicode(host);
+    let idn = decoded.is_ok() && !unicode_host.is_ascii();
+    let shown = if idn { ascii.replacen(host, &unicode_host, 1) } else { ascii.clone() };
+    (shown, ascii, idn)
+}
+
+fn not_offered_to_user() -> AppError {
+    AppError::NotFound("OAuth for AI agents is turned off on this server".into()).with_code(codes::OAUTH_DISABLED)
 }
 
 /// `GET /api/oauth/consent?request=…` (session): what the consent dialog shows.
 pub async fn consent_info(
     Extension(session): Extension<SessionState>,
-    headers: HeaderMap,
-    FromTrustedProxy(trusted): FromTrustedProxy,
     services: AppServices,
     Query(q): Query<ConsentQuery>,
 ) -> Result<Response, AppError> {
-    if !enabled(&services.config) {
-        return Err(AppError::NotFound("OAuth for AI agents is turned off on this server".into()).with_code(codes::OAUTH_DISABLED));
-    }
-    let mcp = mcp_url(&public_base(&services.config, &headers, trusted));
-    let req = parse_request(&services.server_db, &q.request, &mcp).await.map_err(consent_refused)?;
+    let Some(issuer) = offered(&services.config) else { return Err(not_offered_to_user()) };
+    let req = parse_request(&services.server_db, &q.request, &mcp_url(&issuer)).await.map_err(consent_refused)?;
     let offered = offered_for(&session.user_hash, &req.offered).await;
     let (user_hash, client_id) = (session.user_hash.clone(), req.client.client_id.clone());
-    let reconnect = with_server_db(&services.server_db, move |c| store::has_grant(c, &user_hash, &client_id))
+    let earlier = with_server_db(&services.server_db, move |c| store::grant_scope(c, &user_hash, &client_id))
         .await
         .map_err(AppError::InternalError)?;
-    let scopes: Vec<Value> = offered.iter().map(|s| json!({ "scope": s, "checked": DEFAULT_SCOPES.contains(s) })).collect();
+    // An app the user never connected: nothing ticked, they pick. One they
+    // did: what it had (sending never by itself).
+    let checked = |s: &str| earlier.as_deref().is_some_and(|e| app_tokens::has_scope(e, s)) && !SEND_SCOPES.contains(&s);
+    let scopes: Vec<Value> = offered.iter().map(|s| json!({ "scope": s, "checked": checked(s) })).collect();
+    let (origin, origin_ascii, idn) = redirect_origin(&req.redirect_uri);
     let mut resp = axum::Json(json!({
         "client_name": req.client.client_name,
         "client_id": req.client.client_id,
         "redirect_uri": req.redirect_uri,
-        "redirect_host": host_of(&req.redirect_uri),
+        "redirect_origin": origin,
+        "redirect_origin_ascii": origin_ascii,
+        "redirect_idn": idn,
         "account": session.email,
         "scopes": scopes,
-        "reconnect": reconnect,
+        "reconnect": earlier.is_some(),
     }))
     .into_response();
     frame_and_cache_headers(resp.headers_mut());
@@ -602,15 +654,11 @@ fn answer_url(redirect_uri: &str, params: &[(&str, &str)], issuer: &str, state: 
 /// either way the answer is the address the web app sends the browser to.
 pub async fn consent(
     Extension(session): Extension<SessionState>,
-    headers: HeaderMap,
-    FromTrustedProxy(trusted): FromTrustedProxy,
+    Extension(admin): Extension<Arc<AdminState>>,
     services: AppServices,
     axum::Json(body): axum::Json<ConsentBody>,
 ) -> Result<Response, AppError> {
-    if !enabled(&services.config) {
-        return Err(AppError::NotFound("OAuth for AI agents is turned off on this server".into()).with_code(codes::OAUTH_DISABLED));
-    }
-    let issuer = public_base(&services.config, &headers, trusted);
+    let Some(issuer) = offered(&services.config) else { return Err(not_offered_to_user()) };
     let req = parse_request(&services.server_db, &body.request, &mcp_url(&issuer)).await.map_err(consent_refused)?;
     let reply = |redirect: String| {
         let mut resp = axum::Json(json!({ "redirect": redirect })).into_response();
@@ -627,6 +675,11 @@ pub async fn consent(
         return Err(consent_refused(format!("The app did not ask for {}", cut(bad, 40))));
     }
     let scope = app_tokens::mcp_scope_list(&body.scopes).map_err(AppError::BadRequest)?;
+    // Sending in the user's name: only right after they signed in again (as
+    // when a token gets more permissions), so a stolen session cannot.
+    if body.scopes.iter().any(|s| SEND_SCOPES.contains(&s.as_str())) && !admin.recently_authenticated(&session.account_id) {
+        return Ok(crate::routes::auth::json_error(StatusCode::UNAUTHORIZED, codes::REAUTH_REQUIRED, "Enter your password again to continue"));
+    }
     let code = random(CODE_PREFIX);
     let now = chrono::Utc::now().timestamp();
     let row = store::Code {
@@ -681,9 +734,9 @@ fn invalid_client(basic: bool) -> Response {
     resp
 }
 
-/// The client of a token or revocation request, authenticated: HTTP Basic
-/// (`client_secret_basic`), `client_secret` in the body, or none for a
-/// public client.
+/// The client of a token or revocation request, authenticated the way it
+/// registered: HTTP Basic (`client_secret_basic`), `client_secret` in the
+/// body (`client_secret_post`), or no secret at all (`none`, a public client).
 async fn authenticate(services: &AppServices, headers: &HeaderMap, p: &std::collections::HashMap<String, String>) -> Result<store::Client, Response> {
     let basic = headers
         .get(header::AUTHORIZATION)
@@ -712,6 +765,17 @@ async fn authenticate(services: &AppServices, headers: &HeaderMap, p: &std::coll
     let id = client_id.clone();
     let client = with_server_db(&services.server_db, move |c| store::find_client(c, &id)).await.map_err(db_failed)?;
     let Some(client) = client else { return Err(invalid_client(is_basic)) };
+    let method = match (is_basic, secret.as_deref().is_some_and(|s| !s.is_empty())) {
+        (true, _) => "client_secret_basic",
+        (false, true) => "client_secret_post",
+        (false, false) => "none",
+    };
+    // A public client may send Basic with an empty secret (RFC 6749 §2.3.1 allows it).
+    let public_basic = client.auth_method == "none" && is_basic && secret.as_deref().is_none_or(str::is_empty);
+    if method != client.auth_method && !public_basic {
+        tracing::debug!(client = %client.client_id, registered = %client.auth_method, used = method, "OAuth: client authentication method refused");
+        return Err(invalid_client(is_basic));
+    }
     if let Some(stored) = &client.secret_sha256 {
         let ok = secret.as_deref().is_some_and(|s| same_hash(&hash_secret(s), stored));
         if !ok {
@@ -735,8 +799,7 @@ fn invalid_grant(description: &str) -> Response {
 
 /// Whether the user behind a connection may still be read (as a bearer
 /// token checks it): not shut down, disabled, or due a new password.
-fn user_open(services: &AppServices, user_hash: &str, login: &str) -> bool {
-    let pool = &services.db_pool_manager;
+fn user_open(pool: &crate::db::pool::DbPoolManager, user_hash: &str, login: &str) -> bool {
     !(pool.gate().is_closed(user_hash) || pool.flags().is_disabled(login) || pool.flags().must_change(login)) && pool.has_user_db(user_hash)
 }
 
@@ -802,85 +865,93 @@ async fn exchange_code(
         return oauth_error(StatusCode::BAD_REQUEST, "invalid_request", "code is missing");
     };
     let now = chrono::Utc::now().timestamp();
-    let hash = hash_secret(code);
-    let taken = match with_server_db(&services.server_db, move |c| store::take_code(c, &hash, now)).await {
-        Ok(t) => t,
-        Err(e) => return db_failed(e),
-    };
-    let code_row = match taken {
-        store::TakenCode::Fresh(row) => row,
-        store::TakenCode::Replayed(grant) => {
-            revoke_on_replay(services, state, grant, "authorization code").await;
-            return invalid_grant("The code was used already");
+    // Checked once the code is taken, in the same transaction that makes the
+    // connection: a failed check uses the code up all the same.
+    let check = {
+        let (client, p, pool) = (client.clone(), p.clone(), services.db_pool_manager.clone());
+        move |row: &store::Code| -> Result<(), Response> {
+            if row.client_id != client.client_id {
+                return Err(invalid_grant("The code is another client's"));
+            }
+            if row.expires_at <= now {
+                return Err(invalid_grant("The code expired"));
+            }
+            let redirect_ok = match (&row.redirect_uri, p.get("redirect_uri")) {
+                (Some(r), Some(given)) => r == given,
+                (Some(_), None) => false,
+                (None, Some(given)) => client.redirect_uris.iter().any(|reg| redirect_matches(reg, given)),
+                (None, None) => true,
+            };
+            if !redirect_ok {
+                return Err(invalid_grant("The redirect_uri is not the one of the authorization request"));
+            }
+            let Some(verifier) = p.get("code_verifier") else {
+                return Err(invalid_grant("code_verifier is missing (PKCE)"));
+            };
+            if !pkce_matches(verifier, &row.code_challenge) {
+                return Err(invalid_grant("The code_verifier does not match the code_challenge"));
+            }
+            if p.get("resource").is_some_and(|r| !same_resource(r, &row.resource)) {
+                return Err(oauth_error(StatusCode::BAD_REQUEST, "invalid_target", "The resource is not the one the code is for"));
+            }
+            if !user_open(&pool, &row.user_hash, &row.login) {
+                return Err(invalid_grant("The user can no longer be signed in to"));
+            }
+            Ok(())
         }
-        store::TakenCode::Unknown => return invalid_grant("Unknown code"),
     };
-    // The code is used up from here, whatever the outcome.
-    if code_row.client_id != client.client_id {
-        return invalid_grant("The code is another client's");
-    }
-    if code_row.expires_at <= now {
-        return invalid_grant("The code expired");
-    }
-    let redirect_ok = match (&code_row.redirect_uri, p.get("redirect_uri")) {
-        (Some(r), Some(given)) => r == given,
-        (Some(_), None) => false,
-        (None, Some(given)) => client.redirect_uris.iter().any(|reg| redirect_matches(reg, given)),
-        (None, None) => true,
-    };
-    if !redirect_ok {
-        return invalid_grant("The redirect_uri is not the one of the authorization request");
-    }
-    let Some(verifier) = p.get("code_verifier") else {
-        return invalid_grant("code_verifier is missing (PKCE)");
-    };
-    if !pkce_matches(verifier, &code_row.code_challenge) {
-        return invalid_grant("The code_verifier does not match the code_challenge");
-    }
-    if p.get("resource").is_some_and(|r| !same_resource(r, &code_row.resource)) {
-        return oauth_error(StatusCode::BAD_REQUEST, "invalid_target", "The resource is not the one the code is for");
-    }
-    if !user_open(services, &code_row.user_hash, &code_row.login) {
-        return invalid_grant("The user can no longer be signed in to");
-    }
     let (access, refresh) = (random(ACCESS_PREFIX), random(REFRESH_PREFIX));
     let grant_id = app_tokens::mint().id;
-    let name: String = client.client_name.chars().take(64).collect();
+    let name = client.client_name.clone();
     let (gid, access_hash, refresh_hash, code_hash, client_id) =
         (grant_id.clone(), hash_secret(&access), hash_secret(&refresh), hash_secret(code), client.client_id.clone());
-    let row = code_row.clone();
     let outcome = with_server_db(&services.server_db, move |c| {
         let g = store::NewGrant {
             grant_id: &gid,
-            user_hash: &row.user_hash,
-            login: &row.login,
             name: &name,
-            scope: &row.scope,
             client_id: &client_id,
-            resource: &row.resource,
-            code_sha256: &code_hash,
             access_sha256: &access_hash,
             access_expires_at: now + ACCESS_TTL,
             refresh_sha256: &refresh_hash,
             refresh_expires_at: now + REFRESH_TTL,
             now,
         };
-        let outcome = store::create_grant(c, &g, app_tokens::MAX_PER_USER)?;
-        store::touch_client(c, &client_id, now)?;
-        Ok(outcome)
+        store::exchange_code(c, &code_hash, check, &g, app_tokens::MAX_PER_USER)
     })
     .await;
     match outcome {
-        Ok(store::GrantOutcome::Created(replaced)) => {
+        Ok(store::Exchanged::Created { code, replaced }) => {
             for old in replaced {
                 state.announce_revoked(&old);
             }
             tracing::info!(token = %grant_id, client = %client.client_id, "OAuth: app connected");
-            token_answer(&access, &refresh, &code_row.scope)
+            token_answer(&access, &refresh, &code.scope)
         }
-        Ok(store::GrantOutcome::AtLimit) => invalid_grant("The user has as many app tokens as allowed"),
+        Ok(store::Exchanged::Refused(resp)) => resp,
+        Ok(store::Exchanged::AtLimit) => invalid_grant("The user has as many app tokens as allowed"),
+        Ok(store::Exchanged::Replayed(grant)) => {
+            // Revoked in the exchange's transaction; end its open streams.
+            if let Some(grant) = grant {
+                state.announce_revoked(&grant);
+                tracing::warn!(token = %grant, "OAuth: a used authorization code was presented again; the connection is revoked");
+            }
+            invalid_grant("The code was used already")
+        }
+        Ok(store::Exchanged::Unknown) => invalid_grant("Unknown code"),
         Err(e) => db_failed(e),
     }
+}
+
+/// The scopes a refresh asks for (RFC 6749 §6), within the connection's:
+/// `Ok(None)` when it names none (all of the connection's), `Err` when it
+/// names one the connection does not have.
+fn refresh_scope(asked: Option<&str>, granted: &str) -> Result<Option<String>, ()> {
+    let Some(asked) = asked.filter(|a| !a.trim().is_empty()) else { return Ok(None) };
+    if asked.split_whitespace().any(|s| !app_tokens::has_scope(granted, s)) {
+        return Err(());
+    }
+    let list: Vec<&str> = granted.split_whitespace().filter(|g| asked.split_whitespace().any(|a| a == *g)).collect();
+    Ok((list.join(" ") != granted).then(|| list.join(" ")))
 }
 
 async fn refresh(
@@ -894,19 +965,21 @@ async fn refresh(
     };
     let now = chrono::Utc::now().timestamp();
     let (hash, client_id) = (hash_secret(presented), client.client_id.clone());
-    let taken = match with_server_db(&services.server_db, move |c| store::take_refresh(c, &hash, &client_id, now)).await {
+    // Look first, use up only once every check passed: a refused refresh
+    // leaves the token as it was, so the client's next try is no "reuse".
+    let found = {
+        let (hash, client_id) = (hash.clone(), client_id.clone());
+        with_server_db(&services.server_db, move |c| store::find_refresh(c, &hash, &client_id, now)).await
+    };
+    let found = match found {
         Ok(t) => t,
         Err(e) => return db_failed(e),
     };
-    let (grant, resource) = match taken {
+    let (grant, resource) = match found {
         store::TakenRefresh::Fresh { grant, resource } => (grant, resource),
-        store::TakenRefresh::Reused(g) => {
-            revoke_on_replay(services, state, Some(g), "refresh token").await;
-            return invalid_grant("The refresh token was used already; connect the app again");
-        }
-        store::TakenRefresh::Invalid => return invalid_grant("Unknown or expired refresh token"),
+        other => return refresh_refused(services, state, other).await,
     };
-    if !user_open(services, &grant.user_hash, &grant.login) {
+    if !user_open(&services.db_pool_manager, &grant.user_hash, &grant.login) {
         return invalid_grant("The user can no longer be signed in to");
     }
     if app_tokens::idle_expired(&grant.scope, grant.created_at, grant.last_used_at, now) {
@@ -915,22 +988,35 @@ async fn refresh(
     if p.get("resource").is_some_and(|r| !same_resource(r, &resource)) {
         return oauth_error(StatusCode::BAD_REQUEST, "invalid_target", "The resource is not the one the connection is for");
     }
-    if let Some(asked) = p.get("scope")
-        && asked.split_whitespace().any(|s| !app_tokens::has_scope(&grant.scope, s))
-    {
+    let Ok(narrower) = refresh_scope(p.get("scope").map(String::as_str), &grant.scope) else {
         return oauth_error(StatusCode::BAD_REQUEST, "invalid_scope", "More scopes than the user granted");
-    }
+    };
     let (access, next) = (random(ACCESS_PREFIX), random(REFRESH_PREFIX));
-    let (gid, cid, res, ah, rh) = (grant.id.clone(), client.client_id.clone(), resource.clone(), hash_secret(&access), hash_secret(&next));
-    let stored = with_server_db(&services.server_db, move |c| {
-        store::rotate(c, &gid, &cid, &res, (&ah, now + ACCESS_TTL), (&rh, now + REFRESH_TTL), now)?;
-        store::touch_client(c, &cid, now)
+    let (ah, rh, access_scope) = (hash_secret(&access), hash_secret(&next), narrower.clone());
+    let rotated = with_server_db(&services.server_db, move |c| {
+        store::rotate(c, &hash, &client_id, (&ah, now + ACCESS_TTL, access_scope.as_deref()), (&rh, now + REFRESH_TTL), now)
     })
     .await;
-    if let Err(e) = stored {
-        return db_failed(e);
+    match rotated {
+        Ok(store::Rotated::Done) => token_answer(&access, &next, narrower.as_deref().unwrap_or(&grant.scope)),
+        Ok(store::Rotated::NotFresh(now_is)) => refresh_refused(services, state, *now_is).await,
+        Err(e) => db_failed(e),
     }
-    token_answer(&access, &next, &grant.scope)
+}
+
+/// The answer to a refresh token that is not (or no longer) fresh.
+async fn refresh_refused(services: &AppServices, state: &AppTokenState, found: store::TakenRefresh) -> Response {
+    match found {
+        store::TakenRefresh::Reused(g) => {
+            revoke_on_replay(services, state, Some(g), "refresh token").await;
+            invalid_grant("The refresh token was used already; connect the app again")
+        }
+        store::TakenRefresh::JustReplaced => {
+            tracing::info!("OAuth: the refresh token just replaced was presented again; refused, the connection stays");
+            invalid_grant("The refresh token was just replaced by a newer one; use that")
+        }
+        store::TakenRefresh::Invalid | store::TakenRefresh::Fresh { .. } => invalid_grant("Unknown or expired refresh token"),
+    }
 }
 
 /// `POST /api/oauth/revoke` (RFC 7009, form `token`): a refresh token
@@ -1041,20 +1127,42 @@ mod tests {
     fn client_names_are_cleaned() {
         assert_eq!(clean_name("  Claude\u{0}\n  app "), "Claude app");
         assert_eq!(clean_name(&"x".repeat(300)).chars().count(), MAX_CLIENT_NAME);
+        // Bidi overrides and isolates, zero-width characters, soft hyphen, tags.
+        assert_eq!(clean_name("Cla\u{200B}ude \u{202E}lanigiro\u{202C} \u{2066}x\u{2069}\u{AD}\u{FEFF}\u{E0041}"), "Claude lanigiro x");
+        assert_eq!(clean_name("Åsa’s Mail-App 📬"), "Åsa’s Mail-App 📬", "ordinary letters and symbols stay");
     }
 
     #[test]
-    fn the_public_base_comes_from_the_configured_origin_or_the_request() {
-        let mut h = HeaderMap::new();
-        h.insert(header::HOST, HeaderValue::from_static("Mail.Example.com"));
-        assert_eq!(base_from(None, None, &h, false), "http://mail.example.com");
-        h.insert("x-forwarded-proto", HeaderValue::from_static("https"));
-        h.insert("x-forwarded-host", HeaderValue::from_static("other.example"));
-        assert_eq!(base_from(None, None, &h, false), "https://mail.example.com", "X-Forwarded-Host only from a trusted proxy");
-        assert_eq!(base_from(None, None, &h, true), "https://other.example");
-        assert_eq!(base_from(Some("https://rave.example.com/"), Some("/rave/"), &h, true), "https://rave.example.com/rave");
-        let mut bad = HeaderMap::new();
-        bad.insert(header::HOST, HeaderValue::from_static("evil.example/x?"));
-        assert_eq!(base_from(None, None, &bad, false), "http://localhost", "not a host name");
+    fn the_issuer_is_only_the_configured_public_origin() {
+        assert_eq!(issuer_from(Some("https://Mail.Example.com/"), None).as_deref(), Some("https://mail.example.com"));
+        assert_eq!(issuer_from(Some("https://rave.example.com"), Some("/rave/")).as_deref(), Some("https://rave.example.com/rave"));
+        assert_eq!(issuer_from(Some("https://rave.example.com:443"), None).as_deref(), Some("https://rave.example.com"));
+        assert_eq!(issuer_from(Some("https://rave.example.com:8443"), None).as_deref(), Some("https://rave.example.com:8443"));
+        assert_eq!(issuer_from(Some("http://localhost:3011"), None).as_deref(), Some("http://localhost:3011"), "loopback http for trying it");
+        for bad in ["", "http://mail.example.com", "https://mail.example.com/path", "https://mail.example.com/?x=1", "mail.example.com", "ftp://mail.example.com"] {
+            assert_eq!(issuer_from(Some(bad), None), None, "{bad}");
+        }
+        assert_eq!(issuer_from(None, Some("/rave")), None, "no origin, no OAuth");
+    }
+
+    #[test]
+    fn redirect_origins_show_look_alike_hosts() {
+        assert_eq!(redirect_origin("https://client.example.com/cb?x=1"), ("https://client.example.com".into(), "https://client.example.com".into(), false));
+        assert_eq!(redirect_origin("http://127.0.0.1:4000/cb"), ("http://127.0.0.1:4000".into(), "http://127.0.0.1:4000".into(), false));
+        // "claude.ai" with a Cyrillic а.
+        let (shown, ascii, idn) = redirect_origin("https://cl\u{0430}ude.ai/cb");
+        assert!(idn);
+        assert_eq!(shown, "https://cl\u{0430}ude.ai");
+        assert!(ascii.starts_with("https://xn--"), "{ascii}");
+    }
+
+    #[test]
+    fn a_refresh_may_ask_for_fewer_scopes() {
+        let granted = "mail.read mail.draft calendar.read";
+        assert_eq!(refresh_scope(None, granted), Ok(None));
+        assert_eq!(refresh_scope(Some(" "), granted), Ok(None));
+        assert_eq!(refresh_scope(Some("calendar.read mail.draft mail.read"), granted), Ok(None), "all of them");
+        assert_eq!(refresh_scope(Some("calendar.read mail.read"), granted), Ok(Some("mail.read calendar.read".into())));
+        assert_eq!(refresh_scope(Some("mail.read mail.send"), granted), Err(()));
     }
 }
