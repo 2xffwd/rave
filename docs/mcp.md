@@ -79,7 +79,7 @@ agents, so your password is never sent to another server.
 | Scope | Permission | Tools |
 |---|---|---|
 | `mail.read` | Read mail | `search_mail`, `get_message`, `get_thread`, `get_attachment_text`, `list_folders`, `list_accounts`, `lookup_contact` |
-| `mail.draft` | Write drafts | `create_draft`, `draft_reply` |
+| `mail.draft` | Write drafts | `create_draft`, `draft_reply` (attaching files from your mail also needs `mail.read`) |
 | `mail.organize` | Organise mail | `move`, `archive`, `set_flags`, `add_tags`, `remove_tags`, `snooze` |
 | `mail.send` | Send drafts | `send_draft` (only drafts an agent made); also needed for invitation answers that go by mail |
 | `calendar.read` | Read calendar | `list_events`, `find_free_time` |
@@ -145,7 +145,9 @@ UID.
   ("insurance") also finds newsletters and ads; several specific terms, `word*` for compound words
   and inflections (there is no stemming), and `has:attachment` or `filename:pdf` find documents.
 - **`get_message`**: headers, the body as plain text (HTML turned into text, at most 50 000
-  characters) and the list of attachments. Does not mark the message read.
+  characters) and the list of attachments (`id`, `filename`, `content_type`, `size`; the `id`
+  is what `create_draft` and `draft_reply` take to attach the file). Does not mark the message
+  read.
 - **`get_thread`**: the conversation (also your replies in Sent), up to 30 messages.
 - **`get_attachment_text`**: the text Rave extracted from an attachment for search (with Tika,
   see [attachment search](attachment-search.md)). Never the file itself. `filename` is optional:
@@ -157,11 +159,27 @@ UID.
   address are left out). `list_accounts` returns your own configuration, so its block says so
   instead of calling it other people's writing; it stays inside the data markers, because names
   are free text and a connected account's address comes from its provider's sign-in.
-- **`create_draft`**, **`draft_reply`**: plain-text drafts saved in Drafts for you to review and
+- **`create_draft`**, **`draft_reply`**: drafts saved in Drafts for you to review and
   send. `draft_reply` works like Reply (or Reply all) in Rave: the sender as recipient, `Re:`,
   threading headers, the original quoted below, and the From address Rave would pick for the
   reply (an identity the mail was sent to, else the connected account that fetched it, else
   your default). The draft keeps that From when you open it in Rave.
+  - **Body**: plain text (`body`), or HTML (`html`). Rave sanitizes the HTML on the server as
+    the app sanitizes HTML it shows in its own pages: no scripts, event handlers, forms, frames,
+    `<style>` or `<link>` (inline styles stay); links and images only `http`, `https` and
+    `mailto`, never relative, so no `cid:` image or Rave's own image URLs. With only `html`, the
+    plain-text version is made from it. In an HTML reply the original is quoted as HTML too (its
+    text, not its HTML, so none of its images come along).
+  - **Attachments** (`attachments`, at most 20 files and 25 MB together): a file from your mail,
+    by `folder`, `uid` and `attachment_id` (or `filename`) as `get_message` lists the message's
+    attachments, which needs **`mail.read`** as well; or a small file given inline (`filename`,
+    `content_type`, default `application/octet-stream`, and `base64`; at most 512 KB each and
+    700 KB together, as a tool call is at most 1 MB). A file name is one name (no folders, no
+    control characters), a type is `type/subtype`. `draft_reply` also takes
+    `forward_attachments: true` (needs `mail.read`): the original's attachments go on the reply,
+    as a forward takes them (not the images in its text, not a PGP signature). The files go on
+    the draft as files you attach in Rave do, so you see them when you open it and they are sent
+    with it; the result says how many and how large, not their names.
 - **`move`**, **`archive`**, **`set_flags`** (read/unread, starred), **`add_tags`**,
   **`remove_tags`** (existing tags), **`snooze`**: at most 100 messages per call.
 - **`send_draft`**: sends a draft an agent made with `create_draft` or `draft_reply` and that is
@@ -461,7 +479,7 @@ to a chat room. [`contrib/webhook-mcp-mail`](../contrib/webhook-mcp-mail/) is a 
   Results are capped (rows, messages, characters), and a long result is shortened before it is
   wrapped, so the untrusted-data markers always close.
 - **Activity log**: every tool call (also refused ones) is logged with the token, the tool, a
-  summary of its arguments (no message bodies; long values cut short), the outcome, how many
+  summary of its arguments (no message bodies, HTML or file contents; long values cut short), the outcome, how many
   results and how long it took. A changed or deleted event is logged with its id and the
   recurrence scope used, a contact or task with its id; a deleted event, task or contact also
   with its title or name (cut at 80 characters). A sent draft is logged with its recipients (addresses only), its
@@ -491,9 +509,10 @@ text can do:
 - Errors that can quote mail (a handler's reason, an attachment name, a header) are wrapped the
   same way. Your own addresses and names (`list_accounts`) use the same markers with a neutral
   header.
-- The tools cannot forward mail. They send only with `mail.send`: drafts an agent made, which
-  wait in the Outbox where you can cancel them, and invitation answers mailed to the organizer
-  who sent the invitation. Both count against the send limit.
+- The tools cannot forward mail as such. An agent can put mail's text, and with `mail.read` its
+  files, into a draft; it sends only with `mail.send`: drafts an agent made, which wait in the
+  Outbox where you can cancel them, and invitation answers mailed to the organizer who sent the
+  invitation. Both count against the send limit.
 
 These reduce the risk; they do not remove it. A model can still be talked into misusing the
 tools it has. So:
