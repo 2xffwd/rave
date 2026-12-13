@@ -344,7 +344,8 @@ bridges) for `proxmox-rave.sh` or `install.sh`. Details, files and memory use ar
 
 ### In the all-in-one image (Unraid, TrueNAS, Synology, `docker run`)
 
-Set `RAVE_CHAT=on` in the container's settings (Unraid: the *Chat* field) and recreate it. The
+Set `RAVE_CHAT=on` in the container's settings (Unraid: the *Chat* field; Synology, `docker run`
+and compose: `.env`, from [.env.example](../deploy/aio/.env.example)) and recreate it. The
 homeserver and the bridges in `CHAT_BRIDGES` (default `whatsapp,signal`) start inside the
 container, set up as the stack's `chat` profile does, with their data in `/data/chat`. The
 default image has the WhatsApp, Signal, Telegram and Google Messages bridges; the `full` image

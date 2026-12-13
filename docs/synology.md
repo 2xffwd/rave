@@ -28,7 +28,14 @@ You need:
    and put it in `docker/rave` (File Station → *Upload*). If the `docker` shared folder is not on
    volume 1, change `/volume1` in its one path (File Station → the folder → *Properties* shows the
    location). Look at `MAIL_UID` while you are there ([below](#settings)).
-4. **The project.** Container Manager → *Project* → *Create*:
+4. **Settings, if you need any.** Download
+   [.env.example](https://raw.githubusercontent.com/henrikekblad/rave/main/deploy/aio/.env.example),
+   rename it `.env` and put it in `docker/rave` next to `compose.yaml`, then remove the `#` in
+   front of what you need and fill it in (DSM's *Text Editor* package opens it in File Station,
+   or edit it on your computer before uploading). Every line explains its setting: *Sign in with
+   Google* or *Microsoft*, your host name for passkeys, the chat, and so on. Nothing in it is
+   needed for a first start, and without the file Rave runs with the defaults.
+5. **The project.** Container Manager → *Project* → *Create*:
    - *Project name*: `rave`
    - *Path*: *Set Path* → `docker/rave`. The wizard finds `compose.yaml` there and shows it, ready
      to edit (without the file there, pick *Upload docker-compose.yml* under *Source* instead).
@@ -47,6 +54,7 @@ administrator in the browser.
 ```bash
 cd /volume1/docker/rave
 sudo wget -O compose.yaml https://raw.githubusercontent.com/henrikekblad/rave/main/deploy/synology/compose.yaml
+sudo wget -O .env https://raw.githubusercontent.com/henrikekblad/rave/main/deploy/aio/.env.example   # optional; edit it
 sudo /var/packages/ContainerManager/target/usr/bin/docker compose up -d
 ```
 
@@ -71,17 +79,26 @@ project, not both.
    normal Google password does not work).
 4. More people: Settings → Administration → Users. An administrator needs two-step verification
    (an authenticator app, under Settings → My account → Security) before that page opens. On a home
-   network you can set `RAVE_ADMIN_REQUIRE_2FA: "false"` instead.
+   network you can set `RAVE_ADMIN_REQUIRE_2FA=false` in `.env` instead.
 
 If DSM's firewall is on (Control Panel → Security → Firewall), allow port 3011 from your LAN.
 
 ## Settings
 
-All settings are environment variables in the file. To change one: *Project* → *rave* →
-*Action* → *Stop*, edit the YAML (the project's *YAML Configurations*, or `compose.yaml` in
-`docker/rave` with a text editor), *Save*, and *Action* → *Build*. The container is recreated with
-the new settings; the data folder stays. Over SSH: edit the file, then `sudo /var/packages/ContainerManager/target/usr/bin/docker compose up -d`.
-An empty value (`""`) means the default. The file has:
+Settings are environment variables, kept in `.env` in `docker/rave` next to `compose.yaml`
+([.env.example](../deploy/aio/.env.example) lists them, each with a line on what it does; install
+step 4). `compose.yaml` passes each of them to Rave as `VAR: ${VAR:-default}`: the value from
+`.env`, or the default after `:-` when `.env` does not set it (or there is no `.env`). An empty
+value means Rave's own default. To change one: *Project* → *rave* → *Action* → *Stop*, edit
+`.env` (File Station with the *Text Editor* package, or over SSH), and *Action* → *Build*. The
+container is recreated with the new settings; the data folder stays. Over SSH: edit the file,
+then `sudo /var/packages/ContainerManager/target/usr/bin/docker compose up -d`.
+
+You can also type a value into the YAML (the project's *YAML Configurations*) in place of its
+`${...}`, as before: a value written there wins over `.env`. Keep each setting in one place.
+Settings that are not in `compose.yaml` do not reach Rave from `.env`: for another of Rave's
+[settings](configuration.md), add a line like the others under `environment:`. The file sets
+these defaults:
 
 | Variable | |
 |---|---|
@@ -97,14 +114,17 @@ An empty value (`""`) means the default. The file has:
 | `MATRIX_EXTERNAL` | `"on"`: chat (beta), users can connect their own Matrix account (matrix.org or another homeserver) under Settings → Chat. `"off"`: no one can |
 | `RAVE_CHAT`, `CHAT_BRIDGES` | `"off"`, `whatsapp,signal`. `"on"` runs the chat's homeserver and the bridges named in `CHAT_BRIDGES` inside the container (about 110 MB more memory with two; raise `mem_limit` to `1g`), for WhatsApp, Signal and other networks in Rave ([docs/chat.md](chat.md#in-the-all-in-one-image-unraid-truenas-synology-docker-run)). `TELEGRAM_API_ID` and `TELEGRAM_API_HASH` for Telegram |
 
-Any other of Rave's [settings](configuration.md) can be added the same way, for example
-`GOOGLE_CLIENT_ID` for *Sign in with Google* ([other accounts](other-accounts.md)). The image's own
-ones are listed in [deploy/aio/README.md](../deploy/aio/README.md#settings).
+It also passes on, empty unless `.env` sets them, the sign-in clients (`GOOGLE_*` and
+`MICROSOFT_*` for *Sign in with Google / Microsoft*, [other accounts](other-accounts.md)),
+`SMTP_HOST` and the rest for your own mail server, `MCP_ENABLED`, `MCP_OAUTH_ENABLED`,
+`WEBHOOKS_ENABLED`, the Tika and Office settings and the `FETCH_*` limits: everything in
+`.env.example`. The image's own settings are listed in
+[deploy/aio/README.md](../deploy/aio/README.md#settings).
 
 **Memory.** `mem_limit: 768m` caps the container (Rave and Dovecot together). One or two people
 with ordinary mailboxes get by with `600m` (a fresh install with one user peaks at about 200 MB); the peak is the first import of a large mailbox. If
 the container goes over, the kernel stops it and it starts again: raise the limit, or set
-`FETCH_MAX_PARALLEL_DOWNLOADS: "2"`.
+`FETCH_MAX_PARALLEL_DOWNLOADS=2` in `.env`.
 
 ## Updating
 
@@ -142,19 +162,23 @@ certificates do it without another container:
    - *Save*.
 4. **The certificate for the rule.** Control Panel → Security → *Certificate* → *Settings*: pick
    the new certificate for `mail.example.com`.
-5. **Rave behind it.** In the YAML, publish the port on the NAS alone and trust the proxy:
+5. **Rave behind it.** In the YAML, publish the port on the NAS alone:
 
    ```yaml
        ports:
          - "127.0.0.1:3011:3001"
-   ...
-         TRUSTED_PROXIES: "172.31.211.1"
-         COOKIE_SECURE: "true"
-         WEBAUTHN_RP_ID: mail.example.com
-         WEBAUTHN_RP_ORIGIN: https://mail.example.com
    ```
 
-   and build the project again. DSM's proxy reaches Rave from the gateway of the project's
+   and in `.env`, trust the proxy:
+
+   ```bash
+   TRUSTED_PROXIES=172.31.211.1
+   COOKIE_SECURE=true
+   WEBAUTHN_RP_ID=mail.example.com
+   WEBAUTHN_RP_ORIGIN=https://mail.example.com
+   ```
+
+   then build the project again. DSM's proxy reaches Rave from the gateway of the project's
    `rave-edge` network, which the file fixes at `172.31.211.1`; Rave then reads the clients'
    addresses from the proxy's `X-Forwarded-For` (each sign-in in Rave's log shows the address it
    saw). With the port on `127.0.0.1`, nothing on your LAN reaches Rave past the proxy, so no one
@@ -172,7 +196,7 @@ MB idle and up to 1.5 GB while it reads a file). The file has it as a second ser
 default. On a NAS with the memory to spare:
 
 1. In the YAML, delete the line `profiles: ["tika"]` under `tika`, and set
-   `TIKA_URL: http://tika:9998` under `rave`.
+   `TIKA_URL=http://tika:9998` in `.env`.
 2. Build the project again. It pulls `apache/tika` (about 450 MB).
 
 Tika is on an internal network with Rave only: no port, no internet. Or change the `rave`
@@ -272,7 +296,7 @@ Over SSH: `cd /volume1/docker/rave && sudo /var/packages/ContainerManager/target
   colon, for example `- "3012:3001"` or `- "9993:993"`.
 - **Rave stops and starts again, or *Container* shows it exited with code 137.** The memory limit
   was hit, or the NAS ran out of memory. Raise `mem_limit`, set
-  `FETCH_MAX_PARALLEL_DOWNLOADS: "2"`, stop other packages, or add memory. Resource Monitor shows
+  `FETCH_MAX_PARALLEL_DOWNLOADS=2` in `.env`, stop other packages, or add memory. Resource Monitor shows
   what the NAS has free.
 - **The log says "Operation not permitted" or "Permission denied" for `/data`.** DSM's folder
   permissions (ACLs) on the `docker` shared folder stand in the way. Check that `MAIL_UID` and
@@ -283,6 +307,12 @@ Over SSH: `cd /volume1/docker/rave && sudo /var/packages/ContainerManager/target
   developer tools show `/api/ws` with status 101 when it works.
 - **The sign-in is not kept over `http://`.** `COOKIE_SECURE` is `"true"` or `WEBAUTHN_RP_ORIGIN`
   is set: then sign in through the https address.
+- **A setting in `.env` has no effect.** `.env` must be in the same folder as `compose.yaml`
+  (`docker/rave`), named exactly `.env` (not `.env.txt` or `env.example`), with the `#` removed in
+  front of the line, `VAR=value` without spaces around `=`. The variable must be one that
+  `compose.yaml` lists under `environment:`, and not typed in there in place of its `${...}`.
+  Build the project again after a change; over SSH, `docker compose config` in that folder
+  shows what Rave gets.
 - **Healthy takes a minute.** The image's health check gives Rave 60 seconds to start; *starting*
   before that is normal.
 

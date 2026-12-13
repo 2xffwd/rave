@@ -6,6 +6,10 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+### Changed
+
+- **Settings for the all-in-one image in a `.env` file** ([#86](https://github.com/henrikekblad/rave/issues/86)). Variables set in Dockhand's environment panel (and in other compose tools that write `.env`) never reached Rave, because the Synology compose file did not use them. It now passes every setting to Rave as `VAR: ${VAR:-default}`, so a `.env` next to `compose.yaml` sets them and wins over the file's defaults (a value typed into the file in place of its `${...}` still wins over `.env`), and the file works as before without one; Synology's Compose 2.20 has no optional `env_file`. The new [deploy/aio/.env.example](deploy/aio/.env.example) lists the optional settings, commented out with a line each: *Sign in with Google / Microsoft* and their redirect URIs, reverse proxy and passkeys, administrators, your own mail server, the chat, MCP and webhooks, Tika and Office previews, the `FETCH_*` limits; `docker run --env-file .env` takes it too. Variables Dockhand marks *secret* are not written to `.env`. See [Synology](docs/synology.md#settings) and [the image](deploy/aio/README.md#with-a-compose-file).
+
 ## [0.16.0] – 2026-12-13
 
 ### Added

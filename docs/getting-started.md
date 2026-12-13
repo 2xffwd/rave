@@ -35,7 +35,8 @@ shell: [CasaOS and ZimaOS](casaos.md).
 [umbrelOS](umbrel.md).
 
 **On Unraid, TrueNAS SCALE or Synology DSM:** Rave, Dovecot and the chat in one container with
-one data folder, every setting in the platform's form or compose file, and Tika as a second
+one data folder, every setting in the platform's form or an env file
+([.env.example](../deploy/aio/.env.example)), and Tika as a second
 container if you want attachment search, or the `full` image with Tika and Office previews
 inside: [Unraid](unraid.md), [TrueNAS SCALE](truenas.md) (in the apps catalog),
 [Synology DSM](synology.md) ([the image](../deploy/aio/README.md)).

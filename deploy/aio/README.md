@@ -12,9 +12,10 @@ configuration as the [Docker stack](../stack/README.md), in two variants:
 | `full`, `<version>-full` | All of that with every bridge (also Messenger, Instagram, Slack, LinkedIn, Bluesky, X), plus Apache Tika (attachment search) and Gotenberg with LibreOffice (Office previews) | 1.85 GB; 760 MB |
 
 - **One data folder**, mapped to `/data`.
-- **Settings are environment variables**, and nothing else: the platform's form is the only
-  place to change them, and a change recreates the container. An empty variable counts as unset
-  (Unraid and TrueNAS pass an empty field as `VAR=""`).
+- **Settings are environment variables**, and nothing else: the platform's form, or an env file
+  ([.env.example](.env.example) lists the optional ones) for `docker run` and compose files, is
+  the place to change them, and a change recreates the container. An empty variable counts as
+  unset (Unraid and TrueNAS pass an empty field as `VAR=""`).
 - **No default password.** The first administrator is made in the browser with a setup code from
   the container's log ([first-run setup](../../docs/configuration.md#first-run-setup)).
 - **The chat is off** until `RAVE_CHAT=on` ([Chat](#chat-beta)); off, nothing of it runs.
@@ -40,6 +41,26 @@ docker run -d --name rave --restart unless-stopped --stop-timeout 20 \
   -p 3011:3001 -v /srv/rave:/data -e RAVE_CHAT=on -e CHAT_BRIDGES=whatsapp,signal,slack \
   ghcr.io/henrikekblad/rave-aio:full
 ```
+
+**Settings in a file**: copy [.env.example](.env.example) to `.env`, remove the `#` in front of
+what you need (*Sign in with Google*, your host name, the chat, ...), and add `--env-file .env`
+to `docker run`. Each line says what its setting does; a `-e` on the command line wins over the
+file.
+
+### With a compose file
+
+[deploy/synology/compose.yaml](../synology/compose.yaml) runs the image with Compose (change its
+`/volume1/docker/rave/data` path elsewhere). It reads `.env` next to it, made from
+[.env.example](.env.example): each setting is passed to Rave as `VAR: ${VAR:-default}`, so
+`.env` wins over the defaults in the file, a value typed in the file in place of its `${...}`
+wins over `.env`, and the file works without a `.env` (this needs no `env_file:`, whose
+`required: false` takes Compose 2.24, newer than Synology's 2.20). Only the variables the file
+lists reach Rave; add a line for any other.
+
+**Dockhand** writes the stack's environment panel to `.env` in the stack's folder, so variables
+set there (`GOOGLE_CLIENT_ID` and the rest) reach Rave through that file. Variables marked
+*secret* in Dockhand are not written to it: leave the sign-in secrets unmarked there, or put
+them in `.env` yourself.
 
 ### Attachment search
 
