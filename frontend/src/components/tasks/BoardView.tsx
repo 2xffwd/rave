@@ -424,6 +424,14 @@ interface CardRefs {
  * before or after, Alt+↑/↓ within one) or with the card's Move to… menu.
  * On a phone one column at a time, picked above it.
  */
+/** The column last shown on a phone, per board (list id), for this page's life. */
+const shownColumns = new Map<number, string>();
+
+/** Forgets the columns shown (tests). */
+export function forgetShownColumns(): void {
+  shownColumns.clear();
+}
+
 export function BoardView({
   list,
   activeId,
@@ -484,7 +492,13 @@ export function BoardView({
   const [drop, setDrop] = useState<Drop | null>(null);
   const [focusId, setFocusId] = useState<string | null>(null);
   const [said, setSaid] = useState("");
-  const [shownColumn, setShownColumn] = useState<string | null>(null);
+  // The column shown on a phone, per board: kept while a card is open (which
+  // replaces the board), so going back lands on the same column.
+  const [shownColumn, setShownColumnState] = useState<string | null>(() => shownColumns.get(list.id) ?? null);
+  const setShownColumn = (id: string) => {
+    shownColumns.set(list.id, id);
+    setShownColumnState(id);
+  };
   const [showArchived, setShowArchived] = useState(false);
   const [editing, setEditing] = useState(false);
   const [editingMarks, setEditingMarks] = useState(false);
