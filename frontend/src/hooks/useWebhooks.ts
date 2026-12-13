@@ -1,6 +1,8 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { decodeImapUtf7 } from "@/lib/imapUtf7";
+import type { FoldersResponse } from "@/types/folder";
 import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/api";
 import { useWebhooksReauthStore, withReauth } from "@/hooks/useReauth";
 import { useAuthStore } from "@/stores/useAuthStore";
@@ -23,6 +25,10 @@ export type ChatFilter = "notify" | "direct_or_mention" | "all";
 export const CHAT_FILTERS: readonly ChatFilter[] = ["notify", "direct_or_mention", "all"];
 export type ChatAccount = "main" | "external";
 
+/** Which folders `message.received` covers: the inbox, all (but Sent, Drafts, Trash, Spam), or picked ones. */
+export type MailFolders = "inbox" | "all" | "picked";
+export const MAIL_FOLDERS: readonly MailFolders[] = ["inbox", "all", "picked"];
+
 export interface WebhookOptions {
   chat_filter: ChatFilter;
   chat_accounts: ChatAccount[];
@@ -30,9 +36,68 @@ export interface WebhookOptions {
   task_notes?: boolean;
   /** Where Rave is opened: task events link to the task there (set from the page). */
   app_url?: string;
+  /** Which folders new-mail events cover (missing: the inbox). */
+  mail_folders?: MailFolders;
+  /** The folders picked (IMAP names), with `mail_folders: "picked"`. */
+  mail_folder_list?: string[];
 }
 
-export const DEFAULT_OPTIONS: WebhookOptions = { chat_filter: "notify", chat_accounts: ["main", "external"], task_notes: false };
+export const DEFAULT_OPTIONS: WebhookOptions = {
+  chat_filter: "notify",
+  chat_accounts: ["main", "external"],
+  task_notes: false,
+  mail_folders: "inbox",
+  mail_folder_list: [],
+};
+
+const isInbox = (f: string) => f.toUpperCase() === "INBOX";
+
+/**
+ * Whether new-mail events for these options cover `folder`. `excluded`: whether
+ * "All folders" leaves it out (Sent, Drafts, Trash, Spam; the server decides).
+ */
+export function coversFolder(o: WebhookOptions, folder: string, excluded: (f: string) => boolean = () => false): boolean {
+  switch (o.mail_folders ?? "inbox") {
+    case "inbox":
+      return isInbox(folder);
+    case "all":
+      return isInbox(folder) || !excluded(folder);
+    case "picked":
+      return (o.mail_folder_list ?? []).some((f) => f === folder || (isInbox(f) && isInbox(folder)));
+  }
+}
+
+/** Special-use flags of folders "All folders" leaves out (the server also goes by common names). */
+const EXCLUDED_FLAGS = ["\\sent", "\\drafts", "\\trash", "\\junk", "\\all", "\\flagged", "\\important"];
+const EXCLUDED_NAMES = ["sent", "sent items", "sent messages", "drafts", "trash", "junk", "spam", "deleted items", "snoozed", "outbox", "templates"];
+
+/** The account's folders for the hook form's picker (from the folder list already loaded), and which "All folders" leaves out. */
+export function useMailFolders(): { names: string[]; excluded: (name: string) => boolean } {
+  const queryClient = useQueryClient();
+  const folders = queryClient.getQueryData<FoldersResponse>(["folders"])?.folders ?? [];
+  const flags = new Map(folders.map((f) => [f.name, f.attributes.map((a) => a.toLowerCase())]));
+  const names = folders
+    .filter((f) => !f.attributes.some((a) => a.toLowerCase() === "\\noselect"))
+    .map((f) => f.name)
+    .sort((a, b) => (a.toUpperCase() === "INBOX" ? -1 : b.toUpperCase() === "INBOX" ? 1 : decodeImapUtf7(a).localeCompare(decodeImapUtf7(b))));
+  const excluded = (name: string) => {
+    const leaf = (name.split(/[/.]/).pop() ?? name).trim().toLowerCase();
+    return (flags.get(name) ?? []).some((a) => EXCLUDED_FLAGS.includes(a)) || EXCLUDED_NAMES.includes(leaf);
+  };
+  return { names, excluded };
+}
+
+/** Whether `next` covers a folder `old` does not. */
+export function foldersWiden(old: WebhookOptions, next: WebhookOptions, excluded: (f: string) => boolean = () => false): boolean {
+  switch (next.mail_folders ?? "inbox") {
+    case "inbox":
+      return !coversFolder(old, "INBOX");
+    case "all":
+      return (old.mail_folders ?? "inbox") !== "all";
+    case "picked":
+      return (next.mail_folder_list ?? []).some((f) => !coversFolder(old, f, excluded));
+  }
+}
 
 /** The address this page runs at, for links in task events (`https://host/path/`). */
 export function appUrl(): string {
@@ -197,7 +262,7 @@ export function useRedeliverWebhook() {
 }
 
 /** Whether a change asks for the password again (the server decides; this only says so beforehand). */
-export function widensWebhook(old: Webhook, change: WebhookChange): boolean {
+export function widensWebhook(old: Webhook, change: WebhookChange, excluded?: (f: string) => boolean): boolean {
   if (change.url !== undefined && change.url !== "") return true;
   if (change.enabled === true && !old.enabled) return true;
   if (change.events?.some((e) => !old.events.includes(e))) return true;
@@ -206,6 +271,7 @@ export function widensWebhook(old: Webhook, change: WebhookChange): boolean {
     if (rank(change.options.chat_filter) > rank(old.options.chat_filter)) return true;
     if (change.options.chat_accounts.some((a) => !old.options.chat_accounts.includes(a))) return true;
     if (change.options.task_notes && !old.options.task_notes) return true;
+    if (foldersWiden(old.options, change.options, excluded)) return true;
   }
   return false;
 }

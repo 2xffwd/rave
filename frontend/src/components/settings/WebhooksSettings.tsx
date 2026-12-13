@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import {
   CHAT_FILTERS,
   DEFAULT_OPTIONS,
+  MAIL_FOLDERS,
   TASK_EVENTS,
   WEBHOOK_EVENTS,
   appUrl,
@@ -17,12 +18,14 @@ import {
   useRotateWebhookSecret,
   useTestWebhook,
   useUpdateWebhook,
+  useMailFolders,
   useWebhookDeliveries,
   useWebhooks,
   verifySnippets,
   widensWebhook,
   type ChatAccount,
   type ChatFilter,
+  type MailFolders,
   type Webhook,
   type WebhookEvent,
   type WebhookOptions,
@@ -31,6 +34,7 @@ import {
 import { reauthenticateSecurity, useWebhooksReauthStore } from "@/hooks/useReauth";
 import { ApiRequestError } from "@/lib/apiErrors";
 import { useTranslations } from "@/lib/i18n";
+import { decodeImapUtf7 } from "@/lib/imapUtf7";
 import { cn } from "@/lib/utils";
 import { CodeBlock, CopyButton } from "./AgentsSettings";
 import { formatAgo } from "./format";
@@ -47,6 +51,8 @@ const EVENT_KEYS: Record<WebhookEvent, EventKey> = {
   "task.completed": "taskCompleted",
   "task.deleted": "taskDeleted",
 };
+type FoldersKey = "foldersInbox" | "foldersAll" | "foldersPicked";
+const FOLDERS_KEYS: Record<MailFolders, FoldersKey> = { inbox: "foldersInbox", all: "foldersAll", picked: "foldersPicked" };
 type FilterKey = "filterNotify" | "filterDirect" | "filterAll";
 const FILTER_KEYS: Record<ChatFilter, FilterKey> = { notify: "filterNotify", direct_or_mention: "filterDirect", all: "filterAll" };
 type ReasonKey = "reasonGone" | "reasonFailing" | "reasonPassword" | "reasonToken" | "reasonReset" | "reasonUser";
@@ -119,15 +125,32 @@ function HookForm({
       const has = cur.options.chat_accounts.includes(a);
       return { ...cur, options: { ...cur.options, chat_accounts: has ? cur.options.chat_accounts.filter((x) => x !== a) : [...cur.options.chat_accounts, a] } };
     });
+  const mailFolders = useMailFolders();
+  const withMail = d.events.includes("message.received");
   const withChat = d.events.includes("chat.message.received");
   const withTasks = d.events.some((e) => TASK_EVENTS.includes(e));
+  const folderMode = d.options.mail_folders ?? "inbox";
+  const picked = d.options.mail_folder_list ?? [];
+  // Picked folders no longer in the list (renamed or deleted) stay visible, to be unticked.
+  const pickable = [...mailFolders.names, ...picked.filter((f) => !mailFolders.names.includes(f))];
+  const setFolderMode = (m: MailFolders) => setD((cur) => ({ ...cur, options: { ...cur.options, mail_folders: m } }));
+  const togglePicked = (f: string) =>
+    setD((cur) => {
+      const list = cur.options.mail_folder_list ?? [];
+      return { ...cur, options: { ...cur.options, mail_folder_list: list.includes(f) ? list.filter((x) => x !== f) : [...list, f] } };
+    });
   const editing = old !== undefined;
-  const valid = d.name.trim() !== "" && (editing || d.url.trim() !== "") && d.events.length > 0;
+  const foldersOk = !withMail || folderMode !== "picked" || picked.length > 0;
+  const valid = d.name.trim() !== "" && (editing || d.url.trim() !== "") && d.events.length > 0 && foldersOk;
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (valid) onSubmit({ ...d, name: d.name.trim(), url: d.url.trim() });
+    if (!valid) return;
+    // Only the picked mode keeps a list; without new-mail events the choice goes back to the inbox.
+    const mode: MailFolders = withMail ? folderMode : "inbox";
+    const options = { ...d.options, mail_folders: mode, mail_folder_list: mode === "picked" ? picked : [] };
+    onSubmit({ ...d, name: d.name.trim(), url: d.url.trim(), options });
   };
-  const widens = old !== undefined && widensWebhook(old, { events: d.events, options: d.options, url: d.url.trim() });
+  const widens = old !== undefined && widensWebhook(old, { events: d.events, options: d.options, url: d.url.trim() }, mailFolders.excluded);
   return (
     <form onSubmit={submit} className="space-y-3 p-4" data-testid="webhook-form">
       <div>
@@ -160,6 +183,34 @@ function HookForm({
           </CheckRow>
         ))}
       </div>
+      {withMail && (
+        <div className="space-y-2 rounded-md border border-border p-3" data-testid="webhook-mail-options">
+          <span className={fieldLabelClass}>{t("foldersLabel")}</span>
+          <div role="radiogroup" aria-label={t("foldersLabel")} className="space-y-1">
+            {MAIL_FOLDERS.map((m) => (
+              <label key={m} className="flex cursor-pointer items-center gap-2 text-sm">
+                <input type="radio" name="webhook-mail-folders" checked={folderMode === m} onChange={() => setFolderMode(m)} />
+                {t(FOLDERS_KEYS[m])}
+              </label>
+            ))}
+          </div>
+          {folderMode === "all" && <p className="text-xs text-muted-foreground">{t("foldersAllHint")}</p>}
+          {folderMode === "picked" && (
+            <div data-testid="webhook-folder-list">
+              {pickable.length === 0 && <p className="text-xs text-muted-foreground">{t("foldersNone")}</p>}
+              <div className="max-h-56 overflow-y-auto">
+                {pickable.map((f) => (
+                  <CheckRow key={f} checked={picked.includes(f)} onChange={() => togglePicked(f)}>
+                    {f.toUpperCase() === "INBOX" ? t("foldersInboxName") : decodeImapUtf7(f)}
+                  </CheckRow>
+                ))}
+              </div>
+              {picked.length === 0 && <p className="text-xs text-destructive">{t("foldersPickOne")}</p>}
+            </div>
+          )}
+          {folderMode !== "inbox" && <p className="text-xs text-muted-foreground">{t("foldersMoves")}</p>}
+        </div>
+      )}
       {withChat && (
         <div className="space-y-2 rounded-md border border-border p-3" data-testid="webhook-chat-options">
           <span className={fieldLabelClass}>{t("filterLabel")}</span>
@@ -324,7 +375,7 @@ function ReauthDialog() {
 }
 
 /**
- * Settings → Webhooks: addresses Rave tells about new mail in the inbox and
+ * Settings → Webhooks: addresses Rave tells about new mail (the inbox or chosen folders) and
  * new chat messages (who, where, when; never the content), signed with a
  * secret shown once. For Home Assistant, n8n and agent runners that then read
  * the message through MCP (docs/webhooks.md).
@@ -346,6 +397,14 @@ export function WebhooksSettings() {
   const data = list.data;
   const hooks = data?.webhooks ?? [];
   const full = data ? hooks.length >= data.max : false;
+
+  /** The folders a hook's new-mail events cover, when not only the inbox. */
+  const mailScope = (hook: Webhook): string | null => {
+    const mode = hook.options.mail_folders ?? "inbox";
+    if (mode === "all") return t("foldersAll");
+    if (mode !== "picked") return null;
+    return (hook.options.mail_folder_list ?? []).map((f) => (f.toUpperCase() === "INBOX" ? t("foldersInboxName") : decodeImapUtf7(f))).join(", ");
+  };
 
   const fail = (err: Error) => {
     const msg = saveError(err);
@@ -450,6 +509,7 @@ export function WebhooksSettings() {
                   {hook.events.map((e) => (
                     <span key={e} className="rounded border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground">
                       {t(EVENT_KEYS[e])}
+                      {e === "message.received" && mailScope(hook) && ` · ${mailScope(hook)}`}
                     </span>
                   ))}
                 </div>
