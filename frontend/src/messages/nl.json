@@ -722,7 +722,17 @@
       "mailBackupStale": "Verouderd",
       "mailBackupError": "Mislukt",
       "mailBackupWaiting": "Nog niet",
-      "mailBackupOff": "Uit"
+      "mailBackupOff": "Uit",
+      "signIn": "Inloggen met Google / Microsoft",
+      "signInOffered": "Aangeboden",
+      "signInOff": "Niet ingesteld",
+      "signInIncomplete": "Niet aangeboden",
+      "signInOfferedDetail": "Aangeboden bij het koppelen van accounts en agenda's.",
+      "signInOffDetail": "Niet ingesteld op deze server: geen van {names} is gezet.",
+      "signInIncompleteDetail": "Half ingesteld, dus niet aangeboden: {problems}.",
+      "signInMissing": "{names} ontbreekt",
+      "signInNotHttps": "{name} is geen https (http alleen naar localhost)",
+      "signInNoHost": "{name} heeft geen host (is RAVE_DOMAIN leeg?)"
     },
     "sessions": {
       "title": "Sessies",

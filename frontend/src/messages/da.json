@@ -722,7 +722,17 @@
       "mailBackupStale": "Forældet",
       "mailBackupError": "Mislykkedes",
       "mailBackupWaiting": "Ikke endnu",
-      "mailBackupOff": "Fra"
+      "mailBackupOff": "Fra",
+      "signIn": "Log ind med Google / Microsoft",
+      "signInOffered": "Tilbydes",
+      "signInOff": "Ikke sat op",
+      "signInIncomplete": "Tilbydes ikke",
+      "signInOfferedDetail": "Tilbydes, når konti og kalendere tilknyttes.",
+      "signInOffDetail": "Ikke sat op på denne server: ingen af {names} er sat.",
+      "signInIncompleteDetail": "Halvt sat op, så den tilbydes ikke: {problems}.",
+      "signInMissing": "{names} mangler",
+      "signInNotHttps": "{name} er ikke https (http kun til localhost)",
+      "signInNoHost": "{name} har ingen vært (er RAVE_DOMAIN tom?)"
     },
     "sessions": {
       "title": "Sessioner",

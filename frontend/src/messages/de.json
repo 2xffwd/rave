@@ -722,7 +722,17 @@
       "mailBackupStale": "Veraltet",
       "mailBackupError": "Fehlgeschlagen",
       "mailBackupWaiting": "Noch nicht",
-      "mailBackupOff": "Aus"
+      "mailBackupOff": "Aus",
+      "signIn": "Mit Google / Microsoft anmelden",
+      "signInOffered": "Angeboten",
+      "signInOff": "Nicht eingerichtet",
+      "signInIncomplete": "Nicht angeboten",
+      "signInOfferedDetail": "Angeboten beim Verbinden von Konten und Kalendern.",
+      "signInOffDetail": "Auf diesem Server nicht eingerichtet: keine von {names} ist gesetzt.",
+      "signInIncompleteDetail": "Halb eingerichtet, daher nicht angeboten: {problems}.",
+      "signInMissing": "{names} fehlt",
+      "signInNotHttps": "{name} ist nicht https (http nur zu localhost)",
+      "signInNoHost": "{name} hat keinen Host (ist RAVE_DOMAIN leer?)"
     },
     "sessions": {
       "title": "Sitzungen",

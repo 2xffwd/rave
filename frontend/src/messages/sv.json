@@ -722,7 +722,17 @@
       "mailBackupStale": "Inaktuell",
       "mailBackupError": "Misslyckades",
       "mailBackupWaiting": "Inte än",
-      "mailBackupOff": "Av"
+      "mailBackupOff": "Av",
+      "signIn": "Logga in med Google / Microsoft",
+      "signInOffered": "Erbjuds",
+      "signInOff": "Inte inställd",
+      "signInIncomplete": "Erbjuds inte",
+      "signInOfferedDetail": "Erbjuds när konton och kalendrar ansluts.",
+      "signInOffDetail": "Inte inställd på den här servern: ingen av {names} är satt.",
+      "signInIncompleteDetail": "Halvt inställd, så den erbjuds inte: {problems}.",
+      "signInMissing": "{names} saknas",
+      "signInNotHttps": "{name} är inte https (http bara till localhost)",
+      "signInNoHost": "{name} saknar värd (är RAVE_DOMAIN tom?)"
     },
     "sessions": {
       "title": "Sessioner",
