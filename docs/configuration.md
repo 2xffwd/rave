@@ -374,7 +374,11 @@ rave-admin mail-backup off      # no more copies; the last one stays
   in the mailbox here since the last copy (`doveadm search SAVEDSINCE`), or
   it has more than the last copy left, the copy stops and says so
   (`rave-admin export <login>` keeps them, then `run --force` deletes them
-  here).
+  here). A copy that failed partway or was stopped has saved messages here
+  too: counting starts where it ended, not at the last copy made.
+- **Mail coming in there during a copy:** `doveadm backup` then exits 2
+  (*some changes couldn't be synced*); the copy is run again once, straight
+  away, before the run counts as failed.
 - **A copy that no longer fits starts over:** when the copy here and the
   mailbox there no longer go together (a new UIDVALIDITY there, mail
   delivered here and forced over), `doveadm backup` fails with exit 65
