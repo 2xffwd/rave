@@ -41,6 +41,7 @@ export const MCP_SCOPES = [
   "contacts.read",
   "contacts.write",
   "settings.read",
+  "filters.write",
   "chat.read",
   "chat.send",
 ] as const;
@@ -59,6 +60,7 @@ export const SCOPE_KEYS = {
   "contacts.read": "contactsRead",
   "contacts.write": "contactsWrite",
   "settings.read": "settingsRead",
+  "filters.write": "filtersWrite",
   "chat.read": "chatRead",
   "chat.send": "chatSend",
 } as const satisfies Record<McpScope, string>;

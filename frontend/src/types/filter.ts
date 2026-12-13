@@ -51,6 +51,8 @@ export type FilterRule = {
    * Such a rule is edited as text; conditions/actions are empty.
    */
   raw?: string;
+  /** Made by an AI agent (MCP `filters.write`): agents may change or delete only these. */
+  agent?: boolean;
 };
 
 /** Body for POST /api/filters. */

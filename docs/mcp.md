@@ -14,7 +14,7 @@ only the permissions you choose, and that you can revoke at any time.
 2. Give it a name (e.g. *Claude on my laptop*) and tick what the agent may do (see
    [Scopes](#scopes)). *Read mail*, *Write drafts*, *Read calendar*, *Read tasks*, *Read
    contacts* and *Read settings* are ticked to start with; *Send drafts* and the permissions
-   that change the calendar, tasks or contacts are not.
+   that change the calendar, tasks, contacts or filters are not.
 3. Copy the token: it is shown only once. Rave keeps only its SHA-256.
 4. Give your client the endpoint shown on the same page, `https://<your Rave>/api/mcp`, and the
    token as a bearer header. The page has ready-made snippets with the token filled in.
@@ -132,12 +132,13 @@ agents, so your password is never sent to another server.
 | `contacts.read` | Read contacts | `search_contacts`, `get_contact` |
 | `contacts.write` | Change contacts | `create_contact`, `update_contact`, `delete_contact` |
 | `settings.read` | Read settings | `get_vacation`, `list_filters`, `list_tags` |
+| `filters.write` | Change filters | `create_filter`, `update_filter`, `delete_filter` (filters that file and tag; only those an agent made) |
 | `chat.read` | Read chats | `chat_list_rooms`, `chat_read_messages`, `chat_search` (servers with chat only) |
 | `chat.send` | Send chat messages | `chat_send_message`, `chat_open_direct` (servers with chat only) |
 
 New tokens have the reading scopes ticked (`mail.read`, `calendar.read`, `tasks.read`,
 `contacts.read`, `settings.read`) and `mail.draft`; `mail.organize`, `mail.send` and the scopes
-that change the calendar, tasks or contacts are not ticked. Tokens made before a scope existed do
+that change the calendar, tasks, contacts or filters are not ticked. Tokens made before a scope existed do
 not get it: add it with **Edit permissions** on the token, or create a new token.
 
 **Edit permissions** on a token in Settings → AI agents changes its scopes; the token itself stays
@@ -160,7 +161,9 @@ company or postal address) need `contacts.read`.
 The vacation reply, filters and tags have a scope of their own, `settings.read`, rather than
 coming with `mail.read`: filters show where mail is forwarded and how it is sorted, which an
 agent that only reads mail does not need, and an existing mail token does not quietly gain it.
-There is no scope that changes settings. Making a task
+The only scope that changes settings is `filters.write`, and only within narrow bounds (see
+[Filters](#filters)): an agent never turns on the vacation reply, forwards mail or touches your own
+filters. Making a task
 from a message (`create_task` with `folder` and `uid`) needs `mail.read` as well, and for a
 token without `mail.read` the tasks' link to their mail (folder, UID, Message-ID) is left out of
 `list_tasks`, so a tasks token cannot read subjects by UID.
@@ -396,14 +399,53 @@ UID.
 
 - **`get_vacation`**: whether the vacation reply is on (and replying today), its first and
   last day, subject, text and how often one sender gets it.
-- **`list_filters`**: your filters in the order they run, readable: name, on or off, whether
+- **`list_filters`**: your filters in the order they run, readable: `id`, name, on or off, whether
   all or any conditions must match, the conditions (`from contains "shop@example.com"`, `has an
-  attachment`) and the actions (`move to "Receipts"`, `tag "Bills"`, `forward to …`). Rules
-  Rave's editor cannot show are given as their Sieve text.
+  attachment`) and the actions (`move to "Receipts"`, `tag "Bills"`, `forward to …`), and `agent`
+  (`true`: an agent made it, see [Filters](#filters)). Rules Rave's editor cannot show are given
+  as their Sieve text.
 - **`list_tags`**: your tags with their colours and message counts.
 
   These three are your own configuration, so they are wrapped with the neutral header that
   `list_accounts` uses.
+
+### Filters
+
+With `filters.write` an agent can set up filters that sort new mail for you: *file mail from the
+shop into Receipts and tag it*. These filters only file and tag, so a token can never send mail
+out, answer it or destroy it through a filter:
+
+- **`create_filter`**: `name`, `conditions` (one to 20, as the filter editor has them: `from`,
+  `to`, `cc`, `subject`, `body` with `contains`, `not_contains`, `equals`, `not_equals`,
+  `starts_with`, `ends_with`, `matches_regex`, and for addresses `domain_contains`,
+  `domain_equals`; `size` with `greater_than` or `less_than` bytes; `has_attachment`,
+  `is_reply`), `match` (`all`, the default, or `any`), `actions`, `stop` (no later filter runs
+  on mail it matched) and `enabled`. The actions are an object with `move_to` (a folder as
+  `list_folders` names it), `tags` (names of existing tags), `mark_read` and `star`; at least
+  one. Anything else (forward, redirect, reply or vacation, delete, discard, reject, Sieve
+  text) is refused, and so is filing into the trash (that would delete the mail). Folders and
+  tags must exist; an agent does not make them. Example arguments:
+  `{"name": "Shop receipts", "conditions": [{"field": "from", "op": "contains", "value": "shop@example.com"}], "actions": {"move_to": "Receipts", "tags": ["Bills"]}}`.
+- **`update_filter`** (`filter_id` from `list_filters`; only the fields given change, a list of
+  conditions or the actions given replace all of them) and **`delete_filter`**.
+
+The filters are made as Rave's filter settings make them: in Rave's own list (pushed to the
+mail server's ManageSieve when it has one) or, with `SIEVE_SCRIPT`, in your Sieve script on the
+mail server, so they run like your own and show in Settings → Filters, marked *agent*. In the
+script the mark is a `# rave:agent` comment before the rule; another Sieve editor (Roundcube)
+may drop it, which makes the rule yours. An agent's filter goes after your own filters; you can
+move, change or delete it like any other.
+
+- **An agent changes or deletes only filters an agent made**, never yours. Once you make an
+  agent's filter do more than file and tag (add a forward, edit it as Sieve text), agents can
+  no longer change it, only delete it.
+- At most 50 filters made by agents at a time.
+- Filters on the mail server, and Rave's own when they are pushed to it, are written with the
+  mail login, so the tools need it (see [The mail login](#the-mail-login)). Filter ids on the
+  mail server go by position: one added, removed or moved changes the ids after it, so an agent
+  lists the filters again just before changing one. Whatever id it gives, the check that the
+  filter is an agent's is made on the filter as it is when it is written.
+- The audit log has each filter an agent made or changed, in words, as its detail.
 
 ### Chat
 

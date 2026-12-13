@@ -1,5 +1,6 @@
 //! Settings tools (`settings.read`): the vacation reply, filters and tags,
-//! read through the settings routes. There are no tools that change them.
+//! read through the settings routes. Agents change only filters, and only
+//! their own (`filters.write`, see `super::filters`).
 //! They are the user's own configuration, but free text the user typed (and
 //! filter values copied from mail), so they are wrapped as data with the
 //! neutral header of [`user_configured`].
@@ -36,7 +37,7 @@ pub(super) async fn get_vacation(ctx: &ToolCtx) -> Result<ToolOutput, ToolError>
 }
 
 /// A condition in words: `from contains "bob"`.
-fn condition_text(c: &Value) -> String {
+pub(super) fn condition_text(c: &Value) -> String {
     let field = c["field"].as_str().unwrap_or("");
     let op = c["op"].as_str().unwrap_or("").replace('_', " ");
     let value = c["value"].as_str().unwrap_or("");
@@ -49,7 +50,7 @@ fn condition_text(c: &Value) -> String {
 }
 
 /// An action in words: `move to "Work"`, `tag "Receipts"`.
-fn action_text(a: &Value, tags: &HashMap<String, String>) -> String {
+pub(super) fn action_text(a: &Value, tags: &HashMap<String, String>) -> String {
     let value = a["action_value"].as_str().unwrap_or("");
     match a["action_type"].as_str().unwrap_or("") {
         "move" => format!("move to {value:?}"),
@@ -81,12 +82,14 @@ pub(super) async fn list_filters(ctx: &ToolCtx) -> Result<ToolOutput, ToolError>
         .map(|r| {
             let list = |k: &str| r[k].as_array().cloned().unwrap_or_default();
             let mut row = json!({
+                "id": r["id"],
                 "name": r["name"],
                 "enabled": r["enabled"],
                 "match": if r["match_mode"].as_str() == Some("any") { "any" } else { "all" },
                 "conditions": list("conditions").iter().map(condition_text).collect::<Vec<_>>(),
                 "actions": list("actions").iter().map(|a| action_text(a, &tags)).collect::<Vec<_>>(),
                 "stop_after": r["stop_processing"],
+                "agent": r["agent"].as_bool().unwrap_or(false),
             });
             if let Some(raw) = r["raw"].as_str() {
                 row["sieve"] = json!(cut(raw, 4000).0);

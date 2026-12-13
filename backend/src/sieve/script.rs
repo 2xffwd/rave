@@ -123,6 +123,7 @@ impl Script {
                 created_at: String::new(),
                 updated_at: String::new(),
                 raw,
+                agent: is_agent(&s.leading),
             });
         }
         out
@@ -179,6 +180,28 @@ impl Script {
         seg.text = text;
         seg.kind = kind;
         self.ensure_requires();
+        Ok(())
+    }
+
+    /// Mark the rule `id` as an AI agent's (a [`AGENT_MARK`] line before its name).
+    pub fn mark_agent(&mut self, id: &str) -> Result<(), String> {
+        let i = self.index(id)?;
+        let eol = self.eol;
+        let seg = &mut self.segments[i];
+        if is_agent(&seg.leading) {
+            return Ok(());
+        }
+        let mut lines: Vec<String> = seg.leading.split('\n').map(str::to_string).collect();
+        let cr = if eol == "\r\n" { "\r" } else { "" };
+        match lines.iter().rposition(|l| l.trim().starts_with("# rule:[")) {
+            Some(pos) => lines.insert(pos, format!("{AGENT_MARK}{cr}")),
+            None => {
+                // No name line: the mark goes last, right before the command.
+                let last = lines.len() - 1;
+                lines.insert(last, format!("{AGENT_MARK}{cr}"));
+            }
+        }
+        seg.leading = lines.join("\n");
         Ok(())
     }
 
@@ -326,6 +349,15 @@ impl Script {
 // ---------------------------------------------------------------------------
 // Rule names (Roundcube convention)
 // ---------------------------------------------------------------------------
+
+/// The comment that marks a rule an AI agent made (MCP `filters.write`); agents
+/// may change or delete only rules with it. Other Sieve editors may drop it, which
+/// makes the rule the user's own: a mark can be lost, never gained.
+pub const AGENT_MARK: &str = "# rave:agent";
+
+fn is_agent(leading: &str) -> bool {
+    leading.lines().any(|l| l.trim() == AGENT_MARK)
+}
 
 fn rule_name(leading: &str) -> Option<String> {
     leading.lines().rev().find_map(|l| {
@@ -1268,5 +1300,31 @@ if header :contains "subject" "x" {
         let out = s.to_text();
         assert!(out.contains("# rule:[Semester 2]\nif true { keep; }"));
         assert!(Script::parse(&out).rules()[3].raw.is_some());
+    }
+
+    #[test]
+    fn the_agent_mark_survives_edits_and_round_trips() {
+        let mut s = Script::parse(ROUNDCUBE);
+        assert!(s.rules().iter().all(|r| !r.agent), "a user's script has no agent rules");
+        let data = RuleData {
+            enabled: true,
+            match_mode: "all".into(),
+            conditions: vec![FilterCondition { field: "from".into(), op: "contains".into(), value: "shop@example.com".into() }],
+            actions: vec![FilterAction { action_type: "move".into(), action_value: Some("Receipts".into()) }],
+            stop_processing: false,
+        };
+        let id = s.add(RuleEdit::Structured { name: "Shop".into(), data: data.clone() }).unwrap();
+        s.mark_agent(&id).unwrap();
+        s.mark_agent(&id).unwrap();
+        let out = s.to_text();
+        assert_eq!(out.matches(AGENT_MARK).count(), 1, "{out}");
+        assert!(out.contains("\n# rave:agent\n# rule:[Shop]\nif "), "{out:?}");
+        // A rename in Rave keeps the mark; only that rule has it.
+        let mut s = Script::parse(&out);
+        let rules = s.rules();
+        assert_eq!(rules.iter().filter(|r| r.agent).map(|r| r.name.as_str()).collect::<Vec<_>>(), ["Shop"]);
+        s.update(&id, RuleEdit::Structured { name: "Shop 2".into(), data }).unwrap();
+        let again = Script::parse(&s.to_text()).rules();
+        assert!(again.iter().find(|r| r.id == id).is_some_and(|r| r.agent && r.name == "Shop 2"));
     }
 }

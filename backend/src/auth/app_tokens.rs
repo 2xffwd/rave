@@ -32,9 +32,11 @@ pub const SCOPE_TASKS_READ: &str = "tasks.read";
 pub const SCOPE_TASKS_WRITE: &str = "tasks.write";
 pub const SCOPE_CONTACTS_READ: &str = "contacts.read";
 pub const SCOPE_CONTACTS_WRITE: &str = "contacts.write";
-/// Reading the user's own settings (vacation reply, filters, tags); there is
-/// no scope that changes them.
+/// Reading the user's own settings (vacation reply, filters, tags).
 pub const SCOPE_SETTINGS_READ: &str = "settings.read";
+/// Making filters that file and tag (never forward, reply or delete), and
+/// changing or deleting only the filters agents made.
+pub const SCOPE_FILTERS_WRITE: &str = "filters.write";
 /// Reading the user's chats (feature `matrix`).
 #[cfg(feature = "matrix")]
 pub const SCOPE_CHAT_READ: &str = "chat.read";
@@ -53,6 +55,7 @@ pub const MCP_SCOPES: &[&str] = &[
     SCOPE_CONTACTS_READ,
     SCOPE_CONTACTS_WRITE,
     SCOPE_SETTINGS_READ,
+    SCOPE_FILTERS_WRITE,
     #[cfg(feature = "matrix")]
     SCOPE_CHAT_READ,
     #[cfg(feature = "matrix")]

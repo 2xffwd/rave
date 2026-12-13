@@ -149,18 +149,18 @@ fn push_sieve_async(config: &Arc<AppConfig>, session: &SessionState, rules: Vec<
 #[derive(Deserialize)]
 pub struct CreateBody {
     #[serde(flatten)]
-    rule: CreateFilterRule,
+    pub(crate) rule: CreateFilterRule,
     #[serde(default)]
-    raw: Option<String>,
+    pub(crate) raw: Option<String>,
 }
 
 /// Update body: changed rule fields, or (server-side Sieve mode) raw Sieve text.
 #[derive(Deserialize)]
 pub struct UpdateBody {
     #[serde(flatten)]
-    rule: UpdateFilterRule,
+    pub(crate) rule: UpdateFilterRule,
     #[serde(default)]
-    raw: Option<String>,
+    pub(crate) raw: Option<String>,
 }
 
 async fn open_script(config: &AppConfig, session: &SessionState) -> Result<ServerScript, AppError> {
@@ -277,18 +277,84 @@ pub async fn list_filters_handler(
     Ok(rules_response(rules, &config))
 }
 
+/// Who writes a filter: the user (the web), or an AI agent (MCP
+/// `filters.write`, `crate::mcp`), which may only file and tag and only
+/// change or delete filters agents made.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Writer {
+    User,
+    Agent,
+}
+
+/// Most filters agents may have made at once (per user).
+pub(crate) const MAX_AGENT_FILTERS: usize = 50;
+
+/// What an agent's filter may do: file and tag. Never forward, discard or
+/// anything else that sends mail out or destroys it.
+pub(crate) const AGENT_ACTIONS: &[&str] = &["tag", "mark_read", "mark_starred", "move"];
+
+/// An agent's request refused by Rave's own rules (the agent gets the text).
+fn agent_refused(message: impl Into<String>) -> AppError {
+    AppError::Status { status: axum::http::StatusCode::FORBIDDEN, code: crate::error::codes::MCP_REFUSED, message: message.into() }
+}
+
+/// An agent may write only filing and tagging actions, never raw Sieve.
+fn agent_actions_allowed(raw: bool, actions: &[FilterAction]) -> Result<(), AppError> {
+    if raw {
+        return Err(agent_refused("Agents cannot write Sieve text"));
+    }
+    if let Some(a) = actions.iter().find(|a| !AGENT_ACTIONS.contains(&a.action_type.as_str())) {
+        return Err(agent_refused(format!(
+            "Agents' filters can only file and tag (move to a folder, tag, mark read, star); \"{}\" is not allowed",
+            a.action_type
+        )));
+    }
+    Ok(())
+}
+
+/// An agent may change or delete only a filter an agent made, and change it
+/// only while it still just files and tags (the user may have added more).
+fn agent_may_touch(rule: &FilterRule, changing: bool) -> Result<(), AppError> {
+    if !rule.agent {
+        return Err(agent_refused("This filter is the user's own; agents can change or delete only filters an agent made"));
+    }
+    if changing && (rule.raw.is_some() || !rule.actions.iter().all(|a| AGENT_ACTIONS.contains(&a.action_type.as_str()))) {
+        return Err(agent_refused("The user has changed this filter to do more than file and tag; agents can no longer change it"));
+    }
+    Ok(())
+}
+
+fn agent_limit() -> AppError {
+    agent_refused(format!("Agents have made {MAX_AGENT_FILTERS} filters already, the most allowed; change or delete one of them first"))
+}
+
 /// `POST /api/filters`
 pub async fn create_filter_handler(
     Extension(session): Extension<SessionState>,
     Extension(config): Extension<Arc<AppConfig>>,
     Extension(db_pool_manager): Extension<Arc<db::pool::DbPoolManager>>,
-    Json(CreateBody { rule: body, raw }): Json<CreateBody>,
+    Json(body): Json<CreateBody>,
 ) -> Result<Response, AppError> {
-    refuse_forward_in_demo(&config, Some(&body.actions))?;
+    create_filter(&session, &config, &db_pool_manager, body, Writer::User).await
+}
+
+/// Create a filter as the web does; an agent's is marked as such and goes last.
+pub(crate) async fn create_filter(
+    session: &SessionState,
+    config: &Arc<AppConfig>,
+    db_pool_manager: &db::pool::DbPoolManager,
+    CreateBody { rule: mut body, raw }: CreateBody,
+    writer: Writer,
+) -> Result<Response, AppError> {
+    let agent = writer == Writer::Agent;
+    if agent {
+        agent_actions_allowed(raw.is_some(), &body.actions)?;
+    }
+    refuse_forward_in_demo(config, Some(&body.actions))?;
     if config.demo.mode && raw.is_some() {
         return Err(demo_refused("Not available in the demo"));
     }
-    if server_mode(&config) {
+    if server_mode(config) {
         let edit = match raw {
             Some(text) => RuleEdit::Raw { name: body.name, text },
             None => RuleEdit::Structured {
@@ -297,26 +363,42 @@ pub async fn create_filter_handler(
                     enabled: body.enabled,
                     match_mode: body.match_mode,
                     conditions: body.conditions,
-                    actions: actions_with_keywords(&db_pool_manager, &session.user_hash, body.actions).await?,
+                    actions: actions_with_keywords(db_pool_manager, &session.user_hash, body.actions).await?,
                     stop_processing: body.stop_processing,
                 },
             },
         };
-        let mut s = open_script(&config, &session).await?;
+        let mut s = open_script(config, session).await?;
+        if agent && s.script.rules().iter().filter(|r| r.agent).count() >= MAX_AGENT_FILTERS {
+            s.close().await;
+            return Err(agent_limit());
+        }
         let id = s.script.add(edit).map_err(invalid_filter)?;
+        if agent {
+            s.script.mark_agent(&id).map_err(invalid_filter)?;
+        }
         let rules = s.script.rules();
-        let rule = sieve_rule(&db_pool_manager, &session.user_hash, rules, &id).await?;
+        let rule = sieve_rule(db_pool_manager, &session.user_hash, rules, &id).await?;
         save_script(s).await?;
         return Ok(Json(rule).into_response());
     }
-    let (rule, rules) = db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
-        let rule = db::filters::create_filter(conn, &body)?;
+    let created = db::pool::with_user_db(db_pool_manager, &session.user_hash, move |conn| {
+        if agent {
+            let rules = db::filters::list_filters(conn)?;
+            if rules.iter().filter(|r| r.agent).count() >= MAX_AGENT_FILTERS {
+                return Ok(None);
+            }
+            // After every other filter: the user's run first.
+            body.priority = rules.iter().map(|r| r.priority).max().map_or(0, |p| p + 1);
+        }
+        let rule = db::filters::create_filter_by(conn, &body, agent)?;
         let rules = db::filters::list_filters(conn).unwrap_or_default();
-        Ok((rule, rules))
+        Ok(Some((rule, rules)))
     })
     .await
     .map_err(invalid_filter)?;
-    push_sieve_async(&config, &session, rules);
+    let (rule, rules) = created.ok_or_else(agent_limit)?;
+    push_sieve_async(config, session, rules);
     Ok(Json(rule).into_response())
 }
 
@@ -326,20 +408,44 @@ pub async fn update_filter_handler(
     Extension(config): Extension<Arc<AppConfig>>,
     Extension(db_pool_manager): Extension<Arc<db::pool::DbPoolManager>>,
     Path(id): Path<String>,
-    Json(UpdateBody { rule: body, raw }): Json<UpdateBody>,
+    Json(body): Json<UpdateBody>,
 ) -> Result<Response, AppError> {
-    refuse_forward_in_demo(&config, body.actions.as_deref())?;
+    update_filter(&session, &config, &db_pool_manager, id, body, Writer::User).await
+}
+
+/// Change a filter as the web does; an agent only one an agent made (checked
+/// while the script is open or in the same database call, so a filter cannot
+/// change hands in between).
+pub(crate) async fn update_filter(
+    session: &SessionState,
+    config: &Arc<AppConfig>,
+    db_pool_manager: &db::pool::DbPoolManager,
+    id: String,
+    UpdateBody { rule: body, raw }: UpdateBody,
+    writer: Writer,
+) -> Result<Response, AppError> {
+    let agent = writer == Writer::Agent;
+    if agent {
+        agent_actions_allowed(raw.is_some(), body.actions.as_deref().unwrap_or_default())?;
+        if body.priority.is_some() {
+            return Err(agent_refused("Agents cannot reorder filters"));
+        }
+    }
+    refuse_forward_in_demo(config, body.actions.as_deref())?;
     if config.demo.mode && raw.is_some() {
         return Err(demo_refused("Not available in the demo"));
     }
-    if server_mode(&config) {
-        let mut s = open_script(&config, &session).await?;
+    if server_mode(config) {
+        let mut s = open_script(config, session).await?;
         let current = s
             .script
             .rules()
             .into_iter()
             .find(|r| r.id == id)
             .ok_or_else(|| AppError::NotFound("Filter rule not found".to_string()))?;
+        if agent {
+            agent_may_touch(&current, true)?;
+        }
         let name = body.name.unwrap_or(current.name);
         let edit = match (raw, current.raw) {
             (Some(text), _) => RuleEdit::Raw { name, text },
@@ -352,7 +458,7 @@ pub async fn update_filter_handler(
                     match_mode: body.match_mode.unwrap_or(current.match_mode),
                     conditions: body.conditions.unwrap_or(current.conditions),
                     actions: match body.actions {
-                        Some(actions) => actions_with_keywords(&db_pool_manager, &session.user_hash, actions).await?,
+                        Some(actions) => actions_with_keywords(db_pool_manager, &session.user_hash, actions).await?,
                         None => current.actions,
                     },
                     stop_processing: body.stop_processing.unwrap_or(current.stop_processing),
@@ -361,19 +467,29 @@ pub async fn update_filter_handler(
         };
         s.script.update(&id, edit).map_err(invalid_filter)?;
         let rules = s.script.rules();
-        let rule = sieve_rule(&db_pool_manager, &session.user_hash, rules, &id).await?;
+        let rule = sieve_rule(db_pool_manager, &session.user_hash, rules, &id).await?;
         save_script(s).await?;
         return Ok(Json(rule).into_response());
     }
-    let (rule, rules) = db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
+    let changed = db::pool::with_user_db(db_pool_manager, &session.user_hash, move |conn| {
+        if agent {
+            match db::filters::get_filter(conn, &id)? {
+                None => return Ok(Ok(None)),
+                Some(current) => {
+                    if let Err(e) = agent_may_touch(&current, true) {
+                        return Ok(Err(e));
+                    }
+                }
+            }
+        }
         let rule = db::filters::update_filter(conn, &id, &body)?;
         let rules = db::filters::list_filters(conn).unwrap_or_default();
-        Ok((rule, rules))
+        Ok(Ok(rule.map(|rule| (rule, rules))))
     })
     .await
-    .map_err(invalid_filter)?;
-    let rule = rule.ok_or_else(|| AppError::NotFound("Filter rule not found".to_string()))?;
-    push_sieve_async(&config, &session, rules);
+    .map_err(invalid_filter)??;
+    let (rule, rules) = changed.ok_or_else(|| AppError::NotFound("Filter rule not found".to_string()))?;
+    push_sieve_async(config, session, rules);
     Ok(Json(rule).into_response())
 }
 
@@ -384,23 +500,46 @@ pub async fn delete_filter_handler(
     Extension(db_pool_manager): Extension<Arc<db::pool::DbPoolManager>>,
     Path(id): Path<String>,
 ) -> Result<Response, AppError> {
-    if server_mode(&config) {
-        let mut s = open_script(&config, &session).await?;
+    delete_filter(&session, &config, &db_pool_manager, id, Writer::User).await
+}
+
+/// Delete a filter as the web does; an agent only one an agent made.
+pub(crate) async fn delete_filter(
+    session: &SessionState,
+    config: &Arc<AppConfig>,
+    db_pool_manager: &db::pool::DbPoolManager,
+    id: String,
+    writer: Writer,
+) -> Result<Response, AppError> {
+    let agent = writer == Writer::Agent;
+    if server_mode(config) {
+        let mut s = open_script(config, session).await?;
+        if agent {
+            let current = s.script.rules().into_iter().find(|r| r.id == id).ok_or_else(|| AppError::NotFound("Filter rule not found".to_string()))?;
+            agent_may_touch(&current, false)?;
+        }
         s.script.delete(&id).map_err(AppError::NotFound)?;
         save_script(s).await?;
         return Ok(Json(serde_json::json!({ "status": "ok" })).into_response());
     }
-    let (deleted, rules) = db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
+    let deleted = db::pool::with_user_db(db_pool_manager, &session.user_hash, move |conn| {
+        if agent
+            && let Some(current) = db::filters::get_filter(conn, &id)?
+            && let Err(e) = agent_may_touch(&current, false)
+        {
+            return Ok(Err(e));
+        }
         let deleted = db::filters::delete_filter(conn, &id)?;
         let rules = db::filters::list_filters(conn).unwrap_or_default();
-        Ok((deleted, rules))
+        Ok(Ok((deleted, rules)))
     })
     .await
-    .map_err(AppError::InternalError)?;
+    .map_err(AppError::InternalError)??;
+    let (deleted, rules) = deleted;
     if !deleted {
         return Err(AppError::NotFound("Filter rule not found".to_string()));
     }
-    push_sieve_async(&config, &session, rules);
+    push_sieve_async(config, session, rules);
     Ok(Json(serde_json::json!({ "status": "ok" })).into_response())
 }
 

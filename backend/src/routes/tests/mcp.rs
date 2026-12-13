@@ -2105,6 +2105,9 @@ const NEW_TOOLS: &[(&str, &str)] = &[
     ("get_vacation", "settings.read"),
     ("list_filters", "settings.read"),
     ("list_tags", "settings.read"),
+    ("create_filter", "filters.write"),
+    ("update_filter", "filters.write"),
+    ("delete_filter", "filters.write"),
 ];
 
 fn tool_names(v: &Value) -> Vec<String> {
@@ -2575,6 +2578,149 @@ async fn settings_are_read_but_never_changed() {
     assert!(v["result"]["tools"].as_array().unwrap().iter().all(|t| t["annotations"]["readOnlyHint"] == true));
     let rows = audit_rows(&e);
     assert_eq!(rows.iter().map(|r| r.0.as_str()).collect::<Vec<_>>(), ["get_vacation", "get_vacation", "list_filters", "list_tags"]);
+}
+
+fn filter_row(e: &Env, id: &str) -> Option<crate::db::filters::FilterRule> {
+    crate::db::filters::get_filter(&e.db(), id).unwrap()
+}
+
+#[tokio::test]
+async fn agents_make_filters_that_only_file_and_tag() {
+    let e = env(Setup { scopes: "settings.read filters.write", ..Setup::default() }).await;
+    folder(&e.db(), "Trash", "\\Trash");
+    // The user's own filter, which forwards.
+    let own: crate::db::filters::CreateFilterRule = serde_json::from_value(json!({
+        "name": "Boss", "priority": 3,
+        "conditions": [{ "field": "from", "op": "contains", "value": "boss@example.com" }],
+        "actions": [{ "action_type": "forward", "action_value": "bob@example.org" }],
+    }))
+    .unwrap();
+    let own = crate::db::filters::create_filter(&e.db(), &own).unwrap();
+    let names = tool_names(&rpc(&e, "tools/list", json!({})).await);
+    assert!(["create_filter", "update_filter", "delete_filter"].iter().all(|t| names.iter().any(|n| n == t)), "{names:?}");
+
+    let args = json!({
+        "name": "Shop receipts",
+        "conditions": [{ "field": "from", "op": "contains", "value": "shop@example.com" }, { "field": "has_attachment" }],
+        "match": "all",
+        "actions": { "move_to": "Work", "tags": ["receipts"], "mark_read": true },
+    });
+    let (err, text) = tool(&e, "create_filter", args.clone()).await;
+    assert!(!err, "{text}");
+    let made = json_tail(&text);
+    assert_eq!(made["actions"], json!(["tag \"Receipts\"", "mark read", "move to \"Work\""]), "the move last, as the editor runs it");
+    let id = made["id"].as_str().unwrap().to_string();
+    let rule = filter_row(&e, &id).unwrap();
+    assert!(rule.agent && !own.agent);
+    assert!(rule.priority > own.priority, "after the user's own filters");
+    assert_eq!(rule.actions.iter().map(|a| a.action_type.as_str()).collect::<Vec<_>>(), ["tag", "mark_read", "move"]);
+    assert_eq!(rule.actions[0].action_value.as_deref(), Some("t1"), "tags by id, as the editor stores them");
+
+    // list_filters tells them apart.
+    let (_, text) = tool(&e, "list_filters", json!({})).await;
+    let rows = data_of(&text)["filters"].as_array().unwrap().clone();
+    let agent_of = |name: &str| rows.iter().find(|r| r["name"] == name).map(|r| (r["agent"].clone(), r["id"].clone()));
+    assert_eq!(agent_of("Boss"), Some((json!(false), json!(own.id))));
+    assert_eq!(agent_of("Shop receipts"), Some((json!(true), json!(id))));
+
+    // Only filing and tagging, into folders and with tags that exist.
+    let refused = |actions: Value| {
+        let mut a = args.clone();
+        a["actions"] = actions;
+        a
+    };
+    for (actions, why) in [
+        (json!({ "forward": "eve@example.net" }), "only file and tag"),
+        (json!({ "move_to": "Work", "redirect": "eve@example.net" }), "only file and tag"),
+        (json!({ "delete": true }), "only file and tag"),
+        (json!({ "reply": "Away" }), "only file and tag"),
+        (json!({ "move_to": "Trash" }), "trash"),
+        (json!({ "move_to": "Nowhere" }), "No folder named"),
+        (json!({ "tags": ["Unknown"] }), "No tag named"),
+        (json!({ "mark_read": false }), "at least one action"),
+    ] {
+        let (err, text) = tool(&e, "create_filter", refused(actions.clone())).await;
+        assert!(err && text.contains(why), "{actions}: {text}");
+    }
+    let (err, text) = tool(&e, "create_filter", json!({ "name": "All", "conditions": [], "actions": { "star": true } })).await;
+    assert!(err && text.contains("conditions"), "{text}");
+    let (err, _) = tool(&e, "create_filter", json!({ "name": "Raw", "conditions": [{ "field": "subject", "op": "contains", "value": "x" }], "actions": { "star": true }, "raw": "redirect \"eve@example.net\";" })).await;
+    assert!(err, "no Sieve text");
+    assert_eq!(crate::db::filters::list_filters(&e.db()).unwrap().len(), 2, "nothing refused was saved");
+
+    // The user's own filters are out of reach.
+    let (err, text) = tool(&e, "update_filter", json!({ "filter_id": own.id, "name": "Mine now" })).await;
+    assert!(err && text.contains("the user's own"), "{text}");
+    let (err, text) = tool(&e, "delete_filter", json!({ "filter_id": own.id })).await;
+    assert!(err && text.contains("the user's own"), "{text}");
+    let kept = filter_row(&e, &own.id).unwrap();
+    assert_eq!((kept.name.as_str(), kept.actions[0].action_type.as_str()), ("Boss", "forward"));
+
+    // Its own: changed (only what is given) ...
+    let (err, text) = tool(&e, "update_filter", json!({ "filter_id": id, "name": "Shop", "actions": { "star": true, "move_to": "Archive" } })).await;
+    assert!(!err, "{text}");
+    let rule = filter_row(&e, &id).unwrap();
+    assert_eq!(rule.name, "Shop");
+    assert_eq!(rule.conditions.len(), 2, "conditions kept");
+    assert_eq!(rule.actions.iter().map(|a| a.action_type.as_str()).collect::<Vec<_>>(), ["mark_starred", "move"]);
+    let (err, text) = tool(&e, "update_filter", json!({ "filter_id": id, "actions": { "forward": "eve@example.net" } })).await;
+    assert!(err && text.contains("only file and tag"), "{text}");
+    let (err, text) = tool(&e, "update_filter", json!({ "filter_id": id })).await;
+    assert!(err && text.contains("Nothing to change"), "{text}");
+
+    // ... until the user makes it do more: then it is no longer the agent's to change.
+    let more = crate::db::filters::UpdateFilterRule {
+        name: None, enabled: None, priority: None, conditions: None, match_mode: None, stop_processing: None,
+        actions: Some(vec![crate::db::filters::FilterAction { action_type: "forward".into(), action_value: Some("bob@example.org".into()) }]),
+    };
+    crate::db::filters::update_filter(&e.db(), &id, &more).unwrap();
+    let (err, text) = tool(&e, "update_filter", json!({ "filter_id": id, "conditions": [{ "field": "subject", "op": "contains", "value": "x" }] })).await;
+    assert!(err && text.contains("more than file and tag"), "{text}");
+    assert_eq!(filter_row(&e, &id).unwrap().conditions.len(), 2);
+    let (err, text) = tool(&e, "delete_filter", json!({ "filter_id": id })).await;
+    assert!(!err, "deleting its own filter only stops it: {text}");
+    assert!(filter_row(&e, &id).is_none());
+    let (err, _) = tool(&e, "delete_filter", json!({ "filter_id": id })).await;
+    assert!(err, "gone");
+
+    // At most MAX_AGENT_FILTERS made by agents.
+    {
+        let conn = e.db();
+        for i in 0..crate::routes::filters::MAX_AGENT_FILTERS {
+            let r: crate::db::filters::CreateFilterRule = serde_json::from_value(json!({
+                "name": format!("Agent {i}"),
+                "conditions": [{ "field": "subject", "op": "contains", "value": format!("n{i}") }],
+                "actions": [{ "action_type": "mark_read", "action_value": null }],
+            }))
+            .unwrap();
+            crate::db::filters::create_filter_by(&conn, &r, true).unwrap();
+        }
+    }
+    let (err, text) = tool(&e, "create_filter", args.clone()).await;
+    assert!(err && text.contains("the most allowed"), "{text}");
+
+    let rows = audit_rows(&e);
+    let outcomes = |t: &str| rows.iter().filter(|r| r.0 == t).map(|r| r.1.as_str()).collect::<Vec<_>>();
+    assert_eq!(outcomes("create_filter").first(), Some(&"ok"));
+    let detail: String = e.db().query_row("SELECT detail FROM mcp_audit WHERE tool = 'create_filter' AND outcome = 'ok'", [], |r| r.get(0)).unwrap();
+    assert!(detail.contains("Shop receipts") && detail.contains("move to"), "{detail}");
+    let v = rpc(&e, "tools/list", json!({})).await;
+    let del = v["result"]["tools"].as_array().unwrap().iter().find(|t| t["name"] == "delete_filter").unwrap().clone();
+    assert_eq!(del["annotations"]["destructiveHint"], true);
+}
+
+#[tokio::test]
+async fn filters_written_by_the_web_are_never_an_agents() {
+    // The web's body cannot set the mark: it is not part of the request.
+    let body: crate::routes::filters::CreateBody = serde_json::from_value(json!({
+        "name": "Mine", "agent": true,
+        "conditions": [{ "field": "subject", "op": "contains", "value": "x" }],
+        "actions": [{ "action_type": "mark_read", "action_value": null }],
+    }))
+    .unwrap();
+    let conn = crate::db::pool::open_test_db();
+    let rule = crate::db::filters::create_filter(&conn, &body.rule).unwrap();
+    assert!(!rule.agent);
 }
 
 #[tokio::test]

@@ -354,8 +354,8 @@ More in [browser, PWA and app](apps.md).
   [badge API](badge-api.md)).
 - AI agents: Claude Desktop, Claude Code and other MCP clients can search your mail, read
   threads, write drafts for you to review, organise mail, use the calendar, tasks and contacts, and
-  read your vacation reply, filters and tags, with a token whose permissions you choose and an
-  activity log ([MCP](mcp.md)).
+  read your vacation reply, filters and tags, and make filters that file and tag mail, with a token
+  whose permissions you choose and an activity log ([MCP](mcp.md)).
 - Webhooks: tell Home Assistant, n8n or your own script when new mail or a chat message arrives
   (signed, retried and never with the content; the receiver reads the message through MCP), or
   when a task or board card is added, changed, done or deleted
@@ -435,6 +435,8 @@ Your chats next to your mail, in the same app. The full guide: [Chat](chat.md).
 - Filters are your server-side Sieve script, so they run when Rave is closed
   (`SIEVE_HOST` and `SIEVE_SCRIPT`, set in the stack): conditions on sender, recipients, subject,
   body, size or attachments; actions move, tag, star, mark read, forward or delete.
+- Filters an AI agent made are marked *agent* in the list; agents can make filters that only file
+  and tag, and change or delete only those ([MCP](mcp.md#filters)).
 - A vacation reply with a subject, a message, optional dates and how often one sender gets it.
 
 <p align="center">
