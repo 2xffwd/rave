@@ -645,10 +645,9 @@ to a chat room. [`contrib/webhook-mcp-mail`](../contrib/webhook-mcp-mail/) is a 
   redirector by registering one; the browser goes to the app only after you click Allow or
   Deny. The consent is a signed-in session's request with Rave's CSRF header; allowing sending
   needs a recent sign-in (the password again). The request is only taken from the mail page's
-  address (`/mail?authorize=…`, where Rave sends it), and no page of Rave can be framed by
-  another site (`X-Frame-Options: DENY` on every page, on top of the CSP's `frame-ancestors`;
-  only the demo, where `DEMO_FRAME_ANCESTORS` allows); the dialog does not show inside a frame
-  either. The app's name is cleaned of control and invisible formatting characters (bidi
+  address (`/mail?authorize=…`, where Rave sends it), and the page that shows it can never be
+  framed by another site (`X-Frame-Options: DENY`, even with `CSP_ENABLED=false`; other pages
+  get it too while the CSP is on); the dialog does not show inside a frame either. The app's name is cleaned of control and invisible formatting characters (bidi
   overrides, zero-width characters) and cut at 64 characters. Registration takes no
   authentication: 5 per address (IPv6 per /64), then one every 10 minutes; an address may have
   at most 20 registrations that were never used, and they are dropped after 30 minutes. At most

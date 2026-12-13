@@ -1339,7 +1339,8 @@ pub fn create_router(svc: AppServices) -> Router {
             // Only the demo may be framed: its CSP says by whom (itself, and
             // the sites DEMO_FRAME_ANCESTORS names).
             let framing_allowed = demo_state.is_some();
-            move |req, next| deny_framing(framing_allowed, req, next)
+            let csp_enabled = config.csp_enabled;
+            move |req, next| deny_framing(framing_allowed, csp_enabled, req, next)
         }))
         .layer(middleware::from_fn({
             let csp = crate::csp::AppCsp::load(&config)
@@ -1431,15 +1432,16 @@ fn compression_layer() -> CompressionLayer<impl Predicate> {
         .compress_when(predicate)
 }
 
-/// No page of the web app may be framed by another site (`X-Frame-Options:
-/// DENY` on every answer outside the API), even where the Content-Security-Policy
-/// (frame-ancestors) is turned off: a site could otherwise lay a dialog,
-/// such as an app's OAuth consent (`/mail?authorize=…`, see
-/// `crate::mcp::oauth`), under its own page and get the user to click it.
-/// Only the demo (DEMO_MODE, framed where its CSP's frame-ancestors says:
-/// itself and DEMO_FRAME_ANCESTORS) goes without. A page opened with an authorization request never
-/// sends it on as a Referer.
-async fn deny_framing(framing_allowed: bool, req: axum::extract::Request, next: middleware::Next) -> axum::response::Response {
+/// No page of the web app may be framed by another site: `X-Frame-Options:
+/// DENY` on every answer outside the API, on top of the CSP's
+/// `frame-ancestors`. With `CSP_ENABLED=false` (which operators use to show
+/// Rave in a frame of their own, e.g. a Home Assistant panel) only a page
+/// opened with an app's OAuth request (`authorize` in the query, any path
+/// or spelling, see `crate::mcp::oauth`) gets it: a site could otherwise lay
+/// the consent dialog under its own page and get the user to click Allow.
+/// The demo (DEMO_MODE, framed where its CSP says) goes without. A page
+/// opened with an authorization request never sends it on as a Referer.
+async fn deny_framing(framing_allowed: bool, csp_enabled: bool, req: axum::extract::Request, next: middleware::Next) -> axum::response::Response {
     let consent = req
         .uri()
         .query()
@@ -1448,7 +1450,9 @@ async fn deny_framing(framing_allowed: bool, req: axum::extract::Request, next: 
     // whatever their content type is said to be.
     let page = !req.uri().path().contains("/api/");
     let mut resp = next.run(req).await;
-    if page && !framing_allowed {
+    // With CSP_ENABLED=false the operator may frame Rave on purpose (a Home
+    // Assistant iframe panel): then only the consent page is refused.
+    if page && !framing_allowed && (csp_enabled || consent) {
         resp.headers_mut().insert(header::X_FRAME_OPTIONS, axum::http::HeaderValue::from_static("DENY"));
     }
     if consent {

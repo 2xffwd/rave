@@ -6324,13 +6324,24 @@
         assert!(csp.contains("frame-ancestors 'none'"));
         assert!(get(app.clone(), "/mail").await.is_some(), "and on the app page");
         assert!(get(app.clone(), "/api/health").await.is_none(), "not on the API");
-        // No other site may frame a page, even with the CSP turned off.
-        for (uri, framed) in [("/", true), ("/mail", true), ("/mail/?authorize=x", true), ("/api/health", false)] {
+        // No other site may frame a page; with the CSP turned off (framing
+        // on purpose) only the OAuth consent, in any spelling.
+        for (csp, uri, framed) in [
+            (true, "/", true),
+            (true, "/mail", true),
+            (true, "/api/health", false),
+            (false, "/", false),
+            (false, "/mail", false),
+            (false, "/mail?authorize=x", true),
+            (false, "/mail/?authorize=x", true),
+            (false, "/mail?%61uthorize=x", true),
+            (false, "/api/health", false),
+        ] {
             let mut config = (*test_config(dir.path().to_str().unwrap())).clone();
-            config.csp_enabled = false;
+            config.csp_enabled = csp;
             let app = create_router(AppServices { config: Arc::new(config), store: test_store(), ..test_services("/tmp") });
             let res = app.oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap()).await.unwrap();
-            assert_eq!(res.headers().get("x-frame-options").is_some_and(|v| v == "DENY"), framed, "{uri}");
+            assert_eq!(res.headers().get("x-frame-options").is_some_and(|v| v == "DENY"), framed, "csp {csp} {uri}");
         }
 
         // No hash file: no policy (the inline scripts could not run).
