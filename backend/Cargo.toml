@@ -63,6 +63,9 @@ idna = "1"
 # ARGON2ID hashes for the built-in passwd-file user directory (users/directory.rs).
 argon2 = "0.5"
 roxmltree = "0.20"
+# HTML an AI agent writes into a draft (MCP create_draft/draft_reply), sanitized
+# on the server: the agent is not the browser's editor.
+ammonia = "4"
 md-5 = "0.10"
 # Matrix chat (feature `matrix`, docs/design/matrix-chat.md): the SDK runs one
 # client per user who connects an account. Not `bundled-sqlite`: rusqlite above

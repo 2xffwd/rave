@@ -27,6 +27,7 @@ mod marks;
 #[cfg(feature = "matrix")]
 mod chat;
 mod comments;
+mod draft_parts;
 mod contacts;
 mod settings;
 use contacts::{create_contact, delete_contact, get_contact, search_contacts, update_contact};
@@ -232,16 +233,18 @@ contacts.read).",
         needs_login: true,
         read_only: false,
         description: "Write a new message as a draft in the Drafts folder, for the user to review and send from Rave. \
-Never sends. Plain-text body. From is the given identity (list_accounts), else the default one. Returns the draft_id.",
+Never sends. A plain-text body, or HTML (sanitized: no scripts, forms or style sheets; links and images only http(s) and \
+mailto) with the plain text made from it unless body is given too. From is the given identity (list_accounts), else the default one. Returns the draft_id.",
         schema: || {
             json!({ "type": "object", "properties": {
                 "to": addresses_schema("Recipients, e.g. \"anna@example.com\" or \"Anna <anna@example.com>\""),
                 "cc": addresses_schema("Cc recipients"),
                 "bcc": addresses_schema("Bcc recipients"),
                 "subject": { "type": "string" },
-                "body": { "type": "string", "description": "Plain text" },
+                "body": { "type": "string", "description": "Plain text (with html: the plain-text version; left out, made from the HTML)" },
+                "html": { "type": "string", "description": "The body as HTML (optional)" },
                 "from_identity_id": { "type": "integer", "description": "Identity id from list_accounts" }
-            }, "required": ["to", "subject", "body"] })
+            }, "required": ["to", "subject"] })
         },
     },
     ToolDef {
@@ -252,13 +255,15 @@ Never sends. Plain-text body. From is the given identity (list_accounts), else t
         read_only: false,
         description: "Write a reply to a message as a draft in Drafts, as Rave's Reply (or Reply all) would: the sender as \
 recipient, Re: subject, threading headers, the original quoted below your text, and From the identity Rave would pick for \
-the reply. Never sends. Plain-text body. Returns the draft_id.",
+the reply. Never sends. A plain-text body, or HTML (sanitized as for create_draft; the quote then comes as HTML too). \
+Returns the draft_id.",
         schema: || {
             let mut p = folder_uid_props();
-            p["body"] = json!({ "type": "string", "description": "Your reply, plain text (the quote is added below it)" });
+            p["body"] = json!({ "type": "string", "description": "Your reply, plain text (the quote is added below it); with html, its plain-text version (left out, made from the HTML)" });
+            p["html"] = json!({ "type": "string", "description": "Your reply as HTML (optional; the quote is added below it)" });
             p["reply_all"] = json!({ "type": "boolean", "default": false, "description": "Also to everyone in To and Cc" });
             p["from_identity_id"] = json!({ "type": "integer", "description": "Override the identity Rave picks" });
-            json!({ "type": "object", "properties": p, "required": ["folder", "uid", "body"] })
+            json!({ "type": "object", "properties": p, "required": ["folder", "uid"] })
         },
     },
     ToolDef {
@@ -1562,9 +1567,22 @@ struct NewDraft {
     bcc: Vec<String>,
     subject: String,
     body: String,
+    /// Sanitized already (`draft_parts::clean_html`).
+    html: Option<String>,
     in_reply_to: Option<String>,
     references: Option<String>,
     identity: Option<i64>,
+}
+
+/// The plain text and sanitized HTML of an agent's body: `body`, `html` or both.
+fn draft_bodies(body: Option<String>, html: Option<String>) -> Result<(String, Option<String>), ToolError> {
+    let html = html.filter(|h| !h.trim().is_empty()).map(|h| draft_parts::clean_html(&h)).transpose()?;
+    let text = match (body, &html) {
+        (Some(b), _) if !b.trim().is_empty() => b,
+        (_, Some(h)) => crate::snippet::body_text(None, Some(h)),
+        _ => return Err("Give the body (plain text) or html".into()),
+    };
+    Ok((text, html))
 }
 
 /// Save through `POST /api/drafts/{uuid}`; the draft id and Drafts folder.
@@ -1593,7 +1611,7 @@ async fn save_draft(ctx: &ToolCtx, d: NewDraft) -> Result<(String, Value), ToolE
         "bcc": d.bcc.join(", "),
         "subject": d.subject,
         "text_body": d.body,
-        "html_body": null,
+        "html_body": d.html,
         "in_reply_to": d.in_reply_to,
         "references": d.references,
         "from_identity_id": identity,
@@ -1618,7 +1636,8 @@ struct CreateDraftArgs {
     #[serde(default)]
     bcc: Vec<String>,
     subject: String,
-    body: String,
+    body: Option<String>,
+    html: Option<String>,
     from_identity_id: Option<i64>,
 }
 
@@ -1626,6 +1645,7 @@ async fn create_draft(ctx: &ToolCtx, a: CreateDraftArgs) -> Result<ToolOutput, T
     if a.to.is_empty() && a.cc.is_empty() && a.bcc.is_empty() {
         return Err("Give at least one recipient".into());
     }
+    let (body, html) = draft_bodies(a.body, a.html)?;
     let (_, saved) = save_draft(
         ctx,
         NewDraft {
@@ -1633,7 +1653,8 @@ async fn create_draft(ctx: &ToolCtx, a: CreateDraftArgs) -> Result<ToolOutput, T
             cc: a.cc,
             bcc: a.bcc,
             subject: a.subject,
-            body: a.body,
+            body,
+            html,
             in_reply_to: None,
             references: None,
             identity: a.from_identity_id,
@@ -1651,7 +1672,8 @@ async fn create_draft(ctx: &ToolCtx, a: CreateDraftArgs) -> Result<ToolOutput, T
 struct ReplyArgs {
     folder: String,
     uid: u32,
-    body: String,
+    body: Option<String>,
+    html: Option<String>,
     #[serde(default)]
     reply_all: bool,
     from_identity_id: Option<i64>,
@@ -1683,6 +1705,7 @@ fn quote(text: &str, from: &str, date: &str) -> String {
 }
 
 async fn draft_reply(ctx: &ToolCtx, a: ReplyArgs) -> Result<ToolOutput, ToolError> {
+    let (text, html) = draft_bodies(a.body, a.html)?;
     let detail = message_detail(ctx, &a.folder, a.uid).await?;
     let raw = detail["raw_headers"].as_str().unwrap_or("").to_string();
     let from = detail["from_address"].as_str().unwrap_or("").to_string();
@@ -1723,7 +1746,9 @@ async fn draft_reply(ctx: &ToolCtx, a: ReplyArgs) -> Result<ToolOutput, ToolErro
         (refs, None) => refs,
     };
     let date = detail["date"].as_str().unwrap_or("");
-    let body = format!("{}\n\n{}", a.body.trim_end(), quote(&body_text(&detail), &from, date));
+    let original = body_text(&detail);
+    let body = format!("{}\n\n{}", text.trim_end(), quote(&original, &from, date));
+    let html = html.map(|h| format!("{h}{}", draft_parts::quote_html(&original, &from, date)));
     let (_, saved) = save_draft(
         ctx,
         NewDraft {
@@ -1732,6 +1757,7 @@ async fn draft_reply(ctx: &ToolCtx, a: ReplyArgs) -> Result<ToolOutput, ToolErro
             bcc: Vec::new(),
             subject: reply_subject(detail["subject"].as_str().unwrap_or("")),
             body,
+            html,
             in_reply_to: message_id,
             references,
             identity,

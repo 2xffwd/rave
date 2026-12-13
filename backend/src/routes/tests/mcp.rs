@@ -746,6 +746,60 @@ async fn send_draft_sends_the_stored_draft_not_the_display_copy() {
 }
 
 #[tokio::test]
+async fn create_draft_takes_sanitized_html() {
+    let e = env(Setup::default()).await;
+    let html = r#"<p onclick="steal()">Hello <b>Bob</b>,</p><script>alert(1)</script><p><a href="javascript:x()">click</a>
+<a href="https://example.com/report">the report</a></p><img src="cid:logo@example.com"><iframe src="https://example.com"></iframe>"#;
+    let (err, text) = tool(&e, "create_draft", json!({ "to": ["bob@example.com"], "subject": "Numbers", "html": html })).await;
+    assert!(!err, "{text}");
+    let draft = appended(&e);
+    assert!(draft.contains("text/html") && draft.contains("<b>Bob</b>"), "{draft}");
+    assert!(draft.contains("https://example.com/report"), "{draft}");
+    for gone in ["onclick", "steal", "<script", "alert(1)", "javascript:", "cid:", "<iframe"] {
+        assert!(!draft.contains(gone), "{gone} left in the draft: {draft}");
+    }
+    // The plain-text version is made from the HTML.
+    assert!(draft.contains("text/plain"), "{draft}");
+    // The HTML stays out of the audit log.
+    let rows = audit_rows(&e);
+    let args = &rows.iter().find(|r| r.0 == "create_draft").unwrap().3;
+    assert!(!args.contains("Bob"), "{args}");
+
+    // Text and HTML both given: the text is the agent's.
+    let (err, text) = tool(&e, "create_draft", json!({ "to": ["bob@example.com"], "subject": "x", "body": "Own plain text", "html": "<p>Rich</p>" })).await;
+    assert!(!err, "{text}");
+    let draft = appended(&e);
+    assert!(draft.contains("Own plain text") && draft.contains("<p>Rich</p>"), "{draft}");
+    // Neither: refused.
+    let (err, text) = tool(&e, "create_draft", json!({ "to": ["bob@example.com"], "subject": "x" })).await;
+    assert!(err && text.contains("body"), "{text}");
+    // Rave's own image URLs are refused, also outside an attribute.
+    let (err, text) = tool(&e, "create_draft", json!({ "to": ["bob@example.com"], "subject": "x", "html": "<p style=\"background:url(/api/inline/0123456789abcdef0123456789abcdef/1/x.png)\">x</p>" })).await;
+    assert!(err && text.contains("/api/inline/"), "{text}");
+}
+
+#[tokio::test]
+async fn draft_reply_quotes_in_html() {
+    let mock = MockImapClient::new().with_bodies(vec![ImapMessageBody {
+        uid: 1,
+        text_plain: Some("The numbers <are> attached.".into()),
+        text_html: None,
+        attachments: vec![],
+        raw_headers: "Message-ID: <budget@example.com>\r\nSubject: Budget 2027\r\n".into(),
+        pgp_status: None,
+    }]);
+    let e = env(Setup { mock, ..Default::default() }).await;
+    let (err, text) = tool(&e, "draft_reply", json!({ "folder": "INBOX", "uid": 1, "html": "<p>Thanks, <i>see below</i>.</p>" })).await;
+    assert!(!err, "{text}");
+    let draft = appended(&e);
+    assert!(draft.contains("In-Reply-To: <budget@example.com>"), "threading kept: {draft}");
+    assert!(draft.contains("<i>see below</i>"), "{draft}");
+    assert!(draft.contains("<blockquote"), "the quote in HTML: {draft}");
+    assert!(draft.contains("The numbers &lt;are&gt; attached."), "the original's text, escaped: {draft}");
+    assert!(draft.contains("> The numbers <are> attached."), "and in the plain text: {draft}");
+}
+
+#[tokio::test]
 async fn sends_per_token_are_limited() {
     let e = env(Setup { limits: McpLimits { sends_per_hour: 1, ..Default::default() }, ..Default::default() }).await;
     let id = uuid::Uuid::new_v4().to_string();
