@@ -353,10 +353,42 @@ fn insert_item(conn: &Connection, parent: Option<i64>, name: &str, kind: &str, s
 }
 
 /// A new folder `name` in `parent`.
+/// Folder levels My files may have: deeper trees cannot be made, by
+/// uploads, new folders or moves (each folder's path is walked to list it).
+pub const MAX_TREE_DEPTH: usize = 128;
+
+/// Levels from the top down to `id` (itself included; 0 for the top).
+fn depth(conn: &Connection, id: Option<i64>) -> R<usize> {
+    match id {
+        Some(id) => Ok(path_of(conn, id)?.len()),
+        None => Ok(0),
+    }
+}
+
+/// Folder levels of `id` and below (1 for a folder without folders in it).
+fn height(conn: &Connection, id: i64) -> R<usize> {
+    let h: i64 = conn.query_row(
+        &format!(
+            "WITH RECURSIVE sub(id, d) AS (SELECT ?1, 1 UNION ALL SELECT f.id, sub.d + 1 FROM files f JOIN sub ON f.parent_id = sub.id
+             WHERE f.kind = '{KIND_FOLDER}' AND sub.d <= {MAX_TREE_DEPTH}) SELECT MAX(d) FROM sub"
+        ),
+        [id],
+        |r| r.get(0),
+    )?;
+    Ok(h as usize)
+}
+
+fn too_deep() -> FilesError {
+    FilesError::BadName(NameError::BadPath)
+}
+
 pub fn create_folder(conn: &Connection, parent: Option<i64>, name: &str, now: i64) -> R<FileRow> {
     let name = names::clean_name(name)?;
     tx(conn, |c| {
         let parent = live_folder(c, parent)?;
+        if depth(c, parent)? >= MAX_TREE_DEPTH {
+            return Err(too_deep());
+        }
         insert_item(c, parent, &name, KIND_FOLDER, "upload", now)
     })
 }
@@ -377,6 +409,9 @@ pub fn tx<T>(conn: &Connection, f: impl FnOnce(&Connection) -> R<T>) -> R<T> {
 /// folder should be is an error.
 pub fn ensure_folders(conn: &Connection, parent: Option<i64>, levels: &[String], now: i64) -> R<(Option<i64>, Vec<i64>)> {
     let mut at = live_folder(conn, parent)?;
+    if !levels.is_empty() && depth(conn, at)? + levels.len() > MAX_TREE_DEPTH {
+        return Err(too_deep());
+    }
     let mut made = Vec::new();
     for level in levels {
         let name = names::clean_name(level)?;
@@ -617,6 +652,9 @@ pub fn rename_move(conn: &Connection, id: i64, name: Option<&str>, parent: Optio
             }
             up = get(c, p)?.parent_id;
         }
+        if parent.is_some() && target != f.parent_id && f.is_folder() && depth(c, target)? + height(c, id)? > MAX_TREE_DEPTH {
+            return Err(too_deep());
+        }
         let name = name.clone().unwrap_or_else(|| f.name.clone());
         if let Some(other) = child_named(c, target, &name)?
             && other.id != id
@@ -840,6 +878,27 @@ mod tests {
         assert_ne!(f3.current_version_id, Some(v));
         assert_eq!(version(&conn, f.id, f3.current_version_id.unwrap()).unwrap().sha256, "cd".repeat(32));
         assert_eq!(refcount(&conn, "cd"), Some(2));
+    }
+
+    #[test]
+    fn trees_stop_at_their_depth() {
+        let conn = open_test_db();
+        let levels: Vec<String> = (0..MAX_TREE_DEPTH).map(|i| format!("d{i}")).collect();
+        let (deepest, _) = ensure_folders(&conn, None, &levels, 1).unwrap();
+        assert!(matches!(create_folder(&conn, deepest, "one more", 1), Err(FilesError::BadName(NameError::BadPath))));
+        assert!(matches!(ensure_folders(&conn, deepest, &["x".into()], 1), Err(FilesError::BadName(NameError::BadPath))));
+        // Files still go in the deepest folder, and it lists.
+        add_file(&conn, deepest, "a.txt", &content("ab", 1), OnExisting::Rename, None, 1).unwrap();
+        assert_eq!(path_of(&conn, deepest.unwrap()).unwrap().len(), MAX_TREE_DEPTH);
+        // A tree of two moved under the deepest but one is too deep; a file is not.
+        let other = create_folder(&conn, None, "other", 1).unwrap();
+        create_folder(&conn, Some(other.id), "inner", 1).unwrap();
+        let second_deepest = get(&conn, deepest.unwrap()).unwrap().parent_id;
+        assert!(matches!(rename_move(&conn, other.id, None, Some(second_deepest), 2), Err(FilesError::BadName(NameError::BadPath))));
+        let (f, _) = add_file(&conn, None, "b.txt", &content("cd", 1), OnExisting::Rename, None, 1).unwrap();
+        rename_move(&conn, f.id, None, Some(deepest), 2).unwrap();
+        // Renaming in place is never refused.
+        rename_move(&conn, deepest.unwrap(), Some("renamed"), None, 3).unwrap();
     }
 
     #[test]
