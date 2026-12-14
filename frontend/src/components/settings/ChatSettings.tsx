@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { MessageSquare, Plus } from "lucide-react";
 import { toast } from "sonner";
@@ -20,13 +20,12 @@ import {
   useChatState,
   useConnectChat,
   useDisconnectChat,
-  useRemoveBridgeAccount,
 } from "@/hooks/useChat";
 import { useDisplayPreferences } from "@/hooks/useDisplayPreferences";
 import { useNotificationPreferences, useUpdateNotificationPreferences } from "@/hooks/useNotificationPreferences";
 import { networkName, roomTitle, type ChatLayoutPref, type ChatMediaRetention } from "@/lib/chat";
 import { useTranslations } from "@/lib/i18n";
-import type { BridgeLogin, ChatBridge } from "@/types/chat";
+import type { ChatBridge } from "@/types/chat";
 import { NetworkIcon } from "@/components/chat/NetworkIcon";
 import { STACK_NETWORKS } from "@/components/settings/bridgeNetworks";
 import { RoomAvatar } from "@/components/chat/RoomList";
@@ -36,6 +35,7 @@ import { roomNotify } from "@/lib/chatBadge";
 import { isSnoozed, mutedRooms } from "@/lib/chatNotify";
 import { BridgeLoginDialog, NetworkWarning } from "./BridgeLoginDialog";
 import { ChatKeepDeletedSetting } from "./ChatKeepDeleted";
+import { DisconnectDialog, type DisconnectTarget } from "./DisconnectDialog";
 import { ChatHistory } from "./ChatHistory";
 import { ChatSearchIndexSetting } from "./ChatSearchIndex";
 import { announceChatConnect, MatrixAccountSection } from "./MatrixAccount";
@@ -69,10 +69,9 @@ function useLoginStateLabel() {
   };
 }
 
-function BridgeCard({ bridge, onAdd }: { bridge: ChatBridge; onAdd: () => void }) {
+function BridgeCard({ bridge, onAdd, onRemove }: { bridge: ChatBridge; onAdd: () => void; onRemove: (target: DisconnectTarget) => void }) {
   const t = useTranslations("settings.chat");
   const stateLabel = useLoginStateLabel();
-  const remove = useRemoveBridgeAccount(bridge.id);
   const networkId = String(typeof bridge.network === "string" ? bridge.network : bridge.id).toLowerCase();
   const name = networkName(networkId);
   const logins = bridge.logins ?? [];
@@ -89,14 +88,6 @@ function BridgeCard({ bridge, onAdd }: { bridge: ChatBridge; onAdd: () => void }
     const ui = useUiStore.getState();
     ui.setChatRoom(room);
     ui.setViewMode("chat");
-  };
-
-  const removeLogin = async (login: BridgeLogin) => {
-    if (!(await confirmDialog({ message: t("confirmRemove", { name: login.name, network: name }), confirmLabel: t("remove"), destructive: true }))) return;
-    remove.mutate(login.id, {
-      onSuccess: () => toast.success(t("removed")),
-      onError: (err) => toast.error(t("removeFailed", { error: err.message })),
-    });
   };
 
   return (
@@ -155,8 +146,7 @@ function BridgeCard({ bridge, onAdd }: { bridge: ChatBridge; onAdd: () => void }
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => void removeLogin(login)}
-                  disabled={remove.isPending && remove.variables === login.id}
+                  onClick={() => onRemove({ bridge: bridge.id, network: name, login, only: logins.length === 1 })}
                   aria-label={t("removeNamed", { name: login.name })}
                 >
                   {t("remove")}
@@ -176,7 +166,18 @@ function Networks() {
   const t = useTranslations("settings.chat");
   const bridges = useChatBridges();
   const [adding, setAdding] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<DisconnectTarget | null>(null);
+  const opener = useRef<HTMLElement | null>(null);
   const addingBridge = bridges.data?.bridges.find((b) => b.id === adding) ?? null;
+  // Focus goes back to Remove (the dialog does that); once the account is
+  // gone, its Remove button is too, and focus goes to the network's card.
+  const closeRemoving = (bridge: string) => {
+    setRemoving(null);
+    setTimeout(() => {
+      if (opener.current?.isConnected) return;
+      document.querySelector<HTMLElement>(`[data-testid="chat-bridge"][data-bridge="${bridge}"] button:not([disabled])`)?.focus();
+    }, 0);
+  };
 
   return (
     <SettingsSection id="setting-chat-networks" title={t("networksTitle")} description={t("networksDescription")}>
@@ -186,12 +187,16 @@ function Networks() {
         </div>
       )}
       {bridges.isError && <p className="p-4 text-sm text-destructive">{t("loadFailed")}</p>}
-      {bridges.data?.bridges.map((b) => <BridgeCard key={b.id} bridge={b} onAdd={() => setAdding(b.id)} />)}
+      {bridges.data?.bridges.map((b) => <BridgeCard key={b.id} bridge={b} onRemove={(target) => {
+        opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        setRemoving(target);
+      }} onAdd={() => setAdding(b.id)} />)}
       {bridges.data && (
         <MoreNetworks
           have={bridges.data.bridges.flatMap((b) => [b.id.toLowerCase(), String(typeof b.network === "string" ? b.network : b.id).toLowerCase()])}
         />
       )}
+      {removing && <DisconnectDialog target={removing} onClose={() => closeRemoving(removing.bridge)} />}
       {addingBridge && <BridgeLoginDialog bridge={addingBridge} onClose={() => setAdding(null)} />}
     </SettingsSection>
   );

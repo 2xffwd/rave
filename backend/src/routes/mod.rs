@@ -1250,6 +1250,7 @@ pub fn create_router(svc: AppServices) -> Router {
             .route("/chat/bridges/{id}/login/{login_id}", delete(chat::bridge_login_cancel))
             .route("/chat/bridges/{id}/login/{login_id}/input", post(chat::bridge_login_input))
             .route("/chat/bridges/{id}/logins/{user_login_id}", delete(chat::bridge_logout))
+            .route("/chat/bridges/{id}/logins/{user_login_id}/history", get(chat_history::preview))
             .route("/chat/connect", delete(chat::disconnect))
             .route("/chat/crypto/recover", post(chat::recover))
             .route("/chat/crypto/state", get(chat::crypto_state))

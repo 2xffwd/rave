@@ -6,7 +6,9 @@ import { applyChatEvent } from "@/hooks/useChat";
 import { CHAT_ON, callsTo, json, stubChatServer } from "@/test/chatServer";
 import type { BridgeLoginStatus, BridgeStep, ChatBridge, ChatRoom } from "@/types/chat";
 import { answerConfirm } from "@/test/confirm";
+import { closesOnEscape, expectFocusTrapped, expectNoAxeViolations, openDialog as openModal } from "@/test/dialog";
 import { useUiStore } from "@/stores/useUiStore";
+import { toast } from "sonner";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -55,7 +57,9 @@ const qr = (data: string): BridgeStep => ({
   display_and_wait: { type: "qr", data },
 });
 
-function setup(bridges: ChatBridge[] = [WHATSAPP, SIGNAL], connected = true) {
+type Route = Parameters<typeof stubChatServer>[0][string];
+
+function setup(bridges: ChatBridge[] = [WHATSAPP, SIGNAL], connected = true, logoutStatus = 200, routes: Record<string, Route> = {}) {
   let notify = {
     enabled: true,
     sound: true,
@@ -99,7 +103,12 @@ function setup(bridges: ChatBridge[] = [WHATSAPP, SIGNAL], connected = true) {
       return json(200, { ...step, login_id: "login-1" });
     },
     "DELETE /chat/bridges/whatsapp/login/login-1": () => json(200, { status: "ok" }),
-    "DELETE /chat/bridges/whatsapp/logins/4670000000": () => json(200, { status: "ok" }),
+    "GET /chat/bridges/whatsapp/logins/4670000000/history": () => json(200, { rooms: [
+      { history_id: 1, name: "Book club", matched: true, shared: true },
+      { history_id: 2, name: "Alice", matched: true, shared: false },
+      { history_id: 3, name: "Bob", matched: false, shared: false },
+    ] }),
+    "DELETE /chat/bridges/whatsapp/logins/4670000000": () => json(logoutStatus, { status: "ok" }),
     "GET /settings/display": () => json(200, { chat_layout: "auto" }),
     "PUT /settings/display": (body) => json(200, { chat_layout: (body as { chat_layout: string }).chat_layout }),
     "GET /settings/notifications": () => json(200, notify),
@@ -110,6 +119,7 @@ function setup(bridges: ChatBridge[] = [WHATSAPP, SIGNAL], connected = true) {
       notify = { ...notify, ...(body as object) };
       return json(200, notify);
     },
+    ...routes,
   });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -203,8 +213,174 @@ describe("ChatSettings networks", () => {
   it("removes an account after confirming", async () => {
     const { fetchMock } = setup();
     fireEvent.click(await screen.findByRole("button", { name: "Remove +46 70 000 00 00" }));
-    await answerConfirm("Remove");
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: /keep history/ }));
     await waitFor(() => expect(callsTo(fetchMock, "DELETE", "/chat/bridges/whatsapp/logins/4670000000")).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByTestId("disconnect-dialog")).toBeNull());
+    expect(callsTo(fetchMock, "POST", "/chat/history")).toHaveLength(0);
+  });
+
+  it("disconnects in a modal dialog that gives focus back to Remove on Escape and when done", async () => {
+    setup();
+    const opener = await screen.findByRole("button", { name: "Remove +46 70 000 00 00" });
+    const dialog = await openModal(opener, "WhatsApp · +46 70 000 00 00");
+    await within(dialog).findByRole("checkbox", { name: "Alice" });
+    expect(within(dialog).getByRole("group", { name: "Chat history" })).toBeTruthy();
+    expectFocusTrapped(dialog);
+    await expectNoAxeViolations(dialog);
+    await closesOnEscape(dialog, opener);
+    const again = await openModal(opener, "WhatsApp · +46 70 000 00 00");
+    fireEvent.click(within(again).getByRole("button", { name: /keep history/ }));
+    await waitFor(() => expect(again.isConnected).toBe(false));
+    await waitFor(() => expect(document.activeElement).toBe(opener));
+  });
+
+  it("removes history in small batches, counting, and says how many went", async () => {
+    const rooms = Array.from({ length: 25 }, (_, i) => ({ history_id: i + 1, name: `Chat ${i + 1}`, matched: true, shared: false }));
+    let release = () => {};
+    const { fetchMock } = setup(undefined, true, 200, {
+      "GET /chat/bridges/whatsapp/logins/4670000000/history": () => json(200, { rooms }),
+      "POST /chat/history": (body) => (body as { ids: number[] }).ids.length === 5
+        ? new Promise<Response>((resolve) => { release = () => resolve(json(200, { failed: [] })); })
+        : json(200, { failed: [] }),
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Remove +46 70 000 00 00" }));
+    const dialog = within(await screen.findByTestId("disconnect-dialog"));
+    await dialog.findByRole("checkbox", { name: "Chat 25" });
+    fireEvent.click(dialog.getByRole("radio", { name: /remove history/ }));
+    fireEvent.click(dialog.getByRole("button", { name: /remove history/ }));
+    expect(await dialog.findByText("Removing history: 20 of 25")).toBeTruthy();
+    expect((dialog.getByRole("button", { name: /remove history/ }) as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => release());
+    await waitFor(() => expect(screen.queryByTestId("disconnect-dialog")).toBeNull());
+    expect(callsTo(fetchMock, "POST", "/chat/history").map((call) => JSON.parse(String(call[1]?.body)).ids.length)).toEqual([20, 5]);
+    expect(toast.success).toHaveBeenCalledWith("Removed 25 conversations from Rave.");
+  });
+
+  it("still disconnects keeping history when the list cannot be loaded", async () => {
+    const { fetchMock } = setup(undefined, true, 200, {
+      "GET /chat/bridges/whatsapp/logins/4670000000/history": () => json(502, { error: { code: "CHAT_BRIDGE_FAILED", message: "down", status: 502 } }),
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Remove +46 70 000 00 00" }));
+    const dialog = within(await screen.findByTestId("disconnect-dialog"));
+    expect(await dialog.findByRole("button", { name: /Could not load the chat/ })).toBeTruthy();
+    expect((dialog.getByRole("radio", { name: /remove history/ }) as HTMLInputElement).disabled).toBe(true);
+    fireEvent.click(dialog.getByRole("button", { name: /keep history/ }));
+    await waitFor(() => expect(screen.queryByTestId("disconnect-dialog")).toBeNull());
+    expect(callsTo(fetchMock, "DELETE", "/chat/bridges/whatsapp/logins/4670000000")).toHaveLength(1);
+    expect(callsTo(fetchMock, "POST", "/chat/history")).toHaveLength(0);
+  });
+
+  it("counts a lost answer by what is still listed, then finishes on retry", async () => {
+    let lost = true;
+    const { fetchMock } = setup(undefined, true, 200, {
+      // The removal went through for Alice (2) but its answer never came.
+      "POST /chat/history": () => (lost ? json(504, { error: { code: "GATEWAY_TIMEOUT", message: "timeout", status: 504 } }) : json(200, { failed: [] })),
+      "GET /chat/history": () => json(200, { rooms: [{ history_id: 1, name: "Book club", network: "whatsapp", receiver: "", shared: true }] }),
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Remove +46 70 000 00 00" }));
+    const dialog = within(await screen.findByTestId("disconnect-dialog"));
+    const book = await dialog.findByRole("checkbox", { name: /Book club/ });
+    fireEvent.click(dialog.getByRole("radio", { name: /remove history/ }));
+    fireEvent.click(book);
+    fireEvent.click(dialog.getByRole("button", { name: /remove history/ }));
+    const retry = await dialog.findByRole("button", { name: "Try again" });
+    expect(dialog.getByText(/Conversations removed: 1 · Could not remove 1 conversation/)).toBeTruthy();
+    expect(dialog.getByRole("checkbox", { name: /Book club/ })).toBeTruthy();
+    expect(dialog.queryByRole("checkbox", { name: "Alice" })).toBeNull();
+    lost = false;
+    fireEvent.click(retry);
+    await waitFor(() => expect(screen.queryByTestId("disconnect-dialog")).toBeNull());
+    expect(callsTo(fetchMock, "POST", "/chat/history").map((call) => JSON.parse(String(call[1]?.body)).ids)).toEqual([[1, 2], [1]]);
+    expect(callsTo(fetchMock, "DELETE", "/chat/bridges/whatsapp/logins/4670000000")).toHaveLength(1);
+    expect(toast.success).toHaveBeenCalledWith("Removed 2 conversations from Rave.");
+  });
+
+  it("keeps every room of a lost answer for retry when the list cannot be read either", async () => {
+    const { fetchMock } = setup(undefined, true, 200, {
+      "POST /chat/history": () => json(504, { error: { code: "GATEWAY_TIMEOUT", message: "timeout", status: 504 } }),
+      "GET /chat/history": () => json(502, { error: { code: "BAD_GATEWAY", message: "down", status: 502 } }),
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Remove +46 70 000 00 00" }));
+    const dialog = within(await screen.findByTestId("disconnect-dialog"));
+    await dialog.findByRole("checkbox", { name: "Alice" });
+    fireEvent.click(dialog.getByRole("radio", { name: /remove history/ }));
+    fireEvent.click(dialog.getByRole("button", { name: /remove history/ }));
+    await dialog.findByRole("button", { name: "Try again" });
+    expect(dialog.getByText(/Conversations removed: 0 · Could not remove 1 conversation/)).toBeTruthy();
+    expect(dialog.getByRole("checkbox", { name: "Alice" })).toBeTruthy();
+    expect(callsTo(fetchMock, "POST", "/chat/history")).toHaveLength(1);
+  });
+
+  it("cancels cleanup without disconnecting or removing history", async () => {
+    const { fetchMock } = setup();
+    fireEvent.click(await screen.findByRole("button", { name: "Remove +46 70 000 00 00" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await dialog.findByRole("checkbox", { name: "Alice" });
+    fireEvent.click(dialog.getByRole("radio", { name: /remove history/ }));
+    fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+    expect(callsTo(fetchMock, "DELETE", "/chat/bridges/whatsapp/logins/4670000000")).toHaveLength(0);
+    expect(callsTo(fetchMock, "POST", "/chat/history")).toHaveLength(0);
+  });
+
+  it("preserves the selection and history if logout fails", async () => {
+    const { fetchMock } = setup(undefined, true, 400);
+    fireEvent.click(await screen.findByRole("button", { name: "Remove +46 70 000 00 00" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    const alice = await dialog.findByRole("checkbox", { name: "Alice" }) as HTMLInputElement;
+    fireEvent.click(dialog.getByRole("radio", { name: /remove history/ }));
+    fireEvent.click(dialog.getByRole("button", { name: /remove history/ }));
+    await waitFor(() => expect(alice.disabled).toBe(false));
+    expect(alice.checked).toBe(true);
+    expect(callsTo(fetchMock, "DELETE", "/chat/bridges/whatsapp/logins/4670000000")).toHaveLength(1);
+    expect(callsTo(fetchMock, "POST", "/chat/history")).toHaveLength(0);
+  });
+
+  it("goes on with the cleanup when the logout answer was lost but the login is gone, and focuses the network", async () => {
+    vi.mocked(toast.error).mockClear();
+    let gone = false;
+    const { fetchMock } = setup(undefined, true, 200, {
+      "GET /chat/bridges": () => json(200, { user_id: CHAT_ON.user_id, bridges: [gone ? { ...WHATSAPP, logins: [] } : WHATSAPP, SIGNAL] }),
+      "DELETE /chat/bridges/whatsapp/logins/4670000000": () => {
+        gone = true;
+        return json(502, { error: { code: "CHAT_BRIDGE_FAILED", message: "timed out", status: 502 } });
+      },
+      "POST /chat/history": () => json(200, { failed: [] }),
+    });
+    const opener = await screen.findByRole("button", { name: "Remove +46 70 000 00 00" });
+    opener.focus();
+    fireEvent.click(opener);
+    const dialog = within(await screen.findByTestId("disconnect-dialog"));
+    await dialog.findByRole("checkbox", { name: "Alice" });
+    fireEvent.click(dialog.getByRole("radio", { name: /remove history/ }));
+    fireEvent.click(dialog.getByRole("button", { name: /remove history/ }));
+    await waitFor(() => expect(screen.queryByTestId("disconnect-dialog")).toBeNull());
+    expect(callsTo(fetchMock, "POST", "/chat/history").map((call) => JSON.parse(String(call[1]?.body)).ids)).toEqual([[2]]);
+    expect(callsTo(fetchMock, "DELETE", "/chat/bridges/whatsapp/logins/4670000000")).toHaveLength(1);
+    expect(toast.error).not.toHaveBeenCalledWith(expect.stringContaining("Could not remove the account"));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add WhatsApp account" })));
+  });
+
+  it("only preselects private matches and retries failed rooms without logging out twice", async () => {
+    const { fetchMock } = setup();
+    fireEvent.click(await screen.findByRole("button", { name: "Remove +46 70 000 00 00" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    const book = await dialog.findByRole("checkbox", { name: /Book club/ }) as HTMLInputElement;
+    expect((dialog.getByRole("radio", { name: /keep history/ }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(dialog.getByRole("radio", { name: /remove history/ }));
+    expect(book.checked).toBe(false);
+    expect((dialog.getByRole("checkbox", { name: /Bob/ }) as HTMLInputElement).checked).toBe(false);
+    // The network's only login: a portal without a receiver is shown as its, not as an unknown account.
+    expect(dialog.getByRole("checkbox", { name: /Bob/ }).closest("label")?.textContent).toBe("Bob+46 70 000 00 00");
+    expect((dialog.getByRole("checkbox", { name: "Alice" }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(book);
+    fireEvent.click(dialog.getByRole("button", { name: /remove history/ }));
+    // The account is disconnected by now: the way out is Close, not Cancel.
+    await waitFor(() => expect(dialog.getAllByRole("button", { name: "Close" }).some((b) => b.textContent === "Close")).toBe(true));
+    expect(dialog.queryByRole("button", { name: "Cancel" })).toBeNull();
+    fireEvent.click(await dialog.findByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(callsTo(fetchMock, "POST", "/chat/history")).toHaveLength(2));
+    expect(callsTo(fetchMock, "POST", "/chat/history").map((call) => JSON.parse(String(call[1]?.body)).ids)).toEqual([[1, 2], [1]]);
+    expect(callsTo(fetchMock, "DELETE", "/chat/bridges/whatsapp/logins/4670000000")).toHaveLength(1);
   });
 
   it("adds an account by QR code, following new codes live, to the end", async () => {

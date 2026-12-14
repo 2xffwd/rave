@@ -8,6 +8,7 @@ version may change configuration or behaviour. Details of each change are in
 
 ### Added
 
+- **Remove a bridged account's chat history when you disconnect it** ([#31](https://github.com/henrikekblad/rave/issues/31), [#100](https://github.com/henrikekblad/rave/pull/100)). *Remove* on an account in Settings → Chat now asks what happens to its conversations: *Disconnect and keep history* (the default, as before) or *Disconnect and remove history*, which lists that account's conversations with its private chats checked; groups and conversations Rave cannot tie to the account are only removed if you tick them. The account is disconnected first and the history removed only after that, with progress shown; conversations that could not be removed stay listed to try again (or later in *Manage chat history*). As with *Remove conversation from Rave*, this changes only your own Rave history, and a network that sends the history again after you reconnect brings it back.
 - **Slow chat requests are logged** ([#101](https://github.com/henrikekblad/rave/issues/101)). Opening a room that takes longer than `CHAT_SLOW_MS` (default 2000 ms) logs the room, the account and its homeserver, and how the time splits between the homeserver and Rave; a slow first sync after start-up is logged too. Groundwork for opening rooms on slow homeservers instantly.
 
 ### Changed
