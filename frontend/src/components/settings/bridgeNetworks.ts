@@ -26,12 +26,29 @@ const HIDDEN_FLOWS: Record<string, string[]> = {
 
 /**
  * Methods the bridge has but does not list. Google Messages lists only the
- * Google account sign-in; QR pairing works too when the phone's Messages is
- * not tied to a Google account. `name`/`description` are translation keys.
+ * Google account sign-in; QR pairing works too, but only older versions of
+ * Messages still have the scanner under Device pairing.
+ * `name`/`description` are translation keys.
  */
 const EXTRA_FLOWS: Record<string, { id: string; nameKey: "gmessagesQr"; descriptionKey: "gmessagesQrDescription" }[]> = {
   gmessages: [{ id: "qr", nameKey: "gmessagesQr", descriptionKey: "gmessagesQrDescription" }],
 };
+
+/**
+ * Methods offered under "Other ways to sign in", below the usual ones:
+ * Google Messages' QR pairing (most versions of Messages no longer scan).
+ */
+const SECONDARY_FLOWS: Record<string, string[]> = {
+  gmessages: ["qr"],
+};
+
+/** The sign-in methods to show first and those under "Other ways" (all first when none is usual). */
+export function splitFlows(network: string, flows: BridgeLoginFlow[]): { main: BridgeLoginFlow[]; other: BridgeLoginFlow[] } {
+  const secondary = SECONDARY_FLOWS[network] ?? [];
+  const main = flows.filter((f) => !secondary.includes(f.id));
+  if (main.length === 0) return { main: flows, other: [] };
+  return { main, other: flows.filter((f) => secondary.includes(f.id)) };
+}
 
 /**
  * A note shown under a sign-in method, as a translation key: Slack's email
@@ -89,6 +106,9 @@ export function cookiesUrl(params: BridgeCookiesParams | undefined): string | nu
     return null;
   }
 }
+
+/** What to type in the Network tab's filter box to find Slack's API requests. */
+export const SLACK_API_FILTER = "slack.com/api";
 
 /** The site whose requests carry the cookies: the most specific cookie domain, else the sign-in page's. */
 export function cookiesHost(params: BridgeCookiesParams | undefined): string {
