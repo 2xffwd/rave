@@ -10,7 +10,7 @@ import { apiFile } from "@/lib/api";
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { FileEntry } from "@/types/files";
-import { FileTypeIcon, fileDate, fileSize } from "./parts";
+import { FileTypeIcon, LoadMore, fileDate, fileSize } from "./parts";
 
 /** A file of My files as a `File` to attach (its bytes fetched), named as it is in Files. */
 export async function fileForAttaching(entry: FileEntry): Promise<File> {
@@ -32,7 +32,8 @@ export function AttachFromFilesDialog({ onAttach, onClose }: { onAttach: (files:
   const searching = q !== "";
   const list = useFileList(at, "name", "asc", !searching);
   const found = useFileSearch(q, searching);
-  const items = (searching ? found.data?.items : list.data?.items) ?? [];
+  const paged = searching ? found : list;
+  const items = paged.data?.items ?? [];
   const loading = searching ? found.isLoading : list.isLoading;
   const path = list.data?.path ?? [];
   const [picked, setPicked] = useState<Map<number, FileEntry>>(new Map());
@@ -138,6 +139,15 @@ export function AttachFromFilesDialog({ onAttach, onClose }: { onAttach: (files:
               ),
             )}
           </ul>
+        )}
+        {!loading && items.length > 0 && paged.data && (
+          <LoadMore
+            shown={items.length}
+            total={paged.data.total}
+            hasMore={!!paged.hasNextPage}
+            loading={paged.isFetchingNextPage}
+            onMore={() => void paged.fetchNextPage()}
+          />
         )}
       </div>
     </Dialog>

@@ -5305,6 +5305,8 @@
         "size": "Maior ou menor que um tamanho (k, M, G)",
         "date": "Alterado depois ou antes de uma data"
       }
-    }
+    },
+    "shownOf": "{shown} de {total}",
+    "loadMore": "Carregar mais"
   }
 }

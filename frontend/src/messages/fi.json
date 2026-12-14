@@ -5305,6 +5305,8 @@
         "size": "Suurempi tai pienempi kuin annettu koko (k, M, G)",
         "date": "Muutettu tietyn päivämäärän jälkeen tai ennen sitä"
       }
-    }
+    },
+    "shownOf": "{shown}/{total}",
+    "loadMore": "Näytä lisää"
   }
 }

@@ -5305,6 +5305,8 @@
         "size": "Plus grand ou plus petit qu’une taille (k, M, G)",
         "date": "Modifié après ou avant une date"
       }
-    }
+    },
+    "shownOf": "{shown} sur {total}",
+    "loadMore": "Afficher plus"
   }
 }

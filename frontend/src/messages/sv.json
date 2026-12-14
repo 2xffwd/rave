@@ -5305,6 +5305,8 @@
         "size": "Större eller mindre än en storlek (k, M, G)",
         "date": "Ändrad efter eller före ett datum"
       }
-    }
+    },
+    "shownOf": "{shown} av {total}",
+    "loadMore": "Visa fler"
   }
 }

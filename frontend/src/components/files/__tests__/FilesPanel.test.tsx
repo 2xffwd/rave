@@ -192,6 +192,27 @@ describe("the Files view", () => {
     expect(useUiStore.getState().filesPlace).toBe("search:-tag:work budget");
   });
 
+  it("pages through a large folder and a long search, with a count", async () => {
+    const many = Array.from({ length: 520 }, (_, i) => entry({ id: 1000 + i, name: `photo ${String(i).padStart(4, "0")}.jpg` }));
+    const { fetchMock } = stubFilesServer({ items: many });
+    renderPanel();
+    await waitFor(() => expect(names()).toHaveLength(500));
+    const more = screen.getByTestId("files-load-more");
+    expect(within(more).getByText("500 of 520")).toBeTruthy();
+    fireEvent.click(within(more).getByRole("button", { name: "Load more" }));
+    await waitFor(() => expect(names()).toHaveLength(520));
+    expect(names()[519]).toBe("photo 0519.jpg");
+    expect(requests(fetchMock, "GET", /^\/files\?.*offset=500/)).toHaveLength(1);
+    // All there: no count, no button.
+    await waitFor(() => expect(screen.queryByTestId("files-load-more")).toBeNull());
+
+    act(() => useUiStore.setState({ filesPlace: "search:photo" }));
+    await waitFor(() => expect(names()).toHaveLength(200));
+    expect(within(screen.getByTestId("files-load-more")).getByText("200 of 520")).toBeTruthy();
+    fireEvent.click(within(screen.getByTestId("files-load-more")).getByRole("button", { name: "Load more" }));
+    await waitFor(() => expect(names()).toHaveLength(400));
+  }, 30000);
+
   it("uploads a dropped folder into the folder row it is dropped on", async () => {
     stubFilesServer({ items: ITEMS });
     renderPanel();

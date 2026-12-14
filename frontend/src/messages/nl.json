@@ -5305,6 +5305,8 @@
         "size": "Groter of kleiner dan een grootte (k, M, G)",
         "date": "Gewijzigd na of voor een datum"
       }
-    }
+    },
+    "shownOf": "{shown} van {total}",
+    "loadMore": "Meer laden"
   }
 }
