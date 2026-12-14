@@ -5325,7 +5325,7 @@
       "clear": "Effacer la recherche",
       "tip": {
         "tag": "Fichiers avec (ou sans) une étiquette",
-        "type": "Documents, feuilles de calcul, présentations, PDF, images ou autres fichiers",
+        "type": "Genre: docs, sheets, slides, pdf, images, other",
         "name": "Un mot du nom",
         "in": "Dans un dossier (son chemin), ou dans la corbeille",
         "size": "Plus grand ou plus petit qu’une taille (k, M, G)",

@@ -5325,7 +5325,7 @@
       "clear": "Suche leeren",
       "tip": {
         "tag": "Dateien mit (oder ohne) Tag",
-        "type": "Dokumente, Tabellen, Präsentationen, PDFs, Bilder oder andere Dateien",
+        "type": "Art: docs, sheets, slides, pdf, images, other",
         "name": "Ein Wort im Namen",
         "in": "In einem Ordner (sein Pfad) oder im Papierkorb",
         "size": "Größer oder kleiner als eine Größe (k, M, G)",

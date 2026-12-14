@@ -5325,7 +5325,7 @@
       "clear": "Limpar a pesquisa",
       "tip": {
         "tag": "Arquivos com (ou sem) um marcador",
-        "type": "Documentos, planilhas, apresentações, PDFs, imagens ou outros arquivos",
+        "type": "Tipo: docs, sheets, slides, pdf, images, other",
         "name": "Uma palavra no nome",
         "in": "Em uma pasta (o caminho dela) ou na lixeira",
         "size": "Maior ou menor que um tamanho (k, M, G)",

@@ -5325,7 +5325,7 @@
       "clear": "Borrar la búsqueda",
       "tip": {
         "tag": "Archivos con (o sin) una etiqueta",
-        "type": "Documentos, hojas de cálculo, presentaciones, PDF, imágenes u otros archivos",
+        "type": "Tipo: docs, sheets, slides, pdf, images, other",
         "name": "Una palabra del nombre",
         "in": "En una carpeta (su ruta) o en la papelera",
         "size": "Mayor o menor que un tamaño (k, M, G)",

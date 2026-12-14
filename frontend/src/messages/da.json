@@ -5325,7 +5325,7 @@
       "clear": "Ryd søgningen",
       "tip": {
         "tag": "Filer med (eller uden) en etiket",
-        "type": "Dokumenter, regneark, præsentationer, PDF'er, billeder eller andre filer",
+        "type": "Slags: docs, sheets, slides, pdf, images, other",
         "name": "Et ord i navnet",
         "in": "I en mappe (dens sti) eller i papirkurven",
         "size": "Større eller mindre end en størrelse (k, M, G)",

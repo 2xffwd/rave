@@ -5325,7 +5325,7 @@
       "clear": "Tyhjennä haku",
       "tip": {
         "tag": "Tiedostot, joilla on (tai ei ole) tunniste",
-        "type": "Asiakirjat, laskentataulukot, esitykset, PDF:t, kuvat tai muut tiedostot",
+        "type": "Laji: docs, sheets, slides, pdf, images, other",
         "name": "Sana nimessä",
         "in": "Kansiossa (sen polku) tai roskakorissa",
         "size": "Suurempi tai pienempi kuin annettu koko (k, M, G)",

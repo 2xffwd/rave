@@ -5325,7 +5325,7 @@
       "clear": "Zoekopdracht wissen",
       "tip": {
         "tag": "Bestanden met (of zonder) een label",
-        "type": "Documenten, spreadsheets, presentaties, pdf's, afbeeldingen of andere bestanden",
+        "type": "Soort: docs, sheets, slides, pdf, images, other",
         "name": "Een woord in de naam",
         "in": "In een map (het pad ervan), of in de prullenbak",
         "size": "Groter of kleiner dan een grootte (k, M, G)",

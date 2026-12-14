@@ -5325,7 +5325,7 @@
       "clear": "Clear the search",
       "tip": {
         "tag": "Files with (or without) a tag",
-        "type": "Documents, spreadsheets, presentations, PDFs, images or other files",
+        "type": "Kind: docs, sheets, slides, pdf, images, other",
         "name": "A word in the name",
         "in": "In a folder (its path), or in the trash",
         "size": "Larger or smaller than a size (k, M, G)",

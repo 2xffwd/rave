@@ -5325,7 +5325,7 @@
       "clear": "Rensa sökningen",
       "tip": {
         "tag": "Filer med (eller utan) en tagg",
-        "type": "Dokument, kalkylark, presentationer, PDF:er, bilder eller andra filer",
+        "type": "Sort: docs, sheets, slides, pdf, images, other",
         "name": "Ett ord i namnet",
         "in": "I en mapp (dess sökväg), eller i papperskorgen",
         "size": "Större eller mindre än en storlek (k, M, G)",
