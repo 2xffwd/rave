@@ -324,6 +324,33 @@ async fn downloads_are_attachments_sandboxed_with_ranges() {
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
+/// The web app shows images and PDFs of Files by a plain link (`<img src>`,
+/// pdf.js): the session cookies and `?account_id=`, no header. That must be
+/// the user's file, not a 401 that would sign the page out.
+#[tokio::test]
+async fn content_loads_by_link_with_the_account_in_the_query() {
+    let e = env(|_| {});
+    let (_, body) = e.upload("", &[("file", Some("Palette.png"), b"\x89PNG fake")]).await;
+    let id = body["files"][0]["id"].as_i64().unwrap();
+    let get = |uri: String, cookies: bool| {
+        let mut req = Request::builder().method("GET").uri(uri);
+        if cookies {
+            req = req.header("cookie", format!("rav_browser={}; rav_session_{}={}", e.auth.0, e.auth.1, e.auth.2));
+        }
+        e.app.clone().oneshot(req.body(Body::empty()).unwrap())
+    };
+    let account = &e.auth.1;
+    let res = get(format!("/api/files/{id}/content?account_id={account}"), true).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let res = get(format!("/api/files/{id}/content?version={}&account_id={account}", body["files"][0]["version_id"]), true).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    // Without the cookies (or without the account) it is refused, as for mail attachments.
+    let res = get(format!("/api/files/{id}/content?account_id={account}"), false).await.unwrap();
+    assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+    let res = get(format!("/api/files/{id}/content"), true).await.unwrap();
+    assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+}
+
 #[tokio::test]
 async fn office_files_preview_as_pdf_through_the_mail_converter() {
     let mut e = env(|_| {});
