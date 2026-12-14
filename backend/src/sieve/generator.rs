@@ -1,11 +1,14 @@
 use crate::db::filters::{FilterRule, FilterCondition, FilterAction};
 
-/// Returns true if the rule can be fully represented as a Sieve script.
-/// Rules with `body` conditions or `tag` actions must stay in the IDLE path.
+/// Returns true if the rule can be fully represented as a Sieve script: it
+/// has conditions and each of its conditions and actions has a Sieve form.
+/// Rules with `body` or regex conditions, `tag` actions or no conditions
+/// must stay in the IDLE path (a rule that left one out would be broader in
+/// Sieve, or missing from it while IDLE skipped it).
 pub fn is_sieve_capable(rule: &FilterRule) -> bool {
-    let bad_condition = rule.conditions.iter().any(|c| c.field == "body");
-    let bad_action = rule.actions.iter().any(|a| a.action_type == "tag");
-    !bad_condition && !bad_action
+    !rule.conditions.is_empty()
+        && rule.conditions.iter().all(|c| condition_to_sieve(c).is_some())
+        && rule.actions.iter().all(|a| action_to_sieve(a).is_some())
 }
 
 /// Generate a Sieve script from all enabled, Sieve-capable rules.
@@ -116,8 +119,11 @@ fn condition_to_sieve(cond: &FilterCondition) -> Option<String> {
 
     let header = field_to_header(&cond.field)?;
     let v = &cond.value;
+    let address = matches!(cond.field.as_str(), "from" | "to" | "cc");
 
     let test = match cond.op.as_str() {
+        "domain_contains" if address => format!("address :domain :contains \"{}\" \"{}\"", header, escape_sieve(v)),
+        "domain_equals" if address => format!("address :domain :is \"{}\" \"{}\"", header, escape_sieve(v)),
         "contains" => format!("header :contains \"{}\" \"{}\"", header, escape_sieve(v)),
         "not_contains" => format!("not header :contains \"{}\" \"{}\"", header, escape_sieve(v)),
         "equals" => format!("header :is \"{}\" \"{}\"", header, escape_sieve(v)),
@@ -144,5 +150,60 @@ fn action_to_sieve(action: &FilterAction) -> Option<String> {
             Some(format!("redirect \"{}\";", escape_sieve(addr)))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rule(conditions: Vec<(&str, &str, &str)>, actions: Vec<(&str, Option<&str>)>) -> FilterRule {
+        FilterRule {
+            id: "r1".into(),
+            name: "Rule".into(),
+            enabled: true,
+            priority: 0,
+            conditions: conditions
+                .into_iter()
+                .map(|(field, op, value)| FilterCondition { field: field.into(), op: op.into(), value: value.into() })
+                .collect(),
+            match_mode: "all".into(),
+            actions: actions
+                .into_iter()
+                .map(|(t, v)| FilterAction { action_type: t.into(), action_value: v.map(str::to_string) })
+                .collect(),
+            stop_processing: false,
+            created_at: String::new(),
+            updated_at: String::new(),
+            raw: None,
+            agent: false,
+        }
+    }
+
+    #[test]
+    fn a_sender_domain_is_an_address_test() {
+        let r = rule(vec![("from", "domain_equals", "example.com")], vec![("move", Some("News"))]);
+        assert!(is_sieve_capable(&r));
+        let script = generate_sieve_script(&[r]);
+        assert!(script.contains("if allof(address :domain :is \"From\" \"example.com\")"), "{script}");
+        assert!(script.contains("fileinto \"News\";"), "{script}");
+        let r = rule(vec![("to", "domain_contains", "example")], vec![("mark_read", None)]);
+        assert!(generate_sieve_script(&[r]).contains("address :domain :contains \"To\" \"example\""));
+    }
+
+    #[test]
+    fn rules_sieve_cannot_hold_stay_in_rave() {
+        // Each would be dropped from the script (or made broader) while the
+        // IDLE path skipped it as "in Sieve".
+        let body = rule(vec![("body", "contains", "invoice")], vec![("move", Some("Bills"))]);
+        let regex = rule(vec![("subject", "matches_regex", "^\\[x\\]")], vec![("mark_read", None)]);
+        let tag = rule(vec![("from", "contains", "alice")], vec![("tag", Some("t1"))]);
+        let none = rule(vec![], vec![("mark_read", None)]);
+        let mixed = rule(vec![("from", "contains", "alice"), ("subject", "matches_regex", "x+")], vec![("delete", None)]);
+        for r in [&body, &regex, &tag, &none, &mixed] {
+            assert!(!is_sieve_capable(r), "{:?}", r.conditions);
+        }
+        assert_eq!(generate_sieve_script(&[body, regex, tag, none, mixed]), "# rav-filters\n");
+        assert!(is_sieve_capable(&rule(vec![("subject", "contains", "x"), ("size", "greater_than", "100")], vec![("forward", Some("bob@example.com"))])));
     }
 }
