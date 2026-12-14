@@ -33,6 +33,7 @@ import {
   NO_APP_SIGN_IN,
   PHONE_NETWORKS,
   SLACK_API_FILTER,
+  knownIssueUrl,
   splitFlows,
   UNOFFICIAL_NETWORKS,
 } from "./bridgeNetworks";
@@ -58,6 +59,30 @@ export function NetworkWarning({ network }: { network: string }) {
       <AlertTriangle className="mt-px size-3.5 shrink-0" aria-hidden />
       {t("unofficialWarning", { network: networkName(network) })}
     </p>
+  );
+}
+
+/**
+ * "Beta" next to a network with a known problem (bridgeNetworks.ts,
+ * KNOWN_ISSUES), linking to its GitHub issue; nothing for the others.
+ */
+export function NetworkBetaBadge({ network }: { network: string }) {
+  const t = useTranslations("settings.chat");
+  const url = knownIssueUrl(network);
+  if (!url) return null;
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      title={t("knownIssue")}
+      aria-label={`${t("networkBeta")}. ${t("knownIssue")}`}
+      className="shrink-0 rounded-full bg-amber-500 px-1.5 py-px text-[10px] font-semibold uppercase leading-4 tracking-wide text-black hover:bg-amber-400"
+      data-testid="network-beta-badge"
+      data-network={network}
+    >
+      {t("networkBeta")}
+    </a>
   );
 }
 
@@ -781,6 +806,7 @@ export function BridgeLoginDialog({ bridge, onClose }: { bridge: ChatBridge; onC
         <span className="flex items-center gap-2">
           <NetworkIcon network={networkId} className="size-5" />
           {t("dialogTitle", { network })}
+          <NetworkBetaBadge network={networkId} />
         </span>
       }
       description={PHONE_NETWORKS.has(networkId) ? t("dialogDescription", { network }) : t("dialogDescriptionAccount", { network })}

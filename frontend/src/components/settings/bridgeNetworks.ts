@@ -11,6 +11,26 @@ export const STACK_NETWORKS = ["whatsapp", "signal", "telegram", "gmessages", "s
 
 export const PHONE_NETWORKS = new Set(["whatsapp", "signal", "telegram", "gmessages"]);
 
+/**
+ * Networks with a known problem, shown with a "Beta" badge that links to the
+ * GitHub issue. Chat itself is not beta; only these networks are. When an
+ * issue is closed, delete its line here and the network's row in docs/chat.md
+ * ("Known issues"); networks not listed get no badge.
+ */
+const KNOWN_ISSUES: Record<string, number> = {
+  // Sign-in can drop and needs signing in again (upstream mautrix-gmessages).
+  gmessages: 103,
+  // mautrix-meta: encrypted Messenger chats need v0.2612.0.
+  facebook: 43,
+  instagram: 43,
+};
+
+/** The GitHub issue of a network's known problem, if it has one. */
+export function knownIssueUrl(network: string): string | null {
+  const issue = KNOWN_ISSUES[network.toLowerCase()];
+  return issue ? `https://github.com/henrikekblad/rave/issues/${issue}` : null;
+}
+
 /** Networks that forbid third-party clients and have locked accounts for it (WhatsApp has its own text). */
 export const UNOFFICIAL_NETWORKS = new Set(["facebook", "instagram", "twitter", "linkedin"]);
 
