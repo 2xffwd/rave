@@ -53,8 +53,9 @@ More in [other accounts](other-accounts.md).
   folders, shows none; only a connected account is ever named (an `X-Rave-Fetched-From` header in
   mail delivered directly is ignored unless it names one).
 - Each address sends through its own account's SMTP server, or one you choose.
-- Import a whole Gmail account once: All Mail with labels as tags, in the background within
-  Gmail's daily limit, with an estimate first, progress on the card, Stop and Resume.
+- Import a whole account once: Gmail's All Mail with labels as tags, or every folder of any
+  other IMAP account (you pick the folders; Trash and Junk only when ticked), in the background
+  within a daily download limit, with an estimate first, progress on the card, Stop and Resume.
 - Optional cleanup at the source after N days, off by default and with a preview first.
 
 <p align="center">

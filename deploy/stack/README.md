@@ -1002,8 +1002,9 @@ Moving over:
 
 1. Start the stack and make your login your main address (e.g. your Gmail address).
 2. Add your Gmail account and each account Gmail used to fetch from, with *Receive* and *Send*.
-   Under *Existing mail*, *The last N days* pulls in recent mail (mail already in the mailbox is
-   skipped by Message-ID); for Gmail, *The whole account* brings the whole archive (below).
+   Under *Existing mail*, *The last N days* pulls in the inbox's recent mail (mail already in the
+   mailbox is skipped by Message-ID); *The whole account* brings the whole archive (below), from
+   Gmail and from any other IMAP account.
 3. Turn Gmail's own "Check mail from other accounts" off, so the other accounts are not read
    twice.
 4. When it works, consider *Clean up at the source* per account. It never touches mail the
@@ -1021,8 +1022,16 @@ restarts, and does not import anything twice. Chats, drafts, label colours and G
 are not imported. Details:
 [docs/other-accounts.md](../../docs/other-accounts.md#importing-a-whole-gmail-account).
 
-Other providers' old mail can be copied in once with any IMAP copy tool (e.g. `imapsync`) into
-the user's mailbox, through the optional IMAPS port.
+**The other accounts' archives**: *The whole account* works for every IMAP account (Outlook /
+Microsoft 365, Yahoo, iCloud, Fastmail, your old host's Dovecot), folder by folder. The card lists
+the account's folders with their messages and where each goes here (the inbox to the Inbox, Sent
+to Sent, the others to folders of the same name, made when missing, optionally under one folder
+such as `Old mail`); Trash and Junk only when you tick them, drafts never. The same budget, Stop
+and Resume, and nothing twice (also not what *The last N days* already brought). Details:
+[docs/other-accounts.md](../../docs/other-accounts.md#importing-a-whole-account-from-another-server).
+
+An IMAP copy tool (e.g. `imapsync`) into the user's mailbox, through the optional IMAPS port,
+remains an alternative for a one-off copy.
 
 ## Testing
 
