@@ -95,6 +95,9 @@ More in [attachment search](attachment-search.md).
   into its messages (newest first, those in other folders such as Sent marked with the folder),
   as in Outlook. Opening an older message of a conversation expands its row by itself and marks
   the message there; another conversation opened folds it away again, unless you expanded it.
+  A selected conversation row stands for all of its messages in the folder (as many as its count
+  says, within the list's filters): delete, archive, move, junk, mark as read/unread, snooze and
+  export take them all; star and tags mark the row's own message.
 - Compose in a window you can move and enlarge; recipients complete from your contacts and the
   people you write to most recently (or A–Z). Templates, *Send later*, undo send, a
   reminder when the text mentions an attachment that is not there, and in-browser PGP.
