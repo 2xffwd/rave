@@ -281,7 +281,10 @@ describe("FilterRuleDialog from a filter suggestion (#89)", () => {
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Save rule" }));
     expect(createMutate.mock.calls[0][0]).toMatchObject({
-      name: "corp.example",
+      // Named after what it does, which follows the narrowing.
+      name: "From b@corp.example → tag Bills",
+      first: true,
+      stop_processing: false,
       conditions: [{ field: "from", op: "contains", value: "b@corp.example" }],
       actions: [{ action_type: "tag", action_value: "tag-1" }],
     });
@@ -294,5 +297,33 @@ describe("FilterRuleDialog from a filter suggestion (#89)", () => {
     expect(values(dialog)).toEqual(["news@shop.example"]);
     const selects = within(dialog).getAllByRole("combobox") as HTMLSelectElement[];
     expect(selects.some((s) => s.value === "Receipts")).toBe(true);
+  });
+});
+
+describe("FilterRuleDialog from a filter suggestion: place, stop and name", () => {
+  it("goes first, stops further rules for a move, and is named after what it does", () => {
+    createMutate.mockReset();
+    const source = sourceFromSuggestion({ key: "example.com", by_domain: true, sender: "news@example.com", kind: "folder", target: "Receipts" });
+    open({ type: "create", source });
+    const dialog = screen.getByRole("dialog", { name: "Create filter" });
+    expect((within(dialog).getByLabelText("Name") as HTMLInputElement).value).toBe("From @example.com → Receipts");
+    expect((within(dialog).getByRole("checkbox", { name: /Stop processing/ }) as HTMLInputElement).checked).toBe(true);
+    expect((within(dialog).getByRole("checkbox", { name: /that match now/ }) as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save rule" }));
+    expect(createMutate.mock.calls[0][0]).toMatchObject({
+      name: "From @example.com → Receipts",
+      first: true,
+      stop_processing: true,
+      conditions: [{ field: "from", op: "domain_equals", value: "example.com" }],
+      actions: [{ action_type: "move", action_value: "Receipts" }],
+    });
+  });
+
+  it("a tag suggestion does not stop further rules", () => {
+    const source = sourceFromSuggestion({ key: "bob@example.com", by_domain: false, sender: "bob@example.com", kind: "tag", target: "tag-1" });
+    open({ type: "create", source });
+    const dialog = screen.getByRole("dialog", { name: "Create filter" });
+    expect((within(dialog).getByLabelText("Name") as HTMLInputElement).value).toBe("From bob@example.com → tag Bills");
+    expect((within(dialog).getByRole("checkbox", { name: /Stop processing/ }) as HTMLInputElement).checked).toBe(false);
   });
 });
