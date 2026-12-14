@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithIntl } from "@/test/intl";
+import { expectFocusTrapped, expectModalDialog, expectNoAxeViolations } from "@/test/dialog";
 
 const PART = 'Content-Type: multipart/alternative; boundary="ALT"\r\n\r\n--ALT\r\n...';
 
@@ -9,6 +10,8 @@ const h = vi.hoisted(() => ({
   fetchPgpBody: vi.fn(),
   sign: vi.fn(),
   encrypt: vi.fn(),
+  wkd: vi.fn(),
+  mobile: false,
   toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), info: vi.fn(), dismiss: vi.fn() }),
 }));
 
@@ -34,10 +37,10 @@ vi.mock("@/lib/api", async (importOriginal) => ({
   apiGet: vi.fn(async () => ({ private_key_enc: "MY-PRIVATE-KEY" })),
 }));
 vi.mock("@/lib/pgp/client", () => ({ signContent: h.sign, encryptMessage: h.encrypt }));
-vi.mock("@/lib/pgp/wkd", () => ({ lookupWkd: vi.fn(async () => "BOB-PUBLIC-KEY") }));
+vi.mock("@/lib/pgp/wkd", () => ({ lookupWkd: h.wkd }));
 vi.mock("@/hooks/useIdentities", () => ({ useIdentities: () => ({ data: [] }) }));
 vi.mock("@/hooks/useDisplayPreferences", () => ({ useDisplayPreferences: () => ({ data: { undo_send_delay: 5 } }) }));
-vi.mock("@/hooks/useIsMobile", () => ({ useIsMobile: () => false }));
+vi.mock("@/hooks/useIsMobile", () => ({ useIsMobile: () => h.mobile }));
 vi.mock("@/hooks/useAutocomplete", () => ({ useAutocomplete: () => ({ results: [] }) }));
 vi.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({ setQueryData: vi.fn() }) }));
 vi.mock("next/dynamic", () => ({ default: () => () => <div data-testid="rich-text-editor" /> }));
@@ -72,6 +75,8 @@ beforeEach(() => {
   h.fetchPgpBody.mockResolvedValue({ part: PART });
   h.sign.mockResolvedValue({ signature: "SIGNATURE", micalg: "pgp-sha512" });
   h.encrypt.mockResolvedValue({ ciphertext: "CIPHERTEXT" });
+  h.wkd.mockReset();
+  h.wkd.mockResolvedValue("BOB-PUBLIC-KEY");
 });
 
 afterEach(() => act(() => useComposeStore.getState().reset()));
@@ -104,6 +109,60 @@ describe("OpenPGP sends the whole body (text, HTML, attachments), as the server 
     await sendWith("sign");
     expect(h.enqueue).not.toHaveBeenCalled();
     expect(h.toast.error).toHaveBeenCalledWith("Incorrect key passphrase");
+    expect(useComposeStore.getState().isOpen).toBe(true);
+  });
+});
+
+describe("the OpenPGP questions are dialogs stacked over compose", () => {
+  function openCompose(mode: "sign" | "encrypt") {
+    act(() => useComposeStore.getState().openCompose());
+    renderWithIntl(<ComposeDialog />);
+    act(() =>
+      useComposeStore.setState({ to: "bob@example.com", subject: "Hello", body: "Some text", isHtml: false, pgpMode: mode }),
+    );
+  }
+
+  afterEach(() => {
+    h.mobile = false;
+  });
+
+  it.each([
+    ["desktop (compose a window)", false],
+    ["phone (compose modal itself)", true],
+  ])("the passphrase on the %s: a modal dialog with focus in its field; Escape closes it, not compose", async (_, mobile) => {
+    h.mobile = mobile;
+    openCompose("sign");
+    fireEvent.click(screen.getByRole("button", { name: /^Send$/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Sign message" });
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Key passphrase")));
+    expectModalDialog(dialog, { name: "Sign message" });
+    expectFocusTrapped(dialog);
+    await expectNoAxeViolations(dialog);
+    await act(async () => {
+      fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    });
+    await waitFor(() => expect(dialog.isConnected).toBe(false));
+    expect(useComposeStore.getState().isOpen).toBe(true);
+    expect(screen.getByTestId("compose-dialog-content-transition")).toBeTruthy();
+    expect(h.enqueue).not.toHaveBeenCalled();
+  });
+
+  it("recipients without a key: an alertdialog that lists them and starts on Cancel", async () => {
+    h.wkd.mockResolvedValue(null);
+    openCompose("encrypt");
+    fireEvent.click(screen.getByRole("button", { name: /^Send$/ }));
+    fireEvent.change(screen.getByLabelText("Key passphrase"), { target: { value: "secret" } });
+    fireEvent.click(screen.getByRole("button", { name: "Encrypt & Send" }));
+    const alert = await screen.findByRole("alertdialog");
+    expectModalDialog(alert, { name: /key/i, role: "alertdialog" });
+    expect(alert.textContent).toContain("bob@example.com");
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("Cancel"));
+    await expectNoAxeViolations(alert);
+    await act(async () => {
+      fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    });
+    await waitFor(() => expect(alert.isConnected).toBe(false));
+    expect(h.encrypt).not.toHaveBeenCalled();
     expect(useComposeStore.getState().isOpen).toBe(true);
   });
 });
