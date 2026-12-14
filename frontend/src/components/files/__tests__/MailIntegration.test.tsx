@@ -164,6 +164,19 @@ describe("Attach from Files", () => {
     expect(within(dialog).getByText(/Projects$/)).toBeTruthy();
   });
 
+  it("does not let a file over the attachment limit be picked, nor fetches it", async () => {
+    const big = entry({ id: 4, name: "video.mp4", mime: "video/mp4", size: 300 * 1024 * 1024 });
+    const { fetchMock } = stubFilesServer({ items: [...ITEMS, big] });
+    renderQ(<AttachFromFilesDialog onAttach={() => {}} onClose={() => {}} />);
+    const dialog = await screen.findByRole("dialog", { name: "Attach from Files" });
+    const box = (await within(dialog).findByRole("checkbox", { name: /video\.mp4/ })) as HTMLInputElement;
+    expect(box.disabled).toBe(true);
+    expect(within(dialog).getByText(/too large to attach/)).toBeTruthy();
+    expect((within(dialog).getByRole("checkbox", { name: /logo\.png/ }) as HTMLInputElement).disabled).toBe(false);
+    await expect(fileForAttaching(big)).rejects.toThrow(/video\.mp4/);
+    expect(requests(fetchMock, "GET", "/files/4/content")).toHaveLength(0);
+  });
+
   it("fetches a picked file's bytes, named and typed as in Files", async () => {
     const { fetchMock } = stubFilesServer({ items: ITEMS });
     const file = await act(() => fileForAttaching(ITEMS[1]));

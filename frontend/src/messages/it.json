@@ -2742,7 +2742,9 @@
       "zoomOut": "Riduci",
       "zoomFit": "Adatta alla larghezza",
       "saveToFiles": "Salva in File",
-      "saveToFilesName": "Salva {name} in File"
+      "saveToFilesName": "Salva {name} in File",
+      "textCut": "Sono mostrati i primi {size}. Scarica il file completo.",
+      "tooLargeToPreview": "Il file è troppo grande per l’anteprima. Scaricalo per aprirlo."
     },
     "remote": {
       "blocked": "Per proteggere la tua privacy, i contenuti remoti sono stati bloccati.",
@@ -5307,6 +5309,7 @@
       }
     },
     "shownOf": "{shown} di {total}",
-    "loadMore": "Carica altri"
+    "loadMore": "Carica altri",
+    "tooLargeToAttach": "troppo grande da allegare (al massimo {max})"
   }
 }

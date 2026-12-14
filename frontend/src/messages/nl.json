@@ -2742,7 +2742,9 @@
       "zoomOut": "Uitzoomen",
       "zoomFit": "Aanpassen aan breedte",
       "saveToFiles": "Opslaan in Bestanden",
-      "saveToFilesName": "{name} opslaan in Bestanden"
+      "saveToFilesName": "{name} opslaan in Bestanden",
+      "textCut": "De eerste {size} worden getoond. Download het hele bestand.",
+      "tooLargeToPreview": "Dit bestand is te groot om hier te bekijken. Download het om het te openen."
     },
     "remote": {
       "blocked": "Externe inhoud is geblokkeerd om je privacy te beschermen.",
@@ -5307,6 +5309,7 @@
       }
     },
     "shownOf": "{shown} van {total}",
-    "loadMore": "Meer laden"
+    "loadMore": "Meer laden",
+    "tooLargeToAttach": "te groot om bij te voegen (maximaal {max})"
   }
 }

@@ -2742,7 +2742,9 @@
       "zoomOut": "Zoom ut",
       "zoomFit": "Tilpass til bredden",
       "saveToFiles": "Lagre i Filer",
-      "saveToFilesName": "Lagre {name} i Filer"
+      "saveToFilesName": "Lagre {name} i Filer",
+      "textCut": "Viser de første {size}. Last ned for hele filen.",
+      "tooLargeToPreview": "Filen er for stor til å forhåndsvises her. Last den ned for å åpne den."
     },
     "remote": {
       "blocked": "For å beskytte personvernet ditt er eksterne ressurser blokkert.",
@@ -5307,6 +5309,7 @@
       }
     },
     "shownOf": "{shown} av {total}",
-    "loadMore": "Vis flere"
+    "loadMore": "Vis flere",
+    "tooLargeToAttach": "for stor til å legges ved (maks. {max})"
   }
 }
