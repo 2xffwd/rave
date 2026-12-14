@@ -717,6 +717,13 @@ Tika is back.
 
 ## OCR for scanned attachments
 
+From 0.18 Rave reads scanned PDF pages and images itself, without this override: its
+[built-in OCR](../../docs/attachment-search.md#built-in-ocr) is on in the image, with Swedish and
+English (`OCR_LANGS`; other languages as described there). Tika then reads only text layers and
+Office files, and `TIKA_OCR` is not used. The override below is only for Rave built without OCR
+or with `OCR_ENABLED=false`, and can be taken out of `COMPOSE_FILE` otherwise (Tika then needs
+1.5 GB instead of 2.5 GB).
+
 Tika reads the text layer of PDFs and Office files. A scanned letter, a receipt photographed with
 a phone, or a PDF made by a scanner has no text layer, so out of the box it gives no text (in one
 real archive about one PDF in ten). With OCR on, Tika runs Tesseract on those pages and on

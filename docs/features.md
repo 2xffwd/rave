@@ -67,8 +67,8 @@ More in [other accounts](other-accounts.md).
 More in [attachment search](attachment-search.md).
 
 - Results as you type, ranked, across all folders, from Rave's own index (Tantivy).
-- Words inside PDF, Office and OpenDocument attachments (with Tika), and in scanned PDFs and
-  images with `TIKA_OCR`; a result says which attachment matched.
+- Words inside PDF, Office and OpenDocument attachments (with Tika), and in scanned PDFs, faxes
+  and photographed images (Rave's built-in OCR); a result says which attachment matched.
 - The search terms are marked in the results (subject, sender, the text around a body match,
   the attachment's text) and in the message opened from them.
 - The search stays while you move around a conversation in the thread view: a message of it that

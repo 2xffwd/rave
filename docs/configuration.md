@@ -105,9 +105,18 @@ The essentials:
 | `TIKA_MAX_BYTES` | `20971520` | Largest attachment (decoded bytes, 20 MB) sent to Tika. |
 | `TIKA_TIMEOUT_SECS` | `30` (`60` with `TIKA_OCR`) | Seconds Tika may take for one attachment. |
 | `TIKA_CONTENT_TYPES` | PDF, Office, OpenDocument, RTF, text, CSV, HTML, e-mail | Comma-separated content types sent to Tika (`type/prefix*` for a prefix). |
-| `TIKA_OCR` | `false` | The Tika server has OCR (Tesseract): Rave stops asking it to skip OCR, so scanned PDF pages are read, and sends JPEG, PNG and TIFF images too. Turning it on reads again the attachments that gave no text (see [docs/attachment-search.md](attachment-search.md#ocr)). |
+| `TIKA_OCR` | `false` | The Tika server has OCR (Tesseract): Rave stops asking it to skip OCR, so scanned PDF pages are read, and sends JPEG, PNG and TIFF images too. Only used when the built-in OCR (`OCR_ENABLED`) is off. Turning it on reads again the attachments that gave no text (see [docs/attachment-search.md](attachment-search.md#ocr-in-tika)). |
 | `TIKA_MIN_IMAGE_BYTES` | `30720` | Images smaller than this (decoded bytes, 30 KB) are not sent to Tika: logos, icons, signatures. |
 | `TIKA_GENERATION` | `0` | Raise it to have every attachment that gave no text read again, after a change on the Tika server Rave cannot see (new OCR languages). |
+| `OCR_ENABLED` | `true` | Built-in OCR: Rave reads images (JPEG, PNG, WebP, TIFF) and the scanned pages of PDFs (JPEG, CCITT G3/G4, JBIG2) itself with Tesseract, in a worker process with limits, with or without Tika. In the published image and release tarballs; `false` turns it off. See [docs/attachment-search.md](attachment-search.md#built-in-ocr). |
+| `OCR_LANGS` | `swe+eng` | Tesseract languages joined with `+`; each needs its `.traineddata` (tessdata_fast) in `OCR_TESSDATA`. Changing it reads again the attachments that gave no text. |
+| `OCR_TESSDATA` | `/usr/share/rave/tessdata`, then `share/rave/tessdata` next to the binary | Directory with the language data. The image and the release tarball ship `swe` and `eng`; others: `scripts/fetch-tessdata.sh`. |
+| `OCR_CONCURRENCY` | `1` | Files read by OCR at the same time (one CPU core each), from all users. |
+| `OCR_TIMEOUT_SECS` | `60` | Seconds one file may take (a page takes about 0.6 s on one core). |
+| `OCR_MEMORY_MB` | `1024` | Address space (MB) of one OCR worker. |
+| `OCR_MAX_PAGES` | `20` | Pages read per file (TIFF pages, scanned PDF pages). |
+| `OCR_MAX_BYTES` | `20971520` | Largest file (decoded bytes, 20 MB) read by OCR. |
+| `OCR_MIN_IMAGE_BYTES` | `30720` | JPEG, PNG and WebP images smaller than this (30 KB) are not read: logos, signatures. TIFFs always are. |
 | `OFFICE_CONVERTER_URL` | none | [Gotenberg](https://gotenberg.dev) server (e.g. `http://gotenberg:3000`) that turns Office, OpenDocument and RTF attachments into PDF for the attachment preview. Unset or empty: they are only offered for download. Run it without network access (see `deploy/stack/compose.office.yml`). The all-in-one image's `full` variant sets it to its own Gotenberg unless it is set ([`RAVE_BUILTIN_OFFICE`](../deploy/aio/README.md#office-previews)). |
 | `OFFICE_PREVIEW_MAX_MB` | `25` | Largest attachment (MB) sent to the converter; larger ones are offered for download. |
 | `OFFICE_PREVIEW_TIMEOUT_SECS` | `60` | Seconds one conversion may take, waiting for a free slot included. |
