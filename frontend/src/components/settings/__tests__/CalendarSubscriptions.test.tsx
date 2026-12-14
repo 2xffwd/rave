@@ -6,6 +6,7 @@ import { ApiRequestError } from "@/lib/apiErrors";
 import { useSubscriptionDialog, type CalendarSubscription } from "@/hooks/useCalendarSubscriptions";
 import { SubscriptionDialog } from "@/components/calendar/SubscriptionDialog";
 import { CalendarSubscriptions } from "../accounts/CalendarSubscriptions";
+import { expectFocusTrapped, expectModalDialog, expectNoAxeViolations } from "@/test/dialog";
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn() }));
 vi.mock("@/lib/api", () => ({ apiGet: api.get, apiPost: api.post, apiPut: api.put, apiDelete: api.del }));
@@ -107,6 +108,16 @@ describe("Calendar subscriptions", () => {
     expect(confirm.textContent).toMatch(/nothing changes at the source/);
     fireEvent.click(within(confirm).getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(api.del).toHaveBeenCalledWith("/calendar/subscriptions/3"));
+  });
+
+  it("the subscription dialog is a modal dialog that starts on the address, traps focus and has no axe findings", async () => {
+    renderIt();
+    act(() => useSubscriptionDialog.getState().openNew());
+    const dialog = await screen.findByTestId("subscription-dialog");
+    await waitFor(() => expect(document.activeElement?.id).toBe("subscription-url"));
+    expectModalDialog(dialog, { name: dialog.querySelector("h2")!.textContent! });
+    expectFocusTrapped(dialog);
+    await expectNoAxeViolations(dialog);
   });
 
   it("subscribes from a webcal: link with the chosen options", async () => {

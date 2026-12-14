@@ -428,7 +428,7 @@ describe("Modal and action motion transitions", () => {
     mockUiState.effectiveAnimationMode = "medium";
     const { rerender } = render(<AddAccountModal open onClose={vi.fn()} />);
 
-    expect(screen.getByTestId("add-account-overlay-transition")).toBeTruthy();
+    expect(screen.getByTestId("dialog-overlay-transition")).toBeTruthy();
     expect(screen.getByTestId("add-account-content-transition")).toBeTruthy();
 
     rerender(<AddAccountModal open={false} onClose={vi.fn()} />);
@@ -436,7 +436,7 @@ describe("Modal and action motion transitions", () => {
 
     mockUiState.effectiveAnimationMode = "off";
     rerender(<AddAccountModal open onClose={vi.fn()} />);
-    expect(screen.queryByTestId("add-account-overlay-transition")).toBeNull();
+    expect(screen.queryByTestId("dialog-overlay-transition")).toBeNull();
   });
 
   it("applies CreateFolderDialog transitions and keeps static off-mode path", () => {
