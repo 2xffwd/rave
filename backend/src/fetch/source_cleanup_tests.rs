@@ -230,6 +230,12 @@ async fn a_confirmed_folder_moves_only_its_verified_originals() {
     assert_eq!(e.moves(), vec![(ALL.to_string(), vec![uids[2], uids[3]], TRASH.to_string())]);
     // Other folders, the one without an id, the draft and the failed import stay.
     assert_eq!(e.remote.uids(ALL), vec![uids[0], uids[1], uids[4], uids[5], uids[6]]);
+    // Usage counts (crate::internal_stats): the import, then the two removed at the source.
+    let stats = e.svc.db.stats();
+    assert!(stats.pending(USER, crate::internal_stats::Key::MailImported) >= 2);
+    assert!(stats.pending(USER, crate::internal_stats::Key::MailImportedBytes) > 0);
+    assert_eq!(stats.pending(USER, crate::internal_stats::Key::SourceRemoved), 2);
+    assert!(stats.pending(USER, crate::internal_stats::Key::SourceRemovedBytes) > 0);
     let p = e.preview().await;
     assert_eq!((p.removed, p.verified, Env::folder(&p, "Archive")), (2, 2, (0, 2)));
     // The copies here stay.

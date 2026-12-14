@@ -112,6 +112,9 @@ pub struct Plan {
     /// (folder, its UIDVALIDITY when planned, UIDs to move).
     #[serde(skip)]
     pub selected: Vec<(String, u32, Vec<u32>)>,
+    /// Sizes of the messages to move, by (folder, UID).
+    #[serde(skip)]
+    pub sizes: std::collections::HashMap<(String, u32), u64>,
     /// Deletions here that go at the source on the next run (`mirror`), when
     /// the account has that on.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -347,6 +350,7 @@ pub async fn plan(
                         }
                     }
                     None => {
+                        p.sizes.insert((folder.clone(), m.uid), u64::from(m.size));
                         chosen.push(m.uid);
                         total += 1;
                         if total >= MAX_PER_RUN {
@@ -385,6 +389,8 @@ pub async fn run(
         for chunk in uids.chunks(500) {
             session.move_to(chunk, &trash).await?;
             p.moved += chunk.len() as u32;
+            let bytes = chunk.iter().filter_map(|u| p.sizes.get(&(folder.clone(), *u))).sum();
+            svc.db.stats().messages(user_hash, crate::internal_stats::Key::SourceRemoved, crate::internal_stats::Key::SourceRemovedBytes, chunk.len() as u64, bytes);
         }
     }
     tracing::info!(
