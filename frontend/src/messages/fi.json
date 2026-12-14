@@ -948,6 +948,7 @@
         "cc": "Kopio",
         "subject": "Aihe",
         "body": "Sisältö (esikatselu)",
+        "subjectOrBody": "Aihe tai sisältö (esikatselu)",
         "hasAttachment": "Sisältää liitteen",
         "isReply": "On vastaus",
         "size": "Koko"
@@ -983,6 +984,21 @@
         "isReply": "on vastaus",
         "size": "koko {op} {size}",
         "condition": "{field} {op} ”{value}”"
+      },
+      "runsInRave": "Tämä sääntö toimii vain Ravessa, kun Rave on yhteydessä tiliisi: sähköpostipalvelimen omat suodattimet (Sieve) eivät näe viestin tekstiä, osaa säännöllisiä lausekkeita eivätkä lisää tunnisteita.",
+      "applyNow": "{count, plural, one {Käytä myös # viestiin, joka täsmää nyt} other {Käytä myös # viestiin, jotka täsmäävät nyt}}",
+      "applyNowFirst": "{count, plural, other {Käytä myös ensimmäiseen # viestiin, jotka täsmäävät nyt}}",
+      "applyNowAny": "Käytä myös viesteihin, jotka täsmäävät nyt",
+      "applyNowForwardOnly": "Edelleenlähetys koskee vain uutta postia: jo olemassa oleville viesteille ei tehtäisi mitään.",
+      "applyNowNoForward": "Jo olemassa olevia viestejä ei lähetetä edelleen; muut toiminnot tehdään niille.",
+      "applyNowFailed": "Suodatin tallennettiin, mutta sitä ei voitu käyttää jo olemassa oleviin viesteihin: {reason}",
+      "fromSearch": {
+        "title": "Luo suodatin",
+        "messagesFrom": "Viestit lähettäjältä",
+        "thisSender": "Tämä lähettäjä ({address})",
+        "anyoneAt": "Kaikki osoitteesta {domain}",
+        "notUsed": "Ei käytetä suodattimessa (suodattimissa ei ole ehtoja kansiolle, päivämäärälle, luettu-tilalle, tunnisteelle tai liitteen nimelle):",
+        "bodyHint": "Haun sanoista tulee ”Aihe tai sisältö (esikatselu) sisältää”: suodatin etsii niitä aiheesta ja viestin tekstin alusta."
       }
     },
     "groups": {
@@ -2506,7 +2522,8 @@
     "setChanged": "{count, plural, one {Valinta on muuttunut: siinä on nyt # viesti. Jatketaanko?} other {Valinta on muuttunut: siinä on nyt # viestiä. Jatketaanko?}}",
     "goOn": "Jatka",
     "partlyUndoable": "Kumoa voi siirtää takaisin {count}/{total}",
-    "notUndoable": "Palvelin ei kertonut, minne viestit siirtyivät, joten siirtoa ei voi kumota"
+    "notUndoable": "Palvelin ei kertonut, minne viestit siirtyivät, joten siirtoa ei voi kumota",
+    "jobFilter": "Suodatin ”{title}”"
   },
   "snooze": {
     "laterToday": "Myöhemmin tänään",
@@ -2675,7 +2692,8 @@
       "downloadEmlFailed": "Viestin lataaminen epäonnistui: {error}",
       "makeTask": "Tee tehtävä",
       "makeTaskHint": "Tee tehtävä, jossa on linkki takaisin tähän viestiin",
-      "withShortcut": "{label} ({key})"
+      "withShortcut": "{label} ({key})",
+      "filterLikeThis": "Suodata tämän kaltaiset viestit"
     },
     "toasts": {
       "movedToTrash": "Siirretty roskakoriin",
@@ -3373,7 +3391,10 @@
       "yearStart": "Tämän vuoden alusta",
       "lastYearStart": "Viime vuoden alusta"
     },
-    "matchInAttachment": "Osuma liitteessä: {name}"
+    "matchInAttachment": "Osuma liitteessä: {name}",
+    "createFilter": "Luo suodatin",
+    "createFilterHint": "Tee tästä hausta suodatin",
+    "createFilterNone": "Mikään tässä haussa ei voi olla suodattimen ehto"
   },
   "contacts": {
     "title": "Yhteystiedot",

@@ -948,6 +948,7 @@
         "cc": "Cc",
         "subject": "Objet",
         "body": "Corps (aperçu)",
+        "subjectOrBody": "Objet ou corps (aperçu)",
         "hasAttachment": "Contient une pièce jointe",
         "isReply": "Est une réponse",
         "size": "Taille"
@@ -983,6 +984,21 @@
         "isReply": "est une réponse",
         "size": "taille {op} {size}",
         "condition": "{field} {op} « {value} »"
+      },
+      "runsInRave": "Cette règle ne s'exécute que dans Rave, tant que Rave est connecté à votre compte : les filtres du serveur de messagerie (Sieve) ne peuvent pas lire le texte du message, appliquer une expression régulière ni ajouter une étiquette.",
+      "applyNow": "{count, plural, one {Appliquer aussi au # message qui correspond maintenant} other {Appliquer aussi aux # messages qui correspondent maintenant}}",
+      "applyNowFirst": "{count, plural, other {Appliquer aussi aux # premiers messages qui correspondent maintenant}}",
+      "applyNowAny": "Appliquer aussi aux messages qui correspondent maintenant",
+      "applyNowForwardOnly": "Le transfert ne concerne que le nouveau courrier : rien ne serait fait aux messages déjà présents.",
+      "applyNowNoForward": "Les messages déjà présents ne sont pas transférés ; les autres actions leur sont appliquées.",
+      "applyNowFailed": "Le filtre a été enregistré, mais n'a pas pu être appliqué aux messages déjà présents : {reason}",
+      "fromSearch": {
+        "title": "Créer un filtre",
+        "messagesFrom": "Messages de",
+        "thisSender": "Cet expéditeur ({address})",
+        "anyoneAt": "Tout le monde chez {domain}",
+        "notUsed": "Non utilisé dans le filtre (les filtres n'ont pas de conditions de dossier, de date, d'état lu, d'étiquette ou de nom de pièce jointe) :",
+        "bodyHint": "Les mots de la recherche deviennent « Objet ou corps (aperçu) contient » : le filtre les cherche dans l'objet et le début du texte du message."
       }
     },
     "groups": {
@@ -2506,7 +2522,8 @@
     "setChanged": "{count, plural, one {La sélection a changé : elle compte maintenant # message. Continuer ?} other {La sélection a changé : elle compte maintenant # messages. Continuer ?}}",
     "goOn": "Continuer",
     "partlyUndoable": "Annuler peut remettre {count} sur {total}",
-    "notUndoable": "Le serveur n’a pas indiqué où sont allés les messages : ce déplacement ne peut pas être annulé"
+    "notUndoable": "Le serveur n’a pas indiqué où sont allés les messages : ce déplacement ne peut pas être annulé",
+    "jobFilter": "Filtre « {title} »"
   },
   "snooze": {
     "laterToday": "Plus tard aujourd’hui",
@@ -2675,7 +2692,8 @@
       "downloadEmlFailed": "Impossible de télécharger le message : {error}",
       "makeTask": "Créer une tâche",
       "makeTaskHint": "Créer une tâche avec un lien vers cet e-mail",
-      "withShortcut": "{label} ({key})"
+      "withShortcut": "{label} ({key})",
+      "filterLikeThis": "Filtrer les messages similaires"
     },
     "toasts": {
       "movedToTrash": "Placé dans la corbeille",
@@ -3373,7 +3391,10 @@
       "yearStart": "Début de cette année",
       "lastYearStart": "Début de l’année dernière"
     },
-    "matchInAttachment": "Correspondance dans la pièce jointe : {name}"
+    "matchInAttachment": "Correspondance dans la pièce jointe : {name}",
+    "createFilter": "Créer un filtre",
+    "createFilterHint": "Faire un filtre à partir de cette recherche",
+    "createFilterNone": "Rien dans cette recherche ne peut devenir une condition de filtre"
   },
   "contacts": {
     "title": "Contacts",

@@ -5,9 +5,11 @@ use uuid::Uuid;
 
 /// A single condition within a filter rule.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-export", ts(export))]
 pub struct FilterCondition {
     /// Message field to inspect:
-    /// "from" | "to" | "cc" | "subject" | "body" |
+    /// "from" | "to" | "cc" | "subject" | "body" | "subject_or_body" |
     /// "has_attachment" | "is_reply" | "size"
     pub field: String,
     /// Comparison operator:
@@ -22,6 +24,8 @@ pub struct FilterCondition {
 
 /// A single action to take when a rule matches.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-export", ts(export))]
 pub struct FilterAction {
     /// "move" | "tag" | "mark_read" | "mark_starred" | "delete" | "forward"
     pub action_type: String,
@@ -329,6 +333,78 @@ pub fn matching_rules_in(rules: Vec<FilterRule>, ctx: &MessageContext<'_>) -> Ve
     matched
 }
 
+/// Whether a rule's conditions (ANDed, or ORed for `match_mode` "any") match
+/// the message. No conditions match nothing here: a rule run over mail
+/// already there must say what it takes.
+pub fn conditions_match(conditions: &[FilterCondition], match_mode: &str, ctx: &MessageContext<'_>) -> bool {
+    if conditions.is_empty() {
+        return false;
+    }
+    match match_mode {
+        "any" => conditions.iter().any(|c| eval_condition(c, ctx)),
+        _ => conditions.iter().all(|c| eval_condition(c, ctx)),
+    }
+}
+
+/// The cached messages a rule's conditions match, as the filter judges them
+/// (a body condition looks at the snippet), (folder, UID) newest first, at
+/// most `limit`. Trash and junk are left out, as a search leaves them out;
+/// with `only`, just those messages are looked at.
+pub fn cached_matches(
+    conn: &Connection,
+    conditions: &[FilterCondition],
+    match_mode: &str,
+    only: Option<&std::collections::HashSet<(String, u32)>>,
+    limit: usize,
+) -> Result<Vec<(String, u32)>, String> {
+    let sql = format!(
+        "SELECT folder, uid, from_address, to_addresses, cc_addresses, subject, snippet, size, has_attachments, in_reply_to
+         FROM messages WHERE {} ORDER BY date_epoch DESC, uid DESC",
+        crate::folder_kind::sql_not_excluded(conn, "folder")
+    );
+    let mut stmt = conn.prepare(&sql).map_err(|e| format!("Failed to prepare cached_matches: {e}"))?;
+    let mut rows = stmt.query([]).map_err(|e| format!("Failed to query messages: {e}"))?;
+    let mut out = Vec::new();
+    while let Some(row) = rows.next().map_err(|e| format!("Failed to read message row: {e}"))? {
+        let read = || -> rusqlite::Result<_> {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, u32>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, String>(3)?,
+                row.get::<_, String>(4)?,
+                row.get::<_, String>(5)?,
+                row.get::<_, String>(6)?,
+                row.get::<_, u32>(7)?,
+                row.get::<_, bool>(8)?,
+                row.get::<_, Option<String>>(9)?,
+            ))
+        };
+        let (folder, uid, from, to, cc, subject, snippet, size, has_attachments, in_reply_to) =
+            read().map_err(|e| format!("Failed to read message row: {e}"))?;
+        if only.is_some_and(|set| !set.contains(&(folder.clone(), uid))) {
+            continue;
+        }
+        let ctx = MessageContext {
+            from_address: &from,
+            to_addresses: &to,
+            cc_addresses: &cc,
+            subject: &subject,
+            body_snippet: &snippet,
+            size,
+            has_attachments,
+            is_reply: in_reply_to.is_some(),
+        };
+        if conditions_match(conditions, match_mode, &ctx) {
+            out.push((folder, uid));
+            if out.len() >= limit {
+                break;
+            }
+        }
+    }
+    Ok(out)
+}
+
 fn eval_condition(cond: &FilterCondition, ctx: &MessageContext<'_>) -> bool {
     match cond.field.as_str() {
         "from" => string_matches(ctx.from_address, &cond.op, &cond.value),
@@ -336,6 +412,13 @@ fn eval_condition(cond: &FilterCondition, ctx: &MessageContext<'_>) -> bool {
         "cc" => string_matches(ctx.cc_addresses, &cond.op, &cond.value),
         "subject" => string_matches(ctx.subject, &cond.op, &cond.value),
         "body" => string_matches(ctx.body_snippet, &cond.op, &cond.value),
+        // Either field matches; a negative comparison ("does not contain")
+        // holds only when it holds for both.
+        "subject_or_body" => {
+            let (subject, body) =
+                (string_matches(ctx.subject, &cond.op, &cond.value), string_matches(ctx.body_snippet, &cond.op, &cond.value));
+            if matches!(cond.op.as_str(), "not_contains" | "not_equals") { subject && body } else { subject || body }
+        }
         "has_attachment" => ctx.has_attachments,
         "is_reply" => ctx.is_reply,
         "size" => {
@@ -683,5 +766,51 @@ mod tests {
             stop_processing: false,
         });
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn cached_matches_judge_the_cache_as_the_filter_would() {
+        let conn = open_test_db();
+        for folder in ["INBOX", "Archive", "Trash"] {
+            crate::db::folders::insert_folder_if_new(&conn, folder, None, "").unwrap();
+        }
+        let cache = |folder: &str, uid: u32, from: &str, subject: &str, snippet: &str| {
+            crate::db::messages::upsert_message(&conn, folder, uid, crate::db::messages::UpsertMessageParams {
+                message_id: None, in_reply_to: None, references_header: None, subject, from_address: from, from_name: "",
+                to_json: "[]", cc_json: "[]", date: "", date_epoch: i64::from(uid), flags_csv: "", size: 10,
+                has_attachments: false, snippet, reaction: None,
+            }).unwrap();
+        };
+        cache("INBOX", 1, "alice@example.com", "Invoice 1", "Please pay");
+        cache("INBOX", 2, "bob@news.example.com", "Hello", "An invoice inside");
+        cache("Archive", 3, "carol@example.com", "Lunch", "");
+        cache("Trash", 4, "dave@example.com", "Invoice old", "");
+        let cond = |field: &str, op: &str, value: &str| FilterCondition { field: field.into(), op: op.into(), value: value.into() };
+
+        let domain = [cond("from", "domain_equals", "example.com")];
+        assert_eq!(
+            cached_matches(&conn, &domain, "all", None, 10).unwrap(),
+            vec![("Archive".to_string(), 3), ("INBOX".to_string(), 1)],
+            "newest first; a subdomain is another domain; the trash is left out"
+        );
+        let any = [cond("subject", "contains", "invoice"), cond("body", "contains", "invoice")];
+        assert_eq!(cached_matches(&conn, &any, "any", None, 10).unwrap().len(), 2);
+        assert_eq!(cached_matches(&conn, &any, "all", None, 10).unwrap().len(), 0);
+        assert_eq!(cached_matches(&conn, &any, "any", None, 1).unwrap(), vec![("INBOX".to_string(), 2)], "at most the limit");
+        let only: std::collections::HashSet<(String, u32)> = [("INBOX".to_string(), 1)].into_iter().collect();
+        assert_eq!(cached_matches(&conn, &any, "any", Some(&only), 10).unwrap(), vec![("INBOX".to_string(), 1)]);
+        assert!(cached_matches(&conn, &[], "all", None, 10).unwrap().is_empty(), "no conditions take nothing");
+    }
+
+    #[test]
+    fn subject_or_body_matches_either_and_negates_both() {
+        let cond = |op: &str| FilterCondition { field: "subject_or_body".into(), op: op.into(), value: "Invoice".into() };
+        let msg = |subject: &'static str, snippet: &'static str| MessageContext { body_snippet: snippet, ..ctx("a@example.com", "", "", subject) };
+        assert!(eval_condition(&cond("contains"), &msg("Your invoice", "")));
+        assert!(eval_condition(&cond("contains"), &msg("Hello", "the invoice is attached")));
+        assert!(!eval_condition(&cond("contains"), &msg("Hello", "nothing")));
+        assert!(eval_condition(&cond("not_contains"), &msg("Hello", "nothing")));
+        assert!(!eval_condition(&cond("not_contains"), &msg("Hello", "an invoice")), "in the body: not \"in neither\"");
+        assert!(!eval_condition(&cond("not_contains"), &msg("Invoice", "")));
     }
 }

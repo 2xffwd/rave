@@ -948,6 +948,7 @@
         "cc": "CC",
         "subject": "Subject",
         "body": "Body (preview)",
+        "subjectOrBody": "Subject or body (preview)",
         "hasAttachment": "Has attachment",
         "isReply": "Is a reply",
         "size": "Size"
@@ -983,6 +984,21 @@
         "isReply": "is a reply",
         "size": "size {op} {size}",
         "condition": "{field} {op} \"{value}\""
+      },
+      "runsInRave": "This rule runs in Rave only, while Rave is connected to your account: the mail server's own filters (Sieve) cannot look at the message text, match a regular expression or add a tag.",
+      "applyNow": "{count, plural, one {Also apply to the # message that matches now} other {Also apply to the # messages that match now}}",
+      "applyNowFirst": "{count, plural, other {Also apply to the first # messages that match now}}",
+      "applyNowAny": "Also apply to the messages that match now",
+      "applyNowForwardOnly": "Forwarding is for new mail only: nothing would be done to the messages already there.",
+      "applyNowNoForward": "Messages already there are not forwarded; the other actions apply to them.",
+      "applyNowFailed": "The filter was saved, but could not be applied to the messages already there: {reason}",
+      "fromSearch": {
+        "title": "Create filter",
+        "messagesFrom": "Messages from",
+        "thisSender": "This sender ({address})",
+        "anyoneAt": "Anyone at {domain}",
+        "notUsed": "Not used in the filter (filters have no folder, date, read state, tag or attachment name conditions):",
+        "bodyHint": "Words from the search become “Subject or body (preview) contains”: the filter looks for them in the subject and the start of the message text."
       }
     },
     "groups": {
@@ -2506,7 +2522,8 @@
     "setChanged": "{count, plural, one {The selection changed: it now has # message. Go on?} other {The selection changed: it now has # messages. Go on?}}",
     "goOn": "Go on",
     "partlyUndoable": "Undo can move back {count} of {total}",
-    "notUndoable": "The server did not say where the messages went, so this move cannot be undone"
+    "notUndoable": "The server did not say where the messages went, so this move cannot be undone",
+    "jobFilter": "Filter “{title}”"
   },
   "snooze": {
     "laterToday": "Later today",
@@ -2675,7 +2692,8 @@
       "downloadEmlFailed": "Could not download the message: {error}",
       "makeTask": "Make task",
       "makeTaskHint": "Make a task with a link back to this email",
-      "withShortcut": "{label} ({key})"
+      "withShortcut": "{label} ({key})",
+      "filterLikeThis": "Filter messages like this"
     },
     "toasts": {
       "movedToTrash": "Moved to trash",
@@ -3373,7 +3391,10 @@
       "yearStart": "Start of this year",
       "lastYearStart": "Start of last year"
     },
-    "matchInAttachment": "Match in attachment: {name}"
+    "matchInAttachment": "Match in attachment: {name}",
+    "createFilter": "Create filter",
+    "createFilterHint": "Make a filter from this search",
+    "createFilterNone": "Nothing in this search can be a filter condition"
   },
   "contacts": {
     "title": "Contacts",

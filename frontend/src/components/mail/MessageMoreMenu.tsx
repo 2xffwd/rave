@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { AlarmClock, AlarmClockOff, Bell, BellOff, BellRing, Download, FileArchive, ListTodo, MoreHorizontal, Printer } from "lucide-react";
+import { AlarmClock, AlarmClockOff, Bell, BellOff, BellRing, Download, FileArchive, ListFilter, ListTodo, MoreHorizontal, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ActionTooltip } from "./ActionTooltip";
 import { DemoLockedMenuItem, useDemo } from "@/components/shared/DemoLocked";
@@ -43,7 +43,8 @@ export interface MoreMenuFollowUp {
 
 /**
  * The reading pane's "⋯" menu: Snooze (and Unsnooze in the Snoozed folder),
- * Mute, the follow-up reminder, Print, Download (.eml), Export conversation (mbox) and Make task. The snooze picker opens under the same button, also
+ * Mute, the follow-up reminder, Print, Download (.eml), Export conversation (mbox), Make task
+ * and Filter messages like this. The snooze picker opens under the same button, also
  * from the snooze shortcut (the store's `snoozeMenuOpen`). In a narrow bar
  * the last bar buttons come first (`extraItems`).
  */
@@ -59,6 +60,7 @@ export function MessageMoreMenu({
   onDownloadEml,
   onExportMbox,
   onMakeTask,
+  onFilterLike,
   mute,
   followUp,
   extraItems = [],
@@ -77,6 +79,8 @@ export function MessageMoreMenu({
   /** Save the whole conversation as one .mbox file (locked in the demo). */
   onExportMbox: () => void;
   onMakeTask: () => void;
+  /** Open the filter editor with the message's sender as the condition. */
+  onFilterLike?: () => void;
   mute?: MoreMenuMute;
   followUp?: MoreMenuFollowUp;
   /** Bar buttons that did not fit, shown first. */
@@ -257,6 +261,12 @@ export function MessageMoreMenu({
             <span className="flex-1">{t("makeTask")}</span>
             {makeTaskKey && <kbd className="text-xs text-muted-foreground">{makeTaskKey}</kbd>}
           </button>
+          {onFilterLike && (
+            <button type="button" role="menuitem" data-menu-item onClick={() => run(onFilterLike)} className={ITEM_CLASS}>
+              <ListFilter className="size-3.5" />
+              <span className="flex-1">{t("filterLikeThis")}</span>
+            </button>
+          )}
         </div>
       )}
 

@@ -27,7 +27,7 @@ const MAX_NAME: usize = 100;
 /// Longest condition value.
 const MAX_VALUE: usize = 500;
 
-const STRING_FIELDS: &[&str] = &["from", "to", "cc", "subject", "body"];
+const STRING_FIELDS: &[&str] = &["from", "to", "cc", "subject", "body", "subject_or_body"];
 const STRING_OPS: &[&str] = &["contains", "not_contains", "equals", "not_equals", "starts_with", "ends_with", "matches_regex"];
 const ADDRESS_OPS: &[&str] = &["domain_contains", "domain_equals"];
 const ACTION_KEYS: &[&str] = &["move_to", "tags", "mark_read", "star"];
@@ -38,8 +38,8 @@ user sets those up in Rave's settings.";
 
 fn condition_schema() -> Value {
     json!({ "type": "array", "minItems": 1, "maxItems": MAX_CONDITIONS, "items": { "type": "object", "properties": {
-        "field": { "type": "string", "enum": ["from", "to", "cc", "subject", "body", "has_attachment", "is_reply", "size"] },
-        "op": { "type": "string", "description": "from/to/cc/subject/body: contains, not_contains, equals, not_equals, \
+        "field": { "type": "string", "enum": ["from", "to", "cc", "subject", "body", "subject_or_body", "has_attachment", "is_reply", "size"] },
+        "op": { "type": "string", "description": "from/to/cc/subject/body/subject_or_body: contains, not_contains, equals, not_equals, \
 starts_with, ends_with, matches_regex; from/to/cc also domain_contains, domain_equals; size: greater_than, less_than; \
 has_attachment and is_reply take none" },
         "value": { "type": ["string", "integer"], "description": "Text to match (case ignored), or bytes for size" }
@@ -227,7 +227,7 @@ pub(super) fn conditions(args: Vec<ConditionArg>) -> Result<Vec<FilterCondition>
                     }
                     Ok(FilterCondition { field, op, value })
                 }
-                other => Err(format!("\"{other}\" is not a condition field; use from, to, cc, subject, body, has_attachment, is_reply or size").into()),
+                other => Err(format!("\"{other}\" is not a condition field; use from, to, cc, subject, body, subject_or_body, has_attachment, is_reply or size").into()),
             }
         })
         .collect()

@@ -13,6 +13,8 @@ import type { TagJob } from "@/types/generated/TagJob";
 import type { MatchingCount } from "@/types/generated/MatchingCount";
 import type { BulkJobStarted } from "@/types/generated/BulkJobStarted";
 import type { BulkActionKind } from "@/types/generated/BulkActionKind";
+import type { FilterAction } from "@/types/filter";
+import type { RuleMatch } from "@/types/generated/RuleMatch";
 
 export type { BulkActionKind, BulkJobStarted, MatchingCount };
 
@@ -23,6 +25,13 @@ export type { BulkActionKind, BulkJobStarted, MatchingCount };
  * into the API's form.
  */
 export type MatchingSet = { folder: string; list: string } | { query: string };
+
+/**
+ * The messages a filter's conditions match now, within a search when
+ * `query` is given ("Create filter", #88); or a plain set.
+ */
+export type RuleSet = { query?: string; rule: RuleMatch };
+export type AnyMatchingSet = MatchingSet | RuleSet;
 
 /** `bulk:` jobs are the bulk actions of "Select all N matching". */
 export const BULK_KIND_PREFIX = "bulk:";
@@ -72,17 +81,19 @@ export function useCurrentMatchingSet(): MatchingSet | null {
   );
 }
 
-function matchingSetBody(queryClient: QueryClient, set: MatchingSet): Record<string, unknown> {
+function matchingSetBody(queryClient: QueryClient, set: AnyMatchingSet): Record<string, unknown> {
+  if ("rule" in set) return { ...(set.query ? { query: set.query } : {}), rule: set.rule };
   return "query" in set ? { query: set.query } : { folder: resolveFolderId(queryClient, set.folder), list: set.list };
 }
 
-function matchingSetKey(set: MatchingSet | null): string {
+function matchingSetKey(set: AnyMatchingSet | null): string {
   if (!set) return "";
+  if ("rule" in set) return `r:${set.query ?? ""}:${JSON.stringify(set.rule)}`;
   return "query" in set ? `q:${set.query}` : `f:${set.folder}?${set.list}`;
 }
 
 /** How many messages the set has (asked only while `enabled`). */
-export function useMatchingCount(set: MatchingSet | null, enabled: boolean) {
+export function useMatchingCount(set: AnyMatchingSet | null, enabled: boolean) {
   const queryClient = useQueryClient();
   return useQuery({
     queryKey: ["bulk-count", matchingSetKey(set)],
@@ -93,13 +104,16 @@ export function useMatchingCount(set: MatchingSet | null, enabled: boolean) {
 }
 
 export interface StartBulkJob {
-  set: MatchingSet;
+  set: AnyMatchingSet;
   action: BulkActionKind;
   /** Destination folder (name) of archive, move, trash and spam. */
   to?: string;
   tagId?: string;
   /** Delete: the user said yes to deleting for good. */
   confirmed?: boolean;
+  /** Filter: the rule's actions, and its name (the job's title). */
+  actions?: FilterAction[];
+  filterName?: string;
   /**
    * How many messages the user saw (the count); the server refuses with
    * `BULK_SET_CHANGED` and the new count when the set is no longer that.
@@ -121,6 +135,8 @@ export function useStartBulkJob() {
         ...(r.to ? { to: resolveFolderId(queryClient, r.to) } : {}),
         ...(r.tagId ? { tag_id: r.tagId } : {}),
         ...(r.confirmed ? { confirmed: true } : {}),
+        ...(r.actions ? { actions: r.actions } : {}),
+        ...(r.filterName ? { filter_name: r.filterName } : {}),
         ...(r.expected !== undefined ? { expected: r.expected } : {}),
       }),
     onSuccess: (started) => {

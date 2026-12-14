@@ -43,7 +43,16 @@ vi.mock("@/hooks/useSwipeActions", () => ({
 vi.mock("@/hooks/useCompose", () => ({ useReplyDraft: () => ({ data: null }) }));
 vi.mock("@/hooks/useReplyIdentity", () => ({ useReplyIdentity: () => () => null }));
 vi.mock("@/hooks/useSpamReport", () => ({ useReportSpam: () => ({ mutate: vi.fn() }), useReportHam: () => ({ mutate: vi.fn() }) }));
-vi.mock("@/hooks/useFilters", () => ({ useJunkSender: () => ({ mutate: vi.fn() }) }));
+vi.mock("@/hooks/useFilters", () => ({
+  useJunkSender: () => ({ mutate: vi.fn() }),
+  useFilters: () => ({ data: { rules: [], source: "local", sieve_push: false } }),
+  useCreateFilter: () => ({ mutate: vi.fn(), isPending: false }),
+  useUpdateFilter: () => ({ mutate: vi.fn(), isPending: false }),
+}));
+vi.mock("@/hooks/useBulkJobs", () => ({
+  useMatchingCount: () => ({ data: undefined, isFetching: false }),
+  useStartBulkJob: () => ({ mutate: vi.fn(), isPending: false }),
+}));
 vi.mock("@/lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api")>()),
   apiDownload,
@@ -233,6 +242,7 @@ describe("MessageActionBar buttons", () => {
       "Download (.eml)",
       "Export conversation (mbox)",
       expect.stringMatching(/^Make task/),
+      "Filter messages like this",
     ]);
 
     fireEvent.click(within(menu).getByRole("menuitem", { name: "Print" }));
@@ -341,5 +351,16 @@ describe("MessageActionBar buttons", () => {
     expect(tags.className).not.toContain("text-muted-foreground");
     expect(tags.getAttribute("data-variant")).toBe(star.getAttribute("data-variant"));
     expect(tags.getAttribute("data-size")).toBe(star.getAttribute("data-size"));
+  });
+
+  it("Filter messages like this opens the filter editor with the sender", () => {
+    render(<MessageActionBar />);
+    setWidth(900);
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Filter messages like this" }));
+    const dialog = screen.getByRole("dialog", { name: "Create filter" });
+    expect(within(dialog).getByRole("radio", { name: "This sender (boss@example.com)" })).toHaveProperty("checked", true);
+    expect(within(dialog).getByRole("radio", { name: "Anyone at example.com" })).toHaveProperty("checked", false);
+    expect((within(dialog).getByLabelText("Value") as HTMLInputElement).value).toBe("boss@example.com");
   });
 });

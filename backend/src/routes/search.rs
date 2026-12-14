@@ -37,15 +37,18 @@ struct ParsedQuery {
     tags: Vec<String>,
     /// `-tag:name`
     not_tags: Vec<String>,
-    /// `-from:`, `-to:`, `-subject:`, `-in:`/`-folder:`
+    /// `cc:` - Cc addresses the message must have (each).
+    cc: Vec<String>,
+    /// `-from:`, `-to:`, `-cc:`, `-subject:`, `-in:`/`-folder:`
     not_from: Vec<String>,
     not_to: Vec<String>,
+    not_cc: Vec<String>,
     not_subject: Vec<String>,
     not_folders: Vec<String>,
 }
 
 /// Parse a search query string extracting structured operators like `from:`,
-/// `to:`, `subject:`, `in:`/`folder:`, `date:`, `after:`, `before:`,
+/// `to:`, `cc:`, `subject:`, `in:`/`folder:`, `date:`, `after:`, `before:`,
 /// `has:attachment`, `filename:`, `is:` and `tag:`. Remaining text becomes the free-text
 /// query.
 ///
@@ -73,6 +76,8 @@ fn parse_search_query(input: &str) -> ParsedQuery {
             ("from", true) => { p.not_from.push(value); true }
             ("to", false) => { p.to = Some(value); true }
             ("to", true) => { p.not_to.push(value); true }
+            ("cc", false) => { p.cc.push(value); true }
+            ("cc", true) => { p.not_cc.push(value); true }
             ("subject", false) => { p.subject_only = Some(value); true }
             ("subject", true) => { p.not_subject.push(value); true }
             ("filename", false) => { p.filename = Some(value); true }
@@ -807,6 +812,8 @@ async fn post_filters(
         not_tags,
         not_from: parsed.not_from.clone(),
         not_to: parsed.not_to.clone(),
+        cc: parsed.cc.clone(),
+        not_cc: parsed.not_cc.clone(),
         not_subject: parsed.not_subject.clone(),
         not_folders: parsed.not_folders.clone(),
     })
@@ -1068,6 +1075,8 @@ mod tests {
         );
         assert_eq!(p.not_from, ["newsletter@"]);
         assert_eq!(p.not_to, ["list@x.org"]);
+        let c = super::parse_search_query("cc:alice@example.com -cc:list@x.org report");
+        assert_eq!((c.cc.as_slice(), c.not_cc.as_slice(), c.text.as_str()), (&["alice@example.com".to_string()][..], &["list@x.org".to_string()][..], "report"));
         assert_eq!(p.not_subject, ["weekly digest"]);
         assert_eq!(p.not_folders, ["Archive", "Spam"]);
         assert!(p.from.is_none() && p.to.is_none() && p.subject_only.is_none() && p.folder.is_none());

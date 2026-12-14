@@ -1436,6 +1436,10 @@ pub struct PostFilters {
     pub not_from: Vec<String>,
     /// `-to:` - recipients must not contain any of these.
     pub not_to: Vec<String>,
+    /// `cc:` - the Cc addresses must contain each of these.
+    pub cc: Vec<String>,
+    /// `-cc:` - the Cc addresses must not contain any of these.
+    pub not_cc: Vec<String>,
     /// `-subject:` - subject must not contain any of these.
     pub not_subject: Vec<String>,
     /// `-in:` - folders (case-insensitive) to leave out.
@@ -1458,6 +1462,8 @@ impl PostFilters {
             && self.not_tags.is_empty()
             && self.not_from.is_empty()
             && self.not_to.is_empty()
+            && self.cc.is_empty()
+            && self.not_cc.is_empty()
             && self.not_subject.is_empty()
             && self.not_folders.is_empty()
     }
@@ -1504,6 +1510,12 @@ impl PostFilters {
             conditions.push(format!(
                 "NOT (COALESCE(to_addresses, '') LIKE ?{i} ESCAPE '\\' OR COALESCE(cc_addresses, '') LIKE ?{i} ESCAPE '\\')"
             ));
+        }
+        for (values, negate) in [(&self.cc, false), (&self.not_cc, true)] {
+            for c in values {
+                let i = push(params, Box::new(like_contains(c)));
+                conditions.push(format!("COALESCE(cc_addresses, '') {}LIKE ?{i} ESCAPE '\\'", if negate { "NOT " } else { "" }));
+            }
         }
         for t in &self.not_subject {
             let i = push(params, Box::new(like_contains(t)));
@@ -2094,6 +2106,10 @@ mod tests {
         );
 
         assert_eq!(search_uids(&conn, PostFilters { not_from: vec!["newsletter@".into()], ..Default::default() }), [1, 3, 4]);
+        conn.execute("UPDATE messages SET cc_addresses = 'bob@example.com' WHERE uid IN (2, 3)", []).unwrap();
+        conn.execute("UPDATE messages SET to_addresses = 'bob@example.com' WHERE uid = 4", []).unwrap();
+        assert_eq!(search_uids(&conn, PostFilters { cc: vec!["BOB@".into()], ..Default::default() }), [2, 3], "Cc only, not To");
+        assert_eq!(search_uids(&conn, PostFilters { not_cc: vec!["bob@".into()], ..Default::default() }), [1, 4]);
         assert_eq!(search_uids(&conn, PostFilters { not_subject: vec!["DIGEST".into()], ..Default::default() }), [2, 3, 4]);
         // LIKE wildcards in the value are literal.
         assert_eq!(search_uids(&conn, PostFilters { not_subject: vec!["0% d".into()], ..Default::default() }), [1, 2, 4]);

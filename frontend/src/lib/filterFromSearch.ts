@@ -1,0 +1,201 @@
+/**
+ * "Create filter" from a mail search or a message (#88): the search's
+ * operators as filter conditions, the ones a filter has no use for, and
+ * where the rule will run.
+ */
+import type { FilterAction, FilterCondition } from "@/types/filter";
+import type { AnyMatchingSet } from "@/hooks/useBulkJobs";
+import { getFilterLabel, normalizeSearchQuery, parseSearchQuery, type ParsedFilter } from "@/lib/search-parser";
+
+/**
+ * A new rule made from a search or a message ("Create filter", #88): the
+ * dialog starts with its conditions and offers to run the rule over the
+ * mail that matches now.
+ */
+export interface FilterSource {
+  /** The rule's name to start with. */
+  name: string;
+  conditions: FilterCondition[];
+  /** The search's operators the filter does not use (folders, dates, ...). */
+  unused?: ParsedFilter[];
+  /** From a message: its sender's address, offered as itself or its domain. */
+  sender?: string;
+  /**
+   * The search, when the rule came from one: "Also apply to the N that match
+   * now" takes its results while the conditions are still the search's.
+   */
+  query?: string;
+}
+
+export interface FilterFromSearch {
+  /** The conditions (all must match). */
+  conditions: FilterCondition[];
+  /** Operators with no filter equivalent, as their raw tokens (`in:Sent`). */
+  unused: ParsedFilter[];
+}
+
+/** Conditions on the message text: only Rave's own filters can check them. */
+export const TEXT_FIELDS: ReadonlySet<string> = new Set(["body", "subject_or_body"]);
+
+/** Header operators: `from:x` is "From contains x", `-from:x` "does not contain". */
+const HEADER_FIELDS: Record<string, FilterCondition["field"]> = { from: "from", to: "to", cc: "cc", subject: "subject" };
+
+/**
+ * Split free text into words, keeping a quoted phrase as one ("monthly
+ * report" stays together). Each becomes its own condition, as a search
+ * wants every word.
+ */
+function words(text: string): string[] {
+  const out: string[] = [];
+  const re = /"([^"]*)"?|(\S+)/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) {
+    const word = (m[1] ?? m[2] ?? "").trim();
+    // A lone "-word" (not an operator) would mean "without": listed as not used.
+    if (word && !(m[2] && word.startsWith("-"))) out.push(word);
+  }
+  return out;
+}
+
+/**
+ * The filter a search stands for. Header operators become "contains" (or,
+ * negated, "does not contain") conditions, `has:attachment` the attachment
+ * check, and the free text one "subject or body contains" per word (as a
+ * search's free text looks at both). Folders, dates, read state, tags, attachment
+ * names and invitations have no filter equivalent: they come back in
+ * `unused`, as do the free text's "-words".
+ */
+export function searchToFilter(query: string): FilterFromSearch {
+  const parsed = parseSearchQuery(normalizeSearchQuery(query));
+  const conditions: FilterCondition[] = [];
+  const unused: ParsedFilter[] = [];
+  for (const f of parsed.filters) {
+    const field = HEADER_FIELDS[f.operator];
+    if (field) {
+      conditions.push({ field, op: f.negated ? "not_contains" : "contains", value: f.value });
+    } else if (f.operator === "has" && f.value.toLowerCase() === "attachment" && !f.negated) {
+      conditions.push({ field: "has_attachment", op: "contains", value: "" });
+    } else {
+      unused.push(f);
+    }
+  }
+  for (const word of words(parsed.text)) {
+    conditions.push({ field: "subject_or_body", op: "contains", value: word });
+  }
+  for (const raw of parsed.text.match(/(^|\s)-\S+/g) ?? []) {
+    const token = raw.trim();
+    unused.push({ operator: "text", value: token, raw: token });
+  }
+  return { conditions, unused };
+}
+
+/** An unused operator as the search bar's chips show it. */
+export function unusedLabel(f: ParsedFilter): string {
+  return f.operator === "text" ? f.raw : getFilterLabel(f);
+}
+
+/** The address in a From value (`Alice <alice@example.com>` → `alice@example.com`). */
+export function senderAddress(from: string): string {
+  const m = /<([^>]+)>/.exec(from);
+  return (m ? m[1] : from).trim().toLowerCase();
+}
+
+/** The domain of an address, or "" when it has none. */
+export function senderDomain(address: string): string {
+  const at = address.lastIndexOf("@");
+  return at >= 0 ? address.slice(at + 1) : "";
+}
+
+/** "Filter messages like this": the sender, or anyone at the sender's domain. */
+export function senderConditions(address: string, byDomain: boolean): FilterCondition[] {
+  const domain = senderDomain(address);
+  return byDomain && domain
+    ? [{ field: "from", op: "domain_equals", value: domain }]
+    : [{ field: "from", op: "contains", value: address }];
+}
+
+/** A name for a new rule: the search as typed, or the sender (shortened). */
+export function suggestedName(source: string): string {
+  const s = normalizeSearchQuery(source);
+  return s.length > 60 ? `${s.slice(0, 59)}…` : s;
+}
+
+/**
+ * Whether the rule can be handed to the mail server's Sieve (mirrors the
+ * server's `is_sieve_capable`): it has conditions, none on the body (or
+ * subject or body) or by a
+ * regular expression, and it does not tag. Other rules run only in Rave,
+ * while it is connected to the account.
+ */
+export function sieveCapable(conditions: FilterCondition[], actions: FilterAction[]): boolean {
+  return (
+    conditions.length > 0 &&
+    conditions.every((c) => !TEXT_FIELDS.has(c.field) && c.op !== "matches_regex") &&
+    actions.every((a) => a.action_type !== "tag")
+  );
+}
+
+/** Same conditions, in the same order. */
+export function sameConditions(a: FilterCondition[], b: FilterCondition[]): boolean {
+  return a.length === b.length && a.every((c, i) => c.field === b[i].field && c.op === b[i].op && c.value === b[i].value);
+}
+
+/** Every condition that needs a value has one. */
+export function conditionsComplete(conditions: FilterCondition[]): boolean {
+  return (
+    conditions.length > 0 &&
+    conditions.every((c) => c.field === "has_attachment" || c.field === "is_reply" || c.value.trim() !== "")
+  );
+}
+
+/** The search operators that only narrow which messages there are (folders, dates, ...), as a query. */
+export function scopeQuery(unused: ParsedFilter[]): string {
+  return unused.filter((f) => f.operator !== "text").map((f) => f.raw).join(" ");
+}
+
+/** The dialog's start for a search. */
+export function sourceFromSearch(query: string): FilterSource {
+  const { conditions, unused } = searchToFilter(query);
+  return { name: suggestedName(query), conditions, unused, query: normalizeSearchQuery(query) };
+}
+
+/**
+ * For filters kept in the server's Sieve script (`source` "sieve"), which
+ * cannot look at the body: the free text is listed as not used instead.
+ * The search's results are then no longer what the rule matches, so the
+ * messages that match now are found by the conditions (`query` dropped).
+ */
+export function withoutBodyConditions(source: FilterSource): FilterSource {
+  const body = source.conditions.filter((c) => TEXT_FIELDS.has(c.field));
+  if (body.length === 0) return source;
+  const text: ParsedFilter[] = body.map((c) => {
+    const raw = /\s/.test(c.value) ? `"${c.value}"` : c.value;
+    return { operator: "text", value: c.value, raw };
+  });
+  return {
+    ...source,
+    conditions: source.conditions.filter((c) => !TEXT_FIELDS.has(c.field)),
+    unused: [...(source.unused ?? []), ...text],
+    query: undefined,
+  };
+}
+
+/** The dialog's start for "Filter messages like this": the message's sender. */
+export function sourceFromSender(from: string): FilterSource {
+  const address = senderAddress(from);
+  return { name: address, conditions: senderConditions(address, false), sender: address };
+}
+
+/**
+ * The messages "Also apply to the N that match now" takes: the search itself
+ * while the conditions are the ones it gave, otherwise the messages the
+ * conditions match (within the search's folders and dates, if any).
+ */
+export function applySetFor(source: FilterSource, conditions: FilterCondition[], matchMode: "all" | "any"): AnyMatchingSet | null {
+  if (!conditionsComplete(conditions)) return null;
+  if (source.query && matchMode === "all" && sameConditions(conditions, source.conditions)) {
+    return { query: normalizeSearchQuery(source.query) };
+  }
+  const scope = scopeQuery(source.unused ?? []);
+  return { ...(scope ? { query: scope } : {}), rule: { conditions, match_mode: matchMode } };
+}

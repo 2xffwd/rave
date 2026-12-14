@@ -40,6 +40,11 @@ vi.mock("@/hooks/useFilters", () => ({
   useApplyFilters: mockUseApplyFilters,
 }));
 
+vi.mock("@/hooks/useBulkJobs", () => ({
+  useMatchingCount: () => ({ data: undefined, isFetching: false }),
+  useStartBulkJob: () => ({ mutate: vi.fn(), isPending: false }),
+}));
+
 vi.mock("@/hooks/useFolders", () => ({
   useFolders: () => ({ data: { folders: [{ name: "Junk", recent_messages: [] }, { name: "Archive", recent_messages: [] }] } }),
 }));

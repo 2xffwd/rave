@@ -948,6 +948,7 @@
         "cc": "Cc",
         "subject": "Assunto",
         "body": "Corpo (prévia)",
+        "subjectOrBody": "Assunto ou corpo (prévia)",
         "hasAttachment": "Tem anexo",
         "isReply": "É uma resposta",
         "size": "Tamanho"
@@ -983,6 +984,21 @@
         "isReply": "é uma resposta",
         "size": "tamanho {op} {size}",
         "condition": "{field} {op} \"{value}\""
+      },
+      "runsInRave": "Esta regra só é executada no Rave, enquanto o Rave estiver ligado à sua conta: os filtros do próprio servidor de correio (Sieve) não conseguem ver o texto da mensagem, aplicar uma expressão regular nem adicionar uma etiqueta.",
+      "applyNow": "{count, plural, one {Aplicar também à # mensagem que corresponde agora} other {Aplicar também às # mensagens que correspondem agora}}",
+      "applyNowFirst": "{count, plural, other {Aplicar também às primeiras # mensagens que correspondem agora}}",
+      "applyNowAny": "Aplicar também às mensagens que correspondem agora",
+      "applyNowForwardOnly": "O reencaminhamento é só para correio novo: nada seria feito às mensagens que já existem.",
+      "applyNowNoForward": "As mensagens que já existem não são reencaminhadas; as outras ações aplicam-se a elas.",
+      "applyNowFailed": "O filtro foi guardado, mas não foi possível aplicá-lo às mensagens que já existem: {reason}",
+      "fromSearch": {
+        "title": "Criar filtro",
+        "messagesFrom": "Mensagens de",
+        "thisSender": "Este remetente ({address})",
+        "anyoneAt": "Qualquer pessoa em {domain}",
+        "notUsed": "Não usado no filtro (os filtros não têm condições de pasta, data, estado de leitura, etiqueta ou nome de anexo):",
+        "bodyHint": "As palavras da pesquisa passam a «Assunto ou corpo (prévia) contém»: o filtro procura-as no assunto e no início do texto da mensagem."
       }
     },
     "groups": {
@@ -2506,7 +2522,8 @@
     "setChanged": "{count, plural, one {A seleção mudou: agora tem # mensagem. Continuar?} other {A seleção mudou: agora tem # mensagens. Continuar?}}",
     "goOn": "Continuar",
     "partlyUndoable": "Desfazer pode devolver {count} de {total}",
-    "notUndoable": "O servidor não informou para onde as mensagens foram, então esta movimentação não pode ser desfeita"
+    "notUndoable": "O servidor não informou para onde as mensagens foram, então esta movimentação não pode ser desfeita",
+    "jobFilter": "Filtro «{title}»"
   },
   "snooze": {
     "laterToday": "Mais tarde hoje",
@@ -2675,7 +2692,8 @@
       "downloadEmlFailed": "Não foi possível baixar a mensagem: {error}",
       "makeTask": "Criar tarefa",
       "makeTaskHint": "Criar uma tarefa com um link para este e-mail",
-      "withShortcut": "{label} ({key})"
+      "withShortcut": "{label} ({key})",
+      "filterLikeThis": "Filtrar mensagens como esta"
     },
     "toasts": {
       "movedToTrash": "Movida para a lixeira",
@@ -3373,7 +3391,10 @@
       "yearStart": "Início deste ano",
       "lastYearStart": "Início do ano passado"
     },
-    "matchInAttachment": "Correspondência no anexo: {name}"
+    "matchInAttachment": "Correspondência no anexo: {name}",
+    "createFilter": "Criar filtro",
+    "createFilterHint": "Fazer um filtro a partir desta pesquisa",
+    "createFilterNone": "Nada nesta pesquisa pode ser uma condição de filtro"
   },
   "contacts": {
     "title": "Contatos",

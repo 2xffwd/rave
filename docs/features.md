@@ -73,7 +73,7 @@ More in [attachment search](attachment-search.md).
 - The search stays while you move around a conversation in the thread view: a message of it that
   is not a hit itself shows up under the hit you came from, with the rest of the conversation
   (the messages that are not hits subdued).
-- `from:`, `to:`, `subject:`, `has:attachment`, `filename:`, `has:invite`, `is:starred`,
+- `from:`, `to:`, `cc:`, `subject:`, `has:attachment`, `filename:`, `has:invite`, `is:starred`,
   `is:unread`, `is:read`, `after:`/`before:`, `-word` to exclude, `"a phrase"`, `word*`. Saved
   searches sit in the folder list.
 - Chat (beta): messages in all your chats and chat accounts, encrypted
@@ -448,7 +448,16 @@ Your chats next to your mail, in the same app. The full guide: [Chat](chat.md).
 
 - Filters are your server-side Sieve script, so they run when Rave is closed
   (`SIEVE_HOST` and `SIEVE_SCRIPT`, set in the stack): conditions on sender, recipients, subject,
-  body, size or attachments; actions move, tag, star, mark read, forward or delete.
+  body, subject or body, size or attachments; actions move, tag, star, mark read, forward or delete.
+- *Create filter* in the search bar (and under the search tips) opens the filter editor with the
+  search's operators as conditions: `from:`, `to:`, `cc:` and `subject:` become "contains" (negated,
+  "does not contain"), `has:attachment` the attachment check, and free text "subject or body
+  contains" per word (a condition Rave's own filters check, on the subject and the preview); folders, dates, read state, tags, attachment names and invitations have no filter
+  equivalent and are listed as not used. *Filter messages like this* in a message's ⋯ menu starts
+  with its sender, or anyone at the sender's domain. *Also apply to the N messages that match now*
+  runs the new rule over the mail already there as a job with progress, Stop and Undo for the move
+  (forwarding only for new mail). A rule Sieve cannot hold (body, subject-or-body or regex conditions, tags) says
+  in the editor that it runs only in Rave, while Rave is connected.
 - Filters an AI agent made are marked *agent* in the list; agents can make filters that only file
   and tag, and change or delete only those ([MCP](mcp.md#filters)).
 - A vacation reply with a subject, a message, optional dates and how often one sender gets it.

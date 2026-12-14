@@ -200,6 +200,21 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   `delete` needs `confirmed` and refuses (`DELETE_NOT_CONFIRMED`) anything outside the trash
   (`folder_kind::emptiable`, not a leaf name) unless the account has none. At most 100,000 messages; refused in the demo.
   The same resolution serves the mbox export's `{"kind":"matching","set":…}` (at most 50,000).
+- **Create filter from a search or a message** ([#88](https://github.com/henrikekblad/rave/issues/88)):
+  the set of "Select all N matching" can also be a filter's conditions (`rule`: `conditions`,
+  `match_mode`), alone or within a search (`query`): the cached messages the conditions match as
+  the filter judges them (`db::filters::cached_matches`; a body condition looks at the snippet, the
+  trash and junk are left out). The bulk action `filter` takes the rule's `actions` and
+  `filter_name` (the job's title): flags and tags per batch, then the first move or delete (to the
+  `\Trash` folder) as a move that can be undone; forwarding is never applied to mail already there
+  (only forwarding: 400). `GET /api/filters` says with `sieve_push` whether Rave's own rules are
+  handed to ManageSieve for this login. `sieve::is_sieve_capable` now asks that every condition
+  and action has a Sieve form and that there is a condition: a regex condition, or no condition,
+  had been left out of the generated script while the IDLE path skipped the rule as "in Sieve",
+  and the sender-domain conditions are now generated as `address :domain`. Mail search's `cc:` /
+  `-cc:` are `PostFilters` on `cc_addresses`. A condition field
+  `subject_or_body` (Rave's own path only: either field matches, a negative comparison needs both)
+  takes a search's free text.
 
 *In the app*
 

@@ -948,6 +948,7 @@
         "cc": "Cc",
         "subject": "Onderwerp",
         "body": "Inhoud (voorbeeld)",
+        "subjectOrBody": "Onderwerp of inhoud (voorbeeld)",
         "hasAttachment": "Heeft bijlage",
         "isReply": "Is een antwoord",
         "size": "Grootte"
@@ -983,6 +984,21 @@
         "isReply": "is een antwoord",
         "size": "grootte {op} {size}",
         "condition": "{field} {op} \"{value}\""
+      },
+      "runsInRave": "Deze regel draait alleen in Rave, zolang Rave met je account verbonden is: de eigen filters van de mailserver (Sieve) kunnen de berichttekst niet bekijken, geen reguliere expressie toepassen en geen label toevoegen.",
+      "applyNow": "{count, plural, one {Ook toepassen op het # bericht dat nu overeenkomt} other {Ook toepassen op de # berichten die nu overeenkomen}}",
+      "applyNowFirst": "{count, plural, other {Ook toepassen op de eerste # berichten die nu overeenkomen}}",
+      "applyNowAny": "Ook toepassen op de berichten die nu overeenkomen",
+      "applyNowForwardOnly": "Doorsturen geldt alleen voor nieuwe mail: met de berichten die er al zijn zou niets gebeuren.",
+      "applyNowNoForward": "Berichten die er al zijn worden niet doorgestuurd; de andere acties worden erop toegepast.",
+      "applyNowFailed": "Het filter is opgeslagen, maar kon niet worden toegepast op de berichten die er al zijn: {reason}",
+      "fromSearch": {
+        "title": "Filter maken",
+        "messagesFrom": "Berichten van",
+        "thisSender": "Deze afzender ({address})",
+        "anyoneAt": "Iedereen bij {domain}",
+        "notUsed": "Niet gebruikt in het filter (filters hebben geen voorwaarden voor map, datum, gelezen-status, label of bijlagenaam):",
+        "bodyHint": "Woorden uit de zoekopdracht worden “Onderwerp of inhoud (voorbeeld) bevat”: het filter zoekt ze in het onderwerp en het begin van de berichttekst."
       }
     },
     "groups": {
@@ -2506,7 +2522,8 @@
     "setChanged": "{count, plural, one {De selectie is gewijzigd: er is nu # bericht. Doorgaan?} other {De selectie is gewijzigd: er zijn nu # berichten. Doorgaan?}}",
     "goOn": "Doorgaan",
     "partlyUndoable": "Ongedaan maken kan {count} van {total} terugzetten",
-    "notUndoable": "De server gaf niet door waar de berichten heen gingen, dus deze verplaatsing kan niet ongedaan worden gemaakt"
+    "notUndoable": "De server gaf niet door waar de berichten heen gingen, dus deze verplaatsing kan niet ongedaan worden gemaakt",
+    "jobFilter": "Filter “{title}”"
   },
   "snooze": {
     "laterToday": "Later vandaag",
@@ -2675,7 +2692,8 @@
       "downloadEmlFailed": "Het bericht kon niet worden gedownload: {error}",
       "makeTask": "Taak maken",
       "makeTaskHint": "Taak maken met een link terug naar deze e-mail",
-      "withShortcut": "{label} ({key})"
+      "withShortcut": "{label} ({key})",
+      "filterLikeThis": "Berichten zoals dit filteren"
     },
     "toasts": {
       "movedToTrash": "Naar prullenbak verplaatst",
@@ -3373,7 +3391,10 @@
       "yearStart": "Begin van dit jaar",
       "lastYearStart": "Begin van vorig jaar"
     },
-    "matchInAttachment": "Gevonden in bijlage: {name}"
+    "matchInAttachment": "Gevonden in bijlage: {name}",
+    "createFilter": "Filter maken",
+    "createFilterHint": "Maak een filter van deze zoekopdracht",
+    "createFilterNone": "Niets in deze zoekopdracht kan een filtervoorwaarde worden"
   },
   "contacts": {
     "title": "Contacten",

@@ -35,6 +35,13 @@ pub fn server_mode(config: &AppConfig) -> bool {
     config.sieve_host.is_some() && config.sieve_script.is_some()
 }
 
+/// Whether Rave's own rules (database mode) are handed to the mail server as a
+/// Sieve script for this login: rules Sieve can hold then run there, the
+/// others ([`is_sieve_capable`]) only in Rave while it is connected.
+pub fn pushes_filters(config: &AppConfig, imap: &ServerEndpoint) -> bool {
+    !server_mode(config) && target_for(config, imap).is_some()
+}
+
 /// Push all rules to ManageSieve if sieve_host is configured. Best-effort: logs on failure.
 /// (Database mode only; in server mode the script itself is edited.)
 pub async fn push_filters(config: &Arc<AppConfig>, imap: &ServerEndpoint, email: &str, password: &str, rules: &[FilterRule]) {

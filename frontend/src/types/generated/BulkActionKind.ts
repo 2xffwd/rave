@@ -3,4 +3,4 @@
 /**
  * What to do with every message of the set.
  */
-export type BulkActionKind = "read" | "unread" | "star" | "unstar" | "archive" | "move" | "trash" | "spam" | "delete" | "tag" | "untag";
+export type BulkActionKind = "read" | "unread" | "star" | "unstar" | "archive" | "move" | "trash" | "spam" | "delete" | "tag" | "untag" | "filter";
