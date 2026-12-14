@@ -983,6 +983,21 @@
         "isReply": "ist eine Antwort",
         "size": "Größe {op} {size}",
         "condition": "{field} {op} „{value}“"
+      },
+      "runsInRave": "Diese Regel läuft nur in Rave, solange Rave mit deinem Konto verbunden ist: Die eigenen Filter des Mailservers (Sieve) können den Nachrichtentext nicht prüfen, keine regulären Ausdrücke vergleichen und keine Tags setzen.",
+      "applyNow": "{count, plural, one {Auch auf die # Nachricht anwenden, die jetzt passt} other {Auch auf die # Nachrichten anwenden, die jetzt passen}}",
+      "applyNowFirst": "{count, plural, other {Auch auf die ersten # Nachrichten anwenden, die jetzt passen}}",
+      "applyNowAny": "Auch auf die Nachrichten anwenden, die jetzt passen",
+      "applyNowForwardOnly": "Weiterleiten gilt nur für neue Mail: Mit den vorhandenen Nachrichten würde nichts geschehen.",
+      "applyNowNoForward": "Vorhandene Nachrichten werden nicht weitergeleitet; die anderen Aktionen gelten für sie.",
+      "applyNowFailed": "Der Filter wurde gespeichert, konnte aber nicht auf die vorhandenen Nachrichten angewendet werden: {reason}",
+      "fromSearch": {
+        "title": "Filter erstellen",
+        "messagesFrom": "Nachrichten von",
+        "thisSender": "Dieser Absender ({address})",
+        "anyoneAt": "Alle bei {domain}",
+        "notUsed": "Nicht im Filter verwendet (Filter haben keine Bedingungen für Ordner, Datum, Gelesen-Status, Tag oder Anhangsname):",
+        "bodyHint": "Wörter aus der Suche werden zu „Text enthält“: Der Filter sucht sie im Nachrichtentext, nicht im Betreff."
       }
     },
     "groups": {
@@ -2506,7 +2521,8 @@
     "setChanged": "{count, plural, one {Die Auswahl hat sich geändert: Sie umfasst jetzt # Nachricht. Fortfahren?} other {Die Auswahl hat sich geändert: Sie umfasst jetzt # Nachrichten. Fortfahren?}}",
     "goOn": "Fortfahren",
     "partlyUndoable": "Rückgängig kann {count} von {total} zurückverschieben",
-    "notUndoable": "Der Server hat nicht gemeldet, wohin die Nachrichten gingen, daher lässt sich das Verschieben nicht rückgängig machen"
+    "notUndoable": "Der Server hat nicht gemeldet, wohin die Nachrichten gingen, daher lässt sich das Verschieben nicht rückgängig machen",
+    "jobFilter": "Filter „{title}“"
   },
   "snooze": {
     "laterToday": "Später heute",
@@ -2675,7 +2691,8 @@
       "downloadEmlFailed": "Die E-Mail konnte nicht heruntergeladen werden: {error}",
       "makeTask": "Aufgabe erstellen",
       "makeTaskHint": "Aufgabe mit einem Link zurück zu dieser E-Mail erstellen",
-      "withShortcut": "{label} ({key})"
+      "withShortcut": "{label} ({key})",
+      "filterLikeThis": "Ähnliche Nachrichten filtern"
     },
     "toasts": {
       "movedToTrash": "In den Papierkorb verschoben",
@@ -3373,7 +3390,10 @@
       "yearStart": "Anfang dieses Jahres",
       "lastYearStart": "Anfang letzten Jahres"
     },
-    "matchInAttachment": "Treffer im Anhang: {name}"
+    "matchInAttachment": "Treffer im Anhang: {name}",
+    "createFilter": "Filter erstellen",
+    "createFilterHint": "Aus dieser Suche einen Filter machen",
+    "createFilterNone": "Nichts in dieser Suche kann eine Filterbedingung werden"
   },
   "contacts": {
     "title": "Kontakte",

@@ -983,6 +983,21 @@
         "isReply": "er et svar",
         "size": "størrelse {op} {size}",
         "condition": "{field} {op} «{value}»"
+      },
+      "runsInRave": "Denne regelen kjører bare i Rave, mens Rave er koblet til kontoen din: e-postserverens egne filtre (Sieve) kan ikke lese meldingens tekst, matche et regulært uttrykk eller legge til en etikett.",
+      "applyNow": "{count, plural, one {Bruk også på den # meldingen som passer nå} other {Bruk også på de # meldingene som passer nå}}",
+      "applyNowFirst": "{count, plural, other {Bruk også på de første # meldingene som passer nå}}",
+      "applyNowAny": "Bruk også på meldingene som passer nå",
+      "applyNowForwardOnly": "Videresending gjelder bare ny e-post: ingenting ville skje med meldingene som allerede er der.",
+      "applyNowNoForward": "Meldinger som allerede er der, videresendes ikke; de andre handlingene brukes på dem.",
+      "applyNowFailed": "Filteret ble lagret, men kunne ikke brukes på meldingene som allerede er der: {reason}",
+      "fromSearch": {
+        "title": "Opprett filter",
+        "messagesFrom": "Meldinger fra",
+        "thisSender": "Denne avsenderen ({address})",
+        "anyoneAt": "Alle hos {domain}",
+        "notUsed": "Brukes ikke i filteret (filtre har ingen vilkår for mappe, dato, lest/ulest, etikett eller vedleggets navn):",
+        "bodyHint": "Ord fra søket blir «Brødtekst inneholder»: filteret ser etter dem i meldingens tekst, ikke i emnet."
       }
     },
     "groups": {
@@ -2506,7 +2521,8 @@
     "setChanged": "{count, plural, one {Utvalget er endret: det har nå # melding. Fortsette?} other {Utvalget er endret: det har nå # meldinger. Fortsette?}}",
     "goOn": "Fortsett",
     "partlyUndoable": "Angre kan flytte {count} av {total} tilbake",
-    "notUndoable": "Serveren sa ikke hvor meldingene ble av, så flyttingen kan ikke angres"
+    "notUndoable": "Serveren sa ikke hvor meldingene ble av, så flyttingen kan ikke angres",
+    "jobFilter": "Filter «{title}»"
   },
   "snooze": {
     "laterToday": "Senere i dag",
@@ -2675,7 +2691,8 @@
       "downloadEmlFailed": "Kunne ikke laste ned meldingen: {error}",
       "makeTask": "Lag oppgave",
       "makeTaskHint": "Lag en oppgave med en lenke tilbake til e-posten",
-      "withShortcut": "{label} ({key})"
+      "withShortcut": "{label} ({key})",
+      "filterLikeThis": "Filtrer meldinger som denne"
     },
     "toasts": {
       "movedToTrash": "Flyttet til papirkurven",
@@ -3373,7 +3390,10 @@
       "yearStart": "Starten av dette året",
       "lastYearStart": "Starten av i fjor"
     },
-    "matchInAttachment": "Treff i vedlegg: {name}"
+    "matchInAttachment": "Treff i vedlegg: {name}",
+    "createFilter": "Opprett filter",
+    "createFilterHint": "Lag et filter av dette søket",
+    "createFilterNone": "Ingenting i dette søket kan bli et filtervilkår"
   },
   "contacts": {
     "title": "Kontakter",

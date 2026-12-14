@@ -92,6 +92,12 @@ export type FiltersResponse = {
   rules: FilterRule[];
   /** "sieve": the rules are a Sieve script on the mail server (SIEVE_SCRIPT). */
   source?: "sieve" | "local";
+  /**
+   * Rave's own rules ("local") are handed to the mail server's Sieve too:
+   * those Sieve can hold run there, the others only in Rave while it is
+   * connected to the account.
+   */
+  sieve_push?: boolean;
 };
 
 /** Response shape for POST /api/filters/apply. */

@@ -25,6 +25,7 @@ const ACTION_KEYS = {
   delete: "jobDelete",
   tag: "jobTag",
   untag: "jobUntag",
+  filter: "jobFilter",
   undo: "jobUndo",
 } as const;
 type ActionKey = (typeof ACTION_KEYS)[keyof typeof ACTION_KEYS];

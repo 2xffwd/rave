@@ -63,6 +63,8 @@ import { mutedKey, useMutedMessages, useMuteWithUndo, useUnmuteNow } from "@/hoo
 import { useFollowUpFor, useRemoveFollowUp, useSetFollowUp } from "@/hooks/useFollowUps";
 import { useIdentities } from "@/hooks/useIdentities";
 import { MessageMoreMenu } from "./MessageMoreMenu";
+import { CreateFilterDialog } from "./CreateFilterDialog";
+import { sourceFromSender, type FilterSource } from "@/lib/filterFromSearch";
 import { useTranslations } from "@/lib/i18n";
 import { rememberUndo, useShortcutHandlers } from "@/lib/shortcuts/handlers";
 import { shortcutHint, useShortcutBindings } from "@/lib/shortcuts/useShortcutBindings";
@@ -119,6 +121,8 @@ export function MessageActionBar() {
   const feedbackMotionProps = useMemo(() => createScaleFadeVariants(effectiveAnimationMode), [effectiveAnimationMode]);
   const serializedFeedbackMotionProps = useMemo(() => JSON.stringify(feedbackMotionProps), [feedbackMotionProps]);
   const [actionFeedback, setActionFeedback] = useState<"delete" | "archive" | "move" | null>(null);
+  // "Filter messages like this": the filter editor with the sender.
+  const [filterSource, setFilterSource] = useState<FilterSource | null>(null);
 
   const snoozedFolder = useSnoozedFolder();
   const inSnoozed = activeFolder === snoozedFolder;
@@ -754,6 +758,7 @@ export function MessageActionBar() {
           if (data) void exportMbox({ kind: "thread", folder: data.folder_id, uid: data.uid });
         }}
         onMakeTask={handleMakeTask}
+        onFilterLike={data?.from_address ? () => setFilterSource(sourceFromSender(data.from_address)) : undefined}
         mute={data ? { muted: !!mutedThread, onToggle: handleToggleMute } : undefined}
         followUp={
           data
@@ -789,6 +794,7 @@ export function MessageActionBar() {
             : undefined
         }
       />
+      {filterSource && <CreateFilterDialog source={filterSource} onClose={() => setFilterSource(null)} />}
     </AnimatedDiv>
     </ActionTooltipProvider>
   );

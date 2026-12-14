@@ -225,7 +225,7 @@ export function FiltersSettings() {
 
 
       {dialogMode && (
-        <FilterRuleDialog mode={dialogMode} folders={folders} tags={tags} sieveMode={sieveMode} onClose={() => setDialogMode(null)} />
+        <FilterRuleDialog mode={dialogMode} folders={folders} tags={tags} sieveMode={sieveMode} sievePush={!!data?.sieve_push} onClose={() => setDialogMode(null)} />
       )}
     </SettingsPage>
   );

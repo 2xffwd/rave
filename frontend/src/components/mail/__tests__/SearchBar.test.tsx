@@ -50,6 +50,14 @@ vi.mock("@/hooks/useRecentSearches", () => ({
   useForgetSearch: () => mockRecent.forget,
 }));
 
+const { filterDialog } = vi.hoisted(() => ({ filterDialog: vi.fn() }));
+vi.mock("../CreateFilterDialog", () => ({
+  CreateFilterDialog: (props: { source: unknown }) => {
+    filterDialog(props.source);
+    return <div role="dialog" aria-label="Create filter" />;
+  },
+}));
+
 import { SearchBar } from "../SearchBar";
 
 describe("SearchBar", () => {
@@ -264,5 +272,29 @@ describe("SearchBar", () => {
     });
 
     expect(mockUiState.setSearchQuery).not.toHaveBeenCalled();
+  });
+
+  it("Create filter opens the filter editor with the search's conditions", () => {
+    mockUiState.searchQuery = "from:shop@example.com in:Archive";
+    mockUiState.searchActive = true;
+    render(<SearchBar />);
+    fireEvent.click(screen.getByRole("button", { name: "Create filter" }));
+    expect(screen.getByRole("dialog", { name: "Create filter" })).toBeTruthy();
+    expect(filterDialog).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        query: "from:shop@example.com in:Archive",
+        conditions: [{ field: "from", op: "contains", value: "shop@example.com" }],
+        unused: [expect.objectContaining({ raw: "in:Archive" })],
+      }),
+    );
+  });
+
+  it("Create filter is off for a search with nothing a filter can use", () => {
+    mockUiState.searchQuery = "in:Archive is:unread";
+    mockUiState.searchActive = true;
+    render(<SearchBar />);
+    const button = screen.getByRole("button", { name: "Create filter" }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    expect(button.title).toBe("Nothing in this search can be a filter condition");
   });
 });

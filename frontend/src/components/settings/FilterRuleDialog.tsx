@@ -1,12 +1,25 @@
 "use client";
 
-import { useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { useId, useState } from "react";
+import { Info, Loader2, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useCreateFilter, useUpdateFilter } from "@/hooks/useFilters";
+import { useMatchingCount, useStartBulkJob, type AnyMatchingSet } from "@/hooks/useBulkJobs";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import type { FilterRule, FilterCondition, FilterAction, CreateFilterRule } from "@/types/filter";
 import { cn } from "@/lib/utils";
 import { decodeImapUtf7 } from "@/lib/imapUtf7";
+import { errorMessage } from "@/lib/apiErrors";
+import { formatNumber } from "@/lib/i18n/format";
+import {
+  applySetFor,
+  senderConditions,
+  senderDomain,
+  sieveCapable,
+  unusedLabel,
+  type FilterSource,
+} from "@/lib/filterFromSearch";
+import { Chip } from "@/components/ui/Chip";
 import { useTranslations } from "@/lib/i18n";
 
 // ---------------------------------------------------------------------------
@@ -304,7 +317,7 @@ function ActionRow({
 // Dialog
 // ---------------------------------------------------------------------------
 
-export type DialogMode = { type: "create" } | { type: "edit"; rule: FilterRule };
+export type DialogMode = { type: "create"; source?: FilterSource } | { type: "edit"; rule: FilterRule };
 
 export function FilterRuleDialog({
   mode,
@@ -312,27 +325,41 @@ export function FilterRuleDialog({
   tags,
   onClose,
   sieveMode,
+  sievePush = false,
 }: {
   mode: DialogMode;
   folders: string[];
   tags: { id: string; name: string }[];
   onClose: () => void;
   sieveMode: boolean;
+  /** Rave's own rules are handed to the mail server's Sieve too (see `sieveCapable`). */
+  sievePush?: boolean;
 }) {
   const t = useTranslations("settings.filters");
   const tc = useTranslations("common");
   const createFilter = useCreateFilter();
   const updateFilter = useUpdateFilter();
+  const startBulkJob = useStartBulkJob();
+  const titleId = useId();
 
   const initial = mode.type === "edit" ? mode.rule : null;
+  const source = mode.type === "create" ? mode.source : undefined;
 
-  const [name, setName] = useState(initial?.name ?? "");
+  const [name, setName] = useState(initial?.name ?? source?.name ?? "");
   const [enabled, setEnabled] = useState(initial?.enabled ?? true);
   const [matchMode, setMatchMode] = useState<"all" | "any">(initial?.match_mode ?? "all");
   const [stopProcessing, setStopProcessing] = useState(initial?.stop_processing ?? false);
   const [conditions, setConditions] = useState<FilterCondition[]>(
-    initial?.conditions ?? [{ field: "from", op: "contains", value: "" }],
+    initial?.conditions ?? (source?.conditions.length ? source.conditions : [{ field: "from", op: "contains", value: "" }]),
   );
+  // From a message: the sender, or anyone at the sender's domain.
+  const [byDomain, setByDomain] = useState(false);
+  const chooseSender = (domain: boolean) => {
+    if (!source?.sender) return;
+    setByDomain(domain);
+    setConditions((p) => [...senderConditions(source.sender!, domain), ...p.slice(1)]);
+  };
+  const [applyNow, setApplyNow] = useState(false);
   const [actions, setActions] = useState<FilterAction[]>(
     initial?.actions?.length ? initial.actions : [{ action_type: "move", action_value: null }],
   );
@@ -392,8 +419,20 @@ export function FilterRuleDialog({
     const payload: CreateFilterRule = { name, enabled, match_mode: matchMode, stop_processing: stopProcessing, conditions, actions };
 
     if (mode.type === "create") {
+      const apply = applyNow && canApply && applySet ? { set: applySet, expected: applyCount ?? undefined } : null;
       createFilter.mutate(payload, {
-        onSuccess: () => { toast.success(t("createdToast")); onClose(); },
+        onSuccess: () => {
+          toast.success(t("createdToast"));
+          if (!apply) { onClose(); return; }
+          // Its progress shows by the message list (BulkJobProgress).
+          startBulkJob.mutate(
+            { set: apply.set, action: "filter", actions, filterName: name, expected: apply.expected },
+            {
+              onError: (e) => toast.error(t("applyNowFailed", { reason: errorMessage(e) })),
+              onSettled: onClose,
+            },
+          );
+        },
         onError: (e) => toast.error(t("failed", { reason: e.message })),
       });
     } else {
@@ -404,14 +443,36 @@ export function FilterRuleDialog({
     }
   };
 
-  const isPending = createFilter.isPending || updateFilter.isPending;
+  const isPending = createFilter.isPending || updateFilter.isPending || startBulkJob.isPending;
+
+  // "Also apply to the N messages that match now": counted once typing stops.
+  const wanted = source && rawText === null ? applySetFor(source, conditions, matchMode) : null;
+  const setKey = useDebouncedValue(wanted ? JSON.stringify(wanted) : "", 400);
+  // A new object each render is fine: the count is keyed by its JSON.
+  const applySet = setKey ? (JSON.parse(setKey) as AnyMatchingSet) : null;
+  const settled = setKey === (wanted ? JSON.stringify(wanted) : "");
+  const { data: matching, isFetching: counting } = useMatchingCount(applySet, !!applySet);
+  // Forwarding is for new mail: old mail is not sent on.
+  const actsOnOldMail = actions.some((a) => a.action_type !== "forward");
+  const applyCount = settled && applySet && matching ? matching.count : null;
+  const canApply = applyCount !== null && applyCount > 0 && actsOnOldMail;
+  const runsInRaveOnly = !sieveMode && sievePush && rawText === null && !sieveCapable(conditions, actions);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm">
-      <div className="w-full max-w-lg rounded-xl border border-border bg-background shadow-xl">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm"
+      onKeyDown={(e) => {
+        // Escape closes the dialog, and only the dialog (not the open message behind it).
+        if (e.key === "Escape") {
+          e.stopPropagation();
+          onClose();
+        }
+      }}
+    >
+      <div role="dialog" aria-modal="true" aria-labelledby={titleId} className="w-full max-w-lg rounded-xl border border-border bg-background shadow-xl">
         <div className="border-b border-border px-5 py-4">
-          <h2 className="text-base font-semibold">
-            {mode.type === "create" ? t("newRuleTitle") : t("editRuleTitle")}
+          <h2 id={titleId} className="text-base font-semibold">
+            {mode.type === "edit" ? t("editRuleTitle") : source ? t("fromSearch.title") : t("newRuleTitle")}
           </h2>
         </div>
 
@@ -456,6 +517,33 @@ export function FilterRuleDialog({
               </p>
             </div>
           ) : (<>
+          {/* From a message: the sender or the sender's domain */}
+          {source?.sender && senderDomain(source.sender) && (
+            <fieldset className="space-y-1">
+              <legend className="mb-1 text-sm font-medium">{t("fromSearch.messagesFrom")}</legend>
+              <label className="flex items-center gap-2 text-sm cursor-pointer">
+                <input type="radio" name="filter-sender" checked={!byDomain} onChange={() => chooseSender(false)} />
+                {t("fromSearch.thisSender", { address: source.sender })}
+              </label>
+              <label className="flex items-center gap-2 text-sm cursor-pointer">
+                <input type="radio" name="filter-sender" checked={byDomain} onChange={() => chooseSender(true)} />
+                {t("fromSearch.anyoneAt", { domain: senderDomain(source.sender) })}
+              </label>
+            </fieldset>
+          )}
+
+          {/* From a search: what the filter leaves out */}
+          {source?.unused && source.unused.length > 0 && (
+            <div data-testid="filter-unused">
+              <p className="mb-1 text-xs text-muted-foreground">{t("fromSearch.notUsed")}</p>
+              <div className="flex flex-wrap gap-1">
+                {source.unused.map((f, i) => (
+                  <Chip key={`${f.raw}-${i}`} variant="muted">{unusedLabel(f)}</Chip>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Conditions */}
           <div>
             <div className="flex items-center justify-between mb-2">
@@ -510,7 +598,42 @@ export function FilterRuleDialog({
               ))}
             </div>
           </div>
+
+          {source?.query && conditions.some((c) => c.field === "body") && (
+            <p className="text-xs text-muted-foreground">{t("fromSearch.bodyHint")}</p>
+          )}
+          {runsInRaveOnly && (
+            <p role="note" className="flex gap-2 rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
+              <Info className="mt-0.5 size-3.5 shrink-0" />
+              <span>{t("runsInRave")}</span>
+            </p>
+          )}
           </>)}
+
+          {/* Also apply to the messages that match now (a bulk job) */}
+          {source && rawText === null && (
+            <div className="space-y-1">
+              <label className={cn("flex items-center gap-2 text-sm", canApply ? "cursor-pointer" : "text-muted-foreground")}>
+                <input
+                  type="checkbox"
+                  checked={applyNow && canApply}
+                  disabled={!canApply}
+                  onChange={(e) => setApplyNow(e.target.checked)}
+                  className="rounded border-border"
+                />
+                {applyCount === null
+                  ? t("applyNowAny")
+                  : matching?.capped
+                    ? t("applyNowFirst", { count: applyCount, shown: formatNumber(applyCount) })
+                    : t("applyNow", { count: applyCount, shown: formatNumber(applyCount) })}
+                {(counting || !settled) && wanted && <Loader2 className="size-3.5 animate-spin text-muted-foreground" />}
+              </label>
+              {!actsOnOldMail && <p className="text-xs text-muted-foreground">{t("applyNowForwardOnly")}</p>}
+              {actsOnOldMail && actions.some((a) => a.action_type === "forward") && (
+                <p className="text-xs text-muted-foreground">{t("applyNowNoForward")}</p>
+              )}
+            </div>
+          )}
 
           {/* Options */}
           <div className="space-y-2">

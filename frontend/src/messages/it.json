@@ -983,6 +983,21 @@
         "isReply": "è una risposta",
         "size": "dimensione {op} {size}",
         "condition": "{field} {op} \"{value}\""
+      },
+      "runsInRave": "Questa regola funziona solo in Rave, finché Rave è collegato al tuo account: i filtri del server di posta (Sieve) non possono leggere il testo del messaggio, usare un'espressione regolare né aggiungere un'etichetta.",
+      "applyNow": "{count, plural, one {Applica anche al # messaggio che corrisponde ora} other {Applica anche ai # messaggi che corrispondono ora}}",
+      "applyNowFirst": "{count, plural, other {Applica anche ai primi # messaggi che corrispondono ora}}",
+      "applyNowAny": "Applica anche ai messaggi che corrispondono ora",
+      "applyNowForwardOnly": "L'inoltro vale solo per la posta nuova: non verrebbe fatto nulla ai messaggi già presenti.",
+      "applyNowNoForward": "I messaggi già presenti non vengono inoltrati; le altre azioni si applicano a loro.",
+      "applyNowFailed": "Il filtro è stato salvato, ma non è stato possibile applicarlo ai messaggi già presenti: {reason}",
+      "fromSearch": {
+        "title": "Crea filtro",
+        "messagesFrom": "Messaggi da",
+        "thisSender": "Questo mittente ({address})",
+        "anyoneAt": "Chiunque di {domain}",
+        "notUsed": "Non usato nel filtro (i filtri non hanno condizioni su cartella, data, stato di lettura, etichetta o nome dell'allegato):",
+        "bodyHint": "Le parole della ricerca diventano «Il corpo contiene»: il filtro le cerca nel testo del messaggio, non nell'oggetto."
       }
     },
     "groups": {
@@ -2506,7 +2521,8 @@
     "setChanged": "{count, plural, one {La selezione è cambiata: ora contiene # messaggio. Continuare?} other {La selezione è cambiata: ora contiene # messaggi. Continuare?}}",
     "goOn": "Continua",
     "partlyUndoable": "Annulla può riportare indietro {count} di {total}",
-    "notUndoable": "Il server non ha indicato dove sono finiti i messaggi, quindi lo spostamento non si può annullare"
+    "notUndoable": "Il server non ha indicato dove sono finiti i messaggi, quindi lo spostamento non si può annullare",
+    "jobFilter": "Filtro «{title}»"
   },
   "snooze": {
     "laterToday": "Più tardi oggi",
@@ -2675,7 +2691,8 @@
       "downloadEmlFailed": "Impossibile scaricare il messaggio: {error}",
       "makeTask": "Crea attività",
       "makeTaskHint": "Crea un'attività con un collegamento a questa email",
-      "withShortcut": "{label} ({key})"
+      "withShortcut": "{label} ({key})",
+      "filterLikeThis": "Filtra messaggi come questo"
     },
     "toasts": {
       "movedToTrash": "Spostato nel cestino",
@@ -3373,7 +3390,10 @@
       "yearStart": "Inizio di quest'anno",
       "lastYearStart": "Inizio dell'anno scorso"
     },
-    "matchInAttachment": "Corrispondenza nell'allegato: {name}"
+    "matchInAttachment": "Corrispondenza nell'allegato: {name}",
+    "createFilter": "Crea filtro",
+    "createFilterHint": "Crea un filtro da questa ricerca",
+    "createFilterNone": "Niente in questa ricerca può diventare una condizione del filtro"
   },
   "contacts": {
     "title": "Contatti",

@@ -983,6 +983,21 @@
         "isReply": "är ett svar",
         "size": "storlek {op} {size}",
         "condition": "{field} {op} ”{value}”"
+      },
+      "runsInRave": "Den här regeln körs bara i Rave, medan Rave är anslutet till ditt konto: e-postserverns egna filter (Sieve) kan inte läsa meddelandets text, matcha ett reguljärt uttryck eller lägga till en etikett.",
+      "applyNow": "{count, plural, one {Använd också på det # meddelande som matchar nu} other {Använd också på de # meddelanden som matchar nu}}",
+      "applyNowFirst": "{count, plural, other {Använd också på de första # meddelandena som matchar nu}}",
+      "applyNowAny": "Använd också på meddelandena som matchar nu",
+      "applyNowForwardOnly": "Vidarebefordran gäller bara ny e-post: inget skulle göras med meddelandena som redan finns.",
+      "applyNowNoForward": "Meddelanden som redan finns vidarebefordras inte; de andra åtgärderna används på dem.",
+      "applyNowFailed": "Filtret sparades, men kunde inte användas på meddelandena som redan finns: {reason}",
+      "fromSearch": {
+        "title": "Skapa filter",
+        "messagesFrom": "Meddelanden från",
+        "thisSender": "Den här avsändaren ({address})",
+        "anyoneAt": "Alla på {domain}",
+        "notUsed": "Används inte i filtret (filter har inga villkor för mapp, datum, läst/oläst, etikett eller bilagans namn):",
+        "bodyHint": "Ord från sökningen blir ”Brödtext innehåller”: filtret letar efter dem i meddelandets text, inte i ämnet."
       }
     },
     "groups": {
@@ -2506,7 +2521,8 @@
     "setChanged": "{count, plural, one {Urvalet har ändrats: det har nu # meddelande. Fortsätta?} other {Urvalet har ändrats: det har nu # meddelanden. Fortsätta?}}",
     "goOn": "Fortsätt",
     "partlyUndoable": "Ångra kan flytta tillbaka {count} av {total}",
-    "notUndoable": "Servern sa inte vart meddelandena tog vägen, så flytten kan inte ångras"
+    "notUndoable": "Servern sa inte vart meddelandena tog vägen, så flytten kan inte ångras",
+    "jobFilter": "Filter ”{title}”"
   },
   "snooze": {
     "laterToday": "Senare idag",
@@ -2675,7 +2691,8 @@
       "downloadEmlFailed": "Kunde inte ladda ner brevet: {error}",
       "makeTask": "Gör uppgift",
       "makeTaskHint": "Gör en uppgift med en länk tillbaka till mejlet",
-      "withShortcut": "{label} ({key})"
+      "withShortcut": "{label} ({key})",
+      "filterLikeThis": "Filtrera meddelanden som det här"
     },
     "toasts": {
       "movedToTrash": "Flyttat till papperskorgen",
@@ -3373,7 +3390,10 @@
       "yearStart": "Början av i år",
       "lastYearStart": "Början av förra året"
     },
-    "matchInAttachment": "Träff i bilaga: {name}"
+    "matchInAttachment": "Träff i bilaga: {name}",
+    "createFilter": "Skapa filter",
+    "createFilterHint": "Gör ett filter av den här sökningen",
+    "createFilterNone": "Inget i den här sökningen kan bli ett filtervillkor"
   },
   "contacts": {
     "title": "Kontakter",
