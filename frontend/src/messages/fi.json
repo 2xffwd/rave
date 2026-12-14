@@ -2742,7 +2742,9 @@
       "zoomOut": "Loitonna",
       "zoomFit": "Sovita leveyteen",
       "saveToFiles": "Tallenna Tiedostoihin",
-      "saveToFilesName": "Tallenna {name} Tiedostoihin"
+      "saveToFilesName": "Tallenna {name} Tiedostoihin",
+      "textCut": "Näytetään ensimmäiset {size}. Lataa koko tiedosto.",
+      "tooLargeToPreview": "Tiedosto on liian suuri esikatseltavaksi tässä. Lataa se avataksesi sen."
     },
     "remote": {
       "blocked": "Yksityisyytesi suojaamiseksi etäsisältö on estetty.",
@@ -3322,7 +3324,8 @@
       "filesTooLarge": "Tiedosto on suurempi kuin tämä palvelin hyväksyy yhdelle tiedostolle.",
       "filesIfMatchRequired": "Tallennuksessa ei kerrottu, mihin versioon se perustui.",
       "filesConflict": "Tiedostoa muutettiin sillä välin muualla; tallennuksesi säilytettiin ristiriitaversiona.",
-      "filesUploadFailed": "Lähetys katkesi. Yritä uudelleen."
+      "filesUploadFailed": "Lähetys katkesi. Yritä uudelleen.",
+      "filesTooManyUploads": "Liian monta lähetystä yhtä aikaa. Odota, että yksi valmistuu, ja yritä uudelleen."
     }
   },
   "compose": {
@@ -5305,6 +5308,10 @@
         "date": "Muutettu tietyn päivämäärän jälkeen tai ennen sitä"
       }
     },
+    "shownOf": "{shown}/{total}",
+    "loadMore": "Näytä lisää",
+    "tooLargeToAttach": "liian suuri liitettäväksi (enintään {max})",
+    "tooManyToUpload": "Liian monta tiedostoa ja kansiota lähetettäväksi kerralla (enintään {max}). Lähetä kansio osissa.",
     "editor": {
       "edit": "Muokkaa",
       "editHint": "Muokkaa selaimessa (beta)",

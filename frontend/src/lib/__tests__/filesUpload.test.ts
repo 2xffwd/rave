@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { collectDataTransfer, collectFileList, folderOf, baseName } from "../filesUpload";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { collectDataTransfer, collectFileList, createFolderPaths, folderOf, baseName, FOLDERS_PER_REQUEST, MAX_UPLOAD_ITEMS } from "../filesUpload";
 
 /* Fake File System entries as browsers give them for a drop (webkitGetAsEntry). */
 type FakeEntry = { isFile: boolean; isDirectory: boolean; name: string; file?: (ok: (f: File) => void) => void; createReader?: () => { readEntries: (ok: (e: FakeEntry[]) => void) => void } };
@@ -48,6 +48,15 @@ describe("collecting what is dropped", () => {
     expect(out.emptyFolders).toEqual(["Project/Empty"]);
   });
 
+  it("stops walking a drop past the cap and marks it, so nothing of it is queued", async () => {
+    const dirs = [0, 1, 2].map((d) => dirEntry(`D${d}`, Array.from({ length: 4000 }, (_, i) => fileEntry(`f${i}.txt`)), 1000));
+    const out = await collectDataTransfer(transfer(dirs));
+    expect(out.tooMany).toBe(true);
+    expect(out.items.length).toBeLessThanOrEqual(MAX_UPLOAD_ITEMS + 1);
+    const picked = collectFileList(Array.from({ length: MAX_UPLOAD_ITEMS + 1 }, (_, i) => new File(["x"], `p${i}`)));
+    expect(picked).toEqual({ items: [], emptyFolders: [], tooMany: true });
+  });
+
   it("reads every batch of a large folder (readEntries stops at an empty batch)", async () => {
     const many = Array.from({ length: 7 }, (_, i) => fileEntry(`f${i}.txt`));
     const out = await collectDataTransfer(transfer([dirEntry("Big", many, 3)]));
@@ -87,5 +96,28 @@ describe("collecting what is dropped", () => {
     expect(folderOf("a/b/c.txt")).toBe("a/b");
     expect(folderOf("c.txt")).toBe("");
     expect(baseName("a/b/c.txt")).toBe("c.txt");
+  });
+});
+
+describe("empty folders", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("are made a batch a request, within the server's parts per request", async () => {
+    const sent: number[] = [];
+    class FakeXhr {
+      status = 201;
+      responseText = '{"files":[],"folders":[]}';
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      open() {}
+      setRequestHeader() {}
+      send(form: FormData) {
+        sent.push(form.getAll("folder").length);
+        setTimeout(() => this.onload?.(), 0);
+      }
+    }
+    vi.stubGlobal("XMLHttpRequest", FakeXhr);
+    await createFolderPaths(Array.from({ length: 1200 }, (_, i) => `e${i}`), null);
+    expect(sent).toEqual([FOLDERS_PER_REQUEST, FOLDERS_PER_REQUEST, 200]);
   });
 });

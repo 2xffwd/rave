@@ -1,6 +1,16 @@
 "use client";
 
-import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useMemo } from "react";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type InfiniteData,
+  type QueryClient,
+  type UseInfiniteQueryResult,
+} from "@tanstack/react-query";
 import { toast } from "sonner";
 import { apiBytes, apiDelete, apiGet, apiLinkUrl, apiPatch, apiPost, apiPostFormData, apiPut, apiPutBytes } from "@/lib/api";
 import { errorMessage } from "@/lib/apiErrors";
@@ -66,18 +76,45 @@ export function downloadFile(file: Pick<FileEntry, "id" | "name">, version?: num
   a.remove();
 }
 
-/** A folder of My files (null: the top), folders first. */
+/** Items a page of a folder brings (the server's most). */
+export const LIST_PAGE = 500;
+/** Hits a page of the search brings. */
+export const SEARCH_PAGE = 200;
+
+/** The next page's offset, while the pages loaded hold fewer than `total`. */
+function nextOffset(pages: { items: FileEntry[]; total: number }[]): number | undefined {
+  const loaded = pages.reduce((n, p) => n + p.items.length, 0);
+  const last = pages[pages.length - 1];
+  return last && last.items.length > 0 && loaded < last.total ? loaded : undefined;
+}
+
+/** The pages loaded as one response: every page's items (once each), the latest total. */
+function useJoinedPages<T extends { items: FileEntry[]; total: number }>(q: UseInfiniteQueryResult<InfiniteData<T>>) {
+  const { data: pages } = q;
+  const data = useMemo(() => {
+    if (!pages?.pages.length) return undefined;
+    const seen = new Set<number>();
+    const items = pages.pages.flatMap((p) => p.items).filter((i) => !seen.has(i.id) && (seen.add(i.id), true));
+    return { ...pages.pages[0], items, total: pages.pages[pages.pages.length - 1].total };
+  }, [pages]);
+  return { ...q, data };
+}
+
+/** A folder of My files (null: the top), folders first, a page at a time (`fetchNextPage`). */
 export function useFileList(parent: number | null, sort: FileSort = "name", order: "asc" | "desc" = "asc", enabled = true) {
-  return useQuery({
+  const q = useInfiniteQuery({
     queryKey: [...FILES, "list", parent ?? 0, sort, order],
-    queryFn: () => {
-      const p = new URLSearchParams({ sort, order, limit: "500" });
+    queryFn: ({ pageParam }) => {
+      const p = new URLSearchParams({ sort, order, offset: String(pageParam), limit: String(LIST_PAGE) });
       if (parent !== null) p.set("parent", String(parent));
       return apiGet<FileListResponse>(`/files?${p}`);
     },
+    initialPageParam: 0,
+    getNextPageParam: (_last, pages) => nextOffset(pages),
     enabled,
     placeholderData: keepPreviousData,
   });
+  return useJoinedPages(q);
 }
 
 /** Only the folders of a folder (the sidebar's tree, the folder picker). */
@@ -103,14 +140,18 @@ export function useFileTrash(enabled = true) {
   });
 }
 
-/** The search syntax of Files (`tag:`, `type:`, `name:`, `in:`, `larger:`, `before:` …). */
+/** The search syntax of Files (`tag:`, `type:`, `name:`, `in:`, `larger:`, `before:` …), a page at a time. */
 export function useFileSearch(q: string, enabled = true) {
-  return useQuery({
+  const r = useInfiniteQuery({
     queryKey: [...FILES, "search", q],
-    queryFn: () => apiGet<FileItemsResponse>(`/files/search?${new URLSearchParams({ q, limit: "200" })}`),
+    queryFn: ({ pageParam }) =>
+      apiGet<FileItemsResponse>(`/files/search?${new URLSearchParams({ q, offset: String(pageParam), limit: String(SEARCH_PAGE) })}`),
+    initialPageParam: 0,
+    getNextPageParam: (_last, pages) => nextOffset(pages),
     enabled: enabled && q.trim() !== "",
     placeholderData: keepPreviousData,
   });
+  return useJoinedPages(r);
 }
 
 /** Recent: the files changed last, anywhere in My files (the search, newest first, without a query). */

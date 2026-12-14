@@ -1,7 +1,9 @@
 //! Which old versions go: every version of the last 24 hours stays, then one
 //! a day (the day's last) for 30 days, and of the older ones only those
-//! among the file's [`KEEP_LAST`] newest. The current version and pinned
-//! versions always stay. Run by the background sweep (`super::sweep`).
+//! among the file's [`KEEP_LAST`] newest. The current version, pinned
+//! versions and conflict versions (a save from a stale copy, the only copy
+//! of that edit) always stay, until the user deletes the file. Run by the
+//! background sweep (`super::sweep`).
 
 use super::db::VersionRow;
 
@@ -28,6 +30,7 @@ pub fn prune_plan(versions: &[VersionRow], current: Option<i64>, now: i64) -> Ve
         let day = v.created_at.div_euclid(DAY);
         let keep = Some(v.id) == current
             || v.pinned
+            || v.conflict
             || age < ALL_FOR
             || (daily && !seen_days.contains(&day))
             || (age >= DAILY_FOR && rank < KEEP_LAST);
@@ -83,6 +86,18 @@ mod tests {
         assert_eq!(gone.len(), 9);
         assert!(!gone.contains(&(1000 - 29)));
         assert!(gone.iter().all(|id| *id <= 1000 - 20));
+    }
+
+    #[test]
+    fn conflict_versions_always_stay() {
+        // Current 10:00, a stale save 10:05 (conflict), a normal save 10:10; a day later.
+        let mut vs = vec![v(3, DAY + 600), v(2, DAY + 900), v(1, DAY + 1200)];
+        vs[1].conflict = true;
+        assert_eq!(prune_plan(&vs, Some(3), NOW), [1]);
+        // And long after, beyond the newest twenty.
+        let mut vs: Vec<VersionRow> = (0..30).map(|i| v(1000 - i, DAILY_FOR + i * DAY)).collect();
+        vs[25].conflict = true;
+        assert!(!prune_plan(&vs, Some(1000), NOW).contains(&(1000 - 25)));
     }
 
     #[test]

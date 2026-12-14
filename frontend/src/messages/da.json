@@ -2742,7 +2742,9 @@
       "zoomOut": "Zoom ud",
       "zoomFit": "Tilpas til bredde",
       "saveToFiles": "Gem i Filer",
-      "saveToFilesName": "Gem {name} i Filer"
+      "saveToFilesName": "Gem {name} i Filer",
+      "textCut": "Viser de første {size}. Download for hele filen.",
+      "tooLargeToPreview": "Filen er for stor til at blive vist her. Download den for at åbne den."
     },
     "remote": {
       "blocked": "Eksterne ressourcer er blokeret for at beskytte dit privatliv.",
@@ -3322,7 +3324,8 @@
       "filesTooLarge": "Filen er større, end denne server modtager for en enkelt fil.",
       "filesIfMatchRequired": "Gemningen angav ikke, hvilken version den byggede på.",
       "filesConflict": "Filen blev ændret et andet sted i mellemtiden; det, du gemte, blev beholdt som en konfliktversion.",
-      "filesUploadFailed": "Uploaden blev afbrudt. Prøv igen."
+      "filesUploadFailed": "Uploaden blev afbrudt. Prøv igen.",
+      "filesTooManyUploads": "For mange uploads på én gang. Vent til en er færdig, og prøv igen."
     }
   },
   "compose": {
@@ -5305,6 +5308,10 @@
         "date": "Ændret efter eller før en dato"
       }
     },
+    "shownOf": "{shown} af {total}",
+    "loadMore": "Vis flere",
+    "tooLargeToAttach": "for stor til at vedhæfte (højst {max})",
+    "tooManyToUpload": "For mange filer og mapper til at uploade på én gang (højst {max}). Upload mappen i dele.",
     "editor": {
       "edit": "Rediger",
       "editHint": "Rediger i browseren (beta)",

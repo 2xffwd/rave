@@ -2742,7 +2742,9 @@
       "zoomOut": "Verkleinern",
       "zoomFit": "An Breite anpassen",
       "saveToFiles": "In Dateien speichern",
-      "saveToFilesName": "{name} in Dateien speichern"
+      "saveToFilesName": "{name} in Dateien speichern",
+      "textCut": "Die ersten {size} werden angezeigt. Lade die Datei herunter, um sie ganz zu sehen.",
+      "tooLargeToPreview": "Die Datei ist zu groß für eine Vorschau. Lade sie herunter, um sie zu öffnen."
     },
     "remote": {
       "blocked": "Zum Schutz deiner Privatsphäre wurden externe Inhalte blockiert.",
@@ -3322,7 +3324,8 @@
       "filesTooLarge": "Die Datei ist größer, als dieser Server für eine einzelne Datei annimmt.",
       "filesIfMatchRequired": "Beim Speichern wurde nicht angegeben, auf welcher Version es beruht.",
       "filesConflict": "Die Datei wurde zwischenzeitlich anderswo geändert; deine Speicherung wurde als Konfliktversion behalten.",
-      "filesUploadFailed": "Das Hochladen wurde abgebrochen. Versuch es noch einmal."
+      "filesUploadFailed": "Das Hochladen wurde abgebrochen. Versuch es noch einmal.",
+      "filesTooManyUploads": "Zu viele Uploads gleichzeitig. Warte, bis einer fertig ist, und versuch es noch einmal."
     }
   },
   "compose": {
@@ -5305,6 +5308,10 @@
         "date": "Nach oder vor einem Datum geändert"
       }
     },
+    "shownOf": "{shown} von {total}",
+    "loadMore": "Mehr laden",
+    "tooLargeToAttach": "zu groß zum Anhängen (höchstens {max})",
+    "tooManyToUpload": "Zu viele Dateien und Ordner auf einmal (höchstens {max}). Lade den Ordner in Teilen hoch.",
     "editor": {
       "edit": "Bearbeiten",
       "editHint": "Im Browser bearbeiten (Beta)",

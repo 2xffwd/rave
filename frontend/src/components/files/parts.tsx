@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { DropdownMenu } from "radix-ui";
 import {
   Check,
   File as FileIcon,
+  Loader2,
   FileImage,
   FileSpreadsheet,
   FileText,
@@ -223,4 +224,43 @@ const KINDS = ["folder", "docs", "sheets", "slides", "pdf", "images", "other"] a
 export function useFileTypeLabel(): (type: string) => string {
   const t = useTranslations("files.types");
   return (type: string) => t((KINDS as readonly string[]).includes(type) ? (type as (typeof KINDS)[number]) : "other");
+}
+
+/**
+ * Under a list that came a page at a time: how many of how many are shown,
+ * and the next page (by the button, or by itself once it scrolls into view).
+ */
+export function LoadMore({
+  shown,
+  total,
+  hasMore,
+  loading,
+  onMore,
+}: {
+  shown: number;
+  total: number;
+  hasMore: boolean;
+  loading: boolean;
+  onMore: () => void;
+}) {
+  const t = useTranslations("files");
+  const [sentinel, setSentinel] = useState<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!sentinel || !hasMore || loading || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && onMore());
+    io.observe(sentinel);
+    return () => io.disconnect();
+  }, [sentinel, hasMore, loading, onMore]);
+  if (total <= shown && !hasMore) return null;
+  return (
+    <div ref={setSentinel} className="flex items-center justify-center gap-3 p-3 text-sm text-muted-foreground" data-testid="files-load-more">
+      <span aria-live="polite">{t("shownOf", { shown, total })}</span>
+      {hasMore && (
+        <Button variant="outline" size="sm" onClick={onMore} disabled={loading}>
+          {loading && <Loader2 className="size-4 animate-spin" aria-hidden />}
+          {t("loadMore")}
+        </Button>
+      )}
+    </div>
+  );
 }

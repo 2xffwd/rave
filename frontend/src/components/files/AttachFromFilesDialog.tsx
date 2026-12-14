@@ -7,15 +7,27 @@ import { Button } from "@/components/ui/button";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useFileList, useFileSearch } from "@/hooks/useFiles";
 import { apiFile } from "@/lib/api";
-import { useTranslations } from "@/lib/i18n";
+import { MAX_ATTACHMENT_BYTES } from "@/lib/draftUpload";
+import { formatFileSize } from "@/lib/i18n/format";
+import { translate, useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { FileEntry } from "@/types/files";
-import { FileTypeIcon, fileDate, fileSize } from "./parts";
+import { FileTypeIcon, LoadMore, fileDate, fileSize } from "./parts";
 
-/** A file of My files as a `File` to attach (its bytes fetched), named as it is in Files. */
+/** Whether a file of My files can go on a draft (the server's limit per attachment). */
+export function attachable(entry: FileEntry): boolean {
+  return entry.size <= MAX_ATTACHMENT_BYTES;
+}
+
+/**
+ * A file of My files as a `File` to attach (its bytes fetched), named as it
+ * is in Files. One over the attachment limit is refused before anything is
+ * fetched.
+ */
 export async function fileForAttaching(entry: FileEntry): Promise<File> {
+  if (!attachable(entry)) throw new Error(translate("errors.server")("attachmentTooLarge", { detail: entry.name }));
   const f = await apiFile(`/files/${entry.id}/content`);
-  return new File([await f.arrayBuffer()], entry.name, { type: entry.mime || f.type });
+  return new File([f], entry.name, { type: entry.mime || f.type });
 }
 
 /**
@@ -32,7 +44,8 @@ export function AttachFromFilesDialog({ onAttach, onClose }: { onAttach: (files:
   const searching = q !== "";
   const list = useFileList(at, "name", "asc", !searching);
   const found = useFileSearch(q, searching);
-  const items = (searching ? found.data?.items : list.data?.items) ?? [];
+  const paged = searching ? found : list;
+  const items = paged.data?.items ?? [];
   const loading = searching ? found.isLoading : list.isLoading;
   const path = list.data?.path ?? [];
   const [picked, setPicked] = useState<Map<number, FileEntry>>(new Map());
@@ -123,14 +136,21 @@ export function AttachFromFilesDialog({ onAttach, onClose }: { onAttach: (files:
                 </li>
               ) : (
                 <li key={f.id}>
-                  <label className="flex cursor-pointer items-center gap-2.5 px-3 py-2 text-sm hover:bg-accent">
-                    <input type="checkbox" className="size-4 accent-primary" checked={picked.has(f.id)} onChange={() => toggle(f)} />
+                  <label className={cn("flex items-center gap-2.5 px-3 py-2 text-sm", attachable(f) ? "cursor-pointer hover:bg-accent" : "opacity-60")}>
+                    <input
+                      type="checkbox"
+                      className="size-4 accent-primary"
+                      checked={picked.has(f.id)}
+                      disabled={!attachable(f)}
+                      onChange={() => toggle(f)}
+                    />
                     <FileTypeIcon type={f.file_type} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate">{f.name}</span>
                       <span className="block truncate text-xs text-muted-foreground">
                         {fileSize(f.size)} · {fileDate(f.modified_at)}
                         {searching && f.path ? ` · ${f.path}` : ""}
+                        {!attachable(f) && ` · ${t("tooLargeToAttach", { max: formatFileSize(MAX_ATTACHMENT_BYTES) })}`}
                       </span>
                     </span>
                   </label>
@@ -138,6 +158,15 @@ export function AttachFromFilesDialog({ onAttach, onClose }: { onAttach: (files:
               ),
             )}
           </ul>
+        )}
+        {!loading && items.length > 0 && paged.data && (
+          <LoadMore
+            shown={items.length}
+            total={paged.data.total}
+            hasMore={!!paged.hasNextPage}
+            loading={paged.isFetchingNextPage}
+            onMore={() => void paged.fetchNextPage()}
+          />
         )}
       </div>
     </Dialog>

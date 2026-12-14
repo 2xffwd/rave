@@ -2742,7 +2742,9 @@
       "zoomOut": "Zoom arrière",
       "zoomFit": "Ajuster à la largeur",
       "saveToFiles": "Enregistrer dans Fichiers",
-      "saveToFilesName": "Enregistrer {name} dans Fichiers"
+      "saveToFilesName": "Enregistrer {name} dans Fichiers",
+      "textCut": "Seuls les premiers {size} sont affichés. Téléchargez le fichier complet.",
+      "tooLargeToPreview": "Ce fichier est trop volumineux pour être prévisualisé ici. Téléchargez-le pour l’ouvrir."
     },
     "remote": {
       "blocked": "Pour protéger votre vie privée, les ressources distantes ont été bloquées.",
@@ -3322,7 +3324,8 @@
       "filesTooLarge": "Le fichier dépasse la taille que ce serveur accepte pour un seul fichier.",
       "filesIfMatchRequired": "L’enregistrement n’a pas indiqué sur quelle version il se basait.",
       "filesConflict": "Le fichier a été modifié ailleurs entre-temps ; votre enregistrement a été conservé comme version en conflit.",
-      "filesUploadFailed": "L’importation s’est interrompue. Réessayez."
+      "filesUploadFailed": "L’importation s’est interrompue. Réessayez.",
+      "filesTooManyUploads": "Trop d’importations en même temps. Attendez qu’une se termine et réessayez."
     }
   },
   "compose": {
@@ -5305,6 +5308,10 @@
         "date": "Modifié après ou avant une date"
       }
     },
+    "shownOf": "{shown} sur {total}",
+    "loadMore": "Afficher plus",
+    "tooLargeToAttach": "trop volumineux pour être joint (au plus {max})",
+    "tooManyToUpload": "Trop de fichiers et de dossiers à importer en une fois (au plus {max}). Importez le dossier en plusieurs parties.",
     "editor": {
       "edit": "Modifier",
       "editHint": "Modifier dans le navigateur (bêta)",

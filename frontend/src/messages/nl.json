@@ -2742,7 +2742,9 @@
       "zoomOut": "Uitzoomen",
       "zoomFit": "Aanpassen aan breedte",
       "saveToFiles": "Opslaan in Bestanden",
-      "saveToFilesName": "{name} opslaan in Bestanden"
+      "saveToFilesName": "{name} opslaan in Bestanden",
+      "textCut": "De eerste {size} worden getoond. Download het hele bestand.",
+      "tooLargeToPreview": "Dit bestand is te groot om hier te bekijken. Download het om het te openen."
     },
     "remote": {
       "blocked": "Externe inhoud is geblokkeerd om je privacy te beschermen.",
@@ -3322,7 +3324,8 @@
       "filesTooLarge": "Het bestand is groter dan deze server voor één bestand accepteert.",
       "filesIfMatchRequired": "Bij het opslaan is niet aangegeven op welke versie het gebaseerd was.",
       "filesConflict": "Het bestand is intussen ergens anders gewijzigd; jouw opslag is bewaard als conflictversie.",
-      "filesUploadFailed": "Het uploaden is afgebroken. Probeer het opnieuw."
+      "filesUploadFailed": "Het uploaden is afgebroken. Probeer het opnieuw.",
+      "filesTooManyUploads": "Te veel uploads tegelijk. Wacht tot er één klaar is en probeer het opnieuw."
     }
   },
   "compose": {
@@ -5305,6 +5308,10 @@
         "date": "Gewijzigd na of voor een datum"
       }
     },
+    "shownOf": "{shown} van {total}",
+    "loadMore": "Meer laden",
+    "tooLargeToAttach": "te groot om bij te voegen (maximaal {max})",
+    "tooManyToUpload": "Te veel bestanden en mappen om in één keer te uploaden (maximaal {max}). Upload de map in delen.",
     "editor": {
       "edit": "Bewerken",
       "editHint": "Bewerken in de browser (bèta)",

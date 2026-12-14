@@ -54,6 +54,13 @@ export function mailItem(p: Partial<MailAttachmentItem> & { attachment_id: strin
   };
 }
 
+/** `offset` and `limit` of a list (the server's default 200). */
+function page<T>(url: URL, all: T[]): T[] {
+  const offset = Number(url.searchParams.get("offset") ?? 0);
+  const limit = Number(url.searchParams.get("limit") ?? 200);
+  return all.slice(offset, offset + limit);
+}
+
 export interface FilesServerOptions {
   items?: FileEntry[];
   groups?: MailAttachmentGroup[];
@@ -106,7 +113,7 @@ export function stubFilesServer({ items = [], groups = [], capabilities = ["file
           const c = sort === "size" ? a.size - b.size : sort === "modified" ? a.modified_at - b.modified_at : a.name.localeCompare(b.name);
           return desc ? -c : c;
         });
-      return json(200, { folder: parent === null ? null : state.items.find((i) => i.id === parent), path: pathOf(parent), items: kids, total: kids.length });
+      return json(200, { folder: parent === null ? null : state.items.find((i) => i.id === parent), path: pathOf(parent), items: page(url, kids), total: kids.length });
     }
     if (path === "/files/folders" && method === "POST") {
       const f = entry({ id: nextId++, name: body.name, kind: "folder", parent_id: body.parent_id ?? null });
@@ -126,7 +133,7 @@ export function stubFilesServer({ items = [], groups = [], capabilities = ["file
       const q = (url.searchParams.get("q") ?? "").toLowerCase();
       const words = q.split(/\s+/).filter((w) => w && !w.includes(":"));
       const hits = live().filter((i) => words.every((w) => i.name.toLowerCase().includes(w)));
-      return json(200, { items: hits.map((h) => ({ ...h, path: pathOf(h.parent_id).map((c) => c.name).join("/") })), total: hits.length });
+      return json(200, { items: page(url, hits).map((h) => ({ ...h, path: pathOf(h.parent_id).map((c) => c.name).join("/") })), total: hits.length });
     }
     if (path === "/files/usage") {
       return json(200, { used_bytes: 1024 * 1024, quota_bytes: 5 * 1024 * 1024 * 1024, max_upload_bytes: 1 << 30, trash_bytes: 0, files: 2, folders: 1, versions: 3 });

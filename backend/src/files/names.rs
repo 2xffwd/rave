@@ -15,11 +15,23 @@ pub const MAX_DEPTH: usize = 32;
 /// Characters no name may have: path separators and what Windows refuses.
 const FORBIDDEN: &[char] = &['/', '\\', ':', '*', '?', '"', '<', '>', '|'];
 
-/// Names Windows keeps for devices, with or without an extension.
+/// Names Windows keeps for devices, with or without an extension (the
+/// superscript digits too: Windows treats `COM¹` as `COM1`).
 const RESERVED: &[&str] = &[
-    "con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8", "com9", "lpt1", "lpt2",
-    "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9",
+    "con", "prn", "aux", "nul", "conin$", "conout$", "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8", "com9",
+    "com¹", "com²", "com³", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9", "lpt¹", "lpt²", "lpt³",
 ];
+
+/// Characters that are invisible or reorder the text around them: a name
+/// with them shows as another (`invoice\u{202E}fdp.exe` as "invoiceexe.pdf")
+/// or as a twin of a name already there.
+fn hidden(c: char) -> bool {
+    matches!(c, '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}' | '\u{061C}')
+}
+
+fn refused(c: char) -> bool {
+    c.is_control() || hidden(c) || FORBIDDEN.contains(&c)
+}
 
 /// Why a name or path is refused (the API's `detail`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,7 +40,8 @@ pub enum NameError {
     TooLong,
     /// `.` or `..`.
     Dots,
-    /// A control character or one of [`FORBIDDEN`].
+    /// A control character, an invisible or text-direction one, or one of
+    /// [`FORBIDDEN`].
     BadCharacter,
     /// A device name such as `CON` or `nul.txt`.
     Reserved,
@@ -64,7 +77,7 @@ pub fn clean_name(raw: &str) -> Result<String, NameError> {
     if name.len() > MAX_NAME_BYTES {
         return Err(NameError::TooLong);
     }
-    if name.chars().any(|c| c.is_control() || FORBIDDEN.contains(&c)) {
+    if name.chars().any(refused) {
         return Err(NameError::BadCharacter);
     }
     if name.ends_with(' ') || name.ends_with('.') || name.starts_with(' ') {
@@ -112,7 +125,7 @@ pub fn split_path(raw: &str) -> Result<Vec<String>, NameError> {
 /// go, a device name gets `_` in front, a long one is cut (keeping its
 /// extension). `fallback` when nothing is left.
 pub fn sanitize(raw: &str, fallback: &str) -> String {
-    let replaced: String = raw.nfc().map(|c| if c.is_control() || FORBIDDEN.contains(&c) { '_' } else { c }).collect();
+    let replaced: String = raw.nfc().filter(|c| !hidden(*c)).map(|c| if refused(c) { '_' } else { c }).collect();
     let mut name = replaced.trim_matches(|c| c == ' ' || c == '.').to_string();
     if name.len() > MAX_NAME_BYTES {
         let ext = name.rfind('.').map(|i| name[i..].to_string()).filter(|e| e.len() < 32).unwrap_or_default();
@@ -169,6 +182,14 @@ mod tests {
             ("CON", NameError::Reserved),
             ("nul.txt", NameError::Reserved),
             ("Com1.tar.gz", NameError::Reserved),
+            ("CONIN$", NameError::Reserved),
+            ("conout$.txt", NameError::Reserved),
+            ("COM¹", NameError::Reserved),
+            ("lpt³.log", NameError::Reserved),
+            ("invoice\u{202E}fdp.exe", NameError::BadCharacter),
+            ("a\u{200B}b", NameError::BadCharacter),
+            ("\u{FEFF}notes.txt", NameError::BadCharacter),
+            ("x\u{2066}y", NameError::BadCharacter),
             ("trailing.", NameError::BadEnd),
             ("trailing ", NameError::BadEnd),
             (" leading", NameError::BadEnd),
@@ -204,6 +225,9 @@ mod tests {
         assert_eq!(sanitize("  ..hidden.. ", "x"), "hidden");
         assert_eq!(sanitize("CON.txt", "x"), "_CON.txt");
         assert_eq!(sanitize("...", "attachment_1"), "attachment_1");
+        assert_eq!(sanitize("invoice\u{202E}fdp.exe", "x"), "invoicefdp.exe");
+        assert_eq!(sanitize("a\u{200B}b.txt", "x"), "ab.txt");
+        assert_eq!(sanitize("CONIN$.txt", "x"), "_CONIN$.txt");
         let long = format!("{}.docx", "ä".repeat(200));
         let s = sanitize(&long, "x");
         assert!(s.len() <= MAX_NAME_BYTES && s.ends_with(".docx"), "{s}");

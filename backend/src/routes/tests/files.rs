@@ -241,6 +241,117 @@ async fn uploads_stream_within_the_size_limit_and_the_quota() {
     assert_eq!(status_body["files"]["quota_bytes"], 3 * 1024 * 1024, "{status_body}");
 }
 
+impl Env {
+    /// A raw multipart body (boundary `XboundaryX`) to `POST /api/files`.
+    async fn upload_raw(&self, body: Vec<u8>) -> (StatusCode, usize, serde_json::Value) {
+        let ct = "multipart/form-data; boundary=XboundaryX";
+        let (status, _, bytes) = self.raw("POST", "/api/files", &[("content-type", ct)], Body::from(body)).await;
+        (status, bytes.len(), serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null))
+    }
+}
+
+/// The body limit is off for uploads (file parts stream to disk), so
+/// everything else in the form is bounded on its own: text fields, part
+/// headers, the number of parts, and what an error repeats.
+#[tokio::test]
+async fn upload_form_fields_and_headers_are_bounded() {
+    let e = env(|c| {
+        c.files_max_upload_mb = 8;
+        c.files_quota_mb = 16;
+    });
+    let long = "a".repeat(64 * 1024);
+
+    // A huge `path` is refused before it is read in full, and not echoed.
+    let (status, len, body) = e.upload_raw(format!(
+        "--XboundaryX\r\nContent-Disposition: form-data; name=\"path\"\r\n\r\n{long}\r\n--XboundaryX--\r\n"
+    ).into_bytes()).await;
+    assert_eq!((status, code(&body)), (StatusCode::BAD_REQUEST, "FILES_UPLOAD_FAILED"), "{body}");
+    assert!(len < 2048, "the answer repeats the field: {len} bytes");
+
+    // A field it does not know is refused, not read and ignored.
+    let (status, body) = e.upload("", &[("junk", None, long.as_bytes()), ("file", Some("a.txt"), b"a")]).await;
+    assert_eq!((status, code(&body)), (StatusCode::BAD_REQUEST, "FILES_UPLOAD_FAILED"), "{body}");
+
+    // Part headers of many MB.
+    let name = "h".repeat(5 * 1024 * 1024);
+    let (status, len, body) = e.upload_raw(format!(
+        "--XboundaryX\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{name}\"\r\n\r\nx\r\n--XboundaryX--\r\n"
+    ).into_bytes()).await;
+    assert_eq!((status, code(&body)), (StatusCode::PAYLOAD_TOO_LARGE, "FILES_UPLOAD_FAILED"), "{body}");
+    assert!(len < 2048);
+
+    // A long bad path (each level a good name, too many of them) is cut in `detail`.
+    let path = vec!["d".repeat(200); 40].join("/");
+    let (status, body) = e.upload("", &[("path", None, path.as_bytes()), ("file", Some("a.txt"), b"a")]).await;
+    assert_eq!((status, code(&body)), (StatusCode::BAD_REQUEST, "FILES_BAD_NAME"), "{body}");
+    assert!(body["error"]["detail"].as_str().unwrap().len() < 300, "{body}");
+
+    // At most so many parts.
+    let mut many = Vec::new();
+    for i in 0..1001 {
+        many.extend_from_slice(format!("--XboundaryX\r\nContent-Disposition: form-data; name=\"folder\"\r\n\r\nf{i}\r\n").as_bytes());
+    }
+    many.extend_from_slice(b"--XboundaryX--\r\n");
+    let (status, _, body) = e.upload_raw(many).await;
+    assert_eq!((status, code(&body)), (StatusCode::BAD_REQUEST, "FILES_UPLOAD_FAILED"), "{body}");
+
+    // File parts are not counted as form data: 6 MB in one part streams.
+    let big = vec![5u8; 6 * 1024 * 1024];
+    let (status, body) = e.upload("", &[("path", None, b"Big/six.bin"), ("file", Some("six.bin"), &big)]).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(body["files"][0]["size"], 6 * 1024 * 1024);
+    assert_eq!(e.tmp_count(), 0);
+}
+
+/// Uploads streaming at the same time share what the quota leaves, so N
+/// of them cannot stage N times the room in `tmp/`; and a user has at most
+/// a few going at once.
+#[tokio::test]
+async fn parallel_uploads_cannot_stage_past_the_quota() {
+    let e = env(|c| c.files_quota_mb = 1);
+    let (tx, rx) = futures::channel::mpsc::unbounded::<Result<axum::body::Bytes, std::io::Error>>();
+    let head = "--XboundaryX\r\nContent-Disposition: form-data; name=\"file\"; filename=\"slow.bin\"\r\n\r\n";
+    tx.unbounded_send(Ok(head.into())).unwrap();
+    tx.unbounded_send(Ok(vec![1u8; 900 * 1024].into())).unwrap();
+    let slow = {
+        let (app, auth) = (e.app.clone(), e.auth.clone());
+        tokio::spawn(async move {
+            let mut req = Request::builder().method("POST").uri("/api/files").header("x-requested-with", "XMLHttpRequest");
+            for (name, value) in auth_headers(&auth.0, &auth.1, &auth.2) {
+                req = req.header(name, value);
+            }
+            let req = req.header("content-type", "multipart/form-data; boundary=XboundaryX").body(Body::from_stream(rx)).unwrap();
+            app.oneshot(req).await.unwrap().status()
+        })
+    };
+    // Wait until the slow one has its 900 KB in tmp/.
+    let tmp = e.files_dir().join("tmp");
+    for _ in 0..500 {
+        let staged: u64 = std::fs::read_dir(&tmp).map(|d| d.flatten().map(|f| f.metadata().unwrap().len()).sum()).unwrap_or(0);
+        if staged >= 900 * 1024 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    let other = vec![2u8; 900 * 1024];
+    let (status, body) = e.upload("", &[("file", Some("fast.bin"), &other)]).await;
+    assert_eq!((status, code(&body)), (StatusCode::INSUFFICIENT_STORAGE, "FILES_QUOTA_EXCEEDED"), "{body}");
+    assert_eq!(e.tmp_count(), 1, "only the slow one is staged");
+
+    tx.unbounded_send(Ok("\r\n--XboundaryX--\r\n".into())).unwrap();
+    drop(tx);
+    assert_eq!(slow.await.unwrap(), StatusCode::CREATED);
+    assert_eq!(e.tmp_count(), 0);
+
+    // At most four at once.
+    let held: Vec<_> = (0..crate::files::store::MAX_UPLOADS).map(|_| crate::files::store::begin_upload(&crate::files::store::Store::for_user(&e.data, &e.hash).unwrap()).unwrap()).collect();
+    let (status, body) = e.upload("", &[("file", Some("a.txt"), b"a")]).await;
+    assert_eq!((status, code(&body)), (StatusCode::TOO_MANY_REQUESTS, "FILES_TOO_MANY_UPLOADS"), "{body}");
+    drop(held);
+    let (status, _) = e.upload("", &[("file", Some("a.txt"), b"a")]).await;
+    assert_eq!(status, StatusCode::CREATED);
+}
+
 #[tokio::test]
 async fn saves_need_if_match_and_a_stale_one_becomes_a_conflict_version() {
     let e = env(|_| {});
@@ -370,6 +481,56 @@ async fn downloads_are_attachments_sandboxed_with_ranges() {
     assert_eq!(status, StatusCode::NOT_FOUND);
     let (status, _, _) = e.raw("GET", "/api/files/abc/content", &[], Body::empty()).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+/// Revalidation and ranges go by the version's ETag: after an older
+/// version is restored (its blob is older) a cached copy of the newer one
+/// is not "not modified", and a resumed download does not splice two
+/// versions.
+#[tokio::test]
+async fn content_conditionals_follow_the_version_not_the_blob() {
+    let e = env(|_| {});
+    let (_, body) = e.upload("", &[("file", Some("notes.txt"), b"one")]).await;
+    let id = body["files"][0]["id"].as_i64().unwrap();
+    let v1 = body["files"][0]["version_id"].as_i64().unwrap();
+    let etag1 = format!("\"{}\"", body["files"][0]["etag"].as_str().unwrap());
+    let uri = format!("/api/files/{id}/content");
+    let (status, h, _) = e.raw("PUT", &uri, &[("if-match", &etag1)], Body::from("two")).await;
+    assert_eq!(status, StatusCode::OK);
+    let etag2 = h["etag"].to_str().unwrap().to_string();
+
+    let (status, h, bytes) = e.raw("GET", &uri, &[("if-none-match", &etag2)], Body::empty()).await;
+    assert_eq!((status, bytes.len()), (StatusCode::NOT_MODIFIED, 0));
+    assert_eq!(h["etag"], etag2.as_str());
+    let (status, h, _) = e.raw("GET", &uri, &[], Body::empty()).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(h.get("last-modified").is_none(), "no blob mtime to revalidate by");
+
+    let (status, _) = e.json("POST", &format!("/api/files/{id}/versions/{v1}/restore"), None).await;
+    assert_eq!(status, StatusCode::OK);
+    let later = httpdate(std::time::SystemTime::now() + std::time::Duration::from_secs(3600));
+    let (status, h, bytes) = e.raw("GET", &uri, &[("if-none-match", &etag2), ("if-modified-since", &later)], Body::empty()).await;
+    assert_eq!(status, StatusCode::OK, "a stale copy is not revalidated");
+    assert_eq!(bytes, b"one");
+    let etag3 = h["etag"].to_str().unwrap().to_string();
+    assert_ne!(etag3, etag2);
+    let (status, _, _) = e.raw("GET", &uri, &[("if-none-match", &format!("\"x\", {etag3}"))], Body::empty()).await;
+    assert_eq!(status, StatusCode::NOT_MODIFIED);
+    let (status, _, _) = e.raw("GET", &uri, &[("if-modified-since", &later)], Body::empty()).await;
+    assert_eq!(status, StatusCode::OK);
+
+    // A range of a version that is no longer current: all of the new one.
+    let (status, _, bytes) = e.raw("GET", &uri, &[("range", "bytes=1-2"), ("if-range", &etag2)], Body::empty()).await;
+    assert_eq!((status, bytes.as_slice()), (StatusCode::OK, b"one".as_slice()));
+    let (status, _, bytes) = e.raw("GET", &uri, &[("range", "bytes=1-2"), ("if-range", &later)], Body::empty()).await;
+    assert_eq!((status, bytes.as_slice()), (StatusCode::OK, b"one".as_slice()));
+    let (status, _, bytes) = e.raw("GET", &uri, &[("range", "bytes=1-2"), ("if-range", &etag3)], Body::empty()).await;
+    assert_eq!((status, bytes.as_slice()), (StatusCode::PARTIAL_CONTENT, b"ne".as_slice()));
+}
+
+fn httpdate(t: std::time::SystemTime) -> String {
+    use chrono::{DateTime, Utc};
+    DateTime::<Utc>::from(t).format("%a, %d %b %Y %H:%M:%S GMT").to_string()
 }
 
 /// The web app shows images and PDFs of Files by a plain link (`<img src>`,

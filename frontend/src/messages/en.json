@@ -2742,7 +2742,9 @@
       "zoomOut": "Zoom out",
       "zoomFit": "Fit to width",
       "saveToFiles": "Save to Files",
-      "saveToFilesName": "Save {name} to Files"
+      "saveToFilesName": "Save {name} to Files",
+      "textCut": "Showing the first {size}. Download for the full file.",
+      "tooLargeToPreview": "This file is too large to preview here. Download it to open it."
     },
     "remote": {
       "blocked": "To protect your privacy, remote resources have been blocked.",
@@ -3322,7 +3324,8 @@
       "filesTooLarge": "The file is larger than this server takes for one file.",
       "filesIfMatchRequired": "The save did not say which version it was based on.",
       "filesConflict": "The file changed elsewhere in the meantime; your save was kept as a conflict version.",
-      "filesUploadFailed": "The upload broke off. Try again."
+      "filesUploadFailed": "The upload broke off. Try again.",
+      "filesTooManyUploads": "Too many uploads at once. Wait for one to finish and try again."
     }
   },
   "compose": {
@@ -5305,6 +5308,10 @@
         "date": "Changed after or before a date"
       }
     },
+    "shownOf": "{shown} of {total}",
+    "loadMore": "Load more",
+    "tooLargeToAttach": "too large to attach (at most {max})",
+    "tooManyToUpload": "Too many files and folders to upload at once (at most {max}). Upload the folder in parts.",
     "editor": {
       "edit": "Edit",
       "editHint": "Edit in the browser (beta)",

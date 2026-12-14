@@ -353,10 +353,42 @@ fn insert_item(conn: &Connection, parent: Option<i64>, name: &str, kind: &str, s
 }
 
 /// A new folder `name` in `parent`.
+/// Folder levels My files may have: deeper trees cannot be made, by
+/// uploads, new folders or moves (each folder's path is walked to list it).
+pub const MAX_TREE_DEPTH: usize = 128;
+
+/// Levels from the top down to `id` (itself included; 0 for the top).
+fn depth(conn: &Connection, id: Option<i64>) -> R<usize> {
+    match id {
+        Some(id) => Ok(path_of(conn, id)?.len()),
+        None => Ok(0),
+    }
+}
+
+/// Folder levels of `id` and below (1 for a folder without folders in it).
+fn height(conn: &Connection, id: i64) -> R<usize> {
+    let h: i64 = conn.query_row(
+        &format!(
+            "WITH RECURSIVE sub(id, d) AS (SELECT ?1, 1 UNION ALL SELECT f.id, sub.d + 1 FROM files f JOIN sub ON f.parent_id = sub.id
+             WHERE f.kind = '{KIND_FOLDER}' AND sub.d <= {MAX_TREE_DEPTH}) SELECT MAX(d) FROM sub"
+        ),
+        [id],
+        |r| r.get(0),
+    )?;
+    Ok(h as usize)
+}
+
+fn too_deep() -> FilesError {
+    FilesError::BadName(NameError::BadPath)
+}
+
 pub fn create_folder(conn: &Connection, parent: Option<i64>, name: &str, now: i64) -> R<FileRow> {
     let name = names::clean_name(name)?;
     tx(conn, |c| {
         let parent = live_folder(c, parent)?;
+        if depth(c, parent)? >= MAX_TREE_DEPTH {
+            return Err(too_deep());
+        }
         insert_item(c, parent, &name, KIND_FOLDER, "upload", now)
     })
 }
@@ -377,6 +409,9 @@ pub fn tx<T>(conn: &Connection, f: impl FnOnce(&Connection) -> R<T>) -> R<T> {
 /// folder should be is an error.
 pub fn ensure_folders(conn: &Connection, parent: Option<i64>, levels: &[String], now: i64) -> R<(Option<i64>, Vec<i64>)> {
     let mut at = live_folder(conn, parent)?;
+    if !levels.is_empty() && depth(conn, at)? + levels.len() > MAX_TREE_DEPTH {
+        return Err(too_deep());
+    }
     let mut made = Vec::new();
     for level in levels {
         let name = names::clean_name(level)?;
@@ -617,15 +652,20 @@ pub fn rename_move(conn: &Connection, id: i64, name: Option<&str>, parent: Optio
             }
             up = get(c, p)?.parent_id;
         }
+        if parent.is_some() && target != f.parent_id && f.is_folder() && depth(c, target)? + height(c, id)? > MAX_TREE_DEPTH {
+            return Err(too_deep());
+        }
         let name = name.clone().unwrap_or_else(|| f.name.clone());
         if let Some(other) = child_named(c, target, &name)?
             && other.id != id
         {
             return Err(FilesError::Exists(other.name));
         }
+        // The type goes by the name (the preview and the download use it).
+        let mime = if f.is_folder() || name == f.name { f.mime.clone() } else { super::kinds::mime_for(&name, Some(&f.mime)) };
         c.execute(
-            "UPDATE files SET parent_id = ?2, name = ?3, name_key = ?4, modified_at = ?5 WHERE id = ?1",
-            params![id, target, name, names::name_key(&name), now],
+            "UPDATE files SET parent_id = ?2, name = ?3, name_key = ?4, modified_at = ?5, mime = ?6 WHERE id = ?1",
+            params![id, target, name, names::name_key(&name), now, mime],
         )?;
         get(c, id)
     })
@@ -669,15 +709,23 @@ pub fn restore(conn: &Connection, id: i64, now: i64) -> R<FileRow> {
     })
 }
 
-/// Delete items for good with everything inside them, their versions and
-/// tags. Returns the blobs no version uses any more.
+/// An item and what went to the trash with it (or what is live in it, for
+/// a live one): not what was trashed on its own from inside it before.
+const GROUP: &str = "WITH RECURSIVE sub(id) AS (SELECT ?1 UNION ALL SELECT f.id FROM files f JOIN sub ON f.parent_id = sub.id
+     WHERE f.trashed_by IS (SELECT trashed_by FROM files WHERE id = ?1))";
+
+/// Delete items for good with everything that went to the trash with them,
+/// their versions and tags. What was trashed on its own from inside one
+/// before keeps its own entry in the trash, moved to the top. Returns the
+/// blobs no version uses any more.
 pub fn purge(conn: &Connection, ids: &[i64]) -> R<Vec<String>> {
     tx(conn, |c| {
         let mut shas = Vec::new();
         for id in ids {
-            let mut stmt = c.prepare(&format!("{SUBTREE} SELECT v.sha256 FROM file_versions v WHERE v.file_id IN sub"))?;
+            c.execute(&format!("{GROUP} UPDATE files SET parent_id = NULL WHERE parent_id IN sub AND id NOT IN sub"), [id])?;
+            let mut stmt = c.prepare(&format!("{GROUP} SELECT v.sha256 FROM file_versions v WHERE v.file_id IN sub"))?;
             shas.extend(stmt.query_map([id], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()?);
-            c.execute(&format!("{SUBTREE} DELETE FROM files WHERE id IN sub"), [id])?;
+            c.execute(&format!("{GROUP} DELETE FROM files WHERE id IN sub"), [id])?;
         }
         release(c, &shas)
     })
@@ -833,6 +881,40 @@ mod tests {
     }
 
     #[test]
+    fn trees_stop_at_their_depth() {
+        let conn = open_test_db();
+        let levels: Vec<String> = (0..MAX_TREE_DEPTH).map(|i| format!("d{i}")).collect();
+        let (deepest, _) = ensure_folders(&conn, None, &levels, 1).unwrap();
+        assert!(matches!(create_folder(&conn, deepest, "one more", 1), Err(FilesError::BadName(NameError::BadPath))));
+        assert!(matches!(ensure_folders(&conn, deepest, &["x".into()], 1), Err(FilesError::BadName(NameError::BadPath))));
+        // Files still go in the deepest folder, and it lists.
+        add_file(&conn, deepest, "a.txt", &content("ab", 1), OnExisting::Rename, None, 1).unwrap();
+        assert_eq!(path_of(&conn, deepest.unwrap()).unwrap().len(), MAX_TREE_DEPTH);
+        // A tree of two moved under the deepest but one is too deep; a file is not.
+        let other = create_folder(&conn, None, "other", 1).unwrap();
+        create_folder(&conn, Some(other.id), "inner", 1).unwrap();
+        let second_deepest = get(&conn, deepest.unwrap()).unwrap().parent_id;
+        assert!(matches!(rename_move(&conn, other.id, None, Some(second_deepest), 2), Err(FilesError::BadName(NameError::BadPath))));
+        let (f, _) = add_file(&conn, None, "b.txt", &content("cd", 1), OnExisting::Rename, None, 1).unwrap();
+        rename_move(&conn, f.id, None, Some(deepest), 2).unwrap();
+        // Renaming in place is never refused.
+        rename_move(&conn, deepest.unwrap(), Some("renamed"), None, 3).unwrap();
+    }
+
+    #[test]
+    fn a_rename_takes_the_new_names_type() {
+        let conn = open_test_db();
+        let mut c = content("ab", 1);
+        c.mime = "application/octet-stream".into();
+        let (f, _) = add_file(&conn, None, "report.bin", &c, OnExisting::Rename, None, 1).unwrap();
+        assert_eq!(rename_move(&conn, f.id, Some("report.pdf"), None, 2).unwrap().mime, "application/pdf");
+        // A name that says nothing keeps the type it had.
+        assert_eq!(rename_move(&conn, f.id, Some("report"), None, 3).unwrap().mime, "application/pdf");
+        let dir = create_folder(&conn, None, "d", 1).unwrap();
+        assert_eq!(rename_move(&conn, dir.id, Some("d.pdf"), None, 2).unwrap().mime, dir.mime);
+    }
+
+    #[test]
     fn moves_never_make_a_loop() {
         let conn = open_test_db();
         let a = create_folder(&conn, None, "a", 1).unwrap();
@@ -874,6 +956,23 @@ mod tests {
         assert!(matches!(empty_trash(&conn, Some(&[inner.id])), Err(FilesError::NotInTrash)));
         empty_trash(&conn, Some(&[back.id])).unwrap();
         assert!(matches!(get(&conn, inner.id), Err(FilesError::NotFound)));
+    }
+
+    #[test]
+    fn purging_a_folder_leaves_what_was_trashed_from_it_before() {
+        let conn = open_test_db();
+        let dir = create_folder(&conn, None, "F", 1).unwrap();
+        let (a, _) = add_file(&conn, Some(dir.id), "a.txt", &content("aa", 1), OnExisting::Rename, None, 1).unwrap();
+        let (b, _) = add_file(&conn, Some(dir.id), "b.txt", &content("bb", 1), OnExisting::Rename, None, 1).unwrap();
+        trash(&conn, a.id, 2).unwrap();
+        trash(&conn, dir.id, 3).unwrap();
+        let gone = empty_trash(&conn, Some(&[dir.id])).unwrap();
+        assert_eq!(gone, ["bb".repeat(32)]);
+        assert!(matches!(get(&conn, b.id), Err(FilesError::NotFound)));
+        let left = get(&conn, a.id).unwrap();
+        assert_eq!((left.parent_id, left.trashed_by), (None, Some(a.id)));
+        assert_eq!(list_trash(&conn).unwrap().iter().map(|f| f.id).collect::<Vec<_>>(), [a.id]);
+        assert_eq!(restore(&conn, a.id, 4).unwrap().parent_id, None);
     }
 
     #[test]

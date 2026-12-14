@@ -60,7 +60,7 @@ import { FilesSidebar } from "./FilesSidebar";
 import { FileTable, type FileAction } from "./FileTable";
 import { FolderPickerDialog } from "./FolderPickerDialog";
 import { MailAttachmentsView } from "./MailAttachmentsView";
-import { NameDialog, TagMenu } from "./parts";
+import { LoadMore, NameDialog, TagMenu } from "./parts";
 import { UploadTray } from "./UploadTray";
 
 type Pending =
@@ -370,6 +370,22 @@ export function FilesPanel() {
     );
   };
 
+  /** Folders and search results come a page at a time. */
+  const paged = place.kind === "folder" ? list : place.kind === "search" ? search : null;
+  const more = () => {
+    if (paged?.hasNextPage && !paged.isFetchingNextPage) void paged.fetchNextPage();
+  };
+  const listBody = () => {
+    const rows = body();
+    if (!paged?.data || items.length === 0) return rows;
+    return (
+      <>
+        {rows}
+        <LoadMore shown={items.length} total={paged.data.total} hasMore={!!paged.hasNextPage} loading={paged.isFetchingNextPage} onMore={more} />
+      </>
+    );
+  };
+
   return (
     <div className="flex h-full min-w-0 flex-1" data-testid="files-panel" onKeyDown={onKeyDown} onPaste={onPaste}>
       {!isMobile && <aside className="flex w-60 shrink-0 flex-col border-r border-border bg-sidebar">{sidebar()}</aside>}
@@ -543,7 +559,7 @@ export function FilesPanel() {
           </div>
         )}
         <div className="min-h-0 flex-1 overflow-y-auto" data-testid="files-list">
-          {body()}
+          {listBody()}
         </div>
         {dragOver && (
           <div className="pointer-events-none absolute inset-2 z-20 flex items-center justify-center rounded-lg border-2 border-dashed border-primary bg-primary/5" data-testid="files-drop-overlay">

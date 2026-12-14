@@ -28,6 +28,9 @@ const TMP: &str = "tmp";
 /// A stray upload in `tmp/` older than this is removed by the sweep (one
 /// in progress is written to all the time).
 pub const TMP_MAX_AGE: Duration = Duration::from_secs(24 * 3600);
+/// At start, uploads in `tmp/` older than this are left from before (one
+/// that began as the server came up is younger).
+pub const TMP_STARTUP_AGE: Duration = Duration::from_secs(60);
 /// An unreferenced blob older than this is removed (a younger one may be
 /// about to get its row).
 pub const ORPHAN_MAX_AGE: Duration = Duration::from_secs(3600);
@@ -105,11 +108,104 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Uploads (and saves) one user may have streaming at once.
+pub const MAX_UPLOADS: usize = 4;
+/// An upload whose body sends nothing this long is given up (its tmp file
+/// goes with it).
+pub const IDLE: Duration = Duration::from_secs(120);
+
+/// What a user has streaming into `tmp/` now.
+#[derive(Debug, Default)]
+struct InFlight {
+    uploads: usize,
+    bytes: u64,
+}
+
+fn in_flight() -> std::sync::MutexGuard<'static, HashMap<String, InFlight>> {
+    static MAP: std::sync::OnceLock<Mutex<HashMap<String, InFlight>>> = std::sync::OnceLock::new();
+    MAP.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// One of the user's [`MAX_UPLOADS`] uploads at a time, with the bytes it
+/// has staged so far: those count against the quota for the user's other
+/// uploads until the rows are written ([`Slot::settle`]) or it ends.
+#[derive(Debug)]
+pub struct Slot {
+    user: String,
+    bytes: u64,
+}
+
+/// A slot for an upload into `store`, or `None` when the user has
+/// [`MAX_UPLOADS`] going.
+pub fn begin_upload(store: &Store) -> Option<Slot> {
+    let user = store.user_dir.to_string_lossy().into_owned();
+    let mut map = in_flight();
+    let e = map.entry(user.clone()).or_default();
+    if e.uploads >= MAX_UPLOADS {
+        return None;
+    }
+    e.uploads += 1;
+    Some(Slot { user, bytes: 0 })
+}
+
+impl Slot {
+    /// Take `n` more bytes, when this upload's `size` (them included) and
+    /// what the user's other uploads hold fit in `room`.
+    fn reserve(&mut self, n: u64, size: u64, room: u64) -> bool {
+        let mut map = in_flight();
+        let e = map.entry(self.user.clone()).or_default();
+        let others = e.bytes.saturating_sub(self.bytes);
+        if size.saturating_add(others) > room {
+            return false;
+        }
+        e.bytes += n;
+        self.bytes += n;
+        true
+    }
+
+    /// The staged bytes are in the database now (or gone): they no longer
+    /// count here. The slot stays for the request's next file.
+    pub fn settle(&mut self) {
+        let mut map = in_flight();
+        if let Some(e) = map.get_mut(&self.user) {
+            e.bytes = e.bytes.saturating_sub(self.bytes);
+        }
+        self.bytes = 0;
+    }
+}
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        let mut map = in_flight();
+        if let Some(e) = map.get_mut(&self.user) {
+            e.bytes = e.bytes.saturating_sub(self.bytes);
+            e.uploads = e.uploads.saturating_sub(1);
+            if e.uploads == 0 {
+                map.remove(&self.user);
+            }
+        }
+    }
+}
+
 /// Stream `body` into a new file in `tmp/`, hashing and counting as it
 /// comes; stop at `max_bytes` (the size limit) or `room` (what the quota
-/// leaves, checked again exactly when the rows are written). Never holds
-/// more than one chunk in memory.
-pub async fn stage<S, E>(store: &Store, mut body: S, max_bytes: u64, room: u64) -> Result<Staged, StageError>
+/// leaves, checked again exactly when the rows are written), less what the
+/// user's other uploads have staged meanwhile (the `slot`), and when the
+/// body stalls for [`IDLE`]. Never holds more than one chunk in memory.
+pub async fn stage<S, E>(store: &Store, body: S, max_bytes: u64, room: u64, slot: &mut Slot) -> Result<Staged, StageError>
+where
+    S: Stream<Item = Result<Bytes, E>> + Unpin,
+    E: std::fmt::Display,
+{
+    let staged = stage_into(store, body, max_bytes, room, slot).await;
+    if staged.is_err() {
+        // Its tmp file is gone: so is what it held of the room.
+        slot.settle();
+    }
+    staged
+}
+
+async fn stage_into<S, E>(store: &Store, mut body: S, max_bytes: u64, room: u64, slot: &mut Slot) -> Result<Staged, StageError>
 where
     S: Stream<Item = Result<Bytes, E>> + Unpin,
     E: std::fmt::Display,
@@ -125,13 +221,17 @@ where
     // From here on the file goes when `staged` is dropped (an error too).
     let mut staged = Staged { path, sha256: String::new(), size: 0 };
     let mut hasher = Sha256::new();
-    while let Some(chunk) = body.next().await {
-        let chunk = chunk.map_err(|e| StageError::Body(e.to_string()))?;
+    loop {
+        let chunk = match tokio::time::timeout(IDLE, body.next()).await {
+            Ok(Some(chunk)) => chunk.map_err(|e| StageError::Body(e.to_string()))?,
+            Ok(None) => break,
+            Err(_) => return Err(StageError::Body("no data for too long".into())),
+        };
         let size = staged.size + chunk.len() as u64;
         if size > max_bytes {
             return Err(StageError::TooLarge);
         }
-        if size > room {
+        if size > room || !slot.reserve(chunk.len() as u64, size, room) {
             return Err(StageError::OverQuota);
         }
         hasher.update(&chunk);
@@ -145,9 +245,9 @@ where
 }
 
 /// [`stage`] for bytes already in memory (a mail attachment).
-pub async fn stage_bytes(store: &Store, data: Vec<u8>, max_bytes: u64, room: u64) -> Result<Staged, StageError> {
+pub async fn stage_bytes(store: &Store, data: Vec<u8>, max_bytes: u64, room: u64, slot: &mut Slot) -> Result<Staged, StageError> {
     let once = futures::stream::once(async move { Ok::<_, std::convert::Infallible>(Bytes::from(data)) });
-    stage(store, Box::pin(once), max_bytes, room).await
+    stage(store, Box::pin(once), max_bytes, room, slot).await
 }
 
 impl Staged {
@@ -249,6 +349,11 @@ mod tests {
         (dir, store)
     }
 
+    fn slot() -> Slot {
+        let dir = std::env::temp_dir().join(format!("t{}", uuid::Uuid::new_v4().simple()));
+        begin_upload(&Store { user_dir: dir }).unwrap()
+    }
+
     fn chunks(parts: &[&'static [u8]]) -> impl Stream<Item = Result<Bytes, std::io::Error>> + Unpin {
         futures::stream::iter(parts.iter().map(|p| Ok(Bytes::from_static(p))).collect::<Vec<_>>())
     }
@@ -256,14 +361,14 @@ mod tests {
     #[tokio::test]
     async fn streams_hashes_and_places_once() {
         let (_d, store) = store();
-        let staged = stage(&store, chunks(&[b"hello ", b"world"]), 100, 100).await.unwrap();
+        let staged = stage(&store, chunks(&[b"hello ", b"world"]), 100, 100, &mut slot()).await.unwrap();
         assert_eq!(staged.size, 11);
         assert_eq!(staged.sha256, "b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9");
         let sha = staged.sha256.clone();
         staged.place(&store).unwrap();
         assert_eq!(std::fs::read(store.blob_path(&sha)).unwrap(), b"hello world");
         // The same bytes again: one blob, no tmp file left.
-        let again = stage_bytes(&store, b"hello world".to_vec(), 100, 100).await.unwrap();
+        let again = stage_bytes(&store, b"hello world".to_vec(), 100, 100, &mut slot()).await.unwrap();
         again.place(&store).unwrap();
         assert_eq!(blob_files(&store), [sha]);
         assert_eq!(std::fs::read_dir(store.tmp_dir()).unwrap().count(), 0);
@@ -272,18 +377,41 @@ mod tests {
     #[tokio::test]
     async fn limits_stop_the_stream_and_leave_nothing() {
         let (_d, store) = store();
-        assert!(matches!(stage(&store, chunks(&[b"12345", b"67890"]), 8, 100).await, Err(StageError::TooLarge)));
-        assert!(matches!(stage(&store, chunks(&[b"12345", b"67890"]), 100, 6).await, Err(StageError::OverQuota)));
+        assert!(matches!(stage(&store, chunks(&[b"12345", b"67890"]), 8, 100, &mut slot()).await, Err(StageError::TooLarge)));
+        assert!(matches!(stage(&store, chunks(&[b"12345", b"67890"]), 100, 6, &mut slot()).await, Err(StageError::OverQuota)));
         let broken = futures::stream::iter(vec![Ok(Bytes::from_static(b"12")), Err(std::io::Error::other("reset"))]);
-        assert!(matches!(stage(&store, broken, 100, 100).await, Err(StageError::Body(_))));
+        assert!(matches!(stage(&store, broken, 100, 100, &mut slot()).await, Err(StageError::Body(_))));
         assert_eq!(std::fs::read_dir(store.tmp_dir()).unwrap().count(), 0);
+    }
+
+    /// Parallel uploads of one user share what the quota leaves while they
+    /// stream, so together they never stage more than it on disk.
+    #[tokio::test]
+    async fn parallel_uploads_share_the_room_and_are_capped() {
+        let (_d, store) = store();
+        let mut slots: Vec<Slot> = (0..MAX_UPLOADS).map(|_| begin_upload(&store).unwrap()).collect();
+        assert!(begin_upload(&store).is_none(), "at most {MAX_UPLOADS} at once");
+        // Room for 10 bytes: the first holds 6 (not yet written as rows).
+        let first = stage(&store, chunks(&[b"123", b"456"]), 100, 10, &mut slots[0]).await.unwrap();
+        let second = stage(&store, chunks(&[b"abc", b"def"]), 100, 10, &mut slots[1]).await;
+        assert!(matches!(second, Err(StageError::OverQuota)));
+        assert_eq!(std::fs::read_dir(store.tmp_dir()).unwrap().count(), 1, "the refused one is gone");
+        let third = stage(&store, chunks(&[b"abcd"]), 100, 10, &mut slots[2]).await.unwrap();
+        // Written as rows: the room is the database's again.
+        slots[0].settle();
+        slots[2].settle();
+        drop((first, third));
+        assert!(stage(&store, chunks(&[b"abc", b"def"]), 100, 10, &mut slots[1]).await.is_ok());
+        // A slot that ends gives its place back.
+        slots.pop();
+        assert!(begin_upload(&store).is_some());
     }
 
     #[tokio::test]
     async fn never_makes_the_user_directory() {
         let dir = tempfile::TempDir::new().unwrap();
         let store = Store::for_user(dir.path().to_str().unwrap(), "cd34").unwrap();
-        assert!(matches!(stage_bytes(&store, b"x".to_vec(), 10, 10).await, Err(StageError::Io(_))));
+        assert!(matches!(stage_bytes(&store, b"x".to_vec(), 10, 10, &mut slot()).await, Err(StageError::Io(_))));
         assert!(!dir.path().join("cd34").exists());
         assert!(Store::for_user(dir.path().to_str().unwrap(), "../x").is_none());
     }
@@ -298,6 +426,7 @@ mod tests {
         std::fs::write(store.blob_path(&sha), b"x").unwrap();
         // Young: kept.
         assert_eq!(sweep_tmp(&store, TMP_MAX_AGE), 0);
+        assert_eq!(sweep_tmp(&store, TMP_STARTUP_AGE), 0, "an upload begun at start-up stays");
         assert_eq!(sweep_orphans(&store, &Default::default(), ORPHAN_MAX_AGE), 0);
         assert_eq!(sweep_tmp(&store, Duration::ZERO), 1);
         let known = [sha.clone()].into_iter().collect();
