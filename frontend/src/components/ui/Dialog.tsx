@@ -184,6 +184,9 @@ export function Dialog({
                 if (opener.current?.isConnected) opener.current.focus({ preventScroll: true });
               }}
               onEscapeKeyDown={(e) => {
+                // The dialog's Escape: the page's own key handlers (shortcuts,
+                // a panel or compose behind) don't see it as well.
+                e.stopPropagation();
                 onEscapeKeyDown?.(e);
                 if (e.defaultPrevented) return;
                 if (!dismissable) e.preventDefault();

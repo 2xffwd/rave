@@ -133,6 +133,8 @@ export function AlertDialog({
                 if (opener.current?.isConnected) opener.current.focus({ preventScroll: true });
               }}
               onEscapeKeyDown={(e) => {
+                // The question's Escape only (not the page's shortcuts too).
+                e.stopPropagation();
                 if (pending) e.preventDefault();
               }}
             >
