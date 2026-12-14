@@ -1,5 +1,6 @@
 pub mod admin;
 pub mod app_tokens;
+pub mod asset_links;
 pub mod attachments;
 pub mod badge;
 #[cfg(feature = "matrix")]
@@ -1333,6 +1334,8 @@ pub fn create_router(svc: AppServices) -> Router {
         .route("/.well-known/oauth-protected-resource/api/mcp", get(crate::mcp::oauth::protected_resource))
         .route("/.well-known/oauth-authorization-server", get(crate::mcp::oauth::authorization_server))
         .route("/.well-known/openid-configuration", get(crate::mcp::oauth::authorization_server))
+        // Passkeys in the Android app (asset_links; 404 when passkeys are off).
+        .route("/.well-known/assetlinks.json", get(asset_links::asset_links))
         .fallback_service(static_service)
         .layer(middleware::from_fn(static_cache_headers))
         .layer(middleware::from_fn({
@@ -1359,9 +1362,11 @@ pub fn create_router(svc: AppServices) -> Router {
     // If BASE_PATH is set (e.g. "/rav"), nest the entire app under that prefix.
     // OAuth discovery by path insertion (RFC 8414 §3.1, RFC 9728 §3.1) is
     // at the host's root, `/.well-known/<kind>/<base>`: routed here too, for
-    // a proxy that sends those paths to Rave.
+    // a proxy that sends those paths to Rave. So is assetlinks.json, which
+    // Android looks for only at the root of the passkeys' domain.
     let router = match config.base_path.as_deref().map(|bp| bp.trim_end_matches('/')) {
         Some(bp) if !bp.is_empty() => Router::new()
+            .route("/.well-known/assetlinks.json", get(asset_links::asset_links))
             .route(&format!("/.well-known/oauth-authorization-server{bp}"), get(crate::mcp::oauth::authorization_server))
             .route(&format!("/.well-known/openid-configuration{bp}"), get(crate::mcp::oauth::authorization_server))
             .route(&format!("/.well-known/oauth-protected-resource{bp}/api/mcp"), get(crate::mcp::oauth::protected_resource))
