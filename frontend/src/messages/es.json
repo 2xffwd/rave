@@ -4837,7 +4837,6 @@
     "copySource": "Copiar",
     "sourceCopied": "Código fuente copiado",
     "sourceFailed": "No se pudo cargar el código fuente",
-    "closeSource": "Cerrar",
     "notifyAll": "Todos los mensajes",
     "notifyMentions": "Solo menciones y respuestas",
     "notifyOff": "Desactivadas",

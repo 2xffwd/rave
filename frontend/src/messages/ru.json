@@ -4837,7 +4837,6 @@
     "copySource": "Копировать",
     "sourceCopied": "Исходные данные скопированы",
     "sourceFailed": "Не удалось загрузить исходные данные",
-    "closeSource": "Закрыть",
     "notifyAll": "Все сообщения",
     "notifyMentions": "Только упоминания и ответы",
     "notifyOff": "Выкл.",

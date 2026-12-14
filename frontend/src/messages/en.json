@@ -4837,7 +4837,6 @@
     "copySource": "Copy",
     "sourceCopied": "Source copied",
     "sourceFailed": "Couldn't load the source",
-    "closeSource": "Close",
     "notifyAll": "All messages",
     "notifyMentions": "Mentions and replies only",
     "notifyOff": "Off",

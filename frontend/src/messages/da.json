@@ -4837,7 +4837,6 @@
     "copySource": "Kopiér",
     "sourceCopied": "Kilden er kopieret",
     "sourceFailed": "Kunne ikke hente kilden",
-    "closeSource": "Luk",
     "notifyAll": "Alle beskeder",
     "notifyMentions": "Kun omtaler og svar",
     "notifyOff": "Fra",

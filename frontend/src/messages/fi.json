@@ -4837,7 +4837,6 @@
     "copySource": "Kopioi",
     "sourceCopied": "Lähde kopioitu",
     "sourceFailed": "Lähdettä ei voitu ladata",
-    "closeSource": "Sulje",
     "notifyAll": "Kaikki viestit",
     "notifyMentions": "Vain maininnat ja vastaukset",
     "notifyOff": "Pois",
