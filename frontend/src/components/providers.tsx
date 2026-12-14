@@ -12,6 +12,7 @@ import { makeQueryClient } from "@/lib/query-client";
 import { restoreCache, startPersisting } from "@/lib/persistCache";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useNativeBridge } from "@/hooks/useNativeBridge";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { refreshOpenedView } from "@/lib/mailResume";
 
 const THEME_STORAGE_KEY = "rav-theme";
@@ -113,15 +114,30 @@ export function Providers({ children }: { children: React.ReactNode }) {
             <CachePersistence>{children}</CachePersistence>
           </MotionProvider>
         </LazyMotion>
-        <Toaster
-          position="bottom-center"
-          toastOptions={{
-            className:
-              "!bg-foreground !text-background !border-border !shadow-lg !rounded-lg !text-sm",
-          }}
-        />
+        <AppToaster />
         <ConfirmDialogHost />
       </I18nProvider>
     </QueryClientProvider>
+  );
+}
+
+/**
+ * Toasts at the bottom centre. Below `lg` the bottom tab bar is there, so
+ * they sit above it (as the compose button does) and never cover the tabs:
+ * going through mail with the Mail tab and a toast after each Delete must
+ * not wait for the toast to go.
+ */
+function AppToaster() {
+  const wide = useMediaQuery("(min-width: 1024px)");
+  const aboveTabs = "calc(env(safe-area-inset-bottom) + 72px)";
+  return (
+    <Toaster
+      position="bottom-center"
+      offset={wide ? undefined : { bottom: aboveTabs }}
+      mobileOffset={{ bottom: aboveTabs }}
+      toastOptions={{
+        className: "!bg-foreground !text-background !border-border !shadow-lg !rounded-lg !text-sm",
+      }}
+    />
   );
 }
