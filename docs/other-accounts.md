@@ -532,7 +532,8 @@ progress and summary on the card, nothing twice); what differs:
     without it, by a well-known name (`Sent Items`, `Deleted Messages`, `INBOX.Junk`, `Skickat`, ...);
   - every other folder goes to a folder of the **same name** here, made when it is missing, with
     its hierarchy (`Work/Clients`) and its name as it is (`Räkningar`). Servers that keep every
-    folder under the inbox (`INBOX.Work`, cPanel and Courier) get their folders at the top here; a
+    folder under the inbox (`INBOX.Work`, cPanel and Courier) get their folders at the top here
+    (unless the account also has a `Work` at the top: then `INBOX/Work` stays a folder of its own); a
     folder under a special one goes under that one's folder here (`Sent Items/2019` → `Sent/2019`);
   - **Trash and Junk are not ticked** (tick them to bring them in), nor a second folder with such a
     name (`Deleted Messages` beside `Trash`), folders under them (deleted folders live under the

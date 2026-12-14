@@ -16,7 +16,8 @@
 //!   with its hierarchy (the source's delimiter becomes the one here, names
 //!   are decoded from modified UTF-7 and encoded again). The INBOX level of
 //!   servers that keep every folder under it (`INBOX.Work`, Courier and
-//!   cPanel) is dropped; a folder under a special one goes under that one's
+//!   cPanel) is dropped (kept when a folder of that name is at the top
+//!   too, so `Work` and `INBOX.Work` do not merge); a folder under a special one goes under that one's
 //!   folder here (`Sent Items/2019` → `Sent/2019`). An optional prefix puts
 //!   them under one folder here (`Old mail/Work`), so they do not mix with
 //!   folders of the same name that are here already.
@@ -248,7 +249,8 @@ pub struct PlanFolder {
 
 /// Where one source folder goes here (`None`: Drafts, not imported).
 /// `specials` are the source's special folders' paths and roles.
-fn target(path: &[String], role: Role, specials: &[(Vec<String>, Role)], here: &Here, prefix: Option<&str>) -> Option<String> {
+/// `taken_at_top`: the paths of the source's folders that are not under INBOX.
+fn target(path: &[String], role: Role, specials: &[(Vec<String>, Role)], taken_at_top: &[Vec<String>], here: &Here, prefix: Option<&str>) -> Option<String> {
     match role {
         Role::Drafts => return None,
         Role::Other => {}
@@ -262,7 +264,13 @@ fn target(path: &[String], role: Role, specials: &[(Vec<String>, Role)], here: &
             return Some(format!("{base}{}{rest}", here.delimiter));
         }
     }
-    let own = below_inbox(path);
+    // The INBOX level is dropped, unless a folder of that name exists at the
+    // top too (`Work` and `INBOX/Work`): then it stays, so the two do not merge.
+    let own = if taken_at_top.iter().any(|t| t.as_slice() == below_inbox(path)) && below_inbox(path).len() < path.len() {
+        path
+    } else {
+        below_inbox(path)
+    };
     let mut parts: Vec<String> = Vec::new();
     if let Some(p) = prefix.map(str::trim).filter(|p| !p.is_empty()) {
         parts.extend(p.split(['/', here.delimiter.chars().next().unwrap_or('/')]).map(str::trim).filter(|s| !s.is_empty()).map(str::to_string));
@@ -302,13 +310,18 @@ pub fn plan(folders: &[RemoteFolder], here: &Here, prefix: Option<&str>, choices
         .filter(|(path, r)| matches!(r, Role::Junk | Role::Trash) || (*r == Role::Other && unwanted_name(path)))
         .map(|(path, _)| path)
         .collect();
+    let at_top: Vec<Vec<String>> = with_roles
+        .iter()
+        .map(|(f, _)| path_of(&f.name, f.delimiter.as_deref()))
+        .filter(|p| p.first().is_some_and(|f| !f.eq_ignore_ascii_case("INBOX")))
+        .collect();
     // ... and here (where such mail would land).
     let unwanted_here: Vec<String> = [Role::Junk, Role::Trash].iter().map(|r| here.of(*r).to_lowercase()).collect();
     with_roles
         .into_iter()
         .map(|(f, role)| {
             let path = path_of(&f.name, f.delimiter.as_deref());
-            let target = target(&path, role, &specials, here, prefix);
+            let target = target(&path, role, &specials, &at_top, here, prefix);
             let default = match role {
                 Role::Other => {
                     let under_unwanted = (1..=path.len()).any(|k| unwanted.iter().any(|u| u.as_slice() == &path[..k]));
@@ -478,6 +491,16 @@ mod tests {
         let p = plan(&src, &here(&[("INBOX", &[]), ("Rubbish", &["\\Trash"])]), None, &HashMap::new());
         assert!(!by_name(&p, "Rubbish").chosen && !by_name(&p, "Rubbish/Old").chosen);
         assert!(by_name(&p, "Rubbishy").chosen);
+    }
+
+    /// `Work` and `INBOX/Work` on one server stay two folders here.
+    #[test]
+    fn a_folder_at_the_top_and_one_under_inbox_with_the_same_name_do_not_merge() {
+        let src = vec![rf("INBOX", &[], "/"), rf("Work", &[], "/"), rf("INBOX/Work", &[], "/"), rf("INBOX/Other", &[], "/")];
+        let p = plan(&src, &here(&[("INBOX", &[])]), None, &HashMap::new());
+        assert_eq!(by_name(&p, "Work").target.as_deref(), Some("Work"));
+        assert_eq!(by_name(&p, "INBOX/Work").target.as_deref(), Some("INBOX/Work"));
+        assert_eq!(by_name(&p, "INBOX/Other").target.as_deref(), Some("Other"), "the INBOX level still goes when nothing clashes");
     }
 
     /// A SPECIAL-USE folder wins over a well-known name; names only count
