@@ -58,6 +58,45 @@ Then in Rave's environment: `OFFICE_EDITOR_URL=https://office.example.com`,
 | `CONVERT_TIMEOUT_SECS` | `60` | Time per conversion; then the CLI and its process group are killed (504). |
 | `CONVERT_CONCURRENCY` | `2` | Conversions at a time; more get 503 at once (Rave then asks Gotenberg, if it has one). |
 
+## The editors' address
+
+The editors need an origin of their own: they run third-party WebAssembly on untrusted
+documents, so they must never share Rave's origin, and with it Rave's session and cookies.
+
+**Recommended: a subdomain** next to Rave's, such as `office.example.com` beside
+`mail.example.com`: one more DNS record (or a wildcard) pointing at your reverse proxy, and a
+certificate for it. Same site, different origin: that also avoids the high-density drawing issue
+under *Known issues*. Then set `RAVE_ORIGIN=https://mail.example.com` on rave-office and
+`OFFICE_EDITOR_URL=https://office.example.com` on Rave, and restart Rave.
+
+**Nginx Proxy Manager**
+
+1. *Hosts → Proxy Hosts → Add Proxy Host*.
+2. *Domain Names*: `office.example.com`.
+3. *Scheme* `http`, *Forward Hostname / IP*: the host running rave-office, *Forward Port*: the
+   port its editors are published on (e.g. `3104`; `3002` with the stack's
+   `compose.editors.yml`). No WebSocket support or other options needed.
+4. *SSL* tab: request a new Let's Encrypt certificate (or choose one you have, a wildcard works),
+   tick *Force SSL* and *HTTP/2 Support*, save.
+5. On Rave: `OFFICE_EDITOR_URL=https://office.example.com`, then restart Rave. Check that
+   `https://office.example.com/health` answers `ok`.
+
+**Caddy**: the Docker stack's `--profile caddy` does it for you with `Caddyfile.editors` once
+`RAVE_OFFICE_DOMAIN=office.example.com` is set; elsewhere a site block
+`office.example.com { reverse_proxy <host>:3104 }`.
+
+**Traefik**: a router for the subdomain to the editors' port, e.g. labels on the `office`
+container: ``traefik.http.routers.rave-office.rule=Host(`office.example.com`)``,
+`...routers.rave-office.tls.certresolver=<yours>` and
+`traefik.http.services.rave-office.loadbalancer.server.port=8080`.
+
+**No new DNS record possible?** A different port on Rave's own host name is also its own origin:
+`https://example.com:8443`, with your proxy listening on 8443 with TLS and forwarding to the
+editors, and `OFFICE_EDITOR_URL=https://example.com:8443`. Nginx Proxy Manager's interface only
+serves ports 80 and 443; for another port add a `server { listen 8443 ssl; ... }` block in
+`/data/nginx/custom/http.conf` (its custom-config include) and publish that port from the NPM
+container.
+
 ## What it does with files
 
 - **Editors**: nothing is stored. `bridge.html` gets the file's bytes from Rave by

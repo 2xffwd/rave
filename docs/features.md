@@ -431,7 +431,9 @@ at the bottom on phones (Settings → Mobile). Its sidebar has *My files* (a tre
 #### Editing (beta)
 
 When the administrator has set up the editors (`OFFICE_EDITOR_URL`, the
-[rave-office](../deploy/office/README.md) image), *Edit* is in the ⋯ of a file and in its preview:
+[rave-office](../deploy/office/README.md) image, on an address of its own such as
+`office.example.com`: [setting up the address](../deploy/office/README.md#the-editors-address)),
+*Edit* is in the ⋯ of a file and in its preview:
 Word (`.docx`, `.doc`) in WordCraft, Excel (`.xlsx`, `.xls`) in GridCraft, PowerPoint (`.pptx`,
 `.ppt`) in DeckCraft, PDF in PdfCraft, all from [ArtCraft](https://github.com/storytold), and
 pictures (PNG, JPEG, WebP, GIF, HEIC) in PhotoCraft. The editors are labelled **beta**, picture
