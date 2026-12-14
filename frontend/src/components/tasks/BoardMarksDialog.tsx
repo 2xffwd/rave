@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useState, type FormEvent } from "react";
 import { Loader2, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/Dialog";
 import { Input } from "@/components/ui/input";
 import { DateTimeField } from "@/components/calendar/DateTimeField";
 import { useRelease, useSaveLabels, useSaveMilestones } from "@/hooks/useBoardMarks";
@@ -13,33 +14,6 @@ import { LABEL_COLORS, MAX_LABELS, MAX_MILESTONES, MAX_NAME_CHARS, chipClass, re
 
 const fieldClass =
   "h-9 rounded-md border border-input bg-background px-2 text-sm text-foreground outline-none focus:border-ring focus:ring-[3px] focus:ring-ring/50 dark:bg-input/30";
-
-/** A modal sheet as the board's other dialogs are (Escape and the backdrop close it). */
-function Sheet({ title, onClose, children, testId }: { title: string; onClose: () => void; children: ReactNode; testId: string }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center" data-testid={testId}>
-      <div className="fixed inset-0 bg-black/50" onClick={onClose} />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={`${testId}-title`}
-        className="relative z-10 flex max-h-[90dvh] w-full max-w-lg flex-col rounded-t-lg border border-border bg-card p-5 shadow-lg sm:rounded-lg"
-      >
-        <h2 id={`${testId}-title`} className="text-base font-semibold">
-          {title}
-        </h2>
-        {children}
-      </div>
-    </div>
-  );
-}
 
 /** Names must differ in more than case (as the server checks). */
 function clash(names: string[]): boolean {
@@ -99,9 +73,25 @@ export function BoardMarksDialog({ board, list, onClose }: { board: Board; list:
   const setMilestone = (i: number, p: Partial<MilestoneRow>) => setMilestones((rs) => rs.map((r, j) => (j === i ? { ...r, ...p } : r)));
 
   return (
-    <Sheet title={t("editTitle")} onClose={onClose} testId="board-marks">
-      <p className="mt-1 text-xs text-muted-foreground">{list.kind === "google" ? t("hintGoogle") : list.kind === "matrix" ? t("hintShared") : t("hintCategories")}</p>
-      <form onSubmit={(e) => void submit(e)} className="mt-3 flex min-h-0 flex-col gap-3 overflow-y-auto">
+    <Dialog
+      title={t("editTitle")}
+      description={list.kind === "google" ? t("hintGoogle") : list.kind === "matrix" ? t("hintShared") : t("hintCategories")}
+      onClose={onClose}
+      testId="board-marks"
+      className="bg-card md:max-w-lg"
+      footer={
+        <>
+          <Button type="button" variant="outline" onClick={onClose}>
+            {tc("cancel")}
+          </Button>
+          <Button type="submit" form="board-marks-form" disabled={labelsBad || milestonesBad || busy}>
+            {busy && <Loader2 className="size-4 animate-spin" />}
+            {tc("save")}
+          </Button>
+        </>
+      }
+    >
+      <form id="board-marks-form" onSubmit={(e) => void submit(e)} className="flex flex-col gap-3">
         <fieldset className="space-y-2">
           <legend className="text-sm font-medium">{t("labels")}</legend>
           {labels.length === 0 && <p className="text-xs text-muted-foreground">{t("noLabels")}</p>}
@@ -192,17 +182,8 @@ export function BoardMarksDialog({ board, list, onClose }: { board: Board; list:
           </Button>
         </fieldset>
         <p className="text-xs text-muted-foreground">{labelsBad || milestonesBad ? t("namesNeeded") : t("removedHint")}</p>
-        <div className="flex justify-end gap-2">
-          <Button type="button" variant="outline" onClick={onClose}>
-            {tc("cancel")}
-          </Button>
-          <Button type="submit" disabled={labelsBad || milestonesBad || busy}>
-            {busy && <Loader2 className="size-4 animate-spin" />}
-            {tc("save")}
-          </Button>
-        </div>
       </form>
-    </Sheet>
+    </Dialog>
   );
 }
 
@@ -235,12 +216,30 @@ export function ReleaseDialog({ board, onClose }: { board: Board; onClose: () =>
     release.mutate({ milestone: known?.id ?? name.trim(), date: date || undefined }, { onSuccess: onClose });
   };
   return (
-    <Sheet title={t("releaseTitle")} onClose={onClose} testId="board-release">
-      <p className="mt-1 text-xs text-muted-foreground" data-testid="board-release-hint">
-        {t("releaseHint", { count })}
-        {others > 0 && <> {t("releaseOthers", { count: others })}</>}
-      </p>
-      <form onSubmit={submit} className="mt-3 flex flex-col gap-3">
+    <Dialog
+      title={t("releaseTitle")}
+      description={
+        <span data-testid="board-release-hint">
+          {t("releaseHint", { count })}
+          {others > 0 && <> {t("releaseOthers", { count: others })}</>}
+        </span>
+      }
+      onClose={onClose}
+      testId="board-release"
+      className="bg-card md:max-w-lg"
+      footer={
+        <>
+          <Button type="button" variant="outline" onClick={onClose}>
+            {tc("cancel")}
+          </Button>
+          <Button type="submit" form="board-release-form" disabled={!name.trim() || release.isPending} data-testid="board-release-submit">
+            {release.isPending && <Loader2 className="size-4 animate-spin" />}
+            {t("releaseButton", { count })}
+          </Button>
+        </>
+      }
+    >
+      <form id="board-release-form" onSubmit={submit} className="flex flex-col gap-3">
         <label className="space-y-1 text-sm">
           <span className="font-medium">{t("milestone")}</span>
           <Input list="release-milestones" value={name} maxLength={MAX_NAME_CHARS} onChange={(e) => setName(e.target.value)} placeholder={t("releaseName")} autoFocus />
@@ -255,16 +254,7 @@ export function ReleaseDialog({ board, onClose }: { board: Board; onClose: () =>
           <span className="font-medium">{t("releaseDate")}</span>
           <DateTimeField dateOnly ariaLabel={t("releaseDate")} value={date} onChange={setDate} />
         </div>
-        <div className="flex justify-end gap-2">
-          <Button type="button" variant="outline" onClick={onClose}>
-            {tc("cancel")}
-          </Button>
-          <Button type="submit" disabled={!name.trim() || release.isPending} data-testid="board-release-submit">
-            {release.isPending && <Loader2 className="size-4 animate-spin" />}
-            {t("releaseButton", { count })}
-          </Button>
-        </div>
       </form>
-    </Sheet>
+    </Dialog>
   );
 }

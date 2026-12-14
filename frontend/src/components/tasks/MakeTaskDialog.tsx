@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Loader2, Mail } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/Dialog";
 import { Input } from "@/components/ui/input";
 import { DateTimeField } from "@/components/calendar/DateTimeField";
 import { Label } from "@/components/ui/label";
@@ -27,14 +28,6 @@ function MakeTaskForm({ target, onClose }: { target: MakeTaskTarget; onClose: ()
   const [listId, setListId] = useState<number | null>(null);
   const create = useCreateTask();
   const chosen = listId ?? defaultTaskList(lists)?.id ?? null;
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -73,59 +66,54 @@ function MakeTaskForm({ target, onClose }: { target: MakeTaskTarget; onClose: ()
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center">
-      <div className="fixed inset-0 bg-black/50" onClick={onClose} data-testid="make-task-overlay" />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="make-task-title"
-        className="relative z-10 w-full max-w-md rounded-t-lg border border-border bg-card p-5 shadow-lg sm:rounded-lg"
-      >
-        <h2 id="make-task-title" className="text-base font-semibold">
-          {t("makeTask")}
-        </h2>
-        <form onSubmit={submit} className="mt-3 space-y-3">
-          <div className="space-y-1">
-            <Label htmlFor="make-task-name">{t("title")}</Label>
-            <Input id="make-task-name" autoFocus value={title} maxLength={1000} onChange={(e) => setTitle(e.target.value)} />
+    <Dialog
+      title={t("makeTask")}
+      onClose={onClose}
+      className="bg-card"
+      footer={
+        <>
+          <Button type="button" variant="outline" onClick={onClose}>
+            {tc("cancel")}
+          </Button>
+          <Button type="submit" form="make-task-form" disabled={!title.trim() || chosen === null || create.isPending}>
+            {create.isPending && <Loader2 className="size-4 animate-spin" />}
+            {t("makeTask")}
+          </Button>
+        </>
+      }
+    >
+      <form id="make-task-form" onSubmit={submit} className="space-y-3">
+        <div className="space-y-1">
+          <Label htmlFor="make-task-name">{t("title")}</Label>
+          <Input id="make-task-name" autoFocus value={title} maxLength={1000} onChange={(e) => setTitle(e.target.value)} />
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <div className="min-w-36 flex-1 space-y-1">
+            <Label htmlFor="make-task-due">{t("due")}</Label>
+            <DateTimeField id="make-task-due" dateOnly value={due} onChange={setDue} />
           </div>
-          <div className="flex flex-wrap gap-2">
-            <div className="min-w-36 flex-1 space-y-1">
-              <Label htmlFor="make-task-due">{t("due")}</Label>
-              <DateTimeField id="make-task-due" dateOnly value={due} onChange={setDue} />
-            </div>
-            <div className="min-w-36 flex-1 space-y-1">
-              <Label htmlFor="make-task-list">{t("list")}</Label>
-              <select
-                id="make-task-list"
-                className={fieldClass}
-                value={chosen === null ? "" : String(chosen)}
-                onChange={(e) => setListId(Number(e.target.value))}
-              >
-                {lists.map((l) => (
-                  <option key={l.id} value={String(l.id)}>
-                    {l.account ? `${l.name} · ${l.account}` : l.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+          <div className="min-w-36 flex-1 space-y-1">
+            <Label htmlFor="make-task-list">{t("list")}</Label>
+            <select
+              id="make-task-list"
+              className={fieldClass}
+              value={chosen === null ? "" : String(chosen)}
+              onChange={(e) => setListId(Number(e.target.value))}
+            >
+              {lists.map((l) => (
+                <option key={l.id} value={String(l.id)}>
+                  {l.account ? `${l.name} · ${l.account}` : l.name}
+                </option>
+              ))}
+            </select>
           </div>
-          <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Mail className="size-3.5" />
-            {t("linksBack")}
-          </p>
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={onClose}>
-              {tc("cancel")}
-            </Button>
-            <Button type="submit" disabled={!title.trim() || chosen === null || create.isPending}>
-              {create.isPending && <Loader2 className="size-4 animate-spin" />}
-              {t("makeTask")}
-            </Button>
-          </div>
-        </form>
-      </div>
-    </div>
+        </div>
+        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <Mail className="size-3.5" />
+          {t("linksBack")}
+        </p>
+      </form>
+    </Dialog>
   );
 }
 

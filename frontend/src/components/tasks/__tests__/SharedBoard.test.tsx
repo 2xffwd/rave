@@ -7,6 +7,7 @@ import { ApiRequestError } from "@/lib/apiErrors";
 import { applyBoardUpdate } from "@/hooks/useBoards";
 import type { Board, BoardMembers, TaskChange, TaskList, TaskListShared } from "@/types/task";
 import { TasksPanel } from "../TasksPanel";
+import { expectFocusTrapped, expectModalDialog, expectNoAxeViolations } from "@/test/dialog";
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), del: vi.fn() }));
 vi.mock("@/lib/api", () => ({ apiGet: api.get, apiPost: api.post, apiPut: api.put, apiPatch: api.patch, apiDelete: api.del }));
@@ -341,6 +342,9 @@ describe("shared boards", () => {
     });
     fireEvent.click(await screen.findByRole("button", { name: "New shared board" }));
     const dialog = await screen.findByTestId("new-board-dialog");
+    await waitFor(() => expectModalDialog(dialog, { name: "New shared board" }));
+    expectFocusTrapped(dialog);
+    await expectNoAxeViolations(dialog);
     expect(within(dialog).getByTestId("board-privacy").textContent).toBe("Shared with people on this Rave server.");
     fireEvent.change(within(dialog).getByRole("textbox", { name: "Board name" }), { target: { value: "Holiday" } });
     fireEvent.change(within(dialog).getByRole("textbox", { name: "Find people or type a Matrix ID" }), { target: { value: "bo" } });
@@ -378,6 +382,10 @@ describe("shared boards", () => {
     api.put.mockResolvedValue({ status: "ok" });
     fireEvent.click(await screen.findByTestId("board-people"));
     const dialog = await screen.findByTestId("board-sharing-dialog");
+    await within(dialog).findByRole("combobox", { name: "Role of Bo" });
+    expectModalDialog(dialog, { name: /Garden/ });
+    expectFocusTrapped(dialog);
+    await expectNoAxeViolations(dialog);
     fireEvent.change(await within(dialog).findByRole("combobox", { name: "Role of Bo" }), { target: { value: "viewer" } });
     await waitFor(() => expect(api.put).toHaveBeenCalledWith("/tasks/lists/9/members/%40bo%3Achat.example.com", { role: "viewer" }));
     fireEvent.click(within(dialog).getByRole("switch", { name: "Change notices in the chat" }));
@@ -414,6 +422,9 @@ describe("sharing a list", () => {
     api.post.mockResolvedValue({ list: { ...boardList(shared({ sharing: { sent: 0, total: 3 } })), id: 1 }, copied: false });
     fireEvent.click(await screen.findByTestId("share-list"));
     const dialog = await screen.findByTestId("share-list-dialog");
+    await waitFor(() => expectModalDialog(dialog, { name: /Tasks/ }));
+    expectFocusTrapped(dialog);
+    await expectNoAxeViolations(dialog);
     expect((within(dialog).getByRole("textbox", { name: "Board name" }) as HTMLInputElement).value).toBe("Tasks");
     expect(within(dialog).getByText(/The list becomes a shared board/)).toBeDefined();
     expect(within(dialog).getByText("Done tasks left out move to a list of your own, “Tasks (done)”.")).toBeDefined();

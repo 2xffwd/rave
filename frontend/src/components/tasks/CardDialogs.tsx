@@ -1,8 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Dialog } from "radix-ui";
-import { X } from "lucide-react";
+import { Dialog } from "@/components/ui/Dialog";
 import { useTranslations } from "@/lib/i18n";
 import type { Task, TaskList } from "@/types/task";
 import { SearchPicker } from "./Pickers";
@@ -10,30 +9,18 @@ import { SearchPicker } from "./Pickers";
 /** The ⋯ menu's dialogs of the open card: Move to another list… and Make subtask of… */
 
 function PickDialog({ title, description, onClose, children, testId }: { title: string; description: string; onClose: () => void; children: ReactNode; testId: string }) {
-  const tc = useTranslations("common");
   return (
-    <Dialog.Root open onOpenChange={(o) => !o && onClose()}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/40" />
-        <Dialog.Content
-          className="fixed inset-x-0 bottom-0 z-50 flex max-h-[85dvh] flex-col gap-3 rounded-t-xl border border-border bg-background p-4 shadow-2xl sm:inset-x-auto sm:bottom-auto sm:left-1/2 sm:top-1/2 sm:w-[calc(100%-2rem)] sm:max-w-md sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl"
-          data-testid={testId}
-          // The panel's own keys are not for what is typed here.
-          onKeyDown={(e) => e.stopPropagation()}
-        >
-          <div className="flex items-start gap-2">
-            <div className="min-w-0 flex-1">
-              <Dialog.Title className="text-base font-semibold">{title}</Dialog.Title>
-              <Dialog.Description className="mt-1 text-xs text-muted-foreground">{description}</Dialog.Description>
-            </div>
-            <Dialog.Close className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground" aria-label={tc("close")}>
-              <X className="size-4" />
-            </Dialog.Close>
-          </div>
-          {children}
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    <Dialog
+      title={title}
+      description={description}
+      onClose={onClose}
+      testId={testId}
+      bodyClassName="flex flex-col gap-3 pt-3"
+      // The panel's own keys are not for what is typed here.
+      onKeyDown={(e) => e.stopPropagation()}
+    >
+      {children}
+    </Dialog>
   );
 }
 
