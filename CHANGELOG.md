@@ -6,9 +6,17 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+### Added
+
+- **Create a filter from a search or a message** ([#88](https://github.com/henrikekblad/rave/issues/88)). The filter button in the search bar (also at the foot of the search tips) opens the filter editor with the search already turned into conditions: `from:`, `to:`, `cc:` and `subject:` as "contains" (with `-`, "does not contain"), `has:attachment` as the attachment check, and the free text as "Body contains", one per word or quoted phrase (a filter has no "subject or body"). What a filter cannot check (folders, dates, `is:`, `tag:`, `filename:`, `has:invite`) is listed as not used. A message's ⋯ menu has *Filter messages like this*, with its sender or anyone at the sender's domain. Tick *Also apply to the N messages that match now* to run the new rule over the mail that is already there, as a job with progress and Stop (and Undo for a move), like *Select all N matching*: the search's results while the conditions are still the search's, otherwise what the conditions match (within the search's folders and dates); forwarding is only for new mail. When your filters also run on the mail server (ManageSieve), a rule that can only run in Rave (body or regular-expression conditions, tags) says so in the editor. See [features](docs/features.md#filters-and-vacation).
+
 ### Changed
 
 - **Settings for the all-in-one image in a `.env` file** ([#86](https://github.com/henrikekblad/rave/issues/86)). Variables set in Dockhand's environment panel (and in other compose tools that write `.env`) never reached Rave, because the Synology compose file did not use them. It now passes every setting to Rave as `VAR: ${VAR:-default}`, so a `.env` next to `compose.yaml` sets them and wins over the file's defaults (a value typed into the file in place of its `${...}` still wins over `.env`), and the file works as before without one; Synology's Compose 2.20 has no optional `env_file`. The new [deploy/aio/.env.example](deploy/aio/.env.example) lists the optional settings, commented out with a line each: *Sign in with Google / Microsoft* and their redirect URIs, reverse proxy and passkeys, administrators, your own mail server, the chat, MCP and webhooks, Tika and Office previews, the `FETCH_*` limits; `docker run --env-file .env` takes it too. Variables Dockhand marks *secret* are not written to `.env`. To pass every variable in `.env`, also those the file does not list, add `env_file: .env` (the file must then exist). See [Synology](docs/synology.md#settings) and [the image](deploy/aio/README.md#with-a-compose-file).
+
+### Fixed
+
+- **Filters by sender domain or regular expression with ManageSieve.** With Rave's own filters handed to the mail server's Sieve (`SIEVE_HOST` without `SIEVE_SCRIPT`), a condition "domain is" / "domain contains" or "matches regex" was left out of the Sieve script while Rave skipped the rule as one the server runs: a rule with only such a condition ran nowhere, and one with more ran on the others alone. Domain conditions are now written as Sieve `address :domain` tests; regex conditions (and rules without conditions) keep the rule in Rave.
 
 ## [0.16.0] – 2026-12-13
 
