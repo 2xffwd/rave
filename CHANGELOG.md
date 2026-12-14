@@ -6,6 +6,12 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+### Fixed
+
+- **Signed mail from an older browser tab lost text after a line starting with `--`:** a `-- `
+  signature delimiter or an `-----Original Message-----` line cut off everything below it. The
+  whole text now goes out.
+
 ## [0.16.0] – 2026-12-13
 
 ### Added

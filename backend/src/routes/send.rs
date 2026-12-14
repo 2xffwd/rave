@@ -1018,6 +1018,20 @@ mod signed_part_tests {
         assert_eq!(parsed.body_text(0).unwrap().trim_end(), message.text_body.trim_end());
     }
 
+    #[test]
+    fn a_signature_of_an_older_client_keeps_the_text_after_a_line_starting_with_dashes() {
+        for text in [
+            "Hello Bob\n\n-----Original Message-----\nFrom: alice@example.com\n\nHi\n-- \nAlice",
+            "Grüße, Bob\n-- \nAlice\n--\nexample.com",
+        ] {
+            let message = SendableMessage { text_body: text.into(), ..with_recipients(sign(None).unwrap()) };
+            let out = build_rfc822_bytes(&message, "<id@example.com>").unwrap();
+            let parsed = mail_parser::MessageParser::default().parse(&out).unwrap();
+            let got = parsed.body_text(0).unwrap().replace("\r\n", "\n");
+            assert_eq!(got.trim_end(), text, "{}", String::from_utf8_lossy(&out));
+        }
+    }
+
     const PART: &str = "Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nHello=20\r\nworld";
 
     #[test]
