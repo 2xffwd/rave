@@ -91,7 +91,7 @@ The essentials:
 | `FETCH_MAX_MESSAGE_MB` | `50` | Larger messages are not fetched; they stay at the source and are listed as not delivered. |
 | `FETCH_MAX_ACCOUNTS` | `10` | Most other accounts per user. |
 | `FETCH_MAX_PARALLEL_DOWNLOADS` | `4` | Message bodies fetched at once, server-wide (each may take up to `FETCH_MAX_MESSAGE_MB` of memory). |
-| `FETCH_IMPORT_DAILY_MB` | `2048` | *Import the whole account* (Gmail): the most downloaded from one account in a rolling 24 hours, import and ongoing fetch together; the import pauses there. Gmail allows about 2500 MB a day and locks IMAP for up to a day beyond it. |
+| `FETCH_IMPORT_DAILY_MB` | `2048` | *Import the whole account* (Gmail, and any IMAP server folder by folder): the most downloaded from one account in a rolling 24 hours, import and ongoing fetch together; the import pauses there. Gmail allows about 2500 MB a day and locks IMAP for up to a day beyond it. |
 | `LMTP_HOST` | none | Deliver fetched mail over LMTP (Dovecot runs Sieve, quota, dedup); without it, IMAP APPEND. |
 | `LMTP_PORT` | `24` | LMTP port. |
 | `LMTP_RECIPIENT` | `{login}` | LMTP recipient template: `{login}` or `{local}` (before the @), e.g. `{local}@example.com`. |

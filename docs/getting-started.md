@@ -57,7 +57,8 @@ Google account has [2-Step Verification](https://myaccount.google.com/signinopti
 normal Google password does not work). *Sign in with
 Google* and Outlook.com (*Sign in with Microsoft*) need an OAuth app you register once for your
 server ([other accounts](other-accounts.md)). Under *Existing mail*, choose *The last
-N days* to bring recent mail in, or for Gmail *The whole account*.
+N days* to bring the inbox's recent mail in, or *The whole account* for every folder (Gmail and
+any other IMAP account; you choose the folders on the account's card).
 
 ## Rave alone, in front of your IMAP server
 
@@ -79,8 +80,8 @@ Podman: [Virtualmin](virtualmin.md).
 ## Moving in
 
 - **From Gmail:** see [Coming from Gmail](../deploy/stack/README.md#coming-from-gmails-check-mail-from-other-accounts)
-  in the stack guide: connected accounts with *Also fetch existing mail*, and imapsync for the old
-  archive. Keep Gmail's fetching on until Rave has caught up.
+  in the stack guide: connected accounts with *Existing mail*, and *The whole account* (or
+  imapsync) for the old archives. Keep Gmail's fetching on until Rave has caught up.
 - **From Roundcube:** point Rave at the same IMAP server, with `SIEVE_HOST` and
   `SIEVE_SCRIPT=active` so the filters Rave edits are the ones you have.
 

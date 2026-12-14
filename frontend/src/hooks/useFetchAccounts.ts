@@ -38,7 +38,7 @@ export interface FetchAccount {
   /** Left at the source, not delivered here (refused here, or too large), and the latest reason. */
   not_delivered: number;
   last_not_delivered: string | null;
-  /** "Import the whole account" (Gmail): its progress; null/absent when never asked for. */
+  /** "Import the whole account": its progress; null/absent when never asked for. */
   import?: ImportJob | null;
   /** Imported mail being (or last) removed at the source; absent when never. */
   source_cleanup?: SourceCleanupBatch | null;
@@ -65,10 +65,12 @@ export interface ImportJob {
   finished_at: number | null;
   total_estimate: number | null;
   bytes_estimate: number | null;
-  /** Tags could be stored here; else labels are only in the X-Gmail-Labels header. */
+  /** Tags could be stored here; else labels are only in the X-Gmail-Labels header (Gmail), or keywords are left out (folders). */
   tags_ok: boolean | null;
   wait_until: number | null;
-  wait_reason: "budget" | "lockout" | "backoff" | "login" | "sign_in" | "indexing" | null;
+  wait_reason: "budget" | "lockout" | "throttled" | "backoff" | "login" | "sign_in" | "indexing" | null;
+  /** null: Gmail's import (All Mail); "folders": the chosen folders of any IMAP server. */
+  kind?: "folders" | null;
   last_error: string | null;
   last_error_code: string | null;
   counts: ImportCounts;
@@ -79,9 +81,27 @@ export interface ImportJob {
   daily_bytes: number;
 }
 
+/** A folder of the account as the import plans it (backend fetch/import_plan.rs `PlanFolder`). */
+export interface ImportPlanFolder {
+  /** As the server lists it: sent back to say whether it is chosen. */
+  name: string;
+  /** Decoded, its levels joined by "/". */
+  display: string;
+  role: "inbox" | "sent" | "archive" | "drafts" | "junk" | "trash" | "other";
+  /** The folder here (raw name); null for Drafts (not imported). */
+  target: string | null;
+  target_display: string | null;
+  messages: number | null;
+  chosen: boolean;
+  /** The folder here is made by the import. */
+  new_here: boolean;
+}
+
 /** What importing the whole account would take (backend `Estimate`). */
 export interface ImportEstimate {
-  /** All Mail's (localised) name. */
+  /** "gmail": All Mail; "folders": any other IMAP server, folder by folder. */
+  kind?: "gmail" | "folders";
+  /** All Mail's (localised) name; empty for folders. */
   folder: string;
   messages: number;
   bytes: number;
@@ -92,6 +112,19 @@ export interface ImportEstimate {
   /** Free space in the mailbox here, when it has a quota. */
   local_free: number | null;
   disk_warning: boolean;
+  /** Folders: the account's folders, where each goes here and whether it is chosen. */
+  folders?: ImportPlanFolder[];
+  /** Folders: the average message size, to estimate other choices. */
+  average_bytes?: number;
+  /** Folders: where the source's own folders go here. */
+  prefix?: string | null;
+}
+
+/** What starting an import may say: the folders chosen (any IMAP server but Gmail). */
+export interface ImportStartArgs {
+  id: number;
+  folders?: { name: string; chosen: boolean }[];
+  prefix?: string;
 }
 
 export type FetchSecurity = "tls" | "starttls" | "plain";
@@ -428,7 +461,7 @@ export function useImportStatus(id: number, running: boolean) {
   });
 }
 
-/** Look at the account: messages, size and days (Gmail only). */
+/** Look at the account: messages, size and days (Gmail's All Mail, or every folder of another server). */
 export function useImportEstimate() {
   return useMutation({
     mutationFn: (id: number) => apiPost<ImportEstimate>(`/fetch-accounts/${id}/import/estimate`, {}),
@@ -439,13 +472,16 @@ function useImportAction(action: "start" | "stop") {
   const invalidate = useInvalidate();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: number) => apiPost<ImportJob | null>(`/fetch-accounts/${id}/import/${action}`, {}),
-    onSuccess: (job, id) => qc.setQueryData([IMPORT_KEY, id], job),
+    mutationFn: (arg: number | ImportStartArgs) => {
+      const { id, ...body } = typeof arg === "number" ? { id: arg } : arg;
+      return apiPost<ImportJob | null>(`/fetch-accounts/${id}/import/${action}`, body);
+    },
+    onSuccess: (job, arg) => qc.setQueryData([IMPORT_KEY, typeof arg === "number" ? arg : arg.id], job),
     onSettled: invalidate,
   });
 }
 
-/** Start the import, or resume it after Stop. */
+/** Start the import (with the folders chosen, for any IMAP server but Gmail), or resume it after Stop. */
 export function useImportStart() {
   return useImportAction("start");
 }
