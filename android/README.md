@@ -44,9 +44,10 @@ export RAVE_SIGNING_KEY_PASSWORD=...
 upload key once with `keytool -genkeypair -v -keystore rave-upload.jks -alias upload -keyalg RSA
 -keysize 4096 -validity 10000`, and turn on **Play App Signing** when creating the app in the Play
 Console (Google holds the app signing key; the upload key can be reset). The SHA-256 of the *app
-signing* certificate (Play Console → App integrity) is in `ANDROID_APPS` in
+signing* certificate (Play Console → App integrity) is `PLAY_APP` in
 `backend/src/mfa/passkey.rs`: Rave serves it in `/.well-known/assetlinks.json` and accepts the
-app's `android:apk-key-hash:` origin, for passkeys in the WebView.
+app's `android:apk-key-hash:` origin, for passkeys in the WebView. It is the only build every
+server trusts; any other build needs `PASSKEY_ANDROID_APPS` on the server (below).
 
 ### Side-by-side test build
 
@@ -62,10 +63,23 @@ adb install -r app/build/outputs/apk/preview/app-preview.apk
 
 It has its own data (sign in to Rave again). Not the same as the Play app: push works only if
 `google-services.json` has a client for `se.sensnology.rave.test` (else its Firebase step is
-skipped and notifications are reported unavailable); passkeys work because the package
-and the upload key are in `ANDROID_APPS` (a debug build, signed with your local debug key, gets
-no passkeys); the OAuth bounce scheme stays `se.sensnology.rave`, so Android asks which app
+skipped and notifications are reported unavailable); passkeys work only on a server that
+trusts the upload key (a debug build, signed with your local debug key, gets none unless that
+key is listed too); the OAuth bounce scheme stays `se.sensnology.rave`, so Android asks which app
 takes it (choose Rave test). Never upload it to Play.
+
+Passkeys in the test build: servers do not trust the upload key by default (whoever has the
+keystore could otherwise build an app that signs in with any Rave server's passkeys). On a
+development server, add the build to `PASSKEY_ANDROID_APPS` and restart Rave:
+
+```sh
+keytool -list -v -keystore rave-upload.jks -alias upload | grep SHA256   # the upload key's fingerprint
+PASSKEY_ANDROID_APPS=se.sensnology.rave.test:C0:A6:D6:19:D1:8D:75:6E:12:F0:BE:C7:DD:09:6A:E9:42:4B:BD:7F:F9:49:9A:A9:9B:0F:E4:CE:69:61:95:40
+```
+
+Check `https://<WEBAUTHN_RP_ID>/.well-known/assetlinks.json` lists both packages; Android caches
+the file, so clear the test build's data (or wait) after changing it. A build of your own works
+the same way with its package and signing certificate.
 
 Personal developer accounts created after November 2023 need a closed test with 12 testers for
 14 days before production.
