@@ -563,7 +563,9 @@ progress and summary on the card, nothing twice); what differs:
   top (the second, keyed with a secret of this server per user and account, finds a message here
   again after a crash between storing it and recording it).
 - **Read-only at the source**: folders are opened with EXAMINE and messages read with BODY.PEEK;
-  nothing is marked read, moved or deleted there.
+  nothing is marked read, moved or deleted there. Messages marked deleted there (by a mail program
+  that removes them later) are not imported; the summary counts them, and one undeleted there is
+  imported by a later run.
 - **Limits**: the same `FETCH_IMPORT_DAILY_MB` budget. When the server throttles (Outlook's and
   Yahoo's limits) or has too many connections open for the account (`[LIMIT]`, `[INUSE]`,
   "Too many connections", Dovecot's `mail_max_userip_connections`), the import waits 5 minutes,

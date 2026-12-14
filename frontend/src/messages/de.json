@@ -1749,6 +1749,7 @@
         "failedNote": "Der Import wurde abgebrochen: {error}",
         "summary": "Importiert {imported} · bereits hier {here} · Entwürfe übersprungen {drafts} · zu groß {tooLarge} · fehlgeschlagen {failed}",
         "deletedHere": "{count, plural, one {# Nachricht, die du hier gelöscht hast, wurde} other {# Nachrichten, die du hier gelöscht hast, wurden}} nicht erneut importiert.",
+        "deletedAtSource": "{count, plural, one {# im Konto als gelöscht markierte Nachricht wurde} other {# im Konto als gelöscht markierte Nachrichten wurden}} nicht importiert.",
         "failures": "Letzte Fehler:",
         "leftOut": "Nicht alles wurde importiert: {count, plural, one {# Ordner wurde} other {# Ordner wurden}} ausgelassen.",
         "leftOutHere": "{folder}: konnte hier nicht angelegt werden",

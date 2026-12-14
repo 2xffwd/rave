@@ -385,6 +385,9 @@ pub mod result {
     pub const PENDING: &str = "pending";
     pub const DRAFT: &str = "skipped: draft";
     pub const DELETED_HERE: &str = "skipped: deleted here";
+    /// Marked `\Deleted` at the source (to be purged there): not imported,
+    /// looked at again in a later run in case it was undeleted.
+    pub const DELETED_AT_SOURCE: &str = "skipped: deleted at the source";
 }
 
 /// The import rows of these keys for the account: key → (result, local folder).
@@ -407,7 +410,8 @@ pub fn settled_uids(conn: &Connection, account_id: i64, folder: &str, uid_validi
     let mut stmt = conn
         .prepare_cached(
             "SELECT 1 FROM fetch_ledger WHERE account_id = ?1 AND remote_folder = ?2 AND uid_validity = ?3 AND remote_uid = ?4
-                 AND result != 'pending' AND (gm_msgid IS NOT NULL OR message_key LIKE 'gmuid:%' OR message_key LIKE 'imp:%')",
+                 AND result NOT IN ('pending', 'skipped: deleted at the source')
+                 AND (gm_msgid IS NOT NULL OR message_key LIKE 'gmuid:%' OR message_key LIKE 'imp:%')",
         )
         .map_err(err("import ledger"))?;
     let mut out = HashSet::new();
@@ -448,6 +452,17 @@ pub fn record(conn: &Connection, e: &ImportEntry) -> Result<(), String> {
             e.account_id, e.remote_folder, e.remote_uid, e.uid_validity, e.key, e.size, e.at, e.result, e.gm_msgid, e.message_id,
             e.local_folder, e.local_uid
         ],
+    )
+    .map(|_| ())
+    .map_err(err("import ledger"))
+}
+
+/// Drop the row of a message skipped as deleted at the source that is no
+/// longer marked so (undeleted there): it is looked at anew.
+pub fn forget_deleted_at_source(conn: &Connection, account_id: i64, key: &str) -> Result<(), String> {
+    conn.execute(
+        "DELETE FROM fetch_ledger WHERE account_id = ?1 AND message_key = ?2 AND result = ?3",
+        params![account_id, key, result::DELETED_AT_SOURCE],
     )
     .map(|_| ())
     .map_err(err("import ledger"))
@@ -638,6 +653,8 @@ pub struct Counts {
     /// Deleted here on purpose before: not imported again.
     pub deleted_here: u32,
     pub drafts: u32,
+    /// Marked deleted at the source (folders import): not imported.
+    pub deleted_at_source: u32,
     pub too_large: u32,
     pub failed: u32,
     /// Size of the imported messages.
@@ -670,6 +687,7 @@ pub fn counts(conn: &Connection, account_id: i64) -> Result<Counts, String> {
             result::LOCAL => c.already_here += n,
             result::DRAFT => c.drafts += n,
             result::DELETED_HERE => c.deleted_here += n,
+            result::DELETED_AT_SOURCE => c.deleted_at_source += n,
             r if r.starts_with("skipped: too large") => c.too_large += n,
             _ => c.failed += n,
         }
@@ -795,7 +813,7 @@ mod tests {
         // A settled row is not overwritten.
         record(&conn, &entry(a, "1", Some("<one@x>"), "failed: x")).unwrap();
         let c = counts(&conn, a).unwrap();
-        assert_eq!(c, Counts { processed: 5, imported: 1, already_here: 1, deleted_here: 0, drafts: 1, too_large: 1, failed: 1, bytes: 100 });
+        assert_eq!(c, Counts { processed: 5, imported: 1, already_here: 1, deleted_here: 0, drafts: 1, deleted_at_source: 0, too_large: 1, failed: 1, bytes: 100 });
         assert_eq!(failures(&conn, a, 5).unwrap(), vec!["failed: refused here".to_string()]);
         assert_eq!(rows(&conn, a, &["gm:1".into()]).unwrap()["gm:1"].0, result::IMPORT);
 

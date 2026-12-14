@@ -1749,6 +1749,7 @@
         "failedNote": "The import stopped: {error}",
         "summary": "Imported {imported} · already here {here} · drafts skipped {drafts} · too large {tooLarge} · failed {failed}",
         "deletedHere": "{count, plural, one {# message you deleted here was} other {# messages you deleted here were}} not imported again.",
+        "deletedAtSource": "{count, plural, one {# message marked deleted in the account was} other {# messages marked deleted in the account were}} not imported.",
         "failures": "Latest failures:",
         "leftOut": "Not everything was imported: {count, plural, one {# folder was} other {# folders were}} left out.",
         "leftOutHere": "{folder}: could not be made here",

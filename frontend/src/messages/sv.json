@@ -1749,6 +1749,7 @@
         "failedNote": "Importen avbröts: {error}",
         "summary": "Importerade {imported} · fanns redan {here} · utkast hoppades över {drafts} · för stora {tooLarge} · misslyckades {failed}",
         "deletedHere": "{count, plural, one {# meddelande som du raderat här importerades} other {# meddelanden som du raderat här importerades}} inte igen.",
+        "deletedAtSource": "{count, plural, one {# meddelande markerat som raderat i kontot importerades} other {# meddelanden markerade som raderade i kontot importerades}} inte.",
         "failures": "Senaste felen:",
         "leftOut": "Allt importerades inte: {count, plural, one {# mapp} other {# mappar}} hoppades över.",
         "leftOutHere": "{folder}: kunde inte skapas här",

@@ -1749,6 +1749,7 @@
         "failedNote": "Importen stoppet: {error}",
         "summary": "Importert {imported} · allerede her {here} · utkast hoppet over {drafts} · for store {tooLarge} · mislyktes {failed}",
         "deletedHere": "{count, plural, one {# melding du har slettet her, ble} other {# meldinger du har slettet her, ble}} ikke importert på nytt.",
+        "deletedAtSource": "{count, plural, one {# melding merket som slettet i kontoen ble} other {# meldinger merket som slettet i kontoen ble}} ikke importert.",
         "failures": "Siste feil:",
         "leftOut": "Ikke alt ble importert: {count, plural, one {# mappe} other {# mapper}} ble hoppet over.",
         "leftOutHere": "{folder}: kunne ikke opprettes her",

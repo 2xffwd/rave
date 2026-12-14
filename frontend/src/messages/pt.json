@@ -1749,6 +1749,7 @@
         "failedNote": "A importação parou: {error}",
         "summary": "Importadas {imported} · já estavam aqui {here} · rascunhos ignorados {drafts} · grandes demais {tooLarge} · falharam {failed}",
         "deletedHere": "{count, plural, one {# mensagem que você excluiu aqui não foi importada} other {# mensagens que você excluiu aqui não foram importadas}} de novo.",
+        "deletedAtSource": "{count, plural, one {# mensagem marcada como eliminada na conta não foi importada} other {# mensagens marcadas como eliminadas na conta não foram importadas}}.",
         "failures": "Falhas mais recentes:",
         "leftOut": "Nem tudo foi importado: {count, plural, one {# pasta foi ignorada} other {# pastas foram ignoradas}}.",
         "leftOutHere": "{folder}: não foi possível criá-la aqui",

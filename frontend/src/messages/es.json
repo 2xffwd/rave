@@ -1749,6 +1749,7 @@
         "failedNote": "La importación se detuvo: {error}",
         "summary": "Importados {imported} · ya estaban aquí {here} · borradores omitidos {drafts} · demasiado grandes {tooLarge} · fallidos {failed}",
         "deletedHere": "{count, plural, one {# mensaje que eliminaste aquí no se volvió a importar.} other {# mensajes que eliminaste aquí no se volvieron a importar.}}",
+        "deletedAtSource": "{count, plural, one {# mensaje marcado como eliminado en la cuenta no se importó} other {# mensajes marcados como eliminados en la cuenta no se importaron}}.",
         "failures": "Últimos fallos:",
         "leftOut": "No se importó todo: {count, plural, one {se omitió # carpeta} other {se omitieron # carpetas}}.",
         "leftOutHere": "{folder}: no se pudo crear aquí",

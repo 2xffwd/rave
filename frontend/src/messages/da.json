@@ -1749,6 +1749,7 @@
         "failedNote": "Importen stoppede: {error}",
         "summary": "Importeret {imported} · allerede her {here} · kladder sprunget over {drafts} · for store {tooLarge} · mislykkedes {failed}",
         "deletedHere": "{count, plural, one {# besked, du har slettet her, blev} other {# beskeder, du har slettet her, blev}} ikke importeret igen.",
+        "deletedAtSource": "{count, plural, one {# besked markeret som slettet i kontoen blev} other {# beskeder markeret som slettet i kontoen blev}} ikke importeret.",
         "failures": "Seneste fejl:",
         "leftOut": "Ikke alt blev importeret: {count, plural, one {# mappe} other {# mapper}} blev sprunget over.",
         "leftOutHere": "{folder}: kunne ikke oprettes her",

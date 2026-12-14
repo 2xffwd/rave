@@ -1749,6 +1749,7 @@
         "failedNote": "Tuonti pysähtyi: {error}",
         "summary": "Tuotu {imported} · jo täällä {here} · luonnoksia ohitettu {drafts} · liian suuria {tooLarge} · epäonnistui {failed}",
         "deletedHere": "{count, plural, one {# täällä poistamaasi viestiä ei tuotu uudelleen.} other {# täällä poistamaasi viestiä ei tuotu uudelleen.}}",
+        "deletedAtSource": "{count, plural, one {# tilillä poistetuksi merkittyä viestiä ei tuotu} other {# tilillä poistetuksi merkittyä viestiä ei tuotu}}.",
         "failures": "Viimeisimmät virheet:",
         "leftOut": "Kaikkea ei tuotu: {count, plural, one {# kansio} other {# kansiota}} jäi pois.",
         "leftOutHere": "{folder}: ei voitu luoda tänne",

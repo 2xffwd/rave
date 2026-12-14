@@ -1749,6 +1749,7 @@
         "failedNote": "De import is gestopt: {error}",
         "summary": "Geïmporteerd {imported} · al hier {here} · concepten overgeslagen {drafts} · te groot {tooLarge} · mislukt {failed}",
         "deletedHere": "{count, plural, one {# bericht dat je hier had verwijderd, is} other {# berichten die je hier had verwijderd, zijn}} niet opnieuw geïmporteerd.",
+        "deletedAtSource": "{count, plural, one {# bericht dat in het account als verwijderd is gemarkeerd, is} other {# berichten die in het account als verwijderd zijn gemarkeerd, zijn}} niet geïmporteerd.",
         "failures": "Laatste fouten:",
         "leftOut": "Niet alles is geïmporteerd: {count, plural, one {# map is} other {# mappen zijn}} overgeslagen.",
         "leftOutHere": "{folder}: kon hier niet worden aangemaakt",

@@ -858,7 +858,13 @@ impl<'a> Run<'a> {
     async fn one(&mut self, mut m: Msg, found: &Found) -> Result<Option<Outcome>, FetchError> {
         let uid = m.meta.uid;
         let mid = super::gmail::message_id(&m.meta).map(str::to_string);
+        let deleted_at_source = m.meta.flags.iter().any(|f| f.eq_ignore_ascii_case("\\Deleted"));
         match found.rows.get(&m.key) {
+            // Skipped as deleted at the source, and undeleted there since: anew.
+            Some((r, _)) if r == result::DELETED_AT_SOURCE && !deleted_at_source => {
+                let (id, key) = (self.id, m.key.clone());
+                self.db(move |c| fi::forget_deleted_at_source(c, id, &key)).await?;
+            }
             Some((r, _)) if r != result::PENDING => return Ok(None),
             Some((_, folder)) => {
                 // Begun but not confirmed (a crash in between): did it arrive?
@@ -889,6 +895,11 @@ impl<'a> Run<'a> {
         }
         let base = self.entry(uid, m.key.clone(), Some(&m.meta));
         let settle = |result: &str| ImportEntry { result: result.to_string(), ..base.clone() };
+        // Marked deleted at the source (a client that purges later): not live mail.
+        if deleted_at_source {
+            self.record(settle(result::DELETED_AT_SOURCE), &m.fp).await?;
+            return Ok(None);
+        }
         if self.role == Role::Drafts || m.meta.flags.iter().any(|f| f.eq_ignore_ascii_case("\\Draft")) {
             self.record(settle(result::DRAFT), &m.fp).await?;
             return Ok(None);

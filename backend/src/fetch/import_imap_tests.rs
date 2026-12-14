@@ -707,3 +707,25 @@ async fn a_single_message_is_read_again_after_a_dropped_connection() {
     assert_eq!(e.run(&mut RunState::default()).await, Outcome::Done);
     assert_eq!(e.counts().await.failed, 1);
 }
+
+/// A message marked \Deleted at the source (a client that purges later) is
+/// not imported as live mail, and is counted; undeleted there, a later run
+/// imports it.
+#[tokio::test]
+async fn messages_marked_deleted_at_the_source_are_not_imported() {
+    let r = mailbox();
+    let uid = r.add("Work", Some("<purge@x.example>"), "Marked deleted", 3, &["\\Seen", "\\Deleted"]);
+    let e = env(r).await;
+    e.start().await;
+    assert_eq!(e.run(&mut RunState::default()).await, Outcome::Done);
+    assert_eq!(e.folder_of("Marked deleted"), None);
+    let c = e.counts().await;
+    assert_eq!((c.deleted_at_source, c.imported, c.failed), (1, 6, 0));
+
+    e.remote.state.lock().unwrap().folders.get_mut("Work").unwrap().messages.get_mut(&uid).unwrap().flags = vec!["\\Seen".into()];
+    e.resume().await;
+    assert_eq!(e.run(&mut RunState::default()).await, Outcome::Done);
+    assert_eq!(e.folder_of("Marked deleted").as_deref(), Some("Work"));
+    let c = e.counts().await;
+    assert_eq!((c.deleted_at_source, c.imported), (0, 7));
+}

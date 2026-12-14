@@ -1749,6 +1749,7 @@
         "failedNote": "L’importation s’est arrêtée : {error}",
         "summary": "Importés {imported} · déjà présents {here} · brouillons ignorés {drafts} · trop volumineux {tooLarge} · en échec {failed}",
         "deletedHere": "{count, plural, one {# message que vous avez supprimé ici n’a pas été réimporté.} other {# messages que vous avez supprimés ici n’ont pas été réimportés.}}",
+        "deletedAtSource": "{count, plural, one {# message marqué comme supprimé dans le compte n'a pas été importé} other {# messages marqués comme supprimés dans le compte n'ont pas été importés}}.",
         "failures": "Derniers échecs :",
         "leftOut": "Tout n'a pas été importé : {count, plural, one {# dossier a été ignoré} other {# dossiers ont été ignorés}}.",
         "leftOutHere": "{folder} : n'a pas pu être créé ici",

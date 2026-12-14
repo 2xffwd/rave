@@ -53,6 +53,8 @@ export interface ImportCounts {
   already_here: number;
   deleted_here: number;
   drafts: number;
+  /** Folders import: marked deleted at the source, not imported. */
+  deleted_at_source?: number;
   too_large: number;
   failed: number;
   bytes: number;
