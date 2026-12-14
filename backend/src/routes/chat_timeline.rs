@@ -10,7 +10,9 @@
 //! `messages` the fresh page with each message unchanged since then given
 //! as its event ID only (the web app puts its copy there).
 //!
-//! Requests for the same room and length share one render.
+//! Requests for the same room and length share one render. After a start
+//! (first sync done), the rooms the user opened last are rendered once
+//! ([`warm_up`]), so the common case is a fresh page within the budget.
 
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex};
@@ -27,6 +29,15 @@ use crate::realtime::events::MailEvent;
 
 /// How long a request waits for the fresh page when there is a cached one.
 pub const STALE_AFTER: Duration = Duration::from_millis(400);
+/// Messages the web app asks for when it opens a room (`TIMELINE_PAGE`).
+pub const OPEN_PAGE: usize = 50;
+/// Rooms rendered after a start, at most, opened within [`WARM_WITHIN_MS`].
+pub const WARM_ROOMS: usize = 5;
+const WARM_WITHIN_MS: u64 = 7 * 24 * 3600 * 1000;
+/// Wait after the first sync before warming: the rooms' first updates (a
+/// limited timeline that leaves a gap) are still coming in, and a room
+/// rendered before its update would need the homeserver again after it.
+const WARM_DELAY: Duration = Duration::from_secs(15);
 
 type Render = Shared<BoxFuture<'static, Result<Arc<Page>, String>>>;
 
@@ -200,6 +211,30 @@ where
     }
     matrix::timing::record("stale", Duration::ZERO);
     Ok(answer(&cached, true))
+}
+
+/// After a start: render the rooms opened last (one at a time), so they
+/// open fresh within the budget and their pages are current.
+pub async fn warm_up(user: &str, c: Arc<UserClient>) {
+    tokio::time::sleep(WARM_DELAY).await;
+    let since = matrix::now_ms().saturating_sub(WARM_WITHIN_MS);
+    let rooms = c.pages.recent(WARM_ROOMS, since).await;
+    let started = std::time::Instant::now();
+    let mut warmed = 0;
+    for id in &rooms {
+        let Ok(room) = super::chat::joined_room(&c.client, id) else {
+            // Left meanwhile.
+            c.pages.forget(id).await;
+            continue;
+        };
+        match flight(user, c.clone(), room, OPEN_PAGE).render.await {
+            Ok(_) => warmed += 1,
+            Err(error) => tracing::info!(%error, "Chat: could not warm a room"),
+        }
+    }
+    if !rooms.is_empty() {
+        tracing::info!(account = c.account.as_str(), rooms = warmed, ms = started.elapsed().as_millis() as u64, "Chat: recently opened rooms warmed");
+    }
 }
 
 #[cfg(test)]

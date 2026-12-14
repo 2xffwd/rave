@@ -1167,6 +1167,14 @@ impl MatrixManager {
                     }
                 }
                 drop(list);
+                // The rooms opened last load in the background now, so they
+                // open with what is new (#101).
+                if let Some(c) = match global() {
+                    Some(m) => m.get_account(&user, account).await,
+                    None => None,
+                } {
+                    crate::routes::chat_timeline::warm_up(&user, c).await;
+                }
             }));
         }
 
