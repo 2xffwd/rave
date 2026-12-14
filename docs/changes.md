@@ -215,6 +215,21 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   `-cc:` are `PostFilters` on `cc_addresses`. A condition field
   `subject_or_body` (Rave's own path only: either field matches, a negative comparison needs both)
   takes a search's free text.
+- **Filter suggestions** ([#89](https://github.com/henrikekblad/rave/issues/89),
+  `crate::filter_suggest`, migration V145): the user's own moves (`POST /api/messages/move`,
+  `/messages/move/bulk`) into a folder that is not a standard one (`tag_jobs::is_special_folder`)
+  and tags added (`POST /api/tags/{id}/messages`, `/messages/bulk`) to a message that did not have
+  it are counted per sender address, with its domain, and target (folder name or tag id) in
+  `filter_learning`: at most 50 times per row, none older than 90 days, once per sender per request.
+  Sessions an AI agent acts through (`AccountSession::is_agent`, account id `mcp:…`) are not
+  counted; filters, bulk jobs and sync do not go through these handlers. The answer carries
+  `filter_suggestion` (`key`, `by_domain`, `sender`, `kind`, `target`, `count`) when ≥ 3 times in
+  30 days and ≥ 80 % of the sender's (or, with ≥ 2 senders, the domain's) filings of that kind went
+  there, the domain is not webmail (`is_freemail`), no rule moves/tags there with a From condition
+  all those senders match (`covered`; the ManageSieve script's rules in `SIEVE_SCRIPT` mode), and
+  the key is not dismissed or paused (`filter_suggestion_muted`, 7 days after being shown).
+  `GET/PUT /api/filters/suggestions` (`enabled`; off clears the counts),
+  `POST /api/filters/suggestions/dismissed` and `/dismissed/remove` (`key`).
 
 *In the app*
 
