@@ -5295,7 +5295,8 @@
       "unpinHint": "Lad denne version forsvinde med alderen, som de andre",
       "restoreVersion": "Gør versionen fra {date} aktuel",
       "restoreHint": "Gør denne version aktuel igen (som en ny version: intet går tabt)",
-      "restored": "Versionen fra {date} er aktuel igen"
+      "restored": "Versionen fra {date} er aktuel igen",
+      "pick": "Vælg en fil eller mappe for at se detaljer."
     },
     "upload": {
       "progress": "{percent} % af {size}",
@@ -5438,6 +5439,7 @@
         "link": "et link",
         "failed": "mislykkedes"
       }
-    }
+    },
+    "showInFolder": "Vis i mappen"
   }
 }

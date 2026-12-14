@@ -5295,7 +5295,8 @@
       "unpinHint": "Diese Version wie die anderen mit der Zeit gehen lassen",
       "restoreVersion": "Version vom {date} zur aktuellen machen",
       "restoreHint": "Diese Version wieder zur aktuellen machen (als neue Version: nichts geht verloren)",
-      "restored": "Die Version vom {date} ist wieder aktuell"
+      "restored": "Die Version vom {date} ist wieder aktuell",
+      "pick": "Wähle eine Datei oder einen Ordner, um Details zu sehen."
     },
     "upload": {
       "progress": "{percent} % von {size}",
@@ -5438,6 +5439,7 @@
         "link": "ein Link",
         "failed": "fehlgeschlagen"
       }
-    }
+    },
+    "showInFolder": "Im Ordner zeigen"
   }
 }

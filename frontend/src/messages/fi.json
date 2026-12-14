@@ -5295,7 +5295,8 @@
       "unpinHint": "Anna tämän version vanhentua kuten muidenkin",
       "restoreVersion": "Tee versiosta ajalta {date} nykyinen",
       "restoreHint": "Tee tästä versiosta taas nykyinen (uutena versiona: mitään ei menetetä)",
-      "restored": "Versio ajalta {date} on taas nykyinen"
+      "restored": "Versio ajalta {date} on taas nykyinen",
+      "pick": "Valitse tiedosto tai kansio nähdäksesi sen tiedot."
     },
     "upload": {
       "progress": "{percent} % / {size}",
@@ -5438,6 +5439,7 @@
         "link": "linkki",
         "failed": "epäonnistui"
       }
-    }
+    },
+    "showInFolder": "Näytä kansiossa"
   }
 }

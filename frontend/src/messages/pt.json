@@ -5295,7 +5295,8 @@
       "unpinHint": "Deixar esta versão expirar com o tempo, como as outras",
       "restoreVersion": "Tornar atual a versão de {date}",
       "restoreHint": "Tornar esta versão atual de novo (como uma nova versão: nada se perde)",
-      "restored": "A versão de {date} é a atual de novo"
+      "restored": "A versão de {date} é a atual de novo",
+      "pick": "Selecione um arquivo ou uma pasta para ver os detalhes."
     },
     "upload": {
       "progress": "{percent} % de {size}",
@@ -5438,6 +5439,7 @@
         "link": "um link",
         "failed": "falhou"
       }
-    }
+    },
+    "showInFolder": "Mostrar na pasta"
   }
 }

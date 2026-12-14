@@ -5295,7 +5295,8 @@
       "unpinHint": "Låt den här versionen försvinna med åldern, som de andra",
       "restoreVersion": "Gör versionen från {date} aktuell",
       "restoreHint": "Gör den här versionen aktuell igen (som en ny version: inget går förlorat)",
-      "restored": "Versionen från {date} är aktuell igen"
+      "restored": "Versionen från {date} är aktuell igen",
+      "pick": "Markera en fil eller mapp för att se detaljer."
     },
     "upload": {
       "progress": "{percent} % av {size}",
@@ -5438,6 +5439,7 @@
         "link": "en länk",
         "failed": "misslyckades"
       }
-    }
+    },
+    "showInFolder": "Visa i mappen"
   }
 }

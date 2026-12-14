@@ -192,6 +192,61 @@ describe("the Files view", () => {
     expect(useUiStore.getState().filesPlace).toBe("search:-tag:work budget");
   });
 
+  it("goes from a search hit to its folder, the tree open down to it and the file selected, and back up a folder", async () => {
+    stubFilesServer({ items: ITEMS });
+    renderPanel();
+    await waitFor(() => expect(names()).toHaveLength(3));
+    const sidebar = screen.getByTestId("files-sidebar");
+    expect(within(sidebar).getByRole("button", { name: "Expand Projects" })).toBeTruthy();
+    const input = screen.getByRole("searchbox", { name: "Search files" });
+    fireEvent.change(input, { target: { value: "notes" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(names()).toEqual(["notes.txt"]));
+    // The hit's folder is a link to it.
+    fireEvent.click(within(screen.getByTestId("files-list")).getByRole("button", { name: "Projects" }));
+    expect(useUiStore.getState().filesPlace).toBe("1");
+    await waitFor(() => expect(names()).toEqual(["Specs", "notes.txt"]));
+    expect(screen.getAllByTestId("file-name")[1].closest("tr")!.getAttribute("aria-selected")).toBe("true");
+    expect(await within(sidebar).findByRole("button", { name: "Collapse Projects" })).toBeTruthy();
+
+    // Up a folder: the button and Backspace, the folder one came from selected.
+    fireEvent.click(screen.getByTestId("files-up"));
+    expect(useUiStore.getState().filesPlace).toBeNull();
+    await waitFor(() => expect(names()).toEqual(["Archive", "Projects", "budget.xlsx"]));
+    expect(screen.getAllByTestId("file-name")[1].closest("tr")!.getAttribute("aria-selected")).toBe("true");
+    expect(screen.queryByTestId("files-up")).toBeNull();
+    fireEvent.click(screen.getAllByTestId("file-name")[1]);
+    await waitFor(() => expect(names()).toEqual(["Specs", "notes.txt"]));
+    fireEvent.keyDown(screen.getByTestId("files-list"), { key: "Backspace" });
+    await waitFor(() => expect(names()).toEqual(["Archive", "Projects", "budget.xlsx"]));
+  });
+
+  it("a double click on a folder opens it without previewing what lands under the pointer", async () => {
+    stubFilesServer({ items: ITEMS });
+    renderPanel();
+    await waitFor(() => expect(names()).toHaveLength(3));
+    fireEvent.click(screen.getAllByTestId("file-name")[1]);
+    await waitFor(() => expect(names()).toEqual(["Specs", "notes.txt"]));
+    // The second click of the double click, now on notes.txt.
+    fireEvent.click(screen.getAllByTestId("file-name")[1]);
+    fireEvent.doubleClick(screen.getAllByTestId("file-name")[1].closest("tr")!);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    // A moment later a click previews as usual.
+    const now = Date.now();
+    vi.spyOn(Date, "now").mockReturnValue(now + 1000);
+    fireEvent.click(screen.getAllByTestId("file-name")[1]);
+    expect(await screen.findByRole("dialog")).toBeTruthy();
+    vi.restoreAllMocks();
+  });
+
+  it("Details with nothing selected at the top says what it is for", async () => {
+    stubFilesServer({ items: ITEMS });
+    renderPanel();
+    await waitFor(() => expect(names()).toHaveLength(3));
+    fireEvent.click(screen.getByRole("button", { name: "Details" }));
+    expect(within(screen.getByTestId("file-details-empty")).getByText("Select a file or folder to see its details.")).toBeTruthy();
+  });
+
   it("pages through a large folder and a long search, with a count", async () => {
     const many = Array.from({ length: 520 }, (_, i) => entry({ id: 1000 + i, name: `photo ${String(i).padStart(4, "0")}.jpg` }));
     const { fetchMock } = stubFilesServer({ items: many });

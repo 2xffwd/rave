@@ -5295,7 +5295,8 @@
       "unpinHint": "Deze versie net als de andere laten verlopen",
       "restoreVersion": "Versie van {date} de huidige maken",
       "restoreHint": "Deze versie weer de huidige maken (als nieuwe versie: er gaat niets verloren)",
-      "restored": "De versie van {date} is weer de huidige"
+      "restored": "De versie van {date} is weer de huidige",
+      "pick": "Selecteer een bestand of map om de details te zien."
     },
     "upload": {
       "progress": "{percent} % van {size}",
@@ -5438,6 +5439,7 @@
         "link": "een link",
         "failed": "mislukt"
       }
-    }
+    },
+    "showInFolder": "Toon in map"
   }
 }

@@ -5,6 +5,7 @@ import { DropdownMenu } from "radix-ui";
 import { toast } from "sonner";
 import {
   ArrowLeft,
+  ArrowUp,
   CheckSquare,
   ChevronDown,
   ChevronRight,
@@ -12,6 +13,7 @@ import {
   Eye,
   FilePen,
   FolderInput,
+  FolderOpen,
   FolderPlus,
   FolderUp,
   Info,
@@ -96,6 +98,9 @@ function useUploadConflictQuestion() {
  * paste) and the open item's details. On a phone the places are in the ☰
  * drawer, a tap shows the preview, and the actions are in a sheet.
  */
+/** After a folder opens, clicks that would preview a file are ignored this long. */
+const OPEN_GUARD_MS = 500;
+
 export function FilesPanel() {
   const t = useTranslations("files");
   const tc = useTranslations("common");
@@ -124,11 +129,14 @@ export function FilesPanel() {
   const folderInput = useRef<HTMLInputElement>(null);
   const dragDepth = useRef(0);
 
-  // A new place starts without a selection.
+  // A new place starts without a selection, except the file "Show in
+  // folder" went to.
+  const [reveal, setReveal] = useState<number | null>(null);
   const [selFor, setSelFor] = useState(rawPlace);
   if (selFor !== rawPlace) {
     setSelFor(rawPlace);
-    setSelected(new Set());
+    setSelected(reveal !== null ? new Set([reveal]) : new Set());
+    setReveal(null);
     setSelecting(false);
   }
 
@@ -151,11 +159,18 @@ export function FilesPanel() {
   const tag = useFileTag();
   const { editorOf, edit } = useEditFile();
 
+  // A double click on a folder opens it with the first click; the second
+  // lands on whatever row is now under the pointer. Not a preview then.
+  const folderOpenedAt = useRef(0);
   const open = (item: FileEntry) => {
     if (item.kind === "folder") {
-      if (item.trashed_at === null) goTo({ kind: "folder", id: item.id });
+      if (item.trashed_at === null) {
+        folderOpenedAt.current = Date.now();
+        goTo({ kind: "folder", id: item.id });
+      }
       return;
     }
+    if (Date.now() - folderOpenedAt.current < OPEN_GUARD_MS) return;
     setPreview({ files: items.filter((i) => i.kind === "file"), id: item.id });
   };
 
@@ -176,6 +191,12 @@ export function FilesPanel() {
         toast.success(t("restored", { count: n }));
       },
     });
+
+  /** A search result (or a recent file) in its folder, the tree open down to it. */
+  const showInFolder = (item: FileEntry) => {
+    setReveal(item.id);
+    goTo({ kind: "folder", id: item.parent_id });
+  };
 
   const showInfo = (item: FileEntry) => {
     if (isMobile) setDetailsId(item.id);
@@ -210,6 +231,9 @@ export function FilesPanel() {
       { key: "move", label: t("moveTo"), icon: <FolderInput className="size-4" />, onSelect: () => setPending({ kind: "move", ids: [item.id] }) },
       { key: "info", label: isMobile ? t("detailsAndTags") : t("details.title"), icon: <Info className="size-4" />, onSelect: () => showInfo(item) },
     );
+    if (place.kind !== "folder") {
+      a.push({ key: "show", label: t("showInFolder"), icon: <FolderOpen className="size-4" />, onSelect: () => showInFolder(item) });
+    }
     if (isMobile) {
       a.push({
         key: "select",
@@ -256,8 +280,23 @@ export function FilesPanel() {
     e.preventDefault();
     enqueue(collectFileList(e.clipboardData.files), uploadTarget);
   };
+  // Up a folder, with the folder one came from selected there.
+  const canGoUp = place.kind === "folder" && place.id !== null;
+  const goUp = () => {
+    if (place.kind !== "folder" || place.id === null) return;
+    setReveal(place.id);
+    goTo({ kind: "folder", id: path.length > 1 ? path[path.length - 2].id : null });
+  };
+
   const onKeyDown = (e: KeyboardEvent) => {
-    if (isTypingTarget(e.target as Element) || selected.size === 0 || pending) return;
+    if (isTypingTarget(e.target as Element) || pending) return;
+    // Backspace or Alt+↑: up a folder, as in file managers.
+    if (canGoUp && (e.key === "Backspace" || (e.altKey && e.key === "ArrowUp"))) {
+      e.preventDefault();
+      goUp();
+      return;
+    }
+    if (selected.size === 0) return;
     if (e.key === "Delete" && !inTrash && place.kind !== "mail") {
       e.preventDefault();
       toTrash([...selected]);
@@ -353,6 +392,7 @@ export function FilesPanel() {
         onOpen={open}
         actionsFor={actionsFor}
         showPath={place.kind !== "folder"}
+        onShowInFolder={place.kind !== "folder" && place.kind !== "trash" ? showInFolder : undefined}
         sort={place.kind === "folder" ? sort : undefined}
         order={order}
         onSort={
@@ -399,14 +439,14 @@ export function FilesPanel() {
       >
         <header className="flex min-h-14 items-center gap-1 border-b border-border px-2 py-2 sm:px-4">
           {isMobile && <TabDrawer title={t("title")}>{(close) => sidebar(close)}</TabDrawer>}
-          {isMobile && place.kind === "folder" && place.id !== null && (
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={t("up")}
-              onClick={() => goTo({ kind: "folder", id: path.length > 1 ? path[path.length - 2].id : null })}
-            >
+          {isMobile && canGoUp && (
+            <Button variant="ghost" size="icon" aria-label={t("up")} onClick={goUp}>
               <ArrowLeft className="size-5" />
+            </Button>
+          )}
+          {!isMobile && canGoUp && (
+            <Button variant="ghost" size="icon-sm" aria-label={t("up")} title={`${t("up")} (Backspace)`} onClick={goUp} data-testid="files-up">
+              <ArrowUp className="size-4" />
             </Button>
           )}
           {place.kind === "folder" && !isMobile ? (
@@ -571,6 +611,19 @@ export function FilesPanel() {
       {detailsFor !== null && (
         <aside className="w-80 shrink-0 border-l border-border" aria-label={t("details.title")}>
           <FileDetails key={detailsFor} id={detailsFor} onClose={() => setShowDetails(false)} className="h-full" />
+        </aside>
+      )}
+      {showDetails && !isMobile && detailsFor === null && place.kind !== "mail" && (
+        // Nothing selected and no folder open (the top of My files, Recent,
+        // Trash, a search): say what the panel is for instead of nothing.
+        <aside className="w-80 shrink-0 border-l border-border p-4" aria-label={t("details.title")} data-testid="file-details-empty">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold">{t("details.title")}</h2>
+            <Button variant="ghost" size="icon-sm" aria-label={tc("close")} onClick={() => setShowDetails(false)}>
+              <X className="size-4" />
+            </Button>
+          </div>
+          <p className="mt-3 text-sm text-muted-foreground">{t("details.pick")}</p>
         </aside>
       )}
       {isMobile && detailsId !== null && (

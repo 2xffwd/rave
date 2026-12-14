@@ -5295,7 +5295,8 @@
       "unpinHint": "Let this version go with age, like the others",
       "restoreVersion": "Make the version of {date} current",
       "restoreHint": "Make this version current again (as a new version: nothing is lost)",
-      "restored": "The version of {date} is current again"
+      "restored": "The version of {date} is current again",
+      "pick": "Select a file or folder to see its details."
     },
     "upload": {
       "progress": "{percent} % of {size}",
@@ -5438,6 +5439,7 @@
         "link": "a link",
         "failed": "failed"
       }
-    }
+    },
+    "showInFolder": "Show in folder"
   }
 }

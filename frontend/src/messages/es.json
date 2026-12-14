@@ -5295,7 +5295,8 @@
       "unpinHint": "Dejar que esta versión caduque con el tiempo, como las demás",
       "restoreVersion": "Hacer actual la versión del {date}",
       "restoreHint": "Volver a hacer actual esta versión (como versión nueva: no se pierde nada)",
-      "restored": "La versión del {date} vuelve a ser la actual"
+      "restored": "La versión del {date} vuelve a ser la actual",
+      "pick": "Selecciona un archivo o una carpeta para ver sus detalles."
     },
     "upload": {
       "progress": "{percent} % de {size}",
@@ -5438,6 +5439,7 @@
         "link": "un enlace",
         "failed": "falló"
       }
-    }
+    },
+    "showInFolder": "Mostrar en la carpeta"
   }
 }
