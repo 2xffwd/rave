@@ -9,7 +9,8 @@ import { entry, requests, stubFilesServer } from "@/test/filesServer";
 import { fakeViewport, resetViewport } from "@/test/viewport";
 import { FilesPanel } from "../FilesPanel";
 
-vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+const toasts = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }));
+vi.mock("sonner", () => ({ toast: toasts }));
 
 const ITEMS = [
   entry({ id: 1, name: "Projects", kind: "folder" }),
@@ -208,6 +209,21 @@ describe("the Files view", () => {
     expect(parent).toBe(1);
     expect(upload.items.map((i) => i.path)).toEqual(["Scans/a.pdf"]);
     enqueue.mockRestore();
+  });
+
+  it("in the public demo shows Upload locked, and a drop only says why", async () => {
+    const { fetchMock } = stubFilesServer({ items: ITEMS, capabilities: ["files", "demo"] });
+    renderPanel();
+    await waitFor(() => expect(names()).toHaveLength(3));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Upload" }).getAttribute("aria-disabled")).toBe("true"));
+    const file = { isFile: true, isDirectory: false, name: "a.pdf", file: (ok: (f: File) => void) => ok(new File(["x"], "a.pdf")) };
+    const dataTransfer = { types: ["Files"], items: [{ kind: "file", webkitGetAsEntry: () => file, getAsFile: () => null }], files: [], dropEffect: "" };
+    const list = screen.getByTestId("files-list");
+    fireEvent.dragOver(list, { dataTransfer });
+    fireEvent.drop(list, { dataTransfer });
+    await waitFor(() => expect(toasts.info).toHaveBeenCalledWith("Not available in the demo: uploads are turned off"));
+    expect(useUploadStore.getState().entries).toEqual([]);
+    expect(requests(fetchMock, "POST", "/files")).toEqual([]);
   });
 
   it("fits a phone: the places in the drawer and the actions in a sheet", async () => {

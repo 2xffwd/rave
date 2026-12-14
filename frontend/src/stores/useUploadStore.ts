@@ -1,4 +1,6 @@
 import { create } from "zustand";
+import { toast } from "sonner";
+import { translate } from "@/lib/i18n";
 import { ApiRequestError, errorMessage } from "@/lib/apiErrors";
 import { createFolderPaths, uploadOne, UploadAborted, type CollectedUpload, type UploadItem } from "@/lib/filesUpload";
 import type { UploadConflict } from "@/types/files";
@@ -58,6 +60,13 @@ const batches = new Map<number, Batch>();
 const controllers = new Map<number, AbortController>();
 let running = false;
 let ask: ConflictAsk = async () => "rename";
+
+let locked = false;
+
+/** The public demo refuses uploads: a drop or paste only says so (FilesPanel sets it). */
+export function setUploadsLocked(on: boolean): void {
+  locked = on;
+}
 
 /** The question for a taken name (FilesPanel sets it to the app's own dialog). */
 export function setConflictAsk(fn: ConflictAsk): void {
@@ -123,6 +132,10 @@ export const useUploadStore = create<UploadState>((set, get) => {
     collapsed: false,
     setCollapsed: (collapsed) => set({ collapsed }),
     enqueue: (upload, parent) => {
+      if (locked) {
+        toast.info(translate("demo")("lockedUploads"));
+        return;
+      }
       const batch = nextBatch++;
       batches.set(batch, { conflict: null, skipTaken: false });
       const added: UploadEntry[] = upload.items.map((item) => ({
@@ -165,5 +178,6 @@ export function resetUploads(): void {
   controllers.clear();
   batches.clear();
   running = false;
+  locked = false;
   useUploadStore.setState({ entries: [], collapsed: false });
 }

@@ -45,9 +45,10 @@ import {
 import { collectDataTransfer, collectFileList, dragHasFiles } from "@/lib/filesUpload";
 import { parsePlace, placeKey, type FilesPlace } from "@/lib/filesPlace";
 import { isTypingTarget } from "@/lib/shortcuts/engine";
-import { useTranslations } from "@/lib/i18n";
+import { translate, useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { setConflictAsk, useUploadStore } from "@/stores/useUploadStore";
+import { setConflictAsk, setUploadsLocked, useUploadStore } from "@/stores/useUploadStore";
+import { DemoLocked, LOCKED_CLASS, useDemo } from "@/components/shared/DemoLocked";
 import { useUiStore } from "@/stores/useUiStore";
 import type { FileEntry, FileSort, UploadConflict } from "@/types/files";
 import { FileDetails } from "./FileDetails";
@@ -103,6 +104,9 @@ export function FilesPanel() {
   const goTo = useCallback((p: FilesPlace) => setFilesPlace(placeKey(p)), [setFilesPlace]);
   const enqueue = useUploadStore((s) => s.enqueue);
   useUploadConflictQuestion();
+  // The public demo: its example files can be arranged, nothing new uploaded.
+  const demo = useDemo();
+  useEffect(() => setUploadsLocked(demo), [demo]);
 
   const [sort, setSort] = useState<FileSort>("name");
   const [order, setOrder] = useState<"asc" | "desc">("asc");
@@ -419,7 +423,17 @@ export function FilesPanel() {
               {!isMobile && <span className="hidden md:inline">{t("newFolder")}</span>}
             </Button>
           )}
-          {canUpload && !isMobile && (
+          {canUpload && !isMobile && demo && (
+            <DemoLocked reason="lockedUploads" note="popover">
+              {(locked) => (
+                <Button size="sm" className={LOCKED_CLASS} {...locked}>
+                  <Upload className="size-4" />
+                  {tc("upload")}
+                </Button>
+              )}
+            </DemoLocked>
+          )}
+          {canUpload && !isMobile && !demo && (
             <DropdownMenu.Root>
               <DropdownMenu.Trigger asChild>
                 <Button size="sm" data-testid="files-upload-button">
@@ -532,7 +546,7 @@ export function FilesPanel() {
             <p className="rounded-md bg-background px-3 py-2 text-sm font-medium shadow">{t("dropHere", { folder: path[path.length - 1]?.name ?? t("myFiles") })}</p>
           </div>
         )}
-        {isMobile && canUpload && <AddFab label={t("uploadFiles")} onClick={() => fileInput.current?.click()} covered={selected.size > 0} testId="files-fab" />}
+        {isMobile && canUpload && <AddFab label={t("uploadFiles")} onClick={() => (demo ? toast.info(translate("demo")("lockedUploads")) : fileInput.current?.click())} covered={selected.size > 0} testId="files-fab" />}
       </section>
       {detailsFor !== null && (
         <aside className="w-80 shrink-0 border-l border-border" aria-label={t("details.title")}>
