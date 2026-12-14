@@ -1018,7 +1018,9 @@
         "neverAsk": "Non chiedere mai",
         "dismissedToast": "Niente più suggerimenti di filtri per {key}.",
         "offToast": "I suggerimenti di filtri sono disattivati. Riattivali in Impostazioni → Filtri."
-      }
+      },
+      "earlierMoves": "La regola «{name}» sopra sposta già questi messaggi, quindi questa regola non li vedrebbe (o li archivierebbe due volte). Sposta questa regola sopra di essa in Impostazioni → Filtri.",
+      "earlierStops": "La regola «{name}» sopra ferma le regole successive per questi messaggi, quindi questa regola non verrebbe eseguita per loro. Sposta questa regola sopra di essa in Impostazioni → Filtri."
     },
     "groups": {
       "myAccount": "Il mio account",

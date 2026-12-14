@@ -1018,7 +1018,9 @@
         "neverAsk": "Nie fragen",
         "dismissedToast": "Keine Filtervorschläge mehr für {key}.",
         "offToast": "Filtervorschläge sind aus. Unter Einstellungen → Filter kannst du sie wieder einschalten."
-      }
+      },
+      "earlierMoves": "Die Regel „{name}“ darüber verschiebt diese Nachrichten schon, also sähe diese Regel sie nicht (oder würde sie zweimal einsortieren). Schiebe diese Regel unter Einstellungen → Filter über sie.",
+      "earlierStops": "Die Regel „{name}“ darüber stoppt weitere Regeln für diese Nachrichten, also liefe diese Regel für sie nicht. Schiebe diese Regel unter Einstellungen → Filter über sie."
     },
     "groups": {
       "myAccount": "Mein Konto",

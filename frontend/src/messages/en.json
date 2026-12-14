@@ -1018,7 +1018,9 @@
         "neverAsk": "Never ask",
         "dismissedToast": "No more filter suggestions for {key}.",
         "offToast": "Filter suggestions are off. Turn them on again in Settings → Filters."
-      }
+      },
+      "earlierMoves": "Rule “{name}” above already moves these messages, so this rule would not see them (or would file them twice). Move this rule above it under Settings → Filters.",
+      "earlierStops": "Rule “{name}” above stops further rules for these messages, so this rule would not run for them. Move this rule above it under Settings → Filters."
     },
     "groups": {
       "myAccount": "My account",

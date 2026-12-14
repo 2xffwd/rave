@@ -1018,7 +1018,9 @@
         "neverAsk": "Nooit vragen",
         "dismissedToast": "Geen filtersuggesties meer voor {key}.",
         "offToast": "Filtersuggesties staan uit. Zet ze weer aan via Instellingen → Filters."
-      }
+      },
+      "earlierMoves": "Regel “{name}” hierboven verplaatst deze berichten al, dus deze regel zou ze niet zien (of ze twee keer opbergen). Zet deze regel erboven via Instellingen → Filters.",
+      "earlierStops": "Regel “{name}” hierboven stopt verdere regels voor deze berichten, dus deze regel zou er niet voor draaien. Zet deze regel erboven via Instellingen → Filters."
     },
     "groups": {
       "myAccount": "Mijn account",

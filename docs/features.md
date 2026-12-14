@@ -475,7 +475,8 @@ Your chats next to your mail, in the same app. The full guide: [Chat](chat.md).
   equivalent and are listed as not used. *Filter messages like this* in a message's ⋯ menu starts
   with its sender, or anyone at the sender's domain. Such a rule goes before the other rules (in a
   server-side Sieve script after *Spam senders*), and stops further rules when it moves or deletes
-  (unless you untick it). *Also apply to the N messages that match now*
+  (unless you untick it). The editor warns when a rule above already moves the same messages or
+  stops further rules for them. *Also apply to the N messages that match now*
   runs the new rule over the mail already there as a job with progress, Stop and Undo for the move
   (forwarding only for new mail). A rule Sieve cannot hold (body, subject-or-body or regex conditions, tags) says
   in the editor that it runs only in Rave, while Rave is connected.

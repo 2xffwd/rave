@@ -3,7 +3,7 @@
  * operators as filter conditions, the ones a filter has no use for, and
  * where the rule will run.
  */
-import type { FilterAction, FilterCondition } from "@/types/filter";
+import type { FilterAction, FilterCondition, FilterRule } from "@/types/filter";
 import type { AnyMatchingSet } from "@/hooks/useBulkJobs";
 import { getFilterLabel, normalizeSearchQuery, parseSearchQuery, type ParsedFilter } from "@/lib/search-parser";
 
@@ -224,4 +224,61 @@ export function sourceFromSuggestion(s: {
     byDomain,
     actions: [{ action_type: s.kind === "tag" ? "tag" : "move", action_value: s.target }],
   };
+}
+
+/** The rule Rave keeps first in a server-side Sieve script ("Mark as junk" senders). */
+export const JUNK_SENDERS_RULE = "Spam senders";
+
+/**
+ * The rules that run before the one in the editor: those above it when it
+ * is edited; before a new rule from a search or a message (which goes
+ * first) only the junk senders' rule kept on top of a Sieve script; before
+ * a new rule from Settings (which goes last) all of them.
+ */
+export function rulesAbove(rules: FilterRule[], where: { editing?: string; first: boolean; sieveMode: boolean }): FilterRule[] {
+  if (where.editing !== undefined) {
+    const i = rules.findIndex((r) => r.id === where.editing);
+    return i < 0 ? [] : rules.slice(0, i);
+  }
+  if (where.first) return where.sieveMode && rules[0]?.name === JUNK_SENDERS_RULE ? [rules[0]] : [];
+  return rules;
+}
+
+/** Whether condition `c` holds for every message the condition `n` holds for. */
+function implies(n: FilterCondition, c: FilterCondition): boolean {
+  if (n.field !== c.field) return false;
+  const nv = n.value.trim().toLowerCase();
+  const cv = c.value.trim().toLowerCase();
+  if (n.op === c.op && nv === cv) return true;
+  // "from contains alice@example.com" lies within "from's domain is example.com".
+  if (c.op === "domain_equals" && (n.op === "contains" || n.op === "equals") && nv.includes("@")) {
+    return senderDomain(nv) === cv;
+  }
+  return false;
+}
+
+/**
+ * The first rule above that already takes every message the new conditions
+ * match: it moves or deletes them ("moves"), or stops further rules
+ * ("stops"). Only certain cases count (its conditions are among the new
+ * rule's, or it has none), so the warning is never wrong; rules kept as
+ * Sieve text and disabled ones are left out.
+ */
+export function earlierRuleTakes(
+  above: FilterRule[],
+  conditions: FilterCondition[],
+  matchMode: "all" | "any",
+): { rule: FilterRule; kind: "moves" | "stops" } | null {
+  if (!conditionsComplete(conditions)) return null;
+  const covered = (c: FilterCondition) => matchMode === "all" && conditions.some((n) => implies(n, c));
+  for (const rule of above) {
+    if (!rule.enabled || rule.raw !== undefined) continue;
+    const moves = rule.actions.some((a) => a.action_type === "move" || a.action_type === "delete");
+    if (!moves && !rule.stop_processing) continue;
+    const takes =
+      rule.conditions.length === 0 ||
+      (rule.match_mode === "any" ? rule.conditions.some(covered) : rule.conditions.every(covered));
+    if (takes) return { rule, kind: moves ? "moves" : "stops" };
+  }
+  return null;
 }

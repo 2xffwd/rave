@@ -1018,7 +1018,9 @@
         "neverAsk": "Älä kysy koskaan",
         "dismissedToast": "Ei enää suodatinehdotuksia: {key}.",
         "offToast": "Suodatinehdotukset ovat pois päältä. Voit kytkeä ne takaisin kohdassa Asetukset → Suodattimet."
-      }
+      },
+      "earlierMoves": "Yllä oleva sääntö ”{name}” siirtää jo nämä viestit, joten tämä sääntö ei näkisi niitä (tai lajittelisi ne kahdesti). Siirrä tämä sääntö sen yläpuolelle kohdassa Asetukset → Suodattimet.",
+      "earlierStops": "Yllä oleva sääntö ”{name}” pysäyttää muut säännöt näille viesteille, joten tämä sääntö ei toimisi niille. Siirrä tämä sääntö sen yläpuolelle kohdassa Asetukset → Suodattimet."
     },
     "groups": {
       "myAccount": "Oma tili",

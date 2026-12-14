@@ -204,6 +204,18 @@ describe("FilterRuleDialog in Settings", () => {
     const sieveField = screen.getByLabelText("Field") as HTMLSelectElement;
     expect([...sieveField.options].map((o) => o.value)).not.toContain("subject_or_body");
   });
+
+  it("warns when a rule above already moves the same messages", () => {
+    const home = {
+      id: "r1", name: "Home", enabled: true, priority: 0, match_mode: "all" as const, stop_processing: true,
+      conditions: [{ field: "from" as const, op: "domain_equals" as const, value: "example.com" }],
+      actions: [{ action_type: "move" as const, action_value: "INBOX" }], created_at: "", updated_at: "",
+    };
+    render(<FilterRuleDialog mode={{ type: "create" }} folders={FOLDERS} tags={TAGS} sieveMode={false} rules={[home]} onClose={vi.fn()} />);
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Value"), { target: { value: "shop@example.com" } });
+    expect(screen.getByRole("alert").textContent).toMatch(/Rule “Home” above already moves these messages/);
+  });
 });
 
 describe("FilterRuleDialog from a filter suggestion (#89)", () => {

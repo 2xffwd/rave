@@ -29,6 +29,7 @@ export function CreateFilterDialog({ source, onClose }: { source: FilterSource; 
       tags={tags}
       sieveMode={sieveMode}
       sievePush={!!data?.sieve_push}
+      rules={data?.rules ?? []}
       onClose={onClose}
     />,
     document.body,
