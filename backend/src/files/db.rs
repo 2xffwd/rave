@@ -623,9 +623,11 @@ pub fn rename_move(conn: &Connection, id: i64, name: Option<&str>, parent: Optio
         {
             return Err(FilesError::Exists(other.name));
         }
+        // The type goes by the name (the preview and the download use it).
+        let mime = if f.is_folder() || name == f.name { f.mime.clone() } else { super::kinds::mime_for(&name, Some(&f.mime)) };
         c.execute(
-            "UPDATE files SET parent_id = ?2, name = ?3, name_key = ?4, modified_at = ?5 WHERE id = ?1",
-            params![id, target, name, names::name_key(&name), now],
+            "UPDATE files SET parent_id = ?2, name = ?3, name_key = ?4, modified_at = ?5, mime = ?6 WHERE id = ?1",
+            params![id, target, name, names::name_key(&name), now, mime],
         )?;
         get(c, id)
     })
@@ -838,6 +840,19 @@ mod tests {
         assert_ne!(f3.current_version_id, Some(v));
         assert_eq!(version(&conn, f.id, f3.current_version_id.unwrap()).unwrap().sha256, "cd".repeat(32));
         assert_eq!(refcount(&conn, "cd"), Some(2));
+    }
+
+    #[test]
+    fn a_rename_takes_the_new_names_type() {
+        let conn = open_test_db();
+        let mut c = content("ab", 1);
+        c.mime = "application/octet-stream".into();
+        let (f, _) = add_file(&conn, None, "report.bin", &c, OnExisting::Rename, None, 1).unwrap();
+        assert_eq!(rename_move(&conn, f.id, Some("report.pdf"), None, 2).unwrap().mime, "application/pdf");
+        // A name that says nothing keeps the type it had.
+        assert_eq!(rename_move(&conn, f.id, Some("report"), None, 3).unwrap().mime, "application/pdf");
+        let dir = create_folder(&conn, None, "d", 1).unwrap();
+        assert_eq!(rename_move(&conn, dir.id, Some("d.pdf"), None, 2).unwrap().mime, dir.mime);
     }
 
     #[test]
