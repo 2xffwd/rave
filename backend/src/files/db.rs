@@ -669,15 +669,23 @@ pub fn restore(conn: &Connection, id: i64, now: i64) -> R<FileRow> {
     })
 }
 
-/// Delete items for good with everything inside them, their versions and
-/// tags. Returns the blobs no version uses any more.
+/// An item and what went to the trash with it (or what is live in it, for
+/// a live one): not what was trashed on its own from inside it before.
+const GROUP: &str = "WITH RECURSIVE sub(id) AS (SELECT ?1 UNION ALL SELECT f.id FROM files f JOIN sub ON f.parent_id = sub.id
+     WHERE f.trashed_by IS (SELECT trashed_by FROM files WHERE id = ?1))";
+
+/// Delete items for good with everything that went to the trash with them,
+/// their versions and tags. What was trashed on its own from inside one
+/// before keeps its own entry in the trash, moved to the top. Returns the
+/// blobs no version uses any more.
 pub fn purge(conn: &Connection, ids: &[i64]) -> R<Vec<String>> {
     tx(conn, |c| {
         let mut shas = Vec::new();
         for id in ids {
-            let mut stmt = c.prepare(&format!("{SUBTREE} SELECT v.sha256 FROM file_versions v WHERE v.file_id IN sub"))?;
+            c.execute(&format!("{GROUP} UPDATE files SET parent_id = NULL WHERE parent_id IN sub AND id NOT IN sub"), [id])?;
+            let mut stmt = c.prepare(&format!("{GROUP} SELECT v.sha256 FROM file_versions v WHERE v.file_id IN sub"))?;
             shas.extend(stmt.query_map([id], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()?);
-            c.execute(&format!("{SUBTREE} DELETE FROM files WHERE id IN sub"), [id])?;
+            c.execute(&format!("{GROUP} DELETE FROM files WHERE id IN sub"), [id])?;
         }
         release(c, &shas)
     })
@@ -874,6 +882,23 @@ mod tests {
         assert!(matches!(empty_trash(&conn, Some(&[inner.id])), Err(FilesError::NotInTrash)));
         empty_trash(&conn, Some(&[back.id])).unwrap();
         assert!(matches!(get(&conn, inner.id), Err(FilesError::NotFound)));
+    }
+
+    #[test]
+    fn purging_a_folder_leaves_what_was_trashed_from_it_before() {
+        let conn = open_test_db();
+        let dir = create_folder(&conn, None, "F", 1).unwrap();
+        let (a, _) = add_file(&conn, Some(dir.id), "a.txt", &content("aa", 1), OnExisting::Rename, None, 1).unwrap();
+        let (b, _) = add_file(&conn, Some(dir.id), "b.txt", &content("bb", 1), OnExisting::Rename, None, 1).unwrap();
+        trash(&conn, a.id, 2).unwrap();
+        trash(&conn, dir.id, 3).unwrap();
+        let gone = empty_trash(&conn, Some(&[dir.id])).unwrap();
+        assert_eq!(gone, ["bb".repeat(32)]);
+        assert!(matches!(get(&conn, b.id), Err(FilesError::NotFound)));
+        let left = get(&conn, a.id).unwrap();
+        assert_eq!((left.parent_id, left.trashed_by), (None, Some(a.id)));
+        assert_eq!(list_trash(&conn).unwrap().iter().map(|f| f.id).collect::<Vec<_>>(), [a.id]);
+        assert_eq!(restore(&conn, a.id, 4).unwrap().parent_id, None);
     }
 
     #[test]

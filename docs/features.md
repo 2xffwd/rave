@@ -407,7 +407,8 @@ at the bottom on phones (Settings → Mobile). Its sidebar has *My files* (a tre
   device saved in between) is kept as a *conflict* version beside it and never overwrites it;
   conflict versions are never pruned.
 - **Trash**: deleted files and folders (with what is in them) stay 30 days and can be restored
-  where they were, or emptied at once.
+  where they were, or emptied at once. Deleting a folder for good leaves what was deleted from
+  it before: that keeps its own entry in the trash.
 - **Tags**: the same tags as mail, one list for both. *Save to Files* from a mail attachment
   (the folder button beside each attachment of a message, in its preview, and in *Mail
   attachments*) copies the message's tags and keeps a link back to the message; the default
