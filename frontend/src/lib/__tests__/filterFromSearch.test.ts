@@ -3,6 +3,7 @@ import {
   applySetFor,
   earlierRuleTakes,
   rulesAbove,
+  ruleSummaryName,
   searchToFilter,
   senderAddress,
   senderConditions,
@@ -178,5 +179,28 @@ describe("a rule above that takes the same mail", () => {
     expect(rulesAbove(rules, { first: true, sieveMode: false })).toEqual([]);
     expect(rulesAbove(rules, { first: false, sieveMode: true })).toHaveLength(3);
     expect(rulesAbove(rules, { editing: "B", first: false, sieveMode: false }).map((r) => r.name)).toEqual(["Spam senders", "A"]);
+  });
+});
+
+describe("ruleSummaryName", () => {
+  it("says what the rule takes and does", () => {
+    expect(ruleSummaryName([{ field: "from", op: "contains", value: "nyhetsbrev" }], [{ action_type: "move", action_value: "Nyhetsbrev" }])).toBe(
+      "From nyhetsbrev → Nyhetsbrev",
+    );
+    expect(
+      ruleSummaryName([{ field: "from", op: "domain_equals", value: "example.com" }], [{ action_type: "tag", action_value: "t1" }], new Map([["t1", "Kvitto"]])),
+    ).toBe("From @example.com → tag Kvitto");
+    expect(
+      ruleSummaryName(
+        [
+          { field: "subject", op: "not_contains", value: "digest" },
+          { field: "has_attachment", op: "contains", value: "" },
+          { field: "size", op: "greater_than", value: "100" },
+        ],
+        [{ action_type: "mark_read", action_value: null }, { action_type: "move", action_value: "&AMQ-rkiv" }],
+      ),
+    ).toBe("not Subject “digest”, With attachment → mark read, Ärkiv");
+    expect(ruleSummaryName([{ field: "from", op: "contains", value: "" }], [])).toBe("");
+    expect(ruleSummaryName([{ field: "subject_or_body", op: "contains", value: "x".repeat(100) }], []).length).toBe(80);
   });
 });

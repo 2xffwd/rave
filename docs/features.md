@@ -473,7 +473,8 @@ Your chats next to your mail, in the same app. The full guide: [Chat](chat.md).
   "does not contain"), `has:attachment` the attachment check, and free text "subject or body
   contains" per word (a condition Rave's own filters check, on the subject and the preview); folders, dates, read state, tags, attachment names and invitations have no filter
   equivalent and are listed as not used. *Filter messages like this* in a message's ⋯ menu starts
-  with its sender, or anyone at the sender's domain. Such a rule goes before the other rules (in a
+  with its sender, or anyone at the sender's domain. Such a rule is named after what it does
+  (*From @example.com → tag Receipts*) until you type a name, goes before the other rules (in a
   server-side Sieve script after *Spam senders*), and stops further rules when it moves or deletes
   (unless you untick it). The editor warns when a rule above already moves the same messages or
   stops further rules for them. *Also apply to the N messages that match now*

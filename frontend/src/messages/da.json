@@ -1020,7 +1020,22 @@
         "offToast": "Filterforslag er slået fra. Slå dem til igen under Indstillinger → Filtre."
       },
       "earlierMoves": "Reglen “{name}” ovenfor flytter allerede disse beskeder, så denne regel ville ikke se dem (eller ville sortere dem to gange). Flyt denne regel op over den under Indstillinger → Filtre.",
-      "earlierStops": "Reglen “{name}” ovenfor stopper flere regler for disse beskeder, så denne regel ville ikke køre for dem. Flyt denne regel op over den under Indstillinger → Filtre."
+      "earlierStops": "Reglen “{name}” ovenfor stopper flere regler for disse beskeder, så denne regel ville ikke køre for dem. Flyt denne regel op over den under Indstillinger → Filtre.",
+      "autoName": {
+        "from": "Fra {value}",
+        "fromDomain": "Fra @{value}",
+        "to": "Til {value}",
+        "cc": "Cc {value}",
+        "subject": "Emne “{value}”",
+        "text": "“{value}”",
+        "attachment": "Med vedhæftning",
+        "not": "ikke {condition}",
+        "tag": "mærke {name}",
+        "markRead": "marker som læst",
+        "star": "stjernemarker",
+        "delete": "slet",
+        "forward": "videresend til {address}"
+      }
     },
     "groups": {
       "myAccount": "Min konto",

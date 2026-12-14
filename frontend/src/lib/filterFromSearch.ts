@@ -6,6 +6,8 @@
 import type { FilterAction, FilterCondition, FilterRule } from "@/types/filter";
 import type { AnyMatchingSet } from "@/hooks/useBulkJobs";
 import { getFilterLabel, normalizeSearchQuery, parseSearchQuery, type ParsedFilter } from "@/lib/search-parser";
+import { decodeImapUtf7 } from "@/lib/imapUtf7";
+import { translate } from "@/lib/i18n";
 
 /**
  * A new rule made from a search or a message ("Create filter", #88): the
@@ -281,4 +283,47 @@ export function earlierRuleTakes(
     if (takes) return { rule, kind: moves ? "moves" : "stops" };
   }
   return null;
+}
+
+/** Longest name made up for a rule. */
+const MAX_AUTO_NAME = 80;
+
+/**
+ * A readable name for a rule from its conditions and actions, in the
+ * language shown: "From news@example.com → News", "From @example.com → tag
+ * Receipts". Conditions it has no words for are left out; "" when none is left.
+ */
+export function ruleSummaryName(
+  conditions: FilterCondition[],
+  actions: FilterAction[],
+  tagNames: ReadonlyMap<string, string> = new Map(),
+): string {
+  const t = translate("settings.filters.autoName");
+  const parts = conditions.flatMap((c) => {
+    const value = c.value.trim();
+    let part: string | null = null;
+    if (c.field === "has_attachment") part = t("attachment");
+    else if (!value) part = null;
+    else if (c.field === "from" && (c.op === "domain_equals" || c.op === "domain_contains")) part = t("fromDomain", { value });
+    else if (c.field === "from" || c.field === "to" || c.field === "cc") part = t(c.field, { value });
+    else if (c.field === "subject") part = t("subject", { value });
+    else if (c.field === "body" || c.field === "subject_or_body") part = t("text", { value });
+    if (part && (c.op === "not_contains" || c.op === "not_equals")) part = t("not", { condition: part });
+    return part ? [part] : [];
+  });
+  const did = actions.flatMap((a) => {
+    const value = a.action_value?.trim() ?? "";
+    switch (a.action_type) {
+      case "move": return value ? [decodeImapUtf7(value)] : [];
+      case "tag": return value ? [t("tag", { name: tagNames.get(value) ?? value })] : [];
+      case "mark_read": return [t("markRead")];
+      case "mark_starred": return [t("star")];
+      case "delete": return [t("delete")];
+      case "forward": return value ? [t("forward", { address: value })] : [];
+      default: return [];
+    }
+  });
+  if (parts.length === 0) return "";
+  const name = did.length > 0 ? `${parts.join(", ")} → ${did.join(", ")}` : parts.join(", ");
+  return name.length > MAX_AUTO_NAME ? `${name.slice(0, MAX_AUTO_NAME - 1)}…` : name;
 }

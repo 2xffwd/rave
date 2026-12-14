@@ -53,7 +53,8 @@ describe("FilterRuleDialog from a search", () => {
   it("starts with the search's conditions and lists what it does not use", () => {
     const { dialog } = open({ type: "create", source: sourceFromSearch("from:shop@example.com invoice in:Archive is:unread") });
     expect(values(dialog)).toEqual(["shop@example.com", "invoice"]);
-    expect((within(dialog).getByLabelText("Name") as HTMLInputElement).value).toBe("from:shop@example.com invoice in:Archive is:unread");
+    // Named after what it does (no folder chosen yet).
+    expect((within(dialog).getByLabelText("Name") as HTMLInputElement).value).toBe("From shop@example.com, “invoice”");
     const unused = within(dialog).getByTestId("filter-unused");
     expect(within(unused).getByText("folder: Archive")).toBeTruthy();
     expect(within(unused).getByText("unread")).toBeTruthy();
@@ -95,7 +96,7 @@ describe("FilterRuleDialog from a search", () => {
 
     expect(createMutate).toHaveBeenCalledTimes(1);
     expect(createMutate.mock.calls[0][0]).toMatchObject({
-      name: "from:shop@example.com",
+      name: "From shop@example.com → Receipts",
       conditions: [{ field: "from", op: "contains", value: "shop@example.com" }],
       actions: [{ action_type: "move", action_value: "Receipts" }],
       first: true,
@@ -106,7 +107,7 @@ describe("FilterRuleDialog from a search", () => {
       set: { query: "from:shop@example.com" },
       action: "filter",
       actions: [{ action_type: "move", action_value: "Receipts" }],
-      filterName: "from:shop@example.com",
+      filterName: "From shop@example.com → Receipts",
       expected: 12,
     });
     // Closed once the job has started (or failed to).
@@ -215,6 +216,21 @@ describe("FilterRuleDialog in Settings", () => {
     expect(screen.queryByRole("alert")).toBeNull();
     fireEvent.change(screen.getByLabelText("Value"), { target: { value: "shop@example.com" } });
     expect(screen.getByRole("alert").textContent).toMatch(/Rule “Home” above already moves these messages/);
+  });
+
+  it("names a rule from a message after what it does, until a name is typed", () => {
+    open({ type: "create", source: sourceFromSender("news@example.com") });
+    const dialog = screen.getByRole("dialog", { name: "Create filter" });
+    const name = () => (within(dialog).getByLabelText("Name") as HTMLInputElement).value;
+    expect(name()).toBe("From news@example.com");
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Anyone at example.com" }));
+    const action = within(dialog).getByDisplayValue("Move to folder");
+    fireEvent.change(action, { target: { value: "tag" } });
+    fireEvent.change(within(dialog).getByDisplayValue("Select tag..."), { target: { value: "tag-1" } });
+    expect(name()).toBe("From @example.com → tag Bills");
+    fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "My rule" } });
+    fireEvent.change(action, { target: { value: "mark_read" } });
+    expect(name()).toBe("My rule");
   });
 });
 

@@ -13,6 +13,7 @@ import { errorMessage } from "@/lib/apiErrors";
 import { formatNumber } from "@/lib/i18n/format";
 import {
   applySetFor,
+  ruleSummaryName,
   earlierRuleTakes,
   rulesAbove,
   senderConditions,
@@ -352,7 +353,9 @@ export function FilterRuleDialog({
   const initial = mode.type === "edit" ? mode.rule : null;
   const source = mode.type === "create" ? mode.source : undefined;
 
-  const [name, setName] = useState(initial?.name ?? source?.name ?? "");
+  // A typed name (or the edited rule's) stays; a rule from a search or a
+  // message is otherwise named after what it does, as that changes.
+  const [typedName, setTypedName] = useState<string | null>(initial ? initial.name : null);
   const [enabled, setEnabled] = useState(initial?.enabled ?? true);
   const [matchMode, setMatchMode] = useState<"all" | "any">(initial?.match_mode ?? "all");
   const [stopChoice, setStopChoice] = useState<boolean | null>(initial ? initial.stop_processing : null);
@@ -378,6 +381,8 @@ export function FilterRuleDialog({
   // a search or a message that files the mail away (a second rule must not
   // file it again), off otherwise.
   const stopProcessing = stopChoice ?? (!!source && actions.some((a) => a.action_type === "move" || a.action_type === "delete"));
+  const autoName = source ? ruleSummaryName(conditions, actions, new Map(tags.map((tag) => [tag.id, tag.name]))) || source.name : "";
+  const name = typedName ?? autoName;
   // A rule kept as Sieve text (server-side Sieve mode) is edited as text.
   const [rawText, setRawText] = useState<string | null>(initial?.raw ?? null);
 
@@ -511,7 +516,7 @@ export function FilterRuleDialog({
               id="rule-name"
               type="text"
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => setTypedName(e.target.value)}
               placeholder={t("ruleNamePlaceholder")}
               className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
             />

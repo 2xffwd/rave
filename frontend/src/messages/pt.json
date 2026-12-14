@@ -1020,7 +1020,22 @@
         "offToast": "As sugestões de filtros estão desativadas. Volte a ativá-las em Configurações → Filtros."
       },
       "earlierMoves": "A regra «{name}» acima já move estas mensagens, por isso esta regra não as veria (ou arquivá-las-ia duas vezes). Coloque esta regra acima dela em Configurações → Filtros.",
-      "earlierStops": "A regra «{name}» acima para as regras seguintes para estas mensagens, por isso esta regra não seria executada para elas. Coloque esta regra acima dela em Configurações → Filtros."
+      "earlierStops": "A regra «{name}» acima para as regras seguintes para estas mensagens, por isso esta regra não seria executada para elas. Coloque esta regra acima dela em Configurações → Filtros.",
+      "autoName": {
+        "from": "De {value}",
+        "fromDomain": "De @{value}",
+        "to": "Para {value}",
+        "cc": "Cc {value}",
+        "subject": "Assunto «{value}»",
+        "text": "«{value}»",
+        "attachment": "Com anexo",
+        "not": "não {condition}",
+        "tag": "etiqueta {name}",
+        "markRead": "marcar como lida",
+        "star": "marcar com estrela",
+        "delete": "eliminar",
+        "forward": "reencaminhar para {address}"
+      }
     },
     "groups": {
       "myAccount": "Minha conta",
