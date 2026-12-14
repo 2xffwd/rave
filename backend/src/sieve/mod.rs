@@ -42,17 +42,84 @@ pub fn pushes_filters(config: &AppConfig, imap: &ServerEndpoint) -> bool {
     !server_mode(config) && target_for(config, imap).is_some()
 }
 
-/// Push all rules to ManageSieve if sieve_host is configured. Best-effort: logs on failure.
-/// (Database mode only; in server mode the script itself is edited.)
-pub async fn push_filters(config: &Arc<AppConfig>, imap: &ServerEndpoint, email: &str, password: &str, rules: &[FilterRule]) {
+/// Per login: the pushes in the order they were asked for, so an older rule
+/// set never overwrites a newer one (each push runs detached), and a hash of
+/// the script the server last accepted, so new mail knows whether the server
+/// runs the rules Sieve can hold ([`pushed`]).
+static PUSH_ORDER: std::sync::LazyLock<dashmap::DashMap<String, Arc<tokio::sync::Mutex<u64>>>> =
+    std::sync::LazyLock::new(dashmap::DashMap::new);
+static PUSH_TICKETS: std::sync::LazyLock<dashmap::DashMap<String, u64>> = std::sync::LazyLock::new(dashmap::DashMap::new);
+static ACCEPTED: std::sync::LazyLock<dashmap::DashMap<String, u64>> = std::sync::LazyLock::new(dashmap::DashMap::new);
+
+fn script_hash(script: &str) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    script.hash(&mut h);
+    h.finish()
+}
+
+/// A place in line for a push of `email`'s rules taken now: a push with an
+/// older ticket that runs after a newer one is skipped.
+pub fn push_ticket(email: &str) -> u64 {
+    let mut n = PUSH_TICKETS.entry(email.to_lowercase()).or_insert(0);
+    *n += 1;
+    *n
+}
+
+/// Push all rules to ManageSieve if sieve_host is configured (database mode
+/// only; in server mode the script itself is edited). `trash` is the
+/// account's trash folder (Delete files there). With a `ticket` (see
+/// [`push_ticket`]) the push is skipped when a newer one has run. A failure is
+/// logged and returned; until a push succeeds, new mail is filtered by Rave
+/// with every rule (see [`pushed`]).
+pub async fn push_filters(
+    config: &AppConfig,
+    imap: &ServerEndpoint,
+    email: &str,
+    password: &str,
+    rules: &[FilterRule],
+    trash: &str,
+    ticket: Option<u64>,
+) -> Result<(), String> {
     if server_mode(config) {
-        return;
+        return Ok(());
     }
-    let Some(target) = target_for(config, imap) else { return };
-    let script = generator::generate_sieve_script(rules);
-    if let Err(e) = client::push_script(&target, email, password, "rav-filters", &script).await {
-        tracing::warn!(error = %e, "ManageSieve push failed - filters will apply via IDLE only");
+    let Some(target) = target_for(config, imap) else { return Ok(()) };
+    let key = email.to_lowercase();
+    let order = PUSH_ORDER.entry(key.clone()).or_default().clone();
+    let mut last = order.lock().await;
+    if let Some(t) = ticket {
+        if t <= *last {
+            return Ok(());
+        }
+        *last = t;
     }
+    let script = generator::generate_sieve_script(rules, trash);
+    match client::push_script(&target, email, password, "rav-filters", &script).await {
+        Ok(()) => {
+            ACCEPTED.insert(key, script_hash(&script));
+            Ok(())
+        }
+        Err(e) => {
+            ACCEPTED.remove(&key);
+            tracing::warn!(error = %e, "ManageSieve push failed - Rave filters new mail with every rule until a push succeeds");
+            Err(e)
+        }
+    }
+}
+
+/// Whether the mail server runs these rules for `email`: the script Rave last
+/// pushed (and the server accepted) is the one they make now. When not, Rave
+/// must run the rules Sieve could hold itself.
+pub fn pushed(email: &str, rules: &[FilterRule], trash: &str) -> bool {
+    ACCEPTED
+        .get(&email.to_lowercase())
+        .is_some_and(|h| *h == script_hash(&generator::generate_sieve_script(rules, trash)))
+}
+
+#[cfg(test)]
+pub(crate) fn note_accepted(email: &str, rules: &[FilterRule], trash: &str) {
+    ACCEPTED.insert(email.to_lowercase(), script_hash(&generator::generate_sieve_script(rules, trash)));
 }
 
 /// One edit of a user's script at a time. Each edit reads the script,

@@ -23,7 +23,9 @@ fn now() -> i64 {
 
 /// The senders of the cached messages `(uid, folder)`, before they are moved
 /// (the move drops their rows). With `without_tag`, only those that do not
-/// have that tag yet: tagging a tagged message again is no habit.
+/// have that tag yet: tagging a tagged message again is no habit. The user's
+/// own mail is no sender's habit: messages from the user's own addresses and
+/// those in Sent or Drafts are left out (a filter never sees them).
 pub(crate) async fn senders_of(
     session: &SessionState,
     db_pool_manager: &db::pool::DbPoolManager,
@@ -33,13 +35,23 @@ pub(crate) async fn senders_of(
     if session.is_agent() || messages.is_empty() {
         return Vec::new();
     }
+    let login = session.email.clone();
     db::pool::with_user_db(db_pool_manager, &session.user_hash, move |conn| {
         if !fs::enabled(conn)? {
             return Ok(Vec::new());
         }
+        let own = db::follow_up::own_addresses(conn, &login);
+        let folders = db::folders::get_all_folders(conn)?;
         let mut out = Vec::new();
         for (uid, folder) in &messages {
+            let flags = folders.iter().find(|f| &f.name == folder).map_or("", |f| f.flags.as_str());
+            if fs::is_own_folder(folder, flags) {
+                continue;
+            }
             let Some(m) = db::messages::get_single_message(conn, folder, *uid)? else { continue };
+            if own.contains(&m.from_address.trim().to_lowercase()) {
+                continue;
+            }
             if let Some(tag) = &without_tag
                 && db::tags::get_message_tags(conn, *uid, folder)?.iter().any(|t| &t.id == tag)
             {
@@ -72,12 +84,20 @@ pub(crate) async fn after_user_action(
     }
     let server = crate::sieve::server_mode(config);
     let at = now();
+    let login = session.email.clone();
     let candidates = db::pool::with_user_db(db_pool_manager, &session.user_hash, move |conn| {
         if !fs::enabled(conn)? || (kind == Kind::Folder && !fs::is_filing_folder(conn, &target)?) {
             return Ok(Vec::new());
         }
         fs::record(conn, &senders, kind, &target, at)?;
-        fs::candidates(conn, &senders, kind, &target, at)
+        // Not anyone at the user's own domain: that takes their own mail too.
+        let own_domains: Vec<String> = db::follow_up::own_addresses(conn, &login)
+            .iter()
+            .filter_map(|a| a.rsplit_once('@').map(|(_, d)| d.to_string()))
+            .collect();
+        let mut found = fs::candidates(conn, &senders, kind, &target, at)?;
+        found.retain(|c| !(c.suggestion.by_domain && own_domains.contains(&c.suggestion.key)));
+        Ok(found)
     })
     .await
     .map_err(|e| tracing::warn!("filter suggestions: could not count the filing: {e}"))

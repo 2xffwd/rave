@@ -8,11 +8,13 @@ use crate::db::filters::{FilterRule, FilterCondition, FilterAction};
 pub fn is_sieve_capable(rule: &FilterRule) -> bool {
     !rule.conditions.is_empty()
         && rule.conditions.iter().all(|c| condition_to_sieve(c).is_some())
-        && rule.actions.iter().all(|a| action_to_sieve(a).is_some())
+        && rule.actions.iter().all(|a| action_to_sieve(a, "Trash").is_some())
 }
 
-/// Generate a Sieve script from all enabled, Sieve-capable rules.
-pub fn generate_sieve_script(rules: &[FilterRule]) -> String {
+/// Generate a Sieve script from all enabled, Sieve-capable rules. Delete
+/// files into `trash`, the account's trash folder (its IMAP name, as the
+/// folder list has it), as Rave's own filters do.
+pub fn generate_sieve_script(rules: &[FilterRule], trash: &str) -> String {
     let capable: Vec<&FilterRule> = rules
         .iter()
         .filter(|r| r.enabled && is_sieve_capable(r))
@@ -63,7 +65,7 @@ pub fn generate_sieve_script(rules: &[FilterRule]) -> String {
         out.push_str(&format!("if {} {{\n", test));
 
         for action in &rule.actions {
-            if let Some(line) = action_to_sieve(action) {
+            if let Some(line) = action_to_sieve(action, trash) {
                 out.push_str(&format!("    {}\n", line));
             }
         }
@@ -121,7 +123,13 @@ fn condition_to_sieve(cond: &FilterCondition) -> Option<String> {
     let v = &cond.value;
     let address = matches!(cond.field.as_str(), "from" | "to" | "cc");
 
+    // Contains looks at the whole header (name and address); is, starts and
+    // ends with compare the address, as Rave's own filters do.
     let test = match cond.op.as_str() {
+        "equals" if address => format!("address :is \"{}\" \"{}\"", header, escape_sieve(v)),
+        "not_equals" if address => format!("not address :is \"{}\" \"{}\"", header, escape_sieve(v)),
+        "starts_with" if address => format!("address :matches \"{}\" \"{}*\"", header, escape_sieve_glob(v)),
+        "ends_with" if address => format!("address :matches \"{}\" \"*{}\"", header, escape_sieve_glob(v)),
         "domain_contains" if address => format!("address :domain :contains \"{}\" \"{}\"", header, escape_sieve(v)),
         "domain_equals" if address => format!("address :domain :is \"{}\" \"{}\"", header, escape_sieve(v)),
         "contains" => format!("header :contains \"{}\" \"{}\"", header, escape_sieve(v)),
@@ -136,15 +144,17 @@ fn condition_to_sieve(cond: &FilterCondition) -> Option<String> {
     Some(test)
 }
 
-fn action_to_sieve(action: &FilterAction) -> Option<String> {
+/// Folder names are UTF-8 in Sieve (`fileinto "Räkningar"`), not the
+/// modified UTF-7 of IMAP that the folder list gives.
+fn action_to_sieve(action: &FilterAction, trash: &str) -> Option<String> {
     match action.action_type.as_str() {
         "mark_read" => Some("addflag \"\\\\Seen\";".to_string()),
         "mark_starred" => Some("addflag \"\\\\Flagged\";".to_string()),
         "move" => {
             let folder = action.action_value.as_deref()?;
-            Some(format!("fileinto \"{}\";", escape_sieve(folder)))
+            Some(format!("fileinto \"{}\";", escape_sieve(&crate::imap_utf7::decode(folder))))
         }
-        "delete" => Some("fileinto \"Trash\";".to_string()),
+        "delete" => Some(format!("fileinto \"{}\";", escape_sieve(&crate::imap_utf7::decode(trash)))),
         "forward" => {
             let addr = action.action_value.as_deref()?;
             Some(format!("redirect \"{}\";", escape_sieve(addr)))
@@ -177,6 +187,7 @@ mod tests {
             updated_at: String::new(),
             raw: None,
             agent: false,
+            version: None,
         }
     }
 
@@ -184,11 +195,35 @@ mod tests {
     fn a_sender_domain_is_an_address_test() {
         let r = rule(vec![("from", "domain_equals", "example.com")], vec![("move", Some("News"))]);
         assert!(is_sieve_capable(&r));
-        let script = generate_sieve_script(&[r]);
+        let script = generate_sieve_script(&[r], "Trash");
         assert!(script.contains("if allof(address :domain :is \"From\" \"example.com\")"), "{script}");
         assert!(script.contains("fileinto \"News\";"), "{script}");
         let r = rule(vec![("to", "domain_contains", "example")], vec![("mark_read", None)]);
-        assert!(generate_sieve_script(&[r]).contains("address :domain :contains \"To\" \"example\""));
+        assert!(generate_sieve_script(&[r], "Trash").contains("address :domain :contains \"To\" \"example\""));
+    }
+
+    #[test]
+    fn from_contains_is_the_whole_header_and_is_the_address() {
+        let r = rule(vec![("from", "contains", "Alice Smith"), ("from", "equals", "alice@example.com")], vec![("mark_read", None)]);
+        let script = generate_sieve_script(&[r], "Trash");
+        assert!(script.contains("header :contains \"From\" \"Alice Smith\""), "{script}");
+        assert!(script.contains("address :is \"From\" \"alice@example.com\""), "{script}");
+        let r = rule(vec![("to", "ends_with", "@example.com")], vec![("mark_read", None)]);
+        assert!(generate_sieve_script(&[r], "Trash").contains("address :matches \"To\" \"*@example.com\""));
+    }
+
+    /// Sieve names folders in UTF-8: the folder list's modified UTF-7 name
+    /// would make the server file into a new folder named "R&AOQ-kningar".
+    #[test]
+    fn folders_are_utf8_and_delete_goes_to_the_real_trash() {
+        let r = rule(vec![("from", "contains", "bills@example.com")], vec![("move", Some("R&AOQ-kningar"))]);
+        let script = generate_sieve_script(&[r], "Trash");
+        assert!(script.contains("fileinto \"Räkningar\";"), "{script}");
+        let r = rule(vec![("from", "contains", "spam@example.com")], vec![("delete", None)]);
+        let script = generate_sieve_script(&[r], "Papperskorgen");
+        assert!(script.contains("fileinto \"Papperskorgen\";"), "{script}");
+        let r = rule(vec![("from", "contains", "spam@example.com")], vec![("delete", None)]);
+        assert!(generate_sieve_script(&[r], "Deleted Items/&AMQ-ldre").contains("fileinto \"Deleted Items/Äldre\";"));
     }
 
     #[test]
@@ -204,7 +239,7 @@ mod tests {
         for r in [&body, &regex, &tag, &none, &mixed, &text] {
             assert!(!is_sieve_capable(r), "{:?}", r.conditions);
         }
-        assert_eq!(generate_sieve_script(&[body, regex, tag, none, mixed, text]), "# rav-filters\n");
+        assert_eq!(generate_sieve_script(&[body, regex, tag, none, mixed, text], "Trash"), "# rav-filters\n");
         assert!(is_sieve_capable(&rule(vec![("subject", "contains", "x"), ("size", "greater_than", "100")], vec![("forward", Some("bob@example.com"))])));
     }
 }

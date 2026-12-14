@@ -195,15 +195,24 @@ export function sourceFromSender(from: string): FilterSource {
 /**
  * The messages "Also apply to the N that match now" takes: the search itself
  * while the conditions are the ones it gave, otherwise the messages the
- * conditions match (within the search's folders and dates, if any).
+ * conditions match (within the search's folders and dates, if any). Either
+ * way only what the filter would have seen on arrival (`asFilter`): mail in
+ * the inbox, or in the folder the search names with `in:`, and none from the
+ * user's own addresses (the server decides).
  */
 export function applySetFor(source: FilterSource, conditions: FilterCondition[], matchMode: "all" | "any"): AnyMatchingSet | null {
   if (!conditionsComplete(conditions)) return null;
   if (source.query && matchMode === "all" && sameConditions(conditions, source.conditions)) {
-    return { query: normalizeSearchQuery(source.query) };
+    return { asFilter: true, query: normalizeSearchQuery(source.query) };
   }
   const scope = scopeQuery(source.unused ?? []);
-  return { ...(scope ? { query: scope } : {}), rule: { conditions, match_mode: matchMode } };
+  return { asFilter: true, ...(scope ? { query: scope } : {}), rule: { conditions, match_mode: matchMode } };
+}
+
+/** The folder the search names with `in:` (or `folder:`), which "Also apply" takes besides the inbox. */
+export function applyFolder(source: FilterSource): string | null {
+  const f = (source.unused ?? []).find((u) => (u.operator === "in" || u.operator === "folder") && !u.negated);
+  return f ? f.value.replace(/^"|"$/g, "") : null;
 }
 
 /**
@@ -244,6 +253,42 @@ export function rulesAbove(rules: FilterRule[], where: { editing?: string; first
   }
   if (where.first) return where.sieveMode && rules[0]?.name === JUNK_SENDERS_RULE ? [rules[0]] : [];
   return rules;
+}
+
+/**
+ * With Rave's rules handed to the mail server's Sieve (ManageSieve push), the
+ * server runs every rule it can hold when mail arrives, before Rave sees the
+ * mail: for a rule only Rave can run (`sieveCapable` false) all of those come
+ * first, wherever they are listed. Its own place in the list only orders it
+ * among the other Rave-only rules. None for a rule the server runs too.
+ */
+export function serverRulesFirst(
+  rules: FilterRule[],
+  rule: { editing?: string; conditions: FilterCondition[]; actions: FilterAction[] },
+): FilterRule[] {
+  if (sieveCapable(rule.conditions, rule.actions)) return [];
+  return rules.filter((r) => r.id !== rule.editing && r.raw === undefined && r.enabled && sieveCapable(r.conditions, r.actions));
+}
+
+/**
+ * The rules after the one in the editor that send mail on or answer it
+ * (forward, or Sieve text with `redirect` or `vacation`): with "Stop
+ * processing further rules" they no longer see the mail this rule takes.
+ */
+export function rulesBelowReaching(rules: FilterRule[], where: { editing?: string; first: boolean; sieveMode: boolean }): FilterRule[] {
+  let below: FilterRule[];
+  if (where.editing !== undefined) {
+    const i = rules.findIndex((r) => r.id === where.editing);
+    below = i < 0 ? [] : rules.slice(i + 1);
+  } else if (where.first) {
+    const above = rulesAbove(rules, where);
+    below = rules.filter((r) => !above.includes(r));
+  } else {
+    below = [];
+  }
+  return below.filter(
+    (r) => r.enabled && (r.actions.some((a) => a.action_type === "forward") || (r.raw !== undefined && /\b(redirect|vacation)\b/i.test(r.raw))),
+  );
 }
 
 /** Whether condition `c` holds for every message the condition `n` holds for. */

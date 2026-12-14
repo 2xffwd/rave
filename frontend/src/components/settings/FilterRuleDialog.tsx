@@ -12,10 +12,13 @@ import { decodeImapUtf7 } from "@/lib/imapUtf7";
 import { errorMessage } from "@/lib/apiErrors";
 import { formatNumber } from "@/lib/i18n/format";
 import {
+  applyFolder,
   applySetFor,
   ruleSummaryName,
   earlierRuleTakes,
   rulesAbove,
+  rulesBelowReaching,
+  serverRulesFirst,
   senderConditions,
   senderDomain,
   sieveCapable,
@@ -413,10 +416,11 @@ export function FilterRuleDialog({
     setActions((p) => p.filter((_, idx) => idx !== i));
 
   const handleSave = () => {
+    if (applyPending) return;
     if (!name.trim()) { toast.error(t("nameRequired")); return; }
     if (rawText !== null) {
       if (!rawText.trim()) { toast.error(t("sieveEmpty")); return; }
-      const data = { name, raw: rawText };
+      const data = { name, raw: rawText, ...(initial?.version ? { version: initial.version } : {}) };
       const opts = {
         onSuccess: () => { toast.success(t("savedToast")); onClose(); },
         onError: (e: Error) => toast.error(t("failed", { reason: e.message })),
@@ -474,7 +478,7 @@ export function FilterRuleDialog({
         onError: (e) => toast.error(t("failed", { reason: e.message })),
       });
     } else {
-      updateFilter.mutate({ id: mode.rule.id, data: payload }, {
+      updateFilter.mutate({ id: mode.rule.id, data: { ...payload, ...(mode.rule.version ? { version: mode.rule.version } : {}) } }, {
         onSuccess: () => { toast.success(t("updatedToast")); onClose(); },
         onError: (e) => toast.error(t("failed", { reason: e.message })),
       });
@@ -497,6 +501,15 @@ export function FilterRuleDialog({
   const above = rulesAbove(rules, { editing: initial?.id, first: !!source, sieveMode });
   const takenAbove = rawText === null ? earlierRuleTakes(above, conditions, matchMode) : null;
   const runsInRaveOnly = !sieveMode && sievePush && rawText === null && !sieveCapable(conditions, actions);
+  // ManageSieve push: the server's rules file the mail at delivery, before a rule only Rave runs.
+  const takenOnServer = runsInRaveOnly
+    ? earlierRuleTakes(serverRulesFirst(rules, { editing: initial?.id, conditions, actions }), conditions, matchMode)
+    : null;
+  const takenOnServerMoves = takenOnServer?.kind === "moves" ? takenOnServer : null;
+  // Stop processing: the rules below that forward or answer (vacation) no longer see this mail.
+  const below = stopProcessing && rawText === null ? rulesBelowReaching(rules, { editing: initial?.id, first: !!source, sieveMode }) : [];
+  // "Also apply" ticked while the count is still coming: wait for it rather than skip it.
+  const applyPending = applyNow && !!wanted && actsOnOldMail && (!settled || counting);
 
   return (
     <Dialog
@@ -516,7 +529,7 @@ export function FilterRuleDialog({
             {tc("cancel")}
           </button>
           <button
-            type="button" onClick={handleSave} disabled={isPending}
+            type="button" onClick={handleSave} disabled={isPending || applyPending}
             className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
           >
             {isPending ? t("saving") : t("saveRule")}
@@ -661,6 +674,12 @@ export function FilterRuleDialog({
           </span>
         </p>
       )}
+      {takenOnServerMoves && (
+        <p role="alert" className="flex gap-2 rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">
+          <Info className="mt-0.5 size-3.5 shrink-0" />
+          <span>{t("serverMoves", { name: takenOnServerMoves.rule.name })}</span>
+        </p>
+      )}
       {runsInRaveOnly && (
         <p role="note" className="flex gap-2 rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
           <Info className="mt-0.5 size-3.5 shrink-0" />
@@ -687,6 +706,10 @@ export function FilterRuleDialog({
                 : t("applyNow", { count: applyCount, shown: formatNumber(applyCount) })}
             {(counting || !settled) && wanted && <Loader2 className="size-3.5 animate-spin text-muted-foreground" />}
           </label>
+          {/* Only what the filter would have seen on arrival: the inbox (and the search's folder), never the user's own mail. */}
+          <p className="text-xs text-muted-foreground" data-testid="apply-scope">
+            {applyFolder(source) ? t("applyNowScopeFolder", { folder: decodeImapUtf7(applyFolder(source)!) }) : t("applyNowScope")}
+          </p>
           {!actsOnOldMail && <p className="text-xs text-muted-foreground">{t("applyNowForwardOnly")}</p>}
           {actsOnOldMail && actions.some((a) => a.action_type === "forward") && (
             <p className="text-xs text-muted-foreground">{t("applyNowNoForward")}</p>
@@ -707,6 +730,11 @@ export function FilterRuleDialog({
             <span className="ml-1 text-xs text-muted-foreground">{t("stopProcessingHint")}</span>
           </span>
         </label>
+        {below.length > 0 && (
+          <p className="text-xs text-amber-700 dark:text-amber-400" data-testid="stop-hides">
+            {t("stopHidesBelow", { name: below[0].name })}
+          </p>
+        )}
       </div>
     </Dialog>
   );
