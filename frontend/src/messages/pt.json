@@ -5200,7 +5200,9 @@
       "account": "Conta",
       "allAccounts": "Todas as contas",
       "empty": "Nenhum anexo corresponde.",
-      "more": "Os 200 mais recentes são mostrados. Restrinja os filtros para encontrar os mais antigos."
+      "more": "Os 200 mais recentes são mostrados. Restrinja os filtros para encontrar os mais antigos.",
+      "filters": "Filtros",
+      "filtersOn": "{count, plural, one {# filtro} other {# filtros}}"
     },
     "details": {
       "title": "Detalhes",

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ChevronDown, ChevronRight, Download, Eye, FolderInput, Loader2, Mail, MoreHorizontal } from "lucide-react";
+import { ChevronDown, ChevronRight, Download, Eye, FolderInput, Loader2, Mail, MoreHorizontal, SlidersHorizontal } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import { toast } from "sonner";
 import { Sheet } from "@/components/ui/Sheet";
@@ -236,6 +236,9 @@ export function MailAttachmentsView({ isMobile, query }: { isMobile: boolean; qu
   const [before, setBefore] = useState("");
   const [account, setAccount] = useState("");
   const fromQ = useDebouncedValue(from.trim(), 300);
+  // Phones: the filters fold away behind a button (with how many are set).
+  const [showFilters, setShowFilters] = useState(false);
+  const active = [type, from.trim(), after, before, account].filter(Boolean).length;
   const filter: MailAttachmentFilter = useMemo(
     () => ({ q: query || undefined, type: type || undefined, from: fromQ || undefined, after: after || undefined, before: before || undefined, account: account || undefined }),
     [query, type, fromQ, after, before, account],
@@ -261,6 +264,19 @@ export function MailAttachmentsView({ isMobile, query }: { isMobile: boolean; qu
             {t("flat")}
           </button>
         </div>
+        {isMobile && (
+          <button
+            type="button"
+            aria-expanded={showFilters}
+            onClick={() => setShowFilters((s) => !s)}
+            className={cn("ml-auto inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1 text-xs", active > 0 && "border-primary text-primary")}
+          >
+            <SlidersHorizontal className="size-3.5" aria-hidden />
+            {active > 0 ? t("filtersOn", { count: active }) : t("filters")}
+          </button>
+        )}
+        {(!isMobile || showFilters) && (
+        <>
         <select aria-label={t("type")} value={type} onChange={(e) => setType(e.target.value)} className={SELECT}>
           <option value="">{t("allTypes")}</option>
           {FILE_TYPES.map((k) => (
@@ -287,6 +303,8 @@ export function MailAttachmentsView({ isMobile, query }: { isMobile: boolean; qu
               </option>
             ))}
           </select>
+        )}
+        </>
         )}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">

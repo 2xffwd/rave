@@ -5200,7 +5200,9 @@
       "account": "Account",
       "allAccounts": "All accounts",
       "empty": "No attachments match.",
-      "more": "The newest 200 are shown. Narrow the filters to find older ones."
+      "more": "The newest 200 are shown. Narrow the filters to find older ones.",
+      "filters": "Filters",
+      "filtersOn": "{count, plural, one {# filter} other {# filters}}"
     },
     "details": {
       "title": "Details",

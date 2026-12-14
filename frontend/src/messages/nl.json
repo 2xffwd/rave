@@ -5200,7 +5200,9 @@
       "account": "Account",
       "allAccounts": "Alle accounts",
       "empty": "Geen bijlagen gevonden.",
-      "more": "De nieuwste 200 worden getoond. Verfijn de filters om oudere te vinden."
+      "more": "De nieuwste 200 worden getoond. Verfijn de filters om oudere te vinden.",
+      "filters": "Filters",
+      "filtersOn": "{count, plural, one {# filter} other {# filters}}"
     },
     "details": {
       "title": "Details",

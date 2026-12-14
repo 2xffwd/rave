@@ -5200,7 +5200,9 @@
       "account": "Konto",
       "allAccounts": "Alle kontoer",
       "empty": "Ingen vedlegg samsvarer.",
-      "more": "De 200 nyeste vises. Snevre inn filtrene for å finne eldre."
+      "more": "De 200 nyeste vises. Snevre inn filtrene for å finne eldre.",
+      "filters": "Filtre",
+      "filtersOn": "{count, plural, one {# filter} other {# filtre}}"
     },
     "details": {
       "title": "Detaljer",

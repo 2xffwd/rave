@@ -5200,7 +5200,9 @@
       "account": "Konto",
       "allAccounts": "Alla konton",
       "empty": "Inga bilagor matchar.",
-      "more": "De 200 senaste visas. Snäva in filtren för att hitta äldre."
+      "more": "De 200 senaste visas. Snäva in filtren för att hitta äldre.",
+      "filters": "Filter",
+      "filtersOn": "{count, plural, one {# filter} other {# filter}}"
     },
     "details": {
       "title": "Detaljer",

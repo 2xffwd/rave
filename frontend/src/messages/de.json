@@ -5200,7 +5200,9 @@
       "account": "Konto",
       "allAccounts": "Alle Konten",
       "empty": "Keine passenden Anhänge.",
-      "more": "Die neuesten 200 werden angezeigt. Grenze die Filter ein, um ältere zu finden."
+      "more": "Die neuesten 200 werden angezeigt. Grenze die Filter ein, um ältere zu finden.",
+      "filters": "Filter",
+      "filtersOn": "{count, plural, one {# Filter} other {# Filter}}"
     },
     "details": {
       "title": "Details",

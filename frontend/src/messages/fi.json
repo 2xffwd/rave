@@ -5200,7 +5200,9 @@
       "account": "Tili",
       "allAccounts": "Kaikki tilit",
       "empty": "Ei vastaavia liitteitä.",
-      "more": "Näytetään 200 uusinta. Rajaa suodattimia löytääksesi vanhempia."
+      "more": "Näytetään 200 uusinta. Rajaa suodattimia löytääksesi vanhempia.",
+      "filters": "Suodattimet",
+      "filtersOn": "{count, plural, one {# suodatin} other {# suodatinta}}"
     },
     "details": {
       "title": "Tiedot",

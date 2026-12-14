@@ -5200,7 +5200,9 @@
       "account": "Konto",
       "allAccounts": "Alle konti",
       "empty": "Ingen vedhæftede filer matcher.",
-      "more": "De nyeste 200 vises. Indsnævr filtrene for at finde ældre."
+      "more": "De nyeste 200 vises. Indsnævr filtrene for at finde ældre.",
+      "filters": "Filtre",
+      "filtersOn": "{count, plural, one {# filter} other {# filtre}}"
     },
     "details": {
       "title": "Detaljer",
