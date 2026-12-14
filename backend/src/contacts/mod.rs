@@ -3,6 +3,7 @@
 //!
 //! - [`carddav`]: the protocol, finding address books and reading and writing vCards.
 //! - [`vcard`]: what Rave reads of a vCard, surgical edits and new cards.
+//! - [`csv`]: contacts as CSV (Google, Outlook and spreadsheet layouts).
 //! - [`address_books`]: an account's books, their sync and the contacts made
 //!   from them (the account itself is `calendar::caldav_accounts`).
 //! - [`duplicates`]: likely duplicate contacts (Contacts → Duplicates).
@@ -17,6 +18,7 @@
 pub mod address_books;
 pub mod carddav;
 pub mod chat_suggest;
+pub mod csv;
 pub mod duplicates;
 pub mod google;
 pub mod merge;
