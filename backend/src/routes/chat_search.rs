@@ -90,7 +90,7 @@ pub async fn search(
     let (mut hits, mut total) = if mail_only || !engine.has_chat_index(&user) {
         (Vec::new(), 0)
     } else {
-        tokio::task::spawn_blocking(move || engine.open_chat_index(&user)?.search(&query))
+        crate::matrix::timing::phase("index", tokio::task::spawn_blocking(move || engine.open_chat_index(&user)?.search(&query)))
             .await
             .map_err(|e| AppError::InternalError(e.to_string()))?
             .map_err(AppError::InternalError)?
@@ -104,7 +104,7 @@ pub async fn search(
             let events: Vec<_> = hits.iter().filter(|hit| hit.account == account)
                 .map(|hit| hit.event_id.clone()).collect();
             if events.is_empty() { continue }
-            match crate::matrix::history::for_events(&session.user_hash, &client.client, events).await {
+            match crate::matrix::timing::phase("history", crate::matrix::history::for_events(&session.user_hash, &client.client, events)).await {
                 Ok(histories) => hits.retain(|hit| hit.account != account
                     || crate::matrix::history::visible(histories.get(&hit.room), Some(&hit.event_id))),
                 Err(error) => {

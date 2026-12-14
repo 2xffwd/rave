@@ -298,7 +298,7 @@ pub async fn members(
     use futures::StreamExt;
     let (c, room) = joined(&session.user_hash, &id).await?;
     c.meta.refresh_members(&room);
-    let list = room.members(RoomMemberships::JOIN).await.map_err(|e| AppError::InternalError(format!("members: {e}")))?;
+    let list = crate::matrix::timing::homeserver("members", room.members(RoomMemberships::JOIN)).await.map_err(|e| AppError::InternalError(format!("members: {e}")))?;
     let bots = c.meta.bots_of(&room).await;
     let q = fold(mq.q.as_deref().unwrap_or("").trim().trim_start_matches('@'));
     let candidates: Vec<_> = list.iter().filter(|m| {
@@ -313,7 +313,7 @@ pub async fn members(
         .take(MAX_PROFILE_LOOKUPS)
         .map(|m| m.user_id().to_owned())
         .collect();
-    let profiles: std::collections::HashMap<_, _> = futures::stream::iter(lacking)
+    let profiles: std::collections::HashMap<_, _> = crate::matrix::timing::phase("profiles", futures::stream::iter(lacking)
         .map(|uid| {
             let c = c.clone();
             async move {
@@ -322,7 +322,7 @@ pub async fn members(
             }
         })
         .buffer_unordered(PROFILE_PARALLEL)
-        .collect()
+        .collect::<std::collections::HashMap<_, _>>())
         .await;
     let mut out = Vec::new();
     let mut truncated = false;

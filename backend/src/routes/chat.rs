@@ -194,6 +194,7 @@ pub(crate) async fn joined(user: &str, id: &str) -> Result<(std::sync::Arc<UserC
     }
     for c in clients {
         if let Ok(room) = joined_room(&c.client, rid.as_str()) {
+            matrix::timing::note(&c.client, c.account, Some(rid.as_str()));
             return Ok((c, room));
         }
     }
@@ -608,9 +609,13 @@ pub async fn rooms(Extension(session): Extension<SessionState>) -> Result<Respon
     let (mut rooms, mut invite_list) = (Vec::new(), Vec::new());
     for c in &clients {
         let Some(identity) = c.client.user_id() else { continue };
+        // The external account's homeserver is the one a slow list waits on.
+        if c.account == Account::External || clients.len() == 1 {
+            matrix::timing::note(&c.client, c.account, None);
+        }
         // When visibility is unavailable, skip this account rather than
         // showing a removed conversation from its cached summary.
-        let histories = match crate::matrix::history::rooms(&session.user_hash, &c.client, None).await {
+        let histories = match matrix::timing::phase("history", crate::matrix::history::rooms(&session.user_hash, &c.client, None)).await {
             Ok(histories) => histories,
             Err(error) => {
                 tracing::warn!(%error, "Chat: could not read account visibility");
@@ -619,9 +624,13 @@ pub async fn rooms(Extension(session): Extension<SessionState>) -> Result<Respon
         };
         // Shared task boards are in Tasks, not here.
         let joined: Vec<Room> = c.client.joined_rooms().into_iter().filter(|r| !crate::matrix::boards::is_board(r)).collect();
-        let hidden = crate::matrix::index::removed_or_empty(&session.user_hash, &c.client).await;
-        let summaries = futures::future::join_all(joined.iter().map(|r| c.meta.summary(&session.user_hash, r, histories.get(r.room_id().as_str())))).await;
-        let summaries = match super::chat_history::observe(&session.user_hash, identity.to_string(), c.account.as_str(), summaries).await {
+        let hidden = matrix::timing::phase("db", crate::matrix::index::removed_or_empty(&session.user_hash, &c.client)).await;
+        let summaries = matrix::timing::phase(
+            if c.account == Account::External { "summaries_external" } else { "summaries_main" },
+            futures::future::join_all(joined.iter().map(|r| c.meta.summary(&session.user_hash, r, histories.get(r.room_id().as_str())))),
+        )
+        .await;
+        let summaries = match matrix::timing::phase("db", super::chat_history::observe(&session.user_hash, identity.to_string(), c.account.as_str(), summaries)).await {
             Ok(summaries) => summaries,
             Err(error) => {
                 tracing::warn!(%error, "Chat: could not record account metadata");
@@ -635,7 +644,7 @@ pub async fn rooms(Extension(session): Extension<SessionState>) -> Result<Respon
             rooms.push(summary);
         }
         for r in c.client.invited_rooms().into_iter().filter(|r| !crate::matrix::boards::is_board(r)) {
-            invite_list.push(invite_json(c, &r).await);
+            invite_list.push(matrix::timing::phase("invites", invite_json(c, &r)).await);
         }
     }
     rooms.sort_by_key(|r| std::cmp::Reverse(r["ts"].as_u64().unwrap_or(0)));
@@ -718,7 +727,7 @@ pub async fn timeline(
     Query(q): Query<TimelineQuery>,
 ) -> Result<Response, AppError> {
     let (c, room) = joined(&session.user_hash, &id).await?;
-    if let Err(error) = crate::matrix::history::refresh(&session.user_hash, &room, c.account.as_str(), None).await {
+    if let Err(error) = matrix::timing::phase("history", crate::matrix::history::refresh(&session.user_hash, &room, c.account.as_str(), None)).await {
         tracing::warn!(%error, "Chat: could not refresh timeline visibility");
     }
     let t = c.timeline(room.room_id()).await.map_err(AppError::InternalError)?;
@@ -741,14 +750,17 @@ pub async fn timeline(
         if listed_count(&before) >= want {
             break;
         }
-        hit_start = t.paginate_backwards(PAGE_EVENTS).await.map_err(|e| AppError::InternalError(e.to_string()))?;
+        hit_start = matrix::timing::homeserver("messages", t.paginate_backwards(PAGE_EVENTS)).await.map_err(|e| AppError::InternalError(e.to_string()))?;
         // The timeline takes the new events in a moment after the
         // pagination returns: wait for them (briefly), or the next round
         // would count too few and page further than asked.
         let settle = std::time::Instant::now() + SETTLE;
-        while t.items().await.len() == before.len() && std::time::Instant::now() < settle {
-            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-        }
+        matrix::timing::phase("settle", async {
+            while t.items().await.len() == before.len() && std::time::Instant::now() < settle {
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            }
+        })
+        .await;
     }
     if hit_start {
         // The last page, too.
@@ -758,7 +770,7 @@ pub async fn timeline(
     let missing = super::chat_compose::missing_replies(&t.items().await);
     if !missing.is_empty() {
         let fetch = missing.iter().take(10).map(|e| t.fetch_details_for_event(e));
-        let _ = tokio::time::timeout(std::time::Duration::from_secs(2), futures::future::join_all(fetch)).await;
+        let _ = matrix::timing::homeserver("event", tokio::time::timeout(std::time::Duration::from_secs(2), futures::future::join_all(fetch))).await;
     }
     let (mut messages, mut utd) = (Vec::new(), 0usize);
     let other = |kind: &'static str| Shown { kind, ..Default::default() };
@@ -766,6 +778,7 @@ pub async fn timeline(
     let mut avatars: std::collections::HashMap<String, Option<String>> = std::collections::HashMap::new();
     // A room bridged to a network: its notices may say what they are only in their text.
     let bridged = c.meta.network(&room).await.is_some_and(|n| n != "matrix");
+    let render = std::time::Instant::now();
     for item in t.items().await {
         let Some(ev) = item.as_event() else { continue };
         let original: serde_json::Value = ev.original_json().and_then(|r| r.deserialize_as().ok()).unwrap_or_default();
@@ -875,13 +888,14 @@ pub async fn timeline(
             "redactable": super::chat_actions::redactable(ev),
         }));
     }
-    let hidden = crate::matrix::index::removed_or_empty(&session.user_hash, &c.client).await;
+    matrix::timing::record("render", render.elapsed());
+    let hidden = matrix::timing::phase("db", crate::matrix::index::removed_or_empty(&session.user_hash, &c.client)).await;
     let candidates = messages.iter().flat_map(|message| [
         message["event_id"].as_str(),
         message["in_reply_to"]["event_id"].as_str(),
         message["thread_root"].as_str(),
     ]).flatten().map(str::to_owned).collect();
-    let histories = crate::matrix::history::for_events(&session.user_hash, &c.client, candidates).await.map_err(AppError::InternalError)?;
+    let histories = matrix::timing::phase("history", crate::matrix::history::for_events(&session.user_hash, &c.client, candidates)).await.map_err(AppError::InternalError)?;
     if let Some(history) = histories.get(&id) {
         let before = messages.len();
         messages.retain(|m| crate::matrix::history::visible(Some(history), m["event_id"].as_str()));
@@ -907,8 +921,8 @@ pub async fn timeline(
         }
         true
     });
-    c.meta.add_delivery(&room, bridged, &mut messages).await;
-    show_kept(&session.user_hash, c.account, &mut messages).await;
+    matrix::timing::phase("delivery", c.meta.add_delivery(&room, bridged, &mut messages)).await;
+    matrix::timing::phase("db", show_kept(&session.user_hash, c.account, &mut messages)).await;
     Ok(Json(json!({ "messages": messages, "utd": utd, "prev_available": !hit_start })).into_response())
 }
 
@@ -980,7 +994,7 @@ pub async fn read(
     let (_, room) = joined(&session.user_hash, &id).await?;
     let event_id = OwnedEventId::try_from(b.event_id.as_str()).map_err(|_| AppError::BadRequest("bad event id".to_string()))?;
     let receipts = Receipts::new().fully_read_marker(event_id.clone()).public_read_receipt(event_id);
-    match room.send_multiple_receipts(receipts).await {
+    match matrix::timing::homeserver("receipts", room.send_multiple_receipts(receipts)).await {
         Ok(()) => Ok(Json(json!({ "status": "ok" })).into_response()),
         // Removed from the room meanwhile (a bridge deleting its portal
         // right after a command): nothing to mark, the room leaves the list.

@@ -835,7 +835,7 @@ impl RoomMeta {
         }
         let member = match room.get_member_no_sync(id).await {
             Ok(Some(m)) => Some(m),
-            _ => room.get_member(id).await.ok().flatten(),
+            _ => super::timing::homeserver("members", room.get_member(id)).await.ok().flatten(),
         };
         let name = match member.and_then(|m| m.display_name().map(str::to_string)) {
             Some(n) => n,
@@ -864,7 +864,7 @@ impl RoomMeta {
                 return known.clone();
             }
         }
-        let profile = match self.client.account().fetch_user_profile_of(id).await {
+        let profile = match super::timing::homeserver("profile", self.client.account().fetch_user_profile_of(id)).await {
             Ok(p) => {
                 let field = |k: &str| p.get(k).and_then(|v| v.as_str().map(str::to_string)).filter(|s| !s.is_empty());
                 Some(Profile { name: field("displayname"), avatar: field("avatar_url") })
@@ -896,7 +896,7 @@ impl RoomMeta {
     async fn member_avatar_mxc(&self, room: &Room, id: &UserId) -> Option<String> {
         let member = match room.get_member_no_sync(id).await {
             Ok(Some(m)) => Some(m),
-            _ => room.get_member(id).await.ok().flatten(),
+            _ => super::timing::homeserver("members", room.get_member(id)).await.ok().flatten(),
         };
         match member.as_ref().and_then(|m| m.avatar_url()) {
             Some(u) => Some(u.to_string()),
@@ -974,7 +974,7 @@ impl RoomMeta {
         }
         let mut known = found.info.is_some() || !self.fetch_bridge_state;
         if found.info.is_none() && self.fetch_bridge_state {
-            match self.client.send(get_state_events::v3::Request::new(room.room_id().to_owned())).await {
+            match super::timing::homeserver("state", self.client.send(get_state_events::v3::Request::new(room.room_id().to_owned()))).await {
                 Ok(resp) => {
                     for r in resp.room_state.iter().map(|r| r.json().get()).filter(|j| self.state_trusted(j)) {
                         found.info = found.info.or_else(|| bridge_info(r));
@@ -1056,7 +1056,7 @@ impl RoomMeta {
                     None => self.last_paginated(room).await?,
                     Some(history) => {
                         let id = <&matrix_sdk::ruma::EventId>::try_from(history.latest.as_deref()?).ok()?;
-                        let event = tokio::time::timeout(LAST_PAGINATION_TIMEOUT, room.load_or_fetch_event(id, None)).await.ok()?.ok()?;
+                        let event = super::timing::homeserver("event", tokio::time::timeout(LAST_PAGINATION_TIMEOUT, room.load_or_fetch_event(id, None))).await.ok()?.ok()?;
                         found(&event, &|sender| self.trusts_markers(sender))?
                     }
                 },
@@ -1127,12 +1127,12 @@ impl RoomMeta {
     }
 
     async fn paginate_for_last(&self, room: &Room) -> Option<Found> {
-        let _permit = self.paginating.acquire().await.ok()?;
+        let _permit = super::timing::phase("pagination_queue", self.paginating.acquire()).await.ok()?;
         let (cache, _handles) = self.client.event_cache()?.room(room.room_id()).await.ok()?;
         let pagination = cache.pagination();
         let pages = async {
             for _ in 0..LAST_PAGES {
-                let outcome = match pagination.run_backwards_once(LAST_PAGE).await {
+                let outcome = match super::timing::homeserver("messages", pagination.run_backwards_once(LAST_PAGE)).await {
                     Ok(o) => o,
                     Err(e) => {
                         tracing::debug!(error = %e, "Matrix: back-pagination for the last message");
