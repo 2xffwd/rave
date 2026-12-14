@@ -1,6 +1,6 @@
 -- Files (issue #79): the user's own files and folders, their versions and
 -- the content-addressed blobs under DATA_DIR/<user>/files/blobs.
--- Numbered V147 after V144 (#37), V145 (#89) and V146 (#97).
+-- Numbered V148 after V144 (#37), V145 (#89), V146 (#97) and V147 (#97, import_left_out).
 
 -- Folders and files of "My files". parent_id NULL: at the top.
 CREATE TABLE files (

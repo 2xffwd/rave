@@ -1,5 +1,5 @@
 //! Files in the user's database (`files`, `file_versions`, `file_blobs`,
-//! `file_tags`, migration V147). Every change is one transaction; the blob
+//! `file_tags`, migration V148). Every change is one transaction; the blob
 //! bytes are placed before (see `super::store`) and removed after.
 
 use std::collections::{HashMap, HashSet};
