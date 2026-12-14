@@ -155,7 +155,7 @@ async fn remove_one(pool: &DbPoolManager, user: &str, id: i64) -> Result<Option<
     // changed, history::scan_write).
     let guard = index::history_lock(user, &account).await;
     let owner = user.to_owned();
-    db::pool::with_user_db(pool, user, move |conn| {
+    let room = db::pool::with_user_db(pool, user, move |conn| {
         let _guard = guard;
         let tx = db::write_tx(conn).map_err(|e| e.to_string())?;
         let Some(room) = clear(&tx, id, &account, matrix::now_ms() as i64, anchor.as_deref())? else { return Ok(None) };
@@ -163,7 +163,13 @@ async fn remove_one(pool: &DbPoolManager, user: &str, id: i64) -> Result<Option<
         index::remove_room_index(&owner, &account, &room)?;
         tx.commit().map_err(|e| e.to_string())?;
         Ok(Some(room))
-    }).await.inspect(|room| if room.is_some() { history::removed() })
+    }).await?;
+    if let Some(room) = &room {
+        history::removed();
+        // Its cached page (#101) would be filtered out anyway: drop it.
+        client.pages.forget(room).await;
+    }
+    Ok(room)
 }
 
 fn clear(conn: &Connection, id: i64, account: &str, now: i64, anchor: Option<&str>) -> Result<Option<String>, String> {

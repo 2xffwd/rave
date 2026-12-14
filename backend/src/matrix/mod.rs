@@ -422,6 +422,11 @@ impl MatrixManager {
         serde_json::from_slice(&plain).ok()
     }
 
+    /// The users' realtime events.
+    pub fn bus(&self) -> &Arc<EventBus> {
+        &self.event_bus
+    }
+
     /// Internal mode, if this server runs it.
     pub fn internal(&self) -> Option<&InternalConfig> {
         self.internal.as_ref()

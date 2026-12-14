@@ -502,7 +502,7 @@ impl WebPush {
     pub fn on_event(self: &Arc<Self>, user_hash: &str, event: &MailEvent) {
         // A bridge login step, a chat list update, a reaction or typing changes no count.
         #[cfg(feature = "matrix")]
-        if matches!(event, MailEvent::ChatBridgeLogin { .. } | MailEvent::ChatRoomUpdate { .. } | MailEvent::ChatTimelineChange { .. } | MailEvent::ChatTyping { .. }) {
+        if matches!(event, MailEvent::ChatBridgeLogin { .. } | MailEvent::ChatRoomUpdate { .. } | MailEvent::ChatTimelineChange { .. } | MailEvent::ChatTimelineFresh { .. } | MailEvent::ChatTyping { .. }) {
             return;
         }
         // A board's notice is pushed on its own (push_task).
