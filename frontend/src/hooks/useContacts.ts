@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { apiGet, apiPost, apiPostFormData, apiDelete, apiPut } from "@/lib/api";
 import { errorMessage } from "@/lib/apiErrors";
-import type { Contact, ContactBook, ContactInput } from "@/types/contact";
+import type { Contact, ContactBook, ContactInput, CsvMapping, CsvMappingNeeded, ImportResult } from "@/types/contact";
 
 /** Reload the lists after a write; a refused write (an address book's
  * server said no, or the contact changed there) shown, and the lists
@@ -67,20 +67,26 @@ export function useContactBooks(enabled = true) {
   });
 }
 
+/** Import a .vcf or .csv file. A CSV file of a layout Rave does not know
+ * answers with its columns and first rows instead (nothing imported); it is
+ * sent again with the `mapping` the user chose. */
 export function useImportContacts() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (file: File) => {
+    mutationFn: ({ file, mapping }: { file: File; mapping?: CsvMapping }) => {
       const formData = new FormData();
       formData.append("file", file);
-      return apiPostFormData<{ created: number; updated: number; skipped: number }>(
-        "/contacts/import",
-        formData,
-      );
+      if (mapping) formData.append("mapping", JSON.stringify(mapping));
+      return apiPostFormData<ImportResult | CsvMappingNeeded>("/contacts/import", formData);
     },
-    onSuccess: () => {
+    onSuccess: (r) => {
+      if ("needs_mapping" in r) return;
       queryClient.invalidateQueries({ queryKey: ["contacts"] });
       queryClient.invalidateQueries({ queryKey: ["contacts-all-for-autocomplete"] });
+      // Labels and categories may have made groups and put contacts in them.
+      queryClient.invalidateQueries({ queryKey: ["contact-groups"] });
+      queryClient.invalidateQueries({ queryKey: ["contact-group-members"] });
+      queryClient.invalidateQueries({ queryKey: ["contact-groups-for"] });
     },
   });
 }

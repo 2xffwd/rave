@@ -8,7 +8,6 @@ import {
   Loader2,
   FolderPlus,
   Upload,
-  Download,
   Pencil,
   Trash2,
   ChevronLeft,
@@ -24,7 +23,6 @@ import { ContactMasonry } from "@/components/contacts/ContactMasonry";
 import { DemoLocked, LOCKED_CLASS } from "@/components/shared/DemoLocked";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/Chip";
-import { apiDownload } from "@/lib/api";
 import {
   useCreateContact,
   useDeleteContact,
@@ -67,6 +65,9 @@ import { useServerCapability } from "@/hooks/usePgp";
 import { TabDrawer } from "@/components/shared/TabDrawer";
 import { AddFab } from "@/components/shared/AddFab";
 import { SharedContactsDialog } from "@/components/contacts/SharedContactsDialog";
+import { CsvMappingDialog, ExportMenu } from "@/components/contacts/ContactsImportExport";
+import { errorMessage } from "@/lib/apiErrors";
+import type { CsvMapping, CsvMappingNeeded } from "@/types/contact";
 
 export function ContactsPanel() {
   const t = useTranslations("contacts");
@@ -292,20 +293,33 @@ export function ContactsPanel() {
     fileInputRef.current?.click();
   }, []);
 
+  // A CSV file of a layout Rave does not know: the mapping step, then the
+  // same file again with the mapping chosen.
+  const [csvMapping, setCsvMapping] = useState<{ file: File; needed: CsvMappingNeeded } | null>(null);
   const handleFileChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
       if (file) {
-        importContacts.mutate(file);
+        importContacts.mutate(
+          { file },
+          {
+            onSuccess: (r) => {
+              if ("needs_mapping" in r) setCsvMapping({ file, needed: r });
+            },
+          },
+        );
         e.target.value = "";
       }
     },
     [importContacts],
   );
-
-  const handleExport = useCallback(() => {
-    apiDownload("/contacts/export", "contacts.vcf").catch(() => {});
-  }, []);
+  const importMapped = useCallback(
+    (mapping: CsvMapping) => {
+      if (!csvMapping) return;
+      importContacts.mutate({ file: csvMapping.file, mapping }, { onSuccess: () => setCsvMapping(null) });
+    },
+    [importContacts, csvMapping],
+  );
 
   // Contacts → Duplicates: shown in place of the list and the cards.
   const [showDuplicates, setShowDuplicates] = useState(false);
@@ -405,7 +419,7 @@ export function ContactsPanel() {
             {demo ? (
               <DemoLocked reason="lockedUploads" note="popover" align="start">
                 {(locked) => (
-                  <Button variant="ghost" size="icon-sm" aria-label={t("importVcf")} className={LOCKED_CLASS} {...locked}>
+                  <Button variant="ghost" size="icon-sm" aria-label={t("importFile")} className={LOCKED_CLASS} {...locked}>
                     <Upload className="size-4" />
                   </Button>
                 )}
@@ -415,22 +429,14 @@ export function ContactsPanel() {
                 variant="ghost"
                 size="icon-sm"
                 onClick={handleImport}
-                title={t("importVcf")}
-                aria-label={t("importVcf")}
+                title={t("importFile")}
+                aria-label={t("importFile")}
                 disabled={importContacts.isPending}
               >
                 <Upload className="size-4" />
               </Button>
             )}
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              onClick={handleExport}
-              title={t("exportVcf")}
-              aria-label={t("exportVcf")}
-            >
-              <Download className="size-4" />
-            </Button>
+            <ExportMenu group={groups.find((g) => g.id === activeGroupId)} />
             <Button
               variant="ghost"
               size="icon-sm"
@@ -454,13 +460,27 @@ export function ContactsPanel() {
         <input
           ref={fileInputRef}
           type="file"
-          accept=".vcf,.vcard,text/vcard"
+          accept=".vcf,.vcard,text/vcard,.csv,text/csv"
           className="hidden"
           onChange={handleFileChange}
         />
 
         {/* Import status */}
-        {importContacts.isSuccess && (
+        {csvMapping && (
+          <CsvMappingDialog
+            needed={csvMapping.needed}
+            fileName={csvMapping.file.name}
+            pending={importContacts.isPending}
+            onImport={importMapped}
+            onClose={() => setCsvMapping(null)}
+          />
+        )}
+        {importContacts.isError && (
+          <div role="alert" className="border-b border-border bg-destructive/10 px-4 py-2 text-xs text-destructive">
+            {t("importFailed", { error: errorMessage(importContacts.error) })}
+          </div>
+        )}
+        {importContacts.isSuccess && !("needs_mapping" in importContacts.data) && (
           <div className="border-b border-border bg-emerald-500/10 px-4 py-2 text-xs text-emerald-600 dark:text-emerald-400">
             {t("imported", {
               created: importContacts.data.created,

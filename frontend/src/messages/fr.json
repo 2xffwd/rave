@@ -3078,7 +3078,7 @@
       "subjectTooLong": "L’objet est trop long",
       "templateTooLarge": "Le modèle est trop volumineux",
       "invalidSetting": "Le paramètre n’a pas pu être enregistré ({detail})",
-      "contactsImportInvalid": "Le fichier n’est pas un fichier vCard lisible",
+      "contactsImportInvalid": "Le fichier n’est pas un fichier vCard ou CSV lisible",
       "invalidCode": "Le code est incorrect. Vérifiez votre application d’authentification et réessayez.",
       "passkeyStale": "Votre clé d’accès est liée à un ancien mot de passe. Connectez-vous avec votre mot de passe et ajoutez de nouveau la clé d’accès.",
       "passkeyAlreadyAdded": "Cette clé d’accès a déjà été ajoutée",
@@ -3383,8 +3383,36 @@
     "newGroup": "Nouveau groupe",
     "renameGroup": "Renommer le groupe",
     "deleteGroup": "Supprimer le groupe",
-    "importVcf": "Importer des contacts (.vcf)",
-    "exportVcf": "Exporter les contacts (.vcf)",
+    "importFile": "Importer des contacts (.vcf, .csv)",
+    "exportMenu": "Exporter les contacts",
+    "importFailed": "Échec de l’importation : {error}",
+    "export": {
+      "all": "Tous les contacts",
+      "group": "Groupe {name}",
+      "vcf": "vCard (.vcf)",
+      "csv": "CSV, format Google (.csv)"
+    },
+    "csvMapping": {
+      "title": "Quelle colonne contient quoi ?",
+      "intro": "Rave ne connaît pas le format de {file}. Choisissez ce que contient chaque colonne ; les colonnes sur Ignorer ne sont pas importées.",
+      "rows": "{count, plural, one {# contact dans le fichier} other {# contacts dans le fichier}}",
+      "header": "La première ligne contient les noms des colonnes",
+      "column": "Colonne {n}",
+      "needs": "Choisissez une colonne avec un nom, une adresse e-mail ou un numéro de téléphone.",
+      "import": "Importer",
+      "fields": {
+        "ignore": "Ignorer",
+        "name": "Nom",
+        "firstName": "Prénom",
+        "lastName": "Nom de famille",
+        "email": "E-mail",
+        "phone": "Téléphone",
+        "company": "Entreprise",
+        "notes": "Notes",
+        "groups": "Groupes",
+        "birthday": "Anniversaire"
+      }
+    },
     "imported": "Importation : {created} créés, {updated} mis à jour, {skipped} ignorés",
     "shareImport": {
       "title": "{count, plural, one {# contact partagé} other {# contacts partagés}}",

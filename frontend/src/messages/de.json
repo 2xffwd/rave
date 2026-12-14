@@ -3078,7 +3078,7 @@
       "subjectTooLong": "Der Betreff ist zu lang",
       "templateTooLarge": "Die Vorlage ist zu groß",
       "invalidSetting": "Die Einstellung konnte nicht gespeichert werden ({detail})",
-      "contactsImportInvalid": "Die Datei ist keine lesbare vCard-Datei",
+      "contactsImportInvalid": "Die Datei ist keine lesbare vCard- oder CSV-Datei",
       "invalidCode": "Der Code ist falsch. Prüfe deine Authenticator-App und versuch es erneut.",
       "passkeyStale": "Dein Passkey ist mit einem alten Passwort verknüpft. Melde dich mit deinem Passwort an und füge den Passkey erneut hinzu.",
       "passkeyAlreadyAdded": "Dieser Passkey wurde bereits hinzugefügt",
@@ -3383,8 +3383,36 @@
     "newGroup": "Neue Gruppe",
     "renameGroup": "Gruppe umbenennen",
     "deleteGroup": "Gruppe löschen",
-    "importVcf": "Kontakte importieren (.vcf)",
-    "exportVcf": "Kontakte exportieren (.vcf)",
+    "importFile": "Kontakte importieren (.vcf, .csv)",
+    "exportMenu": "Kontakte exportieren",
+    "importFailed": "Import fehlgeschlagen: {error}",
+    "export": {
+      "all": "Alle Kontakte",
+      "group": "Gruppe {name}",
+      "vcf": "vCard (.vcf)",
+      "csv": "CSV, Google-Format (.csv)"
+    },
+    "csvMapping": {
+      "title": "Welche Spalte ist was?",
+      "intro": "Rave kennt das Format von {file} nicht. Wähle, was jede Spalte enthält; Spalten auf Ignorieren werden nicht importiert.",
+      "rows": "{count, plural, one {# Kontakt in der Datei} other {# Kontakte in der Datei}}",
+      "header": "Die erste Zeile enthält die Spaltennamen",
+      "column": "Spalte {n}",
+      "needs": "Wähle eine Spalte mit Name, E-Mail-Adresse oder Telefonnummer.",
+      "import": "Importieren",
+      "fields": {
+        "ignore": "Ignorieren",
+        "name": "Name",
+        "firstName": "Vorname",
+        "lastName": "Nachname",
+        "email": "E-Mail",
+        "phone": "Telefon",
+        "company": "Firma",
+        "notes": "Notizen",
+        "groups": "Gruppen",
+        "birthday": "Geburtstag"
+      }
+    },
     "imported": "Importiert: {created} erstellt, {updated} aktualisiert, {skipped} übersprungen",
     "shareImport": {
       "title": "{count, plural, one {# geteilter Kontakt} other {# geteilte Kontakte}}",

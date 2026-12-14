@@ -3078,7 +3078,7 @@
       "subjectTooLong": "Aihe on liian pitkä",
       "templateTooLarge": "Pohja on liian suuri",
       "invalidSetting": "Asetusta ei voitu tallentaa ({detail})",
-      "contactsImportInvalid": "Tiedosto ei ole luettava vCard-tiedosto",
+      "contactsImportInvalid": "Tiedosto ei ole luettava vCard- tai CSV-tiedosto",
       "invalidCode": "Koodi on väärä. Tarkista todennussovellus ja yritä uudelleen.",
       "passkeyStale": "Pääsyavaimesi on liitetty vanhaan salasanaan. Kirjaudu salasanallasi ja lisää pääsyavain uudelleen.",
       "passkeyAlreadyAdded": "Tämä pääsyavain on jo lisätty",
@@ -3383,8 +3383,36 @@
     "newGroup": "Uusi ryhmä",
     "renameGroup": "Nimeä ryhmä uudelleen",
     "deleteGroup": "Poista ryhmä",
-    "importVcf": "Tuo yhteystietoja (.vcf)",
-    "exportVcf": "Vie yhteystiedot (.vcf)",
+    "importFile": "Tuo yhteystietoja (.vcf, .csv)",
+    "exportMenu": "Vie yhteystiedot",
+    "importFailed": "Tuonti epäonnistui: {error}",
+    "export": {
+      "all": "Kaikki yhteystiedot",
+      "group": "Ryhmä {name}",
+      "vcf": "vCard (.vcf)",
+      "csv": "CSV, Googlen muoto (.csv)"
+    },
+    "csvMapping": {
+      "title": "Mikä sarake on mitäkin?",
+      "intro": "Rave ei tunnista tiedoston {file} muotoa. Valitse, mitä kukin sarake sisältää; Ohita-sarakkeita ei tuoda.",
+      "rows": "{count, plural, one {# yhteystieto tiedostossa} other {# yhteystietoa tiedostossa}}",
+      "header": "Ensimmäisellä rivillä ovat sarakkeiden nimet",
+      "column": "Sarake {n}",
+      "needs": "Valitse sarake, jossa on nimi, sähköpostiosoite tai puhelinnumero.",
+      "import": "Tuo",
+      "fields": {
+        "ignore": "Ohita",
+        "name": "Nimi",
+        "firstName": "Etunimi",
+        "lastName": "Sukunimi",
+        "email": "Sähköposti",
+        "phone": "Puhelin",
+        "company": "Yritys",
+        "notes": "Muistiinpanot",
+        "groups": "Ryhmät",
+        "birthday": "Syntymäpäivä"
+      }
+    },
     "imported": "Tuotu: {created} luotu, {updated} päivitetty, {skipped} ohitettu",
     "shareImport": {
       "title": "{count, plural, one {# jaettu yhteystieto} other {# jaettua yhteystietoa}}",

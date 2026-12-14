@@ -3078,7 +3078,7 @@
       "subjectTooLong": "L'oggetto è troppo lungo",
       "templateTooLarge": "Il modello è troppo grande",
       "invalidSetting": "Impossibile salvare l'impostazione ({detail})",
-      "contactsImportInvalid": "Il file non è un file vCard leggibile",
+      "contactsImportInvalid": "Il file non è un file vCard o CSV leggibile",
       "invalidCode": "Il codice non è corretto. Controlla la tua app di autenticazione e riprova.",
       "passkeyStale": "La tua passkey è collegata a una vecchia password. Accedi con la password e aggiungi di nuovo la passkey.",
       "passkeyAlreadyAdded": "Questa passkey è già stata aggiunta",
@@ -3383,8 +3383,36 @@
     "newGroup": "Nuovo gruppo",
     "renameGroup": "Rinomina gruppo",
     "deleteGroup": "Elimina gruppo",
-    "importVcf": "Importa contatti (.vcf)",
-    "exportVcf": "Esporta contatti (.vcf)",
+    "importFile": "Importa contatti (.vcf, .csv)",
+    "exportMenu": "Esporta contatti",
+    "importFailed": "Importazione non riuscita: {error}",
+    "export": {
+      "all": "Tutti i contatti",
+      "group": "Gruppo {name}",
+      "vcf": "vCard (.vcf)",
+      "csv": "CSV, formato Google (.csv)"
+    },
+    "csvMapping": {
+      "title": "Quale colonna è cosa?",
+      "intro": "Rave non conosce il formato di {file}. Scegli cosa contiene ogni colonna; le colonne su Ignora non vengono importate.",
+      "rows": "{count, plural, one {# contatto nel file} other {# contatti nel file}}",
+      "header": "La prima riga contiene i nomi delle colonne",
+      "column": "Colonna {n}",
+      "needs": "Scegli una colonna con un nome, un indirizzo email o un numero di telefono.",
+      "import": "Importa",
+      "fields": {
+        "ignore": "Ignora",
+        "name": "Nome",
+        "firstName": "Nome di battesimo",
+        "lastName": "Cognome",
+        "email": "Email",
+        "phone": "Telefono",
+        "company": "Azienda",
+        "notes": "Note",
+        "groups": "Gruppi",
+        "birthday": "Compleanno"
+      }
+    },
     "imported": "Importazione: {created} creati, {updated} aggiornati, {skipped} saltati",
     "shareImport": {
       "title": "{count, plural, one {# contatto condiviso} other {# contatti condivisi}}",
