@@ -28,6 +28,8 @@ pub mod chat_notify;
 #[cfg(feature = "matrix")]
 pub mod chat_profile;
 #[cfg(feature = "matrix")]
+pub mod chat_timeline;
+#[cfg(feature = "matrix")]
 pub mod chat_typing;
 #[cfg(feature = "matrix")]
 pub mod chat_kept;

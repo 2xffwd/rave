@@ -154,6 +154,20 @@ pub enum MailEvent {
         room: String,
         kind: String,
     },
+    /// A room's fresh page after a window was shown its cached one
+    /// (feature `matrix`, `routes::chat_timeline`): for the timeline asked
+    /// with `back`, answered from the page rendered at `base` (its
+    /// `as_of`). `messages` as the timeline route lists them, except that a
+    /// message unchanged since `base` is only its event ID.
+    #[cfg(feature = "matrix")]
+    ChatTimelineFresh {
+        room: String,
+        back: usize,
+        base: u64,
+        messages: Vec<serde_json::Value>,
+        utd: usize,
+        prev_available: bool,
+    },
     /// Who is typing in a room now (feature `matrix`): the people the
     /// homeserver lists, without the user and their own network accounts;
     /// empty when nobody is. Nothing is stored or notified.

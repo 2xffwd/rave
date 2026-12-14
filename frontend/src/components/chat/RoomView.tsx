@@ -1000,6 +1000,18 @@ export function RoomView({ room, onBack }: { room: ChatRoom; onBack?: () => void
           <RoomAvatar room={room} className="size-8" />
           <h2 className="min-w-0 truncate text-sm font-semibold">{roomTitle(room)}</h2>
           <NetworkBadge network={room.network} server={room.homeserver} />
+          {timeline.data?.stale && (
+            // The cached page is shown while the room loads from its homeserver.
+            <span
+              className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground"
+              role="status"
+              data-testid="chat-updating"
+              title={timeline.data.as_of ? t("updatingSince", { time: new Date(timeline.data.as_of).toLocaleString() }) : undefined}
+            >
+              <Loader2 className="size-3 animate-spin" aria-hidden />
+              {t("updating")}
+            </span>
+          )}
           <RoomNotifyButton room={room} />
         </div>
         {room.account === "external" && (timeline.data?.utd ?? 0) > 0 && (

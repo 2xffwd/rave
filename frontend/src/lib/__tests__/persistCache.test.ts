@@ -25,4 +25,15 @@ describe("persistCache snapshot", () => {
     expect(messages.some((q) => q.queryKey[2] === 49)).toBe(true); // newest kept
     expect(messages.some((q) => q.queryKey[2] === 0)).toBe(false); // oldest dropped
   });
+
+  it("keeps the chat list and chat state, not the chats' messages", () => {
+    const qc = new QueryClient();
+    qc.setQueryData(["chat", "rooms"], { rooms: [{ id: "!a:example.com", last: { body: "hi" } }], invites: [] });
+    qc.setQueryData(["chat", "state"], { mode: "external" });
+    qc.setQueryData(["chat", "timeline", "!a:example.com", 50], { messages: [], utd: 0, prev_available: false });
+    qc.setQueryData(["chat", "members", "!a:example.com"], { members: [] });
+    const keys = snapshot(qc).queries.map((q) => JSON.stringify(q.queryKey));
+    expect(keys).toEqual(expect.arrayContaining(['["chat","rooms"]', '["chat","state"]']));
+    expect(keys.filter((k) => k.startsWith('["chat"'))).toHaveLength(2);
+  });
 });

@@ -4795,6 +4795,8 @@
     "bridgeSignInOpen": "Kirjaudu",
     "loadOlder": "Lataa vanhempia viestejä",
     "loadingOlder": "Ladataan vanhempia viestejä…",
+    "updating": "Päivitetään…",
+    "updatingSince": "Näytetään {time} ladattu; päivitetään…",
     "beginning": "Keskustelun alku",
     "composerPlaceholder": "Kirjoita viesti",
     "typingOne": "{name} kirjoittaa…",

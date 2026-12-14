@@ -9,8 +9,10 @@ import { dehydrate, hydrate, type DehydratedState, type QueryClient } from "@tan
  * have returned.
  *
  * Kept: the folder list, the first page of each message list, the 40 most recently
- * fetched messages (not huge ones), searches and a few small settings. Dropped on
- * sign-out and on every new sign-in (folder ids are tied to the session).
+ * fetched messages (not huge ones), searches, a few small settings, and the chat
+ * list with each chat's last message (so it shows at once too; not the chats'
+ * messages, which the server keeps a page of). Dropped on sign-out and on every
+ * new sign-in (folder ids are tied to the session).
  */
 
 const DB_NAME = "rave-cache";
@@ -36,6 +38,14 @@ const KEEP = new Set([
   "health",
   "quota",
 ]);
+
+/** Of the chat queries, the ones kept: whether chat is on, and the chat list. */
+const KEEP_CHAT = new Set(["state", "rooms"]);
+
+function kept(key: readonly unknown[]): boolean {
+  if (key[0] === "chat") return key.length === 2 && KEEP_CHAT.has(String(key[1]));
+  return KEEP.has(String(key[0]));
+}
 
 interface Stored {
   version: number;
@@ -82,7 +92,7 @@ export async function restoreCache(queryClient: QueryClient, accountId: string):
 /** The part of the cache worth keeping, trimmed. */
 export function snapshot(queryClient: QueryClient): DehydratedState {
   const state = dehydrate(queryClient, {
-    shouldDehydrateQuery: (q) => q.state.status === "success" && KEEP.has(String(q.queryKey[0])),
+    shouldDehydrateQuery: (q) => q.state.status === "success" && kept(q.queryKey),
   });
   const messages = state.queries
     .filter((q) => q.queryKey[0] === "message")
@@ -123,7 +133,7 @@ export function startPersisting(queryClient: QueryClient, accountId: string): ()
     }, WRITE_EVERY_MS);
   };
   const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
-    if (event.type === "updated" && event.action.type === "success" && KEEP.has(String(event.query.queryKey[0]))) {
+    if (event.type === "updated" && event.action.type === "success" && kept(event.query.queryKey)) {
       schedule();
     }
   });

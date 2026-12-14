@@ -58,8 +58,11 @@
 //! - `GET /rooms/{id}/timeline?back=N` (older events loaded until there
 //!   are at least N messages or the room's start; a total, not a step) →
 //!   `{messages: [{event_id, sender, sender_name, sender_avatar, own, ts,
-//!   body, formatted, msgtype, filename, kind}], utd, prev_available}`,
-//!   oldest first. Outgoing messages can include `delivery_status` with
+//!   body, formatted, msgtype, filename, kind}], utd, prev_available, stale,
+//!   as_of}`, oldest first. `stale`: answered from Rave's copy of the room's
+//!   newest page because the homeserver was slow (`as_of` when it was
+//!   rendered, ms; else null); the fresh page follows as `ChatTimelineFresh`,
+//!   see [`super::chat_timeline`]. Outgoing messages can include `delivery_status` with
 //!   state, delivered and read counts, and total (null when unknown).
 //!   `sender_avatar` as `avatar` below, or null. `kind`:
 //!   `message` (`body` the text), `media` (`msgtype` m.image/m.file/m.video/
@@ -134,7 +137,9 @@
 //!   (at most one per room and second); `ChatBridgeLogin {bridge, login_id,
 //!   step}`; `ChatTimelineChange {room, kind}` when a reaction came or went
 //!   (`reaction`) or a message was deleted (`redaction`); `ChatTyping {room,
-//!   users}` (see [`super::chat_typing`]).
+//!   users}` (see [`super::chat_typing`]); `ChatTimelineFresh {room, back,
+//!   base, messages, utd, prev_available}` after a `stale` timeline (see
+//!   [`super::chat_timeline`]).
 //! - `PUT /rooms/{id}/typing` `{typing}`: see [`super::chat_typing`].
 //! - Reactions, edits, deletions, forwarding, marked unread and saved
 //!   messages: see [`super::chat_actions`].
@@ -686,11 +691,12 @@ pub async fn join(Extension(session): Extension<SessionState>, Path(id): Path<St
 
 /// `POST /api/chat/rooms/{id}/leave`: decline an invite, or leave a chat.
 pub async fn leave(Extension(session): Extension<SessionState>, Path(id): Path<String>) -> Result<Response, AppError> {
-    let (_, room) = any_room(&session.user_hash, &id).await?;
+    let (c, room) = any_room(&session.user_hash, &id).await?;
     if !matches!(room.state(), matrix_sdk::RoomState::Invited | matrix_sdk::RoomState::Joined) {
         return Err(AppError::BadRequest("Not in this chat".to_string()));
     }
     room.leave().await.map_err(|e| AppError::InternalError(format!("leave: {e}")))?;
+    c.pages.forget(room.room_id().as_str()).await;
     Ok(Json(json!({ "status": "ok" })).into_response())
 }
 
@@ -720,18 +726,28 @@ fn listed(content: &TimelineItemContent) -> bool {
 /// `GET /api/chat/rooms/{id}/timeline?back=N`: the loaded timeline, messages
 /// only, oldest first, with why a message cannot be read. `back` is a total,
 /// not a step: asking for the same number again (a refetch after a new
-/// message) loads nothing more.
+/// message) loads nothing more. A room that takes long to load answers from
+/// its cached page (`stale: true`), see [`super::chat_timeline`].
 pub async fn timeline(
     Extension(session): Extension<SessionState>,
     Path(id): Path<String>,
     Query(q): Query<TimelineQuery>,
 ) -> Result<Response, AppError> {
     let (c, room) = joined(&session.user_hash, &id).await?;
-    if let Err(error) = matrix::timing::phase("history", crate::matrix::history::refresh(&session.user_hash, &room, c.account.as_str(), None)).await {
+    let want = usize::from(q.back).min(MAX_BACK);
+    let page = super::chat_timeline::open(&session.user_hash, c, room, want).await?;
+    Ok(Json(page).into_response())
+}
+
+/// The room's timeline rendered: at least `want` messages, or the room's
+/// start (older ones are paginated from the homeserver), filtered by what
+/// the user may see ([`visible_only`]).
+pub(crate) async fn render_page(user: &str, c: &UserClient, room: &Room, want: usize) -> Result<matrix::pages::Page, AppError> {
+    let id = room.room_id().to_string();
+    if let Err(error) = matrix::timing::phase("history", crate::matrix::history::refresh(user, room, c.account.as_str(), None)).await {
         tracing::warn!(%error, "Chat: could not refresh timeline visibility");
     }
     let t = c.timeline(room.room_id()).await.map_err(AppError::InternalError)?;
-    let want = usize::from(q.back).min(MAX_BACK);
     let mut hit_start = match t.live_back_pagination_status().await {
         Some((PaginationStatus::Idle { hit_timeline_start }, _)) => hit_timeline_start,
         _ => false,
@@ -777,7 +793,7 @@ pub async fn timeline(
     let mut names: std::collections::HashMap<String, String> = std::collections::HashMap::new();
     let mut avatars: std::collections::HashMap<String, Option<String>> = std::collections::HashMap::new();
     // A room bridged to a network: its notices may say what they are only in their text.
-    let bridged = c.meta.network(&room).await.is_some_and(|n| n != "matrix");
+    let bridged = c.meta.network(room).await.is_some_and(|n| n != "matrix");
     let render = std::time::Instant::now();
     for item in t.items().await {
         let Some(ev) = item.as_event() else { continue };
@@ -826,16 +842,16 @@ pub async fn timeline(
         let sender_name = match (names.get(sender), ev.sender_profile()) {
             (Some(n), _) => n.clone(),
             // The user: their name on the room's network (RoomMeta::sender_name).
-            (None, _) if ev.is_own() => c.meta.sender_name(&room, sender).await,
+            (None, _) if ev.is_own() => c.meta.sender_name(room, sender).await,
             (None, TimelineDetails::Ready(p)) if p.display_name.is_some() => c.meta.contact_name(p.display_name.clone().unwrap_or_default(), Some(sender)).await,
-            (None, _) => c.meta.sender_name(&room, sender).await,
+            (None, _) => c.meta.sender_name(room, sender).await,
         };
         names.insert(sender.to_string(), sender_name.clone());
         let sender_avatar = match (avatars.get(sender), ev.sender_profile()) {
             (Some(a), _) => a.clone(),
-            (None, _) if ev.is_own() => c.meta.sender_avatar(&room, sender).await,
+            (None, _) if ev.is_own() => c.meta.sender_avatar(room, sender).await,
             (None, TimelineDetails::Ready(p)) if p.avatar_url.is_some() => p.avatar_url.as_ref().and_then(|u| c.meta.avatar_url(u.as_str())),
-            (None, _) => c.meta.sender_avatar(&room, sender).await,
+            (None, _) => c.meta.sender_avatar(room, sender).await,
         };
         avatars.insert(sender.to_string(), sender_avatar.clone());
         // A bot's or webhook's own name and picture for this message (Slack).
@@ -849,13 +865,13 @@ pub async fn timeline(
             Some(_) => c.meta.linked_name(sender).await.unwrap_or(sender_name),
             None => sender_name,
         };
-        let (in_reply_to, thread_root, thread_replies) = super::chat_compose::relations_json(&c, &room, ev).await;
+        let (in_reply_to, thread_root, thread_replies) = super::chat_compose::relations_json(c, room, ev).await;
         // The bridge's link previews, from the event as sent or its latest
         // edit (Slack adds unfurls by editing); their pictures are asked
         // for by that event's ID.
         let link_previews = crate::matrix::media::link_previews(crate::matrix::media::previews_content(&latest["content"]));
         let previews_event = latest["event_id"].as_str().filter(|_| !link_previews.is_empty()).map(str::to_string);
-        let reactions = super::chat_actions::reactions_json(&c, &room, ev, &mut names).await;
+        let reactions = super::chat_actions::reactions_json(c, room, ev, &mut names).await;
         messages.push(json!({
             "event_id": ev.event_id().map(|e| e.to_string()),
             "sender": sender,
@@ -889,29 +905,48 @@ pub async fn timeline(
         }));
     }
     matrix::timing::record("render", render.elapsed());
-    let hidden = matrix::timing::phase("db", crate::matrix::index::removed_or_empty(&session.user_hash, &c.client)).await;
-    let candidates = messages.iter().flat_map(|message| [
+    let mut page = matrix::pages::Page { messages, utd, prev_available: !hit_start, as_of: 0 };
+    visible_only(user, c, &id, &mut page).await?;
+    matrix::timing::phase("delivery", c.meta.add_delivery(room, bridged, &mut page.messages)).await;
+    matrix::timing::phase("db", show_kept(user, c.account, &mut page.messages)).await;
+    Ok(page)
+}
+
+/// Keep what the user may see of a page, fresh or cached: not removed
+/// messages, nothing from before a removal of the room's history (#82),
+/// no answers to or threads of hidden messages.
+pub(crate) async fn visible_only(user: &str, c: &UserClient, id: &str, page: &mut matrix::pages::Page) -> Result<(), AppError> {
+    let hidden = matrix::timing::phase("db", crate::matrix::index::removed_or_empty(user, &c.client)).await;
+    let candidates = page.messages.iter().flat_map(|message| [
         message["event_id"].as_str(),
         message["in_reply_to"]["event_id"].as_str(),
         message["thread_root"].as_str(),
     ]).flatten().map(str::to_owned).collect();
-    let histories = matrix::timing::phase("history", crate::matrix::history::for_events(&session.user_hash, &c.client, candidates)).await.map_err(AppError::InternalError)?;
-    if let Some(history) = histories.get(&id) {
+    let histories = matrix::timing::phase("history", crate::matrix::history::for_events(user, &c.client, candidates)).await.map_err(AppError::InternalError)?;
+    filter_visible(page, id, histories.get(id), &hidden);
+    Ok(())
+}
+
+/// [`visible_only`] with what the database said: the room's visibility
+/// after a removal of its history (if any) and the removed messages.
+pub(crate) fn filter_visible(page: &mut matrix::pages::Page, id: &str, history: Option<&crate::matrix::history::Visibility>, hidden: &crate::matrix::index::Removed) {
+    let messages = &mut page.messages;
+    if let Some(history) = history {
         let before = messages.len();
         messages.retain(|m| crate::matrix::history::visible(Some(history), m["event_id"].as_str()));
-        if messages.len() < before { hit_start = true; }
-        for m in &mut messages {
-            if m["in_reply_to"]["event_id"].as_str().is_some_and(|event| !history.events.contains(event) || hidden.contains(&(id.clone(), event.into()))) {
+        if messages.len() < before { page.prev_available = false; }
+        for m in messages.iter_mut() {
+            if m["in_reply_to"]["event_id"].as_str().is_some_and(|event| !history.events.contains(event) || hidden.contains(&(id.to_string(), event.into()))) {
                 m["in_reply_to"] = serde_json::Value::Null;
             }
-            if m["thread_root"].as_str().is_some_and(|event| !history.events.contains(event) || hidden.contains(&(id.clone(), event.into()))) {
+            if m["thread_root"].as_str().is_some_and(|event| !history.events.contains(event) || hidden.contains(&(id.to_string(), event.into()))) {
                 m["thread_root"] = serde_json::Value::Null;
             }
         }
-        utd = messages.iter().filter(|m| m["kind"].as_str().is_some_and(|s| s.starts_with("utd"))).count();
+        page.utd = messages.iter().filter(|m| m["kind"].as_str().is_some_and(|s| s.starts_with("utd"))).count();
     }
     messages.retain_mut(|m| {
-        let removed = |field: &str| m[field].as_str().is_some_and(|event| hidden.contains(&(id.clone(), event.into())));
+        let removed = |field: &str| m[field].as_str().is_some_and(|event| hidden.contains(&(id.to_string(), event.into())));
         if removed("event_id") {
             return false;
         }
@@ -921,15 +956,12 @@ pub async fn timeline(
         }
         true
     });
-    matrix::timing::phase("delivery", c.meta.add_delivery(&room, bridged, &mut messages)).await;
-    matrix::timing::phase("db", show_kept(&session.user_hash, c.account, &mut messages)).await;
-    Ok(Json(json!({ "messages": messages, "utd": utd, "prev_available": !hit_start })).into_response())
 }
 
 /// Deleted messages the user kept (Settings → Chat → "Keep messages others
 /// delete"; `db::chat_kept`) shown as they were, marked `deleted: {kind,
 /// at}` (`deleted` or `disappeared`, ms) and no longer editable.
-async fn show_kept(user: &str, account: Account, messages: &mut [serde_json::Value]) {
+pub(crate) async fn show_kept(user: &str, account: Account, messages: &mut [serde_json::Value]) {
     let ids: Vec<String> =
         messages.iter().filter(|m| m["kind"] == "redacted").filter_map(|m| m["event_id"].as_str().map(str::to_string)).collect();
     if ids.is_empty() {

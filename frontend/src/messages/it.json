@@ -4795,6 +4795,8 @@
     "bridgeSignInOpen": "Accedi",
     "loadOlder": "Carica messaggi precedenti",
     "loadingOlder": "Caricamento dei messaggi precedenti…",
+    "updating": "Aggiornamento…",
+    "updatingSince": "Mostra quanto caricato il {time}; aggiornamento…",
     "beginning": "Inizio della conversazione",
     "composerPlaceholder": "Scrivi un messaggio",
     "typingOne": "{name} sta scrivendo…",

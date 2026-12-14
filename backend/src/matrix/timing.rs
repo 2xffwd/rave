@@ -17,8 +17,10 @@
 //! Per-call and per-phase times are sums, and a phase includes the
 //! homeserver calls made inside it.
 //!
-//! Outside such a scope (sync, background tasks) the wrappers only run the
-//! future.
+//! A room rendered in the background (the timeline answered from its cached
+//! page, or warmed after a start) runs in a scope of its own
+//! ([`background`]), logged as `Chat: slow background load`. Outside a scope
+//! (sync, other background tasks) the wrappers only run the future.
 
 use std::future::IntoFuture;
 use std::sync::{Arc, LazyLock, Mutex};
@@ -220,6 +222,35 @@ pub async fn slow_requests(matched: Option<MatchedPath>, req: Request, next: Nex
     response
 }
 
+/// Runs `f`, work for a route done after (or without) a request (`what`:
+/// `timeline`, a room rendered in the background, #101), in a scope of its
+/// own: logged as `Chat: slow background load` when slower than
+/// [`threshold`], with the same breakdown as a request.
+pub async fn background<F: IntoFuture>(what: &'static str, f: F) -> F::Output {
+    let scope = Arc::new(Scope::default());
+    let start = Instant::now();
+    let out = SCOPE.scope(scope.clone(), f.into_future()).await;
+    let total = start.elapsed();
+    if is_slow(total, threshold()) {
+        let i = scope.0.lock().unwrap_or_else(|e| e.into_inner());
+        let s = summary(total, &i, Instant::now());
+        let (account, homeserver_host) = i.account.clone().unwrap_or(("", String::new()));
+        tracing::info!(
+            what,
+            room = i.room.as_deref().unwrap_or(""),
+            account,
+            homeserver_host = %homeserver_host,
+            total_ms = s.total_ms as u64,
+            homeserver_ms = s.homeserver_ms as u64,
+            rave_ms = s.rave_ms as u64,
+            calls = %s.calls,
+            phases = %s.phases,
+            "Chat: slow background load"
+        );
+    }
+    out
+}
+
 /// A client's first sync after it started: logged when slower than
 /// [`threshold`]. `restore_ms`: the session's restore before the sync;
 /// `running_ms`: until the sync service ran; `all_rooms_ms`: until the room
@@ -325,6 +356,17 @@ mod tests {
             let body = axum::body::to_bytes(res.into_body(), 1024).await.unwrap();
             assert_eq!(&body[..], want.as_bytes(), "{uri}");
         }
+    }
+
+    #[tokio::test]
+    async fn background_work_has_a_scope_of_its_own() {
+        let inner = background("timeline", async {
+            homeserver("messages", async {}).await;
+            SCOPE.with(|s| s.0.lock().unwrap().calls.len())
+        })
+        .await;
+        assert_eq!(inner, 1);
+        assert!(SCOPE.try_with(|_| ()).is_err(), "nothing left behind");
     }
 
     #[tokio::test]

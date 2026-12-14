@@ -4795,6 +4795,8 @@
     "bridgeSignInOpen": "Anmelden",
     "loadOlder": "Ältere Nachrichten laden",
     "loadingOlder": "Ältere Nachrichten werden geladen…",
+    "updating": "Wird aktualisiert…",
+    "updatingSince": "Stand von {time}; wird aktualisiert…",
     "beginning": "Beginn der Unterhaltung",
     "composerPlaceholder": "Nachricht schreiben",
     "typingOne": "{name} schreibt…",

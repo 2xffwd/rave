@@ -234,6 +234,49 @@ describe("RoomView", () => {
     await screen.findByText("live one");
   });
 
+  it("shows a slow room's cached page at once, marked updating, and merges the fresh page in without moving it", async () => {
+    const fetchMock = stubChatServer({
+      [`GET /chat/rooms/${enc}/timeline?back=50`]: () =>
+        json(200, { messages: [msg(1, {}), msg(2, {}), msg(3, {})], utd: 0, prev_available: true, stale: true, as_of: T0 }),
+      [`POST /chat/rooms/${enc}/read`]: () => json(200, { status: "ok" }),
+      "POST /chat/viewing": () => json(200, { status: "ok" }),
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <RoomView room={ROOM} />
+      </QueryClientProvider>,
+    );
+    await screen.findByText("message 1");
+    expect(screen.getByTestId("chat-updating").textContent).toBe("Updating…");
+    const first = screen.getByText("message 1").closest("[data-event-id]");
+    const scroller = screen.getByTestId("chat-timeline");
+    // The reader is up in the room, not at the newest message.
+    Object.defineProperty(scroller, "scrollHeight", { configurable: true, value: 2000 });
+    Object.defineProperty(scroller, "clientHeight", { configurable: true, value: 500 });
+    scroller.scrollTop = 300;
+    fireEvent.scroll(scroller);
+
+    act(() =>
+      applyChatEvent(client, {
+        type: "ChatTimelineFresh",
+        data: { room: ROOM.id, back: 50, base: T0, messages: ["$e2", msg(3, { body: "message 3 (edited)" }), msg(4, {})], utd: 0, prev_available: true },
+      }),
+    );
+    await screen.findByText("message 4");
+    expect(screen.queryByTestId("chat-updating")).toBeNull();
+    expect(screen.getAllByTestId("chat-message").map((r) => r.textContent?.match(/message \d( \(edited\))?/)?.[0])).toEqual([
+      "message 1",
+      "message 2",
+      "message 3 (edited)",
+      "message 4",
+    ]);
+    // Kept in place: the same row above, the same scroll position, no reload.
+    expect(screen.getByText("message 1").closest("[data-event-id]")).toBe(first);
+    expect(scroller.scrollTop).toBe(300);
+    expect(callsTo(fetchMock, "GET", `/chat/rooms/${enc}/timeline?back=50`)).toHaveLength(1);
+  });
+
   it("shows media as a placeholder with its file name and caption, and other kinds by name", async () => {
     setup([
       msg(1, { kind: "media", msgtype: "m.image", filename: "IMG_1.jpg", body: null }),
