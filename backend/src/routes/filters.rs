@@ -131,18 +131,35 @@ fn refuse_forward_in_demo(config: &AppConfig, actions: Option<&[FilterAction]>) 
     Ok(())
 }
 
+/// The account's trash folder (its IMAP name): where Delete files mail.
+pub(crate) fn trash_folder(conn: &rusqlite::Connection) -> String {
+    db::folders::find_folder_by_attribute(conn, "\\Trash").ok().flatten().unwrap_or_else(|| "Trash".to_string())
+}
+
 /// Spawn a background task to push the given filter set to ManageSieve.
-/// No-op if sieve_host is not configured. Failures are logged, not propagated.
-fn push_sieve_async(config: &Arc<AppConfig>, session: &SessionState, rules: Vec<db::filters::FilterRule>) {
+/// No-op if sieve_host is not configured. A failure is logged; until a push
+/// succeeds, Rave runs every rule on new mail itself (`crate::sieve::pushed`),
+/// and pushes again when new mail comes. Pushes run in the order they were
+/// asked for: an older rule set never overwrites a newer one.
+pub(crate) async fn push_sieve_async(
+    config: &Arc<AppConfig>,
+    session: &SessionState,
+    db_pool_manager: &db::pool::DbPoolManager,
+    rules: Vec<db::filters::FilterRule>,
+) {
     if config.sieve_host.is_none() {
         return;
     }
+    let ticket = crate::sieve::push_ticket(&session.email);
+    let trash = db::pool::with_user_db(db_pool_manager, &session.user_hash, |conn| Ok(trash_folder(conn)))
+        .await
+        .unwrap_or_else(|_| "Trash".to_string());
     let config = Arc::clone(config);
     let email = session.email.clone();
     let password = session.password.clone();
     let imap = session.imap_endpoint();
     tokio::spawn(async move {
-        crate::sieve::push_filters(&config, &imap, &email, &password, &rules).await;
+        let _ = crate::sieve::push_filters(&config, &imap, &email, &password, &rules, &trash, Some(ticket)).await;
     });
 }
 
@@ -448,7 +465,7 @@ pub(crate) async fn create_filter(
     .await
     .map_err(invalid_filter)?;
     let (rule, rules) = created.ok_or_else(agent_limit)?;
-    push_sieve_async(config, session, rules);
+    push_sieve_async(config, session, db_pool_manager, rules).await;
     Ok(Json(rule).into_response())
 }
 
@@ -540,7 +557,7 @@ pub(crate) async fn update_filter(
     .await
     .map_err(invalid_filter)??;
     let (rule, rules) = changed.ok_or_else(|| AppError::NotFound("Filter rule not found".to_string()))?;
-    push_sieve_async(config, session, rules);
+    push_sieve_async(config, session, db_pool_manager, rules).await;
     Ok(Json(rule).into_response())
 }
 
@@ -593,7 +610,7 @@ pub(crate) async fn delete_filter(
     if !deleted {
         return Err(AppError::NotFound("Filter rule not found".to_string()));
     }
-    push_sieve_async(config, session, rules);
+    push_sieve_async(config, session, db_pool_manager, rules).await;
     Ok(Json(serde_json::json!({ "status": "ok" })).into_response())
 }
 
@@ -624,7 +641,7 @@ pub async fn reorder_filters_handler(
     })
     .await
     .map_err(AppError::InternalError)?;
-    push_sieve_async(&config, &session, rules.clone());
+    push_sieve_async(&config, &session, &db_pool_manager, rules.clone()).await;
     Ok(rules_response(rules, &config, &session))
 }
 
