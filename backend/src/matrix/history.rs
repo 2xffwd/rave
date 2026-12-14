@@ -272,9 +272,12 @@ async fn refresh_with_db(db: &db::pool::DbPoolManager, user: &str, room: &Room, 
             stops(&saved)
         }
     };
-    let mut follow_pending = saved.pending.is_some() && event.is_some();
     // A scan starts at the live end of the room and goes back to the anchor.
-    // An unfinished one continues from where it stopped.
+    // An unfinished one continues from where it stopped, and covers only
+    // what was in the room when it began: once it is complete, scan again
+    // from the live end, so that a complete refresh covers every event sync
+    // has delivered so far ([`Deliveries::verify`]).
+    let mut follow_pending = saved.pending.is_some();
     let mut from = saved.pending;
     let mut scan = Scan::saved(saved.page_anchor.as_deref());
     for _ in 0..PAGE_LIMIT {
@@ -319,11 +322,13 @@ async fn refresh_with_db(db: &db::pool::DbPoolManager, user: &str, room: &Room, 
             }
             from = Some(next);
         } else {
-            if event.is_none() || position(db, user, identity, id, event).await?.is_some_and(|p| p.observed_at.is_some()) {
-                return Ok(true);
-            }
+            let covered = match event {
+                None => !follow_pending,
+                Some(_) => position(db, user, identity, id, event).await?.is_some_and(|p| p.observed_at.is_some()),
+            };
+            if covered { return Ok(true) }
             if !follow_pending { return Ok(false) }
-            // The event arrived after the scan that was being continued
+            // Events may have arrived after the scan that was being continued
             // began: scan again from the live end.
             follow_pending = false;
             stop = stops(&scan.anchors(&stop));
@@ -779,6 +784,29 @@ mod tests {
         let shown = shown(&db, USER, &ids).await;
         assert_eq!(shown.len(), 130);
         assert!(shown.iter().all(|id| id.starts_with("$new")));
+    }
+
+    #[tokio::test]
+    async fn a_continued_scan_is_followed_by_one_from_the_live_end() {
+        // A scan left unfinished covers only what was in the room when it
+        // began: a refresh that completes it must also take in what arrived
+        // since, or the newest message's deliveries are dropped.
+        const USER: &str = "continued-test";
+        let (_temp, db) = user_db(USER);
+        let hs = homeserver("join").await;
+        let room = hs.room();
+        hs.send((0..5).map(|i| message(&format!("$old{i}"), i)));
+        remove(&db, USER, Some(anchor(&room).await.unwrap().unwrap())).await;
+        hs.send((0..500).map(|i| message(&format!("$new{i}"), 100 + i)));
+        assert!(!refresh_with_db(&db, USER, &room, "main", None).await.unwrap(), "more than one refresh's pages");
+        hs.send([message("$last", 1000)]);
+        let mut rounds = 0;
+        while !refresh_with_db(&db, USER, &room, "main", None).await.unwrap() {
+            rounds += 1;
+            assert!(rounds < 5);
+        }
+        assert!(live_with_db(&db, USER, &room, "$last", 1000, 0).await.unwrap(), "verified when the refresh says it is complete");
+        assert_eq!(shown(&db, USER, &["$old4", "$new0", "$new499", "$last"]).await, ["$last", "$new0", "$new499"]);
     }
 
     #[test]
