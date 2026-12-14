@@ -386,6 +386,56 @@ async fn downloads_are_attachments_sandboxed_with_ranges() {
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
+/// Revalidation and ranges go by the version's ETag: after an older
+/// version is restored (its blob is older) a cached copy of the newer one
+/// is not "not modified", and a resumed download does not splice two
+/// versions.
+#[tokio::test]
+async fn content_conditionals_follow_the_version_not_the_blob() {
+    let e = env(|_| {});
+    let (_, body) = e.upload("", &[("file", Some("notes.txt"), b"one")]).await;
+    let id = body["files"][0]["id"].as_i64().unwrap();
+    let v1 = body["files"][0]["version_id"].as_i64().unwrap();
+    let etag1 = format!("\"{}\"", body["files"][0]["etag"].as_str().unwrap());
+    let uri = format!("/api/files/{id}/content");
+    let (status, h, _) = e.raw("PUT", &uri, &[("if-match", &etag1)], Body::from("two")).await;
+    assert_eq!(status, StatusCode::OK);
+    let etag2 = h["etag"].to_str().unwrap().to_string();
+
+    let (status, h, bytes) = e.raw("GET", &uri, &[("if-none-match", &etag2)], Body::empty()).await;
+    assert_eq!((status, bytes.len()), (StatusCode::NOT_MODIFIED, 0));
+    assert_eq!(h["etag"], etag2.as_str());
+    let (status, h, _) = e.raw("GET", &uri, &[], Body::empty()).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(h.get("last-modified").is_none(), "no blob mtime to revalidate by");
+
+    let (status, _) = e.json("POST", &format!("/api/files/{id}/versions/{v1}/restore"), None).await;
+    assert_eq!(status, StatusCode::OK);
+    let later = httpdate(std::time::SystemTime::now() + std::time::Duration::from_secs(3600));
+    let (status, h, bytes) = e.raw("GET", &uri, &[("if-none-match", &etag2), ("if-modified-since", &later)], Body::empty()).await;
+    assert_eq!(status, StatusCode::OK, "a stale copy is not revalidated");
+    assert_eq!(bytes, b"one");
+    let etag3 = h["etag"].to_str().unwrap().to_string();
+    assert_ne!(etag3, etag2);
+    let (status, _, _) = e.raw("GET", &uri, &[("if-none-match", &format!("\"x\", {etag3}"))], Body::empty()).await;
+    assert_eq!(status, StatusCode::NOT_MODIFIED);
+    let (status, _, _) = e.raw("GET", &uri, &[("if-modified-since", &later)], Body::empty()).await;
+    assert_eq!(status, StatusCode::OK);
+
+    // A range of a version that is no longer current: all of the new one.
+    let (status, _, bytes) = e.raw("GET", &uri, &[("range", "bytes=1-2"), ("if-range", &etag2)], Body::empty()).await;
+    assert_eq!((status, bytes.as_slice()), (StatusCode::OK, b"one".as_slice()));
+    let (status, _, bytes) = e.raw("GET", &uri, &[("range", "bytes=1-2"), ("if-range", &later)], Body::empty()).await;
+    assert_eq!((status, bytes.as_slice()), (StatusCode::OK, b"one".as_slice()));
+    let (status, _, bytes) = e.raw("GET", &uri, &[("range", "bytes=1-2"), ("if-range", &etag3)], Body::empty()).await;
+    assert_eq!((status, bytes.as_slice()), (StatusCode::PARTIAL_CONTENT, b"ne".as_slice()));
+}
+
+fn httpdate(t: std::time::SystemTime) -> String {
+    use chrono::{DateTime, Utc};
+    DateTime::<Utc>::from(t).format("%a, %d %b %Y %H:%M:%S GMT").to_string()
+}
+
 /// The web app shows images and PDFs of Files by a plain link (`<img src>`,
 /// pdf.js): the session cookies and `?account_id=`, no header. That must be
 /// the user's file, not a 401 that would sign the page out.

@@ -781,6 +781,22 @@ fn quoted(etag: &str) -> Option<HeaderValue> {
     HeaderValue::from_str(&format!("\"{etag}\"")).ok()
 }
 
+/// Whether an `If-None-Match` (`weak`: `W/` tags count, `*` matches) or an
+/// `If-Range` (strong only) header names `etag`.
+fn etag_listed(header: &str, etag: &str, weak: bool) -> bool {
+    header.split(',').map(str::trim).any(|t| {
+        if weak && t == "*" {
+            return true;
+        }
+        let t = match t.strip_prefix("W/") {
+            Some(rest) if weak => rest,
+            Some(_) => return false,
+            None => t,
+        };
+        t.strip_prefix('"').and_then(|t| t.strip_suffix('"')) == Some(etag)
+    })
+}
+
 /// `GET /api/files/{id}/content[?version=]`: the bytes, always as a
 /// download (`attachment`, `nosniff`, sandboxed), with `Range` support.
 pub async fn content(
@@ -799,12 +815,30 @@ pub async fn content(
     .await?;
     let store = store_for(&services, &session)?;
     let path = store.blob_path(&v.sha256);
+    let etag = if Some(v.id) == f.current_version_id { f.etag.clone() } else { fdb::etag_for(v.id, &v.sha256) };
 
-    let mut req = Request::builder().method("GET").uri("/");
-    for name in [header::RANGE, header::IF_RANGE, header::IF_MODIFIED_SINCE] {
-        if let Some(value) = headers.get(&name) {
-            req = req.header(name, value);
+    // The conditionals go by the version's ETag, never by the blob's
+    // mtime: a restored (or deduplicated) older version has an older blob.
+    if let Some(inm) = headers.get(header::IF_NONE_MATCH).and_then(|v| v.to_str().ok())
+        && etag_listed(inm, &etag, true)
+    {
+        let mut res = StatusCode::NOT_MODIFIED.into_response();
+        let h = res.headers_mut();
+        if let Some(e) = quoted(&etag) {
+            h.insert(header::ETAG, e);
         }
+        h.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-cache"));
+        return Ok(res);
+    }
+    // A range only of the same version (If-Range with a date never
+    // matches: there is no Last-Modified); otherwise all of it.
+    let range_ok = match headers.get(header::IF_RANGE).and_then(|v| v.to_str().ok()) {
+        Some(ir) => ir.trim().starts_with('"') && etag_listed(ir, &etag, false),
+        None => true,
+    };
+    let mut req = Request::builder().method("GET").uri("/");
+    if range_ok && let Some(range) = headers.get(header::RANGE) {
+        req = req.header(header::RANGE, range);
     }
     let req = req.body(Body::empty()).map_err(|e| AppError::InternalError(e.to_string()))?;
     let res = tower::ServiceExt::oneshot(tower_http::services::ServeFile::new(&path), req).await.unwrap_or_else(|e| match e {});
@@ -814,12 +848,12 @@ pub async fn content(
     }
     let mut res = res.map(Body::new);
     let h = res.headers_mut();
+    h.remove(header::LAST_MODIFIED);
     let ct = HeaderValue::from_str(&f.mime).ok().filter(|_| !f.mime.is_empty()).unwrap_or(HeaderValue::from_static("application/octet-stream"));
     h.insert(header::CONTENT_TYPE, ct);
     if let Ok(v) = HeaderValue::from_str(&super::messages::inline_image::disposition("attachment", &f.name)) {
         h.insert(header::CONTENT_DISPOSITION, v);
     }
-    let etag = if Some(v.id) == f.current_version_id { f.etag.clone() } else { fdb::etag_for(v.id, &v.sha256) };
     if let Some(e) = quoted(&etag) {
         h.insert(header::ETAG, e);
     }
