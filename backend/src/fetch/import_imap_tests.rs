@@ -419,7 +419,7 @@ async fn budget_stop_resume_and_a_crash_after_the_claim() {
         .map(|_| ())
     })
     .await;
-    let header = format!("{}: {}\r\nSubject: Sent mail\r\n\r\nx", import_imap::IMPORT_ID_HEADER, import_imap::import_id(&key));
+    let header = format!("{}: {}\r\nSubject: Sent mail\r\n\r\nx", import_imap::IMPORT_ID_HEADER, e.svc.import_id(USER, e.id, &key));
     e.local.appended_dated.lock().unwrap().push(("Sent".into(), header.into_bytes(), vec![], None));
 
     assert_eq!(e.run(&mut RunState::default()).await, Outcome::Done);
@@ -500,4 +500,282 @@ async fn folders_without_keywords_get_no_tags() {
     assert_eq!(e.run(&mut RunState::default()).await, Outcome::Done);
     assert_eq!(e.appended_subject("Inbox mail")[0].2, vec!["\\Seen".to_string()]);
     assert_eq!(e.job().await.tags_ok, Some(false));
+}
+
+impl Env {
+    async fn left_out(&self) -> Vec<(String, String)> {
+        let id = self.id;
+        self.q(move |c| fi::left_out_list(c, id)).await.into_iter().map(|l| (l.display, l.reason)).collect()
+    }
+
+    fn refuse(&self, folder: &str, times: u32, answer: &str) {
+        self.remote.state.lock().unwrap().refuse_select.insert(folder.into(), (times, FetchError::new(codes::PROTOCOL, &format!("Protocol error: NO: {answer}"))));
+    }
+}
+
+/// A limit or a passing fault answered to EXAMINE waits and tries the folder
+/// again; it is never left out for that.
+#[tokio::test]
+async fn a_folder_refused_for_now_is_tried_again() {
+    for answer in ["[UNAVAILABLE] Server busy", "[INUSE] Mailbox in use", "[SERVERBUG] Internal error"] {
+        let e = env(mailbox()).await;
+        // The count at the start opens it once, then the folder itself.
+        e.refuse("Work", 2, answer);
+        e.start().await;
+        let mut rs = RunState::default();
+        let Outcome::Wait { reason, .. } = e.run(&mut rs).await else { panic!("{answer}: waits") };
+        assert_eq!(reason, if answer.contains("SERVERBUG") { "backoff" } else { "throttled" }, "{answer}");
+        assert!(e.left_out().await.is_empty());
+        e.clock.advance(3 * 3600);
+        assert_eq!(e.run(&mut rs).await, Outcome::Done, "{answer}");
+        assert_eq!(e.folder_of("Work mail").as_deref(), Some("Work"), "{answer}");
+        assert!(e.left_out().await.is_empty());
+    }
+}
+
+/// A folder the source refuses for good is left out, and the finished
+/// import keeps saying so; once it opens, a new run imports it.
+#[tokio::test]
+async fn a_folder_refused_for_good_is_left_out_visibly() {
+    let e = env(mailbox()).await;
+    e.refuse("Work", 1000, "[NOPERM] Access denied");
+    e.start().await;
+    assert_eq!(e.run(&mut RunState::default()).await, Outcome::Done);
+    assert_eq!(e.folder_of("Work mail"), None);
+    assert_eq!(e.folder_of("Client mail").as_deref(), Some("Work/Clients"), "the others are imported");
+    assert_eq!(e.left_out().await, vec![("Work".to_string(), fi::left_out::SOURCE.to_string())]);
+    let id = e.id;
+    let now = e.clock.now();
+    let view = e.q(move |c| import::view(c, id, 1, now)).await.unwrap();
+    assert_eq!(view.state, state::DONE);
+    assert_eq!(view.left_out.len(), 1);
+    assert!(view.left_out[0].detail.as_deref().is_some_and(|d| d.contains("NOPERM")));
+    let json = serde_json::to_value(&view.left_out[0]).unwrap();
+    assert_eq!(json, serde_json::json!({ "display": "Work", "reason": "source", "detail": view.left_out[0].detail }));
+
+    e.remote.state.lock().unwrap().refuse_select.clear();
+    e.resume().await;
+    assert_eq!(e.run(&mut RunState::default()).await, Outcome::Done);
+    assert_eq!(e.folder_of("Work mail").as_deref(), Some("Work"));
+    assert!(e.left_out().await.is_empty());
+}
+
+/// A NO that does not say why is tried again a few runs before the folder
+/// is left out; a folder removed at the source meanwhile is just passed.
+#[tokio::test]
+async fn a_folder_refused_without_a_reason_and_one_removed() {
+    let e = env(mailbox()).await;
+    e.refuse("Work", 1000, "Mailbox cannot be opened");
+    e.start().await;
+    let mut rs = RunState::default();
+    for _ in 1..import::MAX_TRIES {
+        assert!(matches!(e.run(&mut rs).await, Outcome::Wait { reason: "backoff", .. }));
+        assert!(e.left_out().await.is_empty());
+        e.clock.advance(3600);
+    }
+    assert_eq!(e.run(&mut rs).await, Outcome::Done);
+    assert_eq!(e.left_out().await, vec![("Work".to_string(), "source".to_string())]);
+
+    // Listed at the start, removed at the source when it was opened (the
+    // count at the start opens it first).
+    let r = mailbox();
+    r.state.lock().unwrap().remove_on_select = Some(("Work".into(), 2));
+    let e = env(r).await;
+    e.start().await;
+    assert_eq!(e.run(&mut RunState::default()).await, Outcome::Done);
+    assert!(e.left_out().await.is_empty(), "removed at the source: nothing left to import");
+    assert_eq!(e.folder_of("Client mail").as_deref(), Some("Work/Clients"));
+}
+
+/// A folder that cannot be made here is left out, and that stays on the job
+/// after it is done (it used to be an error the end of the run cleared).
+#[tokio::test]
+async fn a_folder_that_cannot_be_made_here_stays_noted_after_done() {
+    let e = env_with(mailbox(), MockImapClient::new().with_unopenable_folders(&["Work/Clients"])).await;
+    e.start().await;
+    assert_eq!(e.run(&mut RunState::default()).await, Outcome::Done);
+    assert_eq!(e.folder_of("Client mail"), None);
+    assert_eq!(e.folder_of("Work mail").as_deref(), Some("Work"));
+    assert_eq!(e.left_out().await, vec![("Work/Clients".to_string(), fi::left_out::HERE.to_string())]);
+    assert_eq!(e.job().await.state, state::DONE);
+}
+
+/// Two accounts whose folders have the same UIDVALIDITY and UIDs: a claim of
+/// the second that was cut off is not settled by the first one's message
+/// here (the import id is keyed per account, and with the server's secret,
+/// so a sender cannot plant it either).
+#[tokio::test]
+async fn an_interrupted_claim_never_adopts_another_accounts_message() {
+    let e = env(mailbox()).await;
+    e.start().await;
+    assert_eq!(e.run(&mut RunState::default()).await, Outcome::Done);
+    // A second account on a server numbered the same way.
+    let seal = e.svc.sealer(USER);
+    let f = fa::AccountFields { name: "Second".into(), username: "bob@example.com".into(), ..fields() };
+    let id2 = e.q(move |c| fa::insert_account_sealed(c, &f, |id| seal(id, b"secret"), 1)).await;
+    let (now, key) = (e.clock.now(), import_imap::ledger_key(None, "INBOX", 1, 1));
+    let k = key.clone();
+    e.q(move |c| {
+        fi::set_kind(c, id2, Some(&fi::FolderChoices::default()), now)?;
+        fi::start(c, id2, now)?;
+        fi::begin(
+            c,
+            &fi::ImportEntry {
+                account_id: id2,
+                remote_folder: "INBOX".into(),
+                remote_uid: 1,
+                uid_validity: 1,
+                key: k,
+                gm_msgid: None,
+                message_id: Some("<inbox@x.example>".into()),
+                size: 10,
+                at: 1,
+                result: "pending".into(),
+                local_folder: Some("INBOX".into()),
+                local_uid: None,
+            },
+        )
+        .map(|_| ())
+    })
+    .await;
+    assert_ne!(e.svc.import_id(USER, e.id, &key), e.svc.import_id(USER, id2, &key));
+    assert_eq!(import::run_once(&e.svc, USER, id2, &e.clock, &mut RunState::default(), &e.stop).await, Outcome::Done);
+    let k = key.clone();
+    let rows = e.q(move |c| fi::rows(c, id2, &[k])).await;
+    assert_ne!(rows[&key].0, "import", "not settled by the first account's copy");
+    assert_eq!(rows[&key].0, "local", "it is here already (from the first account), by its Message-ID");
+}
+
+/// A damaged item the source answers with a limit every time (Exchange's
+/// "Server Unavailable. 15"): waited for a few times, then recorded as
+/// failed, and the rest of the account is imported.
+#[tokio::test]
+async fn a_damaged_item_answered_with_a_limit_does_not_stall_the_import() {
+    // Its headers answered so (and its body), or only its body.
+    for headers in [true, false] {
+        let r = mailbox();
+        let bad = r.add("Work", Some("<damaged@x.example>"), "Damaged", 40, &[]);
+        let e = env(r).await;
+        e.start().await;
+        let mut rs = RunState::default();
+        {
+            let mut s = e.remote.state.lock().unwrap();
+            if headers { &mut s.throttle_uids } else { &mut s.throttle_bodies }.insert(("Work".into(), bad));
+        }
+        let mut waits = 0;
+        let outcome = loop {
+            match e.run(&mut rs).await {
+                Outcome::Wait { reason, .. } => {
+                    assert_eq!(reason, "throttled");
+                    waits += 1;
+                    assert!(waits < 10, "stalled");
+                    e.clock.advance(3 * 3600);
+                }
+                o => break o,
+            }
+        };
+        assert_eq!(outcome, Outcome::Done, "headers {headers}");
+        assert_eq!(waits, import_imap::POISON_TRIES - 1, "headers {headers}");
+        assert_eq!(e.folder_of("Damaged"), None);
+        assert_eq!(e.folder_of("Work mail").as_deref(), Some("Work"), "the rest of its folder");
+        assert_eq!(e.folder_of("A bill").as_deref(), Some("R&AOQ-kningar"), "and the folders after it");
+        let c = e.counts().await;
+        assert_eq!(c.failed, 1, "headers {headers}");
+    }
+}
+
+/// A folder with one message whose header FETCH hits a dropped connection
+/// once: read again after the reconnect, not recorded as failed for good.
+#[tokio::test]
+async fn a_single_message_is_read_again_after_a_dropped_connection() {
+    let r = FakeRemote::new();
+    r.folder("Lonely", &[]);
+    r.add("Lonely", Some("<one@x.example>"), "Only one", 5, &[]);
+    let e = env(r).await;
+    e.start_with(&[("INBOX", false)], None).await;
+    e.remote.state.lock().unwrap().fail_metas = 1;
+    assert_eq!(e.run(&mut RunState::default()).await, Outcome::Done);
+    assert_eq!(e.folder_of("Only one").as_deref(), Some("Lonely"));
+    assert_eq!(e.counts().await.failed, 0);
+    // Failing twice in a row: then it is recorded as failed.
+    let r = FakeRemote::new();
+    r.folder("Lonely", &[]);
+    r.add("Lonely", Some("<one@x.example>"), "Only one", 5, &[]);
+    let e = env(r).await;
+    e.start_with(&[("INBOX", false)], None).await;
+    e.remote.state.lock().unwrap().fail_metas = 2;
+    assert_eq!(e.run(&mut RunState::default()).await, Outcome::Done);
+    assert_eq!(e.counts().await.failed, 1);
+}
+
+/// A message marked \Deleted at the source (a client that purges later) is
+/// not imported as live mail, and is counted; undeleted there, a later run
+/// imports it.
+#[tokio::test]
+async fn messages_marked_deleted_at_the_source_are_not_imported() {
+    let r = mailbox();
+    let uid = r.add("Work", Some("<purge@x.example>"), "Marked deleted", 3, &["\\Seen", "\\Deleted"]);
+    let e = env(r).await;
+    e.start().await;
+    assert_eq!(e.run(&mut RunState::default()).await, Outcome::Done);
+    assert_eq!(e.folder_of("Marked deleted"), None);
+    let c = e.counts().await;
+    assert_eq!((c.deleted_at_source, c.imported, c.failed), (1, 6, 0));
+
+    e.remote.state.lock().unwrap().folders.get_mut("Work").unwrap().messages.get_mut(&uid).unwrap().flags = vec!["\\Seen".into()];
+    e.resume().await;
+    assert_eq!(e.run(&mut RunState::default()).await, Outcome::Done);
+    assert_eq!(e.folder_of("Marked deleted").as_deref(), Some("Work"));
+    let c = e.counts().await;
+    assert_eq!((c.deleted_at_source, c.imported), (0, 7));
+}
+
+/// The folders here cannot be listed (a cached session the server closed):
+/// tried once more; failing again, the run waits instead of planning with
+/// defaults (folders named Sent, Junk, ... made beside the real ones).
+#[tokio::test]
+async fn a_failed_list_here_is_retried_then_waits() {
+    let e = env(mailbox()).await;
+    e.start().await;
+    *e.local.list_failures.lock().unwrap() = 1;
+    assert_eq!(e.run(&mut RunState::default()).await, Outcome::Done, "once: tried again");
+    assert_eq!(e.appended().len(), 6);
+
+    let e = env(mailbox()).await;
+    e.start().await;
+    *e.local.list_failures.lock().unwrap() = 2;
+    let Outcome::Wait { reason, .. } = e.run(&mut RunState::default()).await else { panic!("waits") };
+    assert_eq!(reason, "backoff");
+    assert!(e.appended().is_empty() && e.local.created_folders.lock().unwrap().is_empty(), "nothing planned on defaults");
+    assert!(e.job().await.last_error.unwrap().contains("cannot be listed"));
+    e.clock.advance(3600);
+    assert_eq!(e.run(&mut RunState::default()).await, Outcome::Done);
+}
+
+/// Two different mails with one Message-ID in one folder (a script, some
+/// devices): both come in; the same mail twice there comes once.
+#[tokio::test]
+async fn one_message_id_for_two_different_mails_in_a_folder() {
+    let r = FakeRemote::new();
+    r.folder("Alerts", &[]);
+    r.add("Alerts", Some("<fixed@x.example>"), "Disk full", 3, &[]);
+    r.add("Alerts", Some("<fixed@x.example>"), "Disk is fine again, a longer subject", 2, &[]);
+    let same = r.add("Alerts", Some("<twice@x.example>"), "Twice", 4, &[]);
+    let e = env(r.clone()).await;
+    // The very same mail filed twice in the folder.
+    {
+        let mut s = r.state.lock().unwrap();
+        let f = s.folders.get_mut("Alerts").unwrap();
+        let m = f.messages[&same].clone();
+        let uid = f.next_uid;
+        f.next_uid += 1;
+        f.messages.insert(uid, m);
+    }
+    e.start_with(&[("INBOX", false)], None).await;
+    assert_eq!(e.run(&mut RunState::default()).await, Outcome::Done);
+    assert_eq!(e.folder_of("Disk full").as_deref(), Some("Alerts"));
+    assert_eq!(e.folder_of("Disk is fine again, a longer subject").as_deref(), Some("Alerts"));
+    assert_eq!(e.folder_of("Twice").as_deref(), Some("Alerts"), "once");
+    let c = e.counts().await;
+    assert_eq!((c.imported, c.already_here), (3, 1));
 }

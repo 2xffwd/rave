@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { Dialog, DialogClose, DialogTitle } from "@/components/ui/Dialog";
@@ -73,6 +73,16 @@ describe("Dialog", () => {
     fireEvent.pointerDown(screen.getByTestId("dialog-overlay-transition"));
     expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("stays open on a click outside with dismissOnOutside off, Escape still closes", async () => {
+    const onClose = vi.fn();
+    render(<Form close={onClose} dismissOnOutside={false} />);
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.pointerDown(screen.getByTestId("dialog-overlay-transition"));
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it("asks confirmClose first (unsaved changes) and closes only on yes", async () => {
@@ -218,5 +228,40 @@ describe("AlertDialog", () => {
     rerender(<AlertDialog title="Delete?" destructive confirmLabel="Delete" onConfirm={() => {}} onCancel={onCancel} />);
     fireEvent.keyDown(dialog, { key: "Escape" });
     expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+  it("gives focus to fallbackFocus when the opener went away with the answer", async () => {
+    function Page() {
+      const [dirty, setDirty] = useState(true);
+      const [asking, setAsking] = useState(false);
+      const field = useRef<HTMLInputElement>(null);
+      return (
+        <>
+          <input ref={field} aria-label="Period" />
+          {dirty && (
+            <button type="button" onClick={() => setAsking(true)}>
+              Save
+            </button>
+          )}
+          <AlertDialog
+            open={asking}
+            title="Delete?"
+            destructive
+            onConfirm={() => {}}
+            onCancel={() => {
+              setAsking(false);
+              setDirty(false);
+            }}
+            fallbackFocus={field}
+          />
+        </>
+      );
+    }
+    render(<Page />);
+    const dialog = await openDialog(screen.getByRole("button", { name: "Save" }), "Delete?", "alertdialog");
+    await act(async () => {
+      fireEvent.keyDown(document.activeElement ?? dialog, { key: "Escape" });
+    });
+    await waitFor(() => expect(dialog.isConnected).toBe(false));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Period" })));
   });
 });

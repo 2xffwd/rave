@@ -274,6 +274,9 @@ pub mod codes {
     pub const SIEVE_NOT_CONFIGURED: &str = "SIEVE_NOT_CONFIGURED";
     /// The rule cannot be saved as given; `detail` has why.
     pub const FILTER_INVALID: &str = "FILTER_INVALID";
+    /// Server-side Sieve mode: the rule at that place in the script is no
+    /// longer the one the client listed (the script changed meanwhile).
+    pub const FILTER_CHANGED: &str = "FILTER_CHANGED";
 
     // Validation of settings and lists
     pub const NAME_REQUIRED: &str = "NAME_REQUIRED";
@@ -310,6 +313,10 @@ pub mod codes {
     /// "Select all N matching": the set is not the one the user confirmed
     /// any more (mail came or went); `detail` has the new count.
     pub const BULK_SET_CHANGED: &str = "BULK_SET_CHANGED";
+    /// Empty Trash and Junk: the settings were changed since the page loaded them.
+    pub const AUTO_EMPTY_CHANGED: &str = "AUTO_EMPTY_CHANGED";
+    /// Empty Trash and Junk: a folder turned on or shortened without its preview.
+    pub const AUTO_EMPTY_NOT_PREVIEWED: &str = "AUTO_EMPTY_NOT_PREVIEWED";
     /// "Select all N matching" or its Undo: the server renumbered a folder's
     /// messages (UIDVALIDITY changed); `detail` has the folder.
     pub const BULK_FOLDER_RENUMBERED: &str = "BULK_FOLDER_RENUMBERED";

@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useState } from "react";
 import { Info, Loader2, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useCreateFilter, useUpdateFilter } from "@/hooks/useFilters";
@@ -12,7 +12,13 @@ import { decodeImapUtf7 } from "@/lib/imapUtf7";
 import { errorMessage } from "@/lib/apiErrors";
 import { formatNumber } from "@/lib/i18n/format";
 import {
+  applyFolder,
   applySetFor,
+  ruleSummaryName,
+  earlierRuleTakes,
+  rulesAbove,
+  rulesBelowReaching,
+  serverRulesFirst,
   senderConditions,
   senderDomain,
   sieveCapable,
@@ -20,6 +26,7 @@ import {
   type FilterSource,
 } from "@/lib/filterFromSearch";
 import { Chip } from "@/components/ui/Chip";
+import { Dialog } from "@/components/ui/Dialog";
 import { useTranslations } from "@/lib/i18n";
 
 // ---------------------------------------------------------------------------
@@ -149,6 +156,7 @@ function ConditionRow({
         <select
           value={condition.op}
           onChange={(e) => onChange({ ...condition, op: e.target.value as FilterCondition["op"] })}
+          aria-label={t("comparison")}
           className="rounded-md border border-border bg-background px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
         >
           <option value="contains">{t("ops.contains")}</option>
@@ -168,6 +176,7 @@ function ConditionRow({
         <select
           value={condition.op}
           onChange={(e) => onChange({ ...condition, op: e.target.value as FilterCondition["op"] })}
+          aria-label={t("comparison")}
           className="rounded-md border border-border bg-background px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
         >
           <option value="greater_than">{t("ops.greaterThan")}</option>
@@ -198,6 +207,7 @@ function ConditionRow({
               const bytes = displayToBytes(e.target.value, sizeDisplay.unit);
               onChange({ ...condition, value: bytes });
             }}
+            aria-label={t("sizeValue")}
             className="w-20 rounded-md border border-border bg-background px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
           />
           <select
@@ -207,6 +217,7 @@ function ConditionRow({
               const bytes = displayToBytes(sizeDisplay.value, unit);
               onChange({ ...condition, value: bytes });
             }}
+            aria-label={t("sizeUnit")}
             className="rounded-md border border-border bg-background px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
           >
             <option value="KB">kB</option>
@@ -254,6 +265,7 @@ function ActionRow({
         onChange={(e) =>
           onChange({ action_type: e.target.value as FilterAction["action_type"], action_value: null })
         }
+        aria-label={t("actionType")}
         className="rounded-md border border-border bg-background px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
       >
         <option value="move">{t("actions.move")}</option>
@@ -269,6 +281,7 @@ function ActionRow({
         <select
           value={action.action_value ?? ""}
           onChange={(e) => onChange({ ...action, action_value: e.target.value || null })}
+          aria-label={t("actionFolder")}
           className="rounded-md border border-border bg-background px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
         >
           <option value="">{t("selectFolder")}</option>
@@ -282,6 +295,7 @@ function ActionRow({
         <select
           value={action.action_value ?? ""}
           onChange={(e) => onChange({ ...action, action_value: e.target.value || null })}
+          aria-label={t("actionTag")}
           className="rounded-md border border-border bg-background px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
         >
           <option value="">{t("selectTag")}</option>
@@ -297,6 +311,7 @@ function ActionRow({
           value={action.action_value ?? ""}
           onChange={(e) => onChange({ ...action, action_value: e.target.value || null })}
           placeholder="email@example.com"
+          aria-label={t("forwardTo")}
           className="flex-1 min-w-44 rounded-md border border-border bg-background px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
         />
       )}
@@ -328,6 +343,7 @@ export function FilterRuleDialog({
   onClose,
   sieveMode,
   sievePush = false,
+  rules = [],
 }: {
   mode: DialogMode;
   folders: string[];
@@ -336,21 +352,24 @@ export function FilterRuleDialog({
   sieveMode: boolean;
   /** Rave's own rules are handed to the mail server's Sieve too (see `sieveCapable`). */
   sievePush?: boolean;
+  /** The rules there are, in order: one above that takes the same mail is warned about. */
+  rules?: FilterRule[];
 }) {
   const t = useTranslations("settings.filters");
   const tc = useTranslations("common");
   const createFilter = useCreateFilter();
   const updateFilter = useUpdateFilter();
   const startBulkJob = useStartBulkJob();
-  const titleId = useId();
 
   const initial = mode.type === "edit" ? mode.rule : null;
   const source = mode.type === "create" ? mode.source : undefined;
 
-  const [name, setName] = useState(initial?.name ?? source?.name ?? "");
+  // A typed name (or the edited rule's) stays; a rule from a search or a
+  // message is otherwise named after what it does, as that changes.
+  const [typedName, setTypedName] = useState<string | null>(initial ? initial.name : null);
   const [enabled, setEnabled] = useState(initial?.enabled ?? true);
   const [matchMode, setMatchMode] = useState<"all" | "any">(initial?.match_mode ?? "all");
-  const [stopProcessing, setStopProcessing] = useState(initial?.stop_processing ?? false);
+  const [stopChoice, setStopChoice] = useState<boolean | null>(initial ? initial.stop_processing : null);
   const [conditions, setConditions] = useState<FilterCondition[]>(
     initial?.conditions ?? (source?.conditions.length ? source.conditions : [{ field: "from", op: "contains", value: "" }]),
   );
@@ -369,6 +388,12 @@ export function FilterRuleDialog({
         ? source.actions
         : [{ action_type: "move", action_value: null }],
   );
+  // "Stop processing more rules": until the user sets it, on for a rule from
+  // a search or a message that files the mail away (a second rule must not
+  // file it again), off otherwise.
+  const stopProcessing = stopChoice ?? (!!source && actions.some((a) => a.action_type === "move" || a.action_type === "delete"));
+  const autoName = source ? ruleSummaryName(conditions, actions, new Map(tags.map((tag) => [tag.id, tag.name]))) || source.name : "";
+  const name = typedName ?? autoName;
   // A rule kept as Sieve text (server-side Sieve mode) is edited as text.
   const [rawText, setRawText] = useState<string | null>(initial?.raw ?? null);
 
@@ -391,10 +416,11 @@ export function FilterRuleDialog({
     setActions((p) => p.filter((_, idx) => idx !== i));
 
   const handleSave = () => {
+    if (applyPending) return;
     if (!name.trim()) { toast.error(t("nameRequired")); return; }
     if (rawText !== null) {
       if (!rawText.trim()) { toast.error(t("sieveEmpty")); return; }
-      const data = { name, raw: rawText };
+      const data = { name, raw: rawText, ...(initial?.version ? { version: initial.version } : {}) };
       const opts = {
         onSuccess: () => { toast.success(t("savedToast")); onClose(); },
         onError: (e: Error) => toast.error(t("failed", { reason: e.message })),
@@ -422,7 +448,17 @@ export function FilterRuleDialog({
       }
     }
 
-    const payload: CreateFilterRule = { name, enabled, match_mode: matchMode, stop_processing: stopProcessing, conditions, actions };
+    const payload: CreateFilterRule = {
+      name,
+      enabled,
+      match_mode: matchMode,
+      stop_processing: stopProcessing,
+      conditions,
+      actions,
+      // From a search or a message: before the other rules, so an earlier
+      // rule that files into the inbox does not take its mail first.
+      ...(source ? { first: true } : {}),
+    };
 
     if (mode.type === "create") {
       const apply = applyNow && canApply && applySet ? { set: applySet, expected: applyCount ?? undefined } : null;
@@ -442,7 +478,7 @@ export function FilterRuleDialog({
         onError: (e) => toast.error(t("failed", { reason: e.message })),
       });
     } else {
-      updateFilter.mutate({ id: mode.rule.id, data: payload }, {
+      updateFilter.mutate({ id: mode.rule.id, data: { ...payload, ...(mode.rule.version ? { version: mode.rule.version } : {}) } }, {
         onSuccess: () => { toast.success(t("updatedToast")); onClose(); },
         onError: (e) => toast.error(t("failed", { reason: e.message })),
       });
@@ -462,213 +498,244 @@ export function FilterRuleDialog({
   const actsOnOldMail = actions.some((a) => a.action_type !== "forward");
   const applyCount = settled && applySet && matching ? matching.count : null;
   const canApply = applyCount !== null && applyCount > 0 && actsOnOldMail;
+  const above = rulesAbove(rules, { editing: initial?.id, first: !!source, sieveMode });
+  const takenAbove = rawText === null ? earlierRuleTakes(above, conditions, matchMode) : null;
   const runsInRaveOnly = !sieveMode && sievePush && rawText === null && !sieveCapable(conditions, actions);
+  // ManageSieve push: the server's rules file the mail at delivery, before a rule only Rave runs.
+  const takenOnServer = runsInRaveOnly
+    ? earlierRuleTakes(serverRulesFirst(rules, { editing: initial?.id, conditions, actions }), conditions, matchMode)
+    : null;
+  const takenOnServerMoves = takenOnServer?.kind === "moves" ? takenOnServer : null;
+  // Stop processing: the rules below that forward or answer (vacation) no longer see this mail.
+  const below = stopProcessing && rawText === null ? rulesBelowReaching(rules, { editing: initial?.id, first: !!source, sieveMode }) : [];
+  // "Also apply" ticked while the count is still coming: wait for it rather than skip it.
+  const applyPending = applyNow && !!wanted && actsOnOldMail && (!settled || counting);
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm"
-      onKeyDown={(e) => {
-        // Escape closes the dialog, and only the dialog (not the open message behind it).
-        if (e.key === "Escape") {
-          e.stopPropagation();
-          onClose();
-        }
-      }}
-    >
-      <div role="dialog" aria-modal="true" aria-labelledby={titleId} className="w-full max-w-lg rounded-xl border border-border bg-background shadow-xl">
-        <div className="border-b border-border px-5 py-4">
-          <h2 id={titleId} className="text-base font-semibold">
-            {mode.type === "edit" ? t("editRuleTitle") : source ? t("fromSearch.title") : t("newRuleTitle")}
-          </h2>
-        </div>
-
-        <div className="space-y-5 p-5 max-h-[70vh] overflow-y-auto">
-          {/* Name */}
-          <div>
-            <label className="block text-sm font-medium mb-1" htmlFor="rule-name">{tc("name")}</label>
-            <input
-              id="rule-name"
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder={t("ruleNamePlaceholder")}
-              className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
-            />
-            {sieveMode && mode.type === "create" && (
-              <label className="mt-2 flex items-center gap-2 text-xs text-muted-foreground cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={rawText !== null}
-                  onChange={(e) => setRawText(e.target.checked ? "if header :contains \"subject\" \"\" {\n    keep;\n}" : null)}
-                  className="rounded border-border"
-                />
-                {t("writeAsSieve")}
-              </label>
-            )}
-          </div>
-
-          {rawText !== null ? (
-            <div>
-              <label className="block text-sm font-medium mb-1" htmlFor="rule-raw">Sieve</label>
-              <textarea
-                id="rule-raw"
-                value={rawText}
-                onChange={(e) => setRawText(e.target.value)}
-                rows={10}
-                spellCheck={false}
-                className="w-full rounded-md border border-border bg-background px-3 py-2 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-primary/50"
-              />
-              <p className="mt-1 text-xs text-muted-foreground">
-                {t("sieveTextHelp")}
-              </p>
-            </div>
-          ) : (<>
-          {/* From a message: the sender or the sender's domain */}
-          {source?.sender && senderDomain(source.sender) && (
-            <fieldset className="space-y-1">
-              <legend className="mb-1 text-sm font-medium">{t("fromSearch.messagesFrom")}</legend>
-              <label className="flex items-center gap-2 text-sm cursor-pointer">
-                <input type="radio" name="filter-sender" checked={!byDomain} onChange={() => chooseSender(false)} />
-                {t("fromSearch.thisSender", { address: source.sender })}
-              </label>
-              <label className="flex items-center gap-2 text-sm cursor-pointer">
-                <input type="radio" name="filter-sender" checked={byDomain} onChange={() => chooseSender(true)} />
-                {t("fromSearch.anyoneAt", { domain: senderDomain(source.sender) })}
-              </label>
-            </fieldset>
-          )}
-
-          {/* From a search: what the filter leaves out */}
-          {source?.unused && source.unused.length > 0 && (
-            <div data-testid="filter-unused">
-              <p className="mb-1 text-xs text-muted-foreground">{t("fromSearch.notUsed")}</p>
-              <div className="flex flex-wrap gap-1">
-                {source.unused.map((f, i) => (
-                  <Chip key={`${f.raw}-${i}`} variant="muted">{unusedLabel(f)}</Chip>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Conditions */}
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-medium">{t("conditions")}</span>
-                <div className="flex items-center rounded-md border border-border overflow-hidden text-xs">
-                  <button
-                    type="button"
-                    onClick={() => setMatchMode("all")}
-                    className={cn(
-                      "px-2 py-1 transition-colors",
-                      matchMode === "all" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
-                    )}
-                  >{t("matchAll")}</button>
-                  <button
-                    type="button"
-                    onClick={() => setMatchMode("any")}
-                    className={cn(
-                      "px-2 py-1 transition-colors",
-                      matchMode === "any" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
-                    )}
-                  >{t("matchAny")}</button>
-                </div>
-                <span className="text-xs text-muted-foreground">{t("mustMatch")}</span>
-              </div>
-              <button type="button" onClick={addCondition} className="flex items-center gap-1 text-xs text-primary hover:underline">
-                <Plus className="size-3" /> {tc("add")}
-              </button>
-            </div>
-            <div className="space-y-2">
-              {conditions.map((c, i) => (
-                <ConditionRow key={i} condition={c} sieveMode={sieveMode} onChange={(u) => updateCondition(i, u)} onRemove={() => removeCondition(i)} />
-              ))}
-              {conditions.length === 0 && (
-                <p className="text-xs text-muted-foreground">{t("noConditions")}</p>
-              )}
-            </div>
-          </div>
-
-          {/* Actions */}
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-sm font-medium">{t("actionsTitle")}</span>
-              <button type="button" onClick={addAction} className="flex items-center gap-1 text-xs text-primary hover:underline">
-                <Plus className="size-3" /> {tc("add")}
-              </button>
-            </div>
-            <div className="space-y-2">
-              {actions.map((a, i) => (
-                <ActionRow key={i} action={a} folders={folders} tags={tags}
-                  onChange={(u) => updateAction(i, u)} onRemove={() => removeAction(i)} canRemove={actions.length > 1} />
-              ))}
-            </div>
-          </div>
-
-          {source?.query && conditions.some((c) => c.field === "subject_or_body") && (
-            <p className="text-xs text-muted-foreground">{t("fromSearch.bodyHint")}</p>
-          )}
-          {runsInRaveOnly && (
-            <p role="note" className="flex gap-2 rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
-              <Info className="mt-0.5 size-3.5 shrink-0" />
-              <span>{t("runsInRave")}</span>
-            </p>
-          )}
-          </>)}
-
-          {/* Also apply to the messages that match now (a bulk job) */}
-          {source && rawText === null && (
-            <div className="space-y-1">
-              <label className={cn("flex items-center gap-2 text-sm", canApply ? "cursor-pointer" : "text-muted-foreground")}>
-                <input
-                  type="checkbox"
-                  checked={applyNow && canApply}
-                  disabled={!canApply}
-                  onChange={(e) => setApplyNow(e.target.checked)}
-                  className="rounded border-border"
-                />
-                {applyCount === null
-                  ? t("applyNowAny")
-                  : matching?.capped
-                    ? t("applyNowFirst", { count: applyCount, shown: formatNumber(applyCount) })
-                    : t("applyNow", { count: applyCount, shown: formatNumber(applyCount) })}
-                {(counting || !settled) && wanted && <Loader2 className="size-3.5 animate-spin text-muted-foreground" />}
-              </label>
-              {!actsOnOldMail && <p className="text-xs text-muted-foreground">{t("applyNowForwardOnly")}</p>}
-              {actsOnOldMail && actions.some((a) => a.action_type === "forward") && (
-                <p className="text-xs text-muted-foreground">{t("applyNowNoForward")}</p>
-              )}
-            </div>
-          )}
-
-          {/* Options */}
-          <div className="space-y-2">
-            <label className="flex items-center gap-2 text-sm cursor-pointer">
-              <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} className="rounded border-border" />
-              {t("enabled")}
-            </label>
-            <label className="flex items-center gap-2 text-sm cursor-pointer">
-              <input type="checkbox" checked={stopProcessing} onChange={(e) => setStopProcessing(e.target.checked)} className="rounded border-border" />
-              <span>
-                {t("stopProcessing")}
-                <span className="ml-1 text-xs text-muted-foreground">{t("stopProcessingHint")}</span>
-              </span>
-            </label>
-          </div>
-        </div>
-
-        <div className="flex items-center justify-end gap-2 border-t border-border px-5 py-4">
+    <Dialog
+      onClose={onClose}
+      title={mode.type === "edit" ? t("editRuleTitle") : source ? t("fromSearch.title") : t("newRuleTitle")}
+      size="lg"
+      mobile="full"
+      // A stray click beside the form does not throw the rule away; Escape, × and Cancel close it.
+      dismissOnOutside={false}
+      // Nothing focused at first: on a phone a field would bring up the keyboard over the form.
+      initialFocus={false}
+      testId="filter-rule-dialog"
+      bodyClassName="space-y-5"
+      footer={
+        <>
           <button type="button" onClick={onClose} className="rounded-md px-4 py-2 text-sm text-muted-foreground hover:text-foreground">
             {tc("cancel")}
           </button>
           <button
-            type="button" onClick={handleSave} disabled={isPending}
+            type="button" onClick={handleSave} disabled={isPending || applyPending}
             className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
           >
             {isPending ? t("saving") : t("saveRule")}
           </button>
+        </>
+      }
+    >
+      {/* Name */}
+      <div>
+        <label className="block text-sm font-medium mb-1" htmlFor="rule-name">{tc("name")}</label>
+        <input
+          id="rule-name"
+          type="text"
+          value={name}
+          onChange={(e) => setTypedName(e.target.value)}
+          placeholder={t("ruleNamePlaceholder")}
+          className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
+        />
+        {sieveMode && mode.type === "create" && (
+          <label className="mt-2 flex items-center gap-2 text-xs text-muted-foreground cursor-pointer">
+            <input
+              type="checkbox"
+              checked={rawText !== null}
+              onChange={(e) => setRawText(e.target.checked ? "if header :contains \"subject\" \"\" {\n    keep;\n}" : null)}
+              className="rounded border-border"
+            />
+            {t("writeAsSieve")}
+          </label>
+        )}
+      </div>
+
+      {rawText !== null ? (
+        <div>
+          <label className="block text-sm font-medium mb-1" htmlFor="rule-raw">Sieve</label>
+          <textarea
+            id="rule-raw"
+            value={rawText}
+            onChange={(e) => setRawText(e.target.value)}
+            rows={10}
+            spellCheck={false}
+            className="w-full rounded-md border border-border bg-background px-3 py-2 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-primary/50"
+          />
+          <p className="mt-1 text-xs text-muted-foreground">
+            {t("sieveTextHelp")}
+          </p>
+        </div>
+      ) : (<>
+      {/* From a message: the sender or the sender's domain */}
+      {source?.sender && senderDomain(source.sender) && (
+        <fieldset className="space-y-1">
+          <legend className="mb-1 text-sm font-medium">{t("fromSearch.messagesFrom")}</legend>
+          <label className="flex items-center gap-2 text-sm cursor-pointer">
+            <input type="radio" name="filter-sender" checked={!byDomain} onChange={() => chooseSender(false)} />
+            {t("fromSearch.thisSender", { address: source.sender })}
+          </label>
+          <label className="flex items-center gap-2 text-sm cursor-pointer">
+            <input type="radio" name="filter-sender" checked={byDomain} onChange={() => chooseSender(true)} />
+            {t("fromSearch.anyoneAt", { domain: senderDomain(source.sender) })}
+          </label>
+        </fieldset>
+      )}
+
+      {/* From a search: what the filter leaves out */}
+      {source?.unused && source.unused.length > 0 && (
+        <div data-testid="filter-unused">
+          <p className="mb-1 text-xs text-muted-foreground">{t("fromSearch.notUsed")}</p>
+          <div className="flex flex-wrap gap-1">
+            {source.unused.map((f, i) => (
+              <Chip key={`${f.raw}-${i}`} variant="muted">{unusedLabel(f)}</Chip>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Conditions */}
+      <div>
+        <div className="flex items-center justify-between mb-2">
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-medium">{t("conditions")}</span>
+            <div className="flex items-center rounded-md border border-border overflow-hidden text-xs">
+              <button
+                type="button"
+                onClick={() => setMatchMode("all")}
+                aria-pressed={matchMode === "all"}
+                className={cn(
+                  "px-2 py-1 transition-colors",
+                  matchMode === "all" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
+                )}
+              >{t("matchAll")}</button>
+              <button
+                type="button"
+                onClick={() => setMatchMode("any")}
+                aria-pressed={matchMode === "any"}
+                className={cn(
+                  "px-2 py-1 transition-colors",
+                  matchMode === "any" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
+                )}
+              >{t("matchAny")}</button>
+            </div>
+            <span className="text-xs text-muted-foreground">{t("mustMatch")}</span>
+          </div>
+          <button type="button" onClick={addCondition} className="flex items-center gap-1 text-xs text-primary hover:underline">
+            <Plus className="size-3" /> {tc("add")}
+          </button>
+        </div>
+        <div className="space-y-2">
+          {conditions.map((c, i) => (
+            <ConditionRow key={i} condition={c} sieveMode={sieveMode} onChange={(u) => updateCondition(i, u)} onRemove={() => removeCondition(i)} />
+          ))}
+          {conditions.length === 0 && (
+            <p className="text-xs text-muted-foreground">{t("noConditions")}</p>
+          )}
         </div>
       </div>
-    </div>
+
+      {/* Actions */}
+      <div>
+        <div className="flex items-center justify-between mb-2">
+          <span className="text-sm font-medium">{t("actionsTitle")}</span>
+          <button type="button" onClick={addAction} className="flex items-center gap-1 text-xs text-primary hover:underline">
+            <Plus className="size-3" /> {tc("add")}
+          </button>
+        </div>
+        <div className="space-y-2">
+          {actions.map((a, i) => (
+            <ActionRow key={i} action={a} folders={folders} tags={tags}
+              onChange={(u) => updateAction(i, u)} onRemove={() => removeAction(i)} canRemove={actions.length > 1} />
+          ))}
+        </div>
+      </div>
+
+      {source?.query && conditions.some((c) => c.field === "subject_or_body") && (
+        <p className="text-xs text-muted-foreground">{t("fromSearch.bodyHint")}</p>
+      )}
+      {takenAbove && (
+        <p role="alert" className="flex gap-2 rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">
+          <Info className="mt-0.5 size-3.5 shrink-0" />
+          <span>
+            {takenAbove.kind === "moves"
+              ? t("earlierMoves", { name: takenAbove.rule.name })
+              : t("earlierStops", { name: takenAbove.rule.name })}
+          </span>
+        </p>
+      )}
+      {takenOnServerMoves && (
+        <p role="alert" className="flex gap-2 rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">
+          <Info className="mt-0.5 size-3.5 shrink-0" />
+          <span>{t("serverMoves", { name: takenOnServerMoves.rule.name })}</span>
+        </p>
+      )}
+      {runsInRaveOnly && (
+        <p role="note" className="flex gap-2 rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
+          <Info className="mt-0.5 size-3.5 shrink-0" />
+          <span>{t("runsInRave")}</span>
+        </p>
+      )}
+      </>)}
+
+      {/* Also apply to the messages that match now (a bulk job) */}
+      {source && rawText === null && (
+        <div className="space-y-1">
+          <label className={cn("flex items-center gap-2 text-sm", canApply ? "cursor-pointer" : "text-muted-foreground")}>
+            <input
+              type="checkbox"
+              checked={applyNow && canApply}
+              disabled={!canApply}
+              onChange={(e) => setApplyNow(e.target.checked)}
+              className="rounded border-border"
+            />
+            {applyCount === null
+              ? t("applyNowAny")
+              : matching?.capped
+                ? t("applyNowFirst", { count: applyCount, shown: formatNumber(applyCount) })
+                : t("applyNow", { count: applyCount, shown: formatNumber(applyCount) })}
+            {(counting || !settled) && wanted && <Loader2 className="size-3.5 animate-spin text-muted-foreground" />}
+          </label>
+          {/* Only what the filter would have seen on arrival: the inbox (and the search's folder), never the user's own mail. */}
+          <p className="text-xs text-muted-foreground" data-testid="apply-scope">
+            {applyFolder(source) ? t("applyNowScopeFolder", { folder: decodeImapUtf7(applyFolder(source)!) }) : t("applyNowScope")}
+          </p>
+          {!actsOnOldMail && <p className="text-xs text-muted-foreground">{t("applyNowForwardOnly")}</p>}
+          {actsOnOldMail && actions.some((a) => a.action_type === "forward") && (
+            <p className="text-xs text-muted-foreground">{t("applyNowNoForward")}</p>
+          )}
+        </div>
+      )}
+
+      {/* Options */}
+      <div className="space-y-2">
+        <label className="flex items-center gap-2 text-sm cursor-pointer">
+          <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} className="rounded border-border" />
+          {t("enabled")}
+        </label>
+        <label className="flex items-center gap-2 text-sm cursor-pointer">
+          <input type="checkbox" checked={stopProcessing} onChange={(e) => setStopChoice(e.target.checked)} className="rounded border-border" />
+          <span>
+            {t("stopProcessing")}
+            <span className="ml-1 text-xs text-muted-foreground">{t("stopProcessingHint")}</span>
+          </span>
+        </label>
+        {below.length > 0 && (
+          <p className="text-xs text-amber-700 dark:text-amber-400" data-testid="stop-hides">
+            {t("stopHidesBelow", { name: below[0].name })}
+          </p>
+        )}
+      </div>
+    </Dialog>
   );
 }

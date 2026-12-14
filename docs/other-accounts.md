@@ -532,9 +532,12 @@ progress and summary on the card, nothing twice); what differs:
     without it, by a well-known name (`Sent Items`, `Deleted Messages`, `INBOX.Junk`, `Skickat`, ...);
   - every other folder goes to a folder of the **same name** here, made when it is missing, with
     its hierarchy (`Work/Clients`) and its name as it is (`Räkningar`). Servers that keep every
-    folder under the inbox (`INBOX.Work`, cPanel and Courier) get their folders at the top here; a
+    folder under the inbox (`INBOX.Work`, cPanel and Courier) get their folders at the top here
+    (unless the account also has a `Work` at the top: then `INBOX/Work` stays a folder of its own); a
     folder under a special one goes under that one's folder here (`Sent Items/2019` → `Sent/2019`);
-  - **Trash and Junk are not ticked** (tick them to bring them in); **Drafts are never imported**
+  - **Trash and Junk are not ticked** (tick them to bring them in), nor a second folder with such a
+    name (`Deleted Messages` beside `Trash`), folders under them (deleted folders live under the
+    trash), or a folder that would land in the Trash or Junk here; **Drafts are never imported**
     (they are counted); virtual folders that show mail of the others (`\All`, `\Flagged`) are left
     out.
   - *Put the account's own folders under* (optional, e.g. `Old mail`) puts the folders without a
@@ -560,13 +563,24 @@ progress and summary on the card, nothing twice); what differs:
   programs use as tags (Thunderbird's `$label1`–`$label5`, Apple Mail's and others' own), in
   folders here that take new keywords; the card says when some do not. The original arrival time
   is kept. Each imported message gets `X-Rave-Fetched-From:` and `X-Rave-Import-Id:` headers at the
-  top (the second finds a message here again after a crash between storing it and recording it).
+  top (the second, keyed with a secret of this server per user and account, finds a message here
+  again after a crash between storing it and recording it).
 - **Read-only at the source**: folders are opened with EXAMINE and messages read with BODY.PEEK;
-  nothing is marked read, moved or deleted there.
+  nothing is marked read, moved or deleted there. Messages marked deleted there (by a mail program
+  that removes them later) are not imported; the summary counts them, and one undeleted there is
+  imported by a later run.
 - **Limits**: the same `FETCH_IMPORT_DAILY_MB` budget. When the server throttles (Outlook's and
   Yahoo's limits) or has too many connections open for the account (`[LIMIT]`, `[INUSE]`,
   "Too many connections", Dovecot's `mail_max_userip_connections`), the import waits 5 minutes,
-  then 10, up to 2 hours.
+  then 10, up to 2 hours. A single message the server answers that way every time (Exchange's
+  "Server Unavailable. 15" for a damaged item) is recorded as failed after four such answers in a
+  row, and the import goes on.
+- **Folders left out**: a folder the server will not open for now (`[UNAVAILABLE]`, `[INUSE]`,
+  `[SERVERBUG]`, a connection limit) is waited for and tried again. A folder it refuses for good
+  (`[NOPERM]`, `[CANNOT]`, or the same refusal without a reason on three runs in a row), and a
+  folder that cannot be made here, is left out; the card then says *Not everything was imported*
+  and lists those folders with the reason, also once the import is done. *Import again* tries them
+  again. A folder deleted at the source while the import runs is simply passed.
 
 `imapsync` (see the stack's README) remains an alternative for a one-off copy into Rave's mail
 server, e.g. for servers Rave cannot log in to with IMAP.

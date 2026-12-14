@@ -204,7 +204,11 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   the set of "Select all N matching" can also be a filter's conditions (`rule`: `conditions`,
   `match_mode`), alone or within a search (`query`): the cached messages the conditions match as
   the filter judges them (`db::filters::cached_matches`; a body condition looks at the snippet, the
-  trash and junk are left out). The bulk action `filter` takes the rule's `actions` and
+  trash and junk are left out), and only what the filter would have seen on arrival
+  (`db::filters::FilterScope`): the inbox plus the folder the search names with `in:`, no message
+  from the user's own addresses (`db::follow_up::own_addresses`). `as_filter: true` takes a
+  search's own results the same way; the action `filter` always does. A condition without a value
+  is refused (400). The bulk action `filter` takes the rule's `actions` and
   `filter_name` (the job's title): flags and tags per batch, then the first move or delete (to the
   `\Trash` folder) as a move that can be undone; forwarding is never applied to mail already there
   (only forwarding: 400). `GET /api/filters` says with `sieve_push` whether Rave's own rules are
@@ -214,7 +218,19 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   and the sender-domain conditions are now generated as `address :domain`. Mail search's `cc:` /
   `-cc:` are `PostFilters` on `cc_addresses`. A condition field
   `subject_or_body` (Rave's own path only: either field matches, a negative comparison needs both)
-  takes a search's free text.
+  takes a search's free text. `POST /api/filters` with `first: true` (the web's rules from a search
+  or a message) puts the rule first: in the list the lowest priority, in a server-side script at
+  the top after the *Spam senders* rule and any spam test on top (`X-Spam-*`, `spamtest`,
+  `virustest`; `Script::add_first`); agents' rules always go last. A From "contains" condition
+  looks at the display name too (`MessageContext::from_name`; `header :contains "from"` in Sieve),
+  is/starts/ends with at the address (`address`). Server-script rules carry `version` (a hash of
+  their text): `PUT /api/filters/{id}` (`version`) and `DELETE /api/filters/{id}?version=` refuse a
+  rule that changed place with 409 `FILTER_CHANGED`. In server-script mode Delete is written as
+  `fileinto` the `\Trash` folder (listed back as Delete), no longer `discard`. ManageSieve push
+  (`sieve::push_filters`): folder names in `fileinto` are UTF-8, Delete files into the `\Trash`
+  folder, pushes run per login in the order asked, and the IDLE path leaves Sieve-capable rules
+  to the server only while the server accepted the script they make (`sieve::pushed`), pushing
+  again when new mail comes; a pushed rule's stop now also stops the Rave-only rules after it.
 - **Filter suggestions** ([#89](https://github.com/henrikekblad/rave/issues/89),
   `crate::filter_suggest`, migration V145): the user's own moves (`POST /api/messages/move`,
   `/messages/move/bulk`) into a folder that is not a standard one (`tag_jobs::is_special_folder`)
@@ -228,6 +244,8 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   there, the domain is not webmail (`is_freemail`), no rule moves/tags there with a From condition
   all those senders match (`covered`; the ManageSieve script's rules in `SIEVE_SCRIPT` mode), and
   the key is not dismissed or paused (`filter_suggestion_muted`, 7 days after being shown).
+  Messages from the user's own addresses or moved out of Sent or Drafts are not counted, and a
+  domain of the user's own addresses is never suggested.
   `GET/PUT /api/filters/suggestions` (`enabled`; off clears the counts),
   `POST /api/filters/suggestions/dismissed` and `/dismissed/remove` (`key`).
 

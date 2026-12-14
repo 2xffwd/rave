@@ -222,7 +222,13 @@ describe("BridgeLoginDialog", () => {
     const link = screen.getByRole("link", { name: /www\.messenger\.example\.com/ });
     expect(link.getAttribute("href")).toBe("https://www.messenger.example.com/?no_redirect=true");
     expect(link.getAttribute("rel")).toContain("noopener");
-    expect(screen.getByText(/Right-click a request to messenger\.example\.com/)).toBeTruthy();
+    // Exactly what to type in the Network tab's filter, and which request to copy.
+    const filter = screen.getByTestId("bridge-cookies-filter");
+    expect(filter.textContent).toMatch(/Type messenger\.example\.com in the filter box/);
+    expect(filter.querySelector("code")?.textContent).toBe("messenger.example.com");
+    expect(filter.textContent).toMatch(/reload the page/);
+    expect(screen.getByText(/Right-click the first request in the list.*Copy Value → Copy as cURL/)).toBeTruthy();
+    expect(screen.getByText(/open your chats once/)).toBeTruthy();
 
     // Nothing pasted: not sent.
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
@@ -292,6 +298,29 @@ describe("BridgeLoginDialog", () => {
     });
   });
 
+  it("Google Messages: the Google account first, the QR code under other ways", async () => {
+    setup(bridge("gmessages", [{ id: "google", name: "Google Account" }]), GMESSAGES_COOKIES);
+    const dialog = screen.getByTestId("bridge-login-dialog");
+    const other = within(dialog).getByTestId("bridge-other-methods");
+    expect(other.tagName).toBe("DETAILS");
+    expect(other.hasAttribute("open")).toBe(false);
+    expect(within(other).getByText("Other ways to sign in")).toBeTruthy();
+    const qr = within(other).getByRole("button", { name: /QR code/ });
+    expect(qr.textContent).toMatch(/Only older versions of Google Messages/);
+    expect(within(other).queryByRole("button", { name: /Google Account/ })).toBeNull();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: /Google Account/ }));
+    await screen.findByTestId("bridge-cookies-step");
+    expect(screen.getByTestId("bridge-cookies-filter").querySelector("code")?.textContent).toBe("example.com");
+    // Firefox stays the advice for Google.
+    expect(screen.getByText(/Use Firefox/)).toBeTruthy();
+  });
+
+  it("shows no other ways when a network has only usual methods", () => {
+    setup(bridge("facebook", [{ id: "messenger", name: "messenger.com" }]), MESSENGER_COOKIES);
+    expect(screen.queryByTestId("bridge-other-methods")).toBeNull();
+  });
+
   it("offers QR pairing for Google Messages besides the Google account", async () => {
     const fetchMock = setup(bridge("gmessages", [{ id: "google", name: "Google Account" }]), {
       type: "display_and_wait",
@@ -300,6 +329,7 @@ describe("BridgeLoginDialog", () => {
     });
     const dialog = screen.getByTestId("bridge-login-dialog");
     expect(within(dialog).getByText(/Link Rave to Google Messages on your phone/)).toBeTruthy();
+    fireEvent.click(within(dialog).getByText("Other ways to sign in"));
     fireEvent.click(within(dialog).getByRole("button", { name: /QR code/ }));
     expect((await screen.findByTestId("bridge-qr")).dataset.value).toContain("web_computer");
     expect(JSON.parse(String(callsTo(fetchMock, "POST", "/chat/bridges/gmessages/login")[0][1]?.body))).toEqual({ flow: "qr" });
@@ -342,6 +372,7 @@ describe("BridgeLoginDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: /Auth token & cookie/ }));
     const steps = await screen.findByTestId("bridge-slack-steps");
     expect(steps.textContent).toMatch(/Copy as cURL/);
+    expect(screen.getByTestId("bridge-cookies-filter").querySelector("code")?.textContent).toBe("slack.com/api");
     expect(screen.getByTestId("bridge-slack-script").textContent).toContain("localConfig_v2");
     // The fields are there before anything is pasted.
     expect(screen.getByLabelText("token")).toBeTruthy();

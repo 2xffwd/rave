@@ -207,6 +207,7 @@ mod tests {
             pgp_enabled: true,
             webauthn_rp_id: None,
             webauthn_rp_origin: None,
+            passkey_android_apps: None,
             trusted_proxies: String::new(),
             client_ip_header: String::new(),
             sieve_host: None,

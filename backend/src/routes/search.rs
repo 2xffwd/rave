@@ -819,6 +819,11 @@ async fn post_filters(
     })
 }
 
+/// The folder a search names with `in:` (or `folder:`), as typed.
+pub(crate) fn named_folder(query_text: &str) -> Option<String> {
+    parse_search_query(query_text).folder
+}
+
 /// Every message a search matches in Rave's own cache and index (what the
 /// results list shows, without the IMAP server's extra hits), up to `limit`:
 /// (folder, UID) pairs, newest first. For "Select all N matching" (see

@@ -5,6 +5,8 @@ import type { RuleMatch } from "./RuleMatch";
 /**
  * Which messages: a folder's list (as the list asks for it), a search, or
  * the messages a filter rule's conditions match (within a search, if given).
+ * A filter's set (`rule`, or `as_filter`) only takes what the filter would
+ * have seen on arrival: see `db::filters::FilterScope`.
  */
 export type MatchingSet = { 
 /**
@@ -23,6 +25,14 @@ query: string | null,
 /**
  * A filter's conditions: the cached messages they match, as the filter
  * judges them (within `query`'s results when it is given; the trash and
- * junk left out). Not with `folder`.
+ * junk left out), in the inbox (and the folder `query` names with
+ * `in:`) and not from the user's own addresses. Not with `folder`.
  */
-rule: RuleMatch | null, };
+rule: RuleMatch | null, 
+/**
+ * A search's results taken as a filter's ("Also apply" while the
+ * conditions are still the search's): only those in the inbox (and the
+ * folder the search names with `in:`), none from the user's own
+ * addresses, as with `rule`. Always so for the `filter` action.
+ */
+as_filter: boolean, };

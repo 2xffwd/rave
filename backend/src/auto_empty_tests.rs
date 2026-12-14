@@ -64,8 +64,9 @@ fn days_ago(n: i64) -> NaiveDate {
 /// days ago and (where the server keeps it) put in the folder `saved` days ago.
 fn put(e: &Env, folder: &'static str, uid: u32, age: i64, saved: Option<i64>, message_id: &'static str) {
     e.imap.put_dated(folder, uid, &["\\Seen"], days_ago(age), saved.map(days_ago));
+    let date_epoch = (now() - Duration::days(age)).timestamp();
     with_db(e, move |c| {
-        db::messages::upsert_message(c, folder, uid, UpsertMessageParams { message_id: Some(message_id), in_reply_to: None, references_header: None, subject: "s", from_address: "bob@example.com", from_name: "Bob", to_json: "[]", cc_json: "[]", date: "", date_epoch: 1, flags_csv: "\\Seen", size: 10, has_attachments: false, snippet: "", reaction: None })
+        db::messages::upsert_message(c, folder, uid, UpsertMessageParams { message_id: Some(message_id), in_reply_to: None, references_header: None, subject: "s", from_address: "bob@example.com", from_name: "Bob", to_json: "[]", cc_json: "[]", date: "", date_epoch, flags_csv: "\\Seen", size: 10, has_attachments: false, snippet: "", reaction: None })
     });
 }
 
@@ -397,4 +398,25 @@ async fn real_imap_expire_before() {
         assert_eq!(uids().await, vec![2], "only the old ones went");
     }
     client.delete_folder(&creds, &folder).await.unwrap();
+}
+
+/// A clock far ahead of the last run and of the newest mail here deletes nothing.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_clock_far_ahead_deletes_nothing() {
+    let e = env(STANDARD);
+    put(&e, "Trash", 1, 40, None, "<t@example.com>");
+    settings(&e, Some(7), None);
+    let last = now().timestamp();
+    with_db(&e, move |c| db::auto_empty::record_run(c, last, (Some(7), None), &[]));
+    let s = with_db(&e, db::auto_empty::get);
+    let ahead = now() + Duration::days(400);
+    let runs = run(&ctx(&e), &s, ahead).await;
+    assert_eq!(runs.len(), 1);
+    assert_eq!(runs[0].status, "failed");
+    assert!(runs[0].error.as_deref().is_some_and(|m| m.contains("clock")));
+    assert!(e.imap.expire_calls.lock().unwrap().is_empty(), "the server is not even asked");
+    assert_eq!(server_uids(&e, "Trash"), vec![1]);
+    assert_eq!(with_db(&e, db::auto_empty::get).last_run_at, Some(last), "not moved into the clock's future");
+    // A normal clock goes on.
+    assert_eq!(run_now(&e, &s).await[0].removed, 1);
 }

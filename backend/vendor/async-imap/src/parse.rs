@@ -339,12 +339,33 @@ pub(crate) async fn parse_ids<T: Stream<Item = io::Result<ResponseData>> + Unpin
 ) -> Result<HashSet<u32>> {
     let mut ids: HashSet<u32> = HashSet::new();
 
-    while let Some(resp) = stream
-        .take_while(|res| filter(res, &command_tag))
-        .try_next()
-        .await?
-    {
+    // Rave patch: the tagged status is checked, so a `NO` or `BAD` (a busy
+    // server, a search key it does not know) is an error, not "no matches".
+    while let Some(resp) = stream.try_next().await? {
         match resp.parsed() {
+            Response::Done {
+                tag,
+                status,
+                code,
+                information,
+                ..
+            } if tag == &command_tag => {
+                use imap_proto::Status;
+                match status {
+                    Status::Ok => break,
+                    Status::Bad => {
+                        return Err(Error::Bad(format!("code: {code:?}, info: {information:?}")))
+                    }
+                    Status::No => {
+                        return Err(Error::No(format!("code: {code:?}, info: {information:?}")))
+                    }
+                    _ => {
+                        return Err(Error::Io(io::Error::other(format!(
+                            "status: {status:?}, code: {code:?}, information: {information:?}"
+                        ))));
+                    }
+                }
+            }
             Response::MailboxData(MailboxDatum::Search(cs)) => {
                 for c in cs {
                     ids.insert(*c);
@@ -729,6 +750,32 @@ mod tests {
         assert!(recv.is_empty());
         let ids: HashSet<u32> = ids.iter().cloned().collect();
         assert_eq!(ids, HashSet::<u32>::new());
+    }
+
+    // Rave patch: the tagged status of a SEARCH counts.
+    #[cfg_attr(feature = "runtime-tokio", tokio::test)]
+    #[cfg_attr(feature = "runtime-async-std", async_std::test)]
+    async fn parse_ids_refused() {
+        for (line, no) in [
+            ("A0001 NO [UNAVAILABLE] Try again later\r\n", true),
+            ("A0001 BAD Unknown search key\r\n", false),
+        ] {
+            let (send, _recv) = bounded(10);
+            let responses = input_stream(&["* SEARCH 4 5\r\n", line]);
+            let mut stream = async_std::stream::from_iter(responses);
+            let r = parse_ids(&mut stream, send, RequestId("A0001".into())).await;
+            if no {
+                assert!(matches!(r, Err(Error::No(ref m)) if m.contains("UNAVAILABLE")), "{r:?}");
+            } else {
+                assert!(matches!(r, Err(Error::Bad(_))), "{r:?}");
+            }
+        }
+        // OK after the data; another command's tag is not the end.
+        let (send, _recv) = bounded(10);
+        let responses = input_stream(&["* SEARCH 4\r\n", "A0000 NO old\r\n", "A0001 OK done\r\n"]);
+        let mut stream = async_std::stream::from_iter(responses);
+        let ids = parse_ids(&mut stream, send, RequestId("A0001".into())).await.unwrap();
+        assert_eq!(ids, [4].iter().cloned().collect());
     }
 
     #[cfg_attr(feature = "runtime-tokio", tokio::test)]

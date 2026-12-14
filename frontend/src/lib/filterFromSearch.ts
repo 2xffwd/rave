@@ -3,9 +3,11 @@
  * operators as filter conditions, the ones a filter has no use for, and
  * where the rule will run.
  */
-import type { FilterAction, FilterCondition } from "@/types/filter";
+import type { FilterAction, FilterCondition, FilterRule } from "@/types/filter";
 import type { AnyMatchingSet } from "@/hooks/useBulkJobs";
 import { getFilterLabel, normalizeSearchQuery, parseSearchQuery, type ParsedFilter } from "@/lib/search-parser";
+import { decodeImapUtf7 } from "@/lib/imapUtf7";
+import { translate } from "@/lib/i18n";
 
 /**
  * A new rule made from a search or a message ("Create filter", #88): the
@@ -193,15 +195,24 @@ export function sourceFromSender(from: string): FilterSource {
 /**
  * The messages "Also apply to the N that match now" takes: the search itself
  * while the conditions are the ones it gave, otherwise the messages the
- * conditions match (within the search's folders and dates, if any).
+ * conditions match (within the search's folders and dates, if any). Either
+ * way only what the filter would have seen on arrival (`asFilter`): mail in
+ * the inbox, or in the folder the search names with `in:`, and none from the
+ * user's own addresses (the server decides).
  */
 export function applySetFor(source: FilterSource, conditions: FilterCondition[], matchMode: "all" | "any"): AnyMatchingSet | null {
   if (!conditionsComplete(conditions)) return null;
   if (source.query && matchMode === "all" && sameConditions(conditions, source.conditions)) {
-    return { query: normalizeSearchQuery(source.query) };
+    return { asFilter: true, query: normalizeSearchQuery(source.query) };
   }
   const scope = scopeQuery(source.unused ?? []);
-  return { ...(scope ? { query: scope } : {}), rule: { conditions, match_mode: matchMode } };
+  return { asFilter: true, ...(scope ? { query: scope } : {}), rule: { conditions, match_mode: matchMode } };
+}
+
+/** The folder the search names with `in:` (or `folder:`), which "Also apply" takes besides the inbox. */
+export function applyFolder(source: FilterSource): string | null {
+  const f = (source.unused ?? []).find((u) => (u.operator === "in" || u.operator === "folder") && !u.negated);
+  return f ? f.value.replace(/^"|"$/g, "") : null;
 }
 
 /**
@@ -224,4 +235,140 @@ export function sourceFromSuggestion(s: {
     byDomain,
     actions: [{ action_type: s.kind === "tag" ? "tag" : "move", action_value: s.target }],
   };
+}
+
+/** The rule Rave keeps first in a server-side Sieve script ("Mark as junk" senders). */
+export const JUNK_SENDERS_RULE = "Spam senders";
+
+/**
+ * The rules that run before the one in the editor: those above it when it
+ * is edited; before a new rule from a search or a message (which goes
+ * first) only the junk senders' rule kept on top of a Sieve script; before
+ * a new rule from Settings (which goes last) all of them.
+ */
+export function rulesAbove(rules: FilterRule[], where: { editing?: string; first: boolean; sieveMode: boolean }): FilterRule[] {
+  if (where.editing !== undefined) {
+    const i = rules.findIndex((r) => r.id === where.editing);
+    return i < 0 ? [] : rules.slice(0, i);
+  }
+  if (where.first) return where.sieveMode && rules[0]?.name === JUNK_SENDERS_RULE ? [rules[0]] : [];
+  return rules;
+}
+
+/**
+ * With Rave's rules handed to the mail server's Sieve (ManageSieve push), the
+ * server runs every rule it can hold when mail arrives, before Rave sees the
+ * mail: for a rule only Rave can run (`sieveCapable` false) all of those come
+ * first, wherever they are listed. Its own place in the list only orders it
+ * among the other Rave-only rules. None for a rule the server runs too.
+ */
+export function serverRulesFirst(
+  rules: FilterRule[],
+  rule: { editing?: string; conditions: FilterCondition[]; actions: FilterAction[] },
+): FilterRule[] {
+  if (sieveCapable(rule.conditions, rule.actions)) return [];
+  return rules.filter((r) => r.id !== rule.editing && r.raw === undefined && r.enabled && sieveCapable(r.conditions, r.actions));
+}
+
+/**
+ * The rules after the one in the editor that send mail on or answer it
+ * (forward, or Sieve text with `redirect` or `vacation`): with "Stop
+ * processing further rules" they no longer see the mail this rule takes.
+ */
+export function rulesBelowReaching(rules: FilterRule[], where: { editing?: string; first: boolean; sieveMode: boolean }): FilterRule[] {
+  let below: FilterRule[];
+  if (where.editing !== undefined) {
+    const i = rules.findIndex((r) => r.id === where.editing);
+    below = i < 0 ? [] : rules.slice(i + 1);
+  } else if (where.first) {
+    const above = rulesAbove(rules, where);
+    below = rules.filter((r) => !above.includes(r));
+  } else {
+    below = [];
+  }
+  return below.filter(
+    (r) => r.enabled && (r.actions.some((a) => a.action_type === "forward") || (r.raw !== undefined && /\b(redirect|vacation)\b/i.test(r.raw))),
+  );
+}
+
+/** Whether condition `c` holds for every message the condition `n` holds for. */
+function implies(n: FilterCondition, c: FilterCondition): boolean {
+  if (n.field !== c.field) return false;
+  const nv = n.value.trim().toLowerCase();
+  const cv = c.value.trim().toLowerCase();
+  if (n.op === c.op && nv === cv) return true;
+  // "from contains alice@example.com" lies within "from's domain is example.com".
+  if (c.op === "domain_equals" && (n.op === "contains" || n.op === "equals") && nv.includes("@")) {
+    return senderDomain(nv) === cv;
+  }
+  return false;
+}
+
+/**
+ * The first rule above that already takes every message the new conditions
+ * match: it moves or deletes them ("moves"), or stops further rules
+ * ("stops"). Only certain cases count (its conditions are among the new
+ * rule's, or it has none), so the warning is never wrong; rules kept as
+ * Sieve text and disabled ones are left out.
+ */
+export function earlierRuleTakes(
+  above: FilterRule[],
+  conditions: FilterCondition[],
+  matchMode: "all" | "any",
+): { rule: FilterRule; kind: "moves" | "stops" } | null {
+  if (!conditionsComplete(conditions)) return null;
+  const covered = (c: FilterCondition) => matchMode === "all" && conditions.some((n) => implies(n, c));
+  for (const rule of above) {
+    if (!rule.enabled || rule.raw !== undefined) continue;
+    const moves = rule.actions.some((a) => a.action_type === "move" || a.action_type === "delete");
+    if (!moves && !rule.stop_processing) continue;
+    const takes =
+      rule.conditions.length === 0 ||
+      (rule.match_mode === "any" ? rule.conditions.some(covered) : rule.conditions.every(covered));
+    if (takes) return { rule, kind: moves ? "moves" : "stops" };
+  }
+  return null;
+}
+
+/** Longest name made up for a rule. */
+const MAX_AUTO_NAME = 80;
+
+/**
+ * A readable name for a rule from its conditions and actions, in the
+ * language shown: "From news@example.com → News", "From @example.com → tag
+ * Receipts". Conditions it has no words for are left out; "" when none is left.
+ */
+export function ruleSummaryName(
+  conditions: FilterCondition[],
+  actions: FilterAction[],
+  tagNames: ReadonlyMap<string, string> = new Map(),
+): string {
+  const t = translate("settings.filters.autoName");
+  const parts = conditions.flatMap((c) => {
+    const value = c.value.trim();
+    let part: string | null = null;
+    if (c.field === "has_attachment") part = t("attachment");
+    else if (!value) part = null;
+    else if (c.field === "from" && (c.op === "domain_equals" || c.op === "domain_contains")) part = t("fromDomain", { value });
+    else if (c.field === "from" || c.field === "to" || c.field === "cc") part = t(c.field, { value });
+    else if (c.field === "subject") part = t("subject", { value });
+    else if (c.field === "body" || c.field === "subject_or_body") part = t("text", { value });
+    if (part && (c.op === "not_contains" || c.op === "not_equals")) part = t("not", { condition: part });
+    return part ? [part] : [];
+  });
+  const did = actions.flatMap((a) => {
+    const value = a.action_value?.trim() ?? "";
+    switch (a.action_type) {
+      case "move": return value ? [decodeImapUtf7(value)] : [];
+      case "tag": return value ? [t("tag", { name: tagNames.get(value) ?? value })] : [];
+      case "mark_read": return [t("markRead")];
+      case "mark_starred": return [t("star")];
+      case "delete": return [t("delete")];
+      case "forward": return value ? [t("forward", { address: value })] : [];
+      default: return [];
+    }
+  });
+  if (parts.length === 0) return "";
+  const name = did.length > 0 ? `${parts.join(", ")} → ${did.join(", ")}` : parts.join(", ");
+  return name.length > MAX_AUTO_NAME ? `${name.slice(0, MAX_AUTO_NAME - 1)}…` : name;
 }

@@ -53,9 +53,19 @@ export interface ImportCounts {
   already_here: number;
   deleted_here: number;
   drafts: number;
+  /** Folders import: marked deleted at the source, not imported. */
+  deleted_at_source?: number;
   too_large: number;
   failed: number;
   bytes: number;
+}
+
+/** A source folder a folders import left out (backend db/fetch_import.rs `LeftOut`). */
+export interface ImportLeftOut {
+  display: string;
+  /** "here": the folder here could not be made or opened; "source": the account's server refused to open it. */
+  reason: "here" | "source";
+  detail: string | null;
 }
 
 /** An account's import (backend fetch/import.rs `ImportView`). */
@@ -76,6 +86,8 @@ export interface ImportJob {
   counts: ImportCounts;
   /** The latest reasons messages failed. */
   failures: string[];
+  /** Folders import: source folders left out so far; the import is not complete while there are any (also once done). */
+  left_out?: ImportLeftOut[];
   /** Downloaded from the account in the last 24 hours, and the daily budget. */
   bytes_today: number;
   daily_bytes: number;

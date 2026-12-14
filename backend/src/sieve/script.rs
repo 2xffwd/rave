@@ -124,6 +124,7 @@ impl Script {
                 updated_at: String::new(),
                 raw,
                 agent: is_agent(&s.leading),
+                version: Some(segment_version(s)),
             });
         }
         out
@@ -148,6 +149,25 @@ impl Script {
         }
         // A `require` may have been inserted first; the new rule is still the last one.
         Ok(format!("s{}", self.segments.len() - 1))
+    }
+
+    /// Add a rule before every other one, but after the spam rules at the top:
+    /// the rule named `keep_first` (the junk senders, which must win) and the
+    /// user's own spam tests (`X-Spam-*` headers, `spamtest`, `virustest`), so
+    /// spam with a forged sender is still junked. Returns its id.
+    pub fn add_first(&mut self, edit: RuleEdit, keep_first: Option<&str>) -> Result<String, String> {
+        let after = self
+            .segments
+            .iter()
+            .filter(|s| !matches!(s.kind, Kind::Require(_)))
+            .take_while(|s| keep_first.is_some_and(|n| rule_name(&s.leading).as_deref() == Some(n)) || is_spam_test(&s.text))
+            .count();
+        let id = self.add(edit)?;
+        let mut ids: Vec<String> = self.rules().into_iter().map(|r| r.id).collect();
+        ids.retain(|x| *x != id);
+        ids.insert(after, id);
+        self.reorder(&ids)?;
+        Ok(self.rules()[after].id.clone())
     }
 
     pub fn update(&mut self, id: &str, edit: RuleEdit) -> Result<(), String> {
@@ -354,6 +374,24 @@ impl Script {
 /// may change or delete only rules with it. Other Sieve editors may drop it, which
 /// makes the rule the user's own: a mark can be lost, never gained.
 pub const AGENT_MARK: &str = "# rave:agent";
+
+/// A rule's version (see `FilterRule::version`): a hash of its name, marks
+/// and text as they are in the script.
+fn segment_version(s: &Segment) -> String {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    s.leading.trim().hash(&mut h);
+    s.text.hash(&mut h);
+    format!("{:016x}", h.finish())
+}
+
+/// A rule that sorts out spam by the server's verdict (`X-Spam-Flag`,
+/// `X-Spam-Status`, `X-Spam-Level`, `spamtest`, `virustest`).
+fn is_spam_test(text: &str) -> bool {
+    let t = text.to_ascii_lowercase();
+    let test = t.split('{').next().unwrap_or("");
+    test.contains("x-spam") || test.contains("spamtest") || test.contains("virustest")
+}
 
 fn is_agent(leading: &str) -> bool {
     leading.lines().any(|l| l.trim() == AGENT_MARK)
@@ -923,7 +961,10 @@ fn condition_sieve(c: &FilterCondition) -> Result<String, String> {
         }
         "subject" | "from" | "to" | "cc" => {
             let field = c.field.as_str();
-            let kind = if field == "subject" { "header" } else { "address" };
+            // "Contains" on From looks at the whole header, the name as well as
+            // the address, as Rave's own filters and a search by name do.
+            let whole = field == "subject" || (field == "from" && matches!(c.op.as_str(), "contains" | "not_contains"));
+            let kind = if whole { "header" } else { "address" };
             match c.op.as_str() {
                 "contains" => format!("{kind} :contains {} {}", q(field), q(v)),
                 "not_contains" => format!("not {kind} :contains {} {}", q(field), q(v)),
@@ -1092,6 +1133,31 @@ if header :contains "subject" "x" {
     }
 
     #[test]
+    fn from_contains_is_a_header_test_so_the_name_counts_too() {
+        let mut s = Script::parse("");
+        let cond = |op: &str, value: &str| FilterCondition { field: "from".into(), op: op.into(), value: value.into() };
+        let id = s
+            .add(RuleEdit::Structured {
+                name: "Alice".into(),
+                data: RuleData {
+                    enabled: true,
+                    match_mode: "all".into(),
+                    conditions: vec![cond("contains", "Alice Smith"), cond("not_contains", "Bob"), cond("equals", "alice@example.com")],
+                    actions: vec![FilterAction { action_type: "move".into(), action_value: Some("Friends".into()) }],
+                    stop_processing: false,
+                },
+            })
+            .unwrap();
+        let out = s.to_text();
+        assert!(out.contains("header :contains \"from\" \"Alice Smith\""), "{out}");
+        assert!(out.contains("not header :contains \"from\" \"Bob\""), "{out}");
+        assert!(out.contains("address :is \"from\" \"alice@example.com\""), "{out}");
+        let rules = Script::parse(&out).rules();
+        assert_eq!(rules[0].id, id);
+        assert_eq!(rules[0].conditions, vec![cond("contains", "Alice Smith"), cond("not_contains", "Bob"), cond("equals", "alice@example.com")]);
+    }
+
+    #[test]
     fn disabled_rules_use_the_roundcube_form() {
         let mut s = Script::parse("require [\"fileinto\"];\n");
         let id = s
@@ -1110,7 +1176,7 @@ if header :contains "subject" "x" {
             })
             .unwrap();
         let out = s.to_text();
-        assert!(out.contains("# rule:[Av]\nif false # anyof (address :contains \"from\" \"a@b\", address :domain :contains \"from\" \"c.se\")\n{\n    fileinto \"Köp\";\n    stop;\n}"), "{out}");
+        assert!(out.contains("# rule:[Av]\nif false # anyof (header :contains \"from\" \"a@b\", address :domain :contains \"from\" \"c.se\")\n{\n    fileinto \"Köp\";\n    stop;\n}"), "{out}");
         let rules = Script::parse(&out).rules();
         assert_eq!(rules.len(), 1);
         assert_eq!(rules[0].id, id);
@@ -1326,5 +1392,85 @@ if header :contains "subject" "x" {
         s.update(&id, RuleEdit::Structured { name: "Shop 2".into(), data }).unwrap();
         let again = Script::parse(&s.to_text()).rules();
         assert!(again.iter().find(|r| r.id == id).is_some_and(|r| r.agent && r.name == "Shop 2"));
+    }
+
+    #[test]
+    fn a_rule_added_first_goes_above_the_others_but_below_the_junk_senders() {
+        let mv = |name: &str, from: &str, folder: &str| RuleEdit::Structured {
+            name: name.into(),
+            data: RuleData {
+                enabled: true,
+                match_mode: "all".into(),
+                conditions: vec![FilterCondition { field: "from".into(), op: "contains".into(), value: from.into() }],
+                actions: vec![FilterAction { action_type: "move".into(), action_value: Some(folder.into()) }],
+                stop_processing: true,
+            },
+        };
+        let mut s = Script::parse("");
+        s.add(mv("Everything home", "example.com", "INBOX")).unwrap();
+        let id = s.add_first(mv("News", "news@example.com", "News"), Some("Spam senders")).unwrap();
+        let names: Vec<String> = s.rules().into_iter().map(|r| r.name).collect();
+        assert_eq!(names, ["News", "Everything home"]);
+        assert_eq!(s.rules().iter().find(|r| r.id == id).unwrap().name, "News", "the id is the new rule's");
+
+        s.set_sender_blocked("Spam senders", "spam@example.org", "Junk", true).unwrap();
+        let id = s.add_first(mv("Shop", "shop@example.com", "Receipts"), Some("Spam senders")).unwrap();
+        let names: Vec<String> = s.rules().into_iter().map(|r| r.name).collect();
+        assert_eq!(names, ["Spam senders", "Shop", "News", "Everything home"]);
+        assert_eq!(s.rules().iter().find(|r| r.id == id).unwrap().name, "Shop");
+        // The text is in that order too, after the require.
+        let text = s.to_text();
+        assert!(text.trim_start().starts_with("require"), "{text}");
+        let pos = |n: &str| text.find(&format!("# rule:[{n}]")).unwrap();
+        assert!(pos("Spam senders") < pos("Shop") && pos("Shop") < pos("News") && pos("News") < pos("Everything home"), "{text}");
+    }
+
+    #[test]
+    fn a_rule_added_first_stays_below_hand_written_spam_tests() {
+        let src = "require [\"fileinto\"];\n\nif header :contains \"X-Spam-Flag\" \"YES\" {\n    fileinto \"Junk\";\n    stop;\n}\n\n# rule:[Home]\nif address :domain :is \"from\" \"example.com\" {\n    fileinto \"INBOX\";\n}\n";
+        let mut s = Script::parse(src);
+        let edit = RuleEdit::Structured {
+            name: "Shop".into(),
+            data: RuleData {
+                enabled: true,
+                match_mode: "all".into(),
+                conditions: vec![FilterCondition { field: "from".into(), op: "contains".into(), value: "shop@example.com".into() }],
+                actions: vec![FilterAction { action_type: "move".into(), action_value: Some("Receipts".into()) }],
+                stop_processing: true,
+            },
+        };
+        s.add_first(edit, Some("Spam senders")).unwrap();
+        let rules = s.rules();
+        assert!(rules[0].conditions.first().is_some_and(|c| c.value == "YES") || rules[0].raw.is_some(), "{rules:?}");
+        assert_eq!(rules[1].name, "Shop");
+        assert_eq!(rules[2].name, "Home");
+    }
+
+    /// Settings open in one tab; a filter made first on the phone shifts
+    /// every id: the old tab's id now names another rule, and its version
+    /// tells.
+    #[test]
+    fn ids_shift_with_a_rule_added_first_but_versions_tell() {
+        let mut s = Script::parse(ROUNDCUBE);
+        let listed = s.rules();
+        let edit = RuleEdit::Structured {
+            name: "New".into(),
+            data: RuleData {
+                enabled: true,
+                match_mode: "all".into(),
+                conditions: vec![FilterCondition { field: "from".into(), op: "contains".into(), value: "a@example.com".into() }],
+                actions: vec![FilterAction { action_type: "mark_read".into(), action_value: None }],
+                stop_processing: false,
+            },
+        };
+        s.add_first(edit, None).unwrap();
+        let now = s.rules();
+        let old = &listed[1];
+        let same_id = now.iter().find(|r| r.id == old.id).unwrap();
+        assert_ne!(same_id.name, old.name, "the id names another rule now");
+        assert_ne!(same_id.version, old.version);
+        let moved = now.iter().find(|r| r.name == old.name).unwrap();
+        assert_eq!(moved.version, old.version, "the rule itself keeps its version");
+        assert!(old.version.is_some());
     }
 }

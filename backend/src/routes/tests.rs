@@ -53,6 +53,7 @@
             pgp_enabled: true,
             webauthn_rp_id: None,
             webauthn_rp_origin: None,
+            passkey_android_apps: None,
             trusted_proxies: String::new(),
             client_ip_header: String::new(),
             sieve_host: None,
@@ -159,6 +160,7 @@
             pgp_enabled: true,
             webauthn_rp_id: None,
             webauthn_rp_origin: None,
+            passkey_android_apps: None,
             trusted_proxies: String::new(),
             client_ip_header: String::new(),
             sieve_host: None,
@@ -265,6 +267,7 @@
             pgp_enabled: true,
             webauthn_rp_id: None,
             webauthn_rp_origin: None,
+            passkey_android_apps: None,
             trusted_proxies: String::new(),
             client_ip_header: String::new(),
             sieve_host: None,
@@ -488,6 +491,7 @@
             pgp_enabled: true,
             webauthn_rp_id: Some("localhost".to_string()),
             webauthn_rp_origin: Some("http://localhost:3100".to_string()),
+            passkey_android_apps: None,
             trusted_proxies: String::new(),
             client_ip_header: String::new(),
             sieve_host: None,
@@ -594,6 +598,7 @@
             pgp_enabled: true,
             webauthn_rp_id: None,
             webauthn_rp_origin: None,
+            passkey_android_apps: None,
             trusted_proxies: String::new(),
             client_ip_header: String::new(),
             sieve_host: None,
@@ -4878,6 +4883,42 @@
         let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(json["rules"], serde_json::json!([]));
         assert_eq!((json["source"].as_str(), json["sieve_push"].as_bool()), (Some("local"), Some(false)), "no SIEVE_HOST: every rule runs in Rave");
+    }
+
+    #[tokio::test]
+    async fn a_filter_made_from_a_search_goes_first() {
+        let static_dir = setup_static_dir();
+        let data_dir = TempDir::new().unwrap();
+        let config = test_config_with_imap(static_dir.path().to_str().unwrap(), data_dir.path().to_str().unwrap());
+        let store = test_store();
+        let (browser_id, account_id, token) = setup_test_account(&store, "alice@example.com");
+        provision_user_db(data_dir.path().to_str().unwrap(), &crate::auth::user_data::hash_email("alice@example.com"));
+        let app = create_router(AppServices { config, store, search_engine: test_search_engine(data_dir.path().to_str().unwrap()), db_pool_manager: test_db_pool_manager(data_dir.path().to_str().unwrap()), ..test_services("/tmp") });
+        let send = |method: &'static str, body: Option<serde_json::Value>| {
+            let mut req = Request::builder().method(method).uri("/api/filters").header("content-type", "application/json").header("x-requested-with", "XMLHttpRequest");
+            for (name, value) in auth_headers(&browser_id, &account_id, &token) {
+                req = req.header(name, value);
+            }
+            let app = app.clone();
+            async move {
+                let response = app.oneshot(req.body(Body::from(body.map(|b| b.to_string()).unwrap_or_default())).unwrap()).await.unwrap();
+                assert_eq!(response.status(), StatusCode::OK);
+                let bytes = response.into_body().collect().await.unwrap().to_bytes();
+                serde_json::from_slice::<serde_json::Value>(&bytes).unwrap()
+            }
+        };
+        let rule = |name: &str, first: bool| serde_json::json!({
+            "name": name, "first": first,
+            "conditions": [{ "field": "from", "op": "contains", "value": name }],
+            "actions": [{ "action_type": "move", "action_value": "Archive" }],
+        });
+        send("POST", Some(rule("old", false))).await;
+        send("POST", Some(rule("settings", false))).await;
+        send("POST", Some(rule("search", true))).await;
+        send("POST", Some(rule("message", true))).await;
+        let list = send("GET", None).await;
+        let names: Vec<&str> = list["rules"].as_array().unwrap().iter().map(|r| r["name"].as_str().unwrap()).collect();
+        assert_eq!(names, ["message", "search", "old", "settings"], "from a search or message: first; from Settings: last");
     }
 
     #[tokio::test]

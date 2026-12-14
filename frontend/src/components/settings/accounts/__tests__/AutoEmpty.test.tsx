@@ -1,9 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AutoEmpty, tightened } from "../AutoEmpty";
 import { callsTo, json, stubChatServer } from "@/test/chatServer";
-import { answerConfirm } from "@/test/confirm";
+import { answerConfirm, findConfirm } from "@/test/confirm";
+import { expectFocusTrapped, expectModalDialog, expectNoAxeViolations } from "@/test/dialog";
 import type { AutoEmptyPreviewFolder, AutoEmptySettings } from "@/types/autoEmpty";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -18,6 +19,7 @@ const folder = (kind: "trash" | "junk", days: number, count: number, extra: Part
   count,
   by: "saved",
   error: null,
+  cutoff: `cut-${kind}-${days}`,
   ...extra,
 });
 
@@ -78,7 +80,12 @@ describe("AutoEmpty", () => {
     expect(await screen.findByText("Trash: no messages are old enough to be deleted now")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(callsTo(fetchMock, "PUT", "/settings/auto-empty")).toHaveLength(1));
-    expect(JSON.parse(String(callsTo(fetchMock, "PUT", "/settings/auto-empty")[0][1]?.body))).toEqual({ trash_days: 7, junk_days: null });
+    expect(JSON.parse(String(callsTo(fetchMock, "PUT", "/settings/auto-empty")[0][1]?.body))).toEqual({
+      trash_days: 7,
+      junk_days: null,
+      was: { trash_days: null, junk_days: null },
+      previewed: { trash: "cut-trash-7" },
+    });
     expect(document.querySelector('[role="alertdialog"]')).toBeNull();
   });
 
@@ -93,8 +100,11 @@ describe("AutoEmpty", () => {
     expect(screen.getByText(/Junk: this mail server does not record when a message was put there/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    const dialog = await findConfirm();
+    expect(within(dialog).getByText("Trash: 12 messages would be deleted for good now")).toBeTruthy();
+    expect(within(dialog).getByText("Junk: no messages are old enough to be deleted now")).toBeTruthy();
     const text = await answerConfirm("Cancel");
-    expect(text).toContain("Trash: 12 messages would be deleted for good now");
+    expect(text).toBe("Saving deletes these messages for good right away. They cannot be restored.");
     expect(callsTo(fetchMock, "PUT", "/settings/auto-empty")).toHaveLength(0);
     await waitFor(() => expect((screen.getByLabelText("Trash") as HTMLSelectElement).value).toBe(""));
     expect((screen.getByLabelText("Junk") as HTMLSelectElement).value).toBe("");
@@ -105,7 +115,60 @@ describe("AutoEmpty", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await answerConfirm("Save and delete");
     await waitFor(() => expect(callsTo(fetchMock, "PUT", "/settings/auto-empty")).toHaveLength(1));
-    expect(JSON.parse(String(callsTo(fetchMock, "PUT", "/settings/auto-empty")[0][1]?.body))).toEqual({ trash_days: 7, junk_days: 30 });
+    expect(JSON.parse(String(callsTo(fetchMock, "PUT", "/settings/auto-empty")[0][1]?.body))).toEqual({
+      trash_days: 7,
+      junk_days: 30,
+      was: { trash_days: null, junk_days: null },
+      previewed: { trash: "cut-trash-7", junk: "cut-junk-30" },
+    });
+  });
+
+  it("asks in a destructive alert dialog that starts on Cancel; Escape cancels and focus goes back to the periods", async () => {
+    const { fetchMock } = setup(OFF, { "trash_days=7": [folder("trash", 7, 5)] });
+    await choose("Trash", "7");
+    await screen.findByText("Trash: 5 messages would be deleted for good now");
+    const save = screen.getByRole("button", { name: "Save" });
+    save.focus();
+    fireEvent.click(save);
+    const dialog = await screen.findByRole("alertdialog", { name: "Delete old messages for good?" });
+    await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Cancel" })));
+    expectModalDialog(dialog, { name: "Delete old messages for good?", role: "alertdialog" });
+    expect(within(dialog).getByRole("button", { name: "Save and delete" }).hasAttribute("data-destructive")).toBe(true);
+    expectFocusTrapped(dialog);
+    await expectNoAxeViolations(dialog);
+    await act(async () => {
+      fireEvent.keyDown(document.activeElement ?? dialog, { key: "Escape" });
+    });
+    await waitFor(() => expect(dialog.isConnected).toBe(false));
+    // Cancelled: nothing saved, the old setting back, and Save (which opened it) gone with the change.
+    expect(callsTo(fetchMock, "PUT", "/settings/auto-empty")).toHaveLength(0);
+    expect((screen.getByLabelText("Trash") as HTMLSelectElement).value).toBe("");
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Trash")));
+  });
+
+  it("shows the stored settings again when they were changed in another window", async () => {
+    let stored: AutoEmptySettings = { ...OFF, trash_days: 7 };
+    const fetchMock = stubChatServer({
+      "GET /settings/auto-empty": () => json(200, stored),
+      "PUT /settings/auto-empty": () => {
+        stored = { ...OFF };
+        return json(409, { error: { code: "AUTO_EMPTY_CHANGED", message: "changed", status: 409 } });
+      },
+    });
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <AutoEmpty />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect((screen.getByLabelText("Trash") as HTMLSelectElement).value).toBe("7"));
+    await choose("Junk", "");
+    await choose("Trash", "30");
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(callsTo(fetchMock, "PUT", "/settings/auto-empty")).toHaveLength(1));
+    // Turned off elsewhere: the page shows that, not the stale 7 or the draft.
+    await waitFor(() => expect((screen.getByLabelText("Trash") as HTMLSelectElement).value).toBe(""));
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
   });
 
   it("needs no preview to lengthen a period or turn a folder off", async () => {
@@ -115,7 +178,7 @@ describe("AutoEmpty", () => {
     await choose("Junk", "");
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(callsTo(fetchMock, "PUT", "/settings/auto-empty")).toHaveLength(1));
-    expect(JSON.parse(String(callsTo(fetchMock, "PUT", "/settings/auto-empty")[0][1]?.body))).toEqual({ trash_days: 30, junk_days: null });
+    expect(JSON.parse(String(callsTo(fetchMock, "PUT", "/settings/auto-empty")[0][1]?.body))).toEqual({ trash_days: 30, junk_days: null, was: { trash_days: 7, junk_days: 14 }, previewed: {} });
     expect(previewCalls(fetchMock)).toHaveLength(0);
     expect(document.querySelector('[role="alertdialog"]')).toBeNull();
   });

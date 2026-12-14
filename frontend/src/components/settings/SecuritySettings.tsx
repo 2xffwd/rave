@@ -162,8 +162,8 @@ export function SecuritySettings() {
         cred = (await navigator.credentials.create({
           publicKey: prepareCreationOptions(begin.options.publicKey),
         })) as PublicKeyCredential;
-      } catch {
-        setPkError(t(enrolFailedKey()));
+      } catch (e) {
+        setPkError(t(enrolFailedKey(e)));
         setPkLoading(false);
         return;
       }

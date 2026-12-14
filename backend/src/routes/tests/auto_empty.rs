@@ -47,9 +47,32 @@ async fn settings_take_only_the_offered_periods_and_the_preview_counts_per_folde
     let (status, _) = send_json(app.clone(), "PUT", "/api/settings/auto-empty", Some(r#"{"trash_days":3}"#.into()), auth).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
 
-    let (status, json) = send_json(app.clone(), "PUT", "/api/settings/auto-empty", Some(r#"{"trash_days":30,"junk_days":null}"#.into()), auth).await;
+    let cutoff = folders[0]["cutoff"].as_str().unwrap().to_string();
+    assert_eq!(cutoff, crate::auto_empty::day_text(crate::auto_empty::cutoff(chrono::Utc::now(), 30)));
+    let put = |body: String| send_json(app.clone(), "PUT", "/api/settings/auto-empty", Some(body), auth);
+
+    // Turning a folder on needs the settings it was made from and today's preview.
+    let (status, _) = put(r#"{"trash_days":30,"junk_days":null}"#.into()).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "no `was`");
+    let (status, json) = put(r#"{"trash_days":30,"junk_days":null,"was":{"trash_days":null,"junk_days":null}}"#.into()).await;
+    assert_eq!((status, json["error"]["code"].as_str()), (StatusCode::CONFLICT, Some("AUTO_EMPTY_NOT_PREVIEWED")));
+    let (status, json) = put(r#"{"trash_days":30,"was":{},"previewed":{"trash":"2001-01-01"}}"#.into()).await;
+    assert_eq!((status, json["error"]["code"].as_str()), (StatusCode::CONFLICT, Some("AUTO_EMPTY_NOT_PREVIEWED")), "an old preview");
+    let (status, json) = put(format!(r#"{{"trash_days":30,"junk_days":null,"was":{{"trash_days":null,"junk_days":null}},"previewed":{{"trash":"{cutoff}"}}}}"#)).await;
     assert_eq!(status, StatusCode::OK, "{json}");
     assert_eq!((json["trash_days"].as_u64(), json["junk_days"].as_u64()), (Some(30), None));
-    let (_, json) = send_json(app, "GET", "/api/settings/auto-empty", None, auth).await;
+    let (_, json) = send_json(app.clone(), "GET", "/api/settings/auto-empty", None, auth).await;
     assert_eq!(json["trash_days"].as_u64(), Some(30));
+
+    // A page left open from before (Trash off there): its change is refused,
+    // also one that would only lengthen Junk.
+    let (status, json) = put(r#"{"trash_days":null,"junk_days":90,"was":{"trash_days":null,"junk_days":null},"previewed":{"junk":"x"}}"#.into()).await;
+    assert_eq!((status, json["error"]["code"].as_str()), (StatusCode::CONFLICT, Some("AUTO_EMPTY_CHANGED")));
+    // Longer or off: no preview needed.
+    let (status, json) = put(r#"{"trash_days":60,"was":{"trash_days":30}}"#.into()).await;
+    assert_eq!(status, StatusCode::OK, "{json}");
+    let (status, json) = put(r#"{"trash_days":null,"was":{"trash_days":60}}"#.into()).await;
+    assert_eq!(status, StatusCode::OK, "{json}");
+    let (_, json) = send_json(app, "GET", "/api/settings/auto-empty", None, auth).await;
+    assert_eq!(json["trash_days"], serde_json::Value::Null);
 }

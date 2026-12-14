@@ -122,6 +122,7 @@ fn start_in(conn: &Connection, account_id: i64, now: i64) -> Result<(), String> 
     let was_done = get_job(conn, account_id)?.is_some_and(|j| j.state == state::DONE);
     if was_done {
         conn.execute("DELETE FROM import_folders WHERE account_id = ?1", [account_id]).map_err(err("restart import"))?;
+        conn.execute("DELETE FROM import_left_out WHERE account_id = ?1", [account_id]).map_err(err("restart import"))?;
     }
     conn.execute(
         "UPDATE import_jobs SET state = 'running', started_at = CASE WHEN ?3 OR started_at IS NULL THEN ?2 ELSE started_at END,
@@ -188,6 +189,7 @@ pub fn set_kind(conn: &Connection, account_id: i64, choices: Option<&FolderChoic
     crate::db::write_atomic(conn, |conn| {
         offer(conn, account_id, now)?;
         conn.execute("DELETE FROM import_sources WHERE account_id = ?1", [account_id]).map_err(err("import folders"))?;
+        conn.execute("DELETE FROM import_left_out WHERE account_id = ?1", [account_id]).map_err(err("import folders"))?;
         let (kind, prefix) = match choices {
             Some(FolderChoices { folders: list, prefix }) => {
                 let mut stmt = conn
@@ -228,6 +230,70 @@ pub fn set_found(conn: &Connection, account_id: i64, total: u32, tags_ok: bool) 
     )
     .map(|_| ())
     .map_err(err("import found"))
+}
+
+// ---------------------------------------------------------------------------
+// Folders left out
+// ---------------------------------------------------------------------------
+
+/// Why a source folder was left out.
+pub mod left_out {
+    /// The folder here could not be made or opened.
+    pub const HERE: &str = "here";
+    /// The other server refused to open it (its answer in `detail`).
+    pub const SOURCE: &str = "source";
+}
+
+/// A source folder a folders import left out, so far.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct LeftOut {
+    /// As the server lists it.
+    #[serde(skip)]
+    pub folder: String,
+    /// Decoded, its levels joined by "/".
+    pub display: String,
+    /// [`left_out::HERE`] or [`left_out::SOURCE`].
+    pub reason: String,
+    pub detail: Option<String>,
+}
+
+pub fn set_left_out(conn: &Connection, account_id: i64, f: &LeftOut, now: i64) -> Result<(), String> {
+    conn.execute(
+        "INSERT INTO import_left_out (account_id, folder, display, reason, detail, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+         ON CONFLICT (account_id, folder) DO UPDATE SET display = ?3, reason = ?4, detail = ?5, at = ?6",
+        params![account_id, f.folder, f.display, f.reason, f.detail, now],
+    )
+    .map(|_| ())
+    .map_err(err("import left out"))
+}
+
+/// A folder imported after all (or opened now).
+pub fn clear_left_out(conn: &Connection, account_id: i64, folder: &str) -> Result<(), String> {
+    conn.execute("DELETE FROM import_left_out WHERE account_id = ?1 AND folder = ?2", params![account_id, folder])
+        .map(|_| ())
+        .map_err(err("import left out"))
+}
+
+/// Keep only the rows of these folders (the ones still planned).
+pub fn keep_left_out(conn: &Connection, account_id: i64, folders: &[String]) -> Result<(), String> {
+    let keep: HashSet<&str> = folders.iter().map(String::as_str).collect();
+    for f in left_out_list(conn, account_id)? {
+        if !keep.contains(f.folder.as_str()) {
+            clear_left_out(conn, account_id, &f.folder)?;
+        }
+    }
+    Ok(())
+}
+
+/// The folders left out, by name.
+pub fn left_out_list(conn: &Connection, account_id: i64) -> Result<Vec<LeftOut>, String> {
+    let mut stmt = conn
+        .prepare_cached("SELECT folder, display, reason, detail FROM import_left_out WHERE account_id = ?1 ORDER BY display")
+        .map_err(err("import left out"))?;
+    let rows = stmt
+        .query_map([account_id], |r| Ok(LeftOut { folder: r.get(0)?, display: r.get(1)?, reason: r.get(2)?, detail: r.get(3)? }))
+        .map_err(err("import left out"))?;
+    rows.collect::<Result<_, _>>().map_err(err("import left out"))
 }
 
 // ---------------------------------------------------------------------------
@@ -319,6 +385,9 @@ pub mod result {
     pub const PENDING: &str = "pending";
     pub const DRAFT: &str = "skipped: draft";
     pub const DELETED_HERE: &str = "skipped: deleted here";
+    /// Marked `\Deleted` at the source (to be purged there): not imported,
+    /// looked at again in a later run in case it was undeleted.
+    pub const DELETED_AT_SOURCE: &str = "skipped: deleted at the source";
 }
 
 /// The import rows of these keys for the account: key → (result, local folder).
@@ -341,7 +410,8 @@ pub fn settled_uids(conn: &Connection, account_id: i64, folder: &str, uid_validi
     let mut stmt = conn
         .prepare_cached(
             "SELECT 1 FROM fetch_ledger WHERE account_id = ?1 AND remote_folder = ?2 AND uid_validity = ?3 AND remote_uid = ?4
-                 AND result != 'pending' AND (gm_msgid IS NOT NULL OR message_key LIKE 'gmuid:%' OR message_key LIKE 'imp:%')",
+                 AND result NOT IN ('pending', 'skipped: deleted at the source')
+                 AND (gm_msgid IS NOT NULL OR message_key LIKE 'gmuid:%' OR message_key LIKE 'imp:%')",
         )
         .map_err(err("import ledger"))?;
     let mut out = HashSet::new();
@@ -382,6 +452,17 @@ pub fn record(conn: &Connection, e: &ImportEntry) -> Result<(), String> {
             e.account_id, e.remote_folder, e.remote_uid, e.uid_validity, e.key, e.size, e.at, e.result, e.gm_msgid, e.message_id,
             e.local_folder, e.local_uid
         ],
+    )
+    .map(|_| ())
+    .map_err(err("import ledger"))
+}
+
+/// Drop the row of a message skipped as deleted at the source that is no
+/// longer marked so (undeleted there): it is looked at anew.
+pub fn forget_deleted_at_source(conn: &Connection, account_id: i64, key: &str) -> Result<(), String> {
+    conn.execute(
+        "DELETE FROM fetch_ledger WHERE account_id = ?1 AND message_key = ?2 AND result = ?3",
+        params![account_id, key, result::DELETED_AT_SOURCE],
     )
     .map(|_| ())
     .map_err(err("import ledger"))
@@ -514,15 +595,37 @@ pub fn imported_from_elsewhere(conn: &Connection, account_id: i64, folder: &str,
 /// `fetch_accounts::ledger_known` for the folders import: whether the
 /// account's ledger has this Message-ID as delivered here, leaving out the
 /// import's own rows of other source folders (a message filed in two folders
-/// at the source comes into both).
-pub fn known_for_folder(conn: &Connection, account_id: i64, folder: &str, message_id: &str) -> Result<bool, String> {
-    conn.prepare_cached(
-        "SELECT 1 FROM fetch_ledger WHERE account_id = ?1 AND result != 'pending'
-             AND (message_key = ?2
-                  OR (message_id = ?2 AND result IN ('import', 'local') AND NOT (message_key LIKE 'imp:%' AND remote_folder != ?3)))",
-    )
-    .and_then(|mut s| s.exists(params![account_id, message_id, folder]))
-    .map_err(err("ledger lookup"))
+/// at the source comes into both). An import row of this folder counts only
+/// when it is the same message (its fingerprint, else its size): two
+/// different mails with one Message-ID in a folder (scripts, some devices)
+/// both come in.
+pub fn known_for_folder(conn: &Connection, account_id: i64, folder: &str, message_id: &str, size: u32, fingerprint: &str) -> Result<bool, String> {
+    let mut stmt = conn
+        .prepare_cached(
+            "SELECT message_key, size, fingerprint FROM fetch_ledger WHERE account_id = ?1 AND result != 'pending'
+                 AND (message_key = ?2
+                      OR (message_id = ?2 AND result IN ('import', 'local') AND NOT (message_key LIKE 'imp:%' AND remote_folder != ?3)))",
+        )
+        .map_err(err("ledger lookup"))?;
+    let rows = stmt
+        .query_map(params![account_id, message_id, folder], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, Option<String>>(2)?)))
+        .map_err(err("ledger lookup"))?;
+    for row in rows {
+        let (key, row_size, row_fp) = row.map_err(err("ledger lookup"))?;
+        let same = if !key.starts_with("imp:") {
+            // The ongoing fetch's row of this Message-ID.
+            true
+        } else {
+            match row_fp {
+                Some(fp) => fp == fingerprint,
+                None => row_size == i64::from(size),
+            }
+        };
+        if same {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// Which of these Message-IDs are here already by the user's fetching: a
@@ -572,6 +675,8 @@ pub struct Counts {
     /// Deleted here on purpose before: not imported again.
     pub deleted_here: u32,
     pub drafts: u32,
+    /// Marked deleted at the source (folders import): not imported.
+    pub deleted_at_source: u32,
     pub too_large: u32,
     pub failed: u32,
     /// Size of the imported messages.
@@ -604,6 +709,7 @@ pub fn counts(conn: &Connection, account_id: i64) -> Result<Counts, String> {
             result::LOCAL => c.already_here += n,
             result::DRAFT => c.drafts += n,
             result::DELETED_HERE => c.deleted_here += n,
+            result::DELETED_AT_SOURCE => c.deleted_at_source += n,
             r if r.starts_with("skipped: too large") => c.too_large += n,
             _ => c.failed += n,
         }
@@ -729,7 +835,7 @@ mod tests {
         // A settled row is not overwritten.
         record(&conn, &entry(a, "1", Some("<one@x>"), "failed: x")).unwrap();
         let c = counts(&conn, a).unwrap();
-        assert_eq!(c, Counts { processed: 5, imported: 1, already_here: 1, deleted_here: 0, drafts: 1, too_large: 1, failed: 1, bytes: 100 });
+        assert_eq!(c, Counts { processed: 5, imported: 1, already_here: 1, deleted_here: 0, drafts: 1, deleted_at_source: 0, too_large: 1, failed: 1, bytes: 100 });
         assert_eq!(failures(&conn, a, 5).unwrap(), vec!["failed: refused here".to_string()]);
         assert_eq!(rows(&conn, a, &["gm:1".into()]).unwrap()["gm:1"].0, result::IMPORT);
 

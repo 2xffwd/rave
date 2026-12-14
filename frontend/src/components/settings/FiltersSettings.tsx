@@ -76,7 +76,7 @@ export function FiltersSettings() {
   const tagNames = new Map(tags.map((t) => [t.id, t.name]));
 
   const handleDelete = (rule: FilterRule) => {
-    deleteFilter.mutate(rule.id, {
+    deleteFilter.mutate({ id: rule.id, version: rule.version }, {
       onSuccess: () => toast.success(t("deletedToast", { name: rule.name })),
       onError: (e) => toast.error(t("failed", { reason: e.message })),
     });
@@ -84,7 +84,7 @@ export function FiltersSettings() {
 
   const handleToggleEnabled = (rule: FilterRule) => {
     updateFilter.mutate(
-      { id: rule.id, data: { enabled: !rule.enabled } },
+      { id: rule.id, data: { enabled: !rule.enabled, ...(rule.version ? { version: rule.version } : {}) } },
       { onError: (e) => toast.error(t("failed", { reason: e.message })) },
     );
   };
@@ -227,7 +227,7 @@ export function FiltersSettings() {
       <FilterSuggestionsSettings />
 
       {dialogMode && (
-        <FilterRuleDialog mode={dialogMode} folders={folders} tags={tags} sieveMode={sieveMode} sievePush={!!data?.sieve_push} onClose={() => setDialogMode(null)} />
+        <FilterRuleDialog mode={dialogMode} folders={folders} tags={tags} sieveMode={sieveMode} sievePush={!!data?.sieve_push} rules={rules} onClose={() => setDialogMode(null)} />
       )}
     </SettingsPage>
   );

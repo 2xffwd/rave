@@ -395,6 +395,7 @@ async fn run_idle_session(
 /// must be `'static`, so it can't hold borrows into `new_messages`).
 struct OwnedMessageContext {
     from_address: String,
+    from_name: String,
     to_addresses: String,
     cc_addresses: String,
     subject: String,
@@ -572,9 +573,19 @@ pub(crate) async fn process_new_messages(ctx: MessageProcessingCtx<'_>, max_uid_
     // NewMail notification below since they're no longer there to see.
     let mut removed_uids: HashSet<u32> = HashSet::new();
 
-    // The server's Sieve filters only mail of the configured server.
-    let sieve_active = config.sieve_host.is_some()
-        && crate::mail_transport::is_configured_imap(config, &ServerEndpoint::of_imap(creds));
+    // Delete files into the account's trash folder (not a literal "Trash").
+    let trash = db::pool::with_user_db(db_pool_manager, user_hash, |conn| Ok(crate::routes::filters::trash_folder(conn)))
+        .await
+        .unwrap_or_else(|_| "Trash".to_string());
+
+    // The server's Sieve filters only mail of the configured server, and only
+    // with the rules Rave pushed there: when the last push failed (or none was
+    // made since a restart), push now; if that fails too, Rave runs every rule.
+    let imap = ServerEndpoint::of_imap(creds);
+    let mut sieve_active = crate::sieve::pushes_filters(config, &imap) && !rules.is_empty();
+    if sieve_active && !crate::sieve::pushed(&creds.email, &rules, &trash) {
+        sieve_active = crate::sieve::push_filters(config, &imap, &creds.email, &creds.password, &rules, &trash, None).await.is_ok();
+    }
 
     // With a server-side script as the source of truth the server filters new mail;
     // applying rules here too would act on it twice.
@@ -584,6 +595,7 @@ pub(crate) async fn process_new_messages(ctx: MessageProcessingCtx<'_>, max_uid_
         let matched = db::pool::with_user_db(db_pool_manager, user_hash, {
             let ctx = OwnedMessageContext {
                 from_address: msg.from_address.clone(),
+                from_name: msg.from_name.clone(),
                 to_addresses: msg.to_addresses.clone(),
                 cc_addresses: msg.cc_addresses.clone(),
                 subject: msg.subject.clone(),
@@ -596,6 +608,7 @@ pub(crate) async fn process_new_messages(ctx: MessageProcessingCtx<'_>, max_uid_
                 conn,
                 &db::filters::MessageContext {
                     from_address: &ctx.from_address,
+                    from_name: &ctx.from_name,
                     to_addresses: &ctx.to_addresses,
                     cc_addresses: &ctx.cc_addresses,
                     subject: &ctx.subject,
@@ -614,6 +627,10 @@ pub(crate) async fn process_new_messages(ctx: MessageProcessingCtx<'_>, max_uid_
 
         for rule in matched {
             if sieve_active && crate::sieve::is_sieve_capable(&rule) {
+                // The server ran it; its stop holds for the rules after it here too.
+                if rule.stop_processing {
+                    break;
+                }
                 continue;
             }
             for action in &rule.actions {
@@ -667,7 +684,7 @@ pub(crate) async fn process_new_messages(ctx: MessageProcessingCtx<'_>, max_uid_
                     }
                     "delete" => {
                         if let Err(e) = imap_client
-                            .move_message(creds, "INBOX", msg.uid, "Trash")
+                            .move_message(creds, "INBOX", msg.uid, &trash)
                             .await
                         {
                             tracing::warn!(error = %e, uid = msg.uid, "filter delete failed");
@@ -855,6 +872,70 @@ mod tests {
         db::pool::with_user_db(&dbm, "u1", |c| db::fetch_import::quiet_by_id(c, "INBOX", "<new@x.example>", 1)).await.unwrap();
         process_new_messages(ctx(), 0).await;
         assert!(rx.try_recv().is_err(), "only imported mail: no NewMail");
+    }
+
+    /// ManageSieve push (SIEVE_HOST without SIEVE_SCRIPT): a rule the server
+    /// could run is left to it only while the server has the rules Rave
+    /// pushed. When the push failed (here: nothing listens), Rave runs it.
+    #[tokio::test]
+    async fn sieve_rules_run_here_when_the_push_failed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().to_str().unwrap().to_string();
+        crate::auth::user_data::provision_user_data(&dir, "u1").unwrap();
+        let dbm = db::pool::DbPoolManager::new(dir, 2, std::time::Duration::from_secs(60), 10);
+        let arrive = |uid: u32| {
+            let dbm = &dbm;
+            async move {
+                db::pool::with_user_db(dbm, "u1", move |c| {
+                    db::folders::upsert_folder(c, db::folders::UpsertFolderParams { name: "INBOX", delimiter: None, parent: None, flags_csv: "", is_subscribed: true, total_count: 1, unread_count: 1, uid_validity: 1, highest_modseq: 0 })?;
+                    db::messages::upsert_message(c, "INBOX", uid, db::messages::UpsertMessageParams { message_id: None, in_reply_to: None, references_header: None, subject: "s", from_address: "shop@x.example", from_name: "", to_json: "[]", cc_json: "[]", date: "", date_epoch: 1, flags_csv: "", size: 1, has_attachments: false, snippet: "", reaction: None })
+                })
+                .await
+                .unwrap();
+            }
+        };
+        let in_inbox = |uid: u32| {
+            let dbm = &dbm;
+            async move { db::pool::with_user_db(dbm, "u1", move |c| db::messages::get_single_message(c, "INBOX", uid)).await.unwrap().is_some() }
+        };
+        let rules = db::pool::with_user_db(&dbm, "u1", |c| {
+            db::filters::create_filter(c, &db::filters::CreateFilterRule {
+                name: "Shop".into(), enabled: true, priority: 0,
+                conditions: vec![db::filters::FilterCondition { field: "from".into(), op: "contains".into(), value: "shop@".into() }],
+                match_mode: "all".into(),
+                actions: vec![db::filters::FilterAction { action_type: "move".into(), action_value: Some("Receipts".into()) }],
+                stop_processing: false,
+            })?;
+            db::filters::list_filters(c)
+        })
+        .await
+        .unwrap();
+        assert!(crate::sieve::is_sieve_capable(&rules[0]));
+        // A port nothing listens on: every push fails.
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let config: AppConfig = figment::Figment::new()
+            .merge(("imap_host", "h"))
+            .merge(("sieve_host", "127.0.0.1"))
+            .merge(("sieve_port", port))
+            .extract()
+            .unwrap();
+        let transport = MailTransport::from_config(&config);
+        let smtp: Arc<dyn SmtpClient> = Arc::new(crate::smtp::client::mock::MockSmtpClient::new());
+        let imap: Arc<dyn ImapClient> = Arc::new(crate::imap::client::mock::MockImapClient::new());
+        let bus = EventBus::new();
+        let creds = ImapCredentials { host: "h".into(), port: 993, tls: true, email: "push-fails@here.example".into(), password: "pw".into() };
+        assert!(crate::sieve::pushes_filters(&config, &ServerEndpoint::of_imap(&creds)));
+        let ctx = || MessageProcessingCtx { user_hash: "u1", config: &config, creds: &creds, smtp_client: &smtp, imap_client: &imap, transport: &transport, event_bus: &bus, db_pool_manager: &dbm };
+
+        arrive(1).await;
+        process_new_messages(ctx(), 0).await;
+        assert!(!in_inbox(1).await, "the push failed: Rave filed it");
+
+        // Once the server has these rules, it files the mail; Rave leaves it.
+        crate::sieve::note_accepted(&creds.email, &rules, "Trash");
+        arrive(2).await;
+        process_new_messages(ctx(), 1).await;
+        assert!(in_inbox(2).await, "the server runs it");
     }
 
     /// Mail of a muted conversation still in INBOX (the move failed) is no

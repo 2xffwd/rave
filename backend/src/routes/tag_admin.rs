@@ -488,10 +488,9 @@ async fn rewrite_filters(
     })
     .await
     .map_err(db_err)?;
-    if changed > 0 && config.sieve_host.is_some() {
+    if changed > 0 {
         // Rave's rules are also pushed to ManageSieve (as the filter routes do).
-        let (config, email, password, imap) = (Arc::clone(config), session.email.clone(), session.password.clone(), session.imap_endpoint());
-        tokio::spawn(async move { crate::sieve::push_filters(&config, &imap, &email, &password, &rules).await });
+        crate::routes::filters::push_sieve_async(config, session, db_pool_manager, rules).await;
     }
     Ok(changed)
 }

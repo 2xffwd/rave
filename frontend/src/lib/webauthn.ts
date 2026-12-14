@@ -35,12 +35,18 @@ export function bufferToBase64url(buf: ArrayBuffer): string {
 
 /**
  * The `settings.security` message for a passkey enrolment the browser did not
- * complete. In the Android app the usual cause is Android refusing ("Passkeys
- * not supported for this app": it could not check the server's
- * assetlinks.json), so the message says what to do instead.
+ * complete, from what `navigator.credentials.create` threw. In the Android
+ * app a refusal by Android ("Passkeys not supported for this app": it could
+ * not check the server's assetlinks.json) gets a message that says what to
+ * do instead. The person pressing Cancel (NotAllowedError), a timeout or
+ * abort, and a passkey already there for this account (InvalidStateError)
+ * are not that, and get the plain message.
  */
-export function enrolFailedKey(): "passkeyCancelled" | "passkeyFailedInApp" {
-  return isNativeApp() ? "passkeyFailedInApp" : "passkeyCancelled";
+export function enrolFailedKey(err?: unknown): "passkeyCancelled" | "passkeyFailedInApp" {
+  if (!isNativeApp()) return "passkeyCancelled";
+  const name = (err as { name?: unknown } | null | undefined)?.name;
+  const plain = ["NotAllowedError", "AbortError", "InvalidStateError"];
+  return typeof name === "string" && plain.includes(name) ? "passkeyCancelled" : "passkeyFailedInApp";
 }
 
 /** Whether this browser has WebAuthn at all. */

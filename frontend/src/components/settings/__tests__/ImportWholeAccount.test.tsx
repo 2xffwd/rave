@@ -283,6 +283,31 @@ describe("Import the whole account", () => {
     expect((await within(g).findByRole("alert")).textContent).toMatch(/The import stopped: Gmail does not show All Mail/);
   });
 
+  it("says a finished folders import is not complete when folders were left out", async () => {
+    accounts = [
+      {
+        ...gmail,
+        import: job({
+          state: "done",
+          kind: "folders",
+          finished_at: now - 60,
+          counts: { ...counts, deleted_at_source: 3 },
+          left_out: [
+            { display: "Shared/Team", reason: "source", detail: "NO [NOPERM] Access denied" },
+            { display: "Work", reason: "here", detail: null },
+          ],
+        }),
+      },
+    ];
+    renderIt();
+    const g = await card("Gmail");
+    const left = await within(g).findByTestId("import-left-out");
+    expect(left.textContent).toMatch(/Not everything was imported: 2 folders were left out/);
+    expect(left.textContent).toMatch(/Shared\/Team: the account's server would not open it \(NO \[NOPERM\] Access denied\)/);
+    expect(left.textContent).toMatch(/Work: could not be made here/);
+    expect(within(g).getByTestId("import-summary").textContent).toMatch(/3 messages marked deleted in the account were not imported/);
+  });
+
   describe("Any IMAP server, folder by folder", () => {
     const work: FetchAccount = { ...gmail, id: 2, name: "Work", host: "imap.work.example", username: "anna@work.example", auth: "password" };
     const folder = (patch: Partial<ImportPlanFolder>): ImportPlanFolder => ({

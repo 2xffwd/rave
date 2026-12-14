@@ -80,6 +80,18 @@ pub struct FakeState {
     /// The next this many downloads fail with this (e.g. a connection limit)
     /// and break the session.
     pub fail_downloads: Option<(u32, FetchError)>,
+    /// The next this many SELECT/EXAMINEs of a folder are refused with this
+    /// (a NO: the session stays usable).
+    pub refuse_select: std::collections::HashMap<String, (u32, FetchError)>,
+    /// Downloading or reading the headers of these is answered with
+    /// Exchange's "Server Unavailable. 15" every time (a damaged item).
+    pub throttle_uids: std::collections::HashSet<(String, u32)>,
+    /// The same for downloads only (the headers read fine).
+    pub throttle_bodies: std::collections::HashSet<(String, u32)>,
+    /// The next this many header FETCHes fail (a dropped connection).
+    pub fail_metas: u32,
+    /// The folder is removed at the source on its n-th SELECT/EXAMINE.
+    pub remove_on_select: Option<(String, usize)>,
 }
 
 /// A fake server; clones share it.
@@ -298,10 +310,24 @@ impl RemoteSession for FakeSession {
             let n = s.selects.entry(folder.to_string()).or_default();
             *n += 1;
             let n = *n;
+            if s.remove_on_select.as_ref().is_some_and(|(f, at)| f == folder && *at == n) {
+                s.folders.remove(folder);
+            }
             s.renumber_on_select.as_ref().is_some_and(|(f, at)| f == folder && *at == n)
         };
         if renumber {
             self.server.renumber(folder);
+        }
+        {
+            let mut s = self.server.state.lock().unwrap();
+            if let Some((n, e)) = s.refuse_select.get_mut(folder) {
+                let e = e.clone();
+                *n -= 1;
+                if *n == 0 {
+                    s.refuse_select.remove(folder);
+                }
+                return Err(e);
+            }
         }
         let s = self.server.state.lock().unwrap();
         let f = s.folders.get(folder).ok_or_else(|| FetchError::new(codes::PROTOCOL, "NO no such folder"))?;
@@ -324,6 +350,20 @@ impl RemoteSession for FakeSession {
     }
 
     async fn fetch_meta(&mut self, uids: &[u32]) -> Result<Vec<RemoteMeta>, FetchError> {
+        self.alive()?;
+        {
+            let mut s = self.server.state.lock().unwrap();
+            let folder = self.selected.clone().unwrap_or_default();
+            if uids.iter().any(|u| s.throttle_uids.contains(&(folder.clone(), *u))) {
+                return Err(FetchError::new(codes::PROTOCOL, "Protocol error: NO: Server Unavailable. 15"));
+            }
+            if s.fail_metas > 0 {
+                s.fail_metas -= 1;
+                drop(s);
+                self.broken = true;
+                return Err(FetchError::new(codes::PROTOCOL, "connection reset"));
+            }
+        }
         self.with(|f| {
             uids.iter()
                 .filter_map(|u| f.messages.get(u).map(|m| (u, m)))
@@ -370,6 +410,14 @@ impl RemoteSession for FakeSession {
                 self.broken = true;
                 return Err(e);
             }
+        }
+        let at = (self.selected.clone().unwrap_or_default(), uid);
+        let limited = {
+            let s = self.server.state.lock().unwrap();
+            s.throttle_uids.contains(&at) || s.throttle_bodies.contains(&at)
+        };
+        if limited {
+            return Err(FetchError::new(codes::PROTOCOL, "Protocol error: NO: Server Unavailable. 15"));
         }
         if self.server.state.lock().unwrap().bad_body.contains(&uid) {
             self.broken = true;

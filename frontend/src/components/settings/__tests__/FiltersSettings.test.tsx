@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import { closesOnEscape, expectFocusTrapped, expectNoAxeViolations, openDialog } from "@/test/dialog";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FiltersSettings } from "../FiltersSettings";
@@ -183,9 +184,18 @@ describe("FiltersSettings", () => {
     render(<FiltersSettings />);
     fireEvent.click(screen.getByLabelText("Delete rule"));
     expect(mockMutateDelete).toHaveBeenCalledWith(
-      "rule-a",
+      { id: "rule-a", version: undefined },
       expect.objectContaining({ onSuccess: expect.any(Function), onError: expect.any(Function) }),
     );
+  });
+
+  it("sends a server script rule's version with delete and toggle, so a stale list cannot hit another rule", () => {
+    setup([{ ...ruleA, id: "s3", version: "v-abc" }]);
+    render(<FiltersSettings />);
+    fireEvent.click(screen.getByLabelText("Delete rule"));
+    expect(mockMutateDelete).toHaveBeenCalledWith({ id: "s3", version: "v-abc" }, expect.anything());
+    fireEvent.click(screen.getAllByRole("checkbox")[0]);
+    expect(mockMutateUpdate).toHaveBeenCalledWith({ id: "s3", data: { enabled: false, version: "v-abc" } }, expect.anything());
   });
 
   it("opens the dialog when New rule button is clicked", () => {
@@ -200,6 +210,31 @@ describe("FiltersSettings", () => {
     render(<FiltersSettings />);
     fireEvent.click(screen.getByLabelText("Edit rule"));
     expect(screen.getByText("Edit filter rule")).toBeDefined();
+  });
+
+  it("the rule editor is the shared modal Dialog: focus kept in, axe clean, Escape closes and gives focus back", async () => {
+    setup([ruleA]);
+    render(<FiltersSettings />);
+    const opener = screen.getByRole("button", { name: "New rule" });
+    const dialog = await openDialog(opener, "New filter rule");
+    expectFocusTrapped(dialog);
+    await expectNoAxeViolations(dialog);
+    await closesOnEscape(dialog, opener);
+    const edit = screen.getByLabelText("Edit rule");
+    const editDialog = await openDialog(edit, "Edit filter rule");
+    await closesOnEscape(editDialog, edit);
+  });
+
+  it("a click outside the rule editor keeps it and what was typed; Cancel closes it", async () => {
+    setup([]);
+    render(<FiltersSettings />);
+    const dialog = await openDialog(screen.getByRole("button", { name: "New rule" }), "New filter rule");
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Bills" } });
+    fireEvent.pointerDown(screen.getByTestId("dialog-overlay-transition"));
+    expect(dialog.isConnected).toBe(true);
+    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Bills");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("shows Apply to inbox button when rules exist", () => {

@@ -203,6 +203,14 @@ conversation back with its earlier history hidden, even when a message arrives l
 timestamp. Other participants and the original service keep their copies. Copies may also remain in
 the Rave server's Matrix event cache, on Matrix servers, or in backups.
 
+Rave finds where the removal ends by reading the conversation back from its newest message. After
+a long time away (Rave stopped, the account disconnected) that can take a while in a busy
+conversation; the messages that arrived meanwhile show when it is done, without notifications
+(`history_scans` in `GET /api/chat/search/status` counts conversations still being read). It reads
+at most 50,000 events back; if the end of the removal is not reached by then, what it read is
+shown and anything older stays hidden, and the server log says so. Messages a bridge sends again
+after the removal (a re-backfill) count as new.
+
 In Settings → Chat → **Manage chat history**, you can select several conversations, including
 bridged conversations still known to Rave after an account is disconnected. Conversations
 with no reliable account match are listed under **Unknown account**. If the Matrix account itself
@@ -386,18 +394,28 @@ network:
 | WhatsApp | Scan a QR code with WhatsApp on your phone (Linked devices), or enter your phone number and type the pairing code Rave shows into the phone. The phone lists Rave as Chrome on Windows, like an ordinary WhatsApp Web session. |
 | Signal | Scan a QR code with Signal on your phone (Linked devices). |
 | Telegram | Your phone number, then the code Telegram sends. Telegram's QR sign-in is not offered: it fails for accounts kept in another Telegram data centre than the bridge's first. |
-| Google Messages | Your Google account's sign-in, copied from a private browser window on a computer (below), then tap the matching emoji in Messages on your phone. Google has removed the QR scanner from Device pairing in most versions of Messages; if yours still has it, the QR code works too. |
+| Google Messages | Your Google account's sign-in, copied from a private Firefox window on a computer (below), then tap the matching emoji in Messages on your phone. Only older versions of Messages still have the QR scanner under Device pairing; for those, the QR code is under *Other ways to sign in*. |
 | Slack | In the Android app: *Sign in in the app* with your email address and the code Slack sends (below). Elsewhere *Auth token & cookie*: sign in to your workspace in a browser on a computer and paste a request copied from its developer tools (below). Slack's email sign-in usually stops at a captcha Rave cannot show, and the *Slack app* method signs in as a bot, not as you. |
 | Messenger, Instagram, LinkedIn, X | Sign in on the network's website and paste a request copied from the developer tools (below). Other methods the bridge offers are listed too. |
 | Bluesky | Your user name and password; the server field defaults to bsky.social. |
 
 **Sign-in with a copied request.** Some networks sign in only on their own website. Rave shows the
-steps: open the sign-in page in a private window and sign in, open the browser's developer tools
-(F12) on the Network tab, reload, right-click a request to the site Rave names and choose
-*Copy → Copy as cURL*, and paste it into Rave. Rave picks out the cookies the bridge needs; the
-values are shown, and missing ones can be typed in. In Chrome and Edge, first turn on *Allow to
-generate HAR with sensitive data* in the developer tools' settings, or the cookies are left out;
-Firefox includes them. Close the private window afterwards without signing out, which would end
+steps:
+
+1. Open the sign-in page in a private window and sign in (for Google Messages, then open
+   messages.google.com/web in the same window; for Messenger and Instagram, open your chats once).
+2. Open the browser's developer tools (F12, or ⌥⌘I on a Mac) and choose the **Network** tab.
+3. Type the site Rave names (such as `messenger.com`, or `slack.com/api` for Slack) in the tab's
+   filter box. If no requests are listed, reload the page.
+4. Right-click the first request in the list and choose *Copy → Copy as cURL* (in Firefox:
+   *Copy Value → Copy as cURL*).
+5. Paste it into Rave.
+
+Rave picks out the cookies the bridge needs; the values are shown, and missing ones can be typed
+in. In Chrome and Edge, first turn on *Allow to generate HAR with sensitive data* in the developer
+tools' settings, or the cookies are left out; Firefox includes them. For Google Messages use
+Firefox anyway: Chrome and Edge bind Google's cookies to the device, and the sign-in soon stops
+working in the bridge. Close the private window afterwards without signing out, which would end
 the bridge's session too. For Slack the request to `…slack.com/api/` carries both the token
 (`xoxc-…`) and the `d` cookie (`xoxd-…`); Rave also explains how to copy them by hand.
 

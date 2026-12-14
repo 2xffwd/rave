@@ -172,6 +172,13 @@ pub struct AppConfig {
     #[serde(default)]
     pub webauthn_rp_origin: Option<String>,
 
+    /// Android app builds, besides the Play app, that may use passkeys for
+    /// this server: `package:SHA256` pairs, comma-separated (e.g. the
+    /// side-by-side test build on a dev server). Listed in assetlinks.json
+    /// and accepted as `android:apk-key-hash:` origins (`mfa::passkey`).
+    #[serde(default)]
+    pub passkey_android_apps: Option<String>,
+
     /// Comma-separated list of trusted proxy CIDRs whose forwarded IP headers
     /// are accepted for rate limiting (e.g. "127.0.0.1/32,172.28.0.0/24").
     /// When unset, X-Real-IP and X-Forwarded-For are ignored and the raw socket
@@ -766,6 +773,7 @@ impl AppConfig {
         self.office_converter_url = None;
         self.webauthn_rp_id = None;
         self.webauthn_rp_origin = None;
+        self.passkey_android_apps = None;
         self.rspamd_url = None;
         // Sending goes to the in-process sink (main.rs), never to SMTP; a
         // host is still needed for the send path, and `.invalid` never resolves.
