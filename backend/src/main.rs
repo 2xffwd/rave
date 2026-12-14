@@ -11,6 +11,7 @@ mod extra_ca;
 mod db;
 mod fetch;
 mod follow_up;
+mod filter_suggest;
 mod email_theme;
 mod folder_cipher;
 mod folder_kind;

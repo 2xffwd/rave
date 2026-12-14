@@ -1877,6 +1877,7 @@ async fn bulk_move(ctx: &ToolCtx, from: &str, to: &str, uids: Vec<u32>) -> Resul
     answer(
         routes::messages::bulk_move_messages(
             Extension(ctx.session.clone()),
+            Extension(s.config.clone()),
             Extension(s.imap_client.clone()),
             Extension(s.db_pool_manager.clone()),
             Extension(s.search_engine.clone()),
@@ -1980,6 +1981,7 @@ async fn tags(ctx: &ToolCtx, a: TagArgs, add: bool) -> Result<ToolOutput, ToolEr
             answer(
                 routes::tags::bulk_tag_handler(
                     Extension(ctx.session.clone()),
+                    Extension(s.config.clone()),
                     Extension(s.imap_client.clone()),
                     Extension(s.db_pool_manager.clone()),
                     Path(id),

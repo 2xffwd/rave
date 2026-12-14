@@ -9,7 +9,10 @@ use uuid::Uuid;
 use crate::auth::session::SessionState;
 use crate::db;
 use crate::db::tags::{MessageTag, Tag};
+use crate::config::AppConfig;
 use crate::error::AppError;
+use crate::filter_suggest::Kind;
+use crate::routes::filter_suggestions;
 use crate::imap::client::{ImapClient, ImapCredentials};
 use crate::folder_cipher::FolderId;
 use crate::routes::messages::types::{default_per_page, MessageSummary};
@@ -108,6 +111,10 @@ pub struct TagMessagesResult {
     /// The mail server refused new keywords for (some of) the messages' folders:
     /// there the tag is kept in Rav only and other mail programs don't see it.
     pub local_only: bool,
+    /// Tagged by the user: the filter to suggest for it (#89), if any.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub filter_suggestion: Option<crate::filter_suggest::FilterSuggestion>,
 }
 
 // ---------------------------------------------------------------------------
@@ -437,6 +444,7 @@ pub async fn delete_tag_handler(
 /// `POST /api/tags/{id}/messages`
 pub async fn tag_message_handler(
     Extension(session): Extension<SessionState>,
+    Extension(config): Extension<Arc<AppConfig>>,
     Extension(imap_client): Extension<Arc<dyn ImapClient>>,
     Extension(db_pool_manager): Extension<Arc<db::pool::DbPoolManager>>,
     Path(id): Path<String>,
@@ -445,10 +453,14 @@ pub async fn tag_message_handler(
     let folder = crate::folder_cipher::FolderCipher::new(&session.folder_key).decrypt(&body.message_folder)?;
     let tag = load_tag(&db_pool_manager, &session.user_hash, &id).await?;
     let creds = crate::routes::messages::build_creds(&session);
+    let messages = vec![(body.message_uid, folder)];
+    let senders = filter_suggestions::senders_of(&session, &db_pool_manager, messages.clone(), Some(tag.id.clone())).await;
     let ctx = TagCtx { imap_client: imap_client.as_ref(), creds: &creds, db_pool_manager: &db_pool_manager, user_hash: &session.user_hash };
-    let local_only = tag_messages(ctx, &tag, vec![(body.message_uid, folder)], true).await?;
+    let local_only = tag_messages(ctx, &tag, messages, true).await?;
+    let filter_suggestion =
+        filter_suggestions::after_user_action(&session, &config, &db_pool_manager, senders, Kind::Tag, tag.id.clone()).await;
 
-    Ok(Json(TagMessagesResult { status: "ok".to_string(), count: 1, local_only }).into_response())
+    Ok(Json(TagMessagesResult { status: "ok".to_string(), count: 1, local_only, filter_suggestion }).into_response())
 }
 
 /// `DELETE /api/tags/{id}/messages/{folder}/{uid}`
@@ -471,6 +483,7 @@ pub async fn untag_message_handler(
 /// remove it, `add: false`).
 pub async fn bulk_tag_handler(
     Extension(session): Extension<SessionState>,
+    Extension(config): Extension<Arc<AppConfig>>,
     Extension(imap_client): Extension<Arc<dyn ImapClient>>,
     Extension(db_pool_manager): Extension<Arc<db::pool::DbPoolManager>>,
     Path(id): Path<String>,
@@ -482,12 +495,21 @@ pub async fn bulk_tag_handler(
         decrypted.push((msg.uid, cipher.decrypt(&msg.folder)?));
     }
     let count = decrypted.len();
+    let add = body.add != Some(false);
     let tag = load_tag(&db_pool_manager, &session.user_hash, &id).await?;
     let creds = crate::routes::messages::build_creds(&session);
+    // Tagged by hand: counted for filter suggestions (#89).
+    let senders = if add {
+        filter_suggestions::senders_of(&session, &db_pool_manager, decrypted.clone(), Some(tag.id.clone())).await
+    } else {
+        Vec::new()
+    };
     let ctx = TagCtx { imap_client: imap_client.as_ref(), creds: &creds, db_pool_manager: &db_pool_manager, user_hash: &session.user_hash };
-    let local_only = tag_messages(ctx, &tag, decrypted, body.add != Some(false)).await?;
+    let local_only = tag_messages(ctx, &tag, decrypted, add).await?;
+    let filter_suggestion =
+        filter_suggestions::after_user_action(&session, &config, &db_pool_manager, senders, Kind::Tag, tag.id.clone()).await;
 
-    Ok(Json(TagMessagesResult { status: "ok".to_string(), count, local_only }).into_response())
+    Ok(Json(TagMessagesResult { status: "ok".to_string(), count, local_only, filter_suggestion }).into_response())
 }
 
 /// `GET /api/tags/{id}/messages`

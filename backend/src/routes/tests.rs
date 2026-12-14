@@ -9413,6 +9413,8 @@ mod pgp_cache;
 
 mod bulk_jobs;
 
+mod filter_suggestions;
+
 mod mbox_export;
 
 #[cfg(feature = "matrix")]

@@ -1179,7 +1179,7 @@ pub async fn bulk_update_flags(
     validate_flags(&body.flags)?;
 
     if body.uids.is_empty() {
-        return Ok(Json(BulkMessageOpResponse { failed_uids: vec![] }).into_response());
+        return Ok(Json(BulkMessageOpResponse { failed_uids: vec![], filter_suggestion: None }).into_response());
     }
 
     let creds = build_creds(&session);
@@ -1247,7 +1247,7 @@ pub async fn bulk_update_flags(
     .await
     .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?;
 
-    Ok(Json(BulkMessageOpResponse { failed_uids }).into_response())
+    Ok(Json(BulkMessageOpResponse { failed_uids, filter_suggestion: None }).into_response())
 }
 
 /// Remove messages that were moved or deleted from the search index.
@@ -1286,6 +1286,7 @@ pub(crate) async fn remove_from_search_index(
 /// removes it from the source folder in SQLite cache and search index.
 pub async fn move_message_handler(
     Extension(session): Extension<SessionState>,
+    Extension(config): Extension<Arc<AppConfig>>,
     Extension(imap_client): Extension<Arc<dyn ImapClient>>,
     Extension(db_pool_manager): Extension<Arc<db::pool::DbPoolManager>>,
     Extension(search_engine): Extension<Arc<SearchEngine>>,
@@ -1295,6 +1296,14 @@ pub async fn move_message_handler(
     let from_folder = cipher.decrypt(&body.from_folder)?;
     let to_folder = cipher.decrypt(&body.to_folder)?;
     let creds = build_creds(&session);
+
+    // Filed by hand: counted for filter suggestions (#89), read before the
+    // move drops the row.
+    let senders = if from_folder == to_folder {
+        Vec::new()
+    } else {
+        crate::routes::filter_suggestions::senders_of(&session, &db_pool_manager, vec![(body.uid, from_folder.clone())], None).await
+    };
 
     // The client needs the message's new UID in the destination to undo the
     // move. Servers without UIDPLUS do not report it: then the Message-ID
@@ -1324,6 +1333,7 @@ pub async fn move_message_handler(
     remove_from_search_index(&search_engine, &session.user_hash, &from_folder, vec![body.uid]).await;
 
     let user = session.user_hash.clone();
+    let filed_into = to_folder.clone();
     db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
         // Moved into the inbox by hand: a muted conversation leaves it there.
         crate::mute::note_move(conn, &user, &from_folder, &[body.uid], &to_folder);
@@ -1359,7 +1369,20 @@ pub async fn move_message_handler(
     .await
     .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?;
 
-    Ok(Json(serde_json::json!({ "status": "ok", "new_uid": new_uid })).into_response())
+    let suggestion = crate::routes::filter_suggestions::after_user_action(
+        &session,
+        &config,
+        &db_pool_manager,
+        senders,
+        crate::filter_suggest::Kind::Folder,
+        filed_into,
+    )
+    .await;
+    let mut answer = serde_json::json!({ "status": "ok", "new_uid": new_uid });
+    if let Some(s) = suggestion {
+        answer["filter_suggestion"] = serde_json::to_value(s).unwrap_or_default();
+    }
+    Ok(Json(answer).into_response())
 }
 
 /// `POST /api/messages/move/bulk`
@@ -1368,6 +1391,7 @@ pub async fn move_message_handler(
 /// and one DB transaction, instead of one request per message.
 pub async fn bulk_move_messages(
     Extension(session): Extension<SessionState>,
+    Extension(config): Extension<Arc<AppConfig>>,
     Extension(imap_client): Extension<Arc<dyn ImapClient>>,
     Extension(db_pool_manager): Extension<Arc<db::pool::DbPoolManager>>,
     Extension(search_engine): Extension<Arc<SearchEngine>>,
@@ -1378,10 +1402,20 @@ pub async fn bulk_move_messages(
     let to_folder = cipher.decrypt(&body.to_folder)?;
 
     if body.uids.is_empty() {
-        return Ok(Json(BulkMessageOpResponse { failed_uids: vec![] }).into_response());
+        return Ok(Json(BulkMessageOpResponse { failed_uids: vec![], filter_suggestion: None }).into_response());
     }
 
     let creds = build_creds(&session);
+
+    // Filed by hand: counted for filter suggestions (#89), read before the
+    // move drops the rows.
+    let senders = if from_folder == to_folder {
+        Vec::new()
+    } else {
+        let messages = body.uids.iter().map(|uid| (*uid, from_folder.clone())).collect();
+        crate::routes::filter_suggestions::senders_of(&session, &db_pool_manager, messages, None).await
+    };
+    let filed_into = to_folder.clone();
 
     // Move on IMAP server. IMAP UID commands silently skip UIDs that don't
     // exist in the mailbox, so it's safe to send the full (possibly-bogus)
@@ -1441,7 +1475,16 @@ pub async fn bulk_move_messages(
     .await
     .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?;
 
-    Ok(Json(BulkMessageOpResponse { failed_uids }).into_response())
+    let filter_suggestion = crate::routes::filter_suggestions::after_user_action(
+        &session,
+        &config,
+        &db_pool_manager,
+        senders,
+        crate::filter_suggest::Kind::Folder,
+        filed_into,
+    )
+    .await;
+    Ok(Json(BulkMessageOpResponse { failed_uids, filter_suggestion }).into_response())
 }
 
 /// A fetched body in the form it is cached in: the HTML with its cid:
@@ -1655,7 +1698,7 @@ pub async fn bulk_delete_messages(
     let folder = cipher_for(&session).decrypt(&folder_id)?;
 
     if body.uids.is_empty() {
-        return Ok(Json(BulkMessageOpResponse { failed_uids: vec![] }).into_response());
+        return Ok(Json(BulkMessageOpResponse { failed_uids: vec![], filter_suggestion: None }).into_response());
     }
 
     let creds = build_creds(&session);
@@ -1693,7 +1736,7 @@ pub async fn bulk_delete_messages(
     .await
     .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?;
 
-    Ok(Json(BulkMessageOpResponse { failed_uids }).into_response())
+    Ok(Json(BulkMessageOpResponse { failed_uids, filter_suggestion: None }).into_response())
 }
 
 /// `POST /api/folders/{folder}/empty`
