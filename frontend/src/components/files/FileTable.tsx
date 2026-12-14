@@ -235,7 +235,9 @@ export function FileTable({
 
   return (
     <table className="w-full table-fixed border-collapse text-sm" aria-label={label} data-testid="file-table">
-      <thead className={cn("sticky top-0 z-10 bg-background text-left text-xs text-muted-foreground", isMobile && "sr-only")}>
+      {/* Phones: no header row (the second line of each row says what it holds; a hidden thead still took its height). */}
+      {!isMobile && (
+      <thead className="sticky top-0 z-10 bg-background text-left text-xs text-muted-foreground">
         <tr className="border-b border-border">
           {showChecks && (
             <th className="w-10 px-2 py-2">
@@ -257,6 +259,7 @@ export function FileTable({
           </th>
         </tr>
       </thead>
+      )}
       <tbody>
         {items.map((item, index) => {
           const isSel = selected.has(item.id);
