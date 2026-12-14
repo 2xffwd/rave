@@ -86,7 +86,7 @@ Rave ${version} for Linux (${arch})
 Contents
   bin/rav-email-server   the server (HTTP API and web app in one process)
   share/rave/web/        the web app (static files; point STATIC_DIR here)
-  share/rave/tessdata/   OCR language data (swe, eng; found next to bin/ by itself)
+  share/rave/tessdata/   OCR language data (Rave's 12 interface languages; found by itself)
   VERSION                version, git commit and target of this build
   LICENSE
 

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Download Tesseract language data (tessdata_fast 4.1.0) for Rave's built-in
 # OCR into DIR, checked against the SHA-256 sums below. The Dockerfile ships
-# swe and eng this way (build argument OCR_LANGUAGES); run it yourself for
-# more languages, then point OCR_TESSDATA at DIR and list them in OCR_LANGS
+# Rave's 12 interface languages this way (build argument OCR_LANGUAGES); run
+# it yourself for a directory of your own, then point OCR_TESSDATA at DIR
 # (docs/attachment-search.md):
 #
 #   scripts/fetch-tessdata.sh /var/lib/rave/tessdata swe eng deu
@@ -14,7 +14,8 @@ set -euo pipefail
 
 DIR=${1:?usage: scripts/fetch-tessdata.sh DIR LANG...}
 shift
-[[ $# -gt 0 ]] || set -- swe eng
+# No languages given: Rave's 12 interface languages, as the image ships.
+[[ $# -gt 0 ]] || set -- eng swe dan deu spa fin fra ita nor nld por rus
 BASE=https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0
 
 sha256_of() {

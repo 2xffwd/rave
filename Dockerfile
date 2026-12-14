@@ -44,7 +44,8 @@ RUN apt-get update \
 COPY scripts/build-tesseract.sh /tmp/build-tesseract.sh
 RUN /tmp/build-tesseract.sh /opt/ocr
 
-ARG OCR_LANGUAGES="swe eng"
+# Rave's 12 interface languages (OCR_LANGS picks among them).
+ARG OCR_LANGUAGES="eng swe dan deu spa fin fra ita nor nld por rus"
 COPY scripts/fetch-tessdata.sh /tmp/fetch-tessdata.sh
 RUN /tmp/fetch-tessdata.sh /opt/tessdata $OCR_LANGUAGES
 
@@ -115,7 +116,7 @@ WORKDIR /app
 # Copy the release binary and frontend static files
 COPY --from=backend-build /app/backend/target/release/rav-email-server .
 COPY --from=frontend-build /app/frontend/out ./static
-# OCR language data (OCR_TESSDATA's default; OCR_LANGS picks among them).
+# OCR language data (OCR_TESSDATA's default): Rave's interface languages.
 COPY --from=ocr-libs /opt/tessdata /usr/share/rave/tessdata
 
 # Configure defaults (overridable at runtime)
