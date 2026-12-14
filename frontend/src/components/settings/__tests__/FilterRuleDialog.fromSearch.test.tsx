@@ -98,6 +98,7 @@ describe("FilterRuleDialog from a search", () => {
       name: "from:shop@example.com",
       conditions: [{ field: "from", op: "contains", value: "shop@example.com" }],
       actions: [{ action_type: "move", action_value: "Receipts" }],
+      first: true,
     });
     expect(startMutate).toHaveBeenCalledTimes(1);
     const job = startMutate.mock.calls[0][0] as StartBulkJob;

@@ -323,7 +323,7 @@ pub(super) async fn create_filter(ctx: &ToolCtx, a: CreateArgs) -> Result<ToolOu
     let rule = CreateFilterRule { name, enabled: a.enabled.unwrap_or(true), priority: 0, conditions, match_mode, actions, stop_processing: a.stop };
     let s = &ctx.services;
     let v = answer(
-        crate::routes::filters::create_filter(&ctx.session, &s.config, &s.db_pool_manager, CreateBody { rule, raw: None }, Writer::Agent).await,
+        crate::routes::filters::create_filter(&ctx.session, &s.config, &s.db_pool_manager, CreateBody { rule, raw: None, first: false }, Writer::Agent).await,
     )
     .await?;
     let made = summary(ctx, &v).await?;

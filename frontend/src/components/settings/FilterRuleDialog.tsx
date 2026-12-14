@@ -422,7 +422,17 @@ export function FilterRuleDialog({
       }
     }
 
-    const payload: CreateFilterRule = { name, enabled, match_mode: matchMode, stop_processing: stopProcessing, conditions, actions };
+    const payload: CreateFilterRule = {
+      name,
+      enabled,
+      match_mode: matchMode,
+      stop_processing: stopProcessing,
+      conditions,
+      actions,
+      // From a search or a message: before the other rules, so an earlier
+      // rule that files into the inbox does not take its mail first.
+      ...(source ? { first: true } : {}),
+    };
 
     if (mode.type === "create") {
       const apply = applyNow && canApply && applySet ? { set: applySet, expected: applyCount ?? undefined } : null;

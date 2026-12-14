@@ -214,7 +214,9 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   and the sender-domain conditions are now generated as `address :domain`. Mail search's `cc:` /
   `-cc:` are `PostFilters` on `cc_addresses`. A condition field
   `subject_or_body` (Rave's own path only: either field matches, a negative comparison needs both)
-  takes a search's free text.
+  takes a search's free text. `POST /api/filters` with `first: true` (the web's rules from a search
+  or a message) puts the rule first: in the list the lowest priority, in a server-side script at
+  the top after the *Spam senders* rule (`Script::add_first`); agents' rules always go last.
 - **Filter suggestions** ([#89](https://github.com/henrikekblad/rave/issues/89),
   `crate::filter_suggest`, migration V145): the user's own moves (`POST /api/messages/move`,
   `/messages/move/bulk`) into a folder that is not a standard one (`tag_jobs::is_special_folder`)
