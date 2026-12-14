@@ -828,6 +828,52 @@ pub async fn content(
     Ok(res)
 }
 
+/// `GET /api/files/{id}/preview.pdf[?version=]`: an office file as PDF for
+/// the preview, through the same converter (and cache) as mail
+/// attachments (`OFFICE_PREVIEW_URL`, capability `office_preview`).
+pub async fn preview_pdf(
+    Extension(session): Extension<SessionState>,
+    services: AppServices,
+    Path(id): Path<String>,
+    Query(q): Query<FileContentQuery>,
+) -> Result<Response, AppError> {
+    use super::messages::office_preview::{busy, converted_pdf, pdf_stem, status as preview_status};
+    use crate::office_preview::{looks_like, office_extension};
+    let Some(converter) = services.office_preview.clone() else {
+        return Err(AppError::NotFound("Office previews are not enabled on this server".into()));
+    };
+    let id = parse_id(&id)?;
+    let (f, v) = run(&services, &session, move |c| {
+        let f = fdb::get(c, id)?;
+        let vid = q.version.or(f.current_version_id).ok_or(FilesError::NotFound)?;
+        Ok((f.clone(), fdb::version(c, id, vid)?))
+    })
+    .await?;
+    let Some(ext) = office_extension(&f.mime, Some(&f.name)) else {
+        return Err(preview_status(StatusCode::UNSUPPORTED_MEDIA_TYPE, "PREVIEW_UNSUPPORTED_TYPE", "Not an office document"));
+    };
+    if v.size <= 0 {
+        return Err(preview_status(StatusCode::UNPROCESSABLE_ENTITY, "PREVIEW_UNREADABLE", "The file is empty"));
+    }
+    if v.size as u64 > converter.max_bytes {
+        return Err(preview_status(StatusCode::PAYLOAD_TOO_LARGE, "PREVIEW_TOO_LARGE", "The file is too large to preview"));
+    }
+    let Some(_slot) = converter.begin(&session.user_hash) else {
+        return Ok(busy(StatusCode::TOO_MANY_REQUESTS, "Other previews are still being converted", "5"));
+    };
+    let store = store_for(&services, &session)?;
+    let data = tokio::fs::read(store.blob_path(&v.sha256)).await.map_err(|e| {
+        tracing::error!(file = id, error = %e, "Files: a version's blob could not be read");
+        AppError::InternalError("The file's content is missing".into())
+    })?;
+    // LibreOffice goes by the content, not the name.
+    if !looks_like(ext, &data) {
+        return Err(preview_status(StatusCode::UNSUPPORTED_MEDIA_TYPE, "PREVIEW_UNSUPPORTED_TYPE", "Not an office document"));
+    }
+    let stem = Some(pdf_stem(&f.name)).filter(|s| !s.trim().is_empty()).unwrap_or_else(|| format!("file_{id}"));
+    converted_pdf(&session, &services.db_pool_manager, &converter, ext, &data, &stem).await
+}
+
 /// The etag in an `If-Match` header (quotes and a weak `W/` taken off);
 /// `Some("*")` for any.
 fn if_match(headers: &HeaderMap) -> Option<String> {

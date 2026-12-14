@@ -325,6 +325,33 @@ async fn downloads_are_attachments_sandboxed_with_ranges() {
 }
 
 #[tokio::test]
+async fn office_files_preview_as_pdf_through_the_mail_converter() {
+    let mut e = env(|_| {});
+    let docx: &[u8] = b"PK\x03\x04 fake docx";
+    let (_, body) = e.upload("", &[("file", Some("Report.docx"), docx), ("file", Some("notes.txt"), b"plain")]).await;
+    let (doc, txt) = (body["files"][0]["id"].as_i64().unwrap(), body["files"][1]["id"].as_i64().unwrap());
+    // No converter on this server.
+    let (status, _, _) = e.raw("GET", &format!("/api/files/{doc}/preview.pdf"), &[], Body::empty()).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let preview = Arc::new(crate::office_preview::OfficePreview::cache_only(&e.data, 1024 * 1024));
+    let path = preview.cache_path(&e.hash, "docx", docx).unwrap();
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, b"%PDF-1.7 seeded").unwrap();
+    e.app = create_router(AppServices { office_preview: Some(preview), ..e.services.clone() });
+
+    let (status, h, bytes) = e.raw("GET", &format!("/api/files/{doc}/preview.pdf"), &[], Body::empty()).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(h["content-type"], "application/pdf");
+    assert_eq!(h["content-disposition"], "inline; filename=\"Report.pdf\"");
+    assert_eq!(h["content-security-policy"], crate::routes::untrusted::SANDBOX_CSP);
+    assert_eq!(bytes, b"%PDF-1.7 seeded");
+    let (status, _, bytes) = e.raw("GET", &format!("/api/files/{txt}/preview.pdf"), &[], Body::empty()).await;
+    assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    assert!(String::from_utf8_lossy(&bytes).contains("PREVIEW_UNSUPPORTED_TYPE"));
+}
+
+#[tokio::test]
 async fn folders_move_rename_trash_restore_and_empty() {
     let e = env(|_| {});
     let (status, a) = e.json("POST", "/api/files/folders", Some(json!({ "name": "A" }))).await;

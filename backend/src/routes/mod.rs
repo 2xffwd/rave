@@ -1207,6 +1207,7 @@ pub fn create_router(svc: AppServices) -> Router {
         .route("/files/sources/chat-files", get(files::list_chat_files))
         .route("/files/{id}", get(files::get).patch(files::patch).delete(files::delete))
         .route("/files/{id}/content", get(files::content).put(files::put_content).layer(axum::extract::DefaultBodyLimit::disable()))
+        .route("/files/{id}/preview.pdf", get(files::preview_pdf))
         .route("/files/{id}/restore", post(files::restore))
         .route("/files/{id}/versions", get(files::versions))
         .route("/files/{id}/versions/{v}/restore", post(files::restore_version))
