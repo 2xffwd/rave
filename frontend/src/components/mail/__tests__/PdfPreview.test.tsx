@@ -292,7 +292,7 @@ describe("AttachmentPreviewer with an office document", () => {
     const csv = { ...docx, id: "3", filename: "data.csv", content_type: "text/csv" };
     const exe = { ...docx, id: "4", filename: "setup.exe" };
     const { unmount } = render(<AttachmentPreviewer attachments={[csv]} baseUrl="/api/x" accountId={null} initialIndex={0} onClose={() => {}} officePreview />);
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/x/3"));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/x/3", expect.anything()));
     unmount();
     fetchMock.mockClear();
     render(<AttachmentPreviewer attachments={[exe]} baseUrl="/api/x" accountId={null} initialIndex={0} onClose={() => {}} officePreview />);

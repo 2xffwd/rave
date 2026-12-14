@@ -2742,7 +2742,9 @@
       "zoomOut": "Zooma ut",
       "zoomFit": "Anpassa till bredden",
       "saveToFiles": "Spara i Filer",
-      "saveToFilesName": "Spara {name} i Filer"
+      "saveToFilesName": "Spara {name} i Filer",
+      "textCut": "Visar de första {size}. Ladda ned för hela filen.",
+      "tooLargeToPreview": "Filen är för stor för att förhandsgranskas här. Ladda ned den för att öppna den."
     },
     "remote": {
       "blocked": "Fjärrinnehåll har blockerats för att skydda din integritet.",
@@ -5307,6 +5309,7 @@
       }
     },
     "shownOf": "{shown} av {total}",
-    "loadMore": "Visa fler"
+    "loadMore": "Visa fler",
+    "tooLargeToAttach": "för stor att bifoga (högst {max})"
   }
 }

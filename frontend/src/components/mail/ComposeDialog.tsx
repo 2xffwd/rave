@@ -859,7 +859,10 @@ export function ComposeDialog() {
       setPickingFromFiles(false);
       setFetchingFromFiles(true);
       try {
-        attachFiles(await Promise.all(entries.map(fileForAttaching)));
+        // One at a time, each checked against the attachment limit before its bytes are fetched.
+        const files: File[] = [];
+        for (const entry of entries) files.push(await fileForAttaching(entry));
+        attachFiles(files);
       } catch (error) {
         toast.error(translate("compose.toast")("uploadFailed", { error: errorMessage(error) }));
       } finally {

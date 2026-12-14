@@ -2742,7 +2742,9 @@
       "zoomOut": "Zoom ud",
       "zoomFit": "Tilpas til bredde",
       "saveToFiles": "Gem i Filer",
-      "saveToFilesName": "Gem {name} i Filer"
+      "saveToFilesName": "Gem {name} i Filer",
+      "textCut": "Viser de første {size}. Download for hele filen.",
+      "tooLargeToPreview": "Filen er for stor til at blive vist her. Download den for at åbne den."
     },
     "remote": {
       "blocked": "Eksterne ressourcer er blokeret for at beskytte dit privatliv.",
@@ -5307,6 +5309,7 @@
       }
     },
     "shownOf": "{shown} af {total}",
-    "loadMore": "Vis flere"
+    "loadMore": "Vis flere",
+    "tooLargeToAttach": "for stor til at vedhæfte (højst {max})"
   }
 }
