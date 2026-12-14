@@ -35,7 +35,9 @@
 //!   counting), or that the user deleted here on purpose. Each message is
 //!   claimed under the account's lock; a crash between the claim and the
 //!   result is settled by looking for the message's `X-Rave-Import-Id:`
-//!   header in the folder it was going to.
+//!   header in the folder it was going to (an HMAC of the ledger key with
+//!   the server's secret, the user and the account: never the same for two
+//!   accounts, and no sender can put it in a mail).
 //! - Limits, failures, quiet: as Gmail's import (the daily byte budget,
 //!   FETCH_IMPORT_DAILY_MB; failing batches split in halves; a message
 //!   tried a few times and then recorded as failed; quiet marks; the
@@ -95,9 +97,35 @@ pub fn fingerprint(meta: &RemoteMeta) -> String {
     h.finalize().iter().take(16).map(|b| format!("{b:02x}")).collect()
 }
 
-/// The value of `X-Rave-Import-Id:` for a ledger key (an atom a SEARCH takes).
-pub fn import_id(key: &str) -> String {
-    Sha256::digest(key.as_bytes()).iter().take(12).map(|b| format!("{b:02x}")).collect()
+type HmacSha256 = hmac::SimpleHmac<sha2::Sha256>;
+
+fn hmac(key: &[u8], parts: &[&[u8]]) -> Vec<u8> {
+    use hmac::{KeyInit, Mac};
+    let mut m = HmacSha256::new_from_slice(key).expect("HMAC takes any key length");
+    for (i, p) in parts.iter().enumerate() {
+        if i > 0 {
+            m.update(&[0]);
+        }
+        m.update(p);
+    }
+    m.finalize().into_bytes().to_vec()
+}
+
+/// The server's key for import ids, from its key file (its own purpose).
+pub fn import_key(file_key: &[u8]) -> Vec<u8> {
+    hmac(file_key, &[b"rave import id v1"])
+}
+
+/// The value of `X-Rave-Import-Id:` for a ledger key of a user's account
+/// (an atom a SEARCH takes): keyed with the server's secret, the user and
+/// the account, so it is never the same for two accounts (whose folders may
+/// have the same UIDVALIDITY and UIDs) and a sender cannot forge it.
+pub fn import_id(server_key: &[u8], user: &str, account: i64, key: &str) -> String {
+    hmac(server_key, &[user.as_bytes(), account.to_string().as_bytes(), key.as_bytes()])
+        .iter()
+        .take(12)
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 /// The flags and keywords an imported message gets: `\Seen`, `\Flagged`,
@@ -753,7 +781,8 @@ impl<'a> Run<'a> {
     /// Whether a message whose APPEND may have happened is in `folder` here
     /// (by its `X-Rave-Import-Id:` header): its UID there.
     async fn find_here(&mut self, folder: &str, key: &str) -> Option<u32> {
-        let uids = self.svc.local_imap.find_uids_by_header(&self.creds, folder, IMPORT_ID_HEADER, &import_id(key)).await.ok()?;
+        let id = self.svc.import_id(self.user, self.id, key);
+        let uids = self.svc.local_imap.find_uids_by_header(&self.creds, folder, IMPORT_ID_HEADER, &id).await.ok()?;
         uids.last().copied()
     }
 
@@ -911,7 +940,7 @@ impl<'a> Run<'a> {
         self.db(move |c| fi::log_bytes(c, id, at, bytes)).await?;
 
         let mut message = super::deliver::fetched_from_header(&self.account.name);
-        message.extend(format!("{IMPORT_ID_HEADER}: {}\r\n", import_id(&m.key)).into_bytes());
+        message.extend(format!("{IMPORT_ID_HEADER}: {}\r\n", self.svc.import_id(self.user, self.id, &m.key)).into_bytes());
         message.extend_from_slice(&raw);
         drop(raw);
         let flags = import_flags(&m.meta, self.tags_ok.get(&target).copied().unwrap_or(false));
@@ -1050,9 +1079,18 @@ mod tests {
         assert_ne!(fingerprint(&a), fingerprint(&RemoteMeta { size: 1235, ..a.clone() }));
         assert_ne!(fingerprint(&a), fingerprint(&RemoteMeta { date: "Tue, 2 Dec 2025 10:00:00 +0100".into(), ..a.clone() }));
         assert_ne!(fingerprint(&a), fingerprint(&RemoteMeta { message_id: Some("<b@example.com>".into()), ..a.clone() }));
-        let id = import_id("imp:5:9:Work");
+        let k = import_key(&[3u8; 32]);
+        let id = import_id(&k, "u1", 4, "imp:5:9:Work");
         assert_eq!(id.len(), 24);
         assert!(id.bytes().all(|b| b.is_ascii_hexdigit()));
+        assert_eq!(id, import_id(&k, "u1", 4, "imp:5:9:Work"));
+        // Another account, user or server: another id for the same folder and UID.
+        assert_ne!(id, import_id(&k, "u1", 5, "imp:5:9:Work"));
+        assert_ne!(id, import_id(&k, "u2", 4, "imp:5:9:Work"));
+        assert_ne!(id, import_id(&import_key(&[4u8; 32]), "u1", 4, "imp:5:9:Work"));
+        // Not the plain hash it was (anyone could compute that).
+        let plain: String = Sha256::digest(b"imp:5:9:Work").iter().take(12).map(|b| format!("{b:02x}")).collect();
+        assert_ne!(id, plain);
     }
 
     #[test]

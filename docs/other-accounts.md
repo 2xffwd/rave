@@ -560,7 +560,8 @@ progress and summary on the card, nothing twice); what differs:
   programs use as tags (Thunderbird's `$label1`–`$label5`, Apple Mail's and others' own), in
   folders here that take new keywords; the card says when some do not. The original arrival time
   is kept. Each imported message gets `X-Rave-Fetched-From:` and `X-Rave-Import-Id:` headers at the
-  top (the second finds a message here again after a crash between storing it and recording it).
+  top (the second, keyed with a secret of this server per user and account, finds a message here
+  again after a crash between storing it and recording it).
 - **Read-only at the source**: folders are opened with EXAMINE and messages read with BODY.PEEK;
   nothing is marked read, moved or deleted there.
 - **Limits**: the same `FETCH_IMPORT_DAILY_MB` budget. When the server throttles (Outlook's and

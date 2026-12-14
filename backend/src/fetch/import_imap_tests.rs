@@ -419,7 +419,7 @@ async fn budget_stop_resume_and_a_crash_after_the_claim() {
         .map(|_| ())
     })
     .await;
-    let header = format!("{}: {}\r\nSubject: Sent mail\r\n\r\nx", import_imap::IMPORT_ID_HEADER, import_imap::import_id(&key));
+    let header = format!("{}: {}\r\nSubject: Sent mail\r\n\r\nx", import_imap::IMPORT_ID_HEADER, e.svc.import_id(USER, e.id, &key));
     e.local.appended_dated.lock().unwrap().push(("Sent".into(), header.into_bytes(), vec![], None));
 
     assert_eq!(e.run(&mut RunState::default()).await, Outcome::Done);
@@ -598,4 +598,50 @@ async fn a_folder_that_cannot_be_made_here_stays_noted_after_done() {
     assert_eq!(e.folder_of("Work mail").as_deref(), Some("Work"));
     assert_eq!(e.left_out().await, vec![("Work/Clients".to_string(), fi::left_out::HERE.to_string())]);
     assert_eq!(e.job().await.state, state::DONE);
+}
+
+/// Two accounts whose folders have the same UIDVALIDITY and UIDs: a claim of
+/// the second that was cut off is not settled by the first one's message
+/// here (the import id is keyed per account, and with the server's secret,
+/// so a sender cannot plant it either).
+#[tokio::test]
+async fn an_interrupted_claim_never_adopts_another_accounts_message() {
+    let e = env(mailbox()).await;
+    e.start().await;
+    assert_eq!(e.run(&mut RunState::default()).await, Outcome::Done);
+    // A second account on a server numbered the same way.
+    let seal = e.svc.sealer(USER);
+    let f = fa::AccountFields { name: "Second".into(), username: "bob@example.com".into(), ..fields() };
+    let id2 = e.q(move |c| fa::insert_account_sealed(c, &f, |id| seal(id, b"secret"), 1)).await;
+    let (now, key) = (e.clock.now(), import_imap::ledger_key(None, "INBOX", 1, 1));
+    let k = key.clone();
+    e.q(move |c| {
+        fi::set_kind(c, id2, Some(&fi::FolderChoices::default()), now)?;
+        fi::start(c, id2, now)?;
+        fi::begin(
+            c,
+            &fi::ImportEntry {
+                account_id: id2,
+                remote_folder: "INBOX".into(),
+                remote_uid: 1,
+                uid_validity: 1,
+                key: k,
+                gm_msgid: None,
+                message_id: Some("<inbox@x.example>".into()),
+                size: 10,
+                at: 1,
+                result: "pending".into(),
+                local_folder: Some("INBOX".into()),
+                local_uid: None,
+            },
+        )
+        .map(|_| ())
+    })
+    .await;
+    assert_ne!(e.svc.import_id(USER, e.id, &key), e.svc.import_id(USER, id2, &key));
+    assert_eq!(import::run_once(&e.svc, USER, id2, &e.clock, &mut RunState::default(), &e.stop).await, Outcome::Done);
+    let k = key.clone();
+    let rows = e.q(move |c| fi::rows(c, id2, &[k])).await;
+    assert_ne!(rows[&key].0, "import", "not settled by the first account's copy");
+    assert_eq!(rows[&key].0, "local", "it is here already (from the first account), by its Message-ID");
 }
