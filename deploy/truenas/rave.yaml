@@ -58,10 +58,10 @@ services:
       # Administrators set up an authenticator app before Administration
       # opens; false only when Rave is reachable on your LAN alone.
       RAVE_ADMIN_REQUIRE_2FA: "true"
-      # Chat (beta): users may connect their own Matrix account (Settings →
+      # Chat: users may connect their own Matrix account (Settings →
       # Chat). "off": no one can.
       MATRIX_EXTERNAL: "on"
-      # Chat (beta) with WhatsApp, Signal and other networks: "on" runs the
+      # Chat with WhatsApp, Signal and other networks: "on" runs the
       # internal Matrix server and the bridges below inside the container
       # (about 110 MB more memory with two). "off" again keeps its data.
       RAVE_CHAT: "off"

@@ -457,7 +457,7 @@ cmd_purge() {
   done <<<"$due"
 }
 
-# The chat profile's volumes (README, "Chat (beta)"): the homeserver config
+# The chat profile's volumes (README, "Chat"): the homeserver config
 # and every token, what Rave reads of them, the homeserver's database, and
 # each bridge's data (its config and the network sign-ins).
 CHAT_VOLUMES=(chat-config chat-secrets matrix-data)

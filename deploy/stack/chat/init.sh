@@ -1,5 +1,5 @@
 #!/bin/sh
-# Chat profile (beta): makes the homeserver's config, the bridges'
+# Chat profile: makes the homeserver's config, the bridges'
 # appservice registrations and the secrets Rave reads. Runs before the
 # homeserver on every `docker compose up`; secrets are made once and kept in
 # the chat-config volume, everything else is written again from them, so a

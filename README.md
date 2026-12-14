@@ -64,7 +64,7 @@ author on a 125,000-message archive; expect configuration changes between minor 
 
 The full list, benchmarks and a comparison with Roundcube: [docs/features.md](docs/features.md).
 
-## Chat (beta)
+## Chat
 
 <p align="center">
   <img src="docs/screenshots/chat-desktop.webp" alt="Rave's chat on the desktop in the dark theme: the chat list with People, Groups and network filters, and an open group chat with reactions, a thread reply and the composer's formatting bar" width="100%">

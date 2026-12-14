@@ -77,7 +77,7 @@ More in [attachment search](attachment-search.md).
 - `from:`, `to:`, `cc:`, `subject:`, `has:attachment`, `filename:`, `has:invite`, `is:starred`,
   `is:unread`, `is:read`, `after:`/`before:`, `-word` to exclude, `"a phrase"`, `word*`. Saved
   searches sit in the folder list.
-- Chat (beta): messages in all your chats and chat accounts, encrypted
+- Chat: messages in all your chats and chat accounts, encrypted
   chats and the text of files posted in them included, from a search field over the chat list
   and in their own block in mail search; a hit opens the chat at that message. Rave reads older
   history into the index in the background (Settings → Chat shows how far). The index is kept on
@@ -413,7 +413,7 @@ More in [browser, PWA and app](apps.md).
   <img src="screenshots/phone-message.webp" alt="Reading a message on a phone" width="25%">
 </p>
 
-### Chat (beta)
+### Chat
 
 Your chats next to your mail, in the same app. The full guide: [Chat](chat.md).
 
@@ -454,7 +454,7 @@ Your chats next to your mail, in the same app. The full guide: [Chat](chat.md).
   untested.
 - Search and notifications: below and under [Search](#search).
 
-### Chat notifications (beta)
+### Chat notifications
 
 - Each chat notifies for **all messages**, **mentions and replies only** (for busy groups) or
   **not at all**: from its menu in the chat list (right-click, long press or the ⋮ button) or the
@@ -542,7 +542,7 @@ Your chats next to your mail, in the same app. The full guide: [Chat](chat.md).
   warning above the message when the sender looks forged: DMARC failed, the display name borrows a
   contact's name, another address or one of your own domains, or the domain only looks like one
   you know (`paypa1.com`, `exarnple.org`, international letters). Never blocks anything.
-- Chat search (beta): Rave holds the keys of your chat accounts on the
+- Chat search: Rave holds the keys of your chat accounts on the
   server and decrypts messages there, so its chat search index (`DATA_DIR/<user>/tantivy-chat/`,
   next to the mail index) holds the plain text of encrypted chats and of files posted in them,
   as the mail index holds your mail. Whoever can read the data directory can read it. It is

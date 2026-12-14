@@ -85,7 +85,7 @@ services:
       # claim any client address (and dodge the sign-in limits). Behind a
       # reverse proxy, set the proxy's own address.
       TRUSTED_PROXIES: ""
-      # Chat (beta): users may connect their own Matrix account (Settings →
+      # Chat: users may connect their own Matrix account (Settings →
       # Chat). "off": no one can.
       MATRIX_EXTERNAL: "on"
       DATA_DIR: /data

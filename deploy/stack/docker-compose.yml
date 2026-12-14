@@ -6,8 +6,8 @@
 #   tika     reads PDF/Office attachments for Rave's search index
 #   caddy    optional automatic HTTPS (`--profile caddy`)
 #   matrix, mautrix-whatsapp, mautrix-signal, chat-init
-#            optional chat (beta, `--profile chat`): an internal
-#            Matrix homeserver and bridges; see README, "Chat (beta)"
+#            optional chat (`--profile chat`): an internal
+#            Matrix homeserver and bridges; see README, "Chat"
 #   mautrix-telegram, -gmessages, -facebook, -instagram, -slack, -linkedin,
 #   -bluesky, -twitter
 #            more bridges for chat, each in a profile of its own name
@@ -121,7 +121,7 @@ services:
       # in .env when every user is a full address, or after giving Dovecot a
       # default realm.
       LOGIN_REQUIRE_ADDRESS: ${LOGIN_REQUIRE_ADDRESS:-false}
-      # --- Chat (beta; README, "Chat (beta)") -------------
+      # --- Chat (README, "Chat") -------------
       # Only used with MATRIX_MODE=internal in .env and the chat profile.
       MATRIX_HOMESERVER_URL: http://matrix:8008
       MATRIX_SERVER_NAME: chat.internal
@@ -232,8 +232,8 @@ services:
     networks:
       - edge
 
-  # --- Chat (beta): `--profile chat`, or COMPOSE_PROFILES=chat in
-  # .env together with MATRIX_MODE=internal. See README, "Chat (beta)".
+  # --- Chat: `--profile chat`, or COMPOSE_PROFILES=chat in
+  # .env together with MATRIX_MODE=internal. See README, "Chat".
   chat-init:
     # Makes the homeserver config, the bridge registrations and the secrets
     # (once; later runs only write them again from the kept secrets).
@@ -351,7 +351,7 @@ services:
       - chat-out
 
   # More bridges: each in the profile of its own name, set up by chat-init
-  # when CHAT_BRIDGES names it (README, "Chat (beta)"). Same wiring
+  # when CHAT_BRIDGES names it (README, "Chat"). Same wiring
   # as the two above.
   mautrix-telegram:
     <<: *chat-bridge

@@ -36,7 +36,7 @@
 #   RAVE_ADMIN_PASSWORD  their password (default: a random one, printed at the end)
 #   RAVE_ADMIN_REQUIRE_2FA  true (default) or false
 #   RAVE_TIKA            0: no Tika (attachment names are indexed, not their text)
-#   RAVE_CHAT            chat (beta) with the internal homeserver and bridges:
+#   RAVE_CHAT            chat with the internal homeserver and bridges:
 #                        1 for WhatsApp and Signal, or the bridges, e.g.
 #                        whatsapp,signal,slack (rave-admin chat enable; not
 #                        remembered: later it is rave-admin chat enable|disable)
@@ -708,7 +708,7 @@ FETCH_MAX_PARALLEL_DOWNLOADS=4
 # Office previews need a Gotenberg server (not installed here):
 #OFFICE_CONVERTER_URL=http://gotenberg.example.lan:3000
 
-# Chat (beta): users may connect their own Matrix account (Settings → Chat).
+# Chat: users may connect their own Matrix account (Settings → Chat).
 # off, or the line removed: no one can.
 MATRIX_EXTERNAL=on
 
@@ -939,7 +939,7 @@ fi
 # --- Chat (optional) ---------------------------------------------------------------------
 CHAT_NOTE=""
 if [[ -n ${RAVE_CHAT:-} && ${RAVE_CHAT:-} != 0 ]]; then
-  msg "Chat (beta): homeserver and bridges"
+  msg "Chat: homeserver and bridges"
   # From a checkout: the stack's chat scripts next to this one.
   if [[ -n $here && -f $here/../stack/chat/init.sh && -z ${RAVE_CHAT_SOURCE:-} ]]; then
     chat_dir=$(cd "$here/../stack/chat" && pwd)

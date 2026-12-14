@@ -35,7 +35,7 @@ environment (the list is at the top of `install.sh`):
 | `RAVE_ADMIN_USER`, `RAVE_ADMIN_PASSWORD` | none | A first user who is an administrator. Without a password a random one is printed once. |
 | `RAVE_ADMIN_REQUIRE_2FA` | `true` | Administrators need two-step verification before Administration opens. |
 | `RAVE_TIKA` | `1` | `0` leaves Tika out (attachment names are indexed, not their text). |
-| `RAVE_CHAT` | none | `1` (WhatsApp and Signal) or a list of bridges (`whatsapp,signal,slack`): turns on [chat with the bridges](#chat-beta) at the end, with `rave-admin chat enable`. Not remembered: later it is `rave-admin chat enable` / `disable`. |
+| `RAVE_CHAT` | none | `1` (WhatsApp and Signal) or a list of bridges (`whatsapp,signal,slack`): turns on [chat with the bridges](#chat) at the end, with `rave-admin chat enable`. Not remembered: later it is `rave-admin chat enable` / `disable`. |
 | `RAVE_PORT`, `RAVE_TRUSTED_PROXIES` | `3001`, private ranges | Rave's port, and whose `X-Forwarded-For` it believes. Set it to your proxy's address (`10.0.0.5/32`): anything listed may claim any client address, so with all private ranges a LAN machine that reaches Rave directly can escape the per-source sign-in limits. |
 
 The answers are kept in `/etc/rave/install.conf`; running `install.sh` again (with changed
@@ -95,10 +95,10 @@ that unit with a drop-in and says so.
 | `rave-admin status` | Services, versions, health, users, disk use. |
 | `rave-admin mailhomes --fix` | Makes existing homes group-readable (after copying mail in by hand). |
 | `rave-admin reset-mail <login>` | Rave forgets its copy of the login's mail and the search index (after its mailbox changed, e.g. with `MAIL_PROXY_*`); read again at the next sign-in. |
-| `rave-admin chat enable [bridges]` / `disable [--purge]` / `status` | Chat (beta) with the internal homeserver and bridges ([below](#chat-beta)). |
+| `rave-admin chat enable [bridges]` / `disable [--purge]` / `status` | Chat with the internal homeserver and bridges ([below](#chat)). |
 | `rave-admin mail-proxy` | Applies `MAIL_PROXY_*` from `rave.env`: one login whose mailbox stays on another IMAP server ([configuration.md](../../docs/configuration.md#keeping-one-logins-mail-on-another-server-mail_proxy_)). |
 
-## Chat (beta)
+## Chat
 
 Chat with WhatsApp, Signal, Slack and the other networks needs the internal Matrix homeserver
 and the bridges, as the Docker stack's `chat` profile runs them. What users get, how they sign in
@@ -230,7 +230,7 @@ you add `--yes`.
 Debian's packages (Dovecot, Java, Caddy, ffmpeg) update with `apt upgrade` as usual. Tika is pinned in
 `install.sh` (`TIKA_VERSION`, `TIKA_SHA512`); a newer `install.sh` brings a newer one. With chat
 on, the homeserver and bridges are pinned in `rave-admin` and updated with Rave
-([Chat](#chat-beta)).
+([Chat](#chat)).
 
 ## Backups
 
@@ -278,9 +278,9 @@ rave-admin chat enable
   (`IPAddressDeny=any` in its unit), like the stack's network without a way out.
 - **Same data.** The passwd-file, Maildir layout and Rave data are the same as the stack's, so
   `rave-stack export` / `rave-admin export` archives move between the two.
-- **Chat (beta) from release binaries.** The internal homeserver and the bridges are the same
+- **Chat from release binaries.** The internal homeserver and the bridges are the same
   versions as the stack's images, run as systemd services (`rave-admin chat enable`,
-  [above](#chat-beta)) instead of the `chat` profile; the configuration comes from the same
+  [above](#chat)) instead of the `chat` profile; the configuration comes from the same
   scripts. Users' own Matrix accounts need only `MATRIX_EXTERNAL=on` in `rave.env` (new installs
   have it; add it to an older one and `systemctl restart rave`).
 

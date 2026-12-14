@@ -116,7 +116,7 @@ account logins.
 - **Services separated by Unix users and systemd sandboxing** instead of containers and an
   internal network: give Rave a container of its own.
 - Users, mail and Rave's data have the same format, so per-user exports move between the two.
-- **Chat (beta)**: `pct exec <id> -- rave-admin chat enable whatsapp,signal` installs the
+- **Chat**: `pct exec <id> -- rave-admin chat enable whatsapp,signal` installs the
   internal homeserver and the bridges as services in the container (release binaries, the same
   versions as the stack's images; [docs/chat.md](chat.md#on-the-lxc-install-proxmox-debian-without-docker)).
   Users' own Matrix accounts need only `MATRIX_EXTERNAL=on` in `rave.env` (new installs have it).

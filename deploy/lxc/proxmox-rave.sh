@@ -18,7 +18,7 @@
 #   RAVE_DOMAIN RAVE_HTTPS(caddy|proxy|none) RAVE_VERSION RAVE_OCR(0|1)
 #   RAVE_OCR_LANGS RAVE_IMAPS(0|1) RAVE_ADMIN_USER RAVE_ADMIN_PASSWORD
 #   RAVE_ADMIN_REQUIRE_2FA(true|false)
-#   RAVE_CHAT        chat (beta) with the internal homeserver and bridges: 1, or
+#   RAVE_CHAT        chat with the internal homeserver and bridges: 1, or
 #                    the bridges (whatsapp,signal,slack); not asked
 #   RAVE_INSTALL_REF  git ref the installer is taken from (default: the
 #                     release tag if it has deploy/lxc, else main)

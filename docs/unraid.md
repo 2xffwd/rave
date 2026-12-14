@@ -81,7 +81,7 @@ a version, for example `ghcr.io/henrikekblad/rave-aio:0.11`.
 
 ## Chat
 
-*Chat* `on` (and *Apply*) runs the chat (beta) inside the container: a small Matrix server that only
+*Chat* `on` (and *Apply*) runs the chat inside the container: a small Matrix server that only
 Rave and the bridges reach, and a bridge for each network in *Chat bridges*: `whatsapp`, `signal`,
 `telegram`, `gmessages` (Google Messages: SMS and RCS through your Android phone), and with the
 `full` image also `facebook`, `instagram`, `slack`, `linkedin`, `bluesky` and `twitter`. Each user
@@ -90,7 +90,7 @@ then turns chat on under Settings → Chat and signs in to their networks there
 view) from [my.telegram.org/apps](https://my.telegram.org/apps).
 
 It needs about 110 MB more memory with two bridges, more as chats sync
-([memory](../deploy/aio/README.md#chat-beta)). Its data is in the `chat` folder of *Data*; `off`
+([memory](../deploy/aio/README.md#chat)). Its data is in the `chat` folder of *Data*; `off`
 keeps it, so `on` again brings back everyone's chats and sign-ins.
 
 ## Attachment search

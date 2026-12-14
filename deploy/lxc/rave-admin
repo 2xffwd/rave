@@ -28,7 +28,7 @@
 #   rave-admin mail-backup [on|off|status] keep a copy of MAIL_PROXY_LOGIN's mailbox from
 #                                          the other server here, made every hour
 #   rave-admin mail-backup run [--force]   make that copy now
-#   rave-admin chat enable [<bridges>]     chat (beta) with the internal homeserver and
+#   rave-admin chat enable [<bridges>]     chat with the internal homeserver and
 #                                          bridges: whatsapp,signal (default), telegram,
 #                                          gmessages, slack, facebook, instagram, linkedin,
 #                                          bluesky, twitter; again to apply rave.env changes
@@ -1805,9 +1805,9 @@ cmd_update() {
   fi
   prune
   echo "Updated Rave $cur → $ver. Go back with: rave-admin rollback"
-  # Chat (beta) came with 0.12: off until the admin turns it on, so say how.
+  # Chat came with 0.12: off until the admin turns it on, so say how.
   if ! grep -q '^MATRIX_EXTERNAL=' "$RAVE_ENV" 2>/dev/null && ! chat_enabled; then
-    echo "New: chat (beta). Users can connect their own Matrix account once you add"
+    echo "New: chat. Users can connect their own Matrix account once you add"
     echo "MATRIX_EXTERNAL=on to $RAVE_ENV and run: systemctl restart rave."
     echo "WhatsApp, Signal and other networks: rave-admin chat enable (docs/chat.md)."
   fi
@@ -1865,7 +1865,7 @@ cmd_status() {
   printf 'Disk:      mail %s, Rave data %s\n' "$(du -sh "$MAIL_ROOT" 2>/dev/null | cut -f1)" "$(du -sh "$DATA_DIR" 2>/dev/null | cut -f1)"
 }
 
-# --- Chat (beta): the internal homeserver and bridges ------------------------------
+# --- Chat: the internal homeserver and bridges ------------------------------
 # The Docker stack's `chat` profile without Docker: Continuwuity and the chosen
 # mautrix bridges as release binaries with systemd units, each under its own
 # user, on localhost only. The configuration, registrations and secrets come
@@ -2204,7 +2204,7 @@ chat_write_env() {
   if [[ -n $bridges ]]; then
     cat >>"$tmp" <<EOF
 $CHAT_BLOCK_BEGIN
-# Chat (beta) with the internal homeserver and the bridges (docs/chat.md).
+# Chat with the internal homeserver and the bridges (docs/chat.md).
 # CHAT_BACKFILL_*, CHAT_BRIDGE_ADMINS, CHAT_CONTACT_NAMES and TELEGRAM_API_*
 # go with your settings above; then: rave-admin chat enable
 MATRIX_MODE=internal

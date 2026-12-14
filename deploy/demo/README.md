@@ -19,7 +19,7 @@ abuse it.
   (`POST /api/auth/demo`); `/demo` leads there too. Only a fixed list of changes is let through
   (reading, flagging, moving, deleting, drafts, sending, search, folders, tags, contacts,
   templates, filters, calendar, tasks and boards, settings); uploads, imports, other accounts, other servers and
-  account changes are refused with 403 `DEMO_MODE`. Chat (beta) works in the seeded rooms;
+  account changes are refused with 403 `DEMO_MODE`. Chat works in the seeded rooms;
   see [Chat](#chat).
 - **dovecot**: IMAP for Rave and LMTP for the demo's "sent" mail, nothing else (no ManageSieve,
   no doveadm API, no IMAPS). The one user is written to a tmpfs at start.
@@ -136,7 +136,7 @@ no Gotenberg image; with previews on it pulls `GOTENBERG_IMAGE` (about 840 MB) o
 
 ## Chat
 
-Chat (beta) shows 15 made-up conversations over the last week (see [Chat data](#chat-data)):
+Chat shows 15 made-up conversations over the last week (see [Chat data](#chat-data)):
 WhatsApp, Signal, Telegram and Slack rooms with their network badges, plain Matrix rooms, DMs
 and groups, replies, a thread, reactions, edits, pictures, a PDF, some unread and one muted.
 They live on the demo's own homeserver (`matrix`, Continuwuity), which has no bridges: the

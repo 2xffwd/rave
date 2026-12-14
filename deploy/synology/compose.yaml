@@ -68,9 +68,9 @@ services:
       RAVE_ADMIN_REQUIRE_2FA: ${RAVE_ADMIN_REQUIRE_2FA:-true}
       # auto: Secure cookies over https, plain ones over http on the LAN.
       COOKIE_SECURE: ${COOKIE_SECURE:-auto}
-      # Chat (beta): users may connect their own Matrix account; off: no one.
+      # Chat: users may connect their own Matrix account; off: no one.
       MATRIX_EXTERNAL: ${MATRIX_EXTERNAL:-on}
-      # Chat (beta) with WhatsApp, Signal and other networks: on runs the
+      # Chat with WhatsApp, Signal and other networks: on runs the
       # internal Matrix server and these bridges inside the container.
       RAVE_CHAT: ${RAVE_CHAT:-off}
       CHAT_BRIDGES: ${CHAT_BRIDGES:-whatsapp,signal}

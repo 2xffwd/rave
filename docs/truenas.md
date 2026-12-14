@@ -58,7 +58,7 @@ stays.
 | External IMAP Server | Empty: Rave keeps the mailboxes itself. See [Your own mail server](#your-own-mail-server) |
 | Additional Environment Variables | Any other of Rave's [settings](configuration.md), e.g. `WEBAUTHN_RP_ID`, or `GOOGLE_CLIENT_ID` for *Sign in with Google* ([other accounts](other-accounts.md)). The image's own ones are in [deploy/aio/README.md](../deploy/aio/README.md#settings) |
 
-**Chat (beta):** `MATRIX_EXTERNAL=on` (under Additional Environment Variables; the YAML below sets
+**Chat:** `MATRIX_EXTERNAL=on` (under Additional Environment Variables; the YAML below sets
 it) means users can connect their own Matrix account (matrix.org or another homeserver) under
 Settings → Chat. `RAVE_CHAT=on` runs the internal homeserver and the bridges (WhatsApp, Signal,
 ...) inside the container, with `CHAT_BRIDGES` naming the networks (default `whatsapp,signal`;
