@@ -1,6 +1,6 @@
 //! Internal stats: a few usage counters per user (mail sent and received,
 //! chat messages per network, tasks done, ...), kept only in the user's own
-//! database (V151) and never sent anywhere.
+//! database (V150) and never sent anywhere.
 //!
 //! - Counted as things happen, so a count stays when what it counted is
 //!   deleted (Trash emptied, a chat removed from history).

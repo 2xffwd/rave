@@ -458,7 +458,7 @@ const MIGRATIONS: &[(u32, &str)] = &[
     (147, include_str!("../../migrations/V147__import_left_out.sql")),
     (148, include_str!("../../migrations/V148__files.sql")),
     (149, include_str!("../../migrations/V149__files_import.sql")),
-    (151, include_str!("../../migrations/V151__internal_stats.sql")),
+    (150, include_str!("../../migrations/V150__internal_stats.sql")),
 ];
 
 #[cfg(test)]
