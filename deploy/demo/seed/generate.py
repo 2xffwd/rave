@@ -54,6 +54,12 @@ tags.json               the tags (keyword, name, colour): the Maildir carries
                         their keywords, as another mail program would have
                         set them; Rave makes a tag of each at its first
                         sync and seed_api.py names and colours them.
+files/                  example files for Files (My files), in their folders:
+                        studio documents, the Harbor Rebrand and Website
+                        projects, a checklist PDF and a palette picture.
+files.json              those files as a list: {"path", "tags"} (tag names
+                        from tags.json); seed_api.py uploads them with their
+                        paths and tags them.
 accounts.json           the two example connected accounts (name, address,
                         auth, host) that most inbox mail is addressed to:
                         a Gmail-style personal one and the studio's work
@@ -3291,6 +3297,63 @@ def write_maildir(gen, out):
     return counts
 
 
+def demo_files(me_name):
+    """Example files for Files: (path, bytes, tag names). Generic studio
+    documents only, made here like the attachments."""
+    checklist = Pdf(title="Studio checklist", author=me_name)
+    p = checklist.page()
+    p.text(60, 80, "Studio checklist", size=20, bold=True)
+    y = 120
+    for line in ["Back up the shared drive every Friday", "Order paper samples before each print run",
+                 "Check font licences for every new client", "Archive finished projects after invoicing",
+                 "Book the meeting room for kickoffs"]:
+        p.text(72, y, "-  " + line, size=11)
+        y += 22
+    rates = [["Service", "Unit", "Rate (SEK)"], ["Design", "hour", 1150], ["Art direction", "hour", 1350],
+             ["Project management", "hour", 950], ["Print handling", "order", 1500]]
+    return [
+        ("Studio/Brand guidelines.docx", make_docx("Lumen & Pine - Brand guidelines", [
+            "Logo:", "The sun behind two pines, never stretched or recoloured.",
+            "Colours:", "Pine green, warm sand and off-white; see Palette.png.",
+            "Type:", "One serif for headings, one sans for text.",
+            "Tone:", "Calm, precise and friendly."]), []),
+        ("Studio/Rates 2027.xlsx", make_xlsx("Rates", rates), []),
+        ("Studio/Palette.png", png_palette([(34, 77, 62), (214, 190, 150), (246, 244, 238), (60, 60, 64)]), []),
+        ("Studio/Studio checklist.pdf", checklist.render(), ["Follow up"]),
+        ("Projects/Harbor Rebrand/Proposal - Harbor & Finch.docx", make_docx("Proposal for Harbor & Finch", [
+            "Scope:", "Research, concepts, refinement and delivery.",
+            "Timeline:", "Discovery three weeks, concepts five weeks.",
+            "Next steps:", "Sign the proposal and we book the kickoff."]), ["Clients/Harbor & Finch"]),
+        ("Projects/Harbor Rebrand/Estimate - Harbor & Finch.xlsx", make_xlsx("Estimate", [
+            ["Item", "Hours", "Rate (SEK)", "Total (SEK)"], ["Discovery and moodboard", 16, 1150, "=B2*C2"],
+            ["Concept sketches", 24, 1150, "=B3*C3"], ["Refinement", 12, 1150, "=B4*C4"],
+            ["Sum", "", "", "=SUM(D2:D4)"]]), ["Clients/Harbor & Finch"]),
+        ("Projects/Harbor Rebrand/Moodboard.png", png_landscape(480, 240, "harbor-moodboard"), ["Clients/Harbor & Finch"]),
+        ("Projects/Website/Sitemap.docx", make_docx("Website - Sitemap", [
+            "Home", "Work: one page per project", "Studio: people and how we work", "Journal", "Contact"]), []),
+        ("Projects/Website/Launch plan.xlsx", make_xlsx("Launch", [
+            ["Step", "Owner", "Week"], ["Content freeze", "Alex", 1], ["Review with the team", "Studio", 2],
+            ["Go live", "Alex", 3]]), []),
+        ("Personal/Packing list.docx", make_docx("Packing list", [
+            "Passport and tickets", "Charger and adapter", "Sketchbook", "Rain jacket"]), ["Personal"]),
+    ]
+
+
+def write_files(out, me_name):
+    files = demo_files(me_name)
+    listed = []
+    for path, data, tags in files:
+        target = os.path.join(out, "files", *path.split("/"))
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        with open(target, "wb") as fh:
+            fh.write(data)
+        listed.append({"path": path, "tags": tags})
+    with open(os.path.join(out, "files.json"), "w", encoding="utf-8", newline="\n") as fh:
+        json.dump(listed, fh, indent=2, ensure_ascii=False)
+        fh.write("\n")
+    return len(listed)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Generate a made-up demo mailbox for Rave.")
     ap.add_argument("--out", required=True)
@@ -3324,6 +3387,7 @@ def main(argv=None):
         json.dump([{"keyword": kw, "name": name, "color": color} for kw, name, color in TAGS], fh,
                   indent=2, ensure_ascii=False)
         fh.write("\n")
+    n_files = write_files(args.out, args.name)
     accounts = [gen.accounts[k] for k in ("personal", "work")]
     with open(os.path.join(args.out, "accounts.json"), "w", encoding="utf-8", newline="\n") as fh:
         json.dump(accounts, fh, indent=2, ensure_ascii=False)
@@ -3333,7 +3397,7 @@ def main(argv=None):
     for f in FOLDERS:
         print("%-24s %5d messages %8.1f KB" % (f, counts[f][0], counts[f][1] / 1024))
     print("%-24s %5d messages %8.1f KB" % ("total", total_n, total_b / 1024))
-    print("calendar events: %d, contacts: %d" % (len(cal), len(contacts)))
+    print("calendar events: %d, contacts: %d, files: %d" % (len(cal), len(contacts), n_files))
     tagged = {kw: sum(kw in m.keywords for m in gen.msgs) for kw, _, _ in TAGS}
     print("tags: " + ", ".join("%s %d" % (name, tagged[kw]) for kw, name, _ in TAGS))
     return 0

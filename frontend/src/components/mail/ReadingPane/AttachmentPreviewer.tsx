@@ -103,16 +103,55 @@ function ThumbnailIcon({ contentType, filename }: { contentType: string; filenam
   return <File className="size-6 text-muted-foreground" />;
 }
 
+/** A text file is shown up to this much (a log of gigabytes would take the tab with it). */
+export const TEXT_PREVIEW_BYTES = 1024 * 1024;
+/** Pictures larger than this are offered as a download, not decoded here. */
+export const IMAGE_PREVIEW_BYTES = 50 * 1024 * 1024;
+/** The strip shows pictures as thumbnails this near the one open, and this small… */
+const THUMB_WINDOW = 10;
+const THUMB_BYTES = 8 * 1024 * 1024;
+/** …the others as an icon, so a folder of photos is not all loaded at once. */
+function thumbnailShown(thumb: Attachment, i: number, index: number): boolean {
+  return thumb.content_type.startsWith("image/") && Math.abs(i - index) <= THUMB_WINDOW && thumb.size <= THUMB_BYTES;
+}
+
+/** The start of `url` as text, at most `max` bytes, and whether there was more. */
+export async function readTextStart(url: string, max: number, signal?: AbortSignal): Promise<{ text: string; cut: boolean }> {
+  const r = await fetch(url, { signal });
+  if (!r.ok) throw new Error(String(r.status));
+  const reader = r.body?.getReader();
+  if (!reader) {
+    const all = await r.text();
+    return { text: all.slice(0, max), cut: all.length > max };
+  }
+  const decoder = new TextDecoder();
+  let text = "";
+  let read = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return { text: text + decoder.decode(), cut: false };
+    const room = max - read;
+    if (value.length > room) {
+      text += decoder.decode(value.subarray(0, room), { stream: true });
+      void reader.cancel();
+      return { text, cut: true };
+    }
+    read += value.length;
+    text += decoder.decode(value, { stream: true });
+  }
+}
+
 function TextPreview({ url }: { url: string }) {
-  const [text, setText] = useState<string | null>(null);
+  const [text, setText] = useState<{ text: string; cut: boolean } | null>(null);
   const [error, setError] = useState(false);
   const t = useTranslations("reader.attachments");
 
   useEffect(() => {
-    fetch(url)
-      .then((r) => r.text())
+    const abort = new AbortController();
+    readTextStart(url, TEXT_PREVIEW_BYTES, abort.signal)
       .then(setText)
-      .catch(() => setError(true));
+      .catch(() => !abort.signal.aborted && setError(true));
+    return () => abort.abort();
   }, [url]);
 
   if (error) return <p className="text-sm text-muted-foreground">{t("previewFailed")}</p>;
@@ -120,9 +159,16 @@ function TextPreview({ url }: { url: string }) {
 
   // React renders {text} as a text node - no HTML escaping needed, no XSS risk.
   return (
-    <pre data-preview-scroll="" className="h-full w-full overflow-auto rounded-md bg-muted p-4 font-mono text-xs leading-relaxed text-foreground">
-      {text}
-    </pre>
+    <div className="flex h-full w-full flex-col gap-2">
+      {text.cut && (
+        <p className="shrink-0 text-sm text-muted-foreground" data-testid="text-preview-cut">
+          {t("textCut", { size: formatFileSize(TEXT_PREVIEW_BYTES) })}
+        </p>
+      )}
+      <pre data-preview-scroll="" className="min-h-0 w-full flex-1 overflow-auto rounded-md bg-muted p-4 font-mono text-xs leading-relaxed text-foreground">
+        {text.text}
+      </pre>
+    </div>
   );
 }
 
@@ -157,6 +203,13 @@ interface AttachmentPreviewerProps {
    * message are in this browser only (blob: URLs).
    */
   urlOf?: (att: Attachment) => string;
+  /**
+   * Where a file's office preview (PDF) is, with `urlOf` (Files): office
+   * files are converted then too.
+   */
+  officeUrlOf?: (att: Attachment) => string;
+  /** More buttons in the header for the file shown (Save to Files). */
+  actions?: (att: Attachment) => React.ReactNode;
 }
 
 export function AttachmentPreviewer({
@@ -167,6 +220,8 @@ export function AttachmentPreviewer({
   onClose,
   officePreview = false,
   urlOf,
+  officeUrlOf,
+  actions,
 }: AttachmentPreviewerProps) {
   const [index, setIndex] = useState(initialIndex);
   const t = useTranslations("reader.attachments");
@@ -181,7 +236,7 @@ export function AttachmentPreviewer({
   const url = buildUrl(att.id);
   // Office files are converted to PDF by the server and shown like PDFs
   // (not files only this browser has).
-  const asOffice = !urlOf && officePreview && officeKind(att.content_type, att.filename) !== null;
+  const asOffice = (!urlOf || !!officeUrlOf) && officePreview && officeKind(att.content_type, att.filename) !== null;
   const asPdf = asOffice || isPdfType(att.content_type);
 
   const goPrev = useCallback(() => setIndex((i) => Math.max(0, i - 1)), [setIndex]);
@@ -248,6 +303,7 @@ export function AttachmentPreviewer({
             )}
           </DialogTitle>
           <div className="flex shrink-0 items-center gap-1">
+            {actions?.(att)}
             {attachments.length > 1 && (
               <>
                 <button
@@ -298,7 +354,7 @@ export function AttachmentPreviewer({
         {attachments.length > 1 && (
           <div className="flex shrink-0 gap-2 overflow-x-auto border-b border-border bg-muted/30 px-4 py-2">
             {attachments.map((thumb, i) => {
-              const thumbUrl = buildUrl(thumb.id);
+              const thumbUrl = thumbnailShown(thumb, i, index) ? buildUrl(thumb.id) : "";
               const isActive = i === index;
               return (
                 <button
@@ -312,11 +368,13 @@ export function AttachmentPreviewer({
                   )}
                   title={thumb.filename ?? t("attachmentNumber", { number: i + 1 })}
                 >
-                  {thumb.content_type.startsWith("image/") ? (
+                  {thumbnailShown(thumb, i, index) ? (
                     // eslint-disable-next-line @next/next/no-img-element -- blob URL thumbnail, not optimizable
                     <img
                       src={thumbUrl}
                       alt={thumb.filename ?? ""}
+                      loading="lazy"
+                      decoding="async"
                       className="size-full object-cover"
                     />
                   ) : (
@@ -335,13 +393,15 @@ export function AttachmentPreviewer({
             asPdf || isMessageType(att.content_type) ? "p-0" : "p-4",
           )}
         >
-          {att.content_type.startsWith("image/") ? (
+          {att.content_type.startsWith("image/") && att.size > IMAGE_PREVIEW_BYTES ? (
+            <DownloadFallback url={url} filename={att.filename} message={t("tooLargeToPreview")} />
+          ) : att.content_type.startsWith("image/") ? (
             <ZoomableImage src={url} alt={att.filename ?? t("attachment")} />
           ) : asOffice ? (
             <Suspense fallback={<p className="text-sm text-muted-foreground">{t("converting")}</p>}>
               <PdfPreview
                 key={`${url}#office`}
-                url={buildUrl(att.id, "/preview.pdf")}
+                url={officeUrlOf ? officeUrlOf(att) : buildUrl(att.id, "/preview.pdf")}
                 loadingText={t("converting")}
                 fallback={<DownloadFallback url={url} filename={att.filename} message={t("officeUnavailable")} />}
                 tooLong={(pages) => <DownloadFallback url={url} filename={att.filename} message={t("pdfTooLong", { pages })} />}

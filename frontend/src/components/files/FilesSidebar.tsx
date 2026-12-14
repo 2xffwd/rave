@@ -1,0 +1,207 @@
+"use client";
+
+import { useState, type DragEvent } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { ChevronDown, ChevronRight, Clock, HardDrive, MessageCircle, Paperclip, Trash2 } from "lucide-react";
+import { apiGet } from "@/lib/api";
+import { useFilesUsage, useSubfolders } from "@/hooks/useFiles";
+import { collectDataTransfer, dragHasFiles } from "@/lib/filesUpload";
+import { useUploadStore } from "@/stores/useUploadStore";
+import { useTranslations } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
+import type { FilesPlace } from "@/lib/filesPlace";
+import { FileTypeIcon, fileSize } from "./parts";
+
+const ITEM = "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-sidebar-foreground/10";
+const ACTIVE = "bg-sidebar-accent font-medium";
+
+/** Files and folders dropped on a place of the sidebar go up into that folder. */
+function useDropInto(folder: number | null) {
+  const enqueue = useUploadStore((s) => s.enqueue);
+  const [over, setOver] = useState(false);
+  return {
+    over,
+    props: {
+      onDragOver: (e: DragEvent) => {
+        if (!dragHasFiles(e)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        e.dataTransfer.dropEffect = "copy";
+        setOver(true);
+      },
+      onDragLeave: () => setOver(false),
+      onDrop: (e: DragEvent) => {
+        if (!dragHasFiles(e)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        setOver(false);
+        void collectDataTransfer(e.dataTransfer).then((u) => enqueue(u, folder));
+      },
+    },
+  };
+}
+
+/** A folder of the tree, its subfolders loaded when it is opened. */
+function TreeNode({
+  id,
+  name,
+  depth,
+  activeId,
+  openPath,
+  onOpen,
+}: {
+  id: number;
+  name: string;
+  depth: number;
+  activeId: number | null;
+  openPath: number[];
+  onOpen: (id: number) => void;
+}) {
+  const t = useTranslations("files");
+  const [expanded, setExpanded] = useState(openPath.includes(id));
+  const { folders } = useSubfolders(id, expanded);
+  const drop = useDropInto(id);
+  return (
+    <li>
+      <div
+        className={cn(ITEM, "gap-1 py-1", activeId === id && ACTIVE, drop.over && "ring-2 ring-primary")}
+        style={{ paddingLeft: `${0.25 + depth * 0.9}rem` }}
+        {...drop.props}
+      >
+        <button
+          type="button"
+          onClick={() => setExpanded((x) => !x)}
+          className="rounded p-0.5 text-muted-foreground hover:bg-accent"
+          aria-label={expanded ? t("collapseFolder", { name }) : t("expandFolder", { name })}
+          aria-expanded={expanded}
+        >
+          {expanded ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
+        </button>
+        <button type="button" onClick={() => onOpen(id)} className="flex min-w-0 flex-1 items-center gap-2 text-left" aria-current={activeId === id ? "page" : undefined}>
+          <FileTypeIcon type="folder" />
+          <span className="min-w-0 truncate">{name}</span>
+        </button>
+      </div>
+      {expanded && folders.length > 0 && (
+        <ul>
+          {folders.map((f) => (
+            <TreeNode key={f.id} id={f.id} name={f.name} depth={depth + 1} activeId={activeId} openPath={openPath} onOpen={onOpen} />
+          ))}
+        </ul>
+      )}
+    </li>
+  );
+}
+
+/** What the Files view's places are: My files (a tree), Recent, Trash, then mail attachments (and chat files when there are). */
+export function FilesSidebar({
+  place,
+  openPath,
+  onPlace,
+}: {
+  place: FilesPlace;
+  /** The folders down to the one open, so the tree shows it. */
+  openPath: number[];
+  onPlace: (place: FilesPlace) => void;
+}) {
+  const t = useTranslations("files");
+  const { folders } = useSubfolders(null);
+  const usage = useFilesUsage();
+  const drop = useDropInto(null);
+  // Chat files: listed once the server has them (`available`).
+  const chat = useQuery({
+    queryKey: ["files", "chat-files"],
+    queryFn: () => apiGet<{ items: unknown[]; available: boolean }>("/files/sources/chat-files"),
+    staleTime: 60 * 60_000,
+  });
+  const activeFolder = place.kind === "folder" ? place.id : null;
+  const quota = usage.data?.quota_bytes ?? null;
+  const used = usage.data?.used_bytes ?? 0;
+
+  return (
+    <nav aria-label={t("places")} className="flex min-h-0 flex-1 flex-col" data-testid="files-sidebar">
+      <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
+        <ul className="space-y-0.5">
+          <li>
+            <button
+              type="button"
+              onClick={() => onPlace({ kind: "folder", id: null })}
+              className={cn(ITEM, place.kind === "folder" && place.id === null && ACTIVE, drop.over && "ring-2 ring-primary")}
+              aria-current={place.kind === "folder" && place.id === null ? "page" : undefined}
+              {...drop.props}
+            >
+              <HardDrive className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+              {t("myFiles")}
+            </button>
+            {folders.length > 0 && (
+              <ul aria-label={t("myFiles")}>
+                {folders.map((f) => (
+                  <TreeNode
+                    key={f.id}
+                    id={f.id}
+                    name={f.name}
+                    depth={1}
+                    activeId={activeFolder}
+                    openPath={openPath}
+                    onOpen={(id) => onPlace({ kind: "folder", id })}
+                  />
+                ))}
+              </ul>
+            )}
+          </li>
+          <li>
+            <button type="button" onClick={() => onPlace({ kind: "recent" })} className={cn(ITEM, place.kind === "recent" && ACTIVE)} aria-current={place.kind === "recent" ? "page" : undefined}>
+              <Clock className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+              {t("recent")}
+            </button>
+          </li>
+          <li>
+            <button type="button" onClick={() => onPlace({ kind: "trash" })} className={cn(ITEM, place.kind === "trash" && ACTIVE)} aria-current={place.kind === "trash" ? "page" : undefined}>
+              <Trash2 className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+              {t("trash")}
+            </button>
+          </li>
+        </ul>
+        <div aria-hidden className="my-2 h-px bg-border" />
+        <p className="px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{t("fromElsewhere")}</p>
+        <ul className="space-y-0.5">
+          <li>
+            <button type="button" onClick={() => onPlace({ kind: "mail" })} className={cn(ITEM, place.kind === "mail" && ACTIVE)} aria-current={place.kind === "mail" ? "page" : undefined}>
+              <Paperclip className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+              {t("mailAttachments")}
+            </button>
+          </li>
+          {chat.data?.available && (
+            <li>
+              <span className={cn(ITEM, "cursor-default text-muted-foreground hover:bg-transparent")}>
+                <MessageCircle className="size-4 shrink-0" aria-hidden />
+                {t("chatFiles")}
+              </span>
+            </li>
+          )}
+        </ul>
+      </div>
+      {usage.data && (
+        <div className="border-t border-border px-4 py-3" data-testid="files-usage">
+          {quota ? (
+            <>
+              <div
+                role="meter"
+                aria-label={t("usageLabel")}
+                aria-valuemin={0}
+                aria-valuemax={quota}
+                aria-valuenow={Math.min(used, quota)}
+                className="h-1.5 overflow-hidden rounded-full bg-muted"
+              >
+                <div className={cn("h-full rounded-full", used / quota > 0.9 ? "bg-destructive" : "bg-primary")} style={{ width: `${Math.min(100, (used / quota) * 100)}%` }} />
+              </div>
+              <p className="mt-1.5 text-xs text-muted-foreground">{t("usageOf", { used: fileSize(used), quota: fileSize(quota) })}</p>
+            </>
+          ) : (
+            <p className="text-xs text-muted-foreground">{t("usageUsed", { used: fileSize(used) })}</p>
+          )}
+        </div>
+      )}
+    </nav>
+  );
+}

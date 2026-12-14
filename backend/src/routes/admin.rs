@@ -451,6 +451,12 @@ pub struct AdminUser {
     /// Two-step verification (TOTP, a second-factor or a passwordless
     /// passkey) enrolled; `None` when it could not be read.
     two_step: Option<bool>,
+    /// Bytes of their Files (every version and the trash; part of
+    /// `data_bytes`); `None` when Files are off or it could not be read.
+    files_bytes: Option<u64>,
+    /// The Files quota an administrator set for them (MB); `None`: the
+    /// server's (`filesQuotaMb` of the list).
+    files_quota_mb: Option<u64>,
 }
 
 fn helper_timeout(config: &AppConfig) -> Duration {
@@ -480,22 +486,23 @@ pub(crate) async fn directory(config: &AppConfig, input: serde_json::Value) -> R
 /// enrolled (`db::mfa::has_two_step`), read
 /// from their database opened read-only (no pool, no migration, nothing
 /// created). `None` where it cannot be read.
-fn user_stats(data_dir: &str, user_hash: &str) -> (Option<u64>, Option<bool>) {
+fn user_stats(data_dir: &str, user_hash: &str) -> (Option<u64>, Option<bool>, Option<u64>) {
     let dir = std::path::Path::new(data_dir).join(user_hash);
     if !dir.is_dir() {
-        return (None, None);
+        return (None, None, None);
     }
     let size = dir_size(&dir);
-    let two_step = rusqlite::Connection::open_with_flags(
+    let conn = rusqlite::Connection::open_with_flags(
         dir.join("db.sqlite"),
         rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )
-    .ok()
-    .and_then(|c| {
+    .ok();
+    if let Some(c) = &conn {
         let _ = c.busy_timeout(Duration::from_millis(500));
-        db::mfa::has_two_step(&c).ok()
-    });
-    (Some(size), two_step)
+    }
+    let two_step = conn.as_ref().and_then(|c| db::mfa::has_two_step(c).ok());
+    let files = conn.as_ref().and_then(|c| crate::files::db::usage(c).ok()).map(|u| u.used);
+    (Some(size), two_step, files)
 }
 
 fn dir_size(dir: &std::path::Path) -> u64 {
@@ -536,6 +543,7 @@ pub async fn list_users(services: AppServices) -> Response {
     }
     let rows = by_login;
 
+    let quotas = server::with_server_db(&services.server_db, server::files_quotas).await.unwrap_or_default();
     let gate = services.db_pool_manager.gate().clone();
     let data_dir = config.data_dir.clone();
     let users = tokio::task::spawn_blocking(move || {
@@ -547,7 +555,7 @@ pub async fn list_users(services: AppServices) -> Response {
                 let row = rows.get(&login);
                 let hash = row.map(|r| r.user_hash.clone()).unwrap_or_else(|| config.user_hash(&login));
                 // A directory being deleted is not opened.
-                let (data_bytes, two_step) = if gate.is_deleted(&hash) { (None, None) } else { user_stats(&data_dir, &hash) };
+                let (data_bytes, two_step, files_bytes) = if gate.is_deleted(&hash) { (None, None, None) } else { user_stats(&data_dir, &hash) };
                 AdminUser {
                     is_admin: config.is_admin(&login),
                     disabled: u.disabled || row.is_some_and(|r| r.disabled_at.is_some()),
@@ -560,6 +568,8 @@ pub async fn list_users(services: AppServices) -> Response {
                     purge_at: row.and_then(|r| r.deletion_pending_at).map(|at| deletion::purge_at(&config, at)),
                     data_bytes,
                     two_step,
+                    files_bytes: files_bytes.filter(|_| config.files_enabled),
+                    files_quota_mb: quotas.get(&login).copied(),
                     login,
                 }
             })
@@ -572,6 +582,9 @@ pub async fn list_users(services: AppServices) -> Response {
         // Export and deletion need the doveadm API.
         "mailAccess": Doveadm::from_config(&services.config).is_some(),
         "deleteGraceDays": services.config.user_delete_grace_days,
+        // Files (FILES_ENABLED) and the quota of users without their own (MB, 0: none).
+        "filesEnabled": services.config.files_enabled,
+        "filesQuotaMb": services.config.files_quota_mb,
     });
     (StatusCode::OK, Json(body)).into_response()
 }
@@ -868,6 +881,40 @@ pub async fn enable_user(
     log_action(&services, &session.email, "enable_user", &login).await;
     tracing::info!(admin = %session.email, user = %login, "Administrator enabled a user");
     (StatusCode::OK, Json(serde_json::json!({ "status": "enabled" }))).into_response()
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FilesQuotaBody {
+    /// MB (0: no limit); `null` or absent: the server's `FILES_QUOTA_MB`.
+    #[serde(default)]
+    quota_mb: Option<u64>,
+}
+
+/// `PUT /api/admin/users/{login}/files-quota`: the user's own Files quota,
+/// or back to the server's. Files already stored stay; new ones are refused
+/// while the user is over it.
+pub async fn set_files_quota(
+    Extension(session): Extension<SessionState>,
+    services: AppServices,
+    Path(login): Path<String>,
+    Json(body): Json<FilesQuotaBody>,
+) -> Response {
+    let login = match clean_login(&login) {
+        Ok(l) => l,
+        Err(r) => return *r,
+    };
+    let (l, hash, mb) = (login.clone(), services.config.user_hash(&login), body.quota_mb);
+    if let Err(e) = server::with_server_db(&services.server_db, move |c| server::set_files_quota(c, &l, &hash, mb)).await {
+        tracing::error!(error = %e, "Could not record the Files quota");
+        return json_error(StatusCode::INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "An internal error occurred");
+    }
+    let detail = match mb {
+        Some(mb) => format!("{mb} MB"),
+        None => "server default".to_string(),
+    };
+    log_action_detail(&services, &session.email, "set_files_quota", &login, Some(detail)).await;
+    (StatusCode::OK, Json(serde_json::json!({ "quotaMb": mb }))).into_response()
 }
 
 /// The doveadm API, or why export and deletion are not offered.

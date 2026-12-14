@@ -1,0 +1,237 @@
+import { vi } from "vitest";
+import type { FileEntry, MailAttachmentGroup, MailAttachmentItem } from "@/types/files";
+
+/*
+ * A small Files server for tests (backend routes/files.rs): folders and
+ * files in memory behind fetch, enough for the Files view, Save to Files
+ * and Attach from Files.
+ */
+
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+let nextId = 100;
+
+export function entry(p: Partial<FileEntry> & { id: number; name: string }): FileEntry {
+  const folder = p.kind === "folder";
+  return {
+    parent_id: null,
+    kind: "file",
+    file_type: folder ? "folder" : "other",
+    size: folder ? 0 : 1234,
+    mime: folder ? "" : "application/octet-stream",
+    created_at: 1765000000,
+    modified_at: 1765000000,
+    trashed_at: null,
+    etag: `e${p.id}`,
+    version_id: folder ? null : p.id * 10,
+    source: "upload",
+    source_message: null,
+    tags: [],
+    ...p,
+  };
+}
+
+export const TAGS = [
+  { id: "t1", name: "Receipts", color: "#e11d48", keyword: "receipts" },
+  { id: "t2", name: "Work", color: "#2563eb", keyword: "work" },
+];
+
+export function mailItem(p: Partial<MailAttachmentItem> & { attachment_id: string; filename: string }): MailAttachmentItem {
+  return {
+    folder_id: "f-inbox",
+    uid: 7,
+    content_type: "application/pdf",
+    size: 2048,
+    file_type: "pdf",
+    date: 1765000000,
+    subject: "Invoice",
+    from_name: "Alice",
+    from_address: "alice@example.com",
+    account: null,
+    tags: [],
+    ...p,
+  };
+}
+
+/** `offset` and `limit` of a list (the server's default 200). */
+function page<T>(url: URL, all: T[]): T[] {
+  const offset = Number(url.searchParams.get("offset") ?? 0);
+  const limit = Number(url.searchParams.get("limit") ?? 200);
+  return all.slice(offset, offset + limit);
+}
+
+export interface FilesServerOptions {
+  items?: FileEntry[];
+  groups?: MailAttachmentGroup[];
+  capabilities?: string[];
+  /** OFFICE_EDITOR_URL: the editors are on (capability `office_editor`). */
+  editorUrl?: string;
+}
+
+export function stubFilesServer({ items = [], groups = [], capabilities = ["files"], editorUrl }: FilesServerOptions = {}) {
+  const state = { items: items.map((i) => ({ ...i, tags: [...i.tags] })), groups };
+  const live = () => state.items.filter((i) => i.trashed_at === null);
+  const pathOf = (id: number | null) => {
+    const out: { id: number; name: string }[] = [];
+    let at = id;
+    while (at !== null) {
+      const f = state.items.find((i) => i.id === at);
+      if (!f) break;
+      out.unshift({ id: f.id, name: f.name });
+      at = f.parent_id;
+    }
+    return out;
+  };
+  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input), "http://localhost");
+    const path = url.pathname.replace(/^.*\/api/, "");
+    const method = init?.method ?? "GET";
+    const body = init?.body && typeof init.body === "string" ? JSON.parse(init.body) : {};
+    if (path === "/health") {
+      return json(200, { status: "ok", capabilities: editorUrl ? [...capabilities, "office_editor"] : capabilities, ...(editorUrl ? { office_editor_url: editorUrl } : {}) });
+    }
+    if (path === "/files" && method === "POST") {
+      // An upload (one file): renamed when the name is taken.
+      const file = (init?.body as FormData).get("file") as File;
+      const parent = url.searchParams.has("parent") ? Number(url.searchParams.get("parent")) : null;
+      let name = file.name;
+      for (let n = 2; live().some((i) => i.parent_id === parent && i.name === name); n++) name = file.name.replace(/(\.[^.]+)?$/, ` (${n})$1`);
+      const f = entry({ id: nextId++, name, parent_id: parent, mime: file.type, size: file.size, source: url.searchParams.get("client") === "editor" ? "editor" : "upload" });
+      state.items.push(f);
+      return json(201, { files: [f], folders: [] });
+    }
+    if (path === "/tags") return json(200, { tags: TAGS });
+    if (path === "/files" && method === "GET") {
+      const parent = url.searchParams.has("parent") ? Number(url.searchParams.get("parent")) : null;
+      const sort = url.searchParams.get("sort") ?? "name";
+      const desc = url.searchParams.get("order") === "desc";
+      const kids = live()
+        .filter((i) => i.parent_id === parent)
+        .sort((a, b) => {
+          if (a.kind !== b.kind) return a.kind === "folder" ? -1 : 1;
+          const c = sort === "size" ? a.size - b.size : sort === "modified" ? a.modified_at - b.modified_at : a.name.localeCompare(b.name);
+          return desc ? -c : c;
+        });
+      return json(200, { folder: parent === null ? null : state.items.find((i) => i.id === parent), path: pathOf(parent), items: page(url, kids), total: kids.length });
+    }
+    if (path === "/files/folders" && method === "POST") {
+      const f = entry({ id: nextId++, name: body.name, kind: "folder", parent_id: body.parent_id ?? null });
+      state.items.push(f);
+      return json(201, f);
+    }
+    if (path === "/files/trash") {
+      const t = state.items.filter((i) => i.trashed_at !== null);
+      return json(200, { items: t, total: t.length });
+    }
+    if (path === "/files/trash/empty") {
+      const ids: number[] | undefined = body.ids;
+      state.items = state.items.filter((i) => i.trashed_at === null || (ids && !ids.includes(i.id)));
+      return json(200, { removed: 1 });
+    }
+    if (path === "/files/search") {
+      const q = (url.searchParams.get("q") ?? "").toLowerCase();
+      const words = q.split(/\s+/).filter((w) => w && !w.includes(":"));
+      const hits = live().filter((i) => words.every((w) => i.name.toLowerCase().includes(w)));
+      return json(200, { items: page(url, hits).map((h) => ({ ...h, path: pathOf(h.parent_id).map((c) => c.name).join("/") })), total: hits.length });
+    }
+    if (path === "/files/usage") {
+      return json(200, { used_bytes: 1024 * 1024, quota_bytes: 5 * 1024 * 1024 * 1024, max_upload_bytes: 1 << 30, trash_bytes: 0, files: 2, folders: 1, versions: 3 });
+    }
+    if (path === "/files/sources/chat-files") return json(200, { items: [], available: false });
+    if (path === "/files/sources/mail-attachments") {
+      const grouped = url.searchParams.get("group") === "message";
+      return json(200, { items: grouped ? [] : state.groups.flatMap((g) => g.attachments), groups: grouped ? state.groups : [], next_offset: null });
+    }
+    let m = /^\/files\/(\d+)$/.exec(path);
+    if (m) {
+      const f = state.items.find((i) => i.id === Number(m![1]));
+      if (!f) return json(404, { error: { code: "FILES_NOT_FOUND", message: "No such file", status: 404 } });
+      if (method === "PATCH") {
+        if (body.name !== undefined) f.name = body.name;
+        if ("parent_id" in body) f.parent_id = body.parent_id;
+        return json(200, f);
+      }
+      if (method === "DELETE") {
+        f.trashed_at = 1765000100;
+        return json(200, f);
+      }
+      return json(200, { file: f, path: pathOf(f.parent_id) });
+    }
+    m = /^\/files\/(\d+)\/restore$/.exec(path);
+    if (m) {
+      const f = state.items.find((i) => i.id === Number(m![1]))!;
+      f.trashed_at = null;
+      return json(200, f);
+    }
+    m = /^\/files\/(\d+)\/versions$/.exec(path);
+    if (m) {
+      const id = Number(m[1]);
+      return json(200, {
+        versions: [
+          { id: id * 10, size: 1234, created_at: 1765000000, created_by: "web", note: null, pinned: false, conflict: false, current: true, base_version_id: null },
+          { id: id * 10 - 1, size: 1200, created_at: 1764990000, created_by: "android", note: null, pinned: true, conflict: true, current: false, base_version_id: null },
+        ],
+      });
+    }
+    m = /^\/files\/(\d+)\/tags\/(\w+)$/.exec(path);
+    if (m) {
+      const f = state.items.find((i) => i.id === Number(m![1]))!;
+      const tag = TAGS.find((t) => t.id === m![2])!;
+      f.tags = method === "PUT" ? [...f.tags, tag] : f.tags.filter((t) => t.id !== tag.id);
+      return json(200, f);
+    }
+    m = /^\/files\/(\d+)\/content$/.exec(path);
+    if (m) {
+      const f = state.items.find((i) => i.id === Number(m![1]))!;
+      if (method === "PUT") {
+        // A new version with If-Match; a stale one is kept as a conflict version (412).
+        const expected = new Headers(init?.headers).get("If-Match")?.replace(/"/g, "");
+        if (!expected) return json(428, { error: { code: "FILES_IF_MATCH_REQUIRED", message: "If-Match", status: 428 } });
+        if (expected !== "*" && expected !== f.etag) {
+          return json(412, { error: { code: "FILES_CONFLICT", message: "conflict", status: 412, detail: f.etag }, etag: f.etag, file: f, conflict_version_id: 999 });
+        }
+        f.version_id = (f.version_id ?? 0) + 1;
+        f.etag = `e${f.id}v${f.version_id}`;
+        return json(200, f);
+      }
+      return new Response(`bytes of ${f.name}`, {
+        status: 200,
+        headers: { "content-type": f.mime, "content-disposition": `attachment; filename="${f.name}"`, etag: `"${f.etag}"` },
+      });
+    }
+    m = /^\/drafts\/([^/]+)\/attachments$/.exec(path);
+    if (m && method === "POST") {
+      const file = (init?.body as FormData).get("file") as File;
+      return json(200, { attachments: [{ id: `att-${nextId++}`, filename: file.name, content_type: file.type, size: file.size }] });
+    }
+    m = /^\/messages\/([^/]+)\/(\d+)\/attachments\/([^/]+)$/.exec(path);
+    if (m && method === "GET") return new Response(`attachment ${m[3]}`, { status: 200, headers: { "content-type": "application/octet-stream" } });
+    m = /^\/messages\/([^/]+)\/(\d+)\/attachments\/([^/]+)\/save-to-files$/.exec(path);
+    if (m) {
+      let parent: number | null = body.parent_id ?? null;
+      if (parent === null) {
+        let saved = live().find((i) => i.parent_id === null && i.name === "Saved from mail");
+        if (!saved) {
+          saved = entry({ id: nextId++, name: "Saved from mail", kind: "folder" });
+          state.items.push(saved);
+        }
+        parent = saved.id;
+      }
+      const f = entry({ id: nextId++, name: body.name ?? "saved.pdf", parent_id: parent, source: "attachment" });
+      state.items.push(f);
+      return json(201, f);
+    }
+    return json(404, { error: { code: "NOT_FOUND", message: `${method} ${path}`, status: 404 } });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return { fetchMock, state };
+}
+
+/** The requests made to `path` (after /api), with their method and JSON body. */
+export function requests(fetchMock: ReturnType<typeof vi.fn>, method: string, path: string | RegExp) {
+  return fetchMock.mock.calls
+    .map(([input, init]) => ({ url: String(input).replace(/^.*\/api/, ""), method: (init as RequestInit | undefined)?.method ?? "GET", body: (init as RequestInit | undefined)?.body }))
+    .filter((c) => c.method === method && (typeof path === "string" ? c.url.split("?")[0] === path : path.test(c.url)))
+    .map((c) => ({ url: c.url, body: typeof c.body === "string" ? JSON.parse(c.body) : c.body }));
+}

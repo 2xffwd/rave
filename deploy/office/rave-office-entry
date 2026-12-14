@@ -1,0 +1,28 @@
+#!/bin/sh
+# rave-office: start nginx with RAVE_ORIGIN in its config, or run the
+# converter (`rave-office-entry convert`). See README.md.
+set -eu
+
+if [ "${1:-}" = "convert" ]; then
+	shift
+	exec /usr/local/bin/rave-office-convert "$@"
+fi
+
+# Rave's origin goes into a header: only scheme://host[:port] values, one or
+# more separated by spaces, nothing that could end the header or the directive.
+origin=${RAVE_ORIGIN:-}
+if [ -z "$origin" ]; then
+	echo "rave-office: set RAVE_ORIGIN to Rave's origin, e.g. https://mail.example.com" >&2
+	exit 1
+fi
+for o in $origin; do
+	if ! printf '%s\n' "$o" | grep -Eqx 'https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?|https?://\[[0-9A-Fa-f:.]+\](:[0-9]{1,5})?'; then
+		echo "rave-office: RAVE_ORIGIN must be scheme://host[:port] (no path), not '$o'" >&2
+		exit 1
+	fi
+done
+
+mkdir -p /tmp/nginx/conf.d
+# shellcheck disable=SC2016 # the variable name for envsubst, not an expansion
+RAVE_ORIGIN=$origin envsubst '${RAVE_ORIGIN}' < /etc/nginx/rave-office/default.conf.template > /tmp/nginx/conf.d/default.conf
+exec nginx -e /dev/stderr -c /etc/nginx/rave-office/nginx.conf -g 'daemon off;'

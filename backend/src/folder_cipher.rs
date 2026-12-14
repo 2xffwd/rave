@@ -56,6 +56,7 @@ impl From<&str> for FolderId {
 /// Encrypts and decrypts IMAP folder names using AES-256-GCM with a
 /// session-derived key. IDs are opaque, tamper-proof, and expire with
 /// the session.
+#[derive(Clone)]
 pub struct FolderCipher {
     cipher: Aes256Gcm,
 }

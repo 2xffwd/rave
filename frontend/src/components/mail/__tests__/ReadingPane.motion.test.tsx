@@ -92,6 +92,7 @@ vi.mock("@/hooks/useMessages", () => ({
 
 vi.mock("@/hooks/usePgp", () => ({
   usePgpKeys: () => ({ data: null }),
+  useServerHealth: () => ({ data: undefined }),
   useServerCapability: () => false,
 }));
 

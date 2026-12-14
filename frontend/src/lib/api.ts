@@ -300,6 +300,49 @@ export async function apiFile(path: string): Promise<File> {
   return new File([blob], name, { type: blob.type || res.headers.get("Content-Type") || "" });
 }
 
+/** A GET resource's bytes and its `ETag` (Files: the version an editor opens). */
+export async function apiBytes(path: string): Promise<{ bytes: ArrayBuffer; etag: string | null }> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    headers: {
+      "X-Requested-With": "XMLHttpRequest",
+      ...getActiveAccountHeader(),
+    },
+    credentials: "same-origin",
+  });
+  if (!res.ok) {
+    throw await parseErrorResponse(res);
+  }
+  return { bytes: await res.arrayBuffer(), etag: res.headers.get("ETag") };
+}
+
+/**
+ * `PUT` raw bytes (Files: a new version) with extra headers (`If-Match`).
+ * The statuses in `answered` come back with their JSON body instead of
+ * being thrown (a 412 says which version is current); others throw.
+ */
+export async function apiPutBytes<T>(
+  path: string,
+  body: Blob,
+  extraHeaders: Record<string, string> = {},
+  answered: number[] = [],
+): Promise<{ status: number; data: T }> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/octet-stream",
+      "X-Requested-With": "XMLHttpRequest",
+      ...getActiveAccountHeader(),
+      ...extraHeaders,
+    },
+    credentials: "same-origin",
+    body,
+  });
+  if (!res.ok && !answered.includes(res.status)) {
+    throw await parseErrorResponse(res);
+  }
+  return { status: res.status, data: await res.json() };
+}
+
 export async function apiDelete<T>(
   path: string,
   body?: Record<string, unknown>,

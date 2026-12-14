@@ -56,6 +56,11 @@ import { usePgpKeys, useServerCapability } from "@/hooks/usePgp";
 import { officeKind } from "@/lib/officeTypes";
 import { useTranslations } from "@/lib/i18n";
 import { LocalFiles } from "./ReadingPane/LocalFiles";
+import { FolderInput } from "lucide-react";
+import { useFilesEnabled } from "@/hooks/useFiles";
+import { SaveToFilesDialog, type AttachmentRef } from "@/components/files/SaveToFilesDialog";
+import { EditButton } from "@/components/files/EditButton";
+import { useEditFile } from "@/hooks/useEditor";
 import { decryptMessage, verifySignature } from "@/lib/pgp/client";
 import {
   AddressChip,
@@ -358,6 +363,10 @@ export function ReadingPane() {
   const { data: remoteImageSettings } = useRemoteImageSettings();
   const imageProxyOn = useServerCapability("image_proxy", false);
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
+  // Files (FILES_ENABLED): an attachment saved to My files.
+  const filesOn = useFilesEnabled();
+  const { editorOf, edit } = useEditFile();
+  const [savingToFiles, setSavingToFiles] = useState<AttachmentRef | null>(null);
   const queryClient = useQueryClient();
   const selectMessage = useUiStore((s) => s.selectMessage);
 
@@ -691,21 +700,41 @@ export function ReadingPane() {
             // text/calendar body part and as invite.ics).
             if (!att.filename && data.attachments.some((o) => o !== att && o.filename && o.size === att.size)) return null;
             const Icon = attachmentIcon(att.content_type ?? "", att.filename);
-            return (
+            const name = att.filename ?? t("attachments.attachment");
+            const chip = (
               <button
                 key={att.id}
                 type="button"
                 onClick={() => setPreviewIndex(i)}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-border bg-muted/50 px-2.5 py-1 text-xs text-foreground transition-colors hover:bg-accent active:bg-accent/70"
+                className={cn(
+                  "inline-flex shrink-0 items-center gap-1.5 rounded-md border border-border bg-muted/50 px-2.5 py-1 text-xs text-foreground transition-colors hover:bg-accent active:bg-accent/70",
+                  filesOn && "rounded-r-none",
+                )}
               >
                 <Icon className="size-3.5 shrink-0 text-muted-foreground" />
                 <span className="max-w-[200px] truncate">
-                  {att.filename ?? t("attachments.attachment")}
+                  {name}
                 </span>
                 <span className="text-muted-foreground">
                   ({formatFileSize(att.size)})
                 </span>
               </button>
+            );
+            if (!filesOn) return chip;
+            return (
+              <span key={att.id} className="inline-flex shrink-0">
+                {chip}
+                <button
+                  type="button"
+                  onClick={() => setSavingToFiles({ folder: data.folder_id, uid: data.uid, attachmentId: att.id, filename: name })}
+                  className="inline-flex items-center rounded-r-md border border-l-0 border-border bg-muted/50 px-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                  aria-label={t("attachments.saveToFilesName", { name })}
+                  title={t("attachments.saveToFiles")}
+                  data-testid="save-to-files"
+                >
+                  <FolderInput className="size-3.5" />
+                </button>
+              </span>
             );
           })}
         </div>
@@ -720,8 +749,35 @@ export function ReadingPane() {
           initialIndex={previewIndex}
           onClose={() => setPreviewIndex(null)}
           officePreview={officePreview}
+          actions={
+            filesOn
+              ? (att) => (
+                  <>
+                  {att.filename && editorOf(att.filename) && (
+                    <EditButton
+                      name={att.filename}
+                      onEdit={() => {
+                        setPreviewIndex(null);
+                        void edit({ kind: "attachment", folderId: data.folder_id, uid: data.uid, attachmentId: att.id, filename: att.filename ?? "", contentType: att.content_type ?? "" });
+                      }}
+                    />
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setSavingToFiles({ folder: data.folder_id, uid: data.uid, attachmentId: att.id, filename: att.filename ?? t("attachments.attachment") })}
+                    className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+                    title={t("attachments.saveToFiles")}
+                    aria-label={t("attachments.saveToFiles")}
+                  >
+                    <FolderInput className="size-4" />
+                  </button>
+                  </>
+                )
+              : undefined
+          }
         />
       )}
+      {savingToFiles && <SaveToFilesDialog attachment={savingToFiles} onClose={() => setSavingToFiles(null)} />}
 
       {/* Thread view — only shown when there are multiple messages in the thread
           (and conversation view is on: else each message is shown on its own) */}

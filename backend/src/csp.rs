@@ -76,6 +76,15 @@ impl AppCsp {
         Some(Self::new(&hashes, !config.image_proxy_enabled))
     }
 
+    /// The editors' origin (`OFFICE_EDITOR_URL`) may be framed: Files opens
+    /// its bridge page in an iframe.
+    pub fn with_frame_src(mut self, origin: Option<&str>) -> Self {
+        if let Some(o) = origin {
+            self.after_connect = self.after_connect.replace("frame-src 'self' blob: data:", &format!("frame-src 'self' blob: data: {o}"));
+        }
+        self
+    }
+
     /// Allow framing (DEMO_MODE): `frame-ancestors 'self' <origins>` instead of `'none'`.
     pub fn with_frame_ancestors(mut self, directive: Option<&str>) -> Self {
         if let Some(d) = directive {
@@ -146,6 +155,14 @@ mod tests {
         let v = AppCsp::new(&[], true).header_value(None);
         assert!(v.to_str().unwrap().contains("img-src 'self' data: blob: https: http:;"));
         assert!(v.to_str().unwrap().contains("; connect-src 'self' blob:;"));
+    }
+
+    #[test]
+    fn the_editors_origin_may_be_framed() {
+        let v = AppCsp::new(&[], false).with_frame_src(Some("https://office.example.com")).header_value(None);
+        assert!(v.to_str().unwrap().contains("frame-src 'self' blob: data: https://office.example.com;"));
+        let v = AppCsp::new(&[], false).with_frame_src(None).header_value(None);
+        assert!(v.to_str().unwrap().contains("frame-src 'self' blob: data:;"));
     }
 
     #[test]

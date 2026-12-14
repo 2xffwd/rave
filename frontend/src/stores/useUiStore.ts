@@ -148,7 +148,7 @@ export interface UiState {
   theme: ThemeMode;
   searchQuery: string;
   searchActive: boolean;
-  viewMode: "mail" | "contacts" | "settings" | "calendar" | "tasks" | "chat";
+  viewMode: "mail" | "contacts" | "settings" | "calendar" | "tasks" | "chat" | "files";
   /** Tasks view: the open list (null: the default one) and task (mirrored in the URL). */
   taskListId: number | null;
   taskId: string | null;
@@ -158,6 +158,11 @@ export interface UiState {
   chatFocusEventId: string | null;
   /** Contacts view: the open contact (mirrored in the URL, so Back returns to the list). */
   contactId: string | null;
+  /**
+   * Files view: the place open (lib/filesPlace: a folder's id, "recent",
+   * "trash", "mail", "search:<query>"); null: the top of My files.
+   */
+  filesPlace: string | null;
   /** Contacts shared to Rave (a vCard from the share sheet), waiting for Contacts to offer them. */
   sharedContacts: SharedContacts | null;
   /** A board invite (its room) to show under Tasks (from the chat list's hint), until Tasks has shown it. */
@@ -238,7 +243,7 @@ export interface UiState {
   setSearchActive: (active: boolean) => void;
   setMobileSearchOpen: (open: boolean) => void;
   clearSearch: () => void;
-  setViewMode: (mode: "mail" | "contacts" | "settings" | "calendar" | "tasks" | "chat") => void;
+  setViewMode: (mode: "mail" | "contacts" | "settings" | "calendar" | "tasks" | "chat" | "files") => void;
   setSettingsTab: (tab: string) => void;
   /** Open a list (and a task in it) in the Tasks view. */
   setTaskSelection: (listId: number | null, taskId: string | null) => void;
@@ -249,6 +254,8 @@ export interface UiState {
   /** Open a contact (null: the list); `show` also goes to the Contacts view. */
   setContact: (id: string | null, show?: boolean) => void;
   setSharedContacts: (shared: SharedContacts | null) => void;
+  /** Open a place of Files; `show` also goes to the Files view. */
+  setFilesPlace: (place: string | null, show?: boolean) => void;
   setChatSearchQuery: (query: string) => void;
   setMakeTaskFor: (target: MakeTaskTarget | null) => void;
   toggleBulkSelect: (uid: MessageSelectionKey) => void;
@@ -441,6 +448,8 @@ export const useUiStore: UseBoundStore<StoreApi<UiState>> = create<UiState>((set
   setContact: (id, show = false) => set(show ? { contactId: id, viewMode: "contacts" } : { contactId: id }),
   sharedContacts: null,
   setSharedContacts: (shared) => set({ sharedContacts: shared }),
+  filesPlace: null,
+  setFilesPlace: (place, show = false) => set(show ? { filesPlace: place, viewMode: "files" } : { filesPlace: place }),
   chatSearchQuery: "",
   setChatSearchQuery: (query) => set({ chatSearchQuery: query }),
   setMakeTaskFor: (target) => set({ makeTaskFor: target }),

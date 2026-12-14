@@ -1,0 +1,74 @@
+# ${RAVE_ORIGIN} is Rave's origin (scheme://host[:port]); rave-office-entry
+# checks it before this file is made. Only that origin may frame the bridge
+# page, and the editors only inside it.
+map $uri $rave_office_cache {
+    # The bridge page keeps its name between releases: always revalidated.
+    ~^/bridge\.html$       "no-cache";
+    ~^/link-guard\.mjs$    "no-cache";
+    ~^/health$             "no-store";
+    # Entry pages: revalidated.
+    ~/(index\.html)?$      "no-cache";
+    # Everything else sits under /<app>/<version>/ (see the Dockerfile), one
+    # pinned and verified release per directory: kept for a year.
+    default                "public, max-age=31536000, immutable";
+}
+
+# The bridge page may be framed by Rave only; the apps by the bridge page
+# (this origin) inside Rave: frame-ancestors checks every ancestor.
+map $uri $rave_office_frame_ancestors {
+    ~^/bridge\.html$       "frame-ancestors ${RAVE_ORIGIN}";
+    default                "frame-ancestors 'self' ${RAVE_ORIGIN}";
+}
+
+server {
+    listen 8080;
+    listen [::]:8080;
+    root /usr/share/nginx/html;
+
+    # The .wasm and .js files are stored gzipped only (gzip -9 at build
+    # time; the WordCraft wasm is 127 MB, 44 MB gzipped). A browser that
+    # does not take gzip gets them unpacked on the fly.
+    gzip_static always;
+    gunzip on;
+    gzip on;
+    gzip_types text/css application/json image/svg+xml;
+
+    types {
+        text/html html;
+        text/css css;
+        application/javascript js mjs;
+        application/json json;
+        application/wasm wasm;
+        image/svg+xml svg;
+        image/png png;
+        image/x-icon ico;
+        font/woff2 woff2;
+        text/plain txt;
+    }
+    default_type application/octet-stream;
+
+    # Successful answers only: a 404 is not kept.
+    add_header Cache-Control $rave_office_cache;
+    add_header Content-Security-Policy $rave_office_frame_ancestors always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy no-referrer always;
+    # Each app is framed by the bridge page from this origin, which Rave frames.
+    add_header Cross-Origin-Resource-Policy same-origin always;
+
+    location = / {
+        return 404;
+    }
+    location = /health {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+    # Stored as .gz only: no try_files, which would look for the plain file.
+    location ~ \.(wasm|js|mjs)$ {
+        limit_except GET HEAD { deny all; }
+    }
+    location / {
+        limit_except GET HEAD { deny all; }
+        try_files $uri $uri/index.html =404;
+    }
+}

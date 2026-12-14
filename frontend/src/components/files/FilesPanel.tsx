@@ -1,0 +1,659 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from "react";
+import { DropdownMenu } from "radix-ui";
+import { toast } from "sonner";
+import {
+  ArrowLeft,
+  CheckSquare,
+  ChevronDown,
+  ChevronRight,
+  Download,
+  Eye,
+  FilePen,
+  FolderInput,
+  FolderPlus,
+  FolderUp,
+  Info,
+  Loader2,
+  Pencil,
+  RotateCcw,
+  Tag,
+  Trash2,
+  Upload,
+  X,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { AlertDialog, choose } from "@/components/ui/AlertDialog";
+import { Sheet } from "@/components/ui/Sheet";
+import { AddFab } from "@/components/shared/AddFab";
+import { TabDrawer } from "@/components/shared/TabDrawer";
+import { useIsMobile } from "@/hooks/useIsMobile";
+import { useEditFile } from "@/hooks/useEditor";
+import {
+  downloadFile,
+  useCreateFolder,
+  useEmptyFileTrash,
+  useFileList,
+  useFileSearch,
+  useFileTag,
+  useFileTrash,
+  useMoveFiles,
+  useRecentFiles,
+  useRenameFile,
+  useRestoreFiles,
+  useTrashFiles,
+} from "@/hooks/useFiles";
+import { collectDataTransfer, collectFileList, dragHasFiles } from "@/lib/filesUpload";
+import { parsePlace, placeKey, type FilesPlace } from "@/lib/filesPlace";
+import { isTypingTarget } from "@/lib/shortcuts/engine";
+import { translate, useTranslations } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
+import { setConflictAsk, setUploadsLocked, useUploadStore } from "@/stores/useUploadStore";
+import { DemoLocked, LOCKED_CLASS, useDemo } from "@/components/shared/DemoLocked";
+import { useUiStore } from "@/stores/useUiStore";
+import type { FileEntry, FileSort, UploadConflict } from "@/types/files";
+import { FileDetails } from "./FileDetails";
+import { FilePreview } from "./FilePreview";
+import { FilesSearchBar } from "./FilesSearchBar";
+import { FilesSidebar } from "./FilesSidebar";
+import { FileTable, type FileAction } from "./FileTable";
+import { FolderPickerDialog } from "./FolderPickerDialog";
+import { MailAttachmentsView } from "./MailAttachmentsView";
+import { LoadMore, NameDialog, TagMenu } from "./parts";
+import { UploadTray } from "./UploadTray";
+
+type Pending =
+  | { kind: "newFolder" }
+  | { kind: "rename"; item: FileEntry }
+  | { kind: "move"; ids: number[] }
+  | { kind: "deleteForever"; ids: number[] }
+  | { kind: "emptyTrash" }
+  | null;
+
+/** The conflict question of the upload tray, in the app's own dialog. */
+function useUploadConflictQuestion() {
+  const t = useTranslations("files.upload");
+  useEffect(() => {
+    setConflictAsk((name) =>
+      choose<UploadConflict>({
+        title: t("conflictTitle"),
+        message: t("conflictMessage", { name }),
+        cancelLabel: t("conflictSkip"),
+        choices: [
+          { value: "version", label: t("conflictVersion") },
+          { value: "rename", label: t("conflictRename") },
+        ],
+      }),
+    );
+  }, [t]);
+}
+
+/**
+ * The Files view (issue #79): the places (My files as a tree, Recent,
+ * Trash, then mail attachments) beside the list of the place open, with
+ * its search, upload (buttons, drag and drop of files and whole folders,
+ * paste) and the open item's details. On a phone the places are in the ☰
+ * drawer, a tap shows the preview, and the actions are in a sheet.
+ */
+export function FilesPanel() {
+  const t = useTranslations("files");
+  const tc = useTranslations("common");
+  const isMobile = useIsMobile();
+  const rawPlace = useUiStore((s) => s.filesPlace);
+  const setFilesPlace = useUiStore((s) => s.setFilesPlace);
+  const place = useMemo(() => parsePlace(rawPlace), [rawPlace]);
+  const goTo = useCallback((p: FilesPlace) => setFilesPlace(placeKey(p)), [setFilesPlace]);
+  const enqueue = useUploadStore((s) => s.enqueue);
+  useUploadConflictQuestion();
+  // The public demo: its example files can be arranged, nothing new uploaded.
+  const demo = useDemo();
+  useEffect(() => setUploadsLocked(demo), [demo]);
+
+  const [sort, setSort] = useState<FileSort>("name");
+  const [order, setOrder] = useState<"asc" | "desc">("asc");
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [selecting, setSelecting] = useState(false);
+  const [showDetails, setShowDetails] = useState(false);
+  const [detailsId, setDetailsId] = useState<number | null>(null);
+  const [preview, setPreview] = useState<{ files: FileEntry[]; id: number } | null>(null);
+  const [pending, setPending] = useState<Pending>(null);
+  const [dragOver, setDragOver] = useState(false);
+  const [mailQuery, setMailQuery] = useState("");
+  const fileInput = useRef<HTMLInputElement>(null);
+  const folderInput = useRef<HTMLInputElement>(null);
+  const dragDepth = useRef(0);
+
+  // A new place starts without a selection.
+  const [selFor, setSelFor] = useState(rawPlace);
+  if (selFor !== rawPlace) {
+    setSelFor(rawPlace);
+    setSelected(new Set());
+    setSelecting(false);
+  }
+
+  const folderId = place.kind === "folder" ? place.id : null;
+  const list = useFileList(folderId, sort, order, place.kind === "folder");
+  const recent = useRecentFiles(place.kind === "recent");
+  const trash = useFileTrash(place.kind === "trash");
+  const search = useFileSearch(place.kind === "search" ? place.query : "", place.kind === "search");
+  const current = place.kind === "folder" ? list : place.kind === "recent" ? recent : place.kind === "trash" ? trash : place.kind === "search" ? search : null;
+  const items = useMemo(() => current?.data?.items ?? [], [current?.data]);
+  const path = place.kind === "folder" ? (list.data?.path ?? []) : [];
+  const inTrash = place.kind === "trash";
+
+  const createFolder = useCreateFolder();
+  const rename = useRenameFile();
+  const move = useMoveFiles();
+  const trashFiles = useTrashFiles();
+  const restore = useRestoreFiles();
+  const emptyTrash = useEmptyFileTrash();
+  const tag = useFileTag();
+  const { editorOf, edit } = useEditFile();
+
+  const open = (item: FileEntry) => {
+    if (item.kind === "folder") {
+      if (item.trashed_at === null) goTo({ kind: "folder", id: item.id });
+      return;
+    }
+    setPreview({ files: items.filter((i) => i.kind === "file"), id: item.id });
+  };
+
+  const toTrash = (ids: number[]) =>
+    trashFiles.mutate(ids, {
+      onSuccess: (n) => {
+        setSelected(new Set());
+        toast.success(t("trashed", { count: n }), {
+          action: { label: tc("undo"), onClick: () => restore.mutate(ids) },
+        });
+      },
+    });
+
+  const restoreIds = (ids: number[]) =>
+    restore.mutate(ids, {
+      onSuccess: (n) => {
+        setSelected(new Set());
+        toast.success(t("restored", { count: n }));
+      },
+    });
+
+  const showInfo = (item: FileEntry) => {
+    if (isMobile) setDetailsId(item.id);
+    else {
+      setSelected(new Set([item.id]));
+      setShowDetails(true);
+    }
+  };
+
+  const actionsFor = (item: FileEntry): FileAction[] => {
+    if (item.trashed_at !== null) {
+      return [
+        { key: "restore", label: tc("restore"), icon: <RotateCcw className="size-4" />, onSelect: () => restoreIds([item.id]) },
+        { key: "info", label: t("details.title"), icon: <Info className="size-4" />, onSelect: () => showInfo(item) },
+        {
+          key: "forever",
+          label: t("deleteForever"),
+          icon: <Trash2 className="size-4" />,
+          destructive: true,
+          onSelect: () => setPending({ kind: "deleteForever", ids: [item.id] }),
+        },
+      ];
+    }
+    const a: FileAction[] = [];
+    if (item.kind === "file") {
+      a.push({ key: "preview", label: t("preview"), icon: <Eye className="size-4" />, onSelect: () => open(item) });
+      if (editorOf(item.name)) a.push({ key: "edit", label: t("editor.edit"), icon: <FilePen className="size-4" />, onSelect: () => void edit({ kind: "file", file: item }) });
+      a.push({ key: "download", label: tc("download"), icon: <Download className="size-4" />, onSelect: () => downloadFile(item) });
+    }
+    a.push(
+      { key: "rename", label: tc("rename"), icon: <Pencil className="size-4" />, onSelect: () => setPending({ kind: "rename", item }) },
+      { key: "move", label: t("moveTo"), icon: <FolderInput className="size-4" />, onSelect: () => setPending({ kind: "move", ids: [item.id] }) },
+      { key: "info", label: isMobile ? t("detailsAndTags") : t("details.title"), icon: <Info className="size-4" />, onSelect: () => showInfo(item) },
+    );
+    if (isMobile) {
+      a.push({
+        key: "select",
+        label: tc("select"),
+        icon: <CheckSquare className="size-4" />,
+        onSelect: () => {
+          setSelecting(true);
+          setSelected(new Set([item.id]));
+        },
+      });
+    }
+    a.push({ key: "trash", label: t("moveToTrash"), icon: <Trash2 className="size-4" />, destructive: true, onSelect: () => toTrash([item.id]) });
+    return a;
+  };
+
+  // Uploads land in the folder open (the top elsewhere).
+  const uploadTarget = folderId;
+  const canUpload = place.kind === "folder";
+
+  const onDragEnter = (e: DragEvent) => {
+    if (!canUpload || !dragHasFiles(e)) return;
+    dragDepth.current += 1;
+    setDragOver(true);
+  };
+  const onDragLeave = (e: DragEvent) => {
+    if (!canUpload || !dragHasFiles(e)) return;
+    dragDepth.current = Math.max(0, dragDepth.current - 1);
+    if (dragDepth.current === 0) setDragOver(false);
+  };
+  const onDragOver = (e: DragEvent) => {
+    if (!canUpload || !dragHasFiles(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+  };
+  const onDrop = (e: DragEvent) => {
+    dragDepth.current = 0;
+    setDragOver(false);
+    if (!canUpload || !dragHasFiles(e)) return;
+    e.preventDefault();
+    void collectDataTransfer(e.dataTransfer).then((u) => u.items.length + u.emptyFolders.length > 0 && enqueue(u, uploadTarget));
+  };
+  const onPaste = (e: ClipboardEvent) => {
+    if (!canUpload || isTypingTarget(e.target as Element) || !e.clipboardData?.files.length) return;
+    e.preventDefault();
+    enqueue(collectFileList(e.clipboardData.files), uploadTarget);
+  };
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (isTypingTarget(e.target as Element) || selected.size === 0 || pending) return;
+    if (e.key === "Delete" && !inTrash && place.kind !== "mail") {
+      e.preventDefault();
+      toTrash([...selected]);
+    } else if (e.key === "F2" && selected.size === 1) {
+      const item = items.find((i) => selected.has(i.id));
+      if (item && item.trashed_at === null) {
+        e.preventDefault();
+        setPending({ kind: "rename", item });
+      }
+    } else if (e.key === "Escape") {
+      setSelected(new Set());
+      setSelecting(false);
+    }
+  };
+
+  const selectedItems = items.filter((i) => selected.has(i.id));
+  const tagCounts = new Map<string, number>();
+  for (const i of selectedItems) for (const x of i.tags) tagCounts.set(x.id, (tagCounts.get(x.id) ?? 0) + 1);
+  const appliedAll = new Set([...tagCounts].filter(([, n]) => n === selectedItems.length).map(([id]) => id));
+  const appliedSome = new Set([...tagCounts].filter(([, n]) => n < selectedItems.length).map(([id]) => id));
+
+  const detailsFor = showDetails && !isMobile ? (selected.size === 1 ? [...selected][0] : folderId) : null;
+  const title =
+    place.kind === "folder"
+      ? (path[path.length - 1]?.name ?? t("myFiles"))
+      : place.kind === "recent"
+        ? t("recent")
+        : place.kind === "trash"
+          ? t("trash")
+          : place.kind === "mail"
+            ? t("mailAttachments")
+            : t("searchResults");
+
+  const sidebar = (close?: () => void) => (
+    <FilesSidebar
+      place={place}
+      openPath={path.map((c) => c.id)}
+      onPlace={(p) => {
+        close?.();
+        goTo(p);
+      }}
+    />
+  );
+
+  const uploadButtons = canUpload && (
+    <>
+      <input
+        ref={fileInput}
+        type="file"
+        multiple
+        hidden
+        data-testid="files-upload-input"
+        onChange={(e) => {
+          if (e.target.files?.length) enqueue(collectFileList(e.target.files), uploadTarget);
+          e.target.value = "";
+        }}
+      />
+      <input
+        ref={folderInput}
+        type="file"
+        hidden
+        // The folder picker: each file comes with its path in the folder.
+        {...({ webkitdirectory: "", directory: "" } as Record<string, string>)}
+        onChange={(e) => {
+          if (e.target.files?.length) enqueue(collectFileList(e.target.files), uploadTarget);
+          e.target.value = "";
+        }}
+      />
+    </>
+  );
+
+  const body = () => {
+    if (place.kind === "mail") return <MailAttachmentsView isMobile={isMobile} query={mailQuery} />;
+    if (current?.isLoading) {
+      return (
+        <div className="flex justify-center p-6">
+          <Loader2 className="size-5 animate-spin text-muted-foreground" />
+        </div>
+      );
+    }
+    if (current?.isError) return <p className="p-6 text-center text-sm text-muted-foreground">{(current.error as Error)?.message}</p>;
+    if (items.length === 0) {
+      const empty =
+        place.kind === "trash" ? t("emptyTrashText") : place.kind === "search" ? t("noResults") : place.kind === "recent" ? t("emptyRecent") : isMobile ? t("emptyFolderMobile") : t("emptyFolder");
+      return <p className="p-8 text-center text-sm text-muted-foreground" data-testid="files-empty">{empty}</p>;
+    }
+    return (
+      <FileTable
+        items={items}
+        isMobile={isMobile}
+        selected={selected}
+        onSelect={(ids) => setSelected(ids)}
+        onOpen={open}
+        actionsFor={actionsFor}
+        showPath={place.kind !== "folder"}
+        sort={place.kind === "folder" ? sort : undefined}
+        order={order}
+        onSort={
+          place.kind === "folder"
+            ? (s, o) => {
+                setSort(s);
+                setOrder(o);
+              }
+            : undefined
+        }
+        label={title}
+        selecting={selecting}
+        dropOnFolders={place.kind === "folder"}
+      />
+    );
+  };
+
+  /** Folders and search results come a page at a time. */
+  const paged = place.kind === "folder" ? list : place.kind === "search" ? search : null;
+  const more = () => {
+    if (paged?.hasNextPage && !paged.isFetchingNextPage) void paged.fetchNextPage();
+  };
+  const listBody = () => {
+    const rows = body();
+    if (!paged?.data || items.length === 0) return rows;
+    return (
+      <>
+        {rows}
+        <LoadMore shown={items.length} total={paged.data.total} hasMore={!!paged.hasNextPage} loading={paged.isFetchingNextPage} onMore={more} />
+      </>
+    );
+  };
+
+  return (
+    <div className="flex h-full min-w-0 flex-1" data-testid="files-panel" onKeyDown={onKeyDown} onPaste={onPaste}>
+      {!isMobile && <aside className="flex w-60 shrink-0 flex-col border-r border-border bg-sidebar">{sidebar()}</aside>}
+      <section
+        className="relative flex min-h-0 min-w-0 flex-1 flex-col"
+        aria-label={title}
+        onDragEnter={onDragEnter}
+        onDragLeave={onDragLeave}
+        onDragOver={onDragOver}
+        onDrop={onDrop}
+      >
+        <header className="flex min-h-14 items-center gap-1 border-b border-border px-2 py-2 sm:px-4">
+          {isMobile && <TabDrawer title={t("title")}>{(close) => sidebar(close)}</TabDrawer>}
+          {isMobile && place.kind === "folder" && place.id !== null && (
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={t("up")}
+              onClick={() => goTo({ kind: "folder", id: path.length > 1 ? path[path.length - 2].id : null })}
+            >
+              <ArrowLeft className="size-5" />
+            </Button>
+          )}
+          {place.kind === "folder" && !isMobile ? (
+            <nav aria-label={t("path")} className="flex min-w-0 flex-1 items-center gap-0.5 text-sm">
+              <button
+                type="button"
+                onClick={() => goTo({ kind: "folder", id: null })}
+                className={cn("shrink-0 rounded px-1.5 py-0.5 hover:bg-accent", path.length === 0 && "font-semibold")}
+                aria-current={path.length === 0 ? "location" : undefined}
+              >
+                {t("myFiles")}
+              </button>
+              {path.map((c, i) => (
+                <span key={c.id} className="flex min-w-0 items-center gap-0.5">
+                  <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                  <button
+                    type="button"
+                    onClick={() => goTo({ kind: "folder", id: c.id })}
+                    className={cn("min-w-0 truncate rounded px-1.5 py-0.5 hover:bg-accent", i === path.length - 1 && "font-semibold")}
+                    aria-current={i === path.length - 1 ? "location" : undefined}
+                  >
+                    {c.name}
+                  </button>
+                </span>
+              ))}
+            </nav>
+          ) : (
+            <h1 className="min-w-0 flex-1 truncate px-1 text-sm font-semibold">{title}</h1>
+          )}
+          {uploadButtons}
+          {canUpload && (
+            <Button variant="ghost" size={isMobile ? "icon" : "sm"} aria-label={t("newFolder")} title={t("newFolder")} onClick={() => setPending({ kind: "newFolder" })}>
+              <FolderPlus className="size-4" />
+              {!isMobile && <span className="hidden md:inline">{t("newFolder")}</span>}
+            </Button>
+          )}
+          {canUpload && !isMobile && demo && (
+            <DemoLocked reason="lockedUploads" note="popover">
+              {(locked) => (
+                <Button size="sm" className={LOCKED_CLASS} {...locked}>
+                  <Upload className="size-4" />
+                  {tc("upload")}
+                </Button>
+              )}
+            </DemoLocked>
+          )}
+          {canUpload && !isMobile && !demo && (
+            <DropdownMenu.Root>
+              <DropdownMenu.Trigger asChild>
+                <Button size="sm" data-testid="files-upload-button">
+                  <Upload className="size-4" />
+                  {tc("upload")}
+                  <ChevronDown className="size-3.5" />
+                </Button>
+              </DropdownMenu.Trigger>
+              <DropdownMenu.Portal>
+                <DropdownMenu.Content align="end" sideOffset={4} className="z-50 min-w-44 rounded-md border border-border bg-popover p-1 shadow-md">
+                  <DropdownMenu.Item
+                    onSelect={() => fileInput.current?.click()}
+                    className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm outline-none data-[highlighted]:bg-accent"
+                  >
+                    <Upload className="size-4" />
+                    {t("uploadFiles")}
+                  </DropdownMenu.Item>
+                  <DropdownMenu.Item
+                    onSelect={() => folderInput.current?.click()}
+                    className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm outline-none data-[highlighted]:bg-accent"
+                  >
+                    <FolderUp className="size-4" />
+                    {t("uploadFolder")}
+                  </DropdownMenu.Item>
+                </DropdownMenu.Content>
+              </DropdownMenu.Portal>
+            </DropdownMenu.Root>
+          )}
+          {inTrash && items.length > 0 && (
+            <Button variant="outline" size="sm" onClick={() => setPending({ kind: "emptyTrash" })}>
+              <Trash2 className="size-4" />
+              {t("emptyTrash")}
+            </Button>
+          )}
+          {!isMobile && place.kind !== "mail" && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-pressed={showDetails}
+              aria-label={t("details.title")}
+              title={t("details.title")}
+              onClick={() => setShowDetails((s) => !s)}
+            >
+              <Info className="size-4" />
+            </Button>
+          )}
+        </header>
+        <FilesSearchBar
+          value={place.kind === "search" ? place.query : place.kind === "mail" ? mailQuery : ""}
+          onSearch={(q) => {
+            if (place.kind === "mail") setMailQuery(q);
+            else if (q) goTo({ kind: "search", query: q });
+            else if (place.kind === "search") goTo({ kind: "folder", id: null });
+          }}
+        />
+        {selected.size > 0 && place.kind !== "mail" && (
+          <div className="flex flex-wrap items-center gap-1 border-b border-border bg-primary/5 px-2 py-1.5 sm:px-4" role="toolbar" aria-label={t("selectionActions")} data-testid="files-selection-bar">
+            <Button variant="ghost" size="icon-sm" aria-label={t("clearSelection")} onClick={() => (setSelected(new Set()), setSelecting(false))}>
+              <X className="size-4" />
+            </Button>
+            <span className="mr-auto text-sm font-medium">{t("selected", { count: selected.size })}</span>
+            {inTrash ? (
+              <>
+                <Button variant="ghost" size="sm" onClick={() => restoreIds([...selected])}>
+                  <RotateCcw className="size-4" />
+                  {tc("restore")}
+                </Button>
+                <Button variant="ghost" size="sm" className="text-destructive" onClick={() => setPending({ kind: "deleteForever", ids: [...selected] })}>
+                  <Trash2 className="size-4" />
+                  {t("deleteForever")}
+                </Button>
+              </>
+            ) : (
+              <>
+                {selectedItems.some((i) => i.kind === "file") && (
+                  <Button variant="ghost" size={isMobile ? "icon-sm" : "sm"} aria-label={tc("download")} onClick={() => selectedItems.filter((i) => i.kind === "file").forEach((i) => downloadFile(i))}>
+                    <Download className="size-4" />
+                    {!isMobile && tc("download")}
+                  </Button>
+                )}
+                <Button variant="ghost" size={isMobile ? "icon-sm" : "sm"} aria-label={t("moveTo")} onClick={() => setPending({ kind: "move", ids: [...selected] })}>
+                  <FolderInput className="size-4" />
+                  {!isMobile && t("moveTo")}
+                </Button>
+                <TagMenu
+                  align="end"
+                  applied={appliedAll}
+                  partly={appliedSome}
+                  onToggle={(x, on) => tag.mutate({ ids: [...selected], tagId: x.id, on })}
+                  trigger={
+                    <Button variant="ghost" size={isMobile ? "icon-sm" : "sm"} aria-label={t("tagSelected")}>
+                      <Tag className="size-4" />
+                      {!isMobile && t("tag")}
+                    </Button>
+                  }
+                />
+                <Button variant="ghost" size={isMobile ? "icon-sm" : "sm"} className="text-destructive" aria-label={t("moveToTrash")} onClick={() => toTrash([...selected])}>
+                  <Trash2 className="size-4" />
+                  {!isMobile && tc("delete")}
+                </Button>
+              </>
+            )}
+          </div>
+        )}
+        <div className="min-h-0 flex-1 overflow-y-auto" data-testid="files-list">
+          {listBody()}
+        </div>
+        {dragOver && (
+          <div className="pointer-events-none absolute inset-2 z-20 flex items-center justify-center rounded-lg border-2 border-dashed border-primary bg-primary/5" data-testid="files-drop-overlay">
+            <p className="rounded-md bg-background px-3 py-2 text-sm font-medium shadow">{t("dropHere", { folder: path[path.length - 1]?.name ?? t("myFiles") })}</p>
+          </div>
+        )}
+        {isMobile && canUpload && <AddFab label={t("uploadFiles")} onClick={() => (demo ? toast.info(translate("demo")("lockedUploads")) : fileInput.current?.click())} covered={selected.size > 0} testId="files-fab" />}
+      </section>
+      {detailsFor !== null && (
+        <aside className="w-80 shrink-0 border-l border-border" aria-label={t("details.title")}>
+          <FileDetails key={detailsFor} id={detailsFor} onClose={() => setShowDetails(false)} className="h-full" />
+        </aside>
+      )}
+      {isMobile && detailsId !== null && (
+        <Sheet open onClose={() => setDetailsId(null)} title={t("details.title")} testId="file-details-sheet" className="max-h-[85dvh]">
+          <FileDetails id={detailsId} />
+        </Sheet>
+      )}
+      {preview && <FilePreview files={preview.files} initial={preview.id} onClose={() => setPreview(null)} />}
+      {pending?.kind === "newFolder" && (
+        <NameDialog
+          title={t("newFolder")}
+          label={t("folderName")}
+          confirmLabel={tc("create")}
+          pending={createFolder.isPending}
+          onClose={() => setPending(null)}
+          onSubmit={(name) => createFolder.mutate({ parent: folderId, name }, { onSuccess: () => setPending(null) })}
+        />
+      )}
+      {pending?.kind === "rename" && (
+        <NameDialog
+          title={t("renameTitle", { name: pending.item.name })}
+          label={t("name")}
+          initial={pending.item.name}
+          confirmLabel={tc("rename")}
+          pending={rename.isPending}
+          onClose={() => setPending(null)}
+          onSubmit={(name) =>
+            name === pending.item.name ? setPending(null) : rename.mutate({ id: pending.item.id, name }, { onSuccess: () => setPending(null) })
+          }
+        />
+      )}
+      {pending?.kind === "move" && (
+        <FolderPickerDialog
+          title={t("moveTitle", { count: pending.ids.length })}
+          confirmLabel={t("moveHere")}
+          initial={folderId}
+          exclude={pending.ids}
+          pending={move.isPending}
+          onClose={() => setPending(null)}
+          onPick={(to) =>
+            move.mutate(
+              { ids: pending.ids, parent: to },
+              {
+                onSuccess: (n) => {
+                  setPending(null);
+                  setSelected(new Set());
+                  toast.success(t("moved", { count: n }));
+                },
+              },
+            )
+          }
+        />
+      )}
+      {pending?.kind === "deleteForever" && (
+        <AlertDialog
+          title={t("deleteForeverTitle", { count: pending.ids.length })}
+          description={t("deleteForeverText")}
+          confirmLabel={t("deleteForever")}
+          destructive
+          pending={emptyTrash.isPending}
+          onCancel={() => setPending(null)}
+          onConfirm={() =>
+            emptyTrash.mutate(pending.ids, {
+              onSuccess: () => {
+                setPending(null);
+                setSelected(new Set());
+              },
+            })
+          }
+        />
+      )}
+      {pending?.kind === "emptyTrash" && (
+        <AlertDialog
+          title={t("emptyTrashTitle")}
+          description={t("emptyTrashConfirm", { count: items.length })}
+          confirmLabel={t("emptyTrash")}
+          destructive
+          pending={emptyTrash.isPending}
+          onCancel={() => setPending(null)}
+          onConfirm={() => emptyTrash.mutate(undefined, { onSuccess: () => setPending(null) })}
+        />
+      )}
+      <UploadTray />
+    </div>
+  );
+}

@@ -102,7 +102,7 @@ export function isValidCommittedSearch(query: string): boolean {
  * Parse a search query string, extracting known operators into filters
  * and leaving the rest as free text.
  */
-export function parseSearchQuery(input: string): ParsedSearchQuery {
+export function parseSearchQuery(input: string, operators: ReadonlySet<string> = KNOWN_OPERATORS): ParsedSearchQuery {
   const tokens = tokenize(input);
   const filters: ParsedFilter[] = [];
   const textParts: string[] = [];
@@ -114,7 +114,7 @@ export function parseSearchQuery(input: string): ParsedSearchQuery {
     if (colonIdx > 0) {
       const op = bare.slice(0, colonIdx).toLowerCase();
       const val = bare.slice(colonIdx + 1);
-      if (KNOWN_OPERATORS.has(op) && val.length > 0) {
+      if (operators.has(op) && val.length > 0) {
         filters.push({ operator: op, value: val, raw, negated });
         continue;
       }

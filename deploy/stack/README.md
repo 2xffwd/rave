@@ -35,6 +35,7 @@ Contents: [Quick start](#quick-start) · [Users](#users) · [Sending](#sending) 
 [Using an existing Maildir](#using-an-existing-maildir) · [Native mail apps](#native-mail-apps-imaps) ·
 [Filters and vacation](#filters-and-vacation) · [Backup and restore](#backup-and-restore) ·
 [Upgrading](#upgrading) · [Resources](#resources) · [Office previews](#office-previews) ·
+[Document editors](#document-editors-beta) ·
 [Coming from Gmail's "Check mail from other accounts"](#coming-from-gmails-check-mail-from-other-accounts) ·
 [Testing](#testing)
 
@@ -707,6 +708,7 @@ deliberately, and back up before a new Dovecot version.
 | Dovecot | 50–200 MB | ARGON2ID costs 64 MB for a moment per password check (each IMAP login; not cached). |
 | Tika | up to `TIKA_MEMORY` (1.5 GB; 2.5 GB with OCR) | Java; the parser's heap is 1 GB (`tika/tika-config.xml`). Busiest while old mail is read for the first time. With OCR, Tesseract runs beside it. |
 | Gotenberg (optional) | up to `GOTENBERG_MEMORY` (1 GB) | Only with `compose.office.yml`. LibreOffice starts on the first preview and stops after 15 idle minutes; about 50 MB while stopped. |
+| rave-office (optional) | editors ~10 MB, converter up to `RAVE_OFFICE_CONVERT_MEMORY` (1 GB) | Only with `compose.editors.yml`. nginx serving static files; the converter runs a CLI per preview (about 0.3 s for a slide deck) and idles at a few MB. |
 
 So about 2 GB of RAM in all, and 1–2 CPU cores. Disk: the mail itself, plus Rave's cache and
 index, which for a mailbox whose bodies are all cached is roughly as large again.
@@ -827,6 +829,52 @@ Updating an existing stack: `docker compose up -d` creates the `office` network 
 message does not convert again. Up to `OFFICE_PREVIEW_CACHE_MB` (500 MB) per user, the least
 recently viewed removed first, and any not viewed for 30 days; `0` keeps none. The cache is not part of an export and goes with
 the user's data when they are deleted.
+
+## Document editors (beta)
+
+Files (`FILES_ENABLED=true`) can open Word, Excel, PowerPoint, PDF files and pictures in
+[ArtCraft](https://github.com/storytold)'s editors in the browser and save them back as new
+versions (see [features](../../docs/features.md#editing-beta)). The same image also makes the
+previews of Word and PowerPoint files with ArtCraft's command-line tools, many times faster than
+LibreOffice. Off by default. The editors run on an origin of their own, never Rave's, so they
+need a second host name pointing at this host. In `.env`:
+
+```bash
+COMPOSE_FILE=docker-compose.yml:compose.editors.yml   # with Gotenberg: docker-compose.yml:compose.office.yml:compose.editors.yml
+FILES_ENABLED=true
+RAVE_OFFICE_DOMAIN=office.example.com
+#RAVE_OFFICE_PORT=3002            # where your reverse proxy finds the editors (127.0.0.1 only)
+#RAVE_OFFICE_IMAGE=rave-office    # an image you built: docker compose build office
+```
+
+then `docker compose up -d`. The override adds two services from the
+[`rave-office`](../office/README.md) image: `office` (the editors, nginx on
+`127.0.0.1:${RAVE_OFFICE_PORT}`; with `--profile caddy` Caddy gets a certificate for
+`RAVE_OFFICE_DOMAIN` and serves it, using `Caddyfile.editors`) and `office-convert` (the
+converter). Rave gets `OFFICE_EDITOR_URL=https://${RAVE_OFFICE_DOMAIN}` and
+`OFFICE_CLI_URL=http://office-convert:3000`; `/api/health` lists `office_editor` (and
+`office_preview`). Behind your own reverse proxy, forward `RAVE_OFFICE_DOMAIN` to
+`127.0.0.1:3002` like Rave's own host name (no WebSockets, no large bodies: GETs of static files
+only).
+
+**Which converter.** With `compose.editors.yml` alone, Word and PowerPoint files are previewed
+(by the CLIs) and spreadsheets, OpenDocument and RTF download. With `compose.office.yml` too,
+Gotenberg takes those, and any Word or PowerPoint file the CLIs fail on; the CLIs then get half
+of `OFFICE_PREVIEW_TIMEOUT_SECS`, Gotenberg the rest. Same allow-list, size limit, per-user limit
+and cache as above; the cache does not care which converter made a PDF.
+
+**Isolation.** The editors' origin only ever gets the bytes of the file being edited, by
+`postMessage` from the Rave page (origins checked both ways); it never sees Rave's cookies, and
+its nginx lets only `https://${RAVE_DOMAIN}` frame it (`frame-ancestors`). The converter gets no
+published port and sits on a network of its own (`office-cli`, no way out to the internet) that
+only Rave joins, with a read-only file system, the files in memory (`/tmp`, 512 MB), all
+capabilities dropped, `no-new-privileges`, one CPU (`RAVE_OFFICE_CONVERT_CPUS`), 1 GB
+(`RAVE_OFFICE_CONVERT_MEMORY`) and 128 processes; each file is converted in a fresh directory by
+a CLI with an empty environment, killed after `OFFICE_PREVIEW_TIMEOUT_SECS`.
+
+**Image.** `docker compose build office` builds it from `deploy/office` (about 470 MB; it
+downloads ArtCraft's signed releases and checks them against pinned checksums and the release
+key), until it is published. Upgrading ArtCraft: [deploy/office/README.md](../office/README.md#upgrading-artcraft).
 
 ## Chat (beta)
 

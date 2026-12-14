@@ -375,6 +375,103 @@ More in [tasks](tasks.md).
   cards.
 - Tasks are never lost when a list or account goes away: they stay in Rave as a list of its own.
 
+### Files
+
+Off unless the administrator turns it on (`FILES_ENABLED`, see
+[configuration](configuration.md)); then *Files* is in the side rail, and can be one of the tabs
+at the bottom on phones (Settings → Mobile). Its sidebar has *My files* (a tree of your folders),
+*Recent* and *Trash*, then *Mail attachments*.
+
+- **Upload** with the Upload button (files, or a whole folder), by dragging files and folders
+  from your computer onto the list, onto a folder in the list or in the tree, or by pasting
+  files. One file goes up at a time; the upload tray shows each one's progress, can cancel or
+  retry it, and says why one failed (quota, too large, a name that cannot be used). When names
+  are taken it asks once per upload: keep both (a number is added), a new version of the file
+  that is there, or skip them.
+- **The list**: folders first, sorted by name, change date, size or type; a click on a name
+  opens a folder or previews a file (images, PDFs, text; office files when the server converts
+  them, `OFFICE_CONVERTER_URL` or `OFFICE_CLI_URL`); other files download. Select rows with their box, Ctrl/⌘ or
+  Shift to download, move (a folder picker), tag or delete several at once; the ⋯ of a row has
+  rename and move too. Delete puts things in the trash (Undo in the toast); the trash restores
+  them, or deletes some or all forever after asking. *Details* (the ⓘ) shows a file's dates,
+  where it is, its tags, the mail it came from (a link to the message) and its versions.
+- **Phones**: a tap opens the preview, the ⋯ opens the actions in a sheet (including Select),
+  the places are in the ☰ drawer, and Upload is the round button.
+
+- **My files**: folders and files of your own, uploaded one by one or as whole folder trees (the
+  folders come along), renamed and moved freely. Names are unique per folder whatever their
+  case, and names other systems cannot store (`CON`, `a:b`, a trailing dot) or that show as
+  something else (invisible and text-direction characters) are refused. Folders go 128 levels
+  deep at most.
+- **Versions**: every save is kept for a day, then one a day for 30 days, then the last 20;
+  pinned versions stay. An older version can be downloaded or made current again (as a new
+  version, so nothing is lost). A save based on an older version than the current one (another
+  device saved in between) is kept as a *conflict* version beside it and never overwrites it;
+  conflict versions are never pruned.
+- **Trash**: deleted files and folders (with what is in them) stay 30 days and can be restored
+  where they were, or emptied at once. Deleting a folder for good leaves what was deleted from
+  it before: that keeps its own entry in the trash.
+- **Tags**: the same tags as mail, one list for both. *Save to Files* from a mail attachment
+  (the folder button beside each attachment of a message, in its preview, and in *Mail
+  attachments*) copies the message's tags and keeps a link back to the message; the default
+  folder is *Saved from mail*. *Attach from Files* (the folder button in the composer) attaches
+  files from My files to the message.
+- **Search** (the field above the list; operators show as chips) in the mail syntax: `tag:`, `-tag:`, `type:docs|sheets|slides|pdf|images|other`,
+  `name:`, `in:Projects/Specs` (or `in:trash`), `larger:10M`, `smaller:500k`, `before:` and
+  `after:` dates as in mail search, and words in the name.
+- **Mail attachments** as a place of their own: every attachment of the mail Rave has cached,
+  newest first, by message (a row that opens) or as one list, filtered by type, sender, date and
+  connected account, with the message's tags shown as inherited, *Show message* and *Save to
+  Files*;
+  invitations, contact cards, signatures and delivery reports are left out. Nothing is copied:
+  they follow the mail.
+- **Storage**: the same bytes are stored once per user (a file saved twice, or a version that
+  goes back to earlier content, takes no more room). A quota per user (5 GB by default) counts
+  versions and the trash. Uploads stream to disk, so large files need no memory. Downloads are
+  always served as files to save, never shown as a page from Rave's address.
+- Files are part of a user's export (with a manifest of paths, tags and versions) and are
+  removed when the user is deleted.
+
+#### Editing (beta)
+
+When the administrator has set up the editors (`OFFICE_EDITOR_URL`, the
+[rave-office](../deploy/office/README.md) image, on an address of its own such as
+`office.example.com`: [setting up the address](../deploy/office/README.md#the-editors-address)),
+*Edit* is in the ⋯ of a file and in its preview:
+Word (`.docx`, `.doc`) in WordCraft, Excel (`.xlsx`, `.xls`) in GridCraft, PowerPoint (`.pptx`,
+`.ppt`) in DeckCraft, PDF in PdfCraft, all from [ArtCraft](https://github.com/storytold), and
+pictures (PNG, JPEG, WebP, GIF, HEIC) in PhotoCraft. The editors are labelled **beta**, picture
+editing **experimental**; *Download* is always there, in the editor too, and the preview works
+without them.
+
+- **Where**: on a desktop the editor takes the content area beside the side rail (switching to
+  another view keeps it open in the background); on a phone it is full screen, and the first
+  time each editor is opened Rave asks first, as the browser downloads it once (WordCraft about
+  44 MB, GridCraft and DeckCraft 14 MB, PhotoCraft 35 MB). PDFs open in the preview on phones,
+  where PdfCraft's layout does not work yet.
+- **Saving**: Save (or Cmd/Ctrl+S, also the editor's own Save) stores a new version of the file.
+  Unsaved changes are saved every 30 seconds and when you close the editor. The editor itself
+  never sees your session: it runs from its own address and gets only the bytes of the one file.
+- **Conflicts**: each save says which version it was made from. When the file was saved
+  elsewhere in between (another device, another tab), your save is kept as a *conflict* version
+  in its history, nothing is overwritten, and the editor asks: *Open the current version*, or
+  *Make mine current* (the other one stays in the history).
+- **Old formats**: a `.doc`, `.xls` or `.ppt` is saved as `.docx`, `.xlsx` or `.pptx`, and a GIF
+  or HEIC picture as PNG, as a new file next to the original (a number is added when the name is
+  taken), which then takes the later saves. The original is never overwritten with another
+  format.
+- **Mail attachments** (from *Mail attachments* and a message's attachment preview) open as a
+  copy: Save asks where it goes, *Save to Files* (the folder picker, *Saved from mail* first;
+  later saves are versions of that file) or *Attach to new draft*. Closing a copy with changes
+  asks first.
+- **Picture editing** has no proper link to PhotoCraft yet (it is driven like a user would), so
+  it cannot tell Rave about unsaved changes: save before you close (closing asks). PNG, JPEG and
+  WebP come back in their own format.
+- **Previews from the same image**: with `OFFICE_CLI_URL` (rave-office's converter) Word and
+  PowerPoint previews come from ArtCraft's command-line tools, many times faster than
+  LibreOffice; spreadsheets and the rest stay on Gotenberg (`OFFICE_CONVERTER_URL`), which also
+  takes over when the tools cannot read a file.
+
 ### Phone and desktop
 
 More in [browser, PWA and app](apps.md).

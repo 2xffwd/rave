@@ -22,7 +22,7 @@ const USERS = [
 ];
 
 /** A server whose admin routes want a re-authentication until /admin/reauth got the password. */
-function stubServer({ reauthed, twoStepRequired = false }: { reauthed: boolean; twoStepRequired?: boolean }) {
+function stubServer({ reauthed, twoStepRequired = false, files = false }: { reauthed: boolean; twoStepRequired?: boolean; files?: boolean }) {
   const state = { reauthed };
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = String(input).replace(/^.*\/api/, "");
@@ -40,7 +40,15 @@ function stubServer({ reauthed, twoStepRequired = false }: { reauthed: boolean; 
       return json(200, { status: "ok" });
     }
     if (!state.reauthed) return reauthRequired();
-    if (path === "/admin/users" && method === "GET") return json(200, { users: USERS });
+    if (path === "/admin/users" && method === "GET") {
+      if (!files) return json(200, { users: USERS });
+      return json(200, {
+        users: [{ ...USERS[0], filesBytes: 3 * 1024 * 1024, filesQuotaMb: null }, { ...USERS[1], filesBytes: 0, filesQuotaMb: 100 }],
+        filesEnabled: true,
+        filesQuotaMb: 5120,
+      });
+    }
+    if (path.endsWith("/files-quota") && method === "PUT") return json(200, { quotaMb: JSON.parse(String(init?.body)).quotaMb });
     if (path.startsWith("/admin/log")) return json(200, { entries: [{ id: 1, at: 1700000000, admin: "anna@example.com", action: "add_user", target: "carol@example.com", detail: null }] });
     if (path === "/admin/users" && method === "POST") return json(201, { login: JSON.parse(String(init?.body)).login, password: OTP });
     return json(404, { error: { code: "NOT_FOUND", message: path, status: 404 } });
@@ -90,6 +98,24 @@ describe("UsersSettings", () => {
     expect(calls(fetchMock, "/admin/users")).toBe(2);
     // The log came back too.
     expect(await screen.findByText("User added")).toBeDefined();
+  });
+
+  it("shows each user's Files use and quota, and sets a quota of their own", async () => {
+    const fetchMock = stubServer({ reauthed: true, files: true });
+    renderUsers();
+    const uses = await screen.findAllByTestId("user-files");
+    expect(uses.map((u) => u.textContent)).toEqual(["Files: 3.0 MB of 5.00 GB", "Files: 0 B of 100.0 MB (own quota) *"]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Files quota" })[0]);
+    const dialog = await screen.findByRole("dialog", { name: "Files quota of anna@example.com" });
+    expect(within(dialog).getByRole("radio", { name: "The server's (5.00 GB)" })).toHaveProperty("checked", true);
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Their own" }));
+    fireEvent.change(within(dialog).getByLabelText("Quota in MB"), { target: { value: "2048" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      const put = fetchMock.mock.calls.find(([input, init]) => String(input).endsWith("/admin/users/anna%40example.com/files-quota") && init?.method === "PUT");
+      expect(JSON.parse(String(put?.[1]?.body))).toEqual({ quotaMb: 2048 });
+    });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: /Files quota/ })).toBeNull());
   });
 
   it("adds a user and shows the generated password only once", async () => {

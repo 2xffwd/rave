@@ -60,6 +60,10 @@ pub struct Manifest {
     pub sieve_scripts: Vec<String>,
     pub active_sieve_script: Option<String>,
     pub rave_data_files: u64,
+    /// Files and folders of My files (`crate::files`), listed with their
+    /// paths and versions in `rave-data/files/manifest.json`; their bytes
+    /// are the blobs in `rave-data/files/blobs/`.
+    pub files: u64,
 }
 
 #[derive(Debug, Serialize, PartialEq)]
@@ -288,6 +292,16 @@ impl<W: Write> Archive<W> {
         Ok((count, skipped))
     }
 
+    /// The Files manifest of a data directory (see [`Manifest::files`]);
+    /// returns the number of entries.
+    fn files_manifest(&mut self, name: &str, dir: &Path) -> io::Result<u64> {
+        let Some(m) = crate::files::export_manifest(&dir.join("db.sqlite")) else { return Ok(0) };
+        let count = m["entries"].as_array().map_or(0, |e| e.len() as u64);
+        let json = serde_json::to_vec_pretty(&m).map_err(io::Error::other)?;
+        self.bytes(&format!("{name}/{}/manifest.json", crate::files::store::DIR), &json)?;
+        Ok(count)
+    }
+
     /// A data directory of the user's; returns the number of files.
     fn rave_dir(&mut self, name: &str, dir: &Path, data_dir: &Path) -> io::Result<u64> {
         self.dir(name)?;
@@ -303,6 +317,10 @@ impl<W: Write> Archive<W> {
                 let Ok(t) = e.file_type() else { continue };
                 // Converted office previews: derived data, made again on view.
                 if t.is_dir() && src == dir && file_name == crate::office_preview::CACHE_DIR {
+                    continue;
+                }
+                // Uploads that never finished.
+                if t.is_dir() && src == dir.join(crate::files::store::DIR) && file_name == "tmp" {
                     continue;
                 }
                 if t.is_dir() {
@@ -366,9 +384,10 @@ pub fn write_archive<W: Write>(plan: &ExportPlan, out: W) -> io::Result<(Manifes
         sieve_names.push(s.name.clone());
     }
 
-    let mut rave_files = 0;
+    let (mut rave_files, mut files) = (0, 0);
     for (name, dir) in &plan.rave_dirs {
         rave_files += a.rave_dir(name, dir, &plan.data_dir)?;
+        files += a.files_manifest(name, dir)?;
     }
 
     let manifest = Manifest {
@@ -382,6 +401,7 @@ pub fn write_archive<W: Write>(plan: &ExportPlan, out: W) -> io::Result<(Manifes
         sieve_scripts: sieve_names,
         active_sieve_script: plan.sieve.iter().find(|s| s.active).map(|s| s.name.clone()),
         rave_data_files: rave_files,
+        files,
     };
     let json = serde_json::to_vec_pretty(&manifest).map_err(io::Error::other)?;
     a.bytes("manifest.json", &json)?;
@@ -565,6 +585,44 @@ mod tests {
             manifest.folders.iter().map(|f| (f.name.as_str(), f.messages)).collect::<Vec<_>>(),
             [("INBOX", 2), ("Archive/2024", 1), ("Köp", 1), ("Sent", 0)]
         );
+    }
+
+    #[test]
+    fn files_are_exported_as_blobs_with_a_manifest_without_unfinished_uploads() {
+        let tmp = tempfile::tempdir().unwrap();
+        let data_dir = tmp.path().join("data");
+        let user_dir = data_dir.join("bb22");
+        std::fs::create_dir_all(&user_dir).unwrap();
+        let store = crate::files::store::Store::for_user(data_dir.to_str().unwrap(), "bb22").unwrap();
+        let sha = "ab".repeat(32);
+        std::fs::create_dir_all(store.blob_path(&sha).parent().unwrap()).unwrap();
+        std::fs::write(store.blob_path(&sha), b"hello").unwrap();
+        std::fs::create_dir_all(store.root().join("tmp")).unwrap();
+        std::fs::write(store.root().join("tmp/partial"), b"half").unwrap();
+        {
+            let mut conn = rusqlite::Connection::open(user_dir.join("db.sqlite")).unwrap();
+            crate::auth::user_data::run_user_migrations(&mut conn).unwrap();
+            let d = crate::files::db::create_folder(&conn, None, "Projects", 1).unwrap();
+            let c = crate::files::db::NewContent { sha256: sha.clone(), size: 5, mime: "text/plain".into(), created_by: "web".into(), note: None, source: "upload".into() };
+            crate::files::db::add_file(&conn, Some(d.id), "a.txt", &c, crate::files::db::OnExisting::Rename, None, 1).unwrap();
+        }
+        let plan = ExportPlan {
+            login: "bob@example.com".into(),
+            at: chrono::Utc::now(),
+            mailboxes: Vec::new(),
+            sieve: Vec::new(),
+            rave_dirs: vec![("rave-data".into(), user_dir)],
+            data_dir: data_dir.clone(),
+        };
+        let root = plan.root();
+        let (manifest, gz) = write_archive(&plan, Vec::new()).unwrap();
+        let e = entries(&gz);
+        assert_eq!(manifest.files, 2);
+        assert_eq!(e[&format!("{root}/rave-data/files/blobs/ab/{sha}")], b"hello");
+        assert!(!e.keys().any(|k| k.contains("files/tmp")), "{:?}", e.keys());
+        let m: serde_json::Value = serde_json::from_slice(&e[&format!("{root}/rave-data/files/manifest.json")]).unwrap();
+        assert_eq!(m["entries"][1]["path"], "Projects/a.txt");
+        assert_eq!(m["entries"][1]["versions"][0]["blob"], format!("files/blobs/ab/{sha}"));
     }
 
     #[tokio::test]

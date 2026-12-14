@@ -87,10 +87,12 @@ jobs:
       - uses: actions/checkout@v7
       - name: Syntax and shellcheck
         run: |
-          for f in deploy/lxc/install.sh deploy/lxc/rave-admin deploy/lxc/proxmox-rave.sh deploy/stack/rave-stack deploy/aio/rave-aio deploy/aio/test.sh deploy/aio/fetch-chat.sh; do
+          for f in deploy/lxc/install.sh deploy/lxc/rave-admin deploy/lxc/proxmox-rave.sh deploy/stack/rave-stack deploy/aio/rave-aio deploy/aio/test.sh deploy/aio/fetch-chat.sh deploy/office/rave-office-entry; do
             bash -n "$f"
           done
-          shellcheck -S warning deploy/lxc/install.sh deploy/lxc/rave-admin deploy/lxc/proxmox-rave.sh deploy/stack/rave-stack deploy/aio/rave-aio deploy/aio/test.sh deploy/aio/fetch-chat.sh
+          shellcheck -S warning deploy/lxc/install.sh deploy/lxc/rave-admin deploy/lxc/proxmox-rave.sh deploy/stack/rave-stack deploy/aio/rave-aio deploy/aio/test.sh deploy/aio/fetch-chat.sh deploy/office/rave-office-entry
+      - name: rave-office's converter
+        run: cargo test --manifest-path deploy/office/convert/Cargo.toml
       - name: AIO image, Unraid and TrueNAS use the stack's Dovecot, Tika and Gotenberg
         run: |
           set -e

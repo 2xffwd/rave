@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { apiGet, apiPost, downloadViaLink } from "@/lib/api";
+import { apiGet, apiPost, apiPut, downloadViaLink } from "@/lib/api";
 import type { AdminLogEntry, AdminUsers, ExportTicket, OneTimePassword } from "@/types/admin";
 import { createReauthStore, reauthAt, withReauth } from "@/hooks/useReauth";
 
@@ -75,6 +75,11 @@ export const useExportUser = () =>
     downloadViaLink(`/admin/exports/${encodeURIComponent(ticket.token)}`, ticket.fileName);
     return ticket;
   });
+/** A user's own Files quota in MB (0: no limit), or null for the server's. */
+export const useSetFilesQuota = () =>
+  useAdminMutation(({ login, quotaMb }: { login: string; quotaMb: number | null }) =>
+    apiPut<{ quotaMb: number | null }>(userPath(login, "files-quota"), { quotaMb }),
+  );
 /** Delete (mail kept for the grace period); `confirm` is the login typed again. */
 export const useDeleteUser = () =>
   useAdminMutation((login: string) =>

@@ -513,6 +513,38 @@ pub struct AppConfig {
     #[serde(default)]
     pub office_preview_cache_only: bool,
 
+    /// `OFFICE_CLI_URL`: the converter of the rave-office image
+    /// (`http://office-convert:3000`, deploy/office/), whose ArtCraft CLIs
+    /// make the previews of Word and PowerPoint files (doc, docx, ppt, pptx)
+    /// instead of Gotenberg. Spreadsheets and the other formats stay on
+    /// OFFICE_CONVERTER_URL; a file the CLI fails on goes there too.
+    #[serde(default)]
+    pub office_cli_url: Option<String>,
+
+    /// `OFFICE_EDITOR_URL`: where the browser loads the editors (the
+    /// rave-office web origin, e.g. `https://office.example.com`). Files
+    /// then offers *Edit* for Word, Excel, PowerPoint, PDF and pictures. Its
+    /// origin goes into the CSP's `frame-src`. Unset: no editors.
+    #[serde(default)]
+    pub office_editor_url: Option<String>,
+
+    /// `FILES_ENABLED`: Files, each user's own files and folders with
+    /// versions and a trash (`crate::files`, `/api/files`). Off by default;
+    /// the administrator turns it on.
+    #[serde(default)]
+    pub files_enabled: bool,
+
+    /// `FILES_QUOTA_MB`: what each user's files may take (MB), versions and
+    /// the trash included (the same bytes count once). An administrator can
+    /// set another quota per user (Administration → Users). 0: no limit.
+    #[serde(default = "default_files_quota_mb")]
+    pub files_quota_mb: u64,
+
+    /// `FILES_MAX_UPLOAD_MB`: the largest single file (MB) an upload or a
+    /// save may bring.
+    #[serde(default = "default_files_max_upload_mb")]
+    pub files_max_upload_mb: u64,
+
     /// When search also asks the IMAP server (Dovecot FTS) for body matches:
     /// `auto` (default) until Rave's own index covers the mailbox (bodies and,
     /// with TIKA_URL, attachments), `always`, or `off`.
@@ -651,6 +683,11 @@ pub struct DemoConfig {
     /// accounts are off in the demo. See [`crate::demo::DemoAccount`].
     #[serde(default)]
     pub accounts: String,
+    /// `DEMO_SEEDING`: `demo.sh seed` sets it while it fills the demo, so
+    /// the seed can upload the example files (`POST /api/files`); never on
+    /// while visitors are let in.
+    #[serde(default)]
+    pub seeding: bool,
 }
 
 impl Default for DemoConfig {
@@ -673,6 +710,7 @@ impl Default for DemoConfig {
             name: None,
             home_url: String::new(),
             accounts: String::new(),
+            seeding: false,
         }
     }
 }
@@ -748,6 +786,9 @@ impl AppConfig {
         // Never a converter; OFFICE_PREVIEW_CACHE_ONLY (previews pre-converted
         // into the cache by the seed) is let through.
         self.office_converter_url = None;
+        self.office_cli_url = None;
+        // The demo keeps no new versions (PUT /api/files/*/content is refused).
+        self.office_editor_url = None;
         self.webauthn_rp_id = None;
         self.webauthn_rp_origin = None;
         self.passkey_android_apps = None;
@@ -823,12 +864,56 @@ fn default_office_preview_cache_mb() -> u64 {
     500
 }
 
+fn default_files_quota_mb() -> u64 {
+    5 * 1024
+}
+
+fn default_files_max_upload_mb() -> u64 {
+    2 * 1024
+}
+
 fn default_office_preview_concurrency() -> usize {
     2
 }
 
 fn default_tika_min_image_bytes() -> u64 {
     30 * 1024
+}
+
+/// `OFFICE_EDITOR_URL`, checked: the URL the web app frames the editors'
+/// bridge page from (no trailing slash), and its origin for the CSP's
+/// `frame-src`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OfficeEditor {
+    pub url: String,
+    pub origin: String,
+}
+
+impl AppConfig {
+    /// The editors' place (`OFFICE_EDITOR_URL`), when it is a plain http(s)
+    /// URL without user, query or fragment; `None` (logged) otherwise. Only
+    /// with Files on.
+    pub fn office_editor(&self) -> Option<OfficeEditor> {
+        if !self.files_enabled {
+            return None;
+        }
+        let raw = self.office_editor_url.as_deref().map(str::trim).filter(|u| !u.is_empty())?;
+        match url::Url::parse(raw) {
+            Ok(u) if matches!(u.scheme(), "http" | "https")
+                && u.host_str().is_some()
+                && u.username().is_empty()
+                && u.password().is_none()
+                && u.query().is_none()
+                && u.fragment().is_none() =>
+            {
+                Some(OfficeEditor { url: u.as_str().trim_end_matches('/').to_string(), origin: u.origin().ascii_serialization() })
+            }
+            _ => {
+                tracing::warn!("OFFICE_EDITOR_URL is not a plain http(s) URL; the editors are off");
+                None
+            }
+        }
+    }
 }
 
 impl AppConfig {
@@ -1419,5 +1504,28 @@ mod tests {
             std::env::remove_var("IMAP_HOST");
             std::env::remove_var("DATA_DIR");
         }
+    }
+
+    #[test]
+    fn the_office_editor_url_must_be_a_plain_http_url() {
+        let mut config: AppConfig = figment::Figment::new().extract().unwrap();
+        config.office_editor_url = Some("https://office.example.com/".into());
+        assert_eq!(config.office_editor(), None, "only with Files on");
+        config.files_enabled = true;
+        let e = config.office_editor().unwrap();
+        assert_eq!((e.url.as_str(), e.origin.as_str()), ("https://office.example.com", "https://office.example.com"));
+        config.office_editor_url = Some(" http://10.0.0.5:3104/editors/ ".into());
+        let e = config.office_editor().unwrap();
+        assert_eq!((e.url.as_str(), e.origin.as_str()), ("http://10.0.0.5:3104/editors", "http://10.0.0.5:3104"));
+        for bad in ["ftp://office.example.com", "https://u:p@office.example.com", "https://office.example.com/?x=1", "https://office.example.com/#a", "not a url", "  "] {
+            config.office_editor_url = Some(bad.into());
+            assert_eq!(config.office_editor(), None, "{bad}");
+        }
+        // Never in the demo.
+        config.office_editor_url = Some("https://office.example.com".into());
+        config.demo.mode = true;
+        config.demo.user = Some("demo".into());
+        config.apply_demo_mode();
+        assert_eq!(config.office_editor(), None);
     }
 }

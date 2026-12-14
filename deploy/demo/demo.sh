@@ -5,7 +5,7 @@
 #                      ext4 image (nodev,nosuid,noexec), so a full demo
 #                      cannot fill the host's disk
 #   ./demo.sh seed     generate the made-up mailbox, fill Rave (contacts,
-#                      calendar, search index) and the chat (a fresh
+#                      calendar, search index, Files) and the chat (a fresh
 #                      homeserver, chat_seed.py) with routing off, convert the
 #                      office attachments into Rave's preview cache with a
 #                      Gotenberg that runs only meanwhile, take the snapshot,
@@ -179,7 +179,7 @@ seed() {
 print(";".join("|".join(a[k] for k in ("name", "address", "auth", "host")) for a in json.load(open(sys.argv[1]))))' "$out/accounts.json")
   # Routing off while seeding: the proxy must not send visitors to a
   # half-filled demo (the router follows DEMO_TRAEFIK, see README.md).
-  DEMO_TRAEFIK=false DEMO_ACCOUNTS="$accounts" DEMO_CHAT_SEEDING=true compose up -d dovecot rave
+  DEMO_TRAEFIK=false DEMO_ACCOUNTS="$accounts" DEMO_CHAT_SEEDING=true DEMO_SEEDING=true compose up -d dovecot rave
   check_demo
   # The API part runs on the chat network (Rave has no published port), which
   # reaches Rave and the homeserver: the chat is seeded while Rave is
@@ -198,7 +198,7 @@ print(";".join("|".join(a[k] for k in ("name", "address", "auth", "host")) for a
   echo "Snapshot taken: $(on_state 'du -sh /state/snapshot | cut -f1')"
   # Now with routing as configured (and no DEMO_ACCOUNTS: they are in the
   # snapshot; no new chat accounts or rooms).
-  DEMO_ACCOUNTS= DEMO_CHAT_SEEDING=false start
+  DEMO_ACCOUNTS= DEMO_CHAT_SEEDING=false DEMO_SEEDING=false start
 }
 
 # The demo serves office previews from Rave's cache only

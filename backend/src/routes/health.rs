@@ -18,6 +18,11 @@ pub struct HealthResponse {
     /// left out when not set.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub demo_home_url: Option<String>,
+    /// Where the editors' bridge page is served (`OFFICE_EDITOR_URL`, the
+    /// rave-office web origin); left out without it. Its origin is in the
+    /// CSP's `frame-src` of every page anyway.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub office_editor_url: Option<String>,
 }
 
 /// Handler for `GET /api/health`.
@@ -33,6 +38,7 @@ pub async fn health_check(
         capabilities: capabilities(&config, fetch.is_some(), office.is_some()),
         native_push_relay: crate::native_push::relay_url(&config),
         demo_home_url: demo_home_url(&config),
+        office_editor_url: config.office_editor().map(|e| e.url),
     })
 }
 
@@ -87,6 +93,14 @@ pub fn capabilities(config: &AppConfig, fetch: bool, office_preview: bool) -> Ve
     if office_preview {
         capabilities.push("office_preview");
     }
+    // Files (FILES_ENABLED): My files, versions, the trash, Save to Files.
+    if config.files_enabled {
+        capabilities.push("files");
+    }
+    // The editors (OFFICE_EDITOR_URL, beta): Edit in Files.
+    if config.office_editor().is_some() {
+        capabilities.push("office_editor");
+    }
     // Calendar subscriptions (.ics / webcal:// URLs): the server fetches
     // them, so never in the demo.
     if !config.demo.mode {
@@ -138,6 +152,23 @@ mod tests {
         assert_eq!(super::demo_home_url(&config), None);
         config.demo.home_url = "javascript:alert(1)".into();
         assert_eq!(super::demo_home_url(&config), None);
+    }
+
+    #[test]
+    fn files_is_a_capability_when_enabled() {
+        let mut config: crate::config::AppConfig = figment::Figment::new().extract().unwrap();
+        assert!(!super::capabilities(&config, false, false).contains(&"files"));
+        config.files_enabled = true;
+        assert!(super::capabilities(&config, false, false).contains(&"files"));
+    }
+
+    #[test]
+    fn office_editor_is_a_capability_with_files_and_a_url() {
+        let mut config: crate::config::AppConfig = figment::Figment::new().extract().unwrap();
+        config.office_editor_url = Some("https://office.example.com".into());
+        assert!(!super::capabilities(&config, false, false).contains(&"office_editor"));
+        config.files_enabled = true;
+        assert!(super::capabilities(&config, false, false).contains(&"office_editor"));
     }
 
     #[test]
@@ -249,6 +280,11 @@ mod tests {
             office_preview_cache_mb: 500,
             office_preview_concurrency: 2,
             office_preview_cache_only: false,
+            office_cli_url: None,
+            office_editor_url: None,
+            files_enabled: false,
+            files_quota_mb: 5120,
+            files_max_upload_mb: 2048,
             server_search: "auto".into(),
             body_cache_days: "30".into(),
             body_cache_recent_open_days: 14,

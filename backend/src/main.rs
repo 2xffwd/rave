@@ -10,6 +10,7 @@ mod error;
 mod extra_ca;
 mod db;
 mod fetch;
+mod files;
 mod follow_up;
 mod filter_suggest;
 mod email_theme;
@@ -488,6 +489,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     if let Some(p) = &office_preview {
         p.spawn_age_sweep();
     }
+    // Files (FILES_ENABLED): stray uploads, old versions and the trash.
+    files::spawn_sweep(config.clone(), Arc::clone(&db_pool_manager));
 
     let pools_at_exit = Arc::clone(&db_pool_manager);
     let admin: Arc<routes::admin::AdminState> = Default::default();

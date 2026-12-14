@@ -562,6 +562,10 @@ pub(crate) mod tests {
         sign_in(&ctx, &store, ANNA).await;
         sign_in(&ctx, &store, BOB).await;
         start_everything(&ctx, ANNA).await;
+        // Her Files (blobs) go with the directory.
+        let blob = Path::new(&ctx.data_dir).join(&anna).join(crate::files::store::DIR).join("blobs/ab").join("ab".repeat(32));
+        std::fs::create_dir_all(blob.parent().unwrap()).unwrap();
+        std::fs::write(&blob, b"x").unwrap();
 
         let report = delete_user_data(&ctx, &anna).await.unwrap();
         assert_eq!(report.sessions, 1);

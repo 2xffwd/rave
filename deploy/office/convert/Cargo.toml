@@ -1,0 +1,16 @@
+[package]
+name = "rave-office-convert"
+version = "0.1.0"
+edition = "2024"
+description = "Rave's converter in the rave-office image: Word and PowerPoint files to PDF with ArtCraft's CLIs, behind Gotenberg's LibreOffice route"
+license = "MIT"
+publish = false
+
+# No dependencies: an HTTP/1.1 server for one route, from the standard library.
+[dependencies]
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+panic = "abort"

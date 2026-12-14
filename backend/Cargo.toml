@@ -35,6 +35,10 @@ mail-parser = "0.11.2"
 csv = "1"
 encoding_rs = "0.8"
 futures = "0.3.32"
+# Files uploads: the multipart parser axum uses, on a metered body, so text
+# fields and part headers are bounded while file parts stream (already in
+# the tree via axum's multipart).
+multer = "3"
 # Administration → Users → Export: the .tar.gz streamed to the browser.
 tar = { version = "0.4", default-features = false }
 flate2 = "1"
@@ -63,6 +67,13 @@ p256 = { version = "0.13", features = ["ecdh", "ecdsa"] }
 hkdf = "0.12"
 sha2_10 = { package = "sha2", version = "0.10" }
 psl = "2"
+# Files (#79): names compared and stored in Unicode NFC (a name typed on a
+# Mac and one from Windows are the same name); already in the tree via the
+# Matrix SDK.
+unicode-normalization = "0.1"
+# Files: a type for an uploaded file from its name (the browser's is only a
+# hint); already in the tree via tower-http.
+mime_guess = "2"
 # Sender trust: international (punycode) domains decoded for the look-alike check.
 idna = "1"
 # ARGON2ID hashes for the built-in passwd-file user directory (users/directory.rs).

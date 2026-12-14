@@ -8,7 +8,8 @@ so Rave syncs and indexes the mailbox, creates the contacts and calendar
 events from OUT/contacts.json and OUT/calendar.json (written by generate.py),
 checks the identity's display name (DEMO_NAME), waits until the search index covers the
 mailbox, names and colours the tags Rave made from the Maildir's keywords
-(OUT/tags.json), and signs out. Python standard library only; talks to Rave over
+(OUT/tags.json), uploads the example files (OUT/files.json, with Files on and
+DEMO_SEEDING), and signs out. Python standard library only; talks to Rave over
 plain HTTP on the host (Rave's published loopback port).
 
 With --chat-hs (the demo's own homeserver), it also turns chat on for the demo
@@ -35,6 +36,23 @@ class DemoLimit(Exception):
     """429 DEMO_LIMIT: the demo's limit of changes a minute."""
 
 
+class Multipart:
+    """A multipart/form-data body: text fields and files, in order."""
+
+    def __init__(self, parts):
+        boundary = "rave-seed-" + base64.b16encode(os.urandom(8)).decode()
+        out = []
+        for name, filename, value in parts:
+            disposition = f'form-data; name="{name}"' + (f'; filename="{filename}"' if filename is not None else "")
+            out.append(f"--{boundary}\r\nContent-Disposition: {disposition}\r\n".encode())
+            if filename is not None:
+                out.append(b"Content-Type: application/octet-stream\r\n")
+            out.append(b"\r\n" + (value if isinstance(value, bytes) else value.encode()) + b"\r\n")
+        out.append(f"--{boundary}--\r\n".encode())
+        self.data = b"".join(out)
+        self.content_type = f"multipart/form-data; boundary={boundary}"
+
+
 class Rave:
     def __init__(self, url):
         self.url = url.rstrip("/")
@@ -52,11 +70,14 @@ class Rave:
         return self._request(method, path, body, ok)
 
     def _request(self, method, path, body, ok):
-        data = None if body is None else json.dumps(body).encode()
+        if isinstance(body, Multipart):
+            data, content_type = body.data, body.content_type
+        else:
+            data, content_type = (None, None) if body is None else (json.dumps(body).encode(), "application/json")
         req = urllib.request.Request(self.url + "/api" + path, data=data, method=method)
         req.add_header("X-Requested-With", "XMLHttpRequest")
-        if data is not None:
-            req.add_header("Content-Type", "application/json")
+        if content_type is not None:
+            req.add_header("Content-Type", content_type)
         if self.cookies:
             req.add_header("Cookie", "; ".join(f"{k}={v}" for k, v in self.cookies.items()))
         if self.account:
@@ -130,6 +151,32 @@ def name_tags(rave, out_dir):
         done += 1
         print(f"  tag {w['name']}: {tag.get('message_count')} messages")
     print(f"named {done} of {len(wanted)} tags")
+
+
+def seed_files(rave, out_dir):
+    """Files (generate.py's files/ and files.json): each file uploaded with
+    its path (folders are made on the way), then tagged. Uploads need
+    DEMO_SEEDING (demo.sh seed sets it); a Rave without Files is skipped."""
+    path = os.path.join(out_dir, "files.json")
+    if not os.path.exists(path):
+        return
+    if "files" not in rave.request("GET", "/health").get("capabilities", []):
+        print("  Files are off (FILES_ENABLED): no example files", file=sys.stderr)
+        return
+    with open(path) as f:
+        wanted = json.load(f)
+    tags = {t["name"]: t["id"] for t in rave.request("GET", "/tags")["tags"]}
+    for w in wanted:
+        with open(os.path.join(out_dir, "files", *w["path"].split("/")), "rb") as fh:
+            data = fh.read()
+        name = w["path"].rsplit("/", 1)[-1]
+        body = Multipart([("path", None, w["path"]), ("file", name, data)])
+        up = rave.request("POST", "/files?conflict=version", body)
+        file_id = up["files"][0]["id"]
+        for tag in w["tags"]:
+            if tag in tags:
+                rave.request("PUT", f"/files/{file_id}/tags/{urllib.parse.quote(tags[tag], safe='')}")
+    print(f"uploaded {len(wanted)} files")
 
 
 def seed_tasks(rave):
@@ -396,6 +443,7 @@ def main():
         print("no sync before the timeout; the snapshot is taken anyway", file=sys.stderr)
 
     name_tags(rave, args.dir)
+    seed_files(rave, args.dir)
 
     stop.set()
     rave.request("POST", "/auth/logout", {})

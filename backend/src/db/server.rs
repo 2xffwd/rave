@@ -205,6 +205,31 @@ pub fn add_user(conn: &Connection, login: &str, user_hash: &str, created_by: &st
     .map_err(sql)
 }
 
+/// An administrator's Files quota for the user (MB); `None` goes back to
+/// `FILES_QUOTA_MB`.
+pub fn set_files_quota(conn: &Connection, login: &str, user_hash: &str, quota_mb: Option<u64>) -> Result<(), String> {
+    ensure_row(conn, login, user_hash)?;
+    let mb = quota_mb.map(|q| q.min(i64::MAX as u64) as i64);
+    conn.execute("UPDATE users SET files_quota_mb = ?2 WHERE rave_lower(login) = rave_lower(?1)", params![login, mb])
+        .map(|_| ())
+        .map_err(sql)
+}
+
+/// The administrator's Files quota for a data directory (MB), if set (the
+/// largest, should two logins share it).
+pub fn files_quota_for_hash(conn: &Connection, user_hash: &str) -> Result<Option<u64>, String> {
+    conn.query_row("SELECT MAX(files_quota_mb) FROM users WHERE user_hash = ?1", [user_hash], |r| r.get::<_, Option<i64>>(0))
+        .map(|v| v.map(|v| v.max(0) as u64))
+        .map_err(sql)
+}
+
+/// Every Files quota an administrator set, by lower-case login.
+pub fn files_quotas(conn: &Connection) -> Result<std::collections::HashMap<String, u64>, String> {
+    let mut stmt = conn.prepare("SELECT login, files_quota_mb FROM users WHERE files_quota_mb IS NOT NULL").map_err(sql)?;
+    let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?.to_lowercase(), r.get::<_, i64>(1)?.max(0) as u64))).map_err(sql)?;
+    rows.collect::<Result<_, _>>().map_err(sql)
+}
+
 /// Set or clear "must change password" for the user.
 pub fn set_must_change(conn: &Connection, login: &str, user_hash: &str, on: bool) -> Result<(), String> {
     ensure_row(conn, login, user_hash)?;
@@ -502,6 +527,17 @@ mod tests {
         assert_eq!(users.iter().map(|u| u.login.as_str()).collect::<Vec<_>>(), ["anna@example.com", "bob@example.com"]);
         assert_eq!(with_server_db(&db, |c| logins_for_hash(c, "bb22")).await.unwrap(), ["bob@example.com"]);
         assert!(with_server_db(&db, |c| get_user(c, "carl@example.com")).await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn files_quota_per_user() {
+        let db = ServerDb::open_in_memory();
+        assert_eq!(with_server_db(&db, |c| files_quota_for_hash(c, "aa11")).await.unwrap(), None);
+        with_server_db(&db, |c| set_files_quota(c, "Anna@example.com", "aa11", Some(10_240))).await.unwrap();
+        assert_eq!(with_server_db(&db, |c| files_quota_for_hash(c, "aa11")).await.unwrap(), Some(10_240));
+        assert_eq!(with_server_db(&db, files_quotas).await.unwrap().get("anna@example.com"), Some(&10_240));
+        with_server_db(&db, |c| set_files_quota(c, "anna@example.com", "aa11", None)).await.unwrap();
+        assert_eq!(with_server_db(&db, |c| files_quota_for_hash(c, "aa11")).await.unwrap(), None);
     }
 
     #[tokio::test]

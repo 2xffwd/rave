@@ -55,6 +55,7 @@ vi.mock("@/hooks/useMessages", () => ({
 }));
 vi.mock("@/hooks/usePgp", () => ({
   usePgpKeys: () => ({ data: null }),
+  useServerHealth: () => ({ data: undefined }),
   useServerCapability: (cap: string) => (cap === "image_proxy" ? proxy.on : false),
 }));
 vi.mock("../EmailRenderer", async () => {

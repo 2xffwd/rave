@@ -108,6 +108,11 @@
             office_preview_cache_mb: 500,
             office_preview_concurrency: 2,
             office_preview_cache_only: false,
+            office_cli_url: None,
+            office_editor_url: None,
+            files_enabled: false,
+            files_quota_mb: 5120,
+            files_max_upload_mb: 2048,
             server_search: "auto".into(),
             body_cache_days: "30".into(),
             body_cache_recent_open_days: 14,
@@ -212,6 +217,11 @@
             office_preview_cache_mb: 500,
             office_preview_concurrency: 2,
             office_preview_cache_only: false,
+            office_cli_url: None,
+            office_editor_url: None,
+            files_enabled: false,
+            files_quota_mb: 5120,
+            files_max_upload_mb: 2048,
             server_search: "auto".into(),
             body_cache_days: "30".into(),
             body_cache_recent_open_days: 14,
@@ -316,6 +326,11 @@
             office_preview_cache_mb: 500,
             office_preview_concurrency: 2,
             office_preview_cache_only: false,
+            office_cli_url: None,
+            office_editor_url: None,
+            files_enabled: false,
+            files_quota_mb: 5120,
+            files_max_upload_mb: 2048,
             server_search: "auto".into(),
             body_cache_days: "30".into(),
             body_cache_recent_open_days: 14,
@@ -537,6 +552,11 @@
             office_preview_cache_mb: 500,
             office_preview_concurrency: 2,
             office_preview_cache_only: false,
+            office_cli_url: None,
+            office_editor_url: None,
+            files_enabled: false,
+            files_quota_mb: 5120,
+            files_max_upload_mb: 2048,
             server_search: "auto".into(),
             body_cache_days: "30".into(),
             body_cache_recent_open_days: 14,
@@ -641,6 +661,11 @@
             office_preview_cache_mb: 500,
             office_preview_concurrency: 2,
             office_preview_cache_only: false,
+            office_cli_url: None,
+            office_editor_url: None,
+            files_enabled: false,
+            files_quota_mb: 5120,
+            files_max_upload_mb: 2048,
             server_search: "auto".into(),
             body_cache_days: "30".into(),
             body_cache_recent_open_days: 14,
@@ -9073,6 +9098,20 @@ exit 0
         }
 
         #[tokio::test]
+        async fn only_the_seed_uploads_files() {
+            let dir = setup_static_dir();
+            let app = demo_app(dir.path().to_str().unwrap(), |_| {});
+            let (status, body, _) = send(&app, "POST", "/api/files", b"x".to_vec()).await;
+            assert_eq!((status, code(&body)), (StatusCode::FORBIDDEN, "DEMO_MODE"));
+            // DEMO_SEEDING (demo.sh seed): through the guard, to the session check.
+            let app = demo_app(dir.path().to_str().unwrap(), |d| d.seeding = true);
+            let (status, _, _) = send(&app, "POST", "/api/files", vec![b'x'; 64 * 1024]).await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED);
+            let (status, body, _) = send(&app, "PUT", "/api/files/1/content", b"x".to_vec()).await;
+            assert_eq!((status, code(&body)), (StatusCode::FORBIDDEN, "DEMO_MODE"), "only uploads");
+        }
+
+        #[tokio::test]
         async fn refuses_uploads_imports_other_servers_and_account_changes() {
             let dir = setup_static_dir();
             let app = demo_app(dir.path().to_str().unwrap(), |_| {});
@@ -9084,6 +9123,10 @@ exit 0
                 ("POST", "/api/pgp/keys"),
                 ("POST", "/share-target"),
                 ("GET", "/share-target"),
+                ("POST", "/api/files"),
+                ("PUT", "/api/files/1/content"),
+                ("POST", "/api/files/trash/empty"),
+                ("POST", "/api/messages/INBOX/1/attachments/0/save-to-files"),
                 // Other accounts, import, sending through other servers, OAuth
                 ("POST", "/api/fetch-accounts"),
                 ("POST", "/api/fetch-accounts/1/import/start"),
@@ -9441,6 +9484,8 @@ mod sign_in_security;
 mod sign_in_sync;
 
 mod webhooks;
+
+mod files;
 
 mod mute_follow_up;
 

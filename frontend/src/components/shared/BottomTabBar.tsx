@@ -1,6 +1,7 @@
 "use client";
 
-import { Mail, Calendar, Users, Search, PenSquare, ListTodo, MessageCircle } from "lucide-react";
+import { Mail, Calendar, Users, Search, PenSquare, ListTodo, MessageCircle, FolderClosed } from "lucide-react";
+import { useFilesEnabled } from "@/hooks/useFiles";
 import { useUiStore } from "@/stores/useUiStore";
 import { useMobileNav } from "@/hooks/useMobileNav";
 import { useOpenOldestUnread } from "@/hooks/useNavBadges";
@@ -25,7 +26,7 @@ interface TabExtras {
   items: NavMenuItem[];
 }
 
-const OPTIONAL_TAB_ORDER = ["calendar", "contacts", "tasks", "search", "compose"] as const;
+const OPTIONAL_TAB_ORDER = ["calendar", "contacts", "tasks", "files", "search", "compose"] as const;
 
 type OptionalTab = (typeof OPTIONAL_TAB_ORDER)[number];
 
@@ -35,6 +36,7 @@ function tabIcon(tab: string) {
     case "calendar": return <Calendar className="size-5" />;
     case "contacts": return <Users className="size-5" />;
     case "tasks": return <ListTodo className="size-5" />;
+    case "files": return <FolderClosed className="size-5" />;
     case "chat": return <MessageCircle className="size-5" />;
     case "search": return <Search className="size-5" />;
     case "compose": return <PenSquare className="size-5" />;
@@ -47,6 +49,7 @@ const TAB_LABELS = {
   calendar: "calendar",
   contacts: "contacts",
   tasks: "tasks",
+  files: "files",
   chat: "chat",
   search: "search",
   compose: "compose",
@@ -67,10 +70,13 @@ export function useBottomTabs(): string[] {
   const enabledTabs = parseMobileNavTabs(prefs?.mobile_nav_tabs);
   const mobileCompose = prefs?.mobile_compose ?? "fab";
   const chat = useChatConnected();
+  const files = useFilesEnabled();
   const visibleTabs: string[] = chat ? ["mail", "chat"] : ["mail"];
   for (const tab of OPTIONAL_TAB_ORDER) {
     if (tab === "compose") {
       if (mobileCompose === "tab") visibleTabs.push("compose");
+    } else if (tab === "files" && !files) {
+      continue;
     } else if (enabledTabs.includes(tab as OptionalTab)) {
       visibleTabs.push(tab);
     }
@@ -162,6 +168,9 @@ export function BottomTabBar() {
       case "contacts":
         setViewMode("contacts");
         break;
+      case "files":
+        setViewMode("files");
+        break;
       case "tasks":
         // Changed cards on shared boards: in Tasks, the next board with changes opens (repeated taps go through them).
         if (tasks.unread > 0 && openNextChangedBoard()) break;
@@ -190,6 +199,7 @@ export function BottomTabBar() {
     if (tab === "calendar") return viewMode === "calendar";
     if (tab === "contacts") return viewMode === "contacts";
     if (tab === "tasks") return viewMode === "tasks";
+    if (tab === "files") return viewMode === "files";
     if (tab === "chat") return viewMode === "chat";
     // search and compose are never highlighted as active destinations
     return false;

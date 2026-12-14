@@ -510,7 +510,7 @@ impl WebPush {
             return;
         }
         // Anything that may change the unread count: the app's badge follows.
-        if !matches!(event, MailEvent::OutboxStateChanged { .. } | MailEvent::JobProgress { .. }) {
+        if !matches!(event, MailEvent::OutboxStateChanged { .. } | MailEvent::JobProgress { .. } | MailEvent::FilesChanged { .. }) {
             self.schedule_badge(user_hash);
         }
         let (folder, count, sender, subject, uid) = match event {

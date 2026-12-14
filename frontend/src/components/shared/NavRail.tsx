@@ -9,6 +9,7 @@ import {
   ListTodo,
   MessageCircle,
   Settings,
+  FolderClosed,
   Moon,
   Sun,
 } from "lucide-react";
@@ -28,6 +29,7 @@ import { NavBadge, useNavItemMenu, type NavMenuItem } from "@/components/shared/
 import { useChatNavBadge, useMailNavBadge } from "@/components/shared/NavMarkRead";
 import { CalendarDot, useCalendarNavBadge } from "@/components/shared/CalendarNavBadge";
 import { useOpenNextChangedBoard, useTasksNavBadge } from "@/components/shared/TasksNavBadge";
+import { useFilesEnabled } from "@/hooks/useFiles";
 
 type NavButtonClickEvent = MouseEvent<Element>;
 
@@ -128,6 +130,8 @@ export function NavRail() {
   const chatBadge = useChatNavBadge();
   const tasks = useTasksNavBadge();
   const openNextChangedBoard = useOpenNextChangedBoard();
+  // Files (FILES_ENABLED): only on servers that have them.
+  const files = useFilesEnabled();
 
   const toggleTheme = useCallback((event: NavButtonClickEvent) => {
     const next = resolvedTheme === "dark" ? "light" : "dark";
@@ -217,6 +221,14 @@ export function NavRail() {
             menu={tasks.items}
           />
           {tasks.dialog}
+          {files && (
+            <NavButton
+              icon={<FolderClosed className="size-5" />}
+              label={t("files")}
+              active={viewMode === "files"}
+              onClick={() => setViewMode(viewMode === "files" ? "mail" : "files")}
+            />
+          )}
           {chat && (
             <NavButton
               icon={<MessageCircle className="size-5" />}
