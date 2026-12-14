@@ -19,6 +19,7 @@ import { ComposeFab } from "@/components/shared/ComposeFab";
 import { FolderTree } from "@/components/mail/FolderTree";
 import { MessageList } from "@/components/mail/MessageList";
 import { BulkJobProgress } from "@/components/mail/BulkJobProgress";
+import { FilterSuggestionPrompt } from "@/components/mail/FilterSuggestionPrompt";
 import { ReadingPane } from "@/components/mail/ReadingPane";
 import {
   CalendarPanel,
@@ -152,6 +153,7 @@ export default function MailPage() {
         <ComposeFab />
       </div>
       <BulkJobProgress />
+      <FilterSuggestionPrompt />
       <KeyboardShortcuts />
       <CommandPalette />
       <SubscriptionDialog />

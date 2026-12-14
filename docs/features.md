@@ -477,6 +477,19 @@ Your chats next to your mail, in the same app. The full guide: [Chat](chat.md).
   runs the new rule over the mail already there as a job with progress, Stop and Undo for the move
   (forwarding only for new mail). A rule Sieve cannot hold (body, subject-or-body or regex conditions, tags) says
   in the editor that it runs only in Rave, while Rave is connected.
+- *Filter suggestions*: when you keep moving mail from the same sender to the same folder (or
+  giving it the same tag), a note after the move asks "You often move mail from X to Y. Create a
+  filter?" *Create filter* opens the editor with the sender (or its domain) and the move or tag,
+  and *Also apply to existing messages* on offer; *Not for this sender* and *Never ask* turn it
+  down. It takes at least 3 times to the same place within 30 days, and that place at least 80 % of
+  where that sender's mail went (folders and tags are counted apart). A whole domain is suggested
+  when at least 2 of its senders go there, never for webmail domains (gmail.com, outlook.com,
+  hotmail, yahoo, icloud.com, proton.me, gmx, web.de, …). Not when a filter with that sender or
+  domain and that action exists, and at most once a week per sender. Only your own moves into your
+  own folders and the tags you add count: not Archive, Delete, Junk or the Inbox, not filters,
+  *Select all N matching* jobs or AI agents. The counts stay in your own database, per sender, for
+  90 days. Settings → Filters has the *Suggest filters* switch (off forgets the counts) and the
+  senders and domains you turned down, each with Undo.
 - Filters an AI agent made are marked *agent* in the list; agents can make filters that only file
   and tag, and change or delete only those ([MCP](mcp.md#filters)).
 - A vacation reply with a subject, a message, optional dates and how often one sender gets it.

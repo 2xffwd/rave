@@ -999,6 +999,25 @@
         "anyoneAt": "Tout le monde chez {domain}",
         "notUsed": "Non utilisé dans le filtre (les filtres n'ont pas de conditions de dossier, de date, d'état lu, d'étiquette ou de nom de pièce jointe) :",
         "bodyHint": "Les mots de la recherche deviennent « Objet ou corps (aperçu) contient » : le filtre les cherche dans l'objet et le début du texte du message."
+      },
+      "suggest": {
+        "title": "Suggestions de filtres",
+        "description": "Quand vous déplacez ou étiquetez sans cesse le courrier d’un même expéditeur de la même façon, Rave propose d’en faire un filtre.",
+        "toggle": "Suggérer des filtres",
+        "toggleHint": "Compte, par expéditeur, vos propres déplacements vers vos dossiers et les étiquettes que vous ajoutez, pendant 90 jours. Les désactiver les oublie.",
+        "dismissedTitle": "Pas de suggestion pour",
+        "dismissedHint": "Les expéditeurs et domaines pour lesquels vous avez choisi « Pas pour cet expéditeur ».",
+        "dismissedEmpty": "Aucun.",
+        "undoFor": "Suggérer à nouveau des filtres pour {key}",
+        "toastFolder": "Vous déplacez souvent le courrier de {from} vers {folder}. Créer un filtre ?",
+        "toastTag": "Vous étiquetez souvent le courrier de {from} avec {tag}. Créer un filtre ?",
+        "anyoneAt": "toute personne de {domain}",
+        "create": "Créer un filtre",
+        "notForSender": "Pas pour cet expéditeur",
+        "notForDomain": "Pas pour ce domaine",
+        "neverAsk": "Ne jamais demander",
+        "dismissedToast": "Plus de suggestions de filtres pour {key}.",
+        "offToast": "Les suggestions de filtres sont désactivées. Réactivez-les dans Paramètres → Filtres."
       }
     },
     "groups": {
@@ -1538,6 +1557,11 @@
         "label": "Webhooks",
         "description": "Prévenir un autre service des nouveaux e-mails et messages de chat",
         "keywords": "webhook, webhooks, automatisation, home assistant, n8n, zapier, intégration, rappel, callback, notifier, notification"
+      },
+      "filterSuggestions": {
+        "label": "Suggérer des filtres",
+        "description": "Proposer un filtre quand le courrier d’un expéditeur va toujours au même endroit",
+        "keywords": "suggestions, apprendre, expéditeur, refusés, automatique"
       }
     },
     "mailbox": {

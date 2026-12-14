@@ -999,6 +999,25 @@
         "anyoneAt": "Alle bei {domain}",
         "notUsed": "Nicht im Filter verwendet (Filter haben keine Bedingungen für Ordner, Datum, Gelesen-Status, Tag oder Anhangsname):",
         "bodyHint": "Wörter aus der Suche werden zu „Betreff oder Inhalt (Vorschau) enthält“: Der Filter sucht sie im Betreff und am Anfang des Nachrichtentexts."
+      },
+      "suggest": {
+        "title": "Filtervorschläge",
+        "description": "Wenn du E-Mails desselben Absenders immer wieder gleich verschiebst oder taggst, bietet Rave an, daraus einen Filter zu machen.",
+        "toggle": "Filter vorschlagen",
+        "toggleHint": "Zählt pro Absender deine eigenen Verschiebungen in deine Ordner und die Tags, die du vergibst, für 90 Tage. Beim Ausschalten werden sie vergessen.",
+        "dismissedTitle": "Nicht vorgeschlagen für",
+        "dismissedHint": "Absender und Domains, für die du „Nicht für diesen Absender“ gewählt hast.",
+        "dismissedEmpty": "Keine.",
+        "undoFor": "Wieder Filter für {key} vorschlagen",
+        "toastFolder": "Du verschiebst E-Mails von {from} oft nach {folder}. Filter erstellen?",
+        "toastTag": "Du taggst E-Mails von {from} oft mit {tag}. Filter erstellen?",
+        "anyoneAt": "allen bei {domain}",
+        "create": "Filter erstellen",
+        "notForSender": "Nicht für diesen Absender",
+        "notForDomain": "Nicht für diese Domain",
+        "neverAsk": "Nie fragen",
+        "dismissedToast": "Keine Filtervorschläge mehr für {key}.",
+        "offToast": "Filtervorschläge sind aus. Unter Einstellungen → Filter kannst du sie wieder einschalten."
       }
     },
     "groups": {
@@ -1538,6 +1557,11 @@
         "label": "Webhooks",
         "description": "Einen anderen Dienst über neue E-Mails und Chatnachrichten informieren",
         "keywords": "webhook, webhooks, automatisierung, home assistant, n8n, zapier, integration, callback, benachrichtigen, benachrichtigung"
+      },
+      "filterSuggestions": {
+        "label": "Filter vorschlagen",
+        "description": "Einen Filter anbieten, wenn E-Mails eines Absenders immer am selben Ort landen",
+        "keywords": "Vorschläge, lernen, Absender, abgelehnt, automatisch"
       }
     },
     "mailbox": {

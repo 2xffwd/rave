@@ -999,6 +999,25 @@
         "anyoneAt": "Iedereen bij {domain}",
         "notUsed": "Niet gebruikt in het filter (filters hebben geen voorwaarden voor map, datum, gelezen-status, label of bijlagenaam):",
         "bodyHint": "Woorden uit de zoekopdracht worden “Onderwerp of inhoud (voorbeeld) bevat”: het filter zoekt ze in het onderwerp en het begin van de berichttekst."
+      },
+      "suggest": {
+        "title": "Filtersuggesties",
+        "description": "Als je mail van dezelfde afzender steeds op dezelfde manier verplaatst of labelt, biedt Rave aan er een filter van te maken.",
+        "toggle": "Filters voorstellen",
+        "toggleHint": "Telt per afzender je eigen verplaatsingen naar je mappen en de labels die je toevoegt, 90 dagen lang. Uitzetten vergeet ze.",
+        "dismissedTitle": "Niet voorgesteld voor",
+        "dismissedHint": "Afzenders en domeinen waarvoor je „Niet voor deze afzender” koos.",
+        "dismissedEmpty": "Geen.",
+        "undoFor": "Weer filters voorstellen voor {key}",
+        "toastFolder": "Je verplaatst mail van {from} vaak naar {folder}. Een filter maken?",
+        "toastTag": "Je labelt mail van {from} vaak met {tag}. Een filter maken?",
+        "anyoneAt": "iedereen bij {domain}",
+        "create": "Filter maken",
+        "notForSender": "Niet voor deze afzender",
+        "notForDomain": "Niet voor dit domein",
+        "neverAsk": "Nooit vragen",
+        "dismissedToast": "Geen filtersuggesties meer voor {key}.",
+        "offToast": "Filtersuggesties staan uit. Zet ze weer aan via Instellingen → Filters."
       }
     },
     "groups": {
@@ -1538,6 +1557,11 @@
         "label": "Webhooks",
         "description": "Laat een andere dienst weten dat er nieuwe mail en chatberichten zijn",
         "keywords": "webhook, webhooks, automatisering, home assistant, n8n, zapier, integratie, callback, melding, notificatie"
+      },
+      "filterSuggestions": {
+        "label": "Filters voorstellen",
+        "description": "Een filter aanbieden als mail van een afzender steeds op dezelfde plek belandt",
+        "keywords": "suggesties, leren, afzender, afgewezen, automatisch"
       }
     },
     "mailbox": {

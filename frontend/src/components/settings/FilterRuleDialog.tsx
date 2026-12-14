@@ -355,7 +355,7 @@ export function FilterRuleDialog({
     initial?.conditions ?? (source?.conditions.length ? source.conditions : [{ field: "from", op: "contains", value: "" }]),
   );
   // From a message: the sender, or anyone at the sender's domain.
-  const [byDomain, setByDomain] = useState(false);
+  const [byDomain, setByDomain] = useState(!!source?.byDomain);
   const chooseSender = (domain: boolean) => {
     if (!source?.sender) return;
     setByDomain(domain);
@@ -363,7 +363,11 @@ export function FilterRuleDialog({
   };
   const [applyNow, setApplyNow] = useState(false);
   const [actions, setActions] = useState<FilterAction[]>(
-    initial?.actions?.length ? initial.actions : [{ action_type: "move", action_value: null }],
+    initial?.actions?.length
+      ? initial.actions
+      : source?.actions?.length
+        ? source.actions
+        : [{ action_type: "move", action_value: null }],
   );
   // A rule kept as Sieve text (server-side Sieve mode) is edited as text.
   const [rawText, setRawText] = useState<string | null>(initial?.raw ?? null);

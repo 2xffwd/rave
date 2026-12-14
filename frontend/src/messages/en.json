@@ -999,6 +999,25 @@
         "anyoneAt": "Anyone at {domain}",
         "notUsed": "Not used in the filter (filters have no folder, date, read state, tag or attachment name conditions):",
         "bodyHint": "Words from the search become “Subject or body (preview) contains”: the filter looks for them in the subject and the start of the message text."
+      },
+      "suggest": {
+        "title": "Filter suggestions",
+        "description": "When you keep moving or tagging mail from the same sender the same way, Rave offers to make it a filter.",
+        "toggle": "Suggest filters",
+        "toggleHint": "Counts, per sender, your own moves to your folders and the tags you add, for 90 days. Turning it off forgets them.",
+        "dismissedTitle": "Not suggested for",
+        "dismissedHint": "Senders and domains you chose “Not for this sender” for.",
+        "dismissedEmpty": "None.",
+        "undoFor": "Suggest filters for {key} again",
+        "toastFolder": "You often move mail from {from} to {folder}. Create a filter?",
+        "toastTag": "You often tag mail from {from} as {tag}. Create a filter?",
+        "anyoneAt": "anyone at {domain}",
+        "create": "Create filter",
+        "notForSender": "Not for this sender",
+        "notForDomain": "Not for this domain",
+        "neverAsk": "Never ask",
+        "dismissedToast": "No more filter suggestions for {key}.",
+        "offToast": "Filter suggestions are off. Turn them on again in Settings → Filters."
       }
     },
     "groups": {
@@ -1538,6 +1557,11 @@
         "label": "Webhooks",
         "description": "Tell another service about new mail and chat messages",
         "keywords": "webhook, automation, home assistant, n8n, zapier, integration, callback, notify"
+      },
+      "filterSuggestions": {
+        "label": "Suggest filters",
+        "description": "Offer a filter when mail from a sender keeps going to the same place",
+        "keywords": "suggestions, learn, sender, dismissed, automatic"
       }
     },
     "mailbox": {

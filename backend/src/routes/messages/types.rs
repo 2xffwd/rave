@@ -233,6 +233,10 @@ pub(crate) struct BulkMessageOpResponse {
     /// UIDs from the request that did not correspond to a cached message in
     /// the folder. Empty when every UID was found.
     pub(crate) failed_uids: Vec<u32>,
+    /// A move by the user: the filter to suggest for it (#89), if any.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub(crate) filter_suggestion: Option<crate::filter_suggest::FilterSuggestion>,
 }
 
 /// Response envelope for `GET /api/folders/:folder/messages`.

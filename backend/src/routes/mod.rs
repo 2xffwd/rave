@@ -53,6 +53,7 @@ pub(crate) mod draft_paths;
 pub mod drafts;
 pub mod export_notice;
 pub mod fetch_accounts;
+pub mod filter_suggestions;
 pub mod filters;
 pub mod folder_mgmt;
 pub mod folders;
@@ -1117,6 +1118,12 @@ pub fn create_router(svc: AppServices) -> Router {
         .route("/filters/reorder", put(filters::reorder_filters_handler))
         .route("/filters/apply", post(filters::apply_filters_handler))
         .route("/filters/junk-sender", post(filters::junk_sender_handler))
+        .route(
+            "/filters/suggestions",
+            get(filter_suggestions::get_settings).put(filter_suggestions::set_settings),
+        )
+        .route("/filters/suggestions/dismissed", post(filter_suggestions::dismiss))
+        .route("/filters/suggestions/dismissed/remove", post(filter_suggestions::undismiss))
         .route("/push/key", get(push::key_handler))
         .route("/push/subscribe", post(push::subscribe_handler))
         .route("/push/unsubscribe", post(push::unsubscribe_handler))
