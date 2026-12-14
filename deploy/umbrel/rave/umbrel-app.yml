@@ -25,7 +25,7 @@ environment:
     note: For passkeys, the full https address you open Rave by, e.g. https://mail.example.com. Then sign in only over that address.
 category: social
 name: Rave
-version: "0.16.0"
+version: "0.17.0"
 tagline: All your mail in one self-hosted mailbox
 description: >-
   Rave is a fast webmail that collects the mail of your Gmail, Outlook.com, work and other
