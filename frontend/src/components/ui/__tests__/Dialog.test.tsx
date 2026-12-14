@@ -88,8 +88,8 @@ describe("Dialog", () => {
     });
     expect(await answerConfirm("Cancel")).toBe("Discard the changes?");
     expect(onClose).not.toHaveBeenCalled();
-    // The question's Escape closed only the question.
-    expect(screen.getByRole("dialog", { name: "Rename" })).not.toBeNull();
+    // The question's Escape closed only the question (once it has gone, the dialog is in view again).
+    await waitFor(() => expect(screen.getByRole("dialog", { name: "Rename" })).toBe(dialog));
     await act(async () => {
       fireEvent.keyDown(dialog, { key: "Escape" });
     });

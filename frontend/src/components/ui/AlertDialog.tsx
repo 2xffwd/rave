@@ -1,6 +1,6 @@
 "use client";
 
-import { useInsertionEffect, useMemo, useRef, type ReactNode } from "react";
+import { useEffect, useInsertionEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import { AlertDialog as RAlert } from "radix-ui";
 import { AnimatePresence } from "framer-motion";
 import { Loader2 } from "lucide-react";
@@ -47,7 +47,10 @@ export interface AlertDialogProps {
   cancelLabel?: ReactNode;
   /** A red action, and focus starts on Cancel. */
   destructive?: boolean;
-  /** Where focus starts: the action (default for a harmless one) or Cancel (default when destructive). */
+  /**
+   * Where focus starts: the action (default for a harmless one) or Cancel
+   * (default when destructive, and with `actions`; "confirm" there is the last of them).
+   */
   initialFocus?: "cancel" | "confirm";
   /** A job runs: buttons off, Escape ignored, a spinner on the action (and pendingLabel). */
   pending?: boolean;
@@ -59,6 +62,14 @@ export interface AlertDialogProps {
   testId?: string;
   /** z-index and width overrides. */
   className?: string;
+  /** A click outside cancels too (not while pending); by default it does nothing. */
+  dismissOnOutside?: boolean;
+  /**
+   * Which question it shows, for a queue of them in one open dialog: a new key
+   * puts focus where a newly opened one would start; focus goes back to the
+   * opener only when the last one is answered.
+   */
+  contentKey?: React.Key;
 }
 
 export function AlertDialog({
@@ -78,6 +89,8 @@ export function AlertDialog({
   actions,
   testId,
   className,
+  dismissOnOutside,
+  contentKey,
 }: AlertDialogProps) {
   const tc = useTranslations("common");
   const mode = useUiStore((s) => s.effectiveAnimationMode);
@@ -86,6 +99,7 @@ export function AlertDialog({
   const main = useRef<HTMLButtonElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
+  const buttons = useRef<HTMLDivElement>(null);
   // The element focused before opening gets focus back (Radix would give it
   // to a Dialog.Trigger, which these dialogs don't use). An insertion effect:
   // it runs before the panel is in the page, so before Radix or a field's
@@ -94,6 +108,32 @@ export function AlertDialog({
   useInsertionEffect(() => {
     if (open) opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   }, [open]);
+
+  // A harmless question starts on its action (Enter says yes), a destructive
+  // one on Cancel; with both off (pending), the panel.
+  const focusStart = () => {
+    const startOnCancel = (initialFocus ?? (destructive || actions ? "cancel" : "confirm")) === "cancel";
+    const usable = (b: HTMLButtonElement | null) => (b && !b.disabled ? b : null);
+    const lastAction = () => {
+      const all = buttons.current?.querySelectorAll<HTMLButtonElement>("button:not([disabled])");
+      return all && all.length > 1 ? all[all.length - 1] : null;
+    };
+    const target = startOnCancel
+      ? (usable(cancel.current) ?? panel.current?.querySelector<HTMLElement>("button:not([disabled])"))
+      : (usable(main.current) ?? (actions ? lastAction() : null) ?? usable(cancel.current));
+    (target ?? panel.current)?.focus({ preventScroll: true });
+  };
+  const focusStartRef = useRef(focusStart);
+  useLayoutEffect(() => {
+    focusStartRef.current = focusStart;
+  });
+  // The next question of a queue (contentKey) starts where a new one would.
+  const shownKey = useRef(contentKey);
+  useEffect(() => {
+    if (!open) return;
+    if (shownKey.current !== contentKey && panel.current) focusStartRef.current();
+    shownKey.current = contentKey;
+  }, [open, contentKey]);
 
   return (
     <RAlert.Root open={open} onOpenChange={(o) => !o && !pending && onCancel()}>
@@ -108,6 +148,7 @@ export function AlertDialog({
                 animate="animate"
                 exit="exit"
                 className="fixed inset-0 z-50 bg-black/40"
+                onClick={dismissOnOutside ? () => !pending && onCancel() : undefined}
               />
             </RAlert.Overlay>
           ) : null}
@@ -119,18 +160,14 @@ export function AlertDialog({
               aria-modal="true"
               {...(description ? {} : { "aria-describedby": undefined })}
               onOpenAutoFocus={(e) => {
-                // A harmless question starts on its action (Enter says yes),
-                // a destructive one on Cancel; with both off (pending), the panel.
                 e.preventDefault();
-                const startOnCancel = (initialFocus ?? (destructive ? "cancel" : "confirm")) === "cancel" || !!actions;
-                const usable = (b: HTMLButtonElement | null) => (b && !b.disabled ? b : null);
-                const target = startOnCancel
-                  ? (usable(cancel.current) ?? panel.current?.querySelector<HTMLElement>("button:not([disabled])"))
-                  : (usable(main.current) ?? usable(cancel.current));
-                (target ?? panel.current)?.focus({ preventScroll: true });
+                focusStart();
               }}
               onCloseAutoFocus={(e) => {
                 e.preventDefault();
+                // Not when what closed it put focus somewhere on purpose.
+                const active = document.activeElement;
+                if (active && active !== document.body && !panel.current?.contains(active)) return;
                 if (opener.current?.isConnected) opener.current.focus({ preventScroll: true });
               }}
               onEscapeKeyDown={(e) => {
@@ -159,7 +196,7 @@ export function AlertDialog({
                   </RAlert.Description>
                 ) : null}
                 {children ? <div className="mt-3">{children}</div> : null}
-                <div className="mt-6 flex flex-wrap justify-end gap-3">
+                <div ref={buttons} className="mt-6 flex flex-wrap justify-end gap-3">
                   <RAlert.Cancel asChild>
                     <button ref={cancel} type="button" disabled={pending} className={alertButtonClass("cancel")}>
                       {cancelLabel ?? tc("cancel")}
