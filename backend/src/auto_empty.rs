@@ -288,7 +288,14 @@ async fn run_folder(ctx: &Ctx<'_>, folders: &[(String, String)], kind: Kind, day
     let at = now.timestamp();
     let f = folder.clone();
     let uids = found.uids;
-    let forgotten = db::pool::with_user_db(ctx.db_pool_manager, ctx.user_hash, move |conn| forget(conn, kind, &f, &uids, at)).await;
+    let n = uids.len() as u64;
+    // Their sizes from the cache, read before the rows go.
+    let forgotten = db::pool::with_user_db(ctx.db_pool_manager, ctx.user_hash, move |conn| {
+        let bytes = crate::internal_stats::cached_bytes(conn, &f, &uids);
+        forget(conn, kind, &f, &uids, at).map(|()| bytes)
+    })
+    .await;
+    ctx.db_pool_manager.stats().messages(ctx.user_hash, crate::internal_stats::Key::AutoEmptied, crate::internal_stats::Key::AutoEmptiedBytes, n, *forgotten.as_ref().unwrap_or(&0));
     if let Err(e) = forgotten {
         tracing::warn!(error = %e, "Empty Trash and Junk: the cache was not updated, the next sync will");
     }

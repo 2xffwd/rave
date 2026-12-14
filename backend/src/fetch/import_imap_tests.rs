@@ -182,6 +182,9 @@ async fn every_folder_is_imported_once_where_it_belongs() {
     assert_eq!(e.folder_of("Junk mail"), None, "Junk only when ticked");
     assert_eq!(e.folder_of("Thrown away"), None, "Trash only when ticked");
     assert_eq!(e.appended().len(), 6);
+    // Usage counts (crate::internal_stats): each message imported, and its size.
+    assert_eq!(e.svc.db.stats().pending(USER, crate::internal_stats::Key::MailImported), 6);
+    assert!(e.svc.db.stats().pending(USER, crate::internal_stats::Key::MailImportedBytes) > 0);
     let created = e.local.created_folders.lock().unwrap().clone();
     for f in ["Sent", "Work", "Work/Clients", "R&AOQ-kningar"] {
         assert!(created.contains(&f.to_string()), "{f} made here: {created:?}");

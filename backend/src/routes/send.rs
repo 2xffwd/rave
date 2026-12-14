@@ -262,6 +262,7 @@ pub(crate) async fn send_and_keep(
         .send_message(&smtp_creds, &message)
         .await
         .map_err(send_error)?;
+    db_pool_manager.stats().sent_message(&creds.user_hash, &message);
 
     // Best-effort: append a copy to the Sent folder via IMAP.
     // Don't fail the send if this fails.

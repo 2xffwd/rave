@@ -291,6 +291,7 @@ pub async fn fetch_folder(
                             report.rejected += 1;
                         } else {
                             report.fetched += 1;
+                            dbm.stats().messages(user_hash, crate::internal_stats::Key::MailFetched, crate::internal_stats::Key::MailFetchedBytes, 1, n);
                         }
                         Some(d.ledger_result())
                     }
