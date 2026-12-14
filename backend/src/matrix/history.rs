@@ -499,6 +499,17 @@ pub(super) fn reset_index(conn: &Connection, identity: &str) -> Result<(), Strin
 
 pub(super) type Delivery = futures::future::BoxFuture<'static, ()>;
 
+/// A cleared room's deliveries waiting for its verification, and how many
+/// more were dropped.
+type Waiting = (Room, Vec<Delivery>, usize);
+
+/// The most deliveries (four per message) that wait for one cleared room's
+/// verification; more in one round are dropped.
+#[cfg(not(test))]
+const MAX_WAITING: usize = 4_000;
+#[cfg(test)]
+const MAX_WAITING: usize = 2_000;
+
 /// Counts removals, so cached lists of cleared rooms know to read again.
 static REMOVALS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
@@ -519,7 +530,8 @@ pub(super) struct Deliveries {
     db: HistoryDb,
     /// The cleared rooms, as of a [`REMOVALS`] count.
     cleared: tokio::sync::Mutex<Option<(u64, HashSet<String>)>>,
-    waiting: std::sync::Mutex<HashMap<String, (Room, Vec<Delivery>)>>,
+    /// Per room: the room, its deliveries, and how many were dropped.
+    waiting: std::sync::Mutex<HashMap<String, Waiting>>,
     ready: tokio::sync::mpsc::UnboundedSender<String>,
 }
 
@@ -530,7 +542,7 @@ impl Deliveries {
         let this = deliveries.clone();
         let task = tokio::spawn(async move {
             while let Some(id) = rooms.recv().await {
-                let Some((room, jobs)) = this.waiting.lock().unwrap_or_else(|e| e.into_inner()).remove(&id) else { continue };
+                let Some((room, jobs, _)) = this.waiting.lock().unwrap_or_else(|e| e.into_inner()).remove(&id) else { continue };
                 this.verify(&user, &room, account).await;
                 for job in jobs { job.await }
             }
@@ -541,7 +553,15 @@ impl Deliveries {
     fn push(&self, room: Room, job: Delivery) {
         let id = room.room_id().to_string();
         let mut waiting = self.waiting.lock().unwrap_or_else(|e| e.into_inner());
-        let entry = waiting.entry(id.clone()).or_insert_with(|| (room, Vec::new()));
+        let entry = waiting.entry(id.clone()).or_insert_with(|| (room, Vec::new(), 0));
+        if entry.1.len() >= MAX_WAITING {
+            // The messages still show once verified; only their deliveries go.
+            if entry.2 == 0 {
+                tracing::warn!(room = %id, "Chat: too many deliveries waiting for a cleared room; dropping the rest of this round");
+            }
+            entry.2 += 1;
+            return;
+        }
         entry.1.push(job);
         if entry.1.len() == 1 { let _ = self.ready.send(id); }
     }
@@ -881,6 +901,27 @@ mod tests {
         let requests = hs.requests.load(Ordering::SeqCst) - before;
         assert!(requests <= 6, "one scan per round of waiting deliveries, not one per delivery: {requests}");
         task.abort();
+    }
+
+    #[tokio::test]
+    async fn the_deliveries_waiting_for_a_room_are_bounded() {
+        const USER: &str = "bounded-test";
+        static DB: std::sync::OnceLock<db::pool::DbPoolManager> = std::sync::OnceLock::new();
+        let (temp, pool) = user_db(USER);
+        std::mem::forget(temp);
+        DB.get_or_init(|| pool);
+        let hs = homeserver("join").await;
+        let (deliveries, task) = Deliveries::spawn(USER.into(), "main", || Ok(DB.get().unwrap()));
+        task.abort();
+        let ran = Arc::new(AtomicUsize::new(0));
+        for _ in 0..MAX_WAITING + 500 {
+            let ran = ran.clone();
+            deliveries.push(hs.room(), Box::pin(async move { ran.fetch_add(1, Ordering::SeqCst); }));
+        }
+        let (_, jobs, dropped) = deliveries.waiting.lock().unwrap().remove("!room:example.com").unwrap();
+        assert_eq!((jobs.len(), dropped), (MAX_WAITING, 500));
+        for job in jobs { job.await }
+        assert_eq!(ran.load(Ordering::SeqCst), MAX_WAITING);
     }
 
     #[tokio::test]
