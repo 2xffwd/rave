@@ -44,6 +44,12 @@ pub mod fake;
 pub mod gmail;
 pub mod guard;
 pub mod import;
+pub mod import_imap;
+#[cfg(test)]
+mod import_imap_e2e;
+#[cfg(test)]
+mod import_imap_tests;
+pub mod import_plan;
 #[cfg(test)]
 mod import_tests;
 pub mod lmtp;
