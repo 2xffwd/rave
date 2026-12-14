@@ -1,0 +1,13 @@
+# Caddyfile with compose.editors.yml: Rave, and the editors on a host name of
+# their own (RAVE_OFFICE_DOMAIN). Both need DNS pointing at this host.
+{$RAVE_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy rave:3001 {
+		header_up X-Real-IP {remote_host}
+	}
+}
+
+{$RAVE_OFFICE_DOMAIN} {
+	# rave-office sends the editors gzipped already (and long-cached).
+	reverse_proxy office:8080
+}

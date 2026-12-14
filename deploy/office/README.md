@@ -1,0 +1,140 @@
+# rave-office: document editors and Word/PowerPoint previews (beta)
+
+An optional image for Rave's **Files** ([#79](https://github.com/henrikekblad/rave/issues/79)):
+
+- **Editors.** nginx serving [ArtCraft](https://github.com/storytold)'s web apps (WordCraft,
+  GridCraft, DeckCraft, PdfCraft, PhotoCraft) and Rave's `bridge.html`. Rave frames the bridge
+  page from this image's own origin (`OFFICE_EDITOR_URL`) and sends it the bytes of the one file
+  being edited; what comes back is saved as a new version. The editors never see Rave's session
+  or cookies, and only Rave's origin (`RAVE_ORIGIN`) may frame them.
+- **Converter.** `rave-office-convert`, a small HTTP server that turns `.doc`, `.docx`, `.ppt` and
+  `.pptx` into PDF with ArtCraft's `wordcraft-cli` and `deckcraft-cli`. It answers Gotenberg's
+  LibreOffice route, so Rave's office previews use it with `OFFICE_CLI_URL` (5–20× faster than
+  LibreOffice on the files tried); spreadsheets and the other formats stay on Gotenberg
+  (`OFFICE_CONVERTER_URL`), which also takes over when the CLIs fail.
+
+Both roles are the same image: the default command is the editors' nginx on port 8080,
+`convert` runs the converter on port 3000.
+
+```
+ browser ── Rave page ── iframe ──▶ office:8080/bridge.html ── iframe ──▶ /<app>/<version>/ (same origin)
+                 postMessage: ready, open {name, bytes, readOnly}, dirty, save {bytes}, saved {etag}, conflict
+ Rave server ── POST /forms/libreoffice/convert ──▶ office-convert:3000 ──▶ wordcraft-cli / deckcraft-cli
+```
+
+## Running it
+
+With the Docker stack: [`deploy/stack/compose.editors.yml`](../stack/compose.editors.yml)
+(README, *Document editors*). It needs a second host name for the editors (`RAVE_OFFICE_DOMAIN`)
+and Files on (`FILES_ENABLED=true`).
+
+On its own, beside any Rave:
+
+```sh
+docker build -t rave-office deploy/office            # about 470 MB; downloads ~800 MB of releases
+
+# The editors: published, behind your HTTPS proxy at e.g. https://office.example.com
+docker run -d --name rave-office --restart unless-stopped \
+  --read-only --tmpfs /tmp:size=16m --cap-drop ALL --security-opt no-new-privileges:true \
+  -e RAVE_ORIGIN=https://mail.example.com -p 127.0.0.1:3002:8080 rave-office
+
+# The converter: no published port, on a network without a way out that Rave joins
+docker network create --internal rave-office-cli
+docker run -d --name rave-office-convert --restart unless-stopped --network rave-office-cli \
+  --read-only --tmpfs /tmp:size=512m --cap-drop ALL --security-opt no-new-privileges:true \
+  --memory 1g --cpus 1 --pids-limit 128 rave-office convert
+docker network connect rave-office-cli rave
+```
+
+Then in Rave's environment: `OFFICE_EDITOR_URL=https://office.example.com`,
+`OFFICE_CLI_URL=http://rave-office-convert:3000` (see [configuration](../../docs/configuration.md)).
+
+| Variable | Default | |
+|---|---|---|
+| `RAVE_ORIGIN` | required | Rave's origin, `scheme://host[:port]` (several separated by spaces). Goes into `Content-Security-Policy: frame-ancestors`; anything else stops the container. |
+| `CONVERT_PORT` | `3000` | The converter's port. |
+| `CONVERT_MAX_MB` | `30` | Largest file the converter takes (keep it above Rave's `OFFICE_PREVIEW_MAX_MB`, 25). |
+| `CONVERT_TIMEOUT_SECS` | `60` | Time per conversion; then the CLI and its process group are killed (504). |
+| `CONVERT_CONCURRENCY` | `2` | Conversions at a time; more get 503 at once (Rave then asks Gotenberg, if it has one). |
+
+## What it does with files
+
+- **Editors**: nothing is stored. `bridge.html` gets the file's bytes from Rave by
+  `postMessage` (origin checked both ways), hands them to the app in a same-origin frame, and
+  posts the app's saved document back. Exports from inside an app (PDF, PNG, another format)
+  stay plain downloads in the browser.
+- **Converter**: the request body is read up to the limit, must be a form with one file named
+  `.doc`, `.docx`, `.ppt` or `.pptx` whose first bytes match the format (ZIP, OLE, or `{\rtf` for
+  a `.doc`), and is written as `document.<ext>` into a fresh directory under `/tmp` (a tmpfs),
+  removed afterwards. The CLI runs with an empty environment, that directory as its home, no
+  stdin, in its own process group. The reply must be a PDF (`%PDF-`, at most 60 MB). Logs say
+  format, size, status and time, never names or content. In the stack the converter has no
+  network at all except Rave's, a read-only file system, 1 GB of memory, one CPU and 128
+  processes.
+
+## Caching and size
+
+Each app is served under `/<app>/<version>/` from one pinned, verified release, so those URLs
+never change content: `Cache-Control: public, max-age=31536000, immutable`. `bridge.html` and
+the apps' entry pages are `no-cache`. The `.wasm` and `.js` files are stored gzipped only and
+served with `gzip_static` (and `gunzip` for a client that does not take gzip).
+
+| | Download (gzipped) | Unpacked |
+|---|---|---|
+| WordCraft 0.21.0 | 44 MB | 127 MB wasm |
+| GridCraft 0.20.0 | 14 MB | 39 MB |
+| DeckCraft 0.20.0 | 14 MB | 39 MB |
+| PdfCraft 0.23.2 | 37 MB | |
+| PhotoCraft 0.24.6 | 35 MB (comes gzipped, in parts) | 86 MB |
+| `wordcraft-cli` + `deckcraft-cli` (in the image) | | 76 + 62 MB |
+
+The image is about 470 MB (Debian trixie-slim, nginx, fonts, 159 MB of web apps, 138 MB of
+CLIs). The CLIs read fonts from `/usr/share/fonts`: the image has DejaVu, Liberation (Arial,
+Times New Roman, Courier New metrics), Carlito (Calibri) and Caladea (Cambria).
+
+## Known issues (beta)
+
+- **PhotoCraft** has no host bridge or command API yet (storytold/photocraft#9593, #6450): the
+  bridge drives it through its preferences (spare keys bound to Open, Quick Export and the
+  interface brightness), its file picker and its download link. It sends no "unsaved changes"
+  signal, so Rave labels picture editing *experimental* and asks before closing. Its release
+  zip misses `app/snippets/` (storytold/photocraft#10017, #22387); the Dockerfile copies it.
+  PNG, JPEG and WebP go back in their own format (JPEG/WebP re-encoded in the browser), GIF and
+  HEIC as PNG. At phone width it keeps its desktop layout.
+- **PdfCraft** runs a command only on its next frame and an idle app draws none: the bridge
+  wakes it with a mouse move while a command runs. Its layout does not work on phones, so Rave
+  does not offer it there.
+- **WordCraft** asks about missing fonts (Aptos) for some documents.
+- **GridCraft** printing counts style-only empty cells into the print range (storytold/gridcraft
+  #3367), which is why spreadsheet previews stay on Gotenberg.
+- The ArtCraft CLIs miss headers/footers, text boxes, notes and all sheets but the first in
+  their *text* output, so search keeps using Tika.
+
+## Upgrading ArtCraft
+
+Raise the versions only on Rave's release cadence, after the open/edit/save round trip passes
+for each app (generic test documents only, never real ones in git).
+
+1. For each app, read the release's `SHA256SUMS.txt` and check its signature
+   (`gpg --verify SHA256SUMS.txt.asc SHA256SUMS.txt` with `release-signing-key.asc`, fingerprint
+   `2B76741B414AAD6CD33E631213A005C0B9D7C3ED`; if the key changes, find out why before taking
+   the new fingerprint).
+2. In the `Dockerfile`, set `WORDCRAFT=v<tag>:<version>:<sha256 of <app>-web-<version>.zip>` (and
+   the others), and `WORDCRAFT_CLI_AMD64` / `_ARM64`, `DECKCRAFT_CLI_AMD64` / `_ARM64` to the sums
+   of `<app>-<version>-linux-x86_64.tar.gz` / `-linux-aarch64.tar.gz` of the same releases. The
+   build fails on any mismatch, a bad signature or another key.
+3. Check the known issues above against the new release (PhotoCraft's snippets copy is skipped
+   when the zip has it; the bridge's settings commands are per app in `bridge.html`).
+4. Build, open and save a `.docx`, `.xlsx`, `.pptx`, `.pdf` and a picture from Files, and
+   compare a `.docx` and a `.pptx` preview with Gotenberg's.
+
+The versions are written into `bridge.html` at build time, so browsers load the new apps at
+new URLs and never mix cached files of two releases.
+
+## All-in-one image
+
+Not in `rave-aio:full` yet: the editors need an origin of their own (a second published port or
+host name), which the single-container setups (Unraid, TrueNAS, CasaOS, Synology) would have to
+expose and proxy. Run this image beside the all-in-one container as above (both roles), with
+`OFFICE_EDITOR_URL` and `OFFICE_CLI_URL` set on Rave. Folding the converter into `:full` (it is
+one static binary plus the two CLIs, ~140 MB) is a follow-up.

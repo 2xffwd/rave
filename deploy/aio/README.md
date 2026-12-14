@@ -143,6 +143,13 @@ process 1 GB, LibreOffice 700 MB per conversion), not by the kernel; a limit on 
 container (`--memory`, `mem_limit`) covers them together with Rave. When that matters more than
 one image, use the default image with Tika and Gotenberg beside it, as above.
 
+### Document editors (beta)
+
+The editors for Files and the faster Word/PowerPoint previews (`OFFICE_EDITOR_URL`,
+`OFFICE_CLI_URL`) are not in either image yet: the editors need an origin of their own (a second
+host name or port behind your proxy). Run the [`rave-office`](../office/README.md#running-it)
+image beside this one, both roles, and set the two variables on Rave.
+
 ## The data folder
 
 | Path | What | Owner |

@@ -1,0 +1,93 @@
+# Optional (beta): document editors for Files, and faster previews of Word and
+# PowerPoint files. Needs Files on (FILES_ENABLED=true in .env) and a second
+# host name for the editors, RAVE_OFFICE_DOMAIN (they run on an origin of
+# their own, never Rave's). Add it to COMPOSE_FILE in .env, then start:
+#
+#   COMPOSE_FILE=docker-compose.yml:compose.editors.yml
+#   RAVE_OFFICE_DOMAIN=office.example.com
+#
+#   docker compose up -d
+#
+# Two services from one image (deploy/office): `office` serves ArtCraft's
+# editors (WordCraft, GridCraft, DeckCraft, PdfCraft, PhotoCraft) to the
+# browser; `office-convert` turns doc/docx/ppt/pptx into PDF for the preview
+# with ArtCraft's command-line tools, on a network of its own with no way out.
+# With compose.office.yml too, Gotenberg keeps spreadsheets and the other
+# formats and takes over when the tools fail. See README, "Document editors".
+services:
+  office:
+    # Pinned like the other images: raise deliberately. `docker compose build
+    # office` builds it from ../office instead.
+    image: ${RAVE_OFFICE_IMAGE:-ghcr.io/henrikekblad/rave-office:latest}
+    build: ../office
+    restart: unless-stopped
+    environment:
+      # Only Rave may frame the editors.
+      RAVE_ORIGIN: https://${RAVE_DOMAIN}
+    ports:
+      # Your reverse proxy (or Caddy, below) serves it at RAVE_OFFICE_DOMAIN.
+      - "${RAVE_OFFICE_BIND:-127.0.0.1}:${RAVE_OFFICE_PORT:-3002}:8080"
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: ${RAVE_OFFICE_MEMORY:-128m}
+    healthcheck:
+      test: ["CMD", "rave-office-convert", "--healthcheck", "8080"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    networks:
+      - edge
+
+  office-convert:
+    image: ${RAVE_OFFICE_IMAGE:-ghcr.io/henrikekblad/rave-office:latest}
+    restart: unless-stopped
+    command: ["convert"]
+    environment:
+      # Above OFFICE_PREVIEW_MAX_MB (25 by default; Rave sends nothing larger).
+      CONVERT_MAX_MB: ${RAVE_OFFICE_CONVERT_MAX_MB:-30}
+      CONVERT_TIMEOUT_SECS: ${OFFICE_PREVIEW_TIMEOUT_SECS:-60}
+      CONVERT_CONCURRENCY: ${RAVE_OFFICE_CONVERT_CONCURRENCY:-2}
+    # It reads untrusted files: memory, CPU and processes capped, nothing in
+    # the image changed, the files being converted in memory only.
+    mem_limit: ${RAVE_OFFICE_CONVERT_MEMORY:-1g}
+    cpus: ${RAVE_OFFICE_CONVERT_CPUS:-1}
+    pids_limit: 128
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: ["CMD", "rave-office-convert", "--healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    # No published port and no internet; only Rave joins its network.
+    networks:
+      - office-cli
+
+  rave:
+    environment:
+      OFFICE_CLI_URL: http://office-convert:3000
+      OFFICE_EDITOR_URL: https://${RAVE_OFFICE_DOMAIN:?Set RAVE_OFFICE_DOMAIN in .env (the editors' host name)}
+    networks:
+      - office-cli
+
+  caddy:
+    # With `--profile caddy`: a certificate and a site for RAVE_OFFICE_DOMAIN too.
+    environment:
+      RAVE_OFFICE_DOMAIN: ${RAVE_OFFICE_DOMAIN}
+    volumes:
+      - ./Caddyfile.editors:/etc/caddy/Caddyfile:ro
+
+networks:
+  # Rave and the converter only; no way out to the internet.
+  office-cli:
+    internal: true
