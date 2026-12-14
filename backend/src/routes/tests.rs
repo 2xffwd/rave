@@ -2776,6 +2776,14 @@
         data_dir: &TempDir,
         folder: &str,
     ) -> (axum::Router, crate::folder_cipher::FolderId, String, String, String, String) {
+        setup_bulk_test_messages_with(data_dir, folder, MockImapClient::new())
+    }
+
+    fn setup_bulk_test_messages_with(
+        data_dir: &TempDir,
+        folder: &str,
+        mock: MockImapClient,
+    ) -> (axum::Router, crate::folder_cipher::FolderId, String, String, String, String) {
         let static_dir = setup_static_dir();
         let config = test_config_with_imap(
             static_dir.path().to_str().unwrap(),
@@ -2798,7 +2806,6 @@
         .unwrap();
         drop(conn);
 
-        let mock = MockImapClient::new();
         let imap_client: Arc<dyn ImapClient> = Arc::new(mock);
         let app = create_router(AppServices {
             config,
@@ -3030,6 +3037,56 @@
             needle_hits(data_dir.path().to_str().unwrap(), &user_hash),
             vec![("INBOX".to_string(), 2)]
         );
+    }
+
+    #[tokio::test]
+    async fn bulk_move_messages_reports_uids_the_server_no_longer_has() {
+        // The server moved only uid 1 (COPYUID 1 -> 7); uid 2 was still in the
+        // cache but gone from the server: not found, and its row is dropped.
+        let data_dir = TempDir::new().unwrap();
+        let (app, inbox_id, browser_id, account_id, token, user_hash) =
+            setup_bulk_test_messages_with(&data_dir, "INBOX", MockImapClient::new().with_copyuid(vec![(1, 7)]));
+        let cipher = crate::folder_cipher::FolderCipher::from_session_token(&token);
+        let trash_id = cipher.encrypt("Trash");
+        let body = format!(r#"{{"from_folder":"{inbox_id}","to_folder":"{trash_id}","uids":[1,2]}}"#);
+        let (status, json) = post_json(app, "/api/messages/move/bulk", body, (&browser_id, &account_id, &token)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(json["failed_uids"], serde_json::json!([2]));
+        let conn = test_open_db(data_dir.path().to_str().unwrap(), &user_hash);
+        let remaining: i64 = conn
+            .query_row("SELECT COUNT(*) FROM messages WHERE folder='INBOX'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(remaining, 0);
+    }
+
+    #[tokio::test]
+    async fn conversation_uids_resolve_a_rows_whole_conversation_in_the_list() {
+        let data_dir = TempDir::new().unwrap();
+        let (app, folder_id, browser_id, account_id, token, user_hash) = setup_bulk_test_messages(&data_dir, "Homelab");
+        let conn = test_open_db(data_dir.path().to_str().unwrap(), &user_hash);
+        // uids 1 and 2 are messages of their own; 10..=14 one conversation of alerts.
+        for uid in 10..=14u32 {
+            let mid = format!("<alert{uid}@example.com>");
+            crate::db::messages::upsert_message(&conn, "Homelab", uid, UpsertMessageParams { message_id: Some(&mid), in_reply_to: Some("<alerts@example.com>"), references_header: Some("<alerts@example.com>"), subject: "Alert", from_address: "a@b.com", from_name: "A", to_json: "[]", cc_json: "[]", date: "", date_epoch: i64::from(uid), flags_csv: if uid == 14 { "" } else { "\\Seen" }, size: 0, has_attachments: false, snippet: "", reaction: None })
+                .unwrap();
+        }
+        drop(conn);
+        let auth = (browser_id.as_str(), account_id.as_str(), token.as_str());
+        let uri = format!("/api/messages/{folder_id}/conversations");
+
+        let (status, json) = post_json(app.clone(), &uri, r#"{"uids":[14,1,99]}"#.into(), auth).await;
+        assert_eq!(status, StatusCode::OK);
+        let mut uids: Vec<u32> = serde_json::from_value(json["uids"].clone()).unwrap();
+        uids.sort_unstable();
+        assert_eq!(uids, vec![1, 10, 11, 12, 13, 14]);
+        assert_eq!(json["missing"], serde_json::json!([99]));
+
+        // In the Unread list the row stands for the unread messages only.
+        let (_, json) = post_json(app.clone(), &uri, r#"{"uids":[14],"list":"unread=1"}"#.into(), auth).await;
+        assert_eq!(json["uids"], serde_json::json!([14]));
+
+        let (status, _) = post_json(app, &uri, r#"{"uids":[14],"list":"year=abc"}"#.into(), auth).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
     }
 
     async fn post_json(app: axum::Router, uri: &str, body: String, auth: (&str, &str, &str)) -> (StatusCode, serde_json::Value) {

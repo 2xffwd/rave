@@ -218,6 +218,32 @@ pub(crate) struct BulkDeleteMessagesRequest {
     pub(crate) uids: Vec<u32>,
 }
 
+/// Request body for `POST /api/messages/:folder/conversations`.
+#[derive(Deserialize)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-export", ts(export))]
+pub(crate) struct ConversationUidsRequest {
+    /// The rows' messages (each the newest of its conversation in the list).
+    pub(crate) uids: Vec<u32>,
+    /// The list's query string, as `GET /api/folders/{folder}/messages`
+    /// takes it (`year=2024&unread=1`); empty for the whole folder. A row
+    /// stands for the messages of its conversation that the list shows.
+    #[serde(default)]
+    pub(crate) list: String,
+}
+
+/// Response for `POST /api/messages/:folder/conversations`.
+#[derive(Serialize)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-export", ts(export))]
+pub(crate) struct ConversationUidsResponse {
+    /// Every message of the rows' conversations in the folder (as the list
+    /// counts them), oldest first; the rows' own messages always included.
+    pub(crate) uids: Vec<u32>,
+    /// Requested UIDs no longer in the folder.
+    pub(crate) missing: Vec<u32>,
+}
+
 /// Response for `PATCH /api/messages/:folder/flags/bulk`,
 /// `POST /api/messages/move/bulk`, and `POST /api/messages/:folder/delete/bulk`.
 ///
@@ -231,7 +257,9 @@ pub(crate) struct BulkDeleteMessagesRequest {
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub(crate) struct BulkMessageOpResponse {
     /// UIDs from the request that did not correspond to a cached message in
-    /// the folder. Empty when every UID was found.
+    /// the folder, and for a move also those the mail server said it did not
+    /// move (UIDPLUS `COPYUID`; their stale cache rows are dropped). Empty
+    /// when every UID was found.
     pub(crate) failed_uids: Vec<u32>,
     /// A move by the user: the filter to suggest for it (#89), if any.
     #[serde(skip_serializing_if = "Option::is_none")]

@@ -811,6 +811,7 @@ pub fn create_router(svc: AppServices) -> Router {
         .route("/export/mbox", post(messages::mbox::start_mbox_export))
         .route("/export/mbox/{token}", get(messages::mbox::download_mbox_export))
         .route("/messages/{folder}/{uid}/thread", get(messages::get_thread))
+        .route("/messages/{folder}/conversations", post(messages::conversation_uids))
         .route(
             "/messages/{folder}/{uid}/invite",
             get(messages::invite::get_invite).post(messages::invite::reply_invite),
