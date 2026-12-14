@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { confirmDialog } from "@/components/shared/ConfirmDialog";
+import { AlertDialog } from "@/components/ui/AlertDialog";
 import { DemoLocked, LOCKED_CLASS, useDemo } from "@/components/shared/DemoLocked";
 import { useAutoEmpty, useAutoEmptyPreview, useUpdateAutoEmpty } from "@/hooks/useAutoEmpty";
 import { errorMessage } from "@/lib/apiErrors";
@@ -26,7 +26,8 @@ export function tightened(old: Days, next: Days): boolean {
  * Empty Trash and Junk automatically, in the mailbox card: a period for
  * each folder (off unless chosen). Turning one on or shortening it first
  * shows how many messages would be deleted for good right away, per folder
- * (zero too), and saving asks for a confirmation when any would. Turning one
+ * (zero too), and saving asks first when any would (Save and delete, Cancel
+ * where focus starts, as nothing comes back once it is done). Turning one
  * off or lengthening it saves without asking. The last run's outcome per
  * folder is shown below.
  */
@@ -39,6 +40,10 @@ export function AutoEmpty() {
   const update = useUpdateAutoEmpty();
   // Choices not saved yet (null: none).
   const [draft, setDraft] = useState<{ trash: Days; junk: Days } | null>(null);
+  // The counts the "Save and delete" question shows (null: not asking).
+  const [asking, setAsking] = useState<AutoEmptyPreviewFolder[] | null>(null);
+  // Save goes away with the answer: focus then goes back to the first period.
+  const firstSelect = useRef<HTMLSelectElement>(null);
 
   const saved = { trash: settings.data?.trash_days ?? null, junk: settings.data?.junk_days ?? null };
   const chosen = draft ?? saved;
@@ -67,34 +72,32 @@ export function AutoEmpty() {
     }
   };
 
-  const save = async () => {
+  const store = () => {
     const next = { trash_days: chosen.trash, junk_days: chosen.junk };
+    update.mutate(next, {
+      onSuccess: () => {
+        setAsking(null);
+        setDraft(null);
+        toast.success(tc("saved"));
+      },
+      onError: (e) => {
+        setAsking(null);
+        toast.error(errorMessage(e));
+      },
+    });
+  };
+
+  const save = () => {
     if (needsPreview) {
       const folders = preview.data;
       if (!folders) return;
       // Anything that would go now, or a folder that could not be counted: ask first.
-      const ask = folders.some((f) => (f.status === "ok" && f.count > 0) || f.status === "failed");
-      if (ask) {
-        const ok = await confirmDialog({
-          title: t("confirmTitle"),
-          message: [t("confirmMessage"), ...folders.map(previewLine)].join("\n"),
-          confirmLabel: t("confirmButton"),
-          destructive: true,
-        });
-        if (!ok) {
-          // Cancelled: the settings stay as they were.
-          setDraft(null);
-          return;
-        }
+      if (folders.some((f) => (f.status === "ok" && f.count > 0) || f.status === "failed")) {
+        setAsking(folders);
+        return;
       }
     }
-    update.mutate(next, {
-      onSuccess: () => {
-        setDraft(null);
-        toast.success(tc("saved"));
-      },
-      onError: (e) => toast.error(errorMessage(e)),
-    });
+    store();
   };
 
   const select = (kind: AutoEmptyKind) => (
@@ -104,6 +107,7 @@ export function AutoEmpty() {
       </label>
       <select
         id={`auto-empty-${kind}`}
+        ref={kind === "trash" ? firstSelect : undefined}
         value={chosen[kind] ?? ""}
         onChange={(e) => {
           const value = e.target.value === "" ? null : Number(e.target.value);
@@ -144,7 +148,7 @@ export function AutoEmpty() {
             </DemoLocked>
           ) : (
             <>
-              <Button type="button" size="sm" onClick={() => void save()} disabled={update.isPending || waiting}>
+              <Button type="button" size="sm" onClick={save} disabled={update.isPending || waiting}>
                 {(update.isPending || waiting) && <Loader2 className="size-4 animate-spin" />}
                 {tc("save")}
               </Button>
@@ -170,6 +174,29 @@ export function AutoEmpty() {
           ))}
         </div>
       )}
+      <AlertDialog
+        open={asking !== null}
+        onCancel={() => {
+          // Cancelled: the settings stay as they were.
+          setAsking(null);
+          setDraft(null);
+        }}
+        title={t("confirmTitle")}
+        description={t("confirmMessage")}
+        confirmLabel={t("confirmButton")}
+        onConfirm={store}
+        destructive
+        initialFocus="cancel"
+        pending={update.isPending}
+        testId="auto-empty-confirm"
+        fallbackFocus={firstSelect}
+      >
+        <ul className="space-y-1 text-sm">
+          {(asking ?? []).map((f) => (
+            <li key={f.kind}>{previewLine(f)}</li>
+          ))}
+        </ul>
+      </AlertDialog>
       <LastRun runs={settings.data.last_result} at={settings.data.last_run_at} enabled={saved.trash != null || saved.junk != null} />
     </div>
   );

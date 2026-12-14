@@ -43,6 +43,8 @@ interface DialogBaseProps {
   mobile?: DialogMobile;
   /** False: Escape, a click outside and × do nothing (a running job); close with your own button. */
   dismissable?: boolean;
+  /** False: a click outside does nothing (a long form a stray click must not throw away); Escape and × still close. */
+  dismissOnOutside?: boolean;
   /**
    * Asked before closing by Escape, outside click, × or DialogClose (unsaved
    * changes): close only when it gives true, e.g. `() => confirm({ message })`.
@@ -116,6 +118,7 @@ export function Dialog({
   size = "md",
   mobile,
   dismissable = true,
+  dismissOnOutside = true,
   confirmClose,
   showClose = true,
   initialFocus,
@@ -210,7 +213,7 @@ export function Dialog({
                 if (!dismissable) e.preventDefault();
               }}
               onPointerDownOutside={(e) => {
-                if (!dismissable) e.preventDefault();
+                if (!dismissable || !dismissOnOutside) e.preventDefault();
               }}
               onKeyDown={onKeyDown}
             >
