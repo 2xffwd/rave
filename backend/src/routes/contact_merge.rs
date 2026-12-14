@@ -182,6 +182,7 @@ pub async fn merge_handler(
         .await
         .map_err(internal)?
         .map_err(merge_refusal)?;
+    pool.stats().bump(&session.user_hash, crate::internal_stats::Key::ContactsMerged);
     Ok(Json(done).into_response())
 }
 
@@ -358,7 +359,10 @@ pub async fn merge_all_handler(
         .await
         .map_err(internal)?;
         results.push(match outcome {
-            Ok(Done::Merged(done)) => json!({ "members": g.members, "id": done.id, "survivor": done.survivor }),
+            Ok(Done::Merged(done)) => {
+                pool.stats().bump(&session.user_hash, crate::internal_stats::Key::ContactsMerged);
+                json!({ "members": g.members, "id": done.id, "survivor": done.survivor })
+            }
             Ok(Done::Linked(done)) => {
                 any_linked = true;
                 json!({ "members": g.members, "id": done.id, "survivor": done.primary, "linked": true })

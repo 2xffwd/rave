@@ -200,6 +200,19 @@ fn google_refusal(e: String) -> AppError {
 pub async fn create_event(
     Extension(session): Extension<SessionState>,
     Extension(db_pool_manager): Extension<Arc<db::pool::DbPoolManager>>,
+    body: Json<CreateEventBody>,
+) -> Result<Response, AppError> {
+    let (user, pool) = (session.user_hash.clone(), db_pool_manager.clone());
+    let created = create_event_in(Extension(session), Extension(db_pool_manager), body).await;
+    if created.is_ok() {
+        pool.stats().bump(&user, crate::internal_stats::Key::CalendarCreated);
+    }
+    created
+}
+
+async fn create_event_in(
+    Extension(session): Extension<SessionState>,
+    Extension(db_pool_manager): Extension<Arc<db::pool::DbPoolManager>>,
     Json(CreateEventBody { event: mut body, google, caldav, graph, time_zone, quiet }): Json<CreateEventBody>,
 ) -> Result<Response, AppError> {
     if body.title.trim().is_empty() {

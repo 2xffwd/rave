@@ -776,6 +776,9 @@ impl MatrixManager {
                         }
                     }
                     let sender = ev.sender.to_string();
+                    if kind != "edit" && meta.bridge_room(&room).await.is_none() && let Ok(db) = index::history_db() {
+                        db.stats().chat_message(&user, meta.network(&room).await.as_deref(), meta.is_own(&sender), &content);
+                    }
                     bus.publish(
                         &user,
                         MailEvent::ChatMessage {
@@ -817,6 +820,9 @@ impl MatrixManager {
                     }
                     if ev.origin_server_ts < connected_at {
                         return;
+                    }
+                    if meta.is_own(ev.sender.as_str()) && !boards::is_board(&room) && let Ok(db) = index::history_db() {
+                        db.stats().bump(&user, crate::internal_stats::Key::ChatReactions);
                     }
                     bus.publish(&user, MailEvent::ChatTimelineChange { room: room.room_id().to_string(), kind: "reaction".into() }).await;
                 }
