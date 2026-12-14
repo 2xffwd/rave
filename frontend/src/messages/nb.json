@@ -5263,7 +5263,10 @@
       "empty": "Ingen vedlegg samsvarer.",
       "more": "De 200 nyeste vises. Snevre inn filtrene for å finne eldre.",
       "filters": "Filtre",
-      "filtersOn": "{count, plural, one {# filter} other {# filtre}}"
+      "filtersOn": "{count, plural, one {# filter} other {# filtre}}",
+      "showMore": "Vis {count, plural, one {# fil til} other {# filer til}}",
+      "showFewer": "Vis færre",
+      "andMore": "+{count}"
     },
     "details": {
       "title": "Detaljer",
@@ -5292,7 +5295,8 @@
       "unpinHint": "La denne versjonen forsvinne med alderen, som de andre",
       "restoreVersion": "Gjør versjonen fra {date} gjeldende",
       "restoreHint": "Gjør denne versjonen gjeldende igjen (som en ny versjon: ingenting går tapt)",
-      "restored": "Versjonen fra {date} er gjeldende igjen"
+      "restored": "Versjonen fra {date} er gjeldende igjen",
+      "pick": "Velg en fil eller mappe for å se detaljer."
     },
     "upload": {
       "progress": "{percent} % av {size}",
@@ -5322,7 +5326,7 @@
       "clear": "Tøm søket",
       "tip": {
         "tag": "Filer med (eller uten) en etikett",
-        "type": "Dokumenter, regneark, presentasjoner, PDF-er, bilder eller andre filer",
+        "type": "Slag: docs, sheets, slides, pdf, images, other",
         "name": "Et ord i navnet",
         "in": "I en mappe (banen dens), eller i papirkurven",
         "size": "Større eller mindre enn en størrelse (k, M, G)",
@@ -5435,6 +5439,7 @@
         "link": "en lenke",
         "failed": "mislyktes"
       }
-    }
+    },
+    "showInFolder": "Vis i mappen"
   }
 }

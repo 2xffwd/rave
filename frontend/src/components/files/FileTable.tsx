@@ -136,6 +136,7 @@ export function FileTable({
   onOpen,
   actionsFor,
   showPath = false,
+  onShowInFolder,
   sort,
   order,
   onSort,
@@ -151,6 +152,8 @@ export function FileTable({
   actionsFor: (item: FileEntry) => FileAction[];
   /** The folders an item is in (search, recent and the trash). */
   showPath?: boolean;
+  /** With `showPath`: the path opens the file's folder. */
+  onShowInFolder?: (item: FileEntry) => void;
   sort?: FileSort;
   order?: "asc" | "desc";
   onSort?: (sort: FileSort, order: "asc" | "desc") => void;
@@ -311,7 +314,26 @@ export function FileTable({
                     {(isMobile || (showPath && item.path)) && (
                       <div className="truncate text-xs text-muted-foreground">
                         {isMobile ? meta : null}
-                        {showPath && item.path ? `${isMobile ? " · " : ""}${item.path}` : null}
+                        {showPath && item.path ? (
+                          onShowInFolder ? (
+                            <>
+                              {isMobile ? " · " : ""}
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onShowInFolder(item);
+                                }}
+                                className="hover:text-foreground hover:underline"
+                                title={item.path}
+                              >
+                                {item.path}
+                              </button>
+                            </>
+                          ) : (
+                            `${isMobile ? " · " : ""}${item.path}`
+                          )
+                        ) : null}
                       </div>
                     )}
                     {isMobile && item.tags.length > 0 && <FileTags tags={item.tags} className="mt-0.5" />}

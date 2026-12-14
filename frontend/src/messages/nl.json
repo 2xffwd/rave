@@ -5263,7 +5263,10 @@
       "empty": "Geen bijlagen gevonden.",
       "more": "De nieuwste 200 worden getoond. Verfijn de filters om oudere te vinden.",
       "filters": "Filters",
-      "filtersOn": "{count, plural, one {# filter} other {# filters}}"
+      "filtersOn": "{count, plural, one {# filter} other {# filters}}",
+      "showMore": "{count, plural, one {Nog # bestand} other {Nog # bestanden}} tonen",
+      "showFewer": "Minder tonen",
+      "andMore": "+{count}"
     },
     "details": {
       "title": "Details",
@@ -5292,7 +5295,8 @@
       "unpinHint": "Deze versie net als de andere laten verlopen",
       "restoreVersion": "Versie van {date} de huidige maken",
       "restoreHint": "Deze versie weer de huidige maken (als nieuwe versie: er gaat niets verloren)",
-      "restored": "De versie van {date} is weer de huidige"
+      "restored": "De versie van {date} is weer de huidige",
+      "pick": "Selecteer een bestand of map om de details te zien."
     },
     "upload": {
       "progress": "{percent} % van {size}",
@@ -5322,7 +5326,7 @@
       "clear": "Zoekopdracht wissen",
       "tip": {
         "tag": "Bestanden met (of zonder) een label",
-        "type": "Documenten, spreadsheets, presentaties, pdf's, afbeeldingen of andere bestanden",
+        "type": "Soort: docs, sheets, slides, pdf, images, other",
         "name": "Een woord in de naam",
         "in": "In een map (het pad ervan), of in de prullenbak",
         "size": "Groter of kleiner dan een grootte (k, M, G)",
@@ -5435,6 +5439,7 @@
         "link": "een link",
         "failed": "mislukt"
       }
-    }
+    },
+    "showInFolder": "Toon in map"
   }
 }

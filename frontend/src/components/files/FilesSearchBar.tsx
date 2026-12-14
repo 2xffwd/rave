@@ -80,19 +80,21 @@ export function FilesSearchBar({ value, onSearch }: { value: string; onSearch: (
             </button>
           </Popover.Trigger>
           <Popover.Portal>
-            <Popover.Content align="end" sideOffset={6} className="z-50 w-80 rounded-md border border-border bg-popover p-2 shadow-md">
-              <p className="px-1 pb-1 text-xs font-medium text-muted-foreground">{ts("operators")}</p>
-              <ul>
+            <Popover.Content align="end" sideOffset={6} className="z-50 w-96 max-w-[calc(100vw-1rem)] rounded-md border border-border bg-popover p-2 shadow-md">
+              {/* As the mail search's tips: the operator as code, then what it does. */}
+              <p className="mb-1.5 text-xs font-medium text-foreground">{ts("operators")}</p>
+              <ul className="space-y-1">
                 {FILES_SEARCH_TIPS.map((tip) => (
                   <li key={tip.operator}>
                     <Popover.Close asChild>
                       <button
                         type="button"
                         onClick={() => insert(tip.operator.split(" ")[0])}
-                        className="flex w-full flex-col items-start rounded px-1.5 py-1 text-left hover:bg-accent"
+                        title={tip.example}
+                        className="flex w-full items-center gap-2 rounded px-1.5 py-1 text-left text-xs transition-colors hover:bg-accent active:bg-accent/70"
                       >
-                        <span className="font-mono text-xs text-foreground">{tip.example}</span>
-                        <span className="text-xs text-muted-foreground">{t(`tip.${tip.desc}`)}</span>
+                        <code className="shrink-0 rounded bg-muted px-1 py-0.5 font-mono text-[11px] text-primary">{tip.operator}</code>
+                        <span className="min-w-0 flex-1 truncate text-muted-foreground">{t(`tip.${tip.desc}`)}</span>
                       </button>
                     </Popover.Close>
                   </li>

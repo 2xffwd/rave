@@ -5263,7 +5263,10 @@
       "empty": "Aucune pièce jointe ne correspond.",
       "more": "Les 200 plus récentes sont affichées. Affinez les filtres pour trouver les plus anciennes.",
       "filters": "Filtres",
-      "filtersOn": "{count, plural, one {# filtre} other {# filtres}}"
+      "filtersOn": "{count, plural, one {# filtre} other {# filtres}}",
+      "showMore": "Afficher {count, plural, one {# fichier de plus} other {# fichiers de plus}}",
+      "showFewer": "Afficher moins",
+      "andMore": "+{count}"
     },
     "details": {
       "title": "Détails",
@@ -5292,7 +5295,8 @@
       "unpinHint": "Laisser cette version expirer avec le temps, comme les autres",
       "restoreVersion": "Rendre actuelle la version du {date}",
       "restoreHint": "Rendre cette version de nouveau actuelle (en tant que nouvelle version : rien n’est perdu)",
-      "restored": "La version du {date} est de nouveau l’actuelle"
+      "restored": "La version du {date} est de nouveau l’actuelle",
+      "pick": "Sélectionnez un fichier ou un dossier pour voir ses détails."
     },
     "upload": {
       "progress": "{percent} % de {size}",
@@ -5322,7 +5326,7 @@
       "clear": "Effacer la recherche",
       "tip": {
         "tag": "Fichiers avec (ou sans) une étiquette",
-        "type": "Documents, feuilles de calcul, présentations, PDF, images ou autres fichiers",
+        "type": "Genre: docs, sheets, slides, pdf, images, other",
         "name": "Un mot du nom",
         "in": "Dans un dossier (son chemin), ou dans la corbeille",
         "size": "Plus grand ou plus petit qu’une taille (k, M, G)",
@@ -5435,6 +5439,7 @@
         "link": "un lien",
         "failed": "en échec"
       }
-    }
+    },
+    "showInFolder": "Afficher dans le dossier"
   }
 }

@@ -59,7 +59,15 @@ function TreeNode({
   onOpen: (id: number) => void;
 }) {
   const t = useTranslations("files");
-  const [expanded, setExpanded] = useState(openPath.includes(id));
+  const onPath = openPath.includes(id);
+  const [expanded, setExpanded] = useState(onPath);
+  // Going to a folder further down (Show in folder, a breadcrumb) opens the
+  // tree down to it; a folder closed by hand stays closed until then.
+  const [wasOnPath, setWasOnPath] = useState(onPath);
+  if (onPath !== wasOnPath) {
+    setWasOnPath(onPath);
+    if (onPath) setExpanded(true);
+  }
   const { folders } = useSubfolders(id, expanded);
   const drop = useDropInto(id);
   return (

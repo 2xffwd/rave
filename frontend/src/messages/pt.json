@@ -5263,7 +5263,10 @@
       "empty": "Nenhum anexo corresponde.",
       "more": "Os 200 mais recentes são mostrados. Restrinja os filtros para encontrar os mais antigos.",
       "filters": "Filtros",
-      "filtersOn": "{count, plural, one {# filtro} other {# filtros}}"
+      "filtersOn": "{count, plural, one {# filtro} other {# filtros}}",
+      "showMore": "Mostrar mais {count, plural, one {# arquivo} other {# arquivos}}",
+      "showFewer": "Mostrar menos",
+      "andMore": "+{count}"
     },
     "details": {
       "title": "Detalhes",
@@ -5292,7 +5295,8 @@
       "unpinHint": "Deixar esta versão expirar com o tempo, como as outras",
       "restoreVersion": "Tornar atual a versão de {date}",
       "restoreHint": "Tornar esta versão atual de novo (como uma nova versão: nada se perde)",
-      "restored": "A versão de {date} é a atual de novo"
+      "restored": "A versão de {date} é a atual de novo",
+      "pick": "Selecione um arquivo ou uma pasta para ver os detalhes."
     },
     "upload": {
       "progress": "{percent} % de {size}",
@@ -5322,7 +5326,7 @@
       "clear": "Limpar a pesquisa",
       "tip": {
         "tag": "Arquivos com (ou sem) um marcador",
-        "type": "Documentos, planilhas, apresentações, PDFs, imagens ou outros arquivos",
+        "type": "Tipo: docs, sheets, slides, pdf, images, other",
         "name": "Uma palavra no nome",
         "in": "Em uma pasta (o caminho dela) ou na lixeira",
         "size": "Maior ou menor que um tamanho (k, M, G)",
@@ -5435,6 +5439,7 @@
         "link": "um link",
         "failed": "falhou"
       }
-    }
+    },
+    "showInFolder": "Mostrar na pasta"
   }
 }

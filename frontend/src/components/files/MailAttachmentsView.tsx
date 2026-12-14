@@ -172,11 +172,55 @@ function AttachmentRow({
   );
 }
 
+/** On a desktop, the files a message brings show at once, up to this many. */
+const SHOWN_FILES = 3;
+
 function GroupRow({ g, handlers, isMobile }: { g: MailAttachmentGroup; handlers: Handlers; isMobile: boolean }) {
   const t = useTranslations("files.mail");
   const [open, setOpen] = useState(false);
   const sender = g.from_name || g.from_address;
   const id = `mail-group-${g.folder_id}-${g.uid}`;
+  const heading = (
+    <>
+      <div className="flex min-w-0 items-baseline gap-2">
+        <span className="min-w-0 truncate text-sm font-medium">{sender}</span>
+        <span className="ml-auto shrink-0 text-xs text-muted-foreground">{fileDate(g.date)}</span>
+      </div>
+      <div className="truncate text-sm text-muted-foreground">{g.subject || t("noSubject")}</div>
+    </>
+  );
+
+  if (!isMobile) {
+    // Wide screens: the file names are what one looks for, so they are listed
+    // straight away; only a message with many files folds the rest.
+    const extra = g.attachments.length - SHOWN_FILES;
+    const shown = open || extra <= 0 ? g.attachments : g.attachments.slice(0, SHOWN_FILES);
+    const meta = g.account || g.tags.length > 0;
+    return (
+      <li className="border-b border-border pb-1" data-testid="mail-attachment-group">
+        <div className="px-3 pt-2">
+          {heading}
+          {meta && (
+            <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+              {g.account && <span className="truncate">{g.account}</span>}
+              <FileTags tags={g.tags} inherited />
+            </div>
+          )}
+        </div>
+        <ul id={id} className="pl-3">
+          {shown.map((a, i) => (
+            <AttachmentRow key={a.attachment_id} a={a} siblings={g.attachments} index={i} handlers={handlers} isMobile={isMobile} showMessage={false} />
+          ))}
+        </ul>
+        {extra > 0 && (
+          <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-controls={id} className="ml-6 px-3 py-1 text-xs text-muted-foreground hover:text-foreground hover:underline">
+            {open ? t("showFewer") : t("showMore", { count: extra })}
+          </button>
+        )}
+      </li>
+    );
+  }
+
   return (
     <li className="border-b border-border" data-testid="mail-attachment-group">
       <button
@@ -188,19 +232,17 @@ function GroupRow({ g, handlers, isMobile }: { g: MailAttachmentGroup; handlers:
       >
         {open ? <ChevronDown className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden /> : <ChevronRight className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />}
         <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-baseline gap-2">
-            <span className="min-w-0 truncate text-sm font-medium">{sender}</span>
-            <span className="ml-auto shrink-0 text-xs text-muted-foreground">{fileDate(g.date)}</span>
-          </div>
-          <div className="truncate text-sm text-muted-foreground">{g.subject || t("noSubject")}</div>
+          {heading}
           <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-            <span>{t("files", { count: g.attachments.length })}</span>
-            {!open && (
+            {!open && g.attachments.length > 0 ? (
+              // Folded on a phone: the first file's name, and how many more.
               <span className="flex min-w-0 items-center gap-1">
-                {g.attachments.slice(0, 3).map((a) => (
-                  <FileTypeIcon key={a.attachment_id} type={a.file_type} className="size-3.5" />
-                ))}
+                <FileTypeIcon type={g.attachments[0].file_type} className="size-3.5 shrink-0" />
+                <span className="truncate">{g.attachments[0].filename}</span>
+                {g.attachments.length > 1 && <span className="shrink-0">{t("andMore", { count: g.attachments.length - 1 })}</span>}
               </span>
+            ) : (
+              <span>{t("files", { count: g.attachments.length })}</span>
             )}
             {g.account && <span className="truncate">· {g.account}</span>}
             <FileTags tags={g.tags} inherited />
