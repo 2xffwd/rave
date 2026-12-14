@@ -350,6 +350,38 @@ More in [tasks](tasks.md).
   cards.
 - Tasks are never lost when a list or account goes away: they stay in Rave as a list of its own.
 
+### Files
+
+Off unless the administrator turns it on (`FILES_ENABLED`, see
+[configuration](configuration.md)). This release has the server part (`/api/files`); the web
+app's Files view comes next.
+
+- **My files**: folders and files of your own, uploaded one by one or as whole folder trees (the
+  folders come along), renamed and moved freely. Names are unique per folder whatever their
+  case, and names other systems cannot store (`CON`, `a:b`, a trailing dot) are refused.
+- **Versions**: every save is kept for a day, then one a day for 30 days, then the last 20;
+  pinned versions stay. An older version can be downloaded or made current again (as a new
+  version, so nothing is lost). A save based on an older version than the current one (another
+  device saved in between) is kept as a *conflict* version beside it and never overwrites it.
+- **Trash**: deleted files and folders (with what is in them) stay 30 days and can be restored
+  where they were, or emptied at once.
+- **Tags**: the same tags as mail, one list for both. *Save to Files* from a mail attachment
+  copies the message's tags and keeps a link back to the message; the default folder is *Saved
+  from mail*.
+- **Search** in the mail syntax: `tag:`, `-tag:`, `type:docs|sheets|slides|pdf|images|other`,
+  `name:`, `in:Projects/Specs` (or `in:trash`), `larger:10M`, `smaller:500k`, `before:` and
+  `after:` dates as in mail search, and words in the name.
+- **Mail attachments** as a place of their own: every attachment of the mail Rave has cached,
+  newest first, by message or as one list, filtered by type, sender, date and connected account;
+  invitations, contact cards, signatures and delivery reports are left out. Nothing is copied:
+  they follow the mail.
+- **Storage**: the same bytes are stored once per user (a file saved twice, or a version that
+  goes back to earlier content, takes no more room). A quota per user (5 GB by default) counts
+  versions and the trash. Uploads stream to disk, so large files need no memory. Downloads are
+  always served as files to save, never shown as a page from Rave's address.
+- Files are part of a user's export (with a manifest of paths, tags and versions) and are
+  removed when the user is deleted.
+
 ### Phone and desktop
 
 More in [browser, PWA and app](apps.md).

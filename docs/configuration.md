@@ -64,6 +64,9 @@ The essentials:
 | `MCP_OAUTH_ENABLED` | `false` | Let MCP clients connect with OAuth 2.1 (connectors on claude.ai and in the Claude apps; see [docs/mcp.md](mcp.md#connecting-with-oauth-claudeai-connectors)): they register themselves, and a signed-in user approves each one in Rave and picks its permissions, as for an agent token. Only with `MCP_ENABLED`; never with `DEMO_MODE`; and only with `WEBAUTHN_RP_ORIGIN` set to Rave's public https address (the issuer and the MCP URL tokens are bound to; never taken from request headers): without it OAuth stays off and Rave logs a warning at start. Off by default while it is new (beta): `true` turns it on. Registering grants nothing, every connection needs a signed-in user's approval, sending is never pre-ticked, and connections are limited, audited and revoked like agent tokens. Turned off again, the OAuth endpoints are refused and so are the access tokens they issued; connections stay listed, to revoke. |
 | `WEBHOOKS_ENABLED` | `true` | Per-user webhooks (Settings → Webhooks, see [docs/webhooks.md](webhooks.md)): Rave POSTs a signed notice of new inbox mail or chat messages (never their content) or of changed tasks, to addresses users set. `false` turns them off server-wide (nothing is sent; hooks are kept). Always off with `DEMO_MODE`. |
 | `WEBHOOK_ALLOWED_PRIVATE_HOSTS` | empty | Private hosts webhooks may reach (Home Assistant or n8n on your network), same format as `CALENDAR_ALLOWED_PRIVATE_HOSTS`, e.g. `homeassistant.internal:8123, 192.168.1.0/24`. Empty: only public hosts, over https. Listed hosts may also use plain http. Link-local and cloud metadata addresses stay refused. |
+| `FILES_ENABLED` | `false` | Files: each user's own files and folders on the server, with versions, a trash (30 days), the mail tags and *Save to Files* from mail attachments (see [features](features.md#files)). Stored under `DATA_DIR/<user>/files/` (content-addressed: the same bytes are kept once per user), so backups of `DATA_DIR` and the user export include them; deleting a user removes them. Reported as the `files` capability. The API is there now (`/api/files`); the web app's Files view comes in a later release. |
+| `FILES_QUOTA_MB` | `5120` | What each user's files may take, in MB (5 GB): every version and the trash count, the same bytes once. An administrator can set another quota per user (`PUT /api/admin/users/<login>/files-quota`, `{"quotaMb": n}`, `null` for this default); Administration → Users lists each user's use. `0`: no limit. Lowering it keeps what is stored; new files are refused (507 `FILES_QUOTA_EXCEEDED`) while a user is over it. |
+| `FILES_MAX_UPLOAD_MB` | `2048` | The largest single file (MB) an upload or a save may bring (413 `FILES_TOO_LARGE`). Uploads are streamed to disk, so memory use does not grow with it; a reverse proxy in front needs a body limit at least this large (nginx `client_max_body_size`). |
 | `PUSH_SUBJECT` | project URL | Contact sent to push services with each push (a `mailto:` or `https:` URL). |
 | `NATIVE_PUSH_RELAY` | none | Push relay for the Android app, e.g. `https://push.rave.example` (placeholder; the public relay's address comes with the app). Rave sends it the same encrypted payloads as Web Push, padded to one size; the relay and Google see only ciphertext and timing. Empty or `off`: no push to the app. Must be `https://` (plain `http://` only to localhost); redirects are not followed. See [docs/android.md](android.md). |
 | `GOOGLE_CLIENT_ID` | none | OAuth client for Google calendars, Google Tasks and Google Contacts (all three `GOOGLE_*` must be set). Tasks and Contacts also need the Tasks API and the People API enabled in the client's Cloud project and their scopes on the consent screen; see [docs/google-calendar.md](google-calendar.md). |
@@ -501,6 +504,7 @@ is a ready-made setup around it. Never set it on a server with real mail.
 | `DEMO_WRITES_PER_MINUTE`  | `120`    | All other changes per client address. |
 | `DEMO_GLOBAL_FACTOR`      | `10`     | Each limit above times this, counted over all clients together (many addresses share it). |
 | `DEMO_MAX_SESSIONS`       | `300`    | Signed-in browsers kept; a new sign-in past it signs out the least recently used one. |
+| `DEMO_SEEDING`            | `false`  | Set by `deploy/demo/demo.sh seed` only, while it fills the demo: lets the seed upload its example files (`POST /api/files`, up to 16 MB a request). Never on while visitors are let in. |
 
 With the switch on:
 
@@ -517,6 +521,10 @@ With the switch on:
   group members, 100 stickers, 60 folders; `ROW_CAPS` in `backend/src/demo.rs`).
 - **Nothing comes in**: attachment uploads, contact and calendar imports, PGP keys, the share
   target and every other upload are refused with 403 `DEMO_MODE`.
+- **Files** (the demo runs with `FILES_ENABLED`): the seeded example files can be browsed,
+  downloaded, tagged, moved, renamed, put in the trash and restored, and older versions pinned
+  or restored (at most 300 files and folders, 500 versions); uploads, new versions, *Save to
+  Files* and emptying the trash are refused.
 - **Nothing goes out**: sending never uses SMTP. Mail to the demo login's own domain is
   delivered over LMTP (`LMTP_HOST`) to that mailbox, everything else is dropped; Rave then files
   the usual copy in Sent. What lands in the shared mailbox is rewritten: from the demo identity,
