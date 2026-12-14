@@ -460,6 +460,10 @@ pub async fn search_messages(
         ));
     }
 
+    // A search, not its next page.
+    if params.offset == 0 {
+        db_pool_manager.stats().bump(&session.user_hash, crate::internal_stats::Key::Searches);
+    }
     let sort_order = params.sort.clone();
     let limit = params.limit;
 

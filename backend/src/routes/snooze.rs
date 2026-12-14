@@ -272,6 +272,7 @@ pub async fn snooze_messages(
     .await
     .map_err(db_err)?;
 
+    db_pool_manager.stats().add(&session.user_hash, crate::internal_stats::Key::Snoozed, message_ids.len() as u64);
     event_bus.publish(&session.user_hash, MailEvent::FolderUpdated { folder: Some(snoozed.clone()) }).await;
 
     Ok(Json(serde_json::json!({ "folder": snoozed, "message_ids": message_ids, "until": rfc3339(until) })).into_response())
