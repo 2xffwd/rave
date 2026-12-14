@@ -40,6 +40,9 @@ pub struct StatusResponse {
     /// Sign in with Google / Microsoft as set up on the server; only for
     /// administrators (`None` for everyone else).
     pub sign_in: Option<Vec<crate::fetch::oauth::SignInSetup>>,
+    /// Files (`FILES_ENABLED`): what the user's files take and their quota;
+    /// `None` when Files are off.
+    pub files: Option<crate::routes::files::FilesUsage>,
 }
 
 /// `DATA_DIR/mail-backup.json`, written by `rave-admin mail-backup` (as root)
@@ -200,8 +203,10 @@ pub async fn get_status(
     Extension(sync_worker_manager): Extension<Arc<SyncWorkerManager>>,
     Extension(search_engine): Extension<Arc<SearchEngine>>,
     Extension(fetch): Extension<Option<Arc<crate::fetch::FetchService>>>,
+    Extension(server_db): Extension<Arc<db::server::ServerDb>>,
 ) -> Result<Response, AppError> {
     let user = session.user_hash.clone();
+    let files = crate::routes::files::status_usage(&config, &server_db, &db_pool_manager, &user).await;
     let other_accounts = match fetch {
         Some(_) => Some(
             crate::routes::fetch_accounts::list_views(&db_pool_manager, &user)
@@ -307,6 +312,7 @@ pub async fn get_status(
     let sign_in = admin.then(|| crate::fetch::oauth::sign_in_setup(&config));
 
     let status = StatusResponse {
+        files,
         version: env!("CARGO_PKG_VERSION"),
         sync: SyncStatus {
             idle,

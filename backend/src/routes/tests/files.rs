@@ -545,3 +545,33 @@ async fn mail_attachments_are_listed_without_mail_machinery() {
     assert_eq!((status, chat["available"].as_bool()), (StatusCode::OK, Some(false)));
 }
 
+#[tokio::test]
+async fn administrators_set_a_users_quota_and_see_their_use() {
+    use super::second_factor::{ADMIN, Env as AdminEnv, USER as ERIK};
+    let env = AdminEnv::with(|c| {
+        c.rave_admin_require_2fa = false;
+        c.files_enabled = true;
+        c.files_quota_mb = 50;
+    })
+    .await;
+    let admin = env.session(ADMIN);
+    let uri = format!("/api/admin/users/{ERIK}/files-quota");
+    let (status, body) = env.send("PUT", &uri, Some(&admin), Some(json!({ "quotaMb": 100 }))).await;
+    assert_eq!((status, body["quotaMb"].as_u64()), (StatusCode::OK, Some(100)), "{body}");
+    // Not for everyone.
+    let erik = env.session(ERIK);
+    let (status, _) = env.send("PUT", &uri, Some(&erik), Some(json!({ "quotaMb": 100000 }))).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    let (status, list) = env.send("GET", "/api/admin/users", Some(&admin), None).await;
+    assert_eq!(status, StatusCode::OK, "{list}");
+    assert_eq!((list["filesEnabled"].as_bool(), list["filesQuotaMb"].as_u64()), (Some(true), Some(50)));
+    let row = list["users"].as_array().unwrap().iter().find(|u| u["login"] == ERIK).unwrap();
+    assert_eq!((row["filesQuotaMb"].as_u64(), row["filesBytes"].as_u64()), (Some(100), Some(0)));
+
+    let (_, usage) = env.send("GET", "/api/files/usage", Some(&erik), None).await;
+    assert_eq!(usage["quota_bytes"], 100 * 1024 * 1024);
+    let (_, _) = env.send("PUT", &uri, Some(&admin), Some(json!({ "quotaMb": null }))).await;
+    let (_, usage) = env.send("GET", "/api/files/usage", Some(&erik), None).await;
+    assert_eq!(usage["quota_bytes"], 50 * 1024 * 1024);
+}

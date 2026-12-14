@@ -87,6 +87,10 @@ pub fn capabilities(config: &AppConfig, fetch: bool, office_preview: bool) -> Ve
     if office_preview {
         capabilities.push("office_preview");
     }
+    // Files (FILES_ENABLED): My files, versions, the trash, Save to Files.
+    if config.files_enabled {
+        capabilities.push("files");
+    }
     // Calendar subscriptions (.ics / webcal:// URLs): the server fetches
     // them, so never in the demo.
     if !config.demo.mode {
@@ -138,6 +142,14 @@ mod tests {
         assert_eq!(super::demo_home_url(&config), None);
         config.demo.home_url = "javascript:alert(1)".into();
         assert_eq!(super::demo_home_url(&config), None);
+    }
+
+    #[test]
+    fn files_is_a_capability_when_enabled() {
+        let mut config: crate::config::AppConfig = figment::Figment::new().extract().unwrap();
+        assert!(!super::capabilities(&config, false, false).contains(&"files"));
+        config.files_enabled = true;
+        assert!(super::capabilities(&config, false, false).contains(&"files"));
     }
 
     #[test]

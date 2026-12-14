@@ -712,6 +712,7 @@ pub fn create_router(svc: AppServices) -> Router {
         .route("/users/{login}/reset-two-step", post(admin::reset_two_step))
         .route("/users/{login}/disable", post(admin::disable_user))
         .route("/users/{login}/enable", post(admin::enable_user))
+        .route("/users/{login}/files-quota", put(admin::set_files_quota))
         .route("/users/{login}/export", post(admin::start_export))
         .route("/users/{login}/delete", post(admin::delete_user))
         .route("/users/{login}/restore", post(admin::restore_user))
