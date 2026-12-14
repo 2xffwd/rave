@@ -809,6 +809,7 @@
       "enroll": "Registreren",
       "enrolling": "Registreren...",
       "passkeyCancelled": "Het registreren van de toegangssleutel is geannuleerd of je browser heeft het verzoek niet voltooid.",
+      "passkeyFailedInApp": "De toegangssleutel is niet toegevoegd. In de app staat Android toegangssleutels alleen toe als het het adres van je Rave-server vanaf internet kan controleren (https met een geldig certificaat). Voeg de toegangssleutel anders toe in een browser en log hier in met je wachtwoord en code.",
       "noCredential": "Geen gegevens ontvangen. Probeer het opnieuw.",
       "passkeyAdded": "Toegangssleutel \"{name}\" toegevoegd",
       "passkeyAddFailed": "Kan toegangssleutel niet toevoegen.",

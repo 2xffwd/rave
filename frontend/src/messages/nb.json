@@ -809,6 +809,7 @@
       "enroll": "Registrer",
       "enrolling": "Registrerer …",
       "passkeyCancelled": "Registreringen av tilgangsnøkkelen ble avbrutt, eller nettleseren fullførte ikke forespørselen.",
+      "passkeyFailedInApp": "Tilgangsnøkkelen ble ikke lagt til. I appen tillater Android tilgangsnøkler bare når den kan sjekke adressen til Rave-serveren din fra internett (https med gyldig sertifikat). Legg ellers til tilgangsnøkkelen i en nettleser, og logg inn her med passord og kode.",
       "noCredential": "Ingen legitimasjon ble returnert. Prøv igjen.",
       "passkeyAdded": "Tilgangsnøkkelen «{name}» er lagt til",
       "passkeyAddFailed": "Kunne ikke legge til tilgangsnøkkelen.",

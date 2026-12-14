@@ -809,6 +809,7 @@
       "enroll": "Registrar",
       "enrolling": "Registrando...",
       "passkeyCancelled": "El registro de la llave de acceso se canceló o tu navegador no completó la solicitud.",
+      "passkeyFailedInApp": "No se añadió la llave de acceso. En la app, Android solo permite llaves de acceso si puede comprobar la dirección de tu servidor Rave desde internet (https con un certificado válido). Si no, añade la llave de acceso en un navegador e inicia sesión aquí con tu contraseña y tu código.",
       "noCredential": "No se devolvió ninguna credencial. Inténtalo de nuevo.",
       "passkeyAdded": "Llave de acceso «{name}» añadida",
       "passkeyAddFailed": "No se pudo añadir la llave de acceso.",

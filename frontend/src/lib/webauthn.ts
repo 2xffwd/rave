@@ -16,6 +16,7 @@ import type {
   SecondFactorAssertion,
   SecondFactorChallenge,
 } from "@/types/mfa";
+import { isNativeApp } from "@/lib/nativeBridge";
 
 export function base64urlToBuffer(b64: string): ArrayBuffer {
   const padded = b64.padEnd(b64.length + ((4 - (b64.length % 4)) % 4), "=");
@@ -30,6 +31,16 @@ export function bufferToBase64url(buf: ArrayBuffer): string {
   let s = "";
   for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
   return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "");
+}
+
+/**
+ * The `settings.security` message for a passkey enrolment the browser did not
+ * complete. In the Android app the usual cause is Android refusing ("Passkeys
+ * not supported for this app": it could not check the server's
+ * assetlinks.json), so the message says what to do instead.
+ */
+export function enrolFailedKey(): "passkeyCancelled" | "passkeyFailedInApp" {
+  return isNativeApp() ? "passkeyFailedInApp" : "passkeyCancelled";
 }
 
 /** Whether this browser has WebAuthn at all. */

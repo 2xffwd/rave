@@ -809,6 +809,7 @@
       "enroll": "Registrieren",
       "enrolling": "Wird registriert...",
       "passkeyCancelled": "Die Passkey-Registrierung wurde abgebrochen oder dein Browser hat die Anfrage nicht abgeschlossen.",
+      "passkeyFailedInApp": "Der Passkey wurde nicht hinzugefügt. In der App erlaubt Android Passkeys nur, wenn es die Adresse deines Rave-Servers aus dem Internet prüfen kann (https mit gültigem Zertifikat). Füge den Passkey sonst in einem Browser hinzu und melde dich hier mit Passwort und Code an.",
       "noCredential": "Keine Anmeldedaten zurückgegeben. Versuch es erneut.",
       "passkeyAdded": "Passkey „{name}“ hinzugefügt",
       "passkeyAddFailed": "Passkey konnte nicht hinzugefügt werden.",
