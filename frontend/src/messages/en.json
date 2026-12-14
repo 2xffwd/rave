@@ -1379,6 +1379,11 @@
         "description": "The mailbox you sign in with",
         "keywords": "account, mailbox, login, own address"
       },
+      "autoEmpty": {
+        "label": "Empty Trash and Junk automatically",
+        "description": "Delete old messages in Trash and Junk for good after a number of days",
+        "keywords": "trash, junk, spam, empty, delete, auto delete, retention, cleanup, purge, days"
+      },
       "replyTo": {
         "label": "Reply-To",
         "description": "Where replies to an address go",
@@ -1547,6 +1552,28 @@
       "noAddresses": "No addresses yet.",
       "exportNotice": "Your mailbox was exported by an administrator on {date}.",
       "exportNoticeDismiss": "Dismiss"
+    },
+    "autoEmpty": {
+      "title": "Empty Trash and Junk automatically",
+      "description": "Messages that have been in the folder longer than the time chosen are deleted for good, once a day. Their age counts from when they were put there, where the mail server records that, otherwise from their received date.",
+      "trash": "Trash",
+      "junk": "Junk",
+      "counting": "Counting the messages that would be deleted now…",
+      "previewCount": "{folder}: {count, plural, =0 {no messages are old enough to be deleted now} one {# message would be deleted for good now} other {# messages would be deleted for good now}}",
+      "previewMissing": "{kind}: no such folder was found, so it is skipped (never another folder)",
+      "previewAmbiguous": "{kind}: more than one folder could be it, so it is skipped",
+      "previewFailed": "{kind}: could not count the messages ({error})",
+      "previewError": "Could not count the messages: {error}",
+      "byDate": "{folder}: this mail server does not record when a message was put there, so its received date counts: an old message moved there today can be deleted at the next run.",
+      "confirmTitle": "Delete old messages for good?",
+      "confirmMessage": "Saving deletes these messages for good right away. They cannot be restored.",
+      "confirmButton": "Save and delete",
+      "lastRun": "Last run {ago}: {summary}",
+      "runRemoved": "{folder}: {count, plural, =0 {nothing to delete} other {# deleted}}",
+      "runMissing": "{kind}: no folder found",
+      "runAmbiguous": "{kind}: more than one folder could be it",
+      "runUnsafe": "{kind}: skipped, the server could not delete only these messages while others are marked deleted",
+      "runFailed": "{kind}: failed, tried again within the hour"
     },
     "accounts": {
       "title": "Accounts",

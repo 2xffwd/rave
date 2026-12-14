@@ -1379,6 +1379,11 @@
         "description": "Postkassen du logger på med",
         "keywords": "konto, postkasse, pålogging, egen adresse"
       },
+      "autoEmpty": {
+        "label": "Tøm papirkurven og søppelposten automatisk",
+        "description": "Slett gamle meldinger i papirkurven og søppelposten permanent etter et antall dager",
+        "keywords": "papirkurv, søppelpost, spam, tøm, slett, automatisk, lagringstid, rydding, dager"
+      },
       "replyTo": {
         "label": "Svar til",
         "description": "Hvor svar til en adresse sendes",
@@ -1547,6 +1552,28 @@
       "noAddresses": "Ingen adresser ennå.",
       "exportNotice": "Postkassen din ble eksportert av en administrator {date}.",
       "exportNoticeDismiss": "Lukk"
+    },
+    "autoEmpty": {
+      "title": "Tøm papirkurven og søppelposten automatisk",
+      "description": "Meldinger som har ligget i mappen lenger enn den valgte tiden, slettes permanent én gang om dagen. Alderen regnes fra da de ble lagt der, hvis e-postserveren registrerer det, ellers fra mottaksdatoen.",
+      "trash": "Papirkurv",
+      "junk": "Søppelpost",
+      "counting": "Teller meldingene som ville blitt slettet nå…",
+      "previewCount": "{folder}: {count, plural, =0 {ingen meldinger er gamle nok til å slettes nå} one {# melding ville blitt slettet permanent nå} other {# meldinger ville blitt slettet permanent nå}}",
+      "previewMissing": "{kind}: fant ingen slik mappe, så den hoppes over (aldri en annen mappe)",
+      "previewAmbiguous": "{kind}: mer enn én mappe kan være den, så den hoppes over",
+      "previewFailed": "{kind}: kunne ikke telle meldingene ({error})",
+      "previewError": "Kunne ikke telle meldingene: {error}",
+      "byDate": "{folder}: denne e-postserveren registrerer ikke når en melding ble lagt der, så mottaksdatoen teller: en gammel melding som flyttes dit i dag, kan slettes ved neste kjøring.",
+      "confirmTitle": "Slette gamle meldinger permanent?",
+      "confirmMessage": "Når du lagrer, slettes disse meldingene permanent med en gang. De kan ikke gjenopprettes.",
+      "confirmButton": "Lagre og slett",
+      "lastRun": "Sist kjørt {ago}: {summary}",
+      "runRemoved": "{folder}: {count, plural, =0 {ingenting å slette} other {# slettet}}",
+      "runMissing": "{kind}: fant ingen mappe",
+      "runAmbiguous": "{kind}: mer enn én mappe kan være den",
+      "runUnsafe": "{kind}: hoppet over, serveren kunne ikke slette bare disse meldingene mens andre er merket som slettet",
+      "runFailed": "{kind}: mislyktes, prøves igjen innen en time"
     },
     "accounts": {
       "title": "Kontoer",

@@ -17,6 +17,7 @@ pub mod chat_index;
 pub mod chat_kept;
 pub mod contact_groups;
 pub mod contacts;
+pub mod auto_empty;
 pub mod display_preferences;
 pub mod drafts;
 pub mod fetch_accounts;

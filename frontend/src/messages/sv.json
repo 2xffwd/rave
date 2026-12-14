@@ -1379,6 +1379,11 @@
         "description": "Brevlådan du loggar in med",
         "keywords": "konto, brevlåda, inloggning, egen adress"
       },
+      "autoEmpty": {
+        "label": "Töm papperskorgen och skräpposten automatiskt",
+        "description": "Radera gamla meddelanden i papperskorgen och skräpposten permanent efter ett antal dagar",
+        "keywords": "papperskorg, skräppost, spam, töm, radera, automatiskt, lagringstid, rensa, dagar"
+      },
       "replyTo": {
         "label": "Svarsadress",
         "description": "Vart svar till en adress går",
@@ -1547,6 +1552,28 @@
       "noAddresses": "Inga adresser än.",
       "exportNotice": "Din brevlåda exporterades av en administratör den {date}.",
       "exportNoticeDismiss": "Stäng"
+    },
+    "autoEmpty": {
+      "title": "Töm papperskorgen och skräpposten automatiskt",
+      "description": "Meddelanden som har legat i mappen längre än den valda tiden raderas permanent, en gång om dagen. Åldern räknas från när de lades där, om e-postservern noterar det, annars från när de togs emot.",
+      "trash": "Papperskorg",
+      "junk": "Skräppost",
+      "counting": "Räknar meddelandena som skulle raderas nu…",
+      "previewCount": "{folder}: {count, plural, =0 {inga meddelanden är gamla nog att raderas nu} one {# meddelande skulle raderas permanent nu} other {# meddelanden skulle raderas permanent nu}}",
+      "previewMissing": "{kind}: ingen sådan mapp hittades, så den hoppas över (aldrig en annan mapp)",
+      "previewAmbiguous": "{kind}: mer än en mapp kan vara den, så den hoppas över",
+      "previewFailed": "{kind}: kunde inte räkna meddelandena ({error})",
+      "previewError": "Kunde inte räkna meddelandena: {error}",
+      "byDate": "{folder}: den här e-postservern noterar inte när ett meddelande lades där, så mottagningsdatumet räknas: ett gammalt meddelande som flyttas dit i dag kan raderas vid nästa körning.",
+      "confirmTitle": "Radera gamla meddelanden permanent?",
+      "confirmMessage": "När du sparar raderas de här meddelandena permanent direkt. De går inte att återställa.",
+      "confirmButton": "Spara och radera",
+      "lastRun": "Senast körd {ago}: {summary}",
+      "runRemoved": "{folder}: {count, plural, =0 {inget att radera} other {# raderade}}",
+      "runMissing": "{kind}: ingen mapp hittades",
+      "runAmbiguous": "{kind}: mer än en mapp kan vara den",
+      "runUnsafe": "{kind}: hoppades över, servern kunde inte radera bara de här meddelandena när andra är markerade som raderade",
+      "runFailed": "{kind}: misslyckades, försöker igen inom en timme"
     },
     "accounts": {
       "title": "Konton",

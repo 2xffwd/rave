@@ -9403,6 +9403,8 @@ mod webhooks;
 
 mod mute_follow_up;
 
+mod auto_empty;
+
 mod contacts;
 
 mod remote_images;

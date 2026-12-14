@@ -1581,3 +1581,169 @@ async fn a_repointed_account_forgets_the_picked_trash_folder() {
         assert_eq!(account.trash_folder, expected, "{change}");
     }
 }
+
+// ---------------------------------------------------------------------------
+// Empty Trash and Junk automatically (crate::auto_empty, #37): local expiry
+// before and after cleanup at the source and deletion mirroring.
+// ---------------------------------------------------------------------------
+
+/// The local copy expired from `folder` here by the daily job (its cache
+/// step, after the server removed it).
+async fn expire_here(svc: &FetchService, kind: crate::auto_empty::Kind, folder: &'static str, uid: u32) {
+    db::pool::with_user_db(&svc.db, USER, move |c| crate::auto_empty::forget(c, kind, folder, &[uid], now())).await.unwrap();
+}
+
+/// A fetched message 20 days old at the source, its copy here in `folder`.
+async fn fetched_copy(svc: &FetchService, remote: &FakeRemote, account_id: i64, folder: &'static str, uid: u32, mid: &'static str) -> u32 {
+    let ruid = remote.add("[Gmail]/All Mail", Some(mid), mid, 20, &[]);
+    ledger_row(svc, remote, account_id, "[Gmail]/All Mail", ruid, mid, "lmtp").await;
+    cache_copy(svc, remote, "[Gmail]/All Mail", ruid, folder, uid, mid).await;
+    ruid
+}
+
+/// Junk expired here before cleanup at the source: not deliberate, so the
+/// original stays; Trash expired here before it: deliberate, so it goes.
+#[tokio::test]
+async fn local_expiry_before_cleanup_at_the_source_junk_stays_trash_goes() {
+    use crate::auto_empty::Kind;
+    let e = env();
+    let remote = FakeRemote::gmail();
+    let svc = service(Arc::clone(&e.db), remote.clone(), None);
+    let account = add_account(&svc, AccountFields { cleanup_days: Some(7), ..fields(true, None) }).await;
+    let junk = fetched_copy(&svc, &remote, account.id, "Junk", 1, "<junk@x>").await;
+    let trash = fetched_copy(&svc, &remote, account.id, "Trash", 1, "<trash@x>").await;
+    expire_here(&svc, Kind::Junk, "Junk", 1).await;
+    expire_here(&svc, Kind::Trash, "Trash", 1).await;
+
+    let p = svc.cleanup_now(USER, account.id, Some(7), false).await.unwrap();
+    assert_eq!(p.by_deleted, 1, "{p:?}");
+    assert_eq!(p.kept_examples.iter().find(|k| k.subject == "<junk@x>").map(|k| k.reason), Some("deleted_elsewhere"));
+    let p = svc.cleanup_now(USER, account.id, Some(7), true).await.unwrap();
+    assert_eq!(p.moved, 1);
+    assert_eq!(moves(&remote), vec![("[Gmail]/All Mail".to_string(), vec![trash], "[Gmail]/Trash".to_string())]);
+    assert!(remote.uids("[Gmail]/All Mail").contains(&junk), "a false positive keeps its original");
+}
+
+/// Cleanup at the source first: the copies here (in Junk too) were present,
+/// so both originals went to the source's trash as before; expiring the
+/// copies afterwards moves nothing more.
+#[tokio::test]
+async fn local_expiry_after_cleanup_at_the_source_changes_nothing_there() {
+    use crate::auto_empty::Kind;
+    let e = env();
+    let remote = FakeRemote::gmail();
+    let svc = service(Arc::clone(&e.db), remote.clone(), None);
+    let account = add_account(&svc, AccountFields { cleanup_days: Some(7), ..fields(true, None) }).await;
+    let junk = fetched_copy(&svc, &remote, account.id, "Junk", 1, "<junk@x>").await;
+    let trash = fetched_copy(&svc, &remote, account.id, "Trash", 1, "<trash@x>").await;
+    let p = svc.cleanup_now(USER, account.id, Some(7), true).await.unwrap();
+    assert_eq!(p.moved, 2);
+    assert_eq!(moves(&remote), vec![("[Gmail]/All Mail".to_string(), vec![junk, trash], "[Gmail]/Trash".to_string())]);
+
+    expire_here(&svc, Kind::Junk, "Junk", 1).await;
+    expire_here(&svc, Kind::Trash, "Trash", 1).await;
+    let p = svc.cleanup_now(USER, account.id, Some(7), true).await.unwrap();
+    assert_eq!(p.moved, 0);
+    run_account(&svc, USER, &account).await.unwrap();
+    assert_eq!(moves(&remote).len(), 1);
+    assert!(remote.state.lock().unwrap().deletes.is_empty(), "nothing at the source is ever expunged");
+}
+
+/// "Delete at the source too": expiring a copy from Junk here is no deletion
+/// to mirror; expiring one from the Trash (put there after mirroring was
+/// turned on) is, and goes on the next run.
+#[tokio::test]
+async fn local_expiry_before_mirroring_junk_is_not_mirrored_trash_is() {
+    use crate::auto_empty::Kind;
+    let e = env();
+    let remote = FakeRemote::gmail();
+    let svc = service(Arc::clone(&e.db), remote.clone(), None);
+    let account = add_account(&svc, fields(true, None)).await;
+    let account = mirror_level(&svc, account.id, fa::mirror::DELETED, now() - 60).await;
+    let junk = fetched_copy(&svc, &remote, account.id, "Junk", 1, "<junk@x>").await;
+    let trash = fetched_copy(&svc, &remote, account.id, "Trash", 1, "<trash@x>").await;
+    expire_here(&svc, Kind::Junk, "Junk", 1).await;
+    expire_here(&svc, Kind::Trash, "Trash", 1).await;
+
+    let m = svc.cleanup_now(USER, account.id, None, false).await.unwrap().mirror.unwrap();
+    assert_eq!((m.deleted, m.trashed), (1, 0), "{m:?}");
+    run_account(&svc, USER, &account).await.unwrap();
+    assert_eq!(moves(&remote), vec![("[Gmail]/All Mail".to_string(), vec![trash], "[Gmail]/Trash".to_string())]);
+    assert!(remote.uids("[Gmail]/All Mail").contains(&junk));
+    assert_eq!(mirror_results(&svc).await, vec![("<junk@x>".into(), None), ("<trash@x>".into(), Some("moved".into()))]);
+    // Later runs leave the Junk original alone too.
+    run_account(&svc, USER, &account).await.unwrap();
+    assert_eq!(moves(&remote).len(), 1);
+}
+
+/// Mirroring first (Trash level): the copy in the Trash here was mirrored
+/// while it was there; expiring it afterwards moves nothing more. The copy
+/// in Junk was never a candidate, before or after its expiry.
+#[tokio::test]
+async fn local_expiry_after_mirroring_moves_nothing_more() {
+    use crate::auto_empty::Kind;
+    let e = env();
+    let remote = FakeRemote::gmail();
+    let svc = service(Arc::clone(&e.db), remote.clone(), None);
+    let account = add_account(&svc, fields(true, None)).await;
+    let account = mirror_level(&svc, account.id, fa::mirror::TRASH, now() - 60).await;
+    let junk = fetched_copy(&svc, &remote, account.id, "Junk", 1, "<junk@x>").await;
+    let trash = fetched_copy(&svc, &remote, account.id, "Trash", 1, "<trash@x>").await;
+    run_account(&svc, USER, &account).await.unwrap();
+    assert_eq!(moves(&remote), vec![("[Gmail]/All Mail".to_string(), vec![trash], "[Gmail]/Trash".to_string())]);
+
+    expire_here(&svc, Kind::Junk, "Junk", 1).await;
+    expire_here(&svc, Kind::Trash, "Trash", 1).await;
+    run_account(&svc, USER, &account).await.unwrap();
+    assert_eq!(moves(&remote).len(), 1);
+    assert!(remote.uids("[Gmail]/All Mail").contains(&junk));
+    assert_eq!(mirror_results(&svc).await, vec![("<junk@x>".into(), None), ("<trash@x>".into(), Some("moved".into()))]);
+}
+
+/// The mirroring exclusions hold for expiry from the Trash: mail already in
+/// the Trash here when mirroring was turned on stays at the source when it
+/// expires later, and imported mail is never mirrored nor cleaned up.
+#[tokio::test]
+async fn trash_expiry_keeps_the_mirroring_exclusions_and_imported_mail_stays() {
+    use crate::auto_empty::Kind;
+    let e = env();
+    let remote = FakeRemote::gmail();
+    let svc = service(Arc::clone(&e.db), remote.clone(), None);
+    let account = add_account(&svc, fields(true, None)).await;
+    let before = fetched_copy(&svc, &remote, account.id, "Trash", 1, "<before@x>").await;
+    // Brought by "Import the whole account", in the Trash here.
+    let imported = remote.add("[Gmail]/All Mail", Some("<imp@x>"), "<imp@x>", 20, &[]);
+    let size = remote.copy_fields("[Gmail]/All Mail", imported).2;
+    let aid = account.id;
+    db::pool::with_user_db(&svc.db, USER, move |c| {
+        c.execute(
+            "INSERT INTO fetch_ledger (account_id, remote_folder, remote_uid, uid_validity, message_key, size, fetched_at, result, gm_msgid, message_id)
+             VALUES (?1, '[Gmail]/All Mail', ?2, 1, '<imp@x>', ?3, 0, 'import', '4242', '<imp@x>')",
+            rusqlite::params![aid, imported, size],
+        )
+        .unwrap();
+        Ok(())
+    })
+    .await
+    .unwrap();
+    cache_copy(&svc, &remote, "[Gmail]/All Mail", imported, "Trash", 2, "<imp@x>").await;
+
+    // Turned on (Trash level) with both already in the Trash here.
+    let account = save(&svc, account.id, AccountFields { mirror_deletes: Some(fa::mirror::TRASH.into()), ..fields(true, None) }).await;
+    expire_here(&svc, Kind::Trash, "Trash", 1).await;
+    expire_here(&svc, Kind::Trash, "Trash", 2).await;
+    let m = svc.cleanup_now(USER, account.id, None, false).await.unwrap().mirror.unwrap();
+    assert_eq!((m.deleted, m.trashed), (0, 0), "{m:?}");
+    run_account(&svc, USER, &account).await.unwrap();
+    assert!(moves(&remote).is_empty());
+    assert_eq!(remote.uids("[Gmail]/All Mail"), vec![before, imported]);
+
+    // Cleanup by age counts the expired <before@x> as deleted on purpose,
+    // but never the imported message (its ledger row is no delivery).
+    let p = svc.cleanup_now(USER, account.id, Some(7), false).await.unwrap();
+    assert_eq!(p.by_deleted, 1, "{p:?}");
+    let kept = p.kept_examples.iter().find(|k| k.subject == "<imp@x>").unwrap();
+    assert_eq!((kept.reason, kept.detail.as_deref()), ("not_delivered", Some("import")));
+    svc.cleanup_now(USER, account.id, Some(7), true).await.unwrap();
+    assert_eq!(moves(&remote), vec![("[Gmail]/All Mail".to_string(), vec![before], "[Gmail]/Trash".to_string())]);
+}

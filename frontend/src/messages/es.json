@@ -1379,6 +1379,11 @@
         "description": "El buzón con el que inicias sesión",
         "keywords": "cuenta, buzón, inicio de sesión, dirección propia"
       },
+      "autoEmpty": {
+        "label": "Vaciar la papelera y el spam automáticamente",
+        "description": "Eliminar definitivamente los mensajes antiguos de la papelera y el spam tras unos días",
+        "keywords": "papelera, spam, correo no deseado, vaciar, eliminar, automático, retención, limpieza, días"
+      },
       "replyTo": {
         "label": "Responder a",
         "description": "Adónde van las respuestas a una dirección",
@@ -1547,6 +1552,28 @@
       "noAddresses": "Aún no hay direcciones.",
       "exportNotice": "Un administrador exportó tu buzón el {date}.",
       "exportNoticeDismiss": "Descartar"
+    },
+    "autoEmpty": {
+      "title": "Vaciar la papelera y el spam automáticamente",
+      "description": "Los mensajes que llevan en la carpeta más tiempo del elegido se eliminan definitivamente una vez al día. Su antigüedad se cuenta desde que se pusieron allí, si el servidor de correo lo registra; si no, desde su fecha de recepción.",
+      "trash": "Papelera",
+      "junk": "Spam",
+      "counting": "Contando los mensajes que se eliminarían ahora…",
+      "previewCount": "{folder}: {count, plural, =0 {ningún mensaje es lo bastante antiguo para eliminarse ahora} one {# mensaje se eliminaría definitivamente ahora} other {# mensajes se eliminarían definitivamente ahora}}",
+      "previewMissing": "{kind}: no se encontró esa carpeta, así que se omite (nunca otra carpeta)",
+      "previewAmbiguous": "{kind}: más de una carpeta podría ser, así que se omite",
+      "previewFailed": "{kind}: no se pudieron contar los mensajes ({error})",
+      "previewError": "No se pudieron contar los mensajes: {error}",
+      "byDate": "{folder}: este servidor de correo no registra cuándo se puso allí un mensaje, así que cuenta su fecha de recepción: un mensaje antiguo movido allí hoy puede eliminarse en la próxima ejecución.",
+      "confirmTitle": "¿Eliminar definitivamente los mensajes antiguos?",
+      "confirmMessage": "Al guardar, estos mensajes se eliminan definitivamente al momento. No se pueden recuperar.",
+      "confirmButton": "Guardar y eliminar",
+      "lastRun": "Última ejecución {ago}: {summary}",
+      "runRemoved": "{folder}: {count, plural, =0 {nada que eliminar} one {# eliminado} other {# eliminados}}",
+      "runMissing": "{kind}: no se encontró ninguna carpeta",
+      "runAmbiguous": "{kind}: más de una carpeta podría ser",
+      "runUnsafe": "{kind}: omitido, el servidor no podía eliminar solo estos mensajes mientras otros están marcados como eliminados",
+      "runFailed": "{kind}: falló, se reintentará en menos de una hora"
     },
     "accounts": {
       "title": "Cuentas",

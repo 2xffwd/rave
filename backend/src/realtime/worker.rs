@@ -339,6 +339,18 @@ async fn worker_loop(user_hash: String, shared_creds: Arc<RwLock<ImapCredentials
         if woken > 0 || followed > 0 {
             bell.notify_one();
         }
+        // Old mail in the Trash and Junk folders, once a day when turned on.
+        let _ = tokio::time::timeout(
+            Duration::from_secs(SYNC_CYCLE_TIMEOUT_SECS),
+            crate::auto_empty::run_due(crate::auto_empty::Ctx {
+                user_hash: &user_hash,
+                creds: &creds,
+                imap_client: imap_client.as_ref(),
+                db_pool_manager: &db_pool_manager,
+                event_bus: Some(&event_bus),
+            }),
+        )
+        .await;
 
         let max_uid_after = inbox_max_uid(&db_pool_manager, &user_hash).await;
         if max_uid_after > max_uid_before {

@@ -312,7 +312,10 @@ at the source too](#delete-at-the-source-too). The first run is a day after the 
     here (same Message-ID, sender, Date and about the same size, in any folder, Trash included)
     or you deleted it here on purpose: deleted for good in Rave (*Delete forever*, emptying the
     Trash, deleting a folder), or it went from the Trash here (emptied or expired by the server or
-    another mail program). Rave records those deletions for fetched mail (V071). Or, when the
+    another mail program, or by [Empty Trash and Junk automatically](features.md#reading-and-writing)).
+    Rave records those deletions for fetched mail (V071). Mail that went from Junk here (expired
+    by that setting, or deleted by another mail program) is not a deliberate deletion: a message
+    wrongly taken for spam never takes its original at the source with it. Or, when the
     ledger does not have it,
   - the mailbox here has a copy with the same Message-ID, **and** the same sender, the same Date
     and about the same size. Mail you sent yourself counts only with its copy in Sent here. A
@@ -396,7 +399,8 @@ deleting at the source is not something to find out about afterwards.
 
 - **What counts**: a fetched message you delete for good here: *Delete forever*, emptying the
   Trash, deleting a folder, or gone from the Trash here (emptied or expired by the server or
-  another mail program), with no copy of it left here. Only deletions from when you turned it on
+  another mail program, or by *Empty Trash and Junk automatically*), with no copy of it left here.
+  Mail that went from Junk here, also by that setting, never counts. Only deletions from when you turned it on
   count; mail deleted before stays at the source, as it did. Mail that was already in the Trash
   here when you turned it on stays at the source too, also when the Trash is emptied later: it
   was put there before you chose this (Rave notes those messages when the setting is saved, from

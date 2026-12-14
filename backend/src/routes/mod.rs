@@ -90,6 +90,7 @@ pub mod tag_admin;
 pub mod tags;
 pub(crate) mod untrusted;
 pub mod vacation;
+pub mod auto_empty;
 pub mod webhooks;
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -1129,6 +1130,8 @@ pub fn create_router(svc: AppServices) -> Router {
         .route("/status/reclaim", post(status::reclaim_space))
         .route("/filters/{id}", put(filters::update_filter_handler).delete(filters::delete_filter_handler))
         .route("/settings/vacation", get(vacation::get_vacation_handler).put(vacation::update_vacation_handler))
+        .route("/settings/auto-empty", get(auto_empty::get_settings).put(auto_empty::update_settings))
+        .route("/settings/auto-empty/preview", get(auto_empty::preview))
         .route("/fetch-accounts", get(fetch_accounts::list).post(fetch_accounts::create))
         .route("/fetch-accounts/test", post(fetch_accounts::test_connection))
         .route("/fetch-accounts/autoconfig", get(fetch_accounts::autoconfig))

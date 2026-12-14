@@ -1379,6 +1379,11 @@
         "description": "La casella di posta con cui accedi",
         "keywords": "account, casella di posta, accesso, indirizzo personale"
       },
+      "autoEmpty": {
+        "label": "Svuota automaticamente cestino e spam",
+        "description": "Elimina definitivamente i vecchi messaggi di cestino e spam dopo alcuni giorni",
+        "keywords": "cestino, spam, posta indesiderata, svuota, elimina, automatico, conservazione, pulizia, giorni"
+      },
       "replyTo": {
         "label": "Rispondi a",
         "description": "Dove vanno le risposte a un indirizzo",
@@ -1547,6 +1552,28 @@
       "noAddresses": "Ancora nessun indirizzo.",
       "exportNotice": "La tua casella di posta è stata esportata da un amministratore il {date}.",
       "exportNoticeDismiss": "Ignora"
+    },
+    "autoEmpty": {
+      "title": "Svuota automaticamente cestino e spam",
+      "description": "I messaggi rimasti nella cartella più a lungo del tempo scelto vengono eliminati definitivamente una volta al giorno. La loro età si conta da quando sono stati messi lì, se il server di posta lo registra, altrimenti dalla data di ricezione.",
+      "trash": "Cestino",
+      "junk": "Spam",
+      "counting": "Conteggio dei messaggi che verrebbero eliminati ora…",
+      "previewCount": "{folder}: {count, plural, =0 {nessun messaggio è abbastanza vecchio da essere eliminato ora} one {# messaggio verrebbe eliminato definitivamente ora} other {# messaggi verrebbero eliminati definitivamente ora}}",
+      "previewMissing": "{kind}: nessuna cartella del genere trovata, quindi viene saltata (mai un’altra cartella)",
+      "previewAmbiguous": "{kind}: più di una cartella potrebbe esserlo, quindi viene saltata",
+      "previewFailed": "{kind}: impossibile contare i messaggi ({error})",
+      "previewError": "Impossibile contare i messaggi: {error}",
+      "byDate": "{folder}: questo server di posta non registra quando un messaggio è stato messo lì, quindi conta la data di ricezione: un vecchio messaggio spostato lì oggi può essere eliminato alla prossima esecuzione.",
+      "confirmTitle": "Eliminare definitivamente i vecchi messaggi?",
+      "confirmMessage": "Salvando, questi messaggi vengono eliminati definitivamente subito. Non possono essere ripristinati.",
+      "confirmButton": "Salva ed elimina",
+      "lastRun": "Ultima esecuzione {ago}: {summary}",
+      "runRemoved": "{folder}: {count, plural, =0 {niente da eliminare} one {# eliminato} other {# eliminati}}",
+      "runMissing": "{kind}: nessuna cartella trovata",
+      "runAmbiguous": "{kind}: più di una cartella potrebbe esserlo",
+      "runUnsafe": "{kind}: saltato, il server non poteva eliminare solo questi messaggi mentre altri sono contrassegnati come eliminati",
+      "runFailed": "{kind}: non riuscito, nuovo tentativo entro un’ora"
     },
     "accounts": {
       "title": "Account",

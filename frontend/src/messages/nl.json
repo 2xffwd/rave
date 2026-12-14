@@ -1379,6 +1379,11 @@
         "description": "De mailbox waarmee je inlogt",
         "keywords": "account, mailbox, login, eigen adres"
       },
+      "autoEmpty": {
+        "label": "Prullenbak en spam automatisch legen",
+        "description": "Oude berichten in prullenbak en spam na een aantal dagen definitief verwijderen",
+        "keywords": "prullenbak, spam, ongewenst, legen, verwijderen, automatisch, bewaartermijn, opruimen, dagen"
+      },
       "replyTo": {
         "label": "Antwoord aan",
         "description": "Waar antwoorden aan een adres naartoe gaan",
@@ -1547,6 +1552,28 @@
       "noAddresses": "Nog geen adressen.",
       "exportNotice": "Je mailbox is op {date} door een beheerder geëxporteerd.",
       "exportNoticeDismiss": "Sluiten"
+    },
+    "autoEmpty": {
+      "title": "Prullenbak en spam automatisch legen",
+      "description": "Berichten die langer dan de gekozen tijd in de map staan, worden eenmaal per dag definitief verwijderd. Hun leeftijd telt vanaf het moment dat ze daar zijn neergezet, als de mailserver dat bijhoudt, anders vanaf hun ontvangstdatum.",
+      "trash": "Prullenbak",
+      "junk": "Spam",
+      "counting": "Berichten tellen die nu verwijderd zouden worden…",
+      "previewCount": "{folder}: {count, plural, =0 {geen berichten zijn oud genoeg om nu verwijderd te worden} one {# bericht zou nu definitief verwijderd worden} other {# berichten zouden nu definitief verwijderd worden}}",
+      "previewMissing": "{kind}: zo’n map is niet gevonden, dus wordt overgeslagen (nooit een andere map)",
+      "previewAmbiguous": "{kind}: meer dan één map kan het zijn, dus wordt overgeslagen",
+      "previewFailed": "{kind}: de berichten konden niet geteld worden ({error})",
+      "previewError": "De berichten konden niet geteld worden: {error}",
+      "byDate": "{folder}: deze mailserver houdt niet bij wanneer een bericht daar is neergezet, dus telt de ontvangstdatum: een oud bericht dat er vandaag heen wordt verplaatst, kan bij de volgende ronde verwijderd worden.",
+      "confirmTitle": "Oude berichten definitief verwijderen?",
+      "confirmMessage": "Bij opslaan worden deze berichten meteen definitief verwijderd. Ze kunnen niet worden hersteld.",
+      "confirmButton": "Opslaan en verwijderen",
+      "lastRun": "Laatst uitgevoerd {ago}: {summary}",
+      "runRemoved": "{folder}: {count, plural, =0 {niets te verwijderen} other {# verwijderd}}",
+      "runMissing": "{kind}: geen map gevonden",
+      "runAmbiguous": "{kind}: meer dan één map kan het zijn",
+      "runUnsafe": "{kind}: overgeslagen, de server kon niet alleen deze berichten verwijderen terwijl andere als verwijderd gemarkeerd zijn",
+      "runFailed": "{kind}: mislukt, binnen een uur opnieuw geprobeerd"
     },
     "accounts": {
       "title": "Accounts",
