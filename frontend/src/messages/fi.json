@@ -1030,6 +1030,8 @@
       },
       "earlierMoves": "Yllä oleva sääntö ”{name}” siirtää jo nämä viestit, joten tämä sääntö ei näkisi niitä (tai lajittelisi ne kahdesti). Siirrä tämä sääntö sen yläpuolelle kohdassa Asetukset → Suodattimet.",
       "earlierStops": "Yllä oleva sääntö ”{name}” pysäyttää muut säännöt näille viesteille, joten tämä sääntö ei toimisi niille. Siirrä tämä sääntö sen yläpuolelle kohdassa Asetukset → Suodattimet.",
+      "serverMoves": "Sääntö ”{name}” toimii postipalvelimella, joka lajittelee nämä viestit niiden saapuessa ennen kuin Rave näkee ne: tämä vain Raven suorittama sääntö ei koskaan näkisi niitä, missä kohtaa luetteloa se onkin. Muuta tai poista se sääntö käytöstä, tai jätä pois se, minkä vain Rave voi tarkistaa (viestin teksti, säännölliset lausekkeet, tunnisteet), jotta palvelin suorittaa myös tämän.",
+      "stopHidesBelow": "Alempana oleva sääntö ”{name}” välittää tai vastaa viesteihin: tällä valinnalla se ei enää näe viestejä, jotka tämä sääntö ottaa.",
       "autoName": {
         "from": "Lähettäjä {value}",
         "fromDomain": "Lähettäjä @{value}",

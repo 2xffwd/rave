@@ -1030,6 +1030,8 @@
       },
       "earlierMoves": "Die Regel „{name}“ darüber verschiebt diese Nachrichten schon, also sähe diese Regel sie nicht (oder würde sie zweimal einsortieren). Schiebe diese Regel unter Einstellungen → Filter über sie.",
       "earlierStops": "Die Regel „{name}“ darüber stoppt weitere Regeln für diese Nachrichten, also liefe diese Regel für sie nicht. Schiebe diese Regel unter Einstellungen → Filter über sie.",
+      "serverMoves": "Die Regel „{name}“ läuft auf dem Mailserver, der diese Nachrichten beim Eintreffen einsortiert, bevor Rave sie sieht: Diese Regel, die nur Rave ausführen kann, würde sie nie sehen, egal wo sie in der Liste steht. Ändere oder deaktiviere jene Regel, oder lass weg, was nur Rave prüfen kann (Nachrichtentext, reguläre Ausdrücke, Tags), damit der Server auch diese ausführt.",
+      "stopHidesBelow": "Die Regel „{name}“ weiter unten leitet Mail weiter oder beantwortet sie: Mit dieser Option sieht sie die Nachrichten, die diese Regel nimmt, nicht mehr.",
       "autoName": {
         "from": "Von {value}",
         "fromDomain": "Von @{value}",

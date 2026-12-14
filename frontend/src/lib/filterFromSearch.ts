@@ -255,6 +255,42 @@ export function rulesAbove(rules: FilterRule[], where: { editing?: string; first
   return rules;
 }
 
+/**
+ * With Rave's rules handed to the mail server's Sieve (ManageSieve push), the
+ * server runs every rule it can hold when mail arrives, before Rave sees the
+ * mail: for a rule only Rave can run (`sieveCapable` false) all of those come
+ * first, wherever they are listed. Its own place in the list only orders it
+ * among the other Rave-only rules. None for a rule the server runs too.
+ */
+export function serverRulesFirst(
+  rules: FilterRule[],
+  rule: { editing?: string; conditions: FilterCondition[]; actions: FilterAction[] },
+): FilterRule[] {
+  if (sieveCapable(rule.conditions, rule.actions)) return [];
+  return rules.filter((r) => r.id !== rule.editing && r.raw === undefined && r.enabled && sieveCapable(r.conditions, r.actions));
+}
+
+/**
+ * The rules after the one in the editor that send mail on or answer it
+ * (forward, or Sieve text with `redirect` or `vacation`): with "Stop
+ * processing further rules" they no longer see the mail this rule takes.
+ */
+export function rulesBelowReaching(rules: FilterRule[], where: { editing?: string; first: boolean; sieveMode: boolean }): FilterRule[] {
+  let below: FilterRule[];
+  if (where.editing !== undefined) {
+    const i = rules.findIndex((r) => r.id === where.editing);
+    below = i < 0 ? [] : rules.slice(i + 1);
+  } else if (where.first) {
+    const above = rulesAbove(rules, where);
+    below = rules.filter((r) => !above.includes(r));
+  } else {
+    below = [];
+  }
+  return below.filter(
+    (r) => r.enabled && (r.actions.some((a) => a.action_type === "forward") || (r.raw !== undefined && /\b(redirect|vacation)\b/i.test(r.raw))),
+  );
+}
+
 /** Whether condition `c` holds for every message the condition `n` holds for. */
 function implies(n: FilterCondition, c: FilterCondition): boolean {
   if (n.field !== c.field) return false;

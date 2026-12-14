@@ -1030,6 +1030,8 @@
       },
       "earlierMoves": "La regola «{name}» sopra sposta già questi messaggi, quindi questa regola non li vedrebbe (o li archivierebbe due volte). Sposta questa regola sopra di essa in Impostazioni → Filtri.",
       "earlierStops": "La regola «{name}» sopra ferma le regole successive per questi messaggi, quindi questa regola non verrebbe eseguita per loro. Sposta questa regola sopra di essa in Impostazioni → Filtri.",
+      "serverMoves": "La regola “{name}” viene eseguita sul server di posta, che archivia questi messaggi all’arrivo, prima che Rave li veda: questa regola, che solo Rave può eseguire, non li vedrebbe mai, ovunque sia nell’elenco. Modifica o disattiva quella regola, oppure togli ciò che solo Rave può controllare (testo del messaggio, espressioni regolari, etichette) così che il server esegua anche questa.",
+      "stopHidesBelow": "La regola “{name}” più sotto inoltra o risponde alla posta: con questa opzione non vede più i messaggi presi da questa regola.",
       "autoName": {
         "from": "Da {value}",
         "fromDomain": "Da @{value}",

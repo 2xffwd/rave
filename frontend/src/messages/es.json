@@ -1030,6 +1030,8 @@
       },
       "earlierMoves": "La regla «{name}» de arriba ya mueve estos mensajes, así que esta regla no los vería (o los archivaría dos veces). Pon esta regla por encima en Configuración → Filtros.",
       "earlierStops": "La regla «{name}» de arriba detiene las demás reglas para estos mensajes, así que esta regla no se ejecutaría para ellos. Pon esta regla por encima en Configuración → Filtros.",
+      "serverMoves": "La regla «{name}» se ejecuta en el servidor de correo, que archiva estos mensajes al llegar, antes de que Rave los vea: esta regla, que solo Rave puede ejecutar, nunca los vería, esté donde esté en la lista. Cambia o desactiva esa regla, o quita lo que solo Rave puede comprobar (texto del mensaje, expresiones regulares, etiquetas) para que el servidor ejecute también esta.",
+      "stopHidesBelow": "La regla «{name}» más abajo reenvía o responde el correo: con esta opción ya no ve los mensajes que toma esta regla.",
       "autoName": {
         "from": "De {value}",
         "fromDomain": "De @{value}",

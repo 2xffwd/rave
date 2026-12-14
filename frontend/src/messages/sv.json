@@ -1030,6 +1030,8 @@
       },
       "earlierMoves": "Regeln ”{name}” ovanför flyttar redan de här meddelandena, så den här regeln skulle inte se dem (eller sortera dem två gånger). Flytta den här regeln ovanför den under Inställningar → Filter.",
       "earlierStops": "Regeln ”{name}” ovanför stoppar fler regler för de här meddelandena, så den här regeln skulle inte köras för dem. Flytta den här regeln ovanför den under Inställningar → Filter.",
+      "serverMoves": "Regeln ”{name}” körs på e-postservern, som sorterar de här meddelandena när de kommer, innan Rave ser dem: den här regeln, som bara Rave kan köra, skulle aldrig se dem, var den än står i listan. Ändra eller stäng av den regeln, eller ta bort det som bara Rave kan kontrollera (meddelandetext, reguljära uttryck, etiketter) så att servern kör även den här.",
+      "stopHidesBelow": "Regeln ”{name}” längre ner vidarebefordrar eller svarar på post: med det här valet ser den inte längre meddelandena som den här regeln tar.",
       "autoName": {
         "from": "Från {value}",
         "fromDomain": "Från @{value}",

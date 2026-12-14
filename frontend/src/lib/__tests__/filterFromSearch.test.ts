@@ -4,6 +4,8 @@ import {
   applySetFor,
   earlierRuleTakes,
   rulesAbove,
+  rulesBelowReaching,
+  serverRulesFirst,
   ruleSummaryName,
   searchToFilter,
   senderAddress,
@@ -189,6 +191,29 @@ describe("a rule above that takes the same mail", () => {
     expect(rulesAbove(rules, { first: true, sieveMode: false })).toEqual([]);
     expect(rulesAbove(rules, { first: false, sieveMode: true })).toHaveLength(3);
     expect(rulesAbove(rules, { editing: "B", first: false, sieveMode: false }).map((r) => r.name)).toEqual(["Spam senders", "A"]);
+  });
+
+  it("with ManageSieve push, the server's filing rules come before a rule only Rave runs, wherever they are listed", () => {
+    // An older rule the server runs: anyone at shop.example → Shop.
+    const shop = rule("Shop", { conditions: [{ field: "from", op: "domain_equals", value: "shop.example" }], actions: [{ action_type: "move", action_value: "Shop" }] });
+    const bodyRule = { conditions: [{ field: "from" as const, op: "contains" as const, value: "orders@shop.example" }, { field: "subject_or_body" as const, op: "contains" as const, value: "invoice" }], actions: [{ action_type: "move" as const, action_value: "Bills" }] };
+    const onServer = serverRulesFirst([shop, rule("Tags", { conditions: bodyRule.conditions, actions: [{ action_type: "tag", action_value: "t" }] })], bodyRule);
+    expect(onServer.map((r) => r.name)).toEqual(["Shop"]);
+    expect(earlierRuleTakes(onServer, bodyRule.conditions, "all")).toEqual({ rule: shop, kind: "moves" });
+    // A rule the server can hold runs there in its place: no such warning.
+    expect(serverRulesFirst([shop], { conditions: bodyRule.conditions.slice(0, 1), actions: bodyRule.actions })).toEqual([]);
+    expect(serverRulesFirst([shop], { editing: "Shop", ...bodyRule })).toEqual([]);
+  });
+
+  it("finds the rules below that forward or answer, which stop processing hides mail from", () => {
+    const fwd = rule("Forward all", { actions: [{ action_type: "forward", action_value: "bob@example.com" }] });
+    const away = rule("Away", { raw: 'require "vacation";\nvacation :days 1 "Away";' });
+    const plain = rule("Plain", {});
+    const rules = [rule("Spam senders", {}), plain, fwd, away];
+    expect(rulesBelowReaching(rules, { first: true, sieveMode: true }).map((r) => r.name)).toEqual(["Forward all", "Away"]);
+    expect(rulesBelowReaching(rules, { editing: "Forward all", first: false, sieveMode: false }).map((r) => r.name)).toEqual(["Away"]);
+    expect(rulesBelowReaching(rules, { first: false, sieveMode: false }), "a new rule from Settings goes last").toEqual([]);
+    expect(rulesBelowReaching([plain, rule("Off", { enabled: false, actions: fwd.actions })], { first: true, sieveMode: false })).toEqual([]);
   });
 });
 

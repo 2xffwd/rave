@@ -9,7 +9,7 @@ const { createMutate, startMutate, counted, count } = vi.hoisted(() => ({
   createMutate: vi.fn(),
   startMutate: vi.fn(),
   counted: [] as (AnyMatchingSet | null)[],
-  count: { value: 12 as number | null, capped: false },
+  count: { value: 12 as number | null, capped: false, fetching: false },
 }));
 
 vi.mock("@/hooks/useFilters", () => ({
@@ -19,7 +19,7 @@ vi.mock("@/hooks/useFilters", () => ({
 vi.mock("@/hooks/useBulkJobs", () => ({
   useMatchingCount: (set: AnyMatchingSet | null, enabled: boolean) => {
     counted.push(enabled ? set : null);
-    return { data: enabled && count.value !== null ? { count: count.value, capped: count.capped } : undefined, isFetching: false };
+    return { data: enabled && count.value !== null ? { count: count.value, capped: count.capped } : undefined, isFetching: enabled && count.fetching };
   },
   useStartBulkJob: () => ({ mutate: startMutate, isPending: false }),
 }));
@@ -30,9 +30,12 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: v
 const FOLDERS = ["INBOX", "Receipts"];
 const TAGS = [{ id: "tag-1", name: "Bills" }];
 
-function open(source: Parameters<typeof FilterRuleDialog>[0]["mode"], props: { sievePush?: boolean; sieveMode?: boolean } = {}) {
+function open(
+  source: Parameters<typeof FilterRuleDialog>[0]["mode"],
+  props: { sievePush?: boolean; sieveMode?: boolean; rules?: Parameters<typeof FilterRuleDialog>[0]["rules"] } = {},
+) {
   const onClose = vi.fn();
-  render(<FilterRuleDialog mode={source} folders={FOLDERS} tags={TAGS} sieveMode={props.sieveMode ?? false} sievePush={props.sievePush} onClose={onClose} />);
+  render(<FilterRuleDialog mode={source} folders={FOLDERS} tags={TAGS} sieveMode={props.sieveMode ?? false} sievePush={props.sievePush} rules={props.rules} onClose={onClose} />);
   return { dialog: screen.getByRole("dialog", { name: "Create filter" }), onClose };
 }
 
@@ -48,6 +51,7 @@ describe("FilterRuleDialog from a search", () => {
     counted.length = 0;
     count.value = 12;
     count.capped = false;
+    count.fetching = false;
   });
 
   it("starts with the search's conditions and lists what it does not use", () => {
@@ -68,6 +72,51 @@ describe("FilterRuleDialog from a search", () => {
     expect(within(dialog).getByRole("note").textContent).toMatch(/runs in Rave only/);
     fireEvent.click(within(dialog).getAllByLabelText("Remove condition")[1]);
     expect(within(dialog).queryByRole("note")).toBeNull();
+  });
+
+  it("with ManageSieve push, warns that a filing rule the server runs takes the mail before this Rave-only rule", () => {
+    const shop = {
+      id: "r1", name: "Shop", enabled: true, priority: 0, match_mode: "all" as const, stop_processing: false,
+      conditions: [{ field: "from" as const, op: "contains" as const, value: "bob" }],
+      actions: [{ action_type: "move" as const, action_value: "Receipts" }], created_at: "", updated_at: "",
+    };
+    // The new rule goes first in the list, yet the server's rule runs before it.
+    const { dialog } = open({ type: "create", source: sourceFromSearch("from:bob invoice") }, { sievePush: true, rules: [shop] });
+    expect(within(dialog).getByRole("alert").textContent).toMatch(/Rule “Shop” runs on the mail server/);
+    // Without the text condition the server runs this rule too: no warning.
+    fireEvent.click(within(dialog).getAllByLabelText("Remove condition")[1]);
+    expect(within(dialog).queryByRole("alert")).toBeNull();
+  });
+
+  it("says when stop processing hides the mail from a forwarding rule below", () => {
+    const fwd = {
+      id: "r1", name: "Forward all", enabled: true, priority: 0, match_mode: "all" as const, stop_processing: false,
+      conditions: [], actions: [{ action_type: "forward" as const, action_value: "carol@example.com" }], created_at: "", updated_at: "",
+    };
+    const { dialog } = open({ type: "create", source: sourceFromSearch("from:bob") }, { rules: [fwd] });
+    expect(within(dialog).getByTestId("stop-hides").textContent).toMatch(/Rule “Forward all” below forwards or answers mail/);
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: /Stop processing/ }));
+    expect(within(dialog).queryByTestId("stop-hides")).toBeNull();
+  });
+
+  it("does not save while the ticked Also apply is still being counted", () => {
+    createMutate.mockImplementation((_payload, opts: { onSuccess: () => void }) => opts.onSuccess());
+    const { dialog } = open({ type: "create", source: sourceFromSearch("from:shop@example.com") });
+    fireEvent.change(within(dialog).getByDisplayValue("Select folder..."), { target: { value: "Receipts" } });
+    fireEvent.click(within(dialog).getByLabelText("Also apply to the 12 messages that match now"));
+    // An edit right before Save: the count for it is on its way.
+    count.fetching = true;
+    fireEvent.change(within(dialog).getByLabelText("Value"), { target: { value: "shop@example.org" } });
+    const save = within(dialog).getByRole("button", { name: "Save rule" }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    fireEvent.click(save);
+    expect(createMutate).not.toHaveBeenCalled();
+    // The count is in: Save applies it, the tick kept.
+    count.fetching = false;
+    fireEvent.change(within(dialog).getByLabelText("Value"), { target: { value: "shop@example.net" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save rule" }));
+    expect(createMutate).toHaveBeenCalledTimes(1);
+    expect(startMutate).toHaveBeenCalledTimes(1);
   });
 
   it("no note without Sieve: every rule runs in Rave then", () => {

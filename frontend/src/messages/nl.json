@@ -1030,6 +1030,8 @@
       },
       "earlierMoves": "Regel “{name}” hierboven verplaatst deze berichten al, dus deze regel zou ze niet zien (of ze twee keer opbergen). Zet deze regel erboven via Instellingen → Filters.",
       "earlierStops": "Regel “{name}” hierboven stopt verdere regels voor deze berichten, dus deze regel zou er niet voor draaien. Zet deze regel erboven via Instellingen → Filters.",
+      "serverMoves": "Regel “{name}” draait op de mailserver, die deze berichten bij aankomst opbergt voordat Rave ze ziet: deze regel, die alleen Rave kan uitvoeren, zou ze nooit zien, waar hij ook in de lijst staat. Wijzig of schakel die regel uit, of laat weg wat alleen Rave kan controleren (berichttekst, reguliere expressies, labels) zodat de server ook deze uitvoert.",
+      "stopHidesBelow": "Regel “{name}” verderop stuurt mail door of beantwoordt die: met deze optie ziet hij de berichten die deze regel neemt niet meer.",
       "autoName": {
         "from": "Van {value}",
         "fromDomain": "Van @{value}",

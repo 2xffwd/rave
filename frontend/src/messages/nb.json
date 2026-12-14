@@ -1030,6 +1030,8 @@
       },
       "earlierMoves": "Regelen «{name}» over flytter allerede disse meldingene, så denne regelen ville ikke se dem (eller ville sortere dem to ganger). Flytt denne regelen over den under Innstillinger → Filtre.",
       "earlierStops": "Regelen «{name}» over stopper flere regler for disse meldingene, så denne regelen ville ikke kjøre for dem. Flytt denne regelen over den under Innstillinger → Filtre.",
+      "serverMoves": "Regelen «{name}» kjører på e-postserveren, som sorterer disse meldingene når de kommer, før Rave ser dem: denne regelen, som bare Rave kan kjøre, ville aldri se dem, uansett hvor den står i listen. Endre eller slå av den regelen, eller fjern det bare Rave kan sjekke (meldingstekst, regulære uttrykk, etiketter) slik at serveren også kjører denne.",
+      "stopHidesBelow": "Regelen «{name}» lenger ned videresender eller svarer på e-post: med dette valget ser den ikke lenger meldingene denne regelen tar.",
       "autoName": {
         "from": "Fra {value}",
         "fromDomain": "Fra @{value}",

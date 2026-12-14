@@ -1030,6 +1030,8 @@
       },
       "earlierMoves": "Rule “{name}” above already moves these messages, so this rule would not see them (or would file them twice). Move this rule above it under Settings → Filters.",
       "earlierStops": "Rule “{name}” above stops further rules for these messages, so this rule would not run for them. Move this rule above it under Settings → Filters.",
+      "serverMoves": "Rule “{name}” runs on the mail server, which files these messages as they arrive, before Rave sees them: this rule only Rave can run would never see them, wherever it is in the list. Change or turn off that rule, or leave out what only Rave can check (message text, regular expressions, tags) so the server runs this one too.",
+      "stopHidesBelow": "Rule “{name}” below forwards or answers mail: with this option it no longer sees the messages this rule takes.",
       "autoName": {
         "from": "From {value}",
         "fromDomain": "From @{value}",
