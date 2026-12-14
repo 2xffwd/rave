@@ -73,7 +73,7 @@ More in [attachment search](attachment-search.md).
 - The search stays while you move around a conversation in the thread view: a message of it that
   is not a hit itself shows up under the hit you came from, with the rest of the conversation
   (the messages that are not hits subdued).
-- `from:`, `to:`, `subject:`, `has:attachment`, `filename:`, `has:invite`, `is:starred`,
+- `from:`, `to:`, `cc:`, `subject:`, `has:attachment`, `filename:`, `has:invite`, `is:starred`,
   `is:unread`, `is:read`, `after:`/`before:`, `-word` to exclude, `"a phrase"`, `word*`. Saved
   searches sit in the folder list.
 - Chat (beta): messages in all your chats and chat accounts, encrypted

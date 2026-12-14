@@ -204,7 +204,7 @@ Folders are named as `list_folders` gives them (e.g. `INBOX`, `Archive`); messag
 UID.
 
 - **`search_mail`**: Rave's own search index with the same syntax as the search box: words,
-  `"phrases"`, `word*`, `from:`, `to:`, `subject:`, `in:`, `has:attachment`, `has:invite`,
+  `"phrases"`, `word*`, `from:`, `to:`, `cc:`, `subject:`, `in:`, `has:attachment`, `has:invite`,
   `filename:`, `is:unread`, `is:read`, `is:starred`, `tag:`, `after:`, `before:`, `date:`, and `-`
   to exclude. Words also match the text extracted from attachments. Up to 50 compact rows per call
   (folder, uid, date, from, subject, snippet; `attachment_match` with the file's name when an

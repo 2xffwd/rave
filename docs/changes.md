@@ -211,7 +211,8 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   handed to ManageSieve for this login. `sieve::is_sieve_capable` now asks that every condition
   and action has a Sieve form and that there is a condition: a regex condition, or no condition,
   had been left out of the generated script while the IDLE path skipped the rule as "in Sieve",
-  and the sender-domain conditions are now generated as `address :domain`.
+  and the sender-domain conditions are now generated as `address :domain`. Mail search's `cc:` /
+  `-cc:` are `PostFilters` on `cc_addresses`.
 
 *In the app*
 
