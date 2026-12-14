@@ -55,7 +55,7 @@ const qr = (data: string): BridgeStep => ({
   display_and_wait: { type: "qr", data },
 });
 
-function setup(bridges: ChatBridge[] = [WHATSAPP, SIGNAL]) {
+function setup(bridges: ChatBridge[] = [WHATSAPP, SIGNAL], connected = true) {
   let notify = {
     enabled: true,
     sound: true,
@@ -68,7 +68,12 @@ function setup(bridges: ChatBridge[] = [WHATSAPP, SIGNAL]) {
   // What GET …/login answers (the polling fallback).
   let current: BridgeLoginStatus | null = null;
   const fetchMock = stubChatServer({
-    "GET /chat/state": () => json(200, CHAT_ON),
+    "GET /chat/state": () => json(200, { ...CHAT_ON, connected }),
+    "GET /chat/history": () => json(200, { rooms: [
+      { history_id: 1, name: "Book club", network: "signal", receiver: "", shared: true },
+      { history_id: 2, name: "Alice", network: "whatsapp", receiver: "100", shared: false },
+    ] }),
+    "POST /chat/history": () => json(200, { failed: [1] }),
     "GET /chat/bridges": () => json(200, { user_id: CHAT_ON.user_id, bridges }),
     "POST /chat/bridges/whatsapp/login": (body) => {
       const flow = (body as { flow: string }).flow;
@@ -125,6 +130,24 @@ const openDialog = async () => {
 };
 
 afterEach(() => vi.unstubAllGlobals());
+
+it("reviews disconnected history and leaves failures selected for retry", async () => {
+  const { fetchMock } = setup([], false);
+  fireEvent.click(await screen.findByRole("button", { name: "Manage chat history" }));
+  const book = await screen.findByRole("checkbox", { name: /Book club/ }) as HTMLInputElement;
+  const alice = screen.getByRole("checkbox", { name: "Alice" }) as HTMLInputElement;
+  expect(screen.getByRole("heading", { name: /Unknown account/ })).toBeTruthy();
+  expect(book.checked).toBe(false);
+  fireEvent.click(book);
+  fireEvent.click(alice);
+  fireEvent.click(screen.getByRole("button", { name: "Remove from Rave" }));
+  expect(await answerConfirm("Remove from Rave")).toContain("Selected: 2");
+  await waitFor(() => expect(alice.checked).toBe(false));
+  expect(book.checked).toBe(true);
+  const calls = callsTo(fetchMock, "POST", "/chat/history");
+  expect(calls).toHaveLength(1);
+  expect(JSON.parse(String(calls[0][1]?.body))).toEqual({ ids: [1, 2] });
+});
 
 describe("ChatSettings networks", () => {
   it("lists networks with their accounts and warns about WhatsApp", async () => {

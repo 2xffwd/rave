@@ -1,10 +1,13 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { confirmDialog } from "@/components/shared/ConfirmDialog";
 import { RoomList } from "../RoomList";
 import { CHAT_ROOMS_KEY } from "@/hooks/useChat";
 import { callsTo, json, stubChatServer } from "@/test/chatServer";
 import type { ChatRoom } from "@/types/chat";
+
+vi.mock("@/components/shared/ConfirmDialog", () => ({ confirmDialog: vi.fn() }));
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -27,11 +30,13 @@ const room = (over: Partial<ChatRoom>): ChatRoom => ({
 
 const PATH = `/chat/rooms/${encodeURIComponent("!club:chat.example.com")}/notify`;
 
-function setup(r: ChatRoom, answer: Partial<ChatRoom> = {}) {
+function setup(r: ChatRoom, answer: Partial<ChatRoom> = {}, demo = false) {
   const fetchMock = stubChatServer({
+    "POST /chat/history": () => json(200, { failed: [] }),
     [`PUT ${PATH}`]: () => json(200, { room: { ...r, ...answer } }),
   });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(["health"], { capabilities: demo ? ["demo"] : [] });
   client.setQueryData(CHAT_ROOMS_KEY, { rooms: [r], invites: 0 });
   const onOpen = vi.fn();
   render(
@@ -89,6 +94,48 @@ describe("a chat's notification menu", () => {
     expect(within(menu).queryByRole("menuitem", { name: "Mute for 1 hour" })).toBeNull();
     fireEvent.click(within(menu).getByRole("menuitem", { name: "Unmute now" }));
     await waitFor(() => expect(body()).toEqual({ unsnooze: true }));
+  });
+});
+
+describe("removing a conversation", () => {
+  it("hides removal in the demo", () => {
+    setup(room({ history_id: 12 }), {}, true);
+    fireEvent.contextMenu(screen.getByTestId("chat-room-row"), { clientX: 20, clientY: 20 });
+    const menu = screen.getByRole("menu");
+    expect(within(menu).queryByRole("menuitem", { name: "Remove conversation from Rave" })).toBeNull();
+  });
+
+  it("asks for confirmation before clearing the chat from the list", async () => {
+    vi.mocked(confirmDialog).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    const { client, fetchMock } = setup(room({ history_id: 12 }));
+    const removeFromMenu = () => {
+      fireEvent.contextMenu(screen.getByTestId("chat-room-row"), { clientX: 20, clientY: 20 });
+      fireEvent.click(screen.getByRole("menuitem", { name: "Remove conversation from Rave" }));
+    };
+    removeFromMenu();
+    expect(confirmDialog).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining("Football club") }));
+    expect(callsTo(fetchMock, "POST", "/chat/history")).toHaveLength(0);
+    removeFromMenu();
+    await waitFor(() => expect(callsTo(fetchMock, "POST", "/chat/history")).toHaveLength(1));
+    expect(JSON.parse(String(callsTo(fetchMock, "POST", "/chat/history")[0][1]?.body))).toEqual({ ids: [12] });
+    expect(client.getQueryData(CHAT_ROOMS_KEY)).toMatchObject({ rooms: [] });
+  });
+
+  it("offers removal on long press without opening the chat", () => {
+    vi.useFakeTimers();
+    try {
+      const { onOpen } = setup(room({ history_id: 12 }));
+      const row = screen.getByTestId("chat-room-row");
+      const button = row;
+      fireEvent.pointerDown(button, { clientX: 10, clientY: 20 });
+      act(() => vi.advanceTimersByTime(600));
+      fireEvent.pointerUp(button);
+      fireEvent.click(button);
+      expect(screen.getByRole("menuitem", { name: "Remove conversation from Rave" })).toBeTruthy();
+      expect(onOpen).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

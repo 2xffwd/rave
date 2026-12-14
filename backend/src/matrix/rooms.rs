@@ -1023,19 +1023,23 @@ impl RoomMeta {
     /// is the event's `origin_server_ts` (for bridged history the time on the
     /// network), never that of state events after it; `None` for a room with
     /// no message, which goes to the end of the list without a time.
-    async fn last(&self, room: &Room) -> Option<(Value, u64)> {
+    async fn last(&self, user: &str, room: &Room, history: Option<&super::history::Visibility>) -> Option<(Value, u64)> {
         let latest = match room.latest_event() {
             LatestEventValue::Remote(ev) => {
                 let mut v: Value = ev.raw().deserialize_as().unwrap_or_default();
                 self.vet_event(&mut v);
-                let shown = event_shown(&v, ev.kind.is_utd()).or_else(|| edit_shown(&v));
+                let shown = if history.is_none() {
+                    event_shown(&v, ev.kind.is_utd()).or_else(|| edit_shown(&v))
+                } else {
+                    super::history::visible(history, v["event_id"].as_str())
+                        .then(|| event_shown(&v, ev.kind.is_utd())).flatten()
+                };
                 let ts = v["origin_server_ts"].as_u64();
-                v["sender"].as_str().map(|s| (s.to_string(), v["type"].clone(),
-                    if v["content"]["m.relates_to"]["rel_type"] == "m.replace" {
-                        v["content"]["m.relates_to"]["event_id"].clone()
-                    } else { v["event_id"].clone() } )).zip(shown).zip(ts)
+                let relation = &v["content"]["m.relates_to"];
+                let id = if relation["rel_type"] == "m.replace" { &relation["event_id"] } else { &v["event_id"] };
+                v["sender"].as_str().map(|s| (s.to_string(), v["type"].clone(), id.clone())).zip(shown).zip(ts)
             }
-            LatestEventValue::LocalIsSending(l) | LatestEventValue::LocalCannotBeSent(l) | LatestEventValue::LocalHasBeenSent { value: l, .. } => {
+            LatestEventValue::LocalIsSending(l) | LatestEventValue::LocalCannotBeSent(l) | LatestEventValue::LocalHasBeenSent { value: l, .. } if history.is_none() => {
                 let (raw, t) = l.content.raw();
                 let content: Value = raw.deserialize_as().unwrap_or_default();
                 let v = json!({ "type": t, "content": content });
@@ -1046,9 +1050,16 @@ impl RoomMeta {
         };
         let (((sender, etype, event_id), shown), ts) = match latest {
             Some(l) => l,
-            None => match self.last_loaded(room).await {
+            None => match self.last_loaded(user, room, history).await {
                 Some(l) => l,
-                None => self.last_paginated(room).await?,
+                None => match history {
+                    None => self.last_paginated(room).await?,
+                    Some(history) => {
+                        let id = <&matrix_sdk::ruma::EventId>::try_from(history.latest.as_deref()?).ok()?;
+                        let event = tokio::time::timeout(LAST_PAGINATION_TIMEOUT, room.load_or_fetch_event(id, None)).await.ok()?.ok()?;
+                        found(&event, &|sender| self.trusts_markers(sender))?
+                    }
+                },
             },
         };
         // A bridge's notice that says what it is only in its text (see
@@ -1069,28 +1080,30 @@ impl RoomMeta {
     }
 
     /// The newest showable event among the room's events in memory.
-    async fn last_loaded(&self, room: &Room) -> Option<Found> {
+    async fn last_loaded(&self, user: &str, room: &Room, history: Option<&super::history::Visibility>) -> Option<Found> {
         let (cache, _handles) = self.client.event_cache()?.room(room.room_id()).await.ok()?;
-        // Newest first: an edit seen before the message it corrects shows
-        // instead of it.
-        let mut edits: HashMap<String, Shown> = HashMap::new();
-        cache
-            .rfind_map_event_in_memory_by(|ev| {
-                let mut v: Value = ev.raw().deserialize_as().ok()?;
-                self.vet_event(&mut v);
-                if let (Some(target), Some(shown)) = (v["content"]["m.relates_to"]["event_id"].as_str(), edit_shown(&v)) {
-                    edits.entry(target.to_string()).or_insert(shown);
-                    return None;
+        // Newest first: the first edit seen for a message takes precedence.
+        let mut edits = HashMap::new();
+        let (original, edit) = cache.rfind_map_event_in_memory_by(|ev| {
+            let mut v: Value = ev.raw().deserialize_as().ok()?;
+            self.vet_event(&mut v);
+            let id = v["event_id"].as_str()?;
+            if let (Some(target), Some(shown)) = (v["content"]["m.relates_to"]["event_id"].as_str(), edit_shown(&v)) {
+                if super::history::visible(history, Some(target)) {
+                    edits.entry(target.to_string()).or_insert_with(|| (id.to_string(), shown));
                 }
-                let (head, ts) = found(ev, &|s| self.trusts_markers(s))?;
-                match v["event_id"].as_str().and_then(|id| edits.remove(id)) {
-                    Some(edited) => Some(((head.0, edited), ts)),
-                    None => Some((head, ts)),
-                }
-            })
-            .await
-            .ok()
-            .flatten()
+                return None;
+            }
+            if !super::history::visible(history, Some(id)) { return None }
+            let head = found(ev, &|sender| self.trusts_markers(sender))?;
+            Some((head, edits.remove(id)))
+        }).await.ok().flatten()?;
+        if let Some((id, shown)) = edit
+            && (history.is_none() || super::history::known(user, room, &id).await.unwrap_or(false))
+        {
+            return Some(((original.0.0, shown), original.1));
+        }
+        Some(original)
     }
 
     /// A room whose loaded events show nothing (the room list syncs only its
@@ -1157,8 +1170,43 @@ impl RoomMeta {
         bots
     }
 
+    /// Metadata still available from a previously disconnected bridge portal.
+    pub async fn left_bridge_history(&self, room: &Room) -> Option<Value> {
+        if super::boards::is_board(room) || self.bridge_room(room).await.is_some() {
+            return None;
+        }
+        let info = self.bridge(room).await.info?;
+        Some(json!({
+            "id": room.room_id().as_str(),
+            "name": self.room_name(room).await,
+            "network": info.network,
+            "history_receiver": info.receiver,
+            "is_group": info.room_type.as_deref() != Some("dm"),
+        }))
+    }
+
+    /// Apply the same history boundary to individual live updates as to GET /rooms.
+    pub async fn visible_summary(&self, user: &str, room: &Room) -> Option<Value> {
+        let identity = self.client.user_id()?.to_string();
+        let histories = match super::history::rooms(user, &self.client, Some(room.room_id().to_string())).await {
+            Ok(histories) => histories,
+            Err(error) => {
+                tracing::warn!(%error, "Chat: could not read room visibility");
+                return None;
+            }
+        };
+        let summary = self.summary(user, room, histories.get(room.room_id().as_str())).await;
+        match crate::routes::chat_history::observe(user, identity, self.account(), vec![summary]).await {
+            Ok(mut summaries) => summaries.pop(),
+            Err(error) => {
+                tracing::warn!(%error, "Chat: could not record room metadata");
+                None
+            }
+        }
+    }
+
     /// The room as `/api/chat/rooms` and `ChatRoomUpdate` give it.
-    pub async fn summary(&self, room: &Room) -> Value {
+    pub async fn summary(&self, user: &str, room: &Room, history: Option<&super::history::Visibility>) -> Value {
         let bridge = self.bridge(room).await;
         let direct = room.is_direct().await.unwrap_or(false);
         let mut bots: Vec<&str> = self.bots.iter().map(String::as_str).collect();
@@ -1185,7 +1233,7 @@ impl RoomMeta {
         }
         let room_type = bridge.info.as_ref().and_then(|i| i.room_type.as_deref());
         let group = is_group(room_type, direct, room.name().is_some_and(|n| !n.is_empty()), room.joined_members_count(), bots_joined);
-        let (last, ts) = self.last(room).await.unzip();
+        let (last, ts) = self.last(user, room, history).await.unzip();
         let (notify, notify_custom) = self.mute.level(room).await;
         json!({
             "id": room.room_id().as_str(),
@@ -1217,6 +1265,7 @@ impl RoomMeta {
             // there instead of moving it up with new messages.
             "muted_since": if notify == super::mute::Level::Off { super::mute::muted_since(room).await } else { None },
             "logins": self.logins(room).await,
+            "history_receiver": bridge.info.as_ref().and_then(|i| i.receiver.as_deref()),
             "low_priority": room.is_low_priority(),
             // Marked unread by the user (here or in another client).
             "marked_unread": room.is_marked_unread(),

@@ -329,8 +329,8 @@ pub fn spawn_task(
                         for room in client.joined_rooms() {
                             let now = meta.mute.level(&room).await;
                             let before = levels.insert(room.room_id().to_owned(), now);
-                            if before.is_some_and(|b| b != now) {
-                                cx.bus.publish(user, MailEvent::ChatRoomUpdate { room: meta.summary(&room).await }).await;
+                            if before.is_some_and(|b| b != now) && let Some(summary) = meta.visible_summary(user, &room).await {
+                                cx.bus.publish(user, MailEvent::ChatRoomUpdate { room: summary }).await;
                             }
                         }
                     }
@@ -367,8 +367,8 @@ async fn end_due(cx: &Ctx, room: &RoomId, previous: &str) {
         meta.mute.snoozes.lock().unwrap().remove(room);
     }
     tracing::info!(user = %short(user), "Matrix: chat snooze ended");
-    if let Some(r) = joined {
-        cx.bus.publish(user, MailEvent::ChatRoomUpdate { room: meta.summary(&r).await }).await;
+    if let Some(r) = joined && let Some(summary) = meta.visible_summary(user, &r).await {
+        cx.bus.publish(user, MailEvent::ChatRoomUpdate { room: summary }).await;
     }
 }
 
