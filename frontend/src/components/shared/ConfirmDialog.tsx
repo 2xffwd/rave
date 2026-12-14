@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import { AlertDialog } from "radix-ui";
 import { AnimatePresence } from "framer-motion";
 import { createFadeSlideVariants, createScaleFadeVariants } from "@/lib/motion/variants";
@@ -33,6 +33,12 @@ function ConfirmContent({ request }: { request: Request }) {
   const overlayMotionProps = useMemo(() => createFadeSlideVariants(effectiveAnimationMode, "y"), [effectiveAnimationMode]);
   const contentMotionProps = useMemo(() => createScaleFadeVariants(effectiveAnimationMode), [effectiveAnimationMode]);
   const main = useRef<HTMLButtonElement>(null);
+  // Focus goes back to where it was when the question was asked (Radix would
+  // give it to a Dialog.Trigger, which there isn't).
+  const opener = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (document.activeElement instanceof HTMLElement) opener.current = document.activeElement;
+  }, []);
   // A harmless question starts on its main button (Enter says yes); one with a
   // red button starts on Cancel, as AlertDialog does by itself.
   const startOnMain = !choices.some((c) => c.destructive);
@@ -57,6 +63,11 @@ function ConfirmContent({ request }: { request: Request }) {
           e.preventDefault();
           main.current?.focus();
         }}
+        onCloseAutoFocus={(e) => {
+          e.preventDefault();
+          if (opener.current?.isConnected) opener.current.focus({ preventScroll: true });
+        }}
+        aria-modal="true"
         {...(title ? {} : { "aria-describedby": undefined })}
       >
         <AnimatedDiv
