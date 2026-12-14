@@ -102,6 +102,9 @@ pub struct Progress {
     pub rooms_done: i64,
     pub pending_decrypt: i64,
     pub pending_files: i64,
+    /// Removed conversations whose history scan is not finished yet: their
+    /// new messages show when it is (`matrix::history`).
+    pub history_scans: i64,
 }
 
 pub fn progress(conn: &Connection, accounts: &[&str]) -> Result<Progress, String> {
@@ -126,6 +129,13 @@ pub fn progress(conn: &Connection, accounts: &[&str]) -> Result<Progress, String
                 |r| r.get::<_, i64>(0),
             )
             .map_err(err("Failed to count chat files"))?;
+        p.history_scans += conn
+            .query_row(
+                "SELECT COUNT(*) FROM chat_history WHERE account = ?1 AND cutoff > 0 AND page_from IS NOT NULL",
+                params![a],
+                |r| r.get::<_, i64>(0),
+            )
+            .map_err(err("Failed to count chat history scans"))?;
     }
     Ok(p)
 }

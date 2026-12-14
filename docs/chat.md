@@ -203,6 +203,14 @@ conversation back with its earlier history hidden, even when a message arrives l
 timestamp. Other participants and the original service keep their copies. Copies may also remain in
 the Rave server's Matrix event cache, on Matrix servers, or in backups.
 
+Rave finds where the removal ends by reading the conversation back from its newest message. After
+a long time away (Rave stopped, the account disconnected) that can take a while in a busy
+conversation; the messages that arrived meanwhile show when it is done, without notifications
+(`history_scans` in `GET /api/chat/search/status` counts conversations still being read). It reads
+at most 50,000 events back; if the end of the removal is not reached by then, what it read is
+shown and anything older stays hidden, and the server log says so. Messages a bridge sends again
+after the removal (a re-backfill) count as new.
+
 In Settings → Chat → **Manage chat history**, you can select several conversations, including
 bridged conversations still known to Rave after an account is disconnected. Conversations
 with no reliable account match are listed under **Unknown account**. If the Matrix account itself

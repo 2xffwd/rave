@@ -18,9 +18,18 @@ const FIRST_PAGE: u32 = 20;
 /// scan, so one that the homeserver stops returning (its sender is ignored,
 /// or it was purged) does not leave the room without a stop.
 const ANCHORS: usize = 3;
-/// A scan that has gone this far back without reaching a stop starts again
-/// from its own newest event.
-const SCAN_LIMIT: i64 = 10_000;
+/// A scan that has gone this far back (over several refreshes, each at
+/// most [`PAGE_LIMIT`] pages) without reaching a stop ends there and shows
+/// what it read: after a long time away a busy room can hold that much that
+/// is new, and showing it is better than hiding it all.
+#[cfg(not(test))]
+const SCAN_LIMIT: i64 = 50_000;
+#[cfg(test)]
+const SCAN_LIMIT: i64 = 1_000;
+/// How many refreshes the deliveries of a cleared room wait for: about
+/// 10 000 events. A longer scan goes on in the 30 s sweep, and those
+/// messages are shown when it is done, without notifications.
+const VERIFY_REFRESHES: usize = 10_000 / (100 * PAGE_LIMIT) + 2;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[derive(Default)]
@@ -279,6 +288,19 @@ fn discard_scan(conn: &Connection, identity: &str, room: &str) -> Result<(), Str
     tx.commit().map_err(|e| e.to_string())
 }
 
+/// The scan limit was reached before a stop: what the scan read is shown.
+/// Its newest events are added to the stops, and the old ones stay, in case
+/// they come back (an ignored sender) above the removed history.
+fn accept_scan(conn: &Connection, identity: &str, room: &str, scan: &Scan, stops: &[String]) -> Result<(), String> {
+    let tx = db::write_tx(conn).map_err(|e| e.to_string())?;
+    tx.execute("UPDATE chat_history_events SET verified=1 WHERE identity=? AND room=? AND verified=0", [identity,room])
+        .map_err(|e| e.to_string())?;
+    let anchors = serde_json::to_string(&scan.with(stops, 4 * ANCHORS)).map_err(|e| e.to_string())?;
+    tx.execute("UPDATE chat_history SET anchor=?1,page_from=NULL,page_anchor=NULL WHERE identity=?2 AND room=?3",
+        params![anchors,identity,room]).map_err(|e| e.to_string())?;
+    tx.commit().map_err(|e| e.to_string())
+}
+
 /// No stop was found: the homeserver no longer returns those events (their
 /// sender is ignored, or they were purged), or a scan went back too far.
 /// Nothing in this scan can be shown to come after the removal, so it is
@@ -393,12 +415,21 @@ async fn refresh_with_db(db: &db::pool::DbPoolManager, user: &str, room: &Room, 
         let pending = db::pool::with_user_db(db, user, move |conn| {
             record_page(conn, &identity_owned, &room_owned, &events, &scan_for_db, &stop_for_db, next_for_db.as_deref())
         }).await?;
-        if let Some(next) = next {
-            if pending >= SCAN_LIMIT {
-                return restart(db, user, identity, id, scan, &stop, event).await;
+        let complete = match next {
+            Some(next) if pending < SCAN_LIMIT => {
+                from = Some(next);
+                false
             }
-            from = Some(next);
-        } else {
+            Some(_) => {
+                tracing::warn!(user = %super::short(user), room = %id, events = pending,
+                    "Chat: removed history stop not reached within the scan limit; showing what the scan read");
+                let (identity, id, scan, stop) = (identity.to_owned(), id.to_owned(), Scan { newest: scan.newest.clone() }, stop.clone());
+                db::pool::with_user_db(db, user, move |conn| accept_scan(conn, &identity, &id, &scan, &stop)).await?;
+                true
+            }
+            None => true,
+        };
+        if complete {
             let covered = match event {
                 None => !follow_pending,
                 Some(_) => position(db, user, identity, id, event).await?.is_some_and(|p| p.observed_at.is_some()),
@@ -516,13 +547,13 @@ impl Deliveries {
     }
 
     /// Scan the room until the scan is complete. A long scan continues over
-    /// several refreshes; [`SCAN_LIMIT`] bounds it.
+    /// several refreshes, at most [`VERIFY_REFRESHES`] here.
     async fn verify(&self, user: &str, room: &Room, account: &str) {
         let db = match (self.db)() {
             Ok(db) => db,
             Err(error) => return tracing::warn!(%error, "Chat: could not verify live history"),
         };
-        for _ in 0..(SCAN_LIMIT as usize / (100 * PAGE_LIMIT) + 2) {
+        for _ in 0..VERIFY_REFRESHES {
             match refresh_with_db(db, user, room, account, None).await {
                 Ok(true) => return,
                 Ok(false) => {}
@@ -590,6 +621,7 @@ mod tests {
     use super::*;
     use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
     use axum::{Json, Router, extract::Query, response::IntoResponse, routing::get};
+    use futures::FutureExt;
     use serde_json::json;
     use matrix_sdk::ruma::{room_id, user_id};
 
@@ -939,6 +971,40 @@ mod tests {
         hs.send([member("$join1", "join", Some("leave")), message("$new0", 10), member("$rename", "join", Some("join")), message("$new1", 11)]);
         assert!(refresh_with_db(&db, USER, &room, "main", Some("$new1")).await.unwrap());
         assert_eq!(shown(&db, USER, &["$old0", "$old1", "$new0", "$new1"]).await, ["$new0", "$new1"]);
+    }
+
+    #[tokio::test]
+    async fn a_scan_past_the_limit_shows_what_it_read() {
+        // After a long time away more is new than the scan limit (1 000 in
+        // tests): the scan goes on over several refreshes, then shows what
+        // it read instead of hiding it all.
+        const USER: &str = "limit-test";
+        let (_temp, db) = user_db(USER);
+        let hs = homeserver("join").await;
+        let room = hs.room();
+        hs.send((0..5).map(|i| message(&format!("$old{i}"), i)));
+        remove(&db, USER, Some(anchor(&room).await.unwrap().unwrap())).await;
+        hs.send((0..1500).map(|i| message(&format!("$new{i}"), 100 + i)));
+        let scans = || db::pool::with_user_db(&db, USER, |conn| db::chat_index::progress(conn, &["main"])).map(|p| p.unwrap().history_scans);
+        let mut rounds = 0;
+        while !refresh_with_db(&db, USER, &room, "main", None).await.unwrap() {
+            rounds += 1;
+            assert!(rounds < 10);
+            assert_eq!(scans().await, 1, "an unfinished scan is in the search status");
+        }
+        assert!(rounds >= 2, "paged over several refreshes: {rounds}");
+        assert_eq!(scans().await, 0);
+        let ids: Vec<String> = (0..1500).map(|i| format!("$new{i}")).chain((0..5).map(|i| format!("$old{i}"))).collect();
+        let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+        let shown = shown(&db, USER, &ids).await;
+        assert!(shown.len() >= SCAN_LIMIT as usize, "{}", shown.len());
+        assert!(shown.contains(&"$new1499".to_owned()));
+        assert!(shown.iter().all(|id| id.starts_with("$new")));
+        // The next message is a short scan again, stopping at the new stops.
+        hs.send([message("$next", 9000)]);
+        let before = hs.requests.load(Ordering::SeqCst);
+        assert!(refresh_with_db(&db, USER, &room, "main", Some("$next")).await.unwrap());
+        assert_eq!(hs.requests.load(Ordering::SeqCst), before + 1);
     }
 
     #[test]

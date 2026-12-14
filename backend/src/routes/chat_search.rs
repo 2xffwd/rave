@@ -16,8 +16,10 @@
 //!   most 100 (default 20). Every room the index holds is searched, muted
 //!   and low-priority ones too.
 //! - `GET /chat/search/status` → `{rooms_total, rooms_done, percent,
-//!   messages, pending_decrypt, pending_files, done}`: how far history has
-//!   been read into the index.
+//!   messages, pending_decrypt, pending_files, history_scans, done}`: how
+//!   far history has been read into the index; `history_scans` counts removed
+//!   conversations still scanning for where their removal ends (their new
+//!   messages show when that is done).
 
 use axum::extract::Query;
 use axum::response::{IntoResponse, Response};
@@ -180,6 +182,7 @@ pub async fn status(
         "messages": messages,
         "pending_decrypt": progress.pending_decrypt,
         "pending_files": progress.pending_files,
+        "history_scans": progress.history_scans,
         "done": done,
     }))
     .into_response())
