@@ -47,6 +47,8 @@ export interface AlertDialogProps {
   cancelLabel?: ReactNode;
   /** A red action, and focus starts on Cancel. */
   destructive?: boolean;
+  /** Where focus starts: the action (default for a harmless one) or Cancel (default when destructive). */
+  initialFocus?: "cancel" | "confirm";
   /** A job runs: buttons off, Escape ignored, a spinner on the action (and pendingLabel). */
   pending?: boolean;
   pendingLabel?: ReactNode;
@@ -69,6 +71,7 @@ export function AlertDialog({
   confirmLabel,
   cancelLabel,
   destructive,
+  initialFocus,
   pending,
   pendingLabel,
   confirmDisabled,
@@ -81,6 +84,8 @@ export function AlertDialog({
   const overlayMotion = useMemo(() => createFadeSlideVariants(mode, "y"), [mode]);
   const contentMotion = useMemo(() => createScaleFadeVariants(mode), [mode]);
   const main = useRef<HTMLButtonElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   // The element focused before opening gets focus back (Radix would give it
   // to a Dialog.Trigger, which these dialogs don't use). Layout effect: it runs
   // before Radix moves focus in.
@@ -114,10 +119,14 @@ export function AlertDialog({
               {...(description ? {} : { "aria-describedby": undefined })}
               onOpenAutoFocus={(e) => {
                 // A harmless question starts on its action (Enter says yes),
-                // a destructive one on Cancel (Radix's own default).
-                if (destructive || actions || !main.current) return;
+                // a destructive one on Cancel; with both off (pending), the panel.
                 e.preventDefault();
-                main.current.focus();
+                const startOnCancel = (initialFocus ?? (destructive ? "cancel" : "confirm")) === "cancel" || !!actions;
+                const usable = (b: HTMLButtonElement | null) => (b && !b.disabled ? b : null);
+                const target = startOnCancel
+                  ? (usable(cancel.current) ?? panel.current?.querySelector<HTMLElement>("button:not([disabled])"))
+                  : (usable(main.current) ?? usable(cancel.current));
+                (target ?? panel.current)?.focus({ preventScroll: true });
               }}
               onCloseAutoFocus={(e) => {
                 e.preventDefault();
@@ -128,26 +137,28 @@ export function AlertDialog({
               }}
             >
               <AnimatedDiv
+                ref={panel}
+                tabIndex={-1}
                 data-testid={testId}
                 variants={contentMotion}
                 initial="initial"
                 animate="animate"
                 exit="exit"
                 className={cn(
-                  "fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-background p-6 text-foreground shadow-2xl",
+                  "fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] outline-none max-w-md -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-background p-6 text-foreground shadow-2xl",
                   className,
                 )}
               >
-                <RAlert.Title className="text-base font-semibold">{title}</RAlert.Title>
+                <RAlert.Title className="break-words text-base font-semibold">{title}</RAlert.Title>
                 {description ? (
-                  <RAlert.Description className="mt-2 whitespace-pre-line text-sm text-muted-foreground">
+                  <RAlert.Description className="mt-2 whitespace-pre-line break-words text-sm text-muted-foreground">
                     {description}
                   </RAlert.Description>
                 ) : null}
                 {children ? <div className="mt-3">{children}</div> : null}
                 <div className="mt-6 flex flex-wrap justify-end gap-3">
                   <RAlert.Cancel asChild>
-                    <button type="button" disabled={pending} className={alertButtonClass("cancel")}>
+                    <button ref={cancel} type="button" disabled={pending} className={alertButtonClass("cancel")}>
                       {cancelLabel ?? tc("cancel")}
                     </button>
                   </RAlert.Cancel>
