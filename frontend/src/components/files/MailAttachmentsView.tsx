@@ -5,6 +5,7 @@ import { ChevronDown, ChevronRight, Download, Eye, FilePen, FolderInput, Loader2
 import { DropdownMenu } from "radix-ui";
 import { toast } from "sonner";
 import { Sheet } from "@/components/ui/Sheet";
+import { DateTimeField } from "@/components/calendar/DateTimeField";
 import { AttachmentPreviewer } from "@/components/mail/ReadingPane/AttachmentPreviewer";
 import { useMailAttachments, type MailAttachmentFilter } from "@/hooks/useFiles";
 import { useFetchAccounts } from "@/hooks/useFetchAccounts";
@@ -340,11 +341,11 @@ export function MailAttachmentsView({ isMobile, query }: { isMobile: boolean; qu
         <input aria-label={t("sender")} placeholder={t("sender")} value={from} onChange={(e) => setFrom(e.target.value)} className={cn(SELECT, "w-36")} />
         <label className="flex items-center gap-1 text-xs text-muted-foreground">
           {t("after")}
-          <input type="date" value={after} onChange={(e) => setAfter(e.target.value)} className={SELECT} />
+          <DateTimeField dateOnly value={after} onChange={setAfter} ariaLabel={t("after")} className="h-8 w-36 text-sm" />
         </label>
         <label className="flex items-center gap-1 text-xs text-muted-foreground">
           {t("before")}
-          <input type="date" value={before} onChange={(e) => setBefore(e.target.value)} className={SELECT} />
+          <DateTimeField dateOnly value={before} onChange={setBefore} ariaLabel={t("before")} className="h-8 w-36 text-sm" />
         </label>
         {accounts.length > 0 && (
           <select aria-label={t("account")} value={account} onChange={(e) => setAccount(e.target.value)} className={SELECT}>

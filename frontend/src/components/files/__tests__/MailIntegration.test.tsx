@@ -7,6 +7,7 @@ import { expectFocusTrapped, expectModalDialog, expectNoAxeViolations } from "@/
 import { TAGS, entry, mailItem, requests, stubFilesServer } from "@/test/filesServer";
 import type { MailAttachmentGroup } from "@/types/files";
 import { AttachFromFilesDialog, fileForAttaching } from "../AttachFromFilesDialog";
+import { setDateFormat } from "@/lib/dateLocale";
 import { MailAttachmentsView } from "../MailAttachmentsView";
 import { SaveToFilesDialog } from "../SaveToFilesDialog";
 
@@ -99,6 +100,22 @@ describe("Mail attachments", () => {
     expect(requests(fetchMock, "GET", "/files/sources/mail-attachments").at(-1)!.url).not.toContain("group=");
     fireEvent.change(screen.getByRole("combobox", { name: "Type" }), { target: { value: "pdf" } });
     await waitFor(() => expect(requests(fetchMock, "GET", "/files/sources/mail-attachments").at(-1)!.url).toContain("type=pdf"));
+  });
+
+  it("takes the date filters in the ISO format when that is the date format chosen", async () => {
+    setDateFormat("iso");
+    try {
+      const { fetchMock } = stubFilesServer({ groups: GROUPS });
+      renderQ(<MailAttachmentsView isMobile={false} query="" />);
+      await screen.findAllByTestId("mail-attachment-group");
+      const after = screen.getByRole("textbox", { name: "After" }) as HTMLInputElement;
+      fireEvent.change(after, { target: { value: "2026-12-01" } });
+      fireEvent.blur(after);
+      await waitFor(() => expect(requests(fetchMock, "GET", "/files/sources/mail-attachments").at(-1)!.url).toContain("after=2026-12-01"));
+      expect(after.value).toBe("2026-12-01");
+    } finally {
+      setDateFormat("browser");
+    }
   });
 
   it("saves one to My files from its row", async () => {
