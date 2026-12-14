@@ -54,6 +54,19 @@ function Summary({ job }: { job: ImportJob }) {
         })}
       </p>
       {c.deleted_here > 0 && <p>{t("deletedHere", { count: c.deleted_here })}</p>}
+      {(c.deleted_at_source ?? 0) > 0 && <p>{t("deletedAtSource", { count: c.deleted_at_source ?? 0 })}</p>}
+      {job.left_out && job.left_out.length > 0 && (
+        <div className="text-amber-700 dark:text-amber-400" data-testid="import-left-out">
+          <p>{t("leftOut", { count: job.left_out.length })}</p>
+          <ul className="list-disc pl-5">
+            {job.left_out.map((f) => (
+              <li key={f.display}>
+                {f.reason === "here" ? t("leftOutHere", { folder: f.display }) : t("leftOutSource", { folder: f.display, answer: f.detail ?? "" })}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {job.failures.length > 0 && (
         <div>
           <p>{t("failures")}</p>

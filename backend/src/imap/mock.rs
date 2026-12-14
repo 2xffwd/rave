@@ -32,6 +32,10 @@ pub struct MockImapClient {
     unparseable_uids: Mutex<Vec<u32>>,
     /// Folders whose PERMANENTFLAGS allow no new keywords.
     keywordless_folders: Mutex<Vec<String>>,
+    /// Folders that cannot be opened here (a name the server refuses).
+    unopenable_folders: Mutex<Vec<String>>,
+    /// The next this many LISTs fail (a cached session the server closed).
+    pub list_failures: Mutex<u32>,
     /// Every `store_keywords` call that stored: (folder, uids, keywords, add).
     pub keyword_stores: Mutex<Vec<KeywordStore>>,
     /// Keywords on the "server": (folder, lowercase keyword) -> UIDs. Kept
@@ -122,6 +126,8 @@ impl MockImapClient {
             next_uid: Mutex::new(1),
             unparseable_uids: Mutex::new(Vec::new()),
             keywordless_folders: Mutex::new(Vec::new()),
+            unopenable_folders: Mutex::new(Vec::new()),
+            list_failures: Mutex::new(0),
             keyword_stores: Mutex::new(Vec::new()),
             server_keywords: Mutex::new(std::collections::HashMap::new()),
             copyuid: Mutex::new(Vec::new()),
@@ -329,6 +335,11 @@ impl MockImapClient {
     }
 
     /// Folders where `store_keywords` refuses to add keywords.
+    pub fn with_unopenable_folders(self, folders: &[&str]) -> Self {
+        *self.unopenable_folders.lock().unwrap() = folders.iter().map(|f| f.to_string()).collect();
+        self
+    }
+
     pub fn with_keywordless_folders(self, folders: &[&str]) -> Self {
         *self.keywordless_folders.lock().unwrap() = folders.iter().map(|f| f.to_string()).collect();
         self
@@ -406,6 +417,13 @@ impl ImapClient for MockImapClient {
         self.note_login(creds);
         if let Some(ref err) = *self.should_fail.lock().unwrap() {
             return Err(clone_error(err));
+        }
+        {
+            let mut n = self.list_failures.lock().unwrap();
+            if *n > 0 {
+                *n -= 1;
+                return Err(ImapError::ConnectionFailed(ConnectError::Unreachable));
+            }
         }
         if let Some(boxes) = self.mailboxes.lock().unwrap().as_ref() {
             let preset = self.folders.lock().unwrap();
@@ -904,6 +922,9 @@ impl ImapClient for MockImapClient {
         self.note_login(creds);
         if let Some(ref err) = *self.should_fail.lock().unwrap() {
             return Err(clone_error(err));
+        }
+        if self.unopenable_folders.lock().unwrap().iter().any(|f| f == folder) {
+            return Err(ImapError::ProtocolError("NO Mailbox name not allowed".into()));
         }
         let keywordless = self.keywordless_folders.lock().unwrap().iter().any(|f| f == folder);
         Ok(if keywordless { vec!["\\Seen".into(), "\\Flagged".into()] } else { vec!["\\Seen".into(), "\\*".into()] })

@@ -99,16 +99,20 @@ pub fn is_due(conn: &Connection, now: i64) -> bool {
     .optional()
     .ok()
     .flatten()
-    .is_some_and(|(last, failed)| last.is_none_or(|at| now - at >= if failed { RETRY } else { EVERY }))
+    // A last run in the future: the clock was ahead then and is right now.
+    .is_some_and(|(last, failed)| last.is_none_or(|at| at > now || now - at >= if failed { RETRY } else { EVERY }))
 }
 
-/// Note a run and what it did per folder.
-pub fn record_run(conn: &Connection, at: i64, result: &[FolderRun]) -> Result<(), String> {
+/// Note a run (made with the periods `used`) and what it did per folder.
+/// When the periods were changed while it ran, its time is not kept: a
+/// folder turned on or shortened meanwhile still runs at the next sync.
+pub fn record_run(conn: &Connection, at: i64, used: (Option<u32>, Option<u32>), result: &[FolderRun]) -> Result<(), String> {
     let failed = result.iter().any(|r| r.status == "failed");
     let json = serde_json::to_string(result).map_err(|e| e.to_string())?;
     conn.execute(
-        "UPDATE auto_empty SET last_run_at = ?1, last_failed = ?2, last_result = ?3 WHERE id = 1",
-        params![at, failed, json],
+        "UPDATE auto_empty SET last_run_at = CASE WHEN trash_days IS ?4 AND junk_days IS ?5 THEN ?1 ELSE last_run_at END,
+             last_failed = ?2, last_result = ?3 WHERE id = 1",
+        params![at, failed, json, used.0, used.1],
     )
     .map_err(|e| format!("Database error: {e}"))?;
     Ok(())
@@ -152,27 +156,44 @@ mod tests {
         let c = conn();
         set(&c, Some(30), None).unwrap();
         assert!(is_due(&c, 1_000), "never run");
-        record_run(&c, 1_000, &[run("trash", "ok")]).unwrap();
+        record_run(&c, 1_000, (Some(30), None), &[run("trash", "ok")]).unwrap();
         assert!(!is_due(&c, 1_000 + EVERY - 1));
         assert!(is_due(&c, 1_000 + EVERY));
-        record_run(&c, 1_000, &[run("trash", "failed")]).unwrap();
+        record_run(&c, 1_000, (Some(30), None), &[run("trash", "failed")]).unwrap();
         assert!(!is_due(&c, 1_000 + RETRY - 1));
         assert!(is_due(&c, 1_000 + RETRY));
         assert_eq!(get(&c).unwrap().last_result[0].status, "failed");
 
-        record_run(&c, 1_000, &[run("trash", "ok")]).unwrap();
+        record_run(&c, 1_000, (Some(30), None), &[run("trash", "ok")]).unwrap();
         // Longer, or the other folder off: no earlier run.
         set(&c, Some(60), None).unwrap();
         assert!(!is_due(&c, 1_001));
         // Shorter, or the other folder turned on: at once.
         set(&c, Some(14), None).unwrap();
         assert!(is_due(&c, 1_001));
-        record_run(&c, 1_000, &[]).unwrap();
+        record_run(&c, 1_000, (Some(14), None), &[]).unwrap();
         set(&c, Some(14), Some(90)).unwrap();
+        assert!(is_due(&c, 1_001));
+        // A last run in the future (the clock was ahead): due.
+        record_run(&c, 1_000_000, (Some(14), Some(90)), &[]).unwrap();
         assert!(is_due(&c, 1_001));
         // Off: never.
         set(&c, None, None).unwrap();
         assert!(!is_due(&c, 1_000 + 10 * EVERY));
+    }
+
+    #[test]
+    fn a_change_during_a_run_is_not_overwritten() {
+        let c = conn();
+        set(&c, Some(30), None).unwrap();
+        record_run(&c, 1_000, (Some(30), None), &[]).unwrap();
+        // A run starts with 30 days; meanwhile Junk is turned on.
+        set(&c, Some(30), Some(7)).unwrap();
+        record_run(&c, 2_000, (Some(30), None), &[run("trash", "ok")]).unwrap();
+        let s = get(&c).unwrap();
+        assert_eq!(s.last_run_at, None, "Junk still runs at the next sync");
+        assert!(is_due(&c, 2_001));
+        assert_eq!(s.last_result.len(), 1, "what the run did is still shown");
     }
 
     #[test]

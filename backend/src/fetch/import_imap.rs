@@ -35,12 +35,19 @@
 //!   counting), or that the user deleted here on purpose. Each message is
 //!   claimed under the account's lock; a crash between the claim and the
 //!   result is settled by looking for the message's `X-Rave-Import-Id:`
-//!   header in the folder it was going to.
+//!   header in the folder it was going to (an HMAC of the ledger key with
+//!   the server's secret, the user and the account: never the same for two
+//!   accounts, and no sender can put it in a mail).
 //! - Limits, failures, quiet: as Gmail's import (the daily byte budget,
 //!   FETCH_IMPORT_DAILY_MB; failing batches split in halves; a message
 //!   tried a few times and then recorded as failed; quiet marks; the
 //!   indexer's backlog). Throttling answers and connection limits
 //!   (`import::is_throttled`) wait 5 minutes, doubling up to 2 hours.
+//! - A folder the source will not open: a limit or a passing fault waits
+//!   and tries again; one gone since it was listed is passed; one refused
+//!   for good (or without a reason, `MAX_TRIES` runs in a row), like one
+//!   that cannot be made here, is left out and kept on the job
+//!   (`import_left_out`), so a finished import still says it is not complete.
 
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
@@ -69,6 +76,10 @@ const SAMPLE: usize = 500;
 const SAMPLE_PER_FOLDER: usize = 100;
 /// Keywords carried over per message.
 const MAX_KEYWORDS: usize = 20;
+/// Throttling answers in a row (each after a wait) to the same message
+/// before it is taken for a damaged item (Exchange answers "Server
+/// Unavailable. 15" to one every time) and recorded as failed.
+pub const POISON_TRIES: u32 = 4;
 
 /// The ledger key of a message: its EMAILID, else its folder and UID.
 pub fn ledger_key(object_id: Option<&str>, folder: &str, uid_validity: u32, uid: u32) -> String {
@@ -90,9 +101,35 @@ pub fn fingerprint(meta: &RemoteMeta) -> String {
     h.finalize().iter().take(16).map(|b| format!("{b:02x}")).collect()
 }
 
-/// The value of `X-Rave-Import-Id:` for a ledger key (an atom a SEARCH takes).
-pub fn import_id(key: &str) -> String {
-    Sha256::digest(key.as_bytes()).iter().take(12).map(|b| format!("{b:02x}")).collect()
+type HmacSha256 = hmac::SimpleHmac<sha2::Sha256>;
+
+fn hmac(key: &[u8], parts: &[&[u8]]) -> Vec<u8> {
+    use hmac::{KeyInit, Mac};
+    let mut m = HmacSha256::new_from_slice(key).expect("HMAC takes any key length");
+    for (i, p) in parts.iter().enumerate() {
+        if i > 0 {
+            m.update(&[0]);
+        }
+        m.update(p);
+    }
+    m.finalize().into_bytes().to_vec()
+}
+
+/// The server's key for import ids, from its key file (its own purpose).
+pub fn import_key(file_key: &[u8]) -> Vec<u8> {
+    hmac(file_key, &[b"rave import id v1"])
+}
+
+/// The value of `X-Rave-Import-Id:` for a ledger key of a user's account
+/// (an atom a SEARCH takes): keyed with the server's secret, the user and
+/// the account, so it is never the same for two accounts (whose folders may
+/// have the same UIDVALIDITY and UIDs) and a sender cannot forge it.
+pub fn import_id(server_key: &[u8], user: &str, account: i64, key: &str) -> String {
+    hmac(server_key, &[user.as_bytes(), account.to_string().as_bytes(), key.as_bytes()])
+        .iter()
+        .take(12)
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 /// The flags and keywords an imported message gets: `\Seen`, `\Flagged`,
@@ -109,19 +146,29 @@ pub fn import_flags(meta: &RemoteMeta, tags: bool) -> Vec<String> {
     out
 }
 
-/// The folders here (as `import_plan` needs them), or none when they cannot be listed.
-async fn here(svc: &FetchService, creds: Option<&ImapCredentials>) -> Here {
-    let folders = match creds {
-        Some(c) => svc.local_imap.list_folders(c).await.unwrap_or_default(),
-        None => Vec::new(),
+/// The folders here (as `import_plan` needs them). A failed LIST is tried
+/// once more (a cached session the server closed meanwhile is dropped by
+/// the first try); failing again it is an error: planning with defaults
+/// would put mail into wrong or new folders on a server here with another
+/// delimiter or other special folders.
+async fn here(svc: &FetchService, creds: &ImapCredentials) -> Result<Here, FetchError> {
+    let first = match svc.local_imap.list_folders(creds).await {
+        Ok(f) => return Ok(Here::from_list(&f)),
+        Err(e) => e,
     };
-    Here::from_list(&folders)
+    tracing::debug!(error = %first, "Import: listing the folders here failed; trying again");
+    match svc.local_imap.list_folders(creds).await {
+        Ok(f) => Ok(Here::from_list(&f)),
+        Err(e) => Err(FetchError::new(codes::DELIVERY_FAILED, "The folders here cannot be listed").with_detail(e.to_string())),
+    }
 }
 
 /// Look at the account's folders and estimate the import (kept on the job).
 pub async fn estimate(svc: &FetchService, user: &str, id: i64, account: &FetchAccount) -> Result<Estimate, FetchError> {
-    let creds = svc.local_login(user);
-    let here = here(svc, creds.as_ref()).await;
+    let here = match svc.local_login(user) {
+        Some(creds) => here(svc, &creds).await?,
+        None => Here::from_list(&[]),
+    };
     let job = dbq(svc, user, move |c| Ok((fi::get_job(c, id)?, fi::choices(c, id)?))).await?;
     let (job, choices) = job;
     let prefix = job.filter(|j| j.kind.as_deref() == Some(fi::kind::FOLDERS)).and_then(|j| j.prefix);
@@ -218,8 +265,10 @@ pub async fn run(
         own: HashSet::new(),
         searches: 0,
         tries: HashMap::new(),
+        poison: std::mem::take(&mut rs.poison),
     };
     let result = cx.go(rs).await;
+    rs.poison = std::mem::take(&mut cx.poison);
     if let Some(mut s) = cx.session.take() {
         s.logout().await;
     }
@@ -284,9 +333,29 @@ struct Run<'a> {
     own: HashSet<String>,
     searches: usize,
     tries: HashMap<u32, u32>,
+    /// See `RunState::poison`.
+    poison: HashMap<String, u32>,
 }
 
 impl<'a> Run<'a> {
+    fn poison_key(&self, what: &str, uid: u32) -> String {
+        format!("{what}:{uid}:{}", self.folder)
+    }
+
+    /// One more throttling answer to reading `what` (headers, EMAILIDs, a
+    /// body) from `uid` of the folder at hand: whether it is now taken for
+    /// a damaged item (then counted from zero again).
+    fn poisoned(&mut self, what: &str, uid: u32) -> bool {
+        let key = self.poison_key(what, uid);
+        let n = self.poison.entry(key.clone()).or_default();
+        *n += 1;
+        if *n >= POISON_TRIES {
+            self.poison.remove(&key);
+            tracing::warn!(account = self.id, uid, "Import: the source keeps answering one message with a limit; taken for a damaged item");
+            return true;
+        }
+        false
+    }
     fn s(&mut self) -> Result<&mut Box<dyn RemoteSession>, FetchError> {
         self.session.as_mut().ok_or_else(|| FetchError::new(codes::PROTOCOL, "not connected"))
     }
@@ -372,7 +441,7 @@ impl<'a> Run<'a> {
         let id = self.id;
         let (job, choices) = self.db(move |c| Ok((fi::get_job(c, id)?, fi::choices(c, id)?))).await?;
         let prefix = job.and_then(|j| j.prefix);
-        let here = here(self.svc, Some(&self.creds)).await;
+        let here = here(self.svc, &self.creds).await?;
         let listed = self.s()?.list_folders().await?;
         // Chosen folders, and Drafts (counted, not imported).
         let mut plan: Vec<PlanFolder> = import_plan::plan(&listed, &here, prefix.as_deref(), &choices)
@@ -380,6 +449,20 @@ impl<'a> Run<'a> {
             .filter(|f| f.chosen || f.role == Role::Drafts)
             .collect();
         let (tags_ok, left_out) = self.prepare_targets(&plan).await?;
+        {
+            let planned: Vec<String> = plan.iter().map(|f| f.name.clone()).collect();
+            let rows: Vec<fi::LeftOut> = plan
+                .iter()
+                .filter(|f| left_out.contains(&f.display))
+                .map(|f| fi::LeftOut { folder: f.name.clone(), display: f.display.clone(), reason: fi::left_out::HERE.into(), detail: None })
+                .collect();
+            let now = self.clock.now();
+            self.db(move |c| {
+                fi::keep_left_out(c, id, &planned)?;
+                rows.iter().try_for_each(|r| fi::set_left_out(c, id, r, now))
+            })
+            .await?;
+        }
         plan.retain(|f| !left_out.contains(&f.display));
         let mut total = 0u32;
         for f in &plan {
@@ -390,15 +473,10 @@ impl<'a> Run<'a> {
             }
         }
         let now = self.clock.now();
-        let note = (!left_out.is_empty()).then(|| {
-            let mut names: Vec<String> = left_out.into_iter().collect();
-            names.sort();
-            format!("These folders could not be made here and were left out: {}", names.join(", "))
-        });
         self.db(move |c| {
             fi::set_total(c, id, total, tags_ok)?;
             fi::set_wait(c, id, None, None, now)?;
-            fi::set_error(c, id, note.as_deref().map(|n| (codes::DELIVERY_FAILED, n)), now)?;
+            fi::set_error(c, id, None, now)?;
             fi::prune_quiet(c, now - QUIET_KEEP)?;
             fi::prune_bytes(c, now - DAY)
         })
@@ -426,8 +504,8 @@ impl<'a> Run<'a> {
 
         let now = self.clock.now();
         self.db(move |c| fi::set_state(c, id, state::DONE, now)).await?;
-        let counts = self.db(move |c| fi::counts(c, id)).await?;
-        tracing::info!(account = id, imported = counts.imported, already_here = counts.already_here, failed = counts.failed, "Import: done");
+        let (counts, left_out) = self.db(move |c| Ok((fi::counts(c, id)?, fi::left_out_list(c, id)?.len()))).await?;
+        tracing::info!(account = id, imported = counts.imported, already_here = counts.already_here, failed = counts.failed, left_out, "Import: done");
         Ok(Outcome::Done)
     }
 
@@ -439,14 +517,15 @@ impl<'a> Run<'a> {
         self.target = f.target.clone().unwrap_or_else(|| "INBOX".into());
         let sel: Selected = match self.s()?.examine(&f.name).await {
             Ok(sel) => sel,
-            // Gone (or unreadable) at the source since it was listed.
-            Err(e) if e.message.contains("NO") => {
-                tracing::warn!(account = self.id, error = %e, "Import: a folder could not be opened; left out");
-                return Ok(None);
-            }
+            Err(e) if e.message.contains("NO") => return self.refused(&f, e, rs).await,
             Err(e) => return Err(e),
         };
+        rs.refusals.remove(&f.name);
         let (id, folder) = (self.id, self.folder.clone());
+        {
+            let folder = folder.clone();
+            self.db(move |c| fi::clear_left_out(c, id, &folder)).await?;
+        }
         self.pos = match self.db(move |c| fi::folder_pos(c, id, &folder)).await? {
             Some(p) if p.uid_validity == sel.uid_validity => p,
             old => {
@@ -520,6 +599,39 @@ impl<'a> Run<'a> {
         Ok(None)
     }
 
+    /// The source refused to open a folder (a NO to EXAMINE). A limit or a
+    /// passing fault waits and tries again; a folder gone since it was listed
+    /// is passed; a refusal for good (or one without a reason, a few runs in
+    /// a row) leaves the folder out, kept on the job so a finished import
+    /// still says it is not complete.
+    async fn refused(&mut self, f: &PlanFolder, e: FetchError, rs: &mut RunState) -> Result<Option<Outcome>, FetchError> {
+        let kind = refusal(&e);
+        if kind == Refusal::Later {
+            return Err(e);
+        }
+        // Gone at the source since it was listed: nothing left to import.
+        let listed = self.s()?.list_folders().await?;
+        if !listed.iter().any(|l| l.name == f.name) {
+            tracing::info!(account = self.id, "Import: a folder was removed at the source while it ran; passed");
+            rs.refusals.remove(&f.name);
+            let (id, folder) = (self.id, f.name.clone());
+            return self.db(move |c| fi::clear_left_out(c, id, &folder)).await.map(|()| None);
+        }
+        if kind == Refusal::Unknown {
+            let n = rs.refusals.entry(f.name.clone()).or_default();
+            *n += 1;
+            if *n < MAX_TRIES {
+                return Err(e);
+            }
+        }
+        rs.refusals.remove(&f.name);
+        tracing::warn!(account = self.id, error = %e, "Import: the source refuses to open a folder; left out");
+        let row = fi::LeftOut { folder: f.name.clone(), display: f.display.clone(), reason: fi::left_out::SOURCE.into(), detail: Some(short(&e.to_string())) };
+        let (id, now) = (self.id, self.clock.now());
+        self.db(move |c| fi::set_left_out(c, id, &row, now)).await?;
+        Ok(None)
+    }
+
     /// Between batches: stop, budget, the indexer, and a fresh OAuth session.
     async fn pause_point(&mut self, rs: &mut RunState) -> Result<Option<Outcome>, FetchError> {
         let id = self.id;
@@ -545,25 +657,45 @@ impl<'a> Run<'a> {
     }
 
     /// The headers of these UIDs; a FETCH that fails is split in halves until
-    /// the message is found.
-    fn metas<'b>(&'b mut self, uids: &'b [u32]) -> Pin<Box<dyn Future<Output = Result<Vec<MetaResult>, FetchError>> + Send + 'b>> {
+    /// the message is found, which is tried once more before it is given up. A throttling answer waits (the run ends), unless
+    /// the same batch got it `POISON_TRIES` times in a row: then it is
+    /// split too (`isolating`: answers so on the way are failures, not waits),
+    /// so one damaged item cannot stall the import.
+    fn metas<'b>(&'b mut self, uids: &'b [u32], isolating: bool) -> Pin<Box<dyn Future<Output = Result<Vec<MetaResult>, FetchError>> + Send + 'b>> {
         Box::pin(async move {
             let e = match self.s()?.fetch_meta(uids).await {
-                Ok(v) => return Ok(v.into_iter().map(Ok).collect()),
+                Ok(v) => {
+                    let k = self.poison_key("meta", uids[0]);
+                    self.poison.remove(&k);
+                    return Ok(v.into_iter().map(Ok).collect());
+                }
                 Err(e) => e,
             };
-            if is_lockout(&e) || is_throttled(&e) {
-                return Err(e);
+            let mut isolating = isolating;
+            if !isolating && (is_lockout(&e) || is_throttled(&e)) {
+                if !self.poisoned("meta", uids[0]) {
+                    return Err(e);
+                }
+                isolating = true;
             }
             // The session is out of step after a failed command.
             self.reconnect().await?;
             if uids.len() > 1 {
                 let (a, b) = uids.split_at(uids.len() / 2);
-                let mut out = self.metas(a).await?;
-                out.extend(self.metas(b).await?);
+                let mut out = self.metas(a, isolating).await?;
+                out.extend(self.metas(b, isolating).await?);
                 return Ok(out);
             }
-            Ok(vec![Err((uids[0], e.to_string()))])
+            // One message: once more on the fresh session (a dropped
+            // connection or a timeout is no reason to give it up for good).
+            match self.s()?.fetch_meta(uids).await {
+                Ok(v) => Ok(v.into_iter().map(Ok).collect()),
+                Err(e2) if !isolating && (is_lockout(&e2) || is_throttled(&e2)) => Err(e2),
+                Err(e2) => {
+                    self.reconnect().await?;
+                    Ok(vec![Err((uids[0], e2.to_string()))])
+                }
+            }
         })
     }
 
@@ -574,7 +706,8 @@ impl<'a> Run<'a> {
         }
         match self.s()?.fetch_object_ids(uids).await {
             Ok(ids) => Ok(ids),
-            Err(e) if is_lockout(&e) || is_throttled(&e) => Err(e),
+            // A batch that keeps getting a limit is read without EMAILIDs.
+            Err(e) if (is_lockout(&e) || is_throttled(&e)) && !self.poisoned("oid", uids[0]) => Err(e),
             Err(e) => {
                 tracing::warn!(account = self.id, error = %e, "Import: EMAILIDs could not be read; this batch is keyed by folder and UID");
                 self.reconnect().await?;
@@ -597,7 +730,7 @@ impl<'a> Run<'a> {
         let (id, folder, validity, all) = (self.id, self.folder.clone(), self.pos.uid_validity, chunk.to_vec());
         let settled = self.db(move |c| fi::settled_uids(c, id, &folder, validity, &all)).await?;
         let todo: Vec<u32> = chunk.iter().copied().filter(|u| !settled.contains(u)).collect();
-        let mut metas = if todo.is_empty() { Vec::new() } else { self.metas(&todo).await? };
+        let mut metas = if todo.is_empty() { Vec::new() } else { self.metas(&todo, false).await? };
         let uid_of = |m: &MetaResult| match m {
             Ok(m) => m.uid,
             Err((u, _)) => *u,
@@ -705,7 +838,8 @@ impl<'a> Run<'a> {
     /// Whether a message whose APPEND may have happened is in `folder` here
     /// (by its `X-Rave-Import-Id:` header): its UID there.
     async fn find_here(&mut self, folder: &str, key: &str) -> Option<u32> {
-        let uids = self.svc.local_imap.find_uids_by_header(&self.creds, folder, IMPORT_ID_HEADER, &import_id(key)).await.ok()?;
+        let id = self.svc.import_id(self.user, self.id, key);
+        let uids = self.svc.local_imap.find_uids_by_header(&self.creds, folder, IMPORT_ID_HEADER, &id).await.ok()?;
         uids.last().copied()
     }
 
@@ -734,7 +868,13 @@ impl<'a> Run<'a> {
     async fn one(&mut self, mut m: Msg, found: &Found) -> Result<Option<Outcome>, FetchError> {
         let uid = m.meta.uid;
         let mid = super::gmail::message_id(&m.meta).map(str::to_string);
+        let deleted_at_source = m.meta.flags.iter().any(|f| f.eq_ignore_ascii_case("\\Deleted"));
         match found.rows.get(&m.key) {
+            // Skipped as deleted at the source, and undeleted there since: anew.
+            Some((r, _)) if r == result::DELETED_AT_SOURCE && !deleted_at_source => {
+                let (id, key) = (self.id, m.key.clone());
+                self.db(move |c| fi::forget_deleted_at_source(c, id, &key)).await?;
+            }
             Some((r, _)) if r != result::PENDING => return Ok(None),
             Some((_, folder)) => {
                 // Begun but not confirmed (a crash in between): did it arrive?
@@ -765,6 +905,11 @@ impl<'a> Run<'a> {
         }
         let base = self.entry(uid, m.key.clone(), Some(&m.meta));
         let settle = |result: &str| ImportEntry { result: result.to_string(), ..base.clone() };
+        // Marked deleted at the source (a client that purges later): not live mail.
+        if deleted_at_source {
+            self.record(settle(result::DELETED_AT_SOURCE), &m.fp).await?;
+            return Ok(None);
+        }
         if self.role == Role::Drafts || m.meta.flags.iter().any(|f| f.eq_ignore_ascii_case("\\Draft")) {
             self.record(settle(result::DRAFT), &m.fp).await?;
             return Ok(None);
@@ -825,11 +970,11 @@ impl<'a> Run<'a> {
         let base = ImportEntry { local_folder: Some(target.clone()), ..self.entry(uid, m.key.clone(), Some(&m.meta)) };
         let settle = |result: &str| ImportEntry { result: result.to_string(), at: base.at, ..base.clone() };
         {
-            let (folder, validity, mid) = (self.folder.clone(), self.pos.uid_validity, mid.clone());
+            let (folder, validity, mid, fp) = (self.folder.clone(), self.pos.uid_validity, mid.clone(), m.fp.clone());
             let known = self
                 .db(move |c| {
                     Ok(fi::fetched_uids(c, id, &folder, validity, &[uid])?.contains(&uid)
-                        || mid.is_some_and(|m| fi::known_for_folder(c, id, &folder, &m).unwrap_or(false)))
+                        || mid.is_some_and(|m| fi::known_for_folder(c, id, &folder, &m, size, &fp).unwrap_or(false)))
                 })
                 .await?;
             if known {
@@ -863,7 +1008,7 @@ impl<'a> Run<'a> {
         self.db(move |c| fi::log_bytes(c, id, at, bytes)).await?;
 
         let mut message = super::deliver::fetched_from_header(&self.account.name);
-        message.extend(format!("{IMPORT_ID_HEADER}: {}\r\n", import_id(&m.key)).into_bytes());
+        message.extend(format!("{IMPORT_ID_HEADER}: {}\r\n", self.svc.import_id(self.user, self.id, &m.key)).into_bytes());
         message.extend_from_slice(&raw);
         drop(raw);
         let flags = import_flags(&m.meta, self.tags_ok.get(&target).copied().unwrap_or(false));
@@ -922,15 +1067,25 @@ impl<'a> Run<'a> {
         let max = self.svc.max_message_bytes;
         loop {
             let e = match self.s()?.fetch_raw(uid, max).await {
-                Ok(Some(raw)) => return Ok(Download::Raw(raw)),
+                Ok(Some(raw)) => {
+                    let k = self.poison_key("body", uid);
+                    self.poison.remove(&k);
+                    return Ok(Download::Raw(raw));
+                }
                 Ok(None) => return Ok(Download::TooLarge),
                 Err(e) => e,
             };
-            if is_lockout(&e) || is_throttled(&e) {
+            let limited = is_lockout(&e) || is_throttled(&e);
+            if limited && !self.poisoned("body", uid) {
                 return Err(e);
             }
             // A failed command leaves the session out of step.
             self.reconnect().await?;
+            if limited {
+                // Answered with a limit every time: a damaged item.
+                self.tries.remove(&uid);
+                return Ok(Download::Failed(e.to_string()));
+            }
             if e.message.contains("is gone") {
                 return Ok(Download::Gone);
             }
@@ -942,6 +1097,32 @@ impl<'a> Run<'a> {
                 return Ok(Download::Failed(e.to_string()));
             }
         }
+    }
+}
+
+/// What a NO to EXAMINE says.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Refusal {
+    /// A limit or a passing fault (RFC 5530 `[UNAVAILABLE]`, `[LIMIT]`,
+    /// `[INUSE]`, `[SERVERBUG]`, connection limits): try again later.
+    Later,
+    /// For good: `[NOPERM]`, `[CANNOT]`, `[NONEXISTENT]`, `[CONTACTADMIN]`, ...
+    Never,
+    /// No reason given: tried again a few times.
+    Unknown,
+}
+
+fn refusal(e: &FetchError) -> Refusal {
+    let text = format!("{} {}", e.message, e.detail.as_deref().unwrap_or("")).to_ascii_uppercase();
+    if is_lockout(e) || is_throttled(e) || ["[SERVERBUG]", "[EXPUNGEISSUED]", "TEMPORAR"].iter().any(|k| text.contains(k)) {
+        Refusal::Later
+    } else if ["[NOPERM]", "[CANNOT]", "[NONEXISTENT]", "[CONTACTADMIN]", "[PRIVACYREQUIRED]", "[AUTHORIZATIONFAILED]", "[CLIENTBUG]"]
+        .iter()
+        .any(|k| text.contains(k))
+    {
+        Refusal::Never
+    } else {
+        Refusal::Unknown
     }
 }
 
@@ -976,9 +1157,30 @@ mod tests {
         assert_ne!(fingerprint(&a), fingerprint(&RemoteMeta { size: 1235, ..a.clone() }));
         assert_ne!(fingerprint(&a), fingerprint(&RemoteMeta { date: "Tue, 2 Dec 2025 10:00:00 +0100".into(), ..a.clone() }));
         assert_ne!(fingerprint(&a), fingerprint(&RemoteMeta { message_id: Some("<b@example.com>".into()), ..a.clone() }));
-        let id = import_id("imp:5:9:Work");
+        let k = import_key(&[3u8; 32]);
+        let id = import_id(&k, "u1", 4, "imp:5:9:Work");
         assert_eq!(id.len(), 24);
         assert!(id.bytes().all(|b| b.is_ascii_hexdigit()));
+        assert_eq!(id, import_id(&k, "u1", 4, "imp:5:9:Work"));
+        // Another account, user or server: another id for the same folder and UID.
+        assert_ne!(id, import_id(&k, "u1", 5, "imp:5:9:Work"));
+        assert_ne!(id, import_id(&k, "u2", 4, "imp:5:9:Work"));
+        assert_ne!(id, import_id(&import_key(&[4u8; 32]), "u1", 4, "imp:5:9:Work"));
+        // Not the plain hash it was (anyone could compute that).
+        let plain: String = Sha256::digest(b"imp:5:9:Work").iter().take(12).map(|b| format!("{b:02x}")).collect();
+        assert_ne!(id, plain);
+    }
+
+    #[test]
+    fn refusals_to_open_a_folder() {
+        let no = |t: &str| FetchError::new(codes::PROTOCOL, &format!("Protocol error: NO: {t}"));
+        for t in ["[UNAVAILABLE] Try later", "[LIMIT] Too many", "[INUSE] Mailbox locked", "[SERVERBUG] Internal error", "Server Unavailable. 15", "Temporary failure"] {
+            assert_eq!(refusal(&no(t)), Refusal::Later, "{t}");
+        }
+        for t in ["[NOPERM] Access denied", "[CANNOT] Not a mailbox", "[NONEXISTENT] No such mailbox"] {
+            assert_eq!(refusal(&no(t)), Refusal::Never, "{t}");
+        }
+        assert_eq!(refusal(&no("Mailbox cannot be opened")), Refusal::Unknown);
     }
 
     #[test]

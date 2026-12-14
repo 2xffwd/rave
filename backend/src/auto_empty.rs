@@ -15,7 +15,10 @@
 //!   from its received date (INTERNALDATE, the date in the list): there an
 //!   old message moved to the Trash today can go at the next run. Older
 //!   than N days: its day is before today (UTC) minus N days, so a message
-//!   from exactly N days ago stays one more day.
+//!   from exactly N days ago stays one more day (by received date one day
+//!   more again: servers compare that day in the message's own time zone).
+//! - A clock far ahead of the last run and of the newest mail here is taken
+//!   to be wrong, and nothing is deleted (`failed`, tried again).
 //! - Removal: only the messages found, by UID (`\Deleted` + UID EXPUNGE),
 //!   in the same session as the search; never a plain EXPUNGE that would
 //!   take other messages marked `\Deleted` with them (a server without
@@ -30,7 +33,10 @@
 //!   the next sign-in.
 //! - Before a folder is turned on or shortened, Settings shows how many
 //!   messages would go right away ([`preview`]: the same folders, dates and
-//!   cutoff, read-only, EXAMINE) and asks to confirm when any would.
+//!   cutoff, read-only, EXAMINE) and asks to confirm when any would. The
+//!   server takes such a change only with the preview's cutoff day and the
+//!   settings it was made from (`routes::auto_empty`), so a page left open
+//!   with old settings cannot turn a folder on unseen.
 //! - Other accounts (`crate::fetch`): the deletions are recorded like the
 //!   sync records mail that vanished, before the cached rows go. Leaving
 //!   the Trash is deliberate (`origin::TRASH`, as when the server empties
@@ -97,6 +103,30 @@ pub fn cutoff(now: DateTime<Utc>, days: u32) -> NaiveDate {
     (now - Duration::days(i64::from(days))).date_naive()
 }
 
+/// A day as the preview gives it and a change sends it back.
+pub fn day_text(day: NaiveDate) -> String {
+    day.format("%Y-%m-%d").to_string()
+}
+
+/// Whether `seen` (a preview's cutoff) is the cutoff of `days` now: today's,
+/// or yesterday's for a preview made just before midnight (UTC).
+pub fn previewed(seen: Option<&str>, now: DateTime<Utc>, days: u32) -> bool {
+    let today = cutoff(now, days);
+    seen.is_some_and(|s| s == day_text(today) || s == day_text(today - Duration::days(1)))
+}
+
+/// A clock this far ahead of both the last run and the newest mail here is
+/// taken to be wrong (a fault, not a year without mail and Rave).
+const CLOCK_AHEAD: i64 = 366 * 24 * 60 * 60;
+
+/// Why the clock cannot be trusted to delete by, if it cannot: far ahead of
+/// the last run (by the clock then) and of the newest mail here. Not before
+/// a first run (nothing to compare with that a sender cannot make up).
+fn clock_wrong(now: i64, last_run_at: Option<i64>, newest_mail: Option<i64>) -> Option<String> {
+    let known = last_run_at?.max(newest_mail.unwrap_or(0));
+    (now - known > CLOCK_AHEAD).then(|| "The server's clock is far ahead of the last run and of the newest mail: nothing was deleted".to_string())
+}
+
 fn by(by_save_date: bool) -> String {
     if by_save_date { "saved" } else { "date" }.to_string()
 }
@@ -113,6 +143,8 @@ pub struct FolderPreview {
     /// `saved` or `date` (see [`FolderRun::by`]).
     pub by: Option<String>,
     pub error: Option<String>,
+    /// The cutoff day (YYYY-MM-DD), sent back when saving the change.
+    pub cutoff: String,
 }
 
 async fn folder_list(dbm: &db::pool::DbPoolManager, user_hash: &str) -> Result<Vec<(String, String)>, String> {
@@ -137,7 +169,7 @@ pub async fn preview(
     let folders = folder_list(dbm, user_hash).await?;
     let mut out = Vec::new();
     for &(kind, days) in periods {
-        let mut p = FolderPreview { kind: kind.name(), days, folder: None, status: "ok", count: 0, by: None, error: None };
+        let mut p = FolderPreview { kind: kind.name(), days, folder: None, status: "ok", count: 0, by: None, error: None, cutoff: day_text(cutoff(now, days)) };
         match resolve(&folders, kind) {
             Resolved::Missing => p.status = "missing",
             Resolved::Ambiguous => p.status = "ambiguous",
@@ -195,10 +227,19 @@ pub async fn run(ctx: &Ctx<'_>, settings: &Settings, now: DateTime<Utc>) -> Vec<
             return Vec::new();
         }
     };
+    let newest = db::pool::with_user_db(ctx.db_pool_manager, ctx.user_hash, |conn| {
+        conn.query_row("SELECT MAX(date_epoch) FROM messages WHERE date_epoch > 0", [], |r| r.get::<_, Option<i64>>(0)).map_err(|e| e.to_string())
+    })
+    .await
+    .unwrap_or(None);
+    let wrong_clock = clock_wrong(now.timestamp(), settings.last_run_at, newest);
     let mut result = Vec::new();
     for (kind, days) in [(Kind::Trash, settings.trash_days), (Kind::Junk, settings.junk_days)] {
         let Some(days) = days else { continue };
-        let run = run_folder(ctx, &folders, kind, days, now).await;
+        let run = match &wrong_clock {
+            Some(why) => FolderRun { kind: kind.name().into(), folder: None, status: "failed".into(), removed: 0, by: None, error: Some(why.clone()) },
+            None => run_folder(ctx, &folders, kind, days, now).await,
+        };
         if run.status == "failed" || run.status == "unsafe" {
             tracing::warn!(kind = kind.name(), error = ?run.error, "Empty Trash and Junk: a folder failed, will retry");
         } else if run.removed > 0 {
@@ -207,8 +248,10 @@ pub async fn run(ctx: &Ctx<'_>, settings: &Settings, now: DateTime<Utc>) -> Vec<
         result.push(run);
     }
     let stored = result.clone();
-    let at = now.timestamp();
-    if let Err(e) = db::pool::with_user_db(ctx.db_pool_manager, ctx.user_hash, move |conn| db::auto_empty::record_run(conn, at, &stored)).await {
+    // A clock taken to be wrong does not move the last run into its future.
+    let at = if wrong_clock.is_some() { settings.last_run_at.unwrap_or(0) } else { now.timestamp() };
+    let used = (settings.trash_days, settings.junk_days);
+    if let Err(e) = db::pool::with_user_db(ctx.db_pool_manager, ctx.user_hash, move |conn| db::auto_empty::record_run(conn, at, used, &stored)).await {
         tracing::warn!(error = %e, "Empty Trash and Junk: could not note the run");
     }
     result

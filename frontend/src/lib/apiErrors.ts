@@ -123,6 +123,8 @@ export const SERVER_ERROR_KEYS = {
   BULK_JOB_BUSY: "bulkJobBusy",
   DELETE_NOT_CONFIRMED: "deleteNotConfirmed",
   BULK_SET_CHANGED: "bulkSetChanged",
+  AUTO_EMPTY_CHANGED: "autoEmptyChanged",
+  AUTO_EMPTY_NOT_PREVIEWED: "autoEmptyNotPreviewed",
   BULK_FOLDER_RENUMBERED: "bulkFolderRenumbered",
   FOLDER_NOT_ARCHIVABLE: "folderNotArchivable",
   ARCHIVE_FOLDER_MISSING: "archiveFolderMissing",

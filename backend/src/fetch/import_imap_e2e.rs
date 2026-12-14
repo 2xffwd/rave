@@ -246,7 +246,7 @@ async fn import_imap_e2e_from_a_real_dovecot() {
         }))
         .await;
         let (raw, date) = message(Some("<work@e2e.example>"), "Bob <bob@example.com>", "Work thing", 60);
-        let mut stored = format!("{}: {}\r\n", import_imap::IMPORT_ID_HEADER, import_imap::import_id(&key)).into_bytes();
+        let mut stored = format!("{}: {}\r\n", import_imap::IMPORT_ID_HEADER, svc.import_id(USER, id, &key)).into_bytes();
         stored.extend(raw);
         // Made by the first run already.
         let _ = c.create_folder(&mine, "Work").await;

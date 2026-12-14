@@ -216,6 +216,8 @@ pub struct FetchService {
     secrets: SecretBox,
     /// OAuth sign-in states (they travel through the browser).
     pub(crate) states: SecretBox,
+    /// Key of the import ids (`X-Rave-Import-Id:`, see `import_id`).
+    import_key: Vec<u8>,
     pub db: Arc<db::pool::DbPoolManager>,
     pub connector: Arc<dyn RemoteConnector>,
     /// The local mail server (APPEND, Message-ID lookups).
@@ -322,6 +324,7 @@ impl FetchService {
         FetchService {
             secrets: SecretBox::derive(key, "fetch-account-secret", true),
             states: SecretBox::derive(key, "fetch-oauth-state", false),
+            import_key: import_imap::import_key(key),
             db,
             connector,
             local_imap,
@@ -356,6 +359,12 @@ impl FetchService {
     pub fn sealer(&self, user_hash: &str) -> impl Fn(i64, &[u8]) -> Vec<u8> + Send + Sync + 'static {
         let (secrets, user) = (self.secrets.clone(), user_hash.to_string());
         move |id, plain| secrets.seal(&Self::aad(&user, id), plain)
+    }
+
+    /// The `X-Rave-Import-Id:` of a ledger key of a user's account (see
+    /// `import_imap::import_id`).
+    pub fn import_id(&self, user_hash: &str, account_id: i64, key: &str) -> String {
+        import_imap::import_id(&self.import_key, user_hash, account_id, key)
     }
 
     /// Open an account's stored secret: the text, and whether it was stored in
