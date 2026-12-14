@@ -158,6 +158,25 @@ More in [attachment search](attachment-search.md).
   when the server's full-text search added hits of its own to the results, *Select all N
   matching* is not offered. A job takes up to 100,000 messages; one job runs at a time (tag jobs
   included). Not in the demo.
+- *Empty Trash and Junk automatically* (Settings → Accounts, the mailbox card): a period for each
+  folder, Off (the default), 7, 14, 30, 60 or 90 days. Once a day, messages that have been in the
+  folder longer than that are deleted for good, on any IMAP server. The age counts from when the
+  message was put in the folder where the server records that (Dovecot's save date, `SAVEDATE`),
+  else from its received date: there an old message moved to the Trash today can go at the next
+  run, and Settings says so. Only the folder the server marks as Trash or Junk, or the one with a
+  common whole name (*Trash*, *Junk*, *Spam*, ...) when none is marked; with none or more than one
+  that folder is skipped, never another one (never the Inbox). Only the messages found are
+  removed, by UID: other mail marked deleted in the folder stays (a server without UIDPLUS gets the
+  folder skipped while any is). Before a folder is turned on or its period shortened, Settings
+  counts the messages that would go right away, per folder (zero too), and saving asks first when
+  any would; turning it off or lengthening needs no count. Under the setting, the last run's
+  outcome per folder; a folder that failed is tried again within the hour. With no Rave window
+  open it runs as long as Rave keeps your login for work in the background (the same as for push
+  and scheduled mail), otherwise at your next sign-in. For [connected accounts](other-accounts.md),
+  mail expiring from the Trash counts as deleted on purpose, as when you empty the Trash, so
+  cleanup and *Delete at the source too* follow it (with their usual exceptions); mail expiring
+  from Junk does not, so a message wrongly in Junk never takes its original at the source with it.
+  Not in the demo.
 - A long subject in the reading pane is cut at two lines; a click or tap unfolds it.
 - After Delete or Junk the reader opens the next message, or with Settings → Reading → *After
   Delete or Junk* set to *Return to message list*, goes back to the list with nothing open (also
