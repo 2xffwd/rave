@@ -346,24 +346,96 @@ pub fn conditions_match(conditions: &[FilterCondition], match_mode: &str, ctx: &
     }
 }
 
+/// Which mail already there a filter would have seen when it arrived ("Also
+/// apply to the N that match now"): mail in the inbox (filters only run on
+/// new mail there), plus folders a search named with `in:`, and none of the
+/// user's own (sent from one of their addresses). Never Sent, Drafts, Archive
+/// or other folders otherwise.
+#[derive(Debug, Clone)]
+pub struct FilterScope {
+    /// Folder names as cached (`INBOX` always among them).
+    pub folders: Vec<String>,
+    /// The user's own addresses, lowercase.
+    pub own: Vec<String>,
+}
+
+impl FilterScope {
+    /// The inbox, the folders given (as typed and IMAP-encoded) and the
+    /// user's own addresses.
+    pub fn new(named: impl IntoIterator<Item = String>, own: Vec<String>) -> Self {
+        let mut folders = vec!["INBOX".to_string()];
+        for name in named {
+            for f in [crate::imap_utf7::encode(&name), name] {
+                if !f.is_empty() && !folders.contains(&f) {
+                    folders.push(f);
+                }
+            }
+        }
+        FilterScope { folders, own: own.into_iter().map(|a| a.trim().to_lowercase()).collect() }
+    }
+
+    fn has_folder(&self, folder: &str) -> bool {
+        folder.eq_ignore_ascii_case("INBOX") || self.folders.iter().any(|f| f == folder)
+    }
+
+    fn is_own(&self, from: &str) -> bool {
+        let from = from.trim().to_lowercase();
+        !from.is_empty() && self.own.contains(&from)
+    }
+
+    /// Whether a message in `folder` from `from` is one a filter would have seen.
+    pub fn admits(&self, folder: &str, from: &str) -> bool {
+        self.has_folder(folder) && !self.is_own(from)
+    }
+}
+
+/// The messages of `found` within the scope (keeping their order): the
+/// search's own results taken as a filter's.
+pub fn within_scope(conn: &Connection, found: Vec<(String, u32)>, scope: &FilterScope) -> Result<Vec<(String, u32)>, String> {
+    let mut stmt = conn
+        .prepare_cached("SELECT from_address FROM messages WHERE folder = ?1 AND uid = ?2")
+        .map_err(|e| format!("Failed to prepare within_scope: {e}"))?;
+    let mut out = Vec::new();
+    for (folder, uid) in found {
+        if !scope.has_folder(&folder) {
+            continue;
+        }
+        let from: Option<String> = match stmt.query_row(params![folder, uid], |r| r.get(0)) {
+            Ok(f) => Some(f),
+            Err(rusqlite::Error::QueryReturnedNoRows) => None,
+            Err(e) => return Err(format!("Failed to read message: {e}")),
+        };
+        if from.is_some_and(|f| !scope.is_own(&f)) {
+            out.push((folder, uid));
+        }
+    }
+    Ok(out)
+}
+
 /// The cached messages a rule's conditions match, as the filter judges them
 /// (a body condition looks at the snippet), (folder, UID) newest first, at
-/// most `limit`. Trash and junk are left out, as a search leaves them out;
-/// with `only`, just those messages are looked at.
+/// most `limit`, within `scope` (see [`FilterScope`]). Trash and junk are left
+/// out, as a search leaves them out; with `only`, just those messages are
+/// looked at.
 pub fn cached_matches(
     conn: &Connection,
     conditions: &[FilterCondition],
     match_mode: &str,
+    scope: &FilterScope,
     only: Option<&std::collections::HashSet<(String, u32)>>,
     limit: usize,
 ) -> Result<Vec<(String, u32)>, String> {
+    let placeholders = (1..=scope.folders.len()).map(|i| format!("?{i}")).collect::<Vec<_>>().join(", ");
     let sql = format!(
         "SELECT folder, uid, from_address, to_addresses, cc_addresses, subject, snippet, size, has_attachments, in_reply_to
-         FROM messages WHERE {} ORDER BY date_epoch DESC, uid DESC",
+         FROM messages WHERE {} AND (folder IN ({placeholders}) OR folder = 'INBOX' COLLATE NOCASE)
+         ORDER BY date_epoch DESC, uid DESC",
         crate::folder_kind::sql_not_excluded(conn, "folder")
     );
     let mut stmt = conn.prepare(&sql).map_err(|e| format!("Failed to prepare cached_matches: {e}"))?;
-    let mut rows = stmt.query([]).map_err(|e| format!("Failed to query messages: {e}"))?;
+    let mut rows = stmt
+        .query(rusqlite::params_from_iter(scope.folders.iter()))
+        .map_err(|e| format!("Failed to query messages: {e}"))?;
     let mut out = Vec::new();
     while let Some(row) = rows.next().map_err(|e| format!("Failed to read message row: {e}"))? {
         let read = || -> rusqlite::Result<_> {
@@ -382,7 +454,7 @@ pub fn cached_matches(
         };
         let (folder, uid, from, to, cc, subject, snippet, size, has_attachments, in_reply_to) =
             read().map_err(|e| format!("Failed to read message row: {e}"))?;
-        if only.is_some_and(|set| !set.contains(&(folder.clone(), uid))) {
+        if !scope.admits(&folder, &from) || only.is_some_and(|set| !set.contains(&(folder.clone(), uid))) {
             continue;
         }
         let ctx = MessageContext {
@@ -771,7 +843,7 @@ mod tests {
     #[test]
     fn cached_matches_judge_the_cache_as_the_filter_would() {
         let conn = open_test_db();
-        for folder in ["INBOX", "Archive", "Trash"] {
+        for folder in ["INBOX", "Archive", "Trash", "Sent", "Drafts"] {
             crate::db::folders::insert_folder_if_new(&conn, folder, None, "").unwrap();
         }
         let cache = |folder: &str, uid: u32, from: &str, subject: &str, snippet: &str| {
@@ -786,20 +858,56 @@ mod tests {
         cache("Archive", 3, "carol@example.com", "Lunch", "");
         cache("Trash", 4, "dave@example.com", "Invoice old", "");
         let cond = |field: &str, op: &str, value: &str| FilterCondition { field: field.into(), op: op.into(), value: value.into() };
+        let inbox = FilterScope::new([], Vec::new());
 
         let domain = [cond("from", "domain_equals", "example.com")];
         assert_eq!(
-            cached_matches(&conn, &domain, "all", None, 10).unwrap(),
+            cached_matches(&conn, &domain, "all", &inbox, None, 10).unwrap(),
+            vec![("INBOX".to_string(), 1)],
+            "a subdomain is another domain; only the inbox, as a filter sees new mail there"
+        );
+        let with_archive = FilterScope::new(["Archive".to_string(), "Trash".to_string()], Vec::new());
+        assert_eq!(
+            cached_matches(&conn, &domain, "all", &with_archive, None, 10).unwrap(),
             vec![("Archive".to_string(), 3), ("INBOX".to_string(), 1)],
-            "newest first; a subdomain is another domain; the trash is left out"
+            "newest first; a folder the search named counts too; the trash never"
         );
         let any = [cond("subject", "contains", "invoice"), cond("body", "contains", "invoice")];
-        assert_eq!(cached_matches(&conn, &any, "any", None, 10).unwrap().len(), 2);
-        assert_eq!(cached_matches(&conn, &any, "all", None, 10).unwrap().len(), 0);
-        assert_eq!(cached_matches(&conn, &any, "any", None, 1).unwrap(), vec![("INBOX".to_string(), 2)], "at most the limit");
+        assert_eq!(cached_matches(&conn, &any, "any", &inbox, None, 10).unwrap().len(), 2);
+        assert_eq!(cached_matches(&conn, &any, "all", &inbox, None, 10).unwrap().len(), 0);
+        assert_eq!(cached_matches(&conn, &any, "any", &inbox, None, 1).unwrap(), vec![("INBOX".to_string(), 2)], "at most the limit");
         let only: std::collections::HashSet<(String, u32)> = [("INBOX".to_string(), 1)].into_iter().collect();
-        assert_eq!(cached_matches(&conn, &any, "any", Some(&only), 10).unwrap(), vec![("INBOX".to_string(), 1)]);
-        assert!(cached_matches(&conn, &[], "all", None, 10).unwrap().is_empty(), "no conditions take nothing");
+        assert_eq!(cached_matches(&conn, &any, "any", &inbox, Some(&only), 10).unwrap(), vec![("INBOX".to_string(), 1)]);
+        assert!(cached_matches(&conn, &[], "all", &inbox, None, 10).unwrap().is_empty(), "no conditions take nothing");
+    }
+
+    /// "Filter messages like this" on a colleague's mail, anyone at the
+    /// user's own domain → Work, "Also apply": the user's sent mail, drafts
+    /// and own copies stay where they are.
+    #[test]
+    fn a_filter_on_the_own_domain_leaves_the_users_own_mail_alone() {
+        let conn = open_test_db();
+        for folder in ["INBOX", "Sent", "Drafts", "Archive", "Work"] {
+            crate::db::folders::insert_folder_if_new(&conn, folder, None, "").unwrap();
+        }
+        let cache = |folder: &str, uid: u32, from: &str| {
+            crate::db::messages::upsert_message(&conn, folder, uid, crate::db::messages::UpsertMessageParams {
+                message_id: None, in_reply_to: None, references_header: None, subject: "Status", from_address: from, from_name: "",
+                to_json: "[]", cc_json: "[]", date: "", date_epoch: i64::from(uid), flags_csv: "", size: 10,
+                has_attachments: false, snippet: "", reaction: None,
+            }).unwrap();
+        };
+        cache("INBOX", 1, "bob@example.com");
+        cache("INBOX", 2, "Alice@Example.com");
+        cache("Sent", 3, "alice@example.com");
+        cache("Drafts", 4, "alice@example.com");
+        cache("Archive", 5, "bob@example.com");
+        let scope = FilterScope::new([], vec!["alice@example.com".to_string()]);
+        let domain = [FilterCondition { field: "from".into(), op: "domain_equals".into(), value: "example.com".into() }];
+        assert_eq!(cached_matches(&conn, &domain, "all", &scope, None, 10).unwrap(), vec![("INBOX".to_string(), 1)]);
+
+        let found = vec![("Sent".to_string(), 3), ("INBOX".to_string(), 2), ("Archive".to_string(), 5), ("INBOX".to_string(), 1)];
+        assert_eq!(within_scope(&conn, found, &scope).unwrap(), vec![("INBOX".to_string(), 1)], "a search's results taken as the filter's");
     }
 
     #[test]

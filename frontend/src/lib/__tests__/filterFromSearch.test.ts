@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  applyFolder,
   applySetFor,
   earlierRuleTakes,
   rulesAbove,
@@ -92,25 +93,34 @@ describe("from a message", () => {
 describe("the messages that match now", () => {
   it("are the search's results while the conditions are the search's", () => {
     const source = sourceFromSearch("from:bob  in:Sent");
-    expect(applySetFor(source, source.conditions, "all")).toEqual({ query: "from:bob in:Sent" });
+    expect(applySetFor(source, source.conditions, "all")).toEqual({ asFilter: true, query: "from:bob in:Sent" });
   });
 
   it("are what the edited conditions match, within the search's folders and dates", () => {
     const source = sourceFromSearch("from:bob in:Sent after:2024 is:unread");
     const edited = [{ field: "from" as const, op: "contains" as const, value: "carol" }];
     expect(applySetFor(source, edited, "all")).toEqual({
+      asFilter: true,
       query: "in:Sent after:2024 is:unread",
       rule: { conditions: edited, match_mode: "all" },
     });
     expect(applySetFor(source, source.conditions, "any")).toEqual({
+      asFilter: true,
       query: "in:Sent after:2024 is:unread",
       rule: { conditions: source.conditions, match_mode: "any" },
     });
   });
 
-  it("from a message: what the sender conditions match anywhere", () => {
+  it("from a message: what the sender conditions match, as the filter would have seen it", () => {
     const source = sourceFromSender("alice@example.com");
-    expect(applySetFor(source, source.conditions, "all")).toEqual({ rule: { conditions: source.conditions, match_mode: "all" } });
+    expect(applySetFor(source, source.conditions, "all")).toEqual({ asFilter: true, rule: { conditions: source.conditions, match_mode: "all" } });
+    expect(applyFolder(source)).toBeNull();
+  });
+
+  it("name the folder the search names besides the inbox", () => {
+    expect(applyFolder(sourceFromSearch("from:bob in:Sent"))).toBe("Sent");
+    expect(applyFolder(sourceFromSearch('from:bob in:"Old work"'))).toBe("Old work");
+    expect(applyFolder(sourceFromSearch("from:bob -in:Sent"))).toBeNull();
   });
 
   it("none while a condition still lacks its value", () => {
@@ -126,7 +136,7 @@ describe("filters in the server's Sieve script", () => {
     expect(source.conditions).toEqual([{ field: "from", op: "contains", value: "bob" }]);
     expect(source.unused?.map(unusedLabel)).toEqual(["folder: Sent", "invoice", '"due date"']);
     expect(source.query).toBeUndefined();
-    expect(applySetFor(source, source.conditions, "all")).toEqual({ query: "in:Sent", rule: { conditions: source.conditions, match_mode: "all" } });
+    expect(applySetFor(source, source.conditions, "all")).toEqual({ asFilter: true, query: "in:Sent", rule: { conditions: source.conditions, match_mode: "all" } });
   });
 
   it("leaves a search without free text as it is", () => {

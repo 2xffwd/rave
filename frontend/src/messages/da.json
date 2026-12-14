@@ -996,6 +996,8 @@
       "applyNow": "{count, plural, one {Anvend også på den # besked, der matcher nu} other {Anvend også på de # beskeder, der matcher nu}}",
       "applyNowFirst": "{count, plural, other {Anvend også på de første # beskeder, der matcher nu}}",
       "applyNowAny": "Anvend også på de beskeder, der matcher nu",
+      "applyNowScope": "Kun beskeder i indbakken medtages, da filteret kun ser ny post der, og ingen fra dine egne adresser.",
+      "applyNowScopeFolder": "Kun beskeder i indbakken og i {folder} medtages, og ingen fra dine egne adresser.",
       "applyNowForwardOnly": "Videresendelse gælder kun ny post: der ville ikke ske noget med de beskeder, der allerede er der.",
       "applyNowNoForward": "Beskeder, der allerede er der, videresendes ikke; de andre handlinger anvendes på dem.",
       "applyNowFailed": "Filteret blev gemt, men kunne ikke anvendes på de beskeder, der allerede er der: {reason}",

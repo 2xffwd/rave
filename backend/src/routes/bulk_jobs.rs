@@ -29,6 +29,8 @@ use crate::tag_jobs::{self, JobPlan};
 
 /// Which messages: a folder's list (as the list asks for it), a search, or
 /// the messages a filter rule's conditions match (within a search, if given).
+/// A filter's set (`rule`, or `as_filter`) only takes what the filter would
+/// have seen on arrival: see `db::filters::FilterScope`.
 #[derive(Deserialize, Clone, Debug)]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
@@ -45,9 +47,16 @@ pub struct MatchingSet {
     pub query: Option<String>,
     /// A filter's conditions: the cached messages they match, as the filter
     /// judges them (within `query`'s results when it is given; the trash and
-    /// junk left out). Not with `folder`.
+    /// junk left out), in the inbox (and the folder `query` names with
+    /// `in:`) and not from the user's own addresses. Not with `folder`.
     #[serde(default)]
     pub rule: Option<RuleMatch>,
+    /// A search's results taken as a filter's ("Also apply" while the
+    /// conditions are still the search's): only those in the inbox (and the
+    /// folder the search names with `in:`), none from the user's own
+    /// addresses, as with `rule`. Always so for the `filter` action.
+    #[serde(default)]
+    pub as_filter: bool,
 }
 
 /// The conditions of a filter rule ("Also apply to the messages that match now").
@@ -213,8 +222,22 @@ pub(crate) async fn resolve_matching(
     exact: bool,
 ) -> Result<Vec<(String, u32)>, AppError> {
     let cipher = FolderCipher::new(&session.folder_key);
-    if let Some(rule) = &set.rule {
-        return rule_matches(db_pool_manager, search_engine, session, set.folder.is_some(), set.query.as_deref(), rule, limit).await;
+    if set.rule.is_some() || set.as_filter {
+        if set.folder.is_some() {
+            return Err(AppError::BadRequest("A filter's messages are found in a search, not a folder's list".into()));
+        }
+        let scope = filter_scope(db_pool_manager, session, set.query.as_deref()).await?;
+        if let Some(rule) = &set.rule {
+            return rule_matches(db_pool_manager, search_engine, session, set.query.as_deref(), rule, &scope, limit).await;
+        }
+        let q = set.query.as_deref().ok_or_else(|| AppError::BadRequest("Give a filter's conditions or a search".into()))?;
+        // The search's own results, then those the filter would have seen.
+        let found = crate::routes::search::matching_messages(search_engine, db_pool_manager, &session.user_hash, q, MAX_MESSAGES + 1).await?;
+        let mut kept = db::pool::with_user_db(db_pool_manager, &session.user_hash, move |conn| db::filters::within_scope(conn, found, &scope))
+            .await
+            .map_err(db_err)?;
+        kept.truncate(limit);
+        return Ok(kept);
     }
     match (&set.folder, &set.query) {
         (Some(folder_id), None) => {
@@ -267,20 +290,33 @@ pub(crate) async fn resolve_matching(
     }
 }
 
+/// What a filter would have seen of the mail already there: the inbox, the
+/// folder the search names with `in:`, none of the user's own mail.
+async fn filter_scope(
+    db_pool_manager: &Arc<db::pool::DbPoolManager>,
+    session: &SessionState,
+    query: Option<&str>,
+) -> Result<db::filters::FilterScope, AppError> {
+    let named = query.and_then(crate::routes::search::named_folder);
+    let login = session.email.clone();
+    db::pool::with_user_db(db_pool_manager, &session.user_hash, move |conn| {
+        Ok(db::filters::FilterScope::new(named, db::follow_up::own_addresses(conn, &login)))
+    })
+    .await
+    .map_err(db_err)
+}
+
 /// The messages a filter rule's conditions match now, within a search's
-/// results when one is given.
+/// results when one is given, and within `scope`.
 async fn rule_matches(
     db_pool_manager: &Arc<db::pool::DbPoolManager>,
     search_engine: &Arc<SearchEngine>,
     session: &SessionState,
-    with_folder: bool,
     query: Option<&str>,
     rule: &RuleMatch,
+    scope: &db::filters::FilterScope,
     limit: usize,
 ) -> Result<Vec<(String, u32)>, AppError> {
-    if with_folder {
-        return Err(AppError::BadRequest("A filter's messages are found in a search, not a folder's list".into()));
-    }
     if rule.conditions.is_empty() {
         return Err(AppError::BadRequest("A filter without conditions takes no messages already there".into()));
     }
@@ -293,9 +329,9 @@ async fn rule_matches(
         ),
         None => None,
     };
-    let rule = rule.clone();
+    let (rule, scope) = (rule.clone(), scope.clone());
     db::pool::with_user_db(db_pool_manager, &session.user_hash, move |conn| {
-        db::filters::cached_matches(conn, &rule.conditions, &rule.match_mode, only.as_ref(), limit)
+        db::filters::cached_matches(conn, &rule.conditions, &rule.match_mode, &scope, only.as_ref(), limit)
     })
     .await
     .map_err(db_err)
@@ -373,7 +409,7 @@ pub async fn count_handler(
 /// The server's message count when the set is a whole folder (no filter);
 /// None for anything else, or when the server cannot be asked.
 async fn whole_folder_count(services: &AppServices, session: &SessionState, set: &MatchingSet) -> Result<Option<u32>, AppError> {
-    let (Some(folder_id), None, None) = (&set.folder, &set.query, &set.rule) else { return Ok(None) };
+    let (Some(folder_id), None, None, false) = (&set.folder, &set.query, &set.rule, set.as_filter) else { return Ok(None) };
     let folder = FolderCipher::new(&session.folder_key).decrypt(folder_id)?;
     let query = parse_list(&set.list)?;
     let all = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |conn| {
@@ -468,7 +504,12 @@ pub async fn start_handler(
         None
     };
 
-    let messages = resolve(&services, &session, &body.set, MAX_MESSAGES, true).await?;
+    // A filter's actions only ever reach what the filter would have seen.
+    let mut set = body.set.clone();
+    if body.action == BulkActionKind::Filter {
+        set.as_filter = true;
+    }
+    let messages = resolve(&services, &session, &set, MAX_MESSAGES, true).await?;
     let mut steps = bulk_jobs::plan_steps(&messages, to.as_deref());
     if let Some(FilterPlan { flags, tags, to: Some(dest) }) = &filter {
         // Messages in the destination already stay there (and only need

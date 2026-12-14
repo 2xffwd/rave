@@ -996,6 +996,8 @@
       "applyNow": "{count, plural, one {Aplicar también al # mensaje que coincide ahora} other {Aplicar también a los # mensajes que coinciden ahora}}",
       "applyNowFirst": "{count, plural, other {Aplicar también a los primeros # mensajes que coinciden ahora}}",
       "applyNowAny": "Aplicar también a los mensajes que coinciden ahora",
+      "applyNowScope": "Solo se toman los mensajes de la bandeja de entrada, ya que el filtro solo ve el correo nuevo allí, y ninguno de tus propias direcciones.",
+      "applyNowScopeFolder": "Solo se toman los mensajes de la bandeja de entrada y de {folder}, y ninguno de tus propias direcciones.",
       "applyNowForwardOnly": "El reenvío es solo para correo nuevo: no se haría nada con los mensajes que ya están.",
       "applyNowNoForward": "Los mensajes que ya están no se reenvían; las demás acciones se les aplican.",
       "applyNowFailed": "El filtro se guardó, pero no se pudo aplicar a los mensajes que ya están: {reason}",

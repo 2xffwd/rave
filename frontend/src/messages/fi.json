@@ -996,6 +996,8 @@
       "applyNow": "{count, plural, one {Käytä myös # viestiin, joka täsmää nyt} other {Käytä myös # viestiin, jotka täsmäävät nyt}}",
       "applyNowFirst": "{count, plural, other {Käytä myös ensimmäiseen # viestiin, jotka täsmäävät nyt}}",
       "applyNowAny": "Käytä myös viesteihin, jotka täsmäävät nyt",
+      "applyNowScope": "Mukaan otetaan vain saapuneet-kansion viestit, koska suodatin näkee uudet viestit vain siellä, eikä yhtään omista osoitteistasi.",
+      "applyNowScopeFolder": "Mukaan otetaan vain saapuneet-kansion ja kansion {folder} viestit, eikä yhtään omista osoitteistasi.",
       "applyNowForwardOnly": "Edelleenlähetys koskee vain uutta postia: jo olemassa oleville viesteille ei tehtäisi mitään.",
       "applyNowNoForward": "Jo olemassa olevia viestejä ei lähetetä edelleen; muut toiminnot tehdään niille.",
       "applyNowFailed": "Suodatin tallennettiin, mutta sitä ei voitu käyttää jo olemassa oleviin viesteihin: {reason}",

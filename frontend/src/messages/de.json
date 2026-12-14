@@ -996,6 +996,8 @@
       "applyNow": "{count, plural, one {Auch auf die # Nachricht anwenden, die jetzt passt} other {Auch auf die # Nachrichten anwenden, die jetzt passen}}",
       "applyNowFirst": "{count, plural, other {Auch auf die ersten # Nachrichten anwenden, die jetzt passen}}",
       "applyNowAny": "Auch auf die Nachrichten anwenden, die jetzt passen",
+      "applyNowScope": "Nur Nachrichten im Posteingang werden erfasst, da der Filter neue Mail nur dort sieht, und keine von deinen eigenen Adressen.",
+      "applyNowScopeFolder": "Nur Nachrichten im Posteingang und in {folder} werden erfasst, und keine von deinen eigenen Adressen.",
       "applyNowForwardOnly": "Weiterleiten gilt nur für neue Mail: Mit den vorhandenen Nachrichten würde nichts geschehen.",
       "applyNowNoForward": "Vorhandene Nachrichten werden nicht weitergeleitet; die anderen Aktionen gelten für sie.",
       "applyNowFailed": "Der Filter wurde gespeichert, konnte aber nicht auf die vorhandenen Nachrichten angewendet werden: {reason}",

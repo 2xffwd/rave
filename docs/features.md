@@ -481,7 +481,9 @@ Your chats next to your mail, in the same app. The full guide: [Chat](chat.md).
   (unless you untick it). The editor warns when a rule above already moves the same messages or
   stops further rules for them. *Also apply to the N messages that match now*
   runs the new rule over the mail already there as a job with progress, Stop and Undo for the move
-  (forwarding only for new mail). A rule Sieve cannot hold (body, subject-or-body or regex conditions, tags) says
+  (forwarding only for new mail). It takes only what the filter would have seen on arrival: mail in
+  the inbox (and in the folder the search names with `in:`), never Sent, Drafts, Archive or other
+  folders, and never mail from your own addresses. A rule Sieve cannot hold (body, subject-or-body or regex conditions, tags) says
   in the editor that it runs only in Rave, while Rave is connected.
 - *Filter suggestions*: when you keep moving mail from the same sender to the same folder (or
   giving it the same tag), a note after the move asks "You often move mail from X to Y. Create a

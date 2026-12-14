@@ -996,6 +996,8 @@
       "applyNow": "{count, plural, one {Appliquer aussi au # message qui correspond maintenant} other {Appliquer aussi aux # messages qui correspondent maintenant}}",
       "applyNowFirst": "{count, plural, other {Appliquer aussi aux # premiers messages qui correspondent maintenant}}",
       "applyNowAny": "Appliquer aussi aux messages qui correspondent maintenant",
+      "applyNowScope": "Seuls les messages de la boîte de réception sont pris, car le filtre ne voit le nouveau courrier que là, et aucun de vos propres adresses.",
+      "applyNowScopeFolder": "Seuls les messages de la boîte de réception et de {folder} sont pris, et aucun de vos propres adresses.",
       "applyNowForwardOnly": "Le transfert ne concerne que le nouveau courrier : rien ne serait fait aux messages déjà présents.",
       "applyNowNoForward": "Les messages déjà présents ne sont pas transférés ; les autres actions leur sont appliquées.",
       "applyNowFailed": "Le filtre a été enregistré, mais n'a pas pu être appliqué aux messages déjà présents : {reason}",

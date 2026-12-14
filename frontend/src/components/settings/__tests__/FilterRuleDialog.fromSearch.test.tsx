@@ -77,10 +77,11 @@ describe("FilterRuleDialog from a search", () => {
 
   it("counts the search's results, and the edited conditions' matches once they change", () => {
     const { dialog } = open({ type: "create", source: sourceFromSearch("from:bob in:Sent") });
-    expect(counted.at(-1)).toEqual({ query: "from:bob in:Sent" });
+    expect(counted.at(-1)).toEqual({ asFilter: true, query: "from:bob in:Sent" });
     expect(within(dialog).getByLabelText("Also apply to the 12 messages that match now")).toBeTruthy();
     fireEvent.change(within(dialog).getByLabelText("Value"), { target: { value: "carol" } });
     expect(counted.at(-1)).toEqual({
+      asFilter: true,
       query: "in:Sent",
       rule: { conditions: [{ field: "from", op: "contains", value: "carol" }], match_mode: "all" },
     });
@@ -104,7 +105,7 @@ describe("FilterRuleDialog from a search", () => {
     expect(startMutate).toHaveBeenCalledTimes(1);
     const job = startMutate.mock.calls[0][0] as StartBulkJob;
     expect(job).toEqual({
-      set: { query: "from:shop@example.com" },
+      set: { asFilter: true, query: "from:shop@example.com" },
       action: "filter",
       actions: [{ action_type: "move", action_value: "Receipts" }],
       filterName: "From shop@example.com → Receipts",
@@ -197,14 +198,37 @@ describe("FilterRuleDialog from a message", () => {
   it("offers the sender or anyone at the sender's domain", () => {
     const { dialog } = open({ type: "create", source: sourceFromSender("Alice <alice@example.com>") });
     expect(values(dialog)).toEqual(["alice@example.com"]);
-    expect(counted.at(-1)).toEqual({ rule: { conditions: [{ field: "from", op: "contains", value: "alice@example.com" }], match_mode: "all" } });
+    expect(counted.at(-1)).toEqual({ asFilter: true, rule: { conditions: [{ field: "from", op: "contains", value: "alice@example.com" }], match_mode: "all" } });
     fireEvent.click(within(dialog).getByRole("radio", { name: "Anyone at example.com" }));
     expect(values(dialog)).toEqual(["example.com"]);
     expect((within(dialog).getAllByRole("combobox")[1] as HTMLSelectElement).value).toBe("domain_equals");
-    expect(counted.at(-1)).toEqual({ rule: { conditions: [{ field: "from", op: "domain_equals", value: "example.com" }], match_mode: "all" } });
+    expect(counted.at(-1)).toEqual({ asFilter: true, rule: { conditions: [{ field: "from", op: "domain_equals", value: "example.com" }], match_mode: "all" } });
     expect(within(dialog).getByLabelText("Also apply to the 3 messages that match now")).toBeTruthy();
     // No search: nothing listed as unused.
     expect(within(dialog).queryByTestId("filter-unused")).toBeNull();
+  });
+
+  it("anyone at the user's own domain → Work: Also apply takes the inbox only, never the user's own mail", () => {
+    createMutate.mockReset();
+    startMutate.mockReset();
+    createMutate.mockImplementation((_payload, opts: { onSuccess: () => void }) => opts.onSuccess());
+    const { dialog } = open({ type: "create", source: sourceFromSender("Bob <bob@example.com>") });
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Anyone at example.com" }));
+    fireEvent.change(within(dialog).getByDisplayValue("Select folder..."), { target: { value: "Receipts" } });
+    // The dialog says which mail it takes; the count is the server's for that set.
+    expect(within(dialog).getByTestId("apply-scope").textContent).toMatch(/Only messages in the inbox .* none from your own addresses/);
+    fireEvent.click(within(dialog).getByLabelText("Also apply to the 3 messages that match now"));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save rule" }));
+    const job = startMutate.mock.calls[0][0] as StartBulkJob;
+    // The counted set and the job's set are the same, marked as a filter's.
+    expect(job.set).toEqual(counted.at(-1));
+    expect(job.set).toEqual({ asFilter: true, rule: { conditions: [{ field: "from", op: "domain_equals", value: "example.com" }], match_mode: "all" } });
+    expect(job.expected).toBe(3);
+  });
+
+  it("names the search's folder besides the inbox", () => {
+    const { dialog } = open({ type: "create", source: sourceFromSearch("from:bob in:R&AOQ-kningar") });
+    expect(within(dialog).getByTestId("apply-scope").textContent).toMatch(/inbox and in Räkningar/);
   });
 });
 

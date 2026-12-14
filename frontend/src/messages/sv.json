@@ -996,6 +996,8 @@
       "applyNow": "{count, plural, one {Använd också på det # meddelande som matchar nu} other {Använd också på de # meddelanden som matchar nu}}",
       "applyNowFirst": "{count, plural, other {Använd också på de första # meddelandena som matchar nu}}",
       "applyNowAny": "Använd också på meddelandena som matchar nu",
+      "applyNowScope": "Bara meddelanden i inkorgen tas med, eftersom filtret bara ser ny post där, och inga från dina egna adresser.",
+      "applyNowScopeFolder": "Bara meddelanden i inkorgen och i {folder} tas med, och inga från dina egna adresser.",
       "applyNowForwardOnly": "Vidarebefordran gäller bara ny e-post: inget skulle göras med meddelandena som redan finns.",
       "applyNowNoForward": "Meddelanden som redan finns vidarebefordras inte; de andra åtgärderna används på dem.",
       "applyNowFailed": "Filtret sparades, men kunde inte användas på meddelandena som redan finns: {reason}",

@@ -996,6 +996,8 @@
       "applyNow": "{count, plural, one {Aplicar também à # mensagem que corresponde agora} other {Aplicar também às # mensagens que correspondem agora}}",
       "applyNowFirst": "{count, plural, other {Aplicar também às primeiras # mensagens que correspondem agora}}",
       "applyNowAny": "Aplicar também às mensagens que correspondem agora",
+      "applyNowScope": "Só são incluídas as mensagens da caixa de entrada, pois o filtro só vê o correio novo aí, e nenhuma dos seus próprios endereços.",
+      "applyNowScopeFolder": "Só são incluídas as mensagens da caixa de entrada e de {folder}, e nenhuma dos seus próprios endereços.",
       "applyNowForwardOnly": "O reencaminhamento é só para correio novo: nada seria feito às mensagens que já existem.",
       "applyNowNoForward": "As mensagens que já existem não são reencaminhadas; as outras ações aplicam-se a elas.",
       "applyNowFailed": "O filtro foi guardado, mas não foi possível aplicá-lo às mensagens que já existem: {reason}",

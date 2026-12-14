@@ -27,10 +27,12 @@ export type { BulkActionKind, BulkJobStarted, MatchingCount };
 export type MatchingSet = { folder: string; list: string } | { query: string };
 
 /**
- * The messages a filter's conditions match now, within a search when
- * `query` is given ("Create filter", #88); or a plain set.
+ * "Also apply to the N that match now" ("Create filter", #88): the messages
+ * a filter's conditions match, or a search's results, taken as a filter
+ * would have seen them on arrival: in the inbox (and the folder `query`
+ * names with `in:`), none from the user's own addresses.
  */
-export type RuleSet = { query?: string; rule: RuleMatch };
+export type RuleSet = { asFilter: true; query?: string; rule?: RuleMatch };
 export type AnyMatchingSet = MatchingSet | RuleSet;
 
 /** `bulk:` jobs are the bulk actions of "Select all N matching". */
@@ -82,13 +84,13 @@ export function useCurrentMatchingSet(): MatchingSet | null {
 }
 
 function matchingSetBody(queryClient: QueryClient, set: AnyMatchingSet): Record<string, unknown> {
-  if ("rule" in set) return { ...(set.query ? { query: set.query } : {}), rule: set.rule };
+  if ("asFilter" in set) return { as_filter: true, ...(set.query ? { query: set.query } : {}), ...(set.rule ? { rule: set.rule } : {}) };
   return "query" in set ? { query: set.query } : { folder: resolveFolderId(queryClient, set.folder), list: set.list };
 }
 
 function matchingSetKey(set: AnyMatchingSet | null): string {
   if (!set) return "";
-  if ("rule" in set) return `r:${set.query ?? ""}:${JSON.stringify(set.rule)}`;
+  if ("asFilter" in set) return `r:${set.query ?? ""}:${JSON.stringify(set.rule ?? null)}`;
   return "query" in set ? `q:${set.query}` : `f:${set.folder}?${set.list}`;
 }
 

@@ -195,15 +195,24 @@ export function sourceFromSender(from: string): FilterSource {
 /**
  * The messages "Also apply to the N that match now" takes: the search itself
  * while the conditions are the ones it gave, otherwise the messages the
- * conditions match (within the search's folders and dates, if any).
+ * conditions match (within the search's folders and dates, if any). Either
+ * way only what the filter would have seen on arrival (`asFilter`): mail in
+ * the inbox, or in the folder the search names with `in:`, and none from the
+ * user's own addresses (the server decides).
  */
 export function applySetFor(source: FilterSource, conditions: FilterCondition[], matchMode: "all" | "any"): AnyMatchingSet | null {
   if (!conditionsComplete(conditions)) return null;
   if (source.query && matchMode === "all" && sameConditions(conditions, source.conditions)) {
-    return { query: normalizeSearchQuery(source.query) };
+    return { asFilter: true, query: normalizeSearchQuery(source.query) };
   }
   const scope = scopeQuery(source.unused ?? []);
-  return { ...(scope ? { query: scope } : {}), rule: { conditions, match_mode: matchMode } };
+  return { asFilter: true, ...(scope ? { query: scope } : {}), rule: { conditions, match_mode: matchMode } };
+}
+
+/** The folder the search names with `in:` (or `folder:`), which "Also apply" takes besides the inbox. */
+export function applyFolder(source: FilterSource): string | null {
+  const f = (source.unused ?? []).find((u) => (u.operator === "in" || u.operator === "folder") && !u.negated);
+  return f ? f.value.replace(/^"|"$/g, "") : null;
 }
 
 /**

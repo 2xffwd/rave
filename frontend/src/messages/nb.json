@@ -996,6 +996,8 @@
       "applyNow": "{count, plural, one {Bruk også på den # meldingen som passer nå} other {Bruk også på de # meldingene som passer nå}}",
       "applyNowFirst": "{count, plural, other {Bruk også på de første # meldingene som passer nå}}",
       "applyNowAny": "Bruk også på meldingene som passer nå",
+      "applyNowScope": "Bare meldinger i innboksen tas med, siden filteret bare ser ny e-post der, og ingen fra dine egne adresser.",
+      "applyNowScopeFolder": "Bare meldinger i innboksen og i {folder} tas med, og ingen fra dine egne adresser.",
       "applyNowForwardOnly": "Videresending gjelder bare ny e-post: ingenting ville skje med meldingene som allerede er der.",
       "applyNowNoForward": "Meldinger som allerede er der, videresendes ikke; de andre handlingene brukes på dem.",
       "applyNowFailed": "Filteret ble lagret, men kunne ikke brukes på meldingene som allerede er der: {reason}",

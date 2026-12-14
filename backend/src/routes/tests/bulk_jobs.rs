@@ -244,3 +244,52 @@ async fn a_filter_counts_and_runs_over_the_mail_it_matches() {
     assert_eq!(job["undoable"], true);
     assert_eq!(env.mock.moves.lock().unwrap().len(), 1, "one batch from INBOX into Archive");
 }
+
+/// "Filter messages like this" on a colleague's mail, anyone at the user's
+/// own domain → Archive, "Also apply": only the inbox is taken, as the
+/// filter only ever sees new mail there; the user's sent mail, drafts and own
+/// copies stay. A search's `in:` folder counts, and the count is the job's.
+#[tokio::test]
+async fn a_filter_applied_now_takes_only_what_it_would_have_seen() {
+    let env = Env::for_login("zoe@example.com");
+    // The login's own mail: in Sent, Drafts and a copy in the inbox.
+    {
+        let dd = env._data.path().to_str().unwrap().to_string();
+        let conn = test_open_db(&dd, &env.user_hash);
+        let own = "Zoe@example.com";
+        for (name, flags, n) in [("Sent", "\\Sent", 2u32), ("Drafts", "\\Drafts", 1)] {
+            crate::db::folders::upsert_folder(&conn, UpsertFolderParams { name, delimiter: Some("/"), parent: None, flags_csv: flags, is_subscribed: true, total_count: n, unread_count: 0, uid_validity: 7, highest_modseq: 0 }).unwrap();
+            for uid in 1..=n {
+                crate::db::messages::upsert_message(&conn, name, uid, UpsertMessageParams { message_id: None, in_reply_to: None, references_header: None, subject: "Hello", from_address: own, from_name: "", to_json: "[]", cc_json: "[]", date: "", date_epoch: i64::from(uid), flags_csv: "\\Seen", size: 1, has_attachments: false, snippet: "", reaction: None }).unwrap();
+            }
+        }
+        crate::db::messages::upsert_message(&conn, "INBOX", 7, UpsertMessageParams { message_id: None, in_reply_to: None, references_header: None, subject: "Note to self", from_address: own, from_name: "", to_json: "[]", cc_json: "[]", date: "", date_epoch: 7, flags_csv: "", size: 1, has_attachments: false, snippet: "", reaction: None }).unwrap();
+    }
+    for folder in ["Sent", "Drafts"] {
+        env.mock.set_uid_validity(folder, 7);
+    }
+    let domain = json!({ "conditions": [{ "field": "from", "op": "domain_equals", "value": "example.com" }], "match_mode": "all" });
+    let set = json!({ "rule": domain });
+    let (status, body) = env.send("POST", "/api/bulk-jobs/count", Some(set.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["count"], 6, "bob's and carol's in INBOX; not Sent, Drafts or the note to self");
+    let (_, body) = env.send("POST", "/api/bulk-jobs/count", Some(json!({ "query": "in:Sent", "rule": domain }))).await;
+    assert_eq!(body["count"], 0, "a folder the search names, still never the user's own mail");
+    let (_, body) = env.send("POST", "/api/bulk-jobs/count", Some(json!({ "query": "from:Zoe@example.com", "as_filter": true }))).await;
+    assert_eq!(body["count"], 0, "a search's results as a filter's: the own address takes nothing");
+    let (_, body) = env.send("POST", "/api/bulk-jobs/count", Some(json!({ "query": "Hello", "as_filter": true }))).await;
+    assert_eq!(body["count"], 6, "a search's results as a filter's: the inbox only");
+
+    let actions = json!([{ "action_type": "move", "action_value": "Archive" }]);
+    // An older client's plain search: the filter action still takes only the inbox.
+    let (status, body) = env.send("POST", "/api/bulk-jobs", Some(json!({ "set": { "query": "Hello" }, "action": "filter", "actions": actions, "expected": 9 }))).await;
+    assert_eq!((status, body["error"]["detail"].as_str()), (StatusCode::CONFLICT, Some("6")), "{body}");
+    let (status, body) = env.send("POST", "/api/bulk-jobs", Some(json!({ "set": set, "action": "filter", "actions": actions, "filter_name": "Example", "expected": 6 }))).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["total"], 6);
+    let job = env.ended(body["job_id"].as_str().unwrap()).await;
+    assert_eq!((job["state"].as_str(), job["done"].as_u64()), (Some("done"), Some(6)), "{job}");
+    let moves = env.mock.moves.lock().unwrap();
+    assert_eq!(moves.len(), 1, "one batch: {moves:?}");
+    assert_eq!((moves[0].0.as_str(), moves[0].1.len(), moves[0].2.as_str()), ("INBOX", 6, "Archive"));
+}

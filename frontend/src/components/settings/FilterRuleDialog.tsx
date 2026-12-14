@@ -12,6 +12,7 @@ import { decodeImapUtf7 } from "@/lib/imapUtf7";
 import { errorMessage } from "@/lib/apiErrors";
 import { formatNumber } from "@/lib/i18n/format";
 import {
+  applyFolder,
   applySetFor,
   ruleSummaryName,
   earlierRuleTakes,
@@ -687,6 +688,10 @@ export function FilterRuleDialog({
                 : t("applyNow", { count: applyCount, shown: formatNumber(applyCount) })}
             {(counting || !settled) && wanted && <Loader2 className="size-3.5 animate-spin text-muted-foreground" />}
           </label>
+          {/* Only what the filter would have seen on arrival: the inbox (and the search's folder), never the user's own mail. */}
+          <p className="text-xs text-muted-foreground" data-testid="apply-scope">
+            {applyFolder(source) ? t("applyNowScopeFolder", { folder: decodeImapUtf7(applyFolder(source)!) }) : t("applyNowScope")}
+          </p>
           {!actsOnOldMail && <p className="text-xs text-muted-foreground">{t("applyNowForwardOnly")}</p>}
           {actsOnOldMail && actions.some((a) => a.action_type === "forward") && (
             <p className="text-xs text-muted-foreground">{t("applyNowNoForward")}</p>

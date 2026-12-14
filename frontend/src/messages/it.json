@@ -996,6 +996,8 @@
       "applyNow": "{count, plural, one {Applica anche al # messaggio che corrisponde ora} other {Applica anche ai # messaggi che corrispondono ora}}",
       "applyNowFirst": "{count, plural, other {Applica anche ai primi # messaggi che corrispondono ora}}",
       "applyNowAny": "Applica anche ai messaggi che corrispondono ora",
+      "applyNowScope": "Vengono presi solo i messaggi nella posta in arrivo, perché il filtro vede la nuova posta solo lì, e nessuno dai tuoi indirizzi.",
+      "applyNowScopeFolder": "Vengono presi solo i messaggi nella posta in arrivo e in {folder}, e nessuno dai tuoi indirizzi.",
       "applyNowForwardOnly": "L'inoltro vale solo per la posta nuova: non verrebbe fatto nulla ai messaggi già presenti.",
       "applyNowNoForward": "I messaggi già presenti non vengono inoltrati; le altre azioni si applicano a loro.",
       "applyNowFailed": "Il filtro è stato salvato, ma non è stato possibile applicarlo ai messaggi già presenti: {reason}",
