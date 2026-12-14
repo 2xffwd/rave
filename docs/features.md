@@ -262,6 +262,20 @@ More in [calendar](calendar.md).
   Rave from the phone's contacts app (vCard) opens the form filled in; several open a list to
   pick from and the address book to save them in (all into Rave go through the vCard import,
   which finds contacts already there).
+- Contacts import and export, in the header: *Import* takes vCard (`.vcf`) and CSV (`.csv`)
+  files, *Export* gives all contacts, or the group whose chip is chosen, as vCard or as CSV in
+  Google Contacts' layout (it goes straight back into Gmail or a spreadsheet). CSV files from
+  Google Contacts, Outlook and plain ones (`name,email,phone`) are recognised by their header
+  row; for another layout a mapping step shows the first rows and asks which column is the name,
+  first or last name, email, phone, company, notes, groups or birthday. UTF-8 (with or without a
+  byte-order mark), UTF-16 and Windows-1252 (older Outlook), comma, semicolon or tab between
+  values, quoted values with commas and line breaks; several addresses and phone numbers go to
+  Google's numbered columns (`E-mail 1 - Value`, ...) and Outlook's (`Business Phone`, ...) with
+  their kinds. Google's *Labels*, Outlook's *Categories* and a vCard's `CATEGORIES` become groups
+  (made when there is none of the name, any case), and vCard and CSV exports write them back. A
+  contact already here (the same address; without one, the same name and phone number) only
+  gets what it lacks, so importing a file again changes nothing; the result counts added,
+  updated and skipped contacts.
 - Contact filters: one row of chips above the list, one chosen at a time and remembered on the
   device: *All*, *★ Favourites*, Rave and each address book (with address books), each chat
   network with contacts linked to someone in chat (with chat on; the network of the direct chat
