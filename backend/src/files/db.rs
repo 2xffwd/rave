@@ -1,0 +1,895 @@
+//! Files in the user's database (`files`, `file_versions`, `file_blobs`,
+//! `file_tags`, migration V147). Every change is one transaction; the blob
+//! bytes are placed before (see `super::store`) and removed after.
+
+use std::collections::{HashMap, HashSet};
+
+use rusqlite::{Connection, OptionalExtension, params};
+
+use super::names::{self, NameError};
+use crate::db::tags::MessageTag;
+
+pub const KIND_FILE: &str = "file";
+pub const KIND_FOLDER: &str = "folder";
+
+/// What can go wrong with a change; the routes turn it into a status.
+#[derive(Debug)]
+pub enum FilesError {
+    NotFound,
+    BadName(NameError),
+    /// A live item of that name is in the folder already.
+    Exists(String),
+    NotAFolder,
+    /// A folder moved into itself or below it.
+    Cycle,
+    /// In the trash: restore it first.
+    Trashed,
+    /// Restore only what was put in the trash (not something inside it).
+    NotInTrash,
+    OverQuota,
+    TooLarge,
+    Db(String),
+}
+
+impl From<rusqlite::Error> for FilesError {
+    fn from(e: rusqlite::Error) -> Self {
+        FilesError::Db(e.to_string())
+    }
+}
+
+impl From<NameError> for FilesError {
+    fn from(e: NameError) -> Self {
+        FilesError::BadName(e)
+    }
+}
+
+pub type R<T> = Result<T, FilesError>;
+
+/// One row of `files`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FileRow {
+    pub id: i64,
+    pub parent_id: Option<i64>,
+    pub name: String,
+    pub kind: String,
+    pub size: i64,
+    pub mime: String,
+    pub current_version_id: Option<i64>,
+    pub created_at: i64,
+    pub modified_at: i64,
+    pub trashed_at: Option<i64>,
+    pub trashed_by: Option<i64>,
+    pub source: String,
+    pub etag: String,
+}
+
+impl FileRow {
+    pub fn is_folder(&self) -> bool {
+        self.kind == KIND_FOLDER
+    }
+}
+
+const COLS: &str =
+    "id, parent_id, name, kind, size, mime, current_version_id, created_at, modified_at, trashed_at, trashed_by, source, etag";
+
+fn row(r: &rusqlite::Row) -> rusqlite::Result<FileRow> {
+    Ok(FileRow {
+        id: r.get(0)?,
+        parent_id: r.get(1)?,
+        name: r.get(2)?,
+        kind: r.get(3)?,
+        size: r.get(4)?,
+        mime: r.get(5)?,
+        current_version_id: r.get(6)?,
+        created_at: r.get(7)?,
+        modified_at: r.get(8)?,
+        trashed_at: r.get(9)?,
+        trashed_by: r.get(10)?,
+        source: r.get(11)?,
+        etag: r.get(12)?,
+    })
+}
+
+/// One row of `file_versions`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct VersionRow {
+    pub id: i64,
+    pub file_id: i64,
+    pub sha256: String,
+    pub size: i64,
+    pub created_at: i64,
+    pub created_by: String,
+    pub note: Option<String>,
+    pub pinned: bool,
+    pub conflict: bool,
+    pub base_version_id: Option<i64>,
+}
+
+const VCOLS: &str = "id, file_id, sha256, size, created_at, created_by, note, pinned, conflict, base_version_id";
+
+fn vrow(r: &rusqlite::Row) -> rusqlite::Result<VersionRow> {
+    Ok(VersionRow {
+        id: r.get(0)?,
+        file_id: r.get(1)?,
+        sha256: r.get(2)?,
+        size: r.get(3)?,
+        created_at: r.get(4)?,
+        created_by: r.get(5)?,
+        note: r.get(6)?,
+        pinned: r.get(7)?,
+        conflict: r.get(8)?,
+        base_version_id: r.get(9)?,
+    })
+}
+
+/// The entity tag of a file whose current version is `version_id`.
+pub fn etag_for(version_id: i64, sha256: &str) -> String {
+    format!("{version_id}-{}", sha256.get(..16).unwrap_or(sha256))
+}
+
+// ---------------------------------------------------------------------------
+// Reading
+// ---------------------------------------------------------------------------
+
+pub fn get(conn: &Connection, id: i64) -> R<FileRow> {
+    conn.query_row(&format!("SELECT {COLS} FROM files WHERE id = ?1"), [id], row)
+        .optional()?
+        .ok_or(FilesError::NotFound)
+}
+
+/// A file or folder not in the trash.
+pub fn get_live(conn: &Connection, id: i64) -> R<FileRow> {
+    let f = get(conn, id)?;
+    if f.trashed_at.is_some() {
+        return Err(FilesError::Trashed);
+    }
+    Ok(f)
+}
+
+/// Check a folder to put things in: `None` is the top of My files.
+pub fn live_folder(conn: &Connection, id: Option<i64>) -> R<Option<i64>> {
+    let Some(id) = id else { return Ok(None) };
+    let f = get_live(conn, id)?;
+    if !f.is_folder() {
+        return Err(FilesError::NotAFolder);
+    }
+    Ok(Some(id))
+}
+
+/// The live item named like `name` (whatever its case) in `parent`.
+pub fn child_named(conn: &Connection, parent: Option<i64>, name: &str) -> R<Option<FileRow>> {
+    Ok(conn
+        .query_row(
+            &format!("SELECT {COLS} FROM files WHERE COALESCE(parent_id, 0) = ?1 AND name_key = ?2 AND trashed_at IS NULL"),
+            params![parent.unwrap_or(0), names::name_key(name)],
+            row,
+        )
+        .optional()?)
+}
+
+/// How a folder's items are sorted (folders always first).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sort {
+    Name,
+    Modified,
+    Size,
+    Type,
+}
+
+impl Sort {
+    pub fn parse(s: Option<&str>) -> Option<Self> {
+        match s.unwrap_or("name") {
+            "name" => Some(Sort::Name),
+            "modified" => Some(Sort::Modified),
+            "size" => Some(Sort::Size),
+            "type" => Some(Sort::Type),
+            _ => None,
+        }
+    }
+
+    fn sql(self) -> &'static str {
+        match self {
+            Sort::Name => "name_key",
+            Sort::Modified => "modified_at",
+            Sort::Size => "size",
+            Sort::Type => "mime",
+        }
+    }
+}
+
+/// A folder's live items (a page) and how many there are.
+pub fn list_children(conn: &Connection, parent: Option<i64>, sort: Sort, desc: bool, offset: u32, limit: u32) -> R<(Vec<FileRow>, i64)> {
+    let order = if desc { "DESC" } else { "ASC" };
+    let sql = format!(
+        "SELECT {COLS} FROM files WHERE COALESCE(parent_id, 0) = ?1 AND trashed_at IS NULL
+         ORDER BY kind = 'file', {} {order}, name_key {order}, id LIMIT ?2 OFFSET ?3",
+        sort.sql()
+    );
+    let mut stmt = conn.prepare(&sql)?;
+    let items = stmt
+        .query_map(params![parent.unwrap_or(0), limit, offset], row)?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let total = conn.query_row(
+        "SELECT COUNT(*) FROM files WHERE COALESCE(parent_id, 0) = ?1 AND trashed_at IS NULL",
+        [parent.unwrap_or(0)],
+        |r| r.get(0),
+    )?;
+    Ok((items, total))
+}
+
+/// The folders from the top down to `id` (itself included).
+pub fn path_of(conn: &Connection, id: i64) -> R<Vec<FileRow>> {
+    let mut out = Vec::new();
+    let mut next = Some(id);
+    while let Some(id) = next {
+        // A loop cannot be made through the API; stop anyway.
+        if out.len() > 4096 {
+            return Err(FilesError::Db("folder loop".into()));
+        }
+        let f = get(conn, id)?;
+        next = f.parent_id;
+        out.push(f);
+    }
+    out.reverse();
+    Ok(out)
+}
+
+/// What the trash shows: the items the user put there, newest first.
+pub fn list_trash(conn: &Connection) -> R<Vec<FileRow>> {
+    let mut stmt = conn.prepare(&format!("SELECT {COLS} FROM files WHERE trashed_by = id ORDER BY trashed_at DESC, id DESC"))?;
+    let rows = stmt.query_map([], row)?.collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(rows)
+}
+
+/// Every file and folder (the search and the export walk them).
+pub fn all(conn: &Connection) -> R<Vec<FileRow>> {
+    let mut stmt = conn.prepare(&format!("SELECT {COLS} FROM files ORDER BY id"))?;
+    let rows = stmt.query_map([], row)?.collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(rows)
+}
+
+pub fn versions(conn: &Connection, file_id: i64) -> R<Vec<VersionRow>> {
+    let mut stmt = conn.prepare(&format!("SELECT {VCOLS} FROM file_versions WHERE file_id = ?1 ORDER BY id DESC"))?;
+    let rows = stmt.query_map([file_id], vrow)?.collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(rows)
+}
+
+pub fn version(conn: &Connection, file_id: i64, version_id: i64) -> R<VersionRow> {
+    conn.query_row(&format!("SELECT {VCOLS} FROM file_versions WHERE file_id = ?1 AND id = ?2"), [file_id, version_id], vrow)
+        .optional()?
+        .ok_or(FilesError::NotFound)
+}
+
+/// The tags of these files.
+pub fn tags_of(conn: &Connection, ids: &[i64]) -> R<HashMap<i64, Vec<MessageTag>>> {
+    let mut out: HashMap<i64, Vec<MessageTag>> = HashMap::new();
+    if ids.is_empty() {
+        return Ok(out);
+    }
+    let mut stmt = conn.prepare(
+        "SELECT ft.file_id, t.id, t.name, t.color, COALESCE(t.keyword, '') FROM file_tags ft JOIN tags t ON t.id = ft.tag_id
+         WHERE ft.file_id = ?1 ORDER BY lower(t.name)",
+    )?;
+    for id in ids {
+        let tags = stmt
+            .query_map([id], |r| Ok(MessageTag { id: r.get(1)?, name: r.get(2)?, color: r.get(3)?, keyword: r.get(4)? }))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        if !tags.is_empty() {
+            out.insert(*id, tags);
+        }
+    }
+    Ok(out)
+}
+
+/// The tags of every file (the search).
+pub fn all_tags(conn: &Connection) -> R<HashMap<i64, Vec<MessageTag>>> {
+    let mut stmt = conn.prepare(
+        "SELECT ft.file_id, t.id, t.name, t.color, COALESCE(t.keyword, '') FROM file_tags ft JOIN tags t ON t.id = ft.tag_id ORDER BY lower(t.name)",
+    )?;
+    let mut out: HashMap<i64, Vec<MessageTag>> = HashMap::new();
+    let rows = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, MessageTag { id: r.get(1)?, name: r.get(2)?, color: r.get(3)?, keyword: r.get(4)? })))?;
+    for row in rows {
+        let (id, tag) = row?;
+        out.entry(id).or_default().push(tag);
+    }
+    Ok(out)
+}
+
+/// Storage use.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Usage {
+    /// Bytes of all blobs (every version, the trash too; shared bytes once).
+    pub used: u64,
+    pub files: u64,
+    pub folders: u64,
+    pub versions: u64,
+    /// Bytes only the trash keeps (gone when it is emptied).
+    pub trash: u64,
+}
+
+pub fn usage(conn: &Connection) -> R<Usage> {
+    let used: i64 = conn.query_row("SELECT COALESCE(SUM(size), 0) FROM file_blobs", [], |r| r.get(0))?;
+    let (files, folders): (i64, i64) = conn.query_row(
+        "SELECT COALESCE(SUM(kind = 'file'), 0), COALESCE(SUM(kind = 'folder'), 0) FROM files WHERE trashed_at IS NULL",
+        [],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    let versions: i64 = conn.query_row("SELECT COUNT(*) FROM file_versions", [], |r| r.get(0))?;
+    let trash: i64 = conn.query_row(
+        "SELECT COALESCE(SUM(b.size), 0) FROM file_blobs b WHERE NOT EXISTS (
+             SELECT 1 FROM file_versions v JOIN files f ON f.id = v.file_id WHERE v.sha256 = b.sha256 AND f.trashed_at IS NULL)",
+        [],
+        |r| r.get(0),
+    )?;
+    Ok(Usage { used: used as u64, files: files as u64, folders: folders as u64, versions: versions as u64, trash: trash as u64 })
+}
+
+/// The blobs the rows know (the orphan sweep).
+pub fn blob_shas(conn: &Connection) -> R<HashSet<String>> {
+    let mut stmt = conn.prepare("SELECT sha256 FROM file_blobs")?;
+    let rows = stmt.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<HashSet<String>>>()?;
+    Ok(rows)
+}
+
+// ---------------------------------------------------------------------------
+// Folders
+// ---------------------------------------------------------------------------
+
+fn insert_item(conn: &Connection, parent: Option<i64>, name: &str, kind: &str, source: &str, now: i64) -> R<FileRow> {
+    if let Some(existing) = child_named(conn, parent, name)? {
+        return Err(FilesError::Exists(existing.name));
+    }
+    let result = conn.execute(
+        "INSERT INTO files (parent_id, name, name_key, kind, created_at, modified_at, source) VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?6)",
+        params![parent, name, names::name_key(name), kind, now, source],
+    );
+    match result {
+        Ok(_) => get(conn, conn.last_insert_rowid()),
+        Err(rusqlite::Error::SqliteFailure(e, _)) if e.code == rusqlite::ErrorCode::ConstraintViolation => {
+            Err(FilesError::Exists(name.to_string()))
+        }
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// A new folder `name` in `parent`.
+pub fn create_folder(conn: &Connection, parent: Option<i64>, name: &str, now: i64) -> R<FileRow> {
+    let name = names::clean_name(name)?;
+    tx(conn, |c| {
+        let parent = live_folder(c, parent)?;
+        insert_item(c, parent, &name, KIND_FOLDER, "upload", now)
+    })
+}
+
+/// Run `f` in one write transaction (or the caller's).
+pub fn tx<T>(conn: &Connection, f: impl FnOnce(&Connection) -> R<T>) -> R<T> {
+    if !conn.is_autocommit() {
+        return f(conn);
+    }
+    let tx = crate::db::write_tx(conn)?;
+    let out = f(&tx)?;
+    tx.commit()?;
+    Ok(out)
+}
+
+/// The folders `levels` below `parent`, found (whatever the case) or made.
+/// Returns the last one and the ids of those made. An existing file where a
+/// folder should be is an error.
+pub fn ensure_folders(conn: &Connection, parent: Option<i64>, levels: &[String], now: i64) -> R<(Option<i64>, Vec<i64>)> {
+    let mut at = live_folder(conn, parent)?;
+    let mut made = Vec::new();
+    for level in levels {
+        let name = names::clean_name(level)?;
+        at = Some(match child_named(conn, at, &name)? {
+            Some(f) if f.is_folder() => f.id,
+            Some(f) => return Err(FilesError::Exists(f.name)),
+            None => {
+                let f = insert_item(conn, at, &name, KIND_FOLDER, "upload", now)?;
+                made.push(f.id);
+                f.id
+            }
+        });
+    }
+    Ok((at, made))
+}
+
+/// `name`, or `name (2)`, `name (3)`, ... whichever is free in `parent`.
+pub fn free_name(conn: &Connection, parent: Option<i64>, name: &str) -> R<String> {
+    if child_named(conn, parent, name)?.is_none() {
+        return Ok(name.to_string());
+    }
+    for n in 2..10_000 {
+        let candidate = names::numbered(name, n);
+        if candidate.len() <= names::MAX_NAME_BYTES && child_named(conn, parent, &candidate)?.is_none() {
+            return Ok(candidate);
+        }
+    }
+    Err(FilesError::Exists(name.to_string()))
+}
+
+// ---------------------------------------------------------------------------
+// Content
+// ---------------------------------------------------------------------------
+
+/// Bytes placed in the blob store, to record.
+#[derive(Debug, Clone)]
+pub struct NewContent {
+    pub sha256: String,
+    pub size: u64,
+    pub mime: String,
+    /// `web`, `android`, `mcp:<token>`, `webdav`, `import`.
+    pub created_by: String,
+    pub note: Option<String>,
+    /// For a new file, where it came from: `upload`, `editor`, `import`,
+    /// `attachment:<folder>/<uid>/<part>` (not used for a version).
+    pub source: String,
+}
+
+/// What an upload does when the folder has an item of that name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OnExisting {
+    /// Keep both: the new one gets a numbered name.
+    Rename,
+    /// The new bytes become a new version of the existing file.
+    Version,
+    /// Refuse (409).
+    Fail,
+}
+
+impl OnExisting {
+    pub fn parse(s: Option<&str>) -> Option<Self> {
+        match s.unwrap_or("rename") {
+            "rename" => Some(OnExisting::Rename),
+            "version" => Some(OnExisting::Version),
+            "fail" => Some(OnExisting::Fail),
+            _ => None,
+        }
+    }
+}
+
+/// Record a use of the blob, checking the quota when it is new.
+fn use_blob(conn: &Connection, sha256: &str, size: u64, quota: Option<u64>, now: i64) -> R<()> {
+    let known = conn.execute("UPDATE file_blobs SET refcount = refcount + 1 WHERE sha256 = ?1", [sha256])? > 0;
+    if known {
+        return Ok(());
+    }
+    if let Some(quota) = quota {
+        let used: i64 = conn.query_row("SELECT COALESCE(SUM(size), 0) FROM file_blobs", [], |r| r.get(0))?;
+        if used as u64 + size > quota {
+            return Err(FilesError::OverQuota);
+        }
+    }
+    conn.execute(
+        "INSERT INTO file_blobs (sha256, size, refcount, created_at) VALUES (?1, ?2, 1, ?3)",
+        params![sha256, size as i64, now],
+    )?;
+    Ok(())
+}
+
+/// Drop one use of each blob (one entry per version removed). Returns the
+/// blobs no version uses any more (their rows are gone; remove the files).
+fn release(conn: &Connection, shas: &[String]) -> R<Vec<String>> {
+    let mut gone = Vec::new();
+    for sha in shas {
+        conn.execute("UPDATE file_blobs SET refcount = refcount - 1 WHERE sha256 = ?1", [sha])?;
+        let left: Option<i64> = conn.query_row("SELECT refcount FROM file_blobs WHERE sha256 = ?1", [sha], |r| r.get(0)).optional()?;
+        if left.is_some_and(|n| n <= 0) {
+            conn.execute("DELETE FROM file_blobs WHERE sha256 = ?1", [sha])?;
+            gone.push(sha.clone());
+        }
+    }
+    Ok(gone)
+}
+
+fn insert_version(conn: &Connection, file_id: i64, c: &NewContent, base: Option<i64>, conflict: bool, now: i64) -> R<i64> {
+    conn.execute(
+        "INSERT INTO file_versions (file_id, sha256, size, created_at, created_by, note, conflict, base_version_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        params![file_id, c.sha256, c.size as i64, now, c.created_by, c.note, conflict, base],
+    )?;
+    Ok(conn.last_insert_rowid())
+}
+
+fn make_current(conn: &Connection, file_id: i64, version_id: i64, c: &NewContent, now: i64) -> R<()> {
+    conn.execute(
+        "UPDATE files SET current_version_id = ?2, size = ?3, mime = ?4, modified_at = ?5, etag = ?6 WHERE id = ?1",
+        params![file_id, version_id, c.size as i64, c.mime, now, etag_for(version_id, &c.sha256)],
+    )?;
+    Ok(())
+}
+
+/// A new file `name` in `parent` with this content, or (`OnExisting`) a
+/// new version of the one there. Returns the file and whether it is new.
+pub fn add_file(
+    conn: &Connection,
+    parent: Option<i64>,
+    name: &str,
+    content: &NewContent,
+    on_existing: OnExisting,
+    quota: Option<u64>,
+    now: i64,
+) -> R<(FileRow, bool)> {
+    let name = names::clean_name(name)?;
+    tx(conn, |c| {
+        let parent = live_folder(c, parent)?;
+        let name = match (child_named(c, parent, &name)?, on_existing) {
+            (None, _) => name.clone(),
+            (Some(existing), OnExisting::Version) if !existing.is_folder() => {
+                let (f, _) = add_version(c, existing.id, content, existing.current_version_id, false, quota, now)?;
+                return Ok((f, false));
+            }
+            (Some(_), OnExisting::Rename) => free_name(c, parent, &name)?,
+            (Some(existing), _) => return Err(FilesError::Exists(existing.name)),
+        };
+        use_blob(c, &content.sha256, content.size, quota, now)?;
+        let f = insert_item(c, parent, &name, KIND_FILE, &content.source, now)?;
+        let v = insert_version(c, f.id, content, None, false, now)?;
+        make_current(c, f.id, v, content, now)?;
+        Ok((get(c, f.id)?, true))
+    })
+}
+
+/// A new version of a file. `conflict`: based on an older version than the
+/// current one, so it is kept but does not become current. Returns the file
+/// and the version's id.
+pub fn add_version(conn: &Connection, file_id: i64, content: &NewContent, base: Option<i64>, conflict: bool, quota: Option<u64>, now: i64) -> R<(FileRow, i64)> {
+    tx(conn, |c| {
+        let f = get_live(c, file_id)?;
+        if f.is_folder() {
+            return Err(FilesError::NotAFolder);
+        }
+        use_blob(c, &content.sha256, content.size, quota, now)?;
+        let v = insert_version(c, file_id, content, base, conflict, now)?;
+        if !conflict {
+            make_current(c, file_id, v, content, now)?;
+        }
+        Ok((get(c, file_id)?, v))
+    })
+}
+
+/// An older version becomes current again as a new version (with the same
+/// bytes), so nothing in the history is lost.
+pub fn restore_version(conn: &Connection, file_id: i64, version_id: i64, created_by: &str, now: i64) -> R<FileRow> {
+    tx(conn, |c| {
+        let f = get_live(c, file_id)?;
+        let old = version(c, file_id, version_id)?;
+        let content = NewContent {
+            sha256: old.sha256.clone(),
+            size: old.size as u64,
+            mime: f.mime.clone(),
+            created_by: created_by.to_string(),
+            note: Some(format!("restored from version {version_id}")),
+            source: String::new(),
+        };
+        // Same bytes: never over the quota.
+        let (f, _) = add_version(c, file_id, &content, f.current_version_id, false, None, now)?;
+        Ok(f)
+    })
+}
+
+pub fn pin_version(conn: &Connection, file_id: i64, version_id: i64, pinned: bool) -> R<VersionRow> {
+    if conn.execute("UPDATE file_versions SET pinned = ?3 WHERE file_id = ?1 AND id = ?2", params![file_id, version_id, pinned])? == 0 {
+        return Err(FilesError::NotFound);
+    }
+    version(conn, file_id, version_id)
+}
+
+/// Remove versions (never a file's current one). Returns blobs to remove.
+pub fn delete_versions(conn: &Connection, ids: &[i64]) -> R<Vec<String>> {
+    tx(conn, |c| {
+        let mut shas = Vec::new();
+        for id in ids {
+            let sha: Option<String> = c
+                .query_row(
+                    "SELECT v.sha256 FROM file_versions v JOIN files f ON f.id = v.file_id
+                     WHERE v.id = ?1 AND (f.current_version_id IS NULL OR f.current_version_id <> v.id)",
+                    [id],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            if let Some(sha) = sha {
+                c.execute("DELETE FROM file_versions WHERE id = ?1", [id])?;
+                shas.push(sha);
+            }
+        }
+        release(c, &shas)
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Rename, move, trash
+// ---------------------------------------------------------------------------
+
+/// Rename and/or move. `parent`: `Some(None)` moves to the top.
+pub fn rename_move(conn: &Connection, id: i64, name: Option<&str>, parent: Option<Option<i64>>, now: i64) -> R<FileRow> {
+    let name = name.map(names::clean_name).transpose()?;
+    tx(conn, |c| {
+        let f = get_live(c, id)?;
+        let target = match parent {
+            Some(p) => live_folder(c, p)?,
+            None => f.parent_id,
+        };
+        // Not into itself or anything below it.
+        let mut up = target;
+        while let Some(p) = up {
+            if p == id {
+                return Err(FilesError::Cycle);
+            }
+            up = get(c, p)?.parent_id;
+        }
+        let name = name.clone().unwrap_or_else(|| f.name.clone());
+        if let Some(other) = child_named(c, target, &name)?
+            && other.id != id
+        {
+            return Err(FilesError::Exists(other.name));
+        }
+        c.execute(
+            "UPDATE files SET parent_id = ?2, name = ?3, name_key = ?4, modified_at = ?5 WHERE id = ?1",
+            params![id, target, name, names::name_key(&name), now],
+        )?;
+        get(c, id)
+    })
+}
+
+const SUBTREE: &str = "WITH RECURSIVE sub(id) AS (SELECT ?1 UNION ALL SELECT f.id FROM files f JOIN sub ON f.parent_id = sub.id)";
+
+/// Put an item (and what is in it) in the trash.
+pub fn trash(conn: &Connection, id: i64, now: i64) -> R<FileRow> {
+    tx(conn, |c| {
+        get_live(c, id)?;
+        c.execute(
+            &format!("{SUBTREE} UPDATE files SET trashed_at = ?2, trashed_by = ?1 WHERE id IN sub AND trashed_at IS NULL"),
+            params![id, now],
+        )?;
+        get(c, id)
+    })
+}
+
+/// Take an item out of the trash with what was inside it when it went in.
+/// Back in its folder, or at the top when that folder is gone or in the
+/// trash; with a numbered name when the name is taken meanwhile.
+pub fn restore(conn: &Connection, id: i64, now: i64) -> R<FileRow> {
+    tx(conn, |c| {
+        let f = get(c, id)?;
+        if f.trashed_by != Some(id) {
+            return Err(FilesError::NotInTrash);
+        }
+        let parent = match f.parent_id {
+            Some(p) => get(c, p).ok().filter(|p| p.trashed_at.is_none()).map(|p| p.id),
+            None => None,
+        };
+        // Its name is free while it is in the trash (the index covers live rows).
+        let name = free_name(c, parent, &f.name)?;
+        c.execute(
+            "UPDATE files SET parent_id = ?2, name = ?3, name_key = ?4, modified_at = ?5 WHERE id = ?1",
+            params![id, parent, name, names::name_key(&name), now],
+        )?;
+        c.execute("UPDATE files SET trashed_at = NULL, trashed_by = NULL WHERE trashed_by = ?1", [id])?;
+        get(c, id)
+    })
+}
+
+/// Delete items for good with everything inside them, their versions and
+/// tags. Returns the blobs no version uses any more.
+pub fn purge(conn: &Connection, ids: &[i64]) -> R<Vec<String>> {
+    tx(conn, |c| {
+        let mut shas = Vec::new();
+        for id in ids {
+            let mut stmt = c.prepare(&format!("{SUBTREE} SELECT v.sha256 FROM file_versions v WHERE v.file_id IN sub"))?;
+            shas.extend(stmt.query_map([id], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()?);
+            c.execute(&format!("{SUBTREE} DELETE FROM files WHERE id IN sub"), [id])?;
+        }
+        release(c, &shas)
+    })
+}
+
+/// Empty the trash: everything, or the items `only` lists (which must be
+/// in the trash). Returns the blobs to remove.
+pub fn empty_trash(conn: &Connection, only: Option<&[i64]>) -> R<Vec<String>> {
+    tx(conn, |c| {
+        let roots: Vec<i64> = list_trash(c)?.into_iter().map(|f| f.id).collect();
+        let ids: Vec<i64> = match only {
+            Some(only) => {
+                if let Some(bad) = only.iter().find(|id| !roots.contains(id)) {
+                    return Err(match get(c, *bad) {
+                        Ok(_) => FilesError::NotInTrash,
+                        Err(e) => e,
+                    });
+                }
+                only.to_vec()
+            }
+            None => roots,
+        };
+        purge(c, &ids)
+    })
+}
+
+/// Items in the trash since before `before`.
+pub fn trash_older_than(conn: &Connection, before: i64) -> R<Vec<i64>> {
+    let mut stmt = conn.prepare("SELECT id FROM files WHERE trashed_by = id AND trashed_at < ?1")?;
+    let ids = stmt.query_map([before], |r| r.get(0))?.collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(ids)
+}
+
+// ---------------------------------------------------------------------------
+// Tags
+// ---------------------------------------------------------------------------
+
+/// Add or remove a (mail) tag on a file or folder.
+pub fn set_tag(conn: &Connection, id: i64, tag_id: &str, on: bool) -> R<()> {
+    get_live(conn, id)?;
+    let exists: bool = conn.query_row("SELECT EXISTS (SELECT 1 FROM tags WHERE id = ?1)", [tag_id], |r| r.get(0))?;
+    if !exists {
+        return Err(FilesError::NotFound);
+    }
+    if on {
+        conn.execute("INSERT OR IGNORE INTO file_tags (file_id, tag_id) VALUES (?1, ?2)", params![id, tag_id])?;
+    } else {
+        conn.execute("DELETE FROM file_tags WHERE file_id = ?1 AND tag_id = ?2", params![id, tag_id])?;
+    }
+    Ok(())
+}
+
+/// A tag merged into another (`tag_jobs`): its files get the other one.
+pub fn merge_tag(conn: &Connection, from: &str, into: &str) -> Result<(), String> {
+    conn.execute("INSERT OR IGNORE INTO file_tags (file_id, tag_id) SELECT file_id, ?2 FROM file_tags WHERE tag_id = ?1", params![from, into])
+        .map(|_| ())
+        .map_err(|e| format!("Failed to move file tags: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::pool::open_test_db;
+
+    pub(crate) fn content(sha: &str, size: u64) -> NewContent {
+        NewContent { sha256: sha.repeat(64 / sha.len()), size, mime: "text/plain".into(), created_by: "web".into(), note: None, source: "upload".into() }
+    }
+
+    fn refcount(conn: &Connection, sha: &str) -> Option<i64> {
+        conn.query_row("SELECT refcount FROM file_blobs WHERE sha256 = ?1", [sha.repeat(64 / sha.len())], |r| r.get(0)).optional().unwrap()
+    }
+
+    #[test]
+    fn folders_are_unique_per_parent_whatever_the_case() {
+        let conn = open_test_db();
+        let a = create_folder(&conn, None, "Projects", 1).unwrap();
+        assert!(matches!(create_folder(&conn, None, "PROJECTS", 1), Err(FilesError::Exists(n)) if n == "Projects"));
+        assert!(matches!(create_folder(&conn, None, "bad/name", 1), Err(FilesError::BadName(_))));
+        let b = create_folder(&conn, Some(a.id), "projects", 1).unwrap();
+        assert_eq!(b.parent_id, Some(a.id));
+        // ensure_folders finds them whatever the case and makes the rest.
+        let (last, made) = ensure_folders(&conn, None, &["projects".into(), "PROJECTS".into(), "Specs".into()], 2).unwrap();
+        assert_eq!(made.len(), 1);
+        assert_eq!(get(&conn, last.unwrap()).unwrap().parent_id, Some(b.id));
+        assert_eq!(path_of(&conn, last.unwrap()).unwrap().iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["Projects", "projects", "Specs"]);
+    }
+
+    #[test]
+    fn same_bytes_share_one_blob_and_versions_release_it() {
+        let conn = open_test_db();
+        let (f1, new) = add_file(&conn, None, "a.txt", &content("ab", 10), OnExisting::Rename, None, 1).unwrap();
+        assert!(new);
+        let (f2, _) = add_file(&conn, None, "A.TXT", &content("ab", 10), OnExisting::Rename, None, 1).unwrap();
+        assert_eq!(f2.name, "A (2).TXT");
+        assert_eq!(refcount(&conn, "ab"), Some(2));
+        assert_eq!(usage(&conn).unwrap().used, 10);
+        // A new version of the first, then the trash emptied of it.
+        let (_, v) = add_version(&conn, f1.id, &content("cd", 5), f1.current_version_id, false, None, 2).unwrap();
+        assert_eq!(get(&conn, f1.id).unwrap().current_version_id, Some(v));
+        assert_eq!(usage(&conn).unwrap().used, 15);
+        trash(&conn, f1.id, 3).unwrap();
+        assert_eq!(usage(&conn).unwrap().trash, 5, "ab is still used by the other file");
+        let gone = empty_trash(&conn, None).unwrap();
+        assert_eq!(gone, ["cd".repeat(32)]);
+        assert_eq!(refcount(&conn, "ab"), Some(1));
+        assert_eq!(refcount(&conn, "cd"), None);
+        let gone = purge(&conn, &[f2.id]).unwrap();
+        assert_eq!(gone, ["ab".repeat(32)]);
+        assert_eq!(usage(&conn).unwrap(), Usage::default());
+    }
+
+    #[test]
+    fn upload_conflicts() {
+        let conn = open_test_db();
+        let (f, _) = add_file(&conn, None, "a.txt", &content("ab", 1), OnExisting::Fail, None, 1).unwrap();
+        assert!(matches!(add_file(&conn, None, "a.txt", &content("cd", 1), OnExisting::Fail, None, 1), Err(FilesError::Exists(_))));
+        let (g, new) = add_file(&conn, None, "A.txt", &content("cd", 1), OnExisting::Version, None, 2).unwrap();
+        assert!(!new);
+        assert_eq!(g.id, f.id);
+        assert_eq!(versions(&conn, f.id).unwrap().len(), 2);
+        assert_ne!(g.etag, f.etag);
+        // A folder of that name is never versioned.
+        create_folder(&conn, None, "d", 1).unwrap();
+        assert!(matches!(add_file(&conn, None, "D", &content("ef", 1), OnExisting::Version, None, 1), Err(FilesError::Exists(_))));
+    }
+
+    #[test]
+    fn quota_counts_new_bytes_only() {
+        let conn = open_test_db();
+        add_file(&conn, None, "a", &content("ab", 60), OnExisting::Rename, Some(100), 1).unwrap();
+        assert!(matches!(add_file(&conn, None, "b", &content("cd", 41), OnExisting::Rename, Some(100), 1), Err(FilesError::OverQuota)));
+        // Nothing of the refused one was written.
+        assert_eq!(all(&conn).unwrap().len(), 1);
+        // The same bytes again cost nothing.
+        add_file(&conn, None, "b", &content("ab", 60), OnExisting::Rename, Some(100), 1).unwrap();
+        add_file(&conn, None, "c", &content("cd", 40), OnExisting::Rename, Some(100), 1).unwrap();
+    }
+
+    #[test]
+    fn conflicting_saves_are_kept_but_not_current() {
+        let conn = open_test_db();
+        let (f, _) = add_file(&conn, None, "a", &content("ab", 1), OnExisting::Rename, None, 1).unwrap();
+        let (f2, v) = add_version(&conn, f.id, &content("cd", 1), f.current_version_id, true, None, 2).unwrap();
+        assert_eq!(f2.current_version_id, f.current_version_id);
+        assert_eq!(f2.etag, f.etag);
+        let all = versions(&conn, f.id).unwrap();
+        assert!(all.iter().any(|x| x.id == v && x.conflict && x.base_version_id == f.current_version_id));
+        // Restoring it makes a new current version with its bytes.
+        let f3 = restore_version(&conn, f.id, v, "web", 3).unwrap();
+        assert_ne!(f3.current_version_id, Some(v));
+        assert_eq!(version(&conn, f.id, f3.current_version_id.unwrap()).unwrap().sha256, "cd".repeat(32));
+        assert_eq!(refcount(&conn, "cd"), Some(2));
+    }
+
+    #[test]
+    fn moves_never_make_a_loop() {
+        let conn = open_test_db();
+        let a = create_folder(&conn, None, "a", 1).unwrap();
+        let b = create_folder(&conn, Some(a.id), "b", 1).unwrap();
+        assert!(matches!(rename_move(&conn, a.id, None, Some(Some(b.id)), 2), Err(FilesError::Cycle)));
+        assert!(matches!(rename_move(&conn, a.id, None, Some(Some(a.id)), 2), Err(FilesError::Cycle)));
+        let moved = rename_move(&conn, b.id, Some("B2"), Some(None), 2).unwrap();
+        assert_eq!((moved.parent_id, moved.name.as_str()), (None, "B2"));
+        // Case change of its own name is fine; another's name is not.
+        rename_move(&conn, a.id, Some("A"), None, 3).unwrap();
+        assert!(matches!(rename_move(&conn, a.id, Some("b2"), None, 3), Err(FilesError::Exists(_))));
+        let (f, _) = add_file(&conn, None, "f", &content("ab", 1), OnExisting::Rename, None, 1).unwrap();
+        assert!(matches!(rename_move(&conn, a.id, None, Some(Some(f.id)), 3), Err(FilesError::NotAFolder)));
+    }
+
+    #[test]
+    fn trash_and_restore_keep_the_set_together() {
+        let conn = open_test_db();
+        let dir = create_folder(&conn, None, "dir", 1).unwrap();
+        let (inner, _) = add_file(&conn, Some(dir.id), "x", &content("ab", 1), OnExisting::Rename, None, 1).unwrap();
+        let (early, _) = add_file(&conn, Some(dir.id), "early", &content("cd", 1), OnExisting::Rename, None, 1).unwrap();
+        trash(&conn, early.id, 2).unwrap();
+        trash(&conn, dir.id, 3).unwrap();
+        assert_eq!(list_trash(&conn).unwrap().iter().map(|f| f.id).collect::<Vec<_>>(), [dir.id, early.id]);
+        assert!(matches!(restore(&conn, inner.id, 4), Err(FilesError::NotInTrash)));
+        assert!(matches!(create_folder(&conn, Some(dir.id), "y", 4), Err(FilesError::Trashed)));
+        // The name is free while it is in the trash.
+        let other = create_folder(&conn, None, "DIR", 4).unwrap();
+        let back = restore(&conn, dir.id, 5).unwrap();
+        assert_eq!(back.name, "dir (2)");
+        assert!(get(&conn, inner.id).unwrap().trashed_at.is_none());
+        assert!(get(&conn, early.id).unwrap().trashed_at.is_some(), "trashed on its own before");
+        // A file whose folder is in the trash comes back at the top.
+        trash(&conn, back.id, 6).unwrap();
+        trash(&conn, other.id, 6).unwrap();
+        let early_back = restore(&conn, early.id, 7).unwrap();
+        assert_eq!(early_back.parent_id, None);
+        assert_eq!(trash_older_than(&conn, 7).unwrap().len(), 2);
+        assert!(matches!(empty_trash(&conn, Some(&[inner.id])), Err(FilesError::NotInTrash)));
+        empty_trash(&conn, Some(&[back.id])).unwrap();
+        assert!(matches!(get(&conn, inner.id), Err(FilesError::NotFound)));
+    }
+
+    #[test]
+    fn tags_are_the_mail_tags() {
+        let conn = open_test_db();
+        crate::db::tags::create_tag(&conn, "t1", "Receipts", "#ff0000").unwrap();
+        crate::db::tags::create_tag(&conn, "t2", "Project X", "#00ff00").unwrap();
+        let (f, _) = add_file(&conn, None, "a", &content("ab", 1), OnExisting::Rename, None, 1).unwrap();
+        set_tag(&conn, f.id, "t1", true).unwrap();
+        set_tag(&conn, f.id, "t1", true).unwrap();
+        assert!(matches!(set_tag(&conn, f.id, "nope", true), Err(FilesError::NotFound)));
+        assert_eq!(tags_of(&conn, &[f.id]).unwrap()[&f.id].len(), 1);
+        merge_tag(&conn, "t1", "t2").unwrap();
+        crate::db::tags::delete_tag(&conn, "t1").unwrap();
+        assert_eq!(tags_of(&conn, &[f.id]).unwrap()[&f.id][0].name, "Project X");
+        set_tag(&conn, f.id, "t2", false).unwrap();
+        assert!(tags_of(&conn, &[f.id]).unwrap().is_empty());
+    }
+}

@@ -506,6 +506,23 @@ pub struct AppConfig {
     #[serde(default)]
     pub office_preview_cache_only: bool,
 
+    /// `FILES_ENABLED`: Files, each user's own files and folders with
+    /// versions and a trash (`crate::files`, `/api/files`). Off by default;
+    /// the administrator turns it on.
+    #[serde(default)]
+    pub files_enabled: bool,
+
+    /// `FILES_QUOTA_MB`: what each user's files may take (MB), versions and
+    /// the trash included (the same bytes count once). An administrator can
+    /// set another quota per user (Administration → Users). 0: no limit.
+    #[serde(default = "default_files_quota_mb")]
+    pub files_quota_mb: u64,
+
+    /// `FILES_MAX_UPLOAD_MB`: the largest single file (MB) an upload or a
+    /// save may bring.
+    #[serde(default = "default_files_max_upload_mb")]
+    pub files_max_upload_mb: u64,
+
     /// When search also asks the IMAP server (Dovecot FTS) for body matches:
     /// `auto` (default) until Rave's own index covers the mailbox (bodies and,
     /// with TIKA_URL, attachments), `always`, or `off`.
@@ -813,6 +830,14 @@ fn default_office_preview_timeout_secs() -> u64 {
 
 fn default_office_preview_cache_mb() -> u64 {
     500
+}
+
+fn default_files_quota_mb() -> u64 {
+    5 * 1024
+}
+
+fn default_files_max_upload_mb() -> u64 {
+    2 * 1024
 }
 
 fn default_office_preview_concurrency() -> usize {

@@ -143,7 +143,7 @@ fn requote(token: &str) -> String {
 /// Tokenize a query string, respecting quoted values attached to operators.
 /// For example: `from:"John Doe" hello world` yields
 /// `["from:John Doe", "hello", "world"]`.
-fn tokenize_query(input: &str) -> Vec<String> {
+pub(crate) fn tokenize_query(input: &str) -> Vec<String> {
     let mut tokens = Vec::new();
     let mut chars = input.chars().peekable();
     let mut current = String::new();
@@ -179,7 +179,7 @@ fn tokenize_query(input: &str) -> Vec<String> {
 }
 
 /// Split a token into (operator, value) if it matches `operator:value` pattern.
-fn split_operator(token: &str) -> Option<(String, String)> {
+pub(crate) fn split_operator(token: &str) -> Option<(String, String)> {
     if let Some(colon_pos) = token.find(':') {
         let op = &token[..colon_pos];
         let val = &token[colon_pos + 1..];
@@ -259,7 +259,7 @@ fn parse_date_range(date_str: &str) -> Option<(i64, i64)> {
 /// Parse a date expression into a start epoch for `after:` / `before:` operators.
 /// Supports: YYYY, YYYY-MM, YYYY-MM-DD, MM/DD/YYYY, MM/YYYY, today, yesterday,
 /// last-week, last-month.
-fn parse_date_start(date_str: &str) -> Option<i64> {
+pub(crate) fn parse_date_start(date_str: &str) -> Option<i64> {
     let s = date_str.trim().to_lowercase();
 
     // Relative keywords
