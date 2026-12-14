@@ -74,8 +74,19 @@ use crate::mfa::passkey::PasskeyService;
 use crate::routes::AppServices;
 use crate::smtp::client::RealSmtpClient;
 
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // `rav-email-server ocr-worker ...`: one file on stdin, its text on
+    // stdout (ocr/worker.rs). Started by the server itself with resource
+    // limits; it runs before (and without) the async runtime, on one thread.
+    let args: Vec<String> = std::env::args().collect();
+    if args.get(1).map(String::as_str) == Some("ocr-worker") {
+        std::process::exit(ocr::worker::run(&args[2..]));
+    }
+    server_main()
+}
+
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+async fn server_main() -> Result<(), Box<dyn std::error::Error>> {
     // `rav-email-server user-dir <login>` prints the user's data directory
     // (DATA_DIR/<hash of the login>) and exits; used by deploy/stack/rave-stack
     // to export or remove one user's data.
