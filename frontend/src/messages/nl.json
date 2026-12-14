@@ -1900,7 +1900,11 @@
       "removeTasksRemove": "Uit Rave verwijderen (ze blijven bij Google)",
       "removeContacts": "De contacten",
       "removeContactsKeep": "De contacten in Rave houden",
-      "removeContactsRemove": "Uit Rave verwijderen (ze blijven bij Google)"
+      "removeContactsRemove": "Uit Rave verwijderen (ze blijven bij Google)",
+      "googleDrive": {
+        "title": "Google Drive",
+        "description": "De Drive van dit account importeren in Bestanden, alleen lezen: bij Google verandert niets."
+      }
     },
     "admin": {
       "title": "Gebruikers",
@@ -3325,7 +3329,9 @@
       "filesIfMatchRequired": "Bij het opslaan is niet aangegeven op welke versie het gebaseerd was.",
       "filesConflict": "Het bestand is intussen ergens anders gewijzigd; jouw opslag is bewaard als conflictversie.",
       "filesUploadFailed": "Het uploaden is afgebroken. Probeer het opnieuw.",
-      "filesTooManyUploads": "Te veel uploads tegelijk. Wacht tot er één klaar is en probeer het opnieuw."
+      "filesTooManyUploads": "Te veel uploads tegelijk. Wacht tot er één klaar is en probeer het opnieuw.",
+      "filesImportBusy": "Er loopt al een andere import. Eén tegelijk.",
+      "filesImportNoGoogle": "Inloggen met Google is niet ingesteld op deze server."
     }
   },
   "compose": {
@@ -5311,6 +5317,72 @@
     "shownOf": "{shown} van {total}",
     "loadMore": "Meer laden",
     "tooLargeToAttach": "te groot om bij te voegen (maximaal {max})",
-    "tooManyToUpload": "Te veel bestanden en mappen om in één keer te uploaden (maximaal {max}). Upload de map in delen."
+    "tooManyToUpload": "Te veel bestanden en mappen om in één keer te uploaden (maximaal {max}). Upload de map in delen.",
+    "import": {
+      "open": "Importeren",
+      "title": "Importeren in Bestanden",
+      "description": "Haal je bestanden uit Google Drive. Ze komen in één nieuwe map, zodat niets zich mengt met wat er al staat.",
+      "driveTitle": "Google Drive",
+      "driveHint": "De mappen blijven behouden. Google Documenten, Spreadsheets, Presentaties en Tekeningen worden Word-, Excel-, PowerPoint- en PNG-bestanden. Opmerkingen, suggesties, versiegeschiedenis en delen worden niet geïmporteerd. Bij Google verandert niets.",
+      "driveNotSetUp": "Inloggen met Google is niet ingesteld op deze server. Gebruik in plaats daarvan een Takeout-archief.",
+      "driveNoGoogle": "Koppel je Google-account bij Instellingen → Accounts (met de agenda) om de Drive te importeren, of gebruik een Takeout-archief.",
+      "includeShared": "Ook Gedeeld met mij importeren (in een eigen map)",
+      "start": "{email} importeren",
+      "runAgain": "Opnieuw importeren",
+      "runAgainHint": "Haalt alleen op wat sindsdien bij Google nieuw of gewijzigd is; bestanden die je hier hebt gewijzigd, worden nooit overschreven.",
+      "approve": "Toegang goedkeuren bij Google",
+      "needsScope": "Google heeft Rave nog geen toegang tot je Drive gegeven.",
+      "takeoutTitle": "Google Takeout-archief",
+      "takeoutHint": "Geen Google-login nodig: exporteer Drive op takeout.google.com als .zip-bestanden van hoogstens {max} per stuk en upload elk deel hier.",
+      "archiveTooLarge": "Het archief is groter dan deze server aanneemt ({max}). Kies een kleinere bestandsgrootte in Takeout.",
+      "chooseArchive": "Kies een .zip-archief",
+      "uploading": "{name} uploaden: {percent}%",
+      "cancelUpload": "Upload annuleren",
+      "imports": "Imports",
+      "folderName": "Google Drive (geïmporteerd {date})",
+      "sharedFolderName": "Gedeeld met mij",
+      "kindDrive": "Google Drive: {email}",
+      "kindTakeout": "Takeout: {name}",
+      "listing": "Bestanden doorlopen…",
+      "progress": "{done} van {total} bestanden · {size}",
+      "stopped": "Gestopt bij {done} van {total} bestanden",
+      "done": "Klaar: {done} bestanden geïmporteerd ({size})",
+      "failedState": "Door een fout gestopt bij {done} van {total} bestanden",
+      "waitRateLimited": "Google beperkt de aanvragen nu; gaat verder om {time}",
+      "waitBackoff": "Een verbinding is mislukt; opnieuw om {time}",
+      "stop": "Stoppen",
+      "resume": "Hervatten",
+      "remove": "Verwijderen",
+      "openFolder": "{name} openen",
+      "skippedCount": "{count, plural, one {# bestand niet geïmporteerd} other {# bestanden niet geïmporteerd}}",
+      "failedCount": "{count, plural, one {# bestand mislukt} other {# bestanden mislukt}}",
+      "sharedLeftOut": "{count, plural, one {# item} other {# items}} in Gedeeld met mij weggelaten (niet gekozen).",
+      "showSkipped": "Wat niet is geïmporteerd",
+      "reasonCount": "{reason}: {count}",
+      "errApiDisabled": "De Google Drive API is niet ingeschakeld in het Google Cloud-project van deze server. De beheerder van de server kan <link>de Drive API inschakelen</link>; kies daarna Hervatten.",
+      "errSignIn": "Google accepteert de login van Rave voor dit account niet meer. Koppel het opnieuw bij Instellingen → Accounts en kies daarna Hervatten.",
+      "errQuota": "Je bestanden hebben hun quotum bereikt. Maak ruimte vrij en kies daarna Hervatten.",
+      "errBadArchive": "Rave kan dit archief niet lezen: {reason}",
+      "errNoArchive": "Het geüploade archief is er niet meer. Upload het opnieuw.",
+      "errOther": "Gestopt: {reason}",
+      "reason": {
+        "tooLarge": "groter dan deze server voor één bestand aanneemt",
+        "exportTooLarge": "te groot voor Google om te exporteren (meer dan 10 MB)",
+        "shortcut": "snelkoppeling",
+        "form": "Google Formulier",
+        "site": "Google Site",
+        "map": "Google Mijn kaarten",
+        "unsupported": "een Google-type dat niet kan worden geëxporteerd",
+        "localChanges": "gewijzigd bij Google, maar ook hier (de jouwe blijft)",
+        "removedHere": "hier verwijderd",
+        "alreadyImported": "eerder geïmporteerd",
+        "cannotDownload": "Google staat downloaden niet toe",
+        "gone": "niet meer in Drive",
+        "unsafePath": "een pad buiten het archief (geweigerd)",
+        "encrypted": "versleuteld",
+        "link": "een link",
+        "failed": "mislukt"
+      }
+    }
   }
 }

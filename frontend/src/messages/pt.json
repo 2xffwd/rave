@@ -1900,7 +1900,11 @@
       "removeTasksRemove": "Removê-las do Rave (elas continuam no Google)",
       "removeContacts": "Os contatos",
       "removeContactsKeep": "Manter os contatos no Rave",
-      "removeContactsRemove": "Removê-los do Rave (eles ficam no Google)"
+      "removeContactsRemove": "Removê-los do Rave (eles ficam no Google)",
+      "googleDrive": {
+        "title": "Google Drive",
+        "description": "Importar o Drive desta conta para Arquivos, só leitura: nada muda no Google."
+      }
     },
     "admin": {
       "title": "Usuários",
@@ -3325,7 +3329,9 @@
       "filesIfMatchRequired": "O salvamento não informou em qual versão se baseava.",
       "filesConflict": "O arquivo foi alterado em outro lugar nesse meio-tempo; o que você salvou foi mantido como versão em conflito.",
       "filesUploadFailed": "O envio foi interrompido. Tente de novo.",
-      "filesTooManyUploads": "Demasiados envios ao mesmo tempo. Aguarde que um termine e tente de novo."
+      "filesTooManyUploads": "Demasiados envios ao mesmo tempo. Aguarde que um termine e tente de novo.",
+      "filesImportBusy": "Outra importação está em andamento. Uma de cada vez.",
+      "filesImportNoGoogle": "O login com o Google não está configurado neste servidor."
     }
   },
   "compose": {
@@ -5311,6 +5317,72 @@
     "shownOf": "{shown} de {total}",
     "loadMore": "Carregar mais",
     "tooLargeToAttach": "demasiado grande para anexar (no máximo {max})",
-    "tooManyToUpload": "Demasiados ficheiros e pastas para enviar de uma vez (no máximo {max}). Envie a pasta por partes."
+    "tooManyToUpload": "Demasiados ficheiros e pastas para enviar de uma vez (no máximo {max}). Envie a pasta por partes.",
+    "import": {
+      "open": "Importar",
+      "title": "Importar para Arquivos",
+      "description": "Traga seus arquivos do Google Drive. Eles vão para uma pasta nova, para que nada se misture com o que já está aqui.",
+      "driveTitle": "Google Drive",
+      "driveHint": "As pastas são mantidas. Documentos, Planilhas, Apresentações e Desenhos Google viram arquivos Word, Excel, PowerPoint e PNG. Comentários, sugestões, histórico de versões e compartilhamentos não são importados. Nada muda no Google.",
+      "driveNotSetUp": "O login com o Google não está configurado neste servidor. Use um arquivo do Takeout em vez disso.",
+      "driveNoGoogle": "Conecte sua conta Google em Configurações → Contas (com a agenda dela) para importar o Drive, ou use um arquivo do Takeout.",
+      "includeShared": "Importar também Compartilhados comigo (em uma pasta própria)",
+      "start": "Importar {email}",
+      "runAgain": "Importar novamente",
+      "runAgainHint": "Traz só o que é novo ou mudou no Google desde então; arquivos que você alterou aqui nunca são sobrescritos.",
+      "approve": "Aprovar acesso no Google",
+      "needsScope": "O Google ainda não deu ao Rave acesso ao seu Drive.",
+      "takeoutTitle": "Arquivo do Google Takeout",
+      "takeoutHint": "Não é preciso login no Google: exporte o Drive em takeout.google.com como arquivos .zip de no máximo {max} cada e envie cada parte aqui.",
+      "archiveTooLarge": "O arquivo é maior do que este servidor aceita ({max}). Escolha um tamanho menor no Takeout.",
+      "chooseArchive": "Escolher um arquivo .zip",
+      "uploading": "Enviando {name}: {percent}%",
+      "cancelUpload": "Cancelar envio",
+      "imports": "Importações",
+      "folderName": "Google Drive (importado em {date})",
+      "sharedFolderName": "Compartilhados comigo",
+      "kindDrive": "Google Drive: {email}",
+      "kindTakeout": "Takeout: {name}",
+      "listing": "Percorrendo os arquivos…",
+      "progress": "{done} de {total} arquivos · {size}",
+      "stopped": "Parado em {done} de {total} arquivos",
+      "done": "Concluído: {done} arquivos importados ({size})",
+      "failedState": "Parado por um erro em {done} de {total} arquivos",
+      "waitRateLimited": "O Google está limitando as solicitações; continua às {time}",
+      "waitBackoff": "Uma conexão falhou; nova tentativa às {time}",
+      "stop": "Parar",
+      "resume": "Retomar",
+      "remove": "Remover",
+      "openFolder": "Abrir {name}",
+      "skippedCount": "{count, plural, one {# arquivo não importado} other {# arquivos não importados}}",
+      "failedCount": "{count, plural, one {# arquivo falhou} other {# arquivos falharam}}",
+      "sharedLeftOut": "{count, plural, one {# item} other {# itens}} de Compartilhados comigo deixados de fora (não escolhidos).",
+      "showSkipped": "O que não foi importado",
+      "reasonCount": "{reason}: {count}",
+      "errApiDisabled": "A API do Google Drive não está ativada no projeto do Google Cloud deste servidor. O administrador do servidor pode <link>ativar a API do Drive</link>; depois escolha Retomar.",
+      "errSignIn": "O Google não aceita mais o login do Rave para esta conta. Conecte-a novamente em Configurações → Contas e escolha Retomar.",
+      "errQuota": "Seus arquivos atingiram a cota. Libere espaço e escolha Retomar.",
+      "errBadArchive": "O Rave não consegue ler este arquivo: {reason}",
+      "errNoArchive": "O arquivo enviado não está mais lá. Envie-o novamente.",
+      "errOther": "Parado: {reason}",
+      "reason": {
+        "tooLarge": "maior do que este servidor aceita para um arquivo",
+        "exportTooLarge": "grande demais para o Google exportar (mais de 10 MB)",
+        "shortcut": "atalho",
+        "form": "Formulário Google",
+        "site": "Google Sites",
+        "map": "Google Meus Mapas",
+        "unsupported": "um tipo do Google que não pode ser exportado",
+        "localChanges": "alterado no Google, mas também aqui (o seu é mantido)",
+        "removedHere": "excluído aqui",
+        "alreadyImported": "importado antes",
+        "cannotDownload": "o Google não permite baixá-lo",
+        "gone": "não está mais no Drive",
+        "unsafePath": "um caminho fora do arquivo (recusado)",
+        "encrypted": "criptografado",
+        "link": "um link",
+        "failed": "falhou"
+      }
+    }
   }
 }

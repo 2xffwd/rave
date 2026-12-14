@@ -1900,7 +1900,11 @@
       "removeTasksRemove": "Aus Rave entfernen (sie bleiben bei Google)",
       "removeContacts": "Seine Kontakte",
       "removeContactsKeep": "Kontakte in Rave behalten",
-      "removeContactsRemove": "Aus Rave entfernen (sie bleiben bei Google)"
+      "removeContactsRemove": "Aus Rave entfernen (sie bleiben bei Google)",
+      "googleDrive": {
+        "title": "Google Drive",
+        "description": "Das Drive dieses Kontos in Dateien importieren, nur lesend: Bei Google ändert sich nichts."
+      }
     },
     "admin": {
       "title": "Benutzer",
@@ -3325,7 +3329,9 @@
       "filesIfMatchRequired": "Beim Speichern wurde nicht angegeben, auf welcher Version es beruht.",
       "filesConflict": "Die Datei wurde zwischenzeitlich anderswo geändert; deine Speicherung wurde als Konfliktversion behalten.",
       "filesUploadFailed": "Das Hochladen wurde abgebrochen. Versuch es noch einmal.",
-      "filesTooManyUploads": "Zu viele Uploads gleichzeitig. Warte, bis einer fertig ist, und versuch es noch einmal."
+      "filesTooManyUploads": "Zu viele Uploads gleichzeitig. Warte, bis einer fertig ist, und versuch es noch einmal.",
+      "filesImportBusy": "Ein anderer Import läuft. Einer nach dem anderen.",
+      "filesImportNoGoogle": "Die Google-Anmeldung ist auf diesem Server nicht eingerichtet."
     }
   },
   "compose": {
@@ -5311,6 +5317,72 @@
     "shownOf": "{shown} von {total}",
     "loadMore": "Mehr laden",
     "tooLargeToAttach": "zu groß zum Anhängen (höchstens {max})",
-    "tooManyToUpload": "Zu viele Dateien und Ordner auf einmal (höchstens {max}). Lade den Ordner in Teilen hoch."
+    "tooManyToUpload": "Zu viele Dateien und Ordner auf einmal (höchstens {max}). Lade den Ordner in Teilen hoch.",
+    "import": {
+      "open": "Importieren",
+      "title": "In Dateien importieren",
+      "description": "Hol deine Dateien aus Google Drive. Sie landen in einem neuen Ordner, damit sich nichts mit dem vermischt, was schon hier ist.",
+      "driveTitle": "Google Drive",
+      "driveHint": "Die Ordner bleiben erhalten. Google Docs, Tabellen, Präsentationen und Zeichnungen werden zu Word-, Excel-, PowerPoint- und PNG-Dateien. Kommentare, Vorschläge, Versionsverlauf und Freigaben werden nicht importiert. Bei Google ändert sich nichts.",
+      "driveNotSetUp": "Die Google-Anmeldung ist auf diesem Server nicht eingerichtet. Verwende stattdessen ein Takeout-Archiv.",
+      "driveNoGoogle": "Verbinde dein Google-Konto unter Einstellungen → Konten (mit seinem Kalender), um sein Drive zu importieren, oder verwende ein Takeout-Archiv.",
+      "includeShared": "Auch „Für mich freigegeben“ importieren (in einen eigenen Ordner)",
+      "start": "{email} importieren",
+      "runAgain": "Erneut importieren",
+      "runAgainHint": "Holt nur, was seitdem bei Google neu ist oder sich geändert hat; Dateien, die du hier geändert hast, werden nie überschrieben.",
+      "approve": "Zugriff bei Google erlauben",
+      "needsScope": "Google hat Rave noch keinen Zugriff auf dein Drive gegeben.",
+      "takeoutTitle": "Google-Takeout-Archiv",
+      "takeoutHint": "Keine Google-Anmeldung nötig: Exportiere Drive auf takeout.google.com als .zip-Dateien mit höchstens {max} und lade jeden Teil hier hoch.",
+      "archiveTooLarge": "Das Archiv ist größer, als dieser Server annimmt ({max}). Wähle in Takeout eine kleinere Dateigröße.",
+      "chooseArchive": ".zip-Archiv auswählen",
+      "uploading": "{name} wird hochgeladen: {percent} %",
+      "cancelUpload": "Hochladen abbrechen",
+      "imports": "Importe",
+      "folderName": "Google Drive (importiert {date})",
+      "sharedFolderName": "Für mich freigegeben",
+      "kindDrive": "Google Drive: {email}",
+      "kindTakeout": "Takeout: {name}",
+      "listing": "Dateien werden durchgesehen …",
+      "progress": "{done} von {total} Dateien · {size}",
+      "stopped": "Angehalten bei {done} von {total} Dateien",
+      "done": "Fertig: {done} Dateien importiert ({size})",
+      "failedState": "Durch einen Fehler angehalten bei {done} von {total} Dateien",
+      "waitRateLimited": "Google begrenzt die Anfragen gerade; weiter um {time}",
+      "waitBackoff": "Eine Verbindung ist fehlgeschlagen; neuer Versuch um {time}",
+      "stop": "Anhalten",
+      "resume": "Fortsetzen",
+      "remove": "Entfernen",
+      "openFolder": "{name} öffnen",
+      "skippedCount": "{count, plural, one {# Datei nicht importiert} other {# Dateien nicht importiert}}",
+      "failedCount": "{count, plural, one {# Datei fehlgeschlagen} other {# Dateien fehlgeschlagen}}",
+      "sharedLeftOut": "{count, plural, one {# Element} other {# Elemente}} aus „Für mich freigegeben“ ausgelassen (nicht gewählt).",
+      "showSkipped": "Was nicht importiert wurde",
+      "reasonCount": "{reason}: {count}",
+      "errApiDisabled": "Die Google Drive API ist im Google-Cloud-Projekt dieses Servers nicht aktiviert. Der Administrator des Servers kann <link>die Drive API aktivieren</link>; danach Fortsetzen.",
+      "errSignIn": "Google akzeptiert Raves Anmeldung für dieses Konto nicht mehr. Verbinde es unter Einstellungen → Konten neu und wähle dann Fortsetzen.",
+      "errQuota": "Deine Dateien haben ihr Kontingent erreicht. Schaffe Platz und wähle dann Fortsetzen.",
+      "errBadArchive": "Rave kann dieses Archiv nicht lesen: {reason}",
+      "errNoArchive": "Das hochgeladene Archiv ist nicht mehr da. Lade es erneut hoch.",
+      "errOther": "Angehalten: {reason}",
+      "reason": {
+        "tooLarge": "größer, als dieser Server für eine Datei annimmt",
+        "exportTooLarge": "zu groß für den Export durch Google (über 10 MB)",
+        "shortcut": "Verknüpfung",
+        "form": "Google Formular",
+        "site": "Google Site",
+        "map": "Google My Maps",
+        "unsupported": "ein Google-Typ, der sich nicht exportieren lässt",
+        "localChanges": "bei Google geändert, aber auch hier (deine Fassung bleibt)",
+        "removedHere": "hier gelöscht",
+        "alreadyImported": "bereits importiert",
+        "cannotDownload": "Google erlaubt das Herunterladen nicht",
+        "gone": "nicht mehr in Drive",
+        "unsafePath": "ein Pfad außerhalb des Archivs (abgelehnt)",
+        "encrypted": "verschlüsselt",
+        "link": "ein Link",
+        "failed": "fehlgeschlagen"
+      }
+    }
   }
 }

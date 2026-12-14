@@ -1900,7 +1900,11 @@
       "removeTasksRemove": "Fjern dem fra Rave (de blir værende hos Google)",
       "removeContacts": "Kontaktene",
       "removeContactsKeep": "Behold kontaktene i Rave",
-      "removeContactsRemove": "Fjern dem fra Rave (de blir hos Google)"
+      "removeContactsRemove": "Fjern dem fra Rave (de blir hos Google)",
+      "googleDrive": {
+        "title": "Google Disk",
+        "description": "Importer kontoens Disk til Filer, kun lesing: ingenting endres hos Google."
+      }
     },
     "admin": {
       "title": "Brukere",
@@ -3325,7 +3329,9 @@
       "filesIfMatchRequired": "Lagringen oppga ikke hvilken versjon den bygde på.",
       "filesConflict": "Filen ble endret et annet sted i mellomtiden; det du lagret, ble beholdt som en konfliktversjon.",
       "filesUploadFailed": "Opplastingen ble avbrutt. Prøv igjen.",
-      "filesTooManyUploads": "For mange opplastinger samtidig. Vent til én er ferdig, og prøv igjen."
+      "filesTooManyUploads": "For mange opplastinger samtidig. Vent til én er ferdig, og prøv igjen.",
+      "filesImportBusy": "En annen import pågår. Én om gangen.",
+      "filesImportNoGoogle": "Pålogging med Google er ikke satt opp på denne serveren."
     }
   },
   "compose": {
@@ -5311,6 +5317,72 @@
     "shownOf": "{shown} av {total}",
     "loadMore": "Vis flere",
     "tooLargeToAttach": "for stor til å legges ved (maks. {max})",
-    "tooManyToUpload": "For mange filer og mapper til å laste opp samtidig (maks. {max}). Last opp mappen i deler."
+    "tooManyToUpload": "For mange filer og mapper til å laste opp samtidig (maks. {max}). Last opp mappen i deler.",
+    "import": {
+      "open": "Importer",
+      "title": "Importer til Filer",
+      "description": "Hent filene dine fra Google Disk. De havner i én ny mappe, så ingenting blandes med det som allerede er her.",
+      "driveTitle": "Google Disk",
+      "driveHint": "Mappene beholdes. Google Dokumenter, Regneark, Presentasjoner og Tegninger blir Word-, Excel-, PowerPoint- og PNG-filer. Kommentarer, forslag, versjonslogg og deling importeres ikke. Ingenting endres hos Google.",
+      "driveNotSetUp": "Pålogging med Google er ikke satt opp på denne serveren. Bruk et Takeout-arkiv i stedet.",
+      "driveNoGoogle": "Koble til Google-kontoen din under Innstillinger → Kontoer (med kalenderen) for å importere Disk, eller bruk et Takeout-arkiv.",
+      "includeShared": "Importer også Delt med meg (i en egen mappe)",
+      "start": "Importer {email}",
+      "runAgain": "Importer på nytt",
+      "runAgainHint": "Henter bare det som er nytt eller endret hos Google siden; filer du har endret her, blir aldri overskrevet.",
+      "approve": "Godkjenn tilgang hos Google",
+      "needsScope": "Google har ennå ikke gitt Rave tilgang til Disk.",
+      "takeoutTitle": "Google Takeout-arkiv",
+      "takeoutHint": "Ingen Google-pålogging trengs: eksporter Disk på takeout.google.com som .zip-filer på høyst {max} hver, og last opp hver del her.",
+      "archiveTooLarge": "Arkivet er større enn serveren tar imot ({max}). Velg en mindre filstørrelse i Takeout.",
+      "chooseArchive": "Velg et .zip-arkiv",
+      "uploading": "Laster opp {name}: {percent} %",
+      "cancelUpload": "Avbryt opplastingen",
+      "imports": "Importer",
+      "folderName": "Google Disk (importert {date})",
+      "sharedFolderName": "Delt med meg",
+      "kindDrive": "Google Disk: {email}",
+      "kindTakeout": "Takeout: {name}",
+      "listing": "Går gjennom filene …",
+      "progress": "{done} av {total} filer · {size}",
+      "stopped": "Stoppet ved {done} av {total} filer",
+      "done": "Ferdig: {done} filer importert ({size})",
+      "failedState": "Stoppet av en feil ved {done} av {total} filer",
+      "waitRateLimited": "Google begrenser forespørslene nå; fortsetter {time}",
+      "waitBackoff": "En tilkobling mislyktes; prøver igjen {time}",
+      "stop": "Stopp",
+      "resume": "Fortsett",
+      "remove": "Fjern",
+      "openFolder": "Åpne {name}",
+      "skippedCount": "{count, plural, one {# fil ble ikke importert} other {# filer ble ikke importert}}",
+      "failedCount": "{count, plural, one {# fil mislyktes} other {# filer mislyktes}}",
+      "sharedLeftOut": "{count, plural, one {# element} other {# elementer}} i Delt med meg utelatt (ikke valgt).",
+      "showSkipped": "Det som ikke ble importert",
+      "reasonCount": "{reason}: {count}",
+      "errApiDisabled": "Google Drive API er ikke aktivert i serverens Google Cloud-prosjekt. Serverens administrator kan <link>aktivere Drive API</link>; velg deretter Fortsett.",
+      "errSignIn": "Google godtar ikke lenger Raves pålogging for denne kontoen. Koble den til på nytt under Innstillinger → Kontoer, og velg deretter Fortsett.",
+      "errQuota": "Filene dine har nådd kvoten. Frigjør plass, og velg deretter Fortsett.",
+      "errBadArchive": "Rave kan ikke lese arkivet: {reason}",
+      "errNoArchive": "Det opplastede arkivet finnes ikke lenger. Last det opp på nytt.",
+      "errOther": "Stoppet: {reason}",
+      "reason": {
+        "tooLarge": "større enn serveren tar imot for én fil",
+        "exportTooLarge": "for stor til at Google kan eksportere den (over 10 MB)",
+        "shortcut": "snarvei",
+        "form": "Google Skjemaer",
+        "site": "Google Sites",
+        "map": "Google Mine kart",
+        "unsupported": "en Google-type som ikke kan eksporteres",
+        "localChanges": "endret hos Google, men også her (din beholdes)",
+        "removedHere": "slettet her",
+        "alreadyImported": "importert tidligere",
+        "cannotDownload": "Google tillater ikke nedlasting",
+        "gone": "finnes ikke lenger i Disk",
+        "unsafePath": "en bane utenfor arkivet (avvist)",
+        "encrypted": "kryptert",
+        "link": "en lenke",
+        "failed": "mislyktes"
+      }
+    }
   }
 }

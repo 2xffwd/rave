@@ -30,6 +30,8 @@ export interface GoogleAccount {
   contacts?: GoogleContactsView;
   /** Google has granted Rave the contacts scope for this account. */
   contacts_scope?: boolean;
+  /** Google has granted Rave read access to this account's Drive (importing it into Files). */
+  drive_scope?: boolean;
 }
 
 /** An account's Google Contacts (backend contacts/google.rs `GoogleContactsView`). */
@@ -74,13 +76,16 @@ function useRefresh() {
 /** Go to Google to connect an account for its calendars (`hint`: the address to sign in as). */
 export function useConnectGoogle() {
   return useMutation({
-    mutationFn: (arg?: string | { hint?: string; tasks?: boolean; contacts?: boolean }) => {
-      const { hint, tasks, contacts } = typeof arg === "string" || arg === undefined ? { hint: arg, tasks: false, contacts: false } : arg;
+    mutationFn: (arg?: string | { hint?: string; tasks?: boolean; contacts?: boolean; drive?: boolean }) => {
+      const { hint, tasks, contacts, drive } =
+        typeof arg === "string" || arg === undefined ? { hint: arg, tasks: false, contacts: false, drive: false } : arg;
       const q = new URLSearchParams();
       if (hint) q.set("hint", hint);
       // Asks Google for the Tasks or contacts scope too (an added grant; calendars keep theirs).
       if (tasks) q.set("tasks", "1");
       if (contacts) q.set("contacts", "1");
+      // Drive, read only: importing it into Files.
+      if (drive) q.set("drive", "1");
       // In the Android app: back through the app (see backend routes/oauth_bounce.rs).
       if (isNativeApp()) q.set("app", "1");
       const query = q.toString();

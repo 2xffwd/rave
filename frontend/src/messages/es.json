@@ -1900,7 +1900,11 @@
       "removeTasksRemove": "Quitarlas de Rave (siguen en Google)",
       "removeContacts": "Sus contactos",
       "removeContactsKeep": "Conservar los contactos en Rave",
-      "removeContactsRemove": "Quitarlos de Rave (se quedan en Google)"
+      "removeContactsRemove": "Quitarlos de Rave (se quedan en Google)",
+      "googleDrive": {
+        "title": "Google Drive",
+        "description": "Importar el Drive de esta cuenta a Archivos, solo lectura: en Google no cambia nada."
+      }
     },
     "admin": {
       "title": "Usuarios",
@@ -3325,7 +3329,9 @@
       "filesIfMatchRequired": "Al guardar no se indicó en qué versión se basaba.",
       "filesConflict": "El archivo cambió en otro lugar mientras tanto; lo que guardaste se conservó como versión en conflicto.",
       "filesUploadFailed": "La subida se interrumpió. Inténtalo de nuevo.",
-      "filesTooManyUploads": "Demasiadas subidas a la vez. Espera a que termine una e inténtalo de nuevo."
+      "filesTooManyUploads": "Demasiadas subidas a la vez. Espera a que termine una e inténtalo de nuevo.",
+      "filesImportBusy": "Hay otra importación en curso. Una cada vez.",
+      "filesImportNoGoogle": "El inicio de sesión con Google no está configurado en este servidor."
     }
   },
   "compose": {
@@ -5311,6 +5317,72 @@
     "shownOf": "{shown} de {total}",
     "loadMore": "Cargar más",
     "tooLargeToAttach": "demasiado grande para adjuntar (máximo {max})",
-    "tooManyToUpload": "Demasiados archivos y carpetas para subir a la vez (máximo {max}). Sube la carpeta por partes."
+    "tooManyToUpload": "Demasiados archivos y carpetas para subir a la vez (máximo {max}). Sube la carpeta por partes.",
+    "import": {
+      "open": "Importar",
+      "title": "Importar a Archivos",
+      "description": "Trae tus archivos de Google Drive. Van a una carpeta nueva, para que nada se mezcle con lo que ya está aquí.",
+      "driveTitle": "Google Drive",
+      "driveHint": "Se conservan las carpetas. Los Documentos, Hojas de cálculo, Presentaciones y Dibujos de Google pasan a ser archivos de Word, Excel, PowerPoint y PNG. No se importan comentarios, sugerencias, historial de versiones ni permisos de uso compartido. En Google no cambia nada.",
+      "driveNotSetUp": "El inicio de sesión con Google no está configurado en este servidor. Usa un archivo de Takeout en su lugar.",
+      "driveNoGoogle": "Conecta tu cuenta de Google en Ajustes → Cuentas (con su calendario) para importar su Drive, o usa un archivo de Takeout.",
+      "includeShared": "Importar también Compartido conmigo (en una carpeta propia)",
+      "start": "Importar {email}",
+      "runAgain": "Importar de nuevo",
+      "runAgainHint": "Solo trae lo que es nuevo o ha cambiado en Google desde entonces; los archivos que cambiaste aquí nunca se sobrescriben.",
+      "approve": "Aprobar el acceso en Google",
+      "needsScope": "Google aún no ha dado a Rave acceso a tu Drive.",
+      "takeoutTitle": "Archivo de Google Takeout",
+      "takeoutHint": "No hace falta iniciar sesión con Google: exporta Drive en takeout.google.com como archivos .zip de {max} como máximo y sube aquí cada parte.",
+      "archiveTooLarge": "El archivo es más grande de lo que acepta este servidor ({max}). Elige un tamaño de archivo menor en Takeout.",
+      "chooseArchive": "Elegir un archivo .zip",
+      "uploading": "Subiendo {name}: {percent} %",
+      "cancelUpload": "Cancelar la subida",
+      "imports": "Importaciones",
+      "folderName": "Google Drive (importado {date})",
+      "sharedFolderName": "Compartido conmigo",
+      "kindDrive": "Google Drive: {email}",
+      "kindTakeout": "Takeout: {name}",
+      "listing": "Revisando los archivos…",
+      "progress": "{done} de {total} archivos · {size}",
+      "stopped": "Detenido en {done} de {total} archivos",
+      "done": "Listo: {done} archivos importados ({size})",
+      "failedState": "Detenido por un error en {done} de {total} archivos",
+      "waitRateLimited": "Google limita las solicitudes por ahora; se reanuda a las {time}",
+      "waitBackoff": "Falló una conexión; se reintenta a las {time}",
+      "stop": "Detener",
+      "resume": "Reanudar",
+      "remove": "Quitar",
+      "openFolder": "Abrir {name}",
+      "skippedCount": "{count, plural, one {# archivo no importado} other {# archivos no importados}}",
+      "failedCount": "{count, plural, one {# archivo falló} other {# archivos fallaron}}",
+      "sharedLeftOut": "{count, plural, one {# elemento} other {# elementos}} de Compartido conmigo omitidos (no elegidos).",
+      "showSkipped": "Lo que no se importó",
+      "reasonCount": "{reason}: {count}",
+      "errApiDisabled": "La API de Google Drive no está habilitada en el proyecto de Google Cloud de este servidor. El administrador del servidor puede <link>habilitar la API de Drive</link>; después, Reanudar.",
+      "errSignIn": "Google ya no acepta el inicio de sesión de Rave para esta cuenta. Vuelve a conectarla en Ajustes → Cuentas y luego elige Reanudar.",
+      "errQuota": "Tus archivos han llegado a su cuota. Libera espacio y luego elige Reanudar.",
+      "errBadArchive": "Rave no puede leer este archivo: {reason}",
+      "errNoArchive": "El archivo subido ya no está. Vuelve a subirlo.",
+      "errOther": "Detenido: {reason}",
+      "reason": {
+        "tooLarge": "más grande de lo que este servidor acepta para un archivo",
+        "exportTooLarge": "demasiado grande para que Google lo exporte (más de 10 MB)",
+        "shortcut": "acceso directo",
+        "form": "Formulario de Google",
+        "site": "Google Sites",
+        "map": "Google My Maps",
+        "unsupported": "un tipo de Google que no se puede exportar",
+        "localChanges": "cambiado en Google, pero también aquí (se conserva el tuyo)",
+        "removedHere": "eliminado aquí",
+        "alreadyImported": "importado antes",
+        "cannotDownload": "Google no permite descargarlo",
+        "gone": "ya no está en Drive",
+        "unsafePath": "una ruta fuera del archivo (rechazada)",
+        "encrypted": "cifrado",
+        "link": "un enlace",
+        "failed": "falló"
+      }
+    }
   }
 }

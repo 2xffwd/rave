@@ -1900,7 +1900,11 @@
       "removeTasksRemove": "Les retirer de Rave (elles restent chez Google)",
       "removeContacts": "Ses contacts",
       "removeContactsKeep": "Garder les contacts dans Rave",
-      "removeContactsRemove": "Les retirer de Rave (ils restent chez Google)"
+      "removeContactsRemove": "Les retirer de Rave (ils restent chez Google)",
+      "googleDrive": {
+        "title": "Google Drive",
+        "description": "Importer le Drive de ce compte dans Fichiers, en lecture seule : rien ne change chez Google."
+      }
     },
     "admin": {
       "title": "Utilisateurs",
@@ -3325,7 +3329,9 @@
       "filesIfMatchRequired": "L’enregistrement n’a pas indiqué sur quelle version il se basait.",
       "filesConflict": "Le fichier a été modifié ailleurs entre-temps ; votre enregistrement a été conservé comme version en conflit.",
       "filesUploadFailed": "L’importation s’est interrompue. Réessayez.",
-      "filesTooManyUploads": "Trop d’importations en même temps. Attendez qu’une se termine et réessayez."
+      "filesTooManyUploads": "Trop d’importations en même temps. Attendez qu’une se termine et réessayez.",
+      "filesImportBusy": "Une autre importation est en cours. Une à la fois.",
+      "filesImportNoGoogle": "La connexion Google n’est pas configurée sur ce serveur."
     }
   },
   "compose": {
@@ -5311,6 +5317,72 @@
     "shownOf": "{shown} sur {total}",
     "loadMore": "Afficher plus",
     "tooLargeToAttach": "trop volumineux pour être joint (au plus {max})",
-    "tooManyToUpload": "Trop de fichiers et de dossiers à importer en une fois (au plus {max}). Importez le dossier en plusieurs parties."
+    "tooManyToUpload": "Trop de fichiers et de dossiers à importer en une fois (au plus {max}). Importez le dossier en plusieurs parties.",
+    "import": {
+      "open": "Importer",
+      "title": "Importer dans Fichiers",
+      "description": "Récupérez vos fichiers de Google Drive. Ils arrivent dans un nouveau dossier, pour que rien ne se mélange à ce qui est déjà ici.",
+      "driveTitle": "Google Drive",
+      "driveHint": "Les dossiers sont conservés. Les Google Docs, Sheets, Slides et Drawings deviennent des fichiers Word, Excel, PowerPoint et PNG. Les commentaires, suggestions, l’historique des versions et les partages ne sont pas importés. Rien ne change chez Google.",
+      "driveNotSetUp": "La connexion Google n’est pas configurée sur ce serveur. Utilisez plutôt une archive Takeout.",
+      "driveNoGoogle": "Connectez votre compte Google dans Paramètres → Comptes (avec son agenda) pour importer son Drive, ou utilisez une archive Takeout.",
+      "includeShared": "Importer aussi Partagés avec moi (dans un dossier à part)",
+      "start": "Importer {email}",
+      "runAgain": "Importer à nouveau",
+      "runAgainHint": "Récupère seulement ce qui est nouveau ou modifié chez Google depuis ; les fichiers que vous avez modifiés ici ne sont jamais écrasés.",
+      "approve": "Autoriser l’accès chez Google",
+      "needsScope": "Google n’a pas encore donné à Rave l’accès à votre Drive.",
+      "takeoutTitle": "Archive Google Takeout",
+      "takeoutHint": "Pas de connexion Google nécessaire : exportez Drive sur takeout.google.com en fichiers .zip de {max} au plus, puis envoyez chaque partie ici.",
+      "archiveTooLarge": "L’archive dépasse ce que ce serveur accepte ({max}). Choisissez une taille de fichier plus petite dans Takeout.",
+      "chooseArchive": "Choisir une archive .zip",
+      "uploading": "Envoi de {name} : {percent} %",
+      "cancelUpload": "Annuler l’envoi",
+      "imports": "Importations",
+      "folderName": "Google Drive (importé le {date})",
+      "sharedFolderName": "Partagés avec moi",
+      "kindDrive": "Google Drive : {email}",
+      "kindTakeout": "Takeout : {name}",
+      "listing": "Parcours des fichiers…",
+      "progress": "{done} fichiers sur {total} · {size}",
+      "stopped": "Arrêté à {done} fichiers sur {total}",
+      "done": "Terminé : {done} fichiers importés ({size})",
+      "failedState": "Arrêté par une erreur à {done} fichiers sur {total}",
+      "waitRateLimited": "Google limite les requêtes pour le moment ; reprise à {time}",
+      "waitBackoff": "Une connexion a échoué ; nouvel essai à {time}",
+      "stop": "Arrêter",
+      "resume": "Reprendre",
+      "remove": "Retirer",
+      "openFolder": "Ouvrir {name}",
+      "skippedCount": "{count, plural, one {# fichier non importé} other {# fichiers non importés}}",
+      "failedCount": "{count, plural, one {# fichier en échec} other {# fichiers en échec}}",
+      "sharedLeftOut": "{count, plural, one {# élément} other {# éléments}} de Partagés avec moi laissés de côté (non choisis).",
+      "showSkipped": "Ce qui n’a pas été importé",
+      "reasonCount": "{reason} : {count}",
+      "errApiDisabled": "L’API Google Drive n’est pas activée dans le projet Google Cloud de ce serveur. L’administrateur du serveur peut <link>activer l’API Drive</link> ; puis choisissez Reprendre.",
+      "errSignIn": "Google n’accepte plus la connexion de Rave pour ce compte. Reconnectez-le dans Paramètres → Comptes, puis choisissez Reprendre.",
+      "errQuota": "Vos fichiers ont atteint leur quota. Libérez de l’espace, puis choisissez Reprendre.",
+      "errBadArchive": "Rave ne peut pas lire cette archive : {reason}",
+      "errNoArchive": "L’archive envoyée n’est plus là. Envoyez-la à nouveau.",
+      "errOther": "Arrêté : {reason}",
+      "reason": {
+        "tooLarge": "plus gros que ce que ce serveur accepte pour un fichier",
+        "exportTooLarge": "trop gros pour être exporté par Google (plus de 10 Mo)",
+        "shortcut": "raccourci",
+        "form": "Google Forms",
+        "site": "Google Sites",
+        "map": "Google My Maps",
+        "unsupported": "un type Google qui ne peut pas être exporté",
+        "localChanges": "modifié chez Google, mais aussi ici (le vôtre est conservé)",
+        "removedHere": "supprimé ici",
+        "alreadyImported": "déjà importé",
+        "cannotDownload": "Google n’autorise pas son téléchargement",
+        "gone": "n’est plus dans Drive",
+        "unsafePath": "un chemin hors de l’archive (refusé)",
+        "encrypted": "chiffré",
+        "link": "un lien",
+        "failed": "en échec"
+      }
+    }
   }
 }

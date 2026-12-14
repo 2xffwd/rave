@@ -1900,7 +1900,11 @@
       "removeTasksRemove": "Poista ne Ravesta (ne säilyvät Googlella)",
       "removeContacts": "Sen yhteystiedot",
       "removeContactsKeep": "Säilytä yhteystiedot Ravessa",
-      "removeContactsRemove": "Poista ne Ravesta (ne jäävät Googleen)"
+      "removeContactsRemove": "Poista ne Ravesta (ne jäävät Googleen)",
+      "googleDrive": {
+        "title": "Google Drive",
+        "description": "Tuo tämän tilin Drive Tiedostoihin, vain luku: Googlessa ei muutu mitään."
+      }
     },
     "admin": {
       "title": "Käyttäjät",
@@ -3325,7 +3329,9 @@
       "filesIfMatchRequired": "Tallennuksessa ei kerrottu, mihin versioon se perustui.",
       "filesConflict": "Tiedostoa muutettiin sillä välin muualla; tallennuksesi säilytettiin ristiriitaversiona.",
       "filesUploadFailed": "Lähetys katkesi. Yritä uudelleen.",
-      "filesTooManyUploads": "Liian monta lähetystä yhtä aikaa. Odota, että yksi valmistuu, ja yritä uudelleen."
+      "filesTooManyUploads": "Liian monta lähetystä yhtä aikaa. Odota, että yksi valmistuu, ja yritä uudelleen.",
+      "filesImportBusy": "Toinen tuonti on käynnissä. Yksi kerrallaan.",
+      "filesImportNoGoogle": "Google-kirjautumista ei ole määritetty tälle palvelimelle."
     }
   },
   "compose": {
@@ -5311,6 +5317,72 @@
     "shownOf": "{shown}/{total}",
     "loadMore": "Näytä lisää",
     "tooLargeToAttach": "liian suuri liitettäväksi (enintään {max})",
-    "tooManyToUpload": "Liian monta tiedostoa ja kansiota lähetettäväksi kerralla (enintään {max}). Lähetä kansio osissa."
+    "tooManyToUpload": "Liian monta tiedostoa ja kansiota lähetettäväksi kerralla (enintään {max}). Lähetä kansio osissa.",
+    "import": {
+      "open": "Tuo",
+      "title": "Tuo Tiedostoihin",
+      "description": "Tuo tiedostosi Google Drivesta. Ne tulevat yhteen uuteen kansioon, joten mikään ei sekoitu täällä jo oleviin.",
+      "driveTitle": "Google Drive",
+      "driveHint": "Kansiot säilyvät. Google Docs-, Sheets-, Slides- ja Drawings-tiedostoista tulee Word-, Excel-, PowerPoint- ja PNG-tiedostoja. Kommentteja, ehdotuksia, versiohistoriaa ja jakoja ei tuoda. Googlessa ei muutu mitään.",
+      "driveNotSetUp": "Google-kirjautumista ei ole määritetty tälle palvelimelle. Käytä sen sijaan Takeout-arkistoa.",
+      "driveNoGoogle": "Yhdistä Google-tilisi kohdassa Asetukset → Tilit (kalenterin kanssa) tuodaksesi sen Driven, tai käytä Takeout-arkistoa.",
+      "includeShared": "Tuo myös Jaettu kanssani (omaan kansioonsa)",
+      "start": "Tuo {email}",
+      "runAgain": "Tuo uudelleen",
+      "runAgainHint": "Tuo vain sen, mikä on sen jälkeen uutta tai muuttunutta Googlessa; täällä muuttamiasi tiedostoja ei koskaan korvata.",
+      "approve": "Hyväksy pääsy Googlessa",
+      "needsScope": "Google ei ole vielä antanut Ravelle pääsyä Driveesi.",
+      "takeoutTitle": "Google Takeout -arkisto",
+      "takeoutHint": "Google-kirjautumista ei tarvita: vie Drive osoitteessa takeout.google.com enintään {max} kokoisina .zip-tiedostoina ja lataa jokainen osa tänne.",
+      "archiveTooLarge": "Arkisto on suurempi kuin palvelin ottaa vastaan ({max}). Valitse Takeoutissa pienempi tiedostokoko.",
+      "chooseArchive": "Valitse .zip-arkisto",
+      "uploading": "Ladataan {name}: {percent} %",
+      "cancelUpload": "Peruuta lataus",
+      "imports": "Tuonnit",
+      "folderName": "Google Drive (tuotu {date})",
+      "sharedFolderName": "Jaettu kanssani",
+      "kindDrive": "Google Drive: {email}",
+      "kindTakeout": "Takeout: {name}",
+      "listing": "Käydään tiedostoja läpi…",
+      "progress": "{done}/{total} tiedostoa · {size}",
+      "stopped": "Pysäytetty kohdassa {done}/{total} tiedostoa",
+      "done": "Valmis: {done} tiedostoa tuotu ({size})",
+      "failedState": "Virhe pysäytti tuonnin kohdassa {done}/{total} tiedostoa",
+      "waitRateLimited": "Google rajoittaa pyyntöjä nyt; jatketaan klo {time}",
+      "waitBackoff": "Yhteys epäonnistui; yritetään uudelleen klo {time}",
+      "stop": "Pysäytä",
+      "resume": "Jatka",
+      "remove": "Poista",
+      "openFolder": "Avaa {name}",
+      "skippedCount": "{count, plural, one {# tiedostoa ei tuotu} other {# tiedostoa ei tuotu}}",
+      "failedCount": "{count, plural, one {# tiedosto epäonnistui} other {# tiedostoa epäonnistui}}",
+      "sharedLeftOut": "{count, plural, one {# kohde} other {# kohdetta}} kohdasta Jaettu kanssani jätettiin pois (ei valittu).",
+      "showSkipped": "Mitä ei tuotu",
+      "reasonCount": "{reason}: {count}",
+      "errApiDisabled": "Google Drive APIa ei ole otettu käyttöön palvelimen Google Cloud -projektissa. Palvelimen ylläpitäjä voi <link>ottaa Drive APIn käyttöön</link>; valitse sitten Jatka.",
+      "errSignIn": "Google ei enää hyväksy Raven kirjautumista tälle tilille. Yhdistä se uudelleen kohdassa Asetukset → Tilit ja valitse sitten Jatka.",
+      "errQuota": "Tiedostosi ovat saavuttaneet kiintiönsä. Vapauta tilaa ja valitse sitten Jatka.",
+      "errBadArchive": "Rave ei voi lukea tätä arkistoa: {reason}",
+      "errNoArchive": "Ladattua arkistoa ei enää ole. Lataa se uudelleen.",
+      "errOther": "Pysäytetty: {reason}",
+      "reason": {
+        "tooLarge": "suurempi kuin palvelin ottaa yhdelle tiedostolle",
+        "exportTooLarge": "liian suuri Googlen vietäväksi (yli 10 Mt)",
+        "shortcut": "pikakuvake",
+        "form": "Google Forms -lomake",
+        "site": "Google Sites -sivusto",
+        "map": "Google Omat kartat",
+        "unsupported": "Google-tyyppi, jota ei voi viedä",
+        "localChanges": "muuttunut Googlessa mutta myös täällä (sinun versiosi säilyy)",
+        "removedHere": "poistettu täältä",
+        "alreadyImported": "tuotu aiemmin",
+        "cannotDownload": "Google ei salli sen lataamista",
+        "gone": "ei enää Drivessa",
+        "unsafePath": "arkiston ulkopuolinen polku (hylätty)",
+        "encrypted": "salattu",
+        "link": "linkki",
+        "failed": "epäonnistui"
+      }
+    }
   }
 }
