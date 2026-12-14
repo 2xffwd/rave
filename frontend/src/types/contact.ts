@@ -205,3 +205,21 @@ export type ChatSuggestionsView = {
   dismissed: { user_id: string; name: string; contact_id: string; contact: ChatContactRef | null; created_at: number }[];
   links: ChatLinkLog[];
 };
+
+/** What `POST /api/contacts/import` did. */
+export type ImportResult = { created: number; updated: number; skipped: number };
+
+/** What a column of a CSV file holds, as the import's mapping step chooses it. */
+export type CsvField = "ignore" | "name" | "first_name" | "last_name" | "email" | "phone" | "company" | "notes" | "groups" | "birthday";
+
+/** How to read a CSV file Rave does not know: a field per column, and whether the first row is a header. */
+export type CsvMapping = { columns: CsvField[]; header: boolean };
+
+/** The import's answer for a CSV file of a layout Rave does not know: nothing imported yet. */
+export type CsvMappingNeeded = {
+  needs_mapping: true;
+  columns: string[];
+  preview: string[][];
+  rows: number;
+  suggested: CsvMapping;
+};

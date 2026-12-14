@@ -3078,7 +3078,7 @@
       "subjectTooLong": "The subject is too long",
       "templateTooLarge": "The template is too large",
       "invalidSetting": "The setting could not be saved ({detail})",
-      "contactsImportInvalid": "The file is not a readable vCard file",
+      "contactsImportInvalid": "The file is not a readable vCard or CSV file",
       "invalidCode": "The code is incorrect. Check your authenticator app and try again.",
       "passkeyStale": "Your passkey is linked to an old password. Sign in with your password and add the passkey again.",
       "passkeyAlreadyAdded": "This passkey has already been added",
@@ -3383,8 +3383,36 @@
     "newGroup": "New group",
     "renameGroup": "Rename group",
     "deleteGroup": "Delete group",
-    "importVcf": "Import contacts (.vcf)",
-    "exportVcf": "Export contacts (.vcf)",
+    "importFile": "Import contacts (.vcf, .csv)",
+    "exportMenu": "Export contacts",
+    "importFailed": "Import failed: {error}",
+    "export": {
+      "all": "All contacts",
+      "group": "Group {name}",
+      "vcf": "vCard (.vcf)",
+      "csv": "CSV, Google layout (.csv)"
+    },
+    "csvMapping": {
+      "title": "Which column is what?",
+      "intro": "Rave does not know the layout of {file}. Choose what each column holds; columns left at Ignore are not imported.",
+      "rows": "{count, plural, one {# contact in the file} other {# contacts in the file}}",
+      "header": "The first row holds the column names",
+      "column": "Column {n}",
+      "needs": "Choose a column with a name, an email address or a phone number.",
+      "import": "Import",
+      "fields": {
+        "ignore": "Ignore",
+        "name": "Name",
+        "firstName": "First name",
+        "lastName": "Last name",
+        "email": "Email",
+        "phone": "Phone",
+        "company": "Company",
+        "notes": "Notes",
+        "groups": "Groups",
+        "birthday": "Birthday"
+      }
+    },
     "imported": "Imported: {created} created, {updated} updated, {skipped} skipped",
     "shareImport": {
       "title": "{count, plural, one {# shared contact} other {# shared contacts}}",

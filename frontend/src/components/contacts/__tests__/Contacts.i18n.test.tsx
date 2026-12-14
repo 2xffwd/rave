@@ -81,7 +81,7 @@ describe("Contacts in Swedish", () => {
     renderWithIntl(<ContactsPanel />, { locale: "sv", wrapper });
     expect(screen.getByRole("heading", { name: "Kontakter" })).toBeTruthy();
     expect(screen.getByPlaceholderText("Sök kontakter…")).toBeTruthy();
-    expect(screen.getByLabelText("Importera kontakter (.vcf)")).toBeTruthy();
+    expect(screen.getByLabelText("Importera kontakter (.vcf, .csv)")).toBeTruthy();
     expect(screen.getByLabelText("Ny grupp")).toBeTruthy();
     // One chip row: All once, the address book, the group; the search help.
     const filter = screen.getByRole("group", { name: "Filter" });

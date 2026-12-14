@@ -3078,7 +3078,7 @@
       "subjectTooLong": "Emnet er for langt",
       "templateTooLarge": "Skabelonen er for stor",
       "invalidSetting": "Indstillingen kunne ikke gemmes ({detail})",
-      "contactsImportInvalid": "Filen er ikke en læsbar vCard-fil",
+      "contactsImportInvalid": "Filen er ikke en læsbar vCard- eller CSV-fil",
       "invalidCode": "Koden er forkert. Tjek din godkendelsesapp, og prøv igen.",
       "passkeyStale": "Din adgangsnøgle er knyttet til en gammel adgangskode. Log ind med din adgangskode, og tilføj adgangsnøglen igen.",
       "passkeyAlreadyAdded": "Denne adgangsnøgle er allerede tilføjet",
@@ -3383,8 +3383,36 @@
     "newGroup": "Ny gruppe",
     "renameGroup": "Omdøb gruppe",
     "deleteGroup": "Slet gruppe",
-    "importVcf": "Importér kontakter (.vcf)",
-    "exportVcf": "Eksportér kontakter (.vcf)",
+    "importFile": "Importér kontakter (.vcf, .csv)",
+    "exportMenu": "Eksportér kontakter",
+    "importFailed": "Importen mislykkedes: {error}",
+    "export": {
+      "all": "Alle kontakter",
+      "group": "Gruppen {name}",
+      "vcf": "vCard (.vcf)",
+      "csv": "CSV, Googles format (.csv)"
+    },
+    "csvMapping": {
+      "title": "Hvilken kolonne er hvad?",
+      "intro": "Rave kender ikke formatet i {file}. Vælg, hvad hver kolonne indeholder; kolonner sat til Ignorér importeres ikke.",
+      "rows": "{count, plural, one {# kontakt i filen} other {# kontakter i filen}}",
+      "header": "Første række indeholder kolonnernes navne",
+      "column": "Kolonne {n}",
+      "needs": "Vælg en kolonne med navn, e-mailadresse eller telefonnummer.",
+      "import": "Importér",
+      "fields": {
+        "ignore": "Ignorér",
+        "name": "Navn",
+        "firstName": "Fornavn",
+        "lastName": "Efternavn",
+        "email": "E-mail",
+        "phone": "Telefon",
+        "company": "Firma",
+        "notes": "Noter",
+        "groups": "Grupper",
+        "birthday": "Fødselsdag"
+      }
+    },
     "imported": "Importeret: {created} oprettet, {updated} opdateret, {skipped} sprunget over",
     "shareImport": {
       "title": "{count, plural, one {# delt kontakt} other {# delte kontakter}}",

@@ -386,3 +386,186 @@ async fn contacts_of_two_books_are_linked_listed_once_unlinked_and_undone_throug
     assert!(v.get("person").is_none(), "{v}");
     assert_eq!((stored(google), stored(shared)), before);
 }
+
+/// `POST /api/contacts/import` with a file (and a column mapping).
+async fn upload(app: axum::Router, auth: (&str, &str, &str), filename: &str, data: &[u8], mapping: Option<serde_json::Value>) -> (StatusCode, serde_json::Value) {
+    let boundary = "XyZboundary";
+    let mut body = format!("--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{filename}\"\r\nContent-Type: application/octet-stream\r\n\r\n").into_bytes();
+    body.extend_from_slice(data);
+    if let Some(m) = mapping {
+        body.extend(format!("\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"mapping\"\r\n\r\n{m}").into_bytes());
+    }
+    body.extend(format!("\r\n--{boundary}--\r\n").into_bytes());
+    let mut req = Request::builder()
+        .method("POST")
+        .uri("/api/contacts/import")
+        .header("x-requested-with", "XMLHttpRequest")
+        .header("content-type", format!("multipart/form-data; boundary={boundary}"));
+    for (name, value) in auth_headers(auth.0, auth.1, auth.2) {
+        req = req.header(name, value);
+    }
+    let response = app.oneshot(req.body(Body::from(body)).unwrap()).await.unwrap();
+    let status = response.status();
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    (status, serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null))
+}
+
+async fn download(app: axum::Router, auth: (&str, &str, &str), uri: &str) -> (StatusCode, String, Vec<u8>) {
+    let mut req = Request::builder().method("GET").uri(uri).header("x-requested-with", "XMLHttpRequest");
+    for (name, value) in auth_headers(auth.0, auth.1, auth.2) {
+        req = req.header(name, value);
+    }
+    let response = app.oneshot(req.body(Body::empty()).unwrap()).await.unwrap();
+    let status = response.status();
+    let ct = response.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or_default().to_string();
+    (status, ct, response.into_body().collect().await.unwrap().to_bytes().to_vec())
+}
+
+fn group_names(conn: &rusqlite::Connection, contact_id: &str) -> Vec<String> {
+    crate::db::contact_groups::list_contact_groups(conn, contact_id).unwrap().into_iter().map(|g| g.name).collect()
+}
+
+#[tokio::test]
+async fn a_google_csv_is_imported_matched_and_put_in_groups() {
+    let data_dir = TempDir::new().unwrap();
+    let (app, _folder_id, browser_id, account_id, token, user_hash) = setup_bulk_test_messages(&data_dir, "INBOX");
+    let auth = (browser_id.as_str(), account_id.as_str(), token.as_str());
+    let conn = test_open_db(data_dir.path().to_str().unwrap(), &user_hash);
+    // Alice is here already, with a name and nothing else; a Friends group too.
+    let alice = crate::db::contacts::Contact { id: "alice".into(), email: "alice@example.com".into(), name: "Alice Here".into(), source: "manual".into(), ..Default::default() };
+    crate::db::contacts::upsert_contact(&conn, &alice).unwrap();
+    crate::db::contact_groups::create_group(&conn, "g-friends", "Friends").unwrap();
+
+    let csv = "First Name,Last Name,Notes,Labels,E-mail 1 - Label,E-mail 1 - Value,Phone 1 - Label,Phone 1 - Value\r\n\
+Alice,Example,\"Plays tennis, badminton\",* myContacts ::: friends ::: Tennis,* Home,alice@example.com,Mobile,555-0100\r\n\
+Bob,Sample,,* myContacts ::: * starred,,bob@example.com,,\r\n\
+,,,,,,,\r\n";
+    let (status, v) = upload(app.clone(), auth, "contacts.csv", csv.as_bytes(), None).await;
+    assert_eq!(status, StatusCode::OK, "{v}");
+    assert_eq!(v, json!({ "created": 1, "updated": 1, "skipped": 0 }));
+    let a = crate::db::contacts::get_contact(&conn, "alice").unwrap().unwrap();
+    assert_eq!(a.name, "Alice Here", "a name already there is kept");
+    assert_eq!(a.notes, "Plays tennis, badminton");
+    assert_eq!(a.phones[0].value, "555-0100");
+    assert_eq!(group_names(&conn, "alice"), vec!["Friends", "Tennis"], "the group of that name, any case, and a new one");
+    let b = crate::db::contacts::get_contact_by_email(&conn, "bob@example.com").unwrap().unwrap();
+    assert_eq!(b.name, "Bob Sample");
+    assert!(b.is_favorite, "Google's * starred");
+    assert_eq!(b.source, "imported");
+
+    // The same file again changes nothing.
+    let (status, v) = upload(app.clone(), auth, "contacts.csv", csv.as_bytes(), None).await;
+    assert_eq!(status, StatusCode::OK, "{v}");
+    assert_eq!(v, json!({ "created": 0, "updated": 0, "skipped": 2 }));
+    assert_eq!(crate::db::contact_groups::list_groups(&conn).unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn an_outlook_csv_in_windows_1252_with_semicolons() {
+    let data_dir = TempDir::new().unwrap();
+    let (app, _folder_id, browser_id, account_id, token, user_hash) = setup_bulk_test_messages(&data_dir, "INBOX");
+    let auth = (browser_id.as_str(), account_id.as_str(), token.as_str());
+    let conn = test_open_db(data_dir.path().to_str().unwrap(), &user_hash);
+    let csv = "First Name;Last Name;Company;E-mail Address;Mobile Phone;Categories\r\nÅsa;Öberg;Exempel AB;asa@example.com;555-0111;Kunder;Golf\r\n";
+    // "Kunder;Golf" unquoted is two cells: the last is past the header and left out.
+    let (latin, _, _) = encoding_rs::WINDOWS_1252.encode(csv);
+    let (status, v) = upload(app.clone(), auth, "outlook.csv", &latin, None).await;
+    assert_eq!(status, StatusCode::OK, "{v}");
+    assert_eq!(v["created"], 1);
+    let c = crate::db::contacts::get_contact_by_email(&conn, "asa@example.com").unwrap().unwrap();
+    assert_eq!(c.name, "Åsa Öberg");
+    assert_eq!(c.company, "Exempel AB");
+    assert_eq!(c.phones[0].kind.types, vec!["cell"]);
+    assert_eq!(group_names(&conn, &c.id), vec!["Kunder"]);
+}
+
+#[tokio::test]
+async fn an_unknown_layout_asks_for_a_mapping_then_imports_with_it() {
+    let data_dir = TempDir::new().unwrap();
+    let (app, _folder_id, browser_id, account_id, token, user_hash) = setup_bulk_test_messages(&data_dir, "INBOX");
+    let auth = (browser_id.as_str(), account_id.as_str(), token.as_str());
+    let conn = test_open_db(data_dir.path().to_str().unwrap(), &user_hash);
+    let csv = "Name,Adress,Tfn,Company\nCarol Example,carol@example.com,555-0112,Example Inc\nDan Example,dan@example.com,,\n";
+    let (status, v) = upload(app.clone(), auth, "export.csv", csv.as_bytes(), None).await;
+    assert_eq!(status, StatusCode::OK, "{v}");
+    assert_eq!(v["needs_mapping"], true);
+    assert_eq!(v["columns"], json!(["Name", "Adress", "Tfn", "Company"]));
+    assert_eq!(v["rows"], 2);
+    assert_eq!(v["preview"][0][0], "Carol Example");
+    assert_eq!(v["preview"][1], json!(["Dan Example", "dan@example.com", "", ""]));
+    assert_eq!(v["suggested"], json!({ "columns": ["name", "ignore", "ignore", "company"], "header": true }));
+    assert_eq!(crate::db::contacts::count_contacts(&conn, None).unwrap(), 0, "nothing imported yet");
+
+    let mapping = json!({ "columns": ["name", "email", "phone", "company"], "header": true });
+    let (status, v) = upload(app.clone(), auth, "export.csv", csv.as_bytes(), Some(mapping)).await;
+    assert_eq!(status, StatusCode::OK, "{v}");
+    assert_eq!(v, json!({ "created": 2, "updated": 0, "skipped": 0 }));
+    let c = crate::db::contacts::get_contact_by_email(&conn, "carol@example.com").unwrap().unwrap();
+    assert_eq!((c.name.as_str(), c.company.as_str(), c.phones[0].value.as_str()), ("Carol Example", "Example Inc", "555-0112"));
+
+    // A mapping that is not one is refused.
+    let (status, v) = upload(app.clone(), auth, "export.csv", csv.as_bytes(), Some(json!({ "columns": ["shoe size"] }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{v}");
+    assert_eq!(v["error"]["code"], "CONTACTS_IMPORT_INVALID");
+}
+
+#[tokio::test]
+async fn csv_export_reads_back_and_a_group_exports_alone() {
+    let data_dir = TempDir::new().unwrap();
+    let (app, _folder_id, browser_id, account_id, token, user_hash) = setup_bulk_test_messages(&data_dir, "INBOX");
+    let auth = (browser_id.as_str(), account_id.as_str(), token.as_str());
+    let conn = test_open_db(data_dir.path().to_str().unwrap(), &user_hash);
+    let contact = |id: &str, email: &str, name: &str| crate::db::contacts::Contact { id: id.into(), email: email.into(), name: name.into(), source: "manual".into(), ..Default::default() };
+    let mut alice = contact("alice", "alice@example.com", "Alice Example");
+    alice.notes = "Line one, with a comma\nLine \"two\"".into();
+    alice.emails = vec![crate::db::contacts::Entry::from("alice@example.org")];
+    alice.phones = vec![crate::db::contacts::Entry::from("555-0100"), crate::db::contacts::Entry::from("555-0101")];
+    crate::db::contacts::upsert_contact(&conn, &alice).unwrap();
+    crate::db::contacts::upsert_contact(&conn, &contact("bob", "bob@example.com", "Bob Sample")).unwrap();
+    crate::db::contact_groups::create_group(&conn, "g1", "Friends").unwrap();
+    crate::db::contact_groups::add_member(&conn, "g1", "alice").unwrap();
+
+    let (status, ct, body) = download(app.clone(), auth, "/api/contacts/export?format=csv").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(ct.starts_with("text/csv"), "{ct}");
+    let text = String::from_utf8(body.clone()).unwrap();
+    assert!(text.contains("E-mail 2 - Value") && text.contains("Phone 2 - Value"), "numbered columns for the most entries");
+    let (_, _, group_only) = download(app.clone(), auth, "/api/contacts/export?format=csv&group=g1").await;
+    let group_only = String::from_utf8(group_only).unwrap();
+    assert!(group_only.contains("alice@example.com") && !group_only.contains("bob@example.com"));
+
+    // vCard export: the groups as CATEGORIES, a group alone too.
+    let (_, ct, vcf) = download(app.clone(), auth, "/api/contacts/export?group=g1").await;
+    assert!(ct.starts_with("text/vcard"));
+    let vcf = String::from_utf8(vcf).unwrap();
+    assert!(vcf.contains("CATEGORIES:Friends\r\n") && !vcf.contains("bob@example.com"), "{vcf}");
+
+    // Into another user's empty contacts: everything back as it was.
+    let other = TempDir::new().unwrap();
+    let (app2, _f, b2, a2, t2, h2) = setup_bulk_test_messages(&other, "INBOX");
+    let auth2 = (b2.as_str(), a2.as_str(), t2.as_str());
+    let (status, v) = upload(app2.clone(), auth2, "contacts.csv", &body, None).await;
+    assert_eq!(status, StatusCode::OK, "{v}");
+    assert_eq!(v, json!({ "created": 2, "updated": 0, "skipped": 0 }));
+    let conn2 = test_open_db(other.path().to_str().unwrap(), &h2);
+    let a = crate::db::contacts::get_contact_by_email(&conn2, "alice@example.com").unwrap().unwrap();
+    assert_eq!(a.name, alice.name);
+    assert_eq!(a.notes, alice.notes);
+    assert_eq!(a.emails, alice.emails);
+    assert_eq!(a.phones, alice.phones);
+    assert_eq!(group_names(&conn2, &a.id), vec!["Friends"]);
+}
+
+#[tokio::test]
+async fn a_vcards_categories_become_groups() {
+    let data_dir = TempDir::new().unwrap();
+    let (app, _folder_id, browser_id, account_id, token, user_hash) = setup_bulk_test_messages(&data_dir, "INBOX");
+    let auth = (browser_id.as_str(), account_id.as_str(), token.as_str());
+    let conn = test_open_db(data_dir.path().to_str().unwrap(), &user_hash);
+    let vcf = "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Erin Example\r\nEMAIL:erin@example.com\r\nCATEGORIES:Friends,Smith\\, Jones and co\r\nEND:VCARD\r\n";
+    let (status, v) = upload(app.clone(), auth, "erin.vcf", vcf.as_bytes(), None).await;
+    assert_eq!(status, StatusCode::OK, "{v}");
+    assert_eq!(v, json!({ "created": 1, "updated": 0, "skipped": 0 }));
+    let c = crate::db::contacts::get_contact_by_email(&conn, "erin@example.com").unwrap().unwrap();
+    assert_eq!(group_names(&conn, &c.id), vec!["Friends", "Smith, Jones and co"]);
+}

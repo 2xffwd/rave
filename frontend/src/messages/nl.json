@@ -3078,7 +3078,7 @@
       "subjectTooLong": "Het onderwerp is te lang",
       "templateTooLarge": "De sjabloon is te groot",
       "invalidSetting": "De instelling kan niet worden opgeslagen ({detail})",
-      "contactsImportInvalid": "Het bestand is geen leesbaar vCard-bestand",
+      "contactsImportInvalid": "Het bestand is geen leesbaar vCard- of CSV-bestand",
       "invalidCode": "De code is onjuist. Controleer je authenticator-app en probeer het opnieuw.",
       "passkeyStale": "Je toegangssleutel is gekoppeld aan een oud wachtwoord. Log in met je wachtwoord en voeg de toegangssleutel opnieuw toe.",
       "passkeyAlreadyAdded": "Deze toegangssleutel is al toegevoegd",
@@ -3383,8 +3383,36 @@
     "newGroup": "Nieuwe groep",
     "renameGroup": "Naam van groep wijzigen",
     "deleteGroup": "Groep verwijderen",
-    "importVcf": "Contacten importeren (.vcf)",
-    "exportVcf": "Contacten exporteren (.vcf)",
+    "importFile": "Contacten importeren (.vcf, .csv)",
+    "exportMenu": "Contacten exporteren",
+    "importFailed": "Importeren mislukt: {error}",
+    "export": {
+      "all": "Alle contacten",
+      "group": "Groep {name}",
+      "vcf": "vCard (.vcf)",
+      "csv": "CSV, Google-indeling (.csv)"
+    },
+    "csvMapping": {
+      "title": "Welke kolom is wat?",
+      "intro": "Rave kent de indeling van {file} niet. Kies wat elke kolom bevat; kolommen op Negeren worden niet geïmporteerd.",
+      "rows": "{count, plural, one {# contact in het bestand} other {# contacten in het bestand}}",
+      "header": "De eerste rij bevat de kolomnamen",
+      "column": "Kolom {n}",
+      "needs": "Kies een kolom met een naam, e-mailadres of telefoonnummer.",
+      "import": "Importeren",
+      "fields": {
+        "ignore": "Negeren",
+        "name": "Naam",
+        "firstName": "Voornaam",
+        "lastName": "Achternaam",
+        "email": "E-mail",
+        "phone": "Telefoon",
+        "company": "Bedrijf",
+        "notes": "Notities",
+        "groups": "Groepen",
+        "birthday": "Verjaardag"
+      }
+    },
     "imported": "Geïmporteerd: {created} gemaakt, {updated} bijgewerkt, {skipped} overgeslagen",
     "shareImport": {
       "title": "{count, plural, one {# gedeeld contact} other {# gedeelde contacten}}",

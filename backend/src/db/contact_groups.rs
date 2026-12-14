@@ -76,14 +76,33 @@ pub fn delete_group(conn: &Connection, id: &str) -> Result<bool, String> {
     Ok(deleted > 0)
 }
 
-/// Add a contact to a group (INSERT OR IGNORE to avoid duplicates).
-pub fn add_member(conn: &Connection, group_id: &str, contact_id: &str) -> Result<(), String> {
-    conn.execute(
-        "INSERT OR IGNORE INTO contact_group_members (group_id, contact_id) VALUES (?1, ?2)",
-        params![group_id, contact_id],
-    )
-    .map_err(|e| format!("Failed to add group member: {e}"))?;
-    Ok(())
+/// Add a contact to a group (INSERT OR IGNORE to avoid duplicates);
+/// whether it was not in it before.
+pub fn add_member(conn: &Connection, group_id: &str, contact_id: &str) -> Result<bool, String> {
+    let added = conn
+        .execute(
+            "INSERT OR IGNORE INTO contact_group_members (group_id, contact_id) VALUES (?1, ?2)",
+            params![group_id, contact_id],
+        )
+        .map_err(|e| format!("Failed to add group member: {e}"))?;
+    Ok(added > 0)
+}
+
+/// The names of the groups each contact is in (by contact id, names in
+/// alphabetical order), for exports.
+pub fn group_names_by_contact(conn: &Connection) -> Result<std::collections::HashMap<String, Vec<String>>, String> {
+    let mut stmt = conn
+        .prepare("SELECT m.contact_id, g.name FROM contact_group_members m JOIN contact_groups g ON g.id = m.group_id ORDER BY g.name ASC")
+        .map_err(|e| format!("Failed to prepare group_names_by_contact: {e}"))?;
+    let rows = stmt
+        .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))
+        .map_err(|e| format!("Failed to query group members: {e}"))?;
+    let mut out: std::collections::HashMap<String, Vec<String>> = std::collections::HashMap::new();
+    for row in rows {
+        let (contact, name) = row.map_err(|e| format!("Failed to read group member row: {e}"))?;
+        out.entry(contact).or_default().push(name);
+    }
+    Ok(out)
 }
 
 /// Remove a contact from a group.

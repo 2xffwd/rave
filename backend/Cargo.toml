@@ -29,6 +29,11 @@ rusqlite = { version = "0.41", features = ["bundled", "functions", "fallible_uin
 refinery = { version = "0.10", features = ["rusqlite"] }
 async-trait = "0.1.89"
 mail-parser = "0.11.2"
+# Contacts CSV import/export (Gmail, Outlook and spreadsheet layouts): quoted
+# fields with commas and line breaks, and Windows-1252 / UTF-16 files
+# (encoding_rs is already in the tree via axum's multipart).
+csv = "1"
+encoding_rs = "0.8"
 futures = "0.3.32"
 # Administration → Users → Export: the .tar.gz streamed to the browser.
 tar = { version = "0.4", default-features = false }
