@@ -187,8 +187,16 @@ async fn save_script(s: ServerScript) -> Result<(), AppError> {
     })
 }
 
-fn rules_response(rules: Vec<FilterRule>, config: &AppConfig) -> Response {
-    Json(serde_json::json!({ "rules": rules, "source": if server_mode(config) { "sieve" } else { "local" } })).into_response()
+/// The rules, where they live (`source`), and whether Rave's own rules are
+/// handed to the mail server's Sieve too (`sieve_push`, see
+/// [`crate::sieve::pushes_filters`]).
+fn rules_response(rules: Vec<FilterRule>, config: &AppConfig, session: &SessionState) -> Response {
+    Json(serde_json::json!({
+        "rules": rules,
+        "source": if server_mode(config) { "sieve" } else { "local" },
+        "sieve_push": crate::sieve::pushes_filters(config, &session.imap_endpoint()),
+    }))
+    .into_response()
 }
 
 /// Server-side Sieve rules tag with keywords; the editor works with tag ids.
@@ -267,14 +275,14 @@ pub async fn list_filters_handler(
         let rules = s.script.rules();
         s.close().await;
         let rules = sieve_rules_with_tag_ids(&db_pool_manager, &session.user_hash, rules).await?;
-        return Ok(rules_response(rules, &config));
+        return Ok(rules_response(rules, &config, &session));
     }
     let rules = db::pool::with_user_db(&db_pool_manager, &session.user_hash, |conn| {
         db::filters::list_filters(conn)
     })
     .await
     .map_err(AppError::InternalError)?;
-    Ok(rules_response(rules, &config))
+    Ok(rules_response(rules, &config, &session))
 }
 
 /// Who writes a filter: the user (the web), or an AI agent (MCP
@@ -562,7 +570,7 @@ pub async fn reorder_filters_handler(
         let rules = s.script.rules();
         save_script(s).await?;
         let rules = sieve_rules_with_tag_ids(&db_pool_manager, &session.user_hash, rules).await?;
-        return Ok(rules_response(rules, &config));
+        return Ok(rules_response(rules, &config, &session));
     }
     let rules = db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
         db::filters::reorder_filters(conn, &body.ids)?;
@@ -571,7 +579,7 @@ pub async fn reorder_filters_handler(
     .await
     .map_err(AppError::InternalError)?;
     push_sieve_async(&config, &session, rules.clone());
-    Ok(rules_response(rules, &config))
+    Ok(rules_response(rules, &config, &session))
 }
 
 /// Name of the Sieve rule that holds senders marked "always junk".
