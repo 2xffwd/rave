@@ -276,7 +276,6 @@ export function AddAccountForm({ ctx, onDone }: { ctx: AccountsContext; onDone: 
                 onChange={setExisting}
                 days={backfillDays}
                 onDays={setBackfillDays}
-                wholeOffered={provider === "google"}
               />
             </div>
           )}

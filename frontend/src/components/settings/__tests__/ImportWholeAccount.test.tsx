@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithIntl } from "@/test/intl";
 import { useAuthStore } from "@/stores/useAuthStore";
-import type { FetchAccount, ImportJob, SourceCleanupBatch, SourceCleanupView } from "@/hooks/useFetchAccounts";
+import type { FetchAccount, ImportJob, ImportPlanFolder, SourceCleanupBatch, SourceCleanupView } from "@/hooks/useFetchAccounts";
 import { answerConfirm } from "@/test/confirm";
 import { ApiRequestError } from "@/lib/apiErrors";
 import { AccountsSettings } from "../accounts/AccountsSettings";
@@ -90,7 +90,7 @@ describe("Import the whole account", () => {
       if (path === "/fetch-accounts") return { accounts, lmtp: false, allow_plain: false, oauth: [] };
       if (path === "/identities") return { identities: [] };
       if (path === "/calendar/google") return { configured: false, accounts: [] };
-      if (path === "/fetch-accounts/1/import") return status;
+      if (path === "/fetch-accounts/1/import" || path === "/fetch-accounts/2/import") return status;
       if (path === "/fetch-accounts/1/import/source-cleanup") return sourceView;
       if (path === "/account/export-notice") return { exportedAt: null };
       if (path.startsWith("/fetch-accounts/autoconfig")) {
@@ -132,7 +132,7 @@ describe("Import the whole account", () => {
     expect(toast.success).toHaveBeenCalledWith(expect.stringMatching(/Start importing the whole account on its card/));
   });
 
-  it("offers no whole-account import for other providers, and the last N days as before", async () => {
+  it("offers the whole account for other providers too, and the inbox's last N days as before", async () => {
     api.post.mockResolvedValue({ ...gmail, id: 4, send_error: null });
     accounts = [];
     renderIt();
@@ -140,7 +140,8 @@ describe("Import the whole account", () => {
     fireEvent.change(screen.getByLabelText("Email address"), { target: { value: "anna@work.example" } });
     fireEvent.click(screen.getByRole("button", { name: /Continue/ }));
     const choice = await screen.findByTestId("existing-mail");
-    expect(within(choice).queryByRole("radio", { name: /The whole account/ })).toBeNull();
+    expect(within(choice).getByRole("radio", { name: /The whole account/ })).toBeDefined();
+    expect(within(choice).getByText(/days \(inbox only\)/)).toBeDefined();
     fireEvent.change(within(choice).getByLabelText("Days of existing mail"), { target: { value: "30" } });
     expect((within(choice).getByRole("radio", { name: /The last/ }) as HTMLInputElement).checked).toBe(true);
     fireEvent.change(screen.getByLabelText("Password or app password"), { target: { value: "pw" } });
@@ -280,6 +281,122 @@ describe("Import the whole account", () => {
     renderIt();
     const g = await card("Gmail");
     expect((await within(g).findByRole("alert")).textContent).toMatch(/The import stopped: Gmail does not show All Mail/);
+  });
+
+  describe("Any IMAP server, folder by folder", () => {
+    const work: FetchAccount = { ...gmail, id: 2, name: "Work", host: "imap.work.example", username: "anna@work.example", auth: "password" };
+    const folder = (patch: Partial<ImportPlanFolder>): ImportPlanFolder => ({
+      name: "INBOX",
+      display: "INBOX",
+      role: "inbox",
+      target: "INBOX",
+      target_display: "INBOX",
+      messages: 0,
+      chosen: true,
+      new_here: false,
+      ...patch,
+    });
+    const estimate = {
+      kind: "folders",
+      folder: "",
+      messages: 1600,
+      bytes: 1600 * 100 * 1024,
+      storage_used: null,
+      days: 1,
+      daily_bytes: 2 * GB,
+      local_free: null,
+      disk_warning: false,
+      average_bytes: 100 * 1024,
+      prefix: null,
+      folders: [
+        folder({ messages: 1000 }),
+        folder({ name: "Sent Items", display: "Sent Items", role: "sent", target: "Sent", target_display: "Sent", messages: 300 }),
+        folder({ name: "Kunder", display: "Kunder", role: "other", target: "Kunder", target_display: "Kunder", messages: 200, new_here: true }),
+        folder({ name: "R&AOQ-kningar", display: "Räkningar", role: "other", target: "R&AOQ-kningar", target_display: "Räkningar", messages: 100, new_here: true }),
+        folder({ name: "Junk Email", display: "Junk Email", role: "junk", target: "Junk", target_display: "Junk", messages: 40, chosen: false }),
+        folder({ name: "Deleted Items", display: "Deleted Items", role: "trash", target: "Trash", target_display: "Trash", messages: 70, chosen: false }),
+        folder({ name: "Drafts", display: "Drafts", role: "drafts", target: null, target_display: null, messages: 5, chosen: false }),
+      ],
+    };
+
+    it("offers the whole account for every IMAP account; the days are the inbox's", async () => {
+      accounts = [work];
+      renderIt();
+      const w = await card("Work");
+      const older = within(w).getByTestId("older-mail");
+      expect(within(older).getByRole("radio", { name: "The last few days (inbox only)" })).toBeDefined();
+      expect(within(older).getByText(/Fetch existing inbox mail from the last/)).toBeDefined();
+      fireEvent.click(within(older).getByRole("radio", { name: "The whole account" }));
+      expect(within(w).getByTestId("import-panel")).toBeDefined();
+    });
+
+    it("lists the folders with counts, Trash and Junk unticked, and starts with the choice", async () => {
+      accounts = [{ ...work, import: job({ state: "offered", started_at: null, total_estimate: null, bytes_estimate: null }) }];
+      api.post.mockImplementation(async (path: string) => {
+        if (path === "/fetch-accounts/2/import/estimate") return estimate;
+        if (path === "/fetch-accounts/2/import/start") return job({ state: "running", kind: "folders" });
+        throw new Error(`unexpected POST ${path}`);
+      });
+      renderIt();
+      const w = await card("Work");
+      const list = await within(w).findByTestId("import-folders");
+      const box = (name: RegExp) => within(list).getByRole("checkbox", { name }) as HTMLInputElement;
+      expect(box(/^INBOX/).checked).toBe(true);
+      expect(box(/Sent Items/).checked).toBe(true);
+      expect(box(/Junk Email/).checked).toBe(false);
+      expect(box(/Deleted Items/).checked).toBe(false);
+      expect(box(/Drafts/).disabled).toBe(true);
+      expect(list.textContent).toMatch(/Räkningar100 messages → Räkningar \(new\)/);
+      expect(list.textContent).toMatch(/Sent Items300 messages → Sent/);
+      expect(list.textContent).toMatch(/drafts are not imported/);
+      const est = within(w).getByTestId("import-estimate");
+      expect(est.textContent).toMatch(/1,600 messages, about 156.3 MB: less than a day \(up to 2.0 GB a day\)/);
+      expect(est.textContent).toMatch(/Not imported: drafts, and Trash and Junk unless ticked/);
+
+      // Trash ticked, Kunder unticked: the estimate follows.
+      fireEvent.click(box(/Deleted Items/));
+      fireEvent.click(box(/Kunder/));
+      expect(est.textContent).toMatch(/1,470 messages/);
+      // The account's own folders under a folder here.
+      fireEvent.change(within(list).getByPlaceholderText("e.g. Old mail"), { target: { value: "Old mail" } });
+      expect(list.textContent).toMatch(/→ Old mail\/Räkningar/);
+      expect(list.textContent).toMatch(/Sent Items300 messages → Sent/);
+      fireEvent.click(within(est).getByRole("button", { name: "Start import" }));
+      await waitFor(() =>
+        expect(api.post).toHaveBeenCalledWith("/fetch-accounts/2/import/start", {
+          folders: [
+            { name: "INBOX", chosen: true },
+            { name: "Sent Items", chosen: true },
+            { name: "Kunder", chosen: false },
+            { name: "R&AOQ-kningar", chosen: true },
+            { name: "Junk Email", chosen: false },
+            { name: "Deleted Items", chosen: true },
+            { name: "Drafts", chosen: false },
+          ],
+          prefix: "Old mail",
+        }),
+      );
+      expect(toast.success).toHaveBeenCalledWith("Import started");
+    });
+
+    it("says when the server limits connections", async () => {
+      const running = job({ kind: "folders", wait_reason: "throttled", wait_until: now + 300 });
+      accounts = [{ ...work, import: running }];
+      status = running;
+      renderIt();
+      const w = await card("Work");
+      expect((await within(w).findByTestId("import-progress")).textContent).toMatch(/The server limits connections for now; trying again at/);
+    });
+
+    it("resumes a stopped folders import without a new choice", async () => {
+      accounts = [{ ...work, import: job({ kind: "folders", state: "stopped", tags_ok: false }) }];
+      api.post.mockResolvedValue(job({ state: "running", kind: "folders" }));
+      renderIt();
+      const stopped = await card("Work");
+      expect((await within(stopped).findByTestId("import-summary")).textContent).toMatch(/imported without its keywords/);
+      fireEvent.click(within(stopped).getByRole("button", { name: "Resume" }));
+      await waitFor(() => expect(api.post).toHaveBeenCalledWith("/fetch-accounts/2/import/start", {}));
+    });
   });
 
   describe("Remove imported mail at the source", () => {

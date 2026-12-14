@@ -92,7 +92,6 @@ export function AddMailPanel({ account, ctx, onCancel }: { account: ConnectedAcc
           onChange={setExisting}
           days={backfillDays}
           onDays={setBackfillDays}
-          wholeOffered
         />
       </div>
 
