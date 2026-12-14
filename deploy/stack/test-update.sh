@@ -82,7 +82,7 @@ mkdir -p "$S"
 cp -R "$R8/." "$S/"
 echo "# my own change" >>"$S/docker-compose.yml"
 rm "$S/tika/tika-config-ocr.xml"
-printf 'RAVE_DOMAIN=mail.example.test\nCOMPOSE_FILE=docker-compose.yml:compose.ocr.yml\nRAVE_DOMAIN_ALIAS=x\n' >"$S/.env"
+printf 'RAVE_DOMAIN=mail.example.test\nCOMPOSE_FILE=docker-compose.yml:compose.office.yml\nRAVE_DOMAIN_ALIAS=x\n' >"$S/.env"
 env_sum=$(sha256sum <"$S/.env")
 
 # Dry run: says what it would do, changes nothing.
@@ -115,8 +115,8 @@ check "update: edited file kept" grep -q '# my own change' "$S/docker-compose.ym
 check "update: the release's beside it" cmp -s "$R9/docker-compose.yml" "$S/docker-compose.yml.new"
 check "update: scripts stay executable" test -x "$S/dovecot/start.sh" -a -x "$S/rave-stack"
 check "update: manifest written" grep -q "  dovecot/dovecot.conf$" "$S/.rave-stack.sums"
-check "update: pulled with .env's COMPOSE_FILE" grep -q 'pull --ignore-buildable --ignore-pull-failures | COMPOSE_FILE=docker-compose.yml:compose.ocr.yml$' "$FAKE_LOG"
-check "update: up -d" grep -q 'up -d --build | COMPOSE_FILE=docker-compose.yml:compose.ocr.yml$' "$FAKE_LOG"
+check "update: pulled with .env's COMPOSE_FILE" grep -q 'pull --ignore-buildable --ignore-pull-failures | COMPOSE_FILE=docker-compose.yml:compose.office.yml$' "$FAKE_LOG"
+check "update: up -d" grep -q 'up -d --build | COMPOSE_FILE=docker-compose.yml:compose.office.yml$' "$FAKE_LOG"
 check "update: dovecot restarted" grep -q 'restart dovecot' "$FAKE_LOG"
 check "update: tika not restarted (only its OCR image changed)" bash -c "! grep -q 'restart tika' '$FAKE_LOG'"
 check "update: status shown" grep -q 'ps --format' "$FAKE_LOG"
@@ -151,6 +151,32 @@ check "newer rave-stack: would replace this one" grep -q 'rave-stack: would be u
 check "newer rave-stack: no temporary copy left" bash -c "! ls '${TMPDIR:-/tmp}'/rave-stack.* 2>/dev/null | xargs -r grep -l 'THE NEW RAVE-STACK RUNS' | grep -q ."
 check "no such release: fails" bash -c "! bash '$S/rave-stack' update 7.7.7 --dry-run >/dev/null 2>&1"
 check "not a version: fails" bash -c "! bash '$S/rave-stack' update banana --dry-run >/dev/null 2>&1"
+
+# --- compose.ocr.yml (OCR in Tika, empty since 0.18) leaves COMPOSE_FILE ----------
+ocr_stack() { # ocr_stack <dir> <COMPOSE_FILE line>: a 0.9.0 stack with that line in .env
+  mkdir -p "$1"
+  cp -R "$R9/." "$1/"
+  printf 'RAVE_DOMAIN=mail.example.test\n%s\nTIKA_OCR_LANGS=swe+eng\n' "$2" >"$1/.env"
+  chmod 0600 "$1/.env"
+}
+O1=$TMP/ocr1
+ocr_stack "$O1" 'COMPOSE_FILE=docker-compose.yml:compose.ocr.yml:compose.office.yml'
+before=$(sha256sum <"$O1/.env")
+check "compose.ocr.yml: dry run says so" bash -c "bash '$O1/rave-stack' update 0.9.0 --dry-run >'$TMP/out' 2>&1 && grep -q 'compose.ocr.yml would be taken out of COMPOSE_FILE' '$TMP/out'"
+check "compose.ocr.yml: dry run leaves .env" test "$before" = "$(sha256sum <"$O1/.env")"
+: >"$FAKE_LOG"
+check "compose.ocr.yml: update runs" bash -c "bash '$O1/rave-stack' update 0.9.0 >'$TMP/out' 2>&1"
+check "compose.ocr.yml: taken out, the rest kept" grep -qx 'COMPOSE_FILE=docker-compose.yml:compose.office.yml' "$O1/.env"
+check "compose.ocr.yml: other lines untouched" bash -c "grep -qx 'RAVE_DOMAIN=mail.example.test' '$O1/.env' && grep -qx 'TIKA_OCR_LANGS=swe+eng' '$O1/.env' && test \$(wc -l <'$O1/.env') -eq 3"
+check "compose.ocr.yml: mode kept" test "$(stat -c %a "$O1/.env")" = 600
+check "compose.ocr.yml: output says so" grep -q '.env: compose.ocr.yml taken out of COMPOSE_FILE' "$TMP/out"
+check "compose.ocr.yml: compose runs without it" grep -q 'up -d --build | COMPOSE_FILE=docker-compose.yml:compose.office.yml$' "$FAKE_LOG"
+check "compose.ocr.yml: again, nothing to do" bash -c "bash '$O1/rave-stack' update 0.9.0 >'$TMP/out' 2>&1 && ! grep -q 'compose.ocr.yml' '$TMP/out'"
+O2=$TMP/ocr2
+ocr_stack "$O2" 'COMPOSE_FILE="docker-compose.yml:./compose.ocr.yml"'
+check "compose.ocr.yml alone, quoted: update runs" bash -c "bash '$O2/rave-stack' update 0.9.0 >'$TMP/out' 2>&1"
+check "compose.ocr.yml alone, quoted: docker-compose.yml left" grep -qx 'COMPOSE_FILE="docker-compose.yml"' "$O2/.env"
+check "compose.ocr.yml: the shipped file is a valid, empty compose file" grep -qx 'services: {}' "$HERE/compose.ocr.yml"
 
 # --- The update goes on when an image cannot be pulled ------------------------------
 : >"$FAKE_LOG"

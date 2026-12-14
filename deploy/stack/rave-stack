@@ -1114,6 +1114,40 @@ release_rave_stack() {
   fi
 }
 
+# compose.ocr.yml (OCR in Tika) is empty since 0.18, where Rave reads scans
+# itself, and goes away in 0.19: take it out of .env's COMPOSE_FILE.
+drop_compose_ocr() {
+  local env=$STACK_DIR/.env tmp line key value quote item out
+  local -a items
+  [[ -f $env ]] || return 0
+  grep -qE '^[[:space:]]*COMPOSE_FILE[[:space:]]*=.*compose\.ocr\.yml' "$env" || return 0
+  if ((DRY_RUN)); then
+    say ".env: compose.ocr.yml would be taken out of COMPOSE_FILE (Rave reads scans itself since 0.18)"
+    return 0
+  fi
+  tmp=$(mktemp "$env.XXXXXX")
+  while IFS= read -r line || [[ -n $line ]]; do
+    if [[ $line =~ ^([[:space:]]*COMPOSE_FILE[[:space:]]*=[[:space:]]*)(.*)$ ]]; then
+      key=${BASH_REMATCH[1]} value=${BASH_REMATCH[2]} quote=""
+      value=${value%$'\r'}
+      if [[ $value =~ ^([\"\'])(.*)[\"\']$ ]]; then quote=${BASH_REMATCH[1]} value=${BASH_REMATCH[2]}; fi
+      out=""
+      IFS=: read -ra items <<<"$value"
+      for item in "${items[@]}"; do
+        [[ $(basename -- "$item") == compose.ocr.yml || -z $item ]] && continue
+        out+=${out:+:}$item
+      done
+      line=$key$quote${out:-docker-compose.yml}$quote
+    fi
+    printf '%s\n' "$line"
+  done <"$env" >"$tmp"
+  # Keep the file's owner and mode: write over it rather than replace it.
+  cat "$tmp" >"$env"
+  rm -f "$tmp"
+  say ".env: compose.ocr.yml taken out of COMPOSE_FILE (Rave reads scanned PDFs and images itself since 0.18; Tika's OCR image is no longer used)"
+  compose_file_from_env
+}
+
 cmd_update() {
   local want=${1:-latest} tag top self
   command -v curl >/dev/null || die "update needs curl"
@@ -1147,6 +1181,7 @@ cmd_update() {
     if [[ -f $STACK_DIR/.env.example ]]; then cp "$STACK_DIR/.env.example" "$WORK/env.example.old"; fi
     update_files "$tag"
   fi
+  drop_compose_ocr
   ensure_rave_flags "$WORK/new/dovecot/dovecot.conf"
   note_unapplied
   find_running
