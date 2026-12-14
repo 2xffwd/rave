@@ -34,7 +34,7 @@ ARG WORDCRAFT_CLI_ARM64=ccc5fe7b0b705c13dd7ab136f16a62689f58a7abbd85f3f98da97354
 ARG DECKCRAFT_CLI_AMD64=3ba276cb994b598aa20dfc3d32aaa39a025deeac59aeaba2c55c120b07d920c8
 ARG DECKCRAFT_CLI_ARM64=f0a66c96490484d99cdcd1c2079ee378551e45171f12e1e54beb3b8387b8fea4
 WORKDIR /w
-COPY bridge.html /w/bridge.html
+COPY bridge.html link-guard.mjs /w/
 # fetch <app> <tag> <file> <sha256>: download into dl/<app>/ and verify.
 RUN cat > /usr/local/bin/fetch <<'EOF' && chmod +x /usr/local/bin/fetch
 #!/bin/sh
@@ -59,13 +59,14 @@ RUN set -e; versions=""; \
       mkdir -p "out/html/$app"; mv "dl/$app/$app-web-$ver" "out/html/$app/$ver"; \
       versions="$versions\"$app\": \"$ver\", "; \
     done; \
-    # PhotoCraft's app/ glue imports ./snippets/, but its zip ships snippets/
+    # W5 (README, "Upstream workarounds"): PhotoCraft's app/ glue imports ./snippets/, but its zip ships snippets/
     # at the root only (storytold/photocraft#10017, #22387).
     p=out/html/photocraft/${PHOTOCRAFT#*:}; p=${p%%:*}; \
     if [ ! -d "$p/app/snippets" ]; then cp -r "$p/snippets" "$p/app/"; fi; \
     # Stored gzipped only; nginx serves them with gzip_static (and gunzip).
     find out/html -name '*.wasm' -o -name '*.js' -o -name '*.mjs' | xargs gzip -9; \
     sed "s#/\* @VERSIONS@ \*/#$versions#" bridge.html > out/html/bridge.html; \
+    cp link-guard.mjs out/html/; \
     grep -q '"wordcraft": "' out/html/bridge.html
 RUN set -e; case "$TARGETARCH" in \
       amd64|"") arch=x86_64; w=$WORDCRAFT_CLI_AMD64; d=$DECKCRAFT_CLI_AMD64 ;; \

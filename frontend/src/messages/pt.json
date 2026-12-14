@@ -5339,7 +5339,8 @@
       "closeWithout": "Fechar sem guardar",
       "sizeTitle": "Transferir o editor?",
       "sizeText": "{editor} transfere cerca de {size} MB da primeira vez; depois o navegador guarda-o. De preferência em Wi-Fi.",
-      "sizeContinue": "Abrir o editor"
+      "sizeContinue": "Abrir o editor",
+      "linkBlocked": "Aqui as ligações para a comunidade não abrem a partir do editor."
     }
   }
 }

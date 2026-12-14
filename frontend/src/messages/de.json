@@ -5339,7 +5339,8 @@
       "closeWithout": "Ohne Speichern schließen",
       "sizeTitle": "Editor herunterladen?",
       "sizeText": "{editor} lädt beim ersten Mal etwa {size} MB; danach behält ihn der Browser. Am besten im WLAN.",
-      "sizeContinue": "Editor öffnen"
+      "sizeContinue": "Editor öffnen",
+      "linkBlocked": "Community-Links werden aus dem Editor hier nicht geöffnet."
     }
   }
 }

@@ -5339,7 +5339,8 @@
       "closeWithout": "Chiudi senza salvare",
       "sizeTitle": "Scaricare l’editor?",
       "sizeText": "{editor} scarica circa {size} MB la prima volta; poi il browser lo conserva. Meglio in Wi-Fi.",
-      "sizeContinue": "Apri l’editor"
+      "sizeContinue": "Apri l’editor",
+      "linkBlocked": "Qui i link alla community non si aprono dall’editor."
     }
   }
 }

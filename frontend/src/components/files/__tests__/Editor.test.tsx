@@ -168,6 +168,9 @@ describe("Edit in Files", () => {
     await send({ rave: "loaded" });
     expect(screen.getByTestId("editor-status").textContent).toContain("WordCraft");
     expect(screen.getByText("Beta")).toBeTruthy();
+    // A community link the bridge kept closed: a note, nothing else.
+    await send({ rave: "blocked", url: "https://discord.gg/artcraft" });
+    expect(toasts.info).toHaveBeenCalledWith("Community links are not opened from the editor here.");
 
     await send({ rave: "dirty", dirty: true });
     expect(screen.getByTestId("editor-status").textContent).toContain("unsaved changes");

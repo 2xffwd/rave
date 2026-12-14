@@ -5339,7 +5339,8 @@
       "closeWithout": "Lukk uten å lagre",
       "sizeTitle": "Laste ned redigeringsverktøyet?",
       "sizeText": "{editor} laster ned omtrent {size} MB første gang; deretter tar nettleseren vare på det. Helst på wifi.",
-      "sizeContinue": "Åpne redigeringsverktøyet"
+      "sizeContinue": "Åpne redigeringsverktøyet",
+      "linkBlocked": "Lenker til fellesskapet åpnes ikke fra redigeringsverktøyet her."
     }
   }
 }

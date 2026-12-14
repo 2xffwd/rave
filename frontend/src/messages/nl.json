@@ -5339,7 +5339,8 @@
       "closeWithout": "Sluiten zonder opslaan",
       "sizeTitle": "Editor downloaden?",
       "sizeText": "{editor} downloadt de eerste keer ongeveer {size} MB; daarna bewaart de browser hem. Liefst via wifi.",
-      "sizeContinue": "Editor openen"
+      "sizeContinue": "Editor openen",
+      "linkBlocked": "Communitylinks worden hier niet vanuit de editor geopend."
     }
   }
 }

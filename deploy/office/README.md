@@ -147,7 +147,8 @@ Times New Roman, Courier New metrics), Carlito (Calibri) and Caladea (Cambria).
 - **WordCraft** would ask about missing fonts (Aptos) on opening many documents, and shows a
   Discord button: the bridge turns both off in WordCraft's settings (`fontDownloadNotice`,
   `showDiscord` in its `wordcraft/config.toml` in local storage) before the app starts; the
-  status bar still says when a font is missing. PdfCraft's Discord button stays (no setting).
+  status bar still says when a font is missing. PdfCraft's, GridCraft's and DeckCraft's Discord
+  buttons stay visible, but their links are blocked (W2 below).
 - **High-density screens**: in headless Chromium at a device pixel ratio of 2 the apps draw
   their interface at twice the size, and when Rave and the editors are on different *sites*
   (not just different host names under one domain) only into a quarter of the frame (an
@@ -157,6 +158,23 @@ Times New Roman, Courier New metrics), Carlito (Calibri) and Caladea (Cambria).
   #3367), which is why spreadsheet previews stay on Gotenberg.
 - The ArtCraft CLIs miss headers/footers, text boxes, notes and all sheets but the first in
   their *text* output, so search keeps using Tika.
+
+## Upstream workarounds
+
+Everything rave-office does only because an ArtCraft release lacks something, so each can go
+when upstream fixes it. The same list (W1–W4) heads `bridge.html`; W5 is in the `Dockerfile`.
+
+| | App | Works around | Where | Upstream |
+|---|---|---|---|---|
+| W1 | PdfCraft | Runs a command only on its next frame; an idle app draws none, so Save would wait forever | `bridge.html`, `run()`: a mouse move on its canvas while a command runs | not filed yet |
+| W2 | GridCraft, DeckCraft, PdfCraft | Discord / community buttons drawn on the canvas, no setting to hide them | `link-guard.mjs`: links to `discord.gg`, `discord.com`, `discordapp.com` from the app frame are blocked (`window.open`, link clicks, `anchor.click()`, the frame's own navigation where the browser has the Navigation API); Rave shows a short note. Help, docs and the apps' pages still open | [storytold/pdfcraft#7624](https://github.com/storytold/pdfcraft/issues/7624) |
+| W3 | WordCraft | Missing-fonts dialog on opening, Discord button | `bridge.html`, `wordPrefs()`: `fontDownloadNotice = false`, `showDiscord = false` in its `wordcraft/config.toml` (local storage) before it starts | settings exist; a host-mode flag would replace this |
+| W4 | PhotoCraft | No `?host=parent` bridge, no command API, no dirty signal | `bridge.html`, `photo*()`: keys bound in its preferences, the file picker and the Quick Export download link; Rave labels it experimental | [storytold/photocraft#9593](https://github.com/storytold/photocraft/issues/9593), [#6450](https://github.com/storytold/photocraft/issues/6450) |
+| W5 | PhotoCraft | Release zip misses `app/snippets/`, the app never starts | `Dockerfile`: copies `snippets/` into `app/` when missing | [storytold/photocraft#10017](https://github.com/storytold/photocraft/issues/10017), [#22387](https://github.com/storytold/photocraft/issues/22387) |
+
+The scan for W2 (strings in the five web builds, 0.21.0/0.20.0/0.20.0/0.23.2/0.24.6) found
+`discord.gg/artcraft` as the only community link; the other links are the apps' pages on
+getartcraft.com, GitHub and documentation, which stay open. Re-check on each upgrade.
 
 ## Upgrading ArtCraft
 

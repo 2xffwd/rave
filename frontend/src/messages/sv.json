@@ -5339,7 +5339,8 @@
       "closeWithout": "Stäng utan att spara",
       "sizeTitle": "Ladda ned redigeraren?",
       "sizeText": "{editor} laddar ned ungefär {size} MB första gången; sedan sparar webbläsaren den. Helst på wifi.",
-      "sizeContinue": "Öppna redigeraren"
+      "sizeContinue": "Öppna redigeraren",
+      "linkBlocked": "Länkar till gemenskapen öppnas inte från redigeraren här."
     }
   }
 }

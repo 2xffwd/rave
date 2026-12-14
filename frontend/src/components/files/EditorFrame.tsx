@@ -6,7 +6,7 @@
  * behind its bridge page (deploy/office/bridge.html). Rave and the bridge
  * talk with postMessage, the origin checked both ways:
  *
- *   bridge -> Rave  ready | loaded | dirty {dirty} | save {bytes, name} | failed {reason}
+ *   bridge -> Rave  ready | loaded | dirty {dirty} | save {bytes, name} | failed {reason} | blocked {url}
  *   Rave -> bridge  open {name, bytes, readOnly} | save | saved {etag} | conflict | theme {theme}
  *
  * A file of My files is saved as a new version with If-Match (the version
@@ -291,6 +291,10 @@ export function EditorFrame({
           }
           break;
         }
+        case "blocked":
+          // A community (Discord) link the bridge kept from opening (rave-office W2).
+          toast.info(t("linkBlocked"));
+          break;
         case "failed":
           if (statusRef.current === "starting" || statusRef.current === "loading") {
             setStatusBoth("error");

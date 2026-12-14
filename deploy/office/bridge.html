@@ -35,6 +35,25 @@
   Rave's save runs the app's own Save command through window.<app>.execute;
   the app then posts <app>:save with the file's bytes.
 
+  UPSTREAM WORKAROUNDS. Each goes when upstream fixes it; the same list is in
+  README.md, "Upstream workarounds" (with the Dockerfile's).
+    W1  PdfCraft: runs a command only on its next frame, and an idle app draws
+        none; run() wakes it with a mouse move while a command runs.
+        Upstream: not filed yet.
+    W2  GridCraft, DeckCraft, PdfCraft (and WordCraft without W3): Discord /
+        community buttons drawn on the canvas cannot be hidden; link-guard.mjs
+        blocks the links they open (discord.gg, discord.com) and tells Rave
+        ({ rave: 'blocked', url }). Upstream: storytold/pdfcraft#7624 (a
+        setting to hide it).
+    W3  WordCraft: the missing-fonts dialog on opening and the Discord button;
+        wordPrefs() turns off fontDownloadNotice and showDiscord in its
+        settings (localStorage "wordcraft/config.toml") before it starts.
+        Upstream: settings exist; a host-mode flag would replace this.
+    W4  PhotoCraft: no ?host=parent bridge and no command API
+        (storytold/photocraft#9593, #6450); photoPrefs/photoKey/photoHooks/
+        photoOpen/photoSaved/photoTheme drive it like a user (below).
+    bridge -> Rave  { rave: 'blocked', url }  a link W2 kept from opening
+
   PhotoCraft has neither ?host=parent nor window.photocraft yet
   (storytold/photocraft#9593, #6450), so for pictures the bridge drives it
   like a user would, through what a same-origin frame can reach: its
@@ -47,6 +66,7 @@
   experimental in Rave for that reason.
 -->
 <script type="module">
+import { guardLinks } from './link-guard.mjs';
 const params = new URLSearchParams(location.search);
 const APPS = ['wordcraft', 'gridcraft', 'deckcraft', 'pdfcraft', 'photocraft'];
 const app = APPS.includes(params.get('app')) ? params.get('app') : 'wordcraft';
@@ -98,7 +118,7 @@ const appApi = () => {
   return api && typeof api.execute === 'function' ? api : null;
 };
 
-// PdfCraft runs a command only on its next frame, and an idle egui app draws
+// W1: PdfCraft runs a command only on its next frame, and an idle egui app draws
 // none: a mouse move on its canvas (a corner) wakes it while the call is
 // pending. A window resize or pointer event does not.
 async function run(api, cmd, prm) {
@@ -152,7 +172,7 @@ async function applySettings(only) {
   toRave({ rave: 'settings', settings: done });
 }
 
-// ---- PhotoCraft: no host contract, see the comment at the top. ----
+// ---- W4: PhotoCraft has no host contract, see the comment at the top. ----
 const photo = app === 'photocraft';
 const KEY = { open: 'F22', save: 'F20', lighten: 'F21', darken: 'F23' };
 const baseName = (n) => n.replace(/\.[^.]+$/, '');
@@ -343,7 +363,7 @@ window.addEventListener('message', async (ev) => {
   }
 });
 
-// WordCraft keeps its settings as TOML in localStorage (this origin): no
+// W3: WordCraft keeps its settings as TOML in localStorage (this origin): no
 // "missing fonts" dialog on opening (the status bar still says which are
 // missing; documents in Aptos asked every time) and no Discord button.
 function wordPrefs() {
@@ -373,6 +393,10 @@ const dir = `./${app}/${VERSIONS[app] || 'current'}/`;
 editor.src = photo
   ? `${dir}${forceWebgl ? '?webgl' : ''}`
   : `${dir}?host=parent&author=${encodeURIComponent(author)}${forceWebgl ? '&webgl' : ''}${app === 'pdfcraft' ? '&control' : ''}`;
+// W2: community links stay closed (each load of the app frame).
+editor.addEventListener('load', () => {
+  try { guardLinks(editor.contentWindow, (url) => toRave({ rave: 'blocked', url })); } catch { /* not ours to reach */ }
+});
 document.body.appendChild(editor);
 if (photo) photoStart();
 toRave({ rave: 'ready' });

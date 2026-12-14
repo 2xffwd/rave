@@ -5339,7 +5339,8 @@
       "closeWithout": "Fermer sans enregistrer",
       "sizeTitle": "Télécharger l’éditeur ?",
       "sizeText": "{editor} télécharge environ {size} Mo la première fois ; ensuite le navigateur le garde. De préférence en Wi-Fi.",
-      "sizeContinue": "Ouvrir l’éditeur"
+      "sizeContinue": "Ouvrir l’éditeur",
+      "linkBlocked": "Les liens vers la communauté ne s’ouvrent pas depuis l’éditeur ici."
     }
   }
 }
