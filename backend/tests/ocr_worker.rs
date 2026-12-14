@@ -1,7 +1,8 @@
 //! `rav-email-server ocr-worker` as the server runs it: a scanned page on
 //! stdin, its text on stdout, nothing else of the server started. Needs the
 //! `ocr` feature and swe+eng language data (`OCR_TESSDATA`, or the image's
-//! /usr/share/rave/tessdata); without the data it says so and passes.
+//! /usr/share/rave/tessdata); without the data it says so and passes,
+//! unless `OCR_TESSDATA` is set (as in CI).
 #![cfg(feature = "ocr")]
 
 use std::io::Write;
@@ -11,6 +12,8 @@ use std::process::{Command, Stdio};
 fn the_worker_reads_a_page_from_stdin() {
     let tessdata = std::env::var("OCR_TESSDATA").unwrap_or_else(|_| "/usr/share/rave/tessdata".into());
     if !std::path::Path::new(&tessdata).join("swe.traineddata").is_file() {
+        // CI sets OCR_TESSDATA: there the data must be found.
+        assert!(std::env::var_os("OCR_TESSDATA").is_none(), "no language data in OCR_TESSDATA={tessdata}");
         eprintln!("skipped: no language data in {tessdata} (set OCR_TESSDATA)");
         return;
     }

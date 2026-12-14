@@ -79,6 +79,63 @@ jobs:
       - name: Test (chat)
         run: cargo test --features matrix
 
+  # The built-in OCR (cargo feature `ocr`) with real Tesseract, on both
+  # architectures the image is built for: Leptonica and Tesseract from
+  # scripts/build-tesseract.sh (cached until the script changes), the OCR
+  # tests and the worker run as the server runs it (which also checks that
+  # the binary links: static C++ libraries, -lstdc++).
+  backend-ocr:
+    name: Backend (Rust, OCR, ${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    defaults:
+      run:
+        working-directory: backend/
+    env:
+      PKG_CONFIG_PATH: ${{ github.workspace }}/.ocr/lib/pkgconfig
+      OCR_TESSDATA: ${{ github.workspace }}/.ocr/tessdata
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build tools (cmake, ninja, libclang for the bindings)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends cmake ninja-build libclang-dev
+
+      - name: Cache Leptonica, Tesseract and language data
+        id: ocr-cache
+        uses: actions/cache@v4
+        with:
+          path: .ocr
+          key: ocr-libs-${{ runner.os }}-${{ matrix.arch }}-${{ hashFiles('scripts/build-tesseract.sh', 'scripts/fetch-tessdata.sh') }}
+
+      - name: Build Leptonica and Tesseract, fetch swe and eng
+        if: steps.ocr-cache.outputs.cache-hit != 'true'
+        working-directory: .
+        run: |
+          scripts/build-tesseract.sh "$PWD/.ocr"
+          scripts/fetch-tessdata.sh "$PWD/.ocr/tessdata" swe eng
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend/
+          key: ocr
+
+      - name: OCR tests (real Tesseract) and the worker binary
+        run: |
+          cargo test --features ocr --bin rav-email-server ocr::
+          cargo test --features ocr --test ocr_worker
+
   deploy-scripts:
     name: Deploy scripts (LXC, stack)
     runs-on: ubuntu-latest
@@ -147,7 +204,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # The release tarballs are packaged by the per-architecture `docker` jobs.
-    needs: [backend, backend-matrix, frontend, docker]
+    needs: [backend, backend-matrix, backend-ocr, frontend, docker]
     # Only for version tags; pushes to main publish the Docker image (latest, sha-…).
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     permissions:
@@ -215,7 +272,7 @@ jobs:
     # A cold build (new dependencies) took 22 min on amd64 without chat; the
     # Matrix SDK adds about as much again, more on the slower arm64 runner.
     timeout-minutes: 90
-    needs: [backend, backend-matrix, frontend]
+    needs: [backend, backend-matrix, backend-ocr, frontend]
     strategy:
       fail-fast: false
       matrix:

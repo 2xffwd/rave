@@ -263,7 +263,7 @@ pub(crate) mod tests {
 /// Real Tesseract on generated pages with Swedish text (testdata/ocr), in
 /// each of the forms a scan arrives in. Needs the `ocr` feature and swe+eng
 /// language data (`OCR_TESSDATA`, or the image's /usr/share/rave/tessdata);
-/// without the data it says so and passes.
+/// without the data it says so and passes, unless `OCR_TESSDATA` is set.
 #[cfg(all(test, feature = "ocr"))]
 mod tesseract_tests {
     use super::*;
@@ -274,6 +274,8 @@ mod tesseract_tests {
     fn tessdata() -> Option<String> {
         let dir = std::env::var("OCR_TESSDATA").unwrap_or_else(|_| crate::ocr::IMAGE_TESSDATA.to_string());
         let ok = ["swe", "eng"].iter().all(|l| std::path::Path::new(&dir).join(format!("{l}.traineddata")).is_file());
+        // CI sets OCR_TESSDATA: there the data must be found.
+        assert!(ok || std::env::var_os("OCR_TESSDATA").is_none(), "no swe+eng language data in OCR_TESSDATA={dir}");
         if !ok {
             eprintln!("skipped: no swe+eng language data in {dir} (set OCR_TESSDATA)");
         }
