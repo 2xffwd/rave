@@ -34,6 +34,8 @@ pub struct MockImapClient {
     keywordless_folders: Mutex<Vec<String>>,
     /// Folders that cannot be opened here (a name the server refuses).
     unopenable_folders: Mutex<Vec<String>>,
+    /// The next this many LISTs fail (a cached session the server closed).
+    pub list_failures: Mutex<u32>,
     /// Every `store_keywords` call that stored: (folder, uids, keywords, add).
     pub keyword_stores: Mutex<Vec<KeywordStore>>,
     /// Keywords on the "server": (folder, lowercase keyword) -> UIDs. Kept
@@ -125,6 +127,7 @@ impl MockImapClient {
             unparseable_uids: Mutex::new(Vec::new()),
             keywordless_folders: Mutex::new(Vec::new()),
             unopenable_folders: Mutex::new(Vec::new()),
+            list_failures: Mutex::new(0),
             keyword_stores: Mutex::new(Vec::new()),
             server_keywords: Mutex::new(std::collections::HashMap::new()),
             copyuid: Mutex::new(Vec::new()),
@@ -414,6 +417,13 @@ impl ImapClient for MockImapClient {
         self.note_login(creds);
         if let Some(ref err) = *self.should_fail.lock().unwrap() {
             return Err(clone_error(err));
+        }
+        {
+            let mut n = self.list_failures.lock().unwrap();
+            if *n > 0 {
+                *n -= 1;
+                return Err(ImapError::ConnectionFailed(ConnectError::Unreachable));
+            }
         }
         if let Some(boxes) = self.mailboxes.lock().unwrap().as_ref() {
             let preset = self.folders.lock().unwrap();

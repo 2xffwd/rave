@@ -729,3 +729,25 @@ async fn messages_marked_deleted_at_the_source_are_not_imported() {
     let c = e.counts().await;
     assert_eq!((c.deleted_at_source, c.imported), (0, 7));
 }
+
+/// The folders here cannot be listed (a cached session the server closed):
+/// tried once more; failing again, the run waits instead of planning with
+/// defaults (folders named Sent, Junk, ... made beside the real ones).
+#[tokio::test]
+async fn a_failed_list_here_is_retried_then_waits() {
+    let e = env(mailbox()).await;
+    e.start().await;
+    *e.local.list_failures.lock().unwrap() = 1;
+    assert_eq!(e.run(&mut RunState::default()).await, Outcome::Done, "once: tried again");
+    assert_eq!(e.appended().len(), 6);
+
+    let e = env(mailbox()).await;
+    e.start().await;
+    *e.local.list_failures.lock().unwrap() = 2;
+    let Outcome::Wait { reason, .. } = e.run(&mut RunState::default()).await else { panic!("waits") };
+    assert_eq!(reason, "backoff");
+    assert!(e.appended().is_empty() && e.local.created_folders.lock().unwrap().is_empty(), "nothing planned on defaults");
+    assert!(e.job().await.last_error.unwrap().contains("cannot be listed"));
+    e.clock.advance(3600);
+    assert_eq!(e.run(&mut RunState::default()).await, Outcome::Done);
+}

@@ -146,19 +146,29 @@ pub fn import_flags(meta: &RemoteMeta, tags: bool) -> Vec<String> {
     out
 }
 
-/// The folders here (as `import_plan` needs them), or none when they cannot be listed.
-async fn here(svc: &FetchService, creds: Option<&ImapCredentials>) -> Here {
-    let folders = match creds {
-        Some(c) => svc.local_imap.list_folders(c).await.unwrap_or_default(),
-        None => Vec::new(),
+/// The folders here (as `import_plan` needs them). A failed LIST is tried
+/// once more (a cached session the server closed meanwhile is dropped by
+/// the first try); failing again it is an error: planning with defaults
+/// would put mail into wrong or new folders on a server here with another
+/// delimiter or other special folders.
+async fn here(svc: &FetchService, creds: &ImapCredentials) -> Result<Here, FetchError> {
+    let first = match svc.local_imap.list_folders(creds).await {
+        Ok(f) => return Ok(Here::from_list(&f)),
+        Err(e) => e,
     };
-    Here::from_list(&folders)
+    tracing::debug!(error = %first, "Import: listing the folders here failed; trying again");
+    match svc.local_imap.list_folders(creds).await {
+        Ok(f) => Ok(Here::from_list(&f)),
+        Err(e) => Err(FetchError::new(codes::DELIVERY_FAILED, "The folders here cannot be listed").with_detail(e.to_string())),
+    }
 }
 
 /// Look at the account's folders and estimate the import (kept on the job).
 pub async fn estimate(svc: &FetchService, user: &str, id: i64, account: &FetchAccount) -> Result<Estimate, FetchError> {
-    let creds = svc.local_login(user);
-    let here = here(svc, creds.as_ref()).await;
+    let here = match svc.local_login(user) {
+        Some(creds) => here(svc, &creds).await?,
+        None => Here::from_list(&[]),
+    };
     let job = dbq(svc, user, move |c| Ok((fi::get_job(c, id)?, fi::choices(c, id)?))).await?;
     let (job, choices) = job;
     let prefix = job.filter(|j| j.kind.as_deref() == Some(fi::kind::FOLDERS)).and_then(|j| j.prefix);
@@ -431,7 +441,7 @@ impl<'a> Run<'a> {
         let id = self.id;
         let (job, choices) = self.db(move |c| Ok((fi::get_job(c, id)?, fi::choices(c, id)?))).await?;
         let prefix = job.and_then(|j| j.prefix);
-        let here = here(self.svc, Some(&self.creds)).await;
+        let here = here(self.svc, &self.creds).await?;
         let listed = self.s()?.list_folders().await?;
         // Chosen folders, and Drafts (counted, not imported).
         let mut plan: Vec<PlanFolder> = import_plan::plan(&listed, &here, prefix.as_deref(), &choices)
