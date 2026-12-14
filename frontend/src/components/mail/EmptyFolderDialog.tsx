@@ -1,14 +1,10 @@
 "use client";
 
-import { useMemo, useRef } from "react";
+import { useRef } from "react";
 import { useIsMutating } from "@tanstack/react-query";
-import { AlertDialog } from "radix-ui";
-import { AnimatePresence } from "framer-motion";
 import { toast } from "sonner";
 import { Loader2, Trash2 } from "lucide-react";
-import { createFadeSlideVariants, createScaleFadeVariants } from "@/lib/motion/variants";
-import { AnimatedDiv } from "@/lib/motion/AnimatedDiv";
-import { useUiStore } from "@/stores/useUiStore";
+import { AlertDialog } from "@/components/ui/AlertDialog";
 import { useTranslations } from "@/lib/i18n";
 import { emptyFolderKey, useEmptyFolder } from "@/hooks/useFolders";
 import { cn } from "@/lib/utils";
@@ -32,12 +28,8 @@ interface EmptyFolderDialogProps {
  */
 export function EmptyFolderDialog({ folder, label, total, open, onOpenChange }: EmptyFolderDialogProps) {
   const t = useTranslations("folderTree");
-  const tc = useTranslations("common");
   const emptyFolder = useEmptyFolder(folder);
   const pending = emptyFolder.isPending;
-  const effectiveAnimationMode = useUiStore((s) => s.effectiveAnimationMode);
-  const overlayMotionProps = useMemo(() => createFadeSlideVariants(effectiveAnimationMode, "y"), [effectiveAnimationMode]);
-  const contentMotionProps = useMemo(() => createScaleFadeVariants(effectiveAnimationMode), [effectiveAnimationMode]);
 
   // Set at the click, before the mutation's pending state renders: a quick
   // second click sends nothing.
@@ -56,62 +48,17 @@ export function EmptyFolderDialog({ folder, label, total, open, onOpenChange }: 
   };
 
   return (
-    <AlertDialog.Root open={open} onOpenChange={(next) => !pending && onOpenChange(next)}>
-      <AlertDialog.Portal>
-        <AnimatePresence>
-          {open ? (
-            <>
-              <AlertDialog.Overlay asChild>
-                <AnimatedDiv
-                  variants={overlayMotionProps}
-                  initial="initial"
-                  animate="animate"
-                  exit="exit"
-                  className="fixed inset-0 z-50 bg-black/40"
-                />
-              </AlertDialog.Overlay>
-              <AlertDialog.Content asChild>
-                <AnimatedDiv
-                  variants={contentMotionProps}
-                  initial="initial"
-                  animate="animate"
-                  exit="exit"
-                  className="fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-background p-6 shadow-2xl"
-                >
-                  <AlertDialog.Title className="text-base font-semibold">
-                    {t("emptyTitle", { count: total, folder: label })}
-                  </AlertDialog.Title>
-                  <AlertDialog.Description className="mt-2 text-sm text-muted-foreground">
-                    {t("emptyDescription")}
-                  </AlertDialog.Description>
-                  <div className="mt-6 flex justify-end gap-3">
-                    <AlertDialog.Cancel asChild>
-                      <button
-                        disabled={pending}
-                        className="rounded-lg px-4 py-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50"
-                      >
-                        {tc("cancel")}
-                      </button>
-                    </AlertDialog.Cancel>
-                    {/* Not an AlertDialog.Action: that would close the dialog at once. */}
-                    <button
-                      type="button"
-                      onClick={confirm}
-                      disabled={pending}
-                      aria-busy={pending}
-                      className="inline-flex items-center gap-2 rounded-lg bg-destructive px-4 py-2 text-sm font-medium text-destructive-foreground hover:bg-destructive/90 disabled:opacity-70"
-                    >
-                      {pending && <Loader2 className="size-4 animate-spin" aria-hidden />}
-                      {pending ? t("emptying") : t("emptyConfirm")}
-                    </button>
-                  </div>
-                </AnimatedDiv>
-              </AlertDialog.Content>
-            </>
-          ) : null}
-        </AnimatePresence>
-      </AlertDialog.Portal>
-    </AlertDialog.Root>
+    <AlertDialog
+      open={open}
+      onCancel={() => onOpenChange(false)}
+      title={t("emptyTitle", { count: total, folder: label })}
+      description={t("emptyDescription")}
+      destructive
+      confirmLabel={t("emptyConfirm")}
+      pendingLabel={t("emptying")}
+      pending={pending}
+      onConfirm={confirm}
+    />
   );
 }
 
