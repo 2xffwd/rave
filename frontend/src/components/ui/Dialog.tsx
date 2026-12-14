@@ -25,13 +25,11 @@ export type DialogSize = "sm" | "md" | "lg" | "full";
 /** Below the md breakpoint: a sheet from the bottom, the whole screen, or a centred box. */
 export type DialogMobile = "sheet" | "full" | "center";
 
-export interface DialogProps {
+interface DialogBaseProps {
   /** Shown when true (default): a dialog rendered only while it is open needs nothing. */
   open?: boolean;
   /** Called when the dialog asks to close (Escape, a click outside, ×, DialogClose), after confirmClose said yes. */
   onClose: () => void;
-  /** The dialog's name: its heading, and what it is labelled by. */
-  title: ReactNode;
   /** A line under the title; the dialog is described by it. */
   description?: ReactNode;
   /** The title (and description) only for screen readers: a dialog that draws its own heading. */
@@ -66,6 +64,24 @@ export interface DialogProps {
   onEscapeKeyDown?: (e: KeyboardEvent) => void;
 }
 
+export type DialogProps = DialogBaseProps &
+  (
+    | {
+        /** The dialog's name: its heading, and what it is labelled by. */
+        title: ReactNode;
+        header?: never;
+      }
+    | {
+        /**
+         * A header of its own instead of the title row (a viewer's toolbar, a
+         * coloured strip): it must hold a <DialogTitle>, which names the
+         * dialog, and its own close button (<DialogClose>) if it wants one.
+         */
+        header: ReactNode;
+        title?: never;
+      }
+  );
+
 const SIZE: Record<DialogSize, string> = {
   sm: "md:max-w-sm",
   md: "md:max-w-md",
@@ -92,6 +108,7 @@ export function Dialog({
   open = true,
   onClose,
   title,
+  header,
   description,
   hideTitle,
   footer,
@@ -213,26 +230,35 @@ export function Dialog({
                   className,
                 )}
               >
-                <div className={cn("flex items-start gap-2 px-5 pt-5", hideTitle && "sr-only")}>
-                  <div className="min-w-0 flex-1">
-                    <RDialog.Title className="text-base font-semibold">{title}</RDialog.Title>
-                    {description ? (
-                      <RDialog.Description className="mt-1 text-sm text-muted-foreground">{description}</RDialog.Description>
+                {header !== undefined ? (
+                  header
+                ) : (
+                  <div className={cn("flex items-start gap-2 px-5 pt-5", hideTitle && "sr-only")}>
+                    <div className="min-w-0 flex-1">
+                      <RDialog.Title className="text-base font-semibold">{title}</RDialog.Title>
+                      {description ? (
+                        <RDialog.Description className="mt-1 text-sm text-muted-foreground">{description}</RDialog.Description>
+                      ) : null}
+                    </div>
+                    {showClose && dismissable && !hideTitle ? (
+                      <RDialog.Close
+                        className="-mr-1 -mt-1 shrink-0 rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+                        aria-label={tc("close")}
+                        data-dialog-close=""
+                      >
+                        <X className="size-4" />
+                      </RDialog.Close>
                     ) : null}
                   </div>
-                  {showClose && dismissable && !hideTitle ? (
-                    <RDialog.Close
-                      className="-mr-1 -mt-1 shrink-0 rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
-                      aria-label={tc("close")}
-                      data-dialog-close=""
-                    >
-                      <X className="size-4" />
-                    </RDialog.Close>
-                  ) : null}
-                </div>
+                )}
                 <div
                   ref={bodyRef}
-                  className={cn("min-h-0 flex-1 overflow-y-auto px-5 py-4", hideTitle && "pt-5", !footer && "pb-5", bodyClassName)}
+                  className={cn(
+                    "min-h-0 flex-1 overflow-y-auto px-5 py-4",
+                    hideTitle && "pt-5",
+                    !footer && "pb-5",
+                    bodyClassName,
+                  )}
                 >
                   {children}
                 </div>
@@ -252,3 +278,6 @@ export function Dialog({
 
 /** A button that closes its dialog (through confirmClose): `<DialogClose asChild><Button…/></DialogClose>`. */
 export const DialogClose = RDialog.Close;
+
+/** The dialog's name inside a `header` of its own. */
+export const DialogTitle = RDialog.Title;

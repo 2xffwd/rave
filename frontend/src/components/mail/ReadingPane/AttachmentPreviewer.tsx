@@ -1,10 +1,9 @@
 "use client";
 
 import { ZoomableImage } from "@/components/shared/ZoomableImage";
-import { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } from "react";
+import { useState, useEffect, useCallback, useRef, lazy, Suspense } from "react";
 import { isTypingTarget } from "@/lib/shortcuts/engine";
-import { Dialog } from "radix-ui";
-import { AnimatePresence } from "framer-motion";
+import { Dialog, DialogClose, DialogTitle } from "@/components/ui/Dialog";
 import {
   Paperclip,
   X,
@@ -21,9 +20,6 @@ import {
   Mail,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { createFadeSlideVariants, createScaleFadeVariants } from "@/lib/motion/variants";
-import { AnimatedDiv } from "@/lib/motion/AnimatedDiv";
-import { useUiStore } from "@/stores/useUiStore";
 import { formatFileSize } from "./utils";
 import { useTranslations } from "@/lib/i18n";
 import { IcsPreview } from "./IcsPreview";
@@ -172,9 +168,6 @@ export function AttachmentPreviewer({
   officePreview = false,
   urlOf,
 }: AttachmentPreviewerProps) {
-  const effectiveAnimationMode = useUiStore((s) => s.effectiveAnimationMode);
-  const overlayMotionProps = useMemo(() => createFadeSlideVariants(effectiveAnimationMode, "y"), [effectiveAnimationMode]);
-  const contentMotionProps = useMemo(() => createScaleFadeVariants(effectiveAnimationMode), [effectiveAnimationMode]);
   const [index, setIndex] = useState(initialIndex);
   const t = useTranslations("reader.attachments");
   const tc = useTranslations("common");
@@ -231,173 +224,159 @@ export function AttachmentPreviewer({
   }, [goPrev, goNext, layer]);
 
   return (
-    <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
-      <Dialog.Portal forceMount>
-        <AnimatePresence>
-          <Dialog.Overlay key="overlay" asChild>
-            <AnimatedDiv
-              data-testid="reading-pane-attachment-overlay-transition"
-              variants={overlayMotionProps}
-              initial="initial"
-              animate="animate"
-              exit="exit"
-              className="fixed inset-0 z-50 bg-black/70"
-            />
-          </Dialog.Overlay>
-          <Dialog.Content key="content" asChild>
-            <AnimatedDiv
-              data-testid="reading-pane-attachment-content-transition"
-              // The app's shortcuts (useKeyboardShortcuts) leave the keys alone while open.
-              data-attachment-preview=""
-              ref={contentRef}
-              variants={contentMotionProps}
-              initial="initial"
-              animate="animate"
-              exit="exit"
-              className="fixed inset-4 z-50 flex flex-col rounded-xl border border-border bg-background shadow-2xl"
-            >
-          {/* Header */}
-          <div className="flex items-center justify-between border-b border-border px-4 py-3">
-            <Dialog.Title className="flex items-center gap-2 text-sm font-semibold">
-              <Paperclip className="size-4 text-muted-foreground" />
-              <span className="max-w-[400px] truncate">
-                {att.filename ?? t("attachment")}
+    <Dialog
+      onClose={onClose}
+      size="full"
+      initialFocus={false}
+      overlayClassName="bg-black/70"
+      bodyClassName="flex flex-col overflow-hidden p-0"
+      testId="reading-pane-attachment-content-transition"
+      header={
+        <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
+          <DialogTitle className="flex min-w-0 items-center gap-2 text-sm font-semibold">
+            <Paperclip className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+            <span className="max-w-[400px] truncate">
+              {att.filename ?? t("attachment")}
+            </span>
+            <span className="shrink-0 text-xs font-normal text-muted-foreground">
+              ({formatFileSize(att.size)})
+            </span>
+            {attachments.length > 1 && (
+              <span className="shrink-0 text-xs font-normal text-muted-foreground">
+                — {t("position", { index: index + 1, total: attachments.length })}
               </span>
-              <span className="text-xs font-normal text-muted-foreground">
-                ({formatFileSize(att.size)})
-              </span>
-              {attachments.length > 1 && (
-                <span className="text-xs font-normal text-muted-foreground">
-                  — {t("position", { index: index + 1, total: attachments.length })}
-                </span>
-              )}
-            </Dialog.Title>
-            <div className="flex items-center gap-1">
-              {attachments.length > 1 && (
-                <>
-                  <button
-                    onClick={goPrev}
-                    disabled={index === 0}
-                    className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-30"
-                    title={tc("previous")}
-                  >
-                    <ChevronLeft className="size-4" />
-                  </button>
-                  <button
-                    onClick={goNext}
-                    disabled={index === attachments.length - 1}
-                    className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-30"
-                    title={tc("next")}
-                  >
-                    <ChevronRight className="size-4" />
-                  </button>
-                </>
-              )}
-              <a
-                href={url}
-                download={att.filename ?? undefined}
-                className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
-                title={tc("download")}
-              >
-                <Download className="size-4" />
-              </a>
-              <Dialog.Close asChild>
+            )}
+          </DialogTitle>
+          <div className="flex shrink-0 items-center gap-1">
+            {attachments.length > 1 && (
+              <>
                 <button
-                  className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
-                  title={tc("close")}
+                  type="button"
+                  onClick={goPrev}
+                  disabled={index === 0}
+                  className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-30"
+                  title={tc("previous")}
+                  aria-label={tc("previous")}
                 >
-                  <X className="size-4" />
+                  <ChevronLeft className="size-4" />
                 </button>
-              </Dialog.Close>
-            </div>
+                <button
+                  type="button"
+                  onClick={goNext}
+                  disabled={index === attachments.length - 1}
+                  className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-30"
+                  title={tc("next")}
+                  aria-label={tc("next")}
+                >
+                  <ChevronRight className="size-4" />
+                </button>
+              </>
+            )}
+            <a
+              href={url}
+              download={att.filename ?? undefined}
+              className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+              title={tc("download")}
+              aria-label={tc("download")}
+            >
+              <Download className="size-4" />
+            </a>
+            <DialogClose
+              className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+              title={tc("close")}
+              aria-label={tc("close")}
+            >
+              <X className="size-4" />
+            </DialogClose>
           </div>
+        </div>
+      }
+    >
+      {/* The app's shortcuts (useKeyboardShortcuts) leave the keys alone while open. */}
+      <div ref={contentRef} data-attachment-preview="" className="flex min-h-0 flex-1 flex-col">
+        {/* Thumbnail strip */}
+        {attachments.length > 1 && (
+          <div className="flex shrink-0 gap-2 overflow-x-auto border-b border-border bg-muted/30 px-4 py-2">
+            {attachments.map((thumb, i) => {
+              const thumbUrl = buildUrl(thumb.id);
+              const isActive = i === index;
+              return (
+                <button
+                  key={`${thumb.id}-${i}`}
+                  onClick={() => setIndex(i)}
+                  className={cn(
+                    "flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-md border-2 transition-colors",
+                    isActive
+                      ? "border-primary bg-accent"
+                      : "border-transparent bg-muted hover:border-muted-foreground/30",
+                  )}
+                  title={thumb.filename ?? t("attachmentNumber", { number: i + 1 })}
+                >
+                  {thumb.content_type.startsWith("image/") ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- blob URL thumbnail, not optimizable
+                    <img
+                      src={thumbUrl}
+                      alt={thumb.filename ?? ""}
+                      className="size-full object-cover"
+                    />
+                  ) : (
+                    <ThumbnailIcon contentType={thumb.content_type} filename={thumb.filename} />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
 
-          {/* Thumbnail strip */}
-          {attachments.length > 1 && (
-            <div className="flex shrink-0 gap-2 overflow-x-auto border-b border-border bg-muted/30 px-4 py-2">
-              {attachments.map((thumb, i) => {
-                const thumbUrl = buildUrl(thumb.id);
-                const isActive = i === index;
-                return (
-                  <button
-                    key={`${thumb.id}-${i}`}
-                    onClick={() => setIndex(i)}
-                    className={cn(
-                      "flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-md border-2 transition-colors",
-                      isActive
-                        ? "border-primary bg-accent"
-                        : "border-transparent bg-muted hover:border-muted-foreground/30",
-                    )}
-                    title={thumb.filename ?? t("attachmentNumber", { number: i + 1 })}
-                  >
-                    {thumb.content_type.startsWith("image/") ? (
-                      // eslint-disable-next-line @next/next/no-img-element -- blob URL thumbnail, not optimizable
-                      <img
-                        src={thumbUrl}
-                        alt={thumb.filename ?? ""}
-                        className="size-full object-cover"
-                      />
-                    ) : (
-                      <ThumbnailIcon contentType={thumb.content_type} filename={thumb.filename} />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
+        {/* Preview content */}
+        <div
+          className={cn(
+            "flex min-h-0 flex-1 items-center justify-center overflow-auto",
+            asPdf || isMessageType(att.content_type) ? "p-0" : "p-4",
           )}
-
-          {/* Preview content */}
-          <div
-            className={cn(
-              "flex min-h-0 flex-1 items-center justify-center overflow-auto",
-              asPdf || isMessageType(att.content_type) ? "p-0" : "p-4",
-            )}
-          >
-            {att.content_type.startsWith("image/") ? (
-              <ZoomableImage src={url} alt={att.filename ?? t("attachment")} />
-            ) : asOffice ? (
-              <Suspense fallback={<p className="text-sm text-muted-foreground">{t("converting")}</p>}>
-                <PdfPreview
-                  key={`${url}#office`}
-                  url={buildUrl(att.id, "/preview.pdf")}
-                  loadingText={t("converting")}
-                  fallback={<DownloadFallback url={url} filename={att.filename} message={t("officeUnavailable")} />}
-                  tooLong={(pages) => <DownloadFallback url={url} filename={att.filename} message={t("pdfTooLong", { pages })} />}
-                />
-              </Suspense>
-            ) : isPdfType(att.content_type) ? (
-              <Suspense fallback={<p className="text-sm text-muted-foreground">{t("loading")}</p>}>
-                <PdfPreview
-                  key={url}
-                  url={url}
-                  fallback={<DownloadFallback url={url} filename={att.filename} message={t("pdfUnavailable")} />}
-                  tooLong={(pages) => <DownloadFallback url={url} filename={att.filename} message={t("pdfTooLong", { pages })} />}
-                />
-              </Suspense>
-            ) : isMessageType(att.content_type) ? (
-              <Suspense fallback={<p className="text-sm text-muted-foreground">{t("loading")}</p>}>
-                <MessagePreview
-                  key={url}
-                  url={url}
-                  fallback={<DownloadFallback url={url} filename={att.filename} message={t("previewFailed")} />}
-                />
-              </Suspense>
-            ) : isCalendarType(att.content_type) ? (
-              <IcsPreview url={url} filename={att.filename} />
-            ) : isTextType(att.content_type) || isPgpType(att.content_type) ? (
-              <TextPreview key={url} url={url} />
-            ) : isVideoType(att.content_type) ? (
-              <video src={url} controls className="max-h-full max-w-full rounded-md" />
-            ) : isAudioType(att.content_type) ? (
-              <audio src={url} controls className="w-full max-w-md" />
-            ) : (
-              <DownloadFallback url={url} filename={att.filename} message={t("previewUnavailable")} />
-            )}
-          </div>
-            </AnimatedDiv>
-          </Dialog.Content>
-        </AnimatePresence>
-      </Dialog.Portal>
-    </Dialog.Root>
+        >
+          {att.content_type.startsWith("image/") ? (
+            <ZoomableImage src={url} alt={att.filename ?? t("attachment")} />
+          ) : asOffice ? (
+            <Suspense fallback={<p className="text-sm text-muted-foreground">{t("converting")}</p>}>
+              <PdfPreview
+                key={`${url}#office`}
+                url={buildUrl(att.id, "/preview.pdf")}
+                loadingText={t("converting")}
+                fallback={<DownloadFallback url={url} filename={att.filename} message={t("officeUnavailable")} />}
+                tooLong={(pages) => <DownloadFallback url={url} filename={att.filename} message={t("pdfTooLong", { pages })} />}
+              />
+            </Suspense>
+          ) : isPdfType(att.content_type) ? (
+            <Suspense fallback={<p className="text-sm text-muted-foreground">{t("loading")}</p>}>
+              <PdfPreview
+                key={url}
+                url={url}
+                fallback={<DownloadFallback url={url} filename={att.filename} message={t("pdfUnavailable")} />}
+                tooLong={(pages) => <DownloadFallback url={url} filename={att.filename} message={t("pdfTooLong", { pages })} />}
+              />
+            </Suspense>
+          ) : isMessageType(att.content_type) ? (
+            <Suspense fallback={<p className="text-sm text-muted-foreground">{t("loading")}</p>}>
+              <MessagePreview
+                key={url}
+                url={url}
+                fallback={<DownloadFallback url={url} filename={att.filename} message={t("previewFailed")} />}
+              />
+            </Suspense>
+          ) : isCalendarType(att.content_type) ? (
+            <IcsPreview url={url} filename={att.filename} />
+          ) : isTextType(att.content_type) || isPgpType(att.content_type) ? (
+            <TextPreview key={url} url={url} />
+          ) : isVideoType(att.content_type) ? (
+            <video src={url} controls className="max-h-full max-w-full rounded-md" />
+          ) : isAudioType(att.content_type) ? (
+            <audio src={url} controls className="w-full max-w-md" />
+          ) : (
+            <DownloadFallback url={url} filename={att.filename} message={t("previewUnavailable")} />
+          )}
+        </div>
+      </div>
+    </Dialog>
   );
 }

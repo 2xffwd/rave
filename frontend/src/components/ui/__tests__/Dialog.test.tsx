@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { Dialog, DialogClose } from "@/components/ui/Dialog";
+import { Dialog, DialogClose, DialogTitle } from "@/components/ui/Dialog";
 import { AlertDialog, useConfirm } from "@/components/ui/AlertDialog";
 import { answerConfirm } from "@/test/confirm";
 import { closesOnEscape, expectFocusTrapped, expectModalDialog, expectNoAxeViolations, openDialog } from "@/test/dialog";
@@ -22,7 +22,7 @@ function Opener({
   );
 }
 
-function Form({ close, ...props }: { close: () => void } & Partial<React.ComponentProps<typeof Dialog>>) {
+function Form({ close, ...props }: { close: () => void } & Partial<Omit<React.ComponentProps<typeof Dialog>, "title" | "header">>) {
   return (
     <Dialog
       title="Rename"
@@ -167,6 +167,29 @@ describe("Dialog", () => {
     const dialog = await screen.findByRole("dialog", { name: "Rename" });
     expectModalDialog(dialog, { name: "Rename" });
     expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
+  });
+
+  it("takes a header of its own, named by the DialogTitle in it", async () => {
+    const onClose = vi.fn();
+    render(
+      <Dialog
+        onClose={onClose}
+        header={
+          <div>
+            <DialogTitle>photo.jpg</DialogTitle>
+            <DialogClose aria-label="Close viewer">×</DialogClose>
+          </div>
+        }
+      >
+        <p>picture</p>
+      </Dialog>,
+    );
+    const dialog = await screen.findByRole("dialog", { name: "photo.jpg" });
+    expectModalDialog(dialog, { name: "photo.jpg" });
+    expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
+    await expectNoAxeViolations(dialog);
+    fireEvent.click(screen.getByRole("button", { name: "Close viewer" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
 
