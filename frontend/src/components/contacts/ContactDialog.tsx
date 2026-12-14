@@ -1,15 +1,11 @@
 "use client";
 
 import { useState, useCallback, useEffect, useMemo } from "react";
-import { createPortal } from "react-dom";
-import { AnimatePresence } from "framer-motion";
 import { Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { useUiStore } from "@/stores/useUiStore";
-import { createFadeSlideVariants, createScaleFadeVariants } from "@/lib/motion/variants";
-import { AnimatedDiv } from "@/lib/motion/AnimatedDiv";
+import { Dialog } from "@/components/ui/Dialog";
 import { useTranslations } from "@/lib/i18n";
 import { useContactBooks } from "@/hooks/useContacts";
 import { EMAIL_KINDS, PHONE_KINDS, kindKey, kindText } from "@/lib/contactKinds";
@@ -275,9 +271,6 @@ export function ContactDialog({
   const books = useMemo(() => (allBooks ?? NO_BOOKS).filter((b) => b.can_write), [allBooks]);
   const [book, setBook] = useState<string | null>(null);
   const chosenBook = book ?? (books[0] ? String(books[0].id) : "");
-  const effectiveAnimationMode = useUiStore((s) => s.effectiveAnimationMode);
-  const overlayMotionProps = useMemo(() => createFadeSlideVariants(effectiveAnimationMode, "y"), [effectiveAnimationMode]);
-  const contentMotionProps = useMemo(() => createScaleFadeVariants(effectiveAnimationMode), [effectiveAnimationMode]);
 
   // Reset form when dialog opens, seeding with any pre-filled values
   useEffect(() => {
@@ -296,16 +289,6 @@ export function ContactDialog({
       setBook(null);
     }
   }, [open, initialEmail, initialName, initialCompany, initialNotes, initialEmailKind, initialPhones, initialEmails, initialBirthday, initialAddresses]);
-
-  // Close on Escape
-  useEffect(() => {
-    if (!open) return;
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [open, onClose]);
 
   // A name, an address, a phone number or a company is enough (no address is needed).
   const canSave = Boolean(name.trim() || email.trim() || company.trim() || phones.some((p) => p.value.trim()));
@@ -330,48 +313,28 @@ export function ContactDialog({
     [canSave, name, email, company, notes, emailKind, phones, moreEmails, birthday, addresses, mode, chosenBook, onSubmit],
   );
 
-  if (typeof document === "undefined") return null;
-
-  return createPortal(
-    <AnimatePresence>
-      {open ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center">
-          {/* Overlay */}
-          <AnimatedDiv
-            data-testid="contact-dialog-overlay-transition"
-            variants={overlayMotionProps}
-            initial={overlayMotionProps.initial}
-            animate={overlayMotionProps.animate}
-            exit={overlayMotionProps.exit}
-            className="absolute inset-0 bg-black/50"
-            onClick={onClose}
-          />
-
-          {/* Dialog */}
-          <AnimatedDiv
-            data-testid="contact-dialog-content-transition"
-            variants={contentMotionProps}
-            initial={contentMotionProps.initial}
-            animate={contentMotionProps.animate}
-            exit={contentMotionProps.exit}
-            className="relative z-10 max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-lg border border-border bg-background p-6 shadow-xl"
-          >
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-lg font-semibold text-foreground">
-            {mode === "edit" ? t("editContact") : t("newContact")}
-          </h2>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={onClose}
-            className="text-muted-foreground"
-            aria-label={tc("close")}
-          >
-            <X className="size-4" />
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={mode === "edit" ? t("editContact") : t("newContact")}
+      testId="contact-dialog-content-transition"
+      // Nothing focused at first, as before: on a phone a field would bring up the keyboard over the form.
+      initialFocus={false}
+      footer={
+        <>
+          <Button type="button" variant="outline" onClick={onClose} disabled={isPending}>
+            {tc("cancel")}
           </Button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-4">
+          <Button type="submit" form="contact-dialog-form" disabled={isPending || !canSave}>
+            {isPending
+              ? mode === "edit" ? tc("saving") : t("dialog.creating")
+              : mode === "edit" ? t("dialog.saveChanges") : t("dialog.create")}
+          </Button>
+        </>
+      }
+    >
+        <form id="contact-dialog-form" onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1.5">
             <Label htmlFor="contact-name">{tc("name")}</Label>
             <Input
@@ -471,26 +434,7 @@ export function ContactDialog({
             </p>
           )}
 
-          <div className="flex justify-end gap-2 pt-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={onClose}
-              disabled={isPending}
-            >
-              {tc("cancel")}
-            </Button>
-            <Button type="submit" disabled={isPending || !canSave}>
-              {isPending
-                ? mode === "edit" ? tc("saving") : t("dialog.creating")
-                : mode === "edit" ? t("dialog.saveChanges") : t("dialog.create")}
-            </Button>
-          </div>
         </form>
-          </AnimatedDiv>
-        </div>
-      ) : null}
-    </AnimatePresence>,
-    document.body,
+    </Dialog>
   );
 }

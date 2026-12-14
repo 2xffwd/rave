@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { createPortal } from "react-dom";
+import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/Dialog";
 import { displayName } from "@/hooks/useAllContacts";
 import { useContactBooks } from "@/hooks/useContacts";
 import { SourceBadge, bookLabel } from "@/components/contacts/ContactSource";
@@ -105,30 +105,10 @@ export function MergeDialog(props: DialogProps) {
 
 /** The dialog's frame: a title, a scrolling body, the buttons. */
 function Frame({ title, onClose, children, buttons }: { title: React.ReactNode; onClose: () => void; children: React.ReactNode; buttons: React.ReactNode }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-  return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4">
-      <div className="fixed inset-0 bg-black/50" onClick={onClose} />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="merge-dialog-title"
-        className="relative z-10 flex max-h-full w-full max-w-2xl flex-col rounded-lg border border-border bg-card shadow-lg"
-      >
-        <h2 id="merge-dialog-title" className="px-5 pb-2 pt-5 text-lg font-semibold text-foreground">
-          {title}
-        </h2>
-        <div className="min-h-0 flex-1 overflow-y-auto px-5">{children}</div>
-        <div className="flex justify-end gap-2 border-t border-border px-5 py-3">{buttons}</div>
-      </div>
-    </div>,
-    document.body,
+  return (
+    <Dialog onClose={onClose} title={title} size="lg" testId="merge-dialog" footer={buttons}>
+      {children}
+    </Dialog>
   );
 }
 
