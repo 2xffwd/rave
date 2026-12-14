@@ -180,7 +180,7 @@ async fn backward(room: &Room, from: Option<&str>, limit: u32) -> Result<matrix_
     let mut request = MessagesOptions::backward();
     request.from = from.map(str::to_owned);
     request.limit = limit.into();
-    match tokio::time::timeout(REQUEST_TIMEOUT, room.messages(request)).await {
+    match super::timing::homeserver("messages", tokio::time::timeout(REQUEST_TIMEOUT, room.messages(request))).await {
         Err(_) => Err(PageError { bad_token: false, message: "Timed out reading chat history".into() }),
         Ok(Err(e)) => Err(PageError {
             bad_token: from.is_some()

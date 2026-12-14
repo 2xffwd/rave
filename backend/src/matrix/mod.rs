@@ -52,6 +52,7 @@ pub mod names;
 pub mod rooms;
 pub mod special;
 pub mod supervise;
+pub mod timing;
 pub mod verify;
 
 use std::collections::{HashMap, HashSet};
@@ -642,6 +643,7 @@ impl MatrixManager {
         let started = Instant::now();
         let homeserver = stored.homeserver.clone();
         let client = self.restored(user, account, stored).await?;
+        let restore_ms = started.elapsed().as_millis() as u64;
         let token_rejected = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let stats = Arc::new(std::sync::Mutex::new(SyncStats { started_ms: now_ms(), ..Default::default() }));
         let mut tasks = Vec::new();
@@ -1149,6 +1151,7 @@ impl MatrixManager {
                     if st.all_rooms_ms.is_none() && max.is_some_and(|m| rooms as u32 >= m) {
                         st.all_rooms_ms = Some(started.elapsed().as_millis() as u64);
                         tracing::info!(user = %short(&user), rooms, ms = st.all_rooms_ms, "Matrix: all rooms loaded");
+                        timing::first_sync(&user, account, rls.client(), restore_ms, st.first_running_ms, st.all_rooms_ms.unwrap_or_default(), rooms);
                     }
                     if st.all_rooms_ms.is_some() && st.first_running_ms.is_some() {
                         break;
@@ -1597,7 +1600,7 @@ impl UserClient {
             return Ok(t.clone());
         }
         let room = self.client.get_room(room_id).ok_or("no such room")?;
-        let t = Arc::new(room.timeline().await.map_err(|e| e.to_string())?);
+        let t = Arc::new(timing::phase("timeline_open", room.timeline()).await.map_err(|e| e.to_string())?);
         self.timelines.lock().await.insert(room_id.to_owned(), t.clone());
         Ok(t)
     }
