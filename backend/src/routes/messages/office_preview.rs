@@ -111,7 +111,8 @@ pub(crate) async fn converted_pdf(
     let mut res = Response::builder()
         // Only ever a PDF (checked), for pdf.js; never HTML.
         .header("content-type", "application/pdf")
-        .header("content-disposition", format!("inline; filename=\"{stem}.pdf\""))
+        // RFC 5987: a name with å, ä or ö is not a valid header value as is.
+        .header("content-disposition", super::inline_image::content_disposition(&format!("{stem}.pdf")))
         .header("cache-control", "private, no-cache")
         .body(axum::body::Body::from(pdf))
         .map_err(|e| AppError::InternalError(format!("Failed to build response: {e}")))?;

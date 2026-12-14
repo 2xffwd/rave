@@ -9029,6 +9029,21 @@ exit 0
         }
 
         #[tokio::test]
+        async fn a_name_with_non_ascii_letters_previews() {
+            // The header value was built from the raw name, which only
+            // takes ASCII: a 500 after a successful conversion.
+            let (url, _hits) = fake_gotenberg(Fake::Pdf).await;
+            let env = Env::new(Some(&url), vec![attachment("Mottagningsbekräftelse.docx", DOCX, b"PK\x03\x04 fake docx")], MB, Duration::from_secs(5));
+            let (status, headers, body) = env.get(42, 0, true).await;
+            assert_eq!(status, StatusCode::OK);
+            assert_eq!(
+                headers.get("content-disposition").unwrap(),
+                "inline; filename=\"Mottagningsbekr_ftelse.pdf\"; filename*=UTF-8''Mottagningsbekr%C3%A4ftelse.pdf"
+            );
+            assert_eq!(body, b"%PDF-1.7 converted docx");
+        }
+
+        #[tokio::test]
         async fn converts_an_office_attachment_and_serves_the_cached_pdf_after() {
             let (url, hits) = fake_gotenberg(Fake::Pdf).await;
             let env = Env::new(Some(&url), vec![attachment("Report \"Q3\".docx", DOCX, b"PK\x03\x04 fake docx")], MB, Duration::from_secs(5));
@@ -9036,7 +9051,7 @@ exit 0
             let (status, headers, body) = env.get(42, 0, true).await;
             assert_eq!(status, StatusCode::OK);
             assert_eq!(headers.get("content-type").unwrap(), "application/pdf");
-            assert_eq!(headers.get("content-disposition").unwrap(), "inline; filename=\"Report Q3.pdf\"");
+            assert_eq!(headers.get("content-disposition").unwrap(), "inline; filename=\"Report Q3.pdf\"; filename*=UTF-8''Report%20Q3.pdf");
             assert_eq!(headers.get("x-content-type-options").unwrap(), "nosniff");
             assert_eq!(headers.get("content-security-policy").unwrap(), crate::routes::untrusted::SANDBOX_CSP);
             assert_eq!(body, b"%PDF-1.7 converted docx");
