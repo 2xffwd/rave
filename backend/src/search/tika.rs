@@ -99,12 +99,14 @@ pub struct Tika {
 static GLOBAL: OnceLock<Arc<Tika>> = OnceLock::new();
 
 /// Set up from the config (`TIKA_URL`); a bad URL is logged and leaves it off.
-pub fn init(config: &AppConfig) {
+/// With the built-in OCR on (`builtin_ocr`), Tika runs no OCR (`TIKA_OCR` is
+/// not used): see `search::extract`.
+pub fn init(config: &AppConfig, builtin_ocr: bool) {
     let Some(url) = config.tika_url.as_deref().map(str::trim).filter(|u| !u.is_empty()) else {
         return;
     };
     let made = Tika::new(url, config.tika_max_bytes, Duration::from_secs(config.tika_timeout()), config.tika_content_types.as_deref())
-        .map(|t| t.with_ocr(config.tika_ocr, config.tika_min_image_bytes, config.tika_generation));
+        .map(|t| t.with_ocr(config.tika_ocr && !builtin_ocr, config.tika_min_image_bytes, config.tika_generation));
     match made {
         Ok(tika) => {
             tracing::info!(url = %tika.endpoint, max_bytes = tika.max_bytes, ocr = tika.ocr, timeout_secs = tika.timeout.as_secs(), "Attachment text extraction through Tika");

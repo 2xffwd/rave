@@ -1000,6 +1000,8 @@ async fn server_search_wanted(config: &crate::config::AppConfig, db_pool_manager
 /// Rave's own index covers the user's mailbox: every body is indexed (deep
 /// indexing on), attachments too (Tika configured, backfill done), and no
 /// rebuild is running. Then the IMAP server's search has nothing to add.
+/// The built-in OCR alone does not count: without Tika, the text of Office
+/// files and of PDFs' text layers is not in the index.
 pub async fn rave_index_complete(db_pool_manager: &db::pool::DbPoolManager, user_hash: &str) -> bool {
     index_complete_with(db_pool_manager, user_hash, crate::search::tika::global().is_some()).await
 }

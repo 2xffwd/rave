@@ -50,10 +50,11 @@ export interface ServerStatus {
     not_delivered: number;
     last_not_delivered: string | null;
   }[] | null;
-  /** Attachment text (Tika) and whether search still asks the mail server. */
+  /** Attachment text (Tika, built-in OCR) and whether search still asks the mail server. */
   search?: {
-    tika: "off" | "connected" | "unreachable";
-    /** null when Tika is off. */
+    /** "builtin": no Tika, only the built-in OCR reads attachments. */
+    tika: "off" | "builtin" | "connected" | "unreachable";
+    /** null when nothing reads attachments. */
     attachments: {
       messages: number;
       done: number;
@@ -61,8 +62,10 @@ export interface ServerStatus {
       retrying: number;
       attachments: number;
     } | null;
-    /** Tika reads scanned pages and images (TIKA_OCR). */
+    /** Scanned pages and images are read (built-in OCR, or TIKA_OCR). */
     ocr?: boolean;
+    /** By Rave itself (built-in OCR), not Tika. */
+    builtin_ocr?: boolean;
     /** After the Tika setup changed: the look for attachments to read again, while it runs. */
     recheck?: { checked: number; requeued: number } | null;
     server_search: "auto" | "always" | "off";

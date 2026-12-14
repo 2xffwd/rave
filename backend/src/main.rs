@@ -251,8 +251,9 @@ async fn server_main() -> Result<(), Box<dyn std::error::Error>> {
             .expect("HTTP client should build"),
     );
 
-    // Attachment text for the search index, when TIKA_URL is set.
-    search::tika::init(&config);
+    // Attachment text for the search index: Tika (TIKA_URL) and the
+    // built-in OCR.
+    search::extract::init(&config);
 
     // Build the per-user SQLite connection pool manager and spawn its idle
     // eviction sweep.
