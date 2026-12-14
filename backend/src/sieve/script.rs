@@ -151,10 +151,17 @@ impl Script {
         Ok(format!("s{}", self.segments.len() - 1))
     }
 
-    /// Add a rule before every other one, but after the rule named `keep_first`
-    /// when that one is first (the junk senders, which must win); returns its id.
+    /// Add a rule before every other one, but after the spam rules at the top:
+    /// the rule named `keep_first` (the junk senders, which must win) and the
+    /// user's own spam tests (`X-Spam-*` headers, `spamtest`, `virustest`), so
+    /// spam with a forged sender is still junked. Returns its id.
     pub fn add_first(&mut self, edit: RuleEdit, keep_first: Option<&str>) -> Result<String, String> {
-        let after = usize::from(keep_first.is_some_and(|n| self.rules().first().is_some_and(|r| r.name == n)));
+        let after = self
+            .segments
+            .iter()
+            .filter(|s| !matches!(s.kind, Kind::Require(_)))
+            .take_while(|s| keep_first.is_some_and(|n| rule_name(&s.leading).as_deref() == Some(n)) || is_spam_test(&s.text))
+            .count();
         let id = self.add(edit)?;
         let mut ids: Vec<String> = self.rules().into_iter().map(|r| r.id).collect();
         ids.retain(|x| *x != id);
@@ -1416,5 +1423,54 @@ if header :contains "subject" "x" {
         assert!(text.trim_start().starts_with("require"), "{text}");
         let pos = |n: &str| text.find(&format!("# rule:[{n}]")).unwrap();
         assert!(pos("Spam senders") < pos("Shop") && pos("Shop") < pos("News") && pos("News") < pos("Everything home"), "{text}");
+    }
+
+    #[test]
+    fn a_rule_added_first_stays_below_hand_written_spam_tests() {
+        let src = "require [\"fileinto\"];\n\nif header :contains \"X-Spam-Flag\" \"YES\" {\n    fileinto \"Junk\";\n    stop;\n}\n\n# rule:[Home]\nif address :domain :is \"from\" \"example.com\" {\n    fileinto \"INBOX\";\n}\n";
+        let mut s = Script::parse(src);
+        let edit = RuleEdit::Structured {
+            name: "Shop".into(),
+            data: RuleData {
+                enabled: true,
+                match_mode: "all".into(),
+                conditions: vec![FilterCondition { field: "from".into(), op: "contains".into(), value: "shop@example.com".into() }],
+                actions: vec![FilterAction { action_type: "move".into(), action_value: Some("Receipts".into()) }],
+                stop_processing: true,
+            },
+        };
+        s.add_first(edit, Some("Spam senders")).unwrap();
+        let rules = s.rules();
+        assert!(rules[0].conditions.first().is_some_and(|c| c.value == "YES") || rules[0].raw.is_some(), "{rules:?}");
+        assert_eq!(rules[1].name, "Shop");
+        assert_eq!(rules[2].name, "Home");
+    }
+
+    /// Settings open in one tab; a filter made first on the phone shifts
+    /// every id: the old tab's id now names another rule, and its version
+    /// tells.
+    #[test]
+    fn ids_shift_with_a_rule_added_first_but_versions_tell() {
+        let mut s = Script::parse(ROUNDCUBE);
+        let listed = s.rules();
+        let edit = RuleEdit::Structured {
+            name: "New".into(),
+            data: RuleData {
+                enabled: true,
+                match_mode: "all".into(),
+                conditions: vec![FilterCondition { field: "from".into(), op: "contains".into(), value: "a@example.com".into() }],
+                actions: vec![FilterAction { action_type: "mark_read".into(), action_value: None }],
+                stop_processing: false,
+            },
+        };
+        s.add_first(edit, None).unwrap();
+        let now = s.rules();
+        let old = &listed[1];
+        let same_id = now.iter().find(|r| r.id == old.id).unwrap();
+        assert_ne!(same_id.name, old.name, "the id names another rule now");
+        assert_ne!(same_id.version, old.version);
+        let moved = now.iter().find(|r| r.name == old.name).unwrap();
+        assert_eq!(moved.version, old.version, "the rule itself keeps its version");
+        assert!(old.version.is_some());
     }
 }
