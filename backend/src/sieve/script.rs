@@ -935,7 +935,10 @@ fn condition_sieve(c: &FilterCondition) -> Result<String, String> {
         }
         "subject" | "from" | "to" | "cc" => {
             let field = c.field.as_str();
-            let kind = if field == "subject" { "header" } else { "address" };
+            // "Contains" on From looks at the whole header, the name as well as
+            // the address, as Rave's own filters and a search by name do.
+            let whole = field == "subject" || (field == "from" && matches!(c.op.as_str(), "contains" | "not_contains"));
+            let kind = if whole { "header" } else { "address" };
             match c.op.as_str() {
                 "contains" => format!("{kind} :contains {} {}", q(field), q(v)),
                 "not_contains" => format!("not {kind} :contains {} {}", q(field), q(v)),
@@ -1104,6 +1107,31 @@ if header :contains "subject" "x" {
     }
 
     #[test]
+    fn from_contains_is_a_header_test_so_the_name_counts_too() {
+        let mut s = Script::parse("");
+        let cond = |op: &str, value: &str| FilterCondition { field: "from".into(), op: op.into(), value: value.into() };
+        let id = s
+            .add(RuleEdit::Structured {
+                name: "Alice".into(),
+                data: RuleData {
+                    enabled: true,
+                    match_mode: "all".into(),
+                    conditions: vec![cond("contains", "Alice Smith"), cond("not_contains", "Bob"), cond("equals", "alice@example.com")],
+                    actions: vec![FilterAction { action_type: "move".into(), action_value: Some("Friends".into()) }],
+                    stop_processing: false,
+                },
+            })
+            .unwrap();
+        let out = s.to_text();
+        assert!(out.contains("header :contains \"from\" \"Alice Smith\""), "{out}");
+        assert!(out.contains("not header :contains \"from\" \"Bob\""), "{out}");
+        assert!(out.contains("address :is \"from\" \"alice@example.com\""), "{out}");
+        let rules = Script::parse(&out).rules();
+        assert_eq!(rules[0].id, id);
+        assert_eq!(rules[0].conditions, vec![cond("contains", "Alice Smith"), cond("not_contains", "Bob"), cond("equals", "alice@example.com")]);
+    }
+
+    #[test]
     fn disabled_rules_use_the_roundcube_form() {
         let mut s = Script::parse("require [\"fileinto\"];\n");
         let id = s
@@ -1122,7 +1150,7 @@ if header :contains "subject" "x" {
             })
             .unwrap();
         let out = s.to_text();
-        assert!(out.contains("# rule:[Av]\nif false # anyof (address :contains \"from\" \"a@b\", address :domain :contains \"from\" \"c.se\")\n{\n    fileinto \"Köp\";\n    stop;\n}"), "{out}");
+        assert!(out.contains("# rule:[Av]\nif false # anyof (header :contains \"from\" \"a@b\", address :domain :contains \"from\" \"c.se\")\n{\n    fileinto \"Köp\";\n    stop;\n}"), "{out}");
         let rules = Script::parse(&out).rules();
         assert_eq!(rules.len(), 1);
         assert_eq!(rules[0].id, id);

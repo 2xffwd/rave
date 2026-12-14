@@ -93,6 +93,9 @@ pub struct UpdateFilterRule {
 /// All message fields needed to evaluate filter conditions.
 pub struct MessageContext<'a> {
     pub from_address: &'a str,
+    /// The sender's display name ("Alice Smith"): a From "contains" condition
+    /// looks at it as well as the address, as a search by name does.
+    pub from_name: &'a str,
     pub to_addresses: &'a str,
     pub cc_addresses: &'a str,
     pub subject: &'a str,
@@ -427,7 +430,7 @@ pub fn cached_matches(
 ) -> Result<Vec<(String, u32)>, String> {
     let placeholders = (1..=scope.folders.len()).map(|i| format!("?{i}")).collect::<Vec<_>>().join(", ");
     let sql = format!(
-        "SELECT folder, uid, from_address, to_addresses, cc_addresses, subject, snippet, size, has_attachments, in_reply_to
+        "SELECT folder, uid, from_address, to_addresses, cc_addresses, subject, snippet, size, has_attachments, in_reply_to, from_name
          FROM messages WHERE {} AND (folder IN ({placeholders}) OR folder = 'INBOX' COLLATE NOCASE)
          ORDER BY date_epoch DESC, uid DESC",
         crate::folder_kind::sql_not_excluded(conn, "folder")
@@ -450,15 +453,17 @@ pub fn cached_matches(
                 row.get::<_, u32>(7)?,
                 row.get::<_, bool>(8)?,
                 row.get::<_, Option<String>>(9)?,
+                row.get::<_, String>(10)?,
             ))
         };
-        let (folder, uid, from, to, cc, subject, snippet, size, has_attachments, in_reply_to) =
+        let (folder, uid, from, to, cc, subject, snippet, size, has_attachments, in_reply_to, from_name) =
             read().map_err(|e| format!("Failed to read message row: {e}"))?;
         if !scope.admits(&folder, &from) || only.is_some_and(|set| !set.contains(&(folder.clone(), uid))) {
             continue;
         }
         let ctx = MessageContext {
             from_address: &from,
+            from_name: &from_name,
             to_addresses: &to,
             cc_addresses: &cc,
             subject: &subject,
@@ -479,6 +484,14 @@ pub fn cached_matches(
 
 fn eval_condition(cond: &FilterCondition, ctx: &MessageContext<'_>) -> bool {
     match cond.field.as_str() {
+        // "Contains" (and "does not contain") look at the whole From: the
+        // name as well as the address, as the header test Sieve uses does and
+        // as a search by name (`from:"Alice Smith"`) finds it. The other
+        // comparisons are on the address.
+        "from" if matches!(cond.op.as_str(), "contains" | "not_contains") => {
+            let whole = format!("{} <{}>", ctx.from_name, ctx.from_address);
+            string_matches(&whole, &cond.op, &cond.value)
+        }
         "from" => string_matches(ctx.from_address, &cond.op, &cond.value),
         "to" => string_matches(ctx.to_addresses, &cond.op, &cond.value),
         "cc" => string_matches(ctx.cc_addresses, &cond.op, &cond.value),
@@ -599,6 +612,7 @@ mod tests {
     fn ctx<'a>(from: &'a str, to: &'a str, cc: &'a str, subject: &'a str) -> MessageContext<'a> {
         MessageContext {
             from_address: from,
+            from_name: "",
             to_addresses: to,
             cc_addresses: cc,
             subject,
@@ -908,6 +922,31 @@ mod tests {
 
         let found = vec![("Sent".to_string(), 3), ("INBOX".to_string(), 2), ("Archive".to_string(), 5), ("INBOX".to_string(), 1)];
         assert_eq!(within_scope(&conn, found, &scope).unwrap(), vec![("INBOX".to_string(), 1)], "a search's results taken as the filter's");
+    }
+
+    /// A filter made from the search `from:"Alice Smith"` files Alice's later
+    /// mail: "From contains" looks at the name as well as the address.
+    #[test]
+    fn from_contains_matches_the_senders_name_too() {
+        let cond = |op: &str, value: &str| FilterCondition { field: "from".into(), op: op.into(), value: value.into() };
+        let alice = MessageContext { from_name: "Alice Smith", ..ctx("alice@example.com", "", "", "Hi") };
+        assert!(eval_condition(&cond("contains", "alice smith"), &alice));
+        assert!(eval_condition(&cond("contains", "alice@example.com"), &alice));
+        assert!(!eval_condition(&cond("not_contains", "Alice Smith"), &alice));
+        assert!(eval_condition(&cond("not_contains", "Bob"), &alice));
+        // Is, starts and ends with: the address.
+        assert!(eval_condition(&cond("equals", "alice@example.com"), &alice));
+        assert!(!eval_condition(&cond("equals", "Alice Smith"), &alice));
+        assert!(eval_condition(&cond("domain_equals", "example.com"), &alice));
+
+        let conn = open_test_db();
+        crate::db::folders::insert_folder_if_new(&conn, "INBOX", None, "").unwrap();
+        crate::db::messages::upsert_message(&conn, "INBOX", 1, crate::db::messages::UpsertMessageParams {
+            message_id: None, in_reply_to: None, references_header: None, subject: "Hi", from_address: "alice@example.com", from_name: "Alice Smith",
+            to_json: "[]", cc_json: "[]", date: "", date_epoch: 1, flags_csv: "", size: 10, has_attachments: false, snippet: "", reaction: None,
+        }).unwrap();
+        let scope = FilterScope::new([], Vec::new());
+        assert_eq!(cached_matches(&conn, &[cond("contains", "Alice Smith")], "all", &scope, None, 10).unwrap().len(), 1, "Also apply counts it the same way");
     }
 
     #[test]

@@ -395,6 +395,7 @@ async fn run_idle_session(
 /// must be `'static`, so it can't hold borrows into `new_messages`).
 struct OwnedMessageContext {
     from_address: String,
+    from_name: String,
     to_addresses: String,
     cc_addresses: String,
     subject: String,
@@ -584,6 +585,7 @@ pub(crate) async fn process_new_messages(ctx: MessageProcessingCtx<'_>, max_uid_
         let matched = db::pool::with_user_db(db_pool_manager, user_hash, {
             let ctx = OwnedMessageContext {
                 from_address: msg.from_address.clone(),
+                from_name: msg.from_name.clone(),
                 to_addresses: msg.to_addresses.clone(),
                 cc_addresses: msg.cc_addresses.clone(),
                 subject: msg.subject.clone(),
@@ -596,6 +598,7 @@ pub(crate) async fn process_new_messages(ctx: MessageProcessingCtx<'_>, max_uid_
                 conn,
                 &db::filters::MessageContext {
                     from_address: &ctx.from_address,
+                    from_name: &ctx.from_name,
                     to_addresses: &ctx.to_addresses,
                     cc_addresses: &ctx.cc_addresses,
                     subject: &ctx.subject,

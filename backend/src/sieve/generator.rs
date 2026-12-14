@@ -121,7 +121,13 @@ fn condition_to_sieve(cond: &FilterCondition) -> Option<String> {
     let v = &cond.value;
     let address = matches!(cond.field.as_str(), "from" | "to" | "cc");
 
+    // Contains looks at the whole header (name and address); is, starts and
+    // ends with compare the address, as Rave's own filters do.
     let test = match cond.op.as_str() {
+        "equals" if address => format!("address :is \"{}\" \"{}\"", header, escape_sieve(v)),
+        "not_equals" if address => format!("not address :is \"{}\" \"{}\"", header, escape_sieve(v)),
+        "starts_with" if address => format!("address :matches \"{}\" \"{}*\"", header, escape_sieve_glob(v)),
+        "ends_with" if address => format!("address :matches \"{}\" \"*{}\"", header, escape_sieve_glob(v)),
         "domain_contains" if address => format!("address :domain :contains \"{}\" \"{}\"", header, escape_sieve(v)),
         "domain_equals" if address => format!("address :domain :is \"{}\" \"{}\"", header, escape_sieve(v)),
         "contains" => format!("header :contains \"{}\" \"{}\"", header, escape_sieve(v)),

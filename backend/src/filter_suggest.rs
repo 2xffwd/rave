@@ -350,6 +350,7 @@ pub fn covered(rules: &[FilterRule], candidate: &Candidate) -> bool {
                     && candidate.senders.iter().all(|sender| {
                         let ctx = MessageContext {
                             from_address: sender,
+                            from_name: "",
                             to_addresses: "",
                             cc_addresses: "",
                             subject: "",

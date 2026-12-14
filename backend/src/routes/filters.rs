@@ -23,6 +23,7 @@ use crate::smtp::types::FILTER_FORWARD_HEADER;
 /// `'static`, so it can't hold borrows into the message list).
 struct OwnedMessageContext {
     from_address: String,
+    from_name: String,
     to_addresses: String,
     cc_addresses: String,
     subject: String,
@@ -688,6 +689,7 @@ pub async fn apply_filters_handler(
     'msg: for msg in &messages {
         let owned_ctx = OwnedMessageContext {
             from_address: msg.from_address.clone(),
+            from_name: msg.from_name.clone(),
             to_addresses: msg.to_addresses.clone(),
             cc_addresses: msg.cc_addresses.clone(),
             subject: msg.subject.clone(),
@@ -700,6 +702,7 @@ pub async fn apply_filters_handler(
         let matched = db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
             let ctx = MessageContext {
                 from_address: &owned_ctx.from_address,
+                from_name: &owned_ctx.from_name,
                 to_addresses: &owned_ctx.to_addresses,
                 cc_addresses: &owned_ctx.cc_addresses,
                 subject: &owned_ctx.subject,
