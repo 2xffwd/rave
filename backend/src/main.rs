@@ -30,6 +30,7 @@ mod mail_transport;
 mod mfa;
 mod mute;
 mod net_guard;
+mod ocr;
 mod office_preview;
 mod sieve;
 mod smtp;
