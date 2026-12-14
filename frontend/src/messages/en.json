@@ -5310,6 +5310,7 @@
     },
     "shownOf": "{shown} of {total}",
     "loadMore": "Load more",
-    "tooLargeToAttach": "too large to attach (at most {max})"
+    "tooLargeToAttach": "too large to attach (at most {max})",
+    "tooManyToUpload": "Too many files and folders to upload at once (at most {max}). Upload the folder in parts."
   }
 }

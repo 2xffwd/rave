@@ -5310,6 +5310,7 @@
     },
     "shownOf": "{shown} sur {total}",
     "loadMore": "Afficher plus",
-    "tooLargeToAttach": "trop volumineux pour être joint (au plus {max})"
+    "tooLargeToAttach": "trop volumineux pour être joint (au plus {max})",
+    "tooManyToUpload": "Trop de fichiers et de dossiers à importer en une fois (au plus {max}). Importez le dossier en plusieurs parties."
   }
 }

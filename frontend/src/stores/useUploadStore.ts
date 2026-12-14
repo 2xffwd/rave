@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { toast } from "sonner";
 import { translate } from "@/lib/i18n";
 import { ApiRequestError, errorMessage } from "@/lib/apiErrors";
-import { createFolderPaths, uploadOne, UploadAborted, type CollectedUpload, type UploadItem } from "@/lib/filesUpload";
+import { createFolderPaths, MAX_UPLOAD_ITEMS, uploadOne, UploadAborted, type CollectedUpload, type UploadItem } from "@/lib/filesUpload";
 import type { UploadConflict } from "@/types/files";
 
 /*
@@ -134,6 +134,10 @@ export const useUploadStore = create<UploadState>((set, get) => {
     enqueue: (upload, parent) => {
       if (locked) {
         toast.info(translate("demo")("lockedUploads"));
+        return;
+      }
+      if (upload.tooMany || upload.items.length + upload.emptyFolders.length > MAX_UPLOAD_ITEMS) {
+        toast.error(translate("files")("tooManyToUpload", { max: MAX_UPLOAD_ITEMS.toLocaleString() }));
         return;
       }
       const batch = nextBatch++;

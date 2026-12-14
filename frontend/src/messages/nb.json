@@ -5310,6 +5310,7 @@
     },
     "shownOf": "{shown} av {total}",
     "loadMore": "Vis flere",
-    "tooLargeToAttach": "for stor til å legges ved (maks. {max})"
+    "tooLargeToAttach": "for stor til å legges ved (maks. {max})",
+    "tooManyToUpload": "For mange filer og mapper til å laste opp samtidig (maks. {max}). Last opp mappen i deler."
   }
 }

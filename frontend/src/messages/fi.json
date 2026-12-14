@@ -5310,6 +5310,7 @@
     },
     "shownOf": "{shown}/{total}",
     "loadMore": "Näytä lisää",
-    "tooLargeToAttach": "liian suuri liitettäväksi (enintään {max})"
+    "tooLargeToAttach": "liian suuri liitettäväksi (enintään {max})",
+    "tooManyToUpload": "Liian monta tiedostoa ja kansiota lähetettäväksi kerralla (enintään {max}). Lähetä kansio osissa."
   }
 }
