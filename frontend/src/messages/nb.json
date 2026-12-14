@@ -3180,6 +3180,7 @@
       "sieveRejected": "E-postserveren godtok ikke filtrene: {detail}",
       "sieveNotConfigured": "Blokkering av avsendere krever filtre på e-postserveren, og det er ikke satt opp",
       "filterInvalid": "Filteret kunne ikke lagres: {detail}",
+      "filterChanged": "Filtrene på e-postserveren er endret siden listen ble lastet (i en annen fane eller enhet). Listen er lastet på nytt: sjekk regelen og prøv igjen.",
       "nameRequired": "Skriv inn et navn",
       "nameTooLong": "Navnet er for langt",
       "emailRequired": "Skriv inn en e-postadresse",

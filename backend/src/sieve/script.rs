@@ -124,6 +124,7 @@ impl Script {
                 updated_at: String::new(),
                 raw,
                 agent: is_agent(&s.leading),
+                version: Some(segment_version(s)),
             });
         }
         out
@@ -366,6 +367,24 @@ impl Script {
 /// may change or delete only rules with it. Other Sieve editors may drop it, which
 /// makes the rule the user's own: a mark can be lost, never gained.
 pub const AGENT_MARK: &str = "# rave:agent";
+
+/// A rule's version (see `FilterRule::version`): a hash of its name, marks
+/// and text as they are in the script.
+fn segment_version(s: &Segment) -> String {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    s.leading.trim().hash(&mut h);
+    s.text.hash(&mut h);
+    format!("{:016x}", h.finish())
+}
+
+/// A rule that sorts out spam by the server's verdict (`X-Spam-Flag`,
+/// `X-Spam-Status`, `X-Spam-Level`, `spamtest`, `virustest`).
+fn is_spam_test(text: &str) -> bool {
+    let t = text.to_ascii_lowercase();
+    let test = t.split('{').next().unwrap_or("");
+    test.contains("x-spam") || test.contains("spamtest") || test.contains("virustest")
+}
 
 fn is_agent(leading: &str) -> bool {
     leading.lines().any(|l| l.trim() == AGENT_MARK)

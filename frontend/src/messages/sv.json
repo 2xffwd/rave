@@ -3180,6 +3180,7 @@
       "sieveRejected": "E-postservern godkände inte filtren: {detail}",
       "sieveNotConfigured": "Att blockera avsändare kräver filter på e-postservern, och det är inte konfigurerat",
       "filterInvalid": "Filtret kunde inte sparas: {detail}",
+      "filterChanged": "Filtren på e-postservern har ändrats sedan listan laddades (i en annan flik eller enhet). Listan har laddats om: kontrollera regeln och försök igen.",
       "nameRequired": "Ange ett namn",
       "nameTooLong": "Namnet är för långt",
       "emailRequired": "Ange en e-postadress",

@@ -3180,6 +3180,7 @@
       "sieveRejected": "De mailserver heeft de filters niet geaccepteerd: {detail}",
       "sieveNotConfigured": "Afzenders blokkeren vereist filters op de mailserver, en die zijn niet ingesteld",
       "filterInvalid": "Het filter kan niet worden opgeslagen: {detail}",
+      "filterChanged": "De filters op de mailserver zijn gewijzigd sinds deze lijst is geladen (in een ander tabblad of apparaat). De lijst is opnieuw geladen: controleer de regel en probeer het opnieuw.",
       "nameRequired": "Voer een naam in",
       "nameTooLong": "De naam is te lang",
       "emailRequired": "Voer een e-mailadres in",

@@ -3180,6 +3180,7 @@
       "sieveRejected": "O servidor de e-mail não aceitou os filtros: {detail}",
       "sieveNotConfigured": "Bloquear remetentes requer filtros no servidor de e-mail, que não estão configurados",
       "filterInvalid": "Não foi possível salvar o filtro: {detail}",
+      "filterChanged": "Os filtros no servidor de correio mudaram desde que esta lista foi carregada (noutro separador ou dispositivo). A lista foi recarregada: verifique a regra e tente de novo.",
       "nameRequired": "Digite um nome",
       "nameTooLong": "O nome é longo demais",
       "emailRequired": "Digite um endereço de e-mail",

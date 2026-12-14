@@ -41,6 +41,7 @@ export const SERVER_ERROR_KEYS = {
   SIEVE_REJECTED: "sieveRejected",
   SIEVE_NOT_CONFIGURED: "sieveNotConfigured",
   FILTER_INVALID: "filterInvalid",
+  FILTER_CHANGED: "filterChanged",
   NAME_REQUIRED: "nameRequired",
   NAME_TOO_LONG: "nameTooLong",
   EMAIL_REQUIRED: "emailRequired",

@@ -274,6 +274,9 @@ pub mod codes {
     pub const SIEVE_NOT_CONFIGURED: &str = "SIEVE_NOT_CONFIGURED";
     /// The rule cannot be saved as given; `detail` has why.
     pub const FILTER_INVALID: &str = "FILTER_INVALID";
+    /// Server-side Sieve mode: the rule at that place in the script is no
+    /// longer the one the client listed (the script changed meanwhile).
+    pub const FILTER_CHANGED: &str = "FILTER_CHANGED";
 
     // Validation of settings and lists
     pub const NAME_REQUIRED: &str = "NAME_REQUIRED";

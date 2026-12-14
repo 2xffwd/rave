@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use axum::extract::Path;
+use axum::extract::{Path, Query};
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use serde::Deserialize;
@@ -167,6 +167,31 @@ pub struct UpdateBody {
     pub(crate) rule: UpdateFilterRule,
     #[serde(default)]
     pub(crate) raw: Option<String>,
+    /// Server-side Sieve mode: the rule's `version` as listed; refused
+    /// (`FILTER_CHANGED`) when the rule at that place is another one now.
+    #[serde(default)]
+    pub(crate) version: Option<String>,
+}
+
+/// `DELETE /api/filters/{id}?version=`: see [`UpdateBody::version`].
+#[derive(Deserialize, Default)]
+pub struct DeleteQuery {
+    #[serde(default)]
+    pub version: Option<String>,
+}
+
+/// Refuse a change to a server script's rule the client listed as another
+/// version: its id (a place in the script) now names another rule.
+fn check_version(current: &FilterRule, expected: Option<&str>) -> Result<(), AppError> {
+    match (expected, current.version.as_deref()) {
+        (Some(want), Some(have)) if want != have => Err(AppError::Status {
+            status: axum::http::StatusCode::CONFLICT,
+            code: crate::error::codes::FILTER_CHANGED,
+            message: "The filters on the mail server have changed since they were listed; reload them and try again".into(),
+        }
+        .with_code(crate::error::codes::FILTER_CHANGED)),
+        _ => Ok(()),
+    }
 }
 
 async fn open_script(config: &AppConfig, session: &SessionState) -> Result<ServerScript, AppError> {
@@ -446,7 +471,7 @@ pub(crate) async fn update_filter(
     config: &Arc<AppConfig>,
     db_pool_manager: &db::pool::DbPoolManager,
     id: String,
-    UpdateBody { rule: body, raw }: UpdateBody,
+    UpdateBody { rule: body, raw, version }: UpdateBody,
     writer: Writer,
 ) -> Result<Response, AppError> {
     let agent = writer == Writer::Agent;
@@ -468,6 +493,7 @@ pub(crate) async fn update_filter(
             .into_iter()
             .find(|r| r.id == id)
             .ok_or_else(|| AppError::NotFound("Filter rule not found".to_string()))?;
+        check_version(&current, version.as_deref())?;
         if agent {
             agent_may_touch(&current, true)?;
         }
@@ -524,8 +550,9 @@ pub async fn delete_filter_handler(
     Extension(config): Extension<Arc<AppConfig>>,
     Extension(db_pool_manager): Extension<Arc<db::pool::DbPoolManager>>,
     Path(id): Path<String>,
+    Query(q): Query<DeleteQuery>,
 ) -> Result<Response, AppError> {
-    delete_filter(&session, &config, &db_pool_manager, id, Writer::User).await
+    delete_filter(&session, &config, &db_pool_manager, id, q.version, Writer::User).await
 }
 
 /// Delete a filter as the web does; an agent only one an agent made.
@@ -534,13 +561,15 @@ pub(crate) async fn delete_filter(
     config: &Arc<AppConfig>,
     db_pool_manager: &db::pool::DbPoolManager,
     id: String,
+    version: Option<String>,
     writer: Writer,
 ) -> Result<Response, AppError> {
     let agent = writer == Writer::Agent;
     if server_mode(config) {
         let mut s = open_script(config, session).await?;
+        let current = s.script.rules().into_iter().find(|r| r.id == id).ok_or_else(|| AppError::NotFound("Filter rule not found".to_string()))?;
+        check_version(&current, version.as_deref())?;
         if agent {
-            let current = s.script.rules().into_iter().find(|r| r.id == id).ok_or_else(|| AppError::NotFound("Filter rule not found".to_string()))?;
             agent_may_touch(&current, false)?;
         }
         s.script.delete(&id).map_err(AppError::NotFound)?;
@@ -830,6 +859,20 @@ pub async fn apply_filters_handler(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_stale_version_is_refused() {
+        let rule = |version: Option<&str>| FilterRule {
+            id: "s3".into(), name: "R".into(), enabled: true, priority: 0, conditions: vec![], match_mode: "all".into(),
+            actions: vec![], stop_processing: false, created_at: String::new(), updated_at: String::new(), raw: None, agent: false,
+            version: version.map(str::to_string),
+        };
+        assert!(check_version(&rule(Some("a")), Some("a")).is_ok());
+        assert!(check_version(&rule(Some("a")), None).is_ok(), "an agent or older client sends none");
+        assert!(check_version(&rule(None), Some("a")).is_ok(), "Rave's own rules have stable ids");
+        let err = check_version(&rule(Some("b")), Some("a")).unwrap_err();
+        assert!(format!("{err:?}").contains("FILTER_CHANGED"), "{err:?}");
+    }
 
     #[test]
     fn own_addresses_are_recognised() {

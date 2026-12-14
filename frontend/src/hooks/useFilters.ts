@@ -42,7 +42,8 @@ export function useUpdateFilter() {
   return useMutation({
     mutationFn: ({ id, data }: { id: string; data: UpdateFilterRule }) =>
       apiPut<FilterRule>(`/filters/${id}`, data as Record<string, unknown>),
-    onSuccess: () => {
+    // Also after an error: the script may have changed (`FILTER_CHANGED`).
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["filters"] });
     },
   });
@@ -51,8 +52,10 @@ export function useUpdateFilter() {
 export function useDeleteFilter() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => apiDelete(`/filters/${id}`),
-    onSuccess: () => {
+    /** The rule as listed: in server-side Sieve mode its `version` makes sure it is still that rule. */
+    mutationFn: (rule: { id: string; version?: string }) =>
+      apiDelete(`/filters/${encodeURIComponent(rule.id)}${rule.version ? `?version=${encodeURIComponent(rule.version)}` : ""}`),
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["filters"] });
     },
   });

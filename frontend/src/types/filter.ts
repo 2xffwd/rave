@@ -53,6 +53,12 @@ export type FilterRule = {
   raw?: string;
   /** Made by an AI agent (MCP `filters.write`): agents may change or delete only these. */
   agent?: boolean;
+  /**
+   * Server-side Sieve mode: what the rule is now (its ids are its places in
+   * the script). Sent back with a change or delete, which the server refuses
+   * (`FILTER_CHANGED`) when the script has changed under it.
+   */
+  version?: string;
 };
 
 /** Body for POST /api/filters. */
@@ -85,6 +91,8 @@ export type UpdateFilterRule = {
   stop_processing?: boolean;
   /** Server-side Sieve mode: replace the rule with this Sieve text. */
   raw?: string;
+  /** Server-side Sieve mode: the rule's `version` as listed (see `FilterRule.version`). */
+  version?: string;
 };
 
 /** Body for PUT /api/filters/reorder. */

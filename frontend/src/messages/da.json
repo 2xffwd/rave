@@ -3180,6 +3180,7 @@
       "sieveRejected": "Mailserveren accepterede ikke filtrene: {detail}",
       "sieveNotConfigured": "Blokering af afsendere kræver filtre på mailserveren, og de er ikke sat op",
       "filterInvalid": "Filteret kunne ikke gemmes: {detail}",
+      "filterChanged": "Filtrene på mailserveren er ændret, siden listen blev indlæst (i en anden fane eller enhed). Listen er indlæst igen: tjek reglen og prøv igen.",
       "nameRequired": "Indtast et navn",
       "nameTooLong": "Navnet er for langt",
       "emailRequired": "Indtast en mailadresse",

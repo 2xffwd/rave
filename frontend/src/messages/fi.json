@@ -3180,6 +3180,7 @@
       "sieveRejected": "Postipalvelin ei hyväksynyt suodattimia: {detail}",
       "sieveNotConfigured": "Lähettäjien estäminen vaatii postipalvelimelle suodattimet, joita ei ole määritetty",
       "filterInvalid": "Suodatinta ei voitu tallentaa: {detail}",
+      "filterChanged": "Postipalvelimen suodattimet ovat muuttuneet luettelon latauksen jälkeen (toisessa välilehdessä tai laitteessa). Luettelo on ladattu uudelleen: tarkista sääntö ja yritä uudelleen.",
       "nameRequired": "Anna nimi",
       "nameTooLong": "Nimi on liian pitkä",
       "emailRequired": "Anna sähköpostiosoite",

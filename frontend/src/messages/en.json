@@ -3180,6 +3180,7 @@
       "sieveRejected": "The mail server did not accept the filters: {detail}",
       "sieveNotConfigured": "Blocking senders needs filters on the mail server, which are not set up",
       "filterInvalid": "The filter could not be saved: {detail}",
+      "filterChanged": "The filters on the mail server have changed since this list was loaded (in another tab or device). The list has been reloaded: check the rule and try again.",
       "nameRequired": "Enter a name",
       "nameTooLong": "The name is too long",
       "emailRequired": "Enter an email address",

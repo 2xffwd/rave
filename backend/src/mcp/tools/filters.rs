@@ -349,7 +349,7 @@ pub(super) async fn update_filter(ctx: &ToolCtx, a: UpdateArgs) -> Result<ToolOu
     let rule = UpdateFilterRule { name, enabled: a.enabled, priority: None, conditions, match_mode, actions, stop_processing: a.stop };
     let s = &ctx.services;
     let v = answer(
-        crate::routes::filters::update_filter(&ctx.session, &s.config, &s.db_pool_manager, a.filter_id, UpdateBody { rule, raw: None }, Writer::Agent)
+        crate::routes::filters::update_filter(&ctx.session, &s.config, &s.db_pool_manager, a.filter_id, UpdateBody { rule, raw: None, version: None }, Writer::Agent)
             .await,
     )
     .await?;
@@ -361,7 +361,7 @@ pub(super) async fn delete_filter(ctx: &ToolCtx, a: DeleteArgs) -> Result<ToolOu
     check_login(ctx)?;
     let s = &ctx.services;
     let id = a.filter_id.clone();
-    answer(crate::routes::filters::delete_filter(&ctx.session, &s.config, &s.db_pool_manager, a.filter_id, Writer::Agent).await).await?;
+    answer(crate::routes::filters::delete_filter(&ctx.session, &s.config, &s.db_pool_manager, a.filter_id, None, Writer::Agent).await).await?;
     Ok(ToolOutput { text: json!({ "deleted": id }).to_string(), count: Some(1), detail: Some(json!({ "id": id })) })
 }
 

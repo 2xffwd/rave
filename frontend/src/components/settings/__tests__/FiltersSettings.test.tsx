@@ -184,9 +184,18 @@ describe("FiltersSettings", () => {
     render(<FiltersSettings />);
     fireEvent.click(screen.getByLabelText("Delete rule"));
     expect(mockMutateDelete).toHaveBeenCalledWith(
-      "rule-a",
+      { id: "rule-a", version: undefined },
       expect.objectContaining({ onSuccess: expect.any(Function), onError: expect.any(Function) }),
     );
+  });
+
+  it("sends a server script rule's version with delete and toggle, so a stale list cannot hit another rule", () => {
+    setup([{ ...ruleA, id: "s3", version: "v-abc" }]);
+    render(<FiltersSettings />);
+    fireEvent.click(screen.getByLabelText("Delete rule"));
+    expect(mockMutateDelete).toHaveBeenCalledWith({ id: "s3", version: "v-abc" }, expect.anything());
+    fireEvent.click(screen.getAllByRole("checkbox")[0]);
+    expect(mockMutateUpdate).toHaveBeenCalledWith({ id: "s3", data: { enabled: false, version: "v-abc" } }, expect.anything());
   });
 
   it("opens the dialog when New rule button is clicked", () => {

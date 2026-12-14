@@ -62,6 +62,12 @@ pub struct FilterRule {
     /// only these. In server-side Sieve mode the mark is a `# rave:agent`
     /// comment before the rule.
     pub agent: bool,
+    /// Server-side Sieve mode only: a hash of the rule's text in the script.
+    /// Its id is its place in the script, which other edits shift; a change
+    /// or delete that gives the version is refused when the rule at that
+    /// place is no longer this one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -153,6 +159,7 @@ fn parse_rule(row: &rusqlite::Row<'_>) -> rusqlite::Result<FilterRule> {
         updated_at: row.get(8)?,
         raw: None,
         agent: agent != 0,
+        version: None,
     })
 }
 

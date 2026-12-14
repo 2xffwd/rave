@@ -183,6 +183,7 @@ mod tests {
             updated_at: String::new(),
             raw: None,
             agent: false,
+            version: None,
         }
     }
 

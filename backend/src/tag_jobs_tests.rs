@@ -281,6 +281,7 @@ fn filters_into_archived_folders_are_rewritten() {
         updated_at: String::new(),
         raw: raw.map(Into::into),
         agent: false,
+        version: None,
     };
     assert_eq!(rule_targets(&rule(actions, None), &folders), ["Car/Service"]);
     assert_eq!(rule_targets(&rule(vec![], Some("if true { fileinto \"Car\"; }")), &folders), ["Car"]);

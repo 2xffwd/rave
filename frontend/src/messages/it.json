@@ -3180,6 +3180,7 @@
       "sieveRejected": "Il server di posta non ha accettato i filtri: {detail}",
       "sieveNotConfigured": "Per bloccare i mittenti servono i filtri sul server di posta, che non sono configurati",
       "filterInvalid": "Impossibile salvare il filtro: {detail}",
+      "filterChanged": "I filtri sul server di posta sono cambiati da quando è stato caricato questo elenco (in un’altra scheda o dispositivo). L’elenco è stato ricaricato: controlla la regola e riprova.",
       "nameRequired": "Inserisci un nome",
       "nameTooLong": "Il nome è troppo lungo",
       "emailRequired": "Inserisci un indirizzo email",

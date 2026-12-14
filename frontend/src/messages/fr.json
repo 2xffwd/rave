@@ -3180,6 +3180,7 @@
       "sieveRejected": "Le serveur de messagerie n’a pas accepté les filtres : {detail}",
       "sieveNotConfigured": "Bloquer des expéditeurs nécessite des filtres sur le serveur de messagerie, qui ne sont pas configurés",
       "filterInvalid": "Le filtre n’a pas pu être enregistré : {detail}",
+      "filterChanged": "Les filtres du serveur de messagerie ont changé depuis le chargement de cette liste (dans un autre onglet ou appareil). La liste a été rechargée : vérifiez la règle et réessayez.",
       "nameRequired": "Saisissez un nom",
       "nameTooLong": "Le nom est trop long",
       "emailRequired": "Saisissez une adresse e-mail",

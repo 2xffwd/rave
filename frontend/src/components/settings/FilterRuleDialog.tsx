@@ -417,7 +417,7 @@ export function FilterRuleDialog({
     if (!name.trim()) { toast.error(t("nameRequired")); return; }
     if (rawText !== null) {
       if (!rawText.trim()) { toast.error(t("sieveEmpty")); return; }
-      const data = { name, raw: rawText };
+      const data = { name, raw: rawText, ...(initial?.version ? { version: initial.version } : {}) };
       const opts = {
         onSuccess: () => { toast.success(t("savedToast")); onClose(); },
         onError: (e: Error) => toast.error(t("failed", { reason: e.message })),
@@ -475,7 +475,7 @@ export function FilterRuleDialog({
         onError: (e) => toast.error(t("failed", { reason: e.message })),
       });
     } else {
-      updateFilter.mutate({ id: mode.rule.id, data: payload }, {
+      updateFilter.mutate({ id: mode.rule.id, data: { ...payload, ...(mode.rule.version ? { version: mode.rule.version } : {}) } }, {
         onSuccess: () => { toast.success(t("updatedToast")); onClose(); },
         onError: (e) => toast.error(t("failed", { reason: e.message })),
       });

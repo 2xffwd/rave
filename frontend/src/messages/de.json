@@ -3180,6 +3180,7 @@
       "sieveRejected": "Der Mailserver hat die Filter nicht akzeptiert: {detail}",
       "sieveNotConfigured": "Zum Blockieren von Absendern braucht es Filter auf dem Mailserver, die nicht eingerichtet sind",
       "filterInvalid": "Der Filter konnte nicht gespeichert werden: {detail}",
+      "filterChanged": "Die Filter auf dem Mailserver haben sich geändert, seit diese Liste geladen wurde (in einem anderen Tab oder Gerät). Die Liste wurde neu geladen: Prüfe die Regel und versuche es erneut.",
       "nameRequired": "Gib einen Namen ein",
       "nameTooLong": "Der Name ist zu lang",
       "emailRequired": "Gib eine E-Mail-Adresse ein",
