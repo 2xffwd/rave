@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useInsertionEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
+import { useEffect, useInsertionEffect, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
 import { AlertDialog as RAlert } from "radix-ui";
 import { AnimatePresence } from "framer-motion";
 import { Loader2 } from "lucide-react";
@@ -70,6 +70,8 @@ export interface AlertDialogProps {
    * opener only when the last one is answered.
    */
   contentKey?: React.Key;
+  /** Where focus goes after closing when the opener has gone meanwhile (a Save button the answer hides). */
+  fallbackFocus?: RefObject<HTMLElement | null>;
 }
 
 export function AlertDialog({
@@ -91,6 +93,7 @@ export function AlertDialog({
   className,
   dismissOnOutside,
   contentKey,
+  fallbackFocus,
 }: AlertDialogProps) {
   const tc = useTranslations("common");
   const mode = useUiStore((s) => s.effectiveAnimationMode);
@@ -168,7 +171,8 @@ export function AlertDialog({
                 // Not when what closed it put focus somewhere on purpose.
                 const active = document.activeElement;
                 if (active && active !== document.body && !panel.current?.contains(active)) return;
-                if (opener.current?.isConnected) opener.current.focus({ preventScroll: true });
+                const back = opener.current?.isConnected ? opener.current : fallbackFocus?.current;
+                back?.focus({ preventScroll: true });
               }}
               onEscapeKeyDown={(e) => {
                 // The question's Escape only (not the page's shortcuts too).
