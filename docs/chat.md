@@ -521,6 +521,12 @@ If the account has no secure backup or cross-signing yet, set that up in another
 first. Invitations show above the chat list, to join or decline; the homeserver's name shows next
 to the account's chats. *Disconnect* signs the device out and deletes its keys on this server.
 
+A room on a slow homeserver (matrix.org can take many seconds to send a busy room's newest
+messages, above all after Rave restarted) opens at once with what Rave showed of it last time,
+marked *Updating…*; the new messages slide in below when they have arrived, without moving what
+you are reading. After a restart Rave loads the rooms you opened most recently in the
+background. See *Privacy and security* for what is kept.
+
 Administrators: this option is offered only with `MATRIX_EXTERNAL=on` (off when unset), `MATRIX_ALLOWED_PRIVATE_HOSTS` lets
 users reach a homeserver on your own network, and `MATRIX_PUBLIC_URL` sets the address the
 sign-in page sends the browser back to (see [Configuration](configuration.md)).
@@ -580,6 +586,13 @@ administrators are in the [stack guide](../deploy/stack/README.md#chat-beta).
 - **Search index.** The chat search index is kept on the server like the mail index, so it holds
   the text of encrypted chats too. It is deleted when you disconnect a chat account (the whole
   index once none is left) and with the user.
+- **Recently opened chats.** For each chat you open, Rave keeps the newest page it showed you
+  (up to 60 messages, at most 512 KB a chat and 8 MB an account; chats not opened for 30 days are
+  dropped) so the chat opens at once next time. It is kept in that account's Matrix store on the
+  server, encrypted with the server's key like the account's keys, goes when you disconnect the
+  account or the user is deleted, and is checked against removed messages and removed history
+  each time it is shown. The chat list (each chat's last message) is also kept in the browser's
+  storage with the rest of the offline cache, until you sign out.
 - **Shared names.** On the internal homeserver everyone on the server sees the same names for the
   same WhatsApp or Signal person. By default those are the names people set themselves; Rave
   then shows each user their own Rave contact for a number. `CHAT_CONTACT_NAMES=true` uses the

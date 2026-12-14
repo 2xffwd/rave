@@ -9,6 +9,7 @@ version may change configuration or behaviour. Details of each change are in
 ### Added
 
 - **Slow chat requests are logged** ([#101](https://github.com/henrikekblad/rave/issues/101)). Opening a room that takes longer than `CHAT_SLOW_MS` (default 2000 ms) logs the room, the account and its homeserver, and how the time splits between the homeserver and Rave; a slow first sync after start-up is logged too. Groundwork for opening rooms on slow homeservers instantly.
+- **Chats on slow homeservers open at once** ([#101](https://github.com/henrikekblad/rave/issues/101)). A chat that takes a while to load from its homeserver (an own Matrix account on matrix.org, above all after a restart) opens right away with what Rave showed of it last time, marked *Updating…*, and the new messages slide in when they arrive without moving what you are reading. After a restart, the chats you opened most recently are loaded in the background, and the chat list shows at once from the browser's cache. See [chat](docs/chat.md).
 
 ### Changed
 
