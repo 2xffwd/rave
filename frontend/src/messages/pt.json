@@ -5304,6 +5304,42 @@
         "size": "Maior ou menor que um tamanho (k, M, G)",
         "date": "Alterado depois ou antes de uma data"
       }
+    },
+    "editor": {
+      "edit": "Editar",
+      "editHint": "Editar no navegador (beta)",
+      "editName": "Editar {name}",
+      "title": "A editar {name}",
+      "beta": "Beta",
+      "betaHint": "Os editores são novos: guarde cópias dos ficheiros importantes. Transferir funciona sempre.",
+      "experimental": "Experimental",
+      "experimentalHint": "A edição de imagens não tem uma ligação real ao editor: não consegue avisar o Rave de alterações por guardar, por isso guarde antes de fechar.",
+      "opening": "a abrir…",
+      "saving": "a guardar…",
+      "saved": "guardado",
+      "unsaved": "alterações por guardar",
+      "tempCopy": "uma cópia: Guardar põe-na em Ficheiros ou num novo rascunho",
+      "noChangeTracking": "guarde antes de fechar",
+      "conflictShort": "conflito",
+      "conflictText": "Este ficheiro foi alterado noutro lado desde que o abriu. O que guardou fica como versão em conflito no histórico; nada foi substituído.",
+      "openCurrent": "Abrir a versão atual",
+      "keepMine": "Tornar a minha atual",
+      "failed": "O editor parou",
+      "noAnswer": "O editor não entregou o documento",
+      "saveFailed": "Não guardado: {error}",
+      "savedAsNew": "Guardado como {name}, ao lado do original",
+      "saveCopyTitle": "Guardar a cópia editada",
+      "saveCopyText": "{name} é um anexo de um e-mail. Para onde vai a cópia editada?",
+      "saveToFiles": "Guardar em Ficheiros",
+      "attachToDraft": "Anexar a novo rascunho",
+      "closeUnsavedTitle": "Alterações por guardar",
+      "closeUnsavedText": "Não foi possível guardar as alterações. Fechar mesmo assim e perdê-las?",
+      "closeUnknownText": "O editor de imagens não sabe se há alterações por guardar. Guardar antes de fechar?",
+      "closeCopyText": "A cópia editada ainda não está guardada em lado nenhum. Guardá-la antes de fechar?",
+      "closeWithout": "Fechar sem guardar",
+      "sizeTitle": "Transferir o editor?",
+      "sizeText": "{editor} transfere cerca de {size} MB da primeira vez; depois o navegador guarda-o. De preferência em Wi-Fi.",
+      "sizeContinue": "Abrir o editor"
     }
   }
 }

@@ -43,6 +43,7 @@ import { LiveUpdatesNotice } from "@/components/shared/LiveUpdatesNotice";
 import { KeyboardShortcuts } from "@/components/shared/KeyboardShortcuts";
 import { PreferencesLoader } from "@/components/PreferencesLoader";
 import { ErrorBoundary } from "@/components/shared/ErrorBoundary";
+import { EditorSlot } from "@/components/files/EditorSlot";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { useUrlSync } from "@/hooks/useUrlSync";
 
@@ -155,6 +156,7 @@ export default function MailPage() {
         <NavRail />
         <div className="relative min-w-0 flex-1">
           <ErrorBoundary>{content}</ErrorBoundary>
+          <EditorSlot />
         </div>
         <BottomTabBar />
         <ComposeFab />

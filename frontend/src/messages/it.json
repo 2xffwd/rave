@@ -5304,6 +5304,42 @@
         "size": "Più grande o più piccolo di una dimensione (k, M, G)",
         "date": "Modificato dopo o prima di una data"
       }
+    },
+    "editor": {
+      "edit": "Modifica",
+      "editHint": "Modifica nel browser (beta)",
+      "editName": "Modifica {name}",
+      "title": "Modifica di {name}",
+      "beta": "Beta",
+      "betaHint": "Gli editor sono nuovi: tieni copie dei file importanti. Scarica funziona sempre.",
+      "experimental": "Sperimentale",
+      "experimentalHint": "La modifica delle immagini non ha un vero collegamento con l’editor: non può avvisare Rave delle modifiche non salvate, quindi salva prima di chiudere.",
+      "opening": "apertura…",
+      "saving": "salvataggio…",
+      "saved": "salvato",
+      "unsaved": "modifiche non salvate",
+      "tempCopy": "una copia: Salva la mette in File o in una nuova bozza",
+      "noChangeTracking": "salva prima di chiudere",
+      "conflictShort": "conflitto",
+      "conflictText": "Questo file è stato modificato altrove da quando l’hai aperto. Il tuo salvataggio resta come versione in conflitto nella cronologia; nulla è stato sovrascritto.",
+      "openCurrent": "Apri la versione attuale",
+      "keepMine": "Rendi attuale la mia",
+      "failed": "L’editor si è fermato",
+      "noAnswer": "L’editor non ha consegnato il documento",
+      "saveFailed": "Non salvato: {error}",
+      "savedAsNew": "Salvato come {name}, accanto all’originale",
+      "saveCopyTitle": "Salva la copia modificata",
+      "saveCopyText": "{name} è un allegato di una mail. Dove va la copia modificata?",
+      "saveToFiles": "Salva in File",
+      "attachToDraft": "Allega a nuova bozza",
+      "closeUnsavedTitle": "Modifiche non salvate",
+      "closeUnsavedText": "Non è stato possibile salvare le modifiche. Chiudere comunque e perderle?",
+      "closeUnknownText": "L’editor di immagini non sa se ci sono modifiche non salvate. Salvare prima di chiudere?",
+      "closeCopyText": "La copia modificata non è ancora salvata da nessuna parte. Salvarla prima di chiudere?",
+      "closeWithout": "Chiudi senza salvare",
+      "sizeTitle": "Scaricare l’editor?",
+      "sizeText": "{editor} scarica circa {size} MB la prima volta; poi il browser lo conserva. Meglio in Wi-Fi.",
+      "sizeContinue": "Apri l’editor"
     }
   }
 }

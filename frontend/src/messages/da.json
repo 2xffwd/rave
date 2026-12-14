@@ -5304,6 +5304,42 @@
         "size": "Større eller mindre end en størrelse (k, M, G)",
         "date": "Ændret efter eller før en dato"
       }
+    },
+    "editor": {
+      "edit": "Rediger",
+      "editHint": "Rediger i browseren (beta)",
+      "editName": "Rediger {name}",
+      "title": "Redigerer {name}",
+      "beta": "Beta",
+      "betaHint": "Editorerne er nye: hav kopier af vigtige filer. Download virker altid.",
+      "experimental": "Eksperimentel",
+      "experimentalHint": "Billedredigering har ingen rigtig forbindelse til editoren: den kan ikke fortælle Rave om ugemte ændringer, så gem før du lukker.",
+      "opening": "åbner…",
+      "saving": "gemmer…",
+      "saved": "gemt",
+      "unsaved": "ugemte ændringer",
+      "tempCopy": "en kopi: Gem lægger den i Filer eller på en ny kladde",
+      "noChangeTracking": "gem før du lukker",
+      "conflictShort": "konflikt",
+      "conflictText": "Filen er ændret et andet sted, siden du åbnede den. Det, du gemte, er bevaret som en konfliktversion i historikken; intet blev overskrevet.",
+      "openCurrent": "Åbn den aktuelle version",
+      "keepMine": "Gør min aktuel",
+      "failed": "Editoren stoppede",
+      "noAnswer": "Editoren afleverede ikke dokumentet",
+      "saveFailed": "Ikke gemt: {error}",
+      "savedAsNew": "Gemt som {name} ved siden af originalen",
+      "saveCopyTitle": "Gem den redigerede kopi",
+      "saveCopyText": "{name} er en vedhæftet fil i en mail. Hvor skal den redigerede kopi hen?",
+      "saveToFiles": "Gem i Filer",
+      "attachToDraft": "Vedhæft i ny kladde",
+      "closeUnsavedTitle": "Ugemte ændringer",
+      "closeUnsavedText": "Ændringerne kunne ikke gemmes. Luk alligevel og mist dem?",
+      "closeUnknownText": "Billededitoren kan ikke se, om der er ugemte ændringer. Gem før du lukker?",
+      "closeCopyText": "Den redigerede kopi er ikke gemt nogen steder endnu. Gem den før du lukker?",
+      "closeWithout": "Luk uden at gemme",
+      "sizeTitle": "Hent editoren?",
+      "sizeText": "{editor} henter omkring {size} MB første gang; derefter gemmer browseren den. Helst på wifi.",
+      "sizeContinue": "Åbn editoren"
     }
   }
 }

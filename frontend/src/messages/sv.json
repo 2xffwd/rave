@@ -5304,6 +5304,42 @@
         "size": "Större eller mindre än en storlek (k, M, G)",
         "date": "Ändrad efter eller före ett datum"
       }
+    },
+    "editor": {
+      "edit": "Redigera",
+      "editHint": "Redigera i webbläsaren (beta)",
+      "editName": "Redigera {name}",
+      "title": "Redigerar {name}",
+      "beta": "Beta",
+      "betaHint": "Redigerarna är nya: ha kopior av viktiga filer. Ladda ned fungerar alltid.",
+      "experimental": "Experimentell",
+      "experimentalHint": "Bildredigeringen saknar en riktig koppling till redigeraren: den kan inte tala om för Rave att det finns osparade ändringar, så spara innan du stänger.",
+      "opening": "öppnar…",
+      "saving": "sparar…",
+      "saved": "sparad",
+      "unsaved": "osparade ändringar",
+      "tempCopy": "en kopia: Spara lägger den i Filer eller på ett nytt utkast",
+      "noChangeTracking": "spara innan du stänger",
+      "conflictShort": "konflikt",
+      "conflictText": "Filen har ändrats någon annanstans sedan du öppnade den. Det du sparade finns kvar som en konfliktversion i historiken; inget skrevs över.",
+      "openCurrent": "Öppna den aktuella versionen",
+      "keepMine": "Gör min aktuell",
+      "failed": "Redigeraren stannade",
+      "noAnswer": "Redigeraren lämnade inte över dokumentet",
+      "saveFailed": "Inte sparad: {error}",
+      "savedAsNew": "Sparad som {name}, bredvid originalet",
+      "saveCopyTitle": "Spara den redigerade kopian",
+      "saveCopyText": "{name} är en bilaga i ett mejl. Vart ska den redigerade kopian?",
+      "saveToFiles": "Spara i Filer",
+      "attachToDraft": "Bifoga i nytt utkast",
+      "closeUnsavedTitle": "Osparade ändringar",
+      "closeUnsavedText": "Ändringarna kunde inte sparas. Stänga ändå och förlora dem?",
+      "closeUnknownText": "Bildredigeraren kan inte se om det finns osparade ändringar. Spara innan du stänger?",
+      "closeCopyText": "Den redigerade kopian är inte sparad någonstans än. Spara den innan du stänger?",
+      "closeWithout": "Stäng utan att spara",
+      "sizeTitle": "Ladda ned redigeraren?",
+      "sizeText": "{editor} laddar ned ungefär {size} MB första gången; sedan sparar webbläsaren den. Helst på wifi.",
+      "sizeContinue": "Öppna redigeraren"
     }
   }
 }

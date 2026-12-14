@@ -5304,6 +5304,42 @@
         "size": "Større eller mindre enn en størrelse (k, M, G)",
         "date": "Endret etter eller før en dato"
       }
+    },
+    "editor": {
+      "edit": "Rediger",
+      "editHint": "Rediger i nettleseren (beta)",
+      "editName": "Rediger {name}",
+      "title": "Redigerer {name}",
+      "beta": "Beta",
+      "betaHint": "Redigeringsverktøyene er nye: ha kopier av viktige filer. Last ned virker alltid.",
+      "experimental": "Eksperimentell",
+      "experimentalHint": "Bilderedigering har ingen ordentlig kobling til redigeringsverktøyet: det kan ikke si fra til Rave om ulagrede endringer, så lagre før du lukker.",
+      "opening": "åpner…",
+      "saving": "lagrer…",
+      "saved": "lagret",
+      "unsaved": "ulagrede endringer",
+      "tempCopy": "en kopi: Lagre legger den i Filer eller på et nytt utkast",
+      "noChangeTracking": "lagre før du lukker",
+      "conflictShort": "konflikt",
+      "conflictText": "Filen er endret et annet sted siden du åpnet den. Det du lagret, er beholdt som en konfliktversjon i historikken; ingenting ble overskrevet.",
+      "openCurrent": "Åpne gjeldende versjon",
+      "keepMine": "Gjør min gjeldende",
+      "failed": "Redigeringsverktøyet stoppet",
+      "noAnswer": "Redigeringsverktøyet leverte ikke dokumentet",
+      "saveFailed": "Ikke lagret: {error}",
+      "savedAsNew": "Lagret som {name}, ved siden av originalen",
+      "saveCopyTitle": "Lagre den redigerte kopien",
+      "saveCopyText": "{name} er et vedlegg i en e-post. Hvor skal den redigerte kopien?",
+      "saveToFiles": "Lagre i Filer",
+      "attachToDraft": "Legg ved i nytt utkast",
+      "closeUnsavedTitle": "Ulagrede endringer",
+      "closeUnsavedText": "Endringene kunne ikke lagres. Lukke likevel og miste dem?",
+      "closeUnknownText": "Bilderedigeringen kan ikke se om det finnes ulagrede endringer. Lagre før du lukker?",
+      "closeCopyText": "Den redigerte kopien er ikke lagret noe sted ennå. Lagre den før du lukker?",
+      "closeWithout": "Lukk uten å lagre",
+      "sizeTitle": "Laste ned redigeringsverktøyet?",
+      "sizeText": "{editor} laster ned omtrent {size} MB første gang; deretter tar nettleseren vare på det. Helst på wifi.",
+      "sizeContinue": "Åpne redigeringsverktøyet"
     }
   }
 }

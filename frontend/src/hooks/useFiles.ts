@@ -2,15 +2,17 @@
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { apiDelete, apiGet, apiLinkUrl, apiPatch, apiPost, apiPut } from "@/lib/api";
+import { apiBytes, apiDelete, apiGet, apiLinkUrl, apiPatch, apiPost, apiPostFormData, apiPut, apiPutBytes } from "@/lib/api";
 import { errorMessage } from "@/lib/apiErrors";
 import { useServerCapability } from "@/hooks/usePgp";
 import type {
+  FileConflictResponse,
   FileDetailResponse,
   FileEntry,
   FileItemsResponse,
   FileListResponse,
   FileSort,
+  FileUploadResponse,
   FilesUsage,
   FileVersionsResponse,
   MailAttachmentsResponse,
@@ -231,3 +233,40 @@ export const useSaveAttachmentToFiles = () =>
       ),
     { quiet: true },
   );
+
+/*
+ * The editors (OFFICE_EDITOR_URL): the bytes of the version opened, and
+ * saves of what comes back.
+ */
+
+/** The current bytes of a file and the etag to send back with the save. */
+export async function fileForEditing(id: number): Promise<{ bytes: ArrayBuffer; etag: string }> {
+  const { bytes, etag } = await apiBytes(`/files/${id}/content`);
+  return { bytes, etag: (etag ?? "").replace(/^W\//, "").replace(/"/g, "") };
+}
+
+/** A save from the editor: the new current version, or the conflict (412) it was kept as. */
+export type EditorSaveResult = { ok: true; file: FileEntry } | { ok: false; conflict: FileConflictResponse };
+
+/** Save bytes as a new version of `id`, based on the version with `etag` (`*`: over whatever is current). */
+export async function saveFileVersion(id: number, etag: string, bytes: Blob): Promise<EditorSaveResult> {
+  const ifMatch = etag === "*" ? "*" : `"${etag}"`;
+  const { status, data } = await apiPutBytes<FileEntry | FileConflictResponse>(`/files/${id}/content?client=editor`, bytes, { "If-Match": ifMatch }, [412]);
+  if (status === 412) return { ok: false, conflict: data as FileConflictResponse };
+  return { ok: true, file: data as FileEntry };
+}
+
+/**
+ * A new file in a folder (null: the top of My files), renamed when the name
+ * is taken: an editor's save in another format, or an edited attachment.
+ */
+export async function uploadFileTo(parent: number | null, file: File, client: "web" | "editor" = "editor"): Promise<FileEntry> {
+  const p = new URLSearchParams({ conflict: "rename", client });
+  if (parent !== null) p.set("parent", String(parent));
+  const form = new FormData();
+  form.append("file", file, file.name);
+  const res = await apiPostFormData<FileUploadResponse>(`/files?${p}`, form);
+  const saved = res.files[0];
+  if (!saved) throw new Error("upload failed");
+  return saved;
+}

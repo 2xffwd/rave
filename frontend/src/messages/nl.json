@@ -5304,6 +5304,42 @@
         "size": "Groter of kleiner dan een grootte (k, M, G)",
         "date": "Gewijzigd na of voor een datum"
       }
+    },
+    "editor": {
+      "edit": "Bewerken",
+      "editHint": "Bewerken in de browser (bèta)",
+      "editName": "{name} bewerken",
+      "title": "{name} bewerken",
+      "beta": "Bèta",
+      "betaHint": "De editors zijn nieuw: bewaar kopieën van belangrijke bestanden. Downloaden werkt altijd.",
+      "experimental": "Experimenteel",
+      "experimentalHint": "Afbeeldingen bewerken werkt zonder echte koppeling met de editor: die kan Rave niet melden dat er niet-opgeslagen wijzigingen zijn, dus sla op voordat je sluit.",
+      "opening": "openen…",
+      "saving": "opslaan…",
+      "saved": "opgeslagen",
+      "unsaved": "niet-opgeslagen wijzigingen",
+      "tempCopy": "een kopie: Opslaan zet hem in Bestanden of in een nieuw concept",
+      "noChangeTracking": "sla op voordat je sluit",
+      "conflictShort": "conflict",
+      "conflictText": "Dit bestand is elders gewijzigd sinds je het opende. Jouw opslag blijft als conflictversie in de geschiedenis; er is niets overschreven.",
+      "openCurrent": "Huidige versie openen",
+      "keepMine": "De mijne huidig maken",
+      "failed": "De editor is gestopt",
+      "noAnswer": "De editor gaf het document niet door",
+      "saveFailed": "Niet opgeslagen: {error}",
+      "savedAsNew": "Opgeslagen als {name}, naast het origineel",
+      "saveCopyTitle": "Bewerkte kopie opslaan",
+      "saveCopyText": "{name} is een bijlage van een e-mail. Waar moet de bewerkte kopie heen?",
+      "saveToFiles": "Opslaan in Bestanden",
+      "attachToDraft": "Toevoegen aan nieuw concept",
+      "closeUnsavedTitle": "Niet-opgeslagen wijzigingen",
+      "closeUnsavedText": "De wijzigingen konden niet worden opgeslagen. Toch sluiten en ze kwijtraken?",
+      "closeUnknownText": "De afbeeldingseditor kan niet zien of er niet-opgeslagen wijzigingen zijn. Opslaan voor het sluiten?",
+      "closeCopyText": "De bewerkte kopie is nog nergens opgeslagen. Opslaan voor het sluiten?",
+      "closeWithout": "Sluiten zonder opslaan",
+      "sizeTitle": "Editor downloaden?",
+      "sizeText": "{editor} downloadt de eerste keer ongeveer {size} MB; daarna bewaart de browser hem. Liefst via wifi.",
+      "sizeContinue": "Editor openen"
     }
   }
 }

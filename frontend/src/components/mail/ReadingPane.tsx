@@ -59,6 +59,8 @@ import { LocalFiles } from "./ReadingPane/LocalFiles";
 import { FolderInput } from "lucide-react";
 import { useFilesEnabled } from "@/hooks/useFiles";
 import { SaveToFilesDialog, type AttachmentRef } from "@/components/files/SaveToFilesDialog";
+import { EditButton } from "@/components/files/EditButton";
+import { useEditFile } from "@/hooks/useEditor";
 import { decryptMessage, verifySignature } from "@/lib/pgp/client";
 import {
   AddressChip,
@@ -363,6 +365,7 @@ export function ReadingPane() {
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
   // Files (FILES_ENABLED): an attachment saved to My files.
   const filesOn = useFilesEnabled();
+  const { editorOf, edit } = useEditFile();
   const [savingToFiles, setSavingToFiles] = useState<AttachmentRef | null>(null);
   const queryClient = useQueryClient();
   const selectMessage = useUiStore((s) => s.selectMessage);
@@ -749,6 +752,16 @@ export function ReadingPane() {
           actions={
             filesOn
               ? (att) => (
+                  <>
+                  {att.filename && editorOf(att.filename) && (
+                    <EditButton
+                      name={att.filename}
+                      onEdit={() => {
+                        setPreviewIndex(null);
+                        void edit({ kind: "attachment", folderId: data.folder_id, uid: data.uid, attachmentId: att.id, filename: att.filename ?? "", contentType: att.content_type ?? "" });
+                      }}
+                    />
+                  )}
                   <button
                     type="button"
                     onClick={() => setSavingToFiles({ folder: data.folder_id, uid: data.uid, attachmentId: att.id, filename: att.filename ?? t("attachments.attachment") })}
@@ -758,6 +771,7 @@ export function ReadingPane() {
                   >
                     <FolderInput className="size-4" />
                   </button>
+                  </>
                 )
               : undefined
           }

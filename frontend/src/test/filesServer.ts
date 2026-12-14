@@ -58,9 +58,11 @@ export interface FilesServerOptions {
   items?: FileEntry[];
   groups?: MailAttachmentGroup[];
   capabilities?: string[];
+  /** OFFICE_EDITOR_URL: the editors are on (capability `office_editor`). */
+  editorUrl?: string;
 }
 
-export function stubFilesServer({ items = [], groups = [], capabilities = ["files"] }: FilesServerOptions = {}) {
+export function stubFilesServer({ items = [], groups = [], capabilities = ["files"], editorUrl }: FilesServerOptions = {}) {
   const state = { items: items.map((i) => ({ ...i, tags: [...i.tags] })), groups };
   const live = () => state.items.filter((i) => i.trashed_at === null);
   const pathOf = (id: number | null) => {
@@ -79,7 +81,19 @@ export function stubFilesServer({ items = [], groups = [], capabilities = ["file
     const path = url.pathname.replace(/^.*\/api/, "");
     const method = init?.method ?? "GET";
     const body = init?.body && typeof init.body === "string" ? JSON.parse(init.body) : {};
-    if (path === "/health") return json(200, { status: "ok", capabilities });
+    if (path === "/health") {
+      return json(200, { status: "ok", capabilities: editorUrl ? [...capabilities, "office_editor"] : capabilities, ...(editorUrl ? { office_editor_url: editorUrl } : {}) });
+    }
+    if (path === "/files" && method === "POST") {
+      // An upload (one file): renamed when the name is taken.
+      const file = (init?.body as FormData).get("file") as File;
+      const parent = url.searchParams.has("parent") ? Number(url.searchParams.get("parent")) : null;
+      let name = file.name;
+      for (let n = 2; live().some((i) => i.parent_id === parent && i.name === name); n++) name = file.name.replace(/(\.[^.]+)?$/, ` (${n})$1`);
+      const f = entry({ id: nextId++, name, parent_id: parent, mime: file.type, size: file.size, source: url.searchParams.get("client") === "editor" ? "editor" : "upload" });
+      state.items.push(f);
+      return json(201, { files: [f], folders: [] });
+    }
     if (path === "/tags") return json(200, { tags: TAGS });
     if (path === "/files" && method === "GET") {
       const parent = url.searchParams.has("parent") ? Number(url.searchParams.get("parent")) : null;
@@ -163,11 +177,29 @@ export function stubFilesServer({ items = [], groups = [], capabilities = ["file
     m = /^\/files\/(\d+)\/content$/.exec(path);
     if (m) {
       const f = state.items.find((i) => i.id === Number(m![1]))!;
+      if (method === "PUT") {
+        // A new version with If-Match; a stale one is kept as a conflict version (412).
+        const expected = new Headers(init?.headers).get("If-Match")?.replace(/"/g, "");
+        if (!expected) return json(428, { error: { code: "FILES_IF_MATCH_REQUIRED", message: "If-Match", status: 428 } });
+        if (expected !== "*" && expected !== f.etag) {
+          return json(412, { error: { code: "FILES_CONFLICT", message: "conflict", status: 412, detail: f.etag }, etag: f.etag, file: f, conflict_version_id: 999 });
+        }
+        f.version_id = (f.version_id ?? 0) + 1;
+        f.etag = `e${f.id}v${f.version_id}`;
+        return json(200, f);
+      }
       return new Response(`bytes of ${f.name}`, {
         status: 200,
-        headers: { "content-type": f.mime, "content-disposition": `attachment; filename="${f.name}"` },
+        headers: { "content-type": f.mime, "content-disposition": `attachment; filename="${f.name}"`, etag: `"${f.etag}"` },
       });
     }
+    m = /^\/drafts\/([^/]+)\/attachments$/.exec(path);
+    if (m && method === "POST") {
+      const file = (init?.body as FormData).get("file") as File;
+      return json(200, { attachments: [{ id: `att-${nextId++}`, filename: file.name, content_type: file.type, size: file.size }] });
+    }
+    m = /^\/messages\/([^/]+)\/(\d+)\/attachments\/([^/]+)$/.exec(path);
+    if (m && method === "GET") return new Response(`attachment ${m[3]}`, { status: 200, headers: { "content-type": "application/octet-stream" } });
     m = /^\/messages\/([^/]+)\/(\d+)\/attachments\/([^/]+)\/save-to-files$/.exec(path);
     if (m) {
       let parent: number | null = body.parent_id ?? null;

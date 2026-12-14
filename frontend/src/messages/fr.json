@@ -5304,6 +5304,42 @@
         "size": "Plus grand ou plus petit qu’une taille (k, M, G)",
         "date": "Modifié après ou avant une date"
       }
+    },
+    "editor": {
+      "edit": "Modifier",
+      "editHint": "Modifier dans le navigateur (bêta)",
+      "editName": "Modifier {name}",
+      "title": "Modification de {name}",
+      "beta": "Bêta",
+      "betaHint": "Les éditeurs sont nouveaux : gardez des copies des fichiers importants. Le téléchargement marche toujours.",
+      "experimental": "Expérimental",
+      "experimentalHint": "L’édition d’images n’a pas de vrai lien avec l’éditeur : elle ne peut pas signaler à Rave les modifications non enregistrées, enregistrez donc avant de fermer.",
+      "opening": "ouverture…",
+      "saving": "enregistrement…",
+      "saved": "enregistré",
+      "unsaved": "modifications non enregistrées",
+      "tempCopy": "une copie : Enregistrer la met dans Fichiers ou sur un nouveau brouillon",
+      "noChangeTracking": "enregistrez avant de fermer",
+      "conflictShort": "conflit",
+      "conflictText": "Ce fichier a été modifié ailleurs depuis son ouverture. Votre enregistrement est gardé comme version en conflit dans l’historique ; rien n’a été écrasé.",
+      "openCurrent": "Ouvrir la version actuelle",
+      "keepMine": "Rendre la mienne actuelle",
+      "failed": "L’éditeur s’est arrêté",
+      "noAnswer": "L’éditeur n’a pas rendu le document",
+      "saveFailed": "Non enregistré : {error}",
+      "savedAsNew": "Enregistré sous {name}, à côté de l’original",
+      "saveCopyTitle": "Enregistrer la copie modifiée",
+      "saveCopyText": "{name} est une pièce jointe d’un e-mail. Où mettre la copie modifiée ?",
+      "saveToFiles": "Enregistrer dans Fichiers",
+      "attachToDraft": "Joindre à un nouveau brouillon",
+      "closeUnsavedTitle": "Modifications non enregistrées",
+      "closeUnsavedText": "Les modifications n’ont pas pu être enregistrées. Fermer quand même et les perdre ?",
+      "closeUnknownText": "L’éditeur d’images ne sait pas s’il y a des modifications non enregistrées. Enregistrer avant de fermer ?",
+      "closeCopyText": "La copie modifiée n’est encore enregistrée nulle part. L’enregistrer avant de fermer ?",
+      "closeWithout": "Fermer sans enregistrer",
+      "sizeTitle": "Télécharger l’éditeur ?",
+      "sizeText": "{editor} télécharge environ {size} Mo la première fois ; ensuite le navigateur le garde. De préférence en Wi-Fi.",
+      "sizeContinue": "Ouvrir l’éditeur"
     }
   }
 }

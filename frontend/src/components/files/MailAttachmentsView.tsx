@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ChevronDown, ChevronRight, Download, Eye, FolderInput, Loader2, Mail, MoreHorizontal, SlidersHorizontal } from "lucide-react";
+import { ChevronDown, ChevronRight, Download, Eye, FilePen, FolderInput, Loader2, Mail, MoreHorizontal, SlidersHorizontal } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import { toast } from "sonner";
 import { Sheet } from "@/components/ui/Sheet";
@@ -10,6 +10,7 @@ import { useMailAttachments, type MailAttachmentFilter } from "@/hooks/useFiles"
 import { useFetchAccounts } from "@/hooks/useFetchAccounts";
 import { useServerCapability } from "@/hooks/usePgp";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { useEditFile } from "@/hooks/useEditor";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { apiLinkUrl } from "@/lib/api";
 import { errorMessage } from "@/lib/apiErrors";
@@ -21,6 +22,7 @@ import type { Attachment } from "@/types/message";
 import type { MailAttachmentGroup, MailAttachmentItem } from "@/types/files";
 import { FileTags, FileTypeIcon, fileDate, fileSize, useFileTypeLabel } from "./parts";
 import { SaveToFilesDialog, type AttachmentRef } from "./SaveToFilesDialog";
+import { EditButton } from "./EditButton";
 
 const BASE = (process.env.NEXT_PUBLIC_BASE_PATH || "") + "/api";
 
@@ -45,6 +47,9 @@ function download(a: MailAttachmentItem): void {
 interface Handlers {
   preview: (items: MailAttachmentItem[], index: number) => void;
   save: (a: MailAttachmentItem) => void;
+  /** Open a temporary copy in the editor; null when no editor takes the file. */
+  edit: ((a: MailAttachmentItem) => void) | null;
+  canEdit: (a: MailAttachmentItem) => boolean;
 }
 
 function AttachmentActions({ a, siblings, index, handlers, isMobile }: { a: MailAttachmentItem; siblings: MailAttachmentItem[]; index: number; handlers: Handlers; isMobile: boolean }) {
@@ -54,6 +59,7 @@ function AttachmentActions({ a, siblings, index, handlers, isMobile }: { a: Mail
   const label = t("actionsFor", { name: a.filename });
   const actions = [
     { key: "preview", label: t("preview"), icon: <Eye className="size-4" />, run: () => handlers.preview(siblings, index) },
+    ...(handlers.edit && handlers.canEdit(a) ? [{ key: "edit", label: t("editor.edit"), icon: <FilePen className="size-4" />, run: () => handlers.edit?.(a) }] : []),
     { key: "download", label: tc("download"), icon: <Download className="size-4" />, run: () => download(a) },
     { key: "save", label: t("saveToFiles"), icon: <FolderInput className="size-4" />, run: () => handlers.save(a) },
     {
@@ -246,9 +252,13 @@ export function MailAttachmentsView({ isMobile, query }: { isMobile: boolean; qu
   const { data, isLoading, isError, error } = useMailAttachments(filter, grouped);
   const [preview, setPreview] = useState<{ items: MailAttachmentItem[]; index: number } | null>(null);
   const [saving, setSaving] = useState<AttachmentRef | null>(null);
+  const { editorOf, edit } = useEditFile();
   const handlers: Handlers = {
     preview: (items, index) => setPreview({ items, index }),
     save: (a) => setSaving({ folder: a.folder_id, uid: a.uid, attachmentId: a.attachment_id, filename: a.filename }),
+    canEdit: (a) => editorOf(a.filename) !== null,
+    edit: (a) =>
+      void edit({ kind: "attachment", folderId: a.folder_id, uid: a.uid, attachmentId: a.attachment_id, filename: a.filename, contentType: a.content_type }),
   };
   const empty = grouped ? (data?.groups.length ?? 0) === 0 : (data?.items.length ?? 0) === 0;
   const p = preview?.items[preview.index];
@@ -345,6 +355,16 @@ export function MailAttachmentsView({ isMobile, query }: { isMobile: boolean; qu
           actions={(att) => {
             const a = preview.items.find((x) => x.attachment_id === att.id && x.uid === p.uid) ?? p;
             return (
+              <>
+              {handlers.canEdit(a) && (
+                <EditButton
+                  name={a.filename}
+                  onEdit={() => {
+                    setPreview(null);
+                    handlers.edit?.(a);
+                  }}
+                />
+              )}
               <button
                 type="button"
                 onClick={() => handlers.save(a)}
@@ -354,6 +374,7 @@ export function MailAttachmentsView({ isMobile, query }: { isMobile: boolean; qu
               >
                 <FolderInput className="size-4" />
               </button>
+              </>
             );
           }}
         />

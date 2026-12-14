@@ -10,6 +10,7 @@ import {
   ChevronRight,
   Download,
   Eye,
+  FilePen,
   FolderInput,
   FolderPlus,
   FolderUp,
@@ -28,6 +29,7 @@ import { Sheet } from "@/components/ui/Sheet";
 import { AddFab } from "@/components/shared/AddFab";
 import { TabDrawer } from "@/components/shared/TabDrawer";
 import { useIsMobile } from "@/hooks/useIsMobile";
+import { useEditFile } from "@/hooks/useEditor";
 import {
   downloadFile,
   useCreateFolder,
@@ -147,6 +149,7 @@ export function FilesPanel() {
   const restore = useRestoreFiles();
   const emptyTrash = useEmptyFileTrash();
   const tag = useFileTag();
+  const { editorOf, edit } = useEditFile();
 
   const open = (item: FileEntry) => {
     if (item.kind === "folder") {
@@ -199,6 +202,7 @@ export function FilesPanel() {
     const a: FileAction[] = [];
     if (item.kind === "file") {
       a.push({ key: "preview", label: t("preview"), icon: <Eye className="size-4" />, onSelect: () => open(item) });
+      if (editorOf(item.name)) a.push({ key: "edit", label: t("editor.edit"), icon: <FilePen className="size-4" />, onSelect: () => void edit({ kind: "file", file: item }) });
       a.push({ key: "download", label: tc("download"), icon: <Download className="size-4" />, onSelect: () => downloadFile(item) });
     }
     a.push(

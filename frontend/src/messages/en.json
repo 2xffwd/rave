@@ -5304,6 +5304,42 @@
         "size": "Larger or smaller than a size (k, M, G)",
         "date": "Changed after or before a date"
       }
+    },
+    "editor": {
+      "edit": "Edit",
+      "editHint": "Edit in the browser (beta)",
+      "editName": "Edit {name}",
+      "title": "Editing {name}",
+      "beta": "Beta",
+      "betaHint": "The editors are new: keep copies of important files. Download always works.",
+      "experimental": "Experimental",
+      "experimentalHint": "Picture editing works without a proper link to the editor: it cannot tell Rave about unsaved changes, so save before you close.",
+      "opening": "opening…",
+      "saving": "saving…",
+      "saved": "saved",
+      "unsaved": "unsaved changes",
+      "tempCopy": "a copy: Save puts it in Files or on a new draft",
+      "noChangeTracking": "save before you close",
+      "conflictShort": "conflict",
+      "conflictText": "This file was changed elsewhere since you opened it. Your save is kept as a conflict version in its history; nothing was overwritten.",
+      "openCurrent": "Open the current version",
+      "keepMine": "Make mine current",
+      "failed": "The editor stopped",
+      "noAnswer": "The editor did not hand over the document",
+      "saveFailed": "Not saved: {error}",
+      "savedAsNew": "Saved as {name}, next to the original",
+      "saveCopyTitle": "Save the edited copy",
+      "saveCopyText": "{name} is a mail attachment. Where should the edited copy go?",
+      "saveToFiles": "Save to Files",
+      "attachToDraft": "Attach to new draft",
+      "closeUnsavedTitle": "Unsaved changes",
+      "closeUnsavedText": "The changes could not be saved. Close anyway and lose them?",
+      "closeUnknownText": "The picture editor cannot tell whether there are unsaved changes. Save before closing?",
+      "closeCopyText": "The edited copy is not saved anywhere yet. Save it before closing?",
+      "closeWithout": "Close without saving",
+      "sizeTitle": "Download the editor?",
+      "sizeText": "{editor} downloads about {size} MB the first time; after that it is kept by the browser. Better on Wi-Fi.",
+      "sizeContinue": "Open the editor"
     }
   }
 }

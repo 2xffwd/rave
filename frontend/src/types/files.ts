@@ -5,6 +5,7 @@ export type { FileListResponse } from "./generated/FileListResponse";
 export type { FileItemsResponse } from "./generated/FileItemsResponse";
 export type { FileDetailResponse } from "./generated/FileDetailResponse";
 export type { FileUploadResponse } from "./generated/FileUploadResponse";
+export type { FileConflictResponse } from "./generated/FileConflictResponse";
 export type { FileVersionEntry } from "./generated/FileVersionEntry";
 export type { FileVersionsResponse } from "./generated/FileVersionsResponse";
 export type { FilesUsage } from "./generated/FilesUsage";

@@ -5304,6 +5304,42 @@
         "size": "Mayor o menor que un tamaño (k, M, G)",
         "date": "Modificado después o antes de una fecha"
       }
+    },
+    "editor": {
+      "edit": "Editar",
+      "editHint": "Editar en el navegador (beta)",
+      "editName": "Editar {name}",
+      "title": "Editando {name}",
+      "beta": "Beta",
+      "betaHint": "Los editores son nuevos: guarda copias de los archivos importantes. Descargar siempre funciona.",
+      "experimental": "Experimental",
+      "experimentalHint": "La edición de imágenes no tiene una conexión real con el editor: no puede avisar a Rave de cambios sin guardar, así que guarda antes de cerrar.",
+      "opening": "abriendo…",
+      "saving": "guardando…",
+      "saved": "guardado",
+      "unsaved": "cambios sin guardar",
+      "tempCopy": "una copia: Guardar la pone en Archivos o en un borrador nuevo",
+      "noChangeTracking": "guarda antes de cerrar",
+      "conflictShort": "conflicto",
+      "conflictText": "Este archivo cambió en otro sitio desde que lo abriste. Lo que guardaste se conserva como versión en conflicto en el historial; no se sobrescribió nada.",
+      "openCurrent": "Abrir la versión actual",
+      "keepMine": "Hacer actual la mía",
+      "failed": "El editor se detuvo",
+      "noAnswer": "El editor no entregó el documento",
+      "saveFailed": "No guardado: {error}",
+      "savedAsNew": "Guardado como {name}, junto al original",
+      "saveCopyTitle": "Guardar la copia editada",
+      "saveCopyText": "{name} es un adjunto de un correo. ¿Dónde va la copia editada?",
+      "saveToFiles": "Guardar en Archivos",
+      "attachToDraft": "Adjuntar a un borrador nuevo",
+      "closeUnsavedTitle": "Cambios sin guardar",
+      "closeUnsavedText": "No se pudieron guardar los cambios. ¿Cerrar igualmente y perderlos?",
+      "closeUnknownText": "El editor de imágenes no sabe si hay cambios sin guardar. ¿Guardar antes de cerrar?",
+      "closeCopyText": "La copia editada aún no está guardada en ningún sitio. ¿Guardarla antes de cerrar?",
+      "closeWithout": "Cerrar sin guardar",
+      "sizeTitle": "¿Descargar el editor?",
+      "sizeText": "{editor} descarga unos {size} MB la primera vez; después el navegador lo conserva. Mejor con wifi.",
+      "sizeContinue": "Abrir el editor"
     }
   }
 }

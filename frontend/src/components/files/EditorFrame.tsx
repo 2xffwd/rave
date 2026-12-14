@@ -1,0 +1,544 @@
+"use client";
+
+/**
+ * The document editor of Files (issue #79, beta): ArtCraft's apps in a
+ * frame from their own origin (OFFICE_EDITOR_URL, the rave-office image),
+ * behind its bridge page (deploy/office/bridge.html). Rave and the bridge
+ * talk with postMessage, the origin checked both ways:
+ *
+ *   bridge -> Rave  ready | loaded | dirty {dirty} | save {bytes, name} | failed {reason}
+ *   Rave -> bridge  open {name, bytes, readOnly} | save | saved {etag} | conflict | theme {theme}
+ *
+ * A file of My files is saved as a new version with If-Match (the version
+ * opened); a save based on an older version is kept by the server as a
+ * conflict version (412) and the user chooses what is current. Unsaved
+ * changes are saved every 30 s and on close, and with Cmd/Ctrl+S. A file
+ * the editor saves in another format (.doc as .docx, a GIF as PNG) goes
+ * to a new file next to the original, which then takes the later saves;
+ * the original is never overwritten with bytes of another format.
+ *
+ * A mail attachment opens as a temporary copy: Save asks where it goes,
+ * My files (then later saves are versions of that file) or a new draft.
+ */
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { AlertTriangle, Download, Loader2, Save, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { choose } from "@/components/ui/AlertDialog";
+import { fileForEditing, invalidateFiles, saveFileVersion, uploadFileTo } from "@/hooks/useFiles";
+import { apiBytes, apiGet } from "@/lib/api";
+import { errorMessage } from "@/lib/apiErrors";
+import { AUTOSAVE_MS, SAVE_TIMEOUT_MS, isExperimental, savedAs } from "@/lib/editors";
+import { useLocale, useTranslations } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
+import { attachSharedFiles } from "@/hooks/useShareLaunch";
+import { useComposeStore } from "@/stores/useComposeStore";
+import { sourceName, useEditorStore, type EditorSession } from "@/stores/useEditorStore";
+import { useUiStore } from "@/stores/useUiStore";
+import type { FileDetailResponse, FileEntry } from "@/types/files";
+import { SaveEditedDialog } from "./SaveEditedDialog";
+
+type Status = "starting" | "loading" | "ready" | "saving" | "error";
+
+/** What the editor handed over: the bytes and the bridge's name for them. */
+type Saved = { bytes: ArrayBuffer; name?: string };
+
+/** The file of My files that saves go to (changes when a save made a new file). */
+type Target = { id: number; etag: string; name: string; mime: string; parentId: number | null; original: boolean };
+
+const targetOf = (f: FileEntry, original: boolean): Target => ({ id: f.id, etag: f.etag, name: f.name, mime: f.mime, parentId: f.parent_id, original });
+
+function originOf(url: string): string {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return "";
+  }
+}
+
+/** An ArrayBuffer (from any realm: posted messages are cloned into this one, test doubles may not be). */
+const isBuffer = (x: unknown): x is ArrayBuffer => Object.prototype.toString.call(x) === "[object ArrayBuffer]";
+
+const themeNow = () => (typeof document !== "undefined" && document.documentElement.classList.contains("dark") ? "dark" : "light");
+
+export function EditorFrame({
+  session,
+  editorUrl,
+  inline,
+  hidden = false,
+}: {
+  session: EditorSession;
+  editorUrl: string;
+  /** Fill the content area beside the rail (desktop) instead of the whole screen. */
+  inline: boolean;
+  /** Another view is shown: kept running (autosave too), out of sight. */
+  hidden?: boolean;
+}) {
+  const t = useTranslations("files.editor");
+  const tc = useTranslations("common");
+  const locale = useLocale();
+  const qc = useQueryClient();
+  const { source, editor } = session;
+  const origin = originOf(editorUrl);
+  const name = sourceName(source);
+
+  const frame = useRef<HTMLIFrameElement>(null);
+  const [status, setStatus] = useState<Status>("starting");
+  const [error, setError] = useState<string | null>(null);
+  const [dirty, setDirtyState] = useState(false);
+  const [savedAt, setSavedAt] = useState<number | null>(null);
+  const [conflict, setConflictState] = useState<{ etag: string } | null>(null);
+  const [savingCopy, setSavingCopy] = useState<File | null>(null);
+  // Saves go to this file; an attachment has none until it is saved to Files.
+  const [target, setTargetState] = useState<Target | null>(source.kind === "file" ? targetOf(source.file, true) : null);
+
+  // The message handler and the timers read these.
+  const targetRef = useRef(target);
+  const dirtyRef = useRef(false);
+  const conflictRef = useRef<{ etag: string } | null>(null);
+  const statusRef = useRef<Status>("starting");
+  const busy = useRef(false);
+  const waiting = useRef<((s: Saved) => void) | null>(null);
+  const setTarget = (v: Target | null) => {
+    targetRef.current = v;
+    setTargetState(v);
+  };
+  const setDirty = (v: boolean) => {
+    dirtyRef.current = v;
+    setDirtyState(v);
+  };
+  const setConflict = (v: { etag: string } | null) => {
+    conflictRef.current = v;
+    setConflictState(v);
+  };
+  const setStatusBoth = (s: Status) => {
+    statusRef.current = s;
+    setStatus(s);
+  };
+
+  const post = useCallback((msg: Record<string, unknown>, transfer: Transferable[] = []) => {
+    frame.current?.contentWindow?.postMessage(msg, origin, transfer);
+  }, [origin]);
+
+  /** Ask the editor for the document as it is now. */
+  const requestBytes = useCallback(
+    () =>
+      new Promise<Saved>((resolve, reject) => {
+        const timer = setTimeout(() => {
+          waiting.current = null;
+          reject(new Error(t("noAnswer")));
+        }, SAVE_TIMEOUT_MS);
+        waiting.current = (s) => {
+          clearTimeout(timer);
+          resolve(s);
+        };
+        post({ rave: "save" });
+      }),
+    [post, t],
+  );
+
+  /** Store bytes in My files: a version of the target, or a new file when the format changed. */
+  const store = useCallback(
+    async (saved: Saved, over?: string): Promise<boolean> => {
+      const to = targetRef.current;
+      if (!to) return false;
+      const out = savedAs(to.name, to.mime, saved.name);
+      busy.current = true;
+      setStatusBoth("saving");
+      try {
+        if (out.changed && to.original) {
+          // Never the .doc's bytes replaced with a .docx: a new file beside it.
+          const f = await uploadFileTo(to.parentId, new File([saved.bytes], out.filename, { type: out.contentType }));
+          setTarget(targetOf(f, false));
+          toast.success(t("savedAsNew", { name: f.name }));
+        } else {
+          const r = await saveFileVersion(to.id, over ?? to.etag, new Blob([saved.bytes], { type: to.mime || out.contentType }));
+          if (!r.ok) {
+            // Kept by the server as a conflict version; nothing was overwritten.
+            setConflict({ etag: r.conflict.etag });
+            post({ rave: "conflict" });
+            invalidateFiles(qc);
+            return false;
+          }
+          setTarget({ ...to, etag: r.file.etag });
+        }
+        setConflict(null);
+        setDirty(false);
+        setSavedAt(Date.now());
+        post({ rave: "saved", etag: targetRef.current?.etag ?? "" });
+        invalidateFiles(qc);
+        return true;
+      } catch (e) {
+        toast.error(t("saveFailed", { error: errorMessage(e) }));
+        return false;
+      } finally {
+        busy.current = false;
+        setStatusBoth("ready");
+      }
+    },
+    [post, qc, t],
+  );
+
+  /** A copy as a File, named as it leaves the editor. */
+  const asFile = useCallback(
+    (saved: Saved) => {
+      const base = targetRef.current ?? { name, mime: source.kind === "attachment" ? source.contentType : "" };
+      const out = savedAs(base.name, base.mime, saved.name);
+      return new File([saved.bytes], out.filename, { type: out.contentType || "application/octet-stream" });
+    },
+    [name, source],
+  );
+
+  /** An attachment's copy (no file of its own yet): where should it go? */
+  const askWhere = useCallback(
+    async (saved: Saved): Promise<boolean> => {
+      const where = await choose<"files" | "draft">({
+        title: t("saveCopyTitle"),
+        message: t("saveCopyText", { name }),
+        choices: [
+          { value: "draft", label: t("attachToDraft") },
+          { value: "files", label: t("saveToFiles") },
+        ],
+      });
+      if (where === "files") {
+        setSavingCopy(asFile(saved));
+        return false;
+      }
+      if (where === "draft") {
+        try {
+          useComposeStore.getState().openCompose();
+          await attachSharedFiles([asFile(saved)]);
+          setDirty(false);
+          useEditorStore.getState().close();
+          return true;
+        } catch (e) {
+          toast.error(errorMessage(e));
+        }
+      }
+      return false;
+    },
+    [asFile, name, t],
+  );
+
+  /** Save now: to the file, or (an attachment) ask where. */
+  const saveNow = useCallback(async (): Promise<boolean> => {
+    if (busy.current || statusRef.current !== "ready") return false;
+    let saved: Saved;
+    try {
+      saved = await requestBytes();
+    } catch (e) {
+      toast.error(errorMessage(e));
+      return false;
+    }
+    if (!targetRef.current) {
+      post({ rave: "saved", etag: "" });
+      return askWhere(saved);
+    }
+    return store(saved);
+  }, [askWhere, post, requestBytes, store]);
+
+  // The bridge.
+  useEffect(() => {
+    const started = performance.now();
+    const onMessage = async (ev: MessageEvent) => {
+      if (!origin || ev.origin !== origin || ev.source !== frame.current?.contentWindow) return;
+      const d = ev.data as { rave?: string; bytes?: unknown; name?: unknown; dirty?: unknown; reason?: unknown };
+      if (!d || typeof d.rave !== "string") return;
+      switch (d.rave) {
+        case "ready": {
+          setStatusBoth("loading");
+          try {
+            let bytes: ArrayBuffer;
+            if (source.kind === "file") {
+              const got = await fileForEditing(source.file.id);
+              bytes = got.bytes;
+              const to = targetRef.current;
+              if (to && got.etag) setTarget({ ...to, etag: got.etag });
+            } else {
+              const path = `/messages/${encodeURIComponent(source.folderId)}/${source.uid}/attachments/${encodeURIComponent(source.attachmentId)}`;
+              bytes = (await apiBytes(path)).bytes;
+            }
+            post({ rave: "open", name, bytes, readOnly: false }, [bytes]);
+          } catch (e) {
+            setStatusBoth("error");
+            setError(errorMessage(e));
+          }
+          break;
+        }
+        case "loaded":
+          setStatusBoth("ready");
+          if (process.env.NODE_ENV !== "test") console.info(`[editor] ${editor.app} opened in ${Math.round(performance.now() - started)} ms`);
+          break;
+        case "dirty":
+          setDirty(d.dirty === true);
+          break;
+        case "save": {
+          if (!isBuffer(d.bytes)) return;
+          const saved: Saved = { bytes: d.bytes, name: typeof d.name === "string" ? d.name : undefined };
+          const resolve = waiting.current;
+          waiting.current = null;
+          if (resolve) {
+            resolve(saved);
+          } else if (targetRef.current) {
+            // Save in the editor itself (its button, or Cmd+S inside it).
+            void store(saved);
+          } else {
+            post({ rave: "saved", etag: "" });
+            void askWhere(saved);
+          }
+          break;
+        }
+        case "failed":
+          if (statusRef.current === "starting" || statusRef.current === "loading") {
+            setStatusBoth("error");
+            setError(typeof d.reason === "string" ? d.reason : t("failed"));
+          } else {
+            toast.error(typeof d.reason === "string" ? d.reason : t("failed"));
+          }
+          break;
+      }
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+    // One bridge per session (key): its first `ready` opens the file.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session.key, origin]);
+
+  // Autosave while there are unsaved changes (a file of My files, no conflict open).
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (dirtyRef.current && targetRef.current && !conflictRef.current && !busy.current && statusRef.current === "ready") void saveNow();
+    }, AUTOSAVE_MS);
+    return () => clearInterval(timer);
+  }, [saveNow]);
+
+  // Cmd/Ctrl+S in Rave (inside the frame the editor's own Save does it).
+  useEffect(() => {
+    if (hidden) return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        void saveNow();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [hidden, saveNow]);
+
+  // Leaving the page with unsaved changes: the browser asks.
+  useEffect(() => {
+    const onUnload = (e: BeforeUnloadEvent) => {
+      if (dirtyRef.current) e.preventDefault();
+    };
+    window.addEventListener("beforeunload", onUnload);
+    return () => window.removeEventListener("beforeunload", onUnload);
+  }, []);
+
+  // The theme follows Rave's.
+  useEffect(() => {
+    let last = themeNow();
+    const obs = new MutationObserver(() => {
+      const now = themeNow();
+      if (now !== last) {
+        last = now;
+        post({ rave: "theme", theme: now });
+      }
+    });
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    return () => obs.disconnect();
+  }, [post]);
+
+  const download = async () => {
+    try {
+      const saved = await requestBytes();
+      // The editor's Save waits for an answer; what Rave keeps is unchanged.
+      post({ rave: "saved", etag: targetRef.current?.etag ?? "" });
+      const f = asFile(saved);
+      const url = URL.createObjectURL(f);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = f.name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    } catch (e) {
+      toast.error(errorMessage(e));
+    }
+  };
+
+  const close = async () => {
+    const close = () => useEditorStore.getState().close();
+    if (statusRef.current !== "ready" && statusRef.current !== "saving") return close();
+    const unknown = !editor.dirtySignal;
+    if (targetRef.current) {
+      // Saved on close; a conflict is kept already.
+      if (conflictRef.current) return close();
+      if (dirtyRef.current) {
+        if (await saveNow()) return close();
+        const leave = await choose({ title: t("closeUnsavedTitle"), message: t("closeUnsavedText"), choices: [{ value: true, label: t("closeWithout"), destructive: true }] });
+        if (leave) close();
+        return;
+      }
+      if (unknown) {
+        const what = await choose<"save" | "discard">({
+          title: t("closeUnsavedTitle"),
+          message: t("closeUnknownText"),
+          choices: [
+            { value: "discard", label: t("closeWithout"), destructive: true },
+            { value: "save", label: tc("save") },
+          ],
+        });
+        if (what === "discard" || (what === "save" && (await saveNow()))) close();
+        return;
+      }
+      return close();
+    }
+    // A mail attachment's copy.
+    if (!dirtyRef.current && !unknown) return close();
+    const what = await choose<"save" | "discard">({
+      title: t("closeUnsavedTitle"),
+      message: t("closeCopyText"),
+      choices: [
+        { value: "discard", label: t("closeWithout"), destructive: true },
+        { value: "save", label: tc("save") },
+      ],
+    });
+    if (what === "discard") close();
+    else if (what === "save") void saveNow();
+  };
+
+  /** Conflict: open the version that is current now (theirs; mine stays a conflict version). */
+  const openCurrent = async () => {
+    const to = targetRef.current;
+    if (!to) return;
+    try {
+      const { file } = await apiGet<FileDetailResponse>(`/files/${to.id}`);
+      useEditorStore.getState().open({ kind: "file", file }, editor, session.view);
+    } catch (e) {
+      toast.error(errorMessage(e));
+    }
+  };
+
+  /** Conflict: what is in the editor becomes current (the other version stays in the history). */
+  const keepMine = async () => {
+    const c = conflictRef.current;
+    if (!c) return;
+    try {
+      const saved = await requestBytes();
+      await store(saved, c.etag);
+    } catch (e) {
+      toast.error(errorMessage(e));
+    }
+  };
+
+  const theme = themeNow();
+  const src = `${editorUrl}/bridge.html?app=${editor.app}&theme=${theme}&lang=${encodeURIComponent(locale)}&host=${encodeURIComponent(typeof window !== "undefined" ? window.location.origin : "")}`;
+  const ready = status === "ready";
+  const experimental = isExperimental(editor);
+  const state =
+    status === "starting" || status === "loading"
+      ? t("opening")
+      : status === "saving"
+        ? t("saving")
+        : status === "error"
+          ? error ?? t("failed")
+          : conflict
+            ? t("conflictShort")
+            : dirty
+              ? t("unsaved")
+              : savedAt
+                ? t("saved")
+                : !target
+                  ? t("tempCopy")
+                  : experimental
+                    ? t("noChangeTracking")
+                    : "";
+
+  const body = (
+    <div
+      className={cn(inline ? "absolute inset-0 z-30" : "fixed inset-0 z-50", "flex flex-col bg-background", hidden && "hidden")}
+      role="dialog"
+      aria-label={t("title", { name })}
+      data-testid="editor-frame"
+    >
+      <div className="flex min-h-12 items-center gap-2 border-b border-border px-2 py-1.5 sm:px-3">
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="truncate text-sm font-medium">{target?.name ?? name}</span>
+            <span
+              className={cn(
+                "shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
+                experimental ? "bg-amber-500/15 text-amber-700 dark:text-amber-400" : "bg-primary/10 text-primary",
+              )}
+              title={experimental ? t("experimentalHint") : t("betaHint")}
+            >
+              {experimental ? t("experimental") : t("beta")}
+            </span>
+          </div>
+          <div className="truncate text-xs text-muted-foreground" data-testid="editor-status">
+            {editor.label}
+            {state && ` · ${state}`}
+          </div>
+        </div>
+        {(status === "starting" || status === "loading" || status === "saving") && <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" aria-hidden />}
+        <Button variant="outline" size="sm" disabled={!ready} aria-label={tc("download")} title={tc("download")} onClick={() => void download()}>
+          <Download className="size-4" />
+          <span className="max-sm:hidden">{tc("download")}</span>
+        </Button>
+        <Button size="sm" disabled={!ready} aria-label={tc("save")} title={`${tc("save")} (Ctrl+S)`} onClick={() => void saveNow()} data-testid="editor-save">
+          <Save className="size-4" />
+          <span className="max-sm:hidden">{tc("save")}</span>
+        </Button>
+        <Button variant="ghost" size="icon" aria-label={tc("close")} onClick={() => void close()} data-testid="editor-close">
+          <X className="size-4" />
+        </Button>
+      </div>
+      {conflict && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm" role="alert" data-testid="editor-conflict">
+          <AlertTriangle className="size-4 shrink-0 text-amber-600" aria-hidden />
+          <span className="min-w-0 flex-1">{t("conflictText")}</span>
+          <Button variant="outline" size="sm" onClick={() => void openCurrent()}>
+            {t("openCurrent")}
+          </Button>
+          <Button size="sm" onClick={() => void keepMine()}>
+            {t("keepMine")}
+          </Button>
+        </div>
+      )}
+      <iframe
+        ref={frame}
+        title={t("title", { name })}
+        src={src}
+        className="min-h-0 w-full flex-1 border-0"
+        allow="clipboard-read; clipboard-write; fullscreen"
+        data-testid="editor-iframe"
+      />
+      {savingCopy && (
+        <SaveEditedDialog
+          file={savingCopy}
+          onClose={() => setSavingCopy(null)}
+          onSaved={(f) => {
+            setSavingCopy(null);
+            setDirty(false);
+            setSavedAt(Date.now());
+            // Later saves are versions of the new file.
+            setTarget(targetOf(f, false));
+            invalidateFiles(qc);
+          }}
+        />
+      )}
+    </div>
+  );
+  // Full screen on a phone, in a portal (the view transition's transform would hold it).
+  return inline ? body : createPortal(body, document.body);
+}
+
+/** The open editor, over the content area of the view it was opened from. */
+export function EditorHost({ editorUrl, isMobile }: { editorUrl: string | null; isMobile: boolean }) {
+  const session = useEditorStore((s) => s.session);
+  const view = useUiStore((s) => s.viewMode);
+  if (!session || !editorUrl) return null;
+  return <EditorFrame key={session.key} session={session} editorUrl={editorUrl} inline={!isMobile} hidden={view !== session.view} />;
+}

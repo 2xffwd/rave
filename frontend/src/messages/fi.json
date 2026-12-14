@@ -5304,6 +5304,42 @@
         "size": "Suurempi tai pienempi kuin annettu koko (k, M, G)",
         "date": "Muutettu tietyn päivämäärän jälkeen tai ennen sitä"
       }
+    },
+    "editor": {
+      "edit": "Muokkaa",
+      "editHint": "Muokkaa selaimessa (beta)",
+      "editName": "Muokkaa: {name}",
+      "title": "Muokataan: {name}",
+      "beta": "Beta",
+      "betaHint": "Muokkaimet ovat uusia: pidä tärkeistä tiedostoista kopiot. Lataus toimii aina.",
+      "experimental": "Kokeellinen",
+      "experimentalHint": "Kuvien muokkauksella ei ole kunnollista yhteyttä muokkaimeen: se ei voi kertoa Ravelle tallentamattomista muutoksista, joten tallenna ennen sulkemista.",
+      "opening": "avataan…",
+      "saving": "tallennetaan…",
+      "saved": "tallennettu",
+      "unsaved": "tallentamattomia muutoksia",
+      "tempCopy": "kopio: Tallenna vie sen Tiedostoihin tai uuteen luonnokseen",
+      "noChangeTracking": "tallenna ennen sulkemista",
+      "conflictShort": "ristiriita",
+      "conflictText": "Tiedostoa on muutettu muualla sen jälkeen, kun avasit sen. Tallennuksesi säilyy ristiriitaversiona historiassa; mitään ei korvattu.",
+      "openCurrent": "Avaa nykyinen versio",
+      "keepMine": "Tee omastani nykyinen",
+      "failed": "Muokkain pysähtyi",
+      "noAnswer": "Muokkain ei luovuttanut asiakirjaa",
+      "saveFailed": "Ei tallennettu: {error}",
+      "savedAsNew": "Tallennettu nimellä {name} alkuperäisen viereen",
+      "saveCopyTitle": "Tallenna muokattu kopio",
+      "saveCopyText": "{name} on sähköpostin liite. Minne muokattu kopio tallennetaan?",
+      "saveToFiles": "Tallenna Tiedostoihin",
+      "attachToDraft": "Liitä uuteen luonnokseen",
+      "closeUnsavedTitle": "Tallentamattomia muutoksia",
+      "closeUnsavedText": "Muutoksia ei voitu tallentaa. Suljetaanko silti ja menetetään ne?",
+      "closeUnknownText": "Kuvamuokkain ei tiedä, onko tallentamattomia muutoksia. Tallennetaanko ennen sulkemista?",
+      "closeCopyText": "Muokattua kopiota ei ole vielä tallennettu minnekään. Tallennetaanko ennen sulkemista?",
+      "closeWithout": "Sulje tallentamatta",
+      "sizeTitle": "Ladataanko muokkain?",
+      "sizeText": "{editor} lataa ensimmäisellä kerralla noin {size} Mt; sen jälkeen selain säilyttää sen. Mieluiten wifissä.",
+      "sizeContinue": "Avaa muokkain"
     }
   }
 }

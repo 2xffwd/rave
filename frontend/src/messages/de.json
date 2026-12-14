@@ -5304,6 +5304,42 @@
         "size": "Größer oder kleiner als eine Größe (k, M, G)",
         "date": "Nach oder vor einem Datum geändert"
       }
+    },
+    "editor": {
+      "edit": "Bearbeiten",
+      "editHint": "Im Browser bearbeiten (Beta)",
+      "editName": "{name} bearbeiten",
+      "title": "{name} bearbeiten",
+      "beta": "Beta",
+      "betaHint": "Die Editoren sind neu: Behalte Kopien wichtiger Dateien. Herunterladen geht immer.",
+      "experimental": "Experimentell",
+      "experimentalHint": "Die Bildbearbeitung hat keine richtige Verbindung zum Editor: Sie kann Rave nicht über ungespeicherte Änderungen informieren, also speichere vor dem Schließen.",
+      "opening": "wird geöffnet…",
+      "saving": "wird gespeichert…",
+      "saved": "gespeichert",
+      "unsaved": "ungespeicherte Änderungen",
+      "tempCopy": "eine Kopie: Speichern legt sie in Dateien oder in einen neuen Entwurf",
+      "noChangeTracking": "vor dem Schließen speichern",
+      "conflictShort": "Konflikt",
+      "conflictText": "Diese Datei wurde anderswo geändert, seit du sie geöffnet hast. Deine Speicherung bleibt als Konfliktversion im Verlauf; nichts wurde überschrieben.",
+      "openCurrent": "Aktuelle Version öffnen",
+      "keepMine": "Meine zur aktuellen machen",
+      "failed": "Der Editor wurde beendet",
+      "noAnswer": "Der Editor hat das Dokument nicht übergeben",
+      "saveFailed": "Nicht gespeichert: {error}",
+      "savedAsNew": "Als {name} neben dem Original gespeichert",
+      "saveCopyTitle": "Bearbeitete Kopie speichern",
+      "saveCopyText": "{name} ist ein Mail-Anhang. Wohin soll die bearbeitete Kopie?",
+      "saveToFiles": "In Dateien speichern",
+      "attachToDraft": "An neuen Entwurf anhängen",
+      "closeUnsavedTitle": "Ungespeicherte Änderungen",
+      "closeUnsavedText": "Die Änderungen konnten nicht gespeichert werden. Trotzdem schließen und sie verwerfen?",
+      "closeUnknownText": "Die Bildbearbeitung kann nicht erkennen, ob es ungespeicherte Änderungen gibt. Vor dem Schließen speichern?",
+      "closeCopyText": "Die bearbeitete Kopie ist noch nirgends gespeichert. Vor dem Schließen speichern?",
+      "closeWithout": "Ohne Speichern schließen",
+      "sizeTitle": "Editor herunterladen?",
+      "sizeText": "{editor} lädt beim ersten Mal etwa {size} MB; danach behält ihn der Browser. Am besten im WLAN.",
+      "sizeContinue": "Editor öffnen"
     }
   }
 }
