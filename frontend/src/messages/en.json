@@ -4366,9 +4366,7 @@
       "nameNeeded": "A column without a status needs a name.",
       "removedCards": "The cards of a removed column go to the column of their status. No task changes.",
       "columnLabel": "{name}, {count, plural, one {# card} other {# cards}}",
-      "moveTo": "Move to…",
       "archiveCard": "Archive {title}",
-      "moveCard": "Move {title}",
       "archive": "Archive",
       "archived": "Archived ({count})",
       "restore": "Restore",
@@ -4383,7 +4381,12 @@
       "searchResults": "Search results",
       "searchCount": "{count, plural, one {# card matches} other {# cards match}}",
       "searchNone": "No cards match",
-      "readOnly": "Read-only: cards cannot be moved."
+      "readOnly": "Read-only: cards cannot be moved.",
+      "moveToHeading": "Move to",
+      "cardActions": "Actions for {title}",
+      "filters": "Filters",
+      "filtersCount": "{count, plural, =0 {Filters} one {Filters, # on} other {Filters, # on}}",
+      "clearFilters": "Clear filters"
     },
     "comments": {
       "heading": "{count, plural, =0 {Comments} other {Comments (#)}}",
@@ -4462,7 +4465,9 @@
       "count": "{count, plural, one {# changed card} other {# changed cards}}",
       "markAllSeen": "Mark all as seen",
       "filter": "Changed ({count})",
-      "showChanged": "{count, plural, one {# changed card, show only changed cards} other {# changed cards, show only changed cards}}"
+      "showChanged": "{count, plural, one {# changed card, show only changed cards} other {# changed cards, show only changed cards}}",
+      "changedCount": "{count} changed",
+      "markAllRead": "Mark all read"
     },
     "activity": {
       "button": "Activity",

@@ -1,8 +1,10 @@
 "use client";
 
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
-import { Archive, CheckCheck, CheckSquare, Columns3, Flag, Loader2, Mail, MessageSquare, PackageCheck, Plus, Sparkles, Tags, UserCheck } from "lucide-react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
+import { Archive, ArrowRight, CheckCheck, CheckSquare, Columns3, Ellipsis, Flag, ListFilter, Loader2, Mail, MessageSquare, PackageCheck, Plus, Sparkles, Tags, UserCheck, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Sheet, SheetClose, SheetTitle } from "@/components/ui/Sheet";
+import { useLongPress } from "@/hooks/useLongPress";
 import { useArchiveCard, useBoard, useMoveCard } from "@/hooks/useTasks";
 import { useSeeBoard } from "@/hooks/useBoardSeen";
 import { isEmptyQuery, matchesTaskQuery, parseTaskQuery } from "@/lib/taskQuery";
@@ -48,6 +50,68 @@ function CardDue({ card }: { card: BoardCard }) {
   );
 }
 
+/**
+ * A card's actions on a phone (its ⋯ button or a long press): move it to
+ * another column or archive it, as a sheet from the bottom.
+ */
+function CardActionsSheet({
+  card,
+  columns,
+  onClose,
+  onMoveTo,
+  onArchive,
+}: {
+  card: BoardCard;
+  columns: BoardColumn[];
+  onClose: () => void;
+  onMoveTo: (column: string) => void;
+  onArchive: () => void;
+}) {
+  const t = useTranslations("tasks");
+  const tb = useTranslations("tasks.board");
+  const columnName = useColumnName();
+  const title = card.title || t("untitled");
+  const item = "flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left text-sm hover:bg-accent focus-visible:bg-accent focus-visible:outline-none";
+  const pick = (f: () => void) => () => {
+    onClose();
+    f();
+  };
+  return (
+    <Sheet
+      onClose={onClose}
+      testId="card-actions"
+      header={
+        <div className="px-4 pb-1">
+          <SheetTitle className="truncate text-sm font-semibold">{title}</SheetTitle>
+        </div>
+      }
+    >
+      <div className="flex flex-col px-2 pb-2">
+        <p className="px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground" id={`card-move-${card.id}`}>
+          {tb("moveToHeading")}
+        </p>
+        <ul aria-labelledby={`card-move-${card.id}`} className="flex flex-col">
+          {columns
+            .filter((c) => c.id !== card.column)
+            .map((c) => (
+              <li key={c.id}>
+                <button type="button" className={item} onClick={pick(() => onMoveTo(c.id))}>
+                  <ArrowRight className="size-4 text-muted-foreground" aria-hidden />
+                  {columnName(c)}
+                </button>
+              </li>
+            ))}
+        </ul>
+        <div className="my-1 border-t border-border" />
+        <button type="button" className={item} onClick={pick(onArchive)}>
+          <Archive className="size-4 text-muted-foreground" aria-hidden />
+          {tb("archive")}
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
 /** Drop position while a card is dragged over a column. */
 interface Drop {
   column: string;
@@ -89,7 +153,7 @@ function CardView({
   onDragEnd: () => void;
   onDragOverCard: (index: number) => void;
   dragging: boolean;
-  /** The Move to… menu shown all the time (phones), not only on hover. */
+  /** A phone: a compact card, moved and archived from its ⋯ menu (or a long press), not the hover button. */
   showMenu: boolean;
   assignable: Assignable;
   board: Board;
@@ -108,6 +172,14 @@ function CardView({
   const level = priorityLevel(card.priority);
   const excerpt = notesExcerptParts(card.notes);
   const reasons = useChangeReasons(columns, columnName);
+  const [actions, setActions] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const hasMenu = canMove && showMenu;
+  // A long press opens the menu (focus then goes back to its ⋯ button), and is not also a tap.
+  const longPress = useLongPress(() => {
+    menuButton.current?.focus({ preventScroll: true });
+    setActions(true);
+  });
   useEffect(() => {
     // A card moved by keyboard is a new element in its new column: focus follows it.
     if (focus) ref.current?.focus();
@@ -142,7 +214,15 @@ function CardView({
         ref={ref}
         role="button"
         tabIndex={0}
-        onClick={onOpen}
+        {...(hasMenu ? longPress.handlers : {})}
+        onContextMenu={hasMenu ? (e) => e.preventDefault() : undefined}
+        onClick={() => {
+          if (longPress.triggered.current) {
+            longPress.resetTriggered();
+            return;
+          }
+          onOpen();
+        }}
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
@@ -157,7 +237,7 @@ function CardView({
             {columnLabel}
           </span>
         )}
-        <span className="flex items-start gap-1.5">
+        <span className={cn("flex items-start gap-1.5", hasMenu && "pr-7")}>
           <span className={cn("min-w-0 flex-1 break-words", card.completed && "text-muted-foreground line-through")} data-testid="card-title">{card.title || t("untitled")}</span>
           {level && (
             <Flag
@@ -172,7 +252,7 @@ function CardView({
         {card.change && <CardChangeMark reasons={reasons(card.change)} change={card.change} assignable={assignable} />}
         <CardMarks card={card} board={board} />
         {excerpt.length > 0 && (
-          <span className="line-clamp-2 break-words text-xs text-muted-foreground" data-testid="card-notes">
+          <span className={cn("break-words text-xs text-muted-foreground", showMenu ? "line-clamp-1" : "line-clamp-2")} data-testid="card-notes">
             {excerpt.map((p, i) =>
               p.href ? (
                 // A link opens in a new tab, not the card (and is not a drag handle).
@@ -230,30 +310,21 @@ function CardView({
           <Archive className="size-3.5" />
         </button>
       )}
-      {canMove && showMenu && (
-        <div className="px-2 pb-2">
-          <select
-            aria-label={tb("moveCard", { title: card.title || t("untitled") })}
-            value=""
-            onChange={(e) => {
-              const v = e.target.value;
-              if (v === "\u0000archive") onArchive();
-              else if (v) onMoveTo(v);
-            }}
-            className="h-7 w-full rounded border border-input bg-background px-1 text-xs text-muted-foreground"
-          >
-            <option value="">{tb("moveTo")}</option>
-            {columns
-              .filter((c) => c.id !== card.column)
-              .map((c) => (
-                <option key={c.id} value={c.id}>
-                  {columnName(c)}
-                </option>
-              ))}
-            <option value={"\u0000archive"}>{tb("archive")}</option>
-          </select>
-        </div>
+      {hasMenu && (
+        <button
+          ref={menuButton}
+          type="button"
+          onClick={() => setActions(true)}
+          aria-label={tb("cardActions", { title: card.title || t("untitled") })}
+          aria-haspopup="dialog"
+          aria-expanded={actions}
+          className="absolute right-0.5 top-0.5 flex size-8 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          data-testid="card-menu"
+        >
+          <Ellipsis className="size-4" />
+        </button>
       )}
+      {actions && <CardActionsSheet card={card} columns={columns} onClose={() => setActions(false)} onMoveTo={onMoveTo} onArchive={onArchive} />}
     </li>
   );
 }
@@ -350,24 +421,27 @@ function ColumnView({
         else onDropAt(column.id, shown.length);
       }}
     >
-      <h2 className="flex items-center gap-2 px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        <span className="min-w-0 flex-1 truncate">{name}</span>
-        {changed > 0 && (
-          <button
-            type="button"
-            onClick={onShowChanged}
-            className="rounded-full bg-primary px-1.5 py-0.5 text-[11px] font-medium normal-case text-primary-foreground hover:bg-primary/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            title={tch("showChanged", { count: changed })}
-            aria-label={tch("showChanged", { count: changed })}
-            data-testid="column-changed"
-          >
-            {changed}
-          </button>
-        )}
-        <span className="rounded bg-background px-1.5 py-0.5 text-[11px] font-medium normal-case" data-testid="column-count">
-          {cards.length}
-        </span>
-      </h2>
+      {/* A phone: the column's chip above already names it and counts its cards. */}
+      {!showMenu && (
+        <h2 className="flex items-center gap-2 px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          <span className="min-w-0 flex-1 truncate">{name}</span>
+          {changed > 0 && (
+            <button
+              type="button"
+              onClick={onShowChanged}
+              className="rounded-full bg-primary px-1.5 py-0.5 text-[11px] font-medium normal-case text-primary-foreground hover:bg-primary/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              title={tch("showChanged", { count: changed })}
+              aria-label={tch("showChanged", { count: changed })}
+              data-testid="column-changed"
+            >
+              {changed}
+            </button>
+          )}
+          <span className="rounded bg-background px-1.5 py-0.5 text-[11px] font-medium normal-case" data-testid="column-count">
+            {cards.length}
+          </span>
+        </h2>
+      )}
       {onRelease && column.role === "done" && cards.length > 0 && (
         <Button variant="ghost" size="sm" className="mx-2 justify-start text-xs" onClick={onRelease} data-testid="board-release">
           <PackageCheck className="size-4" />
@@ -468,6 +542,7 @@ export function BoardView({
   isMobile,
   query = "",
   onAdd,
+  searchBar,
 }: {
   list: TaskList;
   activeId: string | null;
@@ -477,11 +552,14 @@ export function BoardView({
   query?: string;
   /** "＋ Add card" of a column: the new-task form with that column chosen. */
   onAdd?: (column: string) => void;
+  /** A phone: the board's search field, drawn by the board with its Filters button (`trailing`) beside it. */
+  searchBar?: (trailing: ReactNode) => ReactNode;
 }) {
   const tb = useTranslations("tasks.board");
   const ta = useTranslations("tasks.assign");
   const tm = useTranslations("tasks.marks");
   const tch = useTranslations("tasks.changes");
+  const tc = useTranslations("common");
   const columnName = useColumnName();
   const { data: loaded, isLoading } = useBoard(list.id);
   const seeBoard = useSeeBoard(list.id);
@@ -532,6 +610,7 @@ export function BoardView({
   const [editing, setEditing] = useState(false);
   const [editingMarks, setEditingMarks] = useState(false);
   const [releasing, setReleasing] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const byColumn = useMemo(() => (board ? cardsByColumn(board) : new Map<string, BoardCard[]>()), [board]);
   const archived = useMemo(() => board?.cards.filter((c) => c.archived) ?? [], [board]);
   // Cards others changed since the user last looked, also those a filter hides.
@@ -595,6 +674,63 @@ export function BoardView({
     }
   };
 
+  // Filters on (a phone's Filters button counts them, its sheet clears them).
+  const activeFilters = [mine, onlyChanged, marks.labels.length > 0, !!marks.milestone, showArchived].filter(Boolean).length;
+  const clearFilters = () => {
+    setMine(false);
+    setChangedFor(null);
+    setMarks(NO_FILTER);
+    setShowArchived(false);
+  };
+  const filtersButton = (
+    <Button
+      variant={activeFilters > 0 ? "secondary" : "ghost"}
+      size="icon"
+      className="relative shrink-0"
+      onClick={() => setFiltersOpen(true)}
+      aria-label={tb("filtersCount", { count: activeFilters })}
+      aria-haspopup="dialog"
+      aria-expanded={filtersOpen}
+      data-testid="board-filters-button"
+    >
+      <ListFilter className="size-4" />
+      {activeFilters > 0 && (
+        <span aria-hidden className="absolute -right-0.5 -top-0.5 flex size-4 items-center justify-center rounded-full bg-primary text-[10px] font-semibold text-primary-foreground" data-testid="board-filters-badge">
+          {activeFilters}
+        </span>
+      )}
+    </Button>
+  );
+  // A phone: changed cards and *Mark all read* in one tap, above the cards.
+  const changedPill = isMobile && changedCount > 0 && (
+    <div className="flex items-center gap-1 border-b border-border px-2 py-1.5" data-testid="board-changed-pill">
+      <button
+        type="button"
+        aria-pressed={onlyChanged}
+        onClick={() => setChangedFor(onlyChanged ? null : list.id)}
+        aria-label={tch("showChanged", { count: changedCount })}
+        className={cn(
+          "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium",
+          onlyChanged ? "bg-primary text-primary-foreground" : "bg-primary/10 text-primary",
+        )}
+      >
+        <Sparkles className="size-3.5" aria-hidden />
+        {tch("changedCount", { count: changedCount })}
+      </button>
+      <span aria-hidden className="text-muted-foreground">·</span>
+      <button
+        type="button"
+        onClick={() => seeBoard.mutate()}
+        disabled={seeBoard.isPending}
+        className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/10 disabled:opacity-50"
+        data-testid="board-mark-read"
+      >
+        <CheckCheck className="size-3.5" aria-hidden />
+        {tch("markAllRead")}
+      </button>
+    </div>
+  );
+
   const onDropAt = (column: string, index: number) => {
     const card = board.cards.find((c) => c.id === dragId);
     setDragId(null);
@@ -608,55 +744,130 @@ export function BoardView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="task-board">
-      <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-1.5">
-        {(!board.shared || board.shared.can_manage) && (
-          <Button variant="ghost" size="sm" onClick={() => setEditing(true)}>
-            <Columns3 className="size-4" />
-            {tb("editColumns")}
-          </Button>
-        )}
-        {canManage && (
-          <Button variant="ghost" size="sm" onClick={() => setEditingMarks(true)} data-testid="board-edit-marks">
-            <Tags className="size-4" />
-            {tm("edit")}
-          </Button>
-        )}
-        <Button
-          variant={mine ? "secondary" : "ghost"}
-          size="sm"
-          aria-pressed={mine}
-          onClick={() => setMine((m) => !m)}
-          data-testid="board-filter-mine"
-        >
-          <UserCheck className="size-4" />
-          {ta("filterMine")}
-        </Button>
-        {(changedCount > 0 || onlyChanged) && (
+      {isMobile ? (
+        <>
+          {searchBar ? searchBar(filtersButton) : <div className="flex justify-end border-b border-border p-2">{filtersButton}</div>}
+          {filtersOpen && (
+            <Sheet
+              onClose={() => setFiltersOpen(false)}
+              testId="board-filters"
+              header={
+                <div className="flex items-center gap-2 px-4 pb-1">
+                  <SheetTitle className="min-w-0 flex-1 text-sm font-semibold">{tb("filters")}</SheetTitle>
+                  <SheetClose asChild>
+                    <Button variant="ghost" size="icon" aria-label={tc("close")}>
+                      <X className="size-4" />
+                    </Button>
+                  </SheetClose>
+                </div>
+              }
+            >
+              <div className="flex flex-col items-stretch gap-1 px-2 pb-2 [&>button]:justify-start">
+                <Button variant={mine ? "secondary" : "ghost"} aria-pressed={mine} onClick={() => setMine((m) => !m)} data-testid="board-filter-mine">
+                  <UserCheck className="size-4" />
+                  {ta("filterMine")}
+                </Button>
+                {(changedCount > 0 || onlyChanged) && (
+                  <Button variant={onlyChanged ? "secondary" : "ghost"} aria-pressed={onlyChanged} onClick={() => setChangedFor(onlyChanged ? null : list.id)} data-testid="board-filter-changed">
+                    <Sparkles className="size-4" />
+                    {tch("filter", { count: changedCount })}
+                  </Button>
+                )}
+                {loaded && (
+                  <div className="px-3 py-1.5">
+                    <MarksFilterBar board={loaded} filter={marks} onChange={setMarks} />
+                  </div>
+                )}
+                <Button variant={showArchived ? "secondary" : "ghost"} aria-pressed={showArchived} onClick={() => setShowArchived((v) => !v)} data-testid="board-show-archived">
+                  <Archive className="size-4" />
+                  {tb("archived", { count: archived.length })}
+                </Button>
+                {canManage && <div className="my-1 border-t border-border" />}
+                {canManage && (
+                  <Button
+                    variant="ghost"
+                    onClick={() => {
+                      setFiltersOpen(false);
+                      setEditing(true);
+                    }}
+                  >
+                    <Columns3 className="size-4" />
+                    {tb("editColumns")}
+                  </Button>
+                )}
+                {canManage && (
+                  <Button
+                    variant="ghost"
+                    onClick={() => {
+                      setFiltersOpen(false);
+                      setEditingMarks(true);
+                    }}
+                    data-testid="board-edit-marks"
+                  >
+                    <Tags className="size-4" />
+                    {tm("edit")}
+                  </Button>
+                )}
+                {!canMove && <p className="px-3 py-1 text-xs text-muted-foreground">{tb("readOnly")}</p>}
+                <Button variant="outline" className="mt-2 !justify-center" disabled={activeFilters === 0} onClick={clearFilters} data-testid="board-clear-filters">
+                  {tb("clearFilters")}
+                </Button>
+              </div>
+            </Sheet>
+          )}
+        </>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-1.5">
+          {(!board.shared || board.shared.can_manage) && (
+            <Button variant="ghost" size="sm" onClick={() => setEditing(true)}>
+              <Columns3 className="size-4" />
+              {tb("editColumns")}
+            </Button>
+          )}
+          {canManage && (
+            <Button variant="ghost" size="sm" onClick={() => setEditingMarks(true)} data-testid="board-edit-marks">
+              <Tags className="size-4" />
+              {tm("edit")}
+            </Button>
+          )}
           <Button
-            variant={onlyChanged ? "secondary" : "ghost"}
+            variant={mine ? "secondary" : "ghost"}
             size="sm"
-            aria-pressed={onlyChanged}
-            onClick={() => setChangedFor(onlyChanged ? null : list.id)}
-            data-testid="board-filter-changed"
+            aria-pressed={mine}
+            onClick={() => setMine((m) => !m)}
+            data-testid="board-filter-mine"
           >
-            <Sparkles className="size-4" />
-            {tch("filter", { count: changedCount })}
+            <UserCheck className="size-4" />
+            {ta("filterMine")}
           </Button>
-        )}
-        {loaded && <MarksFilterBar board={loaded} filter={marks} onChange={setMarks} />}
-        {changedCount > 0 && (
-          <Button variant="ghost" size="sm" onClick={() => seeBoard.mutate()} disabled={seeBoard.isPending} title={tch("count", { count: changedCount })} data-testid="board-mark-seen">
-            <CheckCheck className="size-4" />
-            {tch("markAllSeen")}
+          {(changedCount > 0 || onlyChanged) && (
+            <Button
+              variant={onlyChanged ? "secondary" : "ghost"}
+              size="sm"
+              aria-pressed={onlyChanged}
+              onClick={() => setChangedFor(onlyChanged ? null : list.id)}
+              data-testid="board-filter-changed"
+            >
+              <Sparkles className="size-4" />
+              {tch("filter", { count: changedCount })}
+            </Button>
+          )}
+          {loaded && <MarksFilterBar board={loaded} filter={marks} onChange={setMarks} />}
+          {changedCount > 0 && (
+            <Button variant="ghost" size="sm" onClick={() => seeBoard.mutate()} disabled={seeBoard.isPending} title={tch("count", { count: changedCount })} data-testid="board-mark-seen">
+              <CheckCheck className="size-4" />
+              {tch("markAllSeen")}
+            </Button>
+          )}
+          <Button variant="ghost" size="sm" aria-expanded={showArchived} onClick={() => setShowArchived((s) => !s)}>
+            <Archive className="size-4" />
+            {tb("archived", { count: archived.length })}
           </Button>
-        )}
-        <Button variant="ghost" size="sm" aria-expanded={showArchived} onClick={() => setShowArchived((s) => !s)}>
-          <Archive className="size-4" />
-          {tb("archived", { count: archived.length })}
-        </Button>
-        {!canMove && <span className="text-xs text-muted-foreground">{tb("readOnly")}</span>}
-      </div>
+          {!canMove && <span className="text-xs text-muted-foreground">{tb("readOnly")}</span>}
+        </div>
+      )}
       {showArchived && <ArchivedByMilestone board={board} cards={archived} onRestore={(c) => archive.mutate({ id: c.id, archived: false })} onOpen={(c) => onOpen(c.id)} />}
+      {changedPill}
       {isMobile && !results && (
         <div role="tablist" aria-label={tb("columns")} className="flex gap-1 overflow-x-auto border-b border-border px-2 py-1.5">
           {board.columns.map((c) => (

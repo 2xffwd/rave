@@ -4366,9 +4366,7 @@
       "nameNeeded": "Una columna sin estado necesita un nombre.",
       "removedCards": "Las tarjetas de una columna quitada pasan a la columna de su estado. Ninguna tarea cambia.",
       "columnLabel": "{name}, {count, plural, one {# tarjeta} other {# tarjetas}}",
-      "moveTo": "Mover a…",
       "archiveCard": "Archivar {title}",
-      "moveCard": "Mover {title}",
       "archive": "Archivar",
       "archived": "Archivadas ({count})",
       "restore": "Restaurar",
@@ -4383,7 +4381,12 @@
       "searchResults": "Resultados de la búsqueda",
       "searchCount": "{count, plural, one {# tarjeta coincide} other {# tarjetas coinciden}}",
       "searchNone": "Ninguna tarjeta coincide",
-      "readOnly": "Solo lectura: las tarjetas no se pueden mover."
+      "readOnly": "Solo lectura: las tarjetas no se pueden mover.",
+      "moveToHeading": "Mover a",
+      "cardActions": "Acciones de {title}",
+      "filters": "Filtros",
+      "filtersCount": "{count, plural, =0 {Filtros} one {Filtros, # activo} other {Filtros, # activos}}",
+      "clearFilters": "Borrar filtros"
     },
     "comments": {
       "heading": "{count, plural, =0 {Comentarios} other {Comentarios (#)}}",
@@ -4462,7 +4465,9 @@
       "count": "{count, plural, one {# tarjeta cambiada} other {# tarjetas cambiadas}}",
       "markAllSeen": "Marcar todo como visto",
       "filter": "Cambiadas ({count})",
-      "showChanged": "{count, plural, one {# tarjeta cambiada, mostrar solo las cambiadas} other {# tarjetas cambiadas, mostrar solo las cambiadas}}"
+      "showChanged": "{count, plural, one {# tarjeta cambiada, mostrar solo las cambiadas} other {# tarjetas cambiadas, mostrar solo las cambiadas}}",
+      "changedCount": "{count, plural, one {# cambiada} other {# cambiadas}}",
+      "markAllRead": "Marcar todo como leído"
     },
     "activity": {
       "button": "Actividad",

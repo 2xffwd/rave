@@ -4366,9 +4366,7 @@
       "nameNeeded": "En kolonne uden status skal have et navn.",
       "removedCards": "Kortene i en fjernet kolonne havner i kolonnen for deres status. Ingen opgave ændres.",
       "columnLabel": "{name}, {count, plural, one {# kort} other {# kort}}",
-      "moveTo": "Flyt til …",
       "archiveCard": "Arkivér {title}",
-      "moveCard": "Flyt {title}",
       "archive": "Arkivér",
       "archived": "Arkiverede ({count})",
       "restore": "Gendan",
@@ -4383,7 +4381,12 @@
       "searchResults": "Søgeresultater",
       "searchCount": "{count, plural, one {# kort matcher} other {# kort matcher}}",
       "searchNone": "Ingen kort matcher",
-      "readOnly": "Skrivebeskyttet: kortene kan ikke flyttes."
+      "readOnly": "Skrivebeskyttet: kortene kan ikke flyttes.",
+      "moveToHeading": "Flyt til",
+      "cardActions": "Handlinger for {title}",
+      "filters": "Filtre",
+      "filtersCount": "{count, plural, =0 {Filtre} one {Filtre, # slået til} other {Filtre, # slået til}}",
+      "clearFilters": "Ryd filtre"
     },
     "comments": {
       "heading": "{count, plural, =0 {Kommentarer} other {Kommentarer (#)}}",
@@ -4462,7 +4465,9 @@
       "count": "{count, plural, one {# ændret kort} other {# ændrede kort}}",
       "markAllSeen": "Markér alle som set",
       "filter": "Ændrede ({count})",
-      "showChanged": "{count, plural, one {# ændret kort, vis kun ændrede kort} other {# ændrede kort, vis kun ændrede kort}}"
+      "showChanged": "{count, plural, one {# ændret kort, vis kun ændrede kort} other {# ændrede kort, vis kun ændrede kort}}",
+      "changedCount": "{count} ændrede",
+      "markAllRead": "Markér alle som læst"
     },
     "activity": {
       "button": "Aktivitet",

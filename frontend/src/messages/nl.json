@@ -4366,9 +4366,7 @@
       "nameNeeded": "Een kolom zonder status heeft een naam nodig.",
       "removedCards": "De kaarten van een verwijderde kolom gaan naar de kolom van hun status. Er verandert geen taak.",
       "columnLabel": "{name}, {count, plural, one {# kaart} other {# kaarten}}",
-      "moveTo": "Verplaatsen naar …",
       "archiveCard": "{title} archiveren",
-      "moveCard": "{title} verplaatsen",
       "archive": "Archiveren",
       "archived": "Gearchiveerd ({count})",
       "restore": "Terugzetten",
@@ -4383,7 +4381,12 @@
       "searchResults": "Zoekresultaten",
       "searchCount": "{count, plural, one {# kaart komt overeen} other {# kaarten komen overeen}}",
       "searchNone": "Geen kaarten komen overeen",
-      "readOnly": "Alleen-lezen: kaarten kunnen niet worden verplaatst."
+      "readOnly": "Alleen-lezen: kaarten kunnen niet worden verplaatst.",
+      "moveToHeading": "Verplaatsen naar",
+      "cardActions": "Acties voor {title}",
+      "filters": "Filters",
+      "filtersCount": "{count, plural, =0 {Filters} one {Filters, # aan} other {Filters, # aan}}",
+      "clearFilters": "Filters wissen"
     },
     "comments": {
       "heading": "{count, plural, =0 {Opmerkingen} other {Opmerkingen (#)}}",
@@ -4462,7 +4465,9 @@
       "count": "{count, plural, one {# gewijzigde kaart} other {# gewijzigde kaarten}}",
       "markAllSeen": "Alles als gezien markeren",
       "filter": "Gewijzigd ({count})",
-      "showChanged": "{count, plural, one {# gewijzigde kaart, alleen gewijzigde kaarten tonen} other {# gewijzigde kaarten, alleen gewijzigde kaarten tonen}}"
+      "showChanged": "{count, plural, one {# gewijzigde kaart, alleen gewijzigde kaarten tonen} other {# gewijzigde kaarten, alleen gewijzigde kaarten tonen}}",
+      "changedCount": "{count} gewijzigd",
+      "markAllRead": "Alles als gelezen markeren"
     },
     "activity": {
       "button": "Activiteit",

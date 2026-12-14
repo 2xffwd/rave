@@ -7,6 +7,7 @@ import type { Board, BoardCard, Task, TaskList } from "@/types/task";
 import { TasksPanel } from "../TasksPanel";
 import { forgetShownColumns } from "../BoardView";
 import { checklist, moveLocally, notesExcerpt, spotAt } from "../boardUtils";
+import { closesOnEscape, expectFocusTrapped, expectNoAxeViolations, openDialog } from "@/test/dialog";
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), del: vi.fn() }));
 vi.mock("@/lib/api", () => ({ apiGet: api.get, apiPost: api.post, apiPut: api.put, apiPatch: api.patch, apiDelete: api.del }));
@@ -217,20 +218,94 @@ describe("board view", () => {
     expect(api.put.mock.calls.length).toBe(calls);
   });
 
-  it("on a phone shows one column at a time and moves cards with the Move to… menu", async () => {
+  it("on a phone shows one column at a time, no column heading, and moves cards from the card's menu", async () => {
     env.mobile = true;
     setup();
     await screen.findByTestId("task-board");
     expect(screen.getAllByTestId("board-column")).toHaveLength(1);
     expect(screen.getByRole("tab", { name: /To do/ }).getAttribute("aria-selected")).toBe("true");
-    fireEvent.change(screen.getByRole("combobox", { name: "Move Book a room" }), { target: { value: "done" } });
+    // The chip names the column and counts its cards: no heading repeating it, but the column keeps its name.
+    expect(within(column(/^To do, 2 cards/)).queryByRole("heading")).toBeNull();
+    expect(screen.queryByTestId("column-count")).toBeNull();
+    // No Move to… field on the cards: their ⋯ menu.
+    expect(screen.queryByRole("combobox")).toBeNull();
+    const opener = screen.getByRole("button", { name: "Actions for Book a room" });
+    const sheet = await openDialog(opener, "Book a room");
+    expectFocusTrapped(sheet);
+    await expectNoAxeViolations(sheet);
+    // Its own column is not offered.
+    expect(within(sheet).queryByRole("button", { name: "To do" })).toBeNull();
+    await closesOnEscape(sheet, opener);
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Book a room" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Book a room" })).getByRole("button", { name: "Done" }));
     await waitFor(() => expect(lastPlace()).toEqual(["/tasks/b/place", { column: "done", after: null, before: "d" }]));
+    expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.click(screen.getByRole("tab", { name: /Done/ }));
     expect(titles(column(/^Done/))).toEqual(["Book a room", "Kick-off"]);
-    // Archive from the same menu.
-    fireEvent.change(screen.getByRole("combobox", { name: "Move Kick-off" }), { target: { value: "\u0000archive" } });
+    // Archive from the same menu, opened with a long press on the card (which does not also open it).
+    vi.useFakeTimers();
+    try {
+      const body = within(cardEl("Kick-off")).getAllByRole("button")[0];
+      fireEvent.pointerDown(body, { clientX: 10, clientY: 10 });
+      act(() => vi.advanceTimersByTime(600));
+      fireEvent.pointerUp(body);
+      fireEvent.click(body);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(useUiStore.getState().taskId).toBeNull();
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Kick-off" })).getByRole("button", { name: "Archive" }));
     await waitFor(() => expect(api.put).toHaveBeenCalledWith("/tasks/d/place", { archived: true }));
     await waitFor(() => expect(titles(column(/^Done/))).toEqual(["Book a room"]));
+  });
+
+  it("on a phone keeps a card's notes to one line", async () => {
+    env.mobile = true;
+    const b = freshBoard();
+    b.cards = b.cards.map((c) => (c.id === "b" ? { ...c, notes: "First line of the notes\nand another" } : c));
+    setup(b);
+    await screen.findByTestId("task-board");
+    expect(within(cardEl("Book a room")).getByTestId("card-notes").className).toContain("line-clamp-1");
+  });
+
+  it("on a phone puts the board's filters in a sheet beside the search, counted on its button, cleared at once", async () => {
+    env.mobile = true;
+    const b = freshBoard({ labels: [{ id: "l1", name: "Bug", color: "red" }] });
+    b.cards = b.cards.map((c) => (c.id === "a" ? { ...c, labels: ["l1"], assigned_to_me: true } : c));
+    setup(b);
+    await screen.findByTestId("task-board");
+    // The toolbar is gone: the search and a Filters button beside it.
+    const search = screen.getByTestId("task-list-search");
+    const opener = within(search).getByRole("button", { name: "Filters" });
+    expect(screen.queryByRole("button", { name: "Assigned to me" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit columns" })).toBeNull();
+    expect(screen.queryByTestId("board-filters-badge")).toBeNull();
+    const sheet = await openDialog(opener, "Filters");
+    expectFocusTrapped(sheet);
+    await expectNoAxeViolations(sheet);
+    expect(within(sheet).getByRole("button", { name: "Edit columns" })).toBeTruthy();
+    expect(within(sheet).getByRole("button", { name: "Labels & milestones" })).toBeTruthy();
+    const clear = within(sheet).getByRole("button", { name: "Clear filters" }) as HTMLButtonElement;
+    expect(clear.disabled).toBe(true);
+    fireEvent.click(within(sheet).getByRole("button", { name: "Archived (1)" }));
+    fireEvent.click(within(sheet).getByRole("button", { name: "Assigned to me" }));
+    fireEvent.change(within(sheet).getByRole("combobox", { name: "Show cards with label" }), { target: { value: "l1" } });
+    expect(screen.getByTestId("board-filters-badge").textContent).toBe("3");
+    expect(screen.getByTestId("board-filters-button").getAttribute("aria-label")).toBe("Filters, 3 on");
+    // The board behind the sheet is hidden from screen readers while it is open.
+    const shown = () => within(screen.getByTestId("board-column")).queryAllByTestId("card-title").map((t) => t.textContent);
+    expect(shown()).toEqual(["Draft the plan"]);
+    // Archived cards shown (none of them match the other filters).
+    expect(screen.getByText("No archived cards")).toBeTruthy();
+    expect(clear.disabled).toBe(false);
+    fireEvent.click(clear);
+    expect(screen.queryByTestId("board-filters-badge")).toBeNull();
+    expect(shown()).toEqual(["Draft the plan", "Book a room"]);
+    expect(screen.queryByText("No archived cards")).toBeNull();
+    // Edit columns closes the sheet and opens its dialog.
+    fireEvent.click(within(sheet).getByRole("button", { name: "Edit columns" }));
+    await waitFor(() => expect(screen.queryByTestId("board-filters")).toBeNull());
+    expect(await screen.findByRole("dialog", { name: /columns/i })).toBeTruthy();
   });
 
   it("searches the board: words, #number, label:", async () => {

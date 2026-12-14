@@ -4366,9 +4366,7 @@
       "nameNeeded": "Eine Spalte ohne Status braucht einen Namen.",
       "removedCards": "Die Karten einer entfernten Spalte kommen in die Spalte ihres Status. Keine Aufgabe ändert sich.",
       "columnLabel": "{name}, {count, plural, one {# Karte} other {# Karten}}",
-      "moveTo": "Verschieben nach …",
       "archiveCard": "{title} archivieren",
-      "moveCard": "{title} verschieben",
       "archive": "Archivieren",
       "archived": "Archiviert ({count})",
       "restore": "Wiederherstellen",
@@ -4383,7 +4381,12 @@
       "searchResults": "Suchergebnisse",
       "searchCount": "{count, plural, one {# Karte passt} other {# Karten passen}}",
       "searchNone": "Keine Karten passen",
-      "readOnly": "Schreibgeschützt: Karten können nicht verschoben werden."
+      "readOnly": "Schreibgeschützt: Karten können nicht verschoben werden.",
+      "moveToHeading": "Verschieben nach",
+      "cardActions": "Aktionen für {title}",
+      "filters": "Filter",
+      "filtersCount": "{count, plural, =0 {Filter} one {Filter, # aktiv} other {Filter, # aktiv}}",
+      "clearFilters": "Filter zurücksetzen"
     },
     "comments": {
       "heading": "{count, plural, =0 {Kommentare} other {Kommentare (#)}}",
@@ -4462,7 +4465,9 @@
       "count": "{count, plural, one {# geänderte Karte} other {# geänderte Karten}}",
       "markAllSeen": "Alle als gesehen markieren",
       "filter": "Geändert ({count})",
-      "showChanged": "{count, plural, one {# geänderte Karte, nur geänderte Karten zeigen} other {# geänderte Karten, nur geänderte Karten zeigen}}"
+      "showChanged": "{count, plural, one {# geänderte Karte, nur geänderte Karten zeigen} other {# geänderte Karten, nur geänderte Karten zeigen}}",
+      "changedCount": "{count} geändert",
+      "markAllRead": "Alle als gelesen markieren"
     },
     "activity": {
       "button": "Aktivität",
