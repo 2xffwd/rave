@@ -42,6 +42,9 @@ multer = "3"
 # Administration → Users → Export: the .tar.gz streamed to the browser.
 tar = { version = "0.4", default-features = false }
 flate2 = "1"
+# Files: Google Takeout archives (import into Files). Deflate only, through
+# flate2 (already here); no encryption or other codecs.
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 lettre = { version = "0.11", default-features = false, features = ["tokio1-native-tls", "smtp-transport", "builder"] }
 uuid = { version = "1", features = ["v4"] }
 tantivy = "0.26"

@@ -1904,7 +1904,11 @@
       "removeTasksRemove": "Fjern dem fra Rave (de bliver hos Google)",
       "removeContacts": "Dens kontakter",
       "removeContactsKeep": "Behold kontakterne i Rave",
-      "removeContactsRemove": "Fjern dem fra Rave (de bliver hos Google)"
+      "removeContactsRemove": "Fjern dem fra Rave (de bliver hos Google)",
+      "googleDrive": {
+        "title": "Google Drev",
+        "description": "Importér kontoens Drev til Filer, kun læsning: intet ændres hos Google."
+      }
     },
     "admin": {
       "title": "Brugere",
@@ -2462,7 +2466,10 @@
       "keepDeletedPurgeConfirm": "{count, plural, one {Slet den beholdte besked for altid?} other {Slet de # beholdte beskeder for altid?}}",
       "keepDeletedPurged": "{count, plural, one {# beholdt besked slettet} other {# beholdte beskeder slettet}}",
       "keepDeletedSaveFailed": "Kunne ikke gemme indstillingen: {error}",
-      "keepDeletedPurgeFailed": "Kunne ikke slette de beholdte beskeder: {error}"
+      "keepDeletedPurgeFailed": "Kunne ikke slette de beholdte beskeder: {error}",
+      "betaBadge": "Beta",
+      "betaText": "Chat er nyt og stadig i beta. Det bruges hver dag, men forvent skavanker, og hvad der virker, varierer mellem netværkene.",
+      "betaReport": "Rapportér et problem"
     },
     "chatMatrix": {
       "title": "Din Matrix-konto",
@@ -3328,7 +3335,9 @@
       "filesIfMatchRequired": "Gemningen angav ikke, hvilken version den byggede på.",
       "filesConflict": "Filen blev ændret et andet sted i mellemtiden; det, du gemte, blev beholdt som en konfliktversion.",
       "filesUploadFailed": "Uploaden blev afbrudt. Prøv igen.",
-      "filesTooManyUploads": "For mange uploads på én gang. Vent til en er færdig, og prøv igen."
+      "filesTooManyUploads": "For mange uploads på én gang. Vent til en er færdig, og prøv igen.",
+      "filesImportBusy": "En anden import kører. Én ad gangen.",
+      "filesImportNoGoogle": "Log ind med Google er ikke sat op på denne server."
     }
   },
   "compose": {
@@ -4424,7 +4433,9 @@
       "cardActions": "Handlinger for {title}",
       "filters": "Filtre",
       "filtersCount": "{count, plural, =0 {Filtre} one {Filtre, # slået til} other {Filtre, # slået til}}",
-      "clearFilters": "Ryd filtre"
+      "clearFilters": "Ryd filtre",
+      "moveTo": "Flyt til …",
+      "moveCard": "Flyt {title}"
     },
     "comments": {
       "heading": "{count, plural, =0 {Kommentarer} other {Kommentarer (#)}}",
@@ -5356,6 +5367,72 @@
       "sizeText": "{editor} henter omkring {size} MB første gang; derefter gemmer browseren den. Helst på wifi.",
       "sizeContinue": "Åbn editoren",
       "linkBlocked": "Links til fællesskabet åbnes ikke fra editoren her."
+    },
+    "import": {
+      "open": "Importér",
+      "title": "Importér til Filer",
+      "description": "Hent dine filer fra Google Drev. De lægges i én ny mappe, så intet blandes med det, der allerede er her.",
+      "driveTitle": "Google Drev",
+      "driveHint": "Mapperne bevares. Google Docs, Sheets, Slides og Tegninger bliver til Word-, Excel-, PowerPoint- og PNG-filer. Kommentarer, forslag, versionshistorik og deling importeres ikke. Intet ændres hos Google.",
+      "driveNotSetUp": "Log ind med Google er ikke sat op på denne server. Brug et Takeout-arkiv i stedet.",
+      "driveNoGoogle": "Forbind din Google-konto under Indstillinger → Konti (med dens kalender) for at importere dens Drev, eller brug et Takeout-arkiv.",
+      "includeShared": "Importér også Delt med mig (i en mappe for sig)",
+      "start": "Importér {email}",
+      "runAgain": "Importér igen",
+      "runAgainHint": "Henter kun det, der er nyt eller ændret hos Google siden; filer, du har ændret her, overskrives aldrig.",
+      "approve": "Godkend adgang hos Google",
+      "needsScope": "Google har endnu ikke givet Rave adgang til dit Drev.",
+      "takeoutTitle": "Google Takeout-arkiv",
+      "takeoutHint": "Intet Google-login nødvendigt: eksportér Drev på takeout.google.com som .zip-filer på højst {max} hver, og upload hver del her.",
+      "archiveTooLarge": "Arkivet er større, end serveren modtager ({max}). Vælg en mindre filstørrelse i Takeout.",
+      "chooseArchive": "Vælg et .zip-arkiv",
+      "uploading": "Uploader {name}: {percent} %",
+      "cancelUpload": "Annullér upload",
+      "imports": "Importer",
+      "folderName": "Google Drev (importeret {date})",
+      "sharedFolderName": "Delt med mig",
+      "kindDrive": "Google Drev: {email}",
+      "kindTakeout": "Takeout: {name}",
+      "listing": "Gennemgår filerne …",
+      "progress": "{done} af {total} filer · {size}",
+      "stopped": "Stoppet ved {done} af {total} filer",
+      "done": "Færdig: {done} filer importeret ({size})",
+      "failedState": "Stoppet af en fejl ved {done} af {total} filer",
+      "waitRateLimited": "Google begrænser forespørgslerne lige nu; fortsætter {time}",
+      "waitBackoff": "En forbindelse mislykkedes; prøver igen {time}",
+      "stop": "Stop",
+      "resume": "Fortsæt",
+      "remove": "Fjern",
+      "openFolder": "Åbn {name}",
+      "skippedCount": "{count, plural, one {# fil blev ikke importeret} other {# filer blev ikke importeret}}",
+      "failedCount": "{count, plural, one {# fil mislykkedes} other {# filer mislykkedes}}",
+      "sharedLeftOut": "{count, plural, one {# element} other {# elementer}} i Delt med mig udeladt (ikke valgt).",
+      "showSkipped": "Det, der ikke blev importeret",
+      "reasonCount": "{reason}: {count}",
+      "errApiDisabled": "Google Drive API er ikke aktiveret i serverens Google Cloud-projekt. Serverens administrator kan <link>aktivere Drive API</link>; vælg derefter Fortsæt.",
+      "errSignIn": "Google accepterer ikke længere Raves login for denne konto. Forbind den igen under Indstillinger → Konti, og vælg derefter Fortsæt.",
+      "errQuota": "Dine filer har nået deres kvote. Frigør plads, og vælg derefter Fortsæt.",
+      "errBadArchive": "Rave kan ikke læse arkivet: {reason}",
+      "errNoArchive": "Det uploadede arkiv findes ikke længere. Upload det igen.",
+      "errOther": "Stoppet: {reason}",
+      "reason": {
+        "tooLarge": "større, end serveren modtager for én fil",
+        "exportTooLarge": "for stor til, at Google kan eksportere den (over 10 MB)",
+        "shortcut": "genvej",
+        "form": "Google Formularer",
+        "site": "Google Sites",
+        "map": "Google Mine kort",
+        "unsupported": "en Google-type, der ikke kan eksporteres",
+        "localChanges": "ændret hos Google, men også her (din beholdes)",
+        "removedHere": "slettet her",
+        "alreadyImported": "importeret før",
+        "cannotDownload": "Google tillader ikke, at den downloades",
+        "gone": "findes ikke længere i Drev",
+        "unsafePath": "en sti uden for arkivet (afvist)",
+        "encrypted": "krypteret",
+        "link": "et link",
+        "failed": "mislykkedes"
+      }
     }
   }
 }

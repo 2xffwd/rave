@@ -51,6 +51,7 @@ import { TrashFolderPicker } from "./TrashFolder";
 import { SignInForm } from "./SignInForm";
 import { AddMailPanel } from "./AddMailPanel";
 import { ImportPanel, importPercent } from "./ImportPanel";
+import { GoogleDriveImport } from "./GoogleDriveImport";
 import { ProviderIcon } from "./ProviderIcon";
 import { AddressSummary } from "./AddressSummary";
 import { CardShell, ServiceChip } from "./CardShell";
@@ -1307,6 +1308,7 @@ export function AccountCard({
         <CalendarService account={account} ctx={ctx} />
         <GoogleTasksService account={account} ctx={ctx} />
         <ContactsService account={account} ctx={ctx} />
+        <GoogleDriveImport account={account} ctx={ctx} />
       </div>
     </CardShell>
   );

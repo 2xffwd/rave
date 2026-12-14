@@ -2,7 +2,7 @@
 
 import { useState, type DragEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, Clock, HardDrive, MessageCircle, Paperclip, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Clock, HardDrive, Import, MessageCircle, Paperclip, Trash2 } from "lucide-react";
 import { apiGet } from "@/lib/api";
 import { useFilesUsage, useSubfolders } from "@/hooks/useFiles";
 import { collectDataTransfer, dragHasFiles } from "@/lib/filesUpload";
@@ -11,6 +11,7 @@ import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { FilesPlace } from "@/lib/filesPlace";
 import { FileTypeIcon, fileSize } from "./parts";
+import { FilesImportDialog } from "./FilesImport";
 
 const ITEM = "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-sidebar-foreground/10";
 const ACTIVE = "bg-sidebar-accent font-medium";
@@ -108,6 +109,7 @@ export function FilesSidebar({
   const { folders } = useSubfolders(null);
   const usage = useFilesUsage();
   const drop = useDropInto(null);
+  const [importing, setImporting] = useState(false);
   // Chat files: listed once the server has them (`available`).
   const chat = useQuery({
     queryKey: ["files", "chat-files"],
@@ -171,6 +173,12 @@ export function FilesSidebar({
               {t("mailAttachments")}
             </button>
           </li>
+          <li>
+            <button type="button" onClick={() => setImporting(true)} className={ITEM} data-testid="files-import-open">
+              <Import className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+              {t("import.open")}
+            </button>
+          </li>
           {chat.data?.available && (
             <li>
               <span className={cn(ITEM, "cursor-default text-muted-foreground hover:bg-transparent")}>
@@ -181,6 +189,7 @@ export function FilesSidebar({
           )}
         </ul>
       </div>
+      {importing && <FilesImportDialog onClose={() => setImporting(false)} onOpenFolder={(id) => onPlace({ kind: "folder", id })} />}
       {usage.data && (
         <div className="border-t border-border px-4 py-3" data-testid="files-usage">
           {quota ? (

@@ -339,7 +339,7 @@ fn the_grant_is_read_from_its_scopes_and_asked_for_with_the_calendar() {
     assert!(!has_contacts_scope(Some("https://www.googleapis.com/auth/contacts.readonly")));
     assert!(!has_contacts_scope(None));
     let g = GoogleCalendar::for_tests("http://127.0.0.1:9");
-    let url = g.auth_url_with("u", "n", "c", None, false, crate::calendar::google::Extra { tasks: false, contacts: true });
+    let url = g.auth_url_with("u", "n", "c", None, false, crate::calendar::google::Extra { tasks: false, contacts: true, drive: false });
     assert!(url.contains("calendar%20https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fcontacts&"), "{url}");
     assert!(url.contains("include_granted_scopes=true"));
     assert!(!url.contains("auth%2Ftasks"));

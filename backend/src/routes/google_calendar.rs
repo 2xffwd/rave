@@ -1,7 +1,8 @@
 //! Google calendar accounts (see `crate::calendar::google`).
 //!
 //! - `GET  /api/calendar/google`                 accounts and their calendars
-//! - `GET  /api/calendar/google/connect?hint=`   Google's login URL (`hint`: the address to sign in as)
+//! - `GET  /api/calendar/google/connect?hint=&tasks=&contacts=&drive=` Google's login URL (`hint`: the address to sign in as;
+//!   `tasks`, `contacts`, `drive`: also ask for those scopes)
 //! - `GET  /api/calendar/google/callback`        where Google returns the browser (no session header)
 //! - `PUT  /api/calendar/google/calendars`       show or hide a calendar
 //! - `POST /api/calendar/google/sync`            sync now
@@ -47,6 +48,8 @@ pub struct ConnectQuery {
     tasks: Option<String>,
     /// `1`: also ask for Google Contacts (`crate::contacts::google`).
     contacts: Option<String>,
+    /// `1`: also ask for Google Drive, read only (`crate::files_import::drive`).
+    drive: Option<String>,
 }
 
 pub async fn connect(
@@ -59,9 +62,9 @@ pub async fn connect(
     // PKCE (S256): the verifier stays in the HttpOnly cookie, next to the nonce.
     let (verifier, challenge) = crate::fetch::oauth::pkce_pair();
     let yes = |v: &Option<String>| matches!(v.as_deref(), Some("1" | "true"));
-    let (app, tasks, contacts) = (yes(&q.app), yes(&q.tasks), yes(&q.contacts));
+    let (app, tasks, contacts, drive) = (yes(&q.app), yes(&q.tasks), yes(&q.contacts), yes(&q.drive));
     let svc = service()?;
-    let url = svc.auth_url_with(&session.user_hash, &nonce, &challenge, q.hint.as_deref(), app, google::Extra { tasks, contacts });
+    let url = svc.auth_url_with(&session.user_hash, &nonce, &challenge, q.hint.as_deref(), app, google::Extra { tasks, contacts, drive });
     // Lax, so it comes back with Google's top-level redirect to the callback.
     let secure = if secure { " Secure;" } else { "" };
     let base = config.base_path.clone().unwrap_or_default();

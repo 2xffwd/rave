@@ -1904,7 +1904,11 @@
       "removeTasksRemove": "Ta bort dem från Rave (de finns kvar hos Google)",
       "removeContacts": "Dess kontakter",
       "removeContactsKeep": "Behåll kontakterna i Rave",
-      "removeContactsRemove": "Ta bort dem från Rave (de finns kvar hos Google)"
+      "removeContactsRemove": "Ta bort dem från Rave (de finns kvar hos Google)",
+      "googleDrive": {
+        "title": "Google Drive",
+        "description": "Importera kontots Drive till Filer, enbart läsning: inget ändras hos Google."
+      }
     },
     "admin": {
       "title": "Användare",
@@ -2462,7 +2466,10 @@
       "keepDeletedPurgeConfirm": "{count, plural, one {Radera det behållna meddelandet för gott?} other {Radera de # behållna meddelandena för gott?}}",
       "keepDeletedPurged": "{count, plural, one {# behållet meddelande raderat} other {# behållna meddelanden raderade}}",
       "keepDeletedSaveFailed": "Kunde inte spara inställningen: {error}",
-      "keepDeletedPurgeFailed": "Kunde inte radera de behållna meddelandena: {error}"
+      "keepDeletedPurgeFailed": "Kunde inte radera de behållna meddelandena: {error}",
+      "betaBadge": "Beta",
+      "betaText": "Chatten är ny och fortfarande i beta. Den används varje dag, men räkna med skavanker, och vad som fungerar skiljer sig mellan nätverken.",
+      "betaReport": "Rapportera ett problem"
     },
     "chatMatrix": {
       "title": "Ditt Matrix-konto",
@@ -3328,7 +3335,9 @@
       "filesIfMatchRequired": "Sparningen angav inte vilken version den utgick från.",
       "filesConflict": "Filen ändrades någon annanstans under tiden; det du sparade behölls som en konfliktversion.",
       "filesUploadFailed": "Uppladdningen avbröts. Försök igen.",
-      "filesTooManyUploads": "För många uppladdningar på en gång. Vänta tills en är klar och försök igen."
+      "filesTooManyUploads": "För många uppladdningar på en gång. Vänta tills en är klar och försök igen.",
+      "filesImportBusy": "En annan import pågår. En i taget.",
+      "filesImportNoGoogle": "Inloggning med Google är inte konfigurerad på den här servern."
     }
   },
   "compose": {
@@ -4424,7 +4433,9 @@
       "cardActions": "Åtgärder för {title}",
       "filters": "Filter",
       "filtersCount": "{count, plural, =0 {Filter} one {Filter, # på} other {Filter, # på}}",
-      "clearFilters": "Rensa filter"
+      "clearFilters": "Rensa filter",
+      "moveTo": "Flytta till …",
+      "moveCard": "Flytta {title}"
     },
     "comments": {
       "heading": "{count, plural, =0 {Kommentarer} other {Kommentarer (#)}}",
@@ -5356,6 +5367,72 @@
       "sizeText": "{editor} laddar ned ungefär {size} MB första gången; sedan sparar webbläsaren den. Helst på wifi.",
       "sizeContinue": "Öppna redigeraren",
       "linkBlocked": "Länkar till gemenskapen öppnas inte från redigeraren här."
+    },
+    "import": {
+      "open": "Importera",
+      "title": "Importera till Filer",
+      "description": "Hämta dina filer från Google Drive. De hamnar i en ny mapp, så inget blandas med det som redan finns här.",
+      "driveTitle": "Google Drive",
+      "driveHint": "Mapparna behålls. Google Dokument, Kalkylark, Presentationer och Teckningar blir Word-, Excel-, PowerPoint- och PNG-filer. Kommentarer, förslag, versionshistorik och delningar importeras inte. Inget ändras hos Google.",
+      "driveNotSetUp": "Inloggning med Google är inte konfigurerad på den här servern. Använd ett Takeout-arkiv i stället.",
+      "driveNoGoogle": "Anslut ditt Google-konto under Inställningar → Konton (med dess kalender) för att importera dess Drive, eller använd ett Takeout-arkiv.",
+      "includeShared": "Importera även Delade med mig (i en egen mapp)",
+      "start": "Importera {email}",
+      "runAgain": "Importera igen",
+      "runAgainHint": "Hämtar bara det som är nytt eller ändrat hos Google sedan dess; filer du ändrat här skrivs aldrig över.",
+      "approve": "Godkänn åtkomst hos Google",
+      "needsScope": "Google har ännu inte gett Rave åtkomst till din Drive.",
+      "takeoutTitle": "Google Takeout-arkiv",
+      "takeoutHint": "Ingen Google-inloggning behövs: exportera Drive på takeout.google.com som .zip-filer på högst {max} styck och ladda upp varje del här.",
+      "archiveTooLarge": "Arkivet är större än vad servern tar emot ({max}). Välj en mindre filstorlek i Takeout.",
+      "chooseArchive": "Välj ett .zip-arkiv",
+      "uploading": "Laddar upp {name}: {percent} %",
+      "cancelUpload": "Avbryt uppladdningen",
+      "imports": "Importer",
+      "folderName": "Google Drive (importerad {date})",
+      "sharedFolderName": "Delade med mig",
+      "kindDrive": "Google Drive: {email}",
+      "kindTakeout": "Takeout: {name}",
+      "listing": "Går igenom filerna …",
+      "progress": "{done} av {total} filer · {size}",
+      "stopped": "Stoppad vid {done} av {total} filer",
+      "done": "Klar: {done} filer importerade ({size})",
+      "failedState": "Stoppad av ett fel vid {done} av {total} filer",
+      "waitRateLimited": "Google begränsar anropen just nu; fortsätter {time}",
+      "waitBackoff": "En anslutning misslyckades; försöker igen {time}",
+      "stop": "Stoppa",
+      "resume": "Fortsätt",
+      "remove": "Ta bort",
+      "openFolder": "Öppna {name}",
+      "skippedCount": "{count, plural, one {# fil importerades inte} other {# filer importerades inte}}",
+      "failedCount": "{count, plural, one {# fil misslyckades} other {# filer misslyckades}}",
+      "sharedLeftOut": "{count, plural, one {# objekt} other {# objekt}} i Delade med mig utelämnades (inte valt).",
+      "showSkipped": "Det som inte importerades",
+      "reasonCount": "{reason}: {count}",
+      "errApiDisabled": "Google Drive API är inte aktiverat i serverns Google Cloud-projekt. Serverns administratör kan <link>aktivera Drive API</link>; välj sedan Fortsätt.",
+      "errSignIn": "Google godtar inte längre Raves inloggning för det här kontot. Anslut det igen under Inställningar → Konton och välj sedan Fortsätt.",
+      "errQuota": "Dina filer har nått sin kvot. Frigör utrymme och välj sedan Fortsätt.",
+      "errBadArchive": "Rave kan inte läsa arkivet: {reason}",
+      "errNoArchive": "Det uppladdade arkivet finns inte längre. Ladda upp det igen.",
+      "errOther": "Stoppad: {reason}",
+      "reason": {
+        "tooLarge": "större än servern tar emot för en fil",
+        "exportTooLarge": "för stor för Google att exportera (över 10 MB)",
+        "shortcut": "genväg",
+        "form": "Google Formulär",
+        "site": "Google Webbplats",
+        "map": "Google Mina kartor",
+        "unsupported": "en Google-typ som inte kan exporteras",
+        "localChanges": "ändrad hos Google men även här (din version behålls)",
+        "removedHere": "borttagen här",
+        "alreadyImported": "importerad tidigare",
+        "cannotDownload": "Google tillåter inte att den laddas ned",
+        "gone": "finns inte längre i Drive",
+        "unsafePath": "en sökväg utanför arkivet (avvisad)",
+        "encrypted": "krypterad",
+        "link": "en länk",
+        "failed": "misslyckades"
+      }
     }
   }
 }

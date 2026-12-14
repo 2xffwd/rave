@@ -431,6 +431,31 @@ at the bottom on phones (Settings → Mobile). Its sidebar has *My files* (a tre
   always served as files to save, never shown as a page from Rave's address.
 - Files are part of a user's export (with a manifest of paths, tags and versions) and are
   removed when the user is deleted.
+- **Import from Google Drive** (*Import* in the sidebar, or *Google Drive* on a Google account's
+  card in Settings → Accounts). Everything lands in one new folder, *Google Drive (imported
+  YYYY-MM-DD)*, with Drive's folder tree, so nothing mixes with what is here until you move it.
+  - **With the Google account** (when the server has Google sign-in set up and the account is
+    connected with its calendar): Rave asks Google once for read-only access to Drive (*Approve
+    access at Google*) and brings My Drive in the background, with progress on the card, Stop
+    and Resume (also after a restart). Google Docs, Sheets, Slides and Drawings become docx,
+    xlsx, pptx and png; Google exports at most 10 MB, larger ones are skipped and listed. A file
+    Google keeps in several folders lands in the first. Shortcuts, forms, sites and maps are
+    skipped and listed; files over the upload limit (`FILES_MAX_UPLOAD_MB`) too. *Shared with
+    me* comes only when ticked, into a folder of its own; shared drives are not imported.
+    Comments, suggestions, version history and sharing are not imported. Modification times are
+    kept. When Google limits the requests the import waits (a minute and longer, or what Google
+    says) and goes on by itself. *Import again* brings only what is new or changed at Google
+    since: a changed file becomes a new version of its file here only when you have not changed
+    that one here (otherwise it is skipped with a note), and nothing else is downloaded again.
+  - **With a Google Takeout archive** (no Google sign-in): export Drive at takeout.google.com as
+    .zip, with a file size up to the upload limit, and upload each part under *Google Takeout
+    archive*. Parts uploaded the same day go into the same folder, and a file one archive
+    brought is not brought again by another. Archives are checked before anything is unpacked
+    (entries, sizes and how much they unpack to, against zip bombs), paths that would leave the
+    folder are refused and listed, and names go through the same rules as uploads. The archive
+    is removed once it is imported.
+  - When it is done, a summary stays: files imported, how much, and what was not imported and
+    why. One import runs at a time.
 
 #### Editing (beta)
 

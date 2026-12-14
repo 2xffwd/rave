@@ -1904,7 +1904,11 @@
       "removeTasksRemove": "Remove them from Rave (they stay at Google)",
       "removeContacts": "Its contacts",
       "removeContactsKeep": "Keep the contacts in Rave",
-      "removeContactsRemove": "Remove them from Rave (they stay at Google)"
+      "removeContactsRemove": "Remove them from Rave (they stay at Google)",
+      "googleDrive": {
+        "title": "Google Drive",
+        "description": "Import this account's Drive into Files, read only: nothing changes at Google."
+      }
     },
     "admin": {
       "title": "Users",
@@ -2462,7 +2466,10 @@
       "keepDeletedPurgeConfirm": "{count, plural, one {Delete the # kept message for good?} other {Delete the # kept messages for good?}}",
       "keepDeletedPurged": "{count, plural, one {# kept message deleted} other {# kept messages deleted}}",
       "keepDeletedSaveFailed": "Could not save the setting: {error}",
-      "keepDeletedPurgeFailed": "Could not delete the kept messages: {error}"
+      "keepDeletedPurgeFailed": "Could not delete the kept messages: {error}",
+      "betaBadge": "Beta",
+      "betaText": "Chat is new and still in beta. It is used every day, but expect rough edges, and what works differs between networks.",
+      "betaReport": "Report a problem"
     },
     "chatMatrix": {
       "title": "Your Matrix account",
@@ -3328,7 +3335,9 @@
       "filesIfMatchRequired": "The save did not say which version it was based on.",
       "filesConflict": "The file changed elsewhere in the meantime; your save was kept as a conflict version.",
       "filesUploadFailed": "The upload broke off. Try again.",
-      "filesTooManyUploads": "Too many uploads at once. Wait for one to finish and try again."
+      "filesTooManyUploads": "Too many uploads at once. Wait for one to finish and try again.",
+      "filesImportBusy": "Another import is running. One at a time.",
+      "filesImportNoGoogle": "Google sign-in is not set up on this server."
     }
   },
   "compose": {
@@ -4424,7 +4433,9 @@
       "cardActions": "Actions for {title}",
       "filters": "Filters",
       "filtersCount": "{count, plural, =0 {Filters} one {Filters, # on} other {Filters, # on}}",
-      "clearFilters": "Clear filters"
+      "clearFilters": "Clear filters",
+      "moveTo": "Move to…",
+      "moveCard": "Move {title}"
     },
     "comments": {
       "heading": "{count, plural, =0 {Comments} other {Comments (#)}}",
@@ -5356,6 +5367,72 @@
       "sizeText": "{editor} downloads about {size} MB the first time; after that it is kept by the browser. Better on Wi-Fi.",
       "sizeContinue": "Open the editor",
       "linkBlocked": "Community links are not opened from the editor here."
+    },
+    "import": {
+      "open": "Import",
+      "title": "Import into Files",
+      "description": "Bring your files from Google Drive. They go into one new folder, so nothing mixes with what is here.",
+      "driveTitle": "Google Drive",
+      "driveHint": "Folders are kept. Google Docs, Sheets, Slides and Drawings become Word, Excel, PowerPoint and PNG files. Comments, suggestions, version history and sharing are not imported. Nothing changes at Google.",
+      "driveNotSetUp": "Google sign-in is not set up on this server. Use a Takeout archive instead.",
+      "driveNoGoogle": "Connect your Google account in Settings → Accounts (with its calendar) to import its Drive, or use a Takeout archive.",
+      "includeShared": "Also import Shared with me (into a folder of its own)",
+      "start": "Import {email}",
+      "runAgain": "Import again",
+      "runAgainHint": "Brings only what is new or changed at Google since; files you changed here are never overwritten.",
+      "approve": "Approve access at Google",
+      "needsScope": "Google has not given Rave access to your Drive yet.",
+      "takeoutTitle": "Google Takeout archive",
+      "takeoutHint": "No Google sign-in needed: export Drive at takeout.google.com as .zip files of at most {max} each, then upload each part here.",
+      "archiveTooLarge": "The archive is larger than this server takes ({max}). Choose a smaller file size in Takeout.",
+      "chooseArchive": "Choose a .zip archive",
+      "uploading": "Uploading {name}: {percent}%",
+      "cancelUpload": "Cancel upload",
+      "imports": "Imports",
+      "folderName": "Google Drive (imported {date})",
+      "sharedFolderName": "Shared with me",
+      "kindDrive": "Google Drive: {email}",
+      "kindTakeout": "Takeout: {name}",
+      "listing": "Looking through the files…",
+      "progress": "{done} of {total} files · {size}",
+      "stopped": "Stopped at {done} of {total} files",
+      "done": "Done: {done} files imported ({size})",
+      "failedState": "Stopped at {done} of {total} files by an error",
+      "waitRateLimited": "Google limits the requests for now; going on at {time}",
+      "waitBackoff": "A connection failed; trying again at {time}",
+      "stop": "Stop",
+      "resume": "Resume",
+      "remove": "Remove",
+      "openFolder": "Open {name}",
+      "skippedCount": "{count, plural, one {# file not imported} other {# files not imported}}",
+      "failedCount": "{count, plural, one {# file failed} other {# files failed}}",
+      "sharedLeftOut": "{count, plural, one {# item} other {# items}} in Shared with me left out (not chosen).",
+      "showSkipped": "What was not imported",
+      "reasonCount": "{reason}: {count}",
+      "errApiDisabled": "The Google Drive API is not enabled in this server's Google Cloud project. The server's administrator can <link>enable the Drive API</link>; then Resume.",
+      "errSignIn": "Google no longer accepts Rave's sign-in for this account. Connect it again in Settings → Accounts, then Resume.",
+      "errQuota": "Your files are at their quota. Free up space, then Resume.",
+      "errBadArchive": "Rave cannot read this archive: {reason}",
+      "errNoArchive": "The uploaded archive is gone. Upload it again.",
+      "errOther": "Stopped: {reason}",
+      "reason": {
+        "tooLarge": "larger than this server takes for one file",
+        "exportTooLarge": "too large for Google to export (over 10 MB)",
+        "shortcut": "shortcut",
+        "form": "Google Form",
+        "site": "Google Site",
+        "map": "Google My Maps",
+        "unsupported": "a Google type that cannot be exported",
+        "localChanges": "changed at Google, but changed here too (yours is kept)",
+        "removedHere": "deleted here",
+        "alreadyImported": "imported before",
+        "cannotDownload": "Google does not allow downloading it",
+        "gone": "no longer in Drive",
+        "unsafePath": "a path outside the archive (refused)",
+        "encrypted": "encrypted",
+        "link": "a link",
+        "failed": "failed"
+      }
     }
   }
 }

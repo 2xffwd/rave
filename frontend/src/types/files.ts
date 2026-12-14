@@ -13,6 +13,11 @@ export type { FileSourceMessage } from "./generated/FileSourceMessage";
 export type { MailAttachmentItem } from "./generated/MailAttachmentItem";
 export type { MailAttachmentGroup } from "./generated/MailAttachmentGroup";
 export type { MailAttachmentsResponse } from "./generated/MailAttachmentsResponse";
+export type { FilesImportView } from "./generated/FilesImportView";
+export type { FilesImportListResponse } from "./generated/FilesImportListResponse";
+export type { FilesImportStartResponse } from "./generated/FilesImportStartResponse";
+export type { ImportCounts } from "./generated/ImportCounts";
+export type { ImportNotImported } from "./generated/ImportNotImported";
 
 /** `file_type` of a file (a folder's is `folder`). */
 export type FileKind = "docs" | "sheets" | "slides" | "pdf" | "images" | "other" | "folder";

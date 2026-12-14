@@ -11,6 +11,7 @@ mod extra_ca;
 mod db;
 mod fetch;
 mod files;
+mod files_import;
 mod follow_up;
 mod filter_suggest;
 mod email_theme;
@@ -509,6 +510,8 @@ async fn server_main() -> Result<(), Box<dyn std::error::Error>> {
     }
     // Files (FILES_ENABLED): stray uploads, old versions and the trash.
     files::spawn_sweep(config.clone(), Arc::clone(&db_pool_manager));
+    // Imports into Files (Google Drive, Takeout) that were running.
+    files_import::spawn_resume(files_import::Env::new(config.clone(), Arc::clone(&db_pool_manager), Arc::clone(&server_db), Arc::clone(&event_bus)));
 
     let pools_at_exit = Arc::clone(&db_pool_manager);
     let admin: Arc<routes::admin::AdminState> = Default::default();

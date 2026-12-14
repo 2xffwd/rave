@@ -9532,6 +9532,8 @@ mod webhooks;
 
 mod files;
 
+mod files_import;
+
 mod mute_follow_up;
 
 mod auto_empty;

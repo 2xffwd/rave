@@ -1904,7 +1904,11 @@
       "removeTasksRemove": "Rimuovile da Rave (restano su Google)",
       "removeContacts": "I suoi contatti",
       "removeContactsKeep": "Mantieni i contatti in Rave",
-      "removeContactsRemove": "Rimuovili da Rave (restano su Google)"
+      "removeContactsRemove": "Rimuovili da Rave (restano su Google)",
+      "googleDrive": {
+        "title": "Google Drive",
+        "description": "Importa il Drive di questo account in File, in sola lettura: su Google non cambia nulla."
+      }
     },
     "admin": {
       "title": "Utenti",
@@ -2462,7 +2466,10 @@
       "keepDeletedPurgeConfirm": "{count, plural, one {Eliminare definitivamente il messaggio conservato?} other {Eliminare definitivamente i # messaggi conservati?}}",
       "keepDeletedPurged": "{count, plural, one {# messaggio conservato eliminato} other {# messaggi conservati eliminati}}",
       "keepDeletedSaveFailed": "Impossibile salvare l’impostazione: {error}",
-      "keepDeletedPurgeFailed": "Impossibile eliminare i messaggi conservati: {error}"
+      "keepDeletedPurgeFailed": "Impossibile eliminare i messaggi conservati: {error}",
+      "betaBadge": "Beta",
+      "betaText": "La chat è nuova ed è ancora in beta. Viene usata ogni giorno, ma aspettati qualche imperfezione, e ciò che funziona cambia da rete a rete.",
+      "betaReport": "Segnala un problema"
     },
     "chatMatrix": {
       "title": "Il tuo account Matrix",
@@ -3328,7 +3335,9 @@
       "filesIfMatchRequired": "Il salvataggio non indicava su quale versione si basava.",
       "filesConflict": "Nel frattempo il file è stato modificato altrove; il tuo salvataggio è stato conservato come versione in conflitto.",
       "filesUploadFailed": "Il caricamento si è interrotto. Riprova.",
-      "filesTooManyUploads": "Troppi caricamenti contemporanei. Attendi che uno finisca e riprova."
+      "filesTooManyUploads": "Troppi caricamenti contemporanei. Attendi che uno finisca e riprova.",
+      "filesImportBusy": "È in corso un’altra importazione. Una alla volta.",
+      "filesImportNoGoogle": "L’accesso con Google non è configurato su questo server."
     }
   },
   "compose": {
@@ -4424,7 +4433,9 @@
       "cardActions": "Azioni per {title}",
       "filters": "Filtri",
       "filtersCount": "{count, plural, =0 {Filtri} one {Filtri, # attivo} other {Filtri, # attivi}}",
-      "clearFilters": "Cancella filtri"
+      "clearFilters": "Cancella filtri",
+      "moveTo": "Sposta in…",
+      "moveCard": "Sposta {title}"
     },
     "comments": {
       "heading": "{count, plural, =0 {Commenti} other {Commenti (#)}}",
@@ -5356,6 +5367,72 @@
       "sizeText": "{editor} scarica circa {size} MB la prima volta; poi il browser lo conserva. Meglio in Wi-Fi.",
       "sizeContinue": "Apri l’editor",
       "linkBlocked": "Qui i link alla community non si aprono dall’editor."
+    },
+    "import": {
+      "open": "Importa",
+      "title": "Importa in File",
+      "description": "Porta qui i tuoi file da Google Drive. Finiscono in una nuova cartella, così nulla si mescola con ciò che c’è già.",
+      "driveTitle": "Google Drive",
+      "driveHint": "Le cartelle vengono mantenute. Documenti, Fogli, Presentazioni e Disegni Google diventano file Word, Excel, PowerPoint e PNG. Commenti, suggerimenti, cronologia delle versioni e condivisioni non vengono importati. Su Google non cambia nulla.",
+      "driveNotSetUp": "L’accesso con Google non è configurato su questo server. Usa invece un archivio Takeout.",
+      "driveNoGoogle": "Collega il tuo account Google in Impostazioni → Account (con il suo calendario) per importarne il Drive, oppure usa un archivio Takeout.",
+      "includeShared": "Importa anche Condivisi con me (in una cartella a parte)",
+      "start": "Importa {email}",
+      "runAgain": "Importa di nuovo",
+      "runAgainHint": "Porta solo ciò che da allora è nuovo o cambiato su Google; i file che hai modificato qui non vengono mai sovrascritti.",
+      "approve": "Approva l’accesso su Google",
+      "needsScope": "Google non ha ancora dato a Rave l’accesso al tuo Drive.",
+      "takeoutTitle": "Archivio Google Takeout",
+      "takeoutHint": "Non serve l’accesso con Google: esporta Drive su takeout.google.com in file .zip di al massimo {max} ciascuno, poi carica qui ogni parte.",
+      "archiveTooLarge": "L’archivio è più grande di quanto accetta questo server ({max}). Scegli una dimensione dei file minore in Takeout.",
+      "chooseArchive": "Scegli un archivio .zip",
+      "uploading": "Caricamento di {name}: {percent}%",
+      "cancelUpload": "Annulla il caricamento",
+      "imports": "Importazioni",
+      "folderName": "Google Drive (importato il {date})",
+      "sharedFolderName": "Condivisi con me",
+      "kindDrive": "Google Drive: {email}",
+      "kindTakeout": "Takeout: {name}",
+      "listing": "Scorrimento dei file…",
+      "progress": "{done} di {total} file · {size}",
+      "stopped": "Fermato a {done} di {total} file",
+      "done": "Fatto: {done} file importati ({size})",
+      "failedState": "Fermato da un errore a {done} di {total} file",
+      "waitRateLimited": "Google limita le richieste per ora; si riprende alle {time}",
+      "waitBackoff": "Una connessione non è riuscita; nuovo tentativo alle {time}",
+      "stop": "Ferma",
+      "resume": "Riprendi",
+      "remove": "Rimuovi",
+      "openFolder": "Apri {name}",
+      "skippedCount": "{count, plural, one {# file non importato} other {# file non importati}}",
+      "failedCount": "{count, plural, one {# file non riuscito} other {# file non riusciti}}",
+      "sharedLeftOut": "{count, plural, one {# elemento} other {# elementi}} di Condivisi con me esclusi (non scelti).",
+      "showSkipped": "Cosa non è stato importato",
+      "reasonCount": "{reason}: {count}",
+      "errApiDisabled": "L’API di Google Drive non è abilitata nel progetto Google Cloud di questo server. L’amministratore del server può <link>abilitare l’API Drive</link>; poi scegli Riprendi.",
+      "errSignIn": "Google non accetta più l’accesso di Rave per questo account. Ricollegalo in Impostazioni → Account, poi scegli Riprendi.",
+      "errQuota": "I tuoi file hanno raggiunto la quota. Libera spazio, poi scegli Riprendi.",
+      "errBadArchive": "Rave non riesce a leggere questo archivio: {reason}",
+      "errNoArchive": "L’archivio caricato non c’è più. Caricalo di nuovo.",
+      "errOther": "Fermato: {reason}",
+      "reason": {
+        "tooLarge": "più grande di quanto questo server accetta per un file",
+        "exportTooLarge": "troppo grande perché Google lo esporti (oltre 10 MB)",
+        "shortcut": "scorciatoia",
+        "form": "Modulo Google",
+        "site": "Google Sites",
+        "map": "Google My Maps",
+        "unsupported": "un tipo Google che non si può esportare",
+        "localChanges": "cambiato su Google, ma anche qui (resta il tuo)",
+        "removedHere": "eliminato qui",
+        "alreadyImported": "già importato",
+        "cannotDownload": "Google non ne consente il download",
+        "gone": "non più in Drive",
+        "unsafePath": "un percorso fuori dall’archivio (rifiutato)",
+        "encrypted": "cifrato",
+        "link": "un link",
+        "failed": "non riuscito"
+      }
     }
   }
 }

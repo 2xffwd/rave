@@ -7,11 +7,13 @@ it needs no public address.
 Google requires each installation to have its own OAuth client:
 
 1. In Google Cloud Console, create a project and enable the **Google Calendar API**. For Google
-   Tasks enable the **Google Tasks API** too, for Google Contacts the **People API**.
+   Tasks enable the **Google Tasks API** too, for Google Contacts the **People API**, and for
+   importing a Google Drive into Files the **Google Drive API**.
 2. Configure the OAuth consent screen: *External*, and **publish** it. Add the scopes
    `https://www.googleapis.com/auth/calendar`, and for the switches you want to offer
    `https://www.googleapis.com/auth/tasks` (Tasks) and
-   `https://www.googleapis.com/auth/contacts` (Contacts). Unpublished apps lose access after
+   `https://www.googleapis.com/auth/contacts` (Contacts), and
+   `https://www.googleapis.com/auth/drive.readonly` (importing a Drive into Files). Unpublished apps lose access after
    7 days; an unverified app shows a warning on consent, which is fine for your own server.
 3. Create an OAuth client of type **Web application** with the redirect URI
    `https://<your host>/api/calendar/google/callback`.
@@ -38,6 +40,15 @@ it. An installation set up for calendars alone therefore needs, before its users
 switch on: the Tasks API and/or the People API enabled in the same Cloud project, and the
 `.../auth/tasks` and/or `.../auth/contacts` scopes added to the consent screen. Until an API is
 enabled, the account's card says so in words and links to the console page that enables it.
+
+**Importing a Google Drive** (Files → Import, or *Google Drive* on the account's card, only with
+`FILES_ENABLED`) asks the same way for `https://www.googleapis.com/auth/drive.readonly`, read
+only: Rave never changes anything in Drive. It needs the **Google Drive API** enabled in the
+project and the scope on the consent screen; until the API is enabled the import stops with a
+link to the console page that enables it, and Resume goes on. `drive.readonly` is a *restricted*
+scope: like Gmail's, Google shows the "unverified app" warning for your own client, which is fine
+for your own server (verification with a security assessment is only needed for apps offered
+to the public). Users without a Google sign-in can import a Takeout archive instead.
 
 ## What Google Contacts does
 

@@ -159,6 +159,8 @@ export const SERVER_ERROR_KEYS = {
   FILES_CONFLICT: "filesConflict",
   FILES_UPLOAD_FAILED: "filesUploadFailed",
   FILES_TOO_MANY_UPLOADS: "filesTooManyUploads",
+  FILES_IMPORT_BUSY: "filesImportBusy",
+  FILES_IMPORT_NO_GOOGLE: "filesImportNoGoogle",
 } as const;
 
 type ServerErrorCode = keyof typeof SERVER_ERROR_KEYS;
