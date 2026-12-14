@@ -138,6 +138,36 @@ describe("FilterRuleDialog from a search", () => {
   });
 });
 
+describe("Stop processing more rules", () => {
+  const stopBox = (dialog: HTMLElement) => within(dialog).getByRole("checkbox", { name: /Stop processing/ }) as HTMLInputElement;
+
+  it("is on for a rule from a search that moves or deletes, off for one that only marks or tags", () => {
+    const { dialog } = open({ type: "create", source: sourceFromSearch("from:bob") });
+    expect(stopBox(dialog).checked).toBe(true);
+    const action = within(dialog).getByDisplayValue("Move to folder");
+    fireEvent.change(action, { target: { value: "mark_read" } });
+    expect(stopBox(dialog).checked).toBe(false);
+    fireEvent.change(action, { target: { value: "delete" } });
+    expect(stopBox(dialog).checked).toBe(true);
+  });
+
+  it("keeps the user's choice and sends it", () => {
+    createMutate.mockReset();
+    const { dialog } = open({ type: "create", source: sourceFromSearch("from:bob") });
+    fireEvent.click(stopBox(dialog));
+    expect(stopBox(dialog).checked).toBe(false);
+    fireEvent.change(within(dialog).getByDisplayValue("Select folder..."), { target: { value: "Receipts" } });
+    expect(stopBox(dialog).checked).toBe(false);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save rule" }));
+    expect(createMutate.mock.calls[0][0]).toMatchObject({ stop_processing: false });
+  });
+
+  it("stays off by default for a new rule in Settings", () => {
+    render(<FilterRuleDialog mode={{ type: "create" }} folders={FOLDERS} tags={TAGS} sieveMode={false} onClose={vi.fn()} />);
+    expect((screen.getByRole("checkbox", { name: /Stop processing/ }) as HTMLInputElement).checked).toBe(false);
+  });
+});
+
 describe("FilterRuleDialog from a message", () => {
   beforeEach(() => {
     counted.length = 0;

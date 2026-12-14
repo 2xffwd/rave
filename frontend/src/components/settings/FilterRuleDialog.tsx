@@ -350,7 +350,7 @@ export function FilterRuleDialog({
   const [name, setName] = useState(initial?.name ?? source?.name ?? "");
   const [enabled, setEnabled] = useState(initial?.enabled ?? true);
   const [matchMode, setMatchMode] = useState<"all" | "any">(initial?.match_mode ?? "all");
-  const [stopProcessing, setStopProcessing] = useState(initial?.stop_processing ?? false);
+  const [stopChoice, setStopChoice] = useState<boolean | null>(initial ? initial.stop_processing : null);
   const [conditions, setConditions] = useState<FilterCondition[]>(
     initial?.conditions ?? (source?.conditions.length ? source.conditions : [{ field: "from", op: "contains", value: "" }]),
   );
@@ -369,6 +369,10 @@ export function FilterRuleDialog({
         ? source.actions
         : [{ action_type: "move", action_value: null }],
   );
+  // "Stop processing more rules": until the user sets it, on for a rule from
+  // a search or a message that files the mail away (a second rule must not
+  // file it again), off otherwise.
+  const stopProcessing = stopChoice ?? (!!source && actions.some((a) => a.action_type === "move" || a.action_type === "delete"));
   // A rule kept as Sieve text (server-side Sieve mode) is edited as text.
   const [rawText, setRawText] = useState<string | null>(initial?.raw ?? null);
 
@@ -658,7 +662,7 @@ export function FilterRuleDialog({
               {t("enabled")}
             </label>
             <label className="flex items-center gap-2 text-sm cursor-pointer">
-              <input type="checkbox" checked={stopProcessing} onChange={(e) => setStopProcessing(e.target.checked)} className="rounded border-border" />
+              <input type="checkbox" checked={stopProcessing} onChange={(e) => setStopChoice(e.target.checked)} className="rounded border-border" />
               <span>
                 {t("stopProcessing")}
                 <span className="ml-1 text-xs text-muted-foreground">{t("stopProcessingHint")}</span>
