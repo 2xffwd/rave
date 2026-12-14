@@ -26,6 +26,7 @@ import {
   ChatPanel,
   CommandPalette,
   ContactsPanel,
+  FilesPanel,
   SettingsPanel,
   TasksPanel,
   usePreloadLazyPanels,
@@ -90,6 +91,12 @@ export default function MailPage() {
     viewContent = (
       <div className="flex h-full min-h-0 w-full overflow-hidden">
         <TasksPanel />
+      </div>
+    );
+  } else if (viewMode === "files") {
+    viewContent = (
+      <div className="flex h-full min-h-0 w-full overflow-hidden">
+        <FilesPanel />
       </div>
     );
   } else if (viewMode === "chat") {

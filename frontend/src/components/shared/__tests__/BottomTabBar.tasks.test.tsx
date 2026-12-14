@@ -25,6 +25,8 @@ vi.mock("@/hooks/useBoardSeen", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/hooks/useBoardSeen")>()),
   useSeeBoards: () => ({ mutate: vi.fn(), isPending: false }),
 }));
+const files = vi.hoisted(() => ({ enabled: false }));
+vi.mock("@/hooks/useFiles", () => ({ useFilesEnabled: () => files.enabled }));
 vi.mock("@/hooks/useNavBadges", () => ({ useMailUnread: () => 0, useMarkAllMailRead: () => ({ mutate: vi.fn(), isPending: false }), useOpenOldestUnread: () => async () => false }));
 
 describe("bottom tabs on a phone", () => {
@@ -58,5 +60,20 @@ describe("bottom tabs on a phone", () => {
     fireEvent.click(screen.getByRole("button", { name: "Chat" }));
     expect(useUiStore.getState().viewMode).toBe("chat");
     chat.connected = false;
+  });
+
+  it("can hold Files on a server with Files, which opens the Files view", () => {
+    prefs.mobile_nav_tabs = '["files"]';
+    act(() => useUiStore.setState({ viewMode: "mail" }));
+    const { unmount } = renderWithIntl(<BottomTabBar />);
+    // Without Files on the server the choice is ignored (only Mail: no bar).
+    expect(screen.queryByRole("button", { name: "Files" })).toBeNull();
+    unmount();
+    files.enabled = true;
+    renderWithIntl(<BottomTabBar />);
+    expect(screen.getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Mail", "Files"]);
+    fireEvent.click(screen.getByRole("button", { name: "Files" }));
+    expect(useUiStore.getState().viewMode).toBe("files");
+    files.enabled = false;
   });
 });

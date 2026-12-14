@@ -79,6 +79,7 @@ vi.mock("@/hooks/useDisplayPreferences", () => ({
   useUpdateDisplayPreferences: () => ({ mutate: vi.fn() }),
 }));
 
+vi.mock("@/hooks/useFiles", () => ({ useFilesEnabled: () => false }));
 vi.mock("@/lib/motion/theme-spread", () => ({
   runThemeSpreadTransition: ({ applyTheme }: { applyTheme: () => void }) => applyTheme(),
 }));

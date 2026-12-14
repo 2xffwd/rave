@@ -157,6 +157,13 @@ interface AttachmentPreviewerProps {
    * message are in this browser only (blob: URLs).
    */
   urlOf?: (att: Attachment) => string;
+  /**
+   * Where a file's office preview (PDF) is, with `urlOf` (Files): office
+   * files are converted then too.
+   */
+  officeUrlOf?: (att: Attachment) => string;
+  /** More buttons in the header for the file shown (Save to Files). */
+  actions?: (att: Attachment) => React.ReactNode;
 }
 
 export function AttachmentPreviewer({
@@ -167,6 +174,8 @@ export function AttachmentPreviewer({
   onClose,
   officePreview = false,
   urlOf,
+  officeUrlOf,
+  actions,
 }: AttachmentPreviewerProps) {
   const [index, setIndex] = useState(initialIndex);
   const t = useTranslations("reader.attachments");
@@ -181,7 +190,7 @@ export function AttachmentPreviewer({
   const url = buildUrl(att.id);
   // Office files are converted to PDF by the server and shown like PDFs
   // (not files only this browser has).
-  const asOffice = !urlOf && officePreview && officeKind(att.content_type, att.filename) !== null;
+  const asOffice = (!urlOf || !!officeUrlOf) && officePreview && officeKind(att.content_type, att.filename) !== null;
   const asPdf = asOffice || isPdfType(att.content_type);
 
   const goPrev = useCallback(() => setIndex((i) => Math.max(0, i - 1)), [setIndex]);
@@ -248,6 +257,7 @@ export function AttachmentPreviewer({
             )}
           </DialogTitle>
           <div className="flex shrink-0 items-center gap-1">
+            {actions?.(att)}
             {attachments.length > 1 && (
               <>
                 <button
@@ -341,7 +351,7 @@ export function AttachmentPreviewer({
             <Suspense fallback={<p className="text-sm text-muted-foreground">{t("converting")}</p>}>
               <PdfPreview
                 key={`${url}#office`}
-                url={buildUrl(att.id, "/preview.pdf")}
+                url={officeUrlOf ? officeUrlOf(att) : buildUrl(att.id, "/preview.pdf")}
                 loadingText={t("converting")}
                 fallback={<DownloadFallback url={url} filename={att.filename} message={t("officeUnavailable")} />}
                 tooLong={(pages) => <DownloadFallback url={url} filename={att.filename} message={t("pdfTooLong", { pages })} />}

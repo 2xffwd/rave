@@ -14,6 +14,7 @@ import {
   Users,
   Keyboard,
   ListTodo,
+  FolderClosed,
 } from "lucide-react";
 import { useUiStore } from "@/stores/useUiStore";
 import { useComposeStore } from "@/stores/useComposeStore";
@@ -21,6 +22,7 @@ import { useUpdateDisplayPreferences } from "@/hooks/useDisplayPreferences";
 import { runThemeSpreadTransition } from "@/lib/motion/theme-spread";
 import { Dialog } from "@/components/ui/Dialog";
 import { useTranslations } from "@/lib/i18n";
+import { useFilesEnabled } from "@/hooks/useFiles";
 
 function useResolvedTheme() {
   const theme = useUiStore((s) => s.theme);
@@ -41,6 +43,7 @@ export function CommandPalette() {
   const effectiveAnimationMode = useUiStore((s) => s.effectiveAnimationMode);
   const updatePrefs = useUpdateDisplayPreferences();
   const resolvedTheme = useResolvedTheme();
+  const files = useFilesEnabled();
 
   const runAndClose = (fn: () => void) => {
     fn();
@@ -188,6 +191,14 @@ export function CommandPalette() {
             >
               {t("openTasks")}
             </CommandItem>
+            {files && (
+              <CommandItem
+                icon={<FolderClosed className="size-4" />}
+                onSelect={() => runAndClose(() => useUiStore.getState().setViewMode("files"))}
+              >
+                {t("openFiles")}
+              </CommandItem>
+            )}
           </Command.Group>
         </Command.List>
       </Command>

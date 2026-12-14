@@ -16,8 +16,9 @@ import {
 import { CheckRow, ResetButton, SettingsBlock, SettingsLoading, SettingsPage, SettingsRow, SettingsSection, selectClass } from "./SettingsUi";
 import { useSavePrefs, type PrefsPatch } from "./useSavePrefs";
 import { useTranslations } from "@/lib/i18n";
+import { useFilesEnabled } from "@/hooks/useFiles";
 
-const OPTIONAL_TABS = ["calendar", "contacts", "tasks", "search"] as const;
+const OPTIONAL_TABS = ["calendar", "contacts", "tasks", "files", "search"] as const;
 
 /** Settings → Mobile: swipes and the bottom navigation on phones. */
 export function MobileSettings() {
@@ -25,6 +26,7 @@ export function MobileSettings() {
   const save = useSavePrefs();
   const t = useTranslations("settings.mobile");
   const tn = useTranslations("nav");
+  const filesOn = useFilesEnabled();
 
   if (isLoading) return <SettingsLoading label={t("loading")} />;
   if (!prefs) return null;
@@ -35,7 +37,7 @@ export function MobileSettings() {
   const enabledTabs = parseMobileNavTabs(prefs.mobile_nav_tabs);
   const composeInTabs = (prefs.mobile_compose ?? "fab") === "tab";
   // At most 3 optional tabs; compose counts when it is one.
-  const optionalCount = enabledTabs.filter((t) => t !== "compose").length + (composeInTabs ? 1 : 0);
+  const optionalCount = enabledTabs.filter((t) => t !== "compose" && (t !== "files" || filesOn)).length + (composeInTabs ? 1 : 0);
   const atMax = optionalCount >= 3;
 
   const toggleTab = (tab: string) => {
@@ -104,7 +106,7 @@ export function MobileSettings() {
       <SettingsSection title={t("bottomNav")} description={t("bottomNavDescription")}>
         <SettingsBlock id="setting-mobile-nav" label={t("tabs")} description={t("tabsDescription")}>
           <div className="divide-y divide-border">
-            {OPTIONAL_TABS.map((tab) => {
+            {OPTIONAL_TABS.filter((tab) => tab !== "files" || filesOn).map((tab) => {
               const checked = enabledTabs.includes(tab);
               return (
                 <CheckRow key={tab} checked={checked} disabled={!checked && atMax} onChange={() => toggleTab(tab)}>

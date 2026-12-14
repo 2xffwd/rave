@@ -19,6 +19,7 @@ function currentView(s: UiState): UrlView {
     taskId: s.taskId,
     chatRoomId: s.chatRoomId,
     contactId: s.contactId,
+    filesPlace: s.filesPlace,
   };
 }
 
@@ -44,6 +45,10 @@ function applyView(v: UrlView) {
   }
   if (v.viewMode === "tasks") {
     if (v.taskListId !== s.taskListId || v.taskId !== s.taskId) s.setTaskSelection(v.taskListId, v.taskId);
+    return;
+  }
+  if (v.viewMode === "files") {
+    if (v.filesPlace !== s.filesPlace) s.setFilesPlace(v.filesPlace);
     return;
   }
   if (v.viewMode === "contacts") {
@@ -126,9 +131,16 @@ export function useUrlSync() {
         before.taskId === after.taskId &&
         before.chatRoomId === after.chatRoomId &&
         before.contactId === after.contactId &&
+        before.filesPlace === after.filesPlace &&
         before.query !== null &&
         after.query !== null;
-      if (onlySearch) {
+      // Typing a Files search likewise.
+      const filesSearch =
+        before.viewMode === "files" &&
+        after.viewMode === "files" &&
+        !!before.filesPlace?.startsWith("search:") &&
+        !!after.filesPlace?.startsWith("search:");
+      if (onlySearch || filesSearch) {
         window.history.replaceState(window.history.state, "", next);
       } else {
         window.history.pushState(window.history.state, "", next);

@@ -142,6 +142,19 @@ export const SERVER_ERROR_KEYS = {
   CONTACT_LINK_NOT_LINKABLE: "contactLinkNotLinkable",
   CHAT_LINK_LINKED: "chatLinkLinked",
   CHAT_LINK_CHANGED: "chatLinkChanged",
+  FILES_DISABLED: "filesDisabled",
+  FILES_NOT_FOUND: "filesNotFound",
+  FILES_BAD_NAME: "filesBadName",
+  FILES_NAME_TAKEN: "filesNameTaken",
+  FILES_NOT_A_FOLDER: "filesNotAFolder",
+  FILES_MOVE_INTO_ITSELF: "filesMoveIntoItself",
+  FILES_IN_TRASH: "filesInTrash",
+  FILES_NOT_IN_TRASH: "filesNotInTrash",
+  FILES_QUOTA_EXCEEDED: "filesQuotaExceeded",
+  FILES_TOO_LARGE: "filesTooLarge",
+  FILES_IF_MATCH_REQUIRED: "filesIfMatchRequired",
+  FILES_CONFLICT: "filesConflict",
+  FILES_UPLOAD_FAILED: "filesUploadFailed",
 } as const;
 
 type ServerErrorCode = keyof typeof SERVER_ERROR_KEYS;

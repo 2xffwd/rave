@@ -15,7 +15,8 @@ export type ServerCapability =
   | 'mcp_oauth'
   | 'webhooks'
   | 'avatars'
-  | 'demo';
+  | 'demo'
+  | 'files';
 
 /** Response shape of `GET /api/health`. */
 export type HealthResponse = {

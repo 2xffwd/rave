@@ -9,6 +9,7 @@
  *   #/calendar
  *   #/tasks[/<listId>[/<taskId>]]
  *   #/chat[/<roomId>[/<eventId>]]   (the event is shown once, not kept in the URL)
+ *   #/files[/<folderId>|/recent|/trash|/mail|/search?q=<query>]
  *
  * Folder names are the raw IMAP names, URI-encoded (a "/" in a path becomes %2F).
  * `year` is one year of the archive (archive by year); it is a parameter, not a
@@ -20,7 +21,7 @@
 import { normalizeSettingsTab } from "@/lib/settingsRegistry";
 import { parseQuickFilters, type QuickFilter } from "@/lib/quickFilters";
 
-export type ViewMode = "mail" | "contacts" | "settings" | "calendar" | "tasks" | "chat";
+export type ViewMode = "mail" | "contacts" | "settings" | "calendar" | "tasks" | "chat" | "files";
 
 export interface UrlView {
   viewMode: ViewMode;
@@ -44,6 +45,8 @@ export interface UrlView {
   contactId: string | null;
   /** Chat view: a message of the room a link points to (read from the URL only). */
   chatEventId?: string | null;
+  /** Files view: the place open (see useUiStore's filesPlace). */
+  filesPlace: string | null;
 }
 
 export const DEFAULT_VIEW: UrlView = {
@@ -60,6 +63,7 @@ export const DEFAULT_VIEW: UrlView = {
   taskId: null,
   chatRoomId: null,
   contactId: null,
+  filesPlace: null,
 };
 
 export function viewToHash(v: UrlView): string {
@@ -70,6 +74,12 @@ export function viewToHash(v: UrlView): string {
       return v.contactId ? `#/contacts/${encodeURIComponent(v.contactId)}` : "#/contacts";
     case "calendar":
       return "#/calendar";
+    case "files": {
+      const place = v.filesPlace;
+      if (!place) return "#/files";
+      if (place.startsWith("search:")) return `#/files/search?q=${encodeURIComponent(place.slice(7))}`;
+      return `#/files/${encodeURIComponent(place)}`;
+    }
     case "chat":
       return v.chatRoomId ? `#/chat/${encodeURIComponent(v.chatRoomId)}` : "#/chat";
     case "tasks": {
@@ -118,6 +128,14 @@ export function hashToView(hash: string): UrlView | null {
       return { ...DEFAULT_VIEW, viewMode: "contacts", contactId: decoded[1] || null };
     case "calendar":
       return { ...DEFAULT_VIEW, viewMode: "calendar" };
+    case "files": {
+      const p = decoded[1];
+      let place: string | null = null;
+      if (p === "search") place = query ? `search:${query}` : null;
+      else if (p === "recent" || p === "trash" || p === "mail") place = p;
+      else if (p !== undefined && /^[1-9]\d{0,15}$/.test(p)) place = p;
+      return { ...DEFAULT_VIEW, viewMode: "files", filesPlace: place };
+    }
     case "chat":
       return { ...DEFAULT_VIEW, viewMode: "chat", chatRoomId: decoded[1] || null, ...(decoded[1] && decoded[2] ? { chatEventId: decoded[2] } : {}) };
     case "tasks": {

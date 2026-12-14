@@ -105,4 +105,14 @@ describe("urlState", () => {
     // Not a list id: the Tasks view with its default list.
     expect(hashToView("#/tasks/x/y")).toEqual({ ...DEFAULT_VIEW, viewMode: "tasks" });
   });
+  it("round-trips the Files view and its places", () => {
+    for (const place of [null, "12", "recent", "trash", "mail", "search:type:pdf tag:\"to do\" budget"]) {
+      const v = { ...DEFAULT_VIEW, viewMode: "files" as const, filesPlace: place };
+      expect(hashToView(viewToHash(v))).toEqual(v);
+    }
+    expect(viewToHash({ ...DEFAULT_VIEW, viewMode: "files", filesPlace: "12" })).toBe("#/files/12");
+    expect(viewToHash({ ...DEFAULT_VIEW, viewMode: "files", filesPlace: "search:a b" })).toBe("#/files/search?q=a%20b");
+    // Anything else: the top of My files.
+    expect(hashToView("#/files/x")).toEqual({ ...DEFAULT_VIEW, viewMode: "files" });
+  });
 });
