@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FilterRuleDialog } from "../FilterRuleDialog";
-import { sourceFromSearch, sourceFromSender } from "@/lib/filterFromSearch";
+import { sourceFromSearch, sourceFromSender, sourceFromSuggestion } from "@/lib/filterFromSearch";
 import type { AnyMatchingSet, StartBulkJob } from "@/hooks/useBulkJobs";
 
 const { createMutate, startMutate, counted, count } = vi.hoisted(() => ({
@@ -172,5 +172,49 @@ describe("FilterRuleDialog in Settings", () => {
     render(<FilterRuleDialog mode={{ type: "create" }} folders={FOLDERS} tags={TAGS} sieveMode onClose={vi.fn()} />);
     const sieveField = screen.getByLabelText("Field") as HTMLSelectElement;
     expect([...sieveField.options].map((o) => o.value)).not.toContain("subject_or_body");
+  });
+});
+
+describe("FilterRuleDialog from a filter suggestion (#89)", () => {
+  beforeEach(() => {
+    createMutate.mockReset();
+    startMutate.mockReset();
+    counted.length = 0;
+    count.value = 5;
+    count.capped = false;
+  });
+
+  it("starts with the domain and the tag, and offers the mail already there", () => {
+    const source = sourceFromSuggestion({ key: "corp.example", by_domain: true, sender: "b@corp.example", kind: "tag", target: "tag-1" });
+    const { dialog } = open({ type: "create", source });
+    expect((within(dialog).getByRole("radio", { name: "Anyone at corp.example" }) as HTMLInputElement).checked).toBe(true);
+    expect(values(dialog)).toEqual(["corp.example"]);
+    const selects = within(dialog).getAllByRole("combobox") as HTMLSelectElement[];
+    expect(selects.some((s) => s.value === "tag")).toBe(true);
+    expect(selects.some((s) => s.value === "tag-1")).toBe(true);
+    // Also apply to existing messages: offered, not ticked.
+    const apply = within(dialog).getByRole("checkbox", { name: /Also apply/ }) as HTMLInputElement;
+    expect(apply.disabled).toBe(false);
+    expect(apply.checked).toBe(false);
+
+    // Narrowed to the sender.
+    fireEvent.click(within(dialog).getByRole("radio", { name: "This sender (b@corp.example)" }));
+    expect(values(dialog)).toEqual(["b@corp.example"]);
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save rule" }));
+    expect(createMutate.mock.calls[0][0]).toMatchObject({
+      name: "corp.example",
+      conditions: [{ field: "from", op: "contains", value: "b@corp.example" }],
+      actions: [{ action_type: "tag", action_value: "tag-1" }],
+    });
+  });
+
+  it("starts with the sender and the move", () => {
+    const source = sourceFromSuggestion({ key: "news@shop.example", by_domain: false, sender: "news@shop.example", kind: "folder", target: "Receipts" });
+    const { dialog } = open({ type: "create", source });
+    expect((within(dialog).getByRole("radio", { name: "This sender (news@shop.example)" }) as HTMLInputElement).checked).toBe(true);
+    expect(values(dialog)).toEqual(["news@shop.example"]);
+    const selects = within(dialog).getAllByRole("combobox") as HTMLSelectElement[];
+    expect(selects.some((s) => s.value === "Receipts")).toBe(true);
   });
 });

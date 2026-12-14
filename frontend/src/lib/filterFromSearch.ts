@@ -20,6 +20,10 @@ export interface FilterSource {
   unused?: ParsedFilter[];
   /** From a message: its sender's address, offered as itself or its domain. */
   sender?: string;
+  /** With `sender`: start with anyone at its domain. */
+  byDomain?: boolean;
+  /** The actions to start with (a suggestion's move or tag, #89); else "Move to". */
+  actions?: FilterAction[];
   /**
    * The search, when the rule came from one: "Also apply to the N that match
    * now" takes its results while the conditions are still the search's.
@@ -198,4 +202,26 @@ export function applySetFor(source: FilterSource, conditions: FilterCondition[],
   }
   const scope = scopeQuery(source.unused ?? []);
   return { ...(scope ? { query: scope } : {}), rule: { conditions, match_mode: matchMode } };
+}
+
+/**
+ * The dialog's start for a filter suggestion (#89): the sender or its domain,
+ * and the move or tag the user kept doing.
+ */
+export function sourceFromSuggestion(s: {
+  key: string;
+  by_domain: boolean;
+  sender: string;
+  kind: "folder" | "tag";
+  target: string;
+}): FilterSource {
+  const address = senderAddress(s.sender);
+  const byDomain = s.by_domain && senderDomain(address) !== "";
+  return {
+    name: byDomain ? senderDomain(address) : address,
+    conditions: senderConditions(address, byDomain),
+    sender: address,
+    byDomain,
+    actions: [{ action_type: s.kind === "tag" ? "tag" : "move", action_value: s.target }],
+  };
 }
