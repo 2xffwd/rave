@@ -5240,6 +5240,7 @@
     "renameTitle": "Renommer {name}",
     "moveTitle": "{count, plural, one {Déplacer # élément} other {Déplacer # éléments}}",
     "moveHere": "Déplacer ici",
+    "dragItems": "{count, plural, one {# élément} other {# éléments}}",
     "moved": "{count, plural, one {# élément déplacé} other {# éléments déplacés}}",
     "deleteForeverTitle": "{count, plural, one {Supprimer définitivement # élément ?} other {Supprimer définitivement # éléments ?}}",
     "deleteForeverText": "Ils sont supprimés avec toutes leurs versions et ne pourront pas être récupérés.",

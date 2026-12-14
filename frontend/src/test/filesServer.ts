@@ -149,7 +149,13 @@ export function stubFilesServer({ items = [], groups = [], capabilities = ["file
       if (!f) return json(404, { error: { code: "FILES_NOT_FOUND", message: "No such file", status: 404 } });
       if (method === "PATCH") {
         if (body.name !== undefined) f.name = body.name;
-        if ("parent_id" in body) f.parent_id = body.parent_id;
+        if ("parent_id" in body) {
+          // Not into itself or a folder below it (FilesError::Cycle).
+          if (pathOf(body.parent_id).some((c) => c.id === f.id)) {
+            return json(400, { error: { code: "FILES_MOVE_INTO_ITSELF", message: "A folder cannot go into itself", status: 400 } });
+          }
+          f.parent_id = body.parent_id;
+        }
         return json(200, f);
       }
       if (method === "DELETE") {

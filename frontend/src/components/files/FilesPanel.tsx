@@ -45,6 +45,7 @@ import {
   useTrashFiles,
 } from "@/hooks/useFiles";
 import { collectDataTransfer, collectFileList, dragHasFiles } from "@/lib/filesUpload";
+import { moveDropHandlers } from "@/lib/filesDrag";
 import { parsePlace, placeKey, type FilesPlace } from "@/lib/filesPlace";
 import { isTypingTarget } from "@/lib/shortcuts/engine";
 import { translate, useTranslations } from "@/lib/i18n";
@@ -93,8 +94,10 @@ function useUploadConflictQuestion() {
  * The Files view (issue #79): the places (My files as a tree, Recent,
  * Trash, then mail attachments) beside the list of the place open, with
  * its search, upload (buttons, drag and drop of files and whole folders,
- * paste) and the open item's details. On a phone the places are in the ☰
- * drawer, a tap shows the preview, and the actions are in a sheet.
+ * paste) and the open item's details. On a desktop rows are moved by
+ * dragging them onto a folder (a row, the tree, My files or the path). On a
+ * phone the places are in the ☰ drawer, a tap shows the preview, and the
+ * actions are in a sheet.
  */
 export function FilesPanel() {
   const t = useTranslations("files");
@@ -119,6 +122,7 @@ export function FilesPanel() {
   const [preview, setPreview] = useState<{ files: FileEntry[]; id: number } | null>(null);
   const [pending, setPending] = useState<Pending>(null);
   const [dragOver, setDragOver] = useState(false);
+  const [crumbOver, setCrumbOver] = useState<number | "top" | null>(null);
   const [mailQuery, setMailQuery] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
@@ -168,6 +172,29 @@ export function FilesPanel() {
         });
       },
     });
+
+  /** Items dragged onto a folder (null: My files). */
+  const moveInto = (ids: number[], parent: number | null) =>
+    move.mutate(
+      { ids, parent },
+      {
+        onSuccess: (n) => {
+          setSelected((s) => new Set([...s].filter((id) => !ids.includes(id))));
+          toast.success(t("moved", { count: n }));
+        },
+      },
+    );
+
+  /** A folder of the path as a drop target; `chain`: it and the folders above it. */
+  const crumbDrop = (target: number | null, chain: number[]) => {
+    const key = target ?? "top";
+    const h = moveDropHandlers(target, chain, moveInto, (on) => setCrumbOver((c) => (on ? key : c === key ? null : c)));
+    return {
+      onDragOver: (e: DragEvent) => void h.onDragOver(e),
+      onDragLeave: () => setCrumbOver((c) => (c === key ? null : c)),
+      onDrop: (e: DragEvent) => void h.onDrop(e),
+    };
+  };
 
   const restoreIds = (ids: number[]) =>
     restore.mutate(ids, {
@@ -295,6 +322,7 @@ export function FilesPanel() {
     <FilesSidebar
       place={place}
       openPath={path.map((c) => c.id)}
+      onMoveInto={moveInto}
       onPlace={(p) => {
         close?.();
         goTo(p);
@@ -366,6 +394,7 @@ export function FilesPanel() {
         label={title}
         selecting={selecting}
         dropOnFolders={place.kind === "folder"}
+        onMoveInto={inTrash ? undefined : moveInto}
       />
     );
   };
@@ -414,8 +443,9 @@ export function FilesPanel() {
               <button
                 type="button"
                 onClick={() => goTo({ kind: "folder", id: null })}
-                className={cn("shrink-0 rounded px-1.5 py-0.5 hover:bg-accent", path.length === 0 && "font-semibold")}
+                className={cn("shrink-0 rounded px-1.5 py-0.5 hover:bg-accent", path.length === 0 && "font-semibold", crumbOver === "top" && "ring-2 ring-primary")}
                 aria-current={path.length === 0 ? "location" : undefined}
+                {...crumbDrop(null, [])}
               >
                 {t("myFiles")}
               </button>
@@ -425,8 +455,9 @@ export function FilesPanel() {
                   <button
                     type="button"
                     onClick={() => goTo({ kind: "folder", id: c.id })}
-                    className={cn("min-w-0 truncate rounded px-1.5 py-0.5 hover:bg-accent", i === path.length - 1 && "font-semibold")}
+                    className={cn("min-w-0 truncate rounded px-1.5 py-0.5 hover:bg-accent", i === path.length - 1 && "font-semibold", crumbOver === c.id && "ring-2 ring-primary")}
                     aria-current={i === path.length - 1 ? "location" : undefined}
+                    {...crumbDrop(c.id, path.slice(0, i + 1).map((p) => p.id))}
                   >
                     {c.name}
                   </button>

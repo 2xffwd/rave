@@ -31,12 +31,50 @@ function renderPanel() {
 
 const names = () => screen.getAllByTestId("file-name").map((b) => b.textContent);
 
+/** A drag's data as the browser keeps it (jsdom has no DataTransfer). */
+function dataTransfer(types: string[] = []) {
+  const data = new Map<string, string>();
+  const dt = {
+    types: [...types],
+    dropEffect: "none",
+    effectAllowed: "all",
+    files: [] as File[],
+    items: [] as unknown[],
+    setData: (type: string, value: string) => {
+      data.set(type, value);
+      if (!dt.types.includes(type)) dt.types.push(type);
+    },
+    getData: (type: string) => data.get(type) ?? "",
+    setDragImage: vi.fn(),
+  };
+  return dt;
+}
+
+const row = (name: string) => screen.getAllByTestId("file-row").find((r) => within(r).getByTestId("file-name").textContent === name)!;
+const treeFolder = (name: string) => within(screen.getByTestId("files-sidebar")).getByRole("button", { name }).parentElement!;
+const myFiles = () => within(screen.getByTestId("files-sidebar")).getByRole("button", { name: "My files" });
+const crumb = (name: string) => within(screen.getByRole("navigation", { name: "Path" })).getByRole("button", { name });
+
+/** Drags `source` onto `target`; whether the target took it (its dragover was cancelled). */
+function dragOnto(source: HTMLElement, target: HTMLElement, dt = dataTransfer()) {
+  fireEvent.dragStart(source, { dataTransfer: dt });
+  fireEvent.dragEnter(target, { dataTransfer: dt });
+  const took = !fireEvent.dragOver(target, { dataTransfer: dt });
+  fireEvent.drop(target, { dataTransfer: dt });
+  fireEvent.dragEnd(source, { dataTransfer: dt });
+  return took;
+}
+
+const moves = (fetchMock: ReturnType<typeof stubFilesServer>["fetchMock"]) =>
+  requests(fetchMock, "PATCH", /^\/files\/\d+$/).map((r) => [r.url, r.body.parent_id]);
+
 describe("the Files view", () => {
   beforeEach(() => {
     fakeViewport(1280, 800);
     useAuthStore.setState({ accounts: [{ id: "a1", email: "alice@example.com", imapHost: "imap", smtpHost: "smtp" }], activeAccountId: "a1" });
     act(() => useUiStore.setState({ viewMode: "files", filesPlace: null }));
     resetUploads();
+    Object.values(toasts).forEach((f) => f.mockClear());
   });
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -232,6 +270,130 @@ describe("the Files view", () => {
     enqueue.mockRestore();
   });
 
+  it("moves a row dragged onto a folder row, a folder of the tree, My files and the path", async () => {
+    const { fetchMock } = stubFilesServer({ items: ITEMS });
+    renderPanel();
+    await waitFor(() => expect(names()).toEqual(["Archive", "Projects", "budget.xlsx"]));
+    expect(row("budget.xlsx").getAttribute("draggable")).toBe("true");
+    const dt = dataTransfer();
+    expect(dragOnto(row("budget.xlsx"), row("Projects"), dt)).toBe(true);
+    expect(dt.types).toEqual(["application/x-rave-files"]);
+    expect(JSON.parse(dt.getData("application/x-rave-files"))).toEqual([3]);
+    expect(dt.effectAllowed).toBe("move");
+    expect(dt.dropEffect).toBe("move");
+    expect((dt.setDragImage.mock.calls[0][0] as HTMLElement).textContent).toBe("budget.xlsx");
+    await waitFor(() => expect(moves(fetchMock)).toEqual([["/files/3", 1]]));
+    await waitFor(() => expect(names()).toEqual(["Archive", "Projects"]));
+    expect(toasts.success).toHaveBeenCalledWith("1 item moved");
+
+    fireEvent.click(row("Projects").querySelector("[data-testid=file-name]")!);
+    await waitFor(() => expect(names()).toEqual(["Specs", "budget.xlsx", "notes.txt"]));
+    expect(dragOnto(row("notes.txt"), treeFolder("Archive"))).toBe(true);
+    await waitFor(() => expect(moves(fetchMock)).toEqual([["/files/3", 1], ["/files/5", 4]]));
+    expect(dragOnto(row("budget.xlsx"), myFiles())).toBe(true);
+    await waitFor(() => expect(moves(fetchMock)).toEqual([["/files/3", 1], ["/files/5", 4], ["/files/3", null]]));
+    await waitFor(() => expect(names()).toEqual(["Specs"]));
+    // The path: Specs up to My files.
+    expect(dragOnto(row("Specs"), crumb("My files"))).toBe(true);
+    await waitFor(() => expect(moves(fetchMock).at(-1)).toEqual(["/files/2", null]));
+  });
+
+  it("drags the whole selection when a selected row is dragged", async () => {
+    const { fetchMock } = stubFilesServer({ items: ITEMS });
+    renderPanel();
+    await waitFor(() => expect(names()).toHaveLength(3));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select budget.xlsx" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select Archive" }));
+    const dt = dataTransfer();
+    // Not into one of the folders dragged.
+    fireEvent.dragStart(row("Archive"), { dataTransfer: dt });
+    expect(fireEvent.dragOver(row("Archive"), { dataTransfer: dt })).toBe(true);
+    fireEvent.dragEnd(row("Archive"), { dataTransfer: dt });
+    expect(dragOnto(row("Archive"), row("Projects"), dt)).toBe(true);
+    expect((dt.setDragImage.mock.calls[0][0] as HTMLElement).textContent).toBe("2 items");
+    await waitFor(() => expect(moves(fetchMock)).toEqual([["/files/4", 1], ["/files/3", 1]]));
+    await waitFor(() => expect(names()).toEqual(["Projects"]));
+    expect(toasts.success).toHaveBeenCalledWith("2 items moved");
+    expect(screen.queryByTestId("files-selection-bar")).toBeNull();
+  });
+
+  it("drags an unselected row alone, even with others selected", async () => {
+    const { fetchMock } = stubFilesServer({ items: ITEMS });
+    renderPanel();
+    await waitFor(() => expect(names()).toHaveLength(3));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select Archive" }));
+    expect(dragOnto(row("budget.xlsx"), row("Projects"))).toBe(true);
+    await waitFor(() => expect(moves(fetchMock)).toEqual([["/files/3", 1]]));
+    // The selection stays.
+    expect(within(screen.getByTestId("files-selection-bar")).getByText("1 selected")).toBeTruthy();
+  });
+
+  it("does nothing for a drop on the folder the items are in, and refuses a folder into itself", async () => {
+    const { fetchMock } = stubFilesServer({ items: ITEMS });
+    act(() => useUiStore.setState({ filesPlace: "1" }));
+    renderPanel();
+    await waitFor(() => expect(names()).toEqual(["Specs", "notes.txt"]));
+    expect(dragOnto(row("notes.txt"), crumb("Projects"))).toBe(false);
+    expect(dragOnto(row("notes.txt"), treeFolder("Projects"))).toBe(false);
+    // The folder itself, and a folder below it in the tree.
+    expect(dragOnto(row("Specs"), row("Specs"))).toBe(false);
+    fireEvent.click(within(screen.getByTestId("files-sidebar")).getByRole("button", { name: "Expand Projects" }));
+    await waitFor(() => expect(within(screen.getByTestId("files-sidebar")).getByRole("button", { name: "Specs" })).toBeTruthy());
+    expect(dragOnto(row("Specs"), treeFolder("Specs"))).toBe(false);
+    act(() => useUiStore.setState({ filesPlace: null }));
+    await waitFor(() => expect(names()).toEqual(["Archive", "Projects", "budget.xlsx"]));
+    expect(dragOnto(row("Projects"), treeFolder("Specs"))).toBe(false);
+    expect(dragOnto(row("budget.xlsx"), myFiles())).toBe(false);
+    expect(moves(fetchMock)).toEqual([]);
+    expect(toasts.success).not.toHaveBeenCalled();
+  });
+
+  it("shows the server's refusal when a folder is dropped into one below it that the list does not know", async () => {
+    const { fetchMock } = stubFilesServer({ items: ITEMS });
+    act(() => useUiStore.setState({ filesPlace: "search:s" }));
+    renderPanel();
+    await waitFor(() => expect(names()).toContain("Specs"));
+    expect(dragOnto(row("Projects"), row("Specs"))).toBe(true);
+    await waitFor(() => expect(toasts.error).toHaveBeenCalledWith("A folder can't go into itself or a folder inside it."));
+    expect(moves(fetchMock)).toEqual([["/files/1", 2]]);
+    expect(toasts.success).not.toHaveBeenCalled();
+  });
+
+  it("an internal drag is no upload, and files from the computer still upload", async () => {
+    const { fetchMock } = stubFilesServer({ items: ITEMS });
+    renderPanel();
+    await waitFor(() => expect(names()).toHaveLength(3));
+    const enqueue = vi.spyOn(useUploadStore.getState(), "enqueue").mockImplementation(() => {});
+    const list = screen.getByTestId("files-list");
+    const dt = dataTransfer();
+    fireEvent.dragStart(row("budget.xlsx"), { dataTransfer: dt });
+    fireEvent.dragEnter(list, { dataTransfer: dt });
+    expect(fireEvent.dragOver(list, { dataTransfer: dt })).toBe(true);
+    expect(screen.queryByTestId("files-drop-overlay")).toBeNull();
+    fireEvent.drop(list, { dataTransfer: dt });
+    fireEvent.dragEnd(row("budget.xlsx"), { dataTransfer: dt });
+    expect(screen.queryByTestId("files-drop-overlay")).toBeNull();
+
+    // A file from the computer: the overlay, then an upload to the folder open, or into the folder row.
+    const file = { isFile: true, isDirectory: false, name: "a.pdf", file: (ok: (f: File) => void) => ok(new File(["x"], "a.pdf")) };
+    const os = { types: ["Files"], items: [{ kind: "file", webkitGetAsEntry: () => file, getAsFile: () => null }], files: [], dropEffect: "" };
+    fireEvent.dragEnter(list, { dataTransfer: os });
+    expect(screen.getByTestId("files-drop-overlay")).toBeTruthy();
+    expect(fireEvent.dragOver(list, { dataTransfer: os })).toBe(false);
+    expect(os.dropEffect).toBe("copy");
+    fireEvent.drop(list, { dataTransfer: os });
+    await waitFor(() => expect(enqueue).toHaveBeenCalledTimes(1));
+    expect(enqueue.mock.calls[0][1]).toBeNull();
+    expect(enqueue.mock.calls[0][0].items.map((i) => i.path)).toEqual(["a.pdf"]);
+    expect(screen.queryByTestId("files-drop-overlay")).toBeNull();
+    fireEvent.dragOver(treeFolder("Archive"), { dataTransfer: os });
+    fireEvent.drop(treeFolder("Archive"), { dataTransfer: os });
+    await waitFor(() => expect(enqueue).toHaveBeenCalledTimes(2));
+    expect(enqueue.mock.calls[1][1]).toBe(4);
+    expect(moves(fetchMock)).toEqual([]);
+    enqueue.mockRestore();
+  });
+
   it("in the public demo shows Upload locked, and a drop only says why", async () => {
     const { fetchMock } = stubFilesServer({ items: ITEMS, capabilities: ["files", "demo"] });
     renderPanel();
@@ -254,6 +416,8 @@ describe("the Files view", () => {
     await waitFor(() => expect(names()).toHaveLength(3));
     expect(screen.queryByTestId("files-sidebar")).toBeNull();
     expect(screen.queryByRole("checkbox", { name: "Select budget.xlsx" })).toBeNull();
+    // Rows are not dragged on phones.
+    expect(row("budget.xlsx").getAttribute("draggable")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Actions for budget.xlsx" }));
     const sheet = await screen.findByRole("dialog", { name: "Actions for budget.xlsx" });
     await expectNoAxeViolations(sheet);

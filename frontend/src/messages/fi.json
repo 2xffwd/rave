@@ -5240,6 +5240,7 @@
     "renameTitle": "Nimeä {name} uudelleen",
     "moveTitle": "{count, plural, one {Siirrä # kohde} other {Siirrä # kohdetta}}",
     "moveHere": "Siirrä tähän",
+    "dragItems": "{count, plural, one {# kohde} other {# kohdetta}}",
     "moved": "{count, plural, one {# kohde siirretty} other {# kohdetta siirretty}}",
     "deleteForeverTitle": "{count, plural, one {Poistetaanko # kohde pysyvästi?} other {Poistetaanko # kohdetta pysyvästi?}}",
     "deleteForeverText": "Ne poistetaan kaikkine versioineen, eikä niitä voi palauttaa.",

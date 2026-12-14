@@ -5,6 +5,7 @@ import { DropdownMenu } from "radix-ui";
 import { ArrowDown, ArrowUp, MoreHorizontal } from "lucide-react";
 import { Sheet } from "@/components/ui/Sheet";
 import { collectDataTransfer, dragHasFiles } from "@/lib/filesUpload";
+import { endFilesDrag, moveDropHandlers, startFilesDrag } from "@/lib/filesDrag";
 import { useUploadStore } from "@/stores/useUploadStore";
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -126,7 +127,9 @@ function SortHeader({
  * date, size and tags (a second line on phones), a checkbox to select, and
  * a ⋯ menu. A click on the name opens (a folder, or the preview); a click
  * elsewhere on the row selects it (Ctrl/⌘ adds, Shift a range). Files and
- * folders dragged from the computer onto a folder row go up into it.
+ * folders dragged from the computer onto a folder row go up into it; on a
+ * desktop rows (the selection, or the row alone) are dragged onto a folder
+ * row to move them there.
  */
 export function FileTable({
   items,
@@ -142,6 +145,7 @@ export function FileTable({
   label,
   selecting = false,
   dropOnFolders = true,
+  onMoveInto,
 }: {
   items: FileEntry[];
   isMobile: boolean;
@@ -157,7 +161,10 @@ export function FileTable({
   label: string;
   /** Phones: checkboxes shown (selecting from the ⋯ sheet). */
   selecting?: boolean;
+  /** Uploads dropped on a folder row go into it. */
   dropOnFolders?: boolean;
+  /** Rows can be dragged (desktop) and dropped on folder rows, which moves them there. */
+  onMoveInto?: (ids: number[], target: number | null) => void;
 }) {
   const t = useTranslations("files");
   const typeLabel = useFileTypeLabel();
@@ -212,26 +219,37 @@ export function FileTable({
     }
   };
 
-  const dropProps = (item: FileEntry) =>
-    dropOnFolders && item.kind === "folder"
-      ? {
-          onDragOver: (e: DragEvent) => {
-            if (!dragHasFiles(e)) return;
-            e.preventDefault();
-            e.stopPropagation();
-            e.dataTransfer.dropEffect = "copy";
-            setDropOn(item.id);
-          },
-          onDragLeave: () => setDropOn((d) => (d === item.id ? null : d)),
-          onDrop: (e: DragEvent) => {
-            if (!dragHasFiles(e)) return;
-            e.preventDefault();
-            e.stopPropagation();
-            setDropOn(null);
-            void collectDataTransfer(e.dataTransfer).then((u) => enqueue(u, item.id));
-          },
-        }
-      : {};
+  const canDrag = !!onMoveInto && !isMobile;
+
+  /** Dragging a selected row takes the selection, any other row only itself. */
+  const dragStart = (e: DragEvent, item: FileEntry) => {
+    const dragged = selected.has(item.id) ? items.filter((i) => selected.has(i.id)) : [item];
+    startFilesDrag(e, dragged, dragged.length === 1 ? dragged[0].name : t("dragItems", { count: dragged.length }));
+  };
+
+  const dropProps = (item: FileEntry) => {
+    if (item.kind !== "folder" || item.trashed_at !== null || (!dropOnFolders && !onMoveInto)) return {};
+    const move = onMoveInto && moveDropHandlers(item.id, [item.id], onMoveInto, (on) => setDropOn((d) => (on ? item.id : d === item.id ? null : d)));
+    return {
+      onDragOver: (e: DragEvent) => {
+        if (move && move.onDragOver(e)) return;
+        if (!dropOnFolders || !dragHasFiles(e)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        e.dataTransfer.dropEffect = "copy";
+        setDropOn(item.id);
+      },
+      onDragLeave: () => setDropOn((d) => (d === item.id ? null : d)),
+      onDrop: (e: DragEvent) => {
+        if (move && move.onDrop(e)) return;
+        if (!dropOnFolders || !dragHasFiles(e)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        setDropOn(null);
+        void collectDataTransfer(e.dataTransfer).then((u) => enqueue(u, item.id));
+      },
+    };
+  };
 
   return (
     <table className="w-full table-fixed border-collapse text-sm" aria-label={label} data-testid="file-table">
@@ -279,6 +297,9 @@ export function FileTable({
               )}
               data-testid="file-row"
               data-kind={item.kind}
+              draggable={canDrag || undefined}
+              onDragStart={canDrag ? (e) => dragStart(e, item) : undefined}
+              onDragEnd={canDrag ? endFilesDrag : undefined}
               {...dropProps(item)}
             >
               {showChecks && (
