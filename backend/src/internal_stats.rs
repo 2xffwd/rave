@@ -130,6 +130,9 @@ pub enum Key {
     FilesUploadedBytes,
     FilesEdited,
     FilesVersions,
+    /// Brought into Files by an import (Google Drive, a Takeout archive).
+    FilesImported,
+    FilesImportedBytes,
 }
 
 impl Key {
@@ -174,6 +177,8 @@ impl Key {
             Key::FilesUploadedBytes => "files.uploaded.bytes",
             Key::FilesEdited => "files.edited",
             Key::FilesVersions => "files.versions",
+            Key::FilesImported => "files.imported",
+            Key::FilesImportedBytes => "files.imported.bytes",
         }
     }
 }
@@ -328,15 +333,18 @@ impl Counters {
         self.add_many(user, &keys, Some(Series::ChatSent), hour_now());
     }
 
-    /// A file uploaded to Files (a new file, not a new version of one).
-    #[allow(dead_code)] // counted once Files is in
-    pub fn file_uploaded(&self, user: &str, bytes: u64) {
-        self.messages(user, Key::FilesUploaded, Key::FilesUploadedBytes, 1, bytes);
+    /// A file uploaded to Files: a new one with its size, or a new version
+    /// of one already there.
+    pub fn file_uploaded(&self, user: &str, bytes: u64, new: bool) {
+        if new {
+            self.messages(user, Key::FilesUploaded, Key::FilesUploadedBytes, 1, bytes);
+        } else {
+            self.file_changed(user, true);
+        }
     }
 
-    /// A file's content changed in Files: edited in an editor, or a new
+    /// A file's content changed in Files: saved from an editor, or a new
     /// version uploaded (`new_version`).
-    #[allow(dead_code)] // counted once Files is in
     pub fn file_changed(&self, user: &str, new_version: bool) {
         self.add_many(user, &[(Key::FilesEdited, u64::from(!new_version)), (Key::FilesVersions, u64::from(new_version))], None, hour_now());
     }

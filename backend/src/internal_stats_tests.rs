@@ -292,11 +292,11 @@ async fn cached_bytes_sums_the_messages_found() {
 }
 
 #[test]
-fn files_are_counted_for_when_they_come() {
+fn files_uploaded_new_or_as_versions_and_edited() {
     let c = Counters::new(true);
-    c.file_uploaded(USER, 4096);
+    c.file_uploaded(USER, 4096, true);
+    c.file_uploaded(USER, 100, false);
     c.file_changed(USER, false);
-    c.file_changed(USER, true);
     assert_eq!((c.pending(USER, Key::FilesUploaded), c.pending(USER, Key::FilesUploadedBytes)), (1, 4096));
     assert_eq!((c.pending(USER, Key::FilesEdited), c.pending(USER, Key::FilesVersions)), (1, 1));
 }

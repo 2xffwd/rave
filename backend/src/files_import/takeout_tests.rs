@@ -231,6 +231,10 @@ async fn an_archive_lands_under_one_folder_and_goes_when_done() {
     assert_eq!((v.state.as_str(), v.counts.done, v.counts.skipped), ("done", 3, 2));
     let reasons: Vec<(&str, i64)> = v.reasons.iter().map(|(k, n)| (k.as_str(), *n)).collect();
     assert_eq!(reasons, [("too_large", 1), ("unsafe_path", 1)]);
+    // Usage counts (crate::internal_stats): the three files and their size.
+    let stats = fx.env.pools.stats();
+    assert_eq!(stats.pending(USER, crate::internal_stats::Key::FilesImported), 3);
+    assert!(stats.pending(USER, crate::internal_stats::Key::FilesImportedBytes) > 0);
 
     // The same archive again (another part of the day): nothing twice.
     let again = fx.job(&archive()).await;

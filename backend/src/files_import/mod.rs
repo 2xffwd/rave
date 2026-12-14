@@ -468,8 +468,12 @@ impl<'a> Sink<'a> {
             Err(StageError::Body(e)) => return Err(Fail::transient(format!("the download broke off: {e}"))),
             Err(StageError::Io(e)) => return Err(Fail::transient(format!("could not store a file: {e}"))),
         };
+        let size = staged.size;
         Ok(match self.commit(staged, mime, source, f).await? {
-            Ok(t) => Wrote::Ok(t),
+            Ok(t) => {
+                self.env.pools.stats().messages(self.user, crate::internal_stats::Key::FilesImported, crate::internal_stats::Key::FilesImportedBytes, 1, size);
+                Wrote::Ok(t)
+            }
             Err(e) => Wrote::Refused(e),
         })
     }

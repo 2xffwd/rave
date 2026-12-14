@@ -1002,6 +1002,7 @@ pub async fn put_content(
         }
     };
     drop(_held);
+    services.db_pool_manager.stats().file_changed(&session.user_hash, false);
     publish(&services, &session, vec![f.parent_id.unwrap_or(0)], vec![id]).await;
     if conflict {
         let etag = quoted(&f.etag);
@@ -1374,16 +1375,17 @@ pub async fn upload(
             move |c| {
                 fdb::tx(c, |c| {
                     let (at, made) = fdb::ensure_folders(c, parent, &levels, now)?;
-                    let (f, _) = fdb::add_file(c, at, &name, &content, on_existing, quota, now)?;
+                    let (f, new) = fdb::add_file(c, at, &name, &content, on_existing, quota, now)?;
                     let made = made.into_iter().map(|id| one(c, fdb::get(c, id)?, &cipher)).collect::<fdb::R<Vec<_>>>()?;
-                    Ok((one(c, f, &cipher)?, made))
+                    Ok((one(c, f, &cipher)?, made, new))
                 })
             }
         })
         .await;
         slot.settle();
         match written {
-            Ok((f, made)) => {
+            Ok((f, made, new)) => {
+                services.db_pool_manager.stats().file_uploaded(&session.user_hash, content.size, new);
                 touched.push(f.parent_id.unwrap_or(0));
                 touched.extend(made.iter().map(|m| m.parent_id.unwrap_or(0)));
                 folders.extend(made);
