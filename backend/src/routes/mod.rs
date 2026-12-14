@@ -54,6 +54,7 @@ pub mod drafts;
 pub mod export_notice;
 pub mod fetch_accounts;
 pub mod files;
+pub mod files_import;
 pub mod filter_suggestions;
 pub mod filters;
 pub mod folder_mgmt;
@@ -1205,6 +1206,12 @@ pub fn create_router(svc: AppServices) -> Router {
         .route("/files/trash/empty", post(files::empty_trash))
         .route("/files/sources/mail-attachments", get(files::list_mail_attachments))
         .route("/files/sources/chat-files", get(files::list_chat_files))
+        .route("/files/import", get(files_import::list))
+        .route("/files/import/drive", post(files_import::start_drive))
+        .route("/files/import/takeout", post(files_import::takeout).layer(axum::extract::DefaultBodyLimit::disable()))
+        .route("/files/import/{id}", axum::routing::delete(files_import::delete))
+        .route("/files/import/{id}/stop", post(files_import::stop))
+        .route("/files/import/{id}/resume", post(files_import::resume))
         .route("/files/{id}", get(files::get).patch(files::patch).delete(files::delete))
         .route("/files/{id}/content", get(files::content).put(files::put_content).layer(axum::extract::DefaultBodyLimit::disable()))
         .route("/files/{id}/preview.pdf", get(files::preview_pdf))

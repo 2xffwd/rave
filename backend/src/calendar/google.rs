@@ -39,11 +39,15 @@ pub const TASKS_SCOPE: &str = "https://www.googleapis.com/auth/tasks";
 /// Google Contacts (`crate::contacts::google`), asked for incrementally as
 /// Tasks is, when the user turns Contacts on for an account.
 pub const CONTACTS_SCOPE: &str = "https://www.googleapis.com/auth/contacts";
+/// Google Drive, read only (`crate::files_import::drive`), asked for
+/// incrementally when the user imports the account's Drive into Files.
+pub const DRIVE_SCOPE: &str = "https://www.googleapis.com/auth/drive.readonly";
 /// Scopes asked for on top of the calendar's (an added grant).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Extra {
     pub tasks: bool,
     pub contacts: bool,
+    pub drive: bool,
 }
 
 /// An OAuth `state` is valid this long (the user logs in at Google meanwhile).
@@ -144,8 +148,8 @@ impl GoogleCalendar {
         self.auth_url_with(user_hash, nonce, challenge, login_hint, app, Extra::default())
     }
 
-    /// [`Self::auth_url`], also asking for Google Tasks when `tasks` and
-    /// Google Contacts when `contacts`.
+    /// [`Self::auth_url`], also asking for Google Tasks when `tasks`,
+    /// Google Contacts when `contacts` and Google Drive (read only) when `drive`.
     pub fn auth_url_with(&self, user_hash: &str, nonce: &str, challenge: &str, login_hint: Option<&str>, app: bool, extra: Extra) -> String {
         let app = if app { "|app" } else { "" };
         let mut scope = SCOPE.to_string();
@@ -154,6 +158,9 @@ impl GoogleCalendar {
         }
         if extra.contacts {
             scope = format!("{scope} {CONTACTS_SCOPE}");
+        }
+        if extra.drive {
+            scope = format!("{scope} {DRIVE_SCOPE}");
         }
         let state = B64.encode(self.seal(format!("{user_hash}|{}|{nonce}{app}", now() + STATE_TTL_SECS).as_bytes()));
         let mut q = vec![
@@ -485,6 +492,8 @@ pub struct AccountView {
     pub contacts_scope: bool,
     /// Its contacts (`crate::contacts::google`).
     pub contacts: crate::contacts::google::GoogleContactsView,
+    /// The grant holds Google Drive (read only), for importing it into Files.
+    pub drive_scope: bool,
 }
 
 #[derive(Serialize)]
@@ -511,6 +520,7 @@ pub fn list_accounts(conn: &Connection) -> Result<Vec<AccountView>, String> {
                     tasks: Default::default(),
                     contacts_scope: crate::contacts::google::has_contacts_scope(r.get::<_, Option<String>>(3)?.as_deref()),
                     contacts: Default::default(),
+                    drive_scope: crate::files_import::drive::has_drive_scope(r.get::<_, Option<String>>(3)?.as_deref()),
                 })
             })?
             .collect()
