@@ -6,6 +6,8 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+## [0.17.0] – 2026-12-14
+
 ### Added
 
 - **Remove a whole conversation from your own history** ([#31](https://github.com/henrikekblad/rave/issues/31), [#82](https://github.com/henrikekblad/rave/issues/82)). In the chat list's menu, or Settings → Chat → *Manage chat history*: the conversation leaves your own Rave history (timeline, room list, search, notifications) without deleting it for anyone else. Messages that arrive afterwards show as usual, and a conversation you have already left can be removed too. Works with the stack's homeserver and with external Matrix accounts (Synapse and others). See [chat](docs/chat.md).
@@ -32,6 +34,16 @@ version may change configuration or behaviour. Details of each change are in
 - **Signed mail from an older browser tab lost text after a line starting with `--`:** a `-- `
   signature delimiter or an `-----Original Message-----` line cut off everything below it. The
   whole text now goes out.
+
+### Known issues
+
+- **Encrypted Messenger chats still don't come through** with the pinned mautrix-meta (v0.2611.0).
+  The bridge release with the fix comes in a patch release as soon as it is out.
+- **Importing a whole account from servers that offer OBJECTID** (Fastmail, Cyrus) is untested on a
+  real server; Dovecot and other servers without it are tested.
+
+Thanks to @Slugger (#82, and #100 coming in 0.18), @meiser79 (#91, #94), @cdn4lf (#86, #87, #99),
+@nitrostudios (#96) and everyone else who opened issues.
 
 ## [0.16.0] – 2026-12-13
 
