@@ -53,6 +53,7 @@ pub(crate) mod draft_paths;
 pub mod drafts;
 pub mod export_notice;
 pub mod fetch_accounts;
+pub mod files;
 pub mod filters;
 pub mod folder_mgmt;
 pub mod folders;
@@ -827,6 +828,11 @@ pub fn create_router(svc: AppServices) -> Router {
             "/messages/{folder}/{uid}/attachments/{attachment_id}/preview.pdf",
             get(messages::office_preview::preview_pdf),
         )
+        // Files (#79): 404 FILES_DISABLED unless FILES_ENABLED (checked inside).
+        .route(
+            "/messages/{folder}/{uid}/attachments/{attachment_id}/save-to-files",
+            post(files::save_attachment),
+        )
         .route(
             "/inline/{key}/{part}/{name}",
             get(messages::inline_image::inline_image),
@@ -1175,6 +1181,30 @@ pub fn create_router(svc: AppServices) -> Router {
     let ws_route = Router::new()
         .route("/ws", get(crate::realtime::ws::ws_handler));
 
+    // Files (#79): session and CSRF as the other data routes, and 404
+    // FILES_DISABLED unless FILES_ENABLED. Uploads and saves stream to disk
+    // and check FILES_MAX_UPLOAD_MB and the quota themselves, so the body
+    // limit is off on those two.
+    let files_routes = Router::new()
+        .route("/files", get(files::list).post(files::upload).layer(axum::extract::DefaultBodyLimit::disable()))
+        .route("/files/folders", post(files::create_folder))
+        .route("/files/search", get(files::search))
+        .route("/files/usage", get(files::usage))
+        .route("/files/trash", get(files::trash_list))
+        .route("/files/trash/empty", post(files::empty_trash))
+        .route("/files/sources/mail-attachments", get(files::list_mail_attachments))
+        .route("/files/sources/chat-files", get(files::list_chat_files))
+        .route("/files/{id}", get(files::get).patch(files::patch).delete(files::delete))
+        .route("/files/{id}/content", get(files::content).put(files::put_content).layer(axum::extract::DefaultBodyLimit::disable()))
+        .route("/files/{id}/restore", post(files::restore))
+        .route("/files/{id}/versions", get(files::versions))
+        .route("/files/{id}/versions/{v}/restore", post(files::restore_version))
+        .route("/files/{id}/versions/{v}/pin", put(files::pin_version))
+        .route("/files/{id}/tags/{tag_id}", put(files::add_tag).delete(files::remove_tag))
+        .layer(middleware::from_fn(files::guard))
+        .layer(middleware::from_fn(auth_guard))
+        .layer(middleware::from_fn(csrf_protection));
+
     #[cfg(feature = "stickers")]
     let sticker_routes = Router::new()
         .route("/calendar/stickers", get(stickers::list_stickers))
@@ -1221,6 +1251,7 @@ pub fn create_router(svc: AppServices) -> Router {
         .nest("/admin", admin_router)
         .merge(ws_route)
         .merge(protected_data)
+        .merge(files_routes)
         .merge(mfa_reauth)
         .merge(mfa_changes)
         .merge(mfa_ceremonies);

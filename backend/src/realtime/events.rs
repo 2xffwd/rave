@@ -103,6 +103,11 @@ pub enum MailEvent {
         #[serde(skip_serializing_if = "Option::is_none")]
         summary: Option<serde_json::Value>,
     },
+    /// The user's Files changed (`crate::routes::files`), here or on another
+    /// device: `folders` whose lists changed (0 is the top of My files; the
+    /// trash is -1), `ids` the files and folders added, changed or removed.
+    /// Lists load again; nothing is notified.
+    FilesChanged { folders: Vec<i64>, ids: Vec<i64> },
     /// A new Matrix message in one of the user's rooms (feature `matrix`).
     #[cfg(feature = "matrix")]
     ChatMessage {

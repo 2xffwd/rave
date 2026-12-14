@@ -1,0 +1,547 @@
+//! Files (`routes::files`, issue #79) through the router: the switch, folder
+//! tree uploads and their path rules, streaming limits and the quota, shared
+//! blobs, versions with If-Match and conflicts, downloads, the trash, tags
+//! and search, Save to Files from mail, the mail attachments place and the
+//! realtime event.
+
+use super::*;
+use serde_json::json;
+
+const USER: &str = "alice@example.com";
+
+struct Env {
+    _data: TempDir,
+    _static: TempDir,
+    data: String,
+    hash: String,
+    app: Router,
+    auth: (String, String, String),
+    services: AppServices,
+    inbox: crate::folder_cipher::FolderId,
+}
+
+fn env(change: impl FnOnce(&mut AppConfig)) -> Env {
+    env_with(change, MockImapClient::new())
+}
+
+fn env_with(change: impl FnOnce(&mut AppConfig), imap: MockImapClient) -> Env {
+    let data = TempDir::new().unwrap();
+    let static_dir = setup_static_dir();
+    let data_path = data.path().to_str().unwrap().to_string();
+    let mut config = (*test_config_with_imap(static_dir.path().to_str().unwrap(), &data_path)).clone();
+    config.files_enabled = true;
+    change(&mut config);
+    let store = test_store();
+    let auth = setup_test_account(&store, USER);
+    let inbox = crate::folder_cipher::FolderCipher::from_session_token(&auth.2).encrypt("INBOX");
+    let hash = crate::auth::user_data::hash_email(USER);
+    provision_user_db(&data_path, &hash);
+    let imap_client: Arc<dyn ImapClient> = Arc::new(imap);
+    let services = AppServices {
+        config: Arc::new(config),
+        store,
+        imap_client,
+        search_engine: test_search_engine(&data_path),
+        db_pool_manager: test_db_pool_manager(&data_path),
+        ..test_services("/tmp")
+    };
+    let app = create_router(services.clone());
+    Env { _data: data, _static: static_dir, data: data_path, hash, app, auth, services, inbox }
+}
+
+impl Env {
+    async fn raw(&self, method: &str, uri: &str, headers: &[(&str, &str)], body: Body) -> (StatusCode, axum::http::HeaderMap, Vec<u8>) {
+        let mut req = Request::builder().method(method).uri(uri).header("x-requested-with", "XMLHttpRequest");
+        for (name, value) in auth_headers(&self.auth.0, &self.auth.1, &self.auth.2) {
+            req = req.header(name, value);
+        }
+        for (name, value) in headers {
+            req = req.header(*name, *value);
+        }
+        let res = self.app.clone().oneshot(req.body(body).unwrap()).await.unwrap();
+        let (status, headers) = (res.status(), res.headers().clone());
+        (status, headers, res.into_body().collect().await.unwrap().to_bytes().to_vec())
+    }
+
+    async fn json(&self, method: &str, uri: &str, body: Option<serde_json::Value>) -> (StatusCode, serde_json::Value) {
+        let body = body.map_or_else(Body::empty, |b| Body::from(b.to_string()));
+        let (status, _, bytes) = self.raw(method, uri, &[("content-type", "application/json")], body).await;
+        (status, serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null))
+    }
+
+    /// A multipart upload: `(field name, file name or None for text, bytes)`.
+    async fn upload(&self, query: &str, parts: &[(&str, Option<&str>, &[u8])]) -> (StatusCode, serde_json::Value) {
+        let boundary = "XboundaryX";
+        let mut body = Vec::new();
+        for (name, filename, data) in parts {
+            body.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
+            match filename {
+                Some(f) => body.extend_from_slice(
+                    format!("Content-Disposition: form-data; name=\"{name}\"; filename=\"{f}\"\r\nContent-Type: application/octet-stream\r\n\r\n").as_bytes(),
+                ),
+                None => body.extend_from_slice(format!("Content-Disposition: form-data; name=\"{name}\"\r\n\r\n").as_bytes()),
+            }
+            body.extend_from_slice(data);
+            body.extend_from_slice(b"\r\n");
+        }
+        body.extend_from_slice(format!("--{boundary}--\r\n").as_bytes());
+        let ct = format!("multipart/form-data; boundary={boundary}");
+        let (status, _, bytes) = self.raw("POST", &format!("/api/files{query}"), &[("content-type", &ct)], Body::from(body)).await;
+        (status, serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null))
+    }
+
+    fn db(&self) -> rusqlite::Connection {
+        test_open_db(&self.data, &self.hash)
+    }
+
+    fn files_dir(&self) -> std::path::PathBuf {
+        std::path::Path::new(&self.data).join(&self.hash).join("files")
+    }
+
+    fn blob_count(&self) -> usize {
+        crate::files::store::blob_files(&crate::files::store::Store::for_user(&self.data, &self.hash).unwrap()).len()
+    }
+
+    fn tmp_count(&self) -> usize {
+        std::fs::read_dir(self.files_dir().join("tmp")).map(|d| d.count()).unwrap_or(0)
+    }
+}
+
+fn code(v: &serde_json::Value) -> &str {
+    v["error"]["code"].as_str().unwrap_or("")
+}
+
+fn names(v: &serde_json::Value) -> Vec<String> {
+    v["items"].as_array().unwrap().iter().map(|i| i["name"].as_str().unwrap().to_string()).collect()
+}
+
+#[tokio::test]
+async fn off_unless_enabled_and_only_with_a_session() {
+    let e = env(|c| c.files_enabled = false);
+    let (status, body) = e.json("GET", "/api/files", None).await;
+    assert_eq!((status, code(&body)), (StatusCode::NOT_FOUND, "FILES_DISABLED"));
+    let (status, body) = e.json("POST", &format!("/api/messages/{}/1/attachments/0/save-to-files", e.inbox), Some(json!({}))).await;
+    assert_eq!((status, code(&body)), (StatusCode::NOT_FOUND, "FILES_DISABLED"));
+
+    let e = env(|_| {});
+    let req = Request::builder().uri("/api/files").header("x-requested-with", "XMLHttpRequest").body(Body::empty()).unwrap();
+    assert_eq!(e.app.clone().oneshot(req).await.unwrap().status(), StatusCode::UNAUTHORIZED);
+    let (status, body) = e.json("GET", "/api/files", None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["total"], 0);
+}
+
+#[tokio::test]
+async fn a_dropped_folder_tree_is_uploaded_with_its_folders() {
+    let e = env(|_| {});
+    let (status, body) = e
+        .upload(
+            "",
+            &[
+                ("path", None, b"Project/Specs/a.docx"),
+                ("file", Some("a.docx"), b"docx bytes"),
+                ("file", Some("Project/b.txt"), b"text"),
+                ("folder", None, b"Project/Empty"),
+                // Another spelling of the same folders (case): the same folders;
+                // a decomposed name (as macOS writes it) is stored in NFC.
+                ("path", None, "PROJECT/specs/ra\u{0308}kning.pdf".as_bytes()),
+                ("file", Some("x"), b"%PDF-1.4"),
+            ],
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let files: Vec<&str> = body["files"].as_array().unwrap().iter().map(|f| f["name"].as_str().unwrap()).collect();
+    assert_eq!(files, ["a.docx", "b.txt", "räkning.pdf"]);
+    assert_eq!(body["files"][0]["file_type"], "docs");
+    assert_eq!(body["files"][0]["mime"], "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+    let folders: Vec<&str> = body["folders"].as_array().unwrap().iter().map(|f| f["name"].as_str().unwrap()).collect();
+    assert_eq!(folders, ["Project", "Specs", "Empty"]);
+
+    let (_, top) = e.json("GET", "/api/files", None).await;
+    assert_eq!(names(&top), ["Project"]);
+    let project = top["items"][0]["id"].as_i64().unwrap();
+    let (_, list) = e.json("GET", &format!("/api/files?parent={project}"), None).await;
+    assert_eq!(names(&list), ["Empty", "Specs", "b.txt"], "folders first");
+    assert_eq!(list["path"], json!([{ "id": project, "name": "Project" }]));
+    let specs = list["items"][1]["id"].as_i64().unwrap();
+    let (_, list) = e.json("GET", &format!("/api/files?parent={specs}&sort=name&order=desc"), None).await;
+    assert_eq!(names(&list), ["räkning.pdf", "a.docx"]);
+
+    // Unsafe paths and names are refused before anything is written.
+    for bad in ["../evil.txt", "/etc/passwd", "a//b.txt", "Project/CON", "x/y:z.txt", "trailing./a.txt"] {
+        let (status, body) = e.upload("", &[("path", None, bad.as_bytes()), ("file", Some("f"), b"x")]).await;
+        assert_eq!((status, code(&body)), (StatusCode::BAD_REQUEST, "FILES_BAD_NAME"), "{bad}: {body}");
+    }
+    assert_eq!(e.tmp_count(), 0);
+    let (_, top) = e.json("GET", "/api/files", None).await;
+    assert_eq!(names(&top), ["Project"]);
+
+    // A file where a folder of the path should be.
+    let (status, body) = e.upload("", &[("path", None, b"Project/b.txt/c.txt"), ("file", Some("c"), b"x")]).await;
+    assert_eq!((status, code(&body)), (StatusCode::CONFLICT, "FILES_NAME_TAKEN"), "{body}");
+
+    // The same name again: kept both (default), a new version, or refused.
+    let (_, body) = e.upload(&format!("?parent={project}"), &[("file", Some("B.TXT"), b"other")]).await;
+    assert_eq!(body["files"][0]["name"], "B (2).TXT");
+    let (_, body) = e.upload(&format!("?parent={project}&conflict=version"), &[("file", Some("b.txt"), b"v2")]).await;
+    assert_eq!(body["files"][0]["name"], "b.txt");
+    let id = body["files"][0]["id"].as_i64().unwrap();
+    let (_, versions) = e.json("GET", &format!("/api/files/{id}/versions"), None).await;
+    assert_eq!(versions["versions"].as_array().unwrap().len(), 2);
+    let (status, body) = e.upload(&format!("?parent={project}&conflict=fail"), &[("file", Some("b.txt"), b"v3")]).await;
+    assert_eq!((status, code(&body)), (StatusCode::CONFLICT, "FILES_NAME_TAKEN"));
+    let (status, _) = e.upload("?conflict=sometimes", &[("file", Some("z"), b"x")]).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, body) = e.upload("?parent=999", &[("file", Some("z"), b"x")]).await;
+    assert_eq!((status, code(&body)), (StatusCode::NOT_FOUND, "FILES_NOT_FOUND"));
+}
+
+#[tokio::test]
+async fn uploads_stream_within_the_size_limit_and_the_quota() {
+    let e = env(|c| {
+        c.files_max_upload_mb = 1;
+        c.files_quota_mb = 2;
+    });
+    let mb = vec![7u8; 1024 * 1024];
+    let (status, body) = e.upload("", &[("file", Some("big.bin"), &[mb.as_slice(), b"x"].concat())]).await;
+    assert_eq!((status, code(&body)), (StatusCode::PAYLOAD_TOO_LARGE, "FILES_TOO_LARGE"), "{body}");
+    assert_eq!(body["error"]["detail"], "big.bin");
+    assert_eq!((e.tmp_count(), e.blob_count()), (0, 0), "nothing left behind");
+
+    let (status, _) = e.upload("", &[("file", Some("one.bin"), &mb)]).await;
+    assert_eq!(status, StatusCode::CREATED);
+    // The same bytes again cost nothing.
+    let (status, _) = e.upload("", &[("file", Some("copy.bin"), &mb)]).await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(e.blob_count(), 1);
+    let other: Vec<u8> = vec![8u8; 1024 * 1024];
+    let (status, _) = e.upload("", &[("file", Some("two.bin"), &other)]).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let third: Vec<u8> = vec![9u8; 10];
+    let (status, body) = e.upload("", &[("file", Some("three.bin"), &third)]).await;
+    assert_eq!((status, code(&body)), (StatusCode::INSUFFICIENT_STORAGE, "FILES_QUOTA_EXCEEDED"), "{body}");
+    assert_eq!((e.tmp_count(), e.blob_count()), (0, 2));
+
+    let (_, usage) = e.json("GET", "/api/files/usage", None).await;
+    assert_eq!(usage["used_bytes"], 2 * 1024 * 1024);
+    assert_eq!(usage["quota_bytes"], 2 * 1024 * 1024);
+    assert_eq!(usage["max_upload_bytes"], 1024 * 1024);
+    assert_eq!(usage["files"], 3);
+
+    // The administrator's quota for the user.
+    let hash = e.hash.clone();
+    crate::db::server::with_server_db(&e.services.server_db, move |c| crate::db::server::set_files_quota(c, USER, &hash, Some(3)))
+        .await
+        .unwrap();
+    let (status, _) = e.upload("", &[("file", Some("three.bin"), &third)]).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (_, usage) = e.json("GET", "/api/files/usage", None).await;
+    assert_eq!(usage["quota_bytes"], 3 * 1024 * 1024);
+    let (_, status_body) = e.json("GET", "/api/status", None).await;
+    assert_eq!(status_body["files"]["quota_bytes"], 3 * 1024 * 1024, "{status_body}");
+}
+
+#[tokio::test]
+async fn saves_need_if_match_and_a_stale_one_becomes_a_conflict_version() {
+    let e = env(|_| {});
+    let (_, body) = e.upload("", &[("file", Some("notes.txt"), b"one")]).await;
+    let file = body["files"][0].clone();
+    let id = file["id"].as_i64().unwrap();
+    let etag1 = file["etag"].as_str().unwrap().to_string();
+    let uri = format!("/api/files/{id}/content");
+
+    let (status, _, bytes) = e.raw("PUT", &uri, &[], Body::from("two")).await;
+    let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!((status, code(&body)), (StatusCode::PRECONDITION_REQUIRED, "FILES_IF_MATCH_REQUIRED"));
+
+    let quoted1 = format!("\"{etag1}\"");
+    let (status, headers, bytes) = e.raw("PUT", &format!("{uri}?note=draft"), &[("if-match", &quoted1)], Body::from("two")).await;
+    assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&bytes));
+    let saved: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    let etag2 = saved["etag"].as_str().unwrap().to_string();
+    assert_ne!(etag1, etag2);
+    assert_eq!(headers["etag"], format!("\"{etag2}\""));
+
+    // Saved by someone who still had version 1: kept, not current, 412.
+    let (status, headers, bytes) = e.raw("PUT", &uri, &[("if-match", &quoted1)], Body::from("three")).await;
+    assert_eq!(status, StatusCode::PRECONDITION_FAILED);
+    let conflict: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(code(&conflict), "FILES_CONFLICT");
+    assert_eq!(conflict["etag"], etag2.as_str());
+    assert_eq!(headers["etag"], format!("\"{etag2}\""));
+    let conflict_id = conflict["conflict_version_id"].as_i64().unwrap();
+
+    let (_, _, current) = e.raw("GET", &uri, &[], Body::empty()).await;
+    assert_eq!(current, b"two");
+    let (_, versions) = e.json("GET", &format!("/api/files/{id}/versions"), None).await;
+    let vs = versions["versions"].as_array().unwrap();
+    assert_eq!(vs.len(), 3);
+    assert_eq!(vs[0]["id"], conflict_id);
+    assert_eq!((vs[0]["conflict"].as_bool(), vs[0]["current"].as_bool()), (Some(true), Some(false)));
+    assert_eq!(vs[0]["base_version_id"], file["version_id"]);
+    assert_eq!(vs[1]["note"], "draft");
+    assert_eq!(vs[1]["current"], true);
+
+    // Its bytes by version, and made current by restoring it.
+    let (_, _, old) = e.raw("GET", &format!("{uri}?version={conflict_id}"), &[], Body::empty()).await;
+    assert_eq!(old, b"three");
+    let (status, restored) = e.json("POST", &format!("/api/files/{id}/versions/{conflict_id}/restore"), None).await;
+    assert_eq!(status, StatusCode::OK, "{restored}");
+    let (_, _, now) = e.raw("GET", &uri, &[], Body::empty()).await;
+    assert_eq!(now, b"three");
+    // `*` saves over whatever is current.
+    let (status, _, _) = e.raw("PUT", &uri, &[("if-match", "*")], Body::from("four")).await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, pinned) = e.json("PUT", &format!("/api/files/{id}/versions/{conflict_id}/pin"), Some(json!({ "pinned": true }))).await;
+    assert_eq!((status, pinned["pinned"].as_bool()), (StatusCode::OK, Some(true)));
+    let (status, _) = e.json("PUT", &format!("/api/files/{id}/versions/999/pin"), Some(json!({ "pinned": true }))).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn downloads_are_attachments_sandboxed_with_ranges() {
+    let e = env(|_| {});
+    let (_, body) = e.upload("", &[("file", Some("page.html"), b"<script>alert(1)</script>")]).await;
+    let id = body["files"][0]["id"].as_i64().unwrap();
+    let (status, h, bytes) = e.raw("GET", &format!("/api/files/{id}/content"), &[], Body::empty()).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(bytes, b"<script>alert(1)</script>");
+    assert!(h["content-disposition"].to_str().unwrap().starts_with("attachment; filename=\"page.html\""));
+    assert_eq!(h["x-content-type-options"], "nosniff");
+    assert_eq!(h["content-security-policy"], crate::routes::untrusted::SANDBOX_CSP);
+    assert_eq!(h["etag"], format!("\"{}\"", body["files"][0]["etag"].as_str().unwrap()));
+
+    let (status, h, bytes) = e.raw("GET", &format!("/api/files/{id}/content"), &[("range", "bytes=8-12")], Body::empty()).await;
+    assert_eq!(status, StatusCode::PARTIAL_CONTENT);
+    assert_eq!(bytes, b"alert");
+    assert_eq!(h["content-range"], "bytes 8-12/25");
+    assert!(h["content-disposition"].to_str().unwrap().starts_with("attachment"));
+
+    let (status, _, _) = e.raw("GET", "/api/files/999/content", &[], Body::empty()).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _, _) = e.raw("GET", "/api/files/abc/content", &[], Body::empty()).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn folders_move_rename_trash_restore_and_empty() {
+    let e = env(|_| {});
+    let (status, a) = e.json("POST", "/api/files/folders", Some(json!({ "name": "A" }))).await;
+    assert_eq!(status, StatusCode::CREATED, "{a}");
+    let a = a["id"].as_i64().unwrap();
+    let (_, b) = e.json("POST", "/api/files/folders", Some(json!({ "parent_id": a, "name": "B" }))).await;
+    let b = b["id"].as_i64().unwrap();
+    let (status, body) = e.json("POST", "/api/files/folders", Some(json!({ "name": "a" }))).await;
+    assert_eq!((status, code(&body), body["error"]["detail"].as_str()), (StatusCode::CONFLICT, "FILES_NAME_TAKEN", Some("A")));
+
+    let (status, body) = e.json("PATCH", &format!("/api/files/{a}"), Some(json!({ "parent_id": b }))).await;
+    assert_eq!((status, code(&body)), (StatusCode::BAD_REQUEST, "FILES_MOVE_INTO_ITSELF"));
+    let (status, moved) = e.json("PATCH", &format!("/api/files/{b}"), Some(json!({ "parent_id": null, "name": "B2" }))).await;
+    assert_eq!(status, StatusCode::OK, "{moved}");
+    assert_eq!((moved["parent_id"].is_null(), moved["name"].as_str()), (true, Some("B2")));
+    // Absent parent_id: stays.
+    let (_, renamed) = e.json("PATCH", &format!("/api/files/{b}"), Some(json!({ "name": "B3" }))).await;
+    assert!(renamed["parent_id"].is_null());
+
+    let (_, up) = e.upload(&format!("?parent={a}"), &[("file", Some("x.txt"), b"unique bytes")]).await;
+    let x = up["files"][0]["id"].as_i64().unwrap();
+    let (status, _) = e.json("DELETE", &format!("/api/files/{a}"), None).await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, top) = e.json("GET", "/api/files", None).await;
+    assert_eq!(names(&top), ["B3"]);
+    let (_, trash) = e.json("GET", "/api/files/trash", None).await;
+    assert_eq!(names(&trash), ["A"]);
+    let (status, body) = e.json("POST", &format!("/api/files/{x}/restore"), None).await;
+    assert_eq!((status, code(&body)), (StatusCode::BAD_REQUEST, "FILES_NOT_IN_TRASH"));
+    let (status, body) = e.json("PATCH", &format!("/api/files/{x}"), Some(json!({ "name": "y.txt" }))).await;
+    assert_eq!((status, code(&body)), (StatusCode::CONFLICT, "FILES_IN_TRASH"));
+    let (_, search) = e.json("GET", "/api/files/search?q=in:trash", None).await;
+    assert_eq!(search["total"], 2);
+
+    let (status, restored) = e.json("POST", &format!("/api/files/{a}/restore"), None).await;
+    assert_eq!((status, restored["trashed_at"].is_null()), (StatusCode::OK, true));
+    let (_, inside) = e.json("GET", &format!("/api/files?parent={a}"), None).await;
+    assert_eq!(names(&inside), ["x.txt"]);
+
+    e.json("DELETE", &format!("/api/files/{a}"), None).await;
+    assert_eq!(e.blob_count(), 1);
+    let (status, body) = e.json("POST", "/api/files/trash/empty", Some(json!({ "ids": [x] }))).await;
+    assert_eq!((status, code(&body)), (StatusCode::BAD_REQUEST, "FILES_NOT_IN_TRASH"));
+    let (status, body) = e.json("POST", "/api/files/trash/empty", None).await;
+    assert_eq!((status, body["removed"].as_u64()), (StatusCode::OK, Some(1)));
+    assert_eq!(e.blob_count(), 0, "the blob went with its last version");
+    let (status, _) = e.json("GET", &format!("/api/files/{x}"), None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn tags_and_search() {
+    let e = env(|_| {});
+    crate::db::tags::create_tag(&e.db(), "t1", "Receipts", "#ff0000").unwrap();
+    let (_, up) = e
+        .upload(
+            "",
+            &[
+                ("path", None, b"Bank/2026/invoice.pdf"),
+                ("file", Some("f"), b"%PDF-1.4 invoice"),
+                ("path", None, b"Bank/budget.xlsx"),
+                ("file", Some("f"), &[0u8; 3000]),
+                ("file", Some("holiday.jpg"), b"jpeg"),
+            ],
+        )
+        .await;
+    let invoice = up["files"][0]["id"].as_i64().unwrap();
+    let (status, tagged) = e.json("PUT", &format!("/api/files/{invoice}/tags/t1"), None).await;
+    assert_eq!((status, tagged["tags"][0]["name"].as_str()), (StatusCode::OK, Some("Receipts")));
+    let (status, _) = e.json("PUT", &format!("/api/files/{invoice}/tags/nope"), None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    for (q, want) in [
+        ("tag:receipts", vec!["invoice.pdf"]),
+        ("type:pdf", vec!["invoice.pdf"]),
+        ("type:sheets", vec!["budget.xlsx"]),
+        ("in:bank type:images", vec![]),
+        ("in:2026", vec!["invoice.pdf"]),
+        ("in:Bank/2026", vec!["invoice.pdf"]),
+        ("larger:2k", vec!["budget.xlsx"]),
+        ("holiday", vec!["holiday.jpg"]),
+        ("name:BUD", vec!["budget.xlsx"]),
+        ("-tag:receipts type:pdf", vec![]),
+    ] {
+        let (status, body) = e.json("GET", &format!("/api/files/search?q={}", url::form_urlencoded::byte_serialize(q.as_bytes()).collect::<String>()), None).await;
+        assert_eq!(status, StatusCode::OK);
+        let mut got = names(&body);
+        got.sort();
+        assert_eq!(got, want, "{q}");
+    }
+    let (_, body) = e.json("GET", "/api/files/search?q=invoice", None).await;
+    assert_eq!(body["items"][0]["path"], "Bank/2026");
+
+    let (status, untagged) = e.json("DELETE", &format!("/api/files/{invoice}/tags/t1"), None).await;
+    assert_eq!((status, untagged["tags"].as_array().unwrap().len()), (StatusCode::OK, 0));
+}
+
+fn mail_with_attachment(data: &[u8]) -> MockImapClient {
+    MockImapClient::new().with_bodies(vec![ImapMessageBody {
+        uid: 42,
+        text_plain: Some("see attached".into()),
+        text_html: None,
+        attachments: vec![ImapAttachment {
+            filename: Some("Report: Q4.pdf".into()),
+            content_type: "application/octet-stream".into(),
+            size: data.len(),
+            data: data.to_vec(),
+            content_id: None,
+        }],
+        raw_headers: String::new(),
+        pgp_status: None,
+    }])
+}
+
+fn cache_message(e: &Env, uid: u32, flags: &str, attachments: serde_json::Value) {
+    let conn = e.db();
+    let known: bool = conn.query_row("SELECT EXISTS (SELECT 1 FROM folders WHERE name = 'INBOX')", [], |r| r.get(0)).unwrap();
+    if !known {
+        crate::db::folders::upsert_folder(&conn, UpsertFolderParams { name: "INBOX", delimiter: None, parent: None, flags_csv: "", is_subscribed: true, total_count: 0, unread_count: 0, uid_validity: 0, highest_modseq: 0 }).unwrap();
+    }
+    crate::db::messages::upsert_message(&conn, "INBOX", uid, UpsertMessageParams { message_id: None, in_reply_to: None, references_header: None, subject: "Quarterly report", from_address: "bob@example.com", from_name: "Bob", to_json: "[]", cc_json: "[]", date: "2026-12-01", date_epoch: 1_796_000_000 + uid as i64, flags_csv: flags, size: 10, has_attachments: true, snippet: "", reaction: None }).unwrap();
+    conn.execute("UPDATE messages SET attachments_json = ?1 WHERE uid = ?2", rusqlite::params![attachments.to_string(), uid]).unwrap();
+}
+
+#[tokio::test]
+async fn save_to_files_links_back_shares_the_blob_and_copies_the_tags() {
+    let pdf = b"%PDF-1.4 the report".to_vec();
+    let e = env_with(|_| {}, mail_with_attachment(&pdf));
+    let keyword = crate::db::tags::create_tag(&e.db(), "t1", "Work", "#00ff00").unwrap();
+    cache_message(&e, 42, &keyword, json!([]));
+    let mut rx = e.services.event_bus.subscribe(&e.hash).await;
+
+    let uri = format!("/api/messages/{}/42/attachments/0/save-to-files", e.inbox);
+    let (status, f) = e.json("POST", &uri, None).await;
+    assert_eq!(status, StatusCode::CREATED, "{f}");
+    assert_eq!(f["name"], "Report_ Q4.pdf");
+    assert_eq!(f["mime"], "application/pdf");
+    assert_eq!(f["source"], "attachment");
+    assert_eq!((f["source_message"]["uid"].as_u64(), f["source_message"]["attachment_id"].as_str()), (Some(42), Some("0")));
+    assert_eq!(f["tags"][0]["name"], "Work", "the message's tags are copied");
+    let (_, top) = e.json("GET", "/api/files", None).await;
+    assert_eq!(names(&top), ["Saved from mail"]);
+    match rx.try_recv().unwrap() {
+        crate::realtime::events::MailEvent::FilesChanged { folders, ids } => {
+            assert_eq!(ids, [f["id"].as_i64().unwrap()]);
+            assert_eq!(folders, [0, f["parent_id"].as_i64().unwrap()], "the new folder at the top, and the file in it");
+        }
+        other => panic!("{other:?}"),
+    }
+
+    // Again, into a folder of the user's choice, under another name: one blob.
+    let (_, dir) = e.json("POST", "/api/files/folders", Some(json!({ "name": "Kvitton" }))).await;
+    let (status, g) = e.json("POST", &uri, Some(json!({ "parent_id": dir["id"], "name": "q4.pdf" }))).await;
+    assert_eq!(status, StatusCode::CREATED, "{g}");
+    assert_eq!(e.blob_count(), 1);
+    let (_, _, bytes) = e.raw("GET", &format!("/api/files/{}/content", g["id"]), &[], Body::empty()).await;
+    assert_eq!(bytes, pdf);
+
+    let (status, body) = e.json("POST", &format!("/api/messages/{}/42/attachments/5/save-to-files", e.inbox), None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+}
+
+#[tokio::test]
+async fn mail_attachments_are_listed_without_mail_machinery() {
+    let e = env(|_| {});
+    let keyword = crate::db::tags::create_tag(&e.db(), "t1", "Work", "#00ff00").unwrap();
+    cache_message(
+        &e,
+        1,
+        "",
+        json!([
+            { "id": "0", "filename": "budget.xlsx", "content_type": "application/octet-stream", "size": 5000 },
+            { "id": "1", "filename": "invite.ics", "content_type": "text/calendar", "size": 300 },
+            { "id": "2", "filename": "logo.png", "content_type": "image/png", "size": 100, "inline": true },
+        ]),
+    );
+    cache_message(
+        &e,
+        2,
+        &keyword,
+        json!([
+            { "id": "0", "filename": "Scan.pdf", "content_type": "application/pdf", "size": 90000 },
+            { "id": "1", "filename": "photo.jpg", "content_type": "image/jpeg", "size": 4000 },
+        ]),
+    );
+    let (status, body) = e.json("GET", "/api/files/sources/mail-attachments", None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let got: Vec<&str> = body["items"].as_array().unwrap().iter().map(|i| i["filename"].as_str().unwrap()).collect();
+    assert_eq!(got, ["Scan.pdf", "photo.jpg", "budget.xlsx"], "newest message first; no invitation, no inline image");
+    assert_eq!(body["items"][0]["tags"][0]["name"], "Work", "inherited from the message");
+    assert_eq!(body["items"][0]["from_address"], "bob@example.com");
+
+    for (q, want) in [
+        ("?type=pdf", vec!["Scan.pdf"]),
+        ("?q=tag:work%20type:images", vec!["photo.jpg"]),
+        ("?q=larger:10k", vec!["Scan.pdf"]),
+        ("?from=nobody", vec![]),
+        ("?from=bob", vec!["Scan.pdf", "photo.jpg", "budget.xlsx"]),
+        ("?account=Work", vec![]),
+    ] {
+        let (_, body) = e.json("GET", &format!("/api/files/sources/mail-attachments{q}"), None).await;
+        let got: Vec<&str> = body["items"].as_array().unwrap().iter().map(|i| i["filename"].as_str().unwrap()).collect();
+        assert_eq!(got, want, "{q}");
+    }
+
+    let (_, page) = e.json("GET", "/api/files/sources/mail-attachments?limit=2", None).await;
+    assert_eq!(page["next_offset"], 2);
+    let (_, rest) = e.json("GET", "/api/files/sources/mail-attachments?limit=2&offset=2", None).await;
+    assert_eq!((rest["items"].as_array().unwrap().len(), rest["next_offset"].is_null()), (1, true));
+
+    let (_, grouped) = e.json("GET", "/api/files/sources/mail-attachments?group=message", None).await;
+    let groups = grouped["groups"].as_array().unwrap();
+    assert_eq!(groups.len(), 2);
+    assert_eq!(groups[0]["attachments"].as_array().unwrap().len(), 2);
+    assert_eq!(groups[0]["subject"], "Quarterly report");
+
+    let (status, chat) = e.json("GET", "/api/files/sources/chat-files", None).await;
+    assert_eq!((status, chat["available"].as_bool()), (StatusCode::OK, Some(false)));
+}
+

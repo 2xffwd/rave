@@ -9416,6 +9416,8 @@ mod sign_in_sync;
 
 mod webhooks;
 
+mod files;
+
 mod mute_follow_up;
 
 mod contacts;
