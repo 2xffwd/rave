@@ -73,6 +73,7 @@ function AttachmentIndexRow({ search }: { search: SearchStatus }) {
   const description = [
     search.tika === "unreachable" ? t("tikaUnreachableDetail") : "",
     search.builtin_ocr ? t("ocrBuiltin") : search.ocr ? t("tikaOcr") : "",
+    search.builtin_ocr && search.ocr_langs ? t("ocrLanguages", { langs: search.ocr_langs.split("+").join(", ") }) : "",
     builtinOnly ? t("ocrBuiltinOnly") : "",
     progress,
     failures,

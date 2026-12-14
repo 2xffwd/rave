@@ -24,12 +24,22 @@ fn map_update_error(message: String) -> AppError {
 pub async fn get_display_preferences(
     Extension(session): Extension<SessionState>,
     Extension(db_pool_manager): Extension<Arc<db::pool::DbPoolManager>>,
+    Extension(server_db): Extension<Arc<db::server::ServerDb>>,
+    headers: axum::http::HeaderMap,
 ) -> Result<Response, AppError> {
     let prefs = db::pool::with_user_db(&db_pool_manager, &session.user_hash, |conn| {
         db::display_preferences::get_preferences(conn)
     })
     .await
     .map_err(AppError::InternalError)?;
+
+    // On "auto" the interface follows the browser: its language counts for
+    // the built-in OCR's languages (ocr::langs).
+    if prefs.language == "auto"
+        && let Some(ui) = headers.get(axum::http::header::ACCEPT_LANGUAGE).and_then(|v| v.to_str().ok()).and_then(crate::ocr::langs::from_accept_language)
+    {
+        crate::ocr::langs::note_browser_language(&server_db, &session.user_hash, ui).await;
+    }
 
     Ok(Json(prefs).into_response())
 }

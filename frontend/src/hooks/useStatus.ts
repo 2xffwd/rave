@@ -66,6 +66,8 @@ export interface ServerStatus {
     ocr?: boolean;
     /** By Rave itself (built-in OCR), not Tika. */
     builtin_ocr?: boolean;
+    /** The built-in OCR's languages (Tesseract codes, "eng+swe"). */
+    ocr_langs?: string | null;
     /** After the Tika setup changed: the look for attachments to read again, while it runs. */
     recheck?: { checked: number; requeued: number } | null;
     server_search: "auto" | "always" | "off";

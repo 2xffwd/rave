@@ -489,10 +489,13 @@ pub struct AppConfig {
     #[serde(default = "default_true")]
     pub ocr_enabled: bool,
 
-    /// Tesseract languages, `+`-separated (`swe+eng`). Each needs its
+    /// Tesseract languages, `+`-separated (`swe+eng+deu`). Each needs its
     /// `<lang>.traineddata` (tessdata_fast) in the language data directory.
-    #[serde(default = "default_ocr_langs")]
-    pub ocr_langs: String,
+    /// Unset: English plus the interface languages this server's users have
+    /// chosen (or their browsers', with "auto"), at most four
+    /// (`ocr::langs`).
+    #[serde(default)]
+    pub ocr_langs: Option<String>,
 
     /// Directory with the `.traineddata` files. Unset: the image's
     /// `/usr/share/rave/tessdata`, then `share/rave/tessdata` next to the
@@ -874,10 +877,6 @@ fn default_office_preview_concurrency() -> usize {
 
 fn default_tika_min_image_bytes() -> u64 {
     30 * 1024
-}
-
-fn default_ocr_langs() -> String {
-    "swe+eng".to_string()
 }
 
 fn default_ocr_concurrency() -> usize {

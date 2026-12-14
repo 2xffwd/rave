@@ -267,6 +267,11 @@ async fn server_main() -> Result<(), Box<dyn std::error::Error>> {
 
     // The server database (users, administrators' log), migrated now.
     let server_db = Arc::new(db::server::ServerDb::open(&config.data_dir)?);
+    // The built-in OCR's languages, from the users' interface languages
+    // (unless OCR_LANGS sets them), before any attachment is read.
+    if let Some(ocr) = search::extract::global().and_then(|x| x.ocr.clone()) {
+        ocr::langs::start(ocr, server_db.clone(), db_pool_manager.clone(), config.data_dir.clone()).await;
+    }
     // Disabled users stay disabled across a restart: before anything starts work for them.
     let (disabled, must_change) = users::load_flags(&server_db, &db_pool_manager).await?;
     tracing::info!(disabled, must_change, "User flags loaded from the server database");

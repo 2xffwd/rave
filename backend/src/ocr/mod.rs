@@ -12,6 +12,7 @@
 
 pub mod decode;
 pub mod gray;
+pub mod langs;
 // Used by the worker's Tesseract (feature `ocr`); tested without it.
 #[cfg_attr(not(feature = "ocr"), allow(dead_code))]
 pub mod merge;
@@ -65,8 +66,11 @@ pub struct Ocr {
     program: PathBuf,
     program_args: Vec<String>,
     pub tessdata: PathBuf,
-    /// Tesseract's language list, `swe+eng`.
-    pub langs: String,
+    /// Tesseract's language list, `eng+swe`: `OCR_LANGS`, or derived from
+    /// the users' interface languages (`langs`) and updated as they change.
+    langs: std::sync::RwLock<String>,
+    /// `OCR_LANGS` was set: the list is not derived.
+    pub explicit_langs: bool,
     slots: tokio::sync::Semaphore,
     pub concurrency: usize,
     /// Wall time for one file; the worker stops starting pages at 3/4 of it.
@@ -93,7 +97,9 @@ fn setup(config: &AppConfig) -> Option<Ocr> {
     if !cfg!(feature = "ocr") || !config.ocr_enabled {
         return None;
     }
-    let langs = normalize_langs(&config.ocr_langs);
+    let explicit = config.ocr_langs.as_deref().map(str::trim).filter(|l| !l.is_empty());
+    // Derived lists start with English, so its data must be there.
+    let langs = explicit.map_or_else(|| "eng".to_string(), normalize_langs);
     let Some(tessdata) = find_tessdata(config.ocr_tessdata.as_deref(), &langs) else {
         tracing::warn!(
             langs = %langs,
@@ -102,9 +108,10 @@ fn setup(config: &AppConfig) -> Option<Ocr> {
         );
         return None;
     };
-    let ocr = Ocr::new(PathBuf::from("/proc/self/exe"), vec![], tessdata, langs, config);
+    let mut ocr = Ocr::new(PathBuf::from("/proc/self/exe"), vec![], tessdata, langs, config);
+    ocr.explicit_langs = explicit.is_some();
     tracing::info!(
-        langs = %ocr.langs, tessdata = %ocr.tessdata.display(), concurrency = ocr.concurrency,
+        langs = %ocr.langs(), derived = !ocr.explicit_langs, tessdata = %ocr.tessdata.display(), concurrency = ocr.concurrency,
         timeout_secs = ocr.timeout.as_secs(), max_pages = ocr.max_pages,
         "Built-in OCR reads images and scanned PDF pages for search"
     );
@@ -153,7 +160,8 @@ impl Ocr {
             program,
             program_args,
             tessdata,
-            langs,
+            langs: std::sync::RwLock::new(langs),
+            explicit_langs: true,
             slots: tokio::sync::Semaphore::new(concurrency),
             concurrency,
             timeout: Duration::from_secs(config.ocr_timeout_secs.max(5)),
@@ -162,6 +170,26 @@ impl Ocr {
             max_bytes: config.ocr_max_bytes,
             min_image_bytes: config.ocr_min_image_bytes,
         }
+    }
+
+    /// The languages read now, `eng+swe`.
+    pub fn langs(&self) -> String {
+        self.langs.read().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// Read with these languages from now on; true when that changed them.
+    pub fn set_langs(&self, langs: &str) -> bool {
+        let mut current = self.langs.write().unwrap_or_else(|e| e.into_inner());
+        if *current == langs {
+            return false;
+        }
+        *current = langs.to_string();
+        true
+    }
+
+    /// Whether `<lang>.traineddata` is in the language data directory.
+    pub fn has_language(&self, lang: &str) -> bool {
+        self.tessdata.join(format!("{lang}.traineddata")).is_file()
     }
 
     /// Whether an attachment of this (effective) type and size is read.
@@ -173,7 +201,7 @@ impl Ocr {
 
     /// What decides which attachments give text (see `Tika::extractor_key`).
     pub fn key(&self) -> String {
-        format!("builtin_ocr={PIPELINE_VERSION};langs={};max={};min_image={};pages={}", self.langs, self.max_bytes, self.min_image_bytes, self.max_pages)
+        format!("builtin_ocr={PIPELINE_VERSION};langs={};max={};min_image={};pages={}", self.langs(), self.max_bytes, self.min_image_bytes, self.max_pages)
     }
 
     /// The text of an image or of a PDF's scanned pages, at most `limit`
@@ -194,7 +222,7 @@ impl Ocr {
             .args(["--kind", if kind == Kind::Pdf { "pdf" } else { "image" }])
             .arg("--tessdata")
             .arg(&self.tessdata)
-            .args(["--langs", &self.langs])
+            .args(["--langs", &self.langs()])
             .args(["--max-pages", &self.max_pages.to_string()])
             .args(["--budget-secs", &budget.to_string()])
             // Nothing of Rave's environment (secrets) reaches the worker.
@@ -305,7 +333,7 @@ mod tests {
     fn defaults_and_what_is_read() {
         let c = config();
         assert!(c.ocr_enabled);
-        assert_eq!((c.ocr_langs.as_str(), c.ocr_concurrency, c.ocr_max_pages), ("swe+eng", 1, 20));
+        assert_eq!((c.ocr_langs.as_deref(), c.ocr_concurrency, c.ocr_max_pages), (None, 1, 20));
         let o = shell("cat", |_| {});
         assert!(o.allows("application/pdf", 10));
         assert!(o.allows("image/tiff", 2000), "fax pages are small");
@@ -317,6 +345,10 @@ mod tests {
         assert_eq!(normalize_langs(""), "eng");
         let swe = Ocr::new("/bin/sh".into(), vec![], "/x".into(), "swe".into(), &config());
         assert_ne!(o.key(), swe.key(), "OCR_LANGS reads attachments again");
+        let key = swe.key();
+        assert!(swe.set_langs("eng+swe") && !swe.set_langs("eng+swe"));
+        assert_ne!(swe.key(), key, "so do derived languages that change");
+        assert_eq!(swe.langs(), "eng+swe");
     }
 
     #[tokio::test]

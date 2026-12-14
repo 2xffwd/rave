@@ -704,6 +704,7 @@
       "ocrBuiltin": "Skannede sider og bilder leses av Rave selv (innebygd OCR).",
       "ocrBuiltinBadge": "Innebygd OCR",
       "ocrBuiltinOnly": "Office-dokumenter og teksten i PDF-er leses bare med Tika (TIKA_URL).",
+      "ocrLanguages": "OCR-språk: {langs}.",
       "attachmentRecheck": "Tika-oppsettet er endret: ser etter vedlegg som skal leses på nytt ({checked} av {messages} meldinger sjekket, {requeued} i kø).",
       "serverSearch": "Søk på e-postserveren",
       "serverSearchSkipped": "Brukes ikke: Raves egen indeks dekker postkassen, inkludert vedlegg",

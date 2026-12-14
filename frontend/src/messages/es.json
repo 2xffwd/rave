@@ -704,6 +704,7 @@
       "ocrBuiltin": "Rave lee por sí mismo las páginas escaneadas y las imágenes (OCR integrado).",
       "ocrBuiltinBadge": "OCR integrado",
       "ocrBuiltinOnly": "Los documentos de Office y el texto de los PDF solo se leen con Tika (TIKA_URL).",
+      "ocrLanguages": "Idiomas del OCR: {langs}.",
       "attachmentRecheck": "La configuración de Tika cambió: buscando adjuntos para volver a leer ({checked} de {messages} mensajes comprobados, {requeued} en cola).",
       "serverSearch": "Búsqueda del servidor de correo",
       "serverSearchSkipped": "No se usa: el índice propio de Rave cubre el buzón, adjuntos incluidos",

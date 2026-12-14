@@ -244,7 +244,7 @@ mod tests {
             tika_min_image_bytes: 30 * 1024,
             tika_generation: 0,
             ocr_enabled: false,
-            ocr_langs: "eng".into(),
+            ocr_langs: None,
             ocr_tessdata: None,
             ocr_concurrency: 1,
             ocr_timeout_secs: 60,

@@ -704,6 +704,7 @@
       "ocrBuiltin": "Rave lit lui-même les pages numérisées et les images (OCR intégrée).",
       "ocrBuiltinBadge": "OCR intégrée",
       "ocrBuiltinOnly": "Les documents Office et le texte des PDF ne sont lus qu'avec Tika (TIKA_URL).",
+      "ocrLanguages": "Langues de l'OCR : {langs}.",
       "attachmentRecheck": "La configuration de Tika a changé : recherche des pièces jointes à relire ({checked} messages vérifiés sur {messages}, {requeued} en file d’attente).",
       "serverSearch": "Recherche du serveur de messagerie",
       "serverSearchSkipped": "Non utilisée : l’index de Rave couvre la boîte aux lettres, pièces jointes comprises",

@@ -704,6 +704,7 @@
       "ocrBuiltin": "Rave lukee skannatut sivut ja kuvat itse (sisäänrakennettu OCR).",
       "ocrBuiltinBadge": "Sisäänrakennettu OCR",
       "ocrBuiltinOnly": "Office-asiakirjat ja PDF-tiedostojen teksti luetaan vain Tikalla (TIKA_URL).",
+      "ocrLanguages": "OCR-kielet: {langs}.",
       "attachmentRecheck": "Tika-asetukset muuttuivat: etsitään uudelleen luettavia liitteitä ({checked}/{messages} viestiä tarkistettu, {requeued} jonossa).",
       "serverSearch": "Postipalvelimen haku",
       "serverSearchSkipped": "Ei käytössä: Raven oma indeksi kattaa postilaatikon liitteineen",

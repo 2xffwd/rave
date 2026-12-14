@@ -92,6 +92,8 @@ pub struct SearchStatus {
     pub ocr: bool,
     /// By Rave itself (the built-in OCR), not Tika.
     pub builtin_ocr: bool,
+    /// The built-in OCR's languages (Tesseract codes, `eng+swe`).
+    pub ocr_langs: Option<String>,
     /// After the Tika setup changed: messages checked for attachments to
     /// read again, while that runs.
     pub recheck: Option<db::attachment_index::RecheckProgress>,
@@ -294,6 +296,7 @@ pub async fn get_status(
         attachments,
         ocr: extractor.is_some_and(|x| x.ocr_on()),
         builtin_ocr: extractor.is_some_and(|x| x.ocr.is_some()),
+        ocr_langs: extractor.and_then(|x| x.ocr.as_ref()).map(|o| o.langs()),
         recheck,
         server_search: match config.server_search_mode() {
             crate::config::ServerSearchMode::Auto => "auto",
