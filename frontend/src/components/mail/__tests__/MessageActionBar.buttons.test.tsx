@@ -1,7 +1,7 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { prefs, printMessage, forwardAsAttachment, forwardAttachments, unsnoozeNow, apiDownload, exportMbox } = vi.hoisted(() => ({
+const { prefs, printMessage, forwardAsAttachment, forwardAttachments, unsnoozeNow, apiDownload, exportMbox, myAddresses } = vi.hoisted(() => ({
   prefs: { reading_pane_buttons: undefined as "auto" | "text" | "icons" | undefined },
   printMessage: vi.fn(),
   forwardAsAttachment: vi.fn(),
@@ -9,6 +9,7 @@ const { prefs, printMessage, forwardAsAttachment, forwardAttachments, unsnoozeNo
   unsnoozeNow: vi.fn(),
   apiDownload: vi.fn(async () => {}),
   exportMbox: vi.fn(async () => {}),
+  myAddresses: new Set(["me@example.com", "me.alias@example.org"]),
 }));
 
 const message = {
@@ -41,6 +42,7 @@ vi.mock("@/hooks/useSwipeActions", () => ({
   useSwipeActions: () => ({ folders: { archive: "Archive", spam: "Junk" }, archiveOpen: vi.fn(async () => {}) }),
 }));
 vi.mock("@/hooks/useCompose", () => ({ useReplyDraft: () => ({ data: null }) }));
+vi.mock("@/hooks/useMyAddresses", () => ({ useMyAddresses: () => myAddresses }));
 vi.mock("@/hooks/useReplyIdentity", () => ({ useReplyIdentity: () => () => null }));
 vi.mock("@/hooks/useSpamReport", () => ({ useReportSpam: () => ({ mutate: vi.fn() }), useReportHam: () => ({ mutate: vi.fn() }) }));
 vi.mock("@/hooks/useFilters", () => ({
@@ -362,5 +364,54 @@ describe("MessageActionBar buttons", () => {
     expect(within(dialog).getByRole("radio", { name: "This sender (boss@example.com)" })).toHaveProperty("checked", true);
     expect(within(dialog).getByRole("radio", { name: "Anyone at example.com" })).toHaveProperty("checked", false);
     expect((within(dialog).getByLabelText("Value") as HTMLInputElement).value).toBe("boss@example.com");
+  });
+});
+
+describe("MessageActionBar reply recipients", () => {
+  const original = { ...message };
+  beforeEach(() => {
+    vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+    useUiStore.setState({ activeFolder: "Sent", selectedMessageUid: 7, effectiveAnimationMode: "off" });
+    useComposeStore.setState({ isOpen: false, to: "", cc: "" });
+  });
+  afterEach(() => {
+    Object.assign(message, original);
+    vi.unstubAllGlobals();
+  });
+
+  it("Reply on a message you sent opens compose addressed to its recipient, not to you", async () => {
+    Object.assign(message, {
+      from_address: "me.alias@example.org",
+      to_addresses: [{ address: "anna@example.com", name: "Anna Svensson" }],
+      cc_addresses: [],
+    });
+    render(<MessageActionBar />);
+    fireEvent.click(screen.getByRole("button", { name: "Reply" }));
+    await waitFor(() => expect(useComposeStore.getState().isOpen).toBe(true));
+    expect(useComposeStore.getState().to).toBe("Anna Svensson <anna@example.com>");
+    expect(useComposeStore.getState().cc).toBe("");
+  });
+
+  it("Reply all on a message you sent keeps its To and Cc, without you", async () => {
+    Object.assign(message, {
+      from_address: "me@example.com",
+      to_addresses: [{ address: "anna@example.com", name: null }, { address: "ME@example.com", name: "Me" }],
+      cc_addresses: [{ address: "bo@example.com", name: null }],
+    });
+    render(<MessageActionBar />);
+    fireEvent.click(screen.getByRole("button", { name: "Reply all" }));
+    await waitFor(() => expect(useComposeStore.getState().isOpen).toBe(true));
+    expect(useComposeStore.getState().to).toBe("anna@example.com");
+    expect(useComposeStore.getState().cc).toBe("bo@example.com");
+  });
+
+  it("Reply follows the Reply-To header", async () => {
+    Object.assign(message, {
+      raw_headers: "Message-ID: <q@example.com>\r\nReply-To: Support <help@example.com>",
+    });
+    render(<MessageActionBar />);
+    fireEvent.click(screen.getByRole("button", { name: "Reply" }));
+    await waitFor(() => expect(useComposeStore.getState().isOpen).toBe(true));
+    expect(useComposeStore.getState().to).toBe("Support <help@example.com>");
   });
 });

@@ -8,8 +8,7 @@ import { ChevronDown, ChevronRight, Paperclip } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/useUiStore";
 import type { ThreadMessage } from "@/types/message";
-import { useIdentities } from "@/hooks/useIdentities";
-import { useAuthStore } from "@/stores/useAuthStore";
+import { useMyAddresses } from "@/hooks/useMyAddresses";
 import { formatFolderName } from "./FolderTree";
 import { SenderAvatar } from "./SenderAvatar";
 
@@ -109,13 +108,7 @@ export function ThreadView({ thread, currentUid, currentFolder }: ThreadViewProp
   const t = useTranslations("reader.thread");
   const selectMessage = useUiStore((s) => s.selectMessage);
   const setActiveFolder = useUiStore((s) => s.setActiveFolder);
-  const { data: identities } = useIdentities();
-  const accountEmail = useAuthStore((s) => s.activeAccount()?.email);
-  const myAddresses = useMemo(() => {
-    const set = new Set<string>((identities ?? []).map((i) => i.email.toLowerCase()));
-    if (accountEmail) set.add(accountEmail.toLowerCase());
-    return set;
-  }, [identities, accountEmail]);
+  const myAddresses = useMyAddresses();
   const tree = useMemo(() => replyTree(thread), [thread]);
   const isCurrentMsg = (m: ThreadMessage) =>
     m.uid === currentUid && (!currentFolder || m.folder_name === currentFolder);

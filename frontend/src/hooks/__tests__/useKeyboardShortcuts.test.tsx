@@ -63,6 +63,7 @@ vi.mock("@/hooks/useIdentities", () => ({
   useIdentities: () => ({ data: [] }),
 }));
 
+vi.mock("@/hooks/useMyAddresses", () => ({ useMyAddresses: () => new Set(["me@example.com"]) }));
 vi.mock("@/hooks/useReplyIdentity", () => ({
   useReplyIdentity: () => () => null,
 }));

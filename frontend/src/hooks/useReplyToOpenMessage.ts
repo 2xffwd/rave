@@ -5,6 +5,8 @@ import { useUiStore } from "@/stores/useUiStore";
 import { useComposeStore } from "@/stores/useComposeStore";
 import { useMessage } from "@/hooks/useMessages";
 import { useReplyIdentity } from "@/hooks/useReplyIdentity";
+import { useMyAddresses } from "@/hooks/useMyAddresses";
+import { formatRecipients, replyRecipients } from "@/lib/replyRecipients";
 import {
   buildReferences,
   buildReplyQuoteHtml,
@@ -15,7 +17,8 @@ import {
 
 /**
  * Reply to the message open in the reading pane (phone header button and the
- * floating button while reading), from the identity the mail was sent to.
+ * floating button while reading), from the identity the mail was sent to and
+ * to the recipients `replyRecipients` picks.
  * `reply` is null while no message is loaded.
  */
 export function useReplyToOpenMessage(): (() => void) | null {
@@ -23,6 +26,7 @@ export function useReplyToOpenMessage(): (() => void) | null {
   const selectedMessageUid = useUiStore((s) => s.selectedMessageUid);
   const { data } = useMessage(activeFolder, selectedMessageUid ?? 0);
   const replyIdentity = useReplyIdentity();
+  const myAddresses = useMyAddresses();
 
   const reply = useCallback(() => {
     if (!data) return;
@@ -31,7 +35,7 @@ export function useReplyToOpenMessage(): (() => void) | null {
     const hasHtml = !!data.html?.trim();
     const identity = replyIdentity(data);
     useComposeStore.getState().openReply({
-      to: data.from_address,
+      to: formatRecipients(replyRecipients(data, myAddresses).to),
       cc: "",
       subject: buildReplySubject(data.subject),
       body: hasHtml ? "<p></p>" : "",
@@ -42,7 +46,7 @@ export function useReplyToOpenMessage(): (() => void) | null {
       fromIdentityId: identity,
       isHtml: hasHtml,
     });
-  }, [data, replyIdentity]);
+  }, [data, replyIdentity, myAddresses]);
 
   return data ? reply : null;
 }

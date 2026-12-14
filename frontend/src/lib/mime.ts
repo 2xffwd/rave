@@ -53,7 +53,7 @@ function decodeText(bytes: Uint8Array, charset: string): string {
 }
 
 /** A header word in RFC 2047 form (=?utf-8?B?...?= or ?Q?), decoded. */
-function decodeWords(value: string): string {
+export function decodeWords(value: string): string {
   // Space between two encoded words is not part of the text.
   return value
     .replace(/(\?=)\s+(?==\?)/g, "$1")
