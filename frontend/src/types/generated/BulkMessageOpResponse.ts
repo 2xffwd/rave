@@ -14,7 +14,9 @@ import type { FilterSuggestion } from "./FilterSuggestion";
 export type BulkMessageOpResponse = { 
 /**
  * UIDs from the request that did not correspond to a cached message in
- * the folder. Empty when every UID was found.
+ * the folder, and for a move also those the mail server said it did not
+ * move (UIDPLUS `COPYUID`; their stale cache rows are dropped). Empty
+ * when every UID was found.
  */
 failed_uids: Array<number>, 
 /**

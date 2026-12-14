@@ -23,6 +23,7 @@ version may change configuration or behaviour. Details of each change are in
 
 ### Fixed
 
+- **Deleting, archiving or moving a conversation's row took only its newest message.** In conversation view a selected row (Ctrl/⌘-click, Shift-click or its checkbox) now stands for the whole conversation in that folder, as the list counts it: Delete, Archive, Move, Junk, Mark as read/unread, Snooze and Export as mbox take all of its messages, so the row goes away instead of staying with the next message, and deleting for good in the trash asks with the real count. Star and tags still mark the row's own message. When a selected row was already gone (moved or deleted elsewhere), Rave says how many could not be found and loads the list again instead of doing nothing.
 - **Typing in the mail body could come out backwards in the Android app** ([#104](https://github.com/henrikekblad/rave/issues/104)): the editor wrote its own just-typed text back and moved the cursor to the start. It now only takes content from outside (such as an opened draft), never its own edits coming back.
 
 ## [0.17.0] – 2026-12-14

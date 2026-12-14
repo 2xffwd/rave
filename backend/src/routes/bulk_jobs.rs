@@ -175,7 +175,7 @@ fn bulk_busy() -> AppError {
 
 /// The list filter a folder list's query string asks for, with the source
 /// resolved to the cached `fetched_from` (None: an account no longer there).
-fn list_filter(conn: &rusqlite::Connection, query: &ListMessagesQuery) -> Result<Option<db::messages::ListFilter>, String> {
+pub(crate) fn list_filter(conn: &rusqlite::Connection, query: &ListMessagesQuery) -> Result<Option<db::messages::ListFilter>, String> {
     let range = query.date_range().map_err(|e| e.to_string())?;
     let source = match query.list_source().map_err(|e| e.to_string())? {
         None => None,
@@ -194,7 +194,7 @@ fn list_filter(conn: &rusqlite::Connection, query: &ListMessagesQuery) -> Result
     }))
 }
 
-fn parse_list(list: &str) -> Result<ListMessagesQuery, AppError> {
+pub(crate) fn parse_list(list: &str) -> Result<ListMessagesQuery, AppError> {
     let uri: axum::http::Uri = format!("/?{list}").parse().map_err(|_| AppError::BadRequest("Invalid list query".into()))?;
     let axum::extract::Query(query) = axum::extract::Query::<ListMessagesQuery>::try_from_uri(&uri)
         .map_err(|e| AppError::BadRequest(format!("Invalid list query: {e}")))?;

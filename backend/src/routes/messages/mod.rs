@@ -732,6 +732,39 @@ pub async fn get_thread(
     Ok(Json(ThreadResponse { thread: members.into_iter().map(|m| thread_message(&cipher, m)).collect() }))
 }
 
+/// `POST /api/messages/{folder}/conversations`: the messages the selected
+/// rows of a folder's list stand for with conversations on, so that acting
+/// on a conversation's row (delete, move, mark read) takes all of its
+/// messages in the folder, not only the newest. From the cache; grouped as
+/// the list groups them, and only those the list's filters (`list`) let
+/// through. UIDs no longer in the folder come back in `missing`.
+pub async fn conversation_uids(
+    Extension(session): Extension<SessionState>,
+    Extension(db_pool_manager): Extension<Arc<db::pool::DbPoolManager>>,
+    Path(folder_id): Path<FolderId>,
+    Json(body): Json<ConversationUidsRequest>,
+) -> Result<Json<ConversationUidsResponse>, AppError> {
+    let folder = cipher_for(&session).decrypt(&folder_id)?;
+    let query = crate::routes::bulk_jobs::parse_list(&body.list)?;
+    let (uids, missing) = db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
+        match crate::routes::bulk_jobs::list_filter(conn, &query)? {
+            Some(filter) => db::messages::conversation_uids_in(conn, &folder, filter, &body.uids),
+            // A connected account no longer there: just the rows themselves.
+            None => {
+                let found = db::messages::filter_existing_uids(conn, &folder, &body.uids)?;
+                let (mut uids, mut missing): (Vec<u32>, Vec<u32>) = body.uids.iter().partition(|u| found.contains(u));
+                uids.dedup();
+                missing.sort_unstable();
+                missing.dedup();
+                Ok((uids, missing))
+            }
+        }
+    })
+    .await
+    .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?;
+    Ok(Json(ConversationUidsResponse { uids, missing }))
+}
+
 pub async fn get_message(
     Extension(session): Extension<SessionState>,
     Extension(config): Extension<Arc<AppConfig>>,
@@ -1420,10 +1453,15 @@ pub async fn bulk_move_messages(
     // Move on IMAP server. IMAP UID commands silently skip UIDs that don't
     // exist in the mailbox, so it's safe to send the full (possibly-bogus)
     // UID set in one command.
-    imap_client
+    let pairs = imap_client
         .move_message_bulk(&creds, &from_folder, &body.uids, &to_folder)
         .await
         .map_err(|e| AppError::ServiceUnavailable(format!("IMAP error: {e}")))?;
+    // What the server moved, when it says (UIDPLUS COPYUID): a UID the cache
+    // still had but the server did not is gone already; its stale row is
+    // dropped below and it is reported as not found, not as moved.
+    let moved: Option<std::collections::HashSet<u32>> =
+        (!pairs.is_empty()).then(|| pairs.iter().map(|(uid, _)| *uid).collect());
 
     remove_from_search_index(&search_engine, &session.user_hash, &from_folder, body.uids.clone()).await;
 
@@ -1435,8 +1473,10 @@ pub async fn bulk_move_messages(
         let tx = crate::db::write_tx(conn).map_err(|e| format!("Transaction error: {e}"))?;
 
         let found = db::messages::filter_existing_uids(&tx, &from_folder, &uids)?;
-        let mut failed_uids: Vec<u32> = uids.iter().copied().filter(|u| !found.contains(u)).collect();
+        let was_moved = |u: &u32| moved.as_ref().is_none_or(|m| m.contains(u));
+        let mut failed_uids: Vec<u32> = uids.iter().copied().filter(|u| !found.contains(u) || !was_moved(u)).collect();
         failed_uids.sort_unstable();
+        failed_uids.dedup();
 
         // Moved out of the Snoozed folder by hand: no longer snoozed.
         db::snooze::cancel_for_uids(&tx, &from_folder, &uids)?;
@@ -1446,7 +1486,7 @@ pub async fn bulk_move_messages(
             let was_unread = db::messages::get_single_message(&tx, &from_folder, *uid)?
                 .map(|m| !m.flags.contains("\\Seen"))
                 .unwrap_or(false);
-            if was_unread {
+            if was_unread && was_moved(uid) {
                 unread_moved += 1;
             }
 

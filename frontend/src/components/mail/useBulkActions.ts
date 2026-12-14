@@ -14,6 +14,8 @@ import { useTags, useBulkAddTag, useBulkRemoveTag } from "@/hooks/useTags";
 import { useReportSpam } from "@/hooks/useSpamReport";
 import { useCurrentMatchingSet, useMatchingCount, useStartBulkJob, type StartBulkJob } from "@/hooks/useBulkJobs";
 import { ApiRequestError, errorMessage } from "@/lib/apiErrors";
+import { apiPost } from "@/lib/api";
+import type { ConversationUidsResponse } from "@/types/generated/ConversationUidsResponse";
 import { useSnoozedFolder } from "@/hooks/useSnooze";
 import { useSnoozeWithUndo, useUnsnoozeNow } from "./SnoozeMenu";
 import { mutedKey, useMutedMessages, useMuteWithUndo, useUnmuteNow } from "@/hooks/useMute";
@@ -32,6 +34,22 @@ export type BulkMenuOpeners = {
 };
 
 /**
+ * The messages an action takes, by folder, and the selected rows among them
+ * that were gone already (`missing`). Those are sent along all the same, so
+ * the server counts them as not found and the list is loaded again.
+ */
+type Selection = { groups: Map<string, number[]>; missing: Set<string> };
+
+const refKey = (folder: string, uid: number) => `${folder}\n${uid}`;
+const noneMissing = new Set<string>();
+
+/** `groups` without the messages that were gone already. */
+function present({ groups, missing }: Selection): [string, number[]][] {
+  return Array.from(groups, ([folder, uids]) => [folder, uids.filter((uid) => !missing.has(refKey(folder, uid)))] as [string, number[]])
+    .filter(([, uids]) => uids.length > 0);
+}
+
+/**
  * The actions on the selected messages, shared by the desktop's bar above the
  * list (or the search results) and the phone's selection app bar. Each
  * selected message is acted on in its own folder, as tag lists and search
@@ -42,6 +60,13 @@ export type BulkMenuOpeners = {
  * With "Select all N matching" on, every action (but snoozing) runs on the
  * server over the whole folder list or search instead, as a background job
  * with its progress shown by BulkJobProgress.
+ *
+ * In a folder's list with conversations on, a row stands for its whole
+ * conversation (the messages of it the list counts in that folder): delete,
+ * archive, move, spam, read/unread, snooze and export take all of them, asked
+ * of the server (`POST /messages/{folder}/conversations`) when the action
+ * runs. Star, tags and mute stay with the row's own message (mute takes the
+ * conversation by itself).
  */
 export function useBulkActions(openers: BulkMenuOpeners) {
   const t = useTranslations("bulk");
@@ -87,13 +112,42 @@ export function useBulkActions(openers: BulkMenuOpeners) {
     else byFolder.set(folder, [uid]);
   }
 
-  const runBulkAction = async (
+  // A folder's list with conversations on: its rows stand for conversations.
+  const conversationView = useUiStore((s) => s.conversationView);
+  const listSet = shownSet && "folder" in shownSet ? shownSet : null;
+  const rowsAreConversations = conversationView && !acrossFolders;
+
+  /**
+   * The messages the selection stands for, by folder: in conversation view
+   * every message of the selected rows' conversations (as the list counts
+   * them), else the selected messages.
+   */
+  const resolveSelection = async (): Promise<Selection> => {
+    if (!rowsAreConversations || !listSet) return { groups: byFolder, missing: noneMissing };
+    const groups = new Map<string, number[]>();
+    const missing = new Set<string>();
+    for (const [folder, uids] of byFolder) {
+      const id = folders.find((f) => f.name === folder)?.id;
+      if (!id) throw new Error(`Unknown folder "${folder}"`);
+      const res = await apiPost<ConversationUidsResponse>(
+        `/messages/${encodeURIComponent(id)}/conversations`,
+        { uids, list: folder === listSet.folder ? listSet.list : "" },
+      );
+      for (const uid of res.missing) missing.add(refKey(folder, uid));
+      groups.set(folder, [...res.uids, ...res.missing]);
+    }
+    return { groups, missing };
+  };
+
+  /** Run `action` per folder on a resolved selection, then end the selection. */
+  const runOn = async (
+    { groups }: Selection,
     action: (folder: string, uids: number[]) => Promise<BulkMessageOpResponse>,
   ) => {
     setIsBusy(true);
     try {
       const results = await Promise.allSettled(
-        Array.from(byFolder, ([folder, uids]) => action(folder, uids)),
+        Array.from(groups, ([folder, uids]) => action(folder, uids)),
       );
       const skipped = results.reduce((count, result) =>
         count + (result.status === "fulfilled" ? result.value.failed_uids.length : 0), 0);
@@ -105,6 +159,36 @@ export function useBulkActions(openers: BulkMenuOpeners) {
       setIsBusy(false);
       clearBulkSelection();
     }
+  };
+
+  /** The selection resolved (see `resolveSelection`), or null after saying why not. */
+  const resolved = async (): Promise<Selection | null> => {
+    setIsBusy(true);
+    try {
+      return await resolveSelection();
+    } catch (e) {
+      toast.error(errorMessage(e));
+      return null;
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  /** `fn` on the resolved selection: at once when the rows are just messages. */
+  const withSelection = (fn: (selection: Selection) => void) => {
+    if (!rowsAreConversations) return fn({ groups: byFolder, missing: noneMissing });
+    void resolved().then((selection) => selection && fn(selection));
+  };
+
+  const runBulkAction = async (
+    action: (folder: string, uids: number[]) => Promise<BulkMessageOpResponse>,
+    whole = true,
+    before?: (selection: Selection) => void,
+  ) => {
+    const selection = whole ? await resolved() : { groups: byFolder, missing: noneMissing };
+    if (!selection) return;
+    before?.(selection);
+    await runOn(selection, action);
   };
 
   /**
@@ -134,17 +218,18 @@ export function useBulkActions(openers: BulkMenuOpeners) {
     );
   };
 
-  const setFlag = (flag: string, add: boolean) =>
-    runBulkAction((folder, uids) => bulkUpdateFlags.mutateAsync({ folder, uids, flags: [flag], add }));
-  const handleMarkRead = () => (allMatching ? runOnAllMatching({ action: "read" }) : setFlag("\\Seen", true));
-  const handleMarkUnread = () => (allMatching ? runOnAllMatching({ action: "unread" }) : setFlag("\\Seen", false));
-  const handleStar = () => (allMatching ? runOnAllMatching({ action: "star" }) : setFlag("\\Flagged", true));
+  // Star marks the row's own message; read and unread the whole conversation.
+  const setFlag = (flag: string, add: boolean, whole: boolean) =>
+    runBulkAction((folder, uids) => bulkUpdateFlags.mutateAsync({ folder, uids, flags: [flag], add }), whole);
+  const handleMarkRead = () => (allMatching ? runOnAllMatching({ action: "read" }) : setFlag("\\Seen", true, true));
+  const handleMarkUnread = () => (allMatching ? runOnAllMatching({ action: "unread" }) : setFlag("\\Seen", false, true));
+  const handleStar = () => (allMatching ? runOnAllMatching({ action: "star" }) : setFlag("\\Flagged", true, false));
 
   // If the message open in the reading pane leaves this folder, close it.
-  const closeOpenIfSelected = (targetFolder?: string) => {
+  const closeOpenIfSelected = (targetFolder: string | undefined, { groups }: Selection) => {
     if (selectedMessageUid === null || activeFolder === targetFolder) return;
     const key = messageSelectionKey({ uid: selectedMessageUid, folder_name: activeFolder }, acrossFolders);
-    if (selectedUids.includes(key)) selectMessage(null);
+    if (selectedUids.includes(key) || groups.get(activeFolder)?.includes(selectedMessageUid)) selectMessage(null);
   };
 
   // Delete moves to the trash, as the reading pane does; only mail already in
@@ -163,29 +248,40 @@ export function useBulkActions(openers: BulkMenuOpeners) {
       }).then((ok) => ok && runOnAllMatching({ action: "delete", confirmed: true }));
       return;
     }
-    const forever = Array.from(byFolder).reduce((n, [folder, uids]) => (!trash || folder === trash ? n + uids.length : n), 0);
-    const go = () => {
-      closeOpenIfSelected(trash ?? undefined);
-      void runBulkAction((folder, uids) =>
+    void (async () => {
+      // A conversation's row: all of its messages here (counted for the question too).
+      const selection = await resolved();
+      if (!selection) return;
+      const forever = present(selection).reduce((n, [folder, uids]) => (!trash || folder === trash ? n + uids.length : n), 0);
+      if (forever > 0) {
+        const ok = await confirmDialog({ message: t("confirmDeleteForever", { count: forever }), confirmLabel: t("delete"), destructive: true });
+        if (!ok) return;
+      }
+      closeOpenIfSelected(trash ?? undefined, selection);
+      await runOn(selection, (folder, uids) =>
         trash && folder !== trash
           ? bulkMoveMessages.mutateAsync({ fromFolder: folder, toFolder: trash, uids })
           : bulkDeleteMessages.mutateAsync({ folder, uids }),
       );
-    };
-    if (forever === 0) return go();
-    void confirmDialog({ message: t("confirmDeleteForever", { count: forever }), confirmLabel: t("delete"), destructive: true }).then(
-      (ok) => ok && go(),
-    );
+    })();
   };
+
+  const moveTo = (targetFolder: string, before?: (selection: Selection) => void) =>
+    runBulkAction(
+      (folder, uids) =>
+        folder === targetFolder
+          ? Promise.resolve({ failed_uids: [] })
+          : bulkMoveMessages.mutateAsync({ fromFolder: folder, toFolder: targetFolder, uids }),
+      true,
+      (selection) => {
+        closeOpenIfSelected(targetFolder, selection);
+        before?.(selection);
+      },
+    );
 
   const handleMoveTo = (targetFolder: string) => {
     if (allMatching) return runOnAllMatching({ action: "move", to: targetFolder });
-    closeOpenIfSelected(targetFolder);
-    void runBulkAction((folder, uids) =>
-      folder === targetFolder
-        ? Promise.resolve({ failed_uids: [] })
-        : bulkMoveMessages.mutateAsync({ fromFolder: folder, toFolder: targetFolder, uids }),
-    );
+    void moveTo(targetFolder);
   };
 
   const archiveFolder = findSpecialFolder(folders, "archive");
@@ -203,10 +299,11 @@ export function useBulkActions(openers: BulkMenuOpeners) {
   const handleSpam = () => {
     if (!spamFolder || !canSpam) return;
     if (allMatching) return runOnAllMatching({ action: "spam", to: spamFolder });
-    for (const { folder, uid } of selectedMessages) {
-      if (folder !== spamFolder) reportSpam.mutate({ folder, uid });
-    }
-    handleMoveTo(spamFolder);
+    void moveTo(spamFolder, (selection) => {
+      for (const [folder, uids] of present(selection)) {
+        if (folder !== spamFolder) for (const uid of uids) reportSpam.mutate({ folder, uid });
+      }
+    });
   };
 
   const handleBulkTag = (tagId: string) => {
@@ -224,9 +321,11 @@ export function useBulkActions(openers: BulkMenuOpeners) {
   const canUnsnooze = !allMatching && byFolder.size === 1 && byFolder.has(snoozedFolder);
   const canSnooze = !allMatching && Array.from(byFolder.keys()).every((folder) => folder !== "Trash");
   const handleSnooze = (at: Date) => {
-    for (const [folder, uids] of byFolder) {
-      snoozeWithUndo(folder, uids, at, clearBulkSelection);
-    }
+    withSelection((selection) => {
+      for (const [folder, uids] of present(selection)) {
+        snoozeWithUndo(folder, uids, at, clearBulkSelection);
+      }
+    });
   };
   const handleUnsnooze = () => {
     unsnoozeNow(byFolder.get(snoozedFolder) ?? []);
@@ -259,11 +358,13 @@ export function useBulkActions(openers: BulkMenuOpeners) {
       if (id) void exportMbox({ kind: "matching", set: { folder: id, list: matchingSet.list } });
       return;
     }
-    const messages = selectedMessages.flatMap(({ folder, uid }) => {
-      const id = ids.get(folder);
-      return id ? [{ folder: id, uid }] : [];
+    withSelection((selection) => {
+      const messages = present(selection).flatMap(([folder, uids]) => {
+        const id = ids.get(folder);
+        return id ? uids.map((uid) => ({ folder: id, uid })) : [];
+      });
+      if (messages.length > 0) void exportMbox({ kind: "messages", messages });
     });
-    if (messages.length > 0) void exportMbox({ kind: "messages", messages });
   };
 
   // The keyboard shortcuts act on the selection while there is one.
