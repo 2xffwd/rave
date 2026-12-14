@@ -76,7 +76,18 @@ pub struct AccountSession {
     pub auth_method: AuthMethod,
 }
 
+/// The start of the account id of a session an AI agent's tool calls run as
+/// (MCP, `crate::mcp`). A `:` never occurs in a signed-in session's id
+/// (URL-safe base64).
+pub const AGENT_ACCOUNT_PREFIX: &str = "mcp:";
+
 impl AccountSession {
+    /// Whether an AI agent acts through this session (an MCP tool call), not
+    /// the user: such actions are not taken as the user's habits (#89).
+    pub fn is_agent(&self) -> bool {
+        self.account_id.starts_with(AGENT_ACCOUNT_PREFIX)
+    }
+
     /// The IMAP server this session signed in to.
     pub fn imap_endpoint(&self) -> ServerEndpoint {
         ServerEndpoint { host: self.imap_host.clone(), port: self.imap_port, tls: self.imap_tls }

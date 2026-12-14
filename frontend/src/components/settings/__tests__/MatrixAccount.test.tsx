@@ -6,6 +6,7 @@ import { ChatSettings } from "../ChatSettings";
 import { Invites } from "@/components/chat/Invites";
 import { CHAT_ON, callsTo, json, stubChatServer } from "@/test/chatServer";
 import type { ChatCryptoState, ChatDiscovery, ChatState, ChatVerification } from "@/types/chat";
+import { closesOnEscape, expectFocusTrapped, expectModalDialog, expectNoAxeViolations } from "@/test/dialog";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -102,6 +103,20 @@ describe("Settings → Chat → Your Matrix account", () => {
       password: "secret",
     });
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Matrix account connected"));
+  });
+
+  it("the connect dialog is a modal dialog: focus trapped, axe-clean, Escape gives focus back", async () => {
+    stubChatServer({ "GET /chat/state": () => json(200, EXTERNAL_MODE) });
+    renderSettings();
+    const opener = await screen.findByTestId("matrix-connect");
+    opener.focus();
+    fireEvent.click(opener);
+    const dialog = await screen.findByTestId("matrix-connect-dialog");
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+    expectModalDialog(dialog, { name: dialog.querySelector("h2")!.textContent! });
+    expectFocusTrapped(dialog);
+    await expectNoAxeViolations(dialog);
+    await closesOnEscape(dialog, opener);
   });
 
   it("does not send the browser to a sign-in address that is not http(s)", async () => {

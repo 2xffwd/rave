@@ -999,6 +999,25 @@
         "anyoneAt": "Tout le monde chez {domain}",
         "notUsed": "Non utilisé dans le filtre (les filtres n'ont pas de conditions de dossier, de date, d'état lu, d'étiquette ou de nom de pièce jointe) :",
         "bodyHint": "Les mots de la recherche deviennent « Objet ou corps (aperçu) contient » : le filtre les cherche dans l'objet et le début du texte du message."
+      },
+      "suggest": {
+        "title": "Suggestions de filtres",
+        "description": "Quand vous déplacez ou étiquetez sans cesse le courrier d’un même expéditeur de la même façon, Rave propose d’en faire un filtre.",
+        "toggle": "Suggérer des filtres",
+        "toggleHint": "Compte, par expéditeur, vos propres déplacements vers vos dossiers et les étiquettes que vous ajoutez, pendant 90 jours. Les désactiver les oublie.",
+        "dismissedTitle": "Pas de suggestion pour",
+        "dismissedHint": "Les expéditeurs et domaines pour lesquels vous avez choisi « Pas pour cet expéditeur ».",
+        "dismissedEmpty": "Aucun.",
+        "undoFor": "Suggérer à nouveau des filtres pour {key}",
+        "toastFolder": "Vous déplacez souvent le courrier de {from} vers {folder}. Créer un filtre ?",
+        "toastTag": "Vous étiquetez souvent le courrier de {from} avec {tag}. Créer un filtre ?",
+        "anyoneAt": "toute personne de {domain}",
+        "create": "Créer un filtre",
+        "notForSender": "Pas pour cet expéditeur",
+        "notForDomain": "Pas pour ce domaine",
+        "neverAsk": "Ne jamais demander",
+        "dismissedToast": "Plus de suggestions de filtres pour {key}.",
+        "offToast": "Les suggestions de filtres sont désactivées. Réactivez-les dans Paramètres → Filtres."
       }
     },
     "groups": {
@@ -1379,6 +1398,11 @@
         "description": "La boîte aux lettres avec laquelle vous vous connectez",
         "keywords": "compte, boîte aux lettres, identifiant, propre adresse"
       },
+      "autoEmpty": {
+        "label": "Vider automatiquement la corbeille et le spam",
+        "description": "Supprimer définitivement les anciens messages de la corbeille et du spam après un certain nombre de jours",
+        "keywords": "corbeille, spam, indésirables, vider, supprimer, automatique, conservation, nettoyage, jours"
+      },
       "replyTo": {
         "label": "Répondre à",
         "description": "Où vont les réponses à une adresse",
@@ -1533,6 +1557,11 @@
         "label": "Webhooks",
         "description": "Prévenir un autre service des nouveaux e-mails et messages de chat",
         "keywords": "webhook, webhooks, automatisation, home assistant, n8n, zapier, intégration, rappel, callback, notifier, notification"
+      },
+      "filterSuggestions": {
+        "label": "Suggérer des filtres",
+        "description": "Proposer un filtre quand le courrier d’un expéditeur va toujours au même endroit",
+        "keywords": "suggestions, apprendre, expéditeur, refusés, automatique"
       }
     },
     "mailbox": {
@@ -1547,6 +1576,28 @@
       "noAddresses": "Aucune adresse pour l’instant.",
       "exportNotice": "Votre boîte aux lettres a été exportée par un administrateur le {date}.",
       "exportNoticeDismiss": "Ignorer"
+    },
+    "autoEmpty": {
+      "title": "Vider automatiquement la corbeille et le spam",
+      "description": "Les messages restés dans le dossier plus longtemps que la durée choisie sont supprimés définitivement, une fois par jour. Leur âge se compte à partir du moment où ils y ont été placés, si le serveur de messagerie l’enregistre, sinon à partir de leur date de réception.",
+      "trash": "Corbeille",
+      "junk": "Spam",
+      "counting": "Comptage des messages qui seraient supprimés maintenant…",
+      "previewCount": "{folder} : {count, plural, =0 {aucun message n’est assez ancien pour être supprimé maintenant} one {# message serait supprimé définitivement maintenant} other {# messages seraient supprimés définitivement maintenant}}",
+      "previewMissing": "{kind} : aucun dossier de ce type n’a été trouvé, il est donc ignoré (jamais un autre dossier)",
+      "previewAmbiguous": "{kind} : plusieurs dossiers pourraient convenir, il est donc ignoré",
+      "previewFailed": "{kind} : impossible de compter les messages ({error})",
+      "previewError": "Impossible de compter les messages : {error}",
+      "byDate": "{folder} : ce serveur de messagerie n’enregistre pas quand un message y a été placé, c’est donc sa date de réception qui compte : un ancien message déplacé là aujourd’hui peut être supprimé au prochain passage.",
+      "confirmTitle": "Supprimer définitivement les anciens messages ?",
+      "confirmMessage": "L’enregistrement supprime définitivement ces messages tout de suite. Ils ne pourront pas être restaurés.",
+      "confirmButton": "Enregistrer et supprimer",
+      "lastRun": "Dernier passage {ago} : {summary}",
+      "runRemoved": "{folder} : {count, plural, =0 {rien à supprimer} one {# supprimé} other {# supprimés}}",
+      "runMissing": "{kind} : aucun dossier trouvé",
+      "runAmbiguous": "{kind} : plusieurs dossiers pourraient convenir",
+      "runUnsafe": "{kind} : ignoré, le serveur ne pouvait pas supprimer uniquement ces messages tant que d’autres sont marqués comme supprimés",
+      "runFailed": "{kind} : échec, nouvel essai dans l’heure"
     },
     "accounts": {
       "title": "Comptes",
@@ -4837,7 +4888,6 @@
     "copySource": "Copier",
     "sourceCopied": "Source copiée",
     "sourceFailed": "Impossible de charger la source",
-    "closeSource": "Fermer",
     "notifyAll": "Tous les messages",
     "notifyMentions": "Mentions et réponses uniquement",
     "notifyOff": "Désactivées",

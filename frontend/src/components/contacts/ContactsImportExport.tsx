@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/Dialog";
 import { apiDownload } from "@/lib/api";
 import { useTranslations } from "@/lib/i18n";
 import type { CsvField, CsvMapping, CsvMappingNeeded } from "@/types/contact";
@@ -150,23 +151,25 @@ export function CsvMappingDialog({
   const rows = useMemo(() => previewRows(needed, header), [needed, header]);
   const ok = canImport(columns);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="fixed inset-0 bg-black/50" onClick={onClose} />
-      <div role="dialog" aria-modal="true" aria-labelledby="csv-mapping-title" className="relative z-10 flex max-h-full w-full max-w-3xl flex-col rounded-lg border border-border bg-card p-6 shadow-lg">
-        <h2 id="csv-mapping-title" className="text-lg font-semibold text-foreground">
-          {t("title")}
-        </h2>
-        <p className="mt-1 text-sm text-muted-foreground">{t("intro", { file: fileName })}</p>
-        <label className="mt-3 flex items-center gap-2 text-sm text-foreground">
+    <Dialog
+      onClose={onClose}
+      title={t("title")}
+      description={t("intro", { file: fileName })}
+      size="lg"
+      className="md:max-w-3xl"
+      footer={
+        <>
+          <Button type="button" variant="outline" size="sm" onClick={onClose}>
+            {tc("cancel")}
+          </Button>
+          <Button type="button" size="sm" disabled={!ok || pending} onClick={() => onImport({ columns, header })}>
+            {t("import")}
+          </Button>
+        </>
+      }
+    >
+        <label className="flex items-center gap-2 text-sm text-foreground">
           <input type="checkbox" checked={header} onChange={(e) => setHeader(e.target.checked)} />
           {t("header")}
         </label>
@@ -213,15 +216,6 @@ export function CsvMappingDialog({
         </div>
         <p className="mt-2 text-xs text-muted-foreground">{t("rows", { count: needed.rows + (header ? 0 : 1) })}</p>
         {!ok && <p className="mt-1 text-xs text-destructive">{t("needs")}</p>}
-        <div className="mt-4 flex justify-end gap-2">
-          <Button type="button" variant="outline" size="sm" onClick={onClose}>
-            {tc("cancel")}
-          </Button>
-          <Button type="button" size="sm" disabled={!ok || pending} onClick={() => onImport({ columns, header })}>
-            {t("import")}
-          </Button>
-        </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }

@@ -1,19 +1,14 @@
 "use client";
 
-import { useState, type FormEvent, useRef, useMemo } from "react";
-import { Dialog } from "radix-ui";
-import { AnimatePresence } from "framer-motion";
-import { X, Loader2 } from "lucide-react";
+import { useState, type FormEvent, useRef } from "react";
+import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/Dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { apiPost, fetchAccounts } from "@/lib/api";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useQueryClient } from "@tanstack/react-query";
-import { useUiStore } from "@/stores/useUiStore";
-import type { UiState } from "@/stores/useUiStore";
-import { createFadeSlideVariants, createScaleFadeVariants } from "@/lib/motion/variants";
-import { AnimatedDiv } from "@/lib/motion/AnimatedDiv";
 import { dropCache } from "@/lib/persistCache";
 import { ApiRequestError, errorMessage } from "@/lib/apiErrors";
 import { useTranslations } from "@/lib/i18n";
@@ -57,9 +52,6 @@ export function AddAccountModal({ open, onClose }: AddAccountModalProps) {
   const [methods, setMethods] = useState<SecondFactorMethod[]>([]);
   const [totpCode, setTotpCode] = useState("");
   const needCode = factor === "totp";
-  const effectiveAnimationMode = useUiStore((s: UiState) => s.effectiveAnimationMode);
-  const overlayMotionProps = useMemo(() => createFadeSlideVariants(effectiveAnimationMode, "y"), [effectiveAnimationMode]);
-  const contentMotionProps = useMemo(() => createScaleFadeVariants(effectiveAnimationMode), [effectiveAnimationMode]);
   const emailInputRef = useRef<HTMLInputElement>(null);
 
   function handleClose() {
@@ -166,160 +158,115 @@ export function AddAccountModal({ open, onClose }: AddAccountModalProps) {
   const other: SecondFactorMethod | undefined = methods.find((m) => m !== factor);
 
   return (
-    <Dialog.Root open={open} onOpenChange={(o) => !o && handleClose()}>
-      <Dialog.Portal forceMount>
-        <AnimatePresence>
-          {open ? (
-            <>
-              <Dialog.Overlay asChild>
-                <AnimatedDiv
-                  key="add-account-overlay"
-                  data-testid="add-account-overlay-transition"
-                  variants={overlayMotionProps}
-                  initial="initial"
-                  animate="animate"
-                  exit="exit"
-                  className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm"
-                />
-              </Dialog.Overlay>
-              <Dialog.Content
-                asChild
-                onOpenAutoFocus={(e) => { e.preventDefault(); emailInputRef.current?.focus(); }}
-              >
-                <AnimatedDiv
-                  data-testid="add-account-content-transition"
-                  variants={contentMotionProps}
-                  initial="initial"
-                  animate="animate"
-                  exit="exit"
-                  className="fixed left-1/2 top-1/2 z-50 w-full max-w-md -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-background p-6 shadow-2xl max-h-[90vh] overflow-y-auto"
-                >
-          <Dialog.Title className="text-lg font-semibold mb-1">
-            {ta("addAccount")}
-          </Dialog.Title>
-          <Dialog.Description className="text-sm text-muted-foreground mb-4">
-            {factor === "totp" ? t("enterCode") : factor === "passkey" ? t("confirmWithPasskey") : t("addAccountDescription")}
-          </Dialog.Description>
-          <Dialog.Close asChild>
-            <button
-              type="button"
-              className="absolute right-4 top-4 rounded-md p-1 text-muted-foreground hover:text-foreground transition-colors"
-              aria-label={tc("close")}
-            >
-              <X className="size-4" />
-            </button>
-          </Dialog.Close>
+    <Dialog
+      open={open}
+      onClose={handleClose}
+      title={ta("addAccount")}
+      description={factor === "totp" ? t("enterCode") : factor === "passkey" ? t("confirmWithPasskey") : t("addAccountDescription")}
+      initialFocus={emailInputRef}
+      testId="add-account-content-transition"
+      footer={
+        <>
+          <Button type="button" variant="outline" onClick={onClose} disabled={loading}>
+            {tc("cancel")}
+          </Button>
+          <Button
+            type="submit"
+            form="add-account-form"
+            disabled={loading || (needCode && totpCode.replace(/\s/g, "").length !== 6)}
+          >
+            {loading && <Loader2 className="size-4 animate-spin" />}
+            {factor === "passkey"
+              ? loading ? t("waitingForPasskey") : t("usePasskey")
+              : needCode
+                ? loading ? t("verifying") : t("verify")
+                : loading ? t("signingIn") : t("signIn")}
+          </Button>
+        </>
+      }
+    >
+      {error && (
+        <div className="mb-4 rounded-md bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          {error}
+        </div>
+      )}
 
-          {error && (
-            <div className="mb-4 rounded-md bg-destructive/10 px-4 py-3 text-sm text-destructive">
-              {error}
-            </div>
-          )}
+      <form id="add-account-form" onSubmit={handleSubmit} className="flex flex-col gap-4">
+        {factor === "passkey" ? null : needCode ? (
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="add-totp">{t("verificationCode")}</Label>
+            <Input
+              id="add-totp"
+              type="text"
+              inputMode="numeric"
+              placeholder="000 000"
+              maxLength={7}
+              autoComplete="one-time-code"
+              autoFocus
+              disabled={loading}
+              value={totpCode}
+              onChange={(e) => setTotpCode(e.target.value.replace(/[^0-9 ]/g, ""))}
+              className="font-mono tracking-widest text-center text-lg"
+            />
+          </div>
+        ) : (
+        <>
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="add-email">{t("email")}</Label>
+          <Input
+            ref={emailInputRef}
+            id="add-email"
+            {...LOGIN_INPUT_PROPS}
+            placeholder={t("emailPlaceholder")}
+            autoComplete="username"
+            required
+            disabled={loading}
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+        </div>
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="add-password">{t("password")}</Label>
+          <Input
+            id="add-password"
+            type="password"
+            placeholder={t("passwordPlaceholder")}
+            autoComplete="current-password"
+            required
+            disabled={loading}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        </div>
+        <label htmlFor="add-remember" className="flex items-center gap-2 cursor-pointer select-none">
+          <input
+            id="add-remember"
+            type="checkbox"
+            checked={remember}
+            onChange={(e) => setRemember(e.target.checked)}
+            disabled={loading}
+            className="size-4 rounded border-muted-foreground/40 accent-primary"
+          />
+          <span className="text-sm text-muted-foreground">{t("keepSignedIn")}</span>
+        </label>
+        </>
+        )}
 
-          <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-            {factor === "passkey" ? null : needCode ? (
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="add-totp">{t("verificationCode")}</Label>
-                <Input
-                  id="add-totp"
-                  type="text"
-                  inputMode="numeric"
-                  placeholder="000 000"
-                  maxLength={7}
-                  autoComplete="one-time-code"
-                  autoFocus
-                  disabled={loading}
-                  value={totpCode}
-                  onChange={(e) => setTotpCode(e.target.value.replace(/[^0-9 ]/g, ""))}
-                  className="font-mono tracking-widest text-center text-lg"
-                />
-              </div>
-            ) : (
-            <>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="add-email">{t("email")}</Label>
-              <Input
-                ref={emailInputRef}
-                id="add-email"
-                {...LOGIN_INPUT_PROPS}
-                placeholder={t("emailPlaceholder")}
-                autoComplete="username"
-                required
-                disabled={loading}
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-            </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="add-password">{t("password")}</Label>
-              <Input
-                id="add-password"
-                type="password"
-                placeholder={t("passwordPlaceholder")}
-                autoComplete="current-password"
-                required
-                disabled={loading}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-            </div>
-            <label htmlFor="add-remember" className="flex items-center gap-2 cursor-pointer select-none">
-              <input
-                id="add-remember"
-                type="checkbox"
-                checked={remember}
-                onChange={(e) => setRemember(e.target.checked)}
-                disabled={loading}
-                className="size-4 rounded border-muted-foreground/40 accent-primary"
-              />
-              <span className="text-sm text-muted-foreground">{t("keepSignedIn")}</span>
-            </label>
-            </>
-            )}
-
-            {factor && other && (
-              <button
-                type="button"
-                onClick={() => {
-                  setFactor(other);
-                  setError(null);
-                  if (other === "passkey") void runPasskey();
-                }}
-                disabled={loading}
-                className="self-start text-sm text-primary hover:underline"
-              >
-                {other === "passkey" ? t("usePasskeyInstead") : t("useAuthenticatorApp")}
-              </button>
-            )}
-
-            <div className="flex justify-end gap-2 mt-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={onClose}
-                disabled={loading}
-              >
-                {tc("cancel")}
-              </Button>
-              <Button
-                type="submit"
-                disabled={loading || (needCode && totpCode.replace(/\s/g, "").length !== 6)}
-              >
-                {loading && <Loader2 className="size-4 animate-spin" />}
-                {factor === "passkey"
-                  ? loading ? t("waitingForPasskey") : t("usePasskey")
-                  : needCode
-                    ? loading ? t("verifying") : t("verify")
-                    : loading ? t("signingIn") : t("signIn")}
-              </Button>
-            </div>
-          </form>
-                </AnimatedDiv>
-              </Dialog.Content>
-            </>
-          ) : null}
-        </AnimatePresence>
-      </Dialog.Portal>
-    </Dialog.Root>
+        {factor && other && (
+          <button
+            type="button"
+            onClick={() => {
+              setFactor(other);
+              setError(null);
+              if (other === "passkey") void runPasskey();
+            }}
+            disabled={loading}
+            className="self-start text-sm text-primary hover:underline"
+          >
+            {other === "passkey" ? t("usePasskeyInstead") : t("useAuthenticatorApp")}
+          </button>
+        )}
+      </form>
+    </Dialog>
   );
 }

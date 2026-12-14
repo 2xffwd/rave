@@ -7,6 +7,7 @@ import { fakeViewport, resetViewport } from "@/test/viewport";
 import { refreshLayout } from "@/lib/layout";
 import { clearChatDrafts } from "@/lib/chatDrafts";
 import type { ChatMessage, ChatRoom } from "@/types/chat";
+import { closesOnEscape, expectFocusTrapped, expectModalDialog, expectNoAxeViolations } from "@/test/dialog";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -175,6 +176,33 @@ describe("chat composer", () => {
     setup([msg(1)]);
     await screen.findByText("message 1");
     expect(screen.getByTestId("chat-format-bar")).toBeTruthy();
+  });
+
+  it("opens + as a modal sheet on a phone (focus kept in it, Escape gives it back) and as a popover on the desktop", async () => {
+    fakeViewport(390, 800);
+    const first = setup([msg(1)]);
+    await screen.findByText("message 1");
+    const add = screen.getByTestId("chat-add");
+    add.focus();
+    fireEvent.click(add);
+    const sheet = await screen.findByRole("dialog", { name: "Add" });
+    expect(sheet).toBe(screen.getByTestId("chat-add-sheet"));
+    await waitFor(() => expect(sheet.contains(document.activeElement)).toBe(true));
+    expectModalDialog(sheet, { name: "Add" });
+    expectFocusTrapped(sheet);
+    await expectNoAxeViolations(sheet);
+    await closesOnEscape(sheet, add);
+    first.unmount();
+
+    resetViewport();
+    refreshLayout();
+    setup([msg(1)]);
+    await screen.findByText("message 1");
+    fireEvent.click(screen.getByTestId("chat-add"));
+    const popover = screen.getByTestId("chat-add-sheet");
+    expect(popover.getAttribute("aria-modal")).toBeNull();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByTestId("chat-add-sheet")).toBeNull();
   });
 
   it("keeps the Aa toggle for the formatting bar on a phone", async () => {

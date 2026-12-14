@@ -236,6 +236,7 @@ export const SETTINGS_INDEX: IndexDef[] = [
   { tab: "accounts", id: "setting-accounts-overview", key: "replyTo" },
   { tab: "accounts", id: "setting-accounts-overview", key: "sendThrough", requires: "identity_smtp" },
   { tab: "accounts", id: "setting-mailbox", key: "mailbox" },
+  { tab: "accounts", id: "setting-auto-empty", key: "autoEmpty" },
   { tab: "accounts", id: "setting-connected-accounts", key: "connectedAccounts" },
   { tab: "accounts", id: "setting-connected-accounts", key: "addAccount" },
   { tab: "accounts", id: "setting-connected-accounts", key: "otherAccounts", requires: "fetch_accounts" },
@@ -249,6 +250,7 @@ export const SETTINGS_INDEX: IndexDef[] = [
   { tab: "tags", id: "setting-tags", key: "tagsSidebar" },
   { tab: "tags", id: "setting-archive-as-tags", key: "archiveAsTags" },
   { tab: "filters", id: "setting-filters", key: "filters" },
+  { tab: "filters", id: "setting-filter-suggestions", key: "filterSuggestions" },
   { tab: "vacation", id: "setting-vacation", key: "vacation" },
   // Calendar
   { tab: "calendars", id: "setting-week-start", key: "weekStart" },

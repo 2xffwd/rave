@@ -9438,6 +9438,8 @@ mod files;
 
 mod mute_follow_up;
 
+mod auto_empty;
+
 mod contacts;
 
 mod remote_images;
@@ -9445,6 +9447,8 @@ mod remote_images;
 mod pgp_cache;
 
 mod bulk_jobs;
+
+mod filter_suggestions;
 
 mod mbox_export;
 

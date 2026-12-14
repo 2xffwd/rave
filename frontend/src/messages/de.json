@@ -999,6 +999,25 @@
         "anyoneAt": "Alle bei {domain}",
         "notUsed": "Nicht im Filter verwendet (Filter haben keine Bedingungen für Ordner, Datum, Gelesen-Status, Tag oder Anhangsname):",
         "bodyHint": "Wörter aus der Suche werden zu „Betreff oder Inhalt (Vorschau) enthält“: Der Filter sucht sie im Betreff und am Anfang des Nachrichtentexts."
+      },
+      "suggest": {
+        "title": "Filtervorschläge",
+        "description": "Wenn du E-Mails desselben Absenders immer wieder gleich verschiebst oder taggst, bietet Rave an, daraus einen Filter zu machen.",
+        "toggle": "Filter vorschlagen",
+        "toggleHint": "Zählt pro Absender deine eigenen Verschiebungen in deine Ordner und die Tags, die du vergibst, für 90 Tage. Beim Ausschalten werden sie vergessen.",
+        "dismissedTitle": "Nicht vorgeschlagen für",
+        "dismissedHint": "Absender und Domains, für die du „Nicht für diesen Absender“ gewählt hast.",
+        "dismissedEmpty": "Keine.",
+        "undoFor": "Wieder Filter für {key} vorschlagen",
+        "toastFolder": "Du verschiebst E-Mails von {from} oft nach {folder}. Filter erstellen?",
+        "toastTag": "Du taggst E-Mails von {from} oft mit {tag}. Filter erstellen?",
+        "anyoneAt": "allen bei {domain}",
+        "create": "Filter erstellen",
+        "notForSender": "Nicht für diesen Absender",
+        "notForDomain": "Nicht für diese Domain",
+        "neverAsk": "Nie fragen",
+        "dismissedToast": "Keine Filtervorschläge mehr für {key}.",
+        "offToast": "Filtervorschläge sind aus. Unter Einstellungen → Filter kannst du sie wieder einschalten."
       }
     },
     "groups": {
@@ -1379,6 +1398,11 @@
         "description": "Das Postfach, mit dem du dich anmeldest",
         "keywords": "Konto, Postfach, Anmeldung, eigene Adresse"
       },
+      "autoEmpty": {
+        "label": "Papierkorb und Spam automatisch leeren",
+        "description": "Alte Nachrichten in Papierkorb und Spam nach einigen Tagen endgültig löschen",
+        "keywords": "papierkorb, spam, junk, leeren, löschen, automatisch, aufbewahrung, aufräumen, tage"
+      },
       "replyTo": {
         "label": "Antwort an",
         "description": "Wohin Antworten an eine Adresse gehen",
@@ -1533,6 +1557,11 @@
         "label": "Webhooks",
         "description": "Einen anderen Dienst über neue E-Mails und Chatnachrichten informieren",
         "keywords": "webhook, webhooks, automatisierung, home assistant, n8n, zapier, integration, callback, benachrichtigen, benachrichtigung"
+      },
+      "filterSuggestions": {
+        "label": "Filter vorschlagen",
+        "description": "Einen Filter anbieten, wenn E-Mails eines Absenders immer am selben Ort landen",
+        "keywords": "Vorschläge, lernen, Absender, abgelehnt, automatisch"
       }
     },
     "mailbox": {
@@ -1547,6 +1576,28 @@
       "noAddresses": "Noch keine Adressen.",
       "exportNotice": "Dein Postfach wurde am {date} von einem Administrator exportiert.",
       "exportNoticeDismiss": "Schließen"
+    },
+    "autoEmpty": {
+      "title": "Papierkorb und Spam automatisch leeren",
+      "description": "Nachrichten, die länger als die gewählte Zeit im Ordner liegen, werden einmal täglich endgültig gelöscht. Ihr Alter zählt ab dem Zeitpunkt, an dem sie dorthin gelegt wurden, sofern der Mailserver das festhält, sonst ab ihrem Empfangsdatum.",
+      "trash": "Papierkorb",
+      "junk": "Spam",
+      "counting": "Die Nachrichten, die jetzt gelöscht würden, werden gezählt…",
+      "previewCount": "{folder}: {count, plural, =0 {keine Nachricht ist alt genug, um jetzt gelöscht zu werden} one {# Nachricht würde jetzt endgültig gelöscht} other {# Nachrichten würden jetzt endgültig gelöscht}}",
+      "previewMissing": "{kind}: kein solcher Ordner gefunden, er wird übersprungen (nie ein anderer Ordner)",
+      "previewAmbiguous": "{kind}: mehr als ein Ordner kommt infrage, er wird übersprungen",
+      "previewFailed": "{kind}: Die Nachrichten konnten nicht gezählt werden ({error})",
+      "previewError": "Die Nachrichten konnten nicht gezählt werden: {error}",
+      "byDate": "{folder}: Dieser Mailserver hält nicht fest, wann eine Nachricht dorthin gelegt wurde, daher zählt ihr Empfangsdatum: Eine alte Nachricht, die heute dorthin verschoben wird, kann beim nächsten Lauf gelöscht werden.",
+      "confirmTitle": "Alte Nachrichten endgültig löschen?",
+      "confirmMessage": "Beim Speichern werden diese Nachrichten sofort endgültig gelöscht. Sie können nicht wiederhergestellt werden.",
+      "confirmButton": "Speichern und löschen",
+      "lastRun": "Zuletzt gelaufen {ago}: {summary}",
+      "runRemoved": "{folder}: {count, plural, =0 {nichts zu löschen} other {# gelöscht}}",
+      "runMissing": "{kind}: kein Ordner gefunden",
+      "runAmbiguous": "{kind}: mehr als ein Ordner kommt infrage",
+      "runUnsafe": "{kind}: übersprungen, der Server konnte nicht nur diese Nachrichten löschen, solange andere als gelöscht markiert sind",
+      "runFailed": "{kind}: fehlgeschlagen, wird innerhalb einer Stunde erneut versucht"
     },
     "accounts": {
       "title": "Konten",
@@ -4837,7 +4888,6 @@
     "copySource": "Kopieren",
     "sourceCopied": "Quelltext kopiert",
     "sourceFailed": "Der Quelltext konnte nicht geladen werden",
-    "closeSource": "Schließen",
     "notifyAll": "Alle Nachrichten",
     "notifyMentions": "Nur Erwähnungen und Antworten",
     "notifyOff": "Aus",

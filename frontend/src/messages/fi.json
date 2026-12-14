@@ -999,6 +999,25 @@
         "anyoneAt": "Kaikki osoitteesta {domain}",
         "notUsed": "Ei käytetä suodattimessa (suodattimissa ei ole ehtoja kansiolle, päivämäärälle, luettu-tilalle, tunnisteelle tai liitteen nimelle):",
         "bodyHint": "Haun sanoista tulee ”Aihe tai sisältö (esikatselu) sisältää”: suodatin etsii niitä aiheesta ja viestin tekstin alusta."
+      },
+      "suggest": {
+        "title": "Suodatinehdotukset",
+        "description": "Kun siirrät tai merkitset saman lähettäjän postia yhä uudelleen samalla tavalla, Rave tarjoutuu tekemään siitä suodattimen.",
+        "toggle": "Ehdota suodattimia",
+        "toggleHint": "Laskee lähettäjittäin omat siirtosi kansioihisi ja lisäämäsi tunnisteet 90 päivän ajalta. Pois kytkeminen unohtaa ne.",
+        "dismissedTitle": "Ei ehdoteta",
+        "dismissedHint": "Lähettäjät ja verkkotunnukset, joille valitsit ”Ei tälle lähettäjälle”.",
+        "dismissedEmpty": "Ei yhtään.",
+        "undoFor": "Ehdota taas suodattimia: {key}",
+        "toastFolder": "Siirrät usein postia lähettäjältä {from} kansioon {folder}. Luodaanko suodatin?",
+        "toastTag": "Merkitset usein postia lähettäjältä {from} tunnisteella {tag}. Luodaanko suodatin?",
+        "anyoneAt": "kuka tahansa verkkotunnuksessa {domain}",
+        "create": "Luo suodatin",
+        "notForSender": "Ei tälle lähettäjälle",
+        "notForDomain": "Ei tälle verkkotunnukselle",
+        "neverAsk": "Älä kysy koskaan",
+        "dismissedToast": "Ei enää suodatinehdotuksia: {key}.",
+        "offToast": "Suodatinehdotukset ovat pois päältä. Voit kytkeä ne takaisin kohdassa Asetukset → Suodattimet."
       }
     },
     "groups": {
@@ -1379,6 +1398,11 @@
         "description": "Postilaatikko, jolla kirjaudut",
         "keywords": "tili, postilaatikko, kirjautuminen, oma osoite"
       },
+      "autoEmpty": {
+        "label": "Tyhjennä roskakori ja roskaposti automaattisesti",
+        "description": "Poista vanhat viestit roskakorista ja roskapostista pysyvästi muutaman päivän jälkeen",
+        "keywords": "roskakori, roskaposti, spam, tyhjennä, poista, automaattinen, säilytys, siivous, päivät"
+      },
       "replyTo": {
         "label": "Vastausosoite",
         "description": "Minne osoitteeseen lähetetyt vastaukset menevät",
@@ -1533,6 +1557,11 @@
         "label": "Webhookit",
         "description": "Kerro toiselle palvelulle uudesta postista ja chat-viesteistä",
         "keywords": "webhook, webhookit, automaatio, home assistant, n8n, zapier, integraatio, takaisinkutsu, ilmoitus, ilmoita"
+      },
+      "filterSuggestions": {
+        "label": "Ehdota suodattimia",
+        "description": "Tarjoa suodatinta, kun lähettäjän posti päätyy yhä samaan paikkaan",
+        "keywords": "ehdotukset, oppiminen, lähettäjä, hylätyt, automaattinen"
       }
     },
     "mailbox": {
@@ -1547,6 +1576,28 @@
       "noAddresses": "Ei vielä osoitteita.",
       "exportNotice": "Ylläpitäjä vei postilaatikkosi {date}.",
       "exportNoticeDismiss": "Ohita"
+    },
+    "autoEmpty": {
+      "title": "Tyhjennä roskakori ja roskaposti automaattisesti",
+      "description": "Viestit, jotka ovat olleet kansiossa valittua aikaa kauemmin, poistetaan pysyvästi kerran päivässä. Ikä lasketaan siitä, milloin ne siirrettiin sinne, jos sähköpostipalvelin kirjaa sen, muuten niiden vastaanottopäivästä.",
+      "trash": "Roskakori",
+      "junk": "Roskaposti",
+      "counting": "Lasketaan viestejä, jotka poistettaisiin nyt…",
+      "previewCount": "{folder}: {count, plural, =0 {mikään viesti ei ole tarpeeksi vanha poistettavaksi nyt} one {# viesti poistettaisiin nyt pysyvästi} other {# viestiä poistettaisiin nyt pysyvästi}}",
+      "previewMissing": "{kind}: tällaista kansiota ei löytynyt, joten se ohitetaan (ei koskaan toista kansiota)",
+      "previewAmbiguous": "{kind}: useampi kansio voisi olla se, joten se ohitetaan",
+      "previewFailed": "{kind}: viestejä ei voitu laskea ({error})",
+      "previewError": "Viestejä ei voitu laskea: {error}",
+      "byDate": "{folder}: tämä sähköpostipalvelin ei kirjaa, milloin viesti siirrettiin sinne, joten vastaanottopäivä ratkaisee: tänään sinne siirretty vanha viesti voidaan poistaa seuraavalla ajokerralla.",
+      "confirmTitle": "Poistetaanko vanhat viestit pysyvästi?",
+      "confirmMessage": "Tallennus poistaa nämä viestit pysyvästi heti. Niitä ei voi palauttaa.",
+      "confirmButton": "Tallenna ja poista",
+      "lastRun": "Viimeksi ajettu {ago}: {summary}",
+      "runRemoved": "{folder}: {count, plural, =0 {ei poistettavaa} other {# poistettu}}",
+      "runMissing": "{kind}: kansiota ei löytynyt",
+      "runAmbiguous": "{kind}: useampi kansio voisi olla se",
+      "runUnsafe": "{kind}: ohitettu, palvelin ei voinut poistaa vain näitä viestejä, kun muita on merkitty poistetuiksi",
+      "runFailed": "{kind}: epäonnistui, yritetään uudelleen tunnin sisällä"
     },
     "accounts": {
       "title": "Tilit",
@@ -4837,7 +4888,6 @@
     "copySource": "Kopioi",
     "sourceCopied": "Lähde kopioitu",
     "sourceFailed": "Lähdettä ei voitu ladata",
-    "closeSource": "Sulje",
     "notifyAll": "Kaikki viestit",
     "notifyMentions": "Vain maininnat ja vastaukset",
     "notifyOff": "Pois",

@@ -1,51 +1,15 @@
 "use client";
 
-import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
-import { createPortal } from "react-dom";
-import { Loader2, X } from "lucide-react";
+import { useState, type FormEvent } from "react";
+import { Loader2 } from "lucide-react";
 import { ApiRequestError, errorMessage } from "@/lib/apiErrors";
 import { reauthenticateSecurity, reauthPasskeyAnswer, useSecurityReauthStore, type Reauthenticate, type ReauthStore } from "@/hooks/useReauth";
 import { useMfaStatus } from "@/hooks/useMfa";
 import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/Dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useTranslations } from "@/lib/i18n";
-
-/** A centred modal over the page; Escape and the backdrop close it. */
-export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
-  const tc = useTranslations("common");
-  const titleId = useId();
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
-  if (typeof document === "undefined") return null;
-  return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/50" onClick={onClose} />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className="relative z-10 w-full max-w-sm rounded-lg border border-border bg-background p-6 shadow-xl"
-      >
-        <div className="mb-4 flex items-center justify-between gap-2">
-          <h2 id={titleId} className="text-base font-semibold">
-            {title}
-          </h2>
-          <Button variant="ghost" size="icon-sm" onClick={onClose} className="text-muted-foreground" aria-label={tc("close")}>
-            <X className="size-4" />
-          </Button>
-        </div>
-        {children}
-      </div>
-    </div>,
-    document.body,
-  );
-}
 
 /**
  * The password again, and the second factor when the account has one: the
@@ -116,9 +80,29 @@ export function ReauthPrompt({
 
   if (!open) return null;
   return (
-    <Modal title={title} onClose={() => close(false)}>
-      <form onSubmit={submit} className="space-y-4">
-        <p className="text-sm text-muted-foreground">{description}</p>
+    <Dialog
+      title={title}
+      description={description}
+      onClose={() => close(false)}
+      size="sm"
+      footer={
+        <>
+          <Button type="button" variant="outline" size="sm" onClick={() => close(false)} disabled={busy}>
+            {tc("cancel")}
+          </Button>
+          {canPasskey && !passkeyOnly && (
+            <Button type="button" variant="outline" size="sm" disabled={!password || busy} onClick={() => void confirm(true)}>
+              {t("usePasskey")}
+            </Button>
+          )}
+          <Button type="submit" form={`${idPrefix}-form`} size="sm" disabled={!password || (needCode && code.length !== 6) || busy}>
+            {busy && <Loader2 className="size-3.5 animate-spin" />}
+            {passkeyOnly ? t("usePasskey") : tc("continue")}
+          </Button>
+        </>
+      }
+    >
+      <form id={`${idPrefix}-form`} onSubmit={submit} className="space-y-4">
         <div className="space-y-1.5">
           <Label htmlFor={`${idPrefix}-password`}>{t("password")}</Label>
           <Input
@@ -153,22 +137,8 @@ export function ReauthPrompt({
             {error}
           </p>
         )}
-        <div className="flex justify-end gap-2">
-          <Button type="button" variant="outline" size="sm" onClick={() => close(false)} disabled={busy}>
-            {tc("cancel")}
-          </Button>
-          {canPasskey && !passkeyOnly && (
-            <Button type="button" variant="outline" size="sm" disabled={!password || busy} onClick={() => void confirm(true)}>
-              {t("usePasskey")}
-            </Button>
-          )}
-          <Button type="submit" size="sm" disabled={!password || (needCode && code.length !== 6) || busy}>
-            {busy && <Loader2 className="size-3.5 animate-spin" />}
-            {passkeyOnly ? t("usePasskey") : tc("continue")}
-          </Button>
-        </div>
       </form>
-    </Modal>
+    </Dialog>
   );
 }
 

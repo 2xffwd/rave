@@ -87,7 +87,21 @@ pub struct MockImapClient {
     /// Moves on the stateful mailbox copy the messages but then fail, as a
     /// server without MOVE whose STORE or EXPUNGE fails after the COPY.
     copy_then_fail: Mutex<bool>,
+    /// Dates of messages on the stateful mailbox for `expire_before`:
+    /// (folder, UID) -> (INTERNALDATE, save date). A message without one
+    /// is never older than any day.
+    mail_dates: Mutex<std::collections::HashMap<(String, u32), MailDates>>,
+    /// The server keeps save dates (SAVEDATE).
+    savedate: Mutex<bool>,
+    /// The server has UIDPLUS (true unless turned off).
+    uidplus: Mutex<bool>,
+    /// Every `expire_before`: (folder, day, remove).
+    pub expire_calls: Mutex<Vec<(String, chrono::NaiveDate, bool)>>,
 }
+
+/// A message's INTERNALDATE and the day it was saved in its folder (None:
+/// the server does not know).
+pub type MailDates = (chrono::NaiveDate, Option<chrono::NaiveDate>);
 
 /// The stateful mailbox: folder -> UID -> flags.
 pub type Mailboxes = std::collections::BTreeMap<String, std::collections::BTreeMap<u32, Vec<String>>>;
@@ -132,6 +146,10 @@ impl MockImapClient {
             flag_changes: Mutex::new(Vec::new()),
             uid_validities: Mutex::new(std::collections::HashMap::new()),
             copy_then_fail: Mutex::new(false),
+            mail_dates: Mutex::new(std::collections::HashMap::new()),
+            savedate: Mutex::new(false),
+            uidplus: Mutex::new(true),
+            expire_calls: Mutex::new(Vec::new()),
         }
     }
 
@@ -170,6 +188,30 @@ impl MockImapClient {
         }
         *self.mailboxes.lock().unwrap() = Some(boxes);
         self
+    }
+
+    /// A message in the stateful mailbox (which must be set), with its
+    /// INTERNALDATE and, where the server keeps one, the day it was saved.
+    pub fn put_dated(&self, folder: &str, uid: u32, flags: &[&str], internal: chrono::NaiveDate, saved: Option<chrono::NaiveDate>) {
+        self.mailboxes
+            .lock()
+            .unwrap()
+            .as_mut()
+            .expect("with_mailbox first")
+            .entry(folder.to_string())
+            .or_default()
+            .insert(uid, flags.iter().map(|f| f.to_string()).collect());
+        self.mail_dates.lock().unwrap().insert((folder.to_string(), uid), (internal, saved));
+    }
+
+    /// Whether the server keeps save dates (SAVEDATE; off by default).
+    pub fn set_savedate(&self, on: bool) {
+        *self.savedate.lock().unwrap() = on;
+    }
+
+    /// Whether the server has UIDPLUS (on by default).
+    pub fn set_uidplus(&self, on: bool) {
+        *self.uidplus.lock().unwrap() = on;
     }
 
     /// The stateful mailbox as it is now.
@@ -710,6 +752,33 @@ impl ImapClient for MockImapClient {
             mbox.retain(|uid, _| !uids.contains(uid));
         }
         Ok(())
+    }
+
+    async fn expire_before(&self, creds: &ImapCredentials, folder: &str, before: chrono::NaiveDate, remove: bool) -> Result<Expiry, ImapError> {
+        self.note_login(creds);
+        if let Some(ref err) = *self.should_fail.lock().unwrap() {
+            return Err(clone_error(err));
+        }
+        self.expire_calls.lock().unwrap().push((folder.to_string(), before, remove));
+        let by_save_date = *self.savedate.lock().unwrap();
+        let uidplus = *self.uidplus.lock().unwrap();
+        let dates = self.mail_dates.lock().unwrap();
+        let mut boxes = self.mailboxes.lock().unwrap();
+        let Some(mbox) = boxes.as_mut().and_then(|b| b.get_mut(folder)) else {
+            return Err(ImapError::FolderNotFound(folder.to_string()));
+        };
+        let old = |uid: &u32| match dates.get(&(folder.to_string(), *uid)) {
+            Some((internal, saved)) => (if by_save_date { saved.unwrap_or(*internal) } else { *internal }) < before,
+            None => false,
+        };
+        let uids: Vec<u32> = mbox.keys().copied().filter(old).collect();
+        if remove && !uids.is_empty() {
+            if !uidplus && mbox.iter().any(|(uid, flags)| !uids.contains(uid) && flags.iter().any(|f| f == "\\Deleted")) {
+                return Err(ImapError::ProtocolError(EXPIRE_UNSAFE.to_string()));
+            }
+            mbox.retain(|uid, _| !uids.contains(uid));
+        }
+        Ok(Expiry { uids, by_save_date })
     }
 
     async fn expunge_through(

@@ -1,4 +1,5 @@
-import { act, fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { expect } from "vitest";
 
 /*
  * Answering Rave's own confirm dialog (components/shared/ConfirmDialog) in a
@@ -27,5 +28,8 @@ export async function answerConfirm(button: string | RegExp): Promise<string> {
   await act(async () => {
     fireEvent.click(within(dialog).getByRole("button", { name: button }));
   });
+  // Answered once it has gone (the page behind is in view again) or shows the
+  // next question.
+  await waitFor(() => expect(!dialog.isConnected || confirmText(dialog) !== text).toBe(true));
   return text;
 }

@@ -1,8 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, useMemo } from "react";
-import { createPortal } from "react-dom";
-import { AnimatePresence } from "framer-motion";
+import { useState, useRef, useEffect } from "react";
 import {
   ShieldCheck,
   ShieldOff,
@@ -12,7 +10,6 @@ import {
   Fingerprint,
   Plus,
   Trash2,
-  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
@@ -33,9 +30,7 @@ import { SessionsSettings } from "./SessionsSettings";
 import { AppTokensSettings } from "./AppTokensSettings";
 import { SettingsLoading, SettingsPage, SettingsSection, StatusBadge } from "./SettingsUi";
 import { Button } from "@/components/ui/button";
-import { AnimatedDiv } from "@/lib/motion/AnimatedDiv";
-import { createFadeSlideVariants, createScaleFadeVariants } from "@/lib/motion/variants";
-import { useUiStore } from "@/stores/useUiStore";
+import { AlertDialog } from "@/components/ui/AlertDialog";
 import type {
   TotpSetupResponse,
   PasskeyRegisterBeginResponse,
@@ -58,15 +53,6 @@ export function SecuritySettings() {
   const t = useTranslations("settings.security");
   const tc = useTranslations("common");
   const queryClient = useQueryClient();
-  const effectiveAnimationMode = useUiStore((s) => s.effectiveAnimationMode);
-  const overlayMotionProps = useMemo(
-    () => createFadeSlideVariants(effectiveAnimationMode, "y"),
-    [effectiveAnimationMode],
-  );
-  const contentMotionProps = useMemo(
-    () => createScaleFadeVariants(effectiveAnimationMode),
-    [effectiveAnimationMode],
-  );
 
   const { data: status, isLoading } = useMfaStatus();
   const canChangePassword = useServerCapability("password_change");
@@ -118,16 +104,6 @@ export function SecuritySettings() {
       codeInputRef.current.focus();
     }
   }, [step]);
-
-  // Close remove dialog on Escape
-  useEffect(() => {
-    if (!showRemoveDialog) return;
-    function handleKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setShowRemoveDialog(false);
-    }
-    document.addEventListener("keydown", handleKey);
-    return () => document.removeEventListener("keydown", handleKey);
-  }, [showRemoveDialog]);
 
   async function handleStartSetup() {
     try {
@@ -569,70 +545,16 @@ export function SecuritySettings() {
 
       <SecurityReauthDialog />
 
-      {/* TOTP removal dialog */}
-      {typeof document !== "undefined" &&
-        createPortal(
-          <AnimatePresence>
-            {showRemoveDialog && (
-              <div className="fixed inset-0 z-50 flex items-center justify-center">
-                <AnimatedDiv
-                  variants={overlayMotionProps}
-                  initial={overlayMotionProps.initial}
-                  animate={overlayMotionProps.animate}
-                  exit={overlayMotionProps.exit}
-                  className="absolute inset-0 bg-black/50"
-                  onClick={() => setShowRemoveDialog(false)}
-                />
-                <AnimatedDiv
-                  variants={contentMotionProps}
-                  initial={contentMotionProps.initial}
-                  animate={contentMotionProps.animate}
-                  exit={contentMotionProps.exit}
-                  className="relative z-10 w-full max-w-sm rounded-lg border border-border bg-background p-6 shadow-xl"
-                >
-                  <div className="flex items-center justify-between mb-4">
-                    <h2 className="text-base font-semibold">{t("disableTotpTitle")}</h2>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      onClick={() => setShowRemoveDialog(false)}
-                      className="text-muted-foreground"
-                      aria-label={tc("close")}
-                    >
-                      <X className="size-4" />
-                    </Button>
-                  </div>
-
-                  <p className="text-sm text-muted-foreground mb-4">
-                    {t("disableTotpDescription")}
-                  </p>
-
-                  <div className="space-y-4">
-                    <div className="flex gap-2">
-                      <Button
-                        variant="destructive"
-                        className="flex-1"
-                        onClick={handleRemove}
-                        disabled={remove.isPending}
-                      >
-                        {remove.isPending && <Loader2 className="size-4 animate-spin" />}
-                        {t("disable")}
-                      </Button>
-                      <Button
-                        variant="outline"
-                        onClick={() => setShowRemoveDialog(false)}
-                        disabled={remove.isPending}
-                      >
-                        {tc("cancel")}
-                      </Button>
-                    </div>
-                  </div>
-                </AnimatedDiv>
-              </div>
-            )}
-          </AnimatePresence>,
-          document.body,
-        )}
+      <AlertDialog
+        open={showRemoveDialog}
+        onCancel={() => setShowRemoveDialog(false)}
+        title={t("disableTotpTitle")}
+        description={t("disableTotpDescription")}
+        destructive
+        confirmLabel={t("disable")}
+        onConfirm={() => void handleRemove()}
+        pending={remove.isPending}
+      />
     </SettingsPage>
   );
 }

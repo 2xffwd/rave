@@ -158,6 +158,25 @@ More in [attachment search](attachment-search.md).
   when the server's full-text search added hits of its own to the results, *Select all N
   matching* is not offered. A job takes up to 100,000 messages; one job runs at a time (tag jobs
   included). Not in the demo.
+- *Empty Trash and Junk automatically* (Settings → Accounts, the mailbox card): a period for each
+  folder, Off (the default), 7, 14, 30, 60 or 90 days. Once a day, messages that have been in the
+  folder longer than that are deleted for good, on any IMAP server. The age counts from when the
+  message was put in the folder where the server records that (Dovecot's save date, `SAVEDATE`),
+  else from its received date: there an old message moved to the Trash today can go at the next
+  run, and Settings says so. Only the folder the server marks as Trash or Junk, or the one with a
+  common whole name (*Trash*, *Junk*, *Spam*, ...) when none is marked; with none or more than one
+  that folder is skipped, never another one (never the Inbox). Only the messages found are
+  removed, by UID: other mail marked deleted in the folder stays (a server without UIDPLUS gets the
+  folder skipped while any is). Before a folder is turned on or its period shortened, Settings
+  counts the messages that would go right away, per folder (zero too), and saving asks first when
+  any would; turning it off or lengthening needs no count. Under the setting, the last run's
+  outcome per folder; a folder that failed is tried again within the hour. With no Rave window
+  open it runs as long as Rave keeps your login for work in the background (the same as for push
+  and scheduled mail), otherwise at your next sign-in. For [connected accounts](other-accounts.md),
+  mail expiring from the Trash counts as deleted on purpose, as when you empty the Trash, so
+  cleanup and *Delete at the source too* follow it (with their usual exceptions); mail expiring
+  from Junk does not, so a message wrongly in Junk never takes its original at the source with it.
+  Not in the demo.
 - A long subject in the reading pane is cut at two lines; a click or tap unfolds it.
 - After Delete or Junk the reader opens the next message, or with Settings → Reading → *After
   Delete or Junk* set to *Return to message list*, goes back to the list with nothing open (also
@@ -490,6 +509,19 @@ Your chats next to your mail, in the same app. The full guide: [Chat](chat.md).
   runs the new rule over the mail already there as a job with progress, Stop and Undo for the move
   (forwarding only for new mail). A rule Sieve cannot hold (body, subject-or-body or regex conditions, tags) says
   in the editor that it runs only in Rave, while Rave is connected.
+- *Filter suggestions*: when you keep moving mail from the same sender to the same folder (or
+  giving it the same tag), a note after the move asks "You often move mail from X to Y. Create a
+  filter?" *Create filter* opens the editor with the sender (or its domain) and the move or tag,
+  and *Also apply to existing messages* on offer; *Not for this sender* and *Never ask* turn it
+  down. It takes at least 3 times to the same place within 30 days, and that place at least 80 % of
+  where that sender's mail went (folders and tags are counted apart). A whole domain is suggested
+  when at least 2 of its senders go there, never for webmail domains (gmail.com, outlook.com,
+  hotmail, yahoo, icloud.com, proton.me, gmx, web.de, …). Not when a filter with that sender or
+  domain and that action exists, and at most once a week per sender. Only your own moves into your
+  own folders and the tags you add count: not Archive, Delete, Junk or the Inbox, not filters,
+  *Select all N matching* jobs or AI agents. The counts stay in your own database, per sender, for
+  90 days. Settings → Filters has the *Suggest filters* switch (off forgets the counts) and the
+  senders and domains you turned down, each with Undo.
 - Filters an AI agent made are marked *agent* in the list; agents can make filters that only file
   and tag, and change or delete only those ([MCP](mcp.md#filters)).
 - A vacation reply with a subject, a message, optional dates and how often one sender gets it.

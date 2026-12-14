@@ -1,16 +1,12 @@
 "use client";
 
-import { useState, useRef, useEffect, useCallback, useMemo } from "react";
-import { Dialog } from "radix-ui";
-import { AnimatePresence } from "framer-motion";
+import { useState, useRef, useEffect, useCallback } from "react";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogClose } from "@/components/ui/Dialog";
 import { useCreateFolder } from "@/hooks/useFolders";
 import { cn } from "@/lib/utils";
 import { encodeImapUtf7 } from "@/lib/imapUtf7";
-import { useUiStore } from "@/stores/useUiStore";
-import { createFadeSlideVariants, createScaleFadeVariants } from "@/lib/motion/variants";
-import { AnimatedDiv } from "@/lib/motion/AnimatedDiv";
 import { useTranslations } from "@/lib/i18n";
 
 /** The folder a new subfolder goes in. */
@@ -38,18 +34,12 @@ export function CreateFolderDialog({ open, onClose, parent, onCreated }: CreateF
   const [name, setName] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const createFolder = useCreateFolder();
-  const effectiveAnimationMode = useUiStore((s) => s.effectiveAnimationMode);
-  const overlayMotionProps = useMemo(() => createFadeSlideVariants(effectiveAnimationMode, "y"), [effectiveAnimationMode]);
-  const contentMotionProps = useMemo(() => createScaleFadeVariants(effectiveAnimationMode), [effectiveAnimationMode]);
 
-  // Reset state and focus input when dialog opens.
+  // Reset state when the dialog opens (initialFocus puts focus in the field).
   useEffect(() => {
     if (open) {
       setName(""); // eslint-disable-line react-hooks/set-state-in-effect -- intentional reset on dialog open
       createFolder.reset();
-      // Small delay to ensure the DOM has rendered
-      const timer = setTimeout(() => inputRef.current?.focus(), 50);
-      return () => clearTimeout(timer);
     }
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -80,93 +70,58 @@ export function CreateFolderDialog({ open, onClose, parent, onCreated }: CreateF
   );
 
   return (
-    <Dialog.Root open={open} onOpenChange={(o) => !o && onClose()}>
-      <Dialog.Portal forceMount>
-        <AnimatePresence>
-          {open ? (
-            <Dialog.Overlay asChild forceMount>
-              <AnimatedDiv
-                key="create-folder-overlay"
-                data-testid="create-folder-overlay-transition"
-                variants={overlayMotionProps}
-                initial="initial"
-                animate="animate"
-                exit="exit"
-                className="fixed inset-0 z-50 bg-black/50"
-              />
-            </Dialog.Overlay>
-          ) : null}
-          {open ? (
-            <Dialog.Content asChild forceMount>
-              <AnimatedDiv
-                key="create-folder-content"
-                data-testid="create-folder-content-transition"
-                variants={contentMotionProps}
-                initial="initial"
-                animate="animate"
-                exit="exit"
-                className="fixed left-1/2 top-1/2 z-50 w-full max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-popover p-6 shadow-lg"
-              >
-                <Dialog.Title className="mb-4 text-base font-semibold text-foreground">
-                  {parent ? t("createInTitle", { folder: parent.label }) : t("createTitle")}
-                </Dialog.Title>
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={parent ? t("createInTitle", { folder: parent.label }) : t("createTitle")}
+      size="sm"
+      dismissable={!createFolder.isPending}
+      initialFocus={inputRef}
+      testId="create-folder-content-transition"
+      footer={
+        <>
+          <DialogClose asChild>
+            <Button type="button" variant="outline" size="sm" disabled={createFolder.isPending}>
+              {tc("cancel")}
+            </Button>
+          </DialogClose>
+          <Button
+            type="submit"
+            form="create-folder-form"
+            size="sm"
+            disabled={!name.trim() || hasDelimiter || createFolder.isPending}
+          >
+            {createFolder.isPending && <Loader2 className="size-3.5 animate-spin" />}
+            {tc("create")}
+          </Button>
+        </>
+      }
+    >
+      <form id="create-folder-form" onSubmit={handleSubmit}>
+        <input
+          ref={inputRef}
+          type="text"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder={t("folderName")}
+          aria-label={t("folderName")}
+          className={cn(
+            "w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground",
+            "placeholder:text-muted-foreground",
+            "outline-none focus:border-ring focus:ring-2 focus:ring-ring/50",
+          )}
+          disabled={createFolder.isPending}
+          autoComplete="off"
+        />
 
-                <form onSubmit={handleSubmit}>
-                  <input
-                    ref={inputRef}
-                    type="text"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder={t("folderName")}
-                    className={cn(
-                      "w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground",
-                      "placeholder:text-muted-foreground",
-                      "outline-none focus:border-ring focus:ring-2 focus:ring-ring/50",
-                    )}
-                    disabled={createFolder.isPending}
-                    autoComplete="off"
-                  />
+        {hasDelimiter && parent && (
+          <p className="mt-2 text-sm text-destructive">{t("nameHasDelimiter", { delimiter: parent.delimiter })}</p>
+        )}
 
-                  {hasDelimiter && parent && (
-                    <p className="mt-2 text-sm text-destructive">
-                      {t("nameHasDelimiter", { delimiter: parent.delimiter })}
-                    </p>
-                  )}
-
-                  {createFolder.isError && (
-                    <p className="mt-2 text-sm text-destructive">
-                      {createFolder.error?.message ?? t("createFailed")}
-                    </p>
-                  )}
-
-                  <div className="mt-4 flex justify-end gap-2">
-                    <Dialog.Close asChild>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={createFolder.isPending}
-                      >
-                        {tc("cancel")}
-                      </Button>
-                    </Dialog.Close>
-                    <Button
-                      type="submit"
-                      size="sm"
-                      disabled={!name.trim() || hasDelimiter || createFolder.isPending}
-                    >
-                      {createFolder.isPending && (
-                        <Loader2 className="size-3.5 animate-spin" />
-                      )}
-                      {tc("create")}
-                    </Button>
-                  </div>
-                </form>
-              </AnimatedDiv>
-            </Dialog.Content>
-          ) : null}
-        </AnimatePresence>
-      </Dialog.Portal>
-    </Dialog.Root>
+        {createFolder.isError && (
+          <p className="mt-2 text-sm text-destructive">{createFolder.error?.message ?? t("createFailed")}</p>
+        )}
+      </form>
+    </Dialog>
   );
 }

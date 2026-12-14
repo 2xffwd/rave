@@ -5,6 +5,7 @@ import { ChatPanel } from "../ChatPanel";
 import { useChatNewStore } from "@/stores/useChatNewStore";
 import { useUiStore } from "@/stores/useUiStore";
 import { CHAT_ON, callsTo, json, stubChatServer } from "@/test/chatServer";
+import { closesOnEscape, expectFocusTrapped, expectModalDialog, expectNoAxeViolations } from "@/test/dialog";
 
 vi.mock("@/hooks/useIsMobile", () => ({ useIsMobile: () => true }));
 const toast = vi.hoisted(() => Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }));
@@ -57,6 +58,24 @@ describe("Chat ☰: new chat and join by address", () => {
     fireEvent.click(within(screen.getByRole("dialog", { name: "Chat" })).getByRole("button", { name: "Join by address" }));
     expect(await screen.findByTestId("chat-join-dialog")).toBeTruthy();
     expect(useChatNewStore.getState().dialog).toBe("join");
+  });
+
+  it("both are modal dialogs: named, focus on the field and trapped, Escape closes", async () => {
+    renderPanel({});
+    for (const [kind, name] of [
+      ["join", "Join by address"],
+      ["new", "New chat"],
+    ] as const) {
+      useChatNewStore.setState({ dialog: kind });
+      const dialog = await screen.findByRole("dialog", { name });
+      await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+      expect(document.activeElement?.tagName).toBe("INPUT");
+      expectModalDialog(dialog, { name });
+      expectFocusTrapped(dialog);
+      await expectNoAxeViolations(dialog);
+      await closesOnEscape(dialog);
+      expect(useChatNewStore.getState().dialog).toBeNull();
+    }
   });
 });
 

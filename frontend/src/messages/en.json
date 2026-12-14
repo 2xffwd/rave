@@ -999,6 +999,25 @@
         "anyoneAt": "Anyone at {domain}",
         "notUsed": "Not used in the filter (filters have no folder, date, read state, tag or attachment name conditions):",
         "bodyHint": "Words from the search become “Subject or body (preview) contains”: the filter looks for them in the subject and the start of the message text."
+      },
+      "suggest": {
+        "title": "Filter suggestions",
+        "description": "When you keep moving or tagging mail from the same sender the same way, Rave offers to make it a filter.",
+        "toggle": "Suggest filters",
+        "toggleHint": "Counts, per sender, your own moves to your folders and the tags you add, for 90 days. Turning it off forgets them.",
+        "dismissedTitle": "Not suggested for",
+        "dismissedHint": "Senders and domains you chose “Not for this sender” for.",
+        "dismissedEmpty": "None.",
+        "undoFor": "Suggest filters for {key} again",
+        "toastFolder": "You often move mail from {from} to {folder}. Create a filter?",
+        "toastTag": "You often tag mail from {from} as {tag}. Create a filter?",
+        "anyoneAt": "anyone at {domain}",
+        "create": "Create filter",
+        "notForSender": "Not for this sender",
+        "notForDomain": "Not for this domain",
+        "neverAsk": "Never ask",
+        "dismissedToast": "No more filter suggestions for {key}.",
+        "offToast": "Filter suggestions are off. Turn them on again in Settings → Filters."
       }
     },
     "groups": {
@@ -1379,6 +1398,11 @@
         "description": "The mailbox you sign in with",
         "keywords": "account, mailbox, login, own address"
       },
+      "autoEmpty": {
+        "label": "Empty Trash and Junk automatically",
+        "description": "Delete old messages in Trash and Junk for good after a number of days",
+        "keywords": "trash, junk, spam, empty, delete, auto delete, retention, cleanup, purge, days"
+      },
       "replyTo": {
         "label": "Reply-To",
         "description": "Where replies to an address go",
@@ -1533,6 +1557,11 @@
         "label": "Webhooks",
         "description": "Tell another service about new mail and chat messages",
         "keywords": "webhook, automation, home assistant, n8n, zapier, integration, callback, notify"
+      },
+      "filterSuggestions": {
+        "label": "Suggest filters",
+        "description": "Offer a filter when mail from a sender keeps going to the same place",
+        "keywords": "suggestions, learn, sender, dismissed, automatic"
       }
     },
     "mailbox": {
@@ -1547,6 +1576,28 @@
       "noAddresses": "No addresses yet.",
       "exportNotice": "Your mailbox was exported by an administrator on {date}.",
       "exportNoticeDismiss": "Dismiss"
+    },
+    "autoEmpty": {
+      "title": "Empty Trash and Junk automatically",
+      "description": "Messages that have been in the folder longer than the time chosen are deleted for good, once a day. Their age counts from when they were put there, where the mail server records that, otherwise from their received date.",
+      "trash": "Trash",
+      "junk": "Junk",
+      "counting": "Counting the messages that would be deleted now…",
+      "previewCount": "{folder}: {count, plural, =0 {no messages are old enough to be deleted now} one {# message would be deleted for good now} other {# messages would be deleted for good now}}",
+      "previewMissing": "{kind}: no such folder was found, so it is skipped (never another folder)",
+      "previewAmbiguous": "{kind}: more than one folder could be it, so it is skipped",
+      "previewFailed": "{kind}: could not count the messages ({error})",
+      "previewError": "Could not count the messages: {error}",
+      "byDate": "{folder}: this mail server does not record when a message was put there, so its received date counts: an old message moved there today can be deleted at the next run.",
+      "confirmTitle": "Delete old messages for good?",
+      "confirmMessage": "Saving deletes these messages for good right away. They cannot be restored.",
+      "confirmButton": "Save and delete",
+      "lastRun": "Last run {ago}: {summary}",
+      "runRemoved": "{folder}: {count, plural, =0 {nothing to delete} other {# deleted}}",
+      "runMissing": "{kind}: no folder found",
+      "runAmbiguous": "{kind}: more than one folder could be it",
+      "runUnsafe": "{kind}: skipped, the server could not delete only these messages while others are marked deleted",
+      "runFailed": "{kind}: failed, tried again within the hour"
     },
     "accounts": {
       "title": "Accounts",
@@ -4837,7 +4888,6 @@
     "copySource": "Copy",
     "sourceCopied": "Source copied",
     "sourceFailed": "Couldn't load the source",
-    "closeSource": "Close",
     "notifyAll": "All messages",
     "notifyMentions": "Mentions and replies only",
     "notifyOff": "Off",

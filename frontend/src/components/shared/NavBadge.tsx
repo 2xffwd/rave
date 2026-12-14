@@ -1,18 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { AlertDialog } from "radix-ui";
-import { AnimatePresence } from "framer-motion";
-import { Loader2 } from "lucide-react";
 import { badgeText } from "@/lib/unreadBadge";
 import { cn } from "@/lib/utils";
 import { useLongPress } from "@/hooks/useLongPress";
 import { useMenuKeyboard } from "@/hooks/useMenuKeyboard";
-import { useUiStore } from "@/stores/useUiStore";
 import { useTranslations } from "@/lib/i18n";
-import { AnimatedDiv } from "@/lib/motion/AnimatedDiv";
-import { createFadeSlideVariants, createScaleFadeVariants } from "@/lib/motion/variants";
+import { AlertDialog } from "@/components/ui/AlertDialog";
 
 /**
  * The unread count on a navigation icon (the rail's, the phone's bottom bar's):
@@ -192,63 +187,17 @@ interface ConfirmReadDialogProps {
  * stays open, its buttons off, until the server is done.
  */
 export function ConfirmReadDialog({ open, onOpenChange, title, description, confirmLabel, pendingLabel, pending, onConfirm }: ConfirmReadDialogProps) {
-  const tc = useTranslations("common");
-  const effectiveAnimationMode = useUiStore((s) => s.effectiveAnimationMode);
-  const overlayMotionProps = useMemo(() => createFadeSlideVariants(effectiveAnimationMode, "y"), [effectiveAnimationMode]);
-  const contentMotionProps = useMemo(() => createScaleFadeVariants(effectiveAnimationMode), [effectiveAnimationMode]);
-
   return (
-    <AlertDialog.Root open={open} onOpenChange={(next) => !pending && onOpenChange(next)}>
-      <AlertDialog.Portal>
-        <AnimatePresence>
-          {open ? (
-            <>
-              <AlertDialog.Overlay asChild>
-                <AnimatedDiv
-                  variants={overlayMotionProps}
-                  initial="initial"
-                  animate="animate"
-                  exit="exit"
-                  className="fixed inset-0 z-50 bg-black/40"
-                />
-              </AlertDialog.Overlay>
-              <AlertDialog.Content asChild>
-                <AnimatedDiv
-                  variants={contentMotionProps}
-                  initial="initial"
-                  animate="animate"
-                  exit="exit"
-                  className="fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-background p-6 shadow-2xl"
-                >
-                  <AlertDialog.Title className="text-base font-semibold">{title}</AlertDialog.Title>
-                  <AlertDialog.Description className="mt-2 text-sm text-muted-foreground">{description}</AlertDialog.Description>
-                  <div className="mt-6 flex justify-end gap-3">
-                    <AlertDialog.Cancel asChild>
-                      <button
-                        disabled={pending}
-                        className="rounded-lg px-4 py-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50"
-                      >
-                        {tc("cancel")}
-                      </button>
-                    </AlertDialog.Cancel>
-                    {/* Not an AlertDialog.Action: that would close the dialog at once. */}
-                    <button
-                      type="button"
-                      onClick={() => !pending && onConfirm()}
-                      disabled={pending}
-                      aria-busy={pending}
-                      className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-70"
-                    >
-                      {pending && <Loader2 className="size-4 animate-spin" aria-hidden />}
-                      {pending ? pendingLabel : confirmLabel}
-                    </button>
-                  </div>
-                </AnimatedDiv>
-              </AlertDialog.Content>
-            </>
-          ) : null}
-        </AnimatePresence>
-      </AlertDialog.Portal>
-    </AlertDialog.Root>
+    <AlertDialog
+      open={open}
+      onCancel={() => onOpenChange(false)}
+      title={title}
+      description={description}
+      confirmLabel={confirmLabel}
+      pendingLabel={pendingLabel}
+      pending={pending}
+      initialFocus="cancel"
+      onConfirm={() => !pending && onConfirm()}
+    />
   );
 }

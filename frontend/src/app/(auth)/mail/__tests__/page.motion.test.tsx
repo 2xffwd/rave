@@ -19,6 +19,7 @@ vi.mock("@/stores/useUiStore", () => ({
 }));
 
 vi.mock("@/components/mail/BulkJobProgress", () => ({ BulkJobProgress: () => null }));
+vi.mock("@/components/mail/FilterSuggestionPrompt", () => ({ FilterSuggestionPrompt: () => null }));
 vi.mock("@/hooks/useKeyboardShortcuts", () => ({
   useKeyboardShortcuts: vi.fn(),
 }));

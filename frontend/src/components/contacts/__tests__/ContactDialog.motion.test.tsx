@@ -41,7 +41,7 @@ describe("ContactDialog motion transitions", () => {
       />,
     );
 
-    expect(screen.getByTestId("contact-dialog-overlay-transition")).toBeTruthy();
+    expect(screen.getByTestId("dialog-overlay-transition")).toBeTruthy();
     expect(screen.getByTestId("contact-dialog-content-transition")).toBeTruthy();
   });
 
@@ -56,7 +56,7 @@ describe("ContactDialog motion transitions", () => {
       />,
     );
 
-    expect(screen.queryByTestId("contact-dialog-overlay-transition")).toBeNull();
+    expect(screen.queryByTestId("dialog-overlay-transition")).toBeNull();
     expect(screen.queryByTestId("contact-dialog-content-transition")).toBeNull();
     expect(screen.getByText("New contact")).toBeTruthy();
   });

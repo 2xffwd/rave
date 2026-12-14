@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { choose, confirmDialog, useConfirm } from "@/components/shared/ConfirmDialog";
 import { answerConfirm, confirmText, findConfirm } from "@/test/confirm";
 import { useUiStore } from "@/stores/useUiStore";
+import { expectFocusTrapped, expectModalDialog, expectNoAxeViolations } from "@/test/dialog";
 
 /** Asks once the host is rendered (render() mounts it, as the app's root does). */
 function ask<T>(question: () => Promise<T>): Promise<T> {
@@ -41,7 +42,7 @@ describe("ConfirmDialog", () => {
     const answer = ask(() => confirmDialog({ message: "Sure?" }));
     await findConfirm();
     await act(async () => {
-      fireEvent.click(screen.getByTestId("confirm-dialog-overlay-transition"));
+      fireEvent.click(screen.getByTestId("alert-dialog-overlay-transition"));
     });
     await expect(answer).resolves.toBe(false);
   });
@@ -105,8 +106,28 @@ describe("ConfirmDialog", () => {
     expect(await answerConfirm("OK")).toBe("First?");
     await expect(first).resolves.toBe(true);
     await waitFor(() => expect(screen.getAllByRole("alertdialog").map(confirmText)).toEqual(["Second?"]));
+    // The next question starts where a new one would.
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "OK" })));
     expect(await answerConfirm("Cancel")).toBe("Second?");
     await expect(second).resolves.toBe(false);
+  });
+
+  it("is the shared AlertDialog: modal, focus kept in it and given back, axe-clean; multi-choice starts on the main one", async () => {
+    render(<button type="button">Asker</button>);
+    const asker = screen.getByRole("button", { name: "Asker" });
+    act(() => asker.focus());
+    let pick!: Promise<string | null>;
+    act(() => {
+      pick = choose({ title: "Apply to", message: "Which events?", choices: [{ value: "one", label: "This one" }, { value: "all", label: "All" }] });
+    });
+    const dialog = await findConfirm();
+    expectModalDialog(dialog, { name: "Apply to", role: "alertdialog" });
+    await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "All" })));
+    expectFocusTrapped(dialog);
+    await expectNoAxeViolations(dialog);
+    await answerConfirm("This one");
+    await expect(pick).resolves.toBe("one");
+    await waitFor(() => expect(document.activeElement).toBe(asker));
   });
 
   it("useConfirm gives the same function on every render", () => {
@@ -117,7 +138,7 @@ describe("ConfirmDialog", () => {
     act(() => useUiStore.setState({ effectiveAnimationMode: "medium" }));
     const answer = ask(() => confirmDialog({ message: "Sure?" }));
     await findConfirm();
-    for (const id of ["confirm-dialog-overlay-transition", "confirm-dialog-content-transition"]) {
+    for (const id of ["alert-dialog-overlay-transition", "confirm-dialog-content-transition"]) {
       expect(screen.getByTestId(id).getAttribute("data-motion-props")).toBeTruthy();
     }
     await answerConfirm("Cancel");

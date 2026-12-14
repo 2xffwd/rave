@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { expectFocusTrapped, expectModalDialog, expectNoAxeViolations } from "@/test/dialog";
 
 const { mockUiState } = vi.hoisted(() => ({
   mockUiState: {
@@ -29,6 +30,16 @@ describe("KeyboardShortcuts dialog", () => {
     mockUiState.shortcutPreset = "gmail";
     mockUiState.viewMode = "mail";
     mockUiState.setShortcutsOpen.mockClear();
+  });
+
+  it("is a modal dialog: named, focus trapped, Escape asks to close", async () => {
+    render(<KeyboardShortcuts />);
+    const dialog = await screen.findByRole("dialog", { name: "Keyboard Shortcuts" });
+    expectModalDialog(dialog, { name: "Keyboard Shortcuts" });
+    expectFocusTrapped(dialog);
+    await expectNoAxeViolations(dialog);
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    expect(mockUiState.setShortcutsOpen).toHaveBeenCalledWith(false);
   });
 
   it("shows the Gmail set's keys, grouped", () => {

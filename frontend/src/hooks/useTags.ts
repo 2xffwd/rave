@@ -10,6 +10,7 @@ import { noteOwnFlagChange } from "@/lib/ownFlagChanges";
 import { refreshSearchResults } from "@/lib/searchCache";
 import type { Tag, MessageTag } from "@/types/tag";
 import type { TagMessagesResult } from "@/types/generated/TagMessagesResult";
+import { offerFilterSuggestion } from "@/stores/useFilterSuggestionStore";
 import type { MessageDetail, MessageHeader } from "@/types/message";
 import { patchMessageLists } from "@/lib/messageLists";
 
@@ -229,6 +230,7 @@ export function useAddTagToMessage() {
     onMutate: ({ tagId, messageUid, messageFolder }) =>
       patchTagged(queryClient, tagId, [{ uid: messageUid, folder: messageFolder }], true),
     onSuccess: (result, { tagId }) => {
+      offerFilterSuggestion(result.filter_suggestion);
       noteLocalOnly(result);
       refreshTagViews(queryClient, tagId);
     },
@@ -278,6 +280,7 @@ export function useBulkAddTag() {
       }),
     onMutate: ({ tagId, messages }) => patchTagged(queryClient, tagId, messages, true),
     onSuccess: (result, { tagId }) => {
+      offerFilterSuggestion(result.filter_suggestion);
       noteLocalOnly(result);
       refreshTagViews(queryClient, tagId);
       refreshSearchResults(queryClient);

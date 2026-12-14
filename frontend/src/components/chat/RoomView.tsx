@@ -14,7 +14,7 @@ import { TypingLine } from "@/components/chat/TypingIndicator";
 import { Composer, type ComposerHandle, type ComposerSend } from "./Composer";
 import { ChatProfilePanel, SenderContext, copyMatrixId, type ProfileTarget, type SenderActions } from "./ChatProfilePanel";
 import { toast } from "sonner";
-import { AlertDialog } from "radix-ui";
+import { AlertDialog, alertButtonClass } from "@/components/ui/AlertDialog";
 import { Button } from "@/components/ui/button";
 import {
   TIMELINE_PAGE,
@@ -718,7 +718,6 @@ function RoomNotifyButton({ room }: { room: ChatRoom }) {
  */
 function useMentionOpener(room: string) {
   const t = useTranslations("chat");
-  const tc = useTranslations("common");
   const { mutate, isPending } = useOpenDirectChat();
   const [ask, setAsk] = useState<{ userId: string; label: string } | null>(null);
   const open = useCallback(
@@ -748,29 +747,27 @@ function useMentionOpener(room: string) {
     [isPending, open],
   );
   const dialog = ask && (
-    <AlertDialog.Root open onOpenChange={(o) => !o && setAsk(null)}>
-      <AlertDialog.Portal>
-        <AlertDialog.Overlay className="fixed inset-0 z-50 bg-black/40" />
-        <AlertDialog.Content
-          data-testid="chat-direct-confirm"
-          className="fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-background p-5 shadow-2xl"
+    <AlertDialog
+      title={t("directConfirmTitle", { name: ask.label.replace(/^@/, "") })}
+      description={t("directConfirmDescription")}
+      onCancel={() => setAsk(null)}
+      testId="chat-direct-confirm"
+      actions={
+        <button
+          type="button"
+          data-testid="chat-direct-start"
+          className={alertButtonClass("primary")}
+          onClick={() => {
+            setAsk(null);
+            open(ask.userId, ask.label, true);
+          }}
         >
-          <AlertDialog.Title className="text-base font-semibold">{t("directConfirmTitle", { name: ask.label.replace(/^@/, "") })}</AlertDialog.Title>
-          <AlertDialog.Description className="mt-2 text-sm text-muted-foreground">{t("directConfirmDescription")}</AlertDialog.Description>
-          <p className="mt-3 break-all rounded-md bg-muted/40 px-2 py-1 font-mono text-xs">{ask.userId}</p>
-          <div className="mt-4 flex justify-end gap-2">
-            <AlertDialog.Cancel asChild>
-              <Button variant="outline">{tc("cancel")}</Button>
-            </AlertDialog.Cancel>
-            <AlertDialog.Action asChild>
-              <Button data-testid="chat-direct-start" onClick={() => open(ask.userId, ask.label, true)}>
-                {t("directConfirmStart")}
-              </Button>
-            </AlertDialog.Action>
-          </div>
-        </AlertDialog.Content>
-      </AlertDialog.Portal>
-    </AlertDialog.Root>
+          {t("directConfirmStart")}
+        </button>
+      }
+    >
+      <p className="break-all rounded-md bg-muted/40 px-2 py-1 font-mono text-xs">{ask.userId}</p>
+    </AlertDialog>
   );
   return { onMention, dialog };
 }

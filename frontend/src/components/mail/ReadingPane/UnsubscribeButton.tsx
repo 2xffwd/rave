@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { AlertDialog } from "radix-ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { Loader2, MailX } from "lucide-react";
 import { toast } from "sonner";
@@ -9,6 +8,7 @@ import { apiPost } from "@/lib/api";
 import { resolveFolderId } from "@/lib/folders";
 import { cn } from "@/lib/utils";
 import { useTranslations } from "@/lib/i18n";
+import { AlertDialog } from "@/components/ui/AlertDialog";
 import type { MessageDetail } from "@/types/message";
 
 type UnsubscribeMethod = "one_click" | "mailto" | "link";
@@ -54,7 +54,6 @@ export function UnsubscribeButton({ message, className }: { message: MessageDeta
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<string | null>(null);
   const t = useTranslations("reader.unsubscribe");
-  const tc = useTranslations("common");
   const method = unsubscribeMethod(message);
   if (!method) return null;
 
@@ -95,46 +94,30 @@ export function UnsubscribeButton({ message, className }: { message: MessageDeta
   };
 
   return (
-    <AlertDialog.Root open={open} onOpenChange={setOpen}>
-      <AlertDialog.Trigger asChild>
-        <button
-          type="button"
-          disabled={busy || isDone}
-          aria-label={isDone ? t("unsubscribed") : t("unsubscribe")}
-          title={isDone ? t("unsubscribed") : t("tooltip")}
-          className={cn(
-            "inline-flex shrink-0 items-center justify-center gap-1 rounded-md px-2 py-0.5 max-md:size-7 max-md:px-0 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground active:bg-accent/70 disabled:opacity-60 disabled:hover:bg-transparent",
-            className,
-          )}
-        >
-          {busy ? <Loader2 className="size-3.5 animate-spin" /> : <MailX className="size-3.5" />}
-          <span className="hidden md:inline">{isDone ? t("unsubscribed") : t("unsubscribe")}</span>
-        </button>
-      </AlertDialog.Trigger>
-      <AlertDialog.Portal>
-        <AlertDialog.Overlay className="fixed inset-0 z-50 bg-black/40" />
-        <AlertDialog.Content className="fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-background p-6 shadow-2xl">
-          <AlertDialog.Title className="text-base font-semibold break-words">{t("confirmTitle", { sender })}</AlertDialog.Title>
-          <AlertDialog.Description className="mt-2 text-sm text-muted-foreground break-words">
-            {description}
-          </AlertDialog.Description>
-          <div className="mt-6 flex justify-end gap-3">
-            <AlertDialog.Cancel asChild>
-              <button className="rounded-lg px-4 py-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground">
-                {tc("cancel")}
-              </button>
-            </AlertDialog.Cancel>
-            <AlertDialog.Action asChild>
-              <button
-                onClick={() => void confirm()}
-                className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-              >
-                {t("unsubscribe")}
-              </button>
-            </AlertDialog.Action>
-          </div>
-        </AlertDialog.Content>
-      </AlertDialog.Portal>
-    </AlertDialog.Root>
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        disabled={busy || isDone}
+        aria-label={isDone ? t("unsubscribed") : t("unsubscribe")}
+        title={isDone ? t("unsubscribed") : t("tooltip")}
+        className={cn(
+          "inline-flex shrink-0 items-center justify-center gap-1 rounded-md px-2 py-0.5 max-md:size-7 max-md:px-0 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground active:bg-accent/70 disabled:opacity-60 disabled:hover:bg-transparent",
+          className,
+        )}
+      >
+        {busy ? <Loader2 className="size-3.5 animate-spin" /> : <MailX className="size-3.5" />}
+        <span className="hidden md:inline">{isDone ? t("unsubscribed") : t("unsubscribe")}</span>
+      </button>
+      <AlertDialog
+        open={open}
+        onCancel={() => setOpen(false)}
+        title={t("confirmTitle", { sender })}
+        description={description}
+        confirmLabel={t("unsubscribe")}
+        initialFocus="cancel"
+        onConfirm={() => void confirm()}
+      />
+    </>
   );
 }

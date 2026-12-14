@@ -137,7 +137,7 @@ export function AccountsSettings() {
   const target = useSettingsTarget((s) => s.id);
   const targetSeq = useSettingsTarget((s) => s.seq);
   const claims: Record<string, string[]> = {
-    [MAILBOX_KEY]: ["setting-mailbox"],
+    [MAILBOX_KEY]: ["setting-mailbox", "setting-auto-empty"],
     ...Object.fromEntries(accounts.map((a) => [a.key, [`account-card-${a.key}`]])),
     ...Object.fromEntries(servers.map((s) => [s.key, ["setting-outgoing-servers", `account-card-${s.key}`]])),
   };

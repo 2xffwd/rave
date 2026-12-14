@@ -999,6 +999,25 @@
         "anyoneAt": "Iedereen bij {domain}",
         "notUsed": "Niet gebruikt in het filter (filters hebben geen voorwaarden voor map, datum, gelezen-status, label of bijlagenaam):",
         "bodyHint": "Woorden uit de zoekopdracht worden “Onderwerp of inhoud (voorbeeld) bevat”: het filter zoekt ze in het onderwerp en het begin van de berichttekst."
+      },
+      "suggest": {
+        "title": "Filtersuggesties",
+        "description": "Als je mail van dezelfde afzender steeds op dezelfde manier verplaatst of labelt, biedt Rave aan er een filter van te maken.",
+        "toggle": "Filters voorstellen",
+        "toggleHint": "Telt per afzender je eigen verplaatsingen naar je mappen en de labels die je toevoegt, 90 dagen lang. Uitzetten vergeet ze.",
+        "dismissedTitle": "Niet voorgesteld voor",
+        "dismissedHint": "Afzenders en domeinen waarvoor je „Niet voor deze afzender” koos.",
+        "dismissedEmpty": "Geen.",
+        "undoFor": "Weer filters voorstellen voor {key}",
+        "toastFolder": "Je verplaatst mail van {from} vaak naar {folder}. Een filter maken?",
+        "toastTag": "Je labelt mail van {from} vaak met {tag}. Een filter maken?",
+        "anyoneAt": "iedereen bij {domain}",
+        "create": "Filter maken",
+        "notForSender": "Niet voor deze afzender",
+        "notForDomain": "Niet voor dit domein",
+        "neverAsk": "Nooit vragen",
+        "dismissedToast": "Geen filtersuggesties meer voor {key}.",
+        "offToast": "Filtersuggesties staan uit. Zet ze weer aan via Instellingen → Filters."
       }
     },
     "groups": {
@@ -1379,6 +1398,11 @@
         "description": "De mailbox waarmee je inlogt",
         "keywords": "account, mailbox, login, eigen adres"
       },
+      "autoEmpty": {
+        "label": "Prullenbak en spam automatisch legen",
+        "description": "Oude berichten in prullenbak en spam na een aantal dagen definitief verwijderen",
+        "keywords": "prullenbak, spam, ongewenst, legen, verwijderen, automatisch, bewaartermijn, opruimen, dagen"
+      },
       "replyTo": {
         "label": "Antwoord aan",
         "description": "Waar antwoorden aan een adres naartoe gaan",
@@ -1533,6 +1557,11 @@
         "label": "Webhooks",
         "description": "Laat een andere dienst weten dat er nieuwe mail en chatberichten zijn",
         "keywords": "webhook, webhooks, automatisering, home assistant, n8n, zapier, integratie, callback, melding, notificatie"
+      },
+      "filterSuggestions": {
+        "label": "Filters voorstellen",
+        "description": "Een filter aanbieden als mail van een afzender steeds op dezelfde plek belandt",
+        "keywords": "suggesties, leren, afzender, afgewezen, automatisch"
       }
     },
     "mailbox": {
@@ -1547,6 +1576,28 @@
       "noAddresses": "Nog geen adressen.",
       "exportNotice": "Je mailbox is op {date} door een beheerder geëxporteerd.",
       "exportNoticeDismiss": "Sluiten"
+    },
+    "autoEmpty": {
+      "title": "Prullenbak en spam automatisch legen",
+      "description": "Berichten die langer dan de gekozen tijd in de map staan, worden eenmaal per dag definitief verwijderd. Hun leeftijd telt vanaf het moment dat ze daar zijn neergezet, als de mailserver dat bijhoudt, anders vanaf hun ontvangstdatum.",
+      "trash": "Prullenbak",
+      "junk": "Spam",
+      "counting": "Berichten tellen die nu verwijderd zouden worden…",
+      "previewCount": "{folder}: {count, plural, =0 {geen berichten zijn oud genoeg om nu verwijderd te worden} one {# bericht zou nu definitief verwijderd worden} other {# berichten zouden nu definitief verwijderd worden}}",
+      "previewMissing": "{kind}: zo’n map is niet gevonden, dus wordt overgeslagen (nooit een andere map)",
+      "previewAmbiguous": "{kind}: meer dan één map kan het zijn, dus wordt overgeslagen",
+      "previewFailed": "{kind}: de berichten konden niet geteld worden ({error})",
+      "previewError": "De berichten konden niet geteld worden: {error}",
+      "byDate": "{folder}: deze mailserver houdt niet bij wanneer een bericht daar is neergezet, dus telt de ontvangstdatum: een oud bericht dat er vandaag heen wordt verplaatst, kan bij de volgende ronde verwijderd worden.",
+      "confirmTitle": "Oude berichten definitief verwijderen?",
+      "confirmMessage": "Bij opslaan worden deze berichten meteen definitief verwijderd. Ze kunnen niet worden hersteld.",
+      "confirmButton": "Opslaan en verwijderen",
+      "lastRun": "Laatst uitgevoerd {ago}: {summary}",
+      "runRemoved": "{folder}: {count, plural, =0 {niets te verwijderen} other {# verwijderd}}",
+      "runMissing": "{kind}: geen map gevonden",
+      "runAmbiguous": "{kind}: meer dan één map kan het zijn",
+      "runUnsafe": "{kind}: overgeslagen, de server kon niet alleen deze berichten verwijderen terwijl andere als verwijderd gemarkeerd zijn",
+      "runFailed": "{kind}: mislukt, binnen een uur opnieuw geprobeerd"
     },
     "accounts": {
       "title": "Accounts",
@@ -4837,7 +4888,6 @@
     "copySource": "Kopiëren",
     "sourceCopied": "Bron gekopieerd",
     "sourceFailed": "Kon de bron niet laden",
-    "closeSource": "Sluiten",
     "notifyAll": "Alle berichten",
     "notifyMentions": "Alleen vermeldingen en antwoorden",
     "notifyOff": "Uit",

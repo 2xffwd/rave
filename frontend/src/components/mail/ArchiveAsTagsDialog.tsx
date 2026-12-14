@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Dialog } from "radix-ui";
 import { AlertTriangle, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/Dialog";
 import { CheckRow, SegmentedControl } from "@/components/settings/SettingsUi";
 import { useTags } from "@/hooks/useTags";
 import { useArchivePreview, useStartArchive, type ArchivePreview } from "@/hooks/useTagJobs";
@@ -31,27 +31,23 @@ export function ArchiveAsTagsDialog() {
   const { data: preview, isLoading, error } = useArchivePreview(folder);
 
   return (
-    <Dialog.Root open={folder !== null} onOpenChange={(o) => !o && close()}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50" />
-        <Dialog.Content
-          aria-describedby={undefined}
-          className="fixed left-1/2 top-1/2 z-50 flex max-h-[90dvh] w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 flex-col rounded-lg border border-border bg-popover shadow-lg"
-        >
-          <Dialog.Title className="border-b border-border px-5 py-4 text-base font-semibold">
-            {t("title", { folder: folder ? decodeImapUtf7(folder) : "" })}
-          </Dialog.Title>
-          {isLoading && (
-            <div className="flex items-center gap-2 p-5 text-sm text-muted-foreground">
-              <Loader2 className="size-4 animate-spin" />
-              {t("loading")}
-            </div>
-          )}
-          {error && <p className="p-5 text-sm text-destructive">{error.message}</p>}
-          {preview && <ArchivePlan key={preview.folder} preview={preview} onDone={close} />}
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    <Dialog
+      open={folder !== null}
+      onClose={close}
+      title={t("title", { folder: folder ? decodeImapUtf7(folder) : "" })}
+      size="lg"
+      // The plan scrolls in itself and keeps its buttons in view.
+      bodyClassName="flex flex-col overflow-hidden p-0"
+    >
+      {isLoading && (
+        <div className="flex items-center gap-2 p-5 text-sm text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" />
+          {t("loading")}
+        </div>
+      )}
+      {error && <p className="p-5 text-sm text-destructive">{error.message}</p>}
+      {preview && <ArchivePlan key={preview.folder} preview={preview} onDone={close} />}
+    </Dialog>
   );
 }
 

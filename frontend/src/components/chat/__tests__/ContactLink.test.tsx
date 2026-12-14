@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+
+import { expectFocusTrapped, expectModalDialog, expectNoAxeViolations } from "@/test/dialog";import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RoomList } from "../RoomList";
@@ -86,6 +87,9 @@ describe("Link to contact", () => {
     const item = await within(menu).findByRole("menuitem", { name: "Link to contact…" });
     fireEvent.click(item);
     const dialog = await screen.findByTestId("chat-link-contact");
+    expectModalDialog(dialog, { name: /^Link .* to a contact$/ });
+    expectFocusTrapped(dialog);
+    await expectNoAxeViolations(dialog);
     // A phone-number name is no search to start with.
     expect((within(dialog).getByTestId("chat-link-search") as HTMLInputElement).value).toBe("");
     fireEvent.click(await within(dialog).findByText("Anna Lind"));

@@ -4,7 +4,8 @@ import { useState, type FormEvent } from "react";
 import { Check, Copy, Loader2 } from "lucide-react";
 import { errorMessage } from "@/lib/apiErrors";
 import { reauthenticate, useReauthStore } from "@/hooks/useAdmin";
-import { Modal, ReauthPrompt } from "@/components/settings/ReauthDialog";
+import { ReauthPrompt } from "@/components/settings/ReauthDialog";
+import { Dialog } from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -59,9 +60,24 @@ export function AddUserDialog({
   }
 
   return (
-    <Modal title={t("addTitle")} onClose={onClose}>
-      <form onSubmit={submit} className="space-y-4">
-        <p className="text-sm text-muted-foreground">{t("addDescription")}</p>
+    <Dialog
+      title={t("addTitle")}
+      description={t("addDescription")}
+      onClose={onClose}
+      size="sm"
+      footer={
+        <>
+          <Button type="button" variant="outline" size="sm" onClick={onClose} disabled={busy}>
+            {tc("cancel")}
+          </Button>
+          <Button type="submit" form="admin-add-form" size="sm" disabled={!login.trim() || busy}>
+            {busy && <Loader2 className="size-3.5 animate-spin" />}
+            {t("addUser")}
+          </Button>
+        </>
+      }
+    >
+      <form id="admin-add-form" onSubmit={submit} className="space-y-4">
         <div className="space-y-1.5">
           <Label htmlFor="admin-add-login">{t("login")}</Label>
           <Input
@@ -80,17 +96,8 @@ export function AddUserDialog({
             {error}
           </p>
         )}
-        <div className="flex justify-end gap-2">
-          <Button type="button" variant="outline" size="sm" onClick={onClose} disabled={busy}>
-            {tc("cancel")}
-          </Button>
-          <Button type="submit" size="sm" disabled={!login.trim() || busy}>
-            {busy && <Loader2 className="size-3.5 animate-spin" />}
-            {t("addUser")}
-          </Button>
-        </div>
       </form>
-    </Modal>
+    </Dialog>
   );
 }
 
@@ -106,9 +113,18 @@ export function OneTimePasswordDialog({ otp, onClose }: { otp: OneTimePassword; 
   }
 
   return (
-    <Modal title={t("oneTimeTitle")} onClose={onClose}>
+    <Dialog
+      title={t("oneTimeTitle")}
+      description={t("oneTimeDescription", { login: otp.login })}
+      onClose={onClose}
+      size="sm"
+      footer={
+        <Button size="sm" onClick={onClose}>
+          {tc("done")}
+        </Button>
+      }
+    >
       <div className="space-y-4">
-        <p className="text-sm text-muted-foreground">{t("oneTimeDescription", { login: otp.login })}</p>
         <div className="flex items-center gap-2">
           <code
             data-testid="one-time-password"
@@ -124,13 +140,8 @@ export function OneTimePasswordDialog({ otp, onClose }: { otp: OneTimePassword; 
         <p role="note" className="rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">
           {t("oneTimeNote")}
         </p>
-        <div className="flex justify-end">
-          <Button size="sm" onClick={onClose}>
-            {tc("done")}
-          </Button>
-        </div>
       </div>
-    </Modal>
+    </Dialog>
   );
 }
 
@@ -172,9 +183,24 @@ export function DeleteUserDialog({
   }
 
   return (
-    <Modal title={title} onClose={onClose}>
-      <form onSubmit={submit} className="space-y-4">
-        <p className="text-sm text-muted-foreground">{description}</p>
+    <Dialog
+      title={title}
+      description={description}
+      onClose={onClose}
+      size="sm"
+      footer={
+        <>
+          <Button type="button" variant="outline" size="sm" onClick={onClose} disabled={busy}>
+            {tc("cancel")}
+          </Button>
+          <Button type="submit" form="admin-delete-form" variant="destructive" size="sm" disabled={!matches || busy}>
+            {busy && <Loader2 className="size-3.5 animate-spin" />}
+            {t("deleteConfirm")}
+          </Button>
+        </>
+      }
+    >
+      <form id="admin-delete-form" onSubmit={submit} className="space-y-4">
         <div className="space-y-1.5">
           <Label htmlFor="admin-delete-confirm">{t("confirmLogin", { login })}</Label>
           <Input
@@ -193,16 +219,7 @@ export function DeleteUserDialog({
             {error}
           </p>
         )}
-        <div className="flex justify-end gap-2">
-          <Button type="button" variant="outline" size="sm" onClick={onClose} disabled={busy}>
-            {tc("cancel")}
-          </Button>
-          <Button type="submit" variant="destructive" size="sm" disabled={!matches || busy}>
-            {busy && <Loader2 className="size-3.5 animate-spin" />}
-            {t("deleteConfirm")}
-          </Button>
-        </div>
       </form>
-    </Modal>
+    </Dialog>
   );
 }

@@ -999,6 +999,25 @@
         "anyoneAt": "Alle hos {domain}",
         "notUsed": "Bruges ikke i filteret (filtre har ingen betingelser for mappe, dato, læst/ulæst, mærke eller vedhæftningens navn):",
         "bodyHint": "Ord fra søgningen bliver til “Emne eller indhold (uddrag) indeholder”: filteret leder efter dem i emnet og i starten af beskedens tekst."
+      },
+      "suggest": {
+        "title": "Filterforslag",
+        "description": "Når du igen og igen flytter eller tagger mail fra samme afsender på samme måde, tilbyder Rave at lave et filter af det.",
+        "toggle": "Foreslå filtre",
+        "toggleHint": "Tæller pr. afsender dine egne flytninger til dine mapper og de tags, du tilføjer, i 90 dage. Slås det fra, glemmes de.",
+        "dismissedTitle": "Foreslås ikke for",
+        "dismissedHint": "Afsendere og domæner, du har valgt “Ikke for denne afsender” for.",
+        "dismissedEmpty": "Ingen.",
+        "undoFor": "Foreslå filtre for {key} igen",
+        "toastFolder": "Du flytter ofte mail fra {from} til {folder}. Vil du oprette et filter?",
+        "toastTag": "Du tagger ofte mail fra {from} med {tag}. Vil du oprette et filter?",
+        "anyoneAt": "alle på {domain}",
+        "create": "Opret filter",
+        "notForSender": "Ikke for denne afsender",
+        "notForDomain": "Ikke for dette domæne",
+        "neverAsk": "Spørg aldrig",
+        "dismissedToast": "Ikke flere filterforslag for {key}.",
+        "offToast": "Filterforslag er slået fra. Slå dem til igen under Indstillinger → Filtre."
       }
     },
     "groups": {
@@ -1379,6 +1398,11 @@
         "description": "Den postkasse, du logger ind med",
         "keywords": "konto, postkasse, login, egen adresse"
       },
+      "autoEmpty": {
+        "label": "Tøm papirkurven og spam automatisk",
+        "description": "Slet gamle beskeder i papirkurven og spam permanent efter et antal dage",
+        "keywords": "papirkurv, spam, junk, tøm, slet, automatisk, opbevaring, oprydning, dage"
+      },
       "replyTo": {
         "label": "Svar til",
         "description": "Hvor svar til en adresse sendes hen",
@@ -1533,6 +1557,11 @@
         "label": "Webhooks",
         "description": "Fortæl en anden tjeneste om ny post og nye chatbeskeder",
         "keywords": "webhook, webhooks, automatisering, home assistant, n8n, zapier, integration, callback, underret, notifikation"
+      },
+      "filterSuggestions": {
+        "label": "Foreslå filtre",
+        "description": "Tilbyd et filter, når mail fra en afsender igen og igen havner samme sted",
+        "keywords": "forslag, lære, afsender, afviste, automatisk"
       }
     },
     "mailbox": {
@@ -1547,6 +1576,28 @@
       "noAddresses": "Ingen adresser endnu.",
       "exportNotice": "Din postkasse blev eksporteret af en administrator {date}.",
       "exportNoticeDismiss": "Luk"
+    },
+    "autoEmpty": {
+      "title": "Tøm papirkurven og spam automatisk",
+      "description": "Beskeder, der har ligget i mappen længere end den valgte tid, slettes permanent én gang om dagen. Deres alder regnes fra, da de blev lagt der, hvis mailserveren registrerer det, ellers fra deres modtagelsesdato.",
+      "trash": "Papirkurv",
+      "junk": "Spam",
+      "counting": "Tæller de beskeder, der ville blive slettet nu…",
+      "previewCount": "{folder}: {count, plural, =0 {ingen beskeder er gamle nok til at blive slettet nu} one {# besked ville blive slettet permanent nu} other {# beskeder ville blive slettet permanent nu}}",
+      "previewMissing": "{kind}: ingen sådan mappe blev fundet, så den springes over (aldrig en anden mappe)",
+      "previewAmbiguous": "{kind}: mere end én mappe kan være den, så den springes over",
+      "previewFailed": "{kind}: kunne ikke tælle beskederne ({error})",
+      "previewError": "Kunne ikke tælle beskederne: {error}",
+      "byDate": "{folder}: denne mailserver registrerer ikke, hvornår en besked blev lagt der, så modtagelsesdatoen tæller: en gammel besked, der flyttes dertil i dag, kan blive slettet ved næste kørsel.",
+      "confirmTitle": "Slet gamle beskeder permanent?",
+      "confirmMessage": "Når du gemmer, slettes disse beskeder permanent med det samme. De kan ikke gendannes.",
+      "confirmButton": "Gem og slet",
+      "lastRun": "Sidst kørt {ago}: {summary}",
+      "runRemoved": "{folder}: {count, plural, =0 {intet at slette} other {# slettet}}",
+      "runMissing": "{kind}: ingen mappe fundet",
+      "runAmbiguous": "{kind}: mere end én mappe kan være den",
+      "runUnsafe": "{kind}: sprunget over, serveren kunne ikke slette kun disse beskeder, mens andre er markeret som slettet",
+      "runFailed": "{kind}: mislykkedes, prøves igen inden for en time"
     },
     "accounts": {
       "title": "Konti",
@@ -4837,7 +4888,6 @@
     "copySource": "Kopiér",
     "sourceCopied": "Kilden er kopieret",
     "sourceFailed": "Kunne ikke hente kilden",
-    "closeSource": "Luk",
     "notifyAll": "Alle beskeder",
     "notifyMentions": "Kun omtaler og svar",
     "notifyOff": "Fra",

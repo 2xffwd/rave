@@ -7,6 +7,7 @@ import { caldavOrigin, nextcloudUrl, useCalDavDialog, type CalDavAccount } from 
 import { isReadOnlyEvent } from "@/components/calendar/calendarUtils";
 import { CalDavAccountCard } from "../accounts/CalDavAccountCard";
 import { CalDavDialog } from "../accounts/CalDavDialog";
+import { expectFocusTrapped, expectModalDialog, expectNoAxeViolations } from "@/test/dialog";
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn() }));
 vi.mock("@/lib/api", () => ({ apiGet: api.get, apiPost: api.post, apiPut: api.put, apiDelete: api.del }));
@@ -377,5 +378,16 @@ describe("Add a CalDAV account", () => {
     fireEvent.change(within(dialog).getByLabelText("App password"), { target: { value: "pw" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Connect" }));
     expect((await within(dialog).findByRole("alert")).textContent).toMatch(/Not connected: the server pointed to another host/);
+  });
+});
+
+describe("the add CalDAV account dialog", () => {
+  it("is a modal dialog that starts on the provider, traps focus and has no axe findings", async () => {
+    renderDialog();
+    const dialog = await screen.findByTestId("caldav-dialog");
+    await waitFor(() => expect(document.activeElement?.id).toBe("caldav-preset"));
+    expectModalDialog(dialog, { name: dialog.querySelector("h2")!.textContent! });
+    expectFocusTrapped(dialog);
+    await expectNoAxeViolations(dialog);
   });
 });

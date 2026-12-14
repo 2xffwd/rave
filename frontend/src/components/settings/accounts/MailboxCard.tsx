@@ -8,6 +8,7 @@ import type { SettingsTabId } from "@/lib/settingsRegistry";
 import type { Identity } from "@/types/identity";
 import { StatusBadge } from "../SettingsUi";
 import { AddressSummary } from "./AddressSummary";
+import { AutoEmpty } from "./AutoEmpty";
 import { CardShell, ServiceChip } from "./CardShell";
 import { MAILBOX_KEY } from "./model";
 
@@ -20,9 +21,9 @@ function TabLink({ tab, children }: { tab: SettingsTabId; children: React.ReactN
 }
 
 /**
- * The mailbox you sign in to Rave with, as the first card: its server, where
- * signing in, security, filters, vacation and storage live (links, not
- * copies). Its addresses (those that belong to no connected account) are
+ * The mailbox you sign in to Rave with, as the first card: its server,
+ * emptying its Trash and Junk automatically, and where signing in, security,
+ * filters, vacation and storage live (links, not copies). Its addresses (those that belong to no connected account) are
  * counted in the summary, a link to the address table on top where they are
  * managed.
  */
@@ -79,6 +80,7 @@ export function MailboxCard({
           </div>
           <StatusBadge tone="ok">{t("signedIn")}</StatusBadge>
         </div>
+        <AutoEmpty />
         <div className="space-y-1 px-4 py-3 text-xs text-muted-foreground">
           <p>{t.rich("signInHint", { link: (chunks) => <TabLink tab="signin">{chunks}</TabLink> })}</p>
           <p className="flex flex-wrap gap-x-2" data-testid="mailbox-links">

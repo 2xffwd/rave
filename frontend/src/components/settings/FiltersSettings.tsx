@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { SettingsCard, SettingsLoading, SettingsPage, SettingsSection } from "./SettingsUi";
 import { useTranslations } from "@/lib/i18n";
 import { formatNumber } from "@/lib/i18n/format";
+import { FilterSuggestionsSettings } from "./FilterSuggestionsSettings";
 import { FilterRuleDialog, actionLabel, fieldLabel, opLabel, type DialogMode, type FiltersT } from "./FilterRuleDialog";
 
 // ---------------------------------------------------------------------------
@@ -223,6 +224,7 @@ export function FiltersSettings() {
       )}
       </SettingsSection>
 
+      <FilterSuggestionsSettings />
 
       {dialogMode && (
         <FilterRuleDialog mode={dialogMode} folders={folders} tags={tags} sieveMode={sieveMode} sievePush={!!data?.sieve_push} onClose={() => setDialogMode(null)} />

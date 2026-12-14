@@ -999,6 +999,25 @@
         "anyoneAt": "Alla på {domain}",
         "notUsed": "Används inte i filtret (filter har inga villkor för mapp, datum, läst/oläst, etikett eller bilagans namn):",
         "bodyHint": "Ord från sökningen blir ”Ämne eller innehåll (förhandsvisning) innehåller”: filtret letar efter dem i ämnet och i början av meddelandets text."
+      },
+      "suggest": {
+        "title": "Filterförslag",
+        "description": "När du gång på gång flyttar eller taggar post från samma avsändare på samma sätt erbjuder Rave att göra ett filter av det.",
+        "toggle": "Föreslå filter",
+        "toggleHint": "Räknar per avsändare dina egna flyttar till dina mappar och taggarna du lägger till, i 90 dagar. Stängs det av glöms de.",
+        "dismissedTitle": "Föreslås inte för",
+        "dismissedHint": "Avsändare och domäner du valt ”Inte för den här avsändaren” för.",
+        "dismissedEmpty": "Inga.",
+        "undoFor": "Föreslå filter för {key} igen",
+        "toastFolder": "Du flyttar ofta post från {from} till {folder}. Skapa ett filter?",
+        "toastTag": "Du taggar ofta post från {from} med {tag}. Skapa ett filter?",
+        "anyoneAt": "alla på {domain}",
+        "create": "Skapa filter",
+        "notForSender": "Inte för den här avsändaren",
+        "notForDomain": "Inte för den här domänen",
+        "neverAsk": "Fråga aldrig",
+        "dismissedToast": "Inga fler filterförslag för {key}.",
+        "offToast": "Filterförslagen är avstängda. Slå på dem igen under Inställningar → Filter."
       }
     },
     "groups": {
@@ -1379,6 +1398,11 @@
         "description": "Brevlådan du loggar in med",
         "keywords": "konto, brevlåda, inloggning, egen adress"
       },
+      "autoEmpty": {
+        "label": "Töm papperskorgen och skräpposten automatiskt",
+        "description": "Radera gamla meddelanden i papperskorgen och skräpposten permanent efter ett antal dagar",
+        "keywords": "papperskorg, skräppost, spam, töm, radera, automatiskt, lagringstid, rensa, dagar"
+      },
       "replyTo": {
         "label": "Svarsadress",
         "description": "Vart svar till en adress går",
@@ -1533,6 +1557,11 @@
         "label": "Webhooks",
         "description": "Berätta för en annan tjänst om nya brev och chattmeddelanden",
         "keywords": "webhook, webhooks, automation, home assistant, n8n, zapier, integration, anrop, avisera, notis"
+      },
+      "filterSuggestions": {
+        "label": "Föreslå filter",
+        "description": "Erbjud ett filter när post från en avsändare gång på gång hamnar på samma ställe",
+        "keywords": "förslag, lära, avsändare, avvisade, automatiskt"
       }
     },
     "mailbox": {
@@ -1547,6 +1576,28 @@
       "noAddresses": "Inga adresser än.",
       "exportNotice": "Din brevlåda exporterades av en administratör den {date}.",
       "exportNoticeDismiss": "Stäng"
+    },
+    "autoEmpty": {
+      "title": "Töm papperskorgen och skräpposten automatiskt",
+      "description": "Meddelanden som har legat i mappen längre än den valda tiden raderas permanent, en gång om dagen. Åldern räknas från när de lades där, om e-postservern noterar det, annars från när de togs emot.",
+      "trash": "Papperskorg",
+      "junk": "Skräppost",
+      "counting": "Räknar meddelandena som skulle raderas nu…",
+      "previewCount": "{folder}: {count, plural, =0 {inga meddelanden är gamla nog att raderas nu} one {# meddelande skulle raderas permanent nu} other {# meddelanden skulle raderas permanent nu}}",
+      "previewMissing": "{kind}: ingen sådan mapp hittades, så den hoppas över (aldrig en annan mapp)",
+      "previewAmbiguous": "{kind}: mer än en mapp kan vara den, så den hoppas över",
+      "previewFailed": "{kind}: kunde inte räkna meddelandena ({error})",
+      "previewError": "Kunde inte räkna meddelandena: {error}",
+      "byDate": "{folder}: den här e-postservern noterar inte när ett meddelande lades där, så mottagningsdatumet räknas: ett gammalt meddelande som flyttas dit i dag kan raderas vid nästa körning.",
+      "confirmTitle": "Radera gamla meddelanden permanent?",
+      "confirmMessage": "När du sparar raderas de här meddelandena permanent direkt. De går inte att återställa.",
+      "confirmButton": "Spara och radera",
+      "lastRun": "Senast körd {ago}: {summary}",
+      "runRemoved": "{folder}: {count, plural, =0 {inget att radera} other {# raderade}}",
+      "runMissing": "{kind}: ingen mapp hittades",
+      "runAmbiguous": "{kind}: mer än en mapp kan vara den",
+      "runUnsafe": "{kind}: hoppades över, servern kunde inte radera bara de här meddelandena när andra är markerade som raderade",
+      "runFailed": "{kind}: misslyckades, försöker igen inom en timme"
     },
     "accounts": {
       "title": "Konton",
@@ -4837,7 +4888,6 @@
     "copySource": "Kopiera",
     "sourceCopied": "Källan kopierad",
     "sourceFailed": "Kunde inte hämta källan",
-    "closeSource": "Stäng",
     "notifyAll": "Alla meddelanden",
     "notifyMentions": "Bara omnämnanden och svar",
     "notifyOff": "Av",

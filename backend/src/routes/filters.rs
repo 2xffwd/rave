@@ -270,19 +270,26 @@ pub async fn list_filters_handler(
     Extension(config): Extension<Arc<AppConfig>>,
     Extension(db_pool_manager): Extension<Arc<db::pool::DbPoolManager>>,
 ) -> Result<Response, AppError> {
-    if server_mode(&config) {
-        let s = open_script(&config, &session).await?;
+    let rules = current_rules(&config, &session, &db_pool_manager).await?;
+    Ok(rules_response(rules, &config, &session))
+}
+
+/// The user's rules as the editor lists them: Rave's own, or those of the
+/// server's Sieve script (tag actions as tag ids).
+pub(crate) async fn current_rules(
+    config: &AppConfig,
+    session: &SessionState,
+    db_pool_manager: &db::pool::DbPoolManager,
+) -> Result<Vec<FilterRule>, AppError> {
+    if server_mode(config) {
+        let s = open_script(config, session).await?;
         let rules = s.script.rules();
         s.close().await;
-        let rules = sieve_rules_with_tag_ids(&db_pool_manager, &session.user_hash, rules).await?;
-        return Ok(rules_response(rules, &config, &session));
+        return sieve_rules_with_tag_ids(db_pool_manager, &session.user_hash, rules).await;
     }
-    let rules = db::pool::with_user_db(&db_pool_manager, &session.user_hash, |conn| {
-        db::filters::list_filters(conn)
-    })
-    .await
-    .map_err(AppError::InternalError)?;
-    Ok(rules_response(rules, &config, &session))
+    db::pool::with_user_db(db_pool_manager, &session.user_hash, db::filters::list_filters)
+        .await
+        .map_err(AppError::InternalError)
 }
 
 /// Who writes a filter: the user (the web), or an AI agent (MCP
