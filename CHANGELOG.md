@@ -19,6 +19,9 @@ version may change configuration or behaviour. Details of each change are in
 ### Fixed
 
 - **Filters by sender domain or regular expression with ManageSieve.** With Rave's own filters handed to the mail server's Sieve (`SIEVE_HOST` without `SIEVE_SCRIPT`), a condition "domain is" / "domain contains" or "matches regex" was left out of the Sieve script while Rave skipped the rule as one the server runs: a rule with only such a condition ran nowhere, and one with more ran on the others alone. Domain conditions are now written as Sieve `address :domain` tests; regex conditions (and rules without conditions) keep the rule in Rave.
+- **Signed mail from an older browser tab lost text after a line starting with `--`:** a `-- `
+  signature delimiter or an `-----Original Message-----` line cut off everything below it. The
+  whole text now goes out.
 
 ## [0.16.0] – 2026-12-13
 

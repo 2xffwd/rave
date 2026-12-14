@@ -364,13 +364,32 @@ fn extract_text_body(raw: &str) -> (Option<String>, String) {
             .map(|(_, v)| v.trim().to_ascii_lowercase())
             .filter(|v| !v.is_empty())
     }
+    /// The multipart boundary the head's Content-Type names (folded or not).
+    fn boundary(head: &str) -> Option<String> {
+        let unfolded = head.replace("\r\n ", " ").replace("\r\n\t", " ").replace("\n ", " ").replace("\n\t", " ");
+        let ct = unfolded.lines().find(|l| l.split_once(':').is_some_and(|(n, _)| n.trim().eq_ignore_ascii_case("content-type")))?;
+        let at = ct.to_ascii_lowercase().find("boundary=")? + "boundary=".len();
+        let value = &ct[at..];
+        let value = match value.strip_prefix('"') {
+            Some(quoted) => quoted.split('"').next()?,
+            None => value.split(|c: char| c == ';' || c.is_whitespace()).next()?,
+        };
+        Some(value.to_string()).filter(|b| !b.is_empty())
+    }
     let (head, body) = split_head(raw);
 
-    // For multipart bodies, the first text/plain part (to the next boundary).
-    // For simple single-part, the body IS the text.
+    // For multipart bodies, the first text/plain part, to the boundary line
+    // (not to any line starting with "--": a "-- " signature delimiter or an
+    // "-----Original Message-----" line is text). For simple single-part, the
+    // body IS the text.
     if let Some(start) = body.find("Content-Type: text/plain") {
         let (part_head, part_body) = split_head(&body[start..]);
-        let end = part_body.find("\r\n--").or_else(|| part_body.find("\n--")).unwrap_or(part_body.len());
+        let end = boundary(head)
+            .and_then(|b| {
+                let line = format!("\n--{b}");
+                part_body.find(&format!("\r{line}")).or_else(|| part_body.find(&line))
+            })
+            .unwrap_or(part_body.len());
         return (encoding(part_head), part_body[..end].to_string());
     }
     (encoding(head), body.to_string())

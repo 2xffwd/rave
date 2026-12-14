@@ -539,4 +539,37 @@ mod identity_transport_tests {
         let pgp = e.smtp.last_sent().unwrap().pgp.expect("sent with its OpenPGP settings");
         assert_eq!(pgp.mode, crate::smtp::types::PgpMode::Encrypt);
     }
+
+    /// A draft with an attachment whose file is gone: only a send that reads
+    /// the attachments fails on it.
+    async fn with_missing_attachment(e: &Env, mut entry: OutboxEntry) -> OutboxEntry {
+        let draft = uuid::Uuid::new_v4().to_string();
+        db::pool::with_user_db(&e.deps.db_pool_manager, USER, {
+            let draft = draft.clone();
+            move |c| db::drafts::add_draft_attachment(c, "att1", &draft, "Bericht.pdf", "application/pdf", 8, "/nonexistent/Bericht.pdf")
+        })
+        .await
+        .unwrap();
+        entry.draft_id = Some(draft);
+        entry
+    }
+
+    #[tokio::test]
+    async fn an_openpgp_send_does_not_read_the_attachments() {
+        let e = env();
+        let mut entry = with_missing_attachment(&e, scheduled(&e, None).await).await;
+        entry.pgp_json = Some(r#"{"mode":"encrypt","signature":null,"ciphertext":"-----BEGIN PGP MESSAGE-----","micalg":"pgp-sha256"}"#.into());
+        process_entry(&entry, &creds(), &e.deps).await;
+        let sent = e.smtp.last_sent().expect("sent without reading the attachment file");
+        assert!(sent.attachments.is_empty());
+
+        // Without OpenPGP the same draft is read, and fails on the missing file.
+        let e = env();
+        let entry = with_missing_attachment(&e, scheduled(&e, None).await).await;
+        process_entry(&entry, &creds(), &e.deps).await;
+        assert!(e.smtp.last_sent().is_none());
+        let left = db::pool::with_user_db(&e.deps.db_pool_manager, USER, move |c| db::outbox::get(c, &entry.id)).await.unwrap().unwrap();
+        assert_eq!(left.state, "failed");
+        assert!(left.fail_reason.as_deref().unwrap_or("").contains("Failed to read attachment file"), "{:?}", left.fail_reason);
+    }
 }
