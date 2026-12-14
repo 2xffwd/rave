@@ -733,7 +733,9 @@
       "signInIncompleteDetail": "Configurado pela metade, por isso não é oferecido: {problems}.",
       "signInMissing": "falta {names}",
       "signInNotHttps": "{name} não é https (http só para localhost)",
-      "signInNoHost": "{name} não tem host (RAVE_DOMAIN está vazio?)"
+      "signInNoHost": "{name} não tem host (RAVE_DOMAIN está vazio?)",
+      "files": "Arquivos",
+      "filesDescription": "{files} arquivos com {versions} versões; {trash} na lixeira. As versões e a lixeira contam para a cota."
     },
     "sessions": {
       "title": "Sessões",
@@ -1930,7 +1932,8 @@
         "exportUser": "Caixa de e-mail exportada",
         "restoreUser": "Usuário restaurado",
         "purgeUser": "Usuário e e-mails removidos",
-        "resetTwoStep": "Verificação em duas etapas redefinida"
+        "resetTwoStep": "Verificação em duas etapas redefinida",
+        "setFilesQuota": "Definir cota de Arquivos"
       },
       "twoStepTitle": "Ative a verificação em duas etapas",
       "twoStepDescription": "Administradores podem alterar as contas de outros usuários. Um código de um app autenticador impede que uma senha roubada seja suficiente.",
@@ -1948,7 +1951,18 @@
       },
       "resetTwoStep": "Redefinir duas etapas",
       "confirmResetTwoStep": "Remover a verificação em duas etapas de {login} (app autenticador e chaves de acesso)? O usuário é desconectado em todos os lugares e os tokens de app dele são revogados; depois poderá fazer login só com a senha e configurá-la de novo. Faça isso apenas quando tiver certeza de que é ele mesmo quem está pedindo.",
-      "twoStepResetToast": "Verificação em duas etapas de {login} removida"
+      "twoStepResetToast": "Verificação em duas etapas de {login} removida",
+      "filesUse": "Arquivos: {used} de {quota}",
+      "filesNoLimit": "sem limite",
+      "filesOwnQuota": "(cota própria)",
+      "filesQuota": "Cota de Arquivos",
+      "filesQuotaSaved": "Cota de Arquivos de {login} salva",
+      "filesQuotaTitle": "Cota de Arquivos de {login}",
+      "filesQuotaDescription": "Quanto espaço os arquivos podem ocupar, incluindo versões e lixeira. Os arquivos já armazenados continuam; os novos são recusados enquanto a cota estiver excedida.",
+      "filesQuotaServer": "A do servidor ({quota})",
+      "filesQuotaOwn": "Uma própria",
+      "filesQuotaMb": "Cota em MB",
+      "filesQuotaHint": "0 significa sem limite."
     },
     "appTokens": {
       "title": "Tokens de app",

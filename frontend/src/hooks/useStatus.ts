@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiGet, apiPost } from "@/lib/api";
 import { useAuthStore } from "@/stores/useAuthStore";
+import type { FilesUsage } from "@/types/files";
 
 /** GET /api/status (backend routes/status.rs). Times are Unix seconds. */
 export interface ServerStatus {
@@ -37,6 +38,8 @@ export interface ServerStatus {
     /** Message bodies kept on the server (backend body_cache.rs). */
     body_cache?: BodyCacheStatus;
   };
+  /** Files (FILES_ENABLED): what the user's files take and their quota; null when Files are off. */
+  files?: FilesUsage | null;
   /** Other accounts mail is fetched from; null when the server has the feature off. */
   other_accounts?: {
     id: number;

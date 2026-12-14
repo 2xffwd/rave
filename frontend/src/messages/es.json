@@ -733,7 +733,9 @@
       "signInIncompleteDetail": "Configurado a medias, así que no está disponible: {problems}.",
       "signInMissing": "falta {names}",
       "signInNotHttps": "{name} no es https (http solo a localhost)",
-      "signInNoHost": "{name} no tiene host (¿RAVE_DOMAIN está vacío?)"
+      "signInNoHost": "{name} no tiene host (¿RAVE_DOMAIN está vacío?)",
+      "files": "Archivos",
+      "filesDescription": "{files} archivos con {versions} versiones; {trash} en la papelera. Las versiones y la papelera cuentan para la cuota."
     },
     "sessions": {
       "title": "Sesiones",
@@ -1930,7 +1932,8 @@
         "exportUser": "Buzón exportado",
         "restoreUser": "Usuario restaurado",
         "purgeUser": "Usuario y correo eliminados",
-        "resetTwoStep": "Verificación en dos pasos restablecida"
+        "resetTwoStep": "Verificación en dos pasos restablecida",
+        "setFilesQuota": "Establecer cuota de Archivos"
       },
       "twoStepTitle": "Activa la verificación en dos pasos",
       "twoStepDescription": "Los administradores pueden cambiar las cuentas de otros usuarios. Un código de una aplicación de autenticación evita que baste con una contraseña robada.",
@@ -1948,7 +1951,18 @@
       },
       "resetTwoStep": "Restablecer dos pasos",
       "confirmResetTwoStep": "¿Quitar la verificación en dos pasos de {login} (aplicación de autenticación y llaves de acceso)? Se cerrará su sesión en todas partes y se revocarán sus tokens de aplicación; luego podrá iniciar sesión solo con su contraseña y volver a configurarla. Hazlo solo cuando estés seguro de que es esa persona quien lo pide.",
-      "twoStepResetToast": "Verificación en dos pasos de {login} eliminada"
+      "twoStepResetToast": "Verificación en dos pasos de {login} eliminada",
+      "filesUse": "Archivos: {used} de {quota}",
+      "filesNoLimit": "sin límite",
+      "filesOwnQuota": "(cuota propia)",
+      "filesQuota": "Cuota de Archivos",
+      "filesQuotaSaved": "Cuota de Archivos de {login} guardada",
+      "filesQuotaTitle": "Cuota de Archivos de {login}",
+      "filesQuotaDescription": "Cuánto pueden ocupar sus archivos, versiones y papelera incluidas. Los archivos ya guardados se quedan; los nuevos se rechazan mientras se supere la cuota.",
+      "filesQuotaServer": "La del servidor ({quota})",
+      "filesQuotaOwn": "Una propia",
+      "filesQuotaMb": "Cuota en MB",
+      "filesQuotaHint": "0 significa sin límite."
     },
     "appTokens": {
       "title": "Tokens de aplicación",

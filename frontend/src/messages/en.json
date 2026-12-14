@@ -733,7 +733,9 @@
       "signInIncompleteDetail": "Half set up, so not offered: {problems}.",
       "signInMissing": "missing {names}",
       "signInNotHttps": "{name} is not https (http only to localhost)",
-      "signInNoHost": "{name} has no host (is RAVE_DOMAIN empty?)"
+      "signInNoHost": "{name} has no host (is RAVE_DOMAIN empty?)",
+      "files": "Files",
+      "filesDescription": "{files} files with {versions} versions; {trash} in the trash. Versions and the trash count towards the quota."
     },
     "sessions": {
       "title": "Sessions",
@@ -1930,7 +1932,8 @@
         "exportUser": "Mailbox exported",
         "restoreUser": "User restored",
         "purgeUser": "User and mail removed",
-        "resetTwoStep": "Two-step verification reset"
+        "resetTwoStep": "Two-step verification reset",
+        "setFilesQuota": "Set Files quota"
       },
       "twoStepTitle": "Turn on two-step verification",
       "twoStepDescription": "Administrators can change other users' accounts. A code from an authenticator app keeps a stolen password from being enough.",
@@ -1948,7 +1951,18 @@
       },
       "resetTwoStep": "Reset two-step",
       "confirmResetTwoStep": "Remove the two-step verification of {login} (authenticator app and passkeys)? They are signed out everywhere and their app tokens are revoked; they can then sign in with their password alone and set it up again. Do this only when you are sure it is them asking.",
-      "twoStepResetToast": "Two-step verification of {login} removed"
+      "twoStepResetToast": "Two-step verification of {login} removed",
+      "filesUse": "Files: {used} of {quota}",
+      "filesNoLimit": "no limit",
+      "filesOwnQuota": "(own quota)",
+      "filesQuota": "Files quota",
+      "filesQuotaSaved": "Files quota of {login} saved",
+      "filesQuotaTitle": "Files quota of {login}",
+      "filesQuotaDescription": "How much their files may take, versions and the trash included. Files already stored stay; new ones are refused while they are over it.",
+      "filesQuotaServer": "The server's ({quota})",
+      "filesQuotaOwn": "Their own",
+      "filesQuotaMb": "Quota in MB",
+      "filesQuotaHint": "0 means no limit."
     },
     "appTokens": {
       "title": "App tokens",

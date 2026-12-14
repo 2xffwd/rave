@@ -733,7 +733,9 @@
       "signInIncompleteDetail": "Halvt inställd, så den erbjuds inte: {problems}.",
       "signInMissing": "{names} saknas",
       "signInNotHttps": "{name} är inte https (http bara till localhost)",
-      "signInNoHost": "{name} saknar värd (är RAVE_DOMAIN tom?)"
+      "signInNoHost": "{name} saknar värd (är RAVE_DOMAIN tom?)",
+      "files": "Filer",
+      "filesDescription": "{files} filer med {versions} versioner; {trash} i papperskorgen. Versioner och papperskorgen räknas in i kvoten."
     },
     "sessions": {
       "title": "Sessioner",
@@ -1930,7 +1932,8 @@
         "exportUser": "Brevlåda exporterad",
         "restoreUser": "Användare återställd",
         "purgeUser": "Användare och e-post borttagna",
-        "resetTwoStep": "Tvåstegsverifiering återställd"
+        "resetTwoStep": "Tvåstegsverifiering återställd",
+        "setFilesQuota": "Ange kvot för Filer"
       },
       "twoStepTitle": "Slå på tvåstegsverifiering",
       "twoStepDescription": "Administratörer kan ändra andras konton. Med en kod från en autentiseringsapp räcker det inte med ett stulet lösenord.",
@@ -1948,7 +1951,18 @@
       },
       "resetTwoStep": "Återställ tvåstegs",
       "confirmResetTwoStep": "Ta bort tvåstegsverifieringen för {login} (autentiseringsapp och nycklar)? Hen loggas ut överallt och hens apptoken återkallas; hen kan sedan logga in med enbart lösenordet och ställa in den igen. Gör det bara när du är säker på att det verkligen är hen som frågar.",
-      "twoStepResetToast": "Tvåstegsverifieringen för {login} har tagits bort"
+      "twoStepResetToast": "Tvåstegsverifieringen för {login} har tagits bort",
+      "filesUse": "Filer: {used} av {quota}",
+      "filesNoLimit": "ingen gräns",
+      "filesOwnQuota": "(egen kvot)",
+      "filesQuota": "Kvot för Filer",
+      "filesQuotaSaved": "Kvoten för Filer för {login} sparad",
+      "filesQuotaTitle": "Kvot för Filer för {login}",
+      "filesQuotaDescription": "Hur mycket användarens filer får ta, med versioner och papperskorgen. Filer som redan finns ligger kvar; nya nekas så länge kvoten är överskriden.",
+      "filesQuotaServer": "Serverns ({quota})",
+      "filesQuotaOwn": "Egen",
+      "filesQuotaMb": "Kvot i MB",
+      "filesQuotaHint": "0 betyder ingen gräns."
     },
     "appTokens": {
       "title": "Apptoken",

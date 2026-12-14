@@ -733,7 +733,9 @@
       "signInIncompleteDetail": "Halvveis satt opp, så den tilbys ikke: {problems}.",
       "signInMissing": "{names} mangler",
       "signInNotHttps": "{name} er ikke https (http bare til localhost)",
-      "signInNoHost": "{name} mangler vert (er RAVE_DOMAIN tom?)"
+      "signInNoHost": "{name} mangler vert (er RAVE_DOMAIN tom?)",
+      "files": "Filer",
+      "filesDescription": "{files} filer med {versions} versjoner; {trash} i papirkurven. Versjoner og papirkurven teller med i kvoten."
     },
     "sessions": {
       "title": "Økter",
@@ -1930,7 +1932,8 @@
         "exportUser": "Postkasse eksportert",
         "restoreUser": "Bruker gjenopprettet",
         "purgeUser": "Bruker og e-post fjernet",
-        "resetTwoStep": "Totrinnsbekreftelse tilbakestilt"
+        "resetTwoStep": "Totrinnsbekreftelse tilbakestilt",
+        "setFilesQuota": "Angi kvote for Filer"
       },
       "twoStepTitle": "Slå på totrinnsbekreftelse",
       "twoStepDescription": "Administratorer kan endre andre brukeres kontoer. En kode fra en autentiseringsapp gjør at et stjålet passord ikke er nok.",
@@ -1948,7 +1951,18 @@
       },
       "resetTwoStep": "Tilbakestill totrinns",
       "confirmResetTwoStep": "Fjerne totrinnsbekreftelsen til {login} (autentiseringsapp og tilgangsnøkler)? Brukeren logges ut overalt og app-tokenene tilbakekalles; brukeren kan da logge på med bare passordet og sette den opp på nytt. Gjør dette bare når du er sikker på at det virkelig er brukeren som spør.",
-      "twoStepResetToast": "Totrinnsbekreftelsen til {login} er fjernet"
+      "twoStepResetToast": "Totrinnsbekreftelsen til {login} er fjernet",
+      "filesUse": "Filer: {used} av {quota}",
+      "filesNoLimit": "ingen grense",
+      "filesOwnQuota": "(egen kvote)",
+      "filesQuota": "Kvote for Filer",
+      "filesQuotaSaved": "Kvoten for Filer for {login} er lagret",
+      "filesQuotaTitle": "Kvote for Filer for {login}",
+      "filesQuotaDescription": "Hvor mye plass brukerens filer kan ta, med versjoner og papirkurven. Filer som allerede er lagret, blir liggende; nye avvises så lenge kvoten er overskredet.",
+      "filesQuotaServer": "Serverens ({quota})",
+      "filesQuotaOwn": "Egen",
+      "filesQuotaMb": "Kvote i MB",
+      "filesQuotaHint": "0 betyr ingen grense."
     },
     "appTokens": {
       "title": "App-tokener",

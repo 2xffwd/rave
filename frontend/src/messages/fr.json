@@ -733,7 +733,9 @@
       "signInIncompleteDetail": "À moitié configuré, donc non proposé : {problems}.",
       "signInMissing": "manque {names}",
       "signInNotHttps": "{name} n'est pas en https (http seulement vers localhost)",
-      "signInNoHost": "{name} n'a pas d'hôte (RAVE_DOMAIN est-il vide ?)"
+      "signInNoHost": "{name} n'a pas d'hôte (RAVE_DOMAIN est-il vide ?)",
+      "files": "Fichiers",
+      "filesDescription": "{files} fichiers avec {versions} versions ; {trash} dans la corbeille. Les versions et la corbeille comptent dans le quota."
     },
     "sessions": {
       "title": "Sessions",
@@ -1930,7 +1932,8 @@
         "exportUser": "Boîte aux lettres exportée",
         "restoreUser": "Utilisateur restauré",
         "purgeUser": "Utilisateur et e-mails supprimés",
-        "resetTwoStep": "Validation en deux étapes réinitialisée"
+        "resetTwoStep": "Validation en deux étapes réinitialisée",
+        "setFilesQuota": "Définir le quota Fichiers"
       },
       "twoStepTitle": "Activez la validation en deux étapes",
       "twoStepDescription": "Les administrateurs peuvent modifier les comptes des autres utilisateurs. Un code d’une application d’authentification empêche qu’un mot de passe volé suffise.",
@@ -1948,7 +1951,18 @@
       },
       "resetTwoStep": "Réinitialiser les deux étapes",
       "confirmResetTwoStep": "Supprimer la validation en deux étapes de {login} (application d’authentification et clés d’accès) ? L’utilisateur est déconnecté partout et ses jetons d’application sont révoqués ; il pourra alors se connecter avec son seul mot de passe et la configurer à nouveau. Ne le faites que si vous êtes sûr que c’est bien lui qui le demande.",
-      "twoStepResetToast": "Validation en deux étapes de {login} supprimée"
+      "twoStepResetToast": "Validation en deux étapes de {login} supprimée",
+      "filesUse": "Fichiers : {used} sur {quota}",
+      "filesNoLimit": "aucune limite",
+      "filesOwnQuota": "(quota propre)",
+      "filesQuota": "Quota Fichiers",
+      "filesQuotaSaved": "Quota Fichiers de {login} enregistré",
+      "filesQuotaTitle": "Quota Fichiers de {login}",
+      "filesQuotaDescription": "L’espace que ses fichiers peuvent occuper, versions et corbeille comprises. Les fichiers déjà stockés restent ; les nouveaux sont refusés tant que le quota est dépassé.",
+      "filesQuotaServer": "Celui du serveur ({quota})",
+      "filesQuotaOwn": "Un quota propre",
+      "filesQuotaMb": "Quota en Mo",
+      "filesQuotaHint": "0 signifie aucune limite."
     },
     "appTokens": {
       "title": "Jetons d’application",

@@ -733,7 +733,9 @@
       "signInIncompleteDetail": "Halb eingerichtet, daher nicht angeboten: {problems}.",
       "signInMissing": "{names} fehlt",
       "signInNotHttps": "{name} ist nicht https (http nur zu localhost)",
-      "signInNoHost": "{name} hat keinen Host (ist RAVE_DOMAIN leer?)"
+      "signInNoHost": "{name} hat keinen Host (ist RAVE_DOMAIN leer?)",
+      "files": "Dateien",
+      "filesDescription": "{files} Dateien mit {versions} Versionen; {trash} im Papierkorb. Versionen und Papierkorb zählen zum Kontingent."
     },
     "sessions": {
       "title": "Sitzungen",
@@ -1930,7 +1932,8 @@
         "exportUser": "Postfach exportiert",
         "restoreUser": "Benutzer wiederhergestellt",
         "purgeUser": "Benutzer und E-Mails entfernt",
-        "resetTwoStep": "Bestätigung in zwei Schritten zurückgesetzt"
+        "resetTwoStep": "Bestätigung in zwei Schritten zurückgesetzt",
+        "setFilesQuota": "Kontingent für Dateien festlegen"
       },
       "twoStepTitle": "Bestätigung in zwei Schritten einschalten",
       "twoStepDescription": "Administratoren können die Konten anderer Benutzer ändern. Ein Code aus einer Authenticator-App sorgt dafür, dass ein gestohlenes Passwort nicht reicht.",
@@ -1948,7 +1951,18 @@
       },
       "resetTwoStep": "Zwei Schritte zurücksetzen",
       "confirmResetTwoStep": "Die Bestätigung in zwei Schritten von {login} entfernen (Authenticator-App und Passkeys)? Der Benutzer wird überall abgemeldet und seine App-Tokens werden widerrufen; er kann sich dann nur mit dem Passwort anmelden und sie neu einrichten. Tu das nur, wenn du sicher bist, dass die Anfrage wirklich von ihm kommt.",
-      "twoStepResetToast": "Bestätigung in zwei Schritten von {login} entfernt"
+      "twoStepResetToast": "Bestätigung in zwei Schritten von {login} entfernt",
+      "filesUse": "Dateien: {used} von {quota}",
+      "filesNoLimit": "unbegrenzt",
+      "filesOwnQuota": "(eigenes Kontingent)",
+      "filesQuota": "Kontingent für Dateien",
+      "filesQuotaSaved": "Kontingent für Dateien von {login} gespeichert",
+      "filesQuotaTitle": "Kontingent für Dateien von {login}",
+      "filesQuotaDescription": "Wie viel Platz die Dateien belegen dürfen, Versionen und Papierkorb eingeschlossen. Bereits gespeicherte Dateien bleiben; neue werden abgelehnt, solange das Kontingent überschritten ist.",
+      "filesQuotaServer": "Das des Servers ({quota})",
+      "filesQuotaOwn": "Ein eigenes",
+      "filesQuotaMb": "Kontingent in MB",
+      "filesQuotaHint": "0 bedeutet unbegrenzt."
     },
     "appTokens": {
       "title": "App-Tokens",

@@ -733,7 +733,9 @@
       "signInIncompleteDetail": "Configurato a metà, quindi non offerto: {problems}.",
       "signInMissing": "manca {names}",
       "signInNotHttps": "{name} non è https (http solo verso localhost)",
-      "signInNoHost": "{name} non ha un host (RAVE_DOMAIN è vuoto?)"
+      "signInNoHost": "{name} non ha un host (RAVE_DOMAIN è vuoto?)",
+      "files": "File",
+      "filesDescription": "{files} file con {versions} versioni; {trash} nel cestino. Le versioni e il cestino contano nella quota."
     },
     "sessions": {
       "title": "Sessioni",
@@ -1930,7 +1932,8 @@
         "exportUser": "Casella di posta esportata",
         "restoreUser": "Utente ripristinato",
         "purgeUser": "Utente e posta rimossi",
-        "resetTwoStep": "Verifica in due passaggi reimpostata"
+        "resetTwoStep": "Verifica in due passaggi reimpostata",
+        "setFilesQuota": "Imposta quota di File"
       },
       "twoStepTitle": "Attiva la verifica in due passaggi",
       "twoStepDescription": "Gli amministratori possono modificare gli account degli altri utenti. Un codice da un'app di autenticazione fa sì che una password rubata non basti.",
@@ -1948,7 +1951,18 @@
       },
       "resetTwoStep": "Reimposta due passaggi",
       "confirmResetTwoStep": "Rimuovere la verifica in due passaggi di {login} (app di autenticazione e passkey)? Verrà disconnesso ovunque e i suoi token delle app verranno revocati; potrà quindi accedere con la sola password e configurarla di nuovo. Fallo solo se sei sicuro che sia davvero lui a chiederlo.",
-      "twoStepResetToast": "Verifica in due passaggi di {login} rimossa"
+      "twoStepResetToast": "Verifica in due passaggi di {login} rimossa",
+      "filesUse": "File: {used} di {quota}",
+      "filesNoLimit": "nessun limite",
+      "filesOwnQuota": "(quota propria)",
+      "filesQuota": "Quota di File",
+      "filesQuotaSaved": "Quota di File di {login} salvata",
+      "filesQuotaTitle": "Quota di File di {login}",
+      "filesQuotaDescription": "Quanto spazio possono occupare i suoi file, versioni e cestino compresi. I file già salvati restano; quelli nuovi vengono rifiutati finché la quota è superata.",
+      "filesQuotaServer": "Quella del server ({quota})",
+      "filesQuotaOwn": "Una propria",
+      "filesQuotaMb": "Quota in MB",
+      "filesQuotaHint": "0 significa nessun limite."
     },
     "appTokens": {
       "title": "Token per app",

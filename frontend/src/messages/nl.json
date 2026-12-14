@@ -733,7 +733,9 @@
       "signInIncompleteDetail": "Half ingesteld, dus niet aangeboden: {problems}.",
       "signInMissing": "{names} ontbreekt",
       "signInNotHttps": "{name} is geen https (http alleen naar localhost)",
-      "signInNoHost": "{name} heeft geen host (is RAVE_DOMAIN leeg?)"
+      "signInNoHost": "{name} heeft geen host (is RAVE_DOMAIN leeg?)",
+      "files": "Bestanden",
+      "filesDescription": "{files} bestanden met {versions} versies; {trash} in de prullenbak. Versies en de prullenbak tellen mee voor het quotum."
     },
     "sessions": {
       "title": "Sessies",
@@ -1930,7 +1932,8 @@
         "exportUser": "Mailbox geëxporteerd",
         "restoreUser": "Gebruiker hersteld",
         "purgeUser": "Gebruiker en e-mail verwijderd",
-        "resetTwoStep": "Tweestapsverificatie gereset"
+        "resetTwoStep": "Tweestapsverificatie gereset",
+        "setFilesQuota": "Quotum voor Bestanden instellen"
       },
       "twoStepTitle": "Tweestapsverificatie inschakelen",
       "twoStepDescription": "Beheerders kunnen de accounts van andere gebruikers wijzigen. Met een code uit een authenticator-app is een gestolen wachtwoord niet genoeg.",
@@ -1948,7 +1951,18 @@
       },
       "resetTwoStep": "Tweestaps resetten",
       "confirmResetTwoStep": "De tweestapsverificatie van {login} verwijderen (authenticator-app en toegangssleutels)? De gebruiker wordt overal uitgelogd en zijn app-tokens worden ingetrokken; daarna kan hij inloggen met alleen het wachtwoord en het opnieuw instellen. Doe dit alleen als je zeker weet dat de gebruiker het zelf vraagt.",
-      "twoStepResetToast": "Tweestapsverificatie van {login} verwijderd"
+      "twoStepResetToast": "Tweestapsverificatie van {login} verwijderd",
+      "filesUse": "Bestanden: {used} van {quota}",
+      "filesNoLimit": "geen limiet",
+      "filesOwnQuota": "(eigen quotum)",
+      "filesQuota": "Quotum voor Bestanden",
+      "filesQuotaSaved": "Quotum voor Bestanden van {login} opgeslagen",
+      "filesQuotaTitle": "Quotum voor Bestanden van {login}",
+      "filesQuotaDescription": "Hoeveel ruimte de bestanden mogen innemen, inclusief versies en prullenbak. Bestanden die er al staan blijven; nieuwe worden geweigerd zolang het quotum overschreden is.",
+      "filesQuotaServer": "Dat van de server ({quota})",
+      "filesQuotaOwn": "Een eigen quotum",
+      "filesQuotaMb": "Quotum in MB",
+      "filesQuotaHint": "0 betekent geen limiet."
     },
     "appTokens": {
       "title": "App-tokens",

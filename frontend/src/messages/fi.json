@@ -733,7 +733,9 @@
       "signInIncompleteDetail": "Puoliksi määritetty, joten ei tarjolla: {problems}.",
       "signInMissing": "puuttuu {names}",
       "signInNotHttps": "{name} ei ole https (http vain localhostiin)",
-      "signInNoHost": "{name}: isäntä puuttuu (onko RAVE_DOMAIN tyhjä?)"
+      "signInNoHost": "{name}: isäntä puuttuu (onko RAVE_DOMAIN tyhjä?)",
+      "files": "Tiedostot",
+      "filesDescription": "{files} tiedostoa ja {versions} versiota; {trash} roskakorissa. Versiot ja roskakori lasketaan kiintiöön."
     },
     "sessions": {
       "title": "Istunnot",
@@ -1930,7 +1932,8 @@
         "exportUser": "Postilaatikko viety",
         "restoreUser": "Käyttäjä palautettu",
         "purgeUser": "Käyttäjä ja posti poistettu",
-        "resetTwoStep": "Kaksivaiheinen vahvistus nollattu"
+        "resetTwoStep": "Kaksivaiheinen vahvistus nollattu",
+        "setFilesQuota": "Aseta Tiedostojen kiintiö"
       },
       "twoStepTitle": "Ota kaksivaiheinen vahvistus käyttöön",
       "twoStepDescription": "Ylläpitäjät voivat muuttaa muiden käyttäjien tilejä. Todennussovelluksen koodi estää sen, että varastettu salasana yksin riittäisi.",
@@ -1948,7 +1951,18 @@
       },
       "resetTwoStep": "Nollaa kaksivaiheinen",
       "confirmResetTwoStep": "Poistetaanko käyttäjän {login} kaksivaiheinen vahvistus (todennussovellus ja pääsyavaimet)? Käyttäjä kirjataan ulos kaikkialta ja hänen sovellustunnuksensa perutaan; hän voi sitten kirjautua pelkällä salasanalla ja ottaa sen uudelleen käyttöön. Tee tämä vain, kun olet varma, että pyyntö tulee todella häneltä.",
-      "twoStepResetToast": "Käyttäjän {login} kaksivaiheinen vahvistus poistettu"
+      "twoStepResetToast": "Käyttäjän {login} kaksivaiheinen vahvistus poistettu",
+      "filesUse": "Tiedostot: {used} / {quota}",
+      "filesNoLimit": "ei rajaa",
+      "filesOwnQuota": "(oma kiintiö)",
+      "filesQuota": "Tiedostojen kiintiö",
+      "filesQuotaSaved": "Käyttäjän {login} Tiedostojen kiintiö tallennettu",
+      "filesQuotaTitle": "Käyttäjän {login} Tiedostojen kiintiö",
+      "filesQuotaDescription": "Kuinka paljon tilaa käyttäjän tiedostot saavat viedä, versiot ja roskakori mukaan lukien. Jo tallennetut tiedostot säilyvät; uudet hylätään niin kauan kuin kiintiö on ylitetty.",
+      "filesQuotaServer": "Palvelimen ({quota})",
+      "filesQuotaOwn": "Oma",
+      "filesQuotaMb": "Kiintiö (Mt)",
+      "filesQuotaHint": "0 tarkoittaa, ettei rajaa ole."
     },
     "appTokens": {
       "title": "Sovellustunnukset",

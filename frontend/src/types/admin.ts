@@ -13,6 +13,10 @@ export interface AdminUser {
   /** Two-step verification (authenticator app, or a passkey for two-step or
    *  passwordless sign-in) enrolled; null when it could not be read. */
   twoStep: boolean | null;
+  /** Bytes of their Files (versions and the trash too; part of dataBytes); null when Files are off. */
+  filesBytes?: number | null;
+  /** Their own Files quota in MB (0: none); null: the server's (`filesQuotaMb`). */
+  filesQuotaMb?: number | null;
   /** Deleted at this time: sign-in off, mail kept until `purgeAt`. */
   deletionPendingAt?: number | null;
   purgeAt?: number | null;
@@ -25,6 +29,10 @@ export interface AdminUsers {
   mailAccess?: boolean;
   /** Days a deleted user's mail is kept (USER_DELETE_GRACE_DAYS). */
   deleteGraceDays?: number;
+  /** Files are on (FILES_ENABLED). */
+  filesEnabled?: boolean;
+  /** The Files quota of users without their own, MB (0: none). */
+  filesQuotaMb?: number;
 }
 
 /** POST /api/admin/users/{login}/export: a one-time link to the download. */

@@ -223,3 +223,81 @@ export function DeleteUserDialog({
     </Dialog>
   );
 }
+
+/**
+ * A user's own Files quota: in MB (0: no limit), or the server's
+ * (FILES_QUOTA_MB). Files already stored stay; new ones are refused while
+ * the user is over it.
+ */
+export function FilesQuotaDialog({
+  login,
+  current,
+  serverDefault,
+  pending,
+  onSave,
+  onClose,
+}: {
+  login: string;
+  /** Their own quota in MB, or null for the server's. */
+  current: number | null;
+  /** The server's quota, as text. */
+  serverDefault: string;
+  pending: boolean;
+  onSave: (quotaMb: number | null) => void;
+  onClose: () => void;
+}) {
+  const t = useTranslations("settings.admin");
+  const tc = useTranslations("common");
+  const [own, setOwn] = useState(current !== null);
+  const [mb, setMb] = useState(current !== null ? String(current) : "");
+  const value = Number(mb);
+  const valid = !own || (mb.trim() !== "" && Number.isInteger(value) && value >= 0);
+
+  function submit(e?: FormEvent) {
+    e?.preventDefault();
+    if (!valid || pending) return;
+    onSave(own ? value : null);
+  }
+
+  return (
+    <Dialog
+      title={t("filesQuotaTitle", { login })}
+      description={t("filesQuotaDescription")}
+      onClose={onClose}
+      size="sm"
+      testId="files-quota-dialog"
+      footer={
+        <>
+          <Button type="button" variant="outline" size="sm" onClick={onClose}>
+            {tc("cancel")}
+          </Button>
+          <Button type="submit" form="files-quota-form" size="sm" disabled={!valid || pending}>
+            {pending && <Loader2 className="size-3.5 animate-spin" />}
+            {tc("save")}
+          </Button>
+        </>
+      }
+    >
+      <form id="files-quota-form" onSubmit={submit} className="space-y-3">
+        <fieldset className="space-y-2">
+          <legend className="sr-only">{t("filesQuota")}</legend>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="radio" name="files-quota" checked={!own} onChange={() => setOwn(false)} className="accent-primary" />
+            {t("filesQuotaServer", { quota: serverDefault })}
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="radio" name="files-quota" checked={own} onChange={() => setOwn(true)} className="accent-primary" />
+            {t("filesQuotaOwn")}
+          </label>
+        </fieldset>
+        {own && (
+          <div className="space-y-1.5">
+            <Label htmlFor="files-quota-mb">{t("filesQuotaMb")}</Label>
+            <Input id="files-quota-mb" type="number" min={0} step={1} inputMode="numeric" value={mb} onChange={(e) => setMb(e.target.value)} autoFocus />
+            <p className="text-xs text-muted-foreground">{t("filesQuotaHint")}</p>
+          </div>
+        )}
+      </form>
+    </Dialog>
+  );
+}

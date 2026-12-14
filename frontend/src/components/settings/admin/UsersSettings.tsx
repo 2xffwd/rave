@@ -14,6 +14,7 @@ import {
   useResetPassword,
   useResetTwoStep,
   useRestoreUser,
+  useSetFilesQuota,
   useSetUserDisabled,
 } from "@/hooks/useAdmin";
 import { useMfaStatus } from "@/hooks/useMfa";
@@ -24,7 +25,7 @@ import { useTranslations } from "@/lib/i18n";
 import type { AdminUser, OneTimePassword } from "@/types/admin";
 import { formatAgo, formatDate, formatDateTime, formatSize } from "../format";
 import { SettingsCard, SettingsLoading, SettingsPage, SettingsSection, StatusBadge } from "../SettingsUi";
-import { AddUserDialog, DeleteUserDialog, OneTimePasswordDialog, ReauthDialog } from "./AdminDialogs";
+import { AddUserDialog, DeleteUserDialog, FilesQuotaDialog, OneTimePasswordDialog, ReauthDialog } from "./AdminDialogs";
 import { confirmDialog } from "@/components/shared/ConfirmDialog";
 
 /** Log actions (as the server writes them) with a text of their own; others are shown as they come. */
@@ -38,6 +39,7 @@ const ACTIONS = {
   restore_user: "restoreUser",
   purge_user: "purgeUser",
   reset_two_step: "resetTwoStep",
+  set_files_quota: "setFilesQuota",
 } as const;
 
 /**
@@ -68,6 +70,8 @@ export function UsersSettings() {
   const [adding, setAdding] = useState(false);
   const [oneTime, setOneTime] = useState<OneTimePassword | null>(null);
   const [busyLogin, setBusyLogin] = useState<string | null>(null);
+  const setFilesQuota = useSetFilesQuota();
+  const [quotaFor, setQuotaFor] = useState<AdminUser | null>(null);
 
   async function addUser(login: string) {
     const otp = await add.mutateAsync(login);
@@ -160,6 +164,10 @@ export function UsersSettings() {
 
   const mailAccess = users.data?.mailAccess ?? false;
   const graceDays = users.data?.deleteGraceDays ?? 30;
+  const filesEnabled = users.data?.filesEnabled ?? false;
+  const serverQuotaMb = users.data?.filesQuotaMb ?? 0;
+  // A quota in MB as text: "5 GB", "No limit".
+  const quotaText = (mb: number) => (mb === 0 ? t("filesNoLimit") : formatSize(mb * 1024 * 1024));
   const all = users.data?.users ?? [];
   const active = all.filter((u) => u.deletionPendingAt == null);
   const pending = all.filter((u) => u.deletionPendingAt != null);
@@ -258,7 +266,19 @@ export function UsersSettings() {
                         {u.createdBy && <div>{t("createdBy", { admin: u.createdBy })}</div>}
                       </td>
                       <td className="p-3 text-xs text-muted-foreground">{u.lastLoginAt ? formatAgo(u.lastLoginAt) : t("never")}</td>
-                      <td className="p-3 text-xs text-muted-foreground">{u.dataBytes != null ? formatSize(u.dataBytes) : "—"}</td>
+                      <td className="p-3 text-xs text-muted-foreground">
+                        {u.dataBytes != null ? formatSize(u.dataBytes) : "—"}
+                        {filesEnabled && (
+                          <div data-testid="user-files">
+                            {t("filesUse", {
+                              used: formatSize(u.filesBytes ?? 0),
+                              quota: quotaText(u.filesQuotaMb ?? serverQuotaMb),
+                            })}
+                            {u.filesQuotaMb != null && <span className="sr-only"> {t("filesOwnQuota")}</span>}
+                            {u.filesQuotaMb != null && <span aria-hidden> *</span>}
+                          </div>
+                        )}
+                      </td>
                       <td className="p-3 text-xs">
                         {u.twoStep == null ? "—" : u.twoStep ? <StatusBadge tone="ok">{tc("on")}</StatusBadge> : <StatusBadge tone="muted">{tc("off")}</StatusBadge>}
                       </td>
@@ -266,6 +286,11 @@ export function UsersSettings() {
                         <div className="flex flex-wrap items-center justify-end gap-1.5">
                           {busy && <Loader2 className="size-4 animate-spin self-center text-muted-foreground" />}
                           {protectedUser && <span className="text-xs text-muted-foreground">{u.login === me ? t("you") : ""}</span>}
+                          {filesEnabled && (
+                            <Button variant="outline" size="sm" disabled={busy} onClick={() => setQuotaFor(u)}>
+                              {t("filesQuota")}
+                            </Button>
+                          )}
                           {mailAccess && (
                             <Button variant="outline" size="sm" disabled={busy} onClick={() => exportMailbox(u)}>
                               <Download className="size-3.5" />
@@ -356,6 +381,24 @@ export function UsersSettings() {
         )}
       </SettingsSection>
 
+      {quotaFor && (
+        <FilesQuotaDialog
+          login={quotaFor.login}
+          current={quotaFor.filesQuotaMb ?? null}
+          serverDefault={quotaText(serverQuotaMb)}
+          pending={setFilesQuota.isPending}
+          onSave={async (quotaMb) => {
+            try {
+              await setFilesQuota.mutateAsync({ login: quotaFor.login, quotaMb });
+              toast.success(t("filesQuotaSaved", { login: quotaFor.login }));
+              setQuotaFor(null);
+            } catch (e) {
+              toast.error(errorMessage(e));
+            }
+          }}
+          onClose={() => setQuotaFor(null)}
+        />
+      )}
       {adding && <AddUserDialog onAdd={addUser} onClose={() => setAdding(false)} />}
       {oneTime && <OneTimePasswordDialog otp={oneTime} onClose={() => setOneTime(null)} />}
       {deleting && (

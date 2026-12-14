@@ -377,6 +377,23 @@ export function StatusSettings() {
               <span className="text-sm">{formatSize(status.storage.database_bytes)}</span>
             </SettingsRow>
             {status.storage.body_cache && <BodyCacheRow cache={status.storage.body_cache} />}
+            {status.files && (
+              <SettingsRow
+                id="setting-files-usage"
+                label={t("files")}
+                description={t("filesDescription", {
+                  files: formatNumber(status.files.files),
+                  versions: formatNumber(status.files.versions),
+                  trash: formatSize(status.files.trash_bytes),
+                })}
+              >
+                <span className="text-sm" data-testid="status-files">
+                  {status.files.quota_bytes
+                    ? t("usageOf", { used: formatSize(status.files.used_bytes), limit: formatSize(status.files.quota_bytes) })
+                    : formatSize(status.files.used_bytes)}
+                </span>
+              </SettingsRow>
+            )}
             <SettingsRow
               id="setting-rebuild-index"
               label={t("searchIndex")}
