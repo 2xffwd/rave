@@ -5310,6 +5310,7 @@
     },
     "shownOf": "{shown} de {total}",
     "loadMore": "Carregar mais",
-    "tooLargeToAttach": "demasiado grande para anexar (no máximo {max})"
+    "tooLargeToAttach": "demasiado grande para anexar (no máximo {max})",
+    "tooManyToUpload": "Demasiados ficheiros e pastas para enviar de uma vez (no máximo {max}). Envie a pasta por partes."
   }
 }

@@ -5310,6 +5310,7 @@
     },
     "shownOf": "{shown} von {total}",
     "loadMore": "Mehr laden",
-    "tooLargeToAttach": "zu groß zum Anhängen (höchstens {max})"
+    "tooLargeToAttach": "zu groß zum Anhängen (höchstens {max})",
+    "tooManyToUpload": "Zu viele Dateien und Ordner auf einmal (höchstens {max}). Lade den Ordner in Teilen hoch."
   }
 }

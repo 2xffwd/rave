@@ -401,7 +401,8 @@ at the bottom on phones (Settings → Mobile). Its sidebar has *My files* (a tre
 - **My files**: folders and files of your own, uploaded one by one or as whole folder trees (the
   folders come along), renamed and moved freely. Names are unique per folder whatever their
   case, and names other systems cannot store (`CON`, `a:b`, a trailing dot) or that show as
-  something else (invisible and text-direction characters) are refused.
+  something else (invisible and text-direction characters) are refused. Folders go 128 levels
+  deep at most.
 - **Versions**: every save is kept for a day, then one a day for 30 days, then the last 20;
   pinned versions stay. An older version can be downloaded or made current again (as a new
   version, so nothing is lost). A save based on an older version than the current one (another

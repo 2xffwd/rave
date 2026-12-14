@@ -21,6 +21,17 @@ export interface CollectedUpload {
   items: UploadItem[];
   /** Folders with nothing in them, which would otherwise be lost. */
   emptyFolders: string[];
+  /** More than MAX_UPLOAD_ITEMS: the walk stopped, nothing of it goes up. */
+  tooMany?: boolean;
+}
+
+/** Files and empty folders one drop (or pick) may bring. */
+export const MAX_UPLOAD_ITEMS = 10_000;
+
+/** Whether `out` is full: past the cap it is marked and the walk stops. */
+function full(out: CollectedUpload): boolean {
+  if (out.items.length + out.emptyFolders.length > MAX_UPLOAD_ITEMS) out.tooMany = true;
+  return !!out.tooMany;
 }
 
 /* The entries API (not in lib.dom for every TS target, so described here). */
@@ -51,6 +62,8 @@ async function readAll(dir: FsDirEntry): Promise<FsEntry[]> {
     const batch = await new Promise<FsEntry[]>((ok, err) => reader.readEntries(ok, err));
     if (batch.length === 0) return all;
     all.push(...batch);
+    // Past the cap the drop is refused anyway: no need to read the rest.
+    if (all.length > MAX_UPLOAD_ITEMS) return all;
   }
 }
 
@@ -60,6 +73,7 @@ function join(prefix: string, name: string): string {
 
 /** An entry and everything under it, into `out`. */
 export async function collectEntry(entry: FsEntry, prefix: string, out: CollectedUpload): Promise<void> {
+  if (full(out)) return;
   const path = join(prefix, entry.name);
   if (entry.isFile) {
     const file = await new Promise<File>((ok, err) => (entry as FsFileEntry).file(ok, err));
@@ -67,12 +81,16 @@ export async function collectEntry(entry: FsEntry, prefix: string, out: Collecte
   } else if (entry.isDirectory) {
     const children = await readAll(entry as FsDirEntry);
     if (children.length === 0) out.emptyFolders.push(path);
-    for (const child of children) await collectEntry(child, path, out);
+    for (const child of children) {
+      if (full(out)) return;
+      await collectEntry(child, path, out);
+    }
   }
 }
 
 /** A handle and everything under it, into `out`. */
 export async function collectHandle(handle: FsHandle, prefix: string, out: CollectedUpload): Promise<void> {
+  if (full(out)) return;
   const path = join(prefix, handle.name);
   if (handle.kind === "file" && handle.getFile) {
     out.items.push({ file: await handle.getFile(), path });
@@ -80,6 +98,7 @@ export async function collectHandle(handle: FsHandle, prefix: string, out: Colle
     let any = false;
     for await (const child of handle.values()) {
       any = true;
+      if (full(out)) return;
       await collectHandle(child, path, out);
     }
     if (!any) out.emptyFolders.push(path);
@@ -107,6 +126,7 @@ export async function collectDataTransfer(dt: DataTransfer): Promise<CollectedUp
     return { file: item.getAsFile() };
   });
   for (const p of pending) {
+    if (full(out)) break;
     if (p.entry) await collectEntry(p.entry, "", out);
     else if (p.handle) {
       const handle = await p.handle.catch(() => null);
@@ -119,6 +139,7 @@ export async function collectDataTransfer(dt: DataTransfer): Promise<CollectedUp
 
 /** The file picker's choice; a folder chosen (webkitdirectory) keeps its relative paths. */
 export function collectFileList(files: FileList | File[]): CollectedUpload {
+  if (files.length > MAX_UPLOAD_ITEMS) return { items: [], emptyFolders: [], tooMany: true };
   return {
     items: Array.from(files).map((file) => ({
       file,
@@ -215,8 +236,15 @@ export function uploadOne(
   });
 }
 
-/** Empty folders (paths below `parent`), made in one request. */
-export function createFolderPaths(paths: string[], parent: number | null): Promise<FileUploadResponse> {
+/** Folder paths one request makes at most (the server takes 1000 parts). */
+export const FOLDERS_PER_REQUEST = 500;
+
+/** Empty folders (paths below `parent`), FOLDERS_PER_REQUEST a request. */
+export async function createFolderPaths(paths: string[], parent: number | null): Promise<void> {
+  for (let i = 0; i < paths.length; i += FOLDERS_PER_REQUEST) await createFolderBatch(paths.slice(i, i + FOLDERS_PER_REQUEST), parent);
+}
+
+function createFolderBatch(paths: string[], parent: number | null): Promise<FileUploadResponse> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", uploadUrl(parent, "rename"));

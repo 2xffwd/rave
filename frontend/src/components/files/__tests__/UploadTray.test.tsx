@@ -62,6 +62,13 @@ describe("the upload tray", () => {
     expect(rows.map((r) => r.dataset.status)).toEqual(["done", "cancelled"]);
   });
 
+  it("refuses a drop past the cap as a whole", () => {
+    render(<UploadTray />);
+    act(() => useUploadStore.getState().enqueue({ items: [item("a.txt")], emptyFolders: [], tooMany: true }, null));
+    expect(useUploadStore.getState().entries).toHaveLength(0);
+    expect(calls).toHaveLength(0);
+  });
+
   it("shows why an upload failed in words, and tries it again", async () => {
     render(<UploadTray />);
     act(() => useUploadStore.getState().enqueue({ items: [item("big.iso")], emptyFolders: [] }, null));

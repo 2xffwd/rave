@@ -5310,6 +5310,7 @@
     },
     "shownOf": "{shown} av {total}",
     "loadMore": "Visa fler",
-    "tooLargeToAttach": "för stor att bifoga (högst {max})"
+    "tooLargeToAttach": "för stor att bifoga (högst {max})",
+    "tooManyToUpload": "För många filer och mappar att ladda upp på en gång (högst {max}). Ladda upp mappen i delar."
   }
 }

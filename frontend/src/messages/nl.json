@@ -5310,6 +5310,7 @@
     },
     "shownOf": "{shown} van {total}",
     "loadMore": "Meer laden",
-    "tooLargeToAttach": "te groot om bij te voegen (maximaal {max})"
+    "tooLargeToAttach": "te groot om bij te voegen (maximaal {max})",
+    "tooManyToUpload": "Te veel bestanden en mappen om in één keer te uploaden (maximaal {max}). Upload de map in delen."
   }
 }

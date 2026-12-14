@@ -28,6 +28,9 @@ const TMP: &str = "tmp";
 /// A stray upload in `tmp/` older than this is removed by the sweep (one
 /// in progress is written to all the time).
 pub const TMP_MAX_AGE: Duration = Duration::from_secs(24 * 3600);
+/// At start, uploads in `tmp/` older than this are left from before (one
+/// that began as the server came up is younger).
+pub const TMP_STARTUP_AGE: Duration = Duration::from_secs(60);
 /// An unreferenced blob older than this is removed (a younger one may be
 /// about to get its row).
 pub const ORPHAN_MAX_AGE: Duration = Duration::from_secs(3600);
@@ -423,6 +426,7 @@ mod tests {
         std::fs::write(store.blob_path(&sha), b"x").unwrap();
         // Young: kept.
         assert_eq!(sweep_tmp(&store, TMP_MAX_AGE), 0);
+        assert_eq!(sweep_tmp(&store, TMP_STARTUP_AGE), 0, "an upload begun at start-up stays");
         assert_eq!(sweep_orphans(&store, &Default::default(), ORPHAN_MAX_AGE), 0);
         assert_eq!(sweep_tmp(&store, Duration::ZERO), 1);
         let known = [sha.clone()].into_iter().collect();

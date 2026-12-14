@@ -79,7 +79,8 @@ fn users_with_files(data_dir: &str) -> Vec<String> {
         .collect()
 }
 
-/// At start, remove uploads a crash left in `tmp/`; then every hour run
+/// At start, remove uploads a crash left in `tmp/` (not one that began a
+/// moment ago); then every hour run
 /// [`maintain`] for every user with files. Only with `FILES_ENABLED`.
 pub fn spawn_sweep(config: Arc<AppConfig>, pools: Arc<crate::db::pool::DbPoolManager>) {
     if !config.files_enabled {
@@ -92,7 +93,7 @@ pub fn spawn_sweep(config: Arc<AppConfig>, pools: Arc<crate::db::pool::DbPoolMan
             users
                 .iter()
                 .filter_map(|u| store::Store::for_user(&data_dir, u))
-                .map(|s| store::sweep_tmp(&s, Duration::ZERO))
+                .map(|s| store::sweep_tmp(&s, store::TMP_STARTUP_AGE))
                 .sum::<usize>()
         })
         .await
