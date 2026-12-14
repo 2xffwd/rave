@@ -1321,7 +1321,8 @@ pub fn history_db() -> Result<&'static db::pool::DbPoolManager, String> {
 }
 
 pub fn remove_room_index(user: &str, account: &str, room: &str) -> Result<(), String> {
-    let engine = ENGINE.get().ok_or("Chat search unavailable")?;
+    // Without the search engine nothing was indexed.
+    let Some(engine) = ENGINE.get() else { return Ok(()) };
     if engine.has_chat_index(user) {
         engine.open_chat_index(user)?.delete_room(account, room)?;
     }

@@ -116,6 +116,42 @@ pub async fn anchor(room: &Room) -> Result<Option<String>, String> {
     serde_json::to_string(&stops).map(Some).map_err(|e| e.to_string())
 }
 
+/// How far back the first refresh after a rejoin looks for the join.
+const JOIN_PAGES: usize = 10;
+
+/// Stops for a room removed while the account was not in it, taken at the
+/// first refresh after it is back in: its own latest join, so whatever
+/// arrived after the rejoin counts as new (also the message that triggered
+/// this refresh). A join that only changed the display name or avatar does
+/// not count. Not found within [`JOIN_PAGES`] pages: the newest events, as
+/// at a removal, which hides everything up to now.
+///
+/// `None` when the homeserver returns no events, or the account's newest
+/// membership is not a join: it is not in the room, even if sync has not
+/// said so yet.
+async fn join_anchor(room: &Room) -> Result<Option<String>, String> {
+    let own = room.own_user_id().as_str();
+    let mut newest = Vec::new();
+    let mut from = None;
+    for _ in 0..JOIN_PAGES {
+        let page = backward(room, from.as_deref(), 100).await.map_err(|e| e.message)?;
+        for ev in &page.chunk {
+            let Some(id) = ev.event_id() else { continue };
+            if newest.len() < ANCHORS { newest.push(id.to_string()) }
+            let Ok(raw) = ev.raw().deserialize_as::<serde_json::Value>() else { continue };
+            if raw["type"] != "m.room.member" || raw["state_key"].as_str() != Some(own) { continue }
+            if raw["content"]["membership"] != "join" { return Ok(None) }
+            if raw["unsigned"]["prev_content"]["membership"] != "join" {
+                return serde_json::to_string(&[id.as_str()]).map(Some).map_err(|e| e.to_string());
+            }
+        }
+        let Some(next) = page.end.filter(|next| Some(next) != from.as_ref()) else { break };
+        from = Some(next);
+    }
+    if newest.is_empty() { return Ok(None) }
+    serde_json::to_string(&newest).map(Some).map_err(|e| e.to_string())
+}
+
 /// The stored stops: a JSON list, or a single event ID from before the list.
 fn stops(saved: &str) -> Vec<String> {
     serde_json::from_str(saved).unwrap_or_else(|_| vec![saved.to_owned()])
@@ -282,11 +318,12 @@ async fn refresh_with_db(db: &db::pool::DbPoolManager, user: &str, room: &Room, 
     let mut stop = match saved.anchor {
         Some(saved) => stops(&saved),
         // Removed while the account was not in the room, or by an earlier
-        // version: everything up to now stays hidden.
+        // version: everything up to its rejoin stays hidden.
         None => {
-            // No events: sync has not reported the leave yet. Not done, so
-            // the sweep tries again and takes stops soon after a rejoin.
-            let Some(saved) = anchor(room).await? else { return Ok(false) };
+            // Not in the room by what the homeserver returns: sync has not
+            // reported the leave yet. Not done, so the sweep tries again and
+            // takes stops after a rejoin.
+            let Some(saved) = join_anchor(room).await? else { return Ok(false) };
             // Discard documents previously indexed with an unverified boundary.
             index::remove_room_index(user, account, id)?;
             let (identity, id, saved_for_db) = (identity.to_owned(), id.to_owned(), saved.clone());
@@ -877,6 +914,31 @@ mod tests {
         }
         assert_eq!(shown(&db, USER, &["$old4", "$new0", "$new499", "$last"]).await, ["$last", "$new0", "$new499"]);
         assert!(refresh_with_db(&db, USER, &room, "main", Some("$last")).await.unwrap());
+    }
+
+    fn member(id: &str, membership: &str, prev: Option<&str>) -> serde_json::Value {
+        let mut ev = json!({"type":"m.room.member","event_id":id,"room_id":"!room:example.com","sender":ALICE,
+            "state_key":ALICE,"origin_server_ts":5,"content":{"membership":membership,"displayname":"Alice"}});
+        if let Some(prev) = prev { ev["unsigned"] = json!({"prev_content":{"membership":prev}}) }
+        ev
+    }
+
+    #[tokio::test]
+    async fn removed_while_left_then_rejoined_shows_what_came_after_the_rejoin() {
+        const USER: &str = "rejoin-test";
+        let (_temp, db) = user_db(USER);
+        let hs = homeserver("join").await;
+        let room = hs.room();
+        hs.send([member("$join0", "join", None), message("$old0", 1), message("$old1", 2), member("$leave", "leave", Some("join"))]);
+        remove(&db, USER, None).await;
+        // Still out of the room by what the homeserver returns.
+        assert!(!refresh_with_db(&db, USER, &room, "main", None).await.unwrap());
+        // The bridge joins the account again; the first message arrives
+        // with the rejoin, and starts the first refresh. A later display
+        // name change is not the rejoin.
+        hs.send([member("$join1", "join", Some("leave")), message("$new0", 10), member("$rename", "join", Some("join")), message("$new1", 11)]);
+        assert!(refresh_with_db(&db, USER, &room, "main", Some("$new1")).await.unwrap());
+        assert_eq!(shown(&db, USER, &["$old0", "$old1", "$new0", "$new1"]).await, ["$new0", "$new1"]);
     }
 
     #[test]
