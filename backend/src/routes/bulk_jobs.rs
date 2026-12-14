@@ -320,6 +320,10 @@ async fn rule_matches(
     if rule.conditions.is_empty() {
         return Err(AppError::BadRequest("A filter without conditions takes no messages already there".into()));
     }
+    // "From contains nothing" would take every message.
+    if let Some(c) = rule.conditions.iter().find(|c| !matches!(c.field.as_str(), "has_attachment" | "is_reply") && c.value.trim().is_empty()) {
+        return Err(AppError::BadRequest(format!("The condition on \"{}\" needs a value", c.field)));
+    }
     let only = match query.map(str::trim).filter(|q| !q.is_empty()) {
         Some(q) => Some(
             crate::routes::search::matching_messages(search_engine, db_pool_manager, &session.user_hash, q, MAX_MESSAGES + 1)

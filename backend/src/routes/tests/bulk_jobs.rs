@@ -221,6 +221,9 @@ async fn a_filter_counts_and_runs_over_the_mail_it_matches() {
     assert_eq!(body["count"], 3, "within the search's results");
     let (status, _) = env.send("POST", "/api/bulk-jobs/count", Some(json!({ "rule": { "conditions": [] } }))).await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "no conditions take nothing");
+    let empty = json!({ "rule": { "conditions": [{ "field": "from", "op": "contains", "value": " " }] } });
+    let (status, _) = env.send("POST", "/api/bulk-jobs/count", Some(empty)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "an empty value would take every message");
     let (status, _) = env.send("POST", "/api/bulk-jobs/count", Some(json!({ "folder": env.id("INBOX"), "rule": bob["rule"] }))).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
 
