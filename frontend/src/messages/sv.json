@@ -1018,6 +1018,23 @@
         "neverAsk": "Fråga aldrig",
         "dismissedToast": "Inga fler filterförslag för {key}.",
         "offToast": "Filterförslagen är avstängda. Slå på dem igen under Inställningar → Filter."
+      },
+      "earlierMoves": "Regeln ”{name}” ovanför flyttar redan de här meddelandena, så den här regeln skulle inte se dem (eller sortera dem två gånger). Flytta den här regeln ovanför den under Inställningar → Filter.",
+      "earlierStops": "Regeln ”{name}” ovanför stoppar fler regler för de här meddelandena, så den här regeln skulle inte köras för dem. Flytta den här regeln ovanför den under Inställningar → Filter.",
+      "autoName": {
+        "from": "Från {value}",
+        "fromDomain": "Från @{value}",
+        "to": "Till {value}",
+        "cc": "Kopia {value}",
+        "subject": "Ämne ”{value}”",
+        "text": "”{value}”",
+        "attachment": "Med bilaga",
+        "not": "inte {condition}",
+        "tag": "etikett {name}",
+        "markRead": "markera läst",
+        "star": "stjärnmärk",
+        "delete": "radera",
+        "forward": "vidarebefordra till {address}"
       }
     },
     "groups": {

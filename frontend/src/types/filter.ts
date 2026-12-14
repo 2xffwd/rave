@@ -66,6 +66,12 @@ export type CreateFilterRule = {
   stop_processing?: boolean;
   /** Server-side Sieve mode: store this Sieve text as the rule instead. */
   raw?: string;
+  /**
+   * Run it before every other rule (made from a search or a message): first
+   * in the list, or at the top of the Sieve script after the junk senders.
+   * Otherwise it goes last.
+   */
+  first?: boolean;
 };
 
 /** Body for PUT /api/filters/{id}. All fields optional. */

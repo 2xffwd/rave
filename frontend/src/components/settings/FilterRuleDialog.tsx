@@ -13,6 +13,9 @@ import { errorMessage } from "@/lib/apiErrors";
 import { formatNumber } from "@/lib/i18n/format";
 import {
   applySetFor,
+  ruleSummaryName,
+  earlierRuleTakes,
+  rulesAbove,
   senderConditions,
   senderDomain,
   sieveCapable,
@@ -328,6 +331,7 @@ export function FilterRuleDialog({
   onClose,
   sieveMode,
   sievePush = false,
+  rules = [],
 }: {
   mode: DialogMode;
   folders: string[];
@@ -336,6 +340,8 @@ export function FilterRuleDialog({
   sieveMode: boolean;
   /** Rave's own rules are handed to the mail server's Sieve too (see `sieveCapable`). */
   sievePush?: boolean;
+  /** The rules there are, in order: one above that takes the same mail is warned about. */
+  rules?: FilterRule[];
 }) {
   const t = useTranslations("settings.filters");
   const tc = useTranslations("common");
@@ -347,10 +353,12 @@ export function FilterRuleDialog({
   const initial = mode.type === "edit" ? mode.rule : null;
   const source = mode.type === "create" ? mode.source : undefined;
 
-  const [name, setName] = useState(initial?.name ?? source?.name ?? "");
+  // A typed name (or the edited rule's) stays; a rule from a search or a
+  // message is otherwise named after what it does, as that changes.
+  const [typedName, setTypedName] = useState<string | null>(initial ? initial.name : null);
   const [enabled, setEnabled] = useState(initial?.enabled ?? true);
   const [matchMode, setMatchMode] = useState<"all" | "any">(initial?.match_mode ?? "all");
-  const [stopProcessing, setStopProcessing] = useState(initial?.stop_processing ?? false);
+  const [stopChoice, setStopChoice] = useState<boolean | null>(initial ? initial.stop_processing : null);
   const [conditions, setConditions] = useState<FilterCondition[]>(
     initial?.conditions ?? (source?.conditions.length ? source.conditions : [{ field: "from", op: "contains", value: "" }]),
   );
@@ -369,6 +377,12 @@ export function FilterRuleDialog({
         ? source.actions
         : [{ action_type: "move", action_value: null }],
   );
+  // "Stop processing more rules": until the user sets it, on for a rule from
+  // a search or a message that files the mail away (a second rule must not
+  // file it again), off otherwise.
+  const stopProcessing = stopChoice ?? (!!source && actions.some((a) => a.action_type === "move" || a.action_type === "delete"));
+  const autoName = source ? ruleSummaryName(conditions, actions, new Map(tags.map((tag) => [tag.id, tag.name]))) || source.name : "";
+  const name = typedName ?? autoName;
   // A rule kept as Sieve text (server-side Sieve mode) is edited as text.
   const [rawText, setRawText] = useState<string | null>(initial?.raw ?? null);
 
@@ -422,7 +436,17 @@ export function FilterRuleDialog({
       }
     }
 
-    const payload: CreateFilterRule = { name, enabled, match_mode: matchMode, stop_processing: stopProcessing, conditions, actions };
+    const payload: CreateFilterRule = {
+      name,
+      enabled,
+      match_mode: matchMode,
+      stop_processing: stopProcessing,
+      conditions,
+      actions,
+      // From a search or a message: before the other rules, so an earlier
+      // rule that files into the inbox does not take its mail first.
+      ...(source ? { first: true } : {}),
+    };
 
     if (mode.type === "create") {
       const apply = applyNow && canApply && applySet ? { set: applySet, expected: applyCount ?? undefined } : null;
@@ -462,6 +486,8 @@ export function FilterRuleDialog({
   const actsOnOldMail = actions.some((a) => a.action_type !== "forward");
   const applyCount = settled && applySet && matching ? matching.count : null;
   const canApply = applyCount !== null && applyCount > 0 && actsOnOldMail;
+  const above = rulesAbove(rules, { editing: initial?.id, first: !!source, sieveMode });
+  const takenAbove = rawText === null ? earlierRuleTakes(above, conditions, matchMode) : null;
   const runsInRaveOnly = !sieveMode && sievePush && rawText === null && !sieveCapable(conditions, actions);
 
   return (
@@ -490,7 +516,7 @@ export function FilterRuleDialog({
               id="rule-name"
               type="text"
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => setTypedName(e.target.value)}
               placeholder={t("ruleNamePlaceholder")}
               className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
             />
@@ -608,6 +634,16 @@ export function FilterRuleDialog({
           {source?.query && conditions.some((c) => c.field === "subject_or_body") && (
             <p className="text-xs text-muted-foreground">{t("fromSearch.bodyHint")}</p>
           )}
+          {takenAbove && (
+            <p role="alert" className="flex gap-2 rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">
+              <Info className="mt-0.5 size-3.5 shrink-0" />
+              <span>
+                {takenAbove.kind === "moves"
+                  ? t("earlierMoves", { name: takenAbove.rule.name })
+                  : t("earlierStops", { name: takenAbove.rule.name })}
+              </span>
+            </p>
+          )}
           {runsInRaveOnly && (
             <p role="note" className="flex gap-2 rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
               <Info className="mt-0.5 size-3.5 shrink-0" />
@@ -648,7 +684,7 @@ export function FilterRuleDialog({
               {t("enabled")}
             </label>
             <label className="flex items-center gap-2 text-sm cursor-pointer">
-              <input type="checkbox" checked={stopProcessing} onChange={(e) => setStopProcessing(e.target.checked)} className="rounded border-border" />
+              <input type="checkbox" checked={stopProcessing} onChange={(e) => setStopChoice(e.target.checked)} className="rounded border-border" />
               <span>
                 {t("stopProcessing")}
                 <span className="ml-1 text-xs text-muted-foreground">{t("stopProcessingHint")}</span>

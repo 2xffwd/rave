@@ -474,7 +474,12 @@ Your chats next to your mail, in the same app. The full guide: [Chat](chat.md).
   "does not contain"), `has:attachment` the attachment check, and free text "subject or body
   contains" per word (a condition Rave's own filters check, on the subject and the preview); folders, dates, read state, tags, attachment names and invitations have no filter
   equivalent and are listed as not used. *Filter messages like this* in a message's ⋯ menu starts
-  with its sender, or anyone at the sender's domain. *Also apply to the N messages that match now*
+  with its sender, or anyone at the sender's domain. Such a rule (and one from a filter
+  suggestion) is named after what it does
+  (*From @example.com → tag Receipts*) until you type a name, goes before the other rules (in a
+  server-side Sieve script after *Spam senders*), and stops further rules when it moves or deletes
+  (unless you untick it). The editor warns when a rule above already moves the same messages or
+  stops further rules for them. *Also apply to the N messages that match now*
   runs the new rule over the mail already there as a job with progress, Stop and Undo for the move
   (forwarding only for new mail). A rule Sieve cannot hold (body, subject-or-body or regex conditions, tags) says
   in the editor that it runs only in Rave, while Rave is connected.

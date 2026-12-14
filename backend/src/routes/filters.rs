@@ -152,6 +152,11 @@ pub struct CreateBody {
     pub(crate) rule: CreateFilterRule,
     #[serde(default)]
     pub(crate) raw: Option<String>,
+    /// Run the rule before every other one (a rule made from a search or a
+    /// message, #88): first in the list, or at the top of the Sieve script
+    /// (after the junk senders' rule). Otherwise it goes last. Not for agents.
+    #[serde(default)]
+    pub(crate) first: bool,
 }
 
 /// Update body: changed rule fields, or (server-side Sieve mode) raw Sieve text.
@@ -358,10 +363,12 @@ pub(crate) async fn create_filter(
     session: &SessionState,
     config: &Arc<AppConfig>,
     db_pool_manager: &db::pool::DbPoolManager,
-    CreateBody { rule: mut body, raw }: CreateBody,
+    CreateBody { rule: mut body, raw, first }: CreateBody,
     writer: Writer,
 ) -> Result<Response, AppError> {
     let agent = writer == Writer::Agent;
+    // Agents' rules always go last: the user's run first.
+    let first = first && !agent;
     if agent {
         agent_actions_allowed(raw.is_some(), &body.actions)?;
     }
@@ -388,7 +395,7 @@ pub(crate) async fn create_filter(
             s.close().await;
             return Err(agent_limit());
         }
-        let id = s.script.add(edit).map_err(invalid_filter)?;
+        let id = if first { s.script.add_first(edit, Some(JUNK_SENDERS_RULE)) } else { s.script.add(edit) }.map_err(invalid_filter)?;
         if agent {
             s.script.mark_agent(&id).map_err(invalid_filter)?;
         }
@@ -405,6 +412,8 @@ pub(crate) async fn create_filter(
             }
             // After every other filter: the user's run first.
             body.priority = rules.iter().map(|r| r.priority).max().map_or(0, |p| p + 1);
+        } else if first {
+            body.priority = db::filters::list_filters(conn)?.iter().map(|r| r.priority).min().map_or(0, |p| p - 1);
         }
         let rule = db::filters::create_filter_by(conn, &body, agent)?;
         let rules = db::filters::list_filters(conn).unwrap_or_default();

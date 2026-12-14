@@ -1018,6 +1018,23 @@
         "neverAsk": "Spør aldri",
         "dismissedToast": "Ingen flere filterforslag for {key}.",
         "offToast": "Filterforslag er slått av. Slå dem på igjen under Innstillinger → Filtre."
+      },
+      "earlierMoves": "Regelen «{name}» over flytter allerede disse meldingene, så denne regelen ville ikke se dem (eller ville sortere dem to ganger). Flytt denne regelen over den under Innstillinger → Filtre.",
+      "earlierStops": "Regelen «{name}» over stopper flere regler for disse meldingene, så denne regelen ville ikke kjøre for dem. Flytt denne regelen over den under Innstillinger → Filtre.",
+      "autoName": {
+        "from": "Fra {value}",
+        "fromDomain": "Fra @{value}",
+        "to": "Til {value}",
+        "cc": "Kopi {value}",
+        "subject": "Emne «{value}»",
+        "text": "«{value}»",
+        "attachment": "Med vedlegg",
+        "not": "ikke {condition}",
+        "tag": "etikett {name}",
+        "markRead": "merk som lest",
+        "star": "stjernemerk",
+        "delete": "slett",
+        "forward": "videresend til {address}"
       }
     },
     "groups": {

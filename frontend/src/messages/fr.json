@@ -1018,6 +1018,23 @@
         "neverAsk": "Ne jamais demander",
         "dismissedToast": "Plus de suggestions de filtres pour {key}.",
         "offToast": "Les suggestions de filtres sont désactivées. Réactivez-les dans Paramètres → Filtres."
+      },
+      "earlierMoves": "La règle « {name} » au-dessus déplace déjà ces messages : cette règle ne les verrait pas (ou les classerait deux fois). Placez cette règle au-dessus dans Paramètres → Filtres.",
+      "earlierStops": "La règle « {name} » au-dessus arrête les règles suivantes pour ces messages : cette règle ne s'exécuterait pas pour eux. Placez cette règle au-dessus dans Paramètres → Filtres.",
+      "autoName": {
+        "from": "De {value}",
+        "fromDomain": "De @{value}",
+        "to": "À {value}",
+        "cc": "Cc {value}",
+        "subject": "Objet « {value} »",
+        "text": "« {value} »",
+        "attachment": "Avec pièce jointe",
+        "not": "pas {condition}",
+        "tag": "étiquette {name}",
+        "markRead": "marquer comme lu",
+        "star": "étoile",
+        "delete": "supprimer",
+        "forward": "transférer à {address}"
       }
     },
     "groups": {

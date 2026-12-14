@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   applySetFor,
+  earlierRuleTakes,
+  rulesAbove,
+  ruleSummaryName,
   searchToFilter,
   senderAddress,
   senderConditions,
@@ -10,6 +13,7 @@ import {
   unusedLabel,
   withoutBodyConditions,
 } from "../filterFromSearch";
+import type { FilterRule } from "@/types/filter";
 
 describe("searchToFilter", () => {
   it("maps header operators to “contains”, negated to “does not contain”", () => {
@@ -128,5 +132,75 @@ describe("filters in the server's Sieve script", () => {
   it("leaves a search without free text as it is", () => {
     const source = sourceFromSearch("from:bob");
     expect(withoutBodyConditions(source)).toBe(source);
+  });
+});
+
+describe("a rule above that takes the same mail", () => {
+  const rule = (name: string, over: Partial<FilterRule>): FilterRule => ({
+    id: name,
+    name,
+    enabled: true,
+    priority: 0,
+    conditions: [],
+    match_mode: "all",
+    actions: [{ action_type: "move", action_value: "INBOX" }],
+    stop_processing: false,
+    created_at: "",
+    updated_at: "",
+    ...over,
+  });
+  const bob = [{ field: "from" as const, op: "contains" as const, value: "bob@example.com" }];
+
+  it("is found when its conditions are among the new rule's, or it has none", () => {
+    const home = rule("Home", { conditions: [{ field: "from", op: "contains", value: "BOB@example.com" }] });
+    expect(earlierRuleTakes([home], [...bob, { field: "has_attachment", op: "contains", value: "" }], "all")).toEqual({ rule: home, kind: "moves" });
+    const all = rule("Everything", { conditions: [], actions: [{ action_type: "mark_read", action_value: null }], stop_processing: true });
+    expect(earlierRuleTakes([all], bob, "all")).toEqual({ rule: all, kind: "stops" });
+    const domain = rule("Example", { conditions: [{ field: "from", op: "domain_equals", value: "example.com" }] });
+    expect(earlierRuleTakes([domain], bob, "all")?.rule).toBe(domain);
+    const either = rule("Either", { match_mode: "any", conditions: [{ field: "subject", op: "contains", value: "x" }, ...bob] });
+    expect(earlierRuleTakes([either], bob, "all")?.rule).toBe(either);
+  });
+
+  it("is not claimed when it may take other mail only, does not file or stop, is off or is Sieve text", () => {
+    const narrower = rule("Narrower", { conditions: [...bob, { field: "subject", op: "contains", value: "invoice" }] });
+    expect(earlierRuleTakes([narrower], bob, "all")).toBeNull();
+    expect(earlierRuleTakes([rule("Other", { conditions: [{ field: "from", op: "contains", value: "carol" }] })], bob, "all")).toBeNull();
+    expect(earlierRuleTakes([rule("Marks", { actions: [{ action_type: "mark_read", action_value: null }] })], bob, "all")).toBeNull();
+    expect(earlierRuleTakes([rule("Off", { enabled: false })], bob, "all")).toBeNull();
+    expect(earlierRuleTakes([rule("Raw", { raw: "if true { stop; }" })], bob, "all")).toBeNull();
+    const home = rule("Home", { conditions: bob });
+    expect(earlierRuleTakes([home], [...bob, { field: "to", op: "contains", value: "x" }], "any")).toBeNull();
+  });
+
+  it("only rules that run before the new one count", () => {
+    const rules = [rule("Spam senders", {}), rule("A", {}), rule("B", {})];
+    expect(rulesAbove(rules, { first: true, sieveMode: true }).map((r) => r.name)).toEqual(["Spam senders"]);
+    expect(rulesAbove(rules, { first: true, sieveMode: false })).toEqual([]);
+    expect(rulesAbove(rules, { first: false, sieveMode: true })).toHaveLength(3);
+    expect(rulesAbove(rules, { editing: "B", first: false, sieveMode: false }).map((r) => r.name)).toEqual(["Spam senders", "A"]);
+  });
+});
+
+describe("ruleSummaryName", () => {
+  it("says what the rule takes and does", () => {
+    expect(ruleSummaryName([{ field: "from", op: "contains", value: "nyhetsbrev" }], [{ action_type: "move", action_value: "Nyhetsbrev" }])).toBe(
+      "From nyhetsbrev → Nyhetsbrev",
+    );
+    expect(
+      ruleSummaryName([{ field: "from", op: "domain_equals", value: "example.com" }], [{ action_type: "tag", action_value: "t1" }], new Map([["t1", "Kvitto"]])),
+    ).toBe("From @example.com → tag Kvitto");
+    expect(
+      ruleSummaryName(
+        [
+          { field: "subject", op: "not_contains", value: "digest" },
+          { field: "has_attachment", op: "contains", value: "" },
+          { field: "size", op: "greater_than", value: "100" },
+        ],
+        [{ action_type: "mark_read", action_value: null }, { action_type: "move", action_value: "&AMQ-rkiv" }],
+      ),
+    ).toBe("not Subject “digest”, With attachment → mark read, Ärkiv");
+    expect(ruleSummaryName([{ field: "from", op: "contains", value: "" }], [])).toBe("");
+    expect(ruleSummaryName([{ field: "subject_or_body", op: "contains", value: "x".repeat(100) }], []).length).toBe(80);
   });
 });

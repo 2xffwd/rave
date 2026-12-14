@@ -1017,7 +1017,24 @@
         "notForDomain": "No para este dominio",
         "neverAsk": "No preguntar nunca",
         "dismissedToast": "No habrá más sugerencias de filtros para {key}.",
-        "offToast": "Las sugerencias de filtros están desactivadas. Vuelve a activarlas en Ajustes → Filtros."
+        "offToast": "Las sugerencias de filtros están desactivadas. Vuelve a activarlas en Configuración → Filtros."
+      },
+      "earlierMoves": "La regla «{name}» de arriba ya mueve estos mensajes, así que esta regla no los vería (o los archivaría dos veces). Pon esta regla por encima en Configuración → Filtros.",
+      "earlierStops": "La regla «{name}» de arriba detiene las demás reglas para estos mensajes, así que esta regla no se ejecutaría para ellos. Pon esta regla por encima en Configuración → Filtros.",
+      "autoName": {
+        "from": "De {value}",
+        "fromDomain": "De @{value}",
+        "to": "Para {value}",
+        "cc": "Cc {value}",
+        "subject": "Asunto «{value}»",
+        "text": "«{value}»",
+        "attachment": "Con adjunto",
+        "not": "no {condition}",
+        "tag": "etiqueta {name}",
+        "markRead": "marcar como leído",
+        "star": "destacar",
+        "delete": "eliminar",
+        "forward": "reenviar a {address}"
       }
     },
     "groups": {

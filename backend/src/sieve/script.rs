@@ -150,6 +150,18 @@ impl Script {
         Ok(format!("s{}", self.segments.len() - 1))
     }
 
+    /// Add a rule before every other one, but after the rule named `keep_first`
+    /// when that one is first (the junk senders, which must win); returns its id.
+    pub fn add_first(&mut self, edit: RuleEdit, keep_first: Option<&str>) -> Result<String, String> {
+        let after = usize::from(keep_first.is_some_and(|n| self.rules().first().is_some_and(|r| r.name == n)));
+        let id = self.add(edit)?;
+        let mut ids: Vec<String> = self.rules().into_iter().map(|r| r.id).collect();
+        ids.retain(|x| *x != id);
+        ids.insert(after, id);
+        self.reorder(&ids)?;
+        Ok(self.rules()[after].id.clone())
+    }
+
     pub fn update(&mut self, id: &str, edit: RuleEdit) -> Result<(), String> {
         let i = self.index(id)?;
         // Untouched rules keep their exact text.
@@ -1326,5 +1338,36 @@ if header :contains "subject" "x" {
         s.update(&id, RuleEdit::Structured { name: "Shop 2".into(), data }).unwrap();
         let again = Script::parse(&s.to_text()).rules();
         assert!(again.iter().find(|r| r.id == id).is_some_and(|r| r.agent && r.name == "Shop 2"));
+    }
+
+    #[test]
+    fn a_rule_added_first_goes_above_the_others_but_below_the_junk_senders() {
+        let mv = |name: &str, from: &str, folder: &str| RuleEdit::Structured {
+            name: name.into(),
+            data: RuleData {
+                enabled: true,
+                match_mode: "all".into(),
+                conditions: vec![FilterCondition { field: "from".into(), op: "contains".into(), value: from.into() }],
+                actions: vec![FilterAction { action_type: "move".into(), action_value: Some(folder.into()) }],
+                stop_processing: true,
+            },
+        };
+        let mut s = Script::parse("");
+        s.add(mv("Everything home", "example.com", "INBOX")).unwrap();
+        let id = s.add_first(mv("News", "news@example.com", "News"), Some("Spam senders")).unwrap();
+        let names: Vec<String> = s.rules().into_iter().map(|r| r.name).collect();
+        assert_eq!(names, ["News", "Everything home"]);
+        assert_eq!(s.rules().iter().find(|r| r.id == id).unwrap().name, "News", "the id is the new rule's");
+
+        s.set_sender_blocked("Spam senders", "spam@example.org", "Junk", true).unwrap();
+        let id = s.add_first(mv("Shop", "shop@example.com", "Receipts"), Some("Spam senders")).unwrap();
+        let names: Vec<String> = s.rules().into_iter().map(|r| r.name).collect();
+        assert_eq!(names, ["Spam senders", "Shop", "News", "Everything home"]);
+        assert_eq!(s.rules().iter().find(|r| r.id == id).unwrap().name, "Shop");
+        // The text is in that order too, after the require.
+        let text = s.to_text();
+        assert!(text.trim_start().starts_with("require"), "{text}");
+        let pos = |n: &str| text.find(&format!("# rule:[{n}]")).unwrap();
+        assert!(pos("Spam senders") < pos("Shop") && pos("Shop") < pos("News") && pos("News") < pos("Everything home"), "{text}");
     }
 }

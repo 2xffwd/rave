@@ -53,7 +53,8 @@ describe("FilterRuleDialog from a search", () => {
   it("starts with the search's conditions and lists what it does not use", () => {
     const { dialog } = open({ type: "create", source: sourceFromSearch("from:shop@example.com invoice in:Archive is:unread") });
     expect(values(dialog)).toEqual(["shop@example.com", "invoice"]);
-    expect((within(dialog).getByLabelText("Name") as HTMLInputElement).value).toBe("from:shop@example.com invoice in:Archive is:unread");
+    // Named after what it does (no folder chosen yet).
+    expect((within(dialog).getByLabelText("Name") as HTMLInputElement).value).toBe("From shop@example.com, “invoice”");
     const unused = within(dialog).getByTestId("filter-unused");
     expect(within(unused).getByText("folder: Archive")).toBeTruthy();
     expect(within(unused).getByText("unread")).toBeTruthy();
@@ -95,9 +96,10 @@ describe("FilterRuleDialog from a search", () => {
 
     expect(createMutate).toHaveBeenCalledTimes(1);
     expect(createMutate.mock.calls[0][0]).toMatchObject({
-      name: "from:shop@example.com",
+      name: "From shop@example.com → Receipts",
       conditions: [{ field: "from", op: "contains", value: "shop@example.com" }],
       actions: [{ action_type: "move", action_value: "Receipts" }],
+      first: true,
     });
     expect(startMutate).toHaveBeenCalledTimes(1);
     const job = startMutate.mock.calls[0][0] as StartBulkJob;
@@ -105,13 +107,32 @@ describe("FilterRuleDialog from a search", () => {
       set: { query: "from:shop@example.com" },
       action: "filter",
       actions: [{ action_type: "move", action_value: "Receipts" }],
-      filterName: "from:shop@example.com",
+      filterName: "From shop@example.com → Receipts",
       expected: 12,
     });
     // Closed once the job has started (or failed to).
     expect(onClose).not.toHaveBeenCalled();
     (startMutate.mock.calls[0][1] as { onSettled: () => void }).onSettled();
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("never starts with Also apply ticked, also when opened again after it was ticked", () => {
+    const box = () => screen.getByRole("checkbox", { name: /that match now/ }) as HTMLInputElement;
+    const first = render(
+      <FilterRuleDialog mode={{ type: "create", source: sourceFromSearch("from:bob") }} folders={FOLDERS} tags={TAGS} sieveMode={false} onClose={vi.fn()} />,
+    );
+    expect(box().disabled).toBe(false);
+    expect(box().checked).toBe(false);
+    fireEvent.click(box());
+    expect(box().checked).toBe(true);
+    // Closing unmounts the dialog; the next one starts over.
+    first.unmount();
+    render(<FilterRuleDialog mode={{ type: "create", source: sourceFromSender("bob@example.com") }} folders={FOLDERS} tags={TAGS} sieveMode={false} onClose={vi.fn()} />);
+    expect(box().checked).toBe(false);
+    // Nothing to apply: unticked.
+    count.value = 0;
+    fireEvent.change(screen.getByLabelText("Value"), { target: { value: "carol@example.com" } });
+    expect(box().checked).toBe(false);
   });
 
   it("without the box ticked only the rule is saved", () => {
@@ -134,6 +155,36 @@ describe("FilterRuleDialog from a search", () => {
     fireEvent.change(within(dialog).getByDisplayValue("Move to folder"), { target: { value: "forward" } });
     expect((within(dialog).getByRole("checkbox", { name: /that match now/ }) as HTMLInputElement).disabled).toBe(true);
     expect(within(dialog).getByText(/Forwarding is for new mail only/)).toBeTruthy();
+  });
+});
+
+describe("Stop processing more rules", () => {
+  const stopBox = (dialog: HTMLElement) => within(dialog).getByRole("checkbox", { name: /Stop processing/ }) as HTMLInputElement;
+
+  it("is on for a rule from a search that moves or deletes, off for one that only marks or tags", () => {
+    const { dialog } = open({ type: "create", source: sourceFromSearch("from:bob") });
+    expect(stopBox(dialog).checked).toBe(true);
+    const action = within(dialog).getByDisplayValue("Move to folder");
+    fireEvent.change(action, { target: { value: "mark_read" } });
+    expect(stopBox(dialog).checked).toBe(false);
+    fireEvent.change(action, { target: { value: "delete" } });
+    expect(stopBox(dialog).checked).toBe(true);
+  });
+
+  it("keeps the user's choice and sends it", () => {
+    createMutate.mockReset();
+    const { dialog } = open({ type: "create", source: sourceFromSearch("from:bob") });
+    fireEvent.click(stopBox(dialog));
+    expect(stopBox(dialog).checked).toBe(false);
+    fireEvent.change(within(dialog).getByDisplayValue("Select folder..."), { target: { value: "Receipts" } });
+    expect(stopBox(dialog).checked).toBe(false);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save rule" }));
+    expect(createMutate.mock.calls[0][0]).toMatchObject({ stop_processing: false });
+  });
+
+  it("stays off by default for a new rule in Settings", () => {
+    render(<FilterRuleDialog mode={{ type: "create" }} folders={FOLDERS} tags={TAGS} sieveMode={false} onClose={vi.fn()} />);
+    expect((screen.getByRole("checkbox", { name: /Stop processing/ }) as HTMLInputElement).checked).toBe(false);
   });
 });
 
@@ -173,6 +224,33 @@ describe("FilterRuleDialog in Settings", () => {
     const sieveField = screen.getByLabelText("Field") as HTMLSelectElement;
     expect([...sieveField.options].map((o) => o.value)).not.toContain("subject_or_body");
   });
+
+  it("warns when a rule above already moves the same messages", () => {
+    const home = {
+      id: "r1", name: "Home", enabled: true, priority: 0, match_mode: "all" as const, stop_processing: true,
+      conditions: [{ field: "from" as const, op: "domain_equals" as const, value: "example.com" }],
+      actions: [{ action_type: "move" as const, action_value: "INBOX" }], created_at: "", updated_at: "",
+    };
+    render(<FilterRuleDialog mode={{ type: "create" }} folders={FOLDERS} tags={TAGS} sieveMode={false} rules={[home]} onClose={vi.fn()} />);
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Value"), { target: { value: "shop@example.com" } });
+    expect(screen.getByRole("alert").textContent).toMatch(/Rule “Home” above already moves these messages/);
+  });
+
+  it("names a rule from a message after what it does, until a name is typed", () => {
+    open({ type: "create", source: sourceFromSender("news@example.com") });
+    const dialog = screen.getByRole("dialog", { name: "Create filter" });
+    const name = () => (within(dialog).getByLabelText("Name") as HTMLInputElement).value;
+    expect(name()).toBe("From news@example.com");
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Anyone at example.com" }));
+    const action = within(dialog).getByDisplayValue("Move to folder");
+    fireEvent.change(action, { target: { value: "tag" } });
+    fireEvent.change(within(dialog).getByDisplayValue("Select tag..."), { target: { value: "tag-1" } });
+    expect(name()).toBe("From @example.com → tag Bills");
+    fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "My rule" } });
+    fireEvent.change(action, { target: { value: "mark_read" } });
+    expect(name()).toBe("My rule");
+  });
 });
 
 describe("FilterRuleDialog from a filter suggestion (#89)", () => {
@@ -203,7 +281,10 @@ describe("FilterRuleDialog from a filter suggestion (#89)", () => {
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Save rule" }));
     expect(createMutate.mock.calls[0][0]).toMatchObject({
-      name: "corp.example",
+      // Named after what it does, which follows the narrowing.
+      name: "From b@corp.example → tag Bills",
+      first: true,
+      stop_processing: false,
       conditions: [{ field: "from", op: "contains", value: "b@corp.example" }],
       actions: [{ action_type: "tag", action_value: "tag-1" }],
     });
@@ -216,5 +297,33 @@ describe("FilterRuleDialog from a filter suggestion (#89)", () => {
     expect(values(dialog)).toEqual(["news@shop.example"]);
     const selects = within(dialog).getAllByRole("combobox") as HTMLSelectElement[];
     expect(selects.some((s) => s.value === "Receipts")).toBe(true);
+  });
+});
+
+describe("FilterRuleDialog from a filter suggestion: place, stop and name", () => {
+  it("goes first, stops further rules for a move, and is named after what it does", () => {
+    createMutate.mockReset();
+    const source = sourceFromSuggestion({ key: "example.com", by_domain: true, sender: "news@example.com", kind: "folder", target: "Receipts" });
+    open({ type: "create", source });
+    const dialog = screen.getByRole("dialog", { name: "Create filter" });
+    expect((within(dialog).getByLabelText("Name") as HTMLInputElement).value).toBe("From @example.com → Receipts");
+    expect((within(dialog).getByRole("checkbox", { name: /Stop processing/ }) as HTMLInputElement).checked).toBe(true);
+    expect((within(dialog).getByRole("checkbox", { name: /that match now/ }) as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save rule" }));
+    expect(createMutate.mock.calls[0][0]).toMatchObject({
+      name: "From @example.com → Receipts",
+      first: true,
+      stop_processing: true,
+      conditions: [{ field: "from", op: "domain_equals", value: "example.com" }],
+      actions: [{ action_type: "move", action_value: "Receipts" }],
+    });
+  });
+
+  it("a tag suggestion does not stop further rules", () => {
+    const source = sourceFromSuggestion({ key: "bob@example.com", by_domain: false, sender: "bob@example.com", kind: "tag", target: "tag-1" });
+    open({ type: "create", source });
+    const dialog = screen.getByRole("dialog", { name: "Create filter" });
+    expect((within(dialog).getByLabelText("Name") as HTMLInputElement).value).toBe("From bob@example.com → tag Bills");
+    expect((within(dialog).getByRole("checkbox", { name: /Stop processing/ }) as HTMLInputElement).checked).toBe(false);
   });
 });
