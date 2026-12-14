@@ -16,7 +16,8 @@ const TABBABLE =
   'input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
 
 function tabbables(dialog: HTMLElement): HTMLElement[] {
-  return Array.from(dialog.querySelectorAll<HTMLElement>(TABBABLE));
+  // Not what is hidden (a file input behind its button): Tab skips it too.
+  return Array.from(dialog.querySelectorAll<HTMLElement>(TABBABLE)).filter((el) => !el.closest("[hidden]"));
 }
 
 /** role, aria-modal, named by its title (and described by its description when it has one), focus inside. */

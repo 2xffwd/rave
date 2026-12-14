@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useChatMemberSearch, useChatMembers, useResolveMentions, type ChatSendText } from "@/hooks/useChat";
+import { Sheet } from "@/components/ui/Sheet";
 import { DemoLocked, LOCKED_CLASS, useDemo } from "@/components/shared/DemoLocked";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { isNativeApp } from "@/lib/nativeBridge";
@@ -273,7 +274,10 @@ function AddSheet({
   const recorderApp = useRef<HTMLInputElement>(null);
   const root = useRef<HTMLDivElement>(null);
 
+  // The desktop popover closes on Escape and a click elsewhere (the phone's
+  // sheet does that itself).
   useEffect(() => {
+    if (mobile) return;
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
@@ -286,7 +290,7 @@ function AddSheet({
       document.removeEventListener("keydown", onKey);
       document.removeEventListener("mousedown", onDown);
     };
-  }, [onClose]);
+  }, [mobile, onClose]);
 
   const input = (ref: React.RefObject<HTMLInputElement | null>, testId: string, props: React.InputHTMLAttributes<HTMLInputElement>) => (
     <input
@@ -317,63 +321,68 @@ function AddSheet({
     </button>
   );
 
-  return (
+  const content = (
     <>
-      {mobile && <div className="fixed inset-0 z-40 bg-black/40" aria-hidden />}
-      <div
-        ref={root}
-        role="dialog"
-        aria-label={t("addMenu")}
-        data-testid="chat-add-sheet"
-        className={cn(
-          "z-50 border border-border bg-popover p-2 shadow-xl",
-          mobile
-            ? "fixed inset-x-0 bottom-0 rounded-t-2xl pb-[max(0.5rem,env(safe-area-inset-bottom))]"
-            : "absolute bottom-full left-2 mb-2 w-80 rounded-xl",
-        )}
-      >
-        {mobile && <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-muted-foreground/30" aria-hidden />}
-        <p className="px-3 pb-1 pt-1 text-xs font-semibold text-muted-foreground">{t("photosVideos")}</p>
-        <div className="grid grid-cols-3 gap-2 px-2 pb-2">
-          <button
-            type="button"
-            data-testid="chat-add-camera"
-            onClick={() => camera.current?.click()}
-            className="flex aspect-square flex-col items-center justify-center gap-1 rounded-lg bg-muted text-xs hover:bg-accent"
-          >
-            <Camera className="size-6" aria-hidden />
-            {t("camera")}
-          </button>
-          <button
-            type="button"
-            data-testid="chat-add-gallery"
-            onClick={() => gallery.current?.click()}
-            className="col-span-2 flex flex-col items-center justify-center gap-1 rounded-lg bg-muted text-xs hover:bg-accent"
-          >
-            <ImageIcon className="size-6" aria-hidden />
-            {t("choosePhoto")}
-          </button>
-        </div>
-        <div className="border-t border-border pt-1">
-          {row(<Mic className="size-4" />, t("recordAudio"), () => {
-            // Without recording here (the Android app), the phone's sound recorder.
-            if (!canRecord) {
-              recorderApp.current?.click();
-              return;
-            }
-            onClose();
-            onRecordAudio();
-          }, "chat-add-audio")}
-          {row(<Video className="size-4" />, t("recordVideo"), () => videoCam.current?.click(), "chat-add-video")}
-          {row(<Paperclip className="size-4" />, t("uploadFile"), () => any.current?.click(), "chat-add-file")}
-        </div>
-        {input(camera, "chat-camera-input", { accept: "image/*", capture: "environment" })}
-        {input(videoCam, "chat-video-input", { accept: "video/*", capture: "user" })}
-        {input(gallery, "chat-gallery-input", { accept: "image/*,video/*", multiple: true })}
-        {input(any, "chat-file-input", { multiple: true })}
-        {input(recorderApp, "chat-audio-input", { accept: "audio/*", capture: "user" })}
+      <p className="px-3 pb-1 pt-1 text-xs font-semibold text-muted-foreground">{t("photosVideos")}</p>
+      <div className="grid grid-cols-3 gap-2 px-2 pb-2">
+        <button
+          type="button"
+          data-testid="chat-add-camera"
+          onClick={() => camera.current?.click()}
+          className="flex aspect-square flex-col items-center justify-center gap-1 rounded-lg bg-muted text-xs hover:bg-accent"
+        >
+          <Camera className="size-6" aria-hidden />
+          {t("camera")}
+        </button>
+        <button
+          type="button"
+          data-testid="chat-add-gallery"
+          onClick={() => gallery.current?.click()}
+          className="col-span-2 flex flex-col items-center justify-center gap-1 rounded-lg bg-muted text-xs hover:bg-accent"
+        >
+          <ImageIcon className="size-6" aria-hidden />
+          {t("choosePhoto")}
+        </button>
       </div>
+      <div className="border-t border-border pt-1">
+        {row(<Mic className="size-4" />, t("recordAudio"), () => {
+          // Without recording here (the Android app), the phone's sound recorder.
+          if (!canRecord) {
+            recorderApp.current?.click();
+            return;
+          }
+          onClose();
+          onRecordAudio();
+        }, "chat-add-audio")}
+        {row(<Video className="size-4" />, t("recordVideo"), () => videoCam.current?.click(), "chat-add-video")}
+        {row(<Paperclip className="size-4" />, t("uploadFile"), () => any.current?.click(), "chat-add-file")}
+      </div>
+      {input(camera, "chat-camera-input", { accept: "image/*", capture: "environment" })}
+      {input(videoCam, "chat-video-input", { accept: "video/*", capture: "user" })}
+      {input(gallery, "chat-gallery-input", { accept: "image/*,video/*", multiple: true })}
+      {input(any, "chat-file-input", { multiple: true })}
+      {input(recorderApp, "chat-audio-input", { accept: "audio/*", capture: "user" })}
     </>
+  );
+
+  // Phones: a modal sheet from the bottom (focus kept in it, Escape, tap outside).
+  if (mobile) {
+    return (
+      <Sheet title={t("addMenu")} onClose={onClose} testId="chat-add-sheet" className="p-2 pt-0">
+        {content}
+      </Sheet>
+    );
+  }
+  return (
+    <div
+      ref={root}
+      role="dialog"
+      aria-label={t("addMenu")}
+      data-testid="chat-add-sheet"
+      className="absolute bottom-full left-2 z-50 mb-2 w-80 rounded-xl border border-border bg-popover p-2 shadow-xl"
+    >
+      {content}
+    </div>
   );
 }
 
