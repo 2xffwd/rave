@@ -3254,6 +3254,8 @@
       "bulkJobBusy": "Otra acción sobre muchos mensajes sigue en curso. Espera a que termine o detenla.",
       "deleteNotConfirmed": "Eliminar definitivamente requiere tu confirmación y solo se aplica a la papelera.",
       "bulkSetChanged": "La selección ha cambiado desde que la elegiste: ahora tiene {detail} mensajes.",
+      "autoEmptyChanged": "Los ajustes se cambiaron en otra ventana. Ahora se muestran tal como están.",
+      "autoEmptyNotPreviewed": "Mira primero lo que se eliminaría de inmediato.",
       "bulkFolderRenumbered": "El servidor de correo renumeró los mensajes de {detail}. Vuelve a seleccionar los mensajes.",
       "folderNotArchivable": "«{detail}» es una carpeta estándar y no se puede archivar como etiquetas ni restaurar en ella",
       "archiveFolderMissing": "No hay carpeta de archivo",

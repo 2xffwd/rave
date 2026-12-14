@@ -3254,6 +3254,8 @@
       "bulkJobBusy": "È ancora in corso un’altra azione su molti messaggi. Attendi o interrompila.",
       "deleteNotConfirmed": "L’eliminazione definitiva richiede la tua conferma e vale solo per il cestino.",
       "bulkSetChanged": "La selezione è cambiata da quando l’hai scelta: ora contiene {detail} messaggi.",
+      "autoEmptyChanged": "Le impostazioni sono state cambiate in un'altra finestra. Ora sono mostrate come sono.",
+      "autoEmptyNotPreviewed": "Guarda prima cosa verrebbe eliminato subito.",
       "bulkFolderRenumbered": "Il server di posta ha rinumerato i messaggi in {detail}. Seleziona di nuovo i messaggi.",
       "folderNotArchivable": "“{detail}” è una cartella standard e non può essere archiviata come etichette né usata come destinazione di un ripristino",
       "archiveFolderMissing": "Non c'è una cartella Archivio",

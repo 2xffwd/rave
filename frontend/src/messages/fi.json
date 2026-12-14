@@ -3254,6 +3254,8 @@
       "bulkJobBusy": "Toinen monen viestin toiminto on vielä käynnissä. Odota sitä tai pysäytä se.",
       "deleteNotConfirmed": "Pysyvä poisto vaatii vahvistuksesi ja koskee vain roskakoria.",
       "bulkSetChanged": "Valinta on muuttunut sen jälkeen, kun valitsit sen: siinä on nyt {detail} viestiä.",
+      "autoEmptyChanged": "Asetuksia muutettiin toisessa ikkunassa. Ne näytetään nyt sellaisina kuin ne ovat.",
+      "autoEmptyNotPreviewed": "Katso ensin, mitä poistettaisiin heti.",
       "bulkFolderRenumbered": "Sähköpostipalvelin numeroi kansion {detail} viestit uudelleen. Valitse viestit uudelleen.",
       "folderNotArchivable": "”{detail}” on vakiokansio, eikä sitä voi arkistoida tunnisteiksi tai palauttaa siihen",
       "archiveFolderMissing": "Arkistokansiota ei ole",

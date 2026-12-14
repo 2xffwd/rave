@@ -35,4 +35,14 @@ export interface AutoEmptyPreviewFolder {
   count: number;
   by: AutoEmptyBasis | null;
   error: string | null;
+  /** The cutoff day (YYYY-MM-DD), sent back when saving the change. */
+  cutoff: string;
 }
+
+/** A change of the periods (PUT): the stored ones it was made from, and the cutoff of each folder's preview. */
+export type AutoEmptyUpdate = {
+  trash_days: number | null;
+  junk_days: number | null;
+  was: { trash_days: number | null; junk_days: number | null };
+  previewed: { trash?: string; junk?: string };
+};

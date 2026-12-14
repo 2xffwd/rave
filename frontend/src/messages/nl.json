@@ -3254,6 +3254,8 @@
       "bulkJobBusy": "Er loopt nog een andere actie op veel berichten. Wacht erop of stop hem.",
       "deleteNotConfirmed": "Definitief verwijderen vraagt je bevestiging en geldt alleen voor de prullenbak.",
       "bulkSetChanged": "De selectie is gewijzigd sinds je die koos: er zijn nu {detail} berichten.",
+      "autoEmptyChanged": "De instellingen zijn in een ander venster gewijzigd. Ze worden nu getoond zoals ze zijn.",
+      "autoEmptyNotPreviewed": "Bekijk eerst wat er meteen verwijderd zou worden.",
       "bulkFolderRenumbered": "De mailserver heeft de berichten in {detail} opnieuw genummerd. Selecteer de berichten opnieuw.",
       "folderNotArchivable": "“{detail}” is een standaardmap en kan niet als labels worden gearchiveerd of als doel voor herstel worden gebruikt",
       "archiveFolderMissing": "Er is geen archiefmap",

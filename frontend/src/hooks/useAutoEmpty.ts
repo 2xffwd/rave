@@ -2,7 +2,8 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiGet, apiPut } from "@/lib/api";
-import type { AutoEmptyPreviewFolder, AutoEmptySettings } from "@/types/autoEmpty";
+import { ApiRequestError } from "@/lib/apiErrors";
+import type { AutoEmptyPreviewFolder, AutoEmptySettings, AutoEmptyUpdate } from "@/types/autoEmpty";
 
 const KEY = ["auto-empty"] as const;
 
@@ -13,8 +14,12 @@ export function useAutoEmpty() {
 export function useUpdateAutoEmpty() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (p: { trash_days: number | null; junk_days: number | null }) => apiPut<AutoEmptySettings>("/settings/auto-empty", p),
+    mutationFn: (p: AutoEmptyUpdate) => apiPut<AutoEmptySettings>("/settings/auto-empty", p),
     onSuccess: (result) => queryClient.setQueryData(KEY, result),
+    // Changed elsewhere meanwhile: show what is stored now.
+    onError: (e) => {
+      if (e instanceof ApiRequestError && e.code === "AUTO_EMPTY_CHANGED") void queryClient.invalidateQueries({ queryKey: KEY });
+    },
   });
 }
 

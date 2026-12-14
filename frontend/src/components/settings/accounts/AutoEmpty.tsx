@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { AlertDialog } from "@/components/ui/AlertDialog";
 import { DemoLocked, LOCKED_CLASS, useDemo } from "@/components/shared/DemoLocked";
 import { useAutoEmpty, useAutoEmptyPreview, useUpdateAutoEmpty } from "@/hooks/useAutoEmpty";
-import { errorMessage } from "@/lib/apiErrors";
+import { ApiRequestError, errorMessage } from "@/lib/apiErrors";
 import { decodeImapUtf7 } from "@/lib/imapUtf7";
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -73,7 +73,14 @@ export function AutoEmpty() {
   };
 
   const store = () => {
-    const next = { trash_days: chosen.trash, junk_days: chosen.junk };
+    const previewed: { trash?: string; junk?: string } = {};
+    for (const f of preview.data ?? []) previewed[f.kind] = f.cutoff;
+    const next = {
+      trash_days: chosen.trash,
+      junk_days: chosen.junk,
+      was: { trash_days: saved.trash, junk_days: saved.junk },
+      previewed: needsPreview ? previewed : {},
+    };
     update.mutate(next, {
       onSuccess: () => {
         setAsking(null);
@@ -82,6 +89,8 @@ export function AutoEmpty() {
       },
       onError: (e) => {
         setAsking(null);
+        // Changed in another window: start over from what is stored now.
+        if (e instanceof ApiRequestError && e.code === "AUTO_EMPTY_CHANGED") setDraft(null);
         toast.error(errorMessage(e));
       },
     });

@@ -170,7 +170,12 @@ More in [attachment search](attachment-search.md).
   removed, by UID: other mail marked deleted in the folder stays (a server without UIDPLUS gets the
   folder skipped while any is). Before a folder is turned on or its period shortened, Settings
   counts the messages that would go right away, per folder (zero too), and saving asks first when
-  any would; turning it off or lengthening needs no count. Under the setting, the last run's
+  any would; turning it off or lengthening needs no count. The server takes a folder turned on or
+  shortened only after that count, and a change from a page showing old settings (another window)
+  is refused and the page shows the current ones. By received date a message stays a day longer
+  (servers compare that date in the message's own time zone). A removal that fails after
+  marking the messages takes the marks off again, and a server clock far ahead of the last run
+  and of the newest mail deletes nothing. Under the setting, the last run's
   outcome per folder; a folder that failed is tried again within the hour. With no Rave window
   open it runs as long as Rave keeps your login for work in the background (the same as for push
   and scheduled mail), otherwise at your next sign-in. For [connected accounts](other-accounts.md),

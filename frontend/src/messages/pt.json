@@ -3254,6 +3254,8 @@
       "bulkJobBusy": "Outra ação em muitas mensagens ainda está em andamento. Aguarde ou pare-a.",
       "deleteNotConfirmed": "Excluir definitivamente exige sua confirmação e só vale para a lixeira.",
       "bulkSetChanged": "A seleção mudou desde que você a escolheu: agora tem {detail} mensagens.",
+      "autoEmptyChanged": "As definições foram alteradas noutra janela. Agora são mostradas como estão.",
+      "autoEmptyNotPreviewed": "Veja primeiro o que seria eliminado de imediato.",
       "bulkFolderRenumbered": "O servidor de e-mail renumerou as mensagens em {detail}. Selecione as mensagens novamente.",
       "folderNotArchivable": "“{detail}” é uma pasta padrão e não pode ser arquivada como marcadores nem receber uma restauração",
       "archiveFolderMissing": "Não há pasta de arquivo",

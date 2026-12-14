@@ -310,6 +310,10 @@ pub mod codes {
     /// "Select all N matching": the set is not the one the user confirmed
     /// any more (mail came or went); `detail` has the new count.
     pub const BULK_SET_CHANGED: &str = "BULK_SET_CHANGED";
+    /// Empty Trash and Junk: the settings were changed since the page loaded them.
+    pub const AUTO_EMPTY_CHANGED: &str = "AUTO_EMPTY_CHANGED";
+    /// Empty Trash and Junk: a folder turned on or shortened without its preview.
+    pub const AUTO_EMPTY_NOT_PREVIEWED: &str = "AUTO_EMPTY_NOT_PREVIEWED";
     /// "Select all N matching" or its Undo: the server renumbered a folder's
     /// messages (UIDVALIDITY changed); `detail` has the folder.
     pub const BULK_FOLDER_RENUMBERED: &str = "BULK_FOLDER_RENUMBERED";

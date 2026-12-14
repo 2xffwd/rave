@@ -3254,6 +3254,8 @@
       "bulkJobBusy": "En anden handling på mange beskeder kører stadig. Vent på den, eller stop den.",
       "deleteNotConfirmed": "Permanent sletning kræver din bekræftelse og gælder kun papirkurven.",
       "bulkSetChanged": "Udvalget er ændret, siden du valgte det: det har nu {detail} beskeder.",
+      "autoEmptyChanged": "Indstillingerne blev ændret i et andet vindue. De vises nu, som de er.",
+      "autoEmptyNotPreviewed": "Se først, hvad der ville blive slettet med det samme.",
       "bulkFolderRenumbered": "Mailserveren har omnummereret beskederne i {detail}. Vælg beskederne igen.",
       "folderNotArchivable": "“{detail}” er en standardmappe og kan ikke arkiveres som etiketter eller gendannes til",
       "archiveFolderMissing": "Der er ingen arkivmappe",

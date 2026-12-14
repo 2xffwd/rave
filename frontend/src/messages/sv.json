@@ -3254,6 +3254,8 @@
       "bulkJobBusy": "En annan åtgärd på många meddelanden pågår fortfarande. Vänta på den eller stoppa den.",
       "deleteNotConfirmed": "Att radera för gott kräver din bekräftelse och gäller bara papperskorgen.",
       "bulkSetChanged": "Urvalet har ändrats sedan du valde det: det har nu {detail} meddelanden.",
+      "autoEmptyChanged": "Inställningarna ändrades i ett annat fönster. De visas nu som de är.",
+      "autoEmptyNotPreviewed": "Titta först på vad som skulle raderas direkt.",
       "bulkFolderRenumbered": "E-postservern numrerade om meddelandena i {detail}. Välj meddelandena igen.",
       "folderNotArchivable": "”{detail}” är en standardmapp och kan inte arkiveras som taggar eller återställas till",
       "archiveFolderMissing": "Det finns ingen arkivmapp",

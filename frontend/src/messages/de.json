@@ -3254,6 +3254,8 @@
       "bulkJobBusy": "Eine andere Aktion auf vielen Nachrichten läuft noch. Warte darauf oder stoppe sie.",
       "deleteNotConfirmed": "Endgültiges Löschen braucht deine Bestätigung und gilt nur für den Papierkorb.",
       "bulkSetChanged": "Die Auswahl hat sich geändert, seit du sie getroffen hast: Sie umfasst jetzt {detail} Nachrichten.",
+      "autoEmptyChanged": "Die Einstellungen wurden in einem anderen Fenster geändert. Sie werden jetzt so angezeigt, wie sie sind.",
+      "autoEmptyNotPreviewed": "Sieh dir zuerst an, was sofort gelöscht würde.",
       "bulkFolderRenumbered": "Der Mailserver hat die Nachrichten in {detail} neu nummeriert. Wähle die Nachrichten erneut aus.",
       "folderNotArchivable": "„{detail}“ ist ein Standardordner und kann nicht als Tags archiviert oder als Ziel einer Wiederherstellung verwendet werden",
       "archiveFolderMissing": "Es gibt keinen Archivordner",

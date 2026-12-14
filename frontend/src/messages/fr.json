@@ -3254,6 +3254,8 @@
       "bulkJobBusy": "Une autre action sur de nombreux messages est encore en cours. Attendez-la ou arrêtez-la.",
       "deleteNotConfirmed": "La suppression définitive demande votre confirmation et ne concerne que la corbeille.",
       "bulkSetChanged": "La sélection a changé depuis votre choix : elle compte maintenant {detail} messages.",
+      "autoEmptyChanged": "Les réglages ont été modifiés dans une autre fenêtre. Ils sont maintenant affichés tels qu'ils sont.",
+      "autoEmptyNotPreviewed": "Regardez d'abord ce qui serait supprimé tout de suite.",
       "bulkFolderRenumbered": "Le serveur de messagerie a renuméroté les messages de {detail}. Sélectionnez à nouveau les messages.",
       "folderNotArchivable": "« {detail} » est un dossier standard : il ne peut pas être archivé sous forme d’étiquettes ni servir de destination de restauration",
       "archiveFolderMissing": "Il n’y a pas de dossier d’archives",
