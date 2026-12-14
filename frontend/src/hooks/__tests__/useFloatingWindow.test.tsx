@@ -1,4 +1,5 @@
 import { fireEvent, render } from "@testing-library/react";
+import { act } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { useFloatingWindow } from "../useFloatingWindow";
 
@@ -43,5 +44,26 @@ describe("useFloatingWindow", () => {
     drag(container.querySelector('[data-resize="n"]')!, 0, -40);
     expect(parseFloat(win.style.height)).toBe(height + 40);
     expect(parseFloat(win.style.top)).toBe(start.top - 40);
+  });
+
+  it("opens a window remembered off the right edge wholly on screen (a smaller screen since)", () => {
+    // Saved on a wide monitor: x 2400 on a 1600 px screen now.
+    localStorage.setItem("rav-window-test-window", JSON.stringify({ x: 2400, y: 900, w: 600, h: 400 }));
+    const { getByTestId } = render(<Win />);
+    const st = getByTestId("win").style;
+    expect(parseFloat(st.left) + parseFloat(st.width)).toBeLessThanOrEqual(1600 - 8);
+    expect(parseFloat(st.top) + parseFloat(st.height)).toBeLessThanOrEqual(1000 - 8);
+  });
+
+  it("moves back wholly on screen when the browser window gets smaller", () => {
+    localStorage.setItem("rav-window-test-window", JSON.stringify({ x: 900, y: 500, w: 600, h: 400 }));
+    const { getByTestId } = render(<Win />);
+    act(() => {
+      Object.assign(window, { innerWidth: 1200, innerHeight: 800 });
+      window.dispatchEvent(new Event("resize"));
+    });
+    const st = getByTestId("win").style;
+    expect(parseFloat(st.left) + parseFloat(st.width)).toBeLessThanOrEqual(1200 - 8);
+    expect(parseFloat(st.top) + parseFloat(st.height)).toBeLessThanOrEqual(800 - 8);
   });
 });

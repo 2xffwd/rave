@@ -27,16 +27,31 @@ function clamp(g: Geometry): Geometry {
   };
 }
 
+/**
+ * Wholly on screen: for a window that opens or a screen that changed size
+ * (another monitor, a dock unplugged). Dragging may leave it partly off
+ * screen (`clamp`), but a remembered place never opens it there.
+ */
+export function fitOnScreen(g: Geometry): Geometry {
+  const c = clamp(g);
+  if (typeof window === "undefined") return c;
+  return {
+    ...c,
+    x: Math.min(Math.max(c.x, 8), window.innerWidth - c.w - 8),
+    y: Math.min(Math.max(c.y, 8), window.innerHeight - c.h - 8),
+  };
+}
+
 function initial(key: string, width: number, height: number): Geometry {
   try {
     const saved = JSON.parse(localStorage.getItem(`rav-window-${key}`) ?? "null");
-    if (saved && typeof saved.x === "number") return clamp(saved);
+    if (saved && typeof saved.x === "number") return fitOnScreen(saved);
   } catch {
     // Not remembered: use the default place.
   }
   if (typeof window === "undefined") return { x: 0, y: 0, w: width, h: height };
   // Bottom right, as mail programs open new messages.
-  return clamp({ x: window.innerWidth - width - 24, y: window.innerHeight - height - 24, w: width, h: height });
+  return fitOnScreen({ x: window.innerWidth - width - 24, y: window.innerHeight - height - 24, w: width, h: height });
 }
 
 /**
@@ -72,9 +87,9 @@ export function useFloatingWindow(key: string, width: number, height: number) {
     return () => window.removeEventListener("rav-window-moved", onMoved);
   }, [key]);
 
-  // Stay on screen when the browser window gets smaller.
+  // Wholly on screen again when the browser window gets smaller.
   useEffect(() => {
-    const onResize = () => setGeo((g) => clamp(g));
+    const onResize = () => setGeo((g) => fitOnScreen(g));
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, []);
