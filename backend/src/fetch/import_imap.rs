@@ -647,7 +647,7 @@ impl<'a> Run<'a> {
     }
 
     /// The headers of these UIDs; a FETCH that fails is split in halves until
-    /// the message is found. A throttling answer waits (the run ends), unless
+    /// the message is found, which is tried once more before it is given up. A throttling answer waits (the run ends), unless
     /// the same batch got it `POISON_TRIES` times in a row: then it is
     /// split too (`isolating`: answers so on the way are failures, not waits),
     /// so one damaged item cannot stall the import.
@@ -676,7 +676,16 @@ impl<'a> Run<'a> {
                 out.extend(self.metas(b, isolating).await?);
                 return Ok(out);
             }
-            Ok(vec![Err((uids[0], e.to_string()))])
+            // One message: once more on the fresh session (a dropped
+            // connection or a timeout is no reason to give it up for good).
+            match self.s()?.fetch_meta(uids).await {
+                Ok(v) => Ok(v.into_iter().map(Ok).collect()),
+                Err(e2) if !isolating && (is_lockout(&e2) || is_throttled(&e2)) => Err(e2),
+                Err(e2) => {
+                    self.reconnect().await?;
+                    Ok(vec![Err((uids[0], e2.to_string()))])
+                }
+            }
         })
     }
 

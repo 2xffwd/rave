@@ -683,3 +683,27 @@ async fn a_damaged_item_answered_with_a_limit_does_not_stall_the_import() {
         assert_eq!(c.failed, 1, "headers {headers}");
     }
 }
+
+/// A folder with one message whose header FETCH hits a dropped connection
+/// once: read again after the reconnect, not recorded as failed for good.
+#[tokio::test]
+async fn a_single_message_is_read_again_after_a_dropped_connection() {
+    let r = FakeRemote::new();
+    r.folder("Lonely", &[]);
+    r.add("Lonely", Some("<one@x.example>"), "Only one", 5, &[]);
+    let e = env(r).await;
+    e.start_with(&[("INBOX", false)], None).await;
+    e.remote.state.lock().unwrap().fail_metas = 1;
+    assert_eq!(e.run(&mut RunState::default()).await, Outcome::Done);
+    assert_eq!(e.folder_of("Only one").as_deref(), Some("Lonely"));
+    assert_eq!(e.counts().await.failed, 0);
+    // Failing twice in a row: then it is recorded as failed.
+    let r = FakeRemote::new();
+    r.folder("Lonely", &[]);
+    r.add("Lonely", Some("<one@x.example>"), "Only one", 5, &[]);
+    let e = env(r).await;
+    e.start_with(&[("INBOX", false)], None).await;
+    e.remote.state.lock().unwrap().fail_metas = 2;
+    assert_eq!(e.run(&mut RunState::default()).await, Outcome::Done);
+    assert_eq!(e.counts().await.failed, 1);
+}
