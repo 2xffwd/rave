@@ -809,6 +809,7 @@
       "enroll": "Registra",
       "enrolling": "Registrazione...",
       "passkeyCancelled": "La registrazione della passkey è stata annullata o il browser non ha completato la richiesta.",
+      "passkeyFailedInApp": "La passkey non è stata aggiunta. Nell’app, Android consente le passkey solo se può verificare l’indirizzo del tuo server Rave da internet (https con un certificato valido). Altrimenti aggiungi la passkey in un browser e accedi qui con password e codice.",
       "noCredential": "Nessuna credenziale restituita. Riprova.",
       "passkeyAdded": "Passkey \"{name}\" aggiunta",
       "passkeyAddFailed": "Impossibile aggiungere la passkey.",

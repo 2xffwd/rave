@@ -809,6 +809,7 @@
       "enroll": "Enregistrer",
       "enrolling": "Enregistrement…",
       "passkeyCancelled": "L’enregistrement de la clé d’accès a été annulé ou votre navigateur n’a pas terminé la demande.",
+      "passkeyFailedInApp": "La clé d’accès n’a pas été ajoutée. Dans l’application, Android n’autorise les clés d’accès que s’il peut vérifier l’adresse de votre serveur Rave depuis Internet (https avec un certificat valide). Sinon, ajoutez la clé d’accès dans un navigateur et connectez-vous ici avec votre mot de passe et votre code.",
       "noCredential": "Aucun identifiant renvoyé. Réessayez.",
       "passkeyAdded": "Clé d’accès « {name} » ajoutée",
       "passkeyAddFailed": "Impossible d’ajouter la clé d’accès.",

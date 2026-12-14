@@ -809,6 +809,7 @@
       "enroll": "Lisää",
       "enrolling": "Lisätään...",
       "passkeyCancelled": "Pääsyavaimen lisääminen peruttiin, tai selaimesi ei suorittanut pyyntöä loppuun.",
+      "passkeyFailedInApp": "Pääsyavainta ei lisätty. Sovelluksessa Android sallii pääsyavaimet vain, jos se voi tarkistaa Rave-palvelimesi osoitteen internetistä (https ja voimassa oleva varmenne). Lisää muuten pääsyavain selaimessa ja kirjaudu tähän salasanalla ja koodilla.",
       "noCredential": "Tunnistetietoja ei palautettu. Yritä uudelleen.",
       "passkeyAdded": "Pääsyavain ”{name}” lisätty",
       "passkeyAddFailed": "Pääsyavaimen lisääminen epäonnistui.",

@@ -468,8 +468,14 @@ class MainActivity : ComponentActivity() {
             userAgentString = "$userAgentString RaveMail/${BuildConfig.VERSION_NAME}"
         }
         webUserAgent = wv.settings.userAgentString
+        // Passkeys as this app: Android answers only for a server whose domain lists the app in
+        // /.well-known/assetlinks.json (Rave serves it), and the server sees the app's
+        // android:apk-key-hash origin. The WebView may still turn it off: logged for adb logcat.
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_AUTHENTICATION)) {
             WebSettingsCompat.setWebAuthenticationSupport(wv.settings, WebSettingsCompat.WEB_AUTHENTICATION_SUPPORT_FOR_APP)
+            Log.i(TAG, "WebAuthn support: ${WebSettingsCompat.getWebAuthenticationSupport(wv.settings)}")
+        } else {
+            Log.w(TAG, "WebView without WEB_AUTHENTICATION: no passkeys in the app")
         }
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(wv, false)

@@ -42,7 +42,7 @@ import type {
   PasskeyRegisterCompleteResponse,
 } from "@/types/mfa";
 import { ApiRequestError } from "@/lib/apiErrors";
-import { prepareCreationOptions, prfSupport, serializeCreationCredential } from "@/lib/webauthn";
+import { enrolFailedKey, prepareCreationOptions, prfSupport, serializeCreationCredential } from "@/lib/webauthn";
 import { SecondFactorPasskeysCard } from "./SecondFactorPasskeysCard";
 import { SecurityReauthDialog } from "./ReauthDialog";
 import { securityCall } from "@/hooks/useReauth";
@@ -187,7 +187,7 @@ export function SecuritySettings() {
           publicKey: prepareCreationOptions(begin.options.publicKey),
         })) as PublicKeyCredential;
       } catch {
-        setPkError(t("passkeyCancelled"));
+        setPkError(t(enrolFailedKey()));
         setPkLoading(false);
         return;
       }

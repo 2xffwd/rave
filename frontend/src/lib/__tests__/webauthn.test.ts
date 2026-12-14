@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { prfSupport } from "../webauthn";
+import { enrolFailedKey, prfSupport } from "../webauthn";
 
 const original = Object.getOwnPropertyDescriptor(window, "PublicKeyCredential");
 const originalCredentials = Object.getOwnPropertyDescriptor(navigator, "credentials");
@@ -45,5 +45,20 @@ describe("prfSupport (PublicKeyCredential.getClientCapabilities)", () => {
   it("is unknown without WebAuthn", async () => {
     delete (window as unknown as Record<string, unknown>).PublicKeyCredential;
     expect(await prfSupport()).toBe("unknown");
+  });
+});
+
+describe("enrolFailedKey", () => {
+  afterEach(() => {
+    delete (window as unknown as Record<string, unknown>).RaveNative;
+  });
+
+  it("is the browser's cancelled message outside the app", () => {
+    expect(enrolFailedKey()).toBe("passkeyCancelled");
+  });
+
+  it("explains the way around in the Android app", () => {
+    (window as unknown as Record<string, unknown>).RaveNative = { postMessage: () => {} };
+    expect(enrolFailedKey()).toBe("passkeyFailedInApp");
   });
 });

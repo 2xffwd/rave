@@ -809,6 +809,7 @@
       "enroll": "Registrera",
       "enrolling": "Registrerar…",
       "passkeyCancelled": "Registreringen av nyckeln avbröts eller så slutförde webbläsaren inte begäran.",
+      "passkeyFailedInApp": "Nyckeln lades inte till. I appen tillåter Android nycklar bara när den kan kontrollera din Rave-servers adress från internet (https med giltigt certifikat). Lägg annars till nyckeln i en webbläsare och logga in här med lösenord och kod.",
       "noCredential": "Ingen nyckel returnerades. Försök igen.",
       "passkeyAdded": "Nyckeln ”{name}” har lagts till",
       "passkeyAddFailed": "Det gick inte att lägga till nyckeln.",

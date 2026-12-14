@@ -9381,6 +9381,8 @@ exit 0
         }
     }
 
+mod asset_links;
+
 mod mcp;
 mod mcp_oauth;
 

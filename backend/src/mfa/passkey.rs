@@ -14,6 +14,46 @@ use webauthn_rs::prelude::{
 
 use crate::config::AppConfig;
 
+/// A build of the Android app that may use passkeys for this server: listed
+/// in `/.well-known/assetlinks.json` (`routes::asset_links`), and its
+/// `android:apk-key-hash:` origin accepted in the ceremonies.
+pub struct AndroidApp {
+    pub package: &'static str,
+    /// SHA-256 of the signing certificate, colon-separated hex.
+    pub cert_sha256: &'static str,
+}
+
+/// Android's Credential Manager lets an app's WebView use passkeys for a
+/// domain only when that domain lists the app (package and signing
+/// certificate) with `delegate_permission/common.get_login_creds`, and the
+/// ceremony's clientDataJSON then carries the app's origin,
+/// `android:apk-key-hash:<base64url SHA-256 of the certificate>`, instead of
+/// the page's.
+pub const ANDROID_APPS: &[AndroidApp] = &[
+    // The Play app: Google Play app signing key (Play Console → App integrity).
+    AndroidApp {
+        package: "se.sensnology.rave",
+        cert_sha256: "61:AC:03:59:F2:7B:BD:BC:9F:48:89:0B:55:CC:DC:05:61:1F:E6:80:45:DC:0C:4A:85:5F:5D:25:21:B5:BB:9A",
+    },
+    // The side-by-side test build (`preview`), signed with the upload key.
+    AndroidApp {
+        package: "se.sensnology.rave.test",
+        cert_sha256: "C0:A6:D6:19:D1:8D:75:6E:12:F0:BE:C7:DD:09:6A:E9:42:4B:BD:7F:F9:49:9A:A9:9B:0F:E4:CE:69:61:95:40",
+    },
+];
+
+impl AndroidApp {
+    /// The origin Android puts in clientDataJSON for this app.
+    pub fn origin(&self) -> String {
+        let bytes: Vec<u8> = self
+            .cert_sha256
+            .split(':')
+            .map(|h| u8::from_str_radix(h, 16).expect("ANDROID_APPS: hex fingerprint"))
+            .collect();
+        format!("android:apk-key-hash:{}", URL_SAFE_NO_PAD.encode(bytes))
+    }
+}
+
 /// How long a pending ceremony nonce stays valid before we discard it.
 const CEREMONY_TTL: Duration = Duration::from_secs(300);
 
@@ -71,9 +111,16 @@ impl PasskeyService {
             (Some(rp_id), Some(rp_origin)) => {
                 let origin = url::Url::parse(rp_origin)
                     .map_err(|e| format!("Invalid WEBAUTHN_RP_ORIGIN: {e}"))?;
-                let wbn = WebauthnBuilder::new(rp_id, &origin)
+                let mut builder = WebauthnBuilder::new(rp_id, &origin)
                     .map_err(|e| format!("WebauthnBuilder error: {e}"))?
-                    .rp_name("Rave Mail")
+                    .rp_name("Rave Mail");
+                // The Android app's WebView: its ceremonies carry the app's
+                // origin (opaque, so webauthn-rs matches it exactly).
+                for app in ANDROID_APPS {
+                    let o = url::Url::parse(&app.origin()).map_err(|e| format!("Android app origin: {e}"))?;
+                    builder = builder.append_allowed_origin(&o);
+                }
+                let wbn = builder
                     .build()
                     .map_err(|e| format!("Webauthn build error: {e}"))?;
                 Some(wbn)
@@ -453,6 +500,31 @@ pub fn passkey_cred_id(pk: &Passkey) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn android_app_origins_are_the_apk_key_hashes() {
+        let origins: Vec<String> = ANDROID_APPS.iter().map(AndroidApp::origin).collect();
+        assert_eq!(
+            origins,
+            [
+                "android:apk-key-hash:YawDWfJ7vbyfSIkLVczcBWEf5oBF3AxKhV9dJSG1u5o",
+                "android:apk-key-hash:wKbWGdGNdW4S8L7H3Qlq6UJLvX_5SZqpmw_kzmlhlUA",
+            ]
+        );
+    }
+
+    #[test]
+    fn ceremonies_accept_the_page_and_the_android_app() {
+        let mut config: AppConfig = figment::Figment::new().extract().unwrap();
+        config.webauthn_rp_id = Some("mail.example.com".into());
+        config.webauthn_rp_origin = Some("https://mail.example.com".into());
+        let svc = PasskeyService::from_config(&config).unwrap();
+        let allowed: Vec<String> =
+            svc.webauthn.unwrap().get_allowed_origins().iter().map(|u| u.to_string()).collect();
+        let mut expected = vec!["https://mail.example.com/".to_string()];
+        expected.extend(ANDROID_APPS.iter().map(AndroidApp::origin));
+        assert_eq!(allowed, expected);
+    }
 
     fn prf_key() -> Vec<u8> {
         vec![0x42u8; 32]
