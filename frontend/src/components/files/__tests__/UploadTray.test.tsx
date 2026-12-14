@@ -5,7 +5,7 @@ import { UploadAborted, type UploadItem } from "@/lib/filesUpload";
 import { resetUploads, setConflictAsk, useUploadStore } from "@/stores/useUploadStore";
 import { answerConfirm } from "@/test/confirm";
 import type { UploadConflict } from "@/types/files";
-import { UploadTray } from "../UploadTray";
+import { TRAY_CLOSE_MS, UploadTray } from "../UploadTray";
 
 /* The requests themselves (XMLHttpRequest) are replaced: each upload waits for the test to finish it. */
 type Call = {
@@ -67,6 +67,38 @@ describe("the upload tray", () => {
     act(() => useUploadStore.getState().enqueue({ items: [item("a.txt")], emptyFolders: [], tooMany: true }, null));
     expect(useUploadStore.getState().entries).toHaveLength(0);
     expect(calls).toHaveLength(0);
+  });
+
+  it("closes by itself a while after everything went up, not while the pointer is on it, and stays after a failure", async () => {
+    render(<UploadTray />);
+    act(() => useUploadStore.getState().enqueue({ items: [item("a.pdf")], emptyFolders: [] }, null));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    vi.useFakeTimers();
+    try {
+      await act(async () => last().resolve());
+      const tray = screen.getByTestId("upload-tray");
+      fireEvent.mouseEnter(tray);
+      act(() => vi.advanceTimersByTime(TRAY_CLOSE_MS * 2));
+      expect(screen.getByTestId("upload-tray")).toBeTruthy();
+      fireEvent.mouseLeave(tray);
+      act(() => vi.advanceTimersByTime(TRAY_CLOSE_MS - 100));
+      expect(screen.getByTestId("upload-tray")).toBeTruthy();
+      act(() => vi.advanceTimersByTime(200));
+      expect(screen.queryByTestId("upload-tray")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+
+    act(() => useUploadStore.getState().enqueue({ items: [item("b.pdf")], emptyFolders: [] }, null));
+    await waitFor(() => expect(calls).toHaveLength(2));
+    await act(async () => last().reject(new ApiRequestError({ code: "FILES_QUOTA_EXCEEDED", message: "Your files are at their quota" }, 507)));
+    vi.useFakeTimers();
+    try {
+      act(() => vi.advanceTimersByTime(TRAY_CLOSE_MS * 2));
+      expect(screen.getByTestId("upload-tray")).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("shows why an upload failed in words, and tries it again", async () => {

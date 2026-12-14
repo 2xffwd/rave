@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { AlertCircle, Check, ChevronDown, ChevronUp, RotateCw, X } from "lucide-react";
 import { useUploadStore, type UploadEntry } from "@/stores/useUploadStore";
 import { useTranslations } from "@/lib/i18n";
@@ -82,6 +83,9 @@ function Row({ entry }: { entry: UploadEntry }) {
   );
 }
 
+/** How long the tray stays once everything went up (and nothing failed). */
+export const TRAY_CLOSE_MS = 6000;
+
 /**
  * The uploads under way and just done, at the bottom right (above the tab
  * bar on phones): each with its progress, Cancel and Retry, and the error
@@ -94,15 +98,30 @@ export function UploadTray() {
   const collapsed = useUploadStore((s) => s.collapsed);
   const setCollapsed = useUploadStore((s) => s.setCollapsed);
   const dismiss = useUploadStore((s) => s.dismiss);
-  if (entries.length === 0) return null;
+  const [hovered, setHovered] = useState(false);
   const active = entries.filter((e) => e.status === "queued" || e.status === "uploading").length;
   const failed = entries.filter((e) => e.status === "error").length;
+  // All up and nothing failed: the tray goes by itself after a while, not
+  // while the pointer or focus is in it. Failures stay until closed.
+  const settled = entries.length > 0 && active === 0 && failed === 0;
+  useEffect(() => {
+    if (!settled || hovered) return;
+    const timer = setTimeout(dismiss, TRAY_CLOSE_MS);
+    return () => clearTimeout(timer);
+  }, [settled, hovered, entries, dismiss]);
+  if (entries.length === 0) return null;
   const done = entries.filter((e) => e.status === "done").length;
   const heading = active > 0 ? t("uploading", { count: active }) : failed > 0 ? t("someFailed", { count: failed }) : t("allDone", { count: done });
   return (
     <section
       aria-label={t("tray")}
       data-testid="upload-tray"
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocus={() => setHovered(true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setHovered(false);
+      }}
       className="fixed bottom-[calc(env(safe-area-inset-bottom)+64px)] right-2 z-40 w-[min(22rem,calc(100vw-1rem))] overflow-hidden rounded-lg border border-border bg-background shadow-xl lg:bottom-4 lg:right-4"
     >
       <div className="flex items-center gap-1 border-b border-border bg-muted/50 px-3 py-2">
