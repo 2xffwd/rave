@@ -751,3 +751,31 @@ async fn a_failed_list_here_is_retried_then_waits() {
     e.clock.advance(3600);
     assert_eq!(e.run(&mut RunState::default()).await, Outcome::Done);
 }
+
+/// Two different mails with one Message-ID in one folder (a script, some
+/// devices): both come in; the same mail twice there comes once.
+#[tokio::test]
+async fn one_message_id_for_two_different_mails_in_a_folder() {
+    let r = FakeRemote::new();
+    r.folder("Alerts", &[]);
+    r.add("Alerts", Some("<fixed@x.example>"), "Disk full", 3, &[]);
+    r.add("Alerts", Some("<fixed@x.example>"), "Disk is fine again, a longer subject", 2, &[]);
+    let same = r.add("Alerts", Some("<twice@x.example>"), "Twice", 4, &[]);
+    let e = env(r.clone()).await;
+    // The very same mail filed twice in the folder.
+    {
+        let mut s = r.state.lock().unwrap();
+        let f = s.folders.get_mut("Alerts").unwrap();
+        let m = f.messages[&same].clone();
+        let uid = f.next_uid;
+        f.next_uid += 1;
+        f.messages.insert(uid, m);
+    }
+    e.start_with(&[("INBOX", false)], None).await;
+    assert_eq!(e.run(&mut RunState::default()).await, Outcome::Done);
+    assert_eq!(e.folder_of("Disk full").as_deref(), Some("Alerts"));
+    assert_eq!(e.folder_of("Disk is fine again, a longer subject").as_deref(), Some("Alerts"));
+    assert_eq!(e.folder_of("Twice").as_deref(), Some("Alerts"), "once");
+    let c = e.counts().await;
+    assert_eq!((c.imported, c.already_here), (3, 1));
+}

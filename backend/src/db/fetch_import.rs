@@ -595,15 +595,37 @@ pub fn imported_from_elsewhere(conn: &Connection, account_id: i64, folder: &str,
 /// `fetch_accounts::ledger_known` for the folders import: whether the
 /// account's ledger has this Message-ID as delivered here, leaving out the
 /// import's own rows of other source folders (a message filed in two folders
-/// at the source comes into both).
-pub fn known_for_folder(conn: &Connection, account_id: i64, folder: &str, message_id: &str) -> Result<bool, String> {
-    conn.prepare_cached(
-        "SELECT 1 FROM fetch_ledger WHERE account_id = ?1 AND result != 'pending'
-             AND (message_key = ?2
-                  OR (message_id = ?2 AND result IN ('import', 'local') AND NOT (message_key LIKE 'imp:%' AND remote_folder != ?3)))",
-    )
-    .and_then(|mut s| s.exists(params![account_id, message_id, folder]))
-    .map_err(err("ledger lookup"))
+/// at the source comes into both). An import row of this folder counts only
+/// when it is the same message (its fingerprint, else its size): two
+/// different mails with one Message-ID in a folder (scripts, some devices)
+/// both come in.
+pub fn known_for_folder(conn: &Connection, account_id: i64, folder: &str, message_id: &str, size: u32, fingerprint: &str) -> Result<bool, String> {
+    let mut stmt = conn
+        .prepare_cached(
+            "SELECT message_key, size, fingerprint FROM fetch_ledger WHERE account_id = ?1 AND result != 'pending'
+                 AND (message_key = ?2
+                      OR (message_id = ?2 AND result IN ('import', 'local') AND NOT (message_key LIKE 'imp:%' AND remote_folder != ?3)))",
+        )
+        .map_err(err("ledger lookup"))?;
+    let rows = stmt
+        .query_map(params![account_id, message_id, folder], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, Option<String>>(2)?)))
+        .map_err(err("ledger lookup"))?;
+    for row in rows {
+        let (key, row_size, row_fp) = row.map_err(err("ledger lookup"))?;
+        let same = if !key.starts_with("imp:") {
+            // The ongoing fetch's row of this Message-ID.
+            true
+        } else {
+            match row_fp {
+                Some(fp) => fp == fingerprint,
+                None => row_size == i64::from(size),
+            }
+        };
+        if same {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// Which of these Message-IDs are here already by the user's fetching: a

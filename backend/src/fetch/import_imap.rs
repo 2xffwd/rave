@@ -970,11 +970,11 @@ impl<'a> Run<'a> {
         let base = ImportEntry { local_folder: Some(target.clone()), ..self.entry(uid, m.key.clone(), Some(&m.meta)) };
         let settle = |result: &str| ImportEntry { result: result.to_string(), at: base.at, ..base.clone() };
         {
-            let (folder, validity, mid) = (self.folder.clone(), self.pos.uid_validity, mid.clone());
+            let (folder, validity, mid, fp) = (self.folder.clone(), self.pos.uid_validity, mid.clone(), m.fp.clone());
             let known = self
                 .db(move |c| {
                     Ok(fi::fetched_uids(c, id, &folder, validity, &[uid])?.contains(&uid)
-                        || mid.is_some_and(|m| fi::known_for_folder(c, id, &folder, &m).unwrap_or(false)))
+                        || mid.is_some_and(|m| fi::known_for_folder(c, id, &folder, &m, size, &fp).unwrap_or(false)))
                 })
                 .await?;
             if known {
