@@ -248,12 +248,24 @@ fn rules_response(rules: Vec<FilterRule>, config: &AppConfig, session: &SessionS
 }
 
 /// Server-side Sieve rules tag with keywords; the editor works with tag ids.
-/// Give each "tag" action the id of its keyword's tag.
+/// Give each "tag" action the id of its keyword's tag. Filing into the trash
+/// folder is the editor's Delete (which a server script holds as that, not
+/// as `discard`: see [`actions_with_keywords`]).
 async fn sieve_rules_with_tag_ids(
     db_pool_manager: &db::pool::DbPoolManager,
     user_hash: &str,
     mut rules: Vec<FilterRule>,
 ) -> Result<Vec<FilterRule>, AppError> {
+    if rules.iter().flat_map(|r| r.actions.iter()).any(|a| a.action_type == "move") {
+        let trash = db::pool::with_user_db(db_pool_manager, user_hash, |conn| Ok(trash_folder(conn)))
+            .await
+            .map_err(AppError::InternalError)?;
+        for a in rules.iter_mut().flat_map(|r| r.actions.iter_mut()) {
+            if a.action_type == "move" && a.action_value.as_deref() == Some(trash.as_str()) {
+                *a = FilterAction { action_type: "delete".into(), action_value: None };
+            }
+        }
+    }
     let keywords: Vec<String> = rules
         .iter()
         .flat_map(|r| r.actions.iter())
@@ -276,13 +288,16 @@ async fn sieve_rules_with_tag_ids(
     Ok(rules)
 }
 
-/// The editor's tag ids in "tag" actions as the keywords a Sieve script sets.
+/// The editor's tag ids in "tag" actions as the keywords a Sieve script sets,
+/// and Delete as filing into the trash folder: mail a filter deletes goes to
+/// the Trash, as with Rave's own filters and "Also apply", not discarded for
+/// good at delivery.
 async fn actions_with_keywords(
     db_pool_manager: &db::pool::DbPoolManager,
     user_hash: &str,
     actions: Vec<FilterAction>,
 ) -> Result<Vec<FilterAction>, AppError> {
-    if !actions.iter().any(|a| a.action_type == "tag") {
+    if !actions.iter().any(|a| a.action_type == "tag" || a.action_type == "delete") {
         return Ok(actions);
     }
     db::pool::with_user_db(db_pool_manager, user_hash, move |conn| {
@@ -292,6 +307,8 @@ async fn actions_with_keywords(
                 if a.action_type == "tag" {
                     let value = a.action_value.as_deref().filter(|v| !v.is_empty()).ok_or("Choose a tag for the Tag action")?;
                     a.action_value = Some(db::tags::keyword_for_tag_value(conn, value)?);
+                } else if a.action_type == "delete" {
+                    a = FilterAction { action_type: "move".into(), action_value: Some(trash_folder(conn)) };
                 }
                 Ok(a)
             })
