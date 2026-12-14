@@ -105,7 +105,7 @@ pub async fn anchor(room: &Room) -> Result<Option<String>, String> {
     let mut stops = Vec::new();
     let mut from = None;
     for _ in 0..PAGE_LIMIT {
-        let page = backward(room, from.as_deref(), ANCHORS as u32).await?;
+        let page = backward(room, from.as_deref(), ANCHORS as u32).await.map_err(|e| e.message)?;
         stops.extend(page.chunk.iter().filter_map(|event| event.event_id()).map(|id| id.to_string()));
         if stops.len() >= ANCHORS { break }
         let Some(next) = page.end.filter(|next| Some(next) != from.as_ref()) else { break };
@@ -121,14 +121,29 @@ fn stops(saved: &str) -> Vec<String> {
     serde_json::from_str(saved).unwrap_or_else(|_| vec![saved.to_owned()])
 }
 
+/// A page that could not be read.
+struct PageError {
+    /// The homeserver refused the `from` token (its format changed in an
+    /// upgrade, its database was restored, or the room was purged).
+    bad_token: bool,
+    message: String,
+}
+
 /// Page back from `from`, or from the live end of the room.
-async fn backward(room: &Room, from: Option<&str>, limit: u32) -> Result<matrix_sdk::room::Messages, String> {
+async fn backward(room: &Room, from: Option<&str>, limit: u32) -> Result<matrix_sdk::room::Messages, PageError> {
+    use matrix_sdk::ruma::api::error::ErrorKind;
     let mut request = MessagesOptions::backward();
     request.from = from.map(str::to_owned);
     request.limit = limit.into();
-    tokio::time::timeout(REQUEST_TIMEOUT, room.messages(request)).await
-        .map_err(|_| "Timed out reading chat history".to_string())?
-        .map_err(|e| e.to_string())
+    match tokio::time::timeout(REQUEST_TIMEOUT, room.messages(request)).await {
+        Err(_) => Err(PageError { bad_token: false, message: "Timed out reading chat history".into() }),
+        Ok(Err(e)) => Err(PageError {
+            bad_token: from.is_some()
+                && matches!(e.client_api_error_kind(), Some(ErrorKind::InvalidParam | ErrorKind::BadJson | ErrorKind::NotFound | ErrorKind::Unrecognized)),
+            message: e.to_string(),
+        }),
+        Ok(Ok(page)) => Ok(page),
+    }
 }
 
 struct Position {
@@ -218,6 +233,16 @@ fn record_page(
     Ok(pending)
 }
 
+/// Forget an unfinished scan: its position and the events it read.
+fn discard_scan(conn: &Connection, identity: &str, room: &str) -> Result<(), String> {
+    let tx = db::write_tx(conn).map_err(|e| e.to_string())?;
+    tx.execute("DELETE FROM chat_history_events WHERE identity=? AND room=? AND verified=0", [identity,room])
+        .map_err(|e| e.to_string())?;
+    tx.execute("UPDATE chat_history SET page_from=NULL,page_anchor=NULL WHERE identity=? AND room=?", [identity,room])
+        .map_err(|e| e.to_string())?;
+    tx.commit().map_err(|e| e.to_string())
+}
+
 /// No stop was found: the homeserver no longer returns those events (their
 /// sender is ignored, or they were purged), or a scan went back too far.
 /// Nothing in this scan can be shown to come after the removal, so it is
@@ -281,7 +306,22 @@ async fn refresh_with_db(db: &db::pool::DbPoolManager, user: &str, room: &Room, 
     let mut from = saved.pending;
     let mut scan = Scan::saved(saved.page_anchor.as_deref());
     for _ in 0..PAGE_LIMIT {
-        let page = backward(room, from.as_deref(), if from.is_none() { FIRST_PAGE } else { 100 }).await?;
+        let page = match backward(room, from.as_deref(), if from.is_none() { FIRST_PAGE } else { 100 }).await {
+            Ok(page) => page,
+            Err(e) if e.bad_token => {
+                // An unfinished scan's position the homeserver no longer
+                // takes: drop it, and what it had read, and scan again from
+                // the live end (as the index does with a refused token).
+                tracing::info!(user = %super::short(user), error = %e.message, "Chat: history scan position refused; scanning again from the live end");
+                let (identity, id) = (identity.to_owned(), id.to_owned());
+                db::pool::with_user_db(db, user, move |conn| discard_scan(conn, &identity, &id)).await?;
+                follow_pending = false;
+                from = None;
+                scan = Scan { newest: Vec::new() };
+                continue;
+            }
+            Err(e) => return Err(e.message),
+        };
         // The newest event is still the anchor: nothing new since the last scan.
         if from.is_none() && page.chunk.iter().find_map(|ev| ev.event_id()).is_some_and(|id| stop.iter().any(|s| s == id.as_str())) {
             return Ok(event.is_none());
@@ -512,7 +552,7 @@ async fn live_with_db(
 mod tests {
     use super::*;
     use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
-    use axum::{Json, Router, extract::Query, routing::get};
+    use axum::{Json, Router, extract::Query, response::IntoResponse, routing::get};
     use serde_json::json;
     use matrix_sdk::ruma::{room_id, user_id};
 
@@ -567,12 +607,17 @@ mod tests {
                     let filtered = filtered.lock().unwrap();
                     let events: Vec<_> = events.lock().unwrap().iter()
                         .filter(|ev| !filtered.contains(ev["event_id"].as_str().unwrap())).cloned().collect();
-                    let high = q.get("from").map_or(events.len(), |from| from[1..].parse().unwrap());
+                    let high = match q.get("from").map(|from| from.strip_prefix('t').and_then(|n| n.parse().ok())) {
+                        None => events.len(),
+                        Some(Some(high)) => high,
+                        Some(None) => return (axum::http::StatusCode::BAD_REQUEST,
+                            Json(json!({"errcode":"M_INVALID_PARAM","error":"Invalid from token"}))).into_response(),
+                    };
                     let low = high.saturating_sub(q["limit"].parse().unwrap());
                     let chunk: Vec<_> = events[low..high].iter().rev().cloned().collect();
                     match low {
-                        0 => Json(json!({"start":format!("t{high}"),"chunk":chunk})),
-                        _ => Json(json!({"start":format!("t{high}"),"end":format!("t{low}"),"chunk":chunk})),
+                        0 => Json(json!({"start":format!("t{high}"),"chunk":chunk})).into_response(),
+                        _ => Json(json!({"start":format!("t{high}"),"end":format!("t{low}"),"chunk":chunk})).into_response(),
                     }
                 }
             }));
@@ -807,6 +852,31 @@ mod tests {
         }
         assert!(live_with_db(&db, USER, &room, "$last", 1000, 0).await.unwrap(), "verified when the refresh says it is complete");
         assert_eq!(shown(&db, USER, &["$old4", "$new0", "$new499", "$last"]).await, ["$last", "$new0", "$new499"]);
+    }
+
+    #[tokio::test]
+    async fn a_refused_scan_position_starts_the_scan_again_from_the_live_end() {
+        const USER: &str = "token-test";
+        let (_temp, db) = user_db(USER);
+        let hs = homeserver("join").await;
+        let room = hs.room();
+        hs.send((0..5).map(|i| message(&format!("$old{i}"), i)));
+        remove(&db, USER, Some(anchor(&room).await.unwrap().unwrap())).await;
+        hs.send((0..500).map(|i| message(&format!("$new{i}"), 100 + i)));
+        assert!(!refresh_with_db(&db, USER, &room, "main", None).await.unwrap());
+        // The homeserver no longer takes the stored position (an upgrade
+        // that changed the token format): the room must not stay stuck.
+        db::pool::with_user_db(&db, USER, |conn| {
+            conn.execute("UPDATE chat_history SET page_from='s-old-format'", []).map(|_| ()).map_err(|e| e.to_string())
+        }).await.unwrap();
+        hs.send([message("$last", 1000)]);
+        let mut rounds = 0;
+        while !refresh_with_db(&db, USER, &room, "main", None).await.unwrap() {
+            rounds += 1;
+            assert!(rounds < 5);
+        }
+        assert_eq!(shown(&db, USER, &["$old4", "$new0", "$new499", "$last"]).await, ["$last", "$new0", "$new499"]);
+        assert!(refresh_with_db(&db, USER, &room, "main", Some("$last")).await.unwrap());
     }
 
     #[test]
