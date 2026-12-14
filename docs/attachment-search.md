@@ -144,7 +144,7 @@ with many scans keeps one core busy for a while (at low priority).
 | Variable | Default | Description |
 |---|---|---|
 | `OCR_ENABLED` | `true` | `false` turns the built-in OCR off (then `TIKA_OCR` decides, as before). |
-| `OCR_LANGS` | `swe+eng` | Tesseract languages, joined with `+`. Each needs `<code>.traineddata` in the language data directory. Fewer languages read faster and better. |
+| `OCR_LANGS` | English and the users' languages | Tesseract languages, joined with `+`. Each needs `<code>.traineddata` in the language data directory. Unset: English plus the interface languages of this server's users, at most four ([Languages](#languages)). Fewer languages read faster and better. |
 | `OCR_TESSDATA` | see below | Directory with the language data. |
 | `OCR_CONCURRENCY` | `1` | Files read at the same time (one CPU core each), from all users. |
 | `OCR_TIMEOUT_SECS` | `60` | Seconds one file may take; no new page is started after three quarters of it, and what was read is kept. |
@@ -155,16 +155,35 @@ with many scans keeps one core busy for a while (at low priority).
 
 ### Languages
 
-The image has `swe` and `eng` (tessdata_fast) in `/usr/share/rave/tessdata`; the release tarball
-has them in `share/rave/tessdata` next to `bin/`, where Rave finds them by itself. Without
-`OCR_TESSDATA` Rave looks in those two places. For other languages, put the `.traineddata`
-files of [tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast) (not `tessdata_best`:
-30 % slower for 0.1 point) in a directory of your own together with the shipped ones, and point
-Rave at it:
+The image and the release tarball ship the tessdata_fast data of Rave's 12 interface languages:
+`eng`, `swe`, `dan`, `deu`, `spa`, `fin`, `fra`, `ita`, `nor` (Norwegian Bokmål), `nld`, `por`
+and `rus` (42 MB), in `/usr/share/rave/tessdata` in the image and `share/rave/tessdata` next to
+`bin/` in the tarball, where Rave finds them by itself.
+
+**Which ones are read.** Without `OCR_LANGS`, Rave reads English plus the interface languages
+this server's users use, the most used first, at most four in all: each language makes every
+page slower, and an unused one only adds misreadings. A user's language is the one chosen in
+Settings, or with *Auto* the browser's (the first of Rave's languages in its `Accept-Language`),
+which Rave learns when the user next opens it. The list is worked out at start and every 10
+minutes; Settings → Server → Status shows it (*OCR languages: eng, swe*) and the log says
+`Built-in OCR languages` when it changes. Users who are disabled or about to be deleted do not
+count.
+
+`OCR_LANGS` fixes the list instead (`swe+eng+deu`), for example on a server whose users read
+in one language but get mail in another, or to have the right languages from the first start
+(users on *Auto* count only once they have opened Rave after the upgrade; until then a scan is
+read with the languages known by then, and a text that came out is kept).
+
+**Other languages.** Put the `.traineddata` files of
+[tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast) (not `tessdata_best`: 30 %
+slower for 0.1 point) in a directory of your own, together with English, point `OCR_TESSDATA` at
+it and list them in `OCR_LANGS`:
 
 ```bash
 mkdir -p /srv/rave/tessdata
-scripts/fetch-tessdata.sh /srv/rave/tessdata swe eng deu   # checks the files' SHA-256
+scripts/fetch-tessdata.sh /srv/rave/tessdata                # Rave's 12, SHA-256 checked
+curl -fLo /srv/rave/tessdata/pol.traineddata \
+  https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/pol.traineddata
 ```
 
 ```yaml
@@ -173,22 +192,20 @@ scripts/fetch-tessdata.sh /srv/rave/tessdata swe eng deu   # checks the files' S
       - /srv/rave/tessdata:/srv/tessdata:ro
     environment:
       OCR_TESSDATA: /srv/tessdata
-      OCR_LANGS: swe+eng+deu
+      OCR_LANGS: eng+swe+pol
 ```
 
-`scripts/fetch-tessdata.sh` knows the languages Rave's interface is in (`dan`, `deu`, `eng`,
-`fin`, `fra`, `ita`, `nld`, `nor`, `por`, `rus`, `spa`, `swe`); for others download
-`<code>.traineddata` from tessdata_fast yourself (`curl -fLO
-https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/pol.traineddata`). Debian's
-and Ubuntu's `tesseract-ocr-<code>` packages are the same files
-(`/usr/share/tesseract-ocr/5/tessdata`); the [LXC install](../deploy/lxc/README.md) uses them
-for `RAVE_OCR_LANGS`. When building the image yourself, `--build-arg OCR_LANGUAGES="swe eng deu"`
-ships others. `swe+eng` never gives ü or ß; add `deu` if your mail has German.
+Debian's and Ubuntu's `tesseract-ocr-<code>` packages are the same files
+(`/usr/share/tesseract-ocr/5/tessdata`); the [LXC install](../deploy/lxc/README.md) installs them
+for Rave's 12 languages and `RAVE_OCR_LANGS` with `RAVE_OCR=1`. When building the image
+yourself, `--build-arg OCR_LANGUAGES="eng swe"` ships fewer (a derived list only takes languages
+whose data is there).
 
-**Reading mail again.** The OCR's setup (on, `OCR_LANGS`, the size and page limits) is part of
+**Reading mail again.** The OCR's setup (on, its languages, the size and page limits) is part of
 what Rave notes about how attachments were read (below): turning the built-in OCR on, as the
-upgrade to 0.18 does, or changing `OCR_LANGS` reads again the attachments that gave no text,
-such as scanned PDFs and photos. Attachments that gave text are kept as they are.
+upgrade to 0.18 does, or a change of languages reads again the attachments that gave no text,
+such as scanned PDFs and photos, once, in the background and at low priority. Attachments that
+gave text are kept as they are.
 
 ## OCR in Tika
 

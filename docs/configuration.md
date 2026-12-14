@@ -109,8 +109,8 @@ The essentials:
 | `TIKA_MIN_IMAGE_BYTES` | `30720` | Images smaller than this (decoded bytes, 30 KB) are not sent to Tika: logos, icons, signatures. |
 | `TIKA_GENERATION` | `0` | Raise it to have every attachment that gave no text read again, after a change on the Tika server Rave cannot see (new OCR languages). |
 | `OCR_ENABLED` | `true` | Built-in OCR: Rave reads images (JPEG, PNG, WebP, TIFF) and the scanned pages of PDFs (JPEG, CCITT G3/G4, JBIG2) itself with Tesseract, in a worker process with limits, with or without Tika. In the published image and release tarballs; `false` turns it off. See [docs/attachment-search.md](attachment-search.md#built-in-ocr). |
-| `OCR_LANGS` | `swe+eng` | Tesseract languages joined with `+`; each needs its `.traineddata` (tessdata_fast) in `OCR_TESSDATA`. Changing it reads again the attachments that gave no text. |
-| `OCR_TESSDATA` | `/usr/share/rave/tessdata`, then `share/rave/tessdata` next to the binary | Directory with the language data. The image and the release tarball ship `swe` and `eng`; others: `scripts/fetch-tessdata.sh`. |
+| `OCR_LANGS` | English and the users' languages | Tesseract languages joined with `+`; each needs its `.traineddata` (tessdata_fast) in `OCR_TESSDATA`. Unset: English plus the interface languages this server's users chose (their browser's on *Auto*), at most four, updated as they change ([details](attachment-search.md#languages)). A change reads again the attachments that gave no text. |
+| `OCR_TESSDATA` | `/usr/share/rave/tessdata`, then `share/rave/tessdata` next to the binary | Directory with the language data. The image and the release tarball ship Rave's 12 interface languages; others: see [languages](attachment-search.md#languages). |
 | `OCR_CONCURRENCY` | `1` | Files read by OCR at the same time (one CPU core each), from all users. |
 | `OCR_TIMEOUT_SECS` | `60` | Seconds one file may take (a page takes about 0.6 s on one core). |
 | `OCR_MEMORY_MB` | `1024` | Address space (MB) of one OCR worker. |
