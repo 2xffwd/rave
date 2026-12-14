@@ -140,6 +140,10 @@ pub struct RunState {
     /// Folders import: source folders the server refused to open with an
     /// answer that does not say why, and how often in a row.
     pub refusals: HashMap<String, u32>,
+    /// Folders import: throttling answers in a row to one read (headers of
+    /// a batch, or a message's body, in a source folder), to tell a damaged
+    /// item that always answers so from a server that limits us.
+    pub poison: HashMap<String, u32>,
 }
 
 /// Whether an answer of the source means Gmail limits the account for now.

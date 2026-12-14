@@ -76,6 +76,10 @@ const SAMPLE: usize = 500;
 const SAMPLE_PER_FOLDER: usize = 100;
 /// Keywords carried over per message.
 const MAX_KEYWORDS: usize = 20;
+/// Throttling answers in a row (each after a wait) to the same message
+/// before it is taken for a damaged item (Exchange answers "Server
+/// Unavailable. 15" to one every time) and recorded as failed.
+pub const POISON_TRIES: u32 = 4;
 
 /// The ledger key of a message: its EMAILID, else its folder and UID.
 pub fn ledger_key(object_id: Option<&str>, folder: &str, uid_validity: u32, uid: u32) -> String {
@@ -251,8 +255,10 @@ pub async fn run(
         own: HashSet::new(),
         searches: 0,
         tries: HashMap::new(),
+        poison: std::mem::take(&mut rs.poison),
     };
     let result = cx.go(rs).await;
+    rs.poison = std::mem::take(&mut cx.poison);
     if let Some(mut s) = cx.session.take() {
         s.logout().await;
     }
@@ -317,9 +323,29 @@ struct Run<'a> {
     own: HashSet<String>,
     searches: usize,
     tries: HashMap<u32, u32>,
+    /// See `RunState::poison`.
+    poison: HashMap<String, u32>,
 }
 
 impl<'a> Run<'a> {
+    fn poison_key(&self, what: &str, uid: u32) -> String {
+        format!("{what}:{uid}:{}", self.folder)
+    }
+
+    /// One more throttling answer to reading `what` (headers, EMAILIDs, a
+    /// body) from `uid` of the folder at hand: whether it is now taken for
+    /// a damaged item (then counted from zero again).
+    fn poisoned(&mut self, what: &str, uid: u32) -> bool {
+        let key = self.poison_key(what, uid);
+        let n = self.poison.entry(key.clone()).or_default();
+        *n += 1;
+        if *n >= POISON_TRIES {
+            self.poison.remove(&key);
+            tracing::warn!(account = self.id, uid, "Import: the source keeps answering one message with a limit; taken for a damaged item");
+            return true;
+        }
+        false
+    }
     fn s(&mut self) -> Result<&mut Box<dyn RemoteSession>, FetchError> {
         self.session.as_mut().ok_or_else(|| FetchError::new(codes::PROTOCOL, "not connected"))
     }
@@ -621,22 +647,33 @@ impl<'a> Run<'a> {
     }
 
     /// The headers of these UIDs; a FETCH that fails is split in halves until
-    /// the message is found.
-    fn metas<'b>(&'b mut self, uids: &'b [u32]) -> Pin<Box<dyn Future<Output = Result<Vec<MetaResult>, FetchError>> + Send + 'b>> {
+    /// the message is found. A throttling answer waits (the run ends), unless
+    /// the same batch got it `POISON_TRIES` times in a row: then it is
+    /// split too (`isolating`: answers so on the way are failures, not waits),
+    /// so one damaged item cannot stall the import.
+    fn metas<'b>(&'b mut self, uids: &'b [u32], isolating: bool) -> Pin<Box<dyn Future<Output = Result<Vec<MetaResult>, FetchError>> + Send + 'b>> {
         Box::pin(async move {
             let e = match self.s()?.fetch_meta(uids).await {
-                Ok(v) => return Ok(v.into_iter().map(Ok).collect()),
+                Ok(v) => {
+                    let k = self.poison_key("meta", uids[0]);
+                    self.poison.remove(&k);
+                    return Ok(v.into_iter().map(Ok).collect());
+                }
                 Err(e) => e,
             };
-            if is_lockout(&e) || is_throttled(&e) {
-                return Err(e);
+            let mut isolating = isolating;
+            if !isolating && (is_lockout(&e) || is_throttled(&e)) {
+                if !self.poisoned("meta", uids[0]) {
+                    return Err(e);
+                }
+                isolating = true;
             }
             // The session is out of step after a failed command.
             self.reconnect().await?;
             if uids.len() > 1 {
                 let (a, b) = uids.split_at(uids.len() / 2);
-                let mut out = self.metas(a).await?;
-                out.extend(self.metas(b).await?);
+                let mut out = self.metas(a, isolating).await?;
+                out.extend(self.metas(b, isolating).await?);
                 return Ok(out);
             }
             Ok(vec![Err((uids[0], e.to_string()))])
@@ -650,7 +687,8 @@ impl<'a> Run<'a> {
         }
         match self.s()?.fetch_object_ids(uids).await {
             Ok(ids) => Ok(ids),
-            Err(e) if is_lockout(&e) || is_throttled(&e) => Err(e),
+            // A batch that keeps getting a limit is read without EMAILIDs.
+            Err(e) if (is_lockout(&e) || is_throttled(&e)) && !self.poisoned("oid", uids[0]) => Err(e),
             Err(e) => {
                 tracing::warn!(account = self.id, error = %e, "Import: EMAILIDs could not be read; this batch is keyed by folder and UID");
                 self.reconnect().await?;
@@ -673,7 +711,7 @@ impl<'a> Run<'a> {
         let (id, folder, validity, all) = (self.id, self.folder.clone(), self.pos.uid_validity, chunk.to_vec());
         let settled = self.db(move |c| fi::settled_uids(c, id, &folder, validity, &all)).await?;
         let todo: Vec<u32> = chunk.iter().copied().filter(|u| !settled.contains(u)).collect();
-        let mut metas = if todo.is_empty() { Vec::new() } else { self.metas(&todo).await? };
+        let mut metas = if todo.is_empty() { Vec::new() } else { self.metas(&todo, false).await? };
         let uid_of = |m: &MetaResult| match m {
             Ok(m) => m.uid,
             Err((u, _)) => *u,
@@ -999,15 +1037,25 @@ impl<'a> Run<'a> {
         let max = self.svc.max_message_bytes;
         loop {
             let e = match self.s()?.fetch_raw(uid, max).await {
-                Ok(Some(raw)) => return Ok(Download::Raw(raw)),
+                Ok(Some(raw)) => {
+                    let k = self.poison_key("body", uid);
+                    self.poison.remove(&k);
+                    return Ok(Download::Raw(raw));
+                }
                 Ok(None) => return Ok(Download::TooLarge),
                 Err(e) => e,
             };
-            if is_lockout(&e) || is_throttled(&e) {
+            let limited = is_lockout(&e) || is_throttled(&e);
+            if limited && !self.poisoned("body", uid) {
                 return Err(e);
             }
             // A failed command leaves the session out of step.
             self.reconnect().await?;
+            if limited {
+                // Answered with a limit every time: a damaged item.
+                self.tries.remove(&uid);
+                return Ok(Download::Failed(e.to_string()));
+            }
             if e.message.contains("is gone") {
                 return Ok(Download::Gone);
             }

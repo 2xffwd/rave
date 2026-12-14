@@ -645,3 +645,41 @@ async fn an_interrupted_claim_never_adopts_another_accounts_message() {
     assert_ne!(rows[&key].0, "import", "not settled by the first account's copy");
     assert_eq!(rows[&key].0, "local", "it is here already (from the first account), by its Message-ID");
 }
+
+/// A damaged item the source answers with a limit every time (Exchange's
+/// "Server Unavailable. 15"): waited for a few times, then recorded as
+/// failed, and the rest of the account is imported.
+#[tokio::test]
+async fn a_damaged_item_answered_with_a_limit_does_not_stall_the_import() {
+    // Its headers answered so (and its body), or only its body.
+    for headers in [true, false] {
+        let r = mailbox();
+        let bad = r.add("Work", Some("<damaged@x.example>"), "Damaged", 40, &[]);
+        let e = env(r).await;
+        e.start().await;
+        let mut rs = RunState::default();
+        {
+            let mut s = e.remote.state.lock().unwrap();
+            if headers { &mut s.throttle_uids } else { &mut s.throttle_bodies }.insert(("Work".into(), bad));
+        }
+        let mut waits = 0;
+        let outcome = loop {
+            match e.run(&mut rs).await {
+                Outcome::Wait { reason, .. } => {
+                    assert_eq!(reason, "throttled");
+                    waits += 1;
+                    assert!(waits < 10, "stalled");
+                    e.clock.advance(3 * 3600);
+                }
+                o => break o,
+            }
+        };
+        assert_eq!(outcome, Outcome::Done, "headers {headers}");
+        assert_eq!(waits, import_imap::POISON_TRIES - 1, "headers {headers}");
+        assert_eq!(e.folder_of("Damaged"), None);
+        assert_eq!(e.folder_of("Work mail").as_deref(), Some("Work"), "the rest of its folder");
+        assert_eq!(e.folder_of("A bill").as_deref(), Some("R&AOQ-kningar"), "and the folders after it");
+        let c = e.counts().await;
+        assert_eq!(c.failed, 1, "headers {headers}");
+    }
+}

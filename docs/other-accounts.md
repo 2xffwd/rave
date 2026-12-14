@@ -567,7 +567,9 @@ progress and summary on the card, nothing twice); what differs:
 - **Limits**: the same `FETCH_IMPORT_DAILY_MB` budget. When the server throttles (Outlook's and
   Yahoo's limits) or has too many connections open for the account (`[LIMIT]`, `[INUSE]`,
   "Too many connections", Dovecot's `mail_max_userip_connections`), the import waits 5 minutes,
-  then 10, up to 2 hours.
+  then 10, up to 2 hours. A single message the server answers that way every time (Exchange's
+  "Server Unavailable. 15" for a damaged item) is recorded as failed after four such answers in a
+  row, and the import goes on.
 - **Folders left out**: a folder the server will not open for now (`[UNAVAILABLE]`, `[INUSE]`,
   `[SERVERBUG]`, a connection limit) is waited for and tried again. A folder it refuses for good
   (`[NOPERM]`, `[CANNOT]`, or the same refusal without a reason on three runs in a row), and a
