@@ -65,8 +65,8 @@ export function SecondFactorPasskeysCard({
         cred = (await navigator.credentials.create({
           publicKey: prepareCreationOptions(begin.options.publicKey),
         })) as PublicKeyCredential | null;
-      } catch {
-        setError(t(enrolFailedKey()));
+      } catch (e) {
+        setError(t(enrolFailedKey(e)));
         return;
       }
       if (!cred) {
