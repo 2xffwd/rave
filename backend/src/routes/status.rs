@@ -84,13 +84,19 @@ pub fn read_mail_backup(data_dir: &Path, login: &str) -> Option<MailBackupStatus
 
 #[derive(Debug, Serialize)]
 pub struct SearchStatus {
-    /// The Tika server for attachment text: "off" (no TIKA_URL),
+    /// The Tika server for attachment text: "off" (no TIKA_URL and no
+    /// built-in OCR), "builtin" (no TIKA_URL, the built-in OCR only),
     /// "connected" or "unreachable".
     pub tika: &'static str,
-    /// How far attachment indexing has come; `None` when Tika is off.
+    /// How far attachment indexing has come; `None` when nothing reads
+    /// attachments.
     pub attachments: Option<db::attachment_index::Progress>,
-    /// Tika reads scanned pages and images (TIKA_OCR).
+    /// Scanned pages and images are read (built-in OCR, or TIKA_OCR).
     pub ocr: bool,
+    /// By Rave itself (the built-in OCR), not Tika.
+    pub builtin_ocr: bool,
+    /// The built-in OCR's languages (Tesseract codes, `eng+swe`).
+    pub ocr_langs: Option<String>,
     /// After the Tika setup changed: messages checked for attachments to
     /// read again, while that runs.
     pub recheck: Option<db::attachment_index::RecheckProgress>,
@@ -269,13 +275,15 @@ pub async fn get_status(
     };
     let indexed = search_engine.open_user_index(&user).map(|ix| ix.num_docs()).unwrap_or(0);
 
-    let tika = crate::search::tika::global();
-    let tika_state = match tika {
+    let extractor = crate::search::extract::global();
+    let tika_state = match extractor.map(|x| x.tika.as_ref()) {
         None => "off",
-        Some(t) if t.reachable().await => "connected",
-        Some(_) => "unreachable",
+        // The built-in OCR alone (no TIKA_URL).
+        Some(None) => "builtin",
+        Some(Some(t)) if t.reachable().await => "connected",
+        Some(Some(_)) => "unreachable",
     };
-    let (attachments, recheck) = match tika {
+    let (attachments, recheck) = match extractor {
         Some(_) => {
             let uh = user.clone();
             let (progress, recheck) = db::pool::with_user_db(&db_pool_manager, &user, move |c| {
@@ -291,7 +299,9 @@ pub async fn get_status(
     let search = SearchStatus {
         tika: tika_state,
         attachments,
-        ocr: tika.is_some_and(|t| t.ocr),
+        ocr: extractor.is_some_and(|x| x.ocr_on()),
+        builtin_ocr: extractor.is_some_and(|x| x.ocr.is_some()),
+        ocr_langs: extractor.and_then(|x| x.ocr.as_ref()).map(|o| o.langs()),
         recheck,
         server_search: match config.server_search_mode() {
             crate::config::ServerSearchMode::Auto => "auto",

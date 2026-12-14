@@ -44,7 +44,7 @@ function backgroundText(b: ServerStatus["background"]): { key: BackgroundKey; to
 type SearchStatus = NonNullable<ServerStatus["search"]>;
 type Tone = "ok" | "warn" | "error" | "muted";
 
-/** Attachment text: the Tika server's state and how far the backfill has come. */
+/** Attachment text: the Tika server's state (or the built-in OCR's) and how far the backfill has come. */
 function AttachmentIndexRow({ search }: { search: SearchStatus }) {
   const t = useTranslations("settings.status");
   const a = search.attachments;
@@ -69,9 +69,12 @@ function AttachmentIndexRow({ search }: { search: SearchStatus }) {
         requeued: formatNumber(search.recheck.requeued),
       })
     : "";
+  const builtinOnly = search.tika === "builtin";
   const description = [
     search.tika === "unreachable" ? t("tikaUnreachableDetail") : "",
-    search.ocr ? t("tikaOcr") : "",
+    search.builtin_ocr ? t("ocrBuiltin") : search.ocr ? t("tikaOcr") : "",
+    search.builtin_ocr && search.ocr_langs ? t("ocrLanguages", { langs: search.ocr_langs.split("+").join(", ") }) : "",
+    builtinOnly ? t("ocrBuiltinOnly") : "",
     progress,
     failures,
     recheck,
@@ -80,8 +83,8 @@ function AttachmentIndexRow({ search }: { search: SearchStatus }) {
     .join(" ");
   return (
     <SettingsRow id="setting-attachment-index" label={t("attachmentText")} description={description}>
-      <StatusBadge tone={search.tika === "connected" ? "ok" : "error"}>
-        {search.tika === "connected" ? t("tikaConnected") : t("tikaUnreachable")}
+      <StatusBadge tone={search.tika === "unreachable" ? "error" : "ok"}>
+        {builtinOnly ? t("ocrBuiltinBadge") : search.tika === "connected" ? t("tikaConnected") : t("tikaUnreachable")}
       </StatusBadge>
     </SettingsRow>
   );

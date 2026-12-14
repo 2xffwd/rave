@@ -19,10 +19,11 @@
 //!   Once its history is read, a room whose activity is newer than what was
 //!   read is read again from its newest event down to there (every 30 s at
 //!   most, [`CATCH_UP_PAGES`] pages).
-//! - **Files:** files whose type and size Tika takes (the mail attachment
-//!   rules, images only with OCR) are noted in `chat_index_files`,
-//!   downloaded (and decrypted) and read by Tika one at a time, with the
-//!   same backoff as mail attachments; while Tika is down they wait.
+//! - **Files:** files whose type and size Tika or the built-in OCR take
+//!   (the mail attachment rules, `search::extract`; images only with OCR)
+//!   are noted in `chat_index_files`, downloaded (and decrypted) and read one
+//!   at a time, with the same backoff as mail attachments; while Tika is
+//!   down they wait.
 
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, OnceLock};
@@ -592,7 +593,7 @@ impl Indexer {
         if ops.is_empty() {
             return Ok(());
         }
-        let tika = crate::search::tika::global().cloned();
+        let tika = crate::search::extract::global().cloned();
         let _guard = history_lock(&self.user, self.acct()).await;
         let hidden = removed_or_empty(&self.user, &self.client).await;
         let events = ops.iter().flat_map(|op| match op {
@@ -1087,7 +1088,7 @@ impl Indexer {
                 _ = self.files_wake.notified() => {}
                 _ = tokio::time::sleep(RETRY_SWEEP) => {}
             }
-            let Some(tika) = crate::search::tika::global().cloned() else { continue };
+            let Some(tika) = crate::search::extract::global().cloned() else { continue };
             loop {
                 if tika.paused() {
                     break;
@@ -1122,8 +1123,9 @@ impl Indexer {
     }
 
     /// Download (and decrypt) one file and index its text.
-    async fn read_file(&self, tika: &crate::search::tika::Tika, room_id: &str, event_id: &str) -> FileOutcome {
-        use crate::search::tika::{effective_type, TikaError};
+    async fn read_file(&self, tika: &crate::search::extract::Extractor, room_id: &str, event_id: &str) -> FileOutcome {
+        use crate::search::extract::ExtractError;
+        use crate::search::tika::effective_type;
         let (Ok(rid), Ok(eid)) = (<&RoomId>::try_from(room_id), <&EventId>::try_from(event_id)) else { return FileOutcome::Done };
         let Some(room) = self.client.get_room(rid) else { return FileOutcome::Done };
         let ev = match tokio::time::timeout(REQUEST_TIMEOUT, room.load_or_fetch_event(eid, None)).await {
@@ -1174,8 +1176,8 @@ impl Indexer {
                     _ => FileOutcome::Retry,
                 }
             }
-            Err(TikaError::Down(_)) => FileOutcome::Later,
-            Err(TikaError::Unreadable(_)) => FileOutcome::Done,
+            Err(ExtractError::Down(_)) => FileOutcome::Later,
+            Err(ExtractError::Unreadable(_)) => FileOutcome::Done,
             Err(e) => {
                 tracing::info!(user = %short(&self.user), error = %e, "Chat index: file text extraction failed; will retry");
                 FileOutcome::Retry

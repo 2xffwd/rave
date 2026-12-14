@@ -1,12 +1,14 @@
 //! Attachment names and contents for the search index: which attachments go
-//! to Tika, the text that comes back (capped per message), and what to record
-//! about the message (indexed, try again later, or wait for Tika).
+//! to Tika or the built-in OCR (`search::extract`), the text that comes back
+//! (capped per message), and what to record about the message (indexed, try
+//! again later, or wait for Tika).
 
 use std::time::Instant;
 
 use crate::imap::types::ImapAttachment;
 use crate::search::engine::{AttachmentFields, AttachmentText};
-use crate::search::tika::{Tika, TikaError, effective_type};
+use crate::search::extract::{ExtractError, Extractor};
+use crate::search::tika::effective_type;
 
 /// Most attachment text indexed per message.
 pub const MAX_TEXT_PER_MESSAGE: usize = 1024 * 1024;
@@ -35,8 +37,8 @@ pub fn attachment_names(attachments: &[ImapAttachment]) -> Vec<String> {
         .collect()
 }
 
-/// Whether the attachment goes to Tika (type allowed, size within limits).
-pub fn wanted(tika: &Tika, content_type: &str, filename: Option<&str>, size: u64) -> bool {
+/// Whether the attachment is read (type allowed, size within limits).
+pub fn wanted(tika: &Extractor, content_type: &str, filename: Option<&str>, size: u64) -> bool {
     tika.allows(&effective_type(content_type, filename), size)
 }
 
@@ -45,7 +47,7 @@ pub fn wanted(tika: &Tika, content_type: &str, filename: Option<&str>, size: u64
 /// timeout may be longer now), or it has more attachments Tika would read
 /// than gave text (one gave none, or was not sent then: an image before
 /// OCR). Without the attachment list, it is read again to find out.
-pub fn worth_reading_again(tika: &Tika, given_up: bool, with_text: u32, attachments_json: Option<&str>) -> bool {
+pub fn worth_reading_again(tika: &Extractor, given_up: bool, with_text: u32, attachments_json: Option<&str>) -> bool {
     #[derive(serde::Deserialize)]
     struct Meta {
         filename: Option<String>,
@@ -90,7 +92,7 @@ pub fn merge_texts(kept: Vec<AttachmentText>, new: Vec<AttachmentText>) -> Vec<A
 
 /// Read the attachments Tika should see. `deadline`: no new attachment is
 /// started after it, and one still running then is abandoned (`Deferred`).
-pub async fn extract(tika: &Tika, attachments: &[ImapAttachment], deadline: Instant) -> (AttachmentFields, Outcome) {
+pub async fn extract(tika: &Extractor, attachments: &[ImapAttachment], deadline: Instant) -> (AttachmentFields, Outcome) {
     let names = attachment_names(attachments);
     if tika.paused() {
         return (AttachmentFields { names, texts: None }, Outcome::Deferred);
@@ -120,8 +122,8 @@ pub async fn extract(tika: &Tika, attachments: &[ImapAttachment], deadline: Inst
                     texts.push(AttachmentText { name, text });
                 }
             }
-            Ok(Err(TikaError::Down(_))) => return (AttachmentFields { names, texts: None }, Outcome::Deferred),
-            Ok(Err(e @ TikaError::Unreadable(_))) => {
+            Ok(Err(ExtractError::Down(_))) => return (AttachmentFields { names, texts: None }, Outcome::Deferred),
+            Ok(Err(e @ ExtractError::Unreadable(_))) => {
                 tracing::debug!(attachment = %name, error = %e, "Attachment skipped");
             }
             Ok(Err(e)) => {
@@ -142,6 +144,29 @@ mod tests {
     use std::sync::atomic::Ordering;
     use std::time::Duration;
 
+    /// Tika alone.
+    fn x(t: crate::search::tika::Tika) -> Extractor {
+        Extractor::new(Some(std::sync::Arc::new(t)), None)
+    }
+
+    #[tokio::test]
+    async fn the_built_in_ocr_reads_images_and_scans() {
+        let (url, hits) = fake_tika(FakeTika::Echo).await;
+        let t = std::sync::Arc::new(crate::search::tika::Tika::new(&url, 1_000_000, Duration::from_secs(2), None).unwrap());
+        let both = Extractor::new(Some(t), Some(crate::search::extract::tests::fake_ocr()));
+        let attachments = vec![
+            att("scan.jpg", "image/jpeg", b"photo"),
+            att("Fax.TIF", "application/octet-stream", b"fax"),
+            att("offert.pdf", "application/pdf", b"pdf"),
+            att("anim.gif", "image/gif", b"gif"),
+        ];
+        let (fields, outcome) = extract(&both, &attachments, later()).await;
+        assert_eq!(outcome, Outcome::Done { count: 3 });
+        let texts: Vec<_> = fields.texts.unwrap().into_iter().map(|t| t.text).collect();
+        assert_eq!(texts, ["ocr: photo", "ocr: fax", "extracted: pdf\n\nocr: pdf"]);
+        assert_eq!(hits.load(Ordering::SeqCst), 1, "only the PDF's text layer goes to Tika");
+    }
+
     pub(crate) fn att(name: &str, ct: &str, data: &[u8]) -> ImapAttachment {
         ImapAttachment { filename: Some(name.to_string()), content_type: ct.to_string(), size: data.len(), data: data.to_vec(), content_id: None }
     }
@@ -149,7 +174,7 @@ mod tests {
     #[tokio::test]
     async fn with_ocr_large_images_are_read_and_small_ones_skipped() {
         let (url, hits) = fake_tika(FakeTika::Echo).await;
-        let t = crate::search::tika::Tika::new(&url, 1_000_000, Duration::from_secs(2), None).unwrap().with_ocr(true, 1000, 0);
+        let t = x(crate::search::tika::Tika::new(&url, 1_000_000, Duration::from_secs(2), None).unwrap().with_ocr(true, 1000, 0));
         let attachments = vec![
             att("scan.jpg", "image/jpeg", &[b'k'; 1500]),
             att("logo.png", "image/png", &[b'l'; 999]),
@@ -162,15 +187,15 @@ mod tests {
         let names: Vec<_> = fields.texts.unwrap().into_iter().map(|t| t.name).collect();
         assert_eq!(names, ["scan.jpg", "Skanning.TIF"]);
         // Without OCR no image goes, however large.
-        let plain = crate::search::tika::Tika::new(&url, 1_000_000, Duration::from_secs(2), None).unwrap();
+        let plain = x(crate::search::tika::Tika::new(&url, 1_000_000, Duration::from_secs(2), None).unwrap());
         assert!(!wanted(&plain, "image/jpeg", Some("scan.jpg"), 1_000_000));
         assert!(wanted(&t, "image/jpeg", Some("scan.jpg"), 1000));
     }
 
     #[test]
     fn which_messages_are_worth_reading_again() {
-        let t = crate::search::tika::Tika::new("http://tika:9998", 1_000_000, Duration::from_secs(2), None).unwrap();
-        let ocr = crate::search::tika::Tika::new("http://tika:9998", 1_000_000, Duration::from_secs(2), None).unwrap().with_ocr(true, 1000, 0);
+        let t = x(crate::search::tika::Tika::new("http://tika:9998", 1_000_000, Duration::from_secs(2), None).unwrap());
+        let ocr = x(crate::search::tika::Tika::new("http://tika:9998", 1_000_000, Duration::from_secs(2), None).unwrap().with_ocr(true, 1000, 0));
         let json = |items: &[(&str, &str, u64)]| {
             serde_json::to_string(&items.iter().map(|(n, ct, size)| serde_json::json!({"id": "0", "filename": n, "content_type": ct, "size": size, "content_id": null})).collect::<Vec<_>>()).unwrap()
         };
@@ -211,7 +236,7 @@ mod tests {
     #[tokio::test]
     async fn only_allowed_types_and_sizes_are_sent() {
         let (url, hits) = fake_tika(FakeTika::Echo).await;
-        let t = crate::search::tika::Tika::new(&url, 100, Duration::from_secs(2), None).unwrap();
+        let t = x(crate::search::tika::Tika::new(&url, 100, Duration::from_secs(2), None).unwrap());
         let attachments = vec![
             att("offert.pdf", "application/pdf", b"pdf words"),
             att("photo.jpg", "image/jpeg", b"jpeg"),
@@ -233,18 +258,18 @@ mod tests {
     async fn failures_decide_retry_or_deferral() {
         let attachments = vec![att("a.pdf", "application/pdf", b"x")];
         let (url, _) = fake_tika(FakeTika::Status(422)).await;
-        assert_eq!(extract(&tika(&url), &attachments, later()).await.1, Outcome::Done { count: 0 });
+        assert_eq!(extract(&x(tika(&url)), &attachments, later()).await.1, Outcome::Done { count: 0 });
         let (url, _) = fake_tika(FakeTika::Status(500)).await;
-        assert_eq!(extract(&tika(&url), &attachments, later()).await.1, Outcome::Retry { count: 0 });
+        assert_eq!(extract(&x(tika(&url)), &attachments, later()).await.1, Outcome::Retry { count: 0 });
         let (url, _) = fake_tika(FakeTika::Slow(Duration::from_secs(5))).await;
-        let slow = crate::search::tika::Tika::new(&url, 1024, Duration::from_millis(200), None).unwrap();
+        let slow = x(crate::search::tika::Tika::new(&url, 1024, Duration::from_millis(200), None).unwrap());
         assert_eq!(extract(&slow, &attachments, later()).await.1, Outcome::Retry { count: 0 });
         // Past the deadline the attachment is left for later, not counted as a failure.
         let (url, _) = fake_tika(FakeTika::Slow(Duration::from_secs(5))).await;
         let deadline = Instant::now() + Duration::from_millis(200);
-        assert_eq!(extract(&tika(&url), &attachments, deadline).await.1, Outcome::Deferred);
+        assert_eq!(extract(&x(tika(&url)), &attachments, deadline).await.1, Outcome::Deferred);
         // Tika down: deferred, and the next message does not even try.
-        let down = tika(&dead_url().await);
+        let down = x(tika(&dead_url().await));
         let (fields, outcome) = extract(&down, &attachments, later()).await;
         assert_eq!(outcome, Outcome::Deferred);
         assert!(fields.texts.is_none(), "existing text is kept");

@@ -89,6 +89,25 @@ lines. Commit messages say what changed and why, in English.
 The Android app lives in [`android/`](../android/README.md) (Kotlin, built with Gradle); its
 server side is described in [android.md](android.md). Translations: [translating.md](translating.md).
 
+## Built-in OCR (cargo feature `ocr`)
+
+The OCR worker's Tesseract is behind the cargo feature `ocr` (on in the Dockerfile, so in the
+image and the release tarballs). Without it everything else builds and runs as before, and the
+OCR's decoders (images, PDF pages, CCITT, JBIG2) and the worker protocol are still tested. With
+it, the build needs Leptonica and Tesseract as static libraries and libclang (for the bindings):
+
+```bash
+scripts/build-tesseract.sh "$HOME/.local/rave-ocr"          # cmake, ninja, a C++ compiler; ~1 min
+scripts/fetch-tessdata.sh "$HOME/.local/rave-ocr/tessdata" swe eng
+cd backend
+PKG_CONFIG_PATH=$HOME/.local/rave-ocr/lib/pkgconfig cargo build --features ocr
+OCR_TESSDATA=$HOME/.local/rave-ocr/tessdata PKG_CONFIG_PATH=$HOME/.local/rave-ocr/lib/pkgconfig \
+  cargo test --features ocr ocr::            # real Tesseract on testdata/ocr, every input form
+```
+
+`rav-email-server ocr-worker --kind image|pdf --tessdata DIR --langs swe+eng < file` prints what
+the server would index for a file.
+
 ## Building on modest hardware
 
 The Rust build is heavy, and the chat code (the cargo feature `matrix`, the Matrix SDK) roughly

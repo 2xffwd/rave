@@ -1,30 +1,9 @@
-# Optional: OCR for attachments. Tika reads scanned PDF pages and images
-# (JPEG, PNG, TIFF) with Tesseract, so a scanned receipt or a photo
-# of a letter becomes searchable. Off by default. Add it to COMPOSE_FILE in
-# .env, choose the languages, then build and start:
+# Deprecated: this file does nothing and goes away in Rave 0.19.
 #
-#   COMPOSE_FILE=docker-compose.yml:compose.ocr.yml
-#   TIKA_OCR_LANGS=swe+eng
-#
-#   docker compose build tika && docker compose up -d
-#
-# Attachments read before (scans that gave no text, images never sent) are
-# read again by themselves. See README, "OCR for scanned attachments".
-services:
-  tika:
-    image: ${TIKA_OCR_IMAGE:-rave-tika-ocr:local}
-    build:
-      context: ./tika
-      args:
-        TIKA_BASE: ${TIKA_OCR_BASE:-apache/tika:3.4.0.0-full}
-        # Tesseract language codes joined with '+'.
-        TIKA_OCR_LANGS: ${TIKA_OCR_LANGS:-swe+eng}
-    command: ["-c", "/tika-config-ocr.xml"]
-    # Tesseract runs beside the parser's 1 GB heap.
-    mem_limit: ${TIKA_MEMORY:-2560m}
-  rave:
-    environment:
-      # Images go to Tika too, and Rave no longer asks it to skip OCR.
-      TIKA_OCR: "true"
-      # A scanned PDF of several pages takes longer than 30 s.
-      TIKA_TIMEOUT_SECS: ${TIKA_TIMEOUT_SECS:-60}
+# Up to 0.17 it gave Tika OCR (Tesseract) for scanned PDFs and images. Since
+# 0.18 Rave reads them itself (built-in OCR, docs/attachment-search.md), so
+# Tika needs no OCR image and no extra memory. `./rave-stack update` takes
+# compose.ocr.yml out of COMPOSE_FILE in .env by itself; until then it is
+# harmless. TIKA_OCR_LANGS in .env is no longer used either (Rave's
+# languages: OCR_LANGS).
+services: {}

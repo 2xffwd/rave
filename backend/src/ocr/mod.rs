@@ -1,0 +1,410 @@
+//! Built-in OCR for the search index (cargo feature `ocr`): Tesseract reads
+//! images (JPEG, PNG, WebP, TIFF) and the scanned pages of PDFs (pages
+//! without a text layer: JPEG, CCITT G3/G4, JBIG2 and raw images), without a
+//! Tika server. See docs/attachment-search.md.
+//!
+//! Each file is read by a separate `rav-email-server ocr-worker` process
+//! (`worker`) with limits on memory, CPU time, wall time and open files, at
+//! most `OCR_CONCURRENCY` at a time, so a hostile image cannot crash Rave or
+//! starve it. The decoding (`decode`, `pdf`) is plain Rust and is compiled
+//! (and tested) without the feature; only the worker's Tesseract (`tess`)
+//! needs it.
+
+pub mod decode;
+pub mod gray;
+pub mod langs;
+// Used by the worker's Tesseract (feature `ocr`); tested without it.
+#[cfg_attr(not(feature = "ocr"), allow(dead_code))]
+pub mod merge;
+pub mod pdf;
+#[cfg(feature = "ocr")]
+mod tess;
+pub mod worker;
+
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, OnceLock};
+use std::time::Duration;
+
+use crate::config::AppConfig;
+use worker::Kind;
+
+/// Raise when the pipeline changes enough that attachments read before
+/// should be read again (it is part of `Ocr::key`).
+const PIPELINE_VERSION: u32 = 1;
+
+/// Where the language data is looked for when `OCR_TESSDATA` is not set:
+/// the Docker image's, then the release tarball's (next to `bin/`).
+pub const IMAGE_TESSDATA: &str = "/usr/share/rave/tessdata";
+
+/// Why a file gave no text.
+#[derive(Debug, PartialEq, Eq)]
+pub enum OcrError {
+    /// The worker cannot read the file (not an image, damaged, encrypted):
+    /// trying again will not help.
+    Unreadable(String),
+    /// Over `OCR_TIMEOUT_SECS`.
+    Timeout,
+    /// The worker failed (crashed, killed at its memory limit, could not
+    /// start): worth another try later.
+    Failed(String),
+}
+
+impl std::fmt::Display for OcrError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            OcrError::Unreadable(e) => write!(f, "OCR cannot read the file: {e}"),
+            OcrError::Timeout => write!(f, "OCR timed out"),
+            OcrError::Failed(e) => write!(f, "OCR failed: {e}"),
+        }
+    }
+}
+
+/// The built-in OCR and its limits.
+pub struct Ocr {
+    /// The worker: this binary (`/proc/self/exe`, which stays valid when an
+    /// upgrade replaces the file) and its arguments before ours.
+    program: PathBuf,
+    program_args: Vec<String>,
+    pub tessdata: PathBuf,
+    /// Tesseract's language list, `eng+swe`: `OCR_LANGS`, or derived from
+    /// the users' interface languages (`langs`) and updated as they change.
+    langs: std::sync::RwLock<String>,
+    /// `OCR_LANGS` was set: the list is not derived.
+    pub explicit_langs: bool,
+    slots: tokio::sync::Semaphore,
+    pub concurrency: usize,
+    /// Wall time for one file; the worker stops starting pages at 3/4 of it.
+    pub timeout: Duration,
+    memory_bytes: u64,
+    pub max_pages: u32,
+    /// Largest file read.
+    pub max_bytes: u64,
+    /// JPEG, PNG and WebP images smaller than this are not read (logos,
+    /// signatures); TIFFs always are (fax pages are small).
+    pub min_image_bytes: u64,
+}
+
+static GLOBAL: OnceLock<Option<Arc<Ocr>>> = OnceLock::new();
+
+/// Set up from the config: on in a build with the `ocr` feature unless
+/// `OCR_ENABLED=false`, and only with language data for every language in
+/// `OCR_LANGS`. Logs why when it stays off.
+pub fn init(config: &AppConfig) -> Option<Arc<Ocr>> {
+    GLOBAL.get_or_init(|| setup(config).map(Arc::new)).clone()
+}
+
+fn setup(config: &AppConfig) -> Option<Ocr> {
+    if !cfg!(feature = "ocr") || !config.ocr_enabled {
+        return None;
+    }
+    let explicit = config.ocr_langs.as_deref().map(str::trim).filter(|l| !l.is_empty());
+    // Derived lists start with English, so its data must be there.
+    let langs = explicit.map_or_else(|| "eng".to_string(), normalize_langs);
+    let Some(tessdata) = find_tessdata(config.ocr_tessdata.as_deref(), &langs) else {
+        tracing::warn!(
+            langs = %langs,
+            "Built-in OCR is off: no language data for OCR_LANGS (OCR_TESSDATA, {IMAGE_TESSDATA} or share/rave/tessdata next to the binary); \
+             see docs/attachment-search.md"
+        );
+        return None;
+    };
+    let mut ocr = Ocr::new(PathBuf::from("/proc/self/exe"), vec![], tessdata, langs, config);
+    ocr.explicit_langs = explicit.is_some();
+    tracing::info!(
+        langs = %ocr.langs(), derived = !ocr.explicit_langs, tessdata = %ocr.tessdata.display(), concurrency = ocr.concurrency,
+        timeout_secs = ocr.timeout.as_secs(), max_pages = ocr.max_pages,
+        "Built-in OCR reads images and scanned PDF pages for search"
+    );
+    Some(ocr)
+}
+
+/// `swe, eng` or `swe+eng` as Tesseract wants it: `swe+eng`.
+pub fn normalize_langs(langs: &str) -> String {
+    let list: Vec<&str> = langs.split(['+', ',', ' ']).map(str::trim).filter(|l| !l.is_empty()).collect();
+    if list.is_empty() { "eng".to_string() } else { list.join("+") }
+}
+
+/// The first directory with a `<lang>.traineddata` for every language.
+fn find_tessdata(configured: Option<&str>, langs: &str) -> Option<PathBuf> {
+    let has_all = |dir: &Path| langs.split('+').all(|l| dir.join(format!("{l}.traineddata")).is_file());
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    match configured.map(str::trim).filter(|d| !d.is_empty()) {
+        // An explicit OCR_TESSDATA is the only place looked.
+        Some(dir) => candidates.push(dir.into()),
+        None => {
+            candidates.push(IMAGE_TESSDATA.into());
+            if let Ok(exe) = std::env::current_exe()
+                && let Some(prefix) = exe.parent().and_then(Path::parent)
+            {
+                candidates.push(prefix.join("share/rave/tessdata"));
+            }
+        }
+    }
+    candidates.into_iter().find(|d| has_all(d))
+}
+
+/// What the built-in OCR reads, from the (effective) content type.
+pub fn kind_of(content_type: &str) -> Option<Kind> {
+    let ct = content_type.split(';').next().unwrap_or("").trim().to_ascii_lowercase();
+    match ct.as_str() {
+        "application/pdf" => Some(Kind::Pdf),
+        "image/jpeg" | "image/jpg" | "image/pjpeg" | "image/png" | "image/tiff" | "image/tif" | "image/webp" => Some(Kind::Image),
+        _ => None,
+    }
+}
+
+impl Ocr {
+    pub fn new(program: PathBuf, program_args: Vec<String>, tessdata: PathBuf, langs: String, config: &AppConfig) -> Self {
+        let concurrency = config.ocr_concurrency.clamp(1, 64);
+        Self {
+            program,
+            program_args,
+            tessdata,
+            langs: std::sync::RwLock::new(langs),
+            explicit_langs: true,
+            slots: tokio::sync::Semaphore::new(concurrency),
+            concurrency,
+            timeout: Duration::from_secs(config.ocr_timeout_secs.max(5)),
+            memory_bytes: config.ocr_memory_mb.max(128) << 20,
+            max_pages: config.ocr_max_pages.max(1),
+            max_bytes: config.ocr_max_bytes,
+            min_image_bytes: config.ocr_min_image_bytes,
+        }
+    }
+
+    /// The languages read now, `eng+swe`.
+    pub fn langs(&self) -> String {
+        self.langs.read().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// Read with these languages from now on; true when that changed them.
+    pub fn set_langs(&self, langs: &str) -> bool {
+        let mut current = self.langs.write().unwrap_or_else(|e| e.into_inner());
+        if *current == langs {
+            return false;
+        }
+        *current = langs.to_string();
+        true
+    }
+
+    /// Whether `<lang>.traineddata` is in the language data directory.
+    pub fn has_language(&self, lang: &str) -> bool {
+        self.tessdata.join(format!("{lang}.traineddata")).is_file()
+    }
+
+    /// Whether an attachment of this (effective) type and size is read.
+    pub fn allows(&self, content_type: &str, size: u64) -> bool {
+        let Some(kind) = kind_of(content_type) else { return false };
+        let tiff = content_type.to_ascii_lowercase().contains("tif");
+        size > 0 && size <= self.max_bytes && (kind == Kind::Pdf || tiff || size >= self.min_image_bytes)
+    }
+
+    /// What decides which attachments give text (see `Tika::extractor_key`).
+    pub fn key(&self) -> String {
+        format!("builtin_ocr={PIPELINE_VERSION};langs={};max={};min_image={};pages={}", self.langs(), self.max_bytes, self.min_image_bytes, self.max_pages)
+    }
+
+    /// The text of an image or of a PDF's scanned pages, at most `limit`
+    /// bytes of it. Waits for a free worker slot.
+    pub async fn extract(&self, data: &[u8], content_type: &str, limit: usize) -> Result<String, OcrError> {
+        let Some(kind) = kind_of(content_type) else { return Err(OcrError::Unreadable(format!("type {content_type}"))) };
+        let _slot = self.slots.acquire().await.map_err(|e| OcrError::Failed(e.to_string()))?;
+        let text = self.run_worker(data, kind, limit).await?;
+        Ok(crate::search::tika::truncate_text(&text, limit))
+    }
+
+    async fn run_worker(&self, data: &[u8], kind: Kind, limit: usize) -> Result<String, OcrError> {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let budget = (self.timeout.as_secs() * 3 / 4).max(1);
+        let mut cmd = tokio::process::Command::new(&self.program);
+        cmd.args(&self.program_args)
+            .arg("ocr-worker")
+            .args(["--kind", if kind == Kind::Pdf { "pdf" } else { "image" }])
+            .arg("--tessdata")
+            .arg(&self.tessdata)
+            .args(["--langs", &self.langs()])
+            .args(["--max-pages", &self.max_pages.to_string()])
+            .args(["--budget-secs", &budget.to_string()])
+            // Nothing of Rave's environment (secrets) reaches the worker.
+            .env_clear()
+            .env("OMP_THREAD_LIMIT", "1")
+            .env("MALLOC_ARENA_MAX", "2")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .kill_on_drop(true);
+        let (memory, cpu) = (self.memory_bytes, self.timeout.as_secs() + 5);
+        // SAFETY: only async-signal-safe system calls between fork and exec.
+        unsafe {
+            cmd.pre_exec(move || limit_child(memory, cpu));
+        }
+        let mut child = cmd.spawn().map_err(|e| OcrError::Failed(format!("starting the OCR worker: {e}")))?;
+        let mut stdin = child.stdin.take().expect("piped");
+        let mut stdout = child.stdout.take().expect("piped");
+        let mut stderr = child.stderr.take().expect("piped");
+        let input = data.to_vec();
+        let feed = tokio::spawn(async move {
+            // A worker that stops reading (it failed) closes the pipe: fine.
+            let _ = stdin.write_all(&input).await;
+        });
+        let diag = tokio::spawn(async move {
+            let mut buf = Vec::new();
+            let _ = (&mut stderr).take(4096).read_to_end(&mut buf).await;
+            String::from_utf8_lossy(&buf).trim().to_string()
+        });
+        let work = async {
+            let mut out = Vec::new();
+            let mut chunk = [0u8; 16 * 1024];
+            loop {
+                let n = stdout.read(&mut chunk).await.map_err(|e| OcrError::Failed(e.to_string()))?;
+                if n == 0 {
+                    break;
+                }
+                out.extend_from_slice(&chunk[..n]);
+                if out.len() > limit + 4 {
+                    // Enough text: the rest is not needed.
+                    let _ = child.start_kill();
+                    break;
+                }
+            }
+            let status = child.wait().await.map_err(|e| OcrError::Failed(e.to_string()))?;
+            Ok::<_, OcrError>((out, status))
+        };
+        let result = tokio::time::timeout(self.timeout, work).await;
+        feed.abort();
+        let (out, status) = match result {
+            Err(_) => return Err(OcrError::Timeout),
+            Ok(r) => r?,
+        };
+        let diag = tokio::time::timeout(Duration::from_secs(1), diag).await.ok().and_then(Result::ok).unwrap_or_default();
+        let text = String::from_utf8_lossy(&out).into_owned();
+        use std::os::unix::process::ExitStatusExt;
+        match (status.code(), status.signal()) {
+            (Some(0), _) => Ok(text),
+            _ if out.len() > limit => Ok(text),
+            (Some(worker::EXIT_UNREADABLE), _) => Err(OcrError::Unreadable(diag)),
+            (Some(code), _) => Err(OcrError::Failed(format!("worker exit {code}: {diag}"))),
+            (None, Some(sig)) => Err(OcrError::Failed(format!("worker killed by signal {sig} (memory or CPU limit, or a crash)"))),
+            (None, None) => Err(OcrError::Failed("worker ended without a status".into())),
+        }
+    }
+}
+
+/// Run in the worker between fork and exec: memory (address space), CPU
+/// time, no files written, few open files, low priority, and gone when Rave
+/// is.
+fn limit_child(memory: u64, cpu_secs: u64) -> std::io::Result<()> {
+    let set = |resource, value: u64| {
+        let lim = libc::rlimit { rlim_cur: value as libc::rlim_t, rlim_max: value as libc::rlim_t };
+        // SAFETY: setrlimit with a valid struct.
+        if unsafe { libc::setrlimit(resource, &lim) } != 0 { Err(std::io::Error::last_os_error()) } else { Ok(()) }
+    };
+    set(libc::RLIMIT_AS, memory)?;
+    set(libc::RLIMIT_CPU, cpu_secs)?;
+    set(libc::RLIMIT_FSIZE, 0)?;
+    set(libc::RLIMIT_CORE, 0)?;
+    set(libc::RLIMIT_NOFILE, 64)?;
+    // SAFETY: plain system calls on this process.
+    unsafe {
+        libc::setpriority(libc::PRIO_PROCESS, 0, 10);
+        // Tied to the spawning thread: a tokio worker thread, which lives as
+        // long as the runtime (spawn from async code, not spawn_blocking).
+        libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn config() -> AppConfig {
+        figment::Figment::new().extract().unwrap()
+    }
+
+    /// An `Ocr` whose "worker" is a shell script (`$0`... are ignored).
+    fn shell(script: &str, tweak: impl FnOnce(&mut AppConfig)) -> Ocr {
+        let mut c = config();
+        tweak(&mut c);
+        Ocr::new("/bin/sh".into(), vec!["-c".into(), script.into(), "sh".into()], "/nonexistent".into(), "swe+eng".into(), &c)
+    }
+
+    #[test]
+    fn defaults_and_what_is_read() {
+        let c = config();
+        assert!(c.ocr_enabled);
+        assert_eq!((c.ocr_langs.as_deref(), c.ocr_concurrency, c.ocr_max_pages), (None, 1, 20));
+        let o = shell("cat", |_| {});
+        assert!(o.allows("application/pdf", 10));
+        assert!(o.allows("image/tiff", 2000), "fax pages are small");
+        assert!(o.allows("image/jpeg", 30 * 1024) && !o.allows("image/jpeg", 30 * 1024 - 1), "logos are not");
+        assert!(o.allows("image/webp", 100_000) && o.allows("IMAGE/PNG; name=a.png", 100_000));
+        assert!(!o.allows("image/gif", 100_000) && !o.allows("image/heic", 100_000) && !o.allows("application/msword", 10));
+        assert!(!o.allows("application/pdf", c.ocr_max_bytes + 1));
+        assert_eq!(normalize_langs(" swe, eng "), "swe+eng");
+        assert_eq!(normalize_langs(""), "eng");
+        let swe = Ocr::new("/bin/sh".into(), vec![], "/x".into(), "swe".into(), &config());
+        assert_ne!(o.key(), swe.key(), "OCR_LANGS reads attachments again");
+        let key = swe.key();
+        assert!(swe.set_langs("eng+swe") && !swe.set_langs("eng+swe"));
+        assert_ne!(swe.key(), key, "so do derived languages that change");
+        assert_eq!(swe.langs(), "eng+swe");
+    }
+
+    #[tokio::test]
+    async fn worker_protocol() {
+        // The worker's stdout is the text (here: the input echoed back).
+        let o = shell("cat", |_| {});
+        assert_eq!(o.extract(b"Faktura  nr 12\n\n\nBelopp", "image/png", 1000).await.unwrap(), "Faktura nr 12\n\nBelopp");
+        assert_eq!(o.extract(&b"x".repeat(5000), "application/pdf", 100).await.unwrap().len(), 100, "cut at the limit");
+        // Its arguments, and nothing of Rave's environment.
+        let o = shell("echo \"$*\"; env | grep -c SECRET_FOR_TEST || true", |_| {});
+        unsafe { std::env::set_var("SECRET_FOR_TEST", "1") };
+        let got = o.extract(b"", "application/pdf", 1000).await.unwrap();
+        assert!(got.starts_with("ocr-worker --kind pdf --tessdata /nonexistent --langs swe+eng --max-pages 20 --budget-secs 45"), "{got}");
+        assert!(got.ends_with('0'), "{got}");
+        // Exit statuses.
+        let o = shell("echo 'not an image' >&2; exit 65", |_| {});
+        assert_eq!(o.extract(b"x", "image/png", 100).await, Err(OcrError::Unreadable("not an image".into())));
+        let o = shell("exit 78", |_| {});
+        assert!(matches!(o.extract(b"x", "image/png", 100).await, Err(OcrError::Failed(_))));
+        assert!(matches!(o.extract(b"x", "application/zip", 100).await, Err(OcrError::Unreadable(_))));
+    }
+
+    #[tokio::test]
+    async fn limits() {
+        // Wall time: killed, and Rave goes on.
+        let o = shell("sleep 30", |c| c.ocr_timeout_secs = 5);
+        let started = std::time::Instant::now();
+        assert_eq!(o.extract(b"x", "image/png", 100).await, Err(OcrError::Timeout));
+        assert!(started.elapsed() < Duration::from_secs(8));
+        // Memory: an allocation over OCR_MEMORY_MB fails in the worker.
+        let o = shell("head -c 300000000 /dev/zero | { x=$(cat); echo got ${#x}; }", |c| c.ocr_memory_mb = 128);
+        let r = o.extract(b"x", "image/png", 100).await;
+        assert!(!matches!(&r, Ok(t) if t.contains("300000000")), "{r:?}");
+        // No files written.
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("out");
+        let o = shell(&format!("echo hi > {}; echo done", file.display()), |_| {});
+        let _ = o.extract(b"x", "image/png", 100).await;
+        assert_eq!(std::fs::metadata(&file).map(|m| m.len()).unwrap_or(0), 0);
+    }
+
+    #[tokio::test]
+    async fn concurrency_is_bounded() {
+        let o = Arc::new(shell("sleep 1; echo ok", |c| c.ocr_concurrency = 1));
+        let started = std::time::Instant::now();
+        let (a, b) = tokio::join!(o.extract(b"", "image/png", 10), o.extract(b"", "image/png", 10));
+        assert_eq!((a.unwrap(), b.unwrap()), ("ok".into(), "ok".into()));
+        assert!(started.elapsed() >= Duration::from_secs(2), "one after the other");
+    }
+
+    #[test]
+    fn tessdata_is_found_where_every_language_is() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("swe.traineddata"), b"x").unwrap();
+        let d = dir.path().to_str().unwrap();
+        assert_eq!(find_tessdata(Some(d), "swe"), Some(dir.path().to_path_buf()));
+        assert_eq!(find_tessdata(Some(d), "swe+eng"), None, "eng missing");
+    }
+}

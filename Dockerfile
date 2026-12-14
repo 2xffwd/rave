@@ -2,8 +2,9 @@
 # Rav — Multi-stage Docker build
 # =============================================================================
 # Stage 1: Frontend static export (Next.js via bun)
-# Stage 2: Backend release build (Rust/Axum)
-# Stage 3: Minimal runtime image (Debian bookworm-slim)
+# Stage 2: Leptonica + Tesseract (static) and OCR language data
+# Stage 3: Backend release build (Rust/Axum)
+# Stage 4: Minimal runtime image (Debian bookworm-slim)
 # =============================================================================
 
 # ---------------------------------------------------------------------------
@@ -29,18 +30,46 @@ COPY frontend/ .
 RUN if [ -f public/stickers/manifest.json ]; then export NEXT_PUBLIC_FEATURE_STICKERS=true; else export NEXT_PUBLIC_FEATURE_STICKERS=false; fi && bun run build
 
 # ---------------------------------------------------------------------------
-# Stage 2 — Backend build
+# Stage 2 — OCR: Leptonica and Tesseract as static libraries, linked into the
+# server (cargo feature `ocr`), and tessdata_fast language data
+# (OCR_LANGUAGES, see docs/attachment-search.md). Only rebuilt when the
+# scripts change.
+# ---------------------------------------------------------------------------
+FROM rust:1-bookworm AS ocr-libs
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends cmake ninja-build \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY scripts/build-tesseract.sh /tmp/build-tesseract.sh
+RUN /tmp/build-tesseract.sh /opt/ocr
+
+# Rave's 12 interface languages (OCR_LANGS picks among them).
+ARG OCR_LANGUAGES="eng swe dan deu spa fin fra ita nor nld por rus"
+COPY scripts/fetch-tessdata.sh /tmp/fetch-tessdata.sh
+RUN /tmp/fetch-tessdata.sh /opt/tessdata $OCR_LANGUAGES
+
+# ---------------------------------------------------------------------------
+# Stage 3 — Backend build
 # ---------------------------------------------------------------------------
 FROM rust:1-bookworm AS backend-build
 
+# libclang: the Tesseract and Leptonica bindings are generated at build time.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libclang-dev \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=ocr-libs /opt/ocr /opt/ocr
+ENV PKG_CONFIG_PATH=/opt/ocr/lib/pkgconfig
+
 WORKDIR /app/backend
 
-# Cargo features: chat (matrix) is in the published image and the release
-# tarballs. --build-arg CARGO_FEATURES= builds without it.
-ARG CARGO_FEATURES="matrix"
+# Cargo features: chat (matrix) and the built-in OCR (ocr) are in the
+# published image and the release tarballs. --build-arg CARGO_FEATURES=
+# builds without them.
+ARG CARGO_FEATURES="matrix ocr"
 
 # Copy manifests first for dependency caching
-COPY backend/Cargo.toml backend/Cargo.lock ./
+COPY backend/Cargo.toml backend/Cargo.lock backend/build.rs ./
 # Patched crates ([patch.crates-io] in Cargo.toml), needed to resolve dependencies.
 COPY backend/vendor/ vendor/
 
@@ -71,9 +100,10 @@ RUN touch src/main.rs && cargo build --release --features "$CARGO_FEATURES"
 FROM scratch AS release-artifacts
 COPY --from=backend-build /app/backend/target/release/rav-email-server /bin/rav-email-server
 COPY --from=frontend-build /app/frontend/out /web
+COPY --from=ocr-libs /opt/tessdata /tessdata
 
 # ---------------------------------------------------------------------------
-# Stage 3 — Runtime
+# Stage 4 — Runtime
 # ---------------------------------------------------------------------------
 FROM debian:bookworm-slim AS runtime
 
@@ -86,6 +116,8 @@ WORKDIR /app
 # Copy the release binary and frontend static files
 COPY --from=backend-build /app/backend/target/release/rav-email-server .
 COPY --from=frontend-build /app/frontend/out ./static
+# OCR language data (OCR_TESSDATA's default): Rave's interface languages.
+COPY --from=ocr-libs /opt/tessdata /usr/share/rave/tessdata
 
 # Configure defaults (overridable at runtime)
 ENV STATIC_DIR=/app/static

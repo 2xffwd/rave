@@ -482,6 +482,54 @@ pub struct AppConfig {
     #[serde(default)]
     pub tika_generation: u32,
 
+    /// Built-in OCR (images and scanned PDF pages read by Tesseract inside
+    /// Rave, in a worker process; builds with the `ocr` feature, as the
+    /// published image and release tarballs). On by default there; `false`
+    /// turns it off (then `TIKA_OCR` decides, as before).
+    #[serde(default = "default_true")]
+    pub ocr_enabled: bool,
+
+    /// Tesseract languages, `+`-separated (`swe+eng+deu`). Each needs its
+    /// `<lang>.traineddata` (tessdata_fast) in the language data directory.
+    /// Unset: English plus the interface languages this server's users have
+    /// chosen (or their browsers', with "auto"), at most four
+    /// (`ocr::langs`).
+    #[serde(default)]
+    pub ocr_langs: Option<String>,
+
+    /// Directory with the `.traineddata` files. Unset: the image's
+    /// `/usr/share/rave/tessdata`, then `share/rave/tessdata` next to the
+    /// binary's `bin/` (release tarball, LXC install).
+    #[serde(default)]
+    pub ocr_tessdata: Option<String>,
+
+    /// Files read by OCR at the same time (one CPU core each).
+    #[serde(default = "default_ocr_concurrency")]
+    pub ocr_concurrency: usize,
+
+    /// Seconds one file may take (a page takes about 0.6 s on one core); no
+    /// new page is started after three quarters of it, and what was read by
+    /// then is kept.
+    #[serde(default = "default_ocr_timeout_secs")]
+    pub ocr_timeout_secs: u64,
+
+    /// Memory (address space, MB) of one OCR worker.
+    #[serde(default = "default_ocr_memory_mb")]
+    pub ocr_memory_mb: u64,
+
+    /// Pages read per file at most (TIFF pages, scanned PDF pages).
+    #[serde(default = "default_ocr_max_pages")]
+    pub ocr_max_pages: u32,
+
+    /// Largest file (decoded bytes) read by OCR.
+    #[serde(default = "default_tika_max_bytes")]
+    pub ocr_max_bytes: u64,
+
+    /// JPEG, PNG and WebP images smaller than this are not read (logos,
+    /// signature images). TIFFs are always read.
+    #[serde(default = "default_tika_min_image_bytes")]
+    pub ocr_min_image_bytes: u64,
+
     /// Gotenberg server (e.g. `http://gotenberg:3000`) that turns Office and
     /// OpenDocument attachments into PDF (LibreOffice) for the attachment
     /// preview. Unset or empty: office files are only offered for download.
@@ -914,6 +962,22 @@ impl AppConfig {
             }
         }
     }
+}
+
+fn default_ocr_concurrency() -> usize {
+    1
+}
+
+fn default_ocr_timeout_secs() -> u64 {
+    60
+}
+
+fn default_ocr_memory_mb() -> u64 {
+    1024
+}
+
+fn default_ocr_max_pages() -> u32 {
+    20
 }
 
 impl AppConfig {

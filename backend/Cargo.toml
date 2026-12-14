@@ -90,6 +90,21 @@ matrix-sdk = { version = "0.20", default-features = false, features = ["e2e-encr
 matrix-sdk-ui = { version = "0.20", default-features = false, optional = true }
 # The file types the SDK takes for chat attachments (already in the tree via axum).
 mime = { version = "0.3", optional = true }
+# OCR for the search index (backend/src/ocr/, docs/attachment-search.md): the
+# inputs are decoded in Rust, in the OCR worker process. Images: PNG, JPEG,
+# WebP and TIFF (every page); scanned PDF pages: lopdf for the page tree and
+# the embedded images. CCITT G3/G4 (fax TIFFs, CCITTFaxDecode) through
+# hayro-ccitt and JBIG2Decode through hayro-jbig2: pure Rust, no unsafe code,
+# MIT/Apache (jbig2dec, the C alternative, is AGPL).
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "tiff", "webp"] }
+tiff = "0.11"
+lopdf = { version = "0.48", default-features = false }
+hayro-ccitt = "0.6"
+hayro-jbig2 = { version = "0.5", default-features = false, features = ["std"] }
+# Tesseract and Leptonica (feature `ocr`), linked statically from
+# scripts/build-tesseract.sh: the safe wrapper under the `tesseract` crate,
+# which takes Leptonica images (cleaned up with Leptonica first).
+tesseract-plumbing = { version = "0.11", optional = true }
 
 [features]
 default = ["stickers"]
@@ -101,9 +116,15 @@ ts-export = ["dep:ts-rs"]
 # Matrix chat (beta). Off in a plain cargo build; the Dockerfile, and so the
 # published image and release tarballs, build with it.
 matrix = ["dep:matrix-sdk", "dep:matrix-sdk-ui", "dep:mime"]
+# Built-in OCR (Tesseract) for the search index. Off in a plain cargo build (it
+# needs Leptonica and Tesseract from scripts/build-tesseract.sh and libclang);
+# the Dockerfile, and so the published image and release tarballs, build with it.
+ocr = ["dep:tesseract-plumbing"]
 
 [dev-dependencies]
 http-body-util = "0.1"
+# CCITT Group 4 encoder for the OCR tests' fax fixtures (the decoder is in the tree via tiff).
+fax = "0.2"
 tempfile = "3"
 
 # async-imap 0.11.2 with one patch: a per-command limit on how large a single

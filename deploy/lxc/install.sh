@@ -27,8 +27,13 @@
 #   RAVE_PORT            Rave's port (3001)
 #   RAVE_TRUSTED_PROXIES addresses whose X-Forwarded-For Rave believes (proxy mode;
 #                        default the private ranges)
-#   RAVE_OCR             1: read scanned PDFs and images with Tesseract (default 0)
-#   RAVE_OCR_LANGS       Tesseract languages joined with '+' (swe+eng)
+#   RAVE_OCR             1: Debian's Tesseract language packages (Rave's 12
+#                        interface languages and RAVE_OCR_LANGS) for Rave's
+#                        OCR, and OCR in Tika for releases before 0.18
+#                        (default 0; Rave 0.18 and later read scans in its
+#                        interface languages either way, with its own data)
+#   RAVE_OCR_LANGS       Tesseract languages joined with '+' (swe+eng); other
+#                        than swe+eng it also fixes Rave's OCR_LANGS
 #   RAVE_IMAPS           1: IMAPS on port 993 for native mail apps (default 0)
 #   RAVE_IMAPS_CERT, RAVE_IMAPS_KEY
 #                        certificate and key for IMAPS (default: a self-signed one)
@@ -139,7 +144,8 @@ RAVE_DOMAIN=${RAVE_DOMAIN%%/*}
 [[ $RAVE_DOMAIN =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || die "'$RAVE_DOMAIN' is not a host name"
 
 if ((INTERACTIVE && FIRST_RUN)); then
-  ask RAVE_OCR "Read scanned PDFs and images (OCR, about 1 GB more memory)? 0/1" 0
+  echo "  Rave reads scanned PDFs and images itself (built-in OCR), in English and its users' languages."
+  ask RAVE_OCR "OCR with Debian's Tesseract language packages (also other languages)? 0/1" 0
   if [[ $RAVE_OCR == 1 ]]; then
     echo "  Any language Tesseract knows, joined with +: eng, swe, deu, fra, spa, ita, nld, nor, dan, fin,"
     echo "  pol, por, jpn, chi_sim … (list: apt-cache search tesseract-ocr-). More languages = slower OCR."
@@ -210,7 +216,11 @@ packages=(ca-certificates curl jq sqlite3 openssl tar gzip iproute2
 [[ $RAVE_TIKA == 1 ]] && packages+=(default-jre-headless)
 if [[ $RAVE_OCR == 1 ]]; then
   packages+=(tesseract-ocr)
-  for code in ${RAVE_OCR_LANGS//+/ }; do
+  # Rave's interface languages (what its OCR picks from), then RAVE_OCR_LANGS.
+  declare -A seen=()
+  for code in eng swe dan deu spa fin fra ita nor nld por rus ${RAVE_OCR_LANGS//+/ }; do
+    [[ -n ${seen[$code]:-} ]] && continue
+    seen[$code]=1
     [[ $code == osd ]] && continue
     packages+=("tesseract-ocr-${code//_/-}")
   done
@@ -612,7 +622,11 @@ TIKA_URL_LINE="TIKA_URL=http://127.0.0.1:9998"
 [[ $RAVE_TIKA == 1 ]] || TIKA_URL_LINE="# TIKA_URL: Tika is not installed (RAVE_TIKA=0)"
 OCR_LINES=""
 if [[ $RAVE_OCR == 1 ]]; then
-  OCR_LINES=$'TIKA_OCR=true\nTIKA_TIMEOUT_SECS=60'
+  # Rave's built-in OCR (0.18 and later) reads with Debian's language data,
+  # which is tessdata_fast as Rave ships it; TIKA_OCR is for older releases.
+  OCR_LINES=$'TIKA_OCR=true\nTIKA_TIMEOUT_SECS=60\nOCR_TESSDATA=/usr/share/tesseract-ocr/5/tessdata'
+  # Unset, Rave picks English and its users' interface languages itself.
+  [[ $RAVE_OCR_LANGS == swe+eng ]] || OCR_LINES+=$'\nOCR_LANGS='"$RAVE_OCR_LANGS"
 fi
 HELPER="/opt/rave/current/bin/rav-email-server user-directory passwd-file $PASSWD"
 # Passkeys need a host name; on a bare address (RAVE_HTTPS=none) they are off.

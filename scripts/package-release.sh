@@ -4,6 +4,7 @@
 #   rave_<version>_linux_<arch>.tar.gz
 #     rave-<version>/bin/rav-email-server
 #     rave-<version>/share/rave/web/...        (Next.js static export, STATIC_DIR)
+#     rave-<version>/share/rave/tessdata/...   (OCR language data, with --tessdata)
 #     rave-<version>/LICENSE
 #     rave-<version>/README-INSTALL.txt
 #     rave-<version>/VERSION                  (version, commit, target)
@@ -13,7 +14,7 @@
 # default the HEAD commit's time), root:root owners, gzip without a timestamp.
 #
 # Usage:
-#   scripts/package-release.sh --bin PATH --web DIR --arch amd64|arm64 [--version X.Y.Z] [--out DIR]
+#   scripts/package-release.sh --bin PATH --web DIR --arch amd64|arm64 [--tessdata DIR] [--version X.Y.Z] [--out DIR]
 #
 # CI exports the binary and web app from the Docker build (target release-artifacts)
 # and runs this per architecture. Locally:
@@ -24,11 +25,12 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-bin="" web="" arch="" version="" out="dist"
+bin="" web="" arch="" version="" out="dist" tessdata=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --bin) bin=$2; shift 2 ;;
         --web) web=$2; shift 2 ;;
+        --tessdata) tessdata=$2; shift 2 ;;
         --arch) arch=$2; shift 2 ;;
         --version) version=$2; shift 2 ;;
         --out) out=$2; shift 2 ;;
@@ -41,6 +43,7 @@ die() { echo "error: $*" >&2; exit 1; }
 
 [[ -n "$bin" && -n "$web" && -n "$arch" ]] || die "--bin, --web and --arch are required (see --help)"
 [[ -f "$bin" && -x "$bin" ]] || die "binary $bin missing or not executable"
+[[ -z "$tessdata" ]] || compgen -G "$tessdata/*.traineddata" >/dev/null || die "no .traineddata files in $tessdata"
 [[ -f "$web/index.html" ]] || die "$web/index.html missing: is $web the frontend's static export (frontend/out)?"
 case "$arch" in
     amd64) elf_machine="X86-64" ;;
@@ -69,6 +72,10 @@ root="$stage/$name"
 install -d "$root/bin" "$root/share/rave/web"
 install -m 0755 "$bin" "$root/bin/rav-email-server"
 cp -R "$web/." "$root/share/rave/web/"
+if [[ -n "$tessdata" ]]; then
+    install -d "$root/share/rave/tessdata"
+    install -m 0644 "$tessdata"/*.traineddata "$root/share/rave/tessdata/"
+fi
 install -m 0644 LICENSE "$root/LICENSE"
 printf 'version=%s\ncommit=%s\ntarget=linux/%s\n' "$version" "$commit" "$arch" > "$root/VERSION"
 
@@ -79,13 +86,15 @@ Rave ${version} for Linux (${arch})
 Contents
   bin/rav-email-server   the server (HTTP API and web app in one process)
   share/rave/web/        the web app (static files; point STATIC_DIR here)
+  share/rave/tessdata/   OCR language data (Rave's 12 interface languages; found by itself)
   VERSION                version, git commit and target of this build
   LICENSE
 
 Requirements
   64-bit Linux with glibc 2.36 or newer (Debian 12 bookworm, Debian 13 trixie,
-  Ubuntu 22.04+), OpenSSL 3 (libssl.so.3) and CA certificates:
-    apt install ca-certificates libssl3       # Debian 13: libssl3t64
+  Ubuntu 22.04+), OpenSSL 3 (libssl.so.3), the C++ runtime (libstdc++6, for
+  the built-in OCR) and CA certificates:
+    apt install ca-certificates libssl3 libstdc++6   # Debian 13: libssl3t64
   An IMAP server (and an SMTP server for sending). Optional helpers such as
   Tika or Gotenberg are configured as in the Docker setup.
 

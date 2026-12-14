@@ -31,6 +31,7 @@ mod mail_transport;
 mod mfa;
 mod mute;
 mod net_guard;
+mod ocr;
 mod office_preview;
 mod sieve;
 mod smtp;
@@ -74,8 +75,19 @@ use crate::mfa::passkey::PasskeyService;
 use crate::routes::AppServices;
 use crate::smtp::client::RealSmtpClient;
 
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // `rav-email-server ocr-worker ...`: one file on stdin, its text on
+    // stdout (ocr/worker.rs). Started by the server itself with resource
+    // limits; it runs before (and without) the async runtime, on one thread.
+    let args: Vec<String> = std::env::args().collect();
+    if args.get(1).map(String::as_str) == Some("ocr-worker") {
+        std::process::exit(ocr::worker::run(&args[2..]));
+    }
+    server_main()
+}
+
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+async fn server_main() -> Result<(), Box<dyn std::error::Error>> {
     // `rav-email-server user-dir <login>` prints the user's data directory
     // (DATA_DIR/<hash of the login>) and exits; used by deploy/stack/rave-stack
     // to export or remove one user's data.
@@ -240,8 +252,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .expect("HTTP client should build"),
     );
 
-    // Attachment text for the search index, when TIKA_URL is set.
-    search::tika::init(&config);
+    // Attachment text for the search index: Tika (TIKA_URL) and the
+    // built-in OCR.
+    search::extract::init(&config);
 
     // Build the per-user SQLite connection pool manager and spawn its idle
     // eviction sweep.
@@ -255,6 +268,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // The server database (users, administrators' log), migrated now.
     let server_db = Arc::new(db::server::ServerDb::open(&config.data_dir)?);
+    // The built-in OCR's languages, from the users' interface languages
+    // (unless OCR_LANGS sets them), before any attachment is read.
+    if let Some(ocr) = search::extract::global().and_then(|x| x.ocr.clone()) {
+        ocr::langs::start(ocr, server_db.clone(), db_pool_manager.clone(), config.data_dir.clone()).await;
+    }
     // Disabled users stay disabled across a restart: before anything starts work for them.
     let (disabled, must_change) = users::load_flags(&server_db, &db_pool_manager).await?;
     tracing::info!(disabled, must_change, "User flags loaded from the server database");

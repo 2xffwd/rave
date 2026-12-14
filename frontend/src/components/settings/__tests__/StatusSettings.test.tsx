@@ -124,6 +124,25 @@ describe("StatusSettings", () => {
     expect(screen.getByText("Not needed")).toBeDefined();
     second.unmount();
 
+    // The built-in OCR alone (no TIKA_URL).
+    h.status = {
+      ...status(),
+      search: {
+        tika: "builtin",
+        attachments: { messages: 40, done: 10, failed: 0, retrying: 0, attachments: 12 },
+        ocr: true,
+        builtin_ocr: true,
+        ocr_langs: "eng+swe",
+        server_search: "auto",
+        index_complete: false,
+      },
+    };
+    const third = renderIt();
+    expect(screen.getByText("Built-in OCR")).toBeDefined();
+    expect(screen.getByText(/OCR languages: eng, swe\./)).toBeDefined();
+    expect(screen.getByText(/read by Rave itself \(built-in OCR\)\..*only with Tika \(TIKA_URL\)/)).toBeDefined();
+    third.unmount();
+
     h.status = { ...status(), search: { tika: "off", attachments: null, server_search: "off", index_complete: false } };
     renderIt();
     expect(screen.getByText(/Not set up on this server \(TIKA_URL\)/)).toBeDefined();
