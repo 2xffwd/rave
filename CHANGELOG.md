@@ -14,6 +14,10 @@ version may change configuration or behaviour. Details of each change are in
 
 - **Boards on a phone leave the screen to the cards.** The toolbar above a board (Edit columns, Labels & milestones, Assigned to me, the label and milestone filters, Changed, Archived) is now a *Filters* button beside the search, opening a sheet with *Clear filters*; the button counts the filters that are on. The column's heading under the column chips is gone (the chip names it and counts its cards), a card's notes take one line, and *Move to…* left the cards for their ⋯ menu (or a long press), which moves or archives the card. On a shared board with changes since you last looked, a line above the cards shows *N changed* (tap it to show only those) and *Mark all read*. Wide screens are unchanged.
 
+### Fixed
+
+- **Typing in the mail body could come out backwards in the Android app** ([#104](https://github.com/henrikekblad/rave/issues/104)): the editor wrote its own just-typed text back and moved the cursor to the start. It now only takes content from outside (such as an opened draft), never its own edits coming back.
+
 ## [0.17.0] – 2026-12-14
 
 ### Added

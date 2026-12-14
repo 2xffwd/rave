@@ -181,6 +181,10 @@ export function RichTextEditor({
     return true;
   };
 
+  // The HTML values this editor recently handed to onChange (see the sync
+  // effect below). Several, because a value can come back after the next
+  // keystroke has already been emitted.
+  const emitted = useRef<string[]>([]);
   const editor = useEditor({
     immediatelyRender: true,
     extensions: [
@@ -207,7 +211,10 @@ export function RichTextEditor({
     ],
     content,
     onUpdate: ({ editor }) => {
-      onChange(editor.getHTML());
+      const html = editor.getHTML();
+      emitted.current.push(html);
+      if (emitted.current.length > 50) emitted.current.shift();
+      onChange(html);
     },
     editorProps: {
       handlePaste: (_view, event) => {
@@ -240,10 +247,19 @@ export function RichTextEditor({
     };
   }, [editor]);
 
-  // Sync external content changes (e.g. when opening a draft)
+  // Sync external content changes (e.g. when opening a draft). Our own edits
+  // come back as `content` too: those must never be written back, or the
+  // document is replaced and the cursor jumps to the start, so typed text
+  // comes out backwards (Android keyboards, whose composing text makes the
+  // HTML differ for a moment). Only a value we did not emit is external, and
+  // it waits while the keyboard is composing.
   useEffect(() => {
     if (!isReady) return;
-    if (editor && !editor.isDestroyed && content !== editor.getHTML()) {
+    if (!editor || editor.isDestroyed) return;
+    if (emitted.current.includes(content)) return;
+    if (editor.view.composing) return;
+    if (content !== editor.getHTML()) {
+      emitted.current = [];
       editor.commands.setContent(content);
     }
   }, [content]); // eslint-disable-line react-hooks/exhaustive-deps
