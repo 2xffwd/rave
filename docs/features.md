@@ -404,7 +404,8 @@ at the bottom on phones (Settings → Mobile). Its sidebar has *My files* (a tre
 - **Versions**: every save is kept for a day, then one a day for 30 days, then the last 20;
   pinned versions stay. An older version can be downloaded or made current again (as a new
   version, so nothing is lost). A save based on an older version than the current one (another
-  device saved in between) is kept as a *conflict* version beside it and never overwrites it.
+  device saved in between) is kept as a *conflict* version beside it and never overwrites it;
+  conflict versions are never pruned.
 - **Trash**: deleted files and folders (with what is in them) stay 30 days and can be restored
   where they were, or emptied at once.
 - **Tags**: the same tags as mail, one list for both. *Save to Files* from a mail attachment
