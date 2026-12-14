@@ -58,7 +58,7 @@ import { FileDetails } from "./FileDetails";
 import { FilePreview } from "./FilePreview";
 import { FilesSearchBar } from "./FilesSearchBar";
 import { FilesSidebar } from "./FilesSidebar";
-import { FileTable, type FileAction } from "./FileTable";
+import { FileTable, type FileAction, type RowMenu } from "./FileTable";
 import { FolderPickerDialog } from "./FolderPickerDialog";
 import { MailAttachmentsView } from "./MailAttachmentsView";
 import { LoadMore, NameDialog, TagMenu } from "./parts";
@@ -284,7 +284,8 @@ export function FilesPanel() {
     enqueue(collectFileList(e.clipboardData.files), uploadTarget);
   };
   const onKeyDown = (e: KeyboardEvent) => {
-    if (isTypingTarget(e.target as Element) || selected.size === 0 || pending) return;
+    // Keys in an open menu are the menu's (Escape closes it, not the selection).
+    if (isTypingTarget(e.target as Element) || (e.target as Element).closest?.("[role=menu]") || selected.size === 0 || pending) return;
     if (e.key === "Delete" && !inTrash && place.kind !== "mail") {
       e.preventDefault();
       toTrash([...selected]);
@@ -305,6 +306,34 @@ export function FilesPanel() {
   for (const i of selectedItems) for (const x of i.tags) tagCounts.set(x.id, (tagCounts.get(x.id) ?? 0) + 1);
   const appliedAll = new Set([...tagCounts].filter(([, n]) => n === selectedItems.length).map(([id]) => id));
   const appliedSome = new Set([...tagCounts].filter(([, n]) => n < selectedItems.length).map(([id]) => id));
+
+  /**
+   * A row's context menu: its own actions, or, when it is one of several
+   * selected, what the selection bar does (download, move, tag, trash; in
+   * the trash restore and delete forever).
+   */
+  const menuFor = (item: FileEntry): RowMenu => {
+    if (!selected.has(item.id) || selected.size < 2) return { label: t("actionsFor", { name: item.name }), actions: actionsFor(item) };
+    const ids = [...selected];
+    const base = { label: t("selectionActions"), heading: t("selected", { count: ids.length }) };
+    if (inTrash) {
+      return {
+        ...base,
+        actions: [
+          { key: "restore", label: tc("restore"), icon: <RotateCcw className="size-4" />, onSelect: () => restoreIds(ids) },
+          { key: "forever", label: t("deleteForever"), icon: <Trash2 className="size-4" />, destructive: true, onSelect: () => setPending({ kind: "deleteForever", ids }) },
+        ],
+      };
+    }
+    const files = selectedItems.filter((i) => i.kind === "file");
+    const actions: FileAction[] = [];
+    if (files.length > 0) actions.push({ key: "download", label: tc("download"), icon: <Download className="size-4" />, onSelect: () => files.forEach((i) => downloadFile(i)) });
+    actions.push(
+      { key: "move", label: t("moveTo"), icon: <FolderInput className="size-4" />, onSelect: () => setPending({ kind: "move", ids }) },
+      { key: "trash", label: t("moveToTrash"), icon: <Trash2 className="size-4" />, destructive: true, onSelect: () => toTrash(ids) },
+    );
+    return { ...base, actions, tags: { applied: appliedAll, partly: appliedSome, onToggle: (x, on) => tag.mutate({ ids, tagId: x.id, on }) } };
+  };
 
   const detailsFor = showDetails && !isMobile ? (selected.size === 1 ? [...selected][0] : folderId) : null;
   const title =
@@ -395,6 +424,7 @@ export function FilesPanel() {
         selecting={selecting}
         dropOnFolders={place.kind === "folder"}
         onMoveInto={inTrash ? undefined : moveInto}
+        menuFor={menuFor}
       />
     );
   };

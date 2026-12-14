@@ -394,6 +394,66 @@ describe("the Files view", () => {
     enqueue.mockRestore();
   });
 
+  it("opens a row's actions at the pointer on a right-click, selecting the row first, and runs one", async () => {
+    const { fetchMock } = stubFilesServer({ items: ITEMS });
+    renderPanel();
+    await waitFor(() => expect(names()).toHaveLength(3));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select Archive" }));
+    fireEvent.contextMenu(row("budget.xlsx"), { clientX: 200, clientY: 120 });
+    const menu = await screen.findByRole("menu", { name: "Actions for budget.xlsx" });
+    await expectNoAxeViolations(menu);
+    expect(within(menu).getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Preview", "Download", "Rename", "Move to…", "Details", "Move to trash"]);
+    // The row alone is selected now.
+    expect(row("budget.xlsx").getAttribute("aria-selected")).toBe("true");
+    expect(row("Archive").getAttribute("aria-selected")).toBe("false");
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Move to trash" }));
+    await waitFor(() => expect(requests(fetchMock, "DELETE", /^\/files\/\d+$/).map((r) => r.url)).toEqual(["/files/3"]));
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  });
+
+  it("acts on the selection from a right-click on one of the selected rows", async () => {
+    const { fetchMock } = stubFilesServer({ items: ITEMS });
+    renderPanel();
+    await waitFor(() => expect(names()).toHaveLength(3));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select budget.xlsx" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select Archive" }));
+    fireEvent.contextMenu(row("Archive"), { clientX: 200, clientY: 80 });
+    const menu = await screen.findByRole("menu", { name: "Actions for the selected items" });
+    expect(within(menu).getByText("2 selected")).toBeTruthy();
+    expect(within(menu).getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Download", "Move to…", "Tag", "Move to trash"]);
+    // Tag: the mail tags in a submenu.
+    const tagItem = within(menu).getByRole("menuitem", { name: "Tag" });
+    act(() => tagItem.focus());
+    fireEvent.keyDown(tagItem, { key: "ArrowRight" });
+    const tags = await screen.findByTestId("files-tag-menu");
+    fireEvent.click(within(tags).getByRole("menuitemcheckbox", { name: "Work" }));
+    await waitFor(() => expect(requests(fetchMock, "PUT", /^\/files\/\d+\/tags\/t2$/).map((r) => r.url).sort()).toEqual(["/files/3/tags/t2", "/files/4/tags/t2"]));
+    fireEvent.keyDown(screen.getByRole("menuitemcheckbox", { name: "Work" }), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    // Escape in the menu keeps the selection.
+    expect(within(screen.getByTestId("files-selection-bar")).getByText("2 selected")).toBeTruthy();
+
+    fireEvent.contextMenu(row("budget.xlsx"), { clientX: 200, clientY: 120 });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Move to…" }));
+    expect(await screen.findByRole("dialog", { name: "Move 2 items" })).toBeTruthy();
+  });
+
+  it("opens the context menu of the focused row with Shift+F10, and gives the focus back", async () => {
+    stubFilesServer({ items: ITEMS });
+    renderPanel();
+    await waitFor(() => expect(names()).toHaveLength(3));
+    const r = row("Projects");
+    act(() => r.focus());
+    fireEvent.keyDown(r, { key: "F10", shiftKey: true });
+    const menu = await screen.findByRole("menu", { name: "Actions for Projects" });
+    expect(within(menu).getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Rename", "Move to…", "Details", "Move to trash"]);
+    fireEvent.keyDown(menu, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(r));
+    fireEvent.keyDown(r, { key: "ContextMenu" });
+    expect(await screen.findByRole("menu", { name: "Actions for Projects" })).toBeTruthy();
+  });
+
   it("in the public demo shows Upload locked, and a drop only says why", async () => {
     const { fetchMock } = stubFilesServer({ items: ITEMS, capabilities: ["files", "demo"] });
     renderPanel();
@@ -416,8 +476,10 @@ describe("the Files view", () => {
     await waitFor(() => expect(names()).toHaveLength(3));
     expect(screen.queryByTestId("files-sidebar")).toBeNull();
     expect(screen.queryByRole("checkbox", { name: "Select budget.xlsx" })).toBeNull();
-    // Rows are not dragged on phones.
+    // Rows are not dragged on phones, and a right-click opens no menu (the ⋯ sheet is theirs).
     expect(row("budget.xlsx").getAttribute("draggable")).toBeNull();
+    fireEvent.contextMenu(row("budget.xlsx"), { clientX: 100, clientY: 100 });
+    expect(screen.queryByRole("menu")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Actions for budget.xlsx" }));
     const sheet = await screen.findByRole("dialog", { name: "Actions for budget.xlsx" });
     await expectNoAxeViolations(sheet);
