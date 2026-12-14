@@ -1,5 +1,5 @@
 #!/bin/sh
-# Chat profile (beta): starts a mautrix bridge (BRIDGE=whatsapp,
+# Chat profile: starts a mautrix bridge (BRIDGE=whatsapp,
 # signal, telegram, ...: chat/init.sh's list) with the registration and
 # secrets chat/init.sh made. The bridge's own example config is the base; the
 # settings below are applied on every start, the rest can be changed in the

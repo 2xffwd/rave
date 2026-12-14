@@ -161,6 +161,35 @@ describe("ChatSettings networks", () => {
     expect(within(bridges[1]).getByText("No account connected")).toBeTruthy();
   });
 
+  it("marks only networks with a known issue as beta, linking to the GitHub issue", async () => {
+    const gmessages: ChatBridge = { ...SIGNAL, id: "gmessages", name: "Google Messages bridge", network: "gmessages" };
+    const meta: ChatBridge = { ...SIGNAL, id: "meta", name: "Meta bridge", network: "facebook" };
+    setup([WHATSAPP, gmessages, meta]);
+    const bridges = await screen.findAllByTestId("chat-bridge");
+    expect(within(bridges[0]).queryByTestId("network-beta-badge")).toBeNull();
+    const gm = within(bridges[1]).getByRole("link", { name: "Beta. Known issue: see on GitHub" });
+    expect(gm.getAttribute("href")).toBe("https://github.com/henrikekblad/rave/issues/103");
+    expect(gm.getAttribute("target")).toBe("_blank");
+    expect(gm.getAttribute("rel")).toContain("noopener");
+    expect(gm.getAttribute("title")).toBe("Known issue: see on GitHub");
+    expect(gm.textContent).toBe("Beta");
+    expect(within(bridges[2]).getByTestId("network-beta-badge").getAttribute("href")).toBe("https://github.com/henrikekblad/rave/issues/43");
+    // The networks not set up here: Instagram (mautrix-meta) has the badge, Telegram not.
+    const more = within(screen.getByTestId("chat-more-networks")).getAllByTestId("chat-more-network");
+    const of = (n: string) => more.find((li) => li.getAttribute("data-network") === n)!;
+    expect(within(of("instagram")).getByTestId("network-beta-badge").getAttribute("href")).toBe("https://github.com/henrikekblad/rave/issues/43");
+    expect(within(of("telegram")).queryByTestId("network-beta-badge")).toBeNull();
+    // Chat as a whole is not beta any more.
+    expect(screen.queryByTestId("chat-beta-notice")).toBeNull();
+  });
+
+  it("shows the beta badges in the list of supported networks when chat is off", async () => {
+    setup([], false);
+    const list = await screen.findByTestId("chat-supported-networks");
+    const badged = within(list).getAllByTestId("network-beta-badge").map((a) => a.getAttribute("data-network"));
+    expect(badged.sort()).toEqual(["facebook", "gmessages", "instagram"]);
+  });
+
   it("lists the networks this server has not set up, with what the admin does (Telegram's app keys too)", async () => {
     setup();
     await screen.findAllByTestId("chat-bridge");

@@ -93,7 +93,7 @@ services:
       DB_POOL_MAX_USERS: "20"
       BODY_CACHE_DAYS: all
       DATA_DIR: /data
-      # Chat (beta) against the demo's own homeserver only: no bridges
+      # Chat against the demo's own homeserver only: no bridges
       # (chat-init writes an empty bridges.json), never an external Matrix
       # account (Rave refuses to start in DEMO_MODE with MATRIX_EXTERNAL on
       # and refuses its routes).
@@ -178,7 +178,7 @@ services:
     networks:
       - demo
 
-  # Chat (beta): the homeserver's config and secrets, written into the state
+  # Chat: the homeserver's config and secrets, written into the state
   # on every start (deploy/stack/chat/init.sh, the stack's own). No bridges:
   # CHAT_BRIDGES=none. The secrets are made at the first start after a seed
   # and kept in the state, so the snapshot holds them with the homeserver's

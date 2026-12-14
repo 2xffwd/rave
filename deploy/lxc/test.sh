@@ -803,7 +803,7 @@ check "update --file: not a package refused" fails ufile --file "$TMP/junk.tar.g
 check "update --file: still on the package's version" test "$(readlink "$O/current")" = "$O/1.0.1-local"
 check "update --file: only for update" bash -c "! RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' status --file '$PKG' >/dev/null 2>&1"
 
-# --- Chat (beta): the stack's chat scripts, run for the LXC install -----------------
+# --- Chat: the stack's chat scripts, run for the LXC install -----------------
 STACK_CHAT=$HERE/../stack/chat
 COMPOSE=$HERE/../stack/docker-compose.yml
 # The pinned versions are the stack's images' (instagram: its ig- tag).

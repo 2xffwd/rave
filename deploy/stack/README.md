@@ -21,7 +21,7 @@ attachments.
 - **caddy** (optional): HTTPS with automatic certificates, for hosts without a reverse proxy.
 - **gotenberg** (optional, [Office previews](#office-previews)): turns Word, Excel and
   PowerPoint attachments into PDF for the preview, on a network of its own.
-- **matrix** and the **bridges** (optional, [Chat](#chat-beta)): an internal Matrix homeserver
+- **matrix** and the **bridges** (optional, [Chat](#chat)): an internal Matrix homeserver
   (Continuwuity) and the mautrix bridges to WhatsApp, Signal, Telegram, Google Messages, Slack,
   Messenger and more. The homeserver has no way out; each bridge has its own way out to its
   network.
@@ -886,12 +886,12 @@ a CLI with an empty environment, killed after `OFFICE_PREVIEW_TIMEOUT_SECS`.
 downloads ArtCraft's signed releases and checks them against pinned checksums and the release
 key), until it is published. Upgrading ArtCraft: [deploy/office/README.md](../office/README.md#upgrading-artcraft).
 
-## Chat (beta)
+## Chat
 
 An optional compose profile `chat` runs an internal Matrix homeserver
 ([Continuwuity](https://continuwuity.org)) with the
 [mautrix](https://docs.mau.fi/bridges/) WhatsApp and Signal bridges, for Rave's chat. Off by
-default and in beta. What users get, how they sign in to each network and the known limits:
+default. What users get, how they sign in to each network and the known limits:
 [docs/chat.md](../../docs/chat.md).
 
 Chat is in the published Rave image. If you built your own chat image earlier

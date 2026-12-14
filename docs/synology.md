@@ -114,7 +114,7 @@ these defaults:
 | `MAIL_UID`, `MAIL_GID` | `1026` and `100`: the owner of the mail files. DSM numbers its users from 1024 up (the first one you make is usually 1026) and its `users` group is 100; `id` over SSH shows yours. Use an account that has read/write on the `docker` shared folder. Only a new mail folder is handed to them; an existing one keeps its owner |
 | `FETCH_MAX_PARALLEL_DOWNLOADS` | Empty (4): messages fetched at once from your other accounts. `"2"` lowers the memory a first import takes |
 | `WEBAUTHN_RP_ID`, `WEBAUTHN_RP_ORIGIN` | Passkeys behind HTTPS |
-| `MATRIX_EXTERNAL` | `"on"`: chat (beta), users can connect their own Matrix account (matrix.org or another homeserver) under Settings → Chat. `"off"`: no one can |
+| `MATRIX_EXTERNAL` | `"on"`: chat, users can connect their own Matrix account (matrix.org or another homeserver) under Settings → Chat. `"off"`: no one can |
 | `RAVE_CHAT`, `CHAT_BRIDGES` | `"off"`, `whatsapp,signal`. `"on"` runs the chat's homeserver and the bridges named in `CHAT_BRIDGES` inside the container (about 110 MB more memory with two; raise `mem_limit` to `1g`), for WhatsApp, Signal and other networks in Rave ([docs/chat.md](chat.md#in-the-all-in-one-image-unraid-truenas-synology-docker-run)). `TELEGRAM_API_ID` and `TELEGRAM_API_HASH` for Telegram |
 
 It also passes on, empty unless `.env` sets them, the sign-in clients (`GOOGLE_*` and

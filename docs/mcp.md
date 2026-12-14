@@ -166,7 +166,7 @@ if you have one), as changes to how you sign in do; you are not asked again for 
 Each change is logged under Activity as `scopes_changed` with the old and new scopes. Badge
 tokens have no permissions to edit and never become agent tokens.
 
-The chat scopes exist only on servers with chat (beta), and Settings → AI
+The chat scopes exist only on servers with chat, and Settings → AI
 agents offers them only when chat is set up. Neither is ticked for a new token: chats are
 personal (family, friends, work), and *Send chat messages* writes as you on WhatsApp, Slack and
 the other networks, so the form warns when it is ticked.

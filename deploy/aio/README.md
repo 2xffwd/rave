@@ -18,7 +18,7 @@ configuration as the [Docker stack](../stack/README.md), in two variants:
   unset (Unraid and TrueNAS pass an empty field as `VAR=""`).
 - **No default password.** The first administrator is made in the browser with a setup code from
   the container's log ([first-run setup](../../docs/configuration.md#first-run-setup)).
-- **The chat is off** until `RAVE_CHAT=on` ([Chat](#chat-beta)); off, nothing of it runs.
+- **The chat is off** until `RAVE_CHAT=on` ([Chat](#chat)); off, nothing of it runs.
 - **Tika and Gotenberg** are in the `full` image only. With the default one, run them beside it
   ([Attachment search](#attachment-search), [Office previews](#office-previews)), or do without:
   everything else works, attachments are found by their names, and Office files download instead
@@ -177,10 +177,10 @@ Rave reads every variable in [docs/configuration.md](../../docs/configuration.md
 | Variable | Default | |
 |---|---|---|
 | `RAVE_BUILTIN_IMAP` | `auto` | The built-in Dovecot. `auto`: on unless `IMAP_HOST` is set. `on`: always (`IMAP_HOST` must then be empty). `off`: Rave alone in front of your own IMAP server (`IMAP_HOST` required). A contradiction stops the container at start with a message in the log |
-| `RAVE_CHAT` | `off` | `on`: the chat's homeserver and bridges run, and Rave offers the internal chat ([Chat](#chat-beta)). `off` again stops them and keeps `/data/chat` |
+| `RAVE_CHAT` | `off` | `on`: the chat's homeserver and bridges run, and Rave offers the internal chat ([Chat](#chat)). `off` again stops them and keeps `/data/chat` |
 | `CHAT_BRIDGES` | `whatsapp,signal` | With the chat on: the bridges to run, comma-separated: `whatsapp`, `signal`, `telegram`, `gmessages`, and in the `full` image also `facebook`, `instagram`, `slack`, `linkedin`, `bluesky`, `twitter`. `none`: the homeserver alone (chat between Rave's users). One the image does not have is left out with a line in the log |
 | `TELEGRAM_API_ID`, `TELEGRAM_API_HASH` | none | Telegram's app id and hash ([my.telegram.org/apps](https://my.telegram.org/apps)); without them the Telegram bridge is left out |
-| `CHAT_BACKFILL_MESSAGES`, `CHAT_BACKFILL_<BRIDGE>`, `CHAT_BRIDGE_ADMINS`, `CHAT_CONTACT_NAMES` | as in the stack | History per new room, bridge administrators, contact names ([stack guide](../stack/README.md#chat-beta)) |
+| `CHAT_BACKFILL_MESSAGES`, `CHAT_BACKFILL_<BRIDGE>`, `CHAT_BRIDGE_ADMINS`, `CHAT_CONTACT_NAMES` | as in the stack | History per new room, bridge administrators, contact names ([stack guide](../stack/README.md#chat)) |
 | `RAVE_BUILTIN_TIKA` | `auto` | The `full` image's Tika. `auto`: on unless `TIKA_URL` is set. `on`: always (`TIKA_URL` must then be empty; the default image stops with a message). `off`: never, which saves its memory |
 | `TIKA_URL` | none | `http://<tika>:9998` of an `apache/tika` container beside the default image. With the built-in Tika it is set to `http://127.0.0.1:9998` |
 | `RAVE_BUILTIN_OFFICE` | `auto` | The `full` image's Gotenberg, the same way against `OFFICE_CONVERTER_URL` |
@@ -211,9 +211,9 @@ Without it (`IMAP_HOST` set), set what your server needs as for any Rave install
 is no first-run page without a user directory). See
 [Rave alone in front of your IMAP server](../../docs/getting-started.md#rave-alone-in-front-of-your-imap-server).
 
-## Chat (beta)
+## Chat
 
-The stack's [chat profile](../stack/README.md#chat-beta) inside the container: the internal
+The stack's [chat profile](../stack/README.md#chat) inside the container: the internal
 Matrix homeserver ([Continuwuity](https://continuwuity.org), server name `chat.internal`, not
 federated) and [mautrix](https://docs.mau.fi/bridges/) bridges, set up by the stack's own
 `chat/init.sh` and `chat/bridge-start.sh`. With `RAVE_CHAT=on`:

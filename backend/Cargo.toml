@@ -113,7 +113,7 @@ stickers = []
 # crate. Off by default: zero footprint in the release binary. Enabled only
 # when regenerating frontend/src/types/generated/ (`cargo test --features ts-export`).
 ts-export = ["dep:ts-rs"]
-# Matrix chat (beta). Off in a plain cargo build; the Dockerfile, and so the
+# Matrix chat. Off in a plain cargo build; the Dockerfile, and so the
 # published image and release tarballs, build with it.
 matrix = ["dep:matrix-sdk", "dep:matrix-sdk-ui", "dep:mime"]
 # Built-in OCR (Tesseract) for the search index. Off in a plain cargo build (it

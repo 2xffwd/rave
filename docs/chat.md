@@ -2,8 +2,8 @@
 
 Rave can show your chats next to your mail: WhatsApp, Signal, Slack, Telegram and other networks,
 and your own Matrix account, in one list with one search, one unread count and one set of
-notifications. It is in beta: it is in the published images and is used daily, but expect
-changes, and read the [known limits](#known-limits) first.
+notifications. A few networks have a [known issue](#known-issues) and are marked *Beta* in
+Settings → Chat; the [known limits](#known-limits) apply to all of them.
 
 <p align="center">
   <img src="screenshots/chat-desktop.webp" alt="Rave's chat on the desktop in the dark theme: the chat list with People, Groups and network filters on the left, and an open group chat with reactions, a thread reply and the composer's formatting bar on the right" width="73%">
@@ -286,9 +286,9 @@ Chat is in the published Rave images; until an administrator sets it up, users s
 There are two parts, and a server can have either or both:
 
 - **The internal homeserver and bridges** (WhatsApp, Signal, Slack and the other networks): the
-  [Docker stack](../deploy/stack/README.md#chat-beta)'s `chat` profile, `rave-admin chat
-  enable` on the [Proxmox LXC / Debian install](../deploy/lxc/README.md#chat-beta), or
-  `RAVE_CHAT=on` in the [all-in-one image](../deploy/aio/README.md#chat-beta) (Unraid, TrueNAS,
+  [Docker stack](../deploy/stack/README.md#chat)'s `chat` profile, `rave-admin chat
+  enable` on the [Proxmox LXC / Debian install](../deploy/lxc/README.md#chat), or
+  `RAVE_CHAT=on` in the [all-in-one image](../deploy/aio/README.md#chat) (Unraid, TrueNAS,
   Synology), below. CasaOS and Umbrel have no bridges.
 - **Users' own Matrix accounts**: `MATRIX_EXTERNAL=on` in the server's settings, on any install.
   The templates for new installs set it; a server set up before chat came has it off until the
@@ -345,7 +345,7 @@ To use a second Telegram account, add it under Settings → Chat → Telegram li
 other bridges keep their tokens and their users' sign-ins. Users see the networks this server has
 not set up under Settings → Chat → *More networks*, with what the administrator has to do.
 
-The [stack guide](../deploy/stack/README.md#chat-beta) has the details: the services, the
+The [stack guide](../deploy/stack/README.md#chat) has the details: the services, the
 volumes, memory use, media limits and how to turn chat off again.
 
 ### On the LXC install (Proxmox, Debian without Docker)
@@ -363,7 +363,7 @@ bridges are the same as above; Telegram's `TELEGRAM_API_ID` and `TELEGRAM_API_HA
 bridge, or without one after changing the settings below in `rave.env`. `rave-admin chat disable`
 turns it off and keeps the data. A new container can get it at once: `RAVE_CHAT=1` (or a list of
 bridges) for `proxmox-rave.sh` or `install.sh`. Details, files and memory use are in the
-[LXC guide](../deploy/lxc/README.md#chat-beta).
+[LXC guide](../deploy/lxc/README.md#chat).
 
 ### In the all-in-one image (Unraid, TrueNAS, Synology, `docker run`)
 
@@ -375,7 +375,7 @@ default image has the WhatsApp, Signal, Telegram and Google Messages bridges; th
 (`rave-aio:full`) has every bridge above. Telegram's `TELEGRAM_API_ID` and `TELEGRAM_API_HASH` go
 in the settings too. Change `CHAT_BRIDGES` to add or take out a bridge; `RAVE_CHAT=off` turns it
 off and keeps the data. Memory use and the details are in the
-[image's README](../deploy/aio/README.md#chat-beta).
+[image's README](../deploy/aio/README.md#chat).
 
 ### Each user
 
@@ -565,7 +565,7 @@ Pictures and files go through Rave: it fetches them from the homeserver with you
 decrypts those of encrypted chats, and keeps the ones you open in a cache on the server so they
 open faster next time. Settings → Chat → **Keep media** (30 days, 90 days, 1 year or always)
 says how long a file nobody opened stays in that cache; the chat itself keeps it. Limits for
-administrators are in the [stack guide](../deploy/stack/README.md#chat-beta).
+administrators are in the [stack guide](../deploy/stack/README.md#chat).
 
 ## Privacy and security
 
@@ -608,6 +608,16 @@ administrators are in the [stack guide](../deploy/stack/README.md#chat-beta).
   Tasks. Their cards are room state, which is not end-to-end encrypted. Board rooms don't show in
   Chat; find them under Tasks. While you have a board invitation, a line at the top of the chat
   list says so, with *Open in Tasks* (and × to hide it for that invitation).
+
+## Known issues
+
+These networks are marked *Beta* in Settings → Chat, with a link to their issue, until the issue
+is closed:
+
+| Network | Issue |
+| --- | --- |
+| Google Messages | Sign-in can drop, and you have to sign in again (upstream, mautrix-gmessages): [#103](https://github.com/henrikekblad/rave/issues/103) |
+| Messenger, Instagram | Encrypted Messenger chats need mautrix-meta v0.2612.0: [#43](https://github.com/henrikekblad/rave/issues/43) |
 
 ## Known limits
 

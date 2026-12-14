@@ -95,7 +95,7 @@ services:
       # --- Sessions -----------------------------------------------------------
       SESSION_PERSIST: "true"
       SESSION_TIMEOUT_HOURS: "720"
-      # Chat (beta): users may connect their own Matrix account (Settings →
+      # Chat: users may connect their own Matrix account (Settings →
       # Chat). "off": no one can.
       MATRIX_EXTERNAL: "on"
       DATA_DIR: /data

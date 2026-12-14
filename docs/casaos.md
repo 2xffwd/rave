@@ -136,7 +136,7 @@ Or from the host's shell, with `docker exec -i rave` in front of `/app/rav-email
   extra files. The storage settings are the stack's defaults (Maildir++, UID 1000).
 - No Caddy, OCR, IMAPS for native mail apps, or `MAIL_PROXY_*`. For those, run the
   [Docker stack](../deploy/stack/README.md) instead.
-- **Chat (beta): your own Matrix account only.** With `MATRIX_EXTERNAL` set to `on` (the app's
+- **Chat: your own Matrix account only.** With `MATRIX_EXTERNAL` set to `on` (the app's
   default; `off` turns it off), users can connect their own Matrix account (matrix.org or another
   homeserver) under Settings → Chat. The bridges (WhatsApp, Signal, ...) need the Docker stack
   or the LXC install ([docs/chat.md](chat.md)).

@@ -34,7 +34,7 @@ import { useSnoozedUntilLabel } from "@/components/chat/RoomNotifyMenu";
 import { useSetRoomNotify } from "@/hooks/useChatNotify";
 import { roomNotify } from "@/lib/chatBadge";
 import { isSnoozed, mutedRooms } from "@/lib/chatNotify";
-import { BridgeLoginDialog, NetworkWarning } from "./BridgeLoginDialog";
+import { BridgeLoginDialog, NetworkBetaBadge, NetworkWarning } from "./BridgeLoginDialog";
 import { ChatKeepDeletedSetting } from "./ChatKeepDeleted";
 import { ChatHistory } from "./ChatHistory";
 import { ChatSearchIndexSetting } from "./ChatSearchIndex";
@@ -103,7 +103,10 @@ function BridgeCard({ bridge, onAdd }: { bridge: ChatBridge; onAdd: () => void }
     <div className="space-y-3 p-4" data-testid="chat-bridge" data-bridge={bridge.id}>
       <div className="flex flex-wrap items-center gap-3">
         <NetworkIcon network={networkId} className="size-7" />
-        <div className="min-w-0 flex-1 text-sm font-medium">{name}</div>
+        <div className="flex min-w-0 flex-1 items-center gap-2 text-sm font-medium">
+          {name}
+          <NetworkBetaBadge network={networkId} />
+        </div>
         {!bridge.error && (
           <Button variant="outline" size="sm" onClick={onAdd} aria-label={t("addAccountNamed", { network: name })}>
             <Plus className="size-4" />
@@ -211,6 +214,7 @@ function SupportedNetworks({ reason }: { reason: "off" | "none" | "demo" }) {
           <li key={n} className="flex items-center gap-2 text-sm" data-network={n}>
             <NetworkIcon network={n} className="size-5 shrink-0" />
             {networkName(n)}
+            <NetworkBetaBadge network={n} />
           </li>
         ))}
       </ul>
@@ -235,7 +239,10 @@ function MoreNetworks({ have }: { have: string[] }) {
           <li key={n} className="flex items-start gap-3" data-testid="chat-more-network" data-network={n}>
             <NetworkIcon network={n} className="size-6 shrink-0" />
             <div className="min-w-0 text-sm">
-              <div className="font-medium">{networkName(n)}</div>
+              <div className="flex items-center gap-2 font-medium">
+                {networkName(n)}
+                <NetworkBetaBadge network={n} />
+              </div>
               <div className="text-xs text-muted-foreground">
                 {t("moreNetworksHow", { id: n })}
                 {n === "telegram" && <> {t("moreNetworksTelegram")}</>}
@@ -418,24 +425,6 @@ function MutedChats() {
  * how messages are laid out, and connect accounts on other networks
  * (WhatsApp, Signal, ...) through the server's bridges.
  */
-/** Chat is new: says so plainly, and where to report what goes wrong. */
-function BetaNotice() {
-  const t = useTranslations("settings.chat");
-  return (
-    <div className="flex items-start gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm" data-testid="chat-beta-notice">
-      <span className="shrink-0 rounded-full bg-amber-500 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-black">
-        {t("betaBadge")}
-      </span>
-      <p className="min-w-0 text-foreground/90">
-        {t("betaText")}{" "}
-        <a href="https://github.com/henrikekblad/rave/issues" target="_blank" rel="noopener noreferrer" className="text-primary underline underline-offset-2">
-          {t("betaReport")}
-        </a>
-      </p>
-    </div>
-  );
-}
-
 export function ChatSettings() {
   const t = useTranslations("settings.chat");
   const { data: state } = useChatState();
@@ -466,7 +455,6 @@ export function ChatSettings() {
 
   return (
     <SettingsPage title={t("title")} description={t("description")}>
-      <BetaNotice />
       {state.mode === "internal" && (
         <SettingsSection id="setting-chat">
           <SettingsRow

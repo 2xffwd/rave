@@ -211,6 +211,18 @@ describe("BridgeLoginDialog outside the app", () => {
 });
 
 describe("BridgeLoginDialog", () => {
+  it("marks a network with a known issue as beta in the title, and no other", () => {
+    setup(bridge("gmessages", [{ id: "cookies", name: "Google account" }]), { type: "complete", step_id: "done" });
+    const badge = within(screen.getByTestId("bridge-login-dialog")).getByTestId("network-beta-badge");
+    expect(badge.getAttribute("href")).toBe("https://github.com/henrikekblad/rave/issues/103");
+    expect(badge.getAttribute("rel")).toContain("noopener");
+  });
+
+  it("has no beta badge for a network without a known issue", () => {
+    setup(bridge("signal", [{ id: "qr", name: "QR code" }]), { type: "complete", step_id: "done" });
+    expect(screen.queryByTestId("network-beta-badge")).toBeNull();
+  });
+
   it("signs in with cookies from a pasted cURL, typing what is missing", async () => {
     const fetchMock = setup(bridge("facebook", [{ id: "messenger", name: "messenger.com" }]), MESSENGER_COOKIES);
     const dialog = screen.getByTestId("bridge-login-dialog");
