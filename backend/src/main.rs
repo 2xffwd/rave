@@ -14,6 +14,7 @@ mod follow_up;
 mod email_theme;
 mod folder_cipher;
 mod folder_kind;
+mod auto_empty;
 mod healthcheck;
 mod image_proxy;
 mod avatars;
