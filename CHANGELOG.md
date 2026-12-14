@@ -6,6 +6,10 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+### Added
+
+- **Slow chat requests are logged** ([#101](https://github.com/henrikekblad/rave/issues/101)). Opening a room that takes longer than `CHAT_SLOW_MS` (default 2000 ms) logs the room, the account and its homeserver, and how the time splits between the homeserver and Rave; a slow first sync after start-up is logged too. Groundwork for opening rooms on slow homeservers instantly.
+
 ### Changed
 
 - **Boards on a phone leave the screen to the cards.** The toolbar above a board (Edit columns, Labels & milestones, Assigned to me, the label and milestone filters, Changed, Archived) is now a *Filters* button beside the search, opening a sheet with *Clear filters*; the button counts the filters that are on. The column's heading under the column chips is gone (the chip names it and counts its cards), a card's notes take one line, and *Move to…* left the cards for their ⋯ menu (or a long press), which moves or archives the card. On a shared board with changes since you last looked, a line above the cards shows *N changed* (tap it to show only those) and *Mark all read*. Wide screens are unchanged.
