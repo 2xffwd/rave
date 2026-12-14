@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
-import { Dialog } from "radix-ui";
 import QRCode from "react-qr-code";
-import { AlertTriangle, Check, CheckCircle2, Circle, ExternalLink, Loader2, Smartphone, X } from "lucide-react";
+import { AlertTriangle, Check, CheckCircle2, Circle, ExternalLink, Loader2, Smartphone } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/Dialog";
 import { Input } from "@/components/ui/input";
 import {
   bridgeLoginKey,
@@ -749,37 +749,23 @@ export function BridgeLoginDialog({ bridge, onClose }: { bridge: ChatBridge; onC
   }
 
   return (
-    <Dialog.Root open onOpenChange={(o) => !o && onClose()}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm" />
-        <Dialog.Content
-          data-testid="bridge-login-dialog"
-          className="fixed left-1/2 top-1/2 z-50 max-h-[90vh] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border border-border bg-background p-6 shadow-2xl"
-        >
-          <Dialog.Title className="mb-1 flex items-center gap-2 text-lg font-semibold">
-            <NetworkIcon network={networkId} className="size-5" />
-            {t("dialogTitle", { network })}
-          </Dialog.Title>
-          <Dialog.Description className="mb-4 text-sm text-muted-foreground">
-            {PHONE_NETWORKS.has(networkId) ? t("dialogDescription", { network }) : t("dialogDescriptionAccount", { network })}
-          </Dialog.Description>
-          <Dialog.Close asChild>
-            <button
-              type="button"
-              aria-label={tc("close")}
-              className="absolute right-4 top-4 rounded-md p-1 text-muted-foreground transition-colors hover:text-foreground"
-            >
-              <X className="size-4" />
-            </button>
-          </Dialog.Close>
-          {!result && (networkId === "whatsapp" || UNOFFICIAL_NETWORKS.has(networkId)) && (
-            <div className="mb-4">
-              <NetworkWarning network={networkId} />
-            </div>
-          )}
-          {body}
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    <Dialog
+      title={
+        <span className="flex items-center gap-2">
+          <NetworkIcon network={networkId} className="size-5" />
+          {t("dialogTitle", { network })}
+        </span>
+      }
+      description={PHONE_NETWORKS.has(networkId) ? t("dialogDescription", { network }) : t("dialogDescriptionAccount", { network })}
+      onClose={onClose}
+      testId="bridge-login-dialog"
+    >
+      {!result && (networkId === "whatsapp" || UNOFFICIAL_NETWORKS.has(networkId)) && (
+        <div className="mb-4">
+          <NetworkWarning network={networkId} />
+        </div>
+      )}
+      {body}
+    </Dialog>
   );
 }

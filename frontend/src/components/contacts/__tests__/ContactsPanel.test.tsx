@@ -672,7 +672,7 @@ describe("ContactsPanel: merging two contacts chosen by hand", () => {
     fireEvent.dragStart(row("Anna Andersson"), { dataTransfer: dt });
     fireEvent.dragOver(row("Bertil Berg"), { dataTransfer: dt });
     expect(row("Bertil Berg").className).toContain("ring-primary");
-    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
     expect(row("Bertil Berg").className).not.toContain("ring-primary");
     expect(row("Anna Andersson").className).not.toContain("opacity-50");
     expect(vi.mocked(apiGet).mock.calls.some(([p]) => String(p).startsWith("/contacts/merge/preview"))).toBe(false);
@@ -700,7 +700,7 @@ describe("ContactsPanel: merging two contacts chosen by hand", () => {
     fireEvent.click(row("Bertil Berg"));
     fireEvent.click(screen.getByRole("button", { name: "Merge with…" }));
     expect(screen.getByRole("dialog", { name: "Merge Bertil Berg with…" })).toBeTruthy();
-    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
@@ -717,7 +717,7 @@ describe("ContactsPanel: merging two contacts chosen by hand", () => {
     expect(row("Kim Lind").className).toContain("ring-primary");
     fireEvent.drop(row("Kim Lind"), { dataTransfer: dt });
     await waitFor(() => expect(apiGet).toHaveBeenCalledWith("/contacts/merge/preview?survivor=k&other=a"));
-    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
     // Kim's card onto Lo's card: no drop, and why.
     dt = dataTransfer();
     fireEvent.dragStart(row("Kim Lind"), { dataTransfer: dt });

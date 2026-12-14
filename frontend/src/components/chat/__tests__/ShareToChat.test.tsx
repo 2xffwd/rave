@@ -1,4 +1,5 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+
+import { expectFocusTrapped, expectModalDialog, expectNoAxeViolations } from "@/test/dialog";import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ShareToChat } from "../ShareToChat";
@@ -64,6 +65,10 @@ describe("sharing to a chat", () => {
     await offerShare({ text: "hi", files: [] }, toMail);
     expect(toMail).not.toHaveBeenCalled();
     render(wrap(<ShareToChat />));
+    const dialog = await screen.findByRole("dialog", { name: "Share" });
+    expectModalDialog(dialog, { name: "Share" });
+    expectFocusTrapped(dialog);
+    await expectNoAxeViolations(dialog);
     fireEvent.click(screen.getByTestId("share-new-mail"));
     expect(toMail).toHaveBeenCalled();
     expect(useChatShareStore.getState().choice).toBeNull();

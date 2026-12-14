@@ -90,6 +90,18 @@ export function createDirectionalSlideVariants(mode: AnimationMode, direction: 1
   };
 }
 
+/** A sheet or drawer sliding in from its edge of the screen (components/ui/Sheet). */
+export function createSheetVariants(mode: AnimationMode, side: "bottom" | "left"): MotionVariants {
+  const tokens = getMotionTokens(mode);
+  const away = side === "left" ? { x: "-100%" } : { y: "100%" };
+  const home = side === "left" ? { x: 0 } : { y: 0 };
+  return {
+    initial: away,
+    animate: { ...home, transition: tween(tokens.duration.normal) },
+    exit: { ...away, transition: tweenExit(tokens.duration.fast) },
+  };
+}
+
 export function createStaggerTransition(mode: AnimationMode): Transition {
   const tokens = getMotionTokens(mode);
   return {

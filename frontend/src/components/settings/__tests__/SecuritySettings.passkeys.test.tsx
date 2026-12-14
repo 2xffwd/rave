@@ -19,6 +19,7 @@ vi.mock("@/lib/webauthn", async (importOriginal) => ({
 }));
 
 import { SecuritySettings } from "../SecuritySettings";
+import { closesOnEscape, expectFocusTrapped, expectModalDialog, expectNoAxeViolations } from "@/test/dialog";
 
 let keys = [
   { id: "k1", name: "Bitwarden", created_at: 1_765_000_000, last_used_at: 1_765_100_000 },
@@ -162,5 +163,27 @@ describe("Settings → Security: passwordless passkeys and PRF", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Add passkey" }));
     fireEvent.click(await screen.findByRole("button", { name: "Try anyway" }));
     expect(screen.getByLabelText("Passkey name")).toBeTruthy();
+  });
+});
+
+describe("Settings → Security: turning the authenticator app off", () => {
+  it("asks in an alert dialog that starts on Cancel and gives focus back on Escape", async () => {
+    browser();
+    apiGet.mockImplementation(async (path: string) => {
+      if (path === "/mfa/status") return { totp_enabled: true, passkey_count: 0, passkey_only: false, second_factor_count: 0 };
+      if (path === "/mfa/passkeys") return { passkeys: [] };
+      if (path === "/mfa/second-factor/keys") return { keys: [] };
+      throw new Error(`unexpected ${path}`);
+    });
+    render(<SecuritySettings />, { wrapper });
+    const opener = await screen.findByRole("button", { name: "Disable" });
+    opener.focus();
+    fireEvent.click(opener);
+    const dialog = await screen.findByRole("alertdialog", { name: "Disable authenticator app" });
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("Cancel"));
+    expectModalDialog(dialog, { name: "Disable authenticator app", role: "alertdialog" });
+    expectFocusTrapped(dialog);
+    await expectNoAxeViolations(dialog);
+    await closesOnEscape(dialog, opener);
   });
 });

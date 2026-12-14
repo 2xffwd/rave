@@ -4888,7 +4888,6 @@
     "copySource": "Kopiera",
     "sourceCopied": "Källan kopierad",
     "sourceFailed": "Kunde inte hämta källan",
-    "closeSource": "Stäng",
     "notifyAll": "Alla meddelanden",
     "notifyMentions": "Bara omnämnanden och svar",
     "notifyOff": "Av",

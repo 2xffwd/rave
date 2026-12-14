@@ -1,4 +1,5 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { expectFocusTrapped, expectModalDialog, expectNoAxeViolations } from "@/test/dialog";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
@@ -149,11 +150,16 @@ describe("the mapping step", () => {
     expect(screen.getAllByRole("option", { name: "E-post" })).toHaveLength(3);
   });
 
-  it("closes with Cancel and Escape", () => {
+  it("is a modal dialog that traps focus and closes with Cancel and Escape", async () => {
     const onClose = vi.fn();
     renderWithIntl(<CsvMappingDialog needed={needed} fileName="x.csv" pending={false} onImport={() => {}} onClose={onClose} />);
+    const dialog = await screen.findByRole("dialog", { name: "Which column is what?" });
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+    expectModalDialog(dialog, { name: "Which column is what?" });
+    expectFocusTrapped(dialog);
+    await expectNoAxeViolations(dialog);
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 });

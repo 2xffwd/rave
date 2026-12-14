@@ -21,6 +21,7 @@ vi.mock("@/stores/useAuthStore", () => ({
 }));
 
 import { AddAccountModal } from "../AddAccountModal";
+import { expectFocusTrapped, expectModalDialog, expectNoAxeViolations } from "@/test/dialog";
 
 beforeEach(() => {
   apiPost.mockReset();
@@ -99,5 +100,19 @@ describe("adding an account with a passkey as the second step", () => {
     fireEvent.submit(code.closest("form")!);
     await waitFor(() => expect(setActiveAccount).toHaveBeenCalledWith("acc3"));
     expect(apiPost.mock.calls.at(-1)?.[1]).toMatchObject({ totp_code: "654321" });
+  });
+});
+
+describe("the add account dialog", () => {
+  it("is a modal dialog that starts on the email field, traps focus and closes on Escape", async () => {
+    const onClose = vi.fn();
+    render(<AddAccountModal open onClose={onClose} />, { wrapper });
+    const dialog = await screen.findByRole("dialog");
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Email address")));
+    expectModalDialog(dialog, { name: dialog.querySelector("h2")!.textContent! });
+    expectFocusTrapped(dialog);
+    await expectNoAxeViolations(dialog);
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    expect(onClose).toHaveBeenCalled();
   });
 });

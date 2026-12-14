@@ -2,7 +2,7 @@
 
 import { type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Dialog } from "radix-ui";
+import { Dialog } from "@/components/ui/Dialog";
 import { toast } from "sonner";
 import {
   CalendarClock,
@@ -24,7 +24,6 @@ import {
   Video,
   Vote,
   Wallet,
-  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useCreateContact } from "@/hooks/useContacts";
@@ -281,49 +280,38 @@ export function MessageSourceDialog({ room, eventId, onClose }: { room: string; 
   };
   const pre = "max-h-[50vh] overflow-auto whitespace-pre rounded-md bg-muted p-2 font-mono text-[11px] leading-snug";
   return (
-    <Dialog.Root open onOpenChange={(o) => !o && onClose()}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50" />
-        <Dialog.Content
-          data-testid="chat-source"
-          className="fixed left-1/2 top-1/2 z-50 flex max-h-[85vh] w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 flex-col gap-2 rounded-xl border border-border bg-background p-5 shadow-2xl"
-        >
-          <div className="flex items-start gap-2">
-            <div className="min-w-0 flex-1">
-              <Dialog.Title className="text-lg font-semibold">{t("sourceTitle")}</Dialog.Title>
-              <Dialog.Description className="text-sm text-muted-foreground">{t("sourceDescription")}</Dialog.Description>
-            </div>
-            <Button variant="ghost" size="icon" aria-label={t("closeSource")} onClick={onClose}>
-              <X className="size-4" />
-            </Button>
-          </div>
-          {q.isLoading ? (
-            <Loader2 className="size-5 animate-spin text-muted-foreground" />
-          ) : q.isError || !q.data ? (
-            <p className="text-sm text-destructive">{t("sourceFailed")}</p>
-          ) : (
-            <div className="flex min-h-0 flex-col gap-2 overflow-y-auto">
-              <pre className={pre} data-testid="chat-source-json">
-                {JSON.stringify(q.data.event, null, 2)}
+    <Dialog
+      title={t("sourceTitle")}
+      description={t("sourceDescription")}
+      onClose={onClose}
+      size="lg"
+      testId="chat-source"
+      footer={
+        <Button size="sm" onClick={() => void copy()} disabled={!q.data} data-testid="chat-source-copy">
+          <Copy className="size-4" />
+          {t("copySource")}
+        </Button>
+      }
+    >
+      {q.isLoading ? (
+        <Loader2 className="size-5 animate-spin text-muted-foreground" />
+      ) : q.isError || !q.data ? (
+        <p className="text-sm text-destructive">{t("sourceFailed")}</p>
+      ) : (
+        <div className="flex min-h-0 flex-col gap-2 overflow-y-auto">
+          <pre className={pre} data-testid="chat-source-json">
+            {JSON.stringify(q.data.event, null, 2)}
+          </pre>
+          {q.data.edit ? (
+            <>
+              <h3 className="text-sm font-medium">{t("sourceEdit")}</h3>
+              <pre className={pre} data-testid="chat-source-edit">
+                {JSON.stringify(q.data.edit, null, 2)}
               </pre>
-              {q.data.edit ? (
-                <>
-                  <h3 className="text-sm font-medium">{t("sourceEdit")}</h3>
-                  <pre className={pre} data-testid="chat-source-edit">
-                    {JSON.stringify(q.data.edit, null, 2)}
-                  </pre>
-                </>
-              ) : null}
-            </div>
-          )}
-          <div className="flex justify-end">
-            <Button size="sm" onClick={() => void copy()} disabled={!q.data} data-testid="chat-source-copy">
-              <Copy className="size-4" />
-              {t("copySource")}
-            </Button>
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+            </>
+          ) : null}
+        </div>
+      )}
+    </Dialog>
   );
 }

@@ -6,6 +6,7 @@ import { Loader2, Search } from "lucide-react";
 import { toast } from "sonner";
 import { InitialsAvatar, photoOf } from "@/components/contacts/ContactCard";
 import { MergeDialog, type MergeChoice } from "@/components/contacts/MergeDialog";
+import { Dialog } from "@/components/ui/Dialog";
 import { displayName, filterContacts, indexContacts, secondLine, useAllContacts } from "@/hooks/useAllContacts";
 import { useLinkContacts, useMergeContacts, useMergePreview, useUndoMerge } from "@/hooks/useContactMerge";
 import { errorMessage } from "@/lib/apiErrors";
@@ -103,66 +104,57 @@ export function MergeWithPicker({ contact, onPick, onClose }: { contact: Contact
   const rows = useMemo(() => indexContacts(all.filter((c) => c.id !== contact.id && canMergePair(c, contact))), [all, contact]);
   const hits = useMemo(() => filterContacts(rows, query).slice(0, 50), [rows, query]);
 
-  useEffect(() => {
-    input.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
-  return createPortal(
-    <div className="fixed inset-0 z-50 flex items-start justify-center p-2 pt-[10vh] sm:p-4 sm:pt-[12vh]">
-      <div className="fixed inset-0 bg-black/50" onClick={onClose} />
-      <div role="dialog" aria-modal="true" aria-labelledby="merge-with-title" className="relative flex max-h-[70vh] w-full max-w-md flex-col rounded-lg border border-border bg-background shadow-xl">
-        <div className="border-b border-border p-3">
-          <h2 id="merge-with-title" className="text-sm font-semibold text-foreground">
-            {t("title", { name: displayName(contact) })}
-          </h2>
-          <p className="mt-0.5 text-xs text-muted-foreground">{t("hint")}</p>
-          {isCard(contact) && <p className="mt-0.5 text-xs text-muted-foreground">{t("cardHint")}</p>}
-          <div className="relative mt-2">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <input
-              ref={input}
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && hits[0]) {
-                  e.preventDefault();
-                  onPick(hits[0].contact);
-                }
-              }}
-              placeholder={t("search")}
-              aria-label={t("search")}
-              className="h-9 w-full rounded-md border border-input bg-background pl-8 pr-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-            />
-          </div>
+  return (
+    <Dialog
+      onClose={onClose}
+      title={t("title", { name: displayName(contact) })}
+      description={t("hint")}
+      initialFocus={input}
+      // Top-aligned on wide screens, so the box doesn't jump as hits come and go.
+      className="md:top-[12vh] md:max-h-[70vh] md:translate-y-0"
+      bodyClassName="flex flex-col p-0"
+    >
+      <div className="border-b border-border px-5 pb-3">
+        {isCard(contact) && <p className="mb-2 text-xs text-muted-foreground">{t("cardHint")}</p>}
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <input
+            ref={input}
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && hits[0]) {
+                e.preventDefault();
+                onPick(hits[0].contact);
+              }
+            }}
+            placeholder={t("search")}
+            aria-label={t("search")}
+            className="h-9 w-full rounded-md border border-input bg-background pl-8 pr-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+          />
         </div>
-        <ul className="min-h-0 flex-1 overflow-y-auto py-1" aria-label={t("results")}>
-          {isLoading && (
-            <li className="flex justify-center py-6">
-              <Loader2 className="size-5 animate-spin text-muted-foreground" />
-            </li>
-          )}
-          {!isLoading && hits.length === 0 && <li className="px-4 py-6 text-center text-sm text-muted-foreground">{t("none")}</li>}
-          {hits.map(({ contact: c }) => (
-            <li key={c.id}>
-              <button type="button" onClick={() => onPick(c)} className="flex w-full items-center gap-3 px-4 py-2 text-left hover:bg-accent focus:bg-accent focus:outline-none">
-                <InitialsAvatar name={displayName(c)} email={c.email} size="sm" photo={photoOf(c)} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium text-foreground">{displayName(c)}</span>
-                  {secondLine(c) && <span className="block truncate text-xs text-muted-foreground">{secondLine(c)}</span>}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
       </div>
-    </div>,
-    document.body,
+      <ul className="min-h-0 flex-1 overflow-y-auto py-1" aria-label={t("results")}>
+        {isLoading && (
+          <li className="flex justify-center py-6">
+            <Loader2 className="size-5 animate-spin text-muted-foreground" />
+          </li>
+        )}
+        {!isLoading && hits.length === 0 && <li className="px-4 py-6 text-center text-sm text-muted-foreground">{t("none")}</li>}
+        {hits.map(({ contact: c }) => (
+          <li key={c.id}>
+            <button type="button" onClick={() => onPick(c)} className="flex w-full items-center gap-3 px-5 py-2 text-left hover:bg-accent focus:bg-accent focus:outline-none">
+              <InitialsAvatar name={displayName(c)} email={c.email} size="sm" photo={photoOf(c)} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium text-foreground">{displayName(c)}</span>
+                {secondLine(c) && <span className="block truncate text-xs text-muted-foreground">{secondLine(c)}</span>}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </Dialog>
   );
 }
 

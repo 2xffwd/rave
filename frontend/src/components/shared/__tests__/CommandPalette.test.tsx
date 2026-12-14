@@ -15,15 +15,6 @@ vi.mock("framer-motion", async () => {
   };
 });
 
-vi.mock("radix-ui", () => ({
-  Dialog: {
-    Root: ({ children }: { children: ReactNode }) => <>{children}</>,
-    Portal: ({ children }: { children: ReactNode }) => <>{children}</>,
-    Overlay: ({ children }: { children: ReactNode }) => <>{children}</>,
-    Content: ({ children }: { children: ReactNode }) => <>{children}</>,
-  },
-}));
-
 vi.mock("cmdk", () => {
   function CommandRoot({ children }: { children: ReactNode }) {
     return <div>{children}</div>;
@@ -94,6 +85,7 @@ vi.mock("@/lib/motion/theme-spread", () => ({
 
 import { CommandPalette } from "../CommandPalette";
 import { renderWithIntl } from "@/test/intl";
+import { expectFocusTrapped, expectModalDialog, expectNoAxeViolations } from "@/test/dialog";
 
 describe("CommandPalette", () => {
   beforeEach(() => {
@@ -101,6 +93,10 @@ describe("CommandPalette", () => {
     document.body.innerHTML = "";
     mockUiState.setSearchActive.mockClear();
     mockUiState.setCommandPaletteOpen.mockClear();
+    mockUiState.commandPaletteOpen = true;
+    mockUiState.setCommandPaletteOpen.mockImplementation((open: boolean) => {
+      mockUiState.commandPaletteOpen = open;
+    });
   });
 
   afterEach(() => {
@@ -113,9 +109,10 @@ describe("CommandPalette", () => {
     searchInput.setAttribute("data-search-input", "");
     document.body.appendChild(searchInput);
 
-    render(<CommandPalette />);
+    const { rerender } = render(<CommandPalette />);
 
     fireEvent.click(screen.getByRole("button", { name: "Search emails" }));
+    rerender(<CommandPalette />);
 
     act(() => {
       vi.runAllTimers();
@@ -124,6 +121,17 @@ describe("CommandPalette", () => {
     expect(document.activeElement).toBe(searchInput);
     expect(mockUiState.setSearchActive).not.toHaveBeenCalled();
     expect(mockUiState.setCommandPaletteOpen).toHaveBeenCalledWith(false);
+  });
+
+  it("is a modal dialog named by its (hidden) title, focus trapped", async () => {
+    render(<CommandPalette />);
+    const dialog = screen.getByRole("dialog", { name: "Command palette" });
+    expectModalDialog(dialog, { name: "Command palette" });
+    expectFocusTrapped(dialog);
+    // axe waits on real timers.
+    vi.useRealTimers();
+    await expectNoAxeViolations(dialog);
+    vi.useFakeTimers();
   });
 
   it("shows its commands in Swedish", () => {

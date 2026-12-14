@@ -2,7 +2,6 @@
 
 import { descriptionToPlain } from "./EventDescription";
 import { useState, useCallback, useEffect, useMemo } from "react";
-import { createPortal } from "react-dom";
 import { AnimatePresence } from "framer-motion";
 import { X, Plus, MapPin, AlignLeft, Link, Users, Bell, Repeat } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -23,13 +22,13 @@ import { getEventColorClasses, isRecurringEvent, shiftEnd, toLocalInput,
   REMINDER_OPTIONS,
   formatDateTimeLocal,
 } from "./calendarUtils";
-import { createFadeSlideVariants, createScaleFadeVariants } from "@/lib/motion/variants";
+import { createScaleFadeVariants } from "@/lib/motion/variants";
 import { AnimatedDiv } from "@/lib/motion/AnimatedDiv";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { DateTimeField } from "./DateTimeField";
+import { EventWindow } from "./EventWindow";
 import { useIsMobile } from "@/hooks/useIsMobile";
-import { useFloatingWindow } from "@/hooks/useFloatingWindow";
 import { useTranslations } from "@/lib/i18n";
 import { sameRule } from "@/lib/recurrence";
 import type { RecurrenceScope, UpdateEventRequest } from "@/types/calendar";
@@ -113,13 +112,10 @@ export function EventForm() {
   const tt = useTranslations("time");
   const showEventForm = useCalendarStore((s) => s.showEventForm);
   const isMobile = useIsMobile();
-  const { attachWindow, ...floating } = useFloatingWindow("event", 520, 560);
   const editingEventId = useCalendarStore((s) => s.editingEventId);
   const closeEventForm = useCalendarStore((s) => s.closeEventForm);
   const selectedDate = useCalendarStore((s) => s.selectedDate);
   const effectiveAnimationMode = useUiStore((s) => s.effectiveAnimationMode);
-  const overlayMotionProps = useMemo(() => createFadeSlideVariants(effectiveAnimationMode, "y"), [effectiveAnimationMode]);
-  const contentMotionProps = useMemo(() => createScaleFadeVariants(effectiveAnimationMode), [effectiveAnimationMode]);
   const fieldMotionProps = useMemo(() => createScaleFadeVariants(effectiveAnimationMode), [effectiveAnimationMode]);
 
   const { data: editingEvent } = useCalendarEvent(editingEventId);
@@ -242,15 +238,6 @@ export function EventForm() {
     }
   }, [showEventForm, editingEvent, selectedDate]);
 
-  useEffect(() => {
-    if (!showEventForm) return;
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") closeEventForm();
-    }
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [showEventForm, closeEventForm]);
-
   // Changing a repeating event first asks which occurrences it applies to.
   const [pendingUpdate, setPendingUpdate] = useState<(UpdateEventRequest & { id: string }) | null>(null);
   useEffect(() => {
@@ -359,292 +346,245 @@ export function EventForm() {
 
   if (typeof document === "undefined") return null;
 
-  return createPortal(
-    <AnimatePresence>
-      {showEventForm && (
-        <div
-          className={cn(
-            "fixed inset-0 z-50 flex items-center justify-center p-4",
-            // Desktop: a movable window; the calendar behind stays usable.
-            !isMobile && "pointer-events-none",
-          )}
-        >
-          {isMobile && (
-            <AnimatedDiv
-              data-testid="calendar-event-form-overlay-transition"
-              variants={overlayMotionProps}
-              initial="initial"
-              animate="animate"
-              exit="exit"
-              className="absolute inset-0 bg-black/50"
-              onClick={closeEventForm}
-            />
-          )}
+  return (
+    <EventWindow
+      open={showEventForm}
+      onClose={closeEventForm}
+      isMobile={isMobile}
+      title={isEditing ? tf("editTitle") : tf("newTitle")}
+      titleClassName="text-lg font-semibold text-foreground"
+      colorClass={getEventColorClasses(form.color).dot}
+      testId="calendar-event-form"
+      padClassName="px-4 sm:px-6"
+      bodyClassName="pb-4 sm:pb-6"
+      panelClassName="overflow-y-auto"
+      mobileClassName="max-w-lg md:max-w-lg"
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {/* Title */}
+        <Input
+          id="event-title"
+          value={form.title}
+          onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
+          placeholder={tf("titlePlaceholder")}
+          required
+          autoFocus
+          maxLength={256}
+          aria-label={tf("titleLabel")}
+        />
 
-          <AnimatedDiv
-            data-testid="calendar-event-form-content-transition"
-            ref={attachWindow}
-            variants={contentMotionProps}
-            initial="initial"
-            animate="animate"
-            exit="exit"
-            className={cn(
-              "overflow-y-auto rounded-lg border border-border bg-background p-4 shadow-xl sm:p-6",
-              isMobile ? "relative z-10 w-full max-w-lg max-h-[90vh]" : "pointer-events-auto fixed",
-            )}
-            style={isMobile ? undefined : floating.style}
-          >
-            {!isMobile && floating.resizeHandle}
-            {/* The event's colour, as in the event view (drag it to move the window) */}
-            <div
-              className={cn("-mx-4 -mt-4 rounded-t-lg sm:-mx-6 sm:-mt-6", getEventColorClasses(form.color).dot, isMobile ? "h-2" : "h-3")}
-              onPointerDown={isMobile ? undefined : floating.dragProps.onPointerDown}
-              onDoubleClick={isMobile ? undefined : floating.dragProps.onDoubleClick}
-              style={isMobile ? undefined : floating.dragProps.style}
-            />
-            <div
-              className="mb-3 flex items-center justify-between pt-3"
-              onPointerDown={isMobile ? undefined : floating.dragProps.onPointerDown}
-              onDoubleClick={isMobile ? undefined : floating.dragProps.onDoubleClick}
-              style={isMobile ? undefined : floating.dragProps.style}
+        {/* Calendar (new events only; an event stays in its calendar) */}
+        {!isEditing && writableCalendars.length > 0 && (
+          <label className="flex items-center gap-2 text-sm">
+            <span className="text-muted-foreground">{tf("calendar")}</span>
+            <select
+              value={targetValid ? target : ""}
+              onChange={(e) => setTarget(e.target.value)}
+              className="min-w-0 flex-1 rounded-md border border-border bg-background px-2 py-1.5 text-sm"
             >
-              <h2 className="text-lg font-semibold text-foreground">
-                {isEditing ? tf("editTitle") : tf("newTitle")}
-              </h2>
-              <Button variant="ghost" size="icon-sm" onClick={closeEventForm} className="text-muted-foreground" aria-label={tc("close")}>
-                <X className="size-4" />
-              </Button>
-            </div>
+              <option value="">{tf("thisServer")}</option>
+              {Object.entries(
+                writableCalendars.reduce<Record<string, typeof writableCalendars>>((acc, c) => {
+                  (acc[c.account] ??= []).push(c);
+                  return acc;
+                }, {}),
+              ).map(([account, cals]) => (
+                <optgroup key={account} label={account}>
+                  {cals.map((c) => (
+                    <option key={c.key} value={c.key}>
+                      {c.label}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </label>
+        )}
 
-            <form onSubmit={handleSubmit} className="space-y-4">
-              {/* Title */}
-              <Input
-                id="event-title"
-                value={form.title}
-                onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
-                placeholder={tf("titlePlaceholder")}
-                required
-                autoFocus
-                maxLength={256}
-                aria-label={tf("titleLabel")}
+        {/* All day + Color */}
+        <div className="flex items-center gap-3">
+          <Switch
+            checked={form.allDay}
+            onChange={(v) => setForm((f) => ({ ...f, allDay: v }))}
+            aria-labelledby="event-allday-label"
+          />
+          <span id="event-allday-label" className="text-sm font-medium text-foreground">
+            {t("allDay")}
+          </span>
+          <div className="ml-auto flex gap-1.5" role="group" aria-label={tf("color")}>
+            {EVENT_COLORS.map((c) => (
+              <button
+                key={c.value}
+                type="button"
+                onClick={() => setForm((f) => ({ ...f, color: c.value }))}
+                className={cn(
+                  "size-5 rounded-full transition-all",
+                  c.dot,
+                  form.color === c.value
+                    ? "ring-2 ring-foreground ring-offset-2 ring-offset-background"
+                    : "opacity-50 hover:opacity-100",
+                )}
+                title={t(`colors.${c.value}`)}
+                aria-label={t(`colors.${c.value}`)}
+                aria-pressed={form.color === c.value}
               />
-
-              {/* Calendar (new events only; an event stays in its calendar) */}
-              {!isEditing && writableCalendars.length > 0 && (
-                <label className="flex items-center gap-2 text-sm">
-                  <span className="text-muted-foreground">{tf("calendar")}</span>
-                  <select
-                    value={targetValid ? target : ""}
-                    onChange={(e) => setTarget(e.target.value)}
-                    className="min-w-0 flex-1 rounded-md border border-border bg-background px-2 py-1.5 text-sm"
-                  >
-                    <option value="">{tf("thisServer")}</option>
-                    {Object.entries(
-                      writableCalendars.reduce<Record<string, typeof writableCalendars>>((acc, c) => {
-                        (acc[c.account] ??= []).push(c);
-                        return acc;
-                      }, {}),
-                    ).map(([account, cals]) => (
-                      <optgroup key={account} label={account}>
-                        {cals.map((c) => (
-                          <option key={c.key} value={c.key}>
-                            {c.label}
-                          </option>
-                        ))}
-                      </optgroup>
-                    ))}
-                  </select>
-                </label>
-              )}
-
-              {/* All day + Color */}
-              <div className="flex items-center gap-3">
-                <Switch
-                  checked={form.allDay}
-                  onChange={(v) => setForm((f) => ({ ...f, allDay: v }))}
-                  aria-labelledby="event-allday-label"
-                />
-                <span id="event-allday-label" className="text-sm font-medium text-foreground">
-                  {t("allDay")}
-                </span>
-                <div className="ml-auto flex gap-1.5" role="group" aria-label={tf("color")}>
-                  {EVENT_COLORS.map((c) => (
-                    <button
-                      key={c.value}
-                      type="button"
-                      onClick={() => setForm((f) => ({ ...f, color: c.value }))}
-                      className={cn(
-                        "size-5 rounded-full transition-all",
-                        c.dot,
-                        form.color === c.value
-                          ? "ring-2 ring-foreground ring-offset-2 ring-offset-background"
-                          : "opacity-50 hover:opacity-100",
-                      )}
-                      title={t(`colors.${c.value}`)}
-                      aria-label={t(`colors.${c.value}`)}
-                      aria-pressed={form.color === c.value}
-                    />
-                  ))}
-                </div>
-              </div>
-
-              {/* Start / End */}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label htmlFor="event-start">{tf("start")}</Label>
-                  <DateTimeField
-                    id="event-start"
-                    dateOnly={form.allDay}
-                    value={form.startTime}
-                    onChange={(v) => setForm((f) => ({ ...f, startTime: v, endTime: shiftEnd(f.startTime, f.endTime, v) }))}
-                    required
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="event-end">{tf("end")}</Label>
-                  <DateTimeField
-                    id="event-end"
-                    dateOnly={form.allDay}
-                    value={form.endTime}
-                    onChange={(v) => setForm((f) => ({ ...f, endTime: v }))}
-                    required
-                  />
-                </div>
-              </div>
-
-              {/* Optional fields - shown on demand */}
-              <AnimatePresence initial={false}>
-                {form.visible.location && (
-                  <AnimatedDiv key="field-location" variants={fieldMotionProps} initial="initial" animate="animate" exit="exit">
-                    <OptionalField label={tf("location")} removeLabel={tf("removeField", { field: "location" })} onRemove={() => hideField("location")}>
-                      <Input
-                        id="event-location"
-                        value={form.location}
-                        onChange={(e) => setForm((f) => ({ ...f, location: e.target.value }))}
-                        placeholder={tf("addLocation")}
-                        autoFocus
-                        maxLength={256}
-                      />
-                    </OptionalField>
-                  </AnimatedDiv>
-                )}
-                {form.visible.description && (
-                  <AnimatedDiv key="field-description" variants={fieldMotionProps} initial="initial" animate="animate" exit="exit">
-                    <OptionalField label={tf("description")} removeLabel={tf("removeField", { field: "description" })} onRemove={() => hideField("description")}>
-                      <textarea
-                        id="event-description"
-                        value={form.description}
-                        onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
-                        placeholder={tf("descriptionPlaceholder")}
-                        rows={3}
-                        autoFocus
-                        className="w-full min-w-0 rounded-md border border-input bg-transparent px-3 py-2 text-base shadow-xs placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] outline-none resize-none dark:bg-input/30 md:text-sm"
-                      />
-                    </OptionalField>
-                  </AnimatedDiv>
-                )}
-                {form.visible.meetingUrl && (
-                  <AnimatedDiv key="field-meeting-url" variants={fieldMotionProps} initial="initial" animate="animate" exit="exit">
-                    <OptionalField label={tf("meetingLink")} removeLabel={tf("removeField", { field: "meetingUrl" })} onRemove={() => hideField("meetingUrl")}>
-                      <Input
-                        id="event-meeting-url"
-                        type="url"
-                        value={form.meetingUrl}
-                        onChange={(e) => setForm((f) => ({ ...f, meetingUrl: e.target.value }))}
-                        placeholder="https://zoom.us/j/..."
-                        autoFocus
-                      />
-                    </OptionalField>
-                  </AnimatedDiv>
-                )}
-                {form.visible.attendees && (
-                  <AnimatedDiv key="field-attendees" variants={fieldMotionProps} initial="initial" animate="animate" exit="exit">
-                    <OptionalField label={tf("attendees")} removeLabel={tf("removeField", { field: "attendees" })} onRemove={() => hideField("attendees")}>
-                      <Input
-                        id="event-attendees"
-                        value={form.attendees}
-                        onChange={(e) => setForm((f) => ({ ...f, attendees: e.target.value }))}
-                        placeholder={tf("attendeesPlaceholder")}
-                        autoFocus
-                      />
-                    </OptionalField>
-                  </AnimatedDiv>
-                )}
-                {form.visible.reminder && (
-                  <AnimatedDiv key="field-reminder" variants={fieldMotionProps} initial="initial" animate="animate" exit="exit">
-                    <OptionalField label={tf("reminder")} removeLabel={tf("removeField", { field: "reminder" })} onRemove={() => hideField("reminder")}>
-                      <select
-                        id="event-reminder"
-                        value={form.reminderMinutes ?? ""}
-                        onChange={(e) => setForm((f) => ({ ...f, reminderMinutes: e.target.value ? Number(e.target.value) : null }))}
-                        className="h-9 w-full rounded-md border border-input bg-background px-3 text-base text-foreground shadow-xs outline-none focus:border-ring focus:ring-[3px] focus:ring-ring/50 dark:bg-input/30 md:text-sm"
-                      >
-                        {REMINDER_OPTIONS.map((minutes) => (
-                          <option key={minutes ?? "none"} value={minutes ?? ""}>
-                            {minutes === null ? tc("none") : tf("reminderBefore", { duration: reminderDuration(minutes, tt) })}
-                          </option>
-                        ))}
-                      </select>
-                    </OptionalField>
-                  </AnimatedDiv>
-                )}
-                {form.visible.repeat && (
-                  <AnimatedDiv key="field-repeat" variants={fieldMotionProps} initial="initial" animate="animate" exit="exit">
-                    <OptionalField label={tf("repeat")} removeLabel={tf("removeField", { field: "repeat" })} onRemove={() => hideField("repeat")}>
-                      <RepeatField
-                        value={form.rule}
-                        start={formStart(form.startTime)}
-                        onChange={(rule, problem) => setForm((f) => ({ ...f, rule, ruleProblem: problem }))}
-                      />
-                    </OptionalField>
-                  </AnimatedDiv>
-                )}
-              </AnimatePresence>
-
-              {/* Add field buttons */}
-              {addButtons.length > 0 && (
-                <div className="flex flex-wrap gap-x-4 gap-y-1.5">
-                  {addButtons.map((b) => (
-                    <button
-                      key={b.field}
-                      type="button"
-                      onClick={() => showField(b.field)}
-                      className="flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
-                    >
-                      <Plus className="size-3.5" />
-                      {b.label}
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              {/* Actions; for a repeating event first which occurrences */}
-              {pendingUpdate ? (
-                <div className="rounded-md border border-border p-3">
-                  <RecurringScope
-                    mode="edit"
-                    allowThis={!ruleChanged}
-                    pending={updateEvent.isPending}
-                    onChoose={saveWithScope}
-                    onCancel={() => setPendingUpdate(null)}
-                  />
-                </div>
-              ) : (
-              <div className="flex justify-end gap-2 pt-2">
-                <Button type="button" variant="outline" onClick={closeEventForm} disabled={isPending}>
-                  {tc("cancel")}
-                </Button>
-                <Button type="submit" disabled={isPending || !form.title.trim()}>
-                  {isPending ? tc("saving") : isEditing ? tf("update") : tf("create")}
-                </Button>
-              </div>
-              )}
-            </form>
-          </AnimatedDiv>
+            ))}
+          </div>
         </div>
-      )}
-    </AnimatePresence>,
-    document.body,
+
+        {/* Start / End */}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="event-start">{tf("start")}</Label>
+            <DateTimeField
+              id="event-start"
+              dateOnly={form.allDay}
+              value={form.startTime}
+              onChange={(v) => setForm((f) => ({ ...f, startTime: v, endTime: shiftEnd(f.startTime, f.endTime, v) }))}
+              required
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="event-end">{tf("end")}</Label>
+            <DateTimeField
+              id="event-end"
+              dateOnly={form.allDay}
+              value={form.endTime}
+              onChange={(v) => setForm((f) => ({ ...f, endTime: v }))}
+              required
+            />
+          </div>
+        </div>
+
+        {/* Optional fields - shown on demand */}
+        <AnimatePresence initial={false}>
+          {form.visible.location && (
+            <AnimatedDiv key="field-location" variants={fieldMotionProps} initial="initial" animate="animate" exit="exit">
+              <OptionalField label={tf("location")} removeLabel={tf("removeField", { field: "location" })} onRemove={() => hideField("location")}>
+                <Input
+                  id="event-location"
+                  value={form.location}
+                  onChange={(e) => setForm((f) => ({ ...f, location: e.target.value }))}
+                  placeholder={tf("addLocation")}
+                  autoFocus
+                  maxLength={256}
+                />
+              </OptionalField>
+            </AnimatedDiv>
+          )}
+          {form.visible.description && (
+            <AnimatedDiv key="field-description" variants={fieldMotionProps} initial="initial" animate="animate" exit="exit">
+              <OptionalField label={tf("description")} removeLabel={tf("removeField", { field: "description" })} onRemove={() => hideField("description")}>
+                <textarea
+                  id="event-description"
+                  value={form.description}
+                  onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+                  placeholder={tf("descriptionPlaceholder")}
+                  rows={3}
+                  autoFocus
+                  className="w-full min-w-0 rounded-md border border-input bg-transparent px-3 py-2 text-base shadow-xs placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] outline-none resize-none dark:bg-input/30 md:text-sm"
+                />
+              </OptionalField>
+            </AnimatedDiv>
+          )}
+          {form.visible.meetingUrl && (
+            <AnimatedDiv key="field-meeting-url" variants={fieldMotionProps} initial="initial" animate="animate" exit="exit">
+              <OptionalField label={tf("meetingLink")} removeLabel={tf("removeField", { field: "meetingUrl" })} onRemove={() => hideField("meetingUrl")}>
+                <Input
+                  id="event-meeting-url"
+                  type="url"
+                  value={form.meetingUrl}
+                  onChange={(e) => setForm((f) => ({ ...f, meetingUrl: e.target.value }))}
+                  placeholder="https://zoom.us/j/..."
+                  autoFocus
+                />
+              </OptionalField>
+            </AnimatedDiv>
+          )}
+          {form.visible.attendees && (
+            <AnimatedDiv key="field-attendees" variants={fieldMotionProps} initial="initial" animate="animate" exit="exit">
+              <OptionalField label={tf("attendees")} removeLabel={tf("removeField", { field: "attendees" })} onRemove={() => hideField("attendees")}>
+                <Input
+                  id="event-attendees"
+                  value={form.attendees}
+                  onChange={(e) => setForm((f) => ({ ...f, attendees: e.target.value }))}
+                  placeholder={tf("attendeesPlaceholder")}
+                  autoFocus
+                />
+              </OptionalField>
+            </AnimatedDiv>
+          )}
+          {form.visible.reminder && (
+            <AnimatedDiv key="field-reminder" variants={fieldMotionProps} initial="initial" animate="animate" exit="exit">
+              <OptionalField label={tf("reminder")} removeLabel={tf("removeField", { field: "reminder" })} onRemove={() => hideField("reminder")}>
+                <select
+                  id="event-reminder"
+                  value={form.reminderMinutes ?? ""}
+                  onChange={(e) => setForm((f) => ({ ...f, reminderMinutes: e.target.value ? Number(e.target.value) : null }))}
+                  className="h-9 w-full rounded-md border border-input bg-background px-3 text-base text-foreground shadow-xs outline-none focus:border-ring focus:ring-[3px] focus:ring-ring/50 dark:bg-input/30 md:text-sm"
+                >
+                  {REMINDER_OPTIONS.map((minutes) => (
+                    <option key={minutes ?? "none"} value={minutes ?? ""}>
+                      {minutes === null ? tc("none") : tf("reminderBefore", { duration: reminderDuration(minutes, tt) })}
+                    </option>
+                  ))}
+                </select>
+              </OptionalField>
+            </AnimatedDiv>
+          )}
+          {form.visible.repeat && (
+            <AnimatedDiv key="field-repeat" variants={fieldMotionProps} initial="initial" animate="animate" exit="exit">
+              <OptionalField label={tf("repeat")} removeLabel={tf("removeField", { field: "repeat" })} onRemove={() => hideField("repeat")}>
+                <RepeatField
+                  value={form.rule}
+                  start={formStart(form.startTime)}
+                  onChange={(rule, problem) => setForm((f) => ({ ...f, rule, ruleProblem: problem }))}
+                />
+              </OptionalField>
+            </AnimatedDiv>
+          )}
+        </AnimatePresence>
+
+        {/* Add field buttons */}
+        {addButtons.length > 0 && (
+          <div className="flex flex-wrap gap-x-4 gap-y-1.5">
+            {addButtons.map((b) => (
+              <button
+                key={b.field}
+                type="button"
+                onClick={() => showField(b.field)}
+                className="flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+              >
+                <Plus className="size-3.5" />
+                {b.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* Actions; for a repeating event first which occurrences */}
+        {pendingUpdate ? (
+          <div className="rounded-md border border-border p-3">
+            <RecurringScope
+              mode="edit"
+              allowThis={!ruleChanged}
+              pending={updateEvent.isPending}
+              onChoose={saveWithScope}
+              onCancel={() => setPendingUpdate(null)}
+            />
+          </div>
+        ) : (
+        <div className="flex justify-end gap-2 pt-2">
+          <Button type="button" variant="outline" onClick={closeEventForm} disabled={isPending}>
+            {tc("cancel")}
+          </Button>
+          <Button type="submit" disabled={isPending || !form.title.trim()}>
+            {isPending ? tc("saving") : isEditing ? tf("update") : tf("create")}
+          </Button>
+        </div>
+        )}
+      </form>
+    </EventWindow>
   );
 }
 

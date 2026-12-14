@@ -6,6 +6,7 @@ import { useUiStore } from "@/stores/useUiStore";
 import type { Board, BoardCard, BoardMilestone, Task, TaskList } from "@/types/task";
 import { TasksPanel } from "../TasksPanel";
 import { archivedGroups, cardRefParts, cardRefs, chipClass, matchesFilter, releasedCards, sortedMilestones } from "../marks";
+import { closesOnEscape, expectFocusTrapped, expectModalDialog, expectNoAxeViolations, openDialog } from "@/test/dialog";
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), del: vi.fn() }));
 vi.mock("@/lib/api", () => ({ apiGet: api.get, apiPost: api.post, apiPut: api.put, apiPatch: api.patch, apiDelete: api.del }));
@@ -178,6 +179,10 @@ describe("labels, milestones and numbers", () => {
     await screen.findByTestId("task-board");
     fireEvent.click(screen.getByTestId("board-release"));
     const dialog = await screen.findByRole("dialog", { name: "Archive done as release" });
+    // The milestone field starts with focus.
+    expectModalDialog(dialog, { name: "Archive done as release" });
+    expectFocusTrapped(dialog);
+    await expectNoAxeViolations(dialog);
     const name = within(dialog).getByPlaceholderText("e.g. 1.4") as HTMLInputElement;
     expect(name.value).toBe("1.4");
     fireEvent.change(name, { target: { value: "2.0" } });
@@ -210,11 +215,26 @@ describe("labels, milestones and numbers", () => {
     expect(hint.textContent).toContain("2 cards with another milestone stay in Done.");
   });
 
+  it("edits the columns in a dialog that keeps focus and closes on Escape, back on its button", async () => {
+    setup();
+    await screen.findByTestId("task-board");
+    const opener = screen.getByRole("button", { name: "Edit columns" });
+    const dialog = await openDialog(opener, "Edit columns");
+    expectFocusTrapped(dialog);
+    await expectNoAxeViolations(dialog);
+    await closesOnEscape(dialog, opener);
+    // Escape closed only the dialog.
+    expect(screen.getByTestId("task-board")).toBeTruthy();
+  });
+
   it("edits labels and milestones, and not on a shared board it does not manage", async () => {
     setup();
     await screen.findByTestId("task-board");
     fireEvent.click(screen.getByTestId("board-edit-marks"));
     const dialog = await screen.findByRole("dialog", { name: "Labels and milestones" });
+    await waitFor(() => expectModalDialog(dialog, { name: "Labels and milestones" }));
+    expectFocusTrapped(dialog);
+    await expectNoAxeViolations(dialog);
     fireEvent.click(within(dialog).getByRole("button", { name: "Add label" }));
     const names = within(dialog).getAllByRole("textbox", { name: "Label name" });
     fireEvent.change(names[2], { target: { value: "UX" } });

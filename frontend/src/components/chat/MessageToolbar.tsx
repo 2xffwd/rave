@@ -22,6 +22,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Sheet } from "@/components/ui/Sheet";
 import { DateTimeField } from "@/components/calendar/DateTimeField";
 import { fromLocalInputValue, toLocalInputValue } from "@/lib/snooze";
 import { reminderTime, type ReminderPick } from "@/lib/chatActions";
@@ -379,30 +380,27 @@ const QUICK = ["\u{1F44D}", "❤️", "\u{1F602}", "\u{1F62E}", "\u{1F622}", "\u
 export function MessageActionSheet({ h, features, allowed, onClose }: { h: MessageHandlers; features: RoomFeatures | null | undefined; allowed: string[] | null; onClose: () => void }) {
   const t = useTranslations("chat");
   const [picking, setPicking] = useState(false);
-  const smile = useRef<HTMLButtonElement>(null);
+  // The emoji picker opens over the screen's bottom edge, where the sheet was:
+  // the sheet steps aside for it (a modal sheet would keep focus from its search).
+  const pickerAnchor = useRef<HTMLDivElement>(null);
   const quick = (allowed ?? QUICK).slice(0, 6);
   const run = (f: (() => void) | null) => () => {
     onClose();
     f?.();
   };
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
-  if (typeof document === "undefined") return null;
-  return createPortal(
+  return (
     <>
-      <div className="fixed inset-0 z-[60] bg-black/40" onClick={onClose} aria-hidden data-testid="chat-sheet-overlay" />
-      <div
-        role="menu"
-        aria-label={t("messageActions")}
-        data-testid="chat-message-sheet"
-        className="fixed inset-x-0 bottom-0 z-[61] max-h-[85vh] overflow-y-auto rounded-t-2xl border border-border bg-popover pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-2xl"
+      <Sheet
+        open={!picking}
+        onClose={onClose}
+        title={t("messageActions")}
+        testId="chat-message-sheet"
+        overlayTestId="chat-sheet-overlay"
+        className="z-[61]"
+        overlayClassName="z-[60]"
       >
-        <div className="mx-auto my-2 h-1 w-10 rounded-full bg-muted-foreground/30" aria-hidden />
         {h.react && (
-          <div className="flex items-center justify-between gap-1 px-3 pb-2">
+          <div role="group" aria-label={t("addReaction")} className="flex items-center justify-between gap-1 px-3 pb-2">
             {quick.map((k) => (
               <button key={k} type="button" onClick={run(() => h.react?.(k))} className="flex size-11 items-center justify-center rounded-full bg-muted text-xl" data-testid="chat-sheet-quick">
                 {k}
@@ -410,7 +408,6 @@ export function MessageActionSheet({ h, features, allowed, onClose }: { h: Messa
             ))}
             {!allowed && (
               <button
-                ref={smile}
                 type="button"
                 aria-label={t("addReaction")}
                 onClick={() => setPicking(true)}
@@ -421,26 +418,32 @@ export function MessageActionSheet({ h, features, allowed, onClose }: { h: Messa
             )}
           </div>
         )}
-        <div className="border-t border-border py-1">
+        <div role="menu" aria-label={t("messageActions")} className="border-t border-border py-1">
           {h.thread && <MenuItem icon={<MessageSquareText className="size-4" />} label={t("replyInThread")} onClick={run(h.thread)} testId="chat-sheet-thread" />}
           {h.forward && <MenuItem icon={<Forward className="size-4" />} label={t("forward")} onClick={run(h.forward)} testId="chat-sheet-forward" />}
           {h.task && <MenuItem icon={<CheckCircle2 className="size-4" />} label={t("makeTask")} onClick={run(h.task)} testId="chat-sheet-task" />}
           <MoreItems h={h} close={onClose} />
         </div>
-      </div>
-      {picking && h.react && (
-        <ReactionPicker
-          features={features}
-          anchor={smile}
-          onPick={(k) => {
-            setPicking(false);
-            onClose();
-            h.react?.(k);
-          }}
-          onClose={() => setPicking(false)}
-        />
+      </Sheet>
+      {picking && h.react && typeof document !== "undefined" && (
+        <>
+          {createPortal(
+            <div ref={pickerAnchor} aria-hidden className="pointer-events-none fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 size-0" />,
+            document.body,
+          )}
+          <ReactionPicker
+            features={features}
+            anchor={pickerAnchor}
+            onPick={(k) => {
+              setPicking(false);
+              onClose();
+              h.react?.(k);
+            }}
+            // Back to the sheet.
+            onClose={() => setPicking(false)}
+          />
+        </>
       )}
-    </>,
-    document.body,
+    </>
   );
 }

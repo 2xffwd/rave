@@ -1,10 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useState, type ReactNode } from "react";
 import { Menu, Settings } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { getMotionTokens } from "@/lib/motion/config";
+import { Sheet } from "@/components/ui/Sheet";
 import type { SettingsTabId } from "@/lib/settingsRegistry";
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -59,72 +58,47 @@ export function TabDrawer({
   const t = useTranslations("shell");
   const tn = useTranslations("nav");
   const [open, setOpen] = useState(false);
-  const panel = useRef<HTMLDivElement>(null);
-  const mode = useUiStore((s) => s.effectiveAnimationMode);
-  const ms = useMemo(() => getMotionTokens(mode).duration.normal * 1000, [mode]);
   const close = () => setOpen(false);
 
-  // Escape closes it (before the app's own Escape shortcut); focus moves in.
+  // Gone with the ☰ when the window grows to the nav rail's width (lg).
   useEffect(() => {
-    if (!open) return;
-    panel.current?.querySelector<HTMLElement>("button")?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.preventDefault();
-      e.stopPropagation();
-      setOpen(false);
-    };
-    document.addEventListener("keydown", onKey, true);
-    return () => document.removeEventListener("keydown", onKey, true);
+    if (!open || typeof window.matchMedia !== "function") return;
+    const wide = window.matchMedia("(width >= 64rem)");
+    const onChange = () => wide.matches && setOpen(false);
+    wide.addEventListener?.("change", onChange);
+    return () => wide.removeEventListener?.("change", onChange);
   }, [open]);
 
+  // The shared Sheet from the left: focus moves in (to the first entry) and
+  // back to ☰, Escape and a tap outside close it, the page behind stays put.
   const drawer = (
-    <div className="lg:hidden">
-      <div
-        aria-hidden
-        data-testid="tab-drawer-backdrop"
-        onClick={close}
-        className="fixed inset-0 z-40 bg-black/50 transition-opacity"
-        style={{ opacity: open ? 1 : 0, pointerEvents: open ? "auto" : "none", transitionDuration: `${ms}ms` }}
-      />
-      <div
-        ref={panel}
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        data-testid="tab-drawer"
-        {...(!open ? { inert: true } : {})}
-        className="fixed bottom-0 left-0 z-50 flex flex-col bg-sidebar shadow-xl"
-        style={{
-          top: "var(--demo-banner-h, 0px)",
-          width: "min(72vw, 260px)",
-          paddingTop: "env(safe-area-inset-top)",
-          paddingBottom: "env(safe-area-inset-bottom)",
-          paddingLeft: "env(safe-area-inset-left)",
-          transform: `translateX(${open ? 0 : -100}%)`,
-          // Hidden once slid out, so nothing in it is reached with Tab.
-          visibility: open ? "visible" : "hidden",
-          transition: `transform ${ms}ms cubic-bezier(0.2, 0, 0, 1), visibility ${ms}ms`,
-        }}
-      >
-        {/* No heading: the tab's own header already names it (aria-label does here). */}
-        <div className="min-h-0 flex-1 overflow-y-auto px-2 pt-3">{children?.(close)}</div>
-        <div className="border-t border-sidebar-border p-2">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="w-full justify-start gap-2 text-muted-foreground hover:text-foreground"
-            onClick={() => {
-              close();
-              openSettings(settingsTab);
-            }}
-          >
-            <Settings className="size-4" />
-            {tn("settings")}
-          </Button>
-        </div>
+    <Sheet
+      open={open}
+      onClose={close}
+      side="left"
+      title={title}
+      testId="tab-drawer"
+      overlayTestId="tab-drawer-backdrop"
+      overlayClassName="bg-black/50"
+      className="shadow-xl"
+    >
+      {/* No heading: the tab's own header already names it (the sheet's title does here). */}
+      <div className="min-h-0 flex-1 overflow-y-auto px-2 pt-3">{children?.(close)}</div>
+      <div className="border-t border-sidebar-border p-2">
+        <Button
+          variant="ghost"
+          size="sm"
+          className="w-full justify-start gap-2 text-muted-foreground hover:text-foreground"
+          onClick={() => {
+            close();
+            openSettings(settingsTab);
+          }}
+        >
+          <Settings className="size-4" />
+          {tn("settings")}
+        </Button>
       </div>
-    </div>
+    </Sheet>
   );
 
   return (
@@ -142,8 +116,7 @@ export function TabDrawer({
       >
         <Menu className="size-6" />
       </button>
-      {/* The tab panels render in the browser only (LazyPanels). */}
-      {typeof document !== "undefined" && createPortal(drawer, document.body)}
+      {drawer}
     </>
   );
 }

@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Check, Clock, Loader2, LogOut, Share2, UserPlus, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/Dialog";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { ApiRequestError } from "@/lib/apiErrors";
@@ -75,28 +76,26 @@ function PrivacyNote({ internal }: { internal: boolean }) {
   );
 }
 
-function Modal({ title, onClose, children, testId }: { title: string; onClose: () => void; children: ReactNode; testId: string }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
+/** The board dialogs: the shared Dialog with the body as a column. */
+function Modal({
+  title,
+  onClose,
+  children,
+  footer,
+  testId,
+  initialFocus,
+}: {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+  footer?: ReactNode;
+  testId: string;
+  initialFocus?: false;
+}) {
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center">
-      <div className="fixed inset-0 bg-black/50" onClick={onClose} />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className="relative z-10 flex max-h-[90dvh] w-full max-w-lg flex-col gap-3 overflow-y-auto rounded-t-lg border border-border bg-card p-5 shadow-lg sm:rounded-lg"
-        data-testid={testId}
-      >
-        <h2 className="text-base font-semibold">{title}</h2>
-        {children}
-      </div>
-    </div>
+    <Dialog title={title} onClose={onClose} testId={testId} footer={footer} initialFocus={initialFocus} className="bg-card md:max-w-lg" bodyClassName="flex flex-col gap-3">
+      {children}
+    </Dialog>
   );
 }
 
@@ -158,11 +157,28 @@ export function NewBoardDialog({ from, onClose, onCreated }: { from?: TaskList; 
     );
   };
   return (
-    <Modal title={t("newBoard")} onClose={onClose} testId="new-board-dialog">
+    <Modal
+      title={t("newBoard")}
+      onClose={onClose}
+      testId="new-board-dialog"
+      footer={
+        accounts.length > 0 && (
+          <>
+            <Button type="button" variant="outline" onClick={onClose}>
+              {tc("cancel")}
+            </Button>
+            <Button type="submit" form="new-board-form" disabled={!name.trim() || create.isPending}>
+              {create.isPending && <Loader2 className="size-4 animate-spin" />}
+              {t("create")}
+            </Button>
+          </>
+        )
+      }
+    >
       {accounts.length === 0 ? (
         <p className="text-sm text-muted-foreground">{t("needsChat")}</p>
       ) : (
-        <form onSubmit={submit} className="flex flex-col gap-3">
+        <form id="new-board-form" onSubmit={submit} className="flex flex-col gap-3">
           <Input autoFocus aria-label={t("boardName")} placeholder={t("boardName")} value={name} maxLength={200} onChange={(e) => setName(e.target.value)} />
           {accounts.length > 1 && (
             <label className="flex flex-col gap-1 text-sm">
@@ -203,15 +219,6 @@ export function NewBoardDialog({ from, onClose, onCreated }: { from?: TaskList; 
             </label>
           )}
           <PrivacyNote internal={!!chosen?.internal} />
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={onClose}>
-              {tc("cancel")}
-            </Button>
-            <Button type="submit" disabled={!name.trim() || create.isPending}>
-              {create.isPending && <Loader2 className="size-4 animate-spin" />}
-              {t("create")}
-            </Button>
-          </div>
         </form>
       )}
     </Modal>
@@ -275,8 +282,26 @@ export function ShareListDialog({ list, onClose, onShared }: { list: TaskList; o
   // The server named what the tasks would lose as cards: asked before going on.
   const loss = shareLossOf(share.error);
   return (
-    <Modal title={t("shareTitle", { list: list.name })} onClose={onClose} testId="share-list-dialog">
-      <form onSubmit={submit} className="flex flex-col gap-3">
+    <Modal
+      title={t("shareTitle", { list: list.name })}
+      onClose={onClose}
+      testId="share-list-dialog"
+      footer={
+        // While the loss question is asked, its own buttons answer it.
+        !loss && (
+          <>
+            <Button type="button" variant="outline" onClick={onClose}>
+              {tc("cancel")}
+            </Button>
+            <Button type="submit" form="share-list-form" disabled={!name.trim() || !chosen || share.isPending}>
+              {share.isPending && <Loader2 className="size-4 animate-spin" />}
+              {t("shareConfirm")}
+            </Button>
+          </>
+        )
+      }
+    >
+      <form id="share-list-form" onSubmit={submit} className="flex flex-col gap-3">
         <p className="text-sm text-muted-foreground">{copied ? t("shareCopy", { account: list.account ?? "" }) : t("shareMove")}</p>
         <Input autoFocus aria-label={t("boardName")} placeholder={t("boardName")} value={name} maxLength={200} onChange={(e) => setName(e.target.value)} />
         {accounts.length > 1 && (
@@ -341,17 +366,7 @@ export function ShareListDialog({ list, onClose, onShared }: { list: TaskList; o
               </Button>
             </div>
           </div>
-        ) : (
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={onClose}>
-              {tc("cancel")}
-            </Button>
-            <Button type="submit" disabled={!name.trim() || !chosen || share.isPending}>
-              {share.isPending && <Loader2 className="size-4 animate-spin" />}
-              {t("shareConfirm")}
-            </Button>
-          </div>
-        )}
+        ) : null}
       </form>
     </Modal>
   );
@@ -500,7 +515,18 @@ export function BoardSharingDialog({ list, onClose, onLeft }: { list: TaskList; 
   const internal = useBoardAccounts().find((a) => a.account === account)?.internal ?? false;
   if (!shared) return null;
   return (
-    <Modal title={t("sharing", { board: list.name })} onClose={onClose} testId="board-sharing-dialog">
+    <Modal
+      title={t("sharing", { board: list.name })}
+      onClose={onClose}
+      testId="board-sharing-dialog"
+      // A list of people: focus starts on the dialog, not on the first member's role.
+      initialFocus={false}
+      footer={
+        <Button variant="outline" onClick={onClose}>
+          {tc("close")}
+        </Button>
+      }
+    >
       <p className="text-xs text-muted-foreground">{t("youAre", { role: tr(shared.role), account: shared.user_id })}</p>
       {isLoading ? (
         <Loader2 className="size-5 animate-spin text-muted-foreground" />
@@ -562,11 +588,6 @@ export function BoardSharingDialog({ list, onClose, onLeft }: { list: TaskList; 
       <BoardNotifyLevelPicker listId={list.id} />
       <PrivacyNote internal={internal} />
       <LeaveBoard list={list} onLeft={onLeft} />
-      <div className={cn("flex justify-end")}>
-        <Button variant="outline" onClick={onClose}>
-          {tc("close")}
-        </Button>
-      </div>
     </Modal>
   );
 }

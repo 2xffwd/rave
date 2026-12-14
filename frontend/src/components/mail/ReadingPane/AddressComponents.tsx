@@ -1,14 +1,12 @@
 "use client";
 
-import { useState, useCallback, useMemo, type ReactNode } from "react";
-import { Popover, Dialog } from "radix-ui";
-import { AnimatePresence } from "framer-motion";
+import { useState, useCallback, type ReactNode } from "react";
+import { Popover } from "radix-ui";
+import { Dialog } from "@/components/ui/Dialog";
 import { Send, Copy, UserPlus, UserCheck, X, Search } from "lucide-react";
 import { useComposeStore } from "@/stores/useComposeStore";
 import { useCreateContact, useIsContact } from "@/hooks/useContacts";
 import { ContactDialog } from "@/components/contacts/ContactDialog";
-import { createFadeSlideVariants, createScaleFadeVariants } from "@/lib/motion/variants";
-import { AnimatedDiv } from "@/lib/motion/AnimatedDiv";
 import { useUiStore } from "@/stores/useUiStore";
 import { cn } from "@/lib/utils";
 import { useTranslations } from "@/lib/i18n";
@@ -209,24 +207,19 @@ function RecipientModal({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const effectiveAnimationMode = useUiStore((s) => s.effectiveAnimationMode);
-  const overlayMotionProps = useMemo(() => createFadeSlideVariants(effectiveAnimationMode, "y"), [effectiveAnimationMode]);
-  const contentMotionProps = useMemo(() => createScaleFadeVariants(effectiveAnimationMode), [effectiveAnimationMode]);
   const [filter, setFilter] = useState("");
   const t = useTranslations("reader");
   const tc = useTranslations("common");
 
+  // Escape clears the filter first, then closes.
   const handleEscapeKeyDown = useCallback(
-    (e: Event) => {
+    (e: KeyboardEvent) => {
+      if (!filter) return;
       e.preventDefault();
       e.stopPropagation();
-      if (filter) {
-        setFilter("");
-      } else {
-        onOpenChange(false);
-      }
+      setFilter("");
     },
-    [filter, onOpenChange],
+    [filter],
   );
 
   const filteredAddresses = addresses.filter((a) => {
@@ -239,107 +232,61 @@ function RecipientModal({
   });
 
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      <Dialog.Portal forceMount>
-        <AnimatePresence>
-          {open ? (
-            <>
-              <Dialog.Overlay asChild>
-                <AnimatedDiv
-                  data-testid="recipient-modal-overlay-transition"
-                  variants={overlayMotionProps}
-                  initial="initial"
-                  animate="animate"
-                  exit="exit"
-                  className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm"
-                />
-              </Dialog.Overlay>
-              <Dialog.Content
-                asChild
-                onEscapeKeyDown={handleEscapeKeyDown}
-              >
-                <AnimatedDiv
-                  data-testid="recipient-modal-content-transition"
-                  variants={contentMotionProps}
-                  initial="initial"
-                  animate="animate"
-                  exit="exit"
-                  className="fixed left-[50%] top-[50%] z-50 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 border bg-background p-6 shadow-lg sm:rounded-lg"
-                >
-                  <div className="flex flex-col space-y-1.5 text-center sm:text-left">
-                    <Dialog.Title className="text-lg font-semibold leading-none tracking-tight">
-                      {t("recipients.title", { count: addresses.length })}
-                    </Dialog.Title>
-                    <Dialog.Description className="text-sm text-muted-foreground">
-                      {t("recipients.description")}
-                    </Dialog.Description>
-                  </div>
+    <Dialog
+      open={open}
+      onClose={() => onOpenChange(false)}
+      title={t("recipients.title", { count: addresses.length })}
+      description={t("recipients.description")}
+      className="md:max-w-lg"
+      bodyClassName="flex flex-col gap-4"
+      onEscapeKeyDown={handleEscapeKeyDown}
+      testId="recipient-modal-content-transition"
+    >
+      <div className="relative shrink-0">
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+        <input
+          type="text"
+          placeholder={t("recipients.find")}
+          aria-label={t("recipients.find")}
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+          className="w-full rounded-md border border-input bg-background pl-9 pr-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+        />
+        {filter && (
+          <button
+            type="button"
+            onClick={() => setFilter("")}
+            aria-label={tc("clear")}
+            className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground hover:text-foreground"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        )}
+      </div>
 
-                  <div className="relative">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                    <input
-                      type="text"
-                      placeholder={t("recipients.find")}
-                      value={filter}
-                      onChange={(e) => setFilter(e.target.value)}
-                      className="w-full rounded-md border border-input bg-background pl-9 pr-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                    />
-                    {filter && (
-                      <button
-                        type="button"
-                        onClick={() => setFilter("")}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground hover:text-foreground"
-                      >
-                        <X className="h-4 w-4" />
-                      </button>
-                    )}
-                  </div>
+      <div className="max-h-[50vh] overflow-y-auto pr-2 flex flex-col gap-2">
+        {filteredAddresses.length === 0 ? (
+          <p className="text-sm text-muted-foreground text-center py-4">{t("recipients.noMatch")}</p>
+        ) : (
+          filteredAddresses.map((a, i) => (
+            <div
+              key={`${a.address}-${i}`}
+              className="flex flex-col text-sm border-b border-border/40 pb-2 last:border-0 last:pb-0"
+            >
+              <div className="font-medium text-foreground">
+                <HighlightedRecipient address={a.address} name={a.name} query={filter} />
+              </div>
+            </div>
+          ))
+        )}
+      </div>
 
-                  <div className="max-h-[50vh] overflow-y-auto pr-2 flex flex-col gap-2">
-                    {filteredAddresses.length === 0 ? (
-                      <p className="text-sm text-muted-foreground text-center py-4">
-                        {t("recipients.noMatch")}
-                      </p>
-                    ) : (
-                      filteredAddresses.map((a, i) => (
-                        <div
-                          key={`${a.address}-${i}`}
-                          className="flex flex-col text-sm border-b border-border/40 pb-2 last:border-0 last:pb-0"
-                        >
-                          <div className="font-medium text-foreground">
-                            <HighlightedRecipient
-                              address={a.address}
-                              name={a.name}
-                              query={filter}
-                            />
-                          </div>
-                        </div>
-                      ))
-                    )}
-                  </div>
-
-                  {filter && (
-                    <p className="text-xs text-muted-foreground text-center">
-                      {t("recipients.showing", { shown: filteredAddresses.length, total: addresses.length })}
-                    </p>
-                  )}
-
-                  <Dialog.Close asChild>
-                    <button
-                      type="button"
-                      className="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none"
-                    >
-                      <X className="h-4 w-4" />
-                      <span className="sr-only">{tc("close")}</span>
-                    </button>
-                  </Dialog.Close>
-                </AnimatedDiv>
-              </Dialog.Content>
-            </>
-          ) : null}
-        </AnimatePresence>
-      </Dialog.Portal>
-    </Dialog.Root>
+      {filter && (
+        <p className="text-xs text-muted-foreground text-center">
+          {t("recipients.showing", { shown: filteredAddresses.length, total: addresses.length })}
+        </p>
+      )}
+    </Dialog>
   );
 }
 

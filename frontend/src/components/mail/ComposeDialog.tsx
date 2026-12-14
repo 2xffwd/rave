@@ -65,6 +65,8 @@ import {
   DiscardAlertDialog,
   AttachmentPreviewDialog,
   AttachmentReminderDialog,
+  PgpPassphraseDialog,
+  MissingKeysDialog,
   SendLaterMenu,
   FollowUpMenu,
 } from "./ComposeDialog/index";
@@ -180,7 +182,6 @@ export function ComposeDialog() {
   const demo = useServerCapability("demo", false);
   const { data: pgpKeys } = usePgpKeys();
   const hasPgpKeys = pgpCapable && (pgpKeys?.length ?? 0) > 0;
-  const [pgpPassphrase, setPgpPassphrase] = useState("");
   const [showPgpPassphraseModal, setShowPgpPassphraseModal] = useState(false);
   const [pgpSending, setPgpSending] = useState(false);
   const saveDraftMutation = useSaveDraft();
@@ -650,7 +651,6 @@ export function ComposeDialog() {
       toast.error(e instanceof Error ? e.message : translate("compose.pgp")("failed"));
     } finally {
       setPgpSending(false);
-      setPgpPassphrase("");
     }
   }, [missingKeysPending, doEncryptAndSend]);
 
@@ -709,7 +709,6 @@ export function ComposeDialog() {
       toast.error(e instanceof Error ? e.message : translate("compose.pgp")("failed"));
     } finally {
       setPgpSending(false);
-      setPgpPassphrase("");
     }
   }, [pgpMode, pgpKeys, to, cc, bcc, closeCompose, doSend, doEncryptAndSend, fromIdentityId, identities]);
 
@@ -1068,83 +1067,6 @@ export function ComposeDialog() {
                 <p className="mt-1 text-xs text-muted-foreground">
                   {t("dropFilesHint")}
                 </p>
-              </div>
-            )}
-
-            {/* PGP passphrase — inline overlay, avoids framer-motion stacking-context issues with fixed positioning */}
-            {showPgpPassphraseModal && (
-              <div className="absolute inset-0 z-20 flex items-center justify-center rounded-xl bg-black/40 backdrop-blur-sm">
-                <div className="w-full max-w-sm mx-6 rounded-lg border border-border bg-background p-6 shadow-xl">
-                  <div className="flex items-center gap-2 mb-4">
-                    {pgpMode === "encrypt" ? <Lock className="size-4" /> : <ShieldCheck className="size-4" />}
-                    <h2 className="text-base font-semibold">
-                      {t("pgp.title", { mode: pgpMode })}
-                    </h2>
-                  </div>
-                  <p className="text-sm text-muted-foreground mb-4">
-                    {t("pgp.prompt", { mode: pgpMode })}
-                  </p>
-                  <input
-                    type="password"
-                    placeholder={t("pgp.passphrase")}
-                    value={pgpPassphrase}
-                    onChange={(e) => setPgpPassphrase(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === "Enter" && pgpPassphrase) handlePgpSend(pgpPassphrase); }}
-                    autoFocus
-                    className="w-full rounded-md border border-border bg-background px-3 py-1.5 text-sm focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary mb-4"
-                  />
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handlePgpSend(pgpPassphrase)}
-                      disabled={!pgpPassphrase || pgpSending}
-                      className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50 transition-colors"
-                    >
-                      {pgpSending && <Loader2 className="size-3.5 animate-spin" />}
-                      {t("pgp.send", { mode: pgpMode })}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => { setShowPgpPassphraseModal(false); setPgpPassphrase(""); }}
-                      className="rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
-                    >
-                      {tc("cancel")}
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Missing PGP keys confirmation — inline overlay so it renders above compose without portal/stacking-context issues */}
-            {missingKeysPending !== null && (
-              <div className="absolute inset-0 z-20 flex items-center justify-center rounded-xl bg-black/40 backdrop-blur-sm">
-                <div className="w-full max-w-sm mx-6 rounded-xl border border-border bg-background p-6 shadow-2xl">
-                  <h2 className="text-base font-semibold">{t("pgp.missingKeysTitle")}</h2>
-                  <p className="mt-2 text-sm text-muted-foreground">
-                    {t("pgp.missingKeysDescription")}
-                  </p>
-                  <ul className="mt-3 max-h-40 space-y-1 overflow-y-auto">
-                    {missingKeysPending.recipients.map((r) => (
-                      <li key={r} className="text-sm font-medium">{r}</li>
-                    ))}
-                  </ul>
-                  <div className="mt-6 flex justify-end gap-3">
-                    <button
-                      type="button"
-                      onClick={() => setMissingKeysPending(null)}
-                      className="rounded-lg px-4 py-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
-                    >
-                      {tc("cancel")}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleMissingKeysConfirm}
-                      className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-                    >
-                      {t("sendAnyway")}
-                    </button>
-                  </div>
-                </div>
               </div>
             )}
 
@@ -1625,6 +1547,23 @@ export function ComposeDialog() {
         }}
       />
 
+
+      {/* PGP: over compose, as dialogs of their own (Escape closes only them). */}
+      {showPgpPassphraseModal && pgpMode !== "off" && (
+        <PgpPassphraseDialog
+          mode={pgpMode}
+          sending={pgpSending}
+          onSend={handlePgpSend}
+          onCancel={() => setShowPgpPassphraseModal(false)}
+        />
+      )}
+      {missingKeysPending !== null && (
+        <MissingKeysDialog
+          recipients={missingKeysPending.recipients}
+          onConfirm={handleMissingKeysConfirm}
+          onCancel={() => setMissingKeysPending(null)}
+        />
+      )}
 
       {/* Attachment preview dialog */}
       {previewAttachment && draftId && (

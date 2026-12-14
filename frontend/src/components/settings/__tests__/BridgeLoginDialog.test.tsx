@@ -6,6 +6,7 @@ import { callsTo, json, stubChatServer } from "@/test/chatServer";
 import { installFakeBridge, type FakeBridge } from "@/test/fakeNativeBridge";
 import { onAppMessage, resetAppCapabilities } from "@/lib/nativeBridge";
 import type { BridgeLoginStatus, BridgeStep, ChatBridge } from "@/types/chat";
+import { expectFocusTrapped, expectModalDialog, expectNoAxeViolations } from "@/test/dialog";
 
 const bridge = (id: string, flows: { id: string; name: string }[]): ChatBridge => ({
   id,
@@ -369,5 +370,16 @@ describe("BridgeLoginDialog", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: /Username & password/ }));
     expect(((await screen.findByLabelText("Server")) as HTMLInputElement).value).toBe("bsky.social");
+  });
+});
+
+describe("the bridge sign-in dialog", () => {
+  it("is a modal dialog named after the network, with focus trapped and no axe findings", async () => {
+    setup(bridge("signal", [{ id: "qr", name: "QR code" }]), MESSENGER_COOKIES);
+    const dialog = await screen.findByTestId("bridge-login-dialog");
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+    expectModalDialog(dialog, { name: /Signal/ });
+    expectFocusTrapped(dialog);
+    await expectNoAxeViolations(dialog);
   });
 });

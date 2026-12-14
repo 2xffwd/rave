@@ -1,11 +1,8 @@
 "use client";
 
-import { useState, useMemo } from "react";
-import { AnimatePresence } from "framer-motion";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { useUiStore } from "@/stores/useUiStore";
-import { createFadeSlideVariants, createScaleFadeVariants } from "@/lib/motion/variants";
-import { AnimatedDiv } from "@/lib/motion/AnimatedDiv";
+import { Dialog } from "@/components/ui/Dialog";
 import { useTranslations } from "@/lib/i18n";
 
 interface GroupDialogProps {
@@ -28,86 +25,50 @@ function GroupForm({
   const t = useTranslations("contacts");
   const tc = useTranslations("common");
   const [name, setName] = useState(initialName ?? "");
-  const effectiveAnimationMode = useUiStore((s) => s.effectiveAnimationMode);
-  const overlayMotionProps = useMemo(() => createFadeSlideVariants(effectiveAnimationMode, "y"), [effectiveAnimationMode]);
-  const contentMotionProps = useMemo(() => createScaleFadeVariants(effectiveAnimationMode), [effectiveAnimationMode]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
-      <AnimatedDiv
-        data-testid="group-dialog-overlay-transition"
-        variants={overlayMotionProps}
-        initial={overlayMotionProps.initial}
-        animate={overlayMotionProps.animate}
-        exit={overlayMotionProps.exit}
-        className="fixed inset-0 bg-black/50"
-        onClick={onClose}
-      />
-      <AnimatedDiv
-        data-testid="group-dialog-content-transition"
-        variants={contentMotionProps}
-        initial={contentMotionProps.initial}
-        animate={contentMotionProps.animate}
-        exit={contentMotionProps.exit}
-        className="relative z-10 w-full max-w-sm rounded-lg border border-border bg-card p-6 shadow-lg"
+    <Dialog
+      onClose={onClose}
+      title={title}
+      size="sm"
+      testId="group-dialog-content-transition"
+      footer={
+        <>
+          <Button type="button" variant="outline" size="sm" onClick={onClose}>
+            {tc("cancel")}
+          </Button>
+          <Button type="submit" form="group-dialog-form" size="sm" disabled={!name.trim() || isPending}>
+            {isPending ? tc("saving") : tc("save")}
+          </Button>
+        </>
+      }
+    >
+      <form
+        id="group-dialog-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (name.trim()) {
+            onSubmit(name.trim());
+          }
+        }}
       >
-        <h2 className="text-lg font-semibold text-foreground">{title}</h2>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (name.trim()) {
-              onSubmit(name.trim());
-            }
-          }}
-          className="mt-4 space-y-4"
-        >
-          <div>
-            <label
-              htmlFor="group-name"
-              className="block text-sm font-medium text-foreground"
-            >
-              {t("group.name")}
-            </label>
-            <input
-              id="group-name"
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder={t("group.namePlaceholder")}
-              autoFocus
-              className="mt-1 h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] outline-none dark:bg-input/30"
-            />
-          </div>
-          <div className="flex justify-end gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={onClose}
-            >
-              {tc("cancel")}
-            </Button>
-            <Button
-              type="submit"
-              size="sm"
-              disabled={!name.trim() || isPending}
-            >
-              {isPending ? tc("saving") : tc("save")}
-            </Button>
-          </div>
-        </form>
-      </AnimatedDiv>
-    </div>
+        <label htmlFor="group-name" className="block text-sm font-medium text-foreground">
+          {t("group.name")}
+        </label>
+        <input
+          id="group-name"
+          type="text"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder={t("group.namePlaceholder")}
+          autoFocus
+          className="mt-1 h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] outline-none dark:bg-input/30"
+        />
+      </form>
+    </Dialog>
   );
 }
 
-export function GroupDialog({
-  open,
-  ...rest
-}: GroupDialogProps) {
-  return (
-    <AnimatePresence>
-      {open ? <GroupForm {...rest} /> : null}
-    </AnimatePresence>
-  );
+export function GroupDialog({ open, ...rest }: GroupDialogProps) {
+  return open ? <GroupForm {...rest} /> : null;
 }

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OAuthConsentDialog, type ConsentInfo } from "../OAuthConsentDialog";
 import { authorizeFromSearch, isAuthorizePage, pendingAuthorize, stashAuthorizeFromLocation } from "@/lib/oauthAuthorize";
 import { ApiRequestError } from "@/lib/apiErrors";
+import { expectFocusTrapped, expectNoAxeViolations } from "@/test/dialog";
 
 const h = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("@/lib/api", () => ({ apiGet: h.get, apiPost: h.post }));
@@ -44,6 +45,20 @@ describe("OAuthConsentDialog", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     window.history.replaceState(null, "", "/");
+  });
+
+  it("is a modal dialog named by the app, focus not moved to a button, trapped, axe-clean", async () => {
+    openWith(`?${new URLSearchParams({ authorize: REQUEST })}`);
+    render(<OAuthConsentDialog />);
+    await screen.findByTestId("oauth-consent-title");
+    const dialog = screen.getByTestId("oauth-consent");
+    // No button has focus at the start: Enter must not allow by accident.
+    expect(document.activeElement).toBe(dialog);
+    expect(dialog.getAttribute("role")).toBe("dialog");
+    expect(dialog.getAttribute("aria-modal")).toBe("true");
+    expect(document.getElementById(dialog.getAttribute("aria-labelledby")!)?.textContent).toBe("Connect Example Assistant to Rave?");
+    expectFocusTrapped(dialog);
+    await expectNoAxeViolations(dialog);
   });
 
   it("asks with the app, the account, where it goes back to, and sending unticked", async () => {

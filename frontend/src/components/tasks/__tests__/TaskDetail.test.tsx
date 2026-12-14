@@ -8,6 +8,7 @@ import type { Board, BoardCard, BoardMembers, Task, TaskList, TaskListShared, Ta
 import { patchedTask } from "@/hooks/useTasks";
 import { TasksPanel } from "../TasksPanel";
 import { githubLink } from "../TaskDetail";
+import { closesOnEscape, expectFocusTrapped, expectModalDialog, expectNoAxeViolations } from "@/test/dialog";
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), del: vi.fn() }));
 vi.mock("@/lib/api", () => ({ apiGet: api.get, apiPost: api.post, apiPut: api.put, apiPatch: api.patch, apiDelete: api.del }));
@@ -365,6 +366,9 @@ describe("the task panel", () => {
     fireEvent.click(within(detail).getByTestId("task-menu"));
     fireEvent.click(await screen.findByTestId("task-menu-parent"));
     const dialog = await screen.findByTestId("task-parent-dialog");
+    await waitFor(() => expectModalDialog(dialog, { name: "Make subtask of" }));
+    expectFocusTrapped(dialog);
+    await expectNoAxeViolations(dialog);
     // Not itself, nor a done task.
     expect(within(dialog).getAllByRole("option").map((o) => o.textContent)).toEqual(["Not a subtask", "Fix login#1", "Plan the release#3"]);
     fireEvent.change(within(dialog).getByRole("combobox"), { target: { value: "plan" } });
@@ -377,7 +381,14 @@ describe("the task panel", () => {
     fireEvent.click(within(detail).getByTestId("task-menu"));
     fireEvent.click(await screen.findByTestId("task-menu-move"));
     const move = await screen.findByTestId("task-move-dialog");
-    fireEvent.click(within(move).getByRole("option", { name: "Errands" }));
+    await waitFor(() => expectModalDialog(move, { name: /Move/ }));
+    // Escape closes the dialog, not the card behind it.
+    await closesOnEscape(move);
+    expect(screen.getByTestId("task-detail")).toBeTruthy();
+    fireEvent.click(within(detail).getByTestId("task-menu"));
+    fireEvent.click(await screen.findByTestId("task-menu-move"));
+    const moveAgain = await screen.findByTestId("task-move-dialog");
+    fireEvent.click(within(moveAgain).getByRole("option", { name: "Errands" }));
     await waitFor(() => expect(api.patch).toHaveBeenCalledWith("/tasks/b", { list_id: 2, parent_id: null }));
     await waitFor(() => expect(useUiStore.getState()).toMatchObject({ taskListId: 2, taskId: "b" }));
   });

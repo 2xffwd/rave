@@ -1,11 +1,11 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
-import { Loader2, UserRound, X } from "lucide-react";
+import { Loader2, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/Dialog";
 import { Label } from "@/components/ui/label";
 import { ContactDialog } from "@/components/contacts/ContactDialog";
 import { useContactBooks, useCreateContact } from "@/hooks/useContacts";
@@ -117,32 +117,24 @@ function ManyShared({ shared, onDone }: { shared: SharedContacts; onDone: () => 
       return next;
     });
 
-  if (typeof document === "undefined") return null;
-  return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
-      <div className="absolute inset-0 bg-black/50" onClick={onDone} aria-hidden />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="shared-contacts-title"
-        data-state="open"
-        data-testid="shared-contacts-dialog"
-        onKeyDown={(e) => {
-          if (e.key === "Escape") {
-            e.stopPropagation();
-            onDone();
-          }
-        }}
-        className="relative z-10 flex max-h-[90dvh] w-full max-w-md flex-col rounded-lg border border-border bg-background shadow-xl max-md:mx-3"
-      >
-        <div className="flex items-center justify-between border-b border-border px-5 py-3">
-          <h2 id="shared-contacts-title" className="text-base font-semibold">
-            {t("title", { count: shared.cards.length })}
-          </h2>
-          <Button variant="ghost" size="icon-sm" onClick={onDone} aria-label={tc("close")} className="text-muted-foreground">
-            <X className="size-4" />
+  return (
+    <Dialog
+      onClose={onDone}
+      title={t("title", { count: shared.cards.length })}
+      testId="shared-contacts-dialog"
+      bodyClassName="flex flex-col p-0"
+      footer={
+        <>
+          <Button type="button" variant="outline" onClick={onDone} disabled={busy}>
+            {tc("cancel")}
           </Button>
-        </div>
+          <Button type="button" onClick={() => void save()} disabled={busy || count === 0} data-testid="shared-contacts-save">
+            {busy && <Loader2 className="size-4 animate-spin" />}
+            {t("add", { count })}
+          </Button>
+        </>
+      }
+    >
         <div className="flex items-center justify-between gap-2 px-5 py-2 text-xs text-muted-foreground">
           <span>{t("picked", { count, total: shared.cards.length })}</span>
           <button
@@ -197,19 +189,8 @@ function ManyShared({ shared, onDone }: { shared: SharedContacts; onDone: () => 
               </select>
             </div>
           )}
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={onDone} disabled={busy}>
-              {tc("cancel")}
-            </Button>
-            <Button type="button" onClick={() => void save()} disabled={busy || count === 0} data-testid="shared-contacts-save">
-              {busy && <Loader2 className="size-4 animate-spin" />}
-              {t("add", { count })}
-            </Button>
-          </div>
         </div>
-      </div>
-    </div>,
-    document.body,
+    </Dialog>
   );
 }
 

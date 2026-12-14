@@ -1,9 +1,10 @@
 "use client";
 
 import { useMemo, useState, type FormEvent } from "react";
-import { Dialog, DropdownMenu } from "radix-ui";
+import { DropdownMenu } from "radix-ui";
 import { Check, Hash, Loader2, Plus, Search, UserPlus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/Dialog";
 import { boardErrorMessage } from "@/hooks/useBoards";
 import { useChatBridges, useChatState } from "@/hooks/useChat";
 import {
@@ -110,28 +111,10 @@ export function NewChatButton() {
 }
 
 function Shell({ title, description, testId, onClose, children }: { title: string; description: string; testId: string; onClose: () => void; children: React.ReactNode }) {
-  const t = useTranslations("chat");
   return (
-    <Dialog.Root open onOpenChange={(o) => !o && onClose()}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50" />
-        <Dialog.Content
-          data-testid={testId}
-          className="fixed left-1/2 top-1/2 z-50 flex max-h-[85vh] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 flex-col rounded-xl border border-border bg-background p-5 shadow-2xl"
-        >
-          <div className="flex items-start gap-2">
-            <Dialog.Title className="flex-1 text-lg font-semibold">{title}</Dialog.Title>
-            <Dialog.Close asChild>
-              <button type="button" aria-label={t("close")} className="rounded p-1 text-muted-foreground hover:bg-accent">
-                <X className="size-4" />
-              </button>
-            </Dialog.Close>
-          </div>
-          <Dialog.Description className="mb-3 text-sm text-muted-foreground">{description}</Dialog.Description>
-          {children}
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    <Dialog title={title} description={description} testId={testId} onClose={onClose} bodyClassName="flex flex-col">
+      {children}
+    </Dialog>
   );
 }
 

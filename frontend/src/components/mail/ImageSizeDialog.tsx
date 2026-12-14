@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/Dialog";
 import { cn } from "@/lib/utils";
 import {
   IMAGE_SIZES,
@@ -46,81 +47,68 @@ export function ImageSizeDialog({ file, info, onChoose }: ImageSizeDialogProps) 
     };
   }, [file]);
 
-  // Caught first (window, capture phase) and stopped, so Esc and Enter do not
-  // also reach the compose dialog (Esc would close it).
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" && e.key !== "Enter") return;
-      e.preventDefault();
-      e.stopPropagation();
-      if (e.key === "Escape") onChoose(null, false);
-      else onChoose(choice, remember);
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [choice, remember, onChoose]);
-
   const options: { id: ImageSize; label: string; dims: ImageInfo }[] = [
     ...IMAGE_SIZES.map((s) => ({ id: s.id as ImageSize, label: t(s.id), dims: scaledSize(info, s.maxSide) })),
     { id: "original", label: t("original"), dims: info },
   ];
 
-  // Rendered inside the compose dialog (not portalled to <body>): a click
-  // outside the compose dialog closes it, and that included this one.
   return (
-    <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/50 p-4" onClick={() => onChoose(null, false)}>
-      <div
-        role="dialog"
-        aria-label={t("title")}
-        className="w-full max-w-sm rounded-lg border border-border bg-background p-4 shadow-xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <h2 className="text-sm font-semibold">{t("title")}</h2>
-        <p className="mt-0.5 truncate text-xs text-muted-foreground">{file.name}</p>
-
-        <div className="mt-3 space-y-1" role="radiogroup">
-          {options.map((o) => (
-            <button
-              key={o.id}
-              type="button"
-              role="radio"
-              aria-checked={choice === o.id}
-              onClick={() => setChoice(o.id)}
-              onDoubleClick={() => onChoose(o.id, remember)}
-              className={cn(
-                "flex w-full items-center gap-3 rounded-md border px-3 py-2 text-left text-sm transition-colors",
-                choice === o.id ? "border-primary bg-primary/10" : "border-border hover:bg-accent",
-              )}
-            >
-              <span className="flex-1 font-medium">{o.label}</span>
-              <span className="text-xs text-muted-foreground">
-                {o.dims.width}×{o.dims.height}
-              </span>
-              <span className="w-16 text-right text-xs text-muted-foreground">
-                {bytes[o.id] !== undefined ? formatBytes(bytes[o.id]!) : "…"}
-              </span>
-            </button>
-          ))}
-        </div>
-
-        <p className="mt-2 text-[11px] text-muted-foreground">
-          {t("metadataHint")}
-        </p>
-
-        <label className="mt-3 flex items-center gap-2 text-xs">
-          <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
-          {t("remember")}
-        </label>
-
-        <div className="mt-4 flex justify-end gap-2">
+    <Dialog
+      title={t("title")}
+      description={<span className="block truncate text-xs">{file.name}</span>}
+      onClose={() => onChoose(null, false)}
+      size="sm"
+      // Phones: a centred card, not a bottom sheet over the text being edited.
+      mobile="center"
+      // Enter inserts the chosen size, wherever focus is (as before).
+      onKeyDown={(e) => {
+        if (e.key !== "Enter") return;
+        e.preventDefault();
+        e.stopPropagation();
+        onChoose(choice, remember);
+      }}
+      footer={
+        <>
           <Button variant="outline" size="sm" onClick={() => onChoose(null, false)}>
             {tc("cancel")}
           </Button>
           <Button size="sm" onClick={() => onChoose(choice, remember)}>
             {t("insert")}
           </Button>
-        </div>
+        </>
+      }
+    >
+      <div className="space-y-1" role="radiogroup" aria-label={t("title")}>
+        {options.map((o) => (
+          <button
+            key={o.id}
+            type="button"
+            role="radio"
+            aria-checked={choice === o.id}
+            onClick={() => setChoice(o.id)}
+            onDoubleClick={() => onChoose(o.id, remember)}
+            className={cn(
+              "flex w-full items-center gap-3 rounded-md border px-3 py-2 text-left text-sm transition-colors",
+              choice === o.id ? "border-primary bg-primary/10" : "border-border hover:bg-accent",
+            )}
+          >
+            <span className="flex-1 font-medium">{o.label}</span>
+            <span className="text-xs text-muted-foreground">
+              {o.dims.width}×{o.dims.height}
+            </span>
+            <span className="w-16 text-right text-xs text-muted-foreground">
+              {bytes[o.id] !== undefined ? formatBytes(bytes[o.id]!) : "…"}
+            </span>
+          </button>
+        ))}
       </div>
-    </div>
+
+      <p className="mt-2 text-[11px] text-muted-foreground">{t("metadataHint")}</p>
+
+      <label className="mt-3 flex items-center gap-2 text-xs">
+        <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+        {t("remember")}
+      </label>
+    </Dialog>
   );
 }
