@@ -1379,6 +1379,11 @@
         "description": "A caixa de e-mail com que você faz login",
         "keywords": "conta, caixa de e-mail, login, endereço próprio"
       },
+      "autoEmpty": {
+        "label": "Esvaziar a lixeira e o spam automaticamente",
+        "description": "Excluir definitivamente mensagens antigas da lixeira e do spam após alguns dias",
+        "keywords": "lixeira, lixo, spam, esvaziar, excluir, automático, retenção, limpeza, dias"
+      },
       "replyTo": {
         "label": "Responder para",
         "description": "Para onde vão as respostas a um endereço",
@@ -1547,6 +1552,28 @@
       "noAddresses": "Nenhum endereço ainda.",
       "exportNotice": "Sua caixa de e-mail foi exportada por um administrador em {date}.",
       "exportNoticeDismiss": "Dispensar"
+    },
+    "autoEmpty": {
+      "title": "Esvaziar a lixeira e o spam automaticamente",
+      "description": "As mensagens que estão na pasta há mais tempo do que o escolhido são excluídas definitivamente uma vez por dia. A idade conta a partir de quando foram colocadas lá, se o servidor de e-mail registra isso; caso contrário, a partir da data de recebimento.",
+      "trash": "Lixeira",
+      "junk": "Spam",
+      "counting": "Contando as mensagens que seriam excluídas agora…",
+      "previewCount": "{folder}: {count, plural, =0 {nenhuma mensagem é antiga o bastante para ser excluída agora} one {# mensagem seria excluída definitivamente agora} other {# mensagens seriam excluídas definitivamente agora}}",
+      "previewMissing": "{kind}: nenhuma pasta assim foi encontrada, então ela é ignorada (nunca outra pasta)",
+      "previewAmbiguous": "{kind}: mais de uma pasta pode ser ela, então ela é ignorada",
+      "previewFailed": "{kind}: não foi possível contar as mensagens ({error})",
+      "previewError": "Não foi possível contar as mensagens: {error}",
+      "byDate": "{folder}: este servidor de e-mail não registra quando uma mensagem foi colocada lá, então vale a data de recebimento: uma mensagem antiga movida para lá hoje pode ser excluída na próxima execução.",
+      "confirmTitle": "Excluir mensagens antigas definitivamente?",
+      "confirmMessage": "Ao salvar, estas mensagens são excluídas definitivamente na hora. Não podem ser restauradas.",
+      "confirmButton": "Salvar e excluir",
+      "lastRun": "Última execução {ago}: {summary}",
+      "runRemoved": "{folder}: {count, plural, =0 {nada a excluir} one {# excluída} other {# excluídas}}",
+      "runMissing": "{kind}: nenhuma pasta encontrada",
+      "runAmbiguous": "{kind}: mais de uma pasta pode ser ela",
+      "runUnsafe": "{kind}: ignorada, o servidor não conseguia excluir só estas mensagens enquanto outras estão marcadas como excluídas",
+      "runFailed": "{kind}: falhou, nova tentativa em até uma hora"
     },
     "accounts": {
       "title": "Contas",
