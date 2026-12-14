@@ -390,7 +390,7 @@ at the bottom on phones (Settings → Mobile). Its sidebar has *My files* (a tre
   that is there, or skip them.
 - **The list**: folders first, sorted by name, change date, size or type; a click on a name
   opens a folder or previews a file (images, PDFs, text; office files when the server converts
-  them, `OFFICE_PREVIEW_URL`); other files download. Select rows with their box, Ctrl/⌘ or
+  them, `OFFICE_CONVERTER_URL` or `OFFICE_CLI_URL`); other files download. Select rows with their box, Ctrl/⌘ or
   Shift to download, move (a folder picker), tag or delete several at once; the ⋯ of a row has
   rename and move too. Delete puts things in the trash (Undo in the toast); the trash restores
   them, or deletes some or all forever after asking. *Details* (the ⓘ) shows a file's dates,
@@ -427,6 +427,44 @@ at the bottom on phones (Settings → Mobile). Its sidebar has *My files* (a tre
   always served as files to save, never shown as a page from Rave's address.
 - Files are part of a user's export (with a manifest of paths, tags and versions) and are
   removed when the user is deleted.
+
+#### Editing (beta)
+
+When the administrator has set up the editors (`OFFICE_EDITOR_URL`, the
+[rave-office](../deploy/office/README.md) image), *Edit* is in the ⋯ of a file and in its preview:
+Word (`.docx`, `.doc`) in WordCraft, Excel (`.xlsx`, `.xls`) in GridCraft, PowerPoint (`.pptx`,
+`.ppt`) in DeckCraft, PDF in PdfCraft, all from [ArtCraft](https://github.com/storytold), and
+pictures (PNG, JPEG, WebP, GIF, HEIC) in PhotoCraft. The editors are labelled **beta**, picture
+editing **experimental**; *Download* is always there, in the editor too, and the preview works
+without them.
+
+- **Where**: on a desktop the editor takes the content area beside the side rail (switching to
+  another view keeps it open in the background); on a phone it is full screen, and the first
+  time each editor is opened Rave asks first, as the browser downloads it once (WordCraft about
+  44 MB, GridCraft and DeckCraft 14 MB, PhotoCraft 35 MB). PDFs open in the preview on phones,
+  where PdfCraft's layout does not work yet.
+- **Saving**: Save (or Cmd/Ctrl+S, also the editor's own Save) stores a new version of the file.
+  Unsaved changes are saved every 30 seconds and when you close the editor. The editor itself
+  never sees your session: it runs from its own address and gets only the bytes of the one file.
+- **Conflicts**: each save says which version it was made from. When the file was saved
+  elsewhere in between (another device, another tab), your save is kept as a *conflict* version
+  in its history, nothing is overwritten, and the editor asks: *Open the current version*, or
+  *Make mine current* (the other one stays in the history).
+- **Old formats**: a `.doc`, `.xls` or `.ppt` is saved as `.docx`, `.xlsx` or `.pptx`, and a GIF
+  or HEIC picture as PNG, as a new file next to the original (a number is added when the name is
+  taken), which then takes the later saves. The original is never overwritten with another
+  format.
+- **Mail attachments** (from *Mail attachments* and a message's attachment preview) open as a
+  copy: Save asks where it goes, *Save to Files* (the folder picker, *Saved from mail* first;
+  later saves are versions of that file) or *Attach to new draft*. Closing a copy with changes
+  asks first.
+- **Picture editing** has no proper link to PhotoCraft yet (it is driven like a user would), so
+  it cannot tell Rave about unsaved changes: save before you close (closing asks). PNG, JPEG and
+  WebP come back in their own format.
+- **Previews from the same image**: with `OFFICE_CLI_URL` (rave-office's converter) Word and
+  PowerPoint previews come from ArtCraft's command-line tools, many times faster than
+  LibreOffice; spreadsheets and the rest stay on Gotenberg (`OFFICE_CONVERTER_URL`), which also
+  takes over when the tools cannot read a file.
 
 ### Phone and desktop
 

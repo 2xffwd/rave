@@ -830,7 +830,7 @@ pub async fn content(
 
 /// `GET /api/files/{id}/preview.pdf[?version=]`: an office file as PDF for
 /// the preview, through the same converter (and cache) as mail
-/// attachments (`OFFICE_PREVIEW_URL`, capability `office_preview`).
+/// attachments (`OFFICE_CONVERTER_URL`, `OFFICE_CLI_URL`, capability `office_preview`).
 pub async fn preview_pdf(
     Extension(session): Extension<SessionState>,
     services: AppServices,
