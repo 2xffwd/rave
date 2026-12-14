@@ -299,6 +299,54 @@ async fn saves_need_if_match_and_a_stale_one_becomes_a_conflict_version() {
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
+/// The editors (OFFICE_EDITOR_URL) save like any client, as `editor`:
+/// a new version with If-Match, a stale one kept as a conflict version, and
+/// a file the editor saved in another format (a .doc as .docx) uploaded
+/// next to the original.
+#[tokio::test]
+async fn editor_saves_are_versions_with_if_match_and_conflicts() {
+    let e = env(|_| {});
+    let docx: &[u8] = b"PK\x03\x04 one";
+    let (_, body) = e.upload("", &[("file", Some("Report.docx"), docx), ("file", Some("Old.doc"), b"\xD0\xCF\x11\xE0 ole")]).await;
+    let file = body["files"][0].clone();
+    let id = file["id"].as_i64().unwrap();
+    let etag1 = format!("\"{}\"", file["etag"].as_str().unwrap());
+    let uri = format!("/api/files/{id}/content?client=editor");
+
+    let (status, _, bytes) = e.raw("PUT", &uri, &[("if-match", &etag1)], Body::from("PK\x03\x04 two")).await;
+    assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&bytes));
+    let saved: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(saved["mime"], file["mime"], "the type stays the file's");
+    // Autosave from a second tab that opened version 1.
+    let (status, _, bytes) = e.raw("PUT", &uri, &[("if-match", &etag1)], Body::from("PK\x03\x04 three")).await;
+    assert_eq!(status, StatusCode::PRECONDITION_FAILED);
+    let conflict: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(conflict["etag"], saved["etag"]);
+    let conflict_id = conflict["conflict_version_id"].as_i64().unwrap();
+    let created_by: Vec<(i64, String, bool)> = {
+        let db = e.db();
+        let mut st = db.prepare("SELECT id, created_by, conflict FROM file_versions WHERE file_id = ?1 ORDER BY id").unwrap();
+        st.query_map([id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).unwrap().map(Result::unwrap).collect()
+    };
+    assert_eq!(created_by.iter().map(|(_, by, c)| (by.as_str(), *c)).collect::<Vec<_>>(), [("web", false), ("editor", false), ("editor", true)]);
+    assert_eq!(created_by[2].0, conflict_id);
+    // "Save mine as current": over the version now current.
+    let current = format!("\"{}\"", conflict["etag"].as_str().unwrap());
+    let (status, _, _) = e.raw("PUT", &uri, &[("if-match", &current)], Body::from("PK\x03\x04 mine")).await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, _, now) = e.raw("GET", &format!("/api/files/{id}/content"), &[], Body::empty()).await;
+    assert_eq!(now, b"PK\x03\x04 mine");
+
+    // Old.doc saved as Old.docx: a new file of the editor's beside it; the .doc stays.
+    let (status, up) = e.upload("?conflict=rename&client=editor", &[("file", Some("Old.docx"), b"PK\x03\x04 new")]).await;
+    assert_eq!(status, StatusCode::CREATED, "{up}");
+    assert_eq!((up["files"][0]["name"].as_str(), up["files"][0]["source"].as_str()), (Some("Old.docx"), Some("editor")));
+    let (_, list) = e.json("GET", "/api/files", None).await;
+    assert_eq!(names(&list), ["Old.doc", "Old.docx", "Report.docx"]);
+    let (status, _) = e.upload("?client=word", &[("file", Some("x.docx"), b"x")]).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
 #[tokio::test]
 async fn downloads_are_attachments_sandboxed_with_ranges() {
     let e = env(|_| {});
@@ -376,6 +424,18 @@ async fn office_files_preview_as_pdf_through_the_mail_converter() {
     let (status, _, bytes) = e.raw("GET", &format!("/api/files/{txt}/preview.pdf"), &[], Body::empty()).await;
     assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
     assert!(String::from_utf8_lossy(&bytes).contains("PREVIEW_UNSUPPORTED_TYPE"));
+
+    // OFFICE_CLI_URL alone: a spreadsheet has no converter and is refused
+    // before anything is sent (an attempt at this address would be a 503).
+    let (_, body) = e.upload("", &[("file", Some("Budget.xlsx"), b"PK\x03\x04 fake xlsx")]).await;
+    let xlsx = body["files"][0]["id"].as_i64().unwrap();
+    let mut config = (*e.services.config).clone();
+    config.office_cli_url = Some("http://127.0.0.1:9".into());
+    let cli = crate::office_preview::OfficePreview::from_config(&config).unwrap();
+    assert!(!cli.handles("xlsx") && cli.handles("docx"));
+    e.app = create_router(AppServices { office_preview: Some(cli), ..e.services.clone() });
+    let (status, _, _) = e.raw("GET", &format!("/api/files/{xlsx}/preview.pdf"), &[], Body::empty()).await;
+    assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
 }
 
 #[tokio::test]

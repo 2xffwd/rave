@@ -16,7 +16,8 @@ export type ServerCapability =
   | 'webhooks'
   | 'avatars'
   | 'demo'
-  | 'files';
+  | 'files'
+  | 'office_editor';
 
 /** Response shape of `GET /api/health`. */
 export type HealthResponse = {
@@ -24,6 +25,8 @@ export type HealthResponse = {
   capabilities: ServerCapability[];
   /** The demo banner's "About Rave" link (DEMO_HOME_URL), in demo mode only. */
   demo_home_url?: string;
+  /** Where the editors' bridge page is served (OFFICE_EDITOR_URL), when the editors are on. */
+  office_editor_url?: string;
 };
 
 /** A stored PGP key summary returned by the list endpoint (no private key material). */

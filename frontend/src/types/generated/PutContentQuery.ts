@@ -6,6 +6,6 @@ export type PutContentQuery = {
  */
 note?: string, 
 /**
- * `web` (default) or `android`.
+ * `web` (default), `android` or `editor`.
  */
 client?: string, };

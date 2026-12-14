@@ -849,7 +849,7 @@ pub async fn preview_pdf(
         Ok((f.clone(), fdb::version(c, id, vid)?))
     })
     .await?;
-    let Some(ext) = office_extension(&f.mime, Some(&f.name)) else {
+    let Some(ext) = office_extension(&f.mime, Some(&f.name)).filter(|e| converter.handles(e)) else {
         return Err(preview_status(StatusCode::UNSUPPORTED_MEDIA_TYPE, "PREVIEW_UNSUPPORTED_TYPE", "Not an office document"));
     };
     if v.size <= 0 {
@@ -889,15 +889,17 @@ pub struct PutContentQuery {
     /// A note for the version ("before the review").
     #[cfg_attr(feature = "ts-export", ts(optional))]
     pub note: Option<String>,
-    /// `web` (default) or `android`.
+    /// `web` (default), `android` or `editor`.
     #[cfg_attr(feature = "ts-export", ts(optional))]
     pub client: Option<String>,
 }
 
+/// Who made a version: `web` (default), `android`, or `editor` (a save
+/// from the document editors in the web app, `OFFICE_EDITOR_URL`).
 fn client_of(raw: Option<&str>) -> Result<String, AppError> {
     match raw.unwrap_or("web") {
-        c @ ("web" | "android") => Ok(c.to_string()),
-        _ => Err(AppError::BadRequest("client is web or android".into())),
+        c @ ("web" | "android" | "editor") => Ok(c.to_string()),
+        _ => Err(AppError::BadRequest("client is web, android or editor".into())),
     }
 }
 
@@ -1032,7 +1034,7 @@ pub struct UploadQuery {
     /// `version` (a new version of it) or `fail` (409).
     #[cfg_attr(feature = "ts-export", ts(optional))]
     pub conflict: Option<String>,
-    /// `web` (default) or `android`.
+    /// `web` (default), `android` or `editor`.
     #[cfg_attr(feature = "ts-export", ts(optional))]
     pub client: Option<String>,
 }
@@ -1140,7 +1142,9 @@ pub async fn upload(Extension(session): Extension<SessionState>, services: AppSe
                 break;
             }
         };
-        let content = NewContent { sha256: staged.sha256.clone(), size: staged.size, mime, created_by: created_by.clone(), note: None, source: "upload".into() };
+        // A file the editor saved in another format (a .doc as .docx) is the editor's.
+        let source = if created_by == "editor" { "editor" } else { "upload" };
+        let content = NewContent { sha256: staged.sha256.clone(), size: staged.size, mime, created_by: created_by.clone(), note: None, source: source.into() };
         let lock = store::lock(&session.user_hash);
         let held = lock.lock().await;
         if let Err(e) = place(&store, staged).await {

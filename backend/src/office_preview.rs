@@ -2,6 +2,16 @@
 //! files are turned into PDF by a Gotenberg server (LibreOffice,
 //! `OFFICE_CONVERTER_URL`) and shown with the same pdf.js preview as PDFs.
 //!
+//! With `OFFICE_CLI_URL` (the converter of the `rave-office` image, see
+//! deploy/office/) Word and PowerPoint files (`doc`, `docx`, `ppt`, `pptx`)
+//! go to ArtCraft's `wordcraft-cli` / `deckcraft-cli` instead, which answer
+//! the same `POST /forms/libreoffice/convert` as Gotenberg and are many
+//! times faster. Everything else (spreadsheets, OpenDocument, RTF) stays on
+//! Gotenberg. When the CLI fails and Gotenberg is configured, the file goes
+//! to Gotenberg; the CLI then gets at most half the time, so both fit in
+//! `OFFICE_PREVIEW_TIMEOUT_SECS`. Either one alone works: without Gotenberg
+//! the other formats are not previewed ([`ConvertError::Unsupported`]).
+//!
 //! Attachments are untrusted: only types on the allow-list (content type and
 //! file name extension must agree) and up to `OFFICE_PREVIEW_MAX_MB` are sent,
 //! only to the configured URL (redirects are refused), under a fixed file name
@@ -148,6 +158,9 @@ pub enum ConvertError {
     /// Cache-only previews (`OFFICE_PREVIEW_CACHE_ONLY`) and this file is
     /// not in the cache.
     NotCached,
+    /// No configured converter takes this format (only `OFFICE_CLI_URL`
+    /// is set, and the file is a spreadsheet, say).
+    Unsupported,
 }
 
 impl ConvertError {
@@ -166,15 +179,43 @@ impl std::fmt::Display for ConvertError {
             ConvertError::Unreadable(s) => write!(f, "the converter cannot read the file (HTTP {s})"),
             ConvertError::Failed(e) => write!(f, "office conversion failed: {e}"),
             ConvertError::NotCached => write!(f, "no cached preview (cache-only office previews)"),
+            ConvertError::Unsupported => write!(f, "no office converter for this format"),
         }
     }
 }
 
-/// A Gotenberg server and the rules for what is sent to it.
+/// The formats the ArtCraft CLIs convert (`OFFICE_CLI_URL`): Word with
+/// `wordcraft-cli`, PowerPoint with `deckcraft-cli`. Spreadsheets stay on
+/// Gotenberg (GridCraft prints style-only empty cells as pages).
+pub const CLI_FORMATS: &[&str] = &["doc", "docx", "ppt", "pptx"];
+
+/// Which converter made (or was asked for) a PDF; for the log.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Converter {
+    /// ArtCraft's CLIs in rave-office (`OFFICE_CLI_URL`).
+    Cli,
+    /// Gotenberg with LibreOffice (`OFFICE_CONVERTER_URL`).
+    Gotenberg,
+}
+
+impl Converter {
+    pub fn name(self) -> &'static str {
+        match self {
+            Converter::Cli => "cli",
+            Converter::Gotenberg => "gotenberg",
+        }
+    }
+}
+
+/// The office converters and the rules for what is sent to them.
 pub struct OfficePreview {
-    /// `<OFFICE_CONVERTER_URL>/forms/libreoffice/convert`; `None`: cache-only
-    /// (`OFFICE_PREVIEW_CACHE_ONLY`), nothing is ever converted.
+    /// `<OFFICE_CONVERTER_URL>/forms/libreoffice/convert` (Gotenberg).
     endpoint: Option<url::Url>,
+    /// `<OFFICE_CLI_URL>/forms/libreoffice/convert` (rave-office), for
+    /// [`CLI_FORMATS`].
+    cli: Option<url::Url>,
+    /// `OFFICE_PREVIEW_CACHE_ONLY`: nothing is ever converted.
+    cache_only: bool,
     http: reqwest::Client,
     pub max_bytes: u64,
     pub timeout: Duration,
@@ -219,17 +260,45 @@ impl Drop for Waiting<'_> {
     }
 }
 
+/// `<base>/forms/libreoffice/convert`: Gotenberg's route, which rave-office's
+/// converter answers too.
+fn convert_endpoint(base: &str) -> Result<url::Url, String> {
+    let mut base = url::Url::parse(base).map_err(|e| format!("{base}: {e}"))?;
+    if !matches!(base.scheme(), "http" | "https") || base.host_str().is_none() {
+        return Err(format!("{base}: not an http(s) URL"));
+    }
+    if !base.path().ends_with('/') {
+        let path = format!("{}/", base.path());
+        base.set_path(&path);
+    }
+    base.join("forms/libreoffice/convert").map_err(|e| e.to_string())
+}
+
 impl OfficePreview {
+    /// Gotenberg at `base` (`OFFICE_CONVERTER_URL`).
+    #[cfg(test)]
     pub fn new(base: &str, data_dir: &str, max_bytes: u64, timeout: Duration, cache_bytes: u64, concurrency: usize) -> Result<Self, String> {
-        let mut base = url::Url::parse(base).map_err(|e| format!("{base}: {e}"))?;
-        if !matches!(base.scheme(), "http" | "https") || base.host_str().is_none() {
-            return Err(format!("{base}: not an http(s) URL"));
-        }
-        if !base.path().ends_with('/') {
-            let path = format!("{}/", base.path());
-            base.set_path(&path);
-        }
-        let endpoint = base.join("forms/libreoffice/convert").map_err(|e| e.to_string())?;
+        let endpoint = convert_endpoint(base)?;
+        Self::with_converters(Some(endpoint), None, data_dir, max_bytes, timeout, cache_bytes, concurrency)
+    }
+
+    /// The ArtCraft CLIs at `base` (`OFFICE_CLI_URL`) take [`CLI_FORMATS`];
+    /// Gotenberg (if any) the rest, and what the CLIs fail on.
+    #[cfg(test)]
+    pub fn with_cli(mut self, base: &str) -> Result<Self, String> {
+        self.cli = Some(convert_endpoint(base)?);
+        Ok(self)
+    }
+
+    fn with_converters(
+        endpoint: Option<url::Url>,
+        cli: Option<url::Url>,
+        data_dir: &str,
+        max_bytes: u64,
+        timeout: Duration,
+        cache_bytes: u64,
+        concurrency: usize,
+    ) -> Result<Self, String> {
         let http = reqwest::Client::builder()
             // Only the configured server ever gets an attachment.
             .redirect(reqwest::redirect::Policy::none())
@@ -237,14 +306,18 @@ impl OfficePreview {
             .connect_timeout(Duration::from_secs(5))
             .build()
             .map_err(|e| e.to_string())?;
-        Ok(Self::with_endpoint(Some(endpoint), http, data_dir, max_bytes, timeout, cache_bytes, concurrency))
+        let mut p = Self::with_endpoint(endpoint, http, data_dir, max_bytes, timeout, cache_bytes, concurrency);
+        p.cli = cli;
+        Ok(p)
     }
 
     /// Previews only from the PDFs already in the users' caches: a miss is
     /// [`ConvertError::NotCached`], nothing is converted, stored or aged out.
     pub fn cache_only(data_dir: &str, max_bytes: u64) -> Self {
         // A client that is never used (there is no endpoint to send to).
-        Self::with_endpoint(None, reqwest::Client::new(), data_dir, max_bytes, Duration::from_secs(1), 0, 1)
+        let mut p = Self::with_endpoint(None, reqwest::Client::new(), data_dir, max_bytes, Duration::from_secs(1), 0, 1);
+        p.cache_only = true;
+        p
     }
 
     fn with_endpoint(
@@ -258,6 +331,8 @@ impl OfficePreview {
     ) -> Self {
         Self {
             endpoint,
+            cli: None,
+            cache_only: false,
             http,
             max_bytes,
             timeout: timeout.max(Duration::from_secs(1)),
@@ -273,7 +348,28 @@ impl OfficePreview {
 
     /// Whether previews come only from the cache (`OFFICE_PREVIEW_CACHE_ONLY`).
     pub fn is_cache_only(&self) -> bool {
-        self.endpoint.is_none()
+        self.cache_only
+    }
+
+    /// The converters that take `ext`, in the order they are tried: the CLI
+    /// first for [`CLI_FORMATS`], then Gotenberg.
+    fn converters_for(&self, ext: &str) -> Vec<(Converter, &url::Url)> {
+        let mut out = Vec::with_capacity(2);
+        if let Some(cli) = &self.cli
+            && CLI_FORMATS.contains(&ext)
+        {
+            out.push((Converter::Cli, cli));
+        }
+        if let Some(g) = &self.endpoint {
+            out.push((Converter::Gotenberg, g));
+        }
+        out
+    }
+
+    /// Whether a configured converter (or the cache, in cache-only mode)
+    /// can give a preview of `ext`.
+    pub fn handles(&self, ext: &str) -> bool {
+        self.cache_only || !self.converters_for(ext).is_empty()
     }
 
     /// A preview slot of the user's, taken before the attachment is fetched;
@@ -325,35 +421,56 @@ impl OfficePreview {
         });
     }
 
-    /// From the config (`OFFICE_CONVERTER_URL`); unset or empty is off, a bad
-    /// URL is logged and leaves it off. `OFFICE_PREVIEW_CACHE_ONLY` wins over
-    /// the URL: then no converter is used at all.
+    /// From the config (`OFFICE_CONVERTER_URL`, `OFFICE_CLI_URL`); both
+    /// unset or empty is off, a bad URL is logged and left out.
+    /// `OFFICE_PREVIEW_CACHE_ONLY` wins over the URLs: then no converter is
+    /// used at all.
     pub fn from_config(config: &AppConfig) -> Option<Arc<Self>> {
+        let set = |u: &Option<String>| u.as_deref().map(str::trim).filter(|u| !u.is_empty()).map(str::to_string);
+        let (gotenberg, cli) = (set(&config.office_converter_url), set(&config.office_cli_url));
         if config.office_preview_cache_only {
-            if config.office_converter_url.as_deref().is_some_and(|u| !u.trim().is_empty()) {
-                tracing::warn!("OFFICE_PREVIEW_CACHE_ONLY is on: OFFICE_CONVERTER_URL is not used");
+            if gotenberg.is_some() || cli.is_some() {
+                tracing::warn!("OFFICE_PREVIEW_CACHE_ONLY is on: OFFICE_CONVERTER_URL and OFFICE_CLI_URL are not used");
             }
             tracing::info!("Office attachment previews from the cache only (no converter)");
             return Some(Arc::new(Self::cache_only(&config.data_dir, config.office_preview_max_mb.saturating_mul(1024 * 1024))));
         }
-        let url = config.office_converter_url.as_deref().map(str::trim).filter(|u| !u.is_empty())?;
-        match Self::new(
-            url,
+        let endpoint = |name: &str, u: Option<String>| match u.as_deref().map(convert_endpoint) {
+            Some(Ok(e)) => Some(e),
+            Some(Err(e)) => {
+                tracing::warn!(error = %e, "{name} is not usable; left out");
+                None
+            }
+            None => None,
+        };
+        let (gotenberg, cli) = (endpoint("OFFICE_CONVERTER_URL", gotenberg), endpoint("OFFICE_CLI_URL", cli));
+        if gotenberg.is_none() && cli.is_none() {
+            return None;
+        }
+        let p = match Self::with_converters(
+            gotenberg,
+            cli,
             &config.data_dir,
             config.office_preview_max_mb.saturating_mul(1024 * 1024),
             Duration::from_secs(config.office_preview_timeout_secs),
             config.office_preview_cache_mb.saturating_mul(1024 * 1024),
             config.office_preview_concurrency,
         ) {
-            Ok(p) => {
-                tracing::info!(url = %p.endpoint.as_ref().map(|u| u.as_str()).unwrap_or_default(), max_bytes = p.max_bytes, timeout_secs = p.timeout.as_secs(), cache_bytes = p.cache_bytes, "Office attachment previews through Gotenberg");
-                Some(Arc::new(p))
-            }
+            Ok(p) => p,
             Err(e) => {
-                tracing::warn!(error = %e, "OFFICE_CONVERTER_URL is not usable; office attachments are not previewed");
-                None
+                tracing::warn!(error = %e, "Office previews are off");
+                return None;
             }
-        }
+        };
+        tracing::info!(
+            gotenberg = %p.endpoint.as_ref().map(|u| u.as_str()).unwrap_or("-"),
+            cli = %p.cli.as_ref().map(|u| u.as_str()).unwrap_or("-"),
+            max_bytes = p.max_bytes,
+            timeout_secs = p.timeout.as_secs(),
+            cache_bytes = p.cache_bytes,
+            "Office attachment previews"
+        );
+        Some(Arc::new(p))
     }
 
     /// The cached PDF's path for these bytes (sent as `ext`); `None` for a
@@ -408,7 +525,7 @@ impl OfficePreview {
             return Err(e);
         }
         let left = self.timeout.saturating_sub(started.elapsed()).max(Duration::from_secs(1));
-        let pdf = match self.convert(ext, data, left).await {
+        let pdf = match self.convert_any(ext, data, left).await {
             Ok(pdf) => pdf,
             Err(e) => {
                 if e.is_the_files() {
@@ -427,11 +544,41 @@ impl OfficePreview {
         Ok(pdf)
     }
 
-    /// `POST /forms/libreoffice/convert` with the file as `document.<ext>`.
-    async fn convert(&self, ext: &str, data: &[u8], timeout: Duration) -> Result<Vec<u8>, ConvertError> {
-        let Some(endpoint) = &self.endpoint else {
+    /// The PDF from the first converter for `ext` that makes one: the CLI
+    /// (with at most half of `timeout` when Gotenberg is there to fall back
+    /// on), then Gotenberg with the time left. The last error otherwise.
+    async fn convert_any(&self, ext: &str, data: &[u8], timeout: Duration) -> Result<Vec<u8>, ConvertError> {
+        if self.cache_only {
             return Err(ConvertError::NotCached);
-        };
+        }
+        let converters = self.converters_for(ext);
+        let started = tokio::time::Instant::now();
+        let mut last = ConvertError::Unsupported;
+        for (i, (which, endpoint)) in converters.iter().enumerate() {
+            let left = timeout.saturating_sub(started.elapsed());
+            let budget = if i + 1 < converters.len() { left / 2 } else { left };
+            if budget < Duration::from_millis(100) {
+                break;
+            }
+            let t0 = std::time::Instant::now();
+            match self.convert(endpoint, ext, data, budget).await {
+                Ok(pdf) => {
+                    tracing::debug!(converter = which.name(), ext, size = data.len(), ms = t0.elapsed().as_millis() as u64, "Office preview converted");
+                    return Ok(pdf);
+                }
+                Err(e) => {
+                    if i + 1 < converters.len() {
+                        tracing::info!(converter = which.name(), error = %e, ext, "Office preview: the CLI failed, trying Gotenberg");
+                    }
+                    last = e;
+                }
+            }
+        }
+        Err(last)
+    }
+
+    /// `POST <endpoint>` (`/forms/libreoffice/convert`) with the file as `document.<ext>`.
+    async fn convert(&self, endpoint: &url::Url, ext: &str, data: &[u8], timeout: Duration) -> Result<Vec<u8>, ConvertError> {
         let boundary = format!("rave-{:032x}", rand::random::<u128>());
         let mut body = Vec::with_capacity(data.len() + 256);
         body.extend_from_slice(
@@ -904,6 +1051,86 @@ mod tests {
         assert!(!p.is_cache_only());
         assert_eq!(p.pdf(USER, "docx", b"c", || true).await.unwrap(), b"%PDF-1.7 converted");
         assert_eq!(hits.load(Ordering::SeqCst), 1);
+    }
+
+    fn both(gotenberg: &str, cli: &str, dir: &std::path::Path, timeout: Duration) -> OfficePreview {
+        OfficePreview::new(gotenberg, dir.to_str().unwrap(), 1024, timeout, 1 << 20, 2).unwrap().with_cli(cli).unwrap()
+    }
+
+    #[tokio::test]
+    async fn word_and_powerpoint_go_to_the_cli_and_the_rest_to_gotenberg() {
+        let (gotenberg, g_hits) = fake((200, "%PDF-1.7 gotenberg"), Duration::ZERO).await;
+        let (cli, c_hits) = fake((200, "%PDF-1.7 cli"), Duration::ZERO).await;
+        let dir = tempfile::tempdir().unwrap();
+        let p = both(&gotenberg, &cli, dir.path(), Duration::from_secs(5));
+        for ext in ["docx", "doc", "pptx", "ppt"] {
+            assert_eq!(p.pdf(USER, ext, ext.as_bytes(), || true).await.unwrap(), b"%PDF-1.7 cli", "{ext}");
+        }
+        for ext in ["xlsx", "xls", "odt", "ods", "odp", "rtf"] {
+            assert_eq!(p.pdf(USER, ext, ext.as_bytes(), || true).await.unwrap(), b"%PDF-1.7 gotenberg", "{ext}");
+        }
+        assert_eq!((c_hits.load(Ordering::SeqCst), g_hits.load(Ordering::SeqCst)), (4, 6));
+        // The same cache, whichever made it.
+        assert_eq!(p.pdf(USER, "docx", b"docx", || true).await.unwrap(), b"%PDF-1.7 cli");
+        assert_eq!(c_hits.load(Ordering::SeqCst), 4);
+    }
+
+    #[tokio::test]
+    async fn a_cli_failure_falls_back_to_gotenberg() {
+        let dir = tempfile::tempdir().unwrap();
+        let (gotenberg, g_hits) = fake((200, "%PDF-1.7 gotenberg"), Duration::ZERO).await;
+        for reply in [(422, "cannot read"), (503, "busy"), (500, "crashed"), (200, "not a pdf")] {
+            let (cli, c_hits) = fake(reply, Duration::ZERO).await;
+            let p = both(&gotenberg, &cli, dir.path(), Duration::from_secs(5));
+            let data = format!("{reply:?}");
+            assert_eq!(p.pdf(USER, "docx", data.as_bytes(), || true).await.unwrap(), b"%PDF-1.7 gotenberg", "{reply:?}");
+            assert_eq!(c_hits.load(Ordering::SeqCst), 1);
+        }
+        assert_eq!(g_hits.load(Ordering::SeqCst), 4);
+        // An unreachable CLI too.
+        let p = both(&gotenberg, "http://127.0.0.1:9", dir.path(), Duration::from_secs(5));
+        assert_eq!(p.pdf(USER, "pptx", b"unreachable", || true).await.unwrap(), b"%PDF-1.7 gotenberg");
+        // A slow CLI gets half the time, Gotenberg the rest.
+        let (slow, _) = fake((200, "%PDF-1.7 late"), Duration::from_secs(3)).await;
+        let p = both(&gotenberg, &slow, dir.path(), Duration::from_secs(2));
+        let started = Instant::now();
+        assert_eq!(p.pdf(USER, "docx", b"slow", || true).await.unwrap(), b"%PDF-1.7 gotenberg");
+        assert!(started.elapsed() < Duration::from_millis(1900), "{:?}", started.elapsed());
+        // Both fail: Gotenberg's answer, remembered as the file's failure.
+        let (bad_cli, _) = fake((422, "no"), Duration::ZERO).await;
+        let (bad_gotenberg, bg_hits) = fake((422, "no"), Duration::ZERO).await;
+        let p = both(&bad_gotenberg, &bad_cli, dir.path(), Duration::from_secs(5));
+        assert_eq!(p.pdf(USER, "docx", b"broken both", || true).await, Err(ConvertError::Unreadable(422)));
+        assert_eq!(p.pdf(USER, "docx", b"broken both", || true).await, Err(ConvertError::Unreadable(422)));
+        assert_eq!(bg_hits.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn the_cli_alone_converts_word_and_powerpoint_only() {
+        let (cli, hits) = fake((200, "%PDF-1.7 cli"), Duration::ZERO).await;
+        let dir = tempfile::tempdir().unwrap();
+        let mut config = config_with(dir.path().to_str().unwrap(), "", false, false);
+        config.office_converter_url = None;
+        config.office_cli_url = Some(cli);
+        let p = OfficePreview::from_config(&config).expect("previews with the CLI alone");
+        assert!(p.handles("docx") && p.handles("ppt") && !p.handles("xlsx") && !p.handles("odt"));
+        assert_eq!(p.pdf(USER, "docx", b"a", || true).await.unwrap(), b"%PDF-1.7 cli");
+        assert_eq!(p.pdf(USER, "xlsx", b"b", || true).await, Err(ConvertError::Unsupported));
+        assert_eq!(hits.load(Ordering::SeqCst), 1);
+        // A bad CLI URL next to Gotenberg leaves Gotenberg doing everything.
+        config.office_converter_url = Some("http://gotenberg:3000".into());
+        config.office_cli_url = Some("ftp://office".into());
+        let p = OfficePreview::from_config(&config).unwrap();
+        assert!(p.cli.is_none() && p.handles("xlsx") && p.handles("docx"));
+        // Neither: off.
+        config.office_converter_url = None;
+        config.office_cli_url = Some("  ".into());
+        assert!(OfficePreview::from_config(&config).is_none());
+        // DEMO_MODE never converts with the CLI either.
+        let mut demo = config_with(dir.path().to_str().unwrap(), "", true, true);
+        demo.office_cli_url = Some("http://office-convert:3000".into());
+        demo.apply_demo_mode();
+        assert!(demo.office_cli_url.is_none());
     }
 
     /// Against a real Gotenberg: `RAVE_GOTENBERG_URL=http://127.0.0.1:3000

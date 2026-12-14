@@ -1393,7 +1393,13 @@ pub fn create_router(svc: AppServices) -> Router {
         }))
         .layer(middleware::from_fn({
             let csp = crate::csp::AppCsp::load(&config)
-                .map(|c| Arc::new(c.with_frame_ancestors(demo_state.as_ref().and_then(|d| d.frame_ancestors_directive()))));
+                .map(|c| {
+                    let editor = config.office_editor();
+                    Arc::new(
+                        c.with_frame_ancestors(demo_state.as_ref().and_then(|d| d.frame_ancestors_directive()))
+                            .with_frame_src(editor.as_ref().map(|e| e.origin.as_str())),
+                    )
+                });
             move |req, next| crate::csp::apply(csp.clone(), req, next)
         }));
     // DEMO_MODE: /demo opens the app (the start page signs in by itself), and

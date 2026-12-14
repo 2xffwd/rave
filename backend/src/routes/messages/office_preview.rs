@@ -41,7 +41,7 @@ pub async fn preview_pdf(
     };
     let (index, attachment) = super::fetch_attachment(&session, &imap_client, &folder_id, uid, &attachment_id).await?;
 
-    let Some(ext) = office_extension(&attachment.content_type, attachment.filename.as_deref()) else {
+    let Some(ext) = office_extension(&attachment.content_type, attachment.filename.as_deref()).filter(|e| converter.handles(e)) else {
         return Err(status(StatusCode::UNSUPPORTED_MEDIA_TYPE, "PREVIEW_UNSUPPORTED_TYPE", "Not an office document"));
     };
     if attachment.data.is_empty() {
@@ -91,7 +91,7 @@ pub(crate) async fn converted_pdf(
         Ok(pdf) => pdf,
         Err(e) => {
             // The details (converter URLs, its messages) stay in the log.
-            if e != ConvertError::NotCached {
+            if !matches!(e, ConvertError::NotCached | ConvertError::Unsupported) {
                 tracing::warn!(error = %e, ext, size = data.len(), "Office preview failed");
             }
             return match e {
@@ -103,6 +103,7 @@ pub(crate) async fn converted_pdf(
                 // Cache-only previews (OFFICE_PREVIEW_CACHE_ONLY) and none
                 // cached: the client shows its download fallback.
                 ConvertError::NotCached => Err(status(StatusCode::NOT_FOUND, "PREVIEW_NOT_CACHED", "No preview of this document")),
+                ConvertError::Unsupported => Err(status(StatusCode::UNSUPPORTED_MEDIA_TYPE, "PREVIEW_UNSUPPORTED_TYPE", "Not an office document")),
             };
         }
     };

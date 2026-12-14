@@ -262,6 +262,8 @@ mod tests {
             office_preview_cache_mb: 500,
             office_preview_concurrency: 2,
             office_preview_cache_only: false,
+            office_cli_url: None,
+            office_editor_url: None,
             files_enabled: false,
             files_quota_mb: 5120,
             files_max_upload_mb: 2048,
