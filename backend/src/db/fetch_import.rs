@@ -122,6 +122,7 @@ fn start_in(conn: &Connection, account_id: i64, now: i64) -> Result<(), String> 
     let was_done = get_job(conn, account_id)?.is_some_and(|j| j.state == state::DONE);
     if was_done {
         conn.execute("DELETE FROM import_folders WHERE account_id = ?1", [account_id]).map_err(err("restart import"))?;
+        conn.execute("DELETE FROM import_left_out WHERE account_id = ?1", [account_id]).map_err(err("restart import"))?;
     }
     conn.execute(
         "UPDATE import_jobs SET state = 'running', started_at = CASE WHEN ?3 OR started_at IS NULL THEN ?2 ELSE started_at END,
@@ -188,6 +189,7 @@ pub fn set_kind(conn: &Connection, account_id: i64, choices: Option<&FolderChoic
     crate::db::write_atomic(conn, |conn| {
         offer(conn, account_id, now)?;
         conn.execute("DELETE FROM import_sources WHERE account_id = ?1", [account_id]).map_err(err("import folders"))?;
+        conn.execute("DELETE FROM import_left_out WHERE account_id = ?1", [account_id]).map_err(err("import folders"))?;
         let (kind, prefix) = match choices {
             Some(FolderChoices { folders: list, prefix }) => {
                 let mut stmt = conn
@@ -228,6 +230,70 @@ pub fn set_found(conn: &Connection, account_id: i64, total: u32, tags_ok: bool) 
     )
     .map(|_| ())
     .map_err(err("import found"))
+}
+
+// ---------------------------------------------------------------------------
+// Folders left out
+// ---------------------------------------------------------------------------
+
+/// Why a source folder was left out.
+pub mod left_out {
+    /// The folder here could not be made or opened.
+    pub const HERE: &str = "here";
+    /// The other server refused to open it (its answer in `detail`).
+    pub const SOURCE: &str = "source";
+}
+
+/// A source folder a folders import left out, so far.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct LeftOut {
+    /// As the server lists it.
+    #[serde(skip)]
+    pub folder: String,
+    /// Decoded, its levels joined by "/".
+    pub display: String,
+    /// [`left_out::HERE`] or [`left_out::SOURCE`].
+    pub reason: String,
+    pub detail: Option<String>,
+}
+
+pub fn set_left_out(conn: &Connection, account_id: i64, f: &LeftOut, now: i64) -> Result<(), String> {
+    conn.execute(
+        "INSERT INTO import_left_out (account_id, folder, display, reason, detail, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+         ON CONFLICT (account_id, folder) DO UPDATE SET display = ?3, reason = ?4, detail = ?5, at = ?6",
+        params![account_id, f.folder, f.display, f.reason, f.detail, now],
+    )
+    .map(|_| ())
+    .map_err(err("import left out"))
+}
+
+/// A folder imported after all (or opened now).
+pub fn clear_left_out(conn: &Connection, account_id: i64, folder: &str) -> Result<(), String> {
+    conn.execute("DELETE FROM import_left_out WHERE account_id = ?1 AND folder = ?2", params![account_id, folder])
+        .map(|_| ())
+        .map_err(err("import left out"))
+}
+
+/// Keep only the rows of these folders (the ones still planned).
+pub fn keep_left_out(conn: &Connection, account_id: i64, folders: &[String]) -> Result<(), String> {
+    let keep: HashSet<&str> = folders.iter().map(String::as_str).collect();
+    for f in left_out_list(conn, account_id)? {
+        if !keep.contains(f.folder.as_str()) {
+            clear_left_out(conn, account_id, &f.folder)?;
+        }
+    }
+    Ok(())
+}
+
+/// The folders left out, by name.
+pub fn left_out_list(conn: &Connection, account_id: i64) -> Result<Vec<LeftOut>, String> {
+    let mut stmt = conn
+        .prepare_cached("SELECT folder, display, reason, detail FROM import_left_out WHERE account_id = ?1 ORDER BY display")
+        .map_err(err("import left out"))?;
+    let rows = stmt
+        .query_map([account_id], |r| Ok(LeftOut { folder: r.get(0)?, display: r.get(1)?, reason: r.get(2)?, detail: r.get(3)? }))
+        .map_err(err("import left out"))?;
+    rows.collect::<Result<_, _>>().map_err(err("import left out"))
 }
 
 // ---------------------------------------------------------------------------

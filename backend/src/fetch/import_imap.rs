@@ -41,6 +41,11 @@
 //!   tried a few times and then recorded as failed; quiet marks; the
 //!   indexer's backlog). Throttling answers and connection limits
 //!   (`import::is_throttled`) wait 5 minutes, doubling up to 2 hours.
+//! - A folder the source will not open: a limit or a passing fault waits
+//!   and tries again; one gone since it was listed is passed; one refused
+//!   for good (or without a reason, `MAX_TRIES` runs in a row), like one
+//!   that cannot be made here, is left out and kept on the job
+//!   (`import_left_out`), so a finished import still says it is not complete.
 
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
@@ -380,6 +385,20 @@ impl<'a> Run<'a> {
             .filter(|f| f.chosen || f.role == Role::Drafts)
             .collect();
         let (tags_ok, left_out) = self.prepare_targets(&plan).await?;
+        {
+            let planned: Vec<String> = plan.iter().map(|f| f.name.clone()).collect();
+            let rows: Vec<fi::LeftOut> = plan
+                .iter()
+                .filter(|f| left_out.contains(&f.display))
+                .map(|f| fi::LeftOut { folder: f.name.clone(), display: f.display.clone(), reason: fi::left_out::HERE.into(), detail: None })
+                .collect();
+            let now = self.clock.now();
+            self.db(move |c| {
+                fi::keep_left_out(c, id, &planned)?;
+                rows.iter().try_for_each(|r| fi::set_left_out(c, id, r, now))
+            })
+            .await?;
+        }
         plan.retain(|f| !left_out.contains(&f.display));
         let mut total = 0u32;
         for f in &plan {
@@ -390,15 +409,10 @@ impl<'a> Run<'a> {
             }
         }
         let now = self.clock.now();
-        let note = (!left_out.is_empty()).then(|| {
-            let mut names: Vec<String> = left_out.into_iter().collect();
-            names.sort();
-            format!("These folders could not be made here and were left out: {}", names.join(", "))
-        });
         self.db(move |c| {
             fi::set_total(c, id, total, tags_ok)?;
             fi::set_wait(c, id, None, None, now)?;
-            fi::set_error(c, id, note.as_deref().map(|n| (codes::DELIVERY_FAILED, n)), now)?;
+            fi::set_error(c, id, None, now)?;
             fi::prune_quiet(c, now - QUIET_KEEP)?;
             fi::prune_bytes(c, now - DAY)
         })
@@ -426,8 +440,8 @@ impl<'a> Run<'a> {
 
         let now = self.clock.now();
         self.db(move |c| fi::set_state(c, id, state::DONE, now)).await?;
-        let counts = self.db(move |c| fi::counts(c, id)).await?;
-        tracing::info!(account = id, imported = counts.imported, already_here = counts.already_here, failed = counts.failed, "Import: done");
+        let (counts, left_out) = self.db(move |c| Ok((fi::counts(c, id)?, fi::left_out_list(c, id)?.len()))).await?;
+        tracing::info!(account = id, imported = counts.imported, already_here = counts.already_here, failed = counts.failed, left_out, "Import: done");
         Ok(Outcome::Done)
     }
 
@@ -439,14 +453,15 @@ impl<'a> Run<'a> {
         self.target = f.target.clone().unwrap_or_else(|| "INBOX".into());
         let sel: Selected = match self.s()?.examine(&f.name).await {
             Ok(sel) => sel,
-            // Gone (or unreadable) at the source since it was listed.
-            Err(e) if e.message.contains("NO") => {
-                tracing::warn!(account = self.id, error = %e, "Import: a folder could not be opened; left out");
-                return Ok(None);
-            }
+            Err(e) if e.message.contains("NO") => return self.refused(&f, e, rs).await,
             Err(e) => return Err(e),
         };
+        rs.refusals.remove(&f.name);
         let (id, folder) = (self.id, self.folder.clone());
+        {
+            let folder = folder.clone();
+            self.db(move |c| fi::clear_left_out(c, id, &folder)).await?;
+        }
         self.pos = match self.db(move |c| fi::folder_pos(c, id, &folder)).await? {
             Some(p) if p.uid_validity == sel.uid_validity => p,
             old => {
@@ -517,6 +532,39 @@ impl<'a> Run<'a> {
             self.pos.asc_after = hi;
             self.save_pos().await?;
         }
+        Ok(None)
+    }
+
+    /// The source refused to open a folder (a NO to EXAMINE). A limit or a
+    /// passing fault waits and tries again; a folder gone since it was listed
+    /// is passed; a refusal for good (or one without a reason, a few runs in
+    /// a row) leaves the folder out, kept on the job so a finished import
+    /// still says it is not complete.
+    async fn refused(&mut self, f: &PlanFolder, e: FetchError, rs: &mut RunState) -> Result<Option<Outcome>, FetchError> {
+        let kind = refusal(&e);
+        if kind == Refusal::Later {
+            return Err(e);
+        }
+        // Gone at the source since it was listed: nothing left to import.
+        let listed = self.s()?.list_folders().await?;
+        if !listed.iter().any(|l| l.name == f.name) {
+            tracing::info!(account = self.id, "Import: a folder was removed at the source while it ran; passed");
+            rs.refusals.remove(&f.name);
+            let (id, folder) = (self.id, f.name.clone());
+            return self.db(move |c| fi::clear_left_out(c, id, &folder)).await.map(|()| None);
+        }
+        if kind == Refusal::Unknown {
+            let n = rs.refusals.entry(f.name.clone()).or_default();
+            *n += 1;
+            if *n < MAX_TRIES {
+                return Err(e);
+            }
+        }
+        rs.refusals.remove(&f.name);
+        tracing::warn!(account = self.id, error = %e, "Import: the source refuses to open a folder; left out");
+        let row = fi::LeftOut { folder: f.name.clone(), display: f.display.clone(), reason: fi::left_out::SOURCE.into(), detail: Some(short(&e.to_string())) };
+        let (id, now) = (self.id, self.clock.now());
+        self.db(move |c| fi::set_left_out(c, id, &row, now)).await?;
         Ok(None)
     }
 
@@ -945,6 +993,32 @@ impl<'a> Run<'a> {
     }
 }
 
+/// What a NO to EXAMINE says.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Refusal {
+    /// A limit or a passing fault (RFC 5530 `[UNAVAILABLE]`, `[LIMIT]`,
+    /// `[INUSE]`, `[SERVERBUG]`, connection limits): try again later.
+    Later,
+    /// For good: `[NOPERM]`, `[CANNOT]`, `[NONEXISTENT]`, `[CONTACTADMIN]`, ...
+    Never,
+    /// No reason given: tried again a few times.
+    Unknown,
+}
+
+fn refusal(e: &FetchError) -> Refusal {
+    let text = format!("{} {}", e.message, e.detail.as_deref().unwrap_or("")).to_ascii_uppercase();
+    if is_lockout(e) || is_throttled(e) || ["[SERVERBUG]", "[EXPUNGEISSUED]", "TEMPORAR"].iter().any(|k| text.contains(k)) {
+        Refusal::Later
+    } else if ["[NOPERM]", "[CANNOT]", "[NONEXISTENT]", "[CONTACTADMIN]", "[PRIVACYREQUIRED]", "[AUTHORIZATIONFAILED]", "[CLIENTBUG]"]
+        .iter()
+        .any(|k| text.contains(k))
+    {
+        Refusal::Never
+    } else {
+        Refusal::Unknown
+    }
+}
+
 /// Why a message could not be read, for the ledger.
 fn reason_of(reason: &str) -> String {
     if reason.is_empty() { "unreadable".into() } else { reason.to_string() }
@@ -979,6 +1053,18 @@ mod tests {
         let id = import_id("imp:5:9:Work");
         assert_eq!(id.len(), 24);
         assert!(id.bytes().all(|b| b.is_ascii_hexdigit()));
+    }
+
+    #[test]
+    fn refusals_to_open_a_folder() {
+        let no = |t: &str| FetchError::new(codes::PROTOCOL, &format!("Protocol error: NO: {t}"));
+        for t in ["[UNAVAILABLE] Try later", "[LIMIT] Too many", "[INUSE] Mailbox locked", "[SERVERBUG] Internal error", "Server Unavailable. 15", "Temporary failure"] {
+            assert_eq!(refusal(&no(t)), Refusal::Later, "{t}");
+        }
+        for t in ["[NOPERM] Access denied", "[CANNOT] Not a mailbox", "[NONEXISTENT] No such mailbox"] {
+            assert_eq!(refusal(&no(t)), Refusal::Never, "{t}");
+        }
+        assert_eq!(refusal(&no("Mailbox cannot be opened")), Refusal::Unknown);
     }
 
     #[test]

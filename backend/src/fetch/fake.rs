@@ -80,6 +80,11 @@ pub struct FakeState {
     /// The next this many downloads fail with this (e.g. a connection limit)
     /// and break the session.
     pub fail_downloads: Option<(u32, FetchError)>,
+    /// The next this many SELECT/EXAMINEs of a folder are refused with this
+    /// (a NO: the session stays usable).
+    pub refuse_select: std::collections::HashMap<String, (u32, FetchError)>,
+    /// The folder is removed at the source on its n-th SELECT/EXAMINE.
+    pub remove_on_select: Option<(String, usize)>,
 }
 
 /// A fake server; clones share it.
@@ -298,10 +303,24 @@ impl RemoteSession for FakeSession {
             let n = s.selects.entry(folder.to_string()).or_default();
             *n += 1;
             let n = *n;
+            if s.remove_on_select.as_ref().is_some_and(|(f, at)| f == folder && *at == n) {
+                s.folders.remove(folder);
+            }
             s.renumber_on_select.as_ref().is_some_and(|(f, at)| f == folder && *at == n)
         };
         if renumber {
             self.server.renumber(folder);
+        }
+        {
+            let mut s = self.server.state.lock().unwrap();
+            if let Some((n, e)) = s.refuse_select.get_mut(folder) {
+                let e = e.clone();
+                *n -= 1;
+                if *n == 0 {
+                    s.refuse_select.remove(folder);
+                }
+                return Err(e);
+            }
         }
         let s = self.server.state.lock().unwrap();
         let f = s.folders.get(folder).ok_or_else(|| FetchError::new(codes::PROTOCOL, "NO no such folder"))?;

@@ -137,6 +137,9 @@ pub struct RunState {
     /// The last run was a folders import (not Gmail's): its server's limits
     /// are waited out in minutes, not Gmail's hours.
     pub folders: bool,
+    /// Folders import: source folders the server refused to open with an
+    /// answer that does not say why, and how often in a row.
+    pub refusals: HashMap<String, u32>,
 }
 
 /// Whether an answer of the source means Gmail limits the account for now.
@@ -1090,6 +1093,9 @@ pub struct ImportView {
     pub counts: fi::Counts,
     /// The latest reasons messages failed.
     pub failures: Vec<String>,
+    /// Folders import: source folders left out so far (the import is not
+    /// complete while there are any, also once it is done).
+    pub left_out: Vec<fi::LeftOut>,
     /// Downloaded from the account in the last 24 hours, and the budget.
     pub bytes_today: u64,
     pub daily_bytes: u64,
@@ -1103,6 +1109,7 @@ pub fn view(conn: &rusqlite::Connection, account_id: i64, daily_bytes: u64, now:
     Ok(Some(ImportView {
         counts: fi::counts(conn, account_id)?,
         failures: fi::failures(conn, account_id, FAILURES_LISTED)?,
+        left_out: fi::left_out_list(conn, account_id)?,
         bytes_today: fi::bytes_log(conn, account_id, now - DAY)?.iter().map(|(_, b)| b).sum(),
         daily_bytes,
         state: j.state,

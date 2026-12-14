@@ -567,6 +567,12 @@ progress and summary on the card, nothing twice); what differs:
   Yahoo's limits) or has too many connections open for the account (`[LIMIT]`, `[INUSE]`,
   "Too many connections", Dovecot's `mail_max_userip_connections`), the import waits 5 minutes,
   then 10, up to 2 hours.
+- **Folders left out**: a folder the server will not open for now (`[UNAVAILABLE]`, `[INUSE]`,
+  `[SERVERBUG]`, a connection limit) is waited for and tried again. A folder it refuses for good
+  (`[NOPERM]`, `[CANNOT]`, or the same refusal without a reason on three runs in a row), and a
+  folder that cannot be made here, is left out; the card then says *Not everything was imported*
+  and lists those folders with the reason, also once the import is done. *Import again* tries them
+  again. A folder deleted at the source while the import runs is simply passed.
 
 `imapsync` (see the stack's README) remains an alternative for a one-off copy into Rave's mail
 server, e.g. for servers Rave cannot log in to with IMAP.

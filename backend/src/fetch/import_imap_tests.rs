@@ -501,3 +501,101 @@ async fn folders_without_keywords_get_no_tags() {
     assert_eq!(e.appended_subject("Inbox mail")[0].2, vec!["\\Seen".to_string()]);
     assert_eq!(e.job().await.tags_ok, Some(false));
 }
+
+impl Env {
+    async fn left_out(&self) -> Vec<(String, String)> {
+        let id = self.id;
+        self.q(move |c| fi::left_out_list(c, id)).await.into_iter().map(|l| (l.display, l.reason)).collect()
+    }
+
+    fn refuse(&self, folder: &str, times: u32, answer: &str) {
+        self.remote.state.lock().unwrap().refuse_select.insert(folder.into(), (times, FetchError::new(codes::PROTOCOL, &format!("Protocol error: NO: {answer}"))));
+    }
+}
+
+/// A limit or a passing fault answered to EXAMINE waits and tries the folder
+/// again; it is never left out for that.
+#[tokio::test]
+async fn a_folder_refused_for_now_is_tried_again() {
+    for answer in ["[UNAVAILABLE] Server busy", "[INUSE] Mailbox in use", "[SERVERBUG] Internal error"] {
+        let e = env(mailbox()).await;
+        // The count at the start opens it once, then the folder itself.
+        e.refuse("Work", 2, answer);
+        e.start().await;
+        let mut rs = RunState::default();
+        let Outcome::Wait { reason, .. } = e.run(&mut rs).await else { panic!("{answer}: waits") };
+        assert_eq!(reason, if answer.contains("SERVERBUG") { "backoff" } else { "throttled" }, "{answer}");
+        assert!(e.left_out().await.is_empty());
+        e.clock.advance(3 * 3600);
+        assert_eq!(e.run(&mut rs).await, Outcome::Done, "{answer}");
+        assert_eq!(e.folder_of("Work mail").as_deref(), Some("Work"), "{answer}");
+        assert!(e.left_out().await.is_empty());
+    }
+}
+
+/// A folder the source refuses for good is left out, and the finished
+/// import keeps saying so; once it opens, a new run imports it.
+#[tokio::test]
+async fn a_folder_refused_for_good_is_left_out_visibly() {
+    let e = env(mailbox()).await;
+    e.refuse("Work", 1000, "[NOPERM] Access denied");
+    e.start().await;
+    assert_eq!(e.run(&mut RunState::default()).await, Outcome::Done);
+    assert_eq!(e.folder_of("Work mail"), None);
+    assert_eq!(e.folder_of("Client mail").as_deref(), Some("Work/Clients"), "the others are imported");
+    assert_eq!(e.left_out().await, vec![("Work".to_string(), fi::left_out::SOURCE.to_string())]);
+    let id = e.id;
+    let now = e.clock.now();
+    let view = e.q(move |c| import::view(c, id, 1, now)).await.unwrap();
+    assert_eq!(view.state, state::DONE);
+    assert_eq!(view.left_out.len(), 1);
+    assert!(view.left_out[0].detail.as_deref().is_some_and(|d| d.contains("NOPERM")));
+    let json = serde_json::to_value(&view.left_out[0]).unwrap();
+    assert_eq!(json, serde_json::json!({ "display": "Work", "reason": "source", "detail": view.left_out[0].detail }));
+
+    e.remote.state.lock().unwrap().refuse_select.clear();
+    e.resume().await;
+    assert_eq!(e.run(&mut RunState::default()).await, Outcome::Done);
+    assert_eq!(e.folder_of("Work mail").as_deref(), Some("Work"));
+    assert!(e.left_out().await.is_empty());
+}
+
+/// A NO that does not say why is tried again a few runs before the folder
+/// is left out; a folder removed at the source meanwhile is just passed.
+#[tokio::test]
+async fn a_folder_refused_without_a_reason_and_one_removed() {
+    let e = env(mailbox()).await;
+    e.refuse("Work", 1000, "Mailbox cannot be opened");
+    e.start().await;
+    let mut rs = RunState::default();
+    for _ in 1..import::MAX_TRIES {
+        assert!(matches!(e.run(&mut rs).await, Outcome::Wait { reason: "backoff", .. }));
+        assert!(e.left_out().await.is_empty());
+        e.clock.advance(3600);
+    }
+    assert_eq!(e.run(&mut rs).await, Outcome::Done);
+    assert_eq!(e.left_out().await, vec![("Work".to_string(), "source".to_string())]);
+
+    // Listed at the start, removed at the source when it was opened (the
+    // count at the start opens it first).
+    let r = mailbox();
+    r.state.lock().unwrap().remove_on_select = Some(("Work".into(), 2));
+    let e = env(r).await;
+    e.start().await;
+    assert_eq!(e.run(&mut RunState::default()).await, Outcome::Done);
+    assert!(e.left_out().await.is_empty(), "removed at the source: nothing left to import");
+    assert_eq!(e.folder_of("Client mail").as_deref(), Some("Work/Clients"));
+}
+
+/// A folder that cannot be made here is left out, and that stays on the job
+/// after it is done (it used to be an error the end of the run cleared).
+#[tokio::test]
+async fn a_folder_that_cannot_be_made_here_stays_noted_after_done() {
+    let e = env_with(mailbox(), MockImapClient::new().with_unopenable_folders(&["Work/Clients"])).await;
+    e.start().await;
+    assert_eq!(e.run(&mut RunState::default()).await, Outcome::Done);
+    assert_eq!(e.folder_of("Client mail"), None);
+    assert_eq!(e.folder_of("Work mail").as_deref(), Some("Work"));
+    assert_eq!(e.left_out().await, vec![("Work/Clients".to_string(), fi::left_out::HERE.to_string())]);
+    assert_eq!(e.job().await.state, state::DONE);
+}

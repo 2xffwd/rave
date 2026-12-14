@@ -446,6 +446,7 @@ const MIGRATIONS: &[(u32, &str)] = &[
     (144, include_str!("../../migrations/V144__auto_empty.sql")),
     (145, include_str!("../../migrations/V145__filter_suggestions.sql")),
     (146, include_str!("../../migrations/V146__import_any_imap.sql")),
+    (147, include_str!("../../migrations/V147__import_left_out.sql")),
 ];
 
 #[cfg(test)]
