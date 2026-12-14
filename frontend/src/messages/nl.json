@@ -3322,7 +3322,8 @@
       "filesTooLarge": "Het bestand is groter dan deze server voor één bestand accepteert.",
       "filesIfMatchRequired": "Bij het opslaan is niet aangegeven op welke versie het gebaseerd was.",
       "filesConflict": "Het bestand is intussen ergens anders gewijzigd; jouw opslag is bewaard als conflictversie.",
-      "filesUploadFailed": "Het uploaden is afgebroken. Probeer het opnieuw."
+      "filesUploadFailed": "Het uploaden is afgebroken. Probeer het opnieuw.",
+      "filesTooManyUploads": "Te veel uploads tegelijk. Wacht tot er één klaar is en probeer het opnieuw."
     }
   },
   "compose": {

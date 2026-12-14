@@ -3322,7 +3322,8 @@
       "filesTooLarge": "Filen er større, end denne server modtager for en enkelt fil.",
       "filesIfMatchRequired": "Gemningen angav ikke, hvilken version den byggede på.",
       "filesConflict": "Filen blev ændret et andet sted i mellemtiden; det, du gemte, blev beholdt som en konfliktversion.",
-      "filesUploadFailed": "Uploaden blev afbrudt. Prøv igen."
+      "filesUploadFailed": "Uploaden blev afbrudt. Prøv igen.",
+      "filesTooManyUploads": "For mange uploads på én gang. Vent til en er færdig, og prøv igen."
     }
   },
   "compose": {

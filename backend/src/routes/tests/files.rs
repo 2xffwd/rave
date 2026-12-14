@@ -303,6 +303,55 @@ async fn upload_form_fields_and_headers_are_bounded() {
     assert_eq!(e.tmp_count(), 0);
 }
 
+/// Uploads streaming at the same time share what the quota leaves, so N
+/// of them cannot stage N times the room in `tmp/`; and a user has at most
+/// a few going at once.
+#[tokio::test]
+async fn parallel_uploads_cannot_stage_past_the_quota() {
+    let e = env(|c| c.files_quota_mb = 1);
+    let (tx, rx) = futures::channel::mpsc::unbounded::<Result<axum::body::Bytes, std::io::Error>>();
+    let head = "--XboundaryX\r\nContent-Disposition: form-data; name=\"file\"; filename=\"slow.bin\"\r\n\r\n";
+    tx.unbounded_send(Ok(head.into())).unwrap();
+    tx.unbounded_send(Ok(vec![1u8; 900 * 1024].into())).unwrap();
+    let slow = {
+        let (app, auth) = (e.app.clone(), e.auth.clone());
+        tokio::spawn(async move {
+            let mut req = Request::builder().method("POST").uri("/api/files").header("x-requested-with", "XMLHttpRequest");
+            for (name, value) in auth_headers(&auth.0, &auth.1, &auth.2) {
+                req = req.header(name, value);
+            }
+            let req = req.header("content-type", "multipart/form-data; boundary=XboundaryX").body(Body::from_stream(rx)).unwrap();
+            app.oneshot(req).await.unwrap().status()
+        })
+    };
+    // Wait until the slow one has its 900 KB in tmp/.
+    let tmp = e.files_dir().join("tmp");
+    for _ in 0..500 {
+        let staged: u64 = std::fs::read_dir(&tmp).map(|d| d.flatten().map(|f| f.metadata().unwrap().len()).sum()).unwrap_or(0);
+        if staged >= 900 * 1024 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    let other = vec![2u8; 900 * 1024];
+    let (status, body) = e.upload("", &[("file", Some("fast.bin"), &other)]).await;
+    assert_eq!((status, code(&body)), (StatusCode::INSUFFICIENT_STORAGE, "FILES_QUOTA_EXCEEDED"), "{body}");
+    assert_eq!(e.tmp_count(), 1, "only the slow one is staged");
+
+    tx.unbounded_send(Ok("\r\n--XboundaryX--\r\n".into())).unwrap();
+    drop(tx);
+    assert_eq!(slow.await.unwrap(), StatusCode::CREATED);
+    assert_eq!(e.tmp_count(), 0);
+
+    // At most four at once.
+    let held: Vec<_> = (0..crate::files::store::MAX_UPLOADS).map(|_| crate::files::store::begin_upload(&crate::files::store::Store::for_user(&e.data, &e.hash).unwrap()).unwrap()).collect();
+    let (status, body) = e.upload("", &[("file", Some("a.txt"), b"a")]).await;
+    assert_eq!((status, code(&body)), (StatusCode::TOO_MANY_REQUESTS, "FILES_TOO_MANY_UPLOADS"), "{body}");
+    drop(held);
+    let (status, _) = e.upload("", &[("file", Some("a.txt"), b"a")]).await;
+    assert_eq!(status, StatusCode::CREATED);
+}
+
 #[tokio::test]
 async fn saves_need_if_match_and_a_stale_one_becomes_a_conflict_version() {
     let e = env(|_| {});

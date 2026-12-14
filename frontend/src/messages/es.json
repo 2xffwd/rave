@@ -3322,7 +3322,8 @@
       "filesTooLarge": "El archivo es más grande de lo que este servidor acepta para un solo archivo.",
       "filesIfMatchRequired": "Al guardar no se indicó en qué versión se basaba.",
       "filesConflict": "El archivo cambió en otro lugar mientras tanto; lo que guardaste se conservó como versión en conflicto.",
-      "filesUploadFailed": "La subida se interrumpió. Inténtalo de nuevo."
+      "filesUploadFailed": "La subida se interrumpió. Inténtalo de nuevo.",
+      "filesTooManyUploads": "Demasiadas subidas a la vez. Espera a que termine una e inténtalo de nuevo."
     }
   },
   "compose": {

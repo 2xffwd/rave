@@ -3322,7 +3322,8 @@
       "filesTooLarge": "The file is larger than this server takes for one file.",
       "filesIfMatchRequired": "The save did not say which version it was based on.",
       "filesConflict": "The file changed elsewhere in the meantime; your save was kept as a conflict version.",
-      "filesUploadFailed": "The upload broke off. Try again."
+      "filesUploadFailed": "The upload broke off. Try again.",
+      "filesTooManyUploads": "Too many uploads at once. Wait for one to finish and try again."
     }
   },
   "compose": {

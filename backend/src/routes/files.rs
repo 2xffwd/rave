@@ -51,6 +51,7 @@ pub mod codes {
     pub const IF_MATCH_REQUIRED: &str = "FILES_IF_MATCH_REQUIRED";
     pub const CONFLICT: &str = "FILES_CONFLICT";
     pub const UPLOAD_FAILED: &str = "FILES_UPLOAD_FAILED";
+    pub const TOO_MANY_UPLOADS: &str = "FILES_TOO_MANY_UPLOADS";
 }
 
 /// An error with its code, so a `detail` (a name, a path) can be added.
@@ -79,6 +80,13 @@ fn files_error(e: FilesError) -> AppError {
         FilesError::TooLarge => status(StatusCode::PAYLOAD_TOO_LARGE, codes::TOO_LARGE, "The file is too large"),
         FilesError::Db(e) => AppError::InternalError(format!("Files: {e}")),
     }
+}
+
+/// One of the user's few upload slots (`store::MAX_UPLOADS`), or 429.
+fn upload_slot(store: &Store) -> Result<store::Slot, AppError> {
+    store::begin_upload(store).ok_or_else(|| {
+        status(StatusCode::TOO_MANY_REQUESTS, codes::TOO_MANY_UPLOADS, format!("At most {} uploads at once", store::MAX_UPLOADS))
+    })
 }
 
 fn stage_error(e: StageError) -> AppError {
@@ -961,7 +969,8 @@ pub async fn put_content(
     let used = run(&services, &session, |c| fdb::usage(c).map(|u| u.used)).await?;
     let store = store_for(&services, &session)?;
     let room = quota.map(|q| q.saturating_sub(used)).unwrap_or(u64::MAX);
-    let staged = store::stage(&store, body.into_data_stream(), crate::files::max_upload_bytes(&services.config), room).await.map_err(stage_error)?;
+    let mut slot = upload_slot(&store)?;
+    let staged = store::stage(&store, body.into_data_stream(), crate::files::max_upload_bytes(&services.config), room, &mut slot).await.map_err(stage_error)?;
 
     let lock = store::lock(&session.user_hash);
     let _held = lock.lock().await;
@@ -1239,6 +1248,7 @@ pub async fn upload(
     let on_existing = OnExisting::parse(q.conflict.as_deref()).ok_or_else(|| AppError::BadRequest("conflict is rename, version or fail".into()))?;
     let created_by = client_of(q.client.as_deref())?;
     let store = store_for(&services, &session)?;
+    let mut slot = upload_slot(&store)?;
     let quota = quota(&services, &session).await?;
     let max = crate::files::max_upload_bytes(&services.config);
     let parent = q.parent;
@@ -1340,7 +1350,7 @@ pub async fn upload(
             }
             Err(e) => Err(form::message(&meter, &e)),
         });
-        let staged = match store::stage(&store, counted, max, room).await {
+        let staged = match store::stage(&store, counted, max, room, &mut slot).await {
             Ok(s) => s,
             Err(e) => {
                 outcome = Err(stage_error(e).with_detail(form::short(&rel)));
@@ -1367,6 +1377,7 @@ pub async fn upload(
             }
         })
         .await;
+        slot.settle();
         match written {
             Ok((f, made)) => {
                 touched.push(f.parent_id.unwrap_or(0));
@@ -1440,7 +1451,8 @@ pub async fn save_attachment(
     let quota = quota(&services, &session).await?;
     let used = run(&services, &session, |c| fdb::usage(c).map(|u| u.used)).await?;
     let room = quota.map(|q| q.saturating_sub(used)).unwrap_or(u64::MAX);
-    let staged = store::stage_bytes(&store, attachment.data, crate::files::max_upload_bytes(&services.config), room).await.map_err(stage_error)?;
+    let mut slot = upload_slot(&store)?;
+    let staged = store::stage_bytes(&store, attachment.data, crate::files::max_upload_bytes(&services.config), room, &mut slot).await.map_err(stage_error)?;
     let source = format!("attachment:{folder}/{uid}/{index}");
     let content = NewContent { sha256: staged.sha256.clone(), size: staged.size, mime, created_by: "web".into(), note: None, source };
 

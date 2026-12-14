@@ -3322,7 +3322,8 @@
       "filesTooLarge": "Filen är större än vad den här servern tar emot för en enskild fil.",
       "filesIfMatchRequired": "Sparningen angav inte vilken version den utgick från.",
       "filesConflict": "Filen ändrades någon annanstans under tiden; det du sparade behölls som en konfliktversion.",
-      "filesUploadFailed": "Uppladdningen avbröts. Försök igen."
+      "filesUploadFailed": "Uppladdningen avbröts. Försök igen.",
+      "filesTooManyUploads": "För många uppladdningar på en gång. Vänta tills en är klar och försök igen."
     }
   },
   "compose": {

@@ -3322,7 +3322,8 @@
       "filesTooLarge": "Filen er større enn denne serveren tar imot for én fil.",
       "filesIfMatchRequired": "Lagringen oppga ikke hvilken versjon den bygde på.",
       "filesConflict": "Filen ble endret et annet sted i mellomtiden; det du lagret, ble beholdt som en konfliktversjon.",
-      "filesUploadFailed": "Opplastingen ble avbrutt. Prøv igjen."
+      "filesUploadFailed": "Opplastingen ble avbrutt. Prøv igjen.",
+      "filesTooManyUploads": "For mange opplastinger samtidig. Vent til én er ferdig, og prøv igjen."
     }
   },
   "compose": {

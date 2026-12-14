@@ -3322,7 +3322,8 @@
       "filesTooLarge": "Le fichier dépasse la taille que ce serveur accepte pour un seul fichier.",
       "filesIfMatchRequired": "L’enregistrement n’a pas indiqué sur quelle version il se basait.",
       "filesConflict": "Le fichier a été modifié ailleurs entre-temps ; votre enregistrement a été conservé comme version en conflit.",
-      "filesUploadFailed": "L’importation s’est interrompue. Réessayez."
+      "filesUploadFailed": "L’importation s’est interrompue. Réessayez.",
+      "filesTooManyUploads": "Trop d’importations en même temps. Attendez qu’une se termine et réessayez."
     }
   },
   "compose": {

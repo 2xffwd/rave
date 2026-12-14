@@ -3322,7 +3322,8 @@
       "filesTooLarge": "O arquivo é maior do que este servidor aceita para um único arquivo.",
       "filesIfMatchRequired": "O salvamento não informou em qual versão se baseava.",
       "filesConflict": "O arquivo foi alterado em outro lugar nesse meio-tempo; o que você salvou foi mantido como versão em conflito.",
-      "filesUploadFailed": "O envio foi interrompido. Tente de novo."
+      "filesUploadFailed": "O envio foi interrompido. Tente de novo.",
+      "filesTooManyUploads": "Demasiados envios ao mesmo tempo. Aguarde que um termine e tente de novo."
     }
   },
   "compose": {

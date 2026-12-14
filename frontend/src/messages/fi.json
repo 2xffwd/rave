@@ -3322,7 +3322,8 @@
       "filesTooLarge": "Tiedosto on suurempi kuin tämä palvelin hyväksyy yhdelle tiedostolle.",
       "filesIfMatchRequired": "Tallennuksessa ei kerrottu, mihin versioon se perustui.",
       "filesConflict": "Tiedostoa muutettiin sillä välin muualla; tallennuksesi säilytettiin ristiriitaversiona.",
-      "filesUploadFailed": "Lähetys katkesi. Yritä uudelleen."
+      "filesUploadFailed": "Lähetys katkesi. Yritä uudelleen.",
+      "filesTooManyUploads": "Liian monta lähetystä yhtä aikaa. Odota, että yksi valmistuu, ja yritä uudelleen."
     }
   },
   "compose": {

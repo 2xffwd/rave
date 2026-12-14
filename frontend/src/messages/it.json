@@ -3322,7 +3322,8 @@
       "filesTooLarge": "Il file è più grande di quanto questo server accetti per un singolo file.",
       "filesIfMatchRequired": "Il salvataggio non indicava su quale versione si basava.",
       "filesConflict": "Nel frattempo il file è stato modificato altrove; il tuo salvataggio è stato conservato come versione in conflitto.",
-      "filesUploadFailed": "Il caricamento si è interrotto. Riprova."
+      "filesUploadFailed": "Il caricamento si è interrotto. Riprova.",
+      "filesTooManyUploads": "Troppi caricamenti contemporanei. Attendi che uno finisca e riprova."
     }
   },
   "compose": {
