@@ -6,7 +6,7 @@
 export type FilterCondition = { 
 /**
  * Message field to inspect:
- * "from" | "to" | "cc" | "subject" | "body" |
+ * "from" | "to" | "cc" | "subject" | "body" | "subject_or_body" |
  * "has_attachment" | "is_reply" | "size"
  */
 field: string, 
