@@ -129,16 +129,30 @@ function TaskRow({ task, depth, active, onOpen, list }: { task: Task; depth: 0 |
   );
 }
 
-/** A search field (over all lists, or the open list or board): an × and Escape clear it. */
-function TaskSearch({ value, onChange, label, hint, testId }: { value: string; onChange: (v: string) => void; label?: string; hint?: string; testId?: string }) {
+/** A search field (over all lists, or the open list or board): an × and Escape clear it; `trailing` beside it (a phone's board filters). */
+function TaskSearch({
+  value,
+  onChange,
+  label,
+  hint,
+  testId,
+  trailing,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  label?: string;
+  hint?: string;
+  testId?: string;
+  trailing?: ReactNode;
+}) {
   const t = useTranslations("tasks");
   const ts = useTranslations("search");
   const ref = useRef<HTMLInputElement>(null);
   const name = label ?? t("search");
   return (
-    <div className="border-b border-border p-2" data-testid={testId}>
+    <div className={cn("border-b border-border p-2", trailing && "flex items-center gap-1.5")} data-testid={testId}>
       {/* The icons centre on the field itself (the row around it can be taller on a phone). */}
-      <div className="relative">
+      <div className={cn("relative", trailing && "min-w-0 flex-1")}>
       <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
       <input
         ref={ref}
@@ -174,6 +188,7 @@ function TaskSearch({ value, onChange, label, hint, testId }: { value: string; o
         </button>
       )}
       </div>
+      {trailing}
     </div>
   );
 }
@@ -606,7 +621,7 @@ export function TasksPanel() {
               </Button>
             )}
           </div>
-          {list && (
+          {list && !(isMobile && list.view === "board") && (
             <TaskSearch
               value={listSearch}
               onChange={setListSearch}
@@ -625,6 +640,10 @@ export function TasksPanel() {
               onOpen={(id) => setSelection(list.id, id)}
               query={listSearch}
               onAdd={(column) => openNewTask(column)}
+              // A phone: the board puts its Filters button beside the search.
+              searchBar={(trailing) => (
+                <TaskSearch value={listSearch} onChange={setListSearch} label={t("searchBoard")} hint={t("searchHint")} testId="task-list-search" trailing={trailing} />
+              )}
             />
           ) : (
             <div className="min-h-0 flex-1 overflow-y-auto">

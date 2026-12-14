@@ -155,10 +155,12 @@ remembers per list which one it opens as.
   needs a name.
 - **Moving cards.** Drag a card to another column or to another place in its column. With the
   keyboard: focus a card, then **[** or **]** moves it to the top of the column before or after,
-  **Alt+Up** / **Alt+Down** within its column. On a phone each card has a **Move to…** menu
-  instead (the board shows one column at a time there, picked above it). Read-only lists show a
-  board but its cards cannot be moved.
-- **On a card:** its title with the priority flag beside it, the first two lines of its notes,
+  **Alt+Up** / **Alt+Down** within its column. On a phone each card has a **⋯** menu instead
+  (a long press on the card opens it too) with the other columns and *Archive*; the board shows
+  one column at a time there, picked with the chips above it. Read-only lists show a board but its
+  cards cannot be moved.
+- **On a card:** its title with the priority flag beside it, the first two lines of its notes (one
+  on a phone),
   the due date, a checklist count ("2/5"), a mark for a task made from a mail, and who it is
   assigned to (a circle each with their initial).
 - **Assigned to me.** In any list a task can be assigned to you: *+ Add → Assign to me* in the
@@ -181,9 +183,13 @@ remembers per list which one it opens as.
   are not shown on it.
 - **Order** within a column is kept in Rave only. Cards never moved follow the list's own order
   (by due date) below the ones that were.
-- **Archive** (the button on a card when the pointer is over it; on a phone in its *Move to…* menu) takes a card off the board; it stays in the list, the
+- **Archive** (the button on a card when the pointer is over it; on a phone in its ⋯ menu) takes a card off the board; it stays in the list, the
   calendar and search. *Archived* above the board lists them with *Restore*, grouped by
   [milestone](#labels-milestones-and-numbers); moving a card brings it back too.
+- **On a phone** the buttons above a board (*Edit columns*, *Labels & milestones*, *Assigned to
+  me*, the label and milestone filters, *Changed*, *Archived*) are in the **Filters** sheet,
+  the button beside the board's search; it counts the filters that are on, and *Clear filters*
+  turns them all off.
 
 ## Labels, milestones and numbers
 
@@ -354,7 +360,9 @@ On a shared board, cards someone else changed since you last looked are marked:
 - **Changed (N)** above the board shows only the changed cards (with the other filters, like
   *Assigned to me*); clicking a column's count of changed cards turns it on too. When none are
   left (all opened or seen), it turns itself off.
-- **Opening the card** takes its mark away. **Mark all as seen** above the board takes them all.
+- **Opening the card** takes its mark away. **Mark all as seen** above the board takes them all
+  (on a phone, *N changed · Mark all read* above the cards: the count shows only the changed
+  cards, *Mark all read* takes all the marks).
 - The **Tasks icon** counts the changed cards on all your shared boards, like the unread count on
   Mail. It updates as changes come in; nothing is pushed to your devices for it. From mail or
   another view, clicking it (or tapping the Tasks tab on a phone) shows Tasks as you left it. Once

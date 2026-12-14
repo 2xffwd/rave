@@ -4366,9 +4366,7 @@
       "nameNeeded": "Una colonna senza stato deve avere un nome.",
       "removedCards": "Le schede di una colonna rimossa vanno nella colonna del loro stato. Nessuna attività cambia.",
       "columnLabel": "{name}, {count, plural, one {# scheda} other {# schede}}",
-      "moveTo": "Sposta in…",
       "archiveCard": "Archivia {title}",
-      "moveCard": "Sposta {title}",
       "archive": "Archivia",
       "archived": "Archiviate ({count})",
       "restore": "Ripristina",
@@ -4383,7 +4381,12 @@
       "searchResults": "Risultati della ricerca",
       "searchCount": "{count, plural, one {# scheda corrisponde} other {# schede corrispondono}}",
       "searchNone": "Nessuna scheda corrisponde",
-      "readOnly": "Sola lettura: le schede non si possono spostare."
+      "readOnly": "Sola lettura: le schede non si possono spostare.",
+      "moveToHeading": "Sposta in",
+      "cardActions": "Azioni per {title}",
+      "filters": "Filtri",
+      "filtersCount": "{count, plural, =0 {Filtri} one {Filtri, # attivo} other {Filtri, # attivi}}",
+      "clearFilters": "Cancella filtri"
     },
     "comments": {
       "heading": "{count, plural, =0 {Commenti} other {Commenti (#)}}",
@@ -4462,7 +4465,9 @@
       "count": "{count, plural, one {# scheda modificata} other {# schede modificate}}",
       "markAllSeen": "Segna tutto come visto",
       "filter": "Modificate ({count})",
-      "showChanged": "{count, plural, one {# scheda modificata, mostra solo le schede modificate} other {# schede modificate, mostra solo le schede modificate}}"
+      "showChanged": "{count, plural, one {# scheda modificata, mostra solo le schede modificate} other {# schede modificate, mostra solo le schede modificate}}",
+      "changedCount": "{count, plural, one {# modificata} other {# modificate}}",
+      "markAllRead": "Segna tutto come letto"
     },
     "activity": {
       "button": "Attività",

@@ -4366,9 +4366,7 @@
       "nameNeeded": "En kolonne uten status må ha et navn.",
       "removedCards": "Kortene i en fjernet kolonne havner i kolonnen for statusen sin. Ingen oppgave endres.",
       "columnLabel": "{name}, {count, plural, one {# kort} other {# kort}}",
-      "moveTo": "Flytt til …",
       "archiveCard": "Arkiver {title}",
-      "moveCard": "Flytt {title}",
       "archive": "Arkiver",
       "archived": "Arkiverte ({count})",
       "restore": "Gjenopprett",
@@ -4383,7 +4381,12 @@
       "searchResults": "Søkeresultater",
       "searchCount": "{count, plural, one {# kort samsvarer} other {# kort samsvarer}}",
       "searchNone": "Ingen kort samsvarer",
-      "readOnly": "Skrivebeskyttet: kortene kan ikke flyttes."
+      "readOnly": "Skrivebeskyttet: kortene kan ikke flyttes.",
+      "moveToHeading": "Flytt til",
+      "cardActions": "Handlinger for {title}",
+      "filters": "Filtre",
+      "filtersCount": "{count, plural, =0 {Filtre} one {Filtre, # på} other {Filtre, # på}}",
+      "clearFilters": "Fjern filtre"
     },
     "comments": {
       "heading": "{count, plural, =0 {Kommentarer} other {Kommentarer (#)}}",
@@ -4462,7 +4465,9 @@
       "count": "{count, plural, one {# endret kort} other {# endrede kort}}",
       "markAllSeen": "Merk alle som sett",
       "filter": "Endret ({count})",
-      "showChanged": "{count, plural, one {# endret kort, vis bare endrede kort} other {# endrede kort, vis bare endrede kort}}"
+      "showChanged": "{count, plural, one {# endret kort, vis bare endrede kort} other {# endrede kort, vis bare endrede kort}}",
+      "changedCount": "{count} endret",
+      "markAllRead": "Merk alle som lest"
     },
     "activity": {
       "button": "Aktivitet",

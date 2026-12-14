@@ -4366,9 +4366,7 @@
       "nameNeeded": "Sarake ilman tilaa tarvitsee nimen.",
       "removedCards": "Poistetun sarakkeen kortit siirtyvät tilansa sarakkeeseen. Mikään tehtävä ei muutu.",
       "columnLabel": "{name}, {count, plural, one {# kortti} other {# korttia}}",
-      "moveTo": "Siirrä …",
       "archiveCard": "Arkistoi {title}",
-      "moveCard": "Siirrä {title}",
       "archive": "Arkistoi",
       "archived": "Arkistoidut ({count})",
       "restore": "Palauta",
@@ -4383,7 +4381,12 @@
       "searchResults": "Hakutulokset",
       "searchCount": "{count, plural, one {# kortti vastaa hakua} other {# korttia vastaa hakua}}",
       "searchNone": "Mikään kortti ei vastaa hakua",
-      "readOnly": "Vain luku: kortteja ei voi siirtää."
+      "readOnly": "Vain luku: kortteja ei voi siirtää.",
+      "moveToHeading": "Siirrä",
+      "cardActions": "Toiminnot: {title}",
+      "filters": "Suodattimet",
+      "filtersCount": "{count, plural, =0 {Suodattimet} one {Suodattimet, # päällä} other {Suodattimet, # päällä}}",
+      "clearFilters": "Tyhjennä suodattimet"
     },
     "comments": {
       "heading": "{count, plural, =0 {Kommentit} other {Kommentit (#)}}",
@@ -4462,7 +4465,9 @@
       "count": "{count, plural, one {# muuttunut kortti} other {# muuttunutta korttia}}",
       "markAllSeen": "Merkitse kaikki nähdyiksi",
       "filter": "Muuttuneet ({count})",
-      "showChanged": "{count, plural, one {# muuttunut kortti, näytä vain muuttuneet kortit} other {# muuttunutta korttia, näytä vain muuttuneet kortit}}"
+      "showChanged": "{count, plural, one {# muuttunut kortti, näytä vain muuttuneet kortit} other {# muuttunutta korttia, näytä vain muuttuneet kortit}}",
+      "changedCount": "{count} muuttunutta",
+      "markAllRead": "Merkitse kaikki luetuiksi"
     },
     "activity": {
       "button": "Toiminta",

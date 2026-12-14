@@ -13,7 +13,8 @@ const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), patch
 vi.mock("@/lib/api", () => ({ apiGet: api.get, apiPost: api.post, apiPut: api.put, apiPatch: api.patch, apiDelete: api.del }));
 const toast = vi.hoisted(() => Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
-vi.mock("@/hooks/useIsMobile", () => ({ useIsMobile: () => false }));
+const env = vi.hoisted(() => ({ mobile: false }));
+vi.mock("@/hooks/useIsMobile", () => ({ useIsMobile: () => env.mobile }));
 
 const all = { priority: true, due_time: true, reminders: true };
 const shared = (over: Partial<TaskListShared> = {}): TaskListShared => ({
@@ -170,6 +171,7 @@ function setup(s: TaskListShared, can_write = true, invites: unknown[] = [], cha
 describe("shared boards", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    env.mobile = false;
     cardAssignees = [];
     cardChange = null;
     otherCard = false;
@@ -232,6 +234,39 @@ describe("shared boards", () => {
     fireEvent.click(screen.getByTestId("board-mark-seen"));
     await waitFor(() => expect(screen.getAllByTestId("board-card")).toHaveLength(2));
     expect(screen.queryByTestId("board-filter-changed")).toBeNull();
+  });
+
+  it("on a phone shows the changed cards' count and Mark all read above the cards, only while some are changed", async () => {
+    env.mobile = true;
+    cardChange = { new: true, assigned: false, moved_from: null, comments: 0, edited: false, by: "@bo:chat.example.com", agent: false, at: 1 };
+    otherCard = true;
+    api.post.mockResolvedValue({ seen: true });
+    setup(shared({ changed: 1 }));
+    const pill = await screen.findByTestId("board-changed-pill");
+    // No column heading with its own changed badge, no toolbar button: the pill.
+    expect(screen.queryByTestId("column-changed")).toBeNull();
+    expect(screen.queryByTestId("board-mark-seen")).toBeNull();
+    const only = within(pill).getByRole("button", { name: "1 changed card, show only changed cards" });
+    expect(only.textContent).toBe("1 changed");
+    fireEvent.click(only);
+    expect(only.getAttribute("aria-pressed")).toBe("true");
+    await waitFor(() => expect(screen.getAllByTestId("board-card").map((c) => c.dataset.card)).toEqual(["c1"]));
+    cardChange = null;
+    fireEvent.click(within(pill).getByRole("button", { name: "Mark all read" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/tasks/lists/9/seen", {}));
+    // All seen: the pill goes, the Changed filter with it, every card is back.
+    await waitFor(() => expect(screen.queryByTestId("board-changed-pill")).toBeNull());
+    expect(screen.queryByTestId("card-change")).toBeNull();
+    expect(screen.getAllByTestId("board-card")).toHaveLength(2);
+  });
+
+  it("on a phone shows no Mark all read when nothing changed", async () => {
+    env.mobile = true;
+    otherCard = true;
+    setup(shared());
+    await waitFor(() => expect(screen.getAllByTestId("board-card")).toHaveLength(2));
+    expect(screen.queryByTestId("board-changed-pill")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Mark all read" })).toBeNull();
   });
 
   it("opens with Changed on when the Tasks icon asked for it", async () => {

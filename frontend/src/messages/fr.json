@@ -4366,9 +4366,7 @@
       "nameNeeded": "Une colonne sans statut doit avoir un nom.",
       "removedCards": "Les cartes d’une colonne retirée vont dans la colonne de leur statut. Aucune tâche ne change.",
       "columnLabel": "{name}, {count, plural, one {# carte} other {# cartes}}",
-      "moveTo": "Déplacer vers…",
       "archiveCard": "Archiver {title}",
-      "moveCard": "Déplacer {title}",
       "archive": "Archiver",
       "archived": "Archivées ({count})",
       "restore": "Restaurer",
@@ -4383,7 +4381,12 @@
       "searchResults": "Résultats de la recherche",
       "searchCount": "{count, plural, one {# carte correspond} other {# cartes correspondent}}",
       "searchNone": "Aucune carte ne correspond",
-      "readOnly": "Lecture seule : les cartes ne peuvent pas être déplacées."
+      "readOnly": "Lecture seule : les cartes ne peuvent pas être déplacées.",
+      "moveToHeading": "Déplacer vers",
+      "cardActions": "Actions pour {title}",
+      "filters": "Filtres",
+      "filtersCount": "{count, plural, =0 {Filtres} one {Filtres, # actif} other {Filtres, # actifs}}",
+      "clearFilters": "Effacer les filtres"
     },
     "comments": {
       "heading": "{count, plural, =0 {Commentaires} other {Commentaires (#)}}",
@@ -4462,7 +4465,9 @@
       "count": "{count, plural, one {# carte modifiée} other {# cartes modifiées}}",
       "markAllSeen": "Tout marquer comme vu",
       "filter": "Modifiées ({count})",
-      "showChanged": "{count, plural, one {# carte modifiée, n’afficher que les cartes modifiées} other {# cartes modifiées, n’afficher que les cartes modifiées}}"
+      "showChanged": "{count, plural, one {# carte modifiée, n’afficher que les cartes modifiées} other {# cartes modifiées, n’afficher que les cartes modifiées}}",
+      "changedCount": "{count, plural, one {# modifiée} other {# modifiées}}",
+      "markAllRead": "Tout marquer comme lu"
     },
     "activity": {
       "button": "Activité",
