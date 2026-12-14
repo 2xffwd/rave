@@ -9047,6 +9047,20 @@ exit 0
         }
 
         #[tokio::test]
+        async fn only_the_seed_uploads_files() {
+            let dir = setup_static_dir();
+            let app = demo_app(dir.path().to_str().unwrap(), |_| {});
+            let (status, body, _) = send(&app, "POST", "/api/files", b"x".to_vec()).await;
+            assert_eq!((status, code(&body)), (StatusCode::FORBIDDEN, "DEMO_MODE"));
+            // DEMO_SEEDING (demo.sh seed): through the guard, to the session check.
+            let app = demo_app(dir.path().to_str().unwrap(), |d| d.seeding = true);
+            let (status, _, _) = send(&app, "POST", "/api/files", vec![b'x'; 64 * 1024]).await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED);
+            let (status, body, _) = send(&app, "PUT", "/api/files/1/content", b"x".to_vec()).await;
+            assert_eq!((status, code(&body)), (StatusCode::FORBIDDEN, "DEMO_MODE"), "only uploads");
+        }
+
+        #[tokio::test]
         async fn refuses_uploads_imports_other_servers_and_account_changes() {
             let dir = setup_static_dir();
             let app = demo_app(dir.path().to_str().unwrap(), |_| {});
@@ -9058,6 +9072,10 @@ exit 0
                 ("POST", "/api/pgp/keys"),
                 ("POST", "/share-target"),
                 ("GET", "/share-target"),
+                ("POST", "/api/files"),
+                ("PUT", "/api/files/1/content"),
+                ("POST", "/api/files/trash/empty"),
+                ("POST", "/api/messages/INBOX/1/attachments/0/save-to-files"),
                 // Other accounts, import, sending through other servers, OAuth
                 ("POST", "/api/fetch-accounts"),
                 ("POST", "/api/fetch-accounts/1/import/start"),

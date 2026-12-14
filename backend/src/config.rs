@@ -661,6 +661,11 @@ pub struct DemoConfig {
     /// accounts are off in the demo. See [`crate::demo::DemoAccount`].
     #[serde(default)]
     pub accounts: String,
+    /// `DEMO_SEEDING`: `demo.sh seed` sets it while it fills the demo, so
+    /// the seed can upload the example files (`POST /api/files`); never on
+    /// while visitors are let in.
+    #[serde(default)]
+    pub seeding: bool,
 }
 
 impl Default for DemoConfig {
@@ -683,6 +688,7 @@ impl Default for DemoConfig {
             name: None,
             home_url: String::new(),
             accounts: String::new(),
+            seeding: false,
         }
     }
 }

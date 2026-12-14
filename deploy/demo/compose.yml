@@ -64,6 +64,10 @@ services:
       # The example connected accounts, added at the demo login's first
       # sign-in; `demo.sh seed` sets them from the generator's accounts.json.
       DEMO_ACCOUNTS: ${DEMO_ACCOUNTS:-}
+      # Only while `demo.sh seed` runs: lets the seed upload its example files.
+      DEMO_SEEDING: ${DEMO_SEEDING:-false}
+      # Files (#79), with the seed's example files to browse.
+      FILES_ENABLED: "true"
       IMAP_HOST: dovecot
       IMAP_PORT: "143"
       TLS_ENABLED: "false"

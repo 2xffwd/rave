@@ -20,6 +20,11 @@
 //!   to recipients in the demo login's own domain (on the demo's Dovecot) and
 //!   dropped for everyone else, so no mail ever leaves. What it delivers is
 //!   plain text from the demo identity, marked as a visitor's.
+//! - Files (with `FILES_ENABLED`, as the demo runs): browsing and opening
+//!   the seeded files, folders, rename, move, trash and restore, tags and
+//!   versions; no uploads, new versions, *Save to Files* or emptying the
+//!   trash. `DEMO_SEEDING` (set by `demo.sh seed` only) lets the seed upload
+//!   its example files.
 //! - `/privacy.html` is the demo's own privacy text ([`PRIVACY_PAGE`]).
 //! - Chat (feature `matrix`, against the demo's own internal homeserver):
 //!   reading, and in the joined (seeded) rooms text messages, replies,
@@ -205,7 +210,22 @@ const WRITES: &[(Method, &str, Class)] = &[
     (Method::DELETE, "chat/saved", Class::Write),
     // Naming a chat person after a contact (the contacts are the demo's own).
     (Method::PUT, "chat/links", Class::Write),
+    // Files: folders, rename, move, trash and restore, tags and versions of
+    // the seeded files. Not uploads or saves (new bytes: `files`,
+    // `files/*/content`, `.../save-to-files`) nor emptying the trash.
+    (Method::POST, "files/folders", Class::Write),
+    (Method::PATCH, "files/*", Class::Write),
+    (Method::DELETE, "files/*", Class::Write),
+    (Method::POST, "files/*/restore", Class::Write),
+    (Method::POST, "files/*/versions/*/restore", Class::Write),
+    (Method::PUT, "files/*/versions/*/pin", Class::Write),
+    (Method::PUT, "files/*/tags/*", Class::Write),
+    (Method::DELETE, "files/*/tags/*", Class::Write),
 ];
+
+/// Largest upload `demo.sh seed` sends while `DEMO_SEEDING` lets it fill
+/// Files (one generated example file a request).
+const SEED_UPLOAD_MAX: usize = 16 * 1024 * 1024;
 
 /// Reads the demo refuses (path prefixes below `/api`): the shared account's
 /// sessions and push devices would show other visitors' addresses and
@@ -270,6 +290,8 @@ const ROW_CAPS: &[(Method, &str, &str, i64)] = &[
     (Method::PUT, "calendar/stickers/*", "calendar_stickers", 100),
     (Method::POST, "folders", "folders", 60),
     (Method::PUT, "chat/links", "chat_contact_links", 100),
+    (Method::POST, "files/folders", "files", 300),
+    (Method::POST, "files/*/versions/*/restore", "file_versions", 500),
     (Method::POST, "contacts/chat-suggestions/link", "chat_contact_links", 100),
     (Method::POST, "contacts/chat-suggestions/dismiss", "chat_link_dismissals", 100),
 ];
@@ -529,19 +551,22 @@ pub async fn guard(state: Arc<DemoState>, req: Request, next: Next) -> Response 
                 return refused();
             }
         } else {
-            let Some(class) = write_class(req.method(), path) else {
+            // `demo.sh seed` uploads the example files (DEMO_SEEDING).
+            let seed_upload = state.config.seeding && *req.method() == Method::POST && path == ["files"];
+            let Some(class) = write_class(req.method(), path).or(seed_upload.then_some(Class::Write)) else {
                 return refused();
             };
             let (mut parts, body) = req.into_parts();
             let crate::routes::ClientIp(ip) = crate::routes::ClientIp::from_request_parts(&mut parts, &()).await.unwrap_or_else(|e| match e {});
 
             // The body, read up to the cap (also without a Content-Length).
-            let cap = if matches!(class, Class::Send | Class::Draft) {
-                state.config.max_message_kb.min(state.config.max_body_kb)
+            let cap = if seed_upload {
+                SEED_UPLOAD_MAX
+            } else if matches!(class, Class::Send | Class::Draft) {
+                state.config.max_message_kb.min(state.config.max_body_kb) as usize * 1024
             } else {
-                state.config.max_body_kb
-            } as usize
-                * 1024;
+                state.config.max_body_kb as usize * 1024
+            };
             let bytes = match axum::body::to_bytes(body, cap).await {
                 Ok(b) => b,
                 Err(_) => return refuse(StatusCode::PAYLOAD_TOO_LARGE, DEMO_LIMIT, "Too large for the demo"),
@@ -1065,7 +1090,20 @@ mod tests {
         // Export as mbox (many messages at once): refused, preparing and downloading.
         assert_eq!(write_class(&Method::POST, &seg("export/mbox")), None);
         assert!(read_refused(&seg("export/mbox/abc")));
-        // Tasks of Rave's own work in the demo; CalDAV and Google task lists do not.
+        // Files: the seeded files can be browsed, opened and arranged; no new bytes.
+        assert!(!read_refused(&seg("files")) && !read_refused(&seg("files/3/content")) && !read_refused(&seg("files/sources/mail-attachments")));
+        assert_eq!(write_class(&Method::POST, &seg("files/folders")), Some(Class::Write));
+        assert_eq!(write_class(&Method::PATCH, &seg("files/3")), Some(Class::Write));
+        assert_eq!(write_class(&Method::DELETE, &seg("files/3")), Some(Class::Write));
+        assert_eq!(write_class(&Method::POST, &seg("files/3/restore")), Some(Class::Write));
+        assert_eq!(write_class(&Method::PUT, &seg("files/3/tags/t1")), Some(Class::Write));
+        assert_eq!(write_class(&Method::PUT, &seg("files/3/versions/4/pin")), Some(Class::Write));
+        assert_eq!(write_class(&Method::POST, &seg("files")), None, "uploads");
+        assert_eq!(write_class(&Method::PUT, &seg("files/3/content")), None, "new versions");
+        assert_eq!(write_class(&Method::POST, &seg("files/trash/empty")), None);
+        assert_eq!(write_class(&Method::POST, &seg("messages/abc/1/attachments/0/save-to-files")), None);
+        assert_eq!(row_cap(&Method::POST, &seg("files/folders")), Some(("files", 300)));
+                // Tasks of Rave's own work in the demo; CalDAV and Google task lists do not.
         assert_eq!(write_class(&Method::POST, &seg("tasks")), Some(Class::Write));
         assert_eq!(write_class(&Method::PATCH, &seg("tasks/abc")), Some(Class::Write));
         assert_eq!(write_class(&Method::DELETE, &seg("tasks/abc")), Some(Class::Write));
