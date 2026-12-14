@@ -343,7 +343,26 @@ window.addEventListener('message', async (ev) => {
   }
 });
 
+// WordCraft keeps its settings as TOML in localStorage (this origin): no
+// "missing fonts" dialog on opening (the status bar still says which are
+// missing; documents in Aptos asked every time) and no Discord button.
+function wordPrefs() {
+  const KEY = 'wordcraft/config.toml';
+  let toml = localStorage.getItem(KEY) || 'schema_version = 1\n';
+  const set = (k, v) => {
+    const re = new RegExp(`^${k}\\s*=.*$`, 'm');
+    if (re.test(toml)) { toml = toml.replace(re, `${k} = ${v}`); return; }
+    // A top-level key goes before the first [table].
+    const i = toml.search(/^\[/m);
+    toml = i < 0 ? `${toml.replace(/\n*$/, '')}\n${k} = ${v}\n` : `${toml.slice(0, i)}${k} = ${v}\n${toml.slice(i)}`;
+  };
+  set('fontDownloadNotice', 'false');
+  set('showDiscord', 'false');
+  try { localStorage.setItem(KEY, toml); } catch { /* storage off: the app keeps its defaults */ }
+}
+
 if (photo) photoPrefs();
+if (app === 'wordcraft') wordPrefs();
 editor = document.createElement('iframe');
 editor.allow = 'clipboard-read; clipboard-write; fullscreen';
 editor.title = app;

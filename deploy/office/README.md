@@ -25,8 +25,9 @@ Both roles are the same image: the default command is the editors' nginx on port
 ## Running it
 
 With the Docker stack: [`deploy/stack/compose.editors.yml`](../stack/compose.editors.yml)
-(README, *Document editors*). It needs a second host name for the editors (`RAVE_OFFICE_DOMAIN`)
-and Files on (`FILES_ENABLED=true`).
+(README, *Document editors*). It needs a second host name for the editors (`RAVE_OFFICE_DOMAIN`),
+best under the same domain as Rave's (`office.example.com` beside `mail.example.com`), and Files
+on (`FILES_ENABLED=true`).
 
 On its own, beside any Rave:
 
@@ -104,7 +105,15 @@ Times New Roman, Courier New metrics), Carlito (Calibri) and Caladea (Cambria).
 - **PdfCraft** runs a command only on its next frame and an idle app draws none: the bridge
   wakes it with a mouse move while a command runs. Its layout does not work on phones, so Rave
   does not offer it there.
-- **WordCraft** asks about missing fonts (Aptos) for some documents.
+- **WordCraft** would ask about missing fonts (Aptos) on opening many documents, and shows a
+  Discord button: the bridge turns both off in WordCraft's settings (`fontDownloadNotice`,
+  `showDiscord` in its `wordcraft/config.toml` in local storage) before the app starts; the
+  status bar still says when a font is missing. PdfCraft's Discord button stays (no setting).
+- **High-density screens**: in headless Chromium at a device pixel ratio of 2 the apps draw
+  their interface at twice the size, and when Rave and the editors are on different *sites*
+  (not just different host names under one domain) only into a quarter of the frame (an
+  out-of-process frame). Keep the editors on the same site as Rave (`office.example.com` next
+  to `mail.example.com`) and check on a real Retina/phone browser before relying on it.
 - **GridCraft** printing counts style-only empty cells into the print range (storytold/gridcraft
   #3367), which is why spreadsheet previews stay on Gotenberg.
 - The ArtCraft CLIs miss headers/footers, text boxes, notes and all sheets but the first in

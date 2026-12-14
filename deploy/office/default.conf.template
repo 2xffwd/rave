@@ -1,6 +1,6 @@
 # ${RAVE_ORIGIN} is Rave's origin (scheme://host[:port]); rave-office-entry
 # checks it before this file is made. Only that origin may frame the bridge
-# page and the editors.
+# page, and the editors only inside it.
 map $uri $rave_office_cache {
     # The bridge page keeps its name between releases: always revalidated.
     ~^/bridge\.html$       "no-cache";
@@ -10,6 +10,13 @@ map $uri $rave_office_cache {
     # Everything else sits under /<app>/<version>/ (see the Dockerfile), one
     # pinned and verified release per directory: kept for a year.
     default                "public, max-age=31536000, immutable";
+}
+
+# The bridge page may be framed by Rave only; the apps by the bridge page
+# (this origin) inside Rave: frame-ancestors checks every ancestor.
+map $uri $rave_office_frame_ancestors {
+    ~^/bridge\.html$       "frame-ancestors ${RAVE_ORIGIN}";
+    default                "frame-ancestors 'self' ${RAVE_ORIGIN}";
 }
 
 server {
@@ -41,7 +48,7 @@ server {
 
     # Successful answers only: a 404 is not kept.
     add_header Cache-Control $rave_office_cache;
-    add_header Content-Security-Policy "frame-ancestors ${RAVE_ORIGIN}" always;
+    add_header Content-Security-Policy $rave_office_frame_ancestors always;
     add_header X-Content-Type-Options nosniff always;
     add_header Referrer-Policy no-referrer always;
     # Each app is framed by the bridge page from this origin, which Rave frames.
