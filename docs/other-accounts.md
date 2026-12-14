@@ -534,7 +534,9 @@ progress and summary on the card, nothing twice); what differs:
     its hierarchy (`Work/Clients`) and its name as it is (`Räkningar`). Servers that keep every
     folder under the inbox (`INBOX.Work`, cPanel and Courier) get their folders at the top here; a
     folder under a special one goes under that one's folder here (`Sent Items/2019` → `Sent/2019`);
-  - **Trash and Junk are not ticked** (tick them to bring them in); **Drafts are never imported**
+  - **Trash and Junk are not ticked** (tick them to bring them in), nor a second folder with such a
+    name (`Deleted Messages` beside `Trash`), folders under them (deleted folders live under the
+    trash), or a folder that would land in the Trash or Junk here; **Drafts are never imported**
     (they are counted); virtual folders that show mail of the others (`\All`, `\Flagged`) are left
     out.
   - *Put the account's own folders under* (optional, e.g. `Old mail`) puts the folders without a

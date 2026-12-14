@@ -20,7 +20,12 @@
 //!   folder here (`Sent Items/2019` → `Sent/2019`). An optional prefix puts
 //!   them under one folder here (`Old mail/Work`), so they do not mix with
 //!   folders of the same name that are here already.
-//! - Chosen by default: everything but Junk and Trash (which can be ticked).
+//! - Chosen by default: everything but Junk and Trash (which can be ticked):
+//!   not the folders with that role, nor a second one with such a name
+//!   (`INBOX.Deleted Messages` beside `INBOX.Trash`, an old `Trash` beside
+//!   Outlook's `Deleted Items`), nor any folder under one of them (deleted
+//!   folders live under the Trash), nor one that would land in the Trash or
+//!   Junk here or under it.
 
 use std::collections::{HashMap, HashSet};
 
@@ -269,6 +274,12 @@ fn target(path: &[String], role: Role, specials: &[(Vec<String>, Role)], here: &
     Some(here.join(&parts))
 }
 
+/// Whether a folder's own name (below INBOX) is a well-known Trash or Junk name.
+fn unwanted_name(path: &[String]) -> bool {
+    let top = below_inbox(path);
+    top.len() == 1 && [Role::Junk, Role::Trash].iter().any(|r| known_names(*r).contains(&top[0].to_lowercase().as_str()))
+}
+
 fn display(name: &str, delimiter: &str) -> String {
     imap_utf7::decode(name).split(delimiter).collect::<Vec<_>>().join("/")
 }
@@ -283,12 +294,33 @@ pub fn plan(folders: &[RemoteFolder], here: &Here, prefix: Option<&str>, choices
         .filter(|(_, r)| !matches!(r, Role::Other | Role::Inbox))
         .map(|(f, r)| (path_of(&f.name, f.delimiter.as_deref()), *r))
         .collect();
+    // Trash and Junk at the source: the folders with the role, and every
+    // other one with such a name.
+    let unwanted: Vec<Vec<String>> = with_roles
+        .iter()
+        .map(|(f, r)| (path_of(&f.name, f.delimiter.as_deref()), *r))
+        .filter(|(path, r)| matches!(r, Role::Junk | Role::Trash) || (*r == Role::Other && unwanted_name(path)))
+        .map(|(path, _)| path)
+        .collect();
+    // ... and here (where such mail would land).
+    let unwanted_here: Vec<String> = [Role::Junk, Role::Trash].iter().map(|r| here.of(*r).to_lowercase()).collect();
     with_roles
         .into_iter()
         .map(|(f, role)| {
             let path = path_of(&f.name, f.delimiter.as_deref());
             let target = target(&path, role, &specials, here, prefix);
-            let chosen = role != Role::Drafts && choices.get(&f.name).copied().unwrap_or(role.chosen_by_default());
+            let default = match role {
+                Role::Other => {
+                    let under_unwanted = (1..=path.len()).any(|k| unwanted.iter().any(|u| u.as_slice() == &path[..k]));
+                    let lands_unwanted = target.as_deref().is_some_and(|t| {
+                        let t = t.to_lowercase();
+                        unwanted_here.iter().any(|u| t == *u || t.starts_with(&format!("{u}{}", here.delimiter.to_lowercase())))
+                    });
+                    !under_unwanted && !lands_unwanted
+                }
+                r => r.chosen_by_default(),
+            };
+            let chosen = role != Role::Drafts && choices.get(&f.name).copied().unwrap_or(default);
             PlanFolder {
                 display: display(&f.name, f.delimiter.as_deref().unwrap_or("/")),
                 target_display: target.as_deref().map(|t| display(t, &here.delimiter)),
@@ -401,6 +433,51 @@ mod tests {
         assert_eq!(by_name(&p, "INBOX.Projects.2020").target.as_deref(), Some("Old mail/Projects/2020"));
         assert_eq!(by_name(&p, "INBOX.Projects.2020").display, "INBOX/Projects/2020");
         assert_eq!(by_name(&p, "INBOX.a/b").target.as_deref(), Some("Old mail/a_b"), "the delimiter here inside a name");
+    }
+
+    /// Every Trash- and Junk-like folder, and what lies under one, is left
+    /// unticked: a second one by name, folders under them, and anything
+    /// that would land in the Trash or Junk here.
+    #[test]
+    fn every_trash_and_junk_like_folder_is_unticked() {
+        // cPanel/Courier leftovers of several clients, no SPECIAL-USE.
+        let src = vec![
+            rf("INBOX", &[], "."),
+            rf("INBOX.Trash", &[], "."),
+            rf("INBOX.Deleted Messages", &[], "."),
+            rf("INBOX.spam", &[], "."),
+            rf("INBOX.Junk", &[], "."),
+            rf("INBOX.Work", &[], "."),
+        ];
+        let p = plan(&src, &here(&[("INBOX", &[])]), None, &HashMap::new());
+        for n in ["INBOX.Trash", "INBOX.Deleted Messages", "INBOX.spam", "INBOX.Junk"] {
+            assert!(!by_name(&p, n).chosen, "{n}");
+        }
+        assert!(by_name(&p, "INBOX.Work").chosen);
+        // Outlook: Deleted Items marked, an old Trash, and a deleted folder under it.
+        let src = vec![
+            rf("INBOX", &[], "/"),
+            rf("Deleted Items", &["\\Trash"], "/"),
+            rf("Deleted Items/Old project", &[], "/"),
+            rf("Trash", &[], "/"),
+            rf("Junk Email", &["\\Junk"], "/"),
+            rf("Junk Email/Sub", &[], "/"),
+            rf("Projects", &[], "/"),
+        ];
+        let p = plan(&src, &here(&[("INBOX", &[]), ("Trash", &["\\Trash"])]), None, &HashMap::new());
+        for n in ["Deleted Items", "Deleted Items/Old project", "Trash", "Junk Email", "Junk Email/Sub"] {
+            assert!(!by_name(&p, n).chosen, "{n}");
+        }
+        assert_eq!(by_name(&p, "Trash").target.as_deref(), Some("Trash"), "it would land in the Trash here");
+        assert!(by_name(&p, "Projects").chosen);
+        // Ticked by the user: imported as chosen.
+        let p = plan(&src, &here(&[("INBOX", &[])]), None, &HashMap::from([("Deleted Items/Old project".to_string(), true)]));
+        assert!(by_name(&p, "Deleted Items/Old project").chosen);
+        // A name that is the Trash here (not a well-known one) is not ticked either.
+        let src = vec![rf("INBOX", &[], "/"), rf("Rubbish", &[], "/"), rf("Rubbish/Old", &[], "/"), rf("Rubbishy", &[], "/")];
+        let p = plan(&src, &here(&[("INBOX", &[]), ("Rubbish", &["\\Trash"])]), None, &HashMap::new());
+        assert!(!by_name(&p, "Rubbish").chosen && !by_name(&p, "Rubbish/Old").chosen);
+        assert!(by_name(&p, "Rubbishy").chosen);
     }
 
     /// A SPECIAL-USE folder wins over a well-known name; names only count
