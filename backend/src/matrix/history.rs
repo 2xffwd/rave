@@ -18,9 +18,18 @@ const FIRST_PAGE: u32 = 20;
 /// scan, so one that the homeserver stops returning (its sender is ignored,
 /// or it was purged) does not leave the room without a stop.
 const ANCHORS: usize = 3;
-/// A scan that has gone this far back without reaching a stop starts again
-/// from its own newest event.
-const SCAN_LIMIT: i64 = 10_000;
+/// A scan that has gone this far back (over several refreshes, each at
+/// most [`PAGE_LIMIT`] pages) without reaching a stop ends there and shows
+/// what it read: after a long time away a busy room can hold that much that
+/// is new, and showing it is better than hiding it all.
+#[cfg(not(test))]
+const SCAN_LIMIT: i64 = 50_000;
+#[cfg(test)]
+const SCAN_LIMIT: i64 = 1_000;
+/// How many refreshes the deliveries of a cleared room wait for: about
+/// 10 000 events. A longer scan goes on in the 30 s sweep, and those
+/// messages are shown when it is done, without notifications.
+const VERIFY_REFRESHES: usize = 10_000 / (100 * PAGE_LIMIT) + 2;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[derive(Default)]
@@ -105,7 +114,7 @@ pub async fn anchor(room: &Room) -> Result<Option<String>, String> {
     let mut stops = Vec::new();
     let mut from = None;
     for _ in 0..PAGE_LIMIT {
-        let page = backward(room, from.as_deref(), ANCHORS as u32).await?;
+        let page = backward(room, from.as_deref(), ANCHORS as u32).await.map_err(|e| e.message)?;
         stops.extend(page.chunk.iter().filter_map(|event| event.event_id()).map(|id| id.to_string()));
         if stops.len() >= ANCHORS { break }
         let Some(next) = page.end.filter(|next| Some(next) != from.as_ref()) else { break };
@@ -116,19 +125,70 @@ pub async fn anchor(room: &Room) -> Result<Option<String>, String> {
     serde_json::to_string(&stops).map(Some).map_err(|e| e.to_string())
 }
 
+/// How far back the first refresh after a rejoin looks for the join.
+const JOIN_PAGES: usize = 10;
+
+/// Stops for a room removed while the account was not in it, taken at the
+/// first refresh after it is back in: its own latest join, so whatever
+/// arrived after the rejoin counts as new (also the message that triggered
+/// this refresh). A join that only changed the display name or avatar does
+/// not count. Not found within [`JOIN_PAGES`] pages: the newest events, as
+/// at a removal, which hides everything up to now.
+///
+/// `None` when the homeserver returns no events, or the account's newest
+/// membership is not a join: it is not in the room, even if sync has not
+/// said so yet.
+async fn join_anchor(room: &Room) -> Result<Option<String>, String> {
+    let own = room.own_user_id().as_str();
+    let mut newest = Vec::new();
+    let mut from = None;
+    for _ in 0..JOIN_PAGES {
+        let page = backward(room, from.as_deref(), 100).await.map_err(|e| e.message)?;
+        for ev in &page.chunk {
+            let Some(id) = ev.event_id() else { continue };
+            if newest.len() < ANCHORS { newest.push(id.to_string()) }
+            let Ok(raw) = ev.raw().deserialize_as::<serde_json::Value>() else { continue };
+            if raw["type"] != "m.room.member" || raw["state_key"].as_str() != Some(own) { continue }
+            if raw["content"]["membership"] != "join" { return Ok(None) }
+            if raw["unsigned"]["prev_content"]["membership"] != "join" {
+                return serde_json::to_string(&[id.as_str()]).map(Some).map_err(|e| e.to_string());
+            }
+        }
+        let Some(next) = page.end.filter(|next| Some(next) != from.as_ref()) else { break };
+        from = Some(next);
+    }
+    if newest.is_empty() { return Ok(None) }
+    serde_json::to_string(&newest).map(Some).map_err(|e| e.to_string())
+}
+
 /// The stored stops: a JSON list, or a single event ID from before the list.
 fn stops(saved: &str) -> Vec<String> {
     serde_json::from_str(saved).unwrap_or_else(|_| vec![saved.to_owned()])
 }
 
+/// A page that could not be read.
+struct PageError {
+    /// The homeserver refused the `from` token (its format changed in an
+    /// upgrade, its database was restored, or the room was purged).
+    bad_token: bool,
+    message: String,
+}
+
 /// Page back from `from`, or from the live end of the room.
-async fn backward(room: &Room, from: Option<&str>, limit: u32) -> Result<matrix_sdk::room::Messages, String> {
+async fn backward(room: &Room, from: Option<&str>, limit: u32) -> Result<matrix_sdk::room::Messages, PageError> {
+    use matrix_sdk::ruma::api::error::ErrorKind;
     let mut request = MessagesOptions::backward();
     request.from = from.map(str::to_owned);
     request.limit = limit.into();
-    tokio::time::timeout(REQUEST_TIMEOUT, room.messages(request)).await
-        .map_err(|_| "Timed out reading chat history".to_string())?
-        .map_err(|e| e.to_string())
+    match tokio::time::timeout(REQUEST_TIMEOUT, room.messages(request)).await {
+        Err(_) => Err(PageError { bad_token: false, message: "Timed out reading chat history".into() }),
+        Ok(Err(e)) => Err(PageError {
+            bad_token: from.is_some()
+                && matches!(e.client_api_error_kind(), Some(ErrorKind::InvalidParam | ErrorKind::BadJson | ErrorKind::NotFound | ErrorKind::Unrecognized)),
+            message: e.to_string(),
+        }),
+        Ok(Ok(page)) => Ok(page),
+    }
 }
 
 struct Position {
@@ -136,6 +196,8 @@ struct Position {
     pending: Option<String>,
     page_anchor: Option<String>,
     observed_at: Option<u64>,
+    /// When the history was removed; a new removal changes it.
+    cutoff: i64,
 }
 
 async fn position(db: &db::pool::DbPoolManager, user: &str, identity: &str, room: &str, event: Option<&str>) -> Result<Option<Position>, String> {
@@ -145,12 +207,13 @@ async fn position(db: &db::pool::DbPoolManager, user: &str, identity: &str, room
             "SELECT anchor,page_from,page_anchor,
              (SELECT e.observed_at FROM chat_history_events e WHERE
               e.identity=h.identity AND e.room=h.room AND e.event=?3 AND e.verified=1)
-             FROM chat_history h WHERE identity=?1 AND room=?2 AND cutoff>0",
+             ,cutoff FROM chat_history h WHERE identity=?1 AND room=?2 AND cutoff>0",
             params![identity, room, event], |r| Ok(Position {
                 anchor: r.get(0)?,
                 pending: r.get(1)?,
                 page_anchor: r.get(2)?,
                 observed_at: r.get(3)?,
+                cutoff: r.get(4)?,
             }),
         ).optional().map_err(|e| e.to_string())
     }).await
@@ -194,45 +257,112 @@ impl Scan {
 fn record_page(
     conn: &Connection, identity: &str, room: &str, events: &[HistoryEvent], scan: &Scan, stops: &[String], next: Option<&str>,
 ) -> Result<i64, String> {
-    let tx = db::write_tx(conn).map_err(|e| e.to_string())?;
-    {
-        let mut insert = tx.prepare("INSERT OR IGNORE INTO chat_history_events(identity,room,event,preview_ts,observed_at,indexable,verified)
-            VALUES (?,?,?,?,?,?,0)").map_err(|e| e.to_string())?;
-        for (event, preview, indexable) in events {
-            insert.execute(params![identity, room, event, preview, super::now_ms(), indexable]).map_err(|e| e.to_string())?;
+    db::write_atomic(conn, |tx| {
+        {
+            let mut insert = tx.prepare("INSERT OR IGNORE INTO chat_history_events(identity,room,event,preview_ts,observed_at,indexable,verified)
+                VALUES (?,?,?,?,?,?,0)").map_err(|e| e.to_string())?;
+            for (event, preview, indexable) in events {
+                insert.execute(params![identity, room, event, preview, super::now_ms(), indexable]).map_err(|e| e.to_string())?;
+            }
         }
-    }
-    let mut pending = 0;
-    if let Some(next) = next {
-        tx.execute("UPDATE chat_history SET page_from=?1,page_anchor=?2 WHERE identity=?3 AND room=?4",
-            params![next,scan.json(),identity,room]).map_err(|e| e.to_string())?;
-        pending = tx.query_row("SELECT COUNT(*) FROM chat_history_events WHERE identity=? AND room=? AND verified=0",
-            [identity,room], |r| r.get(0)).map_err(|e| e.to_string())?;
-    } else {
-        tx.execute("UPDATE chat_history_events SET verified=1 WHERE identity=? AND room=? AND verified=0",
-            [identity,room]).map_err(|e| e.to_string())?;
-        tx.execute("UPDATE chat_history SET anchor=?1,page_from=NULL,page_anchor=NULL
-            WHERE identity=?2 AND room=?3", params![scan.anchors(stops),identity,room]).map_err(|e| e.to_string())?;
-    }
-    tx.commit().map_err(|e| e.to_string())?;
-    Ok(pending)
+        let mut pending = 0;
+        if let Some(next) = next {
+            tx.execute("UPDATE chat_history SET page_from=?1,page_anchor=?2 WHERE identity=?3 AND room=?4",
+                params![next,scan.json(),identity,room]).map_err(|e| e.to_string())?;
+            pending = tx.query_row("SELECT COUNT(*) FROM chat_history_events WHERE identity=? AND room=? AND verified=0",
+                [identity,room], |r| r.get(0)).map_err(|e| e.to_string())?;
+        } else {
+            tx.execute("UPDATE chat_history_events SET verified=1 WHERE identity=? AND room=? AND verified=0",
+                [identity,room]).map_err(|e| e.to_string())?;
+            tx.execute("UPDATE chat_history SET anchor=?1,page_from=NULL,page_anchor=NULL
+                WHERE identity=?2 AND room=?3", params![scan.anchors(stops),identity,room]).map_err(|e| e.to_string())?;
+        }
+        Ok(pending)
+    })
+}
+
+/// Forget an unfinished scan: its position and the events it read.
+fn discard_scan(conn: &Connection, identity: &str, room: &str) -> Result<(), String> {
+    db::write_atomic(conn, |tx| {
+        tx.execute("DELETE FROM chat_history_events WHERE identity=? AND room=? AND verified=0", [identity,room])
+            .map_err(|e| e.to_string())?;
+        tx.execute("UPDATE chat_history SET page_from=NULL,page_anchor=NULL WHERE identity=? AND room=?", [identity,room])
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    })
+}
+
+/// The scan limit was reached before a stop: what the scan read is shown.
+/// Its newest events are added to the stops, and the old ones stay, in case
+/// they come back (an ignored sender) above the removed history.
+fn accept_scan(conn: &Connection, identity: &str, room: &str, scan: &Scan, stops: &[String]) -> Result<(), String> {
+    db::write_atomic(conn, |tx| {
+        tx.execute("UPDATE chat_history_events SET verified=1 WHERE identity=? AND room=? AND verified=0", [identity,room])
+            .map_err(|e| e.to_string())?;
+        let anchors = serde_json::to_string(&scan.with(stops, 4 * ANCHORS)).map_err(|e| e.to_string())?;
+        tx.execute("UPDATE chat_history SET anchor=?1,page_from=NULL,page_anchor=NULL WHERE identity=?2 AND room=?3",
+            params![anchors,identity,room]).map_err(|e| e.to_string())?;
+        Ok(())
+    })
 }
 
 /// No stop was found: the homeserver no longer returns those events (their
-/// sender is ignored, or they were purged), or a scan went back too far.
+/// sender is ignored, or they were purged).
 /// Nothing in this scan can be shown to come after the removal, so it is
 /// discarded, and the scan's newest events are added to the stops. That
 /// hides everything up to now. The old stops stay: an ignored sender's
 /// events, older ones from before the removal included, come back when the
 /// sender is no longer ignored, and the scan must stop above them again.
 fn reanchor(conn: &Connection, identity: &str, room: &str, scan: &Scan, stops: &[String]) -> Result<(), String> {
-    let tx = db::write_tx(conn).map_err(|e| e.to_string())?;
-    tx.execute("DELETE FROM chat_history_events WHERE identity=? AND room=? AND verified=0", [identity,room])
-        .map_err(|e| e.to_string())?;
-    let anchors = serde_json::to_string(&scan.with(stops, 4 * ANCHORS)).map_err(|e| e.to_string())?;
-    tx.execute("UPDATE chat_history SET anchor=?1,page_from=NULL,page_anchor=NULL WHERE identity=?2 AND room=?3",
-        params![anchors,identity,room]).map_err(|e| e.to_string())?;
-    tx.commit().map_err(|e| e.to_string())
+    db::write_atomic(conn, |tx| {
+        tx.execute("DELETE FROM chat_history_events WHERE identity=? AND room=? AND verified=0", [identity,room])
+            .map_err(|e| e.to_string())?;
+        let anchors = serde_json::to_string(&scan.with(stops, 4 * ANCHORS)).map_err(|e| e.to_string())?;
+        tx.execute("UPDATE chat_history SET anchor=?1,page_from=NULL,page_anchor=NULL WHERE identity=?2 AND room=?3",
+            params![anchors,identity,room]).map_err(|e| e.to_string())?;
+        Ok(())
+    })
+}
+
+/// The room a scan writes for, and the removal it started under.
+struct ScanRoom<'a> {
+    db: &'a db::pool::DbPoolManager,
+    user: &'a str,
+    account: &'a str,
+    identity: &'a str,
+    room: &'a str,
+    cutoff: i64,
+}
+
+/// Write a step of a scan, under the account's history lock (index writes
+/// and removals take it too) but only for as long as the write takes; the
+/// paging before it runs without it. Nothing is written, and `None`
+/// returned, when the room's history was removed again since the scan read
+/// its position (`cutoff` changed): that removal's stops apply instead.
+async fn scan_write<T: Send + 'static>(
+    at: &ScanRoom<'_>, f: impl FnOnce(&Connection, &str, &str) -> Result<T, String> + Send + 'static,
+) -> Result<Option<T>, String> {
+    let _guard = index::history_lock(at.user, at.account).await;
+    let (identity, room, cutoff) = (at.identity.to_owned(), at.room.to_owned(), at.cutoff);
+    db::pool::with_user_db(at.db, at.user, move |conn| db::write_atomic(conn, |tx| {
+        let same = tx.query_row("SELECT 1 FROM chat_history WHERE identity=? AND room=? AND cutoff=?",
+            params![identity, room, cutoff], |_| Ok(())).optional().map_err(|e| e.to_string())?.is_some();
+        if !same { return Ok(None) }
+        f(tx, &identity, &room).map(Some)
+    })).await
+}
+
+/// One scan of a room at a time (the indexer, the deliveries, the sweep and
+/// the timeline all refresh), held across its network requests.
+async fn scan_lock(user: &str, account: &str, room: &str) -> tokio::sync::OwnedMutexGuard<()> {
+    static SCANS: std::sync::LazyLock<std::sync::Mutex<HashMap<String, std::sync::Arc<tokio::sync::Mutex<()>>>>> =
+        std::sync::LazyLock::new(Default::default);
+    let lock = {
+        let mut scans = SCANS.lock().unwrap_or_else(|e| e.into_inner());
+        if scans.len() > 1_000 { scans.retain(|_, lock| std::sync::Arc::strong_count(lock) > 1) }
+        scans.entry(format!("{user}|{account}|{room}")).or_default().clone()
+    };
+    lock.lock_owned().await
 }
 
 pub async fn refresh(user: &str, room: &Room, account: &str, event: Option<&str>) -> Result<bool, String> {
@@ -247,38 +377,55 @@ async fn refresh_with_db(db: &db::pool::DbPoolManager, user: &str, room: &Room, 
     }
     // Nothing new can arrive in a room the account is not in.
     if room.state() != matrix_sdk::RoomState::Joined { return Ok(event.is_none()) }
-    // Held while paging (at most PAGE_LIMIT requests of REQUEST_TIMEOUT
-    // each), so a removal or an index write for this account can wait that
-    // long. A scan's progress is stored per page, so the lock could be
-    // released between pages if that ever matters.
-    let _guard = index::history_lock(user, account).await;
+    let _scan = scan_lock(user, account, id).await;
     let Some(saved) = position(db, user, identity, id, event).await? else { return Ok(true) };
     if saved.observed_at.is_some() { return Ok(true) }
+    let at = ScanRoom { db, user, account, identity, room: id, cutoff: saved.cutoff };
     let mut stop = match saved.anchor {
         Some(saved) => stops(&saved),
         // Removed while the account was not in the room, or by an earlier
-        // version: everything up to now stays hidden.
+        // version: everything up to its rejoin stays hidden.
         None => {
-            // No events: sync has not reported the leave yet. Not done, so
-            // the sweep tries again and takes stops soon after a rejoin.
-            let Some(saved) = anchor(room).await? else { return Ok(false) };
-            // Discard documents previously indexed with an unverified boundary.
-            index::remove_room_index(user, account, id)?;
-            let (identity, id, saved_for_db) = (identity.to_owned(), id.to_owned(), saved.clone());
-            db::pool::with_user_db(db, user, move |conn| {
+            // Not in the room by what the homeserver returns: sync has not
+            // reported the leave yet. Not done, so the sweep tries again and
+            // takes stops after a rejoin.
+            let Some(saved) = join_anchor(room).await? else { return Ok(false) };
+            let (owner, acct, saved_for_db) = (user.to_owned(), account.to_owned(), saved.clone());
+            let written = scan_write(&at, move |conn, identity, room| {
                 conn.execute("UPDATE chat_history SET anchor=? WHERE identity=? AND room=?",
-                    params![saved_for_db,identity,id]).map(|_| ()).map_err(|e| e.to_string())
+                    params![saved_for_db,identity,room]).map_err(|e| e.to_string())?;
+                // Discard documents previously indexed with an unverified
+                // boundary (a failure rolls the anchor back, to retry).
+                index::remove_room_index(&owner, &acct, room)
             }).await?;
+            if written.is_none() { return Ok(false) }
             stops(&saved)
         }
     };
-    let mut follow_pending = saved.pending.is_some() && event.is_some();
     // A scan starts at the live end of the room and goes back to the anchor.
-    // An unfinished one continues from where it stopped.
+    // An unfinished one continues from where it stopped, and covers only
+    // what was in the room when it began: once it is complete, scan again
+    // from the live end, so that a complete refresh covers every event sync
+    // has delivered so far ([`Deliveries::verify`]).
+    let mut follow_pending = saved.pending.is_some();
     let mut from = saved.pending;
     let mut scan = Scan::saved(saved.page_anchor.as_deref());
     for _ in 0..PAGE_LIMIT {
-        let page = backward(room, from.as_deref(), if from.is_none() { FIRST_PAGE } else { 100 }).await?;
+        let page = match backward(room, from.as_deref(), if from.is_none() { FIRST_PAGE } else { 100 }).await {
+            Ok(page) => page,
+            Err(e) if e.bad_token => {
+                // An unfinished scan's position the homeserver no longer
+                // takes: drop it, and what it had read, and scan again from
+                // the live end (as the index does with a refused token).
+                tracing::info!(user = %super::short(user), error = %e.message, "Chat: history scan position refused; scanning again from the live end");
+                if scan_write(&at, discard_scan).await?.is_none() { return Ok(false) }
+                follow_pending = false;
+                from = None;
+                scan = Scan { newest: Vec::new() };
+                continue;
+            }
+            Err(e) => return Err(e.message),
+        };
         // The newest event is still the anchor: nothing new since the last scan.
         if from.is_none() && page.chunk.iter().find_map(|ev| ev.event_id()).is_some_and(|id| stop.iter().any(|s| s == id.as_str())) {
             return Ok(event.is_none());
@@ -305,25 +452,35 @@ async fn refresh_with_db(db: &db::pool::DbPoolManager, user: &str, room: &Room, 
         }
         let next = if reached { None } else { page.end.filter(|next| Some(next) != from.as_ref()) };
         if !reached && next.is_none() {
-            return restart(db, user, identity, id, scan, &stop, event).await;
+            return restart(&at, scan, &stop, event).await;
         }
         events.reverse();
-        let (identity_owned, room_owned, next_for_db, scan_for_db, stop_for_db) =
-            (identity.to_owned(), id.to_owned(), next.clone(), Scan { newest: scan.newest.clone() }, stop.clone());
-        let pending = db::pool::with_user_db(db, user, move |conn| {
-            record_page(conn, &identity_owned, &room_owned, &events, &scan_for_db, &stop_for_db, next_for_db.as_deref())
-        }).await?;
-        if let Some(next) = next {
-            if pending >= SCAN_LIMIT {
-                return restart(db, user, identity, id, scan, &stop, event).await;
+        let (next_for_db, scan_for_db, stop_for_db) = (next.clone(), Scan { newest: scan.newest.clone() }, stop.clone());
+        let Some(pending) = scan_write(&at, move |conn, identity, room| {
+            record_page(conn, identity, room, &events, &scan_for_db, &stop_for_db, next_for_db.as_deref())
+        }).await? else { return Ok(false) };
+        let complete = match next {
+            Some(next) if pending < SCAN_LIMIT => {
+                from = Some(next);
+                false
             }
-            from = Some(next);
-        } else {
-            if event.is_none() || position(db, user, identity, id, event).await?.is_some_and(|p| p.observed_at.is_some()) {
-                return Ok(true);
+            Some(_) => {
+                tracing::warn!(user = %super::short(user), room = %id, events = pending,
+                    "Chat: removed history stop not reached within the scan limit; showing what the scan read");
+                let (scan, stop) = (Scan { newest: scan.newest.clone() }, stop.clone());
+                scan_write(&at, move |conn, identity, room| accept_scan(conn, identity, room, &scan, &stop))
+                    .await?.is_some()
             }
+            None => true,
+        };
+        if complete {
+            let covered = match event {
+                None => !follow_pending,
+                Some(_) => position(db, user, identity, id, event).await?.is_some_and(|p| p.observed_at.is_some()),
+            };
+            if covered { return Ok(true) }
             if !follow_pending { return Ok(false) }
-            // The event arrived after the scan that was being continued
+            // Events may have arrived after the scan that was being continued
             // began: scan again from the live end.
             follow_pending = false;
             stop = stops(&scan.anchors(&stop));
@@ -334,14 +491,12 @@ async fn refresh_with_db(db: &db::pool::DbPoolManager, user: &str, room: &Room, 
     Ok(false)
 }
 
-async fn restart(
-    db: &db::pool::DbPoolManager, user: &str, identity: &str, room: &str, scan: Scan, stops: &[String], event: Option<&str>,
-) -> Result<bool, String> {
-    tracing::warn!(user = %super::short(user), "Chat: removed history stop not found; hiding the room's history up to now");
-    let (identity, room, stops) = (identity.to_owned(), room.to_owned(), stops.to_vec());
-    db::pool::with_user_db(db, user, move |conn| reanchor(conn, &identity, &room, &scan, &stops)).await?;
+async fn restart(at: &ScanRoom<'_>, scan: Scan, stops: &[String], event: Option<&str>) -> Result<bool, String> {
+    tracing::warn!(user = %super::short(at.user), "Chat: removed history stop not found; hiding the room's history up to now");
+    let stops = stops.to_vec();
+    let written = scan_write(at, move |conn, identity, room| reanchor(conn, identity, room, &scan, &stops)).await?;
     // The event that started this refresh is part of what is now hidden.
-    Ok(event.is_none())
+    Ok(written.is_some() && event.is_none())
 }
 
 /// Once history is removed, the index works through verified event IDs.
@@ -386,6 +541,17 @@ pub(super) fn reset_index(conn: &Connection, identity: &str) -> Result<(), Strin
 
 pub(super) type Delivery = futures::future::BoxFuture<'static, ()>;
 
+/// A cleared room's deliveries waiting for its verification, and how many
+/// more were dropped.
+type Waiting = (Room, Vec<Delivery>, usize);
+
+/// The most deliveries (four per message) that wait for one cleared room's
+/// verification; more in one round are dropped.
+#[cfg(not(test))]
+const MAX_WAITING: usize = 4_000;
+#[cfg(test)]
+const MAX_WAITING: usize = 2_000;
+
 /// Counts removals, so cached lists of cleared rooms know to read again.
 static REMOVALS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
@@ -406,7 +572,8 @@ pub(super) struct Deliveries {
     db: HistoryDb,
     /// The cleared rooms, as of a [`REMOVALS`] count.
     cleared: tokio::sync::Mutex<Option<(u64, HashSet<String>)>>,
-    waiting: std::sync::Mutex<HashMap<String, (Room, Vec<Delivery>)>>,
+    /// Per room: the room, its deliveries, and how many were dropped.
+    waiting: std::sync::Mutex<HashMap<String, Waiting>>,
     ready: tokio::sync::mpsc::UnboundedSender<String>,
 }
 
@@ -417,7 +584,7 @@ impl Deliveries {
         let this = deliveries.clone();
         let task = tokio::spawn(async move {
             while let Some(id) = rooms.recv().await {
-                let Some((room, jobs)) = this.waiting.lock().unwrap_or_else(|e| e.into_inner()).remove(&id) else { continue };
+                let Some((room, jobs, _)) = this.waiting.lock().unwrap_or_else(|e| e.into_inner()).remove(&id) else { continue };
                 this.verify(&user, &room, account).await;
                 for job in jobs { job.await }
             }
@@ -428,19 +595,27 @@ impl Deliveries {
     fn push(&self, room: Room, job: Delivery) {
         let id = room.room_id().to_string();
         let mut waiting = self.waiting.lock().unwrap_or_else(|e| e.into_inner());
-        let entry = waiting.entry(id.clone()).or_insert_with(|| (room, Vec::new()));
+        let entry = waiting.entry(id.clone()).or_insert_with(|| (room, Vec::new(), 0));
+        if entry.1.len() >= MAX_WAITING {
+            // The messages still show once verified; only their deliveries go.
+            if entry.2 == 0 {
+                tracing::warn!(room = %id, "Chat: too many deliveries waiting for a cleared room; dropping the rest of this round");
+            }
+            entry.2 += 1;
+            return;
+        }
         entry.1.push(job);
         if entry.1.len() == 1 { let _ = self.ready.send(id); }
     }
 
     /// Scan the room until the scan is complete. A long scan continues over
-    /// several refreshes; [`SCAN_LIMIT`] bounds it.
+    /// several refreshes, at most [`VERIFY_REFRESHES`] here.
     async fn verify(&self, user: &str, room: &Room, account: &str) {
         let db = match (self.db)() {
             Ok(db) => db,
             Err(error) => return tracing::warn!(%error, "Chat: could not verify live history"),
         };
-        for _ in 0..(SCAN_LIMIT as usize / (100 * PAGE_LIMIT) + 2) {
+        for _ in 0..VERIFY_REFRESHES {
             match refresh_with_db(db, user, room, account, None).await {
                 Ok(true) => return,
                 Ok(false) => {}
@@ -507,7 +682,8 @@ async fn live_with_db(
 mod tests {
     use super::*;
     use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
-    use axum::{Json, Router, extract::Query, routing::get};
+    use axum::{Json, Router, extract::Query, response::IntoResponse, routing::get};
+    use futures::FutureExt;
     use serde_json::json;
     use matrix_sdk::ruma::{room_id, user_id};
 
@@ -562,12 +738,17 @@ mod tests {
                     let filtered = filtered.lock().unwrap();
                     let events: Vec<_> = events.lock().unwrap().iter()
                         .filter(|ev| !filtered.contains(ev["event_id"].as_str().unwrap())).cloned().collect();
-                    let high = q.get("from").map_or(events.len(), |from| from[1..].parse().unwrap());
+                    let high = match q.get("from").map(|from| from.strip_prefix('t').and_then(|n| n.parse().ok())) {
+                        None => events.len(),
+                        Some(Some(high)) => high,
+                        Some(None) => return (axum::http::StatusCode::BAD_REQUEST,
+                            Json(json!({"errcode":"M_INVALID_PARAM","error":"Invalid from token"}))).into_response(),
+                    };
                     let low = high.saturating_sub(q["limit"].parse().unwrap());
                     let chunk: Vec<_> = events[low..high].iter().rev().cloned().collect();
                     match low {
-                        0 => Json(json!({"start":format!("t{high}"),"chunk":chunk})),
-                        _ => Json(json!({"start":format!("t{high}"),"end":format!("t{low}"),"chunk":chunk})),
+                        0 => Json(json!({"start":format!("t{high}"),"chunk":chunk})).into_response(),
+                        _ => Json(json!({"start":format!("t{high}"),"end":format!("t{low}"),"chunk":chunk})).into_response(),
                     }
                 }
             }));
@@ -765,6 +946,69 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_deliveries_waiting_for_a_room_are_bounded() {
+        const USER: &str = "bounded-test";
+        static DB: std::sync::OnceLock<db::pool::DbPoolManager> = std::sync::OnceLock::new();
+        let (temp, pool) = user_db(USER);
+        std::mem::forget(temp);
+        DB.get_or_init(|| pool);
+        let hs = homeserver("join").await;
+        let (deliveries, task) = Deliveries::spawn(USER.into(), "main", || Ok(DB.get().unwrap()));
+        task.abort();
+        let ran = Arc::new(AtomicUsize::new(0));
+        for _ in 0..MAX_WAITING + 500 {
+            let ran = ran.clone();
+            deliveries.push(hs.room(), Box::pin(async move { ran.fetch_add(1, Ordering::SeqCst); }));
+        }
+        let (_, jobs, dropped) = deliveries.waiting.lock().unwrap().remove("!room:example.com").unwrap();
+        assert_eq!((jobs.len(), dropped), (MAX_WAITING, 500));
+        for job in jobs { job.await }
+        assert_eq!(ran.load(Ordering::SeqCst), MAX_WAITING);
+    }
+
+    #[tokio::test]
+    async fn a_scan_pages_without_the_history_lock_and_yields_to_a_new_removal() {
+        const USER: &str = "lock-test";
+        static DB: std::sync::OnceLock<db::pool::DbPoolManager> = std::sync::OnceLock::new();
+        let (temp, pool) = user_db(USER);
+        std::mem::forget(temp);
+        let db = DB.get_or_init(|| pool);
+        let hs = homeserver("join").await;
+        let room = hs.room();
+        hs.send((0..5).map(|i| message(&format!("$old{i}"), i)));
+        remove(db, USER, Some(anchor(&room).await.unwrap().unwrap())).await;
+        hs.send((0..50).map(|i| message(&format!("$new{i}"), 100 + i)));
+        // An index write (or a removal) holds the account's lock: the scan
+        // still reads the homeserver meanwhile, and writes once it is free.
+        let busy = index::history_lock(USER, "main").await;
+        let before = hs.requests.load(Ordering::SeqCst);
+        let scan = tokio::spawn({
+            let room = room.clone();
+            async move { refresh_with_db(DB.get().unwrap(), USER, &room, "main", None).await.unwrap() }
+        });
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while hs.requests.load(Ordering::SeqCst) == before { tokio::time::sleep(Duration::from_millis(5)).await }
+        }).await.expect("paged while the lock was held");
+        assert!(shown(db, USER, &["$new49"]).await.is_empty(), "nothing written while the lock is held");
+        // The history is removed again before the scan writes: its page is
+        // not stored, the new removal's stops apply.
+        db::pool::with_user_db(db, USER, |conn| {
+            conn.execute("UPDATE chat_history SET cutoff=20,anchor='[\"$new49\"]',page_from=NULL,page_anchor=NULL", [])
+                .map(|_| ()).map_err(|e| e.to_string())
+        }).await.unwrap();
+        drop(busy);
+        assert!(!scan.await.unwrap());
+        assert!(shown(db, USER, &["$new0", "$new49"]).await.is_empty());
+        let anchor: String = db::pool::with_user_db(db, USER, |conn| {
+            conn.query_row("SELECT anchor FROM chat_history", [], |r| r.get(0)).map_err(|e| e.to_string())
+        }).await.unwrap();
+        assert_eq!(stops(&anchor), ["$new49"]);
+        hs.send([message("$next", 9000)]);
+        assert!(refresh_with_db(db, USER, &room, "main", Some("$next")).await.unwrap());
+        assert_eq!(shown(db, USER, &["$new0", "$new49", "$next"]).await, ["$next"]);
+    }
+
+    #[tokio::test]
     async fn history_scan_crosses_pages_back_to_the_anchor() {
         const USER: &str = "pages-test";
         let (_temp, db) = user_db(USER);
@@ -779,6 +1023,113 @@ mod tests {
         let shown = shown(&db, USER, &ids).await;
         assert_eq!(shown.len(), 130);
         assert!(shown.iter().all(|id| id.starts_with("$new")));
+    }
+
+    #[tokio::test]
+    async fn a_continued_scan_is_followed_by_one_from_the_live_end() {
+        // A scan left unfinished covers only what was in the room when it
+        // began: a refresh that completes it must also take in what arrived
+        // since, or the newest message's deliveries are dropped.
+        const USER: &str = "continued-test";
+        let (_temp, db) = user_db(USER);
+        let hs = homeserver("join").await;
+        let room = hs.room();
+        hs.send((0..5).map(|i| message(&format!("$old{i}"), i)));
+        remove(&db, USER, Some(anchor(&room).await.unwrap().unwrap())).await;
+        hs.send((0..500).map(|i| message(&format!("$new{i}"), 100 + i)));
+        assert!(!refresh_with_db(&db, USER, &room, "main", None).await.unwrap(), "more than one refresh's pages");
+        hs.send([message("$last", 1000)]);
+        let mut rounds = 0;
+        while !refresh_with_db(&db, USER, &room, "main", None).await.unwrap() {
+            rounds += 1;
+            assert!(rounds < 5);
+        }
+        assert!(live_with_db(&db, USER, &room, "$last", 1000, 0).await.unwrap(), "verified when the refresh says it is complete");
+        assert_eq!(shown(&db, USER, &["$old4", "$new0", "$new499", "$last"]).await, ["$last", "$new0", "$new499"]);
+    }
+
+    #[tokio::test]
+    async fn a_refused_scan_position_starts_the_scan_again_from_the_live_end() {
+        const USER: &str = "token-test";
+        let (_temp, db) = user_db(USER);
+        let hs = homeserver("join").await;
+        let room = hs.room();
+        hs.send((0..5).map(|i| message(&format!("$old{i}"), i)));
+        remove(&db, USER, Some(anchor(&room).await.unwrap().unwrap())).await;
+        hs.send((0..500).map(|i| message(&format!("$new{i}"), 100 + i)));
+        assert!(!refresh_with_db(&db, USER, &room, "main", None).await.unwrap());
+        // The homeserver no longer takes the stored position (an upgrade
+        // that changed the token format): the room must not stay stuck.
+        db::pool::with_user_db(&db, USER, |conn| {
+            conn.execute("UPDATE chat_history SET page_from='s-old-format'", []).map(|_| ()).map_err(|e| e.to_string())
+        }).await.unwrap();
+        hs.send([message("$last", 1000)]);
+        let mut rounds = 0;
+        while !refresh_with_db(&db, USER, &room, "main", None).await.unwrap() {
+            rounds += 1;
+            assert!(rounds < 5);
+        }
+        assert_eq!(shown(&db, USER, &["$old4", "$new0", "$new499", "$last"]).await, ["$last", "$new0", "$new499"]);
+        assert!(refresh_with_db(&db, USER, &room, "main", Some("$last")).await.unwrap());
+    }
+
+    fn member(id: &str, membership: &str, prev: Option<&str>) -> serde_json::Value {
+        let mut ev = json!({"type":"m.room.member","event_id":id,"room_id":"!room:example.com","sender":ALICE,
+            "state_key":ALICE,"origin_server_ts":5,"content":{"membership":membership,"displayname":"Alice"}});
+        if let Some(prev) = prev { ev["unsigned"] = json!({"prev_content":{"membership":prev}}) }
+        ev
+    }
+
+    #[tokio::test]
+    async fn removed_while_left_then_rejoined_shows_what_came_after_the_rejoin() {
+        const USER: &str = "rejoin-test";
+        let (_temp, db) = user_db(USER);
+        let hs = homeserver("join").await;
+        let room = hs.room();
+        hs.send([member("$join0", "join", None), message("$old0", 1), message("$old1", 2), member("$leave", "leave", Some("join"))]);
+        remove(&db, USER, None).await;
+        // Still out of the room by what the homeserver returns.
+        assert!(!refresh_with_db(&db, USER, &room, "main", None).await.unwrap());
+        // The bridge joins the account again; the first message arrives
+        // with the rejoin, and starts the first refresh. A later display
+        // name change is not the rejoin.
+        hs.send([member("$join1", "join", Some("leave")), message("$new0", 10), member("$rename", "join", Some("join")), message("$new1", 11)]);
+        assert!(refresh_with_db(&db, USER, &room, "main", Some("$new1")).await.unwrap());
+        assert_eq!(shown(&db, USER, &["$old0", "$old1", "$new0", "$new1"]).await, ["$new0", "$new1"]);
+    }
+
+    #[tokio::test]
+    async fn a_scan_past_the_limit_shows_what_it_read() {
+        // After a long time away more is new than the scan limit (1 000 in
+        // tests): the scan goes on over several refreshes, then shows what
+        // it read instead of hiding it all.
+        const USER: &str = "limit-test";
+        let (_temp, db) = user_db(USER);
+        let hs = homeserver("join").await;
+        let room = hs.room();
+        hs.send((0..5).map(|i| message(&format!("$old{i}"), i)));
+        remove(&db, USER, Some(anchor(&room).await.unwrap().unwrap())).await;
+        hs.send((0..1500).map(|i| message(&format!("$new{i}"), 100 + i)));
+        let scans = || db::pool::with_user_db(&db, USER, |conn| db::chat_index::progress(conn, &["main"])).map(|p| p.unwrap().history_scans);
+        let mut rounds = 0;
+        while !refresh_with_db(&db, USER, &room, "main", None).await.unwrap() {
+            rounds += 1;
+            assert!(rounds < 10);
+            assert_eq!(scans().await, 1, "an unfinished scan is in the search status");
+        }
+        assert!(rounds >= 2, "paged over several refreshes: {rounds}");
+        assert_eq!(scans().await, 0);
+        let ids: Vec<String> = (0..1500).map(|i| format!("$new{i}")).chain((0..5).map(|i| format!("$old{i}"))).collect();
+        let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+        let shown = shown(&db, USER, &ids).await;
+        assert!(shown.len() >= SCAN_LIMIT as usize, "{}", shown.len());
+        assert!(shown.contains(&"$new1499".to_owned()));
+        assert!(shown.iter().all(|id| id.starts_with("$new")));
+        // The next message is a short scan again, stopping at the new stops.
+        hs.send([message("$next", 9000)]);
+        let before = hs.requests.load(Ordering::SeqCst);
+        assert!(refresh_with_db(&db, USER, &room, "main", Some("$next")).await.unwrap());
+        assert_eq!(hs.requests.load(Ordering::SeqCst), before + 1);
     }
 
     #[test]

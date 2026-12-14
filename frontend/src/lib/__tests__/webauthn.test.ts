@@ -57,8 +57,17 @@ describe("enrolFailedKey", () => {
     expect(enrolFailedKey()).toBe("passkeyCancelled");
   });
 
-  it("explains the way around in the Android app", () => {
+  it("explains the way around in the Android app when Android refuses", () => {
     (window as unknown as Record<string, unknown>).RaveNative = { postMessage: () => {} };
     expect(enrolFailedKey()).toBe("passkeyFailedInApp");
+    expect(enrolFailedKey(new DOMException("unknown", "NotReadableError"))).toBe("passkeyFailedInApp");
+    expect(enrolFailedKey(new DOMException("rp", "SecurityError"))).toBe("passkeyFailedInApp");
+  });
+
+  it("is the plain message in the app when the person cancels or the passkey exists", () => {
+    (window as unknown as Record<string, unknown>).RaveNative = { postMessage: () => {} };
+    for (const name of ["NotAllowedError", "AbortError", "InvalidStateError"]) {
+      expect(enrolFailedKey(new DOMException("x", name))).toBe("passkeyCancelled");
+    }
   });
 });

@@ -134,7 +134,6 @@ async fn remove_one(pool: &DbPoolManager, user: &str, id: i64) -> Result<Option<
             |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))).map_err(|e| e.to_string())
     }).await?;
     if !active { return Ok(None) }
-    let guard = index::history_lock(user, &account).await;
     let matrix_account = if account == "external" { matrix::Account::External } else { matrix::Account::Main };
     let client = match matrix::global() {
         Some(manager) => manager.get_account(user, matrix_account).await,
@@ -149,6 +148,12 @@ async fn remove_one(pool: &DbPoolManager, user: &str, id: i64) -> Result<Option<
         Some(room) if room.state() == matrix_sdk::RoomState::Joined => history::anchor(&room).await?,
         _ => None,
     };
+    // Taken after the stops are read (up to PAGE_LIMIT requests), so index
+    // writes and scans of the account do not wait for the homeserver. What
+    // arrives meanwhile comes after the stops: new, as if it came after the
+    // removal; a scan that writes after the removal is refused (its cutoff
+    // changed, history::scan_write).
+    let guard = index::history_lock(user, &account).await;
     let owner = user.to_owned();
     db::pool::with_user_db(pool, user, move |conn| {
         let _guard = guard;

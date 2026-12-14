@@ -115,7 +115,8 @@ push services see only ciphertext and timing. Details for the app: [privacy of a
 
 [^passkeys-app]: The app turns WebAuthn on when the device's WebView supports it. Android only
     lets an app use passkeys for a domain that lists the app in `/.well-known/assetlinks.json`,
-    which Rave serves when passkeys are configured. Android checks that file from the internet,
+    which Rave serves when passkeys are configured (the Play app; other builds only with
+    `PASSKEY_ANDROID_APPS`). Android checks that file from the internet,
     so it must be reachable at `https://<WEBAUTHN_RP_ID>/.well-known/assetlinks.json` with a
     publicly valid certificate and no redirect; when `WEBAUTHN_RP_ID` is a parent domain of
     Rave's address, or your proxy answers `/.well-known/` itself, serve the same file there. A
