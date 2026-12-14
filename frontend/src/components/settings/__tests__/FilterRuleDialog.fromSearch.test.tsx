@@ -116,6 +116,25 @@ describe("FilterRuleDialog from a search", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it("never starts with Also apply ticked, also when opened again after it was ticked", () => {
+    const box = () => screen.getByRole("checkbox", { name: /that match now/ }) as HTMLInputElement;
+    const first = render(
+      <FilterRuleDialog mode={{ type: "create", source: sourceFromSearch("from:bob") }} folders={FOLDERS} tags={TAGS} sieveMode={false} onClose={vi.fn()} />,
+    );
+    expect(box().disabled).toBe(false);
+    expect(box().checked).toBe(false);
+    fireEvent.click(box());
+    expect(box().checked).toBe(true);
+    // Closing unmounts the dialog; the next one starts over.
+    first.unmount();
+    render(<FilterRuleDialog mode={{ type: "create", source: sourceFromSender("bob@example.com") }} folders={FOLDERS} tags={TAGS} sieveMode={false} onClose={vi.fn()} />);
+    expect(box().checked).toBe(false);
+    // Nothing to apply: unticked.
+    count.value = 0;
+    fireEvent.change(screen.getByLabelText("Value"), { target: { value: "carol@example.com" } });
+    expect(box().checked).toBe(false);
+  });
+
   it("without the box ticked only the rule is saved", () => {
     createMutate.mockImplementation((_payload, opts: { onSuccess: () => void }) => opts.onSuccess());
     const { dialog, onClose } = open({ type: "create", source: sourceFromSearch("from:bob") });
