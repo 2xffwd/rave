@@ -35,6 +35,10 @@ mail-parser = "0.11.2"
 csv = "1"
 encoding_rs = "0.8"
 futures = "0.3.32"
+# Files uploads: the multipart parser axum uses, on a metered body, so text
+# fields and part headers are bounded while file parts stream (already in
+# the tree via axum's multipart).
+multer = "3"
 # Administration → Users → Export: the .tar.gz streamed to the browser.
 tar = { version = "0.4", default-features = false }
 flate2 = "1"

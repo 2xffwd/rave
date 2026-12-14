@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use axum::body::Body;
-use axum::extract::{Multipart, Path, Query, Request};
+use axum::extract::{Path, Query, Request};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
@@ -1037,6 +1037,153 @@ pub struct UploadQuery {
     pub client: Option<String>,
 }
 
+/// Bounds of an upload besides its files: the body limit is off for
+/// `POST /api/files` so file parts can stream to disk, which would leave
+/// the parser free to buffer part headers, a preamble or a text field of
+/// any size. The body goes to the parser through [`form::Metered`], which
+/// counts every byte, while the file parts count what they take; the rest
+/// (headers, boundaries, text fields) may be [`form::MAX_OVERHEAD`] at most.
+mod form {
+    use std::pin::Pin;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
+    use std::task::{Context, Poll};
+
+    use axum::body::{Body, BodyDataStream, Bytes};
+    use axum::http::StatusCode;
+    use futures::Stream;
+
+    use super::{AppError, codes, status};
+
+    /// Parts (files, `path` and `folder` fields) in one request.
+    pub const MAX_PARTS: usize = 1000;
+    /// A text field (`path`, `folder`): [`crate::files::names::MAX_DEPTH`]
+    /// levels of the longest name fit, with room for decomposed Unicode.
+    pub const MAX_TEXT: usize = 16 * 1024;
+    /// Everything but the file parts' bytes, in one request.
+    pub const MAX_OVERHEAD: u64 = 4 * 1024 * 1024;
+    /// The body is handed on in pieces this large at most, one per read of
+    /// the parser (which otherwise takes all that has arrived at once), so
+    /// what it holds besides the counted file bytes stays small.
+    const PIECE: usize = 64 * 1024;
+    /// What an error's `detail` repeats of a name or path, in bytes.
+    const DETAIL: usize = 200;
+
+    #[derive(Debug, Default)]
+    pub struct Meter {
+        read: AtomicU64,
+        files: AtomicU64,
+        over: AtomicBool,
+    }
+
+    impl Meter {
+        pub fn file_bytes(&self, n: usize) {
+            self.files.fetch_add(n as u64, Relaxed);
+        }
+
+        fn take(&self, n: usize) -> bool {
+            let read = self.read.fetch_add(n as u64, Relaxed) + n as u64;
+            let ok = read.saturating_sub(self.files.load(Relaxed)) <= MAX_OVERHEAD;
+            if !ok {
+                self.over.store(true, Relaxed);
+            }
+            ok
+        }
+
+        fn over(&self) -> bool {
+            self.over.load(Relaxed)
+        }
+    }
+
+    pub struct Metered {
+        body: BodyDataStream,
+        rest: Bytes,
+        meter: Arc<Meter>,
+        handed: bool,
+    }
+
+    impl Metered {
+        pub fn new(body: Body, meter: Arc<Meter>) -> Self {
+            Self { body: body.into_data_stream(), rest: Bytes::new(), meter, handed: false }
+        }
+    }
+
+    impl Stream for Metered {
+        type Item = Result<Bytes, std::io::Error>;
+
+        fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+            let this = &mut *self;
+            // The parser reads until it is told to wait: one piece per read.
+            if this.handed {
+                this.handed = false;
+                cx.waker().wake_by_ref();
+                return Poll::Pending;
+            }
+            if this.rest.is_empty() {
+                match Pin::new(&mut this.body).poll_next(cx) {
+                    Poll::Pending => return Poll::Pending,
+                    Poll::Ready(None) => return Poll::Ready(None),
+                    Poll::Ready(Some(Err(e))) => return Poll::Ready(Some(Err(std::io::Error::other(e)))),
+                    Poll::Ready(Some(Ok(b))) => this.rest = b,
+                }
+            }
+            let piece = this.rest.split_to(this.rest.len().min(PIECE));
+            if !this.meter.take(piece.len()) {
+                return Poll::Ready(Some(Err(std::io::Error::other("too much form data besides the files"))));
+            }
+            this.handed = true;
+            Poll::Ready(Some(Ok(piece)))
+        }
+    }
+
+    fn too_much() -> AppError {
+        status(StatusCode::PAYLOAD_TOO_LARGE, codes::UPLOAD_FAILED, "Too much form data besides the files")
+    }
+
+    /// A parser error as the API's.
+    pub fn error(meter: &Meter, e: multer::Error) -> AppError {
+        if meter.over() {
+            return too_much();
+        }
+        status(StatusCode::BAD_REQUEST, codes::UPLOAD_FAILED, format!("Invalid multipart data: {}", short(&e.to_string())))
+    }
+
+    /// A parser error in a file part (the stage's `Body` error).
+    pub fn message(meter: &Meter, e: &multer::Error) -> String {
+        if meter.over() { "too much form data besides the files".into() } else { short(&e.to_string()) }
+    }
+
+    /// A text field, read up to [`MAX_TEXT`].
+    pub async fn text(field: &mut multer::Field<'_>, meter: &Meter) -> Result<String, AppError> {
+        let mut buf = Vec::new();
+        loop {
+            match field.chunk().await {
+                Ok(Some(chunk)) => {
+                    if buf.len() + chunk.len() > MAX_TEXT {
+                        return Err(status(StatusCode::BAD_REQUEST, codes::UPLOAD_FAILED, "A form field is too long"));
+                    }
+                    buf.extend_from_slice(&chunk);
+                }
+                Ok(None) => break,
+                Err(e) => return Err(error(meter, e)),
+            }
+        }
+        String::from_utf8(buf).map_err(|_| status(StatusCode::BAD_REQUEST, codes::UPLOAD_FAILED, "A form field is not UTF-8"))
+    }
+
+    /// `s` cut to a few hundred bytes for an error's `detail`.
+    pub fn short(s: &str) -> String {
+        if s.len() <= DETAIL {
+            return s.to_string();
+        }
+        let mut cut = DETAIL;
+        while !s.is_char_boundary(cut) {
+            cut -= 1;
+        }
+        format!("{}…", &s[..cut])
+    }
+}
+
 /// `POST /api/files?parent=&conflict=`: multipart upload of one or more
 /// files, each streamed to disk (never held in memory) and checked against
 /// `FILES_MAX_UPLOAD_MB` and the quota as it comes. A file field's name may
@@ -1044,7 +1191,17 @@ pub struct UploadQuery {
 /// before it gives one; missing folders are made in the same transaction
 /// as the file. A text field `folder` makes an (empty) folder path. Each
 /// file is written on its own: when one fails, those before it stay.
-pub async fn upload(Extension(session): Extension<SessionState>, services: AppServices, Query(q): Query<UploadQuery>, mut multipart: Multipart) -> Result<Response, AppError> {
+pub async fn upload(
+    Extension(session): Extension<SessionState>,
+    services: AppServices,
+    Query(q): Query<UploadQuery>,
+    headers: HeaderMap,
+    body: Body,
+) -> Result<Response, AppError> {
+    let content_type = headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or_default();
+    let boundary = multer::parse_boundary(content_type).map_err(|_| status(StatusCode::BAD_REQUEST, codes::UPLOAD_FAILED, "Not a multipart upload"))?;
+    let meter = Arc::new(form::Meter::default());
+    let mut multipart = multer::Multipart::new(form::Metered::new(body, meter.clone()), boundary);
     let on_existing = OnExisting::parse(q.conflict.as_deref()).ok_or_else(|| AppError::BadRequest("conflict is rename, version or fail".into()))?;
     let created_by = client_of(q.client.as_deref())?;
     let store = store_for(&services, &session)?;
@@ -1060,27 +1217,37 @@ pub async fn upload(Extension(session): Extension<SessionState>, services: AppSe
     let mut pending_path: Option<String> = None;
     let mut outcome: Result<(), AppError> = Ok(());
 
+    let mut parts = 0;
     loop {
-        let field = match multipart.next_field().await {
+        let mut field = match multipart.next_field().await {
             Ok(Some(f)) => f,
             Ok(None) => break,
             Err(e) => {
-                outcome = Err(status(StatusCode::BAD_REQUEST, codes::UPLOAD_FAILED, format!("Invalid multipart data: {e}")));
+                outcome = Err(form::error(&meter, e));
                 break;
             }
         };
+        parts += 1;
+        if parts > form::MAX_PARTS {
+            outcome = Err(status(StatusCode::BAD_REQUEST, codes::UPLOAD_FAILED, format!("At most {} parts in one upload", form::MAX_PARTS)));
+            break;
+        }
         let field_name = field.name().unwrap_or_default().to_string();
         if field.file_name().is_none() {
-            let text = match field.text().await {
+            if !matches!(field_name.as_str(), "path" | "folder") {
+                outcome = Err(status(StatusCode::BAD_REQUEST, codes::UPLOAD_FAILED, "Unknown form field").with_detail(form::short(&field_name)));
+                break;
+            }
+            let text = match form::text(&mut field, &meter).await {
                 Ok(t) => t,
                 Err(e) => {
-                    outcome = Err(status(StatusCode::BAD_REQUEST, codes::UPLOAD_FAILED, format!("Invalid multipart data: {e}")));
+                    outcome = Err(e);
                     break;
                 }
             };
             match field_name.as_str() {
                 "path" => pending_path = Some(text),
-                "folder" => {
+                _ => {
                     let levels = match names::split_path(&text) {
                         Ok(l) => l,
                         Err(e) => {
@@ -1110,7 +1277,6 @@ pub async fn upload(Extension(session): Extension<SessionState>, services: AppSe
                         }
                     }
                 }
-                _ => {}
             }
             continue;
         }
@@ -1119,12 +1285,12 @@ pub async fn upload(Extension(session): Extension<SessionState>, services: AppSe
         let mut levels = match names::split_path(&rel) {
             Ok(l) => l,
             Err(e) => {
-                outcome = Err(files_error(FilesError::BadName(e)).with_detail(rel));
+                outcome = Err(files_error(FilesError::BadName(e)).with_detail(form::short(&rel)));
                 break;
             }
         };
         let name = levels.pop().unwrap_or_default();
-        let mime = kinds::mime_for(&name, field.content_type());
+        let mime = kinds::mime_for(&name, field.content_type().map(|m| m.as_ref()));
         let used = match run(&services, &session, |c| fdb::usage(c).map(|u| u.used)).await {
             Ok(u) => u,
             Err(e) => {
@@ -1133,10 +1299,17 @@ pub async fn upload(Extension(session): Extension<SessionState>, services: AppSe
             }
         };
         let room = quota.map(|q| q.saturating_sub(used)).unwrap_or(u64::MAX);
-        let staged = match store::stage(&store, field.map(|r| r.map_err(|e| e.to_string())), max, room).await {
+        let counted = field.map(|r| match r {
+            Ok(b) => {
+                meter.file_bytes(b.len());
+                Ok(b)
+            }
+            Err(e) => Err(form::message(&meter, &e)),
+        });
+        let staged = match store::stage(&store, counted, max, room).await {
             Ok(s) => s,
             Err(e) => {
-                outcome = Err(stage_error(e).with_detail(rel));
+                outcome = Err(stage_error(e).with_detail(form::short(&rel)));
                 break;
             }
         };
@@ -1169,7 +1342,7 @@ pub async fn upload(Extension(session): Extension<SessionState>, services: AppSe
             }
             Err(e) => {
                 forget_unused_blob(&services, &session, &store, &content.sha256).await;
-                outcome = Err(e.with_detail(rel));
+                outcome = Err(e.with_detail(form::short(&rel)));
                 break;
             }
         }

@@ -241,6 +241,68 @@ async fn uploads_stream_within_the_size_limit_and_the_quota() {
     assert_eq!(status_body["files"]["quota_bytes"], 3 * 1024 * 1024, "{status_body}");
 }
 
+impl Env {
+    /// A raw multipart body (boundary `XboundaryX`) to `POST /api/files`.
+    async fn upload_raw(&self, body: Vec<u8>) -> (StatusCode, usize, serde_json::Value) {
+        let ct = "multipart/form-data; boundary=XboundaryX";
+        let (status, _, bytes) = self.raw("POST", "/api/files", &[("content-type", ct)], Body::from(body)).await;
+        (status, bytes.len(), serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null))
+    }
+}
+
+/// The body limit is off for uploads (file parts stream to disk), so
+/// everything else in the form is bounded on its own: text fields, part
+/// headers, the number of parts, and what an error repeats.
+#[tokio::test]
+async fn upload_form_fields_and_headers_are_bounded() {
+    let e = env(|c| {
+        c.files_max_upload_mb = 8;
+        c.files_quota_mb = 16;
+    });
+    let long = "a".repeat(64 * 1024);
+
+    // A huge `path` is refused before it is read in full, and not echoed.
+    let (status, len, body) = e.upload_raw(format!(
+        "--XboundaryX\r\nContent-Disposition: form-data; name=\"path\"\r\n\r\n{long}\r\n--XboundaryX--\r\n"
+    ).into_bytes()).await;
+    assert_eq!((status, code(&body)), (StatusCode::BAD_REQUEST, "FILES_UPLOAD_FAILED"), "{body}");
+    assert!(len < 2048, "the answer repeats the field: {len} bytes");
+
+    // A field it does not know is refused, not read and ignored.
+    let (status, body) = e.upload("", &[("junk", None, long.as_bytes()), ("file", Some("a.txt"), b"a")]).await;
+    assert_eq!((status, code(&body)), (StatusCode::BAD_REQUEST, "FILES_UPLOAD_FAILED"), "{body}");
+
+    // Part headers of many MB.
+    let name = "h".repeat(5 * 1024 * 1024);
+    let (status, len, body) = e.upload_raw(format!(
+        "--XboundaryX\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{name}\"\r\n\r\nx\r\n--XboundaryX--\r\n"
+    ).into_bytes()).await;
+    assert_eq!((status, code(&body)), (StatusCode::PAYLOAD_TOO_LARGE, "FILES_UPLOAD_FAILED"), "{body}");
+    assert!(len < 2048);
+
+    // A long bad path (each level a good name, too many of them) is cut in `detail`.
+    let path = vec!["d".repeat(200); 40].join("/");
+    let (status, body) = e.upload("", &[("path", None, path.as_bytes()), ("file", Some("a.txt"), b"a")]).await;
+    assert_eq!((status, code(&body)), (StatusCode::BAD_REQUEST, "FILES_BAD_NAME"), "{body}");
+    assert!(body["error"]["detail"].as_str().unwrap().len() < 300, "{body}");
+
+    // At most so many parts.
+    let mut many = Vec::new();
+    for i in 0..1001 {
+        many.extend_from_slice(format!("--XboundaryX\r\nContent-Disposition: form-data; name=\"folder\"\r\n\r\nf{i}\r\n").as_bytes());
+    }
+    many.extend_from_slice(b"--XboundaryX--\r\n");
+    let (status, _, body) = e.upload_raw(many).await;
+    assert_eq!((status, code(&body)), (StatusCode::BAD_REQUEST, "FILES_UPLOAD_FAILED"), "{body}");
+
+    // File parts are not counted as form data: 6 MB in one part streams.
+    let big = vec![5u8; 6 * 1024 * 1024];
+    let (status, body) = e.upload("", &[("path", None, b"Big/six.bin"), ("file", Some("six.bin"), &big)]).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(body["files"][0]["size"], 6 * 1024 * 1024);
+    assert_eq!(e.tmp_count(), 0);
+}
+
 #[tokio::test]
 async fn saves_need_if_match_and_a_stale_one_becomes_a_conflict_version() {
     let e = env(|_| {});
