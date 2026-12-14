@@ -212,7 +212,9 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   and action has a Sieve form and that there is a condition: a regex condition, or no condition,
   had been left out of the generated script while the IDLE path skipped the rule as "in Sieve",
   and the sender-domain conditions are now generated as `address :domain`. Mail search's `cc:` /
-  `-cc:` are `PostFilters` on `cc_addresses`.
+  `-cc:` are `PostFilters` on `cc_addresses`. A condition field
+  `subject_or_body` (Rave's own path only: either field matches, a negative comparison needs both)
+  takes a search's free text.
 
 *In the app*
 

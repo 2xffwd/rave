@@ -948,6 +948,7 @@
         "cc": "Kopio",
         "subject": "Aihe",
         "body": "Sisältö (esikatselu)",
+        "subjectOrBody": "Aihe tai sisältö (esikatselu)",
         "hasAttachment": "Sisältää liitteen",
         "isReply": "On vastaus",
         "size": "Koko"
@@ -997,7 +998,7 @@
         "thisSender": "Tämä lähettäjä ({address})",
         "anyoneAt": "Kaikki osoitteesta {domain}",
         "notUsed": "Ei käytetä suodattimessa (suodattimissa ei ole ehtoja kansiolle, päivämäärälle, luettu-tilalle, tunnisteelle tai liitteen nimelle):",
-        "bodyHint": "Haun sanoista tulee ”Leipäteksti sisältää”: suodatin etsii niitä viestin tekstistä, ei aiheesta."
+        "bodyHint": "Haun sanoista tulee ”Aihe tai sisältö (esikatselu) sisältää”: suodatin etsii niitä aiheesta ja viestin tekstin alusta."
       }
     },
     "groups": {

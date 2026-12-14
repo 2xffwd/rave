@@ -948,6 +948,7 @@
         "cc": "Kopia",
         "subject": "Ämne",
         "body": "Innehåll (förhandsvisning)",
+        "subjectOrBody": "Ämne eller innehåll (förhandsvisning)",
         "hasAttachment": "Har bilaga",
         "isReply": "Är ett svar",
         "size": "Storlek"
@@ -997,7 +998,7 @@
         "thisSender": "Den här avsändaren ({address})",
         "anyoneAt": "Alla på {domain}",
         "notUsed": "Används inte i filtret (filter har inga villkor för mapp, datum, läst/oläst, etikett eller bilagans namn):",
-        "bodyHint": "Ord från sökningen blir ”Brödtext innehåller”: filtret letar efter dem i meddelandets text, inte i ämnet."
+        "bodyHint": "Ord från sökningen blir ”Ämne eller innehåll (förhandsvisning) innehåller”: filtret letar efter dem i ämnet och i början av meddelandets text."
       }
     },
     "groups": {

@@ -34,6 +34,7 @@ const FIELD_KEYS = {
   cc: "cc",
   subject: "subject",
   body: "body",
+  subject_or_body: "subjectOrBody",
   has_attachment: "hasAttachment",
   is_reply: "isReply",
   size: "size",
@@ -137,6 +138,7 @@ function ConditionRow({
         <option value="cc">{t("fields.cc")}</option>
         <option value="subject">{t("fields.subject")}</option>
         {!sieveMode && <option value="body">{t("fields.body")}</option>}
+        {!sieveMode && <option value="subject_or_body">{t("fields.subjectOrBody")}</option>}
         <option value="has_attachment">{t("fields.hasAttachment")}</option>
         <option value="is_reply">{t("fields.isReply")}</option>
         <option value="size">{t("fields.size")}</option>
@@ -599,7 +601,7 @@ export function FilterRuleDialog({
             </div>
           </div>
 
-          {source?.query && conditions.some((c) => c.field === "body") && (
+          {source?.query && conditions.some((c) => c.field === "subject_or_body") && (
             <p className="text-xs text-muted-foreground">{t("fromSearch.bodyHint")}</p>
           )}
           {runsInRaveOnly && (

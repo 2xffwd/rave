@@ -948,6 +948,7 @@
         "cc": "CC",
         "subject": "Oggetto",
         "body": "Corpo (anteprima)",
+        "subjectOrBody": "Oggetto o corpo (anteprima)",
         "hasAttachment": "Ha allegati",
         "isReply": "È una risposta",
         "size": "Dimensione"
@@ -997,7 +998,7 @@
         "thisSender": "Questo mittente ({address})",
         "anyoneAt": "Chiunque di {domain}",
         "notUsed": "Non usato nel filtro (i filtri non hanno condizioni su cartella, data, stato di lettura, etichetta o nome dell'allegato):",
-        "bodyHint": "Le parole della ricerca diventano «Il corpo contiene»: il filtro le cerca nel testo del messaggio, non nell'oggetto."
+        "bodyHint": "Le parole della ricerca diventano «Oggetto o corpo (anteprima) contiene»: il filtro le cerca nell'oggetto e all'inizio del testo del messaggio."
       }
     },
     "groups": {

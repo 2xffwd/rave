@@ -948,6 +948,7 @@
         "cc": "Kopi",
         "subject": "Emne",
         "body": "Innhold (forhåndsvisning)",
+        "subjectOrBody": "Emne eller innhold (forhåndsvisning)",
         "hasAttachment": "Har vedlegg",
         "isReply": "Er et svar",
         "size": "Størrelse"
@@ -997,7 +998,7 @@
         "thisSender": "Denne avsenderen ({address})",
         "anyoneAt": "Alle hos {domain}",
         "notUsed": "Brukes ikke i filteret (filtre har ingen vilkår for mappe, dato, lest/ulest, etikett eller vedleggets navn):",
-        "bodyHint": "Ord fra søket blir «Brødtekst inneholder»: filteret ser etter dem i meldingens tekst, ikke i emnet."
+        "bodyHint": "Ord fra søket blir «Emne eller innhold (forhåndsvisning) inneholder»: filteret ser etter dem i emnet og i starten av meldingens tekst."
       }
     },
     "groups": {

@@ -948,6 +948,7 @@
         "cc": "Cc",
         "subject": "Objet",
         "body": "Corps (aperçu)",
+        "subjectOrBody": "Objet ou corps (aperçu)",
         "hasAttachment": "Contient une pièce jointe",
         "isReply": "Est une réponse",
         "size": "Taille"
@@ -997,7 +998,7 @@
         "thisSender": "Cet expéditeur ({address})",
         "anyoneAt": "Tout le monde chez {domain}",
         "notUsed": "Non utilisé dans le filtre (les filtres n'ont pas de conditions de dossier, de date, d'état lu, d'étiquette ou de nom de pièce jointe) :",
-        "bodyHint": "Les mots de la recherche deviennent « Le corps contient » : le filtre les cherche dans le texte du message, pas dans l'objet."
+        "bodyHint": "Les mots de la recherche deviennent « Objet ou corps (aperçu) contient » : le filtre les cherche dans l'objet et le début du texte du message."
       }
     },
     "groups": {

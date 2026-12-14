@@ -28,11 +28,11 @@ describe("searchToFilter", () => {
     expect(r.unused.map((u) => u.raw)).toEqual(["-has:attachment"]);
   });
 
-  it("free text becomes one body condition per word, a quoted phrase staying whole", () => {
+  it("free text becomes one subject-or-body condition per word, a quoted phrase staying whole", () => {
     expect(searchToFilter('invoice "due date" from:shop@example.com').conditions).toEqual([
       { field: "from", op: "contains", value: "shop@example.com" },
-      { field: "body", op: "contains", value: "invoice" },
-      { field: "body", op: "contains", value: "due date" },
+      { field: "subject_or_body", op: "contains", value: "invoice" },
+      { field: "subject_or_body", op: "contains", value: "due date" },
     ]);
   });
 
@@ -60,11 +60,12 @@ describe("searchToFilter", () => {
 });
 
 describe("where the rule runs", () => {
-  it("body and regex conditions, tags and no conditions keep a rule in Rave", () => {
+  it("body, subject-or-body and regex conditions, tags and no conditions keep a rule in Rave", () => {
     const move = [{ action_type: "move" as const, action_value: "News" }];
     expect(sieveCapable([{ field: "from", op: "contains", value: "a" }], move)).toBe(true);
     expect(sieveCapable([{ field: "from", op: "domain_equals", value: "example.com" }], move)).toBe(true);
     expect(sieveCapable([{ field: "body", op: "contains", value: "a" }], move)).toBe(false);
+    expect(sieveCapable([{ field: "subject_or_body", op: "contains", value: "a" }], move)).toBe(false);
     expect(sieveCapable([{ field: "subject", op: "matches_regex", value: "a+" }], move)).toBe(false);
     expect(sieveCapable([{ field: "from", op: "contains", value: "a" }], [{ action_type: "tag", action_value: "t1" }])).toBe(false);
     expect(sieveCapable([], move)).toBe(false);

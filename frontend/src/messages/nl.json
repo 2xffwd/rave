@@ -948,6 +948,7 @@
         "cc": "Cc",
         "subject": "Onderwerp",
         "body": "Inhoud (voorbeeld)",
+        "subjectOrBody": "Onderwerp of inhoud (voorbeeld)",
         "hasAttachment": "Heeft bijlage",
         "isReply": "Is een antwoord",
         "size": "Grootte"
@@ -997,7 +998,7 @@
         "thisSender": "Deze afzender ({address})",
         "anyoneAt": "Iedereen bij {domain}",
         "notUsed": "Niet gebruikt in het filter (filters hebben geen voorwaarden voor map, datum, gelezen-status, label of bijlagenaam):",
-        "bodyHint": "Woorden uit de zoekopdracht worden “Tekst bevat”: het filter zoekt ze in de berichttekst, niet in het onderwerp."
+        "bodyHint": "Woorden uit de zoekopdracht worden “Onderwerp of inhoud (voorbeeld) bevat”: het filter zoekt ze in het onderwerp en het begin van de berichttekst."
       }
     },
     "groups": {

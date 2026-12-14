@@ -34,12 +34,15 @@ export interface FilterFromSearch {
   unused: ParsedFilter[];
 }
 
+/** Conditions on the message text: only Rave's own filters can check them. */
+export const TEXT_FIELDS: ReadonlySet<string> = new Set(["body", "subject_or_body"]);
+
 /** Header operators: `from:x` is "From contains x", `-from:x` "does not contain". */
 const HEADER_FIELDS: Record<string, FilterCondition["field"]> = { from: "from", to: "to", cc: "cc", subject: "subject" };
 
 /**
  * Split free text into words, keeping a quoted phrase as one ("monthly
- * report" stays together). Each becomes its own body condition, as a search
+ * report" stays together). Each becomes its own condition, as a search
  * wants every word.
  */
 function words(text: string): string[] {
@@ -48,7 +51,7 @@ function words(text: string): string[] {
   let m: RegExpExecArray | null;
   while ((m = re.exec(text)) !== null) {
     const word = (m[1] ?? m[2] ?? "").trim();
-    // A lone "-word" (not an operator) would mean "without": no body condition says that.
+    // A lone "-word" (not an operator) would mean "without": listed as not used.
     if (word && !(m[2] && word.startsWith("-"))) out.push(word);
   }
   return out;
@@ -57,9 +60,8 @@ function words(text: string): string[] {
 /**
  * The filter a search stands for. Header operators become "contains" (or,
  * negated, "does not contain") conditions, `has:attachment` the attachment
- * check, and the free text one "body contains" per word (a filter has no
- * "subject or body": a search's free text also looks at the subject, the
- * filter only at the body). Folders, dates, read state, tags, attachment
+ * check, and the free text one "subject or body contains" per word (as a
+ * search's free text looks at both). Folders, dates, read state, tags, attachment
  * names and invitations have no filter equivalent: they come back in
  * `unused`, as do the free text's "-words".
  */
@@ -78,7 +80,7 @@ export function searchToFilter(query: string): FilterFromSearch {
     }
   }
   for (const word of words(parsed.text)) {
-    conditions.push({ field: "body", op: "contains", value: word });
+    conditions.push({ field: "subject_or_body", op: "contains", value: word });
   }
   for (const raw of parsed.text.match(/(^|\s)-\S+/g) ?? []) {
     const token = raw.trim();
@@ -120,14 +122,15 @@ export function suggestedName(source: string): string {
 
 /**
  * Whether the rule can be handed to the mail server's Sieve (mirrors the
- * server's `is_sieve_capable`): it has conditions, none on the body or by a
+ * server's `is_sieve_capable`): it has conditions, none on the body (or
+ * subject or body) or by a
  * regular expression, and it does not tag. Other rules run only in Rave,
  * while it is connected to the account.
  */
 export function sieveCapable(conditions: FilterCondition[], actions: FilterAction[]): boolean {
   return (
     conditions.length > 0 &&
-    conditions.every((c) => c.field !== "body" && c.op !== "matches_regex") &&
+    conditions.every((c) => !TEXT_FIELDS.has(c.field) && c.op !== "matches_regex") &&
     actions.every((a) => a.action_type !== "tag")
   );
 }
@@ -163,7 +166,7 @@ export function sourceFromSearch(query: string): FilterSource {
  * messages that match now are found by the conditions (`query` dropped).
  */
 export function withoutBodyConditions(source: FilterSource): FilterSource {
-  const body = source.conditions.filter((c) => c.field === "body");
+  const body = source.conditions.filter((c) => TEXT_FIELDS.has(c.field));
   if (body.length === 0) return source;
   const text: ParsedFilter[] = body.map((c) => {
     const raw = /\s/.test(c.value) ? `"${c.value}"` : c.value;
@@ -171,7 +174,7 @@ export function withoutBodyConditions(source: FilterSource): FilterSource {
   });
   return {
     ...source,
-    conditions: source.conditions.filter((c) => c.field !== "body"),
+    conditions: source.conditions.filter((c) => !TEXT_FIELDS.has(c.field)),
     unused: [...(source.unused ?? []), ...text],
     query: undefined,
   };

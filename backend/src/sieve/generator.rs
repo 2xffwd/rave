@@ -2,7 +2,7 @@ use crate::db::filters::{FilterRule, FilterCondition, FilterAction};
 
 /// Returns true if the rule can be fully represented as a Sieve script: it
 /// has conditions and each of its conditions and actions has a Sieve form.
-/// Rules with `body` or regex conditions, `tag` actions or no conditions
+/// Rules with `body`, `subject_or_body` or regex conditions, `tag` actions or no conditions
 /// must stay in the IDLE path (a rule that left one out would be broader in
 /// Sieve, or missing from it while IDLE skipped it).
 pub fn is_sieve_capable(rule: &FilterRule) -> bool {
@@ -198,12 +198,13 @@ mod tests {
         let body = rule(vec![("body", "contains", "invoice")], vec![("move", Some("Bills"))]);
         let regex = rule(vec![("subject", "matches_regex", "^\\[x\\]")], vec![("mark_read", None)]);
         let tag = rule(vec![("from", "contains", "alice")], vec![("tag", Some("t1"))]);
+        let text = rule(vec![("subject_or_body", "contains", "invoice")], vec![("move", Some("Bills"))]);
         let none = rule(vec![], vec![("mark_read", None)]);
         let mixed = rule(vec![("from", "contains", "alice"), ("subject", "matches_regex", "x+")], vec![("delete", None)]);
-        for r in [&body, &regex, &tag, &none, &mixed] {
+        for r in [&body, &regex, &tag, &none, &mixed, &text] {
             assert!(!is_sieve_capable(r), "{:?}", r.conditions);
         }
-        assert_eq!(generate_sieve_script(&[body, regex, tag, none, mixed]), "# rav-filters\n");
+        assert_eq!(generate_sieve_script(&[body, regex, tag, none, mixed, text]), "# rav-filters\n");
         assert!(is_sieve_capable(&rule(vec![("subject", "contains", "x"), ("size", "greater_than", "100")], vec![("forward", Some("bob@example.com"))])));
     }
 }

@@ -948,6 +948,7 @@
         "cc": "Cc",
         "subject": "Assunto",
         "body": "Corpo (prévia)",
+        "subjectOrBody": "Assunto ou corpo (prévia)",
         "hasAttachment": "Tem anexo",
         "isReply": "É uma resposta",
         "size": "Tamanho"
@@ -997,7 +998,7 @@
         "thisSender": "Este remetente ({address})",
         "anyoneAt": "Qualquer pessoa em {domain}",
         "notUsed": "Não usado no filtro (os filtros não têm condições de pasta, data, estado de leitura, etiqueta ou nome de anexo):",
-        "bodyHint": "As palavras da pesquisa passam a «O corpo contém»: o filtro procura-as no texto da mensagem, não no assunto."
+        "bodyHint": "As palavras da pesquisa passam a «Assunto ou corpo (prévia) contém»: o filtro procura-as no assunto e no início do texto da mensagem."
       }
     },
     "groups": {

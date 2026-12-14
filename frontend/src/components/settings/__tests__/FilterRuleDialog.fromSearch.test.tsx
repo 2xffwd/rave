@@ -57,8 +57,9 @@ describe("FilterRuleDialog from a search", () => {
     const unused = within(dialog).getByTestId("filter-unused");
     expect(within(unused).getByText("folder: Archive")).toBeTruthy();
     expect(within(unused).getByText("unread")).toBeTruthy();
-    // Free text went to the body, and the dialog says so.
-    expect(within(dialog).getByText(/Words from the search become “Body contains”/)).toBeTruthy();
+    // Free text went to subject or body, and the dialog says so.
+    expect((within(dialog).getAllByLabelText("Field")[1] as HTMLSelectElement).value).toBe("subject_or_body");
+    expect(within(dialog).getByText(/Words from the search become “Subject or body \(preview\) contains”/)).toBeTruthy();
   });
 
   it("says when the rule runs in Rave only (the server's Sieve gets the others)", () => {
@@ -161,5 +162,15 @@ describe("FilterRuleDialog in Settings", () => {
     render(<FilterRuleDialog mode={{ type: "create" }} folders={FOLDERS} tags={TAGS} sieveMode={false} onClose={vi.fn()} />);
     expect(screen.getByRole("dialog", { name: "New filter rule" })).toBeTruthy();
     expect(screen.queryByRole("checkbox", { name: /that match now/ })).toBeNull();
+  });
+
+  it("offers Subject or body, but not for a server-side Sieve script", () => {
+    const { unmount } = render(<FilterRuleDialog mode={{ type: "create" }} folders={FOLDERS} tags={TAGS} sieveMode={false} onClose={vi.fn()} />);
+    const field = screen.getByLabelText("Field") as HTMLSelectElement;
+    expect([...field.options].map((o) => o.value)).toContain("subject_or_body");
+    unmount();
+    render(<FilterRuleDialog mode={{ type: "create" }} folders={FOLDERS} tags={TAGS} sieveMode onClose={vi.fn()} />);
+    const sieveField = screen.getByLabelText("Field") as HTMLSelectElement;
+    expect([...sieveField.options].map((o) => o.value)).not.toContain("subject_or_body");
   });
 });

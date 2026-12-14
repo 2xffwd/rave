@@ -9,7 +9,7 @@ use uuid::Uuid;
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct FilterCondition {
     /// Message field to inspect:
-    /// "from" | "to" | "cc" | "subject" | "body" |
+    /// "from" | "to" | "cc" | "subject" | "body" | "subject_or_body" |
     /// "has_attachment" | "is_reply" | "size"
     pub field: String,
     /// Comparison operator:
@@ -412,6 +412,13 @@ fn eval_condition(cond: &FilterCondition, ctx: &MessageContext<'_>) -> bool {
         "cc" => string_matches(ctx.cc_addresses, &cond.op, &cond.value),
         "subject" => string_matches(ctx.subject, &cond.op, &cond.value),
         "body" => string_matches(ctx.body_snippet, &cond.op, &cond.value),
+        // Either field matches; a negative comparison ("does not contain")
+        // holds only when it holds for both.
+        "subject_or_body" => {
+            let (subject, body) =
+                (string_matches(ctx.subject, &cond.op, &cond.value), string_matches(ctx.body_snippet, &cond.op, &cond.value));
+            if matches!(cond.op.as_str(), "not_contains" | "not_equals") { subject && body } else { subject || body }
+        }
         "has_attachment" => ctx.has_attachments,
         "is_reply" => ctx.is_reply,
         "size" => {
@@ -793,5 +800,17 @@ mod tests {
         let only: std::collections::HashSet<(String, u32)> = [("INBOX".to_string(), 1)].into_iter().collect();
         assert_eq!(cached_matches(&conn, &any, "any", Some(&only), 10).unwrap(), vec![("INBOX".to_string(), 1)]);
         assert!(cached_matches(&conn, &[], "all", None, 10).unwrap().is_empty(), "no conditions take nothing");
+    }
+
+    #[test]
+    fn subject_or_body_matches_either_and_negates_both() {
+        let cond = |op: &str| FilterCondition { field: "subject_or_body".into(), op: op.into(), value: "Invoice".into() };
+        let msg = |subject: &'static str, snippet: &'static str| MessageContext { body_snippet: snippet, ..ctx("a@example.com", "", "", subject) };
+        assert!(eval_condition(&cond("contains"), &msg("Your invoice", "")));
+        assert!(eval_condition(&cond("contains"), &msg("Hello", "the invoice is attached")));
+        assert!(!eval_condition(&cond("contains"), &msg("Hello", "nothing")));
+        assert!(eval_condition(&cond("not_contains"), &msg("Hello", "nothing")));
+        assert!(!eval_condition(&cond("not_contains"), &msg("Hello", "an invoice")), "in the body: not \"in neither\"");
+        assert!(!eval_condition(&cond("not_contains"), &msg("Invoice", "")));
     }
 }

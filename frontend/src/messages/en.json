@@ -948,6 +948,7 @@
         "cc": "CC",
         "subject": "Subject",
         "body": "Body (preview)",
+        "subjectOrBody": "Subject or body (preview)",
         "hasAttachment": "Has attachment",
         "isReply": "Is a reply",
         "size": "Size"
@@ -997,7 +998,7 @@
         "thisSender": "This sender ({address})",
         "anyoneAt": "Anyone at {domain}",
         "notUsed": "Not used in the filter (filters have no folder, date, read state, tag or attachment name conditions):",
-        "bodyHint": "Words from the search become “Body contains”: the filter looks for them in the message text, not in the subject."
+        "bodyHint": "Words from the search become “Subject or body (preview) contains”: the filter looks for them in the subject and the start of the message text."
       }
     },
     "groups": {

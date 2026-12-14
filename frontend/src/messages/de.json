@@ -948,6 +948,7 @@
         "cc": "CC",
         "subject": "Betreff",
         "body": "Inhalt (Vorschau)",
+        "subjectOrBody": "Betreff oder Inhalt (Vorschau)",
         "hasAttachment": "Hat Anhang",
         "isReply": "Ist eine Antwort",
         "size": "Größe"
@@ -997,7 +998,7 @@
         "thisSender": "Dieser Absender ({address})",
         "anyoneAt": "Alle bei {domain}",
         "notUsed": "Nicht im Filter verwendet (Filter haben keine Bedingungen für Ordner, Datum, Gelesen-Status, Tag oder Anhangsname):",
-        "bodyHint": "Wörter aus der Suche werden zu „Text enthält“: Der Filter sucht sie im Nachrichtentext, nicht im Betreff."
+        "bodyHint": "Wörter aus der Suche werden zu „Betreff oder Inhalt (Vorschau) enthält“: Der Filter sucht sie im Betreff und am Anfang des Nachrichtentexts."
       }
     },
     "groups": {

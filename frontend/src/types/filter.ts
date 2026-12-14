@@ -5,7 +5,7 @@ export type FilterCondition = {
    * Boolean fields (has_attachment, is_reply): op/value ignored.
    * Size field: uses greater_than / less_than ops with byte value.
    */
-  field: "from" | "to" | "cc" | "subject" | "body" | "has_attachment" | "is_reply" | "size";
+  field: "from" | "to" | "cc" | "subject" | "body" | "subject_or_body" | "has_attachment" | "is_reply" | "size";
   /**
    * Comparison operator.
    * String fields: contains | not_contains | equals | not_equals | starts_with | ends_with | matches_regex

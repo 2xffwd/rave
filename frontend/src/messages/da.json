@@ -948,6 +948,7 @@
         "cc": "Cc",
         "subject": "Emne",
         "body": "Indhold (uddrag)",
+        "subjectOrBody": "Emne eller indhold (uddrag)",
         "hasAttachment": "Har vedhæftet fil",
         "isReply": "Er et svar",
         "size": "Størrelse"
@@ -997,7 +998,7 @@
         "thisSender": "Denne afsender ({address})",
         "anyoneAt": "Alle hos {domain}",
         "notUsed": "Bruges ikke i filteret (filtre har ingen betingelser for mappe, dato, læst/ulæst, mærke eller vedhæftningens navn):",
-        "bodyHint": "Ord fra søgningen bliver til “Brødtekst indeholder”: filteret leder efter dem i beskedens tekst, ikke i emnet."
+        "bodyHint": "Ord fra søgningen bliver til “Emne eller indhold (uddrag) indeholder”: filteret leder efter dem i emnet og i starten af beskedens tekst."
       }
     },
     "groups": {
