@@ -177,6 +177,10 @@ export function Dialog({
               }}
               onCloseAutoFocus={(e) => {
                 e.preventDefault();
+                // Not when what closed it put focus somewhere on purpose (a field
+                // of the page, as the command palette's "Search" does).
+                const active = document.activeElement;
+                if (active && active !== document.body && !panelRef.current?.contains(active)) return;
                 if (opener.current?.isConnected) opener.current.focus({ preventScroll: true });
               }}
               onEscapeKeyDown={(e) => {
