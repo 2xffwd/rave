@@ -46,6 +46,8 @@ import {
 } from "@/lib/email-utils";
 import type { EmailAddress, MessageDetail } from "@/types/message";
 import { useReplyIdentity } from "@/hooks/useReplyIdentity";
+import { useMyAddresses } from "@/hooks/useMyAddresses";
+import { formatRecipients, replyRecipients } from "@/lib/replyRecipients";
 import { useReplyDraft } from "@/hooks/useCompose";
 import { apiGet } from "@/lib/api";
 import { createFadeSlideVariants, createScaleFadeVariants } from "@/lib/motion/variants";
@@ -111,6 +113,7 @@ export function MessageActionBar() {
 
   const { data } = useMessage(activeFolder, selectedMessageUid ?? 0);
   const replyIdentity = useReplyIdentity();
+  const myAddresses = useMyAddresses();
   const messageId = data ? extractHeader(data.raw_headers, "Message-ID") : null;
   const { data: replyDraft } = useReplyDraft(messageId);
 
@@ -159,16 +162,11 @@ export function MessageActionBar() {
   const isSeen = data?.flags.includes("\\Seen") ?? false;
   const isFlagged = data?.flags.includes("\\Flagged") ?? false;
 
-  // Reply All is redundant for 1-to-1 conversations (no other recipients besides sender + me)
+  // Reply All is redundant when it would address the same people as Reply.
   const isDirectConversation = (() => {
     if (!data) return false;
-    const myEmail = useAuthStore.getState().activeAccount()?.email ?? "";
-    const otherRecipients = [...data.to_addresses, ...data.cc_addresses].filter(
-      (a) =>
-        a.address.toLowerCase() !== myEmail.toLowerCase() &&
-        a.address.toLowerCase() !== data.from_address.toLowerCase(),
-    );
-    return otherRecipients.length === 0;
+    const all = replyRecipients(data, myAddresses, { all: true });
+    return all.cc.length === 0 && formatRecipients(all.to) === formatRecipients(replyRecipients(data, myAddresses).to);
   })();
 
   // Open an existing reply draft, reusing the already-loaded original message for the quote.
@@ -220,8 +218,9 @@ export function MessageActionBar() {
 
     const matchedId = replyIdentity(data);
     const hasHtml = !!(data.html && data.html.trim());
+    const { to } = replyRecipients(data, myAddresses);
     useComposeStore.getState().openReply({
-      to: data.from_address,
+      to: formatRecipients(to),
       cc: "",
       subject: buildReplySubject(data.subject),
       body: hasHtml ? "<p></p>" : "",
@@ -236,26 +235,16 @@ export function MessageActionBar() {
 
   const handleReplyAll = async () => {
     if (!data) return;
-    const myEmail = useAuthStore.getState().activeAccount()?.email ?? "";
     const refs = extractHeader(data.raw_headers, "References");
 
     if (await openExistingReplyDraft(refs, data)) return;
 
-    const replyTo = data.from_address;
-    const allRecipients = [
-      ...data.to_addresses,
-      ...data.cc_addresses,
-    ].filter(
-      (a) =>
-        a.address.toLowerCase() !== myEmail.toLowerCase() &&
-        a.address.toLowerCase() !== data.from_address.toLowerCase(),
-    );
-    const ccList = allRecipients.map((a) => a.address).join(", ");
+    const { to, cc } = replyRecipients(data, myAddresses, { all: true });
     const matchedId = replyIdentity(data);
     const hasHtml = !!(data.html && data.html.trim());
     useComposeStore.getState().openReply({
-      to: replyTo,
-      cc: ccList,
+      to: formatRecipients(to),
+      cc: formatRecipients(cc),
       subject: buildReplySubject(data.subject),
       body: hasHtml ? "<p></p>" : "",
       quotedHtml: hasHtml ? buildReplyQuoteHtml(data.html!, data.from_address, data.date) : null,
