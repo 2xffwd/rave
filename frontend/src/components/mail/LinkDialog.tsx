@@ -33,6 +33,8 @@ export function LinkDialog({ current, onDone }: LinkDialogProps) {
       title={t("link")}
       onClose={() => onDone(null)}
       size="sm"
+      // Phones: a centred card, not a bottom sheet over the text being edited.
+      mobile="center"
       initialFocus={input}
       footer={
         <>

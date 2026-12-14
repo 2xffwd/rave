@@ -106,7 +106,8 @@ export function MergeDialog(props: DialogProps) {
 /** The dialog's frame: a title, a scrolling body, the buttons. */
 function Frame({ title, onClose, children, buttons }: { title: React.ReactNode; onClose: () => void; children: React.ReactNode; buttons: React.ReactNode }) {
   return (
-    <Dialog onClose={onClose} title={title} size="lg" testId="merge-dialog" footer={buttons}>
+    // Phones: a sheet sized to its content (full screen left a gap above the buttons).
+    <Dialog onClose={onClose} title={title} size="lg" mobile="sheet" testId="merge-dialog" footer={buttons}>
       {children}
     </Dialog>
   );

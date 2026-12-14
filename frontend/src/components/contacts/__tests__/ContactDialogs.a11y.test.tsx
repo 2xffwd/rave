@@ -112,7 +112,10 @@ describe("contacts dialogs", () => {
 
   it("merge fields and link", async () => {
     const { unmount } = render(<MergeDialog group={group()} onClose={() => {}} onMerge={() => {}} isPending={false} />, { wrapper });
-    await check(await screen.findByRole("dialog"), /Anna Berg|Merge/);
+    const merge = await screen.findByRole("dialog");
+    // On phones a sheet sized to its content, not the whole screen.
+    expect(merge.className).toContain("max-h-[85dvh]");
+    await check(merge, /Anna Berg|Merge/);
     unmount();
     render(<MergeDialog group={group({ mergeable: false, linkable: true })} onClose={() => {}} onMerge={() => {}} isPending={false} />, { wrapper });
     await check(await screen.findByRole("dialog"), /Anna Berg|Link/);

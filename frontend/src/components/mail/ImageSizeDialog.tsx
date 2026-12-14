@@ -58,6 +58,8 @@ export function ImageSizeDialog({ file, info, onChoose }: ImageSizeDialogProps) 
       description={<span className="block truncate text-xs">{file.name}</span>}
       onClose={() => onChoose(null, false)}
       size="sm"
+      // Phones: a centred card, not a bottom sheet over the text being edited.
+      mobile="center"
       // Enter inserts the chosen size, wherever focus is (as before).
       onKeyDown={(e) => {
         if (e.key !== "Enter") return;

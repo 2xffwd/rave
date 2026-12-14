@@ -144,6 +144,9 @@ describe("mail dialogs (shared Dialog/AlertDialog)", () => {
     const dialog = await screen.findByRole("dialog", { name: "Link" });
     await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("URL")));
     expectModalDialog(dialog, { name: "Link" });
+    // On phones a centred card, so the text being linked stays in view.
+    expect(dialog.className).toContain("top-1/2");
+    expect(dialog.className.split(" ")).not.toContain("bottom-0");
     expectFocusTrapped(dialog);
     await expectNoAxeViolations(dialog);
     const page = vi.fn();
@@ -160,6 +163,7 @@ describe("mail dialogs (shared Dialog/AlertDialog)", () => {
     render(<ImageSizeDialog file={file} info={{ width: 4000, height: 3000 }} onChoose={onChoose} />);
     const dialog = await screen.findByRole("dialog");
     await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+    expect(dialog.className.split(" ")).not.toContain("bottom-0");
     expectFocusTrapped(dialog);
     await expectNoAxeViolations(dialog);
     fireEvent.keyDown(document.activeElement!, { key: "Enter" });
