@@ -4,7 +4,7 @@
 //!
 //! - [`names`]: what a name or an uploaded relative path may be.
 //! - [`store`]: the content-addressed blobs under `DATA_DIR/<user>/files`.
-//! - [`db`]: the rows (migration V147), one transaction per change.
+//! - [`db`]: the rows (migration V148), one transaction per change.
 //! - [`retention`]: which old versions go; [`maintain`] runs it with the
 //!   trash's 30 days and the stray-file sweeps.
 //! - [`query`]: the search syntax; [`kinds`]: file kinds and mail machinery.
