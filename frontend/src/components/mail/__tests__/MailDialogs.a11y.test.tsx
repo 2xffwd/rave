@@ -6,6 +6,10 @@ import { describe, expect, it, vi } from "vitest";
 import { closesOnEscape, expectFocusTrapped, expectModalDialog, expectNoAxeViolations, openDialog } from "@/test/dialog";
 
 vi.mock("@/lib/api", () => ({ apiGet: vi.fn(), apiPost: vi.fn(), apiPatch: vi.fn(), apiDelete: vi.fn() }));
+vi.mock("@/lib/imageResize", async (orig) => ({
+  ...(await orig<typeof import("@/lib/imageResize")>()),
+  resizeImage: vi.fn(async () => new Blob(["x"])),
+}));
 
 import { AddressList } from "../ReadingPane/AddressComponents";
 import { UnsubscribeButton } from "../ReadingPane/UnsubscribeButton";
@@ -13,6 +17,8 @@ import { CreateFolderDialog } from "../CreateFolderDialog";
 import { DiscardAlertDialog } from "../ComposeDialog/DiscardAlertDialog";
 import { AttachmentReminderDialog } from "../ComposeDialog/AttachmentReminderDialog";
 import { ConfirmReadDialog } from "@/components/shared/NavBadge";
+import { LinkDialog } from "../LinkDialog";
+import { ImageSizeDialog } from "../ImageSizeDialog";
 import type { MessageDetail } from "@/types/message";
 
 function Providers({ children }: { children: ReactNode }) {
@@ -130,5 +136,33 @@ describe("mail dialogs (shared Dialog/AlertDialog)", () => {
     await expectNoAxeViolations(dialog);
     fireEvent.keyDown(dialog, { key: "Escape" });
     expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
+  it("link (in the editor): starts in the address, Escape cancels without reaching the page", async () => {
+    const onDone = vi.fn();
+    render(<LinkDialog current="https://old.example" onDone={onDone} />);
+    const dialog = await screen.findByRole("dialog", { name: "Link" });
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("URL")));
+    expectModalDialog(dialog, { name: "Link" });
+    expectFocusTrapped(dialog);
+    await expectNoAxeViolations(dialog);
+    const page = vi.fn();
+    window.addEventListener("keydown", page);
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    window.removeEventListener("keydown", page);
+    expect(onDone).toHaveBeenCalledWith(null);
+    expect(page).not.toHaveBeenCalled();
+  });
+
+  it("image size: Enter inserts the chosen size", async () => {
+    const onChoose = vi.fn();
+    const file = new File(["x"], "photo.jpg", { type: "image/jpeg" });
+    render(<ImageSizeDialog file={file} info={{ width: 4000, height: 3000 }} onChoose={onChoose} />);
+    const dialog = await screen.findByRole("dialog");
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+    expectFocusTrapped(dialog);
+    await expectNoAxeViolations(dialog);
+    fireEvent.keyDown(document.activeElement!, { key: "Enter" });
+    expect(onChoose).toHaveBeenCalledWith("medium", false);
   });
 });
