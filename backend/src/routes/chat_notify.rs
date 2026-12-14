@@ -71,7 +71,8 @@ pub async fn set(
         Change::Unsnooze => mute::unsnooze(&c.meta, &pool, user, c.account, &room).await,
     };
     done.map_err(|e| AppError::InternalError(format!("chat notifications: {e}")))?;
-    Ok(Json(json!({ "room": c.meta.summary(&room).await })).into_response())
+    let summary = c.meta.visible_summary(user, &room).await.ok_or_else(|| AppError::NotFound("No such chat".into()))?;
+    Ok(Json(json!({ "room": summary })).into_response())
 }
 
 #[cfg(test)]

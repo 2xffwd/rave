@@ -57,7 +57,7 @@ pub fn page_read(conn: &Connection, account: &str, room: &str, token: Option<&st
     conn.execute(
         "UPDATE chat_index_rooms SET token = ?3, done = ?4, events = events + ?5, updated_at = ?6,
                 synced_ts = CASE WHEN ?7 THEN last_ts ELSE synced_ts END
-         WHERE account = ?1 AND room_id = ?2",
+         WHERE account = ?1 AND room_id = ?2 AND done = 0",
         params![account, room, token, i64::from(token.is_none()), events, now, from_newest],
     )
     .map(|_| ())
@@ -286,6 +286,18 @@ pub fn clear_room(conn: &Connection, account: &str, room: &str) -> Result<(), St
         conn.execute(&format!("DELETE FROM {table} WHERE account = ?1 AND room_id = ?2"), params![account, room])
             .map_err(err("Failed to clear chat index room"))?;
     }
+    Ok(())
+}
+
+/// Drop the payload and pending work while retaining a completed backfill.
+pub fn clear_history(conn: &Connection, account: &str, room: &str) -> Result<(), String> {
+    for table in ["chat_index_utd", "chat_index_files", "chat_kept"] {
+        conn.execute(&format!("DELETE FROM {table} WHERE account=?1 AND room_id=?2"), params![account, room])
+            .map_err(err("Failed to clear chat index history"))?;
+    }
+    conn.execute("INSERT INTO chat_index_rooms(account,room_id,done) VALUES (?1,?2,1)
+        ON CONFLICT(account,room_id) DO UPDATE SET done=1,token=NULL,synced_ts=last_ts,events=0",
+        params![account,room]).map_err(err("Failed to stop chat history backfill"))?;
     Ok(())
 }
 

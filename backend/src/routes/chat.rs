@@ -607,10 +607,28 @@ pub async fn rooms(Extension(session): Extension<SessionState>) -> Result<Respon
     }
     let (mut rooms, mut invite_list) = (Vec::new(), Vec::new());
     for c in &clients {
+        let Some(identity) = c.client.user_id() else { continue };
+        // When visibility is unavailable, skip this account rather than
+        // showing a removed conversation from its cached summary.
+        let histories = match crate::matrix::history::rooms(&session.user_hash, &c.client, None).await {
+            Ok(histories) => histories,
+            Err(error) => {
+                tracing::warn!(%error, "Chat: could not read account visibility");
+                continue;
+            }
+        };
         // Shared task boards are in Tasks, not here.
         let joined: Vec<Room> = c.client.joined_rooms().into_iter().filter(|r| !crate::matrix::boards::is_board(r)).collect();
         let hidden = crate::matrix::index::removed_or_empty(&session.user_hash, &c.client).await;
-        for mut summary in futures::future::join_all(joined.iter().map(|r| c.meta.summary(r))).await {
+        let summaries = futures::future::join_all(joined.iter().map(|r| c.meta.summary(&session.user_hash, r, histories.get(r.room_id().as_str())))).await;
+        let summaries = match super::chat_history::observe(&session.user_hash, identity.to_string(), c.account.as_str(), summaries).await {
+            Ok(summaries) => summaries,
+            Err(error) => {
+                tracing::warn!(%error, "Chat: could not record account metadata");
+                continue;
+            }
+        };
+        for mut summary in summaries {
             if hidden.contains(&(summary["id"].as_str().unwrap_or_default().into(), summary["last"]["event_id"].as_str().unwrap_or_default().into())) {
                 summary["last"] = serde_json::Value::Null;
             }
@@ -700,6 +718,9 @@ pub async fn timeline(
     Query(q): Query<TimelineQuery>,
 ) -> Result<Response, AppError> {
     let (c, room) = joined(&session.user_hash, &id).await?;
+    if let Err(error) = crate::matrix::history::refresh(&session.user_hash, &room, c.account.as_str(), None).await {
+        tracing::warn!(%error, "Chat: could not refresh timeline visibility");
+    }
     let t = c.timeline(room.room_id()).await.map_err(AppError::InternalError)?;
     let want = usize::from(q.back).min(MAX_BACK);
     let mut hit_start = match t.live_back_pagination_status().await {
@@ -739,7 +760,7 @@ pub async fn timeline(
         let fetch = missing.iter().take(10).map(|e| t.fetch_details_for_event(e));
         let _ = tokio::time::timeout(std::time::Duration::from_secs(2), futures::future::join_all(fetch)).await;
     }
-    let (mut messages, mut utd) = (Vec::new(), 0);
+    let (mut messages, mut utd) = (Vec::new(), 0usize);
     let other = |kind: &'static str| Shown { kind, ..Default::default() };
     let mut names: std::collections::HashMap<String, String> = std::collections::HashMap::new();
     let mut avatars: std::collections::HashMap<String, Option<String>> = std::collections::HashMap::new();
@@ -855,6 +876,26 @@ pub async fn timeline(
         }));
     }
     let hidden = crate::matrix::index::removed_or_empty(&session.user_hash, &c.client).await;
+    let candidates = messages.iter().flat_map(|message| [
+        message["event_id"].as_str(),
+        message["in_reply_to"]["event_id"].as_str(),
+        message["thread_root"].as_str(),
+    ]).flatten().map(str::to_owned).collect();
+    let histories = crate::matrix::history::for_events(&session.user_hash, &c.client, candidates).await.map_err(AppError::InternalError)?;
+    if let Some(history) = histories.get(&id) {
+        let before = messages.len();
+        messages.retain(|m| crate::matrix::history::visible(Some(history), m["event_id"].as_str()));
+        if messages.len() < before { hit_start = true; }
+        for m in &mut messages {
+            if m["in_reply_to"]["event_id"].as_str().is_some_and(|event| !history.events.contains(event) || hidden.contains(&(id.clone(), event.into()))) {
+                m["in_reply_to"] = serde_json::Value::Null;
+            }
+            if m["thread_root"].as_str().is_some_and(|event| !history.events.contains(event) || hidden.contains(&(id.clone(), event.into()))) {
+                m["thread_root"] = serde_json::Value::Null;
+            }
+        }
+        utd = messages.iter().filter(|m| m["kind"].as_str().is_some_and(|s| s.starts_with("utd"))).count();
+    }
     messages.retain_mut(|m| {
         let removed = |field: &str| m[field].as_str().is_some_and(|event| hidden.contains(&(id.clone(), event.into())));
         if removed("event_id") {

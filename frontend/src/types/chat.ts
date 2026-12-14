@@ -135,6 +135,7 @@ export interface ChatLast extends ChatShown {
 export type ChatNotifyLevel = "all" | "mentions" | "off";
 
 export interface ChatRoom {
+  history_id?: number;
   id: string;
   name: string | null;
   /** "whatsapp", "signal", ...; null for a plain Matrix room. */

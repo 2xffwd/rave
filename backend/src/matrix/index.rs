@@ -340,6 +340,15 @@ enum Op {
     Utd { room: String, event_id: String, session_id: String },
 }
 
+fn allowed_in_history(histories: &HashMap<String, super::history::Visibility>, op: &Op) -> bool {
+    let (room, target, source) = match op {
+        Op::Upsert { doc, source, .. } => (&doc.room, &doc.event_id, Some(source.as_str())),
+        Op::Delete { room, event_id, .. } | Op::Utd { room, event_id, .. } => (room, event_id, None),
+    };
+    let history = histories.get(room);
+    super::history::visible(history, Some(target)) && source.is_none_or(|event| super::history::visible(history, Some(event)))
+}
+
 /// One account's indexer.
 struct Indexer {
     user: String,
@@ -370,21 +379,21 @@ pub fn spawn(client: &Client, meta: Arc<RoomMeta>, user: &str, account: Account)
         files_wake: Notify::new(),
         generation: generation(user, account.as_str()),
     });
-    let (tx, rx) = mpsc::unbounded_channel::<(Option<Room>, Parsed)>();
+    let (tx, rx) = mpsc::channel::<(Room, String, Parsed)>(1024);
     {
-        let (tx, meta) = (tx.clone(), ix.meta.clone());
-        client.add_event_handler(move |_ev: AnySyncTimelineEvent, room: Room, raw: RawEvent| {
-            let (tx, meta) = (tx.clone(), meta.clone());
+        let (tx, ix) = (tx.clone(), ix.clone());
+        client.add_event_handler(move |ev: AnySyncTimelineEvent, room: Room, raw: RawEvent| {
+            let (tx, ix) = (tx.clone(), ix.clone());
             async move {
                 // Board rooms' notices are not chat (crate::matrix::boards),
                 // nor are a bridge's in its management room.
-                if super::boards::is_board(&room) || meta.bridge_room(&room).await.is_some() {
+                if super::boards::is_board(&room) || ix.meta.bridge_room(&room).await.is_some() {
                     return;
                 }
                 let Ok(v) = serde_json::from_str::<Value>(raw.get()) else { return };
                 let parsed = parse_event(&v);
-                if parsed != Parsed::Skip {
-                    let _ = tx.send((Some(room), parsed));
+                if parsed != Parsed::Skip && tx.try_send((room, ev.event_id().to_string(), parsed)).is_err() {
+                    tracing::warn!("Chat index: live queue full; catch-up will check the room");
                 }
             }
         });
@@ -428,10 +437,15 @@ impl Indexer {
         if EPOCHS.lock().unwrap_or_else(|e| e.into_inner()).get(&key).copied().unwrap_or(0) == epoch {
             return;
         }
+        let Some(identity) = self.client.user_id().map(ToString::to_string) else { return };
         let account = self.acct();
         let current = self.current();
         let restarted = db::pool::with_user_db(&self.db, &self.user, move |c| {
-            if current() { chat_index::restart_account(c, account) } else { Ok(()) }
+            if !current() { return Ok(()) }
+            let tx = db::write_tx(c).map_err(|e| e.to_string())?;
+            chat_index::restart_account(&tx, account)?;
+            super::history::reset_index(&tx, &identity)?;
+            tx.commit().map_err(|e| e.to_string())
         })
         .await;
         match restarted {
@@ -457,7 +471,11 @@ impl Indexer {
                 return;
             }
         };
-        let docs: Vec<ChatDoc> = rows.into_iter().map(kept_doc).collect();
+        let ids = rows.iter().map(|row| row.event_id.clone()).collect();
+        let Ok(histories) = super::history::for_events(&self.user, &self.client, ids).await else { return };
+        let docs: Vec<ChatDoc> = rows.into_iter().filter(|row| {
+            super::history::visible(histories.get(&row.room_id), Some(&row.event_id))
+        }).map(kept_doc).collect();
         let (engine, user, current) = (self.engine.clone(), self.user.clone(), self.current());
         let n = docs.len();
         match tokio::task::spawn_blocking(move || engine.open_chat_index(&user)?.apply_if(docs, &[], &current)).await {
@@ -501,7 +519,7 @@ impl Indexer {
     }
 
     /// Live events, written in batches.
-    async fn live(&self, mut rx: mpsc::UnboundedReceiver<(Option<Room>, Parsed)>) {
+    async fn live(&self, mut rx: mpsc::Receiver<(Room, String, Parsed)>) {
         loop {
             let Some(first) = rx.recv().await else { return };
             let mut batch = vec![first];
@@ -514,10 +532,12 @@ impl Indexer {
             }
             let mut names = Names::default();
             let mut ops = Vec::new();
-            for (room, parsed) in batch {
-                if let Some(room) = room
-                    && let Some(op) = self.op(&room, parsed, &mut names).await
-                {
+            for (room, event, parsed) in batch {
+                let visible = super::history::refresh(&self.user, &room, self.acct(), Some(&event)).await.unwrap_or_else(|error| {
+                    tracing::warn!(%error, "Chat index: could not verify live history");
+                    false
+                });
+                if visible && let Some(op) = self.op(&room, parsed, &mut names).await {
                     ops.push(op);
                 }
             }
@@ -575,7 +595,12 @@ impl Indexer {
         let tika = crate::search::tika::global().cloned();
         let _guard = history_lock(&self.user, self.acct()).await;
         let hidden = removed_or_empty(&self.user, &self.client).await;
-        let ops: Vec<_> = ops.into_iter().filter(|op| match op {
+        let events = ops.iter().flat_map(|op| match op {
+            Op::Upsert { doc, source, .. } => [Some(doc.event_id.clone()), Some(source.clone())],
+            Op::Delete { event_id, .. } | Op::Utd { event_id, .. } => [Some(event_id.clone()), None],
+        }).flatten().collect();
+        let histories = super::history::for_events(&self.user, &self.client, events).await?;
+        let ops: Vec<_> = ops.into_iter().filter(|op| allowed_in_history(&histories, op) && match op {
             Op::Upsert { doc, .. } => !hidden.contains(&(doc.room.clone(), doc.event_id.clone())),
             Op::Delete { room, event_id, .. } | Op::Utd { room, event_id, .. } => !hidden.contains(&(room.clone(), event_id.clone())),
         }).collect();
@@ -609,6 +634,10 @@ impl Indexer {
                     }
                 }
                 Op::Upsert { doc, file, source, media } => {
+                    // An edit sent after removal can refer to an older original.
+                    if doc.is_edit && histories.contains_key(&doc.room) && self.indexed(&upserts, &doc.event_id).await.is_none() {
+                        continue;
+                    }
                     if keep && !doc.own && !doc.is_edit
                         && let Some(m) = media
                     {
@@ -643,6 +672,7 @@ impl Indexer {
         let account = self.acct();
         let now = now_secs();
         let current = self.current();
+        let identity = self.client.user_id().map(ToString::to_string);
         let new_files = db::pool::with_user_db(&self.db, &self.user, move |c| {
             if !current() {
                 return Ok(false);
@@ -652,6 +682,10 @@ impl Indexer {
             }
             for ev in &resolved {
                 chat_index::utd_resolved(c, account, ev)?;
+            }
+            if let Some(identity) = identity {
+                let indexed: Vec<_> = resolved.iter().chain(utds.iter().map(|(_, event, _)| event)).cloned().collect();
+                super::history::mark_indexed(c, &identity, &indexed)?;
             }
             let mut added = false;
             for (room, ev, ts) in &files {
@@ -738,12 +772,15 @@ impl Indexer {
         if let Ok(Err(e)) = tokio::task::spawn_blocking(move || engine.open_chat_index(&user).map(|_| ())).await {
             tracing::warn!(user = %short(&self.user), error = %e, "Chat index: could not open");
         }
+        let Some(identity) = self.client.user_id().map(ToString::to_string) else { return };
         let mut swept: Option<tokio::time::Instant> = None;
+        let mut positions = HashMap::new();
         loop {
             self.restart_if_new_index().await;
             if swept.is_none_or(|t| t.elapsed() >= ROOM_SWEEP) {
                 swept = Some(tokio::time::Instant::now());
                 self.drop_left_rooms().await;
+                self.refresh_history_positions(&mut positions).await;
             }
             let mut rooms: Vec<(String, i64)> = Vec::new();
             for r in self.client.joined_rooms() {
@@ -752,8 +789,13 @@ impl Indexer {
                 }
                 rooms.push((r.room_id().to_string(), r.latest_event_timestamp().map_or(0, |t| u64::from(t.0) as i64)));
             }
+            let owner = identity.clone();
             let next = db::pool::with_user_db(&self.db, &self.user, move |c| {
                 chat_index::add_rooms(c, account, &rooms)?;
+                super::history::finish_backfill(c, &owner, account)?;
+                if let Some((room, events)) = super::history::pending_index(c, &owner, account)? {
+                    return Ok(Some(Work::Verified { room, events }));
+                }
                 Ok(match chat_index::next_room(c, account)? {
                     Some((room, token)) => Some(Work::History { room, token }),
                     None => chat_index::next_catch_up(c, account)?.map(|(room, last, synced)| Work::CatchUp { room, last, synced }),
@@ -773,7 +815,7 @@ impl Indexer {
                 }
             };
             let room_id = match &work {
-                Work::History { room, .. } | Work::CatchUp { room, .. } => room.clone(),
+                Work::History { room, .. } | Work::CatchUp { room, .. } | Work::Verified { room, .. } => room.clone(),
             };
             let room = <&RoomId>::try_from(room_id.as_str())
                 .ok()
@@ -782,8 +824,9 @@ impl Indexer {
             let Some(room) = room else {
                 // Left meanwhile: nothing more to read.
                 let rid = room_id.clone();
-                let _ = db::pool::with_user_db(&self.db, &self.user, move |c| {
-                    chat_index::page_read(c, account, &rid, None, 0, true, now_secs())
+                let _ = db::pool::with_user_db(&self.db, &self.user, move |c| match work {
+                    Work::Verified { .. } => chat_index::clear_room(c, account, &rid),
+                    _ => chat_index::page_read(c, account, &rid, None, 0, true, now_secs()),
                 })
                 .await;
                 continue;
@@ -798,6 +841,7 @@ impl Indexer {
                     })
                 }
                 Work::CatchUp { last, synced, .. } => self.catch_up(&room, synced).await.map(|_| (None, last)),
+                Work::Verified { events, .. } => self.read_verified(&room, &identity, events).await.map(|_| (None, 0)),
             };
             match result {
                 Ok((page, caught_up_to)) => {
@@ -805,7 +849,8 @@ impl Indexer {
                     let rid = room_id.clone();
                     let _ = db::pool::with_user_db(&self.db, &self.user, move |c| match page {
                         Some((next, count, first)) => chat_index::page_read(c, account, &rid, next.as_deref(), count, first, now_secs()),
-                        None => chat_index::caught_up(c, account, &rid, caught_up_to),
+                        None if caught_up_to != 0 => chat_index::caught_up(c, account, &rid, caught_up_to),
+                        None => Ok(()),
                     })
                     .await;
                     tokio::time::sleep(PAGE_PAUSE).await;
@@ -836,6 +881,51 @@ impl Indexer {
                 }
             }
         }
+    }
+
+    async fn refresh_history_positions(&self, positions: &mut HashMap<String, (Option<String>, Option<u64>)>) {
+        let Ok(histories) = super::history::cleared_rooms(&self.user, &self.client).await else { return };
+        for room in self.client.joined_rooms() {
+            let id = room.room_id().as_str();
+            if !histories.contains(id) { continue }
+            let marker = (room.last_prev_batch(), room.latest_event_timestamp().map(|ts| ts.0.into()));
+            if positions.get(id) == Some(&marker) { continue }
+            match super::history::refresh(&self.user, &room, self.acct(), None).await {
+                Ok(true) => { positions.insert(id.to_owned(), marker); }
+                Ok(false) => {}
+                Err(error) => tracing::warn!(%error, "Chat index: could not refresh history position"),
+            }
+        }
+    }
+
+    async fn read_verified(&self, room: &Room, identity: &str, events: Vec<String>) -> Result<(), PageError> {
+        let mut names = Names::default();
+        let mut ops = Vec::new();
+        for event in &events {
+            let Ok(id) = <&matrix_sdk::ruma::EventId>::try_from(event.as_str()) else { continue };
+            let raw = tokio::time::timeout(REQUEST_TIMEOUT, room.load_or_fetch_event(id, None)).await
+                .map_err(|_| PageError::Failed("Timed out reading verified chat event".into()))?;
+            let raw = match raw {
+                Ok(raw) => raw,
+                Err(error) if error.as_client_api_error().is_some_and(|error| matches!(error.status_code.as_u16(), 400 | 403 | 404 | 410)) => {
+                    // Gone or not ours to read; logged so a misbehaving server
+                    // does not hide events from search without a trace.
+                    let status = error.as_client_api_error().map(|error| error.status_code.as_u16());
+                    tracing::info!(user = %short(&self.user), ?status, "Chat index: skipped a verified event the homeserver would not return");
+                    continue;
+                }
+                Err(error) => return Err(PageError::Failed(error.to_string())),
+            };
+            if let Ok(value) = raw.raw().deserialize_as()
+                && let Some(op) = self.op(room, parse_event(&value), &mut names).await
+            {
+                ops.push(op);
+            }
+        }
+        self.write(ops).await.map_err(PageError::Failed)?;
+        let identity = identity.to_owned();
+        db::pool::with_user_db(&self.db, &self.user, move |conn| super::history::mark_indexed(conn, &identity, &events))
+            .await.map_err(PageError::Failed)
     }
 
     /// Read a room from its newest event back to `synced` (ms), at most
@@ -1135,6 +1225,7 @@ enum FileOutcome {
 enum Work {
     History { room: String, token: Option<String> },
     CatchUp { room: String, last: i64, synced: i64 },
+    Verified { room: String, events: Vec<String> },
 }
 
 enum Wake {
@@ -1200,7 +1291,18 @@ pub async fn forget(user: &str, account: Account, other_connected: bool) {
     if !matches!(removed, Ok(Ok(()))) {
         tracing::warn!(user = %short(user), "Chat index: could not remove a disconnected account's messages");
     }
-    if let Err(e) = db::pool::with_user_db(&db, user, move |c| chat_index::clear_account(c, a)).await {
+    if let Err(e) = db::pool::with_user_db(&db, user, move |c| {
+        // Full Matrix sign-out discards the local account. Keep only the
+        // cutoff needed if the same identity reconnects, never its titles.
+        let tx = db::write_tx(c).map_err(|e| e.to_string())?;
+        tx.execute("DELETE FROM chat_history WHERE account=? AND cutoff=0", [a]).map_err(|e| e.to_string())?;
+        tx.execute("UPDATE chat_history SET name='',receiver='',latest=0,active=0 WHERE account=?", [a]).map_err(|e| e.to_string())?;
+        tx.execute("UPDATE chat_history_events SET indexed=0 WHERE indexed=1 AND EXISTS (
+            SELECT 1 FROM chat_history h WHERE h.identity=chat_history_events.identity
+            AND h.room=chat_history_events.room AND h.account=?)", [a]).map_err(|e| e.to_string())?;
+        chat_index::clear_account(&tx, a)?;
+        tx.commit().map_err(|e| e.to_string())
+    }).await {
         tracing::warn!(user = %short(user), error = %e, "Chat index: could not clear its state");
     }
 }
@@ -1212,6 +1314,18 @@ static WRITES: LazyLock<std::sync::Mutex<HashMap<String, Arc<tokio::sync::Mutex<
 pub async fn history_lock(user: &str, account: &str) -> tokio::sync::OwnedMutexGuard<()> {
     let lock = WRITES.lock().unwrap_or_else(|e| e.into_inner()).entry(format!("{user}|{account}")).or_default().clone();
     lock.lock_owned().await
+}
+
+pub fn history_db() -> Result<&'static db::pool::DbPoolManager, String> {
+    DB.get().map(Arc::as_ref).ok_or_else(|| "Chat database unavailable".into())
+}
+
+pub fn remove_room_index(user: &str, account: &str, room: &str) -> Result<(), String> {
+    let engine = ENGINE.get().ok_or("Chat search unavailable")?;
+    if engine.has_chat_index(user) {
+        engine.open_chat_index(user)?.delete_room(account, room)?;
+    }
+    Ok(())
 }
 
 pub type Removed = std::collections::HashSet<(String, String)>;
@@ -1255,6 +1369,26 @@ pub fn remove_indexed(user: &str, account: &str, room: &str, ids: &[String]) -> 
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn history_drops_old_messages_keys_and_edits_to_old_targets() {
+        let room = "!room:example.com";
+        let histories = HashMap::from([(room.into(), super::super::history::Visibility {
+            events: ["$late".into(), "$edit".into()].into_iter().collect(),
+            latest: Some("$late".into()),
+        })]);
+        let message = |event: &str, source: &str, ts: i64| Op::Upsert {
+            doc: Box::new(ChatDoc { room: room.into(), event_id: event.into(), ts, ..Default::default() }),
+            file: None, source: source.into(), media: None,
+        };
+        assert!(!allowed_in_history(&histories, &message("$future", "$future", 9000)));
+        assert!(allowed_in_history(&histories, &message("$late", "$late", 10)));
+        assert!(allowed_in_history(&histories, &message("$late", "$edit", 40)));
+        assert!(!allowed_in_history(&histories, &message("$future", "$edit", 40)));
+        let utd = |event: &str| Op::Utd { room: room.into(), event_id: event.into(), session_id: "key".into() };
+        assert!(!allowed_in_history(&histories, &utd("$future")));
+        assert!(allowed_in_history(&histories, &utd("$late")));
+    }
 
     #[test]
     fn events_become_index_changes() {

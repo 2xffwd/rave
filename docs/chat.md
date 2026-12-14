@@ -194,6 +194,21 @@ Telegram among them) and on Matrix. The others see the same when you type; Setti
 message as your Matrix account (double puppeting), not as a stranger with your phone number, and
 in a bridged chat Rave shows your name and picture on that network.
 
+## Remove a conversation from Rave
+
+Right-click a chat in the list, long-press it on a phone, or open its ⋮ menu. Choose
+**Remove conversation from Rave** and confirm. This clears its history from your chat list,
+search, saved and kept messages, and identifiable private reminders. New messages bring the
+conversation back with its earlier history hidden, even when a message arrives late with an older
+timestamp. Other participants and the original service keep their copies. Copies may also remain in
+the Rave server's Matrix event cache, on Matrix servers, or in backups.
+
+In Settings → Chat → **Manage chat history**, you can select several conversations, including
+bridged conversations still known to Rave after an account is disconnected. Conversations
+with no reliable account match are listed under **Unknown account**. If the Matrix account itself
+is disconnected or Rave cannot verify the room’s current position, the conversation stays selected
+for retry. Reconnect the account and try again.
+
 ## Remove messages from Rave
 
 Open a message menu (long press on mobile) and choose **Select messages**. For a kept message,

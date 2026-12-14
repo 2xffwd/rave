@@ -440,6 +440,9 @@ const MIGRATIONS: &[(u32, &str)] = &[
     (138, include_str!("../../migrations/V138__board_visits.sql")),
     (139, include_str!("../../migrations/V139__webhook_mail_folders.sql")),
     (140, include_str!("../../migrations/V140__filter_agent.sql")),
+    (141, include_str!("../../migrations/V141__chat_history.sql")),
+    (142, include_str!("../../migrations/V142__chat_history_position.sql")),
+    (143, include_str!("../../migrations/V143__chat_history_anchor.sql")),
 ];
 
 #[cfg(test)]

@@ -548,8 +548,9 @@ pub async fn save(
     Json(b): Json<SavedBody>,
 ) -> Result<Response, AppError> {
     check_ids(&b.room, &b.event_id)?;
-    // Only messages of the user's chats.
+    // Serialize with removals so this cannot restore an old saved entry.
     let (c, _) = joined(&session.user_hash, &b.room).await?;
+    let _guard = crate::matrix::index::history_lock(&session.user_hash, c.account.as_str()).await;
     check_visible(&session.user_hash, &c, &b.room, &b.event_id).await?;
     let s = Saved { room: b.room, event_id: b.event_id, saved_at: crate::matrix::now_ms() };
     db::pool::with_user_db(&pool, &session.user_hash, move |conn| write_saved(conn, &add_saved(read_saved(conn)?, s)))
@@ -577,6 +578,22 @@ pub async fn unsave(
 }
 
 pub(super) async fn check_visible(user: &str, c: &UserClient, room: &str, event: &str) -> Result<(), AppError> {
+    let histories = crate::matrix::history::for_events(user, &c.client, vec![event.into()]).await.map_err(AppError::InternalError)?;
+    if let Some(history) = histories.get(room) {
+        let not_found = || AppError::NotFound("No such message".into());
+        if !history.events.contains(event) { return Err(not_found()) }
+        let joined = super::chat::joined_room(&c.client, room)?;
+        let ev = tokio::time::timeout(SAVED_FETCH, joined.load_or_fetch_event(&event_id(event)?, None)).await
+            .map_err(|_| not_found())?.map_err(|_| not_found())?;
+        let raw: Value = ev.raw().deserialize_as().unwrap_or_default();
+        let relation = &raw["content"]["m.relates_to"];
+        if relation["rel_type"] == "m.replace" {
+            let target = relation["event_id"].as_str().ok_or_else(not_found)?;
+            if !crate::matrix::history::known(user, &joined, target).await.map_err(AppError::InternalError)? {
+                return Err(not_found());
+            }
+        }
+    }
     if crate::matrix::index::removed(user, &c.client).await.map_err(AppError::InternalError)?.contains(&(room.into(), event.into())) {
         return Err(AppError::NotFound("No such message".into()));
     }
@@ -594,6 +611,21 @@ pub struct RemoveMessages {
 }
 
 fn linked_tasks(conn: &rusqlite::Connection, b: &RemoveMessages) -> rusqlite::Result<Vec<Value>> {
+    room_tasks(conn, &b.room, Some(&b.event_ids))
+}
+
+pub(super) fn clear_room_history(conn: &rusqlite::Connection, room: &str) -> Result<(), String> {
+    for task in room_tasks(conn, room, None).map_err(|e| e.to_string())? {
+        if task["reminder"] == true && let Some(id) = task["id"].as_str() {
+            crate::tasks::store::remove_task(conn, id)?;
+        }
+    }
+    let mut saved = read_saved(conn)?;
+    saved.retain(|s| s.room != room);
+    write_saved(conn, &saved)
+}
+
+fn room_tasks(conn: &rusqlite::Connection, target: &str, ids: Option<&[String]>) -> rusqlite::Result<Vec<Value>> {
     let mut stmt = conn.prepare("SELECT t.id,t.title,t.notes,r.task IS NOT NULL AND NOT EXISTS (SELECT 1 FROM task_comments WHERE task_id=t.id) FROM tasks t
         JOIN task_lists l ON l.id=t.list_id LEFT JOIN chat_reminders r ON r.task=t.id
         WHERE l.kind='local' AND l.detached=0 AND instr(t.notes,'/mail#/chat/')>0
@@ -605,7 +637,7 @@ fn linked_tasks(conn: &rusqlite::Connection, b: &RemoveMessages) -> rusqlite::Re
         let Some((_, path)) = notes.trim_end().rsplit_once("/mail#/chat/") else { continue };
         let Some((room, event)) = path.split_once('/') else { continue };
         let decode = |s: &str| url::form_urlencoded::parse(s.as_bytes()).next().map(|p| p.0.into_owned()).unwrap_or_default();
-        if decode(room) == b.room && b.event_ids.contains(&decode(event)) {
+        if decode(room) == target && ids.is_none_or(|list| list.contains(&decode(event))) {
             tasks.push(json!({"id": row.get::<_, String>(0)?, "title": row.get::<_, String>(1)?, "reminder": row.get::<_, bool>(3)?}));
         }
     }
@@ -823,6 +855,29 @@ mod tests {
         assert_eq!(linked_tasks(&conn, &b).unwrap()[0]["reminder"], false);
         b.event_ids.clear();
         assert!(linked_tasks(&conn, &b).unwrap().is_empty());
+    }
+
+    #[test]
+    fn clear_room_history_removes_only_saved_messages_and_private_reminders_in_that_room() {
+        let conn = db::pool::open_test_db();
+        conn.execute_batch("INSERT INTO task_lists(id,kind,name) VALUES(100,'local','Tasks'),(101,'matrix','Shared');
+            INSERT INTO tasks(id,list_id,uid,raw,title,notes) VALUES
+            ('private',100,'private','','Reminder','https://mail.example.com/mail#/chat/!r%3Aexample.com/%24a'),
+            ('other',100,'other','','Reminder','https://mail.example.com/mail#/chat/!s%3Aexample.com/%24b'),
+            ('shared',101,'shared','','Shared','https://mail.example.com/mail#/chat/!r%3Aexample.com/%24a');
+            INSERT INTO chat_reminders VALUES('private'),('other');").unwrap();
+        write_saved(&conn, &[
+            Saved { room: "!r:example.com".into(), event_id: "$a".into(), saved_at: 1 },
+            Saved { room: "!s:example.com".into(), event_id: "$b".into(), saved_at: 2 },
+        ]).unwrap();
+
+        clear_room_history(&conn, "!r:example.com").unwrap();
+
+        let tasks: Vec<String> = conn.prepare("SELECT id FROM tasks ORDER BY id").unwrap()
+            .query_map([], |row| row.get(0)).unwrap().collect::<Result<_, _>>().unwrap();
+        assert_eq!(tasks, ["other", "shared"]);
+        assert_eq!(read_saved(&conn).unwrap()[0].event_id, "$b");
+        assert_eq!(read_saved(&conn).unwrap().len(), 1);
     }
 
     #[test]

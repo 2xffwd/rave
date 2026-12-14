@@ -85,7 +85,7 @@ pub async fn search(
         relevance: p.order.as_deref() == Some("relevance"),
     };
     let user = session.user_hash.clone();
-    let (hits, total) = if mail_only || !engine.has_chat_index(&user) {
+    let (mut hits, mut total) = if mail_only || !engine.has_chat_index(&user) {
         (Vec::new(), 0)
     } else {
         tokio::task::spawn_blocking(move || engine.open_chat_index(&user)?.search(&query))
@@ -93,6 +93,26 @@ pub async fn search(
             .map_err(|e| AppError::InternalError(e.to_string()))?
             .map_err(AppError::InternalError)?
     };
+    if !hits.is_empty() && let Some(manager) = crate::matrix::global() {
+        // Recheck hits from an index opened before a removal or built by a
+        // previous version of the history filter.
+        let before = hits.len();
+        for client in manager.all(&session.user_hash).await {
+            let account = client.account.as_str();
+            let events: Vec<_> = hits.iter().filter(|hit| hit.account == account)
+                .map(|hit| hit.event_id.clone()).collect();
+            if events.is_empty() { continue }
+            match crate::matrix::history::for_events(&session.user_hash, &client.client, events).await {
+                Ok(histories) => hits.retain(|hit| hit.account != account
+                    || crate::matrix::history::visible(histories.get(&hit.room), Some(&hit.event_id))),
+                Err(error) => {
+                    tracing::warn!(%error, "Chat: could not verify search visibility");
+                    hits.retain(|hit| hit.account != account);
+                }
+            }
+        }
+        total = total.saturating_sub(before - hits.len());
+    }
     let mut hits = linked_names(&session.user_hash, hits).await;
     mark_kept(&session.user_hash, &mut hits).await;
     Ok(Json(json!({ "hits": hits, "total": total, "offset": offset, "limit": limit, "mail_only": mail_only })).into_response())
