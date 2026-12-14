@@ -196,6 +196,8 @@ struct Position {
     pending: Option<String>,
     page_anchor: Option<String>,
     observed_at: Option<u64>,
+    /// When the history was removed; a new removal changes it.
+    cutoff: i64,
 }
 
 async fn position(db: &db::pool::DbPoolManager, user: &str, identity: &str, room: &str, event: Option<&str>) -> Result<Option<Position>, String> {
@@ -205,12 +207,13 @@ async fn position(db: &db::pool::DbPoolManager, user: &str, identity: &str, room
             "SELECT anchor,page_from,page_anchor,
              (SELECT e.observed_at FROM chat_history_events e WHERE
               e.identity=h.identity AND e.room=h.room AND e.event=?3 AND e.verified=1)
-             FROM chat_history h WHERE identity=?1 AND room=?2 AND cutoff>0",
+             ,cutoff FROM chat_history h WHERE identity=?1 AND room=?2 AND cutoff>0",
             params![identity, room, event], |r| Ok(Position {
                 anchor: r.get(0)?,
                 pending: r.get(1)?,
                 page_anchor: r.get(2)?,
                 observed_at: r.get(3)?,
+                cutoff: r.get(4)?,
             }),
         ).optional().map_err(|e| e.to_string())
     }).await
@@ -254,68 +257,112 @@ impl Scan {
 fn record_page(
     conn: &Connection, identity: &str, room: &str, events: &[HistoryEvent], scan: &Scan, stops: &[String], next: Option<&str>,
 ) -> Result<i64, String> {
-    let tx = db::write_tx(conn).map_err(|e| e.to_string())?;
-    {
-        let mut insert = tx.prepare("INSERT OR IGNORE INTO chat_history_events(identity,room,event,preview_ts,observed_at,indexable,verified)
-            VALUES (?,?,?,?,?,?,0)").map_err(|e| e.to_string())?;
-        for (event, preview, indexable) in events {
-            insert.execute(params![identity, room, event, preview, super::now_ms(), indexable]).map_err(|e| e.to_string())?;
+    db::write_atomic(conn, |tx| {
+        {
+            let mut insert = tx.prepare("INSERT OR IGNORE INTO chat_history_events(identity,room,event,preview_ts,observed_at,indexable,verified)
+                VALUES (?,?,?,?,?,?,0)").map_err(|e| e.to_string())?;
+            for (event, preview, indexable) in events {
+                insert.execute(params![identity, room, event, preview, super::now_ms(), indexable]).map_err(|e| e.to_string())?;
+            }
         }
-    }
-    let mut pending = 0;
-    if let Some(next) = next {
-        tx.execute("UPDATE chat_history SET page_from=?1,page_anchor=?2 WHERE identity=?3 AND room=?4",
-            params![next,scan.json(),identity,room]).map_err(|e| e.to_string())?;
-        pending = tx.query_row("SELECT COUNT(*) FROM chat_history_events WHERE identity=? AND room=? AND verified=0",
-            [identity,room], |r| r.get(0)).map_err(|e| e.to_string())?;
-    } else {
-        tx.execute("UPDATE chat_history_events SET verified=1 WHERE identity=? AND room=? AND verified=0",
-            [identity,room]).map_err(|e| e.to_string())?;
-        tx.execute("UPDATE chat_history SET anchor=?1,page_from=NULL,page_anchor=NULL
-            WHERE identity=?2 AND room=?3", params![scan.anchors(stops),identity,room]).map_err(|e| e.to_string())?;
-    }
-    tx.commit().map_err(|e| e.to_string())?;
-    Ok(pending)
+        let mut pending = 0;
+        if let Some(next) = next {
+            tx.execute("UPDATE chat_history SET page_from=?1,page_anchor=?2 WHERE identity=?3 AND room=?4",
+                params![next,scan.json(),identity,room]).map_err(|e| e.to_string())?;
+            pending = tx.query_row("SELECT COUNT(*) FROM chat_history_events WHERE identity=? AND room=? AND verified=0",
+                [identity,room], |r| r.get(0)).map_err(|e| e.to_string())?;
+        } else {
+            tx.execute("UPDATE chat_history_events SET verified=1 WHERE identity=? AND room=? AND verified=0",
+                [identity,room]).map_err(|e| e.to_string())?;
+            tx.execute("UPDATE chat_history SET anchor=?1,page_from=NULL,page_anchor=NULL
+                WHERE identity=?2 AND room=?3", params![scan.anchors(stops),identity,room]).map_err(|e| e.to_string())?;
+        }
+        Ok(pending)
+    })
 }
 
 /// Forget an unfinished scan: its position and the events it read.
 fn discard_scan(conn: &Connection, identity: &str, room: &str) -> Result<(), String> {
-    let tx = db::write_tx(conn).map_err(|e| e.to_string())?;
-    tx.execute("DELETE FROM chat_history_events WHERE identity=? AND room=? AND verified=0", [identity,room])
-        .map_err(|e| e.to_string())?;
-    tx.execute("UPDATE chat_history SET page_from=NULL,page_anchor=NULL WHERE identity=? AND room=?", [identity,room])
-        .map_err(|e| e.to_string())?;
-    tx.commit().map_err(|e| e.to_string())
+    db::write_atomic(conn, |tx| {
+        tx.execute("DELETE FROM chat_history_events WHERE identity=? AND room=? AND verified=0", [identity,room])
+            .map_err(|e| e.to_string())?;
+        tx.execute("UPDATE chat_history SET page_from=NULL,page_anchor=NULL WHERE identity=? AND room=?", [identity,room])
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    })
 }
 
 /// The scan limit was reached before a stop: what the scan read is shown.
 /// Its newest events are added to the stops, and the old ones stay, in case
 /// they come back (an ignored sender) above the removed history.
 fn accept_scan(conn: &Connection, identity: &str, room: &str, scan: &Scan, stops: &[String]) -> Result<(), String> {
-    let tx = db::write_tx(conn).map_err(|e| e.to_string())?;
-    tx.execute("UPDATE chat_history_events SET verified=1 WHERE identity=? AND room=? AND verified=0", [identity,room])
-        .map_err(|e| e.to_string())?;
-    let anchors = serde_json::to_string(&scan.with(stops, 4 * ANCHORS)).map_err(|e| e.to_string())?;
-    tx.execute("UPDATE chat_history SET anchor=?1,page_from=NULL,page_anchor=NULL WHERE identity=?2 AND room=?3",
-        params![anchors,identity,room]).map_err(|e| e.to_string())?;
-    tx.commit().map_err(|e| e.to_string())
+    db::write_atomic(conn, |tx| {
+        tx.execute("UPDATE chat_history_events SET verified=1 WHERE identity=? AND room=? AND verified=0", [identity,room])
+            .map_err(|e| e.to_string())?;
+        let anchors = serde_json::to_string(&scan.with(stops, 4 * ANCHORS)).map_err(|e| e.to_string())?;
+        tx.execute("UPDATE chat_history SET anchor=?1,page_from=NULL,page_anchor=NULL WHERE identity=?2 AND room=?3",
+            params![anchors,identity,room]).map_err(|e| e.to_string())?;
+        Ok(())
+    })
 }
 
 /// No stop was found: the homeserver no longer returns those events (their
-/// sender is ignored, or they were purged), or a scan went back too far.
+/// sender is ignored, or they were purged).
 /// Nothing in this scan can be shown to come after the removal, so it is
 /// discarded, and the scan's newest events are added to the stops. That
 /// hides everything up to now. The old stops stay: an ignored sender's
 /// events, older ones from before the removal included, come back when the
 /// sender is no longer ignored, and the scan must stop above them again.
 fn reanchor(conn: &Connection, identity: &str, room: &str, scan: &Scan, stops: &[String]) -> Result<(), String> {
-    let tx = db::write_tx(conn).map_err(|e| e.to_string())?;
-    tx.execute("DELETE FROM chat_history_events WHERE identity=? AND room=? AND verified=0", [identity,room])
-        .map_err(|e| e.to_string())?;
-    let anchors = serde_json::to_string(&scan.with(stops, 4 * ANCHORS)).map_err(|e| e.to_string())?;
-    tx.execute("UPDATE chat_history SET anchor=?1,page_from=NULL,page_anchor=NULL WHERE identity=?2 AND room=?3",
-        params![anchors,identity,room]).map_err(|e| e.to_string())?;
-    tx.commit().map_err(|e| e.to_string())
+    db::write_atomic(conn, |tx| {
+        tx.execute("DELETE FROM chat_history_events WHERE identity=? AND room=? AND verified=0", [identity,room])
+            .map_err(|e| e.to_string())?;
+        let anchors = serde_json::to_string(&scan.with(stops, 4 * ANCHORS)).map_err(|e| e.to_string())?;
+        tx.execute("UPDATE chat_history SET anchor=?1,page_from=NULL,page_anchor=NULL WHERE identity=?2 AND room=?3",
+            params![anchors,identity,room]).map_err(|e| e.to_string())?;
+        Ok(())
+    })
+}
+
+/// The room a scan writes for, and the removal it started under.
+struct ScanRoom<'a> {
+    db: &'a db::pool::DbPoolManager,
+    user: &'a str,
+    account: &'a str,
+    identity: &'a str,
+    room: &'a str,
+    cutoff: i64,
+}
+
+/// Write a step of a scan, under the account's history lock (index writes
+/// and removals take it too) but only for as long as the write takes; the
+/// paging before it runs without it. Nothing is written, and `None`
+/// returned, when the room's history was removed again since the scan read
+/// its position (`cutoff` changed): that removal's stops apply instead.
+async fn scan_write<T: Send + 'static>(
+    at: &ScanRoom<'_>, f: impl FnOnce(&Connection, &str, &str) -> Result<T, String> + Send + 'static,
+) -> Result<Option<T>, String> {
+    let _guard = index::history_lock(at.user, at.account).await;
+    let (identity, room, cutoff) = (at.identity.to_owned(), at.room.to_owned(), at.cutoff);
+    db::pool::with_user_db(at.db, at.user, move |conn| db::write_atomic(conn, |tx| {
+        let same = tx.query_row("SELECT 1 FROM chat_history WHERE identity=? AND room=? AND cutoff=?",
+            params![identity, room, cutoff], |_| Ok(())).optional().map_err(|e| e.to_string())?.is_some();
+        if !same { return Ok(None) }
+        f(tx, &identity, &room).map(Some)
+    })).await
+}
+
+/// One scan of a room at a time (the indexer, the deliveries, the sweep and
+/// the timeline all refresh), held across its network requests.
+async fn scan_lock(user: &str, account: &str, room: &str) -> tokio::sync::OwnedMutexGuard<()> {
+    static SCANS: std::sync::LazyLock<std::sync::Mutex<HashMap<String, std::sync::Arc<tokio::sync::Mutex<()>>>>> =
+        std::sync::LazyLock::new(Default::default);
+    let lock = {
+        let mut scans = SCANS.lock().unwrap_or_else(|e| e.into_inner());
+        if scans.len() > 1_000 { scans.retain(|_, lock| std::sync::Arc::strong_count(lock) > 1) }
+        scans.entry(format!("{user}|{account}|{room}")).or_default().clone()
+    };
+    lock.lock_owned().await
 }
 
 pub async fn refresh(user: &str, room: &Room, account: &str, event: Option<&str>) -> Result<bool, String> {
@@ -330,13 +377,10 @@ async fn refresh_with_db(db: &db::pool::DbPoolManager, user: &str, room: &Room, 
     }
     // Nothing new can arrive in a room the account is not in.
     if room.state() != matrix_sdk::RoomState::Joined { return Ok(event.is_none()) }
-    // Held while paging (at most PAGE_LIMIT requests of REQUEST_TIMEOUT
-    // each), so a removal or an index write for this account can wait that
-    // long. A scan's progress is stored per page, so the lock could be
-    // released between pages if that ever matters.
-    let _guard = index::history_lock(user, account).await;
+    let _scan = scan_lock(user, account, id).await;
     let Some(saved) = position(db, user, identity, id, event).await? else { return Ok(true) };
     if saved.observed_at.is_some() { return Ok(true) }
+    let at = ScanRoom { db, user, account, identity, room: id, cutoff: saved.cutoff };
     let mut stop = match saved.anchor {
         Some(saved) => stops(&saved),
         // Removed while the account was not in the room, or by an earlier
@@ -346,13 +390,15 @@ async fn refresh_with_db(db: &db::pool::DbPoolManager, user: &str, room: &Room, 
             // reported the leave yet. Not done, so the sweep tries again and
             // takes stops after a rejoin.
             let Some(saved) = join_anchor(room).await? else { return Ok(false) };
-            // Discard documents previously indexed with an unverified boundary.
-            index::remove_room_index(user, account, id)?;
-            let (identity, id, saved_for_db) = (identity.to_owned(), id.to_owned(), saved.clone());
-            db::pool::with_user_db(db, user, move |conn| {
+            let (owner, acct, saved_for_db) = (user.to_owned(), account.to_owned(), saved.clone());
+            let written = scan_write(&at, move |conn, identity, room| {
                 conn.execute("UPDATE chat_history SET anchor=? WHERE identity=? AND room=?",
-                    params![saved_for_db,identity,id]).map(|_| ()).map_err(|e| e.to_string())
+                    params![saved_for_db,identity,room]).map_err(|e| e.to_string())?;
+                // Discard documents previously indexed with an unverified
+                // boundary (a failure rolls the anchor back, to retry).
+                index::remove_room_index(&owner, &acct, room)
             }).await?;
+            if written.is_none() { return Ok(false) }
             stops(&saved)
         }
     };
@@ -372,8 +418,7 @@ async fn refresh_with_db(db: &db::pool::DbPoolManager, user: &str, room: &Room, 
                 // takes: drop it, and what it had read, and scan again from
                 // the live end (as the index does with a refused token).
                 tracing::info!(user = %super::short(user), error = %e.message, "Chat: history scan position refused; scanning again from the live end");
-                let (identity, id) = (identity.to_owned(), id.to_owned());
-                db::pool::with_user_db(db, user, move |conn| discard_scan(conn, &identity, &id)).await?;
+                if scan_write(&at, discard_scan).await?.is_none() { return Ok(false) }
                 follow_pending = false;
                 from = None;
                 scan = Scan { newest: Vec::new() };
@@ -407,14 +452,13 @@ async fn refresh_with_db(db: &db::pool::DbPoolManager, user: &str, room: &Room, 
         }
         let next = if reached { None } else { page.end.filter(|next| Some(next) != from.as_ref()) };
         if !reached && next.is_none() {
-            return restart(db, user, identity, id, scan, &stop, event).await;
+            return restart(&at, scan, &stop, event).await;
         }
         events.reverse();
-        let (identity_owned, room_owned, next_for_db, scan_for_db, stop_for_db) =
-            (identity.to_owned(), id.to_owned(), next.clone(), Scan { newest: scan.newest.clone() }, stop.clone());
-        let pending = db::pool::with_user_db(db, user, move |conn| {
-            record_page(conn, &identity_owned, &room_owned, &events, &scan_for_db, &stop_for_db, next_for_db.as_deref())
-        }).await?;
+        let (next_for_db, scan_for_db, stop_for_db) = (next.clone(), Scan { newest: scan.newest.clone() }, stop.clone());
+        let Some(pending) = scan_write(&at, move |conn, identity, room| {
+            record_page(conn, identity, room, &events, &scan_for_db, &stop_for_db, next_for_db.as_deref())
+        }).await? else { return Ok(false) };
         let complete = match next {
             Some(next) if pending < SCAN_LIMIT => {
                 from = Some(next);
@@ -423,9 +467,9 @@ async fn refresh_with_db(db: &db::pool::DbPoolManager, user: &str, room: &Room, 
             Some(_) => {
                 tracing::warn!(user = %super::short(user), room = %id, events = pending,
                     "Chat: removed history stop not reached within the scan limit; showing what the scan read");
-                let (identity, id, scan, stop) = (identity.to_owned(), id.to_owned(), Scan { newest: scan.newest.clone() }, stop.clone());
-                db::pool::with_user_db(db, user, move |conn| accept_scan(conn, &identity, &id, &scan, &stop)).await?;
-                true
+                let (scan, stop) = (Scan { newest: scan.newest.clone() }, stop.clone());
+                scan_write(&at, move |conn, identity, room| accept_scan(conn, identity, room, &scan, &stop))
+                    .await?.is_some()
             }
             None => true,
         };
@@ -447,14 +491,12 @@ async fn refresh_with_db(db: &db::pool::DbPoolManager, user: &str, room: &Room, 
     Ok(false)
 }
 
-async fn restart(
-    db: &db::pool::DbPoolManager, user: &str, identity: &str, room: &str, scan: Scan, stops: &[String], event: Option<&str>,
-) -> Result<bool, String> {
-    tracing::warn!(user = %super::short(user), "Chat: removed history stop not found; hiding the room's history up to now");
-    let (identity, room, stops) = (identity.to_owned(), room.to_owned(), stops.to_vec());
-    db::pool::with_user_db(db, user, move |conn| reanchor(conn, &identity, &room, &scan, &stops)).await?;
+async fn restart(at: &ScanRoom<'_>, scan: Scan, stops: &[String], event: Option<&str>) -> Result<bool, String> {
+    tracing::warn!(user = %super::short(at.user), "Chat: removed history stop not found; hiding the room's history up to now");
+    let stops = stops.to_vec();
+    let written = scan_write(at, move |conn, identity, room| reanchor(conn, identity, room, &scan, &stops)).await?;
     // The event that started this refresh is part of what is now hidden.
-    Ok(event.is_none())
+    Ok(written.is_some() && event.is_none())
 }
 
 /// Once history is removed, the index works through verified event IDs.
@@ -922,6 +964,48 @@ mod tests {
         assert_eq!((jobs.len(), dropped), (MAX_WAITING, 500));
         for job in jobs { job.await }
         assert_eq!(ran.load(Ordering::SeqCst), MAX_WAITING);
+    }
+
+    #[tokio::test]
+    async fn a_scan_pages_without_the_history_lock_and_yields_to_a_new_removal() {
+        const USER: &str = "lock-test";
+        static DB: std::sync::OnceLock<db::pool::DbPoolManager> = std::sync::OnceLock::new();
+        let (temp, pool) = user_db(USER);
+        std::mem::forget(temp);
+        let db = DB.get_or_init(|| pool);
+        let hs = homeserver("join").await;
+        let room = hs.room();
+        hs.send((0..5).map(|i| message(&format!("$old{i}"), i)));
+        remove(db, USER, Some(anchor(&room).await.unwrap().unwrap())).await;
+        hs.send((0..50).map(|i| message(&format!("$new{i}"), 100 + i)));
+        // An index write (or a removal) holds the account's lock: the scan
+        // still reads the homeserver meanwhile, and writes once it is free.
+        let busy = index::history_lock(USER, "main").await;
+        let before = hs.requests.load(Ordering::SeqCst);
+        let scan = tokio::spawn({
+            let room = room.clone();
+            async move { refresh_with_db(DB.get().unwrap(), USER, &room, "main", None).await.unwrap() }
+        });
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while hs.requests.load(Ordering::SeqCst) == before { tokio::time::sleep(Duration::from_millis(5)).await }
+        }).await.expect("paged while the lock was held");
+        assert!(shown(db, USER, &["$new49"]).await.is_empty(), "nothing written while the lock is held");
+        // The history is removed again before the scan writes: its page is
+        // not stored, the new removal's stops apply.
+        db::pool::with_user_db(db, USER, |conn| {
+            conn.execute("UPDATE chat_history SET cutoff=20,anchor='[\"$new49\"]',page_from=NULL,page_anchor=NULL", [])
+                .map(|_| ()).map_err(|e| e.to_string())
+        }).await.unwrap();
+        drop(busy);
+        assert!(!scan.await.unwrap());
+        assert!(shown(db, USER, &["$new0", "$new49"]).await.is_empty());
+        let anchor: String = db::pool::with_user_db(db, USER, |conn| {
+            conn.query_row("SELECT anchor FROM chat_history", [], |r| r.get(0)).map_err(|e| e.to_string())
+        }).await.unwrap();
+        assert_eq!(stops(&anchor), ["$new49"]);
+        hs.send([message("$next", 9000)]);
+        assert!(refresh_with_db(db, USER, &room, "main", Some("$next")).await.unwrap());
+        assert_eq!(shown(db, USER, &["$new0", "$new49", "$next"]).await, ["$next"]);
     }
 
     #[tokio::test]
