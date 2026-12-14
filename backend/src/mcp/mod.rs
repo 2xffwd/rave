@@ -548,7 +548,7 @@ fn session_for(token: &VerifiedToken, creds: Option<&ImapCredentials>, config: &
     let mut folder_key = [0u8; 32];
     rand::rng().fill_bytes(&mut folder_key);
     SessionState {
-        account_id: format!("mcp-{}", token.id),
+        account_id: format!("{}{}", crate::auth::session::AGENT_ACCOUNT_PREFIX, token.id),
         email: creds.map_or_else(|| token.login.clone(), |c| c.email.clone()),
         password: creds.map(|c| c.password.clone()).unwrap_or_default(),
         user_hash: token.user_hash.clone(),
