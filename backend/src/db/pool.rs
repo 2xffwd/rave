@@ -63,6 +63,8 @@ pub struct DbPoolManager {
     gate: Arc<UserGate>,
     /// Disabled users and those who must change their password.
     flags: Arc<UserFlags>,
+    /// Usage counters waiting to be written (`crate::internal_stats`).
+    stats: Arc<crate::internal_stats::Counters>,
 }
 
 impl DbPoolManager {
@@ -80,7 +82,14 @@ impl DbPoolManager {
             pools: Mutex::new(HashMap::new()),
             gate: Arc::new(UserGate::default()),
             flags: Arc::new(UserFlags::default()),
+            stats: Arc::new(crate::internal_stats::Counters::from_env()),
         }
+    }
+
+    /// The users' usage counters (`crate::internal_stats`), written to their
+    /// databases every few seconds.
+    pub fn stats(&self) -> &Arc<crate::internal_stats::Counters> {
+        &self.stats
     }
 
     /// Which users are shut down; shared with whatever else writes under
@@ -449,6 +458,7 @@ const MIGRATIONS: &[(u32, &str)] = &[
     (147, include_str!("../../migrations/V147__import_left_out.sql")),
     (148, include_str!("../../migrations/V148__files.sql")),
     (149, include_str!("../../migrations/V149__files_import.sql")),
+    (151, include_str!("../../migrations/V151__internal_stats.sql")),
 ];
 
 #[cfg(test)]

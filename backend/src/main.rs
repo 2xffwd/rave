@@ -22,6 +22,7 @@ mod healthcheck;
 mod image_proxy;
 mod avatars;
 mod inline_parts;
+mod internal_stats;
 mod imap;
 mod imap_utf7;
 mod tag_jobs;
@@ -266,6 +267,7 @@ async fn server_main() -> Result<(), Box<dyn std::error::Error>> {
         config.db_pool_max_users,
     ));
     Arc::clone(&db_pool_manager).spawn_eviction_sweep();
+    internal_stats::spawn_flusher(Arc::clone(&db_pool_manager));
 
     // The server database (users, administrators' log), migrated now.
     let server_db = Arc::new(db::server::ServerDb::open(&config.data_dir)?);
@@ -582,6 +584,8 @@ async fn server_main() -> Result<(), Box<dyn std::error::Error>> {
     if !shutdown::global().drained(left).await {
         tracing::warn!("Sync or send still running at the end of the grace period, stopped (it resumes at the next start)");
     }
+    // The usage counts still in memory (crate::internal_stats).
+    let _ = tokio::time::timeout(Duration::from_secs(1), internal_stats::flush_all(&pools_at_exit)).await;
     // Fold the WAL files back into the databases.
     let checkpointed = tokio::time::timeout(
         Duration::from_secs(2),
