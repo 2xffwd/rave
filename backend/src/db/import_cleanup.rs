@@ -40,7 +40,7 @@ pub mod outcome {
 }
 
 /// Import rows of an account (keyed on Gmail's id, see V072).
-const IMPORT_ROW: &str = "l.account_id = ?1 AND (l.gm_msgid IS NOT NULL OR l.message_key LIKE 'gmuid:%')";
+const IMPORT_ROW: &str = "l.account_id = ?1 AND (l.gm_msgid IS NOT NULL OR l.message_key LIKE 'gmuid:%' OR l.message_key LIKE 'imp:%')";
 
 /// Why an imported message cannot go at the source now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

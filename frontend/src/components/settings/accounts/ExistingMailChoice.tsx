@@ -6,10 +6,10 @@ import { useTranslations } from "@/lib/i18n";
 export type ExistingMail = "new" | "days" | "all";
 
 /**
- * Existing mail: only new mail, the last N days, or (Gmail) the whole
- * account. The whole account is never preselected: it takes days and room,
- * so it is only offered here and started on the account card after its
- * estimate.
+ * Existing mail: only new mail, the inbox's last N days, or the whole account
+ * (Gmail's All Mail, or every folder of another IMAP server). The whole
+ * account is never preselected: it takes days and room, so it is only offered
+ * here and chosen and started on the account card after its estimate.
  */
 export function ExistingMailChoice({
   idPrefix,
@@ -17,15 +17,12 @@ export function ExistingMailChoice({
   onChange,
   days,
   onDays,
-  wholeOffered,
 }: {
   idPrefix: string;
   value: ExistingMail;
   onChange: (v: ExistingMail) => void;
   days: string;
   onDays: (d: string) => void;
-  /** Gmail: the whole account can be imported. */
-  wholeOffered: boolean;
 }) {
   const t = useTranslations("settings.accounts.import");
   const to = useTranslations("settings.otherAccounts");
@@ -57,8 +54,8 @@ export function ExistingMailChoice({
           {t("existingDaysUnit")}
         </>,
       )}
-      {wholeOffered && radio("all", t("existingAll"))}
-      {wholeOffered && value === "all" && <p className="pl-6 text-xs text-muted-foreground">{t("existingAllHint")}</p>}
+      {radio("all", t("existingAll"))}
+      {value === "all" && <p className="pl-6 text-xs text-muted-foreground">{t("existingAllHint")}</p>}
     </fieldset>
   );
 }

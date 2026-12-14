@@ -300,7 +300,7 @@ pub fn settle_trashed_before(conn: &Connection, account_id: i64, now: i64) -> Re
     };
     let sql = format!(
         "UPDATE fetch_ledger AS l SET mirrored_at = ?2, mirror_result = ?3
-         WHERE l.account_id = ?1 AND l.mirrored_at IS NULL AND l.gm_msgid IS NULL AND l.message_key NOT LIKE 'gmuid:%' AND {rule}"
+         WHERE l.account_id = ?1 AND l.mirrored_at IS NULL AND l.gm_msgid IS NULL AND l.message_key NOT LIKE 'gmuid:%' AND l.message_key NOT LIKE 'imp:%' AND {rule}"
     );
     let mut args: Vec<&dyn rusqlite::ToSql> = vec![&account_id, &now, &settled::TRASHED_BEFORE];
     args.extend(trash.iter().map(|t| t as &dyn rusqlite::ToSql));
@@ -638,7 +638,7 @@ pub fn not_delivered(conn: &Connection, account_id: i64) -> (u32, Option<String>
     let count = conn
         .query_row(
             "SELECT COUNT(*) FROM fetch_ledger WHERE account_id = ?1 AND result NOT IN ('lmtp', 'append', 'local', 'pending')
-                 AND gm_msgid IS NULL AND message_key NOT LIKE 'gmuid:%'",
+                 AND gm_msgid IS NULL AND message_key NOT LIKE 'gmuid:%' AND message_key NOT LIKE 'imp:%'",
             [account_id],
             |r| r.get(0),
         )
@@ -646,7 +646,7 @@ pub fn not_delivered(conn: &Connection, account_id: i64) -> (u32, Option<String>
     let last = conn
         .query_row(
             "SELECT result FROM fetch_ledger WHERE account_id = ?1 AND result NOT IN ('lmtp', 'append', 'local', 'pending')
-                 AND gm_msgid IS NULL AND message_key NOT LIKE 'gmuid:%'
+                 AND gm_msgid IS NULL AND message_key NOT LIKE 'gmuid:%' AND message_key NOT LIKE 'imp:%'
              ORDER BY fetched_at DESC, id DESC LIMIT 1",
             [account_id],
             |r| r.get(0),
@@ -922,10 +922,10 @@ pub struct MirrorCandidate {
 }
 
 /// Ledger rows of mail the ongoing fetch delivered here: not `pending`, not
-/// refused, never an import's row (`gm_msgid` / `gmuid:` keys), and with a
+/// refused, never an import's row (`gm_msgid` / `gmuid:` / `imp:` keys), and with a
 /// Message-ID to look the message up by at the source.
 const MIRRORABLE: &str = "l.account_id = ?1 AND l.mirrored_at IS NULL AND l.result IN ('lmtp', 'append', 'local')
-     AND l.gm_msgid IS NULL AND l.message_key NOT LIKE 'gmuid:%' AND l.message_key NOT LIKE 'hash:%'";
+     AND l.gm_msgid IS NULL AND l.message_key NOT LIKE 'gmuid:%' AND l.message_key NOT LIKE 'imp:%' AND l.message_key NOT LIKE 'hash:%'";
 
 /// (ledger id, message key, remote folder, size, remote UID, UIDVALIDITY).
 type CandidateRow = (i64, String, String, u32, u32, u32);

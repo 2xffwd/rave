@@ -742,8 +742,10 @@ pub async fn update(
     Ok(Json(AccountView { import, source_cleanup, ..view(account, today, nd) }).into_response())
 }
 
-/// `POST /api/fetch-accounts/{id}/import/estimate`: messages, size and days
-/// (Gmail only; `FETCH_IMPORT_NOT_GMAIL`, `FETCH_IMPORT_NO_ALL_MAIL`).
+/// `POST /api/fetch-accounts/{id}/import/estimate`: messages, size and days.
+/// Gmail: All Mail (`kind` gmail; `FETCH_IMPORT_NO_ALL_MAIL` when it is
+/// hidden); any other IMAP server: its folders, each with where it goes
+/// here, its messages and whether it is chosen (`kind` folders).
 pub async fn import_estimate(
     Extension(session): Extension<SessionState>,
     Extension(fetch): Fetch,
@@ -769,15 +771,61 @@ pub async fn import_status(
     Ok(Json(v).into_response())
 }
 
-/// `POST /api/fetch-accounts/{id}/import/start`: start, or resume after Stop.
+/// What `import/start` may say (an empty body: resume as it was).
+#[derive(Debug, Deserialize, Default)]
+pub struct ImportStartBody {
+    /// Any IMAP server but Gmail: the source folders (as the estimate
+    /// listed them) and whether each is to be imported; makes the job a
+    /// folders import.
+    #[serde(default)]
+    pub folders: Option<Vec<ImportFolderChoice>>,
+    /// Where the source's own folders go here (a folder name; none: at the top).
+    #[serde(default)]
+    pub prefix: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ImportFolderChoice {
+    pub name: String,
+    pub chosen: bool,
+}
+
+/// Most folders one start may list, and the longest prefix.
+const MAX_IMPORT_FOLDERS: usize = 10_000;
+const MAX_IMPORT_PREFIX: usize = 200;
+
+/// `POST /api/fetch-accounts/{id}/import/start`: start, or resume after Stop;
+/// with `folders`, the import of those folders (any IMAP server).
 pub async fn import_start(
     Extension(session): Extension<SessionState>,
     Extension(fetch): Fetch,
     Path(id): Path<i64>,
+    body: axum::body::Bytes,
 ) -> Result<Response, AppError> {
     let svc = service(fetch)?;
     note(&svc, &session);
-    svc.import_start(&session.user_hash, id).await?;
+    let body: ImportStartBody = if body.iter().all(u8::is_ascii_whitespace) {
+        ImportStartBody::default()
+    } else {
+        serde_json::from_slice(&body).map_err(|_| AppError::BadRequest("Invalid request body".into()))?
+    };
+    let folders = match body.folders {
+        Some(list) => {
+            let prefix = body.prefix.map(|p| p.trim().to_string()).filter(|p| !p.is_empty());
+            if list.len() > MAX_IMPORT_FOLDERS
+                || list.iter().any(|f| f.name.is_empty() || f.name.len() > 1000 || f.name.chars().any(char::is_control))
+                || prefix.as_ref().is_some_and(|p| p.len() > MAX_IMPORT_PREFIX || p.chars().any(char::is_control))
+            {
+                return Err(invalid("folders"));
+            }
+            Some(db::fetch_import::FolderChoices { folders: list.into_iter().map(|f| (f.name, f.chosen)).collect(), prefix })
+        }
+        None => None,
+    };
+    match folders {
+        Some(f) => svc.import_start_with(&session.user_hash, id, Some(f)).await?,
+        None => svc.import_start(&session.user_hash, id).await?,
+    }
     import_status(Extension(session), Extension(Some(svc)), Path(id)).await
 }
 

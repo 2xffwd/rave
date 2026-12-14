@@ -254,6 +254,17 @@ impl FetchService {
     /// Start an account's import (or resume it): a stopped or finished one
     /// runs from where it stood. One per user.
     pub async fn import_start(self: &Arc<Self>, user_hash: &str, id: i64) -> Result<(), FetchError> {
+        self.import_start_with(user_hash, id, None).await
+    }
+
+    /// `import_start`; with `folders` (the source folders and whether each is
+    /// chosen, and the prefix here) the job becomes a folders import (#97).
+    pub async fn import_start_with(
+        self: &Arc<Self>,
+        user_hash: &str,
+        id: i64,
+        folders: Option<db::fetch_import::FolderChoices>,
+    ) -> Result<(), FetchError> {
         self.load_fetchable(user_hash, id).await?;
         let now = super::now();
         // Looked at and started under the write lock: two starts at once
@@ -262,6 +273,9 @@ impl FetchService {
             db::write_atomic(c, |c| {
                 if db::fetch_import::running(c)?.is_some_and(|other| other != id) {
                     return Ok(false);
+                }
+                if let Some(choices) = &folders {
+                    db::fetch_import::set_kind(c, id, Some(choices), now)?;
                 }
                 db::fetch_import::start(c, id, now)?;
                 Ok(true)

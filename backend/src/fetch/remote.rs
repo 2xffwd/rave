@@ -99,6 +99,8 @@ pub struct RemoteFolder {
     pub name: String,
     /// LIST attributes, e.g. `\All`, `\Trash`, `\Junk`, `\Noselect`.
     pub attributes: Vec<String>,
+    /// The hierarchy delimiter (`/`, `.`), when the server has one.
+    pub delimiter: Option<String>,
 }
 
 impl RemoteFolder {
@@ -233,6 +235,12 @@ pub trait RemoteSession: Send {
     async fn storage_used(&mut self) -> Result<Option<u64>, FetchError> {
         Ok(None)
     }
+    /// The EMAILID (OBJECTID, RFC 8474) of these UIDs of the selected folder:
+    /// the same for one message in every folder. Only when the server offers
+    /// OBJECTID; empty otherwise.
+    async fn fetch_object_ids(&mut self, _uids: &[u32]) -> Result<std::collections::HashMap<u32, String>, FetchError> {
+        Ok(std::collections::HashMap::new())
+    }
 }
 
 /// How a server can move messages without touching any other message.
@@ -345,6 +353,100 @@ fn meta_from_fetch(fetch: &async_imap::types::Fetch) -> Option<RemoteMeta> {
         from: header_text("From"),
         subject: header_text("Subject"),
     })
+}
+
+/// `UID FETCH <set> (UID EMAILID)` written and read on the connection itself:
+/// the IMAP parser does not know EMAILID (RFC 8474) and would fail the
+/// response. Called between commands, when nothing else is buffered; the
+/// answer is bounded by the session's byte budget and `limit` lines. Any
+/// other untagged answer is read past (a literal in it too).
+pub async fn object_ids_raw<S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin>(
+    stream: &mut S,
+    set: &str,
+    limit: usize,
+) -> Result<std::collections::HashMap<u32, String>, async_imap::error::Error> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    const TAG: &str = "RVOID";
+    stream.write_all(format!("{TAG} UID FETCH {set} (UID EMAILID)\r\n").as_bytes()).await?;
+    stream.flush().await?;
+    let mut out = std::collections::HashMap::new();
+    let mut buf: Vec<u8> = Vec::new();
+    let mut lines = 0usize;
+    // One line (with any literal in it), without the final CRLF.
+    async fn line<S: tokio::io::AsyncRead + Unpin>(stream: &mut S, buf: &mut Vec<u8>) -> std::io::Result<String> {
+        let mut text = Vec::new();
+        loop {
+            let end = loop {
+                if let Some(i) = buf.windows(2).position(|w| w == b"\r\n") {
+                    break i;
+                }
+                if buf.len() > 64 << 10 {
+                    return Err(std::io::Error::other("line too long"));
+                }
+                let mut chunk = [0u8; 4096];
+                let n = stream.read(&mut chunk).await?;
+                if n == 0 {
+                    return Err(std::io::ErrorKind::UnexpectedEof.into());
+                }
+                buf.extend_from_slice(&chunk[..n]);
+            };
+            let piece: Vec<u8> = buf.drain(..end + 2).take(end).collect();
+            // A literal `{n}` at the end: its bytes, then the rest of the line.
+            let literal = std::str::from_utf8(&piece)
+                .ok()
+                .and_then(|p| p.strip_suffix('}'))
+                .and_then(|p| p.rsplit_once('{'))
+                .and_then(|(_, n)| n.trim_end_matches('+').parse::<usize>().ok());
+            text.extend_from_slice(&piece);
+            match literal {
+                Some(n) if n <= 1 << 20 => {
+                    while buf.len() < n {
+                        let mut chunk = [0u8; 4096];
+                        let got = stream.read(&mut chunk).await?;
+                        if got == 0 {
+                            return Err(std::io::ErrorKind::UnexpectedEof.into());
+                        }
+                        buf.extend_from_slice(&chunk[..got]);
+                    }
+                    buf.drain(..n);
+                }
+                Some(_) => return Err(std::io::Error::other("literal too long")),
+                None => return Ok(String::from_utf8_lossy(&text).into_owned()),
+            }
+        }
+    }
+    loop {
+        let l = line(stream, &mut buf).await?;
+        if let Some(rest) = l.strip_prefix(TAG).and_then(|r| r.strip_prefix(' ')) {
+            let (status, text) = rest.split_once(' ').unwrap_or((rest, ""));
+            return match status.to_ascii_uppercase().as_str() {
+                "OK" => Ok(out),
+                "NO" => Err(async_imap::error::Error::No(text.to_string())),
+                _ => Err(async_imap::error::Error::Bad(text.to_string())),
+            };
+        }
+        lines += 1;
+        if lines > limit {
+            return Err(async_imap::error::Error::Bad("more answers than asked for".into()));
+        }
+        if let Some((uid, id)) = parse_object_id(&l) {
+            out.insert(uid, id);
+        }
+    }
+}
+
+/// The UID and EMAILID of one `* n FETCH (... UID u ... EMAILID (id) ...)` line.
+pub fn parse_object_id(line: &str) -> Option<(u32, String)> {
+    let upper = line.to_ascii_uppercase();
+    let rest = upper.strip_prefix("* ")?;
+    let (_, rest) = rest.split_once(' ')?;
+    if !rest.starts_with("FETCH (") {
+        return None;
+    }
+    let after = |key: &str| upper.find(key).map(|i| &line[i + key.len()..]);
+    let uid: u32 = after(" UID ").or_else(|| after("(UID "))?.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok()?;
+    let id: String = after("EMAILID (")?.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').collect();
+    (!id.is_empty() && id.len() <= 255).then_some((uid, id))
 }
 
 // ---------------------------------------------------------------------------
@@ -693,6 +795,7 @@ impl RemoteSession for RealSession {
             out.push(RemoteFolder {
                 name: n.name().to_string(),
                 attributes: n.attributes().iter().map(crate::imap::parse::name_attribute_to_string).collect(),
+                delimiter: n.delimiter().map(str::to_string),
             });
         }
         Ok(out)
@@ -957,6 +1060,17 @@ impl RemoteSession for RealSession {
         self.search(criteria.to_string()).await
     }
 
+    async fn fetch_object_ids(&mut self, uids: &[u32]) -> Result<std::collections::HashMap<u32, String>, FetchError> {
+        if uids.is_empty() || !self.capabilities().await?.iter().any(|c| c == "OBJECTID") {
+            return Ok(std::collections::HashMap::new());
+        }
+        let set = uid_set(uids);
+        let limit = uids.len() + 16;
+        let s = self.s(META_BUDGET)?;
+        let r = timed(object_ids_raw(s.get_mut(), &set, limit)).await;
+        self.check(r)
+    }
+
     async fn storage_used(&mut self) -> Result<Option<u64>, FetchError> {
         use async_imap::imap_proto::types::QuotaResourceName;
         use async_imap::imap_proto::Response;
@@ -997,6 +1111,45 @@ impl RemoteSession for RealSession {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn object_ids_are_read_from_fetch_lines() {
+        assert_eq!(parse_object_id("* 3 FETCH (UID 17 EMAILID (M6d99ac3275bb4e))"), Some((17, "M6d99ac3275bb4e".into())));
+        assert_eq!(parse_object_id("* 3 FETCH (EMAILID (Ma-b_c) UID 9)"), Some((9, "Ma-b_c".into())));
+        assert_eq!(parse_object_id("* 3 fetch (uid 9 emailid (x1))"), Some((9, "x1".into())));
+        assert_eq!(parse_object_id("* 3 FETCH (UID 9)"), None);
+        assert_eq!(parse_object_id("* 3 EXISTS"), None);
+        assert_eq!(parse_object_id("* 3 FETCH (UID 9 EMAILID ())"), None);
+    }
+
+    /// The raw EMAILID fetch reads past other answers (a literal too) and
+    /// stops at its tag; NO is an error.
+    #[tokio::test]
+    async fn object_ids_raw_reads_to_its_tag() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let (mut client, mut server) = tokio::io::duplex(1 << 16);
+        let serve = tokio::spawn(async move {
+            let mut cmd = vec![0u8; 256];
+            let n = server.read(&mut cmd).await.unwrap();
+            let cmd = String::from_utf8_lossy(&cmd[..n]).into_owned();
+            server
+                .write_all(b"* 4 EXISTS\r\n* 1 FETCH (UID 5 EMAILID (Mabc))\r\n* OK {3}\r\nx\r\n trailing\r\n* 2 FETCH (UID 6 EMAILID (Mdef))\r\nRVOID OK done\r\n")
+                .await
+                .unwrap();
+            cmd
+        });
+        let ids = object_ids_raw(&mut client, "5:6", 10).await.unwrap();
+        assert_eq!(serve.await.unwrap(), "RVOID UID FETCH 5:6 (UID EMAILID)\r\n");
+        assert_eq!(ids, std::collections::HashMap::from([(5, "Mabc".to_string()), (6, "Mdef".to_string())]));
+
+        let (mut client, mut server) = tokio::io::duplex(1 << 16);
+        tokio::spawn(async move {
+            let mut cmd = vec![0u8; 256];
+            let _ = server.read(&mut cmd).await;
+            server.write_all(b"RVOID NO [LIMIT] too many\r\n").await.unwrap();
+        });
+        assert!(matches!(object_ids_raw(&mut client, "1", 10).await, Err(async_imap::error::Error::No(t)) if t.contains("LIMIT")));
+    }
 
     fn meta(id: Option<&str>) -> RemoteMeta {
         RemoteMeta {
