@@ -42,7 +42,9 @@ Settings → My account → **Accounts** is one page:
     one is chosen.
   - **Calendar**, **Tasks** and **Contacts**: for Google accounts, the account's calendars,
     Google Tasks (*Sync tasks*) and My Contacts (*Sync contacts*), with the same Google sign-in
-    (see [google-calendar.md](google-calendar.md) and [tasks.md](tasks.md)); for Microsoft
+    (see [google-calendar.md](google-calendar.md) and [tasks.md](tasks.md)), and, with Files on,
+    *Google Drive* to import the account's Drive into Files (see
+    [features](features.md#files)); for Microsoft
     accounts the calendars. Calendars, task lists and address books of other providers come
     through a calendar & contacts account (CalDAV/CardDAV), a card of its own (see
     [calendar.md](calendar.md#calendar--contacts-accounts-caldavcarddav-nextcloud-icloud-fastmail-radicale)).
@@ -682,6 +684,12 @@ does not revoke the token at Google while the mail still uses it (a revoke ends 
    the tokens of a Testing app expire after 7 days, so fetching would stop every week until the
    user signs in again.
 3. `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_REDIRECT_URI` as for calendars.
+4. To offer importing a Google Drive into Files (with `FILES_ENABLED`): enable the **Google Drive
+   API** for the project and add the scope `https://www.googleapis.com/auth/drive.readonly`
+   (restricted, read only) to the consent screen. Rave asks for it only when a user starts the
+   import (*Approve access at Google*), and the account's card links to the console page that
+   enables the API while it is off. See [Google calendars](google-calendar.md) and
+   [Files](features.md#files).
 
 **Microsoft** (Outlook.com, Hotmail, Microsoft 365):
 
