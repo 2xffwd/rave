@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
+import { useCallback, useInsertionEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
 import { Dialog as RDialog } from "radix-ui";
 import { AnimatePresence } from "framer-motion";
 import { X } from "lucide-react";
@@ -135,10 +135,11 @@ export function Dialog({
   const footerRef = useRef<HTMLDivElement>(null);
   const asking = useRef(false);
   // The element focused before opening gets focus back (Radix would give it
-  // to a Dialog.Trigger, which these dialogs don't use). Layout effect: it runs
-  // before Radix moves focus in.
+  // to a Dialog.Trigger, which these dialogs don't use). An insertion effect:
+  // it runs before the panel is in the page, so before Radix or a field's
+  // autoFocus moves focus in (also when an always-rendered dialog opens).
   const opener = useRef<HTMLElement | null>(null);
-  useLayoutEffect(() => {
+  useInsertionEffect(() => {
     if (open) opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   }, [open]);
   const phone = mobile ?? (size === "lg" || size === "full" ? "full" : "sheet");

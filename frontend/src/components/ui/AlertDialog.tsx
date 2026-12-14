@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
+import { useInsertionEffect, useMemo, useRef, type ReactNode } from "react";
 import { AlertDialog as RAlert } from "radix-ui";
 import { AnimatePresence } from "framer-motion";
 import { Loader2 } from "lucide-react";
@@ -87,10 +87,11 @@ export function AlertDialog({
   const cancel = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   // The element focused before opening gets focus back (Radix would give it
-  // to a Dialog.Trigger, which these dialogs don't use). Layout effect: it runs
-  // before Radix moves focus in.
+  // to a Dialog.Trigger, which these dialogs don't use). An insertion effect:
+  // it runs before the panel is in the page, so before Radix or a field's
+  // autoFocus moves focus in (also when an always-rendered dialog opens).
   const opener = useRef<HTMLElement | null>(null);
-  useLayoutEffect(() => {
+  useInsertionEffect(() => {
     if (open) opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   }, [open]);
 
