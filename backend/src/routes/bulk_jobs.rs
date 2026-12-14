@@ -4,6 +4,7 @@
 //! routes (`/api/tag-jobs`), as the job is one of them; a move can be undone
 //! here (`POST /api/tag-jobs/{id}/undo`).
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use axum::extract::Path;
@@ -15,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use crate::auth::session::SessionState;
 use crate::bulk_jobs::{self, BulkAction, BulkPlan, MAX_MESSAGES};
 use crate::db;
+use crate::db::filters::{FilterAction, FilterCondition};
 use crate::db::tag_jobs as store;
 use crate::error::{codes, AppError};
 use crate::folder_cipher::{FolderCipher, FolderId};
@@ -25,7 +27,8 @@ use crate::routes::tag_admin::{db_err, job_ctx, start_job};
 use crate::routes::AppServices;
 use crate::tag_jobs::{self, JobPlan};
 
-/// Which messages: a folder's list (as the list asks for it) or a search.
+/// Which messages: a folder's list (as the list asks for it), a search, or
+/// the messages a filter rule's conditions match (within a search, if given).
 #[derive(Deserialize, Clone, Debug)]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
@@ -40,6 +43,22 @@ pub struct MatchingSet {
     /// A search, with its operators, as `POST /api/search` takes `q`.
     #[serde(default)]
     pub query: Option<String>,
+    /// A filter's conditions: the cached messages they match, as the filter
+    /// judges them (within `query`'s results when it is given; the trash and
+    /// junk left out). Not with `folder`.
+    #[serde(default)]
+    pub rule: Option<RuleMatch>,
+}
+
+/// The conditions of a filter rule ("Also apply to the messages that match now").
+#[derive(Deserialize, Clone, Debug)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-export", ts(export))]
+pub struct RuleMatch {
+    pub conditions: Vec<FilterCondition>,
+    /// "all" (the default) or "any".
+    #[serde(default)]
+    pub match_mode: String,
 }
 
 /// `POST /api/bulk-jobs/count`
@@ -72,6 +91,10 @@ pub enum BulkActionKind {
     Delete,
     Tag,
     Untag,
+    /// A filter rule's actions (`actions`): flags and tags, then a move
+    /// (Delete moves to the trash, as the filter does). Forwarding is left
+    /// to new mail.
+    Filter,
 }
 
 impl BulkActionKind {
@@ -88,6 +111,7 @@ impl BulkActionKind {
             BulkActionKind::Delete => "delete",
             BulkActionKind::Tag => "tag",
             BulkActionKind::Untag => "untag",
+            BulkActionKind::Filter => "filter",
         }
     }
 
@@ -109,6 +133,12 @@ pub struct BulkStartBody {
     /// The tag of tag and untag.
     #[serde(default)]
     pub tag_id: Option<String>,
+    /// The filter's actions, for `filter`.
+    #[serde(default)]
+    pub actions: Vec<FilterAction>,
+    /// The filter's name, for `filter` (the job's title).
+    #[serde(default)]
+    pub filter_name: Option<String>,
     /// Delete: the user confirmed deleting for good.
     #[serde(default)]
     pub confirmed: bool,
@@ -183,6 +213,9 @@ pub(crate) async fn resolve_matching(
     exact: bool,
 ) -> Result<Vec<(String, u32)>, AppError> {
     let cipher = FolderCipher::new(&session.folder_key);
+    if let Some(rule) = &set.rule {
+        return rule_matches(db_pool_manager, search_engine, session, set.folder.is_some(), set.query.as_deref(), rule, limit).await;
+    }
     match (&set.folder, &set.query) {
         (Some(folder_id), None) => {
             let folder = cipher.decrypt(folder_id)?;
@@ -234,6 +267,91 @@ pub(crate) async fn resolve_matching(
     }
 }
 
+/// The messages a filter rule's conditions match now, within a search's
+/// results when one is given.
+async fn rule_matches(
+    db_pool_manager: &Arc<db::pool::DbPoolManager>,
+    search_engine: &Arc<SearchEngine>,
+    session: &SessionState,
+    with_folder: bool,
+    query: Option<&str>,
+    rule: &RuleMatch,
+    limit: usize,
+) -> Result<Vec<(String, u32)>, AppError> {
+    if with_folder {
+        return Err(AppError::BadRequest("A filter's messages are found in a search, not a folder's list".into()));
+    }
+    if rule.conditions.is_empty() {
+        return Err(AppError::BadRequest("A filter without conditions takes no messages already there".into()));
+    }
+    let only = match query.map(str::trim).filter(|q| !q.is_empty()) {
+        Some(q) => Some(
+            crate::routes::search::matching_messages(search_engine, db_pool_manager, &session.user_hash, q, MAX_MESSAGES + 1)
+                .await?
+                .into_iter()
+                .collect::<HashSet<_>>(),
+        ),
+        None => None,
+    };
+    let rule = rule.clone();
+    db::pool::with_user_db(db_pool_manager, &session.user_hash, move |conn| {
+        db::filters::cached_matches(conn, &rule.conditions, &rule.match_mode, only.as_ref(), limit)
+    })
+    .await
+    .map_err(db_err)
+}
+
+/// What a filter does to mail already there, checked against the account:
+/// the flags it sets, the tags it adds (ids) and where it moves the messages.
+struct FilterPlan {
+    flags: Vec<String>,
+    tags: Vec<String>,
+    to: Option<String>,
+}
+
+/// The filter's actions as a [`FilterPlan`]. Forwarding is left out (it is
+/// for new mail; old mail is not sent on); the first move or delete is where
+/// the messages go, as the filter stops there too.
+fn filter_plan(conn: &rusqlite::Connection, folders: &[db::folders::CachedFolder], actions: &[FilterAction]) -> Result<FilterPlan, AppError> {
+    let mut plan = FilterPlan { flags: Vec::new(), tags: Vec::new(), to: None };
+    for action in actions {
+        let value = action.action_value.as_deref().unwrap_or("");
+        match action.action_type.as_str() {
+            "mark_read" | "mark_starred" => {
+                let flag = if action.action_type == "mark_read" { "\\Seen" } else { "\\Flagged" };
+                if !plan.flags.iter().any(|f| f == flag) {
+                    plan.flags.push(flag.to_string());
+                }
+            }
+            "tag" => {
+                if db::tags::get_tag(conn, value).map_err(db_err)?.is_none() {
+                    return Err(AppError::NotFound(format!("Tag '{value}' not found")));
+                }
+                if !plan.tags.iter().any(|t| t == value) {
+                    plan.tags.push(value.to_string());
+                }
+            }
+            "move" | "delete" if plan.to.is_none() => {
+                let to = if action.action_type == "move" {
+                    value.to_string()
+                } else {
+                    db::folders::find_folder_by_attribute(conn, "\\Trash").map_err(db_err)?.unwrap_or_else(|| "Trash".to_string())
+                };
+                if !folders.iter().any(|f| f.name == to && !f.flags.contains("\\Noselect")) {
+                    return Err(AppError::NotFound(format!("Folder '{to}' not found")));
+                }
+                plan.to = Some(to);
+            }
+            "move" | "delete" | "forward" => {}
+            other => return Err(AppError::BadRequest(format!("Invalid action_type: {other}"))),
+        }
+    }
+    if plan.flags.is_empty() && plan.tags.is_empty() && plan.to.is_none() {
+        return Err(AppError::BadRequest("The filter does nothing to mail already there (forwarding is for new mail only)".into()));
+    }
+    Ok(plan)
+}
+
 /// `POST /api/bulk-jobs/count`: how many messages "Select all N matching"
 /// would take.
 pub async fn count_handler(
@@ -255,7 +373,7 @@ pub async fn count_handler(
 /// The server's message count when the set is a whole folder (no filter);
 /// None for anything else, or when the server cannot be asked.
 async fn whole_folder_count(services: &AppServices, session: &SessionState, set: &MatchingSet) -> Result<Option<u32>, AppError> {
-    let (Some(folder_id), None) = (&set.folder, &set.query) else { return Ok(None) };
+    let (Some(folder_id), None, None) = (&set.folder, &set.query, &set.rule) else { return Ok(None) };
     let folder = FolderCipher::new(&session.folder_key).decrypt(folder_id)?;
     let query = parse_list(&set.list)?;
     let all = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |conn| {
@@ -340,9 +458,28 @@ pub async fn start_handler(
         }
         _ => None,
     };
+    let filter = if body.action == BulkActionKind::Filter {
+        let (list, actions) = (folders.clone(), body.actions.clone());
+        let plan = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |conn| Ok(filter_plan(conn, &list, &actions)))
+            .await
+            .map_err(db_err)??;
+        Some(plan)
+    } else {
+        None
+    };
 
     let messages = resolve(&services, &session, &body.set, MAX_MESSAGES, true).await?;
     let mut steps = bulk_jobs::plan_steps(&messages, to.as_deref());
+    if let Some(FilterPlan { flags, tags, to: Some(dest) }) = &filter {
+        // Messages in the destination already stay there (and only need
+        // the flags and tags, if any).
+        for step in steps.iter_mut().filter(|s| &s.folder != dest) {
+            step.to = Some(dest.clone());
+        }
+        if flags.is_empty() && tags.is_empty() {
+            steps.retain(|s| s.to.is_some());
+        }
+    }
 
     if body.action == BulkActionKind::Delete {
         // Never expunge without the user's yes, and only what is in the
@@ -386,10 +523,15 @@ pub async fn start_handler(
             tag_id: tag.as_ref().map(|t| t.id.clone()).unwrap_or_default(),
             add: body.action == BulkActionKind::Tag,
         },
+        BulkActionKind::Filter => {
+            let plan = filter.as_ref().ok_or_else(|| AppError::InternalError("No filter plan".into()))?;
+            BulkAction::Filter { flags: plan.flags.clone(), tags: plan.tags.clone() }
+        }
     };
-    let title = match (&to, &tag) {
-        (Some(to), _) => crate::imap_utf7::decode(to),
-        (_, Some(tag)) => tag.name.clone(),
+    let title = match (&to, &tag, &body.filter_name) {
+        (_, _, Some(name)) if body.action == BulkActionKind::Filter => name.clone(),
+        (Some(to), _, _) => crate::imap_utf7::decode(to),
+        (_, Some(tag), _) => tag.name.clone(),
         _ => String::new(),
     };
     let total = bulk_jobs::count(&steps);

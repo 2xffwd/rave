@@ -56,6 +56,16 @@ pub enum BulkAction {
     Delete,
     /// Add or remove a tag.
     Tag { tag_id: String, add: bool },
+    /// A filter rule over mail already there: set these system flags, add
+    /// these tags (ids), then move into each step's `to` (when it has one).
+    Filter { flags: Vec<String>, tags: Vec<String> },
+}
+
+impl BulkAction {
+    /// Whether the job moves messages (and so can be undone).
+    fn moves(&self) -> bool {
+        matches!(self, BulkAction::Move | BulkAction::Filter { .. })
+    }
 }
 
 /// One folder of a bulk job.
@@ -99,7 +109,7 @@ impl BulkPlan {
 
     /// Whether the job can be undone now (moves only, once).
     pub fn undoable(&self) -> bool {
-        matches!(self.action, BulkAction::Move) && !self.undone && self.undo.iter().any(|s| !s.uids.is_empty())
+        self.action.moves() && !self.undone && self.undo.iter().any(|s| !s.uids.is_empty())
     }
 
     /// The plan that moves the messages back.
@@ -120,13 +130,14 @@ pub struct UndoInfo {
     pub moved: u32,
 }
 
-/// What a `tag_jobs` row's plan (JSON) offers to undo: only a bulk move.
+/// What a `tag_jobs` row's plan (JSON) offers to undo: only a bulk move (or
+/// a filter's).
 pub fn plan_undo(kind: &str, plan: &str) -> UndoInfo {
     if !kind.starts_with(KIND_PREFIX) || kind == KIND_UNDO {
         return UndoInfo::default();
     }
     match serde_json::from_str::<JobPlan>(plan) {
-        Ok(JobPlan::Bulk(p)) if matches!(p.action, BulkAction::Move) => {
+        Ok(JobPlan::Bulk(p)) if p.action.moves() => {
             let count = count(&p.undo);
             UndoInfo { undoable: p.undoable(), count, moved: p.moved.max(count) }
         }
@@ -246,13 +257,15 @@ async fn check_validity(ctx: &JobCtx, step: &BulkStep) -> Result<(), String> {
 }
 
 pub(crate) async fn run(ctx: &JobCtx, job_id: &str, mut plan: BulkPlan) -> Result<Ended, String> {
-    let tag = match &plan.action {
-        BulkAction::Tag { tag_id, .. } => {
-            let id = tag_id.clone();
-            Some(db_call(ctx, move |c| db::tags::get_tag(c, &id)).await?.ok_or("The tag was deleted")?)
-        }
-        _ => None,
+    let tag_ids: Vec<String> = match &plan.action {
+        BulkAction::Tag { tag_id, .. } => vec![tag_id.clone()],
+        BulkAction::Filter { tags, .. } => tags.clone(),
+        _ => Vec::new(),
     };
+    let mut tags = Vec::new();
+    for id in tag_ids {
+        tags.push(db_call(ctx, move |c| db::tags::get_tag(c, &id)).await?.ok_or("The tag was deleted")?);
+    }
     // Each destination's UIDVALIDITY, for the undo (the COPYUID UIDs are in it).
     let mut dest_validity: HashMap<String, u32> = HashMap::new();
     for i in 0..plan.steps.len() {
@@ -275,7 +288,7 @@ pub(crate) async fn run(ctx: &JobCtx, job_id: &str, mut plan: BulkPlan) -> Resul
             }
             let start = plan.steps[i].done as usize;
             let batch = &uids[start..(start + BATCH).min(uids.len())];
-            let result = apply(ctx, &plan.action, tag.as_ref(), &plan.steps[i], batch).await?;
+            let result = apply(ctx, &plan.action, &tags, &plan.steps[i], batch).await?;
             plan.steps[i].done += batch.len() as u32;
             let to = plan.steps[i].to.clone();
             if let Some(to) = &to {
@@ -317,69 +330,41 @@ fn note_undo(undo: &mut Vec<BulkStep>, to: &str, from: &str, moved: &[(u32, u32)
 async fn apply(
     ctx: &JobCtx,
     action: &BulkAction,
-    tag: Option<&db::tags::MessageTag>,
+    tags: &[db::tags::MessageTag],
     step: &BulkStep,
     batch: &[u32],
 ) -> Result<BatchResult, String> {
     let folder = step.folder.as_str();
     match action {
         BulkAction::Flag { flag, add } => {
-            let flags = [flag.as_str()];
-            let r = if *add {
-                timed(ctx.imap.add_flags_bulk(&ctx.creds, folder, batch, &flags)).await
-            } else {
-                timed(ctx.imap.remove_flags_bulk(&ctx.creds, folder, batch, &flags)).await
-            };
-            match r {
-                Ok(()) => {}
-                Err(e) if stops_job(&e) => return Err(format!("Changing flags in {folder} failed: {e}")),
-                Err(e) => return Ok(all_failed(folder, batch, &e)),
+            if let Some(failed) = set_flags(ctx, folder, batch, std::slice::from_ref(flag), *add).await? {
+                return Ok(failed);
             }
-            let (f, uids, flag, add) = (folder.to_string(), batch.to_vec(), flag.clone(), *add);
-            db_call(ctx, move |conn| flags_in_cache(conn, &f, &uids, &flag, add)).await?;
             Ok(BatchResult { done: batch.len() as u32, failures: Vec::new(), moved_to: Vec::new(), moved: Vec::new() })
         }
         BulkAction::Tag { add, .. } => {
-            let tag = tag.ok_or("The tag was deleted")?;
-            let tag_ctx = crate::routes::tags::TagCtx {
-                imap_client: ctx.imap.as_ref(),
-                creds: &ctx.creds,
-                db_pool_manager: &ctx.db,
-                user_hash: &ctx.user_hash,
-            };
-            match crate::routes::tags::set_tag_on_messages(tag_ctx, tag, folder, batch.to_vec(), *add).await {
-                Ok(_) => Ok(BatchResult { done: batch.len() as u32, failures: Vec::new(), moved_to: Vec::new(), moved: Vec::new() }),
-                Err(e) => Err(format!("Tagging in {folder} failed: {e}")),
-            }
+            let tag = tags.first().ok_or("The tag was deleted")?;
+            set_tag(ctx, tag, folder, batch, *add).await?;
+            Ok(BatchResult { done: batch.len() as u32, failures: Vec::new(), moved_to: Vec::new(), moved: Vec::new() })
         }
         BulkAction::Move => {
             let to = step.to.as_deref().ok_or("A move without a destination")?;
-            let mut done: Vec<u32> = Vec::new();
-            let mut failures = Vec::new();
-            let mut moved_to = Vec::new();
-            match timed(ctx.imap.move_message_bulk(&ctx.creds, folder, batch, to)).await {
-                Ok(pairs) => {
-                    done.extend_from_slice(batch);
-                    moved_to = pairs;
-                }
-                Err(e) if stops_job(&e) => return Err(format!("Moving from {folder} failed: {e}")),
-                // Copied but still here: moving them again would copy them twice.
-                Err(e) if crate::imap::client::is_copied_not_removed(&e) => return Ok(all_failed(folder, batch, &e)),
-                Err(_) => {
-                    // One message the server will not move must not hold up the rest.
-                    for uid in batch {
-                        match timed(ctx.imap.move_message_bulk(&ctx.creds, folder, &[*uid], to)).await {
-                            Ok(pairs) => {
-                                done.push(*uid);
-                                moved_to.extend(pairs);
-                            }
-                            Err(e) if stops_job(&e) => return Err(format!("Moving from {folder} failed: {e}")),
-                            Err(e) => failures.push(JobFailure { folder: folder.to_string(), uid: Some(*uid), error: e.to_string() }),
-                        }
-                    }
-                }
+            move_batch(ctx, folder, to, batch).await
+        }
+        BulkAction::Filter { flags, .. } => {
+            // Flags and tags first: after the move the messages are elsewhere.
+            if !flags.is_empty()
+                && let Some(failed) = set_flags(ctx, folder, batch, flags, true).await?
+            {
+                return Ok(failed);
             }
-            Ok(BatchResult { done: done.len() as u32, failures, moved_to, moved: done })
+            for tag in tags {
+                set_tag(ctx, tag, folder, batch, true).await?;
+            }
+            match step.to.as_deref() {
+                Some(to) => move_batch(ctx, folder, to, batch).await,
+                None => Ok(BatchResult { done: batch.len() as u32, failures: Vec::new(), moved_to: Vec::new(), moved: Vec::new() }),
+            }
         }
         BulkAction::Delete => {
             match timed(ctx.imap.expunge_message_bulk(&ctx.creds, folder, batch)).await {
@@ -407,6 +392,71 @@ async fn apply(
             Ok(BatchResult { done: batch.len() as u32, failures: Vec::new(), moved_to: Vec::new(), moved: Vec::new() })
         }
     }
+}
+
+/// Add or remove system flags on a batch, on the server and in the cache.
+/// `Some`: the server refused the batch (every message stays as it was).
+async fn set_flags(ctx: &JobCtx, folder: &str, batch: &[u32], flags: &[String], add: bool) -> Result<Option<BatchResult>, String> {
+    let names: Vec<&str> = flags.iter().map(String::as_str).collect();
+    let r = if add {
+        timed(ctx.imap.add_flags_bulk(&ctx.creds, folder, batch, &names)).await
+    } else {
+        timed(ctx.imap.remove_flags_bulk(&ctx.creds, folder, batch, &names)).await
+    };
+    match r {
+        Ok(()) => {}
+        Err(e) if stops_job(&e) => return Err(format!("Changing flags in {folder} failed: {e}")),
+        Err(e) => return Ok(Some(all_failed(folder, batch, &e))),
+    }
+    for flag in flags {
+        let (f, uids, flag) = (folder.to_string(), batch.to_vec(), flag.clone());
+        db_call(ctx, move |conn| flags_in_cache(conn, &f, &uids, &flag, add)).await?;
+    }
+    Ok(None)
+}
+
+/// Add or remove a tag on a batch.
+async fn set_tag(ctx: &JobCtx, tag: &db::tags::MessageTag, folder: &str, batch: &[u32], add: bool) -> Result<(), String> {
+    let tag_ctx = crate::routes::tags::TagCtx {
+        imap_client: ctx.imap.as_ref(),
+        creds: &ctx.creds,
+        db_pool_manager: &ctx.db,
+        user_hash: &ctx.user_hash,
+    };
+    crate::routes::tags::set_tag_on_messages(tag_ctx, tag, folder, batch.to_vec(), add)
+        .await
+        .map(|_| ())
+        .map_err(|e| format!("Tagging in {folder} failed: {e}"))
+}
+
+/// Move a batch to `to`, one by one when the server refuses the batch.
+async fn move_batch(ctx: &JobCtx, folder: &str, to: &str, batch: &[u32]) -> Result<BatchResult, String> {
+    let mut done: Vec<u32> = Vec::new();
+    let mut failures = Vec::new();
+    let mut moved_to = Vec::new();
+    match timed(ctx.imap.move_message_bulk(&ctx.creds, folder, batch, to)).await {
+        Ok(pairs) => {
+            done.extend_from_slice(batch);
+            moved_to = pairs;
+        }
+        Err(e) if stops_job(&e) => return Err(format!("Moving from {folder} failed: {e}")),
+        // Copied but still here: moving them again would copy them twice.
+        Err(e) if crate::imap::client::is_copied_not_removed(&e) => return Ok(all_failed(folder, batch, &e)),
+        Err(_) => {
+            // One message the server will not move must not hold up the rest.
+            for uid in batch {
+                match timed(ctx.imap.move_message_bulk(&ctx.creds, folder, &[*uid], to)).await {
+                    Ok(pairs) => {
+                        done.push(*uid);
+                        moved_to.extend(pairs);
+                    }
+                    Err(e) if stops_job(&e) => return Err(format!("Moving from {folder} failed: {e}")),
+                    Err(e) => failures.push(JobFailure { folder: folder.to_string(), uid: Some(*uid), error: e.to_string() }),
+                }
+            }
+        }
+    }
+    Ok(BatchResult { done: done.len() as u32, failures, moved_to, moved: done })
 }
 
 /// A batch the server refused (not a lost connection): every message stays as it was.

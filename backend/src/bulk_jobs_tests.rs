@@ -325,3 +325,31 @@ async fn moving_back_into_the_inbox_is_remembered_for_mute() {
     assert!(crate::mute::was_moved_in(USER, Some("<bu-a@example.org>")));
     assert!(crate::mute::was_moved_in(USER, Some("<bu-b@example.org>")));
 }
+
+/// A filter run over mail already there: flags and tags on every message,
+/// then the move, which can be undone as a bulk move can.
+#[tokio::test]
+async fn a_filter_flags_tags_then_moves() {
+    let env = Env::new(MockImapClient::new().with_mailbox(&[("INBOX", 20), ("News", 5)]));
+    env.cache("INBOX", 20, "").await;
+    env.cache("News", 5, "").await;
+    let kw = env.sql(|c| db::tags::create_tag(c, "tag-news", "News", "#3b82f6")).await;
+    let mut steps = plan_steps(&all("INBOX", 20), None);
+    steps[0].to = Some("News".into());
+    // Already in News: only flagged and tagged.
+    steps.extend(plan_steps(&all("News", 5), None));
+    let action = BulkAction::Filter { flags: vec!["\\Seen".into()], tags: vec!["tag-news".into()] };
+    let id = env.job("bulk:filter", BulkPlan::new(action, steps)).await;
+    crate::tag_jobs::run(&env.ctx(), &id).await;
+
+    let row = env.row().await;
+    assert_eq!((row.job.state.as_str(), row.job.done, row.job.total), ("done", 25, 25));
+    let boxes = env.mock.mailbox();
+    assert_eq!((boxes["INBOX"].len(), boxes["News"].len()), (0, 25));
+    let tagged = boxes["News"].values().filter(|f| f.iter().any(|k| k.eq_ignore_ascii_case(&kw))).count();
+    assert_eq!(tagged, 25, "tags went with the moved messages");
+    let seen: Vec<(String, usize)> = env.mock.flag_changes.lock().unwrap().iter().filter(|c| c.2 == ["\\Seen"] && c.3).map(|c| (c.0.clone(), c.1.len())).collect();
+    assert_eq!(seen, [("INBOX".to_string(), 20), ("News".to_string(), 5)], "marked read before the move");
+    assert!(row.job.undoable, "the move can be undone");
+    assert_eq!(expand(&env.plan().await.undo[0].uids).len(), 20);
+}

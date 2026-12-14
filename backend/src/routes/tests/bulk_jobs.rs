@@ -208,3 +208,39 @@ async fn a_renumbered_folder_stops_the_start_and_the_undo() {
     assert_eq!((status, body["error"]["code"].as_str()), (StatusCode::CONFLICT, Some("BULK_FOLDER_RENUMBERED")));
     assert_eq!(env.mock.moves.lock().unwrap().len(), 1, "nothing moved back");
 }
+
+#[tokio::test]
+async fn a_filter_counts_and_runs_over_the_mail_it_matches() {
+    let env = Env::for_login("frank@example.com");
+    let bob = json!({ "rule": { "conditions": [{ "field": "from", "op": "contains", "value": "bob@" }], "match_mode": "all" } });
+    let (status, body) = env.send("POST", "/api/bulk-jobs/count", Some(bob.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["count"], 5, "bob's in INBOX; not the trash (nor a folder named like one)");
+    let domain = json!({ "query": "is:unread", "rule": { "conditions": [{ "field": "from", "op": "domain_equals", "value": "example.com" }] } });
+    let (_, body) = env.send("POST", "/api/bulk-jobs/count", Some(domain)).await;
+    assert_eq!(body["count"], 3, "within the search's results");
+    let (status, _) = env.send("POST", "/api/bulk-jobs/count", Some(json!({ "rule": { "conditions": [] } }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "no conditions take nothing");
+    let (status, _) = env.send("POST", "/api/bulk-jobs/count", Some(json!({ "folder": env.id("INBOX"), "rule": bob["rule"] }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let forward = json!([{ "action_type": "forward", "action_value": "carol@example.com" }]);
+    let (status, _) = env.send("POST", "/api/bulk-jobs", Some(json!({ "set": bob, "action": "filter", "actions": forward }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "old mail is not forwarded");
+    let nowhere = json!([{ "action_type": "move", "action_value": "Nowhere" }]);
+    let (status, _) = env.send("POST", "/api/bulk-jobs", Some(json!({ "set": bob, "action": "filter", "actions": nowhere }))).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let actions = json!([
+        { "action_type": "mark_read", "action_value": null },
+        { "action_type": "forward", "action_value": "carol@example.com" },
+        { "action_type": "move", "action_value": "Archive" },
+    ]);
+    let (status, body) = env.send("POST", "/api/bulk-jobs", Some(json!({ "set": bob, "action": "filter", "actions": actions, "filter_name": "Bob", "expected": 5 }))).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["total"], 5);
+    let job = env.ended(body["job_id"].as_str().unwrap()).await;
+    assert_eq!((job["kind"].as_str(), job["state"].as_str(), job["done"].as_u64(), job["title"].as_str()), (Some("bulk:filter"), Some("done"), Some(5), Some("Bob")));
+    assert_eq!(job["undoable"], true);
+    assert_eq!(env.mock.moves.lock().unwrap().len(), 1, "one batch from INBOX into Archive");
+}
