@@ -44,8 +44,9 @@ export RAVE_SIGNING_KEY_PASSWORD=...
 upload key once with `keytool -genkeypair -v -keystore rave-upload.jks -alias upload -keyalg RSA
 -keysize 4096 -validity 10000`, and turn on **Play App Signing** when creating the app in the Play
 Console (Google holds the app signing key; the upload key can be reset). The SHA-256 of the *app
-signing* certificate (Play Console → App integrity) goes into Rave's `/.well-known/assetlinks.json`
-for passkeys in the WebView.
+signing* certificate (Play Console → App integrity) is in `ANDROID_APPS` in
+`backend/src/mfa/passkey.rs`: Rave serves it in `/.well-known/assetlinks.json` and accepts the
+app's `android:apk-key-hash:` origin, for passkeys in the WebView.
 
 ### Side-by-side test build
 
@@ -61,8 +62,9 @@ adb install -r app/build/outputs/apk/preview/app-preview.apk
 
 It has its own data (sign in to Rave again). Not the same as the Play app: push works only if
 `google-services.json` has a client for `se.sensnology.rave.test` (else its Firebase step is
-skipped and notifications are reported unavailable); passkeys need the package in Rave's
-`assetlinks.json`; the OAuth bounce scheme stays `se.sensnology.rave`, so Android asks which app
+skipped and notifications are reported unavailable); passkeys work because the package
+and the upload key are in `ANDROID_APPS` (a debug build, signed with your local debug key, gets
+no passkeys); the OAuth bounce scheme stays `se.sensnology.rave`, so Android asks which app
 takes it (choose Rave test). Never upload it to Play.
 
 Personal developer accounts created after November 2023 need a closed test with 12 testers for

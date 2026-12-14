@@ -114,9 +114,13 @@ push services see only ciphertext and timing. Details for the app: [privacy of a
     ([configuration](configuration.md)).
 
 [^passkeys-app]: The app turns WebAuthn on when the device's WebView supports it. Android only
-    lets an app use passkeys for a domain that lists the app in `/.well-known/assetlinks.json`;
-    Rave does not serve that file yet, so expect passkeys to fail in the app and sign in with your
-    password (and TOTP).
+    lets an app use passkeys for a domain that lists the app in `/.well-known/assetlinks.json`,
+    which Rave serves when passkeys are configured. Android checks that file from the internet,
+    so it must be reachable at `https://<WEBAUTHN_RP_ID>/.well-known/assetlinks.json` with a
+    publicly valid certificate and no redirect; when `WEBAUTHN_RP_ID` is a parent domain of
+    Rave's address, or your proxy answers `/.well-known/` itself, serve the same file there. A
+    server reachable only on your own network cannot pass that check: add passkeys in a browser
+    and sign in to the app with your password (and TOTP).
 
 [^print]: Browsers print the message from a hidden sandboxed frame in the page, so the print
     dialog opens over Rave. The app's WebView cannot print by itself: the page hands the same
