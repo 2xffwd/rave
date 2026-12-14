@@ -4746,6 +4746,8 @@
     "bridgeSignInOpen": "Войти",
     "loadOlder": "Загрузить старые сообщения",
     "loadingOlder": "Загрузка старых сообщений…",
+    "updating": "Обновление…",
+    "updatingSince": "Показано загруженное {time}; обновление…",
     "beginning": "Начало переписки",
     "composerPlaceholder": "Написать сообщение",
     "typingOne": "{name} печатает…",

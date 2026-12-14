@@ -4746,6 +4746,8 @@
     "bridgeSignInOpen": "Logg inn",
     "loadOlder": "Last inn eldre meldinger",
     "loadingOlder": "Laster inn eldre meldinger…",
+    "updating": "Oppdaterer…",
+    "updatingSince": "Viser det som ble lastet inn {time}; oppdaterer…",
     "beginning": "Starten av samtalen",
     "composerPlaceholder": "Skriv en melding",
     "typingOne": "{name} skriver…",

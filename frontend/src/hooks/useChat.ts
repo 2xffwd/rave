@@ -2,7 +2,7 @@
 
 import { useUiStore } from "@/stores/useUiStore";
 import { useEffect } from "react";
-import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { keepPreviousData, replaceEqualDeep, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { apiDelete, apiGet, apiPost, apiPostFormData } from "@/lib/api";
 import { chatFileForm, fileExtras } from "@/lib/chatMedia";
 import { ApiRequestError } from "@/lib/apiErrors";
@@ -26,6 +26,7 @@ import type {
   ChatRoom,
   ChatRoomsResponse,
   ChatState,
+  ChatMessage,
   ChatTimeline,
   ChatWsEvent,
 } from "@/types/chat";
@@ -275,6 +276,25 @@ export function useOpenDirectChat() {
   });
 }
 
+/** While a room shows its cached page, ask again this often in case the fresh one's event is missed. */
+export const STALE_TIMELINE_RETRY_MS = 10_000;
+
+/**
+ * The fresh page in place of the cached one shown: the messages shown above
+ * the fresh page's first one stay while the two overlap (the window shows
+ * more of the room, and nothing above the reader moves); without overlap
+ * (many new messages) the fresh page replaces it.
+ */
+export function mergeFresh(shown: ChatTimeline | undefined, fresh: ChatTimeline): ChatTimeline {
+  if (!shown?.stale || fresh.stale || !fresh.messages.length) return fresh;
+  const first = fresh.messages[0].event_id;
+  const at = first ? shown.messages.findIndex((m) => m.event_id === first) : -1;
+  if (at <= 0) return fresh;
+  const freshIds = new Set(fresh.messages.map((m) => m.event_id).filter(Boolean));
+  const older = shown.messages.slice(0, at).filter((m) => !m.event_id || !freshIds.has(m.event_id));
+  return { ...fresh, messages: [...older, ...fresh.messages], prev_available: shown.prev_available };
+}
+
 /** The room's last `back` messages (more of them = further back). */
 export function useChatTimeline(room: string | null, back: number) {
   return useQuery({
@@ -282,7 +302,41 @@ export function useChatTimeline(room: string | null, back: number) {
     queryFn: () => apiGet<ChatTimeline>(`/chat/rooms/${encodeURIComponent(room ?? "")}/timeline?back=${back}`),
     enabled: !!room,
     placeholderData: keepPreviousData,
+    // A cached page is followed by the fresh one, merged in without moving what is read.
+    structuralSharing: (old, next) => {
+      const merged = mergeFresh(old as ChatTimeline | undefined, next as ChatTimeline);
+      return replaceEqualDeep(old, merged);
+    },
+    refetchInterval: (q) => (q.state.data?.stale ? STALE_TIMELINE_RETRY_MS : false),
   });
+}
+
+/**
+ * A room's fresh page after its cached one was shown (ChatTimelineFresh): the
+ * messages it gives by ID come from the copy shown. A window that shows
+ * another copy (or none of the IDs) loads the timeline again instead.
+ */
+export function applyFreshTimeline(qc: QueryClient, d: Extract<ChatWsEvent, { type: "ChatTimelineFresh" }>["data"]): void {
+  const key = [...chatTimelineKey(d.room), d.back];
+  const shown = qc.getQueryData<ChatTimeline>(key);
+  if (shown && !shown.stale) return;
+  if (!shown || shown.as_of !== d.base) {
+    qc.invalidateQueries({ queryKey: chatTimelineKey(d.room) });
+    return;
+  }
+  const byId = new Map(shown.messages.filter((m) => m.event_id).map((m) => [m.event_id as string, m]));
+  const messages: ChatMessage[] = [];
+  for (const m of d.messages) {
+    const full = typeof m === "string" ? byId.get(m) : m;
+    if (!full) {
+      qc.invalidateQueries({ queryKey: chatTimelineKey(d.room) });
+      return;
+    }
+    messages.push(full);
+  }
+  qc.setQueryData<ChatTimeline>(key, (old) =>
+    mergeFresh(old, { messages, utd: d.utd, prev_available: d.prev_available, stale: false, as_of: null }),
+  );
 }
 
 /** A text message as the composer sends it (a bare string: Markdown, as older callers did). */
@@ -587,7 +641,7 @@ export function signedOutLogins(data: ChatBridgesResponse | undefined): { bridge
 
 /** Whether a realtime event is a chat one (handled by applyChatEvent). */
 export function isChatEvent(e: { type: string }): e is ChatWsEvent {
-  return e.type === "ChatMessage" || e.type === "ChatRoomUpdate" || e.type === "ChatRoomGone" || e.type === "ChatBridgeLogin" || e.type === "ChatTimelineChange" || e.type === "ChatTyping";
+  return e.type === "ChatMessage" || e.type === "ChatRoomUpdate" || e.type === "ChatRoomGone" || e.type === "ChatBridgeLogin" || e.type === "ChatTimelineChange" || e.type === "ChatTimelineFresh" || e.type === "ChatTyping";
 }
 
 /** Apply a chat event from the WebSocket to the caches. */
@@ -650,6 +704,9 @@ export function applyChatEvent(qc: QueryClient, e: ChatWsEvent): void {
     case "ChatTimelineChange":
       // A reaction, deletion or receipt: the room's messages load again (the list's last message stays).
       if (e.data?.room) qc.invalidateQueries({ queryKey: chatTimelineKey(e.data.room) });
+      break;
+    case "ChatTimelineFresh":
+      if (e.data?.room) applyFreshTimeline(qc, e.data);
       break;
     case "ChatBridgeLogin": {
       const d = e.data;

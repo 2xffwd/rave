@@ -370,6 +370,13 @@ export interface ChatTimeline {
   messages: ChatMessage[];
   utd: number;
   prev_available: boolean;
+  /**
+   * The server answered from the room's cached page (the room is slow to load):
+   * the fresh one follows as a ChatTimelineFresh event. Older servers leave it out.
+   */
+  stale?: boolean;
+  /** When the cached page was rendered (ms), with `stale`; else null. */
+  as_of?: number | null;
 }
 
 export interface BridgeLoginFlow {
@@ -516,6 +523,15 @@ export type ChatWsEvent =
   | { type: "ChatRoomGone"; data: { room: string } }
   /** A reaction came or went, or a message was deleted: the room's timeline loads again. */
   | { type: "ChatTimelineChange"; data: { room: string; kind: "reaction" | "redaction" | string } }
+  /**
+   * The fresh page of a room a window was shown from the cache: for the timeline
+   * asked with `back`, answered from the page rendered at `base` (its `as_of`).
+   * A message unchanged since then is only its event ID.
+   */
+  | {
+      type: "ChatTimelineFresh";
+      data: { room: string; back: number; base: number; messages: (ChatMessage | string)[]; utd: number; prev_available: boolean };
+    }
   | { type: "ChatBridgeLogin"; data: { bridge: string; login_id: string; step: BridgeStep } }
   /** Who is typing in a room now (not the user); empty when nobody is. */
   | { type: "ChatTyping"; data: { room: string; users: { user_id: string; name: string }[] } };

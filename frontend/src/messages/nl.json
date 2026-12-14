@@ -4746,6 +4746,8 @@
     "bridgeSignInOpen": "Inloggen",
     "loadOlder": "Oudere berichten laden",
     "loadingOlder": "Oudere berichten laden…",
+    "updating": "Bijwerken…",
+    "updatingSince": "Toont wat om {time} is geladen; bijwerken…",
     "beginning": "Begin van het gesprek",
     "composerPlaceholder": "Schrijf een bericht",
     "typingOne": "{name} typt…",

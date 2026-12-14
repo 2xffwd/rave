@@ -4746,6 +4746,8 @@
     "bridgeSignInOpen": "Logga in",
     "loadOlder": "Läs in äldre meddelanden",
     "loadingOlder": "Läser in äldre meddelanden…",
+    "updating": "Uppdaterar…",
+    "updatingSince": "Visar det som lästes in {time}; uppdaterar…",
     "beginning": "Början av konversationen",
     "composerPlaceholder": "Skriv ett meddelande",
     "typingOne": "{name} skriver…",

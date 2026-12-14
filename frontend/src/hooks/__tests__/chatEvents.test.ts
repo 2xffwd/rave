@@ -1,8 +1,8 @@
 import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
-import { applyChatEvent, CHAT_BRIDGES_KEY, CHAT_ROOMS_KEY, findChatRoom, signedOutLogins } from "@/hooks/useChat";
+import { applyChatEvent, CHAT_BRIDGES_KEY, CHAT_ROOMS_KEY, chatTimelineKey, findChatRoom, mergeFresh, signedOutLogins } from "@/hooks/useChat";
 import { useUiStore } from "@/stores/useUiStore";
-import type { ChatBridgesResponse, ChatRoom, ChatRoomsResponse, ChatWsEvent } from "@/types/chat";
+import type { ChatBridgesResponse, ChatMessage, ChatRoom, ChatRoomsResponse, ChatTimeline, ChatWsEvent } from "@/types/chat";
 
 const ROOM: ChatRoom = {
   id: "!bob:chat.example.com",
@@ -92,5 +92,68 @@ describe("bridge management rooms", () => {
     };
     expect(signedOutLogins(data).map((x) => `${x.bridge.id}/${x.login.id}`)).toEqual(["whatsapp/1", "signal/4"]);
     expect(signedOutLogins(undefined)).toEqual([]);
+  });
+});
+
+describe("a room's fresh page after its cached one (ChatTimelineFresh)", () => {
+  const ROOM_ID = "!slow:matrix.example.com";
+  const m = (n: number, body = `m${n}`): ChatMessage => ({
+    event_id: `$e${n}`,
+    sender: "@bob:matrix.example.com",
+    sender_name: "Bob",
+    own: false,
+    ts: n,
+    body,
+    formatted: null,
+    kind: "message",
+    msgtype: "m.text",
+  });
+  const key = [...chatTimelineKey(ROOM_ID), 50];
+  const cached = (): ChatTimeline => ({ messages: [m(1), m(2), m(3)], utd: 0, prev_available: true, stale: true, as_of: 7 });
+  const fresh = (messages: (ChatMessage | string)[], base = 7): ChatWsEvent => ({
+    type: "ChatTimelineFresh",
+    data: { room: ROOM_ID, back: 50, base, messages, utd: 0, prev_available: true },
+  });
+
+  it("takes the unchanged messages from the copy shown and keeps what is above", () => {
+    const qc = new QueryClient();
+    const shown = cached();
+    qc.setQueryData(key, shown);
+    applyChatEvent(qc, fresh(["$e2", m(3, "edited"), m(4)]));
+    const data = qc.getQueryData<ChatTimeline>(key)!;
+    expect(data.stale).toBe(false);
+    expect(data.messages.map((x) => x.body)).toEqual(["m1", "m2", "edited", "m4"]);
+    // The very same objects: what did not change does not render again.
+    expect(data.messages[1]).toBe(shown.messages[1]);
+  });
+
+  it("replaces the cached page when the two do not overlap", () => {
+    expect(mergeFresh(cached(), { messages: [m(8), m(9)], utd: 0, prev_available: true }).messages.map((x) => x.event_id)).toEqual(["$e8", "$e9"]);
+    // A fresh page that reaches further back than the cached one is taken as it is.
+    expect(mergeFresh(cached(), { messages: [m(0), m(1), m(4)], utd: 0, prev_available: false }).messages).toHaveLength(3);
+    // Nothing to merge into a page that was not from the cache.
+    const plain = { ...cached(), stale: false };
+    expect(mergeFresh(plain, { messages: [m(3)], utd: 0, prev_available: true }).messages).toHaveLength(1);
+  });
+
+  it("loads the timeline again when the copy shown is another one", () => {
+    const qc = new QueryClient();
+    qc.setQueryData(key, cached());
+    applyChatEvent(qc, fresh(["$e2", m(4)], 6));
+    expect(qc.getQueryState(key)?.isInvalidated).toBe(true);
+
+    const qc2 = new QueryClient();
+    qc2.setQueryData(key, cached());
+    applyChatEvent(qc2, fresh(["$e99", m(4)]));
+    expect(qc2.getQueryState(key)?.isInvalidated).toBe(true);
+    expect(qc2.getQueryData<ChatTimeline>(key)?.stale).toBe(true);
+  });
+
+  it("leaves a page that is fresh already alone", () => {
+    const qc = new QueryClient();
+    qc.setQueryData(key, { ...cached(), stale: false, as_of: null });
+    applyChatEvent(qc, fresh(["$e2"]));
+    expect(qc.getQueryState(key)?.isInvalidated).toBe(false);
+    expect(qc.getQueryData<ChatTimeline>(key)?.messages).toHaveLength(3);
   });
 });
