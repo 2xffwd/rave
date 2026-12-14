@@ -9,6 +9,7 @@ import { refreshLayout } from "@/lib/layout";
 import type { ChatMessage, ChatRoom } from "@/types/chat";
 import { confirmDialog } from "@/components/shared/ConfirmDialog";
 import { toast } from "sonner";
+import { closesOnEscape, expectFocusTrapped, expectNoAxeViolations, openDialog } from "@/test/dialog";
 
 vi.mock("@/components/shared/ConfirmDialog", () => ({ confirmDialog: vi.fn(async () => true) }));
 
@@ -287,6 +288,34 @@ describe("message actions", () => {
     fireEvent.click(screen.getByTestId("chat-delete-confirm"));
     await waitFor(() => expect(bodies["delete $e1"]).toHaveLength(1));
     expect(await screen.findByText("Message deleted")).toBeTruthy();
+  });
+
+  it("forward, make a task, delete and view source are modal dialogs: focus trapped, Escape closes and gives focus back", async () => {
+    setup([own(1)], ROOM, { [`GET ${ev("$e1")}/source`]: () => json(200, { event: { type: "m.room.message" }, edit: null }) });
+    await screen.findByText("message 1");
+    const bar = () => within(rowOf("message 1")).getByTestId("chat-message-toolbar");
+    for (const [button, name] of [
+      ["Forward", "Forward message"],
+      ["Make a task", "Make a task"],
+    ] as const) {
+      const opener = within(bar()).getByRole("button", { name: button });
+      const dialog = await openDialog(opener, name);
+      expectFocusTrapped(dialog);
+      await expectNoAxeViolations(dialog);
+      await closesOnEscape(dialog, opener);
+    }
+    const more = within(bar()).getByTestId("chat-action-more");
+    fireEvent.click(more);
+    const del = await openDialog(screen.getByTestId("chat-menu-delete"), "Delete message?", "alertdialog");
+    expectFocusTrapped(del);
+    await expectNoAxeViolations(del);
+    await closesOnEscape(del);
+    fireEvent.click(within(bar()).getByTestId("chat-action-more"));
+    const source = await openDialog(screen.getByTestId("chat-menu-view-source"), "Message source");
+    await screen.findByTestId("chat-source-json");
+    expectFocusTrapped(source);
+    await expectNoAxeViolations(source);
+    await closesOnEscape(source);
   });
 
   it("acts on the hovered message with the shortcuts: save, mark unread", async () => {

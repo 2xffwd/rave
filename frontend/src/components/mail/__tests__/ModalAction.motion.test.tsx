@@ -459,7 +459,7 @@ describe("Modal and action motion transitions", () => {
     mockUiState.commandPaletteOpen = true;
     const { rerender } = render(<CommandPalette />);
 
-    expect(screen.getByTestId("command-palette-overlay-transition")).toBeTruthy();
+    expect(screen.getByTestId("dialog-overlay-transition")).toBeTruthy();
     expect(screen.getByTestId("command-palette-content-transition")).toBeTruthy();
 
     mockUiState.commandPaletteOpen = false;

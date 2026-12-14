@@ -1,4 +1,5 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+
+import { expectFocusTrapped, expectModalDialog, expectNoAxeViolations } from "@/test/dialog";import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RoomView } from "../RoomView";
@@ -433,6 +434,10 @@ describe("RoomView", () => {
     });
     expect(JSON.parse(String((directCalls()[0][1] as RequestInit).body))).toEqual({ user_id: "@whatsapp_bo:chat.example.com", room: ROOM.id, create: false });
     // A new chat is started only after the user says so.
+    const ask = await screen.findByRole("alertdialog", { name: "Start a chat with whatsapp_bo:chat.example.com?" });
+    expectModalDialog(ask, { name: "Start a chat with whatsapp_bo:chat.example.com?", role: "alertdialog" });
+    expectFocusTrapped(ask);
+    await expectNoAxeViolations(ask);
     fireEvent.click(await screen.findByTestId("chat-direct-start"));
     await waitFor(() => expect(useUiStore.getState().chatRoomId).toBe(dmRoom));
     expect(JSON.parse(String((directCalls()[1][1] as RequestInit).body))).toEqual({ user_id: "@whatsapp_bo:chat.example.com", room: ROOM.id, create: true });

@@ -1,11 +1,11 @@
 "use client";
 
 import { useDeferredValue, useMemo, useState, type ReactNode } from "react";
-import { Dialog } from "radix-ui";
 import { useQuery } from "@tanstack/react-query";
 import { Loader2, Mail, Search, Unlink, UserPlus, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/Dialog";
 import { Input } from "@/components/ui/input";
 import type { NavMenuItem } from "@/components/shared/NavBadge";
 import { linkOf, useChatLinks, useSetChatLink } from "@/hooks/useChatLinks";
@@ -13,9 +13,6 @@ import { apiGet, apiPost } from "@/lib/api";
 import { useTranslations } from "@/lib/i18n";
 import { useComposeStore } from "@/stores/useComposeStore";
 import type { Contact } from "@/types/contact";
-
-const contentClass =
-  "fixed left-1/2 top-1/2 z-50 flex max-h-[85vh] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 flex-col rounded-xl border border-border bg-background p-5 shadow-2xl";
 
 /** Most contacts the dialog lists for a search. */
 const RESULTS = 20;
@@ -75,74 +72,75 @@ export function LinkContactDialog({ userId, name, onClose }: { userId: string; n
   const typed = query.trim();
   const offerNew = !!typed && !list.some((c) => c.name.trim().toLowerCase() === typed.toLowerCase());
   return (
-    <Dialog.Root open onOpenChange={(o) => !o && onClose()}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50" />
-        <Dialog.Content data-testid="chat-link-contact" className={contentClass}>
-          <Dialog.Title className="text-lg font-semibold">{t("linkTitle", { name })}</Dialog.Title>
-          <Dialog.Description className="mb-3 text-sm text-muted-foreground">{t("linkDescription")}</Dialog.Description>
-          <div className="relative mb-2">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-            <Input
-              autoFocus
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={t("linkSearch")}
-              aria-label={t("linkSearch")}
-              className="pl-8"
-              data-testid="chat-link-search"
-            />
-          </div>
-          <ul className="-mx-2 min-h-0 flex-1 overflow-y-auto" data-testid="chat-link-results">
-            {found.isLoading && (
-              <li className="flex justify-center py-3">
-                <Loader2 className="size-4 animate-spin text-muted-foreground" aria-hidden />
-              </li>
-            )}
-            {list.map((c) => {
-              const label = contactLabel(c);
-              const sub = c.name.trim() ? c.email || c.phones?.[0]?.value || "" : "";
-              return (
-                <li key={c.id}>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => link(c.id)}
-                    data-testid="chat-link-result"
-                    aria-current={current?.contact_id === c.id ? "true" : undefined}
-                    className="flex w-full items-center gap-3 rounded-md px-2 py-2 text-left hover:bg-accent/60 disabled:opacity-50 aria-[current=true]:bg-accent"
-                  >
-                    <UserRound className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm">{label}</span>
-                      {sub && <span className="block truncate text-xs text-muted-foreground">{sub}</span>}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-            {!found.isLoading && list.length === 0 && <li className="px-2 py-2 text-sm text-muted-foreground">{t("linkNoContacts")}</li>}
-          </ul>
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            {offerNew && (
-              <Button variant="outline" size="sm" disabled={busy} onClick={create} data-testid="chat-link-create">
-                <UserPlus className="size-4" aria-hidden />
-                {t("linkCreate", { name: typed })}
-              </Button>
-            )}
-            {current && (
-              <Button variant="ghost" size="sm" disabled={busy} onClick={() => link(null)} data-testid="chat-link-remove">
-                <Unlink className="size-4" aria-hidden />
-                {t("unlinkContact")}
-              </Button>
-            )}
-            <Button variant="ghost" size="sm" className="ml-auto" onClick={onClose}>
-              {t("linkCancel")}
+    <Dialog
+      title={t("linkTitle", { name })}
+      description={t("linkDescription")}
+      onClose={onClose}
+      testId="chat-link-contact"
+      bodyClassName="flex flex-col"
+      footer={
+        <>
+          {offerNew && (
+            <Button variant="outline" size="sm" disabled={busy} onClick={create} data-testid="chat-link-create">
+              <UserPlus className="size-4" aria-hidden />
+              {t("linkCreate", { name: typed })}
             </Button>
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+          )}
+          {current && (
+            <Button variant="ghost" size="sm" disabled={busy} onClick={() => link(null)} data-testid="chat-link-remove">
+              <Unlink className="size-4" aria-hidden />
+              {t("unlinkContact")}
+            </Button>
+          )}
+          <Button variant="ghost" size="sm" className="ml-auto" onClick={onClose}>
+            {t("linkCancel")}
+          </Button>
+        </>
+      }
+    >
+      <div className="relative mb-2">
+        <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+        <Input
+          autoFocus
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder={t("linkSearch")}
+          aria-label={t("linkSearch")}
+          className="pl-8"
+          data-testid="chat-link-search"
+        />
+      </div>
+      <ul className="-mx-2 min-h-0 flex-1 overflow-y-auto" data-testid="chat-link-results">
+        {found.isLoading && (
+          <li className="flex justify-center py-3">
+            <Loader2 className="size-4 animate-spin text-muted-foreground" aria-hidden />
+          </li>
+        )}
+        {list.map((c) => {
+          const label = contactLabel(c);
+          const sub = c.name.trim() ? c.email || c.phones?.[0]?.value || "" : "";
+          return (
+            <li key={c.id}>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => link(c.id)}
+                data-testid="chat-link-result"
+                aria-current={current?.contact_id === c.id ? "true" : undefined}
+                className="flex w-full items-center gap-3 rounded-md px-2 py-2 text-left hover:bg-accent/60 disabled:opacity-50 aria-[current=true]:bg-accent"
+              >
+                <UserRound className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm">{label}</span>
+                  {sub && <span className="block truncate text-xs text-muted-foreground">{sub}</span>}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+        {!found.isLoading && list.length === 0 && <li className="px-2 py-2 text-sm text-muted-foreground">{t("linkNoContacts")}</li>}
+      </ul>
+    </Dialog>
   );
 }
 
