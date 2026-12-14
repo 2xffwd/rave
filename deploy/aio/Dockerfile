@@ -20,7 +20,7 @@
 #     --build-arg RAVE_IMAGE=ghcr.io/henrikekblad/rave:0.14.0 -t rave-aio:full .
 #
 # RAVE_IMAGE (required, no default: never whatever latest is) is a published
-# (or locally built) Rave image: only its binary and web app are taken, so
+# (or locally built) Rave image: only its binary, web app and OCR language data are taken, so
 # nothing of Rave is compiled here. The release workflow (aio.yml) passes the
 # release's own tag. DOVECOT_IMAGE, TIKA_IMAGE and GOTENBERG_IMAGE are the
 # stack's pins (deploy/stack/docker-compose.yml, compose.office.yml), each
@@ -165,6 +165,8 @@ RUN set -e; \
 
 COPY --from=ffmpeg /opt/ffmpeg /opt/ffmpeg
 COPY --from=rave /app /app
+# The built-in OCR's language data (Rave 0.18 and later).
+COPY --from=rave /usr/share/rave/tessdata /usr/share/rave/tessdata
 
 # The stack's Dovecot configuration and start script, and its chat scripts,
 # unchanged; dovecot-aio.conf, included at the end of dovecot.conf, binds

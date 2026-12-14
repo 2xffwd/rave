@@ -87,10 +87,10 @@ jobs:
       - uses: actions/checkout@v7
       - name: Syntax and shellcheck
         run: |
-          for f in deploy/lxc/install.sh deploy/lxc/rave-admin deploy/lxc/proxmox-rave.sh deploy/stack/rave-stack deploy/aio/rave-aio deploy/aio/test.sh deploy/aio/fetch-chat.sh; do
+          for f in deploy/lxc/install.sh deploy/lxc/rave-admin deploy/lxc/proxmox-rave.sh deploy/stack/rave-stack deploy/aio/rave-aio deploy/aio/test.sh deploy/aio/fetch-chat.sh scripts/build-tesseract.sh scripts/fetch-tessdata.sh; do
             bash -n "$f"
           done
-          shellcheck -S warning deploy/lxc/install.sh deploy/lxc/rave-admin deploy/lxc/proxmox-rave.sh deploy/stack/rave-stack deploy/aio/rave-aio deploy/aio/test.sh deploy/aio/fetch-chat.sh
+          shellcheck -S warning deploy/lxc/install.sh deploy/lxc/rave-admin deploy/lxc/proxmox-rave.sh deploy/stack/rave-stack deploy/aio/rave-aio deploy/aio/test.sh deploy/aio/fetch-chat.sh scripts/build-tesseract.sh scripts/fetch-tessdata.sh
       - name: AIO image, Unraid and TrueNAS use the stack's Dovecot, Tika and Gotenberg
         run: |
           set -e
@@ -254,8 +254,9 @@ jobs:
         with:
           images: ghcr.io/${{ github.repository }}
 
-      # The image's binary has chat (Dockerfile: CARGO_FEATURES=matrix by
-      # default), and so have the release tarballs taken from this build.
+      # The image's binary has chat and the built-in OCR (Dockerfile:
+      # CARGO_FEATURES="matrix ocr" by default), and so have the release
+      # tarballs taken from this build.
       - name: Build (and push by digest)
         id: build
         uses: docker/build-push-action@v6
@@ -286,6 +287,7 @@ jobs:
           scripts/package-release.sh \
             --bin "${{ runner.temp }}/release-artifacts/bin/rav-email-server" \
             --web "${{ runner.temp }}/release-artifacts/web" \
+            --tessdata "${{ runner.temp }}/release-artifacts/tessdata" \
             --arch "${{ matrix.arch }}" --version "${GITHUB_REF_NAME#v}" --out dist
 
       - name: Smoke-test the tarball (glibc ≤ 2.36, starts, /api/health)
@@ -299,6 +301,9 @@ jobs:
           newest=$(objdump -T "$bin" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)
           echo "newest glibc symbol: $newest"
           [ "$(printf '%s\nGLIBC_2.36\n' "$newest" | sort -V | tail -1)" = GLIBC_2.36 ] || { echo "::error::needs $newest"; exit 1; }
+          # The built-in OCR runs from the tarball (static Tesseract, its language data).
+          ocr=$("$bin" ocr-worker --kind image --tessdata "$(echo "$tmp"/rave-*/share/rave/tessdata)" --langs swe+eng < backend/testdata/ocr/letter.png)
+          echo "$ocr" | grep -q "årsmöte" || { echo "::error::the OCR worker did not read the test page: $ocr"; exit 1; }
           mkdir "$tmp/data"
           STATIC_DIR=$(echo "$tmp"/rave-*/share/rave/web) DATA_DIR="$tmp/data" \
             HOST=127.0.0.1 PORT=3999 IMAP_HOST=imap.invalid SMTP_HOST=smtp.invalid \
