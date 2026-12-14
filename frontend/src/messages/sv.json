@@ -999,6 +999,25 @@
         "anyoneAt": "Alla på {domain}",
         "notUsed": "Används inte i filtret (filter har inga villkor för mapp, datum, läst/oläst, etikett eller bilagans namn):",
         "bodyHint": "Ord från sökningen blir ”Ämne eller innehåll (förhandsvisning) innehåller”: filtret letar efter dem i ämnet och i början av meddelandets text."
+      },
+      "suggest": {
+        "title": "Filterförslag",
+        "description": "När du gång på gång flyttar eller taggar post från samma avsändare på samma sätt erbjuder Rave att göra ett filter av det.",
+        "toggle": "Föreslå filter",
+        "toggleHint": "Räknar per avsändare dina egna flyttar till dina mappar och taggarna du lägger till, i 90 dagar. Stängs det av glöms de.",
+        "dismissedTitle": "Föreslås inte för",
+        "dismissedHint": "Avsändare och domäner du valt ”Inte för den här avsändaren” för.",
+        "dismissedEmpty": "Inga.",
+        "undoFor": "Föreslå filter för {key} igen",
+        "toastFolder": "Du flyttar ofta post från {from} till {folder}. Skapa ett filter?",
+        "toastTag": "Du taggar ofta post från {from} med {tag}. Skapa ett filter?",
+        "anyoneAt": "alla på {domain}",
+        "create": "Skapa filter",
+        "notForSender": "Inte för den här avsändaren",
+        "notForDomain": "Inte för den här domänen",
+        "neverAsk": "Fråga aldrig",
+        "dismissedToast": "Inga fler filterförslag för {key}.",
+        "offToast": "Filterförslagen är avstängda. Slå på dem igen under Inställningar → Filter."
       }
     },
     "groups": {
@@ -1538,6 +1557,11 @@
         "label": "Webhooks",
         "description": "Berätta för en annan tjänst om nya brev och chattmeddelanden",
         "keywords": "webhook, webhooks, automation, home assistant, n8n, zapier, integration, anrop, avisera, notis"
+      },
+      "filterSuggestions": {
+        "label": "Föreslå filter",
+        "description": "Erbjud ett filter när post från en avsändare gång på gång hamnar på samma ställe",
+        "keywords": "förslag, lära, avsändare, avvisade, automatiskt"
       }
     },
     "mailbox": {

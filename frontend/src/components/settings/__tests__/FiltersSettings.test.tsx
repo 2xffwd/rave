@@ -31,6 +31,9 @@ const {
   mockUseApplyFilters: vi.fn(),
 }));
 
+// Filter suggestions have their own tests (FilterSuggestionsSettings.test.tsx).
+vi.mock("../FilterSuggestionsSettings", () => ({ FilterSuggestionsSettings: () => null }));
+
 vi.mock("@/hooks/useFilters", () => ({
   useFilters: mockUseFilters,
   useCreateFilter: () => ({ mutate: vi.fn(), isPending: false }),

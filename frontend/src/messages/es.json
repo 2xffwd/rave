@@ -999,6 +999,25 @@
         "anyoneAt": "Cualquiera de {domain}",
         "notUsed": "No se usa en el filtro (los filtros no tienen condiciones de carpeta, fecha, estado de lectura, etiqueta ni nombre de adjunto):",
         "bodyHint": "Las palabras de la búsqueda pasan a ser «Asunto o cuerpo (vista previa) contiene»: el filtro las busca en el asunto y al principio del texto del mensaje."
+      },
+      "suggest": {
+        "title": "Sugerencias de filtros",
+        "description": "Cuando mueves o etiquetas una y otra vez el correo de un mismo remitente de la misma forma, Rave te ofrece convertirlo en un filtro.",
+        "toggle": "Sugerir filtros",
+        "toggleHint": "Cuenta, por remitente, lo que tú mismo mueves a tus carpetas y las etiquetas que añades, durante 90 días. Al desactivarlo se olvidan.",
+        "dismissedTitle": "Sin sugerencias para",
+        "dismissedHint": "Remitentes y dominios para los que elegiste «No para este remitente».",
+        "dismissedEmpty": "Ninguno.",
+        "undoFor": "Volver a sugerir filtros para {key}",
+        "toastFolder": "Sueles mover el correo de {from} a {folder}. ¿Crear un filtro?",
+        "toastTag": "Sueles etiquetar el correo de {from} con {tag}. ¿Crear un filtro?",
+        "anyoneAt": "cualquiera de {domain}",
+        "create": "Crear filtro",
+        "notForSender": "No para este remitente",
+        "notForDomain": "No para este dominio",
+        "neverAsk": "No preguntar nunca",
+        "dismissedToast": "No habrá más sugerencias de filtros para {key}.",
+        "offToast": "Las sugerencias de filtros están desactivadas. Vuelve a activarlas en Ajustes → Filtros."
       }
     },
     "groups": {
@@ -1538,6 +1557,11 @@
         "label": "Webhooks",
         "description": "Avisa a otro servicio de correo nuevo y mensajes de chat",
         "keywords": "webhook, webhooks, automatización, home assistant, n8n, zapier, integración, callback, notificar, notificación, aviso"
+      },
+      "filterSuggestions": {
+        "label": "Sugerir filtros",
+        "description": "Ofrecer un filtro cuando el correo de un remitente acaba siempre en el mismo sitio",
+        "keywords": "sugerencias, aprender, remitente, descartados, automático"
       }
     },
     "mailbox": {

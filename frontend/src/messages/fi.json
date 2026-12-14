@@ -999,6 +999,25 @@
         "anyoneAt": "Kaikki osoitteesta {domain}",
         "notUsed": "Ei käytetä suodattimessa (suodattimissa ei ole ehtoja kansiolle, päivämäärälle, luettu-tilalle, tunnisteelle tai liitteen nimelle):",
         "bodyHint": "Haun sanoista tulee ”Aihe tai sisältö (esikatselu) sisältää”: suodatin etsii niitä aiheesta ja viestin tekstin alusta."
+      },
+      "suggest": {
+        "title": "Suodatinehdotukset",
+        "description": "Kun siirrät tai merkitset saman lähettäjän postia yhä uudelleen samalla tavalla, Rave tarjoutuu tekemään siitä suodattimen.",
+        "toggle": "Ehdota suodattimia",
+        "toggleHint": "Laskee lähettäjittäin omat siirtosi kansioihisi ja lisäämäsi tunnisteet 90 päivän ajalta. Pois kytkeminen unohtaa ne.",
+        "dismissedTitle": "Ei ehdoteta",
+        "dismissedHint": "Lähettäjät ja verkkotunnukset, joille valitsit ”Ei tälle lähettäjälle”.",
+        "dismissedEmpty": "Ei yhtään.",
+        "undoFor": "Ehdota taas suodattimia: {key}",
+        "toastFolder": "Siirrät usein postia lähettäjältä {from} kansioon {folder}. Luodaanko suodatin?",
+        "toastTag": "Merkitset usein postia lähettäjältä {from} tunnisteella {tag}. Luodaanko suodatin?",
+        "anyoneAt": "kuka tahansa verkkotunnuksessa {domain}",
+        "create": "Luo suodatin",
+        "notForSender": "Ei tälle lähettäjälle",
+        "notForDomain": "Ei tälle verkkotunnukselle",
+        "neverAsk": "Älä kysy koskaan",
+        "dismissedToast": "Ei enää suodatinehdotuksia: {key}.",
+        "offToast": "Suodatinehdotukset ovat pois päältä. Voit kytkeä ne takaisin kohdassa Asetukset → Suodattimet."
       }
     },
     "groups": {
@@ -1538,6 +1557,11 @@
         "label": "Webhookit",
         "description": "Kerro toiselle palvelulle uudesta postista ja chat-viesteistä",
         "keywords": "webhook, webhookit, automaatio, home assistant, n8n, zapier, integraatio, takaisinkutsu, ilmoitus, ilmoita"
+      },
+      "filterSuggestions": {
+        "label": "Ehdota suodattimia",
+        "description": "Tarjoa suodatinta, kun lähettäjän posti päätyy yhä samaan paikkaan",
+        "keywords": "ehdotukset, oppiminen, lähettäjä, hylätyt, automaattinen"
       }
     },
     "mailbox": {

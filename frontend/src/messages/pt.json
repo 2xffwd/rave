@@ -999,6 +999,25 @@
         "anyoneAt": "Qualquer pessoa em {domain}",
         "notUsed": "Não usado no filtro (os filtros não têm condições de pasta, data, estado de leitura, etiqueta ou nome de anexo):",
         "bodyHint": "As palavras da pesquisa passam a «Assunto ou corpo (prévia) contém»: o filtro procura-as no assunto e no início do texto da mensagem."
+      },
+      "suggest": {
+        "title": "Sugestões de filtros",
+        "description": "Quando move ou etiqueta repetidamente o correio de um mesmo remetente da mesma forma, o Rave propõe transformá-lo num filtro.",
+        "toggle": "Sugerir filtros",
+        "toggleHint": "Conta, por remetente, o que move para as suas pastas e as etiquetas que adiciona, durante 90 dias. Ao desativar, são esquecidos.",
+        "dismissedTitle": "Sem sugestões para",
+        "dismissedHint": "Remetentes e domínios para os quais escolheu «Não para este remetente».",
+        "dismissedEmpty": "Nenhum.",
+        "undoFor": "Voltar a sugerir filtros para {key}",
+        "toastFolder": "Move muitas vezes o correio de {from} para {folder}. Criar um filtro?",
+        "toastTag": "Etiqueta muitas vezes o correio de {from} com {tag}. Criar um filtro?",
+        "anyoneAt": "qualquer pessoa de {domain}",
+        "create": "Criar filtro",
+        "notForSender": "Não para este remetente",
+        "notForDomain": "Não para este domínio",
+        "neverAsk": "Nunca perguntar",
+        "dismissedToast": "Sem mais sugestões de filtros para {key}.",
+        "offToast": "As sugestões de filtros estão desativadas. Volte a ativá-las em Definições → Filtros."
       }
     },
     "groups": {
@@ -1538,6 +1557,11 @@
         "label": "Webhooks",
         "description": "Avise outro serviço sobre novos e-mails e mensagens de conversa",
         "keywords": "webhook, webhooks, automação, home assistant, n8n, zapier, integração, callback, notificar, notificação, aviso"
+      },
+      "filterSuggestions": {
+        "label": "Sugerir filtros",
+        "description": "Propor um filtro quando o correio de um remetente vai sempre para o mesmo sítio",
+        "keywords": "sugestões, aprender, remetente, recusados, automático"
       }
     },
     "mailbox": {

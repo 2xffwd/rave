@@ -21,6 +21,8 @@ import { refreshSearchResults } from "@/lib/searchCache";
 import type { FoldersResponse } from "@/types/folder";
 import type { MessagesResponse, MessageDetail, MessageHeader } from "@/types/message";
 import type { BulkMessageOpResponse } from "@/types/generated/BulkMessageOpResponse";
+import type { FilterSuggestion } from "@/types/generated/FilterSuggestion";
+import { offerFilterSuggestion } from "@/stores/useFilterSuggestionStore";
 import {
   folderYearsKey,
   listScopeParams,
@@ -337,7 +339,7 @@ export function useMoveMessage() {
     }) =>
       // new_uid: the message's UID in the destination (null if it could not be found),
       // used to undo the move.
-      apiPost<{ status: string; new_uid?: number | null }>("/messages/move", {
+      apiPost<{ status: string; new_uid?: number | null; filter_suggestion?: FilterSuggestion }>("/messages/move", {
         from_folder: resolveFolderId(queryClient, fromFolder),
         to_folder: resolveFolderId(queryClient, toFolder),
         uid,
@@ -404,6 +406,8 @@ export function useMoveMessage() {
 
       return { prevFrom, prevTo };
     },
+    // Filed by hand often enough: a filter to suggest (#89).
+    onSuccess: (data) => offerFilterSuggestion(data.filter_suggestion),
     onError: (_err, { toFolder }, context) => {
       // Rollback on failure.
       restoreMessageLists(queryClient, context?.prevFrom);
@@ -501,6 +505,7 @@ export function useBulkMoveMessages() {
         to_folder: resolveFolderId(queryClient, toFolder),
         uids,
       }),
+    onSuccess: (data) => offerFilterSuggestion(data.filter_suggestion),
     onSettled: (_data, _err, { fromFolder, toFolder }) => {
       void queryClient.invalidateQueries({ queryKey: ["tag-messages"] });
       queryClient.invalidateQueries({ queryKey: ["messages", fromFolder] });

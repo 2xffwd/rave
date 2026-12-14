@@ -999,6 +999,25 @@
         "anyoneAt": "Alle hos {domain}",
         "notUsed": "Brukes ikke i filteret (filtre har ingen vilkår for mappe, dato, lest/ulest, etikett eller vedleggets navn):",
         "bodyHint": "Ord fra søket blir «Emne eller innhold (forhåndsvisning) inneholder»: filteret ser etter dem i emnet og i starten av meldingens tekst."
+      },
+      "suggest": {
+        "title": "Filterforslag",
+        "description": "Når du gang på gang flytter eller merker e-post fra samme avsender på samme måte, tilbyr Rave å lage et filter av det.",
+        "toggle": "Foreslå filtre",
+        "toggleHint": "Teller per avsender dine egne flyttinger til mappene dine og merkelappene du legger til, i 90 dager. Slås det av, glemmes de.",
+        "dismissedTitle": "Foreslås ikke for",
+        "dismissedHint": "Avsendere og domener du har valgt «Ikke for denne avsenderen» for.",
+        "dismissedEmpty": "Ingen.",
+        "undoFor": "Foreslå filtre for {key} igjen",
+        "toastFolder": "Du flytter ofte e-post fra {from} til {folder}. Vil du lage et filter?",
+        "toastTag": "Du merker ofte e-post fra {from} med {tag}. Vil du lage et filter?",
+        "anyoneAt": "alle på {domain}",
+        "create": "Lag filter",
+        "notForSender": "Ikke for denne avsenderen",
+        "notForDomain": "Ikke for dette domenet",
+        "neverAsk": "Spør aldri",
+        "dismissedToast": "Ingen flere filterforslag for {key}.",
+        "offToast": "Filterforslag er slått av. Slå dem på igjen under Innstillinger → Filtre."
       }
     },
     "groups": {
@@ -1538,6 +1557,11 @@
         "label": "Webhooks",
         "description": "Fortell en annen tjeneste om ny e-post og nye chattemeldinger",
         "keywords": "webhook, webhooks, automatisering, home assistant, n8n, zapier, integrasjon, callback, varsle, varsel"
+      },
+      "filterSuggestions": {
+        "label": "Foreslå filtre",
+        "description": "Tilby et filter når e-post fra en avsender gang på gang havner på samme sted",
+        "keywords": "forslag, lære, avsender, avviste, automatisk"
       }
     },
     "mailbox": {
