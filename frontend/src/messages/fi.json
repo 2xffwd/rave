@@ -2692,7 +2692,9 @@
       "pdfPage": "Sivu {page}/{total}",
       "zoomIn": "Lähennä",
       "zoomOut": "Loitonna",
-      "zoomFit": "Sovita leveyteen"
+      "zoomFit": "Sovita leveyteen",
+      "saveToFiles": "Tallenna Tiedostoihin",
+      "saveToFilesName": "Tallenna {name} Tiedostoihin"
     },
     "remote": {
       "blocked": "Yksityisyytesi suojaamiseksi etäsisältö on estetty.",
@@ -3411,7 +3413,8 @@
         "symbols": "Symbolit",
         "flags": "Liput"
       }
-    }
+    },
+    "attachFromFiles": "Liitä Tiedostoista"
   },
   "search": {
     "placeholder": "Hae postista...",

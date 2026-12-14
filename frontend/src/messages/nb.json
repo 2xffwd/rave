@@ -2692,7 +2692,9 @@
       "pdfPage": "Side {page} av {total}",
       "zoomIn": "Zoom inn",
       "zoomOut": "Zoom ut",
-      "zoomFit": "Tilpass til bredden"
+      "zoomFit": "Tilpass til bredden",
+      "saveToFiles": "Lagre i Filer",
+      "saveToFilesName": "Lagre {name} i Filer"
     },
     "remote": {
       "blocked": "For å beskytte personvernet ditt er eksterne ressurser blokkert.",
@@ -3411,7 +3413,8 @@
         "symbols": "Symboler",
         "flags": "Flagg"
       }
-    }
+    },
+    "attachFromFiles": "Legg ved fra Filer"
   },
   "search": {
     "placeholder": "Søk i e-post …",

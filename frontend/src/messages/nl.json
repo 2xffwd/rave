@@ -2692,7 +2692,9 @@
       "pdfPage": "Pagina {page} van {total}",
       "zoomIn": "Inzoomen",
       "zoomOut": "Uitzoomen",
-      "zoomFit": "Aanpassen aan breedte"
+      "zoomFit": "Aanpassen aan breedte",
+      "saveToFiles": "Opslaan in Bestanden",
+      "saveToFilesName": "{name} opslaan in Bestanden"
     },
     "remote": {
       "blocked": "Externe inhoud is geblokkeerd om je privacy te beschermen.",
@@ -3411,7 +3413,8 @@
         "symbols": "Symbolen",
         "flags": "Vlaggen"
       }
-    }
+    },
+    "attachFromFiles": "Bijvoegen uit Bestanden"
   },
   "search": {
     "placeholder": "E-mail zoeken...",

@@ -2692,7 +2692,9 @@
       "pdfPage": "Page {page} sur {total}",
       "zoomIn": "Zoom avant",
       "zoomOut": "Zoom arrière",
-      "zoomFit": "Ajuster à la largeur"
+      "zoomFit": "Ajuster à la largeur",
+      "saveToFiles": "Enregistrer dans Fichiers",
+      "saveToFilesName": "Enregistrer {name} dans Fichiers"
     },
     "remote": {
       "blocked": "Pour protéger votre vie privée, les ressources distantes ont été bloquées.",
@@ -3411,7 +3413,8 @@
         "symbols": "Symboles",
         "flags": "Drapeaux"
       }
-    }
+    },
+    "attachFromFiles": "Joindre depuis Fichiers"
   },
   "search": {
     "placeholder": "Rechercher dans les e-mails…",

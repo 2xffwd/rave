@@ -13,6 +13,7 @@ import {
   X,
   AlertTriangle,
   Paperclip,
+  FolderOpen,
   Loader2,
   Save,
   Maximize2,
@@ -78,6 +79,10 @@ import dynamic from "next/dynamic";
 import { sanitizeHtml } from "@/lib/sanitize";
 import { outgoingHtml } from "@/lib/email-utils";
 import { translate, useTranslations } from "@/lib/i18n";
+import { useFilesEnabled } from "@/hooks/useFiles";
+import { errorMessage } from "@/lib/apiErrors";
+import { AttachFromFilesDialog, fileForAttaching } from "@/components/files/AttachFromFilesDialog";
+import type { FileEntry } from "@/types/files";
 
 const RichTextEditor = dynamic(
   () => import("@/components/mail/RichTextEditor").then((mod) => mod.RichTextEditor),
@@ -798,10 +803,10 @@ export function ComposeDialog() {
     fileInputRef.current?.click();
   }, []);
 
-  const handleFileSelected = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      const files = e.target.files;
-      if (!files || files.length === 0) return;
+  /** Files onto the draft (the file picker, Attach from Files), one request each. */
+  const attachFiles = useCallback(
+    (files: File[]) => {
+      if (files.length === 0) return;
 
       // Ensure we have a draft ID for uploads
       let currentDraftId = draftId;
@@ -813,7 +818,7 @@ export function ComposeDialog() {
       uploadMutation.mutate(
         {
           draftId: currentDraftId,
-          files: Array.from(files),
+          files,
           // Each file as it is on the server, also when a later one fails.
           onUploaded: (atts) =>
             addAttachments(
@@ -832,10 +837,36 @@ export function ComposeDialog() {
         }
       );
 
+    },
+    [draftId, setDraftId, uploadMutation, addAttachments]
+  );
+
+  const handleFileSelected = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      attachFiles(Array.from(e.target.files ?? []));
       // Reset the input so the same file can be re-selected
       e.target.value = "";
     },
-    [draftId, setDraftId, uploadMutation, addAttachments]
+    [attachFiles]
+  );
+
+  // Attach from Files (FILES_ENABLED): the chosen files' bytes go on the draft like any other file.
+  const filesOn = useFilesEnabled();
+  const [pickingFromFiles, setPickingFromFiles] = useState(false);
+  const [fetchingFromFiles, setFetchingFromFiles] = useState(false);
+  const attachFromFiles = useCallback(
+    async (entries: FileEntry[]) => {
+      setPickingFromFiles(false);
+      setFetchingFromFiles(true);
+      try {
+        attachFiles(await Promise.all(entries.map(fileForAttaching)));
+      } catch (error) {
+        toast.error(translate("compose.toast")("uploadFailed", { error: errorMessage(error) }));
+      } finally {
+        setFetchingFromFiles(false);
+      }
+    },
+    [attachFiles]
   );
 
   const handleImageUpload = useCallback(
@@ -1419,6 +1450,7 @@ export function ComposeDialog() {
                   )}
                 </DemoLocked>
                 ) : (
+                <>
                 <button
                   onClick={handleAttachFiles}
                   disabled={attachmentsBusy}
@@ -1431,6 +1463,23 @@ export function ComposeDialog() {
                     <Paperclip className="size-4" />
                   )}
                 </button>
+                {filesOn && (
+                  <button
+                    type="button"
+                    onClick={() => setPickingFromFiles(true)}
+                    disabled={attachmentsBusy || fetchingFromFiles}
+                    className="rounded-lg p-2 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50"
+                    title={t("attachFromFiles")}
+                    aria-label={t("attachFromFiles")}
+                    data-testid="compose-attach-from-files"
+                  >
+                    {fetchingFromFiles ? <Loader2 className="size-4 animate-spin" /> : <FolderOpen className="size-4" />}
+                  </button>
+                )}
+                </>
+                )}
+                {pickingFromFiles && (
+                  <AttachFromFilesDialog onAttach={(f) => void attachFromFiles(f)} onClose={() => setPickingFromFiles(false)} />
                 )}
                 <button
                   onClick={() => saveDraft(true)}

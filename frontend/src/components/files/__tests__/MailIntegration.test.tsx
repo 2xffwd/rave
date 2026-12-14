@@ -1,0 +1,175 @@
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactElement } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useAuthStore } from "@/stores/useAuthStore";
+import { expectFocusTrapped, expectModalDialog, expectNoAxeViolations } from "@/test/dialog";
+import { TAGS, entry, mailItem, requests, stubFilesServer } from "@/test/filesServer";
+import type { MailAttachmentGroup } from "@/types/files";
+import { AttachFromFilesDialog, fileForAttaching } from "../AttachFromFilesDialog";
+import { MailAttachmentsView } from "../MailAttachmentsView";
+import { SaveToFilesDialog } from "../SaveToFilesDialog";
+
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+
+function renderQ(ui: ReactElement) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+}
+
+const GROUPS: MailAttachmentGroup[] = [
+  {
+    folder_id: "f-inbox",
+    uid: 7,
+    date: 1765000000,
+    subject: "Invoice December",
+    from_name: "Alice",
+    from_address: "alice@example.com",
+    account: null,
+    tags: [TAGS[0]],
+    attachments: [mailItem({ attachment_id: "1", filename: "invoice.pdf", tags: [TAGS[0]] }), mailItem({ attachment_id: "2", filename: "terms.docx", file_type: "docs", tags: [TAGS[0]] })],
+  },
+  {
+    folder_id: "f-inbox",
+    uid: 9,
+    date: 1764900000,
+    subject: "Photos",
+    from_name: "",
+    from_address: "bob@example.com",
+    account: "Work",
+    tags: [],
+    attachments: [mailItem({ attachment_id: "1", uid: 9, filename: "beach.jpg", file_type: "images", from_name: "", from_address: "bob@example.com", subject: "Photos" })],
+  },
+];
+
+beforeEach(() => {
+  useAuthStore.setState({ accounts: [{ id: "a1", email: "alice@example.com", imapHost: "imap", smtpHost: "smtp" }], activeAccountId: "a1" });
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe("Mail attachments", () => {
+  it("are grouped by message, a row opening to its files, with the message's tags marked as inherited", async () => {
+    const { fetchMock } = stubFilesServer({ groups: GROUPS });
+    renderQ(<MailAttachmentsView isMobile={false} query="" />);
+    const groups = await screen.findAllByTestId("mail-attachment-group");
+    expect(groups).toHaveLength(2);
+    expect(requests(fetchMock, "GET", "/files/sources/mail-attachments")[0].url).toContain("group=message");
+    const first = within(groups[0]);
+    expect(first.getByText("Alice")).toBeTruthy();
+    expect(first.getByText("Invoice December")).toBeTruthy();
+    expect(first.getByText("2 files")).toBeTruthy();
+    expect(first.getByTitle("Receipts (the message's tag)")).toBeTruthy();
+    // The sender's address when there is no name; the account it came from.
+    expect(within(groups[1]).getByText("bob@example.com")).toBeTruthy();
+    expect(within(groups[1]).getByText(/Work/)).toBeTruthy();
+
+    const toggle = first.getByRole("button", { expanded: false });
+    expect(first.queryByText("invoice.pdf")).toBeNull();
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(first.getAllByTestId("mail-attachment").map((r) => within(r).getAllByRole("button")[0].textContent)).toEqual(["invoice.pdf", "terms.docx"]);
+  });
+
+  it("can be one flat list, and filtered by type", async () => {
+    const { fetchMock } = stubFilesServer({ groups: GROUPS });
+    renderQ(<MailAttachmentsView isMobile={false} query="" />);
+    await screen.findAllByTestId("mail-attachment-group");
+    fireEvent.click(screen.getByRole("button", { name: "One list" }));
+    await waitFor(() => expect(screen.getAllByTestId("mail-attachment")).toHaveLength(3));
+    expect(requests(fetchMock, "GET", "/files/sources/mail-attachments").at(-1)!.url).not.toContain("group=");
+    fireEvent.change(screen.getByRole("combobox", { name: "Type" }), { target: { value: "pdf" } });
+    await waitFor(() => expect(requests(fetchMock, "GET", "/files/sources/mail-attachments").at(-1)!.url).toContain("type=pdf"));
+  });
+
+  it("saves one to My files from its row", async () => {
+    const { fetchMock } = stubFilesServer({ groups: GROUPS });
+    renderQ(<MailAttachmentsView isMobile={false} query="" />);
+    fireEvent.click((await screen.findAllByRole("button", { expanded: false }))[1]);
+    fireEvent.click(screen.getByRole("button", { name: "Save beach.jpg to Files" }));
+    const dialog = await screen.findByRole("dialog", { name: "Save to Files" });
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Save to “Saved from mail”" }));
+    await waitFor(() => expect(requests(fetchMock, "POST", /save-to-files$/).map((r) => r.url)).toEqual(["/messages/f-inbox/9/attachments/1/save-to-files"]));
+  });
+});
+
+describe("Save to Files", () => {
+  const ATT = { folder: "f-inbox", uid: 7, attachmentId: "1", filename: "invoice.pdf" };
+
+  it("saves to *Saved from mail* by default (made by the server when missing)", async () => {
+    const { fetchMock } = stubFilesServer({ items: [entry({ id: 1, name: "Projects", kind: "folder" })] });
+    const onClose = vi.fn();
+    renderQ(<SaveToFilesDialog attachment={ATT} onClose={onClose} />);
+    const dialog = await screen.findByRole("dialog", { name: "Save to Files" });
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+    expectModalDialog(dialog, { name: "Save to Files" });
+    expectFocusTrapped(dialog);
+    await expectNoAxeViolations(dialog);
+    expect((within(dialog).getByLabelText("Name") as HTMLInputElement).value).toBe("invoice.pdf");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save to “Saved from mail”" }));
+    await waitFor(() => expect(requests(fetchMock, "POST", /save-to-files$/)).toEqual([{ url: "/messages/f-inbox/7/attachments/1/save-to-files", body: {} }]));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+  });
+
+  it("starts in *Saved from mail* when it is there, saves to another folder with another name", async () => {
+    const { fetchMock } = stubFilesServer({
+      items: [entry({ id: 1, name: "Projects", kind: "folder" }), entry({ id: 2, name: "Saved from mail", kind: "folder" }), entry({ id: 3, name: "Bills", kind: "folder", parent_id: 1 })],
+    });
+    renderQ(<SaveToFilesDialog attachment={ATT} onClose={() => {}} />);
+    const dialog = await screen.findByRole("dialog", { name: "Save to Files" });
+    const path = within(dialog).getByRole("navigation", { name: "Path" });
+    await waitFor(() => expect(within(path).getByRole("button", { name: "Saved from mail" }).getAttribute("aria-current")).toBe("location"));
+    fireEvent.click(within(path).getByRole("button", { name: "My files" }));
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Projects" }));
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Bills" }));
+    await waitFor(() => expect(within(path).getByRole("button", { name: "Bills" })).toBeTruthy());
+    fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "December invoice.pdf" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save here" }));
+    await waitFor(() => expect(requests(fetchMock, "POST", /save-to-files$/)[0]?.body).toEqual({ parent_id: 3, name: "December invoice.pdf" }));
+  });
+});
+
+describe("Attach from Files", () => {
+  const ITEMS = [
+    entry({ id: 1, name: "Projects", kind: "folder" }),
+    entry({ id: 2, name: "offer.pdf", file_type: "pdf", mime: "application/pdf", parent_id: 1 }),
+    entry({ id: 3, name: "logo.png", file_type: "images", mime: "image/png" }),
+  ];
+
+  it("picks files from several folders and gives them to the composer", async () => {
+    stubFilesServer({ items: ITEMS });
+    const onAttach = vi.fn();
+    renderQ(<AttachFromFilesDialog onAttach={onAttach} onClose={() => {}} />);
+    const dialog = await screen.findByRole("dialog", { name: "Attach from Files" });
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+    expectModalDialog(dialog, { name: "Attach from Files" });
+    await within(dialog).findByText("logo.png");
+    await expectNoAxeViolations(dialog);
+    const confirm = within(dialog).getByTestId("attach-from-files-confirm") as HTMLButtonElement;
+    expect(confirm.disabled).toBe(true);
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: /logo\.png/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Projects" }));
+    fireEvent.click(await within(dialog).findByRole("checkbox", { name: /offer\.pdf/ }));
+    expect(within(dialog).getByText("2 selected")).toBeTruthy();
+    expect(confirm.textContent).toBe("Attach 2");
+    fireEvent.click(confirm);
+    expect(onAttach.mock.calls[0][0].map((f: { name: string }) => f.name)).toEqual(["logo.png", "offer.pdf"]);
+  });
+
+  it("finds files with the search", async () => {
+    stubFilesServer({ items: ITEMS });
+    renderQ(<AttachFromFilesDialog onAttach={() => {}} onClose={() => {}} />);
+    const dialog = await screen.findByRole("dialog", { name: "Attach from Files" });
+    fireEvent.change(within(dialog).getByRole("searchbox", { name: "Search files" }), { target: { value: "offer" } });
+    expect(await within(dialog).findByRole("checkbox", { name: /offer\.pdf/ })).toBeTruthy();
+    expect(within(dialog).getByText(/Projects$/)).toBeTruthy();
+  });
+
+  it("fetches a picked file's bytes, named and typed as in Files", async () => {
+    const { fetchMock } = stubFilesServer({ items: ITEMS });
+    const file = await act(() => fileForAttaching(ITEMS[1]));
+    expect(file.name).toBe("offer.pdf");
+    expect(file.type).toBe("application/pdf");
+    expect(await file.text()).toBe("bytes of offer.pdf");
+    expect(requests(fetchMock, "GET", "/files/2/content")).toHaveLength(1);
+  });
+});

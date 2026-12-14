@@ -2692,7 +2692,9 @@
       "pdfPage": "Page {page} of {total}",
       "zoomIn": "Zoom in",
       "zoomOut": "Zoom out",
-      "zoomFit": "Fit to width"
+      "zoomFit": "Fit to width",
+      "saveToFiles": "Save to Files",
+      "saveToFilesName": "Save {name} to Files"
     },
     "remote": {
       "blocked": "To protect your privacy, remote resources have been blocked.",
@@ -3411,7 +3413,8 @@
         "symbols": "Symbols",
         "flags": "Flags"
       }
-    }
+    },
+    "attachFromFiles": "Attach from Files"
   },
   "search": {
     "placeholder": "Search mail...",

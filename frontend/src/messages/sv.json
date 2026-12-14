@@ -2692,7 +2692,9 @@
       "pdfPage": "Sida {page} av {total}",
       "zoomIn": "Zooma in",
       "zoomOut": "Zooma ut",
-      "zoomFit": "Anpassa till bredden"
+      "zoomFit": "Anpassa till bredden",
+      "saveToFiles": "Spara i Filer",
+      "saveToFilesName": "Spara {name} i Filer"
     },
     "remote": {
       "blocked": "Fjärrinnehåll har blockerats för att skydda din integritet.",
@@ -3411,7 +3413,8 @@
         "symbols": "Symboler",
         "flags": "Flaggor"
       }
-    }
+    },
+    "attachFromFiles": "Bifoga från Filer"
   },
   "search": {
     "placeholder": "Sök i e-post",
