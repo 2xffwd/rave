@@ -49,6 +49,7 @@ pub mod internal;
 pub mod media;
 pub mod mute;
 pub mod names;
+pub mod pages;
 pub mod rooms;
 pub mod special;
 pub mod supervise;
@@ -285,6 +286,8 @@ pub struct UserClient {
     pub client: Client,
     sync: Arc<SyncService>,
     timelines: Mutex<HashMap<OwnedRoomId, Arc<Timeline>>>,
+    /// The newest page of the rooms the user opened (#101).
+    pub pages: Arc<pages::Pages>,
     tasks: Vec<tokio::task::JoinHandle<()>>,
     started: Instant,
     /// Bridge state, own senders and summaries of the rooms.
@@ -646,6 +649,7 @@ impl MatrixManager {
         let restore_ms = started.elapsed().as_millis() as u64;
         let token_rejected = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let stats = Arc::new(std::sync::Mutex::new(SyncStats { started_ms: now_ms(), ..Default::default() }));
+        let pages = Arc::new(pages::Pages::new(client.clone(), SecretBox::derive(&self.file_key, "matrix-page", false), &self.key_name(user), account.as_str()));
         let mut tasks = Vec::new();
 
         // Tokens refreshed: seal them again.
@@ -1167,6 +1171,7 @@ impl MatrixManager {
                 client,
                 sync,
                 timelines: Mutex::new(HashMap::new()),
+                pages,
                 tasks,
                 started,
                 meta,
