@@ -30,7 +30,7 @@ impl Env {
         provision_user_db(&dd, &user_hash);
         {
             let conn = test_open_db(&dd, &user_hash);
-            for (name, flags) in [("INBOX", ""), ("Archive", "\\Archive"), ("Receipts", "")] {
+            for (name, flags) in [("INBOX", ""), ("Archive", "\\Archive"), ("Receipts", ""), ("Sent", "\\Sent"), ("Project", "")] {
                 crate::db::folders::upsert_folder(&conn, UpsertFolderParams { name, delimiter: Some("/"), parent: None, flags_csv: flags, is_subscribed: true, total_count: 0, unread_count: 0, uid_validity: 7, highest_modseq: 0 }).unwrap();
             }
         }
@@ -220,4 +220,39 @@ async fn settings_switch_and_dismissed_senders() {
     assert_eq!(env.learned(), 0);
     env.move_one("news@shop.example", "Receipts").await;
     assert_eq!(env.learned(), 0, "nothing is counted while off");
+}
+
+/// The user files their own sent mail into a project folder: no filter on
+/// their own address is suggested, nor on their own domain (which would take
+/// their own mail too), and moves out of Sent are not counted at all.
+#[tokio::test]
+async fn the_users_own_mail_is_no_habit() {
+    let env = Env::new("carol@example.com");
+    // Their own copies in the inbox (a note to self, a Bcc).
+    for _ in 0..3 {
+        assert!(env.move_one("Carol@example.com", "Project").await.get("filter_suggestion").is_none());
+    }
+    assert_eq!(env.learned(), 0, "the user's own address is not counted");
+    // Out of Sent.
+    for uid in 100..103u32 {
+        let conn = test_open_db(&env.dd, &env.user_hash);
+        crate::db::messages::upsert_message(&conn, "Sent", uid, UpsertMessageParams { message_id: None, in_reply_to: None, references_header: None, subject: "Plan", from_address: "someone@example.org", from_name: "", to_json: "[]", cc_json: "[]", date: "", date_epoch: i64::from(uid), flags_csv: "\\Seen", size: 1, has_attachments: false, snippet: "", reaction: None }).unwrap();
+        drop(conn);
+        let (status, body) = env
+            .send("POST", "/api/messages/move", Some(json!({ "from_folder": env.id("Sent"), "to_folder": env.id("Project"), "uid": uid })))
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(body.get("filter_suggestion").is_none(), "{body}");
+    }
+    assert_eq!(env.learned(), 0, "moves out of Sent are not counted");
+
+    // Two colleagues at the user's own domain: each sender, never the domain.
+    let mut suggested = Vec::new();
+    for from in ["dave@example.com", "erin@example.com", "dave@example.com", "erin@example.com", "dave@example.com", "erin@example.com"] {
+        if let Some(s) = env.move_one(from, "Project").await.get("filter_suggestion") {
+            suggested.push(s.clone());
+        }
+    }
+    assert!(!suggested.is_empty());
+    assert!(suggested.iter().all(|s| s["by_domain"] == false), "{suggested:?}");
 }

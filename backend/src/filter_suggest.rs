@@ -171,6 +171,14 @@ pub fn set_enabled(conn: &Connection, on: bool) -> Result<(), String> {
 /// Whether a move into `folder` is filing: a folder of the user's own, not
 /// one of the standard ones (Inbox, Archive, Trash, Junk, Sent, Drafts,
 /// Snoozed, Gmail's).
+/// Whether mail in `folder` is the user's own (Sent, Drafts): moving it is
+/// no habit with a sender's mail, and no filter ever sees it.
+pub fn is_own_folder(folder: &str, flags: &str) -> bool {
+    crate::db::fetch_accounts::is_sent_folder(folder, flags)
+        || flags.split([',', ' ']).any(|f| f.trim().eq_ignore_ascii_case("\\Drafts"))
+        || ["drafts", "draft", "utkast"].contains(&folder.to_lowercase().as_str())
+}
+
 pub fn is_filing_folder(conn: &Connection, folder: &str) -> Result<bool, String> {
     let folders = crate::db::folders::get_all_folders(conn)?;
     let flags = folders.iter().find(|f| f.name == folder).map_or("", |f| f.flags.as_str());
