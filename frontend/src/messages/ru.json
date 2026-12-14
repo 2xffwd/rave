@@ -5263,7 +5263,10 @@
       "empty": "Подходящих вложений нет.",
       "more": "Показаны 200 самых новых. Уточните фильтры, чтобы найти более старые.",
       "filters": "Фильтры",
-      "filtersOn": "{count, plural, one {# фильтр} few {# фильтра} many {# фильтров} other {# фильтра}}"
+      "filtersOn": "{count, plural, one {# фильтр} few {# фильтра} many {# фильтров} other {# фильтра}}",
+      "showMore": "Показать ещё {count, plural, one {# файл} few {# файла} many {# файлов} other {# файла}}",
+      "showFewer": "Показать меньше",
+      "andMore": "+{count}"
     },
     "details": {
       "title": "Сведения",

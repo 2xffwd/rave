@@ -5263,7 +5263,10 @@
       "empty": "Ingen vedhæftede filer matcher.",
       "more": "De nyeste 200 vises. Indsnævr filtrene for at finde ældre.",
       "filters": "Filtre",
-      "filtersOn": "{count, plural, one {# filter} other {# filtre}}"
+      "filtersOn": "{count, plural, one {# filter} other {# filtre}}",
+      "showMore": "Vis {count, plural, one {# fil mere} other {# filer mere}}",
+      "showFewer": "Vis færre",
+      "andMore": "+{count}"
     },
     "details": {
       "title": "Detaljer",

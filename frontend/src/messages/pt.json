@@ -5263,7 +5263,10 @@
       "empty": "Nenhum anexo corresponde.",
       "more": "Os 200 mais recentes são mostrados. Restrinja os filtros para encontrar os mais antigos.",
       "filters": "Filtros",
-      "filtersOn": "{count, plural, one {# filtro} other {# filtros}}"
+      "filtersOn": "{count, plural, one {# filtro} other {# filtros}}",
+      "showMore": "Mostrar mais {count, plural, one {# arquivo} other {# arquivos}}",
+      "showFewer": "Mostrar menos",
+      "andMore": "+{count}"
     },
     "details": {
       "title": "Detalhes",

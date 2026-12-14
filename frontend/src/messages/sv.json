@@ -5263,7 +5263,10 @@
       "empty": "Inga bilagor matchar.",
       "more": "De 200 senaste visas. Snäva in filtren för att hitta äldre.",
       "filters": "Filter",
-      "filtersOn": "{count, plural, one {# filter} other {# filter}}"
+      "filtersOn": "{count, plural, one {# filter} other {# filter}}",
+      "showMore": "Visa {count, plural, one {# fil till} other {# filer till}}",
+      "showFewer": "Visa färre",
+      "andMore": "+{count}"
     },
     "details": {
       "title": "Detaljer",

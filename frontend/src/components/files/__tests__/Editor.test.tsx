@@ -108,7 +108,6 @@ describe("Edit in Files", () => {
     stubFilesServer({ items: ITEMS, groups, editorUrl: EDITOR });
     act(() => useUiStore.setState({ filesPlace: "mail" }));
     render(wrap(<FilesPanel />));
-    fireEvent.click(within(await screen.findByTestId("mail-attachment-group")).getAllByRole("button")[0]);
     await screen.findByText("Offer.docx");
     await waitFor(async () => expect(await menuItems("Offer.docx")).toContain("Edit"), { timeout: 5000 });
     expect(await menuItems("data.csv")).not.toContain("Edit");

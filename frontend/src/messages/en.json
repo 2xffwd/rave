@@ -5263,7 +5263,10 @@
       "empty": "No attachments match.",
       "more": "The newest 200 are shown. Narrow the filters to find older ones.",
       "filters": "Filters",
-      "filtersOn": "{count, plural, one {# filter} other {# filters}}"
+      "filtersOn": "{count, plural, one {# filter} other {# filters}}",
+      "showMore": "Show {count, plural, one {# more file} other {# more files}}",
+      "showFewer": "Show fewer",
+      "andMore": "+{count}"
     },
     "details": {
       "title": "Details",

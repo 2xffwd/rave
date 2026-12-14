@@ -5263,7 +5263,10 @@
       "empty": "Aucune pièce jointe ne correspond.",
       "more": "Les 200 plus récentes sont affichées. Affinez les filtres pour trouver les plus anciennes.",
       "filters": "Filtres",
-      "filtersOn": "{count, plural, one {# filtre} other {# filtres}}"
+      "filtersOn": "{count, plural, one {# filtre} other {# filtres}}",
+      "showMore": "Afficher {count, plural, one {# fichier de plus} other {# fichiers de plus}}",
+      "showFewer": "Afficher moins",
+      "andMore": "+{count}"
     },
     "details": {
       "title": "Détails",

@@ -5263,7 +5263,10 @@
       "empty": "Keine passenden Anhänge.",
       "more": "Die neuesten 200 werden angezeigt. Grenze die Filter ein, um ältere zu finden.",
       "filters": "Filter",
-      "filtersOn": "{count, plural, one {# Filter} other {# Filter}}"
+      "filtersOn": "{count, plural, one {# Filter} other {# Filter}}",
+      "showMore": "{count, plural, one {# weitere Datei} other {# weitere Dateien}} anzeigen",
+      "showFewer": "Weniger anzeigen",
+      "andMore": "+{count}"
     },
     "details": {
       "title": "Details",

@@ -5263,7 +5263,10 @@
       "empty": "Geen bijlagen gevonden.",
       "more": "De nieuwste 200 worden getoond. Verfijn de filters om oudere te vinden.",
       "filters": "Filters",
-      "filtersOn": "{count, plural, one {# filter} other {# filters}}"
+      "filtersOn": "{count, plural, one {# filter} other {# filters}}",
+      "showMore": "{count, plural, one {Nog # bestand} other {Nog # bestanden}} tonen",
+      "showFewer": "Minder tonen",
+      "andMore": "+{count}"
     },
     "details": {
       "title": "Details",
