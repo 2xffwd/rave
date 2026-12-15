@@ -15,6 +15,9 @@ pub struct NotificationPreferences {
     /// Network logins whose chats do not notify (two Slack workspaces, two
     /// WhatsApp numbers): `<network>:<login id>`, lower case. In `user_meta`.
     pub chat_muted_logins: Vec<String>,
+    /// Pictures in notifications: the sender's avatar and a chat picture's
+    /// thumbnail (`crate::push_images`). On unless turned off. In `user_meta`.
+    pub pictures: bool,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -28,6 +31,8 @@ pub struct UpdateNotificationPreferences {
     pub chat_muted_networks: Option<Vec<String>>,
     #[serde(default)]
     pub chat_muted_logins: Option<Vec<String>>,
+    #[serde(default)]
+    pub pictures: Option<bool>,
 }
 
 const META_CHAT_ENABLED: &str = "notify.chat";
@@ -36,6 +41,7 @@ const META_CHAT_MUTED_NETWORKS: &str = "notify.chat_muted_networks";
 const MAX_MUTED_NETWORKS: usize = 32;
 const MAX_NETWORK_LEN: usize = 64;
 const META_CHAT_MUTED_LOGINS: &str = "notify.chat_muted_logins";
+const META_PICTURES: &str = "notify.pictures";
 /// Most logins in `chat_muted_logins`, and longest key.
 const MAX_MUTED_LOGINS: usize = 64;
 const MAX_LOGIN_LEN: usize = 200;
@@ -63,6 +69,7 @@ fn chat_prefs(conn: &Connection, prefs: &mut NotificationPreferences) -> Result<
     prefs.chat_muted_logins = meta_get(conn, META_CHAT_MUTED_LOGINS)?
         .and_then(|v| serde_json::from_str(&v).ok())
         .unwrap_or_default();
+    prefs.pictures = meta_get(conn, META_PICTURES)?.is_none_or(|v| v != "0");
     Ok(())
 }
 
@@ -147,6 +154,7 @@ pub fn get_preferences(conn: &Connection) -> Result<NotificationPreferences, Str
                 chat_enabled: true,
                 chat_muted_networks: Vec::new(),
                 chat_muted_logins: Vec::new(),
+                pictures: true,
             }
         }
         Err(rusqlite::Error::QueryReturnedNoRows) => NotificationPreferences {
@@ -157,6 +165,7 @@ pub fn get_preferences(conn: &Connection) -> Result<NotificationPreferences, Str
             chat_enabled: true,
             chat_muted_networks: Vec::new(),
             chat_muted_logins: Vec::new(),
+            pictures: true,
         },
         Err(e) => return Err(format!("Failed to get notification preferences: {e}")),
     };
@@ -175,6 +184,9 @@ pub fn update_preferences(
     let muted_logins = data.chat_muted_logins.as_deref().map(clean_logins).transpose()?;
     if let Some(on) = data.chat_enabled {
         meta_set(conn, META_CHAT_ENABLED, if on { "1" } else { "0" })?;
+    }
+    if let Some(on) = data.pictures {
+        meta_set(conn, META_PICTURES, if on { "1" } else { "0" })?;
     }
     if let Some(muted) = muted {
         let json = serde_json::to_string(&muted).map_err(|e| e.to_string())?;
@@ -245,6 +257,17 @@ mod tests {
         assert!(prefs.enabled);
         assert!(prefs.sound, "notifications are audible unless the user turns sound off");
         assert_eq!(prefs.folders, vec!["INBOX".to_string()]);
+    }
+
+    #[test]
+    fn pictures_default_on_and_can_be_turned_off() {
+        let conn = open_test_db();
+        assert!(get_preferences(&conn).unwrap().pictures);
+        let p = update_preferences(&conn, &UpdateNotificationPreferences { pictures: Some(false), ..Default::default() }).unwrap();
+        assert!(!p.pictures);
+        let p = update_preferences(&conn, &UpdateNotificationPreferences { sound: Some(false), ..Default::default() }).unwrap();
+        assert!(!p.pictures, "kept when other settings change");
+        assert!(update_preferences(&conn, &UpdateNotificationPreferences { pictures: Some(true), ..Default::default() }).unwrap().pictures);
     }
 
     #[test]

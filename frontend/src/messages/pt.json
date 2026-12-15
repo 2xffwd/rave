@@ -310,6 +310,8 @@
       "sound": "Som de notificação",
       "soundOn": "Em navegadores. O app segue as configurações de notificação do celular.",
       "soundOff": "Ative as notificações para usar um som",
+      "pictures": "Mostrar imagens nas notificações",
+      "picturesDescription": "A imagem do remetente e uma pequena pré-visualização das imagens nos chats. Desligado: só texto.",
       "folders": "Notificar para pastas",
       "foldersDescription": "Quais pastas notificam. Spam e Lixeira nunca notificam.",
       "quietHours": "Horário silencioso",
@@ -1310,6 +1312,11 @@
       "notificationSound": {
         "label": "Som de notificação",
         "keywords": "som, áudio, toque"
+      },
+      "notificationPictures": {
+        "label": "Mostrar imagens nas notificações",
+        "description": "A imagem do remetente e uma pequena pré-visualização das imagens nos chats. Desligado: só texto.",
+        "keywords": "imagens, avatares, fotos, pré-visualização, miniaturas"
       },
       "notifyFolders": {
         "label": "Notificar para pastas",

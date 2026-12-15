@@ -57,7 +57,7 @@ export function NotificationSettings() {
   );
 
   const handleToggle = useCallback(
-    (field: "enabled" | "sound", value: boolean) => {
+    (field: "enabled" | "sound" | "pictures", value: boolean) => {
       updatePrefs.mutate(
         { [field]: value },
         { onError: (e) => toast.error(t("updateFailed", { error: e.message })) },
@@ -128,6 +128,14 @@ export function NotificationSettings() {
           description={prefs.enabled ? t("soundOn") : t("soundOff")}
         >
           <Switch aria-label={t("sound")} checked={prefs.sound} onChange={(v) => handleToggle("sound", v)} disabled={!prefs.enabled} />
+        </SettingsRow>
+        <SettingsRow id="setting-notification-pictures" label={t("pictures")} description={t("picturesDescription")}>
+          <Switch
+            aria-label={t("pictures")}
+            checked={prefs.pictures !== false}
+            onChange={(v) => handleToggle("pictures", v)}
+            disabled={!prefs.enabled && prefs.chat_enabled === false}
+          />
         </SettingsRow>
         <SettingsBlock id="setting-notify-folders" label={t("folders")} description={t("foldersDescription")}>
           <div className="divide-y divide-border">

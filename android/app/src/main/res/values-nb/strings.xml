@@ -53,6 +53,10 @@
     <string name="channel_mail">E-post</string>
     <string name="channel_calendar">Kalender</string>
     <string name="channel_downloads">Nedlastinger</string>
+    <string name="channel_chat">Chat</string>
+    <string name="channel_tasks">Oppgaver</string>
+    <!-- The user, in a chat notification's conversation (replies they sent). -->
+    <string name="notification_you">Deg</string>
     <string name="notification_new_mail">Ny e-post</string>
     <plurals name="notification_new_messages">
         <item quantity="one">%1$d ny melding</item>

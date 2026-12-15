@@ -310,6 +310,8 @@
       "sound": "Notification sound",
       "soundOn": "In browsers. The app follows the phone's notification settings.",
       "soundOff": "Turn on notifications to use a sound",
+      "pictures": "Show pictures in notifications",
+      "picturesDescription": "The sender's picture and a small preview of pictures in chats. Off: text only.",
       "folders": "Notify for folders",
       "foldersDescription": "Which folders notify. Spam and Trash never do.",
       "quietHours": "Quiet hours",
@@ -1310,6 +1312,11 @@
       "notificationSound": {
         "label": "Notification sound",
         "keywords": "sound, audio, ping"
+      },
+      "notificationPictures": {
+        "label": "Show pictures in notifications",
+        "description": "The sender's picture and a small preview of pictures in chats. Off: text only.",
+        "keywords": "pictures, images, avatars, photos, preview, thumbnails"
       },
       "notifyFolders": {
         "label": "Notify for folders",

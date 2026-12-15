@@ -272,13 +272,24 @@ self.addEventListener("push", (event) => {
         requireInteraction: reminder,
         // The user's notification sound is off (Settings → Notifications).
         silent: data.silent === true,
-        icon: BASE + (data.icon || "/icon-192.png"),
+        // The sender's picture as the icon, and a chat picture's thumbnail
+        // (Chrome and Edge show `image`; others leave it out): short-lived
+        // signed paths on this server, fetched by the browser without cookies.
+        icon: pushPicture(data.avatar) || BASE + (data.icon || "/icon-192.png"),
+        image: pushPicture(data.image),
         badge: BASE + (data.badge || "/icon-badge.png"),
         data: { hash: data.hash || "", newCount },
       });
     })(),
   );
 });
+
+// A picture's signed path from the payload (`/api/push/img/…`, see the
+// server's push_images) as a URL under BASE; anything else is ignored.
+const PUSH_PICTURE = /^\/api\/push\/img\/[A-Za-z0-9_\-/]+$/;
+function pushPicture(path) {
+  return typeof path === "string" && PUSH_PICTURE.test(path) && !path.includes("..") ? BASE + path : undefined;
+}
 
 // The new mails a notification still showing with this tag stands for (0: none showing).
 async function shownNewCount(tag) {

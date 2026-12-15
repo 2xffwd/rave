@@ -8,4 +8,8 @@
     <cache-path
         name="capture"
         path="capture/" />
+    <!-- Chat pictures' thumbnails in notifications, read by the system UI (PushPictures). -->
+    <cache-path
+        name="notif"
+        path="notif/" />
 </paths>

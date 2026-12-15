@@ -113,7 +113,7 @@ pub struct SubscriptionKeys {
 }
 
 /// What the service worker (or the app) gets (encrypted) and shows.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Default, Serialize)]
 struct Payload {
     title: String,
     body: String,
@@ -147,6 +147,36 @@ struct Payload {
     /// off). Never sent to the app: it follows the phone's channel settings.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     silent: bool,
+    /// The sender's picture (`crate::push_images`, a signed path on this
+    /// server, about 96 px), when pictures in notifications are on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    avatar: Option<String>,
+    /// A chat picture's thumbnail (signed path, about 320 px), when pictures
+    /// are on and the message could be previewed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    image: Option<String>,
+    /// Chat: who wrote, as the app's conversation shows them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sender: Option<String>,
+    /// Chat: a short key for the sender (see [`short_key`]), so the app tells
+    /// two people of the same name apart.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sender_key: Option<String>,
+    /// Chat: the room's name (the conversation's title in a group).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    room: Option<String>,
+    /// Chat: a short key for the room ([`short_key`]); badge pushes list
+    /// the keys of rooms still unread in `rooms`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    room_key: Option<String>,
+    /// Chat: a group conversation (not one person).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    group: bool,
+    /// Badge pushes: the keys of the chat rooms that still count as unread,
+    /// so the app can remove the notifications of rooms read elsewhere.
+    /// Left out when not known (or too many to list): nothing is removed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rooms: Option<Vec<String>>,
 }
 
 /// Where subscriptions are kept: each user's database, plus the set of users
@@ -505,9 +535,19 @@ impl WebPush {
     /// Decide whether an event is mail to tell the user about, and if so push
     /// it to all their subscriptions in the background.
     pub fn on_event(self: &Arc<Self>, user_hash: &str, event: &MailEvent) {
-        // A bridge login step, a chat list update, a reaction or typing changes no count.
+        // A room read here or on another device: the app's badge follows,
+        // and its notification for the room goes (the badge push lists the
+        // rooms still unread).
         #[cfg(feature = "matrix")]
-        if matches!(event, MailEvent::ChatBridgeLogin { .. } | MailEvent::ChatRoomUpdate { .. } | MailEvent::ChatTimelineChange { .. } | MailEvent::ChatTimelineFresh { .. } | MailEvent::ChatTyping { .. }) {
+        if let MailEvent::ChatRoomUpdate { room } = event {
+            if room_read(room) {
+                self.schedule_badge(user_hash);
+            }
+            return;
+        }
+        // A bridge login step, a reaction or typing changes no count.
+        #[cfg(feature = "matrix")]
+        if matches!(event, MailEvent::ChatBridgeLogin { .. } | MailEvent::ChatTimelineChange { .. } | MailEvent::ChatTimelineFresh { .. } | MailEvent::ChatTyping { .. }) {
             return;
         }
         // A board's notice is pushed on its own (push_task).
@@ -518,13 +558,18 @@ impl WebPush {
         if !matches!(event, MailEvent::OutboxStateChanged { .. } | MailEvent::JobProgress { .. } | MailEvent::FilesChanged { .. }) {
             self.schedule_badge(user_hash);
         }
-        let (folder, count, sender, subject, uid) = match event {
-            MailEvent::NewMail { folder, count, latest_sender, latest_subject, latest_from_name, latest_uid } => {
-                (folder.clone(), *count, latest_from_name.clone().or_else(|| latest_sender.clone()), latest_subject.clone(), *latest_uid)
-            }
+        let (folder, count, sender, subject, uid, email) = match event {
+            MailEvent::NewMail { folder, count, latest_sender, latest_subject, latest_from_name, latest_uid } => (
+                folder.clone(),
+                *count,
+                latest_from_name.clone().or_else(|| latest_sender.clone()),
+                latest_subject.clone(),
+                *latest_uid,
+                latest_sender.clone(),
+            ),
             // INBOX is announced by NewMail, after filtering.
             MailEvent::FolderStateChanged { folder, count, latest_sender, latest_subject, latest_uid } if folder != "INBOX" => {
-                (folder.clone(), *count, latest_sender.clone(), latest_subject.clone(), *latest_uid)
+                (folder.clone(), *count, latest_sender.clone(), latest_subject.clone(), *latest_uid, latest_sender.clone())
             }
             _ => return,
         };
@@ -534,21 +579,14 @@ impl WebPush {
         let this = Arc::clone(self);
         let user_hash = user_hash.to_string();
         tokio::spawn(async move {
-            if let Err(e) = this.notify(&user_hash, folder, count, sender, subject, uid).await {
+            if let Err(e) = this.notify(&user_hash, MailNews { folder, count, sender, subject, uid, email }).await {
                 tracing::warn!(error = %e, "Web Push failed");
             }
         });
     }
 
-    async fn notify(
-        &self,
-        user_hash: &str,
-        folder: String,
-        count: u32,
-        sender: Option<String>,
-        subject: Option<String>,
-        uid: Option<u32>,
-    ) -> Result<(), String> {
+    async fn notify(&self, user_hash: &str, news: MailNews) -> Result<(), String> {
+        let MailNews { folder, count, sender, subject, uid, email } = news;
         let subs = self.store.list(user_hash).await;
         if subs.is_empty() {
             return Ok(());
@@ -565,7 +603,28 @@ impl WebPush {
         let mut payload = build_payload(&folder, count, sender.as_deref(), subject.as_deref(), uid);
         payload.unread = self.unread(user_hash).await;
         payload.silent = !prefs.sound;
+        if prefs.pictures && let Some(email) = email.as_deref().and_then(crate::avatars::normalize_email) {
+            payload.avatar = self.mail_avatar(user_hash, email).await;
+        }
         self.deliver(user_hash, &subs, &payload).await
+    }
+
+    /// The signed path of a mail sender's picture, when sender images are on
+    /// (server and user) and the cache already has one or the delivery
+    /// lookup finds one in time (new mail's senders are looked up as it
+    /// syncs, so it usually is cached by now).
+    async fn mail_avatar(&self, user_hash: &str, email: String) -> Option<String> {
+        let service = crate::avatars::global()?;
+        let list = db::pool::with_user_db(&self.db_pool_manager, user_hash, db::display_preferences::sender_images).await.ok()?;
+        let sources = crate::avatars::Sources::from_list(&list);
+        if !sources.any() {
+            return None;
+        }
+        let answer = tokio::time::timeout(MAIL_AVATAR_WAIT, service.lookup(user_hash, &email, sources, crate::avatars::When::Delivery)).await.ok()?;
+        match answer {
+            crate::avatars::Answer::Image { .. } => crate::push_images::sign(user_hash, &crate::push_images::Target::MailAvatar { email }),
+            _ => None,
+        }
     }
 
     /// The app badge's count: unread mail, and with chat unread chat
@@ -623,7 +682,7 @@ impl WebPush {
         if !enabled {
             return Ok(());
         }
-        let Some(n) = self.unread(user_hash).await else { return Ok(()) };
+        let Some((n, rooms)) = self.unread_and_rooms(user_hash).await else { return Ok(()) };
         {
             let mut badges = self.badges.lock().unwrap();
             let state = badges.entry(user_hash.to_string()).or_default();
@@ -638,7 +697,18 @@ impl WebPush {
             }
             state.attempted(now);
         }
-        self.deliver(user_hash, &devices, &badge_payload(n)).await
+        self.deliver(user_hash, &devices, &badge_payload(n, rooms)).await
+    }
+
+    /// [`Self::unread`], and the keys of the chat rooms that count in it
+    /// (None without chat, or when there are too many to list).
+    async fn unread_and_rooms(&self, user_hash: &str) -> Option<(u32, Option<Vec<String>>)> {
+        let (unread, rooms) = crate::unread_badge::unread_with_rooms(&self.db_pool_manager, user_hash)
+            .await
+            .inspect_err(|e| tracing::debug!(error = %e, "Push: could not count unread mail"))
+            .ok()?;
+        let keys = rooms.filter(|r| r.len() <= MAX_BADGE_ROOMS).map(|r| r.iter().map(|id| short_key(id)).collect());
+        Some((unread.total(), keys))
     }
 
     /// Whether the user's notifications are on and make a sound. Unreadable
@@ -717,12 +787,13 @@ impl WebPush {
 
     /// A chat message the user's push rules say to notify about (feature
     /// `matrix`): "<sender> in <room>", a short preview of the text when it
-    /// was decrypted, one notification per room, kind `chat`. Not when
-    /// notifications, chat notifications or those of the room's network
-    /// (`None`: a Matrix room not bridged) or of all its network `logins`
-    /// are off. (A room that is off or snoozed never gets here.)
+    /// was decrypted, one notification per room, kind `chat`; with pictures
+    /// on, the sender's avatar and a picture's thumbnail ([`chat_payload`]).
+    /// Not when notifications, chat notifications or those of the room's
+    /// network (`None`: a Matrix room not bridged) or of all its network
+    /// `logins` are off. (A room that is off or snoozed never gets here.)
     #[cfg(feature = "matrix")]
-    pub async fn push_chat(&self, user_hash: &str, room_id: &str, room: &str, sender: &str, body: Option<&str>, source: ChatSource<'_>) -> Result<(), String> {
+    pub async fn push_chat(&self, user_hash: &str, msg: &ChatPush<'_>, source: ChatSource<'_>) -> Result<(), String> {
         let subs = self.store.list(user_hash).await;
         if subs.is_empty() {
             tracing::debug!("Chat push: no devices");
@@ -735,23 +806,10 @@ impl WebPush {
             tracing::debug!(network = source.network.unwrap_or("matrix"), "Chat push: off in the settings");
             return Ok(());
         }
-        let sound = prefs.sound;
-        let title = chat_title(sender, room);
-        let body = clip_chars(body.filter(|b| !b.trim().is_empty()).unwrap_or("New message"), CHAT_PREVIEW_CHARS);
-        let payload = Payload {
-            title,
-            body,
-            tag: format!("rav-chat-{room_id}"),
-            hash: format!("#/chat/{}", urlencoding_component(room_id)),
-            icon: None,
-            badge: None,
-            kind: Some("chat".to_string()),
-            start: None,
-            location: None,
-            unread: self.unread(user_hash).await,
-            count: None,
-            silent: !sound,
-        };
+        let sign = |t: &crate::push_images::Target| crate::push_images::sign(user_hash, t);
+        let mut payload = chat_payload(msg, prefs.pictures, &sign);
+        payload.unread = self.unread(user_hash).await;
+        payload.silent = !prefs.sound;
         self.deliver(user_hash, &subs, &payload).await
     }
 
@@ -781,6 +839,7 @@ impl WebPush {
             unread: None,
             count: None,
             silent: !sound,
+            ..Default::default()
         };
         self.deliver(user_hash, &subs, &payload).await
     }
@@ -810,6 +869,7 @@ impl WebPush {
             unread: None,
             count: None,
             silent: !sound,
+            ..Default::default()
         };
         self.deliver(user_hash, &subs, &payload).await
     }
@@ -839,6 +899,7 @@ impl WebPush {
             unread: None,
             count: None,
             silent: !sound,
+            ..Default::default()
         };
         self.deliver(user_hash, &subs, &payload).await
     }
@@ -862,6 +923,7 @@ impl WebPush {
             unread: None,
             count: None,
             silent: !sound,
+            ..Default::default()
         };
         self.deliver(user_hash, &subs, &payload).await?;
         tracing::info!(devices = subs.len(), sent = %sent.to_rfc3339(), "Test push sent");
@@ -1029,7 +1091,38 @@ enum SendError {
     Other(String),
 }
 
-/// Spam and trash never notify, even when picked under Notifications.
+/// New mail to push ([`WebPush::on_event`]): the folder, how many, and the
+/// latest one's sender (name, else address), subject, UID and address.
+struct MailNews {
+    folder: String,
+    count: u32,
+    sender: Option<String>,
+    subject: Option<String>,
+    uid: Option<u32>,
+    email: Option<String>,
+}
+
+/// A chat message to push ([`WebPush::push_chat`]).
+#[cfg(feature = "matrix")]
+#[derive(Debug, Default)]
+pub struct ChatPush<'a> {
+    pub room_id: &'a str,
+    pub room: &'a str,
+    /// The sender's name and Matrix id.
+    pub sender: &'a str,
+    pub sender_id: &'a str,
+    /// The text to preview: None when the message could not be decrypted
+    /// (then nothing of it is shown, pictures included).
+    pub body: Option<&'a str>,
+    /// A group conversation, not one person.
+    pub group: bool,
+    /// The sender's avatar: their account (`main`, `external`) and `mxc://`.
+    pub avatar: Option<(&'a str, String)>,
+    /// The message's event id, when it is a picture or video with a
+    /// thumbnail to show.
+    pub picture: Option<&'a str>,
+}
+
 /// Where a chat message comes from, for the per-network and per-login
 /// notification settings: the room's network (`None`: a Matrix room not
 /// bridged) and the user's network logins it is in.
@@ -1044,6 +1137,55 @@ pub struct ChatSource<'a> {
 /// services' size limit (and the notification would be dropped).
 #[cfg(feature = "matrix")]
 const CHAT_NAME_CHARS: usize = 60;
+
+/// A chat push's payload. With `pictures` on, the sender's avatar and, for
+/// a picture that could be previewed (`body` known: decrypted, in an
+/// encrypted room too), its thumbnail, as paths `sign` makes; with them off,
+/// or for a message that could not be read, no picture at all.
+#[cfg(feature = "matrix")]
+fn chat_payload(msg: &ChatPush<'_>, pictures: bool, sign: &dyn Fn(&crate::push_images::Target) -> Option<String>) -> Payload {
+    use crate::push_images::Target;
+    let body = clip_chars(msg.body.filter(|b| !b.trim().is_empty()).unwrap_or("New message"), CHAT_PREVIEW_CHARS);
+    let avatar = msg
+        .avatar
+        .as_ref()
+        .filter(|_| pictures)
+        .and_then(|(account, mxc)| sign(&Target::ChatAvatar { account: account.to_string(), mxc: mxc.clone() }));
+    let image = msg
+        .picture
+        .filter(|_| pictures && msg.body.is_some())
+        .and_then(|event| sign(&Target::ChatThumb { room: msg.room_id.to_string(), event: event.to_string() }));
+    Payload {
+        title: chat_title(msg.sender, msg.room),
+        body,
+        tag: format!("rav-chat-{}", msg.room_id),
+        hash: format!("#/chat/{}", urlencoding_component(msg.room_id)),
+        kind: Some("chat".to_string()),
+        avatar,
+        image,
+        sender: Some(clip_chars(msg.sender, CHAT_NAME_CHARS)),
+        sender_key: Some(short_key(msg.sender_id)),
+        room: Some(clip_chars(msg.room, CHAT_NAME_CHARS)),
+        room_key: Some(short_key(msg.room_id)),
+        group: msg.group,
+        ..Default::default()
+    }
+}
+
+/// A room summary (`ChatRoomUpdate`) with nothing unread: read here or on
+/// another device.
+#[cfg(feature = "matrix")]
+fn room_read(summary: &serde_json::Value) -> bool {
+    let zero = |k: &str| summary[k].as_u64() == Some(0);
+    zero("unread") && zero("notifications") && summary["marked_unread"].as_bool() != Some(true)
+}
+
+/// A short, stable key for a room or person (10 hex characters of SHA-256):
+/// how the app matches a chat notification to the badge push's `rooms`.
+fn short_key(id: &str) -> String {
+    use sha2_10::Digest;
+    Sha256::digest(id.as_bytes())[..5].iter().map(|b| format!("{b:02x}")).collect()
+}
 
 /// "<sender> in <room>", each name clipped.
 #[cfg(feature = "matrix")]
@@ -1096,11 +1238,13 @@ fn build_payload(folder: &str, count: u32, sender: Option<&str>, subject: Option
         unread: None,
         count: Some(count),
         silent: false,
+        ..Default::default()
     }
 }
 
-/// A count-only push for the app's icon badge: shows nothing.
-fn badge_payload(unread: u32) -> Payload {
+/// A count-only push for the app's icon badge: shows nothing. `rooms`: the
+/// keys of the chat rooms still unread ([`short_key`]), when known.
+fn badge_payload(unread: u32, rooms: Option<Vec<String>>) -> Payload {
     Payload {
         title: String::new(),
         body: String::new(),
@@ -1114,8 +1258,17 @@ fn badge_payload(unread: u32) -> Payload {
         unread: Some(unread),
         count: None,
         silent: false,
+        rooms,
+        ..Default::default()
     }
 }
+
+/// Most chat rooms a badge push lists (11 bytes each in the payload); with
+/// more, it lists none and the app removes nothing.
+const MAX_BADGE_ROOMS: usize = 100;
+
+/// How long a mail push waits for the sender's picture to be found.
+const MAIL_AVATAR_WAIT: Duration = Duration::from_secs(2);
 
 /// Longest chat message preview in a push.
 #[cfg(feature = "matrix")]
@@ -1152,6 +1305,7 @@ fn reminder_payload(r: &crate::calendar::reminders::DueReminder, sound: bool) ->
         unread: None,
         count: None,
         silent: !sound,
+        ..Default::default()
     }
 }
 
@@ -1169,6 +1323,7 @@ fn more_reminders_payload(more: usize, now: i64, sound: bool) -> Payload {
         unread: None,
         count: None,
         silent: !sound,
+        ..Default::default()
     }
 }
 
@@ -1196,6 +1351,7 @@ fn snoozed_payload(group_id: &str, folder: &str, uid: Option<u32>, subject: &str
         unread: None,
         count: None,
         silent: false,
+        ..Default::default()
     }
 }
 
@@ -1218,6 +1374,7 @@ fn follow_up_payload(id: &str, uid: Option<u32>, subject: &str, days: i64) -> Pa
         unread: None,
         count: None,
         silent: false,
+        ..Default::default()
     }
 }
 
@@ -1231,6 +1388,14 @@ fn fit_native(payload: &Payload) -> Option<Vec<u8>> {
     let mut p = payload.clone();
     // The app's sound follows the phone's notification channels.
     p.silent = false;
+    // Pictures go first: the text matters more.
+    let shed: [fn(&mut Payload); 2] = [|p| p.image = None, |p| p.avatar = None];
+    for strip in shed {
+        if serde_json::to_vec(&p).ok()?.len() <= max {
+            break;
+        }
+        strip(&mut p);
+    }
     for field in 0..3 {
         loop {
             let json = serde_json::to_vec(&p).ok()?;
@@ -1453,6 +1618,100 @@ mod tests {
         assert_eq!(v["hash"], "#/mail/INBOX/7");
     }
 
+    #[test]
+    fn pictures_are_dropped_before_text_when_the_payload_is_too_long() {
+        let max = crate::native_push::MAX_PLAINTEXT;
+        let mut p = build_payload("INBOX", 1, Some("Ann"), Some(&"x".repeat(1900)), Some(1));
+        p.avatar = Some(format!("/api/push/img/{}", "a".repeat(300)));
+        p.image = Some(format!("/api/push/img/{}", "t".repeat(300)));
+        let v: serde_json::Value = serde_json::from_slice(&fit_native(&p).unwrap()).unwrap();
+        assert!(v.get("image").is_none() && v.get("avatar").is_none());
+        assert!(v["title"].as_str().unwrap().len() > 1000, "the text is kept");
+        // Short text: pictures stay.
+        let mut p = build_payload("INBOX", 1, Some("Ann"), Some("Hi"), Some(1));
+        p.avatar = Some("/api/push/img/x".into());
+        let json = fit_native(&p).unwrap();
+        assert!(json.len() <= max);
+        assert_eq!(serde_json::from_slice::<serde_json::Value>(&json).unwrap()["avatar"], "/api/push/img/x");
+    }
+
+    #[test]
+    fn badge_pushes_list_unread_rooms_by_short_key() {
+        let key = short_key("!room:example.org");
+        assert_eq!(key.len(), 10);
+        assert_eq!(key, short_key("!room:example.org"));
+        assert_ne!(key, short_key("!other:example.org"));
+        let b = serde_json::to_value(badge_payload(3, Some(vec![key.clone()]))).unwrap();
+        assert_eq!(b["rooms"], serde_json::json!([key]));
+        assert!(serde_json::to_value(badge_payload(3, None)).unwrap().get("rooms").is_none(), "unknown: not listed");
+        // The most rooms a badge lists still fit the app's limit.
+        let many: Vec<String> = (0..MAX_BADGE_ROOMS).map(|i| short_key(&i.to_string())).collect();
+        assert!(fit_native(&badge_payload(u32::MAX, Some(many.clone()))).is_some_and(|j| j.len() <= crate::native_push::MAX_PLAINTEXT));
+        assert_eq!(serde_json::from_slice::<serde_json::Value>(&fit_native(&badge_payload(1, Some(many))).unwrap()).unwrap()["rooms"].as_array().unwrap().len(), MAX_BADGE_ROOMS);
+    }
+
+    #[cfg(feature = "matrix")]
+    fn chat_msg<'a>(body: Option<&'a str>, picture: Option<&'a str>) -> ChatPush<'a> {
+        ChatPush {
+            room_id: "!fam:example.org",
+            room: "Family",
+            sender: "Anna",
+            sender_id: "@anna:example.org",
+            body,
+            group: true,
+            avatar: Some(("main", "mxc://example.org/anna".to_string())),
+            picture,
+        }
+    }
+
+    #[cfg(feature = "matrix")]
+    fn test_sign(t: &crate::push_images::Target) -> Option<String> {
+        Some(crate::push_images::sign_with(b"test key", "user", t, 1_800_000_000))
+    }
+
+    #[cfg(feature = "matrix")]
+    #[test]
+    fn chat_payloads_carry_the_conversation_and_pictures() {
+        let p = serde_json::to_value(chat_payload(&chat_msg(Some("Look!"), Some("$pic:example.org")), true, &test_sign)).unwrap();
+        assert_eq!(p["kind"], "chat");
+        assert_eq!(p["tag"], "rav-chat-!fam:example.org");
+        assert_eq!((p["sender"].as_str(), p["room"].as_str(), p["group"].as_bool()), (Some("Anna"), Some("Family"), Some(true)));
+        assert_eq!(p["room_key"], short_key("!fam:example.org"));
+        assert_eq!(p["sender_key"], short_key("@anna:example.org"));
+        assert!(p["avatar"].as_str().unwrap().starts_with("/api/push/img/user/") && p["avatar"].as_str().unwrap().contains("/a/"));
+        assert!(p["image"].as_str().unwrap().contains("/t/"));
+        assert!(p.get("count").is_none() && p.get("unread").is_none());
+        // One person: no `group`.
+        let mut m = chat_msg(Some("Hi"), None);
+        m.group = false;
+        let p = serde_json::to_value(chat_payload(&m, true, &test_sign)).unwrap();
+        assert!(p.get("group").is_none() && p.get("image").is_none());
+    }
+
+    #[cfg(feature = "matrix")]
+    #[test]
+    fn no_pictures_when_they_are_off_or_the_message_could_not_be_read() {
+        // Pictures off: none at all.
+        let p = serde_json::to_value(chat_payload(&chat_msg(Some("Look!"), Some("$pic:example.org")), false, &test_sign)).unwrap();
+        assert!(p.get("avatar").is_none() && p.get("image").is_none());
+        // Not decrypted (no preview): no thumbnail, and the text says nothing.
+        let p = serde_json::to_value(chat_payload(&chat_msg(None, Some("$pic:example.org")), true, &test_sign)).unwrap();
+        assert!(p.get("image").is_none());
+        assert_eq!(p["body"], "New message");
+        // No signing key (not set up): no pictures, the push still goes.
+        let p = serde_json::to_value(chat_payload(&chat_msg(Some("x"), Some("$pic:example.org")), true, &|_| None)).unwrap();
+        assert!(p.get("avatar").is_none() && p.get("image").is_none());
+    }
+
+    #[cfg(feature = "matrix")]
+    #[test]
+    fn a_room_with_nothing_unread_counts_as_read() {
+        assert!(room_read(&serde_json::json!({"unread": 0, "notifications": 0})));
+        assert!(!room_read(&serde_json::json!({"unread": 2, "notifications": 0})));
+        assert!(!room_read(&serde_json::json!({"unread": 0, "notifications": 0, "marked_unread": true})));
+        assert!(!room_read(&serde_json::json!({"name": "x"})));
+    }
+
     /// A relay: `gone-…` refs are unknown, `slow-…` answer after 2 s, others
     /// are taken and recorded. Its check route rejects `stale-…` refs.
     async fn fake_relay() -> (String, Arc<std::sync::Mutex<Vec<serde_json::Value>>>) {
@@ -1579,7 +1838,7 @@ mod tests {
         assert!(serde_json::to_value(&p).unwrap().get("unread").is_none());
         p.unread = Some(7);
         assert_eq!(serde_json::to_value(&p).unwrap()["unread"], 7);
-        let b = serde_json::to_value(badge_payload(0)).unwrap();
+        let b = serde_json::to_value(badge_payload(0, None)).unwrap();
         assert_eq!((b["kind"].as_str(), b["unread"].as_u64()), (Some("badge"), Some(0)));
         assert_eq!(crate::native_push::kind_for(Some("badge")), "badge");
     }
@@ -1710,14 +1969,14 @@ mod tests {
         };
 
         set_sound(false).await.unwrap();
-        push.notify(USER, "INBOX".into(), 1, Some("Ann".into()), Some("Hi".into()), Some(3)).await.unwrap();
+        push.notify(USER, MailNews { folder: "INBOX".into(), count: 1, sender: Some("Ann".into()), subject: Some("Hi".into()), uid: Some(3), email: None }).await.unwrap();
         assert_eq!(last_browser()["silent"], true);
         assert!(last_app().get("silent").is_none());
         push.push_test(USER).await.unwrap();
         assert_eq!(last_browser()["silent"], true);
 
         set_sound(true).await.unwrap();
-        push.notify(USER, "INBOX".into(), 1, Some("Ann".into()), Some("Hi".into()), Some(4)).await.unwrap();
+        push.notify(USER, MailNews { folder: "INBOX".into(), count: 1, sender: Some("Ann".into()), subject: Some("Hi".into()), uid: Some(4), email: None }).await.unwrap();
         assert!(last_browser().get("silent").is_none());
         assert!(last_app().get("silent").is_none());
         assert_eq!(browser_bodies.lock().unwrap().len(), 3);
@@ -1806,7 +2065,7 @@ mod tests {
         assert_eq!((v["count"].as_u64(), v["unread"].as_u64()), (Some(3), Some(347)));
         let app: serde_json::Value = serde_json::from_slice(&fit_native(&p).unwrap()).unwrap();
         assert_eq!(app["count"], 3);
-        assert!(serde_json::to_value(badge_payload(5)).unwrap().get("count").is_none());
+        assert!(serde_json::to_value(badge_payload(5, None)).unwrap().get("count").is_none());
         assert!(serde_json::to_value(follow_up_payload("x", Some(1), "S", 2)).unwrap().get("count").is_none());
     }
 

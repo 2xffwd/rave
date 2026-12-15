@@ -20,6 +20,7 @@ platform documents, not something Rave has been tried on.
 | **Get it** | open your server's address | Chrome, Edge or Chromium: *Install* [^install-desktop] | Chrome: *Install app* | Safari: *Add to Home Screen* | [Google Play](https://play.google.com/store/apps/details?id=se.sensnology.rave) |
 | **Updates** | with your server | with your server [^updates] | with your server | with your server | Rave itself with your server; the app shell through Play |
 | **Notifications with Rave closed** | ✓ while the browser runs [^push-desktop] | ✓ while the browser runs [^push-desktop] | ✓ Web Push | ✓ iOS/iPadOS 16.4+, home-screen app only *(not yet tested)* | ✓ needs `NATIVE_PUSH_RELAY` on the server [^relay] |
+| **Pictures in notifications** | sender's picture; chat thumbnails in Chrome and Edge [^pictures] | ✓ | ✓ | *unknown* | ✓ sender's picture, chat thumbnails [^pictures] |
 | **Notifications off on one device only** | ✓ *On this device* in Settings › Notifications | ✓ | ✓ | ✓ | ✓ the app's own switch |
 | **Unread count on the icon** | count in the tab title | ✓ Windows, macOS, ChromeOS; Linux with [`rave-badge`](../contrib/linux-badge/README.md) [^badge] | *partial*: a dot or count from the notification [^android-badge] | ✓ iOS/iPadOS 16.4+ *(not yet tested)* | ✓ count on launchers that show numbers, a dot on others [^android-badge] |
 | **Opens `mailto:` links** | – | ✓ Chromium 96+ [^mailto] | – | – | ✓ choose Rave Mail and *Always* |
@@ -67,7 +68,17 @@ push services see only ciphertext and timing. Details for the app: [privacy of a
     One UI, ColorOS/OxygenOS and MIUI show the number. ColorOS/OxygenOS need *App icon badges*
     turned on in the app's notification settings. With no notification showing there is no badge.
     The notification's text counts only the new messages since it was last cleared or the app was
-    open ("3 new messages"), not the unread count.
+    open ("3 new messages"), not the unread count, and lists the latest few.
+    Chat has its own notification per room, without a number: launchers that count every
+    notification (One UI, ColorOS) add one per chat room showing, so with two chats showing the
+    badge can read two more than the unread count. Calendar reminders count one each, as before.
+
+[^pictures]: Settings → Notifications → *Show pictures in notifications* (on by default). Pushes
+    carry no pictures themselves (they must stay small): they carry short-lived signed addresses on
+    your server, valid for 15 minutes, for that user and that one picture, which the device fetches
+    when the notification arrives. Avatars are about 96 px, chat picture thumbnails about 320 px
+    (the sender's thumbnail or the homeserver's, never the original). A message that could not be
+    decrypted gets no picture. Slow or missing pictures leave the text alone.
 
 [^mailto]: The manifest registers Rave for `mailto:` (`protocol_handlers`). Chrome and Edge ask
     the first time a `mailto:` link is opened. Not supported by Chrome on Android, Firefox or
@@ -151,6 +162,13 @@ To remove it, uninstall it like any app (Chrome: the app window's menu → *Unin
 iOS: long-press the icon).
 
 ## Android app
+
+**Notifications in the app** (0.18.0 and later): mail, chat, calendar and tasks each have their own
+channel in Android's settings (sound, importance, off) and their own group, so they are never stacked
+together. Mail keeps one notification, numbered with the unread count for the icon badge, that lists
+the latest mails. Chat shows one conversation per room (the last five messages, with the senders'
+pictures and picture thumbnails); it goes away when the room is read on another device, and tapping
+it opens the room.
 
 Rave Mail for Android is [on Google Play](https://play.google.com/store/apps/details?id=se.sensnology.rave) (package `se.sensnology.rave`). It does not
 include a mail service: it connects to your Rave server.

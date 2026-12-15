@@ -310,6 +310,8 @@
       "sound": "Suono di notifica",
       "soundOn": "Nei browser. L'app segue le impostazioni di notifica del telefono.",
       "soundOff": "Attiva le notifiche per usare un suono",
+      "pictures": "Mostra immagini nelle notifiche",
+      "picturesDescription": "L'immagine del mittente e una piccola anteprima delle immagini nelle chat. Disattivato: solo testo.",
       "folders": "Notifiche per le cartelle",
       "foldersDescription": "Quali cartelle inviano notifiche. Spam e Cestino mai.",
       "quietHours": "Non disturbare",
@@ -1310,6 +1312,11 @@
       "notificationSound": {
         "label": "Suono di notifica",
         "keywords": "suono, audio, avviso sonoro"
+      },
+      "notificationPictures": {
+        "label": "Mostra immagini nelle notifiche",
+        "description": "L'immagine del mittente e una piccola anteprima delle immagini nelle chat. Disattivato: solo testo.",
+        "keywords": "immagini, avatar, foto, anteprima, miniature"
       },
       "notifyFolders": {
         "label": "Notifiche per le cartelle",

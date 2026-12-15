@@ -310,6 +310,8 @@
       "sound": "Aviseringsljud",
       "soundOn": "I webbläsare. Appen följer telefonens aviseringsinställningar.",
       "soundOff": "Slå på aviseringar för att använda ljud",
+      "pictures": "Visa bilder i notiser",
+      "picturesDescription": "Avsändarens bild och en liten förhandsvisning av bilder i chattar. Av: bara text.",
       "folders": "Avisera för mappar",
       "foldersDescription": "Vilka mappar som ger aviseringar. Skräppost och Papperskorg gör det aldrig.",
       "quietHours": "Tysta timmar",
@@ -1310,6 +1312,11 @@
       "notificationSound": {
         "label": "Aviseringsljud",
         "keywords": "ljud, signal, pling"
+      },
+      "notificationPictures": {
+        "label": "Visa bilder i notiser",
+        "description": "Avsändarens bild och en liten förhandsvisning av bilder i chattar. Av: bara text.",
+        "keywords": "bilder, avatarer, foton, förhandsvisning, miniatyrer"
       },
       "notifyFolders": {
         "label": "Avisera för mappar",

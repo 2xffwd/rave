@@ -310,6 +310,8 @@
       "sound": "Varsellyd",
       "soundOn": "I nettlesere. Appen følger telefonens varselinnstillinger.",
       "soundOff": "Slå på varsler for å bruke lyd",
+      "pictures": "Vis bilder i varsler",
+      "picturesDescription": "Avsenderens bilde og en liten forhåndsvisning av bilder i chatter. Av: bare tekst.",
       "folders": "Varsle for mapper",
       "foldersDescription": "Hvilke mapper som gir varsler. Søppelpost og Papirkurv gjør aldri det.",
       "quietHours": "Stilletid",
@@ -1310,6 +1312,11 @@
       "notificationSound": {
         "label": "Varsellyd",
         "keywords": "lyd, ping, signal"
+      },
+      "notificationPictures": {
+        "label": "Vis bilder i varsler",
+        "description": "Avsenderens bilde og en liten forhåndsvisning av bilder i chatter. Av: bare tekst.",
+        "keywords": "bilder, avatarer, foto, forhåndsvisning, miniatyrer"
       },
       "notifyFolders": {
         "label": "Varsle for mapper",

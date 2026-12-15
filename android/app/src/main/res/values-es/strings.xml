@@ -53,6 +53,10 @@
     <string name="channel_mail">Correo</string>
     <string name="channel_calendar">Calendario</string>
     <string name="channel_downloads">Descargas</string>
+    <string name="channel_chat">Chat</string>
+    <string name="channel_tasks">Tareas</string>
+    <!-- The user, in a chat notification's conversation (replies they sent). -->
+    <string name="notification_you">Tú</string>
     <string name="notification_new_mail">Correo nuevo</string>
     <plurals name="notification_new_messages">
         <item quantity="one">%1$d mensaje nuevo</item>

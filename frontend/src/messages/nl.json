@@ -310,6 +310,8 @@
       "sound": "Meldingsgeluid",
       "soundOn": "In browsers. De app volgt de meldingsinstellingen van de telefoon.",
       "soundOff": "Zet meldingen aan om een geluid te gebruiken",
+      "pictures": "Afbeeldingen tonen in meldingen",
+      "picturesDescription": "De foto van de afzender en een kleine voorvertoning van afbeeldingen in chats. Uit: alleen tekst.",
       "folders": "Meldingen voor mappen",
       "foldersDescription": "Welke mappen een melding geven. Spam en Prullenbak nooit.",
       "quietHours": "Stille uren",
@@ -1310,6 +1312,11 @@
       "notificationSound": {
         "label": "Meldingsgeluid",
         "keywords": "geluid, audio, ping"
+      },
+      "notificationPictures": {
+        "label": "Afbeeldingen tonen in meldingen",
+        "description": "De foto van de afzender en een kleine voorvertoning van afbeeldingen in chats. Uit: alleen tekst.",
+        "keywords": "afbeeldingen, avatars, foto's, voorvertoning, miniaturen"
       },
       "notifyFolders": {
         "label": "Meldingen voor mappen",

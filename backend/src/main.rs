@@ -57,6 +57,7 @@ mod snooze;
 mod tasks;
 mod unread_badge;
 mod native_push;
+mod push_images;
 mod web_push;
 mod webhooks;
 #[cfg(test)]
@@ -356,6 +357,10 @@ async fn server_main() -> Result<(), Box<dyn std::error::Error>> {
         tracing::warn!(error = %e, "Google calendars disabled");
     }
 
+    // Pictures in notifications (signed paths the devices fetch, see push_images).
+    if let Err(e) = push_images::init(&config.data_dir, Arc::clone(&db_pool_manager)) {
+        tracing::warn!(error = %e, "Pictures in notifications disabled");
+    }
     // Web Push: notifications while Rav is not open.
     if let Err(e) = web_push::init(&config.data_dir, config.push_subject.clone(), native_push::relay_url(&config), Arc::clone(&db_pool_manager)).await {
         tracing::warn!(error = %e, "Web Push disabled");

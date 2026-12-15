@@ -310,6 +310,8 @@
       "sound": "Notifikationslyd",
       "soundOn": "I browsere. Appen følger telefonens notifikationsindstillinger.",
       "soundOff": "Slå notifikationer til for at bruge en lyd",
+      "pictures": "Vis billeder i notifikationer",
+      "picturesDescription": "Afsenderens billede og en lille forhåndsvisning af billeder i chats. Fra: kun tekst.",
       "folders": "Notifikationer for mapper",
       "foldersDescription": "Hvilke mapper der giver notifikationer. Spam og Papirkurv gør det aldrig.",
       "quietHours": "Stille timer",
@@ -1310,6 +1312,11 @@
       "notificationSound": {
         "label": "Notifikationslyd",
         "keywords": "lyd, audio, ping"
+      },
+      "notificationPictures": {
+        "label": "Vis billeder i notifikationer",
+        "description": "Afsenderens billede og en lille forhåndsvisning af billeder i chats. Fra: kun tekst.",
+        "keywords": "billeder, avatarer, fotos, forhåndsvisning, miniaturer"
       },
       "notifyFolders": {
         "label": "Notifikationer for mapper",

@@ -223,6 +223,7 @@ export const SETTINGS_INDEX: IndexDef[] = [
   { tab: "notifications", id: "setting-notifications", key: "notifications" },
   { tab: "notifications", id: "setting-notifications-this-device", key: "notificationsThisDevice", requires: "browser" },
   { tab: "notifications", id: "setting-notification-sound", key: "notificationSound" },
+  { tab: "notifications", id: "setting-notification-pictures", key: "notificationPictures" },
   { tab: "notifications", id: "setting-notify-folders", key: "notifyFolders" },
   { tab: "notifications", id: "setting-quiet-hours", key: "quietHours" },
   { tab: "notifications", id: "setting-test-notification", key: "testNotification" },

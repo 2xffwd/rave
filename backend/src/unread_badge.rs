@@ -112,20 +112,39 @@ pub async fn unread(pool: &crate::db::pool::DbPoolManager, user_hash: &str) -> R
     Ok(Unread { mail, chat })
 }
 
+/// [`unread`], and the ids of the chat rooms that count in it (None without
+/// chat): a badge push lists them so the app can remove the notifications of
+/// rooms read elsewhere.
+pub async fn unread_with_rooms(pool: &crate::db::pool::DbPoolManager, user_hash: &str) -> Result<(Unread, Option<Vec<String>>), String> {
+    let mail = count(pool, user_hash).await?;
+    #[cfg(feature = "matrix")]
+    let (chat, rooms) = chat_rooms(pool, user_hash).await;
+    #[cfg(not(feature = "matrix"))]
+    let (chat, rooms) = (0, None);
+    Ok((Unread { mail, chat }, rooms))
+}
+
 /// Unread chat messages as the Chat icon counts them, without networks and
 /// logins whose notifications are off (0 without chat).
 #[cfg(feature = "matrix")]
 async fn chat_count(pool: &crate::db::pool::DbPoolManager, user_hash: &str) -> u32 {
+    chat_rooms(pool, user_hash).await.0
+}
+
+/// [`chat_count`], and the rooms counted (None without chat).
+#[cfg(feature = "matrix")]
+async fn chat_rooms(pool: &crate::db::pool::DbPoolManager, user_hash: &str) -> (u32, Option<Vec<String>>) {
     #[cfg(test)]
     if let Some(n) = chat_stub::get(pool, user_hash) {
-        return n;
+        return (n, None);
     }
-    let Some(manager) = crate::matrix::global() else { return 0 };
+    let Some(manager) = crate::matrix::global() else { return (0, None) };
     let (networks, logins) = crate::db::pool::with_user_db(pool, user_hash, crate::db::notification_preferences::get_preferences)
         .await
         .map(|p| (p.chat_muted_networks, p.chat_muted_logins))
         .unwrap_or_default();
-    u32::try_from(manager.badge_unread(user_hash, &networks, &logins).await).unwrap_or(u32::MAX)
+    let (n, rooms) = manager.badge_rooms(user_hash, &networks, &logins).await;
+    (u32::try_from(n).unwrap_or(u32::MAX), Some(rooms))
 }
 
 /// Tests' stand-in for the chat manager: a user's chat count as set here,

@@ -310,6 +310,8 @@
       "sound": "Benachrichtigungston",
       "soundOn": "In Browsern. Die App folgt den Benachrichtigungseinstellungen des Telefons.",
       "soundOff": "Schalte Benachrichtigungen ein, um einen Ton zu verwenden",
+      "pictures": "Bilder in Benachrichtigungen anzeigen",
+      "picturesDescription": "Das Bild des Absenders und eine kleine Vorschau von Bildern in Chats. Aus: nur Text.",
       "folders": "Benachrichtigen für Ordner",
       "foldersDescription": "Welche Ordner benachrichtigen. Spam und Papierkorb nie.",
       "quietHours": "Ruhezeiten",
@@ -1310,6 +1312,11 @@
       "notificationSound": {
         "label": "Benachrichtigungston",
         "keywords": "Ton, Audio, Klang"
+      },
+      "notificationPictures": {
+        "label": "Bilder in Benachrichtigungen anzeigen",
+        "description": "Das Bild des Absenders und eine kleine Vorschau von Bildern in Chats. Aus: nur Text.",
+        "keywords": "Bilder, Avatare, Fotos, Vorschau, Miniaturen"
       },
       "notifyFolders": {
         "label": "Benachrichtigen für Ordner",

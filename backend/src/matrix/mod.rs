@@ -551,9 +551,11 @@ impl MatrixManager {
     /// Unread chat messages for the app badge, as the Chat icon counts them
     /// (`crate::unread_badge::chat_room_badge`): rooms of all the user's
     /// accounts, by their notification level, not low priority, not on a
-    /// network or login whose notifications are off.
-    pub async fn badge_unread(&self, user: &str, muted_networks: &[String], muted_logins: &[String]) -> u64 {
+    /// network or login whose notifications are off; and the ids of the
+    /// rooms that count.
+    pub async fn badge_rooms(&self, user: &str, muted_networks: &[String], muted_logins: &[String]) -> (u64, Vec<String>) {
         let mut n = 0;
+        let mut ids = Vec::new();
         for c in self.all(user).await {
             let histories = match history::rooms(user, &c.client, None).await {
                 Ok(histories) => histories,
@@ -585,10 +587,14 @@ impl MatrixManager {
                     unread,
                     notifications,
                 };
-                n += crate::unread_badge::chat_room_badge(&r, muted_networks, muted_logins);
+                let counted = crate::unread_badge::chat_room_badge(&r, muted_networks, muted_logins);
+                if counted > 0 {
+                    n += counted;
+                    ids.push(room.room_id().to_string());
+                }
             }
         }
-        n
+        (n, ids)
     }
 
     pub async fn running(&self) -> usize {
@@ -1852,6 +1858,8 @@ async fn push_event(
     }
     // A bot's own name for this message (Slack).
     let mut profile_name = None;
+    // A picture or video with a thumbnail to show (pictures in notifications).
+    let mut picture = false;
     let body = match &ev {
         AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::RoomMessage(m)) => {
             let Some(o) = m.as_original() else { return };
@@ -1866,6 +1874,7 @@ async fn push_event(
             meta.vet_content(o.sender.as_str(), &mut content);
             let shown = rooms::message_shown(&content);
             profile_name = shown.as_ref().and_then(|s| s.profile.as_ref()).and_then(|p| p.name.clone());
+            picture = has_thumbnail(&content);
             preview(shown.as_ref())
         }
         AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::Sticker(_)) => Some("Sticker".to_string()),
@@ -1881,10 +1890,31 @@ async fn push_event(
     tracing::info!(user = %short(user), latency_ms = latency, encrypted_undecrypted = body.is_none(), event = %ev.event_id(), "Matrix: chat_push_call");
     if let Some(push) = crate::web_push::global() {
         let room_id = room.room_id().to_string();
-        if let Err(e) = push.push_chat(user, &room_id, &room_name, &sender, body.as_deref(), crate::web_push::ChatSource { network: network.as_deref(), logins: &logins }).await {
+        let event_id = ev.event_id().to_string();
+        let msg = crate::web_push::ChatPush {
+            room_id: &room_id,
+            room: &room_name,
+            sender: &sender,
+            sender_id: ev.sender().as_str(),
+            body: body.as_deref(),
+            group: meta.room_is_group(&room).await,
+            avatar: meta.sender_avatar_mxc(&room, ev.sender().as_str()).await.map(|m| (meta.account(), m)),
+            picture: picture.then_some(event_id.as_str()),
+        };
+        if let Err(e) = push.push_chat(user, &msg, crate::web_push::ChatSource { network: network.as_deref(), logins: &logins }).await {
             tracing::warn!(error = %e, "Chat push failed");
         }
     }
+}
+
+/// Whether a message's content is a picture or video with a small
+/// thumbnail to show in a notification (the sender's, or the homeserver's of
+/// a plain picture; see [`crate::routes::files_chat::list_thumbnail`]).
+fn has_thumbnail(content: &serde_json::Value) -> bool {
+    let Some(msgtype) = content["msgtype"].as_str() else { return false };
+    let name = crate::routes::chat_media::content_name(content);
+    let heic = crate::routes::files_chat::is_heic(content["info"]["mimetype"].as_str().unwrap_or_default(), &name);
+    crate::routes::files_chat::list_thumbnail(msgtype, content, heic)
 }
 
 /// What a push shows of a message: its text, or for a file what it is

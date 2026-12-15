@@ -53,6 +53,10 @@
     <string name="channel_mail">Sähköposti</string>
     <string name="channel_calendar">Kalenteri</string>
     <string name="channel_downloads">Lataukset</string>
+    <string name="channel_chat">Chat</string>
+    <string name="channel_tasks">Tehtävät</string>
+    <!-- The user, in a chat notification's conversation (replies they sent). -->
+    <string name="notification_you">Sinä</string>
     <string name="notification_new_mail">Uusi sähköposti</string>
     <plurals name="notification_new_messages">
         <item quantity="one">%1$d uusi viesti</item>

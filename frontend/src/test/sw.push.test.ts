@@ -79,4 +79,27 @@ describe("the service worker's push handler", () => {
     await push({ title: "Bo in Family", body: "Igen", tag: "rav-chat-!r", kind: "chat" });
     expect(showNotification).toHaveBeenLastCalledWith("Bo in Family", expect.objectContaining({ body: "Igen" }));
   });
+
+  it("shows the sender's picture and a chat picture's thumbnail from their signed paths", async () => {
+    const avatar = "/api/push/img/u/1800000000/0123abcd/a/bQphbm5h";
+    const image = "/api/push/img/u/1800000000/0123abcd/t/cgohcgokZQ";
+    await push({ title: "Anna in Family", body: "Look", tag: "rav-chat-!r", kind: "chat", avatar, image });
+    expect(showNotification).toHaveBeenLastCalledWith(
+      "Anna in Family",
+      expect.objectContaining({ icon: "/rave" + avatar, image: "/rave" + image }),
+    );
+  });
+
+  it("keeps the app icon and no image without pictures, or for paths that are not push pictures", async () => {
+    await push({ title: "Ann – Hi", body: "Inbox", tag: "rav-INBOX" });
+    let opts = showNotification.mock.lastCall?.[1];
+    expect(opts.icon).toBe("/rave/icon-192.png");
+    expect(opts.image).toBeUndefined();
+    await push({ title: "x", body: "y", tag: "rav-chat-!r", kind: "chat", avatar: "https://evil.example/a.png", image: "/api/messages/1" });
+    opts = showNotification.mock.lastCall?.[1];
+    expect(opts.icon).toBe("/rave/icon-192.png");
+    expect(opts.image).toBeUndefined();
+    await push({ title: "x", body: "y", tag: "rav-chat-!r", kind: "chat", avatar: "/api/push/img/../../files/1" });
+    expect(showNotification.mock.lastCall?.[1].icon).toBe("/rave/icon-192.png");
+  });
 });
