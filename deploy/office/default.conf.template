@@ -20,6 +20,19 @@ map $uri $rave_office_frame_ancestors {
     default                "frame-ancestors 'self' ${RAVE_ORIGIN}";
 }
 
+# What the bridge page and the apps may do (S3): nothing leaves this origin.
+# A document that takes over an app, or an app gone wrong, cannot send the
+# open file anywhere (connect-src, img-src, form-action), load code from
+# elsewhere or post a form. 'unsafe-inline' for scripts because every app's
+# entry page starts its WebAssembly with an inline module script (and
+# PhotoCraft's loader adds one); 'wasm-unsafe-eval' because the apps compile
+# WebAssembly. blob: and data: for what the apps make in the browser
+# (exports, pictures, fonts). Checked against the strings of the five web
+# builds (README, "What the editors may reach"): none fetches another host.
+map $uri $rave_office_policy {
+    default "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' data: blob:; worker-src 'self' blob:; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'";
+}
+
 server {
     listen 8080;
     listen [::]:8080;
@@ -49,7 +62,7 @@ server {
 
     # Successful answers only: a 404 is not kept.
     add_header Cache-Control $rave_office_cache;
-    add_header Content-Security-Policy $rave_office_frame_ancestors always;
+    add_header Content-Security-Policy "$rave_office_policy; $rave_office_frame_ancestors" always;
     add_header X-Content-Type-Options nosniff always;
     add_header Referrer-Policy no-referrer always;
     # Each app is framed by the bridge page from this origin, which Rave frames.

@@ -73,6 +73,7 @@ pub async fn unsubscribe(
         match post_one_click(url).await {
             Ok(status) => {
                 tracing::info!(uid, status, "One-click unsubscribe sent");
+                services.db_pool_manager.stats().bump(&session.user_hash, crate::internal_stats::Key::Unsubscribed);
                 return Ok(Json(UnsubscribeResponse { method: "one_click", to: None }).into_response());
             }
             Err(e) => {
@@ -114,5 +115,6 @@ pub async fn unsubscribe(
         job,
     )
     .await?;
+    services.db_pool_manager.stats().bump(&session.user_hash, crate::internal_stats::Key::Unsubscribed);
     Ok(Json(UnsubscribeResponse { method: "mailto", to: Some(target.to) }).into_response())
 }

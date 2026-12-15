@@ -2940,6 +2940,42 @@
         "oneEdit": "{domain} unterscheidet sich von {like} um einen Buchstaben.",
         "mixedScript": "{domain} mischt Buchstaben verschiedener Alphabete, ein Trick, um wie ein anderer Name auszusehen."
       }
+    },
+    "image": {
+      "viewBar": "Bildansicht",
+      "zoomIn": "Vergrößern",
+      "zoomOut": "Verkleinern",
+      "fit": "Einpassen",
+      "actualSize": "Originalgröße (100 %)",
+      "turnViewLeft": "Ansicht nach links drehen",
+      "turnViewRight": "Ansicht nach rechts drehen",
+      "edit": "Schnell bearbeiten",
+      "editHint": "Drehen, spiegeln, Größe ändern oder zuschneiden; als neue Version gespeichert",
+      "editCopyHint": "Drehen, spiegeln, Größe ändern oder zuschneiden; als Kopie in Dateien gespeichert",
+      "editBar": "Bild bearbeiten",
+      "rotateLeft": "Nach links drehen",
+      "rotateRight": "Nach rechts drehen",
+      "flipHorizontal": "Horizontal spiegeln",
+      "flipVertical": "Vertikal spiegeln",
+      "resize": "Größe ändern",
+      "resizeMail": "Für E-Mail ({side} px lange Seite)",
+      "resizeHalf": "Halbe Größe (50 %)",
+      "resizeSide": "Lange Seite",
+      "apply": "Anwenden",
+      "crop": "Zuschneiden",
+      "cropHint": "Rahmen oder Ecken ziehen",
+      "applyCrop": "Zuschneiden",
+      "cancelCrop": "Zuschneiden abbrechen",
+      "undo": "Rückgängig",
+      "cancel": "Abbrechen",
+      "save": "Speichern",
+      "saveCopy": "In Dateien speichern…",
+      "saving": "Wird gespeichert…",
+      "size": "{width} × {height}",
+      "newSize": "{width} × {height} → {newWidth} × {newHeight}",
+      "savedVersion": "Als neue Version gespeichert. Die vorherige steht unter Versionen.",
+      "savedNext": "Als {name} neben dem Original gespeichert (dieses Format kann nicht zurückgeschrieben werden).",
+      "show": "Anzeigen"
     }
   },
   "invite": {
@@ -3337,7 +3373,11 @@
       "filesUploadFailed": "Das Hochladen wurde abgebrochen. Versuch es noch einmal.",
       "filesTooManyUploads": "Zu viele Uploads gleichzeitig. Warte, bis einer fertig ist, und versuch es noch einmal.",
       "filesImportBusy": "Ein anderer Import läuft. Einer nach dem anderen.",
-      "filesImportNoGoogle": "Die Google-Anmeldung ist auf diesem Server nicht eingerichtet."
+      "filesImportNoGoogle": "Die Google-Anmeldung ist auf diesem Server nicht eingerichtet.",
+      "filesImageUnsupported": "Dieses Bild kann hier nicht bearbeitet werden (JPEG, PNG, WebP, TIFF und GIF schon).",
+      "filesImageTooLarge": "Das Bild ist zu groß, um es hier zu bearbeiten.",
+      "filesImageBadOps": "Diese Bearbeitung ist nicht möglich.",
+      "filesImageFailed": "Das Bild konnte nicht bearbeitet werden; es ist möglicherweise beschädigt."
     }
   },
   "compose": {
@@ -5128,7 +5168,14 @@
     "profileChangeContact": "Kontakt ändern…",
     "viewProfile": "Profil anzeigen",
     "viewProfileOf": "Profil von {name} anzeigen",
-    "mentionPerson": "{name} erwähnen"
+    "mentionPerson": "{name} erwähnen",
+    "disconnectKeep": "Trennen und Verlauf behalten",
+    "disconnectClear": "Trennen und Verlauf entfernen",
+    "historyRemovedCount": "Entfernte Unterhaltungen: {count}",
+    "historyTotal": "Unterhaltungen: {count}",
+    "historyProgress": "Verlauf wird entfernt: {done} von {total}",
+    "historyRemovedToast": "{count, plural, one {# Unterhaltung aus Rave entfernt.} other {# Unterhaltungen aus Rave entfernt.}}",
+    "disconnectHistoryLabel": "Chatverlauf"
   },
   "mboxExport": {
     "exportConversation": "Unterhaltung exportieren (mbox)",
@@ -5266,7 +5313,10 @@
       "empty": "Keine passenden Anhänge.",
       "more": "Die neuesten 200 werden angezeigt. Grenze die Filter ein, um ältere zu finden.",
       "filters": "Filter",
-      "filtersOn": "{count, plural, one {# Filter} other {# Filter}}"
+      "filtersOn": "{count, plural, one {# Filter} other {# Filter}}",
+      "showMore": "{count, plural, one {# weitere Datei} other {# weitere Dateien}} anzeigen",
+      "showFewer": "Weniger anzeigen",
+      "andMore": "+{count}"
     },
     "chat": {
       "showAs": "Anzeigen",
@@ -5316,7 +5366,8 @@
       "unpinHint": "Diese Version wie die anderen mit der Zeit gehen lassen",
       "restoreVersion": "Version vom {date} zur aktuellen machen",
       "restoreHint": "Diese Version wieder zur aktuellen machen (als neue Version: nichts geht verloren)",
-      "restored": "Die Version vom {date} ist wieder aktuell"
+      "restored": "Die Version vom {date} ist wieder aktuell",
+      "pick": "Wähle eine Datei oder einen Ordner, um Details zu sehen."
     },
     "upload": {
       "progress": "{percent} % von {size}",
@@ -5392,7 +5443,9 @@
       "sizeTitle": "Editor herunterladen?",
       "sizeText": "{editor} lädt beim ersten Mal etwa {size} MB; danach behält ihn der Browser. Am besten im WLAN.",
       "sizeContinue": "Editor öffnen",
-      "linkBlocked": "Community-Links werden aus dem Editor hier nicht geöffnet."
+      "linkBlocked": "Community-Links werden aus dem Editor hier nicht geöffnet.",
+      "closeConflictText": "Du hast das Dokument nach dem Konflikt geändert. Diese Änderungen als weitere Konfliktversion im Verlauf behalten?",
+      "closeKeepConflict": "Als Konfliktversion behalten"
     },
     "import": {
       "open": "Importieren",
@@ -5459,6 +5512,10 @@
         "link": "ein Link",
         "failed": "fehlgeschlagen"
       }
-    }
+    },
+    "saveEditedImageHint": "Das bearbeitete Bild wird als neue Datei mit einem Link zu seiner Nachricht gespeichert.",
+    "dragItems": "{count, plural, one {# Element} other {# Elemente}}",
+    "notAll": "{count, plural, one {# Element blieb unverändert} other {# Elemente blieben unverändert}}: {reason}",
+    "showInFolder": "Im Ordner zeigen"
   }
 }

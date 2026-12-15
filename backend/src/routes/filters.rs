@@ -415,7 +415,11 @@ pub async fn create_filter_handler(
     Extension(db_pool_manager): Extension<Arc<db::pool::DbPoolManager>>,
     Json(body): Json<CreateBody>,
 ) -> Result<Response, AppError> {
-    create_filter(&session, &config, &db_pool_manager, body, Writer::User).await
+    let created = create_filter(&session, &config, &db_pool_manager, body, Writer::User).await;
+    if created.is_ok() {
+        db_pool_manager.stats().bump(&session.user_hash, crate::internal_stats::Key::FiltersCreated);
+    }
+    created
 }
 
 /// Create a filter as the web does; an agent's is marked as such and goes last.
@@ -746,6 +750,7 @@ pub async fn apply_filters_handler(
     };
 
     let mut applied = 0u32;
+    let mut moved = 0u64;
     let mut errors: Vec<String> = Vec::new();
     let mut forward_guard = ForwardGuard::new(&config, &session.email, &session.user_hash);
 
@@ -826,6 +831,7 @@ pub async fn apply_filters_handler(
                                         crate::webhooks::note_left(conn, &user, "INBOX", &[uid]);
                                         db::messages::delete_message(conn, "INBOX", uid)
                                     }).await;
+                                    moved += 1;
                                     continue 'msg;
                                 }
                                 Err(e) => errors.push(format!("uid {} move: {e}", msg.uid)),
@@ -839,6 +845,7 @@ pub async fn apply_filters_handler(
                                 let _ = db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
                                     db::messages::delete_message(conn, "INBOX", uid)
                                 }).await;
+                                moved += 1;
                                 continue 'msg;
                             }
                             Err(e) => errors.push(format!("uid {} delete: {e}", msg.uid)),
@@ -887,6 +894,7 @@ pub async fn apply_filters_handler(
         }
     }
 
+    db_pool_manager.stats().add(&session.user_hash, crate::internal_stats::Key::FilterMoved, moved);
     Ok(Json(serde_json::json!({ "applied": applied, "errors": errors })).into_response())
 }
 

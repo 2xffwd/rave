@@ -26,7 +26,7 @@ use crate::db::tags::MessageTag;
 use crate::error::AppError;
 use crate::files::db::{self as fdb, FileRow, FilesError, NewContent, OnExisting, VersionRow};
 use crate::files::store::{self, StageError, Store};
-use crate::files::{kinds, names, query};
+use crate::files::{image_edit, kinds, names, query};
 use crate::folder_cipher::FolderCipher;
 use crate::realtime::events::MailEvent;
 
@@ -52,6 +52,10 @@ pub mod codes {
     pub const CONFLICT: &str = "FILES_CONFLICT";
     pub const UPLOAD_FAILED: &str = "FILES_UPLOAD_FAILED";
     pub const TOO_MANY_UPLOADS: &str = "FILES_TOO_MANY_UPLOADS";
+    pub const IMAGE_UNSUPPORTED: &str = "FILES_IMAGE_UNSUPPORTED";
+    pub const IMAGE_TOO_LARGE: &str = "FILES_IMAGE_TOO_LARGE";
+    pub const IMAGE_BAD_OPS: &str = "FILES_IMAGE_BAD_OPS";
+    pub const IMAGE_FAILED: &str = "FILES_IMAGE_FAILED";
 }
 
 /// An error with its code, so a `detail` (a name, a path) can be added.
@@ -563,7 +567,9 @@ pub async fn search(Extension(session): Extension<SessionState>, services: AppSe
         let mut tags = fdb::all_tags(c)?;
         let mut hits: Vec<FileRow> = rows
             .into_iter()
-            .filter(|f| f.trashed_at.is_some() == parsed.trash)
+            // In the trash, as its list: what was deleted, not what is inside
+            // a deleted folder (that comes back with its folder).
+            .filter(|f| if parsed.trash { f.trashed_by == Some(f.id) } else { f.trashed_at.is_none() })
             .filter(|f| {
                 let path = paths.get(&f.id).map(|p| p.to_lowercase()).unwrap_or_default();
                 parsed.matches(&query::Candidate {
@@ -958,6 +964,14 @@ pub struct PutContentQuery {
     /// `web` (default), `android` or `editor`.
     #[cfg_attr(feature = "ts-export", ts(optional))]
     pub client: Option<String>,
+    /// An editor's save after its own autosave (the version If-Match
+    /// names): takes that version's place instead of adding one, when it is
+    /// still current, an editor save under 10 minutes old, not pinned and no
+    /// conflict's base (`files::db::replace_autosave`); otherwise a new
+    /// version as usual.
+    #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub replace: Option<bool>,
 }
 
 /// Who made a version: `web` (default), `android`, or `editor` (a save
@@ -994,39 +1008,76 @@ pub async fn put_content(
     let quota = quota(&services, &session).await?;
     let used = run(&services, &session, |c| fdb::usage(c).map(|u| u.used)).await?;
     let store = store_for(&services, &session)?;
-    let room = quota.map(|q| q.saturating_sub(used)).unwrap_or(u64::MAX);
+    let replace = q.replace == Some(true) && created_by == "editor";
+    // A save that may replace the current version may use its room too (the
+    // transaction checks the quota exactly).
+    let room = quota.map(|q| q.saturating_sub(used).saturating_add(if replace { current.size.max(0) as u64 } else { 0 })).unwrap_or(u64::MAX);
     let mut slot = upload_slot(&store)?;
     let staged = store::stage(&store, body.into_data_stream(), crate::files::max_upload_bytes(&services.config), room, &mut slot).await.map_err(stage_error)?;
 
+    let content = NewContent { sha256: staged.sha256.clone(), size: staged.size, mime: current.mime.clone(), created_by, note, source: String::new() };
+    save_version(&services, &session, VersionSave { id, staged, content, expected, quota, replace }).await
+}
+
+/// A staged blob as a new version of `id`, based on the version with etag
+/// `expected` (`*`: whatever is current): the current one when that is
+/// still it, else kept as a version marked conflict and answered 412 with
+/// the current etag (`put_content`, image edits).
+/// What [`save_version`] saves.
+struct VersionSave {
+    id: i64,
+    staged: store::Staged,
+    content: NewContent,
+    expected: String,
+    quota: Option<u64>,
+    /// An editor autosave that may take the place of the previous one (S2).
+    replace: bool,
+}
+
+async fn save_version(services: &AppServices, session: &SessionState, save: VersionSave) -> Result<Response, AppError> {
+    let VersionSave { id, staged, content, expected, quota, replace } = save;
+    let store = &store_for(services, session)?;
     let lock = store::lock(&session.user_hash);
     let _held = lock.lock().await;
-    let content = NewContent { sha256: staged.sha256.clone(), size: staged.size, mime: current.mime.clone(), created_by, note, source: String::new() };
-    place(&store, staged).await?;
-    let cipher = cipher(&session);
+    place(store, staged).await?;
+    let cipher = cipher(session);
     let sha = content.sha256.clone();
-    let result = run(&services, &session, move |c| {
+    let result = run(services, session, move |c| {
         fdb::tx(c, |c| {
             let f = fdb::get_live(c, id)?;
             // The etag is checked in the same transaction as the write.
             let conflict = expected != "*" && expected != f.etag;
-            let (f, v) = fdb::add_version(c, id, &content, if conflict { None } else { f.current_version_id }, conflict, quota, crate::files::now())?;
+            let now = crate::files::now();
+            if replace && !conflict && expected != "*"
+                && let Some(base) = f.current_version_id
+                && let Some((f, v, gone)) = fdb::replace_autosave(c, id, base, &content, quota, now)?
+            {
+                return Ok((one(c, f, &cipher)?, v, false, gone));
+            }
+            let (f, v) = fdb::add_version(c, id, &content, if conflict { None } else { f.current_version_id }, conflict, quota, now)?;
             let base = if conflict { version_by_etag(c, id, &expected)? } else { None };
             if conflict && base.is_some() {
                 c.execute("UPDATE file_versions SET base_version_id = ?2 WHERE id = ?1", rusqlite::params![v, base])?;
             }
-            Ok((one(c, f, &cipher)?, v, conflict))
+            Ok((one(c, f, &cipher)?, v, conflict, Vec::new()))
         })
     })
     .await;
-    let (f, v, conflict) = match result {
+    let (f, v, conflict, gone) = match result {
         Ok(r) => r,
         Err(e) => {
-            forget_unused_blob(&services, &session, &store, &sha).await;
+            forget_unused_blob(services, session, store, &sha).await;
             return Err(e);
         }
     };
+    if !gone.is_empty() {
+        // The replaced autosave's bytes, when no other version uses them.
+        let store = store.clone();
+        let _ = tokio::task::spawn_blocking(move || store::remove_blobs(&store, &gone)).await;
+    }
     drop(_held);
-    publish(&services, &session, vec![f.parent_id.unwrap_or(0)], vec![id]).await;
+    services.db_pool_manager.stats().file_changed(&session.user_hash, false);
+    publish(services, session, vec![f.parent_id.unwrap_or(0)], vec![id]).await;
     if conflict {
         let etag = quoted(&f.etag);
         let body = FileConflictResponse {
@@ -1051,6 +1102,132 @@ pub async fn put_content(
         res.headers_mut().insert(header::ETAG, e);
     }
     Ok(res)
+}
+
+// ---------------------------------------------------------------------------
+// Quick edits of pictures (#107)
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Deserialize)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-export", ts(export))]
+pub struct ImageEditBody {
+    /// The steps, in order (`crate::files::image_edit::ImageOp`).
+    pub ops: Vec<image_edit::ImageOp>,
+}
+
+fn image_edit_error(e: image_edit::EditError) -> AppError {
+    use image_edit::EditError;
+    match e {
+        EditError::Unsupported => status(StatusCode::UNSUPPORTED_MEDIA_TYPE, codes::IMAGE_UNSUPPORTED, "Not a picture this server can edit"),
+        EditError::TooLarge => status(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            codes::IMAGE_TOO_LARGE,
+            format!("Pictures of at most {} megapixels can be edited", image_edit::MAX_PIXELS / 1_000_000),
+        ),
+        EditError::BadOps(m) => status(StatusCode::BAD_REQUEST, codes::IMAGE_BAD_OPS, m),
+        EditError::Failed(m) => {
+            tracing::warn!(error = %m, "Files: a picture could not be edited");
+            status(StatusCode::UNPROCESSABLE_ENTITY, codes::IMAGE_FAILED, "The picture could not be edited")
+        }
+    }
+}
+
+/// Edit picture bytes (at most the upload limit) on the server.
+async fn edit_picture(services: &AppServices, data: Vec<u8>, ops: Vec<image_edit::ImageOp>) -> Result<image_edit::Edited, AppError> {
+    if data.len() as u64 > crate::files::max_upload_bytes(&services.config) {
+        return Err(files_error(FilesError::TooLarge));
+    }
+    image_edit::edit_guarded(data, ops).await.map_err(image_edit_error)
+}
+
+/// `POST /api/files/{id}/image-edit` `{ops}` with `If-Match` (required,
+/// 428 without): the picture of the version that etag names, rotated,
+/// flipped, resized or cropped on the server (EXIF orientation applied
+/// first), saved as a new version in the same format: 200 and the file, or
+/// a conflict version and 412 when the file changed since (as
+/// `put_content`). A format this server cannot write (GIF) is saved as PNG
+/// next to the original instead: 201 and the new file. 412 without saving
+/// when the etag names no version of the file.
+pub async fn image_edit(
+    Extension(session): Extension<SessionState>,
+    services: AppServices,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    Json(body): Json<ImageEditBody>,
+) -> Result<Response, AppError> {
+    let id = parse_id(&id)?;
+    image_edit::check_ops(&body.ops).map_err(image_edit_error)?;
+    let Some(expected) = if_match(&headers) else {
+        return Err(status(StatusCode::PRECONDITION_REQUIRED, codes::IF_MATCH_REQUIRED, "Send If-Match with the etag the edit is based on"));
+    };
+    let wanted = expected.clone();
+    let (current, base) = run(&services, &session, move |c| {
+        let f = fdb::get_live(c, id)?;
+        if f.is_folder() {
+            return Err(FilesError::NotAFolder);
+        }
+        let base = match wanted.as_str() {
+            "*" => f.current_version_id,
+            etag => version_by_etag(c, id, etag)?,
+        };
+        let base = base.map(|v| fdb::version(c, id, v)).transpose()?;
+        Ok((f, base))
+    })
+    .await?;
+    let Some(base) = base else {
+        let message = "The version the edit is based on is not this file's";
+        return Err(status(StatusCode::PRECONDITION_FAILED, codes::CONFLICT, message).with_detail(current.etag));
+    };
+    if base.size as u64 > crate::files::max_upload_bytes(&services.config) {
+        return Err(files_error(FilesError::TooLarge));
+    }
+    let store = store_for(&services, &session)?;
+    let data = tokio::fs::read(store.blob_path(&base.sha256)).await.map_err(|e| {
+        tracing::error!(file = id, error = %e, "Files: a version's blob could not be read");
+        AppError::InternalError("The file's content is missing".into())
+    })?;
+    let edited = edit_picture(&services, data, body.ops).await?;
+
+    let quota = quota(&services, &session).await?;
+    let used = run(&services, &session, |c| fdb::usage(c).map(|u| u.used)).await?;
+    let room = quota.map(|q| q.saturating_sub(used)).unwrap_or(u64::MAX);
+    let mut slot = upload_slot(&store)?;
+    let (converted, mime, ext) = (edited.converted, edited.mime().to_string(), edited.extension());
+    let staged = store::stage_bytes(&store, edited.bytes, crate::files::max_upload_bytes(&services.config), room, &mut slot).await.map_err(stage_error)?;
+    if !converted {
+        let content = NewContent { sha256: staged.sha256.clone(), size: staged.size, mime, created_by: "web".into(), note: None, source: String::new() };
+        return save_version(&services, &session, VersionSave { id, staged, content, expected, quota, replace: false }).await;
+    }
+
+    // Next to the original, as the editors save a format they cannot write back.
+    let name = image_edit::converted_name(&current.name, ext);
+    let content = NewContent { sha256: staged.sha256.clone(), size: staged.size, mime, created_by: "web".into(), note: None, source: "editor".into() };
+    let lock = store::lock(&session.user_hash);
+    let held = lock.lock().await;
+    place(&store, staged).await?;
+    let cipher = cipher(&session);
+    let parent = current.parent_id;
+    let written = run(&services, &session, {
+        let content = content.clone();
+        move |c| {
+            fdb::tx(c, |c| {
+                let (f, _) = fdb::add_file(c, parent, &name, &content, OnExisting::Rename, quota, crate::files::now())?;
+                one(c, f, &cipher)
+            })
+        }
+    })
+    .await;
+    let f = match written {
+        Ok(f) => f,
+        Err(e) => {
+            forget_unused_blob(&services, &session, &store, &content.sha256).await;
+            return Err(e);
+        }
+    };
+    drop(held);
+    publish(&services, &session, vec![parent.unwrap_or(0)], vec![f.id]).await;
+    Ok((StatusCode::CREATED, Json(f)).into_response())
 }
 
 /// The version an etag named (`<version id>-<sha prefix>`), if it is this file's.
@@ -1398,16 +1575,17 @@ pub async fn upload(
             move |c| {
                 fdb::tx(c, |c| {
                     let (at, made) = fdb::ensure_folders(c, parent, &levels, now)?;
-                    let (f, _) = fdb::add_file(c, at, &name, &content, on_existing, quota, now)?;
+                    let (f, new) = fdb::add_file(c, at, &name, &content, on_existing, quota, now)?;
                     let made = made.into_iter().map(|id| one(c, fdb::get(c, id)?, &cipher)).collect::<fdb::R<Vec<_>>>()?;
-                    Ok((one(c, f, &cipher)?, made))
+                    Ok((one(c, f, &cipher)?, made, new))
                 })
             }
         })
         .await;
         slot.settle();
         match written {
-            Ok((f, made)) => {
+            Ok((f, made, new)) => {
+                services.db_pool_manager.stats().file_uploaded(&session.user_hash, content.size, new);
                 touched.push(f.parent_id.unwrap_or(0));
                 touched.extend(made.iter().map(|m| m.parent_id.unwrap_or(0)));
                 folders.extend(made);
@@ -1449,6 +1627,11 @@ pub struct SaveToFilesBody {
     #[serde(default)]
     #[cfg_attr(feature = "ts-export", ts(optional))]
     pub name: Option<String>,
+    /// A picture edited first (#107): the copy saved is the edit (as
+    /// `POST /api/files/{id}/image-edit`; a GIF as `name.png`).
+    #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub image_ops: Option<Vec<image_edit::ImageOp>>,
 }
 
 /// `POST /api/messages/{folder}/{uid}/attachments/{id}/save-to-files`: the
@@ -1465,14 +1648,25 @@ pub async fn save_attachment(
         return Err(status(StatusCode::NOT_FOUND, codes::DISABLED, "Files are not enabled on this server"));
     }
     let body: SaveToFilesBody = optional_json(&body)?;
+    if let Some(ops) = &body.image_ops {
+        image_edit::check_ops(ops).map_err(image_edit_error)?;
+    }
     let folder = cipher(&session).decrypt(&folder_id)?;
-    let (index, attachment) = super::messages::fetch_attachment(&session, &services.imap_client, &folder_id, uid, &attachment_id).await?;
+    let (index, mut attachment) = super::messages::fetch_attachment(&session, &services.imap_client, &folder_id, uid, &attachment_id).await?;
     let fallback = format!("attachment_{index}");
-    let name = match body.name.as_deref() {
+    let mut name = match body.name.as_deref() {
         Some(n) => names::clean_name(n).map_err(|e| files_error(FilesError::BadName(e)))?,
         None => names::sanitize(attachment.filename.as_deref().unwrap_or(&fallback), &fallback),
     };
-    let ct = super::messages::attachment_content_type(&attachment.content_type, Some(&name), &attachment.data);
+    let mut ct = super::messages::attachment_content_type(&attachment.content_type, Some(&name), &attachment.data);
+    if let Some(ops) = body.image_ops {
+        let edited = edit_picture(&services, std::mem::take(&mut attachment.data), ops).await?;
+        if edited.converted {
+            name = image_edit::converted_name(&name, edited.extension());
+        }
+        ct = edited.mime().to_string();
+        attachment.data = edited.bytes;
+    }
     let mime = kinds::mime_for(&name, Some(&ct));
     let saved = Saved { parent: body.parent_id, name, mime, source: format!("attachment:{folder}/{uid}/{index}"), default_folder: SAVED_FROM_MAIL, tags_of: Some((uid, folder)) };
     save_copy(&services, &session, saved, attachment.data).await

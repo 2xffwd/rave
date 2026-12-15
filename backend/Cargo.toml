@@ -99,7 +99,10 @@ mime = { version = "0.3", optional = true }
 # the embedded images. CCITT G3/G4 (fax TIFFs, CCITTFaxDecode) through
 # hayro-ccitt and JBIG2Decode through hayro-jbig2: pure Rust, no unsafe code,
 # MIT/Apache (jbig2dec, the C alternative, is AGPL).
-image = { version = "0.25", default-features = false, features = ["png", "jpeg", "tiff", "webp"] }
+# The same crate does the quick edits of pictures in Files (rotate, flip,
+# resize, crop: src/files/image_edit.rs); `gif` so a GIF can be edited too
+# (saved as PNG next to it).
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "tiff", "webp", "gif"] }
 tiff = "0.11"
 lopdf = { version = "0.48", default-features = false }
 hayro-ccitt = "0.6"

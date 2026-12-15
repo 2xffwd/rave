@@ -320,6 +320,7 @@ async fn create_in(b: &Backends<'_>, pool: &db::pool::DbPoolManager, user: &str,
     let z = zone(pool, user).await;
     let raw = vtodo::new_object(&uuid::Uuid::new_v4().to_string(), patch, chrono::Utc::now())?;
     let id = write_new(b, pool, user, &target, raw, z, assignees).await?;
+    pool.stats().bump(user, crate::internal_stats::Key::TasksCreated);
     view(pool, user, id).await
 }
 
@@ -340,6 +341,14 @@ pub async fn update(pool: &db::pool::DbPoolManager, user: &str, id: &str, patch:
 }
 
 pub async fn update_with(b: &Backends<'_>, pool: &db::pool::DbPoolManager, user: &str, id: &str, patch: &Patch) -> Result<TaskView, TaskError> {
+    let done = update_in(b, pool, user, id, patch).await;
+    if done.is_ok() && (patch.completed == Some(true) || patch.status.as_deref() == Some("COMPLETED")) {
+        pool.stats().bump(user, crate::internal_stats::Key::TasksCompleted);
+    }
+    done
+}
+
+async fn update_in(b: &Backends<'_>, pool: &db::pool::DbPoolManager, user: &str, id: &str, patch: &Patch) -> Result<TaskView, TaskError> {
     patch.check().map_err(|f| TaskError::Invalid(format!("Invalid {f}")))?;
     let s = stored(pool, user, id).await?;
     if !s.can_write {

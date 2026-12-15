@@ -134,6 +134,13 @@ every set but *Off*: `e` edit the notes, `c` write a comment, `a` assignees (on 
 assign the task to yourself or not), `l` labels, `m` milestone, `d` due date, and Esc closes the
 task. The `?` overlay lists them when the Tasks view is open.
 
+## Previews
+
+In an attachment's or a file's preview, whatever the shortcut set: ← and → step to the previous
+and next file. On a picture `+` and `-` zoom, `0` fits it, `1` shows it at 100 %, and `R` and
+`Shift+R` turn the view right and left. While *Quick edit* is open, `R` and `Shift+R` rotate the
+picture itself, Ctrl/⌘+Z undoes the last step, and Enter applies a crop.
+
 ## Off
 
 No shortcuts at all, also not `?`, Esc in the message list or Ctrl+Enter in compose. Turn them

@@ -2940,6 +2940,42 @@
         "oneEdit": "{domain} skiljer sig från {like} med en bokstav.",
         "mixedScript": "{domain} blandar bokstäver från olika alfabet, ett knep för att likna ett annat namn."
       }
+    },
+    "image": {
+      "viewBar": "Bildvisning",
+      "zoomIn": "Zooma in",
+      "zoomOut": "Zooma ut",
+      "fit": "Anpassa",
+      "actualSize": "Verklig storlek (100 %)",
+      "turnViewLeft": "Vrid visningen åt vänster",
+      "turnViewRight": "Vrid visningen åt höger",
+      "edit": "Snabbredigera",
+      "editHint": "Rotera, spegla, ändra storlek eller beskär; sparas som en ny version",
+      "editCopyHint": "Rotera, spegla, ändra storlek eller beskär; sparas som en kopia i Filer",
+      "editBar": "Redigera bild",
+      "rotateLeft": "Rotera åt vänster",
+      "rotateRight": "Rotera åt höger",
+      "flipHorizontal": "Spegla vågrätt",
+      "flipVertical": "Spegla lodrätt",
+      "resize": "Ändra storlek",
+      "resizeMail": "För mejl ({side} px längsta sida)",
+      "resizeHalf": "Halva storleken (50 %)",
+      "resizeSide": "Längsta sida",
+      "apply": "Verkställ",
+      "crop": "Beskär",
+      "cropHint": "Dra ramen eller dess hörn",
+      "applyCrop": "Beskär",
+      "cancelCrop": "Avbryt beskärning",
+      "undo": "Ångra",
+      "cancel": "Avbryt",
+      "save": "Spara",
+      "saveCopy": "Spara i Filer…",
+      "saving": "Sparar…",
+      "size": "{width} × {height}",
+      "newSize": "{width} × {height} → {newWidth} × {newHeight}",
+      "savedVersion": "Sparad som en ny version. Den tidigare finns under Versioner.",
+      "savedNext": "Sparad som {name} bredvid originalet (formatet kan inte sparas tillbaka).",
+      "show": "Visa"
     }
   },
   "invite": {
@@ -3337,7 +3373,11 @@
       "filesUploadFailed": "Uppladdningen avbröts. Försök igen.",
       "filesTooManyUploads": "För många uppladdningar på en gång. Vänta tills en är klar och försök igen.",
       "filesImportBusy": "En annan import pågår. En i taget.",
-      "filesImportNoGoogle": "Inloggning med Google är inte konfigurerad på den här servern."
+      "filesImportNoGoogle": "Inloggning med Google är inte konfigurerad på den här servern.",
+      "filesImageUnsupported": "Den här bilden kan inte redigeras här (JPEG, PNG, WebP, TIFF och GIF kan).",
+      "filesImageTooLarge": "Bilden är för stor för att redigeras här.",
+      "filesImageBadOps": "Den redigeringen går inte att göra.",
+      "filesImageFailed": "Bilden kunde inte redigeras; den kan vara skadad."
     }
   },
   "compose": {
@@ -5128,7 +5168,14 @@
     "profileChangeContact": "Byt kontakt…",
     "viewProfile": "Visa profil",
     "viewProfileOf": "Visa profil för {name}",
-    "mentionPerson": "Nämn {name}"
+    "mentionPerson": "Nämn {name}",
+    "disconnectKeep": "Koppla från och behåll historiken",
+    "disconnectClear": "Koppla från och ta bort historiken",
+    "historyRemovedCount": "Borttagna konversationer: {count}",
+    "historyTotal": "Konversationer: {count}",
+    "historyProgress": "Tar bort historik: {done} av {total}",
+    "historyRemovedToast": "{count, plural, one {# konversation borttagen från Rave.} other {# konversationer borttagna från Rave.}}",
+    "disconnectHistoryLabel": "Chatthistorik"
   },
   "mboxExport": {
     "exportConversation": "Exportera konversationen (mbox)",
@@ -5266,7 +5313,10 @@
       "empty": "Inga bilagor matchar.",
       "more": "De 200 senaste visas. Snäva in filtren för att hitta äldre.",
       "filters": "Filter",
-      "filtersOn": "{count, plural, one {# filter} other {# filter}}"
+      "filtersOn": "{count, plural, one {# filter} other {# filter}}",
+      "showMore": "Visa {count, plural, one {# fil till} other {# filer till}}",
+      "showFewer": "Visa färre",
+      "andMore": "+{count}"
     },
     "chat": {
       "showAs": "Visa",
@@ -5316,7 +5366,8 @@
       "unpinHint": "Låt den här versionen försvinna med åldern, som de andra",
       "restoreVersion": "Gör versionen från {date} aktuell",
       "restoreHint": "Gör den här versionen aktuell igen (som en ny version: inget går förlorat)",
-      "restored": "Versionen från {date} är aktuell igen"
+      "restored": "Versionen från {date} är aktuell igen",
+      "pick": "Markera en fil eller mapp för att se detaljer."
     },
     "upload": {
       "progress": "{percent} % av {size}",
@@ -5392,7 +5443,9 @@
       "sizeTitle": "Ladda ned redigeraren?",
       "sizeText": "{editor} laddar ned ungefär {size} MB första gången; sedan sparar webbläsaren den. Helst på wifi.",
       "sizeContinue": "Öppna redigeraren",
-      "linkBlocked": "Länkar till gemenskapen öppnas inte från redigeraren här."
+      "linkBlocked": "Länkar till gemenskapen öppnas inte från redigeraren här.",
+      "closeConflictText": "Du har ändrat dokumentet efter konflikten. Spara ändringarna som ännu en konfliktversion i historiken?",
+      "closeKeepConflict": "Spara som konfliktversion"
     },
     "import": {
       "open": "Importera",
@@ -5459,6 +5512,10 @@
         "link": "en länk",
         "failed": "misslyckades"
       }
-    }
+    },
+    "saveEditedImageHint": "Den redigerade bilden sparas som en ny fil med en länk till sitt meddelande.",
+    "dragItems": "{count, plural, one {# objekt} other {# objekt}}",
+    "notAll": "{count, plural, one {# objekt lämnades som det var} other {# objekt lämnades som de var}}: {reason}",
+    "showInFolder": "Visa i mappen"
   }
 }

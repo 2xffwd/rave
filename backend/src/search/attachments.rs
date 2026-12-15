@@ -25,6 +25,10 @@ pub enum Outcome {
     /// Tika is down, or time ran out before the attachments were read: not
     /// the message's fault, nothing is recorded and it is done later.
     Deferred,
+    /// The built-in OCR had no free worker in time (other files, maybe other
+    /// users', were being read): nothing is recorded, not even for the
+    /// message at the head of the backlog, since it was never tried.
+    Waiting,
 }
 
 /// The names of the attachments worth indexing: those with a file name,
@@ -91,7 +95,10 @@ pub fn merge_texts(kept: Vec<AttachmentText>, new: Vec<AttachmentText>) -> Vec<A
 }
 
 /// Read the attachments Tika should see. `deadline`: no new attachment is
-/// started after it, and one still running then is abandoned (`Deferred`).
+/// started after it, and one Tika is still reading then is abandoned
+/// (`Deferred`). An attachment for the built-in OCR waits for a worker until
+/// then (`Waiting` if none came free) and, once started, runs to the OCR's
+/// own timeout.
 pub async fn extract(tika: &Extractor, attachments: &[ImapAttachment], deadline: Instant) -> (AttachmentFields, Outcome) {
     let names = attachment_names(attachments);
     if tika.paused() {
@@ -114,19 +121,19 @@ pub async fn extract(tika: &Extractor, attachments: &[ImapAttachment], deadline:
             return (AttachmentFields { names, texts: None }, Outcome::Deferred);
         }
         let name = a.filename.clone().unwrap_or_else(|| format!("attachment-{}", i + 1));
-        match tokio::time::timeout(left, tika.extract(&a.data, &ct, room)).await {
-            Err(_) => return (AttachmentFields { names, texts: None }, Outcome::Deferred),
-            Ok(Ok(text)) => {
+        match tika.extract_by(&a.data, &ct, room, Some(deadline)).await {
+            Ok(text) => {
                 if !text.is_empty() {
                     used += text.len() + 1;
                     texts.push(AttachmentText { name, text });
                 }
             }
-            Ok(Err(ExtractError::Down(_))) => return (AttachmentFields { names, texts: None }, Outcome::Deferred),
-            Ok(Err(e @ ExtractError::Unreadable(_))) => {
+            Err(ExtractError::Busy) => return (AttachmentFields { names, texts: None }, Outcome::Waiting),
+            Err(ExtractError::Down(_) | ExtractError::OutOfTime) => return (AttachmentFields { names, texts: None }, Outcome::Deferred),
+            Err(e @ ExtractError::Unreadable(_)) => {
                 tracing::debug!(attachment = %name, error = %e, "Attachment skipped");
             }
-            Ok(Err(e)) => {
+            Err(e) => {
                 tracing::info!(attachment = %name, error = %e, "Attachment text extraction failed; will retry");
                 retry = true;
             }
@@ -275,5 +282,21 @@ mod tests {
         assert!(fields.texts.is_none(), "existing text is kept");
         assert_eq!(fields.names, ["a.pdf"], "names are indexed anyway");
         assert!(down.paused());
+    }
+
+    #[tokio::test]
+    async fn queued_behind_other_files_for_the_ocr_is_waiting() {
+        let config: crate::config::AppConfig = figment::Figment::new().merge(("ocr_min_image_bytes", 1)).merge(("ocr_concurrency", 1)).extract().unwrap();
+        let ocr = std::sync::Arc::new(crate::ocr::Ocr::new("/bin/sh".into(), vec!["-c".into(), "sleep 1; echo ok".into(), "sh".into()], "/x".into(), "eng".into(), &config));
+        let x = Extractor::new(None, Some(ocr.clone()));
+        let attachments = vec![att("scan.jpg", "image/jpeg", b"photo")];
+        let deadline = Instant::now() + Duration::from_millis(300);
+        let (busy, (fields, outcome)) = tokio::join!(ocr.extract(b"", "image/png", 10), async {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            extract(&x, &attachments, deadline).await
+        });
+        assert_eq!(busy.unwrap(), "ok");
+        assert_eq!(outcome, Outcome::Waiting, "never tried: no failed attempt");
+        assert!(fields.texts.is_none());
     }
 }

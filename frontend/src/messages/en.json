@@ -2940,6 +2940,42 @@
         "oneEdit": "{domain} is one letter away from {like}.",
         "mixedScript": "{domain} mixes letters from different alphabets, a trick to look like another name."
       }
+    },
+    "image": {
+      "viewBar": "Picture view",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "fit": "Fit",
+      "actualSize": "Actual size (100 %)",
+      "turnViewLeft": "Turn the view left",
+      "turnViewRight": "Turn the view right",
+      "edit": "Quick edit",
+      "editHint": "Rotate, flip, resize or crop; saved as a new version",
+      "editCopyHint": "Rotate, flip, resize or crop; saved as a copy in Files",
+      "editBar": "Edit picture",
+      "rotateLeft": "Rotate left",
+      "rotateRight": "Rotate right",
+      "flipHorizontal": "Flip horizontally",
+      "flipVertical": "Flip vertically",
+      "resize": "Resize",
+      "resizeMail": "For mail ({side} px long side)",
+      "resizeHalf": "Half the size (50 %)",
+      "resizeSide": "Long side",
+      "apply": "Apply",
+      "crop": "Crop",
+      "cropHint": "Drag the frame or its corners",
+      "applyCrop": "Apply crop",
+      "cancelCrop": "Cancel crop",
+      "undo": "Undo",
+      "cancel": "Cancel",
+      "save": "Save",
+      "saveCopy": "Save to Files…",
+      "saving": "Saving…",
+      "size": "{width} × {height}",
+      "newSize": "{width} × {height} → {newWidth} × {newHeight}",
+      "savedVersion": "Saved as a new version. The earlier one is in Versions.",
+      "savedNext": "Saved as {name} next to the original (this format cannot be saved back).",
+      "show": "Show"
     }
   },
   "invite": {
@@ -3337,7 +3373,11 @@
       "filesUploadFailed": "The upload broke off. Try again.",
       "filesTooManyUploads": "Too many uploads at once. Wait for one to finish and try again.",
       "filesImportBusy": "Another import is running. One at a time.",
-      "filesImportNoGoogle": "Google sign-in is not set up on this server."
+      "filesImportNoGoogle": "Google sign-in is not set up on this server.",
+      "filesImageUnsupported": "This picture cannot be edited here (JPEG, PNG, WebP, TIFF and GIF can).",
+      "filesImageTooLarge": "The picture is too large to edit here.",
+      "filesImageBadOps": "That edit cannot be done.",
+      "filesImageFailed": "The picture could not be edited; it may be damaged."
     }
   },
   "compose": {
@@ -5128,7 +5168,14 @@
     "profileChangeContact": "Change contact…",
     "viewProfile": "View profile",
     "viewProfileOf": "View profile of {name}",
-    "mentionPerson": "Mention {name}"
+    "mentionPerson": "Mention {name}",
+    "disconnectKeep": "Disconnect and keep history",
+    "disconnectClear": "Disconnect and remove history",
+    "historyRemovedCount": "Conversations removed: {count}",
+    "historyTotal": "Conversations: {count}",
+    "historyProgress": "Removing history: {done} of {total}",
+    "historyRemovedToast": "{count, plural, one {Removed # conversation from Rave.} other {Removed # conversations from Rave.}}",
+    "disconnectHistoryLabel": "Chat history"
   },
   "mboxExport": {
     "exportConversation": "Export conversation (mbox)",
@@ -5266,7 +5313,10 @@
       "empty": "No attachments match.",
       "more": "The newest 200 are shown. Narrow the filters to find older ones.",
       "filters": "Filters",
-      "filtersOn": "{count, plural, one {# filter} other {# filters}}"
+      "filtersOn": "{count, plural, one {# filter} other {# filters}}",
+      "showMore": "Show {count, plural, one {# more file} other {# more files}}",
+      "showFewer": "Show fewer",
+      "andMore": "+{count}"
     },
     "chat": {
       "showAs": "Show",
@@ -5316,7 +5366,8 @@
       "unpinHint": "Let this version go with age, like the others",
       "restoreVersion": "Make the version of {date} current",
       "restoreHint": "Make this version current again (as a new version: nothing is lost)",
-      "restored": "The version of {date} is current again"
+      "restored": "The version of {date} is current again",
+      "pick": "Select a file or folder to see its details."
     },
     "upload": {
       "progress": "{percent} % of {size}",
@@ -5392,7 +5443,9 @@
       "sizeTitle": "Download the editor?",
       "sizeText": "{editor} downloads about {size} MB the first time; after that it is kept by the browser. Better on Wi-Fi.",
       "sizeContinue": "Open the editor",
-      "linkBlocked": "Community links are not opened from the editor here."
+      "linkBlocked": "Community links are not opened from the editor here.",
+      "closeConflictText": "You changed the document after the conflict. Keep these changes as another conflict version in its history?",
+      "closeKeepConflict": "Keep as conflict version"
     },
     "import": {
       "open": "Import",
@@ -5459,6 +5512,10 @@
         "link": "a link",
         "failed": "failed"
       }
-    }
+    },
+    "saveEditedImageHint": "The edited picture is saved as a new file with a link to its message.",
+    "dragItems": "{count, plural, one {# item} other {# items}}",
+    "notAll": "{count, plural, one {# item was left as it was} other {# items were left as they were}}: {reason}",
+    "showInFolder": "Show in folder"
   }
 }

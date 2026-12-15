@@ -5,7 +5,7 @@ import { UploadAborted, type UploadItem } from "@/lib/filesUpload";
 import { resetUploads, setConflictAsk, useUploadStore } from "@/stores/useUploadStore";
 import { answerConfirm } from "@/test/confirm";
 import type { UploadConflict } from "@/types/files";
-import { UploadTray } from "../UploadTray";
+import { TRAY_CLOSE_MS, UploadTray } from "../UploadTray";
 
 /* The requests themselves (XMLHttpRequest) are replaced: each upload waits for the test to finish it. */
 type Call = {
@@ -69,6 +69,38 @@ describe("the upload tray", () => {
     expect(calls).toHaveLength(0);
   });
 
+  it("closes by itself a while after everything went up, not while the pointer is on it, and stays after a failure", async () => {
+    render(<UploadTray />);
+    act(() => useUploadStore.getState().enqueue({ items: [item("a.pdf")], emptyFolders: [] }, null));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    vi.useFakeTimers();
+    try {
+      await act(async () => last().resolve());
+      const tray = screen.getByTestId("upload-tray");
+      fireEvent.mouseEnter(tray);
+      act(() => vi.advanceTimersByTime(TRAY_CLOSE_MS * 2));
+      expect(screen.getByTestId("upload-tray")).toBeTruthy();
+      fireEvent.mouseLeave(tray);
+      act(() => vi.advanceTimersByTime(TRAY_CLOSE_MS - 100));
+      expect(screen.getByTestId("upload-tray")).toBeTruthy();
+      act(() => vi.advanceTimersByTime(200));
+      expect(screen.queryByTestId("upload-tray")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+
+    act(() => useUploadStore.getState().enqueue({ items: [item("b.pdf")], emptyFolders: [] }, null));
+    await waitFor(() => expect(calls).toHaveLength(2));
+    await act(async () => last().reject(new ApiRequestError({ code: "FILES_QUOTA_EXCEEDED", message: "Your files are at their quota" }, 507)));
+    vi.useFakeTimers();
+    try {
+      act(() => vi.advanceTimersByTime(TRAY_CLOSE_MS * 2));
+      expect(screen.getByTestId("upload-tray")).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("shows why an upload failed in words, and tries it again", async () => {
     render(<UploadTray />);
     act(() => useUploadStore.getState().enqueue({ items: [item("big.iso")], emptyFolders: [] }, null));
@@ -118,6 +150,28 @@ describe("the upload tray", () => {
     await waitFor(() => expect(calls).toHaveLength(2));
     await act(async () => last().reject(new ApiRequestError({ code: "FILES_NAME_TAKEN" }, 409)));
     await waitFor(() => expect(screen.getAllByTestId("upload-row").map((r) => r.dataset.status)).toEqual(["skipped", "skipped"]));
+  });
+
+  it("a file cancelled while the name question is open is not sent", async () => {
+    let answer: (c: UploadConflict) => void = () => {};
+    setConflictAsk(() => new Promise((r) => (answer = r)));
+    render(<UploadTray />);
+    act(() => useUploadStore.getState().enqueue({ items: [item("a.txt")], emptyFolders: [] }, null));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    await act(async () => last().reject(new ApiRequestError({ code: "FILES_NAME_TAKEN" }, 409)));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel a.txt" }));
+    await act(async () => answer("rename"));
+    await waitFor(() => expect(screen.getByTestId("upload-row").dataset.status).toBe("cancelled"));
+    expect(calls).toHaveLength(1);
+  });
+
+  it("a full quota fails the rest of the queue at once", async () => {
+    render(<UploadTray />);
+    act(() => useUploadStore.getState().enqueue({ items: [item("a.iso"), item("b.iso"), item("c.iso")], emptyFolders: [] }, null));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    await act(async () => last().reject(new ApiRequestError({ code: "FILES_QUOTA_EXCEEDED", message: "Your files are at their quota" }, 507)));
+    await waitFor(() => expect(screen.getAllByTestId("upload-row").map((r) => r.dataset.status)).toEqual(["error", "error", "error"]));
+    expect(calls).toHaveLength(1);
   });
 
   it("cancels the file going up", async () => {

@@ -58,7 +58,8 @@ import { useTranslations } from "@/lib/i18n";
 import { LocalFiles } from "./ReadingPane/LocalFiles";
 import { FolderInput } from "lucide-react";
 import { useFilesEnabled } from "@/hooks/useFiles";
-import { SaveToFilesDialog, type AttachmentRef } from "@/components/files/SaveToFilesDialog";
+import { SaveToFilesDialog, editedCopyOf, type AttachmentRef } from "@/components/files/SaveToFilesDialog";
+import { isEditableImage } from "@/lib/imageEdit";
 import { EditButton } from "@/components/files/EditButton";
 import { useEditFile } from "@/hooks/useEditor";
 import { decryptMessage, verifySignature } from "@/lib/pgp/client";
@@ -749,6 +750,14 @@ export function ReadingPane() {
           initialIndex={previewIndex}
           onClose={() => setPreviewIndex(null)}
           officePreview={officePreview}
+          imageEdit={
+            filesOn
+              ? (att) =>
+                  isEditableImage(att.content_type, att.filename)
+                    ? editedCopyOf({ folder: data.folder_id, uid: data.uid, attachmentId: att.id, filename: att.filename ?? t("attachments.attachment") }, setSavingToFiles)
+                    : null
+              : undefined
+          }
           actions={
             filesOn
               ? (att) => (

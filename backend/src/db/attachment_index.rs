@@ -97,7 +97,15 @@ pub struct RecheckRow {
 /// Note the extractor setup (`Tika::extractor_key`) and start a re-check
 /// when it changed. A database that never recorded one counts as read with
 /// `legacy_key` (Rave before OCR support). True while a re-check is to do.
+#[cfg(test)]
 pub fn start_recheck(conn: &Connection, key: &str, legacy_key: &str) -> Result<bool, String> {
+    start_recheck_unless(conn, key, legacy_key, |_| false)
+}
+
+/// `start_recheck`, except that a recorded key for which `reads_no_less`
+/// holds (it read at least what `key` reads: languages dropped) is replaced
+/// by `key` without a re-check.
+pub fn start_recheck_unless(conn: &Connection, key: &str, legacy_key: &str, reads_no_less: impl Fn(&str) -> bool) -> Result<bool, String> {
     let row: Option<(String, bool)> = conn
         .query_row("SELECT extractor, finished FROM attachment_recheck WHERE id = 1", [], |r| Ok((r.get(0)?, r.get::<_, i64>(1)? != 0)))
         .optional()
@@ -105,6 +113,10 @@ pub fn start_recheck(conn: &Connection, key: &str, legacy_key: &str) -> Result<b
     let err = |e: rusqlite::Error| format!("Failed to record the attachment re-check: {e}");
     match row {
         Some((known, finished)) if known == key => Ok(!finished),
+        Some((known, finished)) if reads_no_less(&known) => {
+            conn.execute("UPDATE attachment_recheck SET extractor = ?1 WHERE id = 1", [key]).map_err(err)?;
+            Ok(!finished)
+        }
         Some(_) => {
             conn.execute(
                 "UPDATE attachment_recheck SET extractor = ?1, after_rowid = 0, checked = 0, requeued = 0, finished = 0 WHERE id = 1",
@@ -359,6 +371,20 @@ mod tests {
         reset_all(&conn).unwrap();
         assert!(recheck_progress(&conn).unwrap().is_none());
         assert!(!start_recheck(&conn, "ocr+gen1", "plain").unwrap());
+    }
+
+    #[test]
+    fn fewer_languages_read_nothing_again() {
+        let conn = open_test_db();
+        insert(&conn, "INBOX", 1, true, true);
+        mark_done(&conn, "INBOX", 1, 0).unwrap();
+        assert!(start_recheck(&conn, "langs=eng+swe", "plain").unwrap());
+        assert!(recheck_step(&conn, 10, |_| false).unwrap());
+        let fewer = |known: &str| known == "langs=eng+swe";
+        assert!(!start_recheck_unless(&conn, "langs=eng", "plain", fewer).unwrap(), "a language dropped: no re-check");
+        assert_eq!(state(&conn, 1), 1);
+        // Recorded as read with English only: adding Swedish back reads again.
+        assert!(start_recheck_unless(&conn, "langs=eng+swe", "plain", |_| false).unwrap());
     }
 
     #[test]

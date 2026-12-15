@@ -5,8 +5,10 @@ An optional image for Rave's **Files** ([#79](https://github.com/henrikekblad/ra
 - **Editors.** nginx serving [ArtCraft](https://github.com/storytold)'s web apps (WordCraft,
   GridCraft, DeckCraft, PdfCraft, PhotoCraft) and Rave's `bridge.html`. Rave frames the bridge
   page from this image's own origin (`OFFICE_EDITOR_URL`) and sends it the bytes of the one file
-  being edited; what comes back is saved as a new version. The editors never see Rave's session
-  or cookies, and only Rave's origin (`RAVE_ORIGIN`) may frame them.
+  being edited; what comes back is saved as a new version. The editors' pages cannot use Rave's
+  session (Rave refuses them its WebSocket, and its API answers them nothing they can read or
+  change), only Rave's origin (`RAVE_ORIGIN`) may
+  frame them, and they can reach nothing but their own origin (see *What the editors may reach*).
 - **Converter.** `rave-office-convert`, a small HTTP server that turns `.doc`, `.docx`, `.ppt` and
   `.pptx` into PDF with ArtCraft's `wordcraft-cli` and `deckcraft-cli`. It answers Gotenberg's
   LibreOffice route, so Rave's office previews use it with `OFFICE_CLI_URL` (5–20× faster than
@@ -30,6 +32,9 @@ best under the same domain as Rave's (`office.example.com` beside `mail.example.
 on (`FILES_ENABLED=true`).
 
 On its own, beside any Rave:
+
+The image is published with each Rave release as `ghcr.io/henrikekblad/rave-office:<version>`
+(amd64, arm64); use the version of your Rave. Or build it (below, `rave-office`):
 
 ```sh
 docker build -t rave-office deploy/office            # about 470 MB; downloads ~800 MB of releases
@@ -95,7 +100,20 @@ container: ``traefik.http.routers.rave-office.rule=Host(`office.example.com`)``,
 editors, and `OFFICE_EDITOR_URL=https://example.com:8443`. Nginx Proxy Manager's interface only
 serves ports 80 and 443; for another port add a `server { listen 8443 ssl; ... }` block in
 `/data/nginx/custom/http.conf` (its custom-config include) and publish that port from the NPM
-container.
+container. Prefer the subdomain: cookies ignore ports, so the browser sends Rave's cookies along
+to the editors' server here (its nginx neither logs nor uses them, and no script can read them,
+as they are HttpOnly), whereas a subdomain gets none.
+
+Rave's own origin is refused: an `OFFICE_EDITOR_URL` on the origin of `WEBAUTHN_RP_ORIGIN` (such
+as `https://mail.example.com/editors`) is logged as an error and leaves the editors off, and the
+web app refuses one on the page's own origin.
+
+Same site, different origin is what the editors need, and it means the browser sends Rave's
+(`SameSite=Strict`) cookies with requests from the editors' pages to Rave. Rave therefore
+refuses its WebSocket (the live event stream, which has no CORS) to every page of another origin,
+by the browser's `Sec-Fetch-Site` and by `Origin`, and always to `OFFICE_EDITOR_URL`'s origin;
+its API answers other origins without CORS headers (nothing readable) and needs
+`X-Requested-With` on every change (which a page of another origin cannot send without CORS).
 
 ## What it does with files
 
@@ -111,6 +129,30 @@ container.
   format, size, status and time, never names or content. In the stack the converter has no
   network at all except Rave's, a read-only file system, 1 GB of memory, one CPU and 128
   processes.
+
+## What the editors may reach
+
+The editors run third-party WebAssembly on documents from anyone, so both sides restrict them:
+
+- **The editors' nginx** sends a `Content-Security-Policy` that keeps everything on its own origin:
+  `default-src 'self'`, scripts from itself (`'unsafe-inline'` because every app's entry page
+  starts its WebAssembly with an inline module script, and PhotoCraft's loader adds one;
+  `'wasm-unsafe-eval'` for WebAssembly), `connect-src`, `img-src`, `font-src` and `media-src`
+  `'self'` plus `data:`/`blob:` (what the apps make in the browser), `object-src 'none'`,
+  `base-uri 'none'`, `form-action 'none'`, and `frame-ancestors` as above. A document that took
+  over an app cannot send the open file elsewhere, load code from elsewhere or post a form. The
+  strings of the five web builds (0.21.0, 0.20.0, 0.20.0, 0.23.2, 0.24.6) name no other host
+  the apps fetch from; WordCraft, GridCraft, DeckCraft and PhotoCraft were opened and saved
+  through the bridge under this policy and the sandbox below in headless Chrome without a
+  violation (PdfCraft loads, but its commands need a visible tab, so its save was not run there).
+- **Rave frames the bridge sandboxed**: `allow-scripts allow-same-origin allow-downloads
+  allow-popups allow-popups-to-escape-sandbox allow-modals allow-forms`, no top navigation (a
+  compromised app cannot send Rave's page to a look-alike sign-in page). Links the apps open
+  (help, docs) open in a new tab as usual. `allow="focus-without-user-activation"` lets the
+  bridge drive PhotoCraft's File > Open without a click.
+
+When upgrading ArtCraft, open each app once in a browser with the developer tools open and look
+for `Content-Security-Policy` errors (below).
 
 ## Caching and size
 
@@ -191,8 +233,9 @@ for each app (generic test documents only, never real ones in git).
    build fails on any mismatch, a bad signature or another key.
 3. Check the known issues above against the new release (PhotoCraft's snippets copy is skipped
    when the zip has it; the bridge's settings commands are per app in `bridge.html`).
-4. Build, open and save a `.docx`, `.xlsx`, `.pptx`, `.pdf` and a picture from Files, and
-   compare a `.docx` and a `.pptx` preview with Gotenberg's.
+4. Build, open and save a `.docx`, `.xlsx`, `.pptx`, `.pdf` and a picture from Files with the
+   browser's developer tools open (no `Content-Security-Policy` errors, *What the editors may
+   reach*), and compare a `.docx` and a `.pptx` preview with Gotenberg's.
 
 The versions are written into `bridge.html` at build time, so browsers load the new apps at
 new URLs and never mix cached files of two releases.

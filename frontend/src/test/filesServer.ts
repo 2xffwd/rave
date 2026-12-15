@@ -199,7 +199,16 @@ export function stubFilesServer({ items = [], groups = [], chatGroups, capabilit
       if (!f) return json(404, { error: { code: "FILES_NOT_FOUND", message: "No such file", status: 404 } });
       if (method === "PATCH") {
         if (body.name !== undefined) f.name = body.name;
-        if ("parent_id" in body) f.parent_id = body.parent_id;
+        if ("parent_id" in body) {
+          // Not into itself or a folder below it (FilesError::Cycle).
+          if (pathOf(body.parent_id).some((c) => c.id === f.id)) {
+            return json(400, { error: { code: "FILES_MOVE_INTO_ITSELF", message: "A folder cannot go into itself", status: 400 } });
+          }
+          // A name is taken once in a folder (FilesError::NameTaken).
+          const taken = state.items.some((i) => i.id !== f.id && i.parent_id === body.parent_id && i.trashed_at === null && i.name.toLowerCase() === f.name.toLowerCase());
+          if (taken) return json(409, { error: { code: "FILES_NAME_TAKEN", message: "That name is taken", status: 409 } });
+          f.parent_id = body.parent_id;
+        }
         return json(200, f);
       }
       if (method === "DELETE") {
@@ -249,6 +258,24 @@ export function stubFilesServer({ items = [], groups = [], chatGroups, capabilit
         status: 200,
         headers: { "content-type": f.mime, "content-disposition": `attachment; filename="${f.name}"`, etag: `"${f.etag}"` },
       });
+    }
+    m = /^\/files\/(\d+)\/image-edit$/.exec(path);
+    if (m && method === "POST") {
+      // Quick edits of a picture (#107): a new version with If-Match, a GIF as a PNG beside it.
+      const f = state.items.find((i) => i.id === Number(m![1]))!;
+      const expected = new Headers(init?.headers).get("If-Match")?.replace(/"/g, "");
+      if (!expected) return json(428, { error: { code: "FILES_IF_MATCH_REQUIRED", message: "If-Match", status: 428 } });
+      if (expected !== "*" && expected !== f.etag) {
+        return json(412, { error: { code: "FILES_CONFLICT", message: "conflict", status: 412, detail: f.etag }, etag: f.etag, file: f, conflict_version_id: 999 });
+      }
+      if (f.mime === "image/gif") {
+        const png = entry({ id: nextId++, name: f.name.replace(/\.gif$/i, ".png"), parent_id: f.parent_id, mime: "image/png", source: "editor" });
+        state.items.push(png);
+        return json(201, png);
+      }
+      f.version_id = (f.version_id ?? 0) + 1;
+      f.etag = `e${f.id}v${f.version_id}`;
+      return json(200, f);
     }
     m = /^\/drafts\/([^/]+)\/attachments$/.exec(path);
     if (m && method === "POST") {

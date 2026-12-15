@@ -231,6 +231,10 @@ async fn an_archive_lands_under_one_folder_and_goes_when_done() {
     assert_eq!((v.state.as_str(), v.counts.done, v.counts.skipped), ("done", 3, 2));
     let reasons: Vec<(&str, i64)> = v.reasons.iter().map(|(k, n)| (k.as_str(), *n)).collect();
     assert_eq!(reasons, [("too_large", 1), ("unsafe_path", 1)]);
+    // Usage counts (crate::internal_stats): the three files and their size.
+    let stats = fx.env.pools.stats();
+    assert_eq!(stats.pending(USER, crate::internal_stats::Key::FilesImported), 3);
+    assert!(stats.pending(USER, crate::internal_stats::Key::FilesImportedBytes) > 0);
 
     // The same archive again (another part of the day): nothing twice.
     let again = fx.job(&archive()).await;
@@ -271,4 +275,42 @@ async fn an_upload_over_the_limit_leaves_nothing() {
     assert!(matches!(takeout::receive(&path, body, 50).await, Err(takeout::UploadError::TooLarge)));
     assert!(!path.exists());
     assert_eq!(std::fs::read_dir(dir.path().join("import")).unwrap().count(), 0);
+}
+
+#[tokio::test]
+async fn kept_archives_are_swept() {
+    let fx = fixture();
+    let dir = fx.env.import_dir(USER).unwrap();
+    let exists = |id: i64| takeout::archive_path(&fx.env, USER, id).unwrap().exists();
+    // A stopped import keeps its archive for Resume, for a while.
+    let stopped = fx.job(&archive()).await;
+    let now = now();
+    fx.q(move |c| db::stop(c, stopped, now)).await;
+    // An archive no job has, and a fresh and a stale upload left behind.
+    std::fs::write(dir.join("999.zip"), b"orphan").unwrap();
+    std::fs::write(dir.join("998.zip.part"), b"uploading").unwrap();
+    let stale = dir.join("997.zip.part");
+    std::fs::write(&stale, b"broken off").unwrap();
+    let old = std::time::SystemTime::now() - Duration::from_secs(3600);
+    std::fs::File::options().write(true).open(&stale).unwrap().set_modified(old).unwrap();
+    assert_eq!(takeout::sweep(&fx.env, USER, takeout::Keep::Recent, now).await.unwrap(), 2);
+    assert!(exists(stopped) && dir.join("998.zip.part").exists());
+    assert!(!dir.join("999.zip").exists() && !stale.exists());
+    // ... until it is too old,
+    assert_eq!(takeout::sweep(&fx.env, USER, takeout::Keep::Recent, now + takeout::KEEP_STOPPED - 1).await.unwrap(), 0);
+    assert_eq!(takeout::sweep(&fx.env, USER, takeout::Keep::Recent, now + takeout::KEEP_STOPPED + 1).await.unwrap(), 1);
+    assert!(!exists(stopped));
+    let v = fx.view(stopped).await;
+    assert_eq!(v.state, "stopped", "the job and what it brought stay");
+    // ... or another archive comes: only one is kept outside the quota.
+    let failed = fx.job(&archive()).await;
+    fx.q(move |c| db::set_state(c, failed, db::state::ERROR, now)).await;
+    let running = fx.job(&archive()).await;
+    assert_eq!(takeout::sweep(&fx.env, USER, takeout::Keep::Running, now).await.unwrap(), 1);
+    assert!(!exists(failed) && exists(running));
+    // Resuming without the archive says so.
+    fx.q(move |c| db::stop(c, running, now)).await;
+    assert!(fx.q(move |c| db::resume(c, failed, now)).await);
+    assert!(matches!(fx.run(failed).await, Outcome::Failed(_)));
+    assert_eq!(fx.view(failed).await.error_code.as_deref(), Some(codes::NO_ARCHIVE));
 }

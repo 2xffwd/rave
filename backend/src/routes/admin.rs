@@ -962,6 +962,10 @@ pub async fn start_export(
     let gate = services.db_pool_manager.gate().clone();
     let hashes: Vec<String> =
         user_hashes(&services, &login).await.into_iter().filter(|h| !gate.is_deleted(h)).collect();
+    // The usage counts still in memory go into the copied database too.
+    for h in &hashes {
+        crate::internal_stats::flush_user(&services.db_pool_manager, h).await;
+    }
     let plan = match ExportPlan::gather(&doveadm, &login, &services.config.data_dir, &hashes).await {
         Ok(p) => p,
         Err(e) => return doveadm_error(e),

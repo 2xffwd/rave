@@ -41,6 +41,7 @@ function job(p: Partial<FilesImportView> & { id: number }): FilesImportView {
 interface Server {
   jobs: FilesImportView[];
   driveScope?: boolean;
+  extraAccounts?: { id: number; email: string; drive_scope?: boolean }[];
 }
 
 function stub(s: Server) {
@@ -51,7 +52,11 @@ function stub(s: Server) {
     calls.push({ method, url, body: init?.body ? JSON.parse(String(init.body)) : undefined });
     if (url === "/files/import") return json(200, { jobs: s.jobs, google_configured: true, max_archive_bytes: 2 * 1024 * 1024 * 1024 });
     if (url === "/calendar/google")
-      return json(200, { configured: true, accounts: [{ id: 1, email: "alice@example.com", calendars: [], drive_scope: s.driveScope ?? true }] });
+      return json(200, { configured: true, accounts: [
+          { id: 1, email: "alice@example.com", calendars: [], drive_scope: s.driveScope ?? true },
+          ...(s.extraAccounts ?? []).map((a) => ({ calendars: [], ...a })),
+        ],
+      });
     if (url.startsWith("/calendar/google/connect")) return json(200, { url: "https://accounts.google.com/o/oauth2/v2/auth?x" });
     if (url === "/files/import/drive") return json(200, s.driveScope === false ? { needs_scope: true, job: null } : { needs_scope: false, job: job({ id: 9 }) });
     const m = url.match(/^\/files\/import\/(\d+)\/(stop|resume)$/);
@@ -109,6 +114,13 @@ describe("Files → Import", () => {
     const body = calls.find((c) => c.url === "/files/import/drive")!.body as Record<string, unknown>;
     expect(body).toMatchObject({ account_id: 1, shared: true, shared_folder: "Shared with me" });
     expect(String(body.folder)).toMatch(/^Google Drive \(imported \d{4}-\d{2}-\d{2}\)$/);
+  });
+
+  it("names each Google account when there are several", async () => {
+    stub({ jobs: [], driveScope: false, extraAccounts: [{ id: 2, email: "work@example.org", drive_scope: false }] });
+    renderDialog();
+    expect(within(await screen.findByTestId("drive-import-1")).getByText("alice@example.com")).toBeTruthy();
+    expect(within(await screen.findByTestId("drive-import-2")).getByText("work@example.org")).toBeTruthy();
   });
 
   it("asks Google for Drive access when the grant lacks it", async () => {

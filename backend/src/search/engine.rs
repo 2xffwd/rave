@@ -871,8 +871,12 @@ mod tests {
         // What older versions left: a writer per write, dropped before merging.
         for uid in 1..=30u32 {
             let mut writer: IndexWriter = idx.index.writer(15_000_000).unwrap();
+            // No merging, and the writer's threads finished before the next
+            // one takes the lock (a plain drop left it busy on a loaded CI).
+            writer.set_merge_policy(Box::new(tantivy::indexer::NoMergePolicy));
             writer.add_document(idx.build_document(&make_message(uid, "INBOX", "Fragment", "body"), None)).unwrap();
             writer.commit().unwrap();
+            writer.wait_merging_threads().unwrap();
         }
         idx.reader.reload().unwrap();
         assert!(idx.segment_count() >= 25, "{} segments", idx.segment_count());

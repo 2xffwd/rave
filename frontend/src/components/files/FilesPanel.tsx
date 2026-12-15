@@ -5,6 +5,7 @@ import { DropdownMenu } from "radix-ui";
 import { toast } from "sonner";
 import {
   ArrowLeft,
+  ArrowUp,
   CheckSquare,
   ChevronDown,
   ChevronRight,
@@ -12,6 +13,7 @@ import {
   Eye,
   FilePen,
   FolderInput,
+  FolderOpen,
   FolderPlus,
   FolderUp,
   Info,
@@ -43,8 +45,11 @@ import {
   useRenameFile,
   useRestoreFiles,
   useTrashFiles,
+  type EachResult,
 } from "@/hooks/useFiles";
+import { errorMessage } from "@/lib/apiErrors";
 import { collectDataTransfer, collectFileList, dragHasFiles } from "@/lib/filesUpload";
+import { moveDropHandlers } from "@/lib/filesDrag";
 import { parsePlace, placeKey, type FilesPlace } from "@/lib/filesPlace";
 import { isTypingTarget } from "@/lib/shortcuts/engine";
 import { translate, useTranslations } from "@/lib/i18n";
@@ -57,7 +62,7 @@ import { FileDetails } from "./FileDetails";
 import { FilePreview } from "./FilePreview";
 import { FilesSearchBar } from "./FilesSearchBar";
 import { FilesSidebar } from "./FilesSidebar";
-import { FileTable, type FileAction } from "./FileTable";
+import { FileTable, type FileAction, type RowMenu } from "./FileTable";
 import { FolderPickerDialog } from "./FolderPickerDialog";
 import { MailAttachmentsView } from "./MailAttachmentsView";
 import { ChatFilesView } from "./ChatFilesView";
@@ -94,9 +99,16 @@ function useUploadConflictQuestion() {
  * The Files view (issue #79): the places (My files as a tree, Recent,
  * Trash, then mail attachments) beside the list of the place open, with
  * its search, upload (buttons, drag and drop of files and whole folders,
- * paste) and the open item's details. On a phone the places are in the ☰
- * drawer, a tap shows the preview, and the actions are in a sheet.
+ * paste) and the open item's details. On a desktop rows are moved by
+ * dragging them onto a folder (a row, the tree, My files or the path). On a
+ * phone the places are in the ☰ drawer, a tap shows the preview, and the
+ * actions are in a sheet.
  */
+/** After a folder opens, clicks that would preview a file are ignored this long. */
+const OPEN_GUARD_MS = 500;
+/** Read only from event handlers (a click opening a file or folder). */
+const clockMs = () => Date.now();
+
 export function FilesPanel() {
   const t = useTranslations("files");
   const tc = useTranslations("common");
@@ -120,6 +132,7 @@ export function FilesPanel() {
   const [preview, setPreview] = useState<{ files: FileEntry[]; id: number } | null>(null);
   const [pending, setPending] = useState<Pending>(null);
   const [dragOver, setDragOver] = useState(false);
+  const [crumbOver, setCrumbOver] = useState<number | "top" | null>(null);
   // The search of a virtual place (mail attachments, chat files).
   const [mailQuery, setMailQuery] = useState("");
   const virtual = place.kind === "mail" || place.kind === "chat";
@@ -127,11 +140,14 @@ export function FilesPanel() {
   const folderInput = useRef<HTMLInputElement>(null);
   const dragDepth = useRef(0);
 
-  // A new place starts without a selection.
+  // A new place starts without a selection, except the file "Show in
+  // folder" went to.
+  const [reveal, setReveal] = useState<number | null>(null);
   const [selFor, setSelFor] = useState(rawPlace);
   if (selFor !== rawPlace) {
     setSelFor(rawPlace);
-    setSelected(new Set());
+    setSelected(reveal !== null ? new Set([reveal]) : new Set());
+    setReveal(null);
     setSelecting(false);
   }
 
@@ -154,31 +170,90 @@ export function FilesPanel() {
   const tag = useFileTag();
   const { editorOf, edit } = useEditFile();
 
+  // A double click on a folder opens it with the first click; the second
+  // lands on whatever row is now under the pointer. Not a preview then.
+  const folderOpenedAt = useRef(0);
   const open = (item: FileEntry) => {
     if (item.kind === "folder") {
-      if (item.trashed_at === null) goTo({ kind: "folder", id: item.id });
+      if (item.trashed_at === null) {
+        folderOpenedAt.current = clockMs();
+        goTo({ kind: "folder", id: item.id });
+      }
       return;
     }
+    if (clockMs() - folderOpenedAt.current < OPEN_GUARD_MS) return;
     setPreview({ files: items.filter((i) => i.kind === "file"), id: item.id });
+  };
+
+  /** The items of a change that were refused, and why (the first reason). */
+  const notAllToast = ({ failed }: EachResult) => {
+    if (failed.length > 0) toast.error(t("notAll", { count: failed.length, reason: errorMessage(failed[0].error) }));
   };
 
   const toTrash = (ids: number[]) =>
     trashFiles.mutate(ids, {
-      onSuccess: (n) => {
+      onSuccess: (result) => {
         setSelected(new Set());
-        toast.success(t("trashed", { count: n }), {
-          action: { label: tc("undo"), onClick: () => restore.mutate(ids) },
+        toast.success(t("trashed", { count: result.done.length }), {
+          action: { label: tc("undo"), onClick: () => restore.mutate(result.done) },
         });
+        notAllToast(result);
       },
     });
 
+  /** "Moved N items" with Undo: each moved item back to the folder it came from; then what was refused. */
+  const movedToast = (result: EachResult) => {
+    const back = new Map<number | null, number[]>();
+    for (const id of result.done) {
+      const from = items.find((i) => i.id === id);
+      if (from) back.set(from.parent_id, [...(back.get(from.parent_id) ?? []), id]);
+    }
+    toast.success(t("moved", { count: result.done.length }), {
+      action:
+        back.size > 0
+          ? { label: tc("undo"), onClick: () => back.forEach((group, parent) => move.mutate({ ids: group, parent })) }
+          : undefined,
+    });
+    notAllToast(result);
+  };
+
+  /** Items dragged onto a folder (null: My files). */
+  const moveInto = (ids: number[], parent: number | null) =>
+    move.mutate(
+      { ids, parent },
+      {
+        onSuccess: (result) => {
+          setSelected((s) => new Set([...s].filter((id) => !result.done.includes(id))));
+          movedToast(result);
+        },
+      },
+    );
+
+  /** A folder of the path as a drop target; `chain`: it and the folders above it. */
+  const crumbDrop = (target: number | null, chain: number[]) => {
+    const key = target ?? "top";
+    const h = moveDropHandlers(target, chain, moveInto, (on) => setCrumbOver((c) => (on ? key : c === key ? null : c)));
+    return {
+      onDragOver: (e: DragEvent) => void h.onDragOver(e),
+      onDragLeave: () => setCrumbOver((c) => (c === key ? null : c)),
+      onDrop: (e: DragEvent) => void h.onDrop(e),
+    };
+  };
+
   const restoreIds = (ids: number[]) =>
     restore.mutate(ids, {
-      onSuccess: (n) => {
+      onSuccess: (result) => {
         setSelected(new Set());
-        toast.success(t("restored", { count: n }));
+        toast.success(t("restored", { count: result.done.length }));
+        notAllToast(result);
       },
     });
+
+  /** A search result (or a recent file) in its folder, the tree open down to it. */
+  const showInFolder = (item: FileEntry) => {
+    setReveal(item.id);
+    goTo({ kind: "folder", id: item.parent_id });
+  };
 
   const showInfo = (item: FileEntry) => {
     if (isMobile) setDetailsId(item.id);
@@ -213,6 +288,9 @@ export function FilesPanel() {
       { key: "move", label: t("moveTo"), icon: <FolderInput className="size-4" />, onSelect: () => setPending({ kind: "move", ids: [item.id] }) },
       { key: "info", label: isMobile ? t("detailsAndTags") : t("details.title"), icon: <Info className="size-4" />, onSelect: () => showInfo(item) },
     );
+    if (place.kind !== "folder") {
+      a.push({ key: "show", label: t("showInFolder"), icon: <FolderOpen className="size-4" />, onSelect: () => showInFolder(item) });
+    }
     if (isMobile) {
       a.push({
         key: "select",
@@ -259,8 +337,26 @@ export function FilesPanel() {
     e.preventDefault();
     enqueue(collectFileList(e.clipboardData.files), uploadTarget);
   };
+  // Up a folder, with the folder one came from selected there.
+  const canGoUp = place.kind === "folder" && place.id !== null;
+  const goUp = () => {
+    if (place.kind !== "folder" || place.id === null) return;
+    setReveal(place.id);
+    goTo({ kind: "folder", id: path.length > 1 ? path[path.length - 2].id : null });
+  };
+
   const onKeyDown = (e: KeyboardEvent) => {
-    if (isTypingTarget(e.target as Element) || selected.size === 0 || pending) return;
+    // Keys in an open menu are the menu's (Escape closes it, not the selection),
+    // and keys in the preview are the preview's: they bubble here through the
+    // portal, and Delete would trash the file behind it, Backspace go up.
+    if (isTypingTarget(e.target as Element) || (e.target as Element).closest?.("[role=menu]") || pending || preview) return;
+    // Backspace or Alt+↑: up a folder, as in file managers.
+    if (canGoUp && (e.key === "Backspace" || (e.altKey && e.key === "ArrowUp"))) {
+      e.preventDefault();
+      goUp();
+      return;
+    }
+    if (selected.size === 0) return;
     if (e.key === "Delete" && !inTrash && !virtual) {
       e.preventDefault();
       toTrash([...selected]);
@@ -282,6 +378,34 @@ export function FilesPanel() {
   const appliedAll = new Set([...tagCounts].filter(([, n]) => n === selectedItems.length).map(([id]) => id));
   const appliedSome = new Set([...tagCounts].filter(([, n]) => n < selectedItems.length).map(([id]) => id));
 
+  /**
+   * A row's context menu: its own actions, or, when it is one of several
+   * selected, what the selection bar does (download, move, tag, trash; in
+   * the trash restore and delete forever).
+   */
+  const menuFor = (item: FileEntry): RowMenu => {
+    if (!selected.has(item.id) || selected.size < 2) return { label: t("actionsFor", { name: item.name }), actions: actionsFor(item) };
+    const ids = [...selected];
+    const base = { label: t("selectionActions"), heading: t("selected", { count: ids.length }) };
+    if (inTrash) {
+      return {
+        ...base,
+        actions: [
+          { key: "restore", label: tc("restore"), icon: <RotateCcw className="size-4" />, onSelect: () => restoreIds(ids) },
+          { key: "forever", label: t("deleteForever"), icon: <Trash2 className="size-4" />, destructive: true, onSelect: () => setPending({ kind: "deleteForever", ids }) },
+        ],
+      };
+    }
+    const files = selectedItems.filter((i) => i.kind === "file");
+    const actions: FileAction[] = [];
+    if (files.length > 0) actions.push({ key: "download", label: tc("download"), icon: <Download className="size-4" />, onSelect: () => files.forEach((i) => downloadFile(i)) });
+    actions.push(
+      { key: "move", label: t("moveTo"), icon: <FolderInput className="size-4" />, onSelect: () => setPending({ kind: "move", ids }) },
+      { key: "trash", label: t("moveToTrash"), icon: <Trash2 className="size-4" />, destructive: true, onSelect: () => toTrash(ids) },
+    );
+    return { ...base, actions, tags: { applied: appliedAll, partly: appliedSome, onToggle: (x, on) => tag.mutate({ ids, tagId: x.id, on }) } };
+  };
+
   const detailsFor = showDetails && !isMobile ? (selected.size === 1 ? [...selected][0] : folderId) : null;
   const title =
     place.kind === "folder"
@@ -300,6 +424,7 @@ export function FilesPanel() {
     <FilesSidebar
       place={place}
       openPath={path.map((c) => c.id)}
+      onMoveInto={moveInto}
       onPlace={(p) => {
         close?.();
         goTo(p);
@@ -359,6 +484,7 @@ export function FilesPanel() {
         onOpen={open}
         actionsFor={actionsFor}
         showPath={place.kind !== "folder"}
+        onShowInFolder={place.kind !== "folder" && place.kind !== "trash" ? showInFolder : undefined}
         sort={place.kind === "folder" ? sort : undefined}
         order={order}
         onSort={
@@ -372,6 +498,8 @@ export function FilesPanel() {
         label={title}
         selecting={selecting}
         dropOnFolders={place.kind === "folder"}
+        onMoveInto={inTrash ? undefined : moveInto}
+        menuFor={menuFor}
       />
     );
   };
@@ -405,14 +533,14 @@ export function FilesPanel() {
       >
         <header className="flex min-h-14 items-center gap-1 border-b border-border px-2 py-2 sm:px-4">
           {isMobile && <TabDrawer title={t("title")}>{(close) => sidebar(close)}</TabDrawer>}
-          {isMobile && place.kind === "folder" && place.id !== null && (
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={t("up")}
-              onClick={() => goTo({ kind: "folder", id: path.length > 1 ? path[path.length - 2].id : null })}
-            >
+          {isMobile && canGoUp && (
+            <Button variant="ghost" size="icon" aria-label={t("up")} onClick={goUp}>
               <ArrowLeft className="size-5" />
+            </Button>
+          )}
+          {!isMobile && canGoUp && (
+            <Button variant="ghost" size="icon-sm" aria-label={t("up")} title={`${t("up")} (Backspace)`} onClick={goUp} data-testid="files-up">
+              <ArrowUp className="size-4" />
             </Button>
           )}
           {place.kind === "folder" && !isMobile ? (
@@ -420,8 +548,9 @@ export function FilesPanel() {
               <button
                 type="button"
                 onClick={() => goTo({ kind: "folder", id: null })}
-                className={cn("shrink-0 rounded px-1.5 py-0.5 hover:bg-accent", path.length === 0 && "font-semibold")}
+                className={cn("shrink-0 rounded px-1.5 py-0.5 hover:bg-accent", path.length === 0 && "font-semibold", crumbOver === "top" && "ring-2 ring-primary")}
                 aria-current={path.length === 0 ? "location" : undefined}
+                {...crumbDrop(null, [])}
               >
                 {t("myFiles")}
               </button>
@@ -431,8 +560,9 @@ export function FilesPanel() {
                   <button
                     type="button"
                     onClick={() => goTo({ kind: "folder", id: c.id })}
-                    className={cn("min-w-0 truncate rounded px-1.5 py-0.5 hover:bg-accent", i === path.length - 1 && "font-semibold")}
+                    className={cn("min-w-0 truncate rounded px-1.5 py-0.5 hover:bg-accent", i === path.length - 1 && "font-semibold", crumbOver === c.id && "ring-2 ring-primary")}
                     aria-current={i === path.length - 1 ? "location" : undefined}
+                    {...crumbDrop(c.id, path.slice(0, i + 1).map((p) => p.id))}
                   >
                     {c.name}
                   </button>
@@ -579,6 +709,19 @@ export function FilesPanel() {
           <FileDetails key={detailsFor} id={detailsFor} onClose={() => setShowDetails(false)} className="h-full" />
         </aside>
       )}
+      {showDetails && !isMobile && detailsFor === null && !virtual && (
+        // Nothing selected and no folder open (the top of My files, Recent,
+        // Trash, a search): say what the panel is for instead of nothing.
+        <aside className="w-80 shrink-0 border-l border-border p-4" aria-label={t("details.title")} data-testid="file-details-empty">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold">{t("details.title")}</h2>
+            <Button variant="ghost" size="icon-sm" aria-label={tc("close")} onClick={() => setShowDetails(false)}>
+              <X className="size-4" />
+            </Button>
+          </div>
+          <p className="mt-3 text-sm text-muted-foreground">{t("details.pick")}</p>
+        </aside>
+      )}
       {isMobile && detailsId !== null && (
         <Sheet open onClose={() => setDetailsId(null)} title={t("details.title")} testId="file-details-sheet" className="max-h-[85dvh]">
           <FileDetails id={detailsId} />
@@ -620,10 +763,10 @@ export function FilesPanel() {
             move.mutate(
               { ids: pending.ids, parent: to },
               {
-                onSuccess: (n) => {
+                onSuccess: (result) => {
+                  movedToast(result);
                   setPending(null);
                   setSelected(new Set());
-                  toast.success(t("moved", { count: n }));
                 },
               },
             )

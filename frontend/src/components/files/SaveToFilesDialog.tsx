@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { useFileList, useSaveAttachmentToFiles, useSaveChatFileToFiles } from "@/hooks/useFiles";
 import { errorMessage } from "@/lib/apiErrors";
 import { useTranslations } from "@/lib/i18n";
+import type { ImageOp } from "@/lib/imageEdit";
 import { useUiStore } from "@/stores/useUiStore";
 import { FolderPickerDialog } from "./FolderPickerDialog";
 
@@ -20,6 +21,18 @@ export interface AttachmentRef {
   uid: number;
   attachmentId: string;
   filename: string;
+  /** A picture's quick edits (#107): the copy saved is the edited picture. */
+  imageOps?: ImageOp[];
+  /** Told whether it was saved, when the dialog closes. */
+  done?: (saved: boolean) => void;
+}
+
+/**
+ * A mail attachment's quick edits saved as a copy in Files: Save opens
+ * *Save to Files* for it (`open`), and says whether it was saved.
+ */
+export function editedCopyOf(ref: AttachmentRef, open: (ref: AttachmentRef) => void): { kind: "copy"; save: (ops: ImageOp[]) => Promise<boolean> } {
+  return { kind: "copy", save: (imageOps) => new Promise<boolean>((done) => open({ ...ref, imageOps, done })) };
 }
 
 /** A file posted in a chat, to save. */
@@ -33,10 +46,15 @@ export interface ChatFileRef {
  * *Save to Files* for a mail attachment or a chat file: a folder of My files
  * (at first *Saved from mail* or *Saved from chat*, made when missing) and
  * the name. The file keeps a link back to the message; from mail it gets the
- * message's tags.
+ * message's tags. With an attachment's `imageOps`, the picture as edited is
+ * saved (a GIF as PNG); its `done` is told whether it was saved.
  */
-export function SaveToFilesDialog({ attachment, chatFile, onClose }: { attachment?: AttachmentRef; chatFile?: ChatFileRef; onClose: () => void }) {
+export function SaveToFilesDialog({ attachment, chatFile, onClose: close }: { attachment?: AttachmentRef; chatFile?: ChatFileRef; onClose: () => void }) {
   const t = useTranslations("files");
+  const onClose = () => {
+    attachment?.done?.(false);
+    close();
+  };
   const top = useFileList(null);
   const saveAttachment = useSaveAttachmentToFiles();
   const saveChat = useSaveChatFileToFiles();
@@ -53,10 +71,18 @@ export function SaveToFilesDialog({ attachment, chatFile, onClose }: { attachmen
     // At the top without the default folder: the server makes it.
     const saving = chatFile
       ? saveChat.mutateAsync({ roomId: chatFile.roomId, eventId: chatFile.eventId, parent: folder, name: newName })
-      : saveAttachment.mutateAsync({ folder: attachment!.folder, uid: attachment!.uid, attachmentId: attachment!.attachmentId, parent: folder, name: newName });
+      : saveAttachment.mutateAsync({
+          folder: attachment!.folder,
+          uid: attachment!.uid,
+          attachmentId: attachment!.attachmentId,
+          parent: folder,
+          name: newName,
+          imageOps: attachment!.imageOps,
+        });
     saving.then(
       (f) => {
-        onClose();
+        attachment?.done?.(true);
+        close();
         toast.success(t("savedTo", { name: f.name }), {
           action: { label: t("show"), onClick: () => useUiStore.getState().setFilesPlace(f.parent_id === null ? null : String(f.parent_id), true) },
         });
@@ -80,7 +106,9 @@ export function SaveToFilesDialog({ attachment, chatFile, onClose }: { attachmen
           {t("name")}
         </label>
         <Input id="save-to-files-name" className="mt-1.5" value={name} maxLength={255} onChange={(e) => setName(e.target.value)} />
-        <p className="mt-1 text-xs text-muted-foreground">{fromChat ? t("saveToFilesChatHint") : t("saveToFilesHint")}</p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          {fromChat ? t("saveToFilesChatHint") : attachment?.imageOps?.length ? t("saveEditedImageHint") : t("saveToFilesHint")}
+        </p>
       </div>
     </FolderPickerDialog>
   );

@@ -30,6 +30,11 @@ pub enum ExtractError {
     Unreadable(String),
     /// Worth another try later.
     Failed(String),
+    /// The built-in OCR had no free worker before the deadline: the file was
+    /// not tried, so this is no failure of the message.
+    Busy,
+    /// The deadline passed while Tika was reading.
+    OutOfTime,
 }
 
 impl std::fmt::Display for ExtractError {
@@ -39,6 +44,8 @@ impl std::fmt::Display for ExtractError {
             ExtractError::Timeout => write!(f, "text extraction timed out"),
             ExtractError::Unreadable(e) => write!(f, "the file cannot be read ({e})"),
             ExtractError::Failed(e) => write!(f, "text extraction failed: {e}"),
+            ExtractError::Busy => write!(f, "the OCR is busy with other files"),
+            ExtractError::OutOfTime => write!(f, "out of time"),
         }
     }
 }
@@ -60,6 +67,7 @@ impl From<OcrError> for ExtractError {
             OcrError::Unreadable(e) => ExtractError::Unreadable(format!("OCR: {e}")),
             OcrError::Timeout => ExtractError::Timeout,
             OcrError::Failed(e) => ExtractError::Failed(format!("OCR: {e}")),
+            OcrError::Busy => ExtractError::Busy,
         }
     }
 }
@@ -165,20 +173,42 @@ impl Extractor {
     /// The text of one attachment, at most `limit` bytes of it. A PDF that
     /// both read gives Tika's text (its text layer) followed by the OCR's
     /// (its scanned pages).
+    // The chat index's (feature `matrix`); mail goes through `extract_by`.
+    #[cfg_attr(not(feature = "matrix"), allow(dead_code))]
     pub async fn extract(&self, data: &[u8], content_type: &str, limit: usize) -> Result<String, ExtractError> {
+        self.extract_by(data, content_type, limit, None).await
+    }
+
+    /// `extract` with a deadline: Tika still reading then gives `OutOfTime`,
+    /// and the OCR waits for a free worker only until then (`Busy`). Once
+    /// the OCR's worker runs it has its own `OCR_TIMEOUT_SECS`, whatever the
+    /// deadline: time spent queued behind other files never counts against
+    /// this one.
+    pub async fn extract_by(&self, data: &[u8], content_type: &str, limit: usize, deadline: Option<std::time::Instant>) -> Result<String, ExtractError> {
         let size = data.len() as u64;
         let (tika, ocr) = (self.tika_reads(content_type, size), self.ocr_reads(content_type, size));
+        let read_tika = async |t: &Tika| match deadline {
+            None => t.extract(data, content_type, limit).await.map_err(ExtractError::from),
+            Some(at) => tokio::time::timeout_at(at.into(), t.extract(data, content_type, limit))
+                .await
+                .map_err(|_| ExtractError::OutOfTime)?
+                .map_err(ExtractError::from),
+        };
         match (tika, ocr) {
             (None, None) => Err(ExtractError::Unreadable(format!("type {content_type} is not read"))),
-            (Some(t), None) => Ok(t.extract(data, content_type, limit).await?),
-            (None, Some(o)) => Ok(o.extract(data, content_type, limit).await?),
+            (Some(t), None) => read_tika(t).await,
+            (None, Some(o)) => Ok(o.extract_by(data, content_type, limit, deadline).await?),
             (Some(t), Some(o)) => {
-                let layer = match t.extract(data, content_type, limit).await {
-                    Err(TikaError::Down(e)) => return Err(ExtractError::Down(e)),
-                    other => other.map_err(ExtractError::from),
+                let layer = match read_tika(t).await {
+                    Err(e @ (ExtractError::Down(_) | ExtractError::OutOfTime)) => return Err(e),
+                    other => other,
                 };
                 let room = limit.saturating_sub(layer.as_ref().map_or(0, |t| t.len() + 2));
-                let scanned = if room >= 64 { o.extract(data, content_type, room).await.map_err(ExtractError::from) } else { Ok(String::new()) };
+                let scanned = if room >= 64 { o.extract_by(data, content_type, room, deadline).await.map_err(ExtractError::from) } else { Ok(String::new()) };
+                if scanned == Err(ExtractError::Busy) {
+                    // The scanned pages are still to read: not done.
+                    return Err(ExtractError::Busy);
+                }
                 combine(layer, scanned)
             }
         }

@@ -434,8 +434,9 @@ pub fn free_name(conn: &Connection, parent: Option<i64>, name: &str) -> R<String
         return Ok(name.to_string());
     }
     for n in 2..10_000 {
-        let candidate = names::numbered(name, n);
-        if candidate.len() <= names::MAX_NAME_BYTES && child_named(conn, parent, &candidate)?.is_none() {
+        // A name near the length limit gets a shorter stem, not no number.
+        let Some(candidate) = names::numbered_within(name, n, names::MAX_NAME_BYTES) else { break };
+        if child_named(conn, parent, &candidate)?.is_none() {
             return Ok(candidate);
         }
     }
@@ -579,6 +580,43 @@ pub fn add_version(conn: &Connection, file_id: i64, content: &NewContent, base: 
             make_current(c, file_id, v, content, now)?;
         }
         Ok((get(c, file_id)?, v))
+    })
+}
+
+/// How long after an editor's autosave the next save of the same editing
+/// session may take its place instead of adding a version.
+pub const AUTOSAVE_REPLACE_SECS: i64 = 10 * 60;
+
+/// An editor's save in place of its own previous autosave (`version_id`,
+/// the version the save is based on), so a document edited for hours keeps
+/// one version for the session instead of one every 30 seconds, each a full
+/// copy against the quota. Only when that version is the current one, an
+/// `editor` save younger than [`AUTOSAVE_REPLACE_SECS`], not pinned, not a
+/// conflict and no conflict's base. `None`: not replaceable (add a version
+/// as usual). Returns the file, the new version and the blobs no version
+/// uses any more (remove the files after the commit).
+pub fn replace_autosave(conn: &Connection, file_id: i64, version_id: i64, content: &NewContent, quota: Option<u64>, now: i64) -> R<Option<(FileRow, i64, Vec<String>)>> {
+    tx(conn, |c| {
+        let f = get_live(c, file_id)?;
+        if f.is_folder() || f.current_version_id != Some(version_id) {
+            return Ok(None);
+        }
+        let old = version(c, file_id, version_id)?;
+        let based_on: bool = c.query_row("SELECT EXISTS (SELECT 1 FROM file_versions WHERE base_version_id = ?1)", [version_id], |r| r.get(0))?;
+        if old.created_by != "editor" || old.pinned || old.conflict || based_on || now - old.created_at >= AUTOSAVE_REPLACE_SECS {
+            return Ok(None);
+        }
+        if old.sha256 == content.sha256 {
+            return Ok(Some((f, version_id, Vec::new())));
+        }
+        // The old bytes are freed first, so a save that only replaces them
+        // fits the quota as the autosave did.
+        c.execute("DELETE FROM file_versions WHERE id = ?1", [version_id])?;
+        let gone = release(c, std::slice::from_ref(&old.sha256))?;
+        use_blob(c, &content.sha256, content.size, quota, now)?;
+        let v = insert_version(c, file_id, content, old.base_version_id, false, now)?;
+        make_current(c, file_id, v, content, now)?;
+        Ok(Some((get(c, file_id)?, v, gone)))
     })
 }
 
@@ -835,6 +873,46 @@ mod tests {
         let gone = purge(&conn, &[f2.id]).unwrap();
         assert_eq!(gone, ["ab".repeat(32)]);
         assert_eq!(usage(&conn).unwrap(), Usage::default());
+    }
+
+    /// An editor's autosaves of one session take each other's place; an
+    /// older, pinned, other client's or conflict-based version never goes.
+    #[test]
+    fn an_autosave_replaces_the_sessions_previous_one() {
+        let conn = open_test_db();
+        let editor = |sha: &str, size: u64| NewContent { created_by: "editor".into(), ..content(sha, size) };
+        let (f, _) = add_file(&conn, None, "deck.pptx", &content("ab", 30), OnExisting::Fail, Some(100), 1).unwrap();
+        let original = f.current_version_id.unwrap();
+        // The first autosave of the session is a version of its own.
+        let (_, v1) = add_version(&conn, f.id, &editor("cd", 30), Some(original), false, Some(100), 10).unwrap();
+        assert_eq!(usage(&conn).unwrap().used, 60);
+        // The next ones take its place: the quota sees one copy, not one a save.
+        let mut last = v1;
+        for (i, sha) in ["ef", "01", "23", "45"].iter().enumerate() {
+            let (g, v, gone) = replace_autosave(&conn, f.id, last, &editor(sha, 30), Some(100), 40 + 30 * i as i64).unwrap().expect("replaced");
+            assert_eq!(g.current_version_id, Some(v));
+            assert_eq!(gone.len(), 1, "the previous autosave's bytes go");
+            last = v;
+        }
+        assert_eq!(usage(&conn).unwrap().used, 60);
+        let vs = versions(&conn, f.id).unwrap();
+        assert_eq!(vs.len(), 2, "the original and the session's one");
+        assert!(vs.iter().any(|v| v.id == original));
+        assert!(version(&conn, f.id, last).is_ok());
+        assert!(matches!(version(&conn, f.id, v1), Err(FilesError::NotFound)));
+        // Same bytes: nothing changes.
+        let (_, v, gone) = replace_autosave(&conn, f.id, last, &editor("45", 30), Some(100), 200).unwrap().unwrap();
+        assert_eq!((v, gone.len()), (last, 0));
+        // Too old, not the current one, the original (not an editor save), pinned: never replaced.
+        assert!(replace_autosave(&conn, f.id, last, &editor("67", 30), Some(100), 160 + AUTOSAVE_REPLACE_SECS).unwrap().is_none());
+        assert!(replace_autosave(&conn, f.id, original, &editor("67", 30), Some(100), 170).unwrap().is_none());
+        pin_version(&conn, f.id, last, true).unwrap();
+        assert!(replace_autosave(&conn, f.id, last, &editor("67", 30), Some(100), 170).unwrap().is_none());
+        pin_version(&conn, f.id, last, false).unwrap();
+        // A conflict based on it keeps it.
+        let (_, c) = add_version(&conn, f.id, &content("89", 1), Some(last), true, Some(100), 170).unwrap();
+        conn.execute("UPDATE file_versions SET base_version_id = ?2 WHERE id = ?1", params![c, last]).unwrap();
+        assert!(replace_autosave(&conn, f.id, last, &editor("67", 30), Some(100), 170).unwrap().is_none());
     }
 
     #[test]

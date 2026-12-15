@@ -327,9 +327,13 @@ export function useBulkActions(openers: BulkMenuOpeners) {
       }
     });
   };
+  // A conversation row wakes all of the conversation's snoozed messages.
   const handleUnsnooze = () => {
-    unsnoozeNow(byFolder.get(snoozedFolder) ?? []);
-    clearBulkSelection();
+    withSelection((selection) => {
+      const uids = present(selection).find(([folder]) => folder === snoozedFolder)?.[1] ?? [];
+      if (uids.length > 0) unsnoozeNow(uids);
+      clearBulkSelection();
+    });
   };
 
   // Mute the selected conversations; when all of them are muted, unmute.

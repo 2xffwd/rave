@@ -203,6 +203,24 @@ conversation back with its earlier history hidden, even when a message arrives l
 timestamp. Other participants and the original service keep their copies. Copies may also remain in
 the Rave server's Matrix event cache, on Matrix servers, or in backups.
 
+When you remove a bridged account in **Settings → Chat**, **Disconnect and keep history**
+is selected by default. Choose **Disconnect and remove history** to review the conversations
+to remove. Only private conversations matched to this account start checked. Select shared
+conversations and those marked **Unknown account** individually (a group on your only account
+on that network shows that account instead). Removing history affects only your Rave view.
+Other participants keep their copies, and the original service is unchanged. Copies can remain
+on Matrix servers and in backups.
+
+Removing history does not stop the network from sending it again. If you reconnect the account
+later and the bridge made new rooms for it (a bridge set up with `cleanup_on_logout` deletes its
+rooms when you disconnect), the history the network backfills arrives fresh in those rooms and
+shows in Rave; when the bridge reuses the old rooms, only new messages show.
+
+Rave disconnects the account before removing history. If disconnection fails, Rave leaves
+the history alone (unless the account is gone from the bridge anyway, as when its answer came too
+late). If some conversations remain, choose **Try again** or select them later
+in **Manage chat history** without reconnecting the bridge.
+
 Rave finds where the removal ends by reading the conversation back from its newest message. After
 a long time away (Rave stopped, the account disconnected) that can take a while in a busy
 conversation; the messages that arrived meanwhile show when it is done, without notifications
@@ -591,8 +609,13 @@ administrators are in the [stack guide](../deploy/stack/README.md#chat).
   dropped) so the chat opens at once next time. It is kept in that account's Matrix store on the
   server, encrypted with the server's key like the account's keys, goes when you disconnect the
   account or the user is deleted, and is checked against removed messages and removed history
-  each time it is shown. The chat list (each chat's last message) is also kept in the browser's
-  storage with the rest of the offline cache, until you sign out.
+  each time it is shown. A message deleted by its sender (or by a disappearing-messages timer) is
+  taken out of the kept page as soon as Rave hears of the deletion, and an edit replaces the
+  kept text at once, whether or not the chat is open; with *Keep messages others delete* on, the
+  kept copy shows instead, as in the chat. After Rave was stopped or lost the homeserver for a
+  while, the homeserver sends only each chat's newest events: a deletion among the ones it
+  skipped is known only once the chat has loaded again: until then the old page, marked *Updating…*, can still show the message. The
+  chat list (each chat's last message) is also kept in the browser's storage with the rest of the offline cache, until you sign out.
 - **Shared names.** On the internal homeserver everyone on the server sees the same names for the
   same WhatsApp or Signal person. By default those are the names people set themselves; Rave
   then shows each user their own Rave contact for a number. `CHAT_CONTACT_NAMES=true` uses the

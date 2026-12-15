@@ -155,6 +155,9 @@ async fn each_folder_has_its_own_period() {
     assert_eq!(cached_uids(&e, "Junk"), vec![1]);
     assert_eq!(server_uids(&e, "INBOX"), vec![1]);
     assert!(matches!(rx.try_recv(), Ok(MailEvent::FolderUpdated { folder: Some(f) }) if f == "Trash"));
+    // Usage counts: the message and its size from the cache (crate::internal_stats).
+    let stats = e.dbm.stats();
+    assert_eq!((stats.pending(USER, crate::internal_stats::Key::AutoEmptied), stats.pending(USER, crate::internal_stats::Key::AutoEmptiedBytes)), (1, 10));
     let stored = with_db(&e, db::auto_empty::get);
     assert_eq!(stored.last_run_at, Some(now().timestamp()));
     assert_eq!(stored.last_result, runs);

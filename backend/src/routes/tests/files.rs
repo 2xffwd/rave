@@ -408,6 +408,11 @@ async fn saves_need_if_match_and_a_stale_one_becomes_a_conflict_version() {
     assert_eq!((status, pinned["pinned"].as_bool()), (StatusCode::OK, Some(true)));
     let (status, _) = e.json("PUT", &format!("/api/files/{id}/versions/999/pin"), Some(json!({ "pinned": true }))).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+    // Usage counts (crate::internal_stats): one upload of 3 bytes, three saves (one a conflict).
+    let stats = e.services.db_pool_manager.stats();
+    use crate::internal_stats::Key;
+    assert_eq!((stats.pending(&e.hash, Key::FilesUploaded), stats.pending(&e.hash, Key::FilesUploadedBytes)), (1, 3));
+    assert_eq!((stats.pending(&e.hash, Key::FilesEdited), stats.pending(&e.hash, Key::FilesVersions)), (3, 0));
 }
 
 /// The editors (OFFICE_EDITOR_URL) save like any client, as `editor`:
@@ -456,6 +461,51 @@ async fn editor_saves_are_versions_with_if_match_and_conflicts() {
     assert_eq!(names(&list), ["Old.doc", "Old.docx", "Report.docx"]);
     let (status, _) = e.upload("?client=word", &[("file", Some("x.docx"), b"x")]).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+/// An editor's autosaves of one session take each other's place, so a long
+/// editing session cannot fill the quota with a copy every 30 seconds; the
+/// opened version and a save without `replace` stay.
+#[tokio::test]
+async fn editor_autosaves_replace_each_other_within_the_quota() {
+    let e = env(|c| c.files_quota_mb = 1);
+    let big = vec![b'a'; 400 * 1024];
+    let (_, body) = e.upload("", &[("file", Some("Deck.pptx"), &big)]).await;
+    let id = body["files"][0]["id"].as_i64().unwrap();
+    let mut etag = format!("\"{}\"", body["files"][0]["etag"].as_str().unwrap());
+    let put = |etag: String, replace: bool, fill: u8| {
+        let uri = format!("/api/files/{id}/content?client=editor{}", if replace { "&replace=true" } else { "" });
+        let bytes = vec![fill; 400 * 1024];
+        let e = &e;
+        async move {
+            let (status, _, b) = e.raw("PUT", &uri, &[("if-match", &etag)], Body::from(bytes)).await;
+            let v: serde_json::Value = serde_json::from_slice(&b).unwrap_or(serde_json::Value::Null);
+            (status, format!("\"{}\"", v["etag"].as_str().unwrap_or("")), v)
+        }
+    };
+    // The first autosave of the session is a version; the next ones replace it.
+    let (status, next, _) = put(etag.clone(), true, b'b').await;
+    assert_eq!(status, StatusCode::OK, "the opened version is the upload's, not replaceable");
+    etag = next;
+    for fill in *b"cdef" {
+        let (status, next, v) = put(etag.clone(), true, fill).await;
+        assert_eq!(status, StatusCode::OK, "{v}");
+        etag = next;
+    }
+    let count: i64 = e.db().query_row("SELECT COUNT(*) FROM file_versions WHERE file_id = ?1", [id], |r| r.get(0)).unwrap();
+    assert_eq!(count, 2, "the upload and the session's autosave");
+    assert_eq!(e.blob_count(), 2, "the replaced autosaves' bytes are gone");
+    let (_, _, now) = e.raw("GET", &format!("/api/files/{id}/content"), &[], Body::empty()).await;
+    assert_eq!(now, vec![b'f'; 400 * 1024]);
+    // Without replace (as before) a third copy is over the 1 MB quota.
+    let (status, _, v) = put(etag.clone(), false, b'g').await;
+    assert_eq!((status, code(&v)), (StatusCode::INSUFFICIENT_STORAGE, "FILES_QUOTA_EXCEEDED"), "{v}");
+    // Not for other clients: a web save never replaces.
+    let uri = format!("/api/files/{id}/content?replace=true");
+    let (status, _, _) = e.raw("PUT", &uri, &[("if-match", &etag)], Body::from(vec![b'h'; 10])).await;
+    assert_eq!(status, StatusCode::OK);
+    let count: i64 = e.db().query_row("SELECT COUNT(*) FROM file_versions WHERE file_id = ?1", [id], |r| r.get(0)).unwrap();
+    assert_eq!(count, 3);
 }
 
 #[tokio::test]
@@ -579,7 +629,7 @@ async fn office_files_preview_as_pdf_through_the_mail_converter() {
     let (status, h, bytes) = e.raw("GET", &format!("/api/files/{doc}/preview.pdf"), &[], Body::empty()).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(h["content-type"], "application/pdf");
-    assert_eq!(h["content-disposition"], "inline; filename=\"Report.pdf\"");
+    assert_eq!(h["content-disposition"], "inline; filename=\"Report.pdf\"; filename*=UTF-8''Report.pdf");
     assert_eq!(h["content-security-policy"], crate::routes::untrusted::SANDBOX_CSP);
     assert_eq!(bytes, b"%PDF-1.7 seeded");
     let (status, _, bytes) = e.raw("GET", &format!("/api/files/{txt}/preview.pdf"), &[], Body::empty()).await;
@@ -631,8 +681,11 @@ async fn folders_move_rename_trash_restore_and_empty() {
     assert_eq!((status, code(&body)), (StatusCode::BAD_REQUEST, "FILES_NOT_IN_TRASH"));
     let (status, body) = e.json("PATCH", &format!("/api/files/{x}"), Some(json!({ "name": "y.txt" }))).await;
     assert_eq!((status, code(&body)), (StatusCode::CONFLICT, "FILES_IN_TRASH"));
+    // Searched as listed: the folder deleted, not what is inside it (that
+    // comes back with the folder; on its own Restore refuses it).
     let (_, search) = e.json("GET", "/api/files/search?q=in:trash", None).await;
-    assert_eq!(search["total"], 2);
+    assert_eq!(search["total"], 1);
+    assert_eq!(names(&search), ["A"]);
 
     let (status, restored) = e.json("POST", &format!("/api/files/{a}/restore"), None).await;
     assert_eq!((status, restored["trashed_at"].is_null()), (StatusCode::OK, true));
@@ -964,4 +1017,229 @@ async fn administrators_set_a_users_quota_and_see_their_use() {
     let (_, _) = env.send("PUT", &uri, Some(&admin), Some(json!({ "quotaMb": null }))).await;
     let (_, usage) = env.send("GET", "/api/files/usage", Some(&erik), None).await;
     assert_eq!(usage["quota_bytes"], 50 * 1024 * 1024);
+}
+
+// ---------------------------------------------------------------------------
+// Quick edits of pictures (#107)
+// ---------------------------------------------------------------------------
+
+/// A `w`×`h` picture in `format`: the top-left pixel green, the rest red.
+fn picture(w: u32, h: u32, format: image::ImageFormat) -> Vec<u8> {
+    let mut img = image::RgbImage::from_pixel(w, h, image::Rgb([255, 0, 0]));
+    img.put_pixel(0, 0, image::Rgb([0, 255, 0]));
+    let mut out = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::ImageRgb8(img).write_to(&mut out, format).unwrap();
+    out.into_inner()
+}
+
+fn dims(bytes: &[u8]) -> (u32, u32) {
+    let img = image::load_from_memory(bytes).unwrap();
+    (img.width(), img.height())
+}
+
+impl Env {
+    async fn image_edit(&self, id: i64, etag: Option<&str>, ops: serde_json::Value) -> (StatusCode, serde_json::Value) {
+        let quoted = etag.map(|e| if e == "*" { e.to_string() } else { format!("\"{e}\"") });
+        let mut headers = vec![("content-type", "application/json")];
+        if let Some(q) = quoted.as_deref() {
+            headers.push(("if-match", q));
+        }
+        let (status, _, bytes) = self.raw("POST", &format!("/api/files/{id}/image-edit"), &headers, Body::from(json!({ "ops": ops }).to_string())).await;
+        (status, serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null))
+    }
+
+    async fn content_of(&self, id: i64) -> Vec<u8> {
+        self.raw("GET", &format!("/api/files/{id}/content"), &[], Body::empty()).await.2
+    }
+
+    fn version_count(&self, id: i64) -> i64 {
+        self.db().query_row("SELECT COUNT(*) FROM file_versions WHERE file_id = ?1", [id], |r| r.get(0)).unwrap()
+    }
+}
+
+#[tokio::test]
+async fn image_edits_are_saved_as_a_new_version_in_the_same_format() {
+    let e = env(|_| {});
+    let (_, body) = e.upload("", &[("file", Some("photo.png"), &picture(40, 20, image::ImageFormat::Png)), ("file", Some("scan.jpg"), &picture(40, 20, image::ImageFormat::Jpeg))]).await;
+    let (png, jpg) = (body["files"][0].clone(), body["files"][1].clone());
+    let id = png["id"].as_i64().unwrap();
+    let mut rx = e.services.event_bus.subscribe(&e.hash).await;
+
+    // Each step on its own.
+    for (op, size) in [
+        (json!({ "op": "rotate_left" }), (20, 40)),
+        (json!({ "op": "rotate_right" }), (40, 20)),
+        (json!({ "op": "flip_horizontal" }), (40, 20)),
+        (json!({ "op": "flip_vertical" }), (40, 20)),
+        (json!({ "op": "resize", "percent": 50 }), (20, 10)),
+        (json!({ "op": "resize", "max_side": 10 }), (10, 5)),
+        (json!({ "op": "crop", "x": 0.0, "y": 0.0, "width": 0.5, "height": 1.0 }), (5, 5)),
+    ] {
+        let (status, f) = e.image_edit(id, Some("*"), json!([op.clone()])).await;
+        assert_eq!(status, StatusCode::OK, "{op}: {f}");
+        assert_eq!((f["id"].as_i64(), f["mime"].as_str(), f["name"].as_str()), (Some(id), Some("image/png"), Some("photo.png")));
+        let bytes = e.content_of(id).await;
+        assert_eq!(image::guess_format(&bytes).unwrap(), image::ImageFormat::Png, "{op}");
+        assert_eq!(dims(&bytes), size, "{op}");
+    }
+    // A version per edit, the original first in the history.
+    assert_eq!(e.version_count(id), 8);
+    assert!(matches!(rx.try_recv().unwrap(), crate::realtime::events::MailEvent::FilesChanged { .. }));
+
+    // Chained, on the JPEG: rotated, then the left half kept, then halved; still a JPEG.
+    let jid = jpg["id"].as_i64().unwrap();
+    let ops = json!([{ "op": "rotate_right" }, { "op": "crop", "x": 0.0, "y": 0.0, "width": 0.5, "height": 1.0 }, { "op": "resize", "percent": 50 }]);
+    let (status, f) = e.image_edit(jid, jpg["etag"].as_str(), ops).await;
+    assert_eq!(status, StatusCode::OK, "{f}");
+    assert_ne!(f["etag"], jpg["etag"]);
+    let bytes = e.content_of(jid).await;
+    assert_eq!(image::guess_format(&bytes).unwrap(), image::ImageFormat::Jpeg);
+    assert_eq!(dims(&bytes), (5, 20));
+    assert_eq!(e.version_count(jid), 2);
+}
+
+#[tokio::test]
+async fn image_edits_apply_the_exif_orientation_first() {
+    let e = env(|_| {});
+    let jpeg = crate::files::image_edit::tests::jpeg_with_orientation(8, 4, 6);
+    let (_, body) = e.upload("", &[("file", Some("upright.jpg"), &jpeg)]).await;
+    let f = body["files"][0].clone();
+    let id = f["id"].as_i64().unwrap();
+    // Shown 4×8: the top half is 4×4, dark (the stored left half).
+    let (status, saved) = e.image_edit(id, f["etag"].as_str(), json!([{ "op": "crop", "x": 0, "y": 0, "width": 1, "height": 0.5 }])).await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    let img = image::load_from_memory(&e.content_of(id).await).unwrap();
+    assert_eq!((img.width(), img.height()), (4, 4));
+    assert!(img.to_luma8().get_pixel(2, 2).0[0] < 60);
+}
+
+#[tokio::test]
+async fn image_edits_need_if_match_and_a_stale_one_is_a_conflict_version() {
+    let e = env(|_| {});
+    let (_, body) = e.upload("", &[("file", Some("photo.png"), &picture(4, 2, image::ImageFormat::Png))]).await;
+    let file = body["files"][0].clone();
+    let id = file["id"].as_i64().unwrap();
+    let etag1 = file["etag"].as_str().unwrap().to_string();
+    let flip = json!([{ "op": "flip_horizontal" }]);
+
+    let (status, body) = e.image_edit(id, None, flip.clone()).await;
+    assert_eq!((status, code(&body)), (StatusCode::PRECONDITION_REQUIRED, "FILES_IF_MATCH_REQUIRED"));
+    let (status, saved) = e.image_edit(id, Some(&etag1), json!([{ "op": "rotate_right" }])).await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+
+    // An edit of version 1 made in another tab: kept as a conflict version
+    // of version 1 edited, the rotated one stays current.
+    let (status, conflict) = e.image_edit(id, Some(&etag1), flip.clone()).await;
+    assert_eq!((status, code(&conflict)), (StatusCode::PRECONDITION_FAILED, "FILES_CONFLICT"));
+    assert_eq!(conflict["etag"], saved["etag"]);
+    let cid = conflict["conflict_version_id"].as_i64().unwrap();
+    assert_eq!(dims(&e.content_of(id).await), (2, 4));
+    let (_, _, kept) = e.raw("GET", &format!("/api/files/{id}/content?version={cid}"), &[], Body::empty()).await;
+    assert_eq!(dims(&kept), (4, 2), "the edit of version 1");
+    let base: Option<i64> = e.db().query_row("SELECT base_version_id FROM file_versions WHERE id = ?1", [cid], |r| r.get(0)).unwrap();
+    assert_eq!(base, file["version_id"].as_i64());
+
+    // An etag that names no version of the file: nothing saved.
+    let before = e.version_count(id);
+    let (status, body) = e.image_edit(id, Some("999-abcdef"), flip).await;
+    assert_eq!((status, code(&body)), (StatusCode::PRECONDITION_FAILED, "FILES_CONFLICT"));
+    assert_eq!(e.version_count(id), before);
+}
+
+#[tokio::test]
+async fn image_edits_refuse_huge_pictures_bad_steps_and_what_is_not_a_picture() {
+    let e = env(|_| {});
+    let huge = crate::files::image_edit::tests::png_claiming(10_000, 10_000);
+    let (_, body) = e.upload("", &[("file", Some("huge.png"), &huge), ("file", Some("notes.txt"), b"hello"), ("file", Some("photo.png"), &picture(4, 2, image::ImageFormat::Png))]).await;
+    let ids: Vec<i64> = body["files"].as_array().unwrap().iter().map(|f| f["id"].as_i64().unwrap()).collect();
+    let rotate = json!([{ "op": "rotate_left" }]);
+
+    let (status, body) = e.image_edit(ids[0], Some("*"), rotate.clone()).await;
+    assert_eq!((status, code(&body)), (StatusCode::PAYLOAD_TOO_LARGE, "FILES_IMAGE_TOO_LARGE"));
+    let (status, body) = e.image_edit(ids[1], Some("*"), rotate.clone()).await;
+    assert_eq!((status, code(&body)), (StatusCode::UNSUPPORTED_MEDIA_TYPE, "FILES_IMAGE_UNSUPPORTED"));
+    for ops in [json!([]), json!([{ "op": "crop", "x": 0.5, "y": 0, "width": 0.9, "height": 1 }]), json!([{ "op": "resize", "percent": 400 }])] {
+        let (status, body) = e.image_edit(ids[2], Some("*"), ops.clone()).await;
+        assert_eq!((status, code(&body)), (StatusCode::BAD_REQUEST, "FILES_IMAGE_BAD_OPS"), "{ops}");
+    }
+    let (status, _) = e.image_edit(ids[2], Some("*"), json!([{ "op": "sharpen" }])).await;
+    assert!(status.is_client_error());
+    // Nothing was saved.
+    for id in ids {
+        assert_eq!(e.version_count(id), 1);
+    }
+
+    // A mail attachment larger than the upload limit is not decoded.
+    let e = env_with(|c| c.files_max_upload_mb = 1, mail_with_attachment(&vec![0u8; 1024 * 1024 + 1]));
+    cache_message(&e, 42, "", json!([]));
+    let uri = format!("/api/messages/{}/42/attachments/0/save-to-files", e.inbox);
+    let (status, body) = e.json("POST", &uri, Some(json!({ "image_ops": rotate }))).await;
+    assert_eq!((status, code(&body)), (StatusCode::PAYLOAD_TOO_LARGE, "FILES_TOO_LARGE"));
+}
+
+#[tokio::test]
+async fn image_edits_of_another_users_file_are_not_found() {
+    let e = env(|_| {});
+    let (_, body) = e.upload("", &[("file", Some("photo.png"), &picture(4, 2, image::ImageFormat::Png))]).await;
+    let id = body["files"][0]["id"].as_i64().unwrap();
+    let bob = setup_test_account(&e.services.store, "bob@example.com");
+    provision_user_db(&e.data, &crate::auth::user_data::hash_email("bob@example.com"));
+    let mut req = Request::builder().method("POST").uri(format!("/api/files/{id}/image-edit")).header("x-requested-with", "XMLHttpRequest").header("content-type", "application/json").header("if-match", "*");
+    for (name, value) in auth_headers(&bob.0, &bob.1, &bob.2) {
+        req = req.header(name, value);
+    }
+    let res = e.app.clone().oneshot(req.body(Body::from(json!({ "ops": [{ "op": "rotate_left" }] }).to_string())).unwrap()).await.unwrap();
+    assert_eq!(res.status(), StatusCode::NOT_FOUND);
+    assert_eq!(e.version_count(id), 1);
+    let (status, _) = e.image_edit(9999, Some("*"), json!([{ "op": "rotate_left" }])).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn a_gif_edit_is_saved_as_png_next_to_it() {
+    let e = env(|_| {});
+    let (_, dir) = e.json("POST", "/api/files/folders", Some(json!({ "name": "Pictures" }))).await;
+    let gif = picture(4, 2, image::ImageFormat::Gif);
+    let (_, body) = e.upload(&format!("?parent={}", dir["id"]), &[("file", Some("anim.gif"), &gif)]).await;
+    let f = body["files"][0].clone();
+    let id = f["id"].as_i64().unwrap();
+    let (status, saved) = e.image_edit(id, f["etag"].as_str(), json!([{ "op": "rotate_right" }])).await;
+    assert_eq!(status, StatusCode::CREATED, "{saved}");
+    assert_ne!(saved["id"].as_i64(), Some(id));
+    assert_eq!((saved["name"].as_str(), saved["mime"].as_str(), saved["parent_id"].as_i64()), (Some("anim.png"), Some("image/png"), dir["id"].as_i64()));
+    let bytes = e.content_of(saved["id"].as_i64().unwrap()).await;
+    assert_eq!(image::guess_format(&bytes).unwrap(), image::ImageFormat::Png);
+    assert_eq!(dims(&bytes), (2, 4));
+    // The GIF is as it was.
+    assert_eq!(e.content_of(id).await, gif);
+    assert_eq!(e.version_count(id), 1);
+    // Again: a numbered name beside the first.
+    let (status, again) = e.image_edit(id, Some("*"), json!([{ "op": "rotate_left" }])).await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_ne!(again["name"], "anim.png");
+}
+
+#[tokio::test]
+async fn an_edited_mail_attachment_is_saved_to_files_as_a_copy() {
+    let jpeg = picture(40, 20, image::ImageFormat::Jpeg);
+    let e = env_with(|_| {}, mail_with_attachment(&jpeg));
+    cache_message(&e, 42, "", json!([]));
+    let uri = format!("/api/messages/{}/42/attachments/0/save-to-files", e.inbox);
+    let (status, f) = e.json("POST", &uri, Some(json!({ "name": "photo.jpg", "image_ops": [{ "op": "rotate_left" }, { "op": "resize", "max_side": 10 }] }))).await;
+    assert_eq!(status, StatusCode::CREATED, "{f}");
+    assert_eq!((f["name"].as_str(), f["mime"].as_str(), f["source"].as_str()), (Some("photo.jpg"), Some("image/jpeg"), Some("attachment")));
+    let bytes = e.content_of(f["id"].as_i64().unwrap()).await;
+    assert_eq!(image::guess_format(&bytes).unwrap(), image::ImageFormat::Jpeg);
+    assert_eq!(dims(&bytes), (5, 10));
+
+    let (status, body) = e.json("POST", &uri, Some(json!({ "image_ops": [{ "op": "crop", "x": 2, "y": 0, "width": 1, "height": 1 }] }))).await;
+    assert_eq!((status, code(&body)), (StatusCode::BAD_REQUEST, "FILES_IMAGE_BAD_OPS"));
+
+    // A GIF attachment edited: saved as PNG.
+    let e = env_with(|_| {}, mail_with_attachment(&picture(4, 2, image::ImageFormat::Gif)));
+    cache_message(&e, 42, "", json!([]));
+    let uri = format!("/api/messages/{}/42/attachments/0/save-to-files", e.inbox);
+    let (status, f) = e.json("POST", &uri, Some(json!({ "name": "anim.gif", "image_ops": [{ "op": "flip_vertical" }] }))).await;
+    assert_eq!(status, StatusCode::CREATED, "{f}");
+    assert_eq!((f["name"].as_str(), f["mime"].as_str()), (Some("anim.png"), Some("image/png")));
 }

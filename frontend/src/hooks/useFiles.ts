@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import { apiBytes, apiDelete, apiGet, apiLinkUrl, apiPatch, apiPost, apiPostFormData, apiPut, apiPutBytes } from "@/lib/api";
 import { errorMessage } from "@/lib/apiErrors";
 import { useServerCapability } from "@/hooks/usePgp";
+import type { ImageOp } from "@/lib/imageEdit";
 import type {
   FileConflictResponse,
   FileDetailResponse,
@@ -252,24 +253,38 @@ export const useCreateFolder = () =>
 export const useRenameFile = () =>
   useFilesMutation(({ id, name }: { id: number; name: string }) => apiPatch<FileEntry>(`/files/${id}`, { name }));
 
-/** Move items into a folder (null: the top); each on its own, so one refusal leaves the others moved. */
+/** What a change of several items did: those it changed, and those refused (with why). */
+export type EachResult = { done: number[]; failed: { id: number; error: unknown }[] };
+
+/**
+ * `fn` on each item on its own, so one refusal (a name taken in the target
+ * folder, an item gone) leaves the others done. Throws the first refusal
+ * when none was done (the mutation's error toast); otherwise the caller
+ * reports the refused ones.
+ */
+async function each(ids: number[], fn: (id: number) => Promise<unknown>): Promise<EachResult> {
+  const result: EachResult = { done: [], failed: [] };
+  for (const id of ids) {
+    try {
+      await fn(id);
+      result.done.push(id);
+    } catch (error) {
+      result.failed.push({ id, error });
+    }
+  }
+  if (result.done.length === 0 && result.failed.length > 0) throw result.failed[0].error;
+  return result;
+}
+
+/** Move items into a folder (null: the top). */
 export const useMoveFiles = () =>
-  useFilesMutation(async ({ ids, parent }: { ids: number[]; parent: number | null }) => {
-    for (const id of ids) await apiPatch<FileEntry>(`/files/${id}`, { parent_id: parent });
-    return ids.length;
-  });
+  useFilesMutation(({ ids, parent }: { ids: number[]; parent: number | null }) =>
+    each(ids, (id) => apiPatch<FileEntry>(`/files/${id}`, { parent_id: parent })),
+  );
 
-export const useTrashFiles = () =>
-  useFilesMutation(async (ids: number[]) => {
-    for (const id of ids) await apiDelete(`/files/${id}`);
-    return ids.length;
-  });
+export const useTrashFiles = () => useFilesMutation((ids: number[]) => each(ids, (id) => apiDelete(`/files/${id}`)));
 
-export const useRestoreFiles = () =>
-  useFilesMutation(async (ids: number[]) => {
-    for (const id of ids) await apiPost(`/files/${id}/restore`, {});
-    return ids.length;
-  });
+export const useRestoreFiles = () => useFilesMutation((ids: number[]) => each(ids, (id) => apiPost(`/files/${id}/restore`, {})));
 
 /** Delete for good: the given items of the trash, or all of it. */
 export const useEmptyFileTrash = () =>
@@ -294,17 +309,21 @@ export const usePinVersion = () =>
     apiPut(`/files/${id}/versions/${version}/pin`, { pinned }),
   );
 
-/** Save a mail attachment to My files (no folder: *Saved from mail*). */
+/**
+ * Save a mail attachment to My files (no folder: *Saved from mail*); with
+ * `imageOps`, a picture edited on the server first (#107).
+ */
 export const useSaveAttachmentToFiles = () =>
   useFilesMutation(
-    ({ folder, uid, attachmentId, parent, name }: { folder: string; uid: number; attachmentId: string; parent?: number | null; name?: string }) =>
+    ({ folder, uid, attachmentId, parent, name, imageOps }: { folder: string; uid: number; attachmentId: string; parent?: number | null; name?: string; imageOps?: ImageOp[] }) =>
       apiPost<FileEntry>(
         `/messages/${encodeURIComponent(folder)}/${uid}/attachments/${encodeURIComponent(attachmentId)}/save-to-files`,
-        { ...(parent != null ? { parent_id: parent } : {}), ...(name ? { name } : {}) },
+        { ...(parent != null ? { parent_id: parent } : {}), ...(name ? { name } : {}), ...(imageOps?.length ? { image_ops: imageOps } : {}) },
       ),
     { quiet: true },
   );
 
+/** Save a file posted in a chat to My files (no folder: *Saved from chat*). */
 export const useSaveChatFileToFiles = () =>
   useFilesMutation(
     ({ roomId, eventId, parent, name }: { roomId: string; eventId: string; parent?: number | null; name?: string }) =>
@@ -316,6 +335,16 @@ export const useSaveChatFileToFiles = () =>
       }),
     { quiet: true },
   );
+
+/**
+ * Quick edits of a picture in My files (#107), done on the server from the
+ * version with `etag`: the file with its new version, or a new file next to
+ * it (a GIF saved as PNG). A 412 (changed meanwhile) throws: the edit is
+ * kept as a conflict version then.
+ */
+export async function editImageFile(id: number, etag: string, ops: ImageOp[]): Promise<FileEntry> {
+  return apiPost<FileEntry>(`/files/${id}/image-edit`, { ops }, { "If-Match": `"${etag}"` });
+}
 
 /*
  * The editors (OFFICE_EDITOR_URL): the bytes of the version opened, and
@@ -332,9 +361,11 @@ export async function fileForEditing(id: number): Promise<{ bytes: ArrayBuffer; 
 export type EditorSaveResult = { ok: true; file: FileEntry } | { ok: false; conflict: FileConflictResponse };
 
 /** Save bytes as a new version of `id`, based on the version with `etag` (`*`: over whatever is current). */
-export async function saveFileVersion(id: number, etag: string, bytes: Blob): Promise<EditorSaveResult> {
+export async function saveFileVersion(id: number, etag: string, bytes: Blob, { replace = false }: { replace?: boolean } = {}): Promise<EditorSaveResult> {
   const ifMatch = etag === "*" ? "*" : `"${etag}"`;
-  const { status, data } = await apiPutBytes<FileEntry | FileConflictResponse>(`/files/${id}/content?client=editor`, bytes, { "If-Match": ifMatch }, [412]);
+  // replace: in place of this session's own autosave (the version `etag`
+  // names), so a long session keeps one version, not one every 30 s.
+  const { status, data } = await apiPutBytes<FileEntry | FileConflictResponse>(`/files/${id}/content?client=editor${replace ? "&replace=true" : ""}`, bytes, { "If-Match": ifMatch }, [412]);
   if (status === 412) return { ok: false, conflict: data as FileConflictResponse };
   return { ok: true, file: data as FileEntry };
 }

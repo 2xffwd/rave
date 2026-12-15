@@ -165,6 +165,9 @@ pub async fn enqueue_handler(
     .map_err(|()| AppError::BadRequest(DRAFT_IN_FLIGHT.to_string()))?;
 
     publish_cancelled(&event_bus, &session.user_hash, &replaced).await;
+    if follow_up_days.is_some() {
+        db_pool_manager.stats().bump(&session.user_hash, crate::internal_stats::Key::FollowUps);
+    }
 
     tracing::debug!(
         id = %entry.id, user_hash = %session.user_hash, state = %entry.state, send_after = %entry.send_after,

@@ -128,6 +128,9 @@ async fn first_connection_fetches_only_new_mail_and_appends_with_internaldate() 
     remote.add("INBOX", Some("<new@x>"), "New", 0, &["\\Seen", "\\Deleted"]);
     let r = run_account(&svc, USER, &account).await.unwrap();
     assert_eq!(r.fetched, 1);
+    // Usage counts (crate::internal_stats): the message and its size.
+    assert_eq!(e.db.stats().pending(USER, crate::internal_stats::Key::MailFetched), 1);
+    assert!(e.db.stats().pending(USER, crate::internal_stats::Key::MailFetchedBytes) > 0);
     let appended = local.appended_dated.lock().unwrap().clone();
     assert_eq!(appended.len(), 1);
     let (folder, raw, flags, date) = &appended[0];
@@ -425,6 +428,9 @@ async fn gmail_cleanup_moves_known_mail_from_all_mail_to_trash() {
         assert!(s.deletes.is_empty());
     }
     assert_eq!(svc.load(USER, account.id).await.unwrap().last_cleanup_moved, Some(2));
+    // Usage counts: what was removed at the source, and its size.
+    assert_eq!(e.db.stats().pending(USER, crate::internal_stats::Key::SourceRemoved), 2);
+    assert!(e.db.stats().pending(USER, crate::internal_stats::Key::SourceRemovedBytes) > 0);
 }
 
 /// Without All Mail: INBOX and Sent. Without a trash folder nothing goes
@@ -1017,6 +1023,9 @@ async fn the_trash_level_mirrors_mail_in_the_trash_here_unless_it_was_moved_back
     run_account(&svc, USER, &account).await.unwrap();
     assert_eq!(moves(&remote), vec![("[Gmail]/All Mail".to_string(), vec![a], "[Gmail]/Trash".to_string())]);
     assert_eq!(mirror_results(&svc).await, vec![("<a@x>".into(), Some("moved".into())), ("<b@x>".into(), None)]);
+    // Usage counts: the mirrored deletion, with its size.
+    assert_eq!(e.db.stats().pending(USER, crate::internal_stats::Key::SourceRemoved), 1);
+    assert!(e.db.stats().pending(USER, crate::internal_stats::Key::SourceRemovedBytes) > 0);
 }
 
 #[tokio::test]

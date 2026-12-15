@@ -16,10 +16,13 @@
 # formats and takes over when the tools fail. See README, "Document editors".
 services:
   office:
-    # Pinned like the other images: raise deliberately. `docker compose build
-    # office` builds it from ../office instead.
-    image: ${RAVE_OFFICE_IMAGE:-ghcr.io/henrikekblad/rave-office:latest}
-    build: ../office
+    # Published with each Rave release (amd64, arm64) and pinned to this
+    # release's: `./rave-stack update` brings the next one with this file.
+    # Your own build: `docker build -t rave-office deploy/office` and
+    # RAVE_OFFICE_IMAGE=rave-office in .env (no `build:` here: an update runs
+    # `up --build`, which would build it from a directory a downloaded stack
+    # does not have).
+    image: ${RAVE_OFFICE_IMAGE:-ghcr.io/henrikekblad/rave-office:0.18.0}
     restart: unless-stopped
     environment:
       # Only Rave may frame the editors.
@@ -44,7 +47,7 @@ services:
       - edge
 
   office-convert:
-    image: ${RAVE_OFFICE_IMAGE:-ghcr.io/henrikekblad/rave-office:latest}
+    image: ${RAVE_OFFICE_IMAGE:-ghcr.io/henrikekblad/rave-office:0.18.0}
     restart: unless-stopped
     command: ["convert"]
     environment:

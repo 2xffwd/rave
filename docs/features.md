@@ -102,6 +102,10 @@ More in [attachment search](attachment-search.md).
   people you write to most recently (or A–Z). Templates, *Send later*, undo send, a
   reminder when the text mentions an attachment that is not there, and in-browser PGP.
 - Attachment previews: images, and PDFs drawn with pdf.js (page counter, zoom, pinch on phones).
+  A picture zooms (the buttons, `+`/`-`, `0` to fit, `1` for 100 %, the wheel, a pinch), pans
+  when zoomed, and its view turns a quarter with `R`/`Shift+R` for a photo lying on its side;
+  *Quick edit* rotates, flips, resizes (*For mail*, 50 % or a long side in pixels) or crops it
+  on the server, previewed first, and saves the result to Files as a copy.
   Word, Excel, PowerPoint and OpenDocument files open as PDF too when the server has
   [Gotenberg](../deploy/stack/README.md#office-previews) (optional, `OFFICE_CONVERTER_URL`).
 - Print a message from the toolbar's *⋯* menu, also on phones and in the Android app (Android's
@@ -395,9 +399,17 @@ at the bottom on phones (Settings → Mobile). Its sidebar has *My files* (a tre
   opens a folder or previews a file (images, PDFs, text; office files when the server converts
   them, `OFFICE_CONVERTER_URL` or `OFFICE_CLI_URL`); other files download. Select rows with their box, Ctrl/⌘ or
   Shift to download, move (a folder picker), tag or delete several at once; the ⋯ of a row has
-  rename and move too. Delete puts things in the trash (Undo in the toast); the trash restores
+  rename and move too. On a desktop, drag a row (or the selected rows, when you drag one of
+  them) onto a folder in the list, a folder in the tree, *My files* or a folder of the path
+  above the list to move it there. A right-click on a row (or Shift+F10) opens its ⋯ actions
+  at the pointer, or those of the selection when the row is one of several selected. Delete puts things in the trash (Undo in the toast); the trash restores
   them, or deletes some or all forever after asking. *Details* (the ⓘ) shows a file's dates,
   where it is, its tags, the mail it came from (a link to the message) and its versions.
+- **Pictures**: the preview zooms and turns the view as for attachments, and *Quick edit*
+  rotates, flips, resizes or crops a JPEG, PNG, WebP, TIFF or GIF on the server (EXIF
+  orientation applied first, up to 50 megapixels), shown first, with Undo for each step. Save
+  makes a new version of the same format (JPEG at quality 90; the earlier one stays in the
+  versions); a GIF is saved as a PNG beside it. Heavier editing is PhotoCraft's (*Edit*).
 - **Phones**: a tap opens the preview, the ⋯ opens the actions in a sheet (including Select),
   the places are in the ☰ drawer, and Upload is the round button.
 
@@ -469,7 +481,10 @@ at the bottom on phones (Settings → Mobile). Its sidebar has *My files* (a tre
     brought is not brought again by another. Archives are checked before anything is unpacked
     (entries, sizes and how much they unpack to, against zip bombs), paths that would leave the
     folder are refused and listed, and names go through the same rules as uploads. The archive
-    is removed once it is imported.
+    is removed once it is imported. Archives do not count against the quota, so the one of a
+    stopped or failed import is kept for *Resume* only for 7 days, and only until the next
+    archive is uploaded; after that, upload it again (what it brought stays, and only what is
+    missing comes).
   - When it is done, a summary stays: files imported, how much, and what was not imported and
     why. One import runs at a time.
 
@@ -491,8 +506,13 @@ without them.
   44 MB, GridCraft and DeckCraft 14 MB, PhotoCraft 35 MB). PDFs open in the preview on phones,
   where PdfCraft's layout does not work yet.
 - **Saving**: Save (or Cmd/Ctrl+S, also the editor's own Save) stores a new version of the file.
-  Unsaved changes are saved every 30 seconds and when you close the editor. The editor itself
-  never sees your session: it runs from its own address and gets only the bytes of the one file.
+  Unsaved changes are saved every 30 seconds and when you close the editor; these automatic
+  saves take each other's place, so an afternoon of editing leaves one version of it in the
+  history (plus one for each time you saved yourself) rather than one every 30 seconds against
+  your quota. Opening another file while one is open saves the open one first (or asks, for a
+  mail attachment's copy). The editor itself never sees your session: it runs from its own
+  address, gets only the bytes of the one file, and Rave refuses its pages the live connection
+  (its API answers them nothing they can read or change).
 - **Conflicts**: each save says which version it was made from. When the file was saved
   elsewhere in between (another device, another tab), your save is kept as a *conflict* version
   in its history, nothing is overwritten, and the editor asks: *Open the current version*, or
@@ -686,6 +706,12 @@ Your chats next to your mail, in the same app. The full guide: [Chat](chat.md).
   as the mail index holds your mail. Whoever can read the data directory can read it. It is
   deleted when you disconnect a chat account (the whole index once none is left) and with the
   user.
+- Rave keeps a few local usage counters per user: how many messages were sent, received,
+  imported or deleted (and their total size), chat messages per network, tasks created and
+  done, and similar, per month, plus sent mail and chat messages by weekday and hour. Only counts
+  and sizes from a fixed list: no content, subjects, names or addresses. They stay in your own
+  database, are never sent anywhere, are part of a user export and are deleted with the user.
+  `INTERNAL_STATS=false` turns counting off for the whole server.
 - In-browser PGP, passkeys and TOTP. Passwords and tokens of connected accounts are stored
   encrypted (AES-256-GCM) under keys in the data volume and never sent to the browser.
 - Several users: an administrator page to add users, reset passwords, disable, export a

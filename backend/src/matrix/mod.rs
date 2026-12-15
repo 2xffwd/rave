@@ -713,9 +713,17 @@ impl MatrixManager {
         let meta = Arc::new(meta);
         let refresh_own = Arc::new(Notify::new());
         // Rooms the user was removed from without sync telling (the
-        // internal server's sliding sync; other servers say so).
-        if main && self.internal.is_some() {
-            tasks.push(gone::spawn(client.clone(), self.event_bus.clone(), user.to_string()));
+        // internal server's sliding sync; other servers say so). Woken by
+        // the room count dropping, once the sync service runs.
+        let gone_wake = (main && self.internal.is_some()).then(|| Arc::new(Notify::new()));
+        if let Some(wake) = &gone_wake {
+            tasks.push(gone::spawn(gone::Gone {
+                client: client.clone(),
+                bus: self.event_bus.clone(),
+                pages: pages.clone(),
+                user: user.to_string(),
+                wake: wake.clone(),
+            }));
         }
         // Snoozed rooms: back to their level when the time is up.
         tasks.push(mute::spawn_task(meta.clone(), client.clone(), self.event_bus.clone(), self.db.clone(), user.to_string(), account));
@@ -776,6 +784,9 @@ impl MatrixManager {
                         }
                     }
                     let sender = ev.sender.to_string();
+                    if kind != "edit" && meta.bridge_room(&room).await.is_none() && let Ok(db) = index::history_db() {
+                        db.stats().chat_message(&user, meta.network(&room).await.as_deref(), meta.is_own(&sender), &content);
+                    }
                     bus.publish(
                         &user,
                         MailEvent::ChatMessage {
@@ -818,6 +829,9 @@ impl MatrixManager {
                     if ev.origin_server_ts < connected_at {
                         return;
                     }
+                    if meta.is_own(ev.sender.as_str()) && !boards::is_board(&room) && let Ok(db) = index::history_db() {
+                        db.stats().bump(&user, crate::internal_stats::Key::ChatReactions);
+                    }
                     bus.publish(&user, MailEvent::ChatTimelineChange { room: room.room_id().to_string(), kind: "reaction".into() }).await;
                 }
             });
@@ -831,6 +845,20 @@ impl MatrixManager {
                         return;
                     }
                     bus.publish(&user, MailEvent::ChatTimelineChange { room: room.room_id().to_string(), kind: "redaction".into() }).await;
+                }
+            });
+        }
+        // The room's kept page (#101) follows deletions and edits as they
+        // come, also those synced from before this start.
+        {
+            let (pages, meta) = (pages.clone(), meta.clone());
+            client.add_event_handler(move |ev: matrix_sdk::ruma::serde::Raw<AnySyncTimelineEvent>, room: Room| {
+                let (pages, meta) = (pages.clone(), meta.clone());
+                async move {
+                    let Ok(v) = ev.deserialize_as::<serde_json::Value>() else { return };
+                    if let Some(change) = pages::change(&v, |sender, content| meta.vet_content(sender, content)) {
+                        pages.follow(&room, change).await;
+                    }
                 }
             });
         }
@@ -936,6 +964,9 @@ impl MatrixManager {
                 .map_err(|e| format!("sync service: {e}"))?,
         );
         sync.start().await;
+        if let Some(wake) = gone_wake {
+            tasks.push(gone::watch_count(sync.room_list_service(), wake));
+        }
 
         // Shared task boards of this account.
         tasks.extend(boards::spawn(&client, sync.clone(), self.db.clone(), self.event_bus.clone(), user, account));

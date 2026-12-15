@@ -347,6 +347,7 @@ async fn delete_draft_locked(
     })
     .await
     .map_err(AppError::InternalError)?;
+    db_pool_manager.stats().bump(&session.user_hash, crate::internal_stats::Key::DraftsDiscarded);
 
     // Expunge from IMAP: the UID we stored plus every copy carrying this
     // draft's Message-ID (the stored UID can be missing or stale).

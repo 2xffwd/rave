@@ -47,6 +47,9 @@ pub enum OcrError {
     /// The worker failed (crashed, killed at its memory limit, could not
     /// start): worth another try later.
     Failed(String),
+    /// No worker slot came free in time (other files were being read): the
+    /// file was not tried at all.
+    Busy,
 }
 
 impl std::fmt::Display for OcrError {
@@ -55,6 +58,7 @@ impl std::fmt::Display for OcrError {
             OcrError::Unreadable(e) => write!(f, "OCR cannot read the file: {e}"),
             OcrError::Timeout => write!(f, "OCR timed out"),
             OcrError::Failed(e) => write!(f, "OCR failed: {e}"),
+            OcrError::Busy => write!(f, "OCR busy with other files"),
         }
     }
 }
@@ -110,12 +114,47 @@ fn setup(config: &AppConfig) -> Option<Ocr> {
     };
     let mut ocr = Ocr::new(PathBuf::from("/proc/self/exe"), vec![], tessdata, langs, config);
     ocr.explicit_langs = explicit.is_some();
+    if !ocr.explicit_langs
+        && let Some(advice) = std::env::var("TIKA_OCR_LANGS").ok().and_then(|t| tika_langs_advice(&t, |l| ocr.has_language(l)))
+    {
+        tracing::warn!("{advice}");
+    }
     tracing::info!(
         langs = %ocr.langs(), derived = !ocr.explicit_langs, tessdata = %ocr.tessdata.display(), concurrency = ocr.concurrency,
         timeout_secs = ocr.timeout.as_secs(), max_pages = ocr.max_pages,
         "Built-in OCR reads images and scanned PDF pages for search"
     );
     Some(ocr)
+}
+
+/// An upgrade from OCR in Tika: its `TIKA_OCR_LANGS` (`pol+eng`) no longer
+/// counts, and without `OCR_LANGS` the built-in OCR reads only English and
+/// the users' interface languages. What to do to keep reading the old list,
+/// with how to add the languages that have no data here (`has`); `None` when
+/// the old list is empty.
+fn tika_langs_advice(tika_langs: &str, has: impl Fn(&str) -> bool) -> Option<String> {
+    let langs = normalize_langs(tika_langs);
+    if tika_langs.trim().is_empty() {
+        return None;
+    }
+    // Tesseract's script and orientation data, not a language.
+    let list: Vec<&str> = langs.split('+').filter(|l| *l != "osd").collect();
+    let missing: Vec<&str> = list.iter().copied().filter(|l| !has(l)).collect();
+    let mut out = format!(
+        "TIKA_OCR_LANGS={tika_langs} is no longer used: the built-in OCR reads English and the users' interface languages. \
+         To keep reading {}, set OCR_LANGS={}",
+        list.join(", "),
+        list.join("+")
+    );
+    if !missing.is_empty() {
+        out.push_str(&format!(
+            ", with language data for {} (not in this image): a directory with Rave's languages (scripts/fetch-tessdata.sh DIR) \
+             and the tessdata_fast file of each of these ({}), mounted, and OCR_TESSDATA set to it; see docs/attachment-search.md, \"Other languages\"",
+            missing.join(", "),
+            missing.iter().map(|l| format!("{l}.traineddata")).collect::<Vec<_>>().join(", ")
+        ));
+    }
+    Some(out)
 }
 
 /// `swe, eng` or `swe+eng` as Tesseract wants it: `swe+eng`.
@@ -141,6 +180,32 @@ fn find_tessdata(configured: Option<&str>, langs: &str) -> Option<PathBuf> {
         }
     }
     candidates.into_iter().find(|d| has_all(d))
+}
+
+/// Whether the extractor key `key` differs from `known` only in reading
+/// fewer OCR languages (`langs=` a subset): then nothing that gave no text
+/// before would give some now, and no re-check is needed.
+pub fn drops_only_languages(known: &str, key: &str) -> bool {
+    let split = |k: &str| {
+        let mut langs = None;
+        let rest: Vec<String> = k
+            .split(';')
+            .filter(|p| match p.strip_prefix("langs=") {
+                Some(l) => {
+                    langs = Some(l.to_string());
+                    false
+                }
+                None => true,
+            })
+            .map(str::to_string)
+            .collect();
+        (rest, langs)
+    };
+    let ((rest_known, known_langs), (rest_key, key_langs)) = (split(known), split(key));
+    match (known_langs, key_langs) {
+        (Some(had), Some(has)) => rest_known == rest_key && has.split('+').all(|l| had.split('+').any(|h| h == l)),
+        _ => false,
+    }
 }
 
 /// What the built-in OCR reads, from the (effective) content type.
@@ -206,9 +271,22 @@ impl Ocr {
 
     /// The text of an image or of a PDF's scanned pages, at most `limit`
     /// bytes of it. Waits for a free worker slot.
+    #[cfg(test)]
     pub async fn extract(&self, data: &[u8], content_type: &str, limit: usize) -> Result<String, OcrError> {
+        self.extract_by(data, content_type, limit, None).await
+    }
+
+    /// `extract`, waiting for a worker slot only until `slot_deadline`
+    /// (`OcrError::Busy` after it). The wait is not part of the file's time:
+    /// `OCR_TIMEOUT_SECS` starts with the worker.
+    pub async fn extract_by(&self, data: &[u8], content_type: &str, limit: usize, slot_deadline: Option<std::time::Instant>) -> Result<String, OcrError> {
         let Some(kind) = kind_of(content_type) else { return Err(OcrError::Unreadable(format!("type {content_type}"))) };
-        let _slot = self.slots.acquire().await.map_err(|e| OcrError::Failed(e.to_string()))?;
+        let acquire = self.slots.acquire();
+        let _slot = match slot_deadline {
+            None => acquire.await,
+            Some(at) => tokio::time::timeout_at(at.into(), acquire).await.map_err(|_| OcrError::Busy)?,
+        }
+        .map_err(|e| OcrError::Failed(e.to_string()))?;
         let text = self.run_worker(data, kind, limit).await?;
         Ok(crate::search::tika::truncate_text(&text, limit))
     }
@@ -248,8 +326,12 @@ impl Ocr {
             let _ = stdin.write_all(&input).await;
         });
         let diag = tokio::spawn(async move {
+            // The first 4 KB are kept; the rest is read and dropped, so that a
+            // worker with much to say (a PDF of many bad images) never finds
+            // its stderr closed and dies of it.
             let mut buf = Vec::new();
             let _ = (&mut stderr).take(4096).read_to_end(&mut buf).await;
+            let _ = tokio::io::copy(&mut stderr, &mut tokio::io::sink()).await;
             String::from_utf8_lossy(&buf).trim().to_string()
         });
         let work = async {
@@ -291,8 +373,12 @@ impl Ocr {
 }
 
 /// Run in the worker between fork and exec: memory (address space), CPU
-/// time, no files written, few open files, low priority, and gone when Rave
-/// is.
+/// time, no files written, few open files, low priority, gone when Rave is,
+/// no privileges gained through exec (`PR_SET_NO_NEW_PRIVS`), and, where the
+/// kernel lets an unprivileged process have its own user and network
+/// namespaces, no network. This limits what a crash in the image decoders
+/// can do but is not a full sandbox: the worker still runs as Rave's user
+/// and can read what Rave can (see docs/attachment-search.md).
 fn limit_child(memory: u64, cpu_secs: u64) -> std::io::Result<()> {
     let set = |resource, value: u64| {
         let lim = libc::rlimit { rlim_cur: value as libc::rlim_t, rlim_max: value as libc::rlim_t };
@@ -310,12 +396,31 @@ fn limit_child(memory: u64, cpu_secs: u64) -> std::io::Result<()> {
         // Tied to the spawning thread: a tokio worker thread, which lives as
         // long as the runtime (spawn from async code, not spawn_blocking).
         libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL);
+        if libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        // Best effort: refused in many containers (seccomp) and on hosts that
+        // restrict unprivileged user namespaces; the worker then keeps the
+        // network, as before.
+        libc::unshare(libc::CLONE_NEWUSER | libc::CLONE_NEWNET);
     }
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn an_old_tika_language_list_is_named_with_what_to_set() {
+        let bundled = |l: &str| ["eng", "swe", "deu"].contains(&l);
+        assert_eq!(super::tika_langs_advice("  ", bundled), None);
+        let a = super::tika_langs_advice("swe+deu", bundled).unwrap();
+        assert!(a.contains("set OCR_LANGS=swe+deu"), "{a}");
+        assert!(!a.contains("not in this image"), "{a}");
+        let a = super::tika_langs_advice("pol+eng+osd", bundled).unwrap();
+        assert!(a.contains("set OCR_LANGS=pol+eng") && a.contains("language data for pol (not in this image)"), "{a}");
+        assert!(a.contains("(pol.traineddata)") && a.contains("OCR_TESSDATA"), "{a}");
+    }
+
     use super::*;
 
     fn config() -> AppConfig {
@@ -351,6 +456,22 @@ mod tests {
         assert_eq!(swe.langs(), "eng+swe");
     }
 
+    #[test]
+    fn only_dropped_languages_skip_the_recheck() {
+        let o = shell("cat", |_| {});
+        o.set_langs("eng+swe+deu");
+        let known = format!("tika=off;{}", o.key());
+        o.set_langs("eng+deu");
+        assert!(drops_only_languages(&known, &format!("tika=off;{}", o.key())));
+        o.set_langs("deu+eng+swe");
+        assert!(drops_only_languages(&known, &format!("tika=off;{}", o.key())), "order does not matter");
+        o.set_langs("eng+swe+fin");
+        assert!(!drops_only_languages(&known, &format!("tika=off;{}", o.key())), "a language added");
+        o.set_langs("eng");
+        assert!(!drops_only_languages(&known, &format!("tika=on;{}", o.key())), "something else changed too");
+        assert!(!drops_only_languages("tika=off", "tika=off"), "no OCR languages");
+    }
+
     #[tokio::test]
     async fn worker_protocol() {
         // The worker's stdout is the text (here: the input echoed back).
@@ -366,6 +487,9 @@ mod tests {
         // Exit statuses.
         let o = shell("echo 'not an image' >&2; exit 65", |_| {});
         assert_eq!(o.extract(b"x", "image/png", 100).await, Err(OcrError::Unreadable("not an image".into())));
+        // Much on stderr: still read to the end, the text kept.
+        let o = shell("i=0; while [ $i -lt 2000 ]; do echo 'page: no image decoder for this filter' >&2; i=$((i+1)); done; echo text", |_| {});
+        assert_eq!(o.extract(b"x", "application/pdf", 100).await.unwrap(), "text");
         let o = shell("exit 78", |_| {});
         assert!(matches!(o.extract(b"x", "image/png", 100).await, Err(OcrError::Failed(_))));
         assert!(matches!(o.extract(b"x", "application/zip", 100).await, Err(OcrError::Unreadable(_))));
@@ -388,6 +512,9 @@ mod tests {
         let o = shell(&format!("echo hi > {}; echo done", file.display()), |_| {});
         let _ = o.extract(b"x", "image/png", 100).await;
         assert_eq!(std::fs::metadata(&file).map(|m| m.len()).unwrap_or(0), 0);
+        // No privileges gained through exec.
+        let o = shell("grep NoNewPrivs /proc/self/status", |_| {});
+        assert_eq!(o.extract(b"x", "image/png", 100).await.unwrap().split_whitespace().collect::<Vec<_>>(), ["NoNewPrivs:", "1"]);
     }
 
     #[tokio::test]
@@ -397,6 +524,29 @@ mod tests {
         let (a, b) = tokio::join!(o.extract(b"", "image/png", 10), o.extract(b"", "image/png", 10));
         assert_eq!((a.unwrap(), b.unwrap()), ("ok".into(), "ok".into()));
         assert!(started.elapsed() >= Duration::from_secs(2), "one after the other");
+    }
+
+    #[tokio::test]
+    async fn waiting_for_a_slot_is_busy_not_a_timeout() {
+        let o = Arc::new(shell("sleep 1; echo ok", |c| {
+            c.ocr_concurrency = 1;
+            c.ocr_timeout_secs = 5;
+        }));
+        let soon = std::time::Instant::now() + Duration::from_millis(200);
+        let (a, b) = tokio::join!(o.extract(b"", "image/png", 10), async {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            o.extract_by(b"", "image/png", 10, Some(soon)).await
+        });
+        assert_eq!((a, b), (Ok("ok".into()), Err(OcrError::Busy)), "queued past its deadline: never tried");
+        // A slot that comes free in time: the worker then gets its full
+        // timeout, even past the deadline.
+        let deadline = std::time::Instant::now() + Duration::from_millis(1500);
+        let (a, b) = tokio::join!(o.extract(b"", "image/png", 10), async {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            o.extract_by(b"", "image/png", 10, Some(deadline)).await
+        });
+        assert_eq!((a, b), (Ok("ok".into()), Ok("ok".into())));
+        assert!(std::time::Instant::now() > deadline, "ran past the deadline");
     }
 
     #[test]

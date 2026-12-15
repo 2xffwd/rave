@@ -2940,6 +2940,42 @@
         "oneEdit": "{domain} verschilt één letter van {like}.",
         "mixedScript": "{domain} mengt letters uit verschillende alfabetten, een truc om op een andere naam te lijken."
       }
+    },
+    "image": {
+      "viewBar": "Afbeeldingsweergave",
+      "zoomIn": "Inzoomen",
+      "zoomOut": "Uitzoomen",
+      "fit": "Passend",
+      "actualSize": "Werkelijke grootte (100 %)",
+      "turnViewLeft": "Weergave naar links draaien",
+      "turnViewRight": "Weergave naar rechts draaien",
+      "edit": "Snel bewerken",
+      "editHint": "Draaien, spiegelen, formaat wijzigen of bijsnijden; opgeslagen als nieuwe versie",
+      "editCopyHint": "Draaien, spiegelen, formaat wijzigen of bijsnijden; opgeslagen als kopie in Bestanden",
+      "editBar": "Afbeelding bewerken",
+      "rotateLeft": "Linksom draaien",
+      "rotateRight": "Rechtsom draaien",
+      "flipHorizontal": "Horizontaal spiegelen",
+      "flipVertical": "Verticaal spiegelen",
+      "resize": "Formaat wijzigen",
+      "resizeMail": "Voor e-mail ({side} px lange zijde)",
+      "resizeHalf": "Half formaat (50 %)",
+      "resizeSide": "Lange zijde",
+      "apply": "Toepassen",
+      "crop": "Bijsnijden",
+      "cropHint": "Sleep het kader of de hoeken",
+      "applyCrop": "Bijsnijden",
+      "cancelCrop": "Bijsnijden annuleren",
+      "undo": "Ongedaan maken",
+      "cancel": "Annuleren",
+      "save": "Opslaan",
+      "saveCopy": "Opslaan in Bestanden…",
+      "saving": "Opslaan…",
+      "size": "{width} × {height}",
+      "newSize": "{width} × {height} → {newWidth} × {newHeight}",
+      "savedVersion": "Opgeslagen als nieuwe versie. De vorige staat bij Versies.",
+      "savedNext": "Opgeslagen als {name} naast het origineel (dit formaat kan niet terug worden opgeslagen).",
+      "show": "Tonen"
     }
   },
   "invite": {
@@ -3337,7 +3373,11 @@
       "filesUploadFailed": "Het uploaden is afgebroken. Probeer het opnieuw.",
       "filesTooManyUploads": "Te veel uploads tegelijk. Wacht tot er één klaar is en probeer het opnieuw.",
       "filesImportBusy": "Er loopt al een andere import. Eén tegelijk.",
-      "filesImportNoGoogle": "Inloggen met Google is niet ingesteld op deze server."
+      "filesImportNoGoogle": "Inloggen met Google is niet ingesteld op deze server.",
+      "filesImageUnsupported": "Deze afbeelding kan hier niet worden bewerkt (JPEG, PNG, WebP, TIFF en GIF wel).",
+      "filesImageTooLarge": "De afbeelding is te groot om hier te bewerken.",
+      "filesImageBadOps": "Die bewerking kan niet worden uitgevoerd.",
+      "filesImageFailed": "De afbeelding kon niet worden bewerkt; mogelijk is ze beschadigd."
     }
   },
   "compose": {
@@ -5128,7 +5168,14 @@
     "profileChangeContact": "Ander contact kiezen…",
     "viewProfile": "Profiel bekijken",
     "viewProfileOf": "Profiel van {name} bekijken",
-    "mentionPerson": "{name} vermelden"
+    "mentionPerson": "{name} vermelden",
+    "disconnectKeep": "Verbinding verbreken en geschiedenis behouden",
+    "disconnectClear": "Verbinding verbreken en geschiedenis verwijderen",
+    "historyRemovedCount": "Verwijderde gesprekken: {count}",
+    "historyTotal": "Gesprekken: {count}",
+    "historyProgress": "Geschiedenis verwijderen: {done} van {total}",
+    "historyRemovedToast": "{count, plural, one {# gesprek uit Rave verwijderd.} other {# gesprekken uit Rave verwijderd.}}",
+    "disconnectHistoryLabel": "Chatgeschiedenis"
   },
   "mboxExport": {
     "exportConversation": "Gesprek exporteren (mbox)",
@@ -5266,7 +5313,10 @@
       "empty": "Geen bijlagen gevonden.",
       "more": "De nieuwste 200 worden getoond. Verfijn de filters om oudere te vinden.",
       "filters": "Filters",
-      "filtersOn": "{count, plural, one {# filter} other {# filters}}"
+      "filtersOn": "{count, plural, one {# filter} other {# filters}}",
+      "showMore": "{count, plural, one {Nog # bestand} other {Nog # bestanden}} tonen",
+      "showFewer": "Minder tonen",
+      "andMore": "+{count}"
     },
     "chat": {
       "showAs": "Tonen",
@@ -5316,7 +5366,8 @@
       "unpinHint": "Deze versie net als de andere laten verlopen",
       "restoreVersion": "Versie van {date} de huidige maken",
       "restoreHint": "Deze versie weer de huidige maken (als nieuwe versie: er gaat niets verloren)",
-      "restored": "De versie van {date} is weer de huidige"
+      "restored": "De versie van {date} is weer de huidige",
+      "pick": "Selecteer een bestand of map om de details te zien."
     },
     "upload": {
       "progress": "{percent} % van {size}",
@@ -5392,7 +5443,9 @@
       "sizeTitle": "Editor downloaden?",
       "sizeText": "{editor} downloadt de eerste keer ongeveer {size} MB; daarna bewaart de browser hem. Liefst via wifi.",
       "sizeContinue": "Editor openen",
-      "linkBlocked": "Communitylinks worden hier niet vanuit de editor geopend."
+      "linkBlocked": "Communitylinks worden hier niet vanuit de editor geopend.",
+      "closeConflictText": "Je hebt het document na het conflict gewijzigd. Deze wijzigingen bewaren als nog een conflictversie in de geschiedenis?",
+      "closeKeepConflict": "Bewaren als conflictversie"
     },
     "import": {
       "open": "Importeren",
@@ -5459,6 +5512,10 @@
         "link": "een link",
         "failed": "mislukt"
       }
-    }
+    },
+    "saveEditedImageHint": "De bewerkte afbeelding wordt opgeslagen als nieuw bestand met een link naar het bericht.",
+    "dragItems": "{count, plural, one {# item} other {# items}}",
+    "notAll": "{count, plural, one {# item is ongewijzigd gebleven} other {# items zijn ongewijzigd gebleven}}: {reason}",
+    "showInFolder": "Toon in map"
   }
 }

@@ -7,6 +7,7 @@ import { expectFocusTrapped, expectModalDialog, expectNoAxeViolations } from "@/
 import { TAGS, entry, mailItem, requests, stubFilesServer } from "@/test/filesServer";
 import type { MailAttachmentGroup } from "@/types/files";
 import { AttachFromFilesDialog, fileForAttaching } from "../AttachFromFilesDialog";
+import { setDateFormat } from "@/lib/dateLocale";
 import { MailAttachmentsView } from "../MailAttachmentsView";
 import { SaveToFilesDialog } from "../SaveToFilesDialog";
 
@@ -48,7 +49,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("Mail attachments", () => {
-  it("are grouped by message, a row opening to its files, with the message's tags marked as inherited", async () => {
+  it("are grouped by message with their files listed at once on a desktop, the message's tags marked as inherited", async () => {
     const { fetchMock } = stubFilesServer({ groups: GROUPS });
     renderQ(<MailAttachmentsView isMobile={false} query="" />);
     const groups = await screen.findAllByTestId("mail-attachment-group");
@@ -57,17 +58,37 @@ describe("Mail attachments", () => {
     const first = within(groups[0]);
     expect(first.getByText("Alice")).toBeTruthy();
     expect(first.getByText("Invoice December")).toBeTruthy();
-    expect(first.getByText("2 files")).toBeTruthy();
     expect(first.getByTitle("Receipts (the message's tag)")).toBeTruthy();
     // The sender's address when there is no name; the account it came from.
     expect(within(groups[1]).getByText("bob@example.com")).toBeTruthy();
     expect(within(groups[1]).getByText(/Work/)).toBeTruthy();
-
-    const toggle = first.getByRole("button", { expanded: false });
-    expect(first.queryByText("invoice.pdf")).toBeNull();
-    fireEvent.click(toggle);
-    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    // No row to open: the names are there.
+    expect(first.queryByRole("button", { name: /more files?$/ })).toBeNull();
     expect(first.getAllByTestId("mail-attachment").map((r) => within(r).getAllByRole("button")[0].textContent)).toEqual(["invoice.pdf", "terms.docx"]);
+  });
+
+  it("folds files past the third on a desktop", async () => {
+    const many = { ...GROUPS[0], attachments: ["a.pdf", "b.pdf", "c.pdf", "d.pdf", "e.pdf"].map((f, i) => mailItem({ attachment_id: String(i + 1), filename: f })) };
+    stubFilesServer({ groups: [many] });
+    renderQ(<MailAttachmentsView isMobile={false} query="" />);
+    const group = within(await screen.findByTestId("mail-attachment-group"));
+    expect(group.getAllByTestId("mail-attachment")).toHaveLength(3);
+    fireEvent.click(group.getByRole("button", { name: "Show 2 more files" }));
+    expect(group.getAllByTestId("mail-attachment")).toHaveLength(5);
+    fireEvent.click(group.getByRole("button", { name: "Show fewer" }));
+    expect(group.getAllByTestId("mail-attachment")).toHaveLength(3);
+  });
+
+  it("on a phone, a folded row names its first file and how many more, and opens to all of them", async () => {
+    stubFilesServer({ groups: GROUPS });
+    renderQ(<MailAttachmentsView isMobile query="" />);
+    const first = within((await screen.findAllByTestId("mail-attachment-group"))[0]);
+    expect(first.getByText("invoice.pdf")).toBeTruthy();
+    expect(first.getByText("+1")).toBeTruthy();
+    expect(first.queryAllByTestId("mail-attachment")).toHaveLength(0);
+    fireEvent.click(first.getByRole("button", { expanded: false }));
+    expect(first.getByText("2 files")).toBeTruthy();
+    expect(first.getAllByTestId("mail-attachment")).toHaveLength(2);
   });
 
   it("can be one flat list, and filtered by type", async () => {
@@ -81,11 +102,26 @@ describe("Mail attachments", () => {
     await waitFor(() => expect(requests(fetchMock, "GET", "/files/sources/mail-attachments").at(-1)!.url).toContain("type=pdf"));
   });
 
+  it("takes the date filters in the ISO format when that is the date format chosen", async () => {
+    setDateFormat("iso");
+    try {
+      const { fetchMock } = stubFilesServer({ groups: GROUPS });
+      renderQ(<MailAttachmentsView isMobile={false} query="" />);
+      await screen.findAllByTestId("mail-attachment-group");
+      const after = screen.getByRole("textbox", { name: "After" }) as HTMLInputElement;
+      fireEvent.change(after, { target: { value: "2026-12-01" } });
+      fireEvent.blur(after);
+      await waitFor(() => expect(requests(fetchMock, "GET", "/files/sources/mail-attachments").at(-1)!.url).toContain("after=2026-12-01"));
+      expect(after.value).toBe("2026-12-01");
+    } finally {
+      setDateFormat("browser");
+    }
+  });
+
   it("saves one to My files from its row", async () => {
     const { fetchMock } = stubFilesServer({ groups: GROUPS });
     renderQ(<MailAttachmentsView isMobile={false} query="" />);
-    fireEvent.click((await screen.findAllByRole("button", { expanded: false }))[1]);
-    fireEvent.click(screen.getByRole("button", { name: "Save beach.jpg to Files" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Save beach.jpg to Files" }));
     const dialog = await screen.findByRole("dialog", { name: "Save to Files" });
     fireEvent.click(await within(dialog).findByRole("button", { name: "Save to “Saved from mail”" }));
     await waitFor(() => expect(requests(fetchMock, "POST", /save-to-files$/).map((r) => r.url)).toEqual(["/messages/f-inbox/9/attachments/1/save-to-files"]));

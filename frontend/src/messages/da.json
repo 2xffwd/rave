@@ -2940,6 +2940,42 @@
         "oneEdit": "{domain} adskiller sig fra {like} med ét bogstav.",
         "mixedScript": "{domain} blander bogstaver fra forskellige alfabeter, et trick for at ligne et andet navn."
       }
+    },
+    "image": {
+      "viewBar": "Billedvisning",
+      "zoomIn": "Zoom ind",
+      "zoomOut": "Zoom ud",
+      "fit": "Tilpas",
+      "actualSize": "Faktisk størrelse (100 %)",
+      "turnViewLeft": "Drej visningen til venstre",
+      "turnViewRight": "Drej visningen til højre",
+      "edit": "Hurtig redigering",
+      "editHint": "Rotér, spejlvend, skift størrelse eller beskær; gemmes som en ny version",
+      "editCopyHint": "Rotér, spejlvend, skift størrelse eller beskær; gemmes som en kopi i Filer",
+      "editBar": "Rediger billede",
+      "rotateLeft": "Rotér til venstre",
+      "rotateRight": "Rotér til højre",
+      "flipHorizontal": "Spejlvend vandret",
+      "flipVertical": "Spejlvend lodret",
+      "resize": "Skift størrelse",
+      "resizeMail": "Til mail ({side} px længste side)",
+      "resizeHalf": "Halv størrelse (50 %)",
+      "resizeSide": "Længste side",
+      "apply": "Anvend",
+      "crop": "Beskær",
+      "cropHint": "Træk i rammen eller dens hjørner",
+      "applyCrop": "Beskær",
+      "cancelCrop": "Annuller beskæring",
+      "undo": "Fortryd",
+      "cancel": "Annuller",
+      "save": "Gem",
+      "saveCopy": "Gem i Filer…",
+      "saving": "Gemmer…",
+      "size": "{width} × {height}",
+      "newSize": "{width} × {height} → {newWidth} × {newHeight}",
+      "savedVersion": "Gemt som en ny version. Den tidligere ligger under Versioner.",
+      "savedNext": "Gemt som {name} ved siden af originalen (formatet kan ikke gemmes tilbage).",
+      "show": "Vis"
     }
   },
   "invite": {
@@ -3337,7 +3373,11 @@
       "filesUploadFailed": "Uploaden blev afbrudt. Prøv igen.",
       "filesTooManyUploads": "For mange uploads på én gang. Vent til en er færdig, og prøv igen.",
       "filesImportBusy": "En anden import kører. Én ad gangen.",
-      "filesImportNoGoogle": "Log ind med Google er ikke sat op på denne server."
+      "filesImportNoGoogle": "Log ind med Google er ikke sat op på denne server.",
+      "filesImageUnsupported": "Dette billede kan ikke redigeres her (JPEG, PNG, WebP, TIFF og GIF kan).",
+      "filesImageTooLarge": "Billedet er for stort til at blive redigeret her.",
+      "filesImageBadOps": "Den redigering kan ikke udføres.",
+      "filesImageFailed": "Billedet kunne ikke redigeres; det kan være beskadiget."
     }
   },
   "compose": {
@@ -5128,7 +5168,14 @@
     "profileChangeContact": "Skift kontakt…",
     "viewProfile": "Vis profil",
     "viewProfileOf": "Vis profil for {name}",
-    "mentionPerson": "Nævn {name}"
+    "mentionPerson": "Nævn {name}",
+    "disconnectKeep": "Afbryd og behold historik",
+    "disconnectClear": "Afbryd og fjern historik",
+    "historyRemovedCount": "Fjernede samtaler: {count}",
+    "historyTotal": "Samtaler: {count}",
+    "historyProgress": "Fjerner historik: {done} af {total}",
+    "historyRemovedToast": "{count, plural, one {# samtale fjernet fra Rave.} other {# samtaler fjernet fra Rave.}}",
+    "disconnectHistoryLabel": "Chathistorik"
   },
   "mboxExport": {
     "exportConversation": "Eksportér samtalen (mbox)",
@@ -5266,7 +5313,10 @@
       "empty": "Ingen vedhæftede filer matcher.",
       "more": "De nyeste 200 vises. Indsnævr filtrene for at finde ældre.",
       "filters": "Filtre",
-      "filtersOn": "{count, plural, one {# filter} other {# filtre}}"
+      "filtersOn": "{count, plural, one {# filter} other {# filtre}}",
+      "showMore": "Vis {count, plural, one {# fil mere} other {# filer mere}}",
+      "showFewer": "Vis færre",
+      "andMore": "+{count}"
     },
     "chat": {
       "showAs": "Vis",
@@ -5316,7 +5366,8 @@
       "unpinHint": "Lad denne version forsvinde med alderen, som de andre",
       "restoreVersion": "Gør versionen fra {date} aktuel",
       "restoreHint": "Gør denne version aktuel igen (som en ny version: intet går tabt)",
-      "restored": "Versionen fra {date} er aktuel igen"
+      "restored": "Versionen fra {date} er aktuel igen",
+      "pick": "Vælg en fil eller mappe for at se detaljer."
     },
     "upload": {
       "progress": "{percent} % af {size}",
@@ -5392,7 +5443,9 @@
       "sizeTitle": "Hent editoren?",
       "sizeText": "{editor} henter omkring {size} MB første gang; derefter gemmer browseren den. Helst på wifi.",
       "sizeContinue": "Åbn editoren",
-      "linkBlocked": "Links til fællesskabet åbnes ikke fra editoren her."
+      "linkBlocked": "Links til fællesskabet åbnes ikke fra editoren her.",
+      "closeConflictText": "Du har ændret dokumentet efter konflikten. Gem ændringerne som endnu en konfliktversion i historikken?",
+      "closeKeepConflict": "Gem som konfliktversion"
     },
     "import": {
       "open": "Importér",
@@ -5459,6 +5512,10 @@
         "link": "et link",
         "failed": "mislykkedes"
       }
-    }
+    },
+    "saveEditedImageHint": "Det redigerede billede gemmes som en ny fil med et link til dets besked.",
+    "dragItems": "{count, plural, one {# element} other {# elementer}}",
+    "notAll": "{count, plural, one {# element blev ikke ændret} other {# elementer blev ikke ændret}}: {reason}",
+    "showInFolder": "Vis i mappen"
   }
 }

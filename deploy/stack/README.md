@@ -726,7 +726,10 @@ languages). Tika then reads only text layers and Office files, and `TIKA_OCR` is
 
 **`compose.ocr.yml` is deprecated.** It is now empty and harmless, `./rave-stack update` takes it
 out of `COMPOSE_FILE` in `.env` by itself (and says so), and the file goes away in 0.19;
-`TIKA_OCR_LANGS` is no longer used. Tika then needs 1.5 GB instead of 2.5 GB. The rest of this
+`TIKA_OCR_LANGS` is no longer used: if it listed languages your users' interface languages do
+not cover, set `OCR_LANGS` to the same list (and, for languages outside Rave's 12, add their data
+with `OCR_TESSDATA`, [languages](../../docs/attachment-search.md#languages)); the update and Rave's
+log say so. Tika then needs 1.5 GB instead of 2.5 GB. The rest of this
 section describes OCR in Tika as it was up to 0.17.
 
 Tika reads the text layer of PDFs and Office files. A scanned letter, a receipt photographed with
@@ -854,7 +857,7 @@ COMPOSE_FILE=docker-compose.yml:compose.editors.yml   # with Gotenberg: docker-c
 FILES_ENABLED=true
 RAVE_OFFICE_DOMAIN=office.example.com
 #RAVE_OFFICE_PORT=3002            # where your reverse proxy finds the editors (127.0.0.1 only)
-#RAVE_OFFICE_IMAGE=rave-office    # an image you built: docker compose build office
+#RAVE_OFFICE_IMAGE=rave-office    # an image you built: docker build -t rave-office deploy/office
 ```
 
 then `docker compose up -d`. The override adds two services from the
@@ -874,17 +877,22 @@ of `OFFICE_PREVIEW_TIMEOUT_SECS`, Gotenberg the rest. Same allow-list, size limi
 and cache as above; the cache does not care which converter made a PDF.
 
 **Isolation.** The editors' origin only ever gets the bytes of the file being edited, by
-`postMessage` from the Rave page (origins checked both ways); it never sees Rave's cookies, and
-its nginx lets only `https://${RAVE_DOMAIN}` frame it (`frame-ancestors`). The converter gets no
+`postMessage` from the Rave page (origins checked both ways); Rave refuses the editors' pages its
+WebSocket (its API answers them nothing they can read or change), frames them sandboxed (no navigating Rave's page away), and their nginx
+lets only `https://${RAVE_DOMAIN}` frame them (`frame-ancestors`) and lets them reach nothing
+but their own origin (`Content-Security-Policy`, [deploy/office](../office/README.md#what-the-editors-may-reach)). The converter gets no
 published port and sits on a network of its own (`office-cli`, no way out to the internet) that
 only Rave joins, with a read-only file system, the files in memory (`/tmp`, 512 MB), all
 capabilities dropped, `no-new-privileges`, one CPU (`RAVE_OFFICE_CONVERT_CPUS`), 1 GB
 (`RAVE_OFFICE_CONVERT_MEMORY`) and 128 processes; each file is converted in a fresh directory by
 a CLI with an empty environment, killed after `OFFICE_PREVIEW_TIMEOUT_SECS`.
 
-**Image.** `docker compose build office` builds it from `deploy/office` (about 470 MB; it
-downloads ArtCraft's signed releases and checks them against pinned checksums and the release
-key), until it is published. Upgrading ArtCraft: [deploy/office/README.md](../office/README.md#upgrading-artcraft).
+**Image.** `ghcr.io/henrikekblad/rave-office` (amd64 and arm64, about 470 MB) is published with
+each Rave release under its version, and `compose.editors.yml` pins the one of its release, so
+`./rave-stack update` moves both together. To build it yourself from a checkout:
+`docker build -t rave-office deploy/office` (it downloads ArtCraft's signed releases and checks
+them against pinned checksums and the release key), then `RAVE_OFFICE_IMAGE=rave-office` in
+`.env`. Upgrading ArtCraft: [deploy/office/README.md](../office/README.md#upgrading-artcraft).
 
 ## Chat
 
@@ -1134,8 +1142,9 @@ search, the text PDF still is, and a new mail's scanned PDF and PNG are found di
 | `.env.example` | Everything you may set; copy to `.env`. |
 | `compose.build.yml` | Build Rave from this checkout. |
 | `compose.imaps.yml` | Publish IMAPS for native apps. |
-| `compose.ocr.yml` | OCR for scanned PDFs and images (builds `tika/Dockerfile`). |
+| `compose.ocr.yml` | Empty since 0.18 (OCR is built into Rave); goes away in 0.19. |
 | `compose.office.yml` | Previews of Office and OpenDocument attachments (Gotenberg). |
+| `compose.editors.yml` | Document editors for Files and the Word/PowerPoint converter (`rave-office`, beta). |
 | `dovecot/dovecot.conf` | Dovecot 2.4: passwd-file users, IMAP/LMTP/ManageSieve, Sieve, no FTS. |
 | `dovecot/start.sh` | Writes the storage settings from `.env`, then starts Dovecot. |
 | `tika/tika-config.xml` | Tika's memory and time limits. |
@@ -1143,6 +1152,7 @@ search, the text PDF still is, and a new mail's scanned PDF and PNG are found di
 | `chat/init.sh` | Chat profile: makes the homeserver config, bridge registrations and secrets. |
 | `chat/bridge-start.sh` | Chat profile: applies the wiring to a bridge's config, then starts it. |
 | `Caddyfile` | The optional HTTPS proxy. |
+| `Caddyfile.editors` | The same with the editors' host name (`RAVE_OFFICE_DOMAIN`), used with `compose.editors.yml`. |
 | `rave-stack` | User management, export, backup and updates. |
 | `.rave-stack.sums` | Written by `./rave-stack update` outside a git checkout: the files as the last update installed them. |
 | `.rave-stack.applied` | Written by `./rave-stack update`: the release and the files the running services read, as it last applied them. |

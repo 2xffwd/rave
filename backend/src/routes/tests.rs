@@ -4180,7 +4180,8 @@
 
         let mock_smtp: Arc<dyn SmtpClient> = Arc::new(MockSmtpClient::new());
         let mock_imap: Arc<dyn ImapClient> = Arc::new(MockImapClient::new());
-        let app = create_router(AppServices { config, store, imap_client: mock_imap, smtp_client: mock_smtp, search_engine: test_search_engine(data_dir.path().to_str().unwrap()), db_pool_manager: test_db_pool_manager(data_dir.path().to_str().unwrap()), ..test_services("/tmp") });
+        let db_pool_manager = test_db_pool_manager(data_dir.path().to_str().unwrap());
+        let app = create_router(AppServices { config, store, imap_client: mock_imap, smtp_client: mock_smtp, search_engine: test_search_engine(data_dir.path().to_str().unwrap()), db_pool_manager: db_pool_manager.clone(), ..test_services("/tmp") });
 
         let mut req = Request::builder()
             .method("POST")
@@ -4203,6 +4204,11 @@
         let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(json["status"], "sent");
         assert!(json["message_id"].as_str().is_some());
+        // Usage counts (crate::internal_stats): one message, its size, by hour.
+        let stats = db_pool_manager.stats();
+        assert_eq!(stats.pending(&user_hash, crate::internal_stats::Key::MailSent), 1);
+        assert_eq!(stats.pending(&user_hash, crate::internal_stats::Key::MailSentBytes), 6);
+        assert_eq!(stats.pending(&user_hash, crate::internal_stats::Key::MailReplied), 0);
     }
 
     #[tokio::test]
@@ -9029,6 +9035,21 @@ exit 0
         }
 
         #[tokio::test]
+        async fn a_name_with_non_ascii_letters_previews() {
+            // The header value was built from the raw name, which only
+            // takes ASCII: a 500 after a successful conversion.
+            let (url, _hits) = fake_gotenberg(Fake::Pdf).await;
+            let env = Env::new(Some(&url), vec![attachment("Mottagningsbekräftelse.docx", DOCX, b"PK\x03\x04 fake docx")], MB, Duration::from_secs(5));
+            let (status, headers, body) = env.get(42, 0, true).await;
+            assert_eq!(status, StatusCode::OK);
+            assert_eq!(
+                headers.get("content-disposition").unwrap(),
+                "inline; filename=\"Mottagningsbekr_ftelse.pdf\"; filename*=UTF-8''Mottagningsbekr%C3%A4ftelse.pdf"
+            );
+            assert_eq!(body, b"%PDF-1.7 converted docx");
+        }
+
+        #[tokio::test]
         async fn converts_an_office_attachment_and_serves_the_cached_pdf_after() {
             let (url, hits) = fake_gotenberg(Fake::Pdf).await;
             let env = Env::new(Some(&url), vec![attachment("Report \"Q3\".docx", DOCX, b"PK\x03\x04 fake docx")], MB, Duration::from_secs(5));
@@ -9036,7 +9057,7 @@ exit 0
             let (status, headers, body) = env.get(42, 0, true).await;
             assert_eq!(status, StatusCode::OK);
             assert_eq!(headers.get("content-type").unwrap(), "application/pdf");
-            assert_eq!(headers.get("content-disposition").unwrap(), "inline; filename=\"Report Q3.pdf\"");
+            assert_eq!(headers.get("content-disposition").unwrap(), "inline; filename=\"Report Q3.pdf\"; filename*=UTF-8''Report%20Q3.pdf");
             assert_eq!(headers.get("x-content-type-options").unwrap(), "nosniff");
             assert_eq!(headers.get("content-security-policy").unwrap(), crate::routes::untrusted::SANDBOX_CSP);
             assert_eq!(body, b"%PDF-1.7 converted docx");

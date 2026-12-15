@@ -159,6 +159,10 @@ export const SERVER_ERROR_KEYS = {
   FILES_CONFLICT: "filesConflict",
   FILES_UPLOAD_FAILED: "filesUploadFailed",
   FILES_TOO_MANY_UPLOADS: "filesTooManyUploads",
+  FILES_IMAGE_UNSUPPORTED: "filesImageUnsupported",
+  FILES_IMAGE_TOO_LARGE: "filesImageTooLarge",
+  FILES_IMAGE_BAD_OPS: "filesImageBadOps",
+  FILES_IMAGE_FAILED: "filesImageFailed",
   FILES_IMPORT_BUSY: "filesImportBusy",
   FILES_IMPORT_NO_GOOGLE: "filesImportNoGoogle",
 } as const;

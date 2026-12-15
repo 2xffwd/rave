@@ -257,10 +257,13 @@ export function DriveImportControls({
   account,
   job,
   onOpenFolder,
+  showEmail = false,
 }: {
   account: { id: number; email: string; drive_scope?: boolean };
   job?: FilesImportView;
   onOpenFolder?: (id: number) => void;
+  /** In the Files dialog, which lists every Google account: name the account. */
+  showEmail?: boolean;
 }) {
   const t = useTranslations("files.import");
   const start = useStartDriveImport();
@@ -281,6 +284,7 @@ export function DriveImportControls({
     );
   return (
     <div className="space-y-2" data-testid={`drive-import-${account.id}`}>
+      {showEmail && <p className="text-sm font-medium">{account.email}</p>}
       {!running && (
         <div className="space-y-2">
           <label className="flex items-center gap-2 text-sm">
@@ -384,7 +388,11 @@ export function FilesImportDialog({ onClose, onOpenFolder }: { onClose: () => vo
           ) : accounts.length === 0 ? (
             <p className="text-xs text-muted-foreground">{t("driveNoGoogle")}</p>
           ) : (
-            accounts.map((a) => <DriveImportControls key={a.id} account={a} job={driveImportOf(jobs, a.email)} onOpenFolder={open} />)
+            <div className="space-y-4">
+              {accounts.map((a) => (
+                <DriveImportControls key={a.id} account={a} job={driveImportOf(jobs, a.email)} onOpenFolder={open} showEmail />
+              ))}
+            </div>
           )}
         </section>
         <section className="space-y-2">
