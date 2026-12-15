@@ -36,6 +36,11 @@ export function isPsd(contentType: string, filename?: string | null): boolean {
   return /^image\/(vnd\.adobe\.photoshop|x-photoshop|psd)$/i.test(contentType.split(";")[0].trim()) || (!!filename && /\.(psd|psb|psdt)$/i.test(filename));
 }
 
+/** JPEG 2000 (JP2, J2K), by type or name: browsers no longer show it, so the server converts it to JPEG (capability `jp2_preview`, every build). */
+export function isJp2(contentType: string, filename?: string | null): boolean {
+  return /^image\/(jp2|jpx|j2c|x-jp2)$/i.test(contentType.split(";")[0].trim()) || (!!filename && /\.(jp2|jpf|jpx|j2k|j2c|jpc)$/i.test(filename));
+}
+
 // pdf.js is large: its chunk is only fetched when a PDF is opened.
 const PdfPreview = lazy(() => import("./PdfPreview"));
 const MessagePreview = lazy(() => import("./MessagePreview"));
@@ -122,8 +127,8 @@ const THUMB_WINDOW = 10;
 const THUMB_BYTES = 8 * 1024 * 1024;
 /** …the others as an icon, so a folder of photos is not all loaded at once. */
 function thumbnailShown(thumb: Attachment, i: number, index: number): boolean {
-  // A HEIC or PSD picture would need converting on the server: an icon.
-  return thumb.content_type.startsWith("image/") && !isHeic(thumb.content_type, thumb.filename) && !isPsd(thumb.content_type, thumb.filename) && Math.abs(i - index) <= THUMB_WINDOW && thumb.size <= THUMB_BYTES;
+  // A HEIC, PSD or JPEG 2000 picture would need converting on the server: an icon.
+  return thumb.content_type.startsWith("image/") && !isHeic(thumb.content_type, thumb.filename) && !isPsd(thumb.content_type, thumb.filename) && !isJp2(thumb.content_type, thumb.filename) && Math.abs(i - index) <= THUMB_WINDOW && thumb.size <= THUMB_BYTES;
 }
 
 /** The start of `url` as text, at most `max` bytes, and whether there was more. */
@@ -260,10 +265,12 @@ export function AttachmentPreviewer({
   // (not files only this browser has).
   const asOffice = (!urlOf || !!officeUrlOf) && officePreview && officeKind(att.content_type, att.filename) !== null;
   const asPdf = asOffice || isPdfType(att.content_type);
-  // HEIC and PSD pictures as JPEG from the server (not files only this
-  // browser has). The server reads only a PSD's composite: no size limit here.
+  // HEIC, PSD and JPEG 2000 pictures as JPEG from the server (not files
+  // only this browser has). The server reads only a PSD's composite: no size
+  // limit here.
   const asPsd = (!urlOf || !!heicUrlOf) && isPsd(att.content_type, att.filename);
-  const asHeic = asPsd || ((!urlOf || !!heicUrlOf) && heicPreview && isHeic(att.content_type, att.filename));
+  const asJp2 = (!urlOf || !!heicUrlOf) && isJp2(att.content_type, att.filename);
+  const asHeic = asPsd || asJp2 || ((!urlOf || !!heicUrlOf) && heicPreview && isHeic(att.content_type, att.filename));
 
   const goPrev = useCallback(() => {
     if (!editing) setIndex((i) => Math.max(0, i - 1));

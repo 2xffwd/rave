@@ -1,6 +1,7 @@
-//! HEIC/HEIF pictures and Photoshop files (PSD/PSB, their composite image)
-//! as JPEG, for the thumbnails of Files and for the previews in the browser
-//! (only Safari shows HEIC, no browser PSD), and the first page of a PDF as
+//! HEIC/HEIF pictures, Photoshop files (PSD/PSB, their composite image) and
+//! JPEG 2000 files as JPEG, for the thumbnails of Files and for the previews
+//! in the browser (only Safari shows HEIC, no browser PSD or, any longer,
+//! JPEG 2000), and the first page of a PDF as
 //! JPEG, for the thumbnails. The file is decoded by a worker
 //! process, `rav-email-server ocr-worker --kind jpeg|pdf-jpeg`, with the
 //! OCR's limits (`OCR_MEMORY_MB`, CPU and wall time, no files written, ...;
@@ -141,10 +142,16 @@ pub fn is_psd(data: &[u8]) -> bool {
     super::psd::is_psd(data)
 }
 
+/// Whether `data` is a JPEG 2000 file (JP2 or raw codestream, from its
+/// first bytes): converted in every build.
+pub fn is_jpx(data: &[u8]) -> bool {
+    super::jpx::is_jpx(data)
+}
+
 /// Whether `data` is a picture the worker converts to JPEG in this build:
-/// HEIC/HEIF (cargo feature `heic`) or PSD/PSB.
+/// HEIC/HEIF (cargo feature `heic`), PSD/PSB or JPEG 2000.
 pub fn converts(data: &[u8]) -> bool {
-    is_psd(data) || (available() && is_heif(data))
+    is_psd(data) || is_jpx(data) || (available() && is_heif(data))
 }
 
 /// Whether a file of this type and name is a HEIC/HEIF picture by its
@@ -154,9 +161,9 @@ pub fn named_heif(content_type: &str, filename: Option<&str>) -> bool {
     matches!(ct.as_str(), "image/heic" | "image/heif" | "image/heic-sequence" | "image/heif-sequence")
 }
 
-/// The HEIC/HEIF picture (upright) or PSD/PSB file (its composite) `data`
-/// as a JPEG, at most `max_side` pixels on the long side. Waits for a free
-/// slot for `user`.
+/// The HEIC/HEIF picture (upright), PSD/PSB file (its composite) or JPEG
+/// 2000 file `data` as a JPEG, at most `max_side` pixels on the long side.
+/// Waits for a free slot for `user`.
 pub async fn picture_to_jpeg(user: &str, data: &[u8], max_side: u32, quality: u8) -> Result<Vec<u8>, OcrError> {
     if !converts(data) {
         return Err(OcrError::Unreadable("this build of Rave has no HEIC decoder (cargo feature `heic`)".into()));

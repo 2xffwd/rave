@@ -1,4 +1,6 @@
-//! JPEG 2000: the JPXDecode images of scanned PDF pages, for the OCR. Decoded with hayro-jpeg2000 (pure Rust, MIT or
+//! JPEG 2000: the JPXDecode images of scanned PDF pages, and JP2/J2K files
+//! (for the OCR, the thumbnails of Files and the JPEG preview: browsers no
+//! longer show JPEG 2000). Decoded with hayro-jpeg2000 (pure Rust, MIT or
 //! Apache-2.0, unsafe code forbidden; the crate is already in the build as
 //! the PDF renderer's JPEG 2000 decoder). Like everything under `ocr` this
 //! runs in the worker process, never in the server: the worker's limits on
@@ -10,6 +12,8 @@
 //! (JPEG 2000 stores halves, quarters, ... of the picture), which is
 //! plenty for the OCR and for a preview: a 600 dpi colour A4 scan comes out
 //! at 300 dpi.
+
+use image::{DynamicImage, GrayImage, RgbImage};
 
 use super::decode::DecodeError;
 use super::gray::{Gray, MAX_DECODE_PIXELS, cmyk_luma};
@@ -168,6 +172,33 @@ pub fn to_gray(data: &[u8]) -> Result<Gray, DecodeError> {
     Ok(Gray { width: d.width, height: d.height, data: gray })
 }
 
+/// A JPEG 2000 file as a JPEG of at most `max_side` pixels on the long side
+/// (made smaller, never larger), for thumbnails and previews.
+pub fn to_jpeg(data: &[u8], max_side: u32, quality: u8) -> Result<Vec<u8>, DecodeError> {
+    let d = decode(data)?;
+    let bad = || invalid("decoded size differs from the header");
+    let img = match d.channels {
+        Channels::Gray => DynamicImage::ImageLuma8(GrayImage::from_raw(d.width, d.height, d.data).ok_or_else(bad)?),
+        Channels::Rgb => DynamicImage::ImageRgb8(RgbImage::from_raw(d.width, d.height, d.data).ok_or_else(bad)?),
+        Channels::Cmyk => {
+            let rgb = d.data.as_chunks::<4>().0.iter().flat_map(|p| cmyk_rgb(p[0], p[1], p[2], p[3])).collect();
+            DynamicImage::ImageRgb8(RgbImage::from_raw(d.width, d.height, rgb).ok_or_else(bad)?)
+        }
+    };
+    let max_side = max_side.max(1);
+    let img = if img.width() > max_side || img.height() > max_side { img.thumbnail(max_side, max_side) } else { img };
+    let mut out = Vec::new();
+    let enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, quality.clamp(1, 100));
+    img.write_with_encoder(enc).map_err(|e| DecodeError::Invalid(format!("JPEG: {e}")))?;
+    Ok(out)
+}
+
+/// CMYK to RGB without colour management.
+fn cmyk_rgb(c: u8, m: u8, y: u8, k: u8) -> [u8; 3] {
+    let ink = |v: u8| (u32::from(255 - v) * u32::from(255 - k) / 255) as u8;
+    [ink(c), ink(m), ink(y)]
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -199,6 +230,15 @@ pub(crate) mod tests {
         // Transparent black is white paper.
         let g = to_gray(&fixture("alpha.jp2")).unwrap();
         assert_eq!((g.data[16 * 32 + 4], g.data[16 * 32 + 28]), (0, 255));
+        // As JPEG: made smaller, never larger.
+        for (name, side, want) in [("letter.jp2", 340, (340, 140)), ("halves.j2k", 4096, (64, 32)), ("alpha.jp2", 16, (16, 16))] {
+            let jpeg = to_jpeg(&fixture(name), side, 80).unwrap();
+            let back = image::load_from_memory(&jpeg).unwrap();
+            assert_eq!((back.width(), back.height()), want, "{name}");
+        }
+        let jpeg = image::load_from_memory(&to_jpeg(&fixture("halves.j2k"), 64, 95).unwrap()).unwrap().into_rgb8();
+        let red = jpeg.get_pixel(48, 4);
+        assert!(red[0] > 200 && red[1] < 60 && red[2] < 60, "{red:?}");
     }
 
     #[test]
@@ -217,6 +257,7 @@ pub(crate) mod tests {
                 bad[i] ^= 0x5a;
             }
             let _ = to_gray(&bad);
+            let _ = to_jpeg(&bad, 100, 80);
         }
     }
 

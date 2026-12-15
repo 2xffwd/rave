@@ -19,6 +19,8 @@
 //!   by the worker as HEIC pictures are, the layers left out before (so
 //!   only the flat picture counts against the size limit). A file saved
 //!   without "Maximize compatibility" has none, and keeps its icon.
+//! - JPEG 2000 files (JP2, J2K): read by the worker as HEIC pictures are,
+//!   in every build.
 //! - Office documents (issue #114, what the preview converts): converted to
 //!   PDF by the office converter through the preview's own cache
 //!   ([`crate::office_preview`], so opening the preview later does not
@@ -178,9 +180,9 @@ async fn picture_or_pdf(user: &str, source: Source<'_>, size: u64, cached: &Path
     if size > MAX_BYTES {
         return Ok(None);
     }
-    if render::is_heif(&head) || pdf_thumb::is_pdf(&head) {
-        let pdf = !render::is_heif(&head);
-        if !pdf && !render::available() {
+    if render::is_heif(&head) || render::is_jpx(&head) || pdf_thumb::is_pdf(&head) {
+        let pdf = pdf_thumb::is_pdf(&head);
+        if !pdf && !render::converts(&head) {
             return Ok(None);
         }
         let slot = render::slot(user).await.map_err(|e| std::io::Error::other(e.to_string()))?;
@@ -192,7 +194,7 @@ async fn picture_or_pdf(user: &str, source: Source<'_>, size: u64, cached: &Path
         return if pdf {
             in_worker(render::pdf_to_jpeg_in(&slot, &data, SIZE, JPEG_QUALITY).await, "PDF", cached).await
         } else {
-            in_worker(render::picture_to_jpeg_in(&slot, &data, SIZE, JPEG_QUALITY).await, "HEIC picture", cached).await
+            in_worker(render::picture_to_jpeg_in(&slot, &data, SIZE, JPEG_QUALITY).await, "HEIC or JPEG 2000 picture", cached).await
         };
     }
     let _permit = RUNNING.acquire().await.map_err(std::io::Error::other)?;

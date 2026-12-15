@@ -212,8 +212,8 @@ fn run_pdf_text(limit: usize, budget: Duration) -> i32 {
     }
 }
 
-/// `--kind jpeg`: a HEIC/HEIF picture or a PSD/PSB file (its composite) on
-/// stdin, a JPEG of it on stdout;
+/// `--kind jpeg`: a HEIC/HEIF picture, a PSD/PSB file (its composite) or a
+/// JPEG 2000 file on stdin, a JPEG of it on stdout;
 /// `--kind pdf-jpeg`: a PDF on stdin, its first page as a JPEG on stdout
 /// (`super::render`).
 fn run_jpeg(pdf: bool, max_side: u32, quality: u8) -> i32 {
@@ -226,6 +226,8 @@ fn run_jpeg(pdf: bool, max_side: u32, quality: u8) -> i32 {
         super::pdf_thumb::first_page_jpeg(&data, max_side, quality)
     } else if super::psd::is_psd(&data) {
         super::psd::to_jpeg(&data, max_side, quality)
+    } else if super::jpx::is_jpx(&data) {
+        super::jpx::to_jpeg(&data, max_side, quality)
     } else {
         super::heif::to_jpeg(&data, max_side, quality)
     };
@@ -328,6 +330,18 @@ pub(crate) mod tests {
         let (served, text) = run_fake(&crate::ocr::jpx::tests::fixture("letter.pdf"), &opts(Kind::Pdf));
         assert_eq!(served, Served::Pages(1));
         assert!(text.starts_with("page 1700x700 dark"), "{text}");
+    }
+
+    #[test]
+    fn jpeg_2000_files_are_read() {
+        let jp2 = crate::ocr::jpx::tests::fixture("letter.jp2");
+        let (served, text) = run_fake(&jp2, &opts(Kind::Image));
+        assert_eq!(served, Served::Pages(1));
+        assert!(text.starts_with("page 1700x700 dark"), "{text}");
+        // Black half and red quarter count as dark.
+        let (served, text) = run_fake(&crate::ocr::jpx::tests::fixture("halves.j2k"), &opts(Kind::Image));
+        assert_eq!((served, text.as_str()), (Served::Pages(1), "page 64x32 dark 0.75"));
+        assert!(matches!(run_fake(&jp2[..200], &opts(Kind::Image)).0, Served::Unreadable(_)));
     }
 
     #[test]
@@ -462,6 +476,7 @@ mod tesseract_tests {
             ("JBIG2 PDF", pdf_with_images(vec![jbig2], None), Kind::Pdf),
             // Grey JPEG 2000, lossy (1:50), as img2pdf puts a JP2 file in a PDF.
             ("JPEG 2000 PDF", crate::ocr::jpx::tests::fixture("letter.pdf"), Kind::Pdf),
+            ("JP2", crate::ocr::jpx::tests::fixture("letter.jp2"), Kind::Image),
         ] {
             let got = read(&tessdata, &data, kind);
             assert!(recall(&letter, &got) >= 0.95, "{form}: {got}");
