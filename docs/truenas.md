@@ -16,7 +16,7 @@ Tika). Rave's built-in OCR can take up to 1 GB more for a moment while it reads 
 2. The form has sensible defaults; you can install it as it is. What you may want to look at:
    - **Enable Attachment Search (Apache Tika)**: on by default. Rave reads PDF, Office and
      OpenDocument attachments without it (0.18 and later); turn it off to save up to 1.5 GB
-     ([attachment search](attachment-search.md)).
+     ([attachment search](search.md)).
    - **WebUI Port**: 30657. Rave listens on the same port inside the container, so it cannot be
      24, 143, 993, 4190 or 8080 (the built-in mail server uses those inside).
    - **IMAPS Port**: off. Publish it to read the mailboxes with other mail apps ([below](#other-mail-apps-imaps)).
@@ -83,7 +83,7 @@ migrations run at start. Read the [changelog](../CHANGELOG.md) first.
 ## Files
 
 Files, your own files and folders next to the mail with versions, a trash, thumbnails, search
-inside the files and every mail attachment in one place ([features](features.md#files)), is on
+inside the files and every mail attachment in one place ([Files](files.md)), is on
 in the all-in-one image (since 0.19). To hide it: *Apps* → *rave* → *Edit*, and under *Additional Environment Variables*
 add `FILES_ENABLED` with the value `false`, then *Save*; the files kept stay in the dataset.
 Each user's files are kept under `rave/<user>/files/`, so they are in the backup of that

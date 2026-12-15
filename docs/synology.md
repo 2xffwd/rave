@@ -150,7 +150,7 @@ again. Afterwards *Image* → *Action* → *Remove unused images* frees the old 
 ## Files
 
 Files, your own files and folders next to the mail with versions, a trash, thumbnails, search
-inside the files and every mail attachment in one place ([features](features.md#files)), is on
+inside the files and every mail attachment in one place ([Files](files.md)), is on
 in the all-in-one image (since 0.19). To hide it, set `FILES_ENABLED=false` in `.env` ([Settings](#settings); a
 `compose.yaml` from before 0.19 needs the line `FILES_ENABLED: ${FILES_ENABLED:-}` under the
 `rave` service's `environment:` too), then *Action* → *Build*; the files kept stay in the data
@@ -214,7 +214,7 @@ machine of its own) see [Running Rave behind a reverse proxy](reverse-proxy.md).
 ## Attachment search
 
 Rave reads the text inside PDF, Word, Excel, PowerPoint, OpenDocument and RTF attachments itself
-([attachment search](attachment-search.md)): nothing to set up. Apache Tika is optional, a second
+([attachment search](search.md)): nothing to set up. Apache Tika is optional, a second
 reader for the rare formats Rave does not read (Java, a few hundred MB idle and up to 1.5 GB while
 it reads a file). The file has it as a second service, off by default. To add it:
 

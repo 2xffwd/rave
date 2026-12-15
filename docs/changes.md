@@ -26,7 +26,7 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   (`routes::SecureCookies`): with `auto` any sign of https (an https `WEBAUTHN_RP_ORIGIN`,
   `X-Forwarded-Proto`/`Forwarded: proto=https`, an https `Origin` or `Referer`) makes it `Secure`;
   headers only ever add the flag.
-- **Passkeys for two-step verification** ([features.md](features.md#two-step-verification-and-passkeys)):
+- **Passkeys for two-step verification** ([privacy-security.md](privacy-security.md#two-step-verification-and-passkeys)):
   a second kind of passkey, asked for after the password like TOTP (webauthn-rs `SecurityKey`,
   user verification preferred, no PRF), in its own table `mfa_second_factor_keys` (V092). The
   login answers `mfa_required` with `mfa_methods` (`passkey`, `totp`) and a challenge before the
@@ -93,7 +93,7 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   password change input as `set_password`, so the stack's `PASSWORD_CHANGE_COMMAND` points at it
   and Settings → Security → Password works there; the command may carry arguments now.
 
-- **Attachment contents in Rave's own index** ([attachment-search.md](attachment-search.md)):
+- **Attachment contents in Rave's own index** ([search.md](search.md)):
   Rave sends PDF/Office/OpenDocument/text attachments to an Apache Tika server (`TIKA_URL`, only
   that URL, no redirects, size and type limits) and indexes the text, with per-message state,
   retries with backoff and a resumable backfill for mail indexed before. Results name the
@@ -249,7 +249,7 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   `GET/PUT /api/filters/suggestions` (`enabled`; off clears the counts),
   `POST /api/filters/suggestions/dismissed` and `/dismissed/remove` (`key`).
 - **Global search** ([#116](https://github.com/henrikekblad/rave/issues/116),
-  [features.md](features.md#search)): `GET /api/search/all?q=&limit=` asks each product's own
+  [search.md](search.md)): `GET /api/search/all?q=&limit=` asks each product's own
   search at once (the handlers of `POST /api/search` without the IMAP server, `GET /api/chat/search`,
   `GET /api/files/search`, `GET /api/contacts`, `GET /api/tasks` (plus the comments in
   `task_comments`; items with `list_name`, open before done, title matches first), and a `LIKE` over the title,
@@ -267,7 +267,7 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   creating things in each product, Files' New and Upload, Settings sections from the settings
   registry, *Mark all mail as read* (asks first) and *Search everything*; each shows its key in
   the shortcut set in use and has keywords in every language plus English.
-- **Text inside files** ([attachment-search.md](attachment-search.md#files)): a Tantivy index per
+- **Text inside files** ([search.md](search.md#files)): a Tantivy index per
   user for Files (`DATA_DIR/<user>/tantivy-files/`, `search::files`) with each live file's name
   and the text of its current version, read by `search::extract::Extractor` (Rave's readers, the
   built-in OCR, Tika) under the attachment rules. `files::text` reconciles it with the database

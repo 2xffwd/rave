@@ -120,7 +120,7 @@ keep first (an administrator: Settings → Administration → Users → *Export*
 ## Files
 
 Files, your own files and folders next to the mail with versions, a trash and every mail
-attachment in one place ([features](features.md#files)), is on since 0.19. To hide it, set `FILES_ENABLED` to `false` in the app's environment variables ([Settings](#settings)).
+attachment in one place ([Files](files.md)), is on since 0.19. To hide it, set `FILES_ENABLED` to `false` in the app's environment variables ([Settings](#settings)).
 Each user's files are kept under `data/rave/<user>/files/`, so they are in the backup of that
 folder and nowhere else. Each user may store 5 GB (`FILES_QUOTA_MB`, or a quota per user under
 Administration → Users), and one upload may be up to `FILES_MAX_UPLOAD_MB` (2 GB); a reverse

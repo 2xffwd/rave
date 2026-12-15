@@ -10,6 +10,38 @@ in what the operating system lets a web page do.
   <img src="screenshots/desktop-inbox.webp" alt="The same Rave on the desktop: folders with the Inbox per account, the message list and an open message" width="73%">
 </p>
 
+## Phone and desktop
+
+- Installable as an app (Chrome and Edge on desktop, Chrome on Android; Safari's home-screen and
+  Dock web apps should work but are not yet tested), plus a native Android app.
+- Push notifications, also with no window open; new mail within a second through IMAP IDLE and
+  NOTIFY. Notifications can be turned off on one device only (Settings → Notifications → *On
+  this device*), so the phone keeps them while the desktop is quiet. A notification that more
+  mail arrives into says how many came since you last looked (*3 new emails*), with the latest
+  under it; the icon badge keeps the total unread count.
+- A phone layout with a folder drawer, swipe actions (each side chosen in Settings → Mobile) and
+  pull to refresh; a three-pane desktop.
+- A bottom tab bar on phones: Mail first (then Chat), and the other products you pick in
+  Settings → Mobile (Calendar, Contacts, Tasks, Files, Search, Compose) in the order you set
+  there. Up to five tabs fit; with more, the first four stay on the bar and the fifth place is
+  *More* (⋯), a sheet with the rest, *Search everything* and Settings. More carries the unread
+  counts of what is inside it (or the Calendar dot), and is highlighted while one of them is open.
+- Share to Rave from other apps on Android: links, text and files open a new message (files as
+  attachments).
+- `mailto:` links open Rave; the unread count on the app icon (on Linux with
+  [contrib/linux-badge](../contrib/linux-badge), through a read-only app token and the
+  [badge API](badge-api.md)).
+
+<p align="center">
+  <img src="screenshots/phone-list.webp" alt="The message list on a phone, with the quick filters on top" width="25%">
+  <img src="screenshots/phone-swipe.webp" alt="Swiping a message to archive it on a phone" width="25%">
+</p>
+
+<p align="center">
+  <img src="screenshots/phone-drawer.webp" alt="The folder drawer on a phone, with the Inbox expanded into its accounts" width="25%">
+  <img src="screenshots/phone-message.webp" alt="Reading a message on a phone" width="25%">
+</p>
+
 ## What works where
 
 ✓ works · – not available · *partial* see the note. Notes marked *(not yet tested)* are what the
