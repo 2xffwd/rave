@@ -366,6 +366,7 @@ pub(crate) async fn publish(env: &Env, user: &str, mut folders: Vec<i64>, ids: V
     folders.sort_unstable();
     folders.dedup();
     env.events.publish(user, MailEvent::FilesChanged { folders, ids }).await;
+    crate::files::text::changed(user);
 }
 
 /// Bytes of all blobs (what the quota counts).

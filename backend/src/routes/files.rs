@@ -138,6 +138,7 @@ async fn publish(services: &AppServices, session: &SessionState, folders: Vec<i6
     folders.sort_unstable();
     folders.dedup();
     services.event_bus.publish(&session.user_hash, MailEvent::FilesChanged { folders, ids }).await;
+    crate::files::text::changed(&session.user_hash);
 }
 
 fn folder_of(f: &FileRow) -> i64 {

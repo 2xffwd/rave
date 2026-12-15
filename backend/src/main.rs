@@ -514,6 +514,8 @@ async fn server_main() -> Result<(), Box<dyn std::error::Error>> {
     }
     // Files (FILES_ENABLED): stray uploads, old versions and the trash.
     files::spawn_sweep(config.clone(), Arc::clone(&db_pool_manager));
+    // Files search: the text inside files, and reading what is not read yet.
+    files::text::spawn(config.clone(), search_engine.clone(), Arc::clone(&db_pool_manager));
     // Imports into Files (Google Drive, Takeout) that were running.
     files_import::spawn_resume(files_import::Env::new(config.clone(), Arc::clone(&db_pool_manager), Arc::clone(&server_db), Arc::clone(&event_bus)));
 
