@@ -571,24 +571,11 @@ impl WebPush {
     /// The app badge's count: unread mail, and with chat unread chat
     /// messages too (one number, as the web app's tab title and app badge).
     async fn unread(&self, user_hash: &str) -> Option<u32> {
-        let mail = crate::unread_badge::count(&self.db_pool_manager, user_hash)
+        crate::unread_badge::unread(&self.db_pool_manager, user_hash)
             .await
             .inspect_err(|e| tracing::debug!(error = %e, "Push: could not count unread mail"))
-            .ok()?;
-        #[cfg(feature = "matrix")]
-        let mail = mail.saturating_add(self.chat_unread(user_hash).await);
-        Some(mail)
-    }
-
-    /// Unread chat messages as the Chat icon counts them (0 without chat).
-    #[cfg(feature = "matrix")]
-    async fn chat_unread(&self, user_hash: &str) -> u32 {
-        let Some(manager) = crate::matrix::global() else { return 0 };
-        let (networks, logins) = db::pool::with_user_db(&self.db_pool_manager, user_hash, db::notification_preferences::get_preferences)
-            .await
-            .map(|p| (p.chat_muted_networks, p.chat_muted_logins))
-            .unwrap_or_default();
-        u32::try_from(manager.badge_unread(user_hash, &networks, &logins).await).unwrap_or(u32::MAX)
+            .ok()
+            .map(crate::unread_badge::Unread::total)
     }
 
     /// The unread count may have changed: unless one is already waiting,

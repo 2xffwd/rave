@@ -75,14 +75,80 @@ pub fn total_unread(folders: &[CachedFolder]) -> u32 {
     folders.iter().filter(|f| counts(f)).map(|f| f.unread_count).sum()
 }
 
-/// The user's count from their cache (fresh per-folder counts first): what
-/// `/api/badge` answers and push payloads carry as `unread`.
+/// The user's unread mail from their cache (fresh per-folder counts first);
+/// the badge adds chat to it ([`unread`]).
 pub async fn count(pool: &crate::db::pool::DbPoolManager, user_hash: &str) -> Result<u32, String> {
     crate::db::pool::with_user_db(pool, user_hash, |conn| {
         crate::db::folders::refresh_unread_counts(conn)?;
         Ok(total_unread(&crate::db::folders::get_all_folders(conn)?))
     })
     .await
+}
+
+/// The app badge's count, as the web app shows it on the app icon: unread
+/// mail ([`count`]) and unread chat messages ([`chat_count`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Unread {
+    pub mail: u32,
+    pub chat: u32,
+}
+
+impl Unread {
+    /// The one number on the badge.
+    pub fn total(self) -> u32 {
+        self.mail.saturating_add(self.chat)
+    }
+}
+
+/// Unread mail and chat for the badge: what push payloads carry as `unread`
+/// and `/api/badge` answers. Without the `matrix` feature or without chat,
+/// mail only.
+pub async fn unread(pool: &crate::db::pool::DbPoolManager, user_hash: &str) -> Result<Unread, String> {
+    let mail = count(pool, user_hash).await?;
+    #[cfg(feature = "matrix")]
+    let chat = chat_count(pool, user_hash).await;
+    #[cfg(not(feature = "matrix"))]
+    let chat = 0;
+    Ok(Unread { mail, chat })
+}
+
+/// Unread chat messages as the Chat icon counts them, without networks and
+/// logins whose notifications are off (0 without chat).
+#[cfg(feature = "matrix")]
+async fn chat_count(pool: &crate::db::pool::DbPoolManager, user_hash: &str) -> u32 {
+    #[cfg(test)]
+    if let Some(n) = chat_stub::get(pool, user_hash) {
+        return n;
+    }
+    let Some(manager) = crate::matrix::global() else { return 0 };
+    let (networks, logins) = crate::db::pool::with_user_db(pool, user_hash, crate::db::notification_preferences::get_preferences)
+        .await
+        .map(|p| (p.chat_muted_networks, p.chat_muted_logins))
+        .unwrap_or_default();
+    u32::try_from(manager.badge_unread(user_hash, &networks, &logins).await).unwrap_or(u32::MAX)
+}
+
+/// Tests' stand-in for the chat manager: a user's chat count as set here,
+/// per test environment (its data directory), since tests share user hashes.
+#[cfg(all(test, feature = "matrix"))]
+pub(crate) mod chat_stub {
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+
+    use crate::db::pool::DbPoolManager;
+
+    type Counts = HashMap<(String, String), u32>;
+    static COUNTS: Mutex<Option<Counts>> = Mutex::new(None);
+
+    pub fn set(pool: &DbPoolManager, user_hash: &str, n: u32) {
+        let key = (pool.data_dir().to_string(), user_hash.to_string());
+        COUNTS.lock().unwrap().get_or_insert_with(HashMap::new).insert(key, n);
+    }
+
+    pub(super) fn get(pool: &DbPoolManager, user_hash: &str) -> Option<u32> {
+        let key = (pool.data_dir().to_string(), user_hash.to_string());
+        COUNTS.lock().unwrap().as_ref().and_then(|m| m.get(&key).copied())
+    }
 }
 
 #[cfg(test)]
@@ -140,6 +206,13 @@ mod tests {
         low_priority: bool,
         unread: u64,
         notifications: u64,
+    }
+
+    #[test]
+    fn badge_total_adds_mail_and_chat() {
+        assert_eq!(Unread { mail: 4, chat: 0 }.total(), 4, "mail only without chat");
+        assert_eq!(Unread { mail: 4, chat: 3 }.total(), 7);
+        assert_eq!(Unread { mail: u32::MAX, chat: 1 }.total(), u32::MAX, "saturates");
     }
 
     #[test]
