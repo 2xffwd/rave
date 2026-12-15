@@ -66,6 +66,16 @@ author on a 125,000-message archive; expect configuration changes between minor 
 - **Private:** remote images through a proxy, tracking pixels dropped, PGP, passkeys and TOTP;
   connected accounts' passwords stored encrypted.
 
+<p align="center">
+  <img src="docs/screenshots/files-phone.webp" alt="Files on a phone in the dark theme: recent files as a grid of thumbnails, a Photoshop poster, a scanned letter, a photographed receipt and Word and Excel pages" width="22%">
+  &nbsp;
+  <img src="docs/screenshots/files-desktop.webp" alt="Files on the desktop in the dark theme: the folder tree with Mail attachments and Chat files below it, and recent files as a grid of thumbnails of pictures, a PSD, PDFs and Word and Excel pages" width="73%">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/global-search-desktop.webp" alt="Search everything (Ctrl+K) for Harbor, opened over Files: hits grouped under Mail, Chat and Files, the selected Word file showing the matching text from inside it" width="100%">
+</p>
+
 The full list, benchmarks and a comparison with Roundcube: [docs/features.md](docs/features.md).
 
 ## Chat
