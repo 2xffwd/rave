@@ -209,6 +209,12 @@ nothing. Rave connects to `rave-office-proxy.socket` on `127.0.0.1:3000`, which 
 `systemd-socket-proxyd` inside the converter's namespace to pass each connection on.
 (`IPAddressDeny=` alone would not do here: an unprivileged Proxmox container usually cannot load
 the BPF programs behind it, and systemd then ignores it.)
+Where a container may not create network namespaces, systemd starts such a unit anyway, with
+the container's network ("proceeding without"). So both units fail a start in which their network
+namespace is the container's (an `ExecStartPost=` check, at boot too), and after each start (`office install`, `tika
+install`, the update) `rave-admin` compares the service's network namespace with the container's
+(`/proc/<pid>/ns/net` against PID 1's): if they are the same, it stops and disables the service
+and says how to allow namespaces. `rave-admin status` shows which one each service runs in.
 
 | Unit | |
 |---|---|

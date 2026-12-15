@@ -1764,16 +1764,27 @@ EOF
 # tika-proxy.socket on the same address. Its units before relied on
 # IPAddressDeny=, which an unprivileged container ignores. The units are
 # rave-admin's own (it rewrites them), so they are written again as tika
-# install writes them; a Tika that ran is started again, a stopped one stays
-# stopped.
+# install writes them, with the memory cap the old unit had; a Tika that ran
+# is started again, a stopped one stays stopped. A run that rewrote the units
+# and then failed to start Tika leaves it enabled with the new units: the
+# next run starts it rather than taking the rewrite for done.
 migrate_tika_private_network() {
-  local was_enabled=0
+  local was_enabled=0 memory
   [[ -f $TIKA_UNIT ]] || return 3
-  grep -qx 'PrivateNetwork=yes' "$TIKA_UNIT" && [[ -f $TIKA_SOCKET && -f $TIKA_PROXY ]] && return 0
   systemctl is-enabled -q tika 2>/dev/null && was_enabled=1
-  (tika_setup >/dev/null) || return 1
+  if grep -qx 'PrivateNetwork=yes' "$TIKA_UNIT" && [[ -f $TIKA_SOCKET && -f $TIKA_PROXY ]]; then
+    ((was_enabled)) || return 0
+    systemctl is-active -q tika-proxy.socket 2>/dev/null && return 0
+  else
+    memory=$(sed -n 's/^MemoryMax=//p' "$TIKA_UNIT" | tail -n 1)
+    (RAVE_TIKA_MEMORY=${RAVE_TIKA_MEMORY:-$memory} tika_setup >/dev/null) || return 1
+  fi
   if ((was_enabled)); then
-    (tika_start) || return 1
+    (tika_start) || {
+      # Stopped and disabled, with why: done (rave-admin tika install checks again).
+      [[ $? == "$NETNS_REFUSED" ]] && return 0
+      return 1
+    }
     mlog "Tika: in a network namespace of its own, on $TIKA_LOCAL_URL as before (restarted)"
   else
     mlog "Tika: units rewritten for a network namespace of its own (it stays stopped)"
@@ -1969,7 +1980,11 @@ cmd_status() {
   printf 'Rave:      %s (previous: %s)\n' "$(current_version)" "$(previous_version || true)"
   for u in rave dovecot rave-office tika caddy rave-mailhomes.path; do
     systemctl cat "$u" >/dev/null 2>&1 || continue
-    printf '%-10s %s\n' "${u%.service}:" "$(systemctl is-active "$u" || true)"
+    case $u in
+      tika) printf '%-10s %s, network: %s\n' "tika:" "$(systemctl is-active tika || true)" "$(unit_netns_word tika.service tika)" ;;
+      rave-office) printf '%-10s %s, network: %s\n' "rave-office:" "$(systemctl is-active rave-office || true)" "$(unit_netns_word rave-office.service office)" ;;
+      *) printf '%-10s %s\n' "${u%.service}:" "$(systemctl is-active "$u" || true)" ;;
+    esac
   done
   if chat_enabled || [[ -d $CHAT_HS_DIR ]]; then cmd_chat_status; fi
   local health
@@ -2212,6 +2227,7 @@ RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 # only a loopback, which the proxy joins. (IPAddressDeny= as well, where
 # systemd can apply it.)
 PrivateNetwork=yes
+$(netns_check_line)
 IPAddressAllow=localhost
 IPAddressDeny=any
 SystemCallArchitectures=native
@@ -2314,6 +2330,72 @@ tika_remove_java() {
   return 0
 }
 
+# unit_netns <unit>: whether the unit's main process runs in a network
+# namespace of its own, as PrivateNetwork=yes asks: 0 yes, 1 no (it shares
+# the container's, PID 1's), 2 cannot tell (not running).
+unit_netns() {
+  local pid own host
+  pid=$(systemctl show -p MainPID --value "$1" 2>/dev/null || true)
+  [[ $pid =~ ^[1-9][0-9]*$ ]] || return 2
+  own=$(readlink "$ROOT/proc/$pid/ns/net" 2>/dev/null) || return 2
+  host=$(readlink "$ROOT/proc/1/ns/net" 2>/dev/null) || return 2
+  [[ $own != "$host" ]] || return 1
+  return 0
+}
+
+# unit_netns_word <unit>: unit_netns for status lines.
+unit_netns_word() {
+  local rc=0
+  unit_netns "$1" || rc=$?
+  case $rc in
+    0) echo "a network namespace of its own" ;;
+    1) echo "THE CONTAINER'S NETWORK (PrivateNetwork= not applied: rave-admin $2 install checks and stops it)" ;;
+    *) echo "not running" ;;
+  esac
+}
+
+# The units' own check, at every start (a reboot too): systemd skips
+# PrivateNetwork= with only a log line where the container may not create a
+# network namespace ("...not permitted, proceeding without"); then this
+# fails the start, so the service never runs with the container's network.
+# '+': as root outside the sandbox, which can read both links.
+NETNS_CHECK_MARK="no network namespace of its own"
+netns_check_line() {
+  printf '%s\n' "# Fails the start when PrivateNetwork= was not applied (rave-admin)."
+  printf '%s\n' "ExecStartPost=+/bin/sh -c '[ \"\$\$(readlink /proc/\$MAINPID/ns/net)\" != \"\$\$(readlink /proc/1/ns/net)\" ] || { echo \"$NETNS_CHECK_MARK: PrivateNetwork=yes was not applied\" >&2; exit 1; }'"
+}
+
+# netns_refused <unit>: whether the unit's last start failed on that check.
+netns_refused() {
+  journalctl -u "$1" -n 50 --no-pager 2>/dev/null | grep -q "$NETNS_CHECK_MARK"
+}
+
+# Exit status of tika_start and office_start when they stopped the service
+# because it ran with the container's network.
+NETNS_REFUSED=4
+
+# netns_guard <unit> <name> <subcommand> <socket> <proxy>: after a start,
+# check that systemd gave the unit its network namespace. Where the
+# container may not create one, systemd logs "...not permitted, proceeding
+# without" and runs it with the container's network: a reader of untrusted
+# files with a way out. Then it is stopped and disabled, with why (returns 1).
+netns_guard() {
+  local rc=0
+  unit_netns "$1" || rc=$?
+  ((rc == 1)) || return 0
+  netns_stop "$@"
+  return 1
+}
+
+# netns_stop <unit> <name> <subcommand> <socket> <proxy>: stop and disable
+# a service that could not get its network namespace, and say why.
+netns_stop() {
+  local unit=$1 name=$2 sub=$3
+  systemctl disable -q --now "$4" "$5" "$unit" 2>/dev/null || true
+  note "$name ran with the container's network, not in a network namespace of its own: this container does not let systemd create one (PrivateNetwork=yes). $name reads untrusted files, so it is stopped and disabled. Let the container create network namespaces (Proxmox: the container's Options, Features, nesting; then restart the container) and run: rave-admin $sub install"
+  return 0
+}
+
 # Start tika.service and wait until it answers (Java takes a while).
 tika_start() {
   systemctl enable -q tika.service tika-proxy.socket
@@ -2325,9 +2407,11 @@ tika_start() {
     die "tika-proxy.socket cannot listen on 127.0.0.1:$TIKA_PORT (is something else there? ss -ltnp)"
   }
   chat_start_unit tika.service "rave-admin tika" || {
+    netns_refused tika.service && { netns_stop tika.service Tika tika tika-proxy.socket tika-proxy.service; exit "$NETNS_REFUSED"; }
     journalctl -u tika -n 30 --no-pager >&2 || true
     die "tika did not start (journalctl -u tika)"
   }
+  netns_guard tika.service Tika tika tika-proxy.socket tika-proxy.service || exit "$NETNS_REFUSED"
   for _ in $(seq 1 120); do
     curl -fsS -o /dev/null "$TIKA_LOCAL_URL/version" 2>/dev/null && return 0
     sleep 1
@@ -2399,6 +2483,7 @@ cmd_tika_status() {
     printf 'Tika:      installed (%s), %s\n' "$(basename "$(compgen -G "$TIKA_DIR/tika-server-*.jar" | head -n 1)" .jar | sed 's/^tika-server-standard-//')" "${state:-unknown}"
     mem=$(systemctl show -p MemoryCurrent --value tika 2>/dev/null || true)
     [[ $mem =~ ^[0-9]+$ ]] && printf 'Memory:    %s MB\n' "$((mem / 1048576))"
+    printf 'Network:   %s\n' "$(unit_netns_word tika.service tika)"
   else
     echo "Tika:      not installed"
   fi
@@ -2446,6 +2531,8 @@ cmd_tika() {
     remove) cmd_tika_remove ;;
     status) cmd_tika_status ;;
     setup) cmd_tika_setup ;;
+    # For install.sh, which starts Tika itself.
+    netns) netns_guard tika.service Tika tika tika-proxy.socket tika-proxy.service || exit "$NETNS_REFUSED" ;;
     *) die "rave-admin tika install | remove [--yes] | status" ;;
   esac
 }
@@ -2470,8 +2557,8 @@ cmd_tika() {
 #                                             converter's namespace: passes each
 #                                             connection on to it
 #
-# The converter listens on every address of its own namespace, which has
-# only a loopback: nothing outside reaches it and it reaches nothing (the
+# The converter listens on 127.0.0.1 (CONVERT_HOST) in its own namespace,
+# which has only a loopback: nothing outside reaches it and it reaches nothing (the
 # stack's network without a way out). IPAddressDeny= alone would not do: an
 # unprivileged container usually cannot load the BPF programs behind it.
 #
@@ -2668,6 +2755,7 @@ TemporaryFileSystem=/tmp:size=512M,mode=1777,nosuid,nodev,noexec
 
 # A network namespace with only a loopback, which the proxy joins.
 PrivateNetwork=yes
+$(netns_check_line)
 IPAddressAllow=localhost
 IPAddressDeny=any
 RestrictAddressFamilies=AF_INET AF_INET6
@@ -2761,9 +2849,11 @@ office_start() {
     die "rave-office-proxy.socket cannot listen on 127.0.0.1:$OFFICE_PORT (is something else there? ss -ltnp)"
   }
   chat_start_unit rave-office.service "rave-admin office" || {
+    netns_refused rave-office.service && { netns_stop rave-office.service "The Office converter" office rave-office-proxy.socket rave-office-proxy.service; exit "$NETNS_REFUSED"; }
     journalctl -u rave-office -n 30 --no-pager >&2 || true
     die "rave-office did not start (journalctl -u rave-office)"
   }
+  netns_guard rave-office.service "The Office converter" office rave-office-proxy.socket rave-office-proxy.service || exit "$NETNS_REFUSED"
   for _ in $(seq 1 15); do
     curl -fsS -o /dev/null "$OFFICE_LOCAL_URL/health" 2>/dev/null && return 0
     sleep 1
@@ -2825,6 +2915,7 @@ cmd_office_status() {
   if office_installed; then
     state=$(systemctl is-active rave-office 2>/dev/null || true)
     printf 'Converter: installed, %s\n' "${state:-unknown}"
+    printf 'Network:   %s\n' "$(unit_netns_word rave-office.service office)"
     for app in $(office_apps); do
       ver=$(readlink "$OFFICE_OPT/bin/$app-cli" 2>/dev/null | sed "s|^../dl/$app-cli-||")
       printf 'Tool:      %s-cli %s\n' "$app" "${ver:-missing}"
@@ -2873,7 +2964,13 @@ office_after_update() {
     systemctl start rave-office-proxy.socket 2>/dev/null || true
     # The proxy joins the converter's namespace: it starts again with it.
     systemctl stop rave-office-proxy.service 2>/dev/null || true
-    chat_start_unit rave-office.service "rave-admin office" || note "rave-office did not start after the update (journalctl -u rave-office)"
+    if chat_start_unit rave-office.service "rave-admin office"; then
+      netns_guard rave-office.service "The Office converter" office rave-office-proxy.socket rave-office-proxy.service || true
+    elif netns_refused rave-office.service; then
+      netns_stop rave-office.service "The Office converter" office rave-office-proxy.socket rave-office-proxy.service
+    else
+      note "rave-office did not start after the update (journalctl -u rave-office)"
+    fi
     return 0
   fi
   office_converter_here || return 0

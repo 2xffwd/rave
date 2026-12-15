@@ -125,7 +125,8 @@ RUN mkdir -p /usr/local/lib/rave-aio \
          echo "$(basename "$t") $("$t" --version 2>/dev/null | head -n 1 | grep -o '[0-9][0-9.]*[0-9]' | head -n 1)"; \
        done >/usr/local/lib/rave-aio/versions \
     && cat /usr/local/lib/rave-aio/versions \
-    && test -x /opt/artcraft/bin/wordcraft-cli && test -x /opt/artcraft/bin/deckcraft-cli
+    && test -x /opt/artcraft/bin/wordcraft-cli && test -x /opt/artcraft/bin/deckcraft-cli \
+    && test -x /opt/artcraft/bin/gridcraft-cli
 
 # The full variant differs only in its bridges (below).
 FROM base-default AS base-full
