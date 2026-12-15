@@ -782,6 +782,7 @@ check "update --file: Rave restarted" grep -q '^systemctl start rave' "$LOG"
 check "update --file: rave-admin left as it is" bash -c "! grep -qE 'Updated rave-admin|download rave-admin' '$TMP/out'"
 check "update --file: names the SHA-256" grep -q "SHA-256 $(sum "$PKG")" "$TMP/out"
 check "update --file: says how to go back" grep -q 'rave-admin rollback' "$TMP/out"
+check "update --file: no Tika, no hint about it" bash -c "! grep -q 'tika remove' '$TMP/out'"
 # Refused, nothing changed.
 check "update --file: no version beside it" fails ufile --file "$PKG" 1.2.3
 check "update --file: no file given" fails ufile --file
@@ -802,6 +803,140 @@ echo junk >"$TMP/junk.tar.gz"
 check "update --file: not a package refused" fails ufile --file "$TMP/junk.tar.gz"
 check "update --file: still on the package's version" test "$(readlink "$O/current")" = "$O/1.0.1-local"
 check "update --file: only for update" bash -c "! RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' status --file '$PKG' >/dev/null 2>&1"
+# With Tika here: from 0.18 on, a hint that it is optional, once per version.
+mkdir -p "$ROOT/etc/systemd/system"
+echo '[Service]' >"$ROOT/etc/systemd/system/tika.service"
+make_package rave-1.0.4 "$TMP/rave_1.0.4_linux_$ARCH.tar.gz"
+check "update, Tika here: runs" ufile --file "$TMP/rave_1.0.4_linux_$ARCH.tar.gz"
+check "update, Tika here: says it is optional" grep -q 'To free Java and ~0.5–1 GB RAM: rave-admin tika remove' "$TMP/out"
+check "update, Tika here: noted for this version" grep -qx '1.0.4' "$ROOT/etc/rave/tika-hint-shown"
+echo 1.0.5 >>"$ROOT/etc/rave/tika-hint-shown"
+make_package rave-1.0.5 "$TMP/rave_1.0.5_linux_$ARCH.tar.gz"
+check "update, Tika here, hint shown before: runs" ufile --file "$TMP/rave_1.0.5_linux_$ARCH.tar.gz"
+check "update, Tika here, hint shown before: not again" bash -c "! grep -q 'tika remove' '$TMP/out'"
+
+# --- Tika: optional since 0.18; rave-admin tika remove|status -------------------------
+cat >"$BIN/getent" <<'EOF'
+#!/usr/bin/env bash
+# The tika user and group while $FAKE_DIR/tika.user exists; the rest as it is.
+if [[ ${2:-} == tika ]]; then [[ -e $FAKE_DIR/tika.user ]] && echo "tika:x:999:999::/var/lib/tika:/usr/sbin/nologin"; [[ -e $FAKE_DIR/tika.user ]]; exit; fi
+exec /usr/bin/getent "$@"
+EOF
+cat >"$BIN/userdel" <<'EOF'
+#!/usr/bin/env bash
+echo "userdel $*" >>"$FAKE_LOG"
+rm -f "$FAKE_DIR/tika.user"
+EOF
+cat >"$BIN/groupdel" <<'EOF'
+#!/usr/bin/env bash
+echo "groupdel $*" >>"$FAKE_LOG"
+EOF
+cat >"$BIN/dpkg-query" <<'EOF'
+#!/usr/bin/env bash
+[[ -e $FAKE_DIR/java.installed ]] && echo "install ok installed" && exit 0
+exit 1
+EOF
+# apt: oldpkg is up for autoremove anyway; Java's packages join it once
+# default-jre-headless is automatic, unless FAKE_JAVA_NEEDED (another
+# package depends on it).
+cat >"$BIN/apt-mark" <<'EOF'
+#!/usr/bin/env bash
+echo "apt-mark $*" >>"$FAKE_LOG"
+case $1 in
+  showmanual) [[ -e $FAKE_DIR/java.auto ]] || echo default-jre-headless ;;
+  auto) touch "$FAKE_DIR/java.auto" ;;
+  manual) rm -f "$FAKE_DIR/java.auto" ;;
+esac
+EOF
+cat >"$BIN/apt-get" <<'EOF'
+#!/usr/bin/env bash
+echo "apt-get $*" >>"$FAKE_LOG"
+if [[ $1 == -s && $2 == autoremove ]]; then
+  echo "Remv oldpkg [1.0]"
+  if [[ -e $FAKE_DIR/java.auto && ${FAKE_JAVA_NEEDED:-0} != 1 ]]; then
+    echo "Remv default-jre-headless [2:1.21]"
+    echo "Remv openjdk-21-jre-headless [21.0.9]"
+  fi
+fi
+exit 0
+EOF
+cat >"$BIN/apt-cache" <<'EOF'
+#!/usr/bin/env bash
+printf 'default-jre-headless\nReverse Depends:\n  some-java-app\n'
+EOF
+chmod +x "$BIN"/*
+tika_root() {
+  new_root "tika-$1"
+  mkdir -p "$ROOT/etc/systemd/system" "$ROOT/opt/tika" "$ROOT/etc/tika" "$ROOT/opt/rave/0.18.0/bin"
+  printf '#!/bin/sh\n' >"$ROOT/opt/rave/0.18.0/bin/rav-email-server"
+  ln -s "$ROOT/opt/rave/0.18.0" "$ROOT/opt/rave/current"
+  echo '[Service]' >"$ROOT/etc/systemd/system/tika.service"
+  echo jar >"$ROOT/opt/tika/tika-server-standard-3.4.0.jar"
+  echo '<properties/>' >"$ROOT/etc/tika/tika-config.xml"
+  printf 'RAVE_DOMAIN=mail.example.com\nRAVE_OCR=1\nRAVE_TIKA=1\n' >"$ROOT/etc/rave/install.conf"
+  cat >"$ROOT/etc/rave/rave.env" <<'EOF'
+# ---- BEGIN managed by install.sh: rerun it to change these (see install.conf) ----
+LMTP_RECIPIENT={login}
+TIKA_URL=http://127.0.0.1:9998
+TIKA_OCR=true
+TIKA_TIMEOUT_SECS=60
+OCR_TESSDATA=/usr/share/tesseract-ocr/5/tessdata
+SERVER_SEARCH=off
+# ---- END managed by install.sh ----
+
+# ---- Your settings (kept when install.sh runs again) ----
+RAVE_ADMINS=alice@example.com
+TIKA_URL=http://127.0.0.1:9998
+TIKA_MAX_BYTES=1000
+EOF
+  touch "$TMP/tika.user" "$TMP/java.installed"
+  rm -f "$TMP/java.auto"
+}
+tika_admin() { PATH="$TMP/healthy:$PATH" RAVE_ADMIN_ROOT=$ROOT bash "$ADMIN" tika "$@" >"$TMP/out" 2>&1 </dev/null; }
+ENVF=$ROOT/etc/rave/rave.env
+
+tika_root remove
+ENVF=$ROOT/etc/rave/rave.env
+s_env=$(sum "$ENVF")
+check "tika remove: asks first (no terminal: refused)" fails tika_admin remove
+check "tika remove: refused, nothing changed" bash -c "test '$s_env' = \"\$(sha256sum '$ENVF' | cut -d' ' -f1)\" && test -f '$ROOT/etc/systemd/system/tika.service'"
+check "tika remove --yes: runs" tika_admin remove --yes
+check "tika remove: the unit stopped and disabled" grep -q '^systemctl disable -q --now tika' "$LOG"
+check "tika remove: its unit and files gone" test ! -e "$ROOT/etc/systemd/system/tika.service" -a ! -e "$ROOT/opt/tika" -a ! -e "$ROOT/etc/tika"
+check "tika remove: the user removed" grep -qx 'userdel tika' "$LOG"
+check "tika remove: Rave's TIKA_URL replaced by the note" bash -c "sed -n '/BEGIN managed/,/END managed/p' '$ENVF' | grep -qx '# TIKA_URL: Tika is not installed (rave-admin tika install adds it)'"
+check "tika remove: TIKA_OCR lines gone" bash -c "! grep -qE '^(TIKA_OCR|TIKA_TIMEOUT_SECS)=' '$ENVF'"
+check "tika remove: the rest of the block kept, in order" bash -c "sed -n '/BEGIN managed/,/END managed/p' '$ENVF' | grep -vE '^#' | paste -sd' ' | grep -qx 'LMTP_RECIPIENT={login} OCR_TESSDATA=/usr/share/tesseract-ocr/5/tessdata SERVER_SEARCH=off'"
+check "tika remove: your TIKA_URL for this Tika commented out" grep -qx '# Tika removed (rave-admin tika remove): TIKA_URL=http://127.0.0.1:9998' "$ENVF"
+check "tika remove: your other settings kept" bash -c "grep -qx 'TIKA_MAX_BYTES=1000' '$ENVF' && grep -qx 'RAVE_ADMINS=alice@example.com' '$ENVF'"
+check "tika remove: no TIKA_URL left for Rave" bash -c "! grep -q '^TIKA_URL=' '$ENVF'"
+check "tika remove: install.sh leaves it out from now on" bash -c "grep -qx 'RAVE_TIKA=0' '$ROOT/etc/rave/install.conf' && grep -qx 'RAVE_OCR=1' '$ROOT/etc/rave/install.conf'"
+check "tika remove: Java's packages removed" grep -qx 'apt-get remove -y -qq default-jre-headless openjdk-21-jre-headless' "$LOG"
+check "tika remove: nothing else autoremove would take" bash -c "! grep -q 'remove.*oldpkg' '$LOG'"
+check "tika remove: Rave restarted" grep -q '^systemctl restart rave' "$LOG"
+check "tika remove: again, nothing to do" tika_admin remove --yes
+check "tika remove: again, says so" grep -q 'Tika is not installed' "$TMP/out"
+check "tika status: not installed" bash -c "PATH='$TMP/healthy:$PATH' RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' tika status 2>&1 | grep -q '^Tika: *not installed'"
+
+tika_root java-needed
+ENVF=$ROOT/etc/rave/rave.env
+check "tika remove, Java needed: runs" env FAKE_JAVA_NEEDED=1 PATH="$TMP/healthy:$PATH" RAVE_ADMIN_ROOT="$ROOT" bash "$ADMIN" tika remove --yes --no-restart >"$TMP/out" 2>&1
+check "tika remove, Java needed: Java kept" bash -c "! grep -q '^apt-get remove' '$LOG'"
+check "tika remove, Java needed: marked manual again" grep -qx 'apt-mark manual default-jre-headless' "$LOG"
+check "tika remove, Java needed: says why" grep -q 'Java kept: other installed packages need it (some-java-app)' "$TMP/out"
+check "tika remove --no-restart: Rave left running" bash -c "! grep -q '^systemctl restart rave' '$LOG'"
+
+tika_root elsewhere
+ENVF=$ROOT/etc/rave/rave.env
+sed -i 's|^TIKA_URL=http://127.0.0.1:9998$|TIKA_URL=http://tika.example.com:9998|; 1,/^TIKA_URL=/ s|^TIKA_URL=http://tika.example.com:9998$|TIKA_URL=http://127.0.0.1:9998|' "$ENVF"
+check "tika remove, a Tika elsewhere: runs" tika_admin remove --yes
+check "tika remove, a Tika elsewhere: your TIKA_URL kept" grep -qx 'TIKA_URL=http://tika.example.com:9998' "$ENVF"
+check "tika remove, a Tika elsewhere: says Rave still uses it" grep -q 'tika.example.com:9998 (a Tika elsewhere)' "$TMP/out"
+
+tika_root status
+check "tika status: installed" bash -c "PATH='$TMP/healthy:$PATH' RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' tika status 2>&1 | grep -q '^Tika: *installed (3.4.0)'"
+check "tika status: says it is optional" bash -c "PATH='$TMP/healthy:$PATH' RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' tika status 2>&1 | grep -q 'rave-admin tika remove'"
+check "tika: unknown subcommand refused" fails tika_admin frobnicate
 
 # --- Chat: the stack's chat scripts, run for the LXC install -----------------
 STACK_CHAT=$HERE/../stack/chat

@@ -34,6 +34,10 @@
 #                                          bluesky, twitter; again to apply rave.env changes
 #   rave-admin chat disable [--purge]      stop chat; its data stays unless --purge
 #   rave-admin chat status                 the homeserver and bridges
+#   rave-admin tika status                 the optional Apache Tika (Java)
+#   rave-admin tika remove                 stop and remove Tika, and Java if nothing
+#                                          else needs it (Rave 0.18 reads attachments itself)
+#   rave-admin tika install                set Tika up again (xlsb, Word/Excel 95 files)
 #
 # A login is the user's e-mail address in lower case (anna@example.com).
 # Options: --yes skips confirmations; --password-stdin reads the password
@@ -65,7 +69,7 @@ die() {
 note() { echo "rave-admin: $*" >&2; }
 
 usage() {
-  sed -n '6,42p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '6,46p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
   exit "${1:-0}"
 }
 
@@ -1814,6 +1818,7 @@ cmd_update() {
   run_config_migrations ||
     die "Rave $ver runs, but a configuration change failed (above); fix it and run: rave-admin migrate"
   chat_after_update
+  tika_update_hint
 }
 
 cmd_rollback() {
@@ -1863,6 +1868,392 @@ cmd_status() {
   printf 'Address:   %s (%s)\n' "${RAVE_DOMAIN:-?}" "${RAVE_HTTPS:-?}"
   [[ -f $MAIL_BACKUP_UNIT.timer ]] && printf 'Mail copy: %s\n' "$(mail_backup_last ok | awk '{ print $1 ", " $3 " messages" } END { if (!NR) print "none yet" }')"
   printf 'Disk:      mail %s, Rave data %s\n' "$(du -sh "$MAIL_ROOT" 2>/dev/null | cut -f1)" "$(du -sh "$DATA_DIR" 2>/dev/null | cut -f1)"
+}
+
+# --- Tika: the optional second reader of attachment text --------------------
+# Rave 0.18 and later reads PDF, Office, OpenDocument, RTF and text
+# attachments itself. Apache Tika (a Java server) only adds xlsb and Word/Excel
+# 95 files, and is a second try for the files Rave's readers fail on.
+# install.sh sets it up with `rave-admin tika setup` when RAVE_TIKA=1;
+# `rave-admin tika install|remove` adds or takes it away later.
+#
+#   /opt/tika/tika-server-standard-<version>.jar   the server (SHA-512 pinned)
+#   /etc/tika/tika-config.xml                      its limits (and OCR languages)
+#   /etc/systemd/system/tika.service               127.0.0.1:9998, user tika
+TIKA_VERSION=3.4.0
+TIKA_SHA512=1ec5ae58fcd3116e6955c8c9dad992e137c686e5deade4e63bd52e04b8fc660e037dcc9915b028e17079029881852d07427aae983697abb47d310a29158d6638
+TIKA_DOWNLOADS=(
+  "https://archive.apache.org/dist/tika/$TIKA_VERSION/tika-server-standard-$TIKA_VERSION.jar"
+  "https://dlcdn.apache.org/tika/$TIKA_VERSION/tika-server-standard-$TIKA_VERSION.jar"
+)
+TIKA_DIR=$ROOT/opt/tika
+TIKA_ETC=$ROOT/etc/tika
+TIKA_JAR=$TIKA_DIR/tika-server-standard-$TIKA_VERSION.jar
+TIKA_UNIT=$ROOT/etc/systemd/system/tika.service
+TIKA_LOCAL_URL=http://127.0.0.1:9998
+# The Java install.sh (and tika install) adds; tika remove takes it away
+# again when no other package needs it.
+TIKA_JAVA=default-jre-headless
+# Versions the "Tika is optional" hint after an update was shown for.
+TIKA_HINT_STATE=$CONF_DIR/tika-hint-shown
+
+# Set up here: its unit or its server.
+tika_installed() {
+  [[ -f $TIKA_UNIT ]] || compgen -G "$TIKA_DIR/tika-server-*.jar" >/dev/null
+}
+
+# install.conf: one answer changed (as install.sh writes them: VAR=value).
+set_install_conf() {
+  local var=$1 value=$2 tmp
+  mkdir -p "$CONF_DIR"
+  tmp=$(mktemp "$CONF_DIR/.install.conf.XXXXXX")
+  if [[ -f $INSTALL_CONF ]]; then
+    grep -v "^$var=" "$INSTALL_CONF" >"$tmp" || true
+  fi
+  printf '%s=%q\n' "$var" "$value" >>"$tmp"
+  chmod 0600 "$tmp"
+  mv -f "$tmp" "$INSTALL_CONF"
+}
+
+# rave.env: Rave's Tika settings on or off. In install.sh's block, the
+# TIKA_URL line (or the comment in its place) and, with RAVE_OCR=1, the
+# TIKA_OCR lines are written as install.sh writes them. Off also comments
+# out a TIKA_URL for this machine's Tika among your own settings; one for a
+# Tika elsewhere is kept (and named).
+tika_env() {
+  local state=$1 lines tmp other
+  [[ -f $RAVE_ENV ]] || die "no $RAVE_ENV (run install.sh)"
+  if [[ $state == on ]]; then
+    lines="TIKA_URL=$TIKA_LOCAL_URL"
+    [[ ${RAVE_OCR:-0} == 1 ]] && lines+=$'\nTIKA_OCR=true\nTIKA_TIMEOUT_SECS=60'
+  else
+    lines="# TIKA_URL: Tika is not installed (rave-admin tika install adds it)"
+  fi
+  tmp=$(mktemp "$CONF_DIR/.rave.env.XXXXXX")
+  TIKA_LINES=$lines TIKA_OFF=$([[ $state == off ]] && echo 1) awk '
+    BEGIN { lines = ENVIRON["TIKA_LINES"]; off = ENVIRON["TIKA_OFF"] }
+    /^# ---- BEGIN managed by install.sh/ { block = 1 }
+    block && /^(TIKA_URL=|# TIKA_URL:|TIKA_OCR=|TIKA_TIMEOUT_SECS=)/ {
+      if (!done) { print lines; done = 1 }
+      next
+    }
+    block && !done && (/^SERVER_SEARCH=/ || /^# ---- END managed by install.sh/) { print lines; done = 1 }
+    /^# ---- END managed by install.sh/ { block = 0; print; next }
+    !block && off && /^[[:space:]]*TIKA_URL[[:space:]]*=[[:space:]]*["'\'']?http:\/\/(127\.0\.0\.1|localhost):9998\/?["'\'']?[[:space:]]*$/ {
+      print "# Tika removed (rave-admin tika remove): " $0
+      next
+    }
+    { print }
+  ' "$RAVE_ENV" >"$tmp"
+  chmod 0600 "$tmp"
+  mv -f "$tmp" "$RAVE_ENV"
+  if [[ $state == off ]]; then
+    other=$(env_value TIKA_URL)
+    [[ -z $other ]] || note "your settings in $RAVE_ENV keep TIKA_URL=$other (a Tika elsewhere): Rave still uses it"
+  fi
+  return 0
+}
+
+# Java, the Tika server, its configuration and unit: what install.sh did
+# for RAVE_TIKA=1. It does not start it. RAVE_OCR(_LANGS) from install.conf
+# choose the configuration; RAVE_TIKA_MEMORY (environment) its memory cap.
+tika_setup() {
+  local ocr=${RAVE_OCR:-0} langs=${RAVE_OCR_LANGS:-swe+eng} memory task_ms parsers="" tmp got=0 u
+  if ! command -v java >/dev/null; then
+    echo "Installing Java ($TIKA_JAVA, Debian's) for Tika"
+    apt-get update -qq || true
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends "$TIKA_JAVA" >/dev/null ||
+      die "could not install Java (apt-get install $TIKA_JAVA)"
+  fi
+  getent group tika >/dev/null || groupadd --system tika
+  getent passwd tika >/dev/null || useradd --system --gid tika --home-dir /var/lib/tika --no-create-home --shell /usr/sbin/nologin tika
+  install -d -m 0755 "$TIKA_DIR" "$TIKA_ETC"
+  if [[ ! -f $TIKA_JAR ]] || ! echo "$TIKA_SHA512  $TIKA_JAR" | sha512sum -c --status; then
+    tmp=$(mktemp)
+    for u in "${TIKA_DOWNLOADS[@]}"; do
+      if curl -fsSL --retry 3 -o "$tmp" "$u"; then
+        got=1
+        break
+      fi
+    done
+    ((got)) || {
+      rm -f "$tmp"
+      die "could not download the Tika server ($TIKA_VERSION)"
+    }
+    echo "$TIKA_SHA512  $tmp" | sha512sum -c --status || {
+      rm -f "$tmp"
+      die "the Tika download does not match its SHA-512 checksum"
+    }
+    install -m 0644 "$tmp" "$TIKA_JAR"
+    rm -f "$tmp"
+  fi
+  # Older servers this script installed (another TIKA_VERSION).
+  find "$TIKA_DIR" -maxdepth 1 -name 'tika-server-*.jar' ! -name "${TIKA_JAR##*/}" -delete 2>/dev/null || true
+  if [[ $ocr == 1 ]]; then
+    memory=${RAVE_TIKA_MEMORY:-2560M}
+    task_ms=120000
+    parsers=$(
+      cat <<EOF
+  <parsers>
+    <parser class="org.apache.tika.parser.DefaultParser">
+      <parser-exclude class="org.apache.tika.parser.pdf.PDFParser"/>
+      <parser-exclude class="org.apache.tika.parser.ocr.TesseractOCRParser"/>
+    </parser>
+    <parser class="org.apache.tika.parser.pdf.PDFParser">
+      <params>
+        <param name="ocrStrategy" type="string">auto</param>
+      </params>
+    </parser>
+    <parser class="org.apache.tika.parser.ocr.TesseractOCRParser">
+      <params>
+        <param name="language" type="string">$langs</param>
+        <param name="timeoutSeconds" type="int">120</param>
+      </params>
+    </parser>
+  </parsers>
+EOF
+    )
+  else
+    memory=${RAVE_TIKA_MEMORY:-1536M}
+    task_ms=60000
+  fi
+  cat >"$TIKA_ETC/tika-config.xml" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Written by Rave's rave-admin (tika setup|install, which install.sh runs);
+     both rewrite this file. As the Docker stack's tika/tika-config$([[ $ocr == 1 ]] && echo -ocr).xml.
+     Each file is parsed in a forked Java process (1 GB heap); tika.service
+     caps the whole at $memory. -->
+<properties>
+$parsers
+  <server>
+    <params>
+      <taskTimeoutMillis>$task_ms</taskTimeoutMillis>
+      <maxFiles>2000</maxFiles>
+      <forkedJvmArgs>
+        <arg>-Xmx1g</arg>
+        <arg>-XX:+ExitOnOutOfMemoryError</arg>
+      </forkedJvmArgs>
+    </params>
+  </server>
+</properties>
+EOF
+  chmod 0644 "$TIKA_ETC/tika-config.xml"
+  cat >"$TIKA_UNIT" <<EOF
+# Written by Rave's rave-admin (tika setup|install, which install.sh runs).
+# Apache Tika server for Rave's attachment search: localhost only, no state,
+# parses untrusted files. Optional since Rave 0.18: rave-admin tika remove.
+[Unit]
+Description=Apache Tika server (Rave attachment search)
+After=network.target
+
+[Service]
+Type=simple
+User=tika
+Group=tika
+Environment=HOME=/var/lib/tika
+ExecStart=/usr/bin/java -Xmx256m -jar ${TIKA_JAR#"$ROOT"} --host 127.0.0.1 --port 9998 --config /etc/tika/tika-config.xml
+StateDirectory=tika
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/tika
+Restart=on-failure
+RestartSec=5
+SuccessExitStatus=143
+MemoryMax=$memory
+TasksMax=512
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+# No way out, as on the stack's internal network: it parses untrusted files.
+IPAddressAllow=localhost
+IPAddressDeny=any
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
+EOF
+  systemctl daemon-reload
+  echo "Tika server $TIKA_VERSION (SHA-512 checked), memory cap $memory$([[ $ocr == 1 ]] && echo ", OCR: $langs")"
+}
+
+tika_java_installed() {
+  [[ $(dpkg-query -W -f='${Status}' "$TIKA_JAVA" 2>/dev/null) == *' installed' ]]
+}
+
+# Remove Java when it came for Tika and nothing else needs it: apt's
+# autoremove for Java's packages only. What autoremove would take with
+# default-jre-headless marked automatic, and would not take before, goes;
+# other packages autoremove would take are left alone.
+tika_remove_java() {
+  local before after pkgs was_manual=0 users
+  tika_java_installed || return 0
+  before=$(apt-get -s autoremove 2>/dev/null | awk '/^Remv / { print $2 }' | sort -u)
+  grep -qxF "$TIKA_JAVA" <<<"$(apt-mark showmanual 2>/dev/null)" && was_manual=1
+  apt-mark auto "$TIKA_JAVA" >/dev/null || {
+    note "could not mark $TIKA_JAVA as automatic; Java kept"
+    return 0
+  }
+  after=$(apt-get -s autoremove 2>/dev/null | awk '/^Remv / { print $2 }' | sort -u)
+  pkgs=$(comm -13 <(echo "$before") <(echo "$after") | sed '/^$/d')
+  if ! grep -qxF "$TIKA_JAVA" <<<"$pkgs"; then
+    ((was_manual)) && apt-mark manual "$TIKA_JAVA" >/dev/null
+    users=$(apt-cache rdepends --installed --no-recommends --no-suggests --no-enhances "$TIKA_JAVA" 2>/dev/null |
+      awk 'NR > 2 { gsub(/^[ |]+/, ""); print }' | sort -u | paste -sd' ' -)
+    echo "Java kept: other installed packages need it${users:+ ($users)}."
+    return 0
+  fi
+  echo "Removing Java: $(paste -sd' ' <<<"$pkgs")"
+  # shellcheck disable=SC2086 # one package per word
+  if ! DEBIAN_FRONTEND=noninteractive apt-get remove -y -qq $pkgs >/dev/null; then
+    ((was_manual)) && apt-mark manual "$TIKA_JAVA" >/dev/null
+    note "could not remove Java (apt-get remove $TIKA_JAVA; apt-get autoremove)"
+  fi
+  return 0
+}
+
+# Start tika.service and wait until it answers (Java takes a while).
+tika_start() {
+  systemctl enable -q tika
+  chat_start_unit tika.service "rave-admin tika" || {
+    journalctl -u tika -n 30 --no-pager >&2 || true
+    die "tika did not start (journalctl -u tika)"
+  }
+  for _ in $(seq 1 120); do
+    curl -fsS -o /dev/null "$TIKA_LOCAL_URL/version" 2>/dev/null && return 0
+    sleep 1
+  done
+  note "Tika does not answer on $TIKA_LOCAL_URL yet (journalctl -u tika)"
+}
+
+# rave-admin tika setup: for install.sh (it writes rave.env and starts it).
+cmd_tika_setup() {
+  tika_setup
+}
+
+cmd_tika_install() {
+  [[ -f $RAVE_ENV ]] || die "no $RAVE_ENV (run install.sh)"
+  tika_setup
+  set_install_conf RAVE_TIKA 1
+  tika_env on
+  tika_start
+  restart_rave
+  echo "Tika runs on $TIKA_LOCAL_URL: Rave reads xlsb and Word/Excel 95 attachments with it,"
+  echo "and tries it on files its own readers fail on. Off again: rave-admin tika remove"
+}
+
+# Before 0.18, Tika is what reads attachment text.
+tika_needed_note() {
+  local ver
+  ver=$(current_version)
+  [[ -n $ver && $(printf '%s\n%s\n' 0.18.0 "$ver" | sort -V | head -n 1) != 0.18.0 ]] || return 0
+  note "Rave $ver reads attachment text only through Tika; without it only attachment names are searched until you update to 0.18 or later"
+}
+
+cmd_tika_remove() {
+  local answer
+  [[ -f $RAVE_ENV ]] || die "no $RAVE_ENV (run install.sh)"
+  if ! tika_installed && ! getent passwd tika >/dev/null 2>&1 && [[ $(env_value TIKA_URL) != "$TIKA_LOCAL_URL" ]]; then
+    set_install_conf RAVE_TIKA 0
+    echo "Tika is not installed."
+    return 0
+  fi
+  if ((!YES)); then
+    echo "This stops Apache Tika and removes it: its unit, $TIKA_DIR, $TIKA_ETC, the tika user,"
+    echo "and Java ($TIKA_JAVA) if no other package needs it. Rave reads attachment text"
+    echo "itself; without Tika it no longer reads xlsb and Word/Excel 95 files (their names"
+    echo "are still searched). Rave is restarted. rave-admin tika install brings Tika back."
+    tika_needed_note
+    [[ -t 0 ]] || die "no terminal to confirm; use --yes"
+    read -r -p "Remove Tika? [y/N] " answer
+    [[ ${answer,,} == y* ]] || die "nothing changed"
+  fi
+  ((YES)) && tika_needed_note
+  # Settings first: install.sh run again leaves it out from now on.
+  tika_env off
+  set_install_conf RAVE_TIKA 0
+  systemctl disable -q --now tika 2>/dev/null || true
+  rm -rf "$TIKA_UNIT" "$TIKA_UNIT.d"
+  systemctl daemon-reload || true
+  rm -rf "$TIKA_DIR" "$TIKA_ETC" "$ROOT/var/lib/tika" "$ROOT/var/lib/private/tika"
+  if getent passwd tika >/dev/null 2>&1; then userdel tika 2>/dev/null || note "could not remove the user tika"; fi
+  if getent group tika >/dev/null 2>&1; then groupdel tika 2>/dev/null || true; fi
+  tika_remove_java
+  restart_rave
+  echo "Tika is removed; Rave reads attachment text itself. Back: rave-admin tika install"
+}
+
+cmd_tika_status() {
+  local url state mem
+  if tika_installed; then
+    state=$(systemctl is-active tika 2>/dev/null || true)
+    printf 'Tika:      installed (%s), %s\n' "$(basename "$(compgen -G "$TIKA_DIR/tika-server-*.jar" | head -n 1)" .jar | sed 's/^tika-server-standard-//')" "${state:-unknown}"
+    mem=$(systemctl show -p MemoryCurrent --value tika 2>/dev/null || true)
+    [[ $mem =~ ^[0-9]+$ ]] && printf 'Memory:    %s MB\n' "$((mem / 1048576))"
+  else
+    echo "Tika:      not installed"
+  fi
+  url=$(env_value TIKA_URL)
+  if [[ -z $url ]]; then
+    echo "Rave:      no TIKA_URL: Rave reads attachment text itself"
+  elif curl -fsS -o /dev/null --max-time 5 "$url/version" 2>/dev/null; then
+    echo "Rave:      TIKA_URL=$url (answers)"
+  else
+    echo "Rave:      TIKA_URL=$url (no answer)"
+  fi
+  if tika_java_installed; then
+    echo "Java:      $TIKA_JAVA installed"
+  else
+    echo "Java:      not installed"
+  fi
+  if tika_installed; then
+    echo "Tika is optional since Rave 0.18: it only adds xlsb and Word/Excel 95 files."
+    echo "rave-admin tika remove frees Java and about 0.5–1 GB of memory."
+  else
+    echo "rave-admin tika install adds it (xlsb and Word/Excel 95 attachments)."
+  fi
+}
+
+# After an update to 0.18 or later with Tika here: say once per version
+# that it is optional now.
+tika_update_hint() {
+  local ver
+  ver=$(current_version)
+  [[ -n $ver && -f $TIKA_UNIT ]] || return 0
+  [[ $(printf '%s\n%s\n' 0.18.0 "$ver" | sort -V | head -n 1) == 0.18.0 ]] || return 0
+  grep -qxF -- "$ver" "$TIKA_HINT_STATE" 2>/dev/null && return 0
+  echo
+  echo "Since 0.18 Rave reads attachment text itself; Tika is only needed for xlsb and"
+  echo "Word/Excel 95 files. To free Java and ~0.5–1 GB RAM: rave-admin tika remove"
+  mkdir -p "$CONF_DIR"
+  echo "$ver" >>"$TIKA_HINT_STATE"
+}
+
+cmd_tika() {
+  local sub=${1:-status}
+  [[ $# -gt 0 ]] && shift
+  case $sub in
+    install) cmd_tika_install ;;
+    remove) cmd_tika_remove ;;
+    status) cmd_tika_status ;;
+    setup) cmd_tika_setup ;;
+    *) die "rave-admin tika install | remove [--yes] | status" ;;
+  esac
 }
 
 # --- Chat: the internal homeserver and bridges ------------------------------
@@ -2334,7 +2725,7 @@ chat_bridge_ready() {
 # 226/NAMESPACE) the file-system sandbox is relaxed for it, as install.sh
 # does for Rave's units.
 chat_start_unit() {
-  local unit=$1 base=$1 status
+  local unit=$1 base=$1 who=${2:-rave-admin chat} status
   systemctl restart "$unit" || true
   sleep 2
   systemctl is-active -q "$unit" && return 0
@@ -2343,8 +2734,8 @@ chat_start_unit() {
   [[ $unit == "$CHAT_UNIT_BRIDGE"* ]] && base=$CHAT_UNIT_BRIDGE.service
   note "$unit: no mount namespaces here (LXC without nesting?); starting it without the file system sandbox"
   mkdir -p "/etc/systemd/system/$base.d"
-  cat >"/etc/systemd/system/$base.d/no-namespaces.conf" <<'EOF'
-# Written by rave-admin chat: this container cannot set up mount namespaces
+  cat >"/etc/systemd/system/$base.d/no-namespaces.conf" <<EOF
+# Written by $who: this container cannot set up mount namespaces
 # (status 226/NAMESPACE). Turn on "nesting" for the container and delete this
 # file to get the sandbox back.
 [Service]
@@ -2595,6 +2986,7 @@ case $cmd in
   reset-mail) cmd_reset_mail "$@" ;;
   mail-backup) cmd_mail_backup "$@" ;;
   chat) cmd_chat "$@" ;;
+  tika) cmd_tika "$@" ;;
   "" | help) usage ;;
   *)
     echo "rave-admin: unknown command $cmd" >&2
