@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
-import { useFileList, useSaveAttachmentToFiles } from "@/hooks/useFiles";
+import { useFileList, useSaveAttachmentToFiles, useSaveChatFileToFiles } from "@/hooks/useFiles";
 import { errorMessage } from "@/lib/apiErrors";
 import { useTranslations } from "@/lib/i18n";
 import { useUiStore } from "@/stores/useUiStore";
@@ -11,6 +11,8 @@ import { FolderPickerDialog } from "./FolderPickerDialog";
 
 /** The folder *Save to Files* uses when none is chosen (backend files::SAVED_FROM_MAIL). */
 export const SAVED_FROM_MAIL = "Saved from mail";
+/** The same for chat files (backend files::SAVED_FROM_CHAT). */
+export const SAVED_FROM_CHAT = "Saved from chat";
 
 /** A mail attachment to save. */
 export interface AttachmentRef {
@@ -20,49 +22,57 @@ export interface AttachmentRef {
   filename: string;
 }
 
+/** A file posted in a chat, to save. */
+export interface ChatFileRef {
+  roomId: string;
+  eventId: string;
+  filename: string;
+}
+
 /**
- * *Save to Files* for a mail attachment: a folder of My files (at first
- * *Saved from mail*, made when missing) and the name. The file keeps a link
- * back to the message and gets the message's tags.
+ * *Save to Files* for a mail attachment or a chat file: a folder of My files
+ * (at first *Saved from mail* or *Saved from chat*, made when missing) and
+ * the name. The file keeps a link back to the message; from mail it gets the
+ * message's tags.
  */
-export function SaveToFilesDialog({ attachment, onClose }: { attachment: AttachmentRef; onClose: () => void }) {
+export function SaveToFilesDialog({ attachment, chatFile, onClose }: { attachment?: AttachmentRef; chatFile?: ChatFileRef; onClose: () => void }) {
   const t = useTranslations("files");
   const top = useFileList(null);
-  const save = useSaveAttachmentToFiles();
-  const [name, setName] = useState(attachment.filename);
+  const saveAttachment = useSaveAttachmentToFiles();
+  const saveChat = useSaveChatFileToFiles();
+  const filename = chatFile?.filename ?? attachment?.filename ?? "";
+  const [name, setName] = useState(filename);
   if (top.isLoading) return null;
-  const savedFromMail = top.data?.items.find((f) => f.kind === "folder" && f.name.toLowerCase() === SAVED_FROM_MAIL.toLowerCase());
+  const fromChat = !!chatFile;
+  const defaultName = fromChat ? SAVED_FROM_CHAT : SAVED_FROM_MAIL;
+  const savedDefault = top.data?.items.find((f) => f.kind === "folder" && f.name.toLowerCase() === defaultName.toLowerCase());
+  const pending = saveAttachment.isPending || saveChat.isPending;
 
   const pick = (folder: number | null) => {
-    save.mutate(
-      {
-        folder: attachment.folder,
-        uid: attachment.uid,
-        attachmentId: attachment.attachmentId,
-        // At the top without the default folder: the server makes *Saved from mail*.
-        parent: folder,
-        name: name.trim() && name.trim() !== attachment.filename ? name.trim() : undefined,
+    const newName = name.trim() && name.trim() !== filename ? name.trim() : undefined;
+    // At the top without the default folder: the server makes it.
+    const saving = chatFile
+      ? saveChat.mutateAsync({ roomId: chatFile.roomId, eventId: chatFile.eventId, parent: folder, name: newName })
+      : saveAttachment.mutateAsync({ folder: attachment!.folder, uid: attachment!.uid, attachmentId: attachment!.attachmentId, parent: folder, name: newName });
+    saving.then(
+      (f) => {
+        onClose();
+        toast.success(t("savedTo", { name: f.name }), {
+          action: { label: t("show"), onClick: () => useUiStore.getState().setFilesPlace(f.parent_id === null ? null : String(f.parent_id), true) },
+        });
       },
-      {
-        onSuccess: (f) => {
-          onClose();
-          toast.success(t("savedTo", { name: f.name }), {
-            action: { label: t("show"), onClick: () => useUiStore.getState().setFilesPlace(f.parent_id === null ? null : String(f.parent_id), true) },
-          });
-        },
-        onError: (e) => toast.error(errorMessage(e)),
-      },
+      (e) => toast.error(errorMessage(e)),
     );
   };
 
   return (
     <FolderPickerDialog
       title={t("saveToFilesTitle")}
-      confirmLabel={(at) => (at === null ? t("saveToDefault") : t("saveHere"))}
-      initial={savedFromMail?.id ?? null}
+      confirmLabel={(at) => (at === null ? (fromChat ? t("saveToDefaultChat") : t("saveToDefault")) : t("saveHere"))}
+      initial={savedDefault?.id ?? null}
       onPick={pick}
       onClose={onClose}
-      pending={save.isPending}
+      pending={pending}
       testId="save-to-files-dialog"
     >
       <div>
@@ -70,7 +80,7 @@ export function SaveToFilesDialog({ attachment, onClose }: { attachment: Attachm
           {t("name")}
         </label>
         <Input id="save-to-files-name" className="mt-1.5" value={name} maxLength={255} onChange={(e) => setName(e.target.value)} />
-        <p className="mt-1 text-xs text-muted-foreground">{t("saveToFilesHint")}</p>
+        <p className="mt-1 text-xs text-muted-foreground">{fromChat ? t("saveToFilesChatHint") : t("saveToFilesHint")}</p>
       </div>
     </FolderPickerDialog>
   );

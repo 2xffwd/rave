@@ -60,6 +60,7 @@ import { FilesSidebar } from "./FilesSidebar";
 import { FileTable, type FileAction } from "./FileTable";
 import { FolderPickerDialog } from "./FolderPickerDialog";
 import { MailAttachmentsView } from "./MailAttachmentsView";
+import { ChatFilesView } from "./ChatFilesView";
 import { LoadMore, NameDialog, TagMenu } from "./parts";
 import { UploadTray } from "./UploadTray";
 
@@ -119,7 +120,9 @@ export function FilesPanel() {
   const [preview, setPreview] = useState<{ files: FileEntry[]; id: number } | null>(null);
   const [pending, setPending] = useState<Pending>(null);
   const [dragOver, setDragOver] = useState(false);
+  // The search of a virtual place (mail attachments, chat files).
   const [mailQuery, setMailQuery] = useState("");
+  const virtual = place.kind === "mail" || place.kind === "chat";
   const fileInput = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
   const dragDepth = useRef(0);
@@ -258,7 +261,7 @@ export function FilesPanel() {
   };
   const onKeyDown = (e: KeyboardEvent) => {
     if (isTypingTarget(e.target as Element) || selected.size === 0 || pending) return;
-    if (e.key === "Delete" && !inTrash && place.kind !== "mail") {
+    if (e.key === "Delete" && !inTrash && !virtual) {
       e.preventDefault();
       toTrash([...selected]);
     } else if (e.key === "F2" && selected.size === 1) {
@@ -289,7 +292,9 @@ export function FilesPanel() {
           ? t("trash")
           : place.kind === "mail"
             ? t("mailAttachments")
-            : t("searchResults");
+            : place.kind === "chat"
+              ? t("chatFiles")
+              : t("searchResults");
 
   const sidebar = (close?: () => void) => (
     <FilesSidebar
@@ -331,6 +336,7 @@ export function FilesPanel() {
 
   const body = () => {
     if (place.kind === "mail") return <MailAttachmentsView isMobile={isMobile} query={mailQuery} />;
+    if (place.kind === "chat") return <ChatFilesView isMobile={isMobile} query={mailQuery} />;
     if (current?.isLoading) {
       return (
         <div className="flex justify-center p-6">
@@ -488,7 +494,7 @@ export function FilesPanel() {
               {t("emptyTrash")}
             </Button>
           )}
-          {!isMobile && place.kind !== "mail" && (
+          {!isMobile && !virtual && (
             <Button
               variant="ghost"
               size="icon-sm"
@@ -502,14 +508,14 @@ export function FilesPanel() {
           )}
         </header>
         <FilesSearchBar
-          value={place.kind === "search" ? place.query : place.kind === "mail" ? mailQuery : ""}
+          value={place.kind === "search" ? place.query : virtual ? mailQuery : ""}
           onSearch={(q) => {
-            if (place.kind === "mail") setMailQuery(q);
+            if (virtual) setMailQuery(q);
             else if (q) goTo({ kind: "search", query: q });
             else if (place.kind === "search") goTo({ kind: "folder", id: null });
           }}
         />
-        {selected.size > 0 && place.kind !== "mail" && (
+        {selected.size > 0 && !virtual && (
           <div className="flex flex-wrap items-center gap-1 border-b border-border bg-primary/5 px-2 py-1.5 sm:px-4" role="toolbar" aria-label={t("selectionActions")} data-testid="files-selection-bar">
             <Button variant="ghost" size="icon-sm" aria-label={t("clearSelection")} onClick={() => (setSelected(new Set()), setSelecting(false))}>
               <X className="size-4" />

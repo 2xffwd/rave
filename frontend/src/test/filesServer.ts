@@ -1,5 +1,5 @@
 import { vi } from "vitest";
-import type { FileEntry, MailAttachmentGroup, MailAttachmentItem } from "@/types/files";
+import type { ChatFileGroup, ChatFileItem, FileEntry, MailAttachmentGroup, MailAttachmentItem } from "@/types/files";
 
 /*
  * A small Files server for tests (backend routes/files.rs): folders and
@@ -27,6 +27,7 @@ export function entry(p: Partial<FileEntry> & { id: number; name: string }): Fil
     version_id: folder ? null : p.id * 10,
     source: "upload",
     source_message: null,
+    source_chat: null,
     tags: [],
     ...p,
   };
@@ -54,6 +55,24 @@ export function mailItem(p: Partial<MailAttachmentItem> & { attachment_id: strin
   };
 }
 
+export function chatItem(p: Partial<ChatFileItem> & { event_id: string; filename: string }): ChatFileItem {
+  return {
+    account: "main",
+    room_id: "!book:example.com",
+    room_name: "Book club",
+    network: "signal",
+    sender: "@bob:example.com",
+    sender_name: "Bob",
+    own: false,
+    date: 1765000000,
+    content_type: "application/pdf",
+    size: 2048,
+    file_type: "pdf",
+    msgtype: "m.file",
+    ...p,
+  };
+}
+
 /** `offset` and `limit` of a list (the server's default 200). */
 function page<T>(url: URL, all: T[]): T[] {
   const offset = Number(url.searchParams.get("offset") ?? 0);
@@ -64,12 +83,14 @@ function page<T>(url: URL, all: T[]): T[] {
 export interface FilesServerOptions {
   items?: FileEntry[];
   groups?: MailAttachmentGroup[];
+  /** Chat files by chat; `undefined`: chat is not set up (`available: false`). */
+  chatGroups?: ChatFileGroup[];
   capabilities?: string[];
   /** OFFICE_EDITOR_URL: the editors are on (capability `office_editor`). */
   editorUrl?: string;
 }
 
-export function stubFilesServer({ items = [], groups = [], capabilities = ["files"], editorUrl }: FilesServerOptions = {}) {
+export function stubFilesServer({ items = [], groups = [], chatGroups, capabilities = ["files"], editorUrl }: FilesServerOptions = {}) {
   const state = { items: items.map((i) => ({ ...i, tags: [...i.tags] })), groups };
   const live = () => state.items.filter((i) => i.trashed_at === null);
   const pathOf = (id: number | null) => {
@@ -138,7 +159,36 @@ export function stubFilesServer({ items = [], groups = [], capabilities = ["file
     if (path === "/files/usage") {
       return json(200, { used_bytes: 1024 * 1024, quota_bytes: 5 * 1024 * 1024 * 1024, max_upload_bytes: 1 << 30, trash_bytes: 0, files: 2, folders: 1, versions: 3 });
     }
-    if (path === "/files/sources/chat-files") return json(200, { items: [], available: false });
+    if (path === "/files/sources/chat-files" && method === "GET") {
+      if (!chatGroups) return json(200, { available: false, items: [], groups: [], next_offset: null });
+      const all = chatGroups.flatMap((g) => g.files);
+      const offset = Number(url.searchParams.get("offset") ?? 0);
+      const limit = Number(url.searchParams.get("limit") ?? 100);
+      const shown = all.slice(offset, offset + limit);
+      const next_offset = offset + limit < all.length ? offset + limit : null;
+      if (url.searchParams.get("group") !== "chat") return json(200, { available: true, items: shown, groups: [], next_offset });
+      const byRoom: ChatFileGroup[] = [];
+      for (const f of shown) {
+        const g = byRoom.find((x) => x.room_id === f.room_id);
+        if (g) g.files.push(f);
+        else byRoom.push({ account: f.account, room_id: f.room_id, room_name: f.room_name, network: f.network, date: f.date, files: [f] });
+      }
+      return json(200, { available: true, items: [], groups: byRoom, next_offset });
+    }
+    if (path === "/files/sources/chat-files/save" && method === "POST") {
+      let parent: number | null = body.parent_id ?? null;
+      if (parent === null) {
+        let saved = live().find((i) => i.parent_id === null && i.name === "Saved from chat");
+        if (!saved) {
+          saved = entry({ id: nextId++, name: "Saved from chat", kind: "folder" });
+          state.items.push(saved);
+        }
+        parent = saved.id;
+      }
+      const f = entry({ id: nextId++, name: body.name ?? "saved.pdf", parent_id: parent, source: "chat" });
+      state.items.push(f);
+      return json(201, f);
+    }
     if (path === "/files/sources/mail-attachments") {
       const grouped = url.searchParams.get("group") === "message";
       return json(200, { items: grouped ? [] : state.groups.flatMap((g) => g.attachments), groups: grouped ? state.groups : [], next_offset: null });

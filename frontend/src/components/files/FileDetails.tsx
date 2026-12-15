@@ -2,7 +2,8 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { AlertTriangle, Download, Mail, Pin, PinOff, Plus, RotateCcw, X } from "lucide-react";
+import { AlertTriangle, Download, Mail, MessageCircle, Pin, PinOff, Plus, RotateCcw, X } from "lucide-react";
+import { openChatHit } from "@/components/chat/ChatSearchHit";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/Chip";
 import {
@@ -49,6 +50,24 @@ function SourceLink({ file }: { file: FileEntry }) {
     >
       <Mail className="size-3.5 shrink-0" aria-hidden />
       <span className="min-w-0 truncate">{t("sourceFrom", { sender, date: formatDateTime(data.date) })}</span>
+    </button>
+  );
+}
+
+/** "From a chat message", a link to it in the chat (it may be gone with its chat). */
+function ChatSourceLink({ file }: { file: FileEntry }) {
+  const t = useTranslations("files.details");
+  const src = file.source_chat;
+  if (!src) return null;
+  return (
+    <button
+      type="button"
+      onClick={() => openChatHit({ room: src.room_id, event_id: src.event_id })}
+      className="inline-flex max-w-full items-center gap-1.5 text-left text-xs text-primary hover:underline"
+      data-testid="file-source-chat-link"
+    >
+      <MessageCircle className="size-3.5 shrink-0" aria-hidden />
+      <span className="min-w-0 truncate">{t("sourceChat")}</span>
     </button>
   );
 }
@@ -172,6 +191,12 @@ export function FileDetails({ id, onClose, className }: { id: number; onClose?: 
           <section>
             <h3 className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">{t("source")}</h3>
             <SourceLink file={file} />
+          </section>
+        )}
+        {file.source === "chat" && (
+          <section>
+            <h3 className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">{t("source")}</h3>
+            <ChatSourceLink file={file} />
           </section>
         )}
         <section>
