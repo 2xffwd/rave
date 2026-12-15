@@ -26,6 +26,7 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ResizeHandle } from "@/components/shared/ResizeHandle";
 import { AlertDialog, choose } from "@/components/ui/AlertDialog";
 import { Sheet } from "@/components/ui/Sheet";
 import { AddFab } from "@/components/shared/AddFab";
@@ -117,10 +118,25 @@ const OPEN_GUARD_MS = 500;
 /** Read only from event handlers (a click opening a file or folder). */
 const clockMs = () => Date.now();
 
+/** A pane's width: at least `min`, at most a share of the window. */
+function clampPane(w: number, min: number, share: number): number {
+  const max = typeof window === "undefined" ? 800 : window.innerWidth * share;
+  return Math.round(Math.max(min, Math.min(w, Math.max(min, max))));
+}
+
 export function FilesPanel() {
   const t = useTranslations("files");
   const tc = useTranslations("common");
   const isMobile = useIsMobile();
+  // The folder tree and the details can be dragged wider or narrower (a deep tree needs room), like Tasks' panes.
+  const sidebarWidth = clampPane(useUiStore((s) => s.filesSidebarWidth), 180, 0.4);
+  const detailWidth = clampPane(useUiStore((s) => s.filesDetailWidth), 260, 0.45);
+  const setSidebarWidth = useUiStore((s) => s.setFilesSidebarWidth);
+  const setDetailWidth = useUiStore((s) => s.setFilesDetailWidth);
+  const getSidebarWidth = useCallback(() => sidebarWidth, [sidebarWidth]);
+  const resizeSidebar = useCallback((w: number) => setSidebarWidth(clampPane(w, 180, 0.4)), [setSidebarWidth]);
+  const getDetailWidth = useCallback(() => detailWidth, [detailWidth]);
+  const resizeDetail = useCallback((w: number) => setDetailWidth(clampPane(w, 260, 0.45)), [setDetailWidth]);
   const rawPlace = useUiStore((s) => s.filesPlace);
   const setFilesPlace = useUiStore((s) => s.setFilesPlace);
   const asGrid = useUiStore((s) => s.filesView === "grid");
@@ -600,7 +616,14 @@ export function FilesPanel() {
 
   return (
     <div className="flex h-full min-w-0 flex-1" data-testid="files-panel" onKeyDown={onKeyDown} onPaste={onPaste}>
-      {!isMobile && <aside className="flex w-60 shrink-0 flex-col border-r border-border bg-sidebar">{sidebar()}</aside>}
+      {!isMobile && (
+        <>
+          <aside className="flex shrink-0 flex-col border-r border-border bg-sidebar" style={{ width: sidebarWidth }}>
+            {sidebar()}
+          </aside>
+          <ResizeHandle getSize={getSidebarWidth} setSize={resizeSidebar} />
+        </>
+      )}
       <section
         className="relative flex min-h-0 min-w-0 flex-1 flex-col"
         aria-label={title}
@@ -794,15 +817,16 @@ export function FilesPanel() {
           />
         )}
       </section>
+      {(detailsFor !== null || (showDetails && !isMobile && !virtual)) && <ResizeHandle reverse getSize={getDetailWidth} setSize={resizeDetail} />}
       {detailsFor !== null && (
-        <aside className="w-80 shrink-0 border-l border-border" aria-label={t("details.title")}>
+        <aside className="shrink-0 border-l border-border" style={{ width: detailWidth }} aria-label={t("details.title")}>
           <FileDetails key={detailsFor} id={detailsFor} onClose={() => setShowDetails(false)} className="h-full" />
         </aside>
       )}
       {showDetails && !isMobile && detailsFor === null && !virtual && (
         // Nothing selected and no folder open (the top of My files, Recent,
         // Trash, a search): say what the panel is for instead of nothing.
-        <aside className="w-80 shrink-0 border-l border-border p-4" aria-label={t("details.title")} data-testid="file-details-empty">
+        <aside className="shrink-0 border-l border-border p-4" style={{ width: detailWidth }} aria-label={t("details.title")} data-testid="file-details-empty">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-sm font-semibold">{t("details.title")}</h2>
             <Button variant="ghost" size="icon-sm" aria-label={tc("close")} onClick={() => setShowDetails(false)}>

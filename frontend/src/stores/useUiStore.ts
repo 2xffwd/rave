@@ -36,6 +36,8 @@ interface PersistedSettings {
   /** Tasks view: width of the lists column and of the open task (wider layouts). */
   taskListsWidth: number;
   taskDetailWidth: number;
+  filesSidebarWidth: number;
+  filesDetailWidth: number;
   /** Task notes edited as Markdown text instead of formatted. */
   taskNotesRaw: boolean;
   /** Files view: the compact list (default) or tiles with thumbnails. */
@@ -57,6 +59,8 @@ const DEFAULT_SETTINGS: PersistedSettings = {
   chatThreadWidth: 380,
   taskListsWidth: 240,
   taskDetailWidth: 360,
+  filesSidebarWidth: 240,
+  filesDetailWidth: 320,
   taskNotesRaw: false,
   filesView: "list",
   messageListHeight: 320,
@@ -81,6 +85,8 @@ function loadSettings(): PersistedSettings {
           typeof parsed.chatThreadWidth === "number" ? parsed.chatThreadWidth : DEFAULT_SETTINGS.chatThreadWidth,
         taskListsWidth: typeof parsed.taskListsWidth === "number" ? parsed.taskListsWidth : DEFAULT_SETTINGS.taskListsWidth,
         taskDetailWidth: typeof parsed.taskDetailWidth === "number" ? parsed.taskDetailWidth : DEFAULT_SETTINGS.taskDetailWidth,
+        filesSidebarWidth: typeof parsed.filesSidebarWidth === "number" ? parsed.filesSidebarWidth : DEFAULT_SETTINGS.filesSidebarWidth,
+        filesDetailWidth: typeof parsed.filesDetailWidth === "number" ? parsed.filesDetailWidth : DEFAULT_SETTINGS.filesDetailWidth,
         taskNotesRaw: parsed.taskNotesRaw === true,
         filesView: parsed.filesView === "grid" ? "grid" : "list",
         readingPane: pane === "bottom" || pane === "off" ? pane : "right",
@@ -143,6 +149,8 @@ export interface UiState {
   chatThreadWidth: number;
   taskListsWidth: number;
   taskDetailWidth: number;
+  filesSidebarWidth: number;
+  filesDetailWidth: number;
   taskNotesRaw: boolean;
   filesView: FilesViewMode;
   messageListHeight: number;
@@ -257,6 +265,8 @@ export interface UiState {
   setChatListWidth: (width: number) => void;
   setChatThreadWidth: (width: number) => void;
   setTaskListsWidth: (width: number) => void;
+  setFilesSidebarWidth: (width: number) => void;
+  setFilesDetailWidth: (width: number) => void;
   setTaskDetailWidth: (width: number) => void;
   setTaskNotesRaw: (raw: boolean) => void;
   setFilesView: (view: FilesViewMode) => void;
@@ -332,6 +342,8 @@ export const useUiStore: UseBoundStore<StoreApi<UiState>> = create<UiState>((set
   chatThreadWidth: initial.chatThreadWidth,
   taskListsWidth: initial.taskListsWidth,
   taskDetailWidth: initial.taskDetailWidth,
+  filesSidebarWidth: initial.filesSidebarWidth,
+  filesDetailWidth: initial.filesDetailWidth,
   taskNotesRaw: initial.taskNotesRaw,
   filesView: initial.filesView,
   messageListHeight: initial.messageListHeight,
@@ -417,6 +429,14 @@ export const useUiStore: UseBoundStore<StoreApi<UiState>> = create<UiState>((set
   setTaskListsWidth: (width) => {
     saveSettings({ taskListsWidth: width });
     set({ taskListsWidth: width });
+  },
+  setFilesSidebarWidth: (width) => {
+    saveSettings({ filesSidebarWidth: width });
+    set({ filesSidebarWidth: width });
+  },
+  setFilesDetailWidth: (width) => {
+    saveSettings({ filesDetailWidth: width });
+    set({ filesDetailWidth: width });
   },
   setTaskDetailWidth: (width) => {
     saveSettings({ taskDetailWidth: width });
