@@ -300,18 +300,159 @@ describe("Edit in Files", () => {
     await waitFor(() => expect(useEditorStore.getState().session).toBeNull());
     expect(putCalls(fetchMock)).toHaveLength(1);
   });
-
   it("frames the bridge sandboxed, without top navigation, and never on Rave's own origin", async () => {
     stubFilesServer({ items: ITEMS, editorUrl: EDITOR });
     const { iframe } = await openEditor({ kind: "file", file: ITEMS[1] });
     const sandbox = (iframe.getAttribute("sandbox") ?? "").split(" ");
     expect(sandbox).toEqual(expect.arrayContaining(["allow-scripts", "allow-same-origin", "allow-downloads", "allow-popups", "allow-modals", "allow-forms"]));
     expect(sandbox.some((t) => t.startsWith("allow-top-navigation"))).toBe(false);
+    expect(new URL(iframe.src).searchParams.has("lang")).toBe(false);
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     expect(editorUrlAllowed("https://mail.example.com/editors", "https://mail.example.com")).toBe(false);
     expect(editorUrlAllowed("https://mail.example.com:8443", "https://mail.example.com")).toBe(true);
     expect(editorUrlAllowed("https://office.example.com", "https://mail.example.com")).toBe(true);
     expect(editorUrlAllowed("not a url", "https://mail.example.com")).toBe(false);
     error.mockRestore();
+  });
+
+  it("lets autosaves of one session replace each other, and keeps the saves the user asks for", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { fetchMock } = stubFilesServer({ items: ITEMS, editorUrl: EDITOR });
+    const { send, sent } = await openEditor({ kind: "file", file: ITEMS[1] });
+    await send({ rave: "ready" });
+    await waitFor(() => expect(sent().some((m) => m.rave === "open")).toBe(true));
+    await send({ rave: "loaded" });
+    const autosave = async (n: number, body: string) => {
+      await send({ rave: "dirty", dirty: true });
+      await act(async () => vi.advanceTimersByTime(30_000));
+      await waitFor(() => expect(sent().filter((m) => m.rave === "save")).toHaveLength(n));
+      await send({ rave: "save", bytes: bytes(body) });
+      await waitFor(() => expect(putCalls(fetchMock)).toHaveLength(n));
+    };
+    await autosave(1, "a");
+    await autosave(2, "b");
+    // Ctrl+S: in place of the autosave, and kept.
+    await send({ rave: "dirty", dirty: true });
+    fireEvent.keyDown(window, { key: "s", ctrlKey: true });
+    await waitFor(() => expect(sent().filter((m) => m.rave === "save")).toHaveLength(3));
+    await send({ rave: "save", bytes: bytes("c") });
+    await waitFor(() => expect(putCalls(fetchMock)).toHaveLength(3));
+    await autosave(4, "d");
+    expect(putCalls(fetchMock)).toEqual([
+      { url: "/files/4/content?client=editor", ifMatch: '"e4"' },
+      { url: "/files/4/content?client=editor&replace=true", ifMatch: '"e4v41"' },
+      { url: "/files/4/content?client=editor&replace=true", ifMatch: '"e4v42"' },
+      { url: "/files/4/content?client=editor", ifMatch: '"e4v43"' },
+    ]);
+  });
+
+  it("saves one at a time, so a second save is no false conflict, and keeps later changes unsaved", async () => {
+    const { fetchMock } = stubFilesServer({ items: ITEMS, editorUrl: EDITOR });
+    const { send, sent } = await openEditor({ kind: "file", file: ITEMS[1] });
+    await send({ rave: "ready" });
+    await waitFor(() => expect(sent().some((m) => m.rave === "open")).toBe(true));
+    await send({ rave: "loaded" });
+    await send({ rave: "dirty", dirty: true });
+    // The editor's Save twice in a row, and a change while the first is on its way.
+    const win = (screen.getByTestId("editor-iframe") as HTMLIFrameElement).contentWindow!;
+    await act(async () => {
+      window.dispatchEvent(new MessageEvent("message", { data: { rave: "save", bytes: bytes("one") }, origin: EDITOR, source: win }));
+      window.dispatchEvent(new MessageEvent("message", { data: { rave: "dirty", dirty: true }, origin: EDITOR, source: win }));
+      window.dispatchEvent(new MessageEvent("message", { data: { rave: "save", bytes: bytes("two") }, origin: EDITOR, source: win }));
+      window.dispatchEvent(new MessageEvent("message", { data: { rave: "save", bytes: bytes("three") }, origin: EDITOR, source: win }));
+    });
+    await waitFor(() => expect(putCalls(fetchMock)).toHaveLength(2));
+    expect(putCalls(fetchMock).map((c) => c.ifMatch)).toEqual(['"e4"', '"e4v41"']);
+    expect(screen.queryByTestId("editor-conflict")).toBeNull();
+    // The last bytes went (the waiting ones replaced), and they hold the change.
+    const body = fetchMock.mock.calls.filter(([, i]) => (i as RequestInit | undefined)?.method === "PUT")[1][1] as RequestInit;
+    expect(await (body.body as Blob).text()).toBe("three");
+    await waitFor(() => expect(screen.getByTestId("editor-status").textContent).toContain("saved"));
+    // A change after the bytes left stays unsaved.
+    await send({ rave: "dirty", dirty: true });
+    await send({ rave: "save", bytes: bytes("four") });
+    await act(async () => {
+      window.dispatchEvent(new MessageEvent("message", { data: { rave: "dirty", dirty: true }, origin: EDITOR, source: win }));
+    });
+    await waitFor(() => expect(putCalls(fetchMock)).toHaveLength(3));
+    await waitFor(() => expect(screen.getByTestId("editor-status").textContent).toContain("unsaved changes"));
+  });
+
+  it("asks before closing over changes made after a conflict, and keeps them as another conflict version", async () => {
+    const { fetchMock, state } = stubFilesServer({ items: ITEMS, editorUrl: EDITOR });
+    const { send, sent } = await openEditor({ kind: "file", file: ITEMS[1] });
+    await send({ rave: "ready" });
+    await waitFor(() => expect(sent().some((m) => m.rave === "open")).toBe(true));
+    await send({ rave: "loaded" });
+    state.items.find((i) => i.id === 4)!.etag = "e4-other";
+    await send({ rave: "dirty", dirty: true });
+    await send({ rave: "save", bytes: bytes("mine") });
+    await screen.findByTestId("editor-conflict");
+    // Nothing typed since: closes at once.
+    // Typed on: asked.
+    await send({ rave: "dirty", dirty: true });
+    fireEvent.click(screen.getByTestId("editor-close"));
+    const ask = await screen.findByRole("alertdialog", { name: "Unsaved changes" });
+    expect(ask.textContent).toContain("after the conflict");
+    fireEvent.click(within(ask).getByRole("button", { name: "Keep as conflict version" }));
+    await waitFor(() => expect(sent().filter((m) => m.rave === "save")).toHaveLength(1));
+    await send({ rave: "save", bytes: bytes("mine, later") });
+    await waitFor(() => expect(useEditorStore.getState().session).toBeNull());
+    // Both based on the version opened: two conflict versions, nothing overwritten.
+    expect(putCalls(fetchMock).map((c) => c.ifMatch)).toEqual(['"e4"', '"e4"']);
+  });
+
+  it("closes at once with a conflict and nothing changed since", async () => {
+    const { state } = stubFilesServer({ items: ITEMS, editorUrl: EDITOR });
+    const { send, sent } = await openEditor({ kind: "file", file: ITEMS[1] });
+    await send({ rave: "ready" });
+    await waitFor(() => expect(sent().some((m) => m.rave === "open")).toBe(true));
+    await send({ rave: "loaded" });
+    state.items.find((i) => i.id === 4)!.etag = "e4-other";
+    await send({ rave: "dirty", dirty: true });
+    await send({ rave: "save", bytes: bytes("mine") });
+    await screen.findByTestId("editor-conflict");
+    fireEvent.click(screen.getByTestId("editor-close"));
+    await waitFor(() => expect(useEditorStore.getState().session).toBeNull());
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("saves the open document before another file opens in its place", async () => {
+    const { fetchMock } = stubFilesServer({ items: ITEMS, editorUrl: EDITOR });
+    const { send, sent } = await openEditor({ kind: "file", file: ITEMS[1] });
+    render(wrap(<FilesPanel />));
+    await send({ rave: "ready" });
+    await waitFor(() => expect(sent().some((m) => m.rave === "open")).toBe(true));
+    await send({ rave: "loaded" });
+    await send({ rave: "dirty", dirty: true });
+    await screen.findByText("budget.xlsx");
+    await waitFor(async () => expect(await menuItems("budget.xlsx")).toContain("Edit"), { timeout: 5000 });
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Actions for budget.xlsx" }), { button: 0, pointerType: "mouse" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Edit" }));
+    // The open one is asked for its document and saved first…
+    await waitFor(() => expect(sent().filter((m) => m.rave === "save")).toHaveLength(1));
+    expect(useEditorStore.getState().session?.source).toMatchObject({ kind: "file", file: { id: 4 } });
+    await send({ rave: "save", bytes: bytes("report, edited") });
+    await waitFor(() => expect(putCalls(fetchMock)).toEqual([{ url: "/files/4/content?client=editor", ifMatch: '"e4"' }]));
+    // …then the other opens.
+    await waitFor(() => expect(useEditorStore.getState().session?.source).toMatchObject({ kind: "file", file: { id: 3 } }));
+  });
+
+  it("keeps the open copy when the user cancels opening another file", async () => {
+    stubFilesServer({ items: ITEMS, editorUrl: EDITOR });
+    const { send, sent } = await openEditor(attachment);
+    render(wrap(<FilesPanel />));
+    await send({ rave: "ready" });
+    await waitFor(() => expect(sent().some((m) => m.rave === "open")).toBe(true));
+    await send({ rave: "loaded" });
+    await send({ rave: "dirty", dirty: true });
+    await screen.findByText("budget.xlsx");
+    await waitFor(async () => expect(await menuItems("budget.xlsx")).toContain("Edit"), { timeout: 5000 });
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Actions for budget.xlsx" }), { button: 0, pointerType: "mouse" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Edit" }));
+    const ask = await screen.findByRole("alertdialog", { name: "Unsaved changes" });
+    fireEvent.keyDown(ask, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(useEditorStore.getState().session?.source).toEqual(attachment);
   });
 });

@@ -12,7 +12,10 @@
  * A file of My files is saved as a new version with If-Match (the version
  * opened); a save based on an older version is kept by the server as a
  * conflict version (412) and the user chooses what is current. Unsaved
- * changes are saved every 30 s and on close, and with Cmd/Ctrl+S. A file
+ * changes are saved every 30 s and on close, and with Cmd/Ctrl+S; the
+ * autosaves of one session take each other's place (one version for the
+ * session, not one every 30 s), a save the user asks for is kept. Saves run
+ * one at a time, the latest bytes waiting while one is on its way. A file
  * the editor saves in another format (.doc as .docx, a GIF as PNG) goes
  * to a new file next to the original, which then takes the later saves;
  * the original is never overwritten with bytes of another format.
@@ -32,19 +35,27 @@ import { fileForEditing, invalidateFiles, saveFileVersion, uploadFileTo } from "
 import { apiBytes, apiGet } from "@/lib/api";
 import { errorMessage } from "@/lib/apiErrors";
 import { AUTOSAVE_MS, SAVE_TIMEOUT_MS, isExperimental, savedAs } from "@/lib/editors";
-import { useLocale, useTranslations } from "@/lib/i18n";
+import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { attachSharedFiles } from "@/hooks/useShareLaunch";
 import { useComposeStore } from "@/stores/useComposeStore";
 import { sourceName, useEditorStore, type EditorSession } from "@/stores/useEditorStore";
 import { useUiStore } from "@/stores/useUiStore";
 import type { FileDetailResponse, FileEntry } from "@/types/files";
+import type { Identity } from "@/types/identity";
 import { SaveEditedDialog } from "./SaveEditedDialog";
 
 type Status = "starting" | "loading" | "ready" | "saving" | "error";
 
-/** What the editor handed over: the bytes and the bridge's name for them. */
-type Saved = { bytes: ArrayBuffer; name?: string };
+/**
+ * What the editor handed over: the bytes, the bridge's name for them, and
+ * how many `dirty` signals had come when they left (a later one: changes the
+ * bytes do not hold).
+ */
+type Saved = { bytes: ArrayBuffer; name?: string; seq: number };
+
+type StoreResult = "saved" | "conflict" | "failed";
+type StoreOptions = { over?: string; autosave?: boolean };
 
 /** The file of My files that saves go to (changes when a save made a new file). */
 type Target = { id: number; etag: string; name: string; mime: string; parentId: number | null; original: boolean };
@@ -79,7 +90,6 @@ export function EditorFrame({
 }) {
   const t = useTranslations("files.editor");
   const tc = useTranslations("common");
-  const locale = useLocale();
   const qc = useQueryClient();
   const { source, editor } = session;
   const origin = originOf(editorUrl);
@@ -102,6 +112,16 @@ export function EditorFrame({
   const statusRef = useRef<Status>("starting");
   const busy = useRef(false);
   const waiting = useRef<((s: Saved) => void) | null>(null);
+  const asked = useRef<Promise<Saved> | null>(null);
+  // Changes signalled so far, and how many there were at the conflict.
+  const dirtySeq = useRef(0);
+  const conflictSeq = useRef(0);
+  // The etag of this session's own last autosave: the next save may take its place.
+  const replaceable = useRef<string | null>(null);
+  // The save on its way, and the one waiting for it (latest bytes win).
+  const running = useRef<Promise<StoreResult> | null>(null);
+  const queued = useRef<{ saved: Saved; opts: StoreOptions; promise: Promise<StoreResult> } | null>(null);
+  const inflight = useRef<Promise<boolean> | null>(null);
   const setTarget = (v: Target | null) => {
     targetRef.current = v;
     setTargetState(v);
@@ -123,28 +143,33 @@ export function EditorFrame({
     frame.current?.contentWindow?.postMessage(msg, origin, transfer);
   }, [origin]);
 
-  /** Ask the editor for the document as it is now. */
-  const requestBytes = useCallback(
-    () =>
-      new Promise<Saved>((resolve, reject) => {
-        const timer = setTimeout(() => {
-          waiting.current = null;
-          reject(new Error(t("noAnswer")));
-        }, SAVE_TIMEOUT_MS);
-        waiting.current = (s) => {
-          clearTimeout(timer);
-          resolve(s);
-        };
-        post({ rave: "save" });
-      }),
-    [post, t],
-  );
+  /** Ask the editor for the document as it is now (one request at a time). */
+  const requestBytes = useCallback((): Promise<Saved> => {
+    if (asked.current) return asked.current;
+    const p = new Promise<Saved>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        waiting.current = null;
+        reject(new Error(t("noAnswer")));
+      }, SAVE_TIMEOUT_MS);
+      waiting.current = (s) => {
+        clearTimeout(timer);
+        resolve(s);
+      };
+      post({ rave: "save" });
+    });
+    asked.current = p;
+    const done = () => {
+      if (asked.current === p) asked.current = null;
+    };
+    p.then(done, done);
+    return p;
+  }, [post, t]);
 
   /** Store bytes in My files: a version of the target, or a new file when the format changed. */
-  const store = useCallback(
-    async (saved: Saved, over?: string): Promise<boolean> => {
+  const storeOnce = useCallback(
+    async (saved: Saved, { over, autosave = false }: StoreOptions): Promise<StoreResult> => {
       const to = targetRef.current;
-      if (!to) return false;
+      if (!to) return "failed";
       const out = savedAs(to.name, to.mime, saved.name);
       busy.current = true;
       setStatusBoth("saving");
@@ -153,33 +178,76 @@ export function EditorFrame({
           // Never the .doc's bytes replaced with a .docx: a new file beside it.
           const f = await uploadFileTo(to.parentId, new File([saved.bytes], out.filename, { type: out.contentType }));
           setTarget(targetOf(f, false));
+          replaceable.current = null;
           toast.success(t("savedAsNew", { name: f.name }));
         } else {
-          const r = await saveFileVersion(to.id, over ?? to.etag, new Blob([saved.bytes], { type: to.mime || out.contentType }));
+          const base = over ?? to.etag;
+          // In place of this session's previous autosave (the server checks it still may).
+          const replace = over === undefined && replaceable.current !== null && replaceable.current === base;
+          const r = await saveFileVersion(to.id, base, new Blob([saved.bytes], { type: to.mime || out.contentType }), { replace });
           if (!r.ok) {
             // Kept by the server as a conflict version; nothing was overwritten.
+            conflictSeq.current = saved.seq;
+            replaceable.current = null;
             setConflict({ etag: r.conflict.etag });
             post({ rave: "conflict" });
             invalidateFiles(qc);
-            return false;
+            return "conflict";
           }
           setTarget({ ...to, etag: r.file.etag });
+          // A save the user asked for is kept; an autosave may be replaced by the next save.
+          replaceable.current = autosave ? r.file.etag : null;
         }
         setConflict(null);
-        setDirty(false);
+        // Changes signalled while the bytes were on their way are still unsaved.
+        if (dirtySeq.current === saved.seq) setDirty(false);
         setSavedAt(Date.now());
         post({ rave: "saved", etag: targetRef.current?.etag ?? "" });
         invalidateFiles(qc);
-        return true;
+        return "saved";
       } catch (e) {
         toast.error(t("saveFailed", { error: errorMessage(e) }));
-        return false;
+        return "failed";
       } finally {
         busy.current = false;
         setStatusBoth("ready");
       }
     },
     [post, qc, t],
+  );
+
+  /**
+   * Saves one at a time: a save while another is on its way waits for it
+   * (then based on the etag that one left), and of several waiting only the
+   * latest bytes go. Two saves never carry the same If-Match, which would
+   * make the second a false conflict.
+   */
+  const store = useCallback(
+    (saved: Saved, opts: StoreOptions = {}): Promise<StoreResult> => {
+      const run = (sv: Saved, o: StoreOptions) => {
+        const p = storeOnce(sv, o).finally(() => {
+          if (running.current === p) running.current = null;
+        });
+        running.current = p;
+        return p;
+      };
+      if (!running.current) return run(saved, opts);
+      const q = queued.current;
+      if (q) {
+        q.saved = saved;
+        // A save the user asked for stays one, whatever else joined it.
+        q.opts = { over: opts.over ?? q.opts.over, autosave: !!q.opts.autosave && !!opts.autosave };
+        return q.promise;
+      }
+      const entry = { saved, opts } as { saved: Saved; opts: StoreOptions; promise: Promise<StoreResult> };
+      entry.promise = running.current.then(() => {
+        queued.current = null;
+        return run(entry.saved, entry.opts);
+      });
+      queued.current = entry;
+      return entry.promise;
+    },
+    [storeOnce],
   );
 
   /** A copy as a File, named as it leaves the editor. */
@@ -223,22 +291,37 @@ export function EditorFrame({
     [asFile, name, t],
   );
 
-  /** Save now: to the file, or (an attachment) ask where. */
-  const saveNow = useCallback(async (): Promise<boolean> => {
-    if (busy.current || statusRef.current !== "ready") return false;
-    let saved: Saved;
-    try {
-      saved = await requestBytes();
-    } catch (e) {
-      toast.error(errorMessage(e));
-      return false;
-    }
-    if (!targetRef.current) {
-      post({ rave: "saved", etag: "" });
-      return askWhere(saved);
-    }
-    return store(saved);
-  }, [askWhere, post, requestBytes, store]);
+  /**
+   * Save now: to the file, or (an attachment) ask where. While a save is
+   * being asked for, a second one (Cmd+S twice) joins it.
+   */
+  const saveNow = useCallback(
+    (autosave = false): Promise<boolean> => {
+      if (inflight.current) return inflight.current;
+      if (statusRef.current !== "ready" && statusRef.current !== "saving") return Promise.resolve(false);
+      const p = (async () => {
+        let saved: Saved;
+        try {
+          saved = await requestBytes();
+        } catch (e) {
+          toast.error(errorMessage(e));
+          return false;
+        }
+        if (!targetRef.current) {
+          post({ rave: "saved", etag: "" });
+          return askWhere(saved);
+        }
+        return (await store(saved, { autosave })) === "saved";
+      })();
+      inflight.current = p;
+      const done = () => {
+        if (inflight.current === p) inflight.current = null;
+      };
+      p.then(done, done);
+      return p;
+    },
+    [askWhere, post, requestBytes, store],
+  );
 
   // The bridge.
   useEffect(() => {
@@ -273,11 +356,12 @@ export function EditorFrame({
           if (process.env.NODE_ENV !== "test") console.info(`[editor] ${editor.app} opened in ${Math.round(performance.now() - started)} ms`);
           break;
         case "dirty":
+          if (d.dirty === true) dirtySeq.current += 1;
           setDirty(d.dirty === true);
           break;
         case "save": {
           if (!isBuffer(d.bytes)) return;
-          const saved: Saved = { bytes: d.bytes, name: typeof d.name === "string" ? d.name : undefined };
+          const saved: Saved = { bytes: d.bytes, name: typeof d.name === "string" ? d.name : undefined, seq: dirtySeq.current };
           const resolve = waiting.current;
           waiting.current = null;
           if (resolve) {
@@ -314,7 +398,7 @@ export function EditorFrame({
   // Autosave while there are unsaved changes (a file of My files, no conflict open).
   useEffect(() => {
     const timer = setInterval(() => {
-      if (dirtyRef.current && targetRef.current && !conflictRef.current && !busy.current && statusRef.current === "ready") void saveNow();
+      if (dirtyRef.current && targetRef.current && !conflictRef.current && !busy.current && statusRef.current === "ready") void saveNow(true);
     }, AUTOSAVE_MS);
     return () => clearInterval(timer);
   }, [saveNow]);
@@ -372,18 +456,48 @@ export function EditorFrame({
     }
   };
 
-  const close = async () => {
-    const close = () => useEditorStore.getState().close();
+  /**
+   * With a conflict open: changes made after it are in no version yet. Ask
+   * whether to keep them as another conflict version; true when nothing is
+   * left to lose (kept, none, or the user chose to drop them).
+   */
+  const settleConflict = async (): Promise<boolean> => {
+    const changed = !editor.dirtySignal || dirtySeq.current !== conflictSeq.current;
+    if (!changed) return true;
+    const what = await choose<"keep" | "discard">({
+      title: t("closeUnsavedTitle"),
+      message: t("closeConflictText"),
+      choices: [
+        { value: "discard", label: t("closeWithout"), destructive: true },
+        { value: "keep", label: t("closeKeepConflict") },
+      ],
+    });
+    if (what === "discard") return true;
+    if (what !== "keep") return false;
+    try {
+      // Based on the version opened, as the first one: kept as a conflict version.
+      return (await store(await requestBytes())) !== "failed";
+    } catch (e) {
+      toast.error(errorMessage(e));
+      return false;
+    }
+  };
+
+  /** Close, saving first or asking; true when closed. */
+  const close = async (): Promise<boolean> => {
+    const close = () => {
+      useEditorStore.getState().close();
+      return true;
+    };
     if (statusRef.current !== "ready" && statusRef.current !== "saving") return close();
     const unknown = !editor.dirtySignal;
     if (targetRef.current) {
-      // Saved on close; a conflict is kept already.
-      if (conflictRef.current) return close();
+      // A conflict is kept already; what changed since is asked about.
+      if (conflictRef.current) return (await settleConflict()) && close();
       if (dirtyRef.current) {
         if (await saveNow()) return close();
         const leave = await choose({ title: t("closeUnsavedTitle"), message: t("closeUnsavedText"), choices: [{ value: true, label: t("closeWithout"), destructive: true }] });
-        if (leave) close();
-        return;
+        return leave ? close() : false;
       }
       if (unknown) {
         const what = await choose<"save" | "discard">({
@@ -394,9 +508,10 @@ export function EditorFrame({
             { value: "save", label: tc("save") },
           ],
         });
-        if (what === "discard" || (what === "save" && (await saveNow()))) close();
-        return;
+        return what === "discard" || (what === "save" && (await saveNow())) ? close() : false;
       }
+      // A save on its way finishes first.
+      if (running.current) await running.current;
       return close();
     }
     // A mail attachment's copy.
@@ -409,14 +524,30 @@ export function EditorFrame({
         { value: "save", label: tc("save") },
       ],
     });
-    if (what === "discard") close();
-    else if (what === "save") void saveNow();
+    if (what === "discard") return close();
+    // Saved to a draft closes by itself; to Files opens the folder dialog.
+    if (what === "save") void saveNow();
+    return false;
   };
+
+  // Opening another file runs this frame's close flow first (useEditFile).
+  const closeRef = useRef(close);
+  useEffect(() => {
+    closeRef.current = close;
+  });
+  useEffect(() => {
+    const key = session.key;
+    useEditorStore.getState().setCloser({ key, close: () => closeRef.current() });
+    return () => {
+      if (useEditorStore.getState().closer?.key === key) useEditorStore.getState().setCloser(null);
+    };
+  }, [session.key]);
 
   /** Conflict: open the version that is current now (theirs; mine stays a conflict version). */
   const openCurrent = async () => {
     const to = targetRef.current;
     if (!to) return;
+    if (!(await settleConflict())) return;
     try {
       const { file } = await apiGet<FileDetailResponse>(`/files/${to.id}`);
       useEditorStore.getState().open({ kind: "file", file }, editor, session.view);
@@ -431,14 +562,20 @@ export function EditorFrame({
     if (!c) return;
     try {
       const saved = await requestBytes();
-      await store(saved, c.etag);
+      await store(saved, { over: c.etag });
     } catch (e) {
       toast.error(errorMessage(e));
     }
   };
 
-  const theme = themeNow();
-  const src = `${editorUrl}/bridge.html?app=${editor.app}&theme=${theme}&lang=${encodeURIComponent(locale)}&host=${encodeURIComponent(typeof window !== "undefined" ? window.location.origin : "")}`;
+  // Fixed for the session: a new src would reload the editor (the theme follows by message).
+  const [src] = useState(() => {
+    const p = new URLSearchParams({ app: editor.app, theme: themeNow(), host: typeof window !== "undefined" ? window.location.origin : "" });
+    // The name comments and changes are signed with (the bridge's `author`): the default identity's.
+    const author = qc.getQueryData<Identity[]>(["identities"])?.find((i) => i.is_default)?.display_name?.trim();
+    if (author) p.set("author", author.slice(0, 100));
+    return `${editorUrl}/bridge.html?${p}`;
+  });
   const ready = status === "ready";
   const experimental = isExperimental(editor);
   const state =

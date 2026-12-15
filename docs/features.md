@@ -481,8 +481,13 @@ without them.
   44 MB, GridCraft and DeckCraft 14 MB, PhotoCraft 35 MB). PDFs open in the preview on phones,
   where PdfCraft's layout does not work yet.
 - **Saving**: Save (or Cmd/Ctrl+S, also the editor's own Save) stores a new version of the file.
-  Unsaved changes are saved every 30 seconds and when you close the editor. The editor itself
-  never sees your session: it runs from its own address and gets only the bytes of the one file.
+  Unsaved changes are saved every 30 seconds and when you close the editor; these automatic
+  saves take each other's place, so an afternoon of editing leaves one version of it in the
+  history (plus one for each time you saved yourself) rather than one every 30 seconds against
+  your quota. Opening another file while one is open saves the open one first (or asks, for a
+  mail attachment's copy). The editor itself never sees your session: it runs from its own
+  address, gets only the bytes of the one file, and Rave refuses its pages the live connection
+  (its API answers them nothing they can read or change).
 - **Conflicts**: each save says which version it was made from. When the file was saved
   elsewhere in between (another device, another tab), your save is kept as a *conflict* version
   in its history, nothing is overwritten, and the editor asks: *Open the current version*, or

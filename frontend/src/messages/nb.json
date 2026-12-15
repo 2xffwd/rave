@@ -5377,6 +5377,8 @@
       "closeUnknownText": "Bilderedigeringen kan ikke se om det finnes ulagrede endringer. Lagre før du lukker?",
       "closeCopyText": "Den redigerte kopien er ikke lagret noe sted ennå. Lagre den før du lukker?",
       "closeWithout": "Lukk uten å lagre",
+      "closeConflictText": "Du har endret dokumentet etter konflikten. Lagre endringene som enda en konfliktversjon i historikken?",
+      "closeKeepConflict": "Lagre som konfliktversjon",
       "sizeTitle": "Laste ned redigeringsverktøyet?",
       "sizeText": "{editor} laster ned omtrent {size} MB første gang; deretter tar nettleseren vare på det. Helst på wifi.",
       "sizeContinue": "Åpne redigeringsverktøyet",

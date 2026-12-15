@@ -5377,6 +5377,8 @@
       "closeUnknownText": "Die Bildbearbeitung kann nicht erkennen, ob es ungespeicherte Änderungen gibt. Vor dem Schließen speichern?",
       "closeCopyText": "Die bearbeitete Kopie ist noch nirgends gespeichert. Vor dem Schließen speichern?",
       "closeWithout": "Ohne Speichern schließen",
+      "closeConflictText": "Du hast das Dokument nach dem Konflikt geändert. Diese Änderungen als weitere Konfliktversion im Verlauf behalten?",
+      "closeKeepConflict": "Als Konfliktversion behalten",
       "sizeTitle": "Editor herunterladen?",
       "sizeText": "{editor} lädt beim ersten Mal etwa {size} MB; danach behält ihn der Browser. Am besten im WLAN.",
       "sizeContinue": "Editor öffnen",

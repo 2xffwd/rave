@@ -5377,6 +5377,8 @@
       "closeUnknownText": "L’editor di immagini non sa se ci sono modifiche non salvate. Salvare prima di chiudere?",
       "closeCopyText": "La copia modificata non è ancora salvata da nessuna parte. Salvarla prima di chiudere?",
       "closeWithout": "Chiudi senza salvare",
+      "closeConflictText": "Hai modificato il documento dopo il conflitto. Conservare queste modifiche come un’altra versione in conflitto nella cronologia?",
+      "closeKeepConflict": "Conserva come versione in conflitto",
       "sizeTitle": "Scaricare l’editor?",
       "sizeText": "{editor} scarica circa {size} MB la prima volta; poi il browser lo conserva. Meglio in Wi-Fi.",
       "sizeContinue": "Apri l’editor",

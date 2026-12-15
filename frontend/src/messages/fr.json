@@ -5377,6 +5377,8 @@
       "closeUnknownText": "L’éditeur d’images ne sait pas s’il y a des modifications non enregistrées. Enregistrer avant de fermer ?",
       "closeCopyText": "La copie modifiée n’est encore enregistrée nulle part. L’enregistrer avant de fermer ?",
       "closeWithout": "Fermer sans enregistrer",
+      "closeConflictText": "Vous avez modifié le document après le conflit. Garder ces modifications comme une autre version en conflit dans l’historique ?",
+      "closeKeepConflict": "Garder comme version en conflit",
       "sizeTitle": "Télécharger l’éditeur ?",
       "sizeText": "{editor} télécharge environ {size} Mo la première fois ; ensuite le navigateur le garde. De préférence en Wi-Fi.",
       "sizeContinue": "Ouvrir l’éditeur",

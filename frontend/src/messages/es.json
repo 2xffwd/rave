@@ -5377,6 +5377,8 @@
       "closeUnknownText": "El editor de imágenes no sabe si hay cambios sin guardar. ¿Guardar antes de cerrar?",
       "closeCopyText": "La copia editada aún no está guardada en ningún sitio. ¿Guardarla antes de cerrar?",
       "closeWithout": "Cerrar sin guardar",
+      "closeConflictText": "Has cambiado el documento después del conflicto. ¿Guardar estos cambios como otra versión en conflicto en su historial?",
+      "closeKeepConflict": "Guardar como versión en conflicto",
       "sizeTitle": "¿Descargar el editor?",
       "sizeText": "{editor} descarga unos {size} MB la primera vez; después el navegador lo conserva. Mejor con wifi.",
       "sizeContinue": "Abrir el editor",
