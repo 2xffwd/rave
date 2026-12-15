@@ -49,6 +49,35 @@ function showInChat(f: ChatFileItem): void {
   openChatHit({ room: f.room_id, event_id: f.event_id });
 }
 
+/**
+ * The file's icon, or for a picture or video with a cheap thumbnail (the
+ * sender's, or the homeserver's of a plain picture; never the original) that
+ * thumbnail, 32 px, in the same slot. A thumbnail that fails to load falls
+ * back to the icon.
+ */
+function FileThumb({ f, isMobile }: { f: ChatFileItem; isMobile: boolean }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <span className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded" data-testid="chat-file-thumb">
+      {f.thumbnail && !failed ? (
+        // eslint-disable-next-line @next/next/no-img-element -- served by the API, not a static asset
+        <img
+          src={apiLinkUrl(`${mediaPath(f)}?thumbnail=small`)}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          width={32}
+          height={32}
+          onError={() => setFailed(true)}
+          className="size-8 bg-muted object-cover"
+        />
+      ) : (
+        <FileTypeIcon type={f.file_type} className={isMobile ? "size-5" : undefined} />
+      )}
+    </span>
+  );
+}
+
 interface Handlers {
   preview: (items: ChatFileItem[], index: number) => void;
   save: (f: ChatFileItem) => void;
@@ -154,7 +183,7 @@ function FileRow({
   const sender = f.own ? t("you") : f.sender_name || f.sender;
   return (
     <li className="flex items-center gap-2.5 px-3 py-1.5 hover:bg-accent/40" data-testid="chat-file">
-      <FileTypeIcon type={f.file_type} className={isMobile ? "size-5" : undefined} />
+      <FileThumb f={f} isMobile={isMobile} />
       <div className="min-w-0 flex-1">
         <button type="button" onClick={() => handlers.preview(siblings, index)} className="block max-w-full truncate text-left text-sm hover:underline" title={f.filename}>
           {f.filename}
