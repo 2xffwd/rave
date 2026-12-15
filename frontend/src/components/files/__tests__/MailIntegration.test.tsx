@@ -201,7 +201,7 @@ describe("Mail attachments", () => {
     renderQ(<MailAttachmentsView isMobile={false} query="" />);
     fireEvent.click(await screen.findByRole("button", { name: "Save beach.jpg to Files" }));
     const dialog = await screen.findByRole("dialog", { name: "Save to Files" });
-    fireEvent.click(await within(dialog).findByRole("button", { name: "Save to “Saved from mail”" }));
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Save to “My files › Saved from mail”" }));
     await waitFor(() => expect(requests(fetchMock, "POST", /save-to-files$/).map((r) => r.url)).toEqual(["/messages/f-inbox/9/attachments/1/save-to-files"]));
   });
 });
@@ -219,7 +219,7 @@ describe("Save to Files", () => {
     expectFocusTrapped(dialog);
     await expectNoAxeViolations(dialog);
     expect((within(dialog).getByLabelText("Name") as HTMLInputElement).value).toBe("invoice.pdf");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Save to “Saved from mail”" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save to “My files › Saved from mail”" }));
     await waitFor(() => expect(requests(fetchMock, "POST", /save-to-files$/)).toEqual([{ url: "/messages/f-inbox/7/attachments/1/save-to-files", body: {} }]));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
   });

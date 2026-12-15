@@ -188,7 +188,7 @@ describe("Chat files", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save beach.jpg to Files" }));
     const dialog = await screen.findByRole("dialog", { name: "Save to Files" });
     expect(within(dialog).getByText("The file keeps a link to its message in the chat.")).toBeTruthy();
-    fireEvent.click(await within(dialog).findByRole("button", { name: "Save to “Saved from chat”" }));
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Save to “My files › Saved from chat”" }));
     await waitFor(() =>
       expect(requests(fetchMock, "POST", "/files/sources/chat-files/save")).toEqual([{ url: "/files/sources/chat-files/save", body: { room_id: ALICE, event_id: "$9" } }]),
     );

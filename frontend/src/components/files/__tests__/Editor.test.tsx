@@ -344,7 +344,7 @@ describe("Edit in Files", () => {
     const ask = await screen.findByRole("alertdialog", { name: "Save the edited copy" });
     fireEvent.click(within(ask).getByRole("button", { name: "Save to Files" }));
     const dialog = await screen.findByTestId("save-edited-dialog");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Save to “Saved from mail”" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save to “My files › Saved from mail”" }));
     // The default folder is made, and the copy uploaded into it.
     await waitFor(() => expect(requests(fetchMock, "POST", "/files/folders")).toEqual([{ url: "/files/folders", body: { name: "Saved from mail" } }]));
     await waitFor(() => expect(requests(fetchMock, "POST", "/files")).toHaveLength(1));

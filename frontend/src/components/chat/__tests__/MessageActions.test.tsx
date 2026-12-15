@@ -416,7 +416,7 @@ describe("files and pictures in the message menu", () => {
     fireEvent.click(within(await screen.findByTestId("chat-message-menu")).getByTestId("chat-menu-save-to-files"));
     const dialog = await screen.findByRole("dialog", { name: "Save to Files" });
     expect((within(dialog).getByLabelText("Name") as HTMLInputElement).value).toBe("IMG_1.jpg");
-    fireEvent.click(await within(dialog).findByRole("button", { name: "Save to “Saved from chat”" }));
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Save to “My files › Saved from chat”" }));
     await waitFor(() => expect(callsTo(fetchMock, "POST", "/files/sources/chat-files/save")).toHaveLength(1));
     expect(JSON.parse(String((callsTo(fetchMock, "POST", "/files/sources/chat-files/save")[0][1] as RequestInit).body))).toEqual({ room_id: ROOM.id, event_id: "$e1" });
   });

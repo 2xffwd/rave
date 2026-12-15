@@ -79,7 +79,7 @@ describe("the picture menu of a mail", () => {
     fireEvent.click(await screen.findByRole("menuitem", { name: "Save to Files…" }));
     const dialog = await screen.findByRole("dialog", { name: "Save to Files" });
     expect((within(dialog).getByLabelText("Name") as HTMLInputElement).value).toBe("logo.png");
-    fireEvent.click(await within(dialog).findByRole("button", { name: "Save to “Saved from mail”" }));
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Save to “My files › Saved from mail”" }));
     await waitFor(() =>
       expect(requests(fetchMock, "POST", /save-to-files$/)).toEqual([{ url: "/messages/f-inbox/7/attachments/2/save-to-files", body: { name: "logo.png" } }]),
     );
@@ -90,7 +90,7 @@ describe("the picture menu of a mail", () => {
     fireEvent.click(await screen.findByRole("menuitem", { name: "Save to Files…" }));
     let dialog = await screen.findByRole("dialog", { name: "Save to Files" });
     expect((within(dialog).getByLabelText("Name") as HTMLInputElement).value).toBe("cat.jpg");
-    fireEvent.click(await within(dialog).findByRole("button", { name: "Save to “Saved from mail”" }));
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Save to “My files › Saved from mail”" }));
     await waitFor(() => expect(requests(fetchMock, "POST", /save-to-files$/)).toEqual([{ url: "/messages/f-inbox/7/images/save-to-files", body: { src: PROXY.src } }]));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     cleanup();
@@ -99,7 +99,7 @@ describe("the picture menu of a mail", () => {
     fireEvent.click(await screen.findByRole("menuitem", { name: "Save to Files…" }));
     dialog = await screen.findByRole("dialog", { name: "Save to Files" });
     fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "pixel.png" } });
-    fireEvent.click(await within(dialog).findByRole("button", { name: "Save to “Saved from mail”" }));
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Save to “My files › Saved from mail”" }));
     await waitFor(() => expect(requests(fetchMock, "POST", /save-to-files$/)[0]?.body).toEqual({ src: DATA.src, name: "pixel.png" }));
   });
 

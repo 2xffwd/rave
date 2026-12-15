@@ -128,7 +128,7 @@ describe("Quick edits of a mail attachment", () => {
 
     const dialog = await screen.findByRole("dialog", { name: "Save to Files" });
     expect(within(dialog).getByText("The edited picture is saved as a new file with a link to its message.")).toBeTruthy();
-    fireEvent.click(await within(dialog).findByRole("button", { name: "Save to “Saved from mail”" }));
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Save to “My files › Saved from mail”" }));
     await waitFor(() =>
       expect(requests(fetchMock, "POST", /save-to-files$/)).toEqual([{ url: "/messages/f-inbox/9/attachments/1/save-to-files", body: { image_ops: [{ op: "flip_vertical" }] } }]),
     );
