@@ -970,7 +970,19 @@ printf '[Service]\nExecStart=/usr/bin/java -jar /opt/tika/tika-server-standard-3
 check "tika migrate: runs" bash -c "PATH='$TMP/tikabin:$TMP/healthy:$PATH' RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' migrate >'$TMP/out' 2>&1"
 U=$ROOT/etc/systemd/system
 check "tika migrate: no network of its own, on its inner port" bash -c "grep -qx 'PrivateNetwork=yes' '$U/tika.service' && grep -q -- '--host 127.0.0.1 --port 9997 ' '$U/tika.service'"
-check "tika migrate: the unit fails its own start when PrivateNetwork= is not applied" bash -c "grep -q '^ExecStartPost=+/bin/sh -c .*readlink /proc/\\\$MAINPID/ns/net.*readlink /proc/1/ns/net' '$U/tika.service'"
+check "tika migrate: Tika checks its network before it starts" bash -c "grep -q \"^ExecStart=/bin/sh -c '\\[ .*grep -c : /proc/self/net/dev.* -le 1 \\] || { echo .*exit 79; }; exec /usr/bin/java \" '$U/tika.service'"
+check "tika migrate: ... and is not restarted when it fails" grep -qx 'RestartPreventExitStatus=79' "$U/tika.service"
+check "tika migrate: no ExecStartPost= check (it restarted every 5 s)" bash -c "! grep -q '^ExecStartPost=' '$U/tika.service'"
+# The check itself, as the unit's shell runs it: only a loopback passes.
+netcheck() { # netcheck <net/dev file>: the unit's test, on that file
+  local cmd
+  cmd=$(sed -n "s/^ExecStart=\/bin\/sh -c '\(.*\); exec .*/\1/p" "$U/tika.service" | sed 's/\$\$/$/g; s|/proc/self/net/dev|'"$1"'|')
+  sh -c "$cmd" 2>/dev/null
+}
+printf 'Inter-|   Receive\n face |bytes\n    lo: 1 2 3\n' >"$TMP/netdev.lo"
+printf 'Inter-|   Receive\n face |bytes\n    lo: 1 2 3\n  eth0: 4 5 6\n' >"$TMP/netdev.eth"
+check "tika migrate: the check passes with only a loopback" netcheck "$TMP/netdev.lo"
+check "tika migrate: ... and exits 79 with the container's interfaces" bash -c "$(declare -f netcheck); U='$U'; netcheck '$TMP/netdev.eth'; test \$? = 79"
 check "tika migrate: Rave's address is the socket's" grep -qx 'ListenStream=127.0.0.1:9998' "$U/tika-proxy.socket"
 check "tika migrate: the proxy in Tika's namespace" bash -c "grep -qx 'JoinsNamespaceOf=tika.service' '$U/tika-proxy.service' && grep -qx 'PrivateNetwork=yes' '$U/tika-proxy.service' && grep -q '^ExecStart=.*systemd-socket-proxyd .*127.0.0.1:9997\$' '$U/tika-proxy.service'"
 check "tika migrate: the old Tika stopped before the socket takes its port" bash -c "grep -n 'systemctl stop tika-proxy.service tika.service\|systemctl restart tika-proxy.socket' '$LOG' | cut -d: -f2- | head -n 2 | tr '\n' '|' | grep -qx 'systemctl stop tika-proxy.service tika.service|systemctl restart tika-proxy.socket|'"
@@ -1144,7 +1156,8 @@ with_converter
 office_tools
 check "office install: runs" office_admin install
 U=$ROOT/etc/systemd/system/rave-office.service
-check "office install: the unit runs the release's converter" grep -qx 'ExecStart=/opt/rave/current/bin/rave-office-convert' "$U"
+check "office install: the unit runs the release's converter, after the network check" grep -q "^ExecStart=/bin/sh -c '.*/proc/self/net/dev.*; exec /opt/rave/current/bin/rave-office-convert'\$" "$U"
+check "office install: not restarted when the network check fails" grep -qx 'RestartPreventExitStatus=79' "$U"
 check "office install: as its own user" grep -qx 'User=rave-office' "$U"
 check "office install: no network of its own" grep -qx 'PrivateNetwork=yes' "$U"
 check "office install: Rave's socket on localhost" grep -qx 'ListenStream=127.0.0.1:3000' "$ROOT/etc/systemd/system/rave-office-proxy.socket"

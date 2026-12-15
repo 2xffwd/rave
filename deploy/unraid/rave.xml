@@ -24,7 +24,7 @@
   <WebUI>http://[IP]:[PORT:3001]/</WebUI>
   <TemplateURL>https://raw.githubusercontent.com/henrikekblad/rave-unraid-template/main/rave.xml</TemplateURL>
   <Icon>https://rave.sensnology.se/apple-touch-icon.png</Icon>
-  <ExtraParams>--restart=unless-stopped --stop-timeout=20</ExtraParams>
+  <ExtraParams>--restart=unless-stopped --stop-timeout=20 --tmpfs /run/rave-aio:size=512m</ExtraParams>
   <PostArgs/>
   <CPUset/>
   <DateInstalled/>

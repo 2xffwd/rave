@@ -50,6 +50,12 @@ services:
       # Server runs on the NAS, 993 is theirs: use e.g. "9993:993".
       # Plain IMAP (143) is never published.
       #- "993:993"
+    # The Office converter's documents in memory while it works on them
+    # (rave-aio uses this tmpfs when it is there, else the container's disk).
+    # It holds only the files being converted, at most a few hundred MB, and
+    # counts towards the memory limit while it does.
+    tmpfs:
+      - /run/rave-aio:size=512m
     volumes:
       # Everything Rave keeps, in one folder: rave/ (settings, search index,
       # Files, the keys of connected accounts), mail/ (Maildir), auth/ (the user
