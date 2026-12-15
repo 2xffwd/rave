@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
-import { useFileList, useSaveAttachmentToFiles, useSaveChatFileToFiles } from "@/hooks/useFiles";
+import { useFileList, useSaveAttachmentToFiles, useSaveBodyImageToFiles, useSaveChatFileToFiles } from "@/hooks/useFiles";
 import { errorMessage } from "@/lib/apiErrors";
 import { useTranslations } from "@/lib/i18n";
 import type { ImageOp } from "@/lib/imageEdit";
@@ -21,6 +21,11 @@ export interface AttachmentRef {
   uid: number;
   attachmentId: string;
   filename: string;
+  /**
+   * Send the name even when left as it is: a picture in a mail's text is
+   * named after its address (`image-2.png`), which the attachment may not be.
+   */
+  sendName?: boolean;
   /** A picture's quick edits (#107): the copy saved is the edited picture. */
   imageOps?: ImageOp[];
   /** Told whether it was saved, when the dialog closes. */
@@ -33,6 +38,14 @@ export interface AttachmentRef {
  */
 export function editedCopyOf(ref: AttachmentRef, open: (ref: AttachmentRef) => void): { kind: "copy"; save: (ops: ImageOp[]) => Promise<boolean> } {
   return { kind: "copy", save: (imageOps) => new Promise<boolean>((done) => open({ ...ref, imageOps, done })) };
+}
+
+/** A picture in a mail's text that is not an attachment: through the image proxy, or a data: URI. */
+export interface BodyImageRef {
+  folder: string;
+  uid: number;
+  src: string;
+  filename: string;
 }
 
 /** A file posted in a chat, to save. */
@@ -49,7 +62,17 @@ export interface ChatFileRef {
  * message's tags. With an attachment's `imageOps`, the picture as edited is
  * saved (a GIF as PNG); its `done` is told whether it was saved.
  */
-export function SaveToFilesDialog({ attachment, chatFile, onClose: close }: { attachment?: AttachmentRef; chatFile?: ChatFileRef; onClose: () => void }) {
+export function SaveToFilesDialog({
+  attachment,
+  chatFile,
+  bodyImage,
+  onClose: close,
+}: {
+  attachment?: AttachmentRef;
+  chatFile?: ChatFileRef;
+  bodyImage?: BodyImageRef;
+  onClose: () => void;
+}) {
   const t = useTranslations("files");
   const onClose = () => {
     attachment?.done?.(false);
@@ -58,19 +81,22 @@ export function SaveToFilesDialog({ attachment, chatFile, onClose: close }: { at
   const top = useFileList(null);
   const saveAttachment = useSaveAttachmentToFiles();
   const saveChat = useSaveChatFileToFiles();
-  const filename = chatFile?.filename ?? attachment?.filename ?? "";
+  const saveImage = useSaveBodyImageToFiles();
+  const filename = chatFile?.filename ?? bodyImage?.filename ?? attachment?.filename ?? "";
   const [name, setName] = useState(filename);
   if (top.isLoading) return null;
   const fromChat = !!chatFile;
   const defaultName = fromChat ? SAVED_FROM_CHAT : SAVED_FROM_MAIL;
   const savedDefault = top.data?.items.find((f) => f.kind === "folder" && f.name.toLowerCase() === defaultName.toLowerCase());
-  const pending = saveAttachment.isPending || saveChat.isPending;
+  const pending = saveAttachment.isPending || saveChat.isPending || saveImage.isPending;
 
   const pick = (folder: number | null) => {
-    const newName = name.trim() && name.trim() !== filename ? name.trim() : undefined;
+    const newName = name.trim() && (name.trim() !== filename || attachment?.sendName) ? name.trim() : undefined;
     // At the top without the default folder: the server makes it.
     const saving = chatFile
       ? saveChat.mutateAsync({ roomId: chatFile.roomId, eventId: chatFile.eventId, parent: folder, name: newName })
+      : bodyImage
+      ? saveImage.mutateAsync({ folder: bodyImage.folder, uid: bodyImage.uid, src: bodyImage.src, parent: folder, name: newName })
       : saveAttachment.mutateAsync({
           folder: attachment!.folder,
           uid: attachment!.uid,

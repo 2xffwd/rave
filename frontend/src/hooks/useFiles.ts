@@ -340,6 +340,21 @@ export const useSaveAttachmentToFiles = () =>
     { quiet: true },
   );
 
+/**
+ * Save a picture in a message's text to My files (no folder: *Saved from
+ * mail*): `src` is its image proxy address or its `data:` URI.
+ */
+export const useSaveBodyImageToFiles = () =>
+  useFilesMutation(
+    ({ folder, uid, src, parent, name }: { folder: string; uid: number; src: string; parent?: number | null; name?: string }) =>
+      apiPost<FileEntry>(`/messages/${encodeURIComponent(folder)}/${uid}/images/save-to-files`, {
+        src,
+        ...(parent != null ? { parent_id: parent } : {}),
+        ...(name ? { name } : {}),
+      }),
+    { quiet: true },
+  );
+
 /** Save a file posted in a chat to My files (no folder: *Saved from chat*). */
 export const useSaveChatFileToFiles = () =>
   useFilesMutation(

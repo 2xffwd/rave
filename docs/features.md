@@ -437,6 +437,16 @@ at the bottom on phones (Settings → Mobile). Its sidebar has *My files* (a tre
   attachments*) copies the message's tags and keeps a link back to the message; the default
   folder is *Saved from mail* (*Saved from chat* for a file from *Chat files*). *Attach from Files* (the folder button in the composer) attaches
   files from My files to the message.
+- **Pictures in a message and in chat**: right-click a picture in a mail's text (a long press
+  on a phone, or Shift+F10 / the menu key on a picture that has the focus) for *Save to Files…*,
+  *Save as…*, *Copy image* and *Open in preview*. An inline picture is saved as the attachment it
+  is; a remote one (shown once the message's images are allowed) is fetched again through the
+  server's image proxy, with its limits (public addresses only, pictures up to 10 MB), and only
+  for the user it was shown to; a picture written into the mail (`data:`) is saved from its bytes
+  (not SVG). A remote picture loaded straight from the sender (the image proxy off) keeps the
+  browser's own menu. In chat, the ⋯ menu (a right-click or Shift+F10 on a picture, a long press
+  on a phone) of a picture or file has *Save to Files…*, *Save as…* and, for pictures, *Copy
+  image*; an opened picture has *Save to Files* beside *Download*. *Copy image* needs https.
 - **Search** (the field above the list; operators show as chips) in the mail syntax: `tag:`, `-tag:`, `type:docs|sheets|slides|pdf|images|other`,
   `name:`, `in:Projects/Specs` (or `in:trash`), `larger:10M`, `smaller:500k`, `before:` and
   `after:` dates as in mail search, and words in the name.

@@ -3384,7 +3384,8 @@
       "filesImageUnsupported": "Cette image ne peut pas être modifiée ici (JPEG, PNG, WebP, TIFF et GIF le peuvent).",
       "filesImageTooLarge": "L’image est trop grande pour être modifiée ici.",
       "filesImageBadOps": "Cette modification est impossible.",
-      "filesImageFailed": "L’image n’a pas pu être modifiée ; elle est peut-être endommagée."
+      "filesImageFailed": "L’image n’a pas pu être modifiée ; elle est peut-être endommagée.",
+      "filesImageUnavailable": "L’image n’a pas pu être chargée. Rouvrez le message et réessayez."
     }
   },
   "compose": {
@@ -5556,5 +5557,14 @@
     "dragItems": "{count, plural, one {# élément} other {# éléments}}",
     "notAll": "{count, plural, one {# élément est resté inchangé} other {# éléments sont restés inchangés}}: {reason}",
     "showInFolder": "Afficher dans le dossier"
+  },
+  "imageMenu": {
+    "label": "Image",
+    "saveToFiles": "Enregistrer dans Fichiers…",
+    "saveAs": "Enregistrer sous…",
+    "copyImage": "Copier l’image",
+    "openPreview": "Ouvrir dans l’aperçu",
+    "copied": "Image copiée",
+    "copyFailed": "Impossible de copier l’image"
   }
 }

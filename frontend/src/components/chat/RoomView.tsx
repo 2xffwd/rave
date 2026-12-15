@@ -394,6 +394,7 @@ function MessageRow({
   const canAct = selectable && !m.deleted && !actions.selected;
   const all = actions.handlersFor(m);
   const h = inThread ? { ...all, thread: null, reply: null } : all;
+  const [menuRequest, setMenuRequest] = useState(0);
   const onThread = h.thread;
   if (m.event_id && actions.editing === m.event_id) {
     return (
@@ -403,6 +404,17 @@ function MessageRow({
     );
   }
   const reactions = <ReactionsUnder m={m} features={room.features} align={layout === "bubbles" && m.own ? "end" : "start"} onToggle={h.react} />;
+  // A right-click, long press or Shift+F10 on a picture: the message's menu
+  // (Save to Files, Save as, Copy image and the rest).
+  const pictureMenu = (target: EventTarget) => {
+    if (!canAct || !(target as HTMLElement).closest?.('[data-testid="chat-image"]')) return false;
+    if (mobile) actions.setSheetFor(m.event_id);
+    else {
+      onActions(m.event_id);
+      setMenuRequest((n) => n + 1);
+    }
+    return true;
+  };
   return (
     <div
       className={actions.selected ? "group relative rounded-md pl-9" : "group relative rounded-md"}
@@ -410,7 +422,14 @@ function MessageRow({
       onMouseEnter={() => actions.setCurrent(m)}
       onMouseLeave={() => actions.setCurrent(null)}
       onFocus={() => actions.setCurrent(m)}
+      onKeyDown={(e) => {
+        if ((e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) && pictureMenu(e.target)) e.preventDefault();
+      }}
       onContextMenu={(e) => {
+        if (pictureMenu(e.target)) {
+          e.preventDefault();
+          return;
+        }
         if (!canAct) return;
         // A long press on a phone (or a right click): the actions, not the browser's menu.
         if ((e.target as HTMLElement).closest("a, img, video, audio")) return;
@@ -450,7 +469,7 @@ function MessageRow({
           </button>
         </div>
       )}
-      {canAct && !mobile && <MessageToolbar h={h} features={room.features} open={actionsOpen} />}
+      {canAct && !mobile && <MessageToolbar h={h} features={room.features} open={actionsOpen} menuRequest={menuRequest} />}
       {canAct && mobile && actions.sheetFor === m.event_id && (
         <MessageActionSheet h={h} features={room.features} allowed={allowedReactions(room.features)} onClose={() => actions.setSheetFor(null)} />
       )}

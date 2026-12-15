@@ -7,6 +7,8 @@ import { chatDownloadName, chatMediaUrl, fitBox, isInlineImage, previewSiteLabel
 import { networkName } from "@/lib/chat";
 import { CHAT_ROOMS_KEY } from "@/hooks/useChat";
 import { ImageViewer } from "@/components/shared/ImageViewer";
+import { SaveToFilesDialog } from "@/components/files/SaveToFilesDialog";
+import { useFilesEnabled } from "@/hooks/useFiles";
 import { formatFileSize } from "@/lib/i18n/format";
 import { useTranslations } from "@/lib/i18n";
 import type { ChatLinkPreview, ChatMedia as Media, ChatMessage, ChatRoomsResponse } from "@/types/chat";
@@ -104,6 +106,8 @@ export function ChatMediaView({ room, m }: { room: string; m: ChatMessage }) {
   const t = useTranslations("chat");
   const [open, setOpen] = useState(false);
   const [broken, setBroken] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const filesOn = useFilesEnabled();
   const qc = useQueryClient();
   const media = m.media;
   if (!media || !m.event_id) return null;
@@ -138,7 +142,16 @@ export function ChatMediaView({ room, m }: { room: string; m: ChatMessage }) {
             className={box ? "size-full object-cover" : "max-h-80 max-w-full"}
           />
         </button>
-        {open && <ImageViewer src={url} download={download} name={name} onClose={() => setOpen(false)} />}
+        {open && (
+          <ImageViewer
+            src={url}
+            download={download}
+            name={name}
+            onSaveToFiles={filesOn ? () => setSaving(true) : null}
+            onClose={() => setOpen(false)}
+          />
+        )}
+        {saving && <SaveToFilesDialog chatFile={{ roomId: room, eventId: m.event_id, filename: saveAs }} onClose={() => setSaving(false)} />}
       </>
     );
   }
