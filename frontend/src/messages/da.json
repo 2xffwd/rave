@@ -5242,6 +5242,11 @@
     "actionsFor": "Handlinger for {name}",
     "selectAll": "Vælg alle",
     "selectItem": "Vælg {name}",
+    "view": {
+      "label": "Visning",
+      "list": "Listevisning",
+      "grid": "Gittervisning"
+    },
     "columns": {
       "name": "Navn",
       "modified": "Ændret",
