@@ -46,8 +46,11 @@ use std::time::{Duration, Instant};
 const MAX_CONNECTIONS: usize = 32;
 /// Largest request head (request line and headers).
 const MAX_HEAD: usize = 16 * 1024;
-/// Largest PDF handed back.
-const MAX_PDF: u64 = 60 * 1024 * 1024;
+/// Largest PDF handed back: what Rave takes (`MAX_PDF_BYTES` in
+/// backend/src/office_preview.rs); a larger one would only be refused there.
+const MAX_PDF: u64 = 50 * 1024 * 1024;
+/// How much of the end of the CLI's error output is read for the log.
+const STDERR_TAIL: u64 = 16 * 1024;
 /// How long a read from the client may stall.
 const READ_TIMEOUT: Duration = Duration::from_secs(30);
 /// How long the whole body may take to arrive.
@@ -745,6 +748,20 @@ fn cli_command(cli: &Path, dir: &Path, threads: u64) -> Command {
     cmd
 }
 
+/// The last `max` bytes of a file, as text (the CLI's error output can be
+/// as large as the file size limit lets it).
+fn read_tail(path: &Path, max: u64) -> String {
+    use std::io::{Seek, SeekFrom};
+    let Ok(mut f) = std::fs::File::open(path) else { return String::new() };
+    let len = f.metadata().map(|m| m.len()).unwrap_or(0);
+    if f.seek(SeekFrom::Start(len.saturating_sub(max))).is_err() {
+        return String::new();
+    }
+    let mut buf = Vec::new();
+    let _ = f.take(max).read_to_end(&mut buf);
+    String::from_utf8_lossy(&buf).into_owned()
+}
+
 /// Run the CLI ([`cli_args`]) in a fresh directory; stop it when `gone`
 /// says the client hung up.
 fn convert(config: &Config, cli: &Path, ext: &str, content: &[u8], n: u64, gone: &dyn Fn() -> bool) -> Result<Vec<u8>, ConvertFailure> {
@@ -812,7 +829,7 @@ fn convert(config: &Config, cli: &Path, ext: &str, content: &[u8], n: u64, gone:
         }
     }
     if !status.success() {
-        let err = std::fs::read_to_string(dir.0.join("stderr.txt")).unwrap_or_default();
+        let err = read_tail(&dir.0.join("stderr.txt"), STDERR_TAIL);
         let last: String = err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("").chars().take(300).collect();
         return Err(ConvertFailure::Unreadable(format!("exit {}: {last}", status.code().unwrap_or(-1))));
     }
@@ -1023,6 +1040,23 @@ mod tests {
         assert!(!looks_like("ods", &odf("application/vnd.oasis.opendocument.spreadsheet-template")));
         assert!(!looks_like("ods", &workbook()));
         assert!(!looks_like("xls", &[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]));
+    }
+
+    #[test]
+    fn only_the_end_of_the_error_output_is_read() {
+        let dir = std::env::temp_dir().join(format!("rave-convert-test-{}", random_suffix()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let _cleanup = TempDir(dir.clone());
+        let p = dir.join("stderr.txt");
+        std::fs::write(&p, format!("{}\nthe last line\n", "x".repeat(100_000))).unwrap();
+        let tail = read_tail(&p, 64);
+        assert_eq!(tail.len(), 64);
+        assert!(tail.ends_with("the last line\n"));
+        assert_eq!(read_tail(&dir.join("missing"), 64), "");
+        std::fs::write(&p, "short").unwrap();
+        assert_eq!(read_tail(&p, 64), "short");
+        // Rave takes PDFs up to 50 MB: the converter hands back no larger.
+        assert_eq!(MAX_PDF, 50 * 1024 * 1024);
     }
 
     #[test]

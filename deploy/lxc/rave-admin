@@ -2557,8 +2557,8 @@ cmd_tika() {
 #                                             converter's namespace: passes each
 #                                             connection on to it
 #
-# The converter listens on every address of its own namespace, which has
-# only a loopback: nothing outside reaches it and it reaches nothing (the
+# The converter listens on 127.0.0.1 (CONVERT_HOST) in its own namespace,
+# which has only a loopback: nothing outside reaches it and it reaches nothing (the
 # stack's network without a way out). IPAddressDeny= alone would not do: an
 # unprivileged container usually cannot load the BPF programs behind it.
 #
