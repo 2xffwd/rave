@@ -462,6 +462,14 @@ at the bottom on phones (Settings → Mobile). Its sidebar has *My files* (a tre
   process with its limits (see [attachment search](attachment-search.md#heic-photos)), in the
   published image and the release tarballs. Quick edit does not take them; *Download* gives the
   original.
+- **Drag out to your computer** ([#123](https://github.com/henrikekblad/rave/issues/123)): on a
+  desktop, drag a file (a row or tile of Files, *Mail attachments* or *Chat files*, an
+  attachment chip of a message, a file card in a chat) out of the browser onto the desktop, a
+  file manager or another app to save it there. One file per drag: the one dragged, even with
+  several selected; folders are not dragged out. The same drag still moves things within Files.
+  It works in Chromium browsers (Chrome, Edge, Brave, Opera); Firefox and Safari do not support
+  it (nothing happens). On Linux it depends on the file manager taking Chrome's drop (XDS), which
+  not every one does.
 - **Phones**: a tap opens the preview, the ⋯ opens the actions in a sheet (including Select),
   the places are in the ☰ drawer, and Upload is the round button.
 

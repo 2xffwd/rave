@@ -6,6 +6,10 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+### Added
+
+- **Drag a file out of Rave onto the desktop or into another app** ([#123](https://github.com/henrikekblad/rave/issues/123)). On a desktop, a file dragged from Files (list or grid), *Mail attachments*, *Chat files*, a message's attachment chips or a chat's file card and dropped outside the browser is saved there; dragging within Files still moves. One file per drag (the one dragged, even with several selected), no folders. Chromium browsers only (Chrome, Edge, Brave): Firefox and Safari ignore it, and on Linux it depends on the file manager. See [features](docs/features.md#files).
+
 ### Fixed
 
 - **PSD and HEIC previews in Files showed a broken picture** when the address carried the account (`?account_id=…`): the version was added with a second `?`, so the server refused the request.
