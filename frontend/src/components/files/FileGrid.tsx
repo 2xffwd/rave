@@ -5,7 +5,9 @@ import { ContextMenu } from "radix-ui";
 import { LayoutGrid, List } from "lucide-react";
 import { endFilesDrag } from "@/lib/filesDrag";
 import { fileThumbUrl } from "@/hooks/useFiles";
+import { useServerCapability } from "@/hooks/usePgp";
 import { useTranslations } from "@/lib/i18n";
+import { officeKind } from "@/lib/officeTypes";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/useUiStore";
 import type { FileEntry } from "@/types/files";
@@ -81,36 +83,61 @@ function columnsOf(tiles: HTMLElement[]): number {
   return n === -1 ? tiles.length : Math.max(1, n);
 }
 
-/** File types the server makes thumbnails of: pictures, and the first page of a PDF. */
-const THUMB_TYPES: ReadonlySet<string> = new Set(["images", "pdf"]);
+/** Videos the server takes a frame of (with ffmpeg, capability `video_thumbs`): by the name, else the type. Mirrors the backend's `ocr::video::is_video`. */
+const VIDEO_NAME = /\.(mp4|m4v|mov|qt|webm|mkv)$/i;
+const VIDEO_TYPES: ReadonlySet<string> = new Set(["video/mp4", "video/x-m4v", "video/quicktime", "video/webm", "video/x-matroska"]);
 
-/** A thumbnail from the server (a picture, a PDF's first page), or the type's icon (any other file, or one the server has no thumbnail for). */
-function Thumb({ item }: { item: FileEntry }) {
-  const [failed, setFailed] = useState<string | null>(null);
-  const picture = item.kind === "file" && THUMB_TYPES.has(item.file_type) && failed !== item.etag;
-  if (picture) {
-    return (
-      // eslint-disable-next-line @next/next/no-img-element -- an API image, not a static asset
+export function isVideoFile(mime: string, name: string): boolean {
+  return VIDEO_NAME.test(name) || VIDEO_TYPES.has(mime.split(";")[0].trim().toLowerCase());
+}
+
+/** What the server can make a file's thumbnail of: a picture (`cover`), a page (`page`: a PDF, an Office document with a converter) or a video frame (`cover`); `null`: none, the type's icon. */
+export function thumbFit(item: FileEntry, can: { office: boolean; video: boolean }): "cover" | "page" | null {
+  if (item.kind !== "file") return null;
+  if (item.file_type === "images") return "cover";
+  if (item.file_type === "pdf") return "page";
+  // The same test as the server's (type and name must agree): text files and CSV are no Office documents.
+  if (officeKind(item.mime, item.name)) return can.office ? "page" : null;
+  if (isVideoFile(item.mime, item.name)) return can.video ? "cover" : null;
+  return null;
+}
+
+/**
+ * A thumbnail from the server (a picture, the first page of a PDF or an
+ * Office document, a frame of a video) over the type's icon: the icon shows
+ * until the thumbnail has loaded (the server may still be making it), and
+ * stays when there is none.
+ */
+function Thumb({ item, fit }: { item: FileEntry; fit: "cover" | "page" | null }) {
+  const [state, setState] = useState<{ etag: string; loaded: boolean } | null>(null);
+  const status = state?.etag === item.etag ? (state.loaded ? "loaded" : "failed") : "loading";
+  const icon = <FileTypeIcon type={item.file_type} className="size-12 sm:size-14" />;
+  if (!fit || status === "failed") return icon;
+  return (
+    <div className="relative flex size-full items-center justify-center">
+      {status !== "loaded" && icon}
+      {/* eslint-disable-next-line @next/next/no-img-element -- an API image, not a static asset */}
       <img
         src={fileThumbUrl(item)}
         alt=""
         loading="lazy"
         decoding="async"
         draggable={false}
-        onError={() => setFailed(item.etag)}
-        // A page is shown whole, a picture fills the tile.
-        className={item.file_type === "pdf" ? "size-full object-contain" : "size-full object-cover"}
+        onLoad={() => setState({ etag: item.etag, loaded: true })}
+        onError={() => setState({ etag: item.etag, loaded: false })}
+        // A page is shown whole, a picture or a video frame fills the tile.
+        // Kept in the layout while loading (lazy images out of it are never fetched).
+        className={cn("absolute inset-0 size-full", fit === "page" ? "object-contain" : "object-cover", status !== "loaded" && "opacity-0")}
         data-testid="file-thumb"
       />
-    );
-  }
-  return <FileTypeIcon type={item.file_type} className="size-12 sm:size-14" />;
+    </div>
+  );
 }
 
 /**
  * A place as tiles (#108): folders first, then files, each with a
- * thumbnail (a picture's own or a PDF's first page, made by the server) or
- * its type's icon, the name and the size and date. It behaves as the list: a click selects
+ * thumbnail (a picture's own, the first page of a PDF or an Office document,
+ * a frame of a video, made by the server) or its type's icon, the name and the size and date. It behaves as the list: a click selects
  * (Ctrl/⌘ adds, Shift a range), a double click opens (a phone: a tap), the
  * arrow keys move across the rows (selecting; Ctrl only moves), Enter opens,
  * Space toggles, the context menu (right-click, Shift+F10, a long press on
@@ -157,6 +184,7 @@ export function FileGrid({
   const press = useRef<{ timer: ReturnType<typeof setTimeout> | null; fired: boolean }>({ timer: null, fired: false });
   const showChecks = !isMobile || selecting || selected.size > 0;
   const canDrag = !!onMoveInto && !isMobile;
+  const thumbsOf = { office: useServerCapability("office_preview", false), video: useServerCapability("video_thumbs", false) };
 
   const tiles = () => Array.from(grid.current?.querySelectorAll<HTMLElement>("[data-testid=file-tile]") ?? []);
 
@@ -292,7 +320,7 @@ export function FileGrid({
                   {...dropProps(item)}
                 >
                   <div className="flex aspect-[4/3] items-center justify-center overflow-hidden bg-muted/50 dark:bg-muted/30">
-                    <Thumb item={item} />
+                    <Thumb item={item} fit={thumbFit(item, thumbsOf)} />
                   </div>
                   <div className="min-w-0 px-2 py-1.5">
                     <div className="truncate text-sm" data-testid="file-tile-name">

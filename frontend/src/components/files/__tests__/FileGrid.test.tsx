@@ -105,6 +105,48 @@ describe("FileGrid", () => {
     expect(screen.queryByTestId("file-thumb")).toBeNull();
   });
 
+  const OFFICE_AND_VIDEO = [
+    entry({ id: 11, name: "letter.docx", file_type: "docs", mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }),
+    entry({ id: 12, name: "budget.xlsx", file_type: "sheets" }),
+    entry({ id: 13, name: "deck.pptx", file_type: "slides", mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation" }),
+    entry({ id: 14, name: "holiday.mp4", mime: "video/mp4" }),
+    entry({ id: 15, name: "IMG_0042.MOV" }),
+    entry({ id: 16, name: "notes.txt", file_type: "docs", mime: "text/plain" }),
+    entry({ id: 17, name: "data.csv", file_type: "sheets", mime: "text/csv" }),
+  ];
+  const thumbSrcs = () => (screen.queryAllByTestId("file-thumb") as HTMLImageElement[]).map((i) => i.getAttribute("src"));
+
+  it("asks for thumbnails of Office documents and videos when the server makes them, the icon until they load", async () => {
+    stubFilesServer({ capabilities: ["files", "office_preview", "video_thumbs"] });
+    renderGrid(OFFICE_AND_VIDEO);
+    await waitFor(() => expect(screen.getAllByTestId("file-thumb")).toHaveLength(5));
+    expect(thumbSrcs()).toEqual([11, 12, 13, 14, 15].map((id) => `/api/files/${id}/thumb?v=e${id}&account_id=a1`));
+    // Office pages whole, video frames fill the tile.
+    const img = (name: string) => within(tile(name)).getByTestId("file-thumb");
+    expect(img("letter.docx").className).toContain("object-contain");
+    expect(img("deck.pptx").className).toContain("object-contain");
+    expect(img("holiday.mp4").className).toContain("object-cover");
+    // Still being made: the icon shows, the picture waits unseen; then it swaps in.
+    const box = img("letter.docx").parentElement!;
+    expect(img("letter.docx").className).toContain("opacity-0");
+    expect(box.querySelector("svg")).not.toBeNull();
+    fireEvent.load(img("letter.docx"));
+    expect(img("letter.docx").className).not.toContain("opacity-0");
+    expect(box.querySelector("svg")).toBeNull();
+    // None from the server: the icon stays.
+    fireEvent.error(img("holiday.mp4"));
+    expect(within(tile("holiday.mp4")).queryByTestId("file-thumb")).toBeNull();
+    expect(tile("holiday.mp4").querySelector("svg")).not.toBeNull();
+  });
+
+  it("keeps the icon of Office documents and videos when the server has no converter or ffmpeg", async () => {
+    const { fetchMock } = stubFilesServer({ capabilities: ["files"] });
+    renderGrid(OFFICE_AND_VIDEO);
+    await waitFor(() => expect(fetchMock.mock.calls.some(([u]) => String(u).includes("/health"))).toBe(true));
+    await act(async () => {});
+    expect(thumbSrcs()).toEqual([]);
+  });
+
   it("selects with clicks: alone, Ctrl adds, Shift a range", () => {
     const { onOpen } = renderGrid();
     fireEvent.click(tile("Projects"));
