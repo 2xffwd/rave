@@ -626,6 +626,11 @@ More in [browser, PWA and app](apps.md).
   under it; the icon badge keeps the total unread count.
 - A phone layout with a folder drawer, swipe actions (each side chosen in Settings → Mobile) and
   pull to refresh; a three-pane desktop.
+- A bottom tab bar on phones: Mail first (then Chat), and the other products you pick in
+  Settings → Mobile (Calendar, Contacts, Tasks, Files, Search, Compose) in the order you set
+  there. Up to five tabs fit; with more, the first four stay on the bar and the fifth place is
+  *More* (⋯), a sheet with the rest, *Search everything* and Settings. More carries the unread
+  counts of what is inside it (or the Calendar dot), and is highlighted while one of them is open.
 - Share to Rave from other apps on Android: links, text and files open a new message (files as
   attachments).
 - `mailto:` links open Rave; the unread count on the app icon (on Linux with
