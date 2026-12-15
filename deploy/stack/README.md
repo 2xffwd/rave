@@ -9,7 +9,7 @@ attachments.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../../docs/images/stack-architecture-dark.svg">
-    <img src="../../docs/images/stack-architecture.svg" alt="The browser reaches rave over HTTPS through your own proxy or the optional Caddy. Rave fetches from and sends through your other accounts (IMAP: fetch, spam reports, cleanup; SMTP: sending as each account) and stores mail in dovecot over IMAP 143, ManageSieve 4190 and LMTP 24, which keeps it in a Maildir. Rave reads attachment text and runs OCR on scans itself, built in. Everything else is optional and drawn dashed: tika over HTTP 9998 for older formats such as xlsb and Word 95, and as a fallback; the office editors (WordCraft, GridCraft and the others), which the browser opens over HTTPS at an address of their own; office-convert for previews of Word, PowerPoint and OpenDocument text, on a network with no way out; gotenberg for previews of spreadsheets and OpenDocument presentations, on a network of its own with no way out; and, with chat on, an internal Matrix homeserver (matrix) over HTTP 8008 on a network with no way out, whose mautrix bridges connect it as appservices to WhatsApp, Signal and the other chat networks through a way out of their own." width="100%">
+    <img src="../../docs/images/stack-architecture.svg" alt="The browser reaches rave over HTTPS through your own proxy or the optional Caddy. Rave fetches from and sends through your other accounts (IMAP: fetch, spam reports, cleanup; SMTP: sending as each account) and stores mail in dovecot over IMAP 143, ManageSieve 4190 and LMTP 24, which keeps it in a Maildir. Rave reads attachment text and runs OCR on scans itself, built in. Everything else is optional and drawn dashed: tika over HTTP 9998 for older formats such as xlsb and Word 95, and as a fallback; the office editors (WordCraft, GridCraft and the others), which the browser opens over HTTPS at an address of their own; office-convert for previews of Word, Excel, PowerPoint and OpenDocument text and spreadsheets, on a network with no way out; gotenberg for previews of old Excel files (xls) and OpenDocument presentations, and as a fallback, on a network of its own with no way out; and, with chat on, an internal Matrix homeserver (matrix) over HTTP 8008 on a network with no way out, whose mautrix bridges connect it as appservices to WhatsApp, Signal and the other chat networks through a way out of their own." width="100%">
   </picture>
 </p>
 
@@ -21,8 +21,8 @@ attachments.
   the formats Rave does not read itself. Internal only.
 - **caddy** (optional): HTTPS with automatic certificates, for hosts without a reverse proxy.
 - **office-convert** (optional, [Office previews](#office-previews)): from the `rave-office`
-  image, turns Word, PowerPoint, OpenDocument text and RTF files into PDF for the preview, on a
-  network of its own with no way out (`compose.convert.yml`).
+  image, turns Word, Excel, PowerPoint, OpenDocument text and spreadsheet, and RTF files into PDF
+  for the preview, on a network of its own with no way out (`compose.convert.yml`).
 - **office** (optional, [Document editors](#document-editors-beta)): the same image serving the
   editors for Files to the browser at a host name of their own (`compose.editors.yml`, which
   brings `office-convert` too).
@@ -1198,7 +1198,7 @@ search, the text PDF still is, and a new mail's scanned PDF and PNG are found di
 | `compose.ocr.yml` | Empty since 0.18 (OCR is built into Rave); goes away in 0.19. |
 | `compose.tika.yml` | Optional Tika, a second reader of attachment text. |
 | `compose.office.yml` | Previews of Office and OpenDocument attachments (Gotenberg). |
-| `compose.convert.yml` | Previews of Word, PowerPoint, OpenDocument text and RTF files (`rave-office`'s converter). |
+| `compose.convert.yml` | Previews of Word, Excel, PowerPoint, OpenDocument text and spreadsheet, and RTF files (`rave-office`'s converter). |
 | `compose.editors.yml` | Document editors for Files (`rave-office`, beta), with the converter of `compose.convert.yml`. |
 | `dovecot/dovecot.conf` | Dovecot 2.4: passwd-file users, IMAP/LMTP/ManageSieve, Sieve, no FTS. |
 | `dovecot/start.sh` | Writes the storage settings from `.env`, then starts Dovecot. |
