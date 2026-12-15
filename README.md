@@ -57,7 +57,7 @@ author on a 125,000-message archive; expect configuration changes between minor 
 - **Phone and desktop:** an installable PWA with push notifications, and an
   [Android app on Google Play](https://play.google.com/store/apps/details?id=se.sensnology.rave)
   ([which does what](docs/apps.md)).
-- **A Docker stack:** Rave, a preconfigured Dovecot and Apache Tika in one Compose file, or Rave
+- **A Docker stack:** Rave and a preconfigured Dovecot in one Compose file, or Rave
   alone in front of the IMAP server you already have.
 - **Private:** remote images through a proxy, tracking pixels dropped, PGP, passkeys and TOTP;
   connected accounts' passwords stored encrypted.

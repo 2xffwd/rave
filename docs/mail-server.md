@@ -8,7 +8,7 @@ its own: people sign in with their normal mail login.
 |---|---|---|
 | IMAP `IDLE` | New mail in the open folder within a second | Checked every 30 s |
 | IMAP `NOTIFY` (RFC 5465) | New mail in *every* folder at once (mail that server filters file into a folder shows up immediately) | Other folders are checked every 30 s |
-| Full-text search (FTS) | Search also finds mail Rave has not indexed yet, and words inside attachments (unless Rave reads them itself with `TIKA_URL`) | Rave's own index only (it fills in the background) |
+| Full-text search (FTS) | Search also finds mail Rave has not indexed yet, and words inside attachments (Rave reads them itself) | Rave's own index only (it fills in the background) |
 | ManageSieve | Filters and the vacation responder run on the server, also when no Rave window is open | Rules are kept in Rave and applied while Rave is watching the mailbox |
 | Special-use folders (`\Sent`, `\Drafts`, `\Junk`, `\Trash`, `\Archive`) | Rave finds them whatever they are called | Common names are guessed |
 | LMTP | Mail fetched from other accounts is delivered like incoming mail (Sieve, quota, duplicates) | It is appended to Inbox / Junk without server-side filters |
@@ -35,7 +35,7 @@ namespace inbox {
 
 ### Full-text search (flatcurve), with attachments through Apache Tika
 
-Optional with Rave: with `TIKA_URL` set, Rave indexes attachment contents itself and stops asking
+Optional with Rave: Rave indexes attachment contents itself and stops asking
 the server once its own index covers the mailbox (`SERVER_SEARCH=auto`).
 [attachment-search.md](attachment-search.md) explains how to switch Dovecot's FTS off then, and
 what other mail programs lose. Keep it if they rely on server-side search.

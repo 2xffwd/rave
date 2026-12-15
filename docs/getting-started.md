@@ -6,7 +6,8 @@ You need a machine that runs Docker with the compose plugin (a NAS, a VPS, a hom
 ## The stack
 
 **The stack** ([deploy/stack](../deploy/stack/README.md)): Rave, a preconfigured Dovecot that stores
-the mail, and Apache Tika for attachment search, in one Compose file.
+the mail, in one Compose file; Rave reads attachment text itself, and Apache Tika is an optional
+extra.
 
 ```bash
 git clone https://github.com/henrikekblad/rave.git
@@ -36,9 +37,8 @@ shell: [CasaOS and ZimaOS](casaos.md).
 
 **On Unraid, TrueNAS SCALE or Synology DSM:** Rave, Dovecot and the chat in one container with
 one data folder, every setting in the platform's form or an env file
-([.env.example](../deploy/aio/.env.example)), and Tika as a second
-container if you want attachment search, or the `full` image with Tika and Office previews
-inside: [Unraid](unraid.md), [TrueNAS SCALE](truenas.md) (in the apps catalog),
+([.env.example](../deploy/aio/.env.example)), and optionally Tika as a
+second container, or the `full` image with Tika and Office previews inside: [Unraid](unraid.md), [TrueNAS SCALE](truenas.md) (in the apps catalog),
 [Synology DSM](synology.md) ([the image](../deploy/aio/README.md)).
 
 **From outside your home:** the home-server apps answer over plain http on the LAN; for your phone
@@ -72,7 +72,7 @@ docker compose up -d
 It answers on `http://127.0.0.1:3001`. Its cookies are `Secure` when the browser comes over HTTPS
 and plain over HTTP (`COOKIE_SECURE=auto`), so a quick test over plain HTTP works as it is; with an
 https `WEBAUTHN_RP_ORIGIN` they are always `Secure`. People sign in with
-their own mail login. Attachment search needs a Tika server
+their own mail login. Rave reads attachment text for search itself
 ([attachment search](attachment-search.md)); [existing mail server](mail-server.md)
 lists what your mail server adds (IMAP NOTIFY, ManageSieve, LMTP). On a Virtualmin server, run it with
 Podman: [Virtualmin](virtualmin.md).
@@ -87,8 +87,8 @@ Podman: [Virtualmin](virtualmin.md).
 
 ## Running it
 
-- **Resources:** Rave itself uses about 250 MB with a 125,000-message mailbox. Tika takes most of
-  the stack's memory (up to about 1 GB while extracting); it is optional.
+- **Resources:** Rave itself uses about 250 MB with a 125,000-message mailbox. Tika, if you add
+  it, takes up to about 1.5 GB more; Rave reads attachment text without it.
 - **Backups:** `./rave-stack backup <dir>` copies all volumes consistently, or back up `DATA_DIR`
   when Rave runs alone. A backup holds the keys that decrypt connected accounts: keep it as
   private as the mail.

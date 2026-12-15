@@ -250,7 +250,7 @@ remain on Matrix servers or in backups. Deleting for everyone is a separate acti
 
 The search field over the chat list finds messages in every chat of all your chat accounts:
 muted and low-priority chats, encrypted chats, and the text of files posted in them (PDF, Office
-and other documents through Apache Tika, as for mail attachments; images only with
+and other documents, read as mail attachments are; images only with
 [OCR](attachment-search.md)). A hit shows the chat, who wrote it, when, and the text around the
 match; a click opens the chat at that message. Mail search lists chat hits in their own *Chats*
 block above the mail. `from:`, `after:`, `before:` and `filename:` work as in mail search, and

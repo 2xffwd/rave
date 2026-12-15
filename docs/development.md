@@ -19,7 +19,7 @@ first, then add or remove either file and run **Dev Containers: Rebuild Containe
 | File | Service | Selected |
 |---|---|---|
 | `compose.chat.yml` | Private Matrix server and the Rust `matrix` feature | No |
-| `compose.tika.yml` | Apache Tika for attachment text extraction | No |
+| `compose.tika.yml` | Optional Apache Tika (Rave reads attachment text itself) | No |
 
 The container limits Cargo to four parallel jobs and uses mold for linking. Terminal builds
 omit debug information in the dev and test profiles to save memory and disk space. For tighter

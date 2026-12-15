@@ -105,7 +105,9 @@ The essentials:
 | `MICROSOFT_CLIENT_SECRET` | none | Its secret. |
 | `MICROSOFT_REDIRECT_URI` | none | `https://<your host>/api/fetch-accounts/oauth/microsoft/callback`. |
 | `MICROSOFT_TENANT` | `common` | `common`, `consumers`, `organizations` or a tenant id. |
-| `TIKA_URL` | none | Apache Tika server (e.g. `http://tika:9998`) for searching inside attachments (see [docs/attachment-search.md](attachment-search.md)). Unset: only attachment names are indexed. The all-in-one image's `full` variant sets it to its own Tika unless it is set ([`RAVE_BUILTIN_TIKA`](../deploy/aio/README.md#settings)). |
+| `EXTRACT_MAX_BYTES` | `TIKA_MAX_BYTES` | Largest attachment (decoded bytes) whose text Rave reads itself: PDF, Office (docx, xlsx, pptx, doc, xls, ppt), OpenDocument, RTF, text, CSV, HTML and attached e-mails (see [docs/attachment-search.md](attachment-search.md)). |
+| `EXTRACT_TIMEOUT_SECS` | `30` | Seconds Rave's own text extraction may take for one attachment. |
+| `TIKA_URL` | none | Optional Apache Tika server (e.g. `http://tika:9998`): a second reader for the formats Rave does not read itself (xlsb, Word/Excel 95, ...) and for files its readers fail on (see [docs/attachment-search.md](attachment-search.md#tika-optional)). Unset: nothing is missing for the formats Rave reads. The all-in-one image's `full` variant sets it to its own Tika unless it is set ([`RAVE_BUILTIN_TIKA`](../deploy/aio/README.md#settings)). |
 | `TIKA_MAX_BYTES` | `20971520` | Largest attachment (decoded bytes, 20 MB) sent to Tika. |
 | `TIKA_TIMEOUT_SECS` | `30` (`60` with `TIKA_OCR`) | Seconds Tika may take for one attachment. |
 | `TIKA_CONTENT_TYPES` | PDF, Office, OpenDocument, RTF, text, CSV, HTML, e-mail | Comma-separated content types sent to Tika (`type/prefix*` for a prefix). |
@@ -129,7 +131,7 @@ The essentials:
 | `OFFICE_PREVIEW_CONCURRENCY` | `2` | Conversions sent to the converter at the same time, from all users. |
 | `OFFICE_PREVIEW_CACHE_MB` | `500` | Converted PDFs kept per user (`DATA_DIR/<user>/office-preview/`, by a hash of the file), the least recently viewed removed first. `0`: none kept. Not part of exports. |
 | `OFFICE_PREVIEW_CACHE_ONLY` | `false` | `true`: office previews only from the PDFs already in that cache (converted earlier, or pre-converted as the [public demo](../deploy/demo/README.md#office-previews) does); a document not in it gets the usual download fallback (`404 PREVIEW_NOT_CACHED`) and no converter is contacted, even with `OFFICE_CONVERTER_URL` set. The cache is then only read: nothing is added and nothing is removed for age. Reported as the `office_preview` capability. Works in `DEMO_MODE` too (which never uses a converter). |
-| `SERVER_SEARCH` | `auto` | Ask the IMAP server's search (Dovecot FTS) too: `auto` until Rave's index covers the mailbox (bodies, and attachments with `TIKA_URL`), `always`, or `off`. |
+| `SERVER_SEARCH` | `auto` | Ask the IMAP server's search (Dovecot FTS) too: `auto` until Rave's index covers the mailbox (bodies and attachments), `always`, or `off`. |
 | `BODY_CACHE_DAYS` | `30` | Keep message bodies of mail at most this many days old in the database; older ones are dropped once indexed and fetched from IMAP when opened (see [docs/body-cache.md](body-cache.md)). `all` keeps every body. |
 | `BODY_CACHE_RECENT_OPEN_DAYS` | `14` | Also keep the bodies of mail opened in the last this many days. |
 | `BODY_CACHE_VACUUM_HOURS` | `2-5` | Hours (server local time) in which the one-time `VACUUM` that gives the space of dropped bodies back to the disk may run. |

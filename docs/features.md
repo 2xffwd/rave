@@ -67,7 +67,8 @@ More in [other accounts](other-accounts.md).
 More in [attachment search](attachment-search.md).
 
 - Results as you type, ranked, across all folders, from Rave's own index (Tantivy).
-- Words inside PDF, Office and OpenDocument attachments (with Tika), and in scanned PDFs, faxes
+- Words inside PDF, Word, Excel, PowerPoint, OpenDocument, RTF and text attachments (read by Rave
+  itself), and in scanned PDFs, faxes
   and photographed images (Rave's built-in OCR); a result says which attachment matched.
 - The search terms are marked in the results (subject, sender, the text around a body match,
   the attachment's text) and in the message opened from them.
@@ -988,7 +989,7 @@ As of Roundcube 1.6 (December 2026); plugins can add more.
 | | Rave | Roundcube |
 |---|---|---|
 | Search | as you type, Rave's own index | on Enter, the IMAP server's search |
-| Words inside attachments | yes, with Tika | if the mail server's full-text search indexes them |
+| Words inside attachments | yes | if the mail server's full-text search indexes them |
 | Fetch mail from other accounts | yes | not in core |
 | Send through other providers' SMTP | yes, per address | not in core (third-party plugins) |
 | Push notifications with no window open | yes | not in core |

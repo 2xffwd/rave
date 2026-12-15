@@ -2,8 +2,9 @@
 
 Rave is in the TrueNAS apps catalog ([community train](https://apps.truenas.com/catalog/rave_community/)).
 The app runs the [all-in-one image](../deploy/aio/README.md), with Rave and its mailbox store
-(Dovecot) inside and all data in one dataset, and Apache Tika beside it for attachment search. It
-answers over plain http on your LAN, on port **30657**.
+(Dovecot) inside and all data in one dataset, and optionally Apache Tika beside it (Rave reads
+attachment text itself; Tika adds rare formats). It answers over plain http on your LAN, on port
+**30657**.
 
 You need TrueNAS SCALE or Community Edition (24.10 or later; tested on 25.10 and 27.0) with apps
 set up on a pool, and about 2 GB of free memory (500 MB without
@@ -13,8 +14,9 @@ Tika).
 
 1. *Apps* → *Discover Apps*, search for **Rave**, *Install*.
 2. The form has sensible defaults; you can install it as it is. What you may want to look at:
-   - **Enable Attachment Search (Apache Tika)**: on by default. Turning it on later reads the mail
-     you already have ([how it works](attachment-search.md#how-it-works)).
+   - **Enable Attachment Search (Apache Tika)**: on by default. Rave reads PDF, Office and
+     OpenDocument attachments without it (0.18 and later); turn it off to save up to 1.5 GB
+     ([attachment search](attachment-search.md)).
    - **WebUI Port**: 30657. Rave listens on the same port inside the container, so it cannot be
      24, 143, 993, 4190 or 8080 (the built-in mail server uses those inside).
    - **IMAPS Port**: off. Publish it to read the mailboxes with other mail apps ([below](#other-mail-apps-imaps)).
