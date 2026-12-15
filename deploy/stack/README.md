@@ -9,7 +9,7 @@ attachments.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../../docs/images/stack-architecture-dark.svg">
-    <img src="../../docs/images/stack-architecture.svg" alt="The browser reaches rave over HTTPS through your proxy or Caddy. Rave fetches from and sends through your other accounts (IMAP: fetch, spam reports, cleanup; SMTP: sending as each account), stores mail in dovecot over IMAP 143, ManageSieve 4190 and LMTP 24, which keeps it in a Maildir, reads attachment text itself (optionally also through tika over HTTP 9998), and optionally reaches gotenberg for office previews on a network of its own. With chat on, rave reaches an internal Matrix homeserver (matrix) over HTTP 8008 on a network with no way out, and the mautrix bridges connect it to WhatsApp, Signal and the other chat networks through a way out of their own." width="100%">
+    <img src="../../docs/images/stack-architecture.svg" alt="The browser reaches rave over HTTPS through your own proxy or the optional Caddy. Rave fetches from and sends through your other accounts (IMAP: fetch, spam reports, cleanup; SMTP: sending as each account) and stores mail in dovecot over IMAP 143, ManageSieve 4190 and LMTP 24, which keeps it in a Maildir. Rave reads attachment text and runs OCR on scans itself, built in. Everything else is optional and drawn dashed: tika over HTTP 9998 for older formats such as xlsb and Word 95, and as a fallback; the office editors (WordCraft, GridCraft and the others), which the browser opens over HTTPS at an address of their own; office-convert for previews of Word, PowerPoint and OpenDocument text, on a network with no way out; gotenberg for previews of spreadsheets and OpenDocument presentations, on a network of its own with no way out; and, with chat on, an internal Matrix homeserver (matrix) over HTTP 8008 on a network with no way out, whose mautrix bridges connect it as appservices to WhatsApp, Signal and the other chat networks through a way out of their own." width="100%">
   </picture>
 </p>
 
@@ -20,8 +20,13 @@ attachments.
 - **tika** (optional, [Tika](#optional-older-formats-tika)): Apache Tika, a second reader of attachment text for
   the formats Rave does not read itself. Internal only.
 - **caddy** (optional): HTTPS with automatic certificates, for hosts without a reverse proxy.
-- **gotenberg** (optional, [Office previews](#office-previews)): turns Word, Excel and
-  PowerPoint attachments into PDF for the preview, on a network of its own.
+- **office** and **office-convert** (optional, [Document editors](#document-editors-beta)): the
+  `rave-office` image. `office` serves the editors for Files to the browser at a host name of their
+  own; `office-convert` turns Word, PowerPoint, OpenDocument text and RTF files into PDF for the
+  preview, on a network of its own with no way out.
+- **gotenberg** (optional, [Office previews](#office-previews)): previews of spreadsheets
+  (`.xls`, `.xlsx`, `.ods`) and OpenDocument presentations (`.odp`), and a second try at files
+  `office-convert` cannot read, on a network of its own. About 1 GB to download.
 - **matrix** and the **bridges** (optional, [Chat](#chat)): an internal Matrix homeserver
   (Continuwuity) and the mautrix bridges to WhatsApp, Signal, Telegram, Google Messages, Slack,
   Messenger and more. The homeserver has no way out; each bridge has its own way out to its
@@ -319,6 +324,12 @@ docker compose --profile caddy up -d
 Caddy gets and renews a Let's Encrypt certificate by itself (see `Caddyfile`). Keep
 `RAVE_BIND=127.0.0.1`: Caddy reaches Rave over the Docker network.
 
+**With Files** (`FILES_ENABLED=true`), your proxy must accept request bodies as large as
+`FILES_MAX_UPLOAD_MB` (2 GB by default): nginx's `client_max_body_size`, for instance. Caddy has
+no limit of its own. **With the document editors**, the proxy also serves `RAVE_OFFICE_DOMAIN`, a
+second host name, to `127.0.0.1:3002` ([Document editors](#document-editors-beta)); with
+`--profile caddy`, Caddy does that too.
+
 **Plain http on a LAN, for a test only:** `RAVE_COOKIE_SECURE=false` and `RAVE_BIND=0.0.0.0`.
 Never on the internet: cookies are then not `Secure`. (Up to 0.10 this was
 `RAVE_ENVIRONMENT=development`, which no longer changes the cookies.)
@@ -572,7 +583,7 @@ What to back up:
 |---|---|
 | `mail` (or `MAIL_DATA`) | Everyone's mail and Sieve filters. |
 | `dovecot-auth` | The user list (password hashes). |
-| `rave-data` | Rave's per-user databases, search indexes and settings, connected accounts, sessions, and the **server keys** that decrypt the stored account logins. |
+| `rave-data` | Rave's per-user databases, search indexes and settings, connected accounts, sessions, each user's Files (`<user>/files/`, kept nowhere else), and the **server keys** that decrypt the stored account logins. |
 | `chat-config` | Chat profile: the homeserver config, the bridges' registrations and every token (appservice tokens, the registration token, the homeserver admin's password). |
 | `chat-secrets` | Chat profile: what Rave reads of those (registration token, bridge list and secrets). |
 | `matrix-data` | Chat profile: the homeserver's database: each user's internal Matrix account and all bridged chat history. |
@@ -713,6 +724,7 @@ deliberately, and back up before a new Dovecot version.
 |---|---|---|
 | Rave | 150–500 MB | Grows with the number of users and open mailboxes; fetching holds up to `FETCH_MAX_PARALLEL_DOWNLOADS` × `FETCH_MAX_MESSAGE_MB` at once. |
 | Dovecot | 50–200 MB | ARGON2ID costs 64 MB for a moment per password check (each IMAP login; not cached). |
+| Rave's OCR worker | up to `OCR_MEMORY_MB` (1 GB) per file | Only while it reads a scan or photo, `OCR_CONCURRENCY` (1) files at a time, one CPU core each. |
 | Tika (optional) | up to `TIKA_MEMORY` (1.5 GB) | Only with `compose.tika.yml`. Java; the parser's heap is 1 GB (`tika/tika-config.xml`). |
 | Gotenberg (optional) | up to `GOTENBERG_MEMORY` (1 GB) | Only with `compose.office.yml`. LibreOffice starts on the first preview and stops after 15 idle minutes; about 50 MB while stopped. |
 | rave-office (optional) | editors ~10 MB, converter up to `RAVE_OFFICE_CONVERT_MEMORY` (1 GB) | Only with `compose.editors.yml`. nginx serving static files; the converter runs a CLI per preview (about 0.3 s for a slide deck) and idles at a few MB. |
@@ -819,9 +831,19 @@ with attachments read*. New language data is invisible to Rave: after adding lan
 
 ## Office previews
 
-Word, Excel, PowerPoint, OpenDocument (Writer, Calc, Impress) and RTF attachments can open in the
-attachment preview like a PDF: [Gotenberg](https://gotenberg.dev) turns them into PDF with
-LibreOffice, and Rave shows the PDF with the same viewer. Off by default. In `.env`:
+Word, Excel, PowerPoint, OpenDocument (Writer, Calc, Impress) and RTF attachments and files can
+open in the preview like a PDF: a converter turns them into PDF and Rave shows it with the same
+viewer. Without a converter they are offered for download. There are two, both optional:
+
+- **`office-convert`**, from the [document editors](#document-editors-beta)' `rave-office` image
+  (`compose.editors.yml`), previews `.doc`, `.docx`, `.odt`, `.rtf`, `.ppt` and `.pptx` with
+  ArtCraft's command-line tools, 5–20 times faster than LibreOffice. Start here.
+- **Gotenberg** (`compose.office.yml`, below) adds previews of spreadsheets (`.xls`, `.xlsx`,
+  `.ods`) and OpenDocument presentations (`.odp`), and takes over when `office-convert` cannot
+  read a file. It is LibreOffice, about 1 GB to download; without it those files download
+  instead.
+
+[Gotenberg](https://gotenberg.dev) turns files into PDF with LibreOffice. Off by default. In `.env`:
 
 ```bash
 COMPOSE_FILE=docker-compose.yml:compose.office.yml   # with other overrides: join them with ':'
@@ -1179,7 +1201,7 @@ phase (skip it with `SKIP_OCR=1`, or run it alone with `OCR_ONLY=1`) indexes a m
 document (`test/ocr/`) with the built-in OCR off (`OCR_ENABLED=false`), then switches it on: the scan and the photo of that mail are read again and found through Rave's
 search, the text PDF still is, and a new mail's scanned PDF and PNG are found directly.
 
-## Files
+## Files in this directory
 
 | File | |
 |---|---|

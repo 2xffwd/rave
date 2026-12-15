@@ -95,7 +95,7 @@ Try it once:
 ```bash
 podman run -d --name rave --init --network host \
   -v rave-data:/data -v /etc/rave/mail-ca.pem:/etc/rave/mail-ca.pem:ro \
-  --env-file /etc/rave/rave.env ghcr.io/henrikekblad/rave:0.10
+  --env-file /etc/rave/rave.env ghcr.io/henrikekblad/rave:0.18
 curl http://127.0.0.1:3001/api/health
 ```
 
@@ -112,7 +112,7 @@ After=network-online.target dovecot.service postfix.service
 Wants=network-online.target
 
 [Container]
-Image=ghcr.io/henrikekblad/rave:0.10
+Image=ghcr.io/henrikekblad/rave:0.18
 ContainerName=rave
 Network=host
 RunInit=true
@@ -201,7 +201,7 @@ private as the mail.
 
 ## Updating
 
-By hand: `podman pull ghcr.io/henrikekblad/rave:0.10 && systemctl restart rave`. Database
+By hand: `podman pull ghcr.io/henrikekblad/rave:0.18 && systemctl restart rave`. Database
 migrations run at start.
 
 Automatically: `AutoUpdate=registry` in the Quadlet file lets Podman's timer pull a newer image

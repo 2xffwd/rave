@@ -307,10 +307,11 @@ for each app (generic test documents only, never real ones in git).
 The versions are written into `bridge.html` at build time, so browsers load the new apps at
 new URLs and never mix cached files of two releases.
 
-## All-in-one image
+## All-in-one image and other installs
 
-Not in `rave-aio:full` yet: the editors need an origin of their own (a second published port or
-host name), which the single-container setups (Unraid, TrueNAS, CasaOS, Synology) would have to
-expose and proxy. Run this image beside the all-in-one container as above (both roles), with
+Only the Docker stack has the editors built in (`compose.editors.yml`). They are not in
+`rave-aio:full`, the CasaOS and umbrelOS apps or the LXC install yet: the editors need an origin of
+their own (a second published port or host name), which those setups would have to expose and
+proxy. Run this image beside the all-in-one container as above (both roles), with
 `OFFICE_EDITOR_URL` and `OFFICE_CLI_URL` set on Rave. Folding the converter into `:full` (it is
 one static binary plus the two CLIs, ~140 MB) is a follow-up.

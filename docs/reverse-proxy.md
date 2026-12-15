@@ -18,7 +18,9 @@ What the proxy must do:
 - pass `/api/badge/stream` (the unread count for app tokens, Server-Sent Events) on unbuffered and
   keep it open; Rave sends `X-Accel-Buffering: no`, which nginx honours, and a keep-alive every 30 s;
 - keep that connection open for a long time (an hour or more, Rave sends pings);
-- accept request bodies of at least **25 MB** (attachments are uploaded through the API);
+- accept request bodies of at least **25 MB** (attachments are uploaded through the API); with
+  [Files](features.md#files) on, at least `FILES_MAX_UPLOAD_MB` (2 GB by default), the largest
+  file a user may upload;
 - pass `Host`, `X-Forwarded-For` and `X-Forwarded-Proto`.
 
 Set `TRUSTED_PROXIES` to the proxy's address or subnet, so the login rate limit sees the real
@@ -141,6 +143,15 @@ server {
     }
 }
 ```
+
+## The document editors
+
+The optional [document editors](../deploy/office/README.md) need an address of their own, never
+Rave's: best a subdomain such as `office.example.com` beside `mail.example.com`, proxied to the
+`rave-office` container's editors (`127.0.0.1:3002` with the Docker stack's
+`compose.editors.yml`). They serve static files only: no WebSockets and no large bodies. Caddy,
+Traefik and Nginx Proxy Manager examples, and what to do without a new DNS record, are in
+[the editors' address](../deploy/office/README.md#the-editors-address).
 
 ## Under a path (`/webmail`)
 

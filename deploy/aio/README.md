@@ -343,11 +343,11 @@ labels `se.sensnology.rave.version`, `se.sensnology.rave.dovecot-version` and
 From the repository root:
 
 ```bash
-docker build -f deploy/aio/Dockerfile --build-arg RAVE_IMAGE=ghcr.io/henrikekblad/rave:0.14.0 -t rave-aio .
+docker build -f deploy/aio/Dockerfile --build-arg RAVE_IMAGE=ghcr.io/henrikekblad/rave:0.18.0 -t rave-aio .
 docker build -f deploy/aio/Dockerfile --build-arg AIO_VARIANT=full \
-  --build-arg RAVE_IMAGE=ghcr.io/henrikekblad/rave:0.14.0 -t rave-aio:full .
+  --build-arg RAVE_IMAGE=ghcr.io/henrikekblad/rave:0.18.0 -t rave-aio:full .
 deploy/aio/test.sh                                     # builds Rave from this checkout first
-RAVE_TEST_IMAGE=ghcr.io/henrikekblad/rave:0.14.0 deploy/aio/test.sh
+RAVE_TEST_IMAGE=ghcr.io/henrikekblad/rave:0.18.0 deploy/aio/test.sh
 RAVE_AIO_TEST_IMAGE=rave-aio:full deploy/aio/test.sh   # an AIO image as it is
 ```
 
