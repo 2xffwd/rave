@@ -300,8 +300,8 @@ const DELETING: &str = ".deleting-";
 /// both are renamed out of the way first (the files first, moved back if
 /// the second rename fails), so the user is either whole or gone under
 /// their name, never left with rows and no files; then both are deleted.
-/// What a failed deletion leaves (`.deleting-*`) is not under the user's
-/// name. A `FILES_DIR` that is not there while this
+/// What a failed deletion leaves (`.deleting-*`) goes at the next start
+/// ([`sweep_leftovers`]). A `FILES_DIR` that is not there while this
 /// `DATA_DIR` keeps files in one (the share not mounted) stops the delete:
 /// the user's files there would otherwise stay with no record of them.
 fn remove_user_dirs(data_dir: &Path, files_dir: Option<&Path>, user_hash: &str) -> Result<(), String> {
@@ -363,6 +363,38 @@ fn move_aside(dir: &Path, user_hash: &str) -> Result<Option<std::path::PathBuf>,
     let doomed = dir.join(format!("{DELETING}{user_hash}-{nonce}"));
     std::fs::rename(&src, &doomed).map_err(|e| format!("Cannot move the user's directory aside: {e}"))?;
     Ok(Some(doomed))
+}
+
+/// At start: remove what deletions that failed half-way left
+/// (`.deleting-*` in `DATA_DIR` and `FILES_DIR`) and what a `files-move`
+/// that stopped left in `FILES_DIR` (`.moving-*`; the old copy is whole).
+/// Only while this process holds `DATA_DIR/rave.lock` (no `files-move`
+/// beside it), and in `FILES_DIR` only when it is this `DATA_DIR`'s.
+/// Returns how many.
+pub fn sweep_leftovers(data_dir: &Path, files_dir: Option<&Path>) -> usize {
+    let sweep = |dir: &Path, prefixes: &[&str]| {
+        std::fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+            .filter(|e| e.file_name().to_str().is_some_and(|n| prefixes.iter().any(|p| n.starts_with(p))))
+            .filter(|e| match std::fs::remove_dir_all(e.path()) {
+                Ok(()) => true,
+                Err(err) => {
+                    tracing::warn!(error = %err, dir = %e.path().display(), "Could not remove a leftover");
+                    false
+                }
+            })
+            .count()
+    };
+    let mut n = sweep(data_dir, &[DELETING]);
+    if let Some(f) = files_dir
+        && matches!(crate::files::marker::status(data_dir, Some(f)), Ok(crate::files::marker::State::Matched))
+    {
+        n += sweep(f, &[DELETING, ".moving-"]);
+    }
+    n
 }
 
 /// Move `data_dir/<from>` to `data_dir/<to>` (LOGIN_CASE=lower: an older
@@ -721,6 +753,21 @@ pub(crate) mod tests {
 
         remove_user_dirs(data.path(), Some(share.path()), &u).unwrap();
         assert!(!data.path().join(&u).exists() && !share.path().join(&u).exists());
+    }
+
+    #[test]
+    fn leftovers_of_half_done_deletes_and_moves_go_at_start() {
+        let (data, share) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        for d in [data.path().join(".deleting-ab-1/x"), share.path().join(".deleting-ab-2/blobs"), share.path().join(".moving-cd/blobs"), share.path().join("ef/blobs")] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        // Not this DATA_DIR's FILES_DIR (yet): only DATA_DIR's own.
+        assert_eq!(sweep_leftovers(data.path(), Some(share.path())), 1);
+        assert!(share.path().join(".moving-cd").exists());
+        crate::files::marker::adopt(data.path(), share.path()).unwrap();
+        assert_eq!(sweep_leftovers(data.path(), Some(share.path())), 2);
+        let left: Vec<_> = std::fs::read_dir(share.path()).unwrap().flatten().map(|e| e.file_name().into_string().unwrap()).collect();
+        assert!(left.contains(&"ef".to_string()) && left.len() == 2, "{left:?}");
     }
 
     #[test]
