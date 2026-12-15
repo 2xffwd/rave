@@ -24,7 +24,7 @@ import { cn } from "@/lib/utils";
 import type { MessageTag } from "@/types/generated/MessageTag";
 
 const TYPE_COLOUR: Record<string, string> = {
-  folder: "text-sky-600 dark:text-sky-400",
+  folder: "text-primary",
   docs: "text-blue-600 dark:text-blue-400",
   sheets: "text-emerald-600 dark:text-emerald-400",
   slides: "text-orange-600 dark:text-orange-400",
