@@ -66,6 +66,8 @@ push services see only ciphertext and timing. Details for the app: [privacy of a
     silent `badge` pushes; the Pixel launcher shows a dot (the number in its long-press menu),
     One UI, ColorOS/OxygenOS and MIUI show the number. ColorOS/OxygenOS need *App icon badges*
     turned on in the app's notification settings. With no notification showing there is no badge.
+    The notification's text counts only the new messages since it was last cleared or the app was
+    open ("3 new messages"), not the unread count.
 
 [^mailto]: The manifest registers Rave for `mailto:` (`protocol_handlers`). Chrome and Edge ask
     the first time a `mailto:` link is opened. Not supported by Chrome on Android, Firefox or
