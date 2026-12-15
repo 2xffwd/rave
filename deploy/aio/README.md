@@ -9,7 +9,7 @@ configuration as the [Docker stack](../stack/README.md), in two variants:
 | Tag | Inside | Size (amd64; download) |
 |---|---|---|
 | `latest`, `<version>` | Rave, Dovecot, the chat: the internal Matrix homeserver (Continuwuity) and the WhatsApp, Signal, Telegram and Google Messages bridges, and ffmpeg for them | 700 MB; 250 MB |
-| `full`, `<version>-full` | All of that with every bridge (also Messenger, Instagram, Slack, LinkedIn, Bluesky, X), plus Apache Tika (attachment search) and Gotenberg with LibreOffice (Office previews) | 1.85 GB; 760 MB |
+| `full`, `<version>-full` | All of that with every bridge (also Messenger, Instagram, Slack, LinkedIn, Bluesky, X), plus Apache Tika (older formats) and Gotenberg with LibreOffice (Office previews) | 1.85 GB; 760 MB |
 
 - **One data folder**, mapped to `/data`.
 - **Settings are environment variables**, and nothing else: the platform's form, or an env file

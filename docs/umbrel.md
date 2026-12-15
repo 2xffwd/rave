@@ -4,7 +4,8 @@
 (`umbrel-app.yml`) and a Docker Compose file. Rave's app
 ([deploy/umbrel/rave](../deploy/umbrel/rave/docker-compose.yml)) has the same pieces as the
 [Docker stack](../deploy/stack/README.md) and the [CasaOS app](casaos.md): Rave, Dovecot as the
-mailbox store, and Apache Tika for attachment search. umbrelOS opens it on port **3311**, over
+mailbox store, and Apache Tika. Rave reads attachment text itself; Tika in the app only adds
+older formats (the app keeps it until 0.19). umbrelOS opens it on port **3311**, over
 http and https, behind the Umbrel login.
 
 You need umbrelOS 2.0 or later (tested on 2.0.1) on an amd64 or arm64 machine with about 2 GB

@@ -93,7 +93,7 @@ supports, what the server can see and the known limits.
 
 ## Quick start
 
-On a machine with Docker and the compose plugin and about 2 GB of free memory:
+On a machine with Docker and the compose plugin and about 1 GB of free memory:
 
 ```bash
 git clone https://github.com/henrikekblad/rave.git

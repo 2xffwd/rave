@@ -31,7 +31,7 @@ The fields shown by default:
 |---|---|
 | Web UI port | `3011`, the port on the server |
 | Data | `/mnt/user/appdata/rave`: everything Rave keeps. A pool path (`/mnt/cache/appdata/rave`) or an exclusive share is faster for the databases and Dovecot's index files than a path through the user-share layer |
-| Tika URL | Empty, or the address of an `apache/tika` container for attachment search ([below](#attachment-search)) |
+| Tika URL | Empty (recommended), or the address of an `apache/tika` container for older formats such as xlsb and Word 95 ([below](#attachment-search)) |
 | Chat | `off`; `on` for WhatsApp, Signal and other networks in Rave ([below](#chat)) |
 | Chat bridges | `whatsapp,signal`: the networks, with the chat on |
 | Administrators | Empty: the login made on the first-run page is the administrator |

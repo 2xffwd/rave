@@ -105,7 +105,7 @@ these defaults:
 
 | Variable | |
 |---|---|
-| `TIKA_URL` | Empty: no attachment search ([below](#attachment-search)) |
+| `TIKA_URL` | Empty: no Tika; Rave reads attachment text itself, Tika only adds older formats ([below](#attachment-search)) |
 | `RAVE_ADMINS` | Empty: the login made on the first-run page is the administrator |
 | `TRUSTED_PROXIES` | Empty, unless DSM's reverse proxy is in front ([below](#https-with-dsms-reverse-proxy)) |
 | `COOKIE_SECURE` | `auto`: `Secure` cookies over https, plain ones over http on the LAN ([details](configuration.md#cookies-over-http-and-https)) |

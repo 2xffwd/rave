@@ -3,8 +3,9 @@
 [CasaOS](https://casaos.zimaspace.com/) and [ZimaOS](https://www.zimaspace.com/zimaos) run apps
 from a Docker Compose file with some extra metadata. Rave's app
 ([deploy/casaos](../deploy/casaos/docker-compose.yml)) has the same pieces as the
-[Docker stack](../deploy/stack/README.md): Rave, Dovecot as the mailbox store, and Apache Tika
-for attachment search. It answers over plain http on your LAN, on port **3011**.
+[Docker stack](../deploy/stack/README.md): Rave, Dovecot as the mailbox store, and Apache Tika.
+Rave reads attachment text itself; Tika in the app only adds older formats (the app keeps it
+until 0.19). It answers over plain http on your LAN, on port **3011**.
 
 You need an amd64 or arm64 machine with about 2 GB of free memory. Tika takes up to 1.5 GB while
 it reads an attachment, and a few hundred MB when idle.

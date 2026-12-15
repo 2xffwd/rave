@@ -17,7 +17,7 @@ attachments.
 - **dovecot**: the mail store (Dovecot 2.4). IMAP, LMTP and ManageSieve for Rave, on an
   internal network with no way out and no published ports. No full-text index: Rave keeps
   its own.
-- **tika** (optional, [Tika](#tika-optional)): Apache Tika, a second reader of attachment text for
+- **tika** (optional, [Tika](#optional-older-formats-tika)): Apache Tika, a second reader of attachment text for
   the formats Rave does not read itself. Internal only.
 - **caddy** (optional): HTTPS with automatic certificates, for hosts without a reverse proxy.
 - **gotenberg** (optional, [Office previews](#office-previews)): turns Word, Excel and
@@ -42,7 +42,7 @@ Contents: [Quick start](#quick-start) · [Users](#users) · [Sending](#sending) 
 
 ## Quick start
 
-You need Docker with the compose plugin, about 2 GB of free memory and a host name for Rave.
+You need Docker with the compose plugin, about 1 GB of free memory and a host name for Rave.
 
 The [setup generator](https://rave.sensnology.se/setup) asks a few questions and writes the `.env`,
 the commands, a reverse-proxy config and a checklist for your choices, in your browser. By hand:
@@ -666,7 +666,7 @@ from this directory, so `docker compose pull` alone never brings them. `update` 
    not in `COMPOSE_PROFILES` are then stopped and removed, their volumes kept (Caddy started by
    hand with `--profile caddy` keeps running, and so does chat started with `--profile chat` while
    `MATRIX_MODE=internal` is set, with a warning to put it in `.env`). A `tika` container left by
-   0.17 or older, when `COMPOSE_FILE` no longer has Tika, is removed too ([Tika](#tika-optional)).
+   0.17 or older, when `COMPOSE_FILE` no longer has Tika, is removed too ([Tika](#optional-older-formats-tika)).
    It restarts Dovecot, Tika or Caddy when their files changed, and shows the services' status. An
    image that cannot be pulled, such as a `RAVE_IMAGE` you built yourself, is named in a warning
    and used as it is.
@@ -723,15 +723,15 @@ index, which for a mailbox whose bodies are all cached is roughly as large again
 Rave reads attachment text itself (below), two files at a time; it is busiest while old mail is
 read for the first time.
 
-## Tika (optional)
+## Optional: older formats (Tika)
 
 From 0.18 Rave reads the text of attachments itself: PDF (the text layer), Word, Excel and
 PowerPoint (docx, xlsx, pptx and the old doc, xls, ppt), OpenDocument, RTF, text, CSV, HTML and
 attached messages ([which types, and how](../../docs/attachment-search.md)). Scanned pages and
 images are its [built-in OCR](#ocr-for-scanned-attachments)'s. So Tika is no longer part of the
-stack: it saves a Java container of up to 1.5 GB.
+stack, and not recommended: leaving it out saves a Java container of up to 1.5 GB.
 
-Tika still adds the rare formats Rave does not read (Excel's binary xlsb, Word and Excel 95
+Tika only adds the rare formats Rave does not read (Excel's binary xlsb, Word and Excel 95
 files, ...) and a second try for a file Rave's readers fail on. To keep it, in `.env`:
 
 ```bash
@@ -760,8 +760,8 @@ out of `COMPOSE_FILE` in `.env` by itself (and says so), and the file goes away 
 `TIKA_OCR_LANGS` is no longer used: if it listed languages your users' interface languages do
 not cover, set `OCR_LANGS` to the same list (and, for languages outside Rave's 12, add their data
 with `OCR_TESSDATA`, [languages](../../docs/attachment-search.md#languages)); the update and Rave's
-log say so. Tika then needs 1.5 GB instead of 2.5 GB. The rest of this
-section describes OCR in Tika as it was up to 0.17.
+log say so. If you keep Tika for older formats, it needs 1.5 GB instead of 2.5 GB. The rest of
+this section describes OCR in Tika as it was up to 0.17.
 
 Tika reads the text layer of PDFs and Office files. A scanned letter, a receipt photographed with
 a phone, or a PDF made by a scanner has no text layer, so out of the box it gives no text (in one
