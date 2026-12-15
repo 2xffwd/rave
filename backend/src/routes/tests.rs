@@ -86,6 +86,7 @@
             trusted_authserv_ids: String::new(),
             webhooks_enabled: true,
             webhook_allowed_private_hosts: String::new(),
+            immich_allowed_private_hosts: String::new(),
             lmtp_host: None,
             lmtp_port: 24,
             lmtp_recipient: "{login}".to_string(),
@@ -207,6 +208,7 @@
             trusted_authserv_ids: String::new(),
             webhooks_enabled: true,
             webhook_allowed_private_hosts: String::new(),
+            immich_allowed_private_hosts: String::new(),
             lmtp_host: None,
             lmtp_port: 24,
             lmtp_recipient: "{login}".to_string(),
@@ -328,6 +330,7 @@
             trusted_authserv_ids: String::new(),
             webhooks_enabled: true,
             webhook_allowed_private_hosts: String::new(),
+            immich_allowed_private_hosts: String::new(),
             lmtp_host: None,
             lmtp_port: 24,
             lmtp_recipient: "{login}".to_string(),
@@ -566,6 +569,7 @@
             trusted_authserv_ids: String::new(),
             webhooks_enabled: true,
             webhook_allowed_private_hosts: String::new(),
+            immich_allowed_private_hosts: String::new(),
             lmtp_host: None,
             lmtp_port: 24,
             lmtp_recipient: "{login}".to_string(),
@@ -687,6 +691,7 @@
             trusted_authserv_ids: String::new(),
             webhooks_enabled: true,
             webhook_allowed_private_hosts: String::new(),
+            immich_allowed_private_hosts: String::new(),
             lmtp_host: None,
             lmtp_port: 24,
             lmtp_recipient: "{login}".to_string(),
@@ -9624,6 +9629,8 @@ mod sign_in_sync;
 mod webhooks;
 
 mod files;
+
+mod files_immich;
 
 mod files_import;
 

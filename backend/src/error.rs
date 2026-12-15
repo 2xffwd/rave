@@ -338,6 +338,21 @@ pub mod codes {
     pub const WEBHOOK_LIMIT: &str = "WEBHOOK_LIMIT";
     /// The webhook address is not allowed; `detail`: bad_url | refused | http_not_allowed.
     pub const WEBHOOK_URL_REFUSED: &str = "WEBHOOK_URL_REFUSED";
+    /// No Immich server is connected (Settings → Accounts).
+    pub const IMMICH_NOT_CONNECTED: &str = "IMMICH_NOT_CONNECTED";
+    /// The Immich address is not allowed; `detail`: bad_url | refused | http_not_allowed.
+    pub const IMMICH_URL_REFUSED: &str = "IMMICH_URL_REFUSED";
+    /// Immich does not know the API key.
+    pub const IMMICH_BAD_KEY: &str = "IMMICH_BAD_KEY";
+    /// The API key lacks a permission; `detail`: Immich's name for it (`asset.download`).
+    pub const IMMICH_PERMISSION: &str = "IMMICH_PERMISSION";
+    /// The Immich server could not be reached or failed; `detail`: connect,
+    /// timeout, tls, redirect, status <n>.
+    pub const IMMICH_UNREACHABLE: &str = "IMMICH_UNREACHABLE";
+    /// The address answers, but not as an Immich server.
+    pub const IMMICH_NOT_IMMICH: &str = "IMMICH_NOT_IMMICH";
+    /// No such photo or album in Immich (or not one the key may see).
+    pub const IMMICH_NOT_FOUND: &str = "IMMICH_NOT_FOUND";
     /// An AI agent's own check refused the request (`crate::mcp`: a scope the
     /// token lacks, its send limit). Its message is Rave's, not mail content.
     pub const MCP_REFUSED: &str = "MCP_REFUSED";

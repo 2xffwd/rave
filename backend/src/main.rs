@@ -20,6 +20,7 @@ mod folder_kind;
 mod auto_empty;
 mod healthcheck;
 mod image_proxy;
+mod immich;
 mod avatars;
 mod inline_parts;
 mod internal_stats;
@@ -384,6 +385,11 @@ async fn server_main() -> Result<(), Box<dyn std::error::Error>> {
     // where the server allows it.
     if let Err(e) = calendar::caldav_accounts::init(&config, Arc::clone(&db_pool_manager)).await {
         tracing::warn!(error = %e, "CalDAV accounts disabled");
+    }
+
+    // Immich servers browsed from Files (with FILES_ENABLED; not in demo mode).
+    if let Err(e) = immich::init(&config) {
+        tracing::warn!(error = %e, "Immich disabled");
     }
 
     // Outgoing webhooks (Settings → Webhooks; not in demo mode).

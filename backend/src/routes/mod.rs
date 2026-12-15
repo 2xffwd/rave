@@ -57,6 +57,7 @@ pub mod export_notice;
 pub mod fetch_accounts;
 pub mod files;
 pub mod files_chat;
+pub mod files_immich;
 pub mod files_import;
 pub mod filter_suggestions;
 pub mod filters;
@@ -1229,6 +1230,12 @@ pub fn create_router(svc: AppServices) -> Router {
         .route("/files/sources/mail-attachments", get(files::list_mail_attachments))
         .route("/files/sources/chat-files", get(files_chat::list))
         .route("/files/sources/chat-files/save", post(files::save_chat_file))
+        .route("/files/sources/immich/account", get(files_immich::account).put(files_immich::connect).delete(files_immich::disconnect))
+        .route("/files/sources/immich/assets", get(files_immich::assets))
+        .route("/files/sources/immich/albums", get(files_immich::albums))
+        .route("/files/sources/immich/assets/{id}/thumb", get(files_immich::thumb))
+        .route("/files/sources/immich/assets/{id}/original", get(files_immich::original))
+        .route("/files/sources/immich/save", post(files_immich::save))
         .route("/files/import", get(files_import::list))
         .route("/files/import/drive", post(files_import::start_drive))
         .route("/files/import/takeout", post(files_import::takeout).layer(axum::extract::DefaultBodyLimit::disable()))

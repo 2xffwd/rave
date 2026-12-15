@@ -109,6 +109,11 @@ pub fn capabilities(config: &AppConfig, fetch: bool, office_preview: bool) -> Ve
     if config.files_enabled {
         capabilities.push("files");
     }
+    // Immich in Files (#99): with Files, never in the demo (the server
+    // fetches from the user's Immich server).
+    if config.files_enabled && !config.demo.mode {
+        capabilities.push("immich");
+    }
     // The editors (OFFICE_EDITOR_URL, beta): Edit in Files.
     if config.office_editor().is_some() {
         capabilities.push("office_editor");
@@ -172,6 +177,13 @@ mod tests {
         assert!(!super::capabilities(&config, false, false).contains(&"files"));
         config.files_enabled = true;
         assert!(super::capabilities(&config, false, false).contains(&"files"));
+        // Immich comes with Files, never in the demo.
+        assert!(super::capabilities(&config, false, false).contains(&"immich"));
+        config.demo.mode = true;
+        assert!(!super::capabilities(&config, false, false).contains(&"immich"));
+        config.demo.mode = false;
+        config.files_enabled = false;
+        assert!(!super::capabilities(&config, false, false).contains(&"immich"));
     }
 
     #[test]
@@ -270,6 +282,7 @@ mod tests {
             trusted_authserv_ids: String::new(),
             webhooks_enabled: true,
             webhook_allowed_private_hosts: String::new(),
+            immich_allowed_private_hosts: String::new(),
             lmtp_host: None,
             lmtp_port: 24,
             lmtp_recipient: "{login}".to_string(),

@@ -2243,6 +2243,57 @@ pub async fn save_chat_file(Extension(session): Extension<SessionState>, service
     }
 }
 
+/// Where *Save to Files* puts a file from Immich when no folder is chosen.
+pub const SAVED_FROM_IMMICH: &str = "Saved from Immich";
+
+/// A file from elsewhere (an Immich photo, `crate::immich`) saved as a new
+/// file: `name` as the user typed it, else `fallback` made storable; with
+/// `image_ops` the picture as edited (a GIF as PNG). `default_folder` at the
+/// top when no folder is chosen. Answers 201 with the file.
+pub(crate) struct FromElsewhere {
+    pub parent: Option<i64>,
+    /// As the user typed it; `None`: `fallback` made storable.
+    pub name: Option<String>,
+    pub fallback: String,
+    /// The type the source gives.
+    pub sent_mime: String,
+    pub image_ops: Option<Vec<image_edit::ImageOp>>,
+    /// The link back (`immich:<asset id>`).
+    pub source: String,
+    pub default_folder: &'static str,
+}
+
+pub(crate) async fn save_from_elsewhere(services: &AppServices, session: &SessionState, what: FromElsewhere, mut data: Vec<u8>) -> Result<Response, AppError> {
+    let FromElsewhere { parent, name, fallback, sent_mime, image_ops, source, default_folder } = what;
+    let sent_mime = sent_mime.as_str();
+    let fallback = fallback.as_str();
+    let mut name = match name.as_deref() {
+        Some(n) => names::clean_name(n).map_err(|e| files_error(FilesError::BadName(e)))?,
+        None => names::sanitize(fallback, "file"),
+    };
+    let mut mime = kinds::mime_for(&name, Some(sent_mime).filter(|m| !m.is_empty()));
+    if let Some(ops) = image_ops {
+        let edited = edit_picture(services, std::mem::take(&mut data), ops).await?;
+        if edited.converted {
+            name = image_edit::converted_name(&name, edited.extension());
+        }
+        mime = kinds::mime_for(&name, Some(edited.mime()));
+        data = edited.bytes;
+    }
+    let saved = Saved { parent, name, mime, source, default_folder: Some(default_folder), tags_of: None };
+    save_copy(services, session, saved, data).await
+}
+
+/// A file over the upload limit (`FILES_TOO_LARGE`).
+pub(crate) fn too_large() -> AppError {
+    files_error(FilesError::TooLarge)
+}
+
+/// The steps of a quick edit, checked before anything is fetched.
+pub(crate) fn check_image_ops(ops: &[image_edit::ImageOp]) -> Result<(), AppError> {
+    image_edit::check_ops(ops).map_err(image_edit_error)
+}
+
 /// The link back of a file saved from a chat.
 #[cfg_attr(not(feature = "matrix"), allow(dead_code))]
 fn chat_source(account: &str, room: &str, event: &str) -> String {
