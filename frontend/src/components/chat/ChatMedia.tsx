@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Download, ExternalLink, File, Film, Image as ImageIcon, Music } from "lucide-react";
-import { chatDownloadName, chatMediaUrl, fitBox, isInlineImage, previewSiteLabel } from "@/lib/chatMedia";
+import { dragOutHandler } from "@/lib/dragOut";
+import { chatDownloadName, chatMediaPath, chatMediaUrl, fitBox, isInlineImage, previewSiteLabel } from "@/lib/chatMedia";
 import { networkName } from "@/lib/chat";
 import { CHAT_ROOMS_KEY } from "@/hooks/useChat";
 import { ImageViewer } from "@/components/shared/ImageViewer";
@@ -74,14 +75,15 @@ export function LinkPreviewCard({ room, eventId, preview }: { room: string; even
 }
 
 
-/** A file to download: its kind, name and size. */
-function FileCard({ media, name, href }: { media: Media; name: string; href: string }) {
+/** A file to download: its kind, name and size. Dragged out of the browser, it is saved there (#123; `path`: its download). */
+function FileCard({ media, name, href, path }: { media: Media; name: string; href: string; path: string }) {
   const tc = useTranslations("common");
   const Icon = ICONS[media.msgtype] ?? File;
   return (
     <a
       href={href}
       download={name}
+      onDragStart={dragOutHandler({ mime: media.mimetype, name, path })}
       className="flex min-w-0 max-w-xs items-center gap-2.5 rounded-md bg-black/5 px-2.5 py-2 hover:bg-black/10 dark:bg-white/10 dark:hover:bg-white/15"
       data-testid="chat-file"
       title={tc("download")}
@@ -184,5 +186,5 @@ export function ChatMediaView({ room, m }: { room: string; m: ChatMessage }) {
     );
   }
 
-  return <FileCard media={media} name={name} href={download} />;
+  return <FileCard media={media} name={name} href={download} path={chatMediaPath(room, m.event_id, { download: true, name: saveAs })} />;
 }

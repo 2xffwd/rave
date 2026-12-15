@@ -49,6 +49,12 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+/** A drag's data as the browser keeps it (jsdom has no DataTransfer). */
+function dataTransfer() {
+  const data = new Map<string, string>();
+  return { effectAllowed: "uninitialized", dropEffect: "none", types: [] as string[], setData: (k: string, v: string) => void data.set(k, v), getData: (k: string) => data.get(k) ?? "" };
+}
+
 describe("Mail attachments", () => {
   it("are grouped by message with their files listed at once on a desktop, the message's tags marked as inherited", async () => {
     const { fetchMock } = stubFilesServer({ groups: GROUPS });
@@ -203,6 +209,40 @@ describe("Mail attachments", () => {
     const dialog = await screen.findByRole("dialog", { name: "Save to Files" });
     fireEvent.click(await within(dialog).findByRole("button", { name: "Save to “My files › Saved from mail”" }));
     await waitFor(() => expect(requests(fetchMock, "POST", /save-to-files$/).map((r) => r.url)).toEqual(["/messages/f-inbox/9/attachments/1/save-to-files"]));
+  });
+
+  it("drag a row or tile out of the browser as the attachment's download (#123)", async () => {
+    stubFilesServer({ groups: GROUPS });
+    const { unmount } = renderQ(<MailAttachmentsView isMobile={false} query="" />);
+    const [first] = await screen.findAllByTestId("mail-attachment-group");
+    const row = within(first).getAllByTestId("mail-attachment")[0];
+    expect(row.getAttribute("draggable")).toBe("true");
+    const dt = dataTransfer();
+    fireEvent.dragStart(row, { dataTransfer: dt });
+    expect(dt.getData("DownloadURL")).toBe(`application/pdf:invoice.pdf:${window.location.origin}/api/messages/f-inbox/7/attachments/1?account_id=a1`);
+    unmount();
+
+    useUiStore.setState({ filesPlaceViews: { mail: "grid", chat: "list" } });
+    try {
+      renderQ(<MailAttachmentsView isMobile={false} query="" />);
+      const groups = await screen.findAllByTestId("place-grid-group");
+      const beach = within(groups[1]).getByTestId("place-tile");
+      expect(beach.getAttribute("draggable")).toBe("true");
+      const tileDt = dataTransfer();
+      fireEvent.dragStart(beach, { dataTransfer: tileDt });
+      expect(tileDt.getData("DownloadURL")).toBe(`application/pdf:beach.jpg:${window.location.origin}/api/messages/f-inbox/9/attachments/1?account_id=a1`);
+    } finally {
+      useUiStore.setState({ filesPlaceViews: { mail: "list", chat: "list" } });
+    }
+  });
+
+  it("on a phone a row is not draggable", async () => {
+    stubFilesServer({ groups: GROUPS });
+    renderQ(<MailAttachmentsView isMobile query="" />);
+    const [first] = await screen.findAllByTestId("mail-attachment-group");
+    fireEvent.click(within(first).getAllByRole("button")[0]);
+    const row = (await within(first).findAllByTestId("mail-attachment"))[0];
+    expect(row.getAttribute("draggable")).toBeNull();
   });
 });
 

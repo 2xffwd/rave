@@ -14,6 +14,7 @@ import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useEditFile } from "@/hooks/useEditor";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { apiLinkUrl } from "@/lib/api";
+import { dragOutHandler } from "@/lib/dragOut";
 import { errorMessage } from "@/lib/apiErrors";
 import { FILE_TYPES } from "@/lib/filesPlace";
 import { showMessageById } from "@/lib/openMail";
@@ -38,9 +39,18 @@ function asAttachment(a: MailAttachmentItem): Attachment {
   return { id: a.attachment_id, filename: a.filename, content_type: a.content_type, size: a.size, content_id: null, inline: false };
 }
 
+function attachmentPath(a: MailAttachmentItem): string {
+  return `${messagePath(a.folder_id, a.uid)}/${encodeURIComponent(a.attachment_id)}`;
+}
+
+/** The attachment as a drag out of the browser saves it (#123). */
+function dragOutOf(a: MailAttachmentItem) {
+  return { mime: a.content_type, name: a.filename, path: attachmentPath(a) };
+}
+
 function download(a: MailAttachmentItem): void {
   const link = document.createElement("a");
-  link.href = apiLinkUrl(`${messagePath(a.folder_id, a.uid)}/${encodeURIComponent(a.attachment_id)}`);
+  link.href = apiLinkUrl(attachmentPath(a));
   link.download = a.filename;
   link.rel = "noopener";
   document.body.appendChild(link);
@@ -188,7 +198,12 @@ function AttachmentRow({
   const sender = a.from_name || a.from_address;
   const can = useThumbCaps();
   return (
-    <li className="flex items-center gap-2.5 px-3 py-1.5 hover:bg-accent/40" data-testid="mail-attachment">
+    <li
+      className="flex items-center gap-2.5 px-3 py-1.5 hover:bg-accent/40"
+      data-testid="mail-attachment"
+      draggable={!isMobile || undefined}
+      onDragStart={isMobile ? undefined : dragOutHandler(dragOutOf(a))}
+    >
       <RowThumb
         src={thumbOf(a, "small", can)}
         type={a.file_type}
@@ -360,6 +375,7 @@ export function MailAttachmentsView({ isMobile, query }: { isMobile: boolean; qu
     type: a.file_type,
     open: () => handlers.preview(list, index),
     actions: <AttachmentActions a={a} siblings={list} index={index} handlers={handlers} isMobile={isMobile} compact />,
+    dragOut: dragOutOf(a),
   });
   const p = preview?.items[preview.index];
 

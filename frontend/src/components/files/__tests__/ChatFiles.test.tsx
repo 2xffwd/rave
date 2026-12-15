@@ -17,6 +17,12 @@ function renderQ(ui: ReactElement) {
   return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
 }
 
+/** A drag's data as the browser keeps it (jsdom has no DataTransfer). */
+function dataTransfer() {
+  const data = new Map<string, string>();
+  return { effectAllowed: "uninitialized", dropEffect: "none", types: [] as string[], setData: (k: string, v: string) => void data.set(k, v), getData: (k: string) => data.get(k) ?? "" };
+}
+
 const BOOK = "!book:example.com";
 const ALICE = "!alice:example.com";
 
@@ -161,6 +167,32 @@ describe("Chat files", () => {
       fireEvent.click(screen.getByRole("button", { name: "One list" }));
       await waitFor(() => expect(screen.getAllByTestId("place-tile")).toHaveLength(7));
       expect(screen.getAllByTestId("place-grid-group")).toHaveLength(1);
+    } finally {
+      useUiStore.setState({ filesPlaceViews: { mail: "list", chat: "list" } });
+    }
+  });
+
+  it("drag a row or tile out of the browser as the file's download, a colon in its name kept out of the entry (#123)", async () => {
+    const files = [chatItem({ event_id: "$c", filename: "call 10:30.m4a", content_type: "audio/mp4" }), ...GROUPS[0].files];
+    stubFilesServer({ chatGroups: [{ ...GROUPS[0], files }, GROUPS[1]] });
+    const { unmount } = renderQ(<ChatFilesView isMobile={false} query="" />);
+    await waitFor(() => expect(screen.getAllByTestId("chat-file").length).toBeGreaterThan(0));
+    const row = screen.getAllByTestId("chat-file")[0];
+    expect(row.getAttribute("draggable")).toBe("true");
+    const dt = dataTransfer();
+    fireEvent.dragStart(row, { dataTransfer: dt });
+    const media = `${window.location.origin}/api/chat/rooms/${encodeURIComponent(BOOK)}/media/${encodeURIComponent("$c")}`;
+    expect(dt.getData("DownloadURL")).toBe(`audio/mp4:call 10_30.m4a:${media}?download=1&name=${encodeURIComponent("call 10:30.m4a")}&account_id=a1`);
+    unmount();
+
+    useUiStore.setState({ filesPlaceViews: { mail: "list", chat: "grid" } });
+    try {
+      renderQ(<ChatFilesView isMobile={false} query="" />);
+      const groups = await screen.findAllByTestId("place-grid-group");
+      const tile = within(groups[0]).getAllByTestId("place-tile")[0];
+      const tileDt = dataTransfer();
+      fireEvent.dragStart(tile, { dataTransfer: tileDt });
+      expect(tileDt.getData("DownloadURL")).toBe(dt.getData("DownloadURL"));
     } finally {
       useUiStore.setState({ filesPlaceViews: { mail: "list", chat: "list" } });
     }

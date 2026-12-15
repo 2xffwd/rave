@@ -354,6 +354,10 @@ describe("RoomView", () => {
     expect(cards.map((c) => c.getAttribute("href"))).toEqual([`${base}%24e4?download=1&name=report.pdf`, `${base}%24e5?download=1&name=logo.svg`]);
     expect(cards[0].textContent).toContain("report.pdf");
     expect(cards[0].textContent).toContain("2.0 kB");
+    // A file card dragged out of the browser is saved there (#123).
+    const data = new Map<string, string>();
+    fireEvent.dragStart(cards[0], { dataTransfer: { effectAllowed: "uninitialized", setData: (k: string, v: string) => void data.set(k, v), getData: () => "" } });
+    expect(data.get("DownloadURL")).toBe(`application/pdf:report.pdf:${window.location.origin}${base}%24e4?download=1&name=report.pdf`);
 
     // A click opens the picture itself, large.
     fireEvent.click(screen.getByRole("button", { name: "Open IMG_1.jpg" }));

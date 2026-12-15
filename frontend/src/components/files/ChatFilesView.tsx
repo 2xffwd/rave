@@ -12,6 +12,7 @@ import { useChatFiles, type ChatFileFilter } from "@/hooks/useFiles";
 import { useServerCapability } from "@/hooks/usePgp";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { apiLinkUrl } from "@/lib/api";
+import { dragOutHandler } from "@/lib/dragOut";
 import { errorMessage } from "@/lib/apiErrors";
 import { networkName } from "@/lib/chat";
 import { FILE_TYPES } from "@/lib/filesPlace";
@@ -36,9 +37,18 @@ function asAttachment(f: ChatFileItem): Attachment {
   return { id: f.event_id, filename: f.filename, content_type: f.content_type, size: f.size, content_id: null, inline: false };
 }
 
+function downloadPath(f: ChatFileItem): string {
+  return `${mediaPath(f)}?download=1&name=${encodeURIComponent(f.filename)}`;
+}
+
+/** The file as a drag out of the browser saves it (#123): the download, under its name. */
+function dragOutOf(f: ChatFileItem) {
+  return { mime: f.content_type, name: f.filename, path: downloadPath(f) };
+}
+
 function download(f: ChatFileItem): void {
   const link = document.createElement("a");
-  link.href = apiLinkUrl(`${mediaPath(f)}?download=1&name=${encodeURIComponent(f.filename)}`);
+  link.href = apiLinkUrl(downloadPath(f));
   link.download = f.filename;
   link.rel = "noopener";
   document.body.appendChild(link);
@@ -181,7 +191,12 @@ function FileRow({
   const t = useTranslations("files.chat");
   const sender = f.own ? t("you") : f.sender_name || f.sender;
   return (
-    <li className="flex items-center gap-2.5 px-3 py-1.5 hover:bg-accent/40" data-testid="chat-file">
+    <li
+      className="flex items-center gap-2.5 px-3 py-1.5 hover:bg-accent/40"
+      data-testid="chat-file"
+      draggable={!isMobile || undefined}
+      onDragStart={isMobile ? undefined : dragOutHandler(dragOutOf(f))}
+    >
       <RowThumb src={thumbOf(f, "small")} type={f.file_type} isMobile={isMobile} testId="chat-file-thumb" />
       <div className="min-w-0 flex-1">
         <button type="button" onClick={() => handlers.preview(siblings, index)} className="block max-w-full truncate text-left text-sm hover:underline" title={f.filename}>
@@ -356,6 +371,7 @@ export function ChatFilesView({ isMobile, query }: { isMobile: boolean; query: s
       type: f.file_type,
       open: () => handlers.preview(list, index),
       actions: <FileActions f={f} siblings={list} index={index} handlers={handlers} isMobile={isMobile} compact />,
+      dragOut: dragOutOf(f),
     };
   };
   const byId = (id: string) => preview?.items.find((x) => x.event_id === id);

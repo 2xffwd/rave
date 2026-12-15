@@ -9,6 +9,7 @@ import type { LightEmailsDark } from "./EmailRenderer";
 import { InviteCard } from "./InviteCard";
 import { ConversationNotes } from "./ConversationNotes";
 import { cn } from "@/lib/utils";
+import { dragOutHandler } from "@/lib/dragOut";
 import { useState, useEffect, useLayoutEffect, useRef, useMemo, type ReactNode } from "react";
 import { useElementWidth } from "@/hooks/useElementWidth";
 import { AnimatePresence } from "framer-motion";
@@ -709,6 +710,9 @@ export function ReadingPane() {
                 key={att.id}
                 type="button"
                 onClick={() => setPreviewIndex(i)}
+                // Dragged out of the browser, the attachment is saved there (#123).
+                draggable
+                onDragStart={dragOutHandler({ mime: att.content_type, name, path: `/messages/${encodeURIComponent(data.folder_id)}/${data.uid}/attachments/${encodeURIComponent(att.id)}` })}
                 className={cn(
                   "inline-flex shrink-0 items-center gap-1.5 rounded-md border border-border bg-muted/50 px-2.5 py-1 text-xs text-foreground transition-colors hover:bg-accent active:bg-accent/70",
                   filesOn && "rounded-r-none",

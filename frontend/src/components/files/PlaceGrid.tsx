@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { dragOutHandler } from "@/lib/dragOut";
 import { cn } from "@/lib/utils";
 import { GRID_TILES, TILE, TileFace } from "./FileGrid";
 import { FileTypeIcon } from "./parts";
@@ -68,6 +69,8 @@ export interface PlaceTile {
   open: () => void;
   /** Its ⋯ menu, the row's. */
   actions: ReactNode;
+  /** The file to save when the tile is dragged out of the browser (#123); its API path. */
+  dragOut?: { mime: string | null | undefined; name: string; path: string };
 }
 
 export interface PlaceTileGroup {
@@ -82,7 +85,8 @@ export interface PlaceTileGroup {
  * layout and tile face: under each group's header (the message, the chat)
  * its files, or one run of tiles for the flat list. A tile opens the
  * preview; its ⋯ (always shown on a phone, on hover or focus on a desktop)
- * is the row's menu.
+ * is the row's menu. On a desktop a tile can be dragged out of the browser
+ * to save the file there.
  */
 export function PlaceGrid({ groups, label, isMobile }: { groups: PlaceTileGroup[]; label: string; isMobile: boolean }) {
   return (
@@ -92,7 +96,14 @@ export function PlaceGrid({ groups, label, isMobile }: { groups: PlaceTileGroup[
           {g.header && <div className="px-1 pb-2">{g.header}</div>}
           <ul className={GRID_TILES}>
             {g.tiles.map((tile) => (
-              <li key={tile.key} className={cn(TILE, "border-border hover:bg-accent/40 focus-within:ring-2 focus-within:ring-ring")} title={tile.name} data-testid="place-tile">
+              <li
+                key={tile.key}
+                className={cn(TILE, "border-border hover:bg-accent/40 focus-within:ring-2 focus-within:ring-ring")}
+                title={tile.name}
+                data-testid="place-tile"
+                draggable={(!isMobile && !!tile.dragOut) || undefined}
+                onDragStart={!isMobile && tile.dragOut ? dragOutHandler(tile.dragOut) : undefined}
+              >
                 <button type="button" onClick={tile.open} className="flex min-w-0 flex-col text-left outline-none" aria-label={tile.name}>
                   <TileFace thumb={<TileThumb src={tile.thumb} type={tile.type} contain={!!tile.contain} />} name={tile.name} meta={tile.meta} />
                 </button>

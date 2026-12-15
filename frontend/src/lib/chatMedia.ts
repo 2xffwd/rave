@@ -14,12 +14,15 @@ export const VOICE_TYPE = "org.matrix.msc3245.voice";
 /** Longest side of a thumbnail made here. */
 const THUMB_SIDE = 800;
 
+type MediaOpts = { thumbnail?: boolean; download?: boolean; preview?: number; name?: string };
+
 /** The URL of a message's file, its thumbnail, or a download of it. */
-export function chatMediaUrl(
-  room: string,
-  eventId: string,
-  opts: { thumbnail?: boolean; download?: boolean; preview?: number; name?: string } = {},
-): string {
+export function chatMediaUrl(room: string, eventId: string, opts: MediaOpts = {}): string {
+  return apiLinkUrl(chatMediaPath(room, eventId, opts));
+}
+
+/** The API path of a message's file, its thumbnail, or a download of it (no account). */
+export function chatMediaPath(room: string, eventId: string, opts: MediaOpts = {}): string {
   const q =
     opts.preview !== undefined
       ? `?preview=${opts.preview}`
@@ -28,7 +31,7 @@ export function chatMediaUrl(
         : opts.download
           ? `?download=1${opts.name ? `&name=${encodeURIComponent(opts.name)}` : ""}`
           : "";
-  return apiLinkUrl(`/chat/rooms/${encodeURIComponent(room)}/media/${encodeURIComponent(eventId)}${q}`);
+  return `/chat/rooms/${encodeURIComponent(room)}/media/${encodeURIComponent(eventId)}${q}`;
 }
 
 /** The message type a file goes as (the server's SDK picks the same). */
