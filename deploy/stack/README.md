@@ -870,9 +870,10 @@ converter). Rave gets `OFFICE_EDITOR_URL=https://${RAVE_OFFICE_DOMAIN}` and
 `127.0.0.1:3002` like Rave's own host name (no WebSockets, no large bodies: GETs of static files
 only).
 
-**Which converter.** With `compose.editors.yml` alone, Word and PowerPoint files are previewed
-(by the CLIs) and spreadsheets, OpenDocument and RTF download. With `compose.office.yml` too,
-Gotenberg takes those, and any Word or PowerPoint file the CLIs fail on; the CLIs then get half
+**Which converter.** With `compose.editors.yml` alone, Word, OpenDocument text (`.odt`), RTF and
+PowerPoint files are previewed (by the CLIs) and spreadsheets (also `.ods`) and OpenDocument
+presentations (`.odp`) download. With `compose.office.yml` too, Gotenberg takes those, and any
+file the CLIs fail on; the CLIs then get half
 of `OFFICE_PREVIEW_TIMEOUT_SECS`, Gotenberg the rest. Same allow-list, size limit, per-user limit
 and cache as above; the cache does not care which converter made a PDF.
 

@@ -515,9 +515,9 @@ without them.
 - **Picture editing** has no proper link to PhotoCraft yet (it is driven like a user would), so
   it cannot tell Rave about unsaved changes: save before you close (closing asks). PNG, JPEG and
   WebP come back in their own format.
-- **Previews from the same image**: with `OFFICE_CLI_URL` (rave-office's converter) Word and
-  PowerPoint previews come from ArtCraft's command-line tools, many times faster than
-  LibreOffice; spreadsheets and the rest stay on Gotenberg (`OFFICE_CONVERTER_URL`), which also
+- **Previews from the same image**: with `OFFICE_CLI_URL` (rave-office's converter) Word,
+  OpenDocument text, RTF and PowerPoint previews come from ArtCraft's command-line tools, many
+  times faster than LibreOffice; spreadsheets and `.odp` stay on Gotenberg (`OFFICE_CONVERTER_URL`), which also
   takes over when the tools cannot read a file.
 
 ### Phone and desktop
