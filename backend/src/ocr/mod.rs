@@ -1,5 +1,5 @@
 //! Built-in OCR for the search index (cargo feature `ocr`): Tesseract reads
-//! images (JPEG, PNG, WebP, TIFF) and the scanned pages of PDFs (pages
+//! images (JPEG, PNG, WebP, TIFF, and HEIC/HEIF with the feature `heic`) and the scanned pages of PDFs (pages
 //! without a text layer: JPEG, CCITT G3/G4, JBIG2 and raw images), without a
 //! Tika server. See docs/attachment-search.md.
 //!
@@ -12,6 +12,7 @@
 
 pub mod decode;
 pub mod gray;
+pub mod heif;
 pub mod langs;
 // Used by the worker's Tesseract (feature `ocr`); tested without it.
 #[cfg_attr(not(feature = "ocr"), allow(dead_code))]
@@ -214,6 +215,7 @@ pub fn kind_of(content_type: &str) -> Option<Kind> {
     match ct.as_str() {
         "application/pdf" => Some(Kind::Pdf),
         "image/jpeg" | "image/jpg" | "image/pjpeg" | "image/png" | "image/tiff" | "image/tif" | "image/webp" => Some(Kind::Image),
+        "image/heic" | "image/heif" | "image/heic-sequence" | "image/heif-sequence" if heif::available() => Some(Kind::Image),
         _ => None,
     }
 }
@@ -444,7 +446,10 @@ mod tests {
         assert!(o.allows("image/tiff", 2000), "fax pages are small");
         assert!(o.allows("image/jpeg", 30 * 1024) && !o.allows("image/jpeg", 30 * 1024 - 1), "logos are not");
         assert!(o.allows("image/webp", 100_000) && o.allows("IMAGE/PNG; name=a.png", 100_000));
-        assert!(!o.allows("image/gif", 100_000) && !o.allows("image/heic", 100_000) && !o.allows("application/msword", 10));
+        assert!(!o.allows("image/gif", 100_000) && !o.allows("application/msword", 10));
+        // HEIC/HEIF with the `heic` feature, with the floor of other photos.
+        assert_eq!(o.allows("image/heic", 100_000) && o.allows("Image/HEIF", 100_000), cfg!(feature = "heic"));
+        assert!(!o.allows("image/heic", 1000));
         assert!(!o.allows("application/pdf", c.ocr_max_bytes + 1));
         assert_eq!(normalize_langs(" swe, eng "), "swe+eng");
         assert_eq!(normalize_langs(""), "eng");

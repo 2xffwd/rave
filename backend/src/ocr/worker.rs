@@ -245,6 +245,20 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn heic_photos_are_read() {
+        let heic = crate::ocr::heif::tests::fixture("letter.heic");
+        let (served, text) = run_fake(&heic, &opts(Kind::Image));
+        if cfg!(feature = "heic") {
+            assert_eq!(served, Served::Pages(1));
+            assert!(text.starts_with("page 1700x700 dark"), "{text}");
+        } else {
+            assert!(matches!(served, Served::Unreadable(e) if e.contains("feature `heic`")));
+        }
+        // Damaged: unreadable, the worker carries on to say so.
+        assert!(matches!(run_fake(&heic[..heic.len() / 2], &opts(Kind::Image)).0, Served::Unreadable(_)));
+    }
+
+    #[test]
     fn unreadable_input_and_missing_language_data() {
         assert!(matches!(run_fake(b"not an image", &opts(Kind::Image)).0, Served::Unreadable(_)));
         assert!(matches!(run_fake(b"%PDF-1.7 broken", &opts(Kind::Pdf)).0, Served::Unreadable(_)));
@@ -320,6 +334,12 @@ mod tesseract_tests {
                     assert!(got.to_lowercase().contains(&word.to_lowercase()), "{file}: {word} missing in {got}");
                 }
             }
+        }
+        // The letter as an iPhone photo (HEIC, in tiles).
+        #[cfg(feature = "heic")]
+        {
+            let got = read(&tessdata, &crate::ocr::heif::tests::fixture("letter.heic"), Kind::Image);
+            assert!(recall(&letter, &got) >= 0.95, "HEIC: {got}");
         }
         // The letter as an office scanner sends it: black and white, as a
         // G4 TIFF, a CCITT G4 PDF and a JBIG2 PDF.
