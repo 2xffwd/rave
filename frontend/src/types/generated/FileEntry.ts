@@ -46,4 +46,14 @@ source_chat: FileSourceChat | null, tags: Array<MessageTag>,
 /**
  * The folders it is in (`Projects/Specs`), in search results.
  */
-path?: string, };
+path?: string, 
+/**
+ * In search results that matched the file's text: plain text around
+ * the match (from the file: not HTML).
+ */
+snippet?: string, 
+/**
+ * `[start, end)` of the matched words in `snippet`, in UTF-16 code
+ * units.
+ */
+snippet_highlights?: Array<[number, number]>, };

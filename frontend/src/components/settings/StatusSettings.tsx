@@ -71,6 +71,12 @@ function AttachmentIndexRow({ search }: { search: SearchStatus }) {
         requeued: formatNumber(search.recheck.requeued),
       })
     : "";
+  const f = search.files_text;
+  const filesText = f
+    ? f.pending > 0
+      ? t("filesTextProgress", { pending: formatNumber(f.pending), files: formatNumber(f.files) })
+      : t("filesTextDone", { files: formatNumber(f.files) })
+    : "";
   const description = [
     search.builtin_text ? t("builtinText") : "",
     search.builtin_text && search.tika === "connected" ? t("tikaExtra") : "",
@@ -80,6 +86,7 @@ function AttachmentIndexRow({ search }: { search: SearchStatus }) {
     progress,
     failures,
     recheck,
+    filesText,
   ]
     .filter(Boolean)
     .join(" ");

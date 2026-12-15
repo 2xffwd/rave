@@ -11,6 +11,7 @@
 //! - [`blank`]: the empty documents of *New*.
 //! - [`image_edit`]: quick edits of pictures (rotate, flip, resize, crop).
 //! - [`thumbs`]: small pictures of pictures for the grid view, cached per blob.
+//! - [`text`]: the text inside files for search (`crate::search::files`).
 
 pub mod blank;
 pub mod db;
@@ -20,6 +21,7 @@ pub mod names;
 pub mod query;
 pub mod retention;
 pub mod store;
+pub mod text;
 pub mod thumbs;
 
 use std::sync::Arc;
@@ -123,6 +125,8 @@ pub fn spawn_sweep(config: Arc<AppConfig>, pools: Arc<crate::db::pool::DbPoolMan
                 let result = crate::db::pool::with_user_db(&pools, &user, move |c| maintain(c, &store, now()).map_err(|e| format!("{e:?}"))).await;
                 match result {
                     Ok(m) if m != Maintained::default() || swept_tmp > 0 => {
+                        // Trash emptied, versions pruned: the index lets go of them.
+                        text::changed(&user);
                         tracing::info!(versions = m.versions, trashed = m.trashed, blobs = m.blobs, orphans = m.orphans, tmp = swept_tmp, "Files: maintenance");
                     }
                     Ok(_) => {}

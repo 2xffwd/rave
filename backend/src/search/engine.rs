@@ -98,6 +98,8 @@ pub struct SearchEngine {
     /// How often each user's chat index was made new (see
     /// [`Self::chat_epoch`]).
     chat_epochs: Mutex<std::collections::HashMap<String, u64>>,
+    /// Files indexes opened before, by user (see `super::files`).
+    files_open: Mutex<std::collections::HashMap<String, super::files::FilesIndex>>,
 }
 
 /// Most user indexes kept open; beyond that the cache starts over.
@@ -146,6 +148,11 @@ static WRITE_LOCKS: LazyLock<Mutex<std::collections::HashMap<String, Arc<Mutex<(
 /// The write lock key of a user's chat index.
 fn chat_lock_key(user_hash: &str) -> String {
     format!("{user_hash}|chat")
+}
+
+/// The write lock key of a user's Files index.
+fn files_lock_key(user_hash: &str) -> String {
+    format!("{user_hash}|files")
 }
 
 fn write_lock(user_hash: &str) -> Arc<Mutex<()>> {
@@ -226,6 +233,7 @@ impl SearchEngine {
             gate: Arc::default(),
             chat_open: Mutex::new(std::collections::HashMap::new()),
             chat_epochs: Mutex::new(std::collections::HashMap::new()),
+            files_open: Mutex::new(std::collections::HashMap::new()),
         }
     }
 
@@ -245,6 +253,39 @@ impl SearchEngine {
         drop(write_lock(user_hash).lock().unwrap_or_else(|e| e.into_inner()));
         self.chat_open.lock().unwrap_or_else(|e| e.into_inner()).remove(user_hash);
         drop(write_lock(&chat_lock_key(user_hash)).lock().unwrap_or_else(|e| e.into_inner()));
+        self.files_open.lock().unwrap_or_else(|e| e.into_inner()).remove(user_hash);
+        drop(write_lock(&files_lock_key(user_hash)).lock().unwrap_or_else(|e| e.into_inner()));
+    }
+
+    fn files_dir(&self, user_hash: &str) -> PathBuf {
+        self.base_dir.join(user_hash).join("tantivy-files")
+    }
+
+    /// The user's Files index (`DATA_DIR/<user>/tantivy-files/`), opened
+    /// (or created) on first use and then kept.
+    pub fn open_files_index(&self, user_hash: &str) -> Result<super::files::FilesIndex, String> {
+        if self.gate.is_deleted(user_hash) {
+            return Err("This user's data is being removed".to_string());
+        }
+        if !crate::db::pool::valid_user_hash(user_hash) {
+            return Err("Not a user".to_string());
+        }
+        let mut open = self.files_open.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(ix) = open.get(user_hash) {
+            return Ok(ix.clone());
+        }
+        let ix = super::files::FilesIndex::open(&self.files_dir(user_hash), write_lock(&files_lock_key(user_hash)))?;
+        if open.len() >= MAX_OPEN_INDEXES {
+            open.clear();
+        }
+        open.insert(user_hash.to_string(), ix.clone());
+        Ok(ix)
+    }
+
+    /// Whether the user has a Files index on disk (searching does not make
+    /// one: the indexer does).
+    pub fn has_files_index(&self, user_hash: &str) -> bool {
+        self.files_dir(user_hash).join("meta.json").exists()
     }
 
     fn chat_dir(&self, user_hash: &str) -> PathBuf {

@@ -707,6 +707,8 @@
       "tikaUnreachableDetail": "Il server Tika non risponde: i pochi allegati che legge solo Tika lo aspettano; tutto il resto viene comunque letto.",
       "attachmentProgress": "{done} di {messages} messaggi con allegati letti, {attachments} allegati indicizzati",
       "attachmentProgressDone": "Tutti i {messages} messaggi con allegati letti, {attachments} allegati indicizzati",
+      "filesTextProgress": "File: {pending} di {files} file attendono la lettura del testo per la ricerca.",
+      "filesTextDone": "File: il testo di tutti i {files} file è ricercabile.",
       "attachmentFailures": "{failed, plural, =0 {} one {# non è stato possibile leggerlo. } other {# non è stato possibile leggerli. }}{retrying, plural, =0 {} one {# verrà riprovato.} other {# verranno riprovati.}}",
       "tikaOcr": "Vengono lette anche pagine scansionate e immagini (OCR).",
       "ocrBuiltin": "Rave legge da sé pagine scansionate e immagini (OCR integrato).",
@@ -5508,6 +5510,7 @@
         "tag": "File con (o senza) un'etichetta",
         "type": "Documenti, fogli di calcolo, presentazioni, PDF, immagini o altri file",
         "name": "Una parola nel nome",
+        "content": "Una parola nel testo del file",
         "in": "In una cartella (il suo percorso) o nel cestino",
         "size": "Più grande o più piccolo di una dimensione (k, M, G)",
         "date": "Modificato dopo o prima di una data"

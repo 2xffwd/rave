@@ -9,9 +9,9 @@ import { FILES_SEARCH_TIPS, parseFilesQuery } from "@/lib/filesPlace";
 import { useTranslations } from "@/lib/i18n";
 
 /**
- * The Files search: words in the name and the operators of mail search that
- * fit files (`tag:`, `type:`, `name:`, `in:`, `larger:`/`smaller:`,
- * `before:`/`after:`), shown as chips that take an operator out. Typing
+ * The Files search: words in the name or the file's text, and the operators
+ * of mail search that fit files (`tag:`, `type:`, `name:`, `content:`, `in:`,
+ * `larger:`/`smaller:`, `before:`/`after:`), shown as chips that take an operator out. Typing
  * searches after a short pause; Enter at once; Escape clears.
  */
 export function FilesSearchBar({ value, onSearch }: { value: string; onSearch: (q: string) => void }) {

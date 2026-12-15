@@ -707,6 +707,8 @@
       "tikaUnreachableDetail": "The Tika server does not answer: the few attachments only Tika reads wait for it; everything else is still read.",
       "attachmentProgress": "{done} of {messages} messages with attachments read, {attachments} attachments indexed",
       "attachmentProgressDone": "All {messages} messages with attachments read, {attachments} attachments indexed",
+      "filesTextProgress": "Files: {pending} of {files} files are waiting to have their text read for search.",
+      "filesTextDone": "Files: the text of all {files} files is searchable.",
       "attachmentFailures": "{failed, plural, =0 {} one {# could not be read. } other {# could not be read. }}{retrying, plural, =0 {} one {# will be tried again.} other {# will be tried again.}}",
       "tikaOcr": "Scanned pages and images are read too (OCR).",
       "ocrBuiltin": "Scanned pages and images are read by Rave itself (built-in OCR).",
@@ -5508,6 +5510,7 @@
         "tag": "Files with (or without) a tag",
         "type": "Documents, spreadsheets, presentations, PDFs, images or other files",
         "name": "A word in the name",
+        "content": "A word in the file's text",
         "in": "In a folder (its path), or in the trash",
         "size": "Larger or smaller than a size (k, M, G)",
         "date": "Changed after or before a date"

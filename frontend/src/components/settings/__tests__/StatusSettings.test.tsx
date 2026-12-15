@@ -96,11 +96,13 @@ describe("StatusSettings", () => {
         attachments: { messages: 400, done: 150, failed: 2, retrying: 1, attachments: 230 },
         ocr: true,
         recheck: { checked: 120, requeued: 7 },
+        files_text: { files: 120, pending: 35 },
         server_search: "auto",
         index_complete: false,
       },
     };
     const { unmount } = renderIt();
+    expect(screen.getByText(/Files: 35 of 120 files are waiting to have their text read for search\./)).toBeDefined();
     expect(screen.getByText(/Scanned pages and images are read too \(OCR\)\./)).toBeDefined();
     expect(screen.getByText(/looking for attachments to read again \(120 of 400 messages checked, 7 queued\)/)).toBeDefined();
     expect(screen.getByText("Tika connected")).toBeDefined();
@@ -114,11 +116,13 @@ describe("StatusSettings", () => {
       search: {
         tika: "unreachable",
         attachments: { messages: 400, done: 400, failed: 0, retrying: 0, attachments: 512 },
+        files_text: { files: 9, pending: 0 },
         server_search: "auto",
         index_complete: true,
       },
     };
     const second = renderIt();
+    expect(screen.getByText(/Files: the text of all 9 files is searchable\./)).toBeDefined();
     expect(screen.getByText("Tika unreachable")).toBeDefined();
     expect(screen.getByText(/All 400 messages with attachments read, 512 attachments indexed/)).toBeDefined();
     expect(screen.getByText("Not needed")).toBeDefined();

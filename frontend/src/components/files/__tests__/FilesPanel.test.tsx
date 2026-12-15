@@ -243,6 +243,18 @@ describe("the Files view", () => {
     expect(useUiStore.getState().filesPlace).toBe("search:-tag:work budget");
   });
 
+  it("finds files by the text inside them, after the name matches, with the match shown", async () => {
+    stubFilesServer({ items: [...ITEMS, entry({ id: 6, name: "minutes.txt", file_type: "other", mime: "text/plain" })], texts: { 5: "Minutes of the board: the budget was approved." } });
+    renderPanel();
+    await waitFor(() => expect(names()).toHaveLength(4));
+    act(() => useUiStore.setState({ filesPlace: "search:minutes" }));
+    await waitFor(() => expect(names()).toEqual(["minutes.txt", "notes.txt"]));
+    const snippets = screen.getAllByTestId("file-snippet");
+    expect(snippets).toHaveLength(1);
+    expect(snippets[0].textContent).toBe("Minutes of the board: the budget was approved.");
+    expect(snippets[0].querySelector("mark")?.textContent).toBe("Minutes");
+  });
+
   it("goes from a search hit to its folder, the tree open down to it and the file selected, and back up a folder", async () => {
     stubFilesServer({ items: ITEMS });
     renderPanel();

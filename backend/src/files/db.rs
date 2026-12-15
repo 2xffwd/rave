@@ -331,6 +331,21 @@ pub fn blob_shas(conn: &Connection) -> R<HashSet<String>> {
     Ok(rows)
 }
 
+/// Every live file (not in the trash) with its current version's content:
+/// what the Files search index holds (`crate::search::files`).
+pub fn live_contents(conn: &Connection) -> R<Vec<crate::search::files::LiveFile>> {
+    let mut stmt = conn.prepare(
+        "SELECT f.id, f.name, f.mime, v.sha256, v.size FROM files f JOIN file_versions v ON v.id = f.current_version_id
+         WHERE f.kind = 'file' AND f.trashed_at IS NULL ORDER BY f.id",
+    )?;
+    let rows = stmt
+        .query_map([], |r| {
+            Ok(crate::search::files::LiveFile { id: r.get(0)?, name: r.get(1)?, mime: r.get(2)?, sha: r.get(3)?, size: r.get(4)? })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(rows)
+}
+
 // ---------------------------------------------------------------------------
 // Folders
 // ---------------------------------------------------------------------------

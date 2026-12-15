@@ -6,7 +6,7 @@
 //! Content is never shown inline from Rave's origin: downloads are
 //! `attachment`, `nosniff` and sandboxed like mail attachments.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use axum::body::Body;
@@ -30,6 +30,7 @@ use crate::files::blank::Blank;
 use crate::files::{image_edit, kinds, names, query};
 use crate::folder_cipher::FolderCipher;
 use crate::realtime::events::MailEvent;
+use crate::search::highlight::{Highlighter, Target};
 
 /// Items per page at most.
 const MAX_LIMIT: u32 = 500;
@@ -138,6 +139,7 @@ async fn publish(services: &AppServices, session: &SessionState, folders: Vec<i6
     folders.sort_unstable();
     folders.dedup();
     services.event_bus.publish(&session.user_hash, MailEvent::FilesChanged { folders, ids }).await;
+    crate::files::text::changed(&session.user_hash);
 }
 
 fn folder_of(f: &FileRow) -> i64 {
@@ -217,6 +219,16 @@ pub struct FileEntry {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts-export", ts(optional))]
     pub path: Option<String>,
+    /// In search results that matched the file's text: plain text around
+    /// the match (from the file: not HTML).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub snippet: Option<String>,
+    /// `[start, end)` of the matched words in `snippet`, in UTF-16 code
+    /// units.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub snippet_highlights: Option<Vec<[u32; 2]>>,
 }
 
 /// `chat:<account>/<room>/<event>` (room IDs hold no `/`; an event ID may).
@@ -267,6 +279,8 @@ fn entry(f: FileRow, tags: Vec<MessageTag>, cipher: &FolderCipher) -> FileEntry 
         source_chat,
         tags,
         path: None,
+        snippet: None,
+        snippet_highlights: None,
     }
 }
 
@@ -558,24 +572,113 @@ fn paths(rows: &[FileRow]) -> HashMap<i64, String> {
     out
 }
 
+/// Most text matches looked at per search.
+const MAX_TEXT_HITS: usize = 1000;
+/// Longest snippet of a file's text, in characters.
+const SNIPPET_CHARS: usize = 200;
+
+/// What the Files index found for a query: score per file id, for the whole
+/// query and (with both free text and `content:`) for `content:` alone.
+#[derive(Default)]
+struct TextHits {
+    all: HashMap<i64, f32>,
+    content_only: HashMap<i64, f32>,
+}
+
+/// Ask the user's Files index (none yet: nothing found there).
+async fn text_hits(services: &AppServices, user: &str, parsed: &query::FileQuery) -> TextHits {
+    if parsed.trash || !parsed.has_text() || !services.search_engine.has_files_index(user) {
+        return TextHits::default();
+    }
+    let (engine, user, words, content) = (services.search_engine.clone(), user.to_string(), parsed.words.clone(), parsed.content_words.clone());
+    let found = tokio::task::spawn_blocking(move || -> Result<TextHits, String> {
+        let ix = engine.open_files_index(&user)?;
+        let all = ix.search(&words, &content, MAX_TEXT_HITS)?.into_iter().collect();
+        let content_only = if !words.is_empty() && !content.is_empty() { ix.search(&[], &content, MAX_TEXT_HITS)?.into_iter().collect() } else { HashMap::new() };
+        Ok(TextHits { all, content_only })
+    })
+    .await;
+    match found {
+        Ok(Ok(hits)) => hits,
+        Ok(Err(e)) => {
+            tracing::warn!(error = %e, "Files search: the text index could not be searched; names only");
+            TextHits::default()
+        }
+        Err(_) => TextHits::default(),
+    }
+}
+
+/// How a file matched: a name match first (newest first, as without
+/// text), then text matches, best first.
+#[derive(Clone, Copy, PartialEq, PartialOrd)]
+enum Rank {
+    Name,
+    Text(f32),
+}
+
+/// How `f` matches `parsed` (with the index's `hits`), if it does.
+fn rank(parsed: &query::FileQuery, hits: &TextHits, f: &FileRow) -> Option<Rank> {
+    let name_hit = parsed.name_has_words(&f.name);
+    let text = hits.all.get(&f.id).copied();
+    if parsed.content_words.is_empty() {
+        return if name_hit { Some(Rank::Name) } else { text.map(Rank::Text) };
+    }
+    // `content:` words must be in the text; free words in the name or text.
+    if name_hit && (parsed.words.is_empty() || hits.content_only.contains_key(&f.id)) {
+        return match (parsed.words.is_empty(), text) {
+            (true, Some(score)) => Some(Rank::Text(score)),
+            (true, None) => None,
+            (false, _) => Some(Rank::Name),
+        };
+    }
+    text.map(Rank::Text)
+}
+
+/// A snippet of each text-matched file's text with the query's words
+/// highlighted (plain text, from untrusted files; ranges in UTF-16 units).
+async fn add_snippets(services: &AppServices, user: &str, parsed: &query::FileQuery, items: &mut [FileEntry], text_matched: &HashSet<i64>) {
+    let ids: Vec<i64> = items.iter().map(|f| f.id).filter(|id| text_matched.contains(id)).collect();
+    if ids.is_empty() {
+        return;
+    }
+    let (engine, user) = (services.search_engine.clone(), user.to_string());
+    let texts = tokio::task::spawn_blocking(move || engine.open_files_index(&user).map(|ix| ix.texts(&ids))).await;
+    let Ok(Ok(texts)) = texts else { return };
+    let words: Vec<String> = parsed.words.iter().chain(&parsed.content_words).cloned().collect();
+    let highlighter = Highlighter::parse(&words.join(" "));
+    for item in items.iter_mut() {
+        let Some(text) = texts.get(&item.id) else { continue };
+        if let Some(snippet) = highlighter.fragment(Target::AttachmentText, text, SNIPPET_CHARS) {
+            item.snippet_highlights = Some(highlighter.ranges(Target::AttachmentText, &snippet));
+            item.snippet = Some(snippet);
+        }
+    }
+}
+
 /// `GET /api/files/search?q=&offset=&limit=`: My files (or the trash with
-/// `in:trash`), newest change first.
+/// `in:trash`). Free text matches names and the files' text (see
+/// `crate::search::files`): name matches first, newest change first, then
+/// text matches, best first, each with a snippet of the text. Without free
+/// text, newest change first.
 pub async fn search(Extension(session): Extension<SessionState>, services: AppServices, Query(q): Query<FileSearchQuery>) -> Result<Response, AppError> {
     let parsed = query::parse(&q.q);
     let cipher = cipher(&session);
     let (offset, limit) = (q.offset.unwrap_or(0) as usize, q.limit.unwrap_or(100).clamp(1, MAX_LIMIT) as usize);
-    let resp = run(&services, &session, move |c| {
+    let hits = text_hits(&services, &session.user_hash, &parsed).await;
+    let p = parsed.clone();
+    let (mut resp, text_matched) = run(&services, &session, move |c| {
+        let parsed = p;
         let rows = fdb::all(c)?;
         let paths = paths(&rows);
         let mut tags = fdb::all_tags(c)?;
-        let mut hits: Vec<FileRow> = rows
+        let mut found: Vec<(Rank, FileRow)> = rows
             .into_iter()
             // In the trash, as its list: what was deleted, not what is inside
             // a deleted folder (that comes back with its folder).
             .filter(|f| if parsed.trash { f.trashed_by == Some(f.id) } else { f.trashed_at.is_none() })
             .filter(|f| {
                 let path = paths.get(&f.id).map(|p| p.to_lowercase()).unwrap_or_default();
-                parsed.matches(&query::Candidate {
+                parsed.matches_filters(&query::Candidate {
                     name: &f.name,
                     mime: &f.mime,
                     size: f.size.max(0) as u64,
@@ -586,22 +689,33 @@ pub async fn search(Extension(session): Extension<SessionState>, services: AppSe
                     from: None,
                 })
             })
+            .filter_map(|f| rank(&parsed, &hits, &f).map(|r| (r, f)))
             .collect();
-        hits.sort_by(|a, b| b.modified_at.cmp(&a.modified_at).then(b.id.cmp(&a.id)));
-        let total = hits.len() as i64;
-        let items = hits
+        found.sort_by(|(ra, a), (rb, b)| match (ra, rb) {
+            (Rank::Name, Rank::Text(_)) => std::cmp::Ordering::Less,
+            (Rank::Text(_), Rank::Name) => std::cmp::Ordering::Greater,
+            (Rank::Text(x), Rank::Text(y)) if x != y => y.partial_cmp(x).unwrap_or(std::cmp::Ordering::Equal),
+            _ => b.modified_at.cmp(&a.modified_at).then(b.id.cmp(&a.id)),
+        });
+        let total = found.len() as i64;
+        let mut text_matched = HashSet::new();
+        let items = found
             .into_iter()
             .skip(offset)
             .take(limit)
-            .map(|f| {
+            .map(|(r, f)| {
+                if matches!(r, Rank::Text(_)) || hits.all.contains_key(&f.id) {
+                    text_matched.insert(f.id);
+                }
                 let path = paths.get(&f.id).cloned();
                 let t = tags.remove(&f.id).unwrap_or_default();
                 FileEntry { path, ..entry(f, t, &cipher) }
             })
             .collect();
-        Ok(FileItemsResponse { items, total })
+        Ok((FileItemsResponse { items, total }, text_matched))
     })
     .await?;
+    add_snippets(&services, &session.user_hash, &parsed, &mut resp.items, &text_matched).await;
     Ok(Json(resp).into_response())
 }
 

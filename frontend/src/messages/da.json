@@ -707,6 +707,8 @@
       "tikaUnreachableDetail": "Tika-serveren svarer ikke: de få vedhæftede filer, som kun Tika læser, venter på den; alt andet læses stadig.",
       "attachmentProgress": "{done} af {messages} beskeder med vedhæftede filer læst, {attachments} vedhæftede filer indekseret",
       "attachmentProgressDone": "Alle {messages} beskeder med vedhæftede filer læst, {attachments} vedhæftede filer indekseret",
+      "filesTextProgress": "Filer: {pending} af {files} filer venter på at få deres tekst læst til søgning.",
+      "filesTextDone": "Filer: teksten i alle {files} filer er søgbar.",
       "attachmentFailures": "{failed, plural, =0 {} one {# kunne ikke læses. } other {# kunne ikke læses. }}{retrying, plural, =0 {} one {# forsøges igen.} other {# forsøges igen.}}",
       "tikaOcr": "Scannede sider og billeder læses også (OCR).",
       "ocrBuiltin": "Scannede sider og billeder læses af Rave selv (indbygget OCR).",
@@ -5508,6 +5510,7 @@
         "tag": "Filer med (eller uden) en etiket",
         "type": "Dokumenter, regneark, præsentationer, PDF'er, billeder eller andre filer",
         "name": "Et ord i navnet",
+        "content": "Et ord i filens tekst",
         "in": "I en mappe (dens sti) eller i papirkurven",
         "size": "Større eller mindre end en størrelse (k, M, G)",
         "date": "Ændret efter eller før en dato"

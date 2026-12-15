@@ -267,6 +267,18 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   creating things in each product, Files' New and Upload, Settings sections from the settings
   registry, *Mark all mail as read* (asks first) and *Search everything*; each shows its key in
   the shortcut set in use and has keywords in every language plus English.
+- **Text inside files** ([attachment-search.md](attachment-search.md#files)): a Tantivy index per
+  user for Files (`DATA_DIR/<user>/tantivy-files/`, `search::files`) with each live file's name
+  and the text of its current version, read by `search::extract::Extractor` (Rave's readers, the
+  built-in OCR, Tika) under the attachment rules. `files::text` reconciles it with the database
+  after every change (the routes' and imports' `FilesChanged`, the hourly maintenance) from the
+  file rows and the index's fast fields, so the reading queue lives in the index (no migration)
+  and a restart resumes it; at start every user with files is reconciled once (the backfill), and
+  one reader for the server works through the queue, a content (SHA-256) read once and its text
+  kept while its blob is. `GET /api/files/search` matches free words in the name or text (name
+  matches first, then by score), `content:` in the text only, `name:` in the name only, and adds
+  `snippet`/`snippet_highlights` to text matches; `GET /api/status` has `search.files_text`
+  (`files`, `pending`).
 
 *In the app*
 

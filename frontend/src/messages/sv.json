@@ -707,6 +707,8 @@
       "tikaUnreachableDetail": "Tika-servern svarar inte: de få bilagor som bara Tika läser väntar på den; allt annat läses ändå.",
       "attachmentProgress": "{done} av {messages} meddelanden med bilagor lästa, {attachments} bilagor indexerade",
       "attachmentProgressDone": "Alla {messages} meddelanden med bilagor lästa, {attachments} bilagor indexerade",
+      "filesTextProgress": "Filer: {pending} av {files} filer väntar på att få sin text läst för sökning.",
+      "filesTextDone": "Filer: texten i alla {files} filer är sökbar.",
       "attachmentFailures": "{failed, plural, =0 {} one {# kunde inte läsas. } other {# kunde inte läsas. }}{retrying, plural, =0 {} one {# försöks igen.} other {# försöks igen.}}",
       "tikaOcr": "Skannade sidor och bilder läses också (OCR).",
       "ocrBuiltin": "Skannade sidor och bilder läses av Rave själv (inbyggd OCR).",
@@ -5508,6 +5510,7 @@
         "tag": "Filer med (eller utan) en tagg",
         "type": "Dokument, kalkylark, presentationer, PDF:er, bilder eller andra filer",
         "name": "Ett ord i namnet",
+        "content": "Ett ord i filens text",
         "in": "I en mapp (dess sökväg), eller i papperskorgen",
         "size": "Större eller mindre än en storlek (k, M, G)",
         "date": "Ändrad efter eller före ett datum"
