@@ -60,6 +60,7 @@ import { useUiStore } from "@/stores/useUiStore";
 import type { FileEntry, FileSort, UploadConflict } from "@/types/files";
 import { FileDetails } from "./FileDetails";
 import { FileGrid, FilesViewToggle } from "./FileGrid";
+import { announceDriveConnectReturn, driveConnectReturn, FilesImportDialog } from "./FilesImport";
 import { FilePreview } from "./FilePreview";
 import { FilesSearchBar } from "./FilesSearchBar";
 import { FilesSidebar } from "./FilesSidebar";
@@ -133,6 +134,16 @@ export function FilesPanel() {
   const [detailsId, setDetailsId] = useState<number | null>(null);
   const [preview, setPreview] = useState<{ files: FileEntry[]; id: number } | null>(null);
   const [pending, setPending] = useState<Pending>(null);
+  // Back from Google's consent for a Drive import: the import dialog again,
+  // with the account just connected (Files → Import started it).
+  const [driveReturn, setDriveReturn] = useState<string | null>(() => driveConnectReturn()?.email ?? null);
+  const driveAnnounced = useRef(false);
+  useEffect(() => {
+    if (driveAnnounced.current) return;
+    driveAnnounced.current = true;
+    const r = driveConnectReturn();
+    if (r) announceDriveConnectReturn(r);
+  }, []);
   const [dragOver, setDragOver] = useState(false);
   const [crumbOver, setCrumbOver] = useState<number | "top" | null>(null);
   // The search of a virtual place (mail attachments, chat files).
@@ -824,6 +835,9 @@ export function FilesPanel() {
           onCancel={() => setPending(null)}
           onConfirm={() => emptyTrash.mutate(undefined, { onSuccess: () => setPending(null) })}
         />
+      )}
+      {driveReturn !== null && (
+        <FilesImportDialog connected={driveReturn} onClose={() => setDriveReturn(null)} onOpenFolder={(id) => goTo({ kind: "folder", id })} />
       )}
       <UploadTray />
     </div>

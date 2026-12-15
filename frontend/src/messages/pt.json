@@ -569,7 +569,12 @@
       "outcomeFailed": "O Google não aceitou o login; tente novamente",
       "outcomeUnavailable": "As agendas do Google não estão configuradas neste servidor",
       "accountsMoved": "Agendas do Google e assinaturas",
-      "accountsMovedHint": "As contas do Google e as agendas delas ficam em <link>Minha conta › Contas</link>, com o restante de cada conta. As assinaturas de agenda (endereços .ics e webcal://) ficam na mesma página, abaixo das contas."
+      "accountsMovedHint": "As contas do Google e as agendas delas ficam em <link>Minha conta › Contas</link>, com o restante de cada conta. As assinaturas de agenda (endereços .ics e webcal://) ficam na mesma página, abaixo das contas.",
+      "outcomeConnectedWhat": "{account} ligada: {what}",
+      "featureCalendars": "calendários",
+      "featureContacts": "contactos",
+      "featureTasks": "tarefas",
+      "featureDrive": "Google Drive"
     },
     "contacts": {
       "title": "Contactos",
@@ -5516,7 +5521,13 @@
         "encrypted": "criptografado",
         "link": "um link",
         "failed": "falhou"
-      }
+      },
+      "connectedDrive": "O Google Drive está ligado para {email}. Já pode importá-lo.",
+      "noDriveGranted": "O Google não concedeu acesso ao Drive. Ligue novamente e marque a caixa dos seus ficheiros do Google Drive.",
+      "connectCancelled": "A ligação do Google Drive foi cancelada.",
+      "connectExpired": "O início de sessão no Google demorou demasiado; tente novamente.",
+      "connectFailed": "O Google não aceitou o início de sessão; tente novamente.",
+      "connectUnavailable": "O início de sessão com o Google não está configurado neste servidor."
     },
     "saveEditedImageHint": "A imagem editada é guardada como um novo ficheiro com uma ligação à sua mensagem.",
     "dragItems": "{count, plural, one {# item} other {# itens}}",

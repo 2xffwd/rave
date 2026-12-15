@@ -569,7 +569,12 @@
       "outcomeFailed": "Google ei hyväksynyt kirjautumista; yritä uudelleen",
       "outcomeUnavailable": "Google-kalentereita ei ole määritetty tällä palvelimella",
       "accountsMoved": "Google-kalenterit ja tilaukset",
-      "accountsMovedHint": "Google-tilit ja niiden kalenterit ovat kohdassa <link>Oma tili › Tilit</link> yhdessä kunkin tilin muiden asetusten kanssa. Kalenteritilaukset (.ics- ja webcal://-osoitteet) ovat samalla sivulla tilien alapuolella."
+      "accountsMovedHint": "Google-tilit ja niiden kalenterit ovat kohdassa <link>Oma tili › Tilit</link> yhdessä kunkin tilin muiden asetusten kanssa. Kalenteritilaukset (.ics- ja webcal://-osoitteet) ovat samalla sivulla tilien alapuolella.",
+      "outcomeConnectedWhat": "{account} yhdistetty: {what}",
+      "featureCalendars": "kalenterit",
+      "featureContacts": "yhteystiedot",
+      "featureTasks": "tehtävät",
+      "featureDrive": "Google Drive"
     },
     "contacts": {
       "title": "Yhteystiedot",
@@ -5516,7 +5521,13 @@
         "encrypted": "salattu",
         "link": "linkki",
         "failed": "epäonnistui"
-      }
+      },
+      "connectedDrive": "Google Drive on yhdistetty tilille {email}. Voit tuoda sen nyt.",
+      "noDriveGranted": "Google ei antanut pääsyä Driveen. Yhdistä uudelleen ja valitse Google Drive -tiedostojesi kohta.",
+      "connectCancelled": "Google Driven yhdistäminen peruttiin.",
+      "connectExpired": "Kirjautuminen Googleen kesti liian kauan; yritä uudelleen.",
+      "connectFailed": "Google ei hyväksynyt kirjautumista; yritä uudelleen.",
+      "connectUnavailable": "Google-kirjautumista ei ole määritetty tällä palvelimella."
     },
     "saveEditedImageHint": "Muokattu kuva tallennetaan uutena tiedostona, jossa on linkki sen viestiin.",
     "dragItems": "{count, plural, one {# kohde} other {# kohdetta}}",

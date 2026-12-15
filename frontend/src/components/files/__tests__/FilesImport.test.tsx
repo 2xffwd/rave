@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { expectNoAxeViolations } from "@/test/dialog";
 import type { FilesImportView } from "@/types/files";
-import { FilesImportDialog } from "../FilesImport";
+import { announceDriveConnectReturn, driveConnectReturn, FilesImportDialog } from "../FilesImport";
 import { importPercent } from "@/hooks/useFilesImport";
 
 const toasts = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }));
@@ -67,11 +67,11 @@ function stub(s: Server) {
   return calls;
 }
 
-function renderDialog(onOpenFolder = vi.fn()) {
+function renderDialog(onOpenFolder = vi.fn(), connected?: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <FilesImportDialog onClose={() => {}} onOpenFolder={onOpenFolder} />
+      <FilesImportDialog onClose={() => {}} onOpenFolder={onOpenFolder} connected={connected} />
     </QueryClientProvider>,
   );
   return onOpenFolder;
@@ -128,7 +128,7 @@ describe("Files → Import", () => {
     renderDialog();
     const controls = await screen.findByTestId("drive-import-1");
     fireEvent.click(within(controls).getByRole("button", { name: "Approve access at Google" }));
-    await waitFor(() => expect(calls.some((c) => c.url.startsWith("/calendar/google/connect") && c.url.includes("drive=1") && c.url.includes("hint=alice"))).toBe(true));
+    await waitFor(() => expect(calls.some((c) => c.url.startsWith("/calendar/google/connect") && c.url.includes("drive=1") && c.url.includes("hint=alice") && c.url.includes("return=files-import"))).toBe(true));
     await waitFor(() => expect(window.location.href).toContain("accounts.google.com"));
   });
 
@@ -155,5 +155,59 @@ describe("Files → Import", () => {
     expect(importPercent(job({ id: 1, phase: "list" }))).toBe(0);
     expect(importPercent(job({ id: 1 }))).toBe(50);
     expect(importPercent(job({ id: 1, state: "done" }))).toBe(100);
+  });
+});
+
+describe("back from Google's consent for Drive", () => {
+  beforeEach(() => Object.values(toasts).forEach((f) => f.mockClear()));
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    window.history.replaceState(null, "", "/");
+  });
+  /** Read and announce, as the Files view does. */
+  const takeDriveConnectReturn = () => {
+    const r = driveConnectReturn();
+    if (r) announceDriveConnectReturn(r);
+    return r?.email ?? null;
+  };
+
+  it("names the account and says Google Drive is connected, then drops the note from the URL", () => {
+    window.history.replaceState(null, "", "/mail?google=connected&account=alice%40example.com&connected=drive&google_for=files-import#/files");
+    expect(takeDriveConnectReturn()).toBe("alice@example.com");
+    expect(toasts.success).toHaveBeenCalledWith("Google Drive connected for alice@example.com. You can import it now.");
+    expect(toasts.success.mock.calls[0][0]).not.toMatch(/calendar/i);
+    expect(window.location.search).toBe("");
+    expect(window.location.hash).toBe("#/files");
+    // Once only.
+    expect(takeDriveConnectReturn()).toBeNull();
+  });
+
+  it("says so when Google did not grant Drive, and when it was cancelled or failed", () => {
+    window.history.replaceState(null, "", "/mail?google=no_drive&account=alice%40example.com&connected=&google_for=files-import#/files");
+    expect(takeDriveConnectReturn()).toBe("alice@example.com");
+    expect(toasts.error).toHaveBeenLastCalledWith(expect.stringMatching(/didn't grant access to Drive.*tick/));
+    window.history.replaceState(null, "", "/mail?google=cancelled&google_for=files-import#/files");
+    expect(takeDriveConnectReturn()).toBe("");
+    expect(toasts.error).toHaveBeenLastCalledWith("Connecting Google Drive was cancelled.");
+    window.history.replaceState(null, "", "/mail?google=whatever&google_for=files-import#/files");
+    takeDriveConnectReturn();
+    expect(toasts.error).toHaveBeenLastCalledWith("Google did not accept the sign-in; try again.");
+    expect(toasts.success).not.toHaveBeenCalled();
+  });
+
+  it("leaves Settings' own returns alone", () => {
+    window.history.replaceState(null, "", "/mail?google=connected#/settings/accounts");
+    expect(takeDriveConnectReturn()).toBeNull();
+    expect(window.location.search).toBe("?google=connected");
+    expect(toasts.success).not.toHaveBeenCalled();
+  });
+
+  it("marks the account just connected, ready to import", async () => {
+    stub({ jobs: [], extraAccounts: [{ id: 2, email: "work@example.org", drive_scope: false }] });
+    renderDialog(vi.fn(), "Alice@example.com");
+    const controls = await screen.findByTestId("drive-import-1");
+    expect(controls.getAttribute("data-highlight")).toBe("true");
+    expect((within(controls).getByRole("button", { name: "Import alice@example.com" }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.getByTestId("drive-import-2").getAttribute("data-highlight")).toBeNull();
   });
 });

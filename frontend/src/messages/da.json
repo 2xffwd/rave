@@ -569,7 +569,12 @@
       "outcomeFailed": "Google accepterede ikke login; prøv igen",
       "outcomeUnavailable": "Google-kalendere er ikke sat op på denne server",
       "accountsMoved": "Google-kalendere og abonnementer",
-      "accountsMovedHint": "Google-konti og deres kalendere findes under <link>Min konto › Konti</link> sammen med resten af hver konto. Kalenderabonnementer (.ics- og webcal://-adresser) findes på samme side under kontiene."
+      "accountsMovedHint": "Google-konti og deres kalendere findes under <link>Min konto › Konti</link> sammen med resten af hver konto. Kalenderabonnementer (.ics- og webcal://-adresser) findes på samme side under kontiene.",
+      "outcomeConnectedWhat": "{account} er forbundet: {what}",
+      "featureCalendars": "kalendere",
+      "featureContacts": "kontakter",
+      "featureTasks": "opgaver",
+      "featureDrive": "Google Drev"
     },
     "contacts": {
       "title": "Kontakter",
@@ -5516,7 +5521,13 @@
         "encrypted": "krypteret",
         "link": "et link",
         "failed": "mislykkedes"
-      }
+      },
+      "connectedDrive": "Google Drev er forbundet for {email}. Du kan importere nu.",
+      "noDriveGranted": "Google gav ikke adgang til Drev. Forbind igen, og sæt flueben ved dine Google Drev-filer.",
+      "connectCancelled": "Forbindelsen til Google Drev blev annulleret.",
+      "connectExpired": "Login hos Google tog for lang tid; prøv igen.",
+      "connectFailed": "Google godtog ikke login; prøv igen.",
+      "connectUnavailable": "Login med Google er ikke sat op på denne server."
     },
     "saveEditedImageHint": "Det redigerede billede gemmes som en ny fil med et link til dets besked.",
     "dragItems": "{count, plural, one {# element} other {# elementer}}",

@@ -569,7 +569,12 @@
       "outcomeFailed": "Google hat die Anmeldung nicht akzeptiert; versuch es erneut",
       "outcomeUnavailable": "Google-Kalender sind auf diesem Server nicht eingerichtet",
       "accountsMoved": "Google-Kalender und Abonnements",
-      "accountsMovedHint": "Google-Konten und ihre Kalender findest du unter <link>Mein Konto › Konten</link>, zusammen mit dem Rest jedes Kontos. Kalenderabonnements (.ics- und webcal://-Adressen) sind auf derselben Seite, unter den Konten."
+      "accountsMovedHint": "Google-Konten und ihre Kalender findest du unter <link>Mein Konto › Konten</link>, zusammen mit dem Rest jedes Kontos. Kalenderabonnements (.ics- und webcal://-Adressen) sind auf derselben Seite, unter den Konten.",
+      "outcomeConnectedWhat": "{account} verbunden: {what}",
+      "featureCalendars": "Kalender",
+      "featureContacts": "Kontakte",
+      "featureTasks": "Aufgaben",
+      "featureDrive": "Google Drive"
     },
     "contacts": {
       "title": "Kontakte",
@@ -5516,7 +5521,13 @@
         "encrypted": "verschlüsselt",
         "link": "ein Link",
         "failed": "fehlgeschlagen"
-      }
+      },
+      "connectedDrive": "Google Drive ist für {email} verbunden. Du kannst jetzt importieren.",
+      "noDriveGranted": "Google hat keinen Zugriff auf Drive gewährt. Verbinde erneut und setze das Häkchen bei deinen Google Drive-Dateien.",
+      "connectCancelled": "Das Verbinden von Google Drive wurde abgebrochen.",
+      "connectExpired": "Die Anmeldung bei Google hat zu lange gedauert; versuche es erneut.",
+      "connectFailed": "Google hat die Anmeldung nicht akzeptiert; versuche es erneut.",
+      "connectUnavailable": "Die Anmeldung mit Google ist auf diesem Server nicht eingerichtet."
     },
     "saveEditedImageHint": "Das bearbeitete Bild wird als neue Datei mit einem Link zu seiner Nachricht gespeichert.",
     "dragItems": "{count, plural, one {# Element} other {# Elemente}}",

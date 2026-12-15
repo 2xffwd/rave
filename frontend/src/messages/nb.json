@@ -569,7 +569,12 @@
       "outcomeFailed": "Google godtok ikke påloggingen; prøv igjen",
       "outcomeUnavailable": "Google-kalendere er ikke satt opp på denne serveren",
       "accountsMoved": "Google-kalendere og abonnementer",
-      "accountsMovedHint": "Google-kontoer og kalenderne deres finner du under <link>Min konto › Kontoer</link>, sammen med resten av hver konto. Kalenderabonnementer (.ics- og webcal://-adresser) er på samme side, under kontoene."
+      "accountsMovedHint": "Google-kontoer og kalenderne deres finner du under <link>Min konto › Kontoer</link>, sammen med resten av hver konto. Kalenderabonnementer (.ics- og webcal://-adresser) er på samme side, under kontoene.",
+      "outcomeConnectedWhat": "{account} er koblet til: {what}",
+      "featureCalendars": "kalendere",
+      "featureContacts": "kontakter",
+      "featureTasks": "oppgaver",
+      "featureDrive": "Google Disk"
     },
     "contacts": {
       "title": "Kontakter",
@@ -5516,7 +5521,13 @@
         "encrypted": "kryptert",
         "link": "en lenke",
         "failed": "mislyktes"
-      }
+      },
+      "connectedDrive": "Google Disk er koblet til for {email}. Du kan importere nå.",
+      "noDriveGranted": "Google ga ikke tilgang til Disk. Koble til igjen og huk av for Google Disk-filene dine.",
+      "connectCancelled": "Tilkoblingen av Google Disk ble avbrutt.",
+      "connectExpired": "Påloggingen hos Google tok for lang tid; prøv igjen.",
+      "connectFailed": "Google godtok ikke påloggingen; prøv igjen.",
+      "connectUnavailable": "Pålogging med Google er ikke satt opp på denne serveren."
     },
     "saveEditedImageHint": "Det redigerte bildet lagres som en ny fil med en lenke til meldingen.",
     "dragItems": "{count, plural, one {# element} other {# elementer}}",

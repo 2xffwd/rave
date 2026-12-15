@@ -22,6 +22,7 @@ import {
   type SendResult,
 } from "@/hooks/useFetchAccounts";
 import {
+  calendarOn,
   useConnectGoogle,
   useDisconnectGoogle,
   useDismissGoogleContactsSummary,
@@ -729,11 +730,11 @@ function CalendarService({ account, ctx }: { account: ConnectedAccount; ctx: Acc
     <ServiceRow
       icon={CalendarDays}
       title={t("calendar")}
-      description={cal ? t("calendarOn") : t("calendarOff")}
+      description={calendarOn(cal) ? t("calendarOn") : t("calendarOff")}
       testId="service-calendar"
-      control={<Switch aria-label={t("calendar")} checked={cal != null} disabled={connect.isPending || disconnect.isPending} onChange={toggle} />}
+      control={<Switch aria-label={t("calendar")} checked={calendarOn(cal)} disabled={connect.isPending || disconnect.isPending} onChange={toggle} />}
     >
-      {cal &&
+      {calendarOn(cal) &&
         (cal.calendars.length === 0 ? (
           <p className="text-xs text-muted-foreground">{tcal("fetching")}</p>
         ) : (
@@ -1224,7 +1225,7 @@ export function AccountCard({
       <div className="flex flex-wrap items-center gap-1.5">
         {mail?.enabled && <ServiceChip tone={failing ? "error" : "ok"}>{failing ? t("chipReceiveFailed") : t("chipReceiving")}</ServiceChip>}
         {sending && <ServiceChip tone="ok">{t("chipSending")}</ServiceChip>}
-        {account.calendar && <ServiceChip tone="ok">{t("chipCalendar")}</ServiceChip>}
+        {calendarOn(account.calendar) && <ServiceChip tone="ok">{t("chipCalendar")}</ServiceChip>}
         {off && <ServiceChip tone="muted">{t("chipOff")}</ServiceChip>}
         {demoAccount && <ServiceChip tone="ok">{td("demoAccount")}</ServiceChip>}
       </div>

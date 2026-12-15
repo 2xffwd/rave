@@ -569,7 +569,12 @@
       "outcomeFailed": "Google no aceptó el inicio de sesión; inténtalo de nuevo",
       "outcomeUnavailable": "Los calendarios de Google no están configurados en este servidor",
       "accountsMoved": "Calendarios de Google y suscripciones",
-      "accountsMovedHint": "Las cuentas de Google y sus calendarios están en <link>Mi cuenta › Cuentas</link>, con el resto de cada cuenta. Las suscripciones a calendarios (direcciones .ics y webcal://) están en la misma página, debajo de las cuentas."
+      "accountsMovedHint": "Las cuentas de Google y sus calendarios están en <link>Mi cuenta › Cuentas</link>, con el resto de cada cuenta. Las suscripciones a calendarios (direcciones .ics y webcal://) están en la misma página, debajo de las cuentas.",
+      "outcomeConnectedWhat": "{account} conectada: {what}",
+      "featureCalendars": "calendarios",
+      "featureContacts": "contactos",
+      "featureTasks": "tareas",
+      "featureDrive": "Google Drive"
     },
     "contacts": {
       "title": "Contactos",
@@ -5516,7 +5521,13 @@
         "encrypted": "cifrado",
         "link": "un enlace",
         "failed": "falló"
-      }
+      },
+      "connectedDrive": "Google Drive está conectado para {email}. Ya puedes importarlo.",
+      "noDriveGranted": "Google no concedió acceso a Drive. Vuelve a conectar y marca la casilla de tus archivos de Google Drive.",
+      "connectCancelled": "Se canceló la conexión de Google Drive.",
+      "connectExpired": "El inicio de sesión en Google tardó demasiado; inténtalo de nuevo.",
+      "connectFailed": "Google no aceptó el inicio de sesión; inténtalo de nuevo.",
+      "connectUnavailable": "El inicio de sesión con Google no está configurado en este servidor."
     },
     "saveEditedImageHint": "La imagen editada se guarda como un archivo nuevo con un enlace a su mensaje.",
     "dragItems": "{count, plural, one {# elemento} other {# elementos}}",
