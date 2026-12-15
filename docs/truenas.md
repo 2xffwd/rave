@@ -68,8 +68,9 @@ Telegram needs `TELEGRAM_API_ID` and `TELEGRAM_API_HASH`): about 110 MB more mem
 bridges ([docs/chat.md](chat.md#in-the-all-in-one-image-unraid-truenas-synology-docker-run)). The
 YAML below has the fields; in the catalog app add them under Additional Environment Variables.
 
-**Everything in one container:** the image `ghcr.io/henrikekblad/rave-aio:full` has Tika, Office
-previews (LibreOffice) and every chat bridge inside, so no Tika container runs beside it. The
+**Everything in one container:** the image `ghcr.io/henrikekblad/rave-aio:full` has every chat
+bridge, Office previews (LibreOffice; without them Office files download) and Tika inside, so no
+Tika container runs beside it. The
 catalog app does not offer it yet; with the YAML below, change the image line and remove the
 `tika` service ([what it gives up](../deploy/aio/README.md#office-previews)).
 
@@ -81,8 +82,10 @@ migrations run at start. Read the [changelog](../CHANGELOG.md) first.
 
 ## Files
 
-Files, your own files and folders next to the mail with versions, a trash and every mail
-attachment in one place ([features](features.md#files)), is off until you turn it on: *Apps* → *rave* → *Edit*, and under *Additional Environment Variables* add `FILES_ENABLED` with the value `true`, then *Save*.
+Files, your own files and folders next to the mail with versions, a trash, thumbnails, search
+inside the files and every mail attachment in one place ([features](features.md#files)), is on
+in the all-in-one image (since 0.18.1). To hide it: *Apps* → *rave* → *Edit*, and under *Additional Environment Variables*
+add `FILES_ENABLED` with the value `false`, then *Save*; the files kept stay in the dataset.
 Each user's files are kept under `rave/<user>/files/`, so they are in the backup of that
 folder and nowhere else. Each user may store 5 GB (`FILES_QUOTA_MB`, or a quota per user under
 Administration → Users), and one upload may be up to `FILES_MAX_UPLOAD_MB` (2 GB); a reverse
@@ -170,6 +173,7 @@ security fixes) instead of the catalog's pace. It answers on port **3011**.
 The settings are then environment variables in the YAML (*Edit*), with the same names as in
 [deploy/aio/README.md](../deploy/aio/README.md#settings): `TIKA_URL` (`""` without the `tika`
 service), `RAVE_ADMINS`, `TRUSTED_PROXIES`, `RAVE_BUILTIN_IMAP` and `IMAP_HOST`,
-`RAVE_ADMIN_REQUIRE_2FA`, `MAIL_UID`/`MAIL_GID`, `WEBAUTHN_RP_ID`/`WEBAUTHN_RP_ORIGIN`. For IMAPS,
+`RAVE_ADMIN_REQUIRE_2FA`, `MAIL_UID`/`MAIL_GID`, `WEBAUTHN_RP_ID`/`WEBAUTHN_RP_ORIGIN`,
+`FILES_ENABLED`/`FILES_QUOTA_MB` ([Files](#files)). For IMAPS,
 remove the `#` in front of `- "993:993"` under `ports`. To stay on one release, put a version in
 the image tag (`rave-aio:0.18`). Tested on TrueNAS 25.10 and 27.0.

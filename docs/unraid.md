@@ -32,6 +32,7 @@ The fields shown by default:
 | Web UI port | `3011`, the port on the server |
 | Data | `/mnt/user/appdata/rave`: everything Rave keeps. A pool path (`/mnt/cache/appdata/rave`) or an exclusive share is faster for the databases and Dovecot's index files than a path through the user-share layer |
 | Tika URL | Empty (recommended), or the address of an `apache/tika` container for older formats such as xlsb and Word 95 ([below](#attachment-search)) |
+| Files | `true`: each user's own files ([below](#files)); `false` hides Files |
 | Chat | `off`; `on` for WhatsApp, Signal and other networks in Rave ([below](#chat)) |
 | Chat bridges | `whatsapp,signal`: the networks, with the chat on |
 | Administrators | Empty: the login made on the first-run page is the administrator |
@@ -123,8 +124,11 @@ gave no text before are read again in the background
 
 ## Files
 
-Files, your own files and folders next to the mail with versions, a trash and every mail
-attachment in one place ([features](features.md#files)), is off until you turn it on: *Docker* tab → the Rave icon → *Edit* → *Add another Path, Port, Variable, Label or Device* → *Variable*, key `FILES_ENABLED`, value `true`, then *Apply*.
+Files, your own files and folders next to the mail with versions, a trash, thumbnails, search
+inside the files and every mail attachment in one place ([features](features.md#files)), is on
+in the all-in-one image (since 0.18.1). To hide it, set the template's **Files** field to `false` and *Apply* (a template
+installed before 0.18.1 has no such field: add a *Variable* with key `FILES_ENABLED` and value
+`false`); the files kept stay in the data folder.
 Each user's files are kept under `rave/<user>/files/`, so they are in the backup of that
 folder and nowhere else. Each user may store 5 GB (`FILES_QUOTA_MB`, or a quota per user under
 Administration → Users), and one upload may be up to `FILES_MAX_UPLOAD_MB` (2 GB); a reverse

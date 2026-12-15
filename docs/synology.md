@@ -115,6 +115,7 @@ these defaults:
 | `RAVE_BUILTIN_IMAP`, `IMAP_HOST` | `auto` and empty: Rave keeps the mailboxes itself. See [Your own mail server](#your-own-mail-server) |
 | `RAVE_ADMIN_REQUIRE_2FA` | `"true"`: administrators set up two-step verification before Administration opens |
 | `MAIL_UID`, `MAIL_GID` | `1026` and `100`: the owner of the mail files. DSM numbers its users from 1024 up (the first one you make is usually 1026) and its `users` group is 100; `id` over SSH shows yours. Use an account that has read/write on the `docker` shared folder. Only a new mail folder is handed to them; an existing one keeps its owner |
+| `FILES_ENABLED`, `FILES_QUOTA_MB`, `FILES_MAX_UPLOAD_MB` | Empty: Files on, 5 GB per user, 2 GB per upload ([below](#files)). `FILES_ENABLED=false` hides Files |
 | `FETCH_MAX_PARALLEL_DOWNLOADS` | Empty (4): messages fetched at once from your other accounts. `"2"` lowers the memory a first import takes |
 | `WEBAUTHN_RP_ID`, `WEBAUTHN_RP_ORIGIN` | Passkeys behind HTTPS |
 | `MATRIX_EXTERNAL` | `"on"`: chat, users can connect their own Matrix account (matrix.org or another homeserver) under Settings → Chat. `"off"`: no one can |
@@ -148,8 +149,12 @@ again. Afterwards *Image* → *Action* → *Remove unused images* frees the old 
 
 ## Files
 
-Files, your own files and folders next to the mail with versions, a trash and every mail
-attachment in one place ([features](features.md#files)), is off until you turn it on: add `FILES_ENABLED: "true"` under the `rave` service's `environment:` in the project's YAML (or `FILES_ENABLED=true` in `.env` with `env_file: .env`, see [Settings](#settings)), then *Action* → *Build*.
+Files, your own files and folders next to the mail with versions, a trash, thumbnails, search
+inside the files and every mail attachment in one place ([features](features.md#files)), is on
+in the all-in-one image (since 0.18.1). To hide it, set `FILES_ENABLED=false` in `.env` ([Settings](#settings); a
+`compose.yaml` from before 0.18.1 needs the line `FILES_ENABLED: ${FILES_ENABLED:-}` under the
+`rave` service's `environment:` too), then *Action* → *Build*; the files kept stay in the data
+folder.
 Each user's files are kept under `docker/rave/data/rave/<user>/files/`, so they are in the backup of that
 folder and nowhere else. Each user may store 5 GB (`FILES_QUOTA_MB`, or a quota per user under
 Administration → Users), and one upload may be up to `FILES_MAX_UPLOAD_MB` (2 GB); a reverse
