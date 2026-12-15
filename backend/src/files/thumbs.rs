@@ -7,10 +7,14 @@
 //! Decoding goes through [`image_edit::decode`] (format from the content,
 //! dimensions checked before any pixel, capped allocations), at most
 //! [`MAX_RUNNING`] at once on the server. HEIC/HEIF pictures (iPhone
-//! photos) are decoded by the OCR worker process instead
-//! ([`crate::ocr::render`], cargo feature `heic`), never in the server. A picture without alpha is kept as
-//! JPEG, one with alpha as PNG. A picture that cannot be made smaller is
-//! remembered as an empty file, so it is not decoded again on every view.
+//! photos, cargo feature `heic`) and the first page of PDFs are decoded by
+//! the OCR worker process instead ([`crate::ocr::render`]), never in the
+//! server. A picture without alpha is kept as JPEG, one with alpha as PNG,
+//! a PDF page as JPEG on white. A file that cannot be made smaller (or a
+//! PDF that is encrypted, damaged or over the page limits) is remembered
+//! as an empty file, so it is not decoded again on every view; a worker
+//! that failed or ran out of time leaves nothing, so the next view tries
+//! again.
 
 use std::io::Cursor;
 use std::path::Path;
@@ -19,7 +23,7 @@ use std::sync::LazyLock;
 use image::{DynamicImage, ImageFormat};
 
 use super::image_edit::{self, EditError};
-use crate::ocr::{OcrError, render};
+use crate::ocr::{OcrError, pdf_thumb, render};
 
 /// The long side of a thumbnail, pixels.
 pub const SIZE: u32 = 256;
@@ -61,8 +65,8 @@ pub fn make(data: &[u8]) -> Result<Thumb, EditError> {
 }
 
 /// The thumbnail of the blob at `blob` (of `size` bytes), from the cache at
-/// `cached` or made and kept there. `None`: the blob is no picture this
-/// server reads, too large, or broken.
+/// `cached` or made and kept there. `None`: the blob is no picture or PDF
+/// this server reads, too large, or broken.
 pub async fn get_or_make(blob: &Path, size: u64, cached: &Path) -> std::io::Result<Option<Thumb>> {
     if let Some(t) = read_cached(cached).await? {
         return Ok(t);
@@ -77,7 +81,13 @@ pub async fn get_or_make(blob: &Path, size: u64, cached: &Path) -> std::io::Resu
     }
     let data = tokio::fs::read(blob).await?;
     if render::is_heif(&data) {
-        return heic(&data, cached).await;
+        if !render::available() {
+            return Ok(None);
+        }
+        return in_worker(render::heic_to_jpeg(&data, SIZE, JPEG_QUALITY).await, "HEIC picture", cached).await;
+    }
+    if pdf_thumb::is_pdf(&data) {
+        return in_worker(render::pdf_to_jpeg(&data, SIZE, JPEG_QUALITY).await, "PDF", cached).await;
     }
     let made = tokio::task::spawn_blocking(move || make(&data)).await.map_err(std::io::Error::other)?;
     let thumb = made.ok();
@@ -85,25 +95,23 @@ pub async fn get_or_make(blob: &Path, size: u64, cached: &Path) -> std::io::Resu
     Ok(thumb)
 }
 
-/// The thumbnail of a HEIC/HEIF picture, made by the worker. A picture it
-/// cannot read is remembered as none; a worker that failed (out of time or
-/// memory) or a build without HEIC remembers nothing, so it is tried again.
-async fn heic(data: &[u8], cached: &Path) -> std::io::Result<Option<Thumb>> {
-    if !render::available() {
-        return Ok(None);
-    }
-    match render::heic_to_jpeg(data, SIZE, JPEG_QUALITY).await {
+/// The thumbnail the worker made of a HEIC/HEIF picture or a PDF (`what`).
+/// A file it cannot read is remembered as none; a worker that failed (out
+/// of time or memory) or a build without HEIC remembers nothing, so it is
+/// tried again.
+async fn in_worker(made: Result<Vec<u8>, OcrError>, what: &str, cached: &Path) -> std::io::Result<Option<Thumb>> {
+    match made {
         Ok(bytes) => {
             write_cached(cached, &bytes).await;
             Ok(Some(Thumb { mime: "image/jpeg", bytes }))
         }
         Err(OcrError::Unreadable(e)) => {
-            tracing::debug!(error = %e, "Files: a HEIC picture has no thumbnail");
+            tracing::debug!(error = %e, "Files: a {what} has no thumbnail");
             write_cached(cached, &[]).await;
             Ok(None)
         }
         Err(e) => {
-            tracing::warn!(error = %e, "Files: a HEIC thumbnail could not be made");
+            tracing::warn!(error = %e, "Files: the thumbnail of a {what} could not be made");
             Ok(None)
         }
     }
@@ -167,26 +175,73 @@ mod tests {
         assert!(matches!(make(b"hello"), Err(EditError::Unsupported)));
     }
 
+    /// The worker, faked for all the tests here (it is set up once per test
+    /// binary): input that starts with "%PDF-1.7 broken" is unreadable,
+    /// "%PDF-1.7 crash" kills the worker, anything else gives the JPEG this
+    /// returns. The real worker: tests/pdf_thumb_worker.rs.
+    fn fake_worker() -> &'static [u8] {
+        static JPEG: LazyLock<(tempfile::TempDir, Vec<u8>)> = LazyLock::new(|| {
+            let dir = tempfile::TempDir::new().unwrap();
+            let jpeg = picture(64, 48, false, ImageFormat::Jpeg);
+            let path = dir.path().join("out.jpg");
+            std::fs::write(&path, &jpeg).unwrap();
+            let script = format!(
+                "h=$(head -c 15); cat > /dev/null; case \"$h\" in '%PDF-1.7 broken') echo damaged >&2; exit 65;; '%PDF-1.7 crash') kill -9 $$;; esac; cat '{}'",
+                path.display()
+            );
+            render::init_for_test("/bin/sh", &["-c", &script, "sh"]);
+            (dir, jpeg)
+        });
+        &JPEG.1
+    }
+
     #[tokio::test]
     async fn heic_thumbnails_come_from_the_worker() {
+        let jpeg = fake_worker();
         let dir = tempfile::TempDir::new().unwrap();
-        // The worker, faked: whatever comes in, this JPEG goes out.
-        let jpeg = dir.path().join("out.jpg");
-        std::fs::write(&jpeg, picture(64, 48, false, ImageFormat::Jpeg)).unwrap();
-        let script = format!("cat > /dev/null; cat '{}'", jpeg.display());
-        render::init_for_test("/bin/sh", &["-c", &script, "sh"]);
         let blob = dir.path().join("blob");
         std::fs::write(&blob, crate::ocr::heif::tests::fixture("rotated.heic")).unwrap();
         let cached = dir.path().join("thumbs/ab/blob");
         let got = get_or_make(&blob, 1, &cached).await.unwrap();
         if render::available() {
             let t = got.unwrap();
-            assert_eq!((t.mime, t.bytes.len()), ("image/jpeg", std::fs::metadata(&jpeg).unwrap().len() as usize));
+            assert_eq!((t.mime, &t.bytes[..]), ("image/jpeg", jpeg));
             assert!(cached.is_file());
         } else {
             assert_eq!(got, None);
             assert!(!cached.exists(), "not remembered: a build with HEIC makes it");
         }
+    }
+
+    #[tokio::test]
+    async fn pdf_thumbnails_come_from_the_worker_and_only_unreadable_ones_are_remembered() {
+        let jpeg = fake_worker();
+        let dir = tempfile::TempDir::new().unwrap();
+        let file = |name: &str, data: &[u8]| {
+            let p = dir.path().join(name);
+            std::fs::write(&p, data).unwrap();
+            p
+        };
+        // Made and kept; the cache answers from then on.
+        let pdf = file("pdf", &crate::ocr::pdf_thumb::tests::fixture("page.pdf"));
+        let cached = dir.path().join("thumbs/ab/pdf");
+        let t = get_or_make(&pdf, 1, &cached).await.unwrap().unwrap();
+        assert_eq!((t.mime, &t.bytes[..]), ("image/jpeg", jpeg));
+        assert_eq!(std::fs::read(&cached).unwrap(), jpeg);
+        std::fs::remove_file(&pdf).unwrap();
+        assert_eq!(get_or_make(&pdf, 1, &cached).await.unwrap(), Some(t));
+
+        // Unreadable (encrypted, damaged, over the limits): remembered as none.
+        let broken = file("broken", b"%PDF-1.7 broken");
+        let none = dir.path().join("thumbs/cd/broken");
+        assert_eq!(get_or_make(&broken, 15, &none).await.unwrap(), None);
+        assert_eq!(std::fs::metadata(&none).unwrap().len(), 0);
+
+        // The worker died (memory, time): nothing kept, the next view tries again.
+        let crash = file("crash", b"%PDF-1.7 crash");
+        let later = dir.path().join("thumbs/ef/crash");
+        assert_eq!(get_or_make(&crash, 14, &later).await.unwrap(), None);
+        assert!(!later.exists());
     }
 
     #[tokio::test]

@@ -1008,10 +1008,11 @@ pub struct FileThumbQuery {
     pub v: Option<String>,
 }
 
-/// `GET /api/files/{id}/thumb[?version=][&v=etag]`: a picture's thumbnail
-/// for the grid view (`files::thumbs`, at most 256 px, JPEG or PNG), made
-/// on first view and kept per version. 415 `FILES_NO_THUMBNAIL` for what
-/// has none (not a picture this server reads, too large, broken); 404 for
+/// `GET /api/files/{id}/thumb[?version=][&v=etag]`: a picture's thumbnail,
+/// or a PDF's first page, for the grid view (`files::thumbs`, at most
+/// 256 px, JPEG or PNG), made on first view and kept per version. 415
+/// `FILES_NO_THUMBNAIL` for what has none (not a picture or PDF this server
+/// reads, too large, broken, encrypted); 404 for
 /// a folder or another user's file, as the content.
 pub async fn thumb(
     Extension(session): Extension<SessionState>,
@@ -1030,7 +1031,7 @@ pub async fn thumb(
     })
     .await?;
     let no_thumb = || status(StatusCode::UNSUPPORTED_MEDIA_TYPE, codes::NO_THUMBNAIL, "This file has no thumbnail");
-    if f.is_folder() || kinds::kind_of(&f.name, &f.mime) != "images" {
+    if f.is_folder() || !matches!(kinds::kind_of(&f.name, &f.mime), "images" | "pdf") {
         return Err(no_thumb());
     }
     let etag = format!("t-{}", v.sha256);
