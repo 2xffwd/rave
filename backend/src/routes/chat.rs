@@ -1116,7 +1116,7 @@ pub async fn viewing(Extension(session): Extension<SessionState>, Json(b): Json<
 }
 
 /// Internal mode with the user's chat on: the bridges and the user's Matrix id.
-async fn bridge_ctx(user: &str) -> Result<(&'static std::sync::Arc<BridgeLogins>, String), AppError> {
+pub(super) async fn bridge_ctx(user: &str) -> Result<(&'static std::sync::Arc<BridgeLogins>, String), AppError> {
     let m = manager()?;
     let bridges = m.bridges().ok_or_else(|| AppError::NotFound("This server has no bridges".to_string()))?;
     let c = client(user).await?;
