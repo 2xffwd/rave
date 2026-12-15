@@ -74,6 +74,9 @@ More in [attachment search](attachment-search.md).
   *New event*), Settings sections, chats and folders show as quick jumps above the hits. The
   arrow keys move through everything, Enter opens, Ctrl+Enter (⌘Enter) opens in a new window,
   Esc closes. A product that takes too long is left out with a note; the others still show.
+  Tasks covers every task list and shared board: card titles, notes and the comments Rave keeps
+  itself (a shared board's comments live in its chat room and are not searched), each hit with
+  its list or board, done cards after open ones.
 - Results as you type, ranked, across all folders, from Rave's own index (Tantivy).
 - Words inside PDF, Word, Excel, PowerPoint, OpenDocument, RTF and text attachments (read by Rave
   itself), and in scanned PDFs, faxes

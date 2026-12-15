@@ -447,7 +447,7 @@ function useSections({
         const x = hit.item;
         return {
           primary: <span className={cn(x.completed && "text-muted-foreground line-through")}>{mark(x.title)}</span>,
-          secondary: x.completed ? t("done") : undefined,
+          secondary: [x.list_name, x.completed ? t("done") : null].filter(Boolean).join(" · ") || undefined,
           aside: x.due ? formatDate(x.due_all_day ? `${x.due}T00:00:00` : x.due) : undefined,
         };
       }

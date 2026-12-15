@@ -35,7 +35,10 @@ export type GlobalSearchGroup =
   | GroupBase<"files", FileEntry>
   | GroupBase<"contacts", Contact>
   | GroupBase<"calendar", CalendarEvent>
-  | GroupBase<"tasks", Task>;
+  | GroupBase<"tasks", TaskHit>;
+
+/** A task hit names its list or shared board. */
+export type TaskHit = Task & { list_name?: string | null };
 
 export interface GlobalSearchResponse {
   query: string;
@@ -58,7 +61,7 @@ export type GlobalHit =
   | { kind: "files"; item: FileEntry }
   | { kind: "contacts"; item: Contact }
   | { kind: "calendar"; item: CalendarEvent }
-  | { kind: "tasks"; item: Task };
+  | { kind: "tasks"; item: TaskHit };
 
 /** The products with a search of their own that "Show all" can hand the query to. */
 export function hasShowAll(kind: GlobalSearchKind): boolean {

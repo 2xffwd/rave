@@ -47,7 +47,7 @@ const groups = (over: Partial<Record<GlobalSearchGroup["kind"], Partial<GlobalSe
       },
       { kind: "contacts", status: "ok", total: 1, items: [{ id: "c1", email: "carol@example.com", name: "Carol Picnic", company: "", notes: "", is_favorite: false, last_contacted: null, contact_count: 0, source: "manual", created_at: "", updated_at: "" }] },
       { kind: "calendar", status: "ok", total: 0, items: [] },
-      { kind: "tasks", status: "ok", total: 1, items: [{ id: "t1", list_id: 3, uid: "u1", title: "Pack the picnic basket", notes: "", due: null, due_all_day: false, due_zone: null, priority: 0, completed: false, completed_at: null, parent_id: null, reminder_minutes: null, mail: null, created_at: null, updated_at: null, can_write: true, position: 0, assignees: [], assigned_to_me: false }] },
+      { kind: "tasks", status: "ok", total: 1, items: [{ id: "t1", list_id: 3, uid: "u1", title: "Pack the picnic basket", notes: "", due: null, due_all_day: false, due_zone: null, priority: 0, completed: false, completed_at: null, parent_id: null, reminder_minutes: null, mail: null, created_at: null, updated_at: null, can_write: true, position: 0, assignees: [], assigned_to_me: false, list_name: "Garden party" }] },
     ] as GlobalSearchGroup[]
   ).map((g) => ({ ...g, ...(over[g.kind] ?? {}) }) as GlobalSearchGroup);
 
@@ -155,6 +155,7 @@ describe("global search", () => {
     act(() => useUiStore.getState().setGlobalSearchOpen(true));
     input = screen.getByTestId("global-search-input") as HTMLInputElement;
     await typeQuery(input, "picnic");
+    expect(screen.getByTestId("global-search-hit-tasks").textContent).toContain("Garden party");
     fireEvent.click(screen.getByTestId("global-search-hit-tasks"));
     expect(useUiStore.getState()).toMatchObject({ viewMode: "tasks", taskListId: 3, taskId: "t1" });
 

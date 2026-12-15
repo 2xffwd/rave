@@ -15,7 +15,12 @@
 //! - `calendar`: the title, place and description of the events of Rave's
 //!   own calendar and the shown other calendars, upcoming first (soonest
 //!   first), then past ones (latest first); items as `GET /api/calendar/events`.
-//! - `tasks`: `GET /api/tasks?q=`, open tasks first; items as its `tasks`.
+//! - `tasks`: every task list and shared board, as `GET /api/tasks?q=`
+//!   (titles and notes, `label:`, `milestone:`, `#12`), plus the comments
+//!   Rave keeps itself (tasks of lists that are not shared boards; a board's
+//!   comments are in its Matrix room, which no index holds). Open cards
+//!   first, then done ones; a title match before a notes or comment match.
+//!   Items as its `tasks`, each with `list_name` (its list or board).
 //!
 //! `status` is `ok`, `off` (the product is not on for this user or server:
 //! no items), `timeout` (it took longer than its budget: no items, the
@@ -277,14 +282,73 @@ fn upcoming_first(events: Vec<db::calendar::CalendarEvent>, now: &str) -> Vec<db
 
 async fn tasks(session: SessionState, s: AppServices, q: String, limit: usize) -> Result<Found, AppError> {
     test_delay(&session.user_hash, Kind::Tasks).await;
-    let params = crate::routes::tasks::TasksQuery { q: Some(q), status: Some("all".to_string()), ..Default::default() };
+    let pool = s.db_pool_manager.clone();
+    let user = session.user_hash.clone();
+    let params = crate::routes::tasks::TasksQuery { q: Some(q.clone()), status: Some("all".to_string()), ..Default::default() };
     let mut v = answer(crate::routes::tasks::list_tasks(Extension(session), Extension(s.db_pool_manager), Query(params)).await).await?;
-    let mut all = array(&mut v, "tasks");
+    let found = array(&mut v, "tasks");
+    let query = crate::tasks::marks::Query::parse(&q);
+    // The task search reads titles and notes; comments kept in Rave (tasks of
+    // lists other than shared boards) are read here too. A shared board's
+    // comments are in its Matrix room, which no index of Rave's holds.
+    let (lists, by_comment) = db::pool::with_user_db(&pool, &user, move |conn| {
+        let lists = crate::tasks::store::lists(conn)?;
+        let mut by_comment = Vec::new();
+        if !query.words.is_empty() && !query.has_marks() {
+            let shown: std::collections::HashSet<i64> = lists.iter().map(|l| l.id).collect();
+            let mut st = conn
+                .prepare("SELECT c.task_id, c.body FROM task_comments c JOIN tasks t ON t.id = c.task_id ORDER BY c.created_at DESC")
+                .map_err(|e| e.to_string())?;
+            let rows = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))).map_err(|e| e.to_string())?;
+            let mut ids: Vec<String> = Vec::new();
+            for row in rows {
+                let (id, body) = row.map_err(|e| e.to_string())?;
+                let body = body.to_lowercase();
+                if !ids.contains(&id) && query.words.iter().all(|w| body.contains(w.as_str())) {
+                    ids.push(id);
+                }
+                if ids.len() >= 200 {
+                    break;
+                }
+            }
+            for id in ids {
+                if let Some(t) = crate::tasks::store::task(conn, &id)?
+                    && shown.contains(&t.list_id)
+                {
+                    by_comment.push(t);
+                }
+            }
+        }
+        Ok((lists, by_comment))
+    })
+    .await
+    .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?;
+    let names: std::collections::HashMap<i64, String> = lists.into_iter().map(|l| (l.id, l.name)).collect();
+    let words = crate::tasks::marks::Query::parse(&q).words;
+    let mut all: Vec<(bool, bool, Value)> = Vec::new();
+    for t in found.into_iter().chain(by_comment.into_iter().map(|t| serde_json::to_value(t).unwrap_or(Value::Null))) {
+        if all.iter().any(|(_, _, x)| x["id"] == t["id"]) {
+            continue;
+        }
+        let done = t["completed"].as_bool() == Some(true);
+        let title = t["title"].as_str().unwrap_or("").to_lowercase();
+        let in_title = !words.is_empty() && words.iter().all(|w| title.contains(w.as_str()));
+        all.push((done, !in_title, t));
+    }
     let total = all.len() as u64;
-    // Open tasks first, each part in the search's order.
-    all.sort_by_key(|t| t["completed"].as_bool() == Some(true));
-    all.truncate(limit);
-    Ok(Some((all, Some(total))))
+    // Open cards first, then done ones; within each, a match in the title
+    // before one in the notes or comments; otherwise in the search's order.
+    all.sort_by_key(|(done, not_title, _)| (*done, *not_title));
+    let items = all
+        .into_iter()
+        .take(limit)
+        .map(|(_, _, mut t)| {
+            let list = t["list_id"].as_i64().and_then(|id| names.get(&id).cloned());
+            t["list_name"] = json!(list);
+            t
+        })
+        .collect();
+    Ok(Some((items, Some(total))))
 }
 
 #[cfg(test)]

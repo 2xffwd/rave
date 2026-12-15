@@ -59,6 +59,13 @@ impl Env {
         assert!(status.is_success(), "{v}");
         let (_, v) = self.call("GET", "/api/tasks/lists", None).await;
         let list = v["lists"][0]["id"].as_i64().unwrap();
+        let (status, t) = self.call("POST", "/api/tasks", Some(json!({ "list_id": list, "title": "Book the train", "notes": "for the picnic" }))).await;
+        assert_eq!(status, StatusCode::CREATED, "{t}");
+        let (status, t) = self.call("POST", "/api/tasks", Some(json!({ "list_id": list, "title": "Call the venue" }))).await;
+        assert_eq!(status, StatusCode::CREATED, "{t}");
+        let id = t["id"].as_str().unwrap();
+        let (status, c) = self.call("POST", &format!("/api/tasks/{id}/comments"), Some(json!({ "body": "Ask whether a picnic is allowed" }))).await;
+        assert!(status.is_success(), "{c}");
         for (title, done) in [("Buy picnic blanket", true), ("Pack the picnic basket", false)] {
             let (status, t) = self.call("POST", "/api/tasks", Some(json!({ "list_id": list, "title": title }))).await;
             assert_eq!(status, StatusCode::CREATED, "{t}");
@@ -103,8 +110,13 @@ async fn every_product_is_searched_and_grouped_in_order() {
     assert_eq!(titles(group(&v, "contacts"), "name"), ["Carol Picnic"]);
     assert_eq!(titles(group(&v, "calendar"), "title"), ["Picnic in the park"]);
     let tasks = group(&v, "tasks");
-    assert_eq!(titles(tasks, "title"), ["Pack the picnic basket", "Buy picnic blanket"], "open tasks first");
-    assert_eq!(tasks["total"], 2);
+    assert_eq!(
+        titles(tasks, "title"),
+        ["Pack the picnic basket", "Book the train", "Call the venue", "Buy picnic blanket"],
+        "open cards first, a title match first; notes and comments found too; done cards last"
+    );
+    assert_eq!(tasks["total"], 4);
+    assert!(titles(tasks, "list_name").iter().all(|n| !n.is_empty()), "each with its list's name");
 
     // The limit is per group.
     let (_, v) = e.call("GET", "/api/search/all?q=picnic&limit=1", None).await;
@@ -147,5 +159,5 @@ async fn a_slow_product_times_out_and_the_others_still_answer() {
     let mail = group(&v, "mail");
     assert_eq!((mail["status"].as_str(), mail["items"].as_array().unwrap().len()), (Some("timeout"), 0));
     assert_eq!(group(&v, "contacts")["status"], "ok");
-    assert_eq!(titles(group(&v, "tasks"), "title").len(), 2, "partial results");
+    assert_eq!(titles(group(&v, "tasks"), "title").len(), 4, "partial results");
 }

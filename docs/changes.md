@@ -251,7 +251,8 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
 - **Global search** ([#116](https://github.com/henrikekblad/rave/issues/116),
   [features.md](features.md#search)): `GET /api/search/all?q=&limit=` asks each product's own
   search at once (the handlers of `POST /api/search` without the IMAP server, `GET /api/chat/search`,
-  `GET /api/files/search`, `GET /api/contacts`, `GET /api/tasks`, and a `LIKE` over the title,
+  `GET /api/files/search`, `GET /api/contacts`, `GET /api/tasks` (plus the comments in
+  `task_comments`; items with `list_name`, open before done, title matches first), and a `LIKE` over the title,
   place and description of the own and the shown other calendars' events), each within 800 ms,
   and answers `{query, groups: [{kind, status, total, items}]}` in the order mail, chat, files,
   contacts, calendar, tasks. `status` is `ok`, `off` (Files not enabled, no chat index, a mail-only
