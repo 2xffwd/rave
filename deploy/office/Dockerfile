@@ -34,7 +34,7 @@ ARG WORDCRAFT_CLI_ARM64=ccc5fe7b0b705c13dd7ab136f16a62689f58a7abbd85f3f98da97354
 ARG DECKCRAFT_CLI_AMD64=3ba276cb994b598aa20dfc3d32aaa39a025deeac59aeaba2c55c120b07d920c8
 ARG DECKCRAFT_CLI_ARM64=f0a66c96490484d99cdcd1c2079ee378551e45171f12e1e54beb3b8387b8fea4
 WORKDIR /w
-COPY bridge.html link-guard.mjs save-plan.mjs formats.json /w/
+COPY bridge.html link-guard.mjs save-plan.mjs font-feed.mjs formats.json /w/
 # fetch <app> <tag> <file> <sha256>: download into dl/<app>/ and verify.
 RUN cat > /usr/local/bin/fetch <<'EOF' && chmod +x /usr/local/bin/fetch
 #!/bin/sh
@@ -66,7 +66,7 @@ RUN set -e; versions=""; \
     # Stored gzipped only; nginx serves them with gzip_static (and gunzip).
     find out/html -name '*.wasm' -o -name '*.js' -o -name '*.mjs' | xargs gzip -9; \
     sed "s#/\* @VERSIONS@ \*/#$versions#" bridge.html > out/html/bridge.html; \
-    cp link-guard.mjs save-plan.mjs formats.json out/html/; \
+    cp link-guard.mjs save-plan.mjs font-feed.mjs formats.json out/html/; \
     grep -q '"wordcraft": "' out/html/bridge.html
 RUN set -e; case "$TARGETARCH" in \
       amd64|"") arch=x86_64; w=$WORDCRAFT_CLI_AMD64; d=$DECKCRAFT_CLI_AMD64 ;; \
@@ -88,6 +88,15 @@ COPY convert/Cargo.toml convert/Cargo.lock ./
 COPY convert/src ./src
 RUN cargo build --release --locked && cp target/release/rave-office-convert /rave-office-convert
 
+# Noto Sans and Noto Serif (Latin, Greek, Cyrillic; four styles each) for the
+# editors' bundled fonts (fonts.json), without the rest of fonts-noto-core.
+FROM ${DEBIAN_IMAGE} AS noto
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends fonts-noto-core \
+ && mkdir /out \
+ && for f in NotoSans NotoSerif; do for s in Regular Bold Italic BoldItalic; do cp "/usr/share/fonts/truetype/noto/$f-$s.ttf" /out/; done; done \
+ && cp /usr/share/doc/fonts-noto-core/copyright /out/fonts-noto-core.copyright
+
 FROM ${DEBIAN_IMAGE}
 # nginx (with gzip_static and gunzip), envsubst, and fonts for the CLIs'
 # PDFs: Carlito and Caladea are metric-compatible with Calibri and Cambria,
@@ -98,6 +107,25 @@ RUN apt-get update \
  && useradd --system --uid 10101 --home-dir /nonexistent --shell /usr/sbin/nologin office
 COPY --from=artcraft /w/out/html /usr/share/nginx/html
 COPY --from=artcraft /w/out/bin /opt/artcraft/bin
+COPY --from=noto /out /usr/share/rave-office/noto
+COPY fonts.json NOTICE.txt /usr/share/rave-office/
+# W8 (README, "Bundled fonts"): the fonts fonts.json names, served from
+# /fonts/<hash>/ (the hash of the files and the list, so the URLs can be kept a
+# year) with their licences. Liberation, Carlito and Caladea are the CLIs' own
+# files, linked rather than copied; Noto comes from the stage above.
+RUN set -e; d=/usr/share/nginx/html/fonts; new=$d/.new; mkdir -p "$new/LICENSES"; \
+    for f in $(grep -o '"[A-Za-z0-9._-]*\.ttf"' /usr/share/rave-office/fonts.json | tr -d '"'); do \
+      p=$(find /usr/share/fonts /usr/share/rave-office/noto -name "$f" -type f | head -n 1); \
+      [ -n "$p" ] || { echo "fonts.json: $f is in no package" >&2; exit 1; }; \
+      ln -s "$p" "$new/$f"; \
+    done; \
+    for pkg in fonts-liberation2 fonts-crosextra-carlito fonts-crosextra-caladea; do cp "/usr/share/doc/$pkg/copyright" "$new/LICENSES/$pkg.txt"; done; \
+    cp /usr/share/rave-office/noto/fonts-noto-core.copyright "$new/LICENSES/fonts-noto-core.txt"; \
+    cp /usr/share/rave-office/fonts.json /usr/share/rave-office/NOTICE.txt "$new/"; \
+    hash=$(cd "$new" && cat fonts.json *.ttf | sha256sum | cut -c1-16); \
+    mv "$new" "$d/$hash"; \
+    sed -i "s#@FONTS_DIR@#./fonts/$hash/#" /usr/share/nginx/html/bridge.html; \
+    grep -q "'./fonts/$hash/'" /usr/share/nginx/html/bridge.html
 COPY --from=convert /rave-office-convert /usr/local/bin/rave-office-convert
 COPY nginx.conf default.conf.template /etc/nginx/rave-office/
 COPY rave-office-entry /usr/local/bin/rave-office-entry
