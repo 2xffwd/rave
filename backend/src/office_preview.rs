@@ -3,14 +3,17 @@
 //! `OFFICE_CONVERTER_URL`) and shown with the same pdf.js preview as PDFs.
 //!
 //! With `OFFICE_CLI_URL` (the converter of the `rave-office` image, see
-//! deploy/office/) Word, OpenDocument text, RTF and PowerPoint files (`doc`,
-//! `docx`, `odt`, `rtf`, `ppt`, `pptx`) go to ArtCraft's `wordcraft-cli` /
-//! `deckcraft-cli` instead, which answer the same
+//! deploy/office/) Word, OpenDocument text, RTF, PowerPoint and Excel files
+//! ([`CLI_FORMATS`]) go to ArtCraft's `wordcraft-cli` / `deckcraft-cli` /
+//! `gridcraft-cli` instead, which answer the same
 //! `POST /forms/libreoffice/convert` as Gotenberg and are many times faster.
-//! Spreadsheets and OpenDocument presentations stay on Gotenberg. When the CLI fails and Gotenberg is configured, the file goes
-//! to Gotenberg; the CLI then gets at most half the time, so both fit in
-//! `OFFICE_PREVIEW_TIMEOUT_SECS`. Either one alone works: without Gotenberg
-//! the other formats are not previewed ([`ConvertError::Unsupported`]).
+//! OpenDocument spreadsheets go to Gotenberg first and to the CLI only
+//! without it ([`CLI_LAST_FORMATS`]); old Excel files (`xls`) and
+//! OpenDocument presentations only to Gotenberg. When the first converter
+//! fails and there is a second, the file goes to that one; the first then
+//! gets at most half the time, so both fit in `OFFICE_PREVIEW_TIMEOUT_SECS`.
+//! Either one alone works: without Gotenberg `xls` and `odp` are not
+//! previewed ([`ConvertError::Unsupported`]).
 //!
 //! Attachments are untrusted: only types on the allow-list (content type and
 //! file name extension must agree) and up to `OFFICE_PREVIEW_MAX_MB` are sent,
@@ -76,7 +79,7 @@ pub fn looks_like(ext: &str, data: &[u8]) -> bool {
     const OLE: &[u8] = &[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
     const RTF: &[u8] = b"{\\rtf";
     match ext {
-        "docx" | "xlsx" | "pptx" | "odt" | "ods" | "odp" => data.starts_with(ZIP),
+        "docx" | "xlsx" | "xlsm" | "xltx" | "xltm" | "pptx" | "odt" | "ods" | "odp" => data.starts_with(ZIP),
         "doc" => data.starts_with(OLE) || data.starts_with(RTF),
         "xls" | "ppt" => data.starts_with(OLE),
         "rtf" => data.starts_with(RTF),
@@ -93,6 +96,10 @@ const FORMATS: &[(&str, &[&str])] = &[
     ("rtf", &["application/rtf", "text/rtf", "application/x-rtf", "text/richtext"]),
     ("xls", &["application/vnd.ms-excel"]),
     ("xlsx", &["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"]),
+    // Lower case: content types are compared lower-cased.
+    ("xlsm", &["application/vnd.ms-excel.sheet.macroenabled.12"]),
+    ("xltx", &["application/vnd.openxmlformats-officedocument.spreadsheetml.template"]),
+    ("xltm", &["application/vnd.ms-excel.template.macroenabled.12"]),
     ("ods", &["application/vnd.oasis.opendocument.spreadsheet"]),
     ("ppt", &["application/vnd.ms-powerpoint"]),
     ("pptx", &["application/vnd.openxmlformats-officedocument.presentationml.presentation"]),
@@ -186,9 +193,18 @@ impl std::fmt::Display for ConvertError {
 
 /// The formats the ArtCraft CLIs convert (`OFFICE_CLI_URL`): Word,
 /// OpenDocument text and RTF with `wordcraft-cli`, PowerPoint with
-/// `deckcraft-cli`. Spreadsheets stay on Gotenberg (GridCraft prints
-/// style-only empty cells as pages), and so does `odp`.
-pub const CLI_FORMATS: &[&str] = &["doc", "docx", "odt", "rtf", "ppt", "pptx"];
+/// `deckcraft-cli`, Excel workbooks and templates with `gridcraft-cli`
+/// (every sheet, with its page setup). `xls` stays on Gotenberg (GridCraft's
+/// import drops the page setup), and so does `odp` (DeckCraft cannot read
+/// it).
+pub const CLI_FORMATS: &[&str] = &["doc", "docx", "odt", "rtf", "ppt", "pptx", "xlsx", "xlsm", "xltx", "xltm"];
+
+/// Formats the CLI converts only after Gotenberg (or without it): GridCraft
+/// reads an OpenDocument spreadsheet's data but not its styles, page setup
+/// or hidden sheets (storytold/gridcraft#4868, #4442), so LibreOffice's PDF
+/// is the better one; the CLI's is still a preview when there is no
+/// Gotenberg.
+pub const CLI_LAST_FORMATS: &[&str] = &["ods"];
 
 /// Which converter made (or was asked for) a PDF; for the log.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -353,7 +369,8 @@ impl OfficePreview {
     }
 
     /// The converters that take `ext`, in the order they are tried: the CLI
-    /// first for [`CLI_FORMATS`], then Gotenberg.
+    /// first for [`CLI_FORMATS`], then Gotenberg, then the CLI for
+    /// [`CLI_LAST_FORMATS`].
     fn converters_for(&self, ext: &str) -> Vec<(Converter, &url::Url)> {
         let mut out = Vec::with_capacity(2);
         if let Some(cli) = &self.cli
@@ -363,6 +380,11 @@ impl OfficePreview {
         }
         if let Some(g) = &self.endpoint {
             out.push((Converter::Gotenberg, g));
+        }
+        if let Some(cli) = &self.cli
+            && CLI_LAST_FORMATS.contains(&ext)
+        {
+            out.push((Converter::Cli, cli));
         }
         out
     }
@@ -545,9 +567,10 @@ impl OfficePreview {
         Ok(pdf)
     }
 
-    /// The PDF from the first converter for `ext` that makes one: the CLI
-    /// (with at most half of `timeout` when Gotenberg is there to fall back
-    /// on), then Gotenberg with the time left. The last error otherwise.
+    /// The PDF from the first converter for `ext` that makes one
+    /// ([`Self::converters_for`]): the first with at most half of `timeout`
+    /// when there is a second to fall back on, the second with the time
+    /// left. The last error otherwise.
     async fn convert_any(&self, ext: &str, data: &[u8], timeout: Duration) -> Result<Vec<u8>, ConvertError> {
         if self.cache_only {
             return Err(ConvertError::NotCached);
@@ -568,8 +591,8 @@ impl OfficePreview {
                     return Ok(pdf);
                 }
                 Err(e) => {
-                    if i + 1 < converters.len() {
-                        tracing::info!(converter = which.name(), error = %e, ext, "Office preview: the CLI failed, trying Gotenberg");
+                    if let Some((next, _)) = converters.get(i + 1) {
+                        tracing::info!(converter = which.name(), next = next.name(), error = %e, ext, "Office preview: the converter failed, trying the next");
                     }
                     last = e;
                 }
@@ -743,7 +766,7 @@ mod tests {
     fn only_files_that_start_like_their_format_are_sent() {
         let zip = b"PK\x03\x04rest";
         let ole = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, 0];
-        for ext in ["docx", "xlsx", "pptx", "odt", "ods", "odp"] {
+        for ext in ["docx", "xlsx", "xlsm", "xltx", "xltm", "pptx", "odt", "ods", "odp"] {
             assert!(looks_like(ext, zip), "{ext}");
             assert!(!looks_like(ext, &ole), "{ext}");
             assert!(!looks_like(ext, b"<html><script>"), "{ext}");
@@ -913,6 +936,11 @@ mod tests {
         assert_eq!(office_extension("application/vnd.ms-excel", Some("old.xls")), Some("xls"));
         assert_eq!(office_extension("application/vnd.ms-powerpoint", Some("old.ppt")), Some("ppt"));
         assert_eq!(office_extension("application/vnd.oasis.opendocument.text", Some(".odt")), Some("odt"));
+        // Macro-enabled workbooks and templates, their types in any case.
+        assert_eq!(office_extension("application/vnd.ms-excel.sheet.macroEnabled.12", Some("Model.xlsm")), Some("xlsm"));
+        assert_eq!(office_extension("application/vnd.ms-excel.template.macroEnabled.12", None), Some("xltm"));
+        assert_eq!(office_extension("application/octet-stream", Some("form.xltx")), Some("xltx"));
+        assert_eq!(office_extension("application/vnd.ms-excel.sheet.macroenabled.12", Some("run.exe")), None);
     }
 
     #[test]
@@ -1067,21 +1095,23 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn word_odt_rtf_and_powerpoint_go_to_the_cli_and_the_rest_to_gotenberg() {
+    async fn word_odt_rtf_powerpoint_and_spreadsheets_go_to_the_cli_and_the_rest_to_gotenberg() {
         let (gotenberg, g_hits) = fake((200, "%PDF-1.7 gotenberg"), Duration::ZERO).await;
         let (cli, c_hits) = fake((200, "%PDF-1.7 cli"), Duration::ZERO).await;
         let dir = tempfile::tempdir().unwrap();
         let p = both(&gotenberg, &cli, dir.path(), Duration::from_secs(5));
-        for ext in ["docx", "doc", "odt", "rtf", "pptx", "ppt"] {
+        let to_cli = ["docx", "doc", "odt", "rtf", "pptx", "ppt", "xlsx", "xlsm", "xltx", "xltm"];
+        for ext in to_cli {
             assert_eq!(p.pdf(USER, ext, ext.as_bytes(), || true).await.unwrap(), b"%PDF-1.7 cli", "{ext}");
         }
-        for ext in ["xlsx", "xls", "ods", "odp"] {
+        // ods too: Gotenberg first (it keeps the styles and page setup).
+        for ext in ["xls", "ods", "odp"] {
             assert_eq!(p.pdf(USER, ext, ext.as_bytes(), || true).await.unwrap(), b"%PDF-1.7 gotenberg", "{ext}");
         }
-        assert_eq!((c_hits.load(Ordering::SeqCst), g_hits.load(Ordering::SeqCst)), (6, 4));
+        assert_eq!((c_hits.load(Ordering::SeqCst), g_hits.load(Ordering::SeqCst)), (to_cli.len(), 3));
         // The same cache, whichever made it.
         assert_eq!(p.pdf(USER, "docx", b"docx", || true).await.unwrap(), b"%PDF-1.7 cli");
-        assert_eq!(c_hits.load(Ordering::SeqCst), 6);
+        assert_eq!(c_hits.load(Ordering::SeqCst), to_cli.len());
     }
 
     #[tokio::test]
@@ -1096,15 +1126,16 @@ mod tests {
             assert_eq!(c_hits.load(Ordering::SeqCst), 1);
         }
         assert_eq!(g_hits.load(Ordering::SeqCst), 4);
-        // The same for OpenDocument text and RTF (the converter refuses an
-        // .odt whose mimetype entry is not first with a 400).
-        for ext in ["odt", "rtf"] {
+        // The same for OpenDocument text, RTF and spreadsheets (the converter
+        // refuses an .odt whose mimetype entry is not first with a 400, and
+        // a spreadsheet that prints to too many pages with a 422).
+        for ext in ["odt", "rtf", "xlsx", "xlsm"] {
             let (cli, c_hits) = fake((400, "the file does not start like its format"), Duration::ZERO).await;
             let p = both(&gotenberg, &cli, dir.path(), Duration::from_secs(5));
             assert_eq!(p.pdf(USER, ext, ext.as_bytes(), || true).await.unwrap(), b"%PDF-1.7 gotenberg", "{ext}");
             assert_eq!(c_hits.load(Ordering::SeqCst), 1);
         }
-        assert_eq!(g_hits.load(Ordering::SeqCst), 6);
+        assert_eq!(g_hits.load(Ordering::SeqCst), 8);
         // An unreachable CLI too.
         let p = both(&gotenberg, "http://127.0.0.1:9", dir.path(), Duration::from_secs(5));
         assert_eq!(p.pdf(USER, "pptx", b"unreachable", || true).await.unwrap(), b"%PDF-1.7 gotenberg");
@@ -1124,7 +1155,25 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_cli_alone_converts_word_odt_rtf_and_powerpoint_only() {
+    async fn an_ods_goes_to_gotenberg_first_and_to_the_cli_when_it_fails() {
+        let dir = tempfile::tempdir().unwrap();
+        let (cli, c_hits) = fake((200, "%PDF-1.7 cli"), Duration::ZERO).await;
+        let (gotenberg, g_hits) = fake((200, "%PDF-1.7 gotenberg"), Duration::ZERO).await;
+        let p = both(&gotenberg, &cli, dir.path(), Duration::from_secs(5));
+        assert_eq!(p.pdf(USER, "ods", b"sheet one", || true).await.unwrap(), b"%PDF-1.7 gotenberg");
+        assert_eq!((g_hits.load(Ordering::SeqCst), c_hits.load(Ordering::SeqCst)), (1, 0));
+        // Gotenberg cannot read it (or is down): the CLI's preview.
+        let (bad_gotenberg, bg_hits) = fake((422, "no"), Duration::ZERO).await;
+        let p = both(&bad_gotenberg, &cli, dir.path(), Duration::from_secs(5));
+        assert_eq!(p.pdf(USER, "ods", b"sheet two", || true).await.unwrap(), b"%PDF-1.7 cli");
+        assert_eq!((bg_hits.load(Ordering::SeqCst), c_hits.load(Ordering::SeqCst)), (1, 1));
+        let p = both("http://127.0.0.1:9", &cli, dir.path(), Duration::from_secs(5));
+        assert_eq!(p.pdf(USER, "ods", b"sheet three", || true).await.unwrap(), b"%PDF-1.7 cli");
+        assert_eq!(c_hits.load(Ordering::SeqCst), 2);
+    }
+
+    #[tokio::test]
+    async fn the_cli_alone_converts_word_odt_rtf_powerpoint_and_spreadsheets_only() {
         let (cli, hits) = fake((200, "%PDF-1.7 cli"), Duration::ZERO).await;
         let dir = tempfile::tempdir().unwrap();
         let mut config = config_with(dir.path().to_str().unwrap(), "", false, false);
@@ -1132,10 +1181,13 @@ mod tests {
         config.office_cli_url = Some(cli);
         let p = OfficePreview::from_config(&config).expect("previews with the CLI alone");
         assert!(p.handles("docx") && p.handles("ppt") && p.handles("odt") && p.handles("rtf"));
-        assert!(!p.handles("xlsx") && !p.handles("ods") && !p.handles("odp"));
+        assert!(p.handles("xlsx") && p.handles("xlsm") && p.handles("ods"));
+        assert!(!p.handles("xls") && !p.handles("odp"));
         assert_eq!(p.pdf(USER, "docx", b"a", || true).await.unwrap(), b"%PDF-1.7 cli");
-        assert_eq!(p.pdf(USER, "xlsx", b"b", || true).await, Err(ConvertError::Unsupported));
-        assert_eq!(hits.load(Ordering::SeqCst), 1);
+        assert_eq!(p.pdf(USER, "xlsx", b"c", || true).await.unwrap(), b"%PDF-1.7 cli");
+        assert_eq!(p.pdf(USER, "ods", b"d", || true).await.unwrap(), b"%PDF-1.7 cli");
+        assert_eq!(p.pdf(USER, "xls", b"b", || true).await, Err(ConvertError::Unsupported));
+        assert_eq!(hits.load(Ordering::SeqCst), 3);
         // A bad CLI URL next to Gotenberg leaves Gotenberg doing everything.
         config.office_converter_url = Some("http://gotenberg:3000".into());
         config.office_cli_url = Some("ftp://office".into());

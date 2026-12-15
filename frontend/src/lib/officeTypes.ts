@@ -1,6 +1,6 @@
 /**
  * Office attachments the server can preview as PDF (capability
- * `office_preview`, a Gotenberg/LibreOffice converter). Mirrors the backend's
+ * `office_preview`: Gotenberg and/or rave-office's converter). Mirrors the backend's
  * `office_preview::office_extension`: content type and file name must agree.
  */
 
@@ -13,6 +13,10 @@ const FORMATS: { ext: string; kind: OfficeKind; types: string[] }[] = [
   { ext: "rtf", kind: "document", types: ["application/rtf", "text/rtf", "application/x-rtf", "text/richtext"] },
   { ext: "xls", kind: "spreadsheet", types: ["application/vnd.ms-excel"] },
   { ext: "xlsx", kind: "spreadsheet", types: ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"] },
+  // Lower case: the content type is compared lower-cased.
+  { ext: "xlsm", kind: "spreadsheet", types: ["application/vnd.ms-excel.sheet.macroenabled.12"] },
+  { ext: "xltx", kind: "spreadsheet", types: ["application/vnd.openxmlformats-officedocument.spreadsheetml.template"] },
+  { ext: "xltm", kind: "spreadsheet", types: ["application/vnd.ms-excel.template.macroenabled.12"] },
   { ext: "ods", kind: "spreadsheet", types: ["application/vnd.oasis.opendocument.spreadsheet"] },
   { ext: "ppt", kind: "presentation", types: ["application/vnd.ms-powerpoint"] },
   { ext: "pptx", kind: "presentation", types: ["application/vnd.openxmlformats-officedocument.presentationml.presentation"] },
