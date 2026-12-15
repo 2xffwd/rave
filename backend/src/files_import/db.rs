@@ -16,7 +16,8 @@ pub mod kind {
 
 pub mod state {
     pub const RUNNING: &str = "running";
-    // `stopped`: by the user; Resume goes on where it stood.
+    /// By the user; Resume goes on where it stood.
+    pub const STOPPED: &str = "stopped";
     pub const DONE: &str = "done";
     /// Cannot go on by itself (`last_error_code` says why); Resume tries again.
     pub const ERROR: &str = "error";
