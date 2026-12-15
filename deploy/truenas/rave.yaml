@@ -12,7 +12,7 @@
 # Files is on (each user's own files with versions, thumbnails and search
 # inside them; FILES_ENABLED below).
 #
-# Office previews of Word, PowerPoint, OpenDocument text and RTF files are
+# Office previews of Word, Excel, PowerPoint, OpenDocument and RTF files are
 # built in (RAVE_OFFICE_PREVIEWS below). The rave-aio:full image instead of
 # :latest has every chat bridge; neither image has Tika or LibreOffice inside
 # since 0.19, so keep the tika service with either if you want it.
@@ -54,8 +54,9 @@ services:
       # tika service below and empty this to run without it (saves up to
       # 1.5 GB).
       TIKA_URL: http://tika:9998
-      # Office previews: Word, PowerPoint, OpenDocument text and RTF files
-      # open as a PDF, converted inside the container. "off": they download.
+      # Office previews: Word, Excel, PowerPoint, OpenDocument text and
+      # spreadsheet, and RTF files open as a PDF, converted inside the
+      # container. "off": they download.
       RAVE_OFFICE_PREVIEWS: "on"
       # Files: each user's own files and folders next to the mail, with
       # versions, thumbnails and search inside them. "false" hides it.

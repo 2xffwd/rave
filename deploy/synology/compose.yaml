@@ -11,7 +11,7 @@
 # Files is on (each user's own files with versions, thumbnails and search
 # inside them; FILES_ENABLED=false in .env hides it).
 #
-# Office previews of Word, PowerPoint, OpenDocument text and RTF files are
+# Office previews of Word, Excel, PowerPoint, OpenDocument and RTF files are
 # built in (RAVE_OFFICE_PREVIEWS=off in .env turns them off). The
 # rave-aio:full image instead of :latest has every chat bridge: change the
 # image line. Neither image has Tika or LibreOffice inside since 0.19.
@@ -113,9 +113,10 @@ services:
       # Optional, for rare formats (xlsb, Word/Excel 95): http://tika:9998
       # once the tika service below is on.
       TIKA_URL: ${TIKA_URL:-}
-      # Office previews (Word, PowerPoint, OpenDocument text, RTF): on unless
-      # RAVE_OFFICE_PREVIEWS=off. OFFICE_CONVERTER_URL: an optional Gotenberg
-      # for spreadsheet previews (deploy/aio/README.md, Office previews).
+      # Office previews (Word, Excel, PowerPoint, OpenDocument text and
+      # spreadsheets, RTF): on unless RAVE_OFFICE_PREVIEWS=off.
+      # OFFICE_CONVERTER_URL: an optional Gotenberg for xls and odp previews
+      # (deploy/aio/README.md, Office previews).
       RAVE_OFFICE_PREVIEWS: ${RAVE_OFFICE_PREVIEWS:-}
       RAVE_OFFICE_CONVERT_MEMORY: ${RAVE_OFFICE_CONVERT_MEMORY:-}
       OFFICE_CONVERTER_URL: ${OFFICE_CONVERTER_URL:-}

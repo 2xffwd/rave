@@ -44,10 +44,11 @@
 # the files are in /data/rave.
 #
 # Office previews (RAVE_OFFICE_PREVIEWS, on by default): rave-office-convert
-# with ArtCraft's command-line tools turns Word, PowerPoint, OpenDocument
-# text and RTF attachments into PDFs, on 127.0.0.1 as Rave's OFFICE_CLI_URL,
-# unless OFFICE_CLI_URL names another converter; off runs none. Gotenberg
-# (spreadsheets, OpenDocument presentations) and Tika (attachment search in
+# with ArtCraft's command-line tools turns Word, Excel, PowerPoint,
+# OpenDocument text and spreadsheet, and RTF attachments into PDFs, on
+# 127.0.0.1 as Rave's OFFICE_CLI_URL, unless OFFICE_CLI_URL names another
+# converter; off runs none. Gotenberg (xls, OpenDocument presentations) and
+# Tika (attachment search in
 # older formats) are not in the image: OFFICE_CONVERTER_URL and TIKA_URL can
 # name ones beside it. Up to 0.18 the full image had both inside; their
 # settings from then are read as described at legacy_converters.
@@ -589,7 +590,7 @@ legacy_converters() {
     unset TIKA_URL
   fi
   if [[ ${OFFICE_CONVERTER_URL:-} =~ ${local_url}:3000(/.*)?$ ]]; then
-    say "OFFICE_CONVERTER_URL=$OFFICE_CONVERTER_URL was the full image's built-in Gotenberg, which is gone since 0.19: ignored (the built-in converter previews Word, PowerPoint, OpenDocument text and RTF)"
+    say "OFFICE_CONVERTER_URL=$OFFICE_CONVERTER_URL was the full image's built-in Gotenberg, which is gone since 0.19: ignored (the built-in converter previews Word, Excel, PowerPoint, OpenDocument text and spreadsheets, and RTF)"
     unset OFFICE_CONVERTER_URL
   fi
   if [[ -n ${RAVE_BUILTIN_TIKA:-} ]]; then
@@ -626,9 +627,8 @@ bytes() {
 
 # rave-office-convert as the stack runs it (deploy/stack/compose.convert.yml:
 # the same settings and defaults), as its own user without capabilities or
-# new privileges, on 127.0.0.1 only (loopback-bind.so: the converter itself
-# listens on every address). Its files, including the documents it is
-# converting, in a directory of its own made new at each start, in root's
+# new privileges, on 127.0.0.1 only (CONVERT_HOST). Its files, including
+# the documents it is converting, in a directory of its own made new at each start, in root's
 # /run/rave-aio. The stack's container limits as process limits, which the
 # tools it runs inherit: at most 128 processes and threads, files up to
 # 512 MB, RAVE_OFFICE_CONVERT_MEMORY of address space per process (2g by
@@ -639,11 +639,10 @@ run_converter() {
   local home=$RUN_DIR/convert
   rm -rf "$home"
   install -d -m 0700 -o "$CONVERT_USER" -g "$CONVERT_USER" "$home" "$home/tmp"
-  as_user "$CONVERT_USER" "$home" CONVERT_PORT="$CONVERT_PORT" CONVERT_TMP="$home/tmp" \
-    CONVERT_MAX_MB="${RAVE_OFFICE_CONVERT_MAX_MB:-30}" \
+  as_user "$CONVERT_USER" "$home" CONVERT_HOST=127.0.0.1 CONVERT_PORT="$CONVERT_PORT" \
+    CONVERT_TMP="$home/tmp" CONVERT_MAX_MB="${RAVE_OFFICE_CONVERT_MAX_MB:-30}" \
     CONVERT_TIMEOUT_SECS="${OFFICE_PREVIEW_TIMEOUT_SECS:-60}" \
-    CONVERT_CONCURRENCY="${RAVE_OFFICE_CONVERT_CONCURRENCY:-2}" \
-    LD_PRELOAD="$LIB/loopback-bind.so" -- \
+    CONVERT_CONCURRENCY="${RAVE_OFFICE_CONVERT_CONCURRENCY:-2}" -- \
     prlimit --nproc=128 --fsize=$((512 * 1024 * 1024)) --core=0 \
     --as="$(bytes "${RAVE_OFFICE_CONVERT_MEMORY:-2g}")" -- \
     nice -n 10 "$CONVERT_BIN"
@@ -781,7 +780,7 @@ start() {
     *) say "Files: FILES_ENABLED=$FILES_ENABLED (Rave reads true or false)" ;;
   esac
   if [[ $office == 1 ]]; then
-    say "Office previews: built-in converter (Word, PowerPoint, OpenDocument text, RTF)${OFFICE_CONVERTER_URL:+; Gotenberg at $OFFICE_CONVERTER_URL for the rest}"
+    say "Office previews: built-in converter (Word, Excel, PowerPoint, OpenDocument text and spreadsheets, RTF)${OFFICE_CONVERTER_URL:+; Gotenberg at $OFFICE_CONVERTER_URL for the rest}"
   elif [[ -n ${OFFICE_CLI_URL:-} ]]; then
     say "Office previews: the converter at $OFFICE_CLI_URL${OFFICE_CONVERTER_URL:+; Gotenberg at $OFFICE_CONVERTER_URL}"
   else

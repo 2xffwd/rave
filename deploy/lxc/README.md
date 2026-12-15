@@ -1,7 +1,7 @@
 # Rave without Docker: Debian 13 and Proxmox LXC
 
 The same setup as the [Docker stack](../stack/README.md) (Rave and a Dovecot mail store, with
-previews of Word and PowerPoint files, and Apache Tika as an optional second reader of attachment
+previews of Word, Excel and PowerPoint files, and Apache Tika as an optional second reader of attachment
 text, off on new installs), installed from Debian 13 packages
 and Rave's release tarball, with systemd services instead of containers. For a Proxmox VE host there is a
 script that makes the container and runs the installer in it:
@@ -36,7 +36,7 @@ environment (the list is at the top of `install.sh`):
 | `RAVE_ADMIN_USER`, `RAVE_ADMIN_PASSWORD` | none | A first user who is an administrator. Without a password a random one is printed once. |
 | `RAVE_ADMIN_REQUIRE_2FA` | `true` | Administrators need two-step verification before Administration opens. |
 | `RAVE_TIKA` | `0` | `1` adds [Apache Tika](#tika-optional) (Java, up to 1.5 GB of memory) for the few formats Rave does not read itself: xlsb and Word/Excel 95. Rave 0.18 and later reads PDF, Office and OpenDocument attachments itself; before 0.18, without Tika only attachment names are indexed. Running `install.sh` again keeps a Tika that is installed (installs before 0.18 had it on by default) unless you give `RAVE_TIKA=0`, which stops it; `rave-admin tika remove` also removes it and Java. |
-| `RAVE_OFFICE` | `1` | [Office previews](#office-previews): Word, PowerPoint, OpenDocument text and RTF attachments and files shown as PDF, by Rave's converter with ArtCraft's command-line tools (about 230 MB; Rave 0.19 and later). With an older `RAVE_VERSION` it is set up by the update to 0.19. Running `install.sh` again keeps what is there: an install made before 0.19 gets it with `rave-admin office install`. `0` stops it; `rave-admin office remove` also removes it. |
+| `RAVE_OFFICE` | `1` | [Office previews](#office-previews): Word, Excel, PowerPoint, OpenDocument text and spreadsheet, and RTF attachments and files shown as PDF, by Rave's converter with ArtCraft's command-line tools (about 230 MB; Rave 0.19 and later). With an older `RAVE_VERSION` it is set up by the update to 0.19. Running `install.sh` again keeps what is there: an install made before 0.19 gets it with `rave-admin office install`. `0` stops it; `rave-admin office remove` also removes it. |
 | `RAVE_CHAT` | none | `1` (WhatsApp and Signal) or a list of bridges (`whatsapp,signal,slack`): turns on [chat with the bridges](#chat) at the end, with `rave-admin chat enable`. Not remembered: later it is `rave-admin chat enable` / `disable`. |
 | `RAVE_PORT`, `RAVE_TRUSTED_PROXIES` | `3001`, private ranges | Rave's port, and whose `X-Forwarded-For` it believes. Set it to your proxy's address (`10.0.0.5/32`): anything listed may claim any client address, so with all private ranges a LAN machine that reaches Rave directly can escape the per-source sign-in limits. |
 
@@ -51,7 +51,7 @@ settings.
 | Rave | release tarball, `/opt/rave/<version>`, `/opt/rave/current` | `0.0.0.0:3001` (`127.0.0.1` with Caddy) | `rave` |
 | Dovecot 2.4 | Debian (`dovecot-core`, `-imapd`, `-lmtpd`, `-sieve`, `-managesieved`) | IMAP 143, LMTP 24, ManageSieve 4190, doveadm API 8080, all on localhost; IMAPS 993 if asked | mail as `vmail` |
 | Office converter | `rave-office-convert` from the release tarball (`/opt/rave/current/bin`), ArtCraft's `wordcraft-cli`, `deckcraft-cli` and `gridcraft-cli` (SHA-256 pinned) in `/opt/rave-office`, Debian's fonts | `127.0.0.1:3000` (a socket that hands each connection into the converter's own network namespace) | `rave-office` |
-| Apache Tika 3.4.0 (optional) | `tika-server-standard` jar from Apache (SHA-512 pinned), Debian's Java 21 | `127.0.0.1:9998` | `tika` |
+| Apache Tika 3.4.0 (optional) | `tika-server-standard` jar from Apache (SHA-512 pinned), Debian's Java 21 | `127.0.0.1:9998` (a socket that hands each connection into Tika's own network namespace) | `tika` |
 | Caddy (optional) | Debian | 80, 443 | `caddy` |
 | Continuwuity 26.11.1 (chat, optional) | static release binary, SHA-256 pinned, `/opt/rave-chat` | `127.0.0.1:8008` | `continuwuity` |
 | mautrix bridges (chat, optional) | release binaries, SHA-256 pinned, `/opt/rave-chat` | `127.0.0.1:<the bridge's port>` | `mautrix-<bridge>` |
@@ -125,8 +125,13 @@ the stack's images, each checked against a SHA-256 pinned in `rave-admin`), plus
 [yq](https://github.com/mikefarah/yq), which the bridges' start script uses, and installs Debian's
 `ffmpeg` (voice messages and GIFs, as in the bridges' images). It writes a systemd unit for the
 homeserver (`rave-chat-matrix`) and one template for the bridges (`rave-chat-bridge@<bridge>`),
-each running as a user of its own with the same sandbox as Rave's unit; the homeserver may reach
-nothing but localhost, the bridges reach their networks. Everything listens on `127.0.0.1` only.
+each running as a user of its own with the same sandbox as Rave's unit. Everything listens on
+`127.0.0.1` only. Unlike the Office converter and Tika, they share the machine's network: the
+homeserver and the bridges talk to each other over `127.0.0.1`, and the bridges need the
+internet to reach their networks. The homeserver is not federated and trusts no other server,
+so it makes no connections of its own beyond the bridges; its unit's `IPAddressDeny=` would
+also keep it on localhost, but an unprivileged Proxmox container cannot load the BPF programs
+behind that and systemd then ignores it. Nothing limits where the bridges connect.
 Before each start of the homeserver, `rave-admin chat prepare` runs the stack's own
 `chat/init.sh` with this machine's paths: the homeserver's configuration (server name
 `chat.internal`, not federated), the bridges' appservice registrations with the double-puppeting
@@ -168,10 +173,11 @@ as password changes and Administration in the web, so all of them can be used at
 
 ## Office previews
 
-Word (doc, docx), PowerPoint (ppt, pptx), OpenDocument text (odt) and RTF attachments and files
-are shown as a PDF in Rave, as with the stack's `compose.convert.yml`, without Gotenberg or
-LibreOffice: Rave's converter, `rave-office-convert` (from `deploy/office/convert`, in the release
-tarball from 0.19 on), runs ArtCraft's command-line tools on each file. New installs have it
+Word (doc, docx), Excel (xlsx, xlsm, xltx, xltm), PowerPoint (ppt, pptx), OpenDocument text and
+spreadsheets (odt, ods) and RTF attachments and files are shown as a PDF in Rave, as with the
+stack's `compose.convert.yml`, without Gotenberg or LibreOffice: Rave's converter,
+`rave-office-convert` (from `deploy/office/convert`, in the release tarball from 0.19 on), runs
+ArtCraft's command-line tools on each file. New installs have it
 (`RAVE_OFFICE=1`); it costs about 230 MB on disk, a few MB of memory idle and up to 1 GB while
 it converts.
 
@@ -182,9 +188,10 @@ rave-admin office install    # set it up again (the same as RAVE_OFFICE=1)
 ```
 
 `install` installs Debian's fonts the tools' PDFs need (Liberation, Carlito, Caladea, DejaVu),
-downloads `wordcraft-cli`, `deckcraft-cli` and `gridcraft-cli` from ArtCraft's GitHub releases
-(the same versions as the `rave-office` image; each tarball is checked against a SHA-256 pinned
-in `rave-admin`, taken from the release's signed `SHA256SUMS.txt`) into `/opt/rave-office`,
+downloads `wordcraft-cli` and `deckcraft-cli` from ArtCraft's GitHub releases and
+`gridcraft-cli` from a release of Rave's GridCraft fork (the same builds as the `rave-office`
+image; each tarball is checked against a SHA-256 pinned in `rave-admin`, for ArtCraft's taken
+from the release's signed `SHA256SUMS.txt`) into `/opt/rave-office`,
 writes the units below, sets `RAVE_OFFICE=1` in `install.conf` and
 `OFFICE_CLI_URL=http://127.0.0.1:3000` in the managed block of `rave.env`, and restarts Rave.
 `remove` asks first (`--yes` skips that), puts the comment back in place of `OFFICE_CLI_URL`
@@ -211,9 +218,18 @@ the BPF programs behind it, and systemd then ignores it.)
 The converter is part of the release, so `rave-admin update` and `rollback` restart it with
 Rave (a rollback to a release before 0.19 stops it; the next update starts it again). The tools
 are pinned in `rave-admin`, which each update replaces with the release's: when the pins
-change, the new tools are downloaded and the old ones removed. Spreadsheets and OpenDocument
-presentations are not converted by the tools yet; for them, point `OFFICE_CONVERTER_URL` at a
-Gotenberg elsewhere (keep it on a network of its own, as `compose.office.yml` does).
+change, the new tools are downloaded and the old ones removed.
+
+A spreadsheet previews as Excel prints it, every visible sheet in order. `gridcraft-cli` is
+GridCraft's `main` with a fix for blank formatted cells (hundreds of empty pages otherwise) that
+no GridCraft release has yet, built by Rave's fork
+([henrikekblad/gridcraft](https://github.com/henrikekblad/gridcraft/releases/tag/rave-0.20.0-printrange1);
+W10 in [deploy/office/README.md](../office/README.md)); it goes back to ArtCraft's signed
+release once one has the fix. An OpenDocument spreadsheet (ods) previews as a plain grid of its
+data (GridCraft reads its values, not its formatting). Old Excel files (xls) and OpenDocument
+presentations (odp) are not converted by the tools; for them, and for ods with its formatting,
+point `OFFICE_CONVERTER_URL` at a Gotenberg elsewhere (keep it on a network of its own, as
+`compose.office.yml` does).
 
 ## Tika (optional)
 
@@ -236,6 +252,13 @@ out, one for a Tika elsewhere is kept. Java goes only if apt's autoremove would 
 package depending on it; what else autoremove would take is left alone. Then Rave restarts
 (`--no-restart` leaves it). Attachments Rave already read keep their text in the search index.
 Before 0.18, Tika is what reads attachment text: remove it only after updating.
+
+Tika parses untrusted files, so like the Office converter it has no network: it runs in a
+network namespace of its own with only a loopback (`PrivateNetwork=yes`), and Rave's `TIKA_URL`,
+`127.0.0.1:9998`, is `tika-proxy.socket`, which starts `systemd-socket-proxyd` inside Tika's
+namespace (`tika-proxy.service`). A Tika set up before 0.19 relied on `IPAddressDeny=` alone,
+which an unprivileged container ignores; `rave-admin update` rewrites its units (configuration
+change `tika-private-network`) and starts it again if it ran.
 
 ## Updating
 
@@ -346,20 +369,22 @@ rave-admin chat enable
 
 ## How it differs from the Docker stack
 
-- **Office previews without Gotenberg.** Word, PowerPoint, OpenDocument text and RTF previews
-  come from the same converter and ArtCraft tools as the stack's `compose.convert.yml`, as a
-  systemd service ([above](#office-previews)). Gotenberg (spreadsheets, OpenDocument
-  presentations) is only published as a Docker image; Rave can still use one elsewhere: set
+- **Office previews without Gotenberg.** Word, Excel, PowerPoint, OpenDocument text and
+  spreadsheet, and RTF previews come from the same converter and ArtCraft tools as the stack's
+  `compose.convert.yml`, as a systemd service ([above](#office-previews)). Gotenberg (xls,
+  OpenDocument presentations) is only published as a Docker image; Rave can still use one elsewhere: set
   `OFFICE_CONVERTER_URL=http://<host>:3000` in `rave.env` (keep that Gotenberg on a network of
   its own, as `compose.office.yml` does).
 - **Fixed mail layout.** `/srv/vmail/<domain>/<user>/Maildir` in Maildir++ with mail owned by
   `vmail`. The stack's `MAIL_DATA`, `MAIL_LAYOUT`, `MAIL_UTF8` and friends for an existing Maildir
   are not offered; use the stack for that, or edit `dovecot.conf` by hand (and keep the edit
   over re-runs).
-- **Separation by users, not networks.** Dovecot and Tika listen on localhost only instead of
-  on an internal Docker network, so other processes on the machine can reach them: give Rave a
-  machine (or container) of its own. Tika may not reach anything but localhost
-  (`IPAddressDeny=any` in its unit), like the stack's network without a way out.
+- **Separation by users, not networks.** Dovecot, Tika, the Office converter and the chat
+  listen on localhost only instead of on an internal Docker network, so other processes on the
+  machine can reach them: give Rave a machine (or container) of its own. Tika and the converter
+  run in network namespaces of their own with only a loopback (`PrivateNetwork=yes`, reached
+  through a socket on `127.0.0.1`), like the stack's network without a way out; the chat's
+  homeserver cannot be held in that way ([Chat](#chat)).
 - **Same data.** The passwd-file, Maildir layout and Rave data are the same as the stack's, so
   `rave-stack export` / `rave-admin export` archives move between the two.
 - **Chat from release binaries.** The internal homeserver and the bridges are the same
