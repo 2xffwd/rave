@@ -434,8 +434,9 @@ pub fn free_name(conn: &Connection, parent: Option<i64>, name: &str) -> R<String
         return Ok(name.to_string());
     }
     for n in 2..10_000 {
-        let candidate = names::numbered(name, n);
-        if candidate.len() <= names::MAX_NAME_BYTES && child_named(conn, parent, &candidate)?.is_none() {
+        // A name near the length limit gets a shorter stem, not no number.
+        let Some(candidate) = names::numbered_within(name, n, names::MAX_NAME_BYTES) else { break };
+        if child_named(conn, parent, &candidate)?.is_none() {
             return Ok(candidate);
         }
     }

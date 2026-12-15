@@ -262,20 +262,28 @@ fn tasks() -> std::sync::MutexGuard<'static, HashMap<(String, i64), Task>> {
 }
 
 /// Run a job in the background unless it runs already. A task still
-/// winding down from a Stop is replaced.
+/// winding down from a Stop is replaced once it has ended: aborted, it could
+/// leave a file written whose ledger row is not, and the new task would
+/// bring that file again.
 pub fn ensure(env: &Env, user: &str, id: i64) {
     let key = (user.to_string(), id);
     let mut tasks = tasks();
     tasks.retain(|_, t| !t.handle.is_finished());
+    let mut before = None;
     if let Some(t) = tasks.get(&key) {
         if !t.stop.load(Ordering::Relaxed) {
             return;
         }
-        t.handle.abort();
+        before = tasks.remove(&key).map(|t| t.handle);
     }
     let (stop, wake) = (Arc::new(AtomicBool::new(false)), Arc::new(Notify::new()));
     let (env, user_s, s, w) = (env.clone(), user.to_string(), Arc::clone(&stop), Arc::clone(&wake));
-    let handle = tokio::spawn(async move { task(env, user_s, id, s, w).await });
+    let handle = tokio::spawn(async move {
+        if let Some(old) = before {
+            let _ = old.await;
+        }
+        task(env, user_s, id, s, w).await
+    });
     tasks.insert(key, Task { stop, wake, handle });
 }
 
