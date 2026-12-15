@@ -73,6 +73,11 @@ struct Config {
     /// Most pages a spreadsheet may print to (GridCraft stops at 2000 itself).
     max_pages: u64,
     tmp: PathBuf,
+    /// Worker threads a CLI may start (`CONVERT_CLI_THREADS`, as
+    /// RAYON_NUM_THREADS): deckcraft-cli otherwise starts one per CPU of the
+    /// host, which on a big host runs into the 128 processes and threads the
+    /// stack, the AIO and the LXC unit allow.
+    cli_threads: u64,
 }
 
 impl Config {
@@ -90,6 +95,7 @@ impl Config {
             gridcraft: path("GRIDCRAFT_CLI", "/opt/artcraft/bin/gridcraft-cli"),
             max_pages: num("CONVERT_MAX_PAGES", 1000).max(1),
             tmp: path("CONVERT_TMP", "/tmp"),
+            cli_threads: num("CONVERT_CLI_THREADS", 2).clamp(1, 16),
         }
     }
 
@@ -696,20 +702,21 @@ fn kill_group(child: &mut std::process::Child) {
     let _ = child.wait();
 }
 
-/// The CLI in `dir`: an empty environment but for HOME (`dir`), PATH and
-/// LANG, no stdin, a process group of its own (so a kill takes whatever it
+/// The CLI in `dir`: an empty environment but for HOME (`dir`), PATH, LANG
+/// and RAYON_NUM_THREADS ([`Config::cli_threads`]), no stdin, a process group of its own (so a kill takes whatever it
 /// started), and on Linux killed when the converter dies
 /// (`PR_SET_PDEATHSIG`: a crashed converter, restarted by the AIO's
 /// supervisor, leaves no CLI running without a deadline). The signal comes
 /// when the thread that started it ends; that thread always waits for the
 /// CLI or kills it first.
-fn cli_command(cli: &Path, dir: &Path) -> Command {
+fn cli_command(cli: &Path, dir: &Path, threads: u64) -> Command {
     let mut cmd = Command::new(cli);
     cmd.current_dir(dir)
         .env_clear()
         .env("HOME", dir)
         .env("PATH", "/usr/local/bin:/usr/bin:/bin")
         .env("LANG", "C.UTF-8")
+        .env("RAYON_NUM_THREADS", threads.to_string())
         .stdin(Stdio::null());
     #[cfg(unix)]
     {
@@ -754,7 +761,7 @@ fn convert(config: &Config, cli: &Path, ext: &str, content: &[u8], n: u64, gone:
     let errors = std::fs::File::create(dir.0.join("stderr.txt")).map_err(|e| ConvertFailure::Internal(format!("stderr: {e}")))?;
 
     let spreadsheet = is_spreadsheet(ext);
-    let mut cmd = cli_command(cli, &dir.0);
+    let mut cmd = cli_command(cli, &dir.0, config.cli_threads);
     cmd.args(cli_args(ext, &input))
         .stdout(if spreadsheet { Stdio::piped() } else { Stdio::null() })
         .stderr(errors);
@@ -1085,7 +1092,7 @@ mod tests {
             timeout: Duration::from_secs(5),
             concurrency: 1,
             // Writes the PDF where it is told to, with what the environment held.
-            wordcraft: script(dir, "wordcraft-cli", "[ \"$1\" = convert ] || exit 9\nprintf '%%PDF-1.7 from %s home=%s env=%s' \"$2\" \"$HOME\" \"$(env | grep -c SECRET)\" > \"$3\""),
+            wordcraft: script(dir, "wordcraft-cli", "[ \"$1\" = convert ] || exit 9\nprintf '%%PDF-1.7 from %s home=%s threads=%s env=%s' \"$2\" \"$HOME\" \"$RAYON_NUM_THREADS\" \"$(env | grep -c SECRET)\" > \"$3\""),
             deckcraft: script(dir, "deckcraft-cli", "echo 'cannot read this deck' >&2\nexit 3"),
             // Prints the page count its input names (an entry xl/pages-<n>, else 2), then
             // writes the PDF; a long one draws slowly.
@@ -1102,6 +1109,7 @@ mod tests {
             ),
             max_pages: 50,
             tmp,
+            cli_threads: 2,
         }
     }
 
@@ -1122,6 +1130,7 @@ mod tests {
         assert!(text.starts_with("%PDF-1.7 from document.docx home="), "{text}");
         assert!(text.contains(&format!("home={}", tmp.display())), "{text}");
         assert!(text.ends_with("env=0"), "the environment is not passed on: {text}");
+        assert!(text.contains(" threads=2 "), "the CLI's threads are capped: {text}");
         // OpenDocument text and RTF go to wordcraft-cli too.
         let (status, body) = post(port, &form("document.odt", &odf("application/vnd.oasis.opendocument.text")));
         assert_eq!(status, 200, "{}", String::from_utf8_lossy(&body));
@@ -1234,7 +1243,7 @@ mod tests {
         // The thread that started it ends without waiting (as when the
         // converter crashes): the CLI gets SIGKILL.
         let d = dir.clone();
-        let pid = std::thread::spawn(move || cli_command(&cli, &d).spawn().unwrap().id()).join().unwrap();
+        let pid = std::thread::spawn(move || cli_command(&cli, &d, 2).spawn().unwrap().id()).join().unwrap();
         assert!(wait_dead(&pid.to_string(), Duration::from_secs(2)), "the CLI outlived its parent");
     }
 
