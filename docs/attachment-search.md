@@ -346,6 +346,26 @@ reads everything again.
   That text comes from an untrusted file and is shown as plain text: the server sends the marks
   as ranges over the text, never as HTML.
 
+## Files
+
+With Files on (`FILES_ENABLED`), the text inside your own files is searchable too, read by the
+same readers with the same types, size limits and OCR as attachments:
+
+- Each file's current version is in a search index of its own (`DATA_DIR/<user>/tantivy-files/`,
+  next to the mail and chat indexes). A new upload, a new version (a save, an editor save, an
+  import, *Save to Files*) is read within seconds; a rename or move keeps the text; the trash
+  and deletion take the file out of search. The same content is read once, whatever number of
+  files have it, and the text of a file in the trash or of an older version is kept while its
+  bytes are, so restoring it reads nothing again.
+- **On upgrading**, the files you already have are read once in the background: one file at a
+  time for the whole server, a short pause between files, users taking turns, after what users
+  change themselves. It never takes more than one OCR worker; a restart goes on where it was.
+  Files that fail are tried again after 15 minutes, 1 hour and 4 hours, then left; when the
+  readers change (OCR turned on, other limits), files that gave no text are read again.
+- In Files' search, free words match a file's name or text, name matches first; `content:` is
+  the text only, `name:` the name only, and a text match shows the words around it. Global
+  search's Files group does the same.
+
 ## Status
 
 Settings → Server → Status, under Storage:
@@ -355,13 +375,15 @@ Settings → Server → Status, under Storage:
   whether OCR is on and whether Rave reads the scans itself,
   how many messages with attachments have been read, how many attachments are in the index, and
   how many failed or wait for another try. After the setup changed, also how far the look for
-  attachments to read again has come (*120 of 400 messages checked, 7 queued*).
+  attachments to read again has come (*120 of 400 messages checked, 7 queued*). With Files,
+  how many of your files still wait to have their text read.
 - **Mail server search**: *In use* while Rave's index is still being filled, *Not needed* once it
   covers the mailbox (with `SERVER_SEARCH=auto`).
 
 The logs show `Attachment text read by Rave (PDF, Office, OpenDocument, RTF, text)` and `Built-in
 OCR reads images and scanned PDF pages for search` (or why it is off) at start, `Attachment backfill cycle` (messages per cycle), `Attachments queued to be read again
-after the attachment reading setup changed` and `Tika unreachable; attachment indexing paused`.
+after the attachment reading setup changed` and `Tika unreachable; attachment indexing paused`;
+for Files, `Files search: files queued to have their text read, in the background`.
 
 ## Switching off Dovecot FTS
 

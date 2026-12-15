@@ -261,6 +261,18 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   an overlay (Ctrl/⌘+K, `/`, the rail's search button, the phones' *Search* tab) with the groups,
   *Show all in …* and quick jumps (actions, Settings sections, chats and folders by name); mail
   search no longer shows chat hits.
+- **Text inside files** ([attachment-search.md](attachment-search.md#files)): a Tantivy index per
+  user for Files (`DATA_DIR/<user>/tantivy-files/`, `search::files`) with each live file's name
+  and the text of its current version, read by `search::extract::Extractor` (Rave's readers, the
+  built-in OCR, Tika) under the attachment rules. `files::text` reconciles it with the database
+  after every change (the routes' and imports' `FilesChanged`, the hourly maintenance) from the
+  file rows and the index's fast fields, so the reading queue lives in the index (no migration)
+  and a restart resumes it; at start every user with files is reconciled once (the backfill), and
+  one reader for the server works through the queue, a content (SHA-256) read once and its text
+  kept while its blob is. `GET /api/files/search` matches free words in the name or text (name
+  matches first, then by score), `content:` in the text only, `name:` in the name only, and adds
+  `snippet`/`snippet_highlights` to text matches; `GET /api/status` has `search.files_text`
+  (`files`, `pending`).
 
 *In the app*
 

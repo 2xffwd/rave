@@ -80,7 +80,8 @@ More in [attachment search](attachment-search.md).
 - Results as you type, ranked, across all folders, from Rave's own index (Tantivy).
 - Words inside PDF, Word, Excel, PowerPoint, OpenDocument, RTF and text attachments (read by Rave
   itself), and in scanned PDFs, faxes
-  and photographed images (Rave's built-in OCR); a result says which attachment matched.
+  and photographed images (Rave's built-in OCR); a result says which attachment matched. The
+  same goes for your [files](#files): Files' search and global search find words inside them.
 - The search terms are marked in the results (subject, sender, the text around a body match,
   the attachment's text) and in the message opened from them.
 - The search stays while you move around a conversation in the thread view: a message of it that
@@ -466,8 +467,13 @@ at the bottom on phones (Settings → Mobile). Its sidebar has *My files* (a tre
   on a phone) of a picture or file has *Save to Files…*, *Save as…* and, for pictures, *Copy
   image*; an opened picture has *Save to Files* beside *Download*. *Copy image* needs https.
 - **Search** (the field above the list; operators show as chips) in the mail syntax: `tag:`, `-tag:`, `type:docs|sheets|slides|pdf|images|other`,
-  `name:`, `in:Projects/Specs` (or `in:trash`), `larger:10M`, `smaller:500k`, `before:` and
-  `after:` dates as in mail search, and words in the name.
+  `name:`, `content:`, `in:Projects/Specs` (or `in:trash`), `larger:10M`, `smaller:500k`, `before:` and
+  `after:` dates as in mail search, and words in the name or inside the file: the text of PDFs,
+  Word, Excel, PowerPoint, OpenDocument, RTF and text files, and of scans and photos with the
+  built-in OCR, read as for [attachments](attachment-search.md#files). Name matches come first,
+  then text matches with the words around the match marked; `content:` searches the text only,
+  `name:` the name only. Files you already had are read in the background after the upgrade
+  (Settings → Status shows how many wait).
 - **Mail attachments** as a place of their own: every attachment of the mail Rave has cached,
   newest first, by message (a row that opens) or as one list, filtered by type, sender, date and
   connected account, with the message's tags shown as inherited, *Show message* and *Save to
