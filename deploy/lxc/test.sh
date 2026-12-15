@@ -805,7 +805,8 @@ check "update --file: still on the package's version" test "$(readlink "$O/curre
 check "update --file: only for update" bash -c "! RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' status --file '$PKG' >/dev/null 2>&1"
 # With Tika here: from 0.18 on, a hint that it is optional, once per version.
 mkdir -p "$ROOT/etc/systemd/system"
-echo '[Service]' >"$ROOT/etc/systemd/system/tika.service"
+printf '[Service]\nPrivateNetwork=yes\n' >"$ROOT/etc/systemd/system/tika.service"
+touch "$ROOT/etc/systemd/system/tika-proxy.socket" "$ROOT/etc/systemd/system/tika-proxy.service"
 make_package rave-1.0.4 "$TMP/rave_1.0.4_linux_$ARCH.tar.gz"
 check "update, Tika here: runs" ufile --file "$TMP/rave_1.0.4_linux_$ARCH.tar.gz"
 check "update, Tika here: says it is optional" grep -q 'To free Java and ~0.5–1 GB RAM: rave-admin tika remove' "$TMP/out"
@@ -947,6 +948,30 @@ tika_root status
 check "tika status: installed" bash -c "PATH='$TMP/healthy:$PATH' RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' tika status 2>&1 | grep -q '^Tika: *installed (3.4.0)'"
 check "tika status: says it is optional" bash -c "PATH='$TMP/healthy:$PATH' RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' tika status 2>&1 | grep -q 'rave-admin tika remove'"
 check "tika: unknown subcommand refused" fails tika_admin frobnicate
+
+# Tika in a network namespace of its own: tika install writes it so, and the
+# configuration change rewrites the units of a Tika set up before (its
+# IPAddressDeny= does nothing in an unprivileged container).
+mkdir -p "$TMP/tikabin"
+printf '#!/bin/sh\nexit 0\n' >"$TMP/tikabin/java"
+printf '#!/bin/sh\nexit 0\n' >"$TMP/tikabin/sha512sum"
+chmod +x "$TMP/tikabin"/*
+tika_root migrate
+printf '[Service]\nExecStart=/usr/bin/java -jar /opt/tika/tika-server-standard-3.4.0.jar --host 127.0.0.1 --port 9998\nIPAddressDeny=any\n' >"$ROOT/etc/systemd/system/tika.service"
+: >"$LOG"
+check "tika migrate: runs" bash -c "PATH='$TMP/tikabin:$TMP/healthy:$PATH' RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' migrate >'$TMP/out' 2>&1"
+U=$ROOT/etc/systemd/system
+check "tika migrate: no network of its own, on its inner port" bash -c "grep -qx 'PrivateNetwork=yes' '$U/tika.service' && grep -q -- '--host 127.0.0.1 --port 9997 ' '$U/tika.service'"
+check "tika migrate: Rave's address is the socket's" grep -qx 'ListenStream=127.0.0.1:9998' "$U/tika-proxy.socket"
+check "tika migrate: the proxy in Tika's namespace" bash -c "grep -qx 'JoinsNamespaceOf=tika.service' '$U/tika-proxy.service' && grep -qx 'PrivateNetwork=yes' '$U/tika-proxy.service' && grep -q '^ExecStart=.*systemd-socket-proxyd .*127.0.0.1:9997\$' '$U/tika-proxy.service'"
+check "tika migrate: the old Tika stopped before the socket takes its port" bash -c "grep -n 'systemctl stop tika-proxy.service tika.service\|systemctl restart tika-proxy.socket' '$LOG' | cut -d: -f2- | head -n 2 | tr '\n' '|' | grep -qx 'systemctl stop tika-proxy.service tika.service|systemctl restart tika-proxy.socket|'"
+check "tika migrate: socket enabled, Tika started again" bash -c "grep -q '^systemctl enable -q tika.service tika-proxy.socket' '$LOG' && grep -q '^systemctl restart tika.service' '$LOG'"
+check "tika migrate: recorded" grep -q '^tika-private-network ' "$ROOT/etc/rave/config-migrations"
+check "tika migrate: says so" grep -q 'Tika: in a network namespace of its own' "$TMP/out"
+check "tika remove: takes the socket and proxy too" bash -c "PATH='$TMP/tikabin:$TMP/healthy:$PATH' RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' tika remove --yes >'$TMP/out' 2>&1 </dev/null && test ! -e '$U/tika-proxy.socket' -a ! -e '$U/tika-proxy.service' && grep -q '^systemctl disable -q --now tika-proxy.socket tika-proxy.service tika' '$LOG'"
+new_root tika-none
+check "tika migrate: nothing without Tika" bash -c "RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' migrate >'$TMP/out' 2>&1 && ! grep -q '^tika-private-network ' '$ROOT/etc/rave/config-migrations' 2>/dev/null"
+check "install.sh: Tika's socket before Tika, the old Tika stopped first" bash -c "sed -n '/^if \[\[ \$RAVE_TIKA == 1 \]\]; then\$/,/^fi\$/p' '$HERE/install.sh' | grep -q 'systemctl stop tika-proxy.service tika.service' && grep -q 'After=.* tika-proxy.socket ' '$HERE/install.sh'"
 
 # --- Office previews: rave-admin office, install.sh's default, the update --------------
 DOCKERFILE=$HERE/../office/Dockerfile

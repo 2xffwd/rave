@@ -680,7 +680,7 @@ if [[ $RAVE_TIKA == 1 ]]; then
   msg "Apache Tika"
   /usr/local/sbin/rave-admin tika setup
 elif [[ -f /etc/systemd/system/tika.service ]]; then
-  systemctl disable -q --now tika 2>/dev/null || true
+  systemctl disable -q --now tika-proxy.socket tika-proxy.service tika 2>/dev/null || true
   TIKA_LEFT=1
   warn "Tika stopped (RAVE_TIKA=0); rave-admin tika remove also removes it and Java"
 fi
@@ -691,7 +691,7 @@ cat >/etc/systemd/system/rave.service <<EOF
 [Unit]
 Description=Rave webmail
 Documentation=https://github.com/$REPO
-After=network-online.target dovecot.service tika.service rave-office.service rave-office-proxy.socket
+After=network-online.target dovecot.service tika.service tika-proxy.socket rave-office.service rave-office-proxy.socket
 Wants=network-online.target dovecot.service
 
 [Service]
@@ -845,7 +845,14 @@ EOF
   }
 }
 
-[[ $RAVE_TIKA == 1 ]] && start_unit tika.service
+if [[ $RAVE_TIKA == 1 ]]; then
+  # Rave's side of Tika's own network namespace (rave-admin tika setup).
+  # Stopped first: one set up before had port 9998 itself.
+  systemctl stop tika-proxy.service tika.service 2>/dev/null || true
+  systemctl enable -q tika-proxy.socket
+  systemctl restart tika-proxy.socket || die "tika-proxy.socket cannot listen on 127.0.0.1:9998 (ss -ltnp)"
+  start_unit tika.service
+fi
 systemctl enable -q --now rave-mailhomes.path
 
 # --- Rave itself: download, check, install (rave-admin does updates the same way) ---

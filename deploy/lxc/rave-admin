@@ -756,7 +756,7 @@ prune() {
 #     not apply here (nothing recorded; it is looked at again next time), and
 #     anything else when it failed.
 MIGRATIONS_STATE=$CONF_DIR/config-migrations
-MIGRATIONS=(dovecot-rave-flags caddy-real-ip dovecot-rave-proxy rave-service-proxy-password)
+MIGRATIONS=(dovecot-rave-flags caddy-real-ip dovecot-rave-proxy rave-service-proxy-password tika-private-network)
 CADDYFILE=$ROOT/etc/caddy/Caddyfile
 
 # The text install.sh writes too (in its dovecot.conf and rave-flags.sieve
@@ -1672,6 +1672,27 @@ EOF
   return 0
 }
 
+# After 0.18: Tika in a network namespace of its own, reached through
+# tika-proxy.socket on the same address. Its units before relied on
+# IPAddressDeny=, which an unprivileged container ignores. The units are
+# rave-admin's own (it rewrites them), so they are written again as tika
+# install writes them; a Tika that ran is started again, a stopped one stays
+# stopped.
+migrate_tika_private_network() {
+  local was_enabled=0
+  [[ -f $TIKA_UNIT ]] || return 3
+  grep -qx 'PrivateNetwork=yes' "$TIKA_UNIT" && [[ -f $TIKA_SOCKET && -f $TIKA_PROXY ]] && return 0
+  systemctl is-enabled -q tika 2>/dev/null && was_enabled=1
+  (tika_setup >/dev/null) || return 1
+  if ((was_enabled)); then
+    (tika_start) || return 1
+    mlog "Tika: in a network namespace of its own, on $TIKA_LOCAL_URL as before (restarted)"
+  else
+    mlog "Tika: units rewritten for a network namespace of its own (it stays stopped)"
+  fi
+  return 0
+}
+
 # Run the migrations not recorded yet. Returns 1 when one failed.
 run_config_migrations() {
   local m rc failed=0
@@ -1885,7 +1906,18 @@ cmd_status() {
 #
 #   /opt/tika/tika-server-standard-<version>.jar   the server (SHA-512 pinned)
 #   /etc/tika/tika-config.xml                      its limits (and OCR languages)
-#   /etc/systemd/system/tika.service               127.0.0.1:9998, user tika
+#   /etc/systemd/system/tika.service               user tika, in a network
+#                                                  namespace of its own
+#   /etc/systemd/system/tika-proxy.socket          127.0.0.1:9998, for Rave
+#   /etc/systemd/system/tika-proxy.service         systemd-socket-proxyd, in
+#                                                  Tika's namespace: passes each
+#                                                  connection on to it
+#
+# Tika parses untrusted files, so it gets no network, as on the stack's
+# internal network without a way out: its namespace has only a loopback, and
+# Rave's connections come in through the proxy, as the Office converter's do
+# (IPAddressDeny= alone would not do: an unprivileged container usually
+# cannot load the BPF programs behind it, and systemd then ignores it).
 TIKA_VERSION=3.4.0
 TIKA_SHA512=1ec5ae58fcd3116e6955c8c9dad992e137c686e5deade4e63bd52e04b8fc660e037dcc9915b028e17079029881852d07427aae983697abb47d310a29158d6638
 TIKA_DOWNLOADS=(
@@ -1896,7 +1928,12 @@ TIKA_DIR=$ROOT/opt/tika
 TIKA_ETC=$ROOT/etc/tika
 TIKA_JAR=$TIKA_DIR/tika-server-standard-$TIKA_VERSION.jar
 TIKA_UNIT=$ROOT/etc/systemd/system/tika.service
-TIKA_LOCAL_URL=http://127.0.0.1:9998
+TIKA_SOCKET=$ROOT/etc/systemd/system/tika-proxy.socket
+TIKA_PROXY=$ROOT/etc/systemd/system/tika-proxy.service
+TIKA_PORT=9998
+# Tika's port inside its namespace.
+TIKA_INNER_PORT=9997
+TIKA_LOCAL_URL=http://127.0.0.1:$TIKA_PORT
 # The Java install.sh (and tika install) adds; tika remove takes it away
 # again when no other package needs it.
 TIKA_JAVA=default-jre-headless
@@ -2046,18 +2083,18 @@ EOF
   chmod 0644 "$TIKA_ETC/tika-config.xml"
   cat >"$TIKA_UNIT" <<EOF
 # Written by Rave's rave-admin (tika setup|install, which install.sh runs).
-# Apache Tika server for Rave's attachment search: localhost only, no state,
-# parses untrusted files. Optional since Rave 0.18: rave-admin tika remove.
+# Apache Tika server for Rave's attachment search: no state, parses untrusted
+# files, so no network (tika-proxy.socket on 127.0.0.1:$TIKA_PORT brings Rave's
+# requests in). Optional since Rave 0.18: rave-admin tika remove.
 [Unit]
 Description=Apache Tika server (Rave attachment search)
-After=network.target
 
 [Service]
 Type=simple
 User=tika
 Group=tika
 Environment=HOME=/var/lib/tika
-ExecStart=/usr/bin/java -Xmx256m -jar ${TIKA_JAR#"$ROOT"} --host 127.0.0.1 --port 9998 --config /etc/tika/tika-config.xml
+ExecStart=/usr/bin/java -Xmx256m -jar ${TIKA_JAR#"$ROOT"} --host 127.0.0.1 --port $TIKA_INNER_PORT --config /etc/tika/tika-config.xml
 StateDirectory=tika
 StateDirectoryMode=0700
 WorkingDirectory=/var/lib/tika
@@ -2083,7 +2120,10 @@ RestrictRealtime=yes
 RestrictSUIDSGID=yes
 LockPersonality=yes
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
-# No way out, as on the stack's internal network: it parses untrusted files.
+# No way out, as on the stack's internal network: a network namespace with
+# only a loopback, which the proxy joins. (IPAddressDeny= as well, where
+# systemd can apply it.)
+PrivateNetwork=yes
 IPAddressAllow=localhost
 IPAddressDeny=any
 SystemCallArchitectures=native
@@ -2093,6 +2133,59 @@ UMask=0077
 
 [Install]
 WantedBy=multi-user.target
+EOF
+  cat >"$TIKA_SOCKET" <<EOF
+# Written by Rave's rave-admin (tika setup|install). Rave's TIKA_URL: each
+# connection goes through tika-proxy.service to Tika.
+[Unit]
+Description=Apache Tika server (socket for Rave)
+
+[Socket]
+ListenStream=127.0.0.1:$TIKA_PORT
+
+[Install]
+WantedBy=sockets.target
+EOF
+  cat >"$TIKA_PROXY" <<EOF
+# Written by Rave's rave-admin (tika setup|install). Started by
+# tika-proxy.socket; runs in tika.service's network namespace and passes each
+# connection on to Tika there.
+[Unit]
+Description=Apache Tika server (proxy into its namespace)
+Requires=tika.service tika-proxy.socket
+After=tika.service tika-proxy.socket
+JoinsNamespaceOf=tika.service
+
+[Service]
+Type=notify
+User=tika
+Group=tika
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd --exit-idle-time=5min 127.0.0.1:$TIKA_INNER_PORT
+PrivateNetwork=yes
+PrivateTmp=yes
+MemoryMax=64M
+TasksMax=16
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0077
 EOF
   systemctl daemon-reload
   echo "Tika server $TIKA_VERSION (SHA-512 checked), memory cap $memory$([[ $ocr == 1 ]] && echo ", OCR: $langs")"
@@ -2135,7 +2228,14 @@ tika_remove_java() {
 
 # Start tika.service and wait until it answers (Java takes a while).
 tika_start() {
-  systemctl enable -q tika
+  systemctl enable -q tika.service tika-proxy.socket
+  # Stopped first: one set up before had port $TIKA_PORT itself. The proxy
+  # joins Tika's namespace, so it starts again with it.
+  systemctl stop tika-proxy.service tika.service 2>/dev/null || true
+  systemctl restart tika-proxy.socket || {
+    journalctl -u tika-proxy.socket -n 5 --no-pager >&2 || true
+    die "tika-proxy.socket cannot listen on 127.0.0.1:$TIKA_PORT (is something else there? ss -ltnp)"
+  }
   chat_start_unit tika.service "rave-admin tika" || {
     journalctl -u tika -n 30 --no-pager >&2 || true
     die "tika did not start (journalctl -u tika)"
@@ -2193,8 +2293,8 @@ cmd_tika_remove() {
   # Settings first: install.sh run again leaves it out from now on.
   tika_env off
   set_install_conf RAVE_TIKA 0
-  systemctl disable -q --now tika 2>/dev/null || true
-  rm -rf "$TIKA_UNIT" "$TIKA_UNIT.d"
+  systemctl disable -q --now tika-proxy.socket tika-proxy.service tika 2>/dev/null || true
+  rm -rf "$TIKA_UNIT" "$TIKA_UNIT.d" "$TIKA_SOCKET" "$TIKA_PROXY"
   systemctl daemon-reload || true
   rm -rf "$TIKA_DIR" "$TIKA_ETC" "$ROOT/var/lib/tika" "$ROOT/var/lib/private/tika"
   if getent passwd tika >/dev/null 2>&1; then userdel tika 2>/dev/null || note "could not remove the user tika"; fi
@@ -2988,7 +3088,12 @@ TasksMax=512
 LimitNOFILE=65536
 
 $sandbox
-# Rave and the bridges only, as the stack's chat network without a way out.
+# Rave and the bridges only, as the stack's chat network without a way out,
+# where systemd can apply it: an unprivileged container cannot load the BPF
+# programs behind IPAddressDeny=, and systemd then ignores it. What keeps the
+# homeserver at home there is its configuration (not federated, no trusted
+# servers); it cannot have a network of its own, as it talks to the bridges
+# on the machine's 127.0.0.1.
 IPAddressAllow=localhost
 IPAddressDeny=any
 

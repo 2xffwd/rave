@@ -614,7 +614,8 @@ administrators are in the [stack guide](../deploy/stack/README.md#chat).
   you pasted, which give full access to the account. Whoever runs this server could use them, the
   same way they can read your mail here.
 - **Messages are readable on the server.** Bridged chats are stored unencrypted on the internal
-  homeserver, which is not federated and has no way out to the internet; the bridges decrypt the
+  homeserver, which is not federated and talks to nothing but Rave and the bridges (in the Docker
+  stack its network also has no way out to the internet); the bridges decrypt the
   networks' messages anyway. For your own Matrix account, Rave is one of your devices and holds
   its keys, sealed in your data directory. Settings → Chat says this before you connect.
 - **Search index.** The chat search index is kept on the server like the mail index, so it holds
