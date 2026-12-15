@@ -6,6 +6,12 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+### Added
+
+- **Rich notifications** ([#120](https://github.com/henrikekblad/rave/issues/120)). Notifications show the sender's picture (contact photo, Gravatar and the other sender images for mail, the member's avatar in chat) and, for a picture or video in a chat, a small thumbnail. Pushes stay end-to-end encrypted and carry no pictures themselves: they carry short-lived signed addresses on your server (15 minutes, for that user and that one picture, no session needed) that the device fetches as the notification arrives, falling back to text when that is slow. Thumbnails are the sender's or the homeserver's, never the original, and a message that could not be decrypted gets none. New setting *Show pictures in notifications* under Settings → Notifications, on by default. Browsers show the picture as the notification's icon, and Chrome and Edge the thumbnail.
+- **Android app 0.18.0: chat gets its own notifications.** One conversation per room (Android's messaging style, last five messages, senders' pictures, group chats titled with the room), on its own *Chat* channel with its own sound; tapping it opens the room, and it goes away when the room is read on another device (badge pushes now list the rooms still unread). Mail, chat, calendar and tasks each have their own group and summary, so Android (and ColorOS's aggregation) no longer stacks a reminder under chat lines; tasks get a *Tasks* channel. Mail keeps one notification that carries the icon badge's number and now lists the latest mails ([#105](https://github.com/henrikekblad/rave/issues/105): one notification per mail would break the badge on Launcher3 and One UI). Launchers that count every notification show one more per chat room showing. See [apps](docs/apps.md#android-app).
+- **The app's badge follows chats read elsewhere**: reading a room on another device now sends the badge push too.
+
 ### Fixed
 
 - **PSD and HEIC previews in Files showed a broken picture** when the address carried the account (`?account_id=…`): the version was added with a second `?`, so the server refused the request.
