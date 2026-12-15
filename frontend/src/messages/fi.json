@@ -5461,6 +5461,7 @@
         "tag": "Tiedostot, joilla on (tai ei ole) tunniste",
         "type": "Asiakirjat, laskentataulukot, esitykset, PDF:t, kuvat tai muut tiedostot",
         "name": "Sana nimessä",
+        "content": "Sana tiedoston tekstissä",
         "in": "Kansiossa (sen polku) tai roskakorissa",
         "size": "Suurempi tai pienempi kuin annettu koko (k, M, G)",
         "date": "Muutettu tietyn päivämäärän jälkeen tai ennen sitä"

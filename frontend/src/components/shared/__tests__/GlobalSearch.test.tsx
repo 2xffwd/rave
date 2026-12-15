@@ -128,6 +128,17 @@ describe("global search", () => {
     expect(screen.getByTestId("global-search-show-all-mail").textContent).toBe("Show all in Mail");
   });
 
+  it("shows the words around a match in a file's text", async () => {
+    const files = groups().find((g) => g.kind === "files")!;
+    const file = { ...files.items[1], name: "minutes.pdf", snippet: "Bring blankets to the picnic on Saturday.", snippet_highlights: [[22, 28]] };
+    stubServer((q) => ({ query: q, groups: groups({ files: { items: [files.items[0], file] } as Partial<GlobalSearchGroup> }) }));
+    const input = show();
+    await typeQuery(input, "picnic");
+    const hit = within(screen.getByTestId("global-search-group-files")).getByTestId("global-search-hit-files");
+    expect(hit.textContent).toContain("Bring blankets to the picnic on Saturday.");
+    expect(hit.querySelector("mark.search-hit")?.textContent).toBe("picnic");
+  });
+
   it("moves through every result with the arrow keys and opens the active one with Enter", async () => {
     stubServer();
     const input = show();

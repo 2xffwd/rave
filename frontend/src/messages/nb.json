@@ -5461,6 +5461,7 @@
         "tag": "Filer med (eller uten) en etikett",
         "type": "Dokumenter, regneark, presentasjoner, PDF-er, bilder eller andre filer",
         "name": "Et ord i navnet",
+        "content": "Et ord i filens tekst",
         "in": "I en mappe (banen dens), eller i papirkurven",
         "size": "Større eller mindre enn en størrelse (k, M, G)",
         "date": "Endret etter eller før en dato"

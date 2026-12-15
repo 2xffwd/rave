@@ -5461,6 +5461,7 @@
         "tag": "File con (o senza) un'etichetta",
         "type": "Documenti, fogli di calcolo, presentazioni, PDF, immagini o altri file",
         "name": "Una parola nel nome",
+        "content": "Una parola nel testo del file",
         "in": "In una cartella (il suo percorso) o nel cestino",
         "size": "Più grande o più piccolo di una dimensione (k, M, G)",
         "date": "Modificato dopo o prima di una data"

@@ -5461,6 +5461,7 @@
         "tag": "Files with (or without) a tag",
         "type": "Documents, spreadsheets, presentations, PDFs, images or other files",
         "name": "A word in the name",
+        "content": "A word in the file's text",
         "in": "In a folder (its path), or in the trash",
         "size": "Larger or smaller than a size (k, M, G)",
         "date": "Changed after or before a date"

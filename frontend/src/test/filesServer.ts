@@ -89,9 +89,11 @@ export interface FilesServerOptions {
   capabilities?: string[];
   /** OFFICE_EDITOR_URL: the editors are on (capability `office_editor`). */
   editorUrl?: string;
+  /** The text inside files, by id: the search finds words in it too, with a snippet. */
+  texts?: Record<number, string>;
 }
 
-export function stubFilesServer({ items = [], groups = [], chatGroups, capabilities = ["files"], editorUrl }: FilesServerOptions = {}) {
+export function stubFilesServer({ items = [], groups = [], chatGroups, capabilities = ["files"], editorUrl, texts = {} }: FilesServerOptions = {}) {
   const state = { items: items.map((i) => ({ ...i, tags: [...i.tags] })), groups };
   const live = () => state.items.filter((i) => i.trashed_at === null);
   const pathOf = (id: number | null) => {
@@ -166,8 +168,17 @@ export function stubFilesServer({ items = [], groups = [], chatGroups, capabilit
     if (path === "/files/search") {
       const q = (url.searchParams.get("q") ?? "").toLowerCase();
       const words = q.split(/\s+/).filter((w) => w && !w.includes(":"));
-      const hits = live().filter((i) => words.every((w) => i.name.toLowerCase().includes(w)));
-      return json(200, { items: page(url, hits).map((h) => ({ ...h, path: pathOf(h.parent_id).map((c) => c.name).join("/") })), total: hits.length });
+      const inName = (i: FileEntry) => words.every((w) => i.name.toLowerCase().includes(w));
+      const inText = (i: FileEntry) => words.length > 0 && words.every((w) => (texts[i.id] ?? "").toLowerCase().includes(w));
+      // Name matches first, then text matches with a snippet (as the server).
+      const hits = [...live().filter(inName), ...live().filter((i) => !inName(i) && inText(i))];
+      const withText = (h: FileEntry) => {
+        if (inName(h)) return h;
+        const text = texts[h.id];
+        const at = text.toLowerCase().indexOf(words[0]);
+        return { ...h, snippet: text, snippet_highlights: [[at, at + words[0].length]] as [number, number][] };
+      };
+      return json(200, { items: page(url, hits).map((h) => ({ ...withText(h), path: pathOf(h.parent_id).map((c) => c.name).join("/") })), total: hits.length });
     }
     if (path === "/files/usage") {
       return json(200, { used_bytes: 1024 * 1024, quota_bytes: 5 * 1024 * 1024 * 1024, max_upload_bytes: 1 << 30, trash_bytes: 0, files: 2, folders: 1, versions: 3 });

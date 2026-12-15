@@ -5461,6 +5461,7 @@
         "tag": "Archivos con (o sin) una etiqueta",
         "type": "Documentos, hojas de cálculo, presentaciones, PDF, imágenes u otros archivos",
         "name": "Una palabra del nombre",
+        "content": "Una palabra en el texto del archivo",
         "in": "En una carpeta (su ruta) o en la papelera",
         "size": "Mayor o menor que un tamaño (k, M, G)",
         "date": "Modificado después o antes de una fecha"

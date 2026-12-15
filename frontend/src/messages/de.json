@@ -5461,6 +5461,7 @@
         "tag": "Dateien mit (oder ohne) Tag",
         "type": "Dokumente, Tabellen, Präsentationen, PDFs, Bilder oder andere Dateien",
         "name": "Ein Wort im Namen",
+        "content": "Ein Wort im Text der Datei",
         "in": "In einem Ordner (sein Pfad) oder im Papierkorb",
         "size": "Größer oder kleiner als eine Größe (k, M, G)",
         "date": "Nach oder vor einem Datum geändert"

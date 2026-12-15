@@ -5461,6 +5461,7 @@
         "tag": "Filer med (eller utan) en tagg",
         "type": "Dokument, kalkylark, presentationer, PDF:er, bilder eller andra filer",
         "name": "Ett ord i namnet",
+        "content": "Ett ord i filens text",
         "in": "I en mapp (dess sökväg), eller i papperskorgen",
         "size": "Större eller mindre än en storlek (k, M, G)",
         "date": "Ändrad efter eller före ett datum"

@@ -432,7 +432,9 @@ function useSections({
       }
       case "files": {
         const f = hit.item;
-        return { primary: mark(f.name), secondary: f.path || undefined, aside: formatListDate(new Date(f.modified_at * 1000)) };
+        // A match in the file's text: the words around it, as mail shows an attachment's.
+        const secondary = f.snippet ? <Highlighted text={f.snippet} ranges={f.snippet_highlights ?? []} /> : f.path || undefined;
+        return { primary: mark(f.name), secondary, aside: formatListDate(new Date(f.modified_at * 1000)) };
       }
       case "contacts": {
         const c = hit.item;

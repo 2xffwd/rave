@@ -5461,6 +5461,7 @@
         "tag": "Bestanden met (of zonder) een label",
         "type": "Documenten, spreadsheets, presentaties, pdf's, afbeeldingen of andere bestanden",
         "name": "Een woord in de naam",
+        "content": "Een woord in de tekst van het bestand",
         "in": "In een map (het pad ervan), of in de prullenbak",
         "size": "Groter of kleiner dan een grootte (k, M, G)",
         "date": "Gewijzigd na of voor een datum"

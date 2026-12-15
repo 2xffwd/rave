@@ -1492,3 +1492,260 @@ async fn a_remote_picture_is_saved_through_the_image_proxy_for_its_user_only() {
         assert_eq!((status, code(&body)), (StatusCode::NOT_FOUND, "FILES_IMAGE_UNAVAILABLE"), "{bad}");
     }
 }
+
+// ---------------------------------------------------------------------------
+// The text inside files (`files::text`, `search::files`)
+// ---------------------------------------------------------------------------
+
+fn testdata(path: &str) -> Vec<u8> {
+    std::fs::read(format!("{}/testdata/{path}", env!("CARGO_MANIFEST_DIR"))).unwrap()
+}
+
+impl Env {
+    fn indexer(&self) -> crate::files::text::Indexer {
+        crate::files::text::Indexer::new(self.services.search_engine.clone(), self.services.db_pool_manager.clone(), self.data.clone())
+    }
+
+    /// The index brought up to date and everything due read, with Rave's own
+    /// readers (no OCR, no Tika).
+    async fn settle(&self) {
+        let x = crate::search::extract::Extractor::new(Some(crate::search::extract::tests::builtin()), None, None);
+        self.indexer().settle(&self.hash, &x).await;
+    }
+
+    async fn search(&self, q: &str) -> serde_json::Value {
+        let (status, body) = self.json("GET", &format!("/api/files/search?q={}", url::form_urlencoded::byte_serialize(q.as_bytes()).collect::<String>()), None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        body
+    }
+
+    fn files_index(&self) -> crate::search::files::FilesIndex {
+        self.services.search_engine.open_files_index(&self.hash).unwrap()
+    }
+}
+
+/// The snippet's highlighted parts.
+fn highlighted(item: &serde_json::Value) -> Vec<String> {
+    let snippet: Vec<u16> = item["snippet"].as_str().unwrap().encode_utf16().collect();
+    item["snippet_highlights"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| String::from_utf16_lossy(&snippet[r[0].as_u64().unwrap() as usize..r[1].as_u64().unwrap() as usize]))
+        .collect()
+}
+
+#[tokio::test]
+async fn text_inside_files_is_found_in_pdfs_docx_and_text() {
+    let e = env(|_| {});
+    let (status, up) = e
+        .upload(
+            "",
+            &[
+                ("file", Some("scan.pdf"), &testdata("extract/standard-font.pdf")),
+                ("file", Some("report.docx"), &testdata("extract/sample.docx")),
+                ("file", Some("notes.txt"), b"Minutes of the board meeting: the garden budget was approved."),
+                ("file", Some("archive.zip"), b"PK\x03\x04 not read"),
+            ],
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{up}");
+    // Before the text is read: names only.
+    assert!(names(&e.search("4711").await).is_empty());
+    e.settle().await;
+    assert_eq!(e.files_index().progress().unwrap(), crate::search::files::Progress { files: 4, pending: 0 });
+
+    assert_eq!(names(&e.search("4711").await), ["scan.pdf"], "a PDF's text layer");
+    assert_eq!(names(&e.search("quarterly").await), ["report.docx"]);
+    let mut both = names(&e.search("garden").await);
+    both.sort();
+    assert_eq!(both, ["notes.txt", "report.docx"]);
+    // Words may be in the name or the text.
+    assert_eq!(names(&e.search("notes approved").await), ["notes.txt"]);
+    assert!(names(&e.search("garden nowhere").await).is_empty());
+    // The match shown, highlighted.
+    let hit = &e.search("Minutes").await["items"][0];
+    assert!(hit["snippet"].as_str().unwrap().starts_with("Minutes of the board"), "{hit}");
+    assert_eq!(highlighted(hit), ["Minutes"]);
+    // `content:` is the text only; `name:` the name only.
+    assert!(names(&e.search("content:notes").await).is_empty());
+    assert_eq!(names(&e.search("content:minutes").await), ["notes.txt"]);
+    assert!(names(&e.search("name:minutes").await).is_empty());
+    assert_eq!(names(&e.search("notes content:board").await), ["notes.txt"]);
+    // The operators narrow text matches too.
+    assert_eq!(names(&e.search("garden name:report").await), ["report.docx"]);
+    assert_eq!(names(&e.search("4711 type:pdf").await), ["scan.pdf"]);
+    assert!(names(&e.search("4711 type:images").await).is_empty());
+    assert!(names(&e.search("garden in:trash").await).is_empty());
+    // And name matches still need no index.
+    assert_eq!(names(&e.search("arch").await), ["archive.zip"]);
+
+    // Through the global search's Files group.
+    let (status, all) = e.json("GET", "/api/search/all?q=4711", None).await;
+    assert_eq!(status, StatusCode::OK);
+    let files = all["groups"].as_array().unwrap().iter().find(|g| g["kind"] == "files").unwrap();
+    assert_eq!(files["items"][0]["name"], "scan.pdf");
+    assert_eq!(highlighted(&files["items"][0]), ["4711"]);
+}
+
+#[tokio::test]
+async fn name_matches_come_before_text_matches() {
+    let e = env(|_| {});
+    e.upload("", &[("file", Some("a.txt"), b"the budget for next year")]).await;
+    e.upload("", &[("file", Some("b.txt"), b"budget budget budget budget")]).await;
+    e.upload("", &[("file", Some("budget.txt"), b"nothing of note")]).await;
+    e.settle().await;
+    let found = e.search("budget").await;
+    assert_eq!(names(&found)[0], "budget.txt");
+    assert_eq!(found["total"], 3);
+    assert!(found["items"][0].get("snippet").is_none(), "a name match has no snippet");
+    // Text matches: the better one first.
+    assert_eq!(names(&found)[1..], ["b.txt", "a.txt"]);
+}
+
+#[tokio::test]
+async fn the_index_follows_versions_renames_moves_tags_trash_and_deletion() {
+    let e = env(|_| {});
+    crate::db::tags::create_tag(&e.db(), "t1", "Receipts", "#ff0000").unwrap();
+    let (_, up) = e.upload("", &[("file", Some("draft.txt"), b"first agenda")]).await;
+    let id = up["files"][0]["id"].as_i64().unwrap();
+    let etag = up["files"][0]["etag"].as_str().unwrap().to_string();
+    e.settle().await;
+    assert_eq!(names(&e.search("agenda").await), ["draft.txt"]);
+
+    // A new version: its text replaces the old one's.
+    let (status, _, bytes) = e.raw("PUT", &format!("/api/files/{id}/content"), &[("if-match", &format!("\"{etag}\""))], Body::from("final minutes")).await;
+    assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&bytes));
+    e.settle().await;
+    assert!(names(&e.search("agenda").await).is_empty());
+    assert_eq!(names(&e.search("minutes").await), ["draft.txt"]);
+
+    // Renamed and moved: the text stays, nothing is read again.
+    let (_, folder) = e.json("POST", "/api/files/folders", Some(json!({ "name": "Board" }))).await;
+    let (status, _) = e.json("PATCH", &format!("/api/files/{id}"), Some(json!({ "name": "final.txt", "parent_id": folder["id"] }))).await;
+    assert_eq!(status, StatusCode::OK);
+    let r = e.indexer().sync(&e.hash, crate::search::files::PRIO_CHANGE).await.unwrap();
+    assert_eq!((r.renamed, r.queued), (1, 0));
+    assert_eq!(e.files_index().get(id).unwrap().name, "final.txt");
+    assert_eq!(names(&e.search("minutes in:board").await), ["final.txt"]);
+    assert_eq!(names(&e.search("final").await), ["final.txt"]);
+    // Tags narrow text matches.
+    e.json("PUT", &format!("/api/files/{id}/tags/t1"), None).await;
+    assert_eq!(names(&e.search("minutes tag:receipts").await), ["final.txt"]);
+    assert!(names(&e.search("minutes -tag:receipts").await).is_empty());
+
+    // The trash takes it out of search; restored, it is back unread.
+    e.json("DELETE", &format!("/api/files/{id}"), None).await;
+    e.settle().await;
+    assert!(e.files_index().get(id).is_none());
+    assert!(names(&e.search("minutes").await).is_empty());
+    e.json("POST", &format!("/api/files/{id}/restore"), None).await;
+    let r = e.indexer().sync(&e.hash, crate::search::files::PRIO_CHANGE).await.unwrap();
+    assert_eq!((r.added, r.queued), (1, 0), "its text was kept");
+    assert_eq!(names(&e.search("minutes").await), ["final.txt"]);
+
+    // Deleted for good: gone, and so is its kept text.
+    e.json("DELETE", &format!("/api/files/{id}"), None).await;
+    e.json("POST", "/api/files/trash/empty", None).await;
+    e.settle().await;
+    assert_eq!(e.files_index().progress().unwrap().files, 0);
+    let (_, up) = e.upload("", &[("file", Some("again.txt"), b"final minutes")]).await;
+    assert!(up["files"][0]["id"].as_i64().is_some());
+    assert_eq!(e.indexer().sync(&e.hash, crate::search::files::PRIO_CHANGE).await.unwrap().queued, 1, "read again");
+}
+
+#[tokio::test]
+async fn the_backfill_resumes_and_reads_each_content_once() {
+    let e = env(|_| {});
+    for (name, text) in [("one.txt", "alpha words"), ("two.txt", "bravo words"), ("three.txt", "charlie words"), ("copy.txt", "alpha words")] {
+        e.upload("", &[("file", Some(name), text.as_bytes())]).await;
+    }
+    // Files from before: queued, with the copy sharing its original's read.
+    let r = e.indexer().sync(&e.hash, crate::search::files::PRIO_BACKFILL).await.unwrap();
+    assert_eq!((r.added, r.queued), (4, 4));
+    let x = crate::search::extract::Extractor::new(Some(crate::search::extract::tests::builtin()), None, None);
+    assert_eq!(e.indexer().read_turn(&e.hash, &x, 1).await.unwrap(), crate::files::text::Turn::Read(1));
+    let left = e.files_index().progress().unwrap().pending;
+    assert!(left == 2 || left == 3, "{left}");
+
+    // A restart: the index opened again and a new indexer find the queue
+    // where it was.
+    let engine = e.services.search_engine.clone();
+    tokio::task::spawn_blocking({
+        let (engine, hash) = (engine.clone(), e.hash.clone());
+        move || engine.close_user(&hash)
+    })
+    .await
+    .unwrap();
+    let indexer = e.indexer();
+    assert_eq!(indexer.sync(&e.hash, crate::search::files::PRIO_BACKFILL).await.unwrap(), crate::search::files::Reconciled::default());
+    assert_eq!(engine.open_files_index(&e.hash).unwrap().progress().unwrap().pending, left);
+    // Three contents, three reads (the copy's text comes with its original's).
+    let mut reads = 1;
+    while let crate::files::text::Turn::Read(n) = indexer.read_turn(&e.hash, &x, 1).await.unwrap() {
+        reads += n;
+    }
+    assert_eq!(reads, 3);
+    assert_eq!(engine.open_files_index(&e.hash).unwrap().progress().unwrap().pending, 0);
+    let mut alpha = names(&e.search("alpha").await);
+    alpha.sort();
+    assert_eq!(alpha, ["copy.txt", "one.txt"]);
+    // A new file with known content: nothing to read.
+    e.upload("", &[("file", Some("bravo again.txt"), b"bravo words")]).await;
+    assert_eq!(indexer.sync(&e.hash, crate::search::files::PRIO_CHANGE).await.unwrap().queued, 0);
+}
+
+#[tokio::test]
+async fn another_users_files_are_never_found() {
+    let e = env(|_| {});
+    e.upload("", &[("file", Some("plan.txt"), b"the secret plan")]).await;
+    e.settle().await;
+    let bob = setup_test_account(&e.services.store, "bob@example.com");
+    let bob_hash = crate::auth::user_data::hash_email("bob@example.com");
+    provision_user_db(&e.data, &bob_hash);
+    let bob_search = |q: &str| {
+        let mut req = Request::builder().method("GET").uri(format!("/api/files/search?q={q}")).header("x-requested-with", "XMLHttpRequest");
+        for (name, value) in auth_headers(&bob.0, &bob.1, &bob.2) {
+            req = req.header(name, value);
+        }
+        e.app.clone().oneshot(req.body(Body::empty()).unwrap())
+    };
+    let res = bob_search("secret").await.unwrap();
+    let body: serde_json::Value = serde_json::from_slice(&res.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert_eq!(body["total"], 0, "{body}");
+    // Bob's own index (once he has one) holds only his files.
+    e.indexer().sync(&bob_hash, crate::search::files::PRIO_CHANGE).await.unwrap();
+    let res = bob_search("content:secret").await.unwrap();
+    let body: serde_json::Value = serde_json::from_slice(&res.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert_eq!(body["total"], 0, "{body}");
+    assert_eq!(names(&e.search("secret").await), ["plan.txt"]);
+}
+
+/// A picture read by the real OCR worker (the server binary, which `cargo
+/// test` builds for the integration tests). Needs the `ocr` feature and
+/// swe+eng language data, as `tests/ocr_worker.rs`; skipped without them.
+#[cfg(feature = "ocr")]
+#[tokio::test]
+async fn text_in_a_picture_is_found_through_the_ocr() {
+    let tessdata = std::env::var("OCR_TESSDATA").unwrap_or_else(|_| crate::ocr::IMAGE_TESSDATA.to_string());
+    if !["swe", "eng"].iter().all(|l| std::path::Path::new(&tessdata).join(format!("{l}.traineddata")).is_file()) {
+        assert!(std::env::var_os("OCR_TESSDATA").is_none(), "no language data in OCR_TESSDATA={tessdata}");
+        eprintln!("skipped: no swe+eng language data in {tessdata} (set OCR_TESSDATA)");
+        return;
+    }
+    // The server binary is in target/<profile>, a few levels above the test binary.
+    let exe = std::env::current_exe().unwrap();
+    let Some(bin) = exe.ancestors().skip(1).map(|d| d.join("rav-email-server")).find(|b| b.is_file()) else {
+        eprintln!("skipped: no server binary above {} (cargo test builds it with the integration tests)", exe.display());
+        return;
+    };
+    let e = env(|_| {});
+    e.upload("", &[("file", Some("IMG_0001.png"), &testdata("ocr/letter.png"))]).await;
+    let config: AppConfig = figment::Figment::new().merge(("ocr_min_image_bytes", 1)).extract().unwrap();
+    let ocr = Arc::new(crate::ocr::Ocr::new(bin, vec![], tessdata.into(), "swe+eng".into(), &config));
+    let x = crate::search::extract::Extractor::new(Some(crate::search::extract::tests::builtin()), None, Some(ocr));
+    e.indexer().settle(&e.hash, &x).await;
+    let found = e.search("årsmöte").await;
+    assert_eq!(names(&found), ["IMG_0001.png"], "{found}");
+    assert!(highlighted(&found["items"][0]).iter().any(|h| h.to_lowercase() == "årsmöte"));
+}

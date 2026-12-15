@@ -3,17 +3,24 @@
 //! `name:`, `in:` (a folder's name or path below My files, or `trash`),
 //! `from:` (the sender, for mail attachments), `larger:`/`smaller:` (`500k`,
 //! `10M`, `1G` or bytes), `before:`/`after:` (as in mail: `2026-12-01`,
-//! `2026-12`, `2026`, `today`, `last-week`, ...), and free text: words that
-//! must all be in the name. Unknown operators are free text. Text inside
-//! the files comes later.
+//! `2026-12`, `2026`, `today`, `last-week`, ...), `content:` (words that
+//! must be in the file's text), and free text: words that must all be in
+//! the name or the text (`name:` for the name only). Unknown operators are
+//! free text. The text is the Files search index's (`crate::search::files`);
+//! where there is none (mail attachments, chat files) free text is matched
+//! against the name only.
 
 use crate::db::tags::MessageTag;
 use crate::routes::search::{parse_date_start, split_operator, tokenize_query};
 
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct FileQuery {
-    /// Lower-case words the name must contain.
+    /// Lower-case words the name (or, for My files, the text) must contain.
     pub words: Vec<String>,
+    /// `name:`: lower-case words the name must contain.
+    pub name_words: Vec<String>,
+    /// `content:`: words the file's text must contain.
+    pub content_words: Vec<String>,
     pub tags: Vec<String>,
     pub not_tags: Vec<String>,
     pub kinds: Vec<&'static str>,
@@ -77,7 +84,11 @@ pub fn parse(input: &str) -> FileQuery {
                 None => false,
             },
             ("name" | "filename", false) => {
-                q.words.extend(lower.split_whitespace().map(str::to_string));
+                q.name_words.extend(lower.split_whitespace().map(str::to_string));
+                true
+            }
+            ("content" | "text", false) if !lower.trim().is_empty() => {
+                q.content_words.extend(lower.split_whitespace().map(str::to_string));
                 true
             }
             ("in" | "folder", false) if lower == "trash" => {
@@ -130,9 +141,29 @@ pub struct Candidate<'a> {
 }
 
 impl FileQuery {
+    /// Whether the candidate matches, the free text in its name: for what
+    /// has no text in an index (mail attachments, chat files), where
+    /// `content:` matches nothing.
     pub fn matches(&self, c: &Candidate) -> bool {
+        self.content_words.is_empty() && self.name_has_words(c.name) && self.matches_filters(c)
+    }
+
+    /// Free text or `content:` was given: the text index has a say.
+    pub fn has_text(&self) -> bool {
+        !self.words.is_empty() || !self.content_words.is_empty()
+    }
+
+    /// Every free-text word is in the name (also when there are none).
+    pub fn name_has_words(&self, name: &str) -> bool {
+        let name = name.to_lowercase();
+        self.words.iter().all(|w| name.contains(w.as_str()))
+    }
+
+    /// Everything but the free text and `content:`: the operators, and the
+    /// `name:` words.
+    pub fn matches_filters(&self, c: &Candidate) -> bool {
         let name = c.name.to_lowercase();
-        if !self.words.iter().all(|w| name.contains(w.as_str())) {
+        if !self.name_words.iter().all(|w| name.contains(w.as_str())) {
             return false;
         }
         let tag_hit = |want: &String| c.tags.iter().any(|t| t.name.to_lowercase() == *want || t.id.eq_ignore_ascii_case(want));
@@ -190,7 +221,11 @@ mod tests {
     #[test]
     fn operators() {
         let q = parse(r#"budget tag:Receipts -tag:old type:sheets -type:pdf in:"Projects/Specs" larger:1k smaller:1M after:2026-01-01 before:2027 name:q4 from:alice unknown:x"#);
-        assert_eq!(q.words, ["budget", "q4", "unknown:x"]);
+        assert_eq!(q.words, ["budget", "unknown:x"]);
+        assert_eq!(q.name_words, ["q4"]);
+        let c = parse("content:invoice report tag:x");
+        assert_eq!((c.words.as_slice(), c.content_words.as_slice()), (&["report".to_string()][..], &["invoice".to_string()][..]));
+        assert!(c.has_text() && !parse("tag:x").has_text());
         assert_eq!((q.tags.as_slice(), q.not_tags.as_slice()), (&["receipts".to_string()][..], &["old".to_string()][..]));
         assert_eq!((q.kinds.as_slice(), q.not_kinds.as_slice()), (&["sheets"][..], &["pdf"][..]));
         assert_eq!(q.folder.as_deref(), Some("projects/specs"));
@@ -210,6 +245,10 @@ mod tests {
         for no in ["report", "tag:other", "-tag:receipts", "type:pdf", "-type:sheets", "in:proj", "in:other", "larger:1M", "smaller:1k", "after:2024", "before:2023", "from:bob"] {
             assert!(!parse(no).matches(&c), "{no}");
         }
+        // Without a text index, `content:` finds nothing; `name:` is the name.
+        assert!(!parse("content:budget").matches(&c));
+        assert!(parse("name:budget").matches(&c) && !parse("name:report").matches(&c));
+        assert!(parse("report").matches_filters(&c) && !parse("report").name_has_words(c.name));
         let folder = Candidate { folder: true, ..cand("Budget", "", &[]) };
         assert!(parse("budget").matches(&folder));
         assert!(!parse("type:sheets").matches(&folder));

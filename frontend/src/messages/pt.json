@@ -5461,6 +5461,7 @@
         "tag": "Arquivos com (ou sem) um marcador",
         "type": "Documentos, planilhas, apresentações, PDFs, imagens ou outros arquivos",
         "name": "Uma palavra no nome",
+        "content": "Uma palavra no texto do arquivo",
         "in": "Em uma pasta (o caminho dela) ou na lixeira",
         "size": "Maior ou menor que um tamanho (k, M, G)",
         "date": "Alterado depois ou antes de uma data"

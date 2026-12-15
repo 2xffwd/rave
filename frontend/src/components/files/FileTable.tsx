@@ -10,6 +10,7 @@ import { useTags } from "@/hooks/useTags";
 import { useUploadStore } from "@/stores/useUploadStore";
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { Highlighted } from "@/components/mail/Highlighted";
 import type { FileEntry, FileSort } from "@/types/files";
 import type { MessageTag } from "@/types/generated/MessageTag";
 import { FileTags, FileTypeIcon, fileDate, fileSize, useFileTypeLabel } from "./parts";
@@ -532,6 +533,12 @@ export function FileTable({
                                 `${isMobile ? " · " : ""}${item.path}`
                               )
                             ) : null}
+                          </div>
+                        )}
+                        {item.snippet && (
+                          // Search: the words around the match in the file's text.
+                          <div className="line-clamp-2 text-xs text-muted-foreground" data-testid="file-snippet">
+                            <Highlighted text={item.snippet} ranges={item.snippet_highlights ?? []} />
                           </div>
                         )}
                         {isMobile && item.tags.length > 0 && <FileTags tags={item.tags} className="mt-0.5" />}
