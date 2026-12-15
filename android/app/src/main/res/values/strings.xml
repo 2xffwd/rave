@@ -57,6 +57,10 @@
     <string name="channel_calendar">Calendar</string>
     <string name="channel_downloads">Downloads</string>
     <string name="notification_new_mail">New email</string>
+    <plurals name="notification_new_messages">
+        <item quantity="one">%1$d new message</item>
+        <item quantity="other">%1$d new messages</item>
+    </plurals>
     <string name="reminder_now">Now</string>
     <string name="reminder_in_minutes">In %1$d min</string>
     <string name="reminder_in_hours">In %1$s h</string>

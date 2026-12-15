@@ -9,10 +9,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Bundle
+import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import se.sensnology.rave.MainActivity
+import se.sensnology.rave.Prefs
 import se.sensnology.rave.R
 import se.sensnology.rave.core.PushPayload
 import se.sensnology.rave.core.ReminderText
@@ -73,7 +76,8 @@ object Notifier {
     /**
      * A decrypted Rave payload. Mail is left to the page while the app is in front (its count
      * still renumbers the badge); a `badge` push only renumbers. All mail shares one notification
-     * ([UnreadBadge.MAIL_TAG]) numbered with the unread count, see [UnreadBadge].
+     * ([UnreadBadge.MAIL_TAG]): its number is the unread count, for the badge (see [UnreadBadge]),
+     * and its text says how many new messages came since it was last cleared or the app was open.
      */
     fun show(context: Context, payload: PushPayload) {
         val mail = !payload.isReminder && !payload.isTest
@@ -84,21 +88,55 @@ object Notifier {
         val reminder = payload.isReminder
         val body = if (reminder) reminderBody(context, payload) else payload.body
         val tag = if (mail) UnreadBadge.MAIL_TAG else payload.tag.ifEmpty { "rave" }
+        var title = payload.title.ifEmpty { context.getString(R.string.notification_new_mail) }
+        var text = body
+        var bigText = body
+        val extras = Bundle()
+        if (mail) {
+            val current = mailNotification(context)
+            val previous = UnreadBadge.previousNew(
+                showing = current != null,
+                stored = current?.notification?.extras?.takeIf { it.containsKey(UnreadBadge.EXTRA_NEW) }?.getInt(UnreadBadge.EXTRA_NEW),
+                postedAt = current?.notification?.`when` ?: 0L,
+                seenAt = Prefs(context).mailSeenAt,
+            )
+            val words = UnreadBadge.mailText(previous, payload.count, payload.title, body)
+            if (words.stacked) {
+                title = context.resources.getQuantityString(R.plurals.notification_new_messages, words.newCount, words.newCount)
+                text = words.text
+                bigText = words.bigText
+            }
+            extras.putInt(UnreadBadge.EXTRA_NEW, words.newCount)
+        }
         val builder = NotificationCompat.Builder(context, if (reminder) CHANNEL_CALENDAR else CHANNEL_MAIL)
             .setSmallIcon(if (reminder) R.drawable.ic_stat_calendar else R.drawable.ic_stat_mail)
-            .setContentTitle(payload.title.ifEmpty { context.getString(R.string.notification_new_mail) })
-            .setContentText(body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(bigText))
             .setCategory(if (reminder) NotificationCompat.CATEGORY_EVENT else NotificationCompat.CATEGORY_EMAIL)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setOnlyAlertOnce(false)
             .setContentIntent(openIntent(context, payload.hash, tag.hashCode()))
+            .addExtras(extras)
         if (mail && payload.unread != null) {
-            // 0 (the new mail was read meanwhile) leaves the number unset: shown as one.
+            // The badge's count, not shown in the notification's text. 0 (the new mail was read
+            // meanwhile) leaves the number unset: shown as one.
             builder.setNumber(payload.unread)
         }
         notify(context, tag, builder)
+    }
+
+    /** The mail notification showing ([UnreadBadge.MAIL_TAG], id 0), if any. */
+    private fun mailNotification(context: Context): StatusBarNotification? {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return null
+        return try {
+            nm.activeNotifications.firstOrNull {
+                it.packageName == context.packageName && it.tag == UnreadBadge.MAIL_TAG && it.id == 0
+            }
+        } catch (_: RuntimeException) {
+            null
+        }
     }
 
     /**

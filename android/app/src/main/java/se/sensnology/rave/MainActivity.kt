@@ -264,6 +264,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         AppState.activityResumed = false
+        // What the mail notification counted was seen in the app: the next push counts afresh.
+        prefs.mailSeenAt = System.currentTimeMillis()
         resumeSignal.onPause(SystemClock.elapsedRealtime())
         webView?.onPause()
         CookieManager.getInstance().flush()
