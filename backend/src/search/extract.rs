@@ -230,11 +230,13 @@ impl Extractor {
     }
 
     /// The text of one attachment, at most `limit` bytes of it. A PDF gives
-    /// its text layer followed by the OCR's text of its scanned pages.
+    /// its text layer followed by the OCR's text of its scanned pages. With
+    /// a deadline of `timeout()` from now, as `extract_by`: a reader still
+    /// at it then gives `OutOfTime`, a reader slot not free by then `Busy`.
     // The chat index's (feature `matrix`); mail goes through `extract_by`.
     #[cfg_attr(not(feature = "matrix"), allow(dead_code))]
     pub async fn extract(&self, data: &[u8], content_type: &str, limit: usize) -> Result<String, ExtractError> {
-        self.extract_by(data, content_type, limit, None).await
+        self.extract_by(data, content_type, limit, Some(std::time::Instant::now() + self.timeout())).await
     }
 
     /// Tika's text of one file, `OutOfTime` once the deadline passes.
