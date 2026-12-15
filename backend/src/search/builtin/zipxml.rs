@@ -486,10 +486,21 @@ fn sheet(input: &mut dyn BufRead, shared: &[String], out: &mut Out) -> Result<()
                 "c" => {
                     let t = cell_type.take().unwrap_or_default();
                     let v = value.trim();
+                    let number;
                     let text: Option<&str> = match t.as_slice() {
                         b"s" => v.parse::<usize>().ok().and_then(|i| shared.get(i)).map(String::as_str),
-                        b"b" | b"e" => None,
-                        _ => Some(v),
+                        b"b" => Some(if v == "1" { "TRUE" } else { "FALSE" }),
+                        b"e" => None,
+                        b"str" | b"inlineStr" => Some(v),
+                        // Numbers as written ("0.98026851377699997"): the
+                        // shortest form that reads back the same.
+                        _ => match v.parse::<f64>() {
+                            Ok(n) if n.is_finite() => {
+                                number = super::ole::number(n);
+                                Some(number.as_str())
+                            }
+                            _ => Some(v),
+                        },
                     };
                     if let Some(text) = text.filter(|t| !t.trim().is_empty()) {
                         if row_has {

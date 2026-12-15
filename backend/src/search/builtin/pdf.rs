@@ -57,6 +57,19 @@ struct Last {
     size: f64,
 }
 
+/// The letters of a typographic ligature (ﬁ, ﬂ, ...), as search needs them.
+pub(crate) fn ligature(c: char) -> Option<&'static str> {
+    Some(match c {
+        '\u{FB00}' => "ff",
+        '\u{FB01}' => "fi",
+        '\u{FB02}' => "fl",
+        '\u{FB03}' => "ffi",
+        '\u{FB04}' => "ffl",
+        '\u{FB05}' | '\u{FB06}' => "st",
+        _ => return None,
+    })
+}
+
 struct TextDevice<'o> {
     out: &'o mut Out,
     last: Option<Last>,
@@ -106,7 +119,10 @@ impl TextDevice<'_> {
             }
         }
         for ch in text.chars() {
-            self.out.ch(ch);
+            match ligature(ch) {
+                Some(letters) => self.out.push(letters),
+                None => self.out.ch(ch),
+            }
         }
         self.last = Some(Last { origin, end, size });
     }

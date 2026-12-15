@@ -136,6 +136,19 @@ fn pdf_standard_fonts() {
 }
 
 #[test]
+fn spreadsheet_values() {
+    let sheet = r#"<worksheet><sheetData><row r="1"><c r="A1"><v>0.98026851377699997</v></c><c r="B1" t="b"><v>1</v></c><c r="C1" t="e"><v>#DIV/0!</v></c><c r="D1" t="inlineStr"><is><t>inline &amp; text</t></is></c><c r="E1" t="str"><v>formula text</v></c></row></sheetData></worksheet>"#;
+    let file = make_zip(&[("xl/workbook.xml", br#"<workbook><sheets><sheet name="Data"/></sheets></workbook>"#), ("xl/worksheets/sheet1.xml", sheet.as_bytes())]);
+    assert_eq!(words(&text_of(Kind::Xlsx, &file)), "Data 0.980268513777 TRUE inline & text formula text");
+}
+
+#[test]
+fn pdf_ligatures_are_letters() {
+    assert_eq!(pdf::ligature('\u{FB01}'), Some("fi"));
+    assert_eq!(pdf::ligature('f'), None);
+}
+
+#[test]
 fn plain_text_in_its_encodings() {
     assert_eq!(text_of(Kind::Text, "Grüße från Malmö\r\nline two".as_bytes()), "Grüße från Malmö\nline two");
     // Windows-1252 (not UTF-8).

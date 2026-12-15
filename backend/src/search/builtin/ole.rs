@@ -258,7 +258,7 @@ fn plain_string(b: &[u8], short: bool) -> Option<String> {
     })
 }
 
-fn number(v: f64) -> String {
+pub(crate) fn number(v: f64) -> String {
     if v.is_finite() && v.fract() == 0.0 && v.abs() < 1e15 { format!("{}", v as i64) } else { format!("{v}") }
 }
 
