@@ -710,7 +710,8 @@ to a chat room. [`contrib/webhook-mcp-mail`](../contrib/webhook-mcp-mail/) is a 
   Results are capped (rows, messages, characters), and a long result is shortened before it is
   wrapped, so the untrusted-data markers always close.
 - **Activity log**: every tool call (also refused ones) is logged with the token, the tool, a
-  summary of its arguments (no message bodies, HTML or file contents; long values cut short), the outcome, how many
+  summary of its arguments (no message bodies, HTML, file or comment texts, or descriptions: only their length; long
+  values cut short), the outcome, how many
   results and how long it took. A created event is logged with its calendar and the number
   of guests, a changed or deleted event with its id and the recurrence scope used (and whether
   the guests were told), a contact or task with its id; a deleted event, task or contact also
