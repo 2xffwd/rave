@@ -144,7 +144,8 @@
     "openChangedBoard": "Avaa {name} ({count})",
     "files": "Tiedostot",
     "searchEverything": "Hae kaikesta (Ctrl+K)",
-    "searchEverythingMenu": "Hae kaikesta"
+    "searchEverythingMenu": "Hae kaikesta",
+    "more": "Lisää"
   },
   "swipe": {
     "actions": {

@@ -144,7 +144,8 @@
     "openChangedBoard": "Abrir {name} ({count})",
     "files": "Arquivos",
     "searchEverything": "Pesquisar tudo (Ctrl+K)",
-    "searchEverythingMenu": "Pesquisar tudo"
+    "searchEverythingMenu": "Pesquisar tudo",
+    "more": "Mais"
   },
   "swipe": {
     "actions": {

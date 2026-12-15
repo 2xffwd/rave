@@ -144,7 +144,8 @@
     "openChangedBoard": "Open {name} ({count})",
     "files": "Files",
     "searchEverything": "Search everything (Ctrl+K)",
-    "searchEverythingMenu": "Search everything"
+    "searchEverythingMenu": "Search everything",
+    "more": "More"
   },
   "swipe": {
     "actions": {

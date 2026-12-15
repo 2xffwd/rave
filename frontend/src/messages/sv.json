@@ -144,7 +144,8 @@
     "openChangedBoard": "Öppna {name} ({count})",
     "files": "Filer",
     "searchEverything": "Sök i allt (Ctrl+K)",
-    "searchEverythingMenu": "Sök i allt"
+    "searchEverythingMenu": "Sök i allt",
+    "more": "Mer"
   },
   "swipe": {
     "actions": {

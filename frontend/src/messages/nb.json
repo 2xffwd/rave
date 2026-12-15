@@ -144,7 +144,8 @@
     "openChangedBoard": "Åpne {name} ({count})",
     "files": "Filer",
     "searchEverything": "Søk i alt (Ctrl+K)",
-    "searchEverythingMenu": "Søk i alt"
+    "searchEverythingMenu": "Søk i alt",
+    "more": "Mer"
   },
   "swipe": {
     "actions": {

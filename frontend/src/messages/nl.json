@@ -144,7 +144,8 @@
     "openChangedBoard": "{name} openen ({count})",
     "files": "Bestanden",
     "searchEverything": "Alles doorzoeken (Ctrl+K)",
-    "searchEverythingMenu": "Alles doorzoeken"
+    "searchEverythingMenu": "Alles doorzoeken",
+    "more": "Meer"
   },
   "swipe": {
     "actions": {

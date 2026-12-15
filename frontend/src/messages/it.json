@@ -144,7 +144,8 @@
     "openChangedBoard": "Apri {name} ({count})",
     "files": "File",
     "searchEverything": "Cerca ovunque (Ctrl+K)",
-    "searchEverythingMenu": "Cerca ovunque"
+    "searchEverythingMenu": "Cerca ovunque",
+    "more": "Altro"
   },
   "swipe": {
     "actions": {
