@@ -33,9 +33,19 @@ export async function fileForAttaching(entry: FileEntry): Promise<File> {
 /**
  * *Attach from Files* over the composer: files of My files picked in their
  * folders or found by the search (several, from several folders), given
- * to `onAttach` to go on the draft like any other attachment.
+ * to `onAttach` to go on the draft like any other attachment. With
+ * `onInsertLinks` (public links on), *Insert links* gives them to it
+ * instead (#118): files over the attachment limit can then be picked too.
  */
-export function AttachFromFilesDialog({ onAttach, onClose }: { onAttach: (files: FileEntry[]) => void; onClose: () => void }) {
+export function AttachFromFilesDialog({
+  onAttach,
+  onInsertLinks,
+  onClose,
+}: {
+  onAttach: (files: FileEntry[]) => void;
+  onInsertLinks?: (files: FileEntry[]) => void;
+  onClose: () => void;
+}) {
   const t = useTranslations("files");
   const tc = useTranslations("common");
   const [at, setAt] = useState<number | null>(null);
@@ -50,6 +60,8 @@ export function AttachFromFilesDialog({ onAttach, onClose }: { onAttach: (files:
   const path = list.data?.path ?? [];
   const [picked, setPicked] = useState<Map<number, FileEntry>>(new Map());
 
+  const pickable = (f: FileEntry) => attachable(f) || !!onInsertLinks;
+  const allAttachable = [...picked.values()].every(attachable);
   const toggle = (f: FileEntry) =>
     setPicked((m) => {
       const next = new Map(m);
@@ -76,7 +88,18 @@ export function AttachFromFilesDialog({ onAttach, onClose }: { onAttach: (files:
           <Button variant="outline" onClick={onClose}>
             {tc("cancel")}
           </Button>
-          <Button disabled={picked.size === 0} onClick={() => onAttach([...picked.values()])} data-testid="attach-from-files-confirm">
+          {onInsertLinks && (
+            <Button
+              variant="outline"
+              disabled={picked.size === 0}
+              onClick={() => onInsertLinks([...picked.values()])}
+              title={t("share.insertLinksHint")}
+              data-testid="attach-from-files-links"
+            >
+              {t("share.insertLinks", { count: picked.size })}
+            </Button>
+          )}
+          <Button disabled={picked.size === 0 || !allAttachable} onClick={() => onAttach([...picked.values()])} data-testid="attach-from-files-confirm">
             {t("attachCount", { count: picked.size })}
           </Button>
         </>
@@ -136,12 +159,12 @@ export function AttachFromFilesDialog({ onAttach, onClose }: { onAttach: (files:
                 </li>
               ) : (
                 <li key={f.id}>
-                  <label className={cn("flex items-center gap-2.5 px-3 py-2 text-sm", attachable(f) ? "cursor-pointer hover:bg-accent" : "opacity-60")}>
+                  <label className={cn("flex items-center gap-2.5 px-3 py-2 text-sm", pickable(f) ? "cursor-pointer hover:bg-accent" : "opacity-60")}>
                     <input
                       type="checkbox"
                       className="size-4 accent-primary"
                       checked={picked.has(f.id)}
-                      disabled={!attachable(f)}
+                      disabled={!pickable(f)}
                       onChange={() => toggle(f)}
                     />
                     <FileTypeIcon type={f.file_type} />
@@ -150,7 +173,7 @@ export function AttachFromFilesDialog({ onAttach, onClose }: { onAttach: (files:
                       <span className="block truncate text-xs text-muted-foreground">
                         {fileSize(f.size)} · {fileDate(f.modified_at)}
                         {searching && f.path ? ` · ${f.path}` : ""}
-                        {!attachable(f) && ` · ${t("tooLargeToAttach", { max: formatFileSize(MAX_ATTACHMENT_BYTES) })}`}
+                        {!attachable(f) && ` · ${onInsertLinks ? t("share.tooLargeLinkOnly") : t("tooLargeToAttach", { max: formatFileSize(MAX_ATTACHMENT_BYTES) })}`}
                       </span>
                     </span>
                   </label>

@@ -80,6 +80,9 @@ import { sanitizeHtml } from "@/lib/sanitize";
 import { outgoingHtml } from "@/lib/email-utils";
 import { translate, useTranslations } from "@/lib/i18n";
 import { useFilesEnabled } from "@/hooks/useFiles";
+import { createLink, linkUrl, usePublicLinksEnabled } from "@/hooks/useFileSharing";
+import { appendLinks, linksBlock } from "@/lib/shareLinks";
+import { formatDate } from "@/lib/i18n/format";
 import { errorMessage } from "@/lib/apiErrors";
 import { AttachFromFilesDialog, fileForAttaching } from "@/components/files/AttachFromFilesDialog";
 import type { FileEntry } from "@/types/files";
@@ -872,6 +875,33 @@ export function ComposeDialog() {
     [attachFiles]
   );
 
+  // Insert links (#118): a public link (7 days) for each file, at the end of the body.
+  const linksOn = usePublicLinksEnabled();
+  const insertLinks = useCallback(
+    async (entries: FileEntry[]) => {
+      setPickingFromFiles(false);
+      setFetchingFromFiles(true);
+      try {
+        const links = [];
+        let until: number | null = null;
+        for (const entry of entries) {
+          const link = await createLink(entry.id, { expires_days: 7 });
+          if (link.expires_at) until = until === null ? link.expires_at : Math.min(until, link.expires_at);
+          links.push({ name: entry.name, size: formatFileSize(entry.size), url: linkUrl(link.token) });
+        }
+        const state = useComposeStore.getState();
+        const note = until ? translate("files.share")("linksUntil", { date: formatDate(until * 1000) }) : undefined;
+        setField("body", appendLinks(state.body, linksBlock(links, state.isHtml, note), state.isHtml));
+        toast.success(translate("files.share")("linksInserted", { count: links.length }));
+      } catch (error) {
+        toast.error(errorMessage(error));
+      } finally {
+        setFetchingFromFiles(false);
+      }
+    },
+    [setField]
+  );
+
   const handleImageUpload = useCallback(
     async (file: File): Promise<string | null> => {
       // Ensure we have a draft ID for the upload
@@ -1482,7 +1512,11 @@ export function ComposeDialog() {
                 </>
                 )}
                 {pickingFromFiles && (
-                  <AttachFromFilesDialog onAttach={(f) => void attachFromFiles(f)} onClose={() => setPickingFromFiles(false)} />
+                  <AttachFromFilesDialog
+                    onAttach={(f) => void attachFromFiles(f)}
+                    onInsertLinks={linksOn && !demo ? (f) => void insertLinks(f) : undefined}
+                    onClose={() => setPickingFromFiles(false)}
+                  />
                 )}
                 <button
                   onClick={() => saveDraft(true)}
