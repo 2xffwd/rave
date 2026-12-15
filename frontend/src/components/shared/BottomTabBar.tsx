@@ -1,11 +1,12 @@
 "use client";
 
-import { Mail, Calendar, Users, Search, PenSquare, ListTodo, MessageCircle, FolderClosed } from "lucide-react";
+import { useState } from "react";
+import { Mail, Calendar, Users, Search, PenSquare, ListTodo, MessageCircle, FolderClosed, MoreHorizontal, Settings } from "lucide-react";
 import { useFilesEnabled } from "@/hooks/useFiles";
 import { useUiStore } from "@/stores/useUiStore";
 import { useMobileNav } from "@/hooks/useMobileNav";
 import { useOpenOldestUnread } from "@/hooks/useNavBadges";
-import { useDisplayPreferences, parseMobileNavTabs } from "@/hooks/useDisplayPreferences";
+import { useDisplayPreferences, orderedMobileTabs, MAX_BAR_TABS } from "@/hooks/useDisplayPreferences";
 import { useComposeStore } from "@/stores/useComposeStore";
 import { useIsCompactDesktop } from "@/hooks/useMediaQuery";
 import { useIsMobile } from "@/hooks/useIsMobile";
@@ -13,7 +14,9 @@ import { cn } from "@/lib/utils";
 import { useTranslations } from "@/lib/i18n";
 import { useChatConnected } from "@/hooks/useChat";
 import { showChatList, useOpenNextUnreadChat } from "@/hooks/useChatBadge";
-import { NavBadge, useNavItemMenu, type NavMenuItem } from "@/components/shared/NavBadge";
+import { NavBadge, useNavItemMenu, useNavUnreadLabel, type NavMenuItem } from "@/components/shared/NavBadge";
+import { Sheet } from "@/components/ui/Sheet";
+import { badgeText } from "@/lib/unreadBadge";
 import { useChatNavBadge, useMailNavBadge } from "@/components/shared/NavMarkRead";
 import { CalendarDot, useCalendarNavBadge } from "@/components/shared/CalendarNavBadge";
 import { useOpenNextChangedBoard, useTasksNavBadge } from "@/components/shared/TasksNavBadge";
@@ -25,10 +28,6 @@ interface TabExtras {
   dot?: "now" | "soon" | null;
   items: NavMenuItem[];
 }
-
-const OPTIONAL_TAB_ORDER = ["calendar", "contacts", "tasks", "files", "search", "compose"] as const;
-
-type OptionalTab = (typeof OPTIONAL_TAB_ORDER)[number];
 
 function tabIcon(tab: string) {
   switch (tab) {
@@ -55,36 +54,56 @@ const TAB_LABELS = {
   compose: "compose",
 } as const;
 
+/** Mail first, then Chat when chat is on: their places are fixed. */
+function useFixedTabs(): string[] {
+  return useChatConnected() ? ["mail", "chat"] : ["mail"];
+}
+
+/** The tabs the user chose, in their order, without the compact layout's Compose. */
+function useChosenTabs(): string[] {
+  const { data: prefs } = useDisplayPreferences();
+  const files = useFilesEnabled();
+  const fixed = useFixedTabs();
+  const compose = (prefs?.mobile_compose ?? "fab") === "tab";
+  return [...fixed, ...orderedMobileTabs(prefs?.mobile_nav_tabs, { compose, files })];
+}
+
+function insertComposeMiddle(tabs: string[]): string[] {
+  const out = [...tabs];
+  out.splice(Math.ceil(out.length / 2), 0, "compose");
+  return out;
+}
+
 /**
- * The tabs the mobile bar shows: Mail first, then the optional ones in a fixed order.
+ * The tabs the mobile bar shows: Mail first (then Chat), then the optional
+ * ones in the order chosen in Settings → Mobile.
  * With Mail alone the bar has nothing to switch between and is not shown.
  *
  * The compact desktop layout (a foldable's inner screen, a small tablet; see
  * lib/breakpoints) has the bar instead of the nav rail and no floating button
  * (a message is always open beside the list, and the phone's button turns
  * into Reply), so Compose is always a tab there, in the middle.
+ *
+ * All of them, also those that go under More (see useBottomBar).
  */
 export function useBottomTabs(): string[] {
+  return useBottomBar().tabs;
+}
+
+/**
+ * The bar's layout: up to MAX_BAR_TABS tabs as they are; with more, the first
+ * four (three and the compact layout's Compose) and More, whose sheet has
+ * the rest.
+ */
+export function useBottomBar(): { tabs: string[]; bar: string[]; more: string[] } {
   const compact = useIsCompactDesktop();
-  const { data: prefs } = useDisplayPreferences();
-  const enabledTabs = parseMobileNavTabs(prefs?.mobile_nav_tabs);
-  const mobileCompose = prefs?.mobile_compose ?? "fab";
-  const chat = useChatConnected();
-  const files = useFilesEnabled();
-  const visibleTabs: string[] = chat ? ["mail", "chat"] : ["mail"];
-  for (const tab of OPTIONAL_TAB_ORDER) {
-    if (tab === "compose") {
-      if (mobileCompose === "tab") visibleTabs.push("compose");
-    } else if (tab === "files" && !files) {
-      continue;
-    } else if (enabledTabs.includes(tab as OptionalTab)) {
-      visibleTabs.push(tab);
-    }
-  }
-  if (compact && !visibleTabs.includes("compose")) {
-    visibleTabs.splice(Math.ceil(visibleTabs.length / 2), 0, "compose");
-  }
-  return visibleTabs;
+  const chosen = useChosenTabs();
+  const pinCompose = compact && !chosen.includes("compose");
+  const tabs = pinCompose ? insertComposeMiddle(chosen) : chosen;
+  if (tabs.length <= MAX_BAR_TABS) return { tabs, bar: tabs, more: [] };
+  const room = MAX_BAR_TABS - 1 - (pinCompose ? 1 : 0);
+  const bar = chosen.slice(0, room);
+  return { tabs, bar: pinCompose ? insertComposeMiddle(bar) : bar, more: chosen.slice(room) };
 }
 
 /** A tab of the bottom bar, with its unread badge and menu when it has them. */
@@ -113,10 +132,7 @@ function Tab({
         if (itemMenu.consumeLongPress()) return;
         onClick();
       }}
-      className={cn(
-        "flex flex-1 flex-col items-center justify-center gap-0.5 py-2 text-[10px] font-medium transition-colors",
-        active ? "text-primary" : "text-muted-foreground hover:text-foreground",
-      )}
+      className={tabClass(active)}
       // A long press opens the tab's menu, not the browser's.
       style={badge?.items.length ? { WebkitTouchCallout: "none", userSelect: "none" } : undefined}
     >
@@ -132,16 +148,79 @@ function Tab({
   );
 }
 
+function tabClass(active: boolean) {
+  return cn(
+    "flex flex-1 flex-col items-center justify-center gap-0.5 py-2 text-[10px] font-medium transition-colors",
+    active ? "text-primary" : "text-muted-foreground hover:text-foreground",
+  );
+}
+
+/** What More shows for the tabs in its sheet: their unread counts summed, or the most urgent dot. */
+export function moreBadge(extras: (TabExtras | undefined)[]): { unread: number; dot: "now" | "soon" | null } {
+  const unread = extras.reduce((n, e) => n + Math.max(0, e?.unread ?? 0), 0);
+  const dots = extras.map((e) => e?.dot ?? null);
+  const dot = unread > 0 ? null : dots.includes("now") ? "now" : dots.includes("soon") ? "soon" : null;
+  return { unread, dot };
+}
+
+/** An entry of the More sheet: a product (with its count), Search everything or Settings. */
+function MoreEntry({
+  icon,
+  label,
+  active = false,
+  badge,
+  onClick,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  active?: boolean;
+  badge?: TabExtras;
+  onClick: () => void;
+}) {
+  const unread = badge?.unread ?? 0;
+  return (
+    <li>
+      <button
+        type="button"
+        aria-label={badge?.label ?? label}
+        aria-current={active ? "page" : undefined}
+        onClick={onClick}
+        className={cn(
+          "flex min-h-12 w-full items-center gap-4 px-5 py-3 text-left text-sm transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none",
+          active ? "font-semibold text-primary" : "text-foreground",
+        )}
+      >
+        <span className="relative shrink-0">
+          {icon}
+          {badge && <CalendarDot state={badge.dot ?? null} bar />}
+        </span>
+        <span className="flex-1 truncate">{label}</span>
+        {unread > 0 && (
+          <span
+            aria-hidden
+            data-more-count
+            className="min-w-[22px] rounded-full bg-primary px-1.5 text-center text-xs font-semibold leading-[22px] tabular-nums text-primary-foreground"
+          >
+            {badgeText(unread)}
+          </span>
+        )}
+      </button>
+    </li>
+  );
+}
+
 export function BottomTabBar() {
   const t = useTranslations("nav");
   const tabLabel = (tab: string) => (tab in TAB_LABELS ? t(TAB_LABELS[tab as keyof typeof TAB_LABELS]) : tab);
+  const unreadLabel = useNavUnreadLabel();
   const viewMode = useUiStore((s) => s.viewMode);
   const setViewMode = useUiStore((s) => s.setViewMode);
   const { navigateTo } = useMobileNav();
   const isMobile = useIsMobile();
   const openCompose = useComposeStore((s) => s.openCompose);
+  const [moreOpen, setMoreOpen] = useState(false);
 
-  const visibleTabs = useBottomTabs();
+  const { tabs: visibleTabs, bar, more } = useBottomBar();
   const mail = useMailNavBadge();
   const openOldestUnread = useOpenOldestUnread();
   const openNextUnreadChat = useOpenNextUnreadChat();
@@ -189,21 +268,25 @@ export function BottomTabBar() {
       case "compose":
         openCompose();
         break;
+      case "settings":
+        setViewMode("settings");
+        break;
     }
   };
 
-  const isActive = (tab: string) => {
-    if (tab === "mail") return viewMode === "mail";
-    if (tab === "calendar") return viewMode === "calendar";
-    if (tab === "contacts") return viewMode === "contacts";
-    if (tab === "tasks") return viewMode === "tasks";
-    if (tab === "files") return viewMode === "files";
-    if (tab === "chat") return viewMode === "chat";
-    // search and compose are never highlighted as active destinations
-    return false;
-  };
+  // A tab is active when its view is shown; search and compose are actions, never active.
+  const isActive = (tab: string) => tab !== "search" && tab !== "compose" && viewMode === tab;
 
   if (visibleTabs.length < 2) return null;
+
+  // Search everything has an entry of its own in the sheet, so the Search tab is not listed twice.
+  const moreProducts = more.filter((tab) => tab !== "search");
+  const moreExtras = moreBadge(more.map((tab) => badges[tab]));
+  const moreActive = more.length > 0 && (more.some(isActive) || viewMode === "settings");
+  const pick = (tab: string) => {
+    setMoreOpen(false);
+    handleTab(tab);
+  };
 
   return (
     <nav
@@ -211,7 +294,7 @@ export function BottomTabBar() {
       style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       aria-label={t("bottomNavigation")}
     >
-      {visibleTabs.map((tab) => (
+      {bar.map((tab) => (
         <Tab
           key={tab}
           icon={tabIcon(tab)}
@@ -221,6 +304,45 @@ export function BottomTabBar() {
           onClick={() => handleTab(tab)}
         />
       ))}
+      {more.length > 0 && (
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          aria-expanded={moreOpen}
+          aria-label={unreadLabel(t("more"), moreExtras.unread)}
+          data-testid="bottom-bar-more"
+          onClick={() => setMoreOpen(true)}
+          className={tabClass(moreActive)}
+        >
+          <span className="relative">
+            <MoreHorizontal className="size-5" />
+            <NavBadge count={moreExtras.unread} className="ring-background" />
+            <CalendarDot state={moreExtras.dot} bar />
+          </span>
+          <span>{t("more")}</span>
+        </button>
+      )}
+      <Sheet open={moreOpen} onClose={() => setMoreOpen(false)} title={t("more")} testId="bottom-bar-more-sheet">
+        <ul className="py-1">
+          {moreProducts.map((tab) => (
+            <MoreEntry
+              key={tab}
+              icon={tabIcon(tab)}
+              label={tabLabel(tab)}
+              active={isActive(tab)}
+              badge={badges[tab]}
+              onClick={() => pick(tab)}
+            />
+          ))}
+          <MoreEntry icon={<Search className="size-5" />} label={t("searchEverythingMenu")} onClick={() => pick("search")} />
+          <MoreEntry
+            icon={<Settings className="size-5" />}
+            label={t("settings")}
+            active={viewMode === "settings"}
+            onClick={() => pick("settings")}
+          />
+        </ul>
+      </Sheet>
       {mail.dialog}
       {visibleTabs.includes("chat") && chat.dialog}
       {visibleTabs.includes("tasks") && tasks.dialog}

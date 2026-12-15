@@ -144,7 +144,8 @@
     "openChangedBoard": "Avaa {name} ({count})",
     "files": "Tiedostot",
     "searchEverything": "Hae kaikesta (Ctrl+K)",
-    "searchEverythingMenu": "Hae kaikesta"
+    "searchEverythingMenu": "Hae kaikesta",
+    "more": "Lisää"
   },
   "swipe": {
     "actions": {
@@ -271,8 +272,13 @@
       "bottomNav": "Alanavigointi",
       "bottomNavDescription": "Välilehtipalkki pienillä näytöillä.",
       "tabs": "Välilehdet",
-      "tabsDescription": "Sähköposti on aina ensimmäisenä. Valitse enintään 3 lisää.",
-      "composeHint": "Korvaa kelluvan painikkeen"
+      "tabsDescription": "{mail} on ensimmäisenä ja {chat}, kun chat on otettu käyttöön. Valitse muut välilehdet ja niiden järjestys.",
+      "composeHint": "Korvaa kelluvan painikkeen",
+      "tabsMoreHint": "Palkkiin mahtuu enintään 5 välilehteä. Jos niitä on enemmän, 4 ensimmäistä jäävät palkkiin ja loput ovat Lisää-kohdassa.",
+      "onBar": "Palkissa",
+      "underMore": "Lisää-kohdassa",
+      "moveUp": "Siirrä {tab} ylös",
+      "moveDown": "Siirrä {tab} alas"
     },
     "search": {
       "title": "Haku",

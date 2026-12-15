@@ -144,7 +144,8 @@
     "openChangedBoard": "Öppna {name} ({count})",
     "files": "Filer",
     "searchEverything": "Sök i allt (Ctrl+K)",
-    "searchEverythingMenu": "Sök i allt"
+    "searchEverythingMenu": "Sök i allt",
+    "more": "Mer"
   },
   "swipe": {
     "actions": {
@@ -271,8 +272,13 @@
       "bottomNav": "Navigering nederst",
       "bottomNavDescription": "Flikraden på små skärmar.",
       "tabs": "Flikar",
-      "tabsDescription": "E-post kommer alltid först. Välj upp till 3 till.",
-      "composeHint": "Ersätter den flytande knappen"
+      "tabsDescription": "{mail} kommer först, och {chat} när chatten är inställd. Välj övriga flikar och deras ordning.",
+      "composeHint": "Ersätter den flytande knappen",
+      "tabsMoreHint": "Upp till 5 flikar får plats i fältet. Med fler ligger de 4 första kvar i fältet och resten under Mer.",
+      "onBar": "I fältet",
+      "underMore": "Under Mer",
+      "moveUp": "Flytta upp {tab}",
+      "moveDown": "Flytta ned {tab}"
     },
     "search": {
       "title": "Sök",

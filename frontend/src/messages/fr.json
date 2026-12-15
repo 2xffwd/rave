@@ -144,7 +144,8 @@
     "openChangedBoard": "Ouvrir {name} ({count})",
     "files": "Fichiers",
     "searchEverything": "Tout rechercher (Ctrl+K)",
-    "searchEverythingMenu": "Tout rechercher"
+    "searchEverythingMenu": "Tout rechercher",
+    "more": "Plus"
   },
   "swipe": {
     "actions": {
@@ -271,8 +272,13 @@
       "bottomNav": "Navigation inférieure",
       "bottomNavDescription": "La barre d’onglets sur les petits écrans.",
       "tabs": "Onglets",
-      "tabsDescription": "Messagerie vient toujours en premier. Choisissez jusqu’à 3 autres onglets.",
-      "composeHint": "Remplace le bouton flottant"
+      "tabsDescription": "{mail} vient en premier, puis {chat} quand le chat est configuré. Choisissez les autres onglets et leur ordre.",
+      "composeHint": "Remplace le bouton flottant",
+      "tabsMoreHint": "La barre peut contenir jusqu’à 5 onglets. Au-delà, les 4 premiers restent dans la barre et les autres passent sous Plus.",
+      "onBar": "Dans la barre",
+      "underMore": "Sous Plus",
+      "moveUp": "Monter {tab}",
+      "moveDown": "Descendre {tab}"
     },
     "search": {
       "title": "Recherche",

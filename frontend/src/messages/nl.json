@@ -144,7 +144,8 @@
     "openChangedBoard": "{name} openen ({count})",
     "files": "Bestanden",
     "searchEverything": "Alles doorzoeken (Ctrl+K)",
-    "searchEverythingMenu": "Alles doorzoeken"
+    "searchEverythingMenu": "Alles doorzoeken",
+    "more": "Meer"
   },
   "swipe": {
     "actions": {
@@ -271,8 +272,13 @@
       "bottomNav": "Navigatie onderaan",
       "bottomNavDescription": "De tabbalk op kleine schermen.",
       "tabs": "Tabbladen",
-      "tabsDescription": "E-mail staat altijd eerst. Kies er nog maximaal 3.",
-      "composeHint": "Vervangt de zwevende knop"
+      "tabsDescription": "{mail} staat eerst, en {chat} als chat is ingesteld. Kies de andere tabbladen en hun volgorde.",
+      "composeHint": "Vervangt de zwevende knop",
+      "tabsMoreHint": "Er passen tot 5 tabbladen in de balk. Met meer blijven de eerste 4 in de balk en staat de rest onder Meer.",
+      "onBar": "In de balk",
+      "underMore": "Onder Meer",
+      "moveUp": "{tab} omhoog",
+      "moveDown": "{tab} omlaag"
     },
     "search": {
       "title": "Zoeken",

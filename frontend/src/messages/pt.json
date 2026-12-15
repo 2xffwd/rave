@@ -144,7 +144,8 @@
     "openChangedBoard": "Abrir {name} ({count})",
     "files": "Arquivos",
     "searchEverything": "Pesquisar tudo (Ctrl+K)",
-    "searchEverythingMenu": "Pesquisar tudo"
+    "searchEverythingMenu": "Pesquisar tudo",
+    "more": "Mais"
   },
   "swipe": {
     "actions": {
@@ -271,8 +272,13 @@
       "bottomNav": "Navegação inferior",
       "bottomNavDescription": "A barra de abas em telas pequenas.",
       "tabs": "Abas",
-      "tabsDescription": "E-mail é sempre a primeira. Escolha até mais 3.",
-      "composeHint": "Substitui o botão flutuante"
+      "tabsDescription": "{mail} vem primeiro, e {chat} quando o chat está configurado. Escolha as outras abas e a ordem delas.",
+      "composeHint": "Substitui o botão flutuante",
+      "tabsMoreHint": "Cabem até 5 abas na barra. Com mais, as 4 primeiras ficam na barra e as restantes vão para Mais.",
+      "onBar": "Na barra",
+      "underMore": "Em Mais",
+      "moveUp": "Mover {tab} para cima",
+      "moveDown": "Mover {tab} para baixo"
     },
     "search": {
       "title": "Pesquisa",

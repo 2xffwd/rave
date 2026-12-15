@@ -144,7 +144,8 @@
     "openChangedBoard": "{name} öffnen ({count})",
     "files": "Dateien",
     "searchEverything": "Alles durchsuchen (Strg+K)",
-    "searchEverythingMenu": "Alles durchsuchen"
+    "searchEverythingMenu": "Alles durchsuchen",
+    "more": "Mehr"
   },
   "swipe": {
     "actions": {
@@ -271,8 +272,13 @@
       "bottomNav": "Untere Navigation",
       "bottomNavDescription": "Die Tableiste auf kleinen Bildschirmen.",
       "tabs": "Tabs",
-      "tabsDescription": "E-Mail ist immer zuerst. Wähle bis zu 3 weitere.",
-      "composeHint": "Ersetzt die schwebende Schaltfläche"
+      "tabsDescription": "{mail} steht zuerst, dann {chat}, wenn Chat eingerichtet ist. Wähle die anderen Tabs und ihre Reihenfolge.",
+      "composeHint": "Ersetzt die schwebende Schaltfläche",
+      "tabsMoreHint": "In die Leiste passen bis zu 5 Tabs. Bei mehr bleiben die ersten 4 in der Leiste, der Rest liegt unter Mehr.",
+      "onBar": "In der Leiste",
+      "underMore": "Unter Mehr",
+      "moveUp": "{tab} nach oben",
+      "moveDown": "{tab} nach unten"
     },
     "search": {
       "title": "Suche",
