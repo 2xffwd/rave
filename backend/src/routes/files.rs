@@ -1420,8 +1420,8 @@ async fn edit_picture(services: &AppServices, data: Vec<u8>, ops: Vec<image_edit
 
 /// `POST /api/files/{id}/image-edit` `{ops}` with `If-Match` (required,
 /// 428 without): the picture of the version that etag names, rotated,
-/// flipped, resized or cropped on the server (EXIF orientation applied
-/// first), saved as a new version in the same format: 200 and the file, or
+/// flipped, resized, cropped, drawn on or pixelated (#121) on the server
+/// (EXIF orientation applied first), saved as a new version in the same format: 200 and the file, or
 /// a conflict version and 412 when the file changed since (as
 /// `put_content`). A format this server cannot write (GIF) is saved as PNG
 /// next to the original instead: 201 and the new file. 412 without saving
