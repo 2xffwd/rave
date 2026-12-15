@@ -163,7 +163,8 @@ the server process never decodes one.
 
 After the upgrade to a version that reads HEIC, only the messages with a HEIC or HEIF
 attachment are read again (not every attachment that gave no text before): one pass over the
-cached attachment lists, then the backfill as usual. The size is checked from the file's headers first (at most 64
+cached attachment lists, then the backfill as usual. HEIC pictures already in the chat index (found by
+their type or name) are queued once per chat account and read the same way. The size is checked from the file's headers first (at most 64
 megapixels and 100 000 pixels a side), and the rotation and crop the file stores are applied.
 The chat index reads HEIC pictures sent in chats the same way.
 

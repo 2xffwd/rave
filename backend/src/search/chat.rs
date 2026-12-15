@@ -30,7 +30,7 @@ use std::ops::Bound;
 use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
-use tantivy::collector::{Count, TopDocs};
+use tantivy::collector::{Count, DocSetCollector, TopDocs};
 use tantivy::query::{AllQuery, BooleanQuery, Occur, Query, QueryParser, RangeQuery, TermQuery};
 use tantivy::schema::{Field, IndexRecordOption, Schema, Value, FAST, INDEXED, STORED, STRING, TEXT};
 use tantivy::{Index, IndexReader, IndexWriter, Order, ReloadPolicy, TantivyDocument, Term};
@@ -587,6 +587,36 @@ impl ChatIndex {
         self.commit(writer)
     }
 
+    /// The file messages of `account` that are HEIC/HEIF pictures by their
+    /// stored type (the file's content, `media`) or name: (room, event,
+    /// ts). For the one pass that queues those indexed before Rave read them
+    /// (#102, `matrix::index`).
+    pub fn heic_files(&self, account: &str) -> Result<Vec<(String, String, i64)>, String> {
+        let f = &self.fields;
+        let term = |field: Field, v: &str| -> Box<dyn Query> {
+            Box::new(TermQuery::new(Term::from_field_text(field, v), IndexRecordOption::Basic))
+        };
+        let any: Vec<(Occur, Box<dyn Query>)> = FILE_MSGTYPES.iter().map(|t| (Occur::Should, term(f.msgtype, t))).collect();
+        let query = BooleanQuery::new(vec![(Occur::Must, Box::new(BooleanQuery::new(any))), (Occur::Must, term(f.account, account))]);
+        let searcher = self.reader.searcher();
+        let found = searcher.search(&query, &DocSetCollector).map_err(|e| format!("Chat files failed: {e}"))?;
+        let mut out = Vec::new();
+        for address in found {
+            let Ok(doc) = searcher.doc::<TantivyDocument>(address) else { continue };
+            let d = self.read_doc(&doc);
+            if d.is_edit {
+                continue;
+            }
+            let media: serde_json::Value = serde_json::from_str(&d.media).unwrap_or_default();
+            let mime = media["info"]["mimetype"].as_str().unwrap_or_default();
+            let name = media["filename"].as_str().or(media["body"].as_str()).filter(|n| !n.is_empty()).unwrap_or(&d.filename);
+            if crate::ocr::render::named_heif(mime, Some(name)) {
+                out.push((d.room, d.event_id, d.ts));
+            }
+        }
+        Ok(out)
+    }
+
     /// File messages (newest first, at most `q.limit`) that carry their
     /// file's content: what Files lists as *Chat files*. Read as they are
     /// taken, so a page stops reading once it is full.
@@ -1116,6 +1146,23 @@ mod tests {
         // A redacted file is gone from the list.
         ix.apply(vec![], &[redact("$1")]).unwrap();
         assert_eq!(ids(FileScan::default()), ["$3"]);
+    }
+
+    #[test]
+    fn heic_files_are_found_by_type_or_name() {
+        let (_d, ix) = setup();
+        let heic = r#"{"msgtype":"m.image","body":"IMG_0001.HEIC","url":"mxc://example.com/a","info":{"mimetype":"image/heic","size":900000}}"#;
+        let named = r#"{"msgtype":"m.file","body":"photo.heif","url":"mxc://example.com/b","info":{"mimetype":"application/octet-stream"}}"#;
+        let jpeg = r#"{"msgtype":"m.image","body":"a.jpg","url":"mxc://example.com/c","info":{"mimetype":"image/jpeg"}}"#;
+        let mut image = file_msg("$1", 1000, "IMG_0001.HEIC", heic);
+        image.msgtype = "m.image".into();
+        // Indexed before chat files kept the content: the name still says.
+        let old = file_msg("$4", 4000, "old.heic", "");
+        ix.apply(vec![image, file_msg("$2", 2000, "photo.heif", named), file_msg("$3", 3000, "a.jpg", jpeg), old, msg("$5", 5000, "a.heic as text")], &[]).unwrap();
+        let mut got: Vec<String> = ix.heic_files("main").unwrap().into_iter().map(|(_, e, _)| e).collect();
+        got.sort();
+        assert_eq!(got, ["$1", "$2", "$4"]);
+        assert!(ix.heic_files("external").unwrap().is_empty());
     }
 
     #[test]
