@@ -592,6 +592,12 @@ without them.
 - **Picture editing** has no proper link to PhotoCraft yet (it is driven like a user would), so
   it cannot tell Rave about unsaved changes: save before you close (closing asks). PNG, JPEG and
   WebP come back in their own format (flattened, as those formats are), a `.psd` as a `.psd`.
+- **Fonts**: the editors bring free fonts that measure like Arial, Times New Roman, Courier
+  New, Calibri and Cambria (Liberation, Carlito, Caladea) and Noto Sans and Serif, so Word and
+  PowerPoint files keep their line breaks in WordCraft and DeckCraft, in every browser and
+  without asking you anything ([bundled fonts](../deploy/office/README.md#bundled-fonts)).
+  WordCraft's font box says *Loading fonts…* and cannot be opened yet, a bug in WordCraft on the
+  web ([known issues](../deploy/office/README.md#known-issues-beta)).
 - **Previews from the same image**: with `OFFICE_CLI_URL` (rave-office's converter) Word,
   OpenDocument text, RTF and PowerPoint previews come from ArtCraft's command-line tools, many
   times faster than LibreOffice; spreadsheets and `.odp` stay on Gotenberg (`OFFICE_CONVERTER_URL`), which also

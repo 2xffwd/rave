@@ -205,6 +205,13 @@ The editors run third-party WebAssembly on documents from anyone, so both sides 
   compromised app cannot send Rave's page to a look-alike sign-in page). Links the apps open
   (help, docs) open in a new tab as usual. `allow="focus-without-user-activation"` lets the
   bridge drive PhotoCraft's File > Open without a click.
+- **Local fonts**: both frames (Rave's and the bridge's) have `allow="local-fonts"`, and the
+  editors' nginx sends `Permissions-Policy: local-fonts=(self)`, so only this origin's pages
+  (the bridge and the apps) may use the Local Font Access API, and only after the browser has
+  asked the user. WordCraft uses it for *Load System Installed Fonts* (Chrome and Edge; Firefox
+  and Safari have no such API). Rave's own pages send no `Permissions-Policy`; a proxy in front
+  of Rave that sends one must keep `local-fonts` for Rave's origin (`local-fonts=(self)`, the
+  browsers' default) or the editors' frame cannot be given it.
 
 When upgrading ArtCraft, open each app once in a browser with the developer tools open and look
 for `Content-Security-Policy` errors (below).
@@ -225,9 +232,44 @@ served with `gzip_static` (and `gunzip` for a client that does not take gzip).
 | PhotoCraft 0.24.6 | 35 MB (comes gzipped, in parts) | 86 MB |
 | `wordcraft-cli` + `deckcraft-cli` (in the image) | | 76 + 62 MB |
 
-The image is about 470 MB (Debian trixie-slim, nginx, fonts, 159 MB of web apps, 138 MB of
+The image is about 475 MB (Debian trixie-slim, nginx, fonts, 159 MB of web apps, 138 MB of
 CLIs). The CLIs read fonts from `/usr/share/fonts`: the image has DejaVu, Liberation (Arial,
-Times New Roman, Courier New metrics), Carlito (Calibri) and Caladea (Cambria).
+Times New Roman, Courier New metrics), Carlito (Calibri) and Caladea (Cambria). The editors'
+bundled fonts (below) add about 5 MB: Noto Sans and Serif (3 MB), the rest are links to the
+CLIs' own files.
+
+## Bundled fonts
+
+On the web the apps have only the fonts built into them (WordCraft: Inter, Source Sans 3,
+Source Serif 4, JetBrains Mono and some Noto scripts; DeckCraft: Ubuntu), so a document in
+Arial, Times New Roman, Courier New, Calibri or Cambria is drawn in other faces with other
+widths, and its lines break in other places. Fetching fonts from elsewhere is not an option:
+the policy above keeps the apps on this origin. So the image serves free fonts itself:
+
+| Family | Stands in for | Licence | From |
+|---|---|---|---|
+| Liberation Sans, Serif, Mono | Arial, Times New Roman, Courier New (same metrics) | OFL-1.1 | `fonts-liberation2` |
+| Carlito | Calibri (same metrics) | OFL-1.1 | `fonts-crosextra-carlito` |
+| Caladea | Cambria (same metrics) | OFL-1.1 | `fonts-crosextra-caladea` |
+| Noto Sans, Noto Serif | documents that name them; Latin, Greek, Cyrillic | OFL-1.1 | `fonts-noto-core` (8 files) |
+
+Each in regular, bold, italic and bold italic; 28 files, 8 MB (about 4 MB gzipped on the
+wire, once: they are cached for a year). [`fonts.json`](fonts.json) lists them; the
+`Dockerfile` puts them under `/fonts/<hash>/` (the hash of the files and the list) with
+`fonts.json`, [`NOTICE.txt`](NOTICE.txt) and each package's copyright file and licence in
+`LICENSES/`, and writes that directory into `bridge.html`. They are served as `font/ttf`,
+gzipped by nginx, under the same `Content-Security-Policy` and
+`Cross-Origin-Resource-Policy: same-origin` as everything else.
+
+The bridge (`addFonts()`, [`font-feed.mjs`](font-feed.mjs)) hands them to the app through its
+`font.add` command once the app is up and before the document is sent, so the document is laid
+out once, in them (W8 below). WordCraft then knows that Liberation Sans measures like Arial and
+so on: its status bar says the fonts are shown in fonts that measure the same. WordCraft keeps
+added fonts in its IndexedDB and loads them again on its next start (the bridge's adds then
+answer "already available" and are skipped); DeckCraft keeps them for the session, and its font
+list shows them. The first opening of WordCraft in a browser takes about two seconds longer.
+This works without any permission and in every browser. GridCraft, PdfCraft and PhotoCraft have
+no command to add a font, so they keep their built-in ones.
 
 ## Known issues (beta)
 
@@ -262,12 +304,27 @@ Times New Roman, Courier New metrics), Carlito (Calibri) and Caladea (Cambria).
 - The ArtCraft CLIs miss headers/footers, text boxes, notes and all sheets but the first in
   their *text* output, so search does not use them: Rave reads attachment text itself
   (`docs/attachment-search.md`).
+- **WordCraft's font box** (Home ribbon, Font dialog, style dialogs) says *Loading fonts…* and
+  never opens, whatever fonts or permissions there are, so *Add Font…* and *Load System Installed
+  Fonts…* in its list cannot be reached either. Its font list waits for a scan of the system's
+  font folders that runs on a background thread, and the web build cannot start threads
+  (storytold/wordcraft#10441; craft-libs `font-catalog`, `Catalog::start_background_scan`). Even
+  once that is fixed the list on the web would only show what that scan finds, not WordCraft's
+  built-in, added or local fonts. Documents still render in the bundled fonts (*Bundled fonts*),
+  but the font of text cannot be changed in WordCraft on the web. PdfCraft (0.23.2) and PhotoCraft (0.24.6) use the same font list, and so will
+  hang the same way where they show one. GridCraft and DeckCraft have their own.
+- **Local fonts** (*Load System Installed Fonts*) work in Chrome and Edge only: Firefox and
+  Safari have no Local Font Access API, and WordCraft then says so. In Chrome the frames now
+  allow it (*What the editors may reach*) and the browser asks first; WordCraft reads at most
+  500 faces or 256 MB, in alphabetical order (storytold/wordcraft#10441 asks for better). While
+  the font box above hangs, the only way to the command in 0.21.0 is the command API
+  (`font.loadSystem`); the bridge does not run it, as the browser asks only after a click.
 
 ## Upstream workarounds
 
 Everything rave-office does only because an ArtCraft release lacks something, so each can go
-when upstream fixes it. The same list (W1–W4) heads `bridge.html`; W5 is in the `Dockerfile`,
-W6 and W7 in `save-plan.mjs`.
+when upstream fixes it. The same list (W1–W8) heads `bridge.html`; W5 is in the `Dockerfile`,
+W6 and W7 in `save-plan.mjs`, W8 in `font-feed.mjs`.
 
 | | App | Works around | Where | Upstream |
 |---|---|---|---|---|
@@ -278,6 +335,7 @@ W6 and W7 in `save-plan.mjs`.
 | W5 | PhotoCraft | Release zip misses `app/snippets/`, the app never starts | `Dockerfile`: copies `snippets/` into `app/` when missing | [storytold/photocraft#10017](https://github.com/storytold/photocraft/issues/10017), [#22387](https://github.com/storytold/photocraft/issues/22387) |
 | W6 | GridCraft, DeckCraft | Save in host mode writes one format only (GridCraft `.xlsx`, DeckCraft `.deckcraft` for an imported `.ppt`), whatever was opened | `save-plan.mjs`: the bytes from `file.saveBytes { format }`, then Save with its file dropped (so the app counts the document saved); the app's own Save in the other format is saved again in the right one | not filed yet (a `format` for host Save, or Save keeping the opened format) |
 | W7 | PhotoCraft | On the web File › Save always downloads `<name>.psd` (no save dialog, no command API) | `save-plan.mjs`, `bridge.html`: PSD and other layered pictures through File › Save (a key bound in its preferences), flat ones through Quick Export; Cmd+S on a layered one runs File › Save | [storytold/photocraft#6450](https://github.com/storytold/photocraft/issues/6450) |
+| W8 | WordCraft, DeckCraft | On the web only built-in fonts, no way for a host to offer more (WordCraft's font box hangs, so the user cannot add any either) | `font-feed.mjs`, `bridge.html` `addFonts()`, `Dockerfile`: the bundled fonts through `font.add` before the document opens (*Bundled fonts*) | [storytold/wordcraft#10441](https://github.com/storytold/wordcraft/issues/10441) (the hang); a host font directory: not filed yet |
 
 The scan for W2 (strings in the five web builds, 0.21.0/0.20.0/0.20.0/0.23.2/0.24.6) found
 `discord.gg/artcraft` as the only community link; the other links are the apps' pages on
