@@ -34,7 +34,7 @@
 //! `--healthcheck 8080` asks the editors' nginx).
 
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::{IpAddr, Ipv4Addr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::sync::Arc;
@@ -52,6 +52,9 @@ const READ_TIMEOUT: Duration = Duration::from_secs(30);
 
 #[derive(Clone, Debug)]
 struct Config {
+    /// The address to listen on (`CONVERT_HOST`): all of them in the
+    /// container, `127.0.0.1` where Rave runs beside it on one host.
+    host: IpAddr,
     port: u16,
     max_bytes: u64,
     timeout: Duration,
@@ -69,6 +72,7 @@ impl Config {
         let num = |name: &str, default: u64| std::env::var(name).ok().and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(default);
         let path = |name: &str, default: &str| PathBuf::from(std::env::var(name).ok().filter(|v| !v.trim().is_empty()).unwrap_or_else(|| default.to_string()));
         Config {
+            host: listen_host(std::env::var("CONVERT_HOST").ok().as_deref()),
             port: num("CONVERT_PORT", 3000) as u16,
             max_bytes: num("CONVERT_MAX_MB", 30).max(1) * 1024 * 1024,
             timeout: Duration::from_secs(num("CONVERT_TIMEOUT_SECS", 60).max(1)),
@@ -98,7 +102,7 @@ fn main() -> ExitCode {
     if args.get(1).map(String::as_str) == Some("--healthcheck") {
         // Another port: the editors' nginx in the same image (`--healthcheck 8080`).
         let port = args.get(2).and_then(|p| p.parse().ok()).unwrap_or(config.port);
-        return match healthcheck(port) {
+        return match healthcheck(health_addr(config.host), port) {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {
                 eprintln!("unhealthy: {e}");
@@ -106,15 +110,16 @@ fn main() -> ExitCode {
             }
         };
     }
-    let listener = match TcpListener::bind(("0.0.0.0", config.port)) {
+    let listener = match TcpListener::bind((config.host, config.port)) {
         Ok(l) => l,
         Err(e) => {
-            eprintln!("cannot listen on port {}: {e}", config.port);
+            eprintln!("cannot listen on {}:{}: {e}", config.host, config.port);
             return ExitCode::FAILURE;
         }
     };
     eprintln!(
-        "rave-office-convert on :{} (max {} MB, {} s, {} at a time)",
+        "rave-office-convert on {}:{} (max {} MB, {} s, {} at a time)",
+        config.host,
         config.port,
         config.max_bytes / 1024 / 1024,
         config.timeout.as_secs(),
@@ -124,8 +129,31 @@ fn main() -> ExitCode {
     ExitCode::SUCCESS
 }
 
-fn healthcheck(port: u16) -> io::Result<()> {
-    let mut s = TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), Duration::from_secs(3))?;
+/// `CONVERT_HOST` as an address: unset or empty is all addresses
+/// (`0.0.0.0`); anything that is not an IP address too, with a warning.
+fn listen_host(value: Option<&str>) -> IpAddr {
+    let all = IpAddr::V4(Ipv4Addr::UNSPECIFIED);
+    match value.map(str::trim).filter(|v| !v.is_empty()) {
+        None => all,
+        Some(v) => v.trim_matches(['[', ']']).parse().unwrap_or_else(|_| {
+            eprintln!("CONVERT_HOST={v} is not an IP address; listening on {all}");
+            all
+        }),
+    }
+}
+
+/// Where the health check finds the server listening on `host`: loopback
+/// when it listens on all addresses, else that address.
+fn health_addr(host: IpAddr) -> IpAddr {
+    match host {
+        IpAddr::V4(a) if a.is_unspecified() => IpAddr::V4(Ipv4Addr::LOCALHOST),
+        IpAddr::V6(a) if a.is_unspecified() => IpAddr::V6(std::net::Ipv6Addr::LOCALHOST),
+        a => a,
+    }
+}
+
+fn healthcheck(host: IpAddr, port: u16) -> io::Result<()> {
+    let mut s = TcpStream::connect_timeout(&(host, port).into(), Duration::from_secs(3))?;
     s.set_read_timeout(Some(Duration::from_secs(3)))?;
     s.write_all(b"GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")?;
     let mut reply = String::new();
@@ -673,6 +701,25 @@ mod tests {
     }
 
     #[test]
+    fn the_listen_address_comes_from_convert_host() {
+        let all: IpAddr = "0.0.0.0".parse().unwrap();
+        assert_eq!(listen_host(None), all);
+        assert_eq!(listen_host(Some(" ")), all);
+        assert_eq!(listen_host(Some("127.0.0.1")), "127.0.0.1".parse::<IpAddr>().unwrap());
+        assert_eq!(listen_host(Some("[::1]")), "::1".parse::<IpAddr>().unwrap());
+        assert_eq!(listen_host(Some("localhost")), all);
+        assert_eq!(health_addr(all), "127.0.0.1".parse::<IpAddr>().unwrap());
+        assert_eq!(health_addr("::".parse().unwrap()), "::1".parse::<IpAddr>().unwrap());
+        assert_eq!(health_addr("10.0.0.5".parse().unwrap()), "10.0.0.5".parse::<IpAddr>().unwrap());
+        // The server listens there, and the health check finds it.
+        let dir = std::env::temp_dir().join(format!("rave-convert-test-{}", random_suffix()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let _cleanup = TempDir(dir.clone());
+        let port = start(config(&dir));
+        healthcheck(health_addr(listen_host(Some("127.0.0.1"))), port).unwrap();
+    }
+
+    #[test]
     fn heads_and_boundaries() {
         let h = parse_head("POST /forms/libreoffice/convert?x=1 HTTP/1.1\r\nHost: office-convert\r\ncontent-length: 12\r\nContent-Type: multipart/form-data; boundary=\"abc\"").unwrap();
         assert_eq!((h.method.as_str(), h.path.as_str(), h.content_length), ("POST", "/forms/libreoffice/convert", Some(12)));
@@ -895,6 +942,7 @@ mod tests {
         let tmp = dir.join("tmp");
         std::fs::create_dir_all(&tmp).unwrap();
         Config {
+            host: IpAddr::V4(Ipv4Addr::LOCALHOST),
             port: 0,
             max_bytes: 1024,
             timeout: Duration::from_secs(5),
