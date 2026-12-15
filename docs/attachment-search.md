@@ -15,7 +15,7 @@ Tika read everything but the scans, and without it only attachment names were in
 
 | Type | Read by | What |
 |---|---|---|
-| PDF | Rave (hayro) | The text layer of every page (up to 2000), form fields included, in the order the page draws it. Invisible text (a scanner's OCR layer) counts. Pages without text go to the [built-in OCR](#built-in-ocr). |
+| PDF | Rave (hayro, in a worker process) | The text layer of every page (up to 2000), form fields included, in the order the page draws it. Invisible text (a scanner's OCR layer) counts. Pages without text go to the [built-in OCR](#built-in-ocr). |
 | Word `.docx` (and `.docm`, `.dotx`) | Rave | Body, tables, text boxes, headers and footers, footnotes, endnotes, comments. Field codes and deleted text are left out. |
 | Excel `.xlsx` (and `.xlsm`, `.xltx`) | Rave | Every sheet: sheet names, shared and inline strings, numbers and formula results; cell comments. |
 | PowerPoint `.pptx` (and `.pptm`, `.ppsx`, `.potx`) | Rave | Every slide, speaker notes, comments. Masters and layouts ("Click to edit") are left out. |
@@ -26,7 +26,7 @@ Tika read everything but the scans, and without it only attachment names were in
 | PowerPoint 97–2003 `.ppt` | Rave, best effort | The text of slides and notes; masters are left out. |
 | Plain text, CSV, TSV, iCalendar, vCard, Markdown | Rave | As text (UTF-8, UTF-16 with a byte-order mark, otherwise Windows-1252). |
 | HTML | Rave | The text, through the same path as HTML mail bodies. |
-| Attached e-mail (`.eml`, `message/rfc822`) | Rave | Subject, sender, body, and the text of its own attachments of the types above (two levels deep; no OCR inside). |
+| Attached e-mail (`.eml`, `message/rfc822`) | Rave | Subject, sender, body, and the text of its own attachments of the types above but PDF (two levels deep; no OCR inside). |
 | Images (JPEG, PNG, WebP, TIFF; HEIC/HEIF in builds with `heic`), scanned PDF pages | [Built-in OCR](#built-in-ocr) | Or Tika with `TIKA_OCR` when the built-in OCR is off. |
 | Excel binary `.xlsb`, anything else on `TIKA_CONTENT_TYPES` | Tika only | Not read without `TIKA_URL`. |
 | Encrypted files | nobody | Skipped. |
@@ -41,6 +41,13 @@ Attachments sent as `application/octet-stream` are judged by their file name (`.
 - at most 1 MB of text per message, as before;
 - two files at a time, each in a thread of its own; a reader that fails (a panic) costs that file
   only, which counts as unreadable;
+- PDFs are read in a separate process, `rav-email-server ocr-worker --kind pdf-text`, with the
+  limits of the [OCR worker](#built-in-ocr) (`OCR_MEMORY_MB` of address space, CPU time, no
+  files written, no network where the kernel allows) and stopped when the attachment's time is up.
+  A PDF over those limits fails like a timeout: it is tried again later and then given up on. This
+  is in every build, with or without the `ocr` feature (the worker is the server binary itself);
+  where the server cannot run itself (no `/proc/self/exe`), Rave reads no PDF text layers and
+  Tika does, when `TIKA_URL` is set;
 - zip-based files (OOXML, OpenDocument): at most 10,000 entries, and at most 64 MB inflated per
   part and 256 MB per file, so a zip bomb ends as a short read;
 - XML is streamed: no DTDs are read and no entities expanded beyond the five predefined ones and

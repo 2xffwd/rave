@@ -74,6 +74,7 @@ impl From<BuiltinError> for ExtractError {
             BuiltinError::Timeout => ExtractError::Timeout,
             BuiltinError::OutOfTime => ExtractError::OutOfTime,
             BuiltinError::Busy => ExtractError::Busy,
+            BuiltinError::Failed(e) => ExtractError::Failed(e),
         }
     }
 }
@@ -254,7 +255,7 @@ impl Extractor {
         if let Some(b) = self.builtin_reads(content_type, size) {
             let read = b.extract(data, content_type, limit, deadline).await.map_err(ExtractError::from);
             return Some(match read {
-                Err(e @ (ExtractError::Unreadable(_) | ExtractError::Timeout)) => match self.tika_fallback(content_type, size) {
+                Err(e @ (ExtractError::Unreadable(_) | ExtractError::Timeout | ExtractError::Failed(_))) => match self.tika_fallback(content_type, size) {
                     Some(t) => {
                         tracing::debug!(content_type, error = %e, "Rave could not read the attachment; trying Tika");
                         match self.read_tika(t, data, content_type, limit, deadline).await {
@@ -366,9 +367,9 @@ pub(crate) mod tests {
         assert_ne!(Extractor::new(None, None, Some(fake_ocr())).extractor_key(), Extractor::new(None, None, Some(fake_ocr())).legacy_extractor_key());
     }
 
-    /// Rave's own readers.
+    /// Rave's own readers, PDFs read by the real worker (the server binary).
     pub(crate) fn builtin() -> Arc<Builtin> {
-        Arc::new(Builtin::new(1 << 20, Duration::from_secs(5)))
+        Arc::new(Builtin::new(1 << 20, Duration::from_secs(5)).with_pdf_worker(crate::search::builtin::tests::pdf_worker(1024 << 20)))
     }
 
     const DOCX: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";

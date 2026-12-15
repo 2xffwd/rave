@@ -342,6 +342,11 @@ pub(crate) struct WorkerRun {
 }
 
 impl WorkerRun {
+    /// The worker's exit status; `None` when a signal ended it.
+    pub fn code(&self) -> Option<i32> {
+        self.status.code()
+    }
+
     /// Whether the worker did its work: exit 0, or stopped once its output
     /// was over `limit` bytes.
     pub fn outcome(&self, limit: usize) -> Result<(), OcrError> {

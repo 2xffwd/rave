@@ -8,6 +8,14 @@
 //!
 //! Scanned pages without a text layer are the built-in OCR's
 //! (`crate::ocr::pdf`).
+//!
+//! Runs only in the worker process (`ocr-worker --kind pdf-text`, see
+//! `super::PdfWorker`), never in the server: hayro has no limit on the bytes
+//! it inflates (hayro-syntax 0.10 has no hook for one) nor on the operators a
+//! page runs, so the worker's memory and CPU limits and the server's kill on
+//! timeout are what bound a hostile file. On top of those, every callback of
+//! the device looks at the deadline and unwinds the interpreter once it has
+//! passed ([`DeadlinePassed`], caught by `super::pdf_text`).
 
 use hayro_interpret::font::{Glyph, GlyphRun};
 use hayro_interpret::hayro_cmap::BfString;
@@ -22,6 +30,9 @@ use super::{Fail, Out};
 
 /// Pages read, at most (as the OCR's page walk).
 const MAX_PAGES: usize = 2000;
+
+/// The panic payload that stops the interpreter at the deadline.
+pub(crate) struct DeadlinePassed;
 
 pub fn read(data: &[u8], out: &mut Out) -> Result<(), Fail> {
     let pdf = Pdf::new(data.to_vec()).map_err(|e| match e {
@@ -38,11 +49,9 @@ pub fn read(data: &[u8], out: &mut Out) -> Result<(), Fail> {
             return Err(Fail::Timeout);
         }
         let mut context = Context::new(Affine::IDENTITY, Rect::new(0.0, 0.0, 1.0, 1.0), &cache, pdf.xref(), settings.clone());
-        let mut device = TextDevice { out: &mut *out, last: None, timed_out: false };
+        let deadline = out.deadline();
+        let mut device = TextDevice { out: &mut *out, last: None, deadline, calls: 0 };
         interpret_page(page, &mut context, &mut device);
-        if device.timed_out {
-            return Err(Fail::Timeout);
-        }
         out.blank_line();
     }
     Ok(())
@@ -73,16 +82,23 @@ pub(crate) fn ligature(c: char) -> Option<&'static str> {
 struct TextDevice<'o> {
     out: &'o mut Out,
     last: Option<Last>,
-    timed_out: bool,
+    deadline: std::time::Instant,
+    calls: u32,
 }
 
 impl TextDevice<'_> {
-    fn glyph(&mut self, transform: Affine, glyph: &Glyph<'_>) {
-        if self.timed_out || self.out.full() {
-            return;
+    /// Called from every callback: past the deadline, unwind out of
+    /// hayro (which would otherwise run the page to its end, however long).
+    fn tick(&mut self) {
+        self.calls = self.calls.wrapping_add(1);
+        if self.calls & 15 == 1 && std::time::Instant::now() >= self.deadline {
+            std::panic::panic_any(DeadlinePassed);
         }
-        if self.out.check().is_err() {
-            self.timed_out = true;
+    }
+
+    fn glyph(&mut self, transform: Affine, glyph: &Glyph<'_>) {
+        self.tick();
+        if self.out.full() {
             return;
         }
         let text = match glyph.as_unicode() {
@@ -129,15 +145,40 @@ impl TextDevice<'_> {
 }
 
 impl<'a> Device<'a> for TextDevice<'_> {
-    fn draw_path(&mut self, _: &BezPath, _: DrawProps<'a>, _: &DrawMode) {}
-    fn push_clip_path(&mut self, _: &ClipPath) {}
-    fn push_transparency_group(&mut self, _: f32, _: Option<SoftMask<'a>>, _: BlendMode, _: bool, _: bool) {}
+    fn draw_path(&mut self, _: &BezPath, _: DrawProps<'a>, _: &DrawMode) {
+        self.tick();
+    }
+    fn push_clip_path(&mut self, _: &ClipPath) {
+        self.tick();
+    }
+    fn push_clip_rect(&mut self, _: &Rect) {
+        self.tick();
+    }
+    fn push_transparency_group(&mut self, _: f32, _: Option<SoftMask<'a>>, _: BlendMode, _: bool, _: bool) {
+        self.tick();
+    }
     fn draw_glyph_run(&mut self, run: &GlyphRun<'_, 'a>, props: DrawProps<'a>, _: &DrawMode) {
+        self.tick();
         for glyph in run.glyphs() {
             self.glyph(props.transform * glyph.transform(), glyph);
         }
     }
-    fn draw_image(&mut self, _: Image<'a, '_>, _: ImageDrawProps<'a>) {}
-    fn pop_clip(&mut self) {}
-    fn pop_transparency_group(&mut self) {}
+    fn draw_image(&mut self, _: Image<'a, '_>, _: ImageDrawProps<'a>) {
+        self.tick();
+    }
+    fn pop_clip(&mut self) {
+        self.tick();
+    }
+    fn pop_transparency_group(&mut self) {
+        self.tick();
+    }
+    fn draw_rect(&mut self, _: &Rect, _: DrawProps<'a>, _: &DrawMode) {
+        self.tick();
+    }
+    fn begin_marked_content(&mut self, _: &[u8], _: Option<&hayro_interpret::hayro_syntax::object::Dict<'_>>) {
+        self.tick();
+    }
+    fn end_marked_content(&mut self) {
+        self.tick();
+    }
 }
