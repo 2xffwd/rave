@@ -670,20 +670,48 @@ bytes() {
   esac
 }
 
+# Where the converter keeps the documents it is converting (CONVERT_TMP): in
+# memory, as the stack's tmpfs /tmp, so attachments in clear text do not
+# touch the disk. /run/rave-aio when it is a tmpfs (--tmpfs
+# /run/rave-aio:size=512m, which also caps it), else /dev/shm when it is one
+# of at least 256 MB (--shm-size), else the container's writable layer,
+# with a note. Sets CONVERT_TMP_PARENT (the converter's directory is made
+# in it at each start) and says which.
+CONVERT_TMP_PARENT=$RUN_DIR
+choose_convert_tmp() {
+  local shm_kb
+  if [[ $(stat -f -c %T "$RUN_DIR" 2>/dev/null) == tmpfs ]]; then
+    CONVERT_TMP_PARENT=$RUN_DIR
+    say "Office converter: documents in memory ($RUN_DIR is a tmpfs)"
+    return 0
+  fi
+  shm_kb=$(df -k --output=size /dev/shm 2>/dev/null | tail -n 1 | tr -d ' ')
+  if [[ $(stat -f -c %T /dev/shm 2>/dev/null) == tmpfs && $shm_kb =~ ^[0-9]+$ ]] && ((shm_kb >= 256 * 1024)); then
+    CONVERT_TMP_PARENT=/dev/shm
+    say "Office converter: documents in memory (/dev/shm, $((shm_kb / 1024)) MB)"
+    return 0
+  fi
+  CONVERT_TMP_PARENT=$RUN_DIR
+  say "Office converter: documents being converted go to the container's disk while it works on them; add --tmpfs /run/rave-aio:size=512m (compose: tmpfs: [\"/run/rave-aio:size=512m\"]) to keep them in memory"
+}
+
 # rave-office-convert as the stack runs it (deploy/stack/compose.convert.yml:
 # the same settings and defaults), as its own user without capabilities or
 # new privileges, on 127.0.0.1 only (CONVERT_HOST). Its files, including
-# the documents it is converting, in a directory of its own made new at each start, in root's
-# /run/rave-aio. The stack's container limits as process limits, which the
+# the documents it is converting, in a directory of its own made new at each
+# start (choose_convert_tmp). The stack's container limits as process limits, which the
 # tools it runs inherit: at most 128 processes and threads, files up to
 # 512 MB, RAVE_OFFICE_CONVERT_MEMORY of address space per process (2g by
 # default: address space, not memory in use, so above the stack's 1g), no
 # core dumps, and a lower CPU priority than Rave (the stack caps it at one
 # CPU; nothing here can).
 run_converter() {
-  local home=$RUN_DIR/convert
-  rm -rf "$home"
-  install -d -m 0700 -o "$CONVERT_USER" -g "$CONVERT_USER" "$home" "$home/tmp"
+  local home
+  # The last run's (mktemp: /dev/shm is everyone's, so no fixed name).
+  rm -rf "$CONVERT_TMP_PARENT"/rave-office-convert.*
+  home=$(mktemp -d "$CONVERT_TMP_PARENT/rave-office-convert.XXXXXX")
+  chown "$CONVERT_USER:$CONVERT_USER" "$home"
+  install -d -m 0700 -o "$CONVERT_USER" -g "$CONVERT_USER" "$home/tmp"
   as_user "$CONVERT_USER" "$home" CONVERT_HOST=127.0.0.1 CONVERT_PORT="$CONVERT_PORT" \
     CONVERT_TMP="$home/tmp" CONVERT_MAX_MB="${RAVE_OFFICE_CONVERT_MAX_MB:-30}" \
     CONVERT_TIMEOUT_SECS="${OFFICE_PREVIEW_TIMEOUT_SECS:-60}" \
@@ -828,6 +856,7 @@ start() {
   esac
   if [[ $office == 1 ]]; then
     say "Office previews: built-in converter (Word, Excel, PowerPoint, OpenDocument text and spreadsheets, RTF)${OFFICE_CONVERTER_URL:+; Gotenberg at $OFFICE_CONVERTER_URL for the rest}"
+    choose_convert_tmp
   elif [[ -n ${OFFICE_CLI_URL:-} ]]; then
     say "Office previews: the converter at $OFFICE_CLI_URL${OFFICE_CONVERTER_URL:+; Gotenberg at $OFFICE_CONVERTER_URL}"
   else

@@ -149,7 +149,10 @@ fails on.
 gives it a container of its own: no network at all but Rave's, a read-only file system, and
 memory, CPU and process limits of its own. Inside this image it gets less. It runs as a user of
 its own (`rave-office`), with no capabilities and no new privileges, a private temporary folder
-made new at each start, and an environment without Rave's settings (and the tools it starts get
+made new at each start (in memory when the container has a tmpfs for it: add
+`--tmpfs /run/rave-aio:size=512m` to `docker run`, or `tmpfs: ["/run/rave-aio:size=512m"]` to a
+compose file, or give `/dev/shm` at least 256 MB with `--shm-size`; otherwise the documents being
+converted are on the container's disk while it works, and the log says so), and an environment without Rave's settings (and the tools it starts get
 none at all), so it cannot read `/data` (Rave's keys, the mail, the user list, the chat's tokens).
 The stack's limits become process limits, which the tools inherit: at most 128 processes and
 threads, files up to 512 MB, 2 GB of address space per process (`RAVE_OFFICE_CONVERT_MEMORY`;
