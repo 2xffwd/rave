@@ -8,4 +8,12 @@ note?: string,
 /**
  * `web` (default), `android` or `editor`.
  */
-client?: string, };
+client?: string, 
+/**
+ * An editor's save after its own autosave (the version If-Match
+ * names): takes that version's place instead of adding one, when it is
+ * still current, an editor save under 10 minutes old, not pinned and no
+ * conflict's base (`files::db::replace_autosave`); otherwise a new
+ * version as usual.
+ */
+replace?: boolean, };

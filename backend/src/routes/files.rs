@@ -938,6 +938,14 @@ pub struct PutContentQuery {
     /// `web` (default), `android` or `editor`.
     #[cfg_attr(feature = "ts-export", ts(optional))]
     pub client: Option<String>,
+    /// An editor's save after its own autosave (the version If-Match
+    /// names): takes that version's place instead of adding one, when it is
+    /// still current, an editor save under 10 minutes old, not pinned and no
+    /// conflict's base (`files::db::replace_autosave`); otherwise a new
+    /// version as usual.
+    #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub replace: Option<bool>,
 }
 
 /// Who made a version: `web` (default), `android`, or `editor` (a save
@@ -974,7 +982,10 @@ pub async fn put_content(
     let quota = quota(&services, &session).await?;
     let used = run(&services, &session, |c| fdb::usage(c).map(|u| u.used)).await?;
     let store = store_for(&services, &session)?;
-    let room = quota.map(|q| q.saturating_sub(used)).unwrap_or(u64::MAX);
+    let replace = q.replace == Some(true) && created_by == "editor";
+    // A save that may replace the current version may use its room too (the
+    // transaction checks the quota exactly).
+    let room = quota.map(|q| q.saturating_sub(used).saturating_add(if replace { current.size.max(0) as u64 } else { 0 })).unwrap_or(u64::MAX);
     let mut slot = upload_slot(&store)?;
     let staged = store::stage(&store, body.into_data_stream(), crate::files::max_upload_bytes(&services.config), room, &mut slot).await.map_err(stage_error)?;
 
@@ -1006,22 +1017,34 @@ async fn save_version(
             let f = fdb::get_live(c, id)?;
             // The etag is checked in the same transaction as the write.
             let conflict = expected != "*" && expected != f.etag;
-            let (f, v) = fdb::add_version(c, id, &content, if conflict { None } else { f.current_version_id }, conflict, quota, crate::files::now())?;
+            let now = crate::files::now();
+            if replace && !conflict && expected != "*"
+                && let Some(base) = f.current_version_id
+                && let Some((f, v, gone)) = fdb::replace_autosave(c, id, base, &content, quota, now)?
+            {
+                return Ok((one(c, f, &cipher)?, v, false, gone));
+            }
+            let (f, v) = fdb::add_version(c, id, &content, if conflict { None } else { f.current_version_id }, conflict, quota, now)?;
             let base = if conflict { version_by_etag(c, id, &expected)? } else { None };
             if conflict && base.is_some() {
                 c.execute("UPDATE file_versions SET base_version_id = ?2 WHERE id = ?1", rusqlite::params![v, base])?;
             }
-            Ok((one(c, f, &cipher)?, v, conflict))
+            Ok((one(c, f, &cipher)?, v, conflict, Vec::new()))
         })
     })
     .await;
-    let (f, v, conflict) = match result {
+    let (f, v, conflict, gone) = match result {
         Ok(r) => r,
         Err(e) => {
             forget_unused_blob(services, session, store, &sha).await;
             return Err(e);
         }
     };
+    if !gone.is_empty() {
+        // The replaced autosave's bytes, when no other version uses them.
+        let store = store.clone();
+        let _ = tokio::task::spawn_blocking(move || store::remove_blobs(&store, &gone)).await;
+    }
     drop(_held);
     services.db_pool_manager.stats().file_changed(&session.user_hash, false);
     publish(services, session, vec![f.parent_id.unwrap_or(0)], vec![id]).await;

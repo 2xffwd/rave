@@ -5418,6 +5418,8 @@
       "closeUnknownText": "The picture editor cannot tell whether there are unsaved changes. Save before closing?",
       "closeCopyText": "The edited copy is not saved anywhere yet. Save it before closing?",
       "closeWithout": "Close without saving",
+      "closeConflictText": "You changed the document after the conflict. Keep these changes as another conflict version in its history?",
+      "closeKeepConflict": "Keep as conflict version",
       "sizeTitle": "Download the editor?",
       "sizeText": "{editor} downloads about {size} MB the first time; after that it is kept by the browser. Better on Wi-Fi.",
       "sizeContinue": "Open the editor",

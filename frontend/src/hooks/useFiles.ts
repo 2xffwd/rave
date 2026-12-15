@@ -304,9 +304,11 @@ export async function fileForEditing(id: number): Promise<{ bytes: ArrayBuffer; 
 export type EditorSaveResult = { ok: true; file: FileEntry } | { ok: false; conflict: FileConflictResponse };
 
 /** Save bytes as a new version of `id`, based on the version with `etag` (`*`: over whatever is current). */
-export async function saveFileVersion(id: number, etag: string, bytes: Blob): Promise<EditorSaveResult> {
+export async function saveFileVersion(id: number, etag: string, bytes: Blob, { replace = false }: { replace?: boolean } = {}): Promise<EditorSaveResult> {
   const ifMatch = etag === "*" ? "*" : `"${etag}"`;
-  const { status, data } = await apiPutBytes<FileEntry | FileConflictResponse>(`/files/${id}/content?client=editor`, bytes, { "If-Match": ifMatch }, [412]);
+  // replace: in place of this session's own autosave (the version `etag`
+  // names), so a long session keeps one version, not one every 30 s.
+  const { status, data } = await apiPutBytes<FileEntry | FileConflictResponse>(`/files/${id}/content?client=editor${replace ? "&replace=true" : ""}`, bytes, { "If-Match": ifMatch }, [412]);
   if (status === 412) return { ok: false, conflict: data as FileConflictResponse };
   return { ok: true, file: data as FileEntry };
 }

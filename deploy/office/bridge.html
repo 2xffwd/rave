@@ -347,6 +347,8 @@ window.addEventListener('message', async (ev) => {
       } else {
         // An export (PDF, PNG, another format): a plain download from here.
         if (d.id !== undefined) toApp({ type: `${app}:saved`, id: d.id });
+        // Nothing to download (not a file "undefined").
+        if (!(d.bytes instanceof ArrayBuffer || ArrayBuffer.isView(d.bytes) || d.bytes instanceof Blob)) { failed(`${app} exported no file`); break; }
         const url = URL.createObjectURL(new Blob([d.bytes]));
         const a = document.createElement('a');
         a.href = url; a.download = name; a.click();
@@ -384,7 +386,7 @@ function wordPrefs() {
 if (photo) photoPrefs();
 if (app === 'wordcraft') wordPrefs();
 editor = document.createElement('iframe');
-editor.allow = 'clipboard-read; clipboard-write; fullscreen';
+editor.allow = 'clipboard-read; clipboard-write; fullscreen; focus-without-user-activation';
 editor.title = app;
 // Each app is served under /<app>/<version>/ (immutable); the Dockerfile
 // writes the pinned versions here.

@@ -5418,6 +5418,8 @@
       "closeUnknownText": "De afbeeldingseditor kan niet zien of er niet-opgeslagen wijzigingen zijn. Opslaan voor het sluiten?",
       "closeCopyText": "De bewerkte kopie is nog nergens opgeslagen. Opslaan voor het sluiten?",
       "closeWithout": "Sluiten zonder opslaan",
+      "closeConflictText": "Je hebt het document na het conflict gewijzigd. Deze wijzigingen bewaren als nog een conflictversie in de geschiedenis?",
+      "closeKeepConflict": "Bewaren als conflictversie",
       "sizeTitle": "Editor downloaden?",
       "sizeText": "{editor} downloadt de eerste keer ongeveer {size} MB; daarna bewaart de browser hem. Liefst via wifi.",
       "sizeContinue": "Editor openen",

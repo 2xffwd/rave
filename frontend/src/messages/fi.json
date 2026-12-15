@@ -5418,6 +5418,8 @@
       "closeUnknownText": "Kuvamuokkain ei tiedä, onko tallentamattomia muutoksia. Tallennetaanko ennen sulkemista?",
       "closeCopyText": "Muokattua kopiota ei ole vielä tallennettu minnekään. Tallennetaanko ennen sulkemista?",
       "closeWithout": "Sulje tallentamatta",
+      "closeConflictText": "Muutit asiakirjaa ristiriidan jälkeen. Säilytetäänkö muutokset uutena ristiriitaversiona historiassa?",
+      "closeKeepConflict": "Säilytä ristiriitaversiona",
       "sizeTitle": "Ladataanko muokkain?",
       "sizeText": "{editor} lataa ensimmäisellä kerralla noin {size} Mt; sen jälkeen selain säilyttää sen. Mieluiten wifissä.",
       "sizeContinue": "Avaa muokkain",

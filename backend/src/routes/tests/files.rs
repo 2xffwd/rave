@@ -463,6 +463,51 @@ async fn editor_saves_are_versions_with_if_match_and_conflicts() {
     assert_eq!(status, StatusCode::BAD_REQUEST);
 }
 
+/// An editor's autosaves of one session take each other's place, so a long
+/// editing session cannot fill the quota with a copy every 30 seconds; the
+/// opened version and a save without `replace` stay.
+#[tokio::test]
+async fn editor_autosaves_replace_each_other_within_the_quota() {
+    let e = env(|c| c.files_quota_mb = 1);
+    let big = vec![b'a'; 400 * 1024];
+    let (_, body) = e.upload("", &[("file", Some("Deck.pptx"), &big)]).await;
+    let id = body["files"][0]["id"].as_i64().unwrap();
+    let mut etag = format!("\"{}\"", body["files"][0]["etag"].as_str().unwrap());
+    let put = |etag: String, replace: bool, fill: u8| {
+        let uri = format!("/api/files/{id}/content?client=editor{}", if replace { "&replace=true" } else { "" });
+        let bytes = vec![fill; 400 * 1024];
+        let e = &e;
+        async move {
+            let (status, _, b) = e.raw("PUT", &uri, &[("if-match", &etag)], Body::from(bytes)).await;
+            let v: serde_json::Value = serde_json::from_slice(&b).unwrap_or(serde_json::Value::Null);
+            (status, format!("\"{}\"", v["etag"].as_str().unwrap_or("")), v)
+        }
+    };
+    // The first autosave of the session is a version; the next ones replace it.
+    let (status, next, _) = put(etag.clone(), true, b'b').await;
+    assert_eq!(status, StatusCode::OK, "the opened version is the upload's, not replaceable");
+    etag = next;
+    for fill in *b"cdef" {
+        let (status, next, v) = put(etag.clone(), true, fill).await;
+        assert_eq!(status, StatusCode::OK, "{v}");
+        etag = next;
+    }
+    let count: i64 = e.db().query_row("SELECT COUNT(*) FROM file_versions WHERE file_id = ?1", [id], |r| r.get(0)).unwrap();
+    assert_eq!(count, 2, "the upload and the session's autosave");
+    assert_eq!(e.blob_count(), 2, "the replaced autosaves' bytes are gone");
+    let (_, _, now) = e.raw("GET", &format!("/api/files/{id}/content"), &[], Body::empty()).await;
+    assert_eq!(now, vec![b'f'; 400 * 1024]);
+    // Without replace (as before) a third copy is over the 1 MB quota.
+    let (status, _, v) = put(etag.clone(), false, b'g').await;
+    assert_eq!((status, code(&v)), (StatusCode::INSUFFICIENT_STORAGE, "FILES_QUOTA_EXCEEDED"), "{v}");
+    // Not for other clients: a web save never replaces.
+    let uri = format!("/api/files/{id}/content?replace=true");
+    let (status, _, _) = e.raw("PUT", &uri, &[("if-match", &etag)], Body::from(vec![b'h'; 10])).await;
+    assert_eq!(status, StatusCode::OK);
+    let count: i64 = e.db().query_row("SELECT COUNT(*) FROM file_versions WHERE file_id = ?1", [id], |r| r.get(0)).unwrap();
+    assert_eq!(count, 3);
+}
+
 #[tokio::test]
 async fn downloads_are_attachments_sandboxed_with_ranges() {
     let e = env(|_| {});

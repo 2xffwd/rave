@@ -5418,6 +5418,8 @@
       "closeUnknownText": "Bildredigeraren kan inte se om det finns osparade ändringar. Spara innan du stänger?",
       "closeCopyText": "Den redigerade kopian är inte sparad någonstans än. Spara den innan du stänger?",
       "closeWithout": "Stäng utan att spara",
+      "closeConflictText": "Du har ändrat dokumentet efter konflikten. Spara ändringarna som ännu en konfliktversion i historiken?",
+      "closeKeepConflict": "Spara som konfliktversion",
       "sizeTitle": "Ladda ned redigeraren?",
       "sizeText": "{editor} laddar ned ungefär {size} MB första gången; sedan sparar webbläsaren den. Helst på wifi.",
       "sizeContinue": "Öppna redigeraren",

@@ -5418,6 +5418,8 @@
       "closeUnknownText": "Billededitoren kan ikke se, om der er ugemte ændringer. Gem før du lukker?",
       "closeCopyText": "Den redigerede kopi er ikke gemt nogen steder endnu. Gem den før du lukker?",
       "closeWithout": "Luk uden at gemme",
+      "closeConflictText": "Du har ændret dokumentet efter konflikten. Gem ændringerne som endnu en konfliktversion i historikken?",
+      "closeKeepConflict": "Gem som konfliktversion",
       "sizeTitle": "Hent editoren?",
       "sizeText": "{editor} henter omkring {size} MB første gang; derefter gemmer browseren den. Helst på wifi.",
       "sizeContinue": "Åbn editoren",
