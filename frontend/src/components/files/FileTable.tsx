@@ -437,7 +437,8 @@ export function FileTable({
                           <div className="truncate text-xs text-muted-foreground">
                             {isMobile ? meta : null}
                             {showPath && item.path ? (
-                              onShowInFolder ? (
+                              // A deleted item has no folder to show it in.
+                              onShowInFolder && item.trashed_at === null ? (
                                 <>
                                   {isMobile ? " · " : ""}
                                   <button

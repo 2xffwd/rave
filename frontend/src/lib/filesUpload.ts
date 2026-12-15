@@ -212,6 +212,7 @@ export function uploadOne(
   signal?: AbortSignal,
 ): Promise<FileUploadResponse> {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(new UploadAborted());
     const xhr = new XMLHttpRequest();
     xhr.open("POST", uploadUrl(parent, conflict));
     xhr.withCredentials = true;
