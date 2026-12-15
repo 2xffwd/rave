@@ -63,7 +63,14 @@ Caddy gets a certificate by itself and handles WebSockets without extra configur
 
 ```caddyfile
 mail.example.com {
-    request_body {
+    # Files uploads (and Google Takeout archives) up to FILES_MAX_UPLOAD_MB, 2 GB by default;
+    # everything else up to 50 MB as before. Caddy streams request bodies to Rave.
+    @files path /api/files /api/files/*
+    request_body @files {
+        max_size 2GB
+    }
+    @other not path /api/files /api/files/*
+    request_body @other {
         max_size 50MB
     }
     reverse_proxy 127.0.0.1:3001 {
@@ -129,6 +136,20 @@ server {
         proxy_set_header X-Real-IP         $remote_addr;
         proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # Files: uploads up to FILES_MAX_UPLOAD_MB (2 GB by default), streamed to Rave rather than
+    # buffered on the proxy's disk; Rave may take a while to store a large file before it answers.
+    location /api/files {
+        proxy_pass http://127.0.0.1:3001;
+        proxy_http_version 1.1;
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        client_max_body_size 2g;
+        proxy_request_buffering off;
+        proxy_read_timeout 10m;
     }
 
     location = /api/ws {

@@ -46,6 +46,22 @@ server {
         add_header Cache-Control $rav_cache_control always;
     }
 
+    # Files: uploads and Takeout archives up to FILES_MAX_UPLOAD_MB (2 GB by
+    # default), streamed to Rave instead of buffered on disk first.
+    location /api/files {
+        proxy_pass http://127.0.0.1:${RAV_PORT};
+        proxy_http_version 1.1;
+
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        client_max_body_size 2g;
+        proxy_request_buffering off;
+        proxy_read_timeout 10m;
+    }
+
     # Real-time updates (WebSocket)
     location = /api/ws {
         proxy_pass http://127.0.0.1:${RAV_PORT};
