@@ -1,4 +1,4 @@
-# rave-office: document editors and Word/PowerPoint previews (beta)
+# rave-office: document editors and Word/PowerPoint/Excel previews (beta)
 
 An optional image for Rave's **Files** ([#79](https://github.com/henrikekblad/rave/issues/79)):
 
@@ -10,11 +10,12 @@ An optional image for Rave's **Files** ([#79](https://github.com/henrikekblad/ra
   change), only Rave's origin (`RAVE_ORIGIN`) may
   frame them, and they can reach nothing but their own origin (see *What the editors may reach*).
 - **Converter.** `rave-office-convert`, a small HTTP server that turns `.doc`, `.docx`, `.odt`,
-  `.rtf`, `.ppt` and `.pptx` into PDF with ArtCraft's `wordcraft-cli` (Word, OpenDocument text,
-  RTF) and `deckcraft-cli` (PowerPoint). It answers Gotenberg's LibreOffice route, so Rave's
-  office previews use it with `OFFICE_CLI_URL` (5–20× faster than LibreOffice on the files
-  tried); spreadsheets and `.odp` stay on Gotenberg (`OFFICE_CONVERTER_URL`), which also takes
-  over when the CLIs fail.
+  `.rtf`, `.ppt`, `.pptx`, `.xlsx`, `.xlsm`, `.xltx`, `.xltm` and `.ods` into PDF with ArtCraft's
+  `wordcraft-cli` (Word, OpenDocument text, RTF), `deckcraft-cli` (PowerPoint) and
+  `gridcraft-cli` (Excel, OpenDocument spreadsheets). It answers Gotenberg's LibreOffice route,
+  so Rave's office previews use it with `OFFICE_CLI_URL` (5–20× faster than LibreOffice on the
+  files tried); `.xls` and `.odp` stay on Gotenberg (`OFFICE_CONVERTER_URL`), which also takes
+  over when the CLIs fail, and goes first for `.ods` (see *Spreadsheets* below).
 
 Both roles are the same image: the default command is the editors' nginx on port 8080,
 `convert` runs the converter on port 3000.
@@ -22,7 +23,7 @@ Both roles are the same image: the default command is the editors' nginx on port
 ```
  browser ── Rave page ── iframe ──▶ office:8080/bridge.html ── iframe ──▶ /<app>/<version>/ (same origin)
                  postMessage: ready, open {name, bytes, readOnly, format}, dirty, save {bytes}, saved {etag}, conflict
- Rave server ── POST /forms/libreoffice/convert ──▶ office-convert:3000 ──▶ wordcraft-cli / deckcraft-cli
+ Rave server ── POST /forms/libreoffice/convert ──▶ office-convert:3000 ──▶ wordcraft-cli / deckcraft-cli / gridcraft-cli
 ```
 
 ## Running it
@@ -65,6 +66,29 @@ Then in Rave's environment: `OFFICE_EDITOR_URL=https://office.example.com`,
 | `CONVERT_MAX_MB` | `30` | Largest file the converter takes (keep it above Rave's `OFFICE_PREVIEW_MAX_MB`, 25). |
 | `CONVERT_TIMEOUT_SECS` | `60` | Time per conversion; then the CLI and its process group are killed (504). |
 | `CONVERT_CONCURRENCY` | `2` | Conversions at a time; more get 503 at once (Rave then asks Gotenberg, if it has one). |
+| `CONVERT_MAX_PAGES` | `1000` | Most pages a spreadsheet may print to; the count is asked for before the PDF is drawn, and a larger one is refused (422; Rave then asks Gotenberg, if it has one). GridCraft itself stops at 2000. |
+
+### Spreadsheets
+
+A spreadsheet previews as Excel prints the entire workbook: every visible sheet in order, each
+with its own page setup (print area, print titles, orientation, paper, margins, scaling and
+fit to page, gridlines and headings, headers and footers), as `gridcraft-cli run` with
+`file.exportPdf {"sheets": "all"}`. The file is opened read-only, so a workbook with a password
+to modify previews too; one with a password to open does not (422). Macros (`.xlsm`, `.xltm`)
+never run. Hidden sheets and sheets left out of workbook printing are skipped; cells that only
+carry formatting do not add pages (W10).
+
+Compared with LibreOffice on generic test workbooks the page counts match or are close
+(GridCraft's default row height puts a few rows fewer on a page: 400 data rows on 10 pages
+instead of 9), and a conversion takes tens of milliseconds instead of a few hundred.
+
+- **`.ods`**: GridCraft reads an OpenDocument spreadsheet's values and formulas but not its
+  styles, page setup or hidden sheets (storytold/gridcraft#4868, #4442). Rave therefore sends
+  `.ods` to Gotenberg first and to this converter only when there is no Gotenberg or it fails:
+  a plain grid of the data rather than no preview.
+- **`.xls`** is not taken: GridCraft's import drops the page setup (storytold/gridcraft#4508).
+  It stays on Gotenberg, or downloads without it.
+- **`.csv`** is not taken either: it has no page setup, and Rave shows it as text.
 
 ## The editors' address
 
@@ -230,9 +254,9 @@ served with `gzip_static` (and `gunzip` for a client that does not take gzip).
 | DeckCraft 0.20.0 | 14 MB | 39 MB |
 | PdfCraft 0.23.2 | 37 MB | |
 | PhotoCraft 0.24.6 | 35 MB (comes gzipped, in parts) | 86 MB |
-| `wordcraft-cli` + `deckcraft-cli` (in the image) | | 76 + 62 MB |
+| `wordcraft-cli` + `deckcraft-cli` + `gridcraft-cli` (in the image) | | 76 + 62 + 25 MB |
 
-The image is about 475 MB (Debian trixie-slim, nginx, fonts, 159 MB of web apps, 138 MB of
+The image is about 500 MB (Debian trixie-slim, nginx, fonts, 159 MB of web apps, 163 MB of
 CLIs). The CLIs read fonts from `/usr/share/fonts`: the image has DejaVu, Liberation (Arial,
 Times New Roman, Courier New metrics), Carlito (Calibri) and Caladea (Cambria). The editors'
 bundled fonts (below) add about 5 MB: Noto Sans and Serif (3 MB), the rest are links to the
@@ -299,8 +323,9 @@ no command to add a font, so they keep their built-in ones.
   (not just different host names under one domain) only into a quarter of the frame (an
   out-of-process frame). Keep the editors on the same site as Rave (`office.example.com` next
   to `mail.example.com`) and check on a real Retina/phone browser before relying on it.
-- **GridCraft** printing counts style-only empty cells into the print range (storytold/gridcraft
-  #3367), which is why spreadsheet previews stay on Gotenberg.
+- **GridCraft** printing counts style-only empty cells into the print range in 0.20.0
+  (storytold/gridcraft#3367): a sheet with a little data and whole-column formatting printed
+  hundreds of blank pages. The image's `gridcraft-cli` has the fix (W10).
 - The ArtCraft CLIs miss headers/footers, text boxes, notes and all sheets but the first in
   their *text* output, so search does not use them: Rave reads attachment text itself
   (`docs/attachment-search.md`).
@@ -321,7 +346,7 @@ no command to add a font, so they keep their built-in ones.
 ## Upstream workarounds
 
 Everything rave-office does only because an ArtCraft release lacks something, so each can go
-when upstream fixes it. The same list (W1–W8) heads `bridge.html`; W5 and W9 are in the
+when upstream fixes it. The same list (W1–W8) heads `bridge.html`; W5, W9 and W10 are in the
 `Dockerfile`, W6 and W7 in `save-plan.mjs`, W8 in `font-feed.mjs`.
 
 | | App | Works around | Where | Upstream |
@@ -335,6 +360,7 @@ when upstream fixes it. The same list (W1–W8) heads `bridge.html`; W5 and W9 a
 | W7 | PhotoCraft | On the web File › Save always downloads `<name>.psd` (no save dialog, no command API) | `save-plan.mjs`, `bridge.html`: PSD and other layered pictures through File › Save (a key bound in its preferences), flat ones through Quick Export; Cmd+S on a layered one runs File › Save | [storytold/photocraft#6450](https://github.com/storytold/photocraft/issues/6450) |
 | W8 | WordCraft, DeckCraft | On the web only built-in fonts, no way for a host to offer more | `font-feed.mjs`, `bridge.html` `addFonts()`, `Dockerfile`: the bundled fonts through `font.add` before the document opens (*Bundled fonts*) | a host font directory: not filed yet |
 | W9 | WordCraft | 0.21.0's font box never gets past *Loading fonts…* on the web: the font list waits for a scan on a thread the web build cannot start, and nothing put WordCraft's own fonts into that list | `Dockerfile`, `WORDCRAFT_WEB`: the web build comes from the release [`rave-0.21.0-fonts1`](https://github.com/henrikekblad/wordcraft/releases/tag/rave-0.21.0-fonts1) of the fork henrikekblad/wordcraft, which is v0.21.0 with the two fixes below, built with the official release's inputs (craft-fonts, craft-i18n, trunk 0.21.14); pinned by sha256 alone, as it has no ArtCraft signature, and served as `/wordcraft/0.21.0-fonts1/`. The CLI stays the signed 0.21.0 | [storytold/wordcraft#10441](https://github.com/storytold/wordcraft/issues/10441); fixes [storytold/wordcraft#8611](https://github.com/storytold/wordcraft/pull/8611) and [storytold/craft-libs#9143](https://github.com/storytold/craft-libs/pull/9143). **Switch back** to the signed zip (delete `WORDCRAFT_WEB` and its branch in the `Dockerfile`) once a WordCraft release has both |
+| W10 | GridCraft | 0.20.0 counts cells that only carry formatting (a font, a number format, an alignment, as whole-column formatting leaves them) towards a sheet's print range, so printing every sheet for a preview made hundreds of blank pages | `Dockerfile`, `GRIDCRAFT_CLI`: `gridcraft-cli` comes from the release [`rave-0.20.0-printrange1`](https://github.com/henrikekblad/gridcraft/releases/tag/rave-0.20.0-printrange1) of the fork henrikekblad/gridcraft, which is GridCraft `main` 0a714912 (the 2026-12-15 nightly) with the fix below, built by the fork's Actions (branch `rave-printrange1`, `.github/workflows/rave-cli.yml`) on Ubuntu 22.04 with the official Linux job's craft-fonts pin; pinned by sha256 alone (`GRIDCRAFT_CLI_AMD64` / `_ARM64`), as it has no ArtCraft signature. The editors' GridCraft stays the signed 0.20.0 | [storytold/gridcraft#3367](https://github.com/storytold/gridcraft/issues/3367); fix [storytold/gridcraft#5445](https://github.com/storytold/gridcraft/pull/5445). **Switch back** to the signed release's CLI (fetch `gridcraft` with the others, delete `GRIDCRAFT_CLI` and its lines in the `Dockerfile`) once a GridCraft release has #5445 |
 
 The scan for W2 (strings in the five web builds, 0.21.0/0.20.0/0.20.0/0.23.2/0.24.6) found
 `discord.gg/artcraft` as the only community link; the other links are the apps' pages on
@@ -357,13 +383,16 @@ for each app (generic test documents only, never real ones in git).
    when the zip has it; the bridge's settings commands are per app in `bridge.html`). While W9
    is in place, a new `WORDCRAFT` pin needs a new patched build too (the fork's
    `.github/workflows/rave-web-zip.yml`), or `WORDCRAFT_WEB` deleted if the release has the fix.
+   The same for W10: if the new GridCraft release has storytold/gridcraft#5445, take its CLI
+   (`GRIDCRAFT_CLI` deleted); if not, keep the fork's build (it does not follow `GRIDCRAFT`).
 4. Check [`formats.json`](formats.json) against the new code (the files under `sources`: what
    each app opens, what its host Save sends back, what `file.saveBytes` writes), set `reviewed`
    to the new versions and run `node deploy/office/gen-formats.mjs`. Until then the frontend
    tests fail.
 5. Build, open and save a `.docx`, `.odt`, `.xlsx`, `.csv`, `.pptx`, `.ppt`, `.pdf`, a `.png`
    and a layered `.psd` from Files with the browser's developer tools open (no
-   `Content-Security-Policy` errors, *What the editors may reach*), and compare a `.docx`, an `.odt`, an `.rtf` and a `.pptx` preview with Gotenberg's.
+   `Content-Security-Policy` errors, *What the editors may reach*), and compare a `.docx`, an `.odt`, an `.rtf` and a `.pptx` preview with Gotenberg's, and an `.xlsx` with several sheets, a print area and
+   whole-column formatting (page count close to LibreOffice's, no blank pages).
 
 The versions are written into `bridge.html` at build time, so browsers load the new apps at
 new URLs and never mix cached files of two releases.
@@ -375,4 +404,4 @@ Only the Docker stack has the editors built in (`compose.editors.yml`). They are
 their own (a second published port or host name), which those setups would have to expose and
 proxy. Run this image beside the all-in-one container as above (both roles), with
 `OFFICE_EDITOR_URL` and `OFFICE_CLI_URL` set on Rave. Folding the converter into `:full` (it is
-one static binary plus the two CLIs, ~140 MB) is a follow-up.
+one static binary plus the three CLIs, ~165 MB) is a follow-up.

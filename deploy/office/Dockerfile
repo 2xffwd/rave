@@ -1,18 +1,20 @@
 # rave-office (issue #79): the document editors for Rave's Files and the
-# converter for Word/PowerPoint previews, one image with two roles (see
+# converter for Word/PowerPoint/Excel previews, one image with two roles (see
 # README.md):
 #
 #   (default)  nginx on :8080 serving ArtCraft's web builds (WordCraft,
 #              GridCraft, DeckCraft, PdfCraft, PhotoCraft) and Rave's
 #              bridge.html; only RAVE_ORIGIN may frame them
-#   convert    rave-office-convert on :3000: doc/docx/ppt/pptx to PDF with
-#              wordcraft-cli / deckcraft-cli, Gotenberg's route
+#   convert    rave-office-convert on :3000: doc/docx/odt/rtf, ppt/pptx and
+#              xlsx/xlsm/xltx/xltm/ods to PDF with wordcraft-cli /
+#              deckcraft-cli / gridcraft-cli, Gotenberg's route
 #              (OFFICE_CLI_URL); run it without network access
 #
 # Every ArtCraft download is pinned: SHA256SUMS.txt must carry a good
 # signature by the release key (pinned fingerprint), and the file must match
 # both that list and the sha256 pinned here. Upgrading: README.md, "Upgrading
-# ArtCraft". One exception for now: WordCraft's web build (WORDCRAFT_WEB, W9).
+# ArtCraft". Two exceptions for now: WordCraft's web build (WORDCRAFT_WEB, W9)
+# and gridcraft-cli (GRIDCRAFT_CLI, W10).
 
 ARG DEBIAN_IMAGE=debian:trixie-slim
 ARG RUST_IMAGE=rust:1.100-slim-trixie
@@ -45,6 +47,19 @@ ARG WORDCRAFT_CLI_AMD64=c2528a92a18eed37bd19439323cf86fb67d05088b5c9ef925a5105c2
 ARG WORDCRAFT_CLI_ARM64=ccc5fe7b0b705c13dd7ab136f16a62689f58a7abbd85f3f98da9735488b3b0be
 ARG DECKCRAFT_CLI_AMD64=3ba276cb994b598aa20dfc3d32aaa39a025deeac59aeaba2c55c120b07d920c8
 ARG DECKCRAFT_CLI_ARM64=f0a66c96490484d99cdcd1c2079ee378551e45171f12e1e54beb3b8387b8fea4
+# W10 (README, "Upstream workarounds"): gridcraft-cli for spreadsheet previews
+# is not from GRIDCRAFT's signed release but from the release
+# rave-0.20.0-printrange1 of the fork henrikekblad/gridcraft: GridCraft main
+# 0a714912 with storytold/gridcraft#5445, built by the fork's Actions with the
+# official Linux job's inputs. In 0.20.0 cells that only carry formatting
+# count towards the print range, so printing every sheet makes hundreds of
+# blank pages (storytold/gridcraft#3367). No ArtCraft signature: the sha256s
+# here are its only check. Switch back (take the CLI from GRIDCRAFT's release
+# like the others) once a GridCraft release has #5445.
+# repo:tag:version, then the sha256 of gridcraft-<version>-linux-<arch>.tar.gz
+ARG GRIDCRAFT_CLI=henrikekblad/gridcraft:rave-0.20.0-printrange1:0.20.0-main.0a714912.printrange1
+ARG GRIDCRAFT_CLI_AMD64=c15604f91663d5922f8b77a7d6c9c0e945887eccab562cbfbf8fd8b35dd53e0b
+ARG GRIDCRAFT_CLI_ARM64=73f7bedd11b888b38894d0d4cc83c378c5e186d519c2f764bdcde4499ddae6fa
 WORKDIR /w
 COPY bridge.html link-guard.mjs save-plan.mjs font-feed.mjs formats.json /w/
 # fetch <app> <tag> <file> <sha256>: download into dl/<app>/ and verify.
@@ -88,8 +103,8 @@ RUN set -e; versions=""; \
     cp link-guard.mjs save-plan.mjs font-feed.mjs formats.json out/html/; \
     grep -q '"wordcraft": "' out/html/bridge.html
 RUN set -e; case "$TARGETARCH" in \
-      amd64|"") arch=x86_64; w=$WORDCRAFT_CLI_AMD64; d=$DECKCRAFT_CLI_AMD64 ;; \
-      arm64) arch=aarch64; w=$WORDCRAFT_CLI_ARM64; d=$DECKCRAFT_CLI_ARM64 ;; \
+      amd64|"") arch=x86_64; w=$WORDCRAFT_CLI_AMD64; d=$DECKCRAFT_CLI_AMD64; g=$GRIDCRAFT_CLI_AMD64 ;; \
+      arm64) arch=aarch64; w=$WORDCRAFT_CLI_ARM64; d=$DECKCRAFT_CLI_ARM64; g=$GRIDCRAFT_CLI_ARM64 ;; \
       *) echo "no ArtCraft CLIs for $TARGETARCH" >&2; exit 1 ;; \
     esac; \
     mkdir -p out/bin; \
@@ -99,7 +114,14 @@ RUN set -e; case "$TARGETARCH" in \
       fetch "$app" "$tag" "$file" "$sum"; \
       tar xzf "dl/$app/$file" -C "dl/$app" "$app-$ver-linux-$arch/bin/$app-cli"; \
       mv "dl/$app/$app-$ver-linux-$arch/bin/$app-cli" out/bin/; \
-    done
+    done; \
+    # W10: gridcraft-cli from the fork's release, checked against the sha256 above only.
+    repo=${GRIDCRAFT_CLI%%:*}; rest=${GRIDCRAFT_CLI#*:}; tag=${rest%%:*}; ver=${rest#*:}; \
+    file=gridcraft-$ver-linux-$arch.tar.gz; mkdir -p dl/gridcraft-cli; \
+    curl -fsSLo "dl/gridcraft-cli/$file" "https://github.com/$repo/releases/download/$tag/$file"; \
+    echo "$g  dl/gridcraft-cli/$file" | sha256sum -c -; \
+    tar xzf "dl/gridcraft-cli/$file" -C dl/gridcraft-cli "gridcraft-$ver-linux-$arch/bin/gridcraft-cli"; \
+    mv "dl/gridcraft-cli/gridcraft-$ver-linux-$arch/bin/gridcraft-cli" out/bin/
 
 FROM ${RUST_IMAGE} AS convert
 WORKDIR /src
