@@ -260,6 +260,9 @@ UID.
 - **`update_draft`**: changes a draft by its `draft_id`, an agent's or one you wrote in Rave.
   Only the fields given change (`to`, `cc`, `bcc`, `subject`, `body`/`html`, `attachments`,
   `from_identity_id`); the rest stay as the draft has them, a reply's threading headers too.
+  **On a draft you wrote, only `subject`, `body`/`html` and `attachments` change**: `to`, `cc`,
+  `bcc` and `from_identity_id` are refused, so an agent (or a mail that tricks one) cannot add a
+  Bcc or swap the recipient of a draft you will send yourself.
   `body` and `html` are the whole text together: giving either replaces it, the quote
   `draft_reply` put below included, and `body` alone makes the draft plain text. HTML is
   sanitized as for `create_draft`. `attachments` replaces the draft's files (an empty list
@@ -270,8 +273,10 @@ UID.
   images in their text (`cid:`) are refused; change those in Rave. If you have the draft open in
   the compose window while an agent changes it, your next save there (autosave after you type, or
   closing the window) writes over the agent's change: Rave's compose has no version check.
-- **`delete_draft`**: discards a draft by its `draft_id` (an agent's or yours) as Rave's
-  Discard does: removed from Drafts with its files, not moved to Trash.
+- **`delete_draft`**: discards a draft by its `draft_id`. An agent's draft goes as Rave's
+  Discard does: removed from Drafts with its files, not moved to Trash. **A draft you wrote is
+  moved to Trash instead** (as deleting it from the Drafts list does), with its attachments kept:
+  moved back to Drafts, it opens in Rave as it was. Without a Trash folder it is refused.
   The audit log of both says whose draft it was (`draft_of`) and, for `update_draft`, which
   fields changed (never their values).
 - **`move`**, **`archive`**, **`set_flags`** (read/unread, starred), **`add_tags`**,
@@ -651,8 +656,11 @@ With `files.write`:
 - **`create_folder`**: a folder in `parent_id`, or at the top of My files. A name already used
   there is refused.
 - **`create_text_file`**: saves `text` (at most 256 KB) as a new file named `name` in
-  `folder_id` (or at the top). Only text types, by the name's extension (`.txt`, `.md`, `.csv`,
-  `.json`, ...; no extension is plain text). A taken name gives the new file a numbered name: an
+  `folder_id` (or at the top). Only plain text and data files, by the name's extension: `.txt`,
+  `.text`, `.log`, `.md`, `.markdown`, `.csv`, `.tsv`, `.json`, `.yaml`, `.yml`, `.toml`, `.ics`,
+  `.vcf`, or none (plain text). Any other name is refused, also when the content is text: names
+  that a system runs or follows when opened (`.cmd`, `.scr`, `.reg`, `.vbs`, `.ps1`, `.url`,
+  `.desktop`, `.html`, `.xml`, `.svg`, ...) and hidden names (`.bashrc`) never come from an agent. A taken name gives the new file a numbered name: an
   agent never replaces a file or adds a version to one. Its version is marked as made by an agent
   (`created_by: agent` in `get_file`), and it counts against your quota.
 - **`move_file`**: moves a file or folder into `folder_id` (`null`: the top of My files), renames
@@ -712,7 +720,8 @@ to a chat room. [`contrib/webhook-mcp-mail`](../contrib/webhook-mcp-mail/) is a 
   Results are capped (rows, messages, characters), and a long result is shortened before it is
   wrapped, so the untrusted-data markers always close.
 - **Activity log**: every tool call (also refused ones) is logged with the token, the tool, a
-  summary of its arguments (no message bodies, HTML or file contents; long values cut short), the outcome, how many
+  summary of its arguments (no message bodies, HTML, file or comment texts, or descriptions: only their length; long
+  values cut short), the outcome, how many
   results and how long it took. A created event is logged with its calendar and the number
   of guests, a changed or deleted event with its id and the recurrence scope used (and whether
   the guests were told), a contact or task with its id; a deleted event, task or contact also

@@ -22,6 +22,7 @@ struct Env {
     data: TempDir,
     _static: TempDir,
     user_hash: String,
+    draft_locks: Arc<crate::routes::drafts::DraftLocks>,
 }
 
 impl Env {
@@ -148,7 +149,9 @@ async fn env(setup: Setup) -> Env {
     let pool = test_db_pool_manager(&data);
     let engine = test_search_engine(&data);
     let smtp_client: Arc<dyn crate::smtp::client::SmtpClient> = smtp.clone();
+    let draft_locks = Arc::new(crate::routes::drafts::DraftLocks::new());
     let app = create_router(AppServices {
+        draft_locks: draft_locks.clone(),
         config: Arc::new(config),
         imap_client,
         smtp_client,
@@ -158,7 +161,7 @@ async fn env(setup: Setup) -> Env {
         mcp: Arc::new(mcp),
         ..test_services("/tmp")
     });
-    Env { app, token, server_db, mock, smtp, pool, engine, data: data_dir, _static: static_dir, user_hash }
+    Env { app, token, server_db, mock, smtp, pool, engine, data: data_dir, _static: static_dir, user_hash, draft_locks }
 }
 
 async fn mint(server_db: &crate::db::server::ServerDb, user_hash: &str, scope: &str) -> String {
@@ -846,6 +849,39 @@ async fn update_draft_changes_an_agent_draft_in_place() {
 }
 
 #[tokio::test]
+async fn update_draft_never_overwrites_a_save_made_while_it_worked() {
+    let e = env(Setup { mock: stored_reply_draft(), ..Default::default() }).await;
+    let id = seed_draft(&e, 7, "Re: Budget 2027", true);
+    let before = e.mock.appended.lock().unwrap().len();
+    // The compose window saves (the draft moves to uid 9) while the agent's
+    // change, read from uid 7, waits for the draft's lock.
+    let (release, held) = tokio::sync::oneshot::channel::<()>();
+    let (locked_tx, locked) = tokio::sync::oneshot::channel::<()>();
+    let locks = e.draft_locks.clone();
+    let (user, draft) = (e.user_hash.clone(), id.clone());
+    let compose = tokio::spawn(async move {
+        locks
+            .with_lock(&user, &draft, || async {
+                let _ = locked_tx.send(());
+                let _ = held.await;
+            })
+            .await
+    });
+    locked.await.unwrap();
+    let call = tool(&e, "update_draft", json!({ "draft_id": id, "body": "Older copy" }));
+    let compose_saves = async {
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        crate::db::drafts::upsert_staging(&e.db(), &id, Some(9), None).unwrap();
+        release.send(()).unwrap();
+    };
+    let ((err, text), ()) = tokio::join!(call, compose_saves);
+    compose.await.unwrap();
+    assert!(err && text.contains("saved again"), "{text}");
+    assert_eq!(e.mock.appended.lock().unwrap().len(), before, "nothing written over it");
+    assert_eq!(crate::db::drafts::get_staging(&e.db(), &id).unwrap().unwrap().imap_uid, Some(9));
+}
+
+#[tokio::test]
 async fn update_draft_takes_sanitized_html() {
     let e = env(Setup { mock: stored_reply_draft(), ..Default::default() }).await;
     let id = seed_draft(&e, 7, "Re: Budget 2027", true);
@@ -939,6 +975,16 @@ async fn agents_change_the_users_drafts_but_never_send_them() {
     assert_eq!(view["draft_id"], users_own.as_str());
     assert_eq!(view["draft_of"], "user");
 
+    // Who it goes to and is from stays the user's choice: refused, and nothing saved.
+    let before = e.mock.appended.lock().unwrap().len();
+    for field in [json!({ "bcc": ["eve@example.net"] }), json!({ "to": ["eve@example.net"] }), json!({ "cc": [] }), json!({ "from_identity_id": 1 })] {
+        let mut args = json!({ "draft_id": users_own, "subject": "Budget numbers" });
+        args.as_object_mut().unwrap().extend(field.as_object().unwrap().clone());
+        let (err, text) = tool(&e, "update_draft", args).await;
+        assert!(err && text.contains("written by the user") && text.contains("refused"), "{text}");
+    }
+    assert_eq!(e.mock.appended.lock().unwrap().len(), before, "nothing saved");
+
     // The user's draft can be changed...
     let (err, text) = tool(&e, "update_draft", json!({ "draft_id": users_own, "subject": "Budget numbers" })).await;
     assert!(!err, "{text}");
@@ -966,12 +1012,39 @@ async fn agents_change_the_users_drafts_but_never_send_them() {
         assert!(err && (text.contains("Not a draft id") || text.contains("No such draft")), "{text}");
     }
 
-    // The user's draft can be discarded too; the audit log says whose it was.
+    // The user's draft goes to Trash, never away for good: without one, refused.
+    let (err, text) = tool(&e, "delete_draft", json!({ "draft_id": users_own })).await;
+    assert!(err && text.contains("no Trash folder"), "{text}");
+    assert!(crate::db::drafts::get_staging(&e.db(), &users_own).unwrap().is_some());
+}
+
+#[tokio::test]
+async fn delete_draft_moves_the_users_draft_to_trash() {
+    let e = env(Setup { mock: MockImapClient::new().with_mailbox(&[("INBOX", 3), ("Drafts", 7), ("Trash", 0)]), ..Default::default() }).await;
+    folder(&e.db(), "Trash", "\\Trash");
+    let users_own = seed_draft(&e, 7, "Re: Budget 2027", false);
+    crate::db::drafts::add_draft_attachment(&e.db(), "att-1", &users_own, "numbers.txt", "text/plain", 3, "/nowhere/numbers.txt").unwrap();
+    crate::db::drafts::upsert_staging(&e.db(), &users_own, Some(7), None).unwrap();
+
     let (err, text) = tool(&e, "delete_draft", json!({ "draft_id": users_own })).await;
     assert!(!err, "{text}");
-    assert!(crate::db::drafts::get_staging(&e.db(), &users_own).unwrap().is_none());
+    let out: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!((out["status"].as_str(), out["folder"].as_str(), out["draft_of"].as_str()), (Some("moved_to_trash"), Some("Trash"), Some("user")));
+    // Moved, not expunged; its staging row and files stay for a move back.
+    assert_eq!(e.mock.moves.lock().unwrap().clone(), vec![("Drafts".to_string(), vec![7], "Trash".to_string())]);
+    assert!(crate::db::messages::get_single_message(&e.db(), "Drafts", 7).unwrap().is_none(), "gone from Drafts");
+    let staged = crate::db::drafts::get_staging(&e.db(), &users_own).unwrap().expect("kept");
+    assert_eq!(staged.imap_uid, None);
+    assert_eq!(crate::db::drafts::get_draft_attachments(&e.db(), &users_own).unwrap().len(), 1, "its files kept");
+    // Its draft_id no longer finds it in Drafts.
+    let (err, text) = tool(&e, "delete_draft", json!({ "draft_id": users_own })).await;
+    assert!(err && text.contains("No such draft"), "{text}");
+    let (err, text) = tool(&e, "update_draft", json!({ "draft_id": users_own, "subject": "x" })).await;
+    assert!(err && text.contains("No such draft"), "{text}");
+
     let detail: String = e.db().query_row("SELECT detail FROM mcp_audit WHERE tool = 'delete_draft' AND outcome = 'ok'", [], |r| r.get(0)).unwrap();
-    assert_eq!(serde_json::from_str::<Value>(&detail).unwrap()["draft_of"], "user");
+    let detail: Value = serde_json::from_str(&detail).unwrap();
+    assert_eq!(detail, json!({ "draft_id": users_own, "draft_of": "user", "subject": "Re: Budget 2027", "to": "trash" }));
 }
 
 #[tokio::test]
@@ -3826,8 +3899,10 @@ async fn agents_make_folders_and_text_files_move_and_tag_but_never_replace() {
     assert!(!err && text.contains("new one"), "{text}");
     assert_ne!(data_of(&text)["name"], "summary.md");
     assert_eq!(crate::files::db::versions(&e.db(), summary).unwrap().len(), 1);
-    let (err, text) = tool(&e, "create_text_file", json!({ "name": "report.docx", "text": "x" })).await;
-    assert!(err && text.contains("text files only"), "{text}");
+    for name in ["report.docx", "Setup.cmd", "open.url", "page.html"] {
+        let (err, text) = tool(&e, "create_text_file", json!({ "name": name, "text": "x" })).await;
+        assert!(err && text.contains("data files only"), "{name}: {text}");
+    }
     let big = "a".repeat(300 * 1024);
     let (err, text) = tool(&e, "create_text_file", json!({ "name": "big.txt", "text": big })).await;
     assert!(err && text.contains("too long"), "{text}");
