@@ -66,7 +66,7 @@ describe("Tasks icon click", () => {
   it("from another view shows Tasks, then opens the boards with changes in turn, as boards with Changed on", async () => {
     api.apiPut.mockResolvedValue({});
     renderWithIntl(withQuery(<NavRail />, cache()));
-    const button = screen.getByRole("button", { name: "Tasks, 3 changed cards" });
+    const button = screen.getByRole("link", { name: "Tasks, 3 changed cards" });
     fireEvent.click(button);
     expect(useUiStore.getState()).toMatchObject({ viewMode: "tasks", taskListId: null, boardChangedFocus: null });
     fireEvent.click(button);
@@ -85,14 +85,14 @@ describe("Tasks icon click", () => {
     lists = [list(2, "Garden", 2)];
     act(() => useUiStore.setState({ viewMode: "tasks", taskListId: 2 }));
     renderWithIntl(withQuery(<NavRail />, cache()));
-    fireEvent.click(screen.getByRole("button", { name: "Tasks, 2 changed cards" }));
+    fireEvent.click(screen.getByRole("link", { name: "Tasks, 2 changed cards" }));
     expect(useUiStore.getState().viewMode).toBe("mail");
   });
 
   it("without changes toggles Tasks as before", () => {
     lists = [list(1, "Own", null)];
     renderWithIntl(withQuery(<NavRail />, cache()));
-    fireEvent.click(screen.getByRole("button", { name: "Tasks" }));
+    fireEvent.click(screen.getByRole("link", { name: "Tasks" }));
     expect(useUiStore.getState()).toMatchObject({ viewMode: "tasks", taskListId: null, boardChangedFocus: null });
   });
 
@@ -110,7 +110,7 @@ describe("Tasks icon menu", () => {
   it("opens a board with changes, or asks before marking all boards seen", async () => {
     const qc = cache();
     renderWithIntl(withQuery(<NavRail />, qc));
-    const button = screen.getByRole("button", { name: "Tasks, 3 changed cards" });
+    const button = screen.getByRole("link", { name: "Tasks, 3 changed cards" });
     fireEvent.contextMenu(button, { clientX: 5, clientY: 5 });
     expect(screen.getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Mark all as seen", "Open Garden (2)", "Open Shop (1)"]);
     fireEvent.click(screen.getByRole("menuitem", { name: "Open Shop (1)" }));
@@ -128,13 +128,13 @@ describe("Tasks icon menu", () => {
     expect(api.apiPost).toHaveBeenCalledWith("/tasks/lists/2/seen", {});
     expect(api.apiPost).toHaveBeenCalledWith("/tasks/lists/4/seen", {});
     // The count drops at once.
-    await waitFor(() => expect(screen.getByRole("button", { name: "Tasks" })).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("link", { name: "Tasks" })).toBeTruthy());
   });
 
   it("has Mark all as seen off without changes", () => {
     lists = [list(1, "Own", null), list(3, "Quiet", 0)];
     renderWithIntl(withQuery(<NavRail />, cache()));
-    fireEvent.contextMenu(screen.getByRole("button", { name: "Tasks" }), { clientX: 5, clientY: 5 });
+    fireEvent.contextMenu(screen.getByRole("link", { name: "Tasks" }), { clientX: 5, clientY: 5 });
     expect((screen.getByRole("menuitem", { name: "Mark all as seen" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

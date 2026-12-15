@@ -16,6 +16,7 @@ import {
   GitMerge,
 } from "lucide-react";
 import { useIsMobile } from "@/hooks/useIsMobile";
+import { useWindowPlace } from "@/hooks/useDocumentTitle";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { INDEX_LETTERS, collapsePeople, displayName, indexContacts, personMembers, secondLine, useAllContacts } from "@/hooks/useAllContacts";
 import { LetterBubble, LetterRail } from "@/components/contacts/LetterRail";
@@ -157,6 +158,22 @@ export function ContactsPanel() {
   /** A chip's click: it, or All when it is the one chosen. */
   const toggleChip = (c: ContactChip) => chooseChip(sameChip(chip, c) ? "all" : c);
   const activeGroupId = typeof chip === "object" && "group" in chip ? chip.group : null;
+  // The window title names the chosen list (a group, an address book, a network, Favourites).
+  const chipBook = typeof chip === "object" && "source" in chip ? books.find((b) => b.id === chip.source) : undefined;
+  useWindowPlace(
+    "contacts",
+    chip === "all"
+      ? null
+      : chip === "favorites"
+        ? t("favorites")
+        : "group" in chip
+          ? groups.find((g) => g.id === chip.group)?.name
+          : "network" in chip
+            ? networkName(chip.network)
+            : chip.source === "rave"
+              ? "Rave"
+              : chipBook && bookLabel(chipBook),
+  );
 
   const members = useGroupsMembers(useMemo(() => groupsNeeded(chip, search, groups), [chip, search, groups]));
   // A group chosen whose members have not come yet: a spinner, not "no contacts in this group".

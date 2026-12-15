@@ -49,7 +49,7 @@ beforeEach(() => {
 describe("Chat icon badge", () => {
   it("sums the rooms that notify (not muted, low priority or a muted network), in the label too", () => {
     renderWithIntl(withQuery(<NavRail />), { locale: "sv" });
-    const button = screen.getByRole("button", { name: "Chatt, 5 olästa" });
+    const button = screen.getByRole("link", { name: "Chatt, 5 olästa" });
     expect(button.querySelector("[data-nav-badge]")?.textContent).toBe("5");
   });
 
@@ -60,7 +60,7 @@ describe("Chat icon badge", () => {
 
   it("its menu asks before marking all chats read", async () => {
     renderWithIntl(withQuery(<NavRail />));
-    fireEvent.contextMenu(screen.getByRole("button", { name: "Chat, 5 unread" }), { clientX: 5, clientY: 5 });
+    fireEvent.contextMenu(screen.getByRole("link", { name: "Chat, 5 unread" }), { clientX: 5, clientY: 5 });
     fireEvent.click(screen.getByRole("menuitem", { name: "Mark all chats as read" }));
     const dialog = screen.getByRole("alertdialog");
     expect(within(dialog).getByText("Mark all chats as read?")).toBeTruthy();
@@ -82,7 +82,7 @@ describe("Chat icon tap", () => {
     chat.rooms = [room("old", 2, { ts: 10 })];
     act(() => useUiStore.setState({ chatRoomId: "old" }));
     renderWithIntl(withQuery(<NavRail />, cache()));
-    fireEvent.click(screen.getByRole("button", { name: "Chat, 2 unread" }));
+    fireEvent.click(screen.getByRole("link", { name: "Chat, 2 unread" }));
     expect(useUiStore.getState()).toMatchObject({ viewMode: "chat", chatRoomId: null });
     expect(api.apiPost).not.toHaveBeenCalled();
   });
@@ -91,7 +91,7 @@ describe("Chat icon tap", () => {
     chat.rooms = [room("new", 1, { ts: 30 }), room("old", 2, { ts: 10 }), room("read", 0, { ts: 5 }), room("off", 3, { ts: 1, notify: "off" })];
     act(() => useUiStore.setState({ viewMode: "chat" }));
     renderWithIntl(withQuery(<NavRail />, cache()));
-    const button = screen.getByRole("button", { name: "Chat, 3 unread" });
+    const button = screen.getByRole("link", { name: "Chat, 3 unread" });
     fireEvent.click(button);
     expect(useUiStore.getState()).toMatchObject({ viewMode: "chat", chatRoomId: "old" });
     fireEvent.click(button);
@@ -105,7 +105,7 @@ describe("Chat icon tap", () => {
     chat.rooms = [room("a", 0)];
     act(() => useUiStore.setState({ viewMode: "chat", chatRoomId: "a" }));
     renderWithIntl(withQuery(<NavRail />, cache()));
-    fireEvent.click(screen.getByRole("button", { name: "Chat" }));
+    fireEvent.click(screen.getByRole("link", { name: "Chat" }));
     expect(useUiStore.getState().viewMode).toBe("mail");
   });
 

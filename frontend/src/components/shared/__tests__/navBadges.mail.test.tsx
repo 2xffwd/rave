@@ -50,18 +50,18 @@ beforeEach(() => {
 describe("Mail icon badge", () => {
   it("shows the unread count, and the label says it (Swedish)", () => {
     renderWithIntl(withQuery(<NavRail />), { locale: "sv" });
-    const button = screen.getByRole("button", { name: "E-post, 12 olästa" });
+    const button = screen.getByRole("link", { name: "E-post, 12 olästa" });
     expect(button.querySelector("[data-nav-badge]")?.textContent).toBe("12");
   });
 
   it("caps at 99+ and is gone at 0", () => {
     mail.unread = 250;
     const { unmount } = renderWithIntl(withQuery(<NavRail />));
-    expect(screen.getByRole("button", { name: "Mail, 250 unread" }).querySelector("[data-nav-badge]")?.textContent).toBe("99+");
+    expect(screen.getByRole("link", { name: "Mail, 250 unread" }).querySelector("[data-nav-badge]")?.textContent).toBe("99+");
     unmount();
     mail.unread = 0;
     renderWithIntl(withQuery(<NavRail />));
-    expect(screen.getByRole("button", { name: "Mail" }).querySelector("[data-nav-badge]")).toBeNull();
+    expect(screen.getByRole("link", { name: "Mail" }).querySelector("[data-nav-badge]")).toBeNull();
   });
 
   it("is on the phone's Mail tab too", () => {
@@ -73,7 +73,7 @@ describe("Mail icon badge", () => {
 describe("Mark all mail as read", () => {
   it("a right-click opens the menu; the entry asks first, with the count and what is left alone", () => {
     renderWithIntl(withQuery(<NavRail />));
-    const button = screen.getByRole("button", { name: "Mail, 12 unread" });
+    const button = screen.getByRole("link", { name: "Mail, 12 unread" });
     fireEvent.contextMenu(button, { clientX: 20, clientY: 30 });
     expect(useUiStore.getState().viewMode).toBe("calendar");
     fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Mark all as read" }));
@@ -88,7 +88,7 @@ describe("Mark all mail as read", () => {
 
   it("cancel marks nothing", () => {
     renderWithIntl(withQuery(<NavRail />));
-    fireEvent.contextMenu(screen.getByRole("button", { name: "Mail, 12 unread" }), { clientX: 20, clientY: 30 });
+    fireEvent.contextMenu(screen.getByRole("link", { name: "Mail, 12 unread" }), { clientX: 20, clientY: 30 });
     fireEvent.click(screen.getByRole("menuitem", { name: "Mark all as read" }));
     fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cancel" }));
     expect(mail.mutate).not.toHaveBeenCalled();
@@ -96,7 +96,7 @@ describe("Mark all mail as read", () => {
 
   it("opens from the keyboard (Shift+F10), with the focus in the menu; Escape gives it back", async () => {
     renderWithIntl(withQuery(<NavRail />));
-    const button = screen.getByRole("button", { name: "Mail, 12 unread" });
+    const button = screen.getByRole("link", { name: "Mail, 12 unread" });
     expect(button.getAttribute("aria-haspopup")).toBe("menu");
     button.focus();
     fireEvent.keyDown(button, { key: "F10", shiftKey: true });
@@ -126,7 +126,7 @@ describe("Mark all mail as read", () => {
   it("the entry is off with nothing unread", () => {
     mail.unread = 0;
     renderWithIntl(withQuery(<NavRail />));
-    fireEvent.contextMenu(screen.getByRole("button", { name: "Mail" }), { clientX: 20, clientY: 30 });
+    fireEvent.contextMenu(screen.getByRole("link", { name: "Mail" }), { clientX: 20, clientY: 30 });
     expect((screen.getByRole("menuitem", { name: "Mark all as read" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });
@@ -151,7 +151,7 @@ describe("Tapping the Mail icon with unread mail", () => {
     api.apiPost.mockResolvedValue({ folder: "Work", uid: 7 });
     act(() => useUiStore.setState({ activeFolder: "INBOX", selectedMessageUid: null, searchActive: true, searchQuery: "x" }));
     renderWithIntl(withQuery(<NavRail />));
-    fireEvent.click(screen.getByRole("button", { name: "Mail, 12 unread" }));
+    fireEvent.click(screen.getByRole("link", { name: "Mail, 12 unread" }));
     await waitFor(() => expect(useUiStore.getState().selectedMessageUid).toBe(7));
     const ui = useUiStore.getState();
     expect([ui.viewMode, ui.activeFolder, ui.searchActive]).toEqual(["mail", "Work", false]);
@@ -173,7 +173,7 @@ describe("Tapping the Mail icon with unread mail", () => {
     api.apiPost.mockResolvedValue(null);
     act(() => useUiStore.setState({ activeFolder: "INBOX", selectedMessageUid: null }));
     const { unmount } = renderWithIntl(withQuery(<NavRail />));
-    fireEvent.click(screen.getByRole("button", { name: "Mail, 12 unread" }));
+    fireEvent.click(screen.getByRole("link", { name: "Mail, 12 unread" }));
     await waitFor(() => expect(useUiStore.getState().viewMode).toBe("mail"));
     expect(useUiStore.getState().selectedMessageUid).toBeNull();
     unmount();
@@ -182,7 +182,7 @@ describe("Tapping the Mail icon with unread mail", () => {
     api.apiPost.mockClear();
     act(() => useUiStore.setState({ viewMode: "calendar" }));
     renderWithIntl(withQuery(<NavRail />));
-    fireEvent.click(screen.getByRole("button", { name: "Mail" }));
+    fireEvent.click(screen.getByRole("link", { name: "Mail" }));
     await waitFor(() => expect(useUiStore.getState().viewMode).toBe("mail"));
     expect(api.apiPost).not.toHaveBeenCalled();
   });
