@@ -125,20 +125,22 @@ describe("Chat files", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show 1 more file" }));
     const rows = screen.getAllByTestId("chat-file");
     const img = (i: number) => rows[i].querySelector("img");
-    // The picture: its list thumbnail, lazy, cropped into the icon's slot, named by the row.
+    // The picture: its list thumbnail, cropped into the icon's slot, named by the row.
+    await waitFor(() => expect(img(1)).not.toBeNull());
     const pic = img(0)!;
-    expect(pic.getAttribute("src")).toContain(`/chat/rooms/${encodeURIComponent(BOOK)}/media/${encodeURIComponent("$p")}?thumbnail=small`);
+    expect(pic.getAttribute("data-src")).toContain(`/chat/rooms/${encodeURIComponent(BOOK)}/media/${encodeURIComponent("$p")}?thumbnail=small`);
     expect(pic.getAttribute("alt")).toBe("");
-    expect(pic.getAttribute("loading")).toBe("lazy");
     expect(pic.className).toContain("object-cover");
     expect(within(rows[0]).getByRole("button", { name: "beach.jpg" })).toBeTruthy();
-    expect(img(1)!.getAttribute("src")).toContain("?thumbnail=small");
+    expect(img(1)!.getAttribute("data-src")).toContain("?thumbnail=small");
     // No thumbnail asked for a HEIC without one, nor for a document.
     expect(img(2)).toBeNull();
     expect(img(3)).toBeNull();
     expect(rows[3].querySelector("svg")).toBeTruthy();
-    expect(fetchMock.mock.calls.some(([u]) => String(u).includes("/media/"))).toBe(false);
-    // A thumbnail that fails to load leaves the icon.
+    const media = fetchMock.mock.calls.map(([u]) => String(u)).filter((u) => u.includes("/media/"));
+    expect(media).toHaveLength(2);
+    expect(media.every((u) => u.includes("thumbnail=small"))).toBe(true);
+    // A thumbnail that cannot be shown leaves the icon.
     fireEvent.error(pic);
     expect(img(0)).toBeNull();
     expect(within(rows[0]).getByTestId("chat-file-thumb").querySelector("svg")).toBeTruthy();
@@ -157,7 +159,7 @@ describe("Chat files", () => {
       expect(within(groups[0]).getAllByTestId("place-tile")).toHaveLength(6);
       expect(within(groups[1]).getByText("Alice")).toBeTruthy();
       const tiles = within(groups[0]).getAllByTestId("place-tile");
-      expect(within(tiles[0]).getByTestId("file-thumb").getAttribute("src")).toContain(`/media/${encodeURIComponent("$p")}?thumbnail=grid`);
+      expect((await within(tiles[0]).findByTestId("file-thumb")).getAttribute("data-src")).toContain(`/media/${encodeURIComponent("$p")}?thumbnail=grid`);
       expect(tiles[1].querySelector("img")).toBeNull();
 
       fireEvent.pointerDown(within(tiles[0]).getByRole("button", { name: "Actions for beach.jpg" }), { button: 0, ctrlKey: false });

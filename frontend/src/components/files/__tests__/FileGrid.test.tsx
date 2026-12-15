@@ -83,26 +83,36 @@ describe("FileGrid", () => {
   afterEach(() => vi.restoreAllMocks());
 
   it("shows tiles in order with a thumbnail for pictures and the type's icon otherwise", async () => {
+    stubFilesServer();
     renderGrid();
     expect(tileNames()).toEqual(["Archive", "Projects", "beach.jpg", "budget.xlsx", "notes.txt"]);
-    const thumbs = screen.getAllByTestId("file-thumb") as HTMLImageElement[];
+    const thumbs = (await screen.findAllByTestId("file-thumb")) as HTMLImageElement[];
     expect(thumbs).toHaveLength(1);
-    expect(thumbs[0].getAttribute("src")).toBe("/api/files/6/thumb?v=e6&account_id=a1");
-    // No thumbnail from the server: the icon instead.
+    expect(thumbs[0].getAttribute("data-src")).toBe("/api/files/6/thumb?v=e6&account_id=a1");
+    expect(thumbs[0].getAttribute("src")).toMatch(/^blob:/);
+    // Not a picture after all: the icon instead.
     fireEvent.error(thumbs[0]);
     expect(screen.queryByTestId("file-thumb")).toBeNull();
     expect(within(tile("budget.xlsx")).getByText(/4 kB/)).toBeTruthy();
     await expectNoAxeViolations(screen.getByTestId("file-grid"));
   });
 
-  it("asks the server for a PDF's first page as its thumbnail, the icon when there is none", () => {
+  it("asks the server for a PDF's first page as its thumbnail, the icon when there is none", async () => {
+    stubFilesServer();
     renderGrid([entry({ id: 8, name: "report.pdf", file_type: "pdf", mime: "application/pdf" }), ...ITEMS.slice(3)]);
-    const thumbs = screen.getAllByTestId("file-thumb") as HTMLImageElement[];
+    const thumbs = (await screen.findAllByTestId("file-thumb")) as HTMLImageElement[];
     expect(thumbs).toHaveLength(1);
-    expect(thumbs[0].getAttribute("src")).toBe("/api/files/8/thumb?v=e8&account_id=a1");
+    expect(thumbs[0].getAttribute("data-src")).toBe("/api/files/8/thumb?v=e8&account_id=a1");
     expect(thumbs[0].className).toContain("object-contain");
-    fireEvent.error(thumbs[0]);
+  });
+
+  it("keeps the icon when the server has no thumbnail (415)", async () => {
+    const { fetchMock } = stubFilesServer({ noThumbs: ["/files/8/thumb"] });
+    renderGrid([entry({ id: 8, name: "report.pdf", file_type: "pdf", mime: "application/pdf" })]);
+    await waitFor(() => expect(requests(fetchMock, "GET", "/files/8/thumb")).toHaveLength(1));
+    await act(async () => {});
     expect(screen.queryByTestId("file-thumb")).toBeNull();
+    expect(tile("report.pdf").querySelector("svg")).not.toBeNull();
   });
 
   const OFFICE_AND_VIDEO = [
@@ -114,18 +124,19 @@ describe("FileGrid", () => {
     entry({ id: 16, name: "notes.txt", file_type: "docs", mime: "text/plain" }),
     entry({ id: 17, name: "data.csv", file_type: "sheets", mime: "text/csv" }),
   ];
-  const thumbSrcs = () => (screen.queryAllByTestId("file-thumb") as HTMLImageElement[]).map((i) => i.getAttribute("src"));
+  const thumbSrcs = () => (screen.queryAllByTestId("file-thumb") as HTMLImageElement[]).map((i) => i.getAttribute("data-src"));
 
   it("asks for thumbnails of Office documents and videos when the server makes them, the icon until they load", async () => {
-    stubFilesServer({ capabilities: ["files", "office_preview", "video_thumbs"] });
+    stubFilesServer({ capabilities: ["files", "office_preview", "video_thumbs"], noThumbs: ["/files/14/thumb"] });
     renderGrid(OFFICE_AND_VIDEO);
-    await waitFor(() => expect(screen.getAllByTestId("file-thumb")).toHaveLength(5));
-    expect(thumbSrcs()).toEqual([11, 12, 13, 14, 15].map((id) => `/api/files/${id}/thumb?v=e${id}&account_id=a1`));
+    await waitFor(() => expect(screen.getAllByTestId("file-thumb")).toHaveLength(4));
+    // holiday.mp4 (14): none from the server, so no picture at all.
+    expect(thumbSrcs()).toEqual([11, 12, 13, 15].map((id) => `/api/files/${id}/thumb?v=e${id}&account_id=a1`));
     // Office pages whole, video frames fill the tile.
     const img = (name: string) => within(tile(name)).getByTestId("file-thumb");
     expect(img("letter.docx").className).toContain("object-contain");
     expect(img("deck.pptx").className).toContain("object-contain");
-    expect(img("holiday.mp4").className).toContain("object-cover");
+    expect(img("IMG_0042.MOV").className).toContain("object-cover");
     // Still being made: the icon shows, the picture waits unseen; then it swaps in.
     const box = img("letter.docx").parentElement!;
     expect(img("letter.docx").className).toContain("opacity-0");
@@ -134,14 +145,14 @@ describe("FileGrid", () => {
     expect(img("letter.docx").className).not.toContain("opacity-0");
     expect(box.querySelector("svg")).toBeNull();
     // None from the server: the icon stays.
-    fireEvent.error(img("holiday.mp4"));
     expect(within(tile("holiday.mp4")).queryByTestId("file-thumb")).toBeNull();
     expect(tile("holiday.mp4").querySelector("svg")).not.toBeNull();
   });
 
-  it("asks for the thumbnail of a Photoshop file, a picture to the server", () => {
+  it("asks for the thumbnail of a Photoshop file, a picture to the server", async () => {
+    stubFilesServer();
     renderGrid([entry({ id: 21, name: "poster.psd", file_type: "images", mime: "image/vnd.adobe.photoshop" })]);
-    expect(thumbSrcs()).toEqual(["/api/files/21/thumb?v=e21&account_id=a1"]);
+    await waitFor(() => expect(thumbSrcs()).toEqual(["/api/files/21/thumb?v=e21&account_id=a1"]));
   });
 
   it("keeps the icon of Office documents and videos when the server has no converter or ffmpeg", async () => {

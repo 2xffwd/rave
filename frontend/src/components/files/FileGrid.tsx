@@ -5,6 +5,7 @@ import { ContextMenu } from "radix-ui";
 import { LayoutGrid, List } from "lucide-react";
 import { endFilesDrag } from "@/lib/filesDrag";
 import { fileThumbUrl } from "@/hooks/useFiles";
+import { useThumbnail } from "@/hooks/useThumbnail";
 import { useServerCapability } from "@/hooks/usePgp";
 import { useTranslations } from "@/lib/i18n";
 import { officeKind } from "@/lib/officeTypes";
@@ -131,27 +132,28 @@ export function thumbFit(item: FileEntry, can: ThumbCaps): "cover" | "page" | nu
  * stays when there is none.
  */
 function Thumb({ item, fit }: { item: FileEntry; fit: "cover" | "page" | null }) {
-  const [state, setState] = useState<{ etag: string; loaded: boolean } | null>(null);
-  const status = state?.etag === item.etag ? (state.loaded ? "loaded" : "failed") : "loading";
+  const { target, url, onError } = useThumbnail(fit ? fileThumbUrl(item) : null);
+  const [shown, setShown] = useState<string | null>(null);
+  const loaded = !!url && shown === url;
   const icon = <FileTypeIcon type={item.file_type} className="size-12 sm:size-14" />;
-  if (!fit || status === "failed") return icon;
   return (
-    <div className="relative flex size-full items-center justify-center">
-      {status !== "loaded" && icon}
-      {/* eslint-disable-next-line @next/next/no-img-element -- an API image, not a static asset */}
-      <img
-        src={fileThumbUrl(item)}
-        alt=""
-        loading="lazy"
-        decoding="async"
-        draggable={false}
-        onLoad={() => setState({ etag: item.etag, loaded: true })}
-        onError={() => setState({ etag: item.etag, loaded: false })}
-        // A page is shown whole, a picture or a video frame fills the tile.
-        // Kept in the layout while loading (lazy images out of it are never fetched).
-        className={cn("absolute inset-0 size-full", fit === "page" ? "object-contain" : "object-cover", status !== "loaded" && "opacity-0")}
-        data-testid="file-thumb"
-      />
+    <div ref={target} className="relative flex size-full items-center justify-center">
+      {!loaded && icon}
+      {url && (
+        // eslint-disable-next-line @next/next/no-img-element -- an API image, not a static asset
+        <img
+          src={url}
+          data-src={fileThumbUrl(item)}
+          alt=""
+          decoding="async"
+          draggable={false}
+          onLoad={() => setShown(url)}
+          onError={onError}
+          // A page is shown whole, a picture or a video frame fills the tile.
+          className={cn("absolute inset-0 size-full", fit === "page" ? "object-contain" : "object-cover", !loaded && "opacity-0")}
+          data-testid="file-thumb"
+        />
+      )}
     </div>
   );
 }

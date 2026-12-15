@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
+import { useThumbnail } from "@/hooks/useThumbnail";
 import { dragOutHandler } from "@/lib/dragOut";
 import { cn } from "@/lib/utils";
 import { GRID_TILES, TILE, TileFace } from "./FileGrid";
@@ -8,24 +9,25 @@ import { FileTypeIcon } from "./parts";
 
 /**
  * A file's thumbnail in a row of Mail attachments or Chat files (#115):
- * 32 px in the icon's fixed slot, loaded lazily, a picture cropped to fill
- * it and a PDF page shown whole (`contain`). Without `src`, or when it fails
- * to load, the type's icon.
+ * 32 px in the icon's fixed slot, fetched once the row is near the screen
+ * (through the shared queue, `useThumbnail`), a picture cropped to fill it
+ * and a PDF page shown whole (`contain`). Without `src`, until it is here,
+ * or when there is none, the type's icon.
  */
 export function RowThumb({ src, type, contain = false, isMobile, testId }: { src: string | null; type: string; contain?: boolean; isMobile: boolean; testId: string }) {
-  const [failed, setFailed] = useState<string | null>(null);
+  const { target, url, onError } = useThumbnail(src);
   return (
-    <span className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded" data-testid={testId}>
-      {src && failed !== src ? (
+    <span ref={target} className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded" data-testid={testId}>
+      {url ? (
         // eslint-disable-next-line @next/next/no-img-element -- served by the API, not a static asset
         <img
-          src={src}
+          src={url}
+          data-src={src ?? undefined}
           alt=""
-          loading="lazy"
           decoding="async"
           width={32}
           height={32}
-          onError={() => setFailed(src)}
+          onError={onError}
           className={cn("size-8 bg-muted", contain ? "object-contain" : "object-cover")}
         />
       ) : (
@@ -35,25 +37,28 @@ export function RowThumb({ src, type, contain = false, isMobile, testId }: { src
   );
 }
 
-/** A tile's thumbnail, as the Files grid shows one: the picture filling the tile, a page whole, else the type's icon. */
+/** A tile's thumbnail, as the Files grid shows one: the picture filling the tile, a page whole, else (and until it is here) the type's icon. */
 function TileThumb({ src, type, contain }: { src: string | null; type: string; contain: boolean }) {
-  const [failed, setFailed] = useState<string | null>(null);
-  if (src && failed !== src) {
-    return (
-      // eslint-disable-next-line @next/next/no-img-element -- served by the API, not a static asset
-      <img
-        src={src}
-        alt=""
-        loading="lazy"
-        decoding="async"
-        draggable={false}
-        onError={() => setFailed(src)}
-        className={contain ? "size-full object-contain" : "size-full object-cover"}
-        data-testid="file-thumb"
-      />
-    );
-  }
-  return <FileTypeIcon type={type} className="size-12 sm:size-14" />;
+  const { target, url, onError } = useThumbnail(src);
+  return (
+    <div ref={target} className="flex size-full items-center justify-center">
+      {url ? (
+        // eslint-disable-next-line @next/next/no-img-element -- served by the API, not a static asset
+        <img
+          src={url}
+          data-src={src ?? undefined}
+          alt=""
+          decoding="async"
+          draggable={false}
+          onError={onError}
+          className={contain ? "size-full object-contain" : "size-full object-cover"}
+          data-testid="file-thumb"
+        />
+      ) : (
+        <FileTypeIcon type={type} className="size-12 sm:size-14" />
+      )}
+    </div>
+  );
 }
 
 export interface PlaceTile {

@@ -142,27 +142,28 @@ describe("Mail attachments", () => {
     const rows = await screen.findAllByTestId("mail-attachment");
     const img = (i: number) => within(rows[i]).getByTestId("mail-attachment-thumb").querySelector("img");
     await waitFor(() => expect(img(1)).not.toBeNull());
-    expect(img(1)!.getAttribute("src")).toContain("/messages/f-inbox/7/attachments/2/thumb?size=small");
+    await waitFor(() => expect(img(2)).not.toBeNull());
+    expect(img(1)!.getAttribute("data-src")).toContain("/messages/f-inbox/7/attachments/2/thumb?size=small");
     expect(img(1)!.className).toContain("object-contain");
-    expect(img(2)!.getAttribute("src")).toContain("/messages/f-inbox/7/attachments/3/thumb?size=small");
+    expect(img(2)!.getAttribute("data-src")).toContain("/messages/f-inbox/7/attachments/3/thumb?size=small");
     expect(img(2)!.className).toContain("object-cover");
   });
 
   it("show a thumbnail of a picture or PDF in the row, the icon for other files and when it fails", async () => {
-    stubFilesServer({ groups: GROUPS });
+    const { fetchMock } = stubFilesServer({ groups: GROUPS, noThumbs: ["/messages/f-inbox/9/attachments/1/thumb"] });
     renderQ(<MailAttachmentsView isMobile={false} query="" />);
     const rows = await screen.findAllByTestId("mail-attachment");
     const img = (i: number) => within(rows[i]).getByTestId("mail-attachment-thumb").querySelector("img");
-    // The PDF: its first page whole; the picture cropped into the slot.
-    expect(img(0)!.getAttribute("src")).toContain("/messages/f-inbox/7/attachments/1/thumb?size=small");
+    // The PDF: its first page whole.
+    await waitFor(() => expect(img(0)).not.toBeNull());
+    expect(img(0)!.getAttribute("data-src")).toContain("/messages/f-inbox/7/attachments/1/thumb?size=small");
     expect(img(0)!.className).toContain("object-contain");
-    expect(img(0)!.getAttribute("loading")).toBe("lazy");
     expect(img(0)!.getAttribute("alt")).toBe("");
     expect(img(1)).toBeNull();
     expect(within(rows[1]).getByTestId("mail-attachment-thumb").querySelector("svg")).toBeTruthy();
-    expect(img(2)!.getAttribute("src")).toContain("/messages/f-inbox/9/attachments/1/thumb?size=small");
-    expect(img(2)!.className).toContain("object-cover");
-    fireEvent.error(img(2)!);
+    // The picture: none from the server (415), the icon stays.
+    await waitFor(() => expect(requests(fetchMock, "GET", /\/9\/attachments\/1\/thumb/)).toHaveLength(1));
+    await act(async () => {});
     expect(img(2)).toBeNull();
     expect(within(rows[2]).getByTestId("mail-attachment-thumb").querySelector("svg")).toBeTruthy();
   });
@@ -179,8 +180,8 @@ describe("Mail attachments", () => {
       expect(within(groups[0]).getAllByTestId("file-tile-name").map((n) => n.textContent)).toEqual(["invoice.pdf", "terms.docx"]);
       expect(within(groups[1]).getByText("Photos")).toBeTruthy();
       const beach = within(groups[1]).getByTestId("place-tile");
-      expect(within(beach).getByTestId("file-thumb").getAttribute("src")).toContain("/messages/f-inbox/9/attachments/1/thumb?size=grid");
-      expect(within(groups[0]).getAllByTestId("place-tile")[0].querySelector("img")!.className).toContain("object-contain");
+      expect((await within(beach).findByTestId("file-thumb")).getAttribute("data-src")).toContain("/messages/f-inbox/9/attachments/1/thumb?size=grid");
+      await waitFor(() => expect(within(groups[0]).getAllByTestId("place-tile")[0].querySelector("img")!.className).toContain("object-contain"));
       expect(screen.queryAllByTestId("mail-attachment")).toHaveLength(0);
 
       fireEvent.pointerDown(within(beach).getByRole("button", { name: "Actions for beach.jpg" }), { button: 0, ctrlKey: false });

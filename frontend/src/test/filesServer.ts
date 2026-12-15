@@ -91,9 +91,17 @@ export interface FilesServerOptions {
   editorUrl?: string;
   /** The text inside files, by id: the search finds words in it too, with a snippet. */
   texts?: Record<number, string>;
+  /** Thumbnail addresses (after /api, with the query) the server has none for: 415. Every other thumbnail is a small PNG. */
+  noThumbs?: (string | RegExp)[];
 }
 
-export function stubFilesServer({ items = [], groups = [], chatGroups, capabilities = ["files"], editorUrl, texts = {} }: FilesServerOptions = {}) {
+/** A thumbnail request: Files and mail attachments (`.../thumb`), chat media (`?thumbnail=`). */
+function isThumb(url: URL, path: string): boolean {
+  return path.endsWith("/thumb") || url.searchParams.has("thumbnail");
+}
+
+
+export function stubFilesServer({ items = [], groups = [], chatGroups, capabilities = ["files"], editorUrl, texts = {}, noThumbs = [] }: FilesServerOptions = {}) {
   const state = { items: items.map((i) => ({ ...i, tags: [...i.tags] })), groups };
   const live = () => state.items.filter((i) => i.trashed_at === null);
   const pathOf = (id: number | null) => {
@@ -112,6 +120,13 @@ export function stubFilesServer({ items = [], groups = [], chatGroups, capabilit
     const path = url.pathname.replace(/^.*\/api/, "");
     const method = init?.method ?? "GET";
     const body = init?.body && typeof init.body === "string" ? JSON.parse(init.body) : {};
+    if (method === "GET" && isThumb(url, path)) {
+      const at = path + url.search;
+      if (noThumbs.some((n) => (typeof n === "string" ? at.includes(n) : n.test(at)))) {
+        return json(415, { error: { code: "FILES_NO_THUMBNAIL", message: "This file has no thumbnail", status: 415 } });
+      }
+      return new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47]), { status: 200, headers: { "content-type": "image/png" } });
+    }
     if (path === "/health") {
       return json(200, { status: "ok", capabilities: editorUrl ? [...capabilities, "office_editor"] : capabilities, ...(editorUrl ? { office_editor_url: editorUrl } : {}) });
     }
