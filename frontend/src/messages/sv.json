@@ -3083,7 +3083,8 @@
       "prevInThread": "Föregående meddelande i konversationen",
       "open": "Öppna meddelandet",
       "backToList": "Tillbaka till listan / rensa sökningen",
-      "search": "Sök e-post (i Inställningar: sök inställningar)",
+      "globalSearch": "Sök i allt (e-post, chatt, filer, kontakter, kalender, uppgifter)",
+      "search": "Sök i vyn (e-post; i Inställningar: inställningarna)",
       "commandPalette": "Kommandopalett",
       "help": "Visa kortkommandon",
       "archive": "Arkivera",
@@ -3561,7 +3562,6 @@
   },
   "search": {
     "placeholder": "Sök i e-post",
-    "placeholderShortcut": "Sök i e-post (Ctrl+K)",
     "save": "Spara sökning",
     "saveHint": "Spara sökningen (visas i mapplistan)",
     "removeSaved": "Ta bort från sparade sökningar",

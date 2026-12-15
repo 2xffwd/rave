@@ -24,6 +24,8 @@ const { mockUiState, mockSearchData, mockMessages, updateFlags } = vi.hoisted(()
     selectedMessageUids: [] as number[],
     shortcutsOpen: false,
     commandPaletteOpen: false,
+    globalSearchOpen: false,
+    setGlobalSearchOpen: vi.fn(),
     setViewMode: vi.fn(),
     toggleBulkSelect: vi.fn(),
     selectAllMessages: vi.fn(),
@@ -89,23 +91,59 @@ describe("useKeyboardShortcuts", () => {
     vi.useRealTimers();
   });
 
-  it("focuses search without activating empty search", () => {
+  it("Ctrl/⌘+K and / open the global search in every set, the mail search field stays as it is", () => {
     const searchInput = document.createElement("input");
     searchInput.setAttribute("data-search-input", "");
     document.body.appendChild(searchInput);
-
-    renderHook(() => useKeyboardShortcuts());
-
-    act(() => {
-      document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true }));
-      vi.runAllTimers();
-    });
-
-    expect(document.activeElement).toBe(searchInput);
-    expect(mockUiState.setSearchActive).not.toHaveBeenCalled();
+    try {
+      for (const preset of ["gmail", "outlook", "thunderbird"] as const) {
+        mockUiState.shortcutPreset = preset;
+        mockUiState.setGlobalSearchOpen.mockClear();
+        const { unmount } = renderHook(() => useKeyboardShortcuts());
+        press("k", { metaKey: true });
+        press("k", { ctrlKey: true });
+        press("/");
+        act(() => {
+          vi.runAllTimers();
+        });
+        expect(mockUiState.setGlobalSearchOpen.mock.calls, preset).toEqual([[true], [true], [true]]);
+        expect(document.activeElement).not.toBe(searchInput);
+        unmount();
+      }
+      expect(mockUiState.setSearchActive).not.toHaveBeenCalled();
+    } finally {
+      mockUiState.shortcutPreset = "gmail";
+    }
   });
 
-  it("in Settings, / and Ctrl+K focus the settings search, not the mail search", () => {
+  it("Ctrl+K opens the global search from a text field; / is typed there", () => {
+    const input = document.createElement("input");
+    document.body.appendChild(input);
+    input.focus();
+    mockUiState.setGlobalSearchOpen.mockClear();
+    renderHook(() => useKeyboardShortcuts());
+    press("/");
+    expect(mockUiState.setGlobalSearchOpen).not.toHaveBeenCalled();
+    press("k", { ctrlKey: true });
+    expect(mockUiState.setGlobalSearchOpen).toHaveBeenCalledWith(true);
+    input.remove();
+  });
+
+  it("leaves the keys to the global search while it is open", () => {
+    mockUiState.globalSearchOpen = true;
+    mockUiState.setGlobalSearchOpen.mockClear();
+    try {
+      renderHook(() => useKeyboardShortcuts());
+      press("/");
+      press("?");
+      expect(mockUiState.setGlobalSearchOpen).not.toHaveBeenCalled();
+      expect(mockUiState.setShortcutsOpen).not.toHaveBeenCalled();
+    } finally {
+      mockUiState.globalSearchOpen = false;
+    }
+  });
+
+  it("Outlook's Alt+Q and Thunderbird's Ctrl+Shift+K still focus the search of the view (in Settings the settings search)", () => {
     const mailSearch = document.createElement("input");
     mailSearch.setAttribute("data-search-input", "");
     const settingsSearch = document.createElement("input");
@@ -113,24 +151,30 @@ describe("useKeyboardShortcuts", () => {
     // jsdom does no layout: make the field count as shown.
     Object.defineProperty(settingsSearch, "offsetParent", { get: () => document.body });
     document.body.append(mailSearch, settingsSearch);
-    mockUiState.viewMode = "settings";
     try {
-      renderHook(() => useKeyboardShortcuts());
-
+      mockUiState.shortcutPreset = "outlook";
+      const { unmount } = renderHook(() => useKeyboardShortcuts());
       act(() => {
-        document.dispatchEvent(new KeyboardEvent("keydown", { key: "/" }));
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "q", altKey: true }));
+        vi.runAllTimers();
       });
-      expect(document.activeElement).toBe(settingsSearch);
+      expect(document.activeElement).toBe(mailSearch);
+      expect(mockUiState.setSearchActive).not.toHaveBeenCalled();
+      unmount();
 
-      settingsSearch.blur();
+      mailSearch.blur();
+      mockUiState.shortcutPreset = "thunderbird";
+      mockUiState.viewMode = "settings";
+      renderHook(() => useKeyboardShortcuts());
       act(() => {
-        document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true }));
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "K", ctrlKey: true, shiftKey: true }));
         vi.runAllTimers();
       });
       expect(document.activeElement).toBe(settingsSearch);
       expect(mockUiState.setSettingsTab).not.toHaveBeenCalled();
     } finally {
       mockUiState.viewMode = "mail";
+      mockUiState.shortcutPreset = "gmail";
     }
   });
 

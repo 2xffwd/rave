@@ -3083,7 +3083,8 @@
       "prevInThread": "Forrige melding i samtalen",
       "open": "Åpne meldingen",
       "backToList": "Tilbake til listen / tøm søket",
-      "search": "Søk i e-post (i Innstillinger: søk i innstillinger)",
+      "globalSearch": "Søk i alt (e-post, chat, filer, kontakter, kalender, oppgaver)",
+      "search": "Søk i visningen (e-post; i Innstillinger: innstillingene)",
       "commandPalette": "Kommandopalett",
       "help": "Vis hurtigtaster",
       "archive": "Arkiver",
@@ -3561,7 +3562,6 @@
   },
   "search": {
     "placeholder": "Søk i e-post …",
-    "placeholderShortcut": "Søk i e-post … (Ctrl+K)",
     "save": "Lagre søket",
     "saveHint": "Lagre søket (vises i mappelisten)",
     "removeSaved": "Fjern fra lagrede søk",

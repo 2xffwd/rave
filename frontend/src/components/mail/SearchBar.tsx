@@ -4,7 +4,6 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Bookmark, BookmarkCheck, Clock, HelpCircle, ListFilter, Search, X } from "lucide-react";
 import { Chip } from "@/components/ui/Chip";
 import { useUiStore } from "@/stores/useUiStore";
-import { useIsMobile } from "@/hooks/useIsMobile";
 import { useForgetSearch, useRecentSearches, useRememberSearch } from "@/hooks/useRecentSearches";
 import { useDeleteSavedSearch, useSaveSearch, useSavedSearches } from "@/hooks/useSavedSearches";
 import { useAutocomplete } from "@/hooks/useAutocomplete";
@@ -90,7 +89,6 @@ export function SearchBar({ embedded = false, autoFocus = false }: { embedded?: 
   const searchResultCount = useUiStore((s) => s.searchResultCount);
 
   const t = useTranslations("search");
-  const isMobile = useIsMobile();
   const [inputValue, setInputValue] = useState(searchQuery);
   const [showTips, setShowTips] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -431,7 +429,7 @@ export function SearchBar({ embedded = false, autoFocus = false }: { embedded?: 
             aria-autocomplete="list"
             aria-activedescendant={(showRecent || showOps) && highlight >= 0 ? `${recentId}-${highlight}` : undefined}
             autoComplete="off"
-            placeholder={isMobile ? t("placeholder") : t("placeholderShortcut")}
+            placeholder={t("placeholder")}
             data-search-input
             className="h-8 w-full rounded-md border border-border bg-background py-1 pl-8 pr-24 text-sm placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
           />

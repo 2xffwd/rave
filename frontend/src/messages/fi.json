@@ -3083,7 +3083,8 @@
       "prevInThread": "Keskustelun edellinen viesti",
       "open": "Avaa viesti",
       "backToList": "Takaisin luetteloon / tyhjennä haku",
-      "search": "Hae viesteistä (Asetuksissa: hae asetuksia)",
+      "globalSearch": "Hae kaikesta (sähköposti, keskustelut, tiedostot, yhteystiedot, kalenteri, tehtävät)",
+      "search": "Hae näkymästä (sähköposti; Asetuksissa: asetukset)",
       "commandPalette": "Komentopaletti",
       "help": "Näytä pikanäppäimet",
       "archive": "Arkistoi",
@@ -3561,7 +3562,6 @@
   },
   "search": {
     "placeholder": "Hae postista...",
-    "placeholderShortcut": "Hae postista... (Ctrl+K)",
     "save": "Tallenna haku",
     "saveHint": "Tallenna haku (näkyy kansioluettelossa)",
     "removeSaved": "Poista tallennetuista hauista",

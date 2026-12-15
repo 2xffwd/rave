@@ -219,6 +219,9 @@ export function useKeyboardShortcuts() {
         case "commandPalette":
           ui.setCommandPaletteOpen(true);
           return true;
+        case "globalSearch":
+          ui.setGlobalSearchOpen(true);
+          return true;
         case "search":
           // In Settings the mail search is not on screen; the settings search is.
           if (ui.viewMode === "settings") {
@@ -410,11 +413,11 @@ export function useKeyboardShortcuts() {
         return;
       }
 
-      // The shortcut list and the command palette take the keys while open,
+      // The shortcut list, the command palette and the global search take the keys while open,
       // and an attachment preview: arrows page through it or scroll a PDF,
       // not the list behind it (also with the focus out of it, after a click
       // into a PDF).
-      if (ui.shortcutsOpen || ui.commandPaletteOpen) return;
+      if (ui.shortcutsOpen || ui.commandPaletteOpen || ui.globalSearchOpen) return;
       if (document.querySelector("[data-attachment-preview]")) return;
       // Enter and Space on a focused button or link press it.
       if ((e.key === "Enter" || e.key === " ") && isPressable(document.activeElement)) return;

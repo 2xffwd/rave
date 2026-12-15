@@ -194,7 +194,7 @@ describe("Escape keeps the place in the list", () => {
     expect(inView(75, uids)).toBe(true);
     expect(list().scrollTop).toBeGreaterThan(0);
 
-    const input = screen.getByPlaceholderText("Search mail... (Ctrl+K)") as HTMLInputElement;
+    const input = screen.getByPlaceholderText("Search mail...") as HTMLInputElement;
     act(() => input.focus());
     fireEvent.change(input, { target: { value: "invoice" } });
     act(() => vi.advanceTimersByTime(400));

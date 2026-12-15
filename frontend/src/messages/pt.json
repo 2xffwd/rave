@@ -3083,7 +3083,8 @@
       "prevInThread": "Mensagem anterior da conversa",
       "open": "Abrir a mensagem",
       "backToList": "Voltar à lista / limpar a pesquisa",
-      "search": "Pesquisar e-mails (em Configurações: pesquisar configurações)",
+      "globalSearch": "Pesquisar tudo (e-mail, conversas, ficheiros, contactos, calendário, tarefas)",
+      "search": "Pesquisar na vista (e-mail; nas Definições: as definições)",
       "commandPalette": "Paleta de comandos",
       "help": "Mostrar atalhos de teclado",
       "archive": "Arquivar",
@@ -3561,7 +3562,6 @@
   },
   "search": {
     "placeholder": "Pesquisar e-mails...",
-    "placeholderShortcut": "Pesquisar e-mails... (Ctrl+K)",
     "save": "Salvar pesquisa",
     "saveHint": "Salvar pesquisa (exibida na lista de pastas)",
     "removeSaved": "Remover das pesquisas salvas",

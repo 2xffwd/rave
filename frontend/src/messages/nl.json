@@ -3083,7 +3083,8 @@
       "prevInThread": "Vorig bericht in het gesprek",
       "open": "Bericht openen",
       "backToList": "Terug naar de lijst / zoekopdracht wissen",
-      "search": "E-mail zoeken (in Instellingen: instellingen zoeken)",
+      "globalSearch": "Alles doorzoeken (e-mail, chat, bestanden, contacten, agenda, taken)",
+      "search": "Zoeken in de weergave (e-mail; in Instellingen: de instellingen)",
       "commandPalette": "Opdrachtpalet",
       "help": "Sneltoetsen tonen",
       "archive": "Archiveren",
@@ -3561,7 +3562,6 @@
   },
   "search": {
     "placeholder": "E-mail zoeken...",
-    "placeholderShortcut": "E-mail zoeken... (Ctrl+K)",
     "save": "Zoekopdracht opslaan",
     "saveHint": "Zoekopdracht opslaan (getoond in de mappenlijst)",
     "removeSaved": "Verwijderen uit opgeslagen zoekopdrachten",

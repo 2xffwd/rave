@@ -3083,7 +3083,8 @@
       "prevInThread": "Vorherige Nachricht der Konversation",
       "open": "Nachricht öffnen",
       "backToList": "Zurück zur Liste / Suche leeren",
-      "search": "E-Mails suchen (in den Einstellungen: Einstellungen suchen)",
+      "globalSearch": "Alles durchsuchen (E-Mail, Chat, Dateien, Kontakte, Kalender, Aufgaben)",
+      "search": "In der Ansicht suchen (E-Mail; in den Einstellungen: die Einstellungen)",
       "commandPalette": "Befehlspalette",
       "help": "Tastenkombinationen anzeigen",
       "archive": "Archivieren",
@@ -3561,7 +3562,6 @@
   },
   "search": {
     "placeholder": "E-Mails durchsuchen...",
-    "placeholderShortcut": "E-Mails durchsuchen... (Ctrl+K)",
     "save": "Suche speichern",
     "saveHint": "Suche speichern (wird in der Ordnerliste angezeigt)",
     "removeSaved": "Aus gespeicherten Suchen entfernen",

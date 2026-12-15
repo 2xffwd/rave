@@ -3083,7 +3083,8 @@
       "prevInThread": "Mensaje anterior de la conversación",
       "open": "Abrir el mensaje",
       "backToList": "Volver a la lista / borrar la búsqueda",
-      "search": "Buscar correo (en Configuración: buscar ajustes)",
+      "globalSearch": "Buscar en todo (correo, chat, archivos, contactos, calendario, tareas)",
+      "search": "Buscar en la vista (correo; en Ajustes: los ajustes)",
       "commandPalette": "Paleta de comandos",
       "help": "Mostrar combinaciones de teclas",
       "archive": "Archivar",
@@ -3561,7 +3562,6 @@
   },
   "search": {
     "placeholder": "Buscar correo...",
-    "placeholderShortcut": "Buscar correo... (Ctrl+K)",
     "save": "Guardar búsqueda",
     "saveHint": "Guardar búsqueda (se muestra en la lista de carpetas)",
     "removeSaved": "Quitar de las búsquedas guardadas",

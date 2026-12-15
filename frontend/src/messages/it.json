@@ -3083,7 +3083,8 @@
       "prevInThread": "Messaggio precedente della conversazione",
       "open": "Apri il messaggio",
       "backToList": "Torna all'elenco / cancella la ricerca",
-      "search": "Cerca nella posta (in Impostazioni: cerca impostazioni)",
+      "globalSearch": "Cerca ovunque (posta, chat, file, contatti, calendario, attività)",
+      "search": "Cerca nella vista (posta; in Impostazioni: le impostazioni)",
       "commandPalette": "Tavolozza dei comandi",
       "help": "Mostra le scorciatoie da tastiera",
       "archive": "Archivia",
@@ -3561,7 +3562,6 @@
   },
   "search": {
     "placeholder": "Cerca nella posta...",
-    "placeholderShortcut": "Cerca nella posta... (Ctrl+K)",
     "save": "Salva ricerca",
     "saveHint": "Salva ricerca (mostrata nell'elenco delle cartelle)",
     "removeSaved": "Rimuovi dalle ricerche salvate",

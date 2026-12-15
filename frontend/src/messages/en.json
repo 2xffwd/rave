@@ -3083,7 +3083,8 @@
       "prevInThread": "Previous message in the conversation",
       "open": "Open message",
       "backToList": "Back to the list / clear search",
-      "search": "Search mail (in Settings: search settings)",
+      "globalSearch": "Search everything (mail, chat, files, contacts, calendar, tasks)",
+      "search": "Search in the view (mail; in Settings: the settings)",
       "commandPalette": "Command palette",
       "help": "Show keyboard shortcuts",
       "archive": "Archive",
@@ -3561,7 +3562,6 @@
   },
   "search": {
     "placeholder": "Search mail...",
-    "placeholderShortcut": "Search mail... (Ctrl+K)",
     "save": "Save search",
     "saveHint": "Save search (shown in the folder list)",
     "removeSaved": "Remove from saved searches",

@@ -57,7 +57,7 @@ const result = (uid: number, subject: string) => ({
 describe("search in Swedish", () => {
   it("shows the field, result count, chips and operator tips in Swedish", () => {
     renderWithIntl(<SearchBar />, { locale: "sv" });
-    const input = screen.getByPlaceholderText("Sök i e-post (Ctrl+K)") as HTMLInputElement;
+    const input = screen.getByPlaceholderText("Sök i e-post") as HTMLInputElement;
     expect(screen.getByText("3 träffar")).toBeTruthy();
     expect(screen.getByLabelText("Spara sökning")).toBeTruthy();
     // Operators stay as typed; is: states and "not" are translated.

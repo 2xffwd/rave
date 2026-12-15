@@ -3083,7 +3083,8 @@
       "prevInThread": "Forrige besked i samtalen",
       "open": "Åbn beskeden",
       "backToList": "Tilbage til listen / ryd søgningen",
-      "search": "Søg i mail (i Indstillinger: søg i indstillinger)",
+      "globalSearch": "Søg i alt (mail, chat, filer, kontakter, kalender, opgaver)",
+      "search": "Søg i visningen (mail; i Indstillinger: indstillingerne)",
       "commandPalette": "Kommandopalet",
       "help": "Vis tastaturgenveje",
       "archive": "Arkivér",
@@ -3561,7 +3562,6 @@
   },
   "search": {
     "placeholder": "Søg i mail…",
-    "placeholderShortcut": "Søg i mail… (Ctrl+K)",
     "save": "Gem søgning",
     "saveHint": "Gem søgning (vises i mappelisten)",
     "removeSaved": "Fjern fra gemte søgninger",

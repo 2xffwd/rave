@@ -3083,7 +3083,8 @@
       "prevInThread": "Message précédent de la conversation",
       "open": "Ouvrir le message",
       "backToList": "Retour à la liste / effacer la recherche",
-      "search": "Rechercher dans les e-mails (dans les Paramètres : rechercher un paramètre)",
+      "globalSearch": "Tout rechercher (e-mails, discussions, fichiers, contacts, agenda, tâches)",
+      "search": "Rechercher dans la vue (e-mails ; dans Paramètres : les paramètres)",
       "commandPalette": "Palette de commandes",
       "help": "Afficher les raccourcis clavier",
       "archive": "Archiver",
@@ -3561,7 +3562,6 @@
   },
   "search": {
     "placeholder": "Rechercher dans les e-mails…",
-    "placeholderShortcut": "Rechercher dans les e-mails… (Ctrl+K)",
     "save": "Enregistrer la recherche",
     "saveHint": "Enregistrer la recherche (affichée dans la liste des dossiers)",
     "removeSaved": "Retirer des recherches enregistrées",
