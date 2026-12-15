@@ -1,7 +1,7 @@
 //! Built-in OCR for the search index (cargo feature `ocr`): Tesseract reads
 //! images (JPEG, PNG, WebP, TIFF, and HEIC/HEIF with the feature `heic`) and the scanned pages of PDFs (pages
 //! without a text layer: JPEG, CCITT G3/G4, JBIG2 and raw images), without a
-//! Tika server. See docs/attachment-search.md.
+//! Tika server. See docs/search.md.
 //!
 //! Each file is read by a separate `rav-email-server ocr-worker` process
 //! (`worker`) with limits on memory, CPU time, wall time and open files, at
@@ -124,7 +124,7 @@ fn setup(config: &AppConfig) -> Option<Ocr> {
         tracing::warn!(
             langs = %langs,
             "Built-in OCR is off: no language data for OCR_LANGS (OCR_TESSDATA, {IMAGE_TESSDATA} or share/rave/tessdata next to the binary); \
-             see docs/attachment-search.md"
+             see docs/search.md"
         );
         return None;
     };
@@ -165,7 +165,7 @@ fn tika_langs_advice(tika_langs: &str, has: impl Fn(&str) -> bool) -> Option<Str
     if !missing.is_empty() {
         out.push_str(&format!(
             ", with language data for {} (not in this image): a directory with Rave's languages (scripts/fetch-tessdata.sh DIR) \
-             and the tessdata_fast file of each of these ({}), mounted, and OCR_TESSDATA set to it; see docs/attachment-search.md, \"Other languages\"",
+             and the tessdata_fast file of each of these ({}), mounted, and OCR_TESSDATA set to it; see docs/search.md, \"Other languages\"",
             missing.join(", "),
             missing.iter().map(|l| format!("{l}.traineddata")).collect::<Vec<_>>().join(", ")
         ));
@@ -443,7 +443,7 @@ pub(crate) async fn run_limited(program: &Path, args: &[std::ffi::OsString], dat
 /// kernel lets an unprivileged process have its own user and network
 /// namespaces, no network. This limits what a crash in the image decoders
 /// can do but is not a full sandbox: the worker still runs as Rave's user
-/// and can read what Rave can (see docs/attachment-search.md).
+/// and can read what Rave can (see docs/search.md).
 fn limit_child(memory: u64, cpu_secs: u64) -> std::io::Result<()> {
     // First, while a descriptor can still be opened (the child shares all of
     // Rave's; under RLIMIT_NOFILE below none would be free). Best effort

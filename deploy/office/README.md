@@ -303,7 +303,7 @@ no command to add a font, so they keep their built-in ones.
   #3367), which is why spreadsheet previews stay on Gotenberg.
 - The ArtCraft CLIs miss headers/footers, text boxes, notes and all sheets but the first in
   their *text* output, so search does not use them: Rave reads attachment text itself
-  (`docs/attachment-search.md`).
+  (`docs/search.md`).
 - **WordCraft's font box** (Home ribbon, Font dialog, style dialogs) says *Loading fonts…* and
   never opens in WordCraft 0.21.0 on the web: its font list waits for a scan on a background
   thread, which the web build cannot start, and nothing put WordCraft's own fonts into that list

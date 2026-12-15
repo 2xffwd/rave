@@ -2,7 +2,7 @@
 //! OOXML (docx, xlsx, pptx), OpenDocument, RTF, the legacy binary Office
 //! files (doc, xls, ppt, best effort), plain text, CSV, HTML and attached
 //! messages. See `search::extract` for who reads what, and
-//! docs/attachment-search.md.
+//! docs/search.md.
 //!
 //! Every file is untrusted. The limits:
 //! - size: `EXTRACT_MAX_BYTES` (default `TIKA_MAX_BYTES`, 20 MB);

@@ -24,8 +24,8 @@ import { SettingsLoading, SettingsPage, SettingsRow, SettingsSection, StatusBadg
 import { confirmDialog } from "@/components/shared/ConfirmDialog";
 
 export const RELEASES_URL = "https://github.com/henrikekblad/rave/releases";
-/** docs/attachment-search.md: what Tika still adds, and how to run without it. */
-export const TIKA_OPTIONAL_DOCS_URL = "https://github.com/henrikekblad/rave/blob/main/docs/attachment-search.md#tika-optional";
+/** docs/search.md: what Tika still adds, and how to run without it. */
+export const TIKA_OPTIONAL_DOCS_URL = "https://github.com/henrikekblad/rave/blob/main/docs/search.md#tika-optional";
 
 const IDLE_LABEL = {
   connected: { text: "idleConnected", tone: "ok" },

@@ -32,7 +32,7 @@ RUN if [ -f public/stickers/manifest.json ]; then export NEXT_PUBLIC_FEATURE_STI
 # ---------------------------------------------------------------------------
 # Stage 2 — OCR: Leptonica and Tesseract as static libraries, linked into the
 # server (cargo feature `ocr`), and tessdata_fast language data
-# (OCR_LANGUAGES, see docs/attachment-search.md). Only rebuilt when the
+# (OCR_LANGUAGES, see docs/search.md). Only rebuilt when the
 # scripts change.
 # ---------------------------------------------------------------------------
 FROM rust:1-bookworm AS ocr-libs

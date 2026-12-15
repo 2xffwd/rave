@@ -30,7 +30,7 @@ environment (the list is at the top of `install.sh`):
 | `RAVE_DOMAIN` | (asked) | The host name in the browser. Passkeys and the OAuth redirect addresses are made from it. |
 | `RAVE_HTTPS` | `proxy` | `proxy`: your reverse proxy elsewhere forwards to port 3001. `caddy`: Debian's Caddy here, with a Let's Encrypt certificate (DNS pointing here, ports 80 and 443 open). `none`: plain http on the LAN, for a test only. |
 | `RAVE_VERSION` | latest release | e.g. `0.6.0`. |
-| `RAVE_OCR`, `RAVE_OCR_LANGS` | `0`, `swe+eng` | Rave (0.18 and later) reads scanned PDFs and photos itself ([built-in OCR](../../docs/attachment-search.md#built-in-ocr)), in English and its users' interface languages, with the language data in the release. `1` installs Debian's `tesseract-ocr-<code>` packages for Rave's 12 interface languages and those in `RAVE_OCR_LANGS`, and points Rave at them (`OCR_TESSDATA`); a `RAVE_OCR_LANGS` other than `swe+eng` also fixes Rave's `OCR_LANGS`. With `RAVE_TIKA=1`, Tika's OCR is set up as well, for releases before 0.18. |
+| `RAVE_OCR`, `RAVE_OCR_LANGS` | `0`, `swe+eng` | Rave (0.18 and later) reads scanned PDFs and photos itself ([built-in OCR](../../docs/search.md#built-in-ocr)), in English and its users' interface languages, with the language data in the release. `1` installs Debian's `tesseract-ocr-<code>` packages for Rave's 12 interface languages and those in `RAVE_OCR_LANGS`, and points Rave at them (`OCR_TESSDATA`); a `RAVE_OCR_LANGS` other than `swe+eng` also fixes Rave's `OCR_LANGS`. With `RAVE_TIKA=1`, Tika's OCR is set up as well, for releases before 0.18. |
 | `RAVE_IMAPS` | `0` | IMAPS on port 993 for Thunderbird, Apple Mail or a phone. `RAVE_IMAPS_CERT`/`RAVE_IMAPS_KEY` give the certificate; otherwise a self-signed one is made. |
 | `RAVE_ADMIN_USER`, `RAVE_ADMIN_PASSWORD` | none | A first user who is an administrator. Without a password a random one is printed once. |
 | `RAVE_ADMIN_REQUIRE_2FA` | `true` | Administrators need two-step verification before Administration opens. |
@@ -165,7 +165,7 @@ as password changes and Administration in the web, so all of them can be used at
 
 Rave 0.18 and later reads the text of PDF, Office (docx, xlsx, pptx, doc, xls, ppt), OpenDocument,
 RTF and text attachments itself, and scanned pages and photos with its built-in OCR
-([docs/attachment-search.md](../../docs/attachment-search.md)). Apache Tika only adds xlsb and
+([docs/search.md](../../docs/search.md)). Apache Tika only adds xlsb and
 Word/Excel 95 files, and a second try for files Rave's readers fail on. It costs Java and up to
 1.5 GB of memory (2.5 GB with OCR), so new installs leave it out.
 

@@ -1374,7 +1374,7 @@ tika_langs_note() {
   [[ -n $langs ]] || return 0
   warn "TIKA_OCR_LANGS=$ENV_VALUE in .env is no longer used: Rave reads English and its users' interface languages. To keep reading these, add OCR_LANGS=$langs to .env (or delete the TIKA_OCR_LANGS line to stop this note)."
   if [[ -n $missing ]]; then
-    warn "the image has no language data for: $missing. Put Rave's languages (scripts/fetch-tessdata.sh DIR) and $(printf '%s.traineddata ' $missing)from tessdata_fast in a directory, mount it into rave and set OCR_TESSDATA to it: docs/attachment-search.md, \"Other languages\"."
+    warn "the image has no language data for: $missing. Put Rave's languages (scripts/fetch-tessdata.sh DIR) and $(printf '%s.traineddata ' $missing)from tessdata_fast in a directory, mount it into rave and set OCR_TESSDATA to it: docs/search.md, \"Other languages\"."
   fi
 }
 
