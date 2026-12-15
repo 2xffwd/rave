@@ -37,6 +37,10 @@ version may change configuration or behaviour. Details of each change are in
 - **Document thumbnails were faint in the light theme**: Word, Excel, PowerPoint and PDF pages now show as a framed sheet of paper on a slightly darker tile; photos are unchanged.
 - **PSD and HEIC previews in Files showed a broken picture** when the address carried the account (`?account_id=…`): the version was added with a second `?`, so the server refused the request.
 
+### Deprecated
+
+- **Apache Tika will be removed in 0.20.** Rave reads attachment text itself, Excel 95 included since this release; 0.20 reads xlsb and Word 95 too and drops Tika support (`TIKA_URL`, `compose.tika.yml`, `rave-admin tika`). Word 2.0, Excel 2–4 and East Asian Word 6/95 files will then not be searchable (they still download). Nothing to do now; updates will remove Tika for you.
+
 ## [0.18.0] – 2026-12-15
 
 **Highlights.** This release brings **Files**: your own files and folders next to your mail, chat and calendar, with versions, trash, tags, a grid view with thumbnails, search that finds the text *inside* files (scans and photos too), *New* Word, Excel and PowerPoint documents, Google Drive and Takeout import, and *Mail attachments* and *Chat files* in one place. Documents open in ArtCraft's editors in the browser (beta).
