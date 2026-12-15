@@ -1,0 +1,35 @@
+# Optional: Apache Tika as a second reader of attachment text. Since 0.18
+# Rave reads PDF, Office (docx, xlsx, pptx, doc, xls, ppt), OpenDocument,
+# RTF, text and HTML attachments itself (docs/attachment-search.md); Tika
+# adds the rare formats Rave does not read (xlsb, Word and Excel 95, ...)
+# and a second try for files Rave's readers fail on. It costs a Java
+# container with up to 1.5 GB of memory. Add it to COMPOSE_FILE in .env,
+# then start:
+#
+#   COMPOSE_FILE=docker-compose.yml:compose.tika.yml
+#
+#   docker compose up -d
+#
+# See README, "Tika (optional)".
+services:
+  tika:
+    image: ${TIKA_IMAGE:-apache/tika:3.4.0.0}
+    restart: unless-stopped
+    # tika-config.xml limits the parsing process's Java heap (1 GB) and how
+    # long one file may take; mem_limit caps the whole container.
+    command: ["-c", "/tika-config.xml"]
+    volumes:
+      - ./tika/tika-config.xml:/tika-config.xml:ro
+    environment:
+      # The supervising process needs little.
+      JAVA_TOOL_OPTIONS: -Xmx256m
+    mem_limit: ${TIKA_MEMORY:-1536m}
+    # No ports and no internet: it parses untrusted files.
+    networks:
+      - internal
+  rave:
+    depends_on:
+      tika:
+        condition: service_started
+    environment:
+      TIKA_URL: http://tika:9998

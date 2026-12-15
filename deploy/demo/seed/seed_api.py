@@ -416,8 +416,8 @@ def main():
 
     # Open every folder once (the list fills Rave's cache), then wait until
     # a sync has run and the deep index (bodies) has had time to follow.
-    # Without Tika, Rave never reports the index as complete, so: the first
-    # sync, then --settle seconds.
+    # Rave may not report the index as complete yet (attachments still being
+    # read), so: the first sync, then --settle seconds.
     folders = rave.request("GET", "/folders")
     folders = folders.get("folders", []) if isinstance(folders, dict) else folders
     deadline = time.time() + args.timeout

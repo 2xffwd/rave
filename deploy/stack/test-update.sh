@@ -25,7 +25,7 @@ check() {
 }
 
 FILES=(docker-compose.yml compose.build.yml compose.imaps.yml compose.ocr.yml compose.office.yml
-  compose.editors.yml .env.example Caddyfile Caddyfile.editors README.md rave-stack dovecot/dovecot.conf dovecot/start.sh
+  compose.tika.yml compose.editors.yml .env.example Caddyfile Caddyfile.editors README.md rave-stack dovecot/dovecot.conf dovecot/start.sh
   tika/Dockerfile tika/install-ocr-langs.sh tika/tika-config.xml tika/tika-config-ocr.xml)
 
 # --- docker stand-in -------------------------------------------------------------
@@ -44,6 +44,10 @@ case " $* " in
     fi
     ;;
   *" exec "*" doveconf "*) [[ ${FAKE_DOVECONF_FAIL:-0} == 1 ]] && exit 1 ;;
+  # The services the compose files define; a tika container left by an
+  # older docker-compose.yml (FAKE_TIKA_ID).
+  *" config --services "*) printf '%b' "${FAKE_SERVICES:-rave\ndovecot\n}" ;;
+  *" ps -a -q "*"com.docker.compose.service=tika"*) [[ -n ${FAKE_TIKA_ID:-} ]] && echo "$FAKE_TIKA_ID" ;;
 esac
 exit 0
 EOF
@@ -90,7 +94,7 @@ before=$(tree_sum "$S")
 : >"$FAKE_LOG"
 check "dry run: runs" bash -c "bash '$S/rave-stack' update --dry-run >'$TMP/out' 2>&1"
 check "dry run: nothing changed in the stack" test "$before" = "$(tree_sum "$S")"
-check "dry run: docker only asked what runs" bash -c "! grep -v ' ps --services --status running ' '$FAKE_LOG' | grep -q ."
+check "dry run: docker only asked what runs" bash -c "! grep -vE ' ps --services --status running | config --services | ps -a -q ' '$FAKE_LOG' | grep -q ."
 check "dry run: the latest release" grep -q 'to v0.9.0 (dry run' "$TMP/out"
 check "dry run: changed file would be updated" grep -q 'dovecot/dovecot.conf: would be updated' "$TMP/out"
 check "dry run: .env.example would be updated" grep -q '\.env\.example: would be updated' "$TMP/out"
@@ -209,6 +213,25 @@ check "TIKA_OCR_LANGS with another language: update runs" bash -c "bash '$O6/rav
 check "TIKA_OCR_LANGS with another language: how to add its data" bash -c "grep -q 'no language data for: pol' '$TMP/out' && grep -q 'pol.traineddata' '$TMP/out' && grep -q 'add OCR_LANGS=pol+eng' '$TMP/out'"
 echo 'OCR_LANGS=pol+eng' >>"$O6/.env"
 check "TIKA_OCR_LANGS with OCR_LANGS set: nothing said" bash -c "bash '$O6/rave-stack' update 0.9.0 >'$TMP/out' 2>&1 && ! grep -q 'TIKA_OCR_LANGS' '$TMP/out'"
+
+# --- Tika left the default stack (0.18): its old container is removed, said -----
+T1=$TMP/tika1
+ocr_stack "$T1" 'COMPOSE_FILE=docker-compose.yml'
+: >"$FAKE_LOG"
+check "tika orphan: dry run says so" bash -c "FAKE_TIKA_ID=abc123 bash '$T1/rave-stack' update 0.9.0 --dry-run >'$TMP/out' 2>&1 && grep -q 'Tika is no longer part of the stack' '$TMP/out' && grep -q 'old tika container would be removed' '$TMP/out'"
+check "tika orphan: dry run removes nothing" bash -c "! grep -q 'docker rm' '$FAKE_LOG'"
+check "tika orphan: update runs" bash -c "FAKE_TIKA_ID=abc123 bash '$T1/rave-stack' update 0.9.0 >'$TMP/out' 2>&1"
+check "tika orphan: only that container removed" grep -q '^docker rm -f abc123 ' "$FAKE_LOG"
+check "tika orphan: looked up by project and service" grep -q 'label=com.docker.compose.project=rave --filter label=com.docker.compose.service=tika' "$FAKE_LOG"
+check "tika orphan: says how to keep Tika" grep -q 'add compose.tika.yml to COMPOSE_FILE' "$TMP/out"
+check "tika orphan: no --remove-orphans" bash -c "! grep -q 'remove-orphans' '$FAKE_LOG'"
+: >"$FAKE_LOG"
+check "tika kept with compose.tika.yml: update runs" bash -c "FAKE_TIKA_ID=abc123 FAKE_SERVICES='rave\\ndovecot\\ntika\\n' bash '$T1/rave-stack' update 0.9.0 >'$TMP/out' 2>&1"
+check "tika kept with compose.tika.yml: not removed, nothing said" bash -c "! grep -q 'docker rm' '$FAKE_LOG' && ! grep -q 'no longer part of the stack' '$TMP/out'"
+: >"$FAKE_LOG"
+check "no tika container: nothing said" bash -c "bash '$T1/rave-stack' update 0.9.0 >'$TMP/out' 2>&1 && ! grep -q 'Tika is no longer' '$TMP/out' && ! grep -q 'docker rm' '$FAKE_LOG'"
+check "compose.tika.yml: defines tika and TIKA_URL" bash -c "grep -q '^  tika:' '$HERE/compose.tika.yml' && grep -q 'TIKA_URL: http://tika:9998' '$HERE/compose.tika.yml'"
+check "docker-compose.yml: no tika service any more" bash -c "! grep -qE '^  tika:|TIKA_URL:' '$HERE/docker-compose.yml'"
 
 # --- Every compose file and Caddyfile of the stack is one an update brings ----------
 for f in "$HERE"/compose.*.yml "$HERE"/Caddyfile*; do
@@ -333,7 +356,7 @@ if command -v git >/dev/null; then
   check "git dry run: runs" bash -c "bash '$G/rave-stack' update --dry-run >'$TMP/out' 2>&1"
   check "git dry run: HEAD unchanged" test "$head8" = "$(git -C "$C" rev-parse HEAD)"
   check "git dry run: no .new" test ! -e "$G/docker-compose.yml.new"
-  check "git dry run: docker only asked what runs" bash -c "! grep -v ' ps --services --status running ' '$FAKE_LOG' | grep -q ."
+  check "git dry run: docker only asked what runs" bash -c "! grep -vE ' ps --services --status running | config --services | ps -a -q ' '$FAKE_LOG' | grep -q ."
   check "git dry run: says it would move main" grep -q 'would move main from .* to v0.9.0' "$TMP/out"
   check "git dry run: conflict reported" grep -q 'deploy/stack/docker-compose.yml: changed here, so kept' "$TMP/out"
   check "git dry run: new variables listed" grep -qx '  NEW_SETTING' "$TMP/out"

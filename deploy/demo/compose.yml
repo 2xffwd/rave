@@ -5,7 +5,8 @@
 #   dovecot  the demo mailbox: IMAP for Rave, LMTP for the demo's "sent" mail
 #   matrix   the demo's own chat server (Continuwuity): not federated, no
 #            bridges, reached by Rave only; chat-init writes its config
-#   tika     optional (--profile tika): attachment text for search
+#   tika     optional (--profile tika): a second reader of attachment text
+#            (Rave reads PDF and Office attachments itself)
 #   gotenberg  only while `demo.sh seed` runs (--profile seed): converts the
 #            seed's office attachments into Rave's preview cache once; the
 #            demo itself serves those previews from the cache only

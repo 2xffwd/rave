@@ -1,8 +1,8 @@
 # Rave without Docker: Debian 13 and Proxmox LXC
 
-The same setup as the [Docker stack](../stack/README.md) (Rave, a Dovecot mail store and
-Apache Tika for attachment search), installed from Debian 13 packages and Rave's release
-tarball, with systemd services instead of containers. For a Proxmox VE host there is a
+The same setup as the [Docker stack](../stack/README.md) (Rave and a Dovecot mail store, with
+Apache Tika as an optional second reader of attachment text), installed from Debian 13 packages
+and Rave's release tarball, with systemd services instead of containers. For a Proxmox VE host there is a
 script that makes the container and runs the installer in it:
 [docs/proxmox.md](../../docs/proxmox.md).
 
@@ -34,7 +34,7 @@ environment (the list is at the top of `install.sh`):
 | `RAVE_IMAPS` | `0` | IMAPS on port 993 for Thunderbird, Apple Mail or a phone. `RAVE_IMAPS_CERT`/`RAVE_IMAPS_KEY` give the certificate; otherwise a self-signed one is made. |
 | `RAVE_ADMIN_USER`, `RAVE_ADMIN_PASSWORD` | none | A first user who is an administrator. Without a password a random one is printed once. |
 | `RAVE_ADMIN_REQUIRE_2FA` | `true` | Administrators need two-step verification before Administration opens. |
-| `RAVE_TIKA` | `1` | `0` leaves Tika out (attachment names are indexed, not their text). |
+| `RAVE_TIKA` | `1` | `0` leaves Tika out (no Java, up to 1.5 GB less memory). Rave 0.18 and later reads PDF, Office and OpenDocument attachments itself, and Tika only adds rare formats; before 0.18 attachment names are indexed, not their text. |
 | `RAVE_CHAT` | none | `1` (WhatsApp and Signal) or a list of bridges (`whatsapp,signal,slack`): turns on [chat with the bridges](#chat) at the end, with `rave-admin chat enable`. Not remembered: later it is `rave-admin chat enable` / `disable`. |
 | `RAVE_PORT`, `RAVE_TRUSTED_PROXIES` | `3001`, private ranges | Rave's port, and whose `X-Forwarded-For` it believes. Set it to your proxy's address (`10.0.0.5/32`): anything listed may claim any client address, so with all private ranges a LAN machine that reaches Rave directly can escape the per-source sign-in limits. |
 

@@ -1,10 +1,10 @@
-# Rave stack: webmail + mail store + attachment reader, for collecting all your
-# mail in one place. See README.md in this directory.
+# Rave stack: webmail + mail store, for collecting all your mail in one place. See README.md in this directory.
 #
 #   rave     the webmail (http://127.0.0.1:3001 by default; put HTTPS in front)
 #   dovecot  the mailbox store: IMAP, LMTP and ManageSieve for Rave only
-#   tika     reads PDF/Office attachments for Rave's search index
 #   caddy    optional automatic HTTPS (`--profile caddy`)
+#   tika     optional second reader of attachment text (compose.tika.yml);
+#            Rave reads PDF, Office and OpenDocument attachments itself
 #   matrix, mautrix-whatsapp, mautrix-signal, chat-init
 #            optional chat (`--profile chat`): an internal
 #            Matrix homeserver and bridges; see README, "Chat"
@@ -29,8 +29,6 @@ services:
     depends_on:
       dovecot:
         condition: service_healthy
-      tika:
-        condition: service_started
       # Chat profile only: Rave reads /chat-secrets at start.
       chat-init:
         condition: service_completed_successfully
@@ -67,7 +65,8 @@ services:
       # needs the password there.
       MAIL_PROXY_PASSWORD: ""
       # --- Attachment search -----------------------------------------------
-      TIKA_URL: http://tika:9998
+      # Rave reads attachment text itself; compose.tika.yml adds Tika and
+      # sets TIKA_URL.
       # Dovecot has no full-text index here; asking it for body matches would
       # make it read every message. Rave's own index answers searches.
       SERVER_SEARCH: ${SERVER_SEARCH:-off}
@@ -192,22 +191,6 @@ services:
       timeout: 3s
       retries: 6
       start_period: 5s
-    networks:
-      - internal
-
-  tika:
-    image: ${TIKA_IMAGE:-apache/tika:3.4.0.0}
-    restart: unless-stopped
-    # tika-config.xml limits the parsing process's Java heap (1 GB) and how
-    # long one file may take; mem_limit caps the whole container.
-    command: ["-c", "/tika-config.xml"]
-    volumes:
-      - ./tika/tika-config.xml:/tika-config.xml:ro
-    environment:
-      # The supervising process needs little.
-      JAVA_TOOL_OPTIONS: -Xmx256m
-    mem_limit: ${TIKA_MEMORY:-1536m}
-    # No ports and no internet: it parses untrusted files.
     networks:
       - internal
 
@@ -471,7 +454,8 @@ services:
       - twitter-data:/data
 
 networks:
-  # Rave, Dovecot and Tika. No way out to the internet, no published ports.
+  # Rave, Dovecot (and Tika, with compose.tika.yml). No way out to the
+  # internet, no published ports.
   internal:
     internal: true
   # Rave's way out (fetching other accounts, sending, OAuth) and Caddy's in.

@@ -21,8 +21,8 @@ configuration as the [Docker stack](../stack/README.md), in two variants:
 - **The chat is off** until `RAVE_CHAT=on` ([Chat](#chat)); off, nothing of it runs.
 - **Tika and Gotenberg** are in the `full` image only. With the default one, run them beside it
   ([Attachment search](#attachment-search), [Office previews](#office-previews)), or do without:
-  everything else works, attachments are found by their names, and Office files download instead
-  of opening in the preview.
+  everything else works, attachment text is read by Rave itself, and Office files download
+  instead of opening in the preview.
 
 ## Running it
 
@@ -77,9 +77,12 @@ Dockhand, which always writes `.env`; on Synology, remember the file when you re
 
 ### Attachment search
 
-The `full` image reads the text inside PDF and Office attachments with its own Tika
-(`RAVE_BUILTIN_TIKA`, below), started with the container on `127.0.0.1:9998`. With the default
-image, run the stock `apache/tika` image next to it and set `TIKA_URL`:
+Rave reads the text inside PDF, Office (docx, xlsx, pptx, doc, xls, ppt), OpenDocument, RTF,
+text and HTML attachments itself, in both images
+([attachment search](../../docs/attachment-search.md)). Tika is optional: a second reader for
+the rare formats Rave does not read and for files its readers fail on. The `full` image has its
+own Tika (`RAVE_BUILTIN_TIKA`, below), started with the container on `127.0.0.1:9998`. With the
+default image, run the stock `apache/tika` image next to it and set `TIKA_URL`:
 
 ```bash
 docker network create rave
@@ -89,9 +92,9 @@ docker run -d --name rave --network rave --restart unless-stopped --stop-timeout
   ghcr.io/henrikekblad/rave-aio:latest
 ```
 
-Without either, everything works except searching inside attachments; add Tika later and the
-[attachment backfill](../../docs/attachment-search.md#how-it-works) reads the mail you already
-have by itself.
+Without either, attachment search works for every format above; add Tika later and the
+[attachment backfill](../../docs/attachment-search.md#how-it-works) reads the attachments that
+gave no text by itself.
 
 ### Office previews
 
@@ -268,8 +271,8 @@ their chats sync. Tika takes about 230 MB idle, and its parsing process up to 1 
 reads an attachment; LibreOffice up to 700 MB while it converts a document, and nothing between
 previews. Plan for what Rave itself needs with your mailboxes on top (the Synology template's
 768 MB is a fair start), about 1 GB with the chat, and 2 GB or more with `full`. On a small NAS
-keep the bridges to the ones people use, and turn the built-in Tika off if attachment search is
-not needed.
+keep the bridges to the ones people use, and turn the built-in Tika off
+(`RAVE_BUILTIN_TIKA=off`): Rave reads attachment text without it.
 
 **Turning it off**: `RAVE_CHAT=off` (or empty) and recreate the container. Nothing of the chat
 runs and Rave no longer offers it; `/data/chat` stays, so turning it on again brings back every

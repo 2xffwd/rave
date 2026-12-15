@@ -95,8 +95,9 @@ Requirements
   Ubuntu 22.04+), OpenSSL 3 (libssl.so.3), the C++ runtime (libstdc++6, for
   the built-in OCR) and CA certificates:
     apt install ca-certificates libssl3 libstdc++6   # Debian 13: libssl3t64
-  An IMAP server (and an SMTP server for sending). Optional helpers such as
-  Tika or Gotenberg are configured as in the Docker setup.
+  An IMAP server (and an SMTP server for sending). Rave reads attachment
+  text itself; optional helpers such as Tika or Gotenberg are configured as
+  in the Docker setup.
 
 Install (example layout)
   tar -xzf rave_${version}_linux_${arch}.tar.gz -C /opt

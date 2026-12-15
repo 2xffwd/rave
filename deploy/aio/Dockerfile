@@ -23,7 +23,8 @@
 # (or locally built) Rave image: only its binary, web app and OCR language data are taken, so
 # nothing of Rave is compiled here. The release workflow (aio.yml) passes the
 # release's own tag. DOVECOT_IMAGE, TIKA_IMAGE and GOTENBERG_IMAGE are the
-# stack's pins (deploy/stack/docker-compose.yml, compose.office.yml), each
+# stack's pins (deploy/stack/docker-compose.yml, compose.tika.yml,
+# compose.office.yml), each
 # with the digest of that tag's multi-arch image, so a moved tag cannot
 # change what is built (to update one: the new tag and the digest of
 # `docker buildx imagetools inspect <image:tag>`); the chat binaries are

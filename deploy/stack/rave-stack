@@ -551,7 +551,7 @@ RAVE_STACK_RAW=${RAVE_STACK_RAW:-https://raw.githubusercontent.com/$REPO}
 # this list is always the new release's.
 STACK_FILES=(
   docker-compose.yml compose.build.yml compose.imaps.yml compose.ocr.yml compose.office.yml
-  compose.editors.yml .env.example Caddyfile Caddyfile.editors README.md rave-stack
+  compose.tika.yml compose.editors.yml .env.example Caddyfile Caddyfile.editors README.md rave-stack
   dovecot/dovecot.conf dovecot/start.sh
   tika/Dockerfile tika/install-ocr-langs.sh tika/tika-config.xml tika/tika-config-ocr.xml
   chat/init.sh chat/bridge-start.sh
@@ -1189,6 +1189,40 @@ drop_compose_ocr() {
   compose_file_from_env
 }
 
+# The compose project's name, as docker-compose.yml names it.
+project_name() {
+  local v=""
+  [[ -f $STACK_DIR/.env ]] &&
+    v=$(sed -n 's/^[[:space:]]*COMPOSE_PROJECT_NAME[[:space:]]*=[[:space:]]*//p' "$STACK_DIR/.env" | tail -n 1)
+  env_value "$v"
+  echo "${ENV_VALUE:-rave}"
+}
+
+# Tika left the default stack in 0.18, where Rave reads PDF, Office and
+# OpenDocument attachments itself; compose.tika.yml brings it back. A tika
+# container an older docker-compose.yml started is no longer in the compose
+# files: say so, how to keep Tika, and remove that container (only that
+# one: not `up --remove-orphans`, which would take others along).
+drop_tika_orphan() {
+  local services ids
+  # Compose cannot read the files (.env incomplete): change nothing.
+  services=$(dc config --services </dev/null 2>/dev/null) || return 0
+  # Still in the compose files (compose.tika.yml): kept on purpose.
+  grep -qx tika <<<"$services" && return 0
+  ids=$(docker ps -a -q --filter "label=com.docker.compose.project=$(project_name)" \
+    --filter label=com.docker.compose.service=tika </dev/null 2>/dev/null) || return 0
+  [[ -n $ids ]] || return 0
+  say "Tika is no longer part of the stack: Rave reads PDF, Office, OpenDocument and RTF attachments itself since 0.18."
+  say "to keep Tika for the rare formats Rave does not read, add compose.tika.yml to COMPOSE_FILE in .env (README, \"Tika (optional)\") and run ./rave-stack update again."
+  if ((DRY_RUN)); then
+    say "the old tika container would be removed"
+    return 0
+  fi
+  # shellcheck disable=SC2086 # one id per word
+  docker rm -f $ids </dev/null >/dev/null || warn "could not remove the old tika container ($ids): docker rm -f $ids"
+  say "the old tika container was removed"
+}
+
 # Rave's 12 interface languages: the language data in the image.
 BUNDLED_OCR_LANGS=" eng swe dan deu spa fin fra ita nor nld por rus "
 
@@ -1253,6 +1287,7 @@ cmd_update() {
   ensure_rave_flags "$WORK/new/dovecot/dovecot.conf"
   note_unapplied
   find_running
+  drop_tika_orphan
   if ((DRY_RUN)); then
     local then="docker compose pull, up -d" r
     while read -r r; do
