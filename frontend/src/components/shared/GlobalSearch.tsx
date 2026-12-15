@@ -2,26 +2,11 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import {
-  Calendar,
-  CalendarPlus,
-  ChevronLeft,
-  FileText,
-  Folder,
-  ListTodo,
-  Loader2,
-  Mail,
-  MessageCircle,
-  PenSquare,
-  Search,
-  Settings,
-  User,
-} from "lucide-react";
+import { Calendar, ChevronLeft, Command, FileText, Folder, ListTodo, Loader2, Mail, MessageCircle, Search, User } from "lucide-react";
 import { Dialog } from "@/components/ui/Dialog";
 import { Highlighted } from "@/components/mail/Highlighted";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { chatIsOn, useChatRooms, useChatState } from "@/hooks/useChat";
-import { useSettingsRequirements } from "@/hooks/useSettingsRequirements";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import {
   fetchGlobalSearch,
@@ -38,11 +23,9 @@ import {
 } from "@/lib/globalSearch";
 import { matchRanges, searchTermPattern } from "@/lib/highlight";
 import { formatDate, formatDateTime, formatListDate } from "@/lib/i18n/format";
-import { availableGroups } from "@/lib/settingsRegistry";
 import { useTranslations } from "@/lib/i18n";
+import { shortcutHint, useShortcutBindings } from "@/lib/shortcuts/useShortcutBindings";
 import { cn } from "@/lib/utils";
-import { useCalendarStore } from "@/stores/useCalendarStore";
-import { useComposeStore } from "@/stores/useComposeStore";
 import { useUiStore } from "@/stores/useUiStore";
 
 /** Quick jumps of each kind shown at most. */
@@ -81,10 +64,11 @@ interface Section {
  * Global search (issue #116): a search box over everything, opened with
  * Ctrl/⌘+K, `/` or the search button of the rail. Results are grouped by
  * product (the best few each, and "Show all in …" for the product's own
- * search), with quick jumps above them: actions, settings sections, chats
- * and folders whose names match. The arrow keys move through all of them,
- * Enter opens, Ctrl/⌘+Enter opens in a new window. A full-screen sheet on
- * a phone.
+ * search), with quick jumps above them: chats and folders whose names
+ * match. Commands (New mail, Settings sections, …) are the command palette's
+ * (Ctrl/⌘+P), which the footer opens. The arrow keys move through all of
+ * them, Enter opens, Ctrl/⌘+Enter opens in a new window. A full-screen sheet
+ * on a phone.
  */
 export function GlobalSearch() {
   const open = useUiStore((s) => s.globalSearchOpen);
@@ -116,9 +100,9 @@ function GlobalSearchDialog({ onClose }: { onClose: () => void }) {
   const { data: chatState } = useChatState();
   const chatOn = chatIsOn(chatState);
   const { data: rooms } = useChatRooms(chatOn);
-  const has = useSettingsRequirements();
+  const paletteKey = shortcutHint(useShortcutBindings(), "commandPalette");
 
-  const sections = useSections({ typed, result, chatOn, rooms: rooms?.rooms ?? [], has });
+  const sections = useSections({ typed, result, chatOn, rooms: rooms?.rooms ?? [] });
   const rows = useMemo(() => sections.flatMap((s) => s.rows), [sections]);
   const current = rows.length === 0 ? -1 : Math.min(active, rows.length - 1);
   const optionId = (i: number) => `${listId}-o${i}`;
@@ -133,6 +117,12 @@ function GlobalSearchDialog({ onClose }: { onClose: () => void }) {
   const run = (row: Row, newWindow: boolean) => {
     onClose();
     row.run(newWindow);
+  };
+
+  // The commands live in the command palette: from here, the footer's link or its key.
+  const openCommands = () => {
+    onClose();
+    useUiStore.getState().setCommandPaletteOpen(true);
   };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -154,6 +144,10 @@ function GlobalSearchDialog({ onClose }: { onClose: () => void }) {
       // The key that opened it closes it.
       e.preventDefault();
       onClose();
+    } else if (paletteKey && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "p") {
+      // The command palette's key goes on to it (and does not print the page).
+      e.preventDefault();
+      openCommands();
     }
   };
 
@@ -272,7 +266,18 @@ function GlobalSearchDialog({ onClose }: { onClose: () => void }) {
       <p className="sr-only" aria-live="polite">
         {loading ? t("searching") : result ? t("results", { count: rows.length }) : ""}
       </p>
-      <div className="hidden border-t border-border px-3 py-2 text-xs text-muted-foreground md:block">{t("keys")}</div>
+      <div className="flex items-center gap-3 border-t border-border px-3 py-2 text-xs text-muted-foreground">
+        <span className="hidden min-w-0 flex-1 md:block">{t("keys")}</span>
+        <button
+          type="button"
+          onClick={openCommands}
+          className="ml-auto flex shrink-0 items-center gap-1.5 rounded px-1.5 py-1 hover:bg-accent hover:text-foreground"
+          data-testid="global-search-commands"
+        >
+          <Command className="size-3.5" aria-hidden />
+          {paletteKey ? t("commandsKey", { key: paletteKey }) : t("commands")}
+        </button>
+      </div>
     </Dialog>
   );
 }
@@ -287,13 +292,11 @@ function useSections({
   result,
   chatOn,
   rooms,
-  has,
 }: {
   typed: string;
   result: { groups: GlobalSearchGroup[] } | undefined;
   chatOn: boolean;
   rooms: { id: string; name: string | null; direct: boolean }[];
-  has: Parameters<typeof availableGroups>[0];
 }): Section[] {
   const t = useTranslations("globalSearch");
   const tn = useTranslations("nav");
@@ -302,44 +305,9 @@ function useSections({
 
   const sections: Section[] = [];
 
-  // Quick jumps: actions, settings sections, chats and folders by name.
+  // Quick jumps: chats and folders by name.
   const jumps: Row[] = [];
-  const actions: { key: string; label: string; icon: ReactNode; run: () => void }[] = [
-    {
-      key: "new-mail",
-      label: t("newMail"),
-      icon: <PenSquare className="size-4" />,
-      run: () => useComposeStore.getState().openCompose(),
-    },
-    {
-      key: "new-event",
-      label: t("newEvent"),
-      icon: <CalendarPlus className="size-4" />,
-      run: () => {
-        useUiStore.getState().setViewMode("calendar");
-        useCalendarStore.getState().openEventForm();
-      },
-    },
-  ];
-  for (const a of actions) {
-    if (typed && !nameMatches(a.label, typed)) continue;
-    jumps.push({ key: `action-${a.key}`, icon: a.icon, primary: a.label, run: () => a.run(), testId: `global-search-action-${a.key}` });
-  }
   if (typed) {
-    const tabs = availableGroups(has).flatMap((g) => g.tabs);
-    for (const tab of tabs.filter((tb) => nameMatches(tb.label, typed)).slice(0, MAX_JUMPS)) {
-      jumps.push({
-        key: `settings-${tab.id}`,
-        icon: <Settings className="size-4" />,
-        primary: t("settingsSection", { section: tab.label }),
-        run: () => {
-          const ui = useUiStore.getState();
-          ui.setViewMode("settings");
-          ui.setSettingsTab(tab.id);
-        },
-        testId: `global-search-settings-${tab.id}`,
-      });
-    }
     if (chatOn) {
       for (const room of rooms.filter((r) => r.name && nameMatches(r.name, typed)).slice(0, MAX_JUMPS)) {
         jumps.push({
