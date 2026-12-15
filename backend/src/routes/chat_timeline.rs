@@ -88,13 +88,8 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 /// cache.
 fn flight(user: &str, c: Arc<UserClient>, room: Room, want: usize) -> Flight {
     let key = format!("{user}|{}|{}|{want}", c.account.as_str(), room.room_id());
-    let mut flights = lock(&FLIGHTS);
-    if let Some(f) = flights.get(&key) {
-        return f.clone();
-    }
-    let state = Arc::new(Mutex::new(State::default()));
-    let (user, key_done, task_state) = (user.to_string(), key.clone(), state.clone());
-    let task = tokio::spawn(async move {
+    let user = user.to_string();
+    start(key, move |state, mut landing| async move {
         let id = room.room_id().to_string();
         let generation = c.pages.generation(&id);
         let out = matrix::timing::background("timeline", async {
@@ -109,8 +104,8 @@ fn flight(user: &str, c: Arc<UserClient>, room: Room, want: usize) -> Flight {
         {
             tracing::warn!(%error, "Chat: could not keep the room's page");
         }
-        lock(&FLIGHTS).remove(&key_done);
-        let served = lock(&task_state).finish();
+        landing.land();
+        let served = lock(&state).finish();
         if let (Ok(page), Some((base, before))) = (&out, served)
             && let Some(m) = matrix::global()
         {
@@ -118,8 +113,62 @@ fn flight(user: &str, c: Arc<UserClient>, room: Room, want: usize) -> Flight {
             m.bus().publish(&user, event).await;
         }
         out
-    });
-    let render: Render = async move { task.await.map_err(|e| e.to_string())? }.boxed().shared();
+    })
+}
+
+/// Takes a flight off [`FLIGHTS`] when it lands, or when its task ends
+/// without landing (it panicked): the next request for the key starts a
+/// new render instead of sharing the failed one for good.
+struct Landing {
+    key: String,
+    state: Arc<Mutex<State>>,
+    landed: bool,
+}
+
+impl Landing {
+    fn land(&mut self) {
+        if !self.landed {
+            self.landed = true;
+            let mut flights = lock(&FLIGHTS);
+            if flights.get(&self.key).is_some_and(|f| Arc::ptr_eq(&f.state, &self.state)) {
+                flights.remove(&self.key);
+            }
+        }
+    }
+}
+
+impl Drop for Landing {
+    fn drop(&mut self) {
+        self.land();
+    }
+}
+
+/// The flight for `key`: the one in flight, else `work` in a background
+/// task, shared by every request for the key until it lands. A panic in
+/// `work` is logged and answers those requests with an error.
+fn start<W, Fut>(key: String, work: W) -> Flight
+where
+    W: FnOnce(Arc<Mutex<State>>, Landing) -> Fut,
+    Fut: std::future::Future<Output = Result<Arc<Page>, String>> + Send + 'static,
+{
+    let mut flights = lock(&FLIGHTS);
+    if let Some(f) = flights.get(&key) {
+        return f.clone();
+    }
+    let state = Arc::new(Mutex::new(State::default()));
+    let landing = Landing { key: key.clone(), state: state.clone(), landed: false };
+    let work = work(state.clone(), landing);
+    let task = tokio::spawn(work);
+    let render: Render = async move {
+        task.await.map_err(|e| {
+            if e.is_panic() {
+                tracing::error!(error = %e, "Chat: a timeline render panicked");
+            }
+            e.to_string()
+        })?
+    }
+    .boxed()
+    .shared();
     let f = Flight { render, state };
     flights.insert(key, f.clone());
     f
@@ -335,6 +384,47 @@ mod tests {
         .unwrap();
         assert_eq!(v["messages"].as_array().unwrap().len(), 1);
         assert_eq!(v["messages"][0]["event_id"], "$kept");
+    }
+
+    #[tokio::test]
+    async fn a_render_that_panics_does_not_stick_to_the_room() {
+        let key = "alice|main|!panic:example.com|50".to_string();
+        let f = start(key.clone(), |_, landing| async move {
+            let _landing = landing;
+            if std::hint::black_box(true) {
+                panic!("render failed");
+            }
+            Ok(Arc::new(page("$never", 0)))
+        });
+        assert!(f.render.await.is_err(), "the requests waiting for it get an error");
+        assert!(!lock(&FLIGHTS).contains_key(&key), "and the flight is gone");
+        // The next request renders again.
+        let f = start(key.clone(), |_, mut landing| async move {
+            landing.land();
+            Ok(Arc::new(page("$fresh", 0)))
+        });
+        assert_eq!(f.render.await.unwrap().messages[0]["event_id"], "$fresh");
+        assert!(!lock(&FLIGHTS).contains_key(&key));
+    }
+
+    #[tokio::test]
+    async fn requests_for_a_room_share_one_render() {
+        let key = "alice|main|!shared:example.com|50".to_string();
+        let runs = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let work = |runs: Arc<std::sync::atomic::AtomicUsize>| {
+            move |_: Arc<Mutex<State>>, mut landing: Landing| async move {
+                runs.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                tokio::time::sleep(Duration::from_millis(50)).await;
+                landing.land();
+                Ok(Arc::new(page("$fresh", 0)))
+            }
+        };
+        let a = start(key.clone(), work(runs.clone()));
+        let b = start(key.clone(), work(runs.clone()));
+        let (a, b) = tokio::join!(a.render, b.render);
+        assert!(a.is_ok() && b.is_ok());
+        assert_eq!(runs.load(std::sync::atomic::Ordering::SeqCst), 1);
+        assert!(!lock(&FLIGHTS).contains_key(&key));
     }
 
     #[test]
