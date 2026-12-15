@@ -19,11 +19,11 @@
 //!   Once its history is read, a room whose activity is newer than what was
 //!   read is read again from its newest event down to there (every 30 s at
 //!   most, [`CATCH_UP_PAGES`] pages).
-//! - **Files:** files whose type and size Tika or the built-in OCR take
+//! - **Files:** files whose type and size Rave's readers, the built-in OCR or Tika take
 //!   (the mail attachment rules, `search::extract`; images only with OCR)
 //!   are noted in `chat_index_files`, downloaded (and decrypted) and read one
 //!   at a time, with the same backoff as mail attachments; while Tika is
-//!   down they wait.
+//!   down, those only Tika reads wait.
 
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, OnceLock};
@@ -1080,7 +1080,7 @@ impl Indexer {
         }
     }
 
-    /// Files for Tika, one at a time.
+    /// Files to read, one at a time.
     async fn files(&self) {
         let account = self.acct();
         loop {

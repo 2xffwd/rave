@@ -677,7 +677,8 @@ async fn index_one_body(
 
         let date_epoch = msg.as_ref().map_or(0, |m| m.date_epoch);
 
-        // Attachments: names always, text when Tika is configured and up.
+        // Attachments: names always, text when they are read (Tika, when
+        // only it reads one, must be up).
         let (attachments, outcome) = match tika {
             Some(t) if body.attachments.iter().any(|a| attachments::wanted(t, &a.content_type, a.filename.as_deref(), a.data.len() as u64)) => {
                 attachments::extract(t, &body.attachments, attachment_deadline).await
@@ -830,7 +831,7 @@ async fn index_attachments(ctx: BodyFetch<'_>, search_engine: &SearchEngine, tik
                 break;
             }
             if outcome == Outcome::Deferred {
-                if tika.paused() {
+                if tika.tika_paused() {
                     stop = true;
                     break;
                 }

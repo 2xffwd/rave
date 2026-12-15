@@ -1,6 +1,6 @@
 //! What the chat search index still has to do (V110): history per room read
 //! backwards (resumable), messages waiting for their room key, files waiting
-//! for Tika. See `crate::matrix::index`.
+//! to be read. See `crate::matrix::index`.
 
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
@@ -208,7 +208,7 @@ pub fn utd_failed(conn: &Connection, account: &str, event_id: &str, now: i64) ->
     .map_err(err("Failed to record an undecrypted chat message"))
 }
 
-/// A file whose text Tika should read (once).
+/// A file whose text is to be read (once).
 pub fn add_file(conn: &Connection, account: &str, room: &str, event_id: &str, ts: i64) -> Result<bool, String> {
     conn.execute(
         "INSERT OR IGNORE INTO chat_index_files (account, event_id, room_id, ts) VALUES (?1, ?2, ?3, ?4)",

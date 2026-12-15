@@ -124,11 +124,12 @@ describe("StatusSettings", () => {
     expect(screen.getByText("Not needed")).toBeDefined();
     second.unmount();
 
-    // The built-in OCR alone (no TIKA_URL).
+    // Rave's own readers and the built-in OCR, no TIKA_URL: nothing missing.
     h.status = {
       ...status(),
       search: {
-        tika: "builtin",
+        tika: "off",
+        builtin_text: true,
         attachments: { messages: 40, done: 10, failed: 0, retrying: 0, attachments: 12 },
         ocr: true,
         builtin_ocr: true,
@@ -138,14 +139,31 @@ describe("StatusSettings", () => {
       },
     };
     const third = renderIt();
-    expect(screen.getByText("Built-in OCR")).toBeDefined();
+    expect(screen.getByText("Read by Rave")).toBeDefined();
     expect(screen.getByText(/OCR languages: eng, swe\./)).toBeDefined();
-    expect(screen.getByText(/read by Rave itself \(built-in OCR\)\..*only with Tika \(TIKA_URL\)/)).toBeDefined();
+    expect(screen.getByText(/read by Rave itself\..*read by Rave itself \(built-in OCR\)\./)).toBeDefined();
+    expect(screen.queryByText(/TIKA_URL/)).toBeNull();
     third.unmount();
+
+    // With Tika as well: it reads the rest.
+    h.status = {
+      ...status(),
+      search: {
+        tika: "connected",
+        builtin_text: true,
+        attachments: { messages: 40, done: 40, failed: 0, retrying: 0, attachments: 12 },
+        server_search: "auto",
+        index_complete: true,
+      },
+    };
+    const fourth = renderIt();
+    expect(screen.getByText("Read by Rave")).toBeDefined();
+    expect(screen.getByText(/Tika \(TIKA_URL\) reads the other types/)).toBeDefined();
+    fourth.unmount();
 
     h.status = { ...status(), search: { tika: "off", attachments: null, server_search: "off", index_complete: false } };
     renderIt();
-    expect(screen.getByText(/Not set up on this server \(TIKA_URL\)/)).toBeDefined();
+    expect(screen.getByText(/Attachment contents are not read on this server/)).toBeDefined();
     expect(screen.getByText("Not used (SERVER_SEARCH=off)")).toBeDefined();
   });
 
