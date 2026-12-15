@@ -9,9 +9,7 @@ import {
   Maximize,
   Pencil,
   RotateCcw,
-  RotateCcwSquare,
   RotateCw,
-  RotateCwSquare,
   Scaling,
   Undo2,
   X,
@@ -281,10 +279,10 @@ export function ImagePreview({
         ) : (
           <div role="toolbar" aria-label={t("editBar")} className={cn(BAR, "relative")} data-testid="image-edit-bar">
             <Tool label={`${t("rotateLeft")} (Shift+R)`} onClick={() => add({ op: "rotate_left" })} testId="image-rotate-left">
-              <RotateCcwSquare className="size-4" />
+              <RotateCcw className="size-4" />
             </Tool>
             <Tool label={`${t("rotateRight")} (R)`} onClick={() => add({ op: "rotate_right" })} testId="image-rotate-right">
-              <RotateCwSquare className="size-4" />
+              <RotateCw className="size-4" />
             </Tool>
             <Tool label={t("flipHorizontal")} onClick={() => add({ op: "flip_horizontal" })} testId="image-flip-h">
               <FlipHorizontal2 className="size-4" />
