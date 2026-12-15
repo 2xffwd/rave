@@ -1,4 +1,5 @@
 import type { DragEvent } from "react";
+import { addDownloadToDrag } from "@/lib/dragOut";
 
 /*
  * Moving files and folders by dragging them inside the Files view: a row
@@ -6,6 +7,10 @@ import type { DragEvent } from "react";
  * breadcrumb. The drag carries the ids under a private type (never "Files",
  * so it is no upload), and the items' folders are kept here while it lasts:
  * a drag over a target only shows the types, not the data.
+ *
+ * The file under the pointer also goes along as a download (#123), so a drop
+ * outside the browser saves it; the drag then allows copy as well as move,
+ * and the targets here still ask for a move.
  */
 
 export const FILES_DRAG_TYPE = "application/x-rave-files";
@@ -17,12 +22,22 @@ interface FilesDrag {
 
 let current: FilesDrag | null = null;
 
-/** Starts a drag of `items` (the selection or one row), labelled `label` beside the pointer. */
-export function startFilesDrag(e: DragEvent, items: { id: number; parent_id: number | null }[], label: string) {
+/**
+ * Starts a drag of `items` (the selection or one row), labelled `label`
+ * beside the pointer. `out`: the file dragged, saved by a drop outside the
+ * browser (one file, even with several selected; none for a folder).
+ */
+export function startFilesDrag(
+  e: DragEvent,
+  items: { id: number; parent_id: number | null }[],
+  label: string,
+  out?: { mime: string | null | undefined; name: string; path: string } | null,
+) {
   current = { items: items.map((i) => ({ id: i.id, parent: i.parent_id })) };
   const dt = e.dataTransfer;
   dt.setData(FILES_DRAG_TYPE, JSON.stringify(items.map((i) => i.id)));
   dt.effectAllowed = "move";
+  if (out) addDownloadToDrag(dt, out);
   if (typeof dt.setDragImage === "function" && typeof document !== "undefined") {
     const ghost = document.createElement("div");
     ghost.textContent = label;

@@ -6,6 +6,7 @@ import { ArrowDown, ArrowUp, Check, ChevronRight, MoreHorizontal, Tag } from "lu
 import { Sheet } from "@/components/ui/Sheet";
 import { collectDataTransfer, dragHasFiles } from "@/lib/filesUpload";
 import { endFilesDrag, moveDropHandlers, startFilesDrag } from "@/lib/filesDrag";
+import { fileContentPath } from "@/hooks/useFiles";
 import { useTags } from "@/hooks/useTags";
 import { useUploadStore } from "@/stores/useUploadStore";
 import { useTranslations } from "@/lib/i18n";
@@ -199,7 +200,9 @@ export function useDragItems(items: FileEntry[], selected: Set<number>) {
   const t = useTranslations("files");
   return (e: DragEvent, item: FileEntry) => {
     const dragged = selected.has(item.id) ? items.filter((i) => selected.has(i.id)) : [item];
-    startFilesDrag(e, dragged, dragged.length === 1 ? dragged[0].name : t("dragItems", { count: dragged.length }));
+    // The file under the pointer goes out as a download too (#123); a folder not.
+    const out = item.kind === "file" ? { mime: item.mime, name: item.name, path: fileContentPath(item.id) } : null;
+    startFilesDrag(e, dragged, dragged.length === 1 ? dragged[0].name : t("dragItems", { count: dragged.length }), out);
   };
 }
 

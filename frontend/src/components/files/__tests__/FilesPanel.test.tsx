@@ -374,9 +374,14 @@ describe("the Files view", () => {
     expect(row("budget.xlsx").getAttribute("draggable")).toBe("true");
     const dt = dataTransfer();
     expect(dragOnto(row("budget.xlsx"), row("Projects"), dt)).toBe(true);
-    expect(dt.types).toEqual(["application/x-rave-files"]);
+    expect(dt.types).toEqual(["application/x-rave-files", "DownloadURL"]);
     expect(JSON.parse(dt.getData("application/x-rave-files"))).toEqual([3]);
-    expect(dt.effectAllowed).toBe("move");
+    // The same drag saves the file when dropped outside the browser (#123)...
+    expect(dt.getData("DownloadURL")).toBe(
+      `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:budget.xlsx:${window.location.origin}/api/files/3/content?account_id=a1`,
+    );
+    // ...so it allows copy too; the folder row still takes it as a move.
+    expect(dt.effectAllowed).toBe("copyMove");
     expect(dt.dropEffect).toBe("move");
     expect((dt.setDragImage.mock.calls[0][0] as HTMLElement).textContent).toBe("budget.xlsx");
     await waitFor(() => expect(moves(fetchMock)).toEqual([["/files/3", 1]]));
@@ -408,6 +413,9 @@ describe("the Files view", () => {
     fireEvent.dragEnd(row("Archive"), { dataTransfer: dt });
     expect(dragOnto(row("Archive"), row("Projects"), dt)).toBe(true);
     expect((dt.setDragImage.mock.calls[0][0] as HTMLElement).textContent).toBe("2 items");
+    // A folder is never saved outside the browser, even with a file in the selection.
+    expect(dt.types).toEqual(["application/x-rave-files"]);
+    expect(dt.effectAllowed).toBe("move");
     await waitFor(() => expect(moves(fetchMock)).toEqual([["/files/4", 1], ["/files/3", 1]]));
     await waitFor(() => expect(names()).toEqual(["Projects"]));
     expect(toasts.success).toHaveBeenCalledWith("2 items moved", expect.anything());

@@ -217,6 +217,31 @@ describe("FileGrid", () => {
     expect(onMoveInto).toHaveBeenCalledWith([6], 4);
   });
 
+  it("gives an outside drop only the file dragged, never a folder (#123)", () => {
+    const { onMoveInto } = renderGrid();
+    const dragOf = (name: string) => {
+      const data = new Map<string, string>();
+      const dt = { types: [] as string[], dropEffect: "none", effectAllowed: "all", setData: (k: string, v: string) => (data.set(k, v), dt.types.push(k)), getData: (k: string) => data.get(k) ?? "", setDragImage: vi.fn() };
+      fireEvent.dragStart(tile(name), { dataTransfer: dt });
+      return dt;
+    };
+    fireEvent.click(tile("beach.jpg"));
+    fireEvent.click(tile("notes.txt"), { ctrlKey: true });
+    const dt = dragOf("notes.txt");
+    expect(JSON.parse(dt.getData("application/x-rave-files"))).toEqual([6, 7]);
+    expect(dt.getData("DownloadURL")).toBe(`text/plain:notes.txt:${window.location.origin}/api/files/7/content?account_id=a1`);
+    expect(dt.effectAllowed).toBe("copyMove");
+    // Both still move onto a folder.
+    expect(fireEvent.dragOver(tile("Archive"), { dataTransfer: dt })).toBe(false);
+    expect(dt.dropEffect).toBe("move");
+    fireEvent.drop(tile("Archive"), { dataTransfer: dt });
+    expect(onMoveInto).toHaveBeenCalledWith([6, 7], 4);
+    fireEvent.dragEnd(tile("notes.txt"), { dataTransfer: dt });
+    const folder = dragOf("Projects");
+    expect(folder.types).toEqual(["application/x-rave-files"]);
+    expect(folder.effectAllowed).toBe("move");
+  });
+
   it("opens a tile's actions sheet with a long press on a phone, and a tap opens", async () => {
     vi.useFakeTimers();
     const { onOpen } = renderGrid(ITEMS, { isMobile: true });

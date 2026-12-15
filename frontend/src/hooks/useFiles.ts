@@ -58,9 +58,14 @@ export function applyFilesChanged(qc: QueryClient): void {
   invalidateFiles(qc);
 }
 
+/** The API path of a file's bytes (or one of its versions); served as an attachment. */
+export function fileContentPath(id: number, version?: number | null): string {
+  return `/files/${id}/content${version ? `?version=${version}` : ""}`;
+}
+
 /** The bytes of a file (or one of its versions), as a URL the browser loads itself. */
 export function fileContentUrl(id: number, version?: number | null): string {
-  return apiLinkUrl(`/files/${id}/content${version ? `?version=${version}` : ""}`);
+  return apiLinkUrl(fileContentPath(id, version));
 }
 
 /** The office preview (PDF) of a file. */
