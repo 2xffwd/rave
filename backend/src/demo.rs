@@ -1104,6 +1104,7 @@ mod tests {
         assert_eq!(write_class(&Method::PUT, &seg("files/3/content")), None, "new versions");
         assert_eq!(write_class(&Method::POST, &seg("files/trash/empty")), None);
         assert_eq!(write_class(&Method::POST, &seg("messages/abc/1/attachments/0/save-to-files")), None);
+        assert_eq!(write_class(&Method::POST, &seg("messages/abc/1/images/save-to-files")), None, "pictures in a mail's text");
         assert_eq!(row_cap(&Method::POST, &seg("files/folders")), Some(("files", 300)));
                 // Tasks of Rave's own work in the demo; CalDAV and Google task lists do not.
         assert_eq!(write_class(&Method::POST, &seg("tasks")), Some(Class::Write));

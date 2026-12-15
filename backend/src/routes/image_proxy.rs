@@ -51,7 +51,7 @@ pub async fn serve(Path((user, exp, sig, u)): Path<(String, i64, String, String)
 
 /// The last path segment of the image URL (decoded), with an extension for the
 /// content type when it has none, or `image.<ext>` when the path gives no name.
-fn filename_from_url(url: &str, content_type: &str) -> String {
+pub(crate) fn filename_from_url(url: &str, content_type: &str) -> String {
     let base_type = content_type.split(';').next().unwrap_or("").trim().to_ascii_lowercase();
     let ext = crate::routes::messages::inline_image::extension_for(&base_type);
     let segment = url::Url::parse(url)

@@ -122,6 +122,8 @@ async fn off_unless_enabled_and_only_with_a_session() {
     assert_eq!((status, code(&body)), (StatusCode::NOT_FOUND, "FILES_DISABLED"));
     let (status, body) = e.json("POST", &format!("/api/messages/{}/1/attachments/0/save-to-files", e.inbox), Some(json!({}))).await;
     assert_eq!((status, code(&body)), (StatusCode::NOT_FOUND, "FILES_DISABLED"));
+    let (status, body) = e.json("POST", &format!("/api/messages/{}/1/images/save-to-files", e.inbox), Some(json!({ "src": "data:image/png;base64,AAAA" }))).await;
+    assert_eq!((status, code(&body)), (StatusCode::NOT_FOUND, "FILES_DISABLED"));
 
     let e = env(|_| {});
     let req = Request::builder().uri("/api/files").header("x-requested-with", "XMLHttpRequest").body(Body::empty()).unwrap();
@@ -1385,4 +1387,96 @@ async fn new_documents_count_against_the_quota() {
     assert_eq!((e.tmp_count(), e.blob_count()), (0, 1), "nothing left behind");
     let (_, top) = e.json("GET", "/api/files", None).await;
     assert_eq!(names(&top), ["full.bin"]);
+}
+
+fn data_uri(mime: &str, bytes: &[u8]) -> String {
+    use base64::Engine;
+    format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes))
+}
+
+#[tokio::test]
+async fn a_picture_embedded_in_a_mail_is_saved_like_an_attachment() {
+    let e = env(|_| {});
+    let keyword = crate::db::tags::create_tag(&e.db(), "t1", "Work", "#00ff00").unwrap();
+    cache_message(&e, 42, &keyword, json!([]));
+    let uri = format!("/api/messages/{}/42/images/save-to-files", e.inbox);
+    let png = picture(4, 3, image::ImageFormat::Png);
+
+    // The bytes of a data: URI (line breaks as some mailers write them).
+    let mut src = data_uri("image/png", &png);
+    src.insert(40, '\n');
+    let (status, f) = e.json("POST", &uri, Some(json!({ "src": src }))).await;
+    assert_eq!(status, StatusCode::CREATED, "{f}");
+    assert_eq!((f["name"].as_str(), f["mime"].as_str()), (Some("image.png"), Some("image/png")));
+    assert_eq!(f["source"], "attachment");
+    assert_eq!(f["source_message"]["uid"].as_u64(), Some(42), "linked back to the message");
+    assert_eq!(f["tags"][0]["name"], "Work", "the message's tags are copied");
+    let (_, top) = e.json("GET", "/api/files", None).await;
+    assert_eq!(names(&top), ["Saved from mail"]);
+    assert_eq!(e.content_of(f["id"].as_i64().unwrap()).await, png);
+
+    // Into a folder, under another name; the type is the bytes', not the label's.
+    let (_, dir) = e.json("POST", "/api/files/folders", Some(json!({ "name": "Bilder" }))).await;
+    let jpeg = picture(2, 2, image::ImageFormat::Jpeg);
+    let (status, g) = e.json("POST", &uri, Some(json!({ "src": data_uri("image/png", &jpeg), "parent_id": dir["id"], "name": "logo.jpg" }))).await;
+    assert_eq!(status, StatusCode::CREATED, "{g}");
+    assert_eq!((g["name"].as_str(), g["parent_id"].as_i64()), (Some("logo.jpg"), dir["id"].as_i64()));
+    let (status, g) = e.json("POST", &uri, Some(json!({ "src": data_uri("image/png", &jpeg) }))).await;
+    assert_eq!((status, g["name"].as_str()), (StatusCode::CREATED, Some("image.jpg")));
+
+    // Not pictures: SVG (it can carry script), other types, broken base64.
+    for src in [
+        data_uri("image/svg+xml", b"<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>"),
+        data_uri("text/html", &png),
+        "data:image/png,plain".to_string(),
+        "data:image/png;base64,***".to_string(),
+        data_uri("image/png", b"not a picture at all"),
+    ] {
+        let (status, body) = e.json("POST", &uri, Some(json!({ "src": src }))).await;
+        assert_eq!((status, code(&body)), (StatusCode::UNSUPPORTED_MEDIA_TYPE, "FILES_IMAGE_UNSUPPORTED"), "{src:.40}");
+    }
+
+    // No larger than the image proxy fetches.
+    let mut big = png.clone();
+    big.resize(crate::image_proxy::MAX_BYTES + 3, 0);
+    let (status, body) = e.json("POST", &uri, Some(json!({ "src": data_uri("image/png", &big) }))).await;
+    assert_eq!((status, code(&body)), (StatusCode::PAYLOAD_TOO_LARGE, "FILES_TOO_LARGE"));
+
+    // Anything else is not fetched by the server.
+    let (status, _) = e.json("POST", &uri, Some(json!({ "src": "https://img.example/cat.png" }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, body) = e.json("POST", &uri, Some(json!({ "src": format!("/api/img/{}/1/2/3", e.hash) }))).await;
+    assert_eq!((status, code(&body)), (StatusCode::NOT_FOUND, "FILES_IMAGE_UNAVAILABLE"), "no image proxy here");
+    assert_eq!(e.blob_count(), 2);
+}
+
+#[tokio::test]
+async fn a_remote_picture_is_saved_through_the_image_proxy_for_its_user_only() {
+    let e = env(|_| {});
+    cache_message(&e, 42, "", json!([]));
+    let proxy = Arc::new(crate::image_proxy::ImageProxy::new(&e.data, 0).unwrap());
+    crate::image_proxy::install_for_this_thread(proxy.clone());
+    let png = picture(5, 5, image::ImageFormat::Png);
+    let remote = "https://img.example/news/Katt%20%C3%A5.png?w=600";
+    // Fetched before, by the message's view: the save takes it from the cache.
+    proxy.seed_cache(&e.hash, remote, &png, "image/png");
+    let html = proxy.rewrite_html(&format!(r#"<img src="{remote}">"#), &e.hash, "https://mail.example.com").html;
+    let src = html.split('"').nth(1).unwrap().to_string();
+    assert!(src.starts_with("https://mail.example.com/api/img/"), "{src}");
+
+    let uri = format!("/api/messages/{}/42/images/save-to-files", e.inbox);
+    let (status, f) = e.json("POST", &uri, Some(json!({ "src": src }))).await;
+    assert_eq!(status, StatusCode::CREATED, "{f}");
+    assert_eq!((f["name"].as_str(), f["mime"].as_str()), (Some("Katt å.png"), Some("image/png")), "named after the address");
+    assert_eq!(f["source_message"]["uid"].as_u64(), Some(42));
+    assert_eq!(e.content_of(f["id"].as_i64().unwrap()).await, png);
+
+    // Another user's address, a forged signature, a malformed one: not found.
+    let other = src.replace(&e.hash, &"0".repeat(e.hash.len()));
+    let (prefix, sig_and_u) = src.rsplit_once('/').map(|(a, u)| (a.rsplit_once('/').unwrap().0.to_string(), u.to_string())).unwrap();
+    let forged = format!("{prefix}/{}/{sig_and_u}", "ab".repeat(16));
+    for bad in [other, forged, format!("{src}/extra")] {
+        let (status, body) = e.json("POST", &uri, Some(json!({ "src": bad }))).await;
+        assert_eq!((status, code(&body)), (StatusCode::NOT_FOUND, "FILES_IMAGE_UNAVAILABLE"), "{bad}");
+    }
 }

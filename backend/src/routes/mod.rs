@@ -846,6 +846,11 @@ pub fn create_router(svc: AppServices) -> Router {
             "/messages/{folder}/{uid}/attachments/{attachment_id}/save-to-files",
             post(files::save_attachment),
         )
+        // A picture in a message's text (image proxy or data: URI).
+        .route(
+            "/messages/{folder}/{uid}/images/save-to-files",
+            post(files::save_body_image).layer(axum::extract::DefaultBodyLimit::max(files::BODY_IMAGE_REQUEST_LIMIT)),
+        )
         .route(
             "/inline/{key}/{part}/{name}",
             get(messages::inline_image::inline_image),
