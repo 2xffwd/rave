@@ -257,6 +257,8 @@ async fn server_main() -> Result<(), Box<dyn std::error::Error>> {
     // Attachment text for the search index: Tika (TIKA_URL) and the
     // built-in OCR.
     search::extract::init(&config);
+    // HEIC/HEIF thumbnails and previews, decoded by the OCR worker.
+    ocr::render::init(&config);
 
     // Build the per-user SQLite connection pool manager and spawn its idle
     // eviction sweep.

@@ -100,7 +100,10 @@ image, the release tarballs and so the LXC install; a plain `cargo build` has it
 - Images: JPEG, PNG, WebP and TIFF, every page of a multi-page TIFF, including the black and
   white CCITT Group 3 and Group 4 (fax) compression office scanners and fax servers use. JPEG,
   PNG and WebP below `OCR_MIN_IMAGE_BYTES` (30 KB) are skipped as logos and signatures; TIFFs are
-  always read. HEIC (iPhone photos), GIF and BMP are not read (HEIC would need a C decoder).
+  always read. GIF and BMP are not read.
+- HEIC/HEIF photos (what iPhones take, often sent as "Sent from my iPhone" attachments), 8 and
+  10 bits, in the published image and the release tarballs (cargo feature `heic`, see
+  [HEIC photos](#heic-photos)). Skipped below `OCR_MIN_IMAGE_BYTES`, as other photos.
 - PDFs: only the pages without a text layer (a page whose text is just a page number or a
   scanner's stamp counts as without), and of those the images on them: JPEG (DCTDecode), raw and
   Flate-compressed images, CCITT G3/G4 (CCITTFaxDecode) and JBIG2 (JBIG2Decode, which
@@ -149,6 +152,27 @@ book and a court decision; issue [#98](https://github.com/henrikekblad/rave/issu
 
 A worker uses about 100 MB while it reads a 300 dpi page. The first pass over an old archive
 with many scans keeps one core busy for a while (at low priority).
+
+### HEIC photos
+
+HEIC/HEIF pictures are decoded by two pure-Rust decoders, [zune-heic](https://crates.io/crates/zune-heic)
+(MIT/Apache/Zlib) and, for what it does not decode (10-bit pictures), [heic-rs](https://crates.io/crates/heic-rs)
+(MIT/Apache); no libheif or libde265. They run only in the OCR worker, with its limits, also when
+Files makes a thumbnail or the preview shows a HEIC picture as JPEG ([Files](features.md#files)):
+the server process never decodes one.
+
+After the upgrade to a version that reads HEIC, only the messages with a HEIC or HEIF
+attachment are read again (not every attachment that gave no text before): one pass over the
+cached attachment lists, then the backfill as usual. HEIC pictures already in the chat index (found by
+their type or name) are queued once per chat account and read the same way. The size is checked from the file's headers first (at most 64
+megapixels and 100 000 pixels a side), and the rotation and crop the file stores are applied.
+The chat index reads HEIC pictures sent in chats the same way.
+
+HEIC pictures are coded with HEVC (H.265), for which patents are claimed in some countries.
+Rave's code and the decoders are under open-source licences, but those do not grant patent
+rights: whoever distributes or uses a build with the `heic` feature decides whether that matters
+to them. A build without it (`--build-arg CARGO_FEATURES="matrix ocr"`, or a plain `cargo build`)
+leaves HEIC unread, as before.
 
 ### Settings
 

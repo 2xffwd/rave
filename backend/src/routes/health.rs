@@ -93,6 +93,10 @@ pub fn capabilities(config: &AppConfig, fetch: bool, office_preview: bool) -> Ve
     if office_preview {
         capabilities.push("office_preview");
     }
+    // HEIC/HEIF pictures previewed as JPEG (cargo feature `heic`).
+    if crate::ocr::render::available() {
+        capabilities.push("heic_preview");
+    }
     // Files (FILES_ENABLED): My files, versions, the trash, Save to Files.
     if config.files_enabled {
         capabilities.push("files");
@@ -397,7 +401,13 @@ mod tests {
         let json: serde_json::Value =
             serde_json::from_slice(&body).expect("body should be valid JSON");
         assert_eq!(json["status"], "ok");
-        assert_eq!(json["capabilities"], serde_json::json!(["pgp", "identity_smtp", "calendar_subscriptions", "calendar_caldav", "mcp", "webhooks"]));
+        let mut expected = vec!["pgp", "identity_smtp"];
+        // HEIC previews in a build with the decoders (feature `heic`).
+        if crate::ocr::render::available() {
+            expected.push("heic_preview");
+        }
+        expected.extend(["calendar_subscriptions", "calendar_caldav", "mcp", "webhooks"]);
+        assert_eq!(json["capabilities"], serde_json::json!(expected));
         // Not in the demo: subscriptions fetch from other servers.
         let mut demo = (*config).clone();
         demo.demo.mode = true;

@@ -26,6 +26,11 @@ import { IcsPreview } from "./IcsPreview";
 import type { Attachment } from "@/types/message";
 import { officeKind } from "@/lib/officeTypes";
 
+/** HEIC/HEIF (iPhone photos), by type or name: only Safari shows them, so the server converts them to JPEG (capability `heic_preview`). */
+export function isHeic(contentType: string, filename?: string | null): boolean {
+  return /^image\/hei[cf](-sequence)?$/i.test(contentType.split(";")[0].trim()) || (!!filename && /\.(heic|heif|hif)$/i.test(filename));
+}
+
 // pdf.js is large: its chunk is only fetched when a PDF is opened.
 const PdfPreview = lazy(() => import("./PdfPreview"));
 const MessagePreview = lazy(() => import("./MessagePreview"));
@@ -112,7 +117,8 @@ const THUMB_WINDOW = 10;
 const THUMB_BYTES = 8 * 1024 * 1024;
 /** …the others as an icon, so a folder of photos is not all loaded at once. */
 function thumbnailShown(thumb: Attachment, i: number, index: number): boolean {
-  return thumb.content_type.startsWith("image/") && Math.abs(i - index) <= THUMB_WINDOW && thumb.size <= THUMB_BYTES;
+  // A HEIC picture would need converting on the server: an icon.
+  return thumb.content_type.startsWith("image/") && !isHeic(thumb.content_type, thumb.filename) && Math.abs(i - index) <= THUMB_WINDOW && thumb.size <= THUMB_BYTES;
 }
 
 /** The start of `url` as text, at most `max` bytes, and whether there was more. */
@@ -208,6 +214,10 @@ interface AttachmentPreviewerProps {
    * files are converted then too.
    */
   officeUrlOf?: (att: Attachment) => string;
+  /** The server converts HEIC pictures to JPEG (capability `heic_preview`). */
+  heicPreview?: boolean;
+  /** Where a HEIC picture's JPEG preview is, with `urlOf` (Files). */
+  heicUrlOf?: (att: Attachment) => string;
   /** More buttons in the header for the file shown (Save to Files). */
   actions?: (att: Attachment) => React.ReactNode;
   /** Quick edits of a picture (#107): where Save goes, or null for none. */
@@ -223,6 +233,8 @@ export function AttachmentPreviewer({
   officePreview = false,
   urlOf,
   officeUrlOf,
+  heicPreview = false,
+  heicUrlOf,
   actions,
   imageEdit,
 }: AttachmentPreviewerProps) {
@@ -243,6 +255,8 @@ export function AttachmentPreviewer({
   // (not files only this browser has).
   const asOffice = (!urlOf || !!officeUrlOf) && officePreview && officeKind(att.content_type, att.filename) !== null;
   const asPdf = asOffice || isPdfType(att.content_type);
+  // HEIC pictures as JPEG from the server (not files only this browser has).
+  const asHeic = (!urlOf || !!heicUrlOf) && heicPreview && isHeic(att.content_type, att.filename);
 
   const goPrev = useCallback(() => {
     if (!editing) setIndex((i) => Math.max(0, i - 1));
@@ -404,8 +418,17 @@ export function AttachmentPreviewer({
             asPdf || isMessageType(att.content_type) ? "p-0" : "p-4",
           )}
         >
-          {att.content_type.startsWith("image/") && att.size > IMAGE_PREVIEW_BYTES ? (
+          {(asHeic || att.content_type.startsWith("image/")) && att.size > IMAGE_PREVIEW_BYTES ? (
             <DownloadFallback url={url} filename={att.filename} message={t("tooLargeToPreview")} />
+          ) : asHeic ? (
+            <ImagePreview
+              key={`${url}#jpeg`}
+              src={heicUrlOf ? heicUrlOf(att) : buildUrl(att.id, "/preview.jpg")}
+              alt={att.filename ?? t("attachment")}
+              edit={null}
+              isTop={isTop}
+              onEditingChange={setEditing}
+            />
           ) : att.content_type.startsWith("image/") ? (
             <ImagePreview
               key={url}

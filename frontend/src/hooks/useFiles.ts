@@ -68,6 +68,11 @@ export function filePreviewUrl(id: number): string {
   return apiLinkUrl(`/files/${id}/preview.pdf`);
 }
 
+/** A HEIC/HEIF picture as JPEG for the preview (#102). */
+export function fileHeicPreviewUrl(id: number): string {
+  return apiLinkUrl(`/files/${id}/preview.jpg`);
+}
+
 /** A picture's thumbnail (#108); the etag in the address, so a new version is loaded again and the rest stays cached. */
 export function fileThumbUrl(file: Pick<FileEntry, "id" | "etag">): string {
   return apiLinkUrl(`/files/${file.id}/thumb?v=${encodeURIComponent(file.etag)}`);

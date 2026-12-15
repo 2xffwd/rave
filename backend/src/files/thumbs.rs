@@ -6,7 +6,9 @@
 //!
 //! Decoding goes through [`image_edit::decode`] (format from the content,
 //! dimensions checked before any pixel, capped allocations), at most
-//! [`MAX_RUNNING`] at once on the server. A picture without alpha is kept as
+//! [`MAX_RUNNING`] at once on the server. HEIC/HEIF pictures (iPhone
+//! photos) are decoded by the OCR worker process instead
+//! ([`crate::ocr::render`], cargo feature `heic`), never in the server. A picture without alpha is kept as
 //! JPEG, one with alpha as PNG. A picture that cannot be made smaller is
 //! remembered as an empty file, so it is not decoded again on every view.
 
@@ -17,6 +19,7 @@ use std::sync::LazyLock;
 use image::{DynamicImage, ImageFormat};
 
 use super::image_edit::{self, EditError};
+use crate::ocr::{OcrError, render};
 
 /// The long side of a thumbnail, pixels.
 pub const SIZE: u32 = 256;
@@ -73,10 +76,37 @@ pub async fn get_or_make(blob: &Path, size: u64, cached: &Path) -> std::io::Resu
         return Ok(t);
     }
     let data = tokio::fs::read(blob).await?;
+    if render::is_heif(&data) {
+        return heic(&data, cached).await;
+    }
     let made = tokio::task::spawn_blocking(move || make(&data)).await.map_err(std::io::Error::other)?;
     let thumb = made.ok();
     write_cached(cached, thumb.as_ref().map_or(&[][..], |t| &t.bytes)).await;
     Ok(thumb)
+}
+
+/// The thumbnail of a HEIC/HEIF picture, made by the worker. A picture it
+/// cannot read is remembered as none; a worker that failed (out of time or
+/// memory) or a build without HEIC remembers nothing, so it is tried again.
+async fn heic(data: &[u8], cached: &Path) -> std::io::Result<Option<Thumb>> {
+    if !render::available() {
+        return Ok(None);
+    }
+    match render::heic_to_jpeg(data, SIZE, JPEG_QUALITY).await {
+        Ok(bytes) => {
+            write_cached(cached, &bytes).await;
+            Ok(Some(Thumb { mime: "image/jpeg", bytes }))
+        }
+        Err(OcrError::Unreadable(e)) => {
+            tracing::debug!(error = %e, "Files: a HEIC picture has no thumbnail");
+            write_cached(cached, &[]).await;
+            Ok(None)
+        }
+        Err(e) => {
+            tracing::warn!(error = %e, "Files: a HEIC thumbnail could not be made");
+            Ok(None)
+        }
+    }
 }
 
 /// `Some(None)`: remembered as no thumbnail; `None`: not made yet.
@@ -135,6 +165,28 @@ mod tests {
     #[test]
     fn what_is_not_a_picture_is_refused() {
         assert!(matches!(make(b"hello"), Err(EditError::Unsupported)));
+    }
+
+    #[tokio::test]
+    async fn heic_thumbnails_come_from_the_worker() {
+        let dir = tempfile::TempDir::new().unwrap();
+        // The worker, faked: whatever comes in, this JPEG goes out.
+        let jpeg = dir.path().join("out.jpg");
+        std::fs::write(&jpeg, picture(64, 48, false, ImageFormat::Jpeg)).unwrap();
+        let script = format!("cat > /dev/null; cat '{}'", jpeg.display());
+        render::init_for_test("/bin/sh", &["-c", &script, "sh"]);
+        let blob = dir.path().join("blob");
+        std::fs::write(&blob, crate::ocr::heif::tests::fixture("rotated.heic")).unwrap();
+        let cached = dir.path().join("thumbs/ab/blob");
+        let got = get_or_make(&blob, 1, &cached).await.unwrap();
+        if render::available() {
+            let t = got.unwrap();
+            assert_eq!((t.mime, t.bytes.len()), ("image/jpeg", std::fs::metadata(&jpeg).unwrap().len() as usize));
+            assert!(cached.is_file());
+        } else {
+            assert_eq!(got, None);
+            assert!(!cached.exists(), "not remembered: a build with HEIC makes it");
+        }
     }
 
     #[tokio::test]

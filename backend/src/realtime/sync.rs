@@ -862,7 +862,20 @@ async fn index_attachments(ctx: BodyFetch<'_>, search_engine: &SearchEngine, tik
 async fn recheck_attachments(user_hash: &str, db_pool_manager: &db::pool::DbPoolManager, tika: &Extractor) {
     let (key, legacy) = (tika.extractor_key(), tika.legacy_extractor_key());
     let uh = user_hash.to_string();
+    let ocr = tika.ocr.clone();
     let rows = db::pool::with_user_db(db_pool_manager, user_hash, move |conn| {
+        // An upgrade to a build that reads HEIC/HEIF photos: only messages
+        // with one are read again, not every attachment that gave no text.
+        if let Some(ocr) = &ocr
+            && let Some(known) = db::attachment_index::recorded_extractor(conn)?
+            && crate::ocr::adds_only_heic(&known, &key)
+        {
+            crate::folder_kind::load_flags(&uh, conn);
+            let queued = db::attachment_index::requeue_for_key(conn, &key, &attachments::HEIC_LIKE, |json| attachments::has_heic(ocr, json))?;
+            if queued > 0 {
+                tracing::info!(queued, "HEIC/HEIF attachments queued to be read by the OCR");
+            }
+        }
         // Fewer OCR languages than before read nothing new.
         let fewer = |known: &str| crate::ocr::drops_only_languages(known, &key);
         if !db::attachment_index::start_recheck_unless(conn, &key, &legacy, fewer)? {

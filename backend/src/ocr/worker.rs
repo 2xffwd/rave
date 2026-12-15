@@ -122,6 +122,11 @@ fn pdf_pages(data: &[u8], max_pages: usize, page: &mut dyn FnMut(Gray) -> bool) 
 /// The `ocr-worker` subcommand. Returns the exit status.
 pub fn run(args: &[String]) -> i32 {
     let arg = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).map(String::as_str);
+    if arg("--kind") == Some("jpeg") {
+        let max_side = arg("--max-side").and_then(|v| v.parse().ok()).unwrap_or(super::render::PREVIEW_SIDE);
+        let quality = arg("--quality").and_then(|v| v.parse().ok()).unwrap_or(super::render::PREVIEW_QUALITY);
+        return run_jpeg(max_side, quality);
+    }
     let kind = match arg("--kind") {
         Some("pdf") => Kind::Pdf,
         _ => Kind::Image,
@@ -149,6 +154,30 @@ pub fn run(args: &[String]) -> i32 {
         Served::Config(e) => {
             eprintln!("{e}");
             EXIT_CONFIG
+        }
+    }
+}
+
+/// `--kind jpeg`: a HEIC/HEIF picture on stdin, a JPEG of it on stdout
+/// (`super::render`).
+fn run_jpeg(max_side: u32, quality: u8) -> i32 {
+    let mut data = Vec::new();
+    if let Err(e) = std::io::stdin().lock().read_to_end(&mut data) {
+        eprintln!("reading the input: {e}");
+        return 1;
+    }
+    match super::heif::to_jpeg(&data, max_side, quality) {
+        Ok(jpeg) => match std::io::stdout().lock().write_all(&jpeg) {
+            Ok(()) => 0,
+            Err(e) => {
+                eprintln!("writing the JPEG: {e}");
+                1
+            }
+        },
+        Err(e) => {
+            // Not a picture the worker reads, damaged or too large.
+            eprintln!("{e}");
+            EXIT_UNREADABLE
         }
     }
 }
@@ -245,6 +274,20 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn heic_photos_are_read() {
+        let heic = crate::ocr::heif::tests::fixture("letter.heic");
+        let (served, text) = run_fake(&heic, &opts(Kind::Image));
+        if cfg!(feature = "heic") {
+            assert_eq!(served, Served::Pages(1));
+            assert!(text.starts_with("page 1700x700 dark"), "{text}");
+        } else {
+            assert!(matches!(served, Served::Unreadable(e) if e.contains("feature `heic`")));
+        }
+        // Damaged: unreadable, the worker carries on to say so.
+        assert!(matches!(run_fake(&heic[..heic.len() / 2], &opts(Kind::Image)).0, Served::Unreadable(_)));
+    }
+
+    #[test]
     fn unreadable_input_and_missing_language_data() {
         assert!(matches!(run_fake(b"not an image", &opts(Kind::Image)).0, Served::Unreadable(_)));
         assert!(matches!(run_fake(b"%PDF-1.7 broken", &opts(Kind::Pdf)).0, Served::Unreadable(_)));
@@ -320,6 +363,12 @@ mod tesseract_tests {
                     assert!(got.to_lowercase().contains(&word.to_lowercase()), "{file}: {word} missing in {got}");
                 }
             }
+        }
+        // The letter as an iPhone photo (HEIC, in tiles).
+        #[cfg(feature = "heic")]
+        {
+            let got = read(&tessdata, &crate::ocr::heif::tests::fixture("letter.heic"), Kind::Image);
+            assert!(recall(&letter, &got) >= 0.95, "HEIC: {got}");
         }
         // The letter as an office scanner sends it: black and white, as a
         // G4 TIFF, a CCITT G4 PDF and a JBIG2 PDF.
