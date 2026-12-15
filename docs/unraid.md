@@ -119,9 +119,10 @@ gave no text before are read again in the background
 
 ## Office previews
 
-Word, PowerPoint, OpenDocument text and RTF attachments open in the preview as a PDF, converted
-inside the container by a process of its own; nothing to set up. *Office previews* (an advanced
-field) `off` turns it off. Spreadsheets download, unless you run Gotenberg as a container of its
+Word, Excel, PowerPoint, OpenDocument text and spreadsheet, and RTF attachments open in the
+preview as a PDF, converted inside the container by a process of its own; nothing to set up.
+*Office previews* (an advanced field) `off` turns it off. Old Excel files (xls) and OpenDocument
+presentations (odp) download, unless you run Gotenberg as a container of its
 own and set *Office converter URL* to it (the image's
 [README](../deploy/aio/README.md#office-previews) has the command, and what one container can
 and cannot isolate). Up to 0.18 the `full` image had LibreOffice inside for this; since 0.19

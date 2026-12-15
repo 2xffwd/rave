@@ -101,17 +101,6 @@ RUN find / -xdev \( -name '*.so' -o -name '*.so.*' \) -printf '%f\n' 2>/dev/null
     && echo "ffmpeg $(dpkg-parsechangelog -l /src/ffmpeg-*/debian/changelog -S Version)" >/opt/ffmpeg/VERSION \
     && /opt/ffmpeg/bin/ffmpeg -hide_banner -version | head -n 1
 
-# rave-aio's bind shim for the converter (loopback-bind.c: it listens on
-# 127.0.0.1 only).
-# ---------------------------------------------------------------------------
-FROM base AS loopback
-
-COPY deploy/aio/loopback-bind.c /src/loopback-bind.c
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends gcc libc6-dev \
-    && gcc -O2 -Wall -Werror -shared -fPIC -o /loopback-bind.so /src/loopback-bind.c -ldl \
-    && strip --strip-unneeded /loopback-bind.so
-
 # ---------------------------------------------------------------------------
 # The Office converter, as the rave-office image has it: rave-office-convert
 # and ArtCraft's command-line tools (every one in /opt/artcraft/bin, so a
@@ -130,7 +119,6 @@ RUN apt-get update \
 
 COPY --from=office /opt/artcraft/bin /opt/artcraft/bin
 COPY --from=office /usr/local/bin/rave-office-convert /usr/local/bin/rave-office-convert
-COPY --from=loopback /loopback-bind.so /usr/local/lib/rave-aio/loopback-bind.so
 
 RUN mkdir -p /usr/local/lib/rave-aio \
     && for t in /opt/artcraft/bin/*-cli; do \

@@ -27,8 +27,8 @@
 #   mail with a PDF whose text Rave reads itself, without Tika. Office
 #   previews: the built-in converter runs as its own user without
 #   capabilities and with the stack's limits, on 127.0.0.1 only, as Rave's
-#   OFFICE_CLI_URL; a Word attachment's preview converts to a PDF without
-#   Gotenberg; no Java, Tika, Gotenberg or LibreOffice in the image; a killed
+#   OFFICE_CLI_URL; a Word, an Excel and an ods attachment's previews convert
+#   to a PDF without Gotenberg; no Java, Tika, Gotenberg or LibreOffice in the image; a killed
 #   converter is started again.
 # Phase 2, restart and recreate: `docker restart` keeps users, mail and the
 #   closed setup page, prints no new setup code; data left as an older image
@@ -312,15 +312,16 @@ pdf_mail() {
   } | x doveadm save -u "$1" -m INBOX
 }
 
-# docx_mail <user> <subject>: a mail with a Word document attached.
-docx_mail() {
+# office_mail <user> <subject> <file> <content type>: a mail with that
+# file from backend/testdata/extract attached.
+office_mail() {
   {
-    printf 'From: office@example.org\r\nTo: %s\r\nSubject: %s\r\nMessage-ID: <docx-%s@example.org>\r\nDate: %s\r\n' "$1" "$2" "$$" "$(date -R)"
+    printf 'From: office@example.org\r\nTo: %s\r\nSubject: %s\r\nMessage-ID: <%s-%s@example.org>\r\nDate: %s\r\n' "$1" "$2" "$3" "$$" "$(date -R)"
     printf 'MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary="b0"\r\n\r\n'
-    printf -- '--b0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nThe letter is attached.\r\n'
-    printf -- '--b0\r\nContent-Type: application/vnd.openxmlformats-officedocument.wordprocessingml.document; name="letter.docx"\r\n'
-    printf 'Content-Disposition: attachment; filename="letter.docx"\r\nContent-Transfer-Encoding: base64\r\n\r\n'
-    base64 -w 76 "$ROOT/backend/testdata/extract/sample.docx" | sed 's/$/\r/'
+    printf -- '--b0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nThe document is attached.\r\n'
+    printf -- '--b0\r\nContent-Type: %s; name="%s"\r\n' "$4" "$3"
+    printf 'Content-Disposition: attachment; filename="%s"\r\nContent-Transfer-Encoding: base64\r\n\r\n' "$3"
+    base64 -w 76 "$ROOT/backend/testdata/extract/$3" | sed 's/$/\r/'
     printf -- '--b0--\r\n'
   } | x doveadm save -u "$1" -m INBOX
 }
@@ -485,9 +486,13 @@ loopback_only() { # loopback_only <port>...
 check "Office previews: the converter listens on 127.0.0.1 only" loopback_only 3010
 check "Office previews: ... and nothing else listens on 3010's wildcard" bash -c "! docker exec '$AIO' sh -c 'cat /proc/net/tcp /proc/net/tcp6' | awk '\$4 == \"0A\" { print \$2 }' | grep -qiE '^(00000000|0{32}):0BC2$'"
 check "Office previews: Rave offers them" office_capability
-docx_mail anna@example.com "Letter as Word"
+office_mail anna@example.com "Letter as Word" sample.docx application/vnd.openxmlformats-officedocument.wordprocessingml.document
 check "Office previews: Rave lists the Word mail" wait_for 60 has_subject anna INBOX "Letter as Word"
 check "Office previews: the Word attachment's preview converts to a PDF (no Gotenberg)" wait_for 120 office_preview_pdf anna "Letter as Word"
+office_mail anna@example.com "Figures as Excel" sample.xlsx application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+check "Office previews: the Excel attachment's preview converts to a PDF (no Gotenberg)" wait_for 120 office_preview_pdf anna "Figures as Excel"
+office_mail anna@example.com "Figures as ODS" sample.ods application/vnd.oasis.opendocument.spreadsheet
+check "Office previews: the ods attachment's preview converts to a PDF (the CLI, no Gotenberg)" wait_for 120 office_preview_pdf anna "Figures as ODS"
 check "Office previews: the converter's log has the conversion" bash -c "docker logs '$AIO' 2>&1 | grep -q '^\[convert\] POST .* 200 '"
 no_old_converters() {
   x sh -c '! command -v java && ! command -v gotenberg && ! command -v soffice && ! command -v lok && [ ! -e /opt/tika ] && [ ! -e /usr/lib/libreoffice ] && [ ! -e /opt/gotenberg ] && ! getent passwd rave-tika gotenberg' >/dev/null

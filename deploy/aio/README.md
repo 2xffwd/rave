@@ -24,12 +24,13 @@ has them (see [Upgrading from 0.18's `full`](#upgrading-from-018s-full)).
 - **The chat is off** until `RAVE_CHAT=on` ([Chat](#chat)); off, nothing of it runs.
 - **Files is on** ([Files](#files)): each user's own files next to the mail. `FILES_ENABLED=false`
   turns it off.
-- **Office previews are built in**: Word, PowerPoint, OpenDocument text and RTF attachments open
-  as a PDF, converted inside the container ([Office previews](#office-previews));
+- **Office previews are built in**: Word, Excel, PowerPoint, OpenDocument text and spreadsheet,
+  and RTF attachments open as a PDF, converted inside the container
+  ([Office previews](#office-previews));
   `RAVE_OFFICE_PREVIEWS=off` turns that off.
 - **No Tika or Gotenberg inside**, and neither is needed: Rave reads the text of PDF, Office and
   OpenDocument attachments and files itself, with OCR for scans and photos. Tika only adds rare
-  formats (xlsb, Word/Excel 95), Gotenberg previews of spreadsheets and OpenDocument
+  formats (xlsb, Word/Excel 95), Gotenberg previews of old Excel files (xls) and OpenDocument
   presentations; either can run beside the container ([Attachment search](#attachment-search),
   [Office previews](#office-previews)).
 
@@ -106,18 +107,22 @@ gave no text by itself.
 
 ### Office previews
 
-Word (docx, doc), PowerPoint (pptx, ppt), OpenDocument text (odt) and RTF attachments open in the
-preview as a PDF, in both images: `rave-office-convert` from the
-[`rave-office`](../office/README.md) image of the same release converts them with ArtCraft's
-command-line tools (WordCraft, DeckCraft), the converter the [Docker stack's](../stack/README.md)
+Word (docx, doc), Excel (xlsx, xlsm, xltx, xltm), PowerPoint (pptx, ppt), OpenDocument text and
+spreadsheets (odt, ods) and RTF attachments open in the preview as a PDF, in both images:
+`rave-office-convert` from the [`rave-office`](../office/README.md) image of the same release
+converts them with ArtCraft's command-line tools (WordCraft, GridCraft, DeckCraft), the converter the [Docker stack's](../stack/README.md)
 `compose.convert.yml` runs. It starts with the container on `127.0.0.1:3010`, with the stack's
 settings (`RAVE_OFFICE_CONVERT_MAX_MB`, `RAVE_OFFICE_CONVERT_CONCURRENCY`,
 `OFFICE_PREVIEW_TIMEOUT_SECS`, below), and Rave's `OFFICE_CLI_URL` points at it.
 `RAVE_OFFICE_PREVIEWS=off` turns it off (those files then download), and an `OFFICE_CLI_URL` of
 your own (a `rave-office` container beside this one) is used instead of it.
 
-Spreadsheets (xlsx, xls, ods) and OpenDocument presentations (odp) download unless a Gotenberg
-runs beside the container. Run the LibreOffice-only Gotenberg on a network of its own with no way
+A spreadsheet previews as Excel prints it, every visible sheet in order. An OpenDocument
+spreadsheet (ods) previews as a plain grid of its data: GridCraft reads its values but not its
+page setup or formatting ([rave-office README](../office/README.md#spreadsheets)).
+
+Old Excel files (xls) and OpenDocument presentations (odp) download unless a Gotenberg runs
+beside the container, which also previews an ods with its formatting. Run the LibreOffice-only Gotenberg on a network of its own with no way
 out, which only Rave joins, with the stack's locked-down settings:
 
 ```bash
@@ -137,7 +142,8 @@ docker network connect rave-office rave
 
 and add `-e OFFICE_CONVERTER_URL=http://rave-gotenberg:3000` to Rave's container (on a dashboard:
 the variable in its form; then recreate it). The built-in converter keeps the formats it takes,
-and Gotenberg gets the rest and any file the converter fails on.
+except ods, which goes to Gotenberg first; Gotenberg gets the rest and any file the converter
+fails on.
 
 **What one container can and cannot isolate.** The converter reads untrusted files, so the stack
 gives it a container of its own: no network at all but Rave's, a read-only file system, and
@@ -209,11 +215,11 @@ Rave reads every variable in [docs/configuration.md](../../docs/configuration.md
 | `CHAT_BACKFILL_MESSAGES`, `CHAT_BACKFILL_<BRIDGE>`, `CHAT_BRIDGE_ADMINS`, `CHAT_CONTACT_NAMES` | as in the stack | History per new room, bridge administrators, contact names ([stack guide](../stack/README.md#chat)) |
 | `FILES_ENABLED` | `true` | [Files](#files) (Rave's own default is `false`). `false` hides it |
 | `FILES_QUOTA_MB` | `5120` | What each user's files may take, versions and the trash included; 0: no limit |
-| `RAVE_OFFICE_PREVIEWS` | `on` | The built-in Office converter ([Office previews](#office-previews)). `off`: none runs, and Word, PowerPoint, OpenDocument text and RTF files download (or go to `OFFICE_CONVERTER_URL`). With `OFFICE_CLI_URL` set, that converter is used instead |
+| `RAVE_OFFICE_PREVIEWS` | `on` | The built-in Office converter ([Office previews](#office-previews)). `off`: none runs, and Word, Excel, PowerPoint, OpenDocument text and spreadsheet, and RTF files download (or go to `OFFICE_CONVERTER_URL`). With `OFFICE_CLI_URL` set, that converter is used instead |
 | `RAVE_OFFICE_CONVERT_MAX_MB`, `RAVE_OFFICE_CONVERT_CONCURRENCY`, `OFFICE_PREVIEW_TIMEOUT_SECS` | `30`, `2`, `60` | The converter's largest file, conversions at a time and time per conversion, as in the stack's `compose.convert.yml` |
 | `RAVE_OFFICE_CONVERT_MEMORY` | `2g` | Address space per converter process (`k`, `m`, `g`) |
 | `OFFICE_CLI_URL` | the built-in converter | Another `rave-office` converter (`http://<converter>:3000`) to use instead |
-| `OFFICE_CONVERTER_URL` | none | `http://<gotenberg>:3000` of a Gotenberg container beside the image, for previews of spreadsheets and OpenDocument presentations, and of files the converter fails on ([Office previews](#office-previews)) |
+| `OFFICE_CONVERTER_URL` | none | `http://<gotenberg>:3000` of a Gotenberg container beside the image, for previews of old Excel files (xls) and OpenDocument presentations, of ods with its formatting, and of files the converter fails on ([Office previews](#office-previews)) |
 | `TIKA_URL` | none | `http://<tika>:9998` of an `apache/tika` container beside the image ([Attachment search](#attachment-search)) |
 | `MAIL_UID`, `MAIL_GID` | `1000` | Owner of the files in `/data/mail` (Unraid's template uses 99:100, TrueNAS 568:568, Synology 1026:100). A new mail folder is handed to them; an existing one keeps its owner |
 | `RAVE_IMAPS_NAME` | `rave` | Host name in the self-signed IMAPS certificate made on the first start |
@@ -368,8 +374,9 @@ Up to 0.18 the `full` image had Apache Tika and Gotenberg with LibreOffice insid
 both, which takes the image from 1.9 GB to 1.2 GB (a 470 MB download instead of 800 MB). Nothing
 needs changing to upgrade:
 
-- Word, PowerPoint, OpenDocument text and RTF attachments still preview, now through the built-in
-  converter (in the default image too). Spreadsheets (xlsx, xls, ods) and OpenDocument
+- Word, Excel, PowerPoint, OpenDocument text and spreadsheet, and RTF attachments still preview,
+  now through the built-in converter (in the default image too). An ods previews as a plain grid
+  of its data, without LibreOffice's formatting. Old Excel files (xls) and OpenDocument
   presentations (odp) download instead, unless you run Gotenberg beside the container and set
   `OFFICE_CONVERTER_URL` ([Office previews](#office-previews)).
 - Attachment search keeps working: Rave reads PDF, Office, OpenDocument, RTF, text and HTML
@@ -405,7 +412,7 @@ release workflow passes the release's tag), nor has `OFFICE_IMAGE` (the same rel
 
 `test.sh` runs the image as Unraid does (one bind-mounted folder, empty fields as `VAR=""`), with a
 fake mail provider and a stock `apache/tika`: a fresh start and the first-run setup, users from
-the console and the web, fetching and LMTP delivery, IMAPS, a Word attachment's preview from the
+the console and the web, fetching and LMTP delivery, IMAPS, Word, Excel and ods attachments' previews from the
 built-in converter (its own user, its limits, `127.0.0.1` only, started again when killed; no
 Java, Tika, Gotenberg or LibreOffice in the image), a restart and a recreate with Tika added (the
 old attachment becomes searchable), the chat (off by default;

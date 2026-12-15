@@ -68,10 +68,11 @@ Telegram needs `TELEGRAM_API_ID` and `TELEGRAM_API_HASH`): about 110 MB more mem
 bridges ([docs/chat.md](chat.md#in-the-all-in-one-image-unraid-truenas-synology-docker-run)). The
 YAML below has the fields; in the catalog app add them under Additional Environment Variables.
 
-**Office previews** are built into the image: Word, PowerPoint, OpenDocument text and RTF
-attachments open in the preview as a PDF, converted inside the container by a process of its
-own. `RAVE_OFFICE_PREVIEWS=off` (under Additional Environment Variables) turns that off.
-Spreadsheets download unless a Gotenberg runs beside it (`OFFICE_CONVERTER_URL`,
+**Office previews** are built into the image: Word, Excel, PowerPoint, OpenDocument text and
+spreadsheet, and RTF attachments open in the preview as a PDF, converted inside the container by
+a process of its own. `RAVE_OFFICE_PREVIEWS=off` (under Additional Environment Variables) turns
+that off. Old Excel files (xls) and OpenDocument presentations (odp) download unless a Gotenberg
+runs beside it (`OFFICE_CONVERTER_URL`,
 [deploy/aio/README.md](../deploy/aio/README.md#office-previews)).
 
 **Every chat bridge:** the image `ghcr.io/henrikekblad/rave-aio:full` adds Messenger, Instagram,
