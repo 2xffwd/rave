@@ -16,6 +16,15 @@ With --chat-hs (the demo's own homeserver), it also turns chat on for the demo
 login (POST /api/chat/connect/internal), fills it with chat_seed.py while
 Rave is connected (so Rave receives every event and counts the unread ones),
 and waits until Rave lists the seeded rooms.
+
+    python3 seed_api.py --url http://127.0.0.1:3011 --warm
+
+The second pass, after warm_previews.py has filled the office preview cache:
+waits until Files has read the text of every example file (OCR of the
+receipt and the scan included), then asks once for the thumbnail of every
+example file and every mail attachment that has one, so the snapshot holds
+them and the running demo makes none (no worker process, no memory) for
+what the seed brought. Signs out again.
 """
 
 import argparse
@@ -177,6 +186,68 @@ def seed_files(rave, out_dir):
             if tag in tags:
                 rave.request("PUT", f"/files/{file_id}/tags/{urllib.parse.quote(tags[tag], safe='')}")
     print(f"uploaded {len(wanted)} files")
+
+
+def get_ok(rave, path):
+    """GET for its side effect (a thumbnail made and kept); 404 and the
+    like are fine (no thumbnail for that type)."""
+    req = urllib.request.Request(rave.url + "/api" + path)
+    req.add_header("Cookie", "; ".join(f"{k}={v}" for k, v in rave.cookies.items()))
+    if rave.account:
+        req.add_header("X-Active-Account", rave.account)
+    try:
+        with urllib.request.urlopen(req, timeout=120) as resp:
+            return resp.status == 200 and bool(resp.read())
+    except urllib.error.HTTPError as e:
+        e.read()
+        return False
+
+
+def wait_files_text(rave, timeout):
+    """Until Files has read the text of every example file (/api/status
+    search.files_text: nothing pending)."""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        st = rave.request("GET", "/status")
+        t = (st.get("search") or {}).get("files_text")
+        if t is None:
+            print("  files text: not reported (no reader)", file=sys.stderr)
+            return
+        print(f"  files text: {t.get('files')} files, {t.get('pending')} pending")
+        if not t.get("pending"):
+            return
+        time.sleep(5)
+    print("files text still pending at the timeout; the snapshot is taken anyway", file=sys.stderr)
+
+
+def warm(rave, timeout):
+    """Files' text and the thumbnails of the example files and of the mail
+    attachments, made now so the snapshot keeps them."""
+    wait_files_text(rave, timeout)
+    made = tried = 0
+    folders = [None]
+    while folders:
+        parent = folders.pop()
+        q = "?limit=500" + (f"&parent={parent}" if parent is not None else "")
+        for f in rave.request("GET", "/files" + q)["items"]:
+            if f["kind"] == "folder":
+                folders.append(f["id"])
+                continue
+            tried += 1
+            made += get_ok(rave, f"/files/{f['id']}/thumb?v={urllib.parse.quote(f['etag'])}")
+    print(f"thumbnails of example files: {made} of {tried}")
+    made = tried = 0
+    offset = 0
+    while offset is not None:
+        page = rave.request("GET", f"/files/sources/mail-attachments?limit=500&offset={offset}")
+        for a in page.get("items") or [x for g in page.get("groups", []) for x in g.get("attachments", [])]:
+            if a.get("file_type") not in ("images", "pdf", "docs", "sheets", "slides"):
+                continue
+            tried += 1
+            path = f"/messages/{urllib.parse.quote(a['folder_id'], safe='')}/{a['uid']}/attachments/{urllib.parse.quote(a['attachment_id'], safe='')}/thumb?size=grid"
+            made += get_ok(rave, path)
+        offset = page.get("next_offset")
+    print(f"thumbnails of mail attachments: {made} of {tried}")
 
 
 def seed_tasks(rave):
@@ -364,7 +435,8 @@ def seed_chat(rave, args):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--url", default="http://127.0.0.1:3011")
-    ap.add_argument("--dir", required=True, help="generate.py's output (contacts.json, calendar.json)")
+    ap.add_argument("--dir", help="generate.py's output (contacts.json, calendar.json); not with --warm")
+    ap.add_argument("--warm", action="store_true", help="the second pass: wait for Files' text, make the thumbnails")
     ap.add_argument("--name", default="Alex Morgan")
     ap.add_argument("--timeout", type=int, default=900, help="seconds to wait for the first sync")
     ap.add_argument("--settle", type=int, default=60, help="seconds to let indexing finish after it")
@@ -389,6 +461,13 @@ def main():
     acc = rave.request("POST", "/auth/demo", {})
     rave.account = acc["account"]["id"]
     print(f"signed in as {acc['account']['email']}")
+    if args.warm:
+        warm(rave, args.timeout)
+        rave.request("POST", "/auth/logout", {})
+        print("done")
+        return
+    if not args.dir:
+        sys.exit("--dir is needed (or --warm)")
 
     stop = threading.Event()
     ws = threading.Thread(target=rave.websocket, args=(stop,), daemon=True)

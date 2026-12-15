@@ -1,24 +1,30 @@
 #!/usr/bin/env python3
-"""Pre-convert the seed mailbox's office attachments into Rave's preview cache.
+"""Pre-convert the seed's office documents into Rave's preview cache.
 
-    python3 warm_previews.py --maildir OUT/Maildir --data /data --user alex@example.com \\
-        --converter http://gotenberg:3000
+    python3 warm_previews.py --maildir OUT/Maildir --files OUT/files --files OUT/chat-files \\
+        --data /data --user alex@example.com --converter http://gotenberg:3000
 
 The demo runs with OFFICE_PREVIEW_CACHE_ONLY=true and no converter: Rave only
 serves the PDFs already in DATA_DIR/<user>/office-preview/. `demo.sh seed`
 runs this once, against a Gotenberg that lives only while seeding, after Rave
 has made the user's data directory; the snapshot then holds the cache.
 
-Each office attachment (the same rule as Rave's `office_extension`: content
-type and file name agree, and the bytes start like the format) is sent to
-Gotenberg like Rave sends it (`document.<ext>`) and stored under Rave's cache
-key, sha256(ext + NUL + bytes). Python standard library only.
+Each office attachment of the mailbox (the same rule as Rave's
+`office_extension`: content type and file name agree, and the bytes start
+like the format), and each office document under the `--files` directories
+(the example files of Files and the document posted in the chat, by their
+names, as Rave takes an upload's), is sent to Gotenberg like Rave sends it
+(`document.<ext>`) and stored under Rave's cache key,
+sha256(ext + NUL + bytes). Files' previews, their thumbnails (page 1 of
+the PDF) and the previews of chat files read that same cache, so one
+conversion serves all of them. Python standard library only.
 """
 
 import argparse
 import email
 import email.policy
 import hashlib
+import itertools
 import os
 import sys
 import time
@@ -94,6 +100,21 @@ def office_attachments(maildir):
                     yield ext, data, name
 
 
+def office_files(dirs):
+    """(ext, bytes, name) of every office document under `dirs`, by its
+    name (an upload has no content type of its own) and its first bytes."""
+    for top in dirs:
+        for root, _, files in sorted(os.walk(top)):
+            for f in sorted(files):
+                ext = office_extension("application/octet-stream", f)
+                if not ext:
+                    continue
+                with open(os.path.join(root, f), "rb") as fh:
+                    data = fh.read()
+                if data and looks_like(ext, data):
+                    yield ext, data, f
+
+
 def wait_for(converter, timeout=120):
     deadline = time.time() + timeout
     while True:
@@ -133,6 +154,7 @@ def convert(converter, ext, data):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--maildir", required=True)
+    ap.add_argument("--files", action="append", default=[], help="a directory of documents (repeatable)")
     ap.add_argument("--data", required=True, help="Rave's DATA_DIR")
     ap.add_argument("--user", required=True, help="the demo login (DEMO_USER)")
     ap.add_argument("--converter", required=True, help="Gotenberg's URL")
@@ -156,7 +178,7 @@ def main(argv=None):
 
     wait_for(a.converter.rstrip("/"))
     seen, total = set(), 0
-    for ext, data, name in office_attachments(a.maildir):
+    for ext, data, name in itertools.chain(office_attachments(a.maildir), office_files(a.files)):
         key = hashlib.sha256(ext.encode() + b"\0" + data).hexdigest()
         if key in seen:
             continue
