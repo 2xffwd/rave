@@ -1049,6 +1049,11 @@ impl AppConfig {
         let probe = path.join(format!(".rave-write-test-{}", std::process::id()));
         std::fs::write(&probe, b"").map_err(|e| format!("FILES_DIR ({dir}) is not writable for Rave: {e}"))?;
         let _ = std::fs::remove_file(&probe);
+        // This DATA_DIR's, or made so on first use; otherwise logged and
+        // Files refused (`files::check_placement`).
+        if let Err(p) = crate::files::marker::adopt(std::path::Path::new(&self.data_dir), path) {
+            tracing::error!("{}", p.log_message());
+        }
         Ok(())
     }
 
@@ -1709,7 +1714,10 @@ mod tests {
             use std::os::unix::fs::PermissionsExt;
             assert_eq!(std::fs::metadata(&files).unwrap().permissions().mode() & 0o777, 0o700);
         }
-        assert_eq!(std::fs::read_dir(&files).unwrap().count(), 0, "the write test leaves nothing");
+        assert!(crate::files::marker::files_dir_marked(&files), "first use: made this DATA_DIR's");
+        assert!(crate::files::marker::data_dir_marked(std::path::Path::new(&config.data_dir)));
+        let names: Vec<_> = std::fs::read_dir(&files).unwrap().flatten().map(|e| e.file_name()).collect();
+        assert_eq!(names, [std::ffi::OsString::from(crate::files::marker::IN_FILES_DIR)], "the write test leaves nothing");
 
         for bad in [
             "relative/files".to_string(),

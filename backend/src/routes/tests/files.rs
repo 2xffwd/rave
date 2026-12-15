@@ -183,6 +183,8 @@ async fn files_left_in_data_dir_refuse_files_until_moved() {
     assert_eq!(crate::files::relocate::move_all(std::path::Path::new(&moved.data), share.path(), &mut |_| {}), 0);
     let fresh = TempDir::new().unwrap();
     std::fs::rename(share.path().join(&moved.hash), fresh.path().join(&moved.hash)).unwrap();
+    // A FILES_DIR moved elsewhere goes with its marker (this DATA_DIR's).
+    crate::files::marker::copy_marker(std::path::Path::new(&moved.data), fresh.path()).unwrap();
     // (Another FILES_DIR path: the answer above is not kept for it.)
     let mut config = (*moved.services.config).clone();
     config.files_dir = Some(fresh.path().to_string_lossy().into_owned());
@@ -201,6 +203,36 @@ async fn a_missing_share_refuses_files() {
     let content = crate::files::db::NewContent { sha256: "ab".repeat(32), size: 1, mime: "text/plain".into(), created_by: "web".into(), note: None, source: "upload".into() };
     crate::files::db::add_file(&e.db(), None, "a.txt", &content, crate::files::db::OnExisting::Fail, None, 1).unwrap();
     let (status, body) = e.json("GET", "/api/files", None).await;
+    assert_eq!((status, code(&body)), (StatusCode::SERVICE_UNAVAILABLE, "FILES_STORAGE_UNAVAILABLE"), "{body}");
+}
+
+/// A FILES_DIR that is another DATA_DIR's (a new install meeting the old
+/// share, a test instance on the same share): refused for every user and
+/// nothing there touched; the same once FILES_DIR is unset while this
+/// DATA_DIR keeps its files in one.
+#[tokio::test]
+async fn a_files_dir_of_another_data_dir_refuses_files() {
+    let share = TempDir::new().unwrap();
+    let theirs = TempDir::new().unwrap();
+    crate::files::marker::adopt(theirs.path(), share.path()).unwrap();
+    std::fs::create_dir_all(share.path().join("ab".repeat(32)).join("blobs")).unwrap();
+    let e = env(|c| c.files_dir = Some(share.path().to_string_lossy().into_owned()));
+    let (status, body) = e.json("GET", "/api/files", None).await;
+    assert_eq!((status, code(&body)), (StatusCode::SERVICE_UNAVAILABLE, "FILES_STORAGE_UNAVAILABLE"), "{body}");
+    let (status, _) = e.upload("", &[("file", Some("a.txt"), b"x")]).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert!(!share.path().join(&e.hash).exists() && !crate::files::marker::data_dir_marked(std::path::Path::new(&e.data)));
+
+    // Ours, then unset: refused rather than shown without contents.
+    let mine = TempDir::new().unwrap();
+    let e = env(|c| c.files_dir = Some(mine.path().to_string_lossy().into_owned()));
+    let (status, body) = e.upload("", &[("file", Some("a.txt"), b"mine")]).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let mut config = (*e.services.config).clone();
+    config.files_dir = None;
+    let services = AppServices { config: Arc::new(config), ..e.services.clone() };
+    let unset = Env { app: create_router(services.clone()), services, ..e };
+    let (status, body) = unset.json("GET", "/api/files", None).await;
     assert_eq!((status, code(&body)), (StatusCode::SERVICE_UNAVAILABLE, "FILES_STORAGE_UNAVAILABLE"), "{body}");
 }
 

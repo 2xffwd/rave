@@ -145,6 +145,9 @@ pub enum Misplaced {
     /// (the share not mounted, or the files not moved back after FILES_DIR
     /// changed).
     Missing { root: PathBuf },
+    /// `FILES_DIR` as a whole cannot be used now (not there, or not this
+    /// `DATA_DIR`'s: [`super::marker`]).
+    Unavailable(super::marker::Problem),
 }
 
 impl Misplaced {
@@ -163,6 +166,7 @@ impl Misplaced {
                  or were the files moved elsewhere? Files is refused for the user until they are back. Nothing was deleted.",
                 root.display()
             ),
+            Misplaced::Unavailable(p) => p.log_message(),
         }
     }
 }
