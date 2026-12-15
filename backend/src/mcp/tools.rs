@@ -274,6 +274,46 @@ Returns the draft_id.",
         },
     },
     ToolDef {
+        name: "update_draft",
+        title: "Change a draft",
+        scope: SCOPE_MAIL_DRAFT,
+        needs_login: true,
+        read_only: false,
+        description: "Change a draft in Drafts by its draft_id (from create_draft, draft_reply, or get_message and \
+search_mail for a draft Rave saved): an agent's draft or one the user wrote. Changing the user's draft leaves it theirs: \
+only the user sends it (send_draft takes only agents' drafts). If the user has the draft open in Rave's compose window, \
+their next save there replaces your change. Give only the fields to change; the rest stay as the draft has them, the reply's \
+threading headers too. body and html are the whole text together: giving either replaces the text, the quote draft_reply \
+put below it included (get_message shows the current text), and body alone makes the draft plain text. attachments \
+replaces the draft's files (an empty list removes them all); with keep_attachments true the files given are added to those \
+it has. The draft_id stays the same, so send_draft still takes it. Never sends.",
+        schema: || {
+            json!({ "type": "object", "properties": {
+                "draft_id": { "type": "string", "description": "The draft's id (create_draft, draft_reply, get_message or search_mail give it)" },
+                "to": addresses_schema("New recipients (replace the draft's)"),
+                "cc": addresses_schema("New Cc recipients (replace the draft's)"),
+                "bcc": addresses_schema("New Bcc recipients (replace the draft's)"),
+                "subject": { "type": "string" },
+                "body": { "type": "string", "description": "The new text, plain (with html: its plain-text version; left out, made from the HTML)" },
+                "html": { "type": "string", "description": "The new text as HTML (sanitized as for create_draft)" },
+                "attachments": draft_parts::attachments_schema(),
+                "keep_attachments": { "type": "boolean", "default": false, "description": "Add the attachments given to the draft's files instead of replacing them" },
+                "from_identity_id": { "type": "integer", "description": "Identity id from list_accounts" }
+            }, "required": ["draft_id"] })
+        },
+    },
+    ToolDef {
+        name: "delete_draft",
+        title: "Discard a draft",
+        scope: SCOPE_MAIL_DRAFT,
+        needs_login: true,
+        read_only: false,
+        description: "Discard a draft in Drafts by its draft_id (an agent's draft or one the user wrote), as Rave's \
+Discard does: it is removed from Drafts with its files, not moved to Trash, and cannot be restored. Only when the user \
+has asked for it or the draft is your own.",
+        schema: || json!({ "type": "object", "properties": { "draft_id": { "type": "string", "description": "The draft's id" } }, "required": ["draft_id"] }),
+    },
+    ToolDef {
         name: "move",
         title: "Move messages",
         scope: SCOPE_MAIL_ORGANIZE,
@@ -1040,6 +1080,8 @@ pub async fn run(def: &ToolDef, ctx: &ToolCtx, args: &Value) -> Result<ToolOutpu
         "lookup_contact" => lookup_contact(ctx, parse(args)?).await,
         "create_draft" => create_draft(ctx, parse(args)?).await,
         "draft_reply" => draft_reply(ctx, parse(args)?).await,
+        "update_draft" => update_draft(ctx, parse(args)?).await,
+        "delete_draft" => delete_draft(ctx, parse(args)?).await,
         "move" => move_messages(ctx, parse(args)?).await,
         "archive" => archive(ctx, parse(args)?).await,
         "set_flags" => set_flags(ctx, parse(args)?).await,
@@ -1352,7 +1394,7 @@ async fn search_mail(ctx: &ToolCtx, a: SearchArgs) -> Result<ToolOutput, ToolErr
         .await,
     )
     .await?;
-    let rows: Vec<Value> = v["results"]
+    let mut rows: Vec<Value> = v["results"]
         .as_array()
         .map(|r| {
             r.iter()
@@ -1377,6 +1419,7 @@ async fn search_mail(ctx: &ToolCtx, a: SearchArgs) -> Result<ToolOutput, ToolErr
                 .collect()
         })
         .unwrap_or_default();
+    mark_drafts(ctx, &mut rows).await?;
     let total = v["total_count"].as_u64().unwrap_or(rows.len() as u64);
     let count = rows.len();
     let next = (offset + count < total as usize).then_some(offset + count);
@@ -1404,7 +1447,33 @@ async fn get_message_tool(ctx: &ToolCtx, a: MessageArgs) -> Result<ToolOutput, T
     let max = a.max_body_chars.unwrap_or(20_000).clamp(100, MAX_BODY_CHARS);
     let detail = message_detail(ctx, &a.folder, a.uid).await?;
     let in_drafts = drafts_folder(ctx).await? == a.folder;
-    Ok(ToolOutput { text: untrusted("The message:", &message_view(&detail, max, in_drafts)), count: Some(1), detail: None })
+    let mut view = message_view(&detail, max, in_drafts);
+    if in_drafts {
+        let uid = a.uid;
+        if let Some((_, id, by_agent)) = user_db(ctx, move |c| db::drafts::drafts_at_uids(c, &[uid])).await?.into_iter().next() {
+            view["draft_id"] = json!(id);
+            view["draft_of"] = json!(draft_of(by_agent));
+        }
+    }
+    Ok(ToolOutput { text: untrusted("The message:", &view), count: Some(1), detail: None })
+}
+
+/// Rows in Drafts that Rave saved get their draft_id and whose draft it is
+/// (for update_draft, delete_draft and send_draft).
+async fn mark_drafts(ctx: &ToolCtx, rows: &mut [Value]) -> Result<(), ToolError> {
+    let drafts = drafts_folder(ctx).await?;
+    let uids: Vec<u32> = rows.iter().filter(|r| r["folder"] == drafts.as_str()).filter_map(|r| r["uid"].as_u64().map(|u| u as u32)).collect();
+    if uids.is_empty() {
+        return Ok(());
+    }
+    let found = user_db(ctx, move |c| db::drafts::drafts_at_uids(c, &uids)).await?;
+    for row in rows.iter_mut().filter(|r| r["folder"] == drafts.as_str()) {
+        if let Some((_, id, by_agent)) = found.iter().find(|(uid, _, _)| row["uid"].as_u64() == Some(u64::from(*uid))) {
+            row["draft_id"] = json!(id);
+            row["draft_of"] = json!(draft_of(*by_agent));
+        }
+    }
+    Ok(())
 }
 
 #[derive(Deserialize)]
@@ -1625,8 +1694,18 @@ fn draft_bodies(body: Option<String>, html: Option<String>) -> Result<(String, O
     Ok((text, html))
 }
 
-/// Save through `POST /api/drafts/{uuid}`; the draft id and Drafts folder.
-async fn save_draft(ctx: &ToolCtx, d: NewDraft) -> Result<(String, Value), ToolError> {
+/// Where `save_draft` writes: a new draft, or an agent's draft it replaces
+/// under the same id (update_draft).
+enum Target {
+    New,
+    /// `drop_files`: the draft's files to take off once the new version is saved.
+    Existing { id: uuid::Uuid, drop_files: Vec<db::drafts::DraftAttachment> },
+}
+
+/// Save through `POST /api/drafts/{uuid}`, as the compose window's autosave
+/// does (the new version appended, the old one removed); the draft id and
+/// Drafts folder.
+async fn save_draft(ctx: &ToolCtx, d: NewDraft, target: Target) -> Result<(String, Value), ToolError> {
     check_addresses(&d.to)?;
     check_addresses(&d.cc)?;
     check_addresses(&d.bcc)?;
@@ -1644,8 +1723,20 @@ async fn save_draft(ctx: &ToolCtx, d: NewDraft) -> Result<(String, Value), ToolE
         Some(id) => Some(id),
         None => user_db(ctx, |c| Ok(db::identities::list_identities(c)?.into_iter().find(|i| i.is_default).map(|i| i.id))).await?,
     };
-    let draft_uuid = uuid::Uuid::new_v4();
+    let (draft_uuid, drop_files) = match target {
+        Target::New => (uuid::Uuid::new_v4(), None),
+        Target::Existing { id, drop_files } => (id, Some(drop_files)),
+    };
     let uuid = draft_uuid.to_string();
+    // A draft's files from before this call: those a failed save leaves alone.
+    let before: Vec<String> = match &drop_files {
+        Some(_) if !d.files.is_empty() => {
+            let id = uuid.clone();
+            user_db(ctx, move |c| db::drafts::get_draft_attachments(c, &id)).await?.into_iter().map(|f| f.id).collect()
+        }
+        _ => Vec::new(),
+    };
+    let new_draft = drop_files.is_none();
     // The files first, as the compose window puts them on a draft (it saves
     // after): a draft is never there without the files it was made with.
     let attachments = d.files.len();
@@ -1654,7 +1745,7 @@ async fn save_draft(ctx: &ToolCtx, d: NewDraft) -> Result<(String, Value), ToolE
         let s = &ctx.services;
         if let Err(e) = routes::attachments::stage_files(&s.config, &s.db_pool_manager, &ctx.session.user_hash, draft_uuid, d.files).await {
             tracing::warn!(error = %e, "MCP: could not put the files on a draft");
-            discard_files(ctx, draft_uuid).await;
+            undo_files(ctx, draft_uuid, new_draft, &before).await;
             return Err("Rave could not store the attachments".into());
         }
     }
@@ -1678,14 +1769,20 @@ async fn save_draft(ctx: &ToolCtx, d: NewDraft) -> Result<(String, Value), ToolE
         Ok(v) => v,
         Err(e) => {
             if attachments > 0 {
-                discard_files(ctx, draft_uuid).await;
+                undo_files(ctx, draft_uuid, new_draft, &before).await;
             }
             return Err(e);
         }
     };
-    // Only drafts an agent made can be sent by an agent (send_draft).
-    let (draft, token_id) = (uuid.clone(), ctx.token.id.clone());
-    user_db(ctx, move |c| db::drafts::set_mcp_token(c, &draft, &token_id)).await?;
+    match drop_files {
+        // Only drafts an agent made can be sent by an agent (send_draft).
+        None => {
+            let (draft, token_id) = (uuid.clone(), ctx.token.id.clone());
+            user_db(ctx, move |c| db::drafts::set_mcp_token(c, &draft, &token_id)).await?;
+        }
+        // The files the new version no longer has.
+        Some(files) => remove_files(ctx, files).await,
+    }
     let drafts = drafts_folder(ctx).await?;
     let mut out = json!({ "draft_id": uuid, "folder": drafts, "uid": v["uid"], "from_identity_id": identity });
     if attachments > 0 {
@@ -1705,6 +1802,40 @@ async fn discard_files(ctx: &ToolCtx, draft_uuid: uuid::Uuid) {
         && e.kind() != std::io::ErrorKind::NotFound
     {
         tracing::warn!(error = %e, "MCP: could not remove a failed draft's files");
+    }
+}
+
+/// Files put on a draft in a call whose save then failed, gone again: a new
+/// draft's staging row with them, an existing draft's new files only (those
+/// not in `before`).
+async fn undo_files(ctx: &ToolCtx, draft_uuid: uuid::Uuid, new_draft: bool, before: &[String]) {
+    if new_draft {
+        return discard_files(ctx, draft_uuid).await;
+    }
+    let id = draft_uuid.to_string();
+    if let Ok(files) = user_db(ctx, move |c| db::drafts::get_draft_attachments(c, &id)).await {
+        remove_files(ctx, files.into_iter().filter(|f| !before.contains(&f.id)).collect()).await;
+    }
+}
+
+/// Some of a draft's files off it (their rows, then the files on disk), as
+/// the compose window's remove does.
+async fn remove_files(ctx: &ToolCtx, files: Vec<db::drafts::DraftAttachment>) {
+    if files.is_empty() {
+        return;
+    }
+    let ids: Vec<String> = files.iter().map(|f| f.id.clone()).collect();
+    let removed = user_db(ctx, move |c| ids.iter().try_for_each(|id| db::drafts::delete_draft_attachment(c, id).map(|_| ()))).await;
+    if removed.is_err() {
+        tracing::warn!("MCP: could not take files off a draft");
+        return;
+    }
+    for f in files {
+        if let Err(e) = tokio::fs::remove_file(&f.file_path).await
+            && e.kind() != std::io::ErrorKind::NotFound
+        {
+            tracing::warn!(error = %e, "MCP: could not remove a draft's file");
+        }
     }
 }
 
@@ -1743,6 +1874,7 @@ async fn create_draft(ctx: &ToolCtx, a: CreateDraftArgs) -> Result<ToolOutput, T
             references: None,
             identity: a.from_identity_id,
         },
+        Target::New,
     )
     .await?;
     Ok(ToolOutput {
@@ -1853,9 +1985,184 @@ async fn draft_reply(ctx: &ToolCtx, a: ReplyArgs) -> Result<ToolOutput, ToolErro
             references,
             identity,
         },
+        Target::New,
     )
     .await?;
     Ok(ToolOutput { text: format!("Reply draft saved in Drafts for the user to review; nothing was sent.\n{saved}"), count: Some(1), detail: None })
+}
+
+#[derive(Deserialize)]
+struct UpdateDraftArgs {
+    draft_id: String,
+    to: Option<Vec<String>>,
+    cc: Option<Vec<String>>,
+    bcc: Option<Vec<String>>,
+    subject: Option<String>,
+    body: Option<String>,
+    html: Option<String>,
+    attachments: Option<Vec<draft_parts::AttachmentArg>>,
+    #[serde(default)]
+    keep_attachments: bool,
+    from_identity_id: Option<i64>,
+}
+
+/// Addresses as `get_message` decodes them, as `Name <address>` (quoted as needed).
+fn mailbox_list(v: &Value) -> Vec<String> {
+    v.as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| {
+                    let address = x["address"].as_str()?;
+                    let name = x["name"].as_str().map(str::trim).filter(|n| !n.is_empty());
+                    Some(match (name, address.parse::<lettre::Address>()) {
+                        (Some(n), Ok(addr)) => lettre::message::Mailbox::new(Some(n.to_string()), addr).to_string(),
+                        _ => address.to_string(),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+async fn update_draft(ctx: &ToolCtx, a: UpdateDraftArgs) -> Result<ToolOutput, ToolError> {
+    // What is to change, by name (for the audit log; never the values).
+    let changed: Vec<&str> = [
+        ("to", a.to.is_some()),
+        ("cc", a.cc.is_some()),
+        ("bcc", a.bcc.is_some()),
+        ("subject", a.subject.is_some()),
+        ("body", a.body.is_some() || a.html.is_some()),
+        ("attachments", a.attachments.is_some()),
+        ("from_identity_id", a.from_identity_id.is_some()),
+    ]
+    .into_iter()
+    .filter_map(|(name, given)| given.then_some(name))
+    .collect();
+    if changed.is_empty() {
+        return Err("Give at least one field to change (to, cc, bcc, subject, body, html, attachments, from_identity_id)".into());
+    }
+    // The user's drafts too; saving one leaves it the user's (it is not
+    // marked as an agent's), so send_draft still refuses it.
+    let (id, uid, by_agent) = staged_draft(ctx, &a.draft_id).await?;
+    let uid = uid.ok_or_else(|| ToolError::from(NO_SUCH_DRAFT))?;
+    let drafts = drafts_folder(ctx).await?;
+    let (detail, stored) = stored_draft(ctx, &drafts, uid, "This draft has images in its text; the user has to change it in Rave").await?;
+    let raw = stored.raw_headers.as_str();
+
+    // The text: the new one, else as stored.
+    let (body, html) = if a.body.is_some() || a.html.is_some() {
+        draft_bodies(a.body, a.html)?
+    } else {
+        let html = stored.text_html.clone().filter(|h| !h.trim().is_empty());
+        let text = stored.text_plain.clone().unwrap_or_else(|| crate::snippet::body_text(None, html.as_deref()));
+        (text, html)
+    };
+    let to = a.to.unwrap_or_else(|| mailbox_list(&detail["to_addresses"]));
+    let cc = a.cc.unwrap_or_else(|| mailbox_list(&detail["cc_addresses"]));
+    let bcc = a.bcc.unwrap_or_else(|| {
+        extract_header(raw, "Bcc")
+            .map(|b| b.split(',').map(|x| bare_address(x.trim())).filter(|x| !x.is_empty()).collect())
+            .unwrap_or_default()
+    });
+    if to.is_empty() && cc.is_empty() && bcc.is_empty() {
+        return Err("A draft keeps at least one recipient".into());
+    }
+    let subject = a.subject.unwrap_or_else(|| detail["subject"].as_str().unwrap_or("").to_string());
+    // The reply's threading, as the draft has it.
+    let (in_reply_to, references) = (extract_header(raw, "In-Reply-To"), extract_header(raw, "References"));
+    if [&in_reply_to, &references].iter().any(|h| h.as_deref().is_some_and(|v| v.chars().any(char::is_control) || v.len() > 8000)) {
+        return Err("The draft's In-Reply-To or References header is malformed; the user can change it in Rave".into());
+    }
+    // From: the identity named, else the one the draft is from.
+    let identity = match a.from_identity_id {
+        Some(id) => Some(id),
+        None => {
+            let from = detail["from_address"].as_str().unwrap_or("").to_lowercase();
+            user_db(ctx, db::identities::list_identities).await?.into_iter().find(|i| i.email.to_lowercase() == from).map(|i| i.id)
+        }
+    };
+
+    // The files: those given replace the draft's, or with keep_attachments join them.
+    let lookup = id.clone();
+    let current = user_db(ctx, move |c| db::drafts::get_draft_attachments(c, &lookup)).await?;
+    let (files, drop_files) = match a.attachments {
+        None => (Vec::new(), Vec::new()),
+        Some(list) => {
+            let files = draft_parts::collect(ctx, None, list).await?;
+            if a.keep_attachments {
+                if current.len() + files.len() > draft_parts::MAX_ATTACHMENTS {
+                    return Err(format!("At most {} attachments (the draft's own included)", draft_parts::MAX_ATTACHMENTS).into());
+                }
+                let total = current.iter().map(|f| f.size.max(0) as usize).sum::<usize>() + files.iter().map(|f| f.data.len()).sum::<usize>();
+                if total > draft_parts::MAX_FILES_TOTAL {
+                    return Err(format!(
+                        "The attachments may be at most {} MB together (the draft's own included)",
+                        draft_parts::MAX_FILES_TOTAL / (1024 * 1024)
+                    )
+                    .into());
+                }
+                (files, Vec::new())
+            } else {
+                (files, current.clone())
+            }
+        }
+    };
+    let kept: Vec<&db::drafts::DraftAttachment> = current.iter().filter(|f| !drop_files.iter().any(|d| d.id == f.id)).collect();
+    let (kept_count, kept_bytes) = (kept.len(), kept.iter().map(|f| f.size.max(0) as usize).sum::<usize>());
+    let draft_uuid = uuid::Uuid::parse_str(&id).map_err(|_| ToolError::from("Not a draft id"))?;
+    let (_, mut saved) = save_draft(
+        ctx,
+        NewDraft { to, cc, bcc, subject: subject.clone(), body, html, files, in_reply_to, references, identity },
+        Target::Existing { id: draft_uuid, drop_files },
+    )
+    .await?;
+    // All the files the draft now has, not only those added.
+    let added = saved["attachments"].as_u64().unwrap_or(0) as usize;
+    let added_bytes = saved["attachments_bytes"].as_u64().unwrap_or(0) as usize;
+    saved["attachments"] = json!(kept_count + added);
+    saved["attachments_bytes"] = json!(kept_bytes + added_bytes);
+    saved["draft_of"] = json!(draft_of(by_agent));
+    Ok(ToolOutput {
+        text: format!("Draft updated in Drafts (same draft_id) for the user to review; nothing was sent.\n{saved}"),
+        count: Some(1),
+        detail: Some(json!({ "draft_id": id, "draft_of": draft_of(by_agent), "changed": changed, "subject": cut(&subject, AUDIT_NAME_CHARS).0 })),
+    })
+}
+
+#[derive(Deserialize)]
+struct DeleteDraftArgs {
+    draft_id: String,
+}
+
+async fn delete_draft(ctx: &ToolCtx, a: DeleteDraftArgs) -> Result<ToolOutput, ToolError> {
+    let (id, uid, by_agent) = staged_draft(ctx, &a.draft_id).await?;
+    // Its subject for the audit log, from Rave's copy of Drafts.
+    let subject = match uid {
+        Some(uid) => {
+            let drafts = drafts_folder(ctx).await?;
+            user_db(ctx, move |c| db::messages::get_single_message(c, &drafts, uid)).await?.map(|m| m.subject).unwrap_or_default()
+        }
+        None => String::new(),
+    };
+    let s = &ctx.services;
+    answer(
+        routes::drafts::delete_draft_handler(
+            Extension(ctx.session.clone()),
+            Extension(s.config.clone()),
+            Extension(s.imap_client.clone()),
+            Extension(s.event_bus.clone()),
+            Extension(s.draft_locks.clone()),
+            Extension(s.db_pool_manager.clone()),
+            Path(id.clone()),
+        )
+        .await,
+    )
+    .await?;
+    Ok(ToolOutput {
+        text: json!({ "status": "deleted", "draft_id": id, "draft_of": draft_of(by_agent), "note": "Removed from Drafts with its files, as Rave's Discard does." }).to_string(),
+        count: Some(1),
+        detail: Some(json!({ "draft_id": id, "draft_of": draft_of(by_agent), "subject": cut(&subject, AUDIT_NAME_CHARS).0 })),
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -2049,27 +2356,32 @@ struct SendArgs {
     draft_id: String,
 }
 
-async fn send_draft(ctx: &ToolCtx, a: SendArgs) -> Result<ToolOutput, ToolError> {
-    let id = uuid::Uuid::parse_str(a.draft_id.trim()).map_err(|_| ToolError::from("Not a draft id"))?.to_string();
+/// A draft Rave saved, by its draft_id (create_draft, draft_reply, or
+/// get_message for a draft in Drafts): the id (normalised), its UID in Drafts
+/// (None: its last save did not reach the mail server) and whether an agent
+/// made it (only such drafts may an agent send).
+async fn staged_draft(ctx: &ToolCtx, draft_id: &str) -> Result<(String, Option<u32>, bool), ToolError> {
+    let id = uuid::Uuid::parse_str(draft_id.trim()).map_err(|_| ToolError::from("Not a draft id"))?.to_string();
     let lookup = id.clone();
-    let (staged, made_by, identities) = user_db(ctx, move |c| {
-        let uid = db::drafts::get_staging(c, &lookup)?.and_then(|s| s.imap_uid);
-        Ok((uid, db::drafts::mcp_token_of(c, &lookup)?, db::identities::list_identities(c)?))
-    })
-    .await?;
-    let uid = staged.ok_or_else(|| ToolError::from("No such draft in Drafts (it may have been sent or discarded)"))?;
-    // An agent sends only drafts agents made; the user sends their own.
-    if made_by.is_none() {
-        return Err("This draft was not made by an AI agent. Agents send only drafts made with create_draft or draft_reply; \
-the user sends their own drafts from Rave."
-            .into());
-    }
-    let drafts = drafts_folder(ctx).await?;
-    // Decoded headers (subject, addresses) as Rave shows them...
-    let detail = message_detail(ctx, &drafts, uid).await?;
-    // ...and the bodies exactly as the draft holds them: not the copy made
-    // for display (remote images through the image proxy, cid: images
-    // pointed at Rave, an invitation's buttons left out).
+    let (staged, made_by) = user_db(ctx, move |c| Ok((db::drafts::get_staging(c, &lookup)?, db::drafts::mcp_token_of(c, &lookup)?))).await?;
+    let staged = staged.ok_or_else(|| ToolError::from(NO_SUCH_DRAFT))?;
+    Ok((id, staged.imap_uid, made_by.is_some()))
+}
+
+/// For the audit log and results: whose draft it is.
+fn draft_of(by_agent: bool) -> &'static str {
+    if by_agent { "agent" } else { "user" }
+}
+
+const NO_SUCH_DRAFT: &str = "No such draft in Drafts (it may have been sent or discarded)";
+
+/// A draft as Drafts holds it: decoded headers (subject, addresses) as Rave
+/// shows them, and the bodies exactly as stored, not the copy made for
+/// display (remote images through the image proxy, cid: images pointed at
+/// Rave, an invitation's buttons left out). Refused when its text has
+/// images (cid:), which only Rave's compose window carries along.
+async fn stored_draft(ctx: &ToolCtx, drafts: &str, uid: u32, refusal: &'static str) -> Result<(Value, crate::imap::types::ImapMessageBody), ToolError> {
+    let detail = message_detail(ctx, drafts, uid).await?;
     if ctx.session.imap_host.is_empty() {
         return Err(ToolError::from("The mail server is not configured"));
     }
@@ -2077,14 +2389,31 @@ the user sends their own drafts from Rave."
     let stored = ctx
         .services
         .imap_client
-        .fetch_body(&creds, &drafts, uid)
+        .fetch_body(&creds, drafts, uid)
         .await
         .map_err(|_| ToolError::from("Rave could not read the draft from the mail server"))?;
-    let raw = stored.raw_headers.as_str();
     let html = stored.text_html.as_deref().filter(|h| !h.trim().is_empty());
     if html.is_some_and(|h| h.to_ascii_lowercase().contains("cid:")) || stored.attachments.iter().any(|x| x.content_id.is_some()) {
-        return Err("This draft has images in its text; the user has to send it from Rave".into());
+        return Err(refusal.into());
     }
+    Ok((detail, stored))
+}
+
+async fn send_draft(ctx: &ToolCtx, a: SendArgs) -> Result<ToolOutput, ToolError> {
+    let (id, uid, by_agent) = staged_draft(ctx, &a.draft_id).await?;
+    // An agent sends only drafts agents made; the user sends their own
+    // (also those an agent changed with update_draft).
+    if !by_agent {
+        return Err("This draft was not made by an AI agent. Agents send only drafts made with create_draft or draft_reply; \
+the user sends their own drafts from Rave."
+            .into());
+    }
+    let uid = uid.ok_or_else(|| ToolError::from(NO_SUCH_DRAFT))?;
+    let identities = user_db(ctx, db::identities::list_identities).await?;
+    let drafts = drafts_folder(ctx).await?;
+    let (detail, stored) = stored_draft(ctx, &drafts, uid, "This draft has images in its text; the user has to send it from Rave").await?;
+    let raw = stored.raw_headers.as_str();
+    let html = stored.text_html.as_deref().filter(|h| !h.trim().is_empty());
     let from = detail["from_address"].as_str().unwrap_or("").to_lowercase();
     let identity = identities.iter().find(|i| i.email.to_lowercase() == from).map(|i| i.id);
     let bcc: Vec<String> = extract_header(raw, "Bcc")

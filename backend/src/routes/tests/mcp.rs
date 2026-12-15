@@ -700,11 +700,13 @@ async fn send_draft_sends_only_drafts_an_agent_made() {
     let queued: i64 = e.db().query_row("SELECT COUNT(*) FROM outbox", [], |r| r.get(0)).unwrap();
     assert_eq!(queued, 0, "nothing queued");
 
-    // A draft's Message-ID carries its id: not shown for messages in Drafts.
+    // A draft's Message-ID is not shown for messages in Drafts; its draft_id
+    // is, with whose draft it is.
     let (err, text) = tool(&e, "get_message", json!({ "folder": "Drafts", "uid": 7 })).await;
     assert!(!err, "{text}");
     assert!(data_of(&text)["message_id"].is_null(), "{text}");
-    assert!(!text.contains(&users_own), "{text}");
+    assert_eq!(data_of(&text)["draft_id"], users_own.as_str());
+    assert_eq!(data_of(&text)["draft_of"], "user");
 
     // A draft the agent made is marked with its token, and can be sent.
     let (err, text) = tool(&e, "create_draft", json!({ "to": ["bob@example.com"], "subject": "Hi", "body": "Agent words" })).await;
@@ -743,6 +745,286 @@ async fn send_draft_sends_the_stored_draft_not_the_display_copy() {
     let sent = sent.expect("the HTML is sent");
     assert!(sent.contains("https://images.example.com/logo.png"), "{sent}");
     assert!(!sent.contains("/api/img/"), "not the proxied display copy: {sent}");
+}
+
+/// An agent's draft (or the user's, `agent: false`) at `uid` in Drafts, as
+/// Rave's cache and staging hold it; its id.
+fn seed_draft(e: &Env, uid: u32, subject: &str, agent: bool) -> String {
+    let id = uuid::Uuid::new_v4().to_string();
+    let conn = e.db();
+    let to = r#"[{"name":"Bob Example","address":"bob@example.com"}]"#;
+    message(&conn, "Drafts", uid, subject, "support@example.com", to, Some(&format!("<{id}@draft>")));
+    crate::db::drafts::upsert_staging(&conn, &id, Some(uid), None).unwrap();
+    if agent {
+        crate::db::drafts::set_mcp_token(&conn, &id, "an-agent").unwrap();
+    }
+    id
+}
+
+/// A reply draft as the mail server stores it (uid 7), and its next version (uid 1).
+fn stored_reply_draft() -> MockImapClient {
+    MockImapClient::new().with_bodies(reply_draft_bodies())
+}
+
+fn reply_draft_bodies() -> Vec<ImapMessageBody> {
+    let headers = "From: \"Support Team\" <support@example.com>\r\nTo: Bob Example <bob@example.com>\r\n\
+In-Reply-To: <budget@example.com>\r\nReferences: <older@example.com> <budget@example.com>\r\n";
+    let body = |uid: u32, text: &str| ImapMessageBody {
+        uid,
+        text_plain: Some(text.into()),
+        text_html: None,
+        attachments: vec![],
+        raw_headers: headers.into(),
+        pgp_status: None,
+    };
+    vec![body(7, "First try.\n\n> Can you send the numbers?"), body(1, "Here they are.")]
+}
+
+#[tokio::test]
+async fn update_draft_changes_an_agent_draft_in_place() {
+    let e = env(Setup { mock: stored_reply_draft(), config: |c| c.smtp_host = Some("smtp.example.com".into()), ..Default::default() }).await;
+    let id = seed_draft(&e, 7, "Re: Budget 2027", true);
+
+    let (err, text) = tool(&e, "update_draft", json!({ "draft_id": id })).await;
+    assert!(err && text.contains("at least one field"), "{text}");
+
+    let (err, text) = tool(&e, "update_draft", json!({ "draft_id": id, "body": "Here they are." })).await;
+    assert!(!err, "{text}");
+    let d = json_tail(&text);
+    assert_eq!(d["draft_id"], id.as_str(), "the same draft");
+    let draft = appended(&e);
+    assert!(draft.contains(&format!("Message-ID: <{id}@draft>")), "{draft}");
+    assert!(draft.contains("Here they are.") && !draft.contains("First try"), "the text replaced: {draft}");
+    // What was not given stays as the draft had it.
+    assert!(draft.contains("Subject: Re: Budget 2027"), "{draft}");
+    assert!(draft.contains("To: \"Bob Example\" <bob@example.com>"), "{draft}");
+    assert!(draft.contains("From: \"Support Team\" <support@example.com>"), "{draft}");
+    assert!(draft.contains("In-Reply-To: <budget@example.com>"), "threading kept: {draft}");
+    assert!(draft.contains("<older@example.com> <budget@example.com>"), "{draft}");
+    // The old copy is gone from Rave's Drafts; the staging row points at the new one.
+    let staged = crate::db::drafts::get_staging(&e.db(), &id).unwrap().unwrap();
+    assert_eq!(staged.imap_uid, Some(1));
+    assert!(crate::db::messages::get_single_message(&e.db(), "Drafts", 7).unwrap().is_none());
+    assert_eq!(crate::db::drafts::mcp_token_of(&e.db(), &id).unwrap().as_deref(), Some("an-agent"), "still an agent's draft");
+    // The next sync sees the new copy.
+    let to = r#"[{"name":"Bob Example","address":"bob@example.com"}]"#;
+    message(&e.db(), "Drafts", 1, "Re: Budget 2027", "support@example.com", to, Some(&format!("<{id}@draft>")));
+
+    // Recipients and subject replaced; at least one recipient stays.
+    let (err, text) = tool(&e, "update_draft", json!({ "draft_id": id, "to": [], "cc": [], "bcc": [] })).await;
+    assert!(err && text.contains("at least one recipient"), "{text}");
+    let (err, text) = tool(&e, "update_draft", json!({ "draft_id": id, "to": ["Carol <carol@example.com>"], "subject": "Numbers" })).await;
+    assert!(!err, "{text}");
+    let draft = appended(&e);
+    assert!(draft.contains("To: Carol <carol@example.com>") && !draft.contains("bob@example.com"), "{draft}");
+    assert!(draft.contains("Subject: Numbers"), "{draft}");
+    assert!(draft.contains("In-Reply-To: <budget@example.com>"), "{draft}");
+
+    // send_draft still takes the same id.
+    message(&e.db(), "Drafts", 1, "Numbers", "support@example.com", r#"[{"name":null,"address":"carol@example.com"}]"#, None);
+    crate::db::drafts::upsert_staging(&e.db(), &id, Some(1), None).unwrap();
+    let (err, text) = tool(&e, "send_draft", json!({ "draft_id": id })).await;
+    assert!(!err, "{text}");
+    let queued: Option<String> = e.db().query_row("SELECT draft_id FROM outbox", [], |r| r.get(0)).unwrap();
+    assert_eq!(queued.as_deref(), Some(id.as_str()));
+
+    // The audit log names the fields changed, never their values.
+    let (detail, args): (String, String) = e
+        .db()
+        .query_row("SELECT detail, args_summary FROM mcp_audit WHERE tool = 'update_draft' AND outcome = 'ok' ORDER BY id LIMIT 1", [], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })
+        .unwrap();
+    let detail: Value = serde_json::from_str(&detail).unwrap();
+    assert_eq!(detail["changed"], json!(["body"]));
+    assert_eq!(detail["draft_id"], id.as_str());
+    assert_eq!(detail["draft_of"], "agent");
+    assert!(!args.contains("Here they are"), "{args}");
+}
+
+#[tokio::test]
+async fn update_draft_takes_sanitized_html() {
+    let e = env(Setup { mock: stored_reply_draft(), ..Default::default() }).await;
+    let id = seed_draft(&e, 7, "Re: Budget 2027", true);
+    let (err, text) = tool(&e, "update_draft", json!({ "draft_id": id, "html": "<p onclick=\"x()\">New <b>text</b></p><script>alert(1)</script>" })).await;
+    assert!(!err, "{text}");
+    let draft = appended(&e);
+    assert!(draft.contains("<b>text</b>") && draft.contains("text/plain"), "{draft}");
+    for gone in ["onclick", "<script", "alert(1)"] {
+        assert!(!draft.contains(gone), "{gone} left in the draft: {draft}");
+    }
+}
+
+#[tokio::test]
+async fn update_draft_replaces_or_adds_files() {
+    let e = env(Setup { mock: stored_reply_draft(), ..Default::default() }).await;
+    // A draft with a file: made by create_draft, then seen at uid 7.
+    let (err, text) = tool(&e, "create_draft", json!({ "to": ["bob@example.com"], "subject": "Re: Budget 2027", "body": "x", "attachments": [{ "filename": "old.txt", "content_type": "text/plain", "base64": b64(b"old") }] })).await;
+    assert!(!err, "{text}");
+    let id = json_tail(&text)["draft_id"].as_str().unwrap().to_string();
+    // The mock keeps no appended copy: each version is read as the one at uid 7.
+    let at_7 = || {
+        message(&e.db(), "Drafts", 7, "Re: Budget 2027", "support@example.com", r#"[{"name":null,"address":"bob@example.com"}]"#, None);
+        crate::db::drafts::upsert_staging(&e.db(), &id, Some(7), None).unwrap();
+    };
+    at_7();
+    let old_path = crate::db::drafts::get_draft_attachments(&e.db(), &id).unwrap()[0].file_path.clone();
+
+    // Left out: the files stay.
+    let (err, text) = tool(&e, "update_draft", json!({ "draft_id": id, "subject": "Numbers" })).await;
+    assert!(!err, "{text}");
+    assert_eq!(json_tail(&text)["attachments"], 1);
+    assert_eq!(draft_files(&e, &id).len(), 1);
+
+    // keep_attachments: added to them.
+    at_7();
+    let new = json!([{ "filename": "new.csv", "content_type": "text/csv", "base64": b64(b"a,b") }]);
+    let (err, text) = tool(&e, "update_draft", json!({ "draft_id": id, "attachments": new, "keep_attachments": true })).await;
+    assert!(!err, "{text}");
+    assert_eq!(json_tail(&text)["attachments"], 2);
+    let names: Vec<String> = draft_files(&e, &id).into_iter().map(|f| f.0).collect();
+    assert_eq!(names, ["old.txt", "new.csv"]);
+
+    // Given without keep_attachments: they replace the draft's files.
+    at_7();
+    let (err, text) = tool(&e, "update_draft", json!({ "draft_id": id, "attachments": [{ "filename": "final.txt", "base64": b64(b"final") }] })).await;
+    assert!(!err, "{text}");
+    assert_eq!(json_tail(&text)["attachments"], 1);
+    assert_eq!(draft_files(&e, &id), vec![("final.txt".to_string(), "application/octet-stream".to_string(), b"final".to_vec())]);
+    assert!(!std::path::Path::new(&old_path).exists(), "the old file removed from disk");
+
+    // An empty list removes them all.
+    at_7();
+    let (err, text) = tool(&e, "update_draft", json!({ "draft_id": id, "attachments": [] })).await;
+    assert!(!err, "{text}");
+    assert!(draft_files(&e, &id).is_empty());
+
+    // Too many together with the draft's own: refused, nothing changed.
+    let one = |i: usize| json!({ "filename": format!("f{i}.txt"), "base64": b64(b"x") });
+    at_7();
+    let (err, text) = tool(&e, "update_draft", json!({ "draft_id": id, "attachments": (0..15).map(one).collect::<Vec<_>>() })).await;
+    assert!(!err, "{text}");
+    at_7();
+    let (err, text) = tool(&e, "update_draft", json!({ "draft_id": id, "attachments": (15..21).map(one).collect::<Vec<_>>(), "keep_attachments": true })).await;
+    assert!(err && text.contains("At most"), "{text}");
+    assert_eq!(draft_files(&e, &id).len(), 15);
+}
+
+#[tokio::test]
+async fn agents_change_the_users_drafts_but_never_send_them() {
+    let mut bodies = reply_draft_bodies();
+    bodies.push(ImapMessageBody {
+        uid: 8,
+        text_plain: Some("Logo below".into()),
+        text_html: Some(r#"<p>Logo below</p><img src="cid:logo@example.com">"#.into()),
+        attachments: vec![],
+        raw_headers: "From: alice@example.com\r\nTo: bob@example.com\r\n".into(),
+        pgp_status: None,
+    });
+    let e = env(Setup {
+        mock: MockImapClient::new().with_bodies(bodies),
+        config: |c| c.smtp_host = Some("smtp.example.com".into()),
+        ..Default::default()
+    })
+    .await;
+    let users_own = seed_draft(&e, 7, "Re: Budget 2027", false);
+
+    // get_message gives the id of a draft Rave saved, and whose it is.
+    let (err, text) = tool(&e, "get_message", json!({ "folder": "Drafts", "uid": 7 })).await;
+    assert!(!err, "{text}");
+    let view = data_of(&text);
+    assert_eq!(view["draft_id"], users_own.as_str());
+    assert_eq!(view["draft_of"], "user");
+
+    // The user's draft can be changed...
+    let (err, text) = tool(&e, "update_draft", json!({ "draft_id": users_own, "subject": "Budget numbers" })).await;
+    assert!(!err, "{text}");
+    assert_eq!(json_tail(&text)["draft_of"], "user");
+    assert!(appended(&e).contains("Subject: Budget numbers"));
+    // ...and stays the user's: an agent still cannot send it.
+    assert_eq!(crate::db::drafts::mcp_token_of(&e.db(), &users_own).unwrap(), None, "not marked as an agent's");
+    message(&e.db(), "Drafts", 1, "Budget numbers", "support@example.com", r#"[{"name":null,"address":"bob@example.com"}]"#, None);
+    let (err, text) = tool(&e, "send_draft", json!({ "draft_id": users_own })).await;
+    assert!(err && text.contains("not made by an AI agent"), "{text}");
+    let queued: i64 = e.db().query_row("SELECT COUNT(*) FROM outbox", [], |r| r.get(0)).unwrap();
+    assert_eq!(queued, 0, "nothing queued");
+    let detail: String = e.db().query_row("SELECT detail FROM mcp_audit WHERE tool = 'update_draft' AND outcome = 'ok'", [], |r| r.get(0)).unwrap();
+    assert_eq!(serde_json::from_str::<Value>(&detail).unwrap()["draft_of"], "user");
+
+    // Images in the text: the user changes it in Rave.
+    let with_images = seed_draft(&e, 8, "Logo", true);
+    let (err, text) = tool(&e, "update_draft", json!({ "draft_id": with_images, "subject": "Logo 2" })).await;
+    assert!(err && text.contains("images"), "{text}");
+
+    for bad in ["not-a-uuid", &uuid::Uuid::new_v4().to_string()] {
+        let (err, text) = tool(&e, "update_draft", json!({ "draft_id": bad, "subject": "x" })).await;
+        assert!(err && (text.contains("Not a draft id") || text.contains("No such draft")), "{text}");
+        let (err, text) = tool(&e, "delete_draft", json!({ "draft_id": bad })).await;
+        assert!(err && (text.contains("Not a draft id") || text.contains("No such draft")), "{text}");
+    }
+
+    // The user's draft can be discarded too; the audit log says whose it was.
+    let (err, text) = tool(&e, "delete_draft", json!({ "draft_id": users_own })).await;
+    assert!(!err, "{text}");
+    assert!(crate::db::drafts::get_staging(&e.db(), &users_own).unwrap().is_none());
+    let detail: String = e.db().query_row("SELECT detail FROM mcp_audit WHERE tool = 'delete_draft' AND outcome = 'ok'", [], |r| r.get(0)).unwrap();
+    assert_eq!(serde_json::from_str::<Value>(&detail).unwrap()["draft_of"], "user");
+}
+
+#[tokio::test]
+async fn search_mail_gives_the_draft_id_of_drafts() {
+    let e = env(Setup::default()).await;
+    let id = seed_draft(&e, 7, "Quarterly numbers", true);
+    test_search_engine(e.data())
+        .open_user_index(&e.user_hash)
+        .unwrap()
+        .index_message(&crate::search::engine::IndexableMessage {
+            uid: 7,
+            folder: "Drafts".into(),
+            subject: "Quarterly numbers".into(),
+            from_address: LOGIN.into(),
+            from_name: "Alice".into(),
+            to_addresses: "[]".into(),
+            body_text: "Draft about the quarterly numbers".into(),
+            date_epoch: 1_793_000_000,
+            has_attachments: false,
+            attachments: None,
+        })
+        .unwrap();
+    index(&e, 1, "Quarterly numbers", "From Bob", None);
+    let (err, text) = tool(&e, "search_mail", json!({ "query": "quarterly" })).await;
+    assert!(!err, "{text}");
+    let rows = data_of(&text)["results"].as_array().unwrap().clone();
+    let draft = rows.iter().find(|r| r["folder"] == "Drafts").expect("the draft is found");
+    assert_eq!(draft["draft_id"], id.as_str());
+    assert_eq!(draft["draft_of"], "agent");
+    let inbox = rows.iter().find(|r| r["folder"] == "INBOX").expect("the mail is found");
+    assert!(inbox.get("draft_id").is_none(), "{inbox}");
+}
+
+#[tokio::test]
+async fn delete_draft_discards_an_agent_draft_as_discard_does() {
+    let e = env(Setup { mock: stored_reply_draft(), ..Default::default() }).await;
+    let (err, text) = tool(&e, "create_draft", json!({ "to": ["bob@example.com"], "subject": "Re: Budget 2027", "body": "x", "attachments": [{ "filename": "a.txt", "base64": b64(b"a") }] })).await;
+    assert!(!err, "{text}");
+    let id = json_tail(&text)["draft_id"].as_str().unwrap().to_string();
+    message(&e.db(), "Drafts", 7, "Re: Budget 2027", "support@example.com", r#"[{"name":null,"address":"bob@example.com"}]"#, None);
+    crate::db::drafts::upsert_staging(&e.db(), &id, Some(7), None).unwrap();
+    let file = crate::db::drafts::get_draft_attachments(&e.db(), &id).unwrap()[0].file_path.clone();
+
+    let (err, text) = tool(&e, "delete_draft", json!({ "draft_id": id })).await;
+    assert!(!err, "{text}");
+    assert_eq!(serde_json::from_str::<Value>(&text).unwrap()["status"], "deleted");
+    assert!(crate::db::drafts::get_staging(&e.db(), &id).unwrap().is_none(), "staging gone");
+    assert!(crate::db::messages::get_single_message(&e.db(), "Drafts", 7).unwrap().is_none(), "gone from Drafts");
+    assert!(!std::path::Path::new(&file).exists(), "its files removed");
+    // Gone: neither send_draft nor a second discard finds it.
+    let (err, text) = tool(&e, "delete_draft", json!({ "draft_id": id })).await;
+    assert!(err && text.contains("No such draft"), "{text}");
+
+    let detail: String = e.db().query_row("SELECT detail FROM mcp_audit WHERE tool = 'delete_draft' AND outcome = 'ok'", [], |r| r.get(0)).unwrap();
+    let detail: Value = serde_json::from_str(&detail).unwrap();
+    assert_eq!(detail, json!({ "draft_id": id, "draft_of": "agent", "subject": "Re: Budget 2027" }));
 }
 
 #[tokio::test]
