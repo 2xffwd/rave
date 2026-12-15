@@ -154,6 +154,11 @@ pub async fn shutdown_user(ctx: &UserServices, user_hash: &str) -> ShutdownRepor
         Ok(n) => report.app_tokens = n,
         Err(e) => tracing::warn!(error = %e, "Shutdown: could not revoke the app tokens"),
     }
+    // Files: the user's public links and shares, and those made with them.
+    let hash = user_hash.to_string();
+    if let Err(e) = db::server::with_server_db(&ctx.server_db, move |c| crate::files::sharing::forget_user(c, &hash)).await {
+        tracing::warn!(error = %e, "Shutdown: could not remove the file links and shares");
+    }
 
     let mut tasks: Vec<JoinHandle<()>> = Vec::new();
     tasks.extend(ctx.sync_worker_manager.stop(user_hash));

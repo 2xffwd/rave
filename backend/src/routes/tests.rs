@@ -125,6 +125,9 @@
             files_quota_mb: 5120,
             files_max_upload_mb: 2048,
             files_dir: None,
+            files_public_links: true,
+            files_public_link_max_days: 0,
+            files_sharing: true,
             server_search: "auto".into(),
             body_cache_days: "30".into(),
             body_cache_recent_open_days: 14,
@@ -246,6 +249,9 @@
             files_quota_mb: 5120,
             files_max_upload_mb: 2048,
             files_dir: None,
+            files_public_links: true,
+            files_public_link_max_days: 0,
+            files_sharing: true,
             server_search: "auto".into(),
             body_cache_days: "30".into(),
             body_cache_recent_open_days: 14,
@@ -367,6 +373,9 @@
             files_quota_mb: 5120,
             files_max_upload_mb: 2048,
             files_dir: None,
+            files_public_links: true,
+            files_public_link_max_days: 0,
+            files_sharing: true,
             server_search: "auto".into(),
             body_cache_days: "30".into(),
             body_cache_recent_open_days: 14,
@@ -605,6 +614,9 @@
             files_quota_mb: 5120,
             files_max_upload_mb: 2048,
             files_dir: None,
+            files_public_links: true,
+            files_public_link_max_days: 0,
+            files_sharing: true,
             server_search: "auto".into(),
             body_cache_days: "30".into(),
             body_cache_recent_open_days: 14,
@@ -726,6 +738,9 @@
             files_quota_mb: 5120,
             files_max_upload_mb: 2048,
             files_dir: None,
+            files_public_links: true,
+            files_public_link_max_days: 0,
+            files_sharing: true,
             server_search: "auto".into(),
             body_cache_days: "30".into(),
             body_cache_recent_open_days: 14,
@@ -9626,6 +9641,7 @@ mod webhooks;
 mod files;
 
 mod files_import;
+mod files_share;
 
 mod search_all;
 

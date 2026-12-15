@@ -613,6 +613,26 @@ pub struct AppConfig {
     #[serde(default)]
     pub files_dir: Option<String>,
 
+    /// `FILES_PUBLIC_LINKS`: users may make public links to their files and
+    /// folders (`crate::files::sharing`, the page at `/s/<token>`). On by
+    /// default with Files; off: no new links, and existing ones stop
+    /// answering (kept, so turning it on again brings them back). Never in
+    /// the demo.
+    #[serde(default = "default_true")]
+    pub files_public_links: bool,
+
+    /// `FILES_PUBLIC_LINK_MAX_DAYS`: the longest expiry a public link may
+    /// have, in days. 0 (default): no cap, and links without an expiry are
+    /// allowed.
+    #[serde(default)]
+    pub files_public_link_max_days: u32,
+
+    /// `FILES_SHARING`: users may share files and folders read-only with
+    /// other users of this server ("Shared with me"). On by default with
+    /// Files; never in the demo.
+    #[serde(default = "default_true")]
+    pub files_sharing: bool,
+
     /// When search also asks the IMAP server (Dovecot FTS) for body matches:
     /// `auto` (default) until Rave's own index covers the mailbox (bodies and,
     /// with TIKA_URL, attachments), `always`, or `off`.
@@ -833,6 +853,9 @@ impl AppConfig {
         self.mcp_oauth_enabled = false;
         // Nothing leaves the demo for addresses visitors type.
         self.webhooks_enabled = false;
+        // No public links or shares out of the shared demo account.
+        self.files_public_links = false;
+        self.files_sharing = false;
         self.image_proxy_enabled = false;
         self.avatars_enabled = false;
         self.link_proxy_enabled = false;
@@ -998,6 +1021,16 @@ impl AppConfig {
     /// `FILES_DIR` when set (not blank).
     pub fn files_dir(&self) -> Option<&str> {
         self.files_dir.as_deref().map(str::trim).filter(|d| !d.is_empty())
+    }
+
+    /// Public links to files (`FILES_ENABLED` and `FILES_PUBLIC_LINKS`).
+    pub fn files_public_links_on(&self) -> bool {
+        self.files_enabled && self.files_public_links && !self.demo.mode
+    }
+
+    /// Sharing files with other users (`FILES_ENABLED` and `FILES_SHARING`).
+    pub fn files_sharing_on(&self) -> bool {
+        self.files_enabled && self.files_sharing && !self.demo.mode
     }
 
     /// At start, with Files on and `FILES_DIR` set: it must be an absolute
