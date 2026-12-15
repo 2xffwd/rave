@@ -5247,6 +5247,7 @@
     "renameTitle": "Byt namn på {name}",
     "moveTitle": "{count, plural, one {Flytta # objekt} other {Flytta # objekt}}",
     "moveHere": "Flytta hit",
+    "dragItems": "{count, plural, one {# objekt} other {# objekt}}",
     "moved": "{count, plural, one {# objekt flyttat} other {# objekt flyttade}}",
     "deleteForeverTitle": "{count, plural, one {Ta bort # objekt permanent?} other {Ta bort # objekt permanent?}}",
     "deleteForeverText": "De tas bort med alla sina versioner och kan inte återfås.",

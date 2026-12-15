@@ -6,6 +6,7 @@ import { ChevronDown, ChevronRight, Clock, HardDrive, Import, MessageCircle, Pap
 import { apiGet } from "@/lib/api";
 import { useFilesUsage, useSubfolders } from "@/hooks/useFiles";
 import { collectDataTransfer, dragHasFiles } from "@/lib/filesUpload";
+import { moveDropHandlers } from "@/lib/filesDrag";
 import { useUploadStore } from "@/stores/useUploadStore";
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -16,14 +17,22 @@ import { FilesImportDialog } from "./FilesImport";
 const ITEM = "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-sidebar-foreground/10";
 const ACTIVE = "bg-sidebar-accent font-medium";
 
-/** Files and folders dropped on a place of the sidebar go up into that folder. */
-function useDropInto(folder: number | null) {
+type MoveInto = (ids: number[], target: number | null) => void;
+
+/**
+ * Files and folders dropped on a place of the sidebar go up into that
+ * folder; items dragged from the list move there (`chain`: the folder and
+ * those above it, which a folder cannot go into).
+ */
+function useDropInto(folder: number | null, chain: number[], onMoveInto?: MoveInto) {
   const enqueue = useUploadStore((s) => s.enqueue);
   const [over, setOver] = useState(false);
+  const move = onMoveInto && moveDropHandlers(folder, chain, onMoveInto, setOver);
   return {
     over,
     props: {
       onDragOver: (e: DragEvent) => {
+        if (move && move.onDragOver(e)) return;
         if (!dragHasFiles(e)) return;
         e.preventDefault();
         e.stopPropagation();
@@ -32,6 +41,7 @@ function useDropInto(folder: number | null) {
       },
       onDragLeave: () => setOver(false),
       onDrop: (e: DragEvent) => {
+        if (move && move.onDrop(e)) return;
         if (!dragHasFiles(e)) return;
         e.preventDefault();
         e.stopPropagation();
@@ -50,6 +60,8 @@ function TreeNode({
   activeId,
   openPath,
   onOpen,
+  above,
+  onMoveInto,
 }: {
   id: number;
   name: string;
@@ -57,6 +69,9 @@ function TreeNode({
   activeId: number | null;
   openPath: number[];
   onOpen: (id: number) => void;
+  /** The folders above this one. */
+  above: number[];
+  onMoveInto?: MoveInto;
 }) {
   const t = useTranslations("files");
   const onPath = openPath.includes(id);
@@ -69,7 +84,8 @@ function TreeNode({
     if (onPath) setExpanded(true);
   }
   const { folders } = useSubfolders(id, expanded);
-  const drop = useDropInto(id);
+  const chain = [id, ...above];
+  const drop = useDropInto(id, chain, onMoveInto);
   return (
     <li>
       <div
@@ -94,7 +110,7 @@ function TreeNode({
       {expanded && folders.length > 0 && (
         <ul>
           {folders.map((f) => (
-            <TreeNode key={f.id} id={f.id} name={f.name} depth={depth + 1} activeId={activeId} openPath={openPath} onOpen={onOpen} />
+            <TreeNode key={f.id} id={f.id} name={f.name} depth={depth + 1} activeId={activeId} openPath={openPath} onOpen={onOpen} above={chain} onMoveInto={onMoveInto} />
           ))}
         </ul>
       )}
@@ -107,16 +123,19 @@ export function FilesSidebar({
   place,
   openPath,
   onPlace,
+  onMoveInto,
 }: {
   place: FilesPlace;
   /** The folders down to the one open, so the tree shows it. */
   openPath: number[];
   onPlace: (place: FilesPlace) => void;
+  /** Items dragged from the list onto My files or a folder of the tree move there. */
+  onMoveInto?: MoveInto;
 }) {
   const t = useTranslations("files");
   const { folders } = useSubfolders(null);
   const usage = useFilesUsage();
-  const drop = useDropInto(null);
+  const drop = useDropInto(null, [], onMoveInto);
   const [importing, setImporting] = useState(false);
   // Chat files: listed once the server has them (`available`).
   const chat = useQuery({
@@ -154,6 +173,8 @@ export function FilesSidebar({
                     activeId={activeFolder}
                     openPath={openPath}
                     onOpen={(id) => onPlace({ kind: "folder", id })}
+                    above={[]}
+                    onMoveInto={onMoveInto}
                   />
                 ))}
               </ul>

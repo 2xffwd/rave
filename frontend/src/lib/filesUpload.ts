@@ -10,6 +10,7 @@
 import { useAuthStore } from "@/stores/useAuthStore";
 import { ApiRequestError, type ApiErrorBody } from "@/lib/apiErrors";
 import type { FileUploadResponse, UploadConflict } from "@/types/files";
+import { FILES_DRAG_TYPE } from "@/lib/filesDrag";
 
 /** A file and where it goes: its relative path (the name alone at the top). */
 export interface UploadItem {
@@ -149,9 +150,10 @@ export function collectFileList(files: FileList | File[]): CollectedUpload {
   };
 }
 
-/** Whether a drag carries files (not text or a link from the page). */
+/** Whether a drag carries files (not text or a link from the page, nor items moved inside Files). */
 export function dragHasFiles(e: { dataTransfer: DataTransfer | null }): boolean {
-  return Array.from(e.dataTransfer?.types ?? []).includes("Files");
+  const types = Array.from(e.dataTransfer?.types ?? []);
+  return types.includes("Files") && !types.includes(FILES_DRAG_TYPE);
 }
 
 /** The path's folder part ("a/b" of "a/b/c.txt"), or "" at the top. */

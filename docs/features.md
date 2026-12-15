@@ -395,7 +395,10 @@ at the bottom on phones (Settings → Mobile). Its sidebar has *My files* (a tre
   opens a folder or previews a file (images, PDFs, text; office files when the server converts
   them, `OFFICE_CONVERTER_URL` or `OFFICE_CLI_URL`); other files download. Select rows with their box, Ctrl/⌘ or
   Shift to download, move (a folder picker), tag or delete several at once; the ⋯ of a row has
-  rename and move too. Delete puts things in the trash (Undo in the toast); the trash restores
+  rename and move too. On a desktop, drag a row (or the selected rows, when you drag one of
+  them) onto a folder in the list, a folder in the tree, *My files* or a folder of the path
+  above the list to move it there. A right-click on a row (or Shift+F10) opens its ⋯ actions
+  at the pointer, or those of the selection when the row is one of several selected. Delete puts things in the trash (Undo in the toast); the trash restores
   them, or deletes some or all forever after asking. *Details* (the ⓘ) shows a file's dates,
   where it is, its tags, the mail it came from (a link to the message) and its versions.
 - **Phones**: a tap opens the preview, the ⋯ opens the actions in a sheet (including Select),

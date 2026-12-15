@@ -5247,6 +5247,7 @@
     "renameTitle": "Omdøb {name}",
     "moveTitle": "{count, plural, one {Flyt # element} other {Flyt # elementer}}",
     "moveHere": "Flyt hertil",
+    "dragItems": "{count, plural, one {# element} other {# elementer}}",
     "moved": "{count, plural, one {# element flyttet} other {# elementer flyttet}}",
     "deleteForeverTitle": "{count, plural, one {Slet # element permanent?} other {Slet # elementer permanent?}}",
     "deleteForeverText": "De fjernes med alle deres versioner og kan ikke hentes tilbage.",

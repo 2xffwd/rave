@@ -1,14 +1,17 @@
 "use client";
 
-import { useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
-import { DropdownMenu } from "radix-ui";
-import { ArrowDown, ArrowUp, MoreHorizontal } from "lucide-react";
+import { useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { ContextMenu, DropdownMenu } from "radix-ui";
+import { ArrowDown, ArrowUp, Check, ChevronRight, MoreHorizontal, Tag } from "lucide-react";
 import { Sheet } from "@/components/ui/Sheet";
 import { collectDataTransfer, dragHasFiles } from "@/lib/filesUpload";
+import { endFilesDrag, moveDropHandlers, startFilesDrag } from "@/lib/filesDrag";
+import { useTags } from "@/hooks/useTags";
 import { useUploadStore } from "@/stores/useUploadStore";
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { FileEntry, FileSort } from "@/types/files";
+import type { MessageTag } from "@/types/generated/MessageTag";
 import { FileTags, FileTypeIcon, fileDate, fileSize, useFileTypeLabel } from "./parts";
 
 /** An action on an item: in its ⋯ menu (a sheet on phones). */
@@ -18,6 +21,59 @@ export interface FileAction {
   icon: ReactNode;
   onSelect: () => void;
   destructive?: boolean;
+}
+
+/** What a row's context menu holds: its ⋯ actions, or those of the selection (with tagging). */
+export interface RowMenu {
+  label: string;
+  /** Shown above the actions (the selection's count). */
+  heading?: string;
+  actions: FileAction[];
+  tags?: { applied: Set<string>; partly: Set<string>; onToggle: (tag: MessageTag, on: boolean) => void };
+}
+
+const MENU = "z-50 min-w-48 rounded-md border border-border bg-popover p-1 shadow-md";
+const MENU_ITEM = "flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm outline-none data-[highlighted]:bg-accent";
+
+function TagSubmenu({ tags: { applied, partly, onToggle } }: { tags: NonNullable<RowMenu["tags"]> }) {
+  const t = useTranslations("files");
+  const tr = useTranslations("tags");
+  const { data } = useTags();
+  const tags = data?.tags ?? [];
+  return (
+    <ContextMenu.Sub>
+      <ContextMenu.SubTrigger className={cn(MENU_ITEM, "data-[state=open]:bg-accent")}>
+        <Tag className="size-4" />
+        {t("tag")}
+        <ChevronRight className="ml-auto size-3.5 text-muted-foreground" aria-hidden />
+      </ContextMenu.SubTrigger>
+      <ContextMenu.Portal>
+        <ContextMenu.SubContent sideOffset={4} className={cn(MENU, "max-h-72 overflow-y-auto")} data-testid="files-tag-menu">
+          {tags.length === 0 && <div className="px-2 py-1.5 text-sm text-muted-foreground">{tr("noTagsYet")}</div>}
+          {tags.map((tag) => {
+            const on = applied.has(tag.id);
+            return (
+              <ContextMenu.CheckboxItem
+                key={tag.id}
+                checked={on ? true : partly.has(tag.id) ? "indeterminate" : false}
+                onSelect={(e) => {
+                  e.preventDefault();
+                  onToggle(tag, !on);
+                }}
+                className={MENU_ITEM}
+              >
+                <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: tag.color }} aria-hidden />
+                <span className="min-w-0 flex-1 truncate">{tag.name}</span>
+                <ContextMenu.ItemIndicator>
+                  <Check className="size-3.5 text-primary" />
+                </ContextMenu.ItemIndicator>
+              </ContextMenu.CheckboxItem>
+            );
+          })}
+        </ContextMenu.SubContent>
+      </ContextMenu.Portal>
+    </ContextMenu.Sub>
+  );
 }
 
 function ActionsMenu({ item, actions, isMobile }: { item: FileEntry; actions: FileAction[]; isMobile: boolean }) {
@@ -70,16 +126,9 @@ function ActionsMenu({ item, actions, isMobile }: { item: FileEntry; actions: Fi
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>{trigger}</DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content align="end" sideOffset={4} className="z-50 min-w-48 rounded-md border border-border bg-popover p-1 shadow-md">
+        <DropdownMenu.Content align="end" sideOffset={4} className={MENU}>
           {actions.map((a) => (
-            <DropdownMenu.Item
-              key={a.key}
-              onSelect={a.onSelect}
-              className={cn(
-                "flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm outline-none data-[highlighted]:bg-accent",
-                a.destructive && "text-destructive",
-              )}
-            >
+            <DropdownMenu.Item key={a.key} onSelect={a.onSelect} className={cn(MENU_ITEM, a.destructive && "text-destructive")}>
               {a.icon}
               {a.label}
             </DropdownMenu.Item>
@@ -126,7 +175,11 @@ function SortHeader({
  * date, size and tags (a second line on phones), a checkbox to select, and
  * a ⋯ menu. A click on the name opens (a folder, or the preview); a click
  * elsewhere on the row selects it (Ctrl/⌘ adds, Shift a range). Files and
- * folders dragged from the computer onto a folder row go up into it.
+ * folders dragged from the computer onto a folder row go up into it; on a
+ * desktop rows (the selection, or the row alone) are dragged onto a folder
+ * row to move them there. A right-click (or Shift+F10, the context-menu
+ * key) opens the row's actions at the pointer, or the selection's when the
+ * row is one of several selected.
  */
 export function FileTable({
   items,
@@ -143,6 +196,8 @@ export function FileTable({
   label,
   selecting = false,
   dropOnFolders = true,
+  onMoveInto,
+  menuFor,
 }: {
   items: FileEntry[];
   isMobile: boolean;
@@ -160,13 +215,20 @@ export function FileTable({
   label: string;
   /** Phones: checkboxes shown (selecting from the ⋯ sheet). */
   selecting?: boolean;
+  /** Uploads dropped on a folder row go into it. */
   dropOnFolders?: boolean;
+  /** Rows can be dragged (desktop) and dropped on folder rows, which moves them there. */
+  onMoveInto?: (ids: number[], target: number | null) => void;
+  /** The context menu of a row (desktop); without it the row's ⋯ actions. */
+  menuFor?: (item: FileEntry) => RowMenu;
 }) {
   const t = useTranslations("files");
   const typeLabel = useFileTypeLabel();
   const enqueue = useUploadStore((s) => s.enqueue);
   const [anchor, setAnchor] = useState<number | null>(null);
   const [dropOn, setDropOn] = useState<number | null>(null);
+  const [menuItem, setMenuItem] = useState<FileEntry | null>(null);
+  const menuRow = useRef<HTMLElement | null>(null);
   const allSelected = items.length > 0 && items.every((i) => selected.has(i.id));
   const showChecks = !isMobile || selecting || selected.size > 0;
 
@@ -200,7 +262,36 @@ export function FileTable({
     onSelect(new Set([item.id]), item.id);
   };
 
+  /** Opens the context menu at a row (from the keyboard): under its name. */
+  const openMenuAt = (row: HTMLElement) => {
+    const r = row.getBoundingClientRect();
+    row.dispatchEvent(new window.MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: r.left + 32, clientY: r.top + r.height / 2 }));
+  };
+
+  /** A right-click on a row not selected selects it alone; the menu then opens (the tbody's trigger). */
+  const rowMenu = (e: MouseEvent<HTMLTableRowElement>, item: FileEntry) => {
+    if (isMobile) return;
+    // From the keyboard a browser may give no position: open it at the row.
+    if (e.clientX === 0 && e.clientY === 0) {
+      e.preventDefault();
+      e.stopPropagation();
+      openMenuAt(e.currentTarget);
+      return;
+    }
+    if (!selected.has(item.id)) {
+      setAnchor(item.id);
+      onSelect(new Set([item.id]), item.id);
+    }
+    menuRow.current = e.currentTarget;
+    setMenuItem(item);
+  };
+
   const keyRow = (e: KeyboardEvent<HTMLTableRowElement>, item: FileEntry, index: number) => {
+    if (!isMobile && (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10"))) {
+      e.preventDefault();
+      openMenuAt(e.currentTarget);
+      return;
+    }
     if (e.target !== e.currentTarget) return;
     if (e.key === "Enter") {
       e.preventDefault();
@@ -215,141 +306,193 @@ export function FileTable({
     }
   };
 
-  const dropProps = (item: FileEntry) =>
-    dropOnFolders && item.kind === "folder"
-      ? {
-          onDragOver: (e: DragEvent) => {
-            if (!dragHasFiles(e)) return;
-            e.preventDefault();
-            e.stopPropagation();
-            e.dataTransfer.dropEffect = "copy";
-            setDropOn(item.id);
-          },
-          onDragLeave: () => setDropOn((d) => (d === item.id ? null : d)),
-          onDrop: (e: DragEvent) => {
-            if (!dragHasFiles(e)) return;
-            e.preventDefault();
-            e.stopPropagation();
-            setDropOn(null);
-            void collectDataTransfer(e.dataTransfer).then((u) => enqueue(u, item.id));
-          },
-        }
-      : {};
+  const canDrag = !!onMoveInto && !isMobile;
+
+  /** Dragging a selected row takes the selection, any other row only itself. */
+  const dragStart = (e: DragEvent, item: FileEntry) => {
+    const dragged = selected.has(item.id) ? items.filter((i) => selected.has(i.id)) : [item];
+    startFilesDrag(e, dragged, dragged.length === 1 ? dragged[0].name : t("dragItems", { count: dragged.length }));
+  };
+
+  const dropProps = (item: FileEntry) => {
+    if (item.kind !== "folder" || item.trashed_at !== null || (!dropOnFolders && !onMoveInto)) return {};
+    const move = onMoveInto && moveDropHandlers(item.id, [item.id], onMoveInto, (on) => setDropOn((d) => (on ? item.id : d === item.id ? null : d)));
+    return {
+      onDragOver: (e: DragEvent) => {
+        if (move && move.onDragOver(e)) return;
+        if (!dropOnFolders || !dragHasFiles(e)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        e.dataTransfer.dropEffect = "copy";
+        setDropOn(item.id);
+      },
+      onDragLeave: () => setDropOn((d) => (d === item.id ? null : d)),
+      onDrop: (e: DragEvent) => {
+        if (move && move.onDrop(e)) return;
+        if (!dropOnFolders || !dragHasFiles(e)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        setDropOn(null);
+        void collectDataTransfer(e.dataTransfer).then((u) => enqueue(u, item.id));
+      },
+    };
+  };
+
+  // The item may have gone (moved, deleted) while its menu was open.
+  const menuTarget = menuItem && items.find((i) => i.id === menuItem.id);
+  const menu: RowMenu | null = menuTarget ? (menuFor?.(menuTarget) ?? { label: t("actionsFor", { name: menuTarget.name }), actions: actionsFor(menuTarget) }) : null;
+  const menuItems = (destructive: boolean) =>
+    menu?.actions
+      .filter((a) => !!a.destructive === destructive)
+      .map((a) => (
+        <ContextMenu.Item key={a.key} onSelect={a.onSelect} className={cn(MENU_ITEM, a.destructive && "text-destructive")}>
+          {a.icon}
+          {a.label}
+        </ContextMenu.Item>
+      ));
 
   return (
-    <table className="w-full table-fixed border-collapse text-sm" aria-label={label} data-testid="file-table">
-      {/* Phones: no header row (the second line of each row says what it holds; a hidden thead still took its height). */}
-      {!isMobile && (
-      <thead className="sticky top-0 z-10 bg-background text-left text-xs text-muted-foreground">
-        <tr className="border-b border-border">
-          {showChecks && (
+    <ContextMenu.Root>
+      <table className="w-full table-fixed border-collapse text-sm" aria-label={label} data-testid="file-table">
+        {/* Phones: no header row (the second line of each row says what it holds; a hidden thead still took its height). */}
+        {!isMobile && (
+        <thead className="sticky top-0 z-10 bg-background text-left text-xs text-muted-foreground">
+          <tr className="border-b border-border">
+            {showChecks && (
+              <th className="w-10 px-2 py-2">
+                <input
+                  type="checkbox"
+                  className="size-4 align-middle accent-primary"
+                  checked={allSelected}
+                  aria-label={t("selectAll")}
+                  onChange={() => onSelect(allSelected ? new Set() : new Set(items.map((i) => i.id)))}
+                />
+              </th>
+            )}
+            <SortHeader column="name" label={t("columns.name")} sort={sort} order={order} onSort={onSort} />
+            {!isMobile && <SortHeader column="modified" label={t("columns.modified")} sort={sort} order={order} onSort={onSort} className="w-36" />}
+            {!isMobile && <SortHeader column="size" label={t("columns.size")} sort={sort} order={order} onSort={onSort} className="w-24 text-right" />}
+            {!isMobile && <SortHeader column="type" label={t("columns.type")} sort={sort} order={order} onSort={onSort} className="w-28" />}
             <th className="w-10 px-2 py-2">
-              <input
-                type="checkbox"
-                className="size-4 align-middle accent-primary"
-                checked={allSelected}
-                aria-label={t("selectAll")}
-                onChange={() => onSelect(allSelected ? new Set() : new Set(items.map((i) => i.id)))}
-              />
+              <span className="sr-only">{t("columns.actions")}</span>
             </th>
-          )}
-          <SortHeader column="name" label={t("columns.name")} sort={sort} order={order} onSort={onSort} />
-          {!isMobile && <SortHeader column="modified" label={t("columns.modified")} sort={sort} order={order} onSort={onSort} className="w-36" />}
-          {!isMobile && <SortHeader column="size" label={t("columns.size")} sort={sort} order={order} onSort={onSort} className="w-24 text-right" />}
-          {!isMobile && <SortHeader column="type" label={t("columns.type")} sort={sort} order={order} onSort={onSort} className="w-28" />}
-          <th className="w-10 px-2 py-2">
-            <span className="sr-only">{t("columns.actions")}</span>
-          </th>
-        </tr>
-      </thead>
-      )}
-      <tbody>
-        {items.map((item, index) => {
-          const isSel = selected.has(item.id);
-          const meta = item.kind === "folder" ? fileDate(item.modified_at) : `${fileSize(item.size)} · ${fileDate(item.modified_at)}`;
-          return (
-            <tr
-              key={item.id}
-              tabIndex={0}
-              aria-selected={isSel}
-              onClick={(e) => clickRow(e, item)}
-              onDoubleClick={() => !isMobile && onOpen(item)}
-              onKeyDown={(e) => keyRow(e, item, index)}
-              className={cn(
-                "group border-b border-border outline-none focus-visible:bg-accent/60",
-                isSel ? "bg-primary/10" : "hover:bg-accent/40",
-                dropOn === item.id && "outline-2 -outline-offset-2 outline-primary",
-              )}
-              data-testid="file-row"
-              data-kind={item.kind}
-              {...dropProps(item)}
-            >
-              {showChecks && (
-                <td className="w-10 px-2 py-1.5">
-                  <input
-                    type="checkbox"
-                    className="size-4 align-middle accent-primary"
-                    checked={isSel}
-                    aria-label={t("selectItem", { name: item.name })}
-                    onChange={() => toggle(item.id)}
-                  />
-                </td>
-              )}
-              <td className={cn("px-2", isMobile ? "py-2" : "py-1.5")}>
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <FileTypeIcon type={item.file_type} className={isMobile ? "size-5" : undefined} />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => onOpen(item)}
-                        className="min-w-0 truncate text-left hover:underline"
-                        title={item.name}
-                        data-testid="file-name"
-                      >
-                        {item.name}
-                      </button>
-                      {!isMobile && <FileTags tags={item.tags} className="hidden shrink flex-nowrap overflow-hidden xl:flex" />}
-                    </div>
-                    {(isMobile || (showPath && item.path)) && (
-                      <div className="truncate text-xs text-muted-foreground">
-                        {isMobile ? meta : null}
-                        {showPath && item.path ? (
-                          onShowInFolder ? (
-                            <>
-                              {isMobile ? " · " : ""}
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  onShowInFolder(item);
-                                }}
-                                className="hover:text-foreground hover:underline"
-                                title={item.path}
-                              >
-                                {item.path}
-                              </button>
-                            </>
-                          ) : (
-                            `${isMobile ? " · " : ""}${item.path}`
-                          )
-                        ) : null}
+          </tr>
+        </thead>
+        )}
+        <ContextMenu.Trigger asChild disabled={isMobile}>
+          <tbody>
+            {items.map((item, index) => {
+              const isSel = selected.has(item.id);
+              const meta = item.kind === "folder" ? fileDate(item.modified_at) : `${fileSize(item.size)} · ${fileDate(item.modified_at)}`;
+              return (
+                <tr
+                  key={item.id}
+                  tabIndex={0}
+                  aria-selected={isSel}
+                  onClick={(e) => clickRow(e, item)}
+                  onDoubleClick={() => !isMobile && onOpen(item)}
+                  onKeyDown={(e) => keyRow(e, item, index)}
+                  onContextMenu={(e) => rowMenu(e, item)}
+                  aria-keyshortcuts={isMobile ? undefined : "Shift+F10"}
+                  className={cn(
+                    "group border-b border-border outline-none focus-visible:bg-accent/60",
+                    isSel ? "bg-primary/10" : "hover:bg-accent/40",
+                    dropOn === item.id && "outline-2 -outline-offset-2 outline-primary",
+                  )}
+                  data-testid="file-row"
+                  data-kind={item.kind}
+                  draggable={canDrag || undefined}
+                  onDragStart={canDrag ? (e) => dragStart(e, item) : undefined}
+                  onDragEnd={canDrag ? endFilesDrag : undefined}
+                  {...dropProps(item)}
+                >
+                  {showChecks && (
+                    <td className="w-10 px-2 py-1.5">
+                      <input
+                        type="checkbox"
+                        className="size-4 align-middle accent-primary"
+                        checked={isSel}
+                        aria-label={t("selectItem", { name: item.name })}
+                        onChange={() => toggle(item.id)}
+                      />
+                    </td>
+                  )}
+                  <td className={cn("px-2", isMobile ? "py-2" : "py-1.5")}>
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <FileTypeIcon type={item.file_type} className={isMobile ? "size-5" : undefined} />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => onOpen(item)}
+                            className="min-w-0 truncate text-left hover:underline"
+                            title={item.name}
+                            data-testid="file-name"
+                          >
+                            {item.name}
+                          </button>
+                          {!isMobile && <FileTags tags={item.tags} className="hidden shrink flex-nowrap overflow-hidden xl:flex" />}
+                        </div>
+                        {(isMobile || (showPath && item.path)) && (
+                          <div className="truncate text-xs text-muted-foreground">
+                            {isMobile ? meta : null}
+                            {showPath && item.path ? (
+                              onShowInFolder ? (
+                                <>
+                                  {isMobile ? " · " : ""}
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onShowInFolder(item);
+                                    }}
+                                    className="hover:text-foreground hover:underline"
+                                    title={item.path}
+                                  >
+                                    {item.path}
+                                  </button>
+                                </>
+                              ) : (
+                                `${isMobile ? " · " : ""}${item.path}`
+                              )
+                            ) : null}
+                          </div>
+                        )}
+                        {isMobile && item.tags.length > 0 && <FileTags tags={item.tags} className="mt-0.5" />}
                       </div>
-                    )}
-                    {isMobile && item.tags.length > 0 && <FileTags tags={item.tags} className="mt-0.5" />}
-                  </div>
-                </div>
-              </td>
-              {!isMobile && <td className="truncate px-2 py-1.5 text-xs text-muted-foreground">{fileDate(item.modified_at)}</td>}
-              {!isMobile && <td className="px-2 py-1.5 text-right text-xs text-muted-foreground">{item.kind === "folder" ? "—" : fileSize(item.size)}</td>}
-              {!isMobile && <td className="truncate px-2 py-1.5 text-xs text-muted-foreground">{typeLabel(item.file_type)}</td>}
-              <td className="w-10 px-1 py-1">
-                <ActionsMenu item={item} actions={actionsFor(item)} isMobile={isMobile} />
-              </td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
+                    </div>
+                  </td>
+                  {!isMobile && <td className="truncate px-2 py-1.5 text-xs text-muted-foreground">{fileDate(item.modified_at)}</td>}
+                  {!isMobile && <td className="px-2 py-1.5 text-right text-xs text-muted-foreground">{item.kind === "folder" ? "—" : fileSize(item.size)}</td>}
+                  {!isMobile && <td className="truncate px-2 py-1.5 text-xs text-muted-foreground">{typeLabel(item.file_type)}</td>}
+                  <td className="w-10 px-1 py-1">
+                    <ActionsMenu item={item} actions={actionsFor(item)} isMobile={isMobile} />
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </ContextMenu.Trigger>
+      </table>
+      <ContextMenu.Portal>
+        {menu && (
+          <ContextMenu.Content
+            aria-label={menu.label}
+            className={MENU}
+            data-testid="file-context-menu"
+            // Back to the row, also when the menu was opened from the keyboard.
+            onCloseAutoFocus={(e) => {
+              e.preventDefault();
+              if (menuRow.current?.isConnected) menuRow.current.focus();
+            }}
+          >
+            {menu.heading && <ContextMenu.Label className="px-2 py-1 text-xs font-medium text-muted-foreground">{menu.heading}</ContextMenu.Label>}
+            {menuItems(false)}
+            {menu.tags && <TagSubmenu tags={menu.tags} />}
+            {menuItems(true)}
+          </ContextMenu.Content>
+        )}
+      </ContextMenu.Portal>
+    </ContextMenu.Root>
   );
 }

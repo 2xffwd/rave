@@ -5247,6 +5247,7 @@
     "renameTitle": "Rinomina {name}",
     "moveTitle": "{count, plural, one {Sposta # elemento} other {Sposta # elementi}}",
     "moveHere": "Sposta qui",
+    "dragItems": "{count, plural, one {# elemento} other {# elementi}}",
     "moved": "{count, plural, one {# elemento spostato} other {# elementi spostati}}",
     "deleteForeverTitle": "{count, plural, one {Eliminare definitivamente # elemento?} other {Eliminare definitivamente # elementi?}}",
     "deleteForeverText": "Vengono rimossi con tutte le loro versioni e non si possono recuperare.",

@@ -5247,6 +5247,7 @@
     "renameTitle": "Renomear {name}",
     "moveTitle": "{count, plural, one {Mover # item} other {Mover # itens}}",
     "moveHere": "Mover para cá",
+    "dragItems": "{count, plural, one {# item} other {# itens}}",
     "moved": "{count, plural, one {# item movido} other {# itens movidos}}",
     "deleteForeverTitle": "{count, plural, one {Excluir # item para sempre?} other {Excluir # itens para sempre?}}",
     "deleteForeverText": "Eles são removidos com todas as suas versões e não podem ser recuperados.",
