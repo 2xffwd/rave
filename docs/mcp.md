@@ -273,8 +273,10 @@ UID.
   images in their text (`cid:`) are refused; change those in Rave. If you have the draft open in
   the compose window while an agent changes it, your next save there (autosave after you type, or
   closing the window) writes over the agent's change: Rave's compose has no version check.
-- **`delete_draft`**: discards a draft by its `draft_id` (an agent's or yours) as Rave's
-  Discard does: removed from Drafts with its files, not moved to Trash.
+- **`delete_draft`**: discards a draft by its `draft_id`. An agent's draft goes as Rave's
+  Discard does: removed from Drafts with its files, not moved to Trash. **A draft you wrote is
+  moved to Trash instead** (as deleting it from the Drafts list does), with its attachments kept:
+  moved back to Drafts, it opens in Rave as it was. Without a Trash folder it is refused.
   The audit log of both says whose draft it was (`draft_of`) and, for `update_draft`, which
   fields changed (never their values).
 - **`move`**, **`archive`**, **`set_flags`** (read/unread, starred), **`add_tags`**,

@@ -312,9 +312,9 @@ it has. The draft_id stays the same, so send_draft still takes it. Never sends."
         scope: SCOPE_MAIL_DRAFT,
         needs_login: true,
         read_only: false,
-        description: "Discard a draft in Drafts by its draft_id (an agent's draft or one the user wrote), as Rave's \
-Discard does: it is removed from Drafts with its files, not moved to Trash, and cannot be restored. Only when the user \
-has asked for it or the draft is your own.",
+        description: "Discard a draft in Drafts by its draft_id. An agent's draft is removed with its files as Rave's \
+Discard does (not moved to Trash). A draft the user wrote is moved to Trash instead, where the user can get it back. \
+Only when the user has asked for it or the draft is your own.",
         schema: || json!({ "type": "object", "properties": { "draft_id": { "type": "string", "description": "The draft's id" } }, "required": ["draft_id"] }),
     },
     ToolDef {
@@ -2194,6 +2194,10 @@ async fn delete_draft(ctx: &ToolCtx, a: DeleteDraftArgs) -> Result<ToolOutput, T
         }
         None => String::new(),
     };
+    // The user's own draft goes to Trash, where the user can get it back.
+    if !by_agent {
+        return trash_user_draft(ctx, &id, uid, subject).await;
+    }
     let s = &ctx.services;
     answer(
         routes::drafts::delete_draft_handler(
@@ -2212,6 +2216,51 @@ async fn delete_draft(ctx: &ToolCtx, a: DeleteDraftArgs) -> Result<ToolOutput, T
         text: json!({ "status": "deleted", "draft_id": id, "draft_of": draft_of(by_agent), "note": "Removed from Drafts with its files, as Rave's Discard does." }).to_string(),
         count: Some(1),
         detail: Some(json!({ "draft_id": id, "draft_of": draft_of(by_agent), "subject": cut(&subject, AUDIT_NAME_CHARS).0 })),
+    })
+}
+
+/// A draft the user wrote, moved to Trash (every copy in Drafts, found by
+/// its Message-ID too), as deleting it from the Drafts list does. Its
+/// staging row and files stay, so moved back to Drafts it opens in Rave with
+/// its attachments; its draft_id no longer finds it in Drafts.
+async fn trash_user_draft(ctx: &ToolCtx, id: &str, uid: Option<u32>, subject: String) -> Result<ToolOutput, ToolError> {
+    let s = &ctx.services;
+    let (drafts, trash) = user_db(ctx, |c| {
+        Ok((
+            db::folders::find_folder_by_attribute(c, "\\Drafts")?.unwrap_or_else(|| "Drafts".to_string()),
+            db::folders::find_folder_by_attribute(c, "\\Trash")?,
+        ))
+    })
+    .await?;
+    let trash = trash.ok_or_else(|| ToolError::from("The user has no Trash folder, so their draft cannot be moved there; the user discards it in Rave"))?;
+    if ctx.session.imap_host.is_empty() {
+        return Err("The mail server is not configured".into());
+    }
+    let creds = routes::messages::build_creds(&ctx.session);
+    let message_id = format!("<{id}@draft>");
+    // Under the draft's lock: a save from the compose window finishes first.
+    s.draft_locks
+        .with_lock(&ctx.session.user_hash, id, || async {
+            let mut uids = s.imap_client.find_uids_by_message_id(&creds, &drafts, &message_id).await.unwrap_or_default();
+            if let Some(uid) = uid
+                && !uids.contains(&uid)
+            {
+                uids.push(uid);
+            }
+            if uids.is_empty() {
+                return Err(ToolError::from(NO_SUCH_DRAFT));
+            }
+            bulk_move(ctx, &drafts, &trash, uids).await?;
+            let staged = id.to_string();
+            user_db(ctx, move |c| db::drafts::upsert_staging(c, &staged, None, None)).await
+        })
+        .await?;
+    Ok(ToolOutput {
+        text: json!({ "status": "moved_to_trash", "draft_id": id, "draft_of": "user", "folder": trash,
+            "note": "The user's draft was moved to Trash (not deleted): the user can move it back to Drafts." })
+        .to_string(),
+        count: Some(1),
+        detail: Some(json!({ "draft_id": id, "draft_of": "user", "subject": cut(&subject, AUDIT_NAME_CHARS).0, "to": "trash" })),
     })
 }
 

@@ -976,12 +976,39 @@ async fn agents_change_the_users_drafts_but_never_send_them() {
         assert!(err && (text.contains("Not a draft id") || text.contains("No such draft")), "{text}");
     }
 
-    // The user's draft can be discarded too; the audit log says whose it was.
+    // The user's draft goes to Trash, never away for good: without one, refused.
+    let (err, text) = tool(&e, "delete_draft", json!({ "draft_id": users_own })).await;
+    assert!(err && text.contains("no Trash folder"), "{text}");
+    assert!(crate::db::drafts::get_staging(&e.db(), &users_own).unwrap().is_some());
+}
+
+#[tokio::test]
+async fn delete_draft_moves_the_users_draft_to_trash() {
+    let e = env(Setup { mock: MockImapClient::new().with_mailbox(&[("INBOX", 3), ("Drafts", 7), ("Trash", 0)]), ..Default::default() }).await;
+    folder(&e.db(), "Trash", "\\Trash");
+    let users_own = seed_draft(&e, 7, "Re: Budget 2027", false);
+    crate::db::drafts::add_draft_attachment(&e.db(), "att-1", &users_own, "numbers.txt", "text/plain", 3, "/nowhere/numbers.txt").unwrap();
+    crate::db::drafts::upsert_staging(&e.db(), &users_own, Some(7), None).unwrap();
+
     let (err, text) = tool(&e, "delete_draft", json!({ "draft_id": users_own })).await;
     assert!(!err, "{text}");
-    assert!(crate::db::drafts::get_staging(&e.db(), &users_own).unwrap().is_none());
+    let out: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!((out["status"].as_str(), out["folder"].as_str(), out["draft_of"].as_str()), (Some("moved_to_trash"), Some("Trash"), Some("user")));
+    // Moved, not expunged; its staging row and files stay for a move back.
+    assert_eq!(e.mock.moves.lock().unwrap().clone(), vec![("Drafts".to_string(), vec![7], "Trash".to_string())]);
+    assert!(crate::db::messages::get_single_message(&e.db(), "Drafts", 7).unwrap().is_none(), "gone from Drafts");
+    let staged = crate::db::drafts::get_staging(&e.db(), &users_own).unwrap().expect("kept");
+    assert_eq!(staged.imap_uid, None);
+    assert_eq!(crate::db::drafts::get_draft_attachments(&e.db(), &users_own).unwrap().len(), 1, "its files kept");
+    // Its draft_id no longer finds it in Drafts.
+    let (err, text) = tool(&e, "delete_draft", json!({ "draft_id": users_own })).await;
+    assert!(err && text.contains("No such draft"), "{text}");
+    let (err, text) = tool(&e, "update_draft", json!({ "draft_id": users_own, "subject": "x" })).await;
+    assert!(err && text.contains("No such draft"), "{text}");
+
     let detail: String = e.db().query_row("SELECT detail FROM mcp_audit WHERE tool = 'delete_draft' AND outcome = 'ok'", [], |r| r.get(0)).unwrap();
-    assert_eq!(serde_json::from_str::<Value>(&detail).unwrap()["draft_of"], "user");
+    let detail: Value = serde_json::from_str(&detail).unwrap();
+    assert_eq!(detail, json!({ "draft_id": users_own, "draft_of": "user", "subject": "Re: Budget 2027", "to": "trash" }));
 }
 
 #[tokio::test]
