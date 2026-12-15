@@ -248,6 +248,18 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   domain of the user's own addresses is never suggested.
   `GET/PUT /api/filters/suggestions` (`enabled`; off clears the counts),
   `POST /api/filters/suggestions/dismissed` and `/dismissed/remove` (`key`).
+- **Global search** ([#116](https://github.com/henrikekblad/rave/issues/116),
+  [features.md](features.md#search)): `GET /api/search/all?q=&limit=` asks each product's own
+  search at once (the handlers of `POST /api/search` without the IMAP server, `GET /api/chat/search`,
+  `GET /api/files/search`, `GET /api/contacts`, `GET /api/tasks`, and a `LIKE` over the title,
+  place and description of the own and the shown other calendars' events), each within 800 ms,
+  and answers `{query, groups: [{kind, status, total, items}]}` in the order mail, chat, files,
+  contacts, calendar, tasks. `status` is `ok`, `off` (Files not enabled, no chat index, a mail-only
+  query for chat), `timeout` or `error`; a slow product never holds up the others. Each group's
+  items are that product's own search items, `limit` (1–10, default 5) per group. In the app it is
+  an overlay (Ctrl/⌘+K, `/`, the rail's search button, the phones' *Search* tab) with the groups,
+  *Show all in …* and quick jumps (actions, Settings sections, chats and folders by name); mail
+  search no longer shows chat hits.
 
 *In the app*
 

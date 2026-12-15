@@ -66,6 +66,14 @@ More in [other accounts](other-accounts.md).
 
 More in [attachment search](attachment-search.md).
 
+- **Global search**: Ctrl+K (⌘K), `/` or the search button at the top of the side rail (the
+  *Search* tab on phones) searches mail, chats, files, contacts, calendar events and tasks at once.
+  The best few hits of each are grouped by product, with *Show all in …* to go on in that
+  product's own search with the same words; each product's search syntax works in its group
+  (mail operators for mail, `type:` for files, `label:` for tasks). Matching actions (*New mail*,
+  *New event*), Settings sections, chats and folders show as quick jumps above the hits. The
+  arrow keys move through everything, Enter opens, Ctrl+Enter (⌘Enter) opens in a new window,
+  Esc closes. A product that takes too long is left out with a note; the others still show.
 - Results as you type, ranked, across all folders, from Rave's own index (Tantivy).
 - Words inside PDF, Word, Excel, PowerPoint, OpenDocument, RTF and text attachments (read by Rave
   itself), and in scanned PDFs, faxes
@@ -80,7 +88,7 @@ More in [attachment search](attachment-search.md).
   searches sit in the folder list.
 - Chat: messages in all your chats and chat accounts, encrypted
   chats and the text of files posted in them included, from a search field over the chat list
-  and in their own block in mail search; a hit opens the chat at that message. Rave reads older
+  and in global search; a hit opens the chat at that message. Mail search finds mail only. Rave reads older
   history into the index in the background (Settings → Chat shows how far). The index is kept on
   the server like the mail index, so it holds the text of encrypted chats too; it goes when you
   disconnect.
