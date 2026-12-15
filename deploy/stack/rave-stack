@@ -1190,9 +1190,10 @@ apply_stack() {
   mapfile -t restart < <(planned_restarts)
   say "docker compose pull"
   pull_images "${PROFILES[@]+"${PROFILES[@]}"}"
-  remove_unwanted
   say "docker compose up -d"
   docker compose --project-directory "$STACK_DIR" "${PROFILES[@]+"${PROFILES[@]}"}" up -d --build </dev/null
+  # After Rave runs without them: it does not see its homeserver go away.
+  remove_unwanted
   if ((${#restart[@]})); then
     running=$(dc ps --services --status running </dev/null || true)
     for f in "${restart[@]}"; do
@@ -1427,9 +1428,9 @@ cmd_chat() {
   compose_file_from_env
   find_running
   plan_services
-  remove_unwanted
   say "docker compose up -d"
   docker compose --project-directory "$STACK_DIR" "${PROFILES[@]+"${PROFILES[@]}"}" up -d </dev/null
+  remove_unwanted
   echo
   if [[ $state == off ]]; then
     say "chat is off: the homeserver and bridges are stopped and removed, Rave runs without them."
@@ -1481,7 +1482,7 @@ cmd_update() {
     plan_services
     if ((${#REMOVE[@]})); then
       say "would stop and remove ${REMOVE[*]} (chat or their bridge's profile is not in COMPOSE_PROFILES in .env; their volumes stay)"
-      then="docker compose pull, rm --stop ${REMOVE[*]}, up -d"
+      then="docker compose pull, up -d, rm --stop ${REMOVE[*]}"
     fi
     while read -r r; do
       [[ -n $r ]] || continue

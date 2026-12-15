@@ -661,7 +661,7 @@ from this directory, so `docker compose pull` alone never brings them. `update` 
 4. It runs `docker compose pull` and `docker compose up -d` (with `COMPOSE_FILE` and
    `COMPOSE_PROFILES` as `.env` sets them; services you build, such as Rave with
    `compose.build.yml` or Tika with OCR, are built). Chat and bridge containers whose profile is
-   not in `COMPOSE_PROFILES` are stopped and removed first, their volumes kept (Caddy started by
+   not in `COMPOSE_PROFILES` are then stopped and removed, their volumes kept (Caddy started by
    hand with `--profile caddy` keeps running, and so does chat started with `--profile chat` while
    `MATRIX_MODE=internal` is set, with a warning to put it in `.env`). It restarts
    Dovecot, Tika or Caddy when their files changed, and shows the services' status. An image that
