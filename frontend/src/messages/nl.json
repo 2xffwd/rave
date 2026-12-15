@@ -2322,6 +2322,8 @@
       "supportedNone": "Deze server heeft er nog geen ingesteld: de beheerder voegt ze toe in de .env van de server (CHAT_BRIDGES).",
       "supportedDemo": "De demo kan je eigen accounts niet koppelen: in je eigen Rave koppel je ze hier.",
       "turnOnLabel": "Chat staat uit",
+      "serverOff": "Chat staat uit op deze server",
+      "serverOffDescription": "De beheerder van de server heeft chat uitgezet. Je chats en gekoppelde netwerken blijven bewaard en komen terug zodra chat weer aan staat.",
       "onAs": "Chat staat aan als {userId}",
       "storedHere": "Berichten uit de netwerken die je koppelt, worden op deze server opgeslagen, zodat Rave ze in de browser en de app kan tonen. Wie deze server beheert, kan ze lezen, net als je e-mail hier.",
       "turnOn": "Chat aanzetten",

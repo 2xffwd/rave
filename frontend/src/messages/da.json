@@ -2322,6 +2322,8 @@
       "supportedNone": "Denne server har ikke sat nogen af dem op endnu: dens administrator tilføjer dem i serverens .env (CHAT_BRIDGES).",
       "supportedDemo": "Demoen kan ikke forbinde dine egne konti: i din egen Rave forbinder du dem her.",
       "turnOnLabel": "Chat er slået fra",
+      "serverOff": "Chat er slået fra på serveren",
+      "serverOffDescription": "Serverens administrator har slået chat fra. Dine chats og de netværk, du har forbundet, bevares og kommer tilbage, når den slås til igen.",
       "onAs": "Chat er slået til som {userId}",
       "storedHere": "Beskeder fra de netværk, du forbinder, gemmes på denne server, så Rave kan vise dem i browseren og appen. Den, der driver serveren, kan læse dem, ligesom din mail her.",
       "turnOn": "Slå chat til",

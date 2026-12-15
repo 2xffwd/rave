@@ -69,6 +69,12 @@ fn manager(dir: &Path, internal: Option<InternalConfig>) -> Arc<MatrixManager> {
     })
 }
 
+/// Internal mode with no bridges, against a homeserver nobody asks.
+fn internal() -> Option<InternalConfig> {
+    let (bridges, _rx) = BridgeLogins::new(Vec::new()).unwrap();
+    Some(InternalConfig::for_tests("http://127.0.0.1:9", "chat.example.com", bridges))
+}
+
 /// Store an internal account for `user`, as `connect_internal` does.
 fn store_account(m: &MatrixManager, user: &str, password: &str) {
     std::fs::create_dir_all(m.data_dir.join(user)).unwrap();
@@ -79,7 +85,7 @@ fn store_account(m: &MatrixManager, user: &str, password: &str) {
 #[test]
 fn users_shut_down_are_not_started_at_boot() {
     let dir = tempfile::tempdir().unwrap();
-    let m = manager(dir.path(), None);
+    let m = manager(dir.path(), internal());
     for (user, sub) in [("aa01", "matrix"), ("bb02", "matrix-ext"), ("cc03", "matrix")] {
         let d = dir.path().join(user).join(sub);
         std::fs::create_dir_all(&d).unwrap();
@@ -92,9 +98,40 @@ fn users_shut_down_are_not_started_at_boot() {
 }
 
 #[tokio::test]
+async fn chat_turned_off_on_the_server_keeps_the_internal_accounts_stopped() {
+    let dir = tempfile::tempdir().unwrap();
+    // No MATRIX_MODE=internal any more: the main accounts stay as they are.
+    let m = manager(dir.path(), None);
+    for (user, sub) in [("aa01", "matrix"), ("bb02", "matrix-ext")] {
+        let d = dir.path().join(user).join(sub);
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join(SESSION_FILE), b"sealed").unwrap();
+    }
+    // Chat turned off by the user before (account kept, no session).
+    store_account(&m, "cc03", "pw-1");
+    assert_eq!(m.users_to_start(), [("bb02".to_string(), Account::External)], "only the user's own Matrix account");
+    assert_eq!(m.start_account("aa01", Account::Main).await.unwrap_err(), CHAT_OFF);
+    m.resume("aa01");
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert_eq!(m.running().await, 0);
+    assert!(m.internal_off_for("aa01"));
+    assert!(m.internal_off_for("cc03"));
+    assert!(!m.internal_off_for("bb02"), "never had the server's chat");
+    assert!(dir.path().join("aa01/matrix").join(SESSION_FILE).is_file(), "nothing removed");
+    assert!(m.load_account("cc03").is_some(), "nothing removed");
+
+    // Chat on again: the same accounts start.
+    let m = manager(dir.path(), internal());
+    let mut users = m.users_to_start();
+    users.sort_by(|a, b| a.0.cmp(&b.0));
+    assert_eq!(users, [("aa01".to_string(), Account::Main), ("bb02".to_string(), Account::External)]);
+    assert!(!m.internal_off_for("aa01"));
+}
+
+#[tokio::test]
 async fn a_closed_user_is_not_started_and_stop_user_clears_them() {
     let dir = tempfile::tempdir().unwrap();
-    let m = manager(dir.path(), None);
+    let m = manager(dir.path(), internal());
     m.db.gate().close("aa01");
     let e = m.start_account("aa01", Account::Main).await.unwrap_err();
     assert!(e.contains("shut down"), "{e}");

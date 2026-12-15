@@ -2322,6 +2322,8 @@
       "supportedNone": "Tämä palvelin ei ole vielä ottanut yhtäkään niistä käyttöön: sen ylläpitäjä lisää ne palvelimen .env-tiedostoon (CHAT_BRIDGES).",
       "supportedDemo": "Demo ei voi yhdistää omia tilejäsi: omassa Ravessa yhdistät ne täällä.",
       "turnOnLabel": "Chat ei ole käytössä",
+      "serverOff": "Chat on pois päältä tällä palvelimella",
+      "serverOffDescription": "Palvelimen ylläpitäjä on poistanut chatin käytöstä. Keskustelusi ja yhdistämäsi verkot säilyvät ja palaavat, kun chat otetaan taas käyttöön.",
       "onAs": "Chat on käytössä tunnuksella {userId}",
       "storedHere": "Yhdistämiesi verkkojen viestit tallennetaan tälle palvelimelle, jotta Rave voi näyttää ne selaimessa ja sovelluksessa. Palvelimen ylläpitäjä voi lukea ne, samoin kuin sähköpostisi täällä.",
       "turnOn": "Ota chat käyttöön",

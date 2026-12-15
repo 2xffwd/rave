@@ -2322,6 +2322,8 @@
       "supportedNone": "Den här servern har inte satt upp något av dem än: dess administratör lägger till dem i serverns .env (CHAT_BRIDGES).",
       "supportedDemo": "Demon kan inte koppla dina egna konton: i din egen Rave kopplar du dem här.",
       "turnOnLabel": "Chatt är avstängd",
+      "serverOff": "Chatten är avstängd på servern",
+      "serverOffDescription": "Serverns administratör har stängt av chatten. Dina chattar och de nätverk du anslutit finns kvar och kommer tillbaka när den slås på igen.",
       "onAs": "Chatt är på som {userId}",
       "storedHere": "Meddelanden från de nätverk du ansluter lagras på den här servern, så att Rave kan visa dem i webbläsaren och appen. Den som driver servern kan läsa dem, på samma sätt som din e-post här.",
       "turnOn": "Slå på chatt",

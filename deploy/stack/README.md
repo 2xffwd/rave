@@ -658,8 +658,12 @@ from this directory, so `docker compose pull` alone never brings them. `update` 
    off until you add it.
 3. It never touches `.env`. New settings in `.env.example` are listed, with those you have set
    already marked.
-4. It runs `docker compose pull` and `docker compose up -d` (with `COMPOSE_FILE` as `.env` sets it;
-   services you build, such as Rave with `compose.build.yml` or Tika with OCR, are built), restarts
+4. It runs `docker compose pull` and `docker compose up -d` (with `COMPOSE_FILE` and
+   `COMPOSE_PROFILES` as `.env` sets them; services you build, such as Rave with
+   `compose.build.yml` or Tika with OCR, are built). Chat and bridge containers whose profile is
+   not in `COMPOSE_PROFILES` are then stopped and removed, their volumes kept (Caddy started by
+   hand with `--profile caddy` keeps running, and so does chat started with `--profile chat` while
+   `MATRIX_MODE=internal` is set, with a warning to put it in `.env`). It restarts
    Dovecot, Tika or Caddy when their files changed, and shows the services' status. An image that
    cannot be pulled, such as a `RAVE_IMAGE` you built yourself, is named in a warning and used as
    it is.
@@ -1016,9 +1020,23 @@ Reserved Matrix user names: `_rave_admin`, and `<bridge>bot` and `<bridge>_*` fo
 in `CHAT_BRIDGES` (`whatsappbot`, `whatsapp_*`, `signalbot`, `signal_*`, ...). Idle memory: about
 110 MB for the homeserver and 20–25 MB per bridge; each bridge's image is about 200 MB on disk.
 
-WhatsApp does not allow third-party clients; bans are rare but possible. To turn chat off, take
-both lines out of `.env` and `docker compose up -d --remove-orphans`; the volumes stay until you
-remove them. `./rave-stack backup` copies the chat volumes with the rest
+WhatsApp does not allow third-party clients; bans are rare but possible.
+
+**Turning chat off**: `./rave-stack chat off`. It takes `chat` and the bridges' profiles out of
+`COMPOSE_PROFILES` and comments out `MATRIX_MODE=internal` in `.env`, stops and removes the
+homeserver and bridge containers, and restarts Rave without chat. The volumes stay, so
+`./rave-stack chat on` brings back the same accounts, chats and network sign-ins (a network may
+sign out a linked device that stays offline for weeks); `./rave-stack chat` shows the state. By
+hand: take both lines out of `.env`, then `docker compose rm --stop --force matrix chat-init
+matrix-admin mautrix-whatsapp mautrix-signal` (and each other bridge that ran) and
+`docker compose up -d`. A plain `docker compose up -d`, even with `--remove-orphans`, leaves them
+running: a service whose profile is off is not an orphan to compose. Users who had chat on see
+"Chat is off on this server" under Settings → Chat; Rave keeps their chat data and does not try
+the homeserver until chat is on again. `./rave-stack update` follows `COMPOSE_PROFILES` in `.env`
+too, and stops chat containers whose profile is no longer there. To remove chat's data for good,
+after turning it off: `docker volume rm` the chat volumes (`docker volume ls`: `chat-config`,
+`chat-secrets`, `matrix-data` and `<bridge>-data`, prefixed with the project name).
+`./rave-stack backup` copies the chat volumes with the rest
 ([Backup and restore](#backup-and-restore)).
 
 **Your own Matrix account.** Besides the internal account, each user can connect an account they

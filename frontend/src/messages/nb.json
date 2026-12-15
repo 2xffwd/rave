@@ -2322,6 +2322,8 @@
       "supportedNone": "Denne serveren har ikke satt opp noen av dem ennå: administratoren legger dem til i serverens .env (CHAT_BRIDGES).",
       "supportedDemo": "Demoen kan ikke koble til dine egne kontoer: i din egen Rave kobler du dem til her.",
       "turnOnLabel": "Chat er slått av",
+      "serverOff": "Chat er slått av på denne serveren",
+      "serverOffDescription": "Serverens administrator har slått av chat. Chattene dine og nettverkene du har koblet til beholdes, og kommer tilbake når den slås på igjen.",
       "onAs": "Chat er på som {userId}",
       "storedHere": "Meldinger fra nettverkene du kobler til, lagres på denne serveren, slik at Rave kan vise dem i nettleseren og appen. Den som drifter serveren, kan lese dem, på samme måte som e-posten din her.",
       "turnOn": "Slå på chat",

@@ -11,6 +11,12 @@ export interface ChatState {
   external_available?: boolean;
   /** The user's own Matrix account on another homeserver, next to the internal one. */
   external?: ChatExternalAccount | null;
+  /**
+   * The server's own chat was turned off by its administrator while the user
+   * had it on (also with `mode: null`); their chats are kept for when it is on
+   * again. Older servers leave it out.
+   */
+  server_chat_off?: boolean;
 }
 
 export interface ChatExternalAccount {
