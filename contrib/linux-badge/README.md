@@ -1,7 +1,7 @@
 # Unread count on the app icon (Linux)
 
 On Windows, macOS and ChromeOS the installed Rave app shows the number of unread
-messages on its icon. Chrome does not do this on Linux: it ignores the web app's
+messages (mail, and chat messages when Rave has chat) on its icon. Chrome does not do this on Linux: it ignores the web app's
 badge there. `rave-badge` fills the gap. It gets the unread count and sends it
 to the desktop with the Unity LauncherEntry D-Bus API, which **Dash to Panel**,
 **Dash to Dock**, **Plank**, **KDE Plasma**'s task manager and other docks show
@@ -11,11 +11,14 @@ There are two ways to get the count:
 
 - **From Rave** (`--rave`, recommended): with an *app token* that can only read
   the unread count. No mail password is stored on the desktop, and the count is
-  exactly Rave's own (subscribed folders except junk and trash). It follows
-  Rave's badge stream, so the count changes as mail arrives or is read, and
-  polls while the stream cannot be used.
-- **Over IMAP** (`--host`/`--user`): counts unseen mail itself, the same way,
-  with the mail password from the keyring. With Python 3.12 or newer it listens
+  exactly the one on Rave's app icon: unread mail in subscribed folders except
+  junk and trash, plus unread chat messages (without chats that are off, low
+  priority, or on a network or login whose notifications are off). It follows
+  Rave's badge stream, so the count changes as mail and chat messages arrive or
+  are read (chat within about a second), and polls while the stream cannot be
+  used.
+- **Over IMAP** (`--host`/`--user`): counts unseen mail itself, the same way
+  but without chat, with the mail password from the keyring. With Python 3.12 or newer it listens
   with IMAP IDLE on the inbox; other folders are recounted every minute.
 
 ## Install
