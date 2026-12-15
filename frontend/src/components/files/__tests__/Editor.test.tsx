@@ -313,6 +313,31 @@ describe("Edit in Files", () => {
     await waitFor(() => expect(useEditorStore.getState().session).toBeNull());
   });
 
+  it("opens every file read-only in the public demo and says so", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { fetchMock } = stubFilesServer({ items: ITEMS, editorUrl: EDITOR, capabilities: ["files", "demo"] });
+    const { send, sent } = await openEditor({ kind: "file", file: ITEMS[1] });
+    await screen.findByTestId("editor-demo-note");
+    expect(screen.getByTestId("editor-demo-note").textContent).toContain("nothing you change is saved");
+    await send({ rave: "ready", formats: 1 });
+    await waitFor(() => expect(sent().some((m) => m.rave === "open")).toBe(true));
+    expect(sent().find((m) => m.rave === "open")).toMatchObject({ name: "Report.docx", readOnly: true });
+    await send({ rave: "loaded" });
+    expect(screen.getByTestId("editor-status").textContent).toContain("read-only demo");
+    expect(screen.queryByTestId("editor-save")).toBeNull();
+    // Changes, Ctrl+S, the autosave and the app's own Save store nothing.
+    await send({ rave: "dirty", dirty: true });
+    fireEvent.keyDown(window, { key: "s", ctrlKey: true });
+    await act(async () => vi.advanceTimersByTime(31_000));
+    await send({ rave: "save", bytes: bytes("edited"), name: "Report.docx" });
+    expect(sent().filter((m) => m.rave === "save")).toHaveLength(0);
+    expect(putCalls(fetchMock)).toEqual([]);
+    expect(requests(fetchMock, "POST", "/files")).toHaveLength(0);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    fireEvent.click(screen.getByTestId("editor-close"));
+    await waitFor(() => expect(useEditorStore.getState().session).toBeNull());
+  });
+
   it("opens a mail attachment as a copy whose Save asks: to a new draft", async () => {
     const { fetchMock } = stubFilesServer({ items: ITEMS, editorUrl: EDITOR });
     const { send, sent } = await openEditor(attachment);

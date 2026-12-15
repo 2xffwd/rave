@@ -5566,7 +5566,9 @@
       "closeKeepConflict": "Guardar como versão em conflito",
       "savesAs": "é guardado como {name}, ao lado do original",
       "readOnly": "só de leitura: {editor} não consegue guardar este formato",
-      "officeTooOld": "Este rave-office é demasiado antigo para editar ficheiros .{ext}: atualize a imagem dos editores (rave-office) para a desta versão do Rave."
+      "officeTooOld": "Este rave-office é demasiado antigo para editar ficheiros .{ext}: atualize a imagem dos editores (rave-office) para a desta versão do Rave.",
+      "demoReadOnly": "demonstração só de leitura: as alterações não são guardadas",
+      "demoReadOnlyHint": "Esta é a demonstração: experimente o editor à vontade, mas nada do que alterar é guardado. No seu próprio Rave, cada alteração é guardada como uma nova versão."
     },
     "import": {
       "open": "Importar",

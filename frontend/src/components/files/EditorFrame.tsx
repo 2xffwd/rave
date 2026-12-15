@@ -31,8 +31,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { AlertTriangle, Download, Loader2, Save, X } from "lucide-react";
+import { AlertTriangle, Download, Loader2, Lock, Save, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useDemo } from "@/components/shared/DemoLocked";
 import { choose } from "@/components/ui/AlertDialog";
 import { fileForEditing, invalidateFiles, saveFileVersion, uploadFileTo } from "@/hooks/useFiles";
 import { apiBytes, apiGet } from "@/lib/api";
@@ -102,7 +103,15 @@ export function EditorFrame({
   const name = sourceName(source);
   // The format it is saved in (null: the editor cannot write it, read-only).
   const saveFormat = saveFormatOf(name);
-  const readOnly = saveFormat === null;
+  // The public demo opens every file read-only (its server refuses the
+  // saves too: the apps themselves may ignore `readOnly`).
+  const demo = useDemo();
+  const readOnly = saveFormat === null || demo;
+  // For the bridge's messages (their handler is made once per session).
+  const readOnlyRef = useRef(readOnly);
+  useEffect(() => {
+    readOnlyRef.current = readOnly;
+  }, [readOnly]);
 
   const frame = useRef<HTMLIFrameElement>(null);
   const [status, setStatus] = useState<Status>("starting");
@@ -387,7 +396,7 @@ export function EditorFrame({
               const path = `/messages/${encodeURIComponent(source.folderId)}/${source.uid}/attachments/${encodeURIComponent(source.attachmentId)}`;
               bytes = (await apiBytes(path)).bytes;
             }
-            post({ rave: "open", name, bytes, readOnly, ...(saveFormat ? { format: saveFormat } : {}) }, [bytes]);
+            post({ rave: "open", name, bytes, readOnly: readOnlyRef.current, ...(saveFormat ? { format: saveFormat } : {}) }, [bytes]);
           } catch (e) {
             setStatusBoth("error");
             setError(errorMessage(e));
@@ -403,7 +412,7 @@ export function EditorFrame({
           setDirty(d.dirty === true);
           break;
         case "save": {
-          if (!isBuffer(d.bytes) || readOnly) return;
+          if (!isBuffer(d.bytes) || readOnlyRef.current) return;
           const saved: Saved = { bytes: d.bytes, name: typeof d.name === "string" ? d.name : undefined, seq: dirtySeq.current };
           const resolve = waiting.current;
           waiting.current = null;
@@ -656,8 +665,10 @@ export function EditorFrame({
               ? t("unsaved")
               : savedAt
                 ? t("saved")
-                : readOnly
-                  ? t("readOnly", { editor: editor.label })
+                : demo
+                  ? t("demoReadOnly")
+                  : readOnly
+                    ? t("readOnly", { editor: editor.label })
                   : !target
                     ? t("tempCopy")
                     : experimental
@@ -722,6 +733,12 @@ export function EditorFrame({
           <X className="size-4" />
         </Button>
       </div>
+      {demo && (
+        <div className="flex items-center gap-2 border-b border-border bg-muted/50 px-3 py-1.5 text-xs text-muted-foreground" role="note" data-testid="editor-demo-note">
+          <Lock className="size-3.5 shrink-0" aria-hidden />
+          <span className="min-w-0 flex-1">{t("demoReadOnlyHint")}</span>
+        </div>
+      )}
       {conflict && (
         <div className="flex flex-wrap items-center gap-2 border-b border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm" role="alert" data-testid="editor-conflict">
           <AlertTriangle className="size-4 shrink-0 text-amber-600" aria-hidden />

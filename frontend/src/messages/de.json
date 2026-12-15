@@ -5566,7 +5566,9 @@
       "closeKeepConflict": "Als Konfliktversion behalten",
       "savesAs": "wird als {name} neben dem Original gespeichert",
       "readOnly": "schreibgeschützt: {editor} kann dieses Format nicht speichern",
-      "officeTooOld": "Dieses rave-office ist zu alt, um .{ext}-Dateien zu bearbeiten: Aktualisiere das Image der Editoren (rave-office) auf das dieser Rave-Version."
+      "officeTooOld": "Dieses rave-office ist zu alt, um .{ext}-Dateien zu bearbeiten: Aktualisiere das Image der Editoren (rave-office) auf das dieser Rave-Version.",
+      "demoReadOnly": "schreibgeschützte Demo: Änderungen werden nicht gespeichert",
+      "demoReadOnlyHint": "Dies ist die Demo: Probiere den Editor gern aus, aber nichts, was du änderst, wird gespeichert. In deinem eigenen Rave wird jede Änderung als neue Version gespeichert."
     },
     "import": {
       "open": "Importieren",

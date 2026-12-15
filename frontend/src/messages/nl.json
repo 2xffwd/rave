@@ -5566,7 +5566,9 @@
       "closeKeepConflict": "Bewaren als conflictversie",
       "savesAs": "wordt opgeslagen als {name}, naast het origineel",
       "readOnly": "alleen-lezen: {editor} kan dit formaat niet opslaan",
-      "officeTooOld": "Deze rave-office is te oud om .{ext}-bestanden te bewerken: werk de image van de editors (rave-office) bij naar die van deze Rave-versie."
+      "officeTooOld": "Deze rave-office is te oud om .{ext}-bestanden te bewerken: werk de image van de editors (rave-office) bij naar die van deze Rave-versie.",
+      "demoReadOnly": "alleen-lezen demo: wijzigingen worden niet opgeslagen",
+      "demoReadOnlyHint": "Dit is de demo: probeer de editor gerust, maar niets wat je wijzigt wordt opgeslagen. In je eigen Rave wordt elke wijziging als nieuwe versie bewaard."
     },
     "import": {
       "open": "Importeren",

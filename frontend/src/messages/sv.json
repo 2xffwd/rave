@@ -5566,7 +5566,9 @@
       "closeKeepConflict": "Spara som konfliktversion",
       "savesAs": "sparas som {name}, bredvid originalet",
       "readOnly": "skrivskyddad: {editor} kan inte spara det här formatet",
-      "officeTooOld": "Den här rave-office är för gammal för att redigera .{ext}-filer: uppdatera redigerarnas avbild (rave-office) till den för den här Rave-versionen."
+      "officeTooOld": "Den här rave-office är för gammal för att redigera .{ext}-filer: uppdatera redigerarnas avbild (rave-office) till den för den här Rave-versionen.",
+      "demoReadOnly": "skrivskyddad demo: ändringar sparas inte",
+      "demoReadOnlyHint": "Det här är demon: prova redigeraren fritt, men inget du ändrar sparas. I din egen Rave sparas varje ändring som en ny version."
     },
     "import": {
       "open": "Importera",

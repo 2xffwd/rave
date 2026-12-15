@@ -5566,7 +5566,9 @@
       "closeKeepConflict": "Säilytä ristiriitaversiona",
       "savesAs": "tallennetaan nimellä {name} alkuperäisen viereen",
       "readOnly": "vain luku: {editor} ei voi tallentaa tätä muotoa",
-      "officeTooOld": "Tämä rave-office on liian vanha .{ext}-tiedostojen muokkaamiseen: päivitä editorien image (rave-office) tämän Rave-version mukaiseksi."
+      "officeTooOld": "Tämä rave-office on liian vanha .{ext}-tiedostojen muokkaamiseen: päivitä editorien image (rave-office) tämän Rave-version mukaiseksi.",
+      "demoReadOnly": "vain luku -demo: muutoksia ei tallenneta",
+      "demoReadOnlyHint": "Tämä on demo: kokeile editoria vapaasti, mutta mitään muutoksiasi ei tallenneta. Omassa Ravessasi jokainen muutos tallentuu uutena versiona."
     },
     "import": {
       "open": "Tuo",
