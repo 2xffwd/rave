@@ -5450,7 +5450,10 @@
       "sizeContinue": "Åbn editoren",
       "linkBlocked": "Links til fællesskabet åbnes ikke fra editoren her.",
       "closeConflictText": "Du har ændret dokumentet efter konflikten. Gem ændringerne som endnu en konfliktversion i historikken?",
-      "closeKeepConflict": "Gem som konfliktversion"
+      "closeKeepConflict": "Gem som konfliktversion",
+      "savesAs": "gemmes som {name}, ved siden af originalen",
+      "readOnly": "skrivebeskyttet: {editor} kan ikke gemme dette format",
+      "officeTooOld": "Denne rave-office er for gammel til at redigere .{ext}-filer: opdater editorernes image (rave-office) til det fra denne Rave-version."
     },
     "import": {
       "open": "Importér",

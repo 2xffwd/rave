@@ -5,9 +5,21 @@
  * The editors are ArtCraft's web apps, served by the rave-office image from
  * their own origin (OFFICE_EDITOR_URL) behind its bridge page
  * (deploy/office/bridge.html); Rave sends the file's bytes in and stores the
- * bytes that come out. Adding another editor (Collabora, a later docx
- * editor) means a row in EDITORS and a bridge that speaks the same protocol.
+ * bytes that come out.
+ *
+ * Which formats each app opens and how they are saved is a table checked
+ * against the pinned ArtCraft versions, deploy/office/formats.json, from
+ * which editorFormats.ts is generated (node deploy/office/gen-formats.mjs);
+ * no ArtCraft app publishes it as data. The bridge gets the format to save
+ * in with the file. Adding another editor (Collabora, a later docx editor)
+ * means its rows in the table and a bridge that speaks the same protocol.
+ *
+ * Exported for other parts of Files (stable): EDITORS, EDITOR_INFO,
+ * FORMATS, SAVED_AS, editorFor, formatOf, saveFormatOf, isReadOnlyFormat,
+ * typeOfExt, savedAs, extOf.
  */
+
+import { FORMATS, REVIEWED, type EditorFormat } from "./editorFormats";
 
 export type EditorApp = "wordcraft" | "gridcraft" | "deckcraft" | "pdfcraft" | "photocraft";
 
@@ -33,23 +45,21 @@ const DECK: EditorInfo = { app: "deckcraft", label: "DeckCraft", mobile: true, d
 const PDF: EditorInfo = { app: "pdfcraft", label: "PdfCraft", mobile: false, dirtySignal: true, downloadMb: 37 };
 const PHOTO: EditorInfo = { app: "photocraft", label: "PhotoCraft", mobile: true, dirtySignal: false, downloadMb: 35 };
 
-/** File name extension → editor. */
-export const EDITORS: Record<string, EditorInfo> = {
-  docx: WORD,
-  doc: WORD,
-  xlsx: GRID,
-  xls: GRID,
-  pptx: DECK,
-  ppt: DECK,
-  pdf: PDF,
-  png: PHOTO,
-  jpg: PHOTO,
-  jpeg: PHOTO,
-  webp: PHOTO,
-  gif: PHOTO,
-  heic: PHOTO,
-  heif: PHOTO,
-};
+/** Each editor's details. */
+export const EDITOR_INFO: Record<EditorApp, EditorInfo> = { wordcraft: WORD, gridcraft: GRID, deckcraft: DECK, pdfcraft: PDF, photocraft: PHOTO };
+
+export { FORMATS, REVIEWED, type EditorFormat };
+
+/**
+ * File name extension → editor: every format of FORMATS that Edit offers
+ * (generated from deploy/office/formats.json, the formats each pinned
+ * ArtCraft app opens and how it saves them).
+ */
+export const EDITORS: Record<string, EditorInfo> = Object.fromEntries(
+  Object.entries(FORMATS)
+    .filter(([, f]) => f.offer)
+    .map(([ext, f]) => [ext, EDITOR_INFO[f.app]]),
+);
 
 export const extOf = (name: string) => (name.match(/\.([^.]+)$/)?.[1] ?? "").toLowerCase();
 
@@ -63,51 +73,65 @@ export function editorFor(name: string, isMobile: boolean): EditorInfo | null {
 /** Whether the editor is PhotoCraft's experimental image editing (no host bridge upstream yet). */
 export const isExperimental = (e: EditorInfo) => !e.dirtySignal;
 
-const DOCX = { ext: "docx", type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" };
-const XLSX = { ext: "xlsx", type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" };
-const PPTX = { ext: "pptx", type: "application/vnd.openxmlformats-officedocument.presentationml.presentation" };
-const PNG = { ext: "png", type: "image/png" };
+/** What the editors do with a file of this name (also formats Edit does not offer), or null. */
+export function formatOf(name: string): (EditorFormat & { ext: string }) | null {
+  const ext = extOf(name);
+  const f = FORMATS[ext];
+  return f ? { ...f, ext } : null;
+}
 
 /**
- * Formats the editors open but save as another: the old binary Office files
- * as their OOXML successor, and pictures PhotoCraft's bridge cannot write
- * back (it gives PNG, JPEG or WebP) as PNG.
+ * The extension an edited file of this name is saved as: its own (a new
+ * version), another (a new file beside it, see savedAs), or null when the
+ * editor cannot write anything Rave keeps for it (opened read-only).
+ * Undefined for a file no editor opens.
  */
-const SAVED_AS: Record<string, { ext: string; type: string }> = {
-  doc: DOCX,
-  xls: XLSX,
-  ppt: PPTX,
-  gif: PNG,
-  heic: PNG,
-  heif: PNG,
-};
+export function saveFormatOf(name: string): string | null | undefined {
+  return formatOf(name)?.save;
+}
 
-/** Content types by extension, for a saved file whose extension the bridge changed. */
-const TYPES: Record<string, string> = {
-  docx: DOCX.type,
-  xlsx: XLSX.type,
-  pptx: PPTX.type,
-  png: PNG.type,
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  webp: "image/webp",
-  pdf: "application/pdf",
-};
+/** Opened read-only: the editor cannot save this format (Affinity files in PhotoCraft). */
+export const isReadOnlyFormat = (name: string) => saveFormatOf(name) === null;
+
+/**
+ * The formats an older rave-office image handles, whose bridge does not say
+ * `formats` in its ready message: it saves only these in the right format.
+ * Anything else needs an image with formats.json.
+ */
+const LEGACY = new Set(["docx", "doc", "xlsx", "xls", "pptx", "ppt", "pdf", "png", "jpg", "jpeg", "webp", "gif", "heic", "heif"]);
+export const needsFormatsBridge = (name: string) => !LEGACY.has(extOf(name));
+
+/**
+ * Formats the editors open but save as another (a new file beside the
+ * original): the old binary Office files as their OOXML successor, OpenDocument
+ * spreadsheets as .xlsx, pictures PhotoCraft cannot write back on the web as
+ * PNG (flat ones) or PSD (layered and deep ones).
+ */
+export const SAVED_AS: Record<string, { ext: string; type: string }> = Object.fromEntries(
+  Object.entries(FORMATS)
+    .filter(([ext, f]) => f.save !== null && f.save !== ext)
+    .map(([ext, f]) => [ext, { ext: f.save!, type: FORMATS[f.save!]?.type ?? "application/octet-stream" }]),
+);
+
+/** The MIME type of a format the editors write, by extension. */
+export const typeOfExt = (ext: string): string | undefined => FORMATS[ext.toLowerCase()]?.type;
 
 /**
  * The name and type an edited file leaves the editor with: "Report.doc"
- * becomes "Report.docx", "Photo.heic" "Photo.png". `savedName`, the
- * bridge's name for the bytes, wins on the extension (a browser that cannot
- * encode WebP gives PNG). `changed`: the format is not the original's, so
- * the save goes to a new file next to it instead of over it.
+ * becomes "Report.docx", "Photo.heic" "Photo.png", "scan.tiff" "scan.psd"
+ * (FORMATS' save). `savedName`, the bridge's name for the bytes, wins on the
+ * extension (a browser that cannot encode WebP gives PNG). `changed`: the
+ * format is not the original's, so the save goes to a new file next to it
+ * instead of over it. Without `savedName` it is what a save will do, for the
+ * note before saving.
  */
 export function savedAs(filename: string, contentType: string, savedName?: string): { filename: string; contentType: string; changed: boolean } {
   const ext = extOf(filename);
-  const to = SAVED_AS[ext];
-  let out = to ? { filename: filename.slice(0, -ext.length) + to.ext, contentType: to.type } : { filename, contentType };
+  const to = saveFormatOf(filename);
+  let out = to && to !== ext ? { filename: filename.slice(0, -ext.length) + to, contentType: typeOfExt(to) ?? contentType } : { filename, contentType };
   const got = savedName ? extOf(savedName) : "";
-  if (got && got !== extOf(out.filename) && TYPES[got]) {
-    out = { filename: out.filename.replace(/\.[^.]+$/, "") + "." + got, contentType: TYPES[got] };
+  if (got && got !== extOf(out.filename) && typeOfExt(got)) {
+    out = { filename: out.filename.replace(/\.[^.]+$/, "") + "." + got, contentType: typeOfExt(got)! };
   }
   return { ...out, changed: extOf(out.filename) !== ext };
 }

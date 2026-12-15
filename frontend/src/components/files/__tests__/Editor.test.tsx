@@ -25,6 +25,9 @@ const ITEMS = [
   entry({ id: 5, name: "notes.txt", mime: "text/plain" }),
   entry({ id: 6, name: "scan.pdf", file_type: "pdf", mime: "application/pdf" }),
   entry({ id: 7, name: "Old.doc", file_type: "docs", mime: "application/msword", parent_id: null }),
+  entry({ id: 8, name: "Letter.odt", file_type: "docs", mime: "application/vnd.oasis.opendocument.text" }),
+  entry({ id: 9, name: "scan.tiff", file_type: "images", mime: "image/tiff" }),
+  entry({ id: 10, name: "logo.afdesign", mime: "application/octet-stream" }),
 ];
 
 function wrap(children: React.ReactNode) {
@@ -103,7 +106,7 @@ describe("Edit in Files", () => {
         date: 1765000000,
         account: null,
         tags: [],
-        attachments: [mailItem({ attachment_id: "2", filename: "Offer.docx", file_type: "docs", content_type: DOCX }), mailItem({ attachment_id: "3", filename: "data.csv", file_type: "other", content_type: "text/csv" })],
+        attachments: [mailItem({ attachment_id: "2", filename: "Offer.docx", file_type: "docs", content_type: DOCX }), mailItem({ attachment_id: "3", filename: "data.json", file_type: "other", content_type: "application/json" })],
       },
     ];
     stubFilesServer({ items: ITEMS, groups, editorUrl: EDITOR });
@@ -111,7 +114,7 @@ describe("Edit in Files", () => {
     render(wrap(<FilesPanel />));
     await screen.findByText("Offer.docx");
     await waitFor(async () => expect(await menuItems("Offer.docx")).toContain("Edit"), { timeout: 5000 });
-    expect(await menuItems("data.csv")).not.toContain("Edit");
+    expect(await menuItems("data.json")).not.toContain("Edit");
     fireEvent.pointerDown(screen.getByRole("button", { name: "Actions for Offer.docx" }), { button: 0, pointerType: "mouse" });
     fireEvent.click(await screen.findByRole("menuitem", { name: "Edit" }));
     await waitFor(() => expect(useEditorStore.getState().session?.source).toEqual(attachment));
@@ -244,6 +247,70 @@ describe("Edit in Files", () => {
     await waitFor(() => expect(putCalls(fetchMock)).toHaveLength(1));
     expect(putCalls(fetchMock)[0].url).toMatch(/^\/files\/\d+\/content\?client=editor$/);
     expect(putCalls(fetchMock)[0].url).not.toBe("/files/7/content?client=editor");
+  });
+
+  it("tells the bridge the format to save in, and saves an .odt as itself", async () => {
+    const { fetchMock } = stubFilesServer({ items: ITEMS, editorUrl: EDITOR });
+    const { send, sent } = await openEditor({ kind: "file", file: ITEMS[5] });
+    await send({ rave: "ready", formats: 1 });
+    await waitFor(() => expect(sent().some((m) => m.rave === "open")).toBe(true));
+    expect(sent().find((m) => m.rave === "open")).toMatchObject({ name: "Letter.odt", readOnly: false, format: "odt" });
+    await send({ rave: "loaded" });
+    expect(screen.queryByTestId("editor-format-note")).toBeNull();
+    await send({ rave: "save", bytes: bytes("odt bytes"), name: "Letter.odt" });
+    await waitFor(() => expect(putCalls(fetchMock)).toEqual([{ url: "/files/8/content?client=editor", ifMatch: '"e8"' }]));
+    expect(requests(fetchMock, "POST", "/files")).toHaveLength(0);
+  });
+
+  it("says before saving when the format changes, and saves a .tiff as a .psd beside it", async () => {
+    const { fetchMock } = stubFilesServer({ items: ITEMS, editorUrl: EDITOR });
+    const { send, sent } = await openEditor({ kind: "file", file: ITEMS[6] });
+    await send({ rave: "ready", formats: 1 });
+    await waitFor(() => expect(sent().some((m) => m.rave === "open")).toBe(true));
+    expect(sent().find((m) => m.rave === "open")).toMatchObject({ format: "psd", readOnly: false });
+    await send({ rave: "loaded" });
+    expect(screen.getByTestId("editor-format-note").textContent).toContain("saves as scan.psd, next to the original");
+    expect(screen.getByTestId("editor-save").getAttribute("title")).toContain("scan.psd");
+    await send({ rave: "save", bytes: bytes("8BPS"), name: "scan.psd" });
+    await waitFor(() => expect(requests(fetchMock, "POST", "/files")).toHaveLength(1));
+    const upload = fetchMock.mock.calls.find(([u, i]) => String(u).includes("/files?") && (i as RequestInit).method === "POST")!;
+    const f = ((upload[1] as RequestInit).body as FormData).get("file") as File;
+    expect([f.name, f.type]).toEqual(["scan.psd", "image/vnd.adobe.photoshop"]);
+    expect(putCalls(fetchMock)).toEqual([]);
+    // Later saves are versions of the PSD: no note any more.
+    await waitFor(() => expect(screen.queryByTestId("editor-format-note")).toBeNull());
+  });
+
+  it("does not open a new format with an older rave-office, which would save it wrongly", async () => {
+    stubFilesServer({ items: ITEMS, editorUrl: EDITOR });
+    const { send, sent } = await openEditor({ kind: "file", file: ITEMS[6] });
+    await send({ rave: "ready" });
+    await waitFor(() => expect(screen.getByTestId("editor-status").textContent).toContain("too old to edit .tiff files"));
+    expect(sent().some((m) => m.rave === "open")).toBe(false);
+  });
+
+  it("opens a format the editor cannot save read-only: no Save, no autosave, nothing stored", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { fetchMock } = stubFilesServer({ items: ITEMS, editorUrl: EDITOR });
+    const { send, sent } = await openEditor({ kind: "file", file: ITEMS[7] });
+    await send({ rave: "ready", formats: 1 });
+    await waitFor(() => expect(sent().some((m) => m.rave === "open")).toBe(true));
+    const open = sent().find((m) => m.rave === "open")!;
+    expect(open.readOnly).toBe(true);
+    expect(open.format).toBeUndefined();
+    await send({ rave: "loaded" });
+    expect(screen.getByTestId("editor-status").textContent).toContain("read only: PhotoCraft cannot save this format");
+    expect(screen.queryByTestId("editor-save")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Download" })).toBeNull();
+    fireEvent.keyDown(window, { key: "s", ctrlKey: true });
+    await act(async () => vi.advanceTimersByTime(31_000));
+    await send({ rave: "save", bytes: bytes("x"), name: "logo.png" });
+    expect(sent().filter((m) => m.rave === "save")).toHaveLength(0);
+    expect(putCalls(fetchMock)).toEqual([]);
+    expect(requests(fetchMock, "POST", "/files")).toHaveLength(0);
+    // Closing asks nothing (PhotoCraft has no unsaved-changes signal, but nothing could be saved).
+    fireEvent.click(screen.getByTestId("editor-close"));
+    await waitFor(() => expect(useEditorStore.getState().session).toBeNull());
   });
 
   it("opens a mail attachment as a copy whose Save asks: to a new draft", async () => {

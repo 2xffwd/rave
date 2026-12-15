@@ -6,8 +6,8 @@
  * behind its bridge page (deploy/office/bridge.html). Rave and the bridge
  * talk with postMessage, the origin checked both ways:
  *
- *   bridge -> Rave  ready | loaded | dirty {dirty} | save {bytes, name} | failed {reason} | blocked {url}
- *   Rave -> bridge  open {name, bytes, readOnly} | save | saved {etag} | conflict | theme {theme}
+ *   bridge -> Rave  ready {formats} | loaded | dirty {dirty} | save {bytes, name} | failed {reason} | blocked {url}
+ *   Rave -> bridge  open {name, bytes, readOnly, format} | save | saved {etag} | conflict | theme {theme}
  *
  * A file of My files is saved as a new version with If-Match (the version
  * opened); a save based on an older version is kept by the server as a
@@ -18,7 +18,10 @@
  * one at a time, the latest bytes waiting while one is on its way. A file
  * the editor saves in another format (.doc as .docx, a GIF as PNG) goes
  * to a new file next to the original, which then takes the later saves;
- * the original is never overwritten with bytes of another format.
+ * the original is never overwritten with bytes of another format. `format`
+ * (lib/editors.ts, from deploy/office/formats.json) tells the bridge which
+ * format to save in; the status line says beforehand when that is another
+ * one. A format the editor cannot write back opens read-only.
  *
  * A mail attachment opens as a temporary copy: Save asks where it goes,
  * My files (then later saves are versions of that file) or a new draft.
@@ -34,7 +37,7 @@ import { choose } from "@/components/ui/AlertDialog";
 import { fileForEditing, invalidateFiles, saveFileVersion, uploadFileTo } from "@/hooks/useFiles";
 import { apiBytes, apiGet } from "@/lib/api";
 import { errorMessage } from "@/lib/apiErrors";
-import { AUTOSAVE_MS, SAVE_TIMEOUT_MS, isExperimental, savedAs } from "@/lib/editors";
+import { AUTOSAVE_MS, SAVE_TIMEOUT_MS, extOf, isExperimental, needsFormatsBridge, saveFormatOf, savedAs } from "@/lib/editors";
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { attachSharedFiles } from "@/hooks/useShareLaunch";
@@ -94,6 +97,9 @@ export function EditorFrame({
   const { source, editor } = session;
   const origin = originOf(editorUrl);
   const name = sourceName(source);
+  // The format it is saved in (null: the editor cannot write it, read-only).
+  const saveFormat = saveFormatOf(name);
+  const readOnly = saveFormat === null;
 
   const frame = useRef<HTMLIFrameElement>(null);
   const [status, setStatus] = useState<Status>("starting");
@@ -332,6 +338,12 @@ export function EditorFrame({
       if (!d || typeof d.rave !== "string") return;
       switch (d.rave) {
         case "ready": {
+          // An older rave-office saves only the first formats in the right one.
+          if ((d as { formats?: unknown }).formats === undefined && needsFormatsBridge(name)) {
+            setStatusBoth("error");
+            setError(t("officeTooOld", { ext: extOf(name) }));
+            break;
+          }
           setStatusBoth("loading");
           try {
             let bytes: ArrayBuffer;
@@ -344,7 +356,7 @@ export function EditorFrame({
               const path = `/messages/${encodeURIComponent(source.folderId)}/${source.uid}/attachments/${encodeURIComponent(source.attachmentId)}`;
               bytes = (await apiBytes(path)).bytes;
             }
-            post({ rave: "open", name, bytes, readOnly: false }, [bytes]);
+            post({ rave: "open", name, bytes, readOnly, ...(saveFormat ? { format: saveFormat } : {}) }, [bytes]);
           } catch (e) {
             setStatusBoth("error");
             setError(errorMessage(e));
@@ -360,7 +372,7 @@ export function EditorFrame({
           setDirty(d.dirty === true);
           break;
         case "save": {
-          if (!isBuffer(d.bytes)) return;
+          if (!isBuffer(d.bytes) || readOnly) return;
           const saved: Saved = { bytes: d.bytes, name: typeof d.name === "string" ? d.name : undefined, seq: dirtySeq.current };
           const resolve = waiting.current;
           waiting.current = null;
@@ -398,10 +410,10 @@ export function EditorFrame({
   // Autosave while there are unsaved changes (a file of My files, no conflict open).
   useEffect(() => {
     const timer = setInterval(() => {
-      if (dirtyRef.current && targetRef.current && !conflictRef.current && !busy.current && statusRef.current === "ready") void saveNow(true);
+      if (!readOnly && dirtyRef.current && targetRef.current && !conflictRef.current && !busy.current && statusRef.current === "ready") void saveNow(true);
     }, AUTOSAVE_MS);
     return () => clearInterval(timer);
-  }, [saveNow]);
+  }, [readOnly, saveNow]);
 
   // Cmd/Ctrl+S in Rave (inside the frame the editor's own Save does it).
   useEffect(() => {
@@ -409,12 +421,12 @@ export function EditorFrame({
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "s") {
         e.preventDefault();
-        void saveNow();
+        if (!readOnly) void saveNow();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [hidden, saveNow]);
+  }, [hidden, readOnly, saveNow]);
 
   // Leaving the page with unsaved changes: the browser asks.
   useEffect(() => {
@@ -489,7 +501,7 @@ export function EditorFrame({
       useEditorStore.getState().close();
       return true;
     };
-    if (statusRef.current !== "ready" && statusRef.current !== "saving") return close();
+    if (readOnly || (statusRef.current !== "ready" && statusRef.current !== "saving")) return close();
     const unknown = !editor.dirtySignal;
     if (targetRef.current) {
       // A conflict is kept already; what changed since is asked about.
@@ -591,11 +603,16 @@ export function EditorFrame({
               ? t("unsaved")
               : savedAt
                 ? t("saved")
-                : !target
-                  ? t("tempCopy")
-                  : experimental
-                    ? t("noChangeTracking")
-                    : "";
+                : readOnly
+                  ? t("readOnly", { editor: editor.label })
+                  : !target
+                    ? t("tempCopy")
+                    : experimental
+                      ? t("noChangeTracking")
+                      : "";
+  // Said before saving: the save goes to a new file in another format (.doc as .docx, .tiff as .psd).
+  const planned = target?.original && !readOnly ? savedAs(target.name, target.mime) : null;
+  const formatNote = planned?.changed ? t("savesAs", { name: planned.filename }) : "";
 
   const body = (
     <div
@@ -621,17 +638,30 @@ export function EditorFrame({
           <div className="truncate text-xs text-muted-foreground" data-testid="editor-status">
             {editor.label}
             {state && ` · ${state}`}
+            {formatNote && status !== "error" && <span data-testid="editor-format-note">{` · ${formatNote}`}</span>}
           </div>
         </div>
         {(status === "starting" || status === "loading" || status === "saving") && <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" aria-hidden />}
-        <Button variant="outline" size="sm" disabled={!ready} aria-label={tc("download")} title={tc("download")} onClick={() => void download()}>
-          <Download className="size-4" />
-          <span className="max-sm:hidden">{tc("download")}</span>
-        </Button>
-        <Button size="sm" disabled={!ready} aria-label={tc("save")} title={`${tc("save")} (Ctrl+S)`} onClick={() => void saveNow()} data-testid="editor-save">
-          <Save className="size-4" />
-          <span className="max-sm:hidden">{tc("save")}</span>
-        </Button>
+        {/* Read-only: the editor gives nothing back; the file itself downloads from Files. */}
+        {!readOnly && (
+          <>
+            <Button variant="outline" size="sm" disabled={!ready} aria-label={tc("download")} title={tc("download")} onClick={() => void download()}>
+              <Download className="size-4" />
+              <span className="max-sm:hidden">{tc("download")}</span>
+            </Button>
+            <Button
+              size="sm"
+              disabled={!ready}
+              aria-label={tc("save")}
+              title={formatNote ? `${tc("save")} (Ctrl+S): ${formatNote}` : `${tc("save")} (Ctrl+S)`}
+              onClick={() => void saveNow()}
+              data-testid="editor-save"
+            >
+              <Save className="size-4" />
+              <span className="max-sm:hidden">{tc("save")}</span>
+            </Button>
+          </>
+        )}
         <Button variant="ghost" size="icon" aria-label={tc("close")} onClick={() => void close()} data-testid="editor-close">
           <X className="size-4" />
         </Button>

@@ -5450,7 +5450,10 @@
       "sizeContinue": "Avaa muokkain",
       "linkBlocked": "Yhteisön linkkejä ei avata täällä muokkaimesta.",
       "closeConflictText": "Muutit asiakirjaa ristiriidan jälkeen. Säilytetäänkö muutokset uutena ristiriitaversiona historiassa?",
-      "closeKeepConflict": "Säilytä ristiriitaversiona"
+      "closeKeepConflict": "Säilytä ristiriitaversiona",
+      "savesAs": "tallennetaan nimellä {name} alkuperäisen viereen",
+      "readOnly": "vain luku: {editor} ei voi tallentaa tätä muotoa",
+      "officeTooOld": "Tämä rave-office on liian vanha .{ext}-tiedostojen muokkaamiseen: päivitä editorien image (rave-office) tämän Rave-version mukaiseksi."
     },
     "import": {
       "open": "Tuo",
