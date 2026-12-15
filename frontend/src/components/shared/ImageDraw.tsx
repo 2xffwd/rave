@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type MutableRefObject, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { Brush, Check, Circle, Grid2x2, MoveUpRight, Redo2, Square, Type, Undo2, X } from "lucide-react";
 import {
@@ -38,7 +38,10 @@ export function DrawBox({
   color,
   size,
   onAdd,
+  escapeRef,
 }: {
+  /** Set here to what Escape does first: drop the text being typed (true), or nothing to drop (false). */
+  escapeRef?: MutableRefObject<(() => boolean) | null>;
   /** The picture as the steps before make it (null: still being drawn). */
   src: string | null;
   marks: Mark[];
@@ -121,6 +124,19 @@ export function DrawBox({
     if (open && open.value.trim()) onAdd({ tool: "text", color, size, at: open.at, text: open.value.slice(0, MAX_TEXT) });
     if (open) setText(null);
   };
+
+  useEffect(() => {
+    if (!escapeRef) return;
+    escapeRef.current = () => {
+      if (!typing.current) return false;
+      typing.current = null;
+      setText(null);
+      return true;
+    };
+    return () => {
+      escapeRef.current = null;
+    };
+  }, [escapeRef]);
 
   const down = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     if (e.pointerType === "mouse" && e.button !== 0) return;

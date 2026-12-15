@@ -148,7 +148,8 @@ and next file. On a picture `+` and `-` zoom, `0` fits it, `1` shows it at 100 %
 picture itself, Ctrl/⌘+Z undoes the last step, Enter applies a crop, and `D` opens *Draw*. While
 drawing, `P` pen, `A` arrow, `E` circle, `R` rectangle, `T` text and `B` blur pick the tool, `[`
 and `]` make lines thinner and thicker, Ctrl/⌘+Z undoes a mark, Ctrl/⌘+Shift+Z (or Ctrl+Y)
-redoes it, and Enter is *Done*.
+redoes it, Enter is *Done*, and Esc drops the text being typed, then leaves *Draw* (asking first
+when marks would be lost) instead of closing the preview.
 
 ## Off
 

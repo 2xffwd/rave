@@ -307,6 +307,57 @@ describe("ImagePreview: drawing", () => {
     ]);
   });
 
+  it("Escape drops the text being typed, then leaves Draw (asking when marks would be lost), never the dialog's", async () => {
+    // What the preview's dialog listens with: the document, in the capture phase.
+    const dialogEscape = vi.fn();
+    document.addEventListener("keydown", dialogEscape, { capture: true });
+    try {
+      const { canvas } = await openDraw();
+      // A text field open: Escape throws away what was typed, Draw stays open.
+      key("t");
+      fireEvent.pointerDown(canvas, { pointerId: 2, pointerType: "mouse", button: 0, clientX: 40, clientY: 30 });
+      const field = screen.getByTestId("image-draw-text-field");
+      fireEvent.change(field, { target: { value: "Secret" } });
+      fireEvent.keyDown(field, { key: "Escape" });
+      expect(screen.queryByTestId("image-draw-text-field")).toBeNull();
+      expect(screen.getByTestId("image-draw-bars")).toBeTruthy();
+      expect((screen.getByTestId("image-draw-undo") as HTMLButtonElement).disabled).toBe(true);
+
+      // A mark drawn: Escape asks; keeping it stays in Draw.
+      key("r");
+      drag(canvas, [80, 60], [400, 300]);
+      fireEvent.keyDown(document.body, { key: "Escape" });
+      expect(await screen.findByText("Discard the drawing?")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Keep drawing" }));
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+      expect(screen.getByTestId("image-draw-bars")).toBeTruthy();
+
+      // Asked again and discarded: back on the edit bar with nothing to save.
+      fireEvent.keyDown(document.body, { key: "Escape" });
+      fireEvent.click(await screen.findByRole("button", { name: "Discard" }));
+      await waitFor(() => expect(screen.queryByTestId("image-draw-bars")).toBeNull());
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+      expect((screen.getByTestId("image-edit-save") as HTMLButtonElement).disabled).toBe(true);
+      // None of those reached the dialog.
+      expect(dialogEscape.mock.calls.filter(([e]) => (e as KeyboardEvent).key === "Escape")).toHaveLength(0);
+      const before = dialogEscape.mock.calls.length;
+
+      // Draw with no marks: Escape just leaves it.
+      key("d");
+      await screen.findByTestId("image-draw-bars");
+      fireEvent.keyDown(document.body, { key: "Escape" });
+      expect(screen.queryByTestId("image-draw-bars")).toBeNull();
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+      expect(dialogEscape.mock.calls.length).toBe(before);
+
+      // Not drawing: Escape is the dialog's again.
+      fireEvent.keyDown(document.body, { key: "Escape" });
+      expect(dialogEscape.mock.calls.length).toBe(before + 1);
+    } finally {
+      document.removeEventListener("keydown", dialogEscape, { capture: true });
+    }
+  });
+
   it("reopens the last drawing's marks, and Cancel puts it back as it was", async () => {
     const { canvas } = await openDraw();
     drag(canvas, [80, 60], [400, 300]);

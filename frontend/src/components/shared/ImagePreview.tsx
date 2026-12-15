@@ -23,6 +23,7 @@ import { isTypingTarget } from "@/lib/shortcuts/engine";
 import { MAIL_SIDE, loadImage, opsForRotation, renderPreview, resultSize, toServerOps, type DrawOp, type EditOp, type ImageOp } from "@/lib/imageEdit";
 import { DRAW_COLORS, DRAW_TOOLS, TOOL_KEYS, addMark, emptyHistory, redoMark, undoMark, type DrawHistory, type DrawTool, type Mark, type MarkSize } from "@/lib/imageDraw";
 import { DrawBars, DrawBox } from "@/components/shared/ImageDraw";
+import { AlertDialog } from "@/components/ui/AlertDialog";
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -83,6 +84,10 @@ export function ImagePreview({
   const [tool, setTool] = useState<DrawTool>("pen");
   const [color, setColor] = useState<string>(DRAW_COLORS[0].value);
   const [markSize, setMarkSize] = useState<MarkSize>(2);
+  /** Escape asked whether to throw away the marks drawn. */
+  const [askDiscard, setAskDiscard] = useState(false);
+  /** The draw box's Escape: drops the text being typed. */
+  const drawEscape = useRef<(() => boolean) | null>(null);
   const [cropping, setCropping] = useState(false);
   const [crop, setCrop] = useState<Rect>(FULL_CROP);
   const [resizeOpen, setResizeOpen] = useState(false);
@@ -180,6 +185,30 @@ export function ImagePreview({
     if (drawing.marks.length > 0) setOps((o) => [...o, { op: "draw", marks: drawing.marks }]);
     setDrawing(null);
   };
+  // Escape while drawing: the text being typed first, then the drawing
+  // (asked when marks would be lost), never the whole preview. Caught on the
+  // window before the dialog's own listener (on the document) sees it.
+  const escapeDraw = useRef<() => void>(() => {});
+  useEffect(() => {
+    escapeDraw.current = () => {
+      if (!drawing || drawEscape.current?.()) return;
+      const reopenedMarks = reopened.current?.marks;
+      if (drawing.marks.length > 0 && drawing.marks !== reopenedMarks) setAskDiscard(true);
+      else cancelDraw();
+    };
+  });
+  const isDrawing = !!drawing;
+  useEffect(() => {
+    if (!isDrawing || askDiscard) return;
+    const onEscape = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || !isTop()) return;
+      e.preventDefault();
+      e.stopPropagation();
+      escapeDraw.current();
+    };
+    window.addEventListener("keydown", onEscape, { capture: true });
+    return () => window.removeEventListener("keydown", onEscape, { capture: true });
+  }, [isDrawing, askDiscard, isTop]);
   const addDrawn = (m: Mark) => setDrawing((h) => (h ? addMark(h, m) : h));
   const applyCrop = () => {
     const r = crop;
@@ -321,7 +350,7 @@ export function ImagePreview({
     <div className="flex size-full min-h-0 flex-col" data-testid="image-preview">
       <div className="relative min-h-0 flex-1">
         {drawing ? (
-          <DrawBox src={drawBase} marks={drawing.marks} tool={tool} color={color} size={markSize} onAdd={addDrawn} />
+          <DrawBox src={drawBase} marks={drawing.marks} tool={tool} color={color} size={markSize} onAdd={addDrawn} escapeRef={drawEscape} />
         ) : cropping ? (
           <CropBox src={shown} alt={alt} rect={crop} onChange={setCrop} />
         ) : (
@@ -447,6 +476,21 @@ export function ImagePreview({
           </div>
         )}
       </div>
+      <AlertDialog
+        open={askDiscard}
+        onCancel={() => setAskDiscard(false)}
+        title={t("discardDrawing")}
+        description={t("discardDrawingHint")}
+        confirmLabel={t("discard")}
+        cancelLabel={t("keepDrawing")}
+        destructive
+        initialFocus="cancel"
+        onConfirm={() => {
+          setAskDiscard(false);
+          cancelDraw();
+        }}
+        testId="image-draw-discard"
+      />
     </div>
   );
 }
