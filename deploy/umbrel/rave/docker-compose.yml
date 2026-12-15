@@ -1,5 +1,5 @@
 # Rave for umbrelOS: the webmail, Dovecot as its mailbox store, and Apache
-# Tika for attachment search, as one app. See docs/umbrel.md.
+# Tika for rare attachment formats, as one app. See docs/umbrel.md.
 #
 # umbrelOS gives each service a container name (rave_web_1 and so on),
 # puts every service on its shared network (umbrel_main_network) and
@@ -136,8 +136,10 @@ services:
       - internal
 
   tika:
-    # Reads PDF and Office attachments for search. Uses up to about 1.5 GB
-    # while it parses; idle it needs a few hundred MB.
+    # A second reader of attachment text, for the rare formats Rave does
+    # not read itself (xlsb, Word/Excel 95; Rave reads PDF, Office and
+    # OpenDocument and does OCR). Uses up to about 1.5 GB while it parses;
+    # idle it needs a few hundred MB.
     image: apache/tika:3.4.0.0@sha256:9f3e5bb9da4229a971a4839416b3204499f20668ee834fa741a6a7504bbea7bf
     restart: on-failure
     entrypoint: ["/bin/sh", "/stack/tika-start.sh"]

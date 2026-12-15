@@ -30,8 +30,8 @@ tagline: All your mail in one self-hosted mailbox
 description: >-
   Rave is a fast webmail that collects the mail of your Gmail, Outlook.com, work and other
   accounts into a mailbox of your own. It runs your filters on everything, sends each reply
-  through the account it belongs to, and searches all of it, including the text inside PDF and
-  Office attachments.
+  through the account it belongs to, and searches all of it, including the text inside PDF,
+  Office and OpenDocument attachments and scans (Rave reads them itself, with OCR).
 
 
   **First start:** sign in to Rave with the default credentials umbrelOS shows for the app:
@@ -46,9 +46,10 @@ description: >-
   Administration, Users.
 
 
-  This app includes Dovecot (the mailbox store) and Apache Tika (attachment search). There is
-  no mail server facing the internet: Rave fetches from your existing accounts and sends
-  through their SMTP servers. It needs about 2 GB of free memory with attachment search.
+  This app includes Dovecot (the mailbox store) and Apache Tika (a second reader for rare
+  attachment formats such as xlsb and Word/Excel 95). There is no mail server facing the
+  internet: Rave fetches from your existing accounts and sends through their SMTP servers. It
+  needs about 2 GB of free memory with Tika.
 releaseNotes: ""
 developer: Henrik Ekblad
 website: https://rave.sensnology.se

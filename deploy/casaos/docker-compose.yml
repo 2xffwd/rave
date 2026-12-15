@@ -1,5 +1,5 @@
 # Rave for CasaOS and ZimaOS: the webmail, Dovecot as its mailbox store, and
-# Apache Tika for attachment search, as one app. See docs/casaos.md.
+# Apache Tika for rare attachment formats, as one app. See docs/casaos.md.
 #
 # The same file is the source for the ZimaOS/CasaOS App Store
 # (Apps/Rave/docker-compose.yml there) and works as a custom install
@@ -179,8 +179,10 @@ services:
             en_US: The user list and the doveadm API key
 
   rave-tika:
-    # Reads PDF and Office attachments for search. Uses up to about 1.5 GB
-    # while it parses; idle it needs a few hundred MB.
+    # A second reader of attachment text, for the rare formats Rave does
+    # not read itself (xlsb, Word/Excel 95; Rave reads PDF, Office and
+    # OpenDocument and does OCR). Uses up to about 1.5 GB while it parses;
+    # idle it needs a few hundred MB.
     image: apache/tika:3.4.0.0
     container_name: rave-tika
     restart: unless-stopped
@@ -432,11 +434,11 @@ x-casaos:
     en_US: All your mail in one self-hosted mailbox
   description:
     en_US: |
-      Rave is a fast webmail that collects the mail of your Gmail, Outlook.com, work and other accounts into a mailbox of your own. It runs your filters on everything, sends each reply through the account it belongs to, and searches all of it, including the text inside PDF and Office attachments.
+      Rave is a fast webmail that collects the mail of your Gmail, Outlook.com, work and other accounts into a mailbox of your own. It runs your filters on everything, sends each reply through the account it belongs to, and searches all of it, including the text inside PDF, Office and OpenDocument attachments and scans (Rave reads them itself, with OCR).
 
       Threads, quick filters, tags, snooze, scheduled send, templates, a calendar with CalDAV and Google sync, keyboard shortcuts, and an installable app for phones and desktops. Several people can each have their own mailbox.
 
-      This app includes Dovecot (the mailbox store) and Apache Tika (attachment search). There is no mail server facing the internet: Rave fetches from your existing accounts and sends through their SMTP servers.
+      This app includes Dovecot (the mailbox store) and Apache Tika (a second reader for rare attachment formats such as xlsb and Word/Excel 95). There is no mail server facing the internet: Rave fetches from your existing accounts and sends through their SMTP servers.
   tips:
     before_install:
       en_US: |
@@ -444,7 +446,7 @@ x-casaos:
 
         Then sign in and add your mail accounts under Settings -> My account -> Accounts. More people: Settings -> Administration -> Users (the administrator needs an authenticator app first).
 
-        Rave runs over plain http on the LAN. For use outside your home, put it behind an HTTPS reverse proxy: the sign-in cookies then become Secure by themselves (COOKIE_SECURE=auto). Needs about 2 GB of free memory with attachment search.
+        Rave runs over plain http on the LAN. For use outside your home, put it behind an HTTPS reverse proxy: the sign-in cookies then become Secure by themselves (COOKIE_SECURE=auto). Needs about 2 GB of free memory with Tika.
   website: https://rave.sensnology.se
   repo: https://github.com/henrikekblad/rave
   docs: https://rave.sensnology.se/docs/casaos

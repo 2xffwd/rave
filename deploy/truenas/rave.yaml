@@ -4,12 +4,18 @@
 #
 #   rave   the all-in-one image: Rave, its mailbox store (Dovecot) and its
 #          chat (off until RAVE_CHAT is "on")
-#   tika   optional: a second reader of attachment text (Rave reads PDF,
-#          Office and OpenDocument attachments itself; Tika adds rare formats)
+#   tika   optional, rarely needed: Rave reads the text of PDF, Office and
+#          OpenDocument attachments and files itself, with OCR for scans and
+#          photos; Tika only adds rare formats (xlsb, Word/Excel 95). Delete
+#          the service, its depends_on and TIKA_URL to save its memory.
 #
-# The rave-aio:full image instead of :latest has Tika, Office previews
-# (LibreOffice) and every chat bridge inside: change the image line, delete
-# the tika service, its depends_on and TIKA_URL.
+# Files is on (each user's own files with versions, thumbnails and search
+# inside them; FILES_ENABLED below).
+#
+# The rave-aio:full image instead of :latest has every chat bridge, Office
+# previews (LibreOffice; without it Office files download) and Tika inside:
+# change the image line, delete the tika service, its depends_on and
+# TIKA_URL.
 #
 # Before installing, change the one path below (/mnt/tank/apps/rave) to a
 # dataset of yours. Every setting is an environment variable here; an empty
@@ -18,7 +24,7 @@
 
 services:
   rave:
-    # :full for Tika, Office previews and every bridge inside (above).
+    # :full for every bridge, Office previews and Tika inside (above).
     image: ghcr.io/henrikekblad/rave-aio:latest
     restart: unless-stopped
     # rave-aio stops Rave and the chat together, then Dovecot (8 s at most).
@@ -34,7 +40,7 @@ services:
       #- "993:993"
     volumes:
       # Everything Rave keeps, in one folder: rave/ (settings, search index,
-      # the keys of connected accounts), mail/ (Maildir), auth/ (the user
+      # Files, the keys of connected accounts), mail/ (Maildir), auth/ (the user
       # list), ssl/ (the IMAPS certificate).
       - type: bind
         source: /mnt/tank/apps/rave
@@ -43,10 +49,17 @@ services:
           create_host_path: true
     environment:
       TZ: Etc/UTC
-      # Optional second reader of attachment text: Rave reads PDF, Office
-      # and OpenDocument attachments itself. Remove the tika service below
-      # and empty this to run without it (saves up to 1.5 GB).
+      # Optional: Rave reads PDF, Office and OpenDocument text and does OCR
+      # itself; Tika only adds rare formats (xlsb, Word/Excel 95). Remove the
+      # tika service below and empty this to run without it (saves up to
+      # 1.5 GB).
       TIKA_URL: http://tika:9998
+      # Files: each user's own files and folders next to the mail, with
+      # versions, thumbnails and search inside them. "false" hides it.
+      FILES_ENABLED: "true"
+      # What each user's files may take (MB), versions and the trash
+      # included; 0: no limit.
+      FILES_QUOTA_MB: "5120"
       # Empty: the login made on the first-run page is the administrator.
       RAVE_ADMINS: ""
       # Empty unless an HTTPS reverse proxy is in front; then only its

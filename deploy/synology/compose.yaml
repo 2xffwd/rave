@@ -3,13 +3,18 @@
 #
 #   rave   the all-in-one image: Rave, its mailbox store (Dovecot) and its
 #          chat (off until RAVE_CHAT is "on")
-#   tika   optional, off by default: a second reader of attachment text for
-#          the rare formats Rave does not read itself (about 1.5 GB more
-#          memory; see below)
+#   tika   optional, off by default and rarely needed: Rave reads the text
+#          of PDF, Office and OpenDocument attachments and files itself,
+#          with OCR for scans and photos; Tika only adds rare formats (xlsb,
+#          Word/Excel 95) for about 1.5 GB more memory (see below)
 #
-# The rave-aio:full image instead of :latest has Tika, Office previews
-# (LibreOffice) and every chat bridge inside: change the image line and
-# raise mem_limit to 2g; the tika service below then stays off.
+# Files is on (each user's own files with versions, thumbnails and search
+# inside them; FILES_ENABLED=false in .env hides it).
+#
+# The rave-aio:full image instead of :latest has every chat bridge, Office
+# previews (LibreOffice; without it Office files download) and Tika inside:
+# change the image line and raise mem_limit to 2g; the tika service below
+# then stays off.
 #
 # Before you create the project: make the folders /docker/rave and
 # /docker/rave/data in File Station (Container Manager does not create a
@@ -21,7 +26,7 @@
 
 services:
   rave:
-    # :full for Tika, Office previews and every bridge inside (above).
+    # :full for every bridge, Office previews and Tika inside (above).
     image: ghcr.io/henrikekblad/rave-aio:latest
     container_name: rave
     restart: unless-stopped
@@ -47,7 +52,7 @@ services:
       #- "993:993"
     volumes:
       # Everything Rave keeps, in one folder: rave/ (settings, search index,
-      # the keys of connected accounts), mail/ (Maildir), auth/ (the user
+      # Files, the keys of connected accounts), mail/ (Maildir), auth/ (the user
       # list), ssl/ (the IMAPS certificate). The folder must exist.
       - /volume1/docker/rave/data:/data
     # Settings: put them in a file named .env next to this one (start from
@@ -99,8 +104,14 @@ services:
       MCP_ENABLED: ${MCP_ENABLED:-}
       MCP_OAUTH_ENABLED: ${MCP_OAUTH_ENABLED:-}
       WEBHOOKS_ENABLED: ${WEBHOOKS_ENABLED:-}
-      # Rave reads PDF, Office and OpenDocument attachments itself. Optional
-      # second reader: http://tika:9998 once the tika service below is on.
+      # Files: on unless FILES_ENABLED=false; FILES_QUOTA_MB per user
+      # (default 5120), FILES_MAX_UPLOAD_MB per file (default 2048).
+      FILES_ENABLED: ${FILES_ENABLED:-}
+      FILES_QUOTA_MB: ${FILES_QUOTA_MB:-}
+      FILES_MAX_UPLOAD_MB: ${FILES_MAX_UPLOAD_MB:-}
+      # Rave reads PDF, Office and OpenDocument text and does OCR itself.
+      # Optional, for rare formats (xlsb, Word/Excel 95): http://tika:9998
+      # once the tika service below is on.
       TIKA_URL: ${TIKA_URL:-}
       RAVE_BUILTIN_TIKA: ${RAVE_BUILTIN_TIKA:-}
       OFFICE_CONVERTER_URL: ${OFFICE_CONVERTER_URL:-}
@@ -120,9 +131,10 @@ services:
       - rave-internal
       - rave-edge
 
-  # Optional second reader of attachment text, off by default (Rave reads
-  # PDF, Office and OpenDocument attachments itself): Tika takes a few hundred MB idle and
-  # up to 1.5 GB while it reads a file, too much for a NAS with 2 GB. To
+  # Optional reader of rare attachment formats (xlsb, Word/Excel 95), off by
+  # default (Rave reads PDF, Office and OpenDocument text and does OCR
+  # itself): Tika takes a few hundred MB idle and up to 1.5 GB while it
+  # reads a file, too much for a NAS with 2 GB. To
   # turn it on, delete the `profiles` line, set TIKA_URL above to
   # http://tika:9998 and build the project again.
   tika:
