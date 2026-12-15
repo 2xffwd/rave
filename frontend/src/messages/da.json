@@ -725,7 +725,7 @@
       "builtinTextBadge": "Læses af Rave",
       "tikaExtra": "Tika (TIKA_URL) læser de øvrige typer og de filer, Rave ikke kan læse.",
       "tikaOptional": "Tika (valgfri)",
-      "tikaOptionalNote": "Tika er valgfri siden 0.18: Rave læser selv teksten i vedhæftninger. Tika tilføjer kun xlsb- og Word/Excel 95-filer.",
+      "tikaOptionalNote": "Tika er valgfri siden 0.18: Rave læser selv teksten i vedhæftninger. Tika tilføjer kun xlsb- og Word 95-filer.",
       "tikaOptionalLink": "Hvornår du kan undvære den",
       "ocrLanguages": "OCR-sprog: {langs}.",
       "attachmentRecheck": "Måden vedhæftede filer læses på er ændret: leder efter vedhæftede filer, der skal læses igen ({checked} af {messages} beskeder tjekket, {requeued} sat i kø).",

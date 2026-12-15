@@ -39,7 +39,7 @@
 #   rave-admin tika status                 the optional Apache Tika (Java)
 #   rave-admin tika remove                 stop and remove Tika, and Java if nothing
 #                                          else needs it (Rave 0.18 reads attachments itself)
-#   rave-admin tika install                set Tika up again (xlsb, Word/Excel 95 files)
+#   rave-admin tika install                set Tika up again (xlsb, Word 95 files)
 #   rave-admin office status               the Office converter (Word, Excel, PowerPoint previews)
 #   rave-admin office install              set it up: ArtCraft's tools and rave-office-convert
 #   rave-admin office remove               stop and remove it
@@ -2347,7 +2347,7 @@ cmd_tika_install() {
   tika_env on
   tika_start
   restart_rave
-  echo "Tika runs on $TIKA_LOCAL_URL: Rave reads xlsb and Word/Excel 95 attachments with it,"
+  echo "Tika runs on $TIKA_LOCAL_URL: Rave reads xlsb and Word 95 attachments with it,"
   echo "and tries it on files its own readers fail on. Off again: rave-admin tika remove"
 }
 
@@ -2370,7 +2370,7 @@ cmd_tika_remove() {
   if ((!YES)); then
     echo "This stops Apache Tika and removes it: its unit, $TIKA_DIR, $TIKA_ETC, the tika user,"
     echo "and Java ($TIKA_JAVA) if no other package needs it. Rave reads attachment text"
-    echo "itself; without Tika it no longer reads xlsb and Word/Excel 95 files (their names"
+    echo "itself; without Tika it no longer reads xlsb and Word 95 files (their names"
     echo "are still searched). Rave is restarted. rave-admin tika install brings Tika back."
     tika_needed_note
     [[ -t 0 ]] || die "no terminal to confirm; use --yes"
@@ -2416,10 +2416,10 @@ cmd_tika_status() {
     echo "Java:      not installed"
   fi
   if tika_installed; then
-    echo "Tika is optional since Rave 0.18: it only adds xlsb and Word/Excel 95 files."
+    echo "Tika is optional since Rave 0.18: it only adds xlsb and Word 95 files."
     echo "rave-admin tika remove frees Java and about 0.5–1 GB of memory."
   else
-    echo "rave-admin tika install adds it (xlsb and Word/Excel 95 attachments)."
+    echo "rave-admin tika install adds it (xlsb and Word 95 attachments)."
   fi
 }
 
@@ -2433,7 +2433,7 @@ tika_update_hint() {
   grep -qxF -- "$ver" "$TIKA_HINT_STATE" 2>/dev/null && return 0
   echo
   echo "Since 0.18 Rave reads attachment text itself; Tika is only needed for xlsb and"
-  echo "Word/Excel 95 files. To free Java and ~0.5–1 GB RAM: rave-admin tika remove"
+  echo "Word 95 files. To free Java and ~0.5–1 GB RAM: rave-admin tika remove"
   mkdir -p "$CONF_DIR"
   echo "$ver" >>"$TIKA_HINT_STATE"
 }

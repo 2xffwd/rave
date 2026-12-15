@@ -108,7 +108,7 @@ The essentials:
 | `MICROSOFT_TENANT` | `common` | `common`, `consumers`, `organizations` or a tenant id. |
 | `EXTRACT_MAX_BYTES` | `TIKA_MAX_BYTES` | Largest attachment (decoded bytes) whose text Rave reads itself: PDF, Office (docx, xlsx, pptx, doc, xls, ppt), OpenDocument, RTF, text, CSV, HTML and attached e-mails (see [search](search.md)). |
 | `EXTRACT_TIMEOUT_SECS` | `30` | Seconds Rave's own text extraction may take for one attachment. |
-| `TIKA_URL` | none | Optional Apache Tika server (e.g. `http://tika:9998`): a second reader for the formats Rave does not read itself (xlsb, Word/Excel 95, ...) and for files its readers fail on (see [search](search.md#optional-older-formats-tika)). Unset: nothing is missing for the formats Rave reads. The all-in-one image's `full` variant sets it to its own Tika unless it is set ([`RAVE_BUILTIN_TIKA`](../deploy/aio/README.md#settings)). |
+| `TIKA_URL` | none | Optional Apache Tika server (e.g. `http://tika:9998`): a second reader for the formats Rave does not read itself (xlsb, Word 95, ...) and for files its readers fail on (see [search](search.md#optional-older-formats-tika)). Unset: nothing is missing for the formats Rave reads. The all-in-one image's `full` variant sets it to its own Tika unless it is set ([`RAVE_BUILTIN_TIKA`](../deploy/aio/README.md#settings)). |
 | `TIKA_MAX_BYTES` | `20971520` | Largest attachment (decoded bytes, 20 MB) sent to Tika. |
 | `TIKA_TIMEOUT_SECS` | `30` (`60` with `TIKA_OCR`) | Seconds Tika may take for one attachment. |
 | `TIKA_CONTENT_TYPES` | PDF, Office, OpenDocument, RTF, text, CSV, HTML, e-mail | Comma-separated content types sent to Tika (`type/prefix*` for a prefix). |

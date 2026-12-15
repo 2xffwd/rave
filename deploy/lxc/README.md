@@ -35,7 +35,7 @@ environment (the list is at the top of `install.sh`):
 | `RAVE_IMAPS` | `0` | IMAPS on port 993 for Thunderbird, Apple Mail or a phone. `RAVE_IMAPS_CERT`/`RAVE_IMAPS_KEY` give the certificate; otherwise a self-signed one is made. |
 | `RAVE_ADMIN_USER`, `RAVE_ADMIN_PASSWORD` | none | A first user who is an administrator. Without a password a random one is printed once. |
 | `RAVE_ADMIN_REQUIRE_2FA` | `true` | Administrators need two-step verification before Administration opens. |
-| `RAVE_TIKA` | `0` | `1` adds [Apache Tika](#tika-optional) (Java, up to 1.5 GB of memory) for the few formats Rave does not read itself: xlsb and Word/Excel 95. Rave 0.18 and later reads PDF, Office and OpenDocument attachments itself; before 0.18, without Tika only attachment names are indexed. Running `install.sh` again keeps a Tika that is installed (installs before 0.18 had it on by default) unless you give `RAVE_TIKA=0`, which stops it; `rave-admin tika remove` also removes it and Java. |
+| `RAVE_TIKA` | `0` | `1` adds [Apache Tika](#tika-optional) (Java, up to 1.5 GB of memory) for the few formats Rave does not read itself: xlsb and Word 95. Rave 0.18 and later reads PDF, Office and OpenDocument attachments itself; before 0.18, without Tika only attachment names are indexed. Running `install.sh` again keeps a Tika that is installed (installs before 0.18 had it on by default) unless you give `RAVE_TIKA=0`, which stops it; `rave-admin tika remove` also removes it and Java. |
 | `RAVE_OFFICE` | `1` | [Office previews](#office-previews): Word, Excel, PowerPoint, OpenDocument text and spreadsheet, and RTF attachments and files shown as PDF, by Rave's converter with ArtCraft's command-line tools (about 230 MB; Rave 0.19 and later). With an older `RAVE_VERSION` it is set up by the update to 0.19. Running `install.sh` again keeps what is there: an install made before 0.19 gets it with `rave-admin office install`. `0` stops it; `rave-admin office remove` also removes it. |
 | `RAVE_CHAT` | none | `1` (WhatsApp and Signal) or a list of bridges (`whatsapp,signal,slack`): turns on [chat with the bridges](#chat) at the end, with `rave-admin chat enable`. Not remembered: later it is `rave-admin chat enable` / `disable`. |
 | `RAVE_PORT`, `RAVE_TRUSTED_PROXIES` | `3001`, private ranges | Rave's port, and whose `X-Forwarded-For` it believes. Set it to your proxy's address (`10.0.0.5/32`): anything listed may claim any client address, so with all private ranges a LAN machine that reaches Rave directly can escape the per-source sign-in limits. |
@@ -237,7 +237,7 @@ point `OFFICE_CONVERTER_URL` at a Gotenberg elsewhere (keep it on a network of i
 Rave 0.18 and later reads the text of PDF, Office (docx, xlsx, pptx, doc, xls, ppt), OpenDocument,
 RTF and text attachments itself, and scanned pages and photos with its built-in OCR
 ([docs/search.md](../../docs/search.md)). Apache Tika only adds xlsb and
-Word/Excel 95 files, and a second try for files Rave's readers fail on. It costs Java and up to
+Word 95 files, and a second try for files Rave's readers fail on. It costs Java and up to
 1.5 GB of memory (2.5 GB with OCR), so new installs leave it out.
 
 ```bash

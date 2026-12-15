@@ -1,7 +1,7 @@
 # Optional: Apache Tika as a second reader of attachment text. Since 0.18
 # Rave reads PDF, Office (docx, xlsx, pptx, doc, xls, ppt), OpenDocument,
 # RTF, text and HTML attachments itself (docs/search.md); Tika
-# adds the rare formats Rave does not read (xlsb, Word and Excel 95, ...)
+# adds the rare formats Rave does not read (xlsb, Word 95, ...)
 # and a second try for files Rave's readers fail on. It costs a Java
 # container with up to 1.5 GB of memory. Add it to COMPOSE_FILE in .env,
 # then start:

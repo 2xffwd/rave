@@ -770,7 +770,7 @@ attached messages ([which types, and how](../../docs/search.md)). Scanned pages 
 images are its [built-in OCR](#ocr-for-scanned-attachments)'s. So Tika is no longer part of the
 stack, and not recommended: leaving it out saves a Java container of up to 1.5 GB.
 
-Tika only adds the rare formats Rave does not read (Excel's binary xlsb, Word and Excel 95
+Tika only adds the rare formats Rave does not read (Excel's binary xlsb, Word 95
 files, ...) and a second try for a file Rave's readers fail on. To keep it, in `.env`:
 
 ```bash

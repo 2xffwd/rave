@@ -6,7 +6,7 @@
 #   tika   optional, off by default and rarely needed: Rave reads the text
 #          of PDF, Office and OpenDocument attachments and files itself,
 #          with OCR for scans and photos; Tika only adds rare formats (xlsb,
-#          Word/Excel 95) for about 1.5 GB more memory (see below)
+#          Word 95) for about 1.5 GB more memory (see below)
 #
 # Files is on (each user's own files with versions, thumbnails and search
 # inside them; FILES_ENABLED=false in .env hides it).
@@ -110,7 +110,7 @@ services:
       FILES_QUOTA_MB: ${FILES_QUOTA_MB:-}
       FILES_MAX_UPLOAD_MB: ${FILES_MAX_UPLOAD_MB:-}
       # Rave reads PDF, Office and OpenDocument text and does OCR itself.
-      # Optional, for rare formats (xlsb, Word/Excel 95): http://tika:9998
+      # Optional, for rare formats (xlsb, Word 95): http://tika:9998
       # once the tika service below is on.
       TIKA_URL: ${TIKA_URL:-}
       # Office previews (Word, Excel, PowerPoint, OpenDocument text and
@@ -133,7 +133,7 @@ services:
       - rave-internal
       - rave-edge
 
-  # Optional reader of rare attachment formats (xlsb, Word/Excel 95), off by
+  # Optional reader of rare attachment formats (xlsb, Word 95), off by
   # default (Rave reads PDF, Office and OpenDocument text and does OCR
   # itself): Tika takes a few hundred MB idle and up to 1.5 GB while it
   # reads a file, too much for a NAS with 2 GB. To

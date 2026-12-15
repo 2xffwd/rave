@@ -98,7 +98,7 @@ keeps it, so `on` again brings back everyone's chats and sign-ins.
 
 Rave reads the text inside PDF, Word, Excel, PowerPoint, OpenDocument and RTF attachments itself
 ([attachment search](search.md)): nothing to set up. Apache Tika is optional, a second
-reader for the rare formats Rave does not read (Excel's xlsb, Word and Excel 95 files).
+reader for the rare formats Rave does not read (Excel's xlsb and Word 95 files).
 
 Neither image has Tika inside (the `full` image had it up to 0.18; a *Tika URL* of
 `http://127.0.0.1:9998` from then is ignored, with a line in the log). To add it, run Apache Tika

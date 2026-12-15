@@ -47,7 +47,7 @@
 #   RAVE_ADMIN_USER      login (e-mail address) of a first user, made an administrator
 #   RAVE_ADMIN_PASSWORD  their password (default: a random one, printed at the end)
 #   RAVE_ADMIN_REQUIRE_2FA  true (default) or false
-#   RAVE_TIKA            1: Apache Tika as well, for xlsb and Word/Excel 95
+#   RAVE_TIKA            1: Apache Tika as well, for xlsb and Word 95
 #                        attachments (Java, up to 1.5 GB of memory). Default 0
 #                        on a new install: Rave 0.18 and later reads attachment
 #                        text itself. A re-run keeps a Tika that is installed;
@@ -186,7 +186,7 @@ if ((INTERACTIVE && FIRST_RUN)); then
     ask RAVE_OCR_LANGS "OCR languages" swe+eng
   fi
   echo "  Rave reads PDF, Office and OpenDocument attachments itself. Apache Tika (Java, up to"
-  echo "  1.5 GB of memory) also reads xlsb and Word/Excel 95 files; rave-admin tika install adds it later."
+  echo "  1.5 GB of memory) also reads xlsb and Word 95 files; rave-admin tika install adds it later."
   ask RAVE_TIKA "Apache Tika for those rare formats? 0/1" "$(tika_default)"
   echo "  Previews of Word, Excel, PowerPoint, OpenDocument and RTF files: ArtCraft's tools"
   echo "  (~230 MB), run by a sandboxed service on localhost; rave-admin office remove takes them away."
@@ -950,7 +950,7 @@ echo "  Status:      rave-admin status"
 echo "  Update:      rave-admin update   (keeps the previous version: rave-admin rollback)"
 echo "  Backup:      rave-admin backup /path/to/dir"
 if [[ $RAVE_TIKA == 1 ]]; then
-  echo "  Tika:        on, for xlsb and Word/Excel 95 attachments (optional: rave-admin tika remove)"
+  echo "  Tika:        on, for xlsb and Word 95 attachments (optional: rave-admin tika remove)"
 elif ((TIKA_LEFT)); then
   echo "  Tika:        stopped; rave-admin tika remove removes it and Java, tika install starts it again"
 fi

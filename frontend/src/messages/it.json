@@ -725,7 +725,7 @@
       "builtinTextBadge": "Letto da Rave",
       "tikaExtra": "Tika (TIKA_URL) legge gli altri tipi e i file che Rave non riesce a leggere.",
       "tikaOptional": "Tika (facoltativo)",
-      "tikaOptionalNote": "Tika è facoltativo dalla 0.18: Rave legge da sé il testo degli allegati. Tika aggiunge solo i file xlsb e Word/Excel 95.",
+      "tikaOptionalNote": "Tika è facoltativo dalla 0.18: Rave legge da sé il testo degli allegati. Tika aggiunge solo i file xlsb e Word 95.",
       "tikaOptionalLink": "Quando puoi farne a meno",
       "ocrLanguages": "Lingue dell'OCR: {langs}.",
       "attachmentRecheck": "Il modo di leggere gli allegati è cambiato: ricerca degli allegati da rileggere ({checked} di {messages} messaggi controllati, {requeued} in coda).",

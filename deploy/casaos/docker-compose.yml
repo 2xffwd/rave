@@ -186,7 +186,7 @@ services:
 
   rave-tika:
     # A second reader of attachment text, for the rare formats Rave does
-    # not read itself (xlsb, Word/Excel 95; Rave reads PDF, Office and
+    # not read itself (xlsb, Word 95; Rave reads PDF, Office and
     # OpenDocument and does OCR). Uses up to about 1.5 GB while it parses;
     # idle it needs a few hundred MB.
     image: apache/tika:3.4.0.0
@@ -444,7 +444,7 @@ x-casaos:
 
       Threads, quick filters, tags, snooze, scheduled send, templates, a calendar with CalDAV and Google sync, keyboard shortcuts, and an installable app for phones and desktops. Several people can each have their own mailbox.
 
-      This app includes Dovecot (the mailbox store) and Apache Tika (a second reader for rare attachment formats such as xlsb and Word/Excel 95). There is no mail server facing the internet: Rave fetches from your existing accounts and sends through their SMTP servers.
+      This app includes Dovecot (the mailbox store) and Apache Tika (a second reader for rare attachment formats such as xlsb and Word 95). There is no mail server facing the internet: Rave fetches from your existing accounts and sends through their SMTP servers.
   tips:
     before_install:
       en_US: |

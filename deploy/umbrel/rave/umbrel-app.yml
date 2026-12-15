@@ -55,7 +55,7 @@ description: >-
 
 
   This app includes Dovecot (the mailbox store) and Apache Tika (a second reader for rare
-  attachment formats such as xlsb and Word/Excel 95). There is no mail server facing the
+  attachment formats such as xlsb and Word 95). There is no mail server facing the
   internet: Rave fetches from your existing accounts and sends through their SMTP servers. It
   needs about 2 GB of free memory with Tika.
 releaseNotes: ""
