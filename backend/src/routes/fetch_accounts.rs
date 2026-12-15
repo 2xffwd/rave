@@ -1358,3 +1358,148 @@ pub async fn oauth_callback(
 ) -> Response {
     oauth_finish(fetch, &config, q, &headers, secure).await
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::{DateTime, Utc};
+    use db::fetch_accounts::{insert_account, ledger_insert, AccountFields, LedgerEntry};
+
+    fn at(s: &str) -> DateTime<Utc> {
+        s.parse().unwrap()
+    }
+
+    fn ts(s: &str) -> i64 {
+        at(s).timestamp()
+    }
+
+    /// Start of the day at `now` (an RFC 3339 UTC time) in `zone`, nothing saved.
+    fn day(zone: &str, now: &str) -> i64 {
+        start_of_day(Some(zone), None, at(now))
+    }
+
+    /// Server time: what the cutoff falls back to without any zone.
+    fn server_day(now: DateTime<Utc>) -> i64 {
+        first_instant(&chrono::Local, now.with_timezone(&chrono::Local).date_naive()).unwrap()
+    }
+
+    #[test]
+    fn east_of_utc_the_day_starts_the_evening_before_in_utc() {
+        // Stockholm in January is UTC+1: its midnight is 23:00 UTC.
+        assert_eq!(day("Europe/Stockholm", "2026-01-14T23:00:00Z"), ts("2026-01-14T23:00:00Z"));
+        assert_eq!(day("Europe/Stockholm", "2026-01-15T22:59:59Z"), ts("2026-01-14T23:00:00Z"));
+        // A second before local midnight: still the day before.
+        assert_eq!(day("Europe/Stockholm", "2026-01-14T22:59:59Z"), ts("2026-01-13T23:00:00Z"));
+        assert_eq!(day("Asia/Tokyo", "2026-01-15T10:00:00Z"), ts("2026-01-14T15:00:00Z"));
+    }
+
+    #[test]
+    fn west_of_utc_the_day_starts_after_midnight_utc() {
+        // New York in January is UTC-5: 7 PM local is already tomorrow in UTC.
+        assert_eq!(day("America/New_York", "2026-01-16T00:05:00Z"), ts("2026-01-15T05:00:00Z"));
+        assert_eq!(day("America/New_York", "2026-01-16T04:59:59Z"), ts("2026-01-15T05:00:00Z"));
+        assert_eq!(day("America/New_York", "2026-01-16T05:00:00Z"), ts("2026-01-16T05:00:00Z"));
+    }
+
+    #[test]
+    fn a_23_hour_day_when_clocks_go_forward() {
+        // New York, 8 March 2026: 02:00 EST becomes 03:00 EDT.
+        let start = day("America/New_York", "2026-03-08T12:00:00Z");
+        let next = day("America/New_York", "2026-03-09T12:00:00Z");
+        assert_eq!(start, ts("2026-03-08T05:00:00Z"));
+        assert_eq!(next, ts("2026-03-09T04:00:00Z"));
+        assert_eq!(next - start, 23 * 3600);
+        // The last second of the short day still belongs to it.
+        assert_eq!(day("America/New_York", "2026-03-09T03:59:59Z"), start);
+    }
+
+    #[test]
+    fn a_25_hour_day_when_clocks_go_back() {
+        // New York, 1 November 2026: 02:00 EDT becomes 01:00 EST.
+        let start = day("America/New_York", "2026-11-01T12:00:00Z");
+        let next = day("America/New_York", "2026-11-02T12:00:00Z");
+        assert_eq!(start, ts("2026-11-01T04:00:00Z"));
+        assert_eq!(next, ts("2026-11-02T05:00:00Z"));
+        assert_eq!(next - start, 25 * 3600);
+        assert_eq!(day("America/New_York", "2026-11-02T04:59:59Z"), start);
+    }
+
+    #[test]
+    fn a_skipped_midnight_starts_the_day_at_the_first_local_time_there_is() {
+        // Santiago, 6 September 2026: 00:00 -04 becomes 01:00 -03, so the
+        // day starts at 01:00 local.
+        assert_eq!(day("America/Santiago", "2026-09-06T12:00:00Z"), ts("2026-09-06T04:00:00Z"));
+        assert_eq!(day("America/Santiago", "2026-09-05T12:00:00Z"), ts("2026-09-05T04:00:00Z"));
+    }
+
+    #[test]
+    fn without_a_usable_zone_the_saved_one_then_server_time() {
+        let now = at("2026-01-15T20:00:00Z");
+        let tokyo = ts("2026-01-15T15:00:00Z");
+        // The browser's zone wins over the saved one.
+        assert_eq!(start_of_day(Some("America/New_York"), Some("Asia/Tokyo"), now), ts("2026-01-15T05:00:00Z"));
+        // Missing, empty or unknown: the saved zone.
+        assert_eq!(start_of_day(None, Some("Asia/Tokyo"), now), tokyo);
+        assert_eq!(start_of_day(Some(""), Some("Asia/Tokyo"), now), tokyo);
+        assert_eq!(start_of_day(Some("Mars/Olympus"), Some("Asia/Tokyo"), now), tokyo);
+        // Nothing usable at all: server time, as before.
+        assert_eq!(start_of_day(None, None, now), server_day(now));
+        assert_eq!(start_of_day(Some("Mars/Olympus"), None, now), server_day(now));
+        assert_eq!(start_of_day(Some("Mars/Olympus"), Some("Not/AZone"), now), server_day(now));
+    }
+
+    fn account(c: &rusqlite::Connection) -> i64 {
+        let f = AccountFields {
+            name: "Work".into(),
+            host: "imap.example.com".into(),
+            port: 993,
+            security: "tls".into(),
+            username: "me@example.com".into(),
+            auth: "password".into(),
+            fetch_spam: false,
+            enabled: true,
+            apply_filters: true,
+            cleanup_days: None,
+            backfill_days: None,
+            local_login: "me@example.com".into(),
+            deliver_folder: None,
+            mirror_deletes: None,
+        };
+        insert_account(c, &f, b"x", 1).unwrap()
+    }
+
+    fn fetched(c: &rusqlite::Connection, id: i64, key: &str, at: &str) {
+        let e = LedgerEntry {
+            account_id: id,
+            remote_folder: "INBOX".into(),
+            remote_uid: 1,
+            uid_validity: 1,
+            message_key: key.into(),
+            size: 100,
+            fetched_at: ts(at),
+            result: "append".into(),
+        };
+        assert!(ledger_insert(c, &e).unwrap());
+    }
+
+    #[test]
+    fn counts_mail_fetched_since_the_users_midnight() {
+        let c = db::pool::open_test_db();
+        let id = account(&c);
+        // New York in January: local midnight is 05:00 UTC.
+        fetched(&c, id, "<before@x>", "2026-01-15T04:59:59Z");
+        fetched(&c, id, "<midnight@x>", "2026-01-15T05:00:00Z");
+        fetched(&c, id, "<evening@x>", "2026-01-16T00:05:00Z");
+        let count = |zone: Option<&str>, now: &str| db::fetch_accounts::fetched_since(&c, id, start_of_today(&c, zone, at(now)));
+        // 7:05 PM local, after midnight UTC: the day has not turned yet.
+        assert_eq!(count(Some("America/New_York"), "2026-01-16T00:10:00Z"), 2);
+        // Just after local midnight: a new day.
+        assert_eq!(count(Some("America/New_York"), "2026-01-16T05:00:01Z"), 0);
+        // No zone from the browser: the one the calendar saved.
+        db::calendar::remember_time_zone(&c, Some("America/New_York")).unwrap();
+        assert_eq!(count(None, "2026-01-16T00:10:00Z"), 2);
+        assert_eq!(count(Some("Mars/Olympus"), "2026-01-16T00:10:00Z"), 2);
+        // A browser zone beats the saved one: Tokyo's day began at 15:00 UTC.
+        assert_eq!(count(Some("Asia/Tokyo"), "2026-01-16T00:10:00Z"), 1);
+    }
+}
