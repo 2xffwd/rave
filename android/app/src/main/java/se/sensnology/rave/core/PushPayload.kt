@@ -19,7 +19,22 @@ data class PushPayload(
     val unread: Int? = null,
     /** How many new mails a mail push announces (`count`); null from older servers and for others. */
     val count: Int? = null,
+    /** The sender's picture: a signed path on the server ([PushPicture]), when pictures are on. */
+    val avatar: String? = null,
+    /** A chat picture's thumbnail: a signed path, when pictures are on and it could be previewed. */
+    val image: String? = null,
+    /** Chat: who wrote, and a short key telling people of the same name apart. */
+    val sender: String? = null,
+    val senderKey: String? = null,
+    /** Chat: the room's name, its short key, and whether it is a group. */
+    val room: String? = null,
+    val roomKey: String? = null,
+    val group: Boolean = false,
+    /** Badge pushes: the keys of the chat rooms still unread; null when not sent. */
+    val rooms: List<String>? = null,
 ) {
+    val isChat: Boolean get() = kind == "chat"
+
     val isReminder: Boolean get() = kind == "reminder"
     val isTest: Boolean get() = kind == "test"
 
@@ -27,6 +42,10 @@ data class PushPayload(
     val isBadge: Boolean get() = kind == "badge"
 
     companion object {
+        /** A room's or person's short key, as the server makes them. */
+        private val KEY = Regex("^[0-9a-f]{6,32}$")
+        private const val MAX_ROOMS = 200
+
         fun parse(json: String): PushPayload? = try {
             val o = JSONObject(json)
             PushPayload(
@@ -39,6 +58,16 @@ data class PushPayload(
                 location = o.optString("location", "").ifEmpty { null },
                 unread = UnreadBadge.sane(o.opt("unread")),
                 count = UnreadBadge.sane(o.opt("count")),
+                avatar = o.optString("avatar", "").takeIf { PushPicture.isSafePath(it) },
+                image = o.optString("image", "").takeIf { PushPicture.isSafePath(it) },
+                sender = o.optString("sender", "").take(200).ifEmpty { null },
+                senderKey = o.optString("sender_key", "").takeIf { KEY.matches(it) },
+                room = o.optString("room", "").take(200).ifEmpty { null },
+                roomKey = o.optString("room_key", "").takeIf { KEY.matches(it) },
+                group = o.optBoolean("group", false),
+                rooms = o.optJSONArray("rooms")?.let { a ->
+                    (0 until minOf(a.length(), MAX_ROOMS)).mapNotNull { i -> a.optString(i).takeIf { KEY.matches(it) } }
+                },
             )
         } catch (_: JSONException) {
             null

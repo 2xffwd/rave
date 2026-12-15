@@ -251,6 +251,8 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         AppState.activityResumed = true
+        // A notification opened leaves its group's summary behind.
+        Notifier.tidySummaries(applicationContext)
         webView?.onResume()
         // A while in the background: the page reconnects its socket and refetches mail (it may
         // have missed events, and visibilitychange is not reliable in every WebView). A page still

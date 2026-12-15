@@ -53,6 +53,10 @@
     <string name="channel_mail">E-post</string>
     <string name="channel_calendar">Kalender</string>
     <string name="channel_downloads">Nedladdningar</string>
+    <string name="channel_chat">Chatt</string>
+    <string name="channel_tasks">Uppgifter</string>
+    <!-- The user, in a chat notification's conversation (replies they sent). -->
+    <string name="notification_you">Du</string>
     <string name="notification_new_mail">Nytt e-postmeddelande</string>
     <plurals name="notification_new_messages">
         <item quantity="one">%1$d nytt meddelande</item>
