@@ -1,0 +1,211 @@
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ImagePreview } from "../ImagePreview";
+
+// The canvas drawing is the browser's: here the preview is a fixed URL.
+vi.mock("@/lib/imageEdit", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/imageEdit")>()),
+  loadImage: vi.fn(async () => ({ naturalWidth: 4000, naturalHeight: 3000 }) as HTMLImageElement),
+  renderPreview: vi.fn(async () => "blob:edited"),
+}));
+
+const zoomBox = () => screen.getByTestId("zoomable-image");
+const zoom = () => Number(zoomBox().getAttribute("data-zoom"));
+const rotation = () => Number(zoomBox().getAttribute("data-rotation"));
+const key = (k: string, init: KeyboardEventInit = {}) => fireEvent.keyDown(window, { key: k, ...init });
+
+/** A box 800×600 and a picture 4000×3000: fitted at 20 %. */
+function sized() {
+  const box = zoomBox();
+  Object.defineProperty(box, "clientWidth", { configurable: true, value: 800 });
+  Object.defineProperty(box, "clientHeight", { configurable: true, value: 600 });
+  const img = within(box).getByRole("img");
+  Object.defineProperty(img, "naturalWidth", { configurable: true, value: 4000 });
+  Object.defineProperty(img, "naturalHeight", { configurable: true, value: 3000 });
+  fireEvent.load(img);
+}
+
+describe("ImagePreview: the view", () => {
+  it("zooms with the buttons and + / -, back to fit with 0", () => {
+    render(<ImagePreview src="/a.jpg" alt="a" />);
+    fireEvent.click(screen.getByRole("button", { name: "Zoom in (+)" }));
+    expect(zoom()).toBe(1.25);
+    key("+");
+    expect(zoom()).toBeCloseTo(1.56, 2);
+    key("-");
+    expect(zoom()).toBe(1.25);
+    fireEvent.click(screen.getByRole("button", { name: "Zoom out (-)" }));
+    expect(zoom()).toBe(1);
+    key("=");
+    key("0");
+    expect(zoom()).toBe(1);
+  });
+
+  it("shows the size in percent of the picture's own and goes to 100 % with 1 or 1:1", async () => {
+    render(<ImagePreview src="/a.jpg" alt="a" />);
+    sized();
+    await waitFor(() => expect(screen.getByTestId("image-zoom-percent").textContent).not.toBe(""));
+    const fitted = Number.parseInt(screen.getByTestId("image-zoom-percent").textContent ?? "", 10);
+    key("1");
+    expect(screen.getByTestId("image-zoom-percent").textContent).toBe("100 %");
+    expect(zoom()).toBeCloseTo(100 / fitted, 1);
+    fireEvent.click(screen.getByRole("button", { name: "Fit (0)" }));
+    expect(zoom()).toBe(1);
+    fireEvent.click(screen.getByRole("button", { name: "Actual size (100 %) (1)" }));
+    expect(screen.getByTestId("image-zoom-percent").textContent).toBe("100 %");
+  });
+
+  it("turns the view with R and Shift+R and the buttons, without changing the file", () => {
+    const save = vi.fn();
+    render(<ImagePreview src="/a.jpg" alt="a" edit={{ kind: "version", save }} />);
+    key("r");
+    expect(rotation()).toBe(90);
+    key("R", { shiftKey: true });
+    key("R", { shiftKey: true });
+    expect(rotation()).toBe(270);
+    fireEvent.click(screen.getByRole("button", { name: "Turn the view right (R)" }));
+    expect(rotation()).toBe(0);
+    fireEvent.click(screen.getByRole("button", { name: "Turn the view left (Shift+R)" }));
+    expect(rotation()).toBe(270);
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("leaves the keys alone when another preview is on top", () => {
+    render(<ImagePreview src="/a.jpg" alt="a" isTop={() => false} />);
+    key("+");
+    key("r");
+    expect(zoom()).toBe(1);
+    expect(rotation()).toBe(0);
+  });
+
+  it("offers no edit without a place to save it", () => {
+    render(<ImagePreview src="/a.jpg" alt="a" />);
+    expect(screen.queryByTestId("image-edit")).toBeNull();
+  });
+});
+
+describe("ImagePreview: quick edits", () => {
+  beforeEach(() => vi.clearAllMocks());
+  afterEach(() => vi.useRealTimers());
+
+  it("collects the steps with a preview and the new size, undoes them, and saves them", async () => {
+    const save = vi.fn(async () => true);
+    const editing = vi.fn();
+    render(<ImagePreview src="/photo.jpg" alt="photo" edit={{ kind: "version", save }} onEditingChange={editing} />);
+    fireEvent.click(screen.getByRole("button", { name: "Quick edit" }));
+    expect(editing).toHaveBeenLastCalledWith(true);
+    const bar = await screen.findByRole("toolbar", { name: "Edit picture" });
+    await waitFor(() => expect(screen.getByTestId("image-edit-size").textContent).toBe("4000 × 3000"));
+    expect((within(bar).getByTestId("image-edit-save") as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.click(within(bar).getByRole("button", { name: "Rotate right (R)" }));
+    fireEvent.click(within(bar).getByRole("button", { name: "Flip horizontally" }));
+    fireEvent.click(within(bar).getByRole("button", { name: "Flip vertically" }));
+    await waitFor(() => expect(within(zoomBox()).getByRole("img").getAttribute("src")).toBe("blob:edited"));
+    expect(screen.getByTestId("image-edit-size").textContent).toBe("4000 × 3000 → 3000 × 4000");
+    // Undo takes the last step back.
+    fireEvent.click(within(bar).getByRole("button", { name: "Undo (Ctrl+Z)" }));
+
+    fireEvent.click(within(bar).getByRole("button", { name: "Resize" }));
+    fireEvent.click(within(screen.getByRole("menu", { name: "Resize" })).getByRole("menuitem", { name: "For mail (1600 px long side)" }));
+    expect(screen.getByTestId("image-edit-size").textContent).toBe("4000 × 3000 → 1200 × 1600");
+    fireEvent.click(within(bar).getByRole("button", { name: "Resize" }));
+    const side = screen.getByTestId("image-resize-side") as HTMLInputElement;
+    expect(side.value).toBe("1600");
+    fireEvent.change(side, { target: { value: "800" } });
+    fireEvent.click(within(screen.getByRole("menu", { name: "Resize" })).getByRole("button", { name: "Apply" }));
+    expect(screen.getByTestId("image-edit-size").textContent).toBe("4000 × 3000 → 600 × 800");
+
+    // Crop: the frame as it starts (10 % in from each side), applied.
+    fireEvent.click(within(bar).getByRole("button", { name: "Crop" }));
+    expect(screen.getByTestId("image-crop-rect")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Apply crop" }));
+    expect(screen.getByTestId("image-edit-size").textContent).toBe("4000 × 3000 → 480 × 640");
+
+    fireEvent.click(screen.getByTestId("image-edit-save"));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(save).toHaveBeenCalledWith([
+      { op: "rotate_right" },
+      { op: "flip_horizontal" },
+      { op: "resize", max_side: 1600 },
+      { op: "resize", max_side: 800 },
+      { op: "crop", x: 0.1, y: 0.1, width: 0.8, height: 0.8 },
+    ]);
+    // Saved: back to the view.
+    await waitFor(() => expect(screen.queryByTestId("image-edit-bar")).toBeNull());
+    expect(editing).toHaveBeenLastCalledWith(false);
+  });
+
+  it("moves the crop frame by dragging it", async () => {
+    const save = vi.fn(async () => true);
+    render(<ImagePreview src="/photo.jpg" alt="photo" edit={{ kind: "version", save }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Quick edit" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Crop" }));
+    const img = within(screen.getByTestId("image-crop-box")).getByRole("img");
+    img.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100, right: 100, bottom: 100, x: 0, y: 0, toJSON: () => ({}) });
+    const area = screen.getByTestId("image-crop-area");
+    // A new frame drawn from (20, 30) to (60, 70), then moved 10 to the right.
+    fireEvent.pointerDown(area, { pointerId: 1, clientX: 20, clientY: 30 });
+    fireEvent.pointerMove(area, { pointerId: 1, clientX: 60, clientY: 70 });
+    fireEvent.pointerUp(area, { pointerId: 1 });
+    fireEvent.pointerDown(screen.getByTestId("image-crop-rect"), { pointerId: 2, clientX: 40, clientY: 50 });
+    fireEvent.pointerMove(area, { pointerId: 2, clientX: 50, clientY: 50 });
+    fireEvent.pointerUp(area, { pointerId: 2 });
+    key("Enter");
+    fireEvent.click(screen.getByTestId("image-edit-save"));
+    await waitFor(() => expect(save).toHaveBeenCalledWith([{ op: "crop", x: 0.3, y: 0.3, width: 0.4, height: 0.4 }]));
+  });
+
+  it("starts from the view as turned, and R and Ctrl+Z edit with the keys", async () => {
+    const save = vi.fn(async () => false);
+    render(<ImagePreview src="/photo.jpg" alt="photo" edit={{ kind: "version", save }} />);
+    key("r");
+    fireEvent.click(screen.getByRole("button", { name: "Quick edit" }));
+    await screen.findByTestId("image-edit-bar");
+    expect(rotation()).toBe(0);
+    key("R", { shiftKey: true });
+    key("r");
+    key("z", { ctrlKey: true });
+    fireEvent.click(screen.getByTestId("image-edit-save"));
+    await waitFor(() => expect(save).toHaveBeenCalledWith([{ op: "rotate_right" }, { op: "rotate_left" }]));
+    // Not saved: the edit stays open with its steps.
+    expect(screen.getByTestId("image-edit-bar")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByTestId("image-edit-bar")).toBeNull();
+    expect(screen.getByRole("toolbar", { name: "Picture view" })).toBeTruthy();
+  });
+
+  it("says Save to Files for a copy", async () => {
+    let finish: (v: boolean) => void = () => {};
+    const save = vi.fn(() => new Promise<boolean>((r) => (finish = r)));
+    render(<ImagePreview src="/photo.jpg" alt="photo" edit={{ kind: "copy", save }} />);
+    expect(screen.getByRole("button", { name: "Quick edit" }).getAttribute("title")).toBe("Rotate, flip, resize or crop; saved as a copy in Files");
+    fireEvent.click(screen.getByRole("button", { name: "Quick edit" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Flip vertically" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save to Files…" }));
+    expect(screen.getByTestId("image-edit-save").textContent).toBe("Saving…");
+    await act(async () => finish(true));
+    expect(screen.queryByTestId("image-edit-bar")).toBeNull();
+  });
+});
+
+describe("ImagePreview: a crop at the edge", () => {
+  it("never ends past the picture after rounding", async () => {
+    const save = vi.fn(async () => true);
+    render(<ImagePreview src="/photo.jpg" alt="photo" edit={{ kind: "version", save }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Quick edit" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Crop" }));
+    const img = within(screen.getByTestId("image-crop-box")).getByRole("img");
+    img.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100000, height: 100000, right: 100000, bottom: 100000, x: 0, y: 0, toJSON: () => ({}) });
+    const area = screen.getByTestId("image-crop-area");
+    fireEvent.pointerDown(area, { pointerId: 1, clientX: 30005, clientY: 30005 });
+    fireEvent.pointerMove(area, { pointerId: 1, clientX: 100000, clientY: 100000 });
+    fireEvent.pointerUp(area, { pointerId: 1 });
+    fireEvent.click(screen.getByRole("button", { name: "Apply crop" }));
+    fireEvent.click(screen.getByTestId("image-edit-save"));
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    const [[ops]] = save.mock.calls as unknown as [[{ x: number; width: number; y: number; height: number }[]]];
+    expect(ops[0].x + ops[0].width).toBeLessThanOrEqual(1);
+    expect(ops[0].y + ops[0].height).toBeLessThanOrEqual(1);
+  });
+});

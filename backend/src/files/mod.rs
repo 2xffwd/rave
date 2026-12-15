@@ -8,8 +8,10 @@
 //! - [`retention`]: which old versions go; [`maintain`] runs it with the
 //!   trash's 30 days and the stray-file sweeps.
 //! - [`query`]: the search syntax; [`kinds`]: file kinds and mail machinery.
+//! - [`image_edit`]: quick edits of pictures (rotate, flip, resize, crop).
 
 pub mod db;
+pub mod image_edit;
 pub mod kinds;
 pub mod names;
 pub mod query;
