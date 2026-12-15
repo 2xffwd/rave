@@ -202,12 +202,6 @@ export function FilesSidebar({
               {t("mailAttachments")}
             </button>
           </li>
-          <li>
-            <button type="button" onClick={() => setImporting(true)} className={ITEM} data-testid="files-import-open">
-              <Import className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-              {t("import.open")}
-            </button>
-          </li>
           {chat.data?.available && (
             <li>
               <button type="button" onClick={() => onPlace({ kind: "chat" })} className={cn(ITEM, place.kind === "chat" && ACTIVE)} aria-current={place.kind === "chat" ? "page" : undefined}>
@@ -216,6 +210,15 @@ export function FilesSidebar({
               </button>
             </li>
           )}
+        </ul>
+        {/* Import is an action, not a place: apart, below the places. */}
+        <ul className="mt-3">
+          <li>
+            <button type="button" onClick={() => setImporting(true)} className={ITEM} data-testid="files-import-open">
+              <Import className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+              {t("import.open")}
+            </button>
+          </li>
         </ul>
       </div>
       {importing && <FilesImportDialog onClose={() => setImporting(false)} onOpenFolder={(id) => onPlace({ kind: "folder", id })} />}
