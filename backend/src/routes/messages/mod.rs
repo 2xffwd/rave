@@ -10,6 +10,7 @@ pub mod inline_image;
 pub mod unsubscribe;
 pub mod office_preview;
 pub mod heic_preview;
+pub mod attachment_thumb;
 pub mod raw;
 pub mod mbox;
 pub mod sender_trust;

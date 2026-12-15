@@ -62,10 +62,11 @@
         photoOpen/photoSaved/photoTheme drive it like a user (below).
     W6, W7  GridCraft/DeckCraft save one format only in host mode; PhotoCraft's
         File > Save on the web is always a PSD: save-plan.mjs.
-    W8  WordCraft, DeckCraft: on the web they have only their built-in fonts
-        (WordCraft's font box stays on "Loading fonts…": storytold/wordcraft
-        #10441); addFonts() hands them the image's bundled metric-compatible
-        fonts through font.add before the document opens: font-feed.mjs.
+    W8  WordCraft, DeckCraft: on the web they have only their built-in fonts;
+        addFonts() hands them the image's bundled metric-compatible fonts
+        through font.add before the document opens: font-feed.mjs. (W9, in
+        the Dockerfile: WordCraft 0.21.0's font box stays on "Loading fonts…",
+        storytold/wordcraft#10441, so the image serves a patched build.)
     bridge -> Rave  { rave: 'blocked', url }  a link W2 kept from opening
 
   PhotoCraft has neither ?host=parent nor window.photocraft yet

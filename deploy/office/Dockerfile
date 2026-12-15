@@ -12,7 +12,7 @@
 # Every ArtCraft download is pinned: SHA256SUMS.txt must carry a good
 # signature by the release key (pinned fingerprint), and the file must match
 # both that list and the sha256 pinned here. Upgrading: README.md, "Upgrading
-# ArtCraft".
+# ArtCraft". One exception for now: WordCraft's web build (WORDCRAFT_WEB, W9).
 
 ARG DEBIAN_IMAGE=debian:trixie-slim
 ARG RUST_IMAGE=rust:1.100-slim-trixie
@@ -27,6 +27,18 @@ ARG GRIDCRAFT=v0.20.0:0.20.0:0ae1cc078775c692fcdb1f034367024d56f41cd143d9e47086f
 ARG DECKCRAFT=v0.20.0:0.20.0:43df09982a8472b7abf3519b9018c049f3b5024e77f7983ed7fd9644860e0551
 ARG PDFCRAFT=v0.23.2:0.23.2:b5e754838b000e4ad1633cfe9f73b268a3a1dc905ffcfbfdbadd530c9358dedb
 ARG PHOTOCRAFT=v0.24.6:0.24.6:70021a1f6c209a2aed6f408faa65baafe6c84981c2ad9200513ebeefaa9348d8
+# W9 (README, "Upstream workarounds"): WordCraft's web build is not the signed
+# zip of WORDCRAFT above but a rebuild of it with the font box fix, from a
+# release in the fork henrikekblad/wordcraft: v0.21.0 with
+# storytold/wordcraft#8611 and storytold/craft-libs#9143, built with the
+# official release's inputs. In 0.21.0 the font box never gets past "Loading
+# fonts…" on the web (storytold/wordcraft#10441). That zip has no ArtCraft
+# signature, so the sha256 here is its only check. It is served under its own
+# version (0.21.0-fonts1), so no browser mixes it with cached 0.21.0 files.
+# The CLI still comes from WORDCRAFT's signed release. Switch back (delete
+# this ARG and its branch below) once a WordCraft release has #8611 and #9143.
+# Empty: the signed WORDCRAFT zip. repo:tag:served-as:sha256 of wordcraft-web-<version>.zip
+ARG WORDCRAFT_WEB=henrikekblad/wordcraft:rave-0.21.0-fonts1:0.21.0-fonts1:cbd6cd49d1f581b1b829e07bfce5692f20a56192a99d682da574ec4d3fde097d
 # Command-line tools (Linux, glibc): <app>-<version>-linux-<arch>.tar.gz, from
 # the same releases as the web builds above.
 ARG WORDCRAFT_CLI_AMD64=c2528a92a18eed37bd19439323cf86fb67d05088b5c9ef925a5105c2e9b5dde7
@@ -53,11 +65,18 @@ echo "$sum  $file" | sha256sum -c -
 EOF
 RUN set -e; versions=""; \
     for spec in "wordcraft:$WORDCRAFT" "gridcraft:$GRIDCRAFT" "deckcraft:$DECKCRAFT" "pdfcraft:$PDFCRAFT" "photocraft:$PHOTOCRAFT"; do \
-      app=${spec%%:*}; rest=${spec#*:}; tag=${rest%%:*}; rest=${rest#*:}; ver=${rest%%:*}; sum=${rest#*:}; \
-      fetch "$app" "$tag" "$app-web-$ver.zip" "$sum"; \
+      app=${spec%%:*}; rest=${spec#*:}; tag=${rest%%:*}; rest=${rest#*:}; ver=${rest%%:*}; sum=${rest#*:}; served=$ver; \
+      if [ "$app" = wordcraft ] && [ -n "$WORDCRAFT_WEB" ]; then \
+        # W9: the fork's release, checked against the sha256 in WORDCRAFT_WEB only.
+        repo=${WORDCRAFT_WEB%%:*}; rest=${WORDCRAFT_WEB#*:}; ftag=${rest%%:*}; rest=${rest#*:}; served=${rest%%:*}; fsum=${rest#*:}; \
+        mkdir -p "dl/$app"; curl -fsSLo "dl/$app/$app-web-$ver.zip" "https://github.com/$repo/releases/download/$ftag/$app-web-$ver.zip"; \
+        echo "$fsum  dl/$app/$app-web-$ver.zip" | sha256sum -c -; \
+      else \
+        fetch "$app" "$tag" "$app-web-$ver.zip" "$sum"; \
+      fi; \
       unzip -q "dl/$app/$app-web-$ver.zip" -d "dl/$app"; \
-      mkdir -p "out/html/$app"; mv "dl/$app/$app-web-$ver" "out/html/$app/$ver"; \
-      versions="$versions\"$app\": \"$ver\", "; \
+      mkdir -p "out/html/$app"; mv "dl/$app/$app-web-$ver" "out/html/$app/$served"; \
+      versions="$versions\"$app\": \"$served\", "; \
     done; \
     # W5 (README, "Upstream workarounds"): PhotoCraft's app/ glue imports ./snippets/, but its zip ships snippets/
     # at the root only (storytold/photocraft#10017, #22387).

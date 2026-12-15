@@ -22,6 +22,8 @@ import { cn } from "@/lib/utils";
 import type { Attachment } from "@/types/message";
 import type { MailAttachmentGroup, MailAttachmentItem } from "@/types/files";
 import { FileTags, FileTypeIcon, fileDate, fileSize, useFileTypeLabel } from "./parts";
+import { thumbFitOf, useFilesView, useThumbCaps, type ThumbCaps } from "./FileGrid";
+import { PlaceGrid, RowThumb, type PlaceTile } from "./PlaceGrid";
 import { SaveToFilesDialog, editedCopyOf, type AttachmentRef } from "./SaveToFilesDialog";
 import { isEditableImage } from "@/lib/imageEdit";
 import { EditButton } from "./EditButton";
@@ -46,6 +48,17 @@ function download(a: MailAttachmentItem): void {
   link.remove();
 }
 
+/**
+ * The attachment's thumbnail for a row (`small`) or a tile (`grid`), as the
+ * Files grid asks for one (`.../attachments/{id}/thumb`): pictures (HEIC and
+ * PSD too), a PDF's first page, an Office document's with a converter, a
+ * video frame with ffmpeg; null: the type's icon.
+ */
+function thumbOf(a: MailAttachmentItem, size: "small" | "grid", can: ThumbCaps): string | null {
+  if (!thumbFitOf(a.file_type, a.content_type, a.filename, can)) return null;
+  return apiLinkUrl(`${messagePath(a.folder_id, a.uid)}/${encodeURIComponent(a.attachment_id)}/thumb?size=${size}`);
+}
+
 interface Handlers {
   preview: (items: MailAttachmentItem[], index: number) => void;
   save: (a: MailAttachmentItem) => void;
@@ -54,7 +67,22 @@ interface Handlers {
   canEdit: (a: MailAttachmentItem) => boolean;
 }
 
-function AttachmentActions({ a, siblings, index, handlers, isMobile }: { a: MailAttachmentItem; siblings: MailAttachmentItem[]; index: number; handlers: Handlers; isMobile: boolean }) {
+function AttachmentActions({
+  a,
+  siblings,
+  index,
+  handlers,
+  isMobile,
+  compact = false,
+}: {
+  a: MailAttachmentItem;
+  siblings: MailAttachmentItem[];
+  index: number;
+  handlers: Handlers;
+  isMobile: boolean;
+  /** Only the ⋯ (a tile), not the Save to Files shortcut beside it. */
+  compact?: boolean;
+}) {
   const t = useTranslations("files");
   const tc = useTranslations("common");
   const [open, setOpen] = useState(false);
@@ -110,15 +138,17 @@ function AttachmentActions({ a, siblings, index, handlers, isMobile }: { a: Mail
   }
   return (
     <div className="flex shrink-0 items-center">
-      <button
-        type="button"
-        onClick={() => handlers.save(a)}
-        className="hidden size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground sm:flex"
-        aria-label={t("saveToFilesName", { name: a.filename })}
-        title={t("saveToFiles")}
-      >
-        <FolderInput className="size-4" />
-      </button>
+      {!compact && (
+        <button
+          type="button"
+          onClick={() => handlers.save(a)}
+          className="hidden size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground sm:flex"
+          aria-label={t("saveToFilesName", { name: a.filename })}
+          title={t("saveToFiles")}
+        >
+          <FolderInput className="size-4" />
+        </button>
+      )}
       <DropdownMenu.Root>
         <DropdownMenu.Trigger asChild>{trigger}</DropdownMenu.Trigger>
         <DropdownMenu.Portal>
@@ -156,9 +186,16 @@ function AttachmentRow({
   showMessage: boolean;
 }) {
   const sender = a.from_name || a.from_address;
+  const can = useThumbCaps();
   return (
     <li className="flex items-center gap-2.5 px-3 py-1.5 hover:bg-accent/40" data-testid="mail-attachment">
-      <FileTypeIcon type={a.file_type} className={isMobile ? "size-5" : undefined} />
+      <RowThumb
+        src={thumbOf(a, "small", can)}
+        type={a.file_type}
+        contain={thumbFitOf(a.file_type, a.content_type, a.filename, can) === "page"}
+        isMobile={isMobile}
+        testId="mail-attachment-thumb"
+      />
       <div className="min-w-0 flex-1">
         <button type="button" onClick={() => handlers.preview(siblings, index)} className="block max-w-full truncate text-left text-sm hover:underline" title={a.filename}>
           {a.filename}
@@ -177,12 +214,11 @@ function AttachmentRow({
 /** On a desktop, the files a message brings show at once, up to this many. */
 const SHOWN_FILES = 3;
 
-function GroupRow({ g, handlers, isMobile }: { g: MailAttachmentGroup; handlers: Handlers; isMobile: boolean }) {
+/** A message's sender and date over its subject. */
+function MessageHeading({ g }: { g: MailAttachmentGroup }) {
   const t = useTranslations("files.mail");
-  const [open, setOpen] = useState(false);
   const sender = g.from_name || g.from_address;
-  const id = `mail-group-${g.folder_id}-${g.uid}`;
-  const heading = (
+  return (
     <>
       <div className="flex min-w-0 items-baseline gap-2">
         <span className="min-w-0 truncate text-sm font-medium">{sender}</span>
@@ -191,6 +227,13 @@ function GroupRow({ g, handlers, isMobile }: { g: MailAttachmentGroup; handlers:
       <div className="truncate text-sm text-muted-foreground">{g.subject || t("noSubject")}</div>
     </>
   );
+}
+
+function GroupRow({ g, handlers, isMobile }: { g: MailAttachmentGroup; handlers: Handlers; isMobile: boolean }) {
+  const t = useTranslations("files.mail");
+  const [open, setOpen] = useState(false);
+  const id = `mail-group-${g.folder_id}-${g.uid}`;
+  const heading = <MessageHeading g={g} />;
 
   if (!isMobile) {
     // Wide screens: the file names are what one looks for, so they are listed
@@ -306,6 +349,18 @@ export function MailAttachmentsView({ isMobile, query }: { isMobile: boolean; qu
       void edit({ kind: "attachment", folderId: a.folder_id, uid: a.uid, attachmentId: a.attachment_id, filename: a.filename, contentType: a.content_type }),
   };
   const empty = grouped ? (data?.groups.length ?? 0) === 0 : (data?.items.length ?? 0) === 0;
+  const asGrid = useFilesView("mail") === "grid";
+  const can = useThumbCaps();
+  const tile = (a: MailAttachmentItem, list: MailAttachmentItem[], index: number, showMessage: boolean): PlaceTile => ({
+    key: `${a.folder_id}-${a.uid}-${a.attachment_id}`,
+    name: a.filename,
+    meta: showMessage ? `${fileSize(a.size)} · ${a.from_name || a.from_address} · ${fileDate(a.date)}` : fileSize(a.size),
+    thumb: thumbOf(a, "grid", can),
+    contain: thumbFitOf(a.file_type, a.content_type, a.filename, can) === "page",
+    type: a.file_type,
+    open: () => handlers.preview(list, index),
+    actions: <AttachmentActions a={a} siblings={list} index={index} handlers={handlers} isMobile={isMobile} compact />,
+  });
   const p = preview?.items[preview.index];
 
   return (
@@ -371,6 +426,16 @@ export function MailAttachmentsView({ isMobile, query }: { isMobile: boolean; qu
           <p className="p-6 text-center text-sm text-muted-foreground">{errorMessage(error)}</p>
         ) : empty ? (
           <p className="p-6 text-center text-sm text-muted-foreground">{t("empty")}</p>
+        ) : asGrid ? (
+          <PlaceGrid
+            label={tf("mailAttachments")}
+            isMobile={isMobile}
+            groups={
+              grouped
+                ? data!.groups.map((g) => ({ key: `${g.folder_id}-${g.uid}`, header: <MessageHeading g={g} />, tiles: g.attachments.map((a, i) => tile(a, g.attachments, i, false)) }))
+                : [{ key: "all", tiles: data!.items.map((a, i) => tile(a, data!.items, i, true)) }]
+            }
+          />
         ) : grouped ? (
           <ul aria-label={tf("mailAttachments")}>
             {data!.groups.map((g) => (

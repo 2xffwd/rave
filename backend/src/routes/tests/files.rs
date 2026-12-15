@@ -1326,6 +1326,181 @@ async fn pictures_have_cached_thumbnails_that_go_with_the_file() {
     assert_eq!(e.thumb_files(), 1);
 }
 
+// ---------------------------------------------------------------------------
+// Thumbnails of mail attachments (#115)
+// ---------------------------------------------------------------------------
+
+fn attachment(name: &str, ct: &str, data: &[u8]) -> ImapAttachment {
+    ImapAttachment { filename: Some(name.into()), content_type: ct.into(), size: data.len(), data: data.to_vec(), content_id: None }
+}
+
+/// Message 42 with a picture, a PDF, a broken picture, an encrypted part
+/// and a PDF that kills the (fake) worker.
+fn mail_with_pictures() -> MockImapClient {
+    MockImapClient::new().with_bodies(vec![ImapMessageBody {
+        uid: 42,
+        text_plain: Some("photos".into()),
+        text_html: None,
+        attachments: vec![
+            attachment("photo.jpg", "image/jpeg", &picture(800, 400, image::ImageFormat::Jpeg)),
+            attachment("scan.pdf", "application/pdf", &crate::ocr::pdf_thumb::tests::fixture("page.pdf")),
+            attachment("broken.png", "image/png", b"\x89PNG not really"),
+            attachment("encrypted.asc", "application/octet-stream", b"-----BEGIN PGP MESSAGE-----"),
+            attachment("crash.pdf", "application/pdf", b"%PDF-1.7 crash"),
+        ],
+        raw_headers: String::new(),
+        pgp_status: None,
+    }])
+}
+
+impl Env {
+    fn mail_thumbs_dir(&self) -> std::path::PathBuf {
+        std::path::Path::new(&self.data).join(&self.hash).join(crate::files::mail_thumbs::DIR)
+    }
+
+    fn mail_thumb_files(&self) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(self.mail_thumbs_dir()).map(|d| d.flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect()).unwrap_or_default();
+        names.sort();
+        names
+    }
+
+    /// INBOX known with this UIDVALIDITY (0: not known yet).
+    fn inbox_validity(&self, uid_validity: u32) {
+        crate::db::folders::upsert_folder(&self.db(), UpsertFolderParams { name: "INBOX", delimiter: None, parent: None, flags_csv: "", is_subscribed: true, total_count: 1, unread_count: 0, uid_validity, highest_modseq: 0 }).unwrap();
+    }
+
+    async fn mail_thumb(&self, part: usize, headers: &[(&str, &str)]) -> (StatusCode, axum::http::HeaderMap, Vec<u8>) {
+        self.raw("GET", &format!("/api/messages/{}/42/attachments/{part}/thumb?size=small", self.inbox), headers, Body::empty()).await
+    }
+}
+
+#[tokio::test]
+async fn mail_attachment_thumbnails_are_made_cached_and_kept_by_message() {
+    let jpeg = crate::files::thumbs::tests::fake_worker();
+    let e = env_with(|_| {}, mail_with_pictures());
+    e.inbox_validity(7);
+
+    // Only with a session.
+    let uri = format!("/api/messages/{}/42/attachments/0/thumb", e.inbox);
+    let req = Request::builder().uri(&uri).header("x-requested-with", "XMLHttpRequest").body(Body::empty()).unwrap();
+    assert_eq!(e.app.clone().oneshot(req).await.unwrap().status(), StatusCode::UNAUTHORIZED);
+    let (status, _, _) = e.raw("GET", &format!("{uri}?size=huge"), &[], Body::empty()).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // A picture: made, hardened, cached for good under the message's key.
+    let (status, h, bytes) = e.mail_thumb(0, &[]).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(h["content-type"], "image/jpeg");
+    assert_eq!(h["x-content-type-options"], "nosniff");
+    assert!(h.contains_key("content-security-policy"));
+    assert_eq!(h["cache-control"], "private, max-age=31536000, immutable");
+    assert_eq!(dims(&bytes), (256, 128));
+    let key = crate::files::mail_thumbs::message_key("INBOX", 7, 42, 0);
+    assert_eq!(h["etag"].to_str().unwrap(), format!("\"t-{key}\""));
+    assert_eq!(e.mail_thumb_files(), std::slice::from_ref(&key));
+    let (status, _, _) = e.mail_thumb(0, &[("if-none-match", h["etag"].to_str().unwrap())]).await;
+    assert_eq!(status, StatusCode::NOT_MODIFIED);
+    // The cache answers (the message is not decoded again).
+    let marker = picture(3, 2, image::ImageFormat::Jpeg);
+    std::fs::write(e.mail_thumbs_dir().join(&key), &marker).unwrap();
+    let (_, _, bytes) = e.mail_thumb(0, &[]).await;
+    assert_eq!(bytes, marker);
+    // The grid asks for the same picture.
+    let (status, _, bytes) = e.raw("GET", &format!("{uri}?size=grid"), &[], Body::empty()).await;
+    assert_eq!((status, bytes), (StatusCode::OK, marker));
+
+    // A PDF's first page, from the worker.
+    let (status, h, bytes) = e.mail_thumb(1, &[]).await;
+    assert_eq!((status, h["content-type"].to_str().unwrap()), (StatusCode::OK, "image/jpeg"));
+    assert_eq!(bytes, jpeg);
+
+    // A broken picture and an encrypted part: none, remembered.
+    for part in [2, 3] {
+        let (status, _, body) = e.mail_thumb(part, &[]).await;
+        assert_eq!((status, code(&serde_json::from_slice(&body).unwrap())), (StatusCode::UNSUPPORTED_MEDIA_TYPE, "FILES_NO_THUMBNAIL"), "part {part}");
+        let none = e.mail_thumbs_dir().join(crate::files::mail_thumbs::message_key("INBOX", 7, 42, part));
+        assert_eq!(std::fs::metadata(&none).unwrap().len(), 0, "part {part}");
+    }
+    // The worker dies on it: tried again once, then remembered as none.
+    let crash = e.mail_thumbs_dir().join(crate::files::mail_thumbs::message_key("INBOX", 7, 42, 4));
+    assert_eq!(e.mail_thumb(4, &[]).await.0, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    assert!(!crash.exists());
+    assert_eq!(e.mail_thumb(4, &[]).await.0, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    assert_eq!(std::fs::metadata(&crash).unwrap().len(), 0);
+
+    // No such part.
+    assert_eq!(e.mail_thumb(9, &[]).await.0, StatusCode::NOT_FOUND);
+
+    // Another user cannot use this user's folder ids, nor their cache.
+    let bob = setup_test_account(&e.services.store, "bob@example.com");
+    let bob_hash = crate::auth::user_data::hash_email("bob@example.com");
+    provision_user_db(&e.data, &bob_hash);
+    let mut req = Request::builder().method("GET").uri(&uri).header("x-requested-with", "XMLHttpRequest");
+    for (name, value) in auth_headers(&bob.0, &bob.1, &bob.2) {
+        req = req.header(name, value);
+    }
+    let res = e.app.clone().oneshot(req.body(Body::empty()).unwrap()).await.unwrap();
+    assert!(res.status().is_client_error(), "{}", res.status());
+    assert!(!std::path::Path::new(&e.data).join(&bob_hash).join(crate::files::mail_thumbs::DIR).exists());
+}
+
+/// Office documents get the first page of their PDF as the thumbnail, in
+/// Files and in Mail attachments, through the preview's converter and its
+/// cache (here pre-seeded, as with OFFICE_PREVIEW_CACHE_ONLY); without a
+/// converter they keep their icon and nothing is remembered.
+#[tokio::test]
+async fn office_thumbnails_in_files_and_mail_attachments_come_from_the_preview_cache() {
+    let jpeg = crate::files::thumbs::tests::fake_worker();
+    let docx: &[u8] = b"PK\x03\x04 fake docx";
+    const DOCX: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    let mail = MockImapClient::new().with_bodies(vec![ImapMessageBody {
+        uid: 42,
+        text_plain: Some("the report".into()),
+        text_html: None,
+        attachments: vec![attachment("Report.docx", DOCX, docx)],
+        raw_headers: String::new(),
+        pgp_status: None,
+    }]);
+    let mut e = env_with(|_| {}, mail);
+    e.inbox_validity(7);
+    let (_, body) = e.upload("", &[("file", Some("Report.docx"), docx)]).await;
+    let doc = body["files"][0]["id"].as_i64().unwrap();
+
+    // No converter: the icon, nothing kept.
+    let (status, _, _) = e.raw("GET", &format!("/api/files/{doc}/thumb"), &[], Body::empty()).await;
+    assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    assert_eq!(e.mail_thumb(0, &[]).await.0, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    assert!(e.mail_thumb_files().is_empty(), "a converter configured later makes it");
+
+    let preview = Arc::new(crate::office_preview::OfficePreview::cache_only(&e.data, 1024 * 1024));
+    let path = preview.cache_path(&e.hash, "docx", docx).unwrap();
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, crate::ocr::pdf_thumb::tests::fixture("page.pdf")).unwrap();
+    e.app = create_router(AppServices { office_preview: Some(preview), ..e.services.clone() });
+
+    let (status, h, bytes) = e.raw("GET", &format!("/api/files/{doc}/thumb"), &[], Body::empty()).await;
+    assert_eq!((status, h["content-type"].to_str().unwrap()), (StatusCode::OK, "image/jpeg"));
+    assert_eq!(bytes, jpeg);
+    let (status, h, bytes) = e.mail_thumb(0, &[]).await;
+    assert_eq!((status, h["content-type"].to_str().unwrap()), (StatusCode::OK, "image/jpeg"));
+    assert_eq!(bytes, jpeg);
+    assert_eq!(e.mail_thumb_files(), [crate::files::mail_thumbs::message_key("INBOX", 7, 42, 0)]);
+}
+
+#[tokio::test]
+async fn without_a_known_uidvalidity_mail_thumbnails_are_kept_by_content() {
+    let e = env_with(|_| {}, mail_with_pictures());
+    e.inbox_validity(0);
+    let (status, h, bytes) = e.mail_thumb(0, &[]).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(h["cache-control"], "private, no-cache");
+    assert_eq!(dims(&bytes), (256, 128));
+    let key = crate::files::mail_thumbs::content_key(&picture(800, 400, image::ImageFormat::Jpeg));
+    assert_eq!(e.mail_thumb_files(), [key]);
+    let (status, _, _) = e.mail_thumb(0, &[("if-none-match", h["etag"].to_str().unwrap())]).await;
+    assert_eq!(status, StatusCode::NOT_MODIFIED);
+}
+
 /// The parts of a zip, by name.
 fn zip_parts(bytes: &[u8]) -> std::collections::HashMap<String, String> {
     use std::io::Read;

@@ -85,7 +85,7 @@ fn media_edit_content(edit: &Value) -> Option<Value> {
 }
 
 /// `GET /api/chat/rooms/{id}/media/{event_id}` (`?thumbnail=1`,
-/// `?thumbnail=small` for a list's thumbnail,
+/// `?thumbnail=small` for a list's thumbnail, `?thumbnail=grid` for a tile's,
 /// `?download=1`, `?preview=<index>` for a link preview's picture): the
 /// file of a media message or sticker in a joined room,
 /// decrypted, with the headers of a mail attachment (sandboxed, `nosniff`,
@@ -102,8 +102,12 @@ pub async fn media(
         return preview_image(&found.client.client, content, index).await;
     }
     let msgtype = found.msgtype.as_deref().ok_or_else(no_file)?;
-    if q.thumbnail.as_deref() == Some("small") {
-        return small_thumbnail(&found.client.client, msgtype, content).await;
+    if let Some(side) = match q.thumbnail.as_deref() {
+        Some("small") => Some(media::LIST_THUMB),
+        Some("grid") => Some(media::GRID_THUMB),
+        _ => None,
+    } {
+        return small_thumbnail(&found.client.client, msgtype, content, side).await;
     }
     let (data, mime) = fetch_bytes(&found.client.client, msgtype, content, flag(&q.thumbnail)).await?;
     let name = q
@@ -115,16 +119,16 @@ pub async fn media(
     Ok(file_response(data, &mime, &clean_filename(&name), flag(&q.download), headers.get(header::RANGE)))
 }
 
-/// `?thumbnail=small`: a list's thumbnail of a picture or video
+/// `?thumbnail=small|grid`: a list's (or tile's) thumbnail of a picture or video
 /// ([`media::fetch_list_thumbnail`]), never the original; 404 when there is
 /// none, and the list shows the file's icon.
-async fn small_thumbnail(client: &matrix_sdk::Client, msgtype: &str, content: &Value) -> Result<Response, AppError> {
+async fn small_thumbnail(client: &matrix_sdk::Client, msgtype: &str, content: &Value, side: u32) -> Result<Response, AppError> {
     let name = content_name(content);
     let heic = super::files_chat::is_heic(content["info"]["mimetype"].as_str().unwrap_or_default(), &name);
     if !super::files_chat::list_thumbnail(msgtype, content, heic) {
         return Err(no_file());
     }
-    let (data, mime) = media::fetch_list_thumbnail(client, msgtype, content, heic).await.map_err(fetch_error)?;
+    let (data, mime) = media::fetch_list_thumbnail(client, msgtype, content, heic, side).await.map_err(fetch_error)?;
     Ok(file_response(data, mime, &clean_filename(&name), false, None))
 }
 

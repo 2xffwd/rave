@@ -431,8 +431,12 @@ at the bottom on phones (Settings → Mobile). Its sidebar has *My files* (a tre
 - **List or grid**: the *List* / *Grid* switch in the header shows a place as tiles, folders
   first, pictures with a thumbnail (made by the server on first view) and other files with their
   type's icon. Selecting, the arrow keys, Enter, Delete, the menus and dragging work as in the
-  list. The browser remembers the choice; the list is the default.
-- **Thumbnails**: pictures, HEIC photos and the first page of PDFs everywhere. Office documents
+  list. The browser remembers the choice; the list is the default. *Mail attachments* and *Chat
+  files* have the switch too, each remembered on its own: their tiles stay under the message's
+  or the chat's heading (or run on in *One list*), a tile opens the preview and its ⋯ is the
+  row's menu.
+- **Thumbnails** (the grid, and the rows and tiles of *Mail attachments*): pictures, HEIC photos
+  and the first page of PDFs everywhere. Office documents
   (Word, Excel, PowerPoint, OpenDocument, RTF: what the preview converts) show their first page
   when an office converter is configured (`OFFICE_CLI_URL` or `OFFICE_CONVERTER_URL`): the
   document goes to PDF through the preview's converter and cache (a document already previewed
@@ -502,12 +506,16 @@ at the bottom on phones (Settings → Mobile). Its sidebar has *My files* (a tre
   connected account, with the message's tags shown as inherited, *Show message* and *Save to
   Files*;
   invitations, contact cards, signatures and delivery reports are left out. Nothing is copied:
-  they follow the mail.
+  they follow the mail. Pictures (HEIC photos too) and PDFs show a thumbnail in place of their
+  icon, made by the server from the attachment on first view as the grid's are and kept for
+  that message; an attachment it cannot read keeps its icon, and an encrypted message's
+  attachments (decrypted in your browser) never get one.
 - **Chat files** (when chat is set up): the pictures, documents, videos and audio files posted in
   your chats, of every network and both accounts, older history and encrypted chats included,
   newest first. By chat, the chat's first three files show at once with *Show N more* (on a
   phone a chat folds to its newest file's name and how many more), or as one list that names
-  each file's chat. Filter by type, sender, chat, network and date, or with the search above the
+  each file's chat. Pictures, and videos whose sender attached a thumbnail, show it in place of
+  their icon (never fetched from the original). Filter by type, sender, chat, network and date, or with the search above the
   list (`type:`, `from:`, `in:` with a chat's name, `larger:`/`smaller:`, dates and words in the
   name). Each file can be previewed (office files through the converter, as mail attachments),
   downloaded, saved to My files (*Saved from chat* unless you pick a folder; the file keeps a
@@ -555,7 +563,9 @@ at the bottom on phones (Settings → Mobile). Its sidebar has *My files* (a tre
 
 When the administrator has set up the editors (`OFFICE_EDITOR_URL`, the
 [rave-office](../deploy/office/README.md) image, on an address of its own such as
-`office.example.com`: [setting up the address](../deploy/office/README.md#the-editors-address)),
+`office.example.com`: [setting up the address](../deploy/office/README.md#the-editors-address);
+the address of its own keeps the editors and the documents they open walled off from your Rave
+session, see [why](../deploy/stack/README.md#document-editors-beta)),
 *Edit* is in the ⋯ of a file and in its preview:
 Word and OpenDocument text (`.docx`, `.docm`, `.dotx`, `.dotm`, `.doc`, `.dot`, `.odt`, `.ott`,
 `.fodt`, `.rtf`) in WordCraft, spreadsheets (`.xlsx`, `.xlsm`, `.xltx`, `.xltm`, `.xls`, `.xlt`,
@@ -611,8 +621,9 @@ without them.
   New, Calibri and Cambria (Liberation, Carlito, Caladea) and Noto Sans and Serif, so Word and
   PowerPoint files keep their line breaks in WordCraft and DeckCraft, in every browser and
   without asking you anything ([bundled fonts](../deploy/office/README.md#bundled-fonts)).
-  WordCraft's font box says *Loading fonts…* and cannot be opened yet, a bug in WordCraft on the
-  web ([known issues](../deploy/office/README.md#known-issues-beta)).
+  WordCraft's font box lists them next to its own fonts (the image carries WordCraft 0.21.0
+  rebuilt with a fix for its font box until a WordCraft release has it,
+  [known issues](../deploy/office/README.md#known-issues-beta)).
 - **Previews from the same image**: with `OFFICE_CLI_URL` (rave-office's converter) Word,
   OpenDocument text, RTF and PowerPoint previews come from ArtCraft's command-line tools, many
   times faster than LibreOffice; spreadsheets and `.odp` stay on Gotenberg (`OFFICE_CONVERTER_URL`), which also

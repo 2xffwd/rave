@@ -9,7 +9,7 @@ import { useServerCapability } from "@/hooks/usePgp";
 import { useTranslations } from "@/lib/i18n";
 import { officeKind } from "@/lib/officeTypes";
 import { cn } from "@/lib/utils";
-import { useUiStore } from "@/stores/useUiStore";
+import { useUiStore, type FilesViewMode, type FilesViewPlace } from "@/stores/useUiStore";
 import type { FileEntry } from "@/types/files";
 import { ActionsMenu, FileContextMenu, openMenuAt, useClickSelect, useDragItems, useFolderDrop, type FileAction, type RowMenu } from "./FileTable";
 import { FileTypeIcon, fileDate, fileSize } from "./parts";
@@ -19,13 +19,16 @@ const LONG_PRESS_MS = 500;
 
 /**
  * The List / Grid switch of the Files header (#108), remembered in this
- * browser with the other layout choices.
+ * browser with the other layout choices: one for My files (its folders and
+ * search), one each for Mail attachments and Chat files (`place`, #115).
  */
-export function FilesViewToggle() {
+export function FilesViewToggle({ place }: { place?: FilesViewPlace }) {
   const t = useTranslations("files.view");
-  const view = useUiStore((s) => s.filesView);
-  const setView = useUiStore((s) => s.setFilesView);
-  const option = (value: "list" | "grid", label: string, icon: ReactNode) => (
+  const view = useFilesView(place);
+  const setFilesView = useUiStore((s) => s.setFilesView);
+  const setPlaceView = useUiStore((s) => s.setFilesPlaceView);
+  const setView = (v: FilesViewMode) => (place ? setPlaceView(place, v) : setFilesView(v));
+  const option = (value: FilesViewMode, label: string, icon: ReactNode) => (
     <button
       type="button"
       aria-pressed={view === value}
@@ -47,6 +50,11 @@ export function FilesViewToggle() {
       {option("grid", t("grid"), <LayoutGrid className="size-4" />)}
     </div>
   );
+}
+
+/** How `place` (none: My files) is shown, list or grid. */
+export function useFilesView(place?: FilesViewPlace): FilesViewMode {
+  return useUiStore((s) => (place ? s.filesPlaceViews[place] : s.filesView));
 }
 
 /**
@@ -76,7 +84,7 @@ export function gridMove(key: string, index: number, count: number, cols: number
 }
 
 /** Tiles in the first row of the laid-out grid. */
-function columnsOf(tiles: HTMLElement[]): number {
+export function columnsOf(tiles: HTMLElement[]): number {
   if (tiles.length === 0) return 1;
   const top = tiles[0].getBoundingClientRect().top;
   const n = tiles.findIndex((el) => el.getBoundingClientRect().top > top + 1);
@@ -91,15 +99,29 @@ export function isVideoFile(mime: string, name: string): boolean {
   return VIDEO_NAME.test(name) || VIDEO_TYPES.has(mime.split(";")[0].trim().toLowerCase());
 }
 
-/** What the server can make a file's thumbnail of: a picture (`cover`), a page (`page`: a PDF, an Office document with a converter) or a video frame (`cover`); `null`: none, the type's icon. */
-export function thumbFit(item: FileEntry, can: { office: boolean; video: boolean }): "cover" | "page" | null {
-  if (item.kind !== "file") return null;
-  if (item.file_type === "images") return "cover";
-  if (item.file_type === "pdf") return "page";
+/** Which kinds of thumbnails this server makes beyond pictures and PDFs: Office documents (an office converter) and videos (ffmpeg). */
+export interface ThumbCaps {
+  office: boolean;
+  video: boolean;
+}
+
+export function useThumbCaps(): ThumbCaps {
+  return { office: useServerCapability("office_preview", false), video: useServerCapability("video_thumbs", false) };
+}
+
+/** What the server can make a thumbnail of, for a file of this type (`file_type`), content type and name: a picture (`cover`), a page (`page`: a PDF, an Office document with a converter) or a video frame (`cover`); `null`: none, the type's icon. */
+export function thumbFitOf(fileType: string, mime: string, name: string, can: ThumbCaps): "cover" | "page" | null {
+  if (fileType === "images") return "cover";
+  if (fileType === "pdf") return "page";
   // The same test as the server's (type and name must agree): text files and CSV are no Office documents.
-  if (officeKind(item.mime, item.name)) return can.office ? "page" : null;
-  if (isVideoFile(item.mime, item.name)) return can.video ? "cover" : null;
+  if (officeKind(mime, name)) return can.office ? "page" : null;
+  if (isVideoFile(mime, name)) return can.video ? "cover" : null;
   return null;
+}
+
+/** [`thumbFitOf`] for an item of Files (folders have none). */
+export function thumbFit(item: FileEntry, can: ThumbCaps): "cover" | "page" | null {
+  return item.kind === "file" ? thumbFitOf(item.file_type, item.mime, item.name, can) : null;
 }
 
 /**
@@ -131,6 +153,31 @@ function Thumb({ item, fit }: { item: FileEntry; fit: "cover" | "page" | null })
         data-testid="file-thumb"
       />
     </div>
+  );
+}
+
+/** The tiles' layout: two or three across on a phone, as many as fit on a wider screen. */
+export const GRID_TILES = "grid grid-cols-2 gap-2 min-[420px]:grid-cols-3 sm:grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] sm:gap-3";
+
+/** A tile's frame (its border and selection colours are the caller's). */
+export const TILE =
+  "group relative flex min-w-0 cursor-default select-none flex-col [-webkit-touch-callout:none] overflow-hidden rounded-lg border outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring";
+
+/** A tile's content: the thumbnail (or icon) above the name and a line of size, date and `extra`. */
+export function TileFace({ thumb, name, meta, extra }: { thumb: ReactNode; name: string; meta: ReactNode; extra?: ReactNode }) {
+  return (
+    <>
+      <div className="flex aspect-[4/3] items-center justify-center overflow-hidden bg-muted/50 dark:bg-muted/30">{thumb}</div>
+      <div className="min-w-0 px-2 py-1.5">
+        <div className="truncate text-sm" data-testid="file-tile-name">
+          {name}
+        </div>
+        <div className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+          <span className="truncate">{meta}</span>
+          {extra}
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -184,7 +231,7 @@ export function FileGrid({
   const press = useRef<{ timer: ReturnType<typeof setTimeout> | null; fired: boolean }>({ timer: null, fired: false });
   const showChecks = !isMobile || selecting || selected.size > 0;
   const canDrag = !!onMoveInto && !isMobile;
-  const thumbsOf = { office: useServerCapability("office_preview", false), video: useServerCapability("video_thumbs", false) };
+  const thumbsOf = useThumbCaps();
 
   const tiles = () => Array.from(grid.current?.querySelectorAll<HTMLElement>("[data-testid=file-tile]") ?? []);
 
@@ -284,7 +331,7 @@ export function FileGrid({
           className="p-2 sm:p-3"
           data-testid="file-grid"
         >
-          <div role="row" className="grid grid-cols-2 gap-2 min-[420px]:grid-cols-3 sm:grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] sm:gap-3">
+          <div role="row" className={GRID_TILES}>
             {items.map((item, index) => {
               const isSel = selected.has(item.id);
               const meta = item.kind === "folder" ? fileDate(item.modified_at) : `${fileSize(item.size)} · ${fileDate(item.modified_at)}`;
@@ -308,7 +355,7 @@ export function FileGrid({
                   onPointerCancel={isMobile ? pressEnd : undefined}
                   aria-keyshortcuts={isMobile ? undefined : "Shift+F10"}
                   className={cn(
-                    "group relative flex min-w-0 cursor-default select-none flex-col [-webkit-touch-callout:none] overflow-hidden rounded-lg border outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
+                    TILE,
                     isSel ? "border-primary/60 bg-primary/10" : "border-border hover:bg-accent/40",
                     dropOn === item.id && "ring-2 ring-primary",
                   )}
@@ -319,24 +366,20 @@ export function FileGrid({
                   onDragEnd={canDrag ? endFilesDrag : undefined}
                   {...dropProps(item)}
                 >
-                  <div className="flex aspect-[4/3] items-center justify-center overflow-hidden bg-muted/50 dark:bg-muted/30">
-                    <Thumb item={item} fit={thumbFit(item, thumbsOf)} />
-                  </div>
-                  <div className="min-w-0 px-2 py-1.5">
-                    <div className="truncate text-sm" data-testid="file-tile-name">
-                      {item.name}
-                    </div>
-                    <div className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
-                      <span className="truncate">{meta}</span>
-                      {item.tags.length > 0 && (
+                  <TileFace
+                    thumb={<Thumb item={item} fit={thumbFit(item, thumbsOf)} />}
+                    name={item.name}
+                    meta={meta}
+                    extra={
+                      item.tags.length > 0 && (
                         <span role="img" className="ml-auto flex shrink-0 gap-0.5" aria-label={item.tags.map((x) => x.name).join(", ")}>
                           {item.tags.slice(0, 4).map((x) => (
                             <span key={x.id} className="size-2 rounded-full" style={{ backgroundColor: x.color }} title={x.name} />
                           ))}
                         </span>
-                      )}
-                    </div>
-                  </div>
+                      )
+                    }
+                  />
                   {showChecks && (
                     <input
                       type="checkbox"

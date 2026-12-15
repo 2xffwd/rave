@@ -225,7 +225,7 @@ served with `gzip_static` (and `gunzip` for a client that does not take gzip).
 
 | | Download (gzipped) | Unpacked |
 |---|---|---|
-| WordCraft 0.21.0 | 44 MB | 127 MB wasm |
+| WordCraft 0.21.0 (W9 build) | 44 MB | 127 MB wasm |
 | GridCraft 0.20.0 | 14 MB | 39 MB |
 | DeckCraft 0.20.0 | 14 MB | 39 MB |
 | PdfCraft 0.23.2 | 37 MB | |
@@ -305,26 +305,24 @@ no command to add a font, so they keep their built-in ones.
   their *text* output, so search does not use them: Rave reads attachment text itself
   (`docs/attachment-search.md`).
 - **WordCraft's font box** (Home ribbon, Font dialog, style dialogs) says *Loading fonts…* and
-  never opens, whatever fonts or permissions there are, so *Add Font…* and *Load System Installed
-  Fonts…* in its list cannot be reached either. Its font list waits for a scan of the system's
-  font folders that runs on a background thread, and the web build cannot start threads
-  (storytold/wordcraft#10441; craft-libs `font-catalog`, `Catalog::start_background_scan`). Even
-  once that is fixed the list on the web would only show what that scan finds, not WordCraft's
-  built-in, added or local fonts. Documents still render in the bundled fonts (*Bundled fonts*),
-  but the font of text cannot be changed in WordCraft on the web. PdfCraft (0.23.2) and PhotoCraft (0.24.6) use the same font list, and so will
-  hang the same way where they show one. GridCraft and DeckCraft have their own.
+  never opens in WordCraft 0.21.0 on the web: its font list waits for a scan on a background
+  thread, which the web build cannot start, and nothing put WordCraft's own fonts into that list
+  (storytold/wordcraft#10441). The image therefore serves a patched 0.21.0 (W9): there the box
+  lists WordCraft's built-in fonts and the bundled ones (*Bundled fonts*), each drawn in its own
+  face, and *Add Font…* and *Load System Installed Fonts…* can be reached. PdfCraft (0.23.2) and
+  PhotoCraft (0.24.6) use the same font list, and so will hang the same way where they show one.
+  GridCraft and DeckCraft have their own.
 - **Local fonts** (*Load System Installed Fonts*) work in Chrome and Edge only: Firefox and
   Safari have no Local Font Access API, and WordCraft then says so. In Chrome the frames now
   allow it (*What the editors may reach*) and the browser asks first; WordCraft reads at most
-  500 faces or 256 MB, in alphabetical order (storytold/wordcraft#10441 asks for better). While
-  the font box above hangs, the only way to the command in 0.21.0 is the command API
-  (`font.loadSystem`); the bridge does not run it, as the browser asks only after a click.
+  500 faces or 256 MB, in alphabetical order (storytold/wordcraft#10441 asks for better). The
+  bridge does not run `font.loadSystem` itself, as the browser asks only after a click.
 
 ## Upstream workarounds
 
 Everything rave-office does only because an ArtCraft release lacks something, so each can go
-when upstream fixes it. The same list (W1–W8) heads `bridge.html`; W5 is in the `Dockerfile`,
-W6 and W7 in `save-plan.mjs`, W8 in `font-feed.mjs`.
+when upstream fixes it. The same list (W1–W8) heads `bridge.html`; W5 and W9 are in the
+`Dockerfile`, W6 and W7 in `save-plan.mjs`, W8 in `font-feed.mjs`.
 
 | | App | Works around | Where | Upstream |
 |---|---|---|---|---|
@@ -335,7 +333,8 @@ W6 and W7 in `save-plan.mjs`, W8 in `font-feed.mjs`.
 | W5 | PhotoCraft | Release zip misses `app/snippets/`, the app never starts | `Dockerfile`: copies `snippets/` into `app/` when missing | [storytold/photocraft#10017](https://github.com/storytold/photocraft/issues/10017), [#22387](https://github.com/storytold/photocraft/issues/22387) |
 | W6 | GridCraft, DeckCraft | Save in host mode writes one format only (GridCraft `.xlsx`, DeckCraft `.deckcraft` for an imported `.ppt`), whatever was opened | `save-plan.mjs`: the bytes from `file.saveBytes { format }`, then Save with its file dropped (so the app counts the document saved); the app's own Save in the other format is saved again in the right one | not filed yet (a `format` for host Save, or Save keeping the opened format) |
 | W7 | PhotoCraft | On the web File › Save always downloads `<name>.psd` (no save dialog, no command API) | `save-plan.mjs`, `bridge.html`: PSD and other layered pictures through File › Save (a key bound in its preferences), flat ones through Quick Export; Cmd+S on a layered one runs File › Save | [storytold/photocraft#6450](https://github.com/storytold/photocraft/issues/6450) |
-| W8 | WordCraft, DeckCraft | On the web only built-in fonts, no way for a host to offer more (WordCraft's font box hangs, so the user cannot add any either) | `font-feed.mjs`, `bridge.html` `addFonts()`, `Dockerfile`: the bundled fonts through `font.add` before the document opens (*Bundled fonts*) | [storytold/wordcraft#10441](https://github.com/storytold/wordcraft/issues/10441) (the hang); a host font directory: not filed yet |
+| W8 | WordCraft, DeckCraft | On the web only built-in fonts, no way for a host to offer more | `font-feed.mjs`, `bridge.html` `addFonts()`, `Dockerfile`: the bundled fonts through `font.add` before the document opens (*Bundled fonts*) | a host font directory: not filed yet |
+| W9 | WordCraft | 0.21.0's font box never gets past *Loading fonts…* on the web: the font list waits for a scan on a thread the web build cannot start, and nothing put WordCraft's own fonts into that list | `Dockerfile`, `WORDCRAFT_WEB`: the web build comes from the release [`rave-0.21.0-fonts1`](https://github.com/henrikekblad/wordcraft/releases/tag/rave-0.21.0-fonts1) of the fork henrikekblad/wordcraft, which is v0.21.0 with the two fixes below, built with the official release's inputs (craft-fonts, craft-i18n, trunk 0.21.14); pinned by sha256 alone, as it has no ArtCraft signature, and served as `/wordcraft/0.21.0-fonts1/`. The CLI stays the signed 0.21.0 | [storytold/wordcraft#10441](https://github.com/storytold/wordcraft/issues/10441); fixes [storytold/wordcraft#8611](https://github.com/storytold/wordcraft/pull/8611) and [storytold/craft-libs#9143](https://github.com/storytold/craft-libs/pull/9143). **Switch back** to the signed zip (delete `WORDCRAFT_WEB` and its branch in the `Dockerfile`) once a WordCraft release has both |
 
 The scan for W2 (strings in the five web builds, 0.21.0/0.20.0/0.20.0/0.23.2/0.24.6) found
 `discord.gg/artcraft` as the only community link; the other links are the apps' pages on
@@ -355,7 +354,9 @@ for each app (generic test documents only, never real ones in git).
    of `<app>-<version>-linux-x86_64.tar.gz` / `-linux-aarch64.tar.gz` of the same releases. The
    build fails on any mismatch, a bad signature or another key.
 3. Check the known issues above against the new release (PhotoCraft's snippets copy is skipped
-   when the zip has it; the bridge's settings commands are per app in `bridge.html`).
+   when the zip has it; the bridge's settings commands are per app in `bridge.html`). While W9
+   is in place, a new `WORDCRAFT` pin needs a new patched build too (the fork's
+   `.github/workflows/rave-web-zip.yml`), or `WORDCRAFT_WEB` deleted if the release has the fix.
 4. Check [`formats.json`](formats.json) against the new code (the files under `sources`: what
    each app opens, what its host Save sends back, what `file.saveBytes` writes), set `reviewed`
    to the new versions and run `node deploy/office/gen-formats.mjs`. Until then the frontend

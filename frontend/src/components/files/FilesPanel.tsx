@@ -732,7 +732,7 @@ export function FilesPanel() {
               {t("emptyTrash")}
             </Button>
           )}
-          {!virtual && <FilesViewToggle />}
+          <FilesViewToggle place={place.kind === "mail" || place.kind === "chat" ? place.kind : undefined} />
           {!isMobile && !virtual && (
             <Button
               variant="ghost"

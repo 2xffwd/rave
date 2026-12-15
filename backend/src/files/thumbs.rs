@@ -1,5 +1,6 @@
-//! Thumbnails for the grid view of Files (issue #108) and anything else
-//! that shows files as tiles: at most [`SIZE`] pixels on the long side, made
+//! Thumbnails for the grid view of Files (issue #108), the rows and tiles
+//! of its Mail attachments place (#115, kept as [`super::mail_thumbs`]
+//! says; [`Source::Bytes`]) and anything else that shows files as tiles: at most [`SIZE`] pixels on the long side, made
 //! on first view and kept per blob (so per version: a new version is a new
 //! blob) under `files/thumbs`, removed with the blob (`store::remove_blobs`,
 //! `store::sweep_orphans`). [`thumbnail`] makes one of a file on disk or of
@@ -391,7 +392,7 @@ async fn failed_try(cached: &Path, what: &str, error: &str) -> std::io::Result<O
 }
 
 /// `Some(None)`: remembered as no thumbnail; `None`: not made yet.
-async fn read_cached(path: &Path) -> std::io::Result<Option<Option<Thumb>>> {
+pub async fn read_cached(path: &Path) -> std::io::Result<Option<Option<Thumb>>> {
     match tokio::fs::read(path).await {
         Ok(bytes) if bytes.is_empty() => Ok(Some(None)),
         Ok(bytes) => Ok(Some(Some(Thumb { mime: mime_of(&bytes), bytes }))),
@@ -402,7 +403,7 @@ async fn read_cached(path: &Path) -> std::io::Result<Option<Option<Thumb>>> {
 
 /// Keep a thumbnail (written aside and renamed, so a reader never sees half
 /// of one). A failure only means it is made again next time.
-async fn write_cached(path: &Path, bytes: &[u8]) {
+pub async fn write_cached(path: &Path, bytes: &[u8]) {
     let Some(dir) = path.parent() else { return };
     if let Err(e) = tokio::fs::create_dir_all(dir).await {
         tracing::warn!(error = %e, "Files: could not make the thumbnail directory");
@@ -416,7 +417,7 @@ async fn write_cached(path: &Path, bytes: &[u8]) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// A file's thumbnail as the grid asks for it, without an office
@@ -458,7 +459,7 @@ mod tests {
     /// binary): input that starts with "%PDF-1.7 broken" is unreadable,
     /// "%PDF-1.7 crash" kills the worker, anything else gives the JPEG this
     /// returns. The real worker: tests/pdf_thumb_worker.rs.
-    fn fake_worker() -> &'static [u8] {
+    pub(crate) fn fake_worker() -> &'static [u8] {
         static JPEG: LazyLock<(tempfile::TempDir, Vec<u8>)> = LazyLock::new(|| {
             let dir = tempfile::TempDir::new().unwrap();
             let jpeg = picture(64, 48, false, ImageFormat::Jpeg);

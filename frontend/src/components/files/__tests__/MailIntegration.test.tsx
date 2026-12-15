@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAuthStore } from "@/stores/useAuthStore";
+import { useUiStore } from "@/stores/useUiStore";
 import { expectFocusTrapped, expectModalDialog, expectNoAxeViolations } from "@/test/dialog";
 import { TAGS, entry, mailItem, requests, stubFilesServer } from "@/test/filesServer";
 import type { MailAttachmentGroup } from "@/types/files";
@@ -115,6 +116,83 @@ describe("Mail attachments", () => {
       expect(after.value).toBe("2026-12-01");
     } finally {
       setDateFormat("browser");
+    }
+  });
+
+  it("show an Office document's first page and a video's frame when the server makes them", async () => {
+    const docx = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    const withVideo: MailAttachmentGroup[] = [
+      {
+        ...GROUPS[0],
+        attachments: [
+          GROUPS[0].attachments[0],
+          mailItem({ attachment_id: "2", filename: "terms.docx", file_type: "docs", content_type: docx }),
+          mailItem({ attachment_id: "3", filename: "clip.mp4", file_type: "other", content_type: "video/mp4" }),
+        ],
+      },
+    ];
+    stubFilesServer({ groups: withVideo, capabilities: ["files", "office_preview", "video_thumbs"] });
+    renderQ(<MailAttachmentsView isMobile={false} query="" />);
+    const rows = await screen.findAllByTestId("mail-attachment");
+    const img = (i: number) => within(rows[i]).getByTestId("mail-attachment-thumb").querySelector("img");
+    await waitFor(() => expect(img(1)).not.toBeNull());
+    expect(img(1)!.getAttribute("src")).toContain("/messages/f-inbox/7/attachments/2/thumb?size=small");
+    expect(img(1)!.className).toContain("object-contain");
+    expect(img(2)!.getAttribute("src")).toContain("/messages/f-inbox/7/attachments/3/thumb?size=small");
+    expect(img(2)!.className).toContain("object-cover");
+  });
+
+  it("show a thumbnail of a picture or PDF in the row, the icon for other files and when it fails", async () => {
+    stubFilesServer({ groups: GROUPS });
+    renderQ(<MailAttachmentsView isMobile={false} query="" />);
+    const rows = await screen.findAllByTestId("mail-attachment");
+    const img = (i: number) => within(rows[i]).getByTestId("mail-attachment-thumb").querySelector("img");
+    // The PDF: its first page whole; the picture cropped into the slot.
+    expect(img(0)!.getAttribute("src")).toContain("/messages/f-inbox/7/attachments/1/thumb?size=small");
+    expect(img(0)!.className).toContain("object-contain");
+    expect(img(0)!.getAttribute("loading")).toBe("lazy");
+    expect(img(0)!.getAttribute("alt")).toBe("");
+    expect(img(1)).toBeNull();
+    expect(within(rows[1]).getByTestId("mail-attachment-thumb").querySelector("svg")).toBeTruthy();
+    expect(img(2)!.getAttribute("src")).toContain("/messages/f-inbox/9/attachments/1/thumb?size=small");
+    expect(img(2)!.className).toContain("object-cover");
+    fireEvent.error(img(2)!);
+    expect(img(2)).toBeNull();
+    expect(within(rows[2]).getByTestId("mail-attachment-thumb").querySelector("svg")).toBeTruthy();
+  });
+
+  it("as tiles keep the messages as headers, and a tile has the row's menu", async () => {
+    useUiStore.setState({ filesPlaceViews: { mail: "grid", chat: "list" } });
+    try {
+      stubFilesServer({ groups: GROUPS });
+      renderQ(<MailAttachmentsView isMobile={false} query="" />);
+      const groups = await screen.findAllByTestId("place-grid-group");
+      expect(groups).toHaveLength(2);
+      expect(within(groups[0]).getByText("Invoice December")).toBeTruthy();
+      expect(within(groups[0]).getByText("Alice")).toBeTruthy();
+      expect(within(groups[0]).getAllByTestId("file-tile-name").map((n) => n.textContent)).toEqual(["invoice.pdf", "terms.docx"]);
+      expect(within(groups[1]).getByText("Photos")).toBeTruthy();
+      const beach = within(groups[1]).getByTestId("place-tile");
+      expect(within(beach).getByTestId("file-thumb").getAttribute("src")).toContain("/messages/f-inbox/9/attachments/1/thumb?size=grid");
+      expect(within(groups[0]).getAllByTestId("place-tile")[0].querySelector("img")!.className).toContain("object-contain");
+      expect(screen.queryAllByTestId("mail-attachment")).toHaveLength(0);
+
+      fireEvent.pointerDown(within(beach).getByRole("button", { name: "Actions for beach.jpg" }), { button: 0, ctrlKey: false });
+      const menu = await screen.findByRole("menu");
+      expect(within(menu).getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Preview", "Download", "Save to Files", "Show message"]);
+      fireEvent.keyDown(menu, { key: "Escape" });
+
+      // One list: one run of tiles, no headers.
+      fireEvent.click(screen.getByRole("button", { name: "One list" }));
+      await waitFor(() => expect(screen.getAllByTestId("place-tile")).toHaveLength(3));
+      expect(screen.getAllByTestId("place-grid-group")).toHaveLength(1);
+      expect(screen.queryByText("Invoice December")).toBeNull();
+
+      // A tile opens the preview.
+      fireEvent.click(screen.getByRole("button", { name: "beach.jpg" }));
+      expect(await screen.findByRole("dialog")).toBeTruthy();
+    } finally {
+      useUiStore.setState({ filesPlaceViews: { mail: "list", chat: "list" } });
     }
   });
 

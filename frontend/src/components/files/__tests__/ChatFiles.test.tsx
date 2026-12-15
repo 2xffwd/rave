@@ -138,6 +138,34 @@ describe("Chat files", () => {
     expect(within(rows[0]).getByTestId("chat-file-thumb").querySelector("svg")).toBeTruthy();
   });
 
+  it("as tiles keep the chats as headers, with the grid's thumbnails and the row's menu", async () => {
+    useUiStore.setState({ filesPlaceViews: { mail: "list", chat: "grid" } });
+    try {
+      const files = [chatItem({ event_id: "$p", filename: "beach.jpg", file_type: "images", content_type: "image/jpeg", msgtype: "m.image", thumbnail: true }), ...GROUPS[0].files];
+      stubFilesServer({ chatGroups: [{ ...GROUPS[0], files }, GROUPS[1]] });
+      renderQ(<ChatFilesView isMobile={false} query="" />);
+      const groups = await screen.findAllByTestId("place-grid-group");
+      expect(groups).toHaveLength(2);
+      expect(within(groups[0]).getByText("Book club")).toBeTruthy();
+      // All of a chat's files, not the first three.
+      expect(within(groups[0]).getAllByTestId("place-tile")).toHaveLength(6);
+      expect(within(groups[1]).getByText("Alice")).toBeTruthy();
+      const tiles = within(groups[0]).getAllByTestId("place-tile");
+      expect(within(tiles[0]).getByTestId("file-thumb").getAttribute("src")).toContain(`/media/${encodeURIComponent("$p")}?thumbnail=grid`);
+      expect(tiles[1].querySelector("img")).toBeNull();
+
+      fireEvent.pointerDown(within(tiles[0]).getByRole("button", { name: "Actions for beach.jpg" }), { button: 0, ctrlKey: false });
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Show in chat" }));
+      expect(useUiStore.getState().chatRoomId).toBe(BOOK);
+
+      fireEvent.click(screen.getByRole("button", { name: "One list" }));
+      await waitFor(() => expect(screen.getAllByTestId("place-tile")).toHaveLength(7));
+      expect(screen.getAllByTestId("place-grid-group")).toHaveLength(1);
+    } finally {
+      useUiStore.setState({ filesPlaceViews: { mail: "list", chat: "list" } });
+    }
+  });
+
   it("load more pages, joining a chat that comes again", async () => {
     const many: ChatFileGroup[] = [
       { ...GROUPS[0], files: Array.from({ length: 150 }, (_, i) => chatItem({ event_id: `$p${i}`, filename: `page${i}.pdf` })) },

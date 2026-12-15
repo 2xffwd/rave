@@ -17,6 +17,9 @@ export type ReadingPanePosition = "right" | "bottom" | "off";
 /** How the Files view shows a place: the list or the grid. */
 export type FilesViewMode = "list" | "grid";
 
+/** The Files places with a List/Grid choice of their own (My files and its folders share `filesView`). */
+export type FilesViewPlace = "mail" | "chat";
+
 /** What a view (not mail) says it shows, for the window title. */
 export interface WindowPlace {
   view: "contacts" | "calendar" | "tasks" | "chat" | "files";
@@ -43,6 +46,8 @@ interface PersistedSettings {
   taskNotesRaw: boolean;
   /** Files view: the compact list (default) or tiles with thumbnails. */
   filesView: FilesViewMode;
+  /** The same for Mail attachments and Chat files, each its own. */
+  filesPlaceViews: Record<FilesViewPlace, FilesViewMode>;
   /** Height of the message list when the reading pane is below it. */
   messageListHeight: number;
   /** The account's layout settings as last seen here, so a reload draws the
@@ -65,6 +70,7 @@ const DEFAULT_SETTINGS: PersistedSettings = {
   filesShowDetails: false,
   taskNotesRaw: false,
   filesView: "list",
+  filesPlaceViews: { mail: "list", chat: "list" },
   messageListHeight: 320,
   readingPane: "right",
   lastReadingPane: "right",
@@ -92,6 +98,10 @@ function loadSettings(): PersistedSettings {
         filesShowDetails: typeof parsed.filesShowDetails === "boolean" ? parsed.filesShowDetails : DEFAULT_SETTINGS.filesShowDetails,
         taskNotesRaw: parsed.taskNotesRaw === true,
         filesView: parsed.filesView === "grid" ? "grid" : "list",
+        filesPlaceViews: {
+          mail: parsed.filesPlaceViews?.mail === "grid" ? "grid" : "list",
+          chat: parsed.filesPlaceViews?.chat === "grid" ? "grid" : "list",
+        },
         readingPane: pane === "bottom" || pane === "off" ? pane : "right",
         lastReadingPane: parsed.lastReadingPane === "bottom" ? "bottom" : "right",
         conversationView: parsed.conversationView !== false,
@@ -157,6 +167,7 @@ export interface UiState {
   filesShowDetails: boolean;
   taskNotesRaw: boolean;
   filesView: FilesViewMode;
+  filesPlaceViews: Record<FilesViewPlace, FilesViewMode>;
   messageListHeight: number;
   /** Reading pane right of the list, below it, or off (a message opens in place of the list). */
   readingPane: ReadingPanePosition;
@@ -275,6 +286,7 @@ export interface UiState {
   setTaskDetailWidth: (width: number) => void;
   setTaskNotesRaw: (raw: boolean) => void;
   setFilesView: (view: FilesViewMode) => void;
+  setFilesPlaceView: (place: FilesViewPlace, view: FilesViewMode) => void;
   setMessageListHeight: (height: number) => void;
   setReadingPane: (position: ReadingPanePosition) => void;
   setConversationView: (on: boolean) => void;
@@ -333,7 +345,7 @@ export interface UiState {
 
 const initial = loadSettings();
 
-export const useUiStore: UseBoundStore<StoreApi<UiState>> = create<UiState>((set) => ({
+export const useUiStore: UseBoundStore<StoreApi<UiState>> = create<UiState>((set, get) => ({
   activeFolder: "INBOX",
   activeYear: null,
   activeSource: null,
@@ -352,6 +364,7 @@ export const useUiStore: UseBoundStore<StoreApi<UiState>> = create<UiState>((set
   filesShowDetails: initial.filesShowDetails,
   taskNotesRaw: initial.taskNotesRaw,
   filesView: initial.filesView,
+  filesPlaceViews: initial.filesPlaceViews,
   messageListHeight: initial.messageListHeight,
   readingPane: initial.readingPane,
   lastReadingPane: initial.lastReadingPane,
@@ -455,6 +468,11 @@ export const useUiStore: UseBoundStore<StoreApi<UiState>> = create<UiState>((set
   setFilesView: (view) => {
     saveSettings({ filesView: view });
     set({ filesView: view });
+  },
+  setFilesPlaceView: (place, view) => {
+    const views = { ...get().filesPlaceViews, [place]: view };
+    saveSettings({ filesPlaceViews: views });
+    set({ filesPlaceViews: views });
   },
   setTaskNotesRaw: (raw) => {
     saveSettings({ taskNotesRaw: raw });
