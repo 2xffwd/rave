@@ -45,6 +45,11 @@ EOF
 cat >"$BIN/systemctl" <<'EOF'
 #!/usr/bin/env bash
 echo "systemctl $*" >>"$FAKE_LOG"
+# A running unit's main process (its /proc/<pid>/ns/net under the root is the test's).
+if [[ $1 == show && $2 == -p && $3 == MainPID ]]; then
+  echo "${FAKE_MAINPID:-0}"
+  exit 0
+fi
 # FAKE_DOWN: a file that exists while Dovecot is stopped (a failed restart
 # stops it, a start starts it).
 case "$1 ${!#}" in
@@ -962,6 +967,7 @@ printf '[Service]\nExecStart=/usr/bin/java -jar /opt/tika/tika-server-standard-3
 check "tika migrate: runs" bash -c "PATH='$TMP/tikabin:$TMP/healthy:$PATH' RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' migrate >'$TMP/out' 2>&1"
 U=$ROOT/etc/systemd/system
 check "tika migrate: no network of its own, on its inner port" bash -c "grep -qx 'PrivateNetwork=yes' '$U/tika.service' && grep -q -- '--host 127.0.0.1 --port 9997 ' '$U/tika.service'"
+check "tika migrate: the unit fails its own start when PrivateNetwork= is not applied" bash -c "grep -q '^ExecStartPost=+/bin/sh -c .*readlink /proc/\\\$MAINPID/ns/net.*readlink /proc/1/ns/net' '$U/tika.service'"
 check "tika migrate: Rave's address is the socket's" grep -qx 'ListenStream=127.0.0.1:9998' "$U/tika-proxy.socket"
 check "tika migrate: the proxy in Tika's namespace" bash -c "grep -qx 'JoinsNamespaceOf=tika.service' '$U/tika-proxy.service' && grep -qx 'PrivateNetwork=yes' '$U/tika-proxy.service' && grep -q '^ExecStart=.*systemd-socket-proxyd .*127.0.0.1:9997\$' '$U/tika-proxy.service'"
 check "tika migrate: the old Tika stopped before the socket takes its port" bash -c "grep -n 'systemctl stop tika-proxy.service tika.service\|systemctl restart tika-proxy.socket' '$LOG' | cut -d: -f2- | head -n 2 | tr '\n' '|' | grep -qx 'systemctl stop tika-proxy.service tika.service|systemctl restart tika-proxy.socket|'"
@@ -969,6 +975,42 @@ check "tika migrate: socket enabled, Tika started again" bash -c "grep -q '^syst
 check "tika migrate: recorded" grep -q '^tika-private-network ' "$ROOT/etc/rave/config-migrations"
 check "tika migrate: says so" grep -q 'Tika: in a network namespace of its own' "$TMP/out"
 check "tika remove: takes the socket and proxy too" bash -c "PATH='$TMP/tikabin:$TMP/healthy:$PATH' RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' tika remove --yes >'$TMP/out' 2>&1 </dev/null && test ! -e '$U/tika-proxy.socket' -a ! -e '$U/tika-proxy.service' && grep -q '^systemctl disable -q --now tika-proxy.socket tika-proxy.service tika' '$LOG'"
+# The network namespace systemd gave Tika, checked after the start: where the
+# container may not create one, systemd runs it with the container's network
+# ("proceeding without"); then it is stopped and disabled, with why.
+netns() { # netns <pid 1's> <the unit's>: fake /proc links
+  rm -rf "$ROOT/proc"
+  mkdir -p "$ROOT/proc/1/ns" "$ROOT/proc/4242/ns"
+  ln -s "net:[$1]" "$ROOT/proc/1/ns/net"
+  ln -s "net:[$2]" "$ROOT/proc/4242/ns/net"
+}
+admin_t() { FAKE_MAINPID=4242 PATH="$TMP/tikabin:$TMP/healthy:$PATH" RAVE_ADMIN_ROOT=$ROOT bash "$ADMIN" "$@" >"$TMP/out" 2>&1 </dev/null; }
+tika_root netns-shared
+printf '[Service]\nExecStart=/usr/bin/java -jar /opt/tika/tika-server-standard-3.4.0.jar --host 127.0.0.1 --port 9998\nIPAddressDeny=any\n' >"$ROOT/etc/systemd/system/tika.service"
+netns 4026531840 4026531840
+: >"$LOG"
+check "tika netns shared: the configuration change still completes" admin_t migrate
+check "tika netns shared: Tika stopped and disabled with its socket" grep -q '^systemctl disable -q --now tika-proxy.socket tika-proxy.service tika.service' "$LOG"
+check "tika netns shared: says why and what to do" bash -c "grep -q 'ran with the container.s network' '$TMP/out' && grep -q 'rave-admin tika install' '$TMP/out'"
+check "tika netns shared: recorded (not retried at each update)" grep -q '^tika-private-network ' "$ROOT/etc/rave/config-migrations"
+check "tika netns shared: no claim that it is isolated" bash -c "! grep -q 'Tika: in a network namespace of its own' '$TMP/out'"
+check "tika netns shared: tika netns refuses (status 4)" bash -c "FAKE_MAINPID=4242 RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' tika netns >/dev/null 2>&1; test \$? = 4"
+check "tika netns shared: status says so" bash -c "FAKE_MAINPID=4242 PATH='$TMP/healthy:$PATH' RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' tika status 2>&1 | grep -q '^Network: *THE CONTAINER.S NETWORK'"
+check "tika netns shared: rave-admin status too" bash -c "FAKE_MAINPID=4242 PATH='$TMP/healthy:$PATH' RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' status 2>&1 | grep -q '^tika: .*network: THE CONTAINER.S NETWORK'"
+netns 4026531840 4026532999
+: >"$LOG"
+check "tika netns own: tika netns passes" bash -c "FAKE_MAINPID=4242 RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' tika netns"
+check "tika netns own: nothing stopped" bash -c "! grep -q '^systemctl disable' '$LOG'"
+check "tika netns own: status says so" bash -c "FAKE_MAINPID=4242 PATH='$TMP/healthy:$PATH' RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' tika status 2>&1 | grep -q '^Network: *a network namespace of its own'"
+check "tika netns: not running is not a refusal" bash -c "FAKE_MAINPID=0 RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' tika netns"
+tika_root netns-migrate-own
+printf '[Service]\nExecStart=/usr/bin/java -jar x\nIPAddressDeny=any\n' >"$ROOT/etc/systemd/system/tika.service"
+netns 4026531840 4026532999
+: >"$LOG"
+check "tika netns own: migrate restarts it and keeps it" bash -c "FAKE_MAINPID=4242 PATH='$TMP/tikabin:$TMP/healthy:$PATH' RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' migrate >'$TMP/out' 2>&1 && grep -q 'Tika: in a network namespace of its own' '$TMP/out' && ! grep -q '^systemctl disable' '$LOG'"
+check "install.sh: checks Tika's namespace after starting it, and the converter's setup refusal" bash -c "grep -q 'rave-admin tika netns ||' '$HERE/install.sh' && grep -q '4) OFFICE_NOTE=' '$HERE/install.sh'"
+check "office: the start and the update check the converter's namespace" bash -c "test \$(grep -c 'netns_guard rave-office.service' '$ADMIN') = 2"
+
 new_root tika-none
 check "tika migrate: nothing without Tika" bash -c "RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' migrate >'$TMP/out' 2>&1 && ! grep -q '^tika-private-network ' '$ROOT/etc/rave/config-migrations' 2>/dev/null"
 check "install.sh: Tika's socket before Tika, the old Tika stopped first" bash -c "sed -n '/^if \[\[ \$RAVE_TIKA == 1 \]\]; then\$/,/^fi\$/p' '$HERE/install.sh' | grep -q 'systemctl stop tika-proxy.service tika.service' && grep -q 'After=.* tika-proxy.socket ' '$HERE/install.sh'"

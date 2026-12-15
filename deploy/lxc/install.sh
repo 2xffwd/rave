@@ -858,6 +858,8 @@ if [[ $RAVE_TIKA == 1 ]]; then
   systemctl enable -q tika-proxy.socket
   systemctl restart tika-proxy.socket || die "tika-proxy.socket cannot listen on 127.0.0.1:9998 (ss -ltnp)"
   start_unit tika.service
+  # Stopped when systemd ran it with the container's network (rave-admin says why).
+  /usr/local/sbin/rave-admin tika netns || warn "Tika stopped: no network namespace of its own here (above)"
 fi
 systemctl enable -q --now rave-mailhomes.path
 
@@ -878,8 +880,14 @@ OFFICE_NOTE=""
 if [[ $RAVE_OFFICE == 1 ]]; then
   msg "Office previews"
   if [[ -x /opt/rave/current/bin/rave-office-convert ]]; then
-    /usr/local/sbin/rave-admin office setup
-    OFFICE_NOTE="on: Word, Excel, PowerPoint, OpenDocument and RTF previews (rave-admin office remove)"
+    rc=0
+    /usr/local/sbin/rave-admin office setup || rc=$?
+    case $rc in
+      0) OFFICE_NOTE="on: Word, Excel, PowerPoint, OpenDocument and RTF previews (rave-admin office remove)" ;;
+      # Stopped: systemd ran it with the container's network (rave-admin said why).
+      4) OFFICE_NOTE="stopped: no network namespace of its own in this container (above); rave-admin office install after allowing one" ;;
+      *) exit "$rc" ;;
+    esac
   else
     warn "Rave $(basename "$(readlink /opt/rave/current)") has no Office converter (it comes with 0.19); the update to it sets it up"
     OFFICE_NOTE="with the update to Rave 0.19 or later (RAVE_OFFICE=1)"
