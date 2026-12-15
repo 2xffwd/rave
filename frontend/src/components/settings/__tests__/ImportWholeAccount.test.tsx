@@ -9,6 +9,8 @@ import { ApiRequestError } from "@/lib/apiErrors";
 import { AccountsSettings } from "../accounts/AccountsSettings";
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn() }));
+// Paths without the browser's zone (hooks/__tests__/fetchedTodayTimeZone.test.tsx has it).
+vi.mock("@/lib/timeZoneQuery", () => ({ timeZoneQuery: () => "" }));
 vi.mock("@/lib/api", () => ({ apiGet: api.get, apiPost: api.post, apiPut: api.put, apiDelete: api.del }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));

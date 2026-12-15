@@ -9,6 +9,8 @@ import { useAuthStore } from "@/stores/useAuthStore";
 import fi from "@/messages/fi.json";
 
 const { mockApiGet, capabilities } = vi.hoisted(() => ({ mockApiGet: vi.fn(), capabilities: new Set<string>() }));
+// Paths without the browser's zone (hooks/__tests__/fetchedTodayTimeZone.test.tsx has it).
+vi.mock("@/lib/timeZoneQuery", () => ({ timeZoneQuery: () => "" }));
 vi.mock("@/lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api")>()),
   apiGet: mockApiGet,
