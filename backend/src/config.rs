@@ -445,9 +445,21 @@ pub struct AppConfig {
     #[serde(default)]
     pub microsoft_tenant: Option<String>,
 
-    /// Apache Tika server (e.g. `http://tika:9998`) that extracts the text of
-    /// attachments (PDF, Office, OpenDocument, ...) for Rave's search index.
-    /// Unset: attachment contents are not indexed (their names still are).
+    /// Largest attachment (decoded bytes) whose text Rave reads itself (PDF,
+    /// Office, OpenDocument, RTF, ...; `search::builtin`). Unset:
+    /// `TIKA_MAX_BYTES`.
+    #[serde(default)]
+    pub extract_max_bytes: Option<u64>,
+
+    /// Seconds Rave's own text extraction may take for one attachment.
+    /// Unset: 30.
+    #[serde(default)]
+    pub extract_timeout_secs: Option<u64>,
+
+    /// Optional Apache Tika server (e.g. `http://tika:9998`). Rave reads PDF,
+    /// Office, OpenDocument, RTF, text and HTML attachments itself; Tika
+    /// reads the types Rave does not (Excel 95, xlsb, ...) and the files
+    /// Rave's readers fail on.
     #[serde(default)]
     pub tika_url: Option<String>,
 
@@ -998,6 +1010,11 @@ fn default_ocr_max_pages() -> u32 {
 }
 
 impl AppConfig {
+    /// `EXTRACT_MAX_BYTES`, or `TIKA_MAX_BYTES`.
+    pub fn extract_max_bytes(&self) -> u64 {
+        self.extract_max_bytes.unwrap_or(self.tika_max_bytes)
+    }
+
     /// `TIKA_TIMEOUT_SECS`, or its default: 30 s, 60 s with `TIKA_OCR`.
     pub fn tika_timeout(&self) -> u64 {
         self.tika_timeout_secs.unwrap_or(if self.tika_ocr { 60 } else { 30 }).max(1)

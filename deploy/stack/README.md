@@ -9,7 +9,7 @@ attachments.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../../docs/images/stack-architecture-dark.svg">
-    <img src="../../docs/images/stack-architecture.svg" alt="The browser reaches rave over HTTPS through your proxy or Caddy. Rave fetches from and sends through your other accounts (IMAP: fetch, spam reports, cleanup; SMTP: sending as each account), stores mail in dovecot over IMAP 143, ManageSieve 4190 and LMTP 24, which keeps it in a Maildir, reads attachment text from tika over HTTP 9998, and optionally reaches gotenberg for office previews on a network of its own. With chat on, rave reaches an internal Matrix homeserver (matrix) over HTTP 8008 on a network with no way out, and the mautrix bridges connect it to WhatsApp, Signal and the other chat networks through a way out of their own." width="100%">
+    <img src="../../docs/images/stack-architecture.svg" alt="The browser reaches rave over HTTPS through your proxy or Caddy. Rave fetches from and sends through your other accounts (IMAP: fetch, spam reports, cleanup; SMTP: sending as each account), stores mail in dovecot over IMAP 143, ManageSieve 4190 and LMTP 24, which keeps it in a Maildir, reads attachment text itself (optionally also through tika over HTTP 9998), and optionally reaches gotenberg for office previews on a network of its own. With chat on, rave reaches an internal Matrix homeserver (matrix) over HTTP 8008 on a network with no way out, and the mautrix bridges connect it to WhatsApp, Signal and the other chat networks through a way out of their own." width="100%">
   </picture>
 </p>
 
@@ -17,7 +17,8 @@ attachments.
 - **dovecot**: the mail store (Dovecot 2.4). IMAP, LMTP and ManageSieve for Rave, on an
   internal network with no way out and no published ports. No full-text index: Rave keeps
   its own.
-- **tika**: Apache Tika, which reads attachments for Rave's search index. Internal only.
+- **tika** (optional, [Tika](#tika-optional)): Apache Tika, a second reader of attachment text for
+  the formats Rave does not read itself. Internal only.
 - **caddy** (optional): HTTPS with automatic certificates, for hosts without a reverse proxy.
 - **gotenberg** (optional, [Office previews](#office-previews)): turns Word, Excel and
   PowerPoint attachments into PDF for the preview, on a network of its own.
@@ -362,7 +363,7 @@ opens.
 
 **Shared by all users:**
 
-- **Tika** and Rave's server-wide limits (`FETCH_MAX_PARALLEL_DOWNLOADS`, ...).
+- **Tika** (if you add it) and Rave's server-wide limits (`FETCH_MAX_PARALLEL_DOWNLOADS`, ...).
 - **The OAuth apps.** `GOOGLE_CLIENT_ID` and `MICROSOFT_CLIENT_ID` are one app per server: every
   user's *Sign in with Google / Microsoft* goes through it, and its consent screen shows your
   app's name. An unverified published app shows a warning at sign-in and is limited to 100 users. Each user's tokens are still their own.
@@ -577,7 +578,8 @@ What to back up:
 | `matrix-data` | Chat profile: the homeserver's database: each user's internal Matrix account and all bridged chat history. |
 | `<bridge>-data` | Chat profile: each bridge's config and its network sign-ins (`whatsapp-data`, `signal-data`, ...). |
 
-Caddy's volumes only hold certificates it can get again. The Tika container is stateless.
+Caddy's volumes only hold certificates it can get again. The Tika container (optional) is
+stateless.
 
 **A consistent copy** with Rave stopped (nothing is fetched, sent or written meanwhile; people
 stay signed in):
@@ -660,13 +662,14 @@ from this directory, so `docker compose pull` alone never brings them. `update` 
    already marked.
 4. It runs `docker compose pull` and `docker compose up -d` (with `COMPOSE_FILE` and
    `COMPOSE_PROFILES` as `.env` sets them; services you build, such as Rave with
-   `compose.build.yml` or Tika with OCR, are built). Chat and bridge containers whose profile is
+   `compose.build.yml`, are built). Chat and bridge containers whose profile is
    not in `COMPOSE_PROFILES` are then stopped and removed, their volumes kept (Caddy started by
    hand with `--profile caddy` keeps running, and so does chat started with `--profile chat` while
-   `MATRIX_MODE=internal` is set, with a warning to put it in `.env`). It restarts
-   Dovecot, Tika or Caddy when their files changed, and shows the services' status. An image that
-   cannot be pulled, such as a `RAVE_IMAGE` you built yourself, is named in a warning and used as
-   it is.
+   `MATRIX_MODE=internal` is set, with a warning to put it in `.env`). A `tika` container left by
+   0.17 or older, when `COMPOSE_FILE` no longer has Tika, is removed too ([Tika](#tika-optional)).
+   It restarts Dovecot, Tika or Caddy when their files changed, and shows the services' status. An
+   image that cannot be pulled, such as a `RAVE_IMAGE` you built yourself, is named in a warning
+   and used as it is.
 5. It records in `.rave-stack.applied` the release and the files the running services read
    (`dovecot/`, `tika/`, `Caddyfile`, the compose files). The next `update` compares them with it,
    so files that changed in between, for instance by a `git pull` of your own, still restart their
@@ -710,23 +713,47 @@ deliberately, and back up before a new Dovecot version.
 |---|---|---|
 | Rave | 150–500 MB | Grows with the number of users and open mailboxes; fetching holds up to `FETCH_MAX_PARALLEL_DOWNLOADS` × `FETCH_MAX_MESSAGE_MB` at once. |
 | Dovecot | 50–200 MB | ARGON2ID costs 64 MB for a moment per password check (each IMAP login; not cached). |
-| Tika | up to `TIKA_MEMORY` (1.5 GB; 2.5 GB with OCR) | Java; the parser's heap is 1 GB (`tika/tika-config.xml`). Busiest while old mail is read for the first time. With OCR, Tesseract runs beside it. |
+| Tika (optional) | up to `TIKA_MEMORY` (1.5 GB) | Only with `compose.tika.yml`. Java; the parser's heap is 1 GB (`tika/tika-config.xml`). |
 | Gotenberg (optional) | up to `GOTENBERG_MEMORY` (1 GB) | Only with `compose.office.yml`. LibreOffice starts on the first preview and stops after 15 idle minutes; about 50 MB while stopped. |
 | rave-office (optional) | editors ~10 MB, converter up to `RAVE_OFFICE_CONVERT_MEMORY` (1 GB) | Only with `compose.editors.yml`. nginx serving static files; the converter runs a CLI per preview (about 0.3 s for a slide deck) and idles at a few MB. |
 
-So about 2 GB of RAM in all, and 1–2 CPU cores. Disk: the mail itself, plus Rave's cache and
+So about 1 GB of RAM without the optional services, and 1–2 CPU cores. Disk: the mail itself, plus Rave's cache and
 index, which for a mailbox whose bodies are all cached is roughly as large again.
 
-On a small machine you can leave Tika out with `docker compose up -d --scale tika=0`: Rave then
-reports Tika as unreachable, indexes attachment names but not their text, and catches up when
-Tika is back.
+Rave reads attachment text itself (below), two files at a time; it is busiest while old mail is
+read for the first time.
+
+## Tika (optional)
+
+From 0.18 Rave reads the text of attachments itself: PDF (the text layer), Word, Excel and
+PowerPoint (docx, xlsx, pptx and the old doc, xls, ppt), OpenDocument, RTF, text, CSV, HTML and
+attached messages ([which types, and how](../../docs/attachment-search.md)). Scanned pages and
+images are its [built-in OCR](#ocr-for-scanned-attachments)'s. So Tika is no longer part of the
+stack: it saves a Java container of up to 1.5 GB.
+
+Tika still adds the rare formats Rave does not read (Excel's binary xlsb, Word and Excel 95
+files, ...) and a second try for a file Rave's readers fail on. To keep it, in `.env`:
+
+```bash
+COMPOSE_FILE=docker-compose.yml:compose.tika.yml   # with other overrides: join them with ':'
+#TIKA_MEMORY=1536m
+```
+
+then `docker compose up -d`. Rave reads first either way; Settings → Server → Status says
+*Tika (TIKA_URL) reads the other types*. When Tika does not answer, only the attachments Tika
+alone reads wait for it.
+
+**Upgrading from 0.17 or older.** `./rave-stack update` removes the old `tika` container (it is
+no longer in `docker-compose.yml`, unless `COMPOSE_FILE` has `compose.tika.yml`) and says how to
+keep it. After the upgrade Rave goes through each user's messages once and reads again the
+attachments that gave no text; the text Tika read before stays in the index.
 
 ## OCR for scanned attachments
 
 From 0.18 Rave reads scanned PDF pages and images itself: its
 [built-in OCR](../../docs/attachment-search.md#built-in-ocr) is on in the image, with the language
 data of Rave's 12 interface languages (`OCR_LANGS`; by default English and your users'
-languages). Tika then reads only text layers and Office files, and `TIKA_OCR` is not used.
+languages). `TIKA_OCR` is not used.
 
 **`compose.ocr.yml` is deprecated.** It is now empty and harmless, `./rave-stack update` takes it
 out of `COMPOSE_FILE` in `.env` by itself (and says so), and the file goes away in 0.19;
@@ -1141,7 +1168,7 @@ running for a look. Needs docker, curl and jq.
 It checks: Rave's health; two users made with `rave-stack`; sign-in; IMAP from Rave to
 Dovecot; a filter saved over ManageSieve; mail fetched from the provider and delivered over
 LMTP with the Sieve rule applied (folder and flag); that each user sees only their own mail;
-that Tika is reachable from Rave; that sending without a *Send through* server is refused
+that Rave reads attachment text itself, with no Tika in the stack; that sending without a *Send through* server is refused
 clearly; `passwd`, `export`, `list`; administration in the web (`rave-stack admin`, the
 re-authentication, a user added with a one-time password she must change first, disabled across
 a restart, enabled again, a non-administrator refused, the log, `deluser` forgetting her in
@@ -1149,8 +1176,7 @@ a restart, enabled again, a non-administrator refused, the log, `deluser` forget
 mounts a Maildir made by the test in the fs layout with a UTF-8 folder (`Köp`) and a bare login,
 and checks the folders in Rave and an LMTP delivery filed by Sieve into `Köp` on disk. A third
 phase (skip it with `SKIP_OCR=1`, or run it alone with `OCR_ONLY=1`) indexes a mail with a text PDF, a scanned PDF and a photo of a
-document (`test/ocr/`) without OCR, then switches `compose.ocr.yml` on with `swe+eng` (building
-the Tika image): the scan and the photo of that mail are read again and found through Rave's
+document (`test/ocr/`) with the built-in OCR off (`OCR_ENABLED=false`), then switches it on: the scan and the photo of that mail are read again and found through Rave's
 search, the text PDF still is, and a new mail's scanned PDF and PNG are found directly.
 
 ## Files
@@ -1162,12 +1188,13 @@ search, the text PDF still is, and a new mail's scanned PDF and PNG are found di
 | `compose.build.yml` | Build Rave from this checkout. |
 | `compose.imaps.yml` | Publish IMAPS for native apps. |
 | `compose.ocr.yml` | Empty since 0.18 (OCR is built into Rave); goes away in 0.19. |
+| `compose.tika.yml` | Optional Tika, a second reader of attachment text. |
 | `compose.office.yml` | Previews of Office and OpenDocument attachments (Gotenberg). |
 | `compose.editors.yml` | Document editors for Files and the Word/PowerPoint converter (`rave-office`, beta). |
 | `dovecot/dovecot.conf` | Dovecot 2.4: passwd-file users, IMAP/LMTP/ManageSieve, Sieve, no FTS. |
 | `dovecot/start.sh` | Writes the storage settings from `.env`, then starts Dovecot. |
-| `tika/tika-config.xml` | Tika's memory and time limits. |
-| `tika/Dockerfile`, `tika/install-ocr-langs.sh`, `tika/tika-config-ocr.xml` | The Tika image and settings with OCR (`compose.ocr.yml`). |
+| `tika/tika-config.xml` | Tika's memory and time limits (`compose.tika.yml`). |
+| `tika/Dockerfile`, `tika/install-ocr-langs.sh`, `tika/tika-config-ocr.xml` | The Tika image and settings with OCR, as `compose.ocr.yml` used them up to 0.17. |
 | `chat/init.sh` | Chat profile: makes the homeserver config, bridge registrations and secrets. |
 | `chat/bridge-start.sh` | Chat profile: applies the wiring to a bridge's config, then starts it. |
 | `Caddyfile` | The optional HTTPS proxy. |

@@ -1,5 +1,7 @@
-//! Text extraction from attachments through an Apache Tika server
-//! (`TIKA_URL`), for Rave's search index.
+//! Text extraction from attachments through an optional Apache Tika server
+//! (`TIKA_URL`), for Rave's search index. Rave reads most documents itself
+//! (`search::builtin`); Tika reads the types it does not and the files its
+//! readers fail on (see `search::extract`).
 //!
 //! Attachments are untrusted: they are only ever sent to the configured Tika
 //! URL (redirects are refused), only types on the allow-list and up to
@@ -375,6 +377,18 @@ pub fn effective_type(content_type: &str, filename: Option<&str>) -> String {
         "odt" => "application/vnd.oasis.opendocument.text",
         "ods" => "application/vnd.oasis.opendocument.spreadsheet",
         "odp" => "application/vnd.oasis.opendocument.presentation",
+        "odg" => "application/vnd.oasis.opendocument.graphics",
+        "docm" => "application/vnd.ms-word.document.macroenabled.12",
+        "dotx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.template",
+        "xlsm" => "application/vnd.ms-excel.sheet.macroenabled.12",
+        "xltx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.template",
+        "xlsb" => "application/vnd.ms-excel.sheet.binary.macroenabled.12",
+        "pptm" => "application/vnd.ms-powerpoint.presentation.macroenabled.12",
+        "ppsx" => "application/vnd.openxmlformats-officedocument.presentationml.slideshow",
+        "potx" => "application/vnd.openxmlformats-officedocument.presentationml.template",
+        "tsv" => "text/tab-separated-values",
+        "ics" => "text/calendar",
+        "vcf" => "text/vcard",
         "rtf" => "application/rtf",
         "txt" => "text/plain",
         "csv" => "text/csv",
@@ -588,6 +602,8 @@ pub(crate) mod tests {
         assert_eq!(effective_type("Application/PDF; name=x", None), "application/pdf");
         assert_eq!(effective_type("application/octet-stream", Some("Skanning.JPG")), "image/jpeg");
         assert_eq!(effective_type("", Some("scan.tif")), "image/tiff");
+        assert_eq!(effective_type("application/octet-stream", Some("Plan.XLSM")), "application/vnd.ms-excel.sheet.macroenabled.12");
+        assert_eq!(effective_type("application/octet-stream", Some("invite.ics")), "text/calendar");
         assert_eq!(effective_type("application/octet-stream", Some("IMG_0042.HEIC")), "image/heic");
         assert_eq!(effective_type("", Some("photo.heif")), "image/heif");
         assert!(is_image("Image/PNG") && !is_image("application/pdf") && !is_image("img"));

@@ -14,28 +14,28 @@
 #   Rave health; two users from `rave-stack adduser`; login; IMAP from Rave to
 #   Dovecot; a filter saved through ManageSieve; mail fetched from a fake
 #   provider (a second Dovecot, playing Gmail) and delivered over LMTP with the
-#   user's Sieve rule applied; each user sees only their own mail; Tika
-#   reachable from Rave; sending without a Send through server is refused
-#   clearly; `passwd`; a password change in the web (Rave's built-in user
-#   directory helper) for Rave and IMAP, `disable`/`enable` through the helper
-#   and `passwd` after it; `export`; administration in the web (`rave-stack
-#   admin`, re-authentication, adding carol with a one-time password she must
-#   change, disable across a restart, enable, the log, a non-admin refused,
-#   `deluser` forgetting her in server.sqlite; with RAVE_ADMIN_REQUIRE_2FA
-#   on, an administrator without two-step verification is refused); export
-#   and deferred deletion in the web (doveadm API: the export's Maildirs incl.
-#   a UTF-8 folder, 8-bit mail intact, counts, Rave data, the user's notice;
-#   delete, restore in the web and with `rave-stack restore`, Delete now,
-#   `rave-stack purge` after the grace period, the daily job; the log); a
-#   mixed-case login (LOGIN_CASE=lower) gets the same Rave data as the
-#   lower-case one; `deluser` removes exactly one user.
+#   user's Sieve rule applied; each user sees only their own mail; Rave reads
+#   attachment text itself (no Tika in the stack); sending without a Send
+#   through server is refused clearly; `passwd`; a password change in the web
+#   (Rave's built-in user directory helper) for Rave and IMAP,
+#   `disable`/`enable` through the helper and `passwd` after it; `export`;
+#   administration in the web (`rave-stack admin`, re-authentication, adding
+#   carol with a one-time password she must change, disable across a restart,
+#   enable, the log, a non-admin refused, `deluser` forgetting her in
+#   server.sqlite; with RAVE_ADMIN_REQUIRE_2FA on, an administrator without
+#   two-step verification is refused); export and deferred deletion in the web
+#   (doveadm API: the export's Maildirs incl. a UTF-8 folder, 8-bit mail intact,
+#   counts, Rave data, the user's notice; delete, restore in the web and with
+#   `rave-stack restore`, Delete now, `rave-stack purge` after the grace period,
+#   the daily job; the log); a mixed-case login (LOGIN_CASE=lower) gets the same
+#   Rave data as the lower-case one; `deluser` removes exactly one user.
 # Phase 2, an existing Maildir from the host in the fs layout with UTF-8
 #   folder names ("Köp") and a bare login: folders seen through Rave, and LMTP
 #   delivery filed by Sieve into the UTF-8 folder on disk.
 # Phase 3, OCR (skip with SKIP_OCR=1): mail with a text PDF, a scanned PDF and
-#   a photo of a document (test/ocr/) is indexed without OCR (only the text
-#   PDF is searchable), then compose.ocr.yml is switched on (Tika built with
-#   TIKA_OCR_LANGS=swe+eng): the scan and the photo of that mail are read
+#   a photo of a document (test/ocr/) is indexed with the built-in OCR off
+#   (OCR_ENABLED=false: only the text PDF is searchable, read by Rave itself),
+#   then the OCR is switched on: the scan and the photo of that mail are read
 #   again and become searchable through Rave's search API, the text PDF still
 #   is, and new mail with a scanned PDF and a PNG is read directly.
 set -euo pipefail
@@ -54,7 +54,6 @@ PROJECT="ravestacktest$$"
 TMP=$(mktemp -d)
 ENV_FILE="$TMP/test.env"
 BUILT_IMAGE=""
-TIKA_OCR_TEST_IMAGE="$PROJECT-tika-ocr:test"
 PASS=0
 FAIL=0
 
@@ -109,7 +108,6 @@ cleanup() {
   echo "--- Tearing down $PROJECT"
   dc down -v --remove-orphans >/dev/null 2>&1 || true
   if [[ -n $BUILT_IMAGE ]]; then docker image rm -f "$BUILT_IMAGE" >/dev/null 2>&1 || true; fi
-  docker image rm -f "$TIKA_OCR_TEST_IMAGE" >/dev/null 2>&1 || true
   rm -rf "$TMP"
   exit "$rc"
 }
@@ -270,8 +268,8 @@ check "Rave shows anna the filed invoice, starred" wait_for 30 bash -c "$(declar
 check "anna does not see bob's mail" bash -c "$(declare -f api folder_id subjects); $(declare -p ACCOUNT TMP API); ! subjects anna INBOX | grep -q 'Hello bob'"
 check "Rave shows bob his mail, and only his" bash -c "$(declare -f api folder_id subjects); $(declare -p ACCOUNT TMP API); [[ \$(subjects bob INBOX) == 'Hello bob' ]] && [[ -z \$(subjects bob Bills) ]]"
 
-check "Tika reachable from Rave" bash -c "docker compose --progress quiet --project-directory '$STACK_DIR' exec -T rave curl -sf http://tika:9998/version | grep -q 'Apache Tika'"
-check "Rave reports Tika connected" bash -c "[[ \$(curl -s -b '$TMP/jar-anna' -H 'X-Active-Account: ${ACCOUNT[anna]}' '$API/status' | jq -r .search.tika) == connected ]]"
+check "no Tika in the stack" bash -c "! docker compose --progress quiet --project-directory '$STACK_DIR' ps --services | grep -qx tika"
+check "Rave reads attachment text itself, Tika not needed" bash -c "[[ \$(curl -s -b '$TMP/jar-anna' -H 'X-Active-Account: ${ACCOUNT[anna]}' '$API/status' | jq -r '[.search.builtin_text, .search.tika] | @tsv') == \$'true\toff' ]]"
 check "sending without a Send through server is refused with a reason" bash -c "curl -s -b '$TMP/jar-anna' -H 'X-Active-Account: ${ACCOUNT[anna]}' -H 'X-Requested-With: XMLHttpRequest' -H 'Content-Type: application/json' -d '{\"to\":[\"x@example.org\"],\"subject\":\"t\",\"text_body\":\"t\"}' '$API/outbox' | jq -e '.error.status == 503 and (.error.message | test(\"Send through\"))' >/dev/null"
 
 # passwd
@@ -556,9 +554,9 @@ fi # OCR_ONLY
 
 # ================================================================================
 if [[ -z ${SKIP_OCR:-} ]]; then
-  echo "=== Phase 3: OCR for scanned attachments (compose.ocr.yml, swe+eng)"
+  echo "=== Phase 3: OCR for scanned attachments (built-in OCR)"
   dc down -v --remove-orphans >/dev/null
-  write_env
+  write_env "OCR_ENABLED=false"
   dc up -d --wait --wait-timeout 300
   PW_OCR="ocr-test-password-1"
   echo "$PW_OCR" | ./rave-stack adduser ocr@example.test --password-stdin >/dev/null
@@ -610,14 +608,9 @@ if [[ -z ${SKIP_OCR:-} ]]; then
   check "ocr off: the photo is not read" nothing_found blåbärssylt
   check "ocr off: status says no OCR" bash -c "[[ \$(curl -s -b '$TMP/jar-ocr' -H 'X-Active-Account: ${ACCOUNT[ocr]}' '$API/status' | jq -r .search.ocr) == false ]]"
 
-  echo "--- Switching OCR on (building Tika with swe+eng)"
-  COMPOSE_FILES="$COMPOSE_FILES:compose.ocr.yml"
-  write_env "TIKA_OCR_LANGS=swe+eng" "TIKA_OCR_IMAGE=$TIKA_OCR_TEST_IMAGE"
-  dc build tika
+  echo "--- Switching the built-in OCR on"
+  write_env
   dc up -d --wait --wait-timeout 300
-  check "ocr: the Tika image has Swedish" bash -c "docker compose --progress quiet --project-directory '$STACK_DIR' exec -T tika tesseract --list-langs 2>/dev/null | grep -qx swe"
-  check "ocr: Tika's memory limit is 2560m" bash -c "[[ \$(docker inspect -f '{{.HostConfig.Memory}}' \$(docker compose --progress quiet --project-directory '$STACK_DIR' ps -q tika)) == 2684354560 ]]"
-  check "ocr: Rave waits 60 s for Tika" bash -c "docker compose --progress quiet --project-directory '$STACK_DIR' exec -T rave printenv TIKA_TIMEOUT_SECS | grep -qx 60"
   check "ocr: login after the restart" login ocr ocr@example.test "$PW_OCR"
   check "ocr: status says OCR" bash -c "[[ \$(curl -s -b '$TMP/jar-ocr' -H 'X-Active-Account: ${ACCOUNT[ocr]}' '$API/status' | jq -r .search.ocr) == true ]]"
   check "ocr: the scanned PDF read before is read again and found" wait_for 180 finds räksmörgås scan-1.pdf

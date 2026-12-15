@@ -217,8 +217,8 @@ UID.
   is what `create_draft` and `draft_reply` take to attach the file). Does not mark the message
   read.
 - **`get_thread`**: the conversation (also your replies in Sent), up to 30 messages.
-- **`get_attachment_text`**: the text Rave extracted from an attachment for search (with Tika,
-  see [attachment search](attachment-search.md)). Never the file itself. `filename` is optional:
+- **`get_attachment_text`**: the text Rave extracted from an attachment for search (see
+  [attachment search](attachment-search.md)). Never the file itself. `filename` is optional:
   without it the message's only attachment with text is read; when several have text, the agent
   gets their names (as untrusted data) and is asked to pick one, rather than Rave guessing.
   Character references some extractors leave in the text (`&#32;`, `&amp;`) are decoded.

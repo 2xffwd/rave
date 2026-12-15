@@ -83,10 +83,12 @@ pub fn read_mail_backup(data_dir: &Path, login: &str) -> Option<MailBackupStatus
 
 #[derive(Debug, Serialize)]
 pub struct SearchStatus {
-    /// The Tika server for attachment text: "off" (no TIKA_URL and no
-    /// built-in OCR), "builtin" (no TIKA_URL, the built-in OCR only),
-    /// "connected" or "unreachable".
+    /// The optional Tika server: "off" (no TIKA_URL: nothing missing, Rave
+    /// reads documents itself), "connected" or "unreachable" (only the few
+    /// types Rave does not read wait for it).
     pub tika: &'static str,
+    /// Rave reads documents (PDF, Office, OpenDocument, RTF, text) itself.
+    pub builtin_text: bool,
     /// How far attachment indexing has come; `None` when nothing reads
     /// attachments.
     pub attachments: Option<db::attachment_index::Progress>,
@@ -273,12 +275,10 @@ pub async fn get_status(
     let indexed = search_engine.open_user_index(&user).map(|ix| ix.num_docs()).unwrap_or(0);
 
     let extractor = crate::search::extract::global();
-    let tika_state = match extractor.map(|x| x.tika.as_ref()) {
+    let tika_state = match extractor.and_then(|x| x.tika.as_ref()) {
         None => "off",
-        // The built-in OCR alone (no TIKA_URL).
-        Some(None) => "builtin",
-        Some(Some(t)) if t.reachable().await => "connected",
-        Some(Some(_)) => "unreachable",
+        Some(t) if t.reachable().await => "connected",
+        Some(_) => "unreachable",
     };
     let (attachments, recheck) = match extractor {
         Some(_) => {
@@ -295,6 +295,7 @@ pub async fn get_status(
     };
     let search = SearchStatus {
         tika: tika_state,
+        builtin_text: extractor.is_some_and(|x| x.builtin.is_some()),
         attachments,
         ocr: extractor.is_some_and(|x| x.ocr_on()),
         builtin_ocr: extractor.is_some_and(|x| x.ocr.is_some()),

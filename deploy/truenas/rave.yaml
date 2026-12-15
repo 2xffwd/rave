@@ -4,7 +4,8 @@
 #
 #   rave   the all-in-one image: Rave, its mailbox store (Dovecot) and its
 #          chat (off until RAVE_CHAT is "on")
-#   tika   optional: reads PDF and Office attachments for search
+#   tika   optional: a second reader of attachment text (Rave reads PDF,
+#          Office and OpenDocument attachments itself; Tika adds rare formats)
 #
 # The rave-aio:full image instead of :latest has Tika, Office previews
 # (LibreOffice) and every chat bridge inside: change the image line, delete
@@ -42,9 +43,9 @@ services:
           create_host_path: true
     environment:
       TZ: Etc/UTC
-      # Searching inside attachments. Remove the tika service below and
-      # empty this to run without it (attachment names stay searchable);
-      # adding it later reads the mail you already have.
+      # Optional second reader of attachment text: Rave reads PDF, Office
+      # and OpenDocument attachments itself. Remove the tika service below
+      # and empty this to run without it (saves up to 1.5 GB).
       TIKA_URL: http://tika:9998
       # Empty: the login made on the first-run page is the administrator.
       RAVE_ADMINS: ""

@@ -28,8 +28,8 @@ only the preview.
 
 ## The search index
 
-The index has its own cursor (`indexed`, V070): a message is done once its body (and, with Tika,
-its attachments) is in the index, whether or not the body is still cached.
+The index has its own cursor (`indexed`, V070): a message is done once its body (and its
+attachments' text) is in the index, whether or not the body is still cached.
 
 *Rebuild search index* (Settings → Server → Status) no longer needs the bodies in the cache. It
 indexes every message's headers, attachment names and the bodies still cached at once (a minute

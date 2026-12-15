@@ -44,11 +44,11 @@ function backgroundText(b: ServerStatus["background"]): { key: BackgroundKey; to
 type SearchStatus = NonNullable<ServerStatus["search"]>;
 type Tone = "ok" | "warn" | "error" | "muted";
 
-/** Attachment text: the Tika server's state (or the built-in OCR's) and how far the backfill has come. */
+/** Attachment text: who reads it (Rave itself, the built-in OCR, the optional Tika) and how far the backfill has come. */
 function AttachmentIndexRow({ search }: { search: SearchStatus }) {
   const t = useTranslations("settings.status");
   const a = search.attachments;
-  if (search.tika === "off" || !a) {
+  if (!a) {
     return (
       <SettingsRow id="setting-attachment-index" label={t("attachmentText")} description={t("tikaOffDetail")}>
         <StatusBadge tone="muted">{t("tikaOff")}</StatusBadge>
@@ -69,23 +69,30 @@ function AttachmentIndexRow({ search }: { search: SearchStatus }) {
         requeued: formatNumber(search.recheck.requeued),
       })
     : "";
-  const builtinOnly = search.tika === "builtin";
   const description = [
+    search.builtin_text ? t("builtinText") : "",
+    search.builtin_text && search.tika === "connected" ? t("tikaExtra") : "",
     search.tika === "unreachable" ? t("tikaUnreachableDetail") : "",
     search.builtin_ocr ? t("ocrBuiltin") : search.ocr ? t("tikaOcr") : "",
     search.builtin_ocr && search.ocr_langs ? t("ocrLanguages", { langs: search.ocr_langs.split("+").join(", ") }) : "",
-    builtinOnly ? t("ocrBuiltinOnly") : "",
     progress,
     failures,
     recheck,
   ]
     .filter(Boolean)
     .join(" ");
+  // A missing Tika is nothing to report: Rave reads documents itself.
+  const badge: { text: string; tone: Tone } =
+    search.tika === "unreachable"
+      ? { text: t("tikaUnreachable"), tone: "warn" }
+      : search.builtin_text
+        ? { text: t("builtinTextBadge"), tone: "ok" }
+        : search.tika === "connected"
+          ? { text: t("tikaConnected"), tone: "ok" }
+          : { text: t("ocrBuiltinBadge"), tone: "ok" };
   return (
     <SettingsRow id="setting-attachment-index" label={t("attachmentText")} description={description}>
-      <StatusBadge tone={search.tika === "unreachable" ? "error" : "ok"}>
-        {builtinOnly ? t("ocrBuiltinBadge") : search.tika === "connected" ? t("tikaConnected") : t("tikaUnreachable")}
-      </StatusBadge>
+      <StatusBadge tone={badge.tone}>{badge.text}</StatusBadge>
     </SettingsRow>
   );
 }

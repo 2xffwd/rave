@@ -1,7 +1,7 @@
 # Rave on Proxmox VE (LXC, no Docker)
 
 One command on a Proxmox VE 8 or 9 host makes a Debian 13 container with Rave, a Dovecot mail
-store and Apache Tika for attachment search: the same pieces as the
+store and (optional, on by default) Apache Tika: the same pieces as the
 [Docker stack](../deploy/stack/README.md), installed from Debian packages and Rave's release
 tarball, without Docker.
 
@@ -47,7 +47,7 @@ host; `RAVE_LXC_LOG` picks another path) and keeps the container so you can look
 |---|---|---|
 | Rave | 3001 | The webmail. With `caddy`, only on localhost behind Caddy on 80/443. |
 | Dovecot 2.4 | localhost only (IMAPS 993 if chosen) | The mailboxes, `/srv/vmail`. |
-| Apache Tika | localhost only | Reads PDF and Office attachments (and scans, with OCR) for search. No internet access. |
+| Apache Tika | localhost only | Optional (`RAVE_TIKA=0` leaves it out): a second reader of attachment text for the formats Rave does not read itself. No internet access. |
 | Chat (optional) | localhost only | The internal Matrix homeserver and the WhatsApp, Signal and other bridges, after `rave-admin chat enable` (or `RAVE_CHAT=1` for the script). |
 
 Settings are in `/etc/rave/rave.env`. Details, file locations and the sandboxing of the

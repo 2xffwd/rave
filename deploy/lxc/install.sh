@@ -5,8 +5,9 @@
 #   rave      the webmail, from the GitHub release (/opt/rave/<version>)
 #   dovecot   the mail store (Debian's Dovecot 2.4): IMAP, LMTP, ManageSieve
 #             and the doveadm HTTP API, on localhost only
-#   tika      Apache Tika server (Java), reads attachments for search;
-#             optional OCR with Tesseract
+#   tika      Apache Tika server (Java), a second reader of attachment text
+#             (Rave 0.18 and later reads PDF and Office files itself);
+#             optional OCR with Tesseract for releases before 0.18
 #   caddy     optional HTTPS with automatic certificates (Debian's package)
 #
 # Run it as root inside a fresh Debian 13 container or VM. It can be run again:
@@ -40,7 +41,8 @@
 #   RAVE_ADMIN_USER      login (e-mail address) of a first user, made an administrator
 #   RAVE_ADMIN_PASSWORD  their password (default: a random one, printed at the end)
 #   RAVE_ADMIN_REQUIRE_2FA  true (default) or false
-#   RAVE_TIKA            0: no Tika (attachment names are indexed, not their text)
+#   RAVE_TIKA            0: no Tika (Rave 0.18 and later reads attachment text
+#                        itself; before 0.18 only the names are indexed)
 #   RAVE_CHAT            chat with the internal homeserver and bridges:
 #                        1 for WhatsApp and Signal, or the bridges, e.g.
 #                        whatsapp,signal,slack (rave-admin chat enable; not

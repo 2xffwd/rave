@@ -11,8 +11,8 @@ You need:
   and FS models with an Intel or AMD processor, and on a few ARM models (DS124, DS223, DS223j,
   DS423, DS120j, DS220j, DS420j); the image is published for both. Synology's
   [package page](https://www.synology.com/dsm/packages/ContainerManager) lists the models.
-- **About 600–800 MB of free memory** (Resource Monitor shows what is free). Attachment search
-  with Apache Tika needs 1.5 GB more and is off by default ([below](#attachment-search)).
+- **About 600–800 MB of free memory** (Resource Monitor shows what is free). The optional Apache
+  Tika needs 1.5 GB more and is off by default ([below](#attachment-search)).
 - An administrator account in DSM, and for the alternative without the project wizard, SSH
   (Control Panel → Terminal & SNMP).
 
@@ -194,9 +194,10 @@ machine of its own) see [Running Rave behind a reverse proxy](reverse-proxy.md).
 
 ## Attachment search
 
-Rave reads the text inside PDF and Office attachments through Apache Tika (Java, a few hundred
-MB idle and up to 1.5 GB while it reads a file). The file has it as a second service, off by
-default. On a NAS with the memory to spare:
+Rave reads the text inside PDF, Word, Excel, PowerPoint, OpenDocument and RTF attachments itself
+([attachment search](attachment-search.md)): nothing to set up. Apache Tika is optional, a second
+reader for the rare formats Rave does not read (Java, a few hundred MB idle and up to 1.5 GB while
+it reads a file). The file has it as a second service, off by default. To add it:
 
 1. In the YAML, delete the line `profiles: ["tika"]` under `tika`, and set
    `TIKA_URL=http://tika:9998` in `.env`.
@@ -206,9 +207,7 @@ Tika is on an internal network with Rave only: no port, no internet. Or change t
 service's image to `ghcr.io/henrikekblad/rave-aio:full`, which has Tika, Office previews
 (LibreOffice) and every chat bridge inside (about 1.9 GB; leave the `tika` service off, keep
 `TIKA_URL` empty and raise `mem_limit` to `2g`; [what it gives up](../deploy/aio/README.md#office-previews)).
-Settings → Server → Status shows *Tika: connected*. The mail you already have is read in the background, newest first
-([how it works](attachment-search.md#how-it-works)); new mail is read as it arrives. Without Tika
-everything else works, and attachment names are searchable.
+Settings → Server → Status then says *Tika (TIKA_URL) reads the other types*.
 
 ## Other mail apps (IMAPS)
 

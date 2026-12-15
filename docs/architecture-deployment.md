@@ -4,7 +4,7 @@
 
 | Deployment | Services | Entry points |
 | --- | --- | --- |
-| Docker stack | Separate Rave, Dovecot and Tika containers. Optional Caddy, Office previews and chat services. | Rave binds to host loopback by default. Use your proxy or enable Caddy for HTTPS. Dovecot and Tika stay on the internal network by default. Publishing IMAPS is opt-in. |
+| Docker stack | Separate Rave and Dovecot containers. Optional Tika, Caddy, Office previews and chat services. | Rave binds to host loopback by default. Use your proxy or enable Caddy for HTTPS. Dovecot (and Tika, if added) stay on the internal network by default. Publishing IMAPS is opt-in. |
 | Existing mail server | Rave runs independently and connects to the configured IMAP and SMTP services. Tika can run separately. | The root Compose file publishes Rave on loopback by default. Mail server exposure is managed separately. |
 | Debian / Proxmox LXC | Rave, Dovecot and, by default, Tika run as services on the same Debian system. | Rave can sit behind an existing proxy or local Caddy. The local Dovecot service endpoints use loopback, with IMAPS available by opt-in. |
 | All-in-one image | Rave, built-in Dovecot and, with chat on, the Matrix homeserver and bridges run in one container. The `:full` tag adds Tika and Office previews; with the default tag they are separate optional services. | The platform's port mapping or proxy controls web access. Publish the IMAPS port separately if needed. |

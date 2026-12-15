@@ -5,7 +5,7 @@ its mailbox store (Dovecot) and its chat inside and all data in one folder. Ever
 field in the container's template. It answers over plain http on your LAN, on port **3011**.
 
 You need Unraid 6.12 or later on amd64, and about 500 MB of free memory (more with the chat, 2 GB
-with attachment search).
+with Tika).
 
 ## Installing
 
@@ -95,7 +95,11 @@ keeps it, so `on` again brings back everyone's chats and sign-ins.
 
 ## Attachment search
 
-The simplest way: set *Repository* to `ghcr.io/henrikekblad/rave-aio:full` and *Apply*. That image
+Rave reads the text inside PDF, Word, Excel, PowerPoint, OpenDocument and RTF attachments itself
+([attachment search](attachment-search.md)): nothing to set up. Apache Tika is optional, a second
+reader for the rare formats Rave does not read (Excel's xlsb, Word and Excel 95 files).
+
+The simplest way to add it: set *Repository* to `ghcr.io/henrikekblad/rave-aio:full` and *Apply*. That image
 has Apache Tika inside, and Office previews (Word, Excel, PowerPoint attachments open in the
 preview) and every chat bridge too; leave *Tika URL* empty. It is about 1.9 GB instead of 700 MB,
 and Tika takes a few hundred MB of memory idle and up to 1.5 GB while it reads a file. What it
@@ -113,9 +117,9 @@ If both containers are on one custom Docker network (*Network Type* of a network
 with `docker network create rave`), use `http://rave-tika:9998` instead and leave Tika's port
 unpublished: it then is not reachable from your LAN at all.
 
-Settings → Server → Status shows *Tika: connected*. The mail you already have is read in the
-background, newest first ([how it works](attachment-search.md#how-it-works)); new mail is read as it
-arrives. Without Tika everything else works, and attachment names are searchable.
+Settings → Server → Status then says *Tika (TIKA_URL) reads the other types*. Attachments that
+gave no text before are read again in the background
+([how it works](attachment-search.md#how-it-works)).
 
 ## HTTPS and use from outside
 

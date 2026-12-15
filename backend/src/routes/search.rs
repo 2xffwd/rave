@@ -993,25 +993,28 @@ async fn highlight_results(
 
 /// Whether search should also ask the IMAP server (`SERVER_SEARCH`).
 async fn server_search_wanted(config: &crate::config::AppConfig, db_pool_manager: &db::pool::DbPoolManager, user_hash: &str) -> bool {
-    let tika = crate::search::tika::global().is_some();
     match config.server_search_mode() {
         crate::config::ServerSearchMode::Always => true,
         crate::config::ServerSearchMode::Off => false,
-        crate::config::ServerSearchMode::Auto => !index_complete_with(db_pool_manager, user_hash, tika).await,
+        crate::config::ServerSearchMode::Auto => !index_complete_with(db_pool_manager, user_hash, reads_documents()).await,
     }
 }
 
 /// Rave's own index covers the user's mailbox: every body is indexed (deep
-/// indexing on), attachments too (Tika configured, backfill done), and no
-/// rebuild is running. Then the IMAP server's search has nothing to add.
-/// The built-in OCR alone does not count: without Tika, the text of Office
-/// files and of PDFs' text layers is not in the index.
+/// indexing on), attachments too (document text read, backfill done), and
+/// no rebuild is running. Then the IMAP server's search has nothing to add.
 pub async fn rave_index_complete(db_pool_manager: &db::pool::DbPoolManager, user_hash: &str) -> bool {
-    index_complete_with(db_pool_manager, user_hash, crate::search::tika::global().is_some()).await
+    index_complete_with(db_pool_manager, user_hash, reads_documents()).await
 }
 
-async fn index_complete_with(db_pool_manager: &db::pool::DbPoolManager, user_hash: &str, tika: bool) -> bool {
-    if !tika || crate::search::rebuild::progress(user_hash).is_some() {
+/// The text of documents (Office files, PDFs' text layers) is read: by
+/// Rave itself, or by Tika. The built-in OCR alone does not count.
+fn reads_documents() -> bool {
+    crate::search::extract::global().is_some_and(|x| x.builtin.is_some() || x.tika.is_some())
+}
+
+async fn index_complete_with(db_pool_manager: &db::pool::DbPoolManager, user_hash: &str, documents: bool) -> bool {
+    if !documents || crate::search::rebuild::progress(user_hash).is_some() {
         return false;
     }
     let uh = user_hash.to_string();
@@ -1202,7 +1205,7 @@ mod tests {
         assert!(!index_complete_with(&pool, &user, true).await, "an attachment to read");
         run("UPDATE messages SET attachment_state = 1;").await;
         assert!(index_complete_with(&pool, &user, true).await);
-        assert!(!index_complete_with(&pool, &user, false).await, "without Tika attachments are the server's");
+        assert!(!index_complete_with(&pool, &user, false).await, "without document text attachments are the server's");
     }
 
     #[test]

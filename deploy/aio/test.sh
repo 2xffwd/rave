@@ -21,15 +21,15 @@
 #   published port with the new password and not the old; only 3001 and 993
 #   published, and Dovecot's other ports (143, 24, 4190, 8080) not reachable
 #   from the Docker network; Rave runs as its own user without capabilities,
-#   and an administrator's export reads the mail; a mail with a PDF whose text is not searchable without Tika.
+#   and an administrator's export reads the mail; a mail with a PDF whose text Rave reads itself, without Tika.
 # Phase 2, restart and recreate: `docker restart` keeps users, mail and the
 #   closed setup page, prints no new setup code; data left as an older image
 #   (Rave as root) left it is handed to Rave's user, the export reads mail
 #   Dovecot had made private, a user added with rave-aio changes their
 #   password in the web; recreating the container
 #   with TIKA_URL pointing at a stock apache/tika (as a changed form field
-#   does) keeps everything, Rave reports Tika connected, and the attachment
-#   backfill makes the old PDF's text searchable.
+#   does) keeps everything, Rave reports Tika connected, and the old PDF's
+#   text stays searchable.
 # Phase 2b, chat: off by default (no homeserver, no /data/chat); recreated
 #   with RAVE_CHAT=on the homeserver (on 127.0.0.1 only) and the chosen
 #   bridges start as their own users, Telegram without its API keys and a
@@ -139,7 +139,7 @@ STACK_PIN=$(sed -n 's/.*image: \${DOVECOT_IMAGE:-\([^}]*\)}.*/\1/p' "$ROOT/deplo
 check "Dovecot in lockstep with the stack ($DOVECOT_PIN)" [ -n "$DOVECOT_PIN" ] && [ "$DOVECOT_PIN" = "$STACK_PIN" ]
 TIKA_PIN=$(sed -n 's/^ARG TIKA_IMAGE=\([^@]*\).*/\1/p' "$AIO_DIR/Dockerfile")
 check "Tika of the full image in lockstep with the stack ($TIKA_PIN)" [ -n "$TIKA_PIN" ] && \
-  [ "$TIKA_PIN" = "$(sed -n 's/.*image: \${TIKA_IMAGE:-\([^}]*\)}.*/\1/p' "$ROOT/deploy/stack/docker-compose.yml")" ]
+  [ "$TIKA_PIN" = "$(sed -n 's/.*image: \${TIKA_IMAGE:-\([^}]*\)}.*/\1/p' "$ROOT/deploy/stack/compose.tika.yml")" ]
 GOTENBERG_PIN=$(sed -n 's/^ARG GOTENBERG_IMAGE=\([^@]*\).*/\1/p' "$AIO_DIR/Dockerfile")
 check "Gotenberg of the full image in lockstep with the stack ($GOTENBERG_PIN)" [ -n "$GOTENBERG_PIN" ] && \
   [ "$GOTENBERG_PIN" = "$(sed -n 's/.*image: \${GOTENBERG_IMAGE:-\([^}]*\)}.*/\1/p' "$ROOT/deploy/stack/compose.office.yml")" ]
@@ -289,7 +289,6 @@ found_in() {
   api "$1" -X POST -d "$(jq -nc --arg q "$2" '{q: $q}')" "$API/search" | jq -r '.results[]? | .attachment_match.name // "-"'
 }
 finds() { [[ $(found_in "$1" "$2") == *"$3"* ]]; }
-finds_nothing() { [[ -z $(found_in "$1" "$2") ]]; }
 pdf_mail() {
   {
     printf 'From: shop@example.org\r\nTo: %s\r\nSubject: %s\r\nMessage-ID: <pdf-%s@example.org>\r\nDate: %s\r\n' "$1" "$2" "$$" "$(date -R)"
@@ -429,13 +428,12 @@ check "only 3001 and 993 are published" bash -c "[[ \$(docker port '$AIO' | cut 
 PW_ANNA=$PW_ANNA2
 login anna anna@example.com "$PW_ANNA" || true
 
-# No Tika: attachment text is not searchable yet
+# No Tika: Rave reads the PDF's text itself
 api anna -X PUT -d '{"deep_index": true}' "$API/settings/display" >/dev/null
 pdf_mail anna@example.com "Invoice with a PDF"
 check "Rave lists the PDF mail" wait_for 60 has_subject anna INBOX "Invoice with a PDF"
 check "without Tika: Rave reports no Tika" bash -c "[[ \$($(declare -f api tika_status); $(declare -p ACCOUNT TMP API); tika_status anna) != connected ]]"
-sleep 20
-check "without Tika: the PDF's text is not found" finds_nothing anna xylofon
+check "without Tika: the PDF's text is found (Rave reads it itself)" wait_for 300 finds anna xylofon text.pdf
 
 # ================================================================================
 echo "=== Phase 2: restart and recreate"
@@ -478,7 +476,7 @@ check "recreate: no setup page, no code" bash -c "$(declare -f setup_closed); $(
 check "recreate: anna signs in" login anna anna@example.com "$PW_ANNA"
 tika_connected() { [[ $(tika_status anna) == connected ]]; }
 check "recreate: Rave reports Tika connected" wait_for 120 tika_connected
-check "recreate: the old PDF is read by the backfill and found" wait_for 300 finds anna xylofon text.pdf
+check "recreate: the old PDF is still found" wait_for 300 finds anna xylofon text.pdf
 check "recreate: mail, users and admin kept" bash -c "$(declare -f api); $(declare -p ACCOUNT TMP API); api anna '$API/auth/accounts' | jq -e '.accounts[0].isAdmin == true' >/dev/null && [[ \$(docker exec '$AIO' rave-aio users | jq '.users | length') == 4 ]]"
 
 office_capability() { curl -s "$API/health" | jq -e '.capabilities | index("office_preview") != null' >/dev/null; }

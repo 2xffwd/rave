@@ -1,7 +1,7 @@
-//! Attachment names and contents for the search index: which attachments go
-//! to Tika or the built-in OCR (`search::extract`), the text that comes back
-//! (capped per message), and what to record about the message (indexed, try
-//! again later, or wait for Tika).
+//! Attachment names and contents for the search index: which attachments are
+//! read (by Rave itself, the built-in OCR or Tika: `search::extract`), the
+//! text that comes back (capped per message), and what to record about the
+//! message (indexed, try again later, or wait for Tika).
 
 use std::time::Instant;
 
@@ -111,7 +111,7 @@ pub fn merge_texts(kept: Vec<AttachmentText>, new: Vec<AttachmentText>) -> Vec<A
     out
 }
 
-/// Read the attachments Tika should see. `deadline`: no new attachment is
+/// Read the attachments worth reading. `deadline`: no new attachment is
 /// started after it, and one Tika is still reading then is abandoned
 /// (`Deferred`). An attachment for the built-in OCR waits for a worker until
 /// then (`Waiting` if none came free) and, once started, runs to the OCR's
@@ -128,6 +128,10 @@ pub async fn extract(tika: &Extractor, attachments: &[ImapAttachment], deadline:
         let ct = effective_type(&a.content_type, a.filename.as_deref());
         if !tika.allows(&ct, a.data.len() as u64) {
             continue;
+        }
+        if tika.tika_paused() && tika.needs_tika(&ct, a.data.len() as u64) {
+            // Only Tika reads it, and Tika is down: the message waits.
+            return (AttachmentFields { names, texts: None }, Outcome::Deferred);
         }
         let room = MAX_TEXT_PER_MESSAGE.saturating_sub(used);
         if room < 64 {
@@ -170,7 +174,7 @@ mod tests {
 
     /// Tika alone.
     fn x(t: crate::search::tika::Tika) -> Extractor {
-        Extractor::new(Some(std::sync::Arc::new(t)), None)
+        Extractor::new(None, Some(std::sync::Arc::new(t)), None)
     }
 
     #[test]
@@ -189,7 +193,7 @@ mod tests {
     async fn the_built_in_ocr_reads_images_and_scans() {
         let (url, hits) = fake_tika(FakeTika::Echo).await;
         let t = std::sync::Arc::new(crate::search::tika::Tika::new(&url, 1_000_000, Duration::from_secs(2), None).unwrap());
-        let both = Extractor::new(Some(t), Some(crate::search::extract::tests::fake_ocr()));
+        let both = Extractor::new(None, Some(t), Some(crate::search::extract::tests::fake_ocr()));
         let attachments = vec![
             att("scan.jpg", "image/jpeg", b"photo"),
             att("Fax.TIF", "application/octet-stream", b"fax"),
@@ -270,6 +274,24 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn rave_reads_documents_while_tika_is_down() {
+        let tika = std::sync::Arc::new(tika(&dead_url().await));
+        let x = Extractor::new(Some(crate::search::extract::tests::builtin()), Some(tika), None);
+        let docx = crate::search::builtin::tests::docx_with("<w:p><w:r><w:t>garden budget</w:t></w:r></w:p>");
+        let only_docx = vec![att("plan.docx", "application/octet-stream", &docx)];
+        let (fields, outcome) = extract(&x, &only_docx, later()).await;
+        assert_eq!(outcome, Outcome::Done { count: 1 });
+        assert_eq!(fields.texts.unwrap()[0].text, "garden budget");
+        // A type only Tika reads: the message waits for Tika (found down
+        // now), and the next one with it does not even try.
+        let with_xlsb = vec![att("plan.docx", "application/octet-stream", &docx), att("old.xlsb", "application/vnd.ms-excel.sheet.binary.macroEnabled.12", b"xlsb")];
+        assert_eq!(extract(&x, &with_xlsb, later()).await.1, Outcome::Deferred);
+        assert!(x.tika_paused() && !x.paused());
+        assert_eq!(extract(&x, &with_xlsb, later()).await.1, Outcome::Deferred);
+        assert_eq!(extract(&x, &only_docx, later()).await.1, Outcome::Done { count: 1 }, "documents go on");
+    }
+
+    #[tokio::test]
     async fn only_allowed_types_and_sizes_are_sent() {
         let (url, hits) = fake_tika(FakeTika::Echo).await;
         let t = x(crate::search::tika::Tika::new(&url, 100, Duration::from_secs(2), None).unwrap());
@@ -317,7 +339,7 @@ mod tests {
     async fn queued_behind_other_files_for_the_ocr_is_waiting() {
         let config: crate::config::AppConfig = figment::Figment::new().merge(("ocr_min_image_bytes", 1)).merge(("ocr_concurrency", 1)).extract().unwrap();
         let ocr = std::sync::Arc::new(crate::ocr::Ocr::new("/bin/sh".into(), vec!["-c".into(), "sleep 1; echo ok".into(), "sh".into()], "/x".into(), "eng".into(), &config));
-        let x = Extractor::new(None, Some(ocr.clone()));
+        let x = Extractor::new(None, None, Some(ocr.clone()));
         let attachments = vec![att("scan.jpg", "image/jpeg", b"photo")];
         let deadline = Instant::now() + Duration::from_millis(300);
         let (busy, (fields, outcome)) = tokio::join!(ocr.extract(b"", "image/png", 10), async {

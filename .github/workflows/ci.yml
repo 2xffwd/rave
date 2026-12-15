@@ -156,7 +156,7 @@ jobs:
       - name: AIO image, Unraid and TrueNAS use the stack's Dovecot, Tika and Gotenberg
         run: |
           set -e
-          for pin in DOVECOT_IMAGE:docker-compose.yml TIKA_IMAGE:docker-compose.yml GOTENBERG_IMAGE:compose.office.yml; do
+          for pin in DOVECOT_IMAGE:docker-compose.yml TIKA_IMAGE:compose.tika.yml GOTENBERG_IMAGE:compose.office.yml; do
             var=${pin%%:*}
             stack=$(sed -n "s/.*image: \\\${$var:-\\([^}]*\\)}.*/\\1/p" "deploy/stack/${pin#*:}")
             pin=$(sed -n "s/^ARG $var=//p" deploy/aio/Dockerfile)

@@ -254,8 +254,8 @@ async fn server_main() -> Result<(), Box<dyn std::error::Error>> {
             .expect("HTTP client should build"),
     );
 
-    // Attachment text for the search index: Tika (TIKA_URL) and the
-    // built-in OCR.
+    // Attachment text for the search index: Rave's own readers, the
+    // built-in OCR and, optionally, Tika (TIKA_URL).
     search::extract::init(&config);
     // HEIC/HEIF thumbnails and previews, decoded by the OCR worker.
     ocr::render::init(&config);

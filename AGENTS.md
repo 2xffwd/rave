@@ -57,7 +57,7 @@ a test on both sides.
 | `backend/src/routes/` | HTTP API, one file per area |
 | `backend/src/imap/`, `smtp/`, `fetch/` | Mail server access, sending, fetching other accounts |
 | `backend/src/db/`, `backend/migrations/` | Per-user SQLite and its migrations |
-| `backend/src/search/` | Tantivy index (and Apache Tika for attachments) |
+| `backend/src/search/` | Tantivy index; attachment text read in-process (`builtin/`), optional Apache Tika |
 | `backend/src/ocr/` | Built-in OCR (Tesseract in a worker process, feature `ocr`) for attachments |
 | `backend/src/realtime/` | WebSocket events and background sync |
 | `frontend/src/app`, `components`, `hooks`, `lib` | Web app |

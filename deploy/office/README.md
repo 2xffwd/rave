@@ -258,7 +258,8 @@ Times New Roman, Courier New metrics), Carlito (Calibri) and Caladea (Cambria).
 - **GridCraft** printing counts style-only empty cells into the print range (storytold/gridcraft
   #3367), which is why spreadsheet previews stay on Gotenberg.
 - The ArtCraft CLIs miss headers/footers, text boxes, notes and all sheets but the first in
-  their *text* output, so search keeps using Tika.
+  their *text* output, so search does not use them: Rave reads attachment text itself
+  (`docs/attachment-search.md`).
 
 ## Upstream workarounds
 

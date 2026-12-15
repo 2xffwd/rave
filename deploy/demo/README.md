@@ -27,8 +27,9 @@ abuse it.
   `deploy/stack`'s chat profile, with the made-up chats. Not federated, no bridges, no port,
   reached by Rave only. **chat-init** (the stack's `chat/init.sh`, `CHAT_BRIDGES=none`) writes
   its config and secrets into the state before it starts.
-- **tika** (optional, `--profile tika` and `TIKA_URL=http://tika:9998`): attachment text for
-  search. Off by default: it needs ~1 GB and the seed's attachments are small.
+- **tika** (optional, `--profile tika` and `TIKA_URL=http://tika:9998`): a second reader of
+  attachment text. Off by default and rarely useful: Rave reads PDF, Office and OpenDocument
+  attachments itself, and Tika needs ~1 GB.
 - No Gotenberg at runtime, no SMTP server, no image proxy. Office attachments are still previewed:
   `demo.sh seed` converts them once and Rave serves those PDFs from its cache only
   (`OFFICE_PREVIEW_CACHE_ONLY`, see [Office previews](#office-previews)).

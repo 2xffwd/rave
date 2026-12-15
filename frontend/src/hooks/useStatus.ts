@@ -54,10 +54,12 @@ export interface ServerStatus {
     not_delivered: number;
     last_not_delivered: string | null;
   }[] | null;
-  /** Attachment text (Tika, built-in OCR) and whether search still asks the mail server. */
+  /** Attachment text (Rave's own readers, built-in OCR, optional Tika) and whether search still asks the mail server. */
   search?: {
-    /** "builtin": no Tika, only the built-in OCR reads attachments. */
-    tika: "off" | "builtin" | "connected" | "unreachable";
+    /** The optional Tika server: "off" (not set up, nothing missing), "connected" or "unreachable". */
+    tika: "off" | "connected" | "unreachable";
+    /** Rave reads PDF, Office, OpenDocument, RTF and text attachments itself. */
+    builtin_text?: boolean;
     /** null when nothing reads attachments. */
     attachments: {
       messages: number;

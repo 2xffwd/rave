@@ -8,7 +8,7 @@
 //!    without a cached body are marked `indexed = 0`.
 //! 2. **Over IMAP, by the deep indexer** (`realtime::sync`, newest first, a
 //!    batch per sync cycle): it fetches those bodies again, with their
-//!    attachment text when Tika is set up. The attachment backfill does the
+//!    attachment text. The attachment backfill does the
 //!    attachments of the messages from pass 1. With deep indexing off, pass
 //!    2 does not run: the index then has the bodies still cached, as before.
 //!

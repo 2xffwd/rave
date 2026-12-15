@@ -5,7 +5,7 @@
 //! `10M`, `1G` or bytes), `before:`/`after:` (as in mail: `2026-12-01`,
 //! `2026-12`, `2026`, `today`, `last-week`, ...), and free text: words that
 //! must all be in the name. Unknown operators are free text. Text inside
-//! the files (Tika) comes later.
+//! the files comes later.
 
 use crate::db::tags::MessageTag;
 use crate::routes::search::{parse_date_start, split_operator, tokenize_query};
