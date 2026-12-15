@@ -12,6 +12,8 @@
 #   rave-admin restore <login>             undo a deletion made in the web
 #   rave-admin purge [<login>]             remove a user deleted in the web now
 #   rave-admin backup <dir>                a consistent copy of mail, users and data
+#   rave-admin files-dir [<dir>]           show or set FILES_DIR: Files' contents on
+#                                          another disk or share; moves what is kept
 #   rave-admin update [<version>]          install a release (default: the latest),
 #                                          with its rave-admin and configuration changes
 #   rave-admin update --file <package>     install a package built elsewhere
@@ -421,16 +423,27 @@ cmd_export() {
   else
     tar -cf "$tmp/rave-data.tar" -T /dev/null
   fi
+  # Files kept in FILES_DIR: files.tar (as files/ in rave-data.tar without it).
+  local parts=(export-info.txt mail.tar rave-data.tar) fdir
+  fdir=$(files_dir)
+  if [[ -n $fdir && -d $fdir/${rdir##*/} ]]; then
+    tar -C "$fdir/${rdir##*/}" -cf "$tmp/files.tar" . || {
+      release_rave
+      die "copying the user's files from $fdir failed"
+    }
+    parts+=(files.tar)
+  fi
   release_rave
   printf 'login=%s\nmail_home=%s\nrave_dir=%s\nexported=%s\n' "$login" "$home" "$rdir" "$(date -Is)" >"$tmp/export-info.txt"
-  tar -C "$tmp" -czf "$out" export-info.txt mail.tar rave-data.tar
+  tar -C "$tmp" -czf "$out" "${parts[@]}"
   chmod 0600 "$out"
   echo "Wrote $out ($(du -h "$out" | cut -f1))."
 }
 
 # remove_user <login> <home> <rave dirs, one per line> forget|purged
 remove_user() {
-  local login=$1 home=$2 rdirs=$3 record=$4 rdir
+  local login=$1 home=$2 rdirs=$3 record=$4 rdir fdir
+  fdir=$(files_dir)
   if user_exists "$login"; then directory_request delete "$login"; fi
   user_exists "$login" && die "$login is still in the user list"
   if [[ -n $home ]] && removable_home "$home"; then
@@ -443,7 +456,11 @@ remove_user() {
   while IFS= read -r rdir; do
     [[ -n $rdir ]] || continue
     case $rdir in
-      "$DATA_DIR"/????????????????????????????????????????????????????????????????) rm -rf -- "$rdir" ;;
+      "$DATA_DIR"/????????????????????????????????????????????????????????????????)
+        rm -rf -- "$rdir"
+        # With FILES_DIR, the user's files there too.
+        [[ -z $fdir ]] || rm -rf -- "${fdir:?}/${rdir##*/}"
+        ;;
       *) note "not removing unexpected Rave directory $rdir" ;;
     esac
   done <<<"$rdirs"
@@ -579,6 +596,12 @@ cmd_backup() {
   tar -C /etc/dovecot/auth -czf "$out/dovecot-auth.tar.gz" .
   tar -C "$MAIL_ROOT" -czf "$out/mail.tar.gz" .
   tar -C "$DATA_DIR" -czf "$out/rave-data.tar.gz" .
+  local fdir
+  fdir=$(files_dir)
+  if [[ -n $fdir && -d $fdir ]]; then
+    echo "Copying Files from $fdir"
+    tar -C "$fdir" -czf "$out/files.tar.gz" .
+  fi
   tar -C "$CONF_DIR" -czf "$out/etc-rave.tar.gz" .
   if [[ -d $CHAT_HS_DIR || -d $CHAT_STATE ]]; then
     # Paths relative to /, as they are restored: the homeserver's database,
@@ -591,6 +614,64 @@ cmd_backup() {
     tar -C "${ROOT:-/}" -czf "$out/chat.tar.gz" "${paths[@]}"
   fi
   echo "Done: $(du -sh "$out" | cut -f1) in $out"
+}
+
+# --- Files' directory ----------------------------------------------------------------
+# FILES_DIR (docs/files.md): the contents of Files on another disk or share,
+# the databases staying in $DATA_DIR. Sets it in rave.env, lets Rave's unit
+# write there (a drop-in: the unit may write only its own folders), and moves
+# the files kept so far with Rave stopped (rav-email-server files-move).
+FILES_DROPIN=$ROOT/etc/systemd/system/rave.service.d/files-dir.conf
+
+set_env_line() {
+  local key=$1 value=$2 tmp
+  tmp=$(mktemp "$CONF_DIR/.rave.env.XXXXXX")
+  awk -v key="$key" -v line="$key=$value" '
+    $0 ~ "^[[:space:]]*" key "[[:space:]]*=" { last = NR }
+    { lines[NR] = $0 }
+    END {
+      for (i = 1; i <= NR; i++) print (i == last ? line : lines[i])
+      if (!last) print line
+    }' "$RAVE_ENV" >"$tmp"
+  chmod 0600 "$tmp"
+  mv "$tmp" "$RAVE_ENV"
+}
+
+cmd_files_dir() {
+  local dir=${1:-}
+  [[ -f $RAVE_ENV ]] || die "no $RAVE_ENV (run install.sh)"
+  if [[ -z $dir ]]; then
+    local cur
+    cur=$(files_dir)
+    echo "FILES_DIR: ${cur:-unset (the files are in $DATA_DIR/<user>/files)}"
+    return
+  fi
+  [[ $dir == /* && $dir != *..* ]] || die "give an absolute path"
+  dir=${dir%/}
+  [[ $dir != "$DATA_DIR" && $dir != "$DATA_DIR"/* && $DATA_DIR != "$dir"/* ]] || die "FILES_DIR must be outside $DATA_DIR"
+  [[ $dir != /home && $dir != /home/* && $dir != /root && $dir != /root/* ]] || die "not below /home or /root: Rave's unit cannot see those (ProtectHome)"
+  [[ -d $(dirname "$dir") ]] || die "$(dirname "$dir") does not exist (is the share mounted?)"
+  [[ $(env_value FILES_ENABLED) == true ]] ||
+    note "FILES_ENABLED is not true in $RAVE_ENV: FILES_DIR is used once Files is on"
+  # A share that does not let root change owners must let rave write already.
+  [[ -d $dir ]] || mkdir -m 0700 "$dir"
+  chown rave:rave "$dir" 2>/dev/null || true
+  chmod 0700 "$dir" 2>/dev/null || true
+  runuser -u rave -- test -w "$dir" || die "$dir is not writable for the user rave (on a share: give it to the rave user's id, $(id -u rave))"
+  mkdir -p "$(dirname "$FILES_DROPIN")"
+  printf '# Written by rave-admin files-dir: Rave may write its FILES_DIR.\n[Service]\nReadWritePaths=%s\n' "$dir" >"$FILES_DROPIN"
+  set_env_line FILES_DIR "$dir"
+  systemctl daemon-reload
+  local was_active=0
+  systemctl is-active -q rave && was_active=1
+  ((was_active)) && systemctl stop rave
+  echo "Moving the files kept in $DATA_DIR to $dir (a copy when it is another disk: this can take a while)"
+  rave_cli_env files-move || note "not every user's files were moved (above); Files is refused for them until they are"
+  if ((was_active)); then
+    systemctl start rave
+    wait_healthy 60 || note "Rave did not answer after the restart (journalctl -u rave)"
+  fi
+  echo "FILES_DIR=$dir. Back it up with $DATA_DIR (rave-admin backup copies both)."
 }
 
 # --- Updates -----------------------------------------------------------------------
@@ -1022,6 +1103,13 @@ env_value() {
   [[ -f $RAVE_ENV ]] || return 0
   sed -n "s/^[[:space:]]*$1[[:space:]]*=//p" "$RAVE_ENV" | tail -n 1 | sed -e 's/\r$//' \
     -e 's/^[[:space:]]*"\(.*\)"[[:space:]]*$/\1/' -e "s/^[[:space:]]*'\(.*\)'[[:space:]]*$/\1/"
+}
+
+# FILES_DIR from rave.env without a trailing slash (empty: unset).
+files_dir() {
+  local d
+  d=$(env_value FILES_DIR)
+  echo "${d%/}"
 }
 
 # The login whose list is in place in the directory $1 (empty: none).
@@ -3432,6 +3520,7 @@ case $cmd in
   restore) cmd_restore "$@" ;;
   purge) cmd_purge "$@" ;;
   backup) cmd_backup "$@" ;;
+  files-dir) cmd_files_dir "$@" ;;
   update) cmd_update "$@" ;;
   migrate) cmd_migrate ;;
   rollback) cmd_rollback ;;

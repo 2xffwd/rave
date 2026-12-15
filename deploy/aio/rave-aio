@@ -41,7 +41,9 @@
 # chat/bridge-start.sh. Off again, nothing runs and /data/chat stays.
 #
 # Files (FILES_ENABLED) is on unless set to false, unlike Rave's own default;
-# the files are in /data/rave.
+# the files are in /data/rave, or in /data/files when a folder of its own (a
+# NAS share) is mapped there (FILES_DIR; see files_dir_default). Then the
+# files already kept in /data/rave are moved there at start.
 #
 # Office previews (RAVE_OFFICE_PREVIEWS, on by default): rave-office-convert
 # with ArtCraft's command-line tools turns Word, PowerPoint, OpenDocument
@@ -266,6 +268,49 @@ prepare_rave_data() {
   install -d -m 0700 "$DATA/rave"
   hand_over "$RAVE_USER" "$DATA/rave"
   chmod 0700 "$DATA/rave"
+}
+
+# FILES_DIR, where Files keeps the users' files: as set, else /data/files
+# when that is a mount of its own (a share mapped there; a plain folder
+# inside /data is not taken, the files stay in /data/rave). Unset otherwise:
+# the files stay in /data/rave as before.
+files_dir_default() {
+  [[ ${FILES_ENABLED,,} == true ]] || return 0
+  if [[ -z ${FILES_DIR:-} ]] && mountpoint -q "$DATA/files" 2>/dev/null; then
+    export FILES_DIR=$DATA/files
+  elif [[ -z ${FILES_DIR:-} && -d $DATA/files ]]; then
+    say "$DATA/files is a plain folder, not a mapping of its own: not used (the files stay in $DATA/rave; set FILES_DIR=$DATA/files to use it)"
+  fi
+  return 0
+}
+
+# FILES_DIR: Rave's (61000), 0700, as /data/rave. A share that does not let
+# root change owners (NFS root squash, SMB) must already be writable for
+# 61000; Rave itself refuses to start when it is not. Then the files kept in
+# /data/rave until now move there (as Rave's user, before Rave runs).
+prepare_files_dir() {
+  [[ -n ${FILES_DIR:-} && ${FILES_ENABLED,,} == true ]] || return 0
+  if [[ ! -d $FILES_DIR ]]; then
+    [[ -d $(dirname "$FILES_DIR") ]] || fail "FILES_DIR=$FILES_DIR: neither it nor its parent folder exists (is the share mapped?)"
+    install -d -m 0700 -o "$RAVE_USER" -g "$RAVE_USER" "$FILES_DIR"
+  fi
+  if ! find "$FILES_DIR" \( \! -user "$RAVE_USER" -o \! -group "$RAVE_USER" \) \( -type d -o -type l -o -links 1 \) \
+    -exec chown -h "$RAVE_USER:$RAVE_USER" {} + 2>/dev/null; then
+    say "could not give everything in $FILES_DIR to Rave's user ($RAVE_USER, 61000); fine if the share already lets 61000 write"
+  fi
+  chmod 0700 "$FILES_DIR" 2>/dev/null || true
+  setpriv --reuid="$RAVE_USER" --regid="$RAVE_USER" --init-groups test -w "$FILES_DIR" -a -x "$FILES_DIR" ||
+    fail "FILES_DIR=$FILES_DIR is not writable for Rave's user (61000): give the share to that user id, or make it writable for it"
+  say "Files: the files are in $FILES_DIR"
+  # Files still in /data/rave (FILES_DIR is new): moved, with nothing else
+  # running. Ones that cannot be moved are listed; Files stays refused for
+  # those users (Rave's log says why) until it is sorted out.
+  if compgen -G "$DATA/rave/????????????????????????????????????????????????????????????????/files" >/dev/null; then
+    say "Files: moving the files kept in $DATA/rave to $FILES_DIR (a copy when it is another disk: this can take a while)"
+    env -i "${BASE_ENV[@]}" DATA_DIR="$DATA/rave" FILES_DIR="$FILES_DIR" FILES_ENABLED=true STATIC_DIR="$STATIC_DIR" PORT="$PORT" HOST=127.0.0.1 \
+      setpriv --reuid="$RAVE_USER" --regid="$RAVE_USER" --init-groups --no-new-privs -- /app/rav-email-server files-move >&2 ||
+      say "Files: not every user's files could be moved (above); Files is refused for them until they are"
+  fi
 }
 
 # /data/auth: Rave's (its helper writes the user list there: passwd, .lock,
@@ -765,6 +810,8 @@ start() {
   bytes "${RAVE_OFFICE_CONVERT_MEMORY:-2g}" >/dev/null
   rave_defaults
   prepare_rave_data
+  files_dir_default
+  prepare_files_dir
   install -d -m 0755 -o root -g root "$RUN_DIR"
   rm -f "$RUN_DIR/builtin"
 

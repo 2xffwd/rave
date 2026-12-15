@@ -322,8 +322,13 @@ cmd_export() {
     die "copying Rave's data failed"
   fi
   dc unpause rave >/dev/null
+  # Files kept in FILES_DIR (docs/files.md), when set: files.tar.
+  local parts=(export-info.txt mail.tar rave-data.tar)
+  if rave_run sh -c 'd=${FILES_DIR%/}/${0##*/}; [ -n "$FILES_DIR" ] && [ -d "$d" ] && tar -C "$d" -cf - .' "$rdir" >"$tmp/files.tar"; then
+    parts+=(files.tar)
+  fi
   printf 'login=%s\nmail_home=%s\nrave_dir=%s\nexported=%s\n' "$login" "$home" "$rdir" "$(date -Is)" >"$tmp/export-info.txt"
-  tar -C "$tmp" -czf "$out" export-info.txt mail.tar rave-data.tar
+  tar -C "$tmp" -czf "$out" "${parts[@]}"
   echo "Wrote $out ($(du -h "$out" | cut -f1))."
 }
 
@@ -379,7 +384,8 @@ remove_user() {
   dc stop rave >/dev/null
   while IFS= read -r rdir; do
     [[ -n $rdir ]] || continue
-    rave_run sh -c 'case "$0" in /data/????????????????????????????????????????????????????????????????) rm -rf -- "$0" ;; *) echo "refusing to remove $0" >&2; exit 1 ;; esac' "$rdir"
+    # With FILES_DIR, the user's files there too (FILES_DIR/<the same name>).
+    rave_run sh -c 'case "$0" in /data/????????????????????????????????????????????????????????????????) rm -rf -- "$0"; if [ -n "$FILES_DIR" ]; then rm -rf -- "${FILES_DIR%/}/${0##*/}"; fi ;; *) echo "refusing to remove $0" >&2; exit 1 ;; esac' "$rdir"
   done <<<"$rdirs"
   # And Rave's record of them (created by, disabled, ...); the administrators'
   # log keeps its entries and notes the removal.
@@ -523,6 +529,13 @@ cmd_backup() {
   dovecot_exec dovecot tar -C /etc/dovecot/auth -cf - . | gzip >"$out/dovecot-auth.tar.gz"
   dovecot_exec dovecot tar -C /srv/vmail -cf - . | gzip >"$out/mail.tar.gz"
   rave_run tar -C /data -cf - . | gzip >"$out/rave-data.tar.gz"
+  # Files kept in FILES_DIR (a mount of its own; docs/files.md).
+  local files_dir
+  files_dir=$(rave_run sh -c 'printf %s "${FILES_DIR:-}"' | tr -d '\r')
+  if [[ -n $files_dir ]]; then
+    echo "Copying Files from $files_dir"
+    rave_run tar -C "$files_dir" -cf - . | gzip >"$out/files.tar.gz"
+  fi
   if ((${#chat_vols[@]})); then
     echo "Copying chat: ${chat_vols[*]}"
     for v in "${chat_vols[@]}"; do
