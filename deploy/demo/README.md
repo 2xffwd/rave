@@ -8,19 +8,21 @@ abuse it.
 
 ```
  visitor ──HTTPS──▶ Traefik ──(rave-demo-proxy, internal)──▶ rave ──(demo, internal)──▶ dovecot
- docs page                                                    DEMO_MODE    IMAP 143        Maildir (seed)
- (iframe)                                                     sink ──LMTP 24──▶ (demo domain only)
-                                                              │
-                                                              └──(rave-demo-chat, internal)──▶ matrix
-                                                                   client API 8008              Continuwuity (seed)
+ docs page          │                                          DEMO_MODE    IMAP 143        Maildir (seed)
+ (iframe)           │                                          sink ──LMTP 24──▶ (demo domain only)
+                    │                                          │
+                    │                                          └──(rave-demo-chat, internal)──▶ matrix
+                    │                                               client API 8008              Continuwuity (seed)
+                    └──(rave-demo-office-proxy, internal)──▶ office   static editors (read-only), optional
 ```
 
 - **rave**: `DEMO_MODE=true`. The start page signs in to the shared account by itself
   (`POST /api/auth/demo`); `/demo` leads there too. Only a fixed list of changes is let through
   (reading, flagging, moving, deleting, drafts, sending, search, folders, tags, contacts,
-  templates, filters, calendar, tasks and boards, settings); uploads, imports, other accounts, other servers and
+  templates, filters, calendar, tasks and boards, settings, arranging the example files); uploads, imports, saves from the editors, other accounts, other servers and
   account changes are refused with 403 `DEMO_MODE`. Chat works in the seeded rooms;
-  see [Chat](#chat).
+  see [Chat](#chat). Files has example documents, pictures, a receipt photo and a scanned
+  letter to search inside, and a layered Photoshop file; see [Files in the demo](#files-in-the-demo).
 - **dovecot**: IMAP for Rave and LMTP for the demo's "sent" mail, nothing else (no ManageSieve,
   no doveadm API, no IMAPS). The one user is written to a tmpfs at start.
 - **matrix**: [Continuwuity](https://continuwuity.org), the chat server of
@@ -30,6 +32,8 @@ abuse it.
 - **tika** (optional, `--profile tika` and `TIKA_URL=http://tika:9998`): a second reader of
   attachment text. Off by default and rarely useful: Rave reads PDF, Office and OpenDocument
   attachments itself, and Tika needs ~1 GB.
+- **office** (optional, `compose.editors.yml`): rave-office's editors (static nginx) on a host
+  name of their own, so *Edit* opens the example files read-only; see [Editors](#editors).
 - No Gotenberg at runtime, no SMTP server, no image proxy. Office attachments are still previewed:
   `demo.sh seed` converts them once and Rave serves those PDFs from its cache only
   (`OFFICE_PREVIEW_CACHE_ONLY`, see [Office previews](#office-previews)).
@@ -48,10 +52,13 @@ federated and has no bridges. All three networks are
 |---|---|
 | `compose.yml` | The services, with memory, CPU and process limits, read-only root filesystems and no published ports. |
 | `compose.local.yml` | For a workstation: publishes Rave on `127.0.0.1:3011` (adds an ordinary bridge network; see the file). |
+| `compose.editors.yml` | Optional: the read-only document editors (rave-office's `office`) on a host name of their own, and `OFFICE_EDITOR_URL` for Rave; see [Editors](#editors). |
+| `compose.editors-local.yml` | For a workstation, with the two above: publishes the editors on `127.0.0.1:3012`. |
 | `dovecot/` | The demo's Dovecot configuration and start script. |
-| `seed/generate.py` | Makes the mailbox: ~2000 messages over three years (threads, newsletters, receipts with small generated PDF/DOCX/XLSX attachments, invitations, junk, drafts), 40 contacts and 40 calendar events. The PDFs are drawn with vector shapes and the PDF base fonts (2–7 KB each): invoices and receipts with a header band, addresses, an itemised table with VAT and totals and payment details, hosting invoices with a second page of usage as a bar chart, e-tickets, and 4–6 page A5 print proofs with crop marks. The newest mail includes 20 HTML messages of the usual shapes (newsletters, an order confirmation, shipping updates with a progress bar, an event invitation, a password reset and a security alert, a product update, a dark marketing mail and one with its own dark mode, a code-review thread from a shared notification address, flight, hotel, train and table bookings), and the meeting invitations are HTML too; their images are inline (`cid:`) PNGs drawn by the script, so nothing is fetched from elsewhere. Python standard library only; the same `--seed` and `--end-date` give byte-identical output. Only made-up people and reserved domains (`example.com/org/net`, `*.example`). Most inbox mail is addressed to two example connected accounts (see [Connected accounts](#connected-accounts)), listed in `accounts.json`. Tags are IMAP keywords on the messages, as another mail program would set them (Clients/Copperleaf, Clients/Harbor & Finch, Clients/Quillmark on client mail, Personal on friends' and family's mail, Follow up on a few recent unanswered client messages), listed with their names and colours in `tags.json`. Example files for Files (studio documents, two projects, a PDF and pictures) in `files/`, listed with their tags in `files.json`. |
-| `seed/seed_api.py` | Signs in through the API (the first sign-in, which also adds the example connected accounts), adds the contacts and events, the task lists and two example boards (see [docs/tasks.md](../../docs/tasks.md#in-the-demo)), names the identity, turns chat on for the demo login and runs `chat_seed.py` (with `--chat-hs`), waits until Rave lists the chats and has synced and indexed the mailbox, then gives the tags Rave made from the keywords their names and colours from `tags.json`, and uploads the example files with their folders and tags (`files.json`; Files are on in the demo, `FILES_ENABLED`, and `demo.sh seed` sets `DEMO_SEEDING` so these uploads pass the demo's guard, which refuses visitors' uploads). |
-| `seed/warm_previews.py` | Converts every office attachment of the seed mailbox with the seed-time Gotenberg and writes the PDFs into the demo user's preview cache under Rave's keys. |
+| `seed/generate.py` | Makes the mailbox: ~2000 messages over three years (threads, newsletters, receipts with small generated PDF/DOCX/XLSX attachments, invitations, junk, drafts), 40 contacts and 40 calendar events. The PDFs are drawn with vector shapes and the PDF base fonts (2–7 KB each): invoices and receipts with a header band, addresses, an itemised table with VAT and totals and payment details, hosting invoices with a second page of usage as a bar chart, e-tickets, and 4–6 page A5 print proofs with crop marks. The newest mail includes 20 HTML messages of the usual shapes (newsletters, an order confirmation, shipping updates with a progress bar, an event invitation, a password reset and a security alert, a product update, a dark marketing mail and one with its own dark mode, a code-review thread from a shared notification address, flight, hotel, train and table bookings), and the meeting invitations are HTML too; their images are inline (`cid:`) PNGs drawn by the script, so nothing is fetched from elsewhere. Python standard library only; the same `--seed` and `--end-date` give byte-identical output. Only made-up people and reserved domains (`example.com/org/net`, `*.example`). Most inbox mail is addressed to two example connected accounts (see [Connected accounts](#connected-accounts)), listed in `accounts.json`. Tags are IMAP keywords on the messages, as another mail program would set them (Clients/Copperleaf, Clients/Harbor & Finch, Clients/Quillmark on client mail, Personal on friends' and family's mail, Follow up on a few recent unanswered client messages), listed with their names and colours in `tags.json`. Example files for Files (studio documents, two projects, a PDF and pictures, a photographed receipt, a scanned letter without a text layer and a layered Photoshop file; see [Files in the demo](#files-in-the-demo)) in `files/`, listed with their tags in `files.json`, and the chat's Word document in `chat-files/`. |
+| `seed/assets/` | `receipt.png` and `scan-page.png`, pictures of text for OCR, drawn once by `make_assets.py` (Pillow and the Liberation fonts; only needed to change them), so seeding needs the standard library only. |
+| `seed/seed_api.py` | Signs in through the API (the first sign-in, which also adds the example connected accounts), adds the contacts and events, the task lists and two example boards (see [docs/tasks.md](../../docs/tasks.md#in-the-demo)), names the identity, turns chat on for the demo login and runs `chat_seed.py` (with `--chat-hs`), waits until Rave lists the chats and has synced and indexed the mailbox, then gives the tags Rave made from the keywords their names and colours from `tags.json`, and uploads the example files with their folders and tags (`files.json`; Files are on in the demo, `FILES_ENABLED`, and `demo.sh seed` sets `DEMO_SEEDING` so these uploads pass the demo's guard, which refuses visitors' uploads). With `--warm`, a second pass after the previews: waits until Files has read the text of every example file (OCR included) and asks once for every thumbnail, so the snapshot keeps them. |
+| `seed/warm_previews.py` | Converts every office attachment of the seed mailbox, every office document among the example files and the chat's document with the seed-time Gotenberg and writes the PDFs into the demo user's preview cache under Rave's keys. |
 | `seed/chat_seed.py` | Made-up chats for the demo user on a homeserver without real bridges; `seed_api.py` runs it for the demo, and it works on a deploy/stack chat profile too. See [Chat data](#chat-data). |
 | `seed/drip.py` | Between the resets, a new chat message (now and then a short exchange, a reaction or a thread reply) or a new mail every few minutes; `demo.sh drip` runs it. See [Drip](#drip). |
 | `demo.sh` | `setup` (once, as root: the state's own disk image), `seed`, `reset`, `guard`, `drip`, `up`, `down`. `seed`, `reset`, `guard`, `drip` and `up` hold a lock, so they never overlap; every start is followed by a check that Rave reports `demo` in `/api/health` (else Rave is stopped). |
@@ -96,38 +103,68 @@ Measured locally (x86-64, seed of 2000 messages, one signed-in browser plus 23 s
 | Service | Limit | Idle | Under that load |
 |---|---|---|---|
 | rave | 512 MB (no swap), 1 CPU, 256 pids, no capabilities | ~10 MB (~50 MB with chat) | ~20–30 MB (a search takes ~0.1 s); with chat ~135 MB |
-| dovecot | 256 MB (no swap), 0.5 CPU, 128 pids, a few capabilities | ~12 MB | ~15 MB |
+| dovecot | 192 MB (no swap), 0.5 CPU, 128 pids, a few capabilities | ~12 MB | ~15 MB (seeding ~20 MB) |
 | matrix (Continuwuity) | 256 MB (no swap), 0.5 CPU, 128 pids, no capabilities | ~80 MB | ~120 MB |
+| office (optional, [Editors](#editors)) | 64 MB (no swap), 0.5 CPU, 32 pids, no capabilities | ~19 MB | ~22 MB |
 | chat-init | 32 MB, no network; runs for a second before the homeserver | | |
 | tika (optional) | 1 GB, 1 CPU | ~300 MB | |
 
 The chat figures were measured on x86-64 (8 cores) with 25 visitors at once, each opening all 15
 chats three times, fetching their pictures, searching and sending three messages (4.5 s in all;
 Rave peaked at ~90 % of a CPU, the homeserver at ~20 %). Without chat Rave stays far below
-384 MB; with it keep 512 MB. On a 2-vCPU ARM host the whole demo stays under 1 GB of limits
-(Rave 512 MB, Dovecot 256 MB, homeserver 256 MB) and uses about 150 MB idle.
+384 MB; with it keep 512 MB. On a 2-vCPU ARM host the whole demo stays within 1 GB of limits
+(Rave 512 MB, Dovecot 192 MB, homeserver 256 MB, editors 64 MB) and uses about 150 MB idle.
+Dovecot's limit came down from 256 MB to make room for the editors: it never used more than
+20 MB, seeding included.
+
+**Workers.** Rave runs OCR, the text of PDFs, the thumbnails and previews of PDF, HEIC and PSD
+files and video frames in worker processes inside its own container, so they count against
+`RAVE_MEMORY`. Each worker gets `OCR_MEMORY_MB` of address space (`DEMO_OCR_MEMORY_MB`,
+default 256 here; Rave's own default of 1024 is more than the whole container), one OCR runs at
+a time (`OCR_CONCURRENCY=1`), and Rave caps the thumbnail and PDF-text workers at two each. On
+top of that every worker is the kernel's first choice when the container runs out of memory
+(`oom_score_adj` 1000): a worker is ended (and its file fails) before the server. In practice the
+seed's files are small and the seed reads every file and makes every thumbnail before the
+snapshot, so the running demo almost never starts a worker:
+
+| Measured in CT tests (x86-64, `OCR_MEMORY_MB=256`) | Rave's container (`memory.peak`) | Workers |
+|---|---|---|
+| `demo.sh seed`: first sync and index of 2000 messages, chat seed, Files' OCR, 168 thumbnails | 294–307 MB (the server itself ~275 MB: the first index) | one at a time, ≤ 33 MB resident (OCR of the scan) |
+| 25 visitors at once in grid view (Files, Mail attachments, Chat files), previews, search | 39 MB | none (all from the snapshot) |
+| The same with the thumbnail caches deleted (every tile made again) | 46 MB | ≤ 20 MB resident |
+
+So 512 MB stays: the seed's first indexing is what needs it, with room to spare. Squeezed on
+purpose, the running demo took 40 visitors at once with the thumbnail caches deleted without any
+OOM down to `RAVE_MEMORY=72m`; at 48 MB the server itself no longer fits (the kernel ends it and
+Docker starts it again).
 
 The state (Maildir, Rave's database, search index and chat store, the homeserver's database)
-is about 30 MB; the snapshot is a second copy. It lives on its own fixed-size disk image (`sudo ./demo.sh setup`, 3 GB by default), so a
+is about 33 MB (the example files, their thumbnails and the preview cache included); the snapshot is a second copy. It lives on its own fixed-size disk image (`sudo ./demo.sh setup`, 3 GB by default), so a
 demo that fills up breaks only the demo, never the host. Between resets the growth is bounded by
 Rave's caps (body sizes, text fields, rows per table, rates per client and overall), Dovecot's
 quota (200 MB, 5000 messages) and `./demo.sh guard` (state over `DEMO_MAX_STATE_MB`, default
 1024, or less than `DEMO_MIN_FREE_MB`, default 512, free on the image). If the image is still
 short of space right after a guard reset, something else fills it: the guard then alerts
 (`DEMO_NTFY_URL`, optional, at most hourly) and backs off for `DEMO_GUARD_BACKOFF` seconds
-(1800) instead of resetting in a loop. Seeding takes about three minutes. Without chat, Rave's
-memory can come down to 256 MB if memory is tight.
+(1800) instead of resetting in a loop. Seeding takes about three minutes. Keep Rave at 512 MB:
+seeding peaks at about 300 MB.
 
 ## Office previews
 
-Visitors see Word and Excel attachments as PDFs without a converter running: Rave has
-`OFFICE_PREVIEW_CACHE_ONLY=true` (set in `compose.yml` from `DEMO_OFFICE_PREVIEWS`, default
-`true`) and serves only what is in the demo user's preview cache. `demo.sh seed` fills it:
-after `seed_api.py`, with Rave stopped, it starts the `gotenberg` service (`--profile seed`,
-`gotenberg/gotenberg:9.12.0-libreoffice`, the hardening of `deploy/stack/compose.office.yml`)
-on an internal network of its own, runs `seed/warm_previews.py` there against the generated
-Maildir (about 70 files, under a minute), then removes the container and the network. The
-snapshot taken next holds the cache, so every reset restores it. A cache-only Rave never adds or
+Visitors see Word and Excel attachments, the example files' documents and the chat's Word
+document as PDFs, and Files shows their first pages as thumbnails, without a converter running:
+Rave has `OFFICE_PREVIEW_CACHE_ONLY=true` (set in `compose.yml` from `DEMO_OFFICE_PREVIEWS`,
+default `true`) and serves only what is in the demo user's preview cache, which the previews of
+mail attachments, of Files and of chat files and Files' Office thumbnails all read (the key is
+the document's bytes, `sha256(ext NUL bytes)`). `demo.sh seed` fills it: after `seed_api.py`,
+with Rave still running (the cache is plain files), it starts the `gotenberg` service
+(`--profile seed`, `gotenberg/gotenberg:9.12.0-libreoffice`, the hardening of
+`deploy/stack/compose.office.yml`) on an internal network of its own, runs
+`seed/warm_previews.py` there against the generated Maildir, `files/` and `chat-files/`
+(34 distinct documents, under a minute), then removes the container and the network.
+`seed_api.py --warm` then asks for every thumbnail once (Files and Mail attachments), so they are
+made from the cache and kept. The snapshot taken next holds the cache and the thumbnails, so
+every reset restores them. A cache-only Rave never adds or
 ages out cached PDFs (the snapshot keeps its seed-time file times), and an attachment that is
 not in the cache, such as one in mail a visitor sent, gets the download fallback. Rave itself
 never contacts a converter in `DEMO_MODE`.
@@ -135,11 +172,87 @@ never contacts a converter in `DEMO_MODE`.
 `DEMO_OFFICE_PREVIEWS=false` skips the conversion and turns the previews off. Seeding then needs
 no Gotenberg image; with previews on it pulls `GOTENBERG_IMAGE` (about 840 MB) once.
 
+*Why not rave-office's converter?* `office-convert` (the rave-office image, ~470 MB, which the
+editors' host pulls anyway) converts only Word, OpenDocument text, RTF and PowerPoint files.
+The seed has spreadsheets too (the Excel attachments and three `.xlsx` among the example files),
+which only Gotenberg converts, so seeding would still need Gotenberg; and the cache key does not
+depend on the converter, so mixing them would gain nothing but a second service to start.
+
+## Files in the demo
+
+Files is on (`FILES_ENABLED`) with 13 example files in `Studio`, `Projects` and `Personal`,
+uploaded by the seed with their folders and tags:
+
+- **Office documents and PDFs** with thumbnails and previews from the cache (see
+  [Office previews](#office-previews)).
+- **Search inside files.** `Personal/Receipts/Bramble Bakery receipt.png` is a photographed till
+  receipt and `Studio/Scans/Storage agreement (scan).pdf` a scanned letter whose page is only a
+  picture (no text layer); Rave's built-in OCR reads both while seeding. Searching Files for
+  *cardamom* finds the receipt, *mezzanine* the scan (and *pines* the brand guidelines, by their
+  text). The pictures of text come from `seed/assets/` (see [Files](#files)).
+- **A layered Photoshop file**, `Projects/Website/Poster draft.psd` (five layers, one hidden,
+  with its composite as "Maximize compatibility" saves it), written by `generate.py` with the
+  standard library: its thumbnail and preview come from the composite, and the editors open its
+  layers. Rave does not read text out of PSD files, so search finds it by its name only.
+- **Mail attachments** and **Chat files** list the mailbox's attachments and the chat's
+  pictures, PDF and Word document, with thumbnails (the seed makes the mail ones; the chat's
+  come from the homeserver) and previews.
+- **Import** (Google Drive, Takeout archives) says it is off in the demo: the dialog shows a
+  note, the Takeout button is locked with the usual demo note, and nothing is asked of Google;
+  the server refuses every import route anyway.
+
+Visitors can arrange the files (folders, rename, move, tags, trash and restore, versions), but
+not upload, save, make new documents or import.
+
+## Editors
+
+With `compose.editors.yml`, *Edit* opens the example files and attachments in ArtCraft's
+editors (WordCraft, GridCraft, DeckCraft, PdfCraft, PhotoCraft), **read-only**:
+
+- The web passes `readOnly` to the editors' bridge, shows no Save button, never autosaves, and
+  says above the editor that this is a read-only demo where nothing is saved. Opening works as in
+  any Rave.
+- The upstream apps ignore `readOnly` (deploy/office/README.md), so a visitor can still type
+  and press the app's own Save. The bridge drops that save, and Rave's demo guard refuses every
+  route that would keep it whatever sends it: new versions (`PUT /api/files/{id}/content`, the
+  Save and autosave), new documents (`POST /api/files/new`), uploads (`POST /api/files`, *Save
+  as* beside the original), picture edits, *Save to Files* of attachments and chat files.
+- `office` is rave-office's editors role only: static nginx (`ghcr.io/henrikekblad/rave-office`
+  of the same release, pinned by digest in `RAVE_OFFICE_IMAGE`), read-only, no capabilities,
+  64 MB. No converter: the demo's previews come from the seed's cache. Nothing in Rave connects
+  to it; only the browser does, through Traefik, on a network of its own (`rave-demo-office-proxy`,
+  internal, defined by Traefik's compose file like `rave-demo-proxy`), so the demo's proxy network
+  still has only Traefik and Rave on it.
+- **The editors' host name** is a second name for the same host, beside the demo's:
+  `office.demo.rave.example.com` next to `demo.rave.example.com` (an A record to the demo
+  host, not proxied by a CDN, so Traefik's Let's Encrypt challenge works). It must be another
+  origin than the demo's: the editors run third-party WebAssembly on documents and must never
+  share Rave's origin. Same site is fine (Rave refuses its WebSocket to the editors' origin, and
+  the demo's cookies are host-only).
+- The editors' `RAVE_ORIGIN` (who may frame them) is `DEMO_ORIGIN` plus `DEMO_FRAME_ANCESTORS`:
+  `frame-ancestors` checks every ancestor, so the docs page that frames the demo must be allowed
+  too.
+- The first opening of an editor downloads it from the editors' host (WordCraft about 44 MB
+  gzipped; the web asks first on phones); browsers keep it afterwards.
+
+`.env` (with Traefik):
+
+```sh
+RAVE_OFFICE_IMAGE=ghcr.io/henrikekblad/rave-office@sha256:...   # the release's, pinned
+DEMO_ORIGIN=https://demo.rave.example.com
+DEMO_OFFICE_URL=https://office.demo.rave.example.com
+DEMO_COMPOSE_EXTRA="-f compose.traefik.yml -f compose.editors.yml"
+#DEMO_OFFICE_PROXY_NETWORK=rave-demo-office-proxy
+```
+
+Without `compose.editors.yml` the demo runs as before, without *Edit*.
+
 ## Chat
 
 Chat shows 15 made-up conversations over the last week (see [Chat data](#chat-data)):
 WhatsApp, Signal, Telegram and Slack rooms with their network badges, plain Matrix rooms, DMs
-and groups, replies, a thread, reactions, edits, pictures, a PDF, some unread and one muted.
+and groups, replies, a thread, reactions, edits, pictures, a PDF and a Word document (which
+Files → Chat files lists with the pictures, previews included), some unread and one muted.
 They live on the demo's own homeserver (`matrix`, Continuwuity), which has no bridges: the
 rooms look as the mautrix bridges make them, but nothing connects to any network.
 
@@ -158,7 +271,7 @@ next until the reset brings the seed's counts back.
 
 | Refused | Why |
 |---|---|
-| Pictures, files, voice and video messages (`POST /api/chat/rooms/{id}/attachments`), and custom-emoji reactions (`mxc://` keys) | Uploads are refused in the whole demo. Pictures and voice would be served to every visitor until the reset and cannot be checked; a size cap would not change that, so they are refused rather than capped. The seed's own pictures and PDF can still be opened. |
+| Pictures, files, voice and video messages (`POST /api/chat/rooms/{id}/attachments`), and custom-emoji reactions (`mxc://` keys) | Uploads are refused in the whole demo. Pictures and voice would be served to every visitor until the reset and cannot be checked; a size cap would not change that, so they are refused rather than capped. The seed's own pictures, PDF and Word document can still be opened. |
 | New chats: `POST /api/chat/direct` (the mention → DM route), joining and leaving rooms | No rooms with arbitrary Matrix IDs; leaving would take a room away from every visitor (and Rave keeps listing left rooms). The homeserver also refuses new rooms and accounts outside `demo.sh seed` (`allow_room_creation` and `allow_registration` off). |
 | Turning chat off (`DELETE /api/chat/connect`), key recovery and verification | The chat is shared. |
 | Every bridge route (`/api/chat/bridges/*`, reads too) | There are no bridges; network sign-ins would reach the networks. |
@@ -277,7 +390,7 @@ Recommended `.env` (besides `RAVE_IMAGE`):
 DEMO_COOKIE_SAMESITE=strict                       # the docs page is on the same site
 DEMO_FRAME_ANCESTORS=https://rave.example.com     # the docs site that frames the demo
 DEMO_HOME_URL=https://rave.example.com/           # "About Rave" in the demo's banner
-RAVE_MEMORY=384m
+RAVE_MEMORY=512m
 DEMO_TRAEFIK=true                                 # routing on (seed turns it off while seeding)
 DEMO_COMPOSE_EXTRA="-f compose.traefik.yml"
 #DEMO_NTFY_URL=https://ntfy.example.com/rave-demo # guard alerts
@@ -354,6 +467,45 @@ With two routers on one container, the second names its service: `rave-demo`, wh
 `compose.yml` defines (`traefik.http.services.rave-demo.loadbalancer.server.port`). Its priority
 (110) puts the static router above the main one, whose priority is the length of its rule.
 
+**The editors** (with `compose.editors.yml`): a second internal network in Traefik's compose
+file, which Traefik joins too,
+
+```yaml
+# in Traefik's compose.yml, beside rave-demo-proxy
+services:
+  traefik:
+    networks: [default, rave-demo-proxy, rave-demo-office-proxy]
+networks:
+  rave-demo-office-proxy:
+    name: rave-demo-office-proxy
+    internal: true
+```
+
+(on a running Traefik, `docker network create --internal rave-demo-office-proxy` and
+`docker network connect rave-demo-office-proxy <traefik>` do the same until its next
+`docker compose up`), and a router for the editors' host name in `compose.traefik.yml`. Only
+in-flight limits: the editors are large static files (one cold editor is a few dozen requests,
+up to 44 MB), so a request rate limit would only break them, and they change nothing:
+
+```yaml
+services:
+  office:
+    labels:
+      - traefik.http.routers.rave-demo-office.rule=Host(`office.demo.rave.example.com`)
+      - traefik.http.routers.rave-demo-office.entrypoints=websecure
+      - traefik.http.routers.rave-demo-office.tls.certresolver=letsencrypt
+      - traefik.http.routers.rave-demo-office.service=rave-demo-office
+      - traefik.http.routers.rave-demo-office.middlewares=rave-demo-office-inflight-ip,rave-demo-office-inflight-all
+      - traefik.http.middlewares.rave-demo-office-inflight-ip.inflightreq.amount=16
+      - traefik.http.middlewares.rave-demo-office-inflight-ip.inflightreq.sourcecriterion.ipstrategy.depth=0
+      - traefik.http.middlewares.rave-demo-office-inflight-all.inflightreq.amount=100
+      - traefik.http.middlewares.rave-demo-office-inflight-all.inflightreq.sourcecriterion.requesthost=true
+```
+
+`compose.editors.yml` sets `traefik.enable` (from `DEMO_TRAEFIK`), the network and the port
+(`rave-demo-office`, 8080), as `compose.yml` does for Rave. Add no `frameDeny` or
+`X-Frame-Options` here either: rave-office sends its own `frame-ancestors`.
+
 `compose.yml` already sets `traefik.enable=${DEMO_TRAEFIK}`, the network and the port; do not set
 `traefik.enable` in the override (or route the demo from Traefik's file provider): `demo.sh seed`
 starts Rave with `DEMO_TRAEFIK=false` so no visitor reaches a half-filled demo, and turns routing
@@ -407,6 +559,33 @@ sudoedit .env        # RAVE_IMAGE (pinned), RAVE_MEMORY=512m if it was set lower
 sudo -u rave-demo ./demo.sh seed
 ```
 
+**Adding Files' OCR, thumbnails and the read-only editors.** These files work with Rave 0.18.0
+and later: the new example files, their OCR text, the thumbnails and the larger preview cache
+need a new seed (the snapshot must hold them). The read-only editors also need an image whose
+`DEMO_MODE` lets `OFFICE_EDITOR_URL` through (the first release after 0.18.0; 0.18.0 itself
+drops it in demo mode, so with it the editors stay off and `compose.editors.yml` is left out).
+Then:
+
+```sh
+docker pull ghcr.io/henrikekblad/rave:<version>
+docker image inspect --format '{{index .RepoDigests 0}}' ghcr.io/henrikekblad/rave:<version>
+sudoedit .env        # RAVE_IMAGE=ghcr.io/henrikekblad/rave@sha256:... (pinned)
+sudo -u rave-demo ./demo.sh seed
+```
+
+and, with an image that has the read-only editors:
+
+```sh
+# DNS: office.demo.rave.example.com -> the demo host (A/AAAA, not proxied)
+# Traefik: the rave-demo-office-proxy network and Traefik on it (step 3)
+docker pull ghcr.io/henrikekblad/rave-office:<version>   # the same release as Rave
+sudoedit .env        # RAVE_OFFICE_IMAGE (pinned), DEMO_ORIGIN, DEMO_OFFICE_URL,
+                     # DEMO_COMPOSE_EXTRA="-f compose.traefik.yml -f compose.editors.yml"
+sudoedit compose.traefik.yml                  # the rave-demo-office router (step 3)
+sudo -u rave-demo ./demo.sh seed
+curl -fsS https://office.demo.rave.example.com/health   # ok
+```
+
 ### 5. The docs page
 
 ```html
@@ -452,6 +631,16 @@ xdg-open "http://localhost:8099/iframe.html?src=http://localhost:3011/"
 
 `DEMO_COMPOSE_EXTRA="-f compose.local.yml" ./demo.sh down` stops it; `state/` holds the data.
 
+With the read-only editors, on another port (another origin) of the same host:
+
+```sh
+docker network create --internal rave-demo-office-proxy
+docker build -t rave-office ../office     # or pull ghcr.io/henrikekblad/rave-office:<version>
+export RAVE_OFFICE_IMAGE=$(docker image inspect --format '{{.Id}}' rave-office) \
+  DEMO_ORIGIN=http://localhost:3011 DEMO_OFFICE_URL=http://localhost:3012
+DEMO_COMPOSE_EXTRA="-f compose.local.yml -f compose.editors.yml -f compose.editors-local.yml" ./demo.sh seed
+```
+
 ## Chat data
 
 `seed/chat_seed.py` gives a demo user believable chats, for screenshots and a chat-enabled demo:
@@ -459,7 +648,8 @@ xdg-open "http://localhost:8099/iframe.html?src=http://localhost:3011/"
 `#general`, `#random`, `#dev` and a DM) and plain Matrix, with the mail demo's people (Alex
 Morgan of Lumen & Pine, colleagues, clients, friends, family). DMs and groups, replies, a Slack
 thread, reactions, edited messages, mentions, three generated pictures and a sitemap sketch,
-a PDF proof, a few unread rooms and one muted. Python standard library only; pictures and the
+a PDF proof, a Word document of menu notes (`generate.py`'s `chat_docx`), a few unread rooms
+and one muted. Python standard library only; pictures and the
 PDF come from `generate.py`'s helpers.
 
 `demo.sh seed` runs it through `seed_api.py` against the demo's own homeserver (see
@@ -498,7 +688,7 @@ Assume visitors are hostile and automated.
 
 | Threat | What stops it |
 |---|---|
-| Uploading malware, illegal or large files to a public site | Every upload route is refused (draft attachments, inline images, contact and calendar imports, PGP keys, share target); bodies over 32 KB are refused (413) before a handler reads them, and text values over 1 KB (bodies 8 KB). |
+| Uploading malware, illegal or large files to a public site | Every upload route is refused (draft attachments, inline images, Files uploads, saves and imports, contact and calendar imports, PGP keys, share target); bodies over 32 KB are refused (413) before a handler reads them, and text values over 1 KB (bodies 8 KB). |
 | Using the demo to send spam or reach other servers | No SMTP in demo mode (in-process sink, LMTP to the demo domain only); identity SMTP, other accounts, OAuth, WKD, the image and link proxies, push relays and unsubscribing are off or refused (the seed's example accounts are stored switched off and never fetched); both Docker networks are internal (no egress). |
 | Chat as a way in or out | No bridges, no federation, no external Matrix accounts (refused in code and by configuration), no new rooms or DMs with other Matrix IDs, no uploads, pictures only from the demo's own homeserver; the homeserver accepts no new accounts or rooms outside seeding and sits on an internal network that only Rave (and the seed) shares. See [Chat](#chat). |
 | Mail loops | Filters cannot forward in the demo; everywhere, a filter never forwards mail from the account's own addresses or mail a filter forwarded already (`X-Rave-Forwarded`). |
@@ -509,6 +699,7 @@ Assume visitors are hostile and automated.
 | An image without `DEMO_MODE` (old or wrong tag) serving an open Rave | `RAVE_IMAGE` pinned by digest or image ID, no default; after every start `demo.sh` checks `/api/health` for `demo` and stops Rave if it is missing. |
 | New routes added to Rave later | `DEMO_MODE` is closed by default: a non-GET route that is not on the list in `backend/src/demo.rs` is refused until it is added there. |
 | Clickjacking of other sites | Only `DEMO_FRAME_ANCESTORS` may frame the pages. |
+| The editors as a way to store or spread files | They open files read-only; every route that would keep what they hand back (new versions, new documents, uploads as *Save as*, picture edits, *Save to Files*) is refused by the guard, not only hidden in the web, since the upstream apps ignore `readOnly`. They run on an origin of their own (`DEMO_OFFICE_URL`), framed only by the demo and the docs page, with a CSP that keeps them on their own origin; their container is static nginx on a network that only Traefik shares. |
 | Cross-site requests | Cookies stay `SameSite=Strict` by default (the docs on the same registrable domain still work); `X-Requested-With` is required for every change. With `DEMO_COOKIE_SAMESITE=none` the cookies are `Partitioned` and only the CSRF header remains; acceptable only because the account is public. |
 
 Open points for the review: per-visitor mailboxes (instead of one shared one) would remove the
