@@ -836,6 +836,11 @@ pub fn create_router(svc: AppServices) -> Router {
             "/messages/{folder}/{uid}/attachments/{attachment_id}/preview.pdf",
             get(messages::office_preview::preview_pdf),
         )
+        // HEIC/HEIF pictures as JPEG (capability heic_preview).
+        .route(
+            "/messages/{folder}/{uid}/attachments/{attachment_id}/preview.jpg",
+            get(messages::heic_preview::preview_jpg),
+        )
         // Files (#79): 404 FILES_DISABLED unless FILES_ENABLED (checked inside).
         .route(
             "/messages/{folder}/{uid}/attachments/{attachment_id}/save-to-files",
@@ -1220,6 +1225,7 @@ pub fn create_router(svc: AppServices) -> Router {
         .route("/files/{id}", get(files::get).patch(files::patch).delete(files::delete))
         .route("/files/{id}/content", get(files::content).put(files::put_content).layer(axum::extract::DefaultBodyLimit::disable()))
         .route("/files/{id}/preview.pdf", get(files::preview_pdf))
+        .route("/files/{id}/preview.jpg", get(files::preview_jpg))
         .route("/files/{id}/thumb", get(files::thumb))
         .route("/files/{id}/image-edit", post(files::image_edit))
         .route("/files/{id}/restore", post(files::restore))

@@ -157,8 +157,9 @@ with many scans keeps one core busy for a while (at low priority).
 
 HEIC/HEIF pictures are decoded by two pure-Rust decoders, [zune-heic](https://crates.io/crates/zune-heic)
 (MIT/Apache/Zlib) and, for what it does not decode (10-bit pictures), [heic-rs](https://crates.io/crates/heic-rs)
-(MIT/Apache); no libheif or libde265. They run only in the OCR worker, with its limits: the
-server process never decodes one.
+(MIT/Apache); no libheif or libde265. They run only in the OCR worker, with its limits, also when
+Files makes a thumbnail or the preview shows a HEIC picture as JPEG ([Files](features.md#files)):
+the server process never decodes one.
 
 After the upgrade to a version that reads HEIC, only the messages with a HEIC or HEIF
 attachment are read again (not every attachment that gave no text before): one pass over the

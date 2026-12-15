@@ -9,6 +9,7 @@ export type ServerCapability =
   | 'admin'
   | 'native_push'
   | 'office_preview'
+  | 'heic_preview'
   | 'calendar_subscriptions'
   | 'calendar_caldav'
   | 'mcp'

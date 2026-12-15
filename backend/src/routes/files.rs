@@ -947,6 +947,56 @@ pub async fn preview_pdf(
     converted_pdf(&session, &services.db_pool_manager, &converter, ext, &data, &stem).await
 }
 
+/// `GET /api/files/{id}/preview.jpg[?version=]`: a HEIC/HEIF picture as
+/// JPEG for the preview (only Safari shows HEIC), converted by the OCR
+/// worker (`ocr::render`, capability `heic_preview`). Revalidated by the
+/// version's ETag.
+pub async fn preview_jpg(
+    Extension(session): Extension<SessionState>,
+    services: AppServices,
+    Path(id): Path<String>,
+    Query(q): Query<FileContentQuery>,
+    headers: HeaderMap,
+) -> Result<Response, AppError> {
+    use super::messages::heic_preview::heic_jpeg;
+    use super::messages::office_preview::pdf_stem;
+    if !crate::ocr::render::available() {
+        return Err(AppError::NotFound("HEIC previews are not in this build".into()));
+    }
+    let id = parse_id(&id)?;
+    let (f, v) = run(&services, &session, move |c| {
+        let f = fdb::get(c, id)?;
+        let vid = q.version.or(f.current_version_id).ok_or(FilesError::NotFound)?;
+        Ok((f.clone(), fdb::version(c, id, vid)?))
+    })
+    .await?;
+    if f.is_folder() {
+        return Err(AppError::NotFound("Not a file".into()));
+    }
+    let etag = format!("p-{}", v.sha256);
+    if let Some(inm) = headers.get(header::IF_NONE_MATCH).and_then(|v| v.to_str().ok())
+        && etag_listed(inm, &etag, true)
+    {
+        let mut res = StatusCode::NOT_MODIFIED.into_response();
+        let h = res.headers_mut();
+        if let Some(e) = quoted(&etag) {
+            h.insert(header::ETAG, e);
+        }
+        h.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-cache"));
+        return Ok(res);
+    }
+    if v.size as u64 > crate::ocr::render::MAX_BYTES {
+        return Err(super::messages::office_preview::status(StatusCode::PAYLOAD_TOO_LARGE, "PREVIEW_TOO_LARGE", "The picture is too large to preview"));
+    }
+    let store = store_for(&services, &session)?;
+    let data = tokio::fs::read(store.blob_path(&v.sha256)).await.map_err(|e| {
+        tracing::error!(file = id, error = %e, "Files: a version's blob could not be read");
+        AppError::InternalError("The file's content is missing".into())
+    })?;
+    let stem = Some(pdf_stem(&f.name)).filter(|s| !s.trim().is_empty()).unwrap_or_else(|| format!("file_{id}"));
+    heic_jpeg(&data, &stem, quoted(&etag)).await
+}
+
 #[derive(Debug, Deserialize, Default)]
 pub struct FileThumbQuery {
     /// An older version's id; absent: the current one.
