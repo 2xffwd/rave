@@ -107,16 +107,29 @@ impl Store {
         format!("{DIR}/{BLOBS}/{}/{sha256}", sha256.get(..2).unwrap_or("00"))
     }
 
-    /// Make `tmp/` (and with `FILES_DIR` the user's directory there), but
-    /// never the user's directory in `DATA_DIR`: a user who is being
-    /// deleted (it was moved away) gets an error, not a new one.
-    async fn ensure_tmp(&self) -> std::io::Result<PathBuf> {
+    /// Make the store's own directory when it is not there: with
+    /// `FILES_DIR` the user's directory there (0700), only while
+    /// `FILES_DIR` has its marker (a share that dropped away is not filled
+    /// on the disk below its mount point), and never the user's directory
+    /// in `DATA_DIR`: a user who is being deleted (it was moved away) gets
+    /// an error, not a new one.
+    pub async fn ensure_root(&self) -> std::io::Result<()> {
         if !tokio::fs::metadata(&self.user_dir).await.map(|m| m.is_dir()).unwrap_or(false) {
             return Err(std::io::Error::new(std::io::ErrorKind::NotFound, "no user directory"));
         }
         if self.separate && !tokio::fs::metadata(&self.root).await.map(|m| m.is_dir()).unwrap_or(false) {
+            let files_dir = self.root.parent().map(Path::to_path_buf).unwrap_or_default();
+            if !tokio::task::spawn_blocking(move || super::marker::files_dir_marked(&files_dir)).await.unwrap_or(false) {
+                return Err(std::io::Error::new(std::io::ErrorKind::NotFound, "FILES_DIR is not there (no marker)"));
+            }
             make_private_dir(&self.root)?;
         }
+        Ok(())
+    }
+
+    /// Make `tmp/` ([`Store::ensure_root`] first).
+    async fn ensure_tmp(&self) -> std::io::Result<PathBuf> {
+        self.ensure_root().await?;
         let tmp = self.tmp_dir();
         tokio::fs::create_dir_all(&tmp).await?;
         Ok(tmp)
@@ -576,6 +589,11 @@ mod tests {
         let share = tempfile::TempDir::new().unwrap();
         std::fs::create_dir_all(data.path().join("ab12")).unwrap();
         let store = Store::for_user(data.path().to_str().unwrap(), share.path().to_str(), "ab12").unwrap();
+        // Not this DATA_DIR's FILES_DIR yet (no marker): the user's directory
+        // is not made there (an empty mount point is never written to).
+        assert!(matches!(stage_bytes(&store, b"x".to_vec(), 100, 100, &mut slot()).await, Err(StageError::Io(_))));
+        assert!(!share.path().join("ab12").exists());
+        super::super::marker::adopt(data.path(), share.path()).unwrap();
         assert_eq!(store.root(), share.path().join("ab12"));
         assert_eq!(store.legacy_root(), Some(data.path().join("ab12").join(DIR)));
         assert_eq!(store.thumb_path(&"cd".repeat(32)), share.path().join("ab12/thumbs/cd").join("cd".repeat(32)));

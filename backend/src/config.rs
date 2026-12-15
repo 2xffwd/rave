@@ -1000,12 +1000,14 @@ impl AppConfig {
         self.files_dir.as_deref().map(str::trim).filter(|d| !d.is_empty())
     }
 
-    /// At start, with Files on and `FILES_DIR` set: it must be an absolute
-    /// path that is neither `DATA_DIR` nor inside it (the point is another
-    /// place) nor inside or around what Rave serves (`STATIC_DIR`); it is
-    /// made when its parent exists, and must be a directory Rave can write
-    /// to. An error stops the server: Files would otherwise write where
-    /// nobody expects it.
+    /// At start, with `FILES_DIR` set: it must be an absolute path that is
+    /// neither `DATA_DIR` nor inside it (the point is another place) nor
+    /// inside or around what Rave serves (`STATIC_DIR`); with Files on and
+    /// when it is there, it must be a directory Rave can write to. An
+    /// error stops the server: Files would otherwise write where nobody
+    /// expects it. It is never made here: a missing `FILES_DIR` (the share
+    /// not mounted) or one that is not this `DATA_DIR`'s
+    /// (`files::marker`) is logged, and Files refused until that is fixed.
     pub fn check_files_dir(&self) -> Result<(), String> {
         let Some(dir) = self.files_dir() else { return Ok(()) };
         if !self.files_enabled {
@@ -1019,7 +1021,7 @@ impl AppConfig {
         let canon = |p: &std::path::Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
         let inside = |a: &std::path::Path, b: &std::path::Path| a.starts_with(b);
         // Compared as given and resolved (symlinks, `..`), the parent for a
-        // FILES_DIR that is not made yet.
+        // FILES_DIR that is not there.
         let resolved = match path.parent() {
             Some(parent) if !path.exists() => canon(parent).join(path.file_name().unwrap_or_default()),
             _ => canon(path),
@@ -1035,12 +1037,11 @@ impl AppConfig {
         if inside(&resolved, &served) || inside(&served, &resolved) {
             return Err(format!("FILES_DIR ({dir}) must not be inside or around STATIC_DIR, which Rave serves"));
         }
-        if !path.exists() {
-            if !path.parent().is_some_and(|p| p.is_dir()) {
-                return Err(format!("FILES_DIR ({dir}) does not exist, nor its parent; is the share mounted?"));
-            }
-            make_private_dir(path).map_err(|e| format!("FILES_DIR ({dir}) could not be made: {e}"))?;
-            tracing::info!(files_dir = dir, "FILES_DIR made");
+        if std::fs::symlink_metadata(path).is_err() {
+            // Not made: an empty folder in place of an unmounted share
+            // would take the uploads on the wrong disk.
+            tracing::error!(files_dir = dir, "FILES_DIR is not there (is the share mounted?); Files is refused until it is. It is not made by Rave");
+            return Ok(());
         }
         if !path.is_dir() {
             return Err(format!("FILES_DIR ({dir}) is not a directory"));
@@ -1065,14 +1066,6 @@ impl AppConfig {
             self.office_editor_url = None;
         }
     }
-}
-
-/// A directory only its owner may enter (0700 on Unix).
-fn make_private_dir(path: &std::path::Path) -> std::io::Result<()> {
-    let mut b = std::fs::DirBuilder::new();
-    #[cfg(unix)]
-    std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o700);
-    b.create(path)
 }
 
 fn default_ocr_concurrency() -> usize {
@@ -1688,7 +1681,7 @@ mod tests {
     }
 
     #[test]
-    fn files_dir_is_checked_and_made_at_start() {
+    fn files_dir_is_checked_at_start_and_never_made() {
         let tmp = tempfile::tempdir().unwrap();
         let mut config: AppConfig = figment::Figment::new().extract().unwrap();
         config.data_dir = tmp.path().join("data").to_string_lossy().into_owned();
@@ -1705,15 +1698,12 @@ mod tests {
         // Files off: not used, not checked.
         assert!(config.check_files_dir().is_ok());
         config.files_enabled = true;
-        assert!(config.check_files_dir().unwrap_err().contains("nor its parent"), "no parent: not made");
+        // Not there (the share not mounted): Rave starts, Files is refused, nothing is made.
         std::fs::create_dir_all(tmp.path().join("share")).unwrap();
         config.check_files_dir().unwrap();
-        assert!(files.is_dir(), "made when the parent exists");
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            assert_eq!(std::fs::metadata(&files).unwrap().permissions().mode() & 0o777, 0o700);
-        }
+        assert!(!files.exists(), "never made");
+        std::fs::create_dir(&files).unwrap();
+        config.check_files_dir().unwrap();
         assert!(crate::files::marker::files_dir_marked(&files), "first use: made this DATA_DIR's");
         assert!(crate::files::marker::data_dir_marked(std::path::Path::new(&config.data_dir)));
         let names: Vec<_> = std::fs::read_dir(&files).unwrap().flatten().map(|e| e.file_name()).collect();
