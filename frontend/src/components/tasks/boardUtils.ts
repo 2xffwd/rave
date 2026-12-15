@@ -152,3 +152,18 @@ export function neighbourColumn(columns: BoardColumn[], column: string, step: -1
   if (i < 0) return null;
   return columns[i + step] ?? null;
 }
+
+/** Least sideways travel (px) that counts as a swipe between columns. */
+export const SWIPE_MIN_PX = 60;
+
+/**
+ * The column a sideways swipe on a phone goes to: left → the next, right →
+ * the previous; null when the move was too short, mostly vertical (a scroll)
+ * or there is no column that way.
+ */
+export function swipeColumn(columns: { id: string }[], current: string, dx: number, dy: number): string | null {
+  if (Math.abs(dx) < SWIPE_MIN_PX || Math.abs(dx) < Math.abs(dy) * 1.5) return null;
+  const i = columns.findIndex((c) => c.id === current);
+  if (i < 0) return null;
+  return columns[dx < 0 ? i + 1 : i - 1]?.id ?? null;
+}

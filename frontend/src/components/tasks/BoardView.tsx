@@ -20,7 +20,7 @@ import { ArchivedByMilestone, CardMarks, CardRefText, MarksFilterBar } from "./C
 import { useBlockedGuard } from "./CardLinks";
 import { matchesFilter, NO_FILTER, type MarksFilter } from "./marks";
 import { PendingMark } from "./SharedBoard";
-import { cardsByColumn, checklist, neighbourColumn, notesExcerptParts, ROLE_KEYS, spotAt } from "./boardUtils";
+import { cardsByColumn, checklist, neighbourColumn, notesExcerptParts, ROLE_KEYS, spotAt, swipeColumn } from "./boardUtils";
 import { dueTime, isOverdue, priorityLevel } from "./taskUtils";
 
 /** Cards a column shows before "Show more" (a Done column can hold years of tasks). */
@@ -606,6 +606,8 @@ export function BoardView({
     shownColumns.set(list.id, id);
     setShownColumnState(id);
   };
+  const swipeFrom = useRef<{ x: number; y: number } | null>(null);
+  const tabsRef = useRef<HTMLDivElement>(null);
   const [showArchived, setShowArchived] = useState(false);
   const [editing, setEditing] = useState(false);
   const [editingMarks, setEditingMarks] = useState(false);
@@ -613,6 +615,10 @@ export function BoardView({
   const [filtersOpen, setFiltersOpen] = useState(false);
   const byColumn = useMemo(() => (board ? cardsByColumn(board) : new Map<string, BoardCard[]>()), [board]);
   const archived = useMemo(() => board?.cards.filter((c) => c.archived) ?? [], [board]);
+  // The shown column's tab stays in view when a swipe or a card's move changes it.
+  useEffect(() => {
+    tabsRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [shownColumn]);
   // Cards others changed since the user last looked, also those a filter hides.
   const changedCount = loaded?.shared ? loaded.cards.filter((c) => c.change && !c.archived).length : 0;
   // All seen (cards opened, *Mark all as seen*): the filter goes off, the board is not left empty.
@@ -869,7 +875,7 @@ export function BoardView({
       {showArchived && <ArchivedByMilestone board={board} cards={archived} onRestore={(c) => archive.mutate({ id: c.id, archived: false })} onOpen={(c) => onOpen(c.id)} />}
       {changedPill}
       {isMobile && !results && (
-        <div role="tablist" aria-label={tb("columns")} className="flex gap-1 overflow-x-auto border-b border-border px-2 py-1.5">
+        <div ref={tabsRef} role="tablist" aria-label={tb("columns")} className="flex gap-1 overflow-x-auto border-b border-border px-2 py-1.5">
           {board.columns.map((c) => (
             <button
               key={c.id}
@@ -920,7 +926,24 @@ export function BoardView({
           )}
         </section>
       ) : (
-        <div className={cn("flex min-h-0 flex-1 gap-3 p-3", isMobile ? "flex-col" : "overflow-x-auto")} onDragLeave={(e) => e.currentTarget === e.target && setDrop(null)}>
+        <div
+          className={cn("flex min-h-0 flex-1 gap-3 p-3", isMobile ? "flex-col" : "overflow-x-auto")}
+          onDragLeave={(e) => e.currentTarget === e.target && setDrop(null)}
+          // Phones show one column: a sideways swipe goes to the next or previous one, as its tabs do.
+          onTouchStart={isMobile ? (e) => (swipeFrom.current = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null) : undefined}
+          onTouchEnd={
+            isMobile
+              ? (e) => {
+                  const from = swipeFrom.current;
+                  swipeFrom.current = null;
+                  const t = e.changedTouches[0];
+                  if (!from || !t) return;
+                  const next = swipeColumn(board.columns, current.id, t.clientX - from.x, t.clientY - from.y);
+                  if (next) setShownColumn(next);
+                }
+              : undefined
+          }
+        >
           {columns.map((c) => (
             <ColumnView
               key={c.id}
