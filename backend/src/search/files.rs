@@ -215,7 +215,7 @@ impl FilesIndex {
     }
 
     fn writer(&self) -> Result<IndexWriter, String> {
-        self.index.writer(15_000_000).map_err(|e| format!("Failed to create the Files index writer: {e}"))
+        super::engine::new_writer(&self.index).map_err(|e| format!("Failed to create the Files index writer: {e}"))
     }
 
     /// The writer of a pass, made when it first writes.

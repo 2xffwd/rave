@@ -13,6 +13,26 @@ use tantivy::schema::{
 use tantivy::schema::Value;
 use tantivy::{doc, Index, IndexReader, IndexWriter, ReloadPolicy, TantivyDocument, Term};
 
+/// A writer for `index` (15 MB of memory). The lock a dropped writer held is
+/// only free once its merge threads are done, which on a busy machine can be a
+/// moment after the drop: `LockBusy` is then waited out (up to about 5 s)
+/// instead of failing the write. Every index of a user takes its writers here.
+pub(crate) fn new_writer(index: &Index) -> tantivy::Result<IndexWriter> {
+    let mut wait = std::time::Duration::from_millis(10);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        match index.writer(15_000_000) {
+            Err(tantivy::TantivyError::LockFailure(tantivy::directory::error::LockError::LockBusy, _))
+                if std::time::Instant::now() < deadline =>
+            {
+                std::thread::sleep(wait);
+                wait = (wait * 2).min(std::time::Duration::from_millis(250));
+            }
+            other => return other,
+        }
+    }
+}
+
 /// A message ready to be indexed into the search engine.
 pub struct IndexableMessage {
     pub uid: u32,
@@ -460,9 +480,7 @@ impl UserIndex {
     /// Index multiple messages in a single batch. Uses delete-before-insert for each.
     pub fn index_messages_batch(&self, messages: &[IndexableMessage]) -> Result<(), String> {
         let _writing = self.write_lock.lock().unwrap_or_else(|e| e.into_inner());
-        let mut writer: IndexWriter = self
-            .index
-            .writer(15_000_000)
+        let mut writer: IndexWriter = new_writer(&self.index)
             .map_err(|e| format!("Failed to create index writer: {e}"))?;
 
         // What is indexed now, for messages that keep their attachment fields.
@@ -491,9 +509,7 @@ impl UserIndex {
     /// Remove every document (before the index is rebuilt).
     pub fn clear(&self) -> Result<(), String> {
         let _writing = self.write_lock.lock().unwrap_or_else(|e| e.into_inner());
-        let writer: IndexWriter = self
-            .index
-            .writer(15_000_000)
+        let writer: IndexWriter = new_writer(&self.index)
             .map_err(|e| format!("Failed to create index writer: {e}"))?;
         writer
             .delete_all_documents()
@@ -513,9 +529,7 @@ impl UserIndex {
         if before <= 1 {
             return Ok((before, before));
         }
-        let mut writer: IndexWriter = self
-            .index
-            .writer(15_000_000)
+        let mut writer: IndexWriter = new_writer(&self.index)
             .map_err(|e| format!("Failed to create index writer: {e}"))?;
         loop {
             let ids = self.index.searchable_segment_ids().map_err(|e| e.to_string())?;
@@ -556,9 +570,7 @@ impl UserIndex {
     /// Delete several messages of one folder from the index in a single commit.
     pub fn delete_messages(&self, folder: &str, uids: &[u32]) -> Result<(), String> {
         let _writing = self.write_lock.lock().unwrap_or_else(|e| e.into_inner());
-        let mut writer: IndexWriter = self
-            .index
-            .writer(15_000_000)
+        let mut writer: IndexWriter = new_writer(&self.index)
             .map_err(|e| format!("Failed to create index writer: {e}"))?;
 
         for uid in uids {
@@ -911,7 +923,7 @@ mod tests {
         let (tmp, idx) = setup();
         // What older versions left: a writer per write, dropped before merging.
         for uid in 1..=30u32 {
-            let mut writer: IndexWriter = idx.index.writer(15_000_000).unwrap();
+            let mut writer: IndexWriter = new_writer(&idx.index).unwrap();
             // No merging, and the writer's threads finished before the next
             // one takes the lock (a plain drop left it busy on a loaded CI).
             writer.set_merge_policy(Box::new(tantivy::indexer::NoMergePolicy));

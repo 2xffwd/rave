@@ -414,6 +414,12 @@ mod tests {
         if crate::ocr::render::available() {
             expected.push("heic_preview");
         }
+        // Video frames where ffmpeg is installed (CI runners have it).
+        if crate::ocr::video::available() {
+            expected.push("video_thumbs");
+        }
+        // PSD previews come from the picture's composite in every build.
+        expected.push("psd_preview");
         expected.extend(["calendar_subscriptions", "calendar_caldav", "mcp", "webhooks"]);
         assert_eq!(json["capabilities"], serde_json::json!(expected));
         // Not in the demo: subscriptions fetch from other servers.

@@ -353,7 +353,7 @@ impl ChatIndex {
     }
 
     fn writer(&self) -> Result<IndexWriter, String> {
-        self.index.writer(15_000_000).map_err(|e| format!("Failed to create the chat index writer: {e}"))
+        super::engine::new_writer(&self.index).map_err(|e| format!("Failed to create the chat index writer: {e}"))
     }
 
     fn commit(&self, mut writer: IndexWriter) -> Result<(), String> {
