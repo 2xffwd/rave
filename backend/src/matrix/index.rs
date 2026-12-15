@@ -221,7 +221,7 @@ pub fn plain_text(content: &Value) -> String {
 /// details), as JSON; a reply's or thread's relations are left out.
 fn media_content(content: &Value) -> Option<String> {
     let mut out = serde_json::Map::new();
-    for key in ["msgtype", "body", "filename", "url", "file", "info"] {
+    for key in ["msgtype", "body", "filename", "url", "file", "info", "org.matrix.msc3245.voice"] {
         if let Some(v) = content.get(key) {
             out.insert(key.to_string(), v.clone());
         }
@@ -271,7 +271,10 @@ pub fn parse_event(ev: &Value) -> Parsed {
                 let info = &shown_content["info"];
                 (info["mimetype"].as_str().unwrap_or_default().to_string(), info["size"].as_u64().unwrap_or(0))
             });
-            let media = (shown.kind == "media" && !is_edit).then(|| media_content(shown_content)).flatten();
+            // An edit's file too: a placeholder the bridge later edits into
+            // the file (Chat files lists it; only the message's own is noted
+            // for keeping).
+            let media = (shown.kind == "media").then(|| media_content(shown_content)).flatten();
             Parsed::Message(Message {
                 event_id: target,
                 source,
@@ -327,6 +330,7 @@ pub fn kept_doc(k: chat_kept::Kept) -> ChatDoc {
         filename: k.filename,
         file_text: None,
         content_ts: k.ts,
+        media: k.media.unwrap_or_default(),
         ..Default::default()
     }
 }
@@ -579,6 +583,7 @@ impl Indexer {
                     content_ts: m.ts,
                     is_edit: m.is_edit,
                     edit_id: if m.is_edit { m.source.clone() } else { String::new() },
+                    media: m.media.clone().unwrap_or_default(),
                     ..Default::default()
                 };
                 Some(Op::Upsert { doc: Box::new(doc), file: m.file, source: m.source, media: m.media })

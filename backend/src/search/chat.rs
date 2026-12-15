@@ -90,6 +90,11 @@ pub struct ChatDoc {
     /// The message's own text (to come back when its edit is redacted);
     /// empty while only an edit is known.
     pub orig_body: String,
+    /// A file message's content as JSON (`msgtype`, `body`, `filename`,
+    /// `url`/`file`, `info`; see `matrix::index::media_content`), for
+    /// Files' *Chat files*; empty for text. An edit that turns a
+    /// placeholder into the file brings the file's.
+    pub media: String,
 }
 
 /// A redaction: delete `event_id` (or bring back the text an edit with this
@@ -274,6 +279,7 @@ struct Fields {
     is_edit: Field,
     edit_id: Field,
     orig_body: Field,
+    media: Field,
 }
 
 fn build_schema() -> (Schema, Fields) {
@@ -299,6 +305,7 @@ fn build_schema() -> (Schema, Fields) {
         is_edit: b.add_u64_field("is_edit", STORED),
         edit_id: b.add_text_field("edit_id", STRING | STORED),
         orig_body: b.add_text_field("orig_body", STORED),
+        media: b.add_text_field("media", STORED),
     };
     (b.build(), fields)
 }
@@ -386,6 +393,7 @@ impl ChatIndex {
             is_edit: u(self.fields.is_edit) == 1,
             edit_id: s(self.fields.edit_id),
             orig_body: s(self.fields.orig_body),
+            media: s(self.fields.media),
         }
     }
 
@@ -415,6 +423,9 @@ impl ChatIndex {
         doc.add_u64(f.is_edit, u64::from(d.is_edit));
         doc.add_text(f.edit_id, &d.edit_id);
         doc.add_text(f.orig_body, &d.orig_body);
+        if !d.media.is_empty() {
+            doc.add_text(f.media, &d.media);
+        }
         doc
     }
 
@@ -576,6 +587,55 @@ impl ChatIndex {
         self.commit(writer)
     }
 
+    /// File messages (newest first, at most `q.limit`) that carry their
+    /// file's content: what Files lists as *Chat files*. Read as they are
+    /// taken, so a page stops reading once it is full.
+    pub fn files(&self, q: &FileScan) -> Result<impl Iterator<Item = ChatDoc> + '_, String> {
+        let f = &self.fields;
+        let term = |field: Field, v: &str| -> Box<dyn Query> {
+            Box::new(TermQuery::new(Term::from_field_text(field, v), IndexRecordOption::Basic))
+        };
+        let any: Vec<(Occur, Box<dyn Query>)> = FILE_MSGTYPES.iter().map(|t| (Occur::Should, term(f.msgtype, t))).collect();
+        let mut clauses: Vec<(Occur, Box<dyn Query>)> = vec![(Occur::Must, Box::new(BooleanQuery::new(any)))];
+        if let Some(a) = &q.account {
+            clauses.push((Occur::Must, term(f.account, a)));
+        }
+        if let Some(r) = &q.room {
+            clauses.push((Occur::Must, term(f.room, r)));
+        }
+        if let Some(n) = &q.network {
+            clauses.push((Occur::Must, term(f.network, n)));
+        }
+        if let Some(sender) = &q.sender {
+            if sender.starts_with('@') && sender.contains(':') {
+                clauses.push((Occur::Must, term(f.sender, sender)));
+            } else {
+                let mut parser = QueryParser::for_index(&self.index, vec![f.sender_name]);
+                parser.set_conjunction_by_default();
+                clauses.push((Occur::Must, parser.parse_query_lenient(sender).0));
+            }
+        }
+        if q.after.is_some() || q.before.is_some() {
+            let lower = q.after.map_or(Bound::Unbounded, |t| Bound::Included(Term::from_field_i64(f.ts, t)));
+            let upper = q.before.map_or(Bound::Unbounded, |t| Bound::Excluded(Term::from_field_i64(f.ts, t)));
+            clauses.push((Occur::Must, Box::new(RangeQuery::new(lower, upper))));
+        }
+        let searcher = self.reader.searcher();
+        let docs = searcher
+            .search(&BooleanQuery::new(clauses), &TopDocs::with_limit(q.limit.max(1)).order_by_fast_field::<i64>("ts", Order::Desc))
+            .map_err(|e| format!("Chat files failed: {e}"))?;
+        Ok(docs.into_iter().filter_map(move |(_, address)| {
+            let doc: TantivyDocument = match searcher.doc(address) {
+                Ok(d) => d,
+                Err(e) => {
+                    tracing::warn!(error = %e, "Chat files: a message could not be read");
+                    return None;
+                }
+            };
+            Some(self.read_doc(&doc)).filter(|d| !d.media.is_empty() && !d.is_edit)
+        }))
+    }
+
     /// Search; returns one page of hits and the number of matches.
     pub fn search(&self, q: &ChatQuery) -> Result<(Vec<ChatHit>, usize), String> {
         let parsed = parse_query(&q.text);
@@ -658,6 +718,25 @@ impl ChatIndex {
     }
 }
 
+/// Which file messages [`ChatIndex::files`] looks at.
+#[derive(Debug, Clone, Default)]
+pub struct FileScan {
+    pub account: Option<String>,
+    pub room: Option<String>,
+    pub network: Option<String>,
+    /// A Matrix ID (exact) or words of the sender's name.
+    pub sender: Option<String>,
+    /// Sent at or after / before (ms).
+    pub after: Option<i64>,
+    pub before: Option<i64>,
+    /// Most messages read (newest first).
+    pub limit: usize,
+}
+
+/// The message types that carry a file (stickers are their own event type
+/// and never indexed).
+pub const FILE_MSGTYPES: [&str; 4] = ["m.file", "m.image", "m.video", "m.audio"];
+
 /// The longest start of `s` of at most `max` bytes, at a character boundary.
 fn head(s: &str, max: usize) -> &str {
     if s.len() <= max {
@@ -708,6 +787,9 @@ fn merge(old: Option<ChatDoc>, new: ChatDoc) -> ChatDoc {
             out.file_text = new.file_text;
             out.file_cut = new.file_cut;
         }
+        if !new.media.is_empty() {
+            out.media = new.media;
+        }
         return out;
     }
     // The message: its facts and own text; a newer edit's text if the edit
@@ -725,6 +807,9 @@ fn merge(old: Option<ChatDoc>, new: ChatDoc) -> ChatDoc {
         }
         if !old.msgtype.is_empty() {
             out.msgtype = old.msgtype;
+        }
+        if !old.media.is_empty() {
+            out.media = old.media;
         }
     }
     if out.file_text.is_none() {
@@ -1006,6 +1091,49 @@ mod tests {
         assert_eq!(count(q("in:inbox hello")), 0);
         ix.delete_account("external").unwrap();
         assert_eq!(count(q("hello")), 15);
+    }
+
+    fn file_msg(event: &str, ts: i64, name: &str, media: &str) -> ChatDoc {
+        ChatDoc { msgtype: "m.file".into(), filename: name.into(), body: String::new(), media: media.into(), ..msg(event, ts, "") }
+    }
+
+    #[test]
+    fn files_are_scanned_newest_first_with_their_content() {
+        let (_d, ix) = setup();
+        let media = r#"{"msgtype":"m.file","body":"a.pdf","url":"mxc://example.com/a","info":{"mimetype":"application/pdf","size":10}}"#;
+        let mut other = file_msg("$3", 3000, "c.pdf", media);
+        other.room = "!other:example.com".into();
+        other.network = String::new();
+        ix.apply(vec![file_msg("$1", 1000, "a.pdf", media), msg("$2", 2000, "just text"), other, file_msg("$4", 4000, "", "")], &[]).unwrap();
+        let ids = |scan: FileScan| ix.files(&FileScan { limit: 100, ..scan }).unwrap().map(|d| d.event_id).collect::<Vec<_>>();
+        assert_eq!(ids(FileScan::default()), ["$3", "$1"], "text and files without content left out");
+        assert_eq!(ids(FileScan { room: Some("!room:example.com".into()), ..Default::default() }), ["$1"]);
+        assert_eq!(ids(FileScan { network: Some("whatsapp".into()), ..Default::default() }), ["$1"]);
+        assert_eq!(ids(FileScan { after: Some(2000), ..Default::default() }), ["$3"]);
+        assert_eq!(ids(FileScan { sender: Some("Anna".into()), ..Default::default() }), ["$3", "$1"]);
+        assert_eq!(ids(FileScan { account: Some("external".into()), ..Default::default() }), Vec::<String>::new());
+        assert_eq!(ix.get("main", "$1").unwrap().media, media);
+        // A redacted file is gone from the list.
+        ix.apply(vec![], &[redact("$1")]).unwrap();
+        assert_eq!(ids(FileScan::default()), ["$3"]);
+    }
+
+    #[test]
+    fn a_placeholder_edited_into_a_file_lists_the_file() {
+        let (_d, ix) = setup();
+        let media = r#"{"msgtype":"m.image","body":"photo.jpg","url":"mxc://example.com/p"}"#;
+        let placeholder = msg("$1", 1000, "Waiting for attachment");
+        let mut edit = edit_of("$1", "$2", 2000, "");
+        (edit.msgtype, edit.filename, edit.media) = ("m.image".into(), "photo.jpg".into(), media.into());
+        // Either order.
+        ix.apply(vec![placeholder.clone(), edit.clone()], &[]).unwrap();
+        assert_eq!(ix.get("main", "$1").unwrap().media, media);
+        let (_d2, ix2) = setup();
+        ix2.apply(vec![edit], &[]).unwrap();
+        ix2.apply(vec![placeholder], &[]).unwrap();
+        let d = ix2.get("main", "$1").unwrap();
+        assert_eq!((d.media.as_str(), d.msgtype.as_str()), (media, "m.image"));
+        assert_eq!(ix2.files(&FileScan { limit: 10, ..Default::default() }).unwrap().count(), 1);
     }
 
     #[test]
