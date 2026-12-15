@@ -170,6 +170,17 @@ pub struct FileSourceMessage {
     pub attachment_id: String,
 }
 
+/// The chat message a file was saved from.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-export", ts(export))]
+pub struct FileSourceChat {
+    /// `main` or `external`.
+    pub account: String,
+    pub room_id: String,
+    pub event_id: String,
+}
+
 /// A file or folder of My files.
 #[derive(Debug, Clone, Serialize)]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
@@ -193,15 +204,26 @@ pub struct FileEntry {
     /// Changes with each new current version; send it back as `If-Match`.
     pub etag: String,
     pub version_id: Option<i64>,
-    /// `upload`, `attachment`, `editor`, `import`.
+    /// `upload`, `attachment`, `chat`, `editor`, `import`.
     pub source: String,
     /// For `attachment`: the message it came from.
     pub source_message: Option<FileSourceMessage>,
+    /// For `chat`: the chat message it came from.
+    pub source_chat: Option<FileSourceChat>,
     pub tags: Vec<MessageTag>,
     /// The folders it is in (`Projects/Specs`), in search results.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts-export", ts(optional))]
     pub path: Option<String>,
+}
+
+/// `chat:<account>/<room>/<event>` (room IDs hold no `/`; an event ID may).
+fn chat_source_parts(source: &str) -> Option<FileSourceChat> {
+    let rest = source.strip_prefix("chat:")?;
+    let mut parts = rest.splitn(3, '/');
+    let (account, room, event) = (parts.next()?, parts.next()?, parts.next()?);
+    (!account.is_empty() && !room.is_empty() && !event.is_empty())
+        .then(|| FileSourceChat { account: account.to_string(), room_id: room.to_string(), event_id: event.to_string() })
 }
 
 fn source_parts(source: &str, cipher: &FolderCipher) -> (String, Option<FileSourceMessage>) {
@@ -223,6 +245,7 @@ fn source_parts(source: &str, cipher: &FolderCipher) -> (String, Option<FileSour
 
 fn entry(f: FileRow, tags: Vec<MessageTag>, cipher: &FolderCipher) -> FileEntry {
     let (source, source_message) = source_parts(&f.source, cipher);
+    let source_chat = chat_source_parts(&f.source);
     let file_type = if f.is_folder() { "folder" } else { kinds::kind_of(&f.name, &f.mime) };
     FileEntry {
         id: f.id,
@@ -239,6 +262,7 @@ fn entry(f: FileRow, tags: Vec<MessageTag>, cipher: &FolderCipher) -> FileEntry 
         version_id: f.current_version_id,
         source,
         source_message,
+        source_chat,
         tags,
         path: None,
     }
@@ -1710,35 +1734,56 @@ pub async fn save_attachment(
         attachment.data = edited.bytes;
     }
     let mime = kinds::mime_for(&name, Some(&ct));
+    let saved = Saved { parent: body.parent_id, name, mime, source: format!("attachment:{folder}/{uid}/{index}"), default_folder: SAVED_FROM_MAIL, tags_of: Some((uid, folder)) };
+    save_copy(&services, &session, saved, attachment.data).await
+}
 
-    let store = store_for(&services, &session)?;
-    let quota = quota(&services, &session).await?;
-    let used = run(&services, &session, |c| fdb::usage(c).map(|u| u.used)).await?;
+/// A copy to keep in Files ([`save_copy`]).
+struct Saved {
+    /// The folder; `None`: `default_folder` at the top (made when missing).
+    parent: Option<i64>,
+    name: String,
+    mime: String,
+    /// The link back (`attachment:...`, `chat:...`).
+    source: String,
+    default_folder: &'static str,
+    /// The message (UID, folder) whose tags the file gets.
+    tags_of: Option<(u32, String)>,
+}
+
+/// Store `data` as a new file (a numbered name when the name is taken)
+/// within the quota; the same bytes saved twice share one blob. Answers
+/// 201 with the file.
+async fn save_copy(services: &AppServices, session: &SessionState, saved: Saved, data: Vec<u8>) -> Result<Response, AppError> {
+    let store = store_for(services, session)?;
+    let quota = quota(services, session).await?;
+    let used = run(services, session, |c| fdb::usage(c).map(|u| u.used)).await?;
     let room = quota.map(|q| q.saturating_sub(used)).unwrap_or(u64::MAX);
     let mut slot = upload_slot(&store)?;
-    let staged = store::stage_bytes(&store, attachment.data, crate::files::max_upload_bytes(&services.config), room, &mut slot).await.map_err(stage_error)?;
-    let source = format!("attachment:{folder}/{uid}/{index}");
+    let staged = store::stage_bytes(&store, data, crate::files::max_upload_bytes(&services.config), room, &mut slot).await.map_err(stage_error)?;
+    let Saved { parent, name, mime, source, default_folder, tags_of } = saved;
     let content = NewContent { sha256: staged.sha256.clone(), size: staged.size, mime, created_by: "web".into(), note: None, source };
 
     let lock = store::lock(&session.user_hash);
     let held = lock.lock().await;
     place(&store, staged).await?;
-    let cipher = cipher(&session);
+    let cipher = cipher(session);
     let now = crate::files::now();
-    let parent = body.parent_id;
-    let written = run(&services, &session, {
+    let written = run(services, session, {
         let content = content.clone();
         move |c| {
             fdb::tx(c, |c| {
                 let parent = match parent {
                     Some(p) => Some(p),
-                    None => fdb::ensure_folders(c, None, &[SAVED_FROM_MAIL.to_string()], now)?.0,
+                    None => fdb::ensure_folders(c, None, &[default_folder.to_string()], now)?.0,
                 };
                 let (f, _) = fdb::add_file(c, parent, &name, &content, OnExisting::Rename, quota, now)?;
                 // The message's tags become the file's own.
-                let tags = crate::db::tags::get_message_tags(c, uid, &folder).map_err(FilesError::Db)?;
-                for t in tags {
-                    fdb::set_tag(c, f.id, &t.id, true)?;
+                if let Some((uid, folder)) = &tags_of {
+                    let tags = crate::db::tags::get_message_tags(c, *uid, folder).map_err(FilesError::Db)?;
+                    for t in tags {
+                        fdb::set_tag(c, f.id, &t.id, true)?;
+                    }
                 }
                 one(c, fdb::get(c, f.id)?, &cipher)
             })
@@ -1748,7 +1793,7 @@ pub async fn save_attachment(
     let f = match written {
         Ok(f) => f,
         Err(e) => {
-            forget_unused_blob(&services, &session, &store, &content.sha256).await;
+            forget_unused_blob(services, session, &store, &content.sha256).await;
             return Err(e);
         }
     };
@@ -1758,8 +1803,59 @@ pub async fn save_attachment(
     if parent.is_none() {
         folders.push(0);
     }
-    publish(&services, &session, folders, vec![f.id]).await;
+    publish(services, session, folders, vec![f.id]).await;
     Ok((StatusCode::CREATED, Json(f)).into_response())
+}
+
+/// The default folder of *Save to Files* from a chat.
+#[cfg_attr(not(feature = "matrix"), allow(dead_code))]
+pub const SAVED_FROM_CHAT: &str = "Saved from chat";
+
+/// A chat file to save.
+#[cfg_attr(not(feature = "matrix"), allow(dead_code))]
+#[derive(Debug, Deserialize)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-export", ts(export))]
+pub struct SaveChatFileBody {
+    pub room_id: String,
+    pub event_id: String,
+    /// The folder; absent: *Saved from chat* at the top (made when missing).
+    #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub parent_id: Option<i64>,
+    /// Another name; absent: the file's (made storable).
+    #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub name: Option<String>,
+}
+
+/// `POST /api/files/sources/chat-files/save`: a file posted in one of the
+/// user's chats (one they may see) as a new file, linked back to its
+/// message (`source` `chat`). 404 without chat.
+pub async fn save_chat_file(Extension(session): Extension<SessionState>, services: AppServices, Json(body): Json<SaveChatFileBody>) -> Result<Response, AppError> {
+    #[cfg(feature = "matrix")]
+    {
+        let file = super::chat_media::chat_file(&session.user_hash, &body.room_id, &body.event_id).await?;
+        let name = match body.name.as_deref() {
+            Some(n) => names::clean_name(n).map_err(|e| files_error(FilesError::BadName(e)))?,
+            None => names::sanitize(&file.name, "file"),
+        };
+        let mime = kinds::mime_for(&name, Some(&file.mime));
+        let source = chat_source(file.account.as_str(), &body.room_id, &body.event_id);
+        let saved = Saved { parent: body.parent_id, name, mime, source, default_folder: SAVED_FROM_CHAT, tags_of: None };
+        save_copy(&services, &session, saved, file.data).await
+    }
+    #[cfg(not(feature = "matrix"))]
+    {
+        let _ = (session, services, body);
+        Err(AppError::NotFound("Chat is not available on this server".into()))
+    }
+}
+
+/// The link back of a file saved from a chat.
+#[cfg_attr(not(feature = "matrix"), allow(dead_code))]
+fn chat_source(account: &str, room: &str, event: &str) -> String {
+    format!("chat:{account}/{room}/{event}")
 }
 
 // ---------------------------------------------------------------------------
@@ -1995,13 +2091,6 @@ pub async fn list_mail_attachments(Extension(session): Extension<SessionState>, 
     Ok(Json(resp).into_response())
 }
 
-/// `GET /api/files/sources/chat-files`: files from chats. Not listed yet
-/// (TODO #79: Matrix media of the user's rooms, from the chat index); the
-/// place answers empty with `available: false`.
-pub async fn list_chat_files() -> Response {
-    Json(serde_json::json!({ "items": [], "available": false })).into_response()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2016,6 +2105,19 @@ mod tests {
         assert_eq!(cipher.decrypt(&crate::folder_cipher::FolderId::from(msg.folder_id.as_str())).unwrap(), "Projects/Harbor");
         assert_eq!(source_parts("upload", &cipher), ("upload".to_string(), None));
         assert_eq!(source_parts("attachment:broken", &cipher).1, None);
+    }
+
+    #[test]
+    fn chat_sources_link_back() {
+        let src = chat_source("external", "!room:example.com", "$ab/cd+ef");
+        assert_eq!(
+            chat_source_parts(&src),
+            Some(FileSourceChat { account: "external".into(), room_id: "!room:example.com".into(), event_id: "$ab/cd+ef".into() })
+        );
+        let cipher = FolderCipher::new(&[7u8; 32]);
+        assert_eq!(source_parts(&src, &cipher), ("chat".to_string(), None));
+        assert_eq!(chat_source_parts("chat:main/!room:example.com"), None);
+        assert_eq!(chat_source_parts("attachment:INBOX/1/0"), None);
     }
 
     #[test]

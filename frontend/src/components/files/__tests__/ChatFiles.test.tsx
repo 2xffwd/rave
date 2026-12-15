@@ -1,0 +1,170 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactElement } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useAuthStore } from "@/stores/useAuthStore";
+import { useUiStore } from "@/stores/useUiStore";
+import { chatItem, entry, requests, stubFilesServer } from "@/test/filesServer";
+import type { ChatFileGroup } from "@/types/files";
+import { ChatFilesView } from "../ChatFilesView";
+import { FilesSidebar } from "../FilesSidebar";
+import { SaveToFilesDialog } from "../SaveToFilesDialog";
+
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+
+function renderQ(ui: ReactElement) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+}
+
+const BOOK = "!book:example.com";
+const ALICE = "!alice:example.com";
+
+const GROUPS: ChatFileGroup[] = [
+  {
+    account: "main",
+    room_id: BOOK,
+    room_name: "Book club",
+    network: "signal",
+    date: 1765000000,
+    files: [
+      chatItem({ event_id: "$1", filename: "minutes.pdf" }),
+      chatItem({ event_id: "$2", filename: "agenda.docx", file_type: "docs" }),
+      chatItem({ event_id: "$3", filename: "cover.jpg", file_type: "images", content_type: "image/jpeg" }),
+      chatItem({ event_id: "$4", filename: "reading list.xlsx", file_type: "sheets" }),
+      chatItem({ event_id: "$5", filename: "notes.txt", file_type: "docs", own: true }),
+    ],
+  },
+  {
+    account: "main",
+    room_id: ALICE,
+    room_name: "Alice",
+    network: "whatsapp",
+    date: 1764900000,
+    files: [chatItem({ event_id: "$9", room_id: ALICE, room_name: "Alice", network: "whatsapp", filename: "beach.jpg", file_type: "images", sender_name: "Alice" })],
+  },
+];
+
+const shownNames = (root: HTMLElement) => within(root).queryAllByTestId("chat-file").map((r) => within(r).getAllByRole("button")[0].textContent);
+
+beforeEach(() => {
+  useAuthStore.setState({ accounts: [{ id: "a1", email: "alice@example.com", imapHost: "imap", smtpHost: "smtp" }], activeAccountId: "a1" });
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe("Chat files", () => {
+  it("on a desktop show each chat's first three files at once, then the rest on request", async () => {
+    const { fetchMock } = stubFilesServer({ chatGroups: GROUPS });
+    renderQ(<ChatFilesView isMobile={false} query="" />);
+    const groups = await screen.findAllByTestId("chat-file-group");
+    expect(groups).toHaveLength(2);
+    expect(requests(fetchMock, "GET", "/files/sources/chat-files")[0].url).toContain("group=chat");
+    const book = within(groups[0]);
+    expect(book.getByText("Book club")).toBeTruthy();
+    expect(book.getByText("5 files")).toBeTruthy();
+    expect(shownNames(groups[0])).toEqual(["minutes.pdf", "agenda.docx", "cover.jpg"]);
+    fireEvent.click(book.getByRole("button", { name: "Show 2 more files" }));
+    expect(shownNames(groups[0])).toEqual(["minutes.pdf", "agenda.docx", "cover.jpg", "reading list.xlsx", "notes.txt"]);
+    expect(book.getByText(/You ·/)).toBeTruthy();
+    fireEvent.click(book.getByRole("button", { name: "Show fewer" }));
+    expect(shownNames(groups[0])).toHaveLength(3);
+    expect(shownNames(groups[1])).toEqual(["beach.jpg"]);
+    expect(within(groups[1]).queryByRole("button", { name: /more file/ })).toBeNull();
+  });
+
+  it("on a phone fold each chat to its newest file's name and how many more", async () => {
+    stubFilesServer({ chatGroups: GROUPS });
+    renderQ(<ChatFilesView isMobile query="" />);
+    const groups = await screen.findAllByTestId("chat-file-group");
+    expect(shownNames(groups[0])).toEqual([]);
+    expect(within(groups[0]).getByText(/minutes\.pdf \+4/)).toBeTruthy();
+    const toggle = within(groups[0]).getByRole("button", { expanded: false });
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(shownNames(groups[0])).toHaveLength(5);
+  });
+
+  it("can be one flat list, and filtered by type, sender, chat, network and date", async () => {
+    const { fetchMock } = stubFilesServer({ chatGroups: GROUPS });
+    renderQ(<ChatFilesView isMobile={false} query="" />);
+    await screen.findAllByTestId("chat-file-group");
+    fireEvent.click(screen.getByRole("button", { name: "One list" }));
+    await waitFor(() => expect(screen.getAllByTestId("chat-file")).toHaveLength(6));
+    const last = () => requests(fetchMock, "GET", "/files/sources/chat-files").at(-1)!.url;
+    expect(last()).not.toContain("group=");
+    // In one list each file names its chat.
+    expect(within(screen.getAllByTestId("chat-file")[5]).getByText(/Alice ·/)).toBeTruthy();
+    fireEvent.change(screen.getByRole("combobox", { name: "Type" }), { target: { value: "pdf" } });
+    await waitFor(() => expect(last()).toContain("type=pdf"));
+    fireEvent.change(screen.getByRole("combobox", { name: "Network" }), { target: { value: "whatsapp" } });
+    await waitFor(() => expect(last()).toContain("network=whatsapp"));
+    fireEvent.change(screen.getByRole("textbox", { name: "Sender" }), { target: { value: "Bob" } });
+    await waitFor(() => expect(last()).toContain("sender=Bob"));
+    fireEvent.change(screen.getByRole("textbox", { name: "Chat" }), { target: { value: "book" } });
+    await waitFor(() => expect(last()).toContain("chat=book"));
+    fireEvent.change(screen.getByLabelText("After"), { target: { value: "2026-12-01" } });
+    await waitFor(() => expect(last()).toContain("after=2026-12-01"));
+  });
+
+  it("load more pages, joining a chat that comes again", async () => {
+    const many: ChatFileGroup[] = [
+      { ...GROUPS[0], files: Array.from({ length: 150 }, (_, i) => chatItem({ event_id: `$p${i}`, filename: `page${i}.pdf` })) },
+    ];
+    const { fetchMock } = stubFilesServer({ chatGroups: many });
+    renderQ(<ChatFilesView isMobile={false} query="" />);
+    const groups = await screen.findAllByTestId("chat-file-group");
+    expect(within(groups[0]).getByText("100 files")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Load more" }));
+    await waitFor(() => expect(within(screen.getAllByTestId("chat-file-group")[0]).getByText("150 files")).toBeTruthy());
+    expect(screen.getAllByTestId("chat-file-group")).toHaveLength(1);
+    expect(requests(fetchMock, "GET", "/files/sources/chat-files").at(-1)!.url).toContain("offset=100");
+    expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
+  });
+
+  it("saves one to My files, and shows it in its chat", async () => {
+    const { fetchMock } = stubFilesServer({ chatGroups: GROUPS });
+    renderQ(<ChatFilesView isMobile={false} query="" />);
+    await screen.findAllByTestId("chat-file-group");
+    fireEvent.click(screen.getByRole("button", { name: "Save beach.jpg to Files" }));
+    const dialog = await screen.findByRole("dialog", { name: "Save to Files" });
+    expect(within(dialog).getByText("The file keeps a link to its message in the chat.")).toBeTruthy();
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Save to “Saved from chat”" }));
+    await waitFor(() =>
+      expect(requests(fetchMock, "POST", "/files/sources/chat-files/save")).toEqual([{ url: "/files/sources/chat-files/save", body: { room_id: ALICE, event_id: "$9" } }]),
+    );
+
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Actions for beach.jpg" }), { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Show in chat" }));
+    const ui = useUiStore.getState();
+    expect(ui.chatRoomId).toBe(ALICE);
+    expect(ui.viewMode).toBe("chat");
+  });
+
+  it("are a place in the sidebar only when chat is set up", async () => {
+    stubFilesServer({});
+    const onPlace = vi.fn();
+    const { unmount } = renderQ(<FilesSidebar place={{ kind: "folder", id: null }} openPath={[]} onPlace={onPlace} />);
+    await screen.findByText("Mail attachments");
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Chat files" })).toBeNull());
+    unmount();
+    stubFilesServer({ chatGroups: GROUPS });
+    renderQ(<FilesSidebar place={{ kind: "folder", id: null }} openPath={[]} onPlace={onPlace} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Chat files" }));
+    expect(onPlace).toHaveBeenCalledWith({ kind: "chat" });
+  });
+});
+
+describe("Save to Files from a chat", () => {
+  it("starts in *Saved from chat* when it is there and sends another name", async () => {
+    const { fetchMock } = stubFilesServer({ items: [entry({ id: 2, name: "Saved from chat", kind: "folder" })] });
+    renderQ(<SaveToFilesDialog chatFile={{ roomId: BOOK, eventId: "$1", filename: "minutes.pdf" }} onClose={() => {}} />);
+    const dialog = await screen.findByRole("dialog", { name: "Save to Files" });
+    const path = within(dialog).getByRole("navigation", { name: "Path" });
+    await waitFor(() => expect(within(path).getByRole("button", { name: "Saved from chat" }).getAttribute("aria-current")).toBe("location"));
+    fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "December minutes.pdf" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save here" }));
+    await waitFor(() =>
+      expect(requests(fetchMock, "POST", "/files/sources/chat-files/save")[0]?.body).toEqual({ room_id: BOOK, event_id: "$1", parent_id: 2, name: "December minutes.pdf" }),
+    );
+  });
+});

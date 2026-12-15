@@ -95,21 +95,54 @@ pub async fn media(
     Query(q): Query<MediaQuery>,
     headers: HeaderMap,
 ) -> Result<Response, AppError> {
-    let (c, room) = joined(&session.user_hash, &id).await?;
-    super::chat_actions::check_visible(&session.user_hash, &c, &id, &event_id).await?;
-    let eid = OwnedEventId::try_from(event_id.as_str()).map_err(|_| AppError::BadRequest("bad event id".to_string()))?;
-    let not_found = || AppError::NotFound("No such file".to_string());
-    let ev = room.load_or_fetch_event(&eid, None).await.map_err(|_| not_found())?;
+    let found = message_content(&session.user_hash, &id, &event_id).await?;
+    let content = &found.content;
+    if let Some(index) = q.preview {
+        return preview_image(&found.client.client, content, index).await;
+    }
+    let msgtype = found.msgtype.as_deref().ok_or_else(no_file)?;
+    let (data, mime) = fetch_bytes(&found.client.client, msgtype, content, flag(&q.thumbnail)).await?;
+    let name = q
+        .name
+        .as_deref()
+        .filter(|n| !n.trim().is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| content_name(content));
+    Ok(file_response(data, &mime, &clean_filename(&name), flag(&q.download), headers.get(header::RANGE)))
+}
+
+fn no_file() -> AppError {
+    AppError::NotFound("No such file".to_string())
+}
+
+/// A message of a joined room the user may see, with the content its file
+/// is in.
+pub(crate) struct MessageContent {
+    pub client: std::sync::Arc<crate::matrix::UserClient>,
+    /// The content shown: a media edit's new content, a kept file's noted one.
+    pub content: Value,
+    /// `m.image`, `m.file`, `m.video`, `m.audio` or `m.sticker`; `None` for
+    /// a message without a file.
+    pub msgtype: Option<String>,
+}
+
+/// The message `event_id` of the user's joined room `id`, as its file is
+/// served (not one hidden by a removal of history or of the message).
+pub(crate) async fn message_content(user: &str, id: &str, event_id: &str) -> Result<MessageContent, AppError> {
+    let (c, room) = joined(user, id).await?;
+    super::chat_actions::check_visible(user, &c, id, event_id).await?;
+    let eid = OwnedEventId::try_from(event_id).map_err(|_| AppError::BadRequest("bad event id".to_string()))?;
+    let ev = room.load_or_fetch_event(&eid, None).await.map_err(|_| no_file())?;
     let v: Value = ev.raw().deserialize_as().unwrap_or_default();
     // A deleted file the user kept (its content noted when it arrived; the
     // homeserver pruned the event's): that content.
     let kept = if v["unsigned"]["redacted_because"].is_object() || v["content"].as_object().is_some_and(|o| o.is_empty()) {
-        crate::matrix::index::kept_media(&session.user_hash, c.account, &event_id).await
+        crate::matrix::index::kept_media(user, c.account, event_id).await
     } else {
         None
     };
-    let (v, content) = match kept {
-        Some(k) => (json!({ "type": "m.room.message" }), k),
+    let (kind, content) = match kept {
+        Some(k) => (Some("m.room.message".to_string()), k),
         None => {
             let content = match latest_media_edit(&c, &room, &eid).await {
                 // A placeholder the bridge later edited into the file (Google
@@ -118,21 +151,31 @@ pub async fn media(
                 Some(edited) => edited,
                 None => v["content"].clone(),
             };
-            (v, content)
+            (v["type"].as_str().map(str::to_string), content)
         }
     };
-    let content = &content;
-    if let Some(index) = q.preview {
-        return preview_image(&c.client, content, index).await;
-    }
-    let msgtype = match v["type"].as_str() {
-        Some("m.room.message") => content["msgtype"].as_str().filter(|t| MEDIA_TYPES.contains(t)),
-        Some("m.sticker") => Some("m.sticker"),
+    let msgtype = match kind.as_deref() {
+        Some("m.room.message") => content["msgtype"].as_str().filter(|t| MEDIA_TYPES.contains(t)).map(str::to_string),
+        Some("m.sticker") => Some("m.sticker".to_string()),
         _ => None,
-    }
-    .ok_or_else(not_found)?;
-    let (data, mime) = media::fetch(&c.client, msgtype, content, flag(&q.thumbnail)).await.map_err(|e| match e {
-        FetchError::NotFound => not_found(),
+    };
+    Ok(MessageContent { client: c, content, msgtype })
+}
+
+/// A media message's file name: `filename`, else `body`, else "file".
+pub(crate) fn content_name(content: &Value) -> String {
+    content["filename"]
+        .as_str()
+        .filter(|f| !f.is_empty())
+        .or_else(|| content["body"].as_str().filter(|b| !b.is_empty()))
+        .unwrap_or("file")
+        .to_string()
+}
+
+/// The file (or its thumbnail) of a media content, decrypted, with its type.
+pub(crate) async fn fetch_bytes(client: &matrix_sdk::Client, msgtype: &str, content: &Value, thumbnail: bool) -> Result<(Vec<u8>, String), AppError> {
+    media::fetch(client, msgtype, content, thumbnail).await.map_err(|e| match e {
+        FetchError::NotFound => no_file(),
         FetchError::TooLarge => AppError::Status {
             status: StatusCode::PAYLOAD_TOO_LARGE,
             code: CHAT_FILE_TOO_LARGE,
@@ -142,15 +185,58 @@ pub async fn media(
             tracing::warn!(error = %e, "Matrix: media download failed");
             AppError::Status { status: StatusCode::BAD_GATEWAY, code: "CHAT_MEDIA_FAILED", message: "The file could not be fetched".to_string() }
         }
-    })?;
-    let name = q
-        .name
-        .as_deref()
-        .filter(|n| !n.trim().is_empty())
-        .or_else(|| content["filename"].as_str().filter(|f| !f.is_empty()))
-        .or_else(|| content["body"].as_str())
-        .unwrap_or("file");
-    Ok(file_response(data, &mime, &clean_filename(name), flag(&q.download), headers.get(header::RANGE)))
+    })
+}
+
+/// A chat file as Files saves or converts it: bytes, type, a clean name.
+pub(crate) struct ChatFile {
+    pub data: Vec<u8>,
+    pub mime: String,
+    pub name: String,
+    pub account: crate::matrix::Account,
+}
+
+/// The file of an image, file, video or audio message (not a sticker) the
+/// user may see.
+pub(crate) async fn chat_file(user: &str, id: &str, event_id: &str) -> Result<ChatFile, AppError> {
+    let found = message_content(user, id, event_id).await?;
+    let msgtype = found.msgtype.as_deref().filter(|t| MEDIA_TYPES.contains(t)).ok_or_else(no_file)?;
+    let (data, mime) = fetch_bytes(&found.client.client, msgtype, &found.content, false).await?;
+    Ok(ChatFile { data, mime, name: clean_filename(&content_name(&found.content)), account: found.client.account })
+}
+
+/// `GET /api/chat/rooms/{id}/media/{event_id}/preview.pdf`: an office file
+/// posted in a chat as PDF for the preview, through the converter (and
+/// cache) mail attachments and Files use.
+pub async fn preview_pdf(
+    Extension(session): Extension<SessionState>,
+    services: super::AppServices,
+    Path((id, event_id)): Path<(String, String)>,
+) -> Result<Response, AppError> {
+    use super::messages::office_preview::{busy, converted_pdf, pdf_stem, status as preview_status};
+    use crate::office_preview::{looks_like, office_extension};
+    let Some(converter) = services.office_preview.clone() else {
+        return Err(AppError::NotFound("Office previews are not enabled on this server".into()));
+    };
+    let Some(_slot) = converter.begin(&session.user_hash) else {
+        return Ok(busy(StatusCode::TOO_MANY_REQUESTS, "Other previews are still being converted", "5"));
+    };
+    let file = chat_file(&session.user_hash, &id, &event_id).await?;
+    let Some(ext) = office_extension(&file.mime, Some(&file.name)).filter(|e| converter.handles(e)) else {
+        return Err(preview_status(StatusCode::UNSUPPORTED_MEDIA_TYPE, "PREVIEW_UNSUPPORTED_TYPE", "Not an office document"));
+    };
+    if file.data.is_empty() {
+        return Err(preview_status(StatusCode::UNPROCESSABLE_ENTITY, "PREVIEW_UNREADABLE", "The file is empty"));
+    }
+    if file.data.len() as u64 > converter.max_bytes {
+        return Err(preview_status(StatusCode::PAYLOAD_TOO_LARGE, "PREVIEW_TOO_LARGE", "The file is too large to preview"));
+    }
+    // LibreOffice goes by the content, not the name.
+    if !looks_like(ext, &file.data) {
+        return Err(preview_status(StatusCode::UNSUPPORTED_MEDIA_TYPE, "PREVIEW_UNSUPPORTED_TYPE", "Not an office document"));
+    }
+    let stem = Some(pdf_stem(&file.name)).filter(|s| !s.trim().is_empty()).unwrap_or_else(|| "file".to_string());
+    converted_pdf(&session, &services.db_pool_manager, &converter, ext, &file.data, &stem).await
 }
 
 /// Avatar thumbnail sizes the web app asks for (CSS pixels 24–48 at 1× and

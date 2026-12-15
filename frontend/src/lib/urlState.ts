@@ -132,7 +132,7 @@ export function hashToView(hash: string): UrlView | null {
       const p = decoded[1];
       let place: string | null = null;
       if (p === "search") place = query ? `search:${query}` : null;
-      else if (p === "recent" || p === "trash" || p === "mail") place = p;
+      else if (p === "recent" || p === "trash" || p === "mail" || p === "chat") place = p;
       else if (p !== undefined && /^[1-9]\d{0,15}$/.test(p)) place = p;
       return { ...DEFAULT_VIEW, viewMode: "files", filesPlace: place };
     }

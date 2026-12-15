@@ -56,6 +56,7 @@ pub mod drafts;
 pub mod export_notice;
 pub mod fetch_accounts;
 pub mod files;
+pub mod files_chat;
 pub mod files_import;
 pub mod filter_suggestions;
 pub mod filters;
@@ -1208,7 +1209,8 @@ pub fn create_router(svc: AppServices) -> Router {
         .route("/files/trash", get(files::trash_list))
         .route("/files/trash/empty", post(files::empty_trash))
         .route("/files/sources/mail-attachments", get(files::list_mail_attachments))
-        .route("/files/sources/chat-files", get(files::list_chat_files))
+        .route("/files/sources/chat-files", get(files_chat::list))
+        .route("/files/sources/chat-files/save", post(files::save_chat_file))
         .route("/files/import", get(files_import::list))
         .route("/files/import/drive", post(files_import::start_drive))
         .route("/files/import/takeout", post(files_import::takeout).layer(axum::extract::DefaultBodyLimit::disable()))
@@ -1307,6 +1309,7 @@ pub fn create_router(svc: AppServices) -> Router {
             .route("/chat/rooms/{id}/members", get(chat_compose::members))
             .route("/chat/rooms/{id}/members/{user}", get(chat_profile::profile))
             .route("/chat/rooms/{id}/media/{event_id}", get(chat_media::media))
+            .route("/chat/rooms/{id}/media/{event_id}/preview.pdf", get(chat_media::preview_pdf))
             .route("/chat/avatar", get(chat_media::avatar))
             .route(
                 "/chat/rooms/{id}/attachments",

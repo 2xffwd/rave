@@ -106,7 +106,7 @@ describe("urlState", () => {
     expect(hashToView("#/tasks/x/y")).toEqual({ ...DEFAULT_VIEW, viewMode: "tasks" });
   });
   it("round-trips the Files view and its places", () => {
-    for (const place of [null, "12", "recent", "trash", "mail", "search:type:pdf tag:\"to do\" budget"]) {
+    for (const place of [null, "12", "recent", "trash", "mail", "chat", "search:type:pdf tag:\"to do\" budget"]) {
       const v = { ...DEFAULT_VIEW, viewMode: "files" as const, filesPlace: place };
       expect(hashToView(viewToHash(v))).toEqual(v);
     }

@@ -140,7 +140,7 @@ export function FilesSidebar({
   // Chat files: listed once the server has them (`available`).
   const chat = useQuery({
     queryKey: ["files", "chat-files"],
-    queryFn: () => apiGet<{ items: unknown[]; available: boolean }>("/files/sources/chat-files"),
+    queryFn: () => apiGet<{ items: unknown[]; available: boolean }>("/files/sources/chat-files?limit=1"),
     staleTime: 60 * 60_000,
   });
   const activeFolder = place.kind === "folder" ? place.id : null;
@@ -210,10 +210,10 @@ export function FilesSidebar({
           </li>
           {chat.data?.available && (
             <li>
-              <span className={cn(ITEM, "cursor-default text-muted-foreground hover:bg-transparent")}>
-                <MessageCircle className="size-4 shrink-0" aria-hidden />
+              <button type="button" onClick={() => onPlace({ kind: "chat" })} className={cn(ITEM, place.kind === "chat" && ACTIVE)} aria-current={place.kind === "chat" ? "page" : undefined}>
+                <MessageCircle className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                 {t("chatFiles")}
-              </span>
+              </button>
             </li>
           )}
         </ul>

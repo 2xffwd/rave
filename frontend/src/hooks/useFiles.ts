@@ -27,6 +27,7 @@ import type {
   FilesUsage,
   FileVersionsResponse,
   MailAttachmentsResponse,
+  ChatFilesResponse,
 } from "@/types/files";
 
 /*
@@ -210,6 +211,35 @@ export function useMailAttachments(filter: MailAttachmentFilter, grouped: boolea
   });
 }
 
+/** Filters of the chat files place. */
+export interface ChatFileFilter {
+  q?: string;
+  type?: string;
+  sender?: string;
+  chat?: string;
+  network?: string;
+  after?: string;
+  before?: string;
+}
+
+/** Files posted in chats, a page at a time (newest first), by chat or as one list. */
+export function useChatFiles(filter: ChatFileFilter, grouped: boolean, enabled = true) {
+  return useInfiniteQuery({
+    queryKey: [...FILES, "chat-files", filter, grouped],
+    queryFn: ({ pageParam }) => {
+      const p = new URLSearchParams({ limit: "100" });
+      for (const [k, v] of Object.entries(filter)) if (v) p.set(k, v);
+      if (grouped) p.set("group", "chat");
+      if (pageParam) p.set("offset", String(pageParam));
+      return apiGet<ChatFilesResponse>(`/files/sources/chat-files?${p}`);
+    },
+    initialPageParam: 0,
+    getNextPageParam: (last) => last.next_offset ?? undefined,
+    enabled,
+    placeholderData: keepPreviousData,
+  });
+}
+
 /** A change, then the lists again; a failure is a toast in the language shown. */
 function useFilesMutation<A, T>(fn: (arg: A) => Promise<T>, options: { quiet?: boolean } = {}) {
   const qc = useQueryClient();
@@ -295,6 +325,19 @@ export const useSaveAttachmentToFiles = () =>
         `/messages/${encodeURIComponent(folder)}/${uid}/attachments/${encodeURIComponent(attachmentId)}/save-to-files`,
         { ...(parent != null ? { parent_id: parent } : {}), ...(name ? { name } : {}), ...(imageOps?.length ? { image_ops: imageOps } : {}) },
       ),
+    { quiet: true },
+  );
+
+/** Save a file posted in a chat to My files (no folder: *Saved from chat*). */
+export const useSaveChatFileToFiles = () =>
+  useFilesMutation(
+    ({ roomId, eventId, parent, name }: { roomId: string; eventId: string; parent?: number | null; name?: string }) =>
+      apiPost<FileEntry>("/files/sources/chat-files/save", {
+        room_id: roomId,
+        event_id: eventId,
+        ...(parent != null ? { parent_id: parent } : {}),
+        ...(name ? { name } : {}),
+      }),
     { quiet: true },
   );
 

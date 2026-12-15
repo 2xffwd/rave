@@ -387,7 +387,7 @@ More in [tasks](tasks.md).
 Off unless the administrator turns it on (`FILES_ENABLED`, see
 [configuration](configuration.md)); then *Files* is in the side rail, and can be one of the tabs
 at the bottom on phones (Settings → Mobile). Its sidebar has *My files* (a tree of your folders),
-*Recent* and *Trash*, then *Mail attachments*.
+*Recent* and *Trash*, then *Mail attachments* and, when chat is set up, *Chat files*.
 
 - **Upload** with the Upload button (files, or a whole folder), by dragging files and folders
   from your computer onto the list, onto a folder in the list or in the tree, or by pasting
@@ -429,7 +429,7 @@ at the bottom on phones (Settings → Mobile). Its sidebar has *My files* (a tre
 - **Tags**: the same tags as mail, one list for both. *Save to Files* from a mail attachment
   (the folder button beside each attachment of a message, in its preview, and in *Mail
   attachments*) copies the message's tags and keeps a link back to the message; the default
-  folder is *Saved from mail*. *Attach from Files* (the folder button in the composer) attaches
+  folder is *Saved from mail* (*Saved from chat* for a file from *Chat files*). *Attach from Files* (the folder button in the composer) attaches
   files from My files to the message.
 - **Search** (the field above the list; operators show as chips) in the mail syntax: `tag:`, `-tag:`, `type:docs|sheets|slides|pdf|images|other`,
   `name:`, `in:Projects/Specs` (or `in:trash`), `larger:10M`, `smaller:500k`, `before:` and
@@ -440,6 +440,19 @@ at the bottom on phones (Settings → Mobile). Its sidebar has *My files* (a tre
   Files*;
   invitations, contact cards, signatures and delivery reports are left out. Nothing is copied:
   they follow the mail.
+- **Chat files** (when chat is set up): the pictures, documents, videos and audio files posted in
+  your chats, of every network and both accounts, older history and encrypted chats included,
+  newest first. By chat, the chat's first three files show at once with *Show N more* (on a
+  phone a chat folds to its newest file's name and how many more), or as one list that names
+  each file's chat. Filter by type, sender, chat, network and date, or with the search above the
+  list (`type:`, `from:`, `in:` with a chat's name, `larger:`/`smaller:`, dates and words in the
+  name). Each file can be previewed (office files through the converter, as mail attachments),
+  downloaded, saved to My files (*Saved from chat* unless you pick a folder; the file keeps a
+  link back to its message, under *Details*) or followed to its message with *Show in chat*.
+  Stickers and voice messages are left out, and so is what you removed from your history (a
+  message, or a conversation's history, [chat](chat.md)) or what was deleted in the chat.
+  Nothing is copied: the files come from the chat when opened. They are found through the chat
+  search index, so a chat's files show once its history has been read.
 - **Storage**: the same bytes are stored once per user (a file saved twice, or a version that
   goes back to earlier content, takes no more room). A quota per user (5 GB by default) counts
   versions and the trash. Uploads stream to disk, so large files need no memory. Downloads are

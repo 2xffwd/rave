@@ -66,6 +66,7 @@ import { FilesSidebar } from "./FilesSidebar";
 import { FileTable, type FileAction, type RowMenu } from "./FileTable";
 import { FolderPickerDialog } from "./FolderPickerDialog";
 import { MailAttachmentsView } from "./MailAttachmentsView";
+import { ChatFilesView } from "./ChatFilesView";
 import { LoadMore, NameDialog, TagMenu } from "./parts";
 import { UploadTray } from "./UploadTray";
 
@@ -134,7 +135,9 @@ export function FilesPanel() {
   const [pending, setPending] = useState<Pending>(null);
   const [dragOver, setDragOver] = useState(false);
   const [crumbOver, setCrumbOver] = useState<number | "top" | null>(null);
+  // The search of a virtual place (mail attachments, chat files).
   const [mailQuery, setMailQuery] = useState("");
+  const virtual = place.kind === "mail" || place.kind === "chat";
   const fileInput = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
   const dragDepth = useRef(0);
@@ -356,7 +359,7 @@ export function FilesPanel() {
       return;
     }
     if (selected.size === 0) return;
-    if (e.key === "Delete" && !inTrash && place.kind !== "mail") {
+    if (e.key === "Delete" && !inTrash && !virtual) {
       e.preventDefault();
       toTrash([...selected]);
     } else if (e.key === "F2" && selected.size === 1) {
@@ -415,7 +418,9 @@ export function FilesPanel() {
           ? t("trash")
           : place.kind === "mail"
             ? t("mailAttachments")
-            : t("searchResults");
+            : place.kind === "chat"
+              ? t("chatFiles")
+              : t("searchResults");
 
   const sidebar = (close?: () => void) => (
     <FilesSidebar
@@ -458,6 +463,7 @@ export function FilesPanel() {
 
   const body = () => {
     if (place.kind === "mail") return <MailAttachmentsView isMobile={isMobile} query={mailQuery} />;
+    if (place.kind === "chat") return <ChatFilesView isMobile={isMobile} query={mailQuery} />;
     if (current?.isLoading) {
       return (
         <div className="flex justify-center p-6">
@@ -637,8 +643,8 @@ export function FilesPanel() {
               {t("emptyTrash")}
             </Button>
           )}
-          {place.kind !== "mail" && <FilesViewToggle />}
-          {!isMobile && place.kind !== "mail" && (
+          {!virtual && <FilesViewToggle />}
+          {!isMobile && !virtual && (
             <Button
               variant="ghost"
               size="icon-sm"
@@ -654,14 +660,14 @@ export function FilesPanel() {
         {/* The selection bar lies over the search bar, so the list does not move when a row is selected. */}
         <div className="relative">
           <FilesSearchBar
-            value={place.kind === "search" ? place.query : place.kind === "mail" ? mailQuery : ""}
+            value={place.kind === "search" ? place.query : virtual ? mailQuery : ""}
           onSearch={(q) => {
-            if (place.kind === "mail") setMailQuery(q);
+            if (virtual) setMailQuery(q);
             else if (q) goTo({ kind: "search", query: q });
             else if (place.kind === "search") goTo({ kind: "folder", id: null });
           }}
         />
-        {selected.size > 0 && place.kind !== "mail" && (
+        {selected.size > 0 && !virtual && (
           <div className="absolute inset-0 z-10 flex items-center gap-1 overflow-hidden border-b border-border bg-[color-mix(in_oklab,var(--primary)_5%,var(--background))] px-2 sm:px-4" role="toolbar" aria-label={t("selectionActions")} data-testid="files-selection-bar">
             <Button variant="ghost" size="icon-sm" aria-label={t("clearSelection")} onClick={() => (setSelected(new Set()), setSelecting(false))}>
               <X className="size-4" />
@@ -726,7 +732,7 @@ export function FilesPanel() {
           <FileDetails key={detailsFor} id={detailsFor} onClose={() => setShowDetails(false)} className="h-full" />
         </aside>
       )}
-      {showDetails && !isMobile && detailsFor === null && place.kind !== "mail" && (
+      {showDetails && !isMobile && detailsFor === null && !virtual && (
         // Nothing selected and no folder open (the top of My files, Recent,
         // Trash, a search): say what the panel is for instead of nothing.
         <aside className="w-80 shrink-0 border-l border-border p-4" aria-label={t("details.title")} data-testid="file-details-empty">
