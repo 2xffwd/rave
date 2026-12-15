@@ -1,7 +1,8 @@
 # Rave without Docker: Debian 13 and Proxmox LXC
 
 The same setup as the [Docker stack](../stack/README.md) (Rave and a Dovecot mail store, with
-Apache Tika as an optional second reader of attachment text, off on new installs), installed from Debian 13 packages
+previews of Word and PowerPoint files, and Apache Tika as an optional second reader of attachment
+text, off on new installs), installed from Debian 13 packages
 and Rave's release tarball, with systemd services instead of containers. For a Proxmox VE host there is a
 script that makes the container and runs the installer in it:
 [docs/proxmox.md](../../docs/proxmox.md).
@@ -9,7 +10,7 @@ script that makes the container and runs the installer in it:
 | File | |
 |---|---|
 | `install.sh` | Runs as root inside a fresh Debian 13 (trixie) container or VM and installs everything. Safe to run again. |
-| `rave-admin` | Users, administrators, export, backup, update and rollback, chat and Tika; installed as `/usr/local/sbin/rave-admin`. The counterpart of the stack's `rave-stack`. |
+| `rave-admin` | Users, administrators, export, backup, update and rollback, chat, Office previews and Tika; installed as `/usr/local/sbin/rave-admin`. The counterpart of the stack's `rave-stack`. |
 | `proxmox-rave.sh` | Runs on a Proxmox VE 8/9 host: creates the LXC container and runs `install.sh` in it. |
 | `PORTING.md` | Notes for porting it to community-scripts.org's framework. |
 
@@ -35,6 +36,7 @@ environment (the list is at the top of `install.sh`):
 | `RAVE_ADMIN_USER`, `RAVE_ADMIN_PASSWORD` | none | A first user who is an administrator. Without a password a random one is printed once. |
 | `RAVE_ADMIN_REQUIRE_2FA` | `true` | Administrators need two-step verification before Administration opens. |
 | `RAVE_TIKA` | `0` | `1` adds [Apache Tika](#tika-optional) (Java, up to 1.5 GB of memory) for the few formats Rave does not read itself: xlsb and Word/Excel 95. Rave 0.18 and later reads PDF, Office and OpenDocument attachments itself; before 0.18, without Tika only attachment names are indexed. Running `install.sh` again keeps a Tika that is installed (installs before 0.18 had it on by default) unless you give `RAVE_TIKA=0`, which stops it; `rave-admin tika remove` also removes it and Java. |
+| `RAVE_OFFICE` | `1` | [Office previews](#office-previews): Word, PowerPoint, OpenDocument text and RTF attachments and files shown as PDF, by Rave's converter with ArtCraft's command-line tools (about 230 MB; Rave 0.19 and later). With an older `RAVE_VERSION` it is set up by the update to 0.19. Running `install.sh` again keeps what is there: an install made before 0.19 gets it with `rave-admin office install`. `0` stops it; `rave-admin office remove` also removes it. |
 | `RAVE_CHAT` | none | `1` (WhatsApp and Signal) or a list of bridges (`whatsapp,signal,slack`): turns on [chat with the bridges](#chat) at the end, with `rave-admin chat enable`. Not remembered: later it is `rave-admin chat enable` / `disable`. |
 | `RAVE_PORT`, `RAVE_TRUSTED_PROXIES` | `3001`, private ranges | Rave's port, and whose `X-Forwarded-For` it believes. Set it to your proxy's address (`10.0.0.5/32`): anything listed may claim any client address, so with all private ranges a LAN machine that reaches Rave directly can escape the per-source sign-in limits. |
 
@@ -48,6 +50,7 @@ settings.
 |---|---|---|---|
 | Rave | release tarball, `/opt/rave/<version>`, `/opt/rave/current` | `0.0.0.0:3001` (`127.0.0.1` with Caddy) | `rave` |
 | Dovecot 2.4 | Debian (`dovecot-core`, `-imapd`, `-lmtpd`, `-sieve`, `-managesieved`) | IMAP 143, LMTP 24, ManageSieve 4190, doveadm API 8080, all on localhost; IMAPS 993 if asked | mail as `vmail` |
+| Office converter | `rave-office-convert` from the release tarball (`/opt/rave/current/bin`), ArtCraft's `wordcraft-cli`, `deckcraft-cli` and `gridcraft-cli` (SHA-256 pinned) in `/opt/rave-office`, Debian's fonts | `127.0.0.1:3000` (a socket that hands each connection into the converter's own network namespace) | `rave-office` |
 | Apache Tika 3.4.0 (optional) | `tika-server-standard` jar from Apache (SHA-512 pinned), Debian's Java 21 | `127.0.0.1:9998` | `tika` |
 | Caddy (optional) | Debian | 80, 443 | `caddy` |
 | Continuwuity 26.11.1 (chat, optional) | static release binary, SHA-256 pinned, `/opt/rave-chat` | `127.0.0.1:8008` | `continuwuity` |
@@ -63,10 +66,11 @@ Files:
 | `/etc/dovecot/auth/passwd` | The users (ARGON2ID hashes) and `doveadm-api.key`, owned by `rave`, mode 0600; Dovecot's auth process reads them as root. |
 | `/var/lib/rave` | Rave's data: per-user databases and search indexes, sessions, and the server keys that encrypt stored account logins. |
 | `/etc/dovecot/dovecot.conf` | Written by `install.sh` (Debian's original is `dovecot.conf.debian`). |
+| `/opt/rave-office` | ArtCraft's command-line tools for the Office previews (`dl/`, linked from `bin/`). |
 | `/etc/tika/tika-config.xml` | Tika's limits (and OCR languages), when Tika is installed. |
 | `/var/backups/rave/pre-update-*` | Copies of Rave's databases made before each update (the last three). |
 
-The systemd units (`rave`, `tika`) are sandboxed: `ProtectSystem=strict`, `NoNewPrivileges`,
+The systemd units (`rave`, `rave-office`, `tika`) are sandboxed: `ProtectSystem=strict`, `NoNewPrivileges`,
 `PrivateTmp`, an empty capability set, a system-call filter and memory limits (Rave 1.5 GB, Tika
 1.5 GB or 2.5 GB with OCR). Rave may write only `/var/lib/rave` and `/etc/dovecot/auth`, and
 reads the mail read-only (for Administration → Export) through the `vmail` group. Dovecot
@@ -95,6 +99,7 @@ that unit with a drop-in and says so.
 | `rave-admin status` | Services, versions, health, users, disk use. |
 | `rave-admin mailhomes --fix` | Makes existing homes group-readable (after copying mail in by hand). |
 | `rave-admin reset-mail <login>` | Rave forgets its copy of the login's mail and the search index (after its mailbox changed, e.g. with `MAIL_PROXY_*`); read again at the next sign-in. |
+| `rave-admin office status` / `install` / `remove` | The [Office previews](#office-previews). |
 | `rave-admin chat enable [bridges]` / `disable [--purge]` / `status` | Chat with the internal homeserver and bridges ([below](#chat)). |
 | `rave-admin mail-proxy` | Applies `MAIL_PROXY_*` from `rave.env`: one login whose mailbox stays on another IMAP server ([configuration.md](../../docs/configuration.md#keeping-one-logins-mail-on-another-server-mail_proxy_)). |
 
@@ -160,6 +165,55 @@ migrate their databases forward). `rave-admin backup` copies chat too ([Backups]
 Passwords go through Rave's own user directory helper (`rav-email-server user-directory
 passwd-file`, run as `rave`): the same ARGON2ID parameters as `doveadm pw`, and the same lock
 as password changes and Administration in the web, so all of them can be used at any time.
+
+## Office previews
+
+Word (doc, docx), PowerPoint (ppt, pptx), OpenDocument text (odt) and RTF attachments and files
+are shown as a PDF in Rave, as with the stack's `compose.convert.yml`, without Gotenberg or
+LibreOffice: Rave's converter, `rave-office-convert` (from `deploy/office/convert`, in the release
+tarball from 0.19 on), runs ArtCraft's command-line tools on each file. New installs have it
+(`RAVE_OFFICE=1`); it costs about 230 MB on disk, a few MB of memory idle and up to 1 GB while
+it converts.
+
+```bash
+rave-admin office status     # installed?, running?, the tools' versions, what Rave uses (OFFICE_CLI_URL)
+rave-admin office remove     # stop it, remove its units, the tools and the user
+rave-admin office install    # set it up again (the same as RAVE_OFFICE=1)
+```
+
+`install` installs Debian's fonts the tools' PDFs need (Liberation, Carlito, Caladea, DejaVu),
+downloads `wordcraft-cli`, `deckcraft-cli` and `gridcraft-cli` from ArtCraft's GitHub releases
+(the same versions as the `rave-office` image; each tarball is checked against a SHA-256 pinned
+in `rave-admin`, taken from the release's signed `SHA256SUMS.txt`) into `/opt/rave-office`,
+writes the units below, sets `RAVE_OFFICE=1` in `install.conf` and
+`OFFICE_CLI_URL=http://127.0.0.1:3000` in the managed block of `rave.env`, and restarts Rave.
+`remove` asks first (`--yes` skips that), puts the comment back in place of `OFFICE_CLI_URL`
+(one of your own for this converter is commented out, one for a converter elsewhere is kept),
+sets `RAVE_OFFICE=0`, and leaves the fonts. Without it, those files are offered as downloads,
+unless `OFFICE_CONVERTER_URL` names a Gotenberg elsewhere.
+
+The converter reads untrusted files, so it runs as its own user, `rave-office`, with the
+stack's limits (1 GB of memory, one CPU, 128 processes, a 512 MB `/tmp` of its own, two
+conversions at a time, 60 seconds each) and a sandbox like Rave's (`systemd-analyze security
+rave-office` rates it 0.7, "safe"). It has no network: it runs in a network namespace of its
+own with only a loopback (`PrivateNetwork=yes`), so nothing outside reaches it and it reaches
+nothing. Rave connects to `rave-office-proxy.socket` on `127.0.0.1:3000`, which starts
+`systemd-socket-proxyd` inside the converter's namespace to pass each connection on.
+(`IPAddressDeny=` alone would not do here: an unprivileged Proxmox container usually cannot load
+the BPF programs behind it, and systemd then ignores it.)
+
+| Unit | |
+|---|---|
+| `rave-office.service` | The converter, `/opt/rave/current/bin/rave-office-convert`. |
+| `rave-office-proxy.socket` | `127.0.0.1:3000`, Rave's `OFFICE_CLI_URL`. |
+| `rave-office-proxy.service` | `systemd-socket-proxyd` in the converter's namespace; started by the socket, stops after 5 idle minutes. |
+
+The converter is part of the release, so `rave-admin update` and `rollback` restart it with
+Rave (a rollback to a release before 0.19 stops it; the next update starts it again). The tools
+are pinned in `rave-admin`, which each update replaces with the release's: when the pins
+change, the new tools are downloaded and the old ones removed. Spreadsheets and OpenDocument
+presentations are not converted by the tools yet; for them, point `OFFICE_CONVERTER_URL` at a
+Gotenberg elsewhere (keep it on a network of its own, as `compose.office.yml` does).
 
 ## Tika (optional)
 
@@ -249,7 +303,10 @@ before that update (Rave's migrations only go forward; settings changed since th
 lost, mail is not: it is in Dovecot). An older version is never installed by `update` unless
 you add `--yes`.
 
-Debian's packages (Dovecot, Java, Caddy, ffmpeg) update with `apt upgrade` as usual. Tika is pinned in
+Debian's packages (Dovecot, Java, Caddy, ffmpeg, the fonts) update with `apt upgrade` as usual.
+The Office converter comes with each release and its tools follow the release's pins
+([Office previews](#office-previews)); an install made before 0.19 is told once, after the
+update, how to turn the previews on (`rave-admin office install`). Tika is pinned in
 `rave-admin` (`TIKA_VERSION`, `TIKA_SHA512`); `rave-admin tika install` or `install.sh` run again
 with a newer `rave-admin` brings a newer one. With Tika installed, the first `rave-admin update`
 to each release from 0.18 on says once that it is optional ([Tika](#tika-optional)). With chat
@@ -289,9 +346,12 @@ rave-admin chat enable
 
 ## How it differs from the Docker stack
 
-- **No Office previews.** Gotenberg is only published as a Docker image. Rave can still use one
-  elsewhere: set `OFFICE_CONVERTER_URL=http://<host>:3000` in `rave.env` (keep that Gotenberg on
-  a network of its own, as `compose.office.yml` does).
+- **Office previews without Gotenberg.** Word, PowerPoint, OpenDocument text and RTF previews
+  come from the same converter and ArtCraft tools as the stack's `compose.convert.yml`, as a
+  systemd service ([above](#office-previews)). Gotenberg (spreadsheets, OpenDocument
+  presentations) is only published as a Docker image; Rave can still use one elsewhere: set
+  `OFFICE_CONVERTER_URL=http://<host>:3000` in `rave.env` (keep that Gotenberg on a network of
+  its own, as `compose.office.yml` does).
 - **Fixed mail layout.** `/srv/vmail/<domain>/<user>/Maildir` in Maildir++ with mail owned by
   `vmail`. The stack's `MAIL_DATA`, `MAIL_LAYOUT`, `MAIL_UTF8` and friends for an existing Maildir
   are not offered; use the stack for that, or edit `dovecot.conf` by hand (and keep the edit
@@ -327,7 +387,15 @@ install, then `chat enable` with WhatsApp, Signal and Slack (each bridge's bot a
 management room; Settings → Chat turns chat on and lists the bridges; WhatsApp's sign-in shows its
 QR code, Slack's its token form), restarts and a reboot, `backup`, an `update --file` that brought
 a newer bridge, `rollback`, a bridge taken out, `disable`, `enable` again with the same account,
-`disable --purge`, and `install.sh` with `RAVE_CHAT=1` and run again. `./test.sh` also checks the
+`disable --purge`, and `install.sh` with `RAVE_CHAT=1` and run again. The Office previews were tested in an unprivileged Proxmox container with nesting, amd64: an
+install with a release without the converter, then `update --file` to one with it (set up by
+itself with `RAVE_OFFICE=1`), a fresh install with it, docx, pptx, odt and RTF previews through
+Rave's API, the port not reachable from outside and the converter's namespace with only a
+loopback, `systemd-analyze security`, `office remove` and `install`, `rollback` to a release
+without the converter and `update` forward again, and `install.sh` run again. `./test.sh`
+checks the tools' pins against the `rave-office` image's, `office install|remove` against a
+scratch directory, and the update (the hint once, the set-up with `RAVE_OFFICE=1`, the restart,
+and the stop on a release without the converter). `./test.sh` also checks the
 pinned versions against the stack's images and runs the stack's chat scripts as `chat prepare`
 does (and as the stack does, unchanged). `proxmox-rave.sh` has a dry run: `DRY_RUN=1 bash proxmox-rave.sh` prints the
 `pveam`/`pct` commands without a Proxmox host.

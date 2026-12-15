@@ -948,6 +948,186 @@ check "tika status: installed" bash -c "PATH='$TMP/healthy:$PATH' RAVE_ADMIN_ROO
 check "tika status: says it is optional" bash -c "PATH='$TMP/healthy:$PATH' RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' tika status 2>&1 | grep -q 'rave-admin tika remove'"
 check "tika: unknown subcommand refused" fails tika_admin frobnicate
 
+# --- Office previews: rave-admin office, install.sh's default, the update --------------
+DOCKERFILE=$HERE/../office/Dockerfile
+office_pins() { sed -n "/^OFFICE_PINS='/,/'\$/p" "$ADMIN" | sed "s/^OFFICE_PINS='//;s/'\$//"; }
+check "office: each pin has a repository, tag, version and two SHA-256 sums" bash -c "awk -F'|' 'NF != 6 || \$2 !~ /^[A-Za-z0-9-]+\/[A-Za-z0-9.-]+\$/ || \$5 !~ /^[0-9a-f]{64}\$/ || \$6 !~ /^[0-9a-f]{64}\$/ { bad = 1 } END { exit bad || NR < 3 }' <<<\"\$1\"" _ "$(office_pins)"
+# The same releases as the rave-office image's (deploy/office/Dockerfile):
+# its ARG <APP>=tag:version:... and, where it has them, the same tarballs.
+compared=0
+while IFS='|' read -r app _ tag ver amd arm; do
+  up=${app^^}
+  df=$(sed -n "s/^ARG $up=//p" "$DOCKERFILE")
+  [[ -n $df ]] && check "office: $app is the rave-office image's release" test "$(cut -d: -f1-2 <<<"$df")" = "$tag:$ver"
+  for a in "AMD64 $amd" "ARM64 $arm"; do
+    pin=$(sed -n "s/^ARG ${up}_CLI_${a%% *}=//p" "$DOCKERFILE")
+    if [[ -n $pin ]]; then
+      check "office: $app-cli ${a%% *} is the image's" test "$pin" = "${a#* }"
+      compared=$((compared + 1))
+    fi
+  done
+done <<<"$(office_pins)"
+check "office: the image's wordcraft-cli and deckcraft-cli pins were compared" test "$compared" -ge 4
+check "install.sh: Office previews on by default on a new install" grep -qx 'RAVE_OFFICE=${RAVE_OFFICE:-$(office_default)}' "$HERE/install.sh"
+check "install.sh: an install made before them keeps what it has" bash -c "sed -n '/^office_default() {/,/^}/p' '$HERE/install.sh' | grep -q 'FIRST_RUN)) || \[\[ -f /etc/systemd/system/rave-office.service'"
+check "install.sh: the converter set up by rave-admin" grep -q 'rave-admin office setup' "$HERE/install.sh"
+check "install.sh and rave-admin: the same line without the converter" bash -c \
+  "grep -qF '\"# OFFICE_CLI_URL: Office previews are off (rave-admin office install turns them on)\"' '$HERE/install.sh' &&
+   grep -qF '\"# OFFICE_CLI_URL: Office previews are off (rave-admin office install turns them on)\"' '$ADMIN'"
+check "install.sh and rave-admin: the same converter address" bash -c \
+  "grep -qF 'OFFICE_LINES=\"OFFICE_CLI_URL=http://127.0.0.1:3000\"' '$HERE/install.sh' && grep -qx 'OFFICE_PORT=3000' '$ADMIN'"
+
+cat >"$BIN/getent" <<'EOF'
+#!/usr/bin/env bash
+# The tika and rave-office users and groups while $FAKE_DIR/<name>.user exists.
+if [[ ${2:-} == tika || ${2:-} == rave-office ]]; then [[ -e $FAKE_DIR/$2.user ]] && echo "$2:x:999:999::/nonexistent:/usr/sbin/nologin"; [[ -e $FAKE_DIR/$2.user ]]; exit; fi
+exec /usr/bin/getent "$@"
+EOF
+cat >"$BIN/userdel" <<'EOF'
+#!/usr/bin/env bash
+echo "userdel $*" >>"$FAKE_LOG"
+rm -f "$FAKE_DIR/${!#}.user"
+EOF
+cat >"$BIN/useradd" <<'EOF'
+#!/usr/bin/env bash
+echo "useradd $*" >>"$FAKE_LOG"
+touch "$FAKE_DIR/${!#}.user"
+EOF
+cat >"$BIN/groupadd" <<'EOF'
+#!/usr/bin/env bash
+echo "groupadd $*" >>"$FAKE_LOG"
+EOF
+chmod +x "$BIN"/*
+
+# The tools as rave-admin leaves them after a download: nothing to fetch.
+office_tools() {
+  local a app ver amd arm sum
+  a=$(dpkg --print-architecture)
+  mkdir -p "$ROOT/opt/rave-office/dl" "$ROOT/opt/rave-office/bin"
+  while IFS='|' read -r app _ _ ver amd arm; do
+    [[ $a == amd64 ]] && sum=$amd || sum=$arm
+    printf '#!/bin/sh\n' >"$ROOT/opt/rave-office/dl/$app-cli-$ver"
+    chmod +x "$ROOT/opt/rave-office/dl/$app-cli-$ver"
+    echo "$sum" >"$ROOT/opt/rave-office/dl/$app-cli-$ver.sha256"
+    ln -sfn "../dl/$app-cli-$ver" "$ROOT/opt/rave-office/bin/$app-cli"
+  done <<<"$(office_pins)"
+}
+office_root() {
+  new_root "office-$1"
+  mkdir -p "$ROOT/etc/systemd/system" "$ROOT/opt/rave/1.0.0/bin"
+  printf '#!/bin/sh\n' >"$ROOT/opt/rave/1.0.0/bin/rav-email-server"
+  chmod +x "$ROOT/opt/rave/1.0.0/bin/rav-email-server"
+  ln -s "$ROOT/opt/rave/1.0.0" "$ROOT/opt/rave/current"
+  printf 'RAVE_DOMAIN=mail.example.com\n' >"$ROOT/etc/rave/install.conf"
+  cat >"$ROOT/etc/rave/rave.env" <<'EOF'
+# ---- BEGIN managed by install.sh: rerun it to change these (see install.conf) ----
+LMTP_RECIPIENT={login}
+# TIKA_URL: Tika is not installed (rave-admin tika install adds it)
+SERVER_SEARCH=off
+# ---- END managed by install.sh ----
+
+# ---- Your settings (kept when install.sh runs again) ----
+RAVE_ADMINS=alice@example.com
+EOF
+  rm -f "$TMP/rave-office.user" "$TMP/java.installed"
+}
+with_converter() {
+  printf '#!/bin/sh\n' >"$ROOT/opt/rave/current/bin/rave-office-convert"
+  chmod +x "$ROOT/opt/rave/current/bin/rave-office-convert"
+}
+office_admin() { PATH="$TMP/healthy:$PATH" RAVE_ADMIN_ROOT=$ROOT bash "$ADMIN" office "$@" >"$TMP/out" 2>&1 </dev/null; }
+
+office_root install-old
+check "office install, a release without the converter: refused" fails office_admin install
+check "office install, a release without the converter: says 0.19" grep -q 'comes with Rave 0.19' "$TMP/out"
+check "office install, a release without the converter: nothing written" test ! -e "$ROOT/etc/systemd/system/rave-office.service"
+
+office_root install
+with_converter
+office_tools
+check "office install: runs" office_admin install
+U=$ROOT/etc/systemd/system/rave-office.service
+check "office install: the unit runs the release's converter" grep -qx 'ExecStart=/opt/rave/current/bin/rave-office-convert' "$U"
+check "office install: as its own user" grep -qx 'User=rave-office' "$U"
+check "office install: no network of its own" grep -qx 'PrivateNetwork=yes' "$U"
+check "office install: Rave's socket on localhost" grep -qx 'ListenStream=127.0.0.1:3000' "$ROOT/etc/systemd/system/rave-office-proxy.socket"
+check "office install: the proxy in the converter's namespace" bash -c "grep -qx 'JoinsNamespaceOf=rave-office.service' '$ROOT/etc/systemd/system/rave-office-proxy.service' && grep -q '^ExecStart=.*systemd-socket-proxyd .*127.0.0.1:3002\$' '$ROOT/etc/systemd/system/rave-office-proxy.service'"
+check "office install: both sandboxed" test "$(cat "$U" "$ROOT/etc/systemd/system/rave-office-proxy.service" | grep -c '^SystemCallFilter=~@privileged')" = 2
+check "office install: sandboxed" bash -c "grep -qx 'NoNewPrivileges=yes' '$U' && grep -qx 'ProtectSystem=strict' '$U' && grep -qx 'CapabilityBoundingSet=' '$U'"
+check "office install: the stack's limits" bash -c "grep -qx 'MemoryMax=1G' '$U' && grep -qx 'CPUQuota=100%' '$U' && grep -qx 'TasksMax=128' '$U' && grep -qx 'Environment=CONVERT_TIMEOUT_SECS=60' '$U' && grep -q '^TemporaryFileSystem=/tmp:size=512M' '$U'"
+check "office install: the tools from /opt/rave-office" grep -qx 'Environment=WORDCRAFT_CLI=/opt/rave-office/bin/wordcraft-cli' "$U"
+check "office install: the user made" grep -q '^useradd .*rave-office$' "$LOG"
+check "office install: fonts installed" grep -q '^apt-get install .*fonts-crosextra-carlito' "$LOG"
+check "office install: nothing downloaded (the tools were there)" bash -c "! grep -q Downloading '$TMP/out'"
+check "office install: started" grep -q '^systemctl restart rave-office.service' "$LOG"
+check "office install: Rave gets OFFICE_CLI_URL in the block" bash -c "sed -n '/BEGIN managed/,/END managed/p' '$ROOT/etc/rave/rave.env' | grep -qx 'OFFICE_CLI_URL=http://127.0.0.1:3000'"
+check "office install: before SERVER_SEARCH, the rest in order" bash -c "sed -n '/BEGIN managed/,/END managed/p' '$ROOT/etc/rave/rave.env' | grep -vE '^#' | paste -sd' ' | grep -qx 'LMTP_RECIPIENT={login} OFFICE_CLI_URL=http://127.0.0.1:3000 SERVER_SEARCH=off'"
+check "office install: install.sh keeps it from now on" grep -qx 'RAVE_OFFICE=1' "$ROOT/etc/rave/install.conf"
+check "office install: Rave restarted" grep -q '^systemctl restart rave$' "$LOG"
+check "office status: installed, the tools' versions" bash -c "PATH='$TMP/healthy:$PATH' RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' office status 2>&1 | grep -q '^Tool: *wordcraft-cli 0\.'"
+check "office install again: runs" office_admin install
+check "office install again: one line in the block" test "$(grep -c '^OFFICE_CLI_URL=' "$ROOT/etc/rave/rave.env")" = 1
+# A tool of an older pin is removed; a new sum for the same version fetches again.
+touch "$ROOT/opt/rave-office/dl/wordcraft-cli-0.0.1" "$ROOT/opt/rave-office/dl/wordcraft-cli-0.0.1.sha256"
+check "office install, an old tool: runs" office_admin install
+check "office install, an old tool: removed" test ! -e "$ROOT/opt/rave-office/dl/wordcraft-cli-0.0.1"
+
+echo 'OFFICE_CLI_URL=http://127.0.0.1:3000' >>"$ROOT/etc/rave/rave.env"
+: >"$LOG"
+check "office remove: asks first (no terminal: refused)" fails office_admin remove
+check "office remove: refused, nothing changed" test -f "$U" -a -d "$ROOT/opt/rave-office"
+check "office remove --yes: runs" office_admin remove --yes
+check "office remove: stopped and disabled" grep -q '^systemctl disable -q --now rave-office' "$LOG"
+check "office remove: its units and tools gone" test ! -e "$U" -a ! -e "$ROOT/etc/systemd/system/rave-office-proxy.socket" -a ! -e "$ROOT/etc/systemd/system/rave-office-proxy.service" -a ! -e "$ROOT/opt/rave-office"
+check "office remove: the user removed" grep -qx 'userdel rave-office' "$LOG"
+check "office remove: the block's line replaced by the note" bash -c "sed -n '/BEGIN managed/,/END managed/p' '$ROOT/etc/rave/rave.env' | grep -qx '# OFFICE_CLI_URL: Office previews are off (rave-admin office install turns them on)'"
+check "office remove: your OFFICE_CLI_URL for it commented out" grep -qx '# Office converter removed (rave-admin office remove): OFFICE_CLI_URL=http://127.0.0.1:3000' "$ROOT/etc/rave/rave.env"
+check "office remove: no OFFICE_CLI_URL left for Rave" bash -c "! grep -q '^OFFICE_CLI_URL=' '$ROOT/etc/rave/rave.env'"
+check "office remove: your other settings kept" grep -qx 'RAVE_ADMINS=alice@example.com' "$ROOT/etc/rave/rave.env"
+check "office remove: install.sh leaves it out from now on" grep -qx 'RAVE_OFFICE=0' "$ROOT/etc/rave/install.conf"
+check "office remove: Rave restarted" grep -q '^systemctl restart rave$' "$LOG"
+check "office remove: again, nothing to do" office_admin remove --yes
+check "office remove: again, says so" grep -q 'not installed' "$TMP/out"
+check "office: unknown subcommand refused" fails office_admin frobnicate
+
+# The update: the converter comes with the release.
+office_package() { # office_package <version> [converter]: a package, with bin/rave-office-convert or not
+  make_package "rave-$1" "$TMP/rave_$1_linux_$ARCH.tar.gz"
+  if [[ ${2:-} == converter ]]; then
+    printf '#!/bin/sh\n' >"$TMP/pkg-src/rave-$1/bin/rave-office-convert"
+    chmod +x "$TMP/pkg-src/rave-$1/bin/rave-office-convert"
+    tar -C "$TMP/pkg-src" -czf "$TMP/rave_$1_linux_$ARCH.tar.gz" "rave-$1"
+  fi
+  echo "$TMP/rave_$1_linux_$ARCH.tar.gz"
+}
+office_root update
+check "update without the converter: runs" ufile --file "$(office_package 1.0.1)"
+check "update without the converter: no hint" bash -c "! grep -q 'office install' '$TMP/out'"
+check "update with the converter: runs" ufile --file "$(office_package 1.0.2 converter)"
+check "update with the converter: says how to turn it on" grep -q 'Turn them on with: rave-admin office install' "$TMP/out"
+check "update with the converter: not set up by itself" test ! -e "$ROOT/etc/systemd/system/rave-office.service"
+check "update with the converter: once" ufile --file "$(office_package 1.0.3 converter)"
+check "update with the converter: not again" bash -c "! grep -q 'office install' '$TMP/out'"
+
+office_root update-on
+printf 'RAVE_OFFICE=1\n' >>"$ROOT/etc/rave/install.conf"
+office_tools
+check "update, RAVE_OFFICE=1 before 0.19: runs" ufile --file "$(office_package 1.0.1 converter)"
+check "update, RAVE_OFFICE=1 before 0.19: the converter set up now" test -f "$ROOT/etc/systemd/system/rave-office.service"
+check "update, RAVE_OFFICE=1 before 0.19: Rave uses it" grep -qx 'OFFICE_CLI_URL=http://127.0.0.1:3000' "$ROOT/etc/rave/rave.env"
+: >"$LOG"
+check "update, converter set up: runs" ufile --file "$(office_package 1.0.2 converter)"
+check "update, converter set up: restarted with the new release" grep -q '^systemctl restart rave-office.service' "$LOG"
+check "update, converter set up: no hint" bash -c "! grep -q 'Turn them on' '$TMP/out'"
+sed -i 's/^RAVE_OFFICE=.*/RAVE_OFFICE=0/' "$ROOT/etc/rave/install.conf"
+: >"$LOG"
+check "update, converter stopped by RAVE_OFFICE=0: runs" ufile --file "$(office_package 1.0.3 converter)"
+check "update, converter stopped by RAVE_OFFICE=0: stays stopped" bash -c "! grep -q 'rave-office' '$LOG'"
+sed -i 's/^RAVE_OFFICE=.*/RAVE_OFFICE=1/' "$ROOT/etc/rave/install.conf"
+: >"$LOG"
+check "update to a release without the converter: runs" ufile --file "$(office_package 1.0.4)"
+check "update to a release without the converter: stopped" grep -q '^systemctl disable -q --now rave-office' "$LOG"
+
 # --- Chat: the stack's chat scripts, run for the LXC install -----------------
 STACK_CHAT=$HERE/../stack/chat
 COMPOSE=$HERE/../stack/docker-compose.yml

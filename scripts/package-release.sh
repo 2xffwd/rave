@@ -3,6 +3,7 @@
 #
 #   rave_<version>_linux_<arch>.tar.gz
 #     rave-<version>/bin/rav-email-server
+#     rave-<version>/bin/rave-office-convert   (Office previews, with --office-convert)
 #     rave-<version>/share/rave/web/...        (Next.js static export, STATIC_DIR)
 #     rave-<version>/share/rave/tessdata/...   (OCR language data, with --tessdata)
 #     rave-<version>/LICENSE
@@ -14,10 +15,12 @@
 # default the HEAD commit's time), root:root owners, gzip without a timestamp.
 #
 # Usage:
-#   scripts/package-release.sh --bin PATH --web DIR --arch amd64|arm64 [--tessdata DIR] [--version X.Y.Z] [--out DIR]
+#   scripts/package-release.sh --bin PATH --web DIR --arch amd64|arm64 [--tessdata DIR]
+#       [--office-convert PATH] [--version X.Y.Z] [--out DIR]
 #
-# CI exports the binary and web app from the Docker build (target release-artifacts)
-# and runs this per architecture. Locally:
+# CI exports the binaries and web app from the Docker build (target release-artifacts)
+# and runs this per architecture. rave-office-convert (deploy/office/convert) is
+# what the LXC install's Office previews run (deploy/lxc: rave-admin office). Locally:
 #   (cd frontend && bun run build) && (cd backend && cargo build --release)
 #   scripts/package-release.sh --bin backend/target/release/rav-email-server \
 #       --web frontend/out --arch amd64 --out dist
@@ -25,16 +28,17 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-bin="" web="" arch="" version="" out="dist" tessdata=""
+bin="" web="" arch="" version="" out="dist" tessdata="" office_convert=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --bin) bin=$2; shift 2 ;;
         --web) web=$2; shift 2 ;;
         --tessdata) tessdata=$2; shift 2 ;;
+        --office-convert) office_convert=$2; shift 2 ;;
         --arch) arch=$2; shift 2 ;;
         --version) version=$2; shift 2 ;;
         --out) out=$2; shift 2 ;;
-        -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,26p' "$0"; exit 0 ;;
         *) echo "error: unknown argument $1" >&2; exit 2 ;;
     esac
 done
@@ -43,6 +47,7 @@ die() { echo "error: $*" >&2; exit 1; }
 
 [[ -n "$bin" && -n "$web" && -n "$arch" ]] || die "--bin, --web and --arch are required (see --help)"
 [[ -f "$bin" && -x "$bin" ]] || die "binary $bin missing or not executable"
+[[ -z "$office_convert" || ( -f "$office_convert" && -x "$office_convert" ) ]] || die "converter $office_convert missing or not executable"
 [[ -z "$tessdata" ]] || compgen -G "$tessdata/*.traineddata" >/dev/null || die "no .traineddata files in $tessdata"
 [[ -f "$web/index.html" ]] || die "$web/index.html missing: is $web the frontend's static export (frontend/out)?"
 case "$arch" in
@@ -52,7 +57,9 @@ case "$arch" in
 esac
 # Catch a binary built for the wrong architecture before it ships.
 if command -v readelf >/dev/null; then
-    grep -q "Machine:.*${elf_machine}" <<<"$(readelf -h "$bin")" || die "$bin is not a ${elf_machine} binary"
+    for b in "$bin" ${office_convert:+"$office_convert"}; do
+        grep -q "Machine:.*${elf_machine}" <<<"$(readelf -h "$b")" || die "$b is not a ${elf_machine} binary"
+    done
 fi
 
 [[ -n "$version" ]] || version=$(sed -n 's/^version = "\(.*\)"/\1/p' backend/Cargo.toml | head -1)
@@ -71,6 +78,7 @@ root="$stage/$name"
 
 install -d "$root/bin" "$root/share/rave/web"
 install -m 0755 "$bin" "$root/bin/rav-email-server"
+[[ -z "$office_convert" ]] || install -m 0755 "$office_convert" "$root/bin/rave-office-convert"
 cp -R "$web/." "$root/share/rave/web/"
 if [[ -n "$tessdata" ]]; then
     install -d "$root/share/rave/tessdata"
@@ -85,6 +93,10 @@ Rave ${version} for Linux (${arch})
 
 Contents
   bin/rav-email-server   the server (HTTP API and web app in one process)
+  bin/rave-office-convert  Word, PowerPoint, OpenDocument text and RTF to PDF for
+                         previews (OFFICE_CLI_URL), with ArtCraft's command-line
+                         tools (not included; deploy/lxc's rave-admin office sets
+                         it all up)
   share/rave/web/        the web app (static files; point STATIC_DIR here)
   share/rave/tessdata/   OCR language data (Rave's 12 interface languages; found by itself)
   VERSION                version, git commit and target of this build
@@ -126,7 +138,7 @@ EOF
 # Fixed mtimes and modes so the same inputs give the same archive.
 find "$root" -exec touch -h -d "@${epoch}" {} +
 chmod -R u=rwX,go=rX "$root"
-chmod 0755 "$root/bin/rav-email-server"
+chmod 0755 "$root/bin/"*
 
 tar --sort=name --mtime="@${epoch}" --owner=0 --group=0 --numeric-owner \
     --format=gnu -C "$stage" -cf - "$name" | gzip -9n > "$out/$tarball"

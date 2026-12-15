@@ -48,6 +48,7 @@ host; `RAVE_LXC_LOG` picks another path) and keeps the container so you can look
 | Rave | 3001 | The webmail. With `caddy`, only on localhost behind Caddy on 80/443. |
 | Dovecot 2.4 | localhost only (IMAPS 993 if chosen) | The mailboxes, `/srv/vmail`. |
 | Apache Tika | localhost only | Optional and off by default (`RAVE_TIKA=1`, or later `rave-admin tika install`): a second reader of attachment text for the formats Rave does not read itself (xlsb, Word/Excel 95). No internet access. `rave-admin tika remove` takes it and Java away again ([details](../deploy/lxc/README.md#tika-optional)). |
+| Office previews | localhost only | On by default (Rave 0.19 and later; `RAVE_OFFICE=0` leaves it out): Rave's `rave-office-convert` with ArtCraft's command-line tools turns Word, PowerPoint, OpenDocument text and RTF attachments and files into PDF for the preview. It runs without any network of its own and reaches nothing. `rave-admin office remove` takes it away, `office install` brings it back ([details](../deploy/lxc/README.md#office-previews)). |
 | Chat (optional) | localhost only | The internal Matrix homeserver and the WhatsApp, Signal and other bridges, after `rave-admin chat enable` (or `RAVE_CHAT=1` for the script). |
 
 Settings are in `/etc/rave/rave.env`. Details, file locations and the sandboxing of the
@@ -58,7 +59,7 @@ services: [deploy/lxc/README.md](../deploy/lxc/README.md).
 | | Default | |
 |---|---|---|
 | CPU | 2 cores | Busy while a large mailbox is read for the first time. |
-| RAM | 2 GB, 3 GB with OCR, 512 MB more with chat | Rave 150–500 MB, Dovecot 50–200 MB, Tika (if installed) up to 1.5 GB (2.5 GB with OCR); chat's homeserver about 80 MB and each bridge 15–30 MB idle. |
+| RAM | 2 GB, 3 GB with OCR, 512 MB more with chat | Rave 150–500 MB, Dovecot 50–200 MB, the Office converter a few MB idle and up to 1 GB while it converts, Tika (if installed) up to 1.5 GB (2.5 GB with OCR); chat's homeserver about 80 MB and each bridge 15–30 MB idle. |
 | Disk | 16 GB | The mail, plus Rave's cache and search index (about as large again). Grow it with `pct resize <id> rootfs +20G`. |
 
 ## Users
@@ -109,8 +110,10 @@ account logins.
 
 ## Compared with the Docker stack
 
-- **No Office previews**: Gotenberg exists only as a Docker image. Point `OFFICE_CONVERTER_URL`
-  in `rave.env` at a Gotenberg running elsewhere if you want them.
+- **Office previews without Gotenberg**: Word, PowerPoint, OpenDocument text and RTF files are
+  previewed by `rave-office-convert` and ArtCraft's tools, as with the stack's
+  `compose.convert.yml`. Spreadsheets and OpenDocument presentations need a Gotenberg
+  elsewhere (`OFFICE_CONVERTER_URL` in `rave.env`); Gotenberg exists only as a Docker image.
 - **A fixed mail layout** (`/srv/vmail/<domain>/<user>/Maildir`); for mounting an existing
   Maildir with another layout, use the stack.
 - **Services separated by Unix users and systemd sandboxing** instead of containers and an
