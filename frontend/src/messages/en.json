@@ -2322,6 +2322,8 @@
       "supportedNone": "This server has not set up any of them yet: its admin adds them in the server's .env (CHAT_BRIDGES).",
       "supportedDemo": "The demo cannot connect your own accounts: on your own Rave, you connect them here.",
       "turnOnLabel": "Chat is off",
+      "serverOff": "Chat is off on this server",
+      "serverOffDescription": "The server's administrator turned chat off. Your chats and the networks you connected are kept, and come back when it is on again.",
       "onAs": "Chat is on as {userId}",
       "storedHere": "Messages from the networks you connect are stored on this server, so Rave can show them in the browser and the app. Whoever runs this server can read them, the same way they can read your mail here.",
       "turnOn": "Turn on chat",

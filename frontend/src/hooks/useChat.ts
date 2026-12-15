@@ -71,6 +71,12 @@ export function useChatAvailable(): boolean {
   return !!data?.mode;
 }
 
+/** Settings → Chat is shown: chat is set up, or the server's own chat was turned off while the user had it on. */
+export function useChatSettingsShown(): boolean {
+  const { data } = useChatState();
+  return !!data?.mode || !!data?.server_chat_off;
+}
+
 /** Chat is on for the user: the internal account, their own Matrix account, or both. */
 export function chatIsOn(state: ChatState | null | undefined): boolean {
   return !!state?.mode && (state.connected || !!state.external);

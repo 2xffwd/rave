@@ -4,7 +4,10 @@
 //! Contract (the web app codes against it):
 //!
 //! - `GET /state` → `{mode: "internal"|"external", server_name, connected,
-//!   user_id, bridges_available, external_available, external}`; `external`
+//!   user_id, bridges_available, external_available, external,
+//!   server_chat_off}`; `server_chat_off`: this server's own chat was turned
+//!   off (no `MATRIX_MODE=internal`) while the user had it on, their account
+//!   kept for when it is on again (also with `mode: null`); `external`
 //!   (the user's own account on another homeserver, next to the internal
 //!   one) is null or `{user_id, device_id, homeserver, server_name, auth
 //!   ("password"|"oauth"), token_rejected}`.
@@ -482,8 +485,10 @@ pub async fn state(Extension(session): Extension<SessionState>) -> Result<Respon
     };
     let c = m.get(&session.user_hash).await;
     let ext = m.get_account(&session.user_hash, Account::External).await;
+    // The user had this server's chat on and the administrator turned it off.
+    let server_chat_off = m.internal_off_for(&session.user_hash);
     let Some(mode) = chat_mode(m.internal().is_some(), m.ext.enabled, ext.is_some()) else {
-        return Ok(Json(json!({ "mode": null, "connected": false })).into_response());
+        return Ok(Json(json!({ "mode": null, "connected": false, "server_chat_off": server_chat_off })).into_response());
     };
     let external = ext.as_ref().map(|c| {
         let s = c.client.session();
@@ -504,6 +509,7 @@ pub async fn state(Extension(session): Extension<SessionState>) -> Result<Respon
         "bridges_available": m.bridges().is_some_and(|b| b.configs().next().is_some()),
         "external_available": m.ext.enabled,
         "external": external,
+        "server_chat_off": server_chat_off,
     }))
     .into_response())
 }

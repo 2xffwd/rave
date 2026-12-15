@@ -159,6 +159,27 @@ it("reviews disconnected history and leaves failures selected for retry", async 
   expect(JSON.parse(String(calls[0][1]?.body))).toEqual({ ids: [1, 2] });
 });
 
+describe("ChatSettings when the server's chat is off", () => {
+  it("says so instead of offering chat, with no internal mode left", async () => {
+    setup([], false, 200, {
+      "GET /chat/state": () => json(200, { mode: null, connected: false, server_chat_off: true }),
+    });
+    expect(await screen.findByText("Chat is off on this server")).toBeTruthy();
+    expect(screen.getByText(/turned chat off\. Your chats and the networks you connected are kept/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Turn on chat" })).toBeNull();
+    expect(screen.queryByTestId("chat-supported-networks")).toBeNull();
+  });
+
+  it("keeps the user's own Matrix account on offer next to the notice", async () => {
+    setup([], false, 200, {
+      "GET /chat/state": () =>
+        json(200, { mode: "external", server_name: null, connected: false, user_id: null, bridges_available: false, external_available: true, external: null, server_chat_off: true }),
+    });
+    expect(await screen.findByText("Chat is off on this server")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Turn on chat" })).toBeNull();
+  });
+});
+
 describe("ChatSettings networks", () => {
   it("lists networks with their accounts and warns about WhatsApp", async () => {
     setup();

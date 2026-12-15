@@ -2322,6 +2322,8 @@
       "supportedNone": "Ce serveur n'en a encore configuré aucun : son administrateur les ajoute dans le .env du serveur (CHAT_BRIDGES).",
       "supportedDemo": "La démo ne peut pas connecter vos propres comptes : sur votre propre Rave, vous les connectez ici.",
       "turnOnLabel": "Le chat est désactivé",
+      "serverOff": "Le chat est désactivé sur ce serveur",
+      "serverOffDescription": "L'administrateur du serveur a désactivé le chat. Vos discussions et les réseaux connectés sont conservés et reviennent quand il est réactivé.",
       "onAs": "Le chat est activé en tant que {userId}",
       "storedHere": "Les messages des réseaux que vous connectez sont stockés sur ce serveur, pour que Rave puisse les afficher dans le navigateur et l'application. La personne qui gère ce serveur peut les lire, comme vos e-mails ici.",
       "turnOn": "Activer le chat",
