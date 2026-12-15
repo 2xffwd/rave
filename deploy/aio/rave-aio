@@ -290,12 +290,29 @@ files_dir_default() {
   return 0
 }
 
-# FILES_DIR: Rave's (61000), 0700, as /data/rave. A share that does not let
-# root change owners (NFS root squash, SMB) must already be writable for
-# 61000; Rave itself refuses to start when it is not. It is made only when
-# Rave never used one (an unmapped share is not replaced by an empty
-# folder). Then the files kept in /data/rave until now move there (as
-# Rave's user, before Rave runs).
+# Whether the folder $1 holds only what Rave keeps in a FILES_DIR (users'
+# folders, its marker and leftovers, a file system's lost+found), or nothing.
+files_dir_is_ravish() {
+  local e name
+  for e in "$1"/* "$1"/.[!.]* "$1"/..?*; do
+    [[ -e $e || -L $e ]] || continue
+    name=${e##*/}
+    case $name in
+      .rave-files | .rave-write-test-* | .moving-* | .deleting-* | lost+found) ;;
+      *) [[ ${#name} -eq 64 && $name != *[!0-9a-f]* && -d $e && ! -L $e ]] || return 1 ;;
+    esac
+  done
+  return 0
+}
+
+# FILES_DIR: Rave's (61000), 0700, as /data/rave. Only the folder itself and
+# what Rave keeps in it are given to Rave's user, never anything else in a
+# folder that is shared with others: one that holds other things and is not
+# Rave's yet is refused. A share that does not let root change owners (NFS
+# root squash, SMB) must already be writable for 61000; Rave itself refuses
+# to start when it is not. It is made only when Rave never used one (an
+# unmapped share is not replaced by an empty folder). Then the files kept in
+# /data/rave until now move there (as Rave's user, before Rave runs).
 prepare_files_dir() {
   [[ -n ${FILES_DIR:-} && ${FILES_ENABLED,,} == true ]] || return 0
   if [[ ! -d $FILES_DIR ]]; then
@@ -306,10 +323,18 @@ prepare_files_dir() {
     [[ -d $(dirname "$FILES_DIR") ]] || fail "FILES_DIR=$FILES_DIR: neither it nor its parent folder exists (is the share mapped?)"
     install -d -m 0700 -o "$RAVE_USER" -g "$RAVE_USER" "$FILES_DIR"
   fi
-  if ! find "$FILES_DIR" \( \! -user "$RAVE_USER" -o \! -group "$RAVE_USER" \) \( -type d -o -type l -o -links 1 \) \
-    -exec chown -h "$RAVE_USER:$RAVE_USER" {} + 2>/dev/null; then
-    say "could not give everything in $FILES_DIR to Rave's user ($RAVE_USER, 61000); fine if the share already lets 61000 write"
+  if [[ ! -f $FILES_DIR/.rave-files ]] && ! files_dir_is_ravish "$FILES_DIR"; then
+    fail "FILES_DIR=$FILES_DIR holds other things and is not Rave's: give Rave a folder of its own (an empty one), so nothing of others' is taken over"
   fi
+  local d
+  chown -h "$RAVE_USER:$RAVE_USER" "$FILES_DIR" 2>/dev/null || true
+  for d in "$FILES_DIR"/.rave-files "$FILES_DIR"/????????????????????????????????????????????????????????????????; do
+    [[ -e $d ]] || continue
+    if ! find "$d" \( \! -user "$RAVE_USER" -o \! -group "$RAVE_USER" \) \( -type d -o -type l -o -links 1 \) \
+      -exec chown -h "$RAVE_USER:$RAVE_USER" {} + 2>/dev/null; then
+      say "could not give everything in $d to Rave's user ($RAVE_USER, 61000); fine if the share already lets 61000 write"
+    fi
+  done
   chmod 0700 "$FILES_DIR" 2>/dev/null || true
   setpriv --reuid="$RAVE_USER" --regid="$RAVE_USER" --init-groups test -w "$FILES_DIR" -a -x "$FILES_DIR" ||
     fail "FILES_DIR=$FILES_DIR is not writable for Rave's user (61000): give the share to that user id, or make it writable for it"
