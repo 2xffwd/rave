@@ -542,7 +542,7 @@ When the administrator has set up the editors (`OFFICE_EDITOR_URL`, the
 [rave-office](../deploy/office/README.md) image, on an address of its own such as
 `office.example.com`: [setting up the address](../deploy/office/README.md#the-editors-address);
 the address of its own keeps the editors and the documents they open walled off from your Rave
-session, see [why](../deploy/stack/README.md#document-editors)),
+session, see [why](../deploy/stack/README.md#document-editors-beta)),
 *Edit* is in the ⋯ of a file and in its preview:
 Word and OpenDocument text (`.docx`, `.docm`, `.dotx`, `.dotm`, `.doc`, `.dot`, `.odt`, `.ott`,
 `.fodt`, `.rtf`) in WordCraft, spreadsheets (`.xlsx`, `.xlsm`, `.xltx`, `.xltm`, `.xls`, `.xlt`,
