@@ -144,4 +144,18 @@ describe("ConfirmDialog", () => {
     await answerConfirm("Cancel");
     await answer;
   });
+
+  it("withdraws a question when its signal aborts, and asks none on an aborted one", async () => {
+    const c = new AbortController();
+    const first = ask(() => choose({ message: "Save before closing?", choices: [{ value: "save", label: "Save" }], signal: c.signal }));
+    const second = choose({ message: "Next question", choices: [{ value: 1, label: "OK" }] });
+    await findConfirm();
+    act(() => c.abort());
+    await expect(first).resolves.toBeNull();
+    // The next one in the queue takes its place.
+    expect(await answerConfirm("OK")).toBe("Next question");
+    await expect(second).resolves.toBe(1);
+    await expect(choose({ message: "Too late", choices: [{ value: 1, label: "OK" }], signal: c.signal })).resolves.toBeNull();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
 });
