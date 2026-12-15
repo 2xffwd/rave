@@ -1304,3 +1304,85 @@ async fn pictures_have_cached_thumbnails_that_go_with_the_file() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(e.thumb_files(), 1);
 }
+
+/// The parts of a zip, by name.
+fn zip_parts(bytes: &[u8]) -> std::collections::HashMap<String, String> {
+    use std::io::Read;
+    let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes)).expect("a zip");
+    (0..z.len())
+        .map(|i| {
+            let mut f = z.by_index(i).unwrap();
+            let mut s = String::new();
+            f.read_to_string(&mut s).unwrap();
+            (f.name().unwrap().to_string(), s)
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn new_documents_are_valid_office_files_with_unique_names() {
+    let e = env(|_| {});
+    let mut rx = e.services.event_bus.subscribe(&e.hash).await;
+    let kinds = [
+        ("document", "Untitled document", "Untitled document.docx", "wordprocessingml.document", "word/document.xml", "wordprocessingml.document.main+xml"),
+        ("spreadsheet", "Untitled spreadsheet", "Untitled spreadsheet.xlsx", "spreadsheetml.sheet", "xl/workbook.xml", "spreadsheetml.sheet.main+xml"),
+        ("presentation", "Untitled presentation", "Untitled presentation.pptx", "presentationml.presentation", "ppt/presentation.xml", "presentationml.presentation.main+xml"),
+    ];
+    for (kind, name, file, mime, main, main_type) in kinds {
+        let (status, f) = e.json("POST", "/api/files/new", Some(json!({ "type": kind, "name": name }))).await;
+        assert_eq!(status, StatusCode::CREATED, "{f}");
+        assert_eq!(f["name"], file);
+        assert_eq!(f["mime"], format!("application/vnd.openxmlformats-officedocument.{mime}"));
+        assert_eq!((f["parent_id"].is_null(), f["source"].as_str()), (true, Some("new")));
+        let parts = zip_parts(&e.content_of(f["id"].as_i64().unwrap()).await);
+        assert!(parts.contains_key(main), "{kind}: {:?}", parts.keys());
+        assert!(parts["[Content_Types].xml"].contains(main_type), "{kind}");
+        match rx.try_recv().unwrap() {
+            crate::realtime::events::MailEvent::FilesChanged { folders, ids } => {
+                assert_eq!((folders, ids), (vec![0], vec![f["id"].as_i64().unwrap()]));
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+    }
+    // A taken name gets a number, an extension is not doubled, and the same
+    // kind shares one blob.
+    let blobs = e.blob_count();
+    let (status, f) = e.json("POST", "/api/files/new", Some(json!({ "type": "document", "name": "Untitled document.docx" }))).await;
+    assert_eq!(status, StatusCode::CREATED, "{f}");
+    let second = f["name"].as_str().unwrap().to_string();
+    assert!(second != "Untitled document.docx" && second.starts_with("Untitled document") && second.ends_with(".docx"), "{second}");
+    assert_eq!(e.blob_count(), blobs);
+
+    // In a folder.
+    let (_, folder) = e.json("POST", "/api/files/folders", Some(json!({ "name": "Plans" }))).await;
+    let (status, f) = e.json("POST", "/api/files/new", Some(json!({ "type": "spreadsheet", "parent_id": folder["id"], "name": "Budget" }))).await;
+    assert_eq!((status, f["name"].as_str(), f["parent_id"].as_i64()), (StatusCode::CREATED, Some("Budget.xlsx"), folder["id"].as_i64()), "{f}");
+
+    // Refused: another type, a bad name, a folder that is gone or in the trash.
+    let (status, _) = e.json("POST", "/api/files/new", Some(json!({ "type": "picture", "name": "x" }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, body) = e.json("POST", "/api/files/new", Some(json!({ "type": "document", "name": "a/b" }))).await;
+    assert_eq!((status, code(&body)), (StatusCode::BAD_REQUEST, "FILES_BAD_NAME"), "{body}");
+    let (status, body) = e.json("POST", "/api/files/new", Some(json!({ "type": "document", "parent_id": 9999, "name": "x" }))).await;
+    assert_eq!((status, code(&body)), (StatusCode::NOT_FOUND, "FILES_NOT_FOUND"), "{body}");
+    let (status, _) = e.json("DELETE", &format!("/api/files/{}", folder["id"]), None).await;
+    assert!(status.is_success());
+    let (status, body) = e.json("POST", "/api/files/new", Some(json!({ "type": "document", "parent_id": folder["id"], "name": "x" }))).await;
+    assert_eq!((status, code(&body)), (StatusCode::CONFLICT, "FILES_IN_TRASH"), "{body}");
+    assert_eq!(e.tmp_count(), 0);
+}
+
+#[tokio::test]
+async fn new_documents_count_against_the_quota() {
+    let e = env(|c| c.files_quota_mb = 1);
+    let full = vec![7u8; 1024 * 1024 - 100];
+    let (status, _) = e.upload("", &[("file", Some("full.bin"), &full)]).await;
+    assert_eq!(status, StatusCode::CREATED);
+    for kind in ["document", "spreadsheet", "presentation"] {
+        let (status, body) = e.json("POST", "/api/files/new", Some(json!({ "type": kind, "name": "New" }))).await;
+        assert_eq!((status, code(&body)), (StatusCode::INSUFFICIENT_STORAGE, "FILES_QUOTA_EXCEEDED"), "{kind}: {body}");
+    }
+    assert_eq!((e.tmp_count(), e.blob_count()), (0, 1), "nothing left behind");
+    let (_, top) = e.json("GET", "/api/files", None).await;
+    assert_eq!(names(&top), ["full.bin"]);
+}
