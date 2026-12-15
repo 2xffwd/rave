@@ -653,13 +653,35 @@ cmd_files_dir() {
   [[ -d $(dirname "$dir") ]] || die "$(dirname "$dir") does not exist (is the share mounted?)"
   [[ $(env_value FILES_ENABLED) == true ]] ||
     note "FILES_ENABLED is not true in $RAVE_ENV: FILES_DIR is used once Files is on"
+  # Files kept in a FILES_DIR already (Rave's id in DATA_DIR): switching is
+  # only for a copy of that one (the same id), never a silent change that
+  # leaves every user's files behind.
+  local cur ours
+  cur=$(files_dir)
+  ours=$(marker_id "$DATA_DIR/files-dir.id")
+  if [[ -n $ours && $(marker_id "$dir/.rave-files") != "$ours" ]]; then
+    if [[ -d $dir && -z $(marker_id "$dir/.rave-files") && -n $cur && $cur == "$dir" ]]; then
+      die "$dir is FILES_DIR already but has no .rave-files: is the share mounted?"
+    fi
+    die "the files are kept in ${cur:-a FILES_DIR that is not set now}; $dir is not a copy of it. To move them, with Rave stopped:
+  systemctl stop rave
+  cp -a ${cur:-<the old folder>}/. $dir/      (or: rsync -a ${cur:-<the old folder>}/ $dir/)
+then run rave-admin files-dir $dir again (it checks the copy is this Rave's: .rave-files), and remove the old folder once all is well"
+  fi
   # A share that does not let root change owners must let rave write already.
-  [[ -d $dir ]] || mkdir -m 0700 "$dir"
+  # Made only for a first FILES_DIR (an unmounted share is not replaced by an
+  # empty folder).
+  if [[ ! -d $dir ]]; then
+    [[ -z $ours ]] || die "$dir does not exist (is the share mounted?)"
+    mkdir -m 0700 "$dir"
+  fi
   chown rave:rave "$dir" 2>/dev/null || true
   chmod 0700 "$dir" 2>/dev/null || true
   runuser -u rave -- test -w "$dir" || die "$dir is not writable for the user rave (on a share: give it to the rave user's id, $(id -u rave))"
   mkdir -p "$(dirname "$FILES_DROPIN")"
-  printf '# Written by rave-admin files-dir: Rave may write its FILES_DIR.\n[Service]\nReadWritePaths=%s\n' "$dir" >"$FILES_DROPIN"
+  # RequiresMountsFor: after a reboot Rave starts once the share is mounted
+  # (fstab, NFS), not before it with Files on the empty mount point.
+  printf '# Written by rave-admin files-dir: Rave may write its FILES_DIR, once it is mounted.\n[Unit]\nRequiresMountsFor=%s\n\n[Service]\nReadWritePaths=%s\n' "$dir" "$dir" >"$FILES_DROPIN"
   set_env_line FILES_DIR "$dir"
   systemctl daemon-reload
   local was_active=0
@@ -672,6 +694,9 @@ cmd_files_dir() {
     wait_healthy 60 || note "Rave did not answer after the restart (journalctl -u rave)"
   fi
   echo "FILES_DIR=$dir. Back it up with $DATA_DIR (rave-admin backup copies both)."
+  if [[ -n $cur && $cur != "$dir" ]]; then
+    echo "The files in $cur are no longer used; remove that folder once all is well."
+  fi
 }
 
 # --- Updates -----------------------------------------------------------------------
@@ -1110,6 +1135,13 @@ files_dir() {
   local d
   d=$(env_value FILES_DIR)
   echo "${d%/}"
+}
+
+# The id Rave wrote in the file $1 (files-dir.id in DATA_DIR, .rave-files in
+# FILES_DIR; docs/files.md), empty when there is none.
+marker_id() {
+  [[ -f $1 ]] || return 0
+  tr -d '[:space:]' <"$1"
 }
 
 # The login whose list is in place in the directory $1 (empty: none).

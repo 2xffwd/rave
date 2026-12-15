@@ -1273,6 +1273,47 @@ else
   echo "skip chat bridge-start: needs mikefarah's yq v4 on the PATH"
 fi
 
+# --- rave-admin files-dir: never a silent switch away from the files -----------------
+ROOT=$TMP/files-root
+mkdir -p "$ROOT/etc/rave" "$ROOT/var/lib/rave" "$ROOT/opt/rave/current/bin" "$ROOT/etc/systemd/system"
+printf '#!/bin/sh\n' >"$ROOT/opt/rave/current/bin/rav-email-server"
+chmod +x "$ROOT/opt/rave/current/bin/rav-email-server"
+printf 'FILES_ENABLED=true\n' >"$ROOT/etc/rave/rave.env"
+cat >"$BIN/runuser" <<'EOF'
+#!/usr/bin/env bash
+# runuser -u <user> -- <command...>: as this user here.
+shift 3
+exec "$@"
+EOF
+chmod +x "$BIN/runuser"
+fd() { RAVE_ADMIN_ROOT=$ROOT bash "$ADMIN" files-dir "$@" >"$TMP/out" 2>&1; }
+fd_refused() { ! fd "$@"; }
+FD_A=$TMP/files-a FD_B=$TMP/files-b DROPIN=$ROOT/etc/systemd/system/rave.service.d/files-dir.conf
+check "files-dir: a first one is made" bash -c "$(declare -f fd); TMP='$TMP' ROOT='$ROOT' ADMIN='$ADMIN' fd '$FD_A' && test -d '$FD_A'"
+check "files-dir: set in rave.env" grep -qx "FILES_DIR=$FD_A" "$ROOT/etc/rave/rave.env"
+check "files-dir: the unit waits for the mount" grep -qx "RequiresMountsFor=$FD_A" "$DROPIN"
+check "files-dir: and may write there" grep -qx "ReadWritePaths=$FD_A" "$DROPIN"
+# Rave used it (its marker in both places, as the server writes them).
+echo 0123abcd >"$ROOT/var/lib/rave/files-dir.id"
+echo 0123abcd >"$FD_A/.rave-files"
+mkdir -p "$FD_A/$(printf 'a%.0s' {1..64})/blobs"
+check "files-dir: another folder while the files are in use is refused" fd_refused "$FD_B"
+check "files-dir: says how to move them" grep -q "cp -a $FD_A/. $FD_B/" "$TMP/out"
+check "files-dir: nothing changed" bash -c "grep -qx 'FILES_DIR=$FD_A' '$ROOT/etc/rave/rave.env' && test ! -e '$FD_B' && grep -qx 'RequiresMountsFor=$FD_A' '$DROPIN'"
+mkdir -p "$FD_B"
+echo someone-else >"$FD_B/.rave-files"
+check "files-dir: another Rave's folder is refused" fd_refused "$FD_B"
+cp -a "$FD_A/." "$FD_B/"
+check "files-dir: a copy of this one is taken" fd "$FD_B"
+check "files-dir: switched" bash -c "grep -qx 'FILES_DIR=$FD_B' '$ROOT/etc/rave/rave.env' && grep -qx 'RequiresMountsFor=$FD_B' '$DROPIN'"
+check "files-dir: says the old folder is no longer used" grep -q "$FD_A are no longer used" "$TMP/out"
+# The share not mounted: an empty mount point is not taken as the files.
+mv "$FD_B" "$FD_B.away"
+mkdir "$FD_B"
+check "files-dir: an unmounted share is refused" fd_refused "$FD_B"
+check "files-dir: says to mount it" grep -q "mounted" "$TMP/out"
+rmdir "$FD_B"
+check "files-dir: a missing one is not made once Rave used one" bash -c "$(declare -f fd fd_refused); TMP='$TMP' ROOT='$ROOT' ADMIN='$ADMIN' fd_refused '$FD_B' && test ! -e '$FD_B'"
 echo
 echo "$PASS passed, $FAIL failed"
 ((FAIL == 0))
