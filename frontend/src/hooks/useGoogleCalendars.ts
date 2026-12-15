@@ -32,6 +32,13 @@ export interface GoogleAccount {
   contacts_scope?: boolean;
   /** Google has granted Rave read access to this account's Drive (importing it into Files). */
   drive_scope?: boolean;
+  /** Google has granted Rave the calendar (false: connected for Drive alone; absent from older servers: true). */
+  calendar_scope?: boolean;
+}
+
+/** Whether the account's calendar is on (it may be connected for Drive alone). */
+export function calendarOn(a: GoogleAccount | null | undefined): a is GoogleAccount {
+  return a != null && a.calendar_scope !== false;
 }
 
 /** An account's Google Contacts (backend contacts/google.rs `GoogleContactsView`). */
@@ -76,9 +83,9 @@ function useRefresh() {
 /** Go to Google to connect an account for its calendars (`hint`: the address to sign in as). */
 export function useConnectGoogle() {
   return useMutation({
-    mutationFn: (arg?: string | { hint?: string; tasks?: boolean; contacts?: boolean; drive?: boolean }) => {
-      const { hint, tasks, contacts, drive } =
-        typeof arg === "string" || arg === undefined ? { hint: arg, tasks: false, contacts: false, drive: false } : arg;
+    mutationFn: (arg?: string | { hint?: string; tasks?: boolean; contacts?: boolean; drive?: boolean; returnTo?: "files-import" }) => {
+      const { hint, tasks, contacts, drive, returnTo } =
+        typeof arg === "string" || arg === undefined ? { hint: arg, tasks: false, contacts: false, drive: false, returnTo: undefined } : arg;
       const q = new URLSearchParams();
       if (hint) q.set("hint", hint);
       // Asks Google for the Tasks or contacts scope too (an added grant; calendars keep theirs).
@@ -86,6 +93,8 @@ export function useConnectGoogle() {
       if (contacts) q.set("contacts", "1");
       // Drive, read only: importing it into Files.
       if (drive) q.set("drive", "1");
+      // Where Google sends the browser back to (an allow-listed name; default Settings → Accounts).
+      if (returnTo) q.set("return", returnTo);
       // In the Android app: back through the app (see backend routes/oauth_bounce.rs).
       if (isNativeApp()) q.set("app", "1");
       const query = q.toString();

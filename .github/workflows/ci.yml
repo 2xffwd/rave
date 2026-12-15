@@ -52,6 +52,7 @@ jobs:
 
   # The chat code (cargo feature `matrix`, built into the published image)
   # in a job of its own: the Matrix SDK roughly doubles the compile time.
+  # The HEIC decoders (feature `heic`, pure Rust) are built and tested here too.
   backend-matrix:
     name: Backend (Rust, chat)
     runs-on: ubuntu-latest
@@ -73,11 +74,11 @@ jobs:
           workspaces: backend/
           key: matrix
 
-      - name: Lint (clippy, chat)
-        run: cargo clippy --features matrix -- -D warnings
+      - name: Lint (clippy, chat and HEIC)
+        run: cargo clippy --features matrix,heic -- -D warnings
 
-      - name: Test (chat)
-        run: cargo test --features matrix
+      - name: Test (chat and HEIC)
+        run: cargo test --features matrix,heic
 
   # The built-in OCR (cargo feature `ocr`) with real Tesseract, on both
   # architectures the image is built for: Leptonica and Tesseract from
@@ -135,8 +136,8 @@ jobs:
 
       - name: OCR tests (real Tesseract) and the worker binary
         run: |
-          cargo test --features ocr --bin rav-email-server ocr::
-          cargo test --features ocr --test ocr_worker
+          cargo test --features ocr,heic --bin rav-email-server ocr::
+          cargo test --features ocr,heic --test ocr_worker
 
   deploy-scripts:
     name: Deploy scripts (LXC, stack)
@@ -322,7 +323,7 @@ jobs:
           images: ghcr.io/${{ github.repository }}
 
       # The image's binary has chat and the built-in OCR (Dockerfile:
-      # CARGO_FEATURES="matrix ocr" by default), and so have the release
+      # CARGO_FEATURES="matrix ocr heic" by default), and so have the release
       # tarballs taken from this build.
       - name: Build (and push by digest)
         id: build
@@ -371,6 +372,9 @@ jobs:
           # The built-in OCR runs from the tarball (static Tesseract, its language data).
           ocr=$("$bin" ocr-worker --kind image --tessdata "$(echo "$tmp"/rave-*/share/rave/tessdata)" --langs swe+eng < backend/testdata/ocr/letter.png)
           echo "$ocr" | grep -q "årsmöte" || { echo "::error::the OCR worker did not read the test page: $ocr"; exit 1; }
+          # ... and HEIC photos (feature heic).
+          ocr=$("$bin" ocr-worker --kind image --tessdata "$(echo "$tmp"/rave-*/share/rave/tessdata)" --langs swe+eng < backend/testdata/heic/letter.heic)
+          echo "$ocr" | grep -q "årsmöte" || { echo "::error::the OCR worker did not read the HEIC test page: $ocr"; exit 1; }
           mkdir "$tmp/data"
           STATIC_DIR=$(echo "$tmp"/rave-*/share/rave/web) DATA_DIR="$tmp/data" \
             HOST=127.0.0.1 PORT=3999 IMAP_HOST=imap.invalid SMTP_HOST=smtp.invalid \

@@ -22,6 +22,8 @@
 #                                         the latest), pull and restart; keeps your changes
 #                                         (--dry-run shows what it would do; --no-git
 #                                         downloads the files even in a git checkout)
+#   ./rave-stack chat [on|off]            turn the stack's chat (homeserver and bridges)
+#                                         on or off in .env and apply it; volumes stay
 #
 # Administrators (RAVE_ADMINS in .env) manage users in the web, under
 # Settings → Administration → Users. Only this script (or editing .env)
@@ -45,7 +47,7 @@ die() {
 }
 
 usage() {
-  sed -n '5,35p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '5,37p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
   exit "${1:-0}"
 }
 
@@ -575,6 +577,9 @@ UNSURE=()
 # whether docker could say (0: unknown, e.g. no access to docker).
 RUNNING=""
 RUNNING_KNOWN=0
+# plan_services: the --profile flags for up -d, the chat containers to remove.
+PROFILES=()
+REMOVE=()
 
 say() { echo "rave-stack: $*"; }
 warn() { echo "rave-stack: warning: $*" >&2; }
@@ -1105,24 +1110,90 @@ pull_images() {
   fi
 }
 
+# --- Which services the stack runs ------------------------------------------------
+# COMPOSE_PROFILES in .env (as compose reads it: the shell's value first,
+# ${CHAT_BRIDGES} filled in) says which profiles run. up -d is given them
+# as --profile flags, and --profile replaces COMPOSE_PROFILES, so each one
+# is named. Chat's containers whose profile is no longer on are stopped and
+# removed: up -d (even with --remove-orphans) leaves them running, as a
+# service of a profile that is off is not an orphan. Their volumes stay.
+
+# The chat profile's services and the bridges' (any state).
+CHAT_SERVICES_RE='^(chat-init|matrix-admin|matrix|mautrix-[a-z0-9]+)$'
+
+# in_list <word> <lines>: whether one of the lines is the word.
+in_list() {
+  grep -qx -- "$1" <<<"$2"
+}
+
+# Whether the settings file sets MATRIX_MODE=internal (Rave uses the
+# stack's homeserver).
+matrix_mode_internal() {
+  local f v
+  f=$(env_file)
+  [[ -f $f ]] || return 1
+  v=$(sed -n 's/^[[:space:]]*MATRIX_MODE[[:space:]]*=[[:space:]]*//p' "$f" | tail -n 1)
+  env_value "$v"
+  [[ $ENV_VALUE == internal ]]
+}
+
+# Into PROFILES the --profile flags for up -d, into REMOVE the chat
+# containers to stop and remove (their profile is off), from .env and
+# RUNNING (find_running). Read-only, so the dry run asks too.
+plan_services() {
+  local enabled wanted existing s f chat=0
+  PROFILES=() REMOVE=()
+  if ! enabled=$(dc config --services 2>/dev/null </dev/null); then
+    warn "docker compose config failed, so .env's profiles are unknown; the profiles that run are kept"
+    enabled=$RUNNING
+  fi
+  # Caddy: .env, or started by hand with --profile caddy (README, "HTTPS").
+  if in_list caddy "$enabled" || is_running caddy; then PROFILES=(--profile caddy); fi
+  if in_list matrix "$enabled"; then
+    chat=1
+  elif is_running matrix && matrix_mode_internal; then
+    # Started with --profile chat by hand, and Rave uses it: kept as it runs.
+    chat=2
+    warn "chat runs and MATRIX_MODE=internal is set, but COMPOSE_PROFILES in .env does not turn it on; it is kept as it runs. Put chat (and its bridges) in COMPOSE_PROFILES in .env, or turn it off: ./rave-stack chat off"
+  fi
+  ((chat)) && PROFILES+=(--profile chat)
+  # The other bridges have a profile of their own name.
+  for f in "${CHAT_BRIDGE_NAMES[@]}"; do
+    [[ $f == whatsapp || $f == signal ]] && continue
+    if in_list "mautrix-$f" "$enabled" || { ((chat == 2)) && is_running "mautrix-$f"; }; then
+      PROFILES+=(--profile "$f")
+    fi
+  done
+  # What up -d with these profiles runs; chat containers outside that go.
+  wanted=$(dc "${PROFILES[@]+"${PROFILES[@]}"}" config --services 2>/dev/null </dev/null) || return 0
+  existing=$(dc ps -a --services 2>/dev/null </dev/null) || existing=$RUNNING
+  while read -r s; do
+    [[ -n $s && $s =~ $CHAT_SERVICES_RE ]] || continue
+    in_list "$s" "$wanted" || REMOVE+=("$s")
+  done <<<"$existing"
+}
+
+# Stop and remove REMOVE (plan_services). Volumes stay.
+remove_unwanted() {
+  ((${#REMOVE[@]})) || return 0
+  say "stopping and removing ${REMOVE[*]}: chat or their bridge's profile is not in COMPOSE_PROFILES in .env (their volumes stay)"
+  dc rm --stop --force "${REMOVE[@]}" </dev/null >/dev/null || warn "docker compose rm --stop --force ${REMOVE[*]} failed"
+}
+
 # Pull, start and restart what reads a changed file.
 apply_stack() {
   local running f
-  local -a restart=() profile=()
+  local -a restart=()
   compose_file_from_env
   [[ -f $STACK_DIR/.env ]] || warn "no .env in $STACK_DIR (cp .env.example .env, then set RAVE_DOMAIN)"
-  is_running caddy && profile=(--profile caddy)
-  is_running matrix && profile+=(--profile chat)
-  # The other chat bridges have a profile of their own name (--profile
-  # replaces COMPOSE_PROFILES from .env, so name each one that runs).
-  for f in telegram gmessages facebook instagram slack linkedin bluesky twitter; do
-    is_running "mautrix-$f" && profile+=(--profile "$f")
-  done
+  plan_services
   mapfile -t restart < <(planned_restarts)
   say "docker compose pull"
-  pull_images "${profile[@]+"${profile[@]}"}"
+  pull_images "${PROFILES[@]+"${PROFILES[@]}"}"
   say "docker compose up -d"
-  docker compose --project-directory "$STACK_DIR" "${profile[@]+"${profile[@]}"}" up -d --build </dev/null
+  docker compose --project-directory "$STACK_DIR" "${PROFILES[@]+"${PROFILES[@]}"}" up -d --build </dev/null
+  # After Rave runs without them: it does not see its homeserver go away.
+  remove_unwanted
   if ((${#restart[@]})); then
     running=$(dc ps --services --status running </dev/null || true)
     for f in "${restart[@]}"; do
@@ -1250,6 +1321,159 @@ tika_langs_note() {
   fi
 }
 
+# --- Chat on and off --------------------------------------------------------------
+# Chat is two lines in .env (README, "Chat"): the chat profile in
+# COMPOSE_PROFILES (with ${CHAT_BRIDGES} for more bridges) starts the
+# homeserver and bridges, MATRIX_MODE=internal makes Rave use them.
+
+# chat_profiles_edit <on|off> <CHAT_BRIDGES set: 0|1> <value>: COMPOSE_PROFILES'
+# value with chat and the bridges' profiles added or taken out, into CHAT_VALUE.
+chat_profiles_edit() {
+  local state=$1 bridges_set=$2 item out="" has_chat=0 has_bridges=0
+  local -a items
+  IFS=, read -ra items <<<"$3"
+  for item in "${items[@]}"; do
+    item=${item//[[:space:]]/}
+    [[ -n $item ]] || continue
+    case $item in
+      chat | '${CHAT_BRIDGES}' | '$CHAT_BRIDGES')
+        [[ $state == on ]] || continue
+        if [[ $item == chat ]]; then
+          has_chat=1
+        else
+          # Without a CHAT_BRIDGES line it would be empty.
+          ((bridges_set)) || continue
+          has_bridges=1
+        fi
+        ;;
+      *) [[ $state == off && " ${CHAT_BRIDGE_NAMES[*]} " == *" $item "* ]] && continue ;;
+    esac
+    out+=${out:+,}$item
+  done
+  if [[ $state == on ]]; then
+    ((has_chat)) || out+=${out:+,}chat
+    ((has_bridges || !bridges_set)) || out+=${out:+,}'${CHAT_BRIDGES}'
+  fi
+  CHAT_VALUE=$out
+}
+
+# set_chat_env <on|off>: edit .env for chat on or off and show the lines
+# changed. Off: chat and the bridges leave COMPOSE_PROFILES (the line is
+# commented out when nothing is left) and MATRIX_MODE=internal is commented
+# out. On: the other way round; a line commented out before (as in
+# .env.example) is used again, else one is added. The file keeps its owner
+# and mode (written over, not replaced).
+set_chat_env() {
+  local state=$1 env=$STACK_DIR/.env tmp i n key bridges_set=0 active_profiles=-1 active_mode=-1 old_profiles=-1 old_mode=-1
+  local -a lines
+  [[ -f $env ]] || die "no .env in $STACK_DIR (cp .env.example .env)"
+  [[ $(env_file) -ef $env ]] || die "chat on|off edits .env, but Rave reads $(env_file) (RAVE_ENV_FILE)"
+  mapfile -t lines <"$env"
+  n=${#lines[@]}
+  for ((i = 0; i < n; i++)); do
+    lines[i]=${lines[i]%$'\r'}
+    if [[ ${lines[i]} =~ ^[[:space:]]*CHAT_BRIDGES[[:space:]]*=[[:space:]]*[^[:space:]#] ]]; then
+      bridges_set=1
+    elif [[ ${lines[i]} =~ ^[[:space:]]*COMPOSE_PROFILES[[:space:]]*= ]]; then
+      active_profiles=$i
+    elif [[ ${lines[i]} =~ ^[[:space:]]*MATRIX_MODE[[:space:]]*= ]]; then
+      active_mode=$i
+    elif [[ ${lines[i]} =~ ^#COMPOSE_PROFILES=.*chat ]]; then
+      old_profiles=$i
+    elif [[ ${lines[i]} =~ ^#MATRIX_MODE=internal ]]; then
+      old_mode=$i
+    fi
+  done
+  if [[ $state == on ]]; then
+    if ((active_profiles >= 0)); then
+      :
+    elif ((old_profiles >= 0)); then
+      lines[old_profiles]=${lines[old_profiles]#\#}
+    else
+      lines[n++]=COMPOSE_PROFILES=
+    fi
+    if ((active_mode >= 0)); then
+      :
+    elif ((old_mode >= 0)); then
+      lines[old_mode]=${lines[old_mode]#\#}
+    else
+      lines[n++]=MATRIX_MODE=internal
+    fi
+  fi
+  for ((i = 0; i < n; i++)); do
+    if [[ ${lines[i]} =~ ^([[:space:]]*COMPOSE_PROFILES[[:space:]]*=[[:space:]]*)(.*)$ ]]; then
+      # env_value matches too: keep this match first.
+      key=${BASH_REMATCH[1]}
+      env_value "${BASH_REMATCH[2]}"
+      chat_profiles_edit "$state" "$bridges_set" "$ENV_VALUE"
+      if [[ -z $CHAT_VALUE ]]; then
+        lines[i]="#${lines[i]}"
+      else
+        lines[i]=$key$ENV_QUOTE$CHAT_VALUE$ENV_QUOTE$ENV_COMMENT
+      fi
+    elif [[ ${lines[i]} =~ ^[[:space:]]*MATRIX_MODE[[:space:]]*=[[:space:]]*(.*)$ ]]; then
+      env_value "${BASH_REMATCH[1]}"
+      if [[ $state == on ]]; then
+        [[ $ENV_VALUE == internal ]] || lines[i]=MATRIX_MODE=internal
+      elif [[ $ENV_VALUE == internal ]]; then
+        lines[i]="#${lines[i]}"
+      fi
+    fi
+  done
+  tmp=$(mktemp "$env.XXXXXX")
+  ((n == 0)) || printf '%s\n' "${lines[@]}" >"$tmp"
+  if cmp -s "$tmp" "$env"; then
+    rm -f "$tmp"
+    say ".env has chat $state already"
+    return 0
+  fi
+  say ".env: chat $state"
+  diff "$env" "$tmp" | sed -n 's/^</  -/p; s/^>/  +/p' || true
+  cat "$tmp" >"$env"
+  rm -f "$tmp"
+}
+
+# The chat state: what .env says and what runs.
+chat_status() {
+  local enabled running
+  compose_file_from_env
+  enabled=$(dc config --services 2>/dev/null </dev/null || true)
+  running=$(running_chat_services | paste -sd' ' -)
+  if in_list matrix "$enabled"; then echo "Chat profile: on in COMPOSE_PROFILES"; else echo "Chat profile: off"; fi
+  if matrix_mode_internal; then echo "Rave: MATRIX_MODE=internal (uses the stack's homeserver)"; else echo "Rave: no internal chat (MATRIX_MODE is not internal)"; fi
+  echo "Running: ${running:-nothing of chat}"
+  local vols
+  vols=$(existing_chat_volumes | paste -sd' ' -)
+  [[ -n $vols ]] && echo "Chat volumes: $vols"
+  return 0
+}
+
+cmd_chat() {
+  local state=${1:-}
+  case $state in
+    "" | status)
+      chat_status
+      return
+      ;;
+    on | off) ;;
+    *) die "chat on|off" ;;
+  esac
+  set_chat_env "$state"
+  compose_file_from_env
+  find_running
+  plan_services
+  say "docker compose up -d"
+  docker compose --project-directory "$STACK_DIR" "${PROFILES[@]+"${PROFILES[@]}"}" up -d </dev/null
+  remove_unwanted
+  echo
+  if [[ $state == off ]]; then
+    say "chat is off: the homeserver and bridges are stopped and removed, Rave runs without them."
+    say "their volumes stay (accounts, chats, network logins): ./rave-stack chat on brings them back. A network may sign out a linked device that stays offline for long."
+  else
+    say "chat is on: users turn it on for themselves under Settings → Chat."
+  fi
+}
+
 cmd_update() {
   local want=${1:-latest} tag top self
   command -v curl >/dev/null || die "update needs curl"
@@ -1290,6 +1514,11 @@ cmd_update() {
   drop_tika_orphan
   if ((DRY_RUN)); then
     local then="docker compose pull, up -d" r
+    plan_services
+    if ((${#REMOVE[@]})); then
+      say "would stop and remove ${REMOVE[*]} (chat or their bridge's profile is not in COMPOSE_PROFILES in .env; their volumes stay)"
+      then="docker compose pull, up -d, rm --stop ${REMOVE[*]}"
+    fi
     while read -r r; do
       [[ -n $r ]] || continue
       then+=", restart $r"
@@ -1321,6 +1550,7 @@ case $cmd in
   export) cmd_export "$@" ;;
   backup) cmd_backup "$@" ;;
   update) cmd_update "$@" ;;
+  chat) cmd_chat "$@" ;;
   "" | help) usage ;;
   *)
     echo "rave-stack: unknown command $cmd" >&2

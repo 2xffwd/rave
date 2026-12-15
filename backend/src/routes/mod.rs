@@ -56,6 +56,7 @@ pub mod drafts;
 pub mod export_notice;
 pub mod fetch_accounts;
 pub mod files;
+pub mod files_chat;
 pub mod files_import;
 pub mod filter_suggestions;
 pub mod filters;
@@ -835,6 +836,11 @@ pub fn create_router(svc: AppServices) -> Router {
             "/messages/{folder}/{uid}/attachments/{attachment_id}/preview.pdf",
             get(messages::office_preview::preview_pdf),
         )
+        // HEIC/HEIF pictures as JPEG (capability heic_preview).
+        .route(
+            "/messages/{folder}/{uid}/attachments/{attachment_id}/preview.jpg",
+            get(messages::heic_preview::preview_jpg),
+        )
         // Files (#79): 404 FILES_DISABLED unless FILES_ENABLED (checked inside).
         .route(
             "/messages/{folder}/{uid}/attachments/{attachment_id}/save-to-files",
@@ -1203,12 +1209,14 @@ pub fn create_router(svc: AppServices) -> Router {
     let files_routes = Router::new()
         .route("/files", get(files::list).post(files::upload).layer(axum::extract::DefaultBodyLimit::disable()))
         .route("/files/folders", post(files::create_folder))
+        .route("/files/new", post(files::create_new))
         .route("/files/search", get(files::search))
         .route("/files/usage", get(files::usage))
         .route("/files/trash", get(files::trash_list))
         .route("/files/trash/empty", post(files::empty_trash))
         .route("/files/sources/mail-attachments", get(files::list_mail_attachments))
-        .route("/files/sources/chat-files", get(files::list_chat_files))
+        .route("/files/sources/chat-files", get(files_chat::list))
+        .route("/files/sources/chat-files/save", post(files::save_chat_file))
         .route("/files/import", get(files_import::list))
         .route("/files/import/drive", post(files_import::start_drive))
         .route("/files/import/takeout", post(files_import::takeout).layer(axum::extract::DefaultBodyLimit::disable()))
@@ -1218,6 +1226,7 @@ pub fn create_router(svc: AppServices) -> Router {
         .route("/files/{id}", get(files::get).patch(files::patch).delete(files::delete))
         .route("/files/{id}/content", get(files::content).put(files::put_content).layer(axum::extract::DefaultBodyLimit::disable()))
         .route("/files/{id}/preview.pdf", get(files::preview_pdf))
+        .route("/files/{id}/preview.jpg", get(files::preview_jpg))
         .route("/files/{id}/thumb", get(files::thumb))
         .route("/files/{id}/image-edit", post(files::image_edit))
         .route("/files/{id}/restore", post(files::restore))
@@ -1307,6 +1316,7 @@ pub fn create_router(svc: AppServices) -> Router {
             .route("/chat/rooms/{id}/members", get(chat_compose::members))
             .route("/chat/rooms/{id}/members/{user}", get(chat_profile::profile))
             .route("/chat/rooms/{id}/media/{event_id}", get(chat_media::media))
+            .route("/chat/rooms/{id}/media/{event_id}/preview.pdf", get(chat_media::preview_pdf))
             .route("/chat/avatar", get(chat_media::avatar))
             .route(
                 "/chat/rooms/{id}/attachments",

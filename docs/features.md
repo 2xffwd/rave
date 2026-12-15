@@ -388,7 +388,7 @@ More in [tasks](tasks.md).
 Off unless the administrator turns it on (`FILES_ENABLED`, see
 [configuration](configuration.md)); then *Files* is in the side rail, and can be one of the tabs
 at the bottom on phones (Settings → Mobile). Its sidebar has *My files* (a tree of your folders),
-*Recent* and *Trash*, then *Mail attachments*.
+*Recent* and *Trash*, then *Mail attachments* and, when chat is set up, *Chat files*.
 
 - **Upload** with the Upload button (files, or a whole folder), by dragging files and folders
   from your computer onto the list, onto a folder in the list or in the tree, or by pasting
@@ -411,6 +411,12 @@ at the bottom on phones (Settings → Mobile). Its sidebar has *My files* (a tre
   orientation applied first, up to 50 megapixels), shown first, with Undo for each step. Save
   makes a new version of the same format (JPEG at quality 90; the earlier one stays in the
   versions); a GIF is saved as a PNG beside it. Heavier editing is PhotoCraft's (*Edit*).
+- **iPhone photos (HEIC/HEIF)**: browsers other than Safari cannot show them, so the server
+  converts them to JPEG for the preview (at most 4096 px on the long side) and for the grid
+  view's thumbnails, here and for mail attachments. The conversion runs in the OCR's worker
+  process with its limits (see [attachment search](attachment-search.md#heic-photos)), in the
+  published image and the release tarballs. Quick edit does not take them; *Download* gives the
+  original.
 - **Phones**: a tap opens the preview, the ⋯ opens the actions in a sheet (including Select),
   the places are in the ☰ drawer, and Upload is the round button.
 
@@ -430,7 +436,7 @@ at the bottom on phones (Settings → Mobile). Its sidebar has *My files* (a tre
 - **Tags**: the same tags as mail, one list for both. *Save to Files* from a mail attachment
   (the folder button beside each attachment of a message, in its preview, and in *Mail
   attachments*) copies the message's tags and keeps a link back to the message; the default
-  folder is *Saved from mail*. *Attach from Files* (the folder button in the composer) attaches
+  folder is *Saved from mail* (*Saved from chat* for a file from *Chat files*). *Attach from Files* (the folder button in the composer) attaches
   files from My files to the message.
 - **Search** (the field above the list; operators show as chips) in the mail syntax: `tag:`, `-tag:`, `type:docs|sheets|slides|pdf|images|other`,
   `name:`, `in:Projects/Specs` (or `in:trash`), `larger:10M`, `smaller:500k`, `before:` and
@@ -441,6 +447,19 @@ at the bottom on phones (Settings → Mobile). Its sidebar has *My files* (a tre
   Files*;
   invitations, contact cards, signatures and delivery reports are left out. Nothing is copied:
   they follow the mail.
+- **Chat files** (when chat is set up): the pictures, documents, videos and audio files posted in
+  your chats, of every network and both accounts, older history and encrypted chats included,
+  newest first. By chat, the chat's first three files show at once with *Show N more* (on a
+  phone a chat folds to its newest file's name and how many more), or as one list that names
+  each file's chat. Filter by type, sender, chat, network and date, or with the search above the
+  list (`type:`, `from:`, `in:` with a chat's name, `larger:`/`smaller:`, dates and words in the
+  name). Each file can be previewed (office files through the converter, as mail attachments),
+  downloaded, saved to My files (*Saved from chat* unless you pick a folder; the file keeps a
+  link back to its message, under *Details*) or followed to its message with *Show in chat*.
+  Stickers and voice messages are left out, and so is what you removed from your history (a
+  message, or a conversation's history, [chat](chat.md)) or what was deleted in the chat.
+  Nothing is copied: the files come from the chat when opened. They are found through the chat
+  search index, so a chat's files show once its history has been read.
 - **Storage**: the same bytes are stored once per user (a file saved twice, or a version that
   goes back to earlier content, takes no more room). A quota per user (5 GB by default) counts
   versions and the trash. Uploads stream to disk, so large files need no memory. Downloads are
@@ -482,9 +501,13 @@ When the administrator has set up the editors (`OFFICE_EDITOR_URL`, the
 [rave-office](../deploy/office/README.md) image, on an address of its own such as
 `office.example.com`: [setting up the address](../deploy/office/README.md#the-editors-address)),
 *Edit* is in the ⋯ of a file and in its preview:
-Word (`.docx`, `.doc`) in WordCraft, Excel (`.xlsx`, `.xls`) in GridCraft, PowerPoint (`.pptx`,
-`.ppt`) in DeckCraft, PDF in PdfCraft, all from [ArtCraft](https://github.com/storytold), and
-pictures (PNG, JPEG, WebP, GIF, HEIC) in PhotoCraft. The editors are labelled **beta**, picture
+Word and OpenDocument text (`.docx`, `.docm`, `.dotx`, `.dotm`, `.doc`, `.dot`, `.odt`, `.ott`,
+`.fodt`, `.rtf`) in WordCraft, spreadsheets (`.xlsx`, `.xlsm`, `.xltx`, `.xltm`, `.xls`, `.xlt`,
+`.xlsb`, `.ods`, `.slk`, `.csv`, `.tsv`) in GridCraft, PowerPoint (`.pptx`, `.potx`, `.ppsx`,
+`.ppt`, `.pot`, `.pps`) in DeckCraft, PDF in PdfCraft, all from
+[ArtCraft](https://github.com/storytold), and pictures in PhotoCraft: Photoshop (`.psd`,
+`.psb`), PNG, JPEG, WebP, GIF, HEIC, TIFF, OpenEXR, camera raw files, GIMP, Krita, Paint.NET,
+OpenRaster and the other formats it reads ([the full list](../deploy/office/README.md#formats)). The editors are labelled **beta**, picture
 editing **experimental**; *Download* is always there, in the editor too, and the preview works
 without them.
 
@@ -493,6 +516,13 @@ without them.
   time each editor is opened Rave asks first, as the browser downloads it once (WordCraft about
   44 MB, GridCraft and DeckCraft 14 MB, PhotoCraft 35 MB). PDFs open in the preview on phones,
   where PdfCraft's layout does not work yet.
+- **New documents**: *New* beside *Upload* in a folder of My files (on a phone the round ＋,
+  which then also offers *Upload files*) creates an empty Word document, Excel workbook or
+  PowerPoint presentation there, named *Untitled document* and so on unless you type a name (a
+  number is added when the name is taken), and opens it in its editor. The empty files are
+  ordinary `.docx`, `.xlsx` and `.pptx` files (A4 page, one sheet, one 16:9 title slide) that
+  Microsoft Office and LibreOffice open too, and count against the quota like an upload. Not in
+  the public demo.
 - **Saving**: Save (or Cmd/Ctrl+S, also the editor's own Save) stores a new version of the file.
   Unsaved changes are saved every 30 seconds and when you close the editor; these automatic
   saves take each other's place, so an afternoon of editing leaves one version of it in the
@@ -505,20 +535,25 @@ without them.
   elsewhere in between (another device, another tab), your save is kept as a *conflict* version
   in its history, nothing is overwritten, and the editor asks: *Open the current version*, or
   *Make mine current* (the other one stays in the history).
-- **Old formats**: a `.doc`, `.xls` or `.ppt` is saved as `.docx`, `.xlsx` or `.pptx`, and a GIF
-  or HEIC picture as PNG, as a new file next to the original (a number is added when the name is
-  taken), which then takes the later saves. The original is never overwritten with another
-  format.
+- **Formats**: a file is saved in its own format whenever the editor can write it (also
+  `.odt`, `.rtf`, `.csv`, `.xlsm` with its macros, and a Photoshop `.psd` with its layers).
+  Formats it only reads are saved in another, as a new file next to the original (a number is
+  added when the name is taken), which then takes the later saves: `.doc`, `.xls`, `.ods` or
+  `.ppt` as `.docx`, `.xlsx` or `.pptx`; GIF, HEIC and other flat pictures as PNG; TIFF, `.psb`,
+  OpenEXR, camera raw and other layered or deep pictures as `.psd`, layers kept. The editor's
+  status line says so before you save (*saves as Report.docx, next to the original*). The
+  original is never overwritten with another format. A CSV keeps only the sheet that is shown.
+  Affinity files open read-only (PhotoCraft cannot write them).
 - **Mail attachments** (from *Mail attachments* and a message's attachment preview) open as a
   copy: Save asks where it goes, *Save to Files* (the folder picker, *Saved from mail* first;
   later saves are versions of that file) or *Attach to new draft*. Closing a copy with changes
   asks first.
 - **Picture editing** has no proper link to PhotoCraft yet (it is driven like a user would), so
   it cannot tell Rave about unsaved changes: save before you close (closing asks). PNG, JPEG and
-  WebP come back in their own format.
-- **Previews from the same image**: with `OFFICE_CLI_URL` (rave-office's converter) Word and
-  PowerPoint previews come from ArtCraft's command-line tools, many times faster than
-  LibreOffice; spreadsheets and the rest stay on Gotenberg (`OFFICE_CONVERTER_URL`), which also
+  WebP come back in their own format (flattened, as those formats are), a `.psd` as a `.psd`.
+- **Previews from the same image**: with `OFFICE_CLI_URL` (rave-office's converter) Word,
+  OpenDocument text, RTF and PowerPoint previews come from ArtCraft's command-line tools, many
+  times faster than LibreOffice; spreadsheets and `.odp` stay on Gotenberg (`OFFICE_CONVERTER_URL`), which also
   takes over when the tools cannot read a file.
 
 ### Phone and desktop

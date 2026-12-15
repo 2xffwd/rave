@@ -17,7 +17,7 @@ import {
   useStopImport,
 } from "@/hooks/useFilesImport";
 import { errorMessage } from "@/lib/apiErrors";
-import { useTranslations } from "@/lib/i18n";
+import { translate, useTranslations } from "@/lib/i18n";
 import { TakeoutAborted, uploadTakeout } from "@/lib/takeoutUpload";
 import { cn } from "@/lib/utils";
 import { useQueryClient } from "@tanstack/react-query";
@@ -87,6 +87,36 @@ function reasonKey(r: Reason) {
 type Camel<S extends string> = S extends `${infer H}_${infer T}` ? `${H}${Capitalize<Camel<T>>}` : S;
 type CamelReason = Camel<Reason>;
 
+/** Back from Google's consent for Drive (`?google=<outcome>&google_for=files-import`, backend routes/google_calendar.rs). */
+const DRIVE_OUTCOMES = {
+  connected: ["connectedDrive", "success"],
+  no_drive: ["noDriveGranted", "error"],
+  cancelled: ["connectCancelled", "error"],
+  expired: ["connectExpired", "error"],
+  unavailable: ["connectUnavailable", "error"],
+  failed: ["connectFailed", "error"],
+} as const;
+
+/**
+ * Started in Files → Import and back from Google: the outcome and the
+ * account's address ("" when none). `null`: not back from a Drive connect.
+ * Only reads the URL ([`announceDriveConnectReturn`] says it and drops it).
+ */
+export function driveConnectReturn(): { status: string; email: string } | null {
+  const q = new URLSearchParams(window.location.search);
+  if (q.get("google_for") !== "files-import") return null;
+  return { status: q.get("google") ?? "failed", email: q.get("account") ?? "" };
+}
+
+/** Say how a Drive connect went (naming the account), then drop the note from the URL. */
+export function announceDriveConnectReturn(r: { status: string; email: string }) {
+  const [key, kind] = DRIVE_OUTCOMES[r.status as keyof typeof DRIVE_OUTCOMES] ?? DRIVE_OUTCOMES.failed;
+  const text = translate("files.import")(key, { email: r.email });
+  if (kind === "success") toast.success(text);
+  else toast.error(text);
+  history.replaceState(null, "", window.location.pathname + window.location.hash);
+}
+
 /** Approve Drive access at Google for this account (an added grant). */
 function ApproveButton({ email }: { email: string }) {
   const t = useTranslations("files.import");
@@ -96,7 +126,7 @@ function ApproveButton({ email }: { email: string }) {
       variant="outline"
       size="sm"
       disabled={connect.isPending}
-      onClick={() => connect.mutate({ hint: email, drive: true }, { onError: (e) => toast.error(errorMessage(e)) })}
+      onClick={() => connect.mutate({ hint: email, drive: true, returnTo: "files-import" }, { onError: (e) => toast.error(errorMessage(e)) })}
     >
       {connect.isPending && <Loader2 className="size-4 animate-spin" />}
       {t("approve")}
@@ -258,12 +288,15 @@ export function DriveImportControls({
   job,
   onOpenFolder,
   showEmail = false,
+  highlight = false,
 }: {
   account: { id: number; email: string; drive_scope?: boolean };
   job?: FilesImportView;
   onOpenFolder?: (id: number) => void;
   /** In the Files dialog, which lists every Google account: name the account. */
   showEmail?: boolean;
+  /** Just connected at Google (back from its consent): marked, and scrolled to. */
+  highlight?: boolean;
 }) {
   const t = useTranslations("files.import");
   const start = useStartDriveImport();
@@ -277,13 +310,18 @@ export function DriveImportControls({
       { account_id: account.id, shared, ...names },
       {
         onSuccess: (r) => {
-          if (r.needs_scope) connect.mutate({ hint: account.email, drive: true }, { onError: (e) => toast.error(errorMessage(e)) });
+          if (r.needs_scope) connect.mutate({ hint: account.email, drive: true, returnTo: "files-import" }, { onError: (e) => toast.error(errorMessage(e)) });
         },
         onError: (e) => toast.error(errorMessage(e)),
       },
     );
   return (
-    <div className="space-y-2" data-testid={`drive-import-${account.id}`}>
+    <div
+      className={cn("space-y-2", highlight && "rounded-md p-2 ring-2 ring-primary")}
+      data-testid={`drive-import-${account.id}`}
+      data-highlight={highlight || undefined}
+      ref={highlight ? (el) => el?.scrollIntoView?.({ block: "nearest" }) : undefined}
+    >
       {showEmail && <p className="text-sm font-medium">{account.email}</p>}
       {!running && (
         <div className="space-y-2">
@@ -364,7 +402,16 @@ function TakeoutUpload({ maxBytes }: { maxBytes: number }) {
 }
 
 /** Files → Import: Google Drive per connected Google account, a Takeout archive, and the imports so far. */
-export function FilesImportDialog({ onClose, onOpenFolder }: { onClose: () => void; onOpenFolder?: (id: number) => void }) {
+export function FilesImportDialog({
+  onClose,
+  onOpenFolder,
+  connected,
+}: {
+  onClose: () => void;
+  onOpenFolder?: (id: number) => void;
+  /** The Google account just connected for Drive (back from Google's consent): marked in the list. */
+  connected?: string;
+}) {
   const t = useTranslations("files.import");
   const imports = useFilesImports();
   const google = useGoogleCalendars();
@@ -390,7 +437,14 @@ export function FilesImportDialog({ onClose, onOpenFolder }: { onClose: () => vo
           ) : (
             <div className="space-y-4">
               {accounts.map((a) => (
-                <DriveImportControls key={a.id} account={a} job={driveImportOf(jobs, a.email)} onOpenFolder={open} showEmail />
+                <DriveImportControls
+                  key={a.id}
+                  account={a}
+                  job={driveImportOf(jobs, a.email)}
+                  onOpenFolder={open}
+                  showEmail
+                  highlight={!!connected && a.email.toLowerCase() === connected.toLowerCase()}
+                />
               ))}
             </div>
           )}

@@ -9,18 +9,19 @@ An optional image for Rave's **Files** ([#79](https://github.com/henrikekblad/ra
   session (Rave refuses them its WebSocket, and its API answers them nothing they can read or
   change), only Rave's origin (`RAVE_ORIGIN`) may
   frame them, and they can reach nothing but their own origin (see *What the editors may reach*).
-- **Converter.** `rave-office-convert`, a small HTTP server that turns `.doc`, `.docx`, `.ppt` and
-  `.pptx` into PDF with ArtCraft's `wordcraft-cli` and `deckcraft-cli`. It answers Gotenberg's
-  LibreOffice route, so Rave's office previews use it with `OFFICE_CLI_URL` (5–20× faster than
-  LibreOffice on the files tried); spreadsheets and the other formats stay on Gotenberg
-  (`OFFICE_CONVERTER_URL`), which also takes over when the CLIs fail.
+- **Converter.** `rave-office-convert`, a small HTTP server that turns `.doc`, `.docx`, `.odt`,
+  `.rtf`, `.ppt` and `.pptx` into PDF with ArtCraft's `wordcraft-cli` (Word, OpenDocument text,
+  RTF) and `deckcraft-cli` (PowerPoint). It answers Gotenberg's LibreOffice route, so Rave's
+  office previews use it with `OFFICE_CLI_URL` (5–20× faster than LibreOffice on the files
+  tried); spreadsheets and `.odp` stay on Gotenberg (`OFFICE_CONVERTER_URL`), which also takes
+  over when the CLIs fail.
 
 Both roles are the same image: the default command is the editors' nginx on port 8080,
 `convert` runs the converter on port 3000.
 
 ```
  browser ── Rave page ── iframe ──▶ office:8080/bridge.html ── iframe ──▶ /<app>/<version>/ (same origin)
-                 postMessage: ready, open {name, bytes, readOnly}, dirty, save {bytes}, saved {etag}, conflict
+                 postMessage: ready, open {name, bytes, readOnly, format}, dirty, save {bytes}, saved {etag}, conflict
  Rave server ── POST /forms/libreoffice/convert ──▶ office-convert:3000 ──▶ wordcraft-cli / deckcraft-cli
 ```
 
@@ -119,16 +120,68 @@ its API answers other origins without CORS headers (nothing readable) and needs
 
 - **Editors**: nothing is stored. `bridge.html` gets the file's bytes from Rave by
   `postMessage` (origin checked both ways), hands them to the app in a same-origin frame, and
-  posts the app's saved document back. Exports from inside an app (PDF, PNG, another format)
-  stay plain downloads in the browser.
+  posts the app's saved document back, in the format Rave asked for (see *Formats*). Exports
+  from inside an app (PDF, PNG, another format) stay plain downloads in the browser.
 - **Converter**: the request body is read up to the limit, must be a form with one file named
-  `.doc`, `.docx`, `.ppt` or `.pptx` whose first bytes match the format (ZIP, OLE, or `{\rtf` for
-  a `.doc`), and is written as `document.<ext>` into a fresh directory under `/tmp` (a tmpfs),
+  `.doc`, `.docx`, `.odt`, `.rtf`, `.ppt` or `.pptx` whose first bytes match the format (ZIP for
+  `.docx`/`.pptx`, OLE or `{\rtf` for `.doc`, OLE for `.ppt`, `{\rtf` for `.rtf`, and for `.odt` a
+  ZIP whose first entry is the stored `mimetype` `application/vnd.oasis.opendocument.text`, as
+  the OpenDocument standard has it; Rave sends an `.odt` that is not laid out that way to
+  Gotenberg instead), and is written as `document.<ext>` into a fresh directory under `/tmp` (a tmpfs),
   removed afterwards. The CLI runs with an empty environment, that directory as its home, no
   stdin, in its own process group. The reply must be a PDF (`%PDF-`, at most 60 MB). Logs say
   format, size, status and time, never names or content. In the stack the converter has no
   network at all except Rave's, a read-only file system, 1 GB of memory, one CPU and 128
   processes.
+
+## Formats
+
+Which files the editors open, and in which format Rave saves them, is
+[`formats.json`](formats.json): one row per extension with the app, the MIME type and the
+format it is saved in (its own: a new version; another: a new file next to the original; `null`:
+opened read-only). None of the ArtCraft apps publishes this as data (no `formats` command, the
+CLIs' `commands` lists give formats only in free text, no manifest in the web zips), so the table
+is checked by hand against the code of the pinned versions, linked under `sources`.
+`node deploy/office/gen-formats.mjs` writes Rave's copy (`frontend/src/lib/editorFormats.ts`);
+the frontend tests fail when that copy is stale or when the `Dockerfile` pins versions other
+than the table's `reviewed`. The image serves the table as `/formats.json` too.
+
+Rave sends the format with the file (`open { format }`); the bridge asks each app for it the way
+that app can write it ([`save-plan.mjs`](save-plan.mjs)), and an app's own Save in another format
+(GridCraft's Save button in a CSV) is saved again in the right one. A bridge from before this
+answers `ready` without `formats`; Rave then edits only the first formats (Word, Excel,
+PowerPoint, PDF, PNG/JPEG/WebP/GIF/HEIC) and says the image is too old for the others.
+
+| App (pinned) | Saved as itself | Saved as another, beside the original | Read-only | Opens, not offered by Rave |
+|---|---|---|---|---|
+| WordCraft 0.21.0 | docx, docm, dotx, dotm, odt, ott, fodt, rtf (Save with the file's name) | doc, dot → docx | | md, txt, html, mht, tex (WordCraft writes them only as a lossy export; on its main branch they go to .docx), xml, json |
+| GridCraft 0.20.0 | xlsx (Save); xlsm, xltx, xltm, csv, tsv (`file.saveBytes`; a CSV/TSV is the shown sheet only) | xls, xlt, xlsb, ods, slk → xlsx | | txt, html, json |
+| DeckCraft 0.20.0 | pptx, potx, ppsx (Save) | ppt, pot, pps → pptx (`file.saveBytes`: its Save gives `.deckcraft`) | | txt, md, rtf (as an outline), .deckcraft |
+| PdfCraft 0.23.2 | pdf | | | images and .txt (converted to a new PDF; images go to PhotoCraft) |
+| PhotoCraft 0.24.6 | png (Quick Export), jpg, jpeg, webp (Quick Export, re-encoded in the browser), psd (File › Save, layers kept) | gif, heic, heif, hif, bmp, dib, tga, ico, qoi, pcx, dds, xpm, pbm, pgm, ppm, pnm, pam, iff, lbm, ilbm → png; psb, psdt, pcraft, ora, xcf, tif, tiff, exr, hdr, pfm, dpx, cin, fits, fit, fts, dcm, dicom, dng, cr2, cr3, nef, nrw, arw, pef, orf, rw2, raf → psd; kra, krz → ora; pdn → pcraft (File › Save) | af, afdesign, afphoto, afpub (PhotoCraft does not write Affinity files) | svg, tx, raw, presets (abr, grd, asl, aco, act, ase, kys) |
+
+What each app writes and does not, at these versions:
+
+- **WordCraft** writes docx, docm, dotx, dotm, odt, ott, fodt, rtf, Flat OPC xml, json and, lossy,
+  md, html, tex, txt; never doc, dot or mht. Its host Save sends the opened name back for all but
+  .doc/.dot (then `<name>.docx`); the bridge passes the name (`file.save { path }`), which picks
+  the writer.
+- **GridCraft** writes the XLSX family (xlsx, xlsm with its VBA, xltx, xltm), csv and tsv (the
+  active sheet), json and html; xls, xlsb, ods and slk only import. Its Save on the web always
+  hands over `<title>.xlsx` (`<name> (imported).xlsx` after an import), so anything else comes
+  from `file.saveBytes`, followed by its Save (whose file the bridge drops) so it counts the
+  document as saved and signals the next change.
+- **DeckCraft** writes pptx, potx, ppsx and .deckcraft (and pdf, png, jpeg, gif, txt, rtf as
+  exports); ppt, pot and pps only import, and its Save sends them back as `<title>.deckcraft`.
+  Before this a `.ppt`'s save never reached Rave (the bridge took the `.deckcraft` for an
+  export).
+- **PdfCraft** saves PDF only; its exports (page images, text) reach the bridge as downloads.
+- **PhotoCraft** on the web has no save dialog: File › Save of a document opened from bytes
+  always downloads `<name>.psd` (`.pcraft` for Paint.NET, `.ora` for Krita files), and Quick
+  Export only PNG. JPEG, TIFF, layered TIFF and the other formats it writes on the desktop
+  cannot be asked for without a command API (storytold/photocraft#6450). Rave therefore saves a
+  PSD as itself and other layered or deep pictures as a PSD next to them, never as a flattened
+  PNG.
 
 ## What the editors may reach
 
@@ -177,12 +230,18 @@ Times New Roman, Courier New metrics), Carlito (Calibri) and Caladea (Cambria).
 ## Known issues (beta)
 
 - **PhotoCraft** has no host bridge or command API yet (storytold/photocraft#9593, #6450): the
-  bridge drives it through its preferences (spare keys bound to Open, Quick Export and the
+  bridge drives it through its preferences (spare keys bound to Open, Save, Quick Export and the
   interface brightness), its file picker and its download link. It sends no "unsaved changes"
   signal, so Rave labels picture editing *experimental* and asks before closing. Its release
   zip misses `app/snippets/` (storytold/photocraft#10017, #22387); the Dockerfile copies it.
-  PNG, JPEG and WebP go back in their own format (JPEG/WebP re-encoded in the browser), GIF and
-  HEIC as PNG. At phone width it keeps its desktop layout.
+  PNG, JPEG and WebP go back in their own format (JPEG/WebP re-encoded in the browser), a PSD
+  as a PSD with its layers; GIF, HEIC and other flat pictures as PNG, TIFF and other layered or
+  deep ones as PSD, next to the original (see *Formats*). A `.psb` too large for PSD (over
+  30,000 pixels a side) cannot be saved. Affinity files open read-only. At phone width it keeps
+  its desktop layout.
+- **GridCraft** keeps one sheet in a CSV or TSV (the one shown), as Excel does, and writes CRLF
+  line ends. An `.xlsm`'s macros are kept only because the bridge saves through
+  `file.saveBytes`; the app's own Save would drop them.
 - **PdfCraft** runs a command only on its next frame and an idle app draws none: the bridge
   wakes it with a mouse move while a command runs. Its layout does not work on phones, so Rave
   does not offer it there.
@@ -205,7 +264,8 @@ Times New Roman, Courier New metrics), Carlito (Calibri) and Caladea (Cambria).
 ## Upstream workarounds
 
 Everything rave-office does only because an ArtCraft release lacks something, so each can go
-when upstream fixes it. The same list (W1–W4) heads `bridge.html`; W5 is in the `Dockerfile`.
+when upstream fixes it. The same list (W1–W4) heads `bridge.html`; W5 is in the `Dockerfile`,
+W6 and W7 in `save-plan.mjs`.
 
 | | App | Works around | Where | Upstream |
 |---|---|---|---|---|
@@ -214,6 +274,8 @@ when upstream fixes it. The same list (W1–W4) heads `bridge.html`; W5 is in th
 | W3 | WordCraft | Missing-fonts dialog on opening, Discord button | `bridge.html`, `wordPrefs()`: `fontDownloadNotice = false`, `showDiscord = false` in its `wordcraft/config.toml` (local storage) before it starts | settings exist; a host-mode flag would replace this |
 | W4 | PhotoCraft | No `?host=parent` bridge, no command API, no dirty signal | `bridge.html`, `photo*()`: keys bound in its preferences, the file picker and the Quick Export download link; Rave labels it experimental | [storytold/photocraft#9593](https://github.com/storytold/photocraft/issues/9593), [#6450](https://github.com/storytold/photocraft/issues/6450) |
 | W5 | PhotoCraft | Release zip misses `app/snippets/`, the app never starts | `Dockerfile`: copies `snippets/` into `app/` when missing | [storytold/photocraft#10017](https://github.com/storytold/photocraft/issues/10017), [#22387](https://github.com/storytold/photocraft/issues/22387) |
+| W6 | GridCraft, DeckCraft | Save in host mode writes one format only (GridCraft `.xlsx`, DeckCraft `.deckcraft` for an imported `.ppt`), whatever was opened | `save-plan.mjs`: the bytes from `file.saveBytes { format }`, then Save with its file dropped (so the app counts the document saved); the app's own Save in the other format is saved again in the right one | not filed yet (a `format` for host Save, or Save keeping the opened format) |
+| W7 | PhotoCraft | On the web File › Save always downloads `<name>.psd` (no save dialog, no command API) | `save-plan.mjs`, `bridge.html`: PSD and other layered pictures through File › Save (a key bound in its preferences), flat ones through Quick Export; Cmd+S on a layered one runs File › Save | [storytold/photocraft#6450](https://github.com/storytold/photocraft/issues/6450) |
 
 The scan for W2 (strings in the five web builds, 0.21.0/0.20.0/0.20.0/0.23.2/0.24.6) found
 `discord.gg/artcraft` as the only community link; the other links are the apps' pages on
@@ -234,9 +296,13 @@ for each app (generic test documents only, never real ones in git).
    build fails on any mismatch, a bad signature or another key.
 3. Check the known issues above against the new release (PhotoCraft's snippets copy is skipped
    when the zip has it; the bridge's settings commands are per app in `bridge.html`).
-4. Build, open and save a `.docx`, `.xlsx`, `.pptx`, `.pdf` and a picture from Files with the
-   browser's developer tools open (no `Content-Security-Policy` errors, *What the editors may
-   reach*), and compare a `.docx` and a `.pptx` preview with Gotenberg's.
+4. Check [`formats.json`](formats.json) against the new code (the files under `sources`: what
+   each app opens, what its host Save sends back, what `file.saveBytes` writes), set `reviewed`
+   to the new versions and run `node deploy/office/gen-formats.mjs`. Until then the frontend
+   tests fail.
+5. Build, open and save a `.docx`, `.odt`, `.xlsx`, `.csv`, `.pptx`, `.ppt`, `.pdf`, a `.png`
+   and a layered `.psd` from Files with the browser's developer tools open (no
+   `Content-Security-Policy` errors, *What the editors may reach*), and compare a `.docx`, an `.odt`, an `.rtf` and a `.pptx` preview with Gotenberg's.
 
 The versions are written into `bridge.html` at build time, so browsers load the new apps at
 new URLs and never mix cached files of two releases.

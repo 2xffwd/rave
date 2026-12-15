@@ -1,5 +1,5 @@
 //! Built-in OCR for the search index (cargo feature `ocr`): Tesseract reads
-//! images (JPEG, PNG, WebP, TIFF) and the scanned pages of PDFs (pages
+//! images (JPEG, PNG, WebP, TIFF, and HEIC/HEIF with the feature `heic`) and the scanned pages of PDFs (pages
 //! without a text layer: JPEG, CCITT G3/G4, JBIG2 and raw images), without a
 //! Tika server. See docs/attachment-search.md.
 //!
@@ -12,11 +12,13 @@
 
 pub mod decode;
 pub mod gray;
+pub mod heif;
 pub mod langs;
 // Used by the worker's Tesseract (feature `ocr`); tested without it.
 #[cfg_attr(not(feature = "ocr"), allow(dead_code))]
 pub mod merge;
 pub mod pdf;
+pub mod render;
 #[cfg(feature = "ocr")]
 mod tess;
 pub mod worker;
@@ -31,6 +33,17 @@ use worker::Kind;
 /// Raise when the pipeline changes enough that attachments read before
 /// should be read again (it is part of `Ocr::key`).
 const PIPELINE_VERSION: u32 = 1;
+
+/// The end of `Ocr::key` in a build that reads HEIC/HEIF. Coming on its own
+/// (an upgrade), only the attachments of those types are read again
+/// (`adds_only_heic`), not every attachment that gave no text.
+pub const HEIC_KEY: &str = ";heic=1";
+
+/// Whether the extractor key `key` differs from `known` only in reading
+/// HEIC/HEIF too (`HEIC_KEY` added).
+pub fn adds_only_heic(known: &str, key: &str) -> bool {
+    key.strip_suffix(HEIC_KEY) == Some(known)
+}
 
 /// Where the language data is looked for when `OCR_TESSDATA` is not set:
 /// the Docker image's, then the release tarball's (next to `bin/`).
@@ -214,6 +227,7 @@ pub fn kind_of(content_type: &str) -> Option<Kind> {
     match ct.as_str() {
         "application/pdf" => Some(Kind::Pdf),
         "image/jpeg" | "image/jpg" | "image/pjpeg" | "image/png" | "image/tiff" | "image/tif" | "image/webp" => Some(Kind::Image),
+        "image/heic" | "image/heif" | "image/heic-sequence" | "image/heif-sequence" if heif::available() => Some(Kind::Image),
         _ => None,
     }
 }
@@ -266,7 +280,8 @@ impl Ocr {
 
     /// What decides which attachments give text (see `Tika::extractor_key`).
     pub fn key(&self) -> String {
-        format!("builtin_ocr={PIPELINE_VERSION};langs={};max={};min_image={};pages={}", self.langs(), self.max_bytes, self.min_image_bytes, self.max_pages)
+        let key = format!("builtin_ocr={PIPELINE_VERSION};langs={};max={};min_image={};pages={}", self.langs(), self.max_bytes, self.min_image_bytes, self.max_pages);
+        if heif::available() { format!("{key}{HEIC_KEY}") } else { key }
     }
 
     /// The text of an image or of a PDF's scanned pages, at most `limit`
@@ -292,84 +307,119 @@ impl Ocr {
     }
 
     async fn run_worker(&self, data: &[u8], kind: Kind, limit: usize) -> Result<String, OcrError> {
-        use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let budget = (self.timeout.as_secs() * 3 / 4).max(1);
-        let mut cmd = tokio::process::Command::new(&self.program);
-        cmd.args(&self.program_args)
-            .arg("ocr-worker")
-            .args(["--kind", if kind == Kind::Pdf { "pdf" } else { "image" }])
-            .arg("--tessdata")
-            .arg(&self.tessdata)
-            .args(["--langs", &self.langs()])
-            .args(["--max-pages", &self.max_pages.to_string()])
-            .args(["--budget-secs", &budget.to_string()])
-            // Nothing of Rave's environment (secrets) reaches the worker.
-            .env_clear()
-            .env("OMP_THREAD_LIMIT", "1")
-            .env("MALLOC_ARENA_MAX", "2")
-            .stdin(std::process::Stdio::piped())
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped())
-            .kill_on_drop(true);
-        let (memory, cpu) = (self.memory_bytes, self.timeout.as_secs() + 5);
-        // SAFETY: only async-signal-safe system calls between fork and exec.
-        unsafe {
-            cmd.pre_exec(move || limit_child(memory, cpu));
-        }
-        let mut child = cmd.spawn().map_err(|e| OcrError::Failed(format!("starting the OCR worker: {e}")))?;
-        let mut stdin = child.stdin.take().expect("piped");
-        let mut stdout = child.stdout.take().expect("piped");
-        let mut stderr = child.stderr.take().expect("piped");
-        let input = data.to_vec();
-        let feed = tokio::spawn(async move {
-            // A worker that stops reading (it failed) closes the pipe: fine.
-            let _ = stdin.write_all(&input).await;
-        });
-        let diag = tokio::spawn(async move {
-            // The first 4 KB are kept; the rest is read and dropped, so that a
-            // worker with much to say (a PDF of many bad images) never finds
-            // its stderr closed and dies of it.
-            let mut buf = Vec::new();
-            let _ = (&mut stderr).take(4096).read_to_end(&mut buf).await;
-            let _ = tokio::io::copy(&mut stderr, &mut tokio::io::sink()).await;
-            String::from_utf8_lossy(&buf).trim().to_string()
-        });
-        let work = async {
-            let mut out = Vec::new();
-            let mut chunk = [0u8; 16 * 1024];
-            loop {
-                let n = stdout.read(&mut chunk).await.map_err(|e| OcrError::Failed(e.to_string()))?;
-                if n == 0 {
-                    break;
-                }
-                out.extend_from_slice(&chunk[..n]);
-                if out.len() > limit + 4 {
-                    // Enough text: the rest is not needed.
-                    let _ = child.start_kill();
-                    break;
-                }
-            }
-            let status = child.wait().await.map_err(|e| OcrError::Failed(e.to_string()))?;
-            Ok::<_, OcrError>((out, status))
-        };
-        let result = tokio::time::timeout(self.timeout, work).await;
-        feed.abort();
-        let (out, status) = match result {
-            Err(_) => return Err(OcrError::Timeout),
-            Ok(r) => r?,
-        };
-        let diag = tokio::time::timeout(Duration::from_secs(1), diag).await.ok().and_then(Result::ok).unwrap_or_default();
-        let text = String::from_utf8_lossy(&out).into_owned();
+        let mut args: Vec<std::ffi::OsString> = self.program_args.iter().map(Into::into).collect();
+        args.push("ocr-worker".into());
+        args.extend(["--kind", if kind == Kind::Pdf { "pdf" } else { "image" }].map(Into::into));
+        args.push("--tessdata".into());
+        args.push(self.tessdata.clone().into());
+        args.extend(["--langs".into(), self.langs().into()]);
+        args.extend(["--max-pages".into(), self.max_pages.to_string().into()]);
+        args.extend(["--budget-secs".into(), budget.to_string().into()]);
+        let limits = WorkerLimits { memory_bytes: self.memory_bytes, timeout: self.timeout };
+        let run = run_limited(&self.program, &args, data, &limits, limit).await?;
+        run.outcome(limit)?;
+        Ok(String::from_utf8_lossy(&run.out).into_owned())
+    }
+}
+
+/// Limits on a worker process (see `limit_child`).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct WorkerLimits {
+    /// Address space.
+    pub memory_bytes: u64,
+    /// Wall time; CPU time is this and 5 s.
+    pub timeout: Duration,
+}
+
+/// What a worker process gave: its stdout, exit status and the start of
+/// its stderr.
+pub(crate) struct WorkerRun {
+    pub out: Vec<u8>,
+    status: std::process::ExitStatus,
+    diag: String,
+}
+
+impl WorkerRun {
+    /// Whether the worker did its work: exit 0, or stopped once its output
+    /// was over `limit` bytes.
+    pub fn outcome(&self, limit: usize) -> Result<(), OcrError> {
         use std::os::unix::process::ExitStatusExt;
-        match (status.code(), status.signal()) {
-            (Some(0), _) => Ok(text),
-            _ if out.len() > limit => Ok(text),
-            (Some(worker::EXIT_UNREADABLE), _) => Err(OcrError::Unreadable(diag)),
-            (Some(code), _) => Err(OcrError::Failed(format!("worker exit {code}: {diag}"))),
+        match (self.status.code(), self.status.signal()) {
+            (Some(0), _) => Ok(()),
+            _ if self.out.len() > limit => Ok(()),
+            (Some(worker::EXIT_UNREADABLE), _) => Err(OcrError::Unreadable(self.diag.clone())),
+            (Some(code), _) => Err(OcrError::Failed(format!("worker exit {code}: {}", self.diag))),
             (None, Some(sig)) => Err(OcrError::Failed(format!("worker killed by signal {sig} (memory or CPU limit, or a crash)"))),
             (None, None) => Err(OcrError::Failed("worker ended without a status".into())),
         }
     }
+}
+
+/// Run `program args` with `data` on its stdin, under `limits`, with
+/// nothing of Rave's environment, and read its stdout (no more than a little
+/// over `limit` bytes: then it is stopped).
+pub(crate) async fn run_limited(program: &Path, args: &[std::ffi::OsString], data: &[u8], limits: &WorkerLimits, limit: usize) -> Result<WorkerRun, OcrError> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let mut cmd = tokio::process::Command::new(program);
+    cmd.args(args)
+        // Nothing of Rave's environment (secrets) reaches the worker.
+        .env_clear()
+        .env("OMP_THREAD_LIMIT", "1")
+        .env("MALLOC_ARENA_MAX", "2")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .kill_on_drop(true);
+    let (memory, cpu) = (limits.memory_bytes, limits.timeout.as_secs() + 5);
+    // SAFETY: only async-signal-safe system calls between fork and exec.
+    unsafe {
+        cmd.pre_exec(move || limit_child(memory, cpu));
+    }
+    let mut child = cmd.spawn().map_err(|e| OcrError::Failed(format!("starting the OCR worker: {e}")))?;
+    let mut stdin = child.stdin.take().expect("piped");
+    let mut stdout = child.stdout.take().expect("piped");
+    let mut stderr = child.stderr.take().expect("piped");
+    let input = data.to_vec();
+    let feed = tokio::spawn(async move {
+        // A worker that stops reading (it failed) closes the pipe: fine.
+        let _ = stdin.write_all(&input).await;
+    });
+    let diag = tokio::spawn(async move {
+        // The first 4 KB are kept; the rest is read and dropped, so that a
+        // worker with much to say (a PDF of many bad images) never finds
+        // its stderr closed and dies of it.
+        let mut buf = Vec::new();
+        let _ = (&mut stderr).take(4096).read_to_end(&mut buf).await;
+        let _ = tokio::io::copy(&mut stderr, &mut tokio::io::sink()).await;
+        String::from_utf8_lossy(&buf).trim().to_string()
+    });
+    let work = async {
+        let mut out = Vec::new();
+        let mut chunk = [0u8; 16 * 1024];
+        loop {
+            let n = stdout.read(&mut chunk).await.map_err(|e| OcrError::Failed(e.to_string()))?;
+            if n == 0 {
+                break;
+            }
+            out.extend_from_slice(&chunk[..n]);
+            if out.len() > limit + 4 {
+                // Enough: the rest is not needed.
+                let _ = child.start_kill();
+                break;
+            }
+        }
+        let status = child.wait().await.map_err(|e| OcrError::Failed(e.to_string()))?;
+        Ok::<_, OcrError>((out, status))
+    };
+    let result = tokio::time::timeout(limits.timeout, work).await;
+    feed.abort();
+    let (out, status) = match result {
+        Err(_) => return Err(OcrError::Timeout),
+        Ok(r) => r?,
+    };
+    let diag = tokio::time::timeout(Duration::from_secs(1), diag).await.ok().and_then(Result::ok).unwrap_or_default();
+    Ok(WorkerRun { out, status, diag })
 }
 
 /// Run in the worker between fork and exec: memory (address space), CPU
@@ -444,7 +494,11 @@ mod tests {
         assert!(o.allows("image/tiff", 2000), "fax pages are small");
         assert!(o.allows("image/jpeg", 30 * 1024) && !o.allows("image/jpeg", 30 * 1024 - 1), "logos are not");
         assert!(o.allows("image/webp", 100_000) && o.allows("IMAGE/PNG; name=a.png", 100_000));
-        assert!(!o.allows("image/gif", 100_000) && !o.allows("image/heic", 100_000) && !o.allows("application/msword", 10));
+        assert!(!o.allows("image/gif", 100_000) && !o.allows("application/msword", 10));
+        // HEIC/HEIF with the `heic` feature, with the floor of other photos.
+        assert_eq!(o.allows("image/heic", 100_000) && o.allows("Image/HEIF", 100_000), cfg!(feature = "heic"));
+        assert!(!o.allows("image/heic", 1000));
+        assert_eq!(o.key().ends_with(HEIC_KEY), cfg!(feature = "heic"));
         assert!(!o.allows("application/pdf", c.ocr_max_bytes + 1));
         assert_eq!(normalize_langs(" swe, eng "), "swe+eng");
         assert_eq!(normalize_langs(""), "eng");
@@ -454,6 +508,14 @@ mod tests {
         assert!(swe.set_langs("eng+swe") && !swe.set_langs("eng+swe"));
         assert_ne!(swe.key(), key, "so do derived languages that change");
         assert_eq!(swe.langs(), "eng+swe");
+    }
+
+    #[test]
+    fn heic_coming_alone_is_told_apart() {
+        assert!(adds_only_heic("tika=off;builtin_ocr=1;langs=eng", "tika=off;builtin_ocr=1;langs=eng;heic=1"));
+        assert!(!adds_only_heic("tika=off;builtin_ocr=1;langs=eng", "tika=off;builtin_ocr=1;langs=eng+swe;heic=1"), "languages too");
+        assert!(!adds_only_heic("tika=off;builtin_ocr=1;langs=eng;heic=1", "tika=off;builtin_ocr=1;langs=eng;heic=1"));
+        assert!(!adds_only_heic("tika=off;builtin_ocr=1;langs=eng;heic=1", "tika=off;builtin_ocr=1;langs=eng"), "HEIC dropped");
     }
 
     #[test]

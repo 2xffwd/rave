@@ -873,6 +873,121 @@ async fn mail_attachments_are_listed_without_mail_machinery() {
     assert_eq!((status, chat["available"].as_bool()), (StatusCode::OK, Some(false)));
 }
 
+#[cfg(feature = "matrix")]
+fn chat_file(event: &str, ts: i64, room: &str, name: &str, mime: &str, size: u64) -> crate::search::chat::ChatDoc {
+    crate::search::chat::ChatDoc {
+        account: "main".into(),
+        room: room.into(),
+        room_name: "Book club".into(),
+        network: "signal".into(),
+        event_id: event.into(),
+        sender: "@bob:example.com".into(),
+        sender_name: "Bob".into(),
+        ts,
+        msgtype: "m.file".into(),
+        filename: name.into(),
+        content_ts: ts,
+        media: json!({"msgtype": "m.file", "body": name, "url": "mxc://example.com/f", "info": {"mimetype": mime, "size": size}}).to_string(),
+        ..Default::default()
+    }
+}
+
+// Chat files exist only with chat (feature `matrix`); without it the place
+// answers `available: false` (mail_attachments_are_listed_without_mail_machinery).
+#[cfg(feature = "matrix")]
+#[tokio::test]
+async fn chat_files_are_listed_from_the_users_own_chat_index() {
+    let e = env(|_| {});
+    // No chat: not available, and no index made by asking.
+    let (status, body) = e.json("GET", "/api/files/sources/chat-files", None).await;
+    assert_eq!((status, body["available"].as_bool()), (StatusCode::OK, Some(false)), "{body}");
+    assert!(!std::path::Path::new(&e.data).join(&e.hash).join("tantivy-chat").exists());
+
+    let ix = e.services.search_engine.open_chat_index(&e.hash).unwrap();
+    let mut text = chat_file("$t", 1_000, "!b:example.com", "", "", 0);
+    (text.msgtype, text.media, text.body) = ("m.text".into(), String::new(), "see you".into());
+    ix.apply(
+        vec![
+            chat_file("$1", 1_000_000, "!b:example.com", "minutes.pdf", "application/pdf", 90_000),
+            chat_file("$2", 2_000_000, "!b:example.com", "budget.xlsx", "application/octet-stream", 5_000),
+            chat_file("$3", 3_000_000, "!c:example.com", "photo.jpg", "image/jpeg", 300),
+            text,
+        ],
+        &[],
+    )
+    .unwrap();
+
+    let (status, body) = e.json("GET", "/api/files/sources/chat-files", None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["available"], true);
+    let got: Vec<&str> = body["items"].as_array().unwrap().iter().map(|i| i["filename"].as_str().unwrap()).collect();
+    assert_eq!(got, ["photo.jpg", "budget.xlsx", "minutes.pdf"], "newest first, files only");
+    let first = &body["items"][0];
+    assert_eq!((first["room_id"].as_str(), first["network"].as_str(), first["sender_name"].as_str()), (Some("!c:example.com"), Some("signal"), Some("Bob")));
+    assert_eq!((first["date"].as_i64(), first["size"].as_u64(), first["file_type"].as_str()), (Some(3000), Some(300), Some("images")));
+    assert_eq!(body["items"][1]["file_type"], "sheets", "by its name when the type sent says nothing");
+
+    for (q, want) in [
+        ("?type=pdf", vec!["minutes.pdf"]),
+        ("?room=!b:example.com", vec!["budget.xlsx", "minutes.pdf"]),
+        ("?q=budget", vec!["budget.xlsx"]),
+        ("?sender=Bob&network=signal", vec!["photo.jpg", "budget.xlsx", "minutes.pdf"]),
+        ("?sender=@carol:example.com", vec![]),
+        ("?network=whatsapp", vec![]),
+        ("?after=1970-01-01&before=1970-01-01", vec![]),
+        ("?account=external", vec![]),
+    ] {
+        let (_, body) = e.json("GET", &format!("/api/files/sources/chat-files{q}"), None).await;
+        let got: Vec<&str> = body["items"].as_array().unwrap().iter().map(|i| i["filename"].as_str().unwrap()).collect();
+        assert_eq!(got, want, "{q}");
+    }
+    let (status, _) = e.json("GET", "/api/files/sources/chat-files?account=other", None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let (_, page) = e.json("GET", "/api/files/sources/chat-files?limit=2", None).await;
+    assert_eq!(page["next_offset"], 2);
+    let (_, rest) = e.json("GET", "/api/files/sources/chat-files?limit=2&offset=2", None).await;
+    assert_eq!((rest["items"].as_array().unwrap().len(), rest["next_offset"].is_null()), (1, true));
+
+    let (_, grouped) = e.json("GET", "/api/files/sources/chat-files?group=chat", None).await;
+    let groups = grouped["groups"].as_array().unwrap();
+    assert_eq!(groups.len(), 2);
+    assert_eq!((groups[0]["room_id"].as_str(), groups[1]["files"].as_array().unwrap().len()), (Some("!c:example.com"), 2));
+
+    // Another user sees none of them.
+    let other = setup_test_account(&e.services.store, "bob@example.com");
+    provision_user_db(&e.data, &crate::auth::user_data::hash_email("bob@example.com"));
+    let req = Request::builder().method("GET").uri("/api/files/sources/chat-files").header("x-requested-with", "XMLHttpRequest");
+    let req = auth_headers(&other.0, &other.1, &other.2).into_iter().fold(req, |r, (k, v)| r.header(k, v));
+    let res = e.app.clone().oneshot(req.body(Body::empty()).unwrap()).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let theirs: serde_json::Value = serde_json::from_slice(&res.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert_eq!((theirs["available"].as_bool(), theirs["items"].as_array().map(Vec::len)), (Some(false), Some(0)));
+
+    // Without a session: nothing.
+    let res = e.app.clone().oneshot(Request::builder().uri("/api/files/sources/chat-files").header("x-requested-with", "XMLHttpRequest").body(Body::empty()).unwrap()).await.unwrap();
+    assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+    let res = e
+        .app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/files/sources/chat-files/save")
+                .header("x-requested-with", "XMLHttpRequest")
+                .header("content-type", "application/json")
+                .body(Body::from(json!({"room_id": "!b:example.com", "event_id": "$1"}).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+    // No chat client runs here: the file cannot be fetched, nothing is saved.
+    let (status, _) = e.json("POST", "/api/files/sources/chat-files/save", Some(json!({"room_id": "!b:example.com", "event_id": "$1"}))).await;
+    assert!(matches!(status, StatusCode::NOT_FOUND | StatusCode::SERVICE_UNAVAILABLE), "{status}");
+    assert_eq!(e.blob_count(), 0);
+}
+
 #[tokio::test]
 async fn administrators_set_a_users_quota_and_see_their_use() {
     use super::second_factor::{ADMIN, Env as AdminEnv, USER as ERIK};
@@ -1188,4 +1303,86 @@ async fn pictures_have_cached_thumbnails_that_go_with_the_file() {
     let (status, _) = e.json("POST", "/api/files/trash/empty", None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(e.thumb_files(), 1);
+}
+
+/// The parts of a zip, by name.
+fn zip_parts(bytes: &[u8]) -> std::collections::HashMap<String, String> {
+    use std::io::Read;
+    let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes)).expect("a zip");
+    (0..z.len())
+        .map(|i| {
+            let mut f = z.by_index(i).unwrap();
+            let mut s = String::new();
+            f.read_to_string(&mut s).unwrap();
+            (f.name().unwrap().to_string(), s)
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn new_documents_are_valid_office_files_with_unique_names() {
+    let e = env(|_| {});
+    let mut rx = e.services.event_bus.subscribe(&e.hash).await;
+    let kinds = [
+        ("document", "Untitled document", "Untitled document.docx", "wordprocessingml.document", "word/document.xml", "wordprocessingml.document.main+xml"),
+        ("spreadsheet", "Untitled spreadsheet", "Untitled spreadsheet.xlsx", "spreadsheetml.sheet", "xl/workbook.xml", "spreadsheetml.sheet.main+xml"),
+        ("presentation", "Untitled presentation", "Untitled presentation.pptx", "presentationml.presentation", "ppt/presentation.xml", "presentationml.presentation.main+xml"),
+    ];
+    for (kind, name, file, mime, main, main_type) in kinds {
+        let (status, f) = e.json("POST", "/api/files/new", Some(json!({ "type": kind, "name": name }))).await;
+        assert_eq!(status, StatusCode::CREATED, "{f}");
+        assert_eq!(f["name"], file);
+        assert_eq!(f["mime"], format!("application/vnd.openxmlformats-officedocument.{mime}"));
+        assert_eq!((f["parent_id"].is_null(), f["source"].as_str()), (true, Some("new")));
+        let parts = zip_parts(&e.content_of(f["id"].as_i64().unwrap()).await);
+        assert!(parts.contains_key(main), "{kind}: {:?}", parts.keys());
+        assert!(parts["[Content_Types].xml"].contains(main_type), "{kind}");
+        match rx.try_recv().unwrap() {
+            crate::realtime::events::MailEvent::FilesChanged { folders, ids } => {
+                assert_eq!((folders, ids), (vec![0], vec![f["id"].as_i64().unwrap()]));
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+    }
+    // A taken name gets a number, an extension is not doubled, and the same
+    // kind shares one blob.
+    let blobs = e.blob_count();
+    let (status, f) = e.json("POST", "/api/files/new", Some(json!({ "type": "document", "name": "Untitled document.docx" }))).await;
+    assert_eq!(status, StatusCode::CREATED, "{f}");
+    let second = f["name"].as_str().unwrap().to_string();
+    assert!(second != "Untitled document.docx" && second.starts_with("Untitled document") && second.ends_with(".docx"), "{second}");
+    assert_eq!(e.blob_count(), blobs);
+
+    // In a folder.
+    let (_, folder) = e.json("POST", "/api/files/folders", Some(json!({ "name": "Plans" }))).await;
+    let (status, f) = e.json("POST", "/api/files/new", Some(json!({ "type": "spreadsheet", "parent_id": folder["id"], "name": "Budget" }))).await;
+    assert_eq!((status, f["name"].as_str(), f["parent_id"].as_i64()), (StatusCode::CREATED, Some("Budget.xlsx"), folder["id"].as_i64()), "{f}");
+
+    // Refused: another type, a bad name, a folder that is gone or in the trash.
+    let (status, _) = e.json("POST", "/api/files/new", Some(json!({ "type": "picture", "name": "x" }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, body) = e.json("POST", "/api/files/new", Some(json!({ "type": "document", "name": "a/b" }))).await;
+    assert_eq!((status, code(&body)), (StatusCode::BAD_REQUEST, "FILES_BAD_NAME"), "{body}");
+    let (status, body) = e.json("POST", "/api/files/new", Some(json!({ "type": "document", "parent_id": 9999, "name": "x" }))).await;
+    assert_eq!((status, code(&body)), (StatusCode::NOT_FOUND, "FILES_NOT_FOUND"), "{body}");
+    let (status, _) = e.json("DELETE", &format!("/api/files/{}", folder["id"]), None).await;
+    assert!(status.is_success());
+    let (status, body) = e.json("POST", "/api/files/new", Some(json!({ "type": "document", "parent_id": folder["id"], "name": "x" }))).await;
+    assert_eq!((status, code(&body)), (StatusCode::CONFLICT, "FILES_IN_TRASH"), "{body}");
+    assert_eq!(e.tmp_count(), 0);
+}
+
+#[tokio::test]
+async fn new_documents_count_against_the_quota() {
+    let e = env(|c| c.files_quota_mb = 1);
+    let full = vec![7u8; 1024 * 1024 - 100];
+    let (status, _) = e.upload("", &[("file", Some("full.bin"), &full)]).await;
+    assert_eq!(status, StatusCode::CREATED);
+    for kind in ["document", "spreadsheet", "presentation"] {
+        let (status, body) = e.json("POST", "/api/files/new", Some(json!({ "type": kind, "name": "New" }))).await;
+        assert_eq!((status, code(&body)), (StatusCode::INSUFFICIENT_STORAGE, "FILES_QUOTA_EXCEEDED"), "{kind}: {body}");
+    }
+    assert_eq!((e.tmp_count(), e.blob_count()), (0, 1), "nothing left behind");
+    let (_, top) = e.json("GET", "/api/files", None).await;
+    assert_eq!(names(&top), ["full.bin"]);
 }

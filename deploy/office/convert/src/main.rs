@@ -1,5 +1,6 @@
-//! rave-office-convert: Word and PowerPoint files to PDF with ArtCraft's
-//! command-line tools (`wordcraft-cli`, `deckcraft-cli`), behind the same
+//! rave-office-convert: Word, OpenDocument text, RTF and PowerPoint files to
+//! PDF with ArtCraft's command-line tools (`wordcraft-cli`, `deckcraft-cli`),
+//! behind the same
 //! route as Gotenberg's LibreOffice one, so Rave's office previews
 //! (`OFFICE_CLI_URL`) call it the way they call Gotenberg:
 //!
@@ -74,7 +75,7 @@ impl Config {
     /// The CLI that converts `ext`, when it is one this server takes.
     fn cli_for(&self, ext: &str) -> Option<&Path> {
         match ext {
-            "docx" | "doc" => Some(&self.wordcraft),
+            "docx" | "doc" | "odt" | "rtf" => Some(&self.wordcraft),
             "pptx" | "ppt" => Some(&self.deckcraft),
             _ => None,
         }
@@ -291,7 +292,7 @@ fn convert_request(head: &Head, body: &mut impl Read, state: &State) -> (Reply, 
     let ext = file.filename.as_deref().and_then(extension).unwrap_or_default();
     let what = Some(format!("{ext} {} bytes", content.len()));
     let Some(cli) = config.cli_for(&ext) else {
-        return (Reply::text(400, "only doc, docx, ppt and pptx"), what);
+        return (Reply::text(400, "only doc, docx, odt, rtf, ppt and pptx"), what);
     };
     if content.len() as u64 > config.max_bytes {
         return (Reply::text(413, "too large"), what);
@@ -416,17 +417,39 @@ fn extension(name: &str) -> Option<String> {
 }
 
 /// Whether the bytes start like a file of that format (as Rave checks too):
-/// OOXML is a ZIP, the old formats are OLE compound files; some mail
-/// programs name RTF `.doc`.
+/// OOXML is a ZIP, the old formats are OLE compound files, RTF starts
+/// `{\rtf` (some mail programs name RTF `.doc`), and OpenDocument text is a
+/// ZIP whose first entry is the stored `mimetype` naming it.
 fn looks_like(ext: &str, data: &[u8]) -> bool {
     const ZIP: &[u8] = b"PK\x03\x04";
     const OLE: &[u8] = &[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
+    const RTF: &[u8] = b"{\\rtf";
     match ext {
         "docx" | "pptx" => data.starts_with(ZIP),
-        "doc" => data.starts_with(OLE) || data.starts_with(b"{\\rtf"),
+        "odt" => opendocument_type(data) == Some(b"application/vnd.oasis.opendocument.text".as_slice()),
+        "doc" => data.starts_with(OLE) || data.starts_with(RTF),
+        "rtf" => data.starts_with(RTF),
         "ppt" => data.starts_with(OLE),
         _ => false,
     }
+}
+
+/// The media type an OpenDocument file names in its first ZIP entry: the
+/// file `mimetype`, stored uncompressed (as the OpenDocument standard puts
+/// it). `None` when the bytes do not start that way; Rave then falls back to
+/// Gotenberg, which reads less tidy files too.
+fn opendocument_type(data: &[u8]) -> Option<&[u8]> {
+    let u16_at = |i: usize| Some(u16::from_le_bytes(data.get(i..i + 2)?.try_into().ok()?) as usize);
+    let u32_at = |i: usize| Some(u32::from_le_bytes(data.get(i..i + 4)?.try_into().ok()?) as usize);
+    if !data.starts_with(b"PK\x03\x04") || u16_at(8)? != 0 {
+        return None;
+    }
+    let (size, name_len, extra_len) = (u32_at(18)?, u16_at(26)?, u16_at(28)?);
+    if data.get(30..30 + name_len)? != b"mimetype" || size == 0 || size > 100 {
+        return None;
+    }
+    let start = 30 + name_len + extra_len;
+    data.get(start..start + size)
 }
 
 #[derive(Debug, PartialEq)]
@@ -576,8 +599,63 @@ mod tests {
         let c = Config::from_env();
         assert!(c.cli_for("docx").is_some() && c.cli_for("ppt").is_some());
         assert!(c.cli_for("xlsx").is_none() && c.cli_for("pdf").is_none());
+        assert_eq!(c.cli_for("odt"), Some(c.wordcraft.as_path()));
+        assert_eq!(c.cli_for("rtf"), Some(c.wordcraft.as_path()));
+        assert!(c.cli_for("ods").is_none() && c.cli_for("odp").is_none());
         assert_eq!(extension("../x/Report.DOCX").as_deref(), Some("docx"));
         assert_eq!(extension(".docx"), None);
+    }
+
+    /// The start of a ZIP whose first entry is a stored `mimetype` holding
+    /// `mime` (as LibreOffice writes OpenDocument files).
+    fn odf(mime: &str) -> Vec<u8> {
+        let mut b = b"PK\x03\x04\x14\x00\x00\x08\x00\x00".to_vec();
+        b.extend_from_slice(&[0; 8]); // time, date, crc
+        b.extend_from_slice(&(mime.len() as u32).to_le_bytes());
+        b.extend_from_slice(&(mime.len() as u32).to_le_bytes());
+        b.extend_from_slice(&8u16.to_le_bytes());
+        b.extend_from_slice(&0u16.to_le_bytes());
+        b.extend_from_slice(b"mimetype");
+        b.extend_from_slice(mime.as_bytes());
+        b.extend_from_slice(b"PK\x03\x04 next entry");
+        b
+    }
+
+    #[test]
+    fn opendocument_text_and_rtf_are_sniffed() {
+        assert!(looks_like("odt", &odf("application/vnd.oasis.opendocument.text")));
+        // Another OpenDocument type, or a text template, named .odt.
+        assert!(!looks_like("odt", &odf("application/vnd.oasis.opendocument.spreadsheet")));
+        assert!(!looks_like("odt", &odf("application/vnd.oasis.opendocument.text-template")));
+        // A ZIP without the mimetype entry first (a .docx renamed .odt).
+        let mut other = odf("application/vnd.oasis.opendocument.text");
+        other[30..38].copy_from_slice(b"word/doc");
+        assert!(!looks_like("odt", &other));
+        // The mimetype entry compressed.
+        let mut deflated = odf("application/vnd.oasis.opendocument.text");
+        deflated[8] = 8;
+        assert!(!looks_like("odt", &deflated));
+        // Not a ZIP at all, or cut short.
+        assert!(!looks_like("odt", b"<html><body>not a document</body></html>"));
+        assert!(!looks_like("odt", b"{\\rtf1 an rtf named odt"));
+        assert!(!looks_like("odt", &odf("application/vnd.oasis.opendocument.text")[..40]));
+        assert!(!looks_like("odt", b"PK\x03\x04"));
+        assert!(!looks_like("odt", b""));
+        // RTF starts {\rtf; nothing else named .rtf is sent.
+        assert!(looks_like("rtf", b"{\\rtf1\\ansi"));
+        assert!(!looks_like("rtf", b"<html>{\\rtf1"));
+        assert!(!looks_like("rtf", b" {\\rtf1"));
+        assert!(!looks_like("rtf", b"PK\x03\x04"));
+        assert!(!looks_like("rtf", b""));
+    }
+
+    /// A real file passes: `RAVE_ODF_SAMPLES=<dir with doc.odt> cargo test -- --ignored`.
+    #[test]
+    #[ignore]
+    fn a_real_odt_is_sniffed() {
+        let dir = std::env::var("RAVE_ODF_SAMPLES").expect("RAVE_ODF_SAMPLES");
+        let data = std::fs::read(Path::new(&dir).join("doc.odt")).unwrap();
+        assert!(looks_like("odt", &data));
     }
 
     /// A stand-in CLI: a shell script.
@@ -643,6 +721,17 @@ mod tests {
         assert!(text.starts_with("%PDF-1.7 from document.docx home="), "{text}");
         assert!(text.contains(&format!("home={}", tmp.display())), "{text}");
         assert!(text.ends_with("env=0"), "the environment is not passed on: {text}");
+        // OpenDocument text and RTF go to wordcraft-cli too.
+        let (status, body) = post(port, &form("document.odt", &odf("application/vnd.oasis.opendocument.text")));
+        assert_eq!(status, 200, "{}", String::from_utf8_lossy(&body));
+        assert!(String::from_utf8_lossy(&body).starts_with("%PDF-1.7 from document.odt "));
+        let (status, body) = post(port, &form("document.rtf", b"{\\rtf1\\ansi hello}"));
+        assert_eq!(status, 200, "{}", String::from_utf8_lossy(&body));
+        assert!(String::from_utf8_lossy(&body).starts_with("%PDF-1.7 from document.rtf "));
+        // ... only when they start like their format.
+        assert_eq!(post(port, &form("document.odt", b"<html>not a zip</html>")).0, 400);
+        assert_eq!(post(port, &form("document.rtf", b"<html>{\\rtf1</html>")).0, 400);
+        assert_eq!(post(port, &form("document.ods", &odf("application/vnd.oasis.opendocument.spreadsheet"))).0, 400);
         // The CLI failed: 422.
         let (status, _) = post(port, &form("document.pptx", b"PK\x03\x04 deck"));
         assert_eq!(status, 422);

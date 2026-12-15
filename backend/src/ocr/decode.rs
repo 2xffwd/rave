@@ -1,5 +1,6 @@
-//! Images to grey pages: PNG, JPEG, WebP and TIFF (every page; CCITT G3/G4
-//! fax pages through hayro-ccitt), and the bi-level codecs PDF scans use
+//! Images to grey pages: PNG, JPEG, WebP, TIFF (every page; CCITT G3/G4
+//! fax pages through hayro-ccitt) and HEIC/HEIF (`super::heif`, feature
+//! `heic`), and the bi-level codecs PDF scans use
 //! (CCITT, JBIG2). Everything here runs in the OCR worker process, on
 //! untrusted data: sizes are checked before anything large is allocated.
 
@@ -10,7 +11,8 @@ use super::gray::{Gray, MAX_DECODE_PIXELS, cmyk_luma, luma};
 /// Why an input gave no pages.
 #[derive(Debug, PartialEq, Eq)]
 pub enum DecodeError {
-    /// Not a format the OCR reads (HEIC, GIF, JPEG 2000 in a PDF, ...).
+    /// Not a format the OCR reads (GIF, JPEG 2000 in a PDF, HEIC in a build
+    /// without the `heic` feature, ...).
     Unsupported(String),
     /// Damaged, truncated or over the size limits.
     Invalid(String),
@@ -47,6 +49,8 @@ pub enum ImageFormat {
     Jpeg,
     Webp,
     Tiff,
+    /// HEIC/HEIF (HEVC-coded): `super::heif`.
+    Heif,
 }
 
 pub fn sniff(data: &[u8]) -> Option<ImageFormat> {
@@ -58,6 +62,8 @@ pub fn sniff(data: &[u8]) -> Option<ImageFormat> {
         Some(ImageFormat::Webp)
     } else if data.starts_with(b"II*\0") || data.starts_with(b"MM\0*") || data.starts_with(b"II+\0") || data.starts_with(b"MM\0+") {
         Some(ImageFormat::Tiff)
+    } else if super::heif::is_heif(data) {
+        Some(ImageFormat::Heif)
     } else {
         None
     }
@@ -74,17 +80,23 @@ pub fn image_pages(data: &[u8], max_pages: usize, page: &mut dyn FnMut(Gray) -> 
             page(g);
             Ok(1)
         }
-        None => Err(DecodeError::Unsupported("not a PNG, JPEG, WebP or TIFF image".into())),
+        None => Err(DecodeError::Unsupported("not a PNG, JPEG, WebP, TIFF or HEIC image".into())),
     }
 }
 
-/// A PNG, JPEG or WebP image (also a JPEG from a PDF's DCTDecode).
+/// A PNG, JPEG, WebP or HEIC image (also a JPEG from a PDF's DCTDecode).
 pub fn single_image(data: &[u8], format: ImageFormat) -> Result<Gray, DecodeError> {
     let format = match format {
         ImageFormat::Png => image::ImageFormat::Png,
         ImageFormat::Jpeg => image::ImageFormat::Jpeg,
         ImageFormat::Webp => image::ImageFormat::WebP,
         ImageFormat::Tiff => image::ImageFormat::Tiff,
+        ImageFormat::Heif => {
+            // On one core, as Tesseract.
+            let g = super::heif::decode(data, MAX_DECODE_PIXELS, 1)?.into_luma8();
+            let (width, height) = g.dimensions();
+            return Ok(Gray { width, height, data: g.into_raw() });
+        }
     };
     let mut reader = image::ImageReader::with_format(Cursor::new(data), format);
     let mut limits = image::Limits::default();

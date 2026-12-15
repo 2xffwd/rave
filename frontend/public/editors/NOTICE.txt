@@ -1,0 +1,16 @@
+App icons of ArtCraft's editors, shown in Files' New menu.
+
+wordcraft.png  WordCraft  assets/app-icon (WordCraft 0.21.0 web build)
+gridcraft.png  GridCraft  assets/app-icon (GridCraft 0.20.0 web build)
+deckcraft.png  DeckCraft  assets/app-icon (DeckCraft 0.20.0 web build)
+
+The 64 px image of each app's icon file, unmodified.
+Copyright (c) 2026 ArtCraft Team and the WordCraft, GridCraft and DeckCraft
+contributors. Licensed under the MIT License or the Apache License,
+Version 2.0, at your option:
+https://github.com/storytold/wordcraft/blob/main/LICENSE-MIT
+https://github.com/storytold/wordcraft/blob/main/LICENSE-APACHE
+(GridCraft and DeckCraft: the same files in their repositories.)
+
+The app icons are not part of the ArtCraft brand files (docs/brand/), which
+are trademarks and are not used here.

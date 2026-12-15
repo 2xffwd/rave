@@ -437,6 +437,13 @@ pub(crate) mod tests {
         let with = Extractor::new(Some(builtin()), None, Some(fake_ocr()));
         assert_ne!(with.extractor_key(), without.extractor_key(), "attachments that gave no text are read again");
         assert_ne!(with.extractor_key(), with.legacy_extractor_key());
+        // The OCR's part stays last, so an upgrade that only adds HEIC
+        // (`ocr::HEIC_KEY`) is still seen as one.
+        assert!(with.extractor_key().ends_with(&fake_ocr().key()));
+        let heic_known = with.extractor_key().strip_suffix(crate::ocr::HEIC_KEY).map(str::to_string);
+        if let Some(known) = heic_known {
+            assert!(crate::ocr::adds_only_heic(&known, &with.extractor_key()));
+        }
         // The same setup again: no re-check.
         assert!(crate::ocr::drops_only_languages(&with.extractor_key(), &Extractor::new(Some(builtin()), None, Some(fake_ocr())).extractor_key()));
     }

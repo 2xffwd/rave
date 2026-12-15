@@ -81,6 +81,19 @@ describe("the Files view", () => {
     resetViewport();
   });
 
+  it("opens the import dialog again when Google sends the browser back from a Drive connect", async () => {
+    stubFilesServer({ items: ITEMS });
+    window.history.replaceState(null, "", "/mail?google=connected&account=alice%40example.com&connected=drive&google_for=files-import#/files");
+    try {
+      renderPanel();
+      expect(await screen.findByTestId("files-import-dialog")).toBeTruthy();
+      expect(toasts.success).toHaveBeenCalledWith("Google Drive connected for alice@example.com. You can import it now.");
+      expect(window.location.search).toBe("");
+    } finally {
+      window.history.replaceState(null, "", "/");
+    }
+  });
+
   it("lists My files with folders first, and opens a folder with its path", async () => {
     stubFilesServer({ items: ITEMS });
     renderPanel();

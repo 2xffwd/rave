@@ -443,7 +443,8 @@ export function ChatSettings() {
     if (announceChatConnect()) void qc.invalidateQueries({ queryKey: CHAT_STATE_KEY });
   }, [qc]);
 
-  if (!state?.mode) return null;
+  if (!state?.mode && !state?.server_chat_off) return null;
+  const serverOff = !!state.server_chat_off;
 
   const turnOn = () =>
     connect.mutate(undefined, {
@@ -460,6 +461,11 @@ export function ChatSettings() {
 
   return (
     <SettingsPage title={t("title")} description={t("description")}>
+      {serverOff && (
+        <SettingsSection id="setting-chat">
+          <SettingsRow label={t("serverOff")} description={t("serverOffDescription")} />
+        </SettingsSection>
+      )}
       {state.mode === "internal" && (
         <SettingsSection id="setting-chat">
           <SettingsRow
@@ -489,9 +495,9 @@ export function ChatSettings() {
       {state.connected && state.bridges_available && !demo ? (
         <Networks />
       ) : (
-        <SupportedNetworks reason={demo ? "demo" : state.mode === "internal" && !state.connected ? "off" : "none"} />
+        !serverOff && <SupportedNetworks reason={demo ? "demo" : state.mode === "internal" && !state.connected ? "off" : "none"} />
       )}
-      {(state.external_available !== false || state.external) && <MatrixAccountSection account={state.external ?? null} />}
+      {!!state.mode && (state.external_available !== false || state.external) && <MatrixAccountSection account={state.external ?? null} />}
       {chatIsOn(state) && <LayoutSetting />}
       {chatIsOn(state) && <NotifySetting bridgesAvailable={state.connected && state.bridges_available} />}
       {!demo && <ChatHistory />}

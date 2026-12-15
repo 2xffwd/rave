@@ -63,10 +63,10 @@ ENV PKG_CONFIG_PATH=/opt/ocr/lib/pkgconfig
 
 WORKDIR /app/backend
 
-# Cargo features: chat (matrix) and the built-in OCR (ocr) are in the
-# published image and the release tarballs. --build-arg CARGO_FEATURES=
-# builds without them.
-ARG CARGO_FEATURES="matrix ocr"
+# Cargo features: chat (matrix), the built-in OCR (ocr) and HEIC/HEIF
+# photos (heic: OCR, thumbnails and previews) are in the published image and
+# the release tarballs. --build-arg CARGO_FEATURES= builds without them.
+ARG CARGO_FEATURES="matrix ocr heic"
 
 # Copy manifests first for dependency caching
 COPY backend/Cargo.toml backend/Cargo.lock backend/build.rs ./

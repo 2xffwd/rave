@@ -363,8 +363,16 @@ To use a second Telegram account, add it under Settings → Chat → Telegram li
 other bridges keep their tokens and their users' sign-ins. Users see the networks this server has
 not set up under Settings → Chat → *More networks*, with what the administrator has to do.
 
+**Turning chat off**: `./rave-stack chat off` takes both lines out of `.env` (the `chat` and
+bridge profiles from `COMPOSE_PROFILES`, `MATRIX_MODE=internal`), stops and removes the homeserver
+and bridges and restarts Rave; `./rave-stack chat on` turns it on again with the same accounts,
+chats and network sign-ins, which stay in the volumes. Editing `.env` and running
+`docker compose up -d` is not enough on its own: compose leaves the containers of a profile that
+is off running (`--remove-orphans` does not remove them either), so remove them with
+`docker compose rm --stop --force` as the stack guide shows, or let `./rave-stack update` do it.
+
 The [stack guide](../deploy/stack/README.md#chat) has the details: the services, the
-volumes, memory use, media limits and how to turn chat off again.
+volumes, memory use, media limits and turning chat off by hand.
 
 ### On the LXC install (Proxmox, Debian without Docker)
 
@@ -399,7 +407,14 @@ off and keeps the data. Memory use and the details are in the
 
 Settings → Chat → **Turn on chat**. Rave creates the user's account on the internal homeserver;
 the page then shows it ("Chat is on as …"). Turning chat off signs Rave out of chat; turning it
-on again brings back the same account and its chats.
+on again brings back the same account and its chats. This is the user's own switch: the
+homeserver and bridges keep running for everyone else, and only the administrator turns those
+off (above).
+
+When the administrator turns the server's chat off, users who had it on see "Chat is off on this
+server" under Settings → Chat, and the chat view goes away (their own Matrix account, if they
+connected one and `MATRIX_EXTERNAL=on`, keeps working). Rave keeps their account and chats and
+does not try to reach the homeserver; when chat is on again, everything comes back as it was.
 
 ## Signing in to a network
 

@@ -122,6 +122,13 @@ hayro-interpret = "0.10"
 # scripts/build-tesseract.sh: the safe wrapper under the `tesseract` crate,
 # which takes Leptonica images (cleaned up with Leptonica first).
 tesseract-plumbing = { version = "0.11", optional = true }
+# HEIC/HEIF photos (feature `heic`: iPhone photos) for the OCR, Files
+# thumbnails and JPEG previews, decoded only in the OCR worker process:
+# zune-heic (MIT/Apache/Zlib, its own HEVC decoder), with heic-rs
+# (MIT/Apache, no unsafe code) for what zune-heic does not decode (10-bit).
+# Pure Rust, no libheif/libde265 (LGPL). Pinned: decoders of untrusted data.
+zune-heic = { version = "=0.5.1", optional = true }
+heic-rs = { version = "=0.1.5", optional = true, default-features = false, features = ["std"] }
 
 [features]
 default = ["stickers"]
@@ -137,6 +144,11 @@ matrix = ["dep:matrix-sdk", "dep:matrix-sdk-ui", "dep:mime"]
 # needs Leptonica and Tesseract from scripts/build-tesseract.sh and libclang);
 # the Dockerfile, and so the published image and release tarballs, build with it.
 ocr = ["dep:tesseract-plumbing"]
+# HEIC/HEIF decoding (pure Rust, no system libraries). Off in a plain cargo
+# build; the Dockerfile, and so the published image and release tarballs,
+# build with it. HEVC may be covered by patents in some countries: whoever
+# distributes a build with it decides whether that matters to them.
+heic = ["dep:zune-heic", "dep:heic-rs"]
 
 [dev-dependencies]
 http-body-util = "0.1"
@@ -157,3 +169,12 @@ debug = "line-tables-only"
 
 [profile.test]
 debug = "line-tables-only"
+
+# The HEIC decoders as in a release build: zune-heic has debug assertions on
+# damaged data where a release build returns an error (the damaged-file
+# tests would otherwise stop at them).
+[profile.dev.package.zune-heic]
+debug-assertions = false
+
+[profile.dev.package.heic-rs]
+debug-assertions = false

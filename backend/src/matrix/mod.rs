@@ -102,6 +102,8 @@ const SESSION_FILE: &str = "session.bin";
 /// Internal mode: the account Rave registered, outside `matrix/` (which a
 /// disconnect removes).
 const ACCOUNT_FILE: &str = "matrix-account.bin";
+/// Why a main (internal) account does not start while the server's chat is off.
+pub const CHAT_OFF: &str = "chat is off on this server";
 /// How often invites are looked over for bridge portals to join, besides
 /// when one arrives.
 const INVITE_SWEEP: Duration = Duration::from_secs(10);
@@ -233,6 +235,12 @@ pub async fn init(data_dir: &str, event_bus: Arc<EventBus>, db: Arc<crate::db::p
     // Users with a stored session opted in: start them in the background.
     tokio::spawn(async move {
         let users = manager.users_to_start();
+        // Chat turned off on the server (MATRIX_MODE no longer internal):
+        // the users' internal accounts are kept, not started. Said once.
+        let kept = manager.stored_users().iter().filter(|(_, a)| *a == Account::Main).count();
+        if manager.internal.is_none() && kept > 0 {
+            tracing::warn!(users = kept, "Matrix: this server's chat is off (MATRIX_MODE is not internal); the users' chat accounts are kept and not started until it is on again");
+        }
         tracing::info!(users = users.len(), max_clients, "Matrix: starting connected users");
         for (user, account) in users {
             if let Err(e) = manager.start_account(&user, account).await {
@@ -462,7 +470,22 @@ impl MatrixManager {
     /// The accounts to start at boot: those with a stored session, except
     /// users shut down (disabled users' gates are closed at start).
     fn users_to_start(&self) -> Vec<(String, Account)> {
-        self.stored_users().into_iter().filter(|(user, _)| !self.db.gate().is_closed(user)).collect()
+        self.stored_users()
+            .into_iter()
+            .filter(|(user, account)| self.may_run(*account) && !self.db.gate().is_closed(user))
+            .collect()
+    }
+
+    /// Whether an account of this kind may run: the main account is the
+    /// internal homeserver's, so not while this server's chat is off.
+    fn may_run(&self, account: Account) -> bool {
+        account != Account::Main || self.internal.is_some()
+    }
+
+    /// This server's chat is off (no `MATRIX_MODE=internal`) and the user
+    /// had it on: their account and chats are kept for when it is on again.
+    pub fn internal_off_for(&self, user: &str) -> bool {
+        self.internal.is_none() && (self.account_path(user).is_file() || self.matrix_dir(user).join(SESSION_FILE).is_file())
     }
 
     async fn builder(&self, user: &str, account: Account, homeserver: &str) -> Result<Client, String> {
@@ -635,6 +658,9 @@ impl MatrixManager {
         // Shut down (disabled, being deleted or moved): not until they sign in.
         if self.db.gate().is_closed(user) {
             return Err("this user is shut down".into());
+        }
+        if !self.may_run(account) {
+            return Err(CHAT_OFF.into());
         }
         let others = match account {
             Account::Main => self.external.lock().await.len(),
@@ -1300,7 +1326,8 @@ impl MatrixManager {
         let (me, user) = (self.clone(), user.to_string());
         tokio::spawn(async move {
             for account in [Account::Main, Account::External] {
-                if me.get_account(&user, account).await.is_some()
+                if !me.may_run(account)
+                    || me.get_account(&user, account).await.is_some()
                     || !me.account_dir(&user, account).join(SESSION_FILE).is_file()
                 {
                     continue;

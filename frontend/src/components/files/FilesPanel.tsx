@@ -35,6 +35,7 @@ import { useEditFile } from "@/hooks/useEditor";
 import {
   downloadFile,
   useCreateFolder,
+  useCreateNewFile,
   useEmptyFileTrash,
   useFileList,
   useFileSearch,
@@ -50,6 +51,7 @@ import {
 import { errorMessage } from "@/lib/apiErrors";
 import { collectDataTransfer, collectFileList, dragHasFiles } from "@/lib/filesUpload";
 import { moveDropHandlers } from "@/lib/filesDrag";
+import { defaultNewName, NEW_FILE_KINDS, type NewFileKind } from "@/lib/newFiles";
 import { parsePlace, placeKey, type FilesPlace } from "@/lib/filesPlace";
 import { isTypingTarget } from "@/lib/shortcuts/engine";
 import { translate, useTranslations } from "@/lib/i18n";
@@ -60,17 +62,21 @@ import { useUiStore } from "@/stores/useUiStore";
 import type { FileEntry, FileSort, UploadConflict } from "@/types/files";
 import { FileDetails } from "./FileDetails";
 import { FileGrid, FilesViewToggle } from "./FileGrid";
+import { announceDriveConnectReturn, driveConnectReturn, FilesImportDialog } from "./FilesImport";
 import { FilePreview } from "./FilePreview";
 import { FilesSearchBar } from "./FilesSearchBar";
 import { FilesSidebar } from "./FilesSidebar";
 import { FileTable, type FileAction, type RowMenu } from "./FileTable";
 import { FolderPickerDialog } from "./FolderPickerDialog";
 import { MailAttachmentsView } from "./MailAttachmentsView";
+import { ChatFilesView } from "./ChatFilesView";
 import { LoadMore, NameDialog, TagMenu } from "./parts";
+import { NewFileMenu, NewFileSheet } from "./NewFileMenu";
 import { UploadTray } from "./UploadTray";
 
 type Pending =
   | { kind: "newFolder" }
+  | { kind: "newFile"; file: NewFileKind }
   | { kind: "rename"; item: FileEntry }
   | { kind: "move"; ids: number[] }
   | { kind: "deleteForever"; ids: number[] }
@@ -132,9 +138,21 @@ export function FilesPanel() {
   const [detailsId, setDetailsId] = useState<number | null>(null);
   const [preview, setPreview] = useState<{ files: FileEntry[]; id: number } | null>(null);
   const [pending, setPending] = useState<Pending>(null);
+  // Back from Google's consent for a Drive import: the import dialog again,
+  // with the account just connected (Files → Import started it).
+  const [driveReturn, setDriveReturn] = useState<string | null>(() => driveConnectReturn()?.email ?? null);
+  const driveAnnounced = useRef(false);
+  useEffect(() => {
+    if (driveAnnounced.current) return;
+    driveAnnounced.current = true;
+    const r = driveConnectReturn();
+    if (r) announceDriveConnectReturn(r);
+  }, []);
   const [dragOver, setDragOver] = useState(false);
   const [crumbOver, setCrumbOver] = useState<number | "top" | null>(null);
+  // The search of a virtual place (mail attachments, chat files).
   const [mailQuery, setMailQuery] = useState("");
+  const virtual = place.kind === "mail" || place.kind === "chat";
   const fileInput = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
   const dragDepth = useRef(0);
@@ -168,6 +186,8 @@ export function FilesPanel() {
   const emptyTrash = useEmptyFileTrash();
   const tag = useFileTag();
   const { editorOf, edit } = useEditFile();
+  const createNew = useCreateNewFile();
+  const [newSheet, setNewSheet] = useState(false);
 
   // A double click on a folder opens it with the first click; the second
   // lands on whatever row is now under the pointer. Not a preview then.
@@ -308,6 +328,10 @@ export function FilesPanel() {
   // Uploads land in the folder open (the top elsewhere).
   const uploadTarget = folderId;
   const canUpload = place.kind === "folder";
+  // New documents: in a folder of My files, of the kinds whose editor
+  // works here (none without the editors, as Edit decides).
+  const newKinds = canUpload ? NEW_FILE_KINDS.filter((k) => editorOf(`new.${k.ext}`)) : [];
+  const pickNew = (file: NewFileKind) => setPending({ kind: "newFile", file });
 
   const onDragEnter = (e: DragEvent) => {
     if (!canUpload || !dragHasFiles(e)) return;
@@ -356,7 +380,7 @@ export function FilesPanel() {
       return;
     }
     if (selected.size === 0) return;
-    if (e.key === "Delete" && !inTrash && place.kind !== "mail") {
+    if (e.key === "Delete" && !inTrash && !virtual) {
       e.preventDefault();
       toTrash([...selected]);
     } else if (e.key === "F2" && selected.size === 1) {
@@ -415,7 +439,9 @@ export function FilesPanel() {
           ? t("trash")
           : place.kind === "mail"
             ? t("mailAttachments")
-            : t("searchResults");
+            : place.kind === "chat"
+              ? t("chatFiles")
+              : t("searchResults");
 
   const sidebar = (close?: () => void) => (
     <FilesSidebar
@@ -458,6 +484,7 @@ export function FilesPanel() {
 
   const body = () => {
     if (place.kind === "mail") return <MailAttachmentsView isMobile={isMobile} query={mailQuery} />;
+    if (place.kind === "chat") return <ChatFilesView isMobile={isMobile} query={mailQuery} />;
     if (current?.isLoading) {
       return (
         <div className="flex justify-center p-6">
@@ -592,6 +619,7 @@ export function FilesPanel() {
               {!isMobile && <span className="hidden md:inline">{t("newFolder")}</span>}
             </Button>
           )}
+          {!isMobile && <NewFileMenu kinds={newKinds} demo={demo} onPick={pickNew} />}
           {canUpload && !isMobile && demo && (
             <DemoLocked reason="lockedUploads" note="popover">
               {(locked) => (
@@ -637,8 +665,8 @@ export function FilesPanel() {
               {t("emptyTrash")}
             </Button>
           )}
-          {place.kind !== "mail" && <FilesViewToggle />}
-          {!isMobile && place.kind !== "mail" && (
+          {!virtual && <FilesViewToggle />}
+          {!isMobile && !virtual && (
             <Button
               variant="ghost"
               size="icon-sm"
@@ -654,14 +682,14 @@ export function FilesPanel() {
         {/* The selection bar lies over the search bar, so the list does not move when a row is selected. */}
         <div className="relative">
           <FilesSearchBar
-            value={place.kind === "search" ? place.query : place.kind === "mail" ? mailQuery : ""}
+            value={place.kind === "search" ? place.query : virtual ? mailQuery : ""}
           onSearch={(q) => {
-            if (place.kind === "mail") setMailQuery(q);
+            if (virtual) setMailQuery(q);
             else if (q) goTo({ kind: "search", query: q });
             else if (place.kind === "search") goTo({ kind: "folder", id: null });
           }}
         />
-        {selected.size > 0 && place.kind !== "mail" && (
+        {selected.size > 0 && !virtual && (
           <div className="absolute inset-0 z-10 flex items-center gap-1 overflow-hidden border-b border-border bg-[color-mix(in_oklab,var(--primary)_5%,var(--background))] px-2 sm:px-4" role="toolbar" aria-label={t("selectionActions")} data-testid="files-selection-bar">
             <Button variant="ghost" size="icon-sm" aria-label={t("clearSelection")} onClick={() => (setSelected(new Set()), setSelecting(false))}>
               <X className="size-4" />
@@ -719,14 +747,21 @@ export function FilesPanel() {
             <p className="rounded-md bg-background px-3 py-2 text-sm font-medium shadow">{t("dropHere", { folder: path[path.length - 1]?.name ?? t("myFiles") })}</p>
           </div>
         )}
-        {isMobile && canUpload && <AddFab label={t("uploadFiles")} onClick={() => (demo ? toast.info(translate("demo")("lockedUploads")) : fileInput.current?.click())} covered={selected.size > 0} testId="files-fab" />}
+        {isMobile && canUpload && (
+          <AddFab
+            label={newKinds.length > 0 ? t("new.fabLabel") : t("uploadFiles")}
+            onClick={() => (demo ? toast.info(translate("demo")("lockedUploads")) : newKinds.length > 0 ? setNewSheet(true) : fileInput.current?.click())}
+            covered={selected.size > 0 || newSheet}
+            testId="files-fab"
+          />
+        )}
       </section>
       {detailsFor !== null && (
         <aside className="w-80 shrink-0 border-l border-border" aria-label={t("details.title")}>
           <FileDetails key={detailsFor} id={detailsFor} onClose={() => setShowDetails(false)} className="h-full" />
         </aside>
       )}
-      {showDetails && !isMobile && detailsFor === null && place.kind !== "mail" && (
+      {showDetails && !isMobile && detailsFor === null && !virtual && (
         // Nothing selected and no folder open (the top of My files, Recent,
         // Trash, a search): say what the panel is for instead of nothing.
         <aside className="w-80 shrink-0 border-l border-border p-4" aria-label={t("details.title")} data-testid="file-details-empty">
@@ -753,6 +788,28 @@ export function FilesPanel() {
           pending={createFolder.isPending}
           onClose={() => setPending(null)}
           onSubmit={(name) => createFolder.mutate({ parent: folderId, name }, { onSuccess: () => setPending(null) })}
+        />
+      )}
+      {newSheet && <NewFileSheet kinds={newKinds} onUpload={() => fileInput.current?.click()} onPick={pickNew} onClose={() => setNewSheet(false)} />}
+      {pending?.kind === "newFile" && (
+        <NameDialog
+          title={t(`new.title.${pending.file.type}`)}
+          label={t("name")}
+          initial={defaultNewName(pending.file, t(`new.untitled.${pending.file.type}`))}
+          confirmLabel={tc("create")}
+          pending={createNew.isPending}
+          onClose={() => setPending(null)}
+          onSubmit={(name) =>
+            createNew.mutate(
+              { type: pending.file.type, parent: folderId, name },
+              {
+                onSuccess: (file) => {
+                  setPending(null);
+                  void edit({ kind: "file", file });
+                },
+              },
+            )
+          }
         />
       )}
       {pending?.kind === "rename" && (
@@ -818,6 +875,9 @@ export function FilesPanel() {
           onCancel={() => setPending(null)}
           onConfirm={() => emptyTrash.mutate(undefined, { onSuccess: () => setPending(null) })}
         />
+      )}
+      {driveReturn !== null && (
+        <FilesImportDialog connected={driveReturn} onClose={() => setDriveReturn(null)} onOpenFolder={(id) => goTo({ kind: "folder", id })} />
       )}
       <UploadTray />
     </div>

@@ -3,11 +3,11 @@
 //! `OFFICE_CONVERTER_URL`) and shown with the same pdf.js preview as PDFs.
 //!
 //! With `OFFICE_CLI_URL` (the converter of the `rave-office` image, see
-//! deploy/office/) Word and PowerPoint files (`doc`, `docx`, `ppt`, `pptx`)
-//! go to ArtCraft's `wordcraft-cli` / `deckcraft-cli` instead, which answer
-//! the same `POST /forms/libreoffice/convert` as Gotenberg and are many
-//! times faster. Everything else (spreadsheets, OpenDocument, RTF) stays on
-//! Gotenberg. When the CLI fails and Gotenberg is configured, the file goes
+//! deploy/office/) Word, OpenDocument text, RTF and PowerPoint files (`doc`,
+//! `docx`, `odt`, `rtf`, `ppt`, `pptx`) go to ArtCraft's `wordcraft-cli` /
+//! `deckcraft-cli` instead, which answer the same
+//! `POST /forms/libreoffice/convert` as Gotenberg and are many times faster.
+//! Spreadsheets and OpenDocument presentations stay on Gotenberg. When the CLI fails and Gotenberg is configured, the file goes
 //! to Gotenberg; the CLI then gets at most half the time, so both fit in
 //! `OFFICE_PREVIEW_TIMEOUT_SECS`. Either one alone works: without Gotenberg
 //! the other formats are not previewed ([`ConvertError::Unsupported`]).
@@ -184,10 +184,11 @@ impl std::fmt::Display for ConvertError {
     }
 }
 
-/// The formats the ArtCraft CLIs convert (`OFFICE_CLI_URL`): Word with
-/// `wordcraft-cli`, PowerPoint with `deckcraft-cli`. Spreadsheets stay on
-/// Gotenberg (GridCraft prints style-only empty cells as pages).
-pub const CLI_FORMATS: &[&str] = &["doc", "docx", "ppt", "pptx"];
+/// The formats the ArtCraft CLIs convert (`OFFICE_CLI_URL`): Word,
+/// OpenDocument text and RTF with `wordcraft-cli`, PowerPoint with
+/// `deckcraft-cli`. Spreadsheets stay on Gotenberg (GridCraft prints
+/// style-only empty cells as pages), and so does `odp`.
+pub const CLI_FORMATS: &[&str] = &["doc", "docx", "odt", "rtf", "ppt", "pptx"];
 
 /// Which converter made (or was asked for) a PDF; for the log.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -755,6 +756,14 @@ mod tests {
         assert!(!looks_like("xls", b"{\\rtf1"));
         assert!(looks_like("rtf", b"{\\rtf1"));
         assert!(!looks_like("rtf", b"<html>"));
+        // A fake .odt that is not a ZIP, a .rtf that does not start {\rtf.
+        assert!(!looks_like("odt", b"<html><body>not a document</body></html>"));
+        assert!(!looks_like("odt", b"{\\rtf1 an rtf named odt"));
+        assert!(!looks_like("odt", b""));
+        assert!(!looks_like("rtf", b" {\\rtf1 leading space"));
+        assert!(!looks_like("rtf", b"PK\x03\x04"));
+        assert!(!looks_like("rtf", &ole));
+        assert!(!looks_like("rtf", b""));
         // An HTML file named .doc (LibreOffice would read it as HTML).
         assert!(!looks_like("doc", b"<html><body>hi</body></html>"));
         assert!(!looks_like("doc", b""));
@@ -1058,21 +1067,21 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn word_and_powerpoint_go_to_the_cli_and_the_rest_to_gotenberg() {
+    async fn word_odt_rtf_and_powerpoint_go_to_the_cli_and_the_rest_to_gotenberg() {
         let (gotenberg, g_hits) = fake((200, "%PDF-1.7 gotenberg"), Duration::ZERO).await;
         let (cli, c_hits) = fake((200, "%PDF-1.7 cli"), Duration::ZERO).await;
         let dir = tempfile::tempdir().unwrap();
         let p = both(&gotenberg, &cli, dir.path(), Duration::from_secs(5));
-        for ext in ["docx", "doc", "pptx", "ppt"] {
+        for ext in ["docx", "doc", "odt", "rtf", "pptx", "ppt"] {
             assert_eq!(p.pdf(USER, ext, ext.as_bytes(), || true).await.unwrap(), b"%PDF-1.7 cli", "{ext}");
         }
-        for ext in ["xlsx", "xls", "odt", "ods", "odp", "rtf"] {
+        for ext in ["xlsx", "xls", "ods", "odp"] {
             assert_eq!(p.pdf(USER, ext, ext.as_bytes(), || true).await.unwrap(), b"%PDF-1.7 gotenberg", "{ext}");
         }
-        assert_eq!((c_hits.load(Ordering::SeqCst), g_hits.load(Ordering::SeqCst)), (4, 6));
+        assert_eq!((c_hits.load(Ordering::SeqCst), g_hits.load(Ordering::SeqCst)), (6, 4));
         // The same cache, whichever made it.
         assert_eq!(p.pdf(USER, "docx", b"docx", || true).await.unwrap(), b"%PDF-1.7 cli");
-        assert_eq!(c_hits.load(Ordering::SeqCst), 4);
+        assert_eq!(c_hits.load(Ordering::SeqCst), 6);
     }
 
     #[tokio::test]
@@ -1087,6 +1096,15 @@ mod tests {
             assert_eq!(c_hits.load(Ordering::SeqCst), 1);
         }
         assert_eq!(g_hits.load(Ordering::SeqCst), 4);
+        // The same for OpenDocument text and RTF (the converter refuses an
+        // .odt whose mimetype entry is not first with a 400).
+        for ext in ["odt", "rtf"] {
+            let (cli, c_hits) = fake((400, "the file does not start like its format"), Duration::ZERO).await;
+            let p = both(&gotenberg, &cli, dir.path(), Duration::from_secs(5));
+            assert_eq!(p.pdf(USER, ext, ext.as_bytes(), || true).await.unwrap(), b"%PDF-1.7 gotenberg", "{ext}");
+            assert_eq!(c_hits.load(Ordering::SeqCst), 1);
+        }
+        assert_eq!(g_hits.load(Ordering::SeqCst), 6);
         // An unreachable CLI too.
         let p = both(&gotenberg, "http://127.0.0.1:9", dir.path(), Duration::from_secs(5));
         assert_eq!(p.pdf(USER, "pptx", b"unreachable", || true).await.unwrap(), b"%PDF-1.7 gotenberg");
@@ -1106,14 +1124,15 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_cli_alone_converts_word_and_powerpoint_only() {
+    async fn the_cli_alone_converts_word_odt_rtf_and_powerpoint_only() {
         let (cli, hits) = fake((200, "%PDF-1.7 cli"), Duration::ZERO).await;
         let dir = tempfile::tempdir().unwrap();
         let mut config = config_with(dir.path().to_str().unwrap(), "", false, false);
         config.office_converter_url = None;
         config.office_cli_url = Some(cli);
         let p = OfficePreview::from_config(&config).expect("previews with the CLI alone");
-        assert!(p.handles("docx") && p.handles("ppt") && !p.handles("xlsx") && !p.handles("odt"));
+        assert!(p.handles("docx") && p.handles("ppt") && p.handles("odt") && p.handles("rtf"));
+        assert!(!p.handles("xlsx") && !p.handles("ods") && !p.handles("odp"));
         assert_eq!(p.pdf(USER, "docx", b"a", || true).await.unwrap(), b"%PDF-1.7 cli");
         assert_eq!(p.pdf(USER, "xlsx", b"b", || true).await, Err(ConvertError::Unsupported));
         assert_eq!(hits.load(Ordering::SeqCst), 1);

@@ -46,20 +46,37 @@ pub fn wanted(tika: &Extractor, content_type: &str, filename: Option<&str>, size
     tika.allows(&effective_type(content_type, filename), size)
 }
 
+/// An attachment in a message's cached list (`attachments_json`).
+#[derive(serde::Deserialize)]
+struct Meta {
+    filename: Option<String>,
+    #[serde(default)]
+    content_type: String,
+    #[serde(default)]
+    size: u64,
+}
+
+/// The `LIKE` patterns that find HEIC/HEIF attachments in the cached lists
+/// (`has_heic` decides).
+pub const HEIC_LIKE: [&str; 3] = ["%heic%", "%heif%", "%.hif\"%"];
+
+/// Whether a cached attachment list has a HEIC/HEIF picture the built-in
+/// OCR reads: after an upgrade to a build that reads them, such messages are
+/// read again (`crate::ocr::adds_only_heic`).
+pub fn has_heic(ocr: &crate::ocr::Ocr, attachments_json: &str) -> bool {
+    let Ok(list) = serde_json::from_str::<Vec<Meta>>(attachments_json) else { return false };
+    list.iter().any(|m| {
+        let ct = effective_type(&m.content_type, m.filename.as_deref());
+        matches!(ct.as_str(), "image/heic" | "image/heif" | "image/heic-sequence" | "image/heif-sequence") && ocr.allows(&ct, m.size)
+    })
+}
+
 /// Whether a message whose attachments were read before (or given up on)
 /// is worth reading again with today's Tika setup: it was given up on (the
 /// timeout may be longer now), or it has more attachments Tika would read
 /// than gave text (one gave none, or was not sent then: an image before
 /// OCR). Without the attachment list, it is read again to find out.
 pub fn worth_reading_again(tika: &Extractor, given_up: bool, with_text: u32, attachments_json: Option<&str>) -> bool {
-    #[derive(serde::Deserialize)]
-    struct Meta {
-        filename: Option<String>,
-        #[serde(default)]
-        content_type: String,
-        #[serde(default)]
-        size: u64,
-    }
     if given_up {
         return true;
     }
@@ -158,6 +175,18 @@ mod tests {
     /// Tika alone.
     fn x(t: crate::search::tika::Tika) -> Extractor {
         Extractor::new(None, Some(std::sync::Arc::new(t)), None)
+    }
+
+    #[test]
+    fn heic_attachments_are_found_in_the_cached_lists() {
+        let ocr = crate::search::extract::tests::fake_ocr();
+        let heic = r#"[{"filename":"IMG_0042.HEIC","content_type":"application/octet-stream","size":2000000},{"filename":"a.pdf","content_type":"application/pdf","size":10}]"#;
+        let heif = r#"[{"filename":"photo","content_type":"image/heif","size":2000000}]"#;
+        assert_eq!(has_heic(&ocr, heic), cfg!(feature = "heic"));
+        assert_eq!(has_heic(&ocr, heif), cfg!(feature = "heic"));
+        assert!(!has_heic(&ocr, r#"[{"filename":"a.jpg","content_type":"image/jpeg","size":2000000}]"#));
+        assert!(!has_heic(&ocr, r#"[{"filename":"big.heic","content_type":"image/heic","size":999000000}]"#), "over OCR_MAX_BYTES");
+        assert!(!has_heic(&ocr, "not json"));
     }
 
     #[tokio::test]

@@ -56,6 +56,9 @@ const PAGE_PAUSE: Duration = Duration::from_millis(500);
 const ROOM_SWEEP: Duration = Duration::from_secs(30);
 /// Most pages read to catch a room up.
 const CATCH_UP_PAGES: usize = 10;
+/// `user_meta` key (with the account) set once the HEIC/HEIF pictures
+/// indexed before Rave read them are queued (#102).
+const HEIC_QUEUED: &str = "chat_heic_queued:";
 /// Longest wait for one page or one event.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
 /// Most events written in one commit, and longest wait to gather them.
@@ -221,7 +224,7 @@ pub fn plain_text(content: &Value) -> String {
 /// details), as JSON; a reply's or thread's relations are left out.
 fn media_content(content: &Value) -> Option<String> {
     let mut out = serde_json::Map::new();
-    for key in ["msgtype", "body", "filename", "url", "file", "info"] {
+    for key in ["msgtype", "body", "filename", "url", "file", "info", "org.matrix.msc3245.voice"] {
         if let Some(v) = content.get(key) {
             out.insert(key.to_string(), v.clone());
         }
@@ -271,7 +274,10 @@ pub fn parse_event(ev: &Value) -> Parsed {
                 let info = &shown_content["info"];
                 (info["mimetype"].as_str().unwrap_or_default().to_string(), info["size"].as_u64().unwrap_or(0))
             });
-            let media = (shown.kind == "media" && !is_edit).then(|| media_content(shown_content)).flatten();
+            // An edit's file too: a placeholder the bridge later edits into
+            // the file (Chat files lists it; only the message's own is noted
+            // for keeping).
+            let media = (shown.kind == "media").then(|| media_content(shown_content)).flatten();
             Parsed::Message(Message {
                 event_id: target,
                 source,
@@ -327,6 +333,7 @@ pub fn kept_doc(k: chat_kept::Kept) -> ChatDoc {
         filename: k.filename,
         file_text: None,
         content_ts: k.ts,
+        media: k.media.unwrap_or_default(),
         ..Default::default()
     }
 }
@@ -579,6 +586,7 @@ impl Indexer {
                     content_ts: m.ts,
                     is_edit: m.is_edit,
                     edit_id: if m.is_edit { m.source.clone() } else { String::new() },
+                    media: m.media.clone().unwrap_or_default(),
                     ..Default::default()
                 };
                 Some(Op::Upsert { doc: Box::new(doc), file: m.file, source: m.source, media: m.media })
@@ -1083,12 +1091,16 @@ impl Indexer {
     /// Files to read, one at a time.
     async fn files(&self) {
         let account = self.acct();
+        let mut heic_checked = false;
         loop {
             tokio::select! {
                 _ = self.files_wake.notified() => {}
                 _ = tokio::time::sleep(RETRY_SWEEP) => {}
             }
             let Some(tika) = crate::search::extract::global().cloned() else { continue };
+            if !heic_checked {
+                heic_checked = self.queue_old_heic(&tika).await;
+            }
             loop {
                 if tika.paused() {
                     break;
@@ -1118,6 +1130,61 @@ impl Indexer {
                 if stop {
                     break;
                 }
+            }
+        }
+    }
+
+    /// Once per account, in a build that reads HEIC/HEIF pictures (#102):
+    /// queue those indexed before it, which were left unread then. Done
+    /// when `user_meta` has [`HEIC_QUEUED`] for the account. True when
+    /// there is nothing more to do (done now or before, or not wanted).
+    async fn queue_old_heic(&self, tika: &crate::search::extract::Extractor) -> bool {
+        use rusqlite::OptionalExtension;
+        if !crate::ocr::render::available() || !tika.allows("image/heic", 1 << 20) {
+            return true;
+        }
+        let account = self.acct();
+        let key = format!("{HEIC_QUEUED}{account}");
+        let k = key.clone();
+        let done = db::pool::with_user_db(&self.db, &self.user, move |c| {
+            c.query_row("SELECT 1 FROM user_meta WHERE key = ?1", [&k], |_| Ok(())).optional().map(|r| r.is_some()).map_err(|e| e.to_string())
+        })
+        .await;
+        match done {
+            Ok(true) => return true,
+            Ok(false) => {}
+            Err(_) => return false,
+        }
+        let (engine, user) = (self.engine.clone(), self.user.clone());
+        let found = tokio::task::spawn_blocking(move || engine.open_chat_index(&user)?.heic_files(account)).await;
+        let Ok(Ok(found)) = found else { return false };
+        let current = self.current();
+        let queued = db::pool::with_user_db(&self.db, &self.user, move |c| {
+            if !current() {
+                return Ok(None);
+            }
+            let tx = db::write_tx(c).map_err(|e| e.to_string())?;
+            let mut queued = 0usize;
+            for (room, ev, ts) in &found {
+                queued += usize::from(chat_index::add_file(&tx, account, room, ev, *ts)?);
+            }
+            tx.execute("INSERT OR REPLACE INTO user_meta (key, value) VALUES (?1, '1')", [&key]).map_err(|e| e.to_string())?;
+            tx.commit().map_err(|e| e.to_string())?;
+            Ok(Some(queued))
+        })
+        .await;
+        match queued {
+            Ok(Some(n)) => {
+                if n > 0 {
+                    tracing::info!(user = %short(&self.user), queued = n, "Chat index: HEIC/HEIF pictures queued for the OCR");
+                    self.files_wake.notify_one();
+                }
+                true
+            }
+            Ok(None) => true,
+            Err(e) => {
+                tracing::debug!(error = %e, "Chat index: queuing HEIC pictures failed");
+                false
             }
         }
     }

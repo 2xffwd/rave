@@ -9,7 +9,7 @@ set -euo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 TMP=$(mktemp -d)
-trap 'rm -rf "$TMP"' EXIT
+trap '[[ -n ${KEEP_TMP:-} ]] || rm -rf "$TMP"' EXIT
 
 PASS=0 FAIL=0
 check() {
@@ -33,8 +33,38 @@ mkdir -p "$TMP/bin"
 cat >"$TMP/bin/docker" <<'EOF'
 #!/usr/bin/env bash
 echo "docker $* | COMPOSE_FILE=${COMPOSE_FILE-unset}" >>"$FAKE_LOG"
+# The services of the --profile flags given, else of COMPOSE_PROFILES in
+# the stack's .env (${CHAT_BRIDGES} filled in), as compose would run them.
+config_services() {
+  local dir="" profiles="" p a prev=""
+  for a in "$@"; do
+    [[ $prev == --project-directory ]] && dir=$a
+    [[ $prev == --profile ]] && profiles+=",$a"
+    prev=$a
+  done
+  if [[ -z $profiles && -f $dir/.env ]]; then
+    local bridges
+    bridges=$(sed -n 's/^CHAT_BRIDGES=//p' "$dir/.env" | tail -n 1)
+    profiles=$(sed -n 's/^COMPOSE_PROFILES=//p' "$dir/.env" | tail -n 1)
+    profiles=${profiles%%[[:space:]]#*}
+    profiles=${profiles//[\"\']/}
+    profiles=${profiles//'${CHAT_BRIDGES}'/$bridges}
+  fi
+  # The default files' services (FAKE_SERVICES: compose.tika.yml adds tika).
+  printf '%b' "${FAKE_SERVICES:-rave\ndovecot\n}"
+  for p in ${profiles//,/ }; do
+    case $p in
+      caddy) echo caddy ;;
+      chat) printf 'chat-init\nmatrix-admin\nmatrix\nmautrix-whatsapp\nmautrix-signal\n' ;;
+      whatsapp | signal) ;;
+      *) echo "mautrix-$p" ;;
+    esac
+  done
+}
 case " $* " in
-  *" ps --services --status running "*) printf 'rave\ndovecot\ntika\n' ;;
+  *" ps --services --status running "*) printf '%s\n' "${FAKE_RUNNING:-rave dovecot tika}" | tr ' ' '\n' ;;
+  *" ps -a --services "*) printf '%s\n' "${FAKE_RUNNING:-rave dovecot tika}" | tr ' ' '\n' ;;
+  *" config --services "*) config_services "$@" ;;
   *" ps --format "*) echo "SERVICE IMAGE STATUS" ;;
   *" pull "*)
     # A RAVE_IMAGE that only exists here (built by hand): compose exits 18.
@@ -44,15 +74,15 @@ case " $* " in
     fi
     ;;
   *" exec "*" doveconf "*) [[ ${FAKE_DOVECONF_FAIL:-0} == 1 ]] && exit 1 ;;
-  # The services the compose files define; a tika container left by an
-  # older docker-compose.yml (FAKE_TIKA_ID).
-  *" config --services "*) printf '%b' "${FAKE_SERVICES:-rave\ndovecot\n}" ;;
+  # A tika container left by an older docker-compose.yml (FAKE_TIKA_ID).
   *" ps -a -q "*"com.docker.compose.service=tika"*) [[ -n ${FAKE_TIKA_ID:-} ]] && echo "$FAKE_TIKA_ID" ;;
 esac
 exit 0
 EOF
 chmod +x "$TMP/bin/docker"
 export PATH="$TMP/bin:$PATH" FAKE_LOG=$TMP/docker.log
+# What the dry run may ask docker: what runs and what .env turns on.
+READ_ONLY=' ps --services --status running | ps -a --services | config --services | ps -a -q '
 # Must not win over .env's COMPOSE_FILE.
 export COMPOSE_FILE=from-the-shell.yml
 
@@ -94,7 +124,7 @@ before=$(tree_sum "$S")
 : >"$FAKE_LOG"
 check "dry run: runs" bash -c "bash '$S/rave-stack' update --dry-run >'$TMP/out' 2>&1"
 check "dry run: nothing changed in the stack" test "$before" = "$(tree_sum "$S")"
-check "dry run: docker only asked what runs" bash -c "! grep -vE ' ps --services --status running | config --services | ps -a -q ' '$FAKE_LOG' | grep -q ."
+check "dry run: docker only asked what runs" bash -c "! grep -Ev '$READ_ONLY' '$FAKE_LOG' | grep -q ."
 check "dry run: the latest release" grep -q 'to v0.9.0 (dry run' "$TMP/out"
 check "dry run: changed file would be updated" grep -q 'dovecot/dovecot.conf: would be updated' "$TMP/out"
 check "dry run: .env.example would be updated" grep -q '\.env\.example: would be updated' "$TMP/out"
@@ -155,6 +185,82 @@ check "newer rave-stack: would replace this one" grep -q 'rave-stack: would be u
 check "newer rave-stack: no temporary copy left" bash -c "! ls '${TMPDIR:-/tmp}'/rave-stack.* 2>/dev/null | xargs -r grep -l 'THE NEW RAVE-STACK RUNS' | grep -q ."
 check "no such release: fails" bash -c "! bash '$S/rave-stack' update 7.7.7 --dry-run >/dev/null 2>&1"
 check "not a version: fails" bash -c "! bash '$S/rave-stack' update banana --dry-run >/dev/null 2>&1"
+
+# --- Chat: the profiles come from .env, not from what runs ------------------------
+chat_stack() { # chat_stack <dir> <.env lines...>: a stack at 0.9.0 with that .env
+  rm -rf "$1"
+  mkdir -p "$1"
+  cp -R "$R9/." "$1/"
+  printf '%s\n' "${@:2}" >"$1/.env"
+  chmod 600 "$1/.env"
+}
+CHAT_RUNNING="rave dovecot tika matrix mautrix-whatsapp mautrix-signal mautrix-telegram"
+up_line() { grep ' up -d' "$FAKE_LOG"; }
+
+H1=$TMP/chat1
+chat_stack "$H1" 'RAVE_DOMAIN=mail.example.test'
+: >"$FAKE_LOG"
+check "chat off in .env, dry run: runs" bash -c "FAKE_RUNNING='$CHAT_RUNNING' bash '$H1/rave-stack' update 0.9.0 --dry-run >'$TMP/out' 2>&1"
+check "chat off in .env, dry run: says it would stop chat" grep -q 'would stop and remove matrix mautrix-whatsapp mautrix-signal mautrix-telegram' "$TMP/out"
+check "chat off in .env, dry run: nothing stopped" bash -c "! grep -q ' rm ' '$FAKE_LOG'"
+: >"$FAKE_LOG"
+check "chat off in .env: update runs" bash -c "FAKE_RUNNING='$CHAT_RUNNING' bash '$H1/rave-stack' update 0.9.0 >'$TMP/out' 2>&1"
+check "chat off in .env: chat stopped and removed" grep -q ' rm --stop --force matrix mautrix-whatsapp mautrix-signal mautrix-telegram ' "$FAKE_LOG"
+check "chat off in .env: says so" grep -q 'stopping and removing matrix mautrix-whatsapp mautrix-signal mautrix-telegram' "$TMP/out"
+check "chat off in .env: up -d without chat's profiles" bash -c "up_line() { grep ' up -d' '$FAKE_LOG'; }; up_line | grep -q . && ! up_line | grep -q -- '--profile'"
+check "chat off in .env: no volume removed" bash -c "! grep -Eq ' volume rm | down ' '$FAKE_LOG'"
+
+H2=$TMP/chat2
+chat_stack "$H2" 'CHAT_BRIDGES=whatsapp,signal,telegram' 'COMPOSE_PROFILES=chat,${CHAT_BRIDGES}' 'MATRIX_MODE=internal'
+: >"$FAKE_LOG"
+check "chat on in .env: update runs" bash -c "FAKE_RUNNING='$CHAT_RUNNING' bash '$H2/rave-stack' update 0.9.0 >'$TMP/out' 2>&1"
+check "chat on in .env: nothing removed" bash -c "! grep -q ' rm ' '$FAKE_LOG'"
+check "chat on in .env: up -d with chat and telegram" bash -c "grep -q -- '--profile chat --profile telegram up -d' '$FAKE_LOG'"
+check "chat on in .env: pulled with them" bash -c "grep -q -- '--profile chat --profile telegram pull' '$FAKE_LOG'"
+
+H3=$TMP/chat3
+chat_stack "$H3" 'CHAT_BRIDGES=whatsapp,signal' 'COMPOSE_PROFILES=chat,${CHAT_BRIDGES}' 'MATRIX_MODE=internal'
+: >"$FAKE_LOG"
+check "a bridge taken out of .env: update runs" bash -c "FAKE_RUNNING='$CHAT_RUNNING' bash '$H3/rave-stack' update 0.9.0 >'$TMP/out' 2>&1"
+check "a bridge taken out of .env: only it is removed" grep -q ' rm --stop --force mautrix-telegram ' "$FAKE_LOG"
+check "a bridge taken out of .env: chat stays" bash -c "grep -q -- '--profile chat up -d' '$FAKE_LOG'"
+
+H4=$TMP/chat4
+chat_stack "$H4" 'MATRIX_MODE=internal'
+: >"$FAKE_LOG"
+check "chat started by hand (--profile chat): update runs" bash -c "FAKE_RUNNING='$CHAT_RUNNING caddy' bash '$H4/rave-stack' update 0.9.0 >'$TMP/out' 2>&1"
+check "chat started by hand: kept as it runs" bash -c "grep -q -- '--profile caddy --profile chat --profile telegram up -d' '$FAKE_LOG' && ! grep -q ' rm ' '$FAKE_LOG'"
+check "chat started by hand: warns" grep -q 'COMPOSE_PROFILES in .env does not turn it on' "$TMP/out"
+
+# ./rave-stack chat off and on.
+H5=$TMP/chat5
+chat_stack "$H5" 'RAVE_DOMAIN=mail.example.test' 'CHAT_BRIDGES=whatsapp,signal,telegram' 'COMPOSE_PROFILES="caddy,chat,${CHAT_BRIDGES}"  # https and chat' 'MATRIX_MODE=internal'
+: >"$FAKE_LOG"
+check "chat off: runs" bash -c "FAKE_RUNNING='$CHAT_RUNNING caddy' bash '$H5/rave-stack' chat off >'$TMP/out' 2>&1"
+check "chat off: COMPOSE_PROFILES keeps caddy, quotes and comment" grep -qx 'COMPOSE_PROFILES="caddy"  # https and chat' "$H5/.env"
+check "chat off: MATRIX_MODE commented out" grep -qx '#MATRIX_MODE=internal' "$H5/.env"
+check "chat off: other lines kept" bash -c "grep -qx 'RAVE_DOMAIN=mail.example.test' '$H5/.env' && grep -qx 'CHAT_BRIDGES=whatsapp,signal,telegram' '$H5/.env' && test \$(wc -l <'$H5/.env') -eq 4"
+check "chat off: mode kept" test "$(stat -c %a "$H5/.env")" = 600
+check "chat off: chat removed" grep -q ' rm --stop --force matrix mautrix-whatsapp mautrix-signal mautrix-telegram ' "$FAKE_LOG"
+check "chat off: up -d with caddy only" bash -c "grep -q -- '--profile caddy up -d' '$FAKE_LOG' && ! grep -q -- '--profile chat' '$FAKE_LOG'"
+check "chat off: says the volumes stay" grep -q 'volumes stay' "$TMP/out"
+check "chat off again: nothing to change" bash -c "FAKE_RUNNING='rave dovecot tika caddy' bash '$H5/rave-stack' chat off >'$TMP/out' 2>&1 && grep -q 'chat off already' '$TMP/out'"
+: >"$FAKE_LOG"
+check "chat on: runs" bash -c "FAKE_RUNNING='rave dovecot tika caddy' bash '$H5/rave-stack' chat on >'$TMP/out' 2>&1"
+check "chat on: COMPOSE_PROFILES gets chat and the bridges" grep -qx 'COMPOSE_PROFILES="caddy,chat,${CHAT_BRIDGES}"  # https and chat' "$H5/.env"
+check "chat on: MATRIX_MODE back" bash -c "grep -qx 'MATRIX_MODE=internal' '$H5/.env' && test \$(wc -l <'$H5/.env') -eq 4"
+check "chat on: up -d with chat and telegram" bash -c "grep -q -- '--profile caddy --profile chat --profile telegram up -d' '$FAKE_LOG'"
+
+# From .env.example: chat on uses its commented lines, chat off comments them again.
+H6=$TMP/chat6
+chat_stack "$H6"
+cp "$H6/.env.example" "$H6/.env"
+check "chat on from .env.example: runs" bash -c "bash '$H6/rave-stack' chat on >'$TMP/out' 2>&1"
+check "chat on from .env.example: one COMPOSE_PROFILES, chat only" bash -c "test \"\$(grep -E '^COMPOSE_PROFILES=' '$H6/.env')\" = 'COMPOSE_PROFILES=chat'"
+check "chat on from .env.example: MATRIX_MODE=internal once" bash -c "test \"\$(grep -c '^MATRIX_MODE=' '$H6/.env')\" = 1 && grep -qx 'MATRIX_MODE=internal' '$H6/.env'"
+check "chat on from .env.example: no line added" test "$(wc -l <"$H6/.env")" = "$(wc -l <"$H6/.env.example")"
+check "chat off after: back to .env.example" bash -c "bash '$H6/rave-stack' chat off >'$TMP/out' 2>&1 && diff -u '$H6/.env.example' '$H6/.env' | sed -n '/^[-+][^-+]/p' | grep -v '^[-+]#COMPOSE_PROFILES=chat' | (! grep -q .)"
+check "chat: bad argument fails" bash -c "! bash '$H6/rave-stack' chat maybe >/dev/null 2>&1"
 
 # --- compose.ocr.yml (OCR in Tika, empty since 0.18) leaves COMPOSE_FILE ----------
 ocr_stack() { # ocr_stack <dir> <COMPOSE_FILE line>: a 0.9.0 stack with that line in .env
@@ -356,7 +462,7 @@ if command -v git >/dev/null; then
   check "git dry run: runs" bash -c "bash '$G/rave-stack' update --dry-run >'$TMP/out' 2>&1"
   check "git dry run: HEAD unchanged" test "$head8" = "$(git -C "$C" rev-parse HEAD)"
   check "git dry run: no .new" test ! -e "$G/docker-compose.yml.new"
-  check "git dry run: docker only asked what runs" bash -c "! grep -vE ' ps --services --status running | config --services | ps -a -q ' '$FAKE_LOG' | grep -q ."
+  check "git dry run: docker only asked what runs" bash -c "! grep -Ev '$READ_ONLY' '$FAKE_LOG' | grep -q ."
   check "git dry run: says it would move main" grep -q 'would move main from .* to v0.9.0' "$TMP/out"
   check "git dry run: conflict reported" grep -q 'deploy/stack/docker-compose.yml: changed here, so kept' "$TMP/out"
   check "git dry run: new variables listed" grep -qx '  NEW_SETTING' "$TMP/out"

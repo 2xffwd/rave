@@ -43,7 +43,7 @@ import { DemoTabNotice } from "@/components/shared/DemoLocked";
 import { AgentsSettings } from "./AgentsSettings";
 import { WebhooksSettings } from "./WebhooksSettings";
 import { ChatSettings } from "./ChatSettings";
-import { useChatAvailable } from "@/hooks/useChat";
+import { useChatSettingsShown } from "@/hooks/useChat";
 import { useSignOut } from "@/hooks/useSignOut";
 import { AccountSwitcher } from "@/components/accounts/AccountSwitcher";
 
@@ -98,7 +98,7 @@ export function SettingsPanel() {
   const demo = useServerCapability("demo", false);
   const mcp = useServerCapability("mcp", false);
   const webhooks = useServerCapability("webhooks", false);
-  const chat = useChatAvailable();
+  const chat = useChatSettingsShown();
   const td = useTranslations("demo");
   const isAdmin = useAuthStore((s) => s.accounts.find((a) => a.id === s.activeAccountId)?.isAdmin ?? false);
   const has = (r: SettingsRequirement) =>
