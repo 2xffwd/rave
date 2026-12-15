@@ -820,6 +820,7 @@ async fn mail_attachments_are_listed_without_mail_machinery() {
     assert_eq!((status, chat["available"].as_bool()), (StatusCode::OK, Some(false)));
 }
 
+#[cfg(feature = "matrix")]
 fn chat_file(event: &str, ts: i64, room: &str, name: &str, mime: &str, size: u64) -> crate::search::chat::ChatDoc {
     crate::search::chat::ChatDoc {
         account: "main".into(),
@@ -838,6 +839,9 @@ fn chat_file(event: &str, ts: i64, room: &str, name: &str, mime: &str, size: u64
     }
 }
 
+// Chat files exist only with chat (feature `matrix`); without it the place
+// answers `available: false` (mail_attachments_are_listed_without_mail_machinery).
+#[cfg(feature = "matrix")]
 #[tokio::test]
 async fn chat_files_are_listed_from_the_users_own_chat_index() {
     let e = env(|_| {});
