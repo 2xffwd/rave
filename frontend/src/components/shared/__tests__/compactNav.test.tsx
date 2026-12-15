@@ -87,7 +87,7 @@ describe("navigation in the phone, compact desktop and desktop layouts", () => {
   it("the nav rail shows on desktop only", () => {
     layout.current = "desktop";
     renderWithIntl(withQuery(<NavRail />));
-    const rail = screen.getByRole("button", { name: "Settings" }).closest("div.w-14") as HTMLElement;
+    const rail = screen.getByRole("link", { name: "Settings" }).closest("div.w-14") as HTMLElement;
     expect(shownIn(rail, "desktop")).toBe(true);
     expect(shownIn(rail, "compact")).toBe(false);
     expect(shownIn(rail, "phone")).toBe(false);

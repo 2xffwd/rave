@@ -32,7 +32,7 @@ describe("chat visibility", () => {
     );
     await settled(fetchMock);
     await new Promise((r) => setTimeout(r, 10));
-    expect(screen.queryByRole("button", { name: "Chat" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Chat" })).toBeNull();
     expect(screen.getByTestId("settings").childElementCount).toBe(0);
     expect(container.textContent).not.toMatch(/chat/i);
   });
@@ -49,7 +49,7 @@ describe("chat visibility", () => {
     );
     await settled(fetchMock);
     await new Promise((r) => setTimeout(r, 10));
-    expect(screen.queryByRole("button", { name: "Chat" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Chat" })).toBeNull();
     expect(screen.queryByText("Turn on chat")).toBeNull();
   });
 
@@ -77,12 +77,12 @@ describe("chat visibility", () => {
     );
     const turnOn = await screen.findByRole("button", { name: "Turn on chat" });
     expect(screen.getByText(/stored on this server/)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Chat" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Chat" })).toBeNull();
 
     fireEvent.click(turnOn);
     await screen.findByText(`Chat is on as ${CHAT_ON.user_id}`);
     expect(callsTo(fetchMock, "POST", "/chat/connect/internal")).toHaveLength(1);
     // Now connected: the navigation offers the chat view.
-    expect(await screen.findByRole("button", { name: "Chat" })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: "Chat" })).toBeTruthy();
   });
 });
