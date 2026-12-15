@@ -464,6 +464,8 @@ export function FileTable({
                   aria-selected={isSel}
                   onClick={(e) => clickRow(e, item)}
                   onDoubleClick={() => !isMobile && onOpen(item)}
+                  // A double-click's second press would select words on the page the folder opens to.
+                  onMouseDown={(e) => e.detail > 1 && e.preventDefault()}
                   onKeyDown={(e) => keyRow(e, item, index)}
                   onContextMenu={(e) => rowMenu(e, item)}
                   aria-keyshortcuts={isMobile ? undefined : "Shift+F10"}

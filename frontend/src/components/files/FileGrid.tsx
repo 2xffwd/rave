@@ -266,6 +266,8 @@ export function FileGrid({
                   title={item.path ? `${item.name}\n${item.path}` : item.name}
                   onClick={(e) => clickTile(e, item)}
                   onDoubleClick={() => !isMobile && onOpen(item)}
+                  // A double-click's second press would select words on the page the folder opens to.
+                  onMouseDown={(e) => e.detail > 1 && e.preventDefault()}
                   onKeyDown={(e) => keyTile(e, item, index)}
                   onContextMenu={(e) => tileMenu(e, item)}
                   onPointerDown={isMobile ? (e) => pressStart(e, item) : undefined}
