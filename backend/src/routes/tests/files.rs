@@ -820,6 +820,117 @@ async fn mail_attachments_are_listed_without_mail_machinery() {
     assert_eq!((status, chat["available"].as_bool()), (StatusCode::OK, Some(false)));
 }
 
+fn chat_file(event: &str, ts: i64, room: &str, name: &str, mime: &str, size: u64) -> crate::search::chat::ChatDoc {
+    crate::search::chat::ChatDoc {
+        account: "main".into(),
+        room: room.into(),
+        room_name: "Book club".into(),
+        network: "signal".into(),
+        event_id: event.into(),
+        sender: "@bob:example.com".into(),
+        sender_name: "Bob".into(),
+        ts,
+        msgtype: "m.file".into(),
+        filename: name.into(),
+        content_ts: ts,
+        media: json!({"msgtype": "m.file", "body": name, "url": "mxc://example.com/f", "info": {"mimetype": mime, "size": size}}).to_string(),
+        ..Default::default()
+    }
+}
+
+#[tokio::test]
+async fn chat_files_are_listed_from_the_users_own_chat_index() {
+    let e = env(|_| {});
+    // No chat: not available, and no index made by asking.
+    let (status, body) = e.json("GET", "/api/files/sources/chat-files", None).await;
+    assert_eq!((status, body["available"].as_bool()), (StatusCode::OK, Some(false)), "{body}");
+    assert!(!std::path::Path::new(&e.data).join(&e.hash).join("tantivy-chat").exists());
+
+    let ix = e.services.search_engine.open_chat_index(&e.hash).unwrap();
+    let mut text = chat_file("$t", 1_000, "!b:example.com", "", "", 0);
+    (text.msgtype, text.media, text.body) = ("m.text".into(), String::new(), "see you".into());
+    ix.apply(
+        vec![
+            chat_file("$1", 1_000_000, "!b:example.com", "minutes.pdf", "application/pdf", 90_000),
+            chat_file("$2", 2_000_000, "!b:example.com", "budget.xlsx", "application/octet-stream", 5_000),
+            chat_file("$3", 3_000_000, "!c:example.com", "photo.jpg", "image/jpeg", 300),
+            text,
+        ],
+        &[],
+    )
+    .unwrap();
+
+    let (status, body) = e.json("GET", "/api/files/sources/chat-files", None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["available"], true);
+    let got: Vec<&str> = body["items"].as_array().unwrap().iter().map(|i| i["filename"].as_str().unwrap()).collect();
+    assert_eq!(got, ["photo.jpg", "budget.xlsx", "minutes.pdf"], "newest first, files only");
+    let first = &body["items"][0];
+    assert_eq!((first["room_id"].as_str(), first["network"].as_str(), first["sender_name"].as_str()), (Some("!c:example.com"), Some("signal"), Some("Bob")));
+    assert_eq!((first["date"].as_i64(), first["size"].as_u64(), first["file_type"].as_str()), (Some(3000), Some(300), Some("images")));
+    assert_eq!(body["items"][1]["file_type"], "sheets", "by its name when the type sent says nothing");
+
+    for (q, want) in [
+        ("?type=pdf", vec!["minutes.pdf"]),
+        ("?room=!b:example.com", vec!["budget.xlsx", "minutes.pdf"]),
+        ("?q=budget", vec!["budget.xlsx"]),
+        ("?sender=Bob&network=signal", vec!["photo.jpg", "budget.xlsx", "minutes.pdf"]),
+        ("?sender=@carol:example.com", vec![]),
+        ("?network=whatsapp", vec![]),
+        ("?after=1970-01-01&before=1970-01-01", vec![]),
+        ("?account=external", vec![]),
+    ] {
+        let (_, body) = e.json("GET", &format!("/api/files/sources/chat-files{q}"), None).await;
+        let got: Vec<&str> = body["items"].as_array().unwrap().iter().map(|i| i["filename"].as_str().unwrap()).collect();
+        assert_eq!(got, want, "{q}");
+    }
+    let (status, _) = e.json("GET", "/api/files/sources/chat-files?account=other", None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let (_, page) = e.json("GET", "/api/files/sources/chat-files?limit=2", None).await;
+    assert_eq!(page["next_offset"], 2);
+    let (_, rest) = e.json("GET", "/api/files/sources/chat-files?limit=2&offset=2", None).await;
+    assert_eq!((rest["items"].as_array().unwrap().len(), rest["next_offset"].is_null()), (1, true));
+
+    let (_, grouped) = e.json("GET", "/api/files/sources/chat-files?group=chat", None).await;
+    let groups = grouped["groups"].as_array().unwrap();
+    assert_eq!(groups.len(), 2);
+    assert_eq!((groups[0]["room_id"].as_str(), groups[1]["files"].as_array().unwrap().len()), (Some("!c:example.com"), 2));
+
+    // Another user sees none of them.
+    let other = setup_test_account(&e.services.store, "bob@example.com");
+    provision_user_db(&e.data, &crate::auth::user_data::hash_email("bob@example.com"));
+    let req = Request::builder().method("GET").uri("/api/files/sources/chat-files").header("x-requested-with", "XMLHttpRequest");
+    let req = auth_headers(&other.0, &other.1, &other.2).into_iter().fold(req, |r, (k, v)| r.header(k, v));
+    let res = e.app.clone().oneshot(req.body(Body::empty()).unwrap()).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let theirs: serde_json::Value = serde_json::from_slice(&res.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert_eq!((theirs["available"].as_bool(), theirs["items"].as_array().map(Vec::len)), (Some(false), Some(0)));
+
+    // Without a session: nothing.
+    let res = e.app.clone().oneshot(Request::builder().uri("/api/files/sources/chat-files").header("x-requested-with", "XMLHttpRequest").body(Body::empty()).unwrap()).await.unwrap();
+    assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+    let res = e
+        .app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/files/sources/chat-files/save")
+                .header("x-requested-with", "XMLHttpRequest")
+                .header("content-type", "application/json")
+                .body(Body::from(json!({"room_id": "!b:example.com", "event_id": "$1"}).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+    // No chat client runs here: the file cannot be fetched, nothing is saved.
+    let (status, _) = e.json("POST", "/api/files/sources/chat-files/save", Some(json!({"room_id": "!b:example.com", "event_id": "$1"}))).await;
+    assert!(matches!(status, StatusCode::NOT_FOUND | StatusCode::SERVICE_UNAVAILABLE), "{status}");
+    assert_eq!(e.blob_count(), 0);
+}
+
 #[tokio::test]
 async fn administrators_set_a_users_quota_and_see_their_use() {
     use super::second_factor::{ADMIN, Env as AdminEnv, USER as ERIK};
