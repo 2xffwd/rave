@@ -5640,7 +5640,8 @@
       "connectCancelled": "Se canceló la conexión de Google Drive.",
       "connectExpired": "El inicio de sesión en Google tardó demasiado; inténtalo de nuevo.",
       "connectFailed": "Google no aceptó el inicio de sesión; inténtalo de nuevo.",
-      "connectUnavailable": "El inicio de sesión con Google no está configurado en este servidor."
+      "connectUnavailable": "El inicio de sesión con Google no está configurado en este servidor.",
+      "demoOff": "La importación está desactivada en la demo: no puede conectarse a Google ni recibir subidas. En tu propio Rave traes aquí archivos de Google Drive, o de un archivo de Takeout sin iniciar sesión en Google."
     },
     "saveEditedImageHint": "La imagen editada se guarda como un archivo nuevo con un enlace a su mensaje.",
     "dragItems": "{count, plural, one {# elemento} other {# elementos}}",

@@ -5640,7 +5640,8 @@
       "connectCancelled": "Anslutningen av Google Drive avbröts.",
       "connectExpired": "Inloggningen hos Google tog för lång tid; försök igen.",
       "connectFailed": "Google godtog inte inloggningen; försök igen.",
-      "connectUnavailable": "Inloggning med Google är inte konfigurerad på den här servern."
+      "connectUnavailable": "Inloggning med Google är inte konfigurerad på den här servern.",
+      "demoOff": "Import är avstängt i demon: den kan inte ansluta till Google eller ta emot uppladdningar. I din egen Rave hämtar du filer hit från Google Drive, eller från ett Takeout-arkiv utan att logga in hos Google."
     },
     "saveEditedImageHint": "Den redigerade bilden sparas som en ny fil med en länk till sitt meddelande.",
     "dragItems": "{count, plural, one {# objekt} other {# objekt}}",

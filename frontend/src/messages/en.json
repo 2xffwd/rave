@@ -5640,7 +5640,8 @@
       "connectCancelled": "Connecting Google Drive was cancelled.",
       "connectExpired": "The Google sign-in took too long; try again.",
       "connectFailed": "Google did not accept the sign-in; try again.",
-      "connectUnavailable": "Google sign-in is not set up on this server."
+      "connectUnavailable": "Google sign-in is not set up on this server.",
+      "demoOff": "Importing is turned off in the demo: it can't connect to Google or take uploads. In your own Rave you bring files here from Google Drive, or from a Takeout archive without signing in to Google."
     },
     "saveEditedImageHint": "The edited picture is saved as a new file with a link to its message.",
     "dragItems": "{count, plural, one {# item} other {# items}}",

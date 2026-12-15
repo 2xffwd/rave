@@ -5640,7 +5640,8 @@
       "connectCancelled": "Tilkoblingen av Google Disk ble avbrutt.",
       "connectExpired": "Påloggingen hos Google tok for lang tid; prøv igjen.",
       "connectFailed": "Google godtok ikke påloggingen; prøv igjen.",
-      "connectUnavailable": "Pålogging med Google er ikke satt opp på denne serveren."
+      "connectUnavailable": "Pålogging med Google er ikke satt opp på denne serveren.",
+      "demoOff": "Import er slått av i demoen: den kan ikke koble til Google eller ta imot opplastinger. I din egen Rave henter du filer hit fra Google Disk, eller fra et Takeout-arkiv uten å logge inn hos Google."
     },
     "saveEditedImageHint": "Det redigerte bildet lagres som en ny fil med en lenke til meldingen.",
     "dragItems": "{count, plural, one {# element} other {# elementer}}",

@@ -5640,7 +5640,8 @@
       "connectCancelled": "Google Driven yhdistäminen peruttiin.",
       "connectExpired": "Kirjautuminen Googleen kesti liian kauan; yritä uudelleen.",
       "connectFailed": "Google ei hyväksynyt kirjautumista; yritä uudelleen.",
-      "connectUnavailable": "Google-kirjautumista ei ole määritetty tällä palvelimella."
+      "connectUnavailable": "Google-kirjautumista ei ole määritetty tällä palvelimella.",
+      "demoOff": "Tuonti on pois päältä demossa: se ei voi muodostaa yhteyttä Googleen eikä vastaanottaa latauksia. Omassa Ravessasi tuot tänne tiedostoja Google Drivesta tai Takeout-arkistosta kirjautumatta Googleen."
     },
     "saveEditedImageHint": "Muokattu kuva tallennetaan uutena tiedostona, jossa on linkki sen viestiin.",
     "dragItems": "{count, plural, one {# kohde} other {# kohdetta}}",

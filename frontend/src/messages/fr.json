@@ -5640,7 +5640,8 @@
       "connectCancelled": "La connexion de Google Drive a été annulée.",
       "connectExpired": "La connexion à Google a pris trop de temps ; réessayez.",
       "connectFailed": "Google n'a pas accepté la connexion ; réessayez.",
-      "connectUnavailable": "La connexion avec Google n'est pas configurée sur ce serveur."
+      "connectUnavailable": "La connexion avec Google n'est pas configurée sur ce serveur.",
+      "demoOff": "L'import est désactivé dans la démo : elle ne peut ni se connecter à Google ni recevoir d'envois. Dans votre propre Rave, vous importez ici des fichiers depuis Google Drive, ou depuis une archive Takeout sans vous connecter à Google."
     },
     "saveEditedImageHint": "L’image modifiée est enregistrée comme nouveau fichier, avec un lien vers son message.",
     "dragItems": "{count, plural, one {# élément} other {# éléments}}",

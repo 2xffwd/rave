@@ -5640,7 +5640,8 @@
       "connectCancelled": "Het koppelen van Google Drive is geannuleerd.",
       "connectExpired": "Het inloggen bij Google duurde te lang; probeer het opnieuw.",
       "connectFailed": "Google heeft de aanmelding niet geaccepteerd; probeer het opnieuw.",
-      "connectUnavailable": "Inloggen met Google is niet ingesteld op deze server."
+      "connectUnavailable": "Inloggen met Google is niet ingesteld op deze server.",
+      "demoOff": "Importeren staat uit in de demo: die kan geen verbinding maken met Google en geen uploads aannemen. In je eigen Rave haal je hier bestanden op uit Google Drive, of uit een Takeout-archief zonder bij Google in te loggen."
     },
     "saveEditedImageHint": "De bewerkte afbeelding wordt opgeslagen als nieuw bestand met een link naar het bericht.",
     "dragItems": "{count, plural, one {# item} other {# items}}",

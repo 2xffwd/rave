@@ -5640,7 +5640,8 @@
       "connectCancelled": "Forbindelsen til Google Drev blev annulleret.",
       "connectExpired": "Login hos Google tog for lang tid; prøv igen.",
       "connectFailed": "Google godtog ikke login; prøv igen.",
-      "connectUnavailable": "Login med Google er ikke sat op på denne server."
+      "connectUnavailable": "Login med Google er ikke sat op på denne server.",
+      "demoOff": "Import er slået fra i demoen: den kan ikke forbinde til Google eller modtage uploads. I din egen Rave henter du filer hertil fra Google Drev eller fra et Takeout-arkiv uden at logge ind hos Google."
     },
     "saveEditedImageHint": "Det redigerede billede gemmes som en ny fil med et link til dets besked.",
     "dragItems": "{count, plural, one {# element} other {# elementer}}",
