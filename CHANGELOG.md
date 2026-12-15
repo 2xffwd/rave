@@ -6,6 +6,8 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+## [0.18.0] – 2026-12-15
+
 **Highlights.** This release brings **Files**: your own files and folders next to your mail, chat and calendar, with versions, trash, tags, a grid view with thumbnails, search that finds the text *inside* files (scans and photos too), *New* Word, Excel and PowerPoint documents, Google Drive and Takeout import, and *Mail attachments* and *Chat files* in one place. Documents open in ArtCraft's editors in the browser (beta).
 
 **Smaller and faster.** Rave now reads attachment and file text itself, and its built-in OCR replaces Tika's:
@@ -76,6 +78,16 @@ These come from a security review of the 0.18 changes.
 - **PDF text is read in a separate, limited process.** Rave's own PDF reader (new in this release) ran in the server, where a small crafted PDF in a mail, a chat or Files could take the server's memory or keep its attachment readers busy for good. PDFs are now read by the `ocr-worker` process with the OCR worker's limits (`OCR_MEMORY_MB` of address space, CPU time, no files written), stopped when the attachment's time (`EXTRACT_TIMEOUT_SECS`) is up; the reader also stops itself at that time. A PDF over the limits is tried again later and then given up on, like one that times out. This holds in every build; PDFs attached to attached e-mails are no longer read. Chat files now have the same time limit as mail attachments. See [attachment search](docs/attachment-search.md#what-rave-reads).
 - **Files thumbnails.** Each user has at most one PDF or HEIC conversion running at a time, plain picture thumbnails no longer wait behind them, and a file whose conversion fails twice (out of time or memory) is remembered as having no thumbnail instead of being converted again on every view.
 - **Chat files in Files.** When an account's chat client is not running (chat turned off on the server, not started yet), its files are not listed: the messages and history you removed could not be checked, and came back in the list.
+
+### Known issues
+
+- **Encrypted Messenger chats still don't come through** with the pinned mautrix-meta (v0.2611.0). The bridge release with the fix is expected within days and comes in a patch release.
+- **WordCraft is a temporary build** from [a fork release](https://github.com/henrikekblad/wordcraft/releases/tag/rave-0.21.0-fonts1): WordCraft 0.21.0 plus the font-picker fix from [wordcraft#8611](https://github.com/storytold/wordcraft/pull/8611) and [craft-libs#9143](https://github.com/storytold/craft-libs/pull/9143). Rave goes back to the signed upstream release once it has the fix.
+- **The editors are beta, picture editing (PhotoCraft) is experimental.** Spreadsheet (xls, xlsx, ods) and ODP previews still need the optional Gotenberg (`compose.office.yml`); without it those files download.
+- **Video thumbnails** need ffmpeg (the all-in-one image has it; the Docker stack's Rave image does not).
+- **Files is personal for now:** no sharing ([#118](https://github.com/henrikekblad/rave/issues/118)) and no desktop sync ([#119](https://github.com/henrikekblad/rave/issues/119)) yet.
+
+Thanks to @Slugger (#100, #109, #111, #112, #113), @cdn4lf (#106, #110), @simtrax (#122) and everyone else who opened issues, and to the [ArtCraft](https://github.com/storytold) project for the editors.
 
 ## [0.17.0] – 2026-12-14
 
