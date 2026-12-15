@@ -257,7 +257,15 @@ where
         r = f.render.clone() => return fresh(r),
         _ = tokio::time::sleep(wait) => {}
     }
-    let cached = filter(cached).await?;
+    // Not served unfiltered: on an error (the database) the fresh page is
+    // waited for after all.
+    let cached = match filter(cached).await {
+        Ok(cached) => cached,
+        Err(error) => {
+            tracing::warn!(error = %error, "Chat: could not check a cached page; waiting for the fresh one");
+            return fresh(f.render.await);
+        }
+    };
     if !lock(&f.state).serve(cached.as_of, &cached.messages) {
         return fresh(f.render.await);
     }
@@ -384,6 +392,19 @@ mod tests {
         .unwrap();
         assert_eq!(v["messages"].as_array().unwrap().len(), 1);
         assert_eq!(v["messages"][0]["event_id"], "$kept");
+    }
+
+    #[tokio::test]
+    async fn a_cached_page_that_cannot_be_checked_is_not_served() {
+        let f = flight_of(Duration::from_millis(100), page("$fresh", 0));
+        let state = f.state.clone();
+        let v = answer_within(Some(page("$cached", 3)), f, Duration::from_millis(10), |_| async {
+            Err(AppError::InternalError("database locked".into()))
+        })
+        .await
+        .unwrap();
+        assert_eq!((v["stale"].clone(), v["messages"][0]["event_id"].clone()), (json!(false), json!("$fresh")));
+        assert!(lock(&state).served.is_none(), "no push for a page nobody was shown");
     }
 
     #[tokio::test]
