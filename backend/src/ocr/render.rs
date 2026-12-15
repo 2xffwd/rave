@@ -1,6 +1,7 @@
 //! HEIC/HEIF pictures as JPEG, for the thumbnails of Files and for the
-//! previews in the browser (only Safari shows HEIC). The picture is decoded
-//! by a worker process, `rav-email-server ocr-worker --kind jpeg`, with the
+//! previews in the browser (only Safari shows HEIC), and the first page of
+//! a PDF as JPEG, for the thumbnails. The file is decoded by a worker
+//! process, `rav-email-server ocr-worker --kind jpeg|pdf-jpeg`, with the
 //! OCR's limits (`OCR_MEMORY_MB`, CPU and wall time, no files written, ...;
 //! see `super::limit_child`), never in the server process, so a damaged or
 //! hostile file can take down only the worker. Works whether or not the
@@ -18,13 +19,13 @@ use crate::config::AppConfig;
 pub const PREVIEW_SIDE: u32 = 4096;
 /// JPEG quality of a preview.
 pub const PREVIEW_QUALITY: u8 = 85;
-/// Largest picture converted, bytes.
+/// Largest picture or PDF converted, bytes.
 pub const MAX_BYTES: u64 = 64 * 1024 * 1024;
 /// Largest JPEG a worker may write.
 const MAX_OUTPUT: usize = 64 * 1024 * 1024;
 /// Pictures converted at once on the server (each a worker on up to two cores).
 const MAX_RUNNING: usize = 2;
-/// Wall time for one picture.
+/// Wall time for one picture or PDF page.
 const TIMEOUT: Duration = Duration::from_secs(30);
 
 static SLOTS: LazyLock<tokio::sync::Semaphore> = LazyLock::new(|| tokio::sync::Semaphore::new(MAX_RUNNING));
@@ -76,13 +77,24 @@ pub async fn heic_to_jpeg(data: &[u8], max_side: u32, quality: u8) -> Result<Vec
     if !available() {
         return Err(OcrError::Unreadable("this build of Rave has no HEIC decoder (cargo feature `heic`)".into()));
     }
+    to_jpeg("jpeg", data, max_side, quality).await
+}
+
+/// The first page of the PDF `data` as a JPEG on white, at most `max_side`
+/// pixels on the long side (`super::pdf_thumb`). Waits for a free slot.
+pub async fn pdf_to_jpeg(data: &[u8], max_side: u32, quality: u8) -> Result<Vec<u8>, OcrError> {
+    to_jpeg("pdf-jpeg", data, max_side, quality).await
+}
+
+/// `data` through `ocr-worker --kind <kind>`, a JPEG back.
+async fn to_jpeg(kind: &str, data: &[u8], max_side: u32, quality: u8) -> Result<Vec<u8>, OcrError> {
     if data.len() as u64 > MAX_BYTES {
         return Err(OcrError::Unreadable("over the size limit".into()));
     }
     let _slot = SLOTS.acquire().await.map_err(|e| OcrError::Failed(e.to_string()))?;
     let s = setup();
     let mut args: Vec<std::ffi::OsString> = s.program_args.iter().map(Into::into).collect();
-    args.extend(["ocr-worker", "--kind", "jpeg"].map(Into::into));
+    args.extend(["ocr-worker", "--kind", kind].map(Into::into));
     args.extend(["--max-side".into(), max_side.to_string().into(), "--quality".into(), quality.to_string().into()]);
     let limits = WorkerLimits { memory_bytes: s.memory_bytes, timeout: TIMEOUT };
     let run = super::run_limited(&s.program, &args, data, &limits, MAX_OUTPUT).await?;

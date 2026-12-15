@@ -118,6 +118,11 @@ quick-xml = "0.42"
 cfb = "0.17"
 hayro-syntax = "0.10"
 hayro-interpret = "0.10"
+# First-page thumbnails of PDFs in Files (src/ocr/pdf_thumb.rs), rendered in
+# the OCR worker process only: hayro, the renderer on top of
+# hayro-interpret (vello_cpu for the rasterising). Pure Rust, MIT/Apache.
+# Pinned: a renderer of untrusted data.
+hayro = "=0.10.0"
 # Tesseract and Leptonica (feature `ocr`), linked statically from
 # scripts/build-tesseract.sh: the safe wrapper under the `tesseract` crate,
 # which takes Leptonica images (cleaned up with Leptonica first).

@@ -18,6 +18,7 @@ pub mod langs;
 #[cfg_attr(not(feature = "ocr"), allow(dead_code))]
 pub mod merge;
 pub mod pdf;
+pub mod pdf_thumb;
 pub mod render;
 #[cfg(feature = "ocr")]
 mod tess;

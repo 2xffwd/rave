@@ -122,10 +122,10 @@ fn pdf_pages(data: &[u8], max_pages: usize, page: &mut dyn FnMut(Gray) -> bool) 
 /// The `ocr-worker` subcommand. Returns the exit status.
 pub fn run(args: &[String]) -> i32 {
     let arg = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).map(String::as_str);
-    if arg("--kind") == Some("jpeg") {
+    if let Some(kind @ ("jpeg" | "pdf-jpeg")) = arg("--kind") {
         let max_side = arg("--max-side").and_then(|v| v.parse().ok()).unwrap_or(super::render::PREVIEW_SIDE);
         let quality = arg("--quality").and_then(|v| v.parse().ok()).unwrap_or(super::render::PREVIEW_QUALITY);
-        return run_jpeg(max_side, quality);
+        return run_jpeg(kind == "pdf-jpeg", max_side, quality);
     }
     let kind = match arg("--kind") {
         Some("pdf") => Kind::Pdf,
@@ -158,15 +158,17 @@ pub fn run(args: &[String]) -> i32 {
     }
 }
 
-/// `--kind jpeg`: a HEIC/HEIF picture on stdin, a JPEG of it on stdout
+/// `--kind jpeg`: a HEIC/HEIF picture on stdin, a JPEG of it on stdout;
+/// `--kind pdf-jpeg`: a PDF on stdin, its first page as a JPEG on stdout
 /// (`super::render`).
-fn run_jpeg(max_side: u32, quality: u8) -> i32 {
+fn run_jpeg(pdf: bool, max_side: u32, quality: u8) -> i32 {
     let mut data = Vec::new();
     if let Err(e) = std::io::stdin().lock().read_to_end(&mut data) {
         eprintln!("reading the input: {e}");
         return 1;
     }
-    match super::heif::to_jpeg(&data, max_side, quality) {
+    let made = if pdf { super::pdf_thumb::first_page_jpeg(&data, max_side, quality) } else { super::heif::to_jpeg(&data, max_side, quality) };
+    match made {
         Ok(jpeg) => match std::io::stdout().lock().write_all(&jpeg) {
             Ok(()) => 0,
             Err(e) => {
@@ -175,7 +177,7 @@ fn run_jpeg(max_side: u32, quality: u8) -> i32 {
             }
         },
         Err(e) => {
-            // Not a picture the worker reads, damaged or too large.
+            // Not a picture (or PDF) the worker reads, damaged or too large.
             eprintln!("{e}");
             EXIT_UNREADABLE
         }
