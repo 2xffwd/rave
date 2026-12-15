@@ -2,7 +2,7 @@
 name = "rave-office-convert"
 version = "0.1.0"
 edition = "2024"
-description = "Rave's converter in the rave-office image: Word and PowerPoint files to PDF with ArtCraft's CLIs, behind Gotenberg's LibreOffice route"
+description = "Rave's converter in the rave-office image: Word, OpenDocument text, RTF and PowerPoint files to PDF with ArtCraft's CLIs, behind Gotenberg's LibreOffice route"
 license = "MIT"
 publish = false
 

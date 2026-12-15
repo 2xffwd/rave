@@ -9,11 +9,12 @@ An optional image for Rave's **Files** ([#79](https://github.com/henrikekblad/ra
   session (Rave refuses them its WebSocket, and its API answers them nothing they can read or
   change), only Rave's origin (`RAVE_ORIGIN`) may
   frame them, and they can reach nothing but their own origin (see *What the editors may reach*).
-- **Converter.** `rave-office-convert`, a small HTTP server that turns `.doc`, `.docx`, `.ppt` and
-  `.pptx` into PDF with ArtCraft's `wordcraft-cli` and `deckcraft-cli`. It answers Gotenberg's
-  LibreOffice route, so Rave's office previews use it with `OFFICE_CLI_URL` (5–20× faster than
-  LibreOffice on the files tried); spreadsheets and the other formats stay on Gotenberg
-  (`OFFICE_CONVERTER_URL`), which also takes over when the CLIs fail.
+- **Converter.** `rave-office-convert`, a small HTTP server that turns `.doc`, `.docx`, `.odt`,
+  `.rtf`, `.ppt` and `.pptx` into PDF with ArtCraft's `wordcraft-cli` (Word, OpenDocument text,
+  RTF) and `deckcraft-cli` (PowerPoint). It answers Gotenberg's LibreOffice route, so Rave's
+  office previews use it with `OFFICE_CLI_URL` (5–20× faster than LibreOffice on the files
+  tried); spreadsheets and `.odp` stay on Gotenberg (`OFFICE_CONVERTER_URL`), which also takes
+  over when the CLIs fail.
 
 Both roles are the same image: the default command is the editors' nginx on port 8080,
 `convert` runs the converter on port 3000.
@@ -122,8 +123,11 @@ its API answers other origins without CORS headers (nothing readable) and needs
   posts the app's saved document back. Exports from inside an app (PDF, PNG, another format)
   stay plain downloads in the browser.
 - **Converter**: the request body is read up to the limit, must be a form with one file named
-  `.doc`, `.docx`, `.ppt` or `.pptx` whose first bytes match the format (ZIP, OLE, or `{\rtf` for
-  a `.doc`), and is written as `document.<ext>` into a fresh directory under `/tmp` (a tmpfs),
+  `.doc`, `.docx`, `.odt`, `.rtf`, `.ppt` or `.pptx` whose first bytes match the format (ZIP for
+  `.docx`/`.pptx`, OLE or `{\rtf` for `.doc`, OLE for `.ppt`, `{\rtf` for `.rtf`, and for `.odt` a
+  ZIP whose first entry is the stored `mimetype` `application/vnd.oasis.opendocument.text`, as
+  the OpenDocument standard has it; Rave sends an `.odt` that is not laid out that way to
+  Gotenberg instead), and is written as `document.<ext>` into a fresh directory under `/tmp` (a tmpfs),
   removed afterwards. The CLI runs with an empty environment, that directory as its home, no
   stdin, in its own process group. The reply must be a PDF (`%PDF-`, at most 60 MB). Logs say
   format, size, status and time, never names or content. In the stack the converter has no
@@ -235,7 +239,7 @@ for each app (generic test documents only, never real ones in git).
    when the zip has it; the bridge's settings commands are per app in `bridge.html`).
 4. Build, open and save a `.docx`, `.xlsx`, `.pptx`, `.pdf` and a picture from Files with the
    browser's developer tools open (no `Content-Security-Policy` errors, *What the editors may
-   reach*), and compare a `.docx` and a `.pptx` preview with Gotenberg's.
+   reach*), and compare a `.docx`, an `.odt`, an `.rtf` and a `.pptx` preview with Gotenberg's.
 
 The versions are written into `bridge.html` at build time, so browsers load the new apps at
 new URLs and never mix cached files of two releases.
