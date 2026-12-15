@@ -15,7 +15,15 @@
 //! - XML: streamed (quick-xml), no DTDs, no entity expansion beyond the five
 //!   predefined ones and character references, no recursion;
 //! - at most `SLOTS` files at a time, each in a blocking thread; a panic in
-//!   a parser is caught and the file counted as unreadable.
+//!   a parser is caught and the file counted as unreadable;
+//! - PDFs: read in a separate process, `ocr-worker --kind pdf-text`
+//!   ([`PdfWorker`]), with the OCR worker's limits (`OCR_MEMORY_MB` of
+//!   address space, CPU time, no files written) and killed when its time is
+//!   up. hayro, the PDF interpreter, has no limit of its own on the bytes it
+//!   inflates or the operators a page runs, so it never runs in the server.
+//!   Without the worker (no `/proc/self/exe`) Rave does not read PDF text
+//!   layers: Tika does when `TIKA_URL` is set, and the built-in OCR still
+//!   reads scanned pages. PDFs attached to attached e-mails are not read.
 
 mod ole;
 mod pdf;
@@ -23,6 +31,7 @@ mod rtf;
 mod text;
 mod zipxml;
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -197,30 +206,104 @@ impl Out {
     }
 }
 
+/// The process that reads PDF text layers: `<program> <args> ocr-worker
+/// --kind pdf-text`, run through `crate::ocr::run_limited`.
+#[derive(Debug, Clone)]
+pub struct PdfWorker {
+    program: PathBuf,
+    program_args: Vec<String>,
+    memory_bytes: u64,
+}
+
+impl PdfWorker {
+    pub fn new(program: PathBuf, program_args: Vec<String>, memory_bytes: u64) -> Self {
+        Self { program, program_args, memory_bytes }
+    }
+
+    /// This binary (`/proc/self/exe`, which stays valid when an upgrade
+    /// replaces the file), with `OCR_MEMORY_MB`. `None` where there is no
+    /// such file to run.
+    fn server(config: &AppConfig) -> Option<Self> {
+        let exe = PathBuf::from("/proc/self/exe");
+        exe.exists().then(|| Self::new(exe, Vec::new(), config.ocr_memory_mb.max(128) << 20))
+    }
+
+    /// The text layer of the PDF `data`, at most `limit` bytes, by `until`:
+    /// the worker gets until then to read and is killed a moment after.
+    async fn read(&self, data: &[u8], limit: usize, until: Instant) -> Result<String, PdfFail> {
+        use crate::ocr::{OcrError, WorkerLimits};
+        let budget = until.saturating_duration_since(Instant::now());
+        if budget.is_zero() {
+            return Err(PdfFail::Late);
+        }
+        let mut args: Vec<std::ffi::OsString> = self.program_args.iter().map(Into::into).collect();
+        args.extend(["ocr-worker", "--kind", "pdf-text"].map(Into::into));
+        args.extend(["--limit".into(), limit.to_string().into(), "--budget-ms".into(), budget.as_millis().to_string().into()]);
+        let limits = WorkerLimits { memory_bytes: self.memory_bytes, timeout: budget + Duration::from_millis(250) };
+        let run = match crate::ocr::run_limited(&self.program, &args, data, &limits, limit).await {
+            Ok(run) => run,
+            // Killed at its wall time.
+            Err(OcrError::Timeout) => return Err(PdfFail::Late),
+            Err(e) => return Err(PdfFail::Limit(e.to_string())),
+        };
+        if run.code() == Some(crate::ocr::worker::EXIT_TIMEOUT) {
+            return Err(PdfFail::Late);
+        }
+        match run.outcome(limit) {
+            Ok(()) => Ok(crate::search::tika::truncate_text(&String::from_utf8_lossy(&run.out), limit)),
+            Err(OcrError::Unreadable(e)) => Err(PdfFail::Unreadable(if e.is_empty() { "not a readable PDF".into() } else { e })),
+            // Killed at its memory or CPU limit, or crashed.
+            Err(e) => Err(PdfFail::Limit(e.to_string())),
+        }
+    }
+}
+
+/// Why the PDF worker gave no text.
+enum PdfFail {
+    Unreadable(String),
+    /// Out of time (stopped itself at the deadline, or killed).
+    Late,
+    /// Over its memory or CPU limit, or failed otherwise.
+    Limit(String),
+}
+
 /// The built-in extractors and their limits.
 pub struct Builtin {
     pub max_bytes: u64,
     pub timeout: Duration,
     slots: Arc<Semaphore>,
+    /// Reads PDF text layers; `None`: Rave reads none (Tika may).
+    pdf: Option<PdfWorker>,
 }
 
 impl Builtin {
+    /// Without a PDF worker: PDFs are not read (see [`Builtin::with_pdf_worker`]).
     pub fn new(max_bytes: u64, timeout: Duration) -> Self {
-        Self { max_bytes, timeout, slots: Arc::new(Semaphore::new(SLOTS)) }
+        Self { max_bytes, timeout, slots: Arc::new(Semaphore::new(SLOTS)), pdf: None }
+    }
+
+    pub fn with_pdf_worker(mut self, worker: Option<PdfWorker>) -> Self {
+        self.pdf = worker;
+        self
     }
 
     pub fn from_config(config: &AppConfig) -> Self {
-        Self::new(config.extract_max_bytes(), Duration::from_secs(config.extract_timeout_secs.unwrap_or(30).max(1)))
+        let worker = PdfWorker::server(config);
+        if worker.is_none() {
+            tracing::warn!("No /proc/self/exe to run the PDF text reader as a worker: Rave does not read PDF text layers (Tika does, with TIKA_URL)");
+        }
+        Self::new(config.extract_max_bytes(), Duration::from_secs(config.extract_timeout_secs.unwrap_or(30).max(1))).with_pdf_worker(worker)
     }
 
     /// Whether a file of this (effective) type and size is read here.
     pub fn allows(&self, content_type: &str, size: u64) -> bool {
-        size > 0 && size <= self.max_bytes && kind_of(content_type).is_some()
+        size > 0 && size <= self.max_bytes && kind_of(content_type).is_some_and(|k| k != Kind::Pdf || self.pdf.is_some())
     }
 
     /// What decides which attachments give text (see `Extractor::extractor_key`).
     pub fn key(&self) -> String {
-        format!("builtin_text={VERSION};text_max={}", self.max_bytes)
+        let key = format!("builtin_text={VERSION};text_max={}", self.max_bytes);
+        if self.pdf.is_some() { key } else { format!("{key};pdf=off") }
     }
 
     /// The text of one file, at most `limit` bytes of it. Waits for a free
@@ -241,6 +324,25 @@ impl Builtin {
             Some(at) if at < own => (at, true),
             _ => (own, false),
         };
+        let late = || if cut_by_deadline { BuiltinError::OutOfTime } else { BuiltinError::Timeout };
+        if kind == Kind::Pdf {
+            // In the worker process; the slot is held until it has ended
+            // (or been killed).
+            let _permit = permit;
+            let Some(worker) = &self.pdf else { return Err(BuiltinError::Unreadable("PDFs are not read here".into())) };
+            return match worker.read(data, limit, until).await {
+                Ok(text) => Ok(text),
+                Err(PdfFail::Unreadable(e)) => Err(BuiltinError::Unreadable(e)),
+                Err(PdfFail::Late) => {
+                    tracing::info!(size = data.len(), "PDF text reader: out of time, stopped");
+                    Err(late())
+                }
+                Err(PdfFail::Limit(e)) => {
+                    tracing::info!(size = data.len(), error = %e, "PDF text reader: stopped at its limits");
+                    Err(BuiltinError::Failed(e))
+                }
+            };
+        }
         let data = data.to_vec();
         let job = tokio::task::spawn_blocking(move || {
             // The permit goes with the thread: a parser that runs past the
@@ -248,7 +350,6 @@ impl Builtin {
             let _permit = permit;
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| read(kind, &data, limit, until, 0)))
         });
-        let late = || if cut_by_deadline { BuiltinError::OutOfTime } else { BuiltinError::Timeout };
         match tokio::time::timeout_at((until + Duration::from_millis(250)).into(), job).await {
             Err(_) => Err(late()),
             Ok(Err(e)) => Err(BuiltinError::Unreadable(format!("the reader stopped: {e}"))),
@@ -269,14 +370,19 @@ pub enum BuiltinError {
     OutOfTime,
     /// No free slot before the deadline.
     Busy,
+    /// The PDF worker hit its memory or CPU limit, or failed: worth another
+    /// try, up to the callers' attempts, then given up on.
+    Failed(String),
 }
 
 /// Read one file in this thread: the text, whitespace squeezed, at most
 /// `limit` bytes. `depth`: how deep inside attached messages.
+/// PDFs are not read here, only in the worker process (`pdf_text`): one
+/// attached to an attached e-mail gives no text.
 pub(crate) fn read(kind: Kind, data: &[u8], limit: usize, deadline: Instant, depth: u8) -> Result<String, Fail> {
     let mut out = Out::new(limit, deadline);
     let result = match kind {
-        Kind::Pdf => pdf::read(data, &mut out),
+        Kind::Pdf => Err(Fail::bad("PDFs are read in the worker process")),
         Kind::Docx => zipxml::docx(data, &mut out),
         Kind::Xlsx => zipxml::xlsx(data, &mut out),
         Kind::Pptx => zipxml::pptx(data, &mut out),
@@ -289,6 +395,30 @@ pub(crate) fn read(kind: Kind, data: &[u8], limit: usize, deadline: Instant, dep
         Kind::Html => text::html(data, &mut out),
         Kind::Message => text::message(data, &mut out, depth),
     };
+    finish(out, result, limit)
+}
+
+/// The text layer of a PDF, at most `limit` bytes, read in this process:
+/// only the worker (`ocr-worker --kind pdf-text`) and tests call it. The
+/// interpreter is stopped at `deadline` (a panic, caught here, like any
+/// other panic of the reader).
+pub(crate) fn pdf_text(data: &[u8], limit: usize, deadline: Instant) -> Result<String, Fail> {
+    let mut out = Out::new(limit, deadline);
+    let result = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| pdf::read(data, &mut out))) {
+        Ok(r) => r,
+        Err(p) if p.is::<pdf::DeadlinePassed>() => Err(Fail::Timeout),
+        Err(_) => Err(Fail::bad("the reader failed on this file")),
+    };
+    finish(out, result, limit)
+}
+
+/// Whether `payload` is the PDF reader stopping at its deadline (the
+/// worker's panic hook keeps quiet about those).
+pub(crate) fn is_deadline_panic(payload: &(dyn std::any::Any + Send)) -> bool {
+    payload.is::<pdf::DeadlinePassed>()
+}
+
+fn finish(out: Out, result: Result<(), Fail>, limit: usize) -> Result<String, Fail> {
     match result {
         Ok(()) => {}
         // Ran out of time with text in hand: keep it (the rest of a long

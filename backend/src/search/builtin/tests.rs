@@ -23,8 +23,10 @@ fn later() -> Instant {
     Instant::now() + Duration::from_secs(30)
 }
 
+/// The text of a file, read in this process (PDFs as the worker reads them).
 fn text_of(kind: Kind, data: &[u8]) -> String {
-    read(kind, data, 1 << 20, later(), 0).unwrap_or_else(|e| panic!("{kind:?}: {e:?}"))
+    let text = if kind == Kind::Pdf { pdf_text(data, 1 << 20, later()) } else { read(kind, data, 1 << 20, later(), 0) };
+    text.unwrap_or_else(|e| panic!("{kind:?}: {e:?}"))
 }
 
 /// Whitespace-insensitive: the words in order.
@@ -248,16 +250,21 @@ fn too_many_zip_entries() {
 
 #[test]
 fn damaged_and_wrong_files_are_unreadable() {
-    for kind in [Kind::Docx, Kind::Xlsx, Kind::Pptx, Kind::Odf, Kind::Doc, Kind::Xls, Kind::Ppt, Kind::Pdf] {
+    for kind in [Kind::Docx, Kind::Xlsx, Kind::Pptx, Kind::Odf, Kind::Doc, Kind::Xls, Kind::Ppt] {
         assert!(matches!(read(kind, b"this is not that kind of file", 100, later(), 0), Err(Fail::Unreadable(_))), "{kind:?}");
         assert!(matches!(read(kind, b"", 100, later(), 0), Err(Fail::Unreadable(_))), "{kind:?}");
+    }
+    for data in [&b"this is not that kind of file"[..], b""] {
+        assert!(matches!(pdf_text(data, 100, later()), Err(Fail::Unreadable(_))));
     }
     // A docx cut in half (no central directory).
     let docx = fixture("sample.docx");
     assert!(read(Kind::Docx, &docx[..docx.len() / 2], 100, later(), 0).is_err());
     // A PDF cut short still gives what it can, or says it cannot.
     let pdf = fixture("sample.pdf");
-    let _ = read(Kind::Pdf, &pdf[..pdf.len() / 2], 100, later(), 0);
+    let _ = pdf_text(&pdf[..pdf.len() / 2], 100, later());
+    // Never in this process outside the worker.
+    assert!(matches!(read(Kind::Pdf, &pdf, 100, later(), 0), Err(Fail::Unreadable(_))));
     // An xlsx is not a docx.
     assert!(matches!(read(Kind::Docx, &fixture("sample.xlsx"), 100, later(), 0), Err(Fail::Unreadable(_))));
     // Garbage inside the parts of a real zip.
@@ -319,6 +326,217 @@ fn kinds() {
     }
 }
 
+// --- PDFs: read in the worker process ---------------------------------------------
+
+/// The server binary, which is the PDF worker (`ocr-worker --kind
+/// pdf-text`): `cargo test` builds it for the integration tests, in
+/// target/<profile>, a few levels above this test binary.
+pub(crate) fn server_bin() -> Option<std::path::PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    exe.ancestors().skip(1).map(|d| d.join("rav-email-server")).find(|b| b.is_file())
+}
+
+/// The real PDF worker with `memory_bytes` of address space; `None` without
+/// the server binary.
+pub(crate) fn pdf_worker(memory_bytes: u64) -> Option<PdfWorker> {
+    server_bin().map(|bin| PdfWorker::new(bin, Vec::new(), memory_bytes))
+}
+
+fn require_pdf_worker(memory_bytes: u64) -> PdfWorker {
+    pdf_worker(memory_bytes).expect("no server binary next to the test binary: run the whole `cargo test`, which builds it")
+}
+
+/// Peak resident memory of this process, bytes.
+fn peak_rss() -> u64 {
+    let status = std::fs::read_to_string("/proc/self/status").unwrap();
+    let kb = status.lines().find_map(|l| l.strip_prefix("VmHWM:")).unwrap().trim().trim_end_matches("kB").trim().parse::<u64>().unwrap();
+    kb * 1024
+}
+
+/// A one-page PDF whose page content is `content` (already encoded with
+/// `filters`), with `resources` and the `extra` objects.
+pub(crate) fn pdf_page(content: Vec<u8>, filters: &[&str], resources: Option<lopdf::Dictionary>, extra: Vec<(lopdf::ObjectId, lopdf::Object)>) -> Vec<u8> {
+    use lopdf::{Document, Object, Stream, dictionary};
+    let mut doc = Document::with_version("1.5");
+    for (id, o) in extra {
+        doc.objects.insert(id, o);
+    }
+    let pages_id = doc.new_object_id();
+    let mut sd = dictionary! {};
+    if !filters.is_empty() {
+        sd.set("Filter", Object::Array(filters.iter().map(|f| Object::Name(f.as_bytes().to_vec())).collect()));
+    }
+    let content = doc.add_object(Stream::new(sd, content).with_compression(false));
+    let mut page = dictionary! {
+        "Type" => "Page", "Parent" => pages_id, "Contents" => content,
+        "MediaBox" => vec![0.into(), 0.into(), 600.into(), 800.into()],
+    };
+    if let Some(r) = resources {
+        page.set("Resources", r);
+    }
+    let page = doc.add_object(page);
+    doc.objects.insert(pages_id, Object::Dictionary(dictionary! { "Type" => "Pages", "Kids" => vec![Object::Reference(page)], "Count" => 1 }));
+    let catalog = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
+    doc.trailer.set("Root", catalog);
+    let mut out = Vec::new();
+    doc.save_to(&mut out).unwrap();
+    out
+}
+
+/// Raw deflate of `mib` MiB of spaces, made without compressing them all:
+/// one MiB compressed up to a sync flush (a block that refers only to
+/// itself, ending on a byte boundary), repeated, then a final empty block.
+fn deflated_spaces(mib: usize) -> Vec<u8> {
+    let mut c = flate2::Compress::new(flate2::Compression::best(), false);
+    let mut block = Vec::with_capacity(256 * 1024);
+    c.compress_vec(&vec![b' '; 1 << 20], &mut block, flate2::FlushCompress::Sync).unwrap();
+    assert_eq!(c.total_in(), 1 << 20);
+    let mut out = Vec::with_capacity(block.len() * mib + 2);
+    for _ in 0..mib {
+        out.extend_from_slice(&block);
+    }
+    // BFINAL, fixed Huffman codes, end of block.
+    out.extend_from_slice(&[0x03, 0x00]);
+    out
+}
+
+/// A PDF whose page content is `mib` MiB of spaces, deflated twice: a few
+/// KB of file that inflates to `mib` MiB.
+pub(crate) fn flate_bomb(mib: usize) -> Vec<u8> {
+    use std::io::Write;
+    let mut e = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+    e.write_all(&deflated_spaces(mib)).unwrap();
+    pdf_page(e.finish().unwrap(), &["FlateDecode", "FlateDecode"], None, Vec::new())
+}
+
+/// A PDF of nested Form XObjects, `levels` deep, each drawing the one below
+/// ten times, a rectangle at the bottom: 10^levels operators to run from a
+/// file of a few KB, and no glyph among them.
+pub(crate) fn nested_forms(levels: u32) -> Vec<u8> {
+    use lopdf::{Object, Stream, dictionary};
+    let id = |n: u32| (1000 + n, 0u16);
+    let bbox = || vec![0.into(), 0.into(), 10.into(), 10.into()];
+    let mut extra = vec![(id(0), Object::Stream(Stream::new(dictionary! { "Type" => "XObject", "Subtype" => "Form", "BBox" => bbox() }, b"0 0 1 1 re f".to_vec())))];
+    for n in 1..=levels {
+        let res = dictionary! { "XObject" => dictionary! { "X" => Object::Reference(id(n - 1)) } };
+        let form = dictionary! { "Type" => "XObject", "Subtype" => "Form", "BBox" => bbox(), "Resources" => res };
+        extra.push((id(n), Object::Stream(Stream::new(form, "/X Do ".repeat(10).into_bytes()))));
+    }
+    let res = dictionary! { "XObject" => dictionary! { "X" => Object::Reference(id(levels)) } };
+    pdf_page(b"/X Do".to_vec(), &[], Some(res), extra)
+}
+
+const PDF: &str = "application/pdf";
+const DOCX: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+
+#[test]
+fn the_bomb_files_are_what_they_say() {
+    let mut spaces = Vec::new();
+    std::io::Read::read_to_end(&mut flate2::read::DeflateDecoder::new(&deflated_spaces(3)[..]), &mut spaces).unwrap();
+    assert!(spaces.len() == 3 << 20 && spaces.iter().all(|b| *b == b' '));
+    let bomb = flate_bomb(4096);
+    assert!(bomb.len() < 64 * 1024, "4 GiB of content in a small file: {} bytes", bomb.len());
+    assert!(nested_forms(12).len() < 8 * 1024);
+}
+
+/// The interpreter is stopped at the deadline even when the page draws no
+/// text (every callback of the device looks), in the worker's own code.
+#[test]
+fn a_page_that_never_ends_is_stopped_at_the_deadline() {
+    let started = Instant::now();
+    let r = pdf_text(&nested_forms(12), 1 << 20, Instant::now() + Duration::from_secs(1));
+    assert_eq!(r, Err(Fail::Timeout));
+    assert!(started.elapsed() < Duration::from_secs(10), "{:?}", started.elapsed());
+    // With text in hand, the text is kept.
+    let doc = fixture("standard-font.pdf");
+    assert!(pdf_text(&doc, 1 << 20, later()).unwrap().starts_with("Invoice number 4711"));
+}
+
+#[tokio::test]
+async fn pdfs_are_read_in_the_worker_and_give_the_same_text() {
+    let b = Builtin::new(1 << 20, Duration::from_secs(20)).with_pdf_worker(Some(require_pdf_worker(1024 << 20)));
+    assert!(b.allows(PDF, 10));
+    for name in ["sample.pdf", "standard-font.pdf"] {
+        let pdf = fixture(name);
+        for limit in [1 << 20, 100] {
+            assert_eq!(b.extract(&pdf, PDF, limit, None).await.unwrap(), pdf_text(&pdf, limit, later()).unwrap(), "{name}, limit {limit}");
+        }
+    }
+    // Encrypted, damaged, not a PDF: unreadable, as in this process.
+    let locked = std::fs::read(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/pdf/locked.pdf")).unwrap();
+    for data in [&locked[..], b"%PDF-1.7 broken", b"GIF89a"] {
+        assert!(matches!(b.extract(data, PDF, 100, None).await, Err(BuiltinError::Unreadable(_))));
+    }
+    assert_eq!(b.slots.available_permits(), SLOTS);
+}
+
+/// Review finding: a few KB of PDF inflated to gigabytes in the server
+/// process. Now the worker dies at its memory limit; the server's own
+/// memory does not move, and the slot comes back.
+#[tokio::test]
+async fn a_flate_bomb_stops_at_the_workers_memory_limit() {
+    // The default OCR_MEMORY_MB (a debug build of the worker needs a few
+    // hundred MB just to load).
+    let b = Builtin::new(20 << 20, Duration::from_secs(60)).with_pdf_worker(Some(require_pdf_worker(1024 << 20)));
+    let bomb = flate_bomb(4096);
+    let before = peak_rss();
+    let started = Instant::now();
+    let r = b.extract(&bomb, PDF, 1 << 20, None).await;
+    let (took, grew) = (started.elapsed(), peak_rss().saturating_sub(before));
+    eprintln!("flate bomb, {} bytes (4 GiB inflated): {r:?} in {took:?}; this process grew {} MB at its peak", bomb.len(), grew >> 20);
+    assert!(matches!(&r, Err(BuiltinError::Failed(e)) if e.contains("signal 6")), "an allocation over the limit aborts the worker: {r:?}");
+    assert!(grew < 256 << 20, "the server's memory stays put: +{} MB", grew >> 20);
+    assert_eq!(b.slots.available_permits(), SLOTS);
+    // Through the extractor: a failure worth a few tries (then given up on),
+    // not unreadable at once, nor a wait.
+    let x = crate::search::extract::Extractor::new(Some(std::sync::Arc::new(b)), None, None);
+    assert!(matches!(x.extract(&bomb, PDF, 1 << 20).await, Err(crate::search::extract::ExtractError::Failed(_))));
+}
+
+/// Review finding: a PDF that runs for ever held one of the two reader
+/// slots for ever; two stopped all built-in reading on the server.
+#[tokio::test]
+async fn a_pdf_that_never_ends_is_stopped_and_its_slot_freed() {
+    let b = Builtin::new(1 << 20, Duration::from_secs(2)).with_pdf_worker(Some(require_pdf_worker(1024 << 20)));
+    let pdf = nested_forms(12);
+    let started = Instant::now();
+    let (r1, r2) = tokio::join!(b.extract(&pdf, PDF, 1 << 20, None), b.extract(&pdf, PDF, 1 << 20, None));
+    eprintln!("two never-ending PDFs, {} bytes each, 2 s timeout: {r1:?}, {r2:?} after {:?}", pdf.len(), started.elapsed());
+    assert_eq!((r1, r2), (Err(BuiltinError::Timeout), Err(BuiltinError::Timeout)));
+    assert!(started.elapsed() < Duration::from_secs(8), "{:?}", started.elapsed());
+    assert_eq!(b.slots.available_permits(), SLOTS, "both slots back");
+    // The next file gets a slot at once.
+    let docx = docx_with("<w:p><w:r><w:t>next</w:t></w:r></w:p>");
+    assert_eq!(b.extract(&docx, DOCX, 100, Some(Instant::now() + Duration::from_secs(1))).await.unwrap(), "next");
+    // Cut by the caller's deadline: out of time.
+    assert_eq!(b.extract(&pdf, PDF, 100, Some(Instant::now() + Duration::from_millis(800))).await, Err(BuiltinError::OutOfTime));
+}
+
+/// The server's side of the protocol, with a shell script as the worker.
+#[tokio::test]
+async fn the_pdf_worker_protocol() {
+    let sh = |script: &str| PdfWorker::new("/bin/sh".into(), vec!["-c".into(), script.into(), "sh".into()], 256 << 20);
+    let with = |script: &str, secs: u64| Builtin::new(1 << 20, Duration::from_secs(secs)).with_pdf_worker(Some(sh(script)));
+    // Its arguments, and the text it writes.
+    let b = with("cat > /dev/null; echo \"$*\"", 5);
+    let args = b.extract(b"%PDF", PDF, 1000, None).await.unwrap();
+    assert!(args.starts_with("ocr-worker --kind pdf-text --limit 1000 --budget-ms "), "{args}");
+    // A worker that never ends is killed at the timeout and its slot freed.
+    let b = with("sleep 30", 1);
+    let started = Instant::now();
+    assert_eq!(b.extract(b"%PDF", PDF, 100, None).await, Err(BuiltinError::Timeout));
+    assert!(started.elapsed() < Duration::from_secs(4), "{:?}", started.elapsed());
+    assert_eq!(b.slots.available_permits(), SLOTS);
+    // Exit statuses.
+    assert_eq!(with("echo encrypted >&2; exit 65", 5).extract(b"%PDF", PDF, 100, None).await, Err(BuiltinError::Unreadable("encrypted".into())));
+    assert_eq!(with("exit 75", 5).extract(b"%PDF", PDF, 100, None).await, Err(BuiltinError::Timeout));
+    assert!(matches!(with("kill -ABRT $$", 5).extract(b"%PDF", PDF, 100, None).await, Err(BuiltinError::Failed(_))));
+    // Without a worker PDFs are not read here (Tika's, when there is one).
+    let none = Builtin::new(1 << 20, Duration::from_secs(5));
+    assert!(!none.allows(PDF, 10) && none.allows(DOCX, 10));
+    assert_ne!(none.key(), b.key());
+}
+
 /// Measuring against Tika (issue #98): `RAVE_PARITY_DIR=<dir> cargo test
 /// parity_dump -- --ignored --nocapture` writes `<file>.rave.txt` next to
 /// each file there, and prints the time each took. Not run by default.
@@ -337,7 +555,9 @@ fn parity_dump() {
         let Some(kind) = kind_of(&ct) else { continue };
         let data = std::fs::read(&path).unwrap();
         let started = Instant::now();
-        let result = read(kind, &data, crate::search::attachments::MAX_TEXT_PER_MESSAGE, Instant::now() + Duration::from_secs(30), 0);
+        let until = Instant::now() + Duration::from_secs(30);
+        let limit = crate::search::attachments::MAX_TEXT_PER_MESSAGE;
+        let result = if kind == Kind::Pdf { pdf_text(&data, limit, until) } else { read(kind, &data, limit, until, 0) };
         let ms = started.elapsed().as_millis();
         let (text, status) = match result {
             Ok(t) => (t, "ok".to_string()),

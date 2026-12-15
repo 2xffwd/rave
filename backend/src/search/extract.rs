@@ -74,6 +74,7 @@ impl From<BuiltinError> for ExtractError {
             BuiltinError::Timeout => ExtractError::Timeout,
             BuiltinError::OutOfTime => ExtractError::OutOfTime,
             BuiltinError::Busy => ExtractError::Busy,
+            BuiltinError::Failed(e) => ExtractError::Failed(e),
         }
     }
 }
@@ -229,11 +230,13 @@ impl Extractor {
     }
 
     /// The text of one attachment, at most `limit` bytes of it. A PDF gives
-    /// its text layer followed by the OCR's text of its scanned pages.
+    /// its text layer followed by the OCR's text of its scanned pages. With
+    /// a deadline of `timeout()` from now, as `extract_by`: a reader still
+    /// at it then gives `OutOfTime`, a reader slot not free by then `Busy`.
     // The chat index's (feature `matrix`); mail goes through `extract_by`.
     #[cfg_attr(not(feature = "matrix"), allow(dead_code))]
     pub async fn extract(&self, data: &[u8], content_type: &str, limit: usize) -> Result<String, ExtractError> {
-        self.extract_by(data, content_type, limit, None).await
+        self.extract_by(data, content_type, limit, Some(std::time::Instant::now() + self.timeout())).await
     }
 
     /// Tika's text of one file, `OutOfTime` once the deadline passes.
@@ -254,7 +257,7 @@ impl Extractor {
         if let Some(b) = self.builtin_reads(content_type, size) {
             let read = b.extract(data, content_type, limit, deadline).await.map_err(ExtractError::from);
             return Some(match read {
-                Err(e @ (ExtractError::Unreadable(_) | ExtractError::Timeout)) => match self.tika_fallback(content_type, size) {
+                Err(e @ (ExtractError::Unreadable(_) | ExtractError::Timeout | ExtractError::Failed(_))) => match self.tika_fallback(content_type, size) {
                     Some(t) => {
                         tracing::debug!(content_type, error = %e, "Rave could not read the attachment; trying Tika");
                         match self.read_tika(t, data, content_type, limit, deadline).await {
@@ -366,9 +369,9 @@ pub(crate) mod tests {
         assert_ne!(Extractor::new(None, None, Some(fake_ocr())).extractor_key(), Extractor::new(None, None, Some(fake_ocr())).legacy_extractor_key());
     }
 
-    /// Rave's own readers.
+    /// Rave's own readers, PDFs read by the real worker (the server binary).
     pub(crate) fn builtin() -> Arc<Builtin> {
-        Arc::new(Builtin::new(1 << 20, Duration::from_secs(5)))
+        Arc::new(Builtin::new(1 << 20, Duration::from_secs(5)).with_pdf_worker(crate::search::builtin::tests::pdf_worker(1024 << 20)))
     }
 
     const DOCX: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";

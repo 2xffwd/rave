@@ -1110,7 +1110,7 @@ pub async fn preview_jpg(
         AppError::InternalError("The file's content is missing".into())
     })?;
     let stem = Some(pdf_stem(&f.name)).filter(|s| !s.trim().is_empty()).unwrap_or_else(|| format!("file_{id}"));
-    heic_jpeg(&data, &stem, quoted(&etag)).await
+    heic_jpeg(&session.user_hash, &data, &stem, quoted(&etag)).await
 }
 
 #[derive(Debug, Deserialize, Default)]
@@ -1163,7 +1163,7 @@ pub async fn thumb(
         return Ok(res);
     }
     let store = store_for(&services, &session)?;
-    let made = thumbs::get_or_make(&store.blob_path(&v.sha256), v.size.max(0) as u64, &store.thumb_path(&v.sha256)).await.map_err(|e| {
+    let made = thumbs::get_or_make(&session.user_hash, &store.blob_path(&v.sha256), v.size.max(0) as u64, &store.thumb_path(&v.sha256)).await.map_err(|e| {
         tracing::error!(file = id, error = %e, "Files: a thumbnail could not be made");
         AppError::InternalError("The thumbnail could not be made".into())
     })?;

@@ -6,6 +6,9 @@
 //! see `super::limit_child`), never in the server process, so a damaged or
 //! hostile file can take down only the worker. Works whether or not the
 //! OCR itself is on.
+//!
+//! At most [`MAX_RUNNING`] workers at once on the server, and one per user
+//! ([`slot`]), so one user's files cannot keep the others waiting.
 
 use std::path::PathBuf;
 use std::sync::{LazyLock, OnceLock};
@@ -29,6 +32,40 @@ const MAX_RUNNING: usize = 2;
 const TIMEOUT: Duration = Duration::from_secs(30);
 
 static SLOTS: LazyLock<tokio::sync::Semaphore> = LazyLock::new(|| tokio::sync::Semaphore::new(MAX_RUNNING));
+
+/// Each user's one slot (entries go when nobody holds or waits for them).
+static USERS: LazyLock<std::sync::Mutex<std::collections::HashMap<String, std::sync::Arc<tokio::sync::Semaphore>>>> = LazyLock::new(Default::default);
+
+/// A worker slot: the user's own, then one of the server's.
+pub struct Slot {
+    user: String,
+    gate: Option<tokio::sync::OwnedSemaphorePermit>,
+    _global: tokio::sync::SemaphorePermit<'static>,
+}
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        drop(self.gate.take());
+        let mut users = USERS.lock().unwrap_or_else(|e| e.into_inner());
+        // Only the map's own reference left: nobody holds or waits for it.
+        if users.get(&self.user).is_some_and(|s| std::sync::Arc::strong_count(s) == 1) {
+            users.remove(&self.user);
+        }
+    }
+}
+
+/// Wait for a worker slot for `user` (the user hash): one per user, at most
+/// [`MAX_RUNNING`] in all. A user waiting for their own slot holds none of
+/// the server's.
+pub async fn slot(user: &str) -> Result<Slot, OcrError> {
+    let gate = {
+        let mut users = USERS.lock().unwrap_or_else(|e| e.into_inner());
+        users.entry(user.to_string()).or_insert_with(|| std::sync::Arc::new(tokio::sync::Semaphore::new(1))).clone()
+    };
+    let gate = gate.acquire_owned().await.map_err(|e| OcrError::Failed(e.to_string()))?;
+    let global = SLOTS.acquire().await.map_err(|e| OcrError::Failed(e.to_string()))?;
+    Ok(Slot { user: user.to_string(), gate: Some(gate), _global: global })
+}
 
 struct Setup {
     program: PathBuf,
@@ -72,8 +109,17 @@ pub fn named_heif(content_type: &str, filename: Option<&str>) -> bool {
 }
 
 /// The HEIC/HEIF picture `data` as a JPEG, upright, at most `max_side`
-/// pixels on the long side. Waits for a free slot.
-pub async fn heic_to_jpeg(data: &[u8], max_side: u32, quality: u8) -> Result<Vec<u8>, OcrError> {
+/// pixels on the long side. Waits for a free slot for `user`.
+pub async fn heic_to_jpeg(user: &str, data: &[u8], max_side: u32, quality: u8) -> Result<Vec<u8>, OcrError> {
+    if !available() {
+        return Err(OcrError::Unreadable("this build of Rave has no HEIC decoder (cargo feature `heic`)".into()));
+    }
+    let slot = slot(user).await?;
+    heic_to_jpeg_in(&slot, data, max_side, quality).await
+}
+
+/// [`heic_to_jpeg`] in a slot already taken.
+pub async fn heic_to_jpeg_in(_slot: &Slot, data: &[u8], max_side: u32, quality: u8) -> Result<Vec<u8>, OcrError> {
     if !available() {
         return Err(OcrError::Unreadable("this build of Rave has no HEIC decoder (cargo feature `heic`)".into()));
     }
@@ -81,17 +127,17 @@ pub async fn heic_to_jpeg(data: &[u8], max_side: u32, quality: u8) -> Result<Vec
 }
 
 /// The first page of the PDF `data` as a JPEG on white, at most `max_side`
-/// pixels on the long side (`super::pdf_thumb`). Waits for a free slot.
-pub async fn pdf_to_jpeg(data: &[u8], max_side: u32, quality: u8) -> Result<Vec<u8>, OcrError> {
+/// pixels on the long side (`super::pdf_thumb`), in a slot already taken.
+pub async fn pdf_to_jpeg_in(_slot: &Slot, data: &[u8], max_side: u32, quality: u8) -> Result<Vec<u8>, OcrError> {
     to_jpeg("pdf-jpeg", data, max_side, quality).await
 }
 
-/// `data` through `ocr-worker --kind <kind>`, a JPEG back.
+/// `data` through `ocr-worker --kind <kind>`, a JPEG back (the caller holds
+/// a [`Slot`]).
 async fn to_jpeg(kind: &str, data: &[u8], max_side: u32, quality: u8) -> Result<Vec<u8>, OcrError> {
     if data.len() as u64 > MAX_BYTES {
         return Err(OcrError::Unreadable("over the size limit".into()));
     }
-    let _slot = SLOTS.acquire().await.map_err(|e| OcrError::Failed(e.to_string()))?;
     let s = setup();
     let mut args: Vec<std::ffi::OsString> = s.program_args.iter().map(Into::into).collect();
     args.extend(["ocr-worker", "--kind", kind].map(Into::into));
@@ -118,5 +164,19 @@ mod tests {
         assert!(named_heif("application/octet-stream", Some("IMG_0001.HEIC")));
         assert!(!named_heif("image/jpeg", Some("a.heic")), "the declared type counts first");
         assert!(!named_heif("image/png", None));
+    }
+
+    #[tokio::test]
+    async fn one_slot_per_user() {
+        let a = slot("user-a").await.unwrap();
+        // The same user waits for their own slot...
+        assert!(tokio::time::timeout(std::time::Duration::from_millis(100), slot("user-a")).await.is_err());
+        // ...while another user gets one of the server's.
+        let b = tokio::time::timeout(std::time::Duration::from_secs(5), slot("user-b")).await.unwrap().unwrap();
+        drop(a);
+        let again = tokio::time::timeout(std::time::Duration::from_secs(5), slot("user-a")).await.unwrap().unwrap();
+        drop((again, b));
+        let users = USERS.lock().unwrap();
+        assert!(!users.contains_key("user-a") && !users.contains_key("user-b"), "no entry left behind");
     }
 }

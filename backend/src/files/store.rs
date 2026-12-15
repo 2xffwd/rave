@@ -291,6 +291,7 @@ pub fn remove_blobs(store: &Store, shas: &[String]) {
             tracing::warn!(error = %e, "Files: could not remove a blob");
         }
         let _ = std::fs::remove_file(store.thumb_path(sha));
+        let _ = std::fs::remove_file(super::thumbs::tries_path(&store.thumb_path(sha)));
     }
 }
 
@@ -346,7 +347,9 @@ pub fn sweep_orphans(store: &Store, known: &std::collections::HashSet<String>, m
         for p in prefixes.flatten() {
             let Ok(files) = std::fs::read_dir(p.path()) else { continue };
             for f in files.flatten() {
-                if f.file_name().to_str().is_some_and(|sha| !known.contains(sha)) && older_than(&f.path(), max_age, now) {
+                // `<sha>.tries`: the worker's failures on that thumbnail.
+                let sha = |name: &str| name.strip_suffix(".tries").unwrap_or(name).to_string();
+                if f.file_name().to_str().is_some_and(|n| !known.contains(&sha(n))) && older_than(&f.path(), max_age, now) {
                     let _ = std::fs::remove_file(f.path());
                 }
             }

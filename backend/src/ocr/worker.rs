@@ -9,6 +9,16 @@
 //! none), `EXIT_UNREADABLE` when the file cannot be read (not an image,
 //! damaged, encrypted), `EXIT_CONFIG` when Tesseract cannot start (language
 //! data missing). Diagnostics go to stderr, never document text.
+//!
+//! `--kind pdf-text --limit BYTES --budget-ms N`: the text layer of the PDF
+//! on stdin (`crate::search::builtin::pdf_text`), at most `BYTES` of it, on
+//! stdout. Exit status: 0 with the text (what was read when the budget ran
+//! out with text in hand included), `EXIT_UNREADABLE` (encrypted, damaged,
+//! not a PDF), `EXIT_TIMEOUT` (out of time with no text). Over the memory
+//! limit (`RLIMIT_AS`) an allocation fails and the worker aborts (SIGABRT);
+//! over the CPU limit the kernel ends it (SIGXCPU, SIGKILL).
+//!
+//! `--kind jpeg|pdf-jpeg`: see `run_jpeg`.
 
 use std::io::{Read, Write};
 use std::time::{Duration, Instant};
@@ -18,7 +28,11 @@ use super::gray::Gray;
 use super::pdf;
 
 pub const EXIT_UNREADABLE: i32 = 65;
+/// Out of time (`--kind pdf-text`), nothing read.
+pub const EXIT_TIMEOUT: i32 = 75;
 pub const EXIT_CONFIG: i32 = 78;
+/// Text a `pdf-text` worker writes, at most, whatever is asked.
+const MAX_TEXT_LIMIT: usize = 16 << 20;
 
 /// Reads the text of a page (Tesseract; a fake in tests).
 pub trait PageReader {
@@ -127,6 +141,11 @@ pub fn run(args: &[String]) -> i32 {
         let quality = arg("--quality").and_then(|v| v.parse().ok()).unwrap_or(super::render::PREVIEW_QUALITY);
         return run_jpeg(kind == "pdf-jpeg", max_side, quality);
     }
+    if arg("--kind") == Some("pdf-text") {
+        let limit = arg("--limit").and_then(|v| v.parse().ok()).unwrap_or(1 << 20);
+        let budget = Duration::from_millis(arg("--budget-ms").and_then(|v| v.parse().ok()).unwrap_or(30_000));
+        return run_pdf_text(limit, budget);
+    }
     let kind = match arg("--kind") {
         Some("pdf") => Kind::Pdf,
         _ => Kind::Image,
@@ -154,6 +173,41 @@ pub fn run(args: &[String]) -> i32 {
         Served::Config(e) => {
             eprintln!("{e}");
             EXIT_CONFIG
+        }
+    }
+}
+
+/// `--kind pdf-text`: a PDF on stdin, its text layer on stdout.
+fn run_pdf_text(limit: usize, budget: Duration) -> i32 {
+    use crate::search::builtin::{self, Fail};
+    // The reader stops at the deadline by unwinding: not worth a message.
+    let hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        if !builtin::is_deadline_panic(info.payload()) {
+            hook(info);
+        }
+    }));
+    let mut data = Vec::new();
+    if let Err(e) = std::io::stdin().lock().read_to_end(&mut data) {
+        eprintln!("reading the input: {e}");
+        return 1;
+    }
+    let deadline = Instant::now() + budget;
+    match builtin::pdf_text(&data, limit.min(MAX_TEXT_LIMIT), deadline) {
+        Ok(text) => match std::io::stdout().lock().write_all(text.as_bytes()) {
+            Ok(()) => 0,
+            Err(e) => {
+                eprintln!("writing the text: {e}");
+                1
+            }
+        },
+        Err(Fail::Timeout) => {
+            eprintln!("out of time");
+            EXIT_TIMEOUT
+        }
+        Err(Fail::Unreadable(e)) => {
+            eprintln!("{e}");
+            EXIT_UNREADABLE
         }
     }
 }

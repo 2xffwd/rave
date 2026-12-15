@@ -1243,7 +1243,9 @@ impl Indexer {
                     _ => FileOutcome::Retry,
                 }
             }
-            Err(ExtractError::Down(_)) => FileOutcome::Later,
+            // Not the file's fault (Tika down, every reader slot taken):
+            // nothing recorded, later.
+            Err(ExtractError::Down(_) | ExtractError::Busy) => FileOutcome::Later,
             Err(ExtractError::Unreadable(_)) => FileOutcome::Done,
             Err(e) => {
                 tracing::info!(user = %short(&self.user), error = %e, "Chat index: file text extraction failed; will retry");

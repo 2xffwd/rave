@@ -919,6 +919,13 @@ async fn chat_files_are_listed_from_the_users_own_chat_index() {
     )
     .unwrap();
 
+    // No chat client running for the account: what the user removed from
+    // their history is not known, so nothing of it is listed.
+    let (status, body) = e.json("GET", "/api/files/sources/chat-files", None).await;
+    assert_eq!((status, body["available"].as_bool(), body["items"].as_array().map(Vec::len)), (StatusCode::OK, Some(true), Some(0)), "{body}");
+    // As if its client ran, with nothing removed.
+    crate::routes::files_chat::tests::RUNNING.lock().unwrap().insert(e.hash.clone(), vec!["main".to_string()]);
+
     let (status, body) = e.json("GET", "/api/files/sources/chat-files", None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["available"], true);

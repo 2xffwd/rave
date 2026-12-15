@@ -325,7 +325,9 @@ pub(crate) type AccountCheck = (String, Option<(std::collections::HashMap<String
 /// Items the user may still see: not removed by them (the hide list), not
 /// from before a removal of their chat's history (#82). Per account:
 /// `(account, histories by room, hidden (room, event))`; an account whose
-/// state could not be read (`None`) shows nothing.
+/// state could not be read (`None`), or that has no running client to read
+/// it with (chat off on the server, not started, no room for more
+/// clients), shows nothing.
 #[cfg(feature = "matrix")]
 pub(crate) fn visible_items(
     items: Vec<ChatFileItem>,
@@ -334,8 +336,8 @@ pub(crate) fn visible_items(
     items
         .into_iter()
         .filter(|i| match checks.iter().find(|(a, _)| *a == i.account) {
-            // No client for that account (not started): what the index holds.
-            None => true,
+            // No client for that account: what the user removed is not known.
+            None => false,
             Some((_, None)) => false,
             Some((_, Some((histories, hidden)))) => {
                 crate::matrix::history::visible(histories.get(&i.room_id), Some(&i.event_id)) && !hidden.contains(&(i.room_id.clone(), i.event_id.clone()))
@@ -365,6 +367,10 @@ async fn chat_available(_services: &AppServices, _user: &str) -> bool {
 /// The visibility state of each of the user's connected accounts.
 #[cfg(feature = "matrix")]
 async fn visibility_checks(user: &str, items: &[ChatFileItem]) -> Vec<AccountCheck> {
+    #[cfg(test)]
+    if let Some(accounts) = tests::RUNNING.lock().unwrap().get(user) {
+        return accounts.iter().map(|a| (a.clone(), Some((Default::default(), Default::default())))).collect();
+    }
     let mut out = Vec::new();
     let Some(m) = crate::matrix::global() else { return out };
     for c in m.all(user).await {
@@ -421,11 +427,16 @@ pub async fn list(Extension(session): Extension<SessionState>, services: AppServ
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use serde_json::json;
     #[cfg(feature = "matrix")]
     use std::collections::{HashMap, HashSet};
+
+    /// Tests: per user, the accounts whose chat clients run as it were, with
+    /// nothing removed.
+    #[cfg(feature = "matrix")]
+    pub(crate) static RUNNING: std::sync::LazyLock<std::sync::Mutex<HashMap<String, Vec<String>>>> = std::sync::LazyLock::new(Default::default);
 
     fn doc(event: &str, ts: i64, room: &str, media: Value) -> ChatDoc {
         let filename = media["filename"].as_str().or(media["body"].as_str()).unwrap_or_default().to_string();
@@ -553,7 +564,11 @@ mod tests {
         assert_eq!(names(&visible_items(items.clone(), &checks)), ["image.jpg"]);
         // State that could not be read: nothing of that account.
         assert!(visible_items(items.clone(), &[("main".to_string(), None)]).is_empty());
+        // No client for the account (chat off, not started): nothing of it.
+        assert!(visible_items(items.clone(), &[("external".to_string(), None)]).is_empty());
+        assert!(visible_items(items.clone(), &[]).is_empty());
         // Another account's state does not hide these.
-        assert_eq!(visible_items(items, &[("external".to_string(), None)]).len(), 3);
+        let all = (HashMap::new(), HashSet::new());
+        assert_eq!(visible_items(items, &[("external".to_string(), None), ("main".to_string(), Some(all))]).len(), 3);
     }
 }
