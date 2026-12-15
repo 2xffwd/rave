@@ -646,8 +646,11 @@ With `files.write`:
 - **`create_folder`**: a folder in `parent_id`, or at the top of My files. A name already used
   there is refused.
 - **`create_text_file`**: saves `text` (at most 256 KB) as a new file named `name` in
-  `folder_id` (or at the top). Only text types, by the name's extension (`.txt`, `.md`, `.csv`,
-  `.json`, ...; no extension is plain text). A taken name gives the new file a numbered name: an
+  `folder_id` (or at the top). Only plain text and data files, by the name's extension: `.txt`,
+  `.text`, `.log`, `.md`, `.markdown`, `.csv`, `.tsv`, `.json`, `.yaml`, `.yml`, `.toml`, `.ics`,
+  `.vcf`, or none (plain text). Any other name is refused, also when the content is text: names
+  that a system runs or follows when opened (`.cmd`, `.scr`, `.reg`, `.vbs`, `.ps1`, `.url`,
+  `.desktop`, `.html`, `.xml`, `.svg`, ...) and hidden names (`.bashrc`) never come from an agent. A taken name gives the new file a numbered name: an
   agent never replaces a file or adds a version to one. Its version is marked as made by an agent
   (`created_by: agent` in `get_file`), and it counts against your quota.
 - **`move_file`**: moves a file or folder into `folder_id` (`null`: the top of My files), renames

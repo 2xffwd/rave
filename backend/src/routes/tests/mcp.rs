@@ -3801,8 +3801,10 @@ async fn agents_make_folders_and_text_files_move_and_tag_but_never_replace() {
     assert!(!err && text.contains("new one"), "{text}");
     assert_ne!(data_of(&text)["name"], "summary.md");
     assert_eq!(crate::files::db::versions(&e.db(), summary).unwrap().len(), 1);
-    let (err, text) = tool(&e, "create_text_file", json!({ "name": "report.docx", "text": "x" })).await;
-    assert!(err && text.contains("text files only"), "{text}");
+    for name in ["report.docx", "Setup.cmd", "open.url", "page.html"] {
+        let (err, text) = tool(&e, "create_text_file", json!({ "name": name, "text": "x" })).await;
+        assert!(err && text.contains("data files only"), "{name}: {text}");
+    }
     let big = "a".repeat(300 * 1024);
     let (err, text) = tool(&e, "create_text_file", json!({ "name": "big.txt", "text": big })).await;
     assert!(err && text.contains("too long"), "{text}");
