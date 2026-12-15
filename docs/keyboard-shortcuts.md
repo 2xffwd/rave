@@ -145,7 +145,10 @@ task. The `?` overlay lists them when the Tasks view is open.
 In an attachment's or a file's preview, whatever the shortcut set: ← and → step to the previous
 and next file. On a picture `+` and `-` zoom, `0` fits it, `1` shows it at 100 %, and `R` and
 `Shift+R` turn the view right and left. While *Quick edit* is open, `R` and `Shift+R` rotate the
-picture itself, Ctrl/⌘+Z undoes the last step, and Enter applies a crop.
+picture itself, Ctrl/⌘+Z undoes the last step, Enter applies a crop, and `D` opens *Draw*. While
+drawing, `P` pen, `A` arrow, `E` circle, `R` rectangle, `T` text and `B` blur pick the tool, `[`
+and `]` make lines thinner and thicker, Ctrl/⌘+Z undoes a mark, Ctrl/⌘+Shift+Z (or Ctrl+Y)
+redoes it, and Enter is *Done*.
 
 ## Off
 
