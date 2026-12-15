@@ -9622,6 +9622,8 @@ mod files;
 
 mod files_import;
 
+mod search_all;
+
 mod mute_follow_up;
 
 mod auto_empty;
