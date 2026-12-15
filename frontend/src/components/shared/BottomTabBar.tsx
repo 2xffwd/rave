@@ -137,7 +137,6 @@ export function BottomTabBar() {
   const tabLabel = (tab: string) => (tab in TAB_LABELS ? t(TAB_LABELS[tab as keyof typeof TAB_LABELS]) : tab);
   const viewMode = useUiStore((s) => s.viewMode);
   const setViewMode = useUiStore((s) => s.setViewMode);
-  const setSearchActive = useUiStore((s) => s.setSearchActive);
   const { navigateTo } = useMobileNav();
   const isMobile = useIsMobile();
   const openCompose = useComposeStore((s) => s.openCompose);
@@ -184,9 +183,8 @@ export function BottomTabBar() {
         if (viewMode !== "chat" || isMobile) showChatList();
         break;
       case "search":
-        setViewMode("mail");
-        navigateTo("list");
-        setSearchActive(true);
+        // Everything at once (global search), as Ctrl/⌘+K.
+        useUiStore.getState().setGlobalSearchOpen(true);
         break;
       case "compose":
         openCompose();

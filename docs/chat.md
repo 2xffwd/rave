@@ -252,8 +252,9 @@ The search field over the chat list finds messages in every chat of all your cha
 muted and low-priority chats, encrypted chats, and the text of files posted in them (PDF, Office
 and other documents, read as mail attachments are; images only with
 [OCR](attachment-search.md)). A hit shows the chat, who wrote it, when, and the text around the
-match; a click opens the chat at that message. Mail search lists chat hits in their own *Chats*
-block above the mail. `from:`, `after:`, `before:` and `filename:` work as in mail search, and
+match; a click opens the chat at that message. Global search (Ctrl+K, see
+[features](features.md#search)) lists chat hits with mail, files and the rest; mail search finds
+mail only. `from:`, `after:`, `before:` and `filename:` work as in mail search, and
 `has:` finds messages by kind: `has:file`, `has:image`, `has:video`, `has:audio`, `has:media`
 (pictures and videos) or `has:attachment` (any of them); `-has:attachment` leaves them out. A
 search operator alone searches too (`from:anna`). The list filters above narrow the search as well:

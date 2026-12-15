@@ -142,7 +142,8 @@
     "markAllBoardsSeenPartly": "{count, plural, one {Non è stato possibile segnare # bacheca} other {Non è stato possibile segnare # bacheche}}",
     "markAllBoardsSeenFailed": "Impossibile segnare le bacheche come viste",
     "openChangedBoard": "Apri {name} ({count})",
-    "files": "File"
+    "files": "File",
+    "searchEverything": "Cerca ovunque (Ctrl+K)"
   },
   "swipe": {
     "actions": {
@@ -3025,6 +3026,29 @@
     "openTasks": "Apri Attività",
     "openFiles": "Apri File"
   },
+  "globalSearch": {
+    "title": "Cerca ovunque",
+    "placeholder": "Cerca in posta, chat, file, contatti, eventi e attività",
+    "close": "Chiudi la ricerca",
+    "searching": "Ricerca in corso…",
+    "hint": "Digita almeno due lettere per cercare. Azioni e impostazioni compaiono mentre scrivi.",
+    "noResults": "Nessun risultato per «{query}»",
+    "results": "{count, plural, =0 {Nessun risultato} one {# risultato} other {# risultati}}",
+    "keys": "↑ ↓ sposta · Invio apre · Ctrl+Invio apre in una nuova finestra · Esc chiude",
+    "jumps": "Vai a",
+    "newMail": "Nuova email",
+    "newEvent": "Nuovo evento",
+    "settingsSection": "Impostazioni › {section}",
+    "openChat": "Chat",
+    "openFolder": "Cartella",
+    "showAll": "Mostra tutto in {product}",
+    "timeout": "ha impiegato troppo",
+    "error": "non è stato possibile cercare",
+    "noSubject": "(Nessun oggetto)",
+    "you": "Tu",
+    "repeats": "Si ripete",
+    "done": "Completata"
+  },
   "shortcuts": {
     "title": "Scorciatoie da tastiera",
     "description": "Scorciatoie da tastiera disponibili per navigare e gestire la posta.",
@@ -3059,7 +3083,8 @@
       "prevInThread": "Messaggio precedente della conversazione",
       "open": "Apri il messaggio",
       "backToList": "Torna all'elenco / cancella la ricerca",
-      "search": "Cerca nella posta (in Impostazioni: cerca impostazioni)",
+      "globalSearch": "Cerca ovunque (posta, chat, file, contatti, calendario, attività)",
+      "search": "Cerca nella vista (posta; in Impostazioni: le impostazioni)",
       "commandPalette": "Tavolozza dei comandi",
       "help": "Mostra le scorciatoie da tastiera",
       "archive": "Archivia",
@@ -3537,7 +3562,6 @@
   },
   "search": {
     "placeholder": "Cerca nella posta...",
-    "placeholderShortcut": "Cerca nella posta... (Ctrl+K)",
     "save": "Salva ricerca",
     "saveHint": "Salva ricerca (mostrata nell'elenco delle cartelle)",
     "removeSaved": "Rimuovi dalle ricerche salvate",
@@ -4836,7 +4860,6 @@
     "searchMailOnly": "Questa ricerca usa filtri solo per la posta (come in: o has:), quindi non trova messaggi di chat",
     "searchLoadMore": "Carica altri",
     "searchIndexing": "Indicizzazione dei messaggi meno recenti in corso… {percent}",
-    "searchShowAll": "{count, plural, one {Mostra nella chat} other {Mostra tutti i # nella chat}}",
     "loadFailed": "Impossibile caricare la chat",
     "unreadable": "Impossibile decifrare questo messaggio",
     "unsupported": "Rave non mostra ancora questo tipo di messaggio",

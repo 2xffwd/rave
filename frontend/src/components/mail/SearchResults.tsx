@@ -28,7 +28,6 @@ import type { SearchResultItem, ThreadMessage } from "@/types/message";
 import { useTranslations } from "@/lib/i18n";
 import { formatFolderName } from "./FolderTree";
 import { SearchQuickFilterChips } from "./QuickFilterChips";
-import { ChatSearchSection } from "@/components/chat/ChatSearchSection";
 import { AvatarSelectToggle } from "./SenderAvatar";
 import { RowCheckbox } from "./MessageListItem";
 import { BulkActionBar } from "./BulkActionBar";
@@ -571,9 +570,6 @@ export function SearchResults() {
     <div className="flex min-h-0 flex-1 flex-col">
       {/* Quick filters: their operators in the query */}
       {hasValidCommittedSearch && <SearchQuickFilterChips />}
-
-      {/* The chat messages that match the same query */}
-      {hasValidCommittedSearch && <ChatSearchSection query={normalizedSearchQuery} />}
 
       {/* Loading state (initial load only) */}
       {isLoading && (

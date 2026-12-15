@@ -142,7 +142,8 @@
     "markAllBoardsSeenPartly": "{count, plural, one {# tavla kunde inte markeras} other {# tavlor kunde inte markeras}}",
     "markAllBoardsSeenFailed": "Kunde inte markera tavlorna som sedda",
     "openChangedBoard": "Öppna {name} ({count})",
-    "files": "Filer"
+    "files": "Filer",
+    "searchEverything": "Sök i allt (Ctrl+K)"
   },
   "swipe": {
     "actions": {
@@ -3025,6 +3026,29 @@
     "openTasks": "Öppna Uppgifter",
     "openFiles": "Öppna Filer"
   },
+  "globalSearch": {
+    "title": "Sök i allt",
+    "placeholder": "Sök i e-post, chattar, filer, kontakter, händelser och uppgifter",
+    "close": "Stäng sökningen",
+    "searching": "Söker…",
+    "hint": "Skriv minst två bokstäver för att söka. Åtgärder och inställningar visas medan du skriver.",
+    "noResults": "Inget hittades för ”{query}”",
+    "results": "{count, plural, =0 {Inga träffar} one {# träff} other {# träffar}}",
+    "keys": "↑ ↓ flytta · Enter öppnar · Ctrl+Enter öppnar i nytt fönster · Esc stänger",
+    "jumps": "Gå till",
+    "newMail": "Nytt e-postmeddelande",
+    "newEvent": "Ny händelse",
+    "settingsSection": "Inställningar › {section}",
+    "openChat": "Chatt",
+    "openFolder": "Mapp",
+    "showAll": "Visa alla i {product}",
+    "timeout": "tog för lång tid",
+    "error": "kunde inte sökas",
+    "noSubject": "(Inget ämne)",
+    "you": "Du",
+    "repeats": "Återkommande",
+    "done": "Klar"
+  },
   "shortcuts": {
     "title": "Kortkommandon",
     "description": "Kortkommandon för att navigera och hantera e-post.",
@@ -3059,7 +3083,8 @@
       "prevInThread": "Föregående meddelande i konversationen",
       "open": "Öppna meddelandet",
       "backToList": "Tillbaka till listan / rensa sökningen",
-      "search": "Sök e-post (i Inställningar: sök inställningar)",
+      "globalSearch": "Sök i allt (e-post, chatt, filer, kontakter, kalender, uppgifter)",
+      "search": "Sök i vyn (e-post; i Inställningar: inställningarna)",
       "commandPalette": "Kommandopalett",
       "help": "Visa kortkommandon",
       "archive": "Arkivera",
@@ -3537,7 +3562,6 @@
   },
   "search": {
     "placeholder": "Sök i e-post",
-    "placeholderShortcut": "Sök i e-post (Ctrl+K)",
     "save": "Spara sökning",
     "saveHint": "Spara sökningen (visas i mapplistan)",
     "removeSaved": "Ta bort från sparade sökningar",
@@ -4836,7 +4860,6 @@
     "searchMailOnly": "Sökningen använder filter som bara gäller e-post (som in: eller has:), så den hittar inga chattmeddelanden",
     "searchLoadMore": "Visa fler",
     "searchIndexing": "Indexerar fortfarande äldre meddelanden… {percent}",
-    "searchShowAll": "{count, plural, one {Visa i chatten} other {Visa alla # i chatten}}",
     "loadFailed": "Kunde inte läsa in chatten",
     "unreadable": "Meddelandet kunde inte dekrypteras",
     "unsupported": "Den här sortens meddelande visas inte i Rave än",

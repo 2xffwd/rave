@@ -77,6 +77,7 @@ pub mod quota;
 pub mod relay_senders;
 pub mod remote_images;
 pub mod search;
+pub mod search_all;
 pub mod pgp;
 pub mod push;
 pub mod google_calendar;
@@ -905,6 +906,7 @@ pub fn create_router(svc: AppServices) -> Router {
             get(attachments::get_attachment_content),
         )
         .route("/search", post(search::search_messages))
+        .route("/search/all", get(search_all::search_all))
         .route(
             "/search/recent",
             get(recent_searches::get_recent).post(recent_searches::add_recent),

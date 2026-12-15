@@ -53,8 +53,9 @@ describe("KeyboardShortcuts dialog", () => {
     expect(keysOf("goInbox")).toEqual(["G", "I"]);
     expect(within(row("goInbox")!).getByText("then")).toBeTruthy();
     expect(keysOf("send")).toEqual(["Ctrl", "Enter"]);
-    // The settings search is part of the search row now.
-    expect(within(row("search")!).getByText(/in Settings: search settings/)).toBeTruthy();
+    // Ctrl+K and / open the global search; Gmail's set has no key for the view's own search field.
+    expect(keysOf("globalSearch")).toEqual(["Ctrl", "K", "/"]);
+    expect(row("search")).toBeNull();
     // Thunderbird's toggle-read key is not in Gmail's set.
     expect(row("toggleRead")).toBeNull();
   });

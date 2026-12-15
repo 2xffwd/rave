@@ -142,7 +142,8 @@
     "markAllBoardsSeenPartly": "{count, plural, one {Não foi possível marcar # quadro} other {Não foi possível marcar # quadros}}",
     "markAllBoardsSeenFailed": "Não foi possível marcar os quadros como vistos",
     "openChangedBoard": "Abrir {name} ({count})",
-    "files": "Arquivos"
+    "files": "Arquivos",
+    "searchEverything": "Pesquisar tudo (Ctrl+K)"
   },
   "swipe": {
     "actions": {
@@ -3025,6 +3026,29 @@
     "openTasks": "Abrir Tarefas",
     "openFiles": "Abrir Arquivos"
   },
+  "globalSearch": {
+    "title": "Pesquisar tudo",
+    "placeholder": "Pesquisar e-mail, conversas, ficheiros, contactos, eventos e tarefas",
+    "close": "Fechar a pesquisa",
+    "searching": "A pesquisar…",
+    "hint": "Escreva pelo menos duas letras para pesquisar. As ações e as definições aparecem enquanto escreve.",
+    "noResults": "Nada encontrado para «{query}»",
+    "results": "{count, plural, =0 {Sem resultados} one {# resultado} other {# resultados}}",
+    "keys": "↑ ↓ mover · Enter abre · Ctrl+Enter abre numa nova janela · Esc fecha",
+    "jumps": "Ir para",
+    "newMail": "Novo e-mail",
+    "newEvent": "Novo evento",
+    "settingsSection": "Definições › {section}",
+    "openChat": "Conversa",
+    "openFolder": "Pasta",
+    "showAll": "Mostrar tudo em {product}",
+    "timeout": "demorou demasiado",
+    "error": "não foi possível pesquisar",
+    "noSubject": "(Sem assunto)",
+    "you": "Você",
+    "repeats": "Repete-se",
+    "done": "Concluída"
+  },
   "shortcuts": {
     "title": "Atalhos de teclado",
     "description": "Atalhos de teclado disponíveis para navegar e agir nos e-mails.",
@@ -3059,7 +3083,8 @@
       "prevInThread": "Mensagem anterior da conversa",
       "open": "Abrir a mensagem",
       "backToList": "Voltar à lista / limpar a pesquisa",
-      "search": "Pesquisar e-mails (em Configurações: pesquisar configurações)",
+      "globalSearch": "Pesquisar tudo (e-mail, conversas, ficheiros, contactos, calendário, tarefas)",
+      "search": "Pesquisar na vista (e-mail; nas Definições: as definições)",
       "commandPalette": "Paleta de comandos",
       "help": "Mostrar atalhos de teclado",
       "archive": "Arquivar",
@@ -3537,7 +3562,6 @@
   },
   "search": {
     "placeholder": "Pesquisar e-mails...",
-    "placeholderShortcut": "Pesquisar e-mails... (Ctrl+K)",
     "save": "Salvar pesquisa",
     "saveHint": "Salvar pesquisa (exibida na lista de pastas)",
     "removeSaved": "Remover das pesquisas salvas",
@@ -4836,7 +4860,6 @@
     "searchMailOnly": "Esta pesquisa usa filtros só de e-mail (como in: ou has:), então não encontra mensagens de chat",
     "searchLoadMore": "Carregar mais",
     "searchIndexing": "Ainda indexando mensagens antigas… {percent}",
-    "searchShowAll": "{count, plural, one {Ver no chat} other {Ver todas as # no chat}}",
     "loadFailed": "Não foi possível carregar a conversa",
     "unreadable": "Não foi possível desencriptar esta mensagem",
     "unsupported": "O Rave ainda não mostra este tipo de mensagem",

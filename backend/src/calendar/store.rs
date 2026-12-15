@@ -145,6 +145,39 @@ pub fn events_in_range(conn: &Connection, start: &str, end: &str) -> Result<Vec<
     Ok(out)
 }
 
+/// Events of the shown calendars with every word of `q` in the title,
+/// location or description (see [`db::calendar::search_events`]); the latest
+/// `limit` by start, each series once.
+pub fn search_events(conn: &Connection, q: &str, limit: usize) -> Result<Vec<db::calendar::CalendarEvent>, String> {
+    let patterns = db::calendar::search_patterns(q);
+    if patterns.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut st = conn
+        .prepare(&format!(
+            "SELECT {COLS} FROM remote_events WHERE visible = 1 AND {} ORDER BY start_time DESC LIMIT {}",
+            db::calendar::search_where(["summary", "location", "description"], patterns.len(), 1),
+            limit.min(500) * 4
+        ))
+        .map_err(|e| e.to_string())?;
+    let rows = st.query_map(rusqlite::params_from_iter(patterns.iter()), row_to_event).map_err(|e| e.to_string())?;
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for row in rows {
+        let (key, event) = row.map_err(|e| e.to_string())?;
+        // One meeting seen through two calendars, or the occurrences of one series.
+        let series = event.series_id.clone().map(|s| format!("series|{s}"));
+        if series.or(key).is_some_and(|k| !seen.insert(k)) {
+            continue;
+        }
+        out.push(event);
+        if out.len() >= limit {
+            break;
+        }
+    }
+    Ok(out)
+}
+
 /// One event by its id (`google:<account>:<event>` or `cal:<calendar>:<event>`).
 pub fn get_event(conn: &Connection, id: &str) -> Result<Option<db::calendar::CalendarEvent>, String> {
     if !is_remote_id(id) {

@@ -142,7 +142,8 @@
     "markAllBoardsSeenPartly": "{count, plural, one {# bord kon niet worden gemarkeerd} other {# borden konden niet worden gemarkeerd}}",
     "markAllBoardsSeenFailed": "Kon de borden niet als gezien markeren",
     "openChangedBoard": "{name} openen ({count})",
-    "files": "Bestanden"
+    "files": "Bestanden",
+    "searchEverything": "Alles doorzoeken (Ctrl+K)"
   },
   "swipe": {
     "actions": {
@@ -3025,6 +3026,29 @@
     "openTasks": "Taken openen",
     "openFiles": "Bestanden openen"
   },
+  "globalSearch": {
+    "title": "Alles doorzoeken",
+    "placeholder": "Zoek in e-mail, chats, bestanden, contacten, afspraken en taken",
+    "close": "Zoeken sluiten",
+    "searching": "Zoeken…",
+    "hint": "Typ minstens twee letters om te zoeken. Acties en instellingen verschijnen al tijdens het typen.",
+    "noResults": "Niets gevonden voor ‘{query}’",
+    "results": "{count, plural, =0 {Geen resultaten} one {# resultaat} other {# resultaten}}",
+    "keys": "↑ ↓ verplaatsen · Enter opent · Ctrl+Enter opent in nieuw venster · Esc sluit",
+    "jumps": "Ga naar",
+    "newMail": "Nieuwe e-mail",
+    "newEvent": "Nieuwe afspraak",
+    "settingsSection": "Instellingen › {section}",
+    "openChat": "Chat",
+    "openFolder": "Map",
+    "showAll": "Alles tonen in {product}",
+    "timeout": "duurde te lang",
+    "error": "kon niet worden doorzocht",
+    "noSubject": "(Geen onderwerp)",
+    "you": "Jij",
+    "repeats": "Herhaalt",
+    "done": "Klaar"
+  },
   "shortcuts": {
     "title": "Sneltoetsen",
     "description": "Beschikbare sneltoetsen om te navigeren en met e-mail te werken.",
@@ -3059,7 +3083,8 @@
       "prevInThread": "Vorig bericht in het gesprek",
       "open": "Bericht openen",
       "backToList": "Terug naar de lijst / zoekopdracht wissen",
-      "search": "E-mail zoeken (in Instellingen: instellingen zoeken)",
+      "globalSearch": "Alles doorzoeken (e-mail, chat, bestanden, contacten, agenda, taken)",
+      "search": "Zoeken in de weergave (e-mail; in Instellingen: de instellingen)",
       "commandPalette": "Opdrachtpalet",
       "help": "Sneltoetsen tonen",
       "archive": "Archiveren",
@@ -3537,7 +3562,6 @@
   },
   "search": {
     "placeholder": "E-mail zoeken...",
-    "placeholderShortcut": "E-mail zoeken... (Ctrl+K)",
     "save": "Zoekopdracht opslaan",
     "saveHint": "Zoekopdracht opslaan (getoond in de mappenlijst)",
     "removeSaved": "Verwijderen uit opgeslagen zoekopdrachten",
@@ -4836,7 +4860,6 @@
     "searchMailOnly": "Deze zoekopdracht gebruikt filters die alleen voor e-mail gelden (zoals in: of has:), dus vindt hij geen chatberichten",
     "searchLoadMore": "Meer laden",
     "searchIndexing": "Oudere berichten worden nog geïndexeerd… {percent}",
-    "searchShowAll": "{count, plural, one {Tonen in chat} other {Alle # tonen in chat}}",
     "loadFailed": "Kon de chat niet laden",
     "unreadable": "Dit bericht kon niet worden ontsleuteld",
     "unsupported": "Dit soort bericht toont Rave nog niet",

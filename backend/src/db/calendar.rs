@@ -610,6 +610,47 @@ pub fn events_with_reminders(conn: &Connection, from: i64, to: i64) -> Result<Ve
     rows.collect::<Result<Vec<_>, _>>().map_err(|e| format!("Failed to read event row: {e}"))
 }
 
+/// The `WHERE` of a text search over events: each of `words` (at most 8) in
+/// the title, location or description (`LIKE`, so case is ignored for ASCII
+/// letters), with the `?N` patterns from `first`.
+pub(crate) fn search_where(cols: [&str; 3], words: usize, first: usize) -> String {
+    (0..words)
+        .map(|i| {
+            let n = first + i;
+            format!("({} LIKE ?{n} ESCAPE '\\' OR {} LIKE ?{n} ESCAPE '\\' OR {} LIKE ?{n} ESCAPE '\\')", cols[0], cols[1], cols[2])
+        })
+        .collect::<Vec<_>>()
+        .join(" AND ")
+}
+
+/// The words of a search as `LIKE` patterns (at most 8).
+pub(crate) fn search_patterns(q: &str) -> Vec<String> {
+    q.split_whitespace()
+        .take(8)
+        .map(|w| format!("%{}%", w.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_")))
+        .collect()
+}
+
+/// Events of Rave's own calendar (series as their master, changed
+/// occurrences as themselves) with every word of `q` in the title, location
+/// or description; the latest `limit` by start.
+pub fn search_events(conn: &Connection, q: &str, limit: usize) -> Result<Vec<CalendarEvent>, String> {
+    let patterns = search_patterns(q);
+    if patterns.is_empty() {
+        return Ok(Vec::new());
+    }
+    let sql = format!(
+        "SELECT {EVENT_SELECT_COLS} FROM calendar_events WHERE {} ORDER BY start_time DESC LIMIT {}",
+        search_where(["title", "location", "description"], patterns.len(), 1),
+        limit.min(500)
+    );
+    let mut stmt = conn.prepare(&sql).map_err(|e| format!("Failed to prepare search_events: {e}"))?;
+    let rows = stmt
+        .query_map(rusqlite::params_from_iter(patterns.iter()), row_to_event)
+        .map_err(|e| format!("Failed to search events: {e}"))?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(|e| format!("Failed to read event row: {e}"))
+}
+
 /// Get a single event by ID: a stored row (an event, a series' master or a
 /// changed occurrence), or an occurrence of a series by its occurrence id.
 pub fn get_event(conn: &Connection, id: &str) -> Result<Option<CalendarEvent>, String> {

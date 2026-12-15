@@ -142,7 +142,8 @@
     "markAllBoardsSeenPartly": "{count, plural, one {# tavle kunne ikke merkes} other {# tavler kunne ikke merkes}}",
     "markAllBoardsSeenFailed": "Kunne ikke merke tavlene som sett",
     "openChangedBoard": "Åpne {name} ({count})",
-    "files": "Filer"
+    "files": "Filer",
+    "searchEverything": "Søk i alt (Ctrl+K)"
   },
   "swipe": {
     "actions": {
@@ -3025,6 +3026,29 @@
     "openTasks": "Åpne Oppgaver",
     "openFiles": "Åpne Filer"
   },
+  "globalSearch": {
+    "title": "Søk i alt",
+    "placeholder": "Søk i e-post, chatter, filer, kontakter, hendelser og oppgaver",
+    "close": "Lukk søket",
+    "searching": "Søker…",
+    "hint": "Skriv minst to bokstaver for å søke. Handlinger og innstillinger vises mens du skriver.",
+    "noResults": "Ingenting funnet for «{query}»",
+    "results": "{count, plural, =0 {Ingen treff} one {# treff} other {# treff}}",
+    "keys": "↑ ↓ flytt · Enter åpner · Ctrl+Enter åpner i nytt vindu · Esc lukker",
+    "jumps": "Gå til",
+    "newMail": "Ny e-post",
+    "newEvent": "Ny hendelse",
+    "settingsSection": "Innstillinger › {section}",
+    "openChat": "Chat",
+    "openFolder": "Mappe",
+    "showAll": "Vis alle i {product}",
+    "timeout": "tok for lang tid",
+    "error": "kunne ikke søkes i",
+    "noSubject": "(Uten emne)",
+    "you": "Du",
+    "repeats": "Gjentas",
+    "done": "Ferdig"
+  },
   "shortcuts": {
     "title": "Hurtigtaster",
     "description": "Tilgjengelige hurtigtaster for å navigere og håndtere e-post.",
@@ -3059,7 +3083,8 @@
       "prevInThread": "Forrige melding i samtalen",
       "open": "Åpne meldingen",
       "backToList": "Tilbake til listen / tøm søket",
-      "search": "Søk i e-post (i Innstillinger: søk i innstillinger)",
+      "globalSearch": "Søk i alt (e-post, chat, filer, kontakter, kalender, oppgaver)",
+      "search": "Søk i visningen (e-post; i Innstillinger: innstillingene)",
       "commandPalette": "Kommandopalett",
       "help": "Vis hurtigtaster",
       "archive": "Arkiver",
@@ -3537,7 +3562,6 @@
   },
   "search": {
     "placeholder": "Søk i e-post …",
-    "placeholderShortcut": "Søk i e-post … (Ctrl+K)",
     "save": "Lagre søket",
     "saveHint": "Lagre søket (vises i mappelisten)",
     "removeSaved": "Fjern fra lagrede søk",
@@ -4836,7 +4860,6 @@
     "searchMailOnly": "Søket bruker filtre som bare gjelder e-post (som in: eller has:), så det finner ingen chatmeldinger",
     "searchLoadMore": "Vis flere",
     "searchIndexing": "Indekserer fortsatt eldre meldinger… {percent}",
-    "searchShowAll": "{count, plural, one {Vis i chat} other {Vis alle # i chat}}",
     "loadFailed": "Kunne ikke laste inn chatten",
     "unreadable": "Meldingen kunne ikke dekrypteres",
     "unsupported": "Denne typen melding vises ikke i Rave ennå",

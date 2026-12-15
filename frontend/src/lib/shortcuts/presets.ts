@@ -23,6 +23,7 @@ export const SHORTCUT_ACTIONS = [
   "prevInThread",
   "open",
   "backToList",
+  "globalSearch",
   "search",
   "commandPalette",
   "help",
@@ -76,8 +77,10 @@ export type ShortcutBindings = BindingMap<ShortcutAction>;
 
 /**
  * Gmail (support.google.com/mail/answer/6594), as far as Rave has the
- * feature. Ctrl/⌘+K and Ctrl/⌘+P (search, command palette) and the arrow keys
- * are Rave's own and in every set.
+ * feature. Ctrl/⌘+K and / (global search), Ctrl/⌘+P (command palette) and
+ * the arrow keys are Rave's own and in every set. Gmail's / (its search box)
+ * opens the global search, which searches mail too ("Show all in Mail" goes
+ * on to the mail search); the mail search field itself has no key here.
  */
 const GMAIL: ShortcutBindings = {
   compose: ["c"],
@@ -91,7 +94,7 @@ const GMAIL: ShortcutBindings = {
   prevInThread: ["p"],
   open: ["o", "Enter"],
   backToList: ["u", "Escape"],
-  search: ["/", "Mod+k"],
+  globalSearch: ["Mod+k", "/"],
   commandPalette: ["Mod+p"],
   help: ["?"],
   archive: ["e"],
@@ -143,7 +146,8 @@ const OUTLOOK: ShortcutBindings = {
   prev: ["ArrowUp", "Ctrl+,"],
   open: ["Enter"],
   backToList: ["Escape"],
-  search: ["Alt+q", "Mod+k"],
+  globalSearch: ["Mod+k", "/"],
+  search: ["Alt+q"],
   commandPalette: ["Mod+p"],
   help: ["?"],
   archive: ["e"],
@@ -177,7 +181,8 @@ const THUNDERBIRD: ShortcutBindings = {
   prev: ["b", "ArrowUp"],
   open: ["Enter"],
   backToList: ["Escape"],
-  search: ["Ctrl+Shift+K", "Mod+k"],
+  globalSearch: ["Mod+k", "/"],
+  search: ["Ctrl+Shift+K"],
   commandPalette: ["Mod+p"],
   help: ["?"],
   archive: ["a"],
@@ -212,8 +217,8 @@ export function resolveBindings(preset: ShortcutPresetId, overrides?: ShortcutOv
   return { ...base, ...(overrides ?? {}) };
 }
 
-/** Actions that may run from a text field (with Ctrl/⌘/Alt): search and the command palette. */
-export const ALLOWED_WHILE_TYPING: ReadonlySet<ShortcutAction> = new Set<ShortcutAction>(["search", "commandPalette"]);
+/** Actions that may run from a text field (with Ctrl/⌘/Alt): the searches and the command palette. */
+export const ALLOWED_WHILE_TYPING: ReadonlySet<ShortcutAction> = new Set<ShortcutAction>(["globalSearch", "search", "commandPalette"]);
 
 export type ShortcutGroupId = "compose" | "navigation" | "actions" | "selection" | "jumping";
 
@@ -222,7 +227,7 @@ export const SHORTCUT_GROUPS: { id: ShortcutGroupId; actions: ShortcutAction[] }
   { id: "compose", actions: ["compose", "reply", "replyAll", "forward", "send"] },
   {
     id: "navigation",
-    actions: ["next", "prev", "nextInThread", "prevInThread", "open", "backToList", "search", "commandPalette", "help"],
+    actions: ["next", "prev", "nextInThread", "prevInThread", "open", "backToList", "globalSearch", "search", "commandPalette", "help"],
   },
   {
     id: "actions",

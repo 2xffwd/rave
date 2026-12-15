@@ -2,8 +2,6 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { Children, isValidElement, type Key, type ReactNode } from "react";
 
-// The chat block over the results has its own tests (ChatSearch.test.tsx).
-vi.mock("@/components/chat/ChatSearchSection", () => ({ ChatSearchSection: () => null }));
 vi.mock("framer-motion", async () => {
   const React = await import("react");
   const { useRef, useEffect, useState } = React;

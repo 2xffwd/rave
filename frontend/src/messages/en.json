@@ -142,7 +142,8 @@
     "markAllBoardsSeenPartly": "{count, plural, one {# board could not be marked} other {# boards could not be marked}}",
     "markAllBoardsSeenFailed": "Could not mark the boards as seen",
     "openChangedBoard": "Open {name} ({count})",
-    "files": "Files"
+    "files": "Files",
+    "searchEverything": "Search everything (Ctrl+K)"
   },
   "swipe": {
     "actions": {
@@ -3025,6 +3026,29 @@
     "openTasks": "Open Tasks",
     "openFiles": "Open Files"
   },
+  "globalSearch": {
+    "title": "Search everything",
+    "placeholder": "Search mail, chats, files, contacts, events and tasks",
+    "close": "Close search",
+    "searching": "Searching…",
+    "hint": "Type at least two letters to search. Actions and settings show up as you type.",
+    "noResults": "Nothing found for “{query}”",
+    "results": "{count, plural, =0 {No results} one {# result} other {# results}}",
+    "keys": "↑ ↓ move · Enter opens · Ctrl+Enter opens in a new window · Esc closes",
+    "jumps": "Go to",
+    "newMail": "New mail",
+    "newEvent": "New event",
+    "settingsSection": "Settings › {section}",
+    "openChat": "Chat",
+    "openFolder": "Folder",
+    "showAll": "Show all in {product}",
+    "timeout": "took too long",
+    "error": "could not be searched",
+    "noSubject": "(No subject)",
+    "you": "You",
+    "repeats": "Repeats",
+    "done": "Done"
+  },
   "shortcuts": {
     "title": "Keyboard Shortcuts",
     "description": "Available keyboard shortcuts for navigating and acting on mail.",
@@ -3059,7 +3083,8 @@
       "prevInThread": "Previous message in the conversation",
       "open": "Open message",
       "backToList": "Back to the list / clear search",
-      "search": "Search mail (in Settings: search settings)",
+      "globalSearch": "Search everything (mail, chat, files, contacts, calendar, tasks)",
+      "search": "Search in the view (mail; in Settings: the settings)",
       "commandPalette": "Command palette",
       "help": "Show keyboard shortcuts",
       "archive": "Archive",
@@ -3537,7 +3562,6 @@
   },
   "search": {
     "placeholder": "Search mail...",
-    "placeholderShortcut": "Search mail... (Ctrl+K)",
     "save": "Save search",
     "saveHint": "Save search (shown in the folder list)",
     "removeSaved": "Remove from saved searches",
@@ -4836,7 +4860,6 @@
     "searchMailOnly": "This search uses mail-only filters (like in: or has:), so it finds no chat messages",
     "searchLoadMore": "Load more",
     "searchIndexing": "Still indexing older messages… {percent}",
-    "searchShowAll": "{count, plural, one {Show it in chat} other {Show all # in chat}}",
     "loadFailed": "Could not load the chat",
     "unreadable": "This message could not be decrypted",
     "unsupported": "This kind of message is not shown in Rave yet",

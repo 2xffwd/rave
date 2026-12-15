@@ -79,7 +79,7 @@ describe("SearchBar", () => {
 
   it("suggests people for from: and folders for in:, and fills in the value", () => {
     render(<SearchBar />);
-    const input = screen.getByPlaceholderText("Search mail... (Ctrl+K)") as HTMLInputElement;
+    const input = screen.getByPlaceholderText("Search mail...") as HTMLInputElement;
     fireEvent.focus(input);
     fireEvent.change(input, { target: { value: "from:" } });
     expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Majamaja@example.org"]);
@@ -109,7 +109,7 @@ describe("SearchBar", () => {
   it("shows recent searches on focus and runs one with the arrow keys", () => {
     mockRecent.list = ["from:ica", "sjätte sinnet"];
     render(<SearchBar />);
-    const input = screen.getByPlaceholderText("Search mail... (Ctrl+K)") as HTMLInputElement;
+    const input = screen.getByPlaceholderText("Search mail...") as HTMLInputElement;
 
     fireEvent.focus(input);
     expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["from:ica", "sjätte sinnet"]);
@@ -125,7 +125,7 @@ describe("SearchBar", () => {
   it("filters recent searches by what is typed and remembers Enter searches", () => {
     mockRecent.list = ["from:ica", "sjätte sinnet"];
     render(<SearchBar />);
-    const input = screen.getByPlaceholderText("Search mail... (Ctrl+K)") as HTMLInputElement;
+    const input = screen.getByPlaceholderText("Search mail...") as HTMLInputElement;
 
     fireEvent.focus(input);
     fireEvent.change(input, { target: { value: "sjä" } });
@@ -144,7 +144,7 @@ describe("SearchBar", () => {
   it("renders with empty input initially", () => {
     render(<SearchBar />);
 
-    const input = screen.getByPlaceholderText("Search mail... (Ctrl+K)") as HTMLInputElement;
+    const input = screen.getByPlaceholderText("Search mail...") as HTMLInputElement;
     expect(input.value).toBe("");
     expect(input.name).not.toBe("");
     expect(mockUiState.setSearchQuery).not.toHaveBeenCalled();
@@ -155,7 +155,7 @@ describe("SearchBar", () => {
   it("commits a valid query after 400ms debounce", () => {
     render(<SearchBar />);
 
-    const input = screen.getByPlaceholderText("Search mail... (Ctrl+K)") as HTMLInputElement;
+    const input = screen.getByPlaceholderText("Search mail...") as HTMLInputElement;
 
     fireEvent.change(input, {
       target: { value: "ab" },
@@ -178,7 +178,7 @@ describe("SearchBar", () => {
   it("clears committed search immediately when input is emptied", () => {
     render(<SearchBar />);
 
-    const input = screen.getByPlaceholderText("Search mail... (Ctrl+K)");
+    const input = screen.getByPlaceholderText("Search mail...");
 
     fireEvent.change(input, { target: { value: "ab" } });
     act(() => {
@@ -207,7 +207,7 @@ describe("SearchBar", () => {
   it("does not reactivate after clear during debounce", () => {
     render(<SearchBar />);
 
-    const input = screen.getByPlaceholderText("Search mail... (Ctrl+K)") as HTMLInputElement;
+    const input = screen.getByPlaceholderText("Search mail...") as HTMLInputElement;
 
     fireEvent.change(input, { target: { value: "valid" } });
     expect(input.value).toBe("valid");
@@ -236,7 +236,7 @@ describe("SearchBar", () => {
     mockUiState.searchQuery = "from:alice@example.com";
     render(<SearchBar />);
 
-    const input = screen.getByPlaceholderText("Search mail... (Ctrl+K)") as HTMLInputElement;
+    const input = screen.getByPlaceholderText("Search mail...") as HTMLInputElement;
     expect(input.value).toBe("from:alice@example.com");
 
     const removeBtn = screen.getByLabelText("Remove from filter");
@@ -248,7 +248,7 @@ describe("SearchBar", () => {
 
   it("cancels debounce on Escape", () => {
     render(<SearchBar />);
-    const input = screen.getByPlaceholderText("Search mail... (Ctrl+K)") as HTMLInputElement;
+    const input = screen.getByPlaceholderText("Search mail...") as HTMLInputElement;
 
     fireEvent.change(input, { target: { value: "valid" } });
     fireEvent.keyDown(input, { key: "Escape" });
@@ -262,7 +262,7 @@ describe("SearchBar", () => {
 
   it("cancels debounce on blur", () => {
     render(<SearchBar />);
-    const input = screen.getByPlaceholderText("Search mail... (Ctrl+K)") as HTMLInputElement;
+    const input = screen.getByPlaceholderText("Search mail...") as HTMLInputElement;
 
     fireEvent.change(input, { target: { value: "valid" } });
     fireEvent.blur(input);

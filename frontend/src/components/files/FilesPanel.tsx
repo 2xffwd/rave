@@ -177,6 +177,21 @@ export function FilesPanel() {
   const current = place.kind === "folder" ? list : place.kind === "recent" ? recent : place.kind === "trash" ? trash : place.kind === "search" ? search : null;
   const items = useMemo(() => current?.data?.items ?? [], [current?.data]);
   const path = place.kind === "folder" ? (list.data?.path ?? []) : [];
+
+  // A file opened from global search: selected, its preview open, once its folder has loaded.
+  const focus = useUiStore((s) => s.filesFocus);
+  const [focusShown, setFocusShown] = useState<number | null>(null);
+  if (focus !== null && focus !== focusShown && !current?.isPlaceholderData) {
+    const item = items.find((i) => i.id === focus);
+    if (item) {
+      setFocusShown(focus);
+      setSelected(new Set([focus]));
+      if (item.kind === "file") setPreview({ files: items.filter((i) => i.kind === "file"), id: focus });
+    }
+  }
+  useEffect(() => {
+    if (focus !== null && focus === focusShown) useUiStore.getState().setFilesFocus(null);
+  }, [focus, focusShown]);
   const inTrash = place.kind === "trash";
 
   const createFolder = useCreateFolder();

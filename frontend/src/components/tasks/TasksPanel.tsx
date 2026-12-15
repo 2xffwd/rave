@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { AddFab } from "@/components/shared/AddFab";
 import { InlineAdd } from "./InlineAdd";
 import { isEmptyQuery, matchesTaskQuery, needsMarks, parseTaskQuery } from "@/lib/taskQuery";
@@ -517,7 +517,17 @@ export function TasksPanel() {
   // A new task being written in the panel (New task, ＋), in the list open then.
   const [draft, setDraft] = useState<{ listId: number; title: string; column: string | null } | null>(null);
   // A search over all lists replaces the open list's tasks (on a phone: the lists).
-  const [search, setSearch] = useState("");
+  // "Show all in Tasks" from global search starts this search with its query.
+  const seed = useUiStore((s) => s.searchSeed);
+  const [search, setSearch] = useState(() => (seed?.view === "tasks" ? seed.query : ""));
+  const [seenSeed, setSeenSeed] = useState(seed);
+  if (seed !== seenSeed) {
+    setSeenSeed(seed);
+    if (seed?.view === "tasks") setSearch(seed.query);
+  }
+  useEffect(() => {
+    if (seed?.view === "tasks") useUiStore.getState().setSearchSeed(null);
+  }, [seed]);
   const query = useDebouncedValue(search.trim(), 250);
   const searching = search.trim() !== "" && query !== "";
   const create = useCreateTask();

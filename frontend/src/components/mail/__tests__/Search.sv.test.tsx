@@ -26,8 +26,6 @@ const { mockUiState, mockUseSearch } = vi.hoisted(() => ({
   mockUseSearch: vi.fn(),
 }));
 
-// The chat block over the results has its own tests (ChatSearch.test.tsx).
-vi.mock("@/components/chat/ChatSearchSection", () => ({ ChatSearchSection: () => null }));
 vi.mock("@/stores/useUiStore", () => ({
   useUiStore: (selector: (state: typeof mockUiState) => unknown) => selector(mockUiState),
 }));
@@ -59,7 +57,7 @@ const result = (uid: number, subject: string) => ({
 describe("search in Swedish", () => {
   it("shows the field, result count, chips and operator tips in Swedish", () => {
     renderWithIntl(<SearchBar />, { locale: "sv" });
-    const input = screen.getByPlaceholderText("Sök i e-post (Ctrl+K)") as HTMLInputElement;
+    const input = screen.getByPlaceholderText("Sök i e-post") as HTMLInputElement;
     expect(screen.getByText("3 träffar")).toBeTruthy();
     expect(screen.getByLabelText("Spara sökning")).toBeTruthy();
     // Operators stay as typed; is: states and "not" are translated.

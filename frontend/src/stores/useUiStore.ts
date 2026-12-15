@@ -188,8 +188,17 @@ export interface UiState {
   boardInviteFocus: string | null;
   /** A shared board (its list) to open with only its changed cards shown (the Tasks icon), until the board has read it. */
   boardChangedFocus: number | null;
-  /** Chat view: what is typed in the chat list's search field (also filled by "Show all in chat" in mail search). */
+  /** Chat view: what is typed in the chat list's search field (also filled by "Show all in Chat" in global search). */
   chatSearchQuery: string;
+  /** Global search (issue #116): the overlay is open. */
+  globalSearchOpen: boolean;
+  /**
+   * "Show all in Contacts / Tasks" from global search: the query their own
+   * search field starts with; the view takes it and clears it.
+   */
+  searchSeed: { view: "contacts" | "tasks"; query: string } | null;
+  /** Files view: a file to show (selected, its preview open) once its folder has loaded; from global search. */
+  filesFocus: number | null;
   /** The "Make task" dialog for this message (null: closed). */
   makeTaskFor: MakeTaskTarget | null;
   /** Active tab of the settings view (mirrored in the URL); "" is the list of
@@ -278,6 +287,9 @@ export interface UiState {
   setFilesPlace: (place: string | null, show?: boolean) => void;
   setWindowPlace: (place: WindowPlace | null) => void;
   setChatSearchQuery: (query: string) => void;
+  setGlobalSearchOpen: (open: boolean) => void;
+  setSearchSeed: (seed: { view: "contacts" | "tasks"; query: string } | null) => void;
+  setFilesFocus: (id: number | null) => void;
   setMakeTaskFor: (target: MakeTaskTarget | null) => void;
   toggleBulkSelect: (uid: MessageSelectionKey) => void;
   selectAllMessages: (uids: MessageSelectionKey[]) => void;
@@ -483,6 +495,12 @@ export const useUiStore: UseBoundStore<StoreApi<UiState>> = create<UiState>((set
     ),
   chatSearchQuery: "",
   setChatSearchQuery: (query) => set({ chatSearchQuery: query }),
+  globalSearchOpen: false,
+  setGlobalSearchOpen: (open) => set({ globalSearchOpen: open }),
+  searchSeed: null,
+  setSearchSeed: (seed) => set({ searchSeed: seed }),
+  filesFocus: null,
+  setFilesFocus: (id) => set({ filesFocus: id }),
   setMakeTaskFor: (target) => set({ makeTaskFor: target }),
   toggleBulkSelect: (uid) =>
     set((state) => {

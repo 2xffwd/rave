@@ -142,7 +142,8 @@
     "markAllBoardsSeenPartly": "{count, plural, one {# tavle kunne ikke markeres} other {# tavler kunne ikke markeres}}",
     "markAllBoardsSeenFailed": "Kunne ikke markere tavlerne som set",
     "openChangedBoard": "Åbn {name} ({count})",
-    "files": "Filer"
+    "files": "Filer",
+    "searchEverything": "Søg i alt (Ctrl+K)"
   },
   "swipe": {
     "actions": {
@@ -3025,6 +3026,29 @@
     "openTasks": "Åbn Opgaver",
     "openFiles": "Åbn Filer"
   },
+  "globalSearch": {
+    "title": "Søg i alt",
+    "placeholder": "Søg i mail, chats, filer, kontakter, begivenheder og opgaver",
+    "close": "Luk søgningen",
+    "searching": "Søger…",
+    "hint": "Skriv mindst to bogstaver for at søge. Handlinger og indstillinger vises, mens du skriver.",
+    "noResults": "Intet fundet for “{query}”",
+    "results": "{count, plural, =0 {Ingen resultater} one {# resultat} other {# resultater}}",
+    "keys": "↑ ↓ flyt · Enter åbner · Ctrl+Enter åbner i nyt vindue · Esc lukker",
+    "jumps": "Gå til",
+    "newMail": "Ny mail",
+    "newEvent": "Ny begivenhed",
+    "settingsSection": "Indstillinger › {section}",
+    "openChat": "Chat",
+    "openFolder": "Mappe",
+    "showAll": "Vis alle i {product}",
+    "timeout": "tog for lang tid",
+    "error": "kunne ikke søges",
+    "noSubject": "(Intet emne)",
+    "you": "Dig",
+    "repeats": "Gentages",
+    "done": "Færdig"
+  },
   "shortcuts": {
     "title": "Tastaturgenveje",
     "description": "Tastaturgenveje til at navigere og håndtere mail.",
@@ -3059,7 +3083,8 @@
       "prevInThread": "Forrige besked i samtalen",
       "open": "Åbn beskeden",
       "backToList": "Tilbage til listen / ryd søgningen",
-      "search": "Søg i mail (i Indstillinger: søg i indstillinger)",
+      "globalSearch": "Søg i alt (mail, chat, filer, kontakter, kalender, opgaver)",
+      "search": "Søg i visningen (mail; i Indstillinger: indstillingerne)",
       "commandPalette": "Kommandopalet",
       "help": "Vis tastaturgenveje",
       "archive": "Arkivér",
@@ -3537,7 +3562,6 @@
   },
   "search": {
     "placeholder": "Søg i mail…",
-    "placeholderShortcut": "Søg i mail… (Ctrl+K)",
     "save": "Gem søgning",
     "saveHint": "Gem søgning (vises i mappelisten)",
     "removeSaved": "Fjern fra gemte søgninger",
@@ -4836,7 +4860,6 @@
     "searchMailOnly": "Søgningen bruger filtre, der kun gælder mail (som in: eller has:), så den finder ingen chatbeskeder",
     "searchLoadMore": "Vis flere",
     "searchIndexing": "Indekserer stadig ældre beskeder… {percent}",
-    "searchShowAll": "{count, plural, one {Vis i chat} other {Vis alle # i chat}}",
     "loadFailed": "Kunne ikke indlæse chatten",
     "unreadable": "Beskeden kunne ikke dekrypteres",
     "unsupported": "Denne type besked vises ikke i Rave endnu",
