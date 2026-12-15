@@ -6,6 +6,10 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+### Fixed
+
+- **PSD and HEIC previews in Files showed a broken picture** when the address carried the account (`?account_id=…`): the version was added with a second `?`, so the server refused the request.
+
 ## [0.18.0] – 2026-12-15
 
 **Highlights.** This release brings **Files**: your own files and folders next to your mail, chat and calendar, with versions, trash, tags, a grid view with thumbnails, search that finds the text *inside* files (scans and photos too), *New* Word, Excel and PowerPoint documents, Google Drive and Takeout import, and *Mail attachments* and *Chat files* in one place. Documents open in ArtCraft's editors in the browser (beta).

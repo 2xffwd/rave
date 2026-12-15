@@ -56,7 +56,7 @@ export function FilePreview({ files, initial, onClose }: { files: FileEntry[]; i
       heicUrlOf={(a) => {
         const etag = fileOf(a)?.etag;
         const url = fileHeicPreviewUrl(Number(a.id));
-        return etag ? `${url}?v=${encodeURIComponent(etag)}` : url;
+        return etag ? `${url}${url.includes("?") ? "&" : "?"}v=${encodeURIComponent(etag)}` : url;
       }}
       imageEdit={(a) => {
         const file = fileOf(a);
