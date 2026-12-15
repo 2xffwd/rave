@@ -938,7 +938,7 @@ fn quoted(etag: &str) -> Option<HeaderValue> {
 
 /// Whether an `If-None-Match` (`weak`: `W/` tags count, `*` matches) or an
 /// `If-Range` (strong only) header names `etag`.
-fn etag_listed(header: &str, etag: &str, weak: bool) -> bool {
+pub(crate) fn etag_listed(header: &str, etag: &str, weak: bool) -> bool {
     header.split(',').map(str::trim).any(|t| {
         if weak && t == "*" {
             return true;

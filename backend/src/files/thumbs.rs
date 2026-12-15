@@ -1,4 +1,6 @@
-//! Thumbnails of pictures for the grid view of Files (issue #108): at most
+//! Thumbnails of pictures for the grid view of Files (issue #108) and the
+//! rows and tiles of its Mail attachments place (#115, kept as
+//! [`super::mail_thumbs`] says; [`Source::Bytes`]): at most
 //! [`SIZE`] pixels on the long side, upright by the EXIF orientation, made
 //! with the `image` crate on first view and kept per blob (so per version:
 //! a new version is a new blob) under `files/thumbs`, removed with the blob
@@ -67,19 +69,59 @@ pub fn make(data: &[u8]) -> Result<Thumb, EditError> {
     Ok(Thumb { mime: mime_of(&bytes), bytes })
 }
 
+/// Where the file a thumbnail is made of comes from: a blob on disk (Files)
+/// or bytes already in memory (a mail attachment, fetched from IMAP).
+#[derive(Debug, Clone, Copy)]
+pub enum Source<'a> {
+    /// The blob at `path`, of `size` bytes.
+    Blob { path: &'a Path, size: u64 },
+    Bytes(&'a [u8]),
+}
+
+impl Source<'_> {
+    fn size(&self) -> u64 {
+        match self {
+            Source::Blob { size, .. } => *size,
+            Source::Bytes(data) => data.len() as u64,
+        }
+    }
+
+    /// Up to `n` bytes from the start.
+    async fn head(&self, n: usize) -> std::io::Result<Vec<u8>> {
+        match self {
+            Source::Blob { path, .. } => read_head(path, n).await,
+            Source::Bytes(data) => Ok(data[..data.len().min(n)].to_vec()),
+        }
+    }
+
+    async fn read(&self) -> std::io::Result<Vec<u8>> {
+        match self {
+            Source::Blob { path, .. } => tokio::fs::read(path).await,
+            Source::Bytes(data) => Ok(data.to_vec()),
+        }
+    }
+}
+
 /// The thumbnail of the blob at `blob` (of `size` bytes), from the cache at
 /// `cached` or made and kept there, for `user` (the user hash: one worker
 /// at a time each). `None`: the blob is no picture or PDF this server
 /// reads, too large, or broken.
 pub async fn get_or_make(user: &str, blob: &Path, size: u64, cached: &Path) -> std::io::Result<Option<Thumb>> {
+    get_or_make_from(user, Source::Blob { path: blob, size }, cached).await
+}
+
+/// [`get_or_make`] for any [`Source`]: the one place that decides how a
+/// file becomes a thumbnail (in the server, or in the worker), so Files and
+/// mail attachments get the same kinds, limits and remembered failures.
+pub async fn get_or_make_from(user: &str, src: Source<'_>, cached: &Path) -> std::io::Result<Option<Thumb>> {
     if let Some(t) = read_cached(cached).await? {
         return Ok(t);
     }
-    if size > MAX_BYTES {
+    if src.size() > MAX_BYTES {
         return Ok(None);
     }
     // What it is, from its first bytes (`pdf_thumb::is_pdf` looks at 1 KB).
-    let head = read_head(blob, 1024).await?;
+    let head = src.head(1024).await?;
     if render::is_heif(&head) || pdf_thumb::is_pdf(&head) {
         let pdf = !render::is_heif(&head);
         if !pdf && !render::available() {
@@ -93,7 +135,7 @@ pub async fn get_or_make(user: &str, blob: &Path, size: u64, cached: &Path) -> s
         if let Some(t) = read_cached(cached).await? {
             return Ok(t);
         }
-        let data = tokio::fs::read(blob).await?;
+        let data = src.read().await?;
         return if pdf {
             in_worker(render::pdf_to_jpeg_in(&slot, &data, SIZE, JPEG_QUALITY).await, "PDF", cached).await
         } else {
@@ -104,7 +146,7 @@ pub async fn get_or_make(user: &str, blob: &Path, size: u64, cached: &Path) -> s
     if let Some(t) = read_cached(cached).await? {
         return Ok(t);
     }
-    let data = tokio::fs::read(blob).await?;
+    let data = src.read().await?;
     let made = tokio::task::spawn_blocking(move || make(&data)).await.map_err(std::io::Error::other)?;
     let thumb = made.ok();
     write_cached(cached, thumb.as_ref().map_or(&[][..], |t| &t.bytes)).await;
@@ -161,7 +203,7 @@ async fn in_worker(made: Result<Vec<u8>, OcrError>, what: &str, cached: &Path) -
 }
 
 /// `Some(None)`: remembered as no thumbnail; `None`: not made yet.
-async fn read_cached(path: &Path) -> std::io::Result<Option<Option<Thumb>>> {
+pub async fn read_cached(path: &Path) -> std::io::Result<Option<Option<Thumb>>> {
     match tokio::fs::read(path).await {
         Ok(bytes) if bytes.is_empty() => Ok(Some(None)),
         Ok(bytes) => Ok(Some(Some(Thumb { mime: mime_of(&bytes), bytes }))),
@@ -172,7 +214,7 @@ async fn read_cached(path: &Path) -> std::io::Result<Option<Option<Thumb>>> {
 
 /// Keep a thumbnail (written aside and renamed, so a reader never sees half
 /// of one). A failure only means it is made again next time.
-async fn write_cached(path: &Path, bytes: &[u8]) {
+pub async fn write_cached(path: &Path, bytes: &[u8]) {
     let Some(dir) = path.parent() else { return };
     if let Err(e) = tokio::fs::create_dir_all(dir).await {
         tracing::warn!(error = %e, "Files: could not make the thumbnail directory");
@@ -186,7 +228,7 @@ async fn write_cached(path: &Path, bytes: &[u8]) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     fn picture(w: u32, h: u32, alpha: bool, format: ImageFormat) -> Vec<u8> {
@@ -222,7 +264,7 @@ mod tests {
     /// binary): input that starts with "%PDF-1.7 broken" is unreadable,
     /// "%PDF-1.7 crash" kills the worker, anything else gives the JPEG this
     /// returns. The real worker: tests/pdf_thumb_worker.rs.
-    fn fake_worker() -> &'static [u8] {
+    pub(crate) fn fake_worker() -> &'static [u8] {
         static JPEG: LazyLock<(tempfile::TempDir, Vec<u8>)> = LazyLock::new(|| {
             let dir = tempfile::TempDir::new().unwrap();
             let jpeg = picture(64, 48, false, ImageFormat::Jpeg);
