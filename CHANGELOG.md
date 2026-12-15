@@ -14,6 +14,8 @@ version may change configuration or behaviour. Details of each change are in
 - **The app's badge follows chats read elsewhere**: reading a room on another device now sends the badge push too.
 - **MCP: agents can edit and discard the drafts they made (update_draft, delete_draft).** They can also change and discard drafts you wrote in Rave, which stay yours: an agent still sends only drafts agents made. `get_message` and `search_mail` give a draft's `draft_id`, so an agent that lost it finds it again. See [MCP](docs/mcp.md).
 
+- **Office previews in the Debian/Proxmox LXC install, without Gotenberg.** Word, PowerPoint, OpenDocument text and RTF attachments and files are previewed by Rave's converter (`rave-office-convert`, now in the release tarballs) with ArtCraft's command-line tools, as a sandboxed systemd service with no network of its own, behind a socket on `127.0.0.1:3000`. On by default for new installs (`RAVE_OFFICE=0` leaves it out); `rave-admin office status|install|remove`; `rave-admin update` keeps the tools on the release's pinned versions, and installs made before say once how to turn it on. See [deploy/lxc](deploy/lxc/README.md#office-previews).
+
 ### Changed
 
 - **Files is on by default in the all-in-one image and the umbrelOS and CasaOS apps** (`FILES_ENABLED=false` turns it off); the Unraid template has a Files field and describes 0.18's attachment search without Tika.
