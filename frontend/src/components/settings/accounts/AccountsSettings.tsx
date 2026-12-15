@@ -11,7 +11,7 @@ import { useGoogleCalendars } from "@/hooks/useGoogleCalendars";
 import { useIdentities } from "@/hooks/useIdentities";
 import { useServerCapability } from "@/hooks/usePgp";
 import { DemoLocked, LOCKED_CLASS, useDemo } from "@/components/shared/DemoLocked";
-import { translate, useTranslations } from "@/lib/i18n";
+import { getLocale, translate, useTranslations } from "@/lib/i18n";
 import { useSettingsTarget } from "@/lib/settingsTarget";
 import { formatDate } from "../format";
 import { SettingsLoading, SettingsPage, SettingsSection } from "../SettingsUi";
@@ -46,15 +46,50 @@ const CALENDAR_OUTCOMES = {
   unavailable: ["outcomeUnavailable", "error"],
 } as const;
 
+/** What a Google connect turned on (`&connected=calendar,contacts,tasks,drive`) → its name's key. */
+const GOOGLE_FEATURES = { calendar: "featureCalendars", contacts: "featureContacts", tasks: "featureTasks", drive: "featureDrive" } as const;
+
+/**
+ * The message for a Google connect that went through: the account and what
+ * it turned on ("anna@gmail.com connected: calendars and Google Drive"), or
+ * the general one from servers that do not say.
+ */
+function googleConnectedText(q: URLSearchParams): string {
+  const t = translate("settings.calendars");
+  const account = q.get("account");
+  const names = (q.get("connected") ?? "")
+    .split(",")
+    .filter((f): f is keyof typeof GOOGLE_FEATURES => f in GOOGLE_FEATURES)
+    .map((f) => t(GOOGLE_FEATURES[f]));
+  if (!account || names.length === 0) return t("outcomeConnected");
+  let what: string;
+  try {
+    what = new Intl.ListFormat(getLocale(), { type: "conjunction" }).format(names);
+  } catch {
+    what = names.join(", ");
+  }
+  return t("outcomeConnectedWhat", { account, what });
+}
+
 /** Say how a sign-in went, then drop the note from the URL. Returns which sign-in it was. */
 function announceOutcome(): "mail" | "calendar" | null {
+  const q = new URLSearchParams(window.location.search);
+  // A Drive connect started in Files goes back there (FilesImport takeDriveConnectReturn).
+  if (q.has("google_for")) return null;
   const mail = window.location.search.match(/[?&]fetch_oauth=(\w+)/);
   const calendar = window.location.search.match(/[?&]google=(\w+)/);
   if (!mail && !calendar) return null;
-  const [key, kind] = mail
-    ? (MAIL_OUTCOMES[mail[1] as keyof typeof MAIL_OUTCOMES] ?? MAIL_OUTCOMES.failed)
-    : (CALENDAR_OUTCOMES[calendar![1] as keyof typeof CALENDAR_OUTCOMES] ?? CALENDAR_OUTCOMES.failed);
-  const text = translate(mail ? "settings.otherAccounts" : "settings.calendars")(key);
+  let text: string;
+  let kind: "success" | "error";
+  if (mail) {
+    const [key, k] = MAIL_OUTCOMES[mail[1] as keyof typeof MAIL_OUTCOMES] ?? MAIL_OUTCOMES.failed;
+    text = translate("settings.otherAccounts")(key);
+    kind = k;
+  } else {
+    const [key, k] = CALENDAR_OUTCOMES[calendar![1] as keyof typeof CALENDAR_OUTCOMES] ?? CALENDAR_OUTCOMES.failed;
+    text = key === "outcomeConnected" ? googleConnectedText(q) : translate("settings.calendars")(key);
+    kind = k;
+  }
   if (kind === "success") toast.success(text);
   else toast.error(text);
   history.replaceState(null, "", window.location.pathname + window.location.hash);

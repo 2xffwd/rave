@@ -569,7 +569,12 @@
       "outcomeFailed": "Google n’a pas accepté la connexion ; réessayez",
       "outcomeUnavailable": "Les agendas Google ne sont pas configurés sur ce serveur",
       "accountsMoved": "Agendas Google et abonnements",
-      "accountsMovedHint": "Les comptes Google et leurs agendas se trouvent sous <link>Mon compte › Comptes</link>, avec le reste de chaque compte. Les abonnements d’agenda (adresses .ics et webcal://) sont sur la même page, sous les comptes."
+      "accountsMovedHint": "Les comptes Google et leurs agendas se trouvent sous <link>Mon compte › Comptes</link>, avec le reste de chaque compte. Les abonnements d’agenda (adresses .ics et webcal://) sont sur la même page, sous les comptes.",
+      "outcomeConnectedWhat": "{account} connecté : {what}",
+      "featureCalendars": "agendas",
+      "featureContacts": "contacts",
+      "featureTasks": "tâches",
+      "featureDrive": "Google Drive"
     },
     "contacts": {
       "title": "Contacts",
@@ -5518,7 +5523,13 @@
         "encrypted": "chiffré",
         "link": "un lien",
         "failed": "en échec"
-      }
+      },
+      "connectedDrive": "Google Drive est connecté pour {email}. Vous pouvez l'importer maintenant.",
+      "noDriveGranted": "Google n'a pas accordé l'accès à Drive. Connectez-vous de nouveau et cochez la case de vos fichiers Google Drive.",
+      "connectCancelled": "La connexion de Google Drive a été annulée.",
+      "connectExpired": "La connexion à Google a pris trop de temps ; réessayez.",
+      "connectFailed": "Google n'a pas accepté la connexion ; réessayez.",
+      "connectUnavailable": "La connexion avec Google n'est pas configurée sur ce serveur."
     },
     "saveEditedImageHint": "L’image modifiée est enregistrée comme nouveau fichier, avec un lien vers son message.",
     "dragItems": "{count, plural, one {# élément} other {# éléments}}",

@@ -999,6 +999,24 @@ describe("Accounts", () => {
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith(expect.stringMatching(/Google account connected/)));
   });
 
+  it("names the Google account and what the connect turned on", async () => {
+    window.history.replaceState(null, "", "/mail?google=connected&account=anna%40example.com&connected=calendar%2Cdrive#/settings/accounts");
+    renderIt();
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("anna@example.com connected: calendars and Google Drive"));
+    expect(window.location.search).toBe("");
+    toast.success.mockClear();
+    window.history.replaceState(null, "", "/mail?google=connected&account=anna%40example.com&connected=contacts#/settings/accounts");
+    renderIt();
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("anna@example.com connected: contacts"));
+    // A Drive connect started in Files is announced there, not here.
+    toast.success.mockClear();
+    window.history.replaceState(null, "", "/mail?google=connected&account=anna%40example.com&connected=drive&google_for=files-import#/files");
+    renderIt();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(toast.success).not.toHaveBeenCalled();
+    window.history.replaceState(null, "", "/");
+  });
+
   it("speaks Swedish", async () => {
     renderIt("sv");
     const g = await card("Gmail");

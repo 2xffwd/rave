@@ -569,7 +569,12 @@
       "outcomeFailed": "Google godtog inte inloggningen; försök igen",
       "outcomeUnavailable": "Google-kalendrar är inte konfigurerade på den här servern",
       "accountsMoved": "Google-kalendrar och prenumerationer",
-      "accountsMovedHint": "Google-konton och deras kalendrar finns under <link>Mitt konto › Konton</link>, tillsammans med resten av kontot. Kalenderprenumerationer (.ics- och webcal://-adresser) finns på samma sida, under kontona."
+      "accountsMovedHint": "Google-konton och deras kalendrar finns under <link>Mitt konto › Konton</link>, tillsammans med resten av kontot. Kalenderprenumerationer (.ics- och webcal://-adresser) finns på samma sida, under kontona.",
+      "outcomeConnectedWhat": "{account} är anslutet: {what}",
+      "featureCalendars": "kalendrar",
+      "featureContacts": "kontakter",
+      "featureTasks": "uppgifter",
+      "featureDrive": "Google Drive"
     },
     "contacts": {
       "title": "Kontakter",
@@ -5518,7 +5523,13 @@
         "encrypted": "krypterad",
         "link": "en länk",
         "failed": "misslyckades"
-      }
+      },
+      "connectedDrive": "Google Drive är anslutet för {email}. Du kan importera nu.",
+      "noDriveGranted": "Google gav inte åtkomst till Drive. Anslut igen och kryssa i rutan för dina Google Drive-filer.",
+      "connectCancelled": "Anslutningen av Google Drive avbröts.",
+      "connectExpired": "Inloggningen hos Google tog för lång tid; försök igen.",
+      "connectFailed": "Google godtog inte inloggningen; försök igen.",
+      "connectUnavailable": "Inloggning med Google är inte konfigurerad på den här servern."
     },
     "saveEditedImageHint": "Den redigerade bilden sparas som en ny fil med en länk till sitt meddelande.",
     "dragItems": "{count, plural, one {# objekt} other {# objekt}}",

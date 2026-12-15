@@ -569,7 +569,12 @@
       "outcomeFailed": "Google did not accept the login; try again",
       "outcomeUnavailable": "Google calendars are not set up on this server",
       "accountsMoved": "Google calendars and subscriptions",
-      "accountsMovedHint": "Google accounts and their calendars are under <link>My account › Accounts</link>, with the rest of each account. Calendar subscriptions (.ics and webcal:// addresses) are on the same page, below the accounts."
+      "accountsMovedHint": "Google accounts and their calendars are under <link>My account › Accounts</link>, with the rest of each account. Calendar subscriptions (.ics and webcal:// addresses) are on the same page, below the accounts.",
+      "outcomeConnectedWhat": "{account} connected: {what}",
+      "featureCalendars": "calendars",
+      "featureContacts": "contacts",
+      "featureTasks": "tasks",
+      "featureDrive": "Google Drive"
     },
     "contacts": {
       "title": "Contacts",
@@ -5518,7 +5523,13 @@
         "encrypted": "encrypted",
         "link": "a link",
         "failed": "failed"
-      }
+      },
+      "connectedDrive": "Google Drive connected for {email}. You can import it now.",
+      "noDriveGranted": "Google didn't grant access to Drive. Connect again and tick \"See and download all your Google Drive files\".",
+      "connectCancelled": "Connecting Google Drive was cancelled.",
+      "connectExpired": "The Google sign-in took too long; try again.",
+      "connectFailed": "Google did not accept the sign-in; try again.",
+      "connectUnavailable": "Google sign-in is not set up on this server."
     },
     "saveEditedImageHint": "The edited picture is saved as a new file with a link to its message.",
     "dragItems": "{count, plural, one {# item} other {# items}}",

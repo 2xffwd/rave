@@ -28,7 +28,6 @@ use api_error::Refusal;
 const AUTH_URL: &str = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
 const API: &str = "https://www.googleapis.com/calendar/v3";
-const SCOPE: &str = "openid email https://www.googleapis.com/auth/calendar";
 /// The calendar scope alone, added to a mail sign-in that also turns the
 /// calendar on (one Google sign-in for both, see `adopt`).
 pub const CALENDAR_SCOPE: &str = "https://www.googleapis.com/auth/calendar";
@@ -48,6 +47,132 @@ pub struct Extra {
     pub tasks: bool,
     pub contacts: bool,
     pub drive: bool,
+}
+
+impl Extra {
+    /// Whether a connect asking for these also asks for the calendar: always,
+    /// except a connect for Google Drive alone (Files → Import), which must
+    /// not turn the calendar on for an account that did not have it.
+    pub fn asks_calendar(self) -> bool {
+        !(self.drive && !self.tasks && !self.contacts)
+    }
+}
+
+/// What a Google grant holds (or what a connect asked for): the parts of
+/// Google that Rave uses.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Features {
+    pub calendar: bool,
+    pub tasks: bool,
+    pub contacts: bool,
+    pub drive: bool,
+}
+
+impl Features {
+    /// The features of a space-separated scope list.
+    pub fn of_scopes(scopes: &str) -> Self {
+        let has = |x: &str| scopes.split_whitespace().any(|s| s == x);
+        Features { calendar: has(CALENDAR_SCOPE), tasks: has(TASKS_SCOPE), contacts: has(CONTACTS_SCOPE), drive: has(DRIVE_SCOPE) }
+    }
+
+    /// What a connect asks for.
+    pub fn asked(extra: Extra) -> Self {
+        Features { calendar: extra.asks_calendar(), tasks: extra.tasks, contacts: extra.contacts, drive: extra.drive }
+    }
+
+    fn and(self, o: Self) -> Self {
+        Features { calendar: self.calendar && o.calendar, tasks: self.tasks && o.tasks, contacts: self.contacts && o.contacts, drive: self.drive && o.drive }
+    }
+
+    fn minus(self, o: Self) -> Self {
+        Features { calendar: self.calendar && !o.calendar, tasks: self.tasks && !o.tasks, contacts: self.contacts && !o.contacts, drive: self.drive && !o.drive }
+    }
+
+    pub fn is_empty(self) -> bool {
+        self == Features::default()
+    }
+
+    /// As the callback's query names them: `calendar,tasks,contacts,drive`.
+    pub fn names(self) -> String {
+        [(self.calendar, "calendar"), (self.tasks, "tasks"), (self.contacts, "contacts"), (self.drive, "drive")]
+            .iter()
+            .filter(|(on, _)| *on)
+            .map(|(_, n)| *n)
+            .collect::<Vec<_>>()
+            .join(",")
+    }
+
+    /// What a connect turned on: what was asked for and granted that the
+    /// account did not hold before (`before`: `None` for a new account), or,
+    /// when it held it all already (a reconnect), what was asked and granted.
+    pub fn connected(asked: Self, granted: Self, before: Option<Self>) -> Self {
+        let got = asked.and(granted);
+        let new = before.map_or(got, |b| got.minus(b));
+        if new.is_empty() { got } else { new }
+    }
+}
+
+/// Whether a grant holds the calendar (`None`: not known, an account
+/// connected before scopes were kept, always for the calendar).
+pub fn has_calendar_scope(scopes: Option<&str>) -> bool {
+    scopes.is_none_or(|s| s.split_whitespace().any(|x| x == CALENDAR_SCOPE))
+}
+
+/// Where the browser goes after Google's consent: one of these, never a URL
+/// from the request (no open redirect). Kept in the signed `state`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ReturnTo {
+    /// Settings → Accounts (the default).
+    #[default]
+    Settings,
+    /// Files → Import, its dialog opened again.
+    FilesImport,
+}
+
+impl ReturnTo {
+    /// An allow-listed name; `None` for anything else.
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "settings" => Some(ReturnTo::Settings),
+            "files-import" => Some(ReturnTo::FilesImport),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ReturnTo::Settings => "settings",
+            ReturnTo::FilesImport => "files-import",
+        }
+    }
+}
+
+/// How a connect was started: in the Android app (`app`, see
+/// `crate::routes::oauth_bounce`) and where to return to.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Flow {
+    pub app: bool,
+    pub to: ReturnTo,
+}
+
+/// A genuine, recent OAuth `state` opened: who it was issued for and how.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OAuthState {
+    pub user_hash: String,
+    pub nonce: String,
+    pub app: bool,
+    pub to: ReturnTo,
+    /// What the connect asked Google for.
+    pub asked: Features,
+}
+
+/// An account connected: its address, what the connect turned on and what
+/// the grant holds now (the user can untick scopes on Google's page).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Connected {
+    pub email: String,
+    pub features: Features,
+    pub granted: Features,
 }
 
 /// An OAuth `state` is valid this long (the user logs in at Google meanwhile).
@@ -141,28 +266,40 @@ impl GoogleCalendar {
     /// challenge of the verifier kept in the same cookie (see
     /// [`cookie_value`]): an intercepted code cannot be exchanged without it.
     ///
-    /// `app`: started in the Android app, so a callback without the cookie is
-    /// bounced to the app (see `crate::routes::oauth_bounce`).
+    /// `flow.app`: started in the Android app, so a callback without the
+    /// cookie is bounced to the app (see `crate::routes::oauth_bounce`);
+    /// `flow.to`: where the browser returns to afterwards. Both, and what is
+    /// asked for, travel in the sealed `state`.
     #[cfg(test)]
     pub fn auth_url(&self, user_hash: &str, nonce: &str, challenge: &str, login_hint: Option<&str>, app: bool) -> String {
-        self.auth_url_with(user_hash, nonce, challenge, login_hint, app, Extra::default())
+        self.auth_url_with(user_hash, nonce, challenge, login_hint, Flow { app, to: ReturnTo::Settings }, Extra::default())
     }
 
     /// [`Self::auth_url`], also asking for Google Tasks when `tasks`,
-    /// Google Contacts when `contacts` and Google Drive (read only) when `drive`.
-    pub fn auth_url_with(&self, user_hash: &str, nonce: &str, challenge: &str, login_hint: Option<&str>, app: bool, extra: Extra) -> String {
-        let app = if app { "|app" } else { "" };
-        let mut scope = SCOPE.to_string();
-        if extra.tasks {
-            scope = format!("{scope} {TASKS_SCOPE}");
+    /// Google Contacts when `contacts` and Google Drive (read only) when
+    /// `drive`. Drive alone does not ask for the calendar ([`Extra::asks_calendar`]).
+    pub fn auth_url_with(&self, user_hash: &str, nonce: &str, challenge: &str, login_hint: Option<&str>, flow: Flow, extra: Extra) -> String {
+        let asked = Features::asked(extra);
+        let mut scope = "openid email".to_string();
+        let mut flags = Vec::new();
+        if flow.app {
+            flags.push("app".to_string());
         }
-        if extra.contacts {
-            scope = format!("{scope} {CONTACTS_SCOPE}");
+        if flow.to != ReturnTo::Settings {
+            flags.push(format!("to:{}", flow.to.as_str()));
         }
-        if extra.drive {
-            scope = format!("{scope} {DRIVE_SCOPE}");
+        for (on, s, name) in [
+            (asked.calendar, CALENDAR_SCOPE, "calendar"),
+            (asked.tasks, TASKS_SCOPE, "tasks"),
+            (asked.contacts, CONTACTS_SCOPE, "contacts"),
+            (asked.drive, DRIVE_SCOPE, "drive"),
+        ] {
+            if on {
+                scope = format!("{scope} {s}");
+                flags.push(format!("ask:{name}"));
+            }
         }
-        let state = B64.encode(self.seal(format!("{user_hash}|{}|{nonce}{app}", now() + STATE_TTL_SECS).as_bytes()));
+        let state = B64.encode(self.seal(format!("{user_hash}|{}|{nonce}|{}", now() + STATE_TTL_SECS, flags.join(",")).as_bytes()));
         let mut q = vec![
             ("client_id", self.client_id.as_str()),
             ("redirect_uri", self.redirect_uri.as_str()),
@@ -184,24 +321,47 @@ impl GoogleCalendar {
         format!("{AUTH_URL}?{}", query.join("&"))
     }
 
-    /// The user an OAuth `state` was issued for and the PKCE verifier, if the
-    /// state is genuine, recent and was issued to this browser (the cookie,
+    /// The opened state and the PKCE verifier, if the state is genuine,
+    /// recent and was issued to this browser (the cookie,
     /// `<nonce>.<verifier>`, carries its nonce).
-    pub fn verify_state(&self, state: &str, cookie: Option<&str>) -> Option<(String, String)> {
-        let (user_hash, nonce, _) = self.open_state(state)?;
+    pub fn verify_state(&self, state: &str, cookie: Option<&str>) -> Option<(OAuthState, String)> {
+        let st = self.open_state(state)?;
         let (cookie_nonce, verifier) = cookie?.split_once('.')?;
-        let same_browser = !cookie_nonce.is_empty() && cookie_nonce == nonce && !verifier.is_empty();
-        same_browser.then(|| (user_hash, verifier.to_string()))
+        let same_browser = !cookie_nonce.is_empty() && cookie_nonce == st.nonce && !verifier.is_empty();
+        same_browser.then(|| (st, verifier.to_string()))
     }
 
-    /// A genuine, recent state (whichever browser brings it): the user, the
-    /// nonce and whether it was started in the app.
-    pub fn open_state(&self, state: &str) -> Option<(String, String, bool)> {
+    /// A genuine, recent state (whichever browser brings it). Its flags
+    /// (`app`, `to:<target>`, `ask:<feature>`) come after the nonce; a state
+    /// without `ask:` flags (issued before they were kept) asked for the
+    /// calendar. A target not on the list is refused (the state is sealed,
+    /// so only a newer server's state could carry one).
+    pub fn open_state(&self, state: &str) -> Option<OAuthState> {
         let plain = String::from_utf8(self.open(&B64.decode(state).ok()?)?).ok()?;
         let mut parts = plain.splitn(4, '|');
         let (user_hash, exp, nonce) = (parts.next()?, parts.next()?, parts.next()?);
-        let app = parts.next() == Some("app");
-        (exp.parse::<i64>().ok()? >= now()).then(|| (user_hash.to_string(), nonce.to_string(), app))
+        let (mut app, mut to, mut asked, mut any_ask) = (false, ReturnTo::Settings, Features::default(), false);
+        for flag in parts.next().unwrap_or("").split(',').filter(|f| !f.is_empty()) {
+            match flag.split_once(':') {
+                None if flag == "app" => app = true,
+                Some(("to", t)) => to = ReturnTo::parse(t)?,
+                Some(("ask", f)) => {
+                    any_ask = true;
+                    match f {
+                        "calendar" => asked.calendar = true,
+                        "tasks" => asked.tasks = true,
+                        "contacts" => asked.contacts = true,
+                        "drive" => asked.drive = true,
+                        _ => {}
+                    }
+                }
+                _ => {}
+            }
+        }
+        if !any_ask {
+            asked.calendar = true;
+        }
+        (exp.parse::<i64>().ok()? >= now()).then(|| OAuthState { user_hash: user_hash.to_string(), nonce: nonce.to_string(), app, to, asked })
     }
 
     /// Where Google sends the browser back to.
@@ -494,6 +654,9 @@ pub struct AccountView {
     pub contacts: crate::contacts::google::GoogleContactsView,
     /// The grant holds Google Drive (read only), for importing it into Files.
     pub drive_scope: bool,
+    /// The grant holds the calendar (false: connected for Drive alone, its
+    /// calendar off).
+    pub calendar_scope: bool,
 }
 
 #[derive(Serialize)]
@@ -521,6 +684,7 @@ pub fn list_accounts(conn: &Connection) -> Result<Vec<AccountView>, String> {
                     contacts_scope: crate::contacts::google::has_contacts_scope(r.get::<_, Option<String>>(3)?.as_deref()),
                     contacts: Default::default(),
                     drive_scope: crate::files_import::drive::has_drive_scope(r.get::<_, Option<String>>(3)?.as_deref()),
+                    calendar_scope: has_calendar_scope(r.get::<_, Option<String>>(3)?.as_deref()),
                 })
             })?
             .collect()
@@ -572,8 +736,12 @@ fn set_selected_in(conn: &Connection, account_id: i64, calendar_id: &str, select
 
 impl GoogleCalendar {
     /// Finish connecting: trade the login code (with the PKCE verifier) for
-    /// tokens and store the account.
-    pub async fn connect(&self, pool: &db::pool::DbPoolManager, user_hash: &str, code: &str, verifier: &str) -> Result<String, String> {
+    /// tokens and store the account. `asked`: what the connect asked for, to
+    /// say what it turned on. Only the grant's scopes are stored: the
+    /// account's calendar selection, Tasks and Contacts switches are kept as
+    /// they were (a new account starts with Tasks and Contacts off, and its
+    /// calendar synced only when the grant holds it, see [`has_calendar_scope`]).
+    pub async fn connect(&self, pool: &db::pool::DbPoolManager, user_hash: &str, code: &str, verifier: &str, asked: Features) -> Result<Connected, String> {
         let tokens: TokenResponse = self
             .http
             .post(TOKEN_URL)
@@ -601,18 +769,36 @@ impl GoogleCalendar {
         let sealed = self.seal(refresh.as_bytes());
         let expires = now() + tokens.expires_in - 60;
         let email2 = email.clone();
-        db::pool::with_user_db(pool, user_hash, move |conn| {
-            conn.execute(
-                "INSERT INTO google_accounts (email, refresh_token_enc, access_token, access_expires, scopes) VALUES (?1, ?2, ?3, ?4, ?5)
-                 ON CONFLICT(email) DO UPDATE SET refresh_token_enc = ?2, access_token = ?3, access_expires = ?4,
-                     scopes = COALESCE(?5, scopes)",
-                params![email2, sealed, tokens.access_token, expires, tokens.scope],
-            )
-            .map_err(|e| e.to_string())?;
-            db::fetch_accounts::link_calendars(conn)
+        let (before, after) = db::pool::with_user_db(pool, user_hash, move |conn| {
+            crate::db::write_atomic(conn, |conn| {
+                // What the account held before (`None`: a new account; NULL
+                // scopes: connected before they were kept, for the calendar).
+                let before: Option<Option<String>> = conn
+                    .query_row("SELECT scopes FROM google_accounts WHERE email = ?1", [&email2], |r| r.get(0))
+                    .optional()
+                    .map_err(|e| e.to_string())?;
+                conn.execute(
+                    "INSERT INTO google_accounts (email, refresh_token_enc, access_token, access_expires, scopes) VALUES (?1, ?2, ?3, ?4, ?5)
+                     ON CONFLICT(email) DO UPDATE SET refresh_token_enc = ?2, access_token = ?3, access_expires = ?4,
+                         scopes = COALESCE(?5, scopes)",
+                    params![email2, sealed, tokens.access_token, expires, tokens.scope],
+                )
+                .map_err(|e| e.to_string())?;
+                let after: Option<String> =
+                    conn.query_row("SELECT scopes FROM google_accounts WHERE email = ?1", [&email2], |r| r.get(0)).map_err(|e| e.to_string())?;
+                db::fetch_accounts::link_calendars(conn)?;
+                Ok((before, after))
+            })
         })
         .await?;
-        Ok(email)
+        let held = |s: &Option<String>| s.as_deref().map_or(Features { calendar: true, ..Default::default() }, Features::of_scopes);
+        // Google sent no scope list: what was asked for (on top of what it held).
+        let granted = match &after {
+            Some(s) => Features::of_scopes(s),
+            None => Features { calendar: true, ..asked },
+        };
+        let features = Features::connected(asked, granted, before.as_ref().map(held));
+        Ok(Connected { email, features, granted })
     }
 
     /// Keep the calendar connection of a Google sign-in made for mail that
@@ -635,8 +821,11 @@ impl GoogleCalendar {
                 "INSERT INTO google_accounts (email, refresh_token_enc, access_token, access_expires, fetch_account_id)
                  VALUES (?1, ?2, ?3, ?4, ?5)
                  ON CONFLICT(email) DO UPDATE SET refresh_token_enc = ?2, access_token = ?3, access_expires = ?4,
-                     fetch_account_id = ?5",
-                params![email, sealed, access, expires, fetch_account_id],
+                     fetch_account_id = ?5,
+                     -- An account connected for Drive alone: this grant adds the calendar.
+                     scopes = CASE WHEN scopes IS NULL OR instr(' ' || scopes || ' ', ' ' || ?6 || ' ') > 0 THEN scopes
+                                   ELSE scopes || ' ' || ?6 END",
+                params![email, sealed, access, expires, fetch_account_id, CALENDAR_SCOPE],
             )
             .map(|_| ())
             .map_err(|e| e.to_string())
@@ -797,6 +986,14 @@ impl GoogleCalendar {
     }
 
     async fn sync_account(&self, pool: &db::pool::DbPoolManager, user_hash: &str, account_id: i64) -> Result<(), String> {
+        // Connected for Drive alone (Files → Import): no calendar to sync.
+        let scopes: Option<String> = db::pool::with_user_db(pool, user_hash, move |conn| {
+            conn.query_row("SELECT scopes FROM google_accounts WHERE id = ?1", [account_id], |r| r.get(0)).map_err(|e| e.to_string())
+        })
+        .await?;
+        if !has_calendar_scope(scopes.as_deref()) {
+            return Ok(());
+        }
         let token = self.access_token(pool, user_hash, account_id).await?;
 
         // The calendar list (new calendars are shown if they are shown in Google).
@@ -1383,11 +1580,13 @@ mod tests {
             contact_syncs: Mutex::new(HashSet::new()),
         };
         let state_of = |url: &str| url.split("state=").nth(1).unwrap().split('&').next().unwrap().to_string();
-        let ok = |user: &str, verifier: &str| Some((user.to_string(), verifier.to_string()));
+        let cal = Features { calendar: true, ..Default::default() };
+        let st = |app: bool| OAuthState { user_hash: "userhash1".into(), nonce: "n0nce".into(), app, to: ReturnTo::Settings, asked: cal };
+        let ok = |app: bool, verifier: &str| Some((st(app), verifier.to_string()));
         let url = g.auth_url("userhash1", "n0nce", "the-challenge", None, false);
         assert!(url.contains("&code_challenge=the-challenge&code_challenge_method=S256"), "{url}");
         let state = &state_of(&url);
-        assert_eq!(g.verify_state(state, Some("n0nce.the-verifier")), ok("userhash1", "the-verifier"));
+        assert_eq!(g.verify_state(state, Some("n0nce.the-verifier")), ok(false, "the-verifier"));
         // Another browser (no or another nonce cookie) cannot use the link,
         // and a cookie without a verifier is not enough.
         assert_eq!(g.verify_state(state, None), None);
@@ -1398,12 +1597,66 @@ mod tests {
         assert_eq!(g.verify_state(&old, Some("n0nce.v")), None);
         assert_eq!(g.verify_state("garbage", Some("n0nce.v")), None);
         // Started in the app: the same checks, and the state says so.
-        assert_eq!(g.open_state(state), Some(("userhash1".into(), "n0nce".into(), false)));
+        assert_eq!(g.open_state(state), Some(st(false)));
         let url = g.auth_url("userhash1", "n0nce", "c", None, true);
         let state = &state_of(&url);
-        assert_eq!(g.open_state(state), Some(("userhash1".into(), "n0nce".into(), true)));
-        assert_eq!(g.verify_state(state, Some("n0nce.v")), ok("userhash1", "v"));
+        assert_eq!(g.open_state(state), Some(st(true)));
+        assert_eq!(g.verify_state(state, Some("n0nce.v")), ok(true, "v"));
         assert_eq!(g.verify_state(state, None), None);
+        // A state issued before the flags were kept (`|app` or nothing) still opens.
+        let exp = now() + 60;
+        let legacy = B64.encode(g.seal(format!("userhash1|{exp}|n0nce|app").as_bytes()));
+        assert_eq!(g.open_state(&legacy), Some(st(true)));
+        let legacy = B64.encode(g.seal(format!("userhash1|{exp}|n0nce").as_bytes()));
+        assert_eq!(g.open_state(&legacy), Some(st(false)));
+    }
+
+    #[test]
+    fn the_return_target_and_what_was_asked_travel_in_the_sealed_state() {
+        let g = GoogleCalendar::for_tests(API);
+        let state_of = |url: &str| url.split("state=").nth(1).unwrap().split('&').next().unwrap().to_string();
+        let scope_of = |url: &str| url.split("scope=").nth(1).unwrap().split('&').next().unwrap().replace("%20", " ").replace("%3A", ":").replace("%2F", "/");
+        // Files → Import, Drive alone: no calendar asked for, back to Files.
+        let drive = Extra { drive: true, ..Default::default() };
+        let url = g.auth_url_with("u", "n", "c", Some("a@example.com"), Flow { app: true, to: ReturnTo::FilesImport }, drive);
+        assert_eq!(scope_of(&url), format!("openid email {DRIVE_SCOPE}"));
+        let st = g.open_state(&state_of(&url)).unwrap();
+        assert_eq!((st.app, st.to), (true, ReturnTo::FilesImport));
+        assert_eq!(st.asked, Features { drive: true, ..Default::default() });
+        assert_eq!(g.verify_state(&state_of(&url), Some("n.v")).unwrap().0, st);
+        // Settings, Tasks turned on: the calendar's scope as before.
+        let url = g.auth_url_with("u", "n", "c", None, Flow::default(), Extra { tasks: true, ..Default::default() });
+        assert_eq!(scope_of(&url), format!("openid email {CALENDAR_SCOPE} {TASKS_SCOPE}"));
+        let st = g.open_state(&state_of(&url)).unwrap();
+        assert_eq!((st.app, st.to), (false, ReturnTo::Settings));
+        assert_eq!(st.asked, Features { calendar: true, tasks: true, ..Default::default() });
+        // A target not on the list is refused, even sealed.
+        let exp = now() + 60;
+        for bad in ["to:https://evil.example", "to:", "app,to:files"] {
+            let forged = B64.encode(g.seal(format!("u|{exp}|n|{bad}").as_bytes()));
+            assert_eq!(g.open_state(&forged), None, "{bad}");
+        }
+        // Not sealed by this server: nothing opens.
+        let plain = B64.encode(format!("u|{exp}|n|to:files-import").as_bytes());
+        assert_eq!(g.open_state(&plain), None);
+    }
+
+    #[test]
+    fn a_connect_says_what_it_turned_on() {
+        let f = |c: bool, t: bool, k: bool, d: bool| Features { calendar: c, tasks: t, contacts: k, drive: d };
+        // Drive added to an account with the calendar: Drive.
+        assert_eq!(Features::connected(f(false, false, false, true), f(true, false, false, true), Some(f(true, false, false, false))), f(false, false, false, true));
+        // A new account from Settings: the calendar.
+        assert_eq!(Features::connected(f(true, false, false, false), f(true, false, false, false), None), f(true, false, false, false));
+        // Contacts unticked on Google's page: only what was granted.
+        assert_eq!(Features::connected(f(true, false, true, false), f(true, false, false, false), None), f(true, false, false, false));
+        // A reconnect of what it held: that.
+        assert_eq!(Features::connected(f(true, false, false, true), f(true, false, false, true), Some(f(true, false, false, true))), f(true, false, false, true));
+        assert_eq!(f(true, true, false, true).names(), "calendar,tasks,drive");
+        assert_eq!(Features::of_scopes(&format!("openid email {DRIVE_SCOPE} {CONTACTS_SCOPE}")), f(false, false, true, true));
+        assert!(has_calendar_scope(None));
+        assert!(!has_calendar_scope(Some(&format!("openid email {DRIVE_SCOPE}"))));
+        assert!(has_calendar_scope(Some(CALENDAR_SCOPE)));
     }
 
     #[tokio::test]
@@ -1437,5 +1690,58 @@ mod tests {
             e,
             "Google Calendar API is not enabled in the Google Cloud project; enable it at https://console.developers.google.com/apis/api/calendar-json.googleapis.com/overview?project=123456789012"
         );
+    }
+
+    #[tokio::test]
+    async fn an_account_connected_for_drive_alone_syncs_no_calendar_until_the_calendar_is_added() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        const USER: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        let hits = Arc::new(AtomicUsize::new(0));
+        let h = Arc::clone(&hits);
+        let app = axum::Router::new().route(
+            "/users/me/calendarList",
+            axum::routing::get(move || {
+                h.fetch_add(1, Ordering::SeqCst);
+                async move { axum::Json(serde_json::json!({ "items": [] })) }
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().to_string_lossy().to_string();
+        crate::auth::user_data::provision_user_data(&dir, USER).unwrap();
+        let pool = db::pool::DbPoolManager::new(dir, 2, Duration::from_secs(600), 10);
+        let scopes = format!("openid email {DRIVE_SCOPE}");
+        db::pool::with_user_db(&pool, USER, move |c| {
+            c.execute(
+                "INSERT INTO google_accounts (id, email, refresh_token_enc, access_token, access_expires, scopes) VALUES (1, 'me@example.com', x'00', 'token', 9999999999, ?1)",
+                [scopes],
+            )
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+        })
+        .await
+        .unwrap();
+        let g = GoogleCalendar::for_tests(&format!("http://{addr}"));
+        g.sync_account(&pool, USER, 1).await.unwrap();
+        assert_eq!(hits.load(Ordering::SeqCst), 0, "no calendar asked for");
+        let views = db::pool::with_user_db(&pool, USER, list_accounts).await.unwrap();
+        assert!(!views[0].calendar_scope && views[0].drive_scope);
+        assert!(!views[0].tasks.enabled && !views[0].contacts.enabled, "Tasks and Contacts stay off");
+        // The mail sign-in turns the calendar on for it (`adopt`): synced now.
+        let tokens = SignInTokens { refresh: "r".into(), access: "token".into(), expires_in: 3600 };
+        db::pool::with_user_db(&pool, USER, |c| {
+            c.execute("INSERT INTO fetch_accounts (id, name, host, username, password_enc, created_at, updated_at) VALUES (7, 'Gmail', 'imap.gmail.com', 'me@example.com', x'00', 1, 1)", [])
+                .map(|_| ())
+                .map_err(|e| e.to_string())
+        })
+        .await
+        .unwrap();
+        g.adopt(&pool, USER, "me@example.com", &tokens, 7).await.unwrap();
+        let views = db::pool::with_user_db(&pool, USER, list_accounts).await.unwrap();
+        assert!(views[0].calendar_scope && views[0].drive_scope);
+        g.sync_account(&pool, USER, 1).await.unwrap();
+        assert_eq!(hits.load(Ordering::SeqCst), 1);
     }
 }

@@ -569,7 +569,12 @@
       "outcomeFailed": "Google отклонил вход; повторите попытку",
       "outcomeUnavailable": "Календари Google не настроены на этом сервере",
       "accountsMoved": "Календари Google и подписки",
-      "accountsMovedHint": "Аккаунты Google и их календари находятся в разделе <link>Мой аккаунт › Аккаунты</link> вместе с остальными настройками аккаунтов. Подписки на календари (адреса .ics и webcal://) находятся там же под списком аккаунтов."
+      "accountsMovedHint": "Аккаунты Google и их календари находятся в разделе <link>Мой аккаунт › Аккаунты</link> вместе с остальными настройками аккаунтов. Подписки на календари (адреса .ics и webcal://) находятся там же под списком аккаунтов.",
+      "outcomeConnectedWhat": "{account} подключён: {what}",
+      "featureCalendars": "календари",
+      "featureContacts": "контакты",
+      "featureTasks": "задачи",
+      "featureDrive": "Google Диск"
     },
     "contacts": {
       "title": "Контакты",
@@ -5518,7 +5523,13 @@
         "encrypted": "зашифрован",
         "link": "ссылка",
         "failed": "ошибка"
-      }
+      },
+      "connectedDrive": "Google Диск подключён для {email}. Теперь его можно импортировать.",
+      "noDriveGranted": "Google не дал доступ к Диску. Подключитесь снова и отметьте пункт о файлах на Google Диске.",
+      "connectCancelled": "Подключение Google Диска отменено.",
+      "connectExpired": "Вход в Google занял слишком много времени; попробуйте ещё раз.",
+      "connectFailed": "Google не принял вход; попробуйте ещё раз.",
+      "connectUnavailable": "Вход через Google не настроен на этом сервере."
     },
     "saveEditedImageHint": "Изменённое изображение сохраняется как новый файл со ссылкой на его письмо.",
     "dragItems": "{count, plural, one {# объект} few {# объекта} many {# объектов} other {# объекта}}",
