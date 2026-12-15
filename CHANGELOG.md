@@ -16,7 +16,7 @@ version may change configuration or behaviour. Details of each change are in
 
 ### Changed
 
-- **All-in-one image: Files is on by default** (`FILES_ENABLED=false` turns it off); the Unraid template has a Files field and describes 0.18's attachment search without Tika.
+- **Files is on by default in the all-in-one image and the umbrelOS and CasaOS apps** (`FILES_ENABLED=false` turns it off); the Unraid template has a Files field and describes 0.18's attachment search without Tika.
 
 ### Fixed
 

@@ -73,6 +73,9 @@ services:
       # --- Search -----------------------------------------------------------
       TIKA_URL: http://rave-tika:9998
       SERVER_SEARCH: "off"
+      # --- Files ------------------------------------------------------------
+      # Your own files next to mail and chat (kept under /data). "false" hides it.
+      FILES_ENABLED: "true"
       # --- Connected accounts ----------------------------------------------
       FETCH_ACCOUNTS_ENABLED: "true"
       IDENTITY_SMTP_ENABLED: "true"
@@ -136,6 +139,9 @@ services:
         - container: RAVE_ADMIN_REQUIRE_2FA
           description:
             en_US: true makes administrators set up an authenticator app before they can manage users.
+        - container: FILES_ENABLED
+          description:
+            en_US: true shows Files, each user's own files and folders next to their mail (5 GB each unless FILES_QUOTA_MB is set); false hides it.
 
   rave-dovecot:
     # The -root variant starts as root and runs mail as UID 1000.

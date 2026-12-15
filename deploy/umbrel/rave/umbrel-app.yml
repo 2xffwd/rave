@@ -11,6 +11,14 @@ environment:
       - "true"
       - "false"
     note: Administrators must set up an authenticator app before they can manage users. false only makes it a recommendation.
+  - name: FILES_ENABLED
+    services:
+      - web
+    default: "true"
+    options:
+      - "true"
+      - "false"
+    note: Files, each user's own files and folders next to their mail (5 GB each). false hides it.
   - name: RAVE_ADMINS
     services:
       - web

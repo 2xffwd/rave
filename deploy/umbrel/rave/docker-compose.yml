@@ -87,6 +87,9 @@ services:
       # --- Search -----------------------------------------------------------
       TIKA_URL: http://rave_tika_1:9998
       SERVER_SEARCH: "off"
+      # --- Files ------------------------------------------------------------
+      # Your own files next to mail and chat (kept under /data). "false" hides it.
+      FILES_ENABLED: "true"
       # --- Connected accounts ----------------------------------------------
       FETCH_ACCOUNTS_ENABLED: "true"
       IDENTITY_SMTP_ENABLED: "true"

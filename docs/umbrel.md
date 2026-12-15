@@ -95,6 +95,7 @@ suggests; *Apply and restart* restarts Rave with them:
 | Setting | What |
 |---|---|
 | `RAVE_ADMIN_REQUIRE_2FA` | `true` (the default): administrators need an authenticator app before they can manage users. `false`: only recommended |
+| `FILES_ENABLED` | `true` (the default since 0.19): [Files](#files) is shown. `false` hides it |
 | `RAVE_ADMINS` | Administrator logins, comma-separated. Empty (the default): `admin`, the user the app made on its first start (on an install from before that, the login made on the first-run page). Set, it alone decides: include `admin` to keep it an administrator |
 | `WEBAUTHN_RP_ID`, `WEBAUTHN_RP_ORIGIN` | Passkeys: see [HTTPS and use from outside](#https-and-use-from-outside) |
 
@@ -119,7 +120,7 @@ keep first (an administrator: Settings → Administration → Users → *Export*
 ## Files
 
 Files, your own files and folders next to the mail with versions, a trash and every mail
-attachment in one place ([features](features.md#files)), is off until you turn it on: under the app's *Custom variables* ([Settings](#settings)) set `FILES_ENABLED` to `true`.
+attachment in one place ([features](features.md#files)), is on since 0.19. To hide it, set `FILES_ENABLED` to `false` in the app's environment variables ([Settings](#settings)).
 Each user's files are kept under `data/rave/<user>/files/`, so they are in the backup of that
 folder and nowhere else. Each user may store 5 GB (`FILES_QUOTA_MB`, or a quota per user under
 Administration → Users), and one upload may be up to `FILES_MAX_UPLOAD_MB` (2 GB); a reverse
