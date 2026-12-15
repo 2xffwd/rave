@@ -13,12 +13,18 @@ const source = readFileSync(path.resolve(__dirname, "../../public/sw.js"), "utf8
 type PushEvent = { data: { json: () => unknown } | null; waitUntil: (p: Promise<unknown>) => void };
 let onPush: (e: PushEvent) => void;
 let showNotification: ReturnType<typeof vi.fn>;
+/** What is showing, by tag: what the fake `getNotifications` answers. */
+let shown: Record<string, { data: unknown }[]>;
 
 beforeEach(() => {
   const listeners: Record<string, (e: unknown) => void> = {};
-  showNotification = vi.fn(async () => {});
+  shown = {};
+  showNotification = vi.fn(async (_title: string, opts: { tag: string; data: unknown }) => {
+    shown[opts.tag] = [{ data: opts.data }];
+  });
+  const getNotifications = async ({ tag }: { tag: string }) => shown[tag] ?? [];
   const self = {
-    registration: { scope: SCOPE, showNotification },
+    registration: { scope: SCOPE, showNotification, getNotifications },
     location: new URL(SCOPE),
     crypto: globalThis.crypto,
     navigator: {},
@@ -45,5 +51,32 @@ describe("the service worker's push handler", () => {
   it("is not silent without the flag", async () => {
     await push({ title: "Ann – Hi", body: "Inbox", tag: "rav-INBOX", hash: "#/mail/INBOX/3" });
     expect(showNotification).toHaveBeenCalledWith("Ann – Hi", expect.objectContaining({ silent: false }));
+  });
+
+  it("says how many new mails came while the folder's notification shows, not the unread count", async () => {
+    await push({ title: "Ann – Hi", body: "Inbox", tag: "rav-INBOX", hash: "#/mail/INBOX/3", count: 1, unread: 347 });
+    expect(showNotification).toHaveBeenLastCalledWith("Ann – Hi", expect.objectContaining({ body: "Inbox" }));
+    await push({ title: "2 new emails in Inbox", body: "Bo – Lunch", tag: "rav-INBOX", hash: "#/mail/INBOX", count: 2, unread: 349 });
+    expect(showNotification).toHaveBeenLastCalledWith(
+      "3 new emails",
+      expect.objectContaining({ body: "Bo – Lunch", data: expect.objectContaining({ newCount: 3 }) }),
+    );
+    await push({ title: "Cy – Re", body: "Inbox", tag: "rav-INBOX", hash: "#/mail/INBOX/9", count: 1, unread: 350 });
+    expect(showNotification).toHaveBeenLastCalledWith("4 new emails", expect.objectContaining({ body: "Cy – Re" }));
+  });
+
+  it("counts afresh once the notification is gone, and per folder", async () => {
+    await push({ title: "Ann – Hi", body: "Inbox", tag: "rav-INBOX", count: 1 });
+    shown = {};
+    await push({ title: "Bo – Lunch", body: "Inbox", tag: "rav-INBOX", count: 1 });
+    expect(showNotification).toHaveBeenLastCalledWith("Bo – Lunch", expect.anything());
+    await push({ title: "Cy – Re", body: "Work", tag: "rav-Work", count: 1 });
+    expect(showNotification).toHaveBeenLastCalledWith("Cy – Re", expect.anything());
+  });
+
+  it("does not stack chat or reminders", async () => {
+    await push({ title: "Bo in Family", body: "Hej", tag: "rav-chat-!r", kind: "chat" });
+    await push({ title: "Bo in Family", body: "Igen", tag: "rav-chat-!r", kind: "chat" });
+    expect(showNotification).toHaveBeenLastCalledWith("Bo in Family", expect.objectContaining({ body: "Igen" }));
   });
 });
