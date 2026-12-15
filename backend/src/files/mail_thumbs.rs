@@ -1,7 +1,8 @@
 //! Where the thumbnails of mail attachments are kept (issue #115): the
 //! Files place *Mail attachments* shows them in its rows and tiles. They are
-//! made by [`super::thumbs`] (pictures in the server, HEIC and PDF in the
-//! worker, the same limits and remembered failures as Files) and kept under
+//! made by [`super::thumbs`] (pictures in the server; HEIC, PSD, PDF and
+//! video in the worker; Office documents through the preview's converter;
+//! the same limits and remembered failures as Files) and kept under
 //! `DATA_DIR/<user>/mail-thumbs/<key>`:
 //!
 //! - `m<sha256>` of the folder, its UIDVALIDITY, the UID and the part: a

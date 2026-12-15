@@ -1,15 +1,18 @@
 //! `GET /api/messages/{folder}/{uid}/attachments/{index}/thumb?size=small|grid`:
 //! the thumbnail of a mail attachment (issue #115) for the rows and tiles
-//! of Files → Mail attachments: a picture's own, a HEIC photo's or a PDF's
-//! first page, at most 256 px, JPEG or PNG. The attachment is read from the
-//! user's own mailbox as the download route reads it and made into a
-//! thumbnail by `files::thumbs` (pictures in the server, HEIC and PDF in the
-//! limited worker, one per user), kept as `files::mail_thumbs` says.
+//! of Files → Mail attachments: a picture's own, a HEIC photo's, a PSD's
+//! composite, the first page of a PDF or (with an office converter) an
+//! Office document, or (with ffmpeg) a frame of a video, at most 256 px,
+//! JPEG or PNG. The attachment is read from the user's own mailbox as the
+//! download route reads it and made into a thumbnail by `files::thumbs`
+//! (pictures in the server; HEIC, PSD, PDF and video in the limited worker,
+//! one per user; Office through the preview's converter and cache), kept as
+//! `files::mail_thumbs` says.
 //!
 //! Both sizes are the same 256 px picture today (the rows show it at 32 px,
 //! the tiles larger); `size` is there so a smaller one can come without a
-//! new route. 415 `FILES_NO_THUMBNAIL` for what has none: not a picture or
-//! PDF this server reads, too large, broken, mail machinery (keys,
+//! new route. 415 `FILES_NO_THUMBNAIL` for what has none: not a file this
+//! server makes thumbnails of, too large, broken, mail machinery (keys,
 //! signatures, an encrypted message's parts: those are decrypted in the
 //! browser and never get a server thumbnail).
 
@@ -105,7 +108,14 @@ pub async fn thumb(
         thumbs::write_cached(&path, &[]).await;
         None
     } else {
-        thumbs::get_or_make_from(&session.user_hash, thumbs::Source::Bytes(&attachment.data), &path).await.map_err(io_error)?
+        // Office documents through the preview's converter and cache,
+        // videos through ffmpeg, as in Files.
+        let gate = services.db_pool_manager.gate().clone();
+        let user_hash = session.user_hash.clone();
+        let may_cache = move || crate::db::pool::valid_user_hash(&user_hash) && !gate.is_deleted(&user_hash);
+        let maker = thumbs::Maker { user: &session.user_hash, office: services.office_preview.as_deref(), may_cache: &may_cache };
+        let name = attachment.filename.as_deref().unwrap_or("");
+        thumbs::thumbnail(&maker, thumbs::Source::Bytes(&attachment.data), &ct, name, &path).await.map_err(io_error)?
     };
     if fresh && path.exists() {
         tokio::task::spawn_blocking(move || mail_thumbs::evict(&dir, mail_thumbs::CACHE_BYTES, mail_thumbs::MAX_ENTRIES, &path));

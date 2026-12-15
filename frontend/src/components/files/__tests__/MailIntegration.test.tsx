@@ -119,6 +119,29 @@ describe("Mail attachments", () => {
     }
   });
 
+  it("show an Office document's first page and a video's frame when the server makes them", async () => {
+    const docx = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    const withVideo: MailAttachmentGroup[] = [
+      {
+        ...GROUPS[0],
+        attachments: [
+          GROUPS[0].attachments[0],
+          mailItem({ attachment_id: "2", filename: "terms.docx", file_type: "docs", content_type: docx }),
+          mailItem({ attachment_id: "3", filename: "clip.mp4", file_type: "other", content_type: "video/mp4" }),
+        ],
+      },
+    ];
+    stubFilesServer({ groups: withVideo, capabilities: ["files", "office_preview", "video_thumbs"] });
+    renderQ(<MailAttachmentsView isMobile={false} query="" />);
+    const rows = await screen.findAllByTestId("mail-attachment");
+    const img = (i: number) => within(rows[i]).getByTestId("mail-attachment-thumb").querySelector("img");
+    await waitFor(() => expect(img(1)).not.toBeNull());
+    expect(img(1)!.getAttribute("src")).toContain("/messages/f-inbox/7/attachments/2/thumb?size=small");
+    expect(img(1)!.className).toContain("object-contain");
+    expect(img(2)!.getAttribute("src")).toContain("/messages/f-inbox/7/attachments/3/thumb?size=small");
+    expect(img(2)!.className).toContain("object-cover");
+  });
+
   it("show a thumbnail of a picture or PDF in the row, the icon for other files and when it fails", async () => {
     stubFilesServer({ groups: GROUPS });
     renderQ(<MailAttachmentsView isMobile={false} query="" />);

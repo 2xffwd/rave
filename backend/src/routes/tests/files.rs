@@ -1444,6 +1444,49 @@ async fn mail_attachment_thumbnails_are_made_cached_and_kept_by_message() {
     assert!(!std::path::Path::new(&e.data).join(&bob_hash).join(crate::files::mail_thumbs::DIR).exists());
 }
 
+/// Office documents get the first page of their PDF as the thumbnail, in
+/// Files and in Mail attachments, through the preview's converter and its
+/// cache (here pre-seeded, as with OFFICE_PREVIEW_CACHE_ONLY); without a
+/// converter they keep their icon and nothing is remembered.
+#[tokio::test]
+async fn office_thumbnails_in_files_and_mail_attachments_come_from_the_preview_cache() {
+    let jpeg = crate::files::thumbs::tests::fake_worker();
+    let docx: &[u8] = b"PK\x03\x04 fake docx";
+    const DOCX: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    let mail = MockImapClient::new().with_bodies(vec![ImapMessageBody {
+        uid: 42,
+        text_plain: Some("the report".into()),
+        text_html: None,
+        attachments: vec![attachment("Report.docx", DOCX, docx)],
+        raw_headers: String::new(),
+        pgp_status: None,
+    }]);
+    let mut e = env_with(|_| {}, mail);
+    e.inbox_validity(7);
+    let (_, body) = e.upload("", &[("file", Some("Report.docx"), docx)]).await;
+    let doc = body["files"][0]["id"].as_i64().unwrap();
+
+    // No converter: the icon, nothing kept.
+    let (status, _, _) = e.raw("GET", &format!("/api/files/{doc}/thumb"), &[], Body::empty()).await;
+    assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    assert_eq!(e.mail_thumb(0, &[]).await.0, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    assert!(e.mail_thumb_files().is_empty(), "a converter configured later makes it");
+
+    let preview = Arc::new(crate::office_preview::OfficePreview::cache_only(&e.data, 1024 * 1024));
+    let path = preview.cache_path(&e.hash, "docx", docx).unwrap();
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, crate::ocr::pdf_thumb::tests::fixture("page.pdf")).unwrap();
+    e.app = create_router(AppServices { office_preview: Some(preview), ..e.services.clone() });
+
+    let (status, h, bytes) = e.raw("GET", &format!("/api/files/{doc}/thumb"), &[], Body::empty()).await;
+    assert_eq!((status, h["content-type"].to_str().unwrap()), (StatusCode::OK, "image/jpeg"));
+    assert_eq!(bytes, jpeg);
+    let (status, h, bytes) = e.mail_thumb(0, &[]).await;
+    assert_eq!((status, h["content-type"].to_str().unwrap()), (StatusCode::OK, "image/jpeg"));
+    assert_eq!(bytes, jpeg);
+    assert_eq!(e.mail_thumb_files(), [crate::files::mail_thumbs::message_key("INBOX", 7, 42, 0)]);
+}
+
 #[tokio::test]
 async fn without_a_known_uidvalidity_mail_thumbnails_are_kept_by_content() {
     let e = env_with(|_| {}, mail_with_pictures());

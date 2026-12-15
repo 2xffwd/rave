@@ -22,7 +22,7 @@ import { cn } from "@/lib/utils";
 import type { Attachment } from "@/types/message";
 import type { MailAttachmentGroup, MailAttachmentItem } from "@/types/files";
 import { FileTags, FileTypeIcon, fileDate, fileSize, useFileTypeLabel } from "./parts";
-import { useFilesView } from "./FileGrid";
+import { thumbFitOf, useFilesView, useThumbCaps, type ThumbCaps } from "./FileGrid";
 import { PlaceGrid, RowThumb, type PlaceTile } from "./PlaceGrid";
 import { SaveToFilesDialog, editedCopyOf, type AttachmentRef } from "./SaveToFilesDialog";
 import { isEditableImage } from "@/lib/imageEdit";
@@ -48,12 +48,14 @@ function download(a: MailAttachmentItem): void {
   link.remove();
 }
 
-/** File types the server makes thumbnails of (`.../attachments/{id}/thumb`): pictures (HEIC too) and a PDF's first page. */
-const THUMB_TYPES: ReadonlySet<string> = new Set(["images", "pdf"]);
-
-/** The attachment's thumbnail for a row (`small`) or a tile (`grid`); null: the type's icon. */
-function thumbOf(a: MailAttachmentItem, size: "small" | "grid"): string | null {
-  if (!THUMB_TYPES.has(a.file_type)) return null;
+/**
+ * The attachment's thumbnail for a row (`small`) or a tile (`grid`), as the
+ * Files grid asks for one (`.../attachments/{id}/thumb`): pictures (HEIC and
+ * PSD too), a PDF's first page, an Office document's with a converter, a
+ * video frame with ffmpeg; null: the type's icon.
+ */
+function thumbOf(a: MailAttachmentItem, size: "small" | "grid", can: ThumbCaps): string | null {
+  if (!thumbFitOf(a.file_type, a.content_type, a.filename, can)) return null;
   return apiLinkUrl(`${messagePath(a.folder_id, a.uid)}/${encodeURIComponent(a.attachment_id)}/thumb?size=${size}`);
 }
 
@@ -184,9 +186,16 @@ function AttachmentRow({
   showMessage: boolean;
 }) {
   const sender = a.from_name || a.from_address;
+  const can = useThumbCaps();
   return (
     <li className="flex items-center gap-2.5 px-3 py-1.5 hover:bg-accent/40" data-testid="mail-attachment">
-      <RowThumb src={thumbOf(a, "small")} type={a.file_type} contain={a.file_type === "pdf"} isMobile={isMobile} testId="mail-attachment-thumb" />
+      <RowThumb
+        src={thumbOf(a, "small", can)}
+        type={a.file_type}
+        contain={thumbFitOf(a.file_type, a.content_type, a.filename, can) === "page"}
+        isMobile={isMobile}
+        testId="mail-attachment-thumb"
+      />
       <div className="min-w-0 flex-1">
         <button type="button" onClick={() => handlers.preview(siblings, index)} className="block max-w-full truncate text-left text-sm hover:underline" title={a.filename}>
           {a.filename}
@@ -341,12 +350,13 @@ export function MailAttachmentsView({ isMobile, query }: { isMobile: boolean; qu
   };
   const empty = grouped ? (data?.groups.length ?? 0) === 0 : (data?.items.length ?? 0) === 0;
   const asGrid = useFilesView("mail") === "grid";
+  const can = useThumbCaps();
   const tile = (a: MailAttachmentItem, list: MailAttachmentItem[], index: number, showMessage: boolean): PlaceTile => ({
     key: `${a.folder_id}-${a.uid}-${a.attachment_id}`,
     name: a.filename,
     meta: showMessage ? `${fileSize(a.size)} · ${a.from_name || a.from_address} · ${fileDate(a.date)}` : fileSize(a.size),
-    thumb: thumbOf(a, "grid"),
-    contain: a.file_type === "pdf",
+    thumb: thumbOf(a, "grid", can),
+    contain: thumbFitOf(a.file_type, a.content_type, a.filename, can) === "page",
     type: a.file_type,
     open: () => handlers.preview(list, index),
     actions: <AttachmentActions a={a} siblings={list} index={index} handlers={handlers} isMobile={isMobile} compact />,

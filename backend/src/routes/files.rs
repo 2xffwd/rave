@@ -1076,9 +1076,6 @@ pub async fn preview_jpg(
 ) -> Result<Response, AppError> {
     use super::messages::heic_preview::heic_jpeg;
     use super::messages::office_preview::pdf_stem;
-    if !crate::ocr::render::available() {
-        return Err(AppError::NotFound("HEIC previews are not in this build".into()));
-    }
     let id = parse_id(&id)?;
     let (f, v) = run(&services, &session, move |c| {
         let f = fdb::get(c, id)?;
@@ -1101,14 +1098,28 @@ pub async fn preview_jpg(
         h.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-cache"));
         return Ok(res);
     }
-    if v.size as u64 > crate::ocr::render::MAX_BYTES {
-        return Err(super::messages::office_preview::status(StatusCode::PAYLOAD_TOO_LARGE, "PREVIEW_TOO_LARGE", "The picture is too large to preview"));
-    }
+    let too_large = || super::messages::office_preview::status(StatusCode::PAYLOAD_TOO_LARGE, "PREVIEW_TOO_LARGE", "The picture is too large to preview");
     let store = store_for(&services, &session)?;
-    let data = tokio::fs::read(store.blob_path(&v.sha256)).await.map_err(|e| {
+    let blob = store.blob_path(&v.sha256);
+    let missing = |e: std::io::Error| {
         tracing::error!(file = id, error = %e, "Files: a version's blob could not be read");
         AppError::InternalError("The file's content is missing".into())
-    })?;
+    };
+    // A Photoshop file of any size: only its composite is read (the layers
+    // left out), and that must be under the limit.
+    let psd = kinds::kind_of(&f.name, &f.mime) == "images" && {
+        let mut head = [0u8; 6];
+        use std::io::Read;
+        std::fs::File::open(&blob).and_then(|mut b| b.read_exact(&mut head)).is_ok() && crate::ocr::render::is_psd(&head)
+    };
+    let data = if psd {
+        crate::files::thumbs::without_layers(crate::files::thumbs::Source::File(&blob)).await.map_err(missing)?.ok_or_else(too_large)?
+    } else {
+        if v.size as u64 > crate::ocr::render::MAX_BYTES {
+            return Err(too_large());
+        }
+        tokio::fs::read(&blob).await.map_err(missing)?
+    };
     let stem = Some(pdf_stem(&f.name)).filter(|s| !s.trim().is_empty()).unwrap_or_else(|| format!("file_{id}"));
     heic_jpeg(&session.user_hash, &data, &stem, quoted(&etag)).await
 }
@@ -1123,11 +1134,13 @@ pub struct FileThumbQuery {
 }
 
 /// `GET /api/files/{id}/thumb[?version=][&v=etag]`: a picture's thumbnail,
-/// or a PDF's first page, for the grid view (`files::thumbs`, at most
-/// 256 px, JPEG or PNG), made on first view and kept per version. 415
-/// `FILES_NO_THUMBNAIL` for what has none (not a picture or PDF this server
-/// reads, too large, broken, encrypted); 404 for
-/// a folder or another user's file, as the content.
+/// a PDF's or an Office document's first page (with an office converter),
+/// or a frame of a video (with ffmpeg), for the grid view (`files::thumbs`,
+/// at most 256 px, JPEG or PNG), made on first view and kept per version.
+/// 415 `FILES_NO_THUMBNAIL` for what has none (not a type this server makes
+/// thumbnails of, too large, broken, encrypted; or not yet, while the
+/// converter is busy); 404 for a folder or another user's file, as the
+/// content.
 pub async fn thumb(
     Extension(session): Extension<SessionState>,
     services: AppServices,
@@ -1145,7 +1158,8 @@ pub async fn thumb(
     })
     .await?;
     let no_thumb = || status(StatusCode::UNSUPPORTED_MEDIA_TYPE, codes::NO_THUMBNAIL, "This file has no thumbnail");
-    if f.is_folder() || !matches!(kinds::kind_of(&f.name, &f.mime), "images" | "pdf") {
+    let office = services.office_preview.clone();
+    if f.is_folder() || !thumbs::may_have(kinds::kind_of(&f.name, &f.mime), &f.mime, &f.name, office.as_deref()) {
         return Err(no_thumb());
     }
     let etag = format!("t-{}", v.sha256);
@@ -1163,7 +1177,11 @@ pub async fn thumb(
         return Ok(res);
     }
     let store = store_for(&services, &session)?;
-    let made = thumbs::get_or_make(&session.user_hash, &store.blob_path(&v.sha256), v.size.max(0) as u64, &store.thumb_path(&v.sha256)).await.map_err(|e| {
+    let gate = services.db_pool_manager.gate().clone();
+    let user_hash = session.user_hash.clone();
+    let may_cache = move || crate::db::pool::valid_user_hash(&user_hash) && !gate.is_deleted(&user_hash);
+    let maker = thumbs::Maker { user: &session.user_hash, office: office.as_deref(), may_cache: &may_cache };
+    let made = thumbs::thumbnail(&maker, thumbs::Source::File(&store.blob_path(&v.sha256)), &f.mime, &f.name, &store.thumb_path(&v.sha256)).await.map_err(|e| {
         tracing::error!(file = id, error = %e, "Files: a thumbnail could not be made");
         AppError::InternalError("The thumbnail could not be made".into())
     })?;
