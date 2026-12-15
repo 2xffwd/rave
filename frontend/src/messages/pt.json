@@ -5234,6 +5234,24 @@
     "folderName": "Nome da pasta",
     "create": "Criar",
     "newFolder": "Nova pasta",
+    "new": {
+      "button": "Novo",
+      "menu": "Criar um novo documento",
+      "fabLabel": "Enviar ou criar",
+      "document": "Documento",
+      "spreadsheet": "Planilha",
+      "presentation": "Apresentação",
+      "title": {
+        "document": "Novo documento",
+        "spreadsheet": "Nova planilha",
+        "presentation": "Nova apresentação"
+      },
+      "untitled": {
+        "document": "Documento sem título",
+        "spreadsheet": "Planilha sem título",
+        "presentation": "Apresentação sem título"
+      }
+    },
     "cannotMoveIntoItself": "Uma pasta não pode ser movida para dentro de si mesma nem de uma pasta dentro dela.",
     "saveToFilesTitle": "Salvar em Arquivos",
     "saveToDefault": "Salvar em «Saved from mail»",

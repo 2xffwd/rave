@@ -26,6 +26,7 @@ use crate::db::tags::MessageTag;
 use crate::error::AppError;
 use crate::files::db::{self as fdb, FileRow, FilesError, NewContent, OnExisting, VersionRow};
 use crate::files::store::{self, StageError, Store};
+use crate::files::blank::Blank;
 use crate::files::{image_edit, kinds, names, query};
 use crate::folder_cipher::FolderCipher;
 use crate::realtime::events::MailEvent;
@@ -1734,19 +1735,20 @@ pub async fn save_attachment(
         attachment.data = edited.bytes;
     }
     let mime = kinds::mime_for(&name, Some(&ct));
-    let saved = Saved { parent: body.parent_id, name, mime, source: format!("attachment:{folder}/{uid}/{index}"), default_folder: SAVED_FROM_MAIL, tags_of: Some((uid, folder)) };
+    let saved = Saved { parent: body.parent_id, name, mime, source: format!("attachment:{folder}/{uid}/{index}"), default_folder: Some(SAVED_FROM_MAIL), tags_of: Some((uid, folder)) };
     save_copy(&services, &session, saved, attachment.data).await
 }
 
 /// A copy to keep in Files ([`save_copy`]).
 struct Saved {
-    /// The folder; `None`: `default_folder` at the top (made when missing).
+    /// The folder; `None`: `default_folder` at the top (made when missing),
+    /// or the top itself without one.
     parent: Option<i64>,
     name: String,
     mime: String,
     /// The link back (`attachment:...`, `chat:...`).
     source: String,
-    default_folder: &'static str,
+    default_folder: Option<&'static str>,
     /// The message (UID, folder) whose tags the file gets.
     tags_of: Option<(u32, String)>,
 }
@@ -1762,6 +1764,7 @@ async fn save_copy(services: &AppServices, session: &SessionState, saved: Saved,
     let mut slot = upload_slot(&store)?;
     let staged = store::stage_bytes(&store, data, crate::files::max_upload_bytes(&services.config), room, &mut slot).await.map_err(stage_error)?;
     let Saved { parent, name, mime, source, default_folder, tags_of } = saved;
+    let has_default = default_folder.is_some();
     let content = NewContent { sha256: staged.sha256.clone(), size: staged.size, mime, created_by: "web".into(), note: None, source };
 
     let lock = store::lock(&session.user_hash);
@@ -1773,9 +1776,10 @@ async fn save_copy(services: &AppServices, session: &SessionState, saved: Saved,
         let content = content.clone();
         move |c| {
             fdb::tx(c, |c| {
-                let parent = match parent {
-                    Some(p) => Some(p),
-                    None => fdb::ensure_folders(c, None, &[default_folder.to_string()], now)?.0,
+                let parent = match (parent, default_folder) {
+                    (Some(p), _) => Some(p),
+                    (None, Some(d)) => fdb::ensure_folders(c, None, &[d.to_string()], now)?.0,
+                    (None, None) => None,
                 };
                 let (f, _) = fdb::add_file(c, parent, &name, &content, OnExisting::Rename, quota, now)?;
                 // The message's tags become the file's own.
@@ -1800,11 +1804,42 @@ async fn save_copy(services: &AppServices, session: &SessionState, saved: Saved,
     drop(held);
     // The default folder may be new at the top.
     let mut folders = vec![f.parent_id.unwrap_or(0)];
-    if parent.is_none() {
+    if parent.is_none() && has_default {
         folders.push(0);
     }
     publish(services, session, folders, vec![f.id]).await;
     Ok((StatusCode::CREATED, Json(f)).into_response())
+}
+
+/// An empty document to create.
+#[derive(Debug, Deserialize)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-export", ts(export))]
+pub struct NewFileBody {
+    /// `document` (.docx), `spreadsheet` (.xlsx) or `presentation` (.pptx).
+    #[serde(rename = "type")]
+    pub kind: String,
+    /// `null` or absent: at the top of My files.
+    #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub parent_id: Option<i64>,
+    /// The name; the type's extension is added unless it has it.
+    pub name: String,
+}
+
+/// `POST /api/files/new`: an empty Word document, Excel workbook or
+/// PowerPoint presentation ([`blank`]) in a folder, for *New* in Files to
+/// open in its editor. A taken name gets a number, as with uploads; the
+/// quota and the upload slots count as for an upload. Answers 201 with the
+/// file.
+pub async fn create_new(Extension(session): Extension<SessionState>, services: AppServices, Json(body): Json<NewFileBody>) -> Result<Response, AppError> {
+    let kind = Blank::parse(&body.kind).ok_or_else(|| AppError::BadRequest("type is document, spreadsheet or presentation".into()))?;
+    let name = names::clean_name(&kind.file_name(&body.name)).map_err(|e| files_error(FilesError::BadName(e)))?;
+    let parent = body.parent_id;
+    // A missing or trashed folder before anything is stored.
+    run(&services, &session, move |c| fdb::live_folder(c, parent)).await?;
+    let saved = Saved { parent, name, mime: kind.mime().to_string(), source: "new".into(), default_folder: None, tags_of: None };
+    save_copy(&services, &session, saved, kind.bytes()).await
 }
 
 /// The default folder of *Save to Files* from a chat.
@@ -1842,7 +1877,7 @@ pub async fn save_chat_file(Extension(session): Extension<SessionState>, service
         };
         let mime = kinds::mime_for(&name, Some(&file.mime));
         let source = chat_source(file.account.as_str(), &body.room_id, &body.event_id);
-        let saved = Saved { parent: body.parent_id, name, mime, source, default_folder: SAVED_FROM_CHAT, tags_of: None };
+        let saved = Saved { parent: body.parent_id, name, mime, source, default_folder: Some(SAVED_FROM_CHAT), tags_of: None };
         save_copy(&services, &session, saved, file.data).await
     }
     #[cfg(not(feature = "matrix"))]

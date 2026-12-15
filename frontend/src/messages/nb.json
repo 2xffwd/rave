@@ -5234,6 +5234,24 @@
     "folderName": "Mappenavn",
     "create": "Opprett",
     "newFolder": "Ny mappe",
+    "new": {
+      "button": "Ny",
+      "menu": "Opprett et nytt dokument",
+      "fabLabel": "Last opp eller opprett",
+      "document": "Dokument",
+      "spreadsheet": "Regneark",
+      "presentation": "Presentasjon",
+      "title": {
+        "document": "Nytt dokument",
+        "spreadsheet": "Nytt regneark",
+        "presentation": "Ny presentasjon"
+      },
+      "untitled": {
+        "document": "Dokument uten navn",
+        "spreadsheet": "Regneark uten navn",
+        "presentation": "Presentasjon uten navn"
+      }
+    },
     "cannotMoveIntoItself": "En mappe kan ikke flyttes inn i seg selv eller i en mappe inni den.",
     "saveToFilesTitle": "Lagre i Filer",
     "saveToDefault": "Lagre i «Saved from mail»",

@@ -5234,6 +5234,24 @@
     "folderName": "Mapnaam",
     "create": "Maken",
     "newFolder": "Nieuwe map",
+    "new": {
+      "button": "Nieuw",
+      "menu": "Een nieuw document maken",
+      "fabLabel": "Uploaden of maken",
+      "document": "Document",
+      "spreadsheet": "Spreadsheet",
+      "presentation": "Presentatie",
+      "title": {
+        "document": "Nieuw document",
+        "spreadsheet": "Nieuwe spreadsheet",
+        "presentation": "Nieuwe presentatie"
+      },
+      "untitled": {
+        "document": "Naamloos document",
+        "spreadsheet": "Naamloze spreadsheet",
+        "presentation": "Naamloze presentatie"
+      }
+    },
     "cannotMoveIntoItself": "Een map kan niet naar zichzelf of naar een map daarbinnen worden verplaatst.",
     "saveToFilesTitle": "Opslaan in Bestanden",
     "saveToDefault": "Opslaan in “Saved from mail”",

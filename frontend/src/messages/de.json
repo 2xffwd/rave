@@ -5234,6 +5234,24 @@
     "folderName": "Ordnername",
     "create": "Erstellen",
     "newFolder": "Neuer Ordner",
+    "new": {
+      "button": "Neu",
+      "menu": "Neues Dokument erstellen",
+      "fabLabel": "Hochladen oder erstellen",
+      "document": "Dokument",
+      "spreadsheet": "Tabelle",
+      "presentation": "Präsentation",
+      "title": {
+        "document": "Neues Dokument",
+        "spreadsheet": "Neue Tabelle",
+        "presentation": "Neue Präsentation"
+      },
+      "untitled": {
+        "document": "Unbenanntes Dokument",
+        "spreadsheet": "Unbenannte Tabelle",
+        "presentation": "Unbenannte Präsentation"
+      }
+    },
     "cannotMoveIntoItself": "Ein Ordner kann nicht in sich selbst oder in einen Ordner darin verschoben werden.",
     "saveToFilesTitle": "In Dateien speichern",
     "saveToDefault": "In „Saved from mail“ speichern",

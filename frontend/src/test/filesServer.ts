@@ -141,6 +141,18 @@ export function stubFilesServer({ items = [], groups = [], chatGroups, capabilit
       state.items.push(f);
       return json(201, f);
     }
+    if (path === "/files/new" && method === "POST") {
+      // An empty document: the extension added once, numbered when the name is taken.
+      const ext = ({ document: "docx", spreadsheet: "xlsx", presentation: "pptx" } as Record<string, string>)[body.type];
+      if (!ext) return json(400, { error: { code: "BAD_REQUEST", message: "type", status: 400 } });
+      const parent: number | null = body.parent_id ?? null;
+      const want = body.name.toLowerCase().endsWith(`.${ext}`) ? body.name : `${body.name}.${ext}`;
+      let name = want;
+      for (let n = 2; live().some((i) => i.parent_id === parent && i.name === name); n++) name = want.replace(/(\.[^.]+)$/, ` (${n})$1`);
+      const f = entry({ id: nextId++, name, parent_id: parent, source: "new", size: 1500 });
+      state.items.push(f);
+      return json(201, f);
+    }
     if (path === "/files/trash") {
       const t = state.items.filter((i) => i.trashed_at !== null);
       return json(200, { items: t, total: t.length });

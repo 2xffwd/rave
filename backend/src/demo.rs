@@ -212,7 +212,8 @@ const WRITES: &[(Method, &str, Class)] = &[
     (Method::PUT, "chat/links", Class::Write),
     // Files: folders, rename, move, trash and restore, tags and versions of
     // the seeded files. Not uploads or saves (new bytes: `files`,
-    // `files/*/content`, `.../save-to-files`) nor emptying the trash.
+    // `files/new`, `files/*/content`, `.../save-to-files`) nor emptying the
+    // trash.
     (Method::POST, "files/folders", Class::Write),
     (Method::PATCH, "files/*", Class::Write),
     (Method::DELETE, "files/*", Class::Write),
@@ -1099,6 +1100,7 @@ mod tests {
         assert_eq!(write_class(&Method::PUT, &seg("files/3/tags/t1")), Some(Class::Write));
         assert_eq!(write_class(&Method::PUT, &seg("files/3/versions/4/pin")), Some(Class::Write));
         assert_eq!(write_class(&Method::POST, &seg("files")), None, "uploads");
+        assert_eq!(write_class(&Method::POST, &seg("files/new")), None, "new documents");
         assert_eq!(write_class(&Method::PUT, &seg("files/3/content")), None, "new versions");
         assert_eq!(write_class(&Method::POST, &seg("files/trash/empty")), None);
         assert_eq!(write_class(&Method::POST, &seg("messages/abc/1/attachments/0/save-to-files")), None);

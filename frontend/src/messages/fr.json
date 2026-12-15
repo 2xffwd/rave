@@ -5234,6 +5234,24 @@
     "folderName": "Nom du dossier",
     "create": "Créer",
     "newFolder": "Nouveau dossier",
+    "new": {
+      "button": "Nouveau",
+      "menu": "Créer un nouveau document",
+      "fabLabel": "Importer ou créer",
+      "document": "Document",
+      "spreadsheet": "Feuille de calcul",
+      "presentation": "Présentation",
+      "title": {
+        "document": "Nouveau document",
+        "spreadsheet": "Nouvelle feuille de calcul",
+        "presentation": "Nouvelle présentation"
+      },
+      "untitled": {
+        "document": "Document sans titre",
+        "spreadsheet": "Feuille de calcul sans titre",
+        "presentation": "Présentation sans titre"
+      }
+    },
     "cannotMoveIntoItself": "Un dossier ne peut pas être déplacé dans lui-même ni dans un dossier qu’il contient.",
     "saveToFilesTitle": "Enregistrer dans Fichiers",
     "saveToDefault": "Enregistrer dans « Saved from mail »",

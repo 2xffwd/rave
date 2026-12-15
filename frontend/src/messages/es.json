@@ -5234,6 +5234,24 @@
     "folderName": "Nombre de la carpeta",
     "create": "Crear",
     "newFolder": "Carpeta nueva",
+    "new": {
+      "button": "Nuevo",
+      "menu": "Crear un documento nuevo",
+      "fabLabel": "Subir o crear",
+      "document": "Documento",
+      "spreadsheet": "Hoja de cálculo",
+      "presentation": "Presentación",
+      "title": {
+        "document": "Documento nuevo",
+        "spreadsheet": "Hoja de cálculo nueva",
+        "presentation": "Presentación nueva"
+      },
+      "untitled": {
+        "document": "Documento sin título",
+        "spreadsheet": "Hoja de cálculo sin título",
+        "presentation": "Presentación sin título"
+      }
+    },
     "cannotMoveIntoItself": "Una carpeta no puede moverse dentro de sí misma ni de una carpeta que contiene.",
     "saveToFilesTitle": "Guardar en Archivos",
     "saveToDefault": "Guardar en «Saved from mail»",

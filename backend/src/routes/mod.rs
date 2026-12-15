@@ -1204,6 +1204,7 @@ pub fn create_router(svc: AppServices) -> Router {
     let files_routes = Router::new()
         .route("/files", get(files::list).post(files::upload).layer(axum::extract::DefaultBodyLimit::disable()))
         .route("/files/folders", post(files::create_folder))
+        .route("/files/new", post(files::create_new))
         .route("/files/search", get(files::search))
         .route("/files/usage", get(files::usage))
         .route("/files/trash", get(files::trash_list))
