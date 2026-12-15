@@ -580,6 +580,8 @@ RUNNING_KNOWN=0
 # plan_services: the --profile flags for up -d, the chat containers to remove.
 PROFILES=()
 REMOVE=()
+# Set by drop_tika_orphan when the old tika container goes (not restarted).
+TIKA_LEAVES=0
 
 say() { echo "rave-stack: $*"; }
 warn() { echo "rave-stack: warning: $*" >&2; }
@@ -770,6 +772,10 @@ update_git() {
   # The release's dovecot.conf (ensure_rave_flags compares with it).
   mkdir -p "$WORK/new/dovecot"
   g show "$tag:deploy/stack/dovecot/dovecot.conf" >"$WORK/new/dovecot/dovecot.conf" 2>/dev/null || true
+  # And its compose files (the dry run's tika_after_update reads them).
+  while IFS= read -r f; do
+    g show "$tag:$f" >"$WORK/new/${f#deploy/stack/}" 2>/dev/null || true
+  done < <(g ls-tree --name-only "$tag" -- deploy/stack/ | grep -E '^deploy/stack/(docker-compose|compose\.[^/]+)\.yml$' || true)
   if g merge-base --is-ancestor "$tag" HEAD; then
     # Moved by hand (git pull): the files are there, but the running services
     # may not have them yet; note_unapplied looks at that.
@@ -780,7 +786,11 @@ update_git() {
   g merge-base --is-ancestor HEAD "$tag" ||
     die "the checkout has commits that $tag does not have (${branch:-detached HEAD}). Merge it yourself (git merge $tag) and run ./rave-stack update again, or use --no-git"
   # Files of the stack that differ between here and the tag.
-  while IFS= read -r f; do CHANGED+=("${f#deploy/stack/}"); done < <(g diff --name-only HEAD "$tag" -- deploy/stack)
+  while IFS= read -r f; do CHANGED+=("${f#deploy/stack/}"); done < <(g diff --no-renames --name-only HEAD "$tag" -- deploy/stack)
+  # Which of them the release adds or takes away (said so, as update_files does).
+  local added removed
+  added=$'\n'$(g diff --no-renames --name-only --diff-filter=A HEAD "$tag" -- deploy/stack)$'\n'
+  removed=$'\n'$(g diff --no-renames --name-only --diff-filter=D HEAD "$tag" -- deploy/stack)$'\n'
   # Local changes: carried along, unless the tag changes the same file. A file
   # that already is as the tag has it (a rave-stack fetched with curl) is no
   # conflict: git gets it back from the tag. Nor is a rave-stack as main has
@@ -803,7 +813,13 @@ update_git() {
   for f in "${CHANGED[@]+"${CHANGED[@]}"}"; do
     [[ " ${conflict[*]+"${conflict[*]}"} " == *" deploy/stack/$f "* ]] && continue
     changed+=("$f")
-    say "$f: $(w updated)"
+    if [[ $added == *$'\n'"deploy/stack/$f"$'\n'* ]]; then
+      say "$f: new in $tag, $(w added)"
+    elif [[ $removed == *$'\n'"deploy/stack/$f"$'\n'* ]]; then
+      say "$f: not in $tag, $(w removed)"
+    else
+      say "$f: $(w updated)"
+    fi
   done
   CHANGED=("${changed[@]+"${changed[@]}"}")
   for f in "${conflict[@]+"${conflict[@]}"}"; do
@@ -989,6 +1005,7 @@ planned_restarts() {
   while read -r s; do
     [[ -n $s ]] || continue
     ((RUNNING_KNOWN)) && ! is_running "$s" && continue
+    [[ $s == tika ]] && ((TIKA_LEAVES)) && continue
     echo "$s"
   done < <(restarts)
 }
@@ -1251,13 +1268,22 @@ drop_compose_ocr() {
   if ((DRY_RUN)); then
     rm -f "$tmp"
     say ".env: compose.ocr.yml would be taken out of COMPOSE_FILE (Rave reads scans itself since 0.18)"
+    ocr_image_note
     return 0
   fi
   # Keep the file's owner and mode: write over it rather than replace it.
   cat "$tmp" >"$env"
   rm -f "$tmp"
   say ".env: compose.ocr.yml taken out of COMPOSE_FILE (Rave reads scanned PDFs and images itself since 0.18; Tika's OCR image is no longer used)"
+  ocr_image_note
   compose_file_from_env
+}
+
+# The image compose.ocr.yml built (about 1 GB) stays behind: say how to
+# remove it. Changes nothing.
+ocr_image_note() {
+  docker image inspect rave-tika-ocr:local </dev/null >/dev/null 2>&1 || return 0
+  say "the image compose.ocr.yml built, rave-tika-ocr:local (about 1 GB), is no longer used; free the space with: docker image rm rave-tika-ocr:local"
 }
 
 # The compose project's name, as docker-compose.yml names it.
@@ -1278,11 +1304,19 @@ drop_tika_orphan() {
   local services ids
   # Compose cannot read the files (.env incomplete): change nothing.
   services=$(dc config --services </dev/null 2>/dev/null) || return 0
-  # Still in the compose files (compose.tika.yml): kept on purpose.
-  grep -qx tika <<<"$services" && return 0
+  # Still in the compose files (compose.tika.yml): kept on purpose. The dry
+  # run has changed neither the files nor .env, so compose still sees the
+  # old ones: it looks at what the update would leave instead.
+  if ((DRY_RUN)); then
+    tika_after_update && return 0
+  else
+    grep -qx tika <<<"$services" && return 0
+  fi
   ids=$(docker ps -a -q --filter "label=com.docker.compose.project=$(project_name)" \
     --filter label=com.docker.compose.service=tika </dev/null 2>/dev/null) || return 0
   [[ -n $ids ]] || return 0
+  # Not restarted for its files: it goes.
+  TIKA_LEAVES=1
   say "Tika is no longer part of the stack: Rave reads PDF, Office, OpenDocument and RTF attachments itself since 0.18."
   say "to keep Tika for the rare formats Rave does not read, add compose.tika.yml to COMPOSE_FILE in .env (README, \"Optional: older formats (Tika)\") and run ./rave-stack update again."
   if ((DRY_RUN)); then
@@ -1292,6 +1326,29 @@ drop_tika_orphan() {
   # shellcheck disable=SC2086 # one id per word
   docker rm -f $ids </dev/null >/dev/null || warn "could not remove the old tika container ($ids): docker rm -f $ids"
   say "the old tika container was removed"
+}
+
+# Whether a compose file of COMPOSE_FILE (compose.ocr.yml left out, as
+# drop_compose_ocr does) defines tika as the update leaves them: the
+# release's version of a stack file it replaces (in $WORK/new), else the
+# file here. For the dry run.
+tika_after_update() {
+  local item rel src
+  local -a items
+  IFS=: read -ra items <<<"${COMPOSE_FILE:-docker-compose.yml}"
+  for item in "${items[@]}"; do
+    [[ -z $item || $(basename -- "$item") == compose.ocr.yml ]] && continue
+    rel=${item#./}
+    if [[ $rel == /* ]]; then
+      src=$rel
+    elif [[ -f $WORK/new/$rel && " ${KEPT[*]+"${KEPT[*]}"} " != *" $rel "* ]]; then
+      src=$WORK/new/$rel
+    else
+      src=$STACK_DIR/$rel
+    fi
+    grep -qE '^  tika:' "$src" 2>/dev/null && return 0
+  done
+  return 1
 }
 
 # Rave's 12 interface languages: the language data in the image.
@@ -1315,7 +1372,7 @@ tika_langs_note() {
     [[ $BUNDLED_OCR_LANGS == *" $lang "* ]] || missing+=${missing:+ }$lang
   done
   [[ -n $langs ]] || return 0
-  warn "TIKA_OCR_LANGS=$ENV_VALUE in .env is no longer used: Rave reads English and its users' interface languages. To keep reading these, add OCR_LANGS=$langs to .env."
+  warn "TIKA_OCR_LANGS=$ENV_VALUE in .env is no longer used: Rave reads English and its users' interface languages. To keep reading these, add OCR_LANGS=$langs to .env (or delete the TIKA_OCR_LANGS line to stop this note)."
   if [[ -n $missing ]]; then
     warn "the image has no language data for: $missing. Put Rave's languages (scripts/fetch-tessdata.sh DIR) and $(printf '%s.traineddata ' $missing)from tessdata_fast in a directory, mount it into rave and set OCR_TESSDATA to it: docs/attachment-search.md, \"Other languages\"."
   fi

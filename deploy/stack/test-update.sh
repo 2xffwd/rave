@@ -76,13 +76,15 @@ case " $* " in
   *" exec "*" doveconf "*) [[ ${FAKE_DOVECONF_FAIL:-0} == 1 ]] && exit 1 ;;
   # A tika container left by an older docker-compose.yml (FAKE_TIKA_ID).
   *" ps -a -q "*"com.docker.compose.service=tika"*) [[ -n ${FAKE_TIKA_ID:-} ]] && echo "$FAKE_TIKA_ID" ;;
+  # The image compose.ocr.yml built up to 0.17 (FAKE_OCR_IMAGE=1: it is here).
+  *" image inspect "*) [[ ${FAKE_OCR_IMAGE:-0} == 1 ]] || exit 1 ;;
 esac
 exit 0
 EOF
 chmod +x "$TMP/bin/docker"
 export PATH="$TMP/bin:$PATH" FAKE_LOG=$TMP/docker.log
 # What the dry run may ask docker: what runs and what .env turns on.
-READ_ONLY=' ps --services --status running | ps -a --services | config --services | ps -a -q '
+READ_ONLY=' ps --services --status running | ps -a --services | config --services | ps -a -q | image inspect '
 # Must not win over .env's COMPOSE_FILE.
 export COMPOSE_FILE=from-the-shell.yml
 
@@ -274,6 +276,9 @@ ocr_stack "$O1" 'COMPOSE_FILE=docker-compose.yml:compose.ocr.yml:compose.office.
 before=$(sha256sum <"$O1/.env")
 check "compose.ocr.yml: dry run says so" bash -c "bash '$O1/rave-stack' update 0.9.0 --dry-run >'$TMP/out' 2>&1 && grep -q 'compose.ocr.yml would be taken out of COMPOSE_FILE' '$TMP/out'"
 check "compose.ocr.yml: dry run leaves .env" test "$before" = "$(sha256sum <"$O1/.env")"
+check "compose.ocr.yml: no OCR image here, nothing said of it" bash -c "! grep -q 'rave-tika-ocr' '$TMP/out'"
+check "compose.ocr.yml, OCR image here: dry run says how to remove it" bash -c "FAKE_OCR_IMAGE=1 bash '$O1/rave-stack' update 0.9.0 --dry-run >'$TMP/out' 2>&1 && grep -q 'docker image rm rave-tika-ocr:local' '$TMP/out'"
+check "compose.ocr.yml, OCR image here: dry run removes nothing" bash -c "! grep -q 'image rm' '$FAKE_LOG'"
 : >"$FAKE_LOG"
 check "compose.ocr.yml: update runs" bash -c "bash '$O1/rave-stack' update 0.9.0 >'$TMP/out' 2>&1"
 check "compose.ocr.yml: taken out, the rest kept" grep -qx 'COMPOSE_FILE=docker-compose.yml:compose.office.yml' "$O1/.env"
@@ -334,6 +339,20 @@ check "tika orphan: no --remove-orphans" bash -c "! grep -q 'remove-orphans' '$F
 : >"$FAKE_LOG"
 check "tika kept with compose.tika.yml: update runs" bash -c "FAKE_TIKA_ID=abc123 FAKE_SERVICES='rave\\ndovecot\\ntika\\n' bash '$T1/rave-stack' update 0.9.0 >'$TMP/out' 2>&1"
 check "tika kept with compose.tika.yml: not removed, nothing said" bash -c "! grep -q 'docker rm' '$FAKE_LOG' && ! grep -q 'no longer part of the stack' '$TMP/out'"
+: >"$FAKE_LOG"
+# The dry run of a 0.17 stack: compose still sees the old files (tika in
+# docker-compose.yml, compose.ocr.yml in COMPOSE_FILE), no record of what
+# runs, so everything would restart to be sure; tika is the release's to drop.
+T2=$TMP/tika2
+ocr_stack "$T2" 'COMPOSE_FILE=docker-compose.yml:compose.ocr.yml'
+: >"$FAKE_LOG"
+check "tika orphan, old files: dry run runs" bash -c "FAKE_TIKA_ID=abc123 FAKE_SERVICES='rave\\ndovecot\\ntika\\n' bash '$T2/rave-stack' update 0.9.0 --dry-run >'$TMP/out' 2>&1"
+check "tika orphan, old files: dry run says it goes" bash -c "grep -q 'Tika is no longer part of the stack' '$TMP/out' && grep -q 'old tika container would be removed' '$TMP/out'"
+check "tika orphan, old files: not also restarted" bash -c "! grep -q 'restart tika' '$TMP/out' && grep -q 'would restart dovecot' '$TMP/out'"
+check "tika orphan, old files: dry run removes nothing" bash -c "! grep -q 'docker rm' '$FAKE_LOG'"
+T3=$TMP/tika3
+ocr_stack "$T3" 'COMPOSE_FILE=docker-compose.yml:compose.ocr.yml:compose.tika.yml'
+check "tika kept with compose.tika.yml: dry run says nothing of it going" bash -c "FAKE_TIKA_ID=abc123 FAKE_SERVICES='rave\\ndovecot\\ntika\\n' bash '$T3/rave-stack' update 0.9.0 --dry-run >'$TMP/out' 2>&1 && ! grep -q 'no longer part of the stack' '$TMP/out' && grep -q 'would restart tika' '$TMP/out'"
 : >"$FAKE_LOG"
 check "no tika container: nothing said" bash -c "bash '$T1/rave-stack' update 0.9.0 >'$TMP/out' 2>&1 && ! grep -q 'Tika is no longer' '$TMP/out' && ! grep -q 'docker rm' '$FAKE_LOG'"
 check "compose.tika.yml: defines tika and TIKA_URL" bash -c "grep -q '^  tika:' '$HERE/compose.tika.yml' && grep -q 'TIKA_URL: http://tika:9998' '$HERE/compose.tika.yml'"
@@ -451,6 +470,9 @@ if command -v git >/dev/null; then
   C=$TMP/clone
   git clone -q "$O" "$C"
   cp -R "$R9/." "$O/deploy/stack/"
+  # 0.9.0 also adds a file and takes one away.
+  echo "services: {}" >"$O/deploy/stack/compose.new.yml"
+  rm "$O/deploy/stack/compose.imaps.yml"
   git -C "$O" add -A && git -C "$O" commit -qm 0.9.0 && git -C "$O" tag v0.9.0
   G=$C/deploy/stack
   cp "$S/.env" "$G/.env"
@@ -466,6 +488,9 @@ if command -v git >/dev/null; then
   check "git dry run: says it would move main" grep -q 'would move main from .* to v0.9.0' "$TMP/out"
   check "git dry run: conflict reported" grep -q 'deploy/stack/docker-compose.yml: changed here, so kept' "$TMP/out"
   check "git dry run: new variables listed" grep -qx '  NEW_SETTING' "$TMP/out"
+  check "git dry run: an added file is new" grep -q 'compose.new.yml: new in v0.9.0, would be added' "$TMP/out"
+  check "git dry run: a taken-away file is said so" grep -q 'compose.imaps.yml: not in v0.9.0, would be removed' "$TMP/out"
+  check "git dry run: a changed file would be updated" grep -q 'dovecot/dovecot.conf: would be updated' "$TMP/out"
 
   check "git update: runs" bash -c "bash '$G/rave-stack' update >'$TMP/out' 2>&1"
   check "git update: main at v0.9.0" test "$(git -C "$C" rev-parse HEAD)" = "$(git -C "$C" rev-parse 'v0.9.0^{commit}')"
