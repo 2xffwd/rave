@@ -2063,6 +2063,30 @@ struct Saved {
 /// within the quota; the same bytes saved twice share one blob. Answers
 /// 201 with the file.
 async fn save_copy(services: &AppServices, session: &SessionState, saved: Saved, data: Vec<u8>) -> Result<Response, AppError> {
+    save_copy_as(services, session, saved, data, "web".into()).await
+}
+
+/// A new file an AI agent writes (MCP `create_text_file`) in `parent`: a
+/// numbered name when the name is taken (never a new version of a file
+/// that is there), within the quota; its version is by `created_by`
+/// (`mcp:<token>`). Answers 201 with the file.
+pub(crate) async fn save_agent_file(
+    services: &AppServices,
+    session: &SessionState,
+    parent: Option<i64>,
+    name: &str,
+    mime: String,
+    data: Vec<u8>,
+    created_by: String,
+) -> Result<Response, AppError> {
+    let name = names::clean_name(name).map_err(|e| files_error(FilesError::BadName(e)))?;
+    // A missing or trashed folder before anything is stored.
+    run(services, session, move |c| fdb::live_folder(c, parent)).await?;
+    let saved = Saved { parent, name, mime, source: "upload".into(), default_folder: None, tags_of: None };
+    save_copy_as(services, session, saved, data, created_by).await
+}
+
+async fn save_copy_as(services: &AppServices, session: &SessionState, saved: Saved, data: Vec<u8>, created_by: String) -> Result<Response, AppError> {
     let store = store_for(services, session)?;
     let quota = quota(services, session).await?;
     let used = run(services, session, |c| fdb::usage(c).map(|u| u.used)).await?;
@@ -2071,7 +2095,7 @@ async fn save_copy(services: &AppServices, session: &SessionState, saved: Saved,
     let staged = store::stage_bytes(&store, data, crate::files::max_upload_bytes(&services.config), room, &mut slot).await.map_err(stage_error)?;
     let Saved { parent, name, mime, source, default_folder, tags_of } = saved;
     let has_default = default_folder.is_some();
-    let content = NewContent { sha256: staged.sha256.clone(), size: staged.size, mime, created_by: "web".into(), note: None, source };
+    let content = NewContent { sha256: staged.sha256.clone(), size: staged.size, mime, created_by, note: None, source };
 
     let lock = store::lock(&session.user_hash);
     let held = lock.lock().await;

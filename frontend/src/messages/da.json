@@ -2092,6 +2092,8 @@
         "filtersWriteHint": "Oprette filtre, der sorterer og mærker ny post (flytte til en mappe, mærke, markere som læst, stjernemarkere), og ændre eller slette dem, en agent har lavet; aldrig videresendelse, svar eller sletning, og aldrig dine egne filtre",
         "filesRead": "Læse filer",
         "filesReadHint": "Vise og søge i dine filer i Filer, læse deres detaljer og tekst og hente små filer; ændrer dem aldrig",
+        "filesWrite": "Ændre filer",
+        "filesWriteHint": "Oprette mapper og gemme nye tekstfiler, flytte, omdøbe og mærke dine filer; sletter, kasserer eller overskriver dem aldrig",
         "chatRead": "Læse chats",
         "chatReadHint": "Vise dine chats, læse og søge i deres beskeder (WhatsApp, Signal, Slack og de andre chats i Rave)",
         "chatSend": "Sende chatbeskeder",

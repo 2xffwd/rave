@@ -2092,6 +2092,8 @@
         "filtersWriteHint": "Create filters that file and tag new mail (move to a folder, tag, mark read, star), and change or delete the ones an agent made; never forwarding, replies or deleting, and never your own filters",
         "filesRead": "Read files",
         "filesReadHint": "List and search your files in Files, read their details and text, and download small ones; never changes them",
+        "filesWrite": "Change files",
+        "filesWriteHint": "Create folders and save new text files, move, rename and tag your files; never deletes, trashes or overwrites them",
         "chatRead": "Read chats",
         "chatReadHint": "List your chats, read their messages and search them (WhatsApp, Signal, Slack and the other chats in Rave)",
         "chatSend": "Send chat messages",

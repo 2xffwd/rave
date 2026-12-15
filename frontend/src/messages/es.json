@@ -2092,6 +2092,8 @@
         "filtersWriteHint": "Crear filtros que archivan y etiquetan el correo nuevo (mover a una carpeta, etiquetar, marcar como leído, destacar), y cambiar o eliminar los que haya creado un agente; nunca reenviar, responder ni eliminar, y nunca tus propios filtros",
         "filesRead": "Leer archivos",
         "filesReadHint": "Listar y buscar tus archivos en Archivos, leer sus detalles y su texto, y descargar los pequeños; nunca los cambia",
+        "filesWrite": "Cambiar archivos",
+        "filesWriteHint": "Crear carpetas y guardar archivos de texto nuevos, mover, renombrar y etiquetar tus archivos; nunca los elimina, los envía a la papelera ni los sobrescribe",
         "chatRead": "Leer chats",
         "chatReadHint": "Ver tus chats, leer y buscar en sus mensajes (WhatsApp, Signal, Slack y los demás chats de Rave)",
         "chatSend": "Enviar mensajes de chat",

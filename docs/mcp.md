@@ -152,6 +152,7 @@ agents, so your password is never sent to another server.
 | `settings.read` | Read settings | `get_vacation`, `list_filters`, `list_tags` |
 | `filters.write` | Change filters | `create_filter`, `update_filter`, `delete_filter` (filters that file and tag; only those an agent made) |
 | `files.read` | Read files | `list_files`, `search_files`, `get_file`, `read_file_text`, `get_file_content` (servers with Files only) |
+| `files.write` | Change files | `create_folder`, `create_text_file`, `move_file`, `add_file_tags`, `remove_file_tags` (never deleting or overwriting; servers with Files only) |
 | `chat.read` | Read chats | `chat_list_rooms`, `chat_read_messages`, `chat_search` (servers with chat only) |
 | `chat.send` | Send chat messages | `chat_send_message`, `chat_open_direct` (servers with chat only) |
 
@@ -167,8 +168,8 @@ if you have one), as changes to how you sign in do; you are not asked again for 
 Each change is logged under Activity as `scopes_changed` with the old and new scopes. Badge
 tokens have no permissions to edit and never become agent tokens.
 
-`files.read` is offered only when the server has Files (`FILES_ENABLED`), and is not ticked for
-a new token: your files are often private documents. On a server without Files a token cannot
+`files.read` and `files.write` are offered only when the server has Files (`FILES_ENABLED`),
+and neither is ticked for a new token: your files are often private documents. On a server without Files a token cannot
 get it, and the files tools are neither listed nor run (a token that has the scope is told Files
 are not enabled).
 
@@ -604,8 +605,8 @@ How chat sending is kept safe:
 ### Files
 
 On servers with Files (`FILES_ENABLED`, see [Scopes](#scopes)) agents with `files.read` can read
-your own files and folders in Files. They only read: nothing is uploaded, moved, renamed, tagged
-or deleted. File names and contents are often from other people (attachments saved from mail),
+your own files and folders in Files; with `files.write` they can also add to them and sort them,
+but never delete, trash or overwrite anything. File names and contents are often from other people (attachments saved from mail),
 so everything is wrapped as untrusted data. Items are named by their id.
 
 - **`list_files`**: a folder's items, folders first (`folder_id`; none: the top of My files),
@@ -635,8 +636,22 @@ so everything is wrapped as untrusted data. Items are named by their id.
   gives its name, size and folder path, for you to open it in Rave, and points the agent to
   `read_file_text`.
 
-Each call is in the activity log as the other tools are (its arguments: ids and the query, never
-file contents).
+With `files.write`:
+
+- **`create_folder`**: a folder in `parent_id`, or at the top of My files. A name already used
+  there is refused.
+- **`create_text_file`**: saves `text` (at most 256 KB) as a new file named `name` in
+  `folder_id` (or at the top). Only text types, by the name's extension (`.txt`, `.md`, `.csv`,
+  `.json`, ...; no extension is plain text). A taken name gives the new file a numbered name: an
+  agent never replaces a file or adds a version to one. Its version is marked as made by an agent
+  (`created_by: agent` in `get_file`), and it counts against your quota.
+- **`move_file`**: moves a file or folder into `folder_id` (`null`: the top of My files), renames
+  it (`name`), or both. Items in the trash are refused.
+- **`add_file_tags`**, **`remove_file_tags`**: your existing tags, by name or id; agents do not
+  create tags.
+
+Each call is in the activity log as the other tools are (its arguments: ids, names and the query;
+a text file's content only as its first 80 characters, never file contents read).
 
 ### Deliberately absent
 
@@ -651,8 +666,9 @@ file contents).
   [Events with guests](#events-with-guests)).
 - **Chat files and actions**: agents cannot send files, react, edit, delete, forward, leave or
   join chats, or mark them read.
-- **Changing Files**: agents read your files but cannot upload, change, move, tag or delete
-  them yet.
+- **Removing or replacing files**: agents cannot delete files, put them in the trash, empty
+  the trash, restore older versions, upload anything but small text files, or write a new version
+  of an existing file.
 
 ## Reacting to new mail (webhooks)
 

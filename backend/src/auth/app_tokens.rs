@@ -40,6 +40,9 @@ pub const SCOPE_FILTERS_WRITE: &str = "filters.write";
 /// Reading the user's Files (`FILES_ENABLED`): folders, search, details,
 /// text and small files' bytes.
 pub const SCOPE_FILES_READ: &str = "files.read";
+/// Changing the user's Files without removing anything: new folders, new
+/// small text files, moving and renaming, tags. Never deleting or trashing.
+pub const SCOPE_FILES_WRITE: &str = "files.write";
 /// Reading the user's chats (feature `matrix`).
 #[cfg(feature = "matrix")]
 pub const SCOPE_CHAT_READ: &str = "chat.read";
@@ -60,6 +63,7 @@ pub const MCP_SCOPES: &[&str] = &[
     SCOPE_SETTINGS_READ,
     SCOPE_FILTERS_WRITE,
     SCOPE_FILES_READ,
+    SCOPE_FILES_WRITE,
     #[cfg(feature = "matrix")]
     SCOPE_CHAT_READ,
     #[cfg(feature = "matrix")]

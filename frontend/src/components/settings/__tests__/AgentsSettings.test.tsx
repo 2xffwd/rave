@@ -195,7 +195,7 @@ describe("AgentsSettings", () => {
 
   it("has every permission's label and explanation in all twelve languages", () => {
     const all = import.meta.glob("@/messages/*.json", { eager: true, import: "default" }) as Record<string, { settings: { agents: { scopes: Record<string, string> } } }>;
-    const keys = ["contactsRead", "contactsWrite", "settingsRead", "filtersWrite", "mailRead", "tasksWrite", "calendarWrite", "chatRead", "chatSend", "filesRead"];
+    const keys = ["contactsRead", "contactsWrite", "settingsRead", "filtersWrite", "mailRead", "tasksWrite", "calendarWrite", "chatRead", "chatSend", "filesRead", "filesWrite"];
     expect(Object.keys(all)).toHaveLength(12);
     for (const [file, m] of Object.entries(all)) {
       for (const k of keys) {
@@ -232,6 +232,8 @@ describe("AgentsSettings", () => {
     const box = within(form).getByRole("checkbox", { name: /Read files/ });
     expect(box.getAttribute("aria-checked")).toBe("false");
     expect(within(form).getByText(/download small ones; never changes them/)).toBeDefined();
+    expect(within(form).getByRole("checkbox", { name: /Change files/ }).getAttribute("aria-checked")).toBe("false");
+    expect(within(form).getByText(/never deletes, trashes or overwrites them/)).toBeDefined();
     fireEvent.click(box);
     fireEvent.change(screen.getByLabelText("Token name"), { target: { value: "File helper" } });
     fireEvent.click(within(form).getByRole("button", { name: "Create" }));

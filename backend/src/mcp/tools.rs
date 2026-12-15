@@ -31,6 +31,7 @@ mod comments;
 mod draft_parts;
 mod contacts;
 mod files;
+mod files_write;
 mod filters;
 mod settings;
 use contacts::{create_contact, delete_contact, get_contact, search_contacts, update_contact};
@@ -950,6 +951,11 @@ filters.write, agents can create filters that file and tag, and change or delete
     files::GET,
     files::READ_TEXT,
     files::CONTENT,
+    files_write::CREATE_FOLDER,
+    files_write::CREATE_TEXT_FILE,
+    files_write::MOVE_FILE,
+    files_write::ADD_TAGS,
+    files_write::REMOVE_TAGS,
     #[cfg(feature = "matrix")]
     chat::LIST_ROOMS,
     #[cfg(feature = "matrix")]
@@ -1142,6 +1148,11 @@ pub async fn run(def: &ToolDef, ctx: &ToolCtx, args: &Value) -> Result<ToolOutpu
         "get_file" => files::get_file(ctx, parse(args)?).await,
         "read_file_text" => files::read_file_text(ctx, parse(args)?).await,
         "get_file_content" => files::get_file_content(ctx, parse(args)?).await,
+        "create_folder" => files_write::create_folder(ctx, parse(args)?).await,
+        "create_text_file" => files_write::create_text_file(ctx, parse(args)?).await,
+        "move_file" => files_write::move_file(ctx, parse(args)?).await,
+        "add_file_tags" => files_write::file_tags(ctx, parse(args)?, true).await,
+        "remove_file_tags" => files_write::file_tags(ctx, parse(args)?, false).await,
         #[cfg(feature = "matrix")]
         "chat_list_rooms" => chat::list_rooms(ctx, parse(args)?).await,
         #[cfg(feature = "matrix")]

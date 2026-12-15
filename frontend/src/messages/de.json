@@ -2092,6 +2092,8 @@
         "filtersWriteHint": "Filter anlegen, die neue Mail ablegen und taggen (in einen Ordner verschieben, taggen, als gelesen markieren, markieren), und die von einem Agenten angelegten ändern oder löschen; nie weiterleiten, antworten oder löschen, und nie deine eigenen Filter",
         "filesRead": "Dateien lesen",
         "filesReadHint": "Deine Dateien unter Dateien auflisten und durchsuchen, Details und Text lesen und kleine Dateien herunterladen; ändert sie nie",
+        "filesWrite": "Dateien ändern",
+        "filesWriteHint": "Ordner anlegen und neue Textdateien speichern, deine Dateien verschieben, umbenennen und taggen; löscht, verwirft oder überschreibt sie nie",
         "chatRead": "Chats lesen",
         "chatReadHint": "Deine Chats auflisten, ihre Nachrichten lesen und durchsuchen (WhatsApp, Signal, Slack und die anderen Chats in Rave)",
         "chatSend": "Chatnachrichten senden",

@@ -3549,7 +3549,7 @@ async fn files_tools_need_files_read_and_files_on() {
     for name in FILE_TOOLS {
         assert_eq!(crate::mcp::tool_scope(name), Some("files.read"), "{name}");
     }
-    let others: Vec<&str> = tokens::MCP_SCOPES.iter().copied().filter(|s| *s != "files.read").collect();
+    let others: Vec<&str> = tokens::MCP_SCOPES.iter().copied().filter(|s| !s.starts_with("files.")).collect();
     let e = env(Setup { scopes: Box::leak(others.join(" ").into_boxed_str()), ..Setup::default() }).await;
     let listed = tool_names(&rpc(&e, "tools/list", json!({})).await);
     assert!(!FILE_TOOLS.iter().any(|t| listed.iter().any(|n| n == t)), "{listed:?}");
@@ -3562,7 +3562,7 @@ async fn files_tools_need_files_read_and_files_on() {
     // FILES_ENABLED off: not offered, and refused (with an audit row).
     let e = env(Setup { scopes: "files.read mail.read", config: |c| c.files_enabled = false, ..Setup::default() }).await;
     let listed = tool_names(&rpc(&e, "tools/list", json!({})).await);
-    assert!(listed.contains(&"search_mail".to_string()) && !listed.iter().any(|n| FILE_TOOLS.contains(&n.as_str())), "{listed:?}");
+    assert!(listed.contains(&"search_mail".to_string()) && !listed.iter().any(|n| FILE_TOOLS.contains(&n.as_str()) || FILE_WRITE_TOOLS.contains(&n.as_str())), "{listed:?}");
     let (err, text) = tool(&e, "list_files", json!({})).await;
     assert!(err && text.contains("not enabled"), "{text}");
     assert_eq!(audit_rows(&e).last().map(|r| (r.0.clone(), r.1.clone())), Some(("list_files".to_string(), "error".to_string())));
@@ -3708,4 +3708,92 @@ async fn files_mail_source_needs_mail_read_and_large_files_are_a_pointer() {
     let d = data_of(&text);
     assert_eq!((d["too_large"].as_bool(), d["path"].as_str(), d["size"].as_u64()), (Some(true), Some("Scans"), Some(200 * 1024)));
     assert!(d.get("content").is_none());
+}
+
+// ---------------------------------------------------------------------------
+// Files: changing without removing (files.write)
+// ---------------------------------------------------------------------------
+
+const FILE_WRITE_TOOLS: &[&str] = &["create_folder", "create_text_file", "move_file", "add_file_tags", "remove_file_tags"];
+
+#[tokio::test]
+async fn files_write_tools_need_their_scope_and_files_on() {
+    for name in FILE_WRITE_TOOLS {
+        assert_eq!(crate::mcp::tool_scope(name), Some("files.write"), "{name}");
+    }
+    let e = env(Setup { scopes: "files.read", ..Setup::default() }).await;
+    let (err, text) = tool(&e, "create_folder", json!({ "name": "Reports" })).await;
+    assert!(err && text.contains("files.write"), "{text}");
+    assert!(crate::files::db::all(&e.db()).unwrap().is_empty(), "nothing made");
+
+    let e = env(Setup { scopes: "files.write", ..Setup::default() }).await;
+    assert_eq!(tool_names(&rpc(&e, "tools/list", json!({})).await), FILE_WRITE_TOOLS);
+    let annotated = rpc(&e, "tools/list", json!({})).await;
+    for t in annotated["result"]["tools"].as_array().unwrap() {
+        assert_eq!((t["annotations"]["readOnlyHint"].as_bool(), t["annotations"]["destructiveHint"].as_bool()), (Some(false), Some(false)), "{t}");
+    }
+
+    let e = env(Setup { scopes: "files.write", config: |c| c.files_enabled = false, ..Setup::default() }).await;
+    assert!(tool_names(&rpc(&e, "tools/list", json!({})).await).is_empty());
+    let (err, text) = tool(&e, "create_folder", json!({ "name": "Reports" })).await;
+    assert!(err && text.contains("not enabled"), "{text}");
+}
+
+#[tokio::test]
+async fn agents_make_folders_and_text_files_move_and_tag_but_never_replace() {
+    let e = env(Setup { scopes: "files.read files.write", ..Setup::default() }).await;
+    let (err, text) = tool(&e, "create_folder", json!({ "name": "Reports" })).await;
+    assert!(!err, "{text}");
+    let reports = data_of(&text)["id"].as_i64().unwrap();
+    let (err, text) = tool(&e, "create_folder", json!({ "name": "reports" })).await;
+    assert!(err, "a taken name: {text}");
+
+    let (err, text) = tool(&e, "create_text_file", json!({ "name": "summary.md", "text": "# Summary\nAll good.", "folder_id": reports })).await;
+    assert!(!err, "{text}");
+    let summary = data_of(&text)["id"].as_i64().unwrap();
+    let (_, text) = tool(&e, "get_file_content", json!({ "file_id": summary })).await;
+    let c = data_of(&text);
+    assert_eq!((c["content"].as_str(), c["mime"].as_str()), (Some("# Summary\nAll good."), Some("text/markdown")));
+    let (_, text) = tool(&e, "get_file", json!({ "file_id": summary })).await;
+    assert_eq!(data_of(&text)["versions"][0]["created_by"], "agent");
+    let versions = crate::files::db::versions(&e.db(), summary).unwrap();
+    assert!(versions[0].created_by.starts_with("mcp:"), "{versions:?}");
+
+    // The same name again: a second file, the first untouched.
+    let (err, text) = tool(&e, "create_text_file", json!({ "name": "summary.md", "text": "Other", "folder_id": reports })).await;
+    assert!(!err && text.contains("new one"), "{text}");
+    assert_ne!(data_of(&text)["name"], "summary.md");
+    assert_eq!(crate::files::db::versions(&e.db(), summary).unwrap().len(), 1);
+    let (err, text) = tool(&e, "create_text_file", json!({ "name": "report.docx", "text": "x" })).await;
+    assert!(err && text.contains("text files only"), "{text}");
+    let big = "a".repeat(300 * 1024);
+    let (err, text) = tool(&e, "create_text_file", json!({ "name": "big.txt", "text": big })).await;
+    assert!(err && text.contains("too long"), "{text}");
+
+    // Move to the top and rename; the trash is refused.
+    let (err, text) = tool(&e, "move_file", json!({ "file_id": summary, "folder_id": null, "name": "final.md" })).await;
+    assert!(!err, "{text}");
+    let f = crate::files::db::get(&e.db(), summary).unwrap();
+    assert_eq!((f.parent_id, f.name.as_str()), (None, "final.md"));
+    let (err, text) = tool(&e, "move_file", json!({ "file_id": reports, "folder_id": reports })).await;
+    assert!(err, "into itself: {text}");
+    let (err, _) = tool(&e, "move_file", json!({ "file_id": summary })).await;
+    assert!(err, "nothing to do");
+    crate::files::db::trash(&e.db(), reports, crate::files::now()).unwrap();
+    let (err, text) = tool(&e, "move_file", json!({ "file_id": reports, "folder_id": null })).await;
+    assert!(err && text.contains("trash"), "{text}");
+    assert!(crate::files::db::get(&e.db(), reports).unwrap().trashed_at.is_some(), "still in the trash");
+
+    // Tags: existing ones only, by name (any case) or id.
+    let (err, text) = tool(&e, "add_file_tags", json!({ "file_id": summary, "tags": ["receipts"] })).await;
+    assert!(!err, "{text}");
+    assert_eq!(data_of(&text)["tags"], json!(["Receipts"]));
+    let (err, text) = tool(&e, "add_file_tags", json!({ "file_id": summary, "tags": ["Invented"] })).await;
+    assert!(err && text.contains("Invented"), "{text}");
+    let (err, text) = tool(&e, "remove_file_tags", json!({ "file_id": summary, "tags": ["t1"] })).await;
+    assert!(!err, "{text}");
+    assert_eq!(data_of(&text)["tags"], json!([]));
+
+    let rows = audit_rows(&e);
+    assert!(rows.iter().any(|r| r.0 == "create_text_file" && r.1 == "ok"), "{rows:?}");
 }
