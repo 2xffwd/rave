@@ -5566,7 +5566,9 @@
       "closeKeepConflict": "Gem som konfliktversion",
       "savesAs": "gemmes som {name}, ved siden af originalen",
       "readOnly": "skrivebeskyttet: {editor} kan ikke gemme dette format",
-      "officeTooOld": "Denne rave-office er for gammel til at redigere .{ext}-filer: opdater editorernes image (rave-office) til det fra denne Rave-version."
+      "officeTooOld": "Denne rave-office er for gammel til at redigere .{ext}-filer: opdater editorernes image (rave-office) til det fra denne Rave-version.",
+      "demoReadOnly": "skrivebeskyttet demo: ændringer gemmes ikke",
+      "demoReadOnlyHint": "Dette er demoen: prøv editoren som du vil, men intet du ændrer bliver gemt. I din egen Rave gemmes hver ændring som en ny version."
     },
     "import": {
       "open": "Importér",
@@ -5638,7 +5640,8 @@
       "connectCancelled": "Forbindelsen til Google Drev blev annulleret.",
       "connectExpired": "Login hos Google tog for lang tid; prøv igen.",
       "connectFailed": "Google godtog ikke login; prøv igen.",
-      "connectUnavailable": "Login med Google er ikke sat op på denne server."
+      "connectUnavailable": "Login med Google er ikke sat op på denne server.",
+      "demoOff": "Import er slået fra i demoen: den kan ikke forbinde til Google eller modtage uploads. I din egen Rave henter du filer hertil fra Google Drev eller fra et Takeout-arkiv uden at logge ind hos Google."
     },
     "saveEditedImageHint": "Det redigerede billede gemmes som en ny fil med et link til dets besked.",
     "dragItems": "{count, plural, one {# element} other {# elementer}}",

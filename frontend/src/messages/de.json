@@ -5566,7 +5566,9 @@
       "closeKeepConflict": "Als Konfliktversion behalten",
       "savesAs": "wird als {name} neben dem Original gespeichert",
       "readOnly": "schreibgeschützt: {editor} kann dieses Format nicht speichern",
-      "officeTooOld": "Dieses rave-office ist zu alt, um .{ext}-Dateien zu bearbeiten: Aktualisiere das Image der Editoren (rave-office) auf das dieser Rave-Version."
+      "officeTooOld": "Dieses rave-office ist zu alt, um .{ext}-Dateien zu bearbeiten: Aktualisiere das Image der Editoren (rave-office) auf das dieser Rave-Version.",
+      "demoReadOnly": "schreibgeschützte Demo: Änderungen werden nicht gespeichert",
+      "demoReadOnlyHint": "Dies ist die Demo: Probiere den Editor gern aus, aber nichts, was du änderst, wird gespeichert. In deinem eigenen Rave wird jede Änderung als neue Version gespeichert."
     },
     "import": {
       "open": "Importieren",
@@ -5638,7 +5640,8 @@
       "connectCancelled": "Das Verbinden von Google Drive wurde abgebrochen.",
       "connectExpired": "Die Anmeldung bei Google hat zu lange gedauert; versuche es erneut.",
       "connectFailed": "Google hat die Anmeldung nicht akzeptiert; versuche es erneut.",
-      "connectUnavailable": "Die Anmeldung mit Google ist auf diesem Server nicht eingerichtet."
+      "connectUnavailable": "Die Anmeldung mit Google ist auf diesem Server nicht eingerichtet.",
+      "demoOff": "Importieren ist in der Demo ausgeschaltet: Sie kann keine Verbindung zu Google herstellen und keine Uploads annehmen. In deinem eigenen Rave holst du hier Dateien aus Google Drive oder aus einem Takeout-Archiv, ohne dich bei Google anzumelden."
     },
     "saveEditedImageHint": "Das bearbeitete Bild wird als neue Datei mit einem Link zu seiner Nachricht gespeichert.",
     "dragItems": "{count, plural, one {# Element} other {# Elemente}}",

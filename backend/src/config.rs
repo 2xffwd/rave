@@ -847,8 +847,12 @@ impl AppConfig {
         // into the cache by the seed) is let through.
         self.office_converter_url = None;
         self.office_cli_url = None;
-        // The demo keeps no new versions (PUT /api/files/*/content is refused).
-        self.office_editor_url = None;
+        // OFFICE_EDITOR_URL is let through: the editors open the example
+        // files read-only (the web says so and passes `readOnly` to the
+        // bridge). The editors themselves cannot be trusted to keep it, so
+        // the guard refuses every route that would store their bytes (new
+        // versions, uploads, new documents, saves of attachments; see
+        // `crate::demo`).
         self.webauthn_rp_id = None;
         self.webauthn_rp_origin = None;
         self.passkey_android_apps = None;
@@ -1634,11 +1638,11 @@ mod tests {
         config.office_editor_url = Some("https://office.example.com".into());
         config.settle_office_editor();
         assert!(config.office_editor().is_some());
-        // Never in the demo.
-        config.office_editor_url = Some("https://office.example.com".into());
+        // In the demo too (read-only: the guard refuses every save).
+        config.office_editor_url = Some("https://office.demo.example.com".into());
         config.demo.mode = true;
         config.demo.user = Some("demo".into());
         config.apply_demo_mode();
-        assert_eq!(config.office_editor(), None);
+        assert_eq!(config.office_editor().map(|e| e.origin), Some("https://office.demo.example.com".to_string()));
     }
 }

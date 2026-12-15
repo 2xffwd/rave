@@ -5566,7 +5566,9 @@
       "closeKeepConflict": "Guardar como versión en conflicto",
       "savesAs": "se guarda como {name}, junto al original",
       "readOnly": "solo lectura: {editor} no puede guardar este formato",
-      "officeTooOld": "Este rave-office es demasiado antiguo para editar archivos .{ext}: actualiza la imagen de los editores (rave-office) a la de esta versión de Rave."
+      "officeTooOld": "Este rave-office es demasiado antiguo para editar archivos .{ext}: actualiza la imagen de los editores (rave-office) a la de esta versión de Rave.",
+      "demoReadOnly": "demo de solo lectura: los cambios no se guardan",
+      "demoReadOnlyHint": "Esta es la demo: prueba el editor como quieras, pero nada de lo que cambies se guarda. En tu propio Rave, cada cambio se guarda como una nueva versión."
     },
     "import": {
       "open": "Importar",
@@ -5638,7 +5640,8 @@
       "connectCancelled": "Se canceló la conexión de Google Drive.",
       "connectExpired": "El inicio de sesión en Google tardó demasiado; inténtalo de nuevo.",
       "connectFailed": "Google no aceptó el inicio de sesión; inténtalo de nuevo.",
-      "connectUnavailable": "El inicio de sesión con Google no está configurado en este servidor."
+      "connectUnavailable": "El inicio de sesión con Google no está configurado en este servidor.",
+      "demoOff": "La importación está desactivada en la demo: no puede conectarse a Google ni recibir subidas. En tu propio Rave traes aquí archivos de Google Drive, o de un archivo de Takeout sin iniciar sesión en Google."
     },
     "saveEditedImageHint": "La imagen editada se guarda como un archivo nuevo con un enlace a su mensaje.",
     "dragItems": "{count, plural, one {# elemento} other {# elementos}}",

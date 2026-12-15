@@ -7,9 +7,10 @@
 #   ./demo.sh seed     generate the made-up mailbox, fill Rave (contacts,
 #                      calendar, search index, Files) and the chat (a fresh
 #                      homeserver, chat_seed.py) with routing off, convert the
-#                      office attachments into Rave's preview cache with a
-#                      Gotenberg that runs only meanwhile, take the snapshot,
-#                      then start the demo
+#                      office documents into Rave's preview cache with a
+#                      Gotenberg that runs only meanwhile, wait for Files'
+#                      text and make the thumbnails, take the snapshot, then
+#                      start the demo
 #   ./demo.sh reset    put the snapshot back and start again
 #   ./demo.sh guard    reset early when the live state or the disk is too full
 #   ./demo.sh drip     one new chat message (or a short exchange, a reaction)
@@ -189,11 +190,17 @@ print(";".join("|".join(a[k] for k in ("name", "address", "auth", "host")) for a
     python3 -I /seed/seed_api.py --url http://rave:3001 --dir /build --name "${DEMO_NAME:-Alex Morgan}" \
     --chat-hs http://matrix:8008 --chat-admin-password-file /run/admin_password \
     ${DEMO_END_DATE:+--chat-end-date "$DEMO_END_DATE"}
-  compose stop $STATEFUL
+  # With Rave still running (its preview cache is plain files): the office
+  # previews, then the second pass, which waits until Files has read every
+  # example file (OCR included) and makes the thumbnails of the example
+  # files and mail attachments, so the snapshot holds them all.
   if [ "${DEMO_OFFICE_PREVIEWS:-true}" = true ]; then
     warm_office_previews || { stop_office; die "could not pre-convert the office previews (DEMO_OFFICE_PREVIEWS=false skips them)"; }
     stop_office
   fi
+  docker run --rm --network "$CHAT_NETWORK" -v "$PWD/seed:/seed:ro" "$PYTHON_IMAGE" \
+    python3 -I /seed/seed_api.py --url http://rave:3001 --warm
+  compose stop $STATEFUL
   on_state 'rm -rf /state/snapshot /state/build && cp -a /state/live /state/snapshot'
   echo "Snapshot taken: $(on_state 'du -sh /state/snapshot | cut -f1')"
   # Now with routing as configured (and no DEMO_ACCOUNTS: they are in the
@@ -202,15 +209,17 @@ print(";".join("|".join(a[k] for k in ("name", "address", "auth", "host")) for a
 }
 
 # The demo serves office previews from Rave's cache only
-# (OFFICE_PREVIEW_CACHE_ONLY): fill it once from the seed's attachments with
-# a Gotenberg that runs only now, on a network of its own (compose.yml).
+# (OFFICE_PREVIEW_CACHE_ONLY): fill it once from the seed's attachments, its
+# example files and its chat's document (their previews and Files'
+# thumbnails) with a Gotenberg that runs only now, on a network of its own
+# (compose.yml).
 OFFICE_NETWORK=${COMPOSE_PROJECT_NAME:-rave-demo}-office-seed
 warm_office_previews() {
   compose --profile seed up -d gotenberg
   docker run --rm --network "$OFFICE_NETWORK" -v "$PWD/seed:/seed:ro" -v "$STATE/build:/build:ro" \
     -v "$STATE/live/data:/data" "$PYTHON_IMAGE" \
-    python3 -I /seed/warm_previews.py --maildir /build/Maildir --data /data --user "$DEMO_USER" \
-    --converter http://gotenberg:3000
+    python3 -I /seed/warm_previews.py --maildir /build/Maildir --files /build/files --files /build/chat-files \
+    --data /data --user "$DEMO_USER" --converter http://gotenberg:3000
 }
 
 stop_office() {
@@ -366,5 +375,5 @@ case ${1:-} in
   up) lock wait; start ;;
   down) compose down ;;
   drip) drip "${2:-}" ;;
-  *) sed -n '2,24p' "$0"; exit 2 ;;
+  *) sed -n '2,21p' "$0"; exit 2 ;;
 esac

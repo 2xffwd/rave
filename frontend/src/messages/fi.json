@@ -5566,7 +5566,9 @@
       "closeKeepConflict": "Säilytä ristiriitaversiona",
       "savesAs": "tallennetaan nimellä {name} alkuperäisen viereen",
       "readOnly": "vain luku: {editor} ei voi tallentaa tätä muotoa",
-      "officeTooOld": "Tämä rave-office on liian vanha .{ext}-tiedostojen muokkaamiseen: päivitä editorien image (rave-office) tämän Rave-version mukaiseksi."
+      "officeTooOld": "Tämä rave-office on liian vanha .{ext}-tiedostojen muokkaamiseen: päivitä editorien image (rave-office) tämän Rave-version mukaiseksi.",
+      "demoReadOnly": "vain luku -demo: muutoksia ei tallenneta",
+      "demoReadOnlyHint": "Tämä on demo: kokeile editoria vapaasti, mutta mitään muutoksiasi ei tallenneta. Omassa Ravessasi jokainen muutos tallentuu uutena versiona."
     },
     "import": {
       "open": "Tuo",
@@ -5638,7 +5640,8 @@
       "connectCancelled": "Google Driven yhdistäminen peruttiin.",
       "connectExpired": "Kirjautuminen Googleen kesti liian kauan; yritä uudelleen.",
       "connectFailed": "Google ei hyväksynyt kirjautumista; yritä uudelleen.",
-      "connectUnavailable": "Google-kirjautumista ei ole määritetty tällä palvelimella."
+      "connectUnavailable": "Google-kirjautumista ei ole määritetty tällä palvelimella.",
+      "demoOff": "Tuonti on pois päältä demossa: se ei voi muodostaa yhteyttä Googleen eikä vastaanottaa latauksia. Omassa Ravessasi tuot tänne tiedostoja Google Drivesta tai Takeout-arkistosta kirjautumatta Googleen."
     },
     "saveEditedImageHint": "Muokattu kuva tallennetaan uutena tiedostona, jossa on linkki sen viestiin.",
     "dragItems": "{count, plural, one {# kohde} other {# kohdetta}}",

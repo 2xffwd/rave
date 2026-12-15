@@ -151,6 +151,35 @@ describe("Files → Import", () => {
     expect(within(done).queryByRole("button", { name: "Stop" })).toBeNull();
   });
 
+  it("explains in the public demo that importing is off, and asks the server nothing", async () => {
+    const calls = stub({ jobs: [] });
+    const fetchMock = vi.mocked(fetch);
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input).replace(/^.*\/api/, "");
+      calls.push({ method: init?.method ?? "GET", url });
+      if (url === "/health") return json(200, { status: "ok", capabilities: ["files", "demo"] });
+      if (url === "/files/import") return json(200, { jobs: [], google_configured: false, max_archive_bytes: 1024 });
+      return json(403, { error: { code: "DEMO_MODE" } });
+    });
+    // The app has the server's capabilities long before Files → Import opens.
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    client.setQueryData(["health"], { status: "ok", capabilities: ["files", "demo"] });
+    render(
+      <QueryClientProvider client={client}>
+        <FilesImportDialog onClose={() => {}} />
+      </QueryClientProvider>,
+    );
+    const note = await screen.findByTestId("files-import-demo");
+    expect(note.textContent).toContain("Importing is turned off in the demo");
+    const locked = screen.getByTestId("takeout-locked");
+    expect(locked.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(locked);
+    expect(screen.queryByTestId("takeout-input")).toBeNull();
+    expect(calls.some((c) => c.url === "/calendar/google")).toBe(false);
+    expect(calls.filter((c) => c.method !== "GET")).toEqual([]);
+    expect(toasts.error).not.toHaveBeenCalled();
+  });
+
   it("counts progress by files once the listing is done", () => {
     expect(importPercent(job({ id: 1, phase: "list" }))).toBe(0);
     expect(importPercent(job({ id: 1 }))).toBe(50);

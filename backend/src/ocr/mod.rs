@@ -437,12 +437,27 @@ pub(crate) async fn run_limited(program: &Path, args: &[std::ffi::OsString], dat
 
 /// Run in the worker between fork and exec: memory (address space), CPU
 /// time, no files written, few open files, low priority, gone when Rave is,
-/// no privileges gained through exec (`PR_SET_NO_NEW_PRIVS`), and, where the
+/// no privileges gained through exec (`PR_SET_NO_NEW_PRIVS`), first in line
+/// for the OOM killer (`oom_score_adj` 1000: when Rave's container, or the
+/// host, runs out of memory, a worker goes before the server), and, where the
 /// kernel lets an unprivileged process have its own user and network
 /// namespaces, no network. This limits what a crash in the image decoders
 /// can do but is not a full sandbox: the worker still runs as Rave's user
 /// and can read what Rave can (see docs/attachment-search.md).
 fn limit_child(memory: u64, cpu_secs: u64) -> std::io::Result<()> {
+    // First, while a descriptor can still be opened (the child shares all of
+    // Rave's; under RLIMIT_NOFILE below none would be free). Best effort
+    // (raising it needs no privilege; /proc may be missing): a worker over
+    // the memory the container has left is the one the kernel ends, not the
+    // server. open/write/close only (fork-safe).
+    // SAFETY: plain system calls on this process.
+    unsafe {
+        let fd = libc::open(c"/proc/self/oom_score_adj".as_ptr(), libc::O_WRONLY | libc::O_CLOEXEC);
+        if fd >= 0 {
+            libc::write(fd, b"1000".as_ptr().cast(), 4);
+            libc::close(fd);
+        }
+    }
     let set = |resource, value: u64| {
         let lim = libc::rlimit { rlim_cur: value as libc::rlim_t, rlim_max: value as libc::rlim_t };
         // SAFETY: setrlimit with a valid struct.
@@ -590,6 +605,9 @@ mod tests {
         // No privileges gained through exec.
         let o = shell("grep NoNewPrivs /proc/self/status", |_| {});
         assert_eq!(o.extract(b"x", "image/png", 100).await.unwrap().split_whitespace().collect::<Vec<_>>(), ["NoNewPrivs:", "1"]);
+        // First in line for the OOM killer, before the server.
+        let o = shell("cat /proc/self/oom_score_adj", |_| {});
+        assert_eq!(o.extract(b"x", "image/png", 100).await.unwrap().trim(), "1000");
     }
 
     #[tokio::test]

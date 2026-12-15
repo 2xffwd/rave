@@ -5,6 +5,7 @@ import { ChevronDown, ChevronRight, FolderOpen, Loader2, Upload } from "lucide-r
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/Dialog";
+import { DemoLocked, DemoNote, LOCKED_CLASS, useDemo } from "@/components/shared/DemoLocked";
 import { useConnectGoogle, useGoogleCalendars } from "@/hooks/useGoogleCalendars";
 import {
   driveImportOf,
@@ -413,8 +414,10 @@ export function FilesImportDialog({
   connected?: string;
 }) {
   const t = useTranslations("files.import");
+  const demo = useDemo();
   const imports = useFilesImports();
-  const google = useGoogleCalendars();
+  // The demo refuses Google's calendar list (and every import): not asked.
+  const google = useGoogleCalendars(!demo);
   const jobs = imports.data?.jobs ?? [];
   const accounts = google.data?.accounts ?? [];
   const configured = imports.data?.google_configured ?? google.data?.configured ?? false;
@@ -427,10 +430,17 @@ export function FilesImportDialog({
   return (
     <Dialog title={t("title")} description={t("description")} onClose={onClose} size="lg" testId="files-import-dialog">
       <div className="space-y-5">
+        {demo && (
+          <p className="rounded-md border border-border bg-muted/50 p-3 text-sm" role="note" data-testid="files-import-demo">
+            {t("demoOff")}
+          </p>
+        )}
         <section className="space-y-2">
           <h3 className="text-sm font-medium">{t("driveTitle")}</h3>
           <p className="text-xs text-muted-foreground">{t("driveHint")}</p>
-          {!configured ? (
+          {demo ? (
+            <DemoNote text={translate("demo")("lockedServers")} />
+          ) : !configured ? (
             <p className="text-xs text-muted-foreground">{t("driveNotSetUp")}</p>
           ) : accounts.length === 0 ? (
             <p className="text-xs text-muted-foreground">{t("driveNoGoogle")}</p>
@@ -451,7 +461,18 @@ export function FilesImportDialog({
         </section>
         <section className="space-y-2">
           <h3 className="text-sm font-medium">{t("takeoutTitle")}</h3>
-          <TakeoutUpload maxBytes={imports.data?.max_archive_bytes ?? 2 * 1024 * 1024 * 1024} />
+          {demo ? (
+            <DemoLocked reason="lockedUploads" align="start">
+              {(locked) => (
+                <Button size="sm" variant="outline" className={LOCKED_CLASS} {...locked} data-testid="takeout-locked">
+                  <Upload className="size-4" />
+                  {t("chooseArchive")}
+                </Button>
+              )}
+            </DemoLocked>
+          ) : (
+            <TakeoutUpload maxBytes={imports.data?.max_archive_bytes ?? 2 * 1024 * 1024 * 1024} />
+          )}
         </section>
         {jobs.some((j) => j.kind === "takeout" || !accounts.some((a) => driveImportOf([j], a.email))) && (
           <section className={cn("space-y-2")}>

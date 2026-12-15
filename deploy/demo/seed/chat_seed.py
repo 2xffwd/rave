@@ -53,7 +53,7 @@ import urllib.request
 import uuid
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from generate import _mix, make_png, make_proof, png_landscape, png_mark, proof_palette  # noqa: E402
+from generate import CHAT_DOCX_NAME, _mix, chat_docx, make_png, make_proof, png_landscape, png_mark, proof_palette  # noqa: E402
 
 try:
     from zoneinfo import ZoneInfo
@@ -682,6 +682,9 @@ def seed(s):
     # WhatsApp DM with Rosa (client): the menu board proof, read.
     rosa = s.room("whatsapp", ["me", "rosa"], kind="dm", channel_id="15550100131@s.whatsapp.net")
     rosa.say("rosa", day(2, "07:41"), "Good morning! Is the proof for the menu boards ready? The printer can take it Thursday.")
+    rosa.say("rosa", day(2, "07:43"), "And here are my notes for the spring menu, with the new items.")
+    rosa.file("rosa", day(2, "07:43"), chat_docx(), CHAT_DOCX_NAME,
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document", label="notes")
     rosa.say("me", day(2, "09:15"), "Morning Rosa! Here it is, with the new prices and the oat milk line.")
     proof = make_proof("Copperleaf Bakery", "Pressworks Print", proof_palette("Copperleaf Bakery"), 4, 500,
                        random.Random("chat-proof"), C.day(2, "09:00"))

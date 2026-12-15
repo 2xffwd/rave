@@ -1,0 +1,14 @@
+# Trying the read-only editors on a workstation (with compose.local.yml and
+# compose.editors.yml): publishes the editors on 127.0.0.1:${DEMO_OFFICE_PORT:-3012}
+# on an ordinary bridge network, as compose.local.yml does for Rave. Their
+# origin must differ from the demo's (http://localhost:3011): another port is
+# another origin, so for example
+#
+#   DEMO_ORIGIN=http://localhost:3011 DEMO_OFFICE_URL=http://localhost:3012
+#   DEMO_COMPOSE_EXTRA="-f compose.local.yml -f compose.editors.yml -f compose.editors-local.yml"
+services:
+  office:
+    ports:
+      - "127.0.0.1:${DEMO_OFFICE_PORT:-3012}:8080"
+    networks:
+      - edge

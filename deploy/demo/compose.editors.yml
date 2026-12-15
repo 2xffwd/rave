@@ -1,0 +1,71 @@
+# The demo's document editors, read-only (README.md, "Editors"): Files'
+# *Edit* opens the example files in ArtCraft's editors from a host name of
+# their own (they must never share the demo's origin). Nothing they hand
+# back is kept: the web opens them read-only and says so, and Rave's demo
+# guard refuses every route that would store a file. Add it to the compose
+# files in .env:
+#
+#   DEMO_COMPOSE_EXTRA="-f compose.traefik.yml -f compose.editors.yml"
+#   DEMO_ORIGIN=https://demo.rave.example.com           # the demo's own origin
+#   DEMO_OFFICE_URL=https://office.demo.rave.example.com # the editors' host name
+#
+# `office` is rave-office's editors role only (static nginx, see
+# deploy/office/README.md): no converter (the demo's previews come from the
+# seed's cache), and nothing in Rave connects to it; only the browser does,
+# through the reverse proxy, on a proxy network of its own (not the demo's:
+# only Traefik and Rave may be on that one, as Rave believes its
+# X-Forwarded-For).
+services:
+  rave:
+    environment:
+      OFFICE_EDITOR_URL: ${DEMO_OFFICE_URL:?set DEMO_OFFICE_URL in .env (the editors' https:// host name)}
+
+  office:
+    # compose.yml's x-hardening (anchors do not reach across files).
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+    # Pinned by digest like RAVE_IMAGE: the rave-office of the same release.
+    image: ${RAVE_OFFICE_IMAGE:?set RAVE_OFFICE_IMAGE in .env, pinned by digest}
+    environment:
+      # Who may frame the editors: the demo, and the docs pages that frame
+      # the demo (frame-ancestors checks every ancestor).
+      RAVE_ORIGIN: ${DEMO_ORIGIN:?set DEMO_ORIGIN in .env (the demo's https:// origin)} ${DEMO_FRAME_ANCESTORS:-}
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+    cap_drop:
+      - ALL
+    # Static files only: nginx with a worker per CPU uses ~20 MB.
+    mem_limit: ${OFFICE_MEMORY:-64m}
+    memswap_limit: ${OFFICE_MEMORY:-64m}
+    cpus: ${OFFICE_CPUS:-0.5}
+    pids_limit: 32
+    blkio_config:
+      weight: 100
+    healthcheck:
+      test: ["CMD", "rave-office-convert", "--healthcheck", "8080"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    networks:
+      - office-proxy
+    labels:
+      # The router (Host(DEMO_OFFICE_URL's host), TLS, in-flight limits) is
+      # in compose.traefik.yml; see README.md.
+      - traefik.enable=${DEMO_TRAEFIK:-false}
+      - traefik.docker.network=${DEMO_OFFICE_PROXY_NETWORK:-rave-demo-office-proxy}
+      - traefik.http.services.rave-demo-office.loadbalancer.server.port=8080
+
+networks:
+  # Shared with the reverse proxy and defined by it, as the demo's proxy
+  # network (internal); see README.md. Locally:
+  #   docker network create --internal rave-demo-office-proxy
+  office-proxy:
+    name: ${DEMO_OFFICE_PROXY_NETWORK:-rave-demo-office-proxy}
+    external: true

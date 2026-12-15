@@ -3297,6 +3297,184 @@ def write_maildir(gen, out):
     return counts
 
 
+# Pictures of text drawn once by assets/make_assets.py (Pillow, Liberation
+# fonts) and kept beside this script, so seeding needs no Pillow.
+ASSETS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
+
+
+def asset(name):
+    with open(os.path.join(ASSETS, name), "rb") as fh:
+        return fh.read()
+
+
+def png_gray(data):
+    """(width, height, the zlib stream of its rows) of an 8-bit greyscale,
+    non-interlaced PNG (what make_assets.py writes)."""
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError("not a PNG")
+    at, idat, head = 8, [], None
+    while at < len(data):
+        n, tag = struct.unpack(">I4s", data[at:at + 8])
+        body = data[at + 8:at + 8 + n]
+        if tag == b"IHDR":
+            head = struct.unpack(">IIBBBBB", body)
+        elif tag == b"IDAT":
+            idat.append(body)
+        at += 12 + n
+    w, h, depth, color, _, _, interlace = head
+    if (depth, color, interlace) != (8, 0, 0):
+        raise ValueError("not an 8-bit greyscale, non-interlaced PNG")
+    return w, h, b"".join(idat)
+
+
+def scanned_pdf(png, title, author, date=None):
+    """A one-page A4 PDF that is only a picture of the page, as a scanner
+    makes it: no text layer, so only OCR finds its words. The PNG's rows go
+    in as they are (PDF's Flate filter takes PNG's row predictors)."""
+    w, h, rows = png_gray(png)
+    info = "<< /Title (%s) /Author (%s) /Producer (Demo Scanner 2.1)" % (
+        _pdf_str(title).decode("latin-1"), _pdf_str(author).decode("latin-1"))
+    if date:
+        info += " /CreationDate (D:%s)" % date.astimezone(UTC).strftime("%Y%m%d%H%M%SZ")
+    content = b"q 595 0 0 842 0 0 cm /Im1 Do Q\n"
+    objs = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /Im1 4 0 R >> >> /Contents 5 0 R >>",
+        (b"<< /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceGray /BitsPerComponent 8 "
+         b"/Filter /FlateDecode /DecodeParms << /Predictor 15 /Colors 1 /BitsPerComponent 8 /Columns %d >> /Length %d >>\nstream\n"
+         % (w, h, w, len(rows))) + rows + b"\nendstream",
+        b"<< /Length %d >>\nstream\n" % len(content) + content + b"endstream",
+        (info + " >>").encode("latin-1"),
+    ]
+    out = io.BytesIO()
+    out.write(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
+    offsets = []
+    for i, body in enumerate(objs, 1):
+        offsets.append(out.tell())
+        out.write(b"%d 0 obj\n" % i + body + b"\nendobj\n")
+    xref = out.tell()
+    out.write(b"xref\n0 %d\n0000000000 65535 f \n" % (len(objs) + 1))
+    for off in offsets:
+        out.write(b"%010d 00000 n \n" % off)
+    out.write(b"trailer\n<< /Size %d /Root 1 0 R /Info 6 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objs) + 1, xref))
+    return out.getvalue()
+
+
+def _packbits(row):
+    """PackBits, as PSD codes each row of a channel."""
+    out, i, n = bytearray(), 0, len(row)
+    while i < n:
+        j = i
+        while j + 1 < n and row[j + 1] == row[i] and j - i < 127:
+            j += 1
+        if j > i:
+            out += bytes([257 - (j - i + 1), row[i]])
+            i = j + 1
+            continue
+        j = i
+        while j + 1 < n and j - i < 127 and not (j + 2 < n and row[j + 1] == row[j + 2]):
+            j += 1
+        out += bytes([j - i]) + bytes(row[i:j + 1])
+        i = j + 1
+    return bytes(out)
+
+
+def _psd_channel(plane, w, h):
+    """A channel's rows PackBits-coded: compression 1, the rows' lengths, the rows."""
+    rows = [_packbits(plane[y * w:(y + 1) * w]) for y in range(h)]
+    return struct.pack(">H", 1) + b"".join(struct.pack(">H", len(r)) for r in rows) + b"".join(rows)
+
+
+def make_psd(w, h, layers):
+    """A layered RGB Photoshop file with its composite ("Maximize
+    compatibility"), standard library only. `layers` bottom first:
+    (name, pixel(x, y) -> (r, g, b, a) or None, visible). Every layer covers
+    the whole canvas; the composite is the visible layers over white."""
+    planes = []
+    comp = [[255.0] * (w * h) for _ in range(3)]
+    for name, pixel, visible in layers:
+        ch = [bytearray(w * h) for _ in range(4)]
+        for y in range(h):
+            for x in range(w):
+                c = pixel(x, y)
+                if c is None:
+                    continue
+                i = y * w + x
+                for k in range(4):
+                    ch[k][i] = c[k]
+                if visible:
+                    a = c[3] / 255.0
+                    for k in range(3):
+                        comp[k][i] = comp[k][i] * (1 - a) + c[k] * a
+        planes.append((name, ch, visible))
+    records, data = io.BytesIO(), io.BytesIO()
+    for name, ch, visible in planes:
+        coded = [(-1, _psd_channel(ch[3], w, h))] + [(k, _psd_channel(ch[k], w, h)) for k in range(3)]
+        records.write(struct.pack(">iiiiH", 0, 0, h, w, len(coded)))
+        for cid, c in coded:
+            records.write(struct.pack(">hI", cid, len(c)))
+            data.write(c)
+        raw = name.encode("latin-1")[:255]
+        pascal = bytes([len(raw)]) + raw
+        pascal += b"\0" * (-len(pascal) % 4)
+        extra = struct.pack(">II", 0, 0) + pascal
+        records.write(b"8BIMnorm" + bytes([255, 0, 0 if visible else 2, 0]) + struct.pack(">I", len(extra)) + extra)
+    info = struct.pack(">h", len(planes)) + records.getvalue() + data.getvalue()
+    info += b"\0" * (len(info) % 2)
+    layer_section = struct.pack(">I", len(info)) + info + struct.pack(">I", 0)
+    merged = [bytes(int(round(v)) for v in comp[k]) for k in range(3)]
+    rows = [_packbits(merged[k][y * w:(y + 1) * w]) for k in range(3) for y in range(h)]
+    out = io.BytesIO()
+    out.write(b"8BPS" + struct.pack(">H6xHIIHH", 1, 3, h, w, 8, 3))
+    out.write(struct.pack(">I", 0))  # colour mode data
+    out.write(struct.pack(">I", 0))  # image resources
+    out.write(struct.pack(">I", len(layer_section)) + layer_section)
+    out.write(struct.pack(">H", 1) + b"".join(struct.pack(">H", len(r)) for r in rows) + b"".join(rows))
+    return out.getvalue()
+
+
+def psd_poster():
+    """A small poster draft in layers: paper, a sun, two pines, a frame, and
+    a hidden layer of an earlier sun colour (layers to switch in PhotoCraft)."""
+    w, h = 240, 320
+
+    def paper(x, y):
+        return _mix((246, 240, 228), (226, 214, 190), y / h) + (255,)
+
+    def sun(colour):
+        def px(x, y):
+            d = math.hypot(x - 150, y - 120) - 52
+            return None if d > 1 else colour + (255 if d < 0 else 128,)
+        return px
+
+    def pines(x, y):
+        for cx, top, half in ((84, 110, 44), (138, 150, 38)):
+            if top <= y <= 270 and abs(x - cx) <= (y - top) * half / (270 - top):
+                return (34, 77, 62, 255)
+        if 266 <= y <= 290 and 50 <= x <= 190:
+            return (60, 60, 64, 255)
+        return None
+
+    def frame(x, y):
+        return (34, 77, 62, 255) if min(x, y, w - 1 - x, h - 1 - y) < 8 else None
+
+    return make_psd(w, h, [("Paper", paper, True), ("Sun (first idea)", sun((214, 120, 84)), False),
+                           ("Sun", sun((240, 190, 90)), True), ("Pines", pines, True), ("Frame", frame, True)])
+
+
+def chat_docx():
+    """The document posted in the demo's chat (chat_seed.py); its office
+    preview is warmed like the Files' (warm_previews.py)."""
+    return make_docx("Copperleaf - spring menu notes", [
+        "Menu boards:", "Three boards, the same layout as the winter ones; the specials board stays chalk.",
+        "Changes:", "Rhubarb tart and the cardamom bun replace the gingerbread items.",
+        "Print:", "Proof v3 by Thursday, print run of 40 table cards."])
+
+
+CHAT_DOCX_NAME = "Copperleaf spring menu - notes.docx"
+
+
 def demo_files(me_name):
     """Example files for Files: (path, bytes, tag names). Generic studio
     documents only, made here like the attachments."""
@@ -3336,6 +3514,15 @@ def demo_files(me_name):
             ["Go live", "Alex", 3]]), []),
         ("Personal/Packing list.docx", make_docx("Packing list", [
             "Passport and tickets", "Charger and adapter", "Sketchbook", "Rain jacket"]), ["Personal"]),
+        # Search inside files: a photographed receipt (OCR of a picture,
+        # "cardamom") and a scanned letter without a text layer (OCR of a
+        # PDF, "mezzanine").
+        ("Personal/Receipts/Bramble Bakery receipt.png", asset("receipt.png"), ["Personal"]),
+        ("Studio/Scans/Storage agreement (scan).pdf",
+         scanned_pdf(asset("scan-page.png"), "Scan 0042", "Demo Scanner"), []),
+        # A layered Photoshop file: a thumbnail and a preview from its
+        # composite, the layers in PhotoCraft.
+        ("Projects/Website/Poster draft.psd", psd_poster(), []),
     ]
 
 
@@ -3348,6 +3535,11 @@ def write_files(out, me_name):
         with open(target, "wb") as fh:
             fh.write(data)
         listed.append({"path": path, "tags": tags})
+    # The chat's office document, for warm_previews.py (chat_seed.py posts
+    # the same bytes).
+    os.makedirs(os.path.join(out, "chat-files"), exist_ok=True)
+    with open(os.path.join(out, "chat-files", CHAT_DOCX_NAME), "wb") as fh:
+        fh.write(chat_docx())
     with open(os.path.join(out, "files.json"), "w", encoding="utf-8", newline="\n") as fh:
         json.dump(listed, fh, indent=2, ensure_ascii=False)
         fh.write("\n")

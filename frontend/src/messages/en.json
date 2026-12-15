@@ -5566,7 +5566,9 @@
       "closeKeepConflict": "Keep as conflict version",
       "savesAs": "saves as {name}, next to the original",
       "readOnly": "read only: {editor} cannot save this format",
-      "officeTooOld": "This rave-office is too old to edit .{ext} files: update the editors' image (rave-office) to the one of this Rave release."
+      "officeTooOld": "This rave-office is too old to edit .{ext} files: update the editors' image (rave-office) to the one of this Rave release.",
+      "demoReadOnly": "read-only demo: changes are not saved",
+      "demoReadOnlyHint": "This is the demo: try the editor as you like, but nothing you change is saved. In your own Rave, Save keeps each change as a new version."
     },
     "import": {
       "open": "Import",
@@ -5638,7 +5640,8 @@
       "connectCancelled": "Connecting Google Drive was cancelled.",
       "connectExpired": "The Google sign-in took too long; try again.",
       "connectFailed": "Google did not accept the sign-in; try again.",
-      "connectUnavailable": "Google sign-in is not set up on this server."
+      "connectUnavailable": "Google sign-in is not set up on this server.",
+      "demoOff": "Importing is turned off in the demo: it can't connect to Google or take uploads. In your own Rave you bring files here from Google Drive, or from a Takeout archive without signing in to Google."
     },
     "saveEditedImageHint": "The edited picture is saved as a new file with a link to its message.",
     "dragItems": "{count, plural, one {# item} other {# items}}",

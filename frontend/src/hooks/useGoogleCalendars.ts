@@ -64,8 +64,8 @@ export interface GoogleResponse {
 
 const KEY = ["google-calendars"];
 
-export function useGoogleCalendars() {
-  return useQuery({ queryKey: KEY, queryFn: () => apiGet<GoogleResponse>("/calendar/google") });
+export function useGoogleCalendars(enabled = true) {
+  return useQuery({ queryKey: KEY, queryFn: () => apiGet<GoogleResponse>("/calendar/google"), enabled });
 }
 
 function useRefresh() {

@@ -24,7 +24,11 @@
 //!   the seeded files, folders, rename, move, trash and restore, tags and
 //!   versions; no uploads, new versions, *Save to Files* or emptying the
 //!   trash. `DEMO_SEEDING` (set by `demo.sh seed` only) lets the seed upload
-//!   its example files.
+//!   its example files. The document editors (`OFFICE_EDITOR_URL`) open
+//!   files read-only: every route that would keep what they hand back (a
+//!   new version, a new document, an upload as *Save as*, a picture edit, a
+//!   saved attachment or chat file) is refused here, whatever the editor or
+//!   the web does. Imports (Drive, Takeout) are refused too.
 //! - `/privacy.html` is the demo's own privacy text ([`PRIVACY_PAGE`]).
 //! - Chat (feature `matrix`, against the demo's own internal homeserver):
 //!   reading, and in the joined (seeded) rooms text messages, replies,
@@ -1105,6 +1109,14 @@ mod tests {
         assert_eq!(write_class(&Method::POST, &seg("files/trash/empty")), None);
         assert_eq!(write_class(&Method::POST, &seg("messages/abc/1/attachments/0/save-to-files")), None);
         assert_eq!(write_class(&Method::POST, &seg("messages/abc/1/images/save-to-files")), None, "pictures in a mail's text");
+        // The editors are read-only in the demo: nothing they hand back is kept.
+        assert_eq!(write_class(&Method::POST, &seg("files/3/image-edit")), None, "picture edits");
+        assert_eq!(write_class(&Method::POST, &seg("files/sources/chat-files/save")), None, "chat files saved to Files");
+        // Imports bring outside data in.
+        for p in ["files/import/drive", "files/import/takeout", "files/import/4/resume", "files/import/4/stop"] {
+            assert_eq!(write_class(&Method::POST, &seg(p)), None, "{p}");
+        }
+        assert_eq!(write_class(&Method::DELETE, &seg("files/import/4")), None);
         assert_eq!(row_cap(&Method::POST, &seg("files/folders")), Some(("files", 300)));
                 // Tasks of Rave's own work in the demo; CalDAV and Google task lists do not.
         assert_eq!(write_class(&Method::POST, &seg("tasks")), Some(Class::Write));
