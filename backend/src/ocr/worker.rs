@@ -122,6 +122,11 @@ fn pdf_pages(data: &[u8], max_pages: usize, page: &mut dyn FnMut(Gray) -> bool) 
 /// The `ocr-worker` subcommand. Returns the exit status.
 pub fn run(args: &[String]) -> i32 {
     let arg = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).map(String::as_str);
+    if arg("--kind") == Some("jpeg") {
+        let max_side = arg("--max-side").and_then(|v| v.parse().ok()).unwrap_or(super::render::PREVIEW_SIDE);
+        let quality = arg("--quality").and_then(|v| v.parse().ok()).unwrap_or(super::render::PREVIEW_QUALITY);
+        return run_jpeg(max_side, quality);
+    }
     let kind = match arg("--kind") {
         Some("pdf") => Kind::Pdf,
         _ => Kind::Image,
@@ -149,6 +154,30 @@ pub fn run(args: &[String]) -> i32 {
         Served::Config(e) => {
             eprintln!("{e}");
             EXIT_CONFIG
+        }
+    }
+}
+
+/// `--kind jpeg`: a HEIC/HEIF picture on stdin, a JPEG of it on stdout
+/// (`super::render`).
+fn run_jpeg(max_side: u32, quality: u8) -> i32 {
+    let mut data = Vec::new();
+    if let Err(e) = std::io::stdin().lock().read_to_end(&mut data) {
+        eprintln!("reading the input: {e}");
+        return 1;
+    }
+    match super::heif::to_jpeg(&data, max_side, quality) {
+        Ok(jpeg) => match std::io::stdout().lock().write_all(&jpeg) {
+            Ok(()) => 0,
+            Err(e) => {
+                eprintln!("writing the JPEG: {e}");
+                1
+            }
+        },
+        Err(e) => {
+            // Not a picture the worker reads, damaged or too large.
+            eprintln!("{e}");
+            EXIT_UNREADABLE
         }
     }
 }

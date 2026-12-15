@@ -18,6 +18,7 @@ pub mod langs;
 #[cfg_attr(not(feature = "ocr"), allow(dead_code))]
 pub mod merge;
 pub mod pdf;
+pub mod render;
 #[cfg(feature = "ocr")]
 mod tess;
 pub mod worker;
@@ -306,84 +307,119 @@ impl Ocr {
     }
 
     async fn run_worker(&self, data: &[u8], kind: Kind, limit: usize) -> Result<String, OcrError> {
-        use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let budget = (self.timeout.as_secs() * 3 / 4).max(1);
-        let mut cmd = tokio::process::Command::new(&self.program);
-        cmd.args(&self.program_args)
-            .arg("ocr-worker")
-            .args(["--kind", if kind == Kind::Pdf { "pdf" } else { "image" }])
-            .arg("--tessdata")
-            .arg(&self.tessdata)
-            .args(["--langs", &self.langs()])
-            .args(["--max-pages", &self.max_pages.to_string()])
-            .args(["--budget-secs", &budget.to_string()])
-            // Nothing of Rave's environment (secrets) reaches the worker.
-            .env_clear()
-            .env("OMP_THREAD_LIMIT", "1")
-            .env("MALLOC_ARENA_MAX", "2")
-            .stdin(std::process::Stdio::piped())
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped())
-            .kill_on_drop(true);
-        let (memory, cpu) = (self.memory_bytes, self.timeout.as_secs() + 5);
-        // SAFETY: only async-signal-safe system calls between fork and exec.
-        unsafe {
-            cmd.pre_exec(move || limit_child(memory, cpu));
-        }
-        let mut child = cmd.spawn().map_err(|e| OcrError::Failed(format!("starting the OCR worker: {e}")))?;
-        let mut stdin = child.stdin.take().expect("piped");
-        let mut stdout = child.stdout.take().expect("piped");
-        let mut stderr = child.stderr.take().expect("piped");
-        let input = data.to_vec();
-        let feed = tokio::spawn(async move {
-            // A worker that stops reading (it failed) closes the pipe: fine.
-            let _ = stdin.write_all(&input).await;
-        });
-        let diag = tokio::spawn(async move {
-            // The first 4 KB are kept; the rest is read and dropped, so that a
-            // worker with much to say (a PDF of many bad images) never finds
-            // its stderr closed and dies of it.
-            let mut buf = Vec::new();
-            let _ = (&mut stderr).take(4096).read_to_end(&mut buf).await;
-            let _ = tokio::io::copy(&mut stderr, &mut tokio::io::sink()).await;
-            String::from_utf8_lossy(&buf).trim().to_string()
-        });
-        let work = async {
-            let mut out = Vec::new();
-            let mut chunk = [0u8; 16 * 1024];
-            loop {
-                let n = stdout.read(&mut chunk).await.map_err(|e| OcrError::Failed(e.to_string()))?;
-                if n == 0 {
-                    break;
-                }
-                out.extend_from_slice(&chunk[..n]);
-                if out.len() > limit + 4 {
-                    // Enough text: the rest is not needed.
-                    let _ = child.start_kill();
-                    break;
-                }
-            }
-            let status = child.wait().await.map_err(|e| OcrError::Failed(e.to_string()))?;
-            Ok::<_, OcrError>((out, status))
-        };
-        let result = tokio::time::timeout(self.timeout, work).await;
-        feed.abort();
-        let (out, status) = match result {
-            Err(_) => return Err(OcrError::Timeout),
-            Ok(r) => r?,
-        };
-        let diag = tokio::time::timeout(Duration::from_secs(1), diag).await.ok().and_then(Result::ok).unwrap_or_default();
-        let text = String::from_utf8_lossy(&out).into_owned();
+        let mut args: Vec<std::ffi::OsString> = self.program_args.iter().map(Into::into).collect();
+        args.push("ocr-worker".into());
+        args.extend(["--kind", if kind == Kind::Pdf { "pdf" } else { "image" }].map(Into::into));
+        args.push("--tessdata".into());
+        args.push(self.tessdata.clone().into());
+        args.extend(["--langs".into(), self.langs().into()]);
+        args.extend(["--max-pages".into(), self.max_pages.to_string().into()]);
+        args.extend(["--budget-secs".into(), budget.to_string().into()]);
+        let limits = WorkerLimits { memory_bytes: self.memory_bytes, timeout: self.timeout };
+        let run = run_limited(&self.program, &args, data, &limits, limit).await?;
+        run.outcome(limit)?;
+        Ok(String::from_utf8_lossy(&run.out).into_owned())
+    }
+}
+
+/// Limits on a worker process (see `limit_child`).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct WorkerLimits {
+    /// Address space.
+    pub memory_bytes: u64,
+    /// Wall time; CPU time is this and 5 s.
+    pub timeout: Duration,
+}
+
+/// What a worker process gave: its stdout, exit status and the start of
+/// its stderr.
+pub(crate) struct WorkerRun {
+    pub out: Vec<u8>,
+    status: std::process::ExitStatus,
+    diag: String,
+}
+
+impl WorkerRun {
+    /// Whether the worker did its work: exit 0, or stopped once its output
+    /// was over `limit` bytes.
+    pub fn outcome(&self, limit: usize) -> Result<(), OcrError> {
         use std::os::unix::process::ExitStatusExt;
-        match (status.code(), status.signal()) {
-            (Some(0), _) => Ok(text),
-            _ if out.len() > limit => Ok(text),
-            (Some(worker::EXIT_UNREADABLE), _) => Err(OcrError::Unreadable(diag)),
-            (Some(code), _) => Err(OcrError::Failed(format!("worker exit {code}: {diag}"))),
+        match (self.status.code(), self.status.signal()) {
+            (Some(0), _) => Ok(()),
+            _ if self.out.len() > limit => Ok(()),
+            (Some(worker::EXIT_UNREADABLE), _) => Err(OcrError::Unreadable(self.diag.clone())),
+            (Some(code), _) => Err(OcrError::Failed(format!("worker exit {code}: {}", self.diag))),
             (None, Some(sig)) => Err(OcrError::Failed(format!("worker killed by signal {sig} (memory or CPU limit, or a crash)"))),
             (None, None) => Err(OcrError::Failed("worker ended without a status".into())),
         }
     }
+}
+
+/// Run `program args` with `data` on its stdin, under `limits`, with
+/// nothing of Rave's environment, and read its stdout (no more than a little
+/// over `limit` bytes: then it is stopped).
+pub(crate) async fn run_limited(program: &Path, args: &[std::ffi::OsString], data: &[u8], limits: &WorkerLimits, limit: usize) -> Result<WorkerRun, OcrError> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let mut cmd = tokio::process::Command::new(program);
+    cmd.args(args)
+        // Nothing of Rave's environment (secrets) reaches the worker.
+        .env_clear()
+        .env("OMP_THREAD_LIMIT", "1")
+        .env("MALLOC_ARENA_MAX", "2")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .kill_on_drop(true);
+    let (memory, cpu) = (limits.memory_bytes, limits.timeout.as_secs() + 5);
+    // SAFETY: only async-signal-safe system calls between fork and exec.
+    unsafe {
+        cmd.pre_exec(move || limit_child(memory, cpu));
+    }
+    let mut child = cmd.spawn().map_err(|e| OcrError::Failed(format!("starting the OCR worker: {e}")))?;
+    let mut stdin = child.stdin.take().expect("piped");
+    let mut stdout = child.stdout.take().expect("piped");
+    let mut stderr = child.stderr.take().expect("piped");
+    let input = data.to_vec();
+    let feed = tokio::spawn(async move {
+        // A worker that stops reading (it failed) closes the pipe: fine.
+        let _ = stdin.write_all(&input).await;
+    });
+    let diag = tokio::spawn(async move {
+        // The first 4 KB are kept; the rest is read and dropped, so that a
+        // worker with much to say (a PDF of many bad images) never finds
+        // its stderr closed and dies of it.
+        let mut buf = Vec::new();
+        let _ = (&mut stderr).take(4096).read_to_end(&mut buf).await;
+        let _ = tokio::io::copy(&mut stderr, &mut tokio::io::sink()).await;
+        String::from_utf8_lossy(&buf).trim().to_string()
+    });
+    let work = async {
+        let mut out = Vec::new();
+        let mut chunk = [0u8; 16 * 1024];
+        loop {
+            let n = stdout.read(&mut chunk).await.map_err(|e| OcrError::Failed(e.to_string()))?;
+            if n == 0 {
+                break;
+            }
+            out.extend_from_slice(&chunk[..n]);
+            if out.len() > limit + 4 {
+                // Enough: the rest is not needed.
+                let _ = child.start_kill();
+                break;
+            }
+        }
+        let status = child.wait().await.map_err(|e| OcrError::Failed(e.to_string()))?;
+        Ok::<_, OcrError>((out, status))
+    };
+    let result = tokio::time::timeout(limits.timeout, work).await;
+    feed.abort();
+    let (out, status) = match result {
+        Err(_) => return Err(OcrError::Timeout),
+        Ok(r) => r?,
+    };
+    let diag = tokio::time::timeout(Duration::from_secs(1), diag).await.ok().and_then(Result::ok).unwrap_or_default();
+    Ok(WorkerRun { out, status, diag })
 }
 
 /// Run in the worker between fork and exec: memory (address space), CPU

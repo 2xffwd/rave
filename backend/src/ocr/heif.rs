@@ -65,6 +65,19 @@ pub const fn available() -> bool {
     cfg!(feature = "heic")
 }
 
+/// A HEIC/HEIF picture as a JPEG of at most `max_side` pixels on the long
+/// side (made smaller, never larger), upright, without alpha. Decoded on
+/// two threads: someone is waiting for it.
+pub fn to_jpeg(data: &[u8], max_side: u32, quality: u8) -> Result<Vec<u8>, DecodeError> {
+    let img = decode(data, super::gray::MAX_DECODE_PIXELS, 2)?;
+    let max_side = max_side.max(1);
+    let img = if img.width() > max_side || img.height() > max_side { img.thumbnail(max_side, max_side) } else { img };
+    let mut out = Vec::new();
+    let enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, quality.clamp(1, 100));
+    DynamicImage::ImageRgb8(img.into_rgb8()).write_with_encoder(enc).map_err(|e| DecodeError::Invalid(format!("JPEG: {e}")))?;
+    Ok(out)
+}
+
 #[cfg(feature = "heic")]
 enum Zune {
     /// What zune-heic does not decode (a bit depth over 8): heic-rs may.
@@ -206,6 +219,19 @@ pub(crate) mod tests {
         let (top, bottom) = (img.get_pixel(24, 1), img.get_pixel(24, 30));
         assert!(top[0] > 200 && top[2] < 60, "red at the top: {top:?}");
         assert!(bottom[2] > 200 && bottom[0] < 60, "blue at the bottom: {bottom:?}");
+    }
+
+    #[cfg(feature = "heic")]
+    #[test]
+    fn jpeg_renditions_are_upright_and_no_larger_than_asked() {
+        let jpeg = to_jpeg(&fixture("letter.heic"), 256, 80).unwrap();
+        let img = image::load_from_memory_with_format(&jpeg, image::ImageFormat::Jpeg).unwrap();
+        assert!(img.width() == 256 && (105..=106).contains(&img.height()), "{}x{}", img.width(), img.height());
+        let jpeg = to_jpeg(&fixture("rotated.heic"), 4096, 85).unwrap();
+        let img = image::load_from_memory(&jpeg).unwrap().into_rgb8();
+        assert_eq!(img.dimensions(), (32, 64), "small pictures keep their size, turned upright");
+        assert!(img.get_pixel(16, 16).0.iter().all(|&c| c < 60), "black on top");
+        assert!(matches!(to_jpeg(b"not a picture", 256, 80), Err(DecodeError::Invalid(_) | DecodeError::Unsupported(_))));
     }
 
     #[cfg(feature = "heic")]
