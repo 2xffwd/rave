@@ -15,6 +15,8 @@ let onPush: (e: PushEvent) => void;
 let showNotification: ReturnType<typeof vi.fn>;
 /** What is showing, by tag: what the fake `getNotifications` answers. */
 let shown: Record<string, { data: unknown }[]>;
+/** The URLs the worker fetched. */
+let fetched: string[];
 
 beforeEach(() => {
   const listeners: Record<string, (e: unknown) => void> = {};
@@ -32,6 +34,14 @@ beforeEach(() => {
     addEventListener: (type: string, fn: (e: unknown) => void) => (listeners[type] = fn),
     skipWaiting: () => {},
   };
+  fetched = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) => {
+      fetched.push(url);
+      return { ok: !url.includes("missing") };
+    }),
+  );
   new Function("self", "caches", source)(self, {});
   onPush = listeners.push as typeof onPush;
 });
@@ -81,13 +91,23 @@ describe("the service worker's push handler", () => {
   });
 
   it("shows the sender's picture and a chat picture's thumbnail from their signed paths", async () => {
-    const avatar = "/api/push/img/u/1800000000/0123abcd/a/bQphbm5h";
-    const image = "/api/push/img/u/1800000000/0123abcd/t/cgohcgokZQ";
+    const avatar = "/api/push/img/AqZ3-9xYk_0aBcDeFgHiJkLmNoPqRsTuVwXyZ";
+    const image = "/api/push/img/ArT4-8wXj_1bCdEfGhIjKlMnOpQrStUvWxYz0";
     await push({ title: "Anna in Family", body: "Look", tag: "rav-chat-!r", kind: "chat", avatar, image });
     expect(showNotification).toHaveBeenLastCalledWith(
       "Anna in Family",
       expect.objectContaining({ icon: "/rave" + avatar, image: "/rave" + image }),
     );
+    // The avatar is checked first, without cookies.
+    expect(fetched).toEqual(["/rave" + avatar]);
+  });
+
+  it("falls back to the app icon when the sender's picture does not load", async () => {
+    await push({ title: "Anna in Family", body: "Look", tag: "rav-chat-!r", kind: "chat", avatar: "/api/push/img/missing" });
+    expect(showNotification.mock.lastCall?.[1].icon).toBe("/rave/icon-192.png");
+    vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new Error("offline"))));
+    await push({ title: "Anna in Family", body: "Look", tag: "rav-chat-!r", kind: "chat", avatar: "/api/push/img/abc" });
+    expect(showNotification.mock.lastCall?.[1].icon).toBe("/rave/icon-192.png");
   });
 
   it("keeps the app icon and no image without pictures, or for paths that are not push pictures", async () => {
@@ -101,5 +121,6 @@ describe("the service worker's push handler", () => {
     expect(opts.image).toBeUndefined();
     await push({ title: "x", body: "y", tag: "rav-chat-!r", kind: "chat", avatar: "/api/push/img/../../files/1" });
     expect(showNotification.mock.lastCall?.[1].icon).toBe("/rave/icon-192.png");
+    expect(fetched).toEqual([]);
   });
 });
