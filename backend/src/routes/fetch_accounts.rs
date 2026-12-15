@@ -1,6 +1,7 @@
 //! Settings → Accounts → Connected accounts, the Mail service (see `crate::fetch`).
 //!
-//! - `GET /api/fetch-accounts`: the accounts (never their passwords) with status
+//! - `GET /api/fetch-accounts`: the accounts (never their passwords) with status;
+//!   `?time_zone=` (the browser's IANA zone) sets the day "fetched today" counts
 //! - `GET /api/fetch-accounts/autoconfig?email=`: find the IMAP server of an address
 //! - `POST /api/fetch-accounts/test`: log in and list folders, without saving
 //! - `POST /api/fetch-accounts`, `PUT /api/fetch-accounts/{id}`: a new account
@@ -113,11 +114,46 @@ pub struct AccountView {
     pub own_mailbox: bool,
 }
 
-/// Start of today, server time (Unix seconds).
-pub fn start_of_today() -> i64 {
-    use chrono::{Local, TimeZone};
-    let midnight = Local::now().date_naive().and_hms_opt(0, 0, 0).unwrap();
-    Local.from_local_datetime(&midnight).earliest().map(|d| d.timestamp()).unwrap_or(0)
+/// The `time_zone` query of the requests that answer with "fetched today":
+/// the browser's IANA zone (e.g. `America/New_York`).
+#[derive(Debug, Default, Deserialize)]
+pub struct ZoneQuery {
+    #[serde(default)]
+    pub time_zone: Option<String>,
+}
+
+/// Start of today (Unix seconds) at `now`, in the first zone that parses:
+/// the browser's `zone`, then the user's `saved` calendar zone, then server
+/// time. The earliest instant of the local date, so a midnight a clock
+/// change skips or repeats still starts the day once.
+pub fn start_of_day(zone: Option<&str>, saved: Option<&str>, now: chrono::DateTime<chrono::Utc>) -> i64 {
+    use chrono::Local;
+    let parse = |z: Option<&str>| z.map(str::trim).filter(|z| !z.is_empty()).and_then(|z| z.parse::<chrono_tz::Tz>().ok());
+    match parse(zone).or_else(|| parse(saved)) {
+        Some(tz) => first_instant(&tz, now.with_timezone(&tz).date_naive()),
+        None => first_instant(&Local, now.with_timezone(&Local).date_naive()),
+    }
+    .unwrap_or_else(|| now.timestamp() - 86_400)
+}
+
+/// The earliest instant of `date` in `tz`. A midnight that does not exist
+/// (a clock change at 00:00) moves to the first local time that does.
+fn first_instant<Tz: chrono::TimeZone>(tz: &Tz, date: chrono::NaiveDate) -> Option<i64> {
+    let midnight = date.and_hms_opt(0, 0, 0)?;
+    (0..=4 * 60)
+        .step_by(15)
+        .find_map(|m| tz.from_local_datetime(&(midnight + chrono::Duration::minutes(m))).earliest())
+        .map(|d| d.timestamp())
+}
+
+/// Start of the day at `now` for the user's browser `zone`, else the zone
+/// their calendar saved (see [`start_of_day`]).
+fn start_of_today(c: &rusqlite::Connection, zone: Option<&str>, now: chrono::DateTime<chrono::Utc>) -> i64 {
+    let saved = match zone.and_then(|z| z.trim().parse::<chrono_tz::Tz>().ok()) {
+        Some(_) => None,
+        None => db::calendar::saved_time_zone(c),
+    };
+    start_of_day(zone, saved.as_deref(), now)
 }
 
 pub fn view(a: FetchAccount, fetched_today: u32, not_delivered: (u32, Option<String>)) -> AccountView {
@@ -159,11 +195,12 @@ fn daily_bytes() -> u64 {
     crate::fetch::global().map(|s| s.import_daily_bytes).unwrap_or(crate::fetch::import::DEFAULT_DAILY_BYTES)
 }
 
-/// The user's accounts with today's counts.
-pub async fn list_views(dbm: &db::pool::DbPoolManager, user_hash: &str) -> Result<Vec<AccountView>, String> {
-    let since = start_of_today();
+/// The user's accounts with today's counts; `zone`: the browser's time
+/// zone, whose midnight starts "today" (see [`start_of_day`]).
+pub async fn list_views(dbm: &db::pool::DbPoolManager, user_hash: &str, zone: Option<String>) -> Result<Vec<AccountView>, String> {
     let (daily, now) = (daily_bytes(), crate::fetch::now());
     db::pool::with_user_db(dbm, user_hash, move |c| {
+        let since = start_of_today(c, zone.as_deref(), chrono::Utc::now());
         Ok(db::fetch_accounts::list_accounts(c)?
             .into_iter()
             .map(|a| {
@@ -195,14 +232,15 @@ pub async fn list(
     Extension(session): Extension<SessionState>,
     Extension(fetch): Fetch,
     services: super::AppServices,
+    axum::extract::Query(zone): axum::extract::Query<ZoneQuery>,
 ) -> Result<Response, AppError> {
     if fetch.is_none() && services.config.demo.mode {
-        let accounts = list_views(&services.db_pool_manager, &session.user_hash).await.map_err(AppError::InternalError)?;
+        let accounts = list_views(&services.db_pool_manager, &session.user_hash, zone.time_zone).await.map_err(AppError::InternalError)?;
         return Ok(Json(ListResponse { accounts, lmtp: false, allow_plain: false, oauth: Vec::new() }).into_response());
     }
     let svc = service(fetch)?;
     note(&svc, &session);
-    let accounts = list_views(&svc.db, &session.user_hash).await.map_err(AppError::InternalError)?;
+    let accounts = list_views(&svc.db, &session.user_hash, zone.time_zone).await.map_err(AppError::InternalError)?;
     let oauth = svc.oauth.iter().map(|p| p.id).collect();
     Ok(Json(ListResponse { accounts, lmtp: svc.lmtp.is_some(), allow_plain: svc.allow_plain, oauth }).into_response())
 }
@@ -676,10 +714,12 @@ pub async fn send(
 }
 
 /// `PUT /api/fetch-accounts/{id}`: a new password or server is tried first.
+/// `?time_zone=` as for the list, so the answer counts today the same way.
 pub async fn update(
     Extension(session): Extension<SessionState>,
     Extension(fetch): Fetch,
     Path(id): Path<i64>,
+    axum::extract::Query(zone): axum::extract::Query<ZoneQuery>,
     Json(input): Json<AccountInput>,
 ) -> Result<Response, AppError> {
     let svc = service(fetch)?;
@@ -727,11 +767,10 @@ pub async fn update(
     }
     svc.accounts_changed(&session.user_hash).await;
     let account = svc.load(&session.user_hash, id).await?;
-    let since = start_of_today();
     let daily = daily_bytes();
     let (today, nd, import, source_cleanup) = db::pool::with_user_db(&svc.db, &session.user_hash, move |c| {
         Ok((
-            db::fetch_accounts::fetched_since(c, id, since),
+            db::fetch_accounts::fetched_since(c, id, start_of_today(c, zone.time_zone.as_deref(), chrono::Utc::now())),
             db::fetch_accounts::not_delivered(c, id),
             crate::fetch::import::view(c, id, daily, now).unwrap_or(None),
             db::import_cleanup::get(c, id).unwrap_or(None),

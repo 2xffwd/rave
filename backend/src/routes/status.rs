@@ -21,7 +21,6 @@ use crate::config::AppConfig;
 use crate::db;
 use crate::error::AppError;
 use crate::realtime::idle::IdleState;
-use crate::realtime::worker::SyncWorkerManager;
 use crate::search::engine::SearchEngine;
 
 #[derive(Debug, Serialize)]
@@ -201,21 +200,19 @@ fn dir_size(path: &Path) -> u64 {
         .unwrap_or(0)
 }
 
-/// `GET /api/status`
+/// `GET /api/status`; `?time_zone=` (the browser's IANA zone) sets the day
+/// the connected accounts' "fetched today" counts.
 pub async fn get_status(
     Extension(session): Extension<SessionState>,
-    Extension(config): Extension<Arc<AppConfig>>,
-    Extension(db_pool_manager): Extension<Arc<db::pool::DbPoolManager>>,
-    Extension(sync_worker_manager): Extension<Arc<SyncWorkerManager>>,
-    Extension(search_engine): Extension<Arc<SearchEngine>>,
-    Extension(fetch): Extension<Option<Arc<crate::fetch::FetchService>>>,
-    Extension(server_db): Extension<Arc<db::server::ServerDb>>,
+    services: crate::routes::AppServices,
+    axum::extract::Query(zone): axum::extract::Query<crate::routes::fetch_accounts::ZoneQuery>,
 ) -> Result<Response, AppError> {
+    let crate::routes::AppServices { config, db_pool_manager, sync_worker_manager, search_engine, fetch, server_db, .. } = services;
     let user = session.user_hash.clone();
     let files = crate::routes::files::status_usage(&config, &server_db, &db_pool_manager, &user).await;
     let other_accounts = match fetch {
         Some(_) => Some(
-            crate::routes::fetch_accounts::list_views(&db_pool_manager, &user)
+            crate::routes::fetch_accounts::list_views(&db_pool_manager, &user, zone.time_zone)
                 .await
                 .map_err(AppError::InternalError)?
                 .into_iter()
