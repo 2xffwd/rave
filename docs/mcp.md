@@ -145,7 +145,7 @@ agents, so your password is never sent to another server.
 | `mail.send` | Send drafts | `send_draft` (only drafts an agent made); also needed for invitation answers that go by mail and for telling an event's guests |
 | `calendar.read` | Read calendar | `list_calendars`, `list_events`, `find_free_time` |
 | `calendar.write` | Change calendar | `create_event`, `update_event`, `delete_event`, `respond_to_invitation` |
-| `tasks.read` | Read tasks | `list_tasks`, `list_task_comments`, `list_board_activity` |
+| `tasks.read` | Read tasks | `list_tasks`, `get_task`, `list_task_comments`, `list_board_activity` |
 | `tasks.write` | Change tasks | `create_task`, `complete_task`, `update_task`, `update_tasks`, `claim_task`, `delete_task`, `set_board_columns`, `set_board_labels`, `set_board_milestones`, `release_board`, `add_task_comment` |
 | `contacts.read` | Read contacts | `search_contacts`, `get_contact` |
 | `contacts.write` | Change contacts | `create_contact`, `update_contact`, `delete_contact` |
@@ -372,6 +372,12 @@ telling the guests are yours to tell them about.
   looked ([Changes since you last looked](tasks.md#changes-since-you-last-looked); `null`:
   nothing): `new`, `assigned` (to the user), `moved_from` (the column id it left), `comments`
   (new ones), `edited`, `by` (Matrix ID) and `agent`. Reading it does not mark anything as seen.
+  A task's `notes` are cut to their first 1,000 characters here: a cut one has
+  `notes_truncated: true` and `notes_chars`, the full length. `get_task` gives them whole.
+- **`get_task`**: one task by `task_id`, with the same fields as `list_tasks` (board place,
+  labels, milestone, links, `comment_count`, `last_comment_at`, `change`) but its `notes` whole
+  (up to 8,000 characters on a shared board's card, 50,000 on other lists). Read a task here
+  before changing its notes.
 - **`create_task`**: a task in a list (default: Rave's own default list), optionally made from a
   message (`folder`, `uid`; needs `mail.read` too): its subject is the title unless one is given,
   and the task links back to the mail. Due as a date, or a local time in `time_zone`. `column`
@@ -398,6 +404,10 @@ telling the guests are yours to tell them about.
   the room, as for any notes change; a CalDAV or Google task is appended to the server's copy). Not
   together with `notes`; notes that would then be over the limit (50,000 characters, 8,000 on a
   shared board's card, about 8,000 on Google) are refused, not cut.
+  `notes` replaces all of the notes. Notes that are just the cut part `list_tasks` shows of
+  longer notes (its first 1,000 characters, also with trailing space or a cut marker such as `…`)
+  are refused with an error that points to `get_task`, so an agent that writes back what it
+  listed cannot cut a card's notes; `update_tasks` refuses such a change the same way.
   `assignees` sets who the task is assigned to: Matrix IDs of a shared board's members, or `"me"`
   (the user, the only choice on a list that is not shared); `[]` or `null` for no one.
   `list_tasks` shows `assignees` and `assigned_to_me` on every task. `labels` sets all of a

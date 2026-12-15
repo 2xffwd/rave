@@ -6,6 +6,10 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+### Fixed
+
+- **An agent could cut a task's notes to 1,000 characters by writing back what `list_tasks` showed.** `list_tasks` cuts long notes for listing; it now marks them (`notes_truncated`, with the full length in `notes_chars`), the new MCP tool `get_task` (scope `tasks.read`) gives one task with its notes whole, and `update_task` / `update_tasks` refuse notes that are exactly that cut part of longer notes, pointing the agent to `get_task` or `notes_append`. See [MCP](docs/mcp.md).
+
 ## [0.19.0] – 2026-12-16
 
 **Highlights.** Notifications show who wrote: the sender's picture, and a thumbnail for a photo or video in a chat, in browsers and in the Android app. The app (0.19.0, now called just *Rave*) gives chat notifications of their own, one conversation per room on a *Chat* channel, gone when the room is read on another device. Files gets drag-out to the desktop (Chromium browsers), MCP tools that let AI agents read and organise your files (new permissions, off until you tick them on a token), `FILES_DIR` to keep file contents on another disk or a NAS share, and JPEG 2000 files and scanned PDF pages are read and previewed.

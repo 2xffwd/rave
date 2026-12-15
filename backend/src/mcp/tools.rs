@@ -509,7 +509,9 @@ done: whether that card is done), and blocked: blocked by a card that is not don
 change (shared boards; null: none): what someone else changed on the card since the user last looked (new, assigned to \
 the user, moved_from: the column id it left, comments: new ones, edited; by: who, agent: an agent with the user's account). \
 At most 200 tasks a call, ordered by list, card number and id; total counts all matches, and next_cursor (null on the \
-last page) is the cursor for the next page. archived: include (default), exclude or only cards taken off the board.",
+last page) is the cursor for the next page. archived: include (default), exclude or only cards taken off the board. \
+Notes are cut to their first 1000 characters here: a cut one has notes_truncated true and notes_chars, its full length; \
+get_task gives them whole. Never write cut notes back with update_task (that would cut the stored notes).",
         schema: || {
             json!({ "type": "object", "properties": {
                 "list_id": { "type": "integer", "description": "One list (ids from the lists in the result)" },
@@ -523,6 +525,18 @@ last page) is the cursor for the next page. archived: include (default), exclude
                 "number": { "type": "integer", "minimum": 1, "description": "The card with this number (#12) on its list's board" }
             } })
         },
+    },
+    ToolDef {
+        name: "get_task",
+        title: "Read a task",
+        scope: SCOPE_TASKS_READ,
+        needs_login: false,
+        read_only: true,
+        description: "One task by its id (task_id from list_tasks), with the same fields as list_tasks gives it but its \
+notes whole (list_tasks cuts them to 1000 characters; a card holds up to 8000 on a shared board, 50000 on other lists): \
+read a task here before changing its notes with update_task. comment_count and last_comment_at as in list_tasks; \
+the comments themselves with list_task_comments.",
+        schema: || json!({ "type": "object", "properties": { "task_id": { "type": "string" } }, "required": ["task_id"] }),
     },
     ToolDef {
         name: "create_task",
@@ -594,7 +608,9 @@ links sets all of its links to other cards of the same list ([{type, card}]: typ
 other card's number from list_tasks; [] or null: none); a link the other card holds is changed there. \
 notes_append adds text to the notes as they are when the change is written, on a line of its own (a blank line after \
 notes already there), without reading them first; not with notes. Notes that would then be too long are refused, not \
-cut (a shared board's card holds 8000 characters).",
+cut (a shared board's card holds 8000 characters). notes replaces all of the notes: list_tasks shows only their first \
+1000 characters (notes_truncated), so read them whole with get_task first; notes that are just that cut part of longer \
+notes are refused.",
         schema: update_task_schema,
     },
     ToolDef {
@@ -605,7 +621,8 @@ cut (a shared board's card holds 8000 characters).",
         read_only: false,
         description: "Several update_task changes in one call (at most 50; it counts as one call against the token's \
 rate limit): changes is a list of update_task's arguments, each with its task_id. They are made in order, each as \
-update_task makes it; one that fails does not stop the others. Returns, per change in order, ok and the task (id, number, \
+update_task makes it; one that fails does not stop the others. As there, notes replaces the whole notes, which \
+list_tasks cuts to 1000 characters: read them with get_task first (or use notes_append). Returns, per change in order, ok and the task (id, number, \
 title, completed, column, position, archived, milestone) or the error.",
         schema: || {
             json!({ "type": "object", "properties": {
@@ -1117,6 +1134,7 @@ pub async fn run(def: &ToolDef, ctx: &ToolCtx, args: &Value) -> Result<ToolOutpu
         "create_event" => create_event(ctx, parse(args)?).await,
         "respond_to_invitation" => respond(ctx, parse(args)?).await,
         "list_tasks" => list_tasks(ctx, parse(args)?).await,
+        "get_task" => get_task(ctx, parse(args)?).await,
         "create_task" => create_task(ctx, parse(args)?).await,
         "complete_task" => complete_task(ctx, parse(args)?).await,
         "update_task" => update_task(ctx, parse(args)?).await,
@@ -2787,16 +2805,32 @@ async fn respond(ctx: &ToolCtx, a: RespondArgs) -> Result<ToolOutput, ToolError>
 // Tasks
 // ---------------------------------------------------------------------------
 
-/// A task as agents see it (texts cut). The mail it was made from (folder,
-/// uid, Message-ID) only for a token that may read mail: a `tasks.*`-only
-/// token learns nothing about the mailbox through tasks.
+/// The most characters of a task's notes `list_tasks` (and the answers of
+/// the task writes) show; `get_task` gives them whole.
+pub const LIST_NOTES_CHARS: usize = 1000;
+
+/// A task as agents see it (notes cut to [`LIST_NOTES_CHARS`], marked
+/// `notes_truncated` with their full length `notes_chars` when cut). The
+/// mail it was made from (folder, uid, Message-ID) only for a token that may
+/// read mail: a `tasks.*`-only token learns nothing about the mailbox
+/// through tasks.
 fn task_row(ctx: &ToolCtx, t: &Value) -> Value {
+    task_row_with(ctx, t, Some(LIST_NOTES_CHARS))
+}
+
+/// [`task_row`] with the notes cut to `max` characters (`None`: whole).
+fn task_row_with(ctx: &ToolCtx, t: &Value, max: Option<usize>) -> Value {
     let mail = if crate::auth::app_tokens::has_scope(&ctx.token.scope, SCOPE_MAIL_READ) { t["mail"].clone() } else { Value::Null };
-    json!({
+    let full = t["notes"].as_str().unwrap_or("");
+    let (notes, notes_cut) = match max {
+        Some(max) => cut(full, max),
+        None => (full.to_string(), false),
+    };
+    let mut row = json!({
         "id": t["id"],
         "list_id": t["list_id"],
         "title": t["title"],
-        "notes": cut(t["notes"].as_str().unwrap_or(""), 1000).0,
+        "notes": notes,
         "due": t["due"],
         "due_all_day": t["due_all_day"],
         "due_zone": t["due_zone"],
@@ -2814,7 +2848,32 @@ fn task_row(ctx: &ToolCtx, t: &Value) -> Value {
         "last_comment_at": t["last_comment_at"],
         // A shared card someone else changed since the user last looked.
         "change": t["change"],
-    })
+    });
+    if notes_cut {
+        // Never written back as the notes: get_task has them whole.
+        row["notes_truncated"] = json!(true);
+        row["notes_chars"] = json!(full.chars().count());
+    }
+    row
+}
+
+/// Whether `notes` is what [`task_row`] shows of `stored` when it cuts them
+/// (the first [`LIST_NOTES_CHARS`] characters, maybe with trailing space
+/// trimmed or a cut marker after them): written back, they would lose the
+/// rest of the notes.
+fn is_cut_notes(notes: &str, stored: &str) -> bool {
+    let (shown, was_cut) = cut(stored, LIST_NOTES_CHARS);
+    if !was_cut {
+        return false;
+    }
+    let mut given = notes.trim_end();
+    for marker in ["[...]", "[…]", "...", "…"] {
+        if let Some(rest) = given.strip_suffix(marker) {
+            given = rest.trim_end();
+            break;
+        }
+    }
+    !given.is_empty() && given == shown.trim_end()
 }
 
 /// A task's links as agents see them: the other card's number, not its
@@ -2931,6 +2990,30 @@ async fn list_tasks(ctx: &ToolCtx, a: ListTasksArgs) -> Result<ToolOutput, ToolE
         (None, _) => format!("The last {count} of {total} tasks."),
     };
     Ok(ToolOutput { text: untrusted(&summary, &data), count: Some(count as i64), detail: None })
+}
+
+#[derive(Deserialize)]
+struct GetTaskArgs {
+    task_id: String,
+}
+
+/// One task with its notes whole (list_tasks cuts them), where it is on its
+/// list's board, its labels and milestone, as list_tasks shows them.
+async fn get_task(ctx: &ToolCtx, a: GetTaskArgs) -> Result<ToolOutput, ToolError> {
+    let id = a.task_id.clone();
+    // Only a task of a list the Tasks view shows, as list_tasks.
+    let found = user_db(ctx, move |c| {
+        let Some(t) = crate::tasks::store::task(c, &id)? else { return Ok(None) };
+        let shown = crate::tasks::store::lists(c)?.iter().any(|l| l.id == t.list_id);
+        Ok(shown.then_some(t))
+    })
+    .await?;
+    let t = found.ok_or("No such task")?;
+    let v = serde_json::to_value(&t).map_err(|_| ToolError::from("Rave could not read the task"))?;
+    let mut row = task_row_with(ctx, &v, None);
+    board::mark_row(ctx, &mut row).await?;
+    marks::mark_one(ctx, &mut row, &v).await?;
+    Ok(ToolOutput { text: untrusted("The task:", &row), count: Some(1), detail: Some(json!({ "task_id": a.task_id })) })
 }
 
 /// A due value for the task routes: a day, or a local time with a zone.
@@ -3146,6 +3229,20 @@ async fn update_task(ctx: &ToolCtx, a: UpdateTaskArgs) -> Result<ToolOutput, Too
 async fn change_task(ctx: &ToolCtx, a: UpdateTaskArgs) -> Result<(&'static str, Value, Value), ToolError> {
     if a.notes.is_some() && a.notes_append.is_some() {
         return Err("notes_append goes without notes".into());
+    }
+    if let Some(notes) = &a.notes {
+        // The cut notes list_tasks shows, written back, would drop the rest.
+        let id = a.task_id.clone();
+        let stored = user_db(ctx, move |c| crate::tasks::store::task(c, &id)).await?.map(|t| t.notes).unwrap_or_default();
+        if is_cut_notes(notes, &stored) {
+            return Err(format!(
+                "Refused: these notes are the first {LIST_NOTES_CHARS} characters list_tasks shows of this task's notes, which are \
+longer ({} characters); writing them back would cut the rest. Read the whole notes with get_task and give them all, \
+or add text with notes_append.",
+                stored.chars().count()
+            )
+            .into());
+        }
     }
     // A column is checked on the task's board before anything is changed.
     let target = board::Target::of(a.column, a.position)?;

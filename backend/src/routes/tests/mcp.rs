@@ -1822,7 +1822,7 @@ async fn task_tools_need_their_scopes() {
     let e = env(Setup { scopes: "tasks.read", ..Setup::default() }).await;
     let v = rpc(&e, "tools/list", json!({})).await;
     let names: Vec<&str> = v["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["list_tasks", "list_task_comments", "list_board_activity"]);
+    assert_eq!(names, ["list_tasks", "get_task", "list_task_comments", "list_board_activity"]);
     let (err, text) = tool(&e, "create_task", json!({ "title": "x" })).await;
     assert!(err && text.contains("tasks.write"), "{text}");
     let (err, text) = tool(&e, "add_task_comment", json!({ "task_id": "x", "text": "x" })).await;
@@ -1923,6 +1923,68 @@ async fn a_task_token_without_mail_read_learns_nothing_about_mail() {
     let id = d["tasks"][0]["id"].as_str().unwrap().to_string();
     let (_, text) = tool(&e, "update_task", json!({ "task_id": id, "priority": 1 })).await;
     assert!(!text.contains("budget@example.com"), "{text}");
+}
+
+#[tokio::test]
+async fn long_notes_are_cut_in_list_tasks_whole_in_get_task_and_never_written_back_cut() {
+    let e = env(Setup { scopes: "tasks.read tasks.write", ..Setup::default() }).await;
+    // 1500 characters, the last 500 different from the first part.
+    let notes = format!("{}{}", "a".repeat(999), "é".repeat(501));
+    let (err, text) = tool(&e, "create_task", json!({ "title": "Long one", "notes": notes })).await;
+    assert!(!err, "{text}");
+    let id = data_of(&text)["id"].as_str().unwrap().to_string();
+    let (_, text) = tool(&e, "create_task", json!({ "title": "Short one", "notes": "brief" })).await;
+    let short = data_of(&text)["id"].as_str().unwrap().to_string();
+
+    // list_tasks cuts at 1000 and says so, with the full length.
+    let row = listed(&e, &id).await;
+    let shown = row["notes"].as_str().unwrap().to_string();
+    assert_eq!(shown.chars().count(), 1000);
+    assert_eq!((row["notes_truncated"].clone(), row["notes_chars"].clone()), (json!(true), json!(1500)));
+    let row = listed(&e, &short).await;
+    assert!(row.get("notes_truncated").is_none() && row.get("notes_chars").is_none(), "{row}");
+
+    // get_task gives them whole, wrapped as untrusted data, with the list's fields.
+    let (err, text) = tool(&e, "get_task", json!({ "task_id": id })).await;
+    assert!(!err, "{text}");
+    assert!(text.contains("UNTRUSTED_DATA") && !text.lines().next().unwrap().contains("Long one"), "{text}");
+    let d = data_of(&text);
+    assert_eq!((d["notes"].as_str(), d["title"].as_str(), d["comment_count"].clone()), (Some(notes.as_str()), Some("Long one"), json!(0)));
+    assert!(d.get("notes_truncated").is_none(), "{d}");
+    assert!(tool(&e, "get_task", json!({ "task_id": "nope" })).await.0);
+
+    // Writing the cut part back is refused, also with a cut marker or trailing space,
+    // in update_task and in update_tasks; the stored notes stay whole.
+    for given in [shown.clone(), format!("{shown}…"), format!("{shown} [...]\n")] {
+        let (err, text) = tool(&e, "update_task", json!({ "task_id": id, "notes": given })).await;
+        assert!(err && text.contains("get_task") && text.contains("1500"), "{text}");
+    }
+    let (_, text) = tool(&e, "update_tasks", json!({ "changes": [{ "task_id": id, "notes": shown }, { "task_id": short, "notes": "still brief" }] })).await;
+    let d = data_of(&text);
+    assert_eq!((d["results"][0]["ok"].clone(), d["results"][1]["ok"].clone()), (json!(false), json!(true)), "{text}");
+    assert!(d["results"][0]["error"].as_str().unwrap().contains("get_task"), "{text}");
+    let (_, text) = tool(&e, "get_task", json!({ "task_id": id })).await;
+    assert_eq!(data_of(&text)["notes"].as_str(), Some(notes.as_str()));
+
+    // Whole notes, changed ones, a shorter text and notes_append all still go through.
+    let edited = notes.replace("éé", "ee");
+    let (err, text) = tool(&e, "update_task", json!({ "task_id": id, "notes": edited })).await;
+    assert!(!err, "{text}");
+    let (err, text) = tool(&e, "update_task", json!({ "task_id": id, "notes_append": "one more line" })).await;
+    assert!(!err, "{text}");
+    let (_, text) = tool(&e, "get_task", json!({ "task_id": id })).await;
+    assert!(data_of(&text)["notes"].as_str().unwrap().ends_with("\n\none more line"), "{text}");
+    let (err, text) = tool(&e, "update_task", json!({ "task_id": id, "notes": "a".repeat(999) })).await;
+    assert!(!err, "a shorter text is a real change: {text}");
+
+    // The tool descriptions say where the whole notes are.
+    let v = rpc(&e, "tools/list", json!({})).await;
+    let desc = |n: &str| v["result"]["tools"].as_array().unwrap().iter().find(|t| t["name"] == n).unwrap()["description"].as_str().unwrap().to_string();
+    for n in ["list_tasks", "update_task", "update_tasks"] {
+        assert!(desc(n).contains("get_task") && desc(n).contains("1000"), "{n}");
+    }
+    let g = v["result"]["tools"].as_array().unwrap().iter().find(|t| t["name"] == "get_task").unwrap().clone();
+    assert_eq!((g["annotations"]["readOnlyHint"].clone(), g["inputSchema"]["required"].clone()), (json!(true), json!(["task_id"])), "{g}");
 }
 
 /// A task's VTODO as Rave stores it.
