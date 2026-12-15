@@ -1,47 +1,55 @@
 # =============================================================================
-# Rave all-in-one: Rave, Dovecot 2.4 and the chat (an internal Matrix
-# homeserver and mautrix bridges, off until RAVE_CHAT=on) in one container,
-# for Unraid, TrueNAS SCALE and other platforms where an app is a single image
-# with a form of settings. See deploy/aio/README.md.
+# Rave all-in-one: Rave, Dovecot 2.4, the converter for Office previews and
+# the chat (an internal Matrix homeserver and mautrix bridges, off until
+# RAVE_CHAT=on) in one container, for Unraid, TrueNAS SCALE and other
+# platforms where an app is a single image with a form of settings. See
+# deploy/aio/README.md.
 #
 # Two variants, chosen with AIO_VARIANT:
 #
-#   default   Rave, Dovecot, the homeserver and the bridges in AIO_BRIDGES
-#   full      the same with every bridge, plus Tika (attachment search) and
-#             Gotenberg with LibreOffice (Office previews) inside
+#   default   Rave, Dovecot, the Office converter, the homeserver and the
+#             bridges in AIO_BRIDGES
+#   full      the same with every bridge the stack knows
 #
 # Build from the repository root (this Dockerfile copies the stack's Dovecot
 # config, its chat scripts and the LXC install's chat pins, so the installs
 # never drift apart):
 #
 #   docker build -f deploy/aio/Dockerfile \
-#     --build-arg RAVE_IMAGE=ghcr.io/henrikekblad/rave:0.14.0 -t rave-aio .
+#     --build-arg RAVE_IMAGE=ghcr.io/henrikekblad/rave:0.19.0 \
+#     --build-arg OFFICE_IMAGE=ghcr.io/henrikekblad/rave-office:0.19.0 -t rave-aio .
 #   docker build -f deploy/aio/Dockerfile --build-arg AIO_VARIANT=full \
-#     --build-arg RAVE_IMAGE=ghcr.io/henrikekblad/rave:0.14.0 -t rave-aio:full .
+#     --build-arg RAVE_IMAGE=ghcr.io/henrikekblad/rave:0.19.0 \
+#     --build-arg OFFICE_IMAGE=ghcr.io/henrikekblad/rave-office:0.19.0 -t rave-aio:full .
 #
-# RAVE_IMAGE (required, no default: never whatever latest is) is a published
-# (or locally built) Rave image: only its binary, web app and OCR language data are taken, so
-# nothing of Rave is compiled here. The release workflow (aio.yml) passes the
-# release's own tag. DOVECOT_IMAGE, TIKA_IMAGE and GOTENBERG_IMAGE are the
-# stack's pins (deploy/stack/docker-compose.yml, compose.tika.yml,
-# compose.office.yml), each
-# with the digest of that tag's multi-arch image, so a moved tag cannot
-# change what is built (to update one: the new tag and the digest of
-# `docker buildx imagetools inspect <image:tag>`); the chat binaries are
-# deploy/lxc/rave-admin's (CHAT_PINS, which deploy/lxc/test.sh checks against
-# the stack's images). test.sh and CI check the tags agree with the stack's
-# and that the digests are there.
+# RAVE_IMAGE and OFFICE_IMAGE (required, no defaults: never whatever latest
+# is) are the published (or locally built) Rave and rave-office images of
+# one release: only Rave's binary, web app and OCR language data, and
+# rave-office's converter and ArtCraft command-line tools, are taken, so
+# nothing of either is compiled or downloaded here (deploy/office/Dockerfile
+# pins and verifies the tools). The release workflow (aio.yml) passes the
+# release's own tags. DOVECOT_IMAGE is the stack's pin
+# (deploy/stack/docker-compose.yml) with the digest of that tag's multi-arch
+# image, so a moved tag cannot change what is built (to update it: the new
+# tag and the digest of `docker buildx imagetools inspect <image:tag>`); the
+# chat binaries are deploy/lxc/rave-admin's (CHAT_PINS, which
+# deploy/lxc/test.sh checks against the stack's images). test.sh and CI check
+# the tag agrees with the stack's and that the digest is there.
+#
+# Up to 0.18 the full variant also had Tika and Gotenberg with LibreOffice
+# (about 1.1 GB of the image). The converter here previews Word, PowerPoint,
+# OpenDocument text and RTF without them; Rave reads PDFs and text itself.
+# Either can still be run beside the container (TIKA_URL,
+# OFFICE_CONVERTER_URL; README.md).
 # =============================================================================
 
 ARG RAVE_IMAGE
+ARG OFFICE_IMAGE
 ARG DOVECOT_IMAGE=dovecot/dovecot:2.4.5-root@sha256:29d872466817e9f1bc5b4bb9a9702d16c4c56a42c934cfa32393b86ac4dbc2c2
-ARG TIKA_IMAGE=apache/tika:3.4.0.0@sha256:9f3e5bb9da4229a971a4839416b3204499f20668ee834fa741a6a7504bbea7bf
-ARG GOTENBERG_IMAGE=gotenberg/gotenberg:9.12.0-libreoffice@sha256:b0f364e7dbb06901a48d3663dbd332d0f87d7cdfb45c024a01bba5bb771fdb62
 ARG AIO_VARIANT=default
 
 FROM ${RAVE_IMAGE} AS rave
-FROM ${TIKA_IMAGE} AS tika
-FROM ${GOTENBERG_IMAGE} AS gotenberg
+FROM ${OFFICE_IMAGE} AS office
 
 # ---------------------------------------------------------------------------
 # Dovecot's image (Debian 13, Dovecot under /dovecot, tini, curl, nc) with
@@ -93,53 +101,46 @@ RUN find / -xdev \( -name '*.so' -o -name '*.so.*' \) -printf '%f\n' 2>/dev/null
     && echo "ffmpeg $(dpkg-parsechangelog -l /src/ffmpeg-*/debian/changelog -S Version)" >/opt/ffmpeg/VERSION \
     && /opt/ffmpeg/bin/ffmpeg -hide_banner -version | head -n 1
 
+# rave-aio's bind shim for the converter (loopback-bind.c: it listens on
+# 127.0.0.1 only).
 # ---------------------------------------------------------------------------
-# The variants' bases. full adds Tika (its jar from the pinned apache/tika
-# image, on Debian's OpenJDK 21) and Gotenberg (its binaries from the pinned
-# image, on the LibreOffice from trixie-backports that image installs, with
-# its fonts).
+FROM base AS loopback
+
+COPY deploy/aio/loopback-bind.c /src/loopback-bind.c
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends gcc libc6-dev \
+    && gcc -O2 -Wall -Werror -shared -fPIC -o /loopback-bind.so /src/loopback-bind.c -ldl \
+    && strip --strip-unneeded /loopback-bind.so
+
+# ---------------------------------------------------------------------------
+# The Office converter, as the rave-office image has it: rave-office-convert
+# and ArtCraft's command-line tools (every one in /opt/artcraft/bin, so a
+# tool added there comes along), with the fonts that image installs for the
+# tools' PDFs (Carlito and Caladea for Calibri and Cambria, Liberation for
+# Arial, Times New Roman and Courier New; the tools bring their own Noto
+# for other scripts, CJK included). Both variants.
 # ---------------------------------------------------------------------------
 FROM base AS base-default
 
-RUN mkdir -p /usr/local/lib/rave-aio && : >/usr/local/lib/rave-aio/versions
-
-FROM base AS base-full
-
-ARG TIKA_IMAGE
-ARG GOTENBERG_IMAGE
-
-RUN echo 'deb http://deb.debian.org/debian trixie-backports main' >/etc/apt/sources.list.d/backports.list \
-    && apt-get update \
-    && mkdir -p /usr/share/man/man1 \
-    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-       openjdk-21-jre-headless \
-       fonts-crosextra-carlito fonts-crosextra-caladea fonts-liberation fonts-liberation2 fonts-dejavu \
-       fonts-noto-cjk fonts-noto-color-emoji fonts-noto-core fonts-urw-base35 \
-       hyphen-de hyphen-en-gb hyphen-en-us hyphen-es hyphen-fr hyphen-it hyphen-nl hyphen-pl hyphen-pt-br \
-       hyphen-pt-pt hyphen-ru hyphen-sv hyphen-da hyphen-no hyphen-cs hyphen-hu \
-    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends -t trixie-backports \
-       libreoffice-writer libreoffice-calc libreoffice-impress libreoffice-draw libreoffice-math \
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+       fonts-dejavu-core fonts-liberation2 fonts-crosextra-carlito fonts-crosextra-caladea \
     && apt-get clean \
-    && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
+    && rm -rf /var/lib/apt/lists/*
 
-COPY --from=tika /tika-server-standard-*.jar /opt/tika/
-COPY --from=gotenberg /usr/bin/gotenberg /usr/bin/lok /usr/bin/
-COPY --from=gotenberg /etc/fonts/conf.d/100-gotenberg.conf /etc/fonts/conf.d/100-gotenberg.conf
-COPY --from=gotenberg /opt/gotenberg/capture-version.sh /opt/gotenberg/capture-version.sh
-COPY deploy/stack/tika/tika-config.xml /usr/local/lib/rave-aio/tika-config.xml
+COPY --from=office /opt/artcraft/bin /opt/artcraft/bin
+COPY --from=office /usr/local/bin/rave-office-convert /usr/local/bin/rave-office-convert
+COPY --from=loopback /loopback-bind.so /usr/local/lib/rave-aio/loopback-bind.so
 
 RUN mkdir -p /usr/local/lib/rave-aio \
-    && jar=$(ls /opt/tika/tika-server-standard-*.jar) \
-    && mv "$jar" /opt/tika/tika-server.jar \
-    && mkdir -p /opt/tika/extras \
-    && bash /opt/gotenberg/capture-version.sh /opt/gotenberg/versions libreoffice-api /usr/lib/libreoffice/program/soffice.bin --version \
-    && bash /opt/gotenberg/capture-version.sh /opt/gotenberg/versions lok /usr/bin/lok --version \
-    && tika=${TIKA_IMAGE%@*} && gotenberg=${GOTENBERG_IMAGE%@*} \
-    && { echo "tika ${tika##*:}"; \
-         echo "gotenberg ${gotenberg##*:}"; \
-         echo "libreoffice $(cat /opt/gotenberg/versions/libreoffice-api)"; \
-         echo "java $(java -version 2>&1 | head -n 1)"; } >/usr/local/lib/rave-aio/versions \
-    && cat /usr/local/lib/rave-aio/versions
+    && for t in /opt/artcraft/bin/*-cli; do \
+         echo "$(basename "$t") $("$t" --version 2>/dev/null | head -n 1 | grep -o '[0-9][0-9.]*[0-9]' | head -n 1)"; \
+       done >/usr/local/lib/rave-aio/versions \
+    && cat /usr/local/lib/rave-aio/versions \
+    && test -x /opt/artcraft/bin/wordcraft-cli && test -x /opt/artcraft/bin/deckcraft-cli
+
+# The full variant differs only in its bridges (below).
+FROM base-default AS base-full
 
 # ---------------------------------------------------------------------------
 # The file system: the variant's base plus the chat binaries, ffmpeg, Rave
@@ -183,10 +184,11 @@ COPY deploy/aio/rave-aio /usr/local/bin/rave-aio
 # image's own certificate is the same in every copy of the image, so it is
 # never used (rave-aio makes one per install on the first start).
 #
-# Rave, the homeserver, each bridge, Tika and Gotenberg run as users of their
-# own, with fixed ids so that the files in /data keep their owners from one
-# image to the next: none of the others can read Rave's keys, the mail or
-# another bridge's sign-ins.
+# Rave, the Office converter, the homeserver and each bridge run as users of
+# their own, with fixed ids so that the files in /data keep their owners from
+# one image to the next: none of the others can read Rave's keys, the mail or
+# another bridge's sign-ins. (61010 and 61011 were Tika's and Gotenberg's up
+# to 0.18; not used again.)
 RUN chmod 0755 /usr/local/bin/rave-aio \
     && printf '\n# The all-in-one image: 127.0.0.1 only, but for IMAPS.\n!include /etc/dovecot/aio.conf\n' >>/etc/dovecot/dovecot.conf \
     && rm -rf /etc/dovecot/auth /etc/dovecot/ssl \
@@ -198,8 +200,7 @@ RUN chmod 0755 /usr/local/bin/rave-aio \
     && add_user() { groupadd --system --gid "$2" "$1" \
          && useradd --system --uid "$2" --gid "$2" --home-dir /nonexistent --no-create-home --shell /usr/sbin/nologin "$1"; } \
     && add_user rave 61000 \
-    && add_user rave-tika 61010 \
-    && add_user gotenberg 61011 \
+    && add_user rave-office 61012 \
     && add_user continuwuity 61100 \
     && i=61101 \
     && for b in whatsapp signal telegram gmessages facebook instagram slack linkedin bluesky twitter; do \
@@ -226,7 +227,7 @@ ARG AIO_VARIANT
 ARG RAVE_VERSION=unknown
 ARG DOVECOT_VERSION=2.4.5
 LABEL org.opencontainers.image.title="rave-aio" \
-      org.opencontainers.image.description="Rave webmail with its Dovecot mail store and its chat (a Matrix homeserver and bridges) in one container: one data folder, settings as environment variables. The full variant has attachment search (Tika) and Office previews (Gotenberg) inside too." \
+      org.opencontainers.image.description="Rave webmail with its Dovecot mail store and its chat (a Matrix homeserver and bridges) in one container: one data folder, settings as environment variables. Office previews of Word, PowerPoint, OpenDocument text and RTF files built in. The full variant has every chat bridge." \
       org.opencontainers.image.source="https://github.com/henrikekblad/rave" \
       org.opencontainers.image.url="https://rave.sensnology.se" \
       org.opencontainers.image.documentation="https://github.com/henrikekblad/rave/blob/main/deploy/aio/README.md" \
@@ -244,8 +245,8 @@ ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/dovecot/b
 
 # 3001: the web app (plain http; HTTPS from a reverse proxy).
 # 993: IMAPS for other mail apps, only when published. Plain IMAP (143),
-# LMTP, ManageSieve, the doveadm API, the homeserver, the bridges, Tika and
-# Gotenberg listen on 127.0.0.1 only.
+# LMTP, ManageSieve, the doveadm API, the Office converter, the homeserver and
+# the bridges listen on 127.0.0.1 only.
 EXPOSE 3001 993
 
 # Rave's /api/health, and Dovecot's IMAP port when it is built in.
@@ -253,6 +254,6 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
     CMD ["/usr/local/bin/rave-aio", "health"]
 
 # tini reaps and passes SIGTERM to rave-aio, which stops Rave, then the
-# chat and the converters, then Dovecot.
+# chat and the converter, then Dovecot.
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/rave-aio"]
 CMD ["start"]

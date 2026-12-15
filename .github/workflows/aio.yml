@@ -4,16 +4,16 @@ name: AIO image
 # container, for Unraid, TrueNAS SCALE and Synology), published as
 # ghcr.io/<owner>/rave-aio in two variants:
 #
-#   default                    full (+ every bridge, Tika, Gotenberg)
+#   default                    full (+ every bridge)
 #   <version>   e.g. 0.11.0    <version>-full   e.g. 0.11.0-full
 #   <minor>     e.g. 0.11      <minor>-full     e.g. 0.11-full
 #   latest      the newest     full             the newest release
 #
-# Built from the published Rave image of that release (nothing of Rave is
-# compiled here) on top of the Dovecot image deploy/aio/Dockerfile pins, with
-# the chat binaries deploy/lxc/rave-admin pins and (full) the stack's Tika and
-# Gotenberg, so they move in lockstep with the stack: an upgrade of any of
-# them comes with a Rave release.
+# Built from the published Rave and rave-office images of that release
+# (nothing of Rave or its Office converter is compiled here) on top of the
+# Dovecot image deploy/aio/Dockerfile pins, with the chat binaries
+# deploy/lxc/rave-admin pins, so they move in lockstep with the stack: an
+# upgrade of any of them comes with a Rave release.
 #
 #   - On a release: called by ci.yml once the release's Rave image is pushed.
 #   - Weekly: the newest release is built again from scratch (fresh base
@@ -23,8 +23,8 @@ name: AIO image
 #   - By hand (workflow_dispatch): any release, e.g. after a Dovecot image
 #     rebuild; `latest` and `full` move only for the newest release.
 #
-# One native runner per architecture (no QEMU: ffmpeg is compiled and
-# LibreOffice installed in the build), each variant built, tested with
+# One native runner per architecture (no QEMU: ffmpeg is compiled in the
+# build), each variant built, tested with
 # deploy/aio/test.sh on that architecture and pushed by digest; the
 # `manifest` job joins the two architectures under the tags once all four
 # builds passed.
@@ -124,6 +124,7 @@ jobs:
       BUILD_ARGS: |
         AIO_VARIANT=${{ matrix.variant }}
         RAVE_IMAGE=ghcr.io/${{ github.repository }}:${{ needs.release.outputs.version }}
+        OFFICE_IMAGE=ghcr.io/${{ github.repository }}-office:${{ needs.release.outputs.version }}
         RAVE_VERSION=${{ needs.release.outputs.version }}
         DOVECOT_VERSION=${{ needs.release.outputs.dovecot }}
     steps:

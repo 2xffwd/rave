@@ -153,10 +153,10 @@ jobs:
           shellcheck -S warning deploy/lxc/install.sh deploy/lxc/rave-admin deploy/lxc/proxmox-rave.sh deploy/stack/rave-stack deploy/aio/rave-aio deploy/aio/test.sh deploy/aio/fetch-chat.sh deploy/office/rave-office-entry scripts/build-tesseract.sh scripts/fetch-tessdata.sh
       - name: rave-office's converter
         run: cargo test --manifest-path deploy/office/convert/Cargo.toml
-      - name: AIO image, Unraid and TrueNAS use the stack's Dovecot, Tika and Gotenberg
+      - name: AIO image, Unraid and TrueNAS use the stack's Dovecot
         run: |
           set -e
-          for pin in DOVECOT_IMAGE:docker-compose.yml TIKA_IMAGE:compose.tika.yml GOTENBERG_IMAGE:compose.office.yml; do
+          for pin in DOVECOT_IMAGE:docker-compose.yml; do
             var=${pin%%:*}
             stack=$(sed -n "s/.*image: \\\${$var:-\\([^}]*\\)}.*/\\1/p" "deploy/stack/${pin#*:}")
             pin=$(sed -n "s/^ARG $var=//p" deploy/aio/Dockerfile)
@@ -417,11 +417,11 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # The all-in-one image (Unraid, TrueNAS) of a release, once its Rave image
-  # is pushed. Also rebuilt weekly by aio.yml itself.
+  # The all-in-one image (Unraid, TrueNAS) of a release, once its Rave and
+  # rave-office images are pushed. Also rebuilt weekly by aio.yml itself.
   aio:
     name: AIO image
-    needs: [docker-manifest]
+    needs: [docker-manifest, office-manifest]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     permissions:
       contents: read

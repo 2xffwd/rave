@@ -4,8 +4,10 @@
 # environment variables, empty fields passed as VAR=""), next to a fake mail
 # provider and a stock apache/tika, and removes everything again.
 #
-#   ./test.sh                               build Rave and the AIO from this checkout
+#   ./test.sh                               build Rave, rave-office and the AIO from this checkout
 #   RAVE_TEST_IMAGE=img:tag ./test.sh       build the AIO on an existing Rave image
+#   RAVE_OFFICE_TEST_IMAGE=img:tag ./test.sh  ... and an existing rave-office image
+#   AIO_VARIANT=full ./test.sh              build (and test) the full variant
 #   RAVE_AIO_TEST_IMAGE=img:tag ./test.sh   test an existing AIO image as it is
 #   KEEP=1 ./test.sh                        leave the last container running
 #
@@ -22,7 +24,12 @@
 #   the old; only 3001 and 993 published, and Dovecot's other ports (143, 24,
 #   4190, 8080) not reachable from the Docker network; Rave runs as its own
 #   user without capabilities, and an administrator's export reads the mail; a
-#   mail with a PDF whose text Rave reads itself, without Tika.
+#   mail with a PDF whose text Rave reads itself, without Tika. Office
+#   previews: the built-in converter runs as its own user without
+#   capabilities and with the stack's limits, on 127.0.0.1 only, as Rave's
+#   OFFICE_CLI_URL; a Word attachment's preview converts to a PDF without
+#   Gotenberg; no Java, Tika, Gotenberg or LibreOffice in the image; a killed
+#   converter is started again.
 # Phase 2, restart and recreate: `docker restart` keeps users, mail and the
 #   closed setup page, prints no new setup code; data left as an older image
 #   (Rave as root) left it is handed to Rave's user, the export reads mail
@@ -40,19 +47,18 @@
 #   started again without Rave restarting; a restart keeps the tokens and
 #   the user's chat account; `docker stop` within Docker's default 10 s; chat off
 #   again stops it all and keeps /data/chat.
-# Full image: Tika and Gotenberg inside. Phase 1 runs it with
-#   RAVE_BUILTIN_TIKA=off; phase 2 recreates it without TIKA_URL instead of
-#   adding a stock apache/tika, so the built-in Tika makes the old PDF
-#   searchable, and an RTF attachment's Office preview converts to a PDF.
-#   The default image reports no Office previews.
+# Full image: every bridge; otherwise the same tests.
 # Phase 3, supervision: Dovecot killed inside, the container ends and its
 #   restart policy brings it back healthy; `docker stop` ends it with status 0
 #   within Docker's default 10 s.
 # Phase 4, without the built-in Dovecot: IMAP_HOST set (the fake provider)
 #   runs Rave alone (no Dovecot, no mail/auth folders, no first-run page) and
-#   signs in there, with FILES_ENABLED=false turning Files off;
-#   RAVE_BUILTIN_IMAP=off without IMAP_HOST and =on with it stop at start
-#   with a clear message.
+#   signs in there, with FILES_ENABLED=false turning Files off; the full
+#   image's Tika and Gotenberg settings from 0.18 (TIKA_URL and
+#   OFFICE_CONVERTER_URL naming the built-in ones, RAVE_BUILTIN_TIKA=on,
+#   RAVE_BUILTIN_OFFICE=off) are dropped with a note each, and the last turns
+#   the Office previews off; RAVE_BUILTIN_IMAP=off without IMAP_HOST, =on
+#   with it and a bad RAVE_OFFICE_PREVIEWS stop at start with a clear message.
 set -euo pipefail
 
 AIO_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -134,33 +140,30 @@ wait_for() {
 # --- The image ------------------------------------------------------------------
 # The AIO's pins are tag@digest, the stack's the tag.
 pinned_by_digest() { grep -Eqx "ARG $1=[^@ ]+:[^@ ]+@sha256:[0-9a-f]{64}" "$AIO_DIR/Dockerfile"; }
-check "the AIO's third-party bases pinned by digest" bash -c "$(declare -f pinned_by_digest); AIO_DIR='$AIO_DIR'; pinned_by_digest DOVECOT_IMAGE && pinned_by_digest TIKA_IMAGE && pinned_by_digest GOTENBERG_IMAGE"
-check "RAVE_IMAGE has no default (never latest)" grep -qx 'ARG RAVE_IMAGE' "$AIO_DIR/Dockerfile"
+check "the AIO's third-party base pinned by digest" bash -c "$(declare -f pinned_by_digest); AIO_DIR='$AIO_DIR'; pinned_by_digest DOVECOT_IMAGE"
+check "RAVE_IMAGE and OFFICE_IMAGE have no default (never latest)" bash -c "grep -qx 'ARG RAVE_IMAGE' '$AIO_DIR/Dockerfile' && grep -qx 'ARG OFFICE_IMAGE' '$AIO_DIR/Dockerfile'"
 DOVECOT_PIN=$(sed -n 's/^ARG DOVECOT_IMAGE=\([^@]*\).*/\1/p' "$AIO_DIR/Dockerfile")
 STACK_PIN=$(sed -n 's/.*image: \${DOVECOT_IMAGE:-\([^}]*\)}.*/\1/p' "$ROOT/deploy/stack/docker-compose.yml")
 check "Dovecot in lockstep with the stack ($DOVECOT_PIN)" [ -n "$DOVECOT_PIN" ] && [ "$DOVECOT_PIN" = "$STACK_PIN" ]
-TIKA_PIN=$(sed -n 's/^ARG TIKA_IMAGE=\([^@]*\).*/\1/p' "$AIO_DIR/Dockerfile")
-check "Tika of the full image in lockstep with the stack ($TIKA_PIN)" [ -n "$TIKA_PIN" ] && \
-  [ "$TIKA_PIN" = "$(sed -n 's/.*image: \${TIKA_IMAGE:-\([^}]*\)}.*/\1/p' "$ROOT/deploy/stack/compose.tika.yml")" ]
-GOTENBERG_PIN=$(sed -n 's/^ARG GOTENBERG_IMAGE=\([^@]*\).*/\1/p' "$AIO_DIR/Dockerfile")
-check "Gotenberg of the full image in lockstep with the stack ($GOTENBERG_PIN)" [ -n "$GOTENBERG_PIN" ] && \
-  [ "$GOTENBERG_PIN" = "$(sed -n 's/.*image: \${GOTENBERG_IMAGE:-\([^}]*\)}.*/\1/p' "$ROOT/deploy/stack/compose.office.yml")" ]
-# Every locked-down flag of the stack's Gotenberg (compose.office.yml), with
-# its default where it takes a setting, is in rave-aio's.
-gotenberg_flags_same() {
+# The Office converter: the stack's settings and defaults
+# (compose.convert.yml: `CONVERT_X: ${VAR:-default}`) in rave-aio's, and the
+# fonts rave-office installs for the tools' PDFs in the image too.
+convert_settings_same() {
+  local name value missing=0
+  while read -r name value; do
+    grep -qF -- "$name=\"$value\"" "$AIO_DIR/rave-aio" || { echo "       not as in the stack: $name: $value" >&2; missing=1; }
+  done < <(sed -n 's/^ *\(CONVERT_[A-Z_]*\): \(\${[^}]*}\)$/\1 \2/p' "$ROOT/deploy/stack/compose.convert.yml")
+  [[ $(sed -n 's/^ *\(CONVERT_[A-Z_]*\): .*/\1/p' "$ROOT/deploy/stack/compose.convert.yml" | wc -l) -ge 3 ]] && ((missing == 0))
+}
+check "Office converter: the stack's settings and defaults" convert_settings_same
+office_fonts_same() {
   local f missing=0
-  while IFS= read -r f; do
-    if [[ $f == *'${'* ]]; then
-      # A setting: the same variable and default (--api-timeout=${OFFICE_PREVIEW_TIMEOUT_SECS:-60}s).
-      grep -qF -- "${f%%=*}=\"${f#*=}\"" "$AIO_DIR/rave-aio" || { echo "       not as in the stack: $f" >&2; missing=1; }
-    else
-      # (No grep -q: an early exit would fail sed with SIGPIPE under pipefail.)
-      sed "s/^ *//; s/'//g" "$AIO_DIR/rave-aio" | grep -xF -- "$f" >/dev/null || { echo "       not as in the stack: $f" >&2; missing=1; }
-    fi
-  done < <(sed -n 's/^ *- \(--[a-z-]*=.*\)$/\1/p' "$ROOT/deploy/stack/compose.office.yml")
+  for f in $(grep -o 'fonts-[a-z0-9-]*' "$ROOT/deploy/office/Dockerfile" | grep -v '^fonts-noto' | sort -u); do
+    grep -q -- "$f" "$AIO_DIR/Dockerfile" || { echo "       not in the AIO: $f" >&2; missing=1; }
+  done
   ((missing == 0))
 }
-check "Gotenberg of the full image: the stack's locked-down flags" gotenberg_flags_same
+check "Office converter: rave-office's fonts for the tools' PDFs" office_fonts_same
 # The chat's binaries are the LXC install's pins (deploy/lxc/test.sh ties
 # those to the stack's images), and every bridge the stack knows has a user.
 check "chat: the image fetches the LXC install's pinned binaries" grep -q 'fetch-chat.sh /tmp/chat-build/rave-admin' "$AIO_DIR/Dockerfile"
@@ -182,11 +185,18 @@ else
     BUILT+=("$RAVE_BASE")
     docker build -q -t "$RAVE_BASE" "$ROOT" >/dev/null
   fi
-  echo "--- Building the AIO image on $RAVE_BASE"
+  OFFICE_BASE=${RAVE_OFFICE_TEST_IMAGE:-}
+  if [[ -z $OFFICE_BASE ]]; then
+    echo "--- Building rave-office from this checkout"
+    OFFICE_BASE="$P-office:test"
+    BUILT+=("$OFFICE_BASE")
+    docker build -q -t "$OFFICE_BASE" "$ROOT/deploy/office" >/dev/null
+  fi
+  echo "--- Building the ${AIO_VARIANT:-default} AIO image on $RAVE_BASE and $OFFICE_BASE"
   IMAGE="$P-aio:test"
   BUILT+=("$IMAGE")
-  docker build -q -f "$AIO_DIR/Dockerfile" --build-arg RAVE_IMAGE="$RAVE_BASE" --build-arg RAVE_VERSION=test \
-    -t "$IMAGE" "$ROOT" >/dev/null
+  docker build -q -f "$AIO_DIR/Dockerfile" --build-arg RAVE_IMAGE="$RAVE_BASE" --build-arg OFFICE_IMAGE="$OFFICE_BASE" \
+    --build-arg AIO_VARIANT="${AIO_VARIANT:-default}" --build-arg RAVE_VERSION=test -t "$IMAGE" "$ROOT" >/dev/null
 fi
 check "the image declares no volume (one /data mapping only)" bash -c "[[ \$(docker image inspect -f '{{json .Config.Volumes}}' '$IMAGE') == null ]]"
 check "the image has a healthcheck" bash -c "docker image inspect -f '{{json .Config.Healthcheck.Test}}' '$IMAGE' | grep -q 'rave-aio'"
@@ -212,7 +222,7 @@ run_aio() {
     -p "127.0.0.1:$PORT:3001" -p "127.0.0.1:$IMAPS_PORT:993" -v "$data:/data" \
     -e TZ=Europe/Stockholm -e RAVE_ADMINS= -e TRUSTED_PROXIES= -e TIKA_URL= -e IMAP_HOST= \
     -e RAVE_BUILTIN_IMAP=auto -e RAVE_ADMIN_REQUIRE_2FA=false -e RAVE_CHAT= -e CHAT_BRIDGES= \
-    -e RAVE_BUILTIN_TIKA=off -e RAVE_BUILTIN_OFFICE= -e OFFICE_CONVERTER_URL= -e FILES_ENABLED= \
+    -e RAVE_OFFICE_PREVIEWS= -e OFFICE_CONVERTER_URL= -e OFFICE_CLI_URL= -e FILES_ENABLED= \
     -e FETCH_ALLOW_PLAIN_IMAP=true -e FETCH_ALLOW_PRIVATE_HOSTS=true -e FETCH_ALLOWED_PORTS=31143 \
     "$@" "$IMAGE" >/dev/null
 }
@@ -302,13 +312,15 @@ pdf_mail() {
   } | x doveadm save -u "$1" -m INBOX
 }
 
-rtf_mail() {
+# docx_mail <user> <subject>: a mail with a Word document attached.
+docx_mail() {
   {
-    printf 'From: office@example.org\r\nTo: %s\r\nSubject: %s\r\nMessage-ID: <rtf-%s@example.org>\r\nDate: %s\r\n' "$1" "$2" "$$" "$(date -R)"
+    printf 'From: office@example.org\r\nTo: %s\r\nSubject: %s\r\nMessage-ID: <docx-%s@example.org>\r\nDate: %s\r\n' "$1" "$2" "$$" "$(date -R)"
     printf 'MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary="b0"\r\n\r\n'
     printf -- '--b0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nThe letter is attached.\r\n'
-    printf -- '--b0\r\nContent-Type: application/rtf; name="letter.rtf"\r\nContent-Disposition: attachment; filename="letter.rtf"\r\n\r\n'
-    printf '{\\rtf1\\ansi{\\fonttbl\\f0\\fswiss Helvetica;}\\f0\\pard A short letter for the preview test.\\par}\r\n'
+    printf -- '--b0\r\nContent-Type: application/vnd.openxmlformats-officedocument.wordprocessingml.document; name="letter.docx"\r\n'
+    printf 'Content-Disposition: attachment; filename="letter.docx"\r\nContent-Transfer-Encoding: base64\r\n\r\n'
+    base64 -w 76 "$ROOT/backend/testdata/extract/sample.docx" | sed 's/$/\r/'
     printf -- '--b0--\r\n'
   } | x doveadm save -u "$1" -m INBOX
 }
@@ -439,6 +451,53 @@ check "Rave lists the PDF mail" wait_for 60 has_subject anna INBOX "Invoice with
 check "without Tika: Rave reports no Tika" bash -c "[[ \$($(declare -f api tika_status); $(declare -p ACCOUNT TMP API); tika_status anna) != connected ]]"
 check "without Tika: the PDF's text is found (Rave reads it itself)" wait_for 300 finds anna xylofon text.pdf
 
+# Office previews: the built-in converter (rave-office-convert and ArtCraft's
+# tools), no Gotenberg.
+office_capability() { curl -s "$API/health" | jq -e '.capabilities | index("office_preview") != null' >/dev/null; }
+check "Office previews: the log names the built-in converter" bash -c "docker logs '$AIO' 2>&1 | grep -q 'rave-aio: Office previews: built-in converter'"
+check "Office previews: Rave's OFFICE_CLI_URL is the built-in converter, no OFFICE_CONVERTER_URL" bash -c "$(declare -f rave_env x); AIO='$AIO'; e=\$(rave_env); grep -qx OFFICE_CLI_URL=http://127.0.0.1:3010 <<<\"\$e\" && ! grep -q '^OFFICE_CONVERTER_URL=' <<<\"\$e\" && ! grep -q '^RAVE_OFFICE_' <<<\"\$e\""
+# The converter's process: found by its command line, as Rave's.
+convert_status() { x sh -c 'for d in /proc/[0-9]*; do [ "$(tr "\0" " " <"$d/cmdline" 2>/dev/null)" = "/usr/local/bin/rave-office-convert " ] && grep -E "^(Uid|Gid|Groups|CapEff|CapBnd|NoNewPrivs):" "$d/status" && cat "$d/limits"; done' 2>/dev/null; }
+convert_unprivileged() {
+  local st
+  st=$(convert_status)
+  grep -qP '^Uid:\t61012\t61012\t61012\t61012$' <<<"$st" && grep -qP '^Gid:\t61012\t' <<<"$st" &&
+    grep -qP '^Groups:\t(61012 ?)?$' <<<"$st" && grep -qP '^CapEff:\t0+$' <<<"$st" && grep -qP '^CapBnd:\t0+$' <<<"$st" &&
+    grep -qP '^NoNewPrivs:\t1$' <<<"$st" || { echo "       $(tr '\n' ' ' <<<"$st")" >&2; return 1; }
+}
+check "Office previews: the converter runs as its own user (rave-office, 61012), no capabilities" wait_for 30 convert_unprivileged
+convert_limited() {
+  local st
+  st=$(convert_status)
+  grep -qE '^Max processes +128 +128 ' <<<"$st" && grep -qE '^Max file size +536870912 +536870912 ' <<<"$st" &&
+    grep -qE '^Max address space +2147483648 +2147483648 ' <<<"$st" && grep -qE '^Max core file size +0 +0 ' <<<"$st" ||
+    { echo "       $(grep -E '^Max (processes|file size|address space|core)' <<<"$st" | tr -s ' ' | tr '\n' ';')" >&2; return 1; }
+}
+check "Office previews: the converter's limits (128 processes, 512 MB files, 2 GB address space, no core)" convert_limited
+loopback_only() { # loopback_only <port>...
+  local ip p
+  ip=$(container_ip)
+  for p; do
+    x nc -z 127.0.0.1 "$p" || return 1
+    ! x nc -z -w 2 "$ip" "$p" || return 1
+  done
+}
+check "Office previews: the converter listens on 127.0.0.1 only" loopback_only 3010
+check "Office previews: ... and nothing else listens on 3010's wildcard" bash -c "! docker exec '$AIO' sh -c 'cat /proc/net/tcp /proc/net/tcp6' | awk '\$4 == \"0A\" { print \$2 }' | grep -qiE '^(00000000|0{32}):0BC2$'"
+check "Office previews: Rave offers them" office_capability
+docx_mail anna@example.com "Letter as Word"
+check "Office previews: Rave lists the Word mail" wait_for 60 has_subject anna INBOX "Letter as Word"
+check "Office previews: the Word attachment's preview converts to a PDF (no Gotenberg)" wait_for 120 office_preview_pdf anna "Letter as Word"
+check "Office previews: the converter's log has the conversion" bash -c "docker logs '$AIO' 2>&1 | grep -q '^\[convert\] POST .* 200 '"
+no_old_converters() {
+  x sh -c '! command -v java && ! command -v gotenberg && ! command -v soffice && ! command -v lok && [ ! -e /opt/tika ] && [ ! -e /usr/lib/libreoffice ] && [ ! -e /opt/gotenberg ] && ! getent passwd rave-tika gotenberg' >/dev/null
+}
+check "no Java, Tika, Gotenberg or LibreOffice in the image" no_old_converters
+convert_pid() { x sh -c 'for d in /proc/[0-9]*; do [ "$(tr "\0" " " <"$d/cmdline" 2>/dev/null)" = "/usr/local/bin/rave-office-convert " ] && echo ${d#/proc/}; done; :'; }
+x kill -9 "$(convert_pid)" >/dev/null 2>&1 || true
+check "Office previews: a killed converter is started again" wait_for 30 bash -c "docker logs '$AIO' 2>&1 | grep -q 'rave-aio: convert ended (status 137); starting it again'"
+check "Office previews: ... and answers again" wait_for 30 x curl -fs -o /dev/null http://127.0.0.1:3010/health
+
 # ================================================================================
 echo "=== Phase 2: restart and recreate"
 # As an older image left them, which ran Rave as root: /data/rave and
@@ -464,16 +523,10 @@ check "  ... Rave's helper rewrites the list rave-aio wrote" jq -e '.status == "
 check "  ... and it stays Rave's" bash -c "[[ \$(docker exec '$AIO' stat -c '%a %u' /data/auth/passwd) == '600 61000' ]]"
 check "  ... dave's home group-readable from the start" wait_for 20 bash -c "[[ \$(docker exec '$AIO' stat -c '%a' /data/mail/example.com/dave /data/mail/example.com/dave/Maildir | tr '\n' ' ') == '2750 2750 ' ]]"
 
-if [[ -n $FULL ]]; then
-  # The full image: its own Tika, without TIKA_URL.
-  echo "--- Recreating the container with the built-in Tika (RAVE_BUILTIN_TIKA empty: auto)"
-  TIKA_ARGS=(-e RAVE_BUILTIN_TIKA=)
-else
-  echo "--- Starting a stock $TIKA_IMAGE and recreating the container with TIKA_URL"
-  docker run -d --name "$P-tika" --network "$NET" --network-alias tika "$TIKA_IMAGE" >/dev/null
-  wait_for 120 docker exec "$P-provider" sh -c 'curl -sf http://tika:9998/version >/dev/null' || true
-  TIKA_ARGS=(-e TIKA_URL=http://tika:9998)
-fi
+echo "--- Starting a stock $TIKA_IMAGE and recreating the container with TIKA_URL"
+docker run -d --name "$P-tika" --network "$NET" --network-alias tika "$TIKA_IMAGE" >/dev/null
+wait_for 120 docker exec "$P-provider" sh -c 'curl -sf http://tika:9998/version >/dev/null' || true
+TIKA_ARGS=(-e TIKA_URL=http://tika:9998)
 run_aio "$DATA" "${TIKA_ARGS[@]}"
 check "recreate: healthy" wait_healthy 180
 check "recreate: no setup page, no code" bash -c "$(declare -f setup_closed); $(declare -p API); setup_closed && ! docker logs '$AIO' 2>&1 | grep -q 'first-run setup'"
@@ -483,37 +536,7 @@ check "recreate: Rave reports Tika connected" wait_for 120 tika_connected
 check "recreate: the old PDF is still found" wait_for 300 finds anna xylofon text.pdf
 check "recreate: mail, users and admin kept" bash -c "$(declare -f api); $(declare -p ACCOUNT TMP API); api anna '$API/auth/accounts' | jq -e '.accounts[0].isAdmin == true' >/dev/null && [[ \$(docker exec '$AIO' rave-aio users | jq '.users | length') == 4 ]]"
 
-office_capability() { curl -s "$API/health" | jq -e '.capabilities | index("office_preview") != null' >/dev/null; }
-if [[ -n $FULL ]]; then
-  check "full: the log names the built-in Tika and Gotenberg" bash -c "docker logs '$AIO' 2>&1 | grep -q 'attachment search: built-in Tika' && docker logs '$AIO' 2>&1 | grep -q 'Office previews: built-in Gotenberg'"
-  check "full: Rave's TIKA_URL and OFFICE_CONVERTER_URL are the built-in ones" bash -c "$(declare -f rave_env x); AIO='$AIO'; e=\$(rave_env); grep -qx TIKA_URL=http://127.0.0.1:9998 <<<\"\$e\" && grep -qx OFFICE_CONVERTER_URL=http://127.0.0.1:3000 <<<\"\$e\""
-  converter_users() {
-    x sh -c 'for d in /proc/[0-9]*; do e=$(tr "\0" "\n" <$d/cmdline 2>/dev/null | head -n 1) || continue; u=$(awk "/^Uid:/{print \$2}" $d/status); case $e in java) echo "tika:$u" ;; gotenberg) echo "gotenberg:$u" ;; esac; done' | sort -u | tr '\n' ' '
-  }
-  converters_as_users() { [[ $(converter_users) == 'gotenberg:61011 tika:61010 ' ]]; }
-  check "full: Tika and Gotenberg run as their own users" converters_as_users
-  loopback_only() { # loopback_only <port>...
-    local ip p
-    ip=$(container_ip)
-    for p; do
-      x nc -z 127.0.0.1 "$p" || return 1
-      ! x nc -z -w 2 "$ip" "$p" || return 1
-    done
-  }
-  check "full: Tika and Gotenberg listen on 127.0.0.1 only" loopback_only 9998 3000
-  check "full: Rave offers Office previews" office_capability
-  rtf_mail anna@example.com "Letter as RTF"
-  check "full: Rave lists the RTF mail" wait_for 60 has_subject anna INBOX "Letter as RTF"
-  check "full: the RTF attachment's preview converts to a PDF" wait_for 90 office_preview_pdf anna "Letter as RTF"
-else
-  check "default image: no Office previews without OFFICE_CONVERTER_URL" refused office_capability
-  refuses_tika_on() {
-    mkdir -p "$TMP/once-tika"
-    ! docker run --rm -v "$TMP/once-tika:/data" -e RAVE_BUILTIN_TIKA=on "$IMAGE" >"$TMP/once-tika.log" 2>&1 &&
-      grep -q 'the :full image has it' "$TMP/once-tika.log"
-  }
-  check "default image: RAVE_BUILTIN_TIKA=on stops at start, naming the full image" refuses_tika_on
-fi
+check "recreate: the Office preview is still there" office_preview_pdf anna "Letter as Word"
 
 # ================================================================================
 echo "=== Phase 2b: chat"
@@ -660,7 +683,8 @@ check "docker stop: Rave and Dovecot were stopped in turn" bash -c "docker logs 
 # ================================================================================
 echo "=== Phase 4: without the built-in Dovecot"
 EXT="$TMP/external"
-run_aio "$EXT" -e IMAP_HOST=provider -e IMAP_PORT=31143 -e TLS_ENABLED=false -e SMTP_HOST=smtp.invalid -e FILES_ENABLED=false
+run_aio "$EXT" -e IMAP_HOST=provider -e IMAP_PORT=31143 -e TLS_ENABLED=false -e SMTP_HOST=smtp.invalid -e FILES_ENABLED=false \
+  -e TIKA_URL=http://127.0.0.1:9998 -e OFFICE_CONVERTER_URL=http://localhost:3000/ -e RAVE_BUILTIN_TIKA=on -e RAVE_BUILTIN_OFFICE=off
 check "IMAP_HOST set: healthy" wait_healthy 180
 check "IMAP_HOST set: the log says built-in off" bash -c "docker logs '$AIO' 2>&1 | grep -q 'built-in mail server off (IMAP_HOST=provider)'"
 check "IMAP_HOST set: no Dovecot running" refused x nc -z 127.0.0.1 143
@@ -669,6 +693,13 @@ check "IMAP_HOST set: no first-run page" setup_closed
 check "FILES_ENABLED=false: Files off (log and capabilities)" bash -c "$(declare -f files_capability); $(declare -p API); docker logs '$AIO' 2>&1 | grep -q 'rave-aio: Files: off' && ! files_capability"
 check "IMAP_HOST set: signs in at the external server" login ext anna-ext@provider.test provider-pass
 check "IMAP_HOST set: its folders" bash -c "$(declare -f api); $(declare -p ACCOUNT TMP API); api ext '$API/folders' | jq -e '[.folders[].name] | index(\"INBOX\") != null' >/dev/null"
+# This container has the full image's settings from 0.18 (run_aio below).
+check "0.18 settings: TIKA_URL of the built-in Tika dropped with a note" bash -c "docker logs '$AIO' 2>&1 | grep -q 'rave-aio: TIKA_URL=http://127.0.0.1:9998 was the full image.s built-in Tika'"
+check "0.18 settings: OFFICE_CONVERTER_URL of the built-in Gotenberg dropped with a note" bash -c "docker logs '$AIO' 2>&1 | grep -q 'rave-aio: OFFICE_CONVERTER_URL=http://localhost:3000/ was the full image.s built-in Gotenberg'"
+check "0.18 settings: RAVE_BUILTIN_TIKA=on ignored with a note" bash -c "docker logs '$AIO' 2>&1 | grep -q 'rave-aio: RAVE_BUILTIN_TIKA=on: ignored'"
+check "0.18 settings: RAVE_BUILTIN_OFFICE=off turns the Office previews off" bash -c "docker logs '$AIO' 2>&1 | grep -q 'RAVE_BUILTIN_OFFICE=off read as RAVE_OFFICE_PREVIEWS=off' && docker logs '$AIO' 2>&1 | grep -q 'rave-aio: Office previews: off' && [[ -z \$($(declare -f convert_pid x); AIO='$AIO'; convert_pid) ]]"
+check "0.18 settings: Rave has no TIKA_URL, OFFICE_CONVERTER_URL or OFFICE_CLI_URL" bash -c "$(declare -f rave_env x); AIO='$AIO'; e=\$(rave_env); [[ -n \$e ]] && ! grep -qE '^(TIKA_URL|OFFICE_CONVERTER_URL|OFFICE_CLI_URL)=' <<<\"\$e\""
+check "0.18 settings: no Office previews" refused office_capability
 
 docker rm -f "$AIO" >/dev/null
 once() {
@@ -682,6 +713,8 @@ check "  ... saying IMAP_HOST is needed" grep -q 'RAVE_BUILTIN_IMAP=off needs IM
 check "RAVE_BUILTIN_IMAP=on with IMAP_HOST: stops at start" once -e RAVE_BUILTIN_IMAP=on -e IMAP_HOST=imap.example.com
 check "  ... naming the conflict" grep -q 'RAVE_BUILTIN_IMAP=on, but IMAP_HOST is set' "$TMP/once.log"
 check "RAVE_BUILTIN_IMAP=maybe: stops at start" once -e RAVE_BUILTIN_IMAP=maybe
+check "RAVE_OFFICE_PREVIEWS=maybe: stops at start" once -e RAVE_OFFICE_PREVIEWS=maybe
+check "  ... naming the setting" grep -q 'RAVE_OFFICE_PREVIEWS is on or off' "$TMP/once.log"
 
 echo "=== $PASS passed, $FAIL failed"
 ((FAIL == 0))
