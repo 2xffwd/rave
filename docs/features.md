@@ -505,6 +505,13 @@ without them.
   time each editor is opened Rave asks first, as the browser downloads it once (WordCraft about
   44 MB, GridCraft and DeckCraft 14 MB, PhotoCraft 35 MB). PDFs open in the preview on phones,
   where PdfCraft's layout does not work yet.
+- **New documents**: *New* beside *Upload* in a folder of My files (on a phone the round ＋,
+  which then also offers *Upload files*) creates an empty Word document, Excel workbook or
+  PowerPoint presentation there, named *Untitled document* and so on unless you type a name (a
+  number is added when the name is taken), and opens it in its editor. The empty files are
+  ordinary `.docx`, `.xlsx` and `.pptx` files (A4 page, one sheet, one 16:9 title slide) that
+  Microsoft Office and LibreOffice open too, and count against the quota like an upload. Not in
+  the public demo.
 - **Saving**: Save (or Cmd/Ctrl+S, also the editor's own Save) stores a new version of the file.
   Unsaved changes are saved every 30 seconds and when you close the editor; these automatic
   saves take each other's place, so an afternoon of editing leaves one version of it in the
