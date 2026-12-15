@@ -2,9 +2,9 @@
 //! OLE compound files, read with cfb. Best effort:
 //! - .doc: the text through the piece table (Word 97 and later), fields'
 //!   instructions left out. Word 6/95 files are not read.
-//! - .xls: BIFF8 (Excel 97 and later): sheet names, shared strings and
-//!   inline strings, numbers and cached formula results. Excel 5/95 files
-//!   are not read.
+//! - .xls: BIFF8 (Excel 97 and later) and BIFF5/7 (Excel 5/95): sheet
+//!   names, shared strings and inline strings, numbers and cached formula
+//!   results.
 //! - .ppt: the text atoms of the slides and notes (masters left out).
 //!
 //! Encrypted files are not read. Unread files go to Tika when it is set up.
@@ -296,8 +296,8 @@ pub fn xls(data: &[u8], out: &mut Out) -> Result<(), Fail> {
     let mut file = open(data)?;
     let book = match stream(&mut file, "Workbook")? {
         Some(b) => b,
-        None if file.is_stream("Book") => return Err(Fail::bad("Excel 5/95 workbook")),
-        None => return Err(Fail::bad("no Workbook stream")),
+        // Excel 5/95 (BIFF5/BIFF7).
+        None => stream(&mut file, "Book")?.ok_or_else(|| Fail::bad("no Workbook stream"))?,
     };
     // The records, as (type, data).
     let mut records: Vec<(u16, &[u8])> = Vec::new();
@@ -308,9 +308,20 @@ pub fn xls(data: &[u8], out: &mut Out) -> Result<(), Fail> {
         records.push((typ, body));
         at += 4 + len;
     }
-    if records.first().map(|r| r.0) != Some(0x0809) {
-        return Err(Fail::bad("not a BIFF8 workbook"));
-    }
+    // BOF: BIFF8 is version 0x0600, BIFF5/7 0x0500 (8-bit strings in the
+    // workbook's code page, no shared strings).
+    let biff5 = match records.first() {
+        Some((0x0809, b)) if u16_at(b, 0) == Some(0x0600) => false,
+        Some((0x0809, b)) if u16_at(b, 0) == Some(0x0500) => true,
+        _ => return Err(Fail::bad("not a BIFF5 or BIFF8 workbook")),
+    };
+    let mut codepage: &'static encoding_rs::Encoding = encoding_rs::WINDOWS_1252;
+    // A BIFF5 string: a count (u8 or u16) and that many 8-bit characters.
+    let ansi = |b: &[u8], short: bool, enc: &'static encoding_rs::Encoding| -> Option<String> {
+        let (cch, at) = if short { (*b.first()? as usize, 1) } else { (u16_at(b, 0)? as usize, 2) };
+        let body = b.get(at..)?;
+        Some(enc.decode_without_bom_handling(body.get(..cch.min(body.len()))?).0.into_owned())
+    };
     let mut sst: Vec<String> = Vec::new();
     let mut room = out.cap.saturating_sub(out.buf.len());
     let mut cells = Cells { out, row: None };
@@ -333,8 +344,15 @@ pub fn xls(data: &[u8], out: &mut Out) -> Result<(), Fail> {
             }
             0x000A => cells.end(),
             // BOUNDSHEET: the sheet names, as headings at the top.
+            // CODEPAGE (BIFF5: the 8-bit strings' code page).
+            0x0042 if biff5 => {
+                if let Some(enc) = u16_at(body, 0).and_then(codepage_encoding) {
+                    codepage = enc;
+                }
+            }
             0x0085 if substreams == 1 => {
-                if let Some(name) = body.get(6..).and_then(|b| plain_string(b, true)) {
+                let name = if biff5 { body.get(6..).and_then(|b| ansi(b, true, codepage)) } else { body.get(6..).and_then(|b| plain_string(b, true)) };
+                if let Some(name) = name {
                     cells.out.push(&name);
                     cells.out.newline();
                 }
@@ -367,7 +385,8 @@ pub fn xls(data: &[u8], out: &mut Out) -> Result<(), Fail> {
             }
             // LABEL, RSTRING
             0x0204 | 0x00D6 => {
-                if let (Some(row), Some(text)) = (u16_at(body, 0), body.get(6..).and_then(|b| plain_string(b, false))) {
+                let text = if biff5 { body.get(6..).and_then(|b| ansi(b, false, codepage)) } else { body.get(6..).and_then(|b| plain_string(b, false)) };
+                if let (Some(row), Some(text)) = (u16_at(body, 0), text) {
                     cells.cell(row, &text);
                 }
             }
@@ -411,7 +430,8 @@ pub fn xls(data: &[u8], out: &mut Out) -> Result<(), Fail> {
             }
             // STRING (a formula's text result)
             0x0207 => {
-                if let (Some(row), Some(text)) = (string_result_row.take(), plain_string(body, false)) {
+                let text = if biff5 { ansi(body, false, codepage) } else { plain_string(body, false) };
+                if let (Some(row), Some(text)) = (string_result_row.take(), text) {
                     cells.cell(row, &text);
                 }
             }
@@ -419,6 +439,30 @@ pub fn xls(data: &[u8], out: &mut Out) -> Result<(), Fail> {
         }
     }
     Ok(())
+}
+
+/// The encoding of a Windows code page number (BIFF5's CODEPAGE record).
+fn codepage_encoding(cp: u16) -> Option<&'static encoding_rs::Encoding> {
+    use encoding_rs as e;
+    Some(match cp {
+        874 => e::WINDOWS_874,
+        932 => e::SHIFT_JIS,
+        936 => e::GBK,
+        949 => e::EUC_KR,
+        950 => e::BIG5,
+        1200 => e::UTF_16LE,
+        1250 => e::WINDOWS_1250,
+        1251 => e::WINDOWS_1251,
+        1252 | 0x8001 => e::WINDOWS_1252,
+        1253 => e::WINDOWS_1253,
+        1254 => e::WINDOWS_1254,
+        1255 => e::WINDOWS_1255,
+        1256 => e::WINDOWS_1256,
+        1257 => e::WINDOWS_1257,
+        1258 => e::WINDOWS_1258,
+        10000 | 0x8000 => e::MACINTOSH,
+        _ => return None,
+    })
 }
 
 // ---------------------------------------------------------------------------
