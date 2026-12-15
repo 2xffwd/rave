@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ServerStatus } from "@/hooks/useStatus";
-import { StatusSettings, RELEASES_URL } from "../StatusSettings";
+import { StatusSettings, RELEASES_URL, TIKA_OPTIONAL_DOCS_URL } from "../StatusSettings";
 import { answerConfirm } from "@/test/confirm";
 
 const h = vi.hoisted(() => ({
@@ -165,6 +165,57 @@ describe("StatusSettings", () => {
     renderIt();
     expect(screen.getByText(/Attachment contents are not read on this server/)).toBeDefined();
     expect(screen.getByText("Not used (SERVER_SEARCH=off)")).toBeDefined();
+  });
+
+  it("tells administrators that Tika is optional when Rave reads attachments itself", () => {
+    const search = (over: Partial<NonNullable<ServerStatus["search"]>> = {}): NonNullable<ServerStatus["search"]> => ({
+      tika: "connected",
+      builtin_text: true,
+      ocr: true,
+      builtin_ocr: true,
+      attachments: { messages: 40, done: 40, failed: 0, retrying: 0, attachments: 12 },
+      server_search: "auto",
+      index_complete: true,
+      ...over,
+    });
+    const note = /Tika is optional since 0\.18: Rave reads attachment text itself\. Tika only adds xlsb and Word\/Excel 95 files\./;
+
+    // An administrator (sign_in is sent to them only) with Tika set up.
+    h.status = { ...status(), sign_in: [], search: search() };
+    const first = renderIt();
+    expect(screen.getByText(note)).toBeDefined();
+    expect(screen.getByRole("link", { name: /When you can do without it/ }).getAttribute("href")).toBe(TIKA_OPTIONAL_DOCS_URL);
+    expect(TIKA_OPTIONAL_DOCS_URL).toMatch(/docs\/attachment-search\.md#tika-optional$/);
+    first.unmount();
+
+    // Unreachable is still set up.
+    h.status = { ...status(), sign_in: [], search: search({ tika: "unreachable" }) };
+    const second = renderIt();
+    expect(screen.getByText(note)).toBeDefined();
+    second.unmount();
+
+    // Not for other users.
+    h.status = { ...status(), sign_in: null, search: search() };
+    const third = renderIt();
+    expect(screen.queryByText(note)).toBeNull();
+    third.unmount();
+
+    // No Tika: nothing to say.
+    h.status = { ...status(), sign_in: [], search: search({ tika: "off" }) };
+    const fourth = renderIt();
+    expect(screen.queryByText(note)).toBeNull();
+    fourth.unmount();
+
+    // A Rave that does not read documents itself: Tika is what reads them.
+    h.status = { ...status(), sign_in: [], search: search({ builtin_text: false }) };
+    const fifth = renderIt();
+    expect(screen.queryByText(note)).toBeNull();
+    fifth.unmount();
+
+    // Tika does the OCR (TIKA_OCR, built-in OCR off): it does more than that.
+    h.status = { ...status(), sign_in: [], search: search({ builtin_ocr: false }) };
+    renderIt();
+    expect(screen.queryByText(note)).toBeNull();
   });
 
   it("shows the body cache and reclaims space after confirming", async () => {

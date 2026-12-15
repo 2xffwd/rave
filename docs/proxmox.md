@@ -1,7 +1,7 @@
 # Rave on Proxmox VE (LXC, no Docker)
 
 One command on a Proxmox VE 8 or 9 host makes a Debian 13 container with Rave, a Dovecot mail
-store and (optional, on by default) Apache Tika: the same pieces as the
+store and, if you want it, Apache Tika (off by default since 0.18): the same pieces as the
 [Docker stack](../deploy/stack/README.md), installed from Debian packages and Rave's release
 tarball, without Docker.
 
@@ -47,7 +47,7 @@ host; `RAVE_LXC_LOG` picks another path) and keeps the container so you can look
 |---|---|---|
 | Rave | 3001 | The webmail. With `caddy`, only on localhost behind Caddy on 80/443. |
 | Dovecot 2.4 | localhost only (IMAPS 993 if chosen) | The mailboxes, `/srv/vmail`. |
-| Apache Tika | localhost only | Optional (`RAVE_TIKA=0` leaves it out): a second reader of attachment text for the formats Rave does not read itself. No internet access. |
+| Apache Tika | localhost only | Optional and off by default (`RAVE_TIKA=1`, or later `rave-admin tika install`): a second reader of attachment text for the formats Rave does not read itself (xlsb, Word/Excel 95). No internet access. `rave-admin tika remove` takes it and Java away again ([details](../deploy/lxc/README.md#tika-optional)). |
 | Chat (optional) | localhost only | The internal Matrix homeserver and the WhatsApp, Signal and other bridges, after `rave-admin chat enable` (or `RAVE_CHAT=1` for the script). |
 
 Settings are in `/etc/rave/rave.env`. Details, file locations and the sandboxing of the
@@ -58,7 +58,7 @@ services: [deploy/lxc/README.md](../deploy/lxc/README.md).
 | | Default | |
 |---|---|---|
 | CPU | 2 cores | Busy while a large mailbox is read for the first time. |
-| RAM | 2 GB, 3 GB with OCR, 512 MB more with chat | Rave 150–500 MB, Dovecot 50–200 MB, Tika up to 1.5 GB (2.5 GB with OCR); chat's homeserver about 80 MB and each bridge 15–30 MB idle. |
+| RAM | 2 GB, 3 GB with OCR, 512 MB more with chat | Rave 150–500 MB, Dovecot 50–200 MB, Tika (if installed) up to 1.5 GB (2.5 GB with OCR); chat's homeserver about 80 MB and each bridge 15–30 MB idle. |
 | Disk | 16 GB | The mail, plus Rave's cache and search index (about as large again). Grow it with `pct resize <id> rootfs +20G`. |
 
 ## Users
