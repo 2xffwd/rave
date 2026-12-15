@@ -494,9 +494,13 @@ When the administrator has set up the editors (`OFFICE_EDITOR_URL`, the
 [rave-office](../deploy/office/README.md) image, on an address of its own such as
 `office.example.com`: [setting up the address](../deploy/office/README.md#the-editors-address)),
 *Edit* is in the ⋯ of a file and in its preview:
-Word (`.docx`, `.doc`) in WordCraft, Excel (`.xlsx`, `.xls`) in GridCraft, PowerPoint (`.pptx`,
-`.ppt`) in DeckCraft, PDF in PdfCraft, all from [ArtCraft](https://github.com/storytold), and
-pictures (PNG, JPEG, WebP, GIF, HEIC) in PhotoCraft. The editors are labelled **beta**, picture
+Word and OpenDocument text (`.docx`, `.docm`, `.dotx`, `.dotm`, `.doc`, `.dot`, `.odt`, `.ott`,
+`.fodt`, `.rtf`) in WordCraft, spreadsheets (`.xlsx`, `.xlsm`, `.xltx`, `.xltm`, `.xls`, `.xlt`,
+`.xlsb`, `.ods`, `.slk`, `.csv`, `.tsv`) in GridCraft, PowerPoint (`.pptx`, `.potx`, `.ppsx`,
+`.ppt`, `.pot`, `.pps`) in DeckCraft, PDF in PdfCraft, all from
+[ArtCraft](https://github.com/storytold), and pictures in PhotoCraft: Photoshop (`.psd`,
+`.psb`), PNG, JPEG, WebP, GIF, HEIC, TIFF, OpenEXR, camera raw files, GIMP, Krita, Paint.NET,
+OpenRaster and the other formats it reads ([the full list](../deploy/office/README.md#formats)). The editors are labelled **beta**, picture
 editing **experimental**; *Download* is always there, in the editor too, and the preview works
 without them.
 
@@ -517,17 +521,22 @@ without them.
   elsewhere in between (another device, another tab), your save is kept as a *conflict* version
   in its history, nothing is overwritten, and the editor asks: *Open the current version*, or
   *Make mine current* (the other one stays in the history).
-- **Old formats**: a `.doc`, `.xls` or `.ppt` is saved as `.docx`, `.xlsx` or `.pptx`, and a GIF
-  or HEIC picture as PNG, as a new file next to the original (a number is added when the name is
-  taken), which then takes the later saves. The original is never overwritten with another
-  format.
+- **Formats**: a file is saved in its own format whenever the editor can write it (also
+  `.odt`, `.rtf`, `.csv`, `.xlsm` with its macros, and a Photoshop `.psd` with its layers).
+  Formats it only reads are saved in another, as a new file next to the original (a number is
+  added when the name is taken), which then takes the later saves: `.doc`, `.xls`, `.ods` or
+  `.ppt` as `.docx`, `.xlsx` or `.pptx`; GIF, HEIC and other flat pictures as PNG; TIFF, `.psb`,
+  OpenEXR, camera raw and other layered or deep pictures as `.psd`, layers kept. The editor's
+  status line says so before you save (*saves as Report.docx, next to the original*). The
+  original is never overwritten with another format. A CSV keeps only the sheet that is shown.
+  Affinity files open read-only (PhotoCraft cannot write them).
 - **Mail attachments** (from *Mail attachments* and a message's attachment preview) open as a
   copy: Save asks where it goes, *Save to Files* (the folder picker, *Saved from mail* first;
   later saves are versions of that file) or *Attach to new draft*. Closing a copy with changes
   asks first.
 - **Picture editing** has no proper link to PhotoCraft yet (it is driven like a user would), so
   it cannot tell Rave about unsaved changes: save before you close (closing asks). PNG, JPEG and
-  WebP come back in their own format.
+  WebP come back in their own format (flattened, as those formats are), a `.psd` as a `.psd`.
 - **Previews from the same image**: with `OFFICE_CLI_URL` (rave-office's converter) Word,
   OpenDocument text, RTF and PowerPoint previews come from ArtCraft's command-line tools, many
   times faster than LibreOffice; spreadsheets and `.odp` stay on Gotenberg (`OFFICE_CONVERTER_URL`), which also
