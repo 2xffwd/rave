@@ -22,6 +22,7 @@ struct Env {
     data: TempDir,
     _static: TempDir,
     user_hash: String,
+    draft_locks: Arc<crate::routes::drafts::DraftLocks>,
 }
 
 impl Env {
@@ -148,7 +149,9 @@ async fn env(setup: Setup) -> Env {
     let pool = test_db_pool_manager(&data);
     let engine = test_search_engine(&data);
     let smtp_client: Arc<dyn crate::smtp::client::SmtpClient> = smtp.clone();
+    let draft_locks = Arc::new(crate::routes::drafts::DraftLocks::new());
     let app = create_router(AppServices {
+        draft_locks: draft_locks.clone(),
         config: Arc::new(config),
         imap_client,
         smtp_client,
@@ -158,7 +161,7 @@ async fn env(setup: Setup) -> Env {
         mcp: Arc::new(mcp),
         ..test_services("/tmp")
     });
-    Env { app, token, server_db, mock, smtp, pool, engine, data: data_dir, _static: static_dir, user_hash }
+    Env { app, token, server_db, mock, smtp, pool, engine, data: data_dir, _static: static_dir, user_hash, draft_locks }
 }
 
 async fn mint(server_db: &crate::db::server::ServerDb, user_hash: &str, scope: &str) -> String {
@@ -843,6 +846,39 @@ async fn update_draft_changes_an_agent_draft_in_place() {
     assert_eq!(detail["draft_id"], id.as_str());
     assert_eq!(detail["draft_of"], "agent");
     assert!(!args.contains("Here they are"), "{args}");
+}
+
+#[tokio::test]
+async fn update_draft_never_overwrites_a_save_made_while_it_worked() {
+    let e = env(Setup { mock: stored_reply_draft(), ..Default::default() }).await;
+    let id = seed_draft(&e, 7, "Re: Budget 2027", true);
+    let before = e.mock.appended.lock().unwrap().len();
+    // The compose window saves (the draft moves to uid 9) while the agent's
+    // change, read from uid 7, waits for the draft's lock.
+    let (release, held) = tokio::sync::oneshot::channel::<()>();
+    let (locked_tx, locked) = tokio::sync::oneshot::channel::<()>();
+    let locks = e.draft_locks.clone();
+    let (user, draft) = (e.user_hash.clone(), id.clone());
+    let compose = tokio::spawn(async move {
+        locks
+            .with_lock(&user, &draft, || async {
+                let _ = locked_tx.send(());
+                let _ = held.await;
+            })
+            .await
+    });
+    locked.await.unwrap();
+    let call = tool(&e, "update_draft", json!({ "draft_id": id, "body": "Older copy" }));
+    let compose_saves = async {
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        crate::db::drafts::upsert_staging(&e.db(), &id, Some(9), None).unwrap();
+        release.send(()).unwrap();
+    };
+    let ((err, text), ()) = tokio::join!(call, compose_saves);
+    compose.await.unwrap();
+    assert!(err && text.contains("saved again"), "{text}");
+    assert_eq!(e.mock.appended.lock().unwrap().len(), before, "nothing written over it");
+    assert_eq!(crate::db::drafts::get_staging(&e.db(), &id).unwrap().unwrap().imap_uid, Some(9));
 }
 
 #[tokio::test]

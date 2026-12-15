@@ -1731,8 +1731,10 @@ fn draft_bodies(body: Option<String>, html: Option<String>) -> Result<(String, O
 /// under the same id (update_draft).
 enum Target {
     New,
-    /// `drop_files`: the draft's files to take off once the new version is saved.
-    Existing { id: uuid::Uuid, drop_files: Vec<db::drafts::DraftAttachment> },
+    /// `drop_files`: the draft's files to take off once the new version is
+    /// saved; `read_uid`: where the copy changed was read (saved only if the
+    /// draft is still there).
+    Existing { id: uuid::Uuid, drop_files: Vec<db::drafts::DraftAttachment>, read_uid: u32 },
 }
 
 /// Save through `POST /api/drafts/{uuid}`, as the compose window's autosave
@@ -1756,9 +1758,9 @@ async fn save_draft(ctx: &ToolCtx, d: NewDraft, target: Target) -> Result<(Strin
         Some(id) => Some(id),
         None => user_db(ctx, |c| Ok(db::identities::list_identities(c)?.into_iter().find(|i| i.is_default).map(|i| i.id))).await?,
     };
-    let (draft_uuid, drop_files) = match target {
-        Target::New => (uuid::Uuid::new_v4(), None),
-        Target::Existing { id, drop_files } => (id, Some(drop_files)),
+    let (draft_uuid, drop_files, read_uid) = match target {
+        Target::New => (uuid::Uuid::new_v4(), None, None),
+        Target::Existing { id, drop_files, read_uid } => (id, Some(drop_files), Some(read_uid)),
     };
     let uuid = draft_uuid.to_string();
     // A draft's files from before this call: those a failed save leaves alone.
@@ -1794,11 +1796,22 @@ async fn save_draft(ctx: &ToolCtx, d: NewDraft, target: Target) -> Result<(Strin
         "from_identity_id": identity,
     }))
     .map_err(|e| ToolError::from(e.to_string()))?;
-    let v = match answer(
-        routes::drafts::save_draft_handler(Extension(ctx.session.clone()), ctx.services.clone(), Path(uuid.clone()), Json(req)).await,
-    )
-    .await
-    {
+    let saved = match read_uid {
+        None => routes::drafts::save_draft_handler(Extension(ctx.session.clone()), ctx.services.clone(), Path(uuid.clone()), Json(req)).await,
+        Some(read_uid) => match routes::drafts::save_draft_if_at(ctx.session.clone(), ctx.services.clone(), uuid.clone(), req, read_uid).await {
+            Ok(Some(r)) => Ok(r),
+            Ok(None) => {
+                if attachments > 0 {
+                    undo_files(ctx, draft_uuid, new_draft, &before).await;
+                }
+                return Err("The draft was saved again while you changed it (the user may be editing it in Rave); nothing was \
+changed. Read it again with get_message and give your change once more."
+                    .into());
+            }
+            Err(e) => Err(e),
+        },
+    };
+    let v = match answer(saved).await {
         Ok(v) => v,
         Err(e) => {
             if attachments > 0 {
@@ -2163,7 +2176,7 @@ is from ({} refused). Leave those out, or ask the user to change them in Rave.",
     let (_, mut saved) = save_draft(
         ctx,
         NewDraft { to, cc, bcc, subject: subject.clone(), body, html, files, in_reply_to, references, identity },
-        Target::Existing { id: draft_uuid, drop_files },
+        Target::Existing { id: draft_uuid, drop_files, read_uid: uid },
     )
     .await?;
     // All the files the draft now has, not only those added.
