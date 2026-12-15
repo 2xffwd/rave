@@ -188,3 +188,24 @@ describe("ImagePreview: quick edits", () => {
     expect(screen.queryByTestId("image-edit-bar")).toBeNull();
   });
 });
+
+describe("ImagePreview: a crop at the edge", () => {
+  it("never ends past the picture after rounding", async () => {
+    const save = vi.fn(async () => true);
+    render(<ImagePreview src="/photo.jpg" alt="photo" edit={{ kind: "version", save }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Quick edit" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Crop" }));
+    const img = within(screen.getByTestId("image-crop-box")).getByRole("img");
+    img.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100000, height: 100000, right: 100000, bottom: 100000, x: 0, y: 0, toJSON: () => ({}) });
+    const area = screen.getByTestId("image-crop-area");
+    fireEvent.pointerDown(area, { pointerId: 1, clientX: 30005, clientY: 30005 });
+    fireEvent.pointerMove(area, { pointerId: 1, clientX: 100000, clientY: 100000 });
+    fireEvent.pointerUp(area, { pointerId: 1 });
+    fireEvent.click(screen.getByRole("button", { name: "Apply crop" }));
+    fireEvent.click(screen.getByTestId("image-edit-save"));
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    const [[ops]] = save.mock.calls as unknown as [[{ x: number; width: number; y: number; height: number }[]]];
+    expect(ops[0].x + ops[0].width).toBeLessThanOrEqual(1);
+    expect(ops[0].y + ops[0].height).toBeLessThanOrEqual(1);
+  });
+});

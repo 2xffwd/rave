@@ -144,7 +144,10 @@ export function ImagePreview({
     const r = crop;
     setCropping(false);
     if (r.x <= 0.001 && r.y <= 0.001 && r.width >= 0.999 && r.height >= 0.999) return;
-    add({ op: "crop", x: round(r.x), y: round(r.y), width: round(Math.min(r.width, 1 - r.x)), height: round(Math.min(r.height, 1 - r.y)) });
+    // Rounded so that the frame never ends past the picture's edge.
+    const x = round(r.x);
+    const y = round(r.y);
+    add({ op: "crop", x, y, width: roundDown(Math.min(r.width, 1 - x)), height: roundDown(Math.min(r.height, 1 - y)) });
   };
   const save = async () => {
     if (!edit || ops.length === 0 || saving) return;
@@ -331,6 +334,7 @@ export function ImagePreview({
 }
 
 const round = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 10000) / 10000;
+const roundDown = (v: number) => Math.floor(Math.min(1, Math.max(0, v)) * 10000 + 1e-6) / 10000;
 
 const BAR = "flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-background/95 p-1 shadow-sm";
 /** Larger on a phone, for fingers. */
