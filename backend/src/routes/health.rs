@@ -267,6 +267,8 @@ mod tests {
             microsoft_client_secret: None,
             microsoft_redirect_uri: None,
             microsoft_tenant: None,
+            extract_max_bytes: None,
+            extract_timeout_secs: None,
             tika_url: None,
             tika_max_bytes: 20 * 1024 * 1024,
             tika_timeout_secs: None,

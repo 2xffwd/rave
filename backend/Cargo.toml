@@ -107,6 +107,17 @@ tiff = "0.11"
 lopdf = { version = "0.48", default-features = false }
 hayro-ccitt = "0.6"
 hayro-jbig2 = { version = "0.5", default-features = false, features = ["std"] }
+# Attachment text for the search index without Tika (src/search/builtin/,
+# docs/attachment-search.md): OOXML and OpenDocument are zip + XML, read
+# with quick-xml (streamed, no DTDs or entity expansion); the legacy binary
+# Office files (doc, xls, ppt) are OLE compound files, read with cfb; PDF
+# text layers through hayro-interpret, which runs the page's content and
+# maps glyphs to Unicode (ToUnicode, encodings, CID fonts; the standard 14
+# fonts and CMaps are embedded). All pure Rust, MIT or MIT/Apache.
+quick-xml = "0.42"
+cfb = "0.17"
+hayro-syntax = "0.10"
+hayro-interpret = "0.10"
 # Tesseract and Leptonica (feature `ocr`), linked statically from
 # scripts/build-tesseract.sh: the safe wrapper under the `tesseract` crate,
 # which takes Leptonica images (cleaned up with Leptonica first).
