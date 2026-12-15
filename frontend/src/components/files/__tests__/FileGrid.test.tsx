@@ -225,6 +225,25 @@ describe("the Files view as a grid", () => {
     expect(tileNames()).toEqual(["Archive", "Projects", "beach.jpg", "budget.xlsx", "notes.txt"]);
   });
 
+  it("has the toggle in Mail attachments and Chat files too, each remembered on its own", async () => {
+    stubFilesServer({ items: ITEMS, chatGroups: [] });
+    act(() => useUiStore.setState({ filesPlace: "mail", filesPlaceViews: { mail: "list", chat: "list" } }));
+    renderPanel();
+    await screen.findByTestId("mail-attachments-view");
+    fireEvent.click(within(screen.getByRole("group", { name: "View" })).getByRole("button", { name: "Grid view" }));
+    expect(useUiStore.getState().filesPlaceViews).toEqual({ mail: "grid", chat: "list" });
+    expect(useUiStore.getState().filesView).toBe("list");
+    expect(JSON.parse(localStorage.getItem("rav-ui-settings")!).filesPlaceViews).toEqual({ mail: "grid", chat: "list" });
+
+    act(() => useUiStore.setState({ filesPlace: "chat" }));
+    await screen.findByTestId("chat-files-view");
+    const toggle = screen.getByRole("group", { name: "View" });
+    expect(within(toggle).getByRole("button", { name: "List view" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(within(toggle).getByRole("button", { name: "Grid view" }));
+    expect(useUiStore.getState().filesPlaceViews.chat).toBe("grid");
+    act(() => useUiStore.setState({ filesPlaceViews: { mail: "list", chat: "list" } }));
+  });
+
   it("opens a folder tile with a double click, trashes the selection with Delete, and has the list's context menu", async () => {
     act(() => useUiStore.setState({ filesView: "grid" }));
     const { fetchMock } = stubFilesServer({ items: ITEMS });

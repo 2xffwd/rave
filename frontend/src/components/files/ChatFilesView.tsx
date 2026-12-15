@@ -19,7 +19,9 @@ import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { Attachment } from "@/types/message";
 import type { ChatFileGroup, ChatFileItem } from "@/types/files";
-import { FileTypeIcon, fileDate, fileSize, useFileTypeLabel } from "./parts";
+import { fileDate, fileSize, useFileTypeLabel } from "./parts";
+import { useFilesView } from "./FileGrid";
+import { PlaceGrid, RowThumb, type PlaceTile } from "./PlaceGrid";
 import { SaveToFilesDialog, type ChatFileRef } from "./SaveToFilesDialog";
 
 const BASE = (process.env.NEXT_PUBLIC_BASE_PATH || "") + "/api";
@@ -50,32 +52,12 @@ function showInChat(f: ChatFileItem): void {
 }
 
 /**
- * The file's icon, or for a picture or video with a cheap thumbnail (the
- * sender's, or the homeserver's of a plain picture; never the original) that
- * thumbnail, 32 px, in the same slot. A thumbnail that fails to load falls
- * back to the icon.
+ * The file's thumbnail for a row (`small`) or a tile (`grid`): only for a
+ * picture or video with a cheap one (the sender's, or the homeserver's of a
+ * plain picture; never the original). Null: the type's icon.
  */
-function FileThumb({ f, isMobile }: { f: ChatFileItem; isMobile: boolean }) {
-  const [failed, setFailed] = useState(false);
-  return (
-    <span className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded" data-testid="chat-file-thumb">
-      {f.thumbnail && !failed ? (
-        // eslint-disable-next-line @next/next/no-img-element -- served by the API, not a static asset
-        <img
-          src={apiLinkUrl(`${mediaPath(f)}?thumbnail=small`)}
-          alt=""
-          loading="lazy"
-          decoding="async"
-          width={32}
-          height={32}
-          onError={() => setFailed(true)}
-          className="size-8 bg-muted object-cover"
-        />
-      ) : (
-        <FileTypeIcon type={f.file_type} className={isMobile ? "size-5" : undefined} />
-      )}
-    </span>
-  );
+function thumbOf(f: ChatFileItem, size: "small" | "grid"): string | null {
+  return f.thumbnail ? apiLinkUrl(`${mediaPath(f)}?thumbnail=${size}`) : null;
 }
 
 interface Handlers {
@@ -83,7 +65,22 @@ interface Handlers {
   save: (f: ChatFileItem) => void;
 }
 
-function FileActions({ f, siblings, index, handlers, isMobile }: { f: ChatFileItem; siblings: ChatFileItem[]; index: number; handlers: Handlers; isMobile: boolean }) {
+function FileActions({
+  f,
+  siblings,
+  index,
+  handlers,
+  isMobile,
+  compact = false,
+}: {
+  f: ChatFileItem;
+  siblings: ChatFileItem[];
+  index: number;
+  handlers: Handlers;
+  isMobile: boolean;
+  /** Only the ⋯ (a tile), not the Save to Files shortcut beside it. */
+  compact?: boolean;
+}) {
   const t = useTranslations("files");
   const tc = useTranslations("common");
   const [open, setOpen] = useState(false);
@@ -133,15 +130,17 @@ function FileActions({ f, siblings, index, handlers, isMobile }: { f: ChatFileIt
   }
   return (
     <div className="flex shrink-0 items-center">
-      <button
-        type="button"
-        onClick={() => handlers.save(f)}
-        className="hidden size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground sm:flex"
-        aria-label={t("saveToFilesName", { name: f.filename })}
-        title={t("saveToFiles")}
-      >
-        <FolderInput className="size-4" />
-      </button>
+      {!compact && (
+        <button
+          type="button"
+          onClick={() => handlers.save(f)}
+          className="hidden size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground sm:flex"
+          aria-label={t("saveToFilesName", { name: f.filename })}
+          title={t("saveToFiles")}
+        >
+          <FolderInput className="size-4" />
+        </button>
+      )}
       <DropdownMenu.Root>
         <DropdownMenu.Trigger asChild>{trigger}</DropdownMenu.Trigger>
         <DropdownMenu.Portal>
@@ -183,7 +182,7 @@ function FileRow({
   const sender = f.own ? t("you") : f.sender_name || f.sender;
   return (
     <li className="flex items-center gap-2.5 px-3 py-1.5 hover:bg-accent/40" data-testid="chat-file">
-      <FileThumb f={f} isMobile={isMobile} />
+      <RowThumb src={thumbOf(f, "small")} type={f.file_type} isMobile={isMobile} testId="chat-file-thumb" />
       <div className="min-w-0 flex-1">
         <button type="button" onClick={() => handlers.preview(siblings, index)} className="block max-w-full truncate text-left text-sm hover:underline" title={f.filename}>
           {f.filename}
@@ -207,17 +206,24 @@ function FileRow({
  * "Show N more"; on a phone the chat folds, with its newest file's name and
  * how many more.
  */
+/** A chat's name and network, with its newest file's date. */
+function ChatTitle({ g }: { g: ChatFileGroup }) {
+  return (
+    <div className="flex min-w-0 items-baseline gap-2">
+      <NetworkIcon network={g.network} className="size-3.5 shrink-0 self-center" />
+      <span className="min-w-0 truncate text-sm font-medium">{g.room_name || networkName(g.network)}</span>
+      <span className="ml-auto shrink-0 text-xs text-muted-foreground">{fileDate(g.date)}</span>
+    </div>
+  );
+}
+
 function GroupRow({ g, handlers, isMobile }: { g: ChatFileGroup; handlers: Handlers; isMobile: boolean }) {
   const t = useTranslations("files.chat");
   const [open, setOpen] = useState(false);
   const id = `chat-group-${g.account}-${g.room_id}`;
   const header = (
     <div className="min-w-0 flex-1">
-      <div className="flex min-w-0 items-baseline gap-2">
-        <NetworkIcon network={g.network} className="size-3.5 shrink-0 self-center" />
-        <span className="min-w-0 truncate text-sm font-medium">{g.room_name || networkName(g.network)}</span>
-        <span className="ml-auto shrink-0 text-xs text-muted-foreground">{fileDate(g.date)}</span>
-      </div>
+      <ChatTitle g={g} />
       <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
         <span className="shrink-0">{networkName(g.network)}</span>
         <span>·</span>
@@ -339,6 +345,19 @@ export function ChatFilesView({ isMobile, query }: { isMobile: boolean; query: s
     save: (f) => setSaving({ roomId: f.room_id, eventId: f.event_id, filename: f.filename }),
   };
   const empty = grouped ? groups.length === 0 : items.length === 0;
+  const asGrid = useFilesView("chat") === "grid";
+  const tile = (f: ChatFileItem, list: ChatFileItem[], index: number, showChat: boolean): PlaceTile => {
+    const sender = f.own ? t("you") : f.sender_name || f.sender;
+    return {
+      key: `${f.account}-${f.event_id}`,
+      name: f.filename,
+      meta: [f.size > 0 ? fileSize(f.size) : null, showChat ? f.room_name : null, sender, fileDate(f.date)].filter(Boolean).join(" · "),
+      thumb: thumbOf(f, "grid"),
+      type: f.file_type,
+      open: () => handlers.preview(list, index),
+      actions: <FileActions f={f} siblings={list} index={index} handlers={handlers} isMobile={isMobile} compact />,
+    };
+  };
   const byId = (id: string) => preview?.items.find((x) => x.event_id === id);
 
   return (
@@ -405,6 +424,16 @@ export function ChatFilesView({ isMobile, query }: { isMobile: boolean; query: s
           <p className="p-6 text-center text-sm text-muted-foreground">{errorMessage(error)}</p>
         ) : empty ? (
           <p className="p-6 text-center text-sm text-muted-foreground">{t("empty")}</p>
+        ) : asGrid ? (
+          <PlaceGrid
+            label={tf("chatFiles")}
+            isMobile={isMobile}
+            groups={
+              grouped
+                ? groups.map((g) => ({ key: `${g.account}-${g.room_id}`, header: <ChatTitle g={g} />, tiles: g.files.map((f, i) => tile(f, g.files, i, false)) }))
+                : [{ key: "all", tiles: items.map((f, i) => tile(f, items, i, true)) }]
+            }
+          />
         ) : grouped ? (
           <ul aria-label={tf("chatFiles")}>
             {groups.map((g) => (

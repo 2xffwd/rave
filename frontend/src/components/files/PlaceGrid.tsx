@@ -1,0 +1,114 @@
+"use client";
+
+import { useState, type ReactNode } from "react";
+import { cn } from "@/lib/utils";
+import { GRID_TILES, TILE, TileFace } from "./FileGrid";
+import { FileTypeIcon } from "./parts";
+
+/**
+ * A file's thumbnail in a row of Mail attachments or Chat files (#115):
+ * 32 px in the icon's fixed slot, loaded lazily, a picture cropped to fill
+ * it and a PDF page shown whole (`contain`). Without `src`, or when it fails
+ * to load, the type's icon.
+ */
+export function RowThumb({ src, type, contain = false, isMobile, testId }: { src: string | null; type: string; contain?: boolean; isMobile: boolean; testId: string }) {
+  const [failed, setFailed] = useState<string | null>(null);
+  return (
+    <span className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded" data-testid={testId}>
+      {src && failed !== src ? (
+        // eslint-disable-next-line @next/next/no-img-element -- served by the API, not a static asset
+        <img
+          src={src}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          width={32}
+          height={32}
+          onError={() => setFailed(src)}
+          className={cn("size-8 bg-muted", contain ? "object-contain" : "object-cover")}
+        />
+      ) : (
+        <FileTypeIcon type={type} className={isMobile ? "size-5" : undefined} />
+      )}
+    </span>
+  );
+}
+
+/** A tile's thumbnail, as the Files grid shows one: the picture filling the tile, a page whole, else the type's icon. */
+function TileThumb({ src, type, contain }: { src: string | null; type: string; contain: boolean }) {
+  const [failed, setFailed] = useState<string | null>(null);
+  if (src && failed !== src) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element -- served by the API, not a static asset
+      <img
+        src={src}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        draggable={false}
+        onError={() => setFailed(src)}
+        className={contain ? "size-full object-contain" : "size-full object-cover"}
+        data-testid="file-thumb"
+      />
+    );
+  }
+  return <FileTypeIcon type={type} className="size-12 sm:size-14" />;
+}
+
+export interface PlaceTile {
+  key: string;
+  name: string;
+  /** Size, date and the like, one line. */
+  meta: string;
+  /** Where its thumbnail is; null: the type's icon. */
+  thumb: string | null;
+  /** A page (PDF): shown whole, not cropped. */
+  contain?: boolean;
+  type: string;
+  open: () => void;
+  /** Its ⋯ menu, the row's. */
+  actions: ReactNode;
+}
+
+export interface PlaceTileGroup {
+  key: string;
+  /** Above the group's tiles (a message, a chat); none in one flat list. */
+  header?: ReactNode;
+  tiles: PlaceTile[];
+}
+
+/**
+ * Mail attachments or Chat files as tiles (#115), with the Files grid's
+ * layout and tile face: under each group's header (the message, the chat)
+ * its files, or one run of tiles for the flat list. A tile opens the
+ * preview; its ⋯ (always shown on a phone, on hover or focus on a desktop)
+ * is the row's menu.
+ */
+export function PlaceGrid({ groups, label, isMobile }: { groups: PlaceTileGroup[]; label: string; isMobile: boolean }) {
+  return (
+    <div aria-label={label} role="region" className="space-y-4 p-2 sm:p-3" data-testid="place-grid">
+      {groups.map((g) => (
+        <section key={g.key} data-testid="place-grid-group">
+          {g.header && <div className="px-1 pb-2">{g.header}</div>}
+          <ul className={GRID_TILES}>
+            {g.tiles.map((tile) => (
+              <li key={tile.key} className={cn(TILE, "border-border hover:bg-accent/40 focus-within:ring-2 focus-within:ring-ring")} title={tile.name} data-testid="place-tile">
+                <button type="button" onClick={tile.open} className="flex min-w-0 flex-col text-left outline-none" aria-label={tile.name}>
+                  <TileFace thumb={<TileThumb src={tile.thumb} type={tile.type} contain={!!tile.contain} />} name={tile.name} meta={tile.meta} />
+                </button>
+                <div
+                  className={cn(
+                    "absolute right-1 top-1 rounded-md bg-background/80 backdrop-blur-sm",
+                    !isMobile && "opacity-0 group-hover:opacity-100 focus-within:opacity-100",
+                  )}
+                >
+                  {tile.actions}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
+}
