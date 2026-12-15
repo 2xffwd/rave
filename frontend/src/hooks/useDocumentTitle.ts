@@ -35,8 +35,21 @@ export function titlePlace(label: string | null | undefined, product: string, ma
 }
 
 /** The whole window title: "(3) Inbox – Anna Berg". */
-export function windowTitle(unread: number, place: string, owner: string): string {
-  return `${unread > 0 ? `(${unread}) ` : ""}${place} – ${owner}`;
+export function windowTitle(unread: number, place: string, owner: string, installed = false): string {
+  const title = `${unread > 0 ? `(${unread}) ` : ""}${place} – ${owner}`;
+  return installed ? `${APP_NAME} · ${title}` : title;
+}
+
+/**
+ * The installed app's name (manifest `name`). Chrome shows only this in a lone
+ * app window's title bar, unless the page's title starts with it.
+ */
+export const APP_NAME = "Rave Mail";
+
+/** Whether Rave runs as an installed app (its own window), not in a browser tab. */
+export function isInstalledApp(): boolean {
+  if (typeof window === "undefined" || !window.matchMedia) return false;
+  return ["standalone", "window-controls-overlay", "minimal-ui"].some((m) => window.matchMedia(`(display-mode: ${m})`).matches);
 }
 
 /**
@@ -94,7 +107,7 @@ export function useDocumentTitle() {
 
   useEffect(() => {
     const unread = (data ? totalUnread(data.folders) : 0) + chatUnread;
-    document.title = windowTitle(unread, place, owner);
+    document.title = windowTitle(unread, place, owner, isInstalledApp());
     setFaviconBadge(unread);
     // Count on the installed app's icon, where the platform supports it
     // (Windows, macOS, ChromeOS; Android only shows a dot for notifications).

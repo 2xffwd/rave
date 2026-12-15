@@ -112,3 +112,19 @@ describe("title helpers", () => {
     expect(windowTitle(7, "Inbox", "Anna")).toBe("(7) Inbox – Anna");
   });
 });
+
+describe("windowTitle in the installed app", () => {
+  it("starts with the app's name, so Chrome shows it in a lone app window", async () => {
+    const { windowTitle, APP_NAME } = await import("@/hooks/useDocumentTitle");
+    expect(windowTitle(3, "Anna Berg · Chat", "Alex", true)).toBe(`${APP_NAME} · (3) Anna Berg · Chat – Alex`);
+    expect(windowTitle(0, "Inbox", "Alex", false)).toBe("Inbox – Alex");
+  });
+
+  it("uses the manifest's name", async () => {
+    const { APP_NAME } = await import("@/hooks/useDocumentTitle");
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    const manifest = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../../public/manifest.webmanifest"), "utf8"));
+    expect(APP_NAME).toBe(manifest.name);
+  });
+});
