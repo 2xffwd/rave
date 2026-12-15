@@ -543,7 +543,9 @@ pub async fn search(Extension(session): Extension<SessionState>, services: AppSe
         let mut tags = fdb::all_tags(c)?;
         let mut hits: Vec<FileRow> = rows
             .into_iter()
-            .filter(|f| f.trashed_at.is_some() == parsed.trash)
+            // In the trash, as its list: what was deleted, not what is inside
+            // a deleted folder (that comes back with its folder).
+            .filter(|f| if parsed.trash { f.trashed_by == Some(f.id) } else { f.trashed_at.is_none() })
             .filter(|f| {
                 let path = paths.get(&f.id).map(|p| p.to_lowercase()).unwrap_or_default();
                 parsed.matches(&query::Candidate {

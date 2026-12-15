@@ -6,7 +6,7 @@ import { useUiStore } from "@/stores/useUiStore";
 import { answerConfirm } from "@/test/confirm";
 import { BulkActionBar } from "../BulkActionBar";
 
-const FOLDERS = ["INBOX", "Archive", "Trash", "Spam", "Homelab"].map((name) => ({ name, id: `id-${name}`, attributes: [], unread_count: 0, total_count: 0 }));
+const FOLDERS = ["INBOX", "Archive", "Trash", "Spam", "Homelab", "Snoozed"].map((name) => ({ name, id: `id-${name}`, attributes: [], unread_count: 0, total_count: 0 }));
 
 /*
  * The folder "Homelab" in conversation view: 14 alerts in two conversations
@@ -45,6 +45,7 @@ const api = vi.hoisted(() => ({
 }));
 
 const toasts = vi.hoisted(() => ({ warning: vi.fn(), error: vi.fn() }));
+const unsnoozeNow = vi.hoisted(() => vi.fn());
 vi.mock("sonner", async (orig) => {
   const real = await orig<typeof import("sonner")>();
   return { ...real, toast: Object.assign(vi.fn(), real.toast, toasts) };
@@ -64,7 +65,7 @@ vi.mock("@/hooks/useTags", () => ({
   useBulkRemoveTag: () => ({ mutate: vi.fn() }),
 }));
 vi.mock("@/hooks/useSnooze", () => ({ useSnoozedFolder: () => "Snoozed" }));
-vi.mock("@/components/mail/SnoozeMenu", () => ({ SnoozePicker: () => null, useSnoozeWithUndo: () => vi.fn(), useUnsnoozeNow: () => vi.fn() }));
+vi.mock("@/components/mail/SnoozeMenu", () => ({ SnoozePicker: () => null, useSnoozeWithUndo: () => vi.fn(), useUnsnoozeNow: () => unsnoozeNow }));
 
 let client: QueryClient;
 function wrapper() {
@@ -84,6 +85,7 @@ beforeEach(() => {
   api.patch.mockClear();
   api.gone.clear();
   toasts.warning.mockClear();
+  unsnoozeNow.mockClear();
   useUiStore.setState({
     activeFolder: "Homelab",
     activeYear: null,
@@ -157,6 +159,16 @@ describe("Acting on conversation rows", () => {
     await waitFor(() => expect(api.patch).toHaveBeenCalledTimes(1));
     expect(api.patch.mock.calls[0][1]).toEqual({ uids: [14, 11], flags: ["\\Flagged"], add: true });
     expect(bodies("/messages/id-Homelab/conversations")).toEqual([]);
+  });
+
+  it("Unsnooze on a conversation row wakes every snoozed message of it", async () => {
+    useUiStore.setState({ activeFolder: "Snoozed", selectedMessageUids: [14] });
+    render(<BulkActionBar />, { wrapper: wrapper() });
+    fireEvent.click(screen.getByRole("button", { name: "Unsnooze" }));
+    await waitFor(() => expect(unsnoozeNow).toHaveBeenCalledTimes(1));
+    expect(bodies("/messages/id-Snoozed/conversations")).toEqual([{ uids: [14], list: "" }]);
+    expect(unsnoozeNow).toHaveBeenCalledWith([12, 13, 14]);
+    expect(useUiStore.getState().selectedMessageUids).toEqual([]);
   });
 
   it("with conversations off each row is just its message", async () => {

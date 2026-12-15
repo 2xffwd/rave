@@ -250,11 +250,22 @@ impl Api<'_> {
         Ok(Err(classify(status, &body, retry_after)))
     }
 
+    /// GET and read JSON. A refusal that is no limit or failure (Google
+    /// answered 400 or 404 to a call that has no file of its own) will not
+    /// pass by waiting: the job stops with it instead of retrying for ever
+    /// and blocking every other import.
     async fn json<T: serde::de::DeserializeOwned>(&self, path: &str, query: &[(&str, &str)]) -> Result<T, Fail> {
+        match self.json_or_refused(path, query).await? {
+            Ok(t) => Ok(t),
+            Err(other) => Err(Fail::fatal(codes::FAILED, format!("Google Drive refused the listing: {other:?}"))),
+        }
+    }
+
+    async fn json_or_refused<T: serde::de::DeserializeOwned>(&self, path: &str, query: &[(&str, &str)]) -> Result<Result<T, Refused>, Fail> {
         match self.get(path, query).await? {
-            Ok(resp) => resp.json::<T>().await.map_err(|e| Fail::transient(format!("Google Drive's answer: {}", e.without_url()))),
+            Ok(resp) => resp.json::<T>().await.map(Ok).map_err(|e| Fail::transient(format!("Google Drive's answer: {}", e.without_url()))),
             Err(Refused::Fail(f)) => Err(f),
-            Err(other) => Err(Fail::transient(format!("Google Drive refused the listing: {other:?}"))),
+            Err(other) => Ok(Err(other)),
         }
     }
 
@@ -262,13 +273,21 @@ impl Api<'_> {
         Ok(self.json::<RootId>("/files/root", &[("fields", "id")]).await?.id)
     }
 
-    async fn list(&self, page_token: Option<&str>) -> Result<FileList, Fail> {
+    /// One page of the listing; `None` when Google refused `page_token`
+    /// (page tokens do not last: a listing interrupted for long must start
+    /// over).
+    async fn list(&self, page_token: Option<&str>) -> Result<Option<FileList>, Fail> {
         let size = PAGE_SIZE.to_string();
         let mut q = vec![("q", "trashed = false"), ("fields", LIST_FIELDS), ("pageSize", size.as_str()), ("spaces", "drive")];
-        if let Some(t) = page_token {
-            q.push(("pageToken", t));
+        let Some(t) = page_token else { return self.json("/files", &q).await.map(Some) };
+        q.push(("pageToken", t));
+        match self.json_or_refused("/files", &q).await? {
+            Ok(page) => Ok(Some(page)),
+            Err(refused) => {
+                tracing::info!(refused = ?refused, "Files import: Google refused the saved page token; listing the Drive again from the top");
+                Ok(None)
+            }
         }
-        self.json("/files", &q).await
     }
 
     /// The bytes of a file: downloaded, or exported.
@@ -349,11 +368,24 @@ async fn list_all(api: &Api<'_>, job: &db::Job, rs: &mut RunState, stop: &Atomic
         }
     };
     let mut token = job.page_token.clone();
+    let mut started_over = false;
     loop {
         if stopped(env, user, stop) || still_running(env, user, id).await? != Some(true) {
             return Ok(Some(Outcome::Stopped));
         }
-        let page = api.list(token.as_deref()).await?;
+        let Some(page) = api.list(token.as_deref()).await? else {
+            // Once a run: a token from this very listing refused too is
+            // Google's trouble, waited out like a failure.
+            if started_over {
+                return Err(Fail::transient("Google Drive refused a page token of a new listing"));
+            }
+            started_over = true;
+            // The ledger takes what was listed before again without doubles.
+            token = None;
+            let now = super::now();
+            dbq(env, user, move |c| db::set_listing(c, id, None, None, now)).await?;
+            continue;
+        };
         rs.throttles = 0;
         rs.failures = 0;
         let items: Vec<Listed> = page.files.into_iter().filter(|f| valid_id(&f.id)).map(listed).collect();

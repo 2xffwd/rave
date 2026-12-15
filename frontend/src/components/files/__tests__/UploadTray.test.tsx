@@ -152,6 +152,28 @@ describe("the upload tray", () => {
     await waitFor(() => expect(screen.getAllByTestId("upload-row").map((r) => r.dataset.status)).toEqual(["skipped", "skipped"]));
   });
 
+  it("a file cancelled while the name question is open is not sent", async () => {
+    let answer: (c: UploadConflict) => void = () => {};
+    setConflictAsk(() => new Promise((r) => (answer = r)));
+    render(<UploadTray />);
+    act(() => useUploadStore.getState().enqueue({ items: [item("a.txt")], emptyFolders: [] }, null));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    await act(async () => last().reject(new ApiRequestError({ code: "FILES_NAME_TAKEN" }, 409)));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel a.txt" }));
+    await act(async () => answer("rename"));
+    await waitFor(() => expect(screen.getByTestId("upload-row").dataset.status).toBe("cancelled"));
+    expect(calls).toHaveLength(1);
+  });
+
+  it("a full quota fails the rest of the queue at once", async () => {
+    render(<UploadTray />);
+    act(() => useUploadStore.getState().enqueue({ items: [item("a.iso"), item("b.iso"), item("c.iso")], emptyFolders: [] }, null));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    await act(async () => last().reject(new ApiRequestError({ code: "FILES_QUOTA_EXCEEDED", message: "Your files are at their quota" }, 507)));
+    await waitFor(() => expect(screen.getAllByTestId("upload-row").map((r) => r.dataset.status)).toEqual(["error", "error", "error"]));
+    expect(calls).toHaveLength(1);
+  });
+
   it("cancels the file going up", async () => {
     render(<UploadTray />);
     act(() => useUploadStore.getState().enqueue({ items: [item("v.mp4")], emptyFolders: [] }, null));

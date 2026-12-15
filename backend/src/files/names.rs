@@ -145,17 +145,36 @@ pub fn sanitize(raw: &str, fallback: &str) -> String {
 }
 
 /// `name` with ` (n)` before its extension, for a copy next to one of the
-/// same name: `Report.docx` → `Report (2).docx`; `.bashrc` stays whole.
-pub fn numbered(name: &str, n: u32) -> String {
-    match name.rfind('.') {
-        Some(dot) if dot > 0 => format!("{} ({n}){}", &name[..dot], &name[dot..]),
-        _ => format!("{name} ({n})"),
+/// same name: `Report.docx` → `Report (2).docx`; `.bashrc` stays whole. The
+/// stem is shortened (at a character boundary) so that the result fits in
+/// `max` bytes; `None` when not even one character of it would.
+pub fn numbered_within(name: &str, n: u32, max: usize) -> Option<String> {
+    let (stem, ext) = match name.rfind('.') {
+        Some(dot) if dot > 0 => (&name[..dot], &name[dot..]),
+        _ => (name, ""),
+    };
+    let suffix = format!(" ({n}){ext}");
+    let room = max.checked_sub(suffix.len())?;
+    let mut cut = stem.len().min(room);
+    while !stem.is_char_boundary(cut) {
+        cut -= 1;
     }
+    let stem = stem[..cut].trim_end();
+    (!stem.is_empty()).then(|| format!("{stem}{suffix}"))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn numbered_names_fit_by_a_shorter_stem() {
+        assert_eq!(numbered_within("Report.docx", 2, 255).as_deref(), Some("Report (2).docx"));
+        let long = format!("{}.pdf", "å".repeat(126));
+        let got = numbered_within(&long, 2, 255).unwrap();
+        assert!(got.len() <= 255 && got.ends_with(" (2).pdf") && got.starts_with('å'), "{got}");
+        assert_eq!(numbered_within("x.verylongextension", 2, 10), None);
+    }
 
     #[test]
     fn good_names_are_kept_in_nfc() {
@@ -235,9 +254,9 @@ mod tests {
 
     #[test]
     fn numbered_copies() {
-        assert_eq!(numbered("Report.docx", 2), "Report (2).docx");
-        assert_eq!(numbered("Notes", 3), "Notes (3)");
-        assert_eq!(numbered(".bashrc", 2), ".bashrc (2)");
-        assert_eq!(numbered("a.tar.gz", 2), "a.tar (2).gz");
+        assert_eq!(numbered_within("Report.docx", 2, MAX_NAME_BYTES).unwrap(), "Report (2).docx");
+        assert_eq!(numbered_within("Notes", 3, MAX_NAME_BYTES).unwrap(), "Notes (3)");
+        assert_eq!(numbered_within(".bashrc", 2, MAX_NAME_BYTES).unwrap(), ".bashrc (2)");
+        assert_eq!(numbered_within("a.tar.gz", 2, MAX_NAME_BYTES).unwrap(), "a.tar (2).gz");
     }
 }

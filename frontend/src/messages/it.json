@@ -5290,6 +5290,7 @@
     "moveHere": "Sposta qui",
     "dragItems": "{count, plural, one {# elemento} other {# elementi}}",
     "moved": "{count, plural, one {# elemento spostato} other {# elementi spostati}}",
+    "notAll": "{count, plural, one {# elemento è rimasto com'era} other {# elementi sono rimasti com'erano}}: {reason}",
     "deleteForeverTitle": "{count, plural, one {Eliminare definitivamente # elemento?} other {Eliminare definitivamente # elementi?}}",
     "deleteForeverText": "Vengono rimossi con tutte le loro versioni e non si possono recuperare.",
     "emptyTrashTitle": "Svuotare il cestino?",

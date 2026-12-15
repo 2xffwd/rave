@@ -102,12 +102,23 @@ export const useUploadStore = create<UploadState>((set, get) => {
         }
         batch.conflict = choice;
         batches.set(entry.batch, batch);
+        // Cancelled while the question was open.
+        if (controller.signal.aborted) throw new UploadAborted();
         await uploadOne(entry.item, entry.parent, choice, onProgress, controller.signal);
       }
       patch(entry.id, { status: "done", loaded: entry.item.file.size, total: entry.item.file.size });
     } catch (e) {
       if (e instanceof UploadAborted) patch(entry.id, { status: "cancelled" });
-      else patch(entry.id, { status: "error", error: errorMessage(e), code: e instanceof ApiRequestError ? e.code : undefined });
+      else {
+        const code = e instanceof ApiRequestError ? e.code : undefined;
+        const error = errorMessage(e);
+        patch(entry.id, { status: "error", error, code });
+        // A full quota refuses the rest too: say so at once instead of
+        // sending each (Try again sends one when there is room).
+        if (code === "FILES_QUOTA_EXCEEDED") {
+          set((s) => ({ entries: s.entries.map((x) => (x.status === "queued" ? { ...x, status: "error", error, code } : x)) }));
+        }
+      }
     } finally {
       controllers.delete(entry.id);
     }
@@ -175,6 +186,16 @@ export const useUploadStore = create<UploadState>((set, get) => {
     },
   };
 });
+
+// Leaving the page while files are still to go up asks first.
+if (typeof window !== "undefined") {
+  window.addEventListener("beforeunload", (e) => {
+    if (useUploadStore.getState().entries.some((x) => x.status === "queued" || x.status === "uploading")) {
+      e.preventDefault();
+      e.returnValue = "";
+    }
+  });
+}
 
 /** For tests: forget the queue. */
 export function resetUploads(): void {

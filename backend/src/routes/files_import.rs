@@ -192,8 +192,17 @@ pub async fn takeout(
     let env = env(&services);
     ensure_import_dir(&services, &session).await;
     let id = db(&services, &session, move |c| idb::create_takeout(c, &name, &root, now)).await?.ok_or_else(busy)?;
+    // Kept archives are outside the quota: a new one replaces those of
+    // stopped or failed imports (what they brought stays, and uploading
+    // one again brings only what is missing).
+    let _ = fi::takeout::sweep(&env, &session.user_hash, fi::takeout::Keep::Running, now).await;
     let path = fi::takeout::archive_path(&env, &session.user_hash, id).ok_or_else(|| AppError::BadRequest("Not a user".into()))?;
     let received = fi::takeout::receive(&path, body.into_data_stream(), max).await;
+    if received.is_ok() && db(&services, &session, move |c| idb::job(c, id)).await?.is_none() {
+        // Removed while it was uploading.
+        let _ = tokio::fs::remove_file(&path).await;
+        return Err(not_found());
+    }
     let size = match received {
         Ok(size) => size,
         Err(e) => {
@@ -245,6 +254,7 @@ pub async fn delete(Extension(session): Extension<SessionState>, services: AppSe
         return Err(status(StatusCode::CONFLICT, codes::BUSY, "Stop the import first, or it is gone"));
     }
     if let Some(path) = fi::takeout::archive_path(&env(&services), &session.user_hash, id) {
+        let _ = tokio::fs::remove_file(path.with_extension("zip.part")).await;
         let _ = tokio::fs::remove_file(path).await;
     }
     Ok(Json(serde_json::json!({ "status": "ok" })).into_response())

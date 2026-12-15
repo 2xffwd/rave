@@ -262,20 +262,28 @@ fn tasks() -> std::sync::MutexGuard<'static, HashMap<(String, i64), Task>> {
 }
 
 /// Run a job in the background unless it runs already. A task still
-/// winding down from a Stop is replaced.
+/// winding down from a Stop is replaced once it has ended: aborted, it could
+/// leave a file written whose ledger row is not, and the new task would
+/// bring that file again.
 pub fn ensure(env: &Env, user: &str, id: i64) {
     let key = (user.to_string(), id);
     let mut tasks = tasks();
     tasks.retain(|_, t| !t.handle.is_finished());
+    let mut before = None;
     if let Some(t) = tasks.get(&key) {
         if !t.stop.load(Ordering::Relaxed) {
             return;
         }
-        t.handle.abort();
+        before = tasks.remove(&key).map(|t| t.handle);
     }
     let (stop, wake) = (Arc::new(AtomicBool::new(false)), Arc::new(Notify::new()));
     let (env, user_s, s, w) = (env.clone(), user.to_string(), Arc::clone(&stop), Arc::clone(&wake));
-    let handle = tokio::spawn(async move { task(env, user_s, id, s, w).await });
+    let handle = tokio::spawn(async move {
+        if let Some(old) = before {
+            let _ = old.await;
+        }
+        task(env, user_s, id, s, w).await
+    });
     tasks.insert(key, Task { stop, wake, handle });
 }
 
@@ -319,26 +327,33 @@ async fn task(env: Env, user: String, id: i64, stop: Arc<AtomicBool>, wake: Arc<
 }
 
 /// At start: run again the jobs that were running when the server stopped
-/// (users with an import directory).
+/// (users with an import directory). Then, at start and daily, remove the
+/// archives no import needs any more ([`takeout::sweep`]).
 pub fn spawn_resume(env: Env) {
     if !env.config.files_enabled {
         return;
     }
     tokio::spawn(async move {
         tokio::time::sleep(Duration::from_secs(20)).await;
-        let data_dir = env.config.data_dir.clone();
-        let users: Vec<String> = crate::db::pool::users_with_db(&data_dir)
-            .into_iter()
-            .filter(|u| env.import_dir(u).is_some_and(|d| d.is_dir()))
-            .collect();
-        for user in users {
-            if env.pools.gate().is_deleted(&user) {
-                continue;
-            }
+        let users_with_imports = |env: &Env| -> Vec<String> {
+            crate::db::pool::users_with_db(&env.config.data_dir)
+                .into_iter()
+                .filter(|u| env.import_dir(u).is_some_and(|d| d.is_dir()) && !env.pools.gate().is_deleted(u))
+                .collect()
+        };
+        for user in users_with_imports(&env) {
             if let Ok(Some(id)) = crate::db::pool::with_user_db(&env.pools, &user, db::running).await {
                 tracing::info!(job = id, "Files import: resuming after the restart");
                 ensure(&env, &user, id);
             }
+        }
+        loop {
+            for user in users_with_imports(&env) {
+                if let Err(f) = takeout::sweep(&env, &user, takeout::Keep::Recent, now()).await {
+                    tracing::debug!(error = %f.message, "Files import: sweeping the archives failed");
+                }
+            }
+            tokio::time::sleep(Duration::from_secs(24 * 3600)).await;
         }
     });
 }

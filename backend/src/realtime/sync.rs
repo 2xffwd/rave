@@ -275,7 +275,7 @@ async fn flush_index(
             Err(e) => return tracing::warn!(error = %e, "Deep index: batch commit task failed"),
         }
     }
-    if indexed.is_empty() && updates.iter().all(|u| u.outcome == Outcome::Deferred) {
+    if indexed.is_empty() && updates.iter().all(|u| matches!(u.outcome, Outcome::Deferred | Outcome::Waiting)) {
         return;
     }
     let now = now_epoch();
@@ -285,7 +285,7 @@ async fn flush_index(
             match u.outcome {
                 Outcome::Done { count } => db::attachment_index::mark_done(conn, &u.folder, u.uid, count)?,
                 Outcome::Retry { count } => db::attachment_index::mark_failed(conn, &u.folder, u.uid, count, now)?,
-                Outcome::Deferred => {}
+                Outcome::Deferred | Outcome::Waiting => {}
             }
         }
         Ok(())
@@ -819,9 +819,15 @@ async fn index_attachments(ctx: BodyFetch<'_>, search_engine: &SearchEngine, tik
                 outcome = match outcome {
                     Outcome::Done { .. } => Outcome::Done { count },
                     Outcome::Retry { .. } => Outcome::Retry { count },
-                    Outcome::Deferred => Outcome::Deferred,
+                    other => other,
                 };
                 fields.texts = Some(merged);
+            }
+            if outcome == Outcome::Waiting {
+                // Queued behind other files for the OCR: not this message's
+                // failure, even at the head of the backlog.
+                stop = true;
+                break;
             }
             if outcome == Outcome::Deferred {
                 if tika.paused() {
@@ -857,7 +863,9 @@ async fn recheck_attachments(user_hash: &str, db_pool_manager: &db::pool::DbPool
     let (key, legacy) = (tika.extractor_key(), tika.legacy_extractor_key());
     let uh = user_hash.to_string();
     let rows = db::pool::with_user_db(db_pool_manager, user_hash, move |conn| {
-        if !db::attachment_index::start_recheck(conn, &key, &legacy)? {
+        // Fewer OCR languages than before read nothing new.
+        let fewer = |known: &str| crate::ocr::drops_only_languages(known, &key);
+        if !db::attachment_index::start_recheck_unless(conn, &key, &legacy, fewer)? {
             return Ok(None);
         }
         crate::folder_kind::load_flags(&uh, conn);

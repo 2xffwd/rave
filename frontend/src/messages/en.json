@@ -5290,6 +5290,7 @@
     "moveHere": "Move here",
     "dragItems": "{count, plural, one {# item} other {# items}}",
     "moved": "{count, plural, one {# item moved} other {# items moved}}",
+    "notAll": "{count, plural, one {# item was left as it was} other {# items were left as they were}}: {reason}",
     "deleteForeverTitle": "{count, plural, one {Delete # item forever?} other {Delete # items forever?}}",
     "deleteForeverText": "They are removed with all their versions and can't be brought back.",
     "emptyTrashTitle": "Empty the trash?",

@@ -5290,6 +5290,7 @@
     "moveHere": "Flytt hit",
     "dragItems": "{count, plural, one {# element} other {# elementer}}",
     "moved": "{count, plural, one {# element flyttet} other {# elementer flyttet}}",
+    "notAll": "{count, plural, one {# element ble ikke endret} other {# elementer ble ikke endret}}: {reason}",
     "deleteForeverTitle": "{count, plural, one {Slette # element permanent?} other {Slette # elementer permanent?}}",
     "deleteForeverText": "De fjernes med alle versjonene sine og kan ikke hentes tilbake.",
     "emptyTrashTitle": "Tømme papirkurven?",

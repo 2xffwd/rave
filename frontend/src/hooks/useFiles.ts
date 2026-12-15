@@ -223,24 +223,38 @@ export const useCreateFolder = () =>
 export const useRenameFile = () =>
   useFilesMutation(({ id, name }: { id: number; name: string }) => apiPatch<FileEntry>(`/files/${id}`, { name }));
 
-/** Move items into a folder (null: the top); each on its own, so one refusal leaves the others moved. */
+/** What a change of several items did: those it changed, and those refused (with why). */
+export type EachResult = { done: number[]; failed: { id: number; error: unknown }[] };
+
+/**
+ * `fn` on each item on its own, so one refusal (a name taken in the target
+ * folder, an item gone) leaves the others done. Throws the first refusal
+ * when none was done (the mutation's error toast); otherwise the caller
+ * reports the refused ones.
+ */
+async function each(ids: number[], fn: (id: number) => Promise<unknown>): Promise<EachResult> {
+  const result: EachResult = { done: [], failed: [] };
+  for (const id of ids) {
+    try {
+      await fn(id);
+      result.done.push(id);
+    } catch (error) {
+      result.failed.push({ id, error });
+    }
+  }
+  if (result.done.length === 0 && result.failed.length > 0) throw result.failed[0].error;
+  return result;
+}
+
+/** Move items into a folder (null: the top). */
 export const useMoveFiles = () =>
-  useFilesMutation(async ({ ids, parent }: { ids: number[]; parent: number | null }) => {
-    for (const id of ids) await apiPatch<FileEntry>(`/files/${id}`, { parent_id: parent });
-    return ids.length;
-  });
+  useFilesMutation(({ ids, parent }: { ids: number[]; parent: number | null }) =>
+    each(ids, (id) => apiPatch<FileEntry>(`/files/${id}`, { parent_id: parent })),
+  );
 
-export const useTrashFiles = () =>
-  useFilesMutation(async (ids: number[]) => {
-    for (const id of ids) await apiDelete(`/files/${id}`);
-    return ids.length;
-  });
+export const useTrashFiles = () => useFilesMutation((ids: number[]) => each(ids, (id) => apiDelete(`/files/${id}`)));
 
-export const useRestoreFiles = () =>
-  useFilesMutation(async (ids: number[]) => {
-    for (const id of ids) await apiPost(`/files/${id}/restore`, {});
-    return ids.length;
-  });
+export const useRestoreFiles = () => useFilesMutation((ids: number[]) => each(ids, (id) => apiPost(`/files/${id}/restore`, {})));
 
 /** Delete for good: the given items of the trash, or all of it. */
 export const useEmptyFileTrash = () =>

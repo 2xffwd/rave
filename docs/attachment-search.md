@@ -119,8 +119,19 @@ Office files is not read; the built-in OCR still reads images and scanned pages.
 **How.** Each file is read by a separate process, `rav-email-server ocr-worker`, which Rave
 starts with limits: `OCR_MEMORY_MB` of address space, CPU time and wall time
 (`OCR_TIMEOUT_SECS`), no files written, few open files, low priority, none of Rave's environment,
-and killed with Rave. A damaged or hostile file can crash or exhaust only that process; Rave notes
-the attachment as failed and tries it again later (15 minutes, 1 hour, 4 hours, then gives up).
+no privileges gained through exec (`no_new_privs`), and killed with Rave. Where the kernel lets an
+unprivileged process have its own user and network namespaces (most plain Linux hosts and LXC
+containers; Docker's default seccomp profile does not), the worker also has no network. A damaged
+or hostile file can crash or exhaust only that process; Rave notes the attachment as failed and
+tries it again later (15 minutes, 1 hour, 4 hours, then gives up). Waiting for a free worker is
+not a failure: `OCR_TIMEOUT_SECS` starts when the worker does.
+
+These are limits, not a sandbox. The worker runs as Rave's user, so a memory-safety bug in
+Tesseract or Leptonica that a crafted image could exploit would run code that can read what Rave
+can read (`DATA_DIR`) and, without the network namespace, open connections. If that matters for
+your server, set `OCR_ENABLED=false`, or run Rave in a container with a strict seccomp or
+AppArmor profile.
+
 `OCR_CONCURRENCY` files are read at a time (default 1: one CPU core). Images are decoded in Rust;
 the page is deskewed and its background evened out (Leptonica), read with Tesseract's automatic
 layout, and read again as a single block when that found little text for the ink on the page
@@ -161,13 +172,15 @@ and `rus` (42 MB), in `/usr/share/rave/tessdata` in the image and `share/rave/te
 `bin/` in the tarball, where Rave finds them by itself.
 
 **Which ones are read.** Without `OCR_LANGS`, Rave reads English plus the interface languages
-this server's users use, the most used first, at most four in all: each language makes every
-page slower, and an unused one only adds misreadings. A user's language is the one chosen in
-Settings, or with *Auto* the browser's (the first of Rave's languages in its `Accept-Language`),
-which Rave learns when the user next opens it. The list is worked out at start and every 10
-minutes; Settings → Server → Status shows it (*OCR languages: eng, swe*) and the log says
-`Built-in OCR languages` when it changes. Users who are disabled or about to be deleted do not
-count.
+this server's users use, at most four in all: each language makes every page slower, and an
+unused one only adds misreadings. A user's language is the one chosen in Settings, or with *Auto*
+the browser's (the first of Rave's languages in its `Accept-Language`), which Rave learns when the
+user next opens it. A language joins the list as soon as one user reads Rave in it and leaves only
+after nobody has for 30 days, so someone with a Swedish phone and an English laptop does not make
+the list change back and forth; a restart keeps it. When more languages are wanted than fit, those
+already on the list stay. The list is worked out at start and every 10 minutes; Settings → Server
+→ Status shows it (*OCR languages: eng, swe*) and the log says `Built-in OCR languages` when it
+changes. Users who are disabled or about to be deleted do not count.
 
 `OCR_LANGS` fixes the list instead (`swe+eng+deu`), for example on a server whose users read
 in one language but get mail in another, or to have the right languages from the first start
@@ -203,9 +216,9 @@ whose data is there).
 
 **Reading mail again.** The OCR's setup (on, its languages, the size and page limits) is part of
 what Rave notes about how attachments were read (below): turning the built-in OCR on, as the
-upgrade to 0.18 does, or a change of languages reads again the attachments that gave no text,
-such as scanned PDFs and photos, once, in the background and at low priority. Attachments that
-gave text are kept as they are.
+upgrade to 0.18 does, or a language added reads again the attachments that gave no text, such as
+scanned PDFs and photos, once, in the background and at low priority. A language dropped reads
+nothing again. Attachments that gave text are kept as they are.
 
 ## OCR in Tika
 

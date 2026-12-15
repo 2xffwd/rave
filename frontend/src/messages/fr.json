@@ -5290,6 +5290,7 @@
     "moveHere": "Déplacer ici",
     "dragItems": "{count, plural, one {# élément} other {# éléments}}",
     "moved": "{count, plural, one {# élément déplacé} other {# éléments déplacés}}",
+    "notAll": "{count, plural, one {# élément est resté inchangé} other {# éléments sont restés inchangés}}: {reason}",
     "deleteForeverTitle": "{count, plural, one {Supprimer définitivement # élément ?} other {Supprimer définitivement # éléments ?}}",
     "deleteForeverText": "Ils sont supprimés avec toutes leurs versions et ne pourront pas être récupérés.",
     "emptyTrashTitle": "Vider la corbeille ?",

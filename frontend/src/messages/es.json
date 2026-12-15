@@ -5290,6 +5290,7 @@
     "moveHere": "Mover aquí",
     "dragItems": "{count, plural, one {# elemento} other {# elementos}}",
     "moved": "{count, plural, one {# elemento movido} other {# elementos movidos}}",
+    "notAll": "{count, plural, one {# elemento se quedó como estaba} other {# elementos se quedaron como estaban}}: {reason}",
     "deleteForeverTitle": "{count, plural, one {¿Eliminar # elemento para siempre?} other {¿Eliminar # elementos para siempre?}}",
     "deleteForeverText": "Se eliminan con todas sus versiones y no se pueden recuperar.",
     "emptyTrashTitle": "¿Vaciar la papelera?",

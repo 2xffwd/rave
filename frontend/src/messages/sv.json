@@ -5290,6 +5290,7 @@
     "moveHere": "Flytta hit",
     "dragItems": "{count, plural, one {# objekt} other {# objekt}}",
     "moved": "{count, plural, one {# objekt flyttat} other {# objekt flyttade}}",
+    "notAll": "{count, plural, one {# objekt lämnades som det var} other {# objekt lämnades som de var}}: {reason}",
     "deleteForeverTitle": "{count, plural, one {Ta bort # objekt permanent?} other {Ta bort # objekt permanent?}}",
     "deleteForeverText": "De tas bort med alla sina versioner och kan inte återfås.",
     "emptyTrashTitle": "Tömma papperskorgen?",

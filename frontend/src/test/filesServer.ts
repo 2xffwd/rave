@@ -154,6 +154,9 @@ export function stubFilesServer({ items = [], groups = [], capabilities = ["file
           if (pathOf(body.parent_id).some((c) => c.id === f.id)) {
             return json(400, { error: { code: "FILES_MOVE_INTO_ITSELF", message: "A folder cannot go into itself", status: 400 } });
           }
+          // A name is taken once in a folder (FilesError::NameTaken).
+          const taken = state.items.some((i) => i.id !== f.id && i.parent_id === body.parent_id && i.trashed_at === null && i.name.toLowerCase() === f.name.toLowerCase());
+          if (taken) return json(409, { error: { code: "FILES_NAME_TAKEN", message: "That name is taken", status: 409 } });
           f.parent_id = body.parent_id;
         }
         return json(200, f);

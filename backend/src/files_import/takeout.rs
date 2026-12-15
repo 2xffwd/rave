@@ -25,6 +25,10 @@
 //! - **Not twice:** a file another Takeout import brought (same path in the
 //!   archive, size and CRC-32) that is still in Files is not brought again.
 //!   The archive is removed when the import is done.
+//! - **Kept archives:** archives do not count against the Files quota, so
+//!   few are kept: the one of a stopped or failed import (for Resume) only
+//!   until another archive is uploaded, and at most [`KEEP_STOPPED`]; what
+//!   an interrupted upload left is removed too ([`sweep`]).
 
 use std::io::{Read, Seek, SeekFrom};
 use std::path::PathBuf;
@@ -62,6 +66,57 @@ const IDLE: std::time::Duration = std::time::Duration::from_secs(120);
 
 pub fn archive_path(env: &Env, user: &str, job: i64) -> Option<PathBuf> {
     env.import_dir(user).map(|d| d.join(format!("{job}.zip")))
+}
+
+/// How long the archive of a stopped or failed import is kept for Resume.
+pub const KEEP_STOPPED: i64 = 7 * 24 * 3600;
+
+/// What [`sweep`] keeps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Keep {
+    /// Archives of running imports, and of stopped or failed ones for
+    /// [`KEEP_STOPPED`].
+    Recent,
+    /// Archives of running imports only (a new archive is coming).
+    Running,
+}
+
+/// Remove from the user's import directory the archives no import needs:
+/// of jobs that are gone or done, of stopped or failed ones per `keep`, and
+/// `.zip.part` files no upload has written to for a while (a restart or a
+/// broken connection mid-upload). Returns how many files went.
+pub async fn sweep(env: &Env, user: &str, keep: Keep, now: i64) -> Result<usize, Fail> {
+    let Some(dir) = env.import_dir(user) else { return Ok(0) };
+    let jobs = dbq(env, user, db::jobs).await?;
+    let mut entries = match tokio::fs::read_dir(&dir).await {
+        Ok(e) => e,
+        Err(_) => return Ok(0),
+    };
+    let mut removed = 0;
+    while let Ok(Some(entry)) = entries.next_entry().await {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let goes = if name.ends_with(".zip.part") {
+            // An upload in progress writes at least every IDLE.
+            let age = entry.metadata().await.ok().and_then(|m| m.modified().ok()).and_then(|t| t.elapsed().ok());
+            age.is_some_and(|a| a > IDLE * 2)
+        } else if let Some(id) = name.strip_suffix(".zip").and_then(|n| n.parse::<i64>().ok()) {
+            match jobs.iter().find(|j| j.id == id && j.kind == db::kind::TAKEOUT) {
+                None => true,
+                Some(j) => match j.state.as_str() {
+                    db::state::RUNNING => false,
+                    db::state::STOPPED | db::state::ERROR => keep == Keep::Running || now - j.updated_at >= KEEP_STOPPED,
+                    _ => true,
+                },
+            }
+        } else {
+            false
+        };
+        if goes && tokio::fs::remove_file(entry.path()).await.is_ok() {
+            tracing::info!(file = %name, "Files import: removed an archive no import needs");
+            removed += 1;
+        }
+    }
+    Ok(removed)
 }
 
 // ---------------------------------------------------------------------------

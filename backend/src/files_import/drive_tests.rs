@@ -45,6 +45,8 @@ struct Mock {
     refuse_list: Option<(u16, String)>,
     /// The listing fails on the page with this token (once).
     fail_page: Option<String>,
+    /// Page tokens Google no longer takes (400, as for an expired token).
+    expired: Vec<String>,
     /// Exports of these ids are over Google's 10 MB.
     export_too_large: Vec<String>,
 }
@@ -88,6 +90,11 @@ async fn list(State(st): State<Shared>, h: HeaderMap, AxQuery(q): AxQuery<HashMa
     assert!(q.get("fields").is_some_and(|f| f.contains("nextPageToken") && f.contains("md5Checksum")));
     let token = q.get("pageToken").cloned();
     st.pages.push(token.clone());
+    if let Some(at) = token.as_ref().and_then(|t| st.expired.iter().position(|e| e == t)) {
+        // Expired once: a new listing gets fresh tokens.
+        st.expired.remove(at);
+        return refusal(400, r#"{"error":{"code":400,"message":"Invalid Value","errors":[{"reason":"invalid","location":"pageToken"}]}}"#, None);
+    }
     if token.is_some() && st.fail_page == token {
         st.fail_page = None;
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
@@ -379,6 +386,31 @@ async fn a_listing_that_breaks_off_resumes_at_its_page_and_stop_holds() {
     let pages = fx.mock.lock().unwrap().pages.clone();
     assert_eq!(pages.iter().filter(|p| p.is_none()).count(), 1, "the first page was read once: {pages:?}");
     assert_eq!(fx.view(id).await.counts.done, 5);
+}
+
+#[tokio::test]
+async fn a_page_token_google_no_longer_takes_starts_the_listing_over() {
+    let mut m = drive();
+    m.fail_page = Some("p6".into());
+    let fx = fixture(m, Some(ALL), |_| {}).await;
+    let id = fx.start(false).await;
+    assert!(matches!(fx.run(id).await, Outcome::Wait { reason: "backoff", .. }));
+    assert_eq!(fx.job(id).await.page_token.as_deref(), Some("p6"));
+    // Hours later the saved token has expired.
+    fx.mock.lock().unwrap().expired.push("p6".into());
+    assert_eq!(fx.run(id).await, Outcome::Done);
+    let pages = fx.mock.lock().unwrap().pages.clone();
+    assert_eq!(pages.iter().filter(|p| p.is_none()).count(), 2, "listed again from the top: {pages:?}");
+    let v = fx.view(id).await;
+    assert_eq!((v.counts.done, v.counts.failed), (5, 0), "nothing twice");
+    // A listing refused without a token is no wait: the job stops, and
+    // other imports can run.
+    let mut m = drive();
+    m.refuse_list = Some((400, r#"{"error":{"code":400,"message":"Bad Request"}}"#.into()));
+    let fx = fixture(m, Some(ALL), |_| {}).await;
+    let id = fx.start(false).await;
+    assert!(matches!(fx.run(id).await, Outcome::Failed(_)));
+    assert_eq!(fx.job(id).await.state, "error");
 }
 
 #[tokio::test]

@@ -468,7 +468,10 @@ at the bottom on phones (Settings → Mobile). Its sidebar has *My files* (a tre
     brought is not brought again by another. Archives are checked before anything is unpacked
     (entries, sizes and how much they unpack to, against zip bombs), paths that would leave the
     folder are refused and listed, and names go through the same rules as uploads. The archive
-    is removed once it is imported.
+    is removed once it is imported. Archives do not count against the quota, so the one of a
+    stopped or failed import is kept for *Resume* only for 7 days, and only until the next
+    archive is uploaded; after that, upload it again (what it brought stays, and only what is
+    missing comes).
   - When it is done, a summary stays: files imported, how much, and what was not imported and
     why. One import runs at a time.
 

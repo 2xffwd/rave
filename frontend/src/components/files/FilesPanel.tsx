@@ -45,7 +45,9 @@ import {
   useRenameFile,
   useRestoreFiles,
   useTrashFiles,
+  type EachResult,
 } from "@/hooks/useFiles";
+import { errorMessage } from "@/lib/apiErrors";
 import { collectDataTransfer, collectFileList, dragHasFiles } from "@/lib/filesUpload";
 import { moveDropHandlers } from "@/lib/filesDrag";
 import { parsePlace, placeKey, type FilesPlace } from "@/lib/filesPlace";
@@ -180,29 +182,36 @@ export function FilesPanel() {
     setPreview({ files: items.filter((i) => i.kind === "file"), id: item.id });
   };
 
+  /** The items of a change that were refused, and why (the first reason). */
+  const notAllToast = ({ failed }: EachResult) => {
+    if (failed.length > 0) toast.error(t("notAll", { count: failed.length, reason: errorMessage(failed[0].error) }));
+  };
+
   const toTrash = (ids: number[]) =>
     trashFiles.mutate(ids, {
-      onSuccess: (n) => {
+      onSuccess: (result) => {
         setSelected(new Set());
-        toast.success(t("trashed", { count: n }), {
-          action: { label: tc("undo"), onClick: () => restore.mutate(ids) },
+        toast.success(t("trashed", { count: result.done.length }), {
+          action: { label: tc("undo"), onClick: () => restore.mutate(result.done) },
         });
+        notAllToast(result);
       },
     });
 
-  /** "Moved N items" with Undo: each item back to the folder it came from. */
-  const movedToast = (n: number, ids: number[]) => {
+  /** "Moved N items" with Undo: each moved item back to the folder it came from; then what was refused. */
+  const movedToast = (result: EachResult) => {
     const back = new Map<number | null, number[]>();
-    for (const id of ids) {
+    for (const id of result.done) {
       const from = items.find((i) => i.id === id);
       if (from) back.set(from.parent_id, [...(back.get(from.parent_id) ?? []), id]);
     }
-    toast.success(t("moved", { count: n }), {
+    toast.success(t("moved", { count: result.done.length }), {
       action:
         back.size > 0
           ? { label: tc("undo"), onClick: () => back.forEach((group, parent) => move.mutate({ ids: group, parent })) }
           : undefined,
     });
+    notAllToast(result);
   };
 
   /** Items dragged onto a folder (null: My files). */
@@ -210,9 +219,9 @@ export function FilesPanel() {
     move.mutate(
       { ids, parent },
       {
-        onSuccess: (n) => {
-          setSelected((s) => new Set([...s].filter((id) => !ids.includes(id))));
-          movedToast(n, ids);
+        onSuccess: (result) => {
+          setSelected((s) => new Set([...s].filter((id) => !result.done.includes(id))));
+          movedToast(result);
         },
       },
     );
@@ -230,9 +239,10 @@ export function FilesPanel() {
 
   const restoreIds = (ids: number[]) =>
     restore.mutate(ids, {
-      onSuccess: (n) => {
+      onSuccess: (result) => {
         setSelected(new Set());
-        toast.success(t("restored", { count: n }));
+        toast.success(t("restored", { count: result.done.length }));
+        notAllToast(result);
       },
     });
 
@@ -333,8 +343,10 @@ export function FilesPanel() {
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
-    // Keys in an open menu are the menu's (Escape closes it, not the selection).
-    if (isTypingTarget(e.target as Element) || (e.target as Element).closest?.("[role=menu]") || pending) return;
+    // Keys in an open menu are the menu's (Escape closes it, not the selection),
+    // and keys in the preview are the preview's: they bubble here through the
+    // portal, and Delete would trash the file behind it, Backspace go up.
+    if (isTypingTarget(e.target as Element) || (e.target as Element).closest?.("[role=menu]") || pending || preview) return;
     // Backspace or Alt+↑: up a folder, as in file managers.
     if (canGoUp && (e.key === "Backspace" || (e.altKey && e.key === "ArrowUp"))) {
       e.preventDefault();
@@ -745,8 +757,8 @@ export function FilesPanel() {
             move.mutate(
               { ids: pending.ids, parent: to },
               {
-                onSuccess: (n) => {
-                  movedToast(n, pending.ids);
+                onSuccess: (result) => {
+                  movedToast(result);
                   setPending(null);
                   setSelected(new Set());
                 },
