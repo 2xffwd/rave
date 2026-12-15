@@ -27,6 +27,7 @@ import {
   CommandPalette,
   ContactsPanel,
   FilesPanel,
+  GlobalSearch,
   SettingsPanel,
   TasksPanel,
   usePreloadLazyPanels,
@@ -165,6 +166,7 @@ export default function MailPage() {
       <FilterSuggestionPrompt />
       <KeyboardShortcuts />
       <CommandPalette />
+      <GlobalSearch />
       <SubscriptionDialog />
       <OAuthConsentDialog />
       <MakeTaskDialog />

@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The calendar, contacts, tasks, settings, composer and command palette, loaded on
+ * The calendar, contacts, tasks, settings, composer, command palette and global search, loaded on
  * first use instead of with the mail view: together they (with TipTap, cmdk
  * and the calendar code) made up much of the JavaScript the first paint
  * waited for. After the mail view has loaded they are fetched in the
@@ -21,6 +21,7 @@ const loadChat = () => import("@/components/chat/ChatPanel").then((m) => m.ChatP
 const loadSettings = () => import("@/components/settings/SettingsPanel").then((m) => m.SettingsPanel);
 const loadCompose = () => import("@/components/mail/ComposeDialog").then((m) => m.ComposeDialog);
 const loadPalette = () => import("@/components/shared/CommandPalette").then((m) => m.CommandPalette);
+const loadGlobalSearch = () => import("@/components/shared/GlobalSearch").then((m) => m.GlobalSearch);
 
 function PanelLoading() {
   return (
@@ -38,6 +39,7 @@ export const ChatPanel = dynamic(loadChat, { ssr: false, loading: PanelLoading }
 export const SettingsPanel = dynamic(loadSettings, { ssr: false, loading: PanelLoading });
 const ComposeDialogImpl = dynamic(loadCompose, { ssr: false });
 const CommandPaletteImpl = dynamic(loadPalette, { ssr: false });
+const GlobalSearchImpl = dynamic(loadGlobalSearch, { ssr: false });
 
 /** Mounted from its first opening on (so closing animations and state still work). */
 function useOpenedOnce(open: boolean): boolean {
@@ -56,11 +58,16 @@ export function CommandPalette() {
   return opened ? <CommandPaletteImpl /> : null;
 }
 
+export function GlobalSearch() {
+  const opened = useOpenedOnce(useUiStore((s) => s.globalSearchOpen));
+  return opened ? <GlobalSearchImpl /> : null;
+}
+
 /** Fetch the lazy panels' code once the page has settled. */
 export function usePreloadLazyPanels(delayMs = 4000): void {
   useEffect(() => {
     const timer = setTimeout(() => {
-      for (const load of [loadCompose, loadPalette, loadCalendar, loadContacts, loadTasks, loadSettings]) {
+      for (const load of [loadCompose, loadPalette, loadGlobalSearch, loadCalendar, loadContacts, loadTasks, loadSettings]) {
         void load().catch(() => {});
       }
     }, delayMs);

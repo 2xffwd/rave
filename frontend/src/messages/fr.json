@@ -142,7 +142,8 @@
     "markAllBoardsSeenPartly": "{count, plural, one {# tableau n’a pas pu être marqué} other {# tableaux n’ont pas pu être marqués}}",
     "markAllBoardsSeenFailed": "Impossible de marquer les tableaux comme vus",
     "openChangedBoard": "Ouvrir {name} ({count})",
-    "files": "Fichiers"
+    "files": "Fichiers",
+    "searchEverything": "Tout rechercher (Ctrl+K)"
   },
   "swipe": {
     "actions": {
@@ -3024,6 +3025,29 @@
     "openContacts": "Ouvrir les Contacts",
     "openTasks": "Ouvrir les tâches",
     "openFiles": "Ouvrir Fichiers"
+  },
+  "globalSearch": {
+    "title": "Tout rechercher",
+    "placeholder": "Rechercher dans les e-mails, discussions, fichiers, contacts, événements et tâches",
+    "close": "Fermer la recherche",
+    "searching": "Recherche…",
+    "hint": "Tapez au moins deux lettres pour rechercher. Les actions et les réglages apparaissent dès la saisie.",
+    "noResults": "Aucun résultat pour « {query} »",
+    "results": "{count, plural, =0 {Aucun résultat} one {# résultat} other {# résultats}}",
+    "keys": "↑ ↓ déplacer · Entrée ouvre · Ctrl+Entrée ouvre dans une nouvelle fenêtre · Échap ferme",
+    "jumps": "Aller à",
+    "newMail": "Nouvel e-mail",
+    "newEvent": "Nouvel événement",
+    "settingsSection": "Paramètres › {section}",
+    "openChat": "Discussion",
+    "openFolder": "Dossier",
+    "showAll": "Tout afficher dans {product}",
+    "timeout": "a pris trop de temps",
+    "error": "n’a pas pu être recherché",
+    "noSubject": "(Sans objet)",
+    "you": "Vous",
+    "repeats": "Répétitif",
+    "done": "Terminée"
   },
   "shortcuts": {
     "title": "Raccourcis clavier",

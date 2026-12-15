@@ -142,7 +142,8 @@
     "markAllBoardsSeenPartly": "{count, plural, one {# tavle kunne ikke merkes} other {# tavler kunne ikke merkes}}",
     "markAllBoardsSeenFailed": "Kunne ikke merke tavlene som sett",
     "openChangedBoard": "Åpne {name} ({count})",
-    "files": "Filer"
+    "files": "Filer",
+    "searchEverything": "Søk i alt (Ctrl+K)"
   },
   "swipe": {
     "actions": {
@@ -3024,6 +3025,29 @@
     "openContacts": "Åpne Kontakter",
     "openTasks": "Åpne Oppgaver",
     "openFiles": "Åpne Filer"
+  },
+  "globalSearch": {
+    "title": "Søk i alt",
+    "placeholder": "Søk i e-post, chatter, filer, kontakter, hendelser og oppgaver",
+    "close": "Lukk søket",
+    "searching": "Søker…",
+    "hint": "Skriv minst to bokstaver for å søke. Handlinger og innstillinger vises mens du skriver.",
+    "noResults": "Ingenting funnet for «{query}»",
+    "results": "{count, plural, =0 {Ingen treff} one {# treff} other {# treff}}",
+    "keys": "↑ ↓ flytt · Enter åpner · Ctrl+Enter åpner i nytt vindu · Esc lukker",
+    "jumps": "Gå til",
+    "newMail": "Ny e-post",
+    "newEvent": "Ny hendelse",
+    "settingsSection": "Innstillinger › {section}",
+    "openChat": "Chat",
+    "openFolder": "Mappe",
+    "showAll": "Vis alle i {product}",
+    "timeout": "tok for lang tid",
+    "error": "kunne ikke søkes i",
+    "noSubject": "(Uten emne)",
+    "you": "Du",
+    "repeats": "Gjentas",
+    "done": "Ferdig"
   },
   "shortcuts": {
     "title": "Hurtigtaster",

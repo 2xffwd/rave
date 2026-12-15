@@ -73,7 +73,17 @@ export function ContactsPanel() {
   const t = useTranslations("contacts");
   const tc = useTranslations("common");
   const ts = useTranslations("search");
-  const [search, setSearch] = useState("");
+  // "Show all in Contacts" from global search starts the search with its query.
+  const seed = useUiStore((s) => s.searchSeed);
+  const [search, setSearch] = useState(() => (seed?.view === "contacts" ? seed.query : ""));
+  const [seenSeed, setSeenSeed] = useState(seed);
+  if (seed !== seenSeed) {
+    setSeenSeed(seed);
+    if (seed?.view === "contacts") setSearch(seed.query);
+  }
+  useEffect(() => {
+    if (seed?.view === "contacts") useUiStore.getState().setSearchSeed(null);
+  }, [seed]);
   const searchRef = useRef<HTMLInputElement>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [groupDialogOpen, setGroupDialogOpen] = useState(false);

@@ -142,7 +142,8 @@
     "markAllBoardsSeenPartly": "{count, plural, one {No se pudo marcar # tablero} other {No se pudieron marcar # tableros}}",
     "markAllBoardsSeenFailed": "No se pudieron marcar los tableros como vistos",
     "openChangedBoard": "Abrir {name} ({count})",
-    "files": "Archivos"
+    "files": "Archivos",
+    "searchEverything": "Buscar en todo (Ctrl+K)"
   },
   "swipe": {
     "actions": {
@@ -3024,6 +3025,29 @@
     "openContacts": "Abrir Contactos",
     "openTasks": "Abrir Tareas",
     "openFiles": "Abrir Archivos"
+  },
+  "globalSearch": {
+    "title": "Buscar en todo",
+    "placeholder": "Buscar en correo, chats, archivos, contactos, eventos y tareas",
+    "close": "Cerrar la búsqueda",
+    "searching": "Buscando…",
+    "hint": "Escribe al menos dos letras para buscar. Las acciones y los ajustes aparecen mientras escribes.",
+    "noResults": "No se encontró nada para «{query}»",
+    "results": "{count, plural, =0 {Sin resultados} one {# resultado} other {# resultados}}",
+    "keys": "↑ ↓ mover · Intro abre · Ctrl+Intro abre en una ventana nueva · Esc cierra",
+    "jumps": "Ir a",
+    "newMail": "Nuevo correo",
+    "newEvent": "Nuevo evento",
+    "settingsSection": "Ajustes › {section}",
+    "openChat": "Chat",
+    "openFolder": "Carpeta",
+    "showAll": "Ver todo en {product}",
+    "timeout": "tardó demasiado",
+    "error": "no se pudo buscar",
+    "noSubject": "(Sin asunto)",
+    "you": "Tú",
+    "repeats": "Se repite",
+    "done": "Hecha"
   },
   "shortcuts": {
     "title": "Combinaciones de teclas",

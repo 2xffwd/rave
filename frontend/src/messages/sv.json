@@ -142,7 +142,8 @@
     "markAllBoardsSeenPartly": "{count, plural, one {# tavla kunde inte markeras} other {# tavlor kunde inte markeras}}",
     "markAllBoardsSeenFailed": "Kunde inte markera tavlorna som sedda",
     "openChangedBoard": "Öppna {name} ({count})",
-    "files": "Filer"
+    "files": "Filer",
+    "searchEverything": "Sök i allt (Ctrl+K)"
   },
   "swipe": {
     "actions": {
@@ -3024,6 +3025,29 @@
     "openContacts": "Öppna Kontakter",
     "openTasks": "Öppna Uppgifter",
     "openFiles": "Öppna Filer"
+  },
+  "globalSearch": {
+    "title": "Sök i allt",
+    "placeholder": "Sök i e-post, chattar, filer, kontakter, händelser och uppgifter",
+    "close": "Stäng sökningen",
+    "searching": "Söker…",
+    "hint": "Skriv minst två bokstäver för att söka. Åtgärder och inställningar visas medan du skriver.",
+    "noResults": "Inget hittades för ”{query}”",
+    "results": "{count, plural, =0 {Inga träffar} one {# träff} other {# träffar}}",
+    "keys": "↑ ↓ flytta · Enter öppnar · Ctrl+Enter öppnar i nytt fönster · Esc stänger",
+    "jumps": "Gå till",
+    "newMail": "Nytt e-postmeddelande",
+    "newEvent": "Ny händelse",
+    "settingsSection": "Inställningar › {section}",
+    "openChat": "Chatt",
+    "openFolder": "Mapp",
+    "showAll": "Visa alla i {product}",
+    "timeout": "tog för lång tid",
+    "error": "kunde inte sökas",
+    "noSubject": "(Inget ämne)",
+    "you": "Du",
+    "repeats": "Återkommande",
+    "done": "Klar"
   },
   "shortcuts": {
     "title": "Kortkommandon",

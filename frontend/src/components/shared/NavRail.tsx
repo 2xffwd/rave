@@ -11,6 +11,7 @@ import {
   Settings,
   FolderClosed,
   Moon,
+  Search,
   Sun,
 } from "lucide-react";
 import { Tooltip } from "radix-ui";
@@ -153,6 +154,12 @@ export function NavRail() {
       <div className="relative hidden lg:flex h-full w-14 flex-col items-center border-r border-border bg-sidebar py-3">
         {/* Top actions */}
         <div className="flex flex-col items-center gap-1">
+          {/* Global search (Ctrl/⌘+K, /): everything at once. */}
+          <NavButton
+            icon={<Search className="size-5" />}
+            label={t("searchEverything")}
+            onClick={() => useUiStore.getState().setGlobalSearchOpen(true)}
+          />
           <NavButton
             icon={<Mail className="size-5" />}
             label={mail.label}

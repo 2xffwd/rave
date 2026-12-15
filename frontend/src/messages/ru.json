@@ -142,7 +142,8 @@
     "markAllBoardsSeenPartly": "{count, plural, one {Не удалось отметить # доску} few {Не удалось отметить # доски} many {Не удалось отметить # досок} other {Не удалось отметить досок: #}}",
     "markAllBoardsSeenFailed": "Не удалось отметить доски как просмотренные",
     "openChangedBoard": "Открыть {name} ({count})",
-    "files": "Файлы"
+    "files": "Файлы",
+    "searchEverything": "Искать везде (Ctrl+K)"
   },
   "swipe": {
     "actions": {
@@ -3024,6 +3025,29 @@
     "openContacts": "Открыть контакты",
     "openTasks": "Открыть задачи",
     "openFiles": "Открыть Файлы"
+  },
+  "globalSearch": {
+    "title": "Искать везде",
+    "placeholder": "Поиск по почте, чатам, файлам, контактам, событиям и задачам",
+    "close": "Закрыть поиск",
+    "searching": "Поиск…",
+    "hint": "Введите хотя бы две буквы. Действия и настройки появляются уже при вводе.",
+    "noResults": "По запросу «{query}» ничего не найдено",
+    "results": "{count, plural, =0 {Ничего не найдено} one {# результат} few {# результата} many {# результатов} other {# результата}}",
+    "keys": "↑ ↓ перемещение · Enter открывает · Ctrl+Enter — в новом окне · Esc закрывает",
+    "jumps": "Перейти",
+    "newMail": "Новое письмо",
+    "newEvent": "Новое событие",
+    "settingsSection": "Настройки › {section}",
+    "openChat": "Чат",
+    "openFolder": "Папка",
+    "showAll": "Показать всё: {product}",
+    "timeout": "слишком долго",
+    "error": "не удалось выполнить поиск",
+    "noSubject": "(Без темы)",
+    "you": "Вы",
+    "repeats": "Повторяется",
+    "done": "Выполнена"
   },
   "shortcuts": {
     "title": "Сочетания клавиш",

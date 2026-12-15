@@ -142,7 +142,8 @@
     "markAllBoardsSeenPartly": "{count, plural, one {# board could not be marked} other {# boards could not be marked}}",
     "markAllBoardsSeenFailed": "Could not mark the boards as seen",
     "openChangedBoard": "Open {name} ({count})",
-    "files": "Files"
+    "files": "Files",
+    "searchEverything": "Search everything (Ctrl+K)"
   },
   "swipe": {
     "actions": {
@@ -3024,6 +3025,29 @@
     "openContacts": "Open Contacts",
     "openTasks": "Open Tasks",
     "openFiles": "Open Files"
+  },
+  "globalSearch": {
+    "title": "Search everything",
+    "placeholder": "Search mail, chats, files, contacts, events and tasks",
+    "close": "Close search",
+    "searching": "Searching…",
+    "hint": "Type at least two letters to search. Actions and settings show up as you type.",
+    "noResults": "Nothing found for “{query}”",
+    "results": "{count, plural, =0 {No results} one {# result} other {# results}}",
+    "keys": "↑ ↓ move · Enter opens · Ctrl+Enter opens in a new window · Esc closes",
+    "jumps": "Go to",
+    "newMail": "New mail",
+    "newEvent": "New event",
+    "settingsSection": "Settings › {section}",
+    "openChat": "Chat",
+    "openFolder": "Folder",
+    "showAll": "Show all in {product}",
+    "timeout": "took too long",
+    "error": "could not be searched",
+    "noSubject": "(No subject)",
+    "you": "You",
+    "repeats": "Repeats",
+    "done": "Done"
   },
   "shortcuts": {
     "title": "Keyboard Shortcuts",

@@ -142,7 +142,8 @@
     "markAllBoardsSeenPartly": "{count, plural, one {# Board konnte nicht markiert werden} other {# Boards konnten nicht markiert werden}}",
     "markAllBoardsSeenFailed": "Die Boards konnten nicht als gesehen markiert werden",
     "openChangedBoard": "{name} öffnen ({count})",
-    "files": "Dateien"
+    "files": "Dateien",
+    "searchEverything": "Alles durchsuchen (Strg+K)"
   },
   "swipe": {
     "actions": {
@@ -3024,6 +3025,29 @@
     "openContacts": "Kontakte öffnen",
     "openTasks": "Aufgaben öffnen",
     "openFiles": "Dateien öffnen"
+  },
+  "globalSearch": {
+    "title": "Alles durchsuchen",
+    "placeholder": "E-Mails, Chats, Dateien, Kontakte, Termine und Aufgaben durchsuchen",
+    "close": "Suche schließen",
+    "searching": "Suche läuft…",
+    "hint": "Gib mindestens zwei Buchstaben ein. Aktionen und Einstellungen erscheinen schon beim Tippen.",
+    "noResults": "Nichts gefunden für „{query}“",
+    "results": "{count, plural, =0 {Keine Treffer} one {# Treffer} other {# Treffer}}",
+    "keys": "↑ ↓ bewegen · Enter öffnet · Strg+Enter öffnet in neuem Fenster · Esc schließt",
+    "jumps": "Gehe zu",
+    "newMail": "Neue E-Mail",
+    "newEvent": "Neuer Termin",
+    "settingsSection": "Einstellungen › {section}",
+    "openChat": "Chat",
+    "openFolder": "Ordner",
+    "showAll": "Alle in {product} anzeigen",
+    "timeout": "hat zu lange gedauert",
+    "error": "konnte nicht durchsucht werden",
+    "noSubject": "(Kein Betreff)",
+    "you": "Du",
+    "repeats": "Wiederholt sich",
+    "done": "Erledigt"
   },
   "shortcuts": {
     "title": "Tastenkombinationen",

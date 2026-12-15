@@ -142,7 +142,8 @@
     "markAllBoardsSeenPartly": "{count, plural, one {Non è stato possibile segnare # bacheca} other {Non è stato possibile segnare # bacheche}}",
     "markAllBoardsSeenFailed": "Impossibile segnare le bacheche come viste",
     "openChangedBoard": "Apri {name} ({count})",
-    "files": "File"
+    "files": "File",
+    "searchEverything": "Cerca ovunque (Ctrl+K)"
   },
   "swipe": {
     "actions": {
@@ -3024,6 +3025,29 @@
     "openContacts": "Apri Contatti",
     "openTasks": "Apri Attività",
     "openFiles": "Apri File"
+  },
+  "globalSearch": {
+    "title": "Cerca ovunque",
+    "placeholder": "Cerca in posta, chat, file, contatti, eventi e attività",
+    "close": "Chiudi la ricerca",
+    "searching": "Ricerca in corso…",
+    "hint": "Digita almeno due lettere per cercare. Azioni e impostazioni compaiono mentre scrivi.",
+    "noResults": "Nessun risultato per «{query}»",
+    "results": "{count, plural, =0 {Nessun risultato} one {# risultato} other {# risultati}}",
+    "keys": "↑ ↓ sposta · Invio apre · Ctrl+Invio apre in una nuova finestra · Esc chiude",
+    "jumps": "Vai a",
+    "newMail": "Nuova email",
+    "newEvent": "Nuovo evento",
+    "settingsSection": "Impostazioni › {section}",
+    "openChat": "Chat",
+    "openFolder": "Cartella",
+    "showAll": "Mostra tutto in {product}",
+    "timeout": "ha impiegato troppo",
+    "error": "non è stato possibile cercare",
+    "noSubject": "(Nessun oggetto)",
+    "you": "Tu",
+    "repeats": "Si ripete",
+    "done": "Completata"
   },
   "shortcuts": {
     "title": "Scorciatoie da tastiera",

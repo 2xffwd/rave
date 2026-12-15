@@ -142,7 +142,8 @@
     "markAllBoardsSeenPartly": "{count, plural, one {# taulua ei voitu merkitä} other {# taulua ei voitu merkitä}}",
     "markAllBoardsSeenFailed": "Tauluja ei voitu merkitä nähdyiksi",
     "openChangedBoard": "Avaa {name} ({count})",
-    "files": "Tiedostot"
+    "files": "Tiedostot",
+    "searchEverything": "Hae kaikesta (Ctrl+K)"
   },
   "swipe": {
     "actions": {
@@ -3024,6 +3025,29 @@
     "openContacts": "Avaa yhteystiedot",
     "openTasks": "Avaa Tehtävät",
     "openFiles": "Avaa Tiedostot"
+  },
+  "globalSearch": {
+    "title": "Hae kaikesta",
+    "placeholder": "Hae sähköposteista, keskusteluista, tiedostoista, yhteystiedoista, tapahtumista ja tehtävistä",
+    "close": "Sulje haku",
+    "searching": "Haetaan…",
+    "hint": "Kirjoita vähintään kaksi kirjainta. Toiminnot ja asetukset näkyvät jo kirjoittaessa.",
+    "noResults": "Haulla ”{query}” ei löytynyt mitään",
+    "results": "{count, plural, =0 {Ei tuloksia} one {# tulos} other {# tulosta}}",
+    "keys": "↑ ↓ siirry · Enter avaa · Ctrl+Enter avaa uuteen ikkunaan · Esc sulkee",
+    "jumps": "Siirry",
+    "newMail": "Uusi sähköposti",
+    "newEvent": "Uusi tapahtuma",
+    "settingsSection": "Asetukset › {section}",
+    "openChat": "Keskustelu",
+    "openFolder": "Kansio",
+    "showAll": "Näytä kaikki: {product}",
+    "timeout": "kesti liian kauan",
+    "error": "hakua ei voitu tehdä",
+    "noSubject": "(Ei aihetta)",
+    "you": "Sinä",
+    "repeats": "Toistuva",
+    "done": "Valmis"
   },
   "shortcuts": {
     "title": "Pikanäppäimet",
