@@ -47,6 +47,9 @@ pub enum OcrError {
     /// The worker failed (crashed, killed at its memory limit, could not
     /// start): worth another try later.
     Failed(String),
+    /// No worker slot came free in time (other files were being read): the
+    /// file was not tried at all.
+    Busy,
 }
 
 impl std::fmt::Display for OcrError {
@@ -55,6 +58,7 @@ impl std::fmt::Display for OcrError {
             OcrError::Unreadable(e) => write!(f, "OCR cannot read the file: {e}"),
             OcrError::Timeout => write!(f, "OCR timed out"),
             OcrError::Failed(e) => write!(f, "OCR failed: {e}"),
+            OcrError::Busy => write!(f, "OCR busy with other files"),
         }
     }
 }
@@ -241,9 +245,22 @@ impl Ocr {
 
     /// The text of an image or of a PDF's scanned pages, at most `limit`
     /// bytes of it. Waits for a free worker slot.
+    #[cfg(test)]
     pub async fn extract(&self, data: &[u8], content_type: &str, limit: usize) -> Result<String, OcrError> {
+        self.extract_by(data, content_type, limit, None).await
+    }
+
+    /// `extract`, waiting for a worker slot only until `slot_deadline`
+    /// (`OcrError::Busy` after it). The wait is not part of the file's time:
+    /// `OCR_TIMEOUT_SECS` starts with the worker.
+    pub async fn extract_by(&self, data: &[u8], content_type: &str, limit: usize, slot_deadline: Option<std::time::Instant>) -> Result<String, OcrError> {
         let Some(kind) = kind_of(content_type) else { return Err(OcrError::Unreadable(format!("type {content_type}"))) };
-        let _slot = self.slots.acquire().await.map_err(|e| OcrError::Failed(e.to_string()))?;
+        let acquire = self.slots.acquire();
+        let _slot = match slot_deadline {
+            None => acquire.await,
+            Some(at) => tokio::time::timeout_at(at.into(), acquire).await.map_err(|_| OcrError::Busy)?,
+        }
+        .map_err(|e| OcrError::Failed(e.to_string()))?;
         let text = self.run_worker(data, kind, limit).await?;
         Ok(crate::search::tika::truncate_text(&text, limit))
     }
@@ -458,6 +475,29 @@ mod tests {
         let (a, b) = tokio::join!(o.extract(b"", "image/png", 10), o.extract(b"", "image/png", 10));
         assert_eq!((a.unwrap(), b.unwrap()), ("ok".into(), "ok".into()));
         assert!(started.elapsed() >= Duration::from_secs(2), "one after the other");
+    }
+
+    #[tokio::test]
+    async fn waiting_for_a_slot_is_busy_not_a_timeout() {
+        let o = Arc::new(shell("sleep 1; echo ok", |c| {
+            c.ocr_concurrency = 1;
+            c.ocr_timeout_secs = 5;
+        }));
+        let soon = std::time::Instant::now() + Duration::from_millis(200);
+        let (a, b) = tokio::join!(o.extract(b"", "image/png", 10), async {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            o.extract_by(b"", "image/png", 10, Some(soon)).await
+        });
+        assert_eq!((a, b), (Ok("ok".into()), Err(OcrError::Busy)), "queued past its deadline: never tried");
+        // A slot that comes free in time: the worker then gets its full
+        // timeout, even past the deadline.
+        let deadline = std::time::Instant::now() + Duration::from_millis(1500);
+        let (a, b) = tokio::join!(o.extract(b"", "image/png", 10), async {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            o.extract_by(b"", "image/png", 10, Some(deadline)).await
+        });
+        assert_eq!((a, b), (Ok("ok".into()), Ok("ok".into())));
+        assert!(std::time::Instant::now() > deadline, "ran past the deadline");
     }
 
     #[test]
