@@ -180,10 +180,13 @@ quota per user under Administration → Users); a single upload may be up to 2 G
 there (`FILES_DIR=/data/files`), while the databases and search indexes stay in `/data/rave`;
 the files already kept in `/data/rave` are moved there at that start (a copy when it is another
 disk, which can take a while for many gigabytes; the log says what was moved). A plain folder
-`files` inside the `/data` mapping is not taken. The folder is given to Rave's user (61000) and
-made 0700; a share that does not let root change owners (NFS with root squash, SMB) must let
-61000 write already, or the container stops with a message. If the mapping goes missing later,
-Files is refused for the users whose files it held (nothing looks deleted) until it is back.
+`files` inside the `/data` mapping is not taken. The folder itself and Rave's folders in it are
+given to Rave's user (61000) and the folder made 0700; a folder that holds other things and is
+not Rave's yet is refused rather than taken over, so use one of its own. A share that does not
+let root change owners (NFS with root squash, SMB) must let 61000 write already, or the
+container stops with a message. If the mapping goes missing later, or another folder is mapped
+there, Files is refused (nothing looks deleted and nothing is written there) until the right one
+is back.
 `FILES_DIR` set to another path inside the container is used as it is
 ([where the files are kept](../../docs/files.md#where-the-files-are-kept)).
 
