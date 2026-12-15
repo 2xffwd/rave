@@ -605,8 +605,9 @@ without them.
   New, Calibri and Cambria (Liberation, Carlito, Caladea) and Noto Sans and Serif, so Word and
   PowerPoint files keep their line breaks in WordCraft and DeckCraft, in every browser and
   without asking you anything ([bundled fonts](../deploy/office/README.md#bundled-fonts)).
-  WordCraft's font box says *Loading fonts…* and cannot be opened yet, a bug in WordCraft on the
-  web ([known issues](../deploy/office/README.md#known-issues-beta)).
+  WordCraft's font box lists them next to its own fonts (the image carries WordCraft 0.21.0
+  rebuilt with a fix for its font box until a WordCraft release has it,
+  [known issues](../deploy/office/README.md#known-issues-beta)).
 - **Previews from the same image**: with `OFFICE_CLI_URL` (rave-office's converter) Word,
   OpenDocument text, RTF and PowerPoint previews come from ArtCraft's command-line tools, many
   times faster than LibreOffice; spreadsheets and `.odp` stay on Gotenberg (`OFFICE_CONVERTER_URL`), which also
