@@ -85,6 +85,21 @@ describe("ThumbLoader", () => {
     expect(f.fn).toHaveBeenCalledTimes(4);
   });
 
+  it("asks again while the office converter is busy (503 with Retry-After), and gets the picture", async () => {
+    const f = controlledFetch();
+    const loader = new ThumbLoader({ concurrency: 1, fetch: f.fn as typeof fetch });
+    const doc = loader.load("/api/files/7/thumb");
+    await vi.advanceTimersByTimeAsync(0);
+    const preview = () => new Response(JSON.stringify({ code: "PREVIEW_BUSY" }), { status: 503, headers: { "retry-after": "5", "content-type": "application/json" } });
+    await f.answer("/api/files/7/thumb", preview());
+    await vi.advanceTimersByTimeAsync(4999);
+    expect(f.fn).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(f.fn).toHaveBeenCalledTimes(2);
+    await f.answer("/api/files/7/thumb", png());
+    expect(await doc).toBeInstanceOf(Blob);
+  });
+
   it("caps a long Retry-After", async () => {
     const f = controlledFetch();
     const loader = new ThumbLoader({ concurrency: 1, maxDelayMs: 5000, fetch: f.fn as typeof fetch });

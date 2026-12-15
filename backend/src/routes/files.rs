@@ -1159,14 +1159,20 @@ pub struct FileThumbQuery {
     pub v: Option<String>,
 }
 
+/// 503 `PREVIEW_BUSY` with `Retry-After`: the office converter is busy, a
+/// thumbnail may come when asked again (Files and mail attachments).
+pub(crate) fn thumb_busy() -> Response {
+    super::messages::office_preview::busy(StatusCode::SERVICE_UNAVAILABLE, "The office converter is busy", crate::files::thumbs::BUSY_RETRY_AFTER)
+}
+
 /// `GET /api/files/{id}/thumb[?version=][&v=etag]`: a picture's thumbnail,
 /// a PDF's or an Office document's first page (with an office converter),
 /// or a frame of a video (with ffmpeg), for the grid view (`files::thumbs`,
 /// at most 256 px, JPEG or PNG), made on first view and kept per version.
 /// 415 `FILES_NO_THUMBNAIL` for what has none (not a type this server makes
-/// thumbnails of, too large, broken, encrypted; or not yet, while the
-/// converter is busy); 404 for a folder or another user's file, as the
-/// content.
+/// thumbnails of, too large, broken, encrypted); 503 `PREVIEW_BUSY` with
+/// `Retry-After` while the office converter is busy (not yet: the browser
+/// asks again); 404 for a folder or another user's file, as the content.
 pub async fn thumb(
     Extension(session): Extension<SessionState>,
     services: AppServices,
@@ -1207,10 +1213,14 @@ pub async fn thumb(
     let user_hash = session.user_hash.clone();
     let may_cache = move || crate::db::pool::valid_user_hash(&user_hash) && !gate.is_deleted(&user_hash);
     let maker = thumbs::Maker { user: &session.user_hash, office: office.as_deref(), may_cache: &may_cache };
-    let made = thumbs::thumbnail(&maker, thumbs::Source::File(&store.blob_path(&v.sha256)), &f.mime, &f.name, &store.thumb_path(&v.sha256)).await.map_err(|e| {
-        tracing::error!(file = id, error = %e, "Files: a thumbnail could not be made");
-        AppError::InternalError("The thumbnail could not be made".into())
-    })?;
+    let made = match thumbs::thumbnail(&maker, thumbs::Source::File(&store.blob_path(&v.sha256)), &f.mime, &f.name, &store.thumb_path(&v.sha256)).await {
+        Ok(made) => made,
+        Err(e) if thumbs::is_busy(&e) => return Ok(thumb_busy()),
+        Err(e) => {
+            tracing::error!(file = id, error = %e, "Files: a thumbnail could not be made");
+            return Err(AppError::InternalError("The thumbnail could not be made".into()));
+        }
+    };
     let Some(t) = made else { return Err(no_thumb()) };
     let mut res = Response::new(Body::from(t.bytes));
     let h = res.headers_mut();

@@ -363,6 +363,14 @@ impl OfficePreview {
         }
     }
 
+    /// Every slot taken and the wait queue full: the next conversion is
+    /// [`ConvertError::Busy`] (tests elsewhere).
+    #[cfg(test)]
+    pub(crate) fn saturate_for_test(&self) {
+        self.slots.close();
+        self.waiting.store(self.max_waiting, Ordering::SeqCst);
+    }
+
     /// Whether previews come only from the cache (`OFFICE_PREVIEW_CACHE_ONLY`).
     pub fn is_cache_only(&self) -> bool {
         self.cache_only

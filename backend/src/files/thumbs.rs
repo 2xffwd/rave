@@ -28,7 +28,10 @@
 //!   without a conversion), then page 1 as for a PDF. One conversion per
 //!   user and [`MAX_OFFICE_RUNNING`] in all for thumbnails. Without a
 //!   converter for the type: no thumbnail, and nothing remembered (one may
-//!   be configured later).
+//!   be configured later). The converter busy (its wait queue full): an
+//!   error [`is_busy`] knows, so the routes answer 503 with `Retry-After`
+//!   ([`BUSY_RETRY_AFTER`]) and the browser asks again, where a 415 would
+//!   keep the icon until the page is reloaded.
 //! - Videos (MP4, QuickTime, WebM, Matroska): a frame by ffmpeg
 //!   ([`crate::ocr::video`]) in a worker slot, where ffmpeg is installed;
 //!   otherwise no thumbnail, and nothing remembered.
@@ -61,6 +64,29 @@ pub const MAX_RUNNING: usize = 2;
 /// Worker or converter failures (time, memory, the converter unreachable)
 /// after which a file has no thumbnail.
 pub const MAX_WORKER_TRIES: u8 = 2;
+/// Seconds the routes ask the browser to wait (`Retry-After`) when the
+/// office converter is busy.
+pub const BUSY_RETRY_AFTER: &str = "5";
+
+/// The office converter is busy: no thumbnail now, but one may come later.
+/// Carried in a `std::io::Error` (see [`is_busy`]).
+#[derive(Debug)]
+pub struct Busy;
+
+impl std::fmt::Display for Busy {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("office converter busy")
+    }
+}
+
+impl std::error::Error for Busy {}
+
+/// Whether an error of [`thumbnail`] means "busy, ask again later" rather
+/// than a failure.
+pub fn is_busy(e: &std::io::Error) -> bool {
+    e.get_ref().is_some_and(|inner| inner.is::<Busy>())
+}
+
 /// Office documents being converted for thumbnails at once (one per user).
 pub const MAX_OFFICE_RUNNING: usize = 2;
 
@@ -146,7 +172,8 @@ pub struct Maker<'a> {
 /// name, as the preview takes them) go to the converter, videos (by name or
 /// type) to ffmpeg, anything else is a picture or PDF by its content.
 /// `None`: none (not a type with thumbnails, no converter or ffmpeg for it,
-/// too large, broken; or, for now, the converter busy or the worker failed).
+/// too large, broken; or, for now, the worker failed). The office converter
+/// busy: an error [`is_busy`] knows (nothing remembered).
 pub async fn thumbnail(maker: &Maker<'_>, source: Source<'_>, mime: &str, name: &str, cached: &Path) -> std::io::Result<Option<Thumb>> {
     if let Some(t) = read_cached(cached).await? {
         return Ok(t);
@@ -274,9 +301,14 @@ async fn office_thumb(maker: &Maker<'_>, source: Source<'_>, ext: &'static str, 
             let _ = tokio::fs::remove_file(tries_path(cached)).await;
             return Ok(None);
         }
-        // Not now (busy), or not from here (cache-only previews, no
-        // converter for the type): nothing remembered.
-        Err(e @ (ConvertError::Busy | ConvertError::NotCached | ConvertError::Unsupported)) => {
+        // Not now: the caller answers "try again later"; nothing remembered.
+        Err(ConvertError::Busy) => {
+            tracing::debug!(ext, "Files: Office thumbnail later (the converter is busy)");
+            return Err(std::io::Error::other(Busy));
+        }
+        // Not from here (cache-only previews, no converter for the type):
+        // none, and nothing remembered.
+        Err(e @ (ConvertError::NotCached | ConvertError::Unsupported)) => {
             tracing::debug!(error = %e, ext, "Files: no Office thumbnail for now");
             return Ok(None);
         }
@@ -688,6 +720,22 @@ pub(crate) mod tests {
         assert_eq!(std::fs::metadata(&none).unwrap().len(), 0);
         assert!(!tries_path(&none).exists());
         assert_eq!(hits(&bad_hits), 1);
+    }
+
+    #[tokio::test]
+    async fn a_busy_converter_is_an_error_to_retry_and_nothing_is_remembered() {
+        fake_worker();
+        let (url, n) = converter(200, crate::ocr::pdf_thumb::tests::fixture("page.pdf")).await;
+        let dir = tempfile::TempDir::new().unwrap();
+        let p = office(&url, dir.path());
+        p.saturate_for_test();
+        let cached = dir.path().join("thumbs/ab/busy");
+        let maker = Maker { user: USER, office: Some(&p), may_cache: &|| true };
+        let err = thumbnail(&maker, Source::Bytes(b"PK\x03\x04 busy"), DOCX, "busy.docx", &cached).await.unwrap_err();
+        assert!(is_busy(&err), "{err}");
+        assert!(!cached.exists() && !tries_path(&cached).exists(), "tried again when asked again");
+        assert_eq!(hits(&n), 0);
+        assert!(!is_busy(&std::io::Error::other("disk full")));
     }
 
     #[tokio::test]

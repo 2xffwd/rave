@@ -47,7 +47,8 @@ at the bottom on phones (Settings → Mobile). Its sidebar has *My files* (a tre
   then keep their icon). ffmpeg runs as a separate process under the OCR worker's limits, reads
   only the file it is given (no network, no playlists), and is never part of the server. The
   tile shows the icon until the thumbnail is ready; a file the converter or ffmpeg cannot read,
-  or that fails twice, keeps it.
+  or that fails twice, keeps it. While the converter is busy the server answers
+  `503 PREVIEW_BUSY` with `Retry-After` instead of "no thumbnail", and the tile asks again.
 - **Photoshop files (PSD/PSB)**: shown in the grid and the preview as the composite image
   Photoshop stores (no browser shows PSD), converted to JPEG by the OCR's worker process with its
   limits, the layers left out first. A file saved without *Maximize compatibility* has no

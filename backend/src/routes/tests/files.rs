@@ -1398,6 +1398,30 @@ async fn pictures_have_cached_thumbnails_that_go_with_the_file() {
     assert_eq!(e.thumb_files(), 1);
 }
 
+/// An office converter whose slots and wait queue are all taken: the next
+/// conversion is busy (and nothing is ever sent to the address).
+fn busy_converter(data: &str) -> Arc<crate::office_preview::OfficePreview> {
+    let p = crate::office_preview::OfficePreview::new("http://127.0.0.1:9", data, 1 << 20, std::time::Duration::from_secs(5), 1 << 20, 1).unwrap();
+    p.saturate_for_test();
+    Arc::new(p)
+}
+
+#[tokio::test]
+async fn an_office_thumbnail_while_the_converter_is_busy_is_503_to_retry() {
+    let mut e = env(|_| {});
+    let (_, body) = e.upload("", &[("file", Some("Report.docx"), b"PK\x03\x04 fake docx"), ("file", Some("notes.txt"), b"plain")]).await;
+    let (doc, txt) = (body["files"][0]["id"].as_i64().unwrap(), body["files"][1]["id"].as_i64().unwrap());
+    e.app = create_router(AppServices { office_preview: Some(busy_converter(&e.data)), ..e.services.clone() });
+    let (status, h, bytes) = e.raw("GET", &format!("/api/files/{doc}/thumb"), &[], Body::empty()).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(h["retry-after"], crate::files::thumbs::BUSY_RETRY_AFTER);
+    assert!(String::from_utf8_lossy(&bytes).contains("PREVIEW_BUSY"));
+    assert_eq!(e.thumb_files(), 0, "nothing remembered: asked again later");
+    // A file with no thumbnail stays 415.
+    let (status, _, _) = e.raw("GET", &format!("/api/files/{txt}/thumb"), &[], Body::empty()).await;
+    assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+}
+
 // ---------------------------------------------------------------------------
 // Thumbnails of mail attachments (#115)
 // ---------------------------------------------------------------------------
@@ -1514,6 +1538,29 @@ async fn mail_attachment_thumbnails_are_made_cached_and_kept_by_message() {
     let res = e.app.clone().oneshot(req.body(Body::empty()).unwrap()).await.unwrap();
     assert!(res.status().is_client_error(), "{}", res.status());
     assert!(!std::path::Path::new(&e.data).join(&bob_hash).join(crate::files::mail_thumbs::DIR).exists());
+}
+
+#[tokio::test]
+async fn an_office_attachment_thumbnail_while_the_converter_is_busy_is_503_to_retry() {
+    let docx = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    let mail = MockImapClient::new().with_bodies(vec![ImapMessageBody {
+        uid: 42,
+        text_plain: Some("report".into()),
+        text_html: None,
+        attachments: vec![attachment("Report.docx", docx, b"PK\x03\x04 fake docx")],
+        raw_headers: String::new(),
+        pgp_status: None,
+    }]);
+    let mut e = env_with(|_| {}, mail);
+    e.inbox_validity(7);
+    let (status, _, _) = e.mail_thumb(0, &[]).await;
+    assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE, "no converter: none");
+    e.app = create_router(AppServices { office_preview: Some(busy_converter(&e.data)), ..e.services.clone() });
+    let (status, h, bytes) = e.mail_thumb(0, &[]).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(h["retry-after"], crate::files::thumbs::BUSY_RETRY_AFTER);
+    assert!(String::from_utf8_lossy(&bytes).contains("PREVIEW_BUSY"));
+    assert!(e.mail_thumb_files().is_empty(), "nothing remembered: asked again later");
 }
 
 /// Office documents get the first page of their PDF as the thumbnail, in
