@@ -92,6 +92,10 @@ pub struct SearchStatus {
     /// How far attachment indexing has come; `None` when nothing reads
     /// attachments.
     pub attachments: Option<db::attachment_index::Progress>,
+    /// Files (`FILES_ENABLED`): the user's files and those whose text is
+    /// still to be read for the Files search; `None` without Files, without
+    /// readers or before the first file.
+    pub files_text: Option<crate::search::files::Progress>,
     /// Scanned pages and images are read (built-in OCR, or TIKA_OCR).
     pub ocr: bool,
     /// By Rave itself (the built-in OCR), not Tika.
@@ -293,10 +297,15 @@ pub async fn get_status(
         }
         None => (None, None),
     };
+    let files_text = match extractor {
+        Some(_) if config.files_enabled => crate::files::text::progress(&search_engine, &user).await,
+        _ => None,
+    };
     let search = SearchStatus {
         tika: tika_state,
         builtin_text: extractor.is_some_and(|x| x.builtin.is_some()),
         attachments,
+        files_text,
         ocr: extractor.is_some_and(|x| x.ocr_on()),
         builtin_ocr: extractor.is_some_and(|x| x.ocr.is_some()),
         ocr_langs: extractor.and_then(|x| x.ocr.as_ref()).map(|o| o.langs()),

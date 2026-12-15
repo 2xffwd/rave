@@ -707,6 +707,8 @@
       "tikaUnreachableDetail": "Le serveur Tika ne répond pas : les quelques pièces jointes que seul Tika lit l’attendent ; tout le reste est toujours lu.",
       "attachmentProgress": "{done} messages avec pièces jointes lus sur {messages}, {attachments} pièces jointes indexées",
       "attachmentProgressDone": "Les {messages} messages avec pièces jointes ont été lus, {attachments} pièces jointes indexées",
+      "filesTextProgress": "Fichiers : {pending} fichiers sur {files} attendent la lecture de leur texte pour la recherche.",
+      "filesTextDone": "Fichiers : le texte des {files} fichiers est trouvable par la recherche.",
       "attachmentFailures": "{failed, plural, =0 {} one {# n’a pas pu être lue. } other {# n’ont pas pu être lues. }}{retrying, plural, =0 {} one {# sera réessayée.} other {# seront réessayées.}}",
       "tikaOcr": "Les pages numérisées et les images sont lues aussi (OCR).",
       "ocrBuiltin": "Rave lit lui-même les pages numérisées et les images (OCR intégrée).",

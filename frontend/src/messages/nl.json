@@ -707,6 +707,8 @@
       "tikaUnreachableDetail": "De Tika-server antwoordt niet: de paar bijlagen die alleen Tika leest wachten erop; al het andere wordt nog steeds gelezen.",
       "attachmentProgress": "{done} van {messages} berichten met bijlagen gelezen, {attachments} bijlagen geïndexeerd",
       "attachmentProgressDone": "Alle {messages} berichten met bijlagen gelezen, {attachments} bijlagen geïndexeerd",
+      "filesTextProgress": "Bestanden: {pending} van {files} bestanden wachten tot hun tekst voor zoeken is gelezen.",
+      "filesTextDone": "Bestanden: de tekst van alle {files} bestanden is doorzoekbaar.",
       "attachmentFailures": "{failed, plural, =0 {} one {# kon niet worden gelezen. } other {# konden niet worden gelezen. }}{retrying, plural, =0 {} one {# wordt opnieuw geprobeerd.} other {# worden opnieuw geprobeerd.}}",
       "tikaOcr": "Gescande pagina's en afbeeldingen worden ook gelezen (OCR).",
       "ocrBuiltin": "Gescande pagina's en afbeeldingen leest Rave zelf (ingebouwde OCR).",

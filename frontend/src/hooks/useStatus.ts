@@ -68,6 +68,8 @@ export interface ServerStatus {
       retrying: number;
       attachments: number;
     } | null;
+    /** Files: the user's files and those whose text is still to be read for search; null without Files or before the first file. */
+    files_text?: { files: number; pending: number } | null;
     /** Scanned pages and images are read (built-in OCR, or TIKA_OCR). */
     ocr?: boolean;
     /** By Rave itself (built-in OCR), not Tika. */

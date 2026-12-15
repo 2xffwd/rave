@@ -707,6 +707,8 @@
       "tikaUnreachableDetail": "Tika-palvelin ei vastaa: ne harvat liitteet, jotka vain Tika lukee, odottavat sitä; kaikki muu luetaan silti.",
       "attachmentProgress": "{done}/{messages} liitteellistä viestiä luettu, {attachments} liitettä indeksoitu",
       "attachmentProgressDone": "Kaikki {messages} liitteellistä viestiä luettu, {attachments} liitettä indeksoitu",
+      "filesTextProgress": "Tiedostot: {pending}/{files} tiedostoa odottaa tekstinsä lukemista hakua varten.",
+      "filesTextDone": "Tiedostot: kaikkien {files} tiedoston teksti on haettavissa.",
       "attachmentFailures": "{failed, plural, =0 {} one {# liitettä ei voitu lukea. } other {# liitettä ei voitu lukea. }}{retrying, plural, =0 {} one {# yritetään uudelleen.} other {# yritetään uudelleen.}}",
       "tikaOcr": "Myös skannatut sivut ja kuvat luetaan (OCR).",
       "ocrBuiltin": "Rave lukee skannatut sivut ja kuvat itse (sisäänrakennettu OCR).",
