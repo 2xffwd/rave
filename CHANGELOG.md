@@ -16,6 +16,7 @@ version may change configuration or behaviour. Details of each change are in
 
 ### Fixed
 
+- **A saved draft kept no Bcc.** Reopening a draft (or an agent sending one) lost its Bcc recipients, because they were left out of the copy stored in Drafts; they are kept now.
 - **Thumbnails in a large Files grid stayed generic icons**: *Mail attachments* as one list asked for some 90 thumbnails at once, and the ones the proxy in front answered 429 kept the type's icon. Thumbnails in Files, *Mail attachments* and *Chat files* are now fetched only when on or near the screen, six at a time, and a 429 is asked again after its `Retry-After`.
 - **Document thumbnails were faint in the light theme**: Word, Excel, PowerPoint and PDF pages now show as a framed sheet of paper on a slightly darker tile; photos are unchanged.
 - **PSD and HEIC previews in Files showed a broken picture** when the address carried the account (`?account_id=…`): the version was added with a second `?`, so the server refused the request.

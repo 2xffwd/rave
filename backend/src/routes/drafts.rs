@@ -437,7 +437,10 @@ pub fn build_draft_rfc822(req: &SaveDraftRequest, from_email: &str, message_id: 
         .parse()
         .map_err(|e: lettre::address::AddressError| e.to_string())?;
 
+    // keep_bcc: these bytes are only stored in Drafts, never sent, and
+    // reopening the draft reads Bcc back from them; lettre drops it otherwise.
     let mut builder = lettre::Message::builder()
+        .keep_bcc()
         .message_id(Some(message_id.to_string()))
         .from(from_mailbox.clone())
         .subject(&req.subject);
@@ -532,6 +535,16 @@ mod draft_build_tests {
     fn recipients_are_kept() {
         let bytes = build_draft_rfc822(&req("bob@example.com"), "anna@example.com", "<x@draft>").unwrap();
         assert!(String::from_utf8_lossy(&bytes).contains("To: bob@example.com"));
+    }
+
+    #[test]
+    fn a_draft_keeps_its_bcc() {
+        let mut r = req("bob@example.com");
+        r.bcc = "Carl <carl@example.org>, dana@example.net".into();
+        let bytes = build_draft_rfc822(&r, "anna@example.com", "<x@draft>").unwrap();
+        let text = String::from_utf8_lossy(&bytes);
+        let bcc = text.lines().find(|l| l.starts_with("Bcc:")).expect("Bcc header kept");
+        assert!(bcc.contains("carl@example.org") && bcc.contains("dana@example.net"), "{bcc}");
     }
 
     #[test]
