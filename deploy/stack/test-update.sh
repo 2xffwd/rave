@@ -25,7 +25,7 @@ check() {
 }
 
 FILES=(docker-compose.yml compose.build.yml compose.imaps.yml compose.ocr.yml compose.office.yml
-  .env.example Caddyfile README.md rave-stack dovecot/dovecot.conf dovecot/start.sh
+  compose.editors.yml .env.example Caddyfile Caddyfile.editors README.md rave-stack dovecot/dovecot.conf dovecot/start.sh
   tika/Dockerfile tika/install-ocr-langs.sh tika/tika-config.xml tika/tika-config-ocr.xml)
 
 # --- docker stand-in -------------------------------------------------------------
@@ -177,6 +177,12 @@ ocr_stack "$O2" 'COMPOSE_FILE="docker-compose.yml:./compose.ocr.yml"'
 check "compose.ocr.yml alone, quoted: update runs" bash -c "bash '$O2/rave-stack' update 0.9.0 >'$TMP/out' 2>&1"
 check "compose.ocr.yml alone, quoted: docker-compose.yml left" grep -qx 'COMPOSE_FILE="docker-compose.yml"' "$O2/.env"
 check "compose.ocr.yml: the shipped file is a valid, empty compose file" grep -qx 'services: {}' "$HERE/compose.ocr.yml"
+
+# --- Every compose file and Caddyfile of the stack is one an update brings ----------
+for f in "$HERE"/compose.*.yml "$HERE"/Caddyfile*; do
+  f=$(basename "$f")
+  check "update brings $f" bash -c "sed -n '/^STACK_FILES=(/,/^)/p' '$HERE/rave-stack' | grep -qw -- '$f'"
+done
 
 # --- The update goes on when an image cannot be pulled ------------------------------
 : >"$FAKE_LOG"

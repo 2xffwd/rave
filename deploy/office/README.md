@@ -33,6 +33,9 @@ on (`FILES_ENABLED=true`).
 
 On its own, beside any Rave:
 
+The image is published with each Rave release as `ghcr.io/henrikekblad/rave-office:<version>`
+(amd64, arm64); use the version of your Rave. Or build it (below, `rave-office`):
+
 ```sh
 docker build -t rave-office deploy/office            # about 470 MB; downloads ~800 MB of releases
 
