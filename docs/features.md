@@ -102,6 +102,10 @@ More in [attachment search](attachment-search.md).
   people you write to most recently (or A–Z). Templates, *Send later*, undo send, a
   reminder when the text mentions an attachment that is not there, and in-browser PGP.
 - Attachment previews: images, and PDFs drawn with pdf.js (page counter, zoom, pinch on phones).
+  A picture zooms (the buttons, `+`/`-`, `0` to fit, `1` for 100 %, the wheel, a pinch), pans
+  when zoomed, and its view turns a quarter with `R`/`Shift+R` for a photo lying on its side;
+  *Quick edit* rotates, flips, resizes (*For mail*, 50 % or a long side in pixels) or crops it
+  on the server, previewed first, and saves the result to Files as a copy.
   Word, Excel, PowerPoint and OpenDocument files open as PDF too when the server has
   [Gotenberg](../deploy/stack/README.md#office-previews) (optional, `OFFICE_CONVERTER_URL`).
 - Print a message from the toolbar's *⋯* menu, also on phones and in the Android app (Android's
@@ -398,6 +402,11 @@ at the bottom on phones (Settings → Mobile). Its sidebar has *My files* (a tre
   rename and move too. Delete puts things in the trash (Undo in the toast); the trash restores
   them, or deletes some or all forever after asking. *Details* (the ⓘ) shows a file's dates,
   where it is, its tags, the mail it came from (a link to the message) and its versions.
+- **Pictures**: the preview zooms and turns the view as for attachments, and *Quick edit*
+  rotates, flips, resizes or crops a JPEG, PNG, WebP, TIFF or GIF on the server (EXIF
+  orientation applied first, up to 50 megapixels), shown first, with Undo for each step. Save
+  makes a new version of the same format (JPEG at quality 90; the earlier one stays in the
+  versions); a GIF is saved as a PNG beside it. Heavier editing is PhotoCraft's (*Edit*).
 - **Phones**: a tap opens the preview, the ⋯ opens the actions in a sheet (including Select),
   the places are in the ☰ drawer, and Upload is the round button.
 
