@@ -815,7 +815,17 @@ make_package rave-1.0.5 "$TMP/rave_1.0.5_linux_$ARCH.tar.gz"
 check "update, Tika here, hint shown before: runs" ufile --file "$TMP/rave_1.0.5_linux_$ARCH.tar.gz"
 check "update, Tika here, hint shown before: not again" bash -c "! grep -q 'tika remove' '$TMP/out'"
 
-# --- Tika: optional since 0.18; rave-admin tika remove|status -------------------------
+# --- Tika: optional since 0.18; rave-admin tika remove|status, install.sh's default -------
+check "install.sh: Tika off by default on a new install" grep -qx 'RAVE_TIKA=${RAVE_TIKA:-$(tika_default)}' "$HERE/install.sh"
+check "install.sh: a Tika set up here is kept" bash -c "sed -n '/^tika_default() {/,/^}/p' '$HERE/install.sh' | grep -q 'tika.service'"
+check "install.sh: OCR no longer needs Tika" bash -c "! grep -q 'needs Tika' '$HERE/install.sh'"
+check "install.sh: Tika set up by rave-admin" grep -q 'rave-admin tika setup' "$HERE/install.sh"
+check "install.sh: no Tika of its own" bash -c "! grep -qE '^TIKA_(VERSION|SHA512)=' '$HERE/install.sh'"
+check "install.sh: TIKA_OCR only with Tika" bash -c "grep -q 'RAVE_TIKA == 1 && \$RAVE_OCR == 1 ]] && TIKA_LINES+=' '$HERE/install.sh'"
+check "install.sh and rave-admin: the same line without Tika" bash -c \
+  "grep -qF '\"# TIKA_URL: Tika is not installed (rave-admin tika install adds it)\"' '$HERE/install.sh' &&
+   grep -qF '\"# TIKA_URL: Tika is not installed (rave-admin tika install adds it)\"' '$ADMIN'"
+check "rave-admin: the Tika download is pinned" bash -c "grep -qE '^TIKA_SHA512=[0-9a-f]{128}\$' '$ADMIN'"
 cat >"$BIN/getent" <<'EOF'
 #!/usr/bin/env bash
 # The tika user and group while $FAKE_DIR/tika.user exists; the rest as it is.

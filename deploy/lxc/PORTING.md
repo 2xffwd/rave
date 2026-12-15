@@ -24,8 +24,8 @@ framework splits a script in three files; this is what goes where.
 | Root/OS checks, `apt-get update` | `setting_up_container`, `network_check`, `update_os`. |
 | Package installation | `$STD apt-get install -y ...` (the same package list). |
 | Downloading and checking the release tarball (`rave-admin update --install-only`) | `fetch_and_deploy_gh_release "rave" "henrikekblad/rave" "prebuild" "latest" "/opt/rave/<version>" "rave_*_linux_amd64.tar.gz"`, but it does not check `SHA256SUMS` and has no `current`/`previous` links. Keeping `rave-admin update` is simpler and keeps the checksum check and rollback; their reviewers may ask for the helper. They record the version in `~/.rave` (`check_for_gh_release`); `rave-admin` reads it from `/opt/rave/current`. |
-| Tika jar download with a pinned SHA-512 | Plain `curl` + `sha512sum -c` (no helper for Maven/Apache downloads). |
-| Writing `dovecot.conf`, `tika-config.xml`, `rave.env`, the units | Unchanged (heredocs). Their style puts each step between `msg_info`/`msg_ok`. |
+| Tika (optional, `RAVE_TIKA=1`; off by default since 0.18): `rave-admin tika setup` downloads the jar with a pinned SHA-512 and writes its config and unit | Leave it out of the install script, as chat: Rave 0.18 and later reads attachment text itself. A note in `rave.json` (`rave-admin tika install` for xlsb and Word/Excel 95 files) is enough. |
+| Writing `dovecot.conf`, `rave.env`, the units | Unchanged (heredocs). Their style puts each step between `msg_info`/`msg_ok`. |
 | `rave-admin` (separate file) | Must be written by the install script (a heredoc) or downloaded from this repository; they do not ship extra files. |
 | Chat (`RAVE_CHAT`, `rave-admin chat enable`) | Leave it out of the install script: it downloads more release binaries (Continuwuity, mautrix bridges, yq; SHA-256 pinned in `rave-admin`) and the stack's `chat/*.sh` from this repository's tag. A note in `rave.json` (`rave-admin chat enable` for WhatsApp, Signal ...) is enough; `update_script()` keeps it current through `rave-admin update`. |
 | Summary | `motd_ssh`, `customize`, `cleanup_lxc` at the end. |
@@ -66,8 +66,8 @@ framework splits a script in three files; this is what goes where.
 
 ## Things their review will look at
 
-- Only Debian packages plus two downloads: the Rave release (SHA-256 checked) and the Tika jar
-  (SHA-512 pinned). Chat, if an administrator turns it on later, adds pinned release binaries
+- Only Debian packages plus one download: the Rave release (SHA-256 checked). Tika, if an
+  administrator adds it, is a jar with a pinned SHA-512 and Debian's Java. Chat, if an administrator turns it on later, adds pinned release binaries
   from Continuwuity's Forgejo and the mautrix and yq GitHub releases, and Debian's `ffmpeg`.
 - Nothing listens publicly except Rave (and Caddy/IMAPS when chosen).
 - `nesting=1`, no `keyctl`, unprivileged.

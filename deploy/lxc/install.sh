@@ -5,9 +5,10 @@
 #   rave      the webmail, from the GitHub release (/opt/rave/<version>)
 #   dovecot   the mail store (Debian's Dovecot 2.4): IMAP, LMTP, ManageSieve
 #             and the doveadm HTTP API, on localhost only
-#   tika      Apache Tika server (Java), a second reader of attachment text
-#             (Rave 0.18 and later reads PDF and Office files itself);
-#             optional OCR with Tesseract for releases before 0.18
+#   tika      optional (RAVE_TIKA=1): Apache Tika server (Java), a second
+#             reader of attachment text. Rave 0.18 and later reads PDF, Office
+#             and OpenDocument files itself; Tika only adds xlsb and Word/Excel
+#             95 files (rave-admin tika install|remove later)
 #   caddy     optional HTTPS with automatic certificates (Debian's package)
 #
 # Run it as root inside a fresh Debian 13 container or VM. It can be run again:
@@ -30,7 +31,7 @@
 #                        default the private ranges)
 #   RAVE_OCR             1: Debian's Tesseract language packages (Rave's 12
 #                        interface languages and RAVE_OCR_LANGS) for Rave's
-#                        OCR, and OCR in Tika for releases before 0.18
+#                        OCR, and OCR in Tika (RAVE_TIKA=1) for releases before 0.18
 #                        (default 0; Rave 0.18 and later read scans in its
 #                        interface languages either way, with its own data)
 #   RAVE_OCR_LANGS       Tesseract languages joined with '+' (swe+eng); other
@@ -41,8 +42,12 @@
 #   RAVE_ADMIN_USER      login (e-mail address) of a first user, made an administrator
 #   RAVE_ADMIN_PASSWORD  their password (default: a random one, printed at the end)
 #   RAVE_ADMIN_REQUIRE_2FA  true (default) or false
-#   RAVE_TIKA            0: no Tika (Rave 0.18 and later reads attachment text
-#                        itself; before 0.18 only the names are indexed)
+#   RAVE_TIKA            1: Apache Tika as well, for xlsb and Word/Excel 95
+#                        attachments (Java, up to 1.5 GB of memory). Default 0
+#                        on a new install: Rave 0.18 and later reads attachment
+#                        text itself. A re-run keeps a Tika that is installed;
+#                        RAVE_TIKA=0 then stops it (rave-admin tika remove
+#                        also removes it and Java)
 #   RAVE_CHAT            chat with the internal homeserver and bridges:
 #                        1 for WhatsApp and Signal, or the bridges, e.g.
 #                        whatsapp,signal,slack (rave-admin chat enable; not
@@ -57,12 +62,6 @@ set -euo pipefail
 
 REPO=henrikekblad/rave
 RAVE_SOURCE_DEFAULT="https://raw.githubusercontent.com/$REPO/main/deploy/lxc"
-TIKA_VERSION=3.4.0
-TIKA_SHA512=1ec5ae58fcd3116e6955c8c9dad992e137c686e5deade4e63bd52e04b8fc660e037dcc9915b028e17079029881852d07427aae983697abb47d310a29158d6638
-TIKA_URLS=(
-  "https://archive.apache.org/dist/tika/$TIKA_VERSION/tika-server-standard-$TIKA_VERSION.jar"
-  "https://dlcdn.apache.org/tika/$TIKA_VERSION/tika-server-standard-$TIKA_VERSION.jar"
-)
 
 CONF_DIR=/etc/rave
 INSTALL_CONF=$CONF_DIR/install.conf
@@ -120,8 +119,20 @@ ask() { # ask VAR "question" default
   fi
 }
 
+# Tika: off on a new install (Rave 0.18 and later reads attachment text
+# itself). Unless RAVE_TIKA is given or remembered, one set up here (by an
+# earlier install.sh, which had it on by default, or rave-admin tika install)
+# is kept: a changed default never takes it away.
+tika_default() {
+  if [[ -f /etc/systemd/system/tika.service ]] || systemctl is-enabled -q tika 2>/dev/null; then
+    echo 1
+  else
+    echo 0
+  fi
+}
+
 if ((INTERACTIVE && FIRST_RUN)); then
-  echo "${C_B}Rave for Debian 13${C_0}: webmail, mail store (Dovecot) and attachment search (Tika)."
+  echo "${C_B}Rave for Debian 13${C_0}: webmail, mail store (Dovecot) and attachment search."
   echo "Press Enter to take the default in brackets."
   echo
   ask RAVE_HTTPS "HTTPS: caddy (here, Let's Encrypt), proxy (your reverse proxy) or none (LAN test)" proxy
@@ -153,6 +164,9 @@ if ((INTERACTIVE && FIRST_RUN)); then
     echo "  pol, por, jpn, chi_sim … (list: apt-cache search tesseract-ocr-). More languages = slower OCR."
     ask RAVE_OCR_LANGS "OCR languages" swe+eng
   fi
+  echo "  Rave reads PDF, Office and OpenDocument attachments itself. Apache Tika (Java, up to"
+  echo "  1.5 GB of memory) also reads xlsb and Word/Excel 95 files; rave-admin tika install adds it later."
+  ask RAVE_TIKA "Apache Tika for those rare formats? 0/1" "$(tika_default)"
   ask RAVE_IMAPS "IMAPS on port 993 for Thunderbird, phones etc.? 0/1" 0
   ask RAVE_ADMIN_USER "First user, an administrator (e-mail address; empty: none now)" ""
   echo "  Two-step verification for administrators: an authenticator app (TOTP) or a passkey. A passkey"
@@ -166,7 +180,7 @@ RAVE_OCR_LANGS=${RAVE_OCR_LANGS:-swe+eng}
 RAVE_IMAPS=${RAVE_IMAPS:-0}
 RAVE_IMAPS_CERT=${RAVE_IMAPS_CERT:-}
 RAVE_IMAPS_KEY=${RAVE_IMAPS_KEY:-}
-RAVE_TIKA=${RAVE_TIKA:-1}
+RAVE_TIKA=${RAVE_TIKA:-$(tika_default)}
 RAVE_ADMIN_REQUIRE_2FA=${RAVE_ADMIN_REQUIRE_2FA:-true}
 RAVE_TRUSTED_PROXIES=${RAVE_TRUSTED_PROXIES:-}
 RAVE_RELEASE_BASE=${RAVE_RELEASE_BASE:-https://github.com/$REPO/releases/download}
@@ -184,7 +198,6 @@ RAVE_ADMIN_USER=${RAVE_ADMIN_USER,,}
 if [[ -n $RAVE_IMAPS_CERT || -n $RAVE_IMAPS_KEY ]]; then
   [[ -r $RAVE_IMAPS_CERT && -r $RAVE_IMAPS_KEY ]] || die "RAVE_IMAPS_CERT and RAVE_IMAPS_KEY must both be readable files"
 fi
-if [[ $RAVE_OCR == 1 && $RAVE_TIKA == 0 ]]; then die "RAVE_OCR=1 needs Tika (RAVE_TIKA=1)"; fi
 
 # Where Rave listens and whom it believes about client addresses.
 case $RAVE_HTTPS in
@@ -246,10 +259,6 @@ getent passwd rave >/dev/null || useradd --system --gid rave --home-dir "$DATA_D
 # Rave reads the Maildirs (Administration → Export) through the vmail group;
 # rave-admin keeps the homes group-readable (see rave-mailhomes.path).
 usermod -a -G vmail rave
-if [[ $RAVE_TIKA == 1 ]]; then
-  getent group tika >/dev/null || groupadd --system tika
-  getent passwd tika >/dev/null || useradd --system --gid tika --home-dir /var/lib/tika --no-create-home --shell /usr/sbin/nologin tika
-fi
 install -d -m 0755 /opt/rave "$CONF_DIR"
 install -d -o rave -g rave -m 0700 "$DATA_DIR"
 install -d -o root -g root -m 0700 /var/backups/rave
@@ -273,7 +282,7 @@ chown rave:rave "$KEY_FILE"
 chmod 0600 "$KEY_FILE"
 DOVEADM_KEY=$(cat "$KEY_FILE")
 [[ $DOVEADM_KEY =~ ^[0-9a-f]+$ ]] || die "$KEY_FILE must hold the key as hex (delete it to make a new one)"
-ok "users vmail and rave$([[ $RAVE_TIKA == 1 ]] && echo ", tika"); mail in $MAIL_ROOT, users in $PASSWD"
+ok "users vmail and rave; mail in $MAIL_ROOT, users in $PASSWD"
 
 # --- Dovecot -------------------------------------------------------------------
 msg "Dovecot"
@@ -321,7 +330,7 @@ cat >/etc/dovecot/dovecot.conf <<EOF
 #   ManageSieve 127.0.0.1:4190  Rave's filter editor
 #   doveadm API 127.0.0.1:8080  Rave's Administration (export, deletion)
 #
-# No full-text index: Rave keeps its own and reads attachments through Tika.
+# No full-text index: Rave keeps its own and reads attachments itself.
 
 dovecot_config_version = 2.4.0
 dovecot_storage_version = 2.4.0
@@ -477,130 +486,6 @@ systemctl enable -q dovecot
 systemctl restart dovecot
 ok "Dovecot $(dovecot --version | cut -d' ' -f1): IMAP, LMTP, ManageSieve and doveadm API on localhost$([[ $RAVE_IMAPS == 1 ]] && echo ", IMAPS on 993")"
 
-# --- Tika ------------------------------------------------------------------------
-TIKA_JAR=/opt/tika/tika-server-standard-$TIKA_VERSION.jar
-if [[ $RAVE_TIKA == 1 ]]; then
-  msg "Apache Tika $TIKA_VERSION"
-  install -d -m 0755 /opt/tika /etc/tika
-  if [[ ! -f $TIKA_JAR ]] || ! echo "$TIKA_SHA512  $TIKA_JAR" | sha512sum -c --status; then
-    tmp=$(mktemp)
-    got=0
-    for u in "${TIKA_URLS[@]}"; do
-      if curl -fsSL --retry 3 -o "$tmp" "$u"; then
-        got=1
-        break
-      fi
-    done
-    ((got)) || die "could not download the Tika server ($TIKA_VERSION)"
-    echo "$TIKA_SHA512  $tmp" | sha512sum -c --status || die "the Tika download does not match its SHA-512 checksum"
-    install -m 0644 "$tmp" "$TIKA_JAR"
-    rm -f "$tmp"
-  fi
-  if [[ $RAVE_OCR == 1 ]]; then
-    TIKA_MEMORY=${RAVE_TIKA_MEMORY:-2560M}
-    TIKA_TASK_MS=120000
-    OCR_PARSERS=$(
-      cat <<EOF
-  <parsers>
-    <parser class="org.apache.tika.parser.DefaultParser">
-      <parser-exclude class="org.apache.tika.parser.pdf.PDFParser"/>
-      <parser-exclude class="org.apache.tika.parser.ocr.TesseractOCRParser"/>
-    </parser>
-    <parser class="org.apache.tika.parser.pdf.PDFParser">
-      <params>
-        <param name="ocrStrategy" type="string">auto</param>
-      </params>
-    </parser>
-    <parser class="org.apache.tika.parser.ocr.TesseractOCRParser">
-      <params>
-        <param name="language" type="string">$RAVE_OCR_LANGS</param>
-        <param name="timeoutSeconds" type="int">120</param>
-      </params>
-    </parser>
-  </parsers>
-EOF
-    )
-  else
-    TIKA_MEMORY=${RAVE_TIKA_MEMORY:-1536M}
-    TIKA_TASK_MS=60000
-    OCR_PARSERS=""
-  fi
-  cat >/etc/tika/tika-config.xml <<EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!-- Written by Rave's install.sh; rerunning it rewrites this file. As the
-     Docker stack's tika/tika-config$([[ $RAVE_OCR == 1 ]] && echo -ocr).xml. Each file is parsed in a
-     forked Java process (1 GB heap); tika.service caps the whole at $TIKA_MEMORY. -->
-<properties>
-$OCR_PARSERS
-  <server>
-    <params>
-      <taskTimeoutMillis>$TIKA_TASK_MS</taskTimeoutMillis>
-      <maxFiles>2000</maxFiles>
-      <forkedJvmArgs>
-        <arg>-Xmx1g</arg>
-        <arg>-XX:+ExitOnOutOfMemoryError</arg>
-      </forkedJvmArgs>
-    </params>
-  </server>
-</properties>
-EOF
-  chmod 0644 /etc/tika/tika-config.xml
-  cat >/etc/systemd/system/tika.service <<EOF
-# Written by Rave's install.sh. Apache Tika server for Rave's attachment
-# search: localhost only, no state, parses untrusted files.
-[Unit]
-Description=Apache Tika server (Rave attachment search)
-After=network.target
-
-[Service]
-Type=simple
-User=tika
-Group=tika
-Environment=HOME=/var/lib/tika
-ExecStart=/usr/bin/java -Xmx256m -jar $TIKA_JAR --host 127.0.0.1 --port 9998 --config /etc/tika/tika-config.xml
-StateDirectory=tika
-StateDirectoryMode=0700
-WorkingDirectory=/var/lib/tika
-Restart=on-failure
-RestartSec=5
-SuccessExitStatus=143
-MemoryMax=$TIKA_MEMORY
-TasksMax=512
-
-NoNewPrivileges=yes
-ProtectSystem=strict
-ProtectHome=yes
-PrivateTmp=yes
-PrivateDevices=yes
-ProtectKernelTunables=yes
-ProtectKernelModules=yes
-ProtectKernelLogs=yes
-ProtectControlGroups=yes
-ProtectClock=yes
-ProtectHostname=yes
-RestrictNamespaces=yes
-RestrictRealtime=yes
-RestrictSUIDSGID=yes
-LockPersonality=yes
-RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
-# No way out, as on the stack's internal network: it parses untrusted files.
-IPAddressAllow=localhost
-IPAddressDeny=any
-SystemCallArchitectures=native
-CapabilityBoundingSet=
-AmbientCapabilities=
-UMask=0077
-
-[Install]
-WantedBy=multi-user.target
-EOF
-  ok "Tika server $TIKA_VERSION (SHA-512 checked), memory cap $TIKA_MEMORY$([[ $RAVE_OCR == 1 ]] && echo ", OCR: $RAVE_OCR_LANGS")"
-else
-  if systemctl list-unit-files tika.service >/dev/null 2>&1; then
-    systemctl disable -q --now tika 2>/dev/null || true
-  fi
-fi
-
 # --- rave-admin --------------------------------------------------------------------
 msg "rave-admin"
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd || true)
@@ -620,13 +505,16 @@ ok "/usr/local/sbin/rave-admin"
 
 # --- Settings files ---------------------------------------------------------------
 msg "Settings"
-TIKA_URL_LINE="TIKA_URL=http://127.0.0.1:9998"
-[[ $RAVE_TIKA == 1 ]] || TIKA_URL_LINE="# TIKA_URL: Tika is not installed (RAVE_TIKA=0)"
+# As rave-admin tika install|remove write them (tika_env).
+TIKA_LINES="TIKA_URL=http://127.0.0.1:9998"
+[[ $RAVE_TIKA == 1 && $RAVE_OCR == 1 ]] && TIKA_LINES+=$'\nTIKA_OCR=true\nTIKA_TIMEOUT_SECS=60'
+[[ $RAVE_TIKA == 1 ]] || TIKA_LINES="# TIKA_URL: Tika is not installed (rave-admin tika install adds it)"
 OCR_LINES=""
 if [[ $RAVE_OCR == 1 ]]; then
   # Rave's built-in OCR (0.18 and later) reads with Debian's language data,
-  # which is tessdata_fast as Rave ships it; TIKA_OCR is for older releases.
-  OCR_LINES=$'TIKA_OCR=true\nTIKA_TIMEOUT_SECS=60\nOCR_TESSDATA=/usr/share/tesseract-ocr/5/tessdata'
+  # which is tessdata_fast as Rave ships it; TIKA_OCR (above) is for older
+  # releases with Tika.
+  OCR_LINES='OCR_TESSDATA=/usr/share/tesseract-ocr/5/tessdata'
   # Unset, Rave picks English and its users' interface languages itself.
   [[ $RAVE_OCR_LANGS == swe+eng ]] || OCR_LINES+=$'\nOCR_LANGS='"$RAVE_OCR_LANGS"
 fi
@@ -662,7 +550,7 @@ SIEVE_SCRIPT=active
 LMTP_HOST=127.0.0.1
 LMTP_PORT=24
 LMTP_RECIPIENT={login}
-$TIKA_URL_LINE
+$TIKA_LINES
 $OCR_LINES
 SERVER_SEARCH=off
 FETCH_ACCOUNTS_ENABLED=true
@@ -749,6 +637,19 @@ tmp=$(mktemp "$CONF_DIR/.install.conf.XXXXXX")
 chmod 0600 "$tmp"
 mv "$tmp" "$INSTALL_CONF"
 ok "$RAVE_ENV (Rave's settings) and $INSTALL_CONF (these answers)"
+
+# --- Tika (optional) -------------------------------------------------------------
+# rave-admin sets it up (as rave-admin tika install does later), from the
+# answers just written; it is started with Rave below.
+TIKA_LEFT=0
+if [[ $RAVE_TIKA == 1 ]]; then
+  msg "Apache Tika"
+  /usr/local/sbin/rave-admin tika setup
+elif [[ -f /etc/systemd/system/tika.service ]]; then
+  systemctl disable -q --now tika 2>/dev/null || true
+  TIKA_LEFT=1
+  warn "Tika stopped (RAVE_TIKA=0); rave-admin tika remove also removes it and Java"
+fi
 
 # --- systemd units for Rave ----------------------------------------------------------
 cat >/etc/systemd/system/rave.service <<EOF
@@ -982,6 +883,11 @@ echo "  Settings:    $RAVE_ENV  (then: systemctl restart rave)"
 echo "  Status:      rave-admin status"
 echo "  Update:      rave-admin update   (keeps the previous version: rave-admin rollback)"
 echo "  Backup:      rave-admin backup /path/to/dir"
+if [[ $RAVE_TIKA == 1 ]]; then
+  echo "  Tika:        on, for xlsb and Word/Excel 95 attachments (optional: rave-admin tika remove)"
+elif ((TIKA_LEFT)); then
+  echo "  Tika:        stopped; rave-admin tika remove removes it and Java, tika install starts it again"
+fi
 echo "  Data:        mail $MAIL_ROOT, users $PASSWD, Rave $DATA_DIR"
 [[ $RAVE_IMAPS == 1 ]] && echo "  IMAPS:       $RAVE_DOMAIN port 993, the Rave login and password"
 if [[ -n $CHAT_NOTE ]]; then

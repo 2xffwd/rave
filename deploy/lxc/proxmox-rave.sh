@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Rave on Proxmox VE: creates a Debian 13 LXC container and installs Rave in
-# it with deploy/lxc/install.sh (webmail + Dovecot + Tika, no Docker).
+# it with deploy/lxc/install.sh (webmail + Dovecot, optional Tika, no Docker).
 #
 # On the Proxmox VE 8 or 9 host, as root:
 #
@@ -18,6 +18,8 @@
 #   RAVE_DOMAIN RAVE_HTTPS(caddy|proxy|none) RAVE_VERSION RAVE_OCR(0|1)
 #   RAVE_OCR_LANGS RAVE_IMAPS(0|1) RAVE_ADMIN_USER RAVE_ADMIN_PASSWORD
 #   RAVE_ADMIN_REQUIRE_2FA(true|false)
+#   RAVE_TIKA        1: Apache Tika as well (xlsb, Word/Excel 95 files);
+#                    default 0, not asked (later: rave-admin tika install)
 #   RAVE_CHAT        chat with the internal homeserver and bridges: 1, or
 #                    the bridges (whatsapp,signal,slack); not asked
 #   RAVE_INSTALL_REF  git ref the installer is taken from (default: the
@@ -329,7 +331,7 @@ chmod 0600 "$envfile"
 trap 'rm -f "$envfile"' EXIT
 {
   for v in RAVE_DOMAIN RAVE_HTTPS RAVE_VERSION RAVE_OCR RAVE_OCR_LANGS RAVE_IMAPS RAVE_ADMIN_USER \
-    RAVE_ADMIN_PASSWORD RAVE_ADMIN_REQUIRE_2FA RAVE_CHAT; do
+    RAVE_ADMIN_PASSWORD RAVE_ADMIN_REQUIRE_2FA RAVE_TIKA RAVE_CHAT; do
     [[ -n ${!v:-} ]] && printf '%s=%q\n' "$v" "${!v}"
   done
   printf 'RAVE_SOURCE=%q\n' "$RAW/$RAVE_INSTALL_REF/deploy/lxc"
@@ -341,7 +343,7 @@ if [[ $DRY_RUN == 1 ]]; then
 fi
 run pct push "$CTID" "$envfile" /root/rave-lxc/install.env --perms 0600
 
-msg_info "Installing Rave (packages, Dovecot, Tika, Rave): a few minutes"
+msg_info "Installing Rave (packages, Dovecot, Rave): a few minutes"
 STEP="running the installer inside the container (its output is above)"
 run pct exec "$CTID" -- bash -c 'export LC_ALL=C.UTF-8; set -a; . /root/rave-lxc/install.env; set +a; rm -f /root/rave-lxc/install.env; bash /root/rave-lxc/install.sh'
 # `pct exec` has no /usr/local on its PATH; installers from 0.6.0 did not link rave-admin there.

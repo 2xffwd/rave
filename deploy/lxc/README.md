@@ -1,7 +1,7 @@
 # Rave without Docker: Debian 13 and Proxmox LXC
 
 The same setup as the [Docker stack](../stack/README.md) (Rave and a Dovecot mail store, with
-Apache Tika as an optional second reader of attachment text), installed from Debian 13 packages
+Apache Tika as an optional second reader of attachment text, off on new installs), installed from Debian 13 packages
 and Rave's release tarball, with systemd services instead of containers. For a Proxmox VE host there is a
 script that makes the container and runs the installer in it:
 [docs/proxmox.md](../../docs/proxmox.md).
@@ -9,7 +9,7 @@ script that makes the container and runs the installer in it:
 | File | |
 |---|---|
 | `install.sh` | Runs as root inside a fresh Debian 13 (trixie) container or VM and installs everything. Safe to run again. |
-| `rave-admin` | Users, administrators, export, backup, update and rollback; installed as `/usr/local/sbin/rave-admin`. The counterpart of the stack's `rave-stack`. |
+| `rave-admin` | Users, administrators, export, backup, update and rollback, chat and Tika; installed as `/usr/local/sbin/rave-admin`. The counterpart of the stack's `rave-stack`. |
 | `proxmox-rave.sh` | Runs on a Proxmox VE 8/9 host: creates the LXC container and runs `install.sh` in it. |
 | `PORTING.md` | Notes for porting it to community-scripts.org's framework. |
 
@@ -30,11 +30,11 @@ environment (the list is at the top of `install.sh`):
 | `RAVE_DOMAIN` | (asked) | The host name in the browser. Passkeys and the OAuth redirect addresses are made from it. |
 | `RAVE_HTTPS` | `proxy` | `proxy`: your reverse proxy elsewhere forwards to port 3001. `caddy`: Debian's Caddy here, with a Let's Encrypt certificate (DNS pointing here, ports 80 and 443 open). `none`: plain http on the LAN, for a test only. |
 | `RAVE_VERSION` | latest release | e.g. `0.6.0`. |
-| `RAVE_OCR`, `RAVE_OCR_LANGS` | `0`, `swe+eng` | Rave (0.18 and later) reads scanned PDFs and photos itself ([built-in OCR](../../docs/attachment-search.md#built-in-ocr)), in English and its users' interface languages, with the language data in the release. `1` installs Debian's `tesseract-ocr-<code>` packages for Rave's 12 interface languages and those in `RAVE_OCR_LANGS`, and points Rave at them (`OCR_TESSDATA`); a `RAVE_OCR_LANGS` other than `swe+eng` also fixes Rave's `OCR_LANGS`. Tika's OCR is set up as well, for releases before 0.18. |
+| `RAVE_OCR`, `RAVE_OCR_LANGS` | `0`, `swe+eng` | Rave (0.18 and later) reads scanned PDFs and photos itself ([built-in OCR](../../docs/attachment-search.md#built-in-ocr)), in English and its users' interface languages, with the language data in the release. `1` installs Debian's `tesseract-ocr-<code>` packages for Rave's 12 interface languages and those in `RAVE_OCR_LANGS`, and points Rave at them (`OCR_TESSDATA`); a `RAVE_OCR_LANGS` other than `swe+eng` also fixes Rave's `OCR_LANGS`. With `RAVE_TIKA=1`, Tika's OCR is set up as well, for releases before 0.18. |
 | `RAVE_IMAPS` | `0` | IMAPS on port 993 for Thunderbird, Apple Mail or a phone. `RAVE_IMAPS_CERT`/`RAVE_IMAPS_KEY` give the certificate; otherwise a self-signed one is made. |
 | `RAVE_ADMIN_USER`, `RAVE_ADMIN_PASSWORD` | none | A first user who is an administrator. Without a password a random one is printed once. |
 | `RAVE_ADMIN_REQUIRE_2FA` | `true` | Administrators need two-step verification before Administration opens. |
-| `RAVE_TIKA` | `1` | `0` leaves Tika out (no Java, up to 1.5 GB less memory). Rave 0.18 and later reads PDF, Office and OpenDocument attachments itself, and Tika only adds rare formats; before 0.18 attachment names are indexed, not their text. |
+| `RAVE_TIKA` | `0` | `1` adds [Apache Tika](#tika-optional) (Java, up to 1.5 GB of memory) for the few formats Rave does not read itself: xlsb and Word/Excel 95. Rave 0.18 and later reads PDF, Office and OpenDocument attachments itself; before 0.18, without Tika only attachment names are indexed. Running `install.sh` again keeps a Tika that is installed (installs before 0.18 had it on by default) unless you give `RAVE_TIKA=0`, which stops it; `rave-admin tika remove` also removes it and Java. |
 | `RAVE_CHAT` | none | `1` (WhatsApp and Signal) or a list of bridges (`whatsapp,signal,slack`): turns on [chat with the bridges](#chat) at the end, with `rave-admin chat enable`. Not remembered: later it is `rave-admin chat enable` / `disable`. |
 | `RAVE_PORT`, `RAVE_TRUSTED_PROXIES` | `3001`, private ranges | Rave's port, and whose `X-Forwarded-For` it believes. Set it to your proxy's address (`10.0.0.5/32`): anything listed may claim any client address, so with all private ranges a LAN machine that reaches Rave directly can escape the per-source sign-in limits. |
 
@@ -48,7 +48,7 @@ settings.
 |---|---|---|---|
 | Rave | release tarball, `/opt/rave/<version>`, `/opt/rave/current` | `0.0.0.0:3001` (`127.0.0.1` with Caddy) | `rave` |
 | Dovecot 2.4 | Debian (`dovecot-core`, `-imapd`, `-lmtpd`, `-sieve`, `-managesieved`) | IMAP 143, LMTP 24, ManageSieve 4190, doveadm API 8080, all on localhost; IMAPS 993 if asked | mail as `vmail` |
-| Apache Tika 3.4.0 | `tika-server-standard` jar from Apache (SHA-512 pinned), Debian's Java 21 | `127.0.0.1:9998` | `tika` |
+| Apache Tika 3.4.0 (optional) | `tika-server-standard` jar from Apache (SHA-512 pinned), Debian's Java 21 | `127.0.0.1:9998` | `tika` |
 | Caddy (optional) | Debian | 80, 443 | `caddy` |
 | Continuwuity 26.11.1 (chat, optional) | static release binary, SHA-256 pinned, `/opt/rave-chat` | `127.0.0.1:8008` | `continuwuity` |
 | mautrix bridges (chat, optional) | release binaries, SHA-256 pinned, `/opt/rave-chat` | `127.0.0.1:<the bridge's port>` | `mautrix-<bridge>` |
@@ -63,7 +63,7 @@ Files:
 | `/etc/dovecot/auth/passwd` | The users (ARGON2ID hashes) and `doveadm-api.key`, owned by `rave`, mode 0600; Dovecot's auth process reads them as root. |
 | `/var/lib/rave` | Rave's data: per-user databases and search indexes, sessions, and the server keys that encrypt stored account logins. |
 | `/etc/dovecot/dovecot.conf` | Written by `install.sh` (Debian's original is `dovecot.conf.debian`). |
-| `/etc/tika/tika-config.xml` | Tika's limits (and OCR languages). |
+| `/etc/tika/tika-config.xml` | Tika's limits (and OCR languages), when Tika is installed. |
 | `/var/backups/rave/pre-update-*` | Copies of Rave's databases made before each update (the last three). |
 
 The systemd units (`rave`, `tika`) are sandboxed: `ProtectSystem=strict`, `NoNewPrivileges`,
@@ -161,6 +161,28 @@ Passwords go through Rave's own user directory helper (`rav-email-server user-di
 passwd-file`, run as `rave`): the same ARGON2ID parameters as `doveadm pw`, and the same lock
 as password changes and Administration in the web, so all of them can be used at any time.
 
+## Tika (optional)
+
+Rave 0.18 and later reads the text of PDF, Office (docx, xlsx, pptx, doc, xls, ppt), OpenDocument,
+RTF and text attachments itself, and scanned pages and photos with its built-in OCR
+([docs/attachment-search.md](../../docs/attachment-search.md)). Apache Tika only adds xlsb and
+Word/Excel 95 files, and a second try for files Rave's readers fail on. It costs Java and up to
+1.5 GB of memory (2.5 GB with OCR), so new installs leave it out.
+
+```bash
+rave-admin tika status     # installed?, running?, what Rave uses (TIKA_URL)
+rave-admin tika remove     # stop it, remove its unit, files and user, and Java if nothing else needs it
+rave-admin tika install    # set it up again (the same as RAVE_TIKA=1)
+```
+
+`remove` asks first (`--yes` skips that). It sets `RAVE_TIKA=0` in `install.conf`, so running
+`install.sh` again leaves Tika out, and takes `TIKA_URL` (and `TIKA_OCR`) out of the managed
+block of `rave.env`; a `TIKA_URL` for this machine's Tika among your own settings is commented
+out, one for a Tika elsewhere is kept. Java goes only if apt's autoremove would take it with no
+package depending on it; what else autoremove would take is left alone. Then Rave restarts
+(`--no-restart` leaves it). Attachments Rave already read keep their text in the search index.
+Before 0.18, Tika is what reads attachment text: remove it only after updating.
+
 ## Updating
 
 ```bash
@@ -228,7 +250,9 @@ lost, mail is not: it is in Dovecot). An older version is never installed by `up
 you add `--yes`.
 
 Debian's packages (Dovecot, Java, Caddy, ffmpeg) update with `apt upgrade` as usual. Tika is pinned in
-`install.sh` (`TIKA_VERSION`, `TIKA_SHA512`); a newer `install.sh` brings a newer one. With chat
+`rave-admin` (`TIKA_VERSION`, `TIKA_SHA512`); `rave-admin tika install` or `install.sh` run again
+with a newer `rave-admin` brings a newer one. With Tika installed, the first `rave-admin update`
+to each release from 0.18 on says once that it is optional ([Tika](#tika-optional)). With chat
 on, the homeserver and bridges are pinned in `rave-admin` and updated with Rave
 ([Chat](#chat)).
 
@@ -295,7 +319,10 @@ a refused tarball with a wrong checksum, rollback with the databases restored; a
 `install.sh`. `./test.sh` (offline, no root) checks the configuration changes against a scratch
 directory: added once, nothing else in an edited `dovecot.conf` changed, the old file back when
 Dovecot refuses it, and `update` replacing `rave-admin` with the release's and running it; and
-that `install.sh` and `rave-admin` write the same block and script. The chat part was tested in an unprivileged Proxmox container with nesting, amd64: a fresh
+that `install.sh` and `rave-admin` write the same block and script; and `rave-admin tika
+remove` against a scratch directory with stand-ins for apt (only Java's packages go, and only
+when nothing needs them; the managed block and your own settings), and the once-per-version hint
+after an update. The chat part was tested in an unprivileged Proxmox container with nesting, amd64: a fresh
 install, then `chat enable` with WhatsApp, Signal and Slack (each bridge's bot answers in a
 management room; Settings → Chat turns chat on and lists the bridges; WhatsApp's sign-in shows its
 QR code, Slack's its token form), restarts and a reboot, `backup`, an `update --file` that brought
