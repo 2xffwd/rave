@@ -5243,6 +5243,11 @@
     "actionsFor": "Actions for {name}",
     "selectAll": "Select all",
     "selectItem": "Select {name}",
+    "view": {
+      "label": "View",
+      "list": "List view",
+      "grid": "Grid view"
+    },
     "columns": {
       "name": "Name",
       "modified": "Modified",

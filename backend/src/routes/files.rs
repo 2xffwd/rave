@@ -56,6 +56,7 @@ pub mod codes {
     pub const IMAGE_TOO_LARGE: &str = "FILES_IMAGE_TOO_LARGE";
     pub const IMAGE_BAD_OPS: &str = "FILES_IMAGE_BAD_OPS";
     pub const IMAGE_FAILED: &str = "FILES_IMAGE_FAILED";
+    pub const NO_THUMBNAIL: &str = "FILES_NO_THUMBNAIL";
 }
 
 /// An error with its code, so a `detail` (a name, a path) can be added.
@@ -944,6 +945,71 @@ pub async fn preview_pdf(
     }
     let stem = Some(pdf_stem(&f.name)).filter(|s| !s.trim().is_empty()).unwrap_or_else(|| format!("file_{id}"));
     converted_pdf(&session, &services.db_pool_manager, &converter, ext, &data, &stem).await
+}
+
+#[derive(Debug, Deserialize, Default)]
+pub struct FileThumbQuery {
+    /// An older version's id; absent: the current one.
+    pub version: Option<i64>,
+    /// The file's etag as the list gave it: when it is the current one the
+    /// answer may be cached for good (a new version has a new etag).
+    pub v: Option<String>,
+}
+
+/// `GET /api/files/{id}/thumb[?version=][&v=etag]`: a picture's thumbnail
+/// for the grid view (`files::thumbs`, at most 256 px, JPEG or PNG), made
+/// on first view and kept per version. 415 `FILES_NO_THUMBNAIL` for what
+/// has none (not a picture this server reads, too large, broken); 404 for
+/// a folder or another user's file, as the content.
+pub async fn thumb(
+    Extension(session): Extension<SessionState>,
+    services: AppServices,
+    Path(id): Path<String>,
+    Query(q): Query<FileThumbQuery>,
+    headers: HeaderMap,
+) -> Result<Response, AppError> {
+    use crate::files::thumbs;
+    let id = parse_id(&id)?;
+    let version = q.version;
+    let (f, v) = run(&services, &session, move |c| {
+        let f = fdb::get(c, id)?;
+        let vid = version.or(f.current_version_id).ok_or(FilesError::NotFound)?;
+        Ok((f.clone(), fdb::version(c, id, vid)?))
+    })
+    .await?;
+    let no_thumb = || status(StatusCode::UNSUPPORTED_MEDIA_TYPE, codes::NO_THUMBNAIL, "This file has no thumbnail");
+    if f.is_folder() || kinds::kind_of(&f.name, &f.mime) != "images" {
+        return Err(no_thumb());
+    }
+    let etag = format!("t-{}", v.sha256);
+    let lasting = q.version.is_none() && q.v.as_deref() == Some(f.etag.as_str());
+    let cache = HeaderValue::from_static(if lasting { "private, max-age=31536000, immutable" } else { "private, no-cache" });
+    if let Some(inm) = headers.get(header::IF_NONE_MATCH).and_then(|v| v.to_str().ok())
+        && etag_listed(inm, &etag, true)
+    {
+        let mut res = StatusCode::NOT_MODIFIED.into_response();
+        let h = res.headers_mut();
+        if let Some(e) = quoted(&etag) {
+            h.insert(header::ETAG, e);
+        }
+        h.insert(header::CACHE_CONTROL, cache);
+        return Ok(res);
+    }
+    let store = store_for(&services, &session)?;
+    let made = thumbs::get_or_make(&store.blob_path(&v.sha256), v.size.max(0) as u64, &store.thumb_path(&v.sha256)).await.map_err(|e| {
+        tracing::error!(file = id, error = %e, "Files: a thumbnail could not be made");
+        AppError::InternalError("The thumbnail could not be made".into())
+    })?;
+    let Some(t) = made else { return Err(no_thumb()) };
+    let mut res = Response::new(Body::from(t.bytes));
+    let h = res.headers_mut();
+    h.insert(header::CONTENT_TYPE, HeaderValue::from_static(t.mime));
+    if let Some(e) = quoted(&etag) {
+        h.insert(header::ETAG, e);
+    }
+    h.insert(header::CACHE_CONTROL, cache);
+    super::untrusted::harden(h);
+    Ok(res)
 }
 
 /// The etag in an `If-Match` header (quotes and a weak `W/` taken off);

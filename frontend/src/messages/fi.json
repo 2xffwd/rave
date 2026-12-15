@@ -5243,6 +5243,11 @@
     "actionsFor": "Toiminnot: {name}",
     "selectAll": "Valitse kaikki",
     "selectItem": "Valitse {name}",
+    "view": {
+      "label": "Näkymä",
+      "list": "Luettelonäkymä",
+      "grid": "Ruudukkonäkymä"
+    },
     "columns": {
       "name": "Nimi",
       "modified": "Muokattu",

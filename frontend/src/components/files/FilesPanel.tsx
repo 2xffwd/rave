@@ -59,6 +59,7 @@ import { DemoLocked, LOCKED_CLASS, useDemo } from "@/components/shared/DemoLocke
 import { useUiStore } from "@/stores/useUiStore";
 import type { FileEntry, FileSort, UploadConflict } from "@/types/files";
 import { FileDetails } from "./FileDetails";
+import { FileGrid, FilesViewToggle } from "./FileGrid";
 import { FilePreview } from "./FilePreview";
 import { FilesSearchBar } from "./FilesSearchBar";
 import { FilesSidebar } from "./FilesSidebar";
@@ -115,6 +116,7 @@ export function FilesPanel() {
   const isMobile = useIsMobile();
   const rawPlace = useUiStore((s) => s.filesPlace);
   const setFilesPlace = useUiStore((s) => s.setFilesPlace);
+  const asGrid = useUiStore((s) => s.filesView === "grid");
   const place = useMemo(() => parsePlace(rawPlace), [rawPlace]);
   const goTo = useCallback((p: FilesPlace) => setFilesPlace(placeKey(p)), [setFilesPlace]);
   const enqueue = useUploadStore((s) => s.enqueue);
@@ -475,6 +477,23 @@ export function FilesPanel() {
         place.kind === "trash" ? t("emptyTrashText") : place.kind === "search" ? t("noResults") : place.kind === "recent" ? t("emptyRecent") : isMobile ? t("emptyFolderMobile") : t("emptyFolder");
       return <p className="p-8 text-center text-sm text-muted-foreground" data-testid="files-empty">{empty}</p>;
     }
+    if (asGrid) {
+      return (
+        <FileGrid
+          items={items}
+          isMobile={isMobile}
+          selected={selected}
+          onSelect={(ids) => setSelected(ids)}
+          onOpen={open}
+          actionsFor={actionsFor}
+          label={title}
+          selecting={selecting}
+          dropOnFolders={place.kind === "folder"}
+          onMoveInto={inTrash ? undefined : moveInto}
+          menuFor={menuFor}
+        />
+      );
+    }
     return (
       <FileTable
         items={items}
@@ -624,6 +643,7 @@ export function FilesPanel() {
               {t("emptyTrash")}
             </Button>
           )}
+          {!virtual && <FilesViewToggle />}
           {!isMobile && !virtual && (
             <Button
               variant="ghost"
@@ -637,8 +657,10 @@ export function FilesPanel() {
             </Button>
           )}
         </header>
-        <FilesSearchBar
-          value={place.kind === "search" ? place.query : virtual ? mailQuery : ""}
+        {/* The selection bar lies over the search bar, so the list does not move when a row is selected. */}
+        <div className="relative">
+          <FilesSearchBar
+            value={place.kind === "search" ? place.query : virtual ? mailQuery : ""}
           onSearch={(q) => {
             if (virtual) setMailQuery(q);
             else if (q) goTo({ kind: "search", query: q });
@@ -646,7 +668,7 @@ export function FilesPanel() {
           }}
         />
         {selected.size > 0 && !virtual && (
-          <div className="flex flex-wrap items-center gap-1 border-b border-border bg-primary/5 px-2 py-1.5 sm:px-4" role="toolbar" aria-label={t("selectionActions")} data-testid="files-selection-bar">
+          <div className="absolute inset-0 z-10 flex items-center gap-1 overflow-hidden border-b border-border bg-[color-mix(in_oklab,var(--primary)_5%,var(--background))] px-2 sm:px-4" role="toolbar" aria-label={t("selectionActions")} data-testid="files-selection-bar">
             <Button variant="ghost" size="icon-sm" aria-label={t("clearSelection")} onClick={() => (setSelected(new Set()), setSelecting(false))}>
               <X className="size-4" />
             </Button>
@@ -694,6 +716,7 @@ export function FilesPanel() {
             )}
           </div>
         )}
+        </div>
         <div className="min-h-0 flex-1 overflow-y-auto" data-testid="files-list">
           {listBody()}
         </div>

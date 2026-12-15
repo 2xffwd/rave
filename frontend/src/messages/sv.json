@@ -5243,6 +5243,11 @@
     "actionsFor": "Åtgärder för {name}",
     "selectAll": "Markera alla",
     "selectItem": "Markera {name}",
+    "view": {
+      "label": "Visning",
+      "list": "Listvy",
+      "grid": "Rutnätsvy"
+    },
     "columns": {
       "name": "Namn",
       "modified": "Ändrad",

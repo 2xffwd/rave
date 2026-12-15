@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiGet, apiPost } from "@/lib/api";
+import { timeZoneQuery } from "@/lib/timeZoneQuery";
 import { useAuthStore } from "@/stores/useAuthStore";
 import type { FilesUsage } from "@/types/files";
 
@@ -133,7 +134,8 @@ export function useServerStatus() {
   const account = useAuthStore((s) => s.activeAccountId);
   return useQuery({
     queryKey: ["server-status", account],
-    queryFn: () => apiGet<ServerStatus>("/status"),
+    // The browser's zone: "fetched today" counts from local midnight.
+    queryFn: () => apiGet<ServerStatus>(`/status${timeZoneQuery()}`),
     enabled: !!account,
     // Faster while the search index is being rebuilt.
     refetchInterval: (q) =>

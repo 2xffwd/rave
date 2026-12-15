@@ -3,6 +3,7 @@
 import { isNativeApp } from "@/lib/nativeBridge";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiDelete, apiGet, apiPost, apiPut } from "@/lib/api";
+import { timeZoneQuery } from "@/lib/timeZoneQuery";
 import { useAuthStore } from "@/stores/useAuthStore";
 
 /** An other account as the server shows it (backend routes/fetch_accounts.rs); never its password. */
@@ -287,7 +288,8 @@ export function useFetchAccounts({ enabled = true, poll = true }: { enabled?: bo
   const account = useAuthStore((s) => s.activeAccountId);
   return useQuery({
     queryKey: [KEY, account],
-    queryFn: () => apiGet<FetchAccountsResponse>("/fetch-accounts"),
+    // The browser's zone: "fetched today" counts from local midnight.
+    queryFn: () => apiGet<FetchAccountsResponse>(`/fetch-accounts${timeZoneQuery()}`),
     enabled: !!account && enabled,
     refetchInterval: poll ? 60_000 : false,
     staleTime: poll ? 0 : 5 * 60_000,
@@ -324,7 +326,7 @@ export function useSaveFetchAccount() {
     mutationFn: ({ id, input }: { id?: number; input: FetchAccountInput }) =>
       id === undefined
         ? apiPost<CreatedFetchAccount>("/fetch-accounts", input as unknown as Record<string, unknown>)
-        : apiPut<CreatedFetchAccount>(`/fetch-accounts/${id}`, input as unknown as Record<string, unknown>),
+        : apiPut<CreatedFetchAccount>(`/fetch-accounts/${id}${timeZoneQuery()}`, input as unknown as Record<string, unknown>),
     onSuccess: invalidate,
   });
 }

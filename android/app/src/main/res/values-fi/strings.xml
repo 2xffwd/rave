@@ -54,6 +54,10 @@
     <string name="channel_calendar">Kalenteri</string>
     <string name="channel_downloads">Lataukset</string>
     <string name="notification_new_mail">Uusi sähköposti</string>
+    <plurals name="notification_new_messages">
+        <item quantity="one">%1$d uusi viesti</item>
+        <item quantity="other">%1$d uutta viestiä</item>
+    </plurals>
     <string name="reminder_now">Nyt</string>
     <string name="reminder_in_minutes">%1$d min kuluttua</string>
     <string name="reminder_in_hours">%1$s t kuluttua</string>

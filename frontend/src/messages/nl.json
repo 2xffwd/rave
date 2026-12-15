@@ -5243,6 +5243,11 @@
     "actionsFor": "Acties voor {name}",
     "selectAll": "Alles selecteren",
     "selectItem": "{name} selecteren",
+    "view": {
+      "label": "Weergave",
+      "list": "Lijstweergave",
+      "grid": "Rasterweergave"
+    },
     "columns": {
       "name": "Naam",
       "modified": "Gewijzigd",

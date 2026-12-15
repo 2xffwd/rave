@@ -1,0 +1,162 @@
+//! Thumbnails of pictures for the grid view of Files (issue #108): at most
+//! [`SIZE`] pixels on the long side, upright by the EXIF orientation, made
+//! with the `image` crate on first view and kept per blob (so per version:
+//! a new version is a new blob) under `files/thumbs`, removed with the blob
+//! (`store::remove_blobs`, `store::sweep_orphans`).
+//!
+//! Decoding goes through [`image_edit::decode`] (format from the content,
+//! dimensions checked before any pixel, capped allocations), at most
+//! [`MAX_RUNNING`] at once on the server. A picture without alpha is kept as
+//! JPEG, one with alpha as PNG. A picture that cannot be made smaller is
+//! remembered as an empty file, so it is not decoded again on every view.
+
+use std::io::Cursor;
+use std::path::Path;
+use std::sync::LazyLock;
+
+use image::{DynamicImage, ImageFormat};
+
+use super::image_edit::{self, EditError};
+
+/// The long side of a thumbnail, pixels.
+pub const SIZE: u32 = 256;
+/// JPEG quality of a thumbnail.
+const JPEG_QUALITY: u8 = 80;
+/// Pictures larger than this (bytes) get no thumbnail.
+pub const MAX_BYTES: u64 = 64 * 1024 * 1024;
+/// Thumbnails being made at once on the server.
+pub const MAX_RUNNING: usize = 2;
+
+static RUNNING: LazyLock<tokio::sync::Semaphore> = LazyLock::new(|| tokio::sync::Semaphore::new(MAX_RUNNING));
+
+/// A thumbnail: its bytes and their type.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Thumb {
+    pub bytes: Vec<u8>,
+    pub mime: &'static str,
+}
+
+/// The type of thumbnail bytes as written by [`make`].
+fn mime_of(bytes: &[u8]) -> &'static str {
+    if bytes.starts_with(b"\x89PNG") { "image/png" } else { "image/jpeg" }
+}
+
+/// Make the thumbnail of picture bytes (blocking).
+pub fn make(data: &[u8]) -> Result<Thumb, EditError> {
+    let (img, _) = image_edit::decode(data)?;
+    let small = if img.width() > SIZE || img.height() > SIZE { img.thumbnail(SIZE, SIZE) } else { img };
+    let failed = |e: image::ImageError| EditError::Failed(e.to_string());
+    let mut out = Cursor::new(Vec::new());
+    if small.color().has_alpha() {
+        DynamicImage::ImageRgba8(small.to_rgba8()).write_to(&mut out, ImageFormat::Png).map_err(failed)?;
+    } else {
+        let enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, JPEG_QUALITY);
+        DynamicImage::ImageRgb8(small.to_rgb8()).write_with_encoder(enc).map_err(failed)?;
+    }
+    let bytes = out.into_inner();
+    Ok(Thumb { mime: mime_of(&bytes), bytes })
+}
+
+/// The thumbnail of the blob at `blob` (of `size` bytes), from the cache at
+/// `cached` or made and kept there. `None`: the blob is no picture this
+/// server reads, too large, or broken.
+pub async fn get_or_make(blob: &Path, size: u64, cached: &Path) -> std::io::Result<Option<Thumb>> {
+    if let Some(t) = read_cached(cached).await? {
+        return Ok(t);
+    }
+    if size > MAX_BYTES {
+        return Ok(None);
+    }
+    let _permit = RUNNING.acquire().await.map_err(std::io::Error::other)?;
+    // Made by another request while this one waited.
+    if let Some(t) = read_cached(cached).await? {
+        return Ok(t);
+    }
+    let data = tokio::fs::read(blob).await?;
+    let made = tokio::task::spawn_blocking(move || make(&data)).await.map_err(std::io::Error::other)?;
+    let thumb = made.ok();
+    write_cached(cached, thumb.as_ref().map_or(&[][..], |t| &t.bytes)).await;
+    Ok(thumb)
+}
+
+/// `Some(None)`: remembered as no thumbnail; `None`: not made yet.
+async fn read_cached(path: &Path) -> std::io::Result<Option<Option<Thumb>>> {
+    match tokio::fs::read(path).await {
+        Ok(bytes) if bytes.is_empty() => Ok(Some(None)),
+        Ok(bytes) => Ok(Some(Some(Thumb { mime: mime_of(&bytes), bytes }))),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+/// Keep a thumbnail (written aside and renamed, so a reader never sees half
+/// of one). A failure only means it is made again next time.
+async fn write_cached(path: &Path, bytes: &[u8]) {
+    let Some(dir) = path.parent() else { return };
+    if let Err(e) = tokio::fs::create_dir_all(dir).await {
+        tracing::warn!(error = %e, "Files: could not make the thumbnail directory");
+        return;
+    }
+    let tmp = dir.join(format!(".{}.tmp", uuid::Uuid::new_v4().simple()));
+    if tokio::fs::write(&tmp, bytes).await.is_ok() && tokio::fs::rename(&tmp, path).await.is_ok() {
+        return;
+    }
+    let _ = tokio::fs::remove_file(&tmp).await;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn picture(w: u32, h: u32, alpha: bool, format: ImageFormat) -> Vec<u8> {
+        let img = if alpha { DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(w, h, image::Rgba([255, 0, 0, 128]))) } else { DynamicImage::ImageRgb8(image::RgbImage::from_pixel(w, h, image::Rgb([255, 0, 0]))) };
+        let mut out = Cursor::new(Vec::new());
+        img.write_to(&mut out, format).unwrap();
+        out.into_inner()
+    }
+
+    #[test]
+    fn large_pictures_shrink_to_the_long_side_and_keep_their_shape() {
+        let t = make(&picture(1024, 512, false, ImageFormat::Png)).unwrap();
+        assert_eq!(t.mime, "image/jpeg");
+        let img = image::load_from_memory(&t.bytes).unwrap();
+        assert_eq!((img.width(), img.height()), (SIZE, SIZE / 2));
+    }
+
+    #[test]
+    fn small_pictures_stay_their_size_and_alpha_stays_png() {
+        let t = make(&picture(40, 20, true, ImageFormat::Png)).unwrap();
+        assert_eq!(t.mime, "image/png");
+        let img = image::load_from_memory(&t.bytes).unwrap();
+        assert_eq!((img.width(), img.height()), (40, 20));
+        assert!(img.color().has_alpha());
+    }
+
+    #[test]
+    fn what_is_not_a_picture_is_refused() {
+        assert!(matches!(make(b"hello"), Err(EditError::Unsupported)));
+    }
+
+    #[tokio::test]
+    async fn thumbnails_are_cached_and_failures_remembered() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let blob = dir.path().join("blob");
+        let cached = dir.path().join("thumbs/ab/blob");
+        std::fs::write(&blob, picture(600, 300, false, ImageFormat::Jpeg)).unwrap();
+        let first = get_or_make(&blob, 1, &cached).await.unwrap().unwrap();
+        assert!(cached.is_file());
+        // The cache answers even when the blob is gone.
+        std::fs::remove_file(&blob).unwrap();
+        assert_eq!(get_or_make(&blob, 1, &cached).await.unwrap(), Some(first));
+
+        let text = dir.path().join("text");
+        let none = dir.path().join("thumbs/cd/text");
+        std::fs::write(&text, b"not a picture").unwrap();
+        assert_eq!(get_or_make(&text, 13, &none).await.unwrap(), None);
+        assert_eq!(std::fs::metadata(&none).unwrap().len(), 0);
+        assert_eq!(get_or_make(&text, 13, &none).await.unwrap(), None);
+
+        // Too large: not read at all.
+        assert_eq!(get_or_make(&dir.path().join("missing"), MAX_BYTES + 1, &dir.path().join("thumbs/ef/x")).await.unwrap(), None);
+    }
+}

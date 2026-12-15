@@ -89,6 +89,14 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_PUSH_OFFERED, false)
         set(value) = sp.edit().putBoolean(KEY_PUSH_OFFERED, value).apply()
 
+    /**
+     * When the app was last in front (ms): mail notified before then was seen there, so the mail
+     * notification counts new messages afresh (see UnreadBadge.previousNew).
+     */
+    var mailSeenAt: Long
+        get() = sp.getLong(KEY_MAIL_SEEN_AT, 0L)
+        set(value) = sp.edit().putLong(KEY_MAIL_SEEN_AT, value).apply()
+
     /** The push receiver keys, wrapped by a Keystore key (see PushKeys). */
     fun getRaw(key: String): String? = sp.getString(key, null)
     fun putRaw(key: String, value: String?) {
@@ -117,5 +125,6 @@ class Prefs(context: Context) {
         private const val KEY_SIGNIN_AT = "signin_started_at"
         private const val KEY_BADGE_TIP = "badge_tip_shown"
         private const val KEY_PUSH_OFFERED = "push_offered"
+        private const val KEY_MAIL_SEEN_AT = "mail_seen_at"
     }
 }
