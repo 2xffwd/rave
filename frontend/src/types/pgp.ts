@@ -21,7 +21,9 @@ export type ServerCapability =
   | 'office_editor'
   | 'video_thumbs'
   | 'psd_preview'
-  | 'jp2_preview';
+  | 'jp2_preview'
+  | 'files_public_links'
+  | 'files_sharing';
 
 /** Response shape of `GET /api/health`. */
 export type HealthResponse = {

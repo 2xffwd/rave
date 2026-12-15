@@ -20,6 +20,7 @@ import {
   Loader2,
   Pencil,
   RotateCcw,
+  Share2,
   Tag,
   Trash2,
   Upload,
@@ -76,6 +77,9 @@ import { ChatFilesView } from "./ChatFilesView";
 import { LoadMore, NameDialog, TagMenu } from "./parts";
 import { NewFileMenu, NewFileSheet } from "./NewFileMenu";
 import { UploadTray } from "./UploadTray";
+import { ShareDialog } from "./ShareDialog";
+import { SharedByMeView, SharedWithMeView } from "./SharedViews";
+import { usePublicLinksEnabled, useSharingEnabled } from "@/hooks/useFileSharing";
 
 type Pending =
   | { kind: "newFolder" }
@@ -84,6 +88,8 @@ type Pending =
   | { kind: "move"; ids: number[] }
   | { kind: "deleteForever"; ids: number[] }
   | { kind: "emptyTrash" }
+  | { kind: "share"; item: FileEntry }
+  | { kind: "shareId"; id: number; name: string }
   | null;
 
 /** The conflict question of the upload tray, in the app's own dialog. */
@@ -176,7 +182,10 @@ export function FilesPanel() {
   const [crumbOver, setCrumbOver] = useState<number | "top" | null>(null);
   // The search of a virtual place (mail attachments, chat files).
   const [mailQuery, setMailQuery] = useState("");
-  const virtual = place.kind === "mail" || place.kind === "chat";
+  const virtual = place.kind === "mail" || place.kind === "chat" || place.kind === "shared" || place.kind === "sharing";
+  const sharingOn = useSharingEnabled();
+  const linksOn = usePublicLinksEnabled();
+  const canShare = sharingOn || linksOn;
   const fileInput = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
   const dragDepth = useRef(0);
@@ -344,6 +353,7 @@ export function FilesPanel() {
     a.push(
       { key: "rename", label: tc("rename"), icon: <Pencil className="size-4" />, onSelect: () => setPending({ kind: "rename", item }) },
       { key: "move", label: t("moveTo"), icon: <FolderInput className="size-4" />, onSelect: () => setPending({ kind: "move", ids: [item.id] }) },
+      ...(canShare && !demo ? [{ key: "share", label: t("share.open"), icon: <Share2 className="size-4" />, onSelect: () => setPending({ kind: "share", item }) }] : []),
       { key: "info", label: isMobile ? t("detailsAndTags") : t("details.title"), icon: <Info className="size-4" />, onSelect: () => showInfo(item) },
     );
     if (place.kind !== "folder") {
@@ -495,7 +505,11 @@ export function FilesPanel() {
             ? t("mailAttachments")
             : place.kind === "chat"
               ? t("chatFiles")
-              : t("searchResults");
+              : place.kind === "shared"
+                ? t("share.sharedWithMe")
+                : place.kind === "sharing"
+                  ? t("share.sharedByMe")
+                  : t("searchResults");
 
   // The window title names the folder (not the top of My files) or the place.
   useWindowPlace(
@@ -545,6 +559,8 @@ export function FilesPanel() {
   const body = () => {
     if (place.kind === "mail") return <MailAttachmentsView isMobile={isMobile} query={mailQuery} />;
     if (place.kind === "chat") return <ChatFilesView isMobile={isMobile} query={mailQuery} />;
+    if (place.kind === "shared") return <SharedWithMeView />;
+    if (place.kind === "sharing") return <SharedByMeView onOpenItem={(id, name) => setPending({ kind: "shareId", id, name })} />;
     if (current?.isLoading) {
       return (
         <div className="flex justify-center p-6">
@@ -954,6 +970,8 @@ export function FilesPanel() {
       {driveReturn !== null && (
         <FilesImportDialog connected={driveReturn} onClose={() => setDriveReturn(null)} onOpenFolder={(id) => goTo({ kind: "folder", id })} />
       )}
+      {pending?.kind === "share" && <ShareDialog item={pending.item} onClose={() => setPending(null)} />}
+      {pending?.kind === "shareId" && <ShareDialog item={{ id: pending.id, name: pending.name }} onClose={() => setPending(null)} />}
       <UploadTray />
     </div>
   );
