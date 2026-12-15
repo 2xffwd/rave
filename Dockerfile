@@ -91,6 +91,19 @@ COPY backend/migrations_server/ migrations_server/
 RUN touch src/main.rs && cargo build --release --features "$CARGO_FEATURES"
 
 # ---------------------------------------------------------------------------
+# rave-office-convert (deploy/office/convert): the Word/PowerPoint converter
+# of the rave-office image, also in the release tarballs for installs without
+# Docker (deploy/lxc: rave-admin office). Standard library only; built on
+# bookworm like the server, so it runs on glibc 2.36. Only the release
+# export below needs it, so the image build skips it.
+# ---------------------------------------------------------------------------
+FROM rust:1-bookworm AS office-convert-build
+WORKDIR /src
+COPY deploy/office/convert/Cargo.toml deploy/office/convert/Cargo.lock ./
+COPY deploy/office/convert/src ./src
+RUN cargo build --release --locked
+
+# ---------------------------------------------------------------------------
 # Release artifacts — only the built binary and the static frontend, for the
 # release tarballs (scripts/package-release.sh). CI exports it with
 #   docker buildx build --target release-artifacts -o type=local,dest=DIR .
@@ -101,6 +114,7 @@ FROM scratch AS release-artifacts
 COPY --from=backend-build /app/backend/target/release/rav-email-server /bin/rav-email-server
 COPY --from=frontend-build /app/frontend/out /web
 COPY --from=ocr-libs /opt/tessdata /tessdata
+COPY --from=office-convert-build /src/target/release/rave-office-convert /bin/rave-office-convert
 
 # ---------------------------------------------------------------------------
 # Stage 4 — Runtime

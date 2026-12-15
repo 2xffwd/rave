@@ -358,6 +358,7 @@ jobs:
             --bin "${{ runner.temp }}/release-artifacts/bin/rav-email-server" \
             --web "${{ runner.temp }}/release-artifacts/web" \
             --tessdata "${{ runner.temp }}/release-artifacts/tessdata" \
+            --office-convert "${{ runner.temp }}/release-artifacts/bin/rave-office-convert" \
             --arch "${{ matrix.arch }}" --version "${GITHUB_REF_NAME#v}" --out dist
 
       - name: Smoke-test the tarball (glibc ≤ 2.36, starts, /api/health)
@@ -391,6 +392,20 @@ jobs:
           kill "$pid" || true
           cat "$tmp/server.log"
           [ -n "$ok" ] || { echo "::error::the packaged server did not answer"; exit 1; }
+          # The Office converter (deploy/lxc: rave-admin office) starts and answers.
+          conv=$(echo "$tmp"/rave-*/bin/rave-office-convert)
+          newest=$(objdump -T "$conv" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)
+          [ "$(printf '%s\nGLIBC_2.36\n' "$newest" | sort -V | tail -1)" = GLIBC_2.36 ] || { echo "::error::rave-office-convert needs $newest"; exit 1; }
+          CONVERT_PORT=3998 "$conv" > "$tmp/convert.log" 2>&1 &
+          pid=$!
+          ok=
+          for _ in $(seq 10); do
+            if "$conv" --healthcheck 3998; then ok=1; break; fi
+            sleep 1
+          done
+          kill "$pid" || true
+          cat "$tmp/convert.log"
+          [ -n "$ok" ] || { echo "::error::the packaged rave-office-convert did not answer"; exit 1; }
 
       - name: Upload release tarball
         if: env.RELEASE == 'true'
