@@ -272,8 +272,13 @@
       "bottomNav": "Navigation nederst",
       "bottomNavDescription": "Fanelinjen på små skærme.",
       "tabs": "Faner",
-      "tabsDescription": "Mail er altid først. Vælg op til 3 mere.",
-      "composeHint": "Erstatter den svævende knap"
+      "tabsDescription": "{mail} kommer først, og {chat} når chat er sat op. Vælg de andre faner og deres rækkefølge.",
+      "composeHint": "Erstatter den svævende knap",
+      "tabsMoreHint": "Op til 5 faner kan være i bjælken. Med flere bliver de første 4 i bjælken, og resten ligger under Mere.",
+      "onBar": "I bjælken",
+      "underMore": "Under Mere",
+      "moveUp": "Flyt {tab} op",
+      "moveDown": "Flyt {tab} ned"
     },
     "search": {
       "title": "Søgning",

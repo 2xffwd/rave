@@ -272,8 +272,13 @@
       "bottomNav": "Navigasjon nederst",
       "bottomNavDescription": "Fanelinjen på små skjermer.",
       "tabs": "Faner",
-      "tabsDescription": "E-post er alltid først. Velg opptil 3 til.",
-      "composeHint": "Erstatter den flytende knappen"
+      "tabsDescription": "{mail} kommer først, og {chat} når chat er satt opp. Velg de andre fanene og rekkefølgen deres.",
+      "composeHint": "Erstatter den flytende knappen",
+      "tabsMoreHint": "Opptil 5 faner får plass i linjen. Med flere blir de 4 første i linjen, og resten ligger under Mer.",
+      "onBar": "I linjen",
+      "underMore": "Under Mer",
+      "moveUp": "Flytt {tab} opp",
+      "moveDown": "Flytt {tab} ned"
     },
     "search": {
       "title": "Søk",

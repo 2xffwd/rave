@@ -272,8 +272,13 @@
       "bottomNav": "Navegación inferior",
       "bottomNavDescription": "La barra de pestañas en pantallas pequeñas.",
       "tabs": "Pestañas",
-      "tabsDescription": "Correo siempre va primero. Elige hasta 3 más.",
-      "composeHint": "Sustituye al botón flotante"
+      "tabsDescription": "{mail} va primero, y {chat} cuando el chat está configurado. Elige las demás pestañas y su orden.",
+      "composeHint": "Sustituye al botón flotante",
+      "tabsMoreHint": "En la barra caben hasta 5 pestañas. Con más, las 4 primeras quedan en la barra y el resto va a Más.",
+      "onBar": "En la barra",
+      "underMore": "En Más",
+      "moveUp": "Subir {tab}",
+      "moveDown": "Bajar {tab}"
     },
     "search": {
       "title": "Búsqueda",

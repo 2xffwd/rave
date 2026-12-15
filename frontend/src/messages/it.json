@@ -272,8 +272,13 @@
       "bottomNav": "Navigazione inferiore",
       "bottomNavDescription": "La barra delle schede sugli schermi piccoli.",
       "tabs": "Schede",
-      "tabsDescription": "Posta è sempre la prima. Scegline fino ad altre 3.",
-      "composeHint": "Sostituisce il pulsante mobile"
+      "tabsDescription": "{mail} viene per prima, poi {chat} quando la chat è configurata. Scegli le altre schede e il loro ordine.",
+      "composeHint": "Sostituisce il pulsante mobile",
+      "tabsMoreHint": "Nella barra stanno fino a 5 schede. Con più schede, le prime 4 restano nella barra e le altre vanno in Altro.",
+      "onBar": "Nella barra",
+      "underMore": "In Altro",
+      "moveUp": "Sposta su {tab}",
+      "moveDown": "Sposta giù {tab}"
     },
     "search": {
       "title": "Ricerca",
