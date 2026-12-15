@@ -1,6 +1,6 @@
 //! Built-in OCR for the search index (cargo feature `ocr`): Tesseract reads
 //! images (JPEG, PNG, WebP, TIFF, and HEIC/HEIF with the feature `heic`) and the scanned pages of PDFs (pages
-//! without a text layer: JPEG, CCITT G3/G4, JBIG2 and raw images), without a
+//! without a text layer: JPEG, CCITT G3/G4, JBIG2, JPEG 2000 and raw images), without a
 //! Tika server. See docs/attachment-search.md.
 //!
 //! Each file is read by a separate `rav-email-server ocr-worker` process
@@ -13,6 +13,7 @@
 pub mod decode;
 pub mod gray;
 pub mod heif;
+pub mod jpx;
 pub mod langs;
 // Used by the worker's Tesseract (feature `ocr`); tested without it.
 #[cfg_attr(not(feature = "ocr"), allow(dead_code))]

@@ -2,7 +2,7 @@
 //! on them, decoded to grey. A scanner's PDF holds one image per page (or a
 //! few strips); the image filters scanners use are read here: DCTDecode
 //! (JPEG), FlateDecode/LZW and raw samples, CCITTFaxDecode (G3/G4, black and
-//! white office scanners) and JBIG2Decode. JPXDecode (JPEG 2000) is not.
+//! white office scanners), JBIG2Decode and JPXDecode (JPEG 2000, `super::jpx`).
 //!
 //! Pages are not rendered: text drawn as vector paths, or images composed
 //! with masks, are read as their images are.
@@ -221,14 +221,16 @@ pub(crate) fn decode_stream(doc: &Document, stream: &Stream) -> Result<Gray, Dec
     let width = int(doc, dict, b"Width", b"W").unwrap_or(0).max(0) as u64;
     let height = int(doc, dict, b"Height", b"H").unwrap_or(0).max(0) as u64;
     let mask = matches!(entry(doc, dict, b"ImageMask", b"IM"), Some(Object::Boolean(true)));
-    // A Decode array of [1 0] (one component) turns the samples around.
-    let decode_inverted = matches!(
+    // A Decode array of [1 0] (one component) turns the samples around
+    // (not in a JPEG 2000 image, where PDF says to ignore it).
+    let decode_inverted = image_filter.is_none_or(|f| f.as_slice() != b"JPXDecode") && matches!(
         entry(doc, dict, b"Decode", b"D"),
         Some(Object::Array(a)) if a.len() >= 2 && a[0].as_float().unwrap_or(0.0) > a[1].as_float().unwrap_or(0.0)
     );
     let mut gray = match image_filter.map(Vec::as_slice) {
         Some(b"DCTDecode") => decode::single_image(&data, ImageFormat::Jpeg)?,
-        Some(b"JPXDecode") => return Err(DecodeError::Unsupported("JPEG 2000 image (JPXDecode)".into())),
+        // The colour space and bit depth are the codestream's own.
+        Some(b"JPXDecode") => super::jpx::to_gray(&data)?,
         Some(b"CCITTFaxDecode") => {
             let p = |k: &[u8]| image_params.and_then(|d| d.get(k).ok()).and_then(|o| deref(doc, o));
             let flag = |k: &[u8], default: bool| match p(k) {
@@ -554,11 +556,21 @@ pub(crate) mod tests {
         let got = first_page_image(&pdf_with_images(vec![dct], None));
         assert_eq!((got.width, got.height), (640, 400));
         assert!(got.data[0] < 64 && got.data[640 * 5 + 2] > 192, "{} {}", got.data[0], got.data[640 * 5 + 2]);
-        // JPEG 2000 is not read.
+        // JPXDecode (JPEG 2000), a raw codestream: lossless here.
+        let j2k = crate::ocr::jpx::tests::fixture("halves.j2k");
+        let jpx = image(640, 400, dictionary! { "ColorSpace" => "DeviceRGB", "BitsPerComponent" => 8, "Filter" => "JPXDecode" }, j2k.clone());
+        let got = first_page_image(&pdf_with_images(vec![jpx], None));
+        assert_eq!((got.width, got.height, got.data[10 * 64 + 10], got.data[4 * 64 + 48], got.data[28 * 64 + 48]), (64, 32, 0, 76, 255));
+        // Its Decode array is ignored, as PDF says; damaged data is unreadable.
+        let jpx = image(640, 400, dictionary! { "Decode" => vec![1.into(), 0.into()], "Filter" => "JPXDecode" }, j2k.clone());
+        assert_eq!(first_page_image(&pdf_with_images(vec![jpx], None)).data[10 * 64 + 10], 0);
         let jpx = image(640, 400, dictionary! { "Filter" => "JPXDecode" }, vec![0; 100]);
         let doc = load(&pdf_with_images(vec![jpx], None)).unwrap();
         let pages = scanned_pages(&doc, 10);
-        assert!(matches!(decode_image(&doc, &pages[0].images[0]), Err(DecodeError::Unsupported(_))));
+        assert!(matches!(decode_image(&doc, &pages[0].images[0]), Err(DecodeError::Invalid(_))));
+        // A JP2 file in a PDF as img2pdf writes it (testdata/jpx/letter.pdf).
+        let got = first_page_image(&crate::ocr::jpx::tests::fixture("letter.pdf"));
+        assert_eq!((got.width, got.height), (1700, 700));
     }
 
     #[test]

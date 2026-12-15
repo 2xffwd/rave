@@ -1,6 +1,6 @@
 //! Images to grey pages: PNG, JPEG, WebP, TIFF (every page; CCITT G3/G4
-//! fax pages through hayro-ccitt) and HEIC/HEIF (`super::heif`, feature
-//! `heic`), and the bi-level codecs PDF scans use
+//! fax pages through hayro-ccitt), JPEG 2000 (`super::jpx`) and HEIC/HEIF
+//! (`super::heif`, feature `heic`), and the bi-level codecs PDF scans use
 //! (CCITT, JBIG2). Everything here runs in the OCR worker process, on
 //! untrusted data: sizes are checked before anything large is allocated.
 
@@ -11,8 +11,8 @@ use super::gray::{Gray, MAX_DECODE_PIXELS, cmyk_luma, luma};
 /// Why an input gave no pages.
 #[derive(Debug, PartialEq, Eq)]
 pub enum DecodeError {
-    /// Not a format the OCR reads (GIF, JPEG 2000 in a PDF, HEIC in a build
-    /// without the `heic` feature, ...).
+    /// Not a format the OCR reads (GIF, HEIC in a build without the `heic`
+    /// feature, ...).
     Unsupported(String),
     /// Damaged, truncated or over the size limits.
     Invalid(String),
@@ -51,6 +51,8 @@ pub enum ImageFormat {
     Tiff,
     /// HEIC/HEIF (HEVC-coded): `super::heif`.
     Heif,
+    /// JPEG 2000 (JP2 file or raw codestream): `super::jpx`.
+    Jpeg2000,
 }
 
 pub fn sniff(data: &[u8]) -> Option<ImageFormat> {
@@ -64,6 +66,8 @@ pub fn sniff(data: &[u8]) -> Option<ImageFormat> {
         Some(ImageFormat::Tiff)
     } else if super::heif::is_heif(data) {
         Some(ImageFormat::Heif)
+    } else if super::jpx::is_jpx(data) {
+        Some(ImageFormat::Jpeg2000)
     } else {
         None
     }
@@ -80,11 +84,12 @@ pub fn image_pages(data: &[u8], max_pages: usize, page: &mut dyn FnMut(Gray) -> 
             page(g);
             Ok(1)
         }
-        None => Err(DecodeError::Unsupported("not a PNG, JPEG, WebP, TIFF or HEIC image".into())),
+        None => Err(DecodeError::Unsupported("not a PNG, JPEG, WebP, TIFF, JPEG 2000 or HEIC image".into())),
     }
 }
 
-/// A PNG, JPEG, WebP or HEIC image (also a JPEG from a PDF's DCTDecode).
+/// A PNG, JPEG, WebP, JPEG 2000 or HEIC image (also a JPEG from a PDF's
+/// DCTDecode).
 pub fn single_image(data: &[u8], format: ImageFormat) -> Result<Gray, DecodeError> {
     let format = match format {
         ImageFormat::Png => image::ImageFormat::Png,
@@ -97,6 +102,7 @@ pub fn single_image(data: &[u8], format: ImageFormat) -> Result<Gray, DecodeErro
             let (width, height) = g.dimensions();
             return Ok(Gray { width, height, data: g.into_raw() });
         }
+        ImageFormat::Jpeg2000 => return super::jpx::to_gray(data),
     };
     let mut reader = image::ImageReader::with_format(Cursor::new(data), format);
     let mut limits = image::Limits::default();

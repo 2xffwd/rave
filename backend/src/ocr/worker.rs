@@ -324,6 +324,13 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn scanned_pdf_pages_with_jpeg_2000() {
+        let (served, text) = run_fake(&crate::ocr::jpx::tests::fixture("letter.pdf"), &opts(Kind::Pdf));
+        assert_eq!(served, Served::Pages(1));
+        assert!(text.starts_with("page 1700x700 dark"), "{text}");
+    }
+
+    #[test]
     fn a_pdf_with_a_text_layer_needs_no_tesseract() {
         let img = Stream::new(
             dictionary! { "Type" => "XObject", "Subtype" => "Image", "Width" => 640, "Height" => 400, "ColorSpace" => "DeviceGray", "BitsPerComponent" => 8 },
@@ -453,6 +460,8 @@ mod tesseract_tests {
             ("G4 TIFF", g4_tiff(&page, 2), Kind::Image),
             ("CCITT PDF", pdf_with_images(vec![ccitt], None), Kind::Pdf),
             ("JBIG2 PDF", pdf_with_images(vec![jbig2], None), Kind::Pdf),
+            // Grey JPEG 2000, lossy (1:50), as img2pdf puts a JP2 file in a PDF.
+            ("JPEG 2000 PDF", crate::ocr::jpx::tests::fixture("letter.pdf"), Kind::Pdf),
         ] {
             let got = read(&tessdata, &data, kind);
             assert!(recall(&letter, &got) >= 0.95, "{form}: {got}");

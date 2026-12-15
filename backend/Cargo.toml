@@ -107,6 +107,12 @@ tiff = "0.11"
 lopdf = { version = "0.48", default-features = false }
 hayro-ccitt = "0.6"
 hayro-jbig2 = { version = "0.5", default-features = false, features = ["std"] }
+# JPEG 2000 (JPXDecode in scanned PDFs, JP2/J2K files): hayro-jpeg2000, the
+# decoder the PDF renderer below already uses. Pure Rust, MIT/Apache, unsafe
+# code forbidden (its `simd` feature, which would bring some, is left off).
+# Pinned: a decoder of untrusted data. (OpenJPEG, the C alternative, is
+# BSD-2 but a C library with a long CVE history.)
+hayro-jpeg2000 = { version = "=0.6.0", default-features = false, features = ["std"] }
 # Attachment text for the search index without Tika (src/search/builtin/,
 # docs/attachment-search.md): OOXML and OpenDocument are zip + XML, read
 # with quick-xml (streamed, no DTDs or entity expansion); the legacy binary
