@@ -21,6 +21,12 @@ export interface ChooseOptions<T> {
   choices: ChoiceButton<T>[];
   /** Cancel's label (default "Cancel"); Cancel, Escape and a click outside give null. */
   cancelLabel?: string;
+  /**
+   * Withdraws the question (answered null, shown no more) when aborted: for
+   * questions about something that can go away while they wait, such as an
+   * editor that closed meanwhile.
+   */
+  signal?: AbortSignal;
 }
 
 export interface ConfirmOptions {
@@ -58,13 +64,20 @@ export function answer(id: number, value: unknown) {
  * ConfirmDialogHost) and gives the chosen choice's value, or null when it was
  * cancelled. Questions asked while one is open wait their turn.
  */
-export function choose<T>(options: ChooseOptions<T>): Promise<T | null> {
+export function choose<T>({ signal, ...options }: ChooseOptions<T>): Promise<T | null> {
+  if (signal?.aborted) return Promise.resolve(null);
   return new Promise<T | null>((resolve) => {
+    const id = nextId++;
+    const withdraw = () => answer(id, null);
     const request: Request = {
-      id: nextId++,
+      id,
       options: options as ChooseOptions<unknown>,
-      resolve: resolve as (value: unknown) => void,
+      resolve: (value: unknown) => {
+        signal?.removeEventListener("abort", withdraw);
+        resolve(value as T | null);
+      },
     };
+    signal?.addEventListener("abort", withdraw, { once: true });
     useConfirmStore.setState((s) => ({ queue: [...s.queue, request] }));
   });
 }

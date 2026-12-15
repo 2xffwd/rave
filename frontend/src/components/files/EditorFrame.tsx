@@ -128,6 +128,17 @@ export function EditorFrame({
   const running = useRef<Promise<StoreResult> | null>(null);
   const queued = useRef<{ saved: Saved; opts: StoreOptions; promise: Promise<StoreResult> } | null>(null);
   const inflight = useRef<Promise<boolean> | null>(null);
+  // The close flow running (a second Close joins it instead of asking again).
+  const closing = useRef<Promise<boolean> | null>(null);
+  // The questions this editor asks are withdrawn when it goes away, so none
+  // is left on screen (or answered later) for an editor that has closed.
+  const questionsRef = useRef<AbortController>(new AbortController());
+  useEffect(() => {
+    // Made here (not once): a remount in development runs this again.
+    const c = new AbortController();
+    questionsRef.current = c;
+    return () => c.abort();
+  }, []);
   const setTarget = (v: Target | null) => {
     targetRef.current = v;
     setTargetState(v);
@@ -270,6 +281,7 @@ export function EditorFrame({
   const askWhere = useCallback(
     async (saved: Saved): Promise<boolean> => {
       const where = await choose<"files" | "draft">({
+        signal: questionsRef.current.signal,
         title: t("saveCopyTitle"),
         message: t("saveCopyText", { name }),
         choices: [
@@ -477,6 +489,7 @@ export function EditorFrame({
     const changed = !editor.dirtySignal || dirtySeq.current !== conflictSeq.current;
     if (!changed) return true;
     const what = await choose<"keep" | "discard">({
+      signal: questionsRef.current.signal,
       title: t("closeUnsavedTitle"),
       message: t("closeConflictText"),
       choices: [
@@ -495,10 +508,27 @@ export function EditorFrame({
     }
   };
 
-  /** Close, saving first or asking; true when closed. */
-  const close = async (): Promise<boolean> => {
+  /**
+   * Close, saving first or asking; true when closed. One close flow at a
+   * time: Close pressed again, or another file opened, while it asks or
+   * saves joins it (two of them asked twice, and the second question stayed
+   * after the editor had closed).
+   */
+  const close = (): Promise<boolean> => {
+    if (closing.current) return closing.current;
+    const p = closeFlow();
+    closing.current = p;
+    const done = () => {
+      if (closing.current === p) closing.current = null;
+    };
+    p.then(done, done);
+    return p;
+  };
+
+  const closeFlow = async (): Promise<boolean> => {
     const close = () => {
-      useEditorStore.getState().close();
+      // This session only: never another one opened meanwhile.
+      if (useEditorStore.getState().session?.key === session.key) useEditorStore.getState().close();
       return true;
     };
     if (readOnly || (statusRef.current !== "ready" && statusRef.current !== "saving")) return close();
@@ -508,11 +538,12 @@ export function EditorFrame({
       if (conflictRef.current) return (await settleConflict()) && close();
       if (dirtyRef.current) {
         if (await saveNow()) return close();
-        const leave = await choose({ title: t("closeUnsavedTitle"), message: t("closeUnsavedText"), choices: [{ value: true, label: t("closeWithout"), destructive: true }] });
+        const leave = await choose({ signal: questionsRef.current.signal, title: t("closeUnsavedTitle"), message: t("closeUnsavedText"), choices: [{ value: true, label: t("closeWithout"), destructive: true }] });
         return leave ? close() : false;
       }
       if (unknown) {
         const what = await choose<"save" | "discard">({
+          signal: questionsRef.current.signal,
           title: t("closeUnsavedTitle"),
           message: t("closeUnknownText"),
           choices: [
@@ -529,6 +560,7 @@ export function EditorFrame({
     // A mail attachment's copy.
     if (!dirtyRef.current && !unknown) return close();
     const what = await choose<"save" | "discard">({
+      signal: questionsRef.current.signal,
       title: t("closeUnsavedTitle"),
       message: t("closeCopyText"),
       choices: [

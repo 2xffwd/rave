@@ -525,4 +525,57 @@ describe("Edit in Files", () => {
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(useEditorStore.getState().session?.source).toEqual(attachment);
   });
+
+  describe("PhotoCraft (no dirty signal)", () => {
+    const PSD = entry({ id: 11, name: "poster.psd", file_type: "images", mime: "image/vnd.adobe.photoshop" });
+    /** poster.psd open in PhotoCraft, loaded. */
+    async function openPicture() {
+      const server = stubFilesServer({ items: [...ITEMS, PSD], editorUrl: EDITOR });
+      const ed = await openEditor({ kind: "file", file: PSD });
+      expect(useEditorStore.getState().session?.editor.app).toBe("photocraft");
+      await ed.send({ rave: "ready", formats: 1 });
+      await waitFor(() => expect(ed.sent().some((m) => m.rave === "open")).toBe(true));
+      await ed.send({ rave: "loaded" });
+      return { ...server, ...ed };
+    }
+    const saves = (sent: () => Record<string, unknown>[]) => sent().filter((m) => m.rave === "save").length;
+
+    it("saves on Save without asking anything", async () => {
+      const { fetchMock, send, sent } = await openPicture();
+      fireEvent.click(screen.getByTestId("editor-save"));
+      await waitFor(() => expect(saves(sent)).toBe(1));
+      await send({ rave: "save", bytes: bytes("layers"), name: "poster.psd" });
+      await waitFor(() => expect(putCalls(fetchMock)).toHaveLength(1));
+      await waitFor(() => expect(screen.getByTestId("editor-status").textContent).toContain("saved"));
+      // Saved again from inside the app (File > Save): stored, no question either.
+      await send({ rave: "save", bytes: bytes("more layers"), name: "poster.psd" });
+      await waitFor(() => expect(putCalls(fetchMock)).toHaveLength(2));
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+      expect(useEditorStore.getState().session).not.toBeNull();
+    });
+
+    it("asks once on close, however often Close is pressed, and its Save saves and closes", async () => {
+      const { fetchMock, send, sent } = await openPicture();
+      fireEvent.click(screen.getByTestId("editor-close"));
+      fireEvent.click(screen.getByTestId("editor-close"));
+      const ask = await screen.findByRole("alertdialog", { name: "Unsaved changes" });
+      expect(ask.textContent).toContain("cannot tell whether there are unsaved changes");
+      fireEvent.click(within(ask).getByRole("button", { name: "Save" }));
+      await waitFor(() => expect(saves(sent)).toBe(1));
+      await send({ rave: "save", bytes: bytes("layers"), name: "poster.psd" });
+      await waitFor(() => expect(useEditorStore.getState().session).toBeNull());
+      expect(putCalls(fetchMock)).toHaveLength(1);
+      // Nothing left asking about an editor that has gone.
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    });
+
+    it("withdraws its question when the editor goes away meanwhile, and never closes a session opened since", async () => {
+      await openPicture();
+      fireEvent.click(screen.getByTestId("editor-close"));
+      await screen.findByRole("alertdialog", { name: "Unsaved changes" });
+      act(() => useEditorStore.getState().close());
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+      expect(useEditorStore.getState().session).toBeNull();
+    });
+  });
 });
