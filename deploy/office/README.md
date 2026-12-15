@@ -371,8 +371,10 @@ new URLs and never mix cached files of two releases.
 ## All-in-one image and other installs
 
 Only the Docker stack has the editors built in (`compose.editors.yml`). They are not in
-`rave-aio:full`, the CasaOS and umbrelOS apps or the LXC install yet: the editors need an origin of
-their own (a second published port or host name), which those setups would have to expose and
-proxy. Run this image beside the all-in-one container as above (both roles), with
-`OFFICE_EDITOR_URL` and `OFFICE_CLI_URL` set on Rave. Folding the converter into `:full` (it is
-one static binary plus the two CLIs, ~140 MB) is a follow-up.
+the all-in-one image, the CasaOS and umbrelOS apps or the LXC install yet: the editors need an
+origin of their own (a second published port or host name), which those setups would have to
+expose and proxy. Run this image beside the all-in-one container as above, with
+`OFFICE_EDITOR_URL` set on Rave. The converter is in the all-in-one image since 0.19 (both
+variants): its `Dockerfile` copies `rave-office-convert` and `/opt/artcraft/bin` from this
+image of the same release and runs it on 127.0.0.1 as Rave's `OFFICE_CLI_URL`
+([deploy/aio/README.md](../aio/README.md#office-previews)).
