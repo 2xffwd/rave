@@ -137,6 +137,51 @@ pub fn start_recheck_unless(conn: &Connection, key: &str, legacy_key: &str, read
     }
 }
 
+/// The extractor key recorded by the last `start_recheck_unless`, if any.
+pub fn recorded_extractor(conn: &Connection) -> Result<Option<String>, String> {
+    conn.query_row("SELECT extractor FROM attachment_recheck WHERE id = 1", [], |r| r.get(0))
+        .optional()
+        .map_err(|e| format!("Failed to read the attachment re-check: {e}"))
+}
+
+/// Record `key` as the extractor setup and queue again only the messages
+/// read before (indexed or given up, in searched folders) whose attachment
+/// list contains one of `like` (SQL `LIKE` patterns, a cheap first cut) and
+/// for which `wants` holds on the list: for an upgrade that reads one more
+/// type, instead of the full re-check of every attachment that gave no
+/// text. A re-check under way carries on as it was. In one transaction.
+/// Returns the messages queued.
+pub fn requeue_for_key(conn: &Connection, key: &str, like: &[&str], wants: impl Fn(&str) -> bool) -> Result<usize, String> {
+    let err = |e: rusqlite::Error| format!("Failed to queue attachments again: {e}");
+    let tx = crate::db::write_tx(conn).map_err(|e| format!("Failed to begin: {e}"))?;
+    let matches = if like.is_empty() { "0".to_string() } else { like.iter().map(|_| "attachments_json LIKE ?").collect::<Vec<_>>().join(" OR ") };
+    let sql = format!(
+        "SELECT rowid, attachments_json FROM messages
+         WHERE has_attachments = 1 AND attachment_state IN (1, {GAVE_UP}) AND attachments_json IS NOT NULL AND ({matches}) AND {}",
+        crate::folder_kind::sql_not_excluded(&tx, "folder")
+    );
+    let rows: Vec<(i64, String)> = tx
+        .prepare(&sql)
+        .and_then(|mut stmt| stmt.query_map(rusqlite::params_from_iter(like), |r| Ok((r.get(0)?, r.get(1)?)))?.collect())
+        .map_err(err)?;
+    let mut queued = 0;
+    for (rowid, json) in rows {
+        if wants(&json) {
+            queued += tx
+                .execute(
+                    "UPDATE messages SET attachment_state = 0, attachment_attempts = 0, attachment_retry_at = 0
+                     WHERE rowid = ?1 AND attachment_state IN (1, 3)",
+                    [rowid],
+                )
+                .map_err(err)?;
+        }
+    }
+    tx.execute("UPDATE attachment_recheck SET extractor = ?1 WHERE id = 1", [key])
+        .map_err(|e| format!("Failed to record the attachment re-check: {e}"))?;
+    tx.commit().map_err(|e| format!("Failed to commit: {e}"))?;
+    Ok(queued)
+}
+
 /// The next `limit` messages with attachments the re-check has not seen
 /// (in searched folders), and where it is.
 pub fn recheck_batch(conn: &Connection, limit: u32) -> Result<Vec<RecheckRow>, String> {
@@ -385,6 +430,33 @@ mod tests {
         assert_eq!(state(&conn, 1), 1);
         // Recorded as read with English only: adding Swedish back reads again.
         assert!(start_recheck_unless(&conn, "langs=eng+swe", "plain", |_| false).unwrap());
+    }
+
+    #[test]
+    fn a_new_type_reads_only_messages_with_it_again() {
+        let conn = open_test_db();
+        for uid in 1..=4 {
+            insert(&conn, "INBOX", uid, true, true);
+            mark_done(&conn, "INBOX", uid, 0).unwrap();
+        }
+        let list = |uid: u32, json: &str| {
+            conn.execute("UPDATE messages SET attachments_json = ?1 WHERE uid = ?2", params![json, uid]).unwrap();
+        };
+        list(1, r#"[{"filename":"IMG_0001.HEIC","content_type":"image/heic","size":900000}]"#);
+        list(2, r#"[{"filename":"photo.jpg","content_type":"image/jpeg","size":900000}]"#);
+        list(3, r#"[{"filename":"tiny.heic","content_type":"application/octet-stream","size":10}]"#);
+        insert(&conn, "Trash", 5, true, true);
+        mark_done(&conn, "Trash", 5, 0).unwrap();
+        conn.execute("UPDATE messages SET attachments_json = '[{\"filename\":\"a.heic\"}]' WHERE folder = 'Trash'", []).unwrap();
+        assert!(start_recheck(&conn, "k", "plain").unwrap());
+        assert!(recheck_step(&conn, 10, |_| false).unwrap());
+        assert_eq!(recorded_extractor(&conn).unwrap().as_deref(), Some("k"));
+        // Only the lists that match and that `wants` takes (not the tiny one).
+        let queued = requeue_for_key(&conn, "k;heic=1", &["%heic%", "%heif%"], |json| !json.contains("tiny")).unwrap();
+        assert_eq!(queued, 1);
+        assert_eq!((state(&conn, 1), state(&conn, 2), state(&conn, 3), state(&conn, 4), state(&conn, 5)), (0, 1, 1, 1, 1));
+        // The new key is recorded, and no full re-check follows.
+        assert!(!start_recheck(&conn, "k;heic=1", "plain").unwrap());
     }
 
     #[test]

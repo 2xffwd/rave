@@ -33,6 +33,17 @@ use worker::Kind;
 /// should be read again (it is part of `Ocr::key`).
 const PIPELINE_VERSION: u32 = 1;
 
+/// The end of `Ocr::key` in a build that reads HEIC/HEIF. Coming on its own
+/// (an upgrade), only the attachments of those types are read again
+/// (`adds_only_heic`), not every attachment that gave no text.
+pub const HEIC_KEY: &str = ";heic=1";
+
+/// Whether the extractor key `key` differs from `known` only in reading
+/// HEIC/HEIF too (`HEIC_KEY` added).
+pub fn adds_only_heic(known: &str, key: &str) -> bool {
+    key.strip_suffix(HEIC_KEY) == Some(known)
+}
+
 /// Where the language data is looked for when `OCR_TESSDATA` is not set:
 /// the Docker image's, then the release tarball's (next to `bin/`).
 pub const IMAGE_TESSDATA: &str = "/usr/share/rave/tessdata";
@@ -268,7 +279,8 @@ impl Ocr {
 
     /// What decides which attachments give text (see `Tika::extractor_key`).
     pub fn key(&self) -> String {
-        format!("builtin_ocr={PIPELINE_VERSION};langs={};max={};min_image={};pages={}", self.langs(), self.max_bytes, self.min_image_bytes, self.max_pages)
+        let key = format!("builtin_ocr={PIPELINE_VERSION};langs={};max={};min_image={};pages={}", self.langs(), self.max_bytes, self.min_image_bytes, self.max_pages);
+        if heif::available() { format!("{key}{HEIC_KEY}") } else { key }
     }
 
     /// The text of an image or of a PDF's scanned pages, at most `limit`
@@ -450,6 +462,7 @@ mod tests {
         // HEIC/HEIF with the `heic` feature, with the floor of other photos.
         assert_eq!(o.allows("image/heic", 100_000) && o.allows("Image/HEIF", 100_000), cfg!(feature = "heic"));
         assert!(!o.allows("image/heic", 1000));
+        assert_eq!(o.key().ends_with(HEIC_KEY), cfg!(feature = "heic"));
         assert!(!o.allows("application/pdf", c.ocr_max_bytes + 1));
         assert_eq!(normalize_langs(" swe, eng "), "swe+eng");
         assert_eq!(normalize_langs(""), "eng");
@@ -459,6 +472,14 @@ mod tests {
         assert!(swe.set_langs("eng+swe") && !swe.set_langs("eng+swe"));
         assert_ne!(swe.key(), key, "so do derived languages that change");
         assert_eq!(swe.langs(), "eng+swe");
+    }
+
+    #[test]
+    fn heic_coming_alone_is_told_apart() {
+        assert!(adds_only_heic("tika=off;builtin_ocr=1;langs=eng", "tika=off;builtin_ocr=1;langs=eng;heic=1"));
+        assert!(!adds_only_heic("tika=off;builtin_ocr=1;langs=eng", "tika=off;builtin_ocr=1;langs=eng+swe;heic=1"), "languages too");
+        assert!(!adds_only_heic("tika=off;builtin_ocr=1;langs=eng;heic=1", "tika=off;builtin_ocr=1;langs=eng;heic=1"));
+        assert!(!adds_only_heic("tika=off;builtin_ocr=1;langs=eng;heic=1", "tika=off;builtin_ocr=1;langs=eng"), "HEIC dropped");
     }
 
     #[test]

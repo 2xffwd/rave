@@ -158,7 +158,11 @@ with many scans keeps one core busy for a while (at low priority).
 HEIC/HEIF pictures are decoded by two pure-Rust decoders, [zune-heic](https://crates.io/crates/zune-heic)
 (MIT/Apache/Zlib) and, for what it does not decode (10-bit pictures), [heic-rs](https://crates.io/crates/heic-rs)
 (MIT/Apache); no libheif or libde265. They run only in the OCR worker, with its limits: the
-server process never decodes one. The size is checked from the file's headers first (at most 64
+server process never decodes one.
+
+After the upgrade to a version that reads HEIC, only the messages with a HEIC or HEIF
+attachment are read again (not every attachment that gave no text before): one pass over the
+cached attachment lists, then the backfill as usual. The size is checked from the file's headers first (at most 64
 megapixels and 100 000 pixels a side), and the rotation and crop the file stores are applied.
 The chat index reads HEIC pictures sent in chats the same way.
 
