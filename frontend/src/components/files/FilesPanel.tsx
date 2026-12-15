@@ -31,6 +31,7 @@ import { Sheet } from "@/components/ui/Sheet";
 import { AddFab } from "@/components/shared/AddFab";
 import { TabDrawer } from "@/components/shared/TabDrawer";
 import { useIsMobile } from "@/hooks/useIsMobile";
+import { useWindowPlace } from "@/hooks/useDocumentTitle";
 import { useEditFile } from "@/hooks/useEditor";
 import {
   downloadFile,
@@ -442,6 +443,12 @@ export function FilesPanel() {
             : place.kind === "chat"
               ? t("chatFiles")
               : t("searchResults");
+
+  // The window title names the folder (not the top of My files) or the place.
+  useWindowPlace(
+    "files",
+    place.kind === "search" ? t("searchTitle", { query: place.query }) : place.kind === "folder" && path.length === 0 ? null : title,
+  );
 
   const sidebar = (close?: () => void) => (
     <FilesSidebar

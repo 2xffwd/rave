@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useIsMobile } from "@/hooks/useIsMobile";
+import { useWindowPlace } from "@/hooks/useDocumentTitle";
 import {
   rememberTaskList,
   useBoard,
@@ -494,6 +495,8 @@ export function TasksPanel() {
   // Wide screens open the first list when none is chosen; phones show the lists.
   const listId = listParam ?? (isMobile ? null : (lists[0]?.id ?? null));
   const list = lists.find((l) => l.id === listId);
+  // The window title names the open board or list.
+  useWindowPlace("tasks", list?.name);
   const { data: tasksData, isLoading: tasksLoading } = useTasks({ list_id: listId ?? 0, status: "all" }, listId !== null);
   const tasks = useMemo(() => tasksData?.tasks ?? [], [tasksData]);
   const [showDone, setShowDone] = useState(false);

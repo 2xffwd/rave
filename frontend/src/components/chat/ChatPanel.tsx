@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { MessageCircle } from "lucide-react";
 import { chatIsOn, findChatRoom, useChatRooms, useChatState } from "@/hooks/useChat";
 import { useIsMobile } from "@/hooks/useIsMobile";
+import { useWindowPlace } from "@/hooks/useDocumentTitle";
+import { roomTitle } from "@/lib/chat";
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/useUiStore";
@@ -63,6 +65,8 @@ export function ChatPanel() {
   const rooms = data?.rooms ?? [];
   // A bridge's management room opens too (Settings → Chat → Open bridge chat), though not listed.
   const room = findChatRoom(data, roomId);
+  // The window title names the open chat.
+  useWindowPlace("chat", room ? roomTitle(room) : null);
 
   if (!connected) return null;
 

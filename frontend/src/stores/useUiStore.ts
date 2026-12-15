@@ -17,6 +17,12 @@ export type ReadingPanePosition = "right" | "bottom" | "off";
 /** How the Files view shows a place: the list or the grid. */
 export type FilesViewMode = "list" | "grid";
 
+/** What a view (not mail) says it shows, for the window title. */
+export interface WindowPlace {
+  view: "contacts" | "calendar" | "tasks" | "chat" | "files";
+  label: string;
+}
+
 /** What the reader shows after Delete or Junk (Settings → Reading). */
 export type AfterDelete = "next" | "list";
 
@@ -171,6 +177,11 @@ export interface UiState {
    * "trash", "mail", "search:<query>"); null: the top of My files.
    */
   filesPlace: string | null;
+  /**
+   * Where the open view is, as it names it (the chat's name, the folder, the
+   * board, the contact group), for the window title; set by the view itself.
+   */
+  windowPlace: WindowPlace | null;
   /** Contacts shared to Rave (a vCard from the share sheet), waiting for Contacts to offer them. */
   sharedContacts: SharedContacts | null;
   /** A board invite (its room) to show under Tasks (from the chat list's hint), until Tasks has shown it. */
@@ -265,6 +276,7 @@ export interface UiState {
   setSharedContacts: (shared: SharedContacts | null) => void;
   /** Open a place of Files; `show` also goes to the Files view. */
   setFilesPlace: (place: string | null, show?: boolean) => void;
+  setWindowPlace: (place: WindowPlace | null) => void;
   setChatSearchQuery: (query: string) => void;
   setMakeTaskFor: (target: MakeTaskTarget | null) => void;
   toggleBulkSelect: (uid: MessageSelectionKey) => void;
@@ -464,6 +476,11 @@ export const useUiStore: UseBoundStore<StoreApi<UiState>> = create<UiState>((set
   setSharedContacts: (shared) => set({ sharedContacts: shared }),
   filesPlace: null,
   setFilesPlace: (place, show = false) => set(show ? { filesPlace: place, viewMode: "files" } : { filesPlace: place }),
+  windowPlace: null,
+  setWindowPlace: (place) =>
+    set((s) =>
+      s.windowPlace?.view === place?.view && s.windowPlace?.label === place?.label ? s : { windowPlace: place },
+    ),
   chatSearchQuery: "",
   setChatSearchQuery: (query) => set({ chatSearchQuery: query }),
   setMakeTaskFor: (target) => set({ makeTaskFor: target }),
