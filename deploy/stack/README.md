@@ -772,62 +772,8 @@ out of `COMPOSE_FILE` in `.env` by itself (and says so), and the file goes away 
 `TIKA_OCR_LANGS` is no longer used: if it listed languages your users' interface languages do
 not cover, set `OCR_LANGS` to the same list (and, for languages outside Rave's 12, add their data
 with `OCR_TESSDATA`, [languages](../../docs/attachment-search.md#languages)); the update and Rave's
-log say so. If you keep Tika for older formats, it needs 1.5 GB instead of 2.5 GB. The rest of
-this section describes OCR in Tika as it was up to 0.17.
-
-Tika reads the text layer of PDFs and Office files. A scanned letter, a receipt photographed with
-a phone, or a PDF made by a scanner has no text layer, so out of the box it gives no text (in one
-real archive about one PDF in ten). With OCR on, Tika runs Tesseract on those pages and on
-attached images, and they become searchable like any other attachment.
-
-**What it does.**
-
-- PDFs: pages with a text layer are read as before; pages without one go through Tesseract
-  (`ocrStrategy=auto`). Ordinary PDFs take no longer.
-- Images (JPEG, PNG, TIFF) are sent to Tika too, from `TIKA_MIN_IMAGE_BYTES` (30 KB) up; smaller
-  ones are logos, icons and signatures. GIF, BMP and WebP are not sent (Tika has no OCR for WebP).
-- Measured on a real archive: 95 % of the PDFs without a text layer gave text (84 % readable),
-  and about one image in five of 30 KB or more held readable text.
-
-**Languages.** Tesseract needs language data for each language it reads. The Tika image has
-`deu`, `eng`, `fra`, `ita`, `jpn` and `spa`; others (Swedish: `swe`) are installed when the
-image is built. `TIKA_OCR_LANGS` lists Tesseract codes joined with `+`, e.g. `swe+eng` (the
-default) or `swe+eng+deu`. Each code becomes the Ubuntu package `tesseract-ocr-<code>` (`_` as
-`-`: `chi_sim` → `tesseract-ocr-chi-sim`); codes the image already has are skipped, and an
-unknown code stops the build with a message. Fewer languages read faster and better: list the
-ones your mail is written in.
-
-**Memory and time.** Tesseract runs outside Java's heap, so the Tika container needs about
-2.5 GB: with the override `TIKA_MEMORY` defaults to `2560m` (at 1.5 GB the kernel killed the
-parser on large scans, and those files were lost for that run). A scanned page takes about 2 s;
-Rave waits up to 60 s per attachment (`TIKA_TIMEOUT_SECS`, set by the override) and Tika gives a
-file at most 120 s. The first pass over an old archive takes correspondingly longer.
-
-**Enabling.** In `.env`:
-
-```bash
-COMPOSE_FILE=docker-compose.yml:compose.ocr.yml   # with other overrides: join them with ':'
-TIKA_OCR_LANGS=swe+eng
-#TIKA_MEMORY=2560m
-#TIKA_MIN_IMAGE_BYTES=30720
-```
-
-then `docker compose build tika && docker compose up -d`. The override builds `tika/Dockerfile`
-(from `apache/tika:3.4.0.0-full`, about 1 GB, with the language packages added) as
-`rave-tika-ocr:local`, starts it with `tika/tika-config-ocr.xml` (the languages filled in at
-build time), and sets `TIKA_OCR=true` and `TIKA_TIMEOUT_SECS=60` for Rave. Settings → Server →
-Status then says *Scanned pages and images are read too (OCR)*. After changing
-`TIKA_OCR_LANGS`, run `docker compose build tika` again. To turn OCR off, take the override out
-of `COMPOSE_FILE` and `docker compose up -d`.
-
-**Mail read before.** Rave notes how its attachments were read (`TIKA_OCR`, the types, the size
-limits). When that changes, it goes through each user's messages once (in the background,
-resumable) and queues again those with an attachment that gave no text or was not sent at all,
-such as a scanned PDF or a photo; attachments that gave text are not sent again. Status shows
-the look-through (*looking for attachments to read again*) and then the usual *x of y messages
-with attachments read*. New language data is invisible to Rave: after adding languages, bump
-`TIKA_GENERATION` in `.env` (1, 2, ...) to have the attachments that gave no text read again.
-*Rebuild search index* still reads everything again.
+log say so. If you keep Tika for older formats, it needs 1.5 GB instead of 2.5 GB. How OCR in
+Tika worked up to 0.17: [OCR in Tika](../../docs/attachment-search.md#ocr-in-tika).
 
 ## Office previews
 
