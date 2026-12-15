@@ -848,6 +848,20 @@ impl MatrixManager {
                 }
             });
         }
+        // The room's kept page (#101) follows deletions and edits as they
+        // come, also those synced from before this start.
+        {
+            let (pages, meta) = (pages.clone(), meta.clone());
+            client.add_event_handler(move |ev: matrix_sdk::ruma::serde::Raw<AnySyncTimelineEvent>, room: Room| {
+                let (pages, meta) = (pages.clone(), meta.clone());
+                async move {
+                    let Ok(v) = ev.deserialize_as::<serde_json::Value>() else { return };
+                    if let Some(change) = pages::change(&v, |sender, content| meta.vet_content(sender, content)) {
+                        pages.follow(&room, change).await;
+                    }
+                }
+            });
+        }
 
         // The timeline response derives statuses from the synced room cache.
         {
