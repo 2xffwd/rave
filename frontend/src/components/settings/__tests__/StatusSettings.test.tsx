@@ -96,7 +96,7 @@ describe("StatusSettings", () => {
         attachments: { messages: 400, done: 150, failed: 2, retrying: 1, attachments: 230 },
         ocr: true,
         recheck: { checked: 120, requeued: 7 },
-        files_text: { files: 120, pending: 35 },
+        files_text: { files: 120, pending: 35, with_text: 80 },
         server_search: "auto",
         index_complete: false,
       },
@@ -116,13 +116,13 @@ describe("StatusSettings", () => {
       search: {
         tika: "unreachable",
         attachments: { messages: 400, done: 400, failed: 0, retrying: 0, attachments: 512 },
-        files_text: { files: 9, pending: 0 },
+        files_text: { files: 9, pending: 0, with_text: 7 },
         server_search: "auto",
         index_complete: true,
       },
     };
     const second = renderIt();
-    expect(screen.getByText(/Files: the text of all 9 files is searchable\./)).toBeDefined();
+    expect(screen.getByText(/Files: all 9 files have been read, 7 of them with text that search finds\./)).toBeDefined();
     expect(screen.getByText("Tika unreachable")).toBeDefined();
     expect(screen.getByText(/All 400 messages with attachments read, 512 attachments indexed/)).toBeDefined();
     expect(screen.getByText("Not needed")).toBeDefined();

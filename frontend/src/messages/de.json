@@ -708,7 +708,7 @@
       "attachmentProgress": "{done} von {messages} Nachrichten mit Anhängen gelesen, {attachments} Anhänge indexiert",
       "attachmentProgressDone": "Alle {messages} Nachrichten mit Anhängen gelesen, {attachments} Anhänge indexiert",
       "filesTextProgress": "Dateien: {pending} von {files} Dateien warten darauf, dass ihr Text für die Suche gelesen wird.",
-      "filesTextDone": "Dateien: Der Text aller {files} Dateien ist durchsuchbar.",
+      "filesTextDone": "Dateien: Alle {files} Dateien sind gelesen, {text} davon mit Text, den die Suche findet.",
       "attachmentFailures": "{failed, plural, =0 {} one {# konnte nicht gelesen werden. } other {# konnten nicht gelesen werden. }}{retrying, plural, =0 {} one {# wird erneut versucht.} other {# werden erneut versucht.}}",
       "tikaOcr": "Gescannte Seiten und Bilder werden ebenfalls gelesen (OCR).",
       "ocrBuiltin": "Gescannte Seiten und Bilder liest Rave selbst (eingebaute OCR).",

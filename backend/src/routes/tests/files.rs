@@ -1702,7 +1702,7 @@ async fn text_inside_files_is_found_in_pdfs_docx_and_text() {
     // Before the text is read: names only.
     assert!(names(&e.search("4711").await).is_empty());
     e.settle_reading_pdfs().await;
-    assert_eq!(e.files_index().progress().unwrap(), crate::search::files::Progress { files: 4, pending: 0 });
+    assert_eq!(e.files_index().progress().unwrap(), crate::search::files::Progress { files: 4, pending: 0, with_text: 3 }, "the zip has no text");
 
     assert_eq!(names(&e.search("4711").await), ["scan.pdf"], "a PDF's text layer");
     assert_eq!(names(&e.search("quarterly").await), ["report.docx"]);

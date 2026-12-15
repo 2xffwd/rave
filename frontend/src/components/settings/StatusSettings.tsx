@@ -75,7 +75,7 @@ function AttachmentIndexRow({ search }: { search: SearchStatus }) {
   const filesText = f
     ? f.pending > 0
       ? t("filesTextProgress", { pending: formatNumber(f.pending), files: formatNumber(f.files) })
-      : t("filesTextDone", { files: formatNumber(f.files) })
+      : t("filesTextDone", { files: formatNumber(f.files), text: formatNumber(f.with_text) })
     : "";
   const description = [
     search.builtin_text ? t("builtinText") : "",
