@@ -681,8 +681,11 @@ async fn folders_move_rename_trash_restore_and_empty() {
     assert_eq!((status, code(&body)), (StatusCode::BAD_REQUEST, "FILES_NOT_IN_TRASH"));
     let (status, body) = e.json("PATCH", &format!("/api/files/{x}"), Some(json!({ "name": "y.txt" }))).await;
     assert_eq!((status, code(&body)), (StatusCode::CONFLICT, "FILES_IN_TRASH"));
+    // Searched as listed: the folder deleted, not what is inside it (that
+    // comes back with the folder; on its own Restore refuses it).
     let (_, search) = e.json("GET", "/api/files/search?q=in:trash", None).await;
-    assert_eq!(search["total"], 2);
+    assert_eq!(search["total"], 1);
+    assert_eq!(names(&search), ["A"]);
 
     let (status, restored) = e.json("POST", &format!("/api/files/{a}/restore"), None).await;
     assert_eq!((status, restored["trashed_at"].is_null()), (StatusCode::OK, true));
