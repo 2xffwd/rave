@@ -170,8 +170,8 @@ function GlobalSearchDialog({ onClose }: { onClose: () => void }) {
       showClose={false}
       mobile="full"
       initialFocus={inputRef}
-      // Near the top, so the list grows downwards under the field.
-      className="md:top-[12vh] md:max-h-[76vh] md:max-w-[640px] md:translate-y-0"
+      // Near the top, so the list grows downwards under the field; from lg: at the rail, by its search button.
+      className="md:top-[12vh] md:max-h-[76vh] md:max-w-[640px] md:translate-y-0 lg:left-16 lg:top-2 lg:translate-x-0"
       bodyClassName="flex min-h-0 flex-1 flex-col overflow-hidden p-0"
       testId="global-search"
     >
