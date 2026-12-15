@@ -140,7 +140,7 @@ agents, so your password is never sent to another server.
 | Scope | Permission | Tools |
 |---|---|---|
 | `mail.read` | Read mail | `search_mail`, `get_message`, `get_thread`, `get_attachment_text`, `list_folders`, `list_accounts`, `lookup_contact` |
-| `mail.draft` | Write drafts | `create_draft`, `draft_reply` (attaching files from your mail also needs `mail.read`) |
+| `mail.draft` | Write drafts | `create_draft`, `draft_reply`, `update_draft`, `delete_draft` (attaching files from your mail also needs `mail.read`) |
 | `mail.organize` | Organise mail | `move`, `archive`, `set_flags`, `add_tags`, `remove_tags`, `snooze` |
 | `mail.send` | Send drafts | `send_draft` (only drafts an agent made); also needed for invitation answers that go by mail and for telling an event's guests |
 | `calendar.read` | Read calendar | `list_calendars`, `list_events`, `find_free_time` |
@@ -215,7 +215,9 @@ UID.
 - **`get_message`**: headers, the body as plain text (HTML turned into text, at most 50 000
   characters) and the list of attachments (`id`, `filename`, `content_type`, `size`; the `id`
   is what `create_draft` and `draft_reply` take to attach the file). Does not mark the message
-  read.
+  read. For a draft Rave saved (in Drafts), also its `draft_id` and `draft_of` (`agent` or
+  `user`); `search_mail` rows in Drafts carry them too, so an agent that lost a draft's id finds
+  it again.
 - **`get_thread`**: the conversation (also your replies in Sent), up to 30 messages.
 - **`get_attachment_text`**: the text Rave extracted from an attachment for search (see
   [attachment search](attachment-search.md)). Never the file itself. `filename` is optional:
@@ -248,6 +250,23 @@ UID.
     as a forward takes them (not the images in its text, not a PGP signature). The files go on
     the draft as files you attach in Rave do, so you see them when you open it and they are sent
     with it; the result says how many and how large, not their names.
+- **`update_draft`**: changes a draft by its `draft_id`, an agent's or one you wrote in Rave.
+  Only the fields given change (`to`, `cc`, `bcc`, `subject`, `body`/`html`, `attachments`,
+  `from_identity_id`); the rest stay as the draft has them, a reply's threading headers too.
+  `body` and `html` are the whole text together: giving either replaces it, the quote
+  `draft_reply` put below included, and `body` alone makes the draft plain text. HTML is
+  sanitized as for `create_draft`. `attachments` replaces the draft's files (an empty list
+  removes them all); with `keep_attachments: true` the files given are added to those it has
+  (20 files and 25 MB together still). Like Rave's own autosave, the new version is written to
+  Drafts and the old one removed, under the same `draft_id`, so `send_draft` still takes it.
+  **A draft you wrote stays yours**: an agent may change it, but only you send it. Drafts with
+  images in their text (`cid:`) are refused; change those in Rave. If you have the draft open in
+  the compose window while an agent changes it, your next save there (autosave after you type, or
+  closing the window) writes over the agent's change: Rave's compose has no version check.
+- **`delete_draft`**: discards a draft by its `draft_id` (an agent's or yours) as Rave's
+  Discard does: removed from Drafts with its files, not moved to Trash.
+  The audit log of both says whose draft it was (`draft_of`) and, for `update_draft`, which
+  fields changed (never their values).
 - **`move`**, **`archive`**, **`set_flags`** (read/unread, starred), **`add_tags`**,
   **`remove_tags`** (existing tags), **`snooze`**: at most 100 messages per call.
 - **`send_draft`**: sends a draft an agent made with `create_draft` or `draft_reply` and that is
