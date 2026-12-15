@@ -124,6 +124,50 @@ export function parseMobileNavTabs(raw: string | null | undefined): string[] {
 }
 
 /**
+ * The products a phone's bottom bar can hold besides Mail (and Chat), in the
+ * order they come when the user has not ordered them. A new product added
+ * here shows up in Settings → Mobile, the bar and its More sheet.
+ */
+export const MOBILE_TAB_PRODUCTS = ["calendar", "contacts", "tasks", "files", "search", "compose"] as const;
+export type MobileTabProduct = (typeof MOBILE_TAB_PRODUCTS)[number];
+
+/** The most tabs the bar holds; with more, its 5th place is More and the rest go in More's sheet. */
+export const MAX_BAR_TABS = 5;
+
+/**
+ * The optional tabs the user chose, in the bar's order. Choices saved before
+ * tabs could be ordered (no "mail" at the start) keep the products' order;
+ * once ordered, the array starts with "mail" and lists the rest in order.
+ * Compose is a tab when `compose` is on (Settings → Mobile, mobile_compose),
+ * at its place in an ordered list, otherwise last. Files only with `files`.
+ */
+export function orderedMobileTabs(
+  raw: string | null | undefined,
+  { compose, files }: { compose: boolean; files: boolean },
+): MobileTabProduct[] {
+  const parsed: unknown = parseMobileNavTabs(raw);
+  const list = Array.isArray(parsed) ? parsed.filter((t): t is string => typeof t === "string") : [];
+  const known = (t: string): t is MobileTabProduct => (MOBILE_TAB_PRODUCTS as readonly string[]).includes(t);
+  const ordered = list[0] === "mail";
+  const chosen: MobileTabProduct[] = ordered
+    ? [...new Set(list.slice(1).filter(known))]
+    : MOBILE_TAB_PRODUCTS.filter((t) => list.includes(t));
+  const at = chosen.indexOf("compose");
+  const out = chosen.filter((t) => t !== "compose" && (t !== "files" || files));
+  if (compose) {
+    // At its place among the tabs kept (Files may have dropped out before it).
+    const before = at < 0 ? out.length : chosen.slice(0, at).filter((t) => out.includes(t)).length;
+    out.splice(before, 0, "compose");
+  }
+  return out;
+}
+
+/** mobile_nav_tabs for the optional tabs in this order (an ordered list starts with "mail"). */
+export function serializeMobileTabs(tabs: readonly string[]): string {
+  return JSON.stringify(["mail", ...tabs]);
+}
+
+/**
  * In the public demo every visitor shares one account, so display choices
  * (theme, density, language, shortcut set, ...) stay in this browser instead
  * of changing the demo for everyone; the server's values are the start.
