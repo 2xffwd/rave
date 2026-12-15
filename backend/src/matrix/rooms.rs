@@ -910,6 +910,13 @@ impl RoomMeta {
         self.profile(id).await.map(|p| (p.name, p.avatar))
     }
 
+    /// The sender's avatar `mxc://` URI (their picture in the room, else in
+    /// their profile), or `None` when they have none.
+    pub async fn sender_avatar_mxc(&self, room: &Room, sender: &str) -> Option<String> {
+        let id = <&UserId>::try_from(sender).ok()?;
+        self.member_avatar_mxc(room, id).await.filter(|m| valid_mxc(m))
+    }
+
     /// The sender's avatar as a Rave URL (see [`Self::avatar_url`]), or
     /// `None` when they have none.
     pub async fn sender_avatar(&self, room: &Room, sender: &str) -> Option<String> {
@@ -1205,10 +1212,15 @@ impl RoomMeta {
         }
     }
 
-    /// The room as `/api/chat/rooms` and `ChatRoomUpdate` give it.
-    pub async fn summary(&self, user: &str, room: &Room, history: Option<&super::history::Visibility>) -> Value {
+    /// Whether a room is a group conversation, as the chat list says
+    /// (`is_group`).
+    pub async fn room_is_group(&self, room: &Room) -> bool {
         let bridge = self.bridge(room).await;
         let direct = room.is_direct().await.unwrap_or(false);
+        self.group_of(room, &bridge, direct).await
+    }
+
+    async fn group_of(&self, room: &Room, bridge: &RoomBridge, direct: bool) -> bool {
         let mut bots: Vec<&str> = self.bots.iter().map(String::as_str).collect();
         if let Some(b) = bridge.info.as_ref().and_then(|i| i.bot.as_deref())
             && !bots.contains(&b)
@@ -1232,7 +1244,14 @@ impl RoomMeta {
             bots_joined = 1;
         }
         let room_type = bridge.info.as_ref().and_then(|i| i.room_type.as_deref());
-        let group = is_group(room_type, direct, room.name().is_some_and(|n| !n.is_empty()), room.joined_members_count(), bots_joined);
+        is_group(room_type, direct, room.name().is_some_and(|n| !n.is_empty()), room.joined_members_count(), bots_joined)
+    }
+
+    /// The room as `/api/chat/rooms` and `ChatRoomUpdate` give it.
+    pub async fn summary(&self, user: &str, room: &Room, history: Option<&super::history::Visibility>) -> Value {
+        let bridge = self.bridge(room).await;
+        let direct = room.is_direct().await.unwrap_or(false);
+        let group = self.group_of(room, &bridge, direct).await;
         let (last, ts) = self.last(user, room, history).await.unzip();
         let (notify, notify_custom) = self.mute.level(room).await;
         json!({
