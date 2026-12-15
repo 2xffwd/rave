@@ -786,7 +786,11 @@ update_git() {
   g merge-base --is-ancestor HEAD "$tag" ||
     die "the checkout has commits that $tag does not have (${branch:-detached HEAD}). Merge it yourself (git merge $tag) and run ./rave-stack update again, or use --no-git"
   # Files of the stack that differ between here and the tag.
-  while IFS= read -r f; do CHANGED+=("${f#deploy/stack/}"); done < <(g diff --name-only HEAD "$tag" -- deploy/stack)
+  while IFS= read -r f; do CHANGED+=("${f#deploy/stack/}"); done < <(g diff --no-renames --name-only HEAD "$tag" -- deploy/stack)
+  # Which of them the release adds or takes away (said so, as update_files does).
+  local added removed
+  added=$'\n'$(g diff --no-renames --name-only --diff-filter=A HEAD "$tag" -- deploy/stack)$'\n'
+  removed=$'\n'$(g diff --no-renames --name-only --diff-filter=D HEAD "$tag" -- deploy/stack)$'\n'
   # Local changes: carried along, unless the tag changes the same file. A file
   # that already is as the tag has it (a rave-stack fetched with curl) is no
   # conflict: git gets it back from the tag. Nor is a rave-stack as main has
@@ -809,7 +813,13 @@ update_git() {
   for f in "${CHANGED[@]+"${CHANGED[@]}"}"; do
     [[ " ${conflict[*]+"${conflict[*]}"} " == *" deploy/stack/$f "* ]] && continue
     changed+=("$f")
-    say "$f: $(w updated)"
+    if [[ $added == *$'\n'"deploy/stack/$f"$'\n'* ]]; then
+      say "$f: new in $tag, $(w added)"
+    elif [[ $removed == *$'\n'"deploy/stack/$f"$'\n'* ]]; then
+      say "$f: not in $tag, $(w removed)"
+    else
+      say "$f: $(w updated)"
+    fi
   done
   CHANGED=("${changed[@]+"${changed[@]}"}")
   for f in "${conflict[@]+"${conflict[@]}"}"; do

@@ -465,6 +465,9 @@ if command -v git >/dev/null; then
   C=$TMP/clone
   git clone -q "$O" "$C"
   cp -R "$R9/." "$O/deploy/stack/"
+  # 0.9.0 also adds a file and takes one away.
+  echo "services: {}" >"$O/deploy/stack/compose.new.yml"
+  rm "$O/deploy/stack/compose.imaps.yml"
   git -C "$O" add -A && git -C "$O" commit -qm 0.9.0 && git -C "$O" tag v0.9.0
   G=$C/deploy/stack
   cp "$S/.env" "$G/.env"
@@ -480,6 +483,9 @@ if command -v git >/dev/null; then
   check "git dry run: says it would move main" grep -q 'would move main from .* to v0.9.0' "$TMP/out"
   check "git dry run: conflict reported" grep -q 'deploy/stack/docker-compose.yml: changed here, so kept' "$TMP/out"
   check "git dry run: new variables listed" grep -qx '  NEW_SETTING' "$TMP/out"
+  check "git dry run: an added file is new" grep -q 'compose.new.yml: new in v0.9.0, would be added' "$TMP/out"
+  check "git dry run: a taken-away file is said so" grep -q 'compose.imaps.yml: not in v0.9.0, would be removed' "$TMP/out"
+  check "git dry run: a changed file would be updated" grep -q 'dovecot/dovecot.conf: would be updated' "$TMP/out"
 
   check "git update: runs" bash -c "bash '$G/rave-stack' update >'$TMP/out' 2>&1"
   check "git update: main at v0.9.0" test "$(git -C "$C" rev-parse HEAD)" = "$(git -C "$C" rev-parse 'v0.9.0^{commit}')"
