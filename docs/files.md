@@ -3,7 +3,8 @@
 Off unless the administrator turns it on (`FILES_ENABLED`, see
 [configuration](configuration.md)); then *Files* is in the side rail, and can be one of the tabs
 at the bottom on phones (Settings → Mobile). Its sidebar has *My files* (a tree of your folders),
-*Recent* and *Trash*, then *Mail attachments* and, when chat is set up, *Chat files*.
+*Recent* and *Trash*, then *Mail attachments*, *Chat files* when chat is set up, and
+*Immich* when you have connected an [Immich](#immich) server.
 
 
 <p align="center">
@@ -169,6 +170,49 @@ at the bottom on phones (Settings → Mobile). Its sidebar has *My files* (a tre
     missing comes).
   - When it is done, a summary stays: files imported, how much, and what was not imported and
     why. One import runs at a time.
+
+## Immich
+
+[Immich](https://immich.app) is a self-hosted photo library. Connect your own Immich server
+and its photos appear in Files under *From elsewhere → Immich*. Nothing is copied: Rave reads
+the timeline, albums, thumbnails and originals from Immich when you look at them, with your
+API key, which stays on the Rave server (the browser never gets it).
+
+- **Connect** in Settings → Accounts → *Connect Immich*: the server's address (with or without
+  `/api`) and an API key made in Immich under *Account settings → API keys*. Give the key only
+  the permissions Rave uses:
+
+  | Permission | Needed for |
+  |---|---|
+  | `asset.read` | the timeline and search (required) |
+  | `asset.view` | thumbnails and previews (required) |
+  | `asset.download` | download, *Save to Files*, attaching to mail, quick edits |
+  | `album.read` | albums |
+
+  Without `asset.download` the place is browse-only; without `album.read` there is no Albums
+  tab. A key with Immich's *all* works, and the account card suggests a narrower one. Rave
+  checks the key when you connect (Immich's `GET /api/api-keys/me`, which tells a key its
+  own permissions) and stores the address and key encrypted. *Disconnect* forgets both;
+  nothing changes in Immich. One Immich server per user.
+- **Browse**: *Timeline* (newest first) and *Albums* (yours and those shared with you), photos
+  or videos only, as tiles with Immich's own thumbnails. The Files search box searches Immich:
+  with Immich's smart search when the server has it ("beach at sunset"), else by file name.
+- **Preview** shows the original of JPEG, PNG, WebP, GIF and TIFF pictures and of videos, and
+  Immich's JPEG preview of the rest (HEIC, RAW), so every photo can be seen in any browser.
+- **Actions** (the tile's ⋯ menu, and in the preview): download, *Save to Files* (a copy in
+  *Saved from Immich*, or a folder you choose), *Send by mail* (a new message with the
+  original attached) and *Attach to the open draft*. In the mail composer, *Attach from
+  Files* has an *Immich* tab to pick photos (with search). Photos over the attachment limit
+  (25 MB) cannot be attached.
+- **Quick edit** (turn, flip, crop, resize, in the preview) saves the edited picture **as a
+  copy in Files**. The photo in Immich is never changed: Rave only reads from Immich. Saving
+  back would need a key that may upload and change photos, and is left for later.
+
+The server must be reachable from the Rave server: public servers over https, servers on your
+network only when the administrator lists them in `IMMICH_ALLOWED_PRIVATE_HOSTS` (see
+[configuration](configuration.md)). Thumbnails are fetched a few at a time per user, and the
+browser keeps them for a day. Immich is part of Files, so it is off without `FILES_ENABLED`, and
+never in the demo. Tested with Immich 3.4; Immich 2.0 or later is needed.
 
 ## Where the files are kept
 
