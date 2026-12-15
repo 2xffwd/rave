@@ -259,6 +259,10 @@ async fn server_main() -> Result<(), Box<dyn std::error::Error>> {
     search::extract::init(&config);
     // HEIC/HEIF thumbnails and previews, decoded by the OCR worker.
     ocr::render::init(&config);
+    match ocr::video::ffmpeg_path() {
+        Some(p) => tracing::info!(ffmpeg = %p.display(), "Video thumbnails in Files"),
+        None => tracing::info!("Video thumbnails in Files are off: ffmpeg is not installed"),
+    }
 
     // Build the per-user SQLite connection pool manager and spawn its idle
     // eviction sweep.

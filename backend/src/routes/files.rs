@@ -1123,11 +1123,13 @@ pub struct FileThumbQuery {
 }
 
 /// `GET /api/files/{id}/thumb[?version=][&v=etag]`: a picture's thumbnail,
-/// or a PDF's first page, for the grid view (`files::thumbs`, at most
-/// 256 px, JPEG or PNG), made on first view and kept per version. 415
-/// `FILES_NO_THUMBNAIL` for what has none (not a picture or PDF this server
-/// reads, too large, broken, encrypted); 404 for
-/// a folder or another user's file, as the content.
+/// a PDF's or an Office document's first page (with an office converter),
+/// or a frame of a video (with ffmpeg), for the grid view (`files::thumbs`,
+/// at most 256 px, JPEG or PNG), made on first view and kept per version.
+/// 415 `FILES_NO_THUMBNAIL` for what has none (not a type this server makes
+/// thumbnails of, too large, broken, encrypted; or not yet, while the
+/// converter is busy); 404 for a folder or another user's file, as the
+/// content.
 pub async fn thumb(
     Extension(session): Extension<SessionState>,
     services: AppServices,
@@ -1145,7 +1147,8 @@ pub async fn thumb(
     })
     .await?;
     let no_thumb = || status(StatusCode::UNSUPPORTED_MEDIA_TYPE, codes::NO_THUMBNAIL, "This file has no thumbnail");
-    if f.is_folder() || !matches!(kinds::kind_of(&f.name, &f.mime), "images" | "pdf") {
+    let office = services.office_preview.clone();
+    if f.is_folder() || !thumbs::may_have(kinds::kind_of(&f.name, &f.mime), &f.mime, &f.name, office.as_deref()) {
         return Err(no_thumb());
     }
     let etag = format!("t-{}", v.sha256);
@@ -1163,7 +1166,11 @@ pub async fn thumb(
         return Ok(res);
     }
     let store = store_for(&services, &session)?;
-    let made = thumbs::get_or_make(&session.user_hash, &store.blob_path(&v.sha256), v.size.max(0) as u64, &store.thumb_path(&v.sha256)).await.map_err(|e| {
+    let gate = services.db_pool_manager.gate().clone();
+    let user_hash = session.user_hash.clone();
+    let may_cache = move || crate::db::pool::valid_user_hash(&user_hash) && !gate.is_deleted(&user_hash);
+    let maker = thumbs::Maker { user: &session.user_hash, office: office.as_deref(), may_cache: &may_cache };
+    let made = thumbs::thumbnail(&maker, thumbs::Source::File(&store.blob_path(&v.sha256)), &f.mime, &f.name, &store.thumb_path(&v.sha256)).await.map_err(|e| {
         tracing::error!(file = id, error = %e, "Files: a thumbnail could not be made");
         AppError::InternalError("The thumbnail could not be made".into())
     })?;

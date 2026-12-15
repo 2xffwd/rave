@@ -22,6 +22,7 @@ pub mod pdf_thumb;
 pub mod render;
 #[cfg(feature = "ocr")]
 mod tess;
+pub mod video;
 pub mod worker;
 
 use std::path::{Path, PathBuf};
@@ -345,6 +346,11 @@ impl WorkerRun {
     /// The worker's exit status; `None` when a signal ended it.
     pub fn code(&self) -> Option<i32> {
         self.status.code()
+    }
+
+    /// The start of what the worker wrote to stderr.
+    pub fn diag(&self) -> &str {
+        &self.diag
     }
 
     /// Whether the worker did its work: exit 0, or stopped once its output

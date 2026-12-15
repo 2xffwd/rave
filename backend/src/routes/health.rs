@@ -97,6 +97,10 @@ pub fn capabilities(config: &AppConfig, fetch: bool, office_preview: bool) -> Ve
     if crate::ocr::render::available() {
         capabilities.push("heic_preview");
     }
+    // Frames of videos as thumbnails (ffmpeg installed: the all-in-one image).
+    if crate::ocr::video::available() {
+        capabilities.push("video_thumbs");
+    }
     // Files (FILES_ENABLED): My files, versions, the trash, Save to Files.
     if config.files_enabled {
         capabilities.push("files");

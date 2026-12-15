@@ -1,20 +1,36 @@
-//! Thumbnails of pictures for the grid view of Files (issue #108): at most
-//! [`SIZE`] pixels on the long side, upright by the EXIF orientation, made
-//! with the `image` crate on first view and kept per blob (so per version:
-//! a new version is a new blob) under `files/thumbs`, removed with the blob
-//! (`store::remove_blobs`, `store::sweep_orphans`).
+//! Thumbnails for the grid view of Files (issue #108) and anything else
+//! that shows files as tiles: at most [`SIZE`] pixels on the long side, made
+//! on first view and kept per blob (so per version: a new version is a new
+//! blob) under `files/thumbs`, removed with the blob (`store::remove_blobs`,
+//! `store::sweep_orphans`). [`thumbnail`] makes one of a file on disk or of
+//! bytes in memory (a mail attachment), by its type and name.
 //!
-//! Decoding goes through [`image_edit::decode`] (format from the content,
-//! dimensions checked before any pixel, capped allocations), at most
-//! [`MAX_RUNNING`] at once on the server. HEIC/HEIF pictures (iPhone
-//! photos, cargo feature `heic`) and the first page of PDFs are decoded by
-//! the OCR worker process instead ([`crate::ocr::render`], one worker per
-//! user and two in all, apart from the plain pictures' limit, so these never
-//! wait behind a PDF), never in the server. A picture without alpha is kept
-//! as JPEG, one with alpha as PNG, a PDF page as JPEG on white. A file that
-//! cannot be made smaller (or a PDF that is encrypted, damaged or over the
-//! page limits) is remembered as an empty file, so it is not decoded again
-//! on every view; so is one the worker failed on (out of time or memory)
+//! - Pictures: the `image` crate, upright by the EXIF orientation, decoded
+//!   through [`image_edit::decode`] (format from the content, dimensions
+//!   checked before any pixel, capped allocations), at most [`MAX_RUNNING`]
+//!   at once on the server. Kept as JPEG, or PNG with alpha.
+//! - HEIC/HEIF pictures (iPhone photos, cargo feature `heic`) and the first
+//!   page of PDFs: the OCR worker process ([`crate::ocr::render`], one
+//!   worker per user and two in all, apart from the plain pictures' limit,
+//!   so these never wait behind a PDF), never in the server. JPEG; a PDF
+//!   page on white.
+//! - Office documents (issue #114, what the preview converts): converted to
+//!   PDF by the office converter through the preview's own cache
+//!   ([`crate::office_preview`], so opening the preview later does not
+//!   convert again, and a preview already opened gives the thumbnail
+//!   without a conversion), then page 1 as for a PDF. One conversion per
+//!   user and [`MAX_OFFICE_RUNNING`] in all for thumbnails. Without a
+//!   converter for the type: no thumbnail, and nothing remembered (one may
+//!   be configured later).
+//! - Videos (MP4, QuickTime, WebM, Matroska): a frame by ffmpeg
+//!   ([`crate::ocr::video`]) in a worker slot, where ffmpeg is installed;
+//!   otherwise no thumbnail, and nothing remembered.
+//!
+//! A file that cannot be made smaller (not a picture, a PDF that is
+//! encrypted, damaged or over the page limits, a document the converter
+//! cannot read, no video ffmpeg reads) is remembered as an empty file, so it
+//! is not tried again on every view; so is one the worker or the converter
+//! failed on (out of time or memory, the converter unreachable or failing)
 //! [`MAX_WORKER_TRIES`] times, counted in a file next to it.
 
 use std::io::Cursor;
@@ -24,7 +40,8 @@ use std::sync::LazyLock;
 use image::{DynamicImage, ImageFormat};
 
 use super::image_edit::{self, EditError};
-use crate::ocr::{OcrError, pdf_thumb, render};
+use crate::ocr::{OcrError, pdf_thumb, render, video};
+use crate::office_preview::{ConvertError, OfficePreview, looks_like, office_extension};
 
 /// The long side of a thumbnail, pixels.
 pub const SIZE: u32 = 256;
@@ -34,10 +51,14 @@ const JPEG_QUALITY: u8 = 80;
 pub const MAX_BYTES: u64 = 64 * 1024 * 1024;
 /// Plain pictures being made into thumbnails at once on the server.
 pub const MAX_RUNNING: usize = 2;
-/// Worker failures (time, memory) after which a file has no thumbnail.
+/// Worker or converter failures (time, memory, the converter unreachable)
+/// after which a file has no thumbnail.
 pub const MAX_WORKER_TRIES: u8 = 2;
+/// Office documents being converted for thumbnails at once (one per user).
+pub const MAX_OFFICE_RUNNING: usize = 2;
 
 static RUNNING: LazyLock<tokio::sync::Semaphore> = LazyLock::new(|| tokio::sync::Semaphore::new(MAX_RUNNING));
+static OFFICE_RUNNING: LazyLock<render::UserGate> = LazyLock::new(|| render::UserGate::new(MAX_OFFICE_RUNNING));
 
 /// A thumbnail: its bytes and their type.
 #[derive(Debug, Clone, PartialEq)]
@@ -67,33 +88,99 @@ pub fn make(data: &[u8]) -> Result<Thumb, EditError> {
     Ok(Thumb { mime: mime_of(&bytes), bytes })
 }
 
-/// The thumbnail of the blob at `blob` (of `size` bytes), from the cache at
-/// `cached` or made and kept there, for `user` (the user hash: one worker
-/// at a time each). `None`: the blob is no picture or PDF this server
-/// reads, too large, or broken.
-pub async fn get_or_make(user: &str, blob: &Path, size: u64, cached: &Path) -> std::io::Result<Option<Thumb>> {
+/// What a thumbnail is made of.
+#[derive(Debug, Clone, Copy)]
+pub enum Source<'a> {
+    /// A file on disk (a Files blob): read only as far as needed.
+    File(&'a Path),
+    /// Bytes in memory (a mail attachment, a chat file).
+    #[allow(dead_code, reason = "for mail attachments and chat files (#115)")]
+    Bytes(&'a [u8]),
+}
+
+impl Source<'_> {
+    async fn size(&self) -> std::io::Result<u64> {
+        match self {
+            Source::File(p) => Ok(tokio::fs::metadata(p).await?.len()),
+            Source::Bytes(b) => Ok(b.len() as u64),
+        }
+    }
+
+    /// Up to `n` bytes from the start.
+    async fn head(&self, n: usize) -> std::io::Result<Vec<u8>> {
+        match self {
+            Source::File(p) => read_head(p, n).await,
+            Source::Bytes(b) => Ok(b[..b.len().min(n)].to_vec()),
+        }
+    }
+
+    async fn read(&self) -> std::io::Result<std::borrow::Cow<'_, [u8]>> {
+        match self {
+            Source::File(p) => Ok(tokio::fs::read(p).await?.into()),
+            Source::Bytes(b) => Ok((*b).into()),
+        }
+    }
+}
+
+/// Who a thumbnail is made for, and the converter it may use.
+pub struct Maker<'a> {
+    /// The user hash: one worker, and one office conversion, at a time each.
+    pub user: &'a str,
+    /// The office converter (`OFFICE_CLI_URL`, `OFFICE_CONVERTER_URL`);
+    /// without it Office documents have no thumbnail.
+    pub office: Option<&'a OfficePreview>,
+    /// Whether a converted PDF may be kept in the preview cache (not while
+    /// the user is being deleted).
+    pub may_cache: &'a (dyn Fn() -> bool + Send + Sync),
+}
+
+/// The thumbnail of `source`, a file of type `mime` named `name`, from the
+/// cache at `cached` or made and kept there. Office documents (by type and
+/// name, as the preview takes them) go to the converter, videos (by name or
+/// type) to ffmpeg, anything else is a picture or PDF by its content.
+/// `None`: none (not a type with thumbnails, no converter or ffmpeg for it,
+/// too large, broken; or, for now, the converter busy or the worker failed).
+pub async fn thumbnail(maker: &Maker<'_>, source: Source<'_>, mime: &str, name: &str, cached: &Path) -> std::io::Result<Option<Thumb>> {
     if let Some(t) = read_cached(cached).await? {
         return Ok(t);
     }
+    if let Some(ext) = office_extension(mime, Some(name)) {
+        return office_thumb(maker, source, ext, cached).await;
+    }
+    if video::is_video(mime, Some(name)) {
+        return video_thumb(maker.user, source, cached).await;
+    }
+    let size = source.size().await?;
+    picture_or_pdf(maker.user, source, size, cached).await
+}
+
+/// Whether [`thumbnail`] may give one for a file of this type and name
+/// (pictures and PDFs by their content: `kind` from `files::kinds`).
+pub fn may_have(kind: &str, mime: &str, name: &str, office: Option<&OfficePreview>) -> bool {
+    match office_extension(mime, Some(name)) {
+        Some(ext) => office.is_some_and(|o| o.handles(ext)),
+        None if video::is_video(mime, Some(name)) => video::available(),
+        None => matches!(kind, "images" | "pdf"),
+    }
+}
+
+async fn picture_or_pdf(user: &str, source: Source<'_>, size: u64, cached: &Path) -> std::io::Result<Option<Thumb>> {
+    // What it is, from its first bytes (`pdf_thumb::is_pdf` looks at 1 KB).
+    let head = source.head(1024).await?;
     if size > MAX_BYTES {
         return Ok(None);
     }
-    // What it is, from its first bytes (`pdf_thumb::is_pdf` looks at 1 KB).
-    let head = read_head(blob, 1024).await?;
     if render::is_heif(&head) || pdf_thumb::is_pdf(&head) {
         let pdf = !render::is_heif(&head);
         if !pdf && !render::available() {
             return Ok(None);
         }
-        let slot = match render::slot(user).await {
-            Ok(s) => s,
-            Err(e) => return Err(std::io::Error::other(e.to_string())),
-        };
+        let slot = render::slot(user).await.map_err(|e| std::io::Error::other(e.to_string()))?;
         // Made by another request while this one waited.
         if let Some(t) = read_cached(cached).await? {
             return Ok(t);
         }
-        let data = tokio::fs::read(blob).await?;
+        let data = source.read().await?;
         return if pdf {
             in_worker(render::pdf_to_jpeg_in(&slot, &data, SIZE, JPEG_QUALITY).await, "PDF", cached).await
         } else {
@@ -104,11 +191,106 @@ pub async fn get_or_make(user: &str, blob: &Path, size: u64, cached: &Path) -> s
     if let Some(t) = read_cached(cached).await? {
         return Ok(t);
     }
-    let data = tokio::fs::read(blob).await?;
+    let data = source.read().await?.into_owned();
     let made = tokio::task::spawn_blocking(move || make(&data)).await.map_err(std::io::Error::other)?;
     let thumb = made.ok();
     write_cached(cached, thumb.as_ref().map_or(&[][..], |t| &t.bytes)).await;
     Ok(thumb)
+}
+
+/// An Office document (sent to the converter as `ext`): its PDF from the
+/// preview's cache or the converter, then page 1 by the worker.
+async fn office_thumb(maker: &Maker<'_>, source: Source<'_>, ext: &'static str, cached: &Path) -> std::io::Result<Option<Thumb>> {
+    // No converter for the type: the icon, and nothing remembered.
+    let Some(office) = maker.office.filter(|o| o.handles(ext)) else {
+        return Ok(None);
+    };
+    let size = source.size().await?;
+    if size == 0 || size > office.max_bytes {
+        return Ok(None);
+    }
+    let _turn = OFFICE_RUNNING.enter(maker.user).await.map_err(|e| std::io::Error::other(e.to_string()))?;
+    if let Some(t) = read_cached(cached).await? {
+        return Ok(t);
+    }
+    let data = source.read().await?;
+    // The converter goes by the content, not the name: an HTML file named
+    // .doc is not sent (as for the preview).
+    if !looks_like(ext, &data) {
+        write_cached(cached, &[]).await;
+        return Ok(None);
+    }
+    let started = std::time::Instant::now();
+    let pdf = match office.pdf(maker.user, ext, &data, || (maker.may_cache)()).await {
+        Ok(pdf) => pdf,
+        Err(ConvertError::Unreadable(status)) => {
+            tracing::debug!(status, ext, "Files: an Office document has no thumbnail (the converter cannot read it)");
+            write_cached(cached, &[]).await;
+            let _ = tokio::fs::remove_file(tries_path(cached)).await;
+            return Ok(None);
+        }
+        // Not now (busy), or not from here (cache-only previews, no
+        // converter for the type): nothing remembered.
+        Err(e @ (ConvertError::Busy | ConvertError::NotCached | ConvertError::Unsupported)) => {
+            tracing::debug!(error = %e, ext, "Files: no Office thumbnail for now");
+            return Ok(None);
+        }
+        // Unreachable, timed out, failed: tried again, up to the limit.
+        Err(e) => return failed_try(cached, "Office document", &e.to_string()).await,
+    };
+    drop(data);
+    let converted_ms = started.elapsed().as_millis() as u64;
+    let slot = render::slot(maker.user).await.map_err(|e| std::io::Error::other(e.to_string()))?;
+    let made = render::pdf_to_jpeg_in(&slot, &pdf, SIZE, JPEG_QUALITY).await;
+    tracing::debug!(ext, converted_ms, ms = started.elapsed().as_millis() as u64, "Files: Office thumbnail");
+    in_worker(made, "Office document", cached).await
+}
+
+/// A video: a frame by ffmpeg, in a worker slot. Bytes are written to a
+/// file next to the cache first (ffmpeg seeks in the file).
+async fn video_thumb(user: &str, source: Source<'_>, cached: &Path) -> std::io::Result<Option<Thumb>> {
+    if !video::available() {
+        return Ok(None);
+    }
+    let slot = render::slot(user).await.map_err(|e| std::io::Error::other(e.to_string()))?;
+    if let Some(t) = read_cached(cached).await? {
+        return Ok(t);
+    }
+    let started = std::time::Instant::now();
+    let made = match source {
+        Source::File(path) => video::frame_jpeg_in(&slot, path, SIZE).await,
+        Source::Bytes(bytes) => {
+            let tmp = TempFile::write(cached, bytes).await?;
+            video::frame_jpeg_in(&slot, &tmp.0, SIZE).await
+        }
+    };
+    tracing::debug!(ms = started.elapsed().as_millis() as u64, ok = made.is_ok(), "Files: video thumbnail");
+    in_worker(made, "video", cached).await
+}
+
+/// A file next to the cache, removed when dropped.
+struct TempFile(std::path::PathBuf);
+
+impl TempFile {
+    async fn write(cached: &Path, bytes: &[u8]) -> std::io::Result<Self> {
+        use std::os::unix::fs::OpenOptionsExt;
+        use tokio::io::AsyncWriteExt;
+        let dir = cached.parent().ok_or_else(|| std::io::Error::other("no directory"))?;
+        tokio::fs::create_dir_all(dir).await?;
+        let tmp = TempFile(dir.join(format!(".{}.in", uuid::Uuid::new_v4().simple())));
+        let mut opts = std::fs::OpenOptions::new();
+        opts.write(true).create_new(true).mode(0o600);
+        let mut f = tokio::fs::OpenOptions::from(opts).open(&tmp.0).await?;
+        f.write_all(bytes).await?;
+        f.flush().await?;
+        Ok(tmp)
+    }
+}
+
+impl Drop for TempFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
 }
 
 /// Up to `n` bytes from the start of the file.
@@ -127,7 +309,7 @@ pub fn tries_path(cached: &Path) -> std::path::PathBuf {
     cached.with_file_name(name)
 }
 
-/// The thumbnail the worker made of a HEIC/HEIF picture or a PDF (`what`).
+/// The thumbnail the worker made of a HEIC/HEIF picture, a PDF or a video (`what`).
 /// A file it cannot read is remembered as none at once; one it failed on
 /// (out of time or memory) after [`MAX_WORKER_TRIES`] failures, so a file
 /// that always takes the worker's full time is not tried on every view.
@@ -145,19 +327,25 @@ async fn in_worker(made: Result<Vec<u8>, OcrError>, what: &str, cached: &Path) -
             let _ = tokio::fs::remove_file(&tries).await;
             Ok(None)
         }
-        Err(e) => {
-            let n = tokio::fs::read(&tries).await.ok().and_then(|b| b.first().copied()).unwrap_or(0).saturating_add(1);
-            if n >= MAX_WORKER_TRIES {
-                tracing::warn!(error = %e, tries = n, "Files: the thumbnail of a {what} could not be made; not trying again");
-                write_cached(cached, &[]).await;
-                let _ = tokio::fs::remove_file(&tries).await;
-            } else {
-                tracing::warn!(error = %e, "Files: the thumbnail of a {what} could not be made");
-                write_cached(&tries, &[n]).await;
-            }
-            Ok(None)
-        }
+        Err(e) => failed_try(cached, what, &e.to_string()).await,
     }
+}
+
+/// A failure worth another try (the worker out of time or memory, the
+/// converter unreachable or failing): counted next to `cached`, and after
+/// [`MAX_WORKER_TRIES`] the file is remembered as having none.
+async fn failed_try(cached: &Path, what: &str, error: &str) -> std::io::Result<Option<Thumb>> {
+    let tries = tries_path(cached);
+    let n = tokio::fs::read(&tries).await.ok().and_then(|b| b.first().copied()).unwrap_or(0).saturating_add(1);
+    if n >= MAX_WORKER_TRIES {
+        tracing::warn!(error, tries = n, "Files: the thumbnail of a {what} could not be made; not trying again");
+        write_cached(cached, &[]).await;
+        let _ = tokio::fs::remove_file(&tries).await;
+    } else {
+        tracing::warn!(error, "Files: the thumbnail of a {what} could not be made");
+        write_cached(&tries, &[n]).await;
+    }
+    Ok(None)
 }
 
 /// `Some(None)`: remembered as no thumbnail; `None`: not made yet.
@@ -188,6 +376,12 @@ async fn write_cached(path: &Path, bytes: &[u8]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A file's thumbnail as the grid asks for it, without an office
+    /// converter (the size is the file's own: kept for the old calls).
+    async fn thumb_of(user: &str, blob: &Path, _size: u64, cached: &Path) -> std::io::Result<Option<Thumb>> {
+        thumbnail(&Maker { user, office: None, may_cache: &|| true }, Source::File(blob), "", "", cached).await
+    }
 
     fn picture(w: u32, h: u32, alpha: bool, format: ImageFormat) -> Vec<u8> {
         let img = if alpha { DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(w, h, image::Rgba([255, 0, 0, 128]))) } else { DynamicImage::ImageRgb8(image::RgbImage::from_pixel(w, h, image::Rgb([255, 0, 0]))) };
@@ -245,7 +439,7 @@ mod tests {
         let blob = dir.path().join("blob");
         std::fs::write(&blob, crate::ocr::heif::tests::fixture("rotated.heic")).unwrap();
         let cached = dir.path().join("thumbs/ab/blob");
-        let got = get_or_make("u", &blob, 1, &cached).await.unwrap();
+        let got = thumb_of("u", &blob, 1, &cached).await.unwrap();
         if render::available() {
             let t = got.unwrap();
             assert_eq!((t.mime, &t.bytes[..]), ("image/jpeg", jpeg));
@@ -268,26 +462,26 @@ mod tests {
         // Made and kept; the cache answers from then on.
         let pdf = file("pdf", &crate::ocr::pdf_thumb::tests::fixture("page.pdf"));
         let cached = dir.path().join("thumbs/ab/pdf");
-        let t = get_or_make("u", &pdf, 1, &cached).await.unwrap().unwrap();
+        let t = thumb_of("u", &pdf, 1, &cached).await.unwrap().unwrap();
         assert_eq!((t.mime, &t.bytes[..]), ("image/jpeg", jpeg));
         assert_eq!(std::fs::read(&cached).unwrap(), jpeg);
         std::fs::remove_file(&pdf).unwrap();
-        assert_eq!(get_or_make("u", &pdf, 1, &cached).await.unwrap(), Some(t));
+        assert_eq!(thumb_of("u", &pdf, 1, &cached).await.unwrap(), Some(t));
 
         // Unreadable (encrypted, damaged, over the limits): remembered as none.
         let broken = file("broken", b"%PDF-1.7 broken");
         let none = dir.path().join("thumbs/cd/broken");
-        assert_eq!(get_or_make("u", &broken, 15, &none).await.unwrap(), None);
+        assert_eq!(thumb_of("u", &broken, 15, &none).await.unwrap(), None);
         assert_eq!(std::fs::metadata(&none).unwrap().len(), 0);
 
         // The worker died (memory, time): the next view tries again, but
         // after the second failure it is remembered as none.
         let crash = file("crash", b"%PDF-1.7 crash");
         let later = dir.path().join("thumbs/ef/crash");
-        assert_eq!(get_or_make("u", &crash, 14, &later).await.unwrap(), None);
+        assert_eq!(thumb_of("u", &crash, 14, &later).await.unwrap(), None);
         assert!(!later.exists());
         assert_eq!(std::fs::read(tries_path(&later)).unwrap(), [1]);
-        assert_eq!(get_or_make("u", &crash, 14, &later).await.unwrap(), None);
+        assert_eq!(thumb_of("u", &crash, 14, &later).await.unwrap(), None);
         assert_eq!(std::fs::metadata(&later).unwrap().len(), 0, "remembered as none");
         assert!(!tries_path(&later).exists());
         // A success after one failure clears the count.
@@ -295,7 +489,7 @@ mod tests {
         let made = dir.path().join("thumbs/12/flaky");
         std::fs::create_dir_all(made.parent().unwrap()).unwrap();
         std::fs::write(tries_path(&made), [1]).unwrap();
-        assert!(get_or_make("u", &flaky, 1, &made).await.unwrap().is_some());
+        assert!(thumb_of("u", &flaky, 1, &made).await.unwrap().is_some());
         assert!(!tries_path(&made).exists());
     }
 
@@ -309,7 +503,7 @@ mod tests {
         let blob = dir.path().join("blob");
         std::fs::write(&blob, picture(600, 300, false, ImageFormat::Png)).unwrap();
         let cached = dir.path().join("thumbs/ab/blob");
-        let got = tokio::time::timeout(std::time::Duration::from_secs(10), get_or_make("busy-user", &blob, 1, &cached)).await;
+        let got = tokio::time::timeout(std::time::Duration::from_secs(10), thumb_of("busy-user", &blob, 1, &cached)).await;
         assert!(got.unwrap().unwrap().is_some());
         drop(busy);
     }
@@ -320,20 +514,174 @@ mod tests {
         let blob = dir.path().join("blob");
         let cached = dir.path().join("thumbs/ab/blob");
         std::fs::write(&blob, picture(600, 300, false, ImageFormat::Jpeg)).unwrap();
-        let first = get_or_make("u", &blob, 1, &cached).await.unwrap().unwrap();
+        let first = thumb_of("u", &blob, 1, &cached).await.unwrap().unwrap();
         assert!(cached.is_file());
         // The cache answers even when the blob is gone.
         std::fs::remove_file(&blob).unwrap();
-        assert_eq!(get_or_make("u", &blob, 1, &cached).await.unwrap(), Some(first));
+        assert_eq!(thumb_of("u", &blob, 1, &cached).await.unwrap(), Some(first));
 
         let text = dir.path().join("text");
         let none = dir.path().join("thumbs/cd/text");
         std::fs::write(&text, b"not a picture").unwrap();
-        assert_eq!(get_or_make("u", &text, 13, &none).await.unwrap(), None);
+        assert_eq!(thumb_of("u", &text, 13, &none).await.unwrap(), None);
         assert_eq!(std::fs::metadata(&none).unwrap().len(), 0);
-        assert_eq!(get_or_make("u", &text, 13, &none).await.unwrap(), None);
+        assert_eq!(thumb_of("u", &text, 13, &none).await.unwrap(), None);
 
-        // Too large: not read at all.
-        assert_eq!(get_or_make("u", &dir.path().join("missing"), MAX_BYTES + 1, &dir.path().join("thumbs/ef/x")).await.unwrap(), None);
+        // Too large: not read at all (and not remembered).
+        let large = dir.path().join("large");
+        std::fs::File::create(&large).unwrap().set_len(MAX_BYTES + 1).unwrap();
+        assert_eq!(thumb_of("u", &large, MAX_BYTES + 1, &dir.path().join("thumbs/ef/x")).await.unwrap(), None);
+        assert!(!dir.path().join("thumbs/ef/x").exists());
     }
+    /// A stub office converter (`/forms/libreoffice/convert`) answering
+    /// `status` and `body`; its URL and hit count.
+    async fn converter(status: u16, body: Vec<u8>) -> (String, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let hits = std::sync::Arc::new(AtomicUsize::new(0));
+        let h = hits.clone();
+        let app = axum::Router::new().route(
+            "/forms/libreoffice/convert",
+            axum::routing::post(move || {
+                let (h, body) = (h.clone(), body.clone());
+                async move {
+                    h.fetch_add(1, Ordering::SeqCst);
+                    (axum::http::StatusCode::from_u16(status).unwrap(), body)
+                }
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+        (format!("http://{addr}"), hits)
+    }
+
+    const USER: &str = "a1b2c3";
+    const DOCX: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+
+    fn office(url: &str, dir: &Path) -> OfficePreview {
+        OfficePreview::new(url, dir.to_str().unwrap(), 1 << 20, std::time::Duration::from_secs(5), 1 << 20, 1).unwrap()
+    }
+
+    async fn office_thumb_of(p: Option<&OfficePreview>, data: &[u8], name: &str, cached: &Path) -> Option<Thumb> {
+        thumbnail(&Maker { user: USER, office: p, may_cache: &|| true }, Source::Bytes(data), DOCX, name, cached).await.unwrap()
+    }
+
+    fn hits(h: &std::sync::atomic::AtomicUsize) -> usize {
+        h.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    #[tokio::test]
+    async fn office_documents_go_through_the_converter_and_share_the_preview_cache() {
+        let jpeg = fake_worker();
+        let (url, n) = converter(200, crate::ocr::pdf_thumb::tests::fixture("page.pdf")).await;
+        let dir = tempfile::TempDir::new().unwrap();
+        let p = office(&url, dir.path());
+        let doc = b"PK\x03\x04 a document".to_vec();
+        let cached = dir.path().join("thumbs/ab/doc");
+        let t0 = std::time::Instant::now();
+        let t = office_thumb_of(Some(&p), &doc, "report.docx", &cached).await.unwrap();
+        eprintln!("Office thumbnail through the stub converter in {} ms", t0.elapsed().as_millis());
+        assert_eq!((t.mime, &t.bytes[..]), ("image/jpeg", jpeg));
+        assert_eq!(std::fs::read(&cached).unwrap(), jpeg);
+        assert_eq!(hits(&n), 1);
+        // The PDF is in the preview's cache: the preview does not convert again.
+        assert!(p.cache_path(USER, "docx", &doc).unwrap().is_file());
+        assert!(p.pdf(USER, "docx", &doc, || true).await.unwrap().starts_with(b"%PDF-"));
+        assert_eq!(hits(&n), 1);
+        // And a document previewed first gets its thumbnail without a conversion.
+        let other = b"PK\x03\x04 another document".to_vec();
+        p.pdf(USER, "docx", &other, || true).await.unwrap();
+        assert_eq!(hits(&n), 2);
+        assert!(office_thumb_of(Some(&p), &other, "other.docx", &dir.path().join("thumbs/cd/other")).await.is_some());
+        assert_eq!(hits(&n), 2);
+        // A file of the same name that is no Office document: never sent, remembered as none.
+        let html = dir.path().join("thumbs/ef/html");
+        assert_eq!(office_thumb_of(Some(&p), b"<html>", "page.docx", &html).await, None);
+        assert_eq!(std::fs::metadata(&html).unwrap().len(), 0);
+        assert_eq!(hits(&n), 2);
+    }
+
+    #[tokio::test]
+    async fn without_a_converter_office_documents_keep_their_icon_and_nothing_is_remembered() {
+        fake_worker();
+        let dir = tempfile::TempDir::new().unwrap();
+        let cached = dir.path().join("thumbs/ab/doc");
+        assert_eq!(office_thumb_of(None, b"PK\x03\x04 a document", "report.docx", &cached).await, None);
+        assert!(!cached.exists() && !tries_path(&cached).exists(), "a converter configured later makes it");
+        assert!(!may_have("docs", DOCX, "report.docx", None));
+        // The type check the route makes first.
+        let (url, n) = converter(200, b"%PDF-1.7".to_vec()).await;
+        assert_eq!(hits(&n), 0);
+        assert!(may_have("docs", DOCX, "report.docx", Some(&office(&url, dir.path()))));
+        assert!(!may_have("other", "text/plain", "notes.txt", Some(&office(&url, dir.path()))));
+    }
+
+    #[tokio::test]
+    async fn a_failing_converter_is_tried_twice_and_an_unreadable_document_once() {
+        fake_worker();
+        let dir = tempfile::TempDir::new().unwrap();
+        // Unreachable (503): tried again on the next view, then remembered as none.
+        let (down, down_hits) = converter(503, b"busy".to_vec()).await;
+        let p = office(&down, dir.path());
+        let cached = dir.path().join("thumbs/ab/down");
+        let doc = b"PK\x03\x04 down";
+        assert_eq!(office_thumb_of(Some(&p), doc, "a.docx", &cached).await, None);
+        assert!(!cached.exists());
+        assert_eq!(std::fs::read(tries_path(&cached)).unwrap(), [1]);
+        assert_eq!(office_thumb_of(Some(&p), doc, "a.docx", &cached).await, None);
+        assert_eq!(std::fs::metadata(&cached).unwrap().len(), 0, "remembered as none");
+        assert!(!tries_path(&cached).exists());
+        assert_eq!(office_thumb_of(Some(&p), doc, "a.docx", &cached).await, None);
+        assert_eq!(hits(&down_hits), 2);
+        // The converter cannot read it (422): remembered at once.
+        let (bad, bad_hits) = converter(422, b"bad".to_vec()).await;
+        let p = office(&bad, dir.path());
+        let none = dir.path().join("thumbs/cd/bad");
+        assert_eq!(office_thumb_of(Some(&p), b"PK\x03\x04 bad", "b.docx", &none).await, None);
+        assert_eq!(std::fs::metadata(&none).unwrap().len(), 0);
+        assert!(!tries_path(&none).exists());
+        assert_eq!(hits(&bad_hits), 1);
+    }
+
+    #[tokio::test]
+    async fn videos_get_a_frame_only_where_ffmpeg_is() {
+        fake_worker();
+        let dir = tempfile::TempDir::new().unwrap();
+        let maker = Maker { user: "u", office: None, may_cache: &|| true };
+        if !video::available() {
+            let blob = dir.path().join("blob");
+            std::fs::write(&blob, b"not looked at").unwrap();
+            let cached = dir.path().join("thumbs/ab/video");
+            assert_eq!(thumbnail(&maker, Source::File(&blob), "video/mp4", "clip.mp4", &cached).await.unwrap(), None);
+            assert!(!cached.exists(), "not remembered: installing ffmpeg makes it");
+            assert!(!may_have("other", "video/mp4", "clip.mp4", None));
+            eprintln!("skipped the frame: no ffmpeg on PATH");
+            return;
+        }
+        assert!(may_have("other", "video/mp4", "clip.mp4", None));
+        let (_clip_dir, clip) = video::tests::clip("mp4", 3).expect("a test clip");
+        let cached = dir.path().join("thumbs/ab/video");
+        let t0 = std::time::Instant::now();
+        let t = thumbnail(&maker, Source::File(&clip), "video/mp4", "clip.mp4", &cached).await.unwrap().unwrap();
+        eprintln!("video thumbnail in {} ms", t0.elapsed().as_millis());
+        assert_eq!(t.mime, "image/jpeg");
+        let img = image::load_from_memory(&t.bytes).unwrap();
+        assert_eq!((img.width(), img.height()), (SIZE, SIZE * 3 / 4));
+        assert_eq!(std::fs::read(&cached).unwrap(), t.bytes);
+        // From bytes (a mail attachment): through a file next to the cache, removed after.
+        let bytes = std::fs::read(&clip).unwrap();
+        let from_bytes = dir.path().join("thumbs/cd/video");
+        assert!(thumbnail(&maker, Source::Bytes(&bytes), "application/octet-stream", "clip.mov", &from_bytes).await.unwrap().is_some());
+        let left: Vec<_> = std::fs::read_dir(from_bytes.parent().unwrap()).unwrap().flatten().map(|e| e.file_name()).collect();
+        assert_eq!(left, [std::ffi::OsString::from("video")]);
+        // No video at all: remembered as none at once.
+        let junk = dir.path().join("thumbs/ef/junk");
+        assert_eq!(thumbnail(&maker, Source::Bytes(b"no video"), "video/mp4", "junk.mp4", &junk).await.unwrap(), None);
+        assert_eq!(std::fs::metadata(&junk).unwrap().len(), 0);
+    }
+
 }
+
+

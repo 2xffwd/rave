@@ -31,22 +31,31 @@ const MAX_RUNNING: usize = 2;
 /// Wall time for one picture or PDF page.
 const TIMEOUT: Duration = Duration::from_secs(30);
 
-static SLOTS: LazyLock<tokio::sync::Semaphore> = LazyLock::new(|| tokio::sync::Semaphore::new(MAX_RUNNING));
+/// The workers' slots: one per user, [`MAX_RUNNING`] in all.
+static WORKERS: LazyLock<UserGate> = LazyLock::new(|| UserGate::new(MAX_RUNNING));
 
-/// Each user's one slot (entries go when nobody holds or waits for them).
-static USERS: LazyLock<std::sync::Mutex<std::collections::HashMap<String, std::sync::Arc<tokio::sync::Semaphore>>>> = LazyLock::new(Default::default);
+/// Turns at something slow: one per user at a time, and at most a fixed
+/// number in all, so that one user's files cannot keep the others waiting.
+/// The workers' slots are one ([`slot`]); the Office thumbnails of Files
+/// (conversions to PDF) another.
+pub struct UserGate {
+    all: tokio::sync::Semaphore,
+    /// Each user's one turn (entries go when nobody holds or waits for them).
+    users: std::sync::Mutex<std::collections::HashMap<String, std::sync::Arc<tokio::sync::Semaphore>>>,
+}
 
-/// A worker slot: the user's own, then one of the server's.
+/// A turn of a [`UserGate`]: the user's own, then one of the server's.
 pub struct Slot {
+    gate: &'static UserGate,
     user: String,
-    gate: Option<tokio::sync::OwnedSemaphorePermit>,
+    own: Option<tokio::sync::OwnedSemaphorePermit>,
     _global: tokio::sync::SemaphorePermit<'static>,
 }
 
 impl Drop for Slot {
     fn drop(&mut self) {
-        drop(self.gate.take());
-        let mut users = USERS.lock().unwrap_or_else(|e| e.into_inner());
+        drop(self.own.take());
+        let mut users = self.gate.users.lock().unwrap_or_else(|e| e.into_inner());
         // Only the map's own reference left: nobody holds or waits for it.
         if users.get(&self.user).is_some_and(|s| std::sync::Arc::strong_count(s) == 1) {
             users.remove(&self.user);
@@ -54,17 +63,34 @@ impl Drop for Slot {
     }
 }
 
+impl UserGate {
+    /// One turn per user, `all` in all.
+    pub fn new(all: usize) -> Self {
+        Self { all: tokio::sync::Semaphore::new(all.max(1)), users: Default::default() }
+    }
+
+    /// Wait for a turn for `user` (the user hash). A user waiting for their
+    /// own turn holds none of the server's.
+    pub async fn enter(&'static self, user: &str) -> Result<Slot, OcrError> {
+        let own = {
+            let mut users = self.users.lock().unwrap_or_else(|e| e.into_inner());
+            users.entry(user.to_string()).or_insert_with(|| std::sync::Arc::new(tokio::sync::Semaphore::new(1))).clone()
+        };
+        let own = own.acquire_owned().await.map_err(|e| OcrError::Failed(e.to_string()))?;
+        let global = self.all.acquire().await.map_err(|e| OcrError::Failed(e.to_string()))?;
+        Ok(Slot { gate: self, user: user.to_string(), own: Some(own), _global: global })
+    }
+}
+
 /// Wait for a worker slot for `user` (the user hash): one per user, at most
-/// [`MAX_RUNNING`] in all. A user waiting for their own slot holds none of
-/// the server's.
+/// [`MAX_RUNNING`] in all.
 pub async fn slot(user: &str) -> Result<Slot, OcrError> {
-    let gate = {
-        let mut users = USERS.lock().unwrap_or_else(|e| e.into_inner());
-        users.entry(user.to_string()).or_insert_with(|| std::sync::Arc::new(tokio::sync::Semaphore::new(1))).clone()
-    };
-    let gate = gate.acquire_owned().await.map_err(|e| OcrError::Failed(e.to_string()))?;
-    let global = SLOTS.acquire().await.map_err(|e| OcrError::Failed(e.to_string()))?;
-    Ok(Slot { user: user.to_string(), gate: Some(gate), _global: global })
+    WORKERS.enter(user).await
+}
+
+/// Whether `slot` is a worker slot (not a turn of another gate).
+pub(crate) fn is_worker_slot(slot: &Slot) -> bool {
+    std::ptr::eq(slot.gate, &*WORKERS)
 }
 
 struct Setup {
@@ -89,6 +115,13 @@ pub fn init_for_test(program: &str, args: &[&str]) {
 
 fn setup() -> &'static Setup {
     SETUP.get_or_init(|| Setup { program: "/proc/self/exe".into(), program_args: vec![], memory_bytes: 1024 << 20 })
+}
+
+/// The limits a worker runs under (memory from `OCR_MEMORY_MB`, the wall
+/// time of one picture or page), for other programs run in a worker slot
+/// (ffmpeg, `super::video`).
+pub(crate) fn worker_limits() -> WorkerLimits {
+    WorkerLimits { memory_bytes: setup().memory_bytes, timeout: TIMEOUT }
 }
 
 /// Whether this build converts HEIC/HEIF (cargo feature `heic`).
@@ -119,7 +152,8 @@ pub async fn heic_to_jpeg(user: &str, data: &[u8], max_side: u32, quality: u8) -
 }
 
 /// [`heic_to_jpeg`] in a slot already taken.
-pub async fn heic_to_jpeg_in(_slot: &Slot, data: &[u8], max_side: u32, quality: u8) -> Result<Vec<u8>, OcrError> {
+pub async fn heic_to_jpeg_in(slot: &Slot, data: &[u8], max_side: u32, quality: u8) -> Result<Vec<u8>, OcrError> {
+    debug_assert!(is_worker_slot(slot));
     if !available() {
         return Err(OcrError::Unreadable("this build of Rave has no HEIC decoder (cargo feature `heic`)".into()));
     }
@@ -128,7 +162,8 @@ pub async fn heic_to_jpeg_in(_slot: &Slot, data: &[u8], max_side: u32, quality: 
 
 /// The first page of the PDF `data` as a JPEG on white, at most `max_side`
 /// pixels on the long side (`super::pdf_thumb`), in a slot already taken.
-pub async fn pdf_to_jpeg_in(_slot: &Slot, data: &[u8], max_side: u32, quality: u8) -> Result<Vec<u8>, OcrError> {
+pub async fn pdf_to_jpeg_in(slot: &Slot, data: &[u8], max_side: u32, quality: u8) -> Result<Vec<u8>, OcrError> {
+    debug_assert!(is_worker_slot(slot));
     to_jpeg("pdf-jpeg", data, max_side, quality).await
 }
 
@@ -142,7 +177,7 @@ async fn to_jpeg(kind: &str, data: &[u8], max_side: u32, quality: u8) -> Result<
     let mut args: Vec<std::ffi::OsString> = s.program_args.iter().map(Into::into).collect();
     args.extend(["ocr-worker", "--kind", kind].map(Into::into));
     args.extend(["--max-side".into(), max_side.to_string().into(), "--quality".into(), quality.to_string().into()]);
-    let limits = WorkerLimits { memory_bytes: s.memory_bytes, timeout: TIMEOUT };
+    let limits = worker_limits();
     let run = super::run_limited(&s.program, &args, data, &limits, MAX_OUTPUT).await?;
     if run.out.len() > MAX_OUTPUT {
         return Err(OcrError::Failed("the JPEG is over the size limit".into()));
@@ -176,7 +211,7 @@ mod tests {
         drop(a);
         let again = tokio::time::timeout(std::time::Duration::from_secs(5), slot("user-a")).await.unwrap().unwrap();
         drop((again, b));
-        let users = USERS.lock().unwrap();
+        let users = WORKERS.users.lock().unwrap();
         assert!(!users.contains_key("user-a") && !users.contains_key("user-b"), "no entry left behind");
     }
 }
