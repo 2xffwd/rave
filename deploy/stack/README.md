@@ -874,8 +874,10 @@ of `OFFICE_PREVIEW_TIMEOUT_SECS`, Gotenberg the rest. Same allow-list, size limi
 and cache as above; the cache does not care which converter made a PDF.
 
 **Isolation.** The editors' origin only ever gets the bytes of the file being edited, by
-`postMessage` from the Rave page (origins checked both ways); it never sees Rave's cookies, and
-its nginx lets only `https://${RAVE_DOMAIN}` frame it (`frame-ancestors`). The converter gets no
+`postMessage` from the Rave page (origins checked both ways); Rave refuses the editors' pages its
+WebSocket (its API answers them nothing they can read or change), frames them sandboxed (no navigating Rave's page away), and their nginx
+lets only `https://${RAVE_DOMAIN}` frame them (`frame-ancestors`) and lets them reach nothing
+but their own origin (`Content-Security-Policy`, [deploy/office](../office/README.md#what-the-editors-may-reach)). The converter gets no
 published port and sits on a network of its own (`office-cli`, no way out to the internet) that
 only Rave joins, with a read-only file system, the files in memory (`/tmp`, 512 MB), all
 capabilities dropped, `no-new-privileges`, one CPU (`RAVE_OFFICE_CONVERT_CPUS`), 1 GB

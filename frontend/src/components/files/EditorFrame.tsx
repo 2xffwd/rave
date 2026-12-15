@@ -516,7 +516,11 @@ export function EditorFrame({
         title={t("title", { name })}
         src={src}
         className="min-h-0 w-full flex-1 border-0"
-        allow="clipboard-read; clipboard-write; fullscreen"
+        // Third-party code on untrusted documents: no navigating Rave's page away
+        // (top navigation), the rest the apps need. Focus without a click lets
+        // the bridge drive PhotoCraft's File > Open.
+        sandbox="allow-scripts allow-same-origin allow-downloads allow-popups allow-popups-to-escape-sandbox allow-modals allow-forms"
+        allow="clipboard-read; clipboard-write; fullscreen; focus-without-user-activation"
         data-testid="editor-iframe"
       />
       {savingCopy && (

@@ -11,6 +11,7 @@ import { entry, mailItem, requests, stubFilesServer } from "@/test/filesServer";
 import { fakeViewport, resetViewport } from "@/test/viewport";
 import { FilesPanel } from "../FilesPanel";
 import { EditorHost } from "../EditorFrame";
+import { editorUrlAllowed } from "@/hooks/useEditor";
 
 const toasts = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }));
 vi.mock("sonner", () => ({ toast: toasts }));
@@ -298,5 +299,19 @@ describe("Edit in Files", () => {
     await send({ rave: "save", bytes: bytes("last") });
     await waitFor(() => expect(useEditorStore.getState().session).toBeNull());
     expect(putCalls(fetchMock)).toHaveLength(1);
+  });
+
+  it("frames the bridge sandboxed, without top navigation, and never on Rave's own origin", async () => {
+    stubFilesServer({ items: ITEMS, editorUrl: EDITOR });
+    const { iframe } = await openEditor({ kind: "file", file: ITEMS[1] });
+    const sandbox = (iframe.getAttribute("sandbox") ?? "").split(" ");
+    expect(sandbox).toEqual(expect.arrayContaining(["allow-scripts", "allow-same-origin", "allow-downloads", "allow-popups", "allow-modals", "allow-forms"]));
+    expect(sandbox.some((t) => t.startsWith("allow-top-navigation"))).toBe(false);
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(editorUrlAllowed("https://mail.example.com/editors", "https://mail.example.com")).toBe(false);
+    expect(editorUrlAllowed("https://mail.example.com:8443", "https://mail.example.com")).toBe(true);
+    expect(editorUrlAllowed("https://office.example.com", "https://mail.example.com")).toBe(true);
+    expect(editorUrlAllowed("not a url", "https://mail.example.com")).toBe(false);
+    error.mockRestore();
   });
 });
