@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { AddFab } from "@/components/shared/AddFab";
 import { InlineAdd } from "./InlineAdd";
+import { useViewActions } from "@/lib/crossView";
 import { isEmptyQuery, matchesTaskQuery, needsMarks, parseTaskQuery } from "@/lib/taskQuery";
 import { CheckSquare, ChevronDown, ChevronLeft, ChevronRight, Flag, History, List, ListTodo, Loader2, Mail, Pencil, Plus, Search, SquareKanban, Trash2, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -11,6 +12,7 @@ import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useWindowPlace } from "@/hooks/useDocumentTitle";
 import {
+  defaultTaskList,
   rememberTaskList,
   useBoard,
   useCreateTask,
@@ -552,6 +554,22 @@ export function TasksPanel() {
     setDraft({ listId, title: "", column });
     if (taskId) setSelection(listId, null);
   };
+
+  // New task from the command palette, from any view (lib/crossView): in the
+  // list open if it takes new tasks, else in the list new tasks go to.
+  useViewActions(
+    listsLoading
+      ? {}
+      : {
+          "tasks.new": () => {
+            const target = canAdd ? listId : (defaultTaskList(lists)?.id ?? null);
+            if (target === null) return;
+            setAdding(false);
+            if (target !== listId || taskId) setSelection(target, null);
+            setDraft({ listId: target, title: "", column: null });
+          },
+        },
+  );
 
   const showLists = !isMobile || listId === null;
   // Wide screens show a search's hits in place of the list; a phone shows them under the search, in place of the lists.

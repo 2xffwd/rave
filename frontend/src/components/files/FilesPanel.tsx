@@ -52,7 +52,8 @@ import {
 import { errorMessage } from "@/lib/apiErrors";
 import { collectDataTransfer, collectFileList, dragHasFiles } from "@/lib/filesUpload";
 import { moveDropHandlers } from "@/lib/filesDrag";
-import { defaultNewName, NEW_FILE_KINDS, type NewFileKind } from "@/lib/newFiles";
+import { defaultNewName, NEW_FILE_KINDS, type NewFileKind, type NewFileType } from "@/lib/newFiles";
+import { useViewActions } from "@/lib/crossView";
 import { parsePlace, placeKey, type FilesPlace } from "@/lib/filesPlace";
 import { isTypingTarget } from "@/lib/shortcuts/engine";
 import { translate, useTranslations } from "@/lib/i18n";
@@ -348,6 +349,21 @@ export function FilesPanel() {
   // works here (none without the editors, as Edit decides).
   const newKinds = canUpload ? NEW_FILE_KINDS.filter((k) => editorOf(`new.${k.ext}`)) : [];
   const pickNew = (file: NewFileKind) => setPending({ kind: "newFile", file });
+  // The command palette's New and Upload, from any view (lib/crossView): offered in a folder of My files.
+  const newAction = (type: NewFileType) => {
+    const kind = newKinds.find((k) => k.type === type);
+    return kind ? () => pickNew(kind) : undefined;
+  };
+  useViewActions(
+    canUpload && !demo
+      ? {
+          "files.newDocument": newAction("document"),
+          "files.newSpreadsheet": newAction("spreadsheet"),
+          "files.newPresentation": newAction("presentation"),
+          "files.upload": () => fileInput.current?.click(),
+        }
+      : {},
+  );
 
   const onDragEnter = (e: DragEvent) => {
     if (!canUpload || !dragHasFiles(e)) return;

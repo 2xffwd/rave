@@ -15,6 +15,7 @@ import { createMatcher, isTypingTarget } from "@/lib/shortcuts/engine";
 import { ALLOWED_WHILE_TYPING, resolveBindings, type ShortcutAction } from "@/lib/shortcuts/presets";
 import { runLastUndo, runShortcutHandler } from "@/lib/shortcuts/handlers";
 import { snoozedFolderName } from "@/lib/snoozedFolder";
+import { focusMailSearch } from "@/lib/crossView";
 import { useConversationRowsStore } from "@/stores/useConversationRowsStore";
 
 /** Focus the settings search on screen; on a phone's tab page, go to the list first. */
@@ -228,7 +229,8 @@ export function useKeyboardShortcuts() {
             focusSettingsSearch();
             return true;
           }
-          setTimeout(() => (document.querySelector("[data-search-input]") as HTMLElement | null)?.focus(), 0);
+          // The mail search, from any other view too (lib/crossView switches to Mail first).
+          void focusMailSearch();
           return true;
         case "compose":
           useComposeStore.getState().openCompose();
