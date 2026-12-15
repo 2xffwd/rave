@@ -5,6 +5,8 @@ map $uri $rave_office_cache {
     # The bridge page keeps its name between releases: always revalidated.
     ~^/bridge\.html$       "no-cache";
     ~^/link-guard\.mjs$    "no-cache";
+    ~^/save-plan\.mjs$     "no-cache";
+    ~^/formats\.json$      "no-cache";
     ~^/health$             "no-store";
     # Entry pages: revalidated.
     ~/(index\.html)?$      "no-cache";

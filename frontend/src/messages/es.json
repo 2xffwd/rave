@@ -5475,7 +5475,10 @@
       "sizeContinue": "Abrir el editor",
       "linkBlocked": "Aquí los enlaces a la comunidad no se abren desde el editor.",
       "closeConflictText": "Has cambiado el documento después del conflicto. ¿Guardar estos cambios como otra versión en conflicto en su historial?",
-      "closeKeepConflict": "Guardar como versión en conflicto"
+      "closeKeepConflict": "Guardar como versión en conflicto",
+      "savesAs": "se guarda como {name}, junto al original",
+      "readOnly": "solo lectura: {editor} no puede guardar este formato",
+      "officeTooOld": "Este rave-office es demasiado antiguo para editar archivos .{ext}: actualiza la imagen de los editores (rave-office) a la de esta versión de Rave."
     },
     "import": {
       "open": "Importar",

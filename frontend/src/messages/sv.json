@@ -5475,7 +5475,10 @@
       "sizeContinue": "Öppna redigeraren",
       "linkBlocked": "Länkar till gemenskapen öppnas inte från redigeraren här.",
       "closeConflictText": "Du har ändrat dokumentet efter konflikten. Spara ändringarna som ännu en konfliktversion i historiken?",
-      "closeKeepConflict": "Spara som konfliktversion"
+      "closeKeepConflict": "Spara som konfliktversion",
+      "savesAs": "sparas som {name}, bredvid originalet",
+      "readOnly": "skrivskyddad: {editor} kan inte spara det här formatet",
+      "officeTooOld": "Den här rave-office är för gammal för att redigera .{ext}-filer: uppdatera redigerarnas avbild (rave-office) till den för den här Rave-versionen."
     },
     "import": {
       "open": "Importera",

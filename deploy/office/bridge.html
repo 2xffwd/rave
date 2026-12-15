@@ -18,12 +18,15 @@
 
   Outward, with Rave (postMessage, origin checked both ways; `host` in the
   query is Rave's origin, and nginx lets only RAVE_ORIGIN frame this page):
-    bridge -> Rave  { rave: 'ready' }                      the page is up, send the file
-    Rave -> bridge  { rave: 'open', name, bytes, readOnly } the file (bytes transferred)
+    bridge -> Rave  { rave: 'ready', formats: 1 }          the page is up, send the file (formats: it
+                                                           saves in the format `open` names)
+    Rave -> bridge  { rave: 'open', name, bytes, readOnly, format } the file (bytes transferred);
+                                                           format: the extension to save it as
+                                                           (formats.json), absent from an older Rave
     bridge -> Rave  { rave: 'loaded' }                     the app has it
     bridge -> Rave  { rave: 'dirty', dirty }               unsaved changes, or none
     Rave -> bridge  { rave: 'save' }                       hand over the document now
-    bridge -> Rave  { rave: 'save', bytes, name }          the document (Save in the app, or Rave asked)
+    bridge -> Rave  { rave: 'save', bytes, name }          the document in `format` (Save in the app, or Rave asked)
     Rave -> bridge  { rave: 'saved', etag } | { rave: 'conflict' }   what Rave did with it
     Rave -> bridge  { rave: 'theme', theme }               Rave's theme changed
     bridge -> Rave  { rave: 'failed', reason }             the app or the bridge failed
@@ -33,7 +36,11 @@
   Inward (craft-web-host contract v1): <app>:ready / <app>:open / <app>:save
   (answered with <app>:saved when it has an id) / <app>:dirty / <app>:failed.
   Rave's save runs the app's own Save command through window.<app>.execute;
-  the app then posts <app>:save with the file's bytes.
+  the app then posts <app>:save with the file's bytes. Where the app's Save
+  does not write the format Rave asked for, the bridge takes the bytes from
+  file.saveBytes instead (save-plan.mjs has how, per app), and an app's own
+  Save in another format (GridCraft's .xlsx of a CSV) is saved again in the
+  right one rather than downloaded.
 
   UPSTREAM WORKAROUNDS. Each goes when upstream fixes it; the same list is in
   README.md, "Upstream workarounds" (with the Dockerfile's).
@@ -52,21 +59,29 @@
     W4  PhotoCraft: no ?host=parent bridge and no command API
         (storytold/photocraft#9593, #6450); photoPrefs/photoKey/photoHooks/
         photoOpen/photoSaved/photoTheme drive it like a user (below).
+    W6, W7  GridCraft/DeckCraft save one format only in host mode; PhotoCraft's
+        File > Save on the web is always a PSD: save-plan.mjs.
     bridge -> Rave  { rave: 'blocked', url }  a link W2 kept from opening
 
   PhotoCraft has neither ?host=parent nor window.photocraft yet
   (storytold/photocraft#9593, #6450), so for pictures the bridge drives it
   like a user would, through what a same-origin frame can reach: its
-  preferences (localStorage) bind spare keys to File > Open, File > Export >
-  Quick Export as PNG and View > Lighten/Darken Interface; the file picker
-  hands over the file; the download link hands back the PNG. Quick Export
-  also takes Cmd+S in the app (File > Save would download a .psd). PNG comes
-  back as is, JPEG/WebP are re-encoded here (if the browser can), anything
-  else (GIF, HEIC, ...) stays PNG. It sends no dirty signal. Labelled
-  experimental in Rave for that reason.
+  preferences (localStorage) bind spare keys to File > Open, File > Save,
+  File > Export > Quick Export as PNG and View > Lighten/Darken Interface;
+  the file picker hands over the file; the download link hands back the
+  saved file. Quick Export also takes Cmd+S in the app. Flat pictures go
+  back through Quick Export: PNG as is, JPEG/WebP re-encoded here (if the
+  browser can), GIF, HEIC and the like as PNG. Layered and deep files (PSD,
+  TIFF, OpenEXR, camera raw, ...) go through File > Save, which on the web
+  always downloads <name>.psd (.pcraft for Paint.NET, .ora for Krita),
+  layers kept: a PSD is saved as itself, the others as a PSD beside them.
+  Cmd+S in the app on such a file runs File > Save instead of handing over
+  a flattened PNG. It sends no dirty signal. Labelled experimental in Rave
+  for that reason.
 -->
 <script type="module">
 import { guardLinks } from './link-guard.mjs';
+import { bytesOf, kindOfSave, savePlan } from './save-plan.mjs';
 const params = new URLSearchParams(location.search);
 const APPS = ['wordcraft', 'gridcraft', 'deckcraft', 'pdfcraft', 'photocraft'];
 const app = APPS.includes(params.get('app')) ? params.get('app') : 'wordcraft';
@@ -77,18 +92,16 @@ let theme = params.get('theme') === 'dark' ? 'dark' : 'light';
 const scale = Number(params.get('scale')) || 0;
 document.documentElement.classList.toggle('dark', theme === 'dark');
 
-let file = null;        // { bytes, name, readOnly }
+let file = null;        // { bytes, name, readOnly, format }
 let appReady = false;
 let sent = false;
 let editor = null;
 const pendingIds = [];  // <app>:save ids waiting for Rave's answer
+let swallow = 0;        // until then, the app's Save that only marks the document saved (after file.saveBytes) is dropped
 
 const toRave = (msg, transfer) => { if (host) parent.postMessage(msg, host, transfer || []); };
 const toApp = (msg, transfer) => editor.contentWindow.postMessage(msg, location.origin, transfer || []);
 const ext = (n) => (n.match(/\.[^.]+$/) || [''])[0].toLowerCase();
-// An old binary file comes back in its OOXML successor: that is still the document, not an export.
-const SUCCESSOR = { '.doc': '.docx', '.xls': '.xlsx', '.ppt': '.pptx' };
-const sameDocument = (saved, opened) => ext(saved) === ext(opened) || SUCCESSOR[ext(opened)] === ext(saved);
 const failed = (err) => toRave({ rave: 'failed', reason: String((err && err.message) || err) });
 
 function sendFile() {
@@ -130,10 +143,35 @@ async function run(api, cmd, prm) {
   try { return await api.execute(cmd, prm); } finally { clearInterval(wake); }
 }
 
+// The document in the format Rave asked for (save-plan.mjs); without one, the app's Save.
 async function save() {
   const api = appApi();
   if (!api) throw new Error(`${app} is not ready`);
-  await run(api, await findSave(api), {});
+  const plan = file && file.format ? savePlan(app, file.name, file.format) : { via: 'command', params: {} };
+  if (plan.via !== 'bytes') {
+    await run(api, await findSave(api), plan.params);
+    return;
+  }
+  await saveBytes(api, plan);
+  // The app's Save marks the document saved, so its next change is signalled
+  // again; the file it hands over is not the format asked for and is dropped.
+  swallow = Date.now() + 10000;
+  try { await run(api, await findSave(api), {}); } finally { setTimeout(() => { swallow = 0; }, 1000); }
+}
+
+async function saveBytes(api, plan) {
+  const bytes = bytesOf(await run(api, 'file.saveBytes', { format: plan.format }));
+  toRave({ rave: 'save', bytes, name: plan.name }, [bytes]);
+}
+
+// The app saved by itself in another format than Rave's (its Save button in a
+// CSV gives .xlsx): saved again, in the right one.
+async function reroute() {
+  const api = appApi();
+  if (!api || !file || !file.format) return;
+  const plan = savePlan(app, file.name, file.format);
+  if (plan.via === 'bytes') await saveBytes(api, plan);
+  else await run(api, await findSave(api), plan.params);
 }
 
 // UI settings through each app's command API (the apps name them
@@ -174,7 +212,7 @@ async function applySettings(only) {
 
 // ---- W4: PhotoCraft has no host contract, see the comment at the top. ----
 const photo = app === 'photocraft';
-const KEY = { open: 'F22', save: 'F20', lighten: 'F21', darken: 'F23' };
+const KEY = { open: 'F22', save: 'F20', fileSave: 'F18', lighten: 'F21', darken: 'F23' };
 const baseName = (n) => n.replace(/\.[^.]+$/, '');
 const ENCODE = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -187,7 +225,7 @@ function photoPrefs() {
   prefs.shortcuts = { ...(prefs.shortcuts || {}), 'file.export.quickExportAsPng': 'Cmd+S', 'file.save': 'F19' };
   prefs.alternateShortcuts = {
     ...(prefs.alternateShortcuts || {}),
-    'file.open': [KEY.open], 'file.export.quickExportAsPng': [KEY.save],
+    'file.open': [KEY.open], 'file.export.quickExportAsPng': [KEY.save], 'file.save': [KEY.fileSave],
     'view.lightenInterface': [KEY.lighten], 'view.darkenInterface': [KEY.darken],
   };
   prefs.general = { ...(prefs.general || {}), animatedZoom: false };
@@ -241,15 +279,25 @@ function photoHooks(win) {
     }
     return click.call(this);
   };
-  // Downloads: the document's PNG goes to Rave, anything else downloads.
+  // Downloads: the document goes to Rave (Quick Export's PNG, or File > Save's
+  // PSD where Rave asked for that), anything else downloads.
   const aclick = win.HTMLAnchorElement.prototype.click;
   win.HTMLAnchorElement.prototype.click = function () {
     const name = this.download || '';
-    if (file && this.href.startsWith('blob:') && name.toLowerCase() === (baseName(file.name) + '.png').toLowerCase()) {
-      fetch(this.href).then((r) => r.arrayBuffer()).then((b) => photoSaved(b, name)).catch(failed);
+    if (!file || !this.href.startsWith('blob:')) return aclick.call(this);
+    const kind = file.format
+      ? kindOfSave(app, file.name, file.format, name)
+      : name.toLowerCase() === (baseName(file.name) + '.png').toLowerCase() ? 'document' : 'export';
+    if (kind === 'export') return aclick.call(this);
+    if (kind === 'reroute') {
+      // Cmd+S (Quick Export) on a layered file: File > Save instead of a flat
+      // PNG, once the app is done with this frame.
+      setTimeout(() => photoKey(KEY.fileSave), 200);
       return;
     }
-    return aclick.call(this);
+    if (file.readOnly) return;
+    const quick = !file.format || savePlan(app, file.name, file.format).via === 'quickExport';
+    fetch(this.href).then((r) => r.arrayBuffer()).then((b) => (quick ? photoSaved(b, name) : toRave({ rave: 'save', bytes: b, name }, [b]))).catch(failed);
   };
 }
 
@@ -309,12 +357,21 @@ window.addEventListener('message', async (ev) => {
     switch (d.rave) {
       case 'open':
         if (!(d.bytes instanceof ArrayBuffer)) return;
-        file = { bytes: d.bytes, name: typeof d.name === 'string' && d.name ? d.name : 'document', readOnly: !!d.readOnly };
+        file = {
+          bytes: d.bytes,
+          name: typeof d.name === 'string' && d.name ? d.name : 'document',
+          readOnly: !!d.readOnly,
+          format: typeof d.format === 'string' && /^[a-z0-9]+$/.test(d.format) ? d.format : undefined,
+        };
         if (photo) photoOpen(); else sendFile();
         break;
       case 'save':
         if (!editor || !appReady) return;
-        try { if (photo) photoKey(KEY.save); else await save(); } catch (err) { failed(err); }
+        if (file && file.readOnly) return;
+        try {
+          if (!photo) await save();
+          else photoKey(file && file.format && savePlan(app, file.name, file.format).via === 'fileSave' ? KEY.fileSave : KEY.save);
+        } catch (err) { failed(err); }
         break;
       case 'saved':
       case 'conflict':
@@ -340,7 +397,18 @@ window.addEventListener('message', async (ev) => {
       break;
     case 'save': {
       const name = d.name || (file && file.name) || 'document';
-      if (file && sameDocument(name, file.name) && d.bytes instanceof ArrayBuffer) {
+      const kind = file ? kindOfSave(app, file.name, file.format, name) : 'export';
+      if (swallow && Date.now() < swallow && kind !== 'export') {
+        // The Save after file.saveBytes: the document is with Rave already.
+        swallow = 0;
+        if (d.id !== undefined) toApp({ type: `${app}:saved`, id: d.id });
+      } else if (kind !== 'export' && file.readOnly) {
+        // Opened read-only (Rave cannot keep this format): nothing goes back.
+        if (d.id !== undefined) toApp({ type: `${app}:saved`, id: d.id });
+      } else if (kind === 'reroute') {
+        if (d.id !== undefined) toApp({ type: `${app}:saved`, id: d.id });
+        reroute().catch(failed);
+      } else if (kind === 'document' && d.bytes instanceof ArrayBuffer) {
         // The document itself (Save, or Rave's save): to Rave, which answers saved or conflict.
         if (d.id !== undefined) pendingIds.push(d.id);
         toRave({ rave: 'save', bytes: d.bytes, name }, [d.bytes]);
@@ -401,7 +469,7 @@ editor.addEventListener('load', () => {
 });
 document.body.appendChild(editor);
 if (photo) photoStart();
-toRave({ rave: 'ready' });
+toRave({ rave: 'ready', formats: 1 });
 </script>
 </body>
 </html>
