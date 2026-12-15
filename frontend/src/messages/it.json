@@ -5353,7 +5353,7 @@
       "beta": "Beta",
       "betaHint": "Gli editor sono nuovi: tieni copie dei file importanti. Scarica funziona sempre.",
       "experimental": "Sperimentale",
-      "experimentalHint": "La modifica delle immagini non ha un vero collegamento con l’editor: non può avvisare Rave delle modifiche non salvate, quindi salva prima di chiudere.",
+      "experimentalHint": "La modifica delle immagini non ha un vero collegamento con l’editor: non può avvisare Rave delle modifiche non salvate, quindi salva prima di chiudere. Il salvataggio conserva un’immagine unita: livelli, maschere e testo restano modificabili solo finché non chiudi.",
       "opening": "apertura…",
       "saving": "salvataggio…",
       "saved": "salvato",

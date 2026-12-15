@@ -5353,7 +5353,7 @@
       "beta": "Beta",
       "betaHint": "Editorerne er nye: hav kopier af vigtige filer. Download virker altid.",
       "experimental": "Eksperimentel",
-      "experimentalHint": "Billedredigering har ingen rigtig forbindelse til editoren: den kan ikke fortælle Rave om ugemte ændringer, så gem før du lukker.",
+      "experimentalHint": "Billedredigering har ingen rigtig forbindelse til editoren: den kan ikke fortælle Rave om ugemte ændringer, så gem før du lukker. Det, der gemmes, er et fladt billede: lag, masker og tekst kan kun ændres, indtil du lukker.",
       "opening": "åbner…",
       "saving": "gemmer…",
       "saved": "gemt",

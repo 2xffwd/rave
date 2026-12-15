@@ -5353,7 +5353,7 @@
       "beta": "Bèta",
       "betaHint": "De editors zijn nieuw: bewaar kopieën van belangrijke bestanden. Downloaden werkt altijd.",
       "experimental": "Experimenteel",
-      "experimentalHint": "Afbeeldingen bewerken werkt zonder echte koppeling met de editor: die kan Rave niet melden dat er niet-opgeslagen wijzigingen zijn, dus sla op voordat je sluit.",
+      "experimentalHint": "Afbeeldingen bewerken werkt zonder echte koppeling met de editor: die kan Rave niet melden dat er niet-opgeslagen wijzigingen zijn, dus sla op voordat je sluit. Opslaan bewaart een platte afbeelding: lagen, maskers en tekst zijn alleen bewerkbaar tot je sluit.",
       "opening": "openen…",
       "saving": "opslaan…",
       "saved": "opgeslagen",

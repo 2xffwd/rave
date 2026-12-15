@@ -5353,7 +5353,7 @@
       "beta": "Beta",
       "betaHint": "Redigeringsverktøyene er nye: ha kopier av viktige filer. Last ned virker alltid.",
       "experimental": "Eksperimentell",
-      "experimentalHint": "Bilderedigering har ingen ordentlig kobling til redigeringsverktøyet: det kan ikke si fra til Rave om ulagrede endringer, så lagre før du lukker.",
+      "experimentalHint": "Bilderedigering har ingen ordentlig kobling til redigeringsverktøyet: det kan ikke si fra til Rave om ulagrede endringer, så lagre før du lukker. Det som lagres er et flatt bilde: lag, masker og tekst kan bare endres til du lukker.",
       "opening": "åpner…",
       "saving": "lagrer…",
       "saved": "lagret",

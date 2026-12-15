@@ -5353,7 +5353,7 @@
       "beta": "Beta",
       "betaHint": "Die Editoren sind neu: Behalte Kopien wichtiger Dateien. Herunterladen geht immer.",
       "experimental": "Experimentell",
-      "experimentalHint": "Die Bildbearbeitung hat keine richtige Verbindung zum Editor: Sie kann Rave nicht über ungespeicherte Änderungen informieren, also speichere vor dem Schließen.",
+      "experimentalHint": "Die Bildbearbeitung hat keine richtige Verbindung zum Editor: Sie kann Rave nicht über ungespeicherte Änderungen informieren, also speichere vor dem Schließen. Gespeichert wird ein flaches Bild: Ebenen, Masken und Text sind nur bis zum Schließen bearbeitbar.",
       "opening": "wird geöffnet…",
       "saving": "wird gespeichert…",
       "saved": "gespeichert",

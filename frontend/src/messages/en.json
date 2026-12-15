@@ -5353,7 +5353,7 @@
       "beta": "Beta",
       "betaHint": "The editors are new: keep copies of important files. Download always works.",
       "experimental": "Experimental",
-      "experimentalHint": "Picture editing works without a proper link to the editor: it cannot tell Rave about unsaved changes, so save before you close.",
+      "experimentalHint": "Picture editing works without a proper link to the editor: it cannot tell Rave about unsaved changes, so save before you close. A save keeps a flat picture: layers, masks and text stay editable only until you close.",
       "opening": "opening…",
       "saving": "saving…",
       "saved": "saved",

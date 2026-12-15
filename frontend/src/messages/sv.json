@@ -5353,7 +5353,7 @@
       "beta": "Beta",
       "betaHint": "Redigerarna är nya: ha kopior av viktiga filer. Ladda ned fungerar alltid.",
       "experimental": "Experimentell",
-      "experimentalHint": "Bildredigeringen saknar en riktig koppling till redigeraren: den kan inte tala om för Rave att det finns osparade ändringar, så spara innan du stänger.",
+      "experimentalHint": "Bildredigeringen saknar en riktig koppling till redigeraren: den kan inte tala om för Rave att det finns osparade ändringar, så spara innan du stänger. Det som sparas är en platt bild: lager, masker och text går bara att ändra tills du stänger.",
       "opening": "öppnar…",
       "saving": "sparar…",
       "saved": "sparad",

@@ -5353,7 +5353,7 @@
       "beta": "Bêta",
       "betaHint": "Les éditeurs sont nouveaux : gardez des copies des fichiers importants. Le téléchargement marche toujours.",
       "experimental": "Expérimental",
-      "experimentalHint": "L’édition d’images n’a pas de vrai lien avec l’éditeur : elle ne peut pas signaler à Rave les modifications non enregistrées, enregistrez donc avant de fermer.",
+      "experimentalHint": "L’édition d’images n’a pas de vrai lien avec l’éditeur : elle ne peut pas signaler à Rave les modifications non enregistrées, enregistrez donc avant de fermer. L’enregistrement garde une image aplatie : calques, masques et texte ne restent modifiables que jusqu’à la fermeture.",
       "opening": "ouverture…",
       "saving": "enregistrement…",
       "saved": "enregistré",

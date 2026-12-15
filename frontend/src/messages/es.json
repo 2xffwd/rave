@@ -5353,7 +5353,7 @@
       "beta": "Beta",
       "betaHint": "Los editores son nuevos: guarda copias de los archivos importantes. Descargar siempre funciona.",
       "experimental": "Experimental",
-      "experimentalHint": "La edición de imágenes no tiene una conexión real con el editor: no puede avisar a Rave de cambios sin guardar, así que guarda antes de cerrar.",
+      "experimentalHint": "La edición de imágenes no tiene una conexión real con el editor: no puede avisar a Rave de cambios sin guardar, así que guarda antes de cerrar. Al guardar queda una imagen plana: las capas, máscaras y textos solo se pueden editar hasta que cierres.",
       "opening": "abriendo…",
       "saving": "guardando…",
       "saved": "guardado",

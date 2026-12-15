@@ -5353,7 +5353,7 @@
       "beta": "Beta",
       "betaHint": "Muokkaimet ovat uusia: pidä tärkeistä tiedostoista kopiot. Lataus toimii aina.",
       "experimental": "Kokeellinen",
-      "experimentalHint": "Kuvien muokkauksella ei ole kunnollista yhteyttä muokkaimeen: se ei voi kertoa Ravelle tallentamattomista muutoksista, joten tallenna ennen sulkemista.",
+      "experimentalHint": "Kuvien muokkauksella ei ole kunnollista yhteyttä muokkaimeen: se ei voi kertoa Ravelle tallentamattomista muutoksista, joten tallenna ennen sulkemista. Tallennus säilyttää litteän kuvan: tasoja, maskeja ja tekstiä voi muokata vain siihen asti, kun suljet.",
       "opening": "avataan…",
       "saving": "tallennetaan…",
       "saved": "tallennettu",
