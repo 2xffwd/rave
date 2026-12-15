@@ -328,22 +328,86 @@ fn kinds() {
 
 // --- PDFs: read in the worker process ---------------------------------------------
 
+/// Where the tests take the PDF worker from, when not from the build:
+/// the path of a `rav-email-server` binary.
+pub(crate) const SERVER_BIN_ENV: &str = "RAVE_TEST_SERVER_BIN";
+
 /// The server binary, which is the PDF worker (`ocr-worker --kind
-/// pdf-text`): `cargo test` builds it for the integration tests, in
-/// target/<profile>, a few levels above this test binary.
-pub(crate) fn server_bin() -> Option<std::path::PathBuf> {
-    let exe = std::env::current_exe().ok()?;
-    exe.ancestors().skip(1).map(|d| d.join("rav-email-server")).find(|b| b.is_file())
+/// pdf-text`) as in production, where the server runs `/proc/self/exe`.
+/// Under `cargo test` that would be this test binary (libtest, not the
+/// server's `main`), so the tests run the real one: `RAVE_TEST_SERVER_BIN`
+/// when set, else the one `cargo test` builds for the integration tests, in
+/// target/<profile> a few levels above this test binary. (Unit tests of a
+/// binary crate get no `CARGO_BIN_EXE_`, and `cargo test --bin` does not
+/// build the binary.)
+///
+/// Checked once by reading a PDF's text layer with it, so a test never
+/// quietly gets no PDF text: `Err` says why there is no worker (none
+/// built); a binary that is there but does not read the PDF (a stale build
+/// from before the worker, a broken one) is a failure, not a skip.
+pub(crate) fn server_bin() -> Result<std::path::PathBuf, String> {
+    static BIN: std::sync::OnceLock<Result<std::path::PathBuf, String>> = std::sync::OnceLock::new();
+    BIN.get_or_init(find_server_bin).clone()
 }
 
-/// The real PDF worker with `memory_bytes` of address space; `None` without
-/// the server binary.
+fn find_server_bin() -> Result<std::path::PathBuf, String> {
+    let bin = match std::env::var_os(SERVER_BIN_ENV) {
+        Some(path) => {
+            let path = std::path::PathBuf::from(path);
+            if !path.is_file() {
+                panic!("{SERVER_BIN_ENV}={} is not a file", path.display());
+            }
+            path
+        }
+        None => {
+            let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+            match exe.ancestors().skip(1).map(|d| d.join("rav-email-server")).find(|b| b.is_file()) {
+                Some(bin) => bin,
+                None => {
+                    return Err(format!(
+                        "no rav-email-server binary above {}: run the whole `cargo test` (which builds it for the integration tests), \
+                         `cargo build` first, or set {SERVER_BIN_ENV}",
+                        exe.display()
+                    ));
+                }
+            }
+        }
+    };
+    let pdf = fixture("standard-font.pdf");
+    let run = (|| {
+        use std::io::Write;
+        let mut child = std::process::Command::new(&bin)
+            .args(["ocr-worker", "--kind", "pdf-text", "--limit", "4096", "--budget-ms", "60000"])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()?;
+        let _ = child.stdin.take().expect("stdin").write_all(&pdf);
+        child.wait_with_output()
+    })();
+    match run {
+        Ok(out) if out.status.success() && String::from_utf8_lossy(&out.stdout).contains("Invoice number 4711") => Ok(bin),
+        Ok(out) => panic!(
+            "{} does not read PDF text as the worker (a stale or broken build? rebuild it): {}, stdout {:?}, stderr {:?}",
+            bin.display(),
+            out.status,
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        ),
+        Err(e) => panic!("{} does not run: {e}", bin.display()),
+    }
+}
+
+/// The real PDF worker with `memory_bytes` of address space; `None`
+/// without the server binary (see [`server_bin`]).
 pub(crate) fn pdf_worker(memory_bytes: u64) -> Option<PdfWorker> {
-    server_bin().map(|bin| PdfWorker::new(bin, Vec::new(), memory_bytes))
+    server_bin().ok().map(|bin| PdfWorker::new(bin, Vec::new(), memory_bytes))
 }
 
-fn require_pdf_worker(memory_bytes: u64) -> PdfWorker {
-    pdf_worker(memory_bytes).expect("no server binary next to the test binary: run the whole `cargo test`, which builds it")
+/// The real PDF worker, for tests that need PDF text: they fail, saying
+/// why, without the server binary.
+pub(crate) fn require_pdf_worker(memory_bytes: u64) -> PdfWorker {
+    PdfWorker::new(server_bin().unwrap_or_else(|why| panic!("this test reads PDF text in the worker, the server binary: {why}")), Vec::new(), memory_bytes)
 }
 
 /// Peak resident memory of this process, bytes.

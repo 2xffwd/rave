@@ -714,7 +714,7 @@
       "attachmentProgress": "{done} af {messages} beskeder med vedhæftede filer læst, {attachments} vedhæftede filer indekseret",
       "attachmentProgressDone": "Alle {messages} beskeder med vedhæftede filer læst, {attachments} vedhæftede filer indekseret",
       "filesTextProgress": "Filer: {pending} af {files} filer venter på at få deres tekst læst til søgning.",
-      "filesTextDone": "Filer: teksten i alle {files} filer er søgbar.",
+      "filesTextDone": "Filer: alle {files} filer er læst, {text} af dem med tekst, som søgningen finder.",
       "attachmentFailures": "{failed, plural, =0 {} one {# kunne ikke læses. } other {# kunne ikke læses. }}{retrying, plural, =0 {} one {# forsøges igen.} other {# forsøges igen.}}",
       "tikaOcr": "Scannede sider og billeder læses også (OCR).",
       "ocrBuiltin": "Scannede sider og billeder læses af Rave selv (indbygget OCR).",

@@ -38,11 +38,13 @@ pub const MAX_TEXT: usize = super::attachments::MAX_TEXT_PER_MESSAGE;
 
 /// Waiting to be read.
 pub const PENDING: u64 = 0;
-/// Read (the text may be empty).
+/// Read, with text.
 pub const DONE: u64 = 1;
 /// Failed; tried again at `next_try`.
 pub const RETRY: u64 = 2;
-/// Not read: a type or size no reader takes, unreadable, or given up on.
+/// No text: a type or size no reader takes, unreadable, given up on, or
+/// read and nothing found (a scan before OCR, a PDF the worker could not
+/// read); read again when the readers change.
 pub const NONE: u64 = 3;
 
 /// A change the user made: read before what the backfill queued.
@@ -125,6 +127,8 @@ pub struct Progress {
     pub files: u64,
     /// Of them, waiting to be read (or to be tried again).
     pub pending: u64,
+    /// Of them, read with text found: what search finds by its words.
+    pub with_text: u64,
 }
 
 /// A file document as the fast fields have it: signature, content, state.
@@ -490,6 +494,12 @@ impl FilesIndex {
         let writer = self.writer()?;
         for mut d in waiting.iter().cloned() {
             match outcome {
+                // Nothing found counts as no text (and is read again
+                // when the readers change).
+                Outcome::Text(t) if t.trim().is_empty() => {
+                    d.text = String::new();
+                    d.state = NONE;
+                }
                 Outcome::Text(t) => {
                     d.text = crate::search::tika::truncate_text(t, MAX_TEXT);
                     d.state = DONE;
@@ -547,7 +557,7 @@ impl FilesIndex {
         Ok(found.len())
     }
 
-    /// Live files, and those waiting to be read.
+    /// Live files, those waiting to be read, and those with text.
     pub fn progress(&self) -> Result<Progress, String> {
         let f = &self.fields;
         let searcher = self.reader.searcher();
@@ -558,7 +568,8 @@ impl FilesIndex {
             (Occur::Must, self.term(f.kind, KIND_FILE)),
             (Occur::Must, Box::new(BooleanQuery::new(vec![(Occur::Should, state(PENDING)), (Occur::Should, state(RETRY))]))),
         ]))?;
-        Ok(Progress { files, pending })
+        let with_text = count(&BooleanQuery::new(vec![(Occur::Must, self.term(f.kind, KIND_FILE)), (Occur::Must, state(DONE))]))?;
+        Ok(Progress { files, pending, with_text })
     }
 
     /// The index's tokens of `text` (as the `default` tokenizer splits it).
@@ -649,18 +660,33 @@ mod tests {
         let (_d, ix) = setup();
         let r = ix.reconcile(&[file(1, "a.txt", "s1"), file(2, "b.txt", "s2")], &blobs(&["s1", "s2"]), PRIO_BACKFILL).unwrap();
         assert_eq!((r.added, r.queued), (2, 2));
-        assert_eq!(ix.progress().unwrap(), Progress { files: 2, pending: 2 });
+        assert_eq!(ix.progress().unwrap(), Progress { files: 2, pending: 2, with_text: 0 });
         // Nothing changed: nothing written.
         assert!(!ix.reconcile(&[file(1, "a.txt", "s1"), file(2, "b.txt", "s2")], &blobs(&["s1", "s2"]), PRIO_BACKFILL).unwrap().changed());
         assert_eq!(ix.due(0, 10).unwrap().len(), 2);
         assert_eq!(ix.set_result("s1", &Outcome::Text("quarterly invoice from Example".into())).unwrap(), 1);
         assert_eq!(ix.set_result("s2", &Outcome::Nothing).unwrap(), 1);
-        assert_eq!(ix.progress().unwrap().pending, 0);
+        assert_eq!(ix.progress().unwrap(), Progress { files: 2, pending: 0, with_text: 1 }, "read is not the same as text found");
         assert_eq!(ids(&ix, &["invoice"]), [1]);
         assert_eq!(ids(&ix, &["b"]), [2], "names are searched too");
         assert!(ids(&ix, &["invoice", "nowhere"]).is_empty(), "every word");
         assert!(ix.search(&[], &words(&["a"]), 10).unwrap().is_empty(), "content: is the text only");
         assert_eq!(ix.texts(&[1, 2]).len(), 1);
+    }
+
+    /// A file read with nothing found (a scan before OCR, a PDF that gave no
+    /// text) has no text: not counted as such, and read again when the
+    /// readers change.
+    #[test]
+    fn read_with_nothing_found_is_no_text() {
+        let (_d, ix) = setup();
+        ix.reconcile(&[file(1, "scan.pdf", "s1"), file(2, "a.txt", "s2")], &blobs(&["s1", "s2"]), PRIO_CHANGE).unwrap();
+        ix.set_result("s1", &Outcome::Text(" \n\n ".into())).unwrap();
+        ix.set_result("s2", &Outcome::Text("minutes".into())).unwrap();
+        assert_eq!(ix.progress().unwrap(), Progress { files: 2, pending: 0, with_text: 1 });
+        assert_eq!(ix.get(1).unwrap().state, NONE);
+        assert_eq!(ix.requeue_unread().unwrap(), 1);
+        assert_eq!(ix.due(0, 10).unwrap()[0].file_id, 1);
     }
 
     #[test]
@@ -756,7 +782,7 @@ mod tests {
             ix.set_result("s1", &Outcome::Text("kept".into())).unwrap();
         }
         let ix = FilesIndex::open(&path, Arc::default()).unwrap();
-        assert_eq!(ix.progress().unwrap(), Progress { files: 2, pending: 1 });
+        assert_eq!(ix.progress().unwrap(), Progress { files: 2, pending: 1, with_text: 1 });
         assert_eq!(ix.due(0, 10).unwrap()[0].sha, "s2");
         assert_eq!(ids(&ix, &["kept"]), [1]);
     }

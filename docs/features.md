@@ -500,7 +500,7 @@ at the bottom on phones (Settings → Mobile). Its sidebar has *My files* (a tre
   built-in OCR, read as for [attachments](attachment-search.md#files). Name matches come first,
   then text matches with the words around the match marked; `content:` searches the text only,
   `name:` the name only. Files you already had are read in the background after the upgrade
-  (Settings → Status shows how many wait).
+  (Settings → Status shows how many wait, and then how many have text that search finds).
 - **Mail attachments** as a place of their own: every attachment of the mail Rave has cached,
   newest first, by message (a row that opens) or as one list, filtered by type, sender, date and
   connected account, with the message's tags shown as inherited, *Show message* and *Save to
