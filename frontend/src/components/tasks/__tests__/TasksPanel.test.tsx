@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithIntl } from "@/test/intl";
+import { viewAction } from "@/lib/crossView";
 import { useUiStore } from "@/stores/useUiStore";
 import type { Task, TaskList } from "@/types/task";
 import { TasksPanel } from "../TasksPanel";
@@ -429,6 +430,16 @@ describe("TasksPanel: the list's search and adding", () => {
     expect(screen.queryByTestId("task-add-row")).toBeNull();
     expect(screen.queryByTestId("task-new-button")).toBeNull();
     expect(screen.getByLabelText("Search this list")).toBeDefined();
+  });
+
+  it("New task from the command palette: in a read-only list, the form opens in the list new tasks go to", async () => {
+    act(() => useUiStore.setState({ taskListId: 4 }));
+    setup();
+    await screen.findByText("Read the plan");
+    await waitFor(() => expect(viewAction("tasks.new")).toBeDefined());
+    act(() => viewAction("tasks.new")!());
+    expect(await screen.findByTestId("task-new")).toBeDefined();
+    expect(useUiStore.getState().taskListId).toBe(1);
   });
 
   it("on a phone: the round ＋ in place of New task opens the form; hidden while a task, the form or the keyboard is up", async () => {

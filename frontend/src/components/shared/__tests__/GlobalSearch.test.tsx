@@ -3,14 +3,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GlobalSearch } from "../GlobalSearch";
 import type { GlobalSearchGroup, GlobalSearchResponse } from "@/lib/globalSearch";
-import { useCalendarStore } from "@/stores/useCalendarStore";
-import { useComposeStore } from "@/stores/useComposeStore";
 import { useUiStore } from "@/stores/useUiStore";
 import { CHAT_ON, json, notFound } from "@/test/chatServer";
 import type { ChatRoom } from "@/types/chat";
 
 // Global search (issue #116): the overlay, its keys, opening a hit, "Show
-// all in …" and the quick jumps. The server side: backend routes/search_all.rs.
+// all in …", the quick jumps (chats and folders) and the way on to the
+// command palette. The server side: backend routes/search_all.rs.
 
 const mail = (uid: number, subject: string) => ({
   uid,
@@ -209,44 +208,56 @@ describe("global search", () => {
     expect(within(group).getByTestId("global-search-show-all-contacts")).toBeTruthy();
   });
 
-  it("offers actions, settings sections and chats by name; one letter needs no server", async () => {
+  it("offers chats by name from one letter, without the server; no actions or settings", async () => {
     const fetchMock = stubServer(undefined, true);
     const input = show();
-    // Empty: the actions.
-    expect(screen.getByTestId("global-search-action-new-mail")).toBeTruthy();
-    fireEvent.change(input, { target: { value: "n" } });
-    await new Promise((r) => setTimeout(r, 300));
+    // Empty: no quick jumps (New mail and Settings are commands now, Ctrl+P).
+    expect(screen.queryByTestId("global-search-group-jumps")).toBeNull();
+    fireEvent.change(input, { target: { value: "c" } });
+    const room = await screen.findByTestId("global-search-room");
     expect(searches(fetchMock)).toHaveLength(0);
-    expect(screen.getByTestId("global-search-action-new-event")).toBeTruthy();
+    expect(room.textContent).toContain("Carol Picnic");
 
     fireEvent.change(input, { target: { value: "accounts" } });
-    const section = await screen.findByTestId("global-search-settings-accounts");
-    expect(section.textContent).toBe("Settings › Accounts");
-    fireEvent.click(section);
-    expect(useUiStore.getState()).toMatchObject({ viewMode: "settings", settingsTab: "accounts" });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(screen.queryByText("Settings › Accounts")).toBeNull();
+    fireEvent.change(input, { target: { value: "new" } });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(screen.queryByText("New mail")).toBeNull();
 
-    act(() => useUiStore.getState().setGlobalSearchOpen(true));
-    const again = screen.getByTestId("global-search-input") as HTMLInputElement;
-    fireEvent.change(again, { target: { value: "carol" } });
-    const room = await screen.findByTestId("global-search-room");
-    expect(room.textContent).toContain("Carol Picnic");
-    fireEvent.click(room);
+    fireEvent.change(input, { target: { value: "carol" } });
+    fireEvent.click(await screen.findByTestId("global-search-room"));
     expect(useUiStore.getState()).toMatchObject({ viewMode: "chat", chatRoomId: "!carol:example.com" });
   });
 
-  it("New mail and New event run from the list", async () => {
+  it("the footer's Commands link (and Ctrl+P) close the search and open the command palette", () => {
     stubServer();
-    const openCompose = vi.spyOn(useComposeStore.getState(), "openCompose").mockImplementation(() => {});
-    const input = show();
-    fireEvent.keyDown(input, { key: "Enter" });
-    expect(openCompose).toHaveBeenCalled();
-    openCompose.mockRestore();
+    show();
+    const link = screen.getByTestId("global-search-commands");
+    expect(link.textContent).toBe("Commands: Ctrl+P");
+    fireEvent.click(link);
+    expect(useUiStore.getState()).toMatchObject({ globalSearchOpen: false, commandPaletteOpen: true });
 
-    act(() => useUiStore.getState().setGlobalSearchOpen(true));
-    fireEvent.click(screen.getByTestId("global-search-action-new-event"));
-    expect(useUiStore.getState().viewMode).toBe("calendar");
-    expect(useCalendarStore.getState().showEventForm).toBe(true);
-    act(() => useCalendarStore.getState().closeEventForm());
+    act(() => useUiStore.setState({ commandPaletteOpen: false, globalSearchOpen: true }));
+    const input = screen.getByTestId("global-search-input");
+    const event = new KeyboardEvent("keydown", { key: "p", ctrlKey: true, bubbles: true, cancelable: true });
+    act(() => {
+      input.dispatchEvent(event);
+    });
+    expect(event.defaultPrevented).toBe(true);
+    expect(useUiStore.getState()).toMatchObject({ globalSearchOpen: false, commandPaletteOpen: true });
+    act(() => useUiStore.setState({ commandPaletteOpen: false }));
+  });
+
+  it("without shortcuts the link says only Commands", () => {
+    stubServer();
+    act(() => useUiStore.setState({ shortcutPreset: "off" }));
+    try {
+      show();
+      expect(screen.getByTestId("global-search-commands").textContent).toBe("Commands");
+    } finally {
+      act(() => useUiStore.setState({ shortcutPreset: "gmail" }));
+    }
   });
 
   it("closes with Escape and with Ctrl+K", async () => {

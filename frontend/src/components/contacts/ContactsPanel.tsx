@@ -41,6 +41,7 @@ import {
 import { NO_NETWORK, useContactNetworks } from "@/hooks/useContactNetworks";
 import { useContactFilterHelp } from "@/components/contacts/ContactFilterHelp";
 import { NetworkIcon } from "@/components/chat/NetworkIcon";
+import { useViewActions } from "@/lib/crossView";
 import { networkName } from "@/lib/chat";
 import {
   applyContactFilter,
@@ -279,6 +280,9 @@ export function ContactsPanel() {
     },
     [createContact],
   );
+
+  // New contact from the command palette, from any view (lib/crossView).
+  useViewActions({ "contacts.new": () => setDialogOpen(true) });
 
   const handleDelete = useCallback(
     (id: string) => {

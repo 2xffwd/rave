@@ -70,13 +70,21 @@ More in [attachment search](attachment-search.md).
   *Search* tab on phones) searches mail, chats, files, contacts, calendar events and tasks at once.
   The best few hits of each are grouped by product, with *Show all in …* to go on in that
   product's own search with the same words; each product's search syntax works in its group
-  (mail operators for mail, `type:` for files, `label:` for tasks). Matching actions (*New mail*,
-  *New event*), Settings sections, chats and folders show as quick jumps above the hits. The
-  arrow keys move through everything, Enter opens, Ctrl+Enter (⌘Enter) opens in a new window,
+  (mail operators for mail, `type:` for files, `label:` for tasks). Chats and folders whose names
+  match show as quick jumps above the hits; commands such as *New mail* are in the command
+  palette, which *Commands* at the bottom of the search opens. The arrow keys move through everything, Enter opens, Ctrl+Enter (⌘Enter) opens in a new window,
   Esc closes. A product that takes too long is left out with a note; the others still show.
   Tasks covers every task list and shared board: card titles, notes and the comments Rave keeps
   itself (a shared board's comments live in its chat room and are not searched), each hit with
   its list or board, done cards after open ones.
+- **Command palette**: Ctrl+P (⌘P) lists commands by name and runs them from any view: *New mail*,
+  *New event*, *New task*, *New contact*, *New chat*, a new document, spreadsheet or presentation
+  and *Upload files* in Files, *Search mail*, *Search everything*, *Mark all mail as read*, dark
+  mode, the shortcut list, *Go to* each product and mail folder, and each Settings section by
+  name (*Settings › Accounts*, shown once you type). A command for another product goes there
+  first (*Search mail* from the calendar opens Mail with the cursor in its search field). Each
+  shows its key in your shortcut set; commands your server or account does not have (Files,
+  chat, the demo's locked ones) are left out. Words in your language or in English find them.
 - Results as you type, ranked, across all folders, from Rave's own index (Tantivy).
 - Words inside PDF, Word, Excel, PowerPoint, OpenDocument, RTF and text attachments (read by Rave
   itself), and in scanned PDFs, faxes

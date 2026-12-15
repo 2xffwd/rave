@@ -12,6 +12,10 @@ search, the search keys below and Ctrl+P (⌘P) for the command palette. On a Ma
 ? list shows ⌘); the other Ctrl keys of the Outlook and Thunderbird sets are the Control key on a
 Mac as well, since several ⌘ keys (⌘Q, ⌘M, ⌘N) belong to the browser there.
 
+The command palette (Ctrl+P, ⌘P) runs commands by name from any view and shows each one's key in
+the set in use; Ctrl+P again (or Esc) closes it, and in the global search Ctrl+P goes on to it.
+See [features](features.md#search).
+
 While messages are selected (with `x`, the `*` keys or the checkboxes), archive, delete, star,
 read/unread, move, tags, snooze and mute act on the selection instead of the open message.
 

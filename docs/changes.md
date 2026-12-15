@@ -259,8 +259,14 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   query for chat), `timeout` or `error`; a slow product never holds up the others. Each group's
   items are that product's own search items, `limit` (1–10, default 5) per group. In the app it is
   an overlay (Ctrl/⌘+K, `/`, the rail's search button, the phones' *Search* tab) with the groups,
-  *Show all in …* and quick jumps (actions, Settings sections, chats and folders by name); mail
-  search no longer shows chat hits.
+  *Show all in …* and quick jumps (chats and folders by name; commands are in the command palette,
+  which the overlay's *Commands* link opens); mail search no longer shows chat hits.
+- **Command palette from any view**: every command of the Ctrl/⌘+P palette works wherever you
+  are; one for another product switches to it and acts once it is on screen (`lib/crossView.ts`:
+  views offer New/Upload with `useViewActions`, `runViewAction` waits for them). New commands for
+  creating things in each product, Files' New and Upload, Settings sections from the settings
+  registry, *Mark all mail as read* (asks first) and *Search everything*; each shows its key in
+  the shortcut set in use and has keywords in every language plus English.
 
 *In the app*
 
