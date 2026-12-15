@@ -19,7 +19,8 @@ export type ServerCapability =
   | 'demo'
   | 'files'
   | 'office_editor'
-  | 'video_thumbs';
+  | 'video_thumbs'
+  | 'psd_preview';
 
 /** Response shape of `GET /api/health`. */
 export type HealthResponse = {

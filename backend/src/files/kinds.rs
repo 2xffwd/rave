@@ -14,7 +14,11 @@ pub fn kind_of(name: &str, content_type: &str) -> &'static str {
         "xlsx" | "xls" | "ods" | "csv" => "sheets",
         "pptx" | "ppt" | "odp" => "slides",
         "pdf" => "pdf",
-        "png" | "jpg" | "jpeg" | "gif" | "webp" | "heic" | "svg" => "images",
+        // Pictures, also those only the editor (PhotoCraft) opens:
+        // Photoshop, other editors' files, camera raw, HDR and the rest.
+        "png" | "jpg" | "jpeg" | "gif" | "webp" | "heic" | "heif" | "hif" | "avif" | "svg" | "bmp" | "dib" | "tif" | "tiff" | "ico" | "tga" | "qoi" | "pcx"
+        | "dds" | "xpm" | "pbm" | "pgm" | "ppm" | "psd" | "psb" | "psdt" | "pcraft" | "ora" | "kra" | "krz" | "xcf" | "pdn" | "exr" | "hdr" | "pfm" | "dpx"
+        | "cin" | "fits" | "fit" | "fts" | "dng" | "cr2" | "cr3" | "nef" | "nrw" | "arw" | "pef" | "orf" | "rw2" | "raf" => "images",
         _ if ct.starts_with("image/") => "images",
         _ if ct == "application/pdf" => "pdf",
         _ => "other",
@@ -75,6 +79,9 @@ mod tests {
         assert_eq!(kind_of("budget.xlsx", "application/octet-stream"), "sheets");
         assert_eq!(kind_of("scan", "application/pdf"), "pdf");
         assert_eq!(kind_of("photo", "image/png"), "images");
+        assert_eq!(kind_of("Poster.PSD", "application/octet-stream"), "images");
+        assert_eq!(kind_of("big.psb", ""), "images");
+        assert_eq!(kind_of("IMG_1.CR3", "application/octet-stream"), "images");
         assert_eq!(kind_of("archive.zip", "application/zip"), "other");
         assert_eq!(parse_kind("Spreadsheets"), Some("sheets"));
         assert_eq!(parse_kind("nope"), None);

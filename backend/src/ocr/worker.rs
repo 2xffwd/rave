@@ -212,7 +212,8 @@ fn run_pdf_text(limit: usize, budget: Duration) -> i32 {
     }
 }
 
-/// `--kind jpeg`: a HEIC/HEIF picture on stdin, a JPEG of it on stdout;
+/// `--kind jpeg`: a HEIC/HEIF picture or a PSD/PSB file (its composite) on
+/// stdin, a JPEG of it on stdout;
 /// `--kind pdf-jpeg`: a PDF on stdin, its first page as a JPEG on stdout
 /// (`super::render`).
 fn run_jpeg(pdf: bool, max_side: u32, quality: u8) -> i32 {
@@ -221,7 +222,13 @@ fn run_jpeg(pdf: bool, max_side: u32, quality: u8) -> i32 {
         eprintln!("reading the input: {e}");
         return 1;
     }
-    let made = if pdf { super::pdf_thumb::first_page_jpeg(&data, max_side, quality) } else { super::heif::to_jpeg(&data, max_side, quality) };
+    let made = if pdf {
+        super::pdf_thumb::first_page_jpeg(&data, max_side, quality)
+    } else if super::psd::is_psd(&data) {
+        super::psd::to_jpeg(&data, max_side, quality)
+    } else {
+        super::heif::to_jpeg(&data, max_side, quality)
+    };
     match made {
         Ok(jpeg) => match std::io::stdout().lock().write_all(&jpeg) {
             Ok(()) => 0,

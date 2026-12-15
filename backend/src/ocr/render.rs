@@ -1,6 +1,7 @@
-//! HEIC/HEIF pictures as JPEG, for the thumbnails of Files and for the
-//! previews in the browser (only Safari shows HEIC), and the first page of
-//! a PDF as JPEG, for the thumbnails. The file is decoded by a worker
+//! HEIC/HEIF pictures and Photoshop files (PSD/PSB, their composite image)
+//! as JPEG, for the thumbnails of Files and for the previews in the browser
+//! (only Safari shows HEIC, no browser PSD), and the first page of a PDF as
+//! JPEG, for the thumbnails. The file is decoded by a worker
 //! process, `rav-email-server ocr-worker --kind jpeg|pdf-jpeg`, with the
 //! OCR's limits (`OCR_MEMORY_MB`, CPU and wall time, no files written, ...;
 //! see `super::limit_child`), never in the server process, so a damaged or
@@ -134,6 +135,18 @@ pub fn is_heif(data: &[u8]) -> bool {
     super::heif::is_heif(data)
 }
 
+/// Whether `data` is a Photoshop file (PSD or PSB, from its first bytes):
+/// converted in every build.
+pub fn is_psd(data: &[u8]) -> bool {
+    super::psd::is_psd(data)
+}
+
+/// Whether `data` is a picture the worker converts to JPEG in this build:
+/// HEIC/HEIF (cargo feature `heic`) or PSD/PSB.
+pub fn converts(data: &[u8]) -> bool {
+    is_psd(data) || (available() && is_heif(data))
+}
+
 /// Whether a file of this type and name is a HEIC/HEIF picture by its
 /// label (what the browser cannot show).
 pub fn named_heif(content_type: &str, filename: Option<&str>) -> bool {
@@ -141,20 +154,21 @@ pub fn named_heif(content_type: &str, filename: Option<&str>) -> bool {
     matches!(ct.as_str(), "image/heic" | "image/heif" | "image/heic-sequence" | "image/heif-sequence")
 }
 
-/// The HEIC/HEIF picture `data` as a JPEG, upright, at most `max_side`
-/// pixels on the long side. Waits for a free slot for `user`.
-pub async fn heic_to_jpeg(user: &str, data: &[u8], max_side: u32, quality: u8) -> Result<Vec<u8>, OcrError> {
-    if !available() {
+/// The HEIC/HEIF picture (upright) or PSD/PSB file (its composite) `data`
+/// as a JPEG, at most `max_side` pixels on the long side. Waits for a free
+/// slot for `user`.
+pub async fn picture_to_jpeg(user: &str, data: &[u8], max_side: u32, quality: u8) -> Result<Vec<u8>, OcrError> {
+    if !converts(data) {
         return Err(OcrError::Unreadable("this build of Rave has no HEIC decoder (cargo feature `heic`)".into()));
     }
     let slot = slot(user).await?;
-    heic_to_jpeg_in(&slot, data, max_side, quality).await
+    picture_to_jpeg_in(&slot, data, max_side, quality).await
 }
 
-/// [`heic_to_jpeg`] in a slot already taken.
-pub async fn heic_to_jpeg_in(slot: &Slot, data: &[u8], max_side: u32, quality: u8) -> Result<Vec<u8>, OcrError> {
+/// [`picture_to_jpeg`] in a slot already taken.
+pub async fn picture_to_jpeg_in(slot: &Slot, data: &[u8], max_side: u32, quality: u8) -> Result<Vec<u8>, OcrError> {
     debug_assert!(is_worker_slot(slot));
-    if !available() {
+    if !converts(data) {
         return Err(OcrError::Unreadable("this build of Rave has no HEIC decoder (cargo feature `heic`)".into()));
     }
     to_jpeg("jpeg", data, max_side, quality).await

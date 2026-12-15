@@ -139,6 +139,11 @@ describe("FileGrid", () => {
     expect(tile("holiday.mp4").querySelector("svg")).not.toBeNull();
   });
 
+  it("asks for the thumbnail of a Photoshop file, a picture to the server", () => {
+    renderGrid([entry({ id: 21, name: "poster.psd", file_type: "images", mime: "image/vnd.adobe.photoshop" })]);
+    expect(thumbSrcs()).toEqual(["/api/files/21/thumb?v=e21&account_id=a1"]);
+  });
+
   it("keeps the icon of Office documents and videos when the server has no converter or ffmpeg", async () => {
     const { fetchMock } = stubFilesServer({ capabilities: ["files"] });
     renderGrid(OFFICE_AND_VIDEO);

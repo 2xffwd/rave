@@ -443,6 +443,10 @@ at the bottom on phones (Settings → Mobile). Its sidebar has *My files* (a tre
   only the file it is given (no network, no playlists), and is never part of the server. The
   tile shows the icon until the thumbnail is ready; a file the converter or ffmpeg cannot read,
   or that fails twice, keeps it.
+- **Photoshop files (PSD/PSB)**: shown in the grid and the preview as the composite image
+  Photoshop stores (no browser shows PSD), converted to JPEG by the OCR's worker process with its
+  limits, the layers left out first. A file saved without *Maximize compatibility* has no
+  composite and keeps its icon; *Edit* opens it in PhotoCraft.
 - **Pictures**: the preview zooms and turns the view as for attachments, and *Quick edit*
   rotates, flips, resizes or crops a JPEG, PNG, WebP, TIFF or GIF on the server (EXIF
   orientation applied first, up to 50 megapixels), shown first, with Undo for each step. Save

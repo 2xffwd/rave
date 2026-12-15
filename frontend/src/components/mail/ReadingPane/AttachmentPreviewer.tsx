@@ -31,6 +31,11 @@ export function isHeic(contentType: string, filename?: string | null): boolean {
   return /^image\/hei[cf](-sequence)?$/i.test(contentType.split(";")[0].trim()) || (!!filename && /\.(heic|heif|hif)$/i.test(filename));
 }
 
+/** Photoshop files (PSD, PSB), by type or name: no browser shows them, so the server converts their composite image to JPEG (capability `psd_preview`, every build). */
+export function isPsd(contentType: string, filename?: string | null): boolean {
+  return /^image\/(vnd\.adobe\.photoshop|x-photoshop|psd)$/i.test(contentType.split(";")[0].trim()) || (!!filename && /\.(psd|psb|psdt)$/i.test(filename));
+}
+
 // pdf.js is large: its chunk is only fetched when a PDF is opened.
 const PdfPreview = lazy(() => import("./PdfPreview"));
 const MessagePreview = lazy(() => import("./MessagePreview"));
@@ -117,8 +122,8 @@ const THUMB_WINDOW = 10;
 const THUMB_BYTES = 8 * 1024 * 1024;
 /** …the others as an icon, so a folder of photos is not all loaded at once. */
 function thumbnailShown(thumb: Attachment, i: number, index: number): boolean {
-  // A HEIC picture would need converting on the server: an icon.
-  return thumb.content_type.startsWith("image/") && !isHeic(thumb.content_type, thumb.filename) && Math.abs(i - index) <= THUMB_WINDOW && thumb.size <= THUMB_BYTES;
+  // A HEIC or PSD picture would need converting on the server: an icon.
+  return thumb.content_type.startsWith("image/") && !isHeic(thumb.content_type, thumb.filename) && !isPsd(thumb.content_type, thumb.filename) && Math.abs(i - index) <= THUMB_WINDOW && thumb.size <= THUMB_BYTES;
 }
 
 /** The start of `url` as text, at most `max` bytes, and whether there was more. */
@@ -216,7 +221,7 @@ interface AttachmentPreviewerProps {
   officeUrlOf?: (att: Attachment) => string;
   /** The server converts HEIC pictures to JPEG (capability `heic_preview`). */
   heicPreview?: boolean;
-  /** Where a HEIC picture's JPEG preview is, with `urlOf` (Files). */
+  /** Where a HEIC or PSD picture's JPEG preview is, with `urlOf` (Files). */
   heicUrlOf?: (att: Attachment) => string;
   /** More buttons in the header for the file shown (Save to Files). */
   actions?: (att: Attachment) => React.ReactNode;
@@ -255,8 +260,10 @@ export function AttachmentPreviewer({
   // (not files only this browser has).
   const asOffice = (!urlOf || !!officeUrlOf) && officePreview && officeKind(att.content_type, att.filename) !== null;
   const asPdf = asOffice || isPdfType(att.content_type);
-  // HEIC pictures as JPEG from the server (not files only this browser has).
-  const asHeic = (!urlOf || !!heicUrlOf) && heicPreview && isHeic(att.content_type, att.filename);
+  // HEIC and PSD pictures as JPEG from the server (not files only this
+  // browser has). The server reads only a PSD's composite: no size limit here.
+  const asPsd = (!urlOf || !!heicUrlOf) && isPsd(att.content_type, att.filename);
+  const asHeic = asPsd || ((!urlOf || !!heicUrlOf) && heicPreview && isHeic(att.content_type, att.filename));
 
   const goPrev = useCallback(() => {
     if (!editing) setIndex((i) => Math.max(0, i - 1));
@@ -418,7 +425,7 @@ export function AttachmentPreviewer({
             asPdf || isMessageType(att.content_type) ? "p-0" : "p-4",
           )}
         >
-          {(asHeic || att.content_type.startsWith("image/")) && att.size > IMAGE_PREVIEW_BYTES ? (
+          {!asPsd && (asHeic || att.content_type.startsWith("image/")) && att.size > IMAGE_PREVIEW_BYTES ? (
             <DownloadFallback url={url} filename={att.filename} message={t("tooLargeToPreview")} />
           ) : asHeic ? (
             <ImagePreview

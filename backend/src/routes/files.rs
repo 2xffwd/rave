@@ -1076,9 +1076,6 @@ pub async fn preview_jpg(
 ) -> Result<Response, AppError> {
     use super::messages::heic_preview::heic_jpeg;
     use super::messages::office_preview::pdf_stem;
-    if !crate::ocr::render::available() {
-        return Err(AppError::NotFound("HEIC previews are not in this build".into()));
-    }
     let id = parse_id(&id)?;
     let (f, v) = run(&services, &session, move |c| {
         let f = fdb::get(c, id)?;
@@ -1101,14 +1098,28 @@ pub async fn preview_jpg(
         h.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-cache"));
         return Ok(res);
     }
-    if v.size as u64 > crate::ocr::render::MAX_BYTES {
-        return Err(super::messages::office_preview::status(StatusCode::PAYLOAD_TOO_LARGE, "PREVIEW_TOO_LARGE", "The picture is too large to preview"));
-    }
+    let too_large = || super::messages::office_preview::status(StatusCode::PAYLOAD_TOO_LARGE, "PREVIEW_TOO_LARGE", "The picture is too large to preview");
     let store = store_for(&services, &session)?;
-    let data = tokio::fs::read(store.blob_path(&v.sha256)).await.map_err(|e| {
+    let blob = store.blob_path(&v.sha256);
+    let missing = |e: std::io::Error| {
         tracing::error!(file = id, error = %e, "Files: a version's blob could not be read");
         AppError::InternalError("The file's content is missing".into())
-    })?;
+    };
+    // A Photoshop file of any size: only its composite is read (the layers
+    // left out), and that must be under the limit.
+    let psd = kinds::kind_of(&f.name, &f.mime) == "images" && {
+        let mut head = [0u8; 6];
+        use std::io::Read;
+        std::fs::File::open(&blob).and_then(|mut b| b.read_exact(&mut head)).is_ok() && crate::ocr::render::is_psd(&head)
+    };
+    let data = if psd {
+        crate::files::thumbs::without_layers(crate::files::thumbs::Source::File(&blob)).await.map_err(missing)?.ok_or_else(too_large)?
+    } else {
+        if v.size as u64 > crate::ocr::render::MAX_BYTES {
+            return Err(too_large());
+        }
+        tokio::fs::read(&blob).await.map_err(missing)?
+    };
     let stem = Some(pdf_stem(&f.name)).filter(|s| !s.trim().is_empty()).unwrap_or_else(|| format!("file_{id}"));
     heic_jpeg(&session.user_hash, &data, &stem, quoted(&etag)).await
 }

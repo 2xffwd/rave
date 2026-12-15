@@ -101,6 +101,8 @@ pub fn capabilities(config: &AppConfig, fetch: bool, office_preview: bool) -> Ve
     if crate::ocr::video::available() {
         capabilities.push("video_thumbs");
     }
+    // Photoshop files (PSD/PSB) previewed as JPEG: their composite image, in every build.
+    capabilities.push("psd_preview");
     // Files (FILES_ENABLED): My files, versions, the trash, Save to Files.
     if config.files_enabled {
         capabilities.push("files");

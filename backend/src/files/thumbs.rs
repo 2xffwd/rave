@@ -14,6 +14,10 @@
 //!   worker per user and two in all, apart from the plain pictures' limit,
 //!   so these never wait behind a PDF), never in the server. JPEG; a PDF
 //!   page on white.
+//! - Photoshop files (PSD/PSB): the composite image Photoshop stores, read
+//!   by the worker as HEIC pictures are, the layers left out before (so
+//!   only the flat picture counts against the size limit). A file saved
+//!   without "Maximize compatibility" has none, and keeps its icon.
 //! - Office documents (issue #114, what the preview converts): converted to
 //!   PDF by the office converter through the preview's own cache
 //!   ([`crate::office_preview`], so opening the preview later does not
@@ -167,6 +171,9 @@ pub fn may_have(kind: &str, mime: &str, name: &str, office: Option<&OfficePrevie
 async fn picture_or_pdf(user: &str, source: Source<'_>, size: u64, cached: &Path) -> std::io::Result<Option<Thumb>> {
     // What it is, from its first bytes (`pdf_thumb::is_pdf` looks at 1 KB).
     let head = source.head(1024).await?;
+    if render::is_psd(&head) {
+        return psd(user, source, cached).await;
+    }
     if size > MAX_BYTES {
         return Ok(None);
     }
@@ -184,7 +191,7 @@ async fn picture_or_pdf(user: &str, source: Source<'_>, size: u64, cached: &Path
         return if pdf {
             in_worker(render::pdf_to_jpeg_in(&slot, &data, SIZE, JPEG_QUALITY).await, "PDF", cached).await
         } else {
-            in_worker(render::heic_to_jpeg_in(&slot, &data, SIZE, JPEG_QUALITY).await, "HEIC picture", cached).await
+            in_worker(render::picture_to_jpeg_in(&slot, &data, SIZE, JPEG_QUALITY).await, "HEIC picture", cached).await
         };
     }
     let _permit = RUNNING.acquire().await.map_err(std::io::Error::other)?;
@@ -196,6 +203,41 @@ async fn picture_or_pdf(user: &str, source: Source<'_>, size: u64, cached: &Path
     let thumb = made.ok();
     write_cached(cached, thumb.as_ref().map_or(&[][..], |t| &t.bytes)).await;
     Ok(thumb)
+}
+
+/// A Photoshop file: its composite by the worker, the layers left out
+/// first (so a large layered file is fine when its flat picture is not
+/// over the worker's size limit).
+async fn psd(user: &str, source: Source<'_>, cached: &Path) -> std::io::Result<Option<Thumb>> {
+    let slot = render::slot(user).await.map_err(|e| std::io::Error::other(e.to_string()))?;
+    if let Some(t) = read_cached(cached).await? {
+        return Ok(t);
+    }
+    let flat = match without_layers(source).await {
+        Ok(Some(flat)) => flat,
+        // Too large even without its layers: none, not remembered.
+        Ok(None) => return Ok(None),
+        Err(e) => {
+            tracing::debug!(error = %e, "Files: a PSD file has no thumbnail");
+            write_cached(cached, &[]).await;
+            return Ok(None);
+        }
+    };
+    in_worker(render::picture_to_jpeg_in(&slot, &flat, SIZE, JPEG_QUALITY).await, "PSD picture", cached).await
+}
+
+/// A PSD/PSB file without its layers (`ocr::psd::without_layers`), at
+/// most the worker's size limit.
+pub async fn without_layers(source: Source<'_>) -> std::io::Result<Option<Vec<u8>>> {
+    match source {
+        Source::File(path) => {
+            let path = path.to_path_buf();
+            tokio::task::spawn_blocking(move || crate::ocr::psd::without_layers(&mut std::fs::File::open(path)?, render::MAX_BYTES))
+                .await
+                .map_err(std::io::Error::other)?
+        }
+        Source::Bytes(b) => crate::ocr::psd::without_layers(&mut std::io::Cursor::new(b), render::MAX_BYTES),
+    }
 }
 
 /// An Office document (sent to the converter as `ext`): its PDF from the
@@ -681,7 +723,26 @@ mod tests {
         assert_eq!(thumbnail(&maker, Source::Bytes(b"no video"), "video/mp4", "junk.mp4", &junk).await.unwrap(), None);
         assert_eq!(std::fs::metadata(&junk).unwrap().len(), 0);
     }
-
+    #[tokio::test]
+    async fn psd_files_go_to_the_worker_without_their_layers() {
+        let jpeg = fake_worker();
+        let dir = tempfile::TempDir::new().unwrap();
+        let maker = Maker { user: "u", office: None, may_cache: &|| true };
+        let psd = crate::ocr::psd::tests::fixture();
+        let blob = dir.path().join("blob");
+        std::fs::write(&blob, &psd).unwrap();
+        let cached = dir.path().join("thumbs/ab/psd");
+        let t = thumbnail(&maker, Source::File(&blob), "image/vnd.adobe.photoshop", "poster.psd", &cached).await.unwrap().unwrap();
+        assert_eq!((t.mime, &t.bytes[..]), ("image/jpeg", jpeg));
+        assert_eq!(std::fs::read(&cached).unwrap(), jpeg);
+        // What the worker gets: the file less its 16 bytes of layers.
+        let flat = without_layers(Source::Bytes(&psd)).await.unwrap().unwrap();
+        assert_eq!(flat.len(), psd.len() - 16);
+        // Layers that run past the end: damaged, remembered as none.
+        let mut bad = psd.clone();
+        bad[26 + 4 + 4 + 18..26 + 4 + 4 + 22].copy_from_slice(&u32::MAX.to_be_bytes());
+        let none = dir.path().join("thumbs/cd/bad");
+        assert_eq!(thumbnail(&maker, Source::Bytes(&bad), "image/vnd.adobe.photoshop", "bad.psd", &none).await.unwrap(), None);
+        assert_eq!(std::fs::metadata(&none).unwrap().len(), 0);
+    }
 }
-
-
