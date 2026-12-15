@@ -2090,6 +2090,8 @@
         "settingsReadHint": "Voir votre réponse d’absence, vos filtres et vos étiquettes ; ne les modifie jamais",
         "filtersWrite": "Modifier les filtres",
         "filtersWriteHint": "Créer des filtres qui classent et étiquettent le nouveau courrier (déplacer dans un dossier, étiqueter, marquer comme lu, suivre), et modifier ou supprimer ceux qu'un agent a créés ; jamais de transfert, de réponse ni de suppression, et jamais vos propres filtres",
+        "filesRead": "Lire les fichiers",
+        "filesReadHint": "Lister et rechercher vos fichiers dans Fichiers, lire leurs détails et leur texte, et télécharger les petits fichiers ; ne les modifie jamais",
         "chatRead": "Lire les conversations",
         "chatReadHint": "Lister vos conversations, lire et rechercher leurs messages (WhatsApp, Signal, Slack et les autres conversations de Rave)",
         "chatSend": "Envoyer des messages de chat",

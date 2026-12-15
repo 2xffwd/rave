@@ -13,6 +13,7 @@ const h = vi.hoisted(() => ({
   demo: false,
   oauth: false,
   chat: false,
+  files: false,
   enabled: [] as boolean[],
 }));
 
@@ -34,6 +35,7 @@ vi.mock("@/hooks/useAppTokens", async (importOriginal) => {
 vi.mock("@/hooks/usePgp", () => ({ useServerCapability: (cap: string) => (cap === "demo" && h.demo) || (cap === "mcp_oauth" && h.oauth) }));
 vi.mock("@/hooks/useMfa", () => ({ useMfaStatus: () => ({ data: { totp_enabled: false, passkey_count: 0, second_factor_count: 0 } }) }));
 vi.mock("@/hooks/useChat", () => ({ useChatAvailable: () => h.chat }));
+vi.mock("@/hooks/useFiles", () => ({ useFilesEnabled: () => h.files }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const now = Math.floor(Date.now() / 1000);
@@ -48,6 +50,7 @@ describe("AgentsSettings", () => {
     h.demo = false;
     h.oauth = false;
     h.chat = false;
+    h.files = false;
     h.enabled = [];
     h.tokens = [
       { id: "aa", name: "Claude laptop", scope: "mail.read mail.draft calendar.read", created_at: now - 86400, last_used_at: now - 600 },
@@ -192,7 +195,7 @@ describe("AgentsSettings", () => {
 
   it("has every permission's label and explanation in all twelve languages", () => {
     const all = import.meta.glob("@/messages/*.json", { eager: true, import: "default" }) as Record<string, { settings: { agents: { scopes: Record<string, string> } } }>;
-    const keys = ["contactsRead", "contactsWrite", "settingsRead", "filtersWrite", "mailRead", "tasksWrite", "calendarWrite", "chatRead", "chatSend"];
+    const keys = ["contactsRead", "contactsWrite", "settingsRead", "filtersWrite", "mailRead", "tasksWrite", "calendarWrite", "chatRead", "chatSend", "filesRead"];
     expect(Object.keys(all)).toHaveLength(12);
     for (const [file, m] of Object.entries(all)) {
       for (const k of keys) {
@@ -209,6 +212,30 @@ describe("AgentsSettings", () => {
     render(<AgentsSettings />);
     fireEvent.click(screen.getByRole("button", { name: /New agent token/ }));
     expect(screen.queryByRole("checkbox", { name: /Read chats/ })).toBeNull();
+  });
+
+  it("offers reading files only when the server has Files, never ticked", () => {
+    expect(offeredScopes(true).some((s) => s.startsWith("files."))).toBe(false);
+    expect(offeredScopes(false, true)).toContain("files.read");
+    render(<AgentsSettings />);
+    fireEvent.click(screen.getByRole("button", { name: /New agent token/ }));
+    expect(screen.queryByRole("checkbox", { name: /Read files/ })).toBeNull();
+  });
+
+  it("creates a token that may read files", () => {
+    h.files = true;
+    h.tokens = [{ id: "gg", name: "File helper", scope: "files.read", created_at: now - 60, last_used_at: null }];
+    render(<AgentsSettings />);
+    expect(within(screen.getByTestId("mcp-token-row")).getByText("Read files")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: /New agent token/ }));
+    const form = screen.getByTestId("mcp-token-form");
+    const box = within(form).getByRole("checkbox", { name: /Read files/ });
+    expect(box.getAttribute("aria-checked")).toBe("false");
+    expect(within(form).getByText(/download small ones; never changes them/)).toBeDefined();
+    fireEvent.click(box);
+    fireEvent.change(screen.getByLabelText("Token name"), { target: { value: "File helper" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Create" }));
+    expect(h.create.mock.calls[0][0].scopes).toEqual(["mail.read", "mail.draft", "calendar.read", "tasks.read", "contacts.read", "settings.read", "files.read"]);
   });
 
   it("creates a token that may read and send chat messages", () => {

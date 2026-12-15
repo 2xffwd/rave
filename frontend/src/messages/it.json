@@ -2090,6 +2090,8 @@
         "settingsReadHint": "Vedere la risposta automatica per le ferie, i filtri e le etichette; non li modifica mai",
         "filtersWrite": "Modificare i filtri",
         "filtersWriteHint": "Creare filtri che archiviano ed etichettano la nuova posta (spostare in una cartella, etichettare, segnare come letto, aggiungere la stella), e modificare o eliminare quelli creati da un agente; mai inoltri, risposte o eliminazioni, e mai i tuoi filtri",
+        "filesRead": "Leggere i file",
+        "filesReadHint": "Elencare e cercare i tuoi file in File, leggerne dettagli e testo e scaricare quelli piccoli; non li modifica mai",
         "chatRead": "Leggere le chat",
         "chatReadHint": "Elencare le tue chat, leggerne e cercarne i messaggi (WhatsApp, Signal, Slack e le altre chat di Rave)",
         "chatSend": "Inviare messaggi in chat",

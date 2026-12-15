@@ -2090,6 +2090,8 @@
         "settingsReadHint": "Se ditt frånvarosvar, dina filter och taggar; ändrar dem aldrig",
         "filtersWrite": "Ändra filter",
         "filtersWriteHint": "Skapa filter som sorterar och taggar ny post (flytta till en mapp, tagga, markera som läst, stjärnmärka), och ändra eller ta bort dem som en agent har gjort; aldrig vidarebefordran, svar eller radering, och aldrig dina egna filter",
+        "filesRead": "Läsa filer",
+        "filesReadHint": "Lista och söka bland dina filer i Filer, läsa deras uppgifter och text och hämta små filer; ändrar dem aldrig",
         "chatRead": "Läsa chattar",
         "chatReadHint": "Lista dina chattar, läsa och söka i deras meddelanden (WhatsApp, Signal, Slack och de andra chattarna i Rave)",
         "chatSend": "Skicka chattmeddelanden",

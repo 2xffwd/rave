@@ -2090,6 +2090,8 @@
         "settingsReadHint": "Je afwezigheidsbericht, filters en labels bekijken; wijzigt ze nooit",
         "filtersWrite": "Filters wijzigen",
         "filtersWriteHint": "Filters maken die nieuwe mail opbergen en labelen (naar een map verplaatsen, labelen, als gelezen markeren, een ster geven), en de filters die een agent maakte wijzigen of verwijderen; nooit doorsturen, beantwoorden of verwijderen, en nooit je eigen filters",
+        "filesRead": "Bestanden lezen",
+        "filesReadHint": "Je bestanden in Bestanden weergeven en doorzoeken, hun details en tekst lezen en kleine bestanden downloaden; wijzigt ze nooit",
         "chatRead": "Chats lezen",
         "chatReadHint": "Je chats tonen, hun berichten lezen en doorzoeken (WhatsApp, Signal, Slack en de andere chats in Rave)",
         "chatSend": "Chatberichten versturen",

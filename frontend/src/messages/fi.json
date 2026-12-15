@@ -2090,6 +2090,8 @@
         "settingsReadHint": "Nähdä lomavastaajasi, suodattimesi ja tunnisteesi; ei koskaan muuta niitä",
         "filtersWrite": "Muuttaa suodattimia",
         "filtersWriteHint": "Luoda suodattimia, jotka lajittelevat ja merkitsevät uutta postia (siirto kansioon, tunniste, merkintä luetuksi, tähti), ja muuttaa tai poistaa agentin tekemiä suodattimia; ei koskaan edelleenlähetystä, vastauksia tai poistoa, eikä koskaan omia suodattimiasi",
+        "filesRead": "Lukea tiedostoja",
+        "filesReadHint": "Listata ja hakea tiedostojasi Tiedostoissa, lukea niiden tiedot ja tekstin sekä ladata pieniä tiedostoja; ei koskaan muuta niitä",
         "chatRead": "Lukea keskusteluja",
         "chatReadHint": "Listata keskustelusi, lukea ja hakea niiden viestejä (WhatsApp, Signal, Slack ja muut Raven keskustelut)",
         "chatSend": "Lähettää chat-viestejä",

@@ -2090,6 +2090,8 @@
         "settingsReadHint": "Abwesenheitsnotiz, Filter und Tags ansehen; ändert sie nie",
         "filtersWrite": "Filter ändern",
         "filtersWriteHint": "Filter anlegen, die neue Mail ablegen und taggen (in einen Ordner verschieben, taggen, als gelesen markieren, markieren), und die von einem Agenten angelegten ändern oder löschen; nie weiterleiten, antworten oder löschen, und nie deine eigenen Filter",
+        "filesRead": "Dateien lesen",
+        "filesReadHint": "Deine Dateien unter Dateien auflisten und durchsuchen, Details und Text lesen und kleine Dateien herunterladen; ändert sie nie",
         "chatRead": "Chats lesen",
         "chatReadHint": "Deine Chats auflisten, ihre Nachrichten lesen und durchsuchen (WhatsApp, Signal, Slack und die anderen Chats in Rave)",
         "chatSend": "Chatnachrichten senden",

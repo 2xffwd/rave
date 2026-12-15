@@ -22,6 +22,7 @@ import {
   type McpScope,
 } from "@/hooks/useAppTokens";
 import { useChatAvailable } from "@/hooks/useChat";
+import { useFilesEnabled } from "@/hooks/useFiles";
 import { useServerCapability } from "@/hooks/usePgp";
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -36,13 +37,14 @@ import { confirmDialog } from "@/components/shared/ConfirmDialog";
 /**
  * Ticked when the form opens: reading mail, contacts and settings, drafting,
  * and reading the calendar and tasks. Never sending, nor changing the
- * calendar, tasks, contacts or filters, nor chat (personal: family and work chats).
+ * calendar, tasks, contacts or filters, nor chat (personal: family and work
+ * chats), nor Files (private documents).
  */
 export const DEFAULT_SCOPES: McpScope[] = ["mail.read", "mail.draft", "calendar.read", "tasks.read", "contacts.read", "settings.read"];
 
-/** The scopes offered: the chat ones only when this server has chat. */
-export function offeredScopes(chat: boolean): McpScope[] {
-  return MCP_SCOPES.filter((s) => chat || !s.startsWith("chat."));
+/** The scopes offered: the chat ones only when this server has chat, the Files one only with Files. */
+export function offeredScopes(chat: boolean, files = false): McpScope[] {
+  return MCP_SCOPES.filter((s) => (chat || !s.startsWith("chat.")) && (files || !s.startsWith("files.")));
 }
 
 /** Where AI clients reach this server: `<origin><BASE_PATH>/api/mcp`. */
@@ -184,7 +186,7 @@ export function AgentsSettings() {
   const [name, setName] = useState("");
   const [scopes, setScopes] = useState<McpScope[]>(DEFAULT_SCOPES);
   const [created, setCreated] = useState<CreatedAppToken | null>(null);
-  const offered = offeredScopes(useChatAvailable());
+  const offered = offeredScopes(useChatAvailable(), useFilesEnabled());
   // Apps may connect by signing in (OAuth, claude.ai connectors).
   const oauth = useServerCapability("mcp_oauth", false);
 

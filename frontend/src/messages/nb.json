@@ -2090,6 +2090,8 @@
         "settingsReadHint": "Se fraværssvaret, filtrene og etikettene dine; endrer dem aldri",
         "filtersWrite": "Endre filtre",
         "filtersWriteHint": "Opprette filtre som sorterer og merker ny e-post (flytte til en mappe, merke, merke som lest, stjernemerke), og endre eller slette dem en agent har laget; aldri videresending, svar eller sletting, og aldri dine egne filtre",
+        "filesRead": "Lese filer",
+        "filesReadHint": "Liste og søke i filene dine i Filer, lese detaljer og tekst og hente små filer; endrer dem aldri",
         "chatRead": "Lese chatter",
         "chatReadHint": "Liste chattene dine, lese og søke i meldingene deres (WhatsApp, Signal, Slack og de andre chattene i Rave)",
         "chatSend": "Sende chattemeldinger",
