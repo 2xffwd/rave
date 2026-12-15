@@ -4835,7 +4835,6 @@
     "searchMailOnly": "Sökningen använder filter som bara gäller e-post (som in: eller has:), så den hittar inga chattmeddelanden",
     "searchLoadMore": "Visa fler",
     "searchIndexing": "Indexerar fortfarande äldre meddelanden… {percent}",
-    "searchShowAll": "{count, plural, one {Visa i chatten} other {Visa alla # i chatten}}",
     "loadFailed": "Kunde inte läsa in chatten",
     "unreadable": "Meddelandet kunde inte dekrypteras",
     "unsupported": "Den här sortens meddelande visas inte i Rave än",

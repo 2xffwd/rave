@@ -4835,7 +4835,6 @@
     "searchMailOnly": "Questa ricerca usa filtri solo per la posta (come in: o has:), quindi non trova messaggi di chat",
     "searchLoadMore": "Carica altri",
     "searchIndexing": "Indicizzazione dei messaggi meno recenti in corso… {percent}",
-    "searchShowAll": "{count, plural, one {Mostra nella chat} other {Mostra tutti i # nella chat}}",
     "loadFailed": "Impossibile caricare la chat",
     "unreadable": "Impossibile decifrare questo messaggio",
     "unsupported": "Rave non mostra ancora questo tipo di messaggio",

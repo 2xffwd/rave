@@ -4835,7 +4835,6 @@
     "searchMailOnly": "Deze zoekopdracht gebruikt filters die alleen voor e-mail gelden (zoals in: of has:), dus vindt hij geen chatberichten",
     "searchLoadMore": "Meer laden",
     "searchIndexing": "Oudere berichten worden nog geïndexeerd… {percent}",
-    "searchShowAll": "{count, plural, one {Tonen in chat} other {Alle # tonen in chat}}",
     "loadFailed": "Kon de chat niet laden",
     "unreadable": "Dit bericht kon niet worden ontsleuteld",
     "unsupported": "Dit soort bericht toont Rave nog niet",

@@ -4835,7 +4835,6 @@
     "searchMailOnly": "Cette recherche utilise des filtres propres aux e-mails (comme in: ou has:) : elle ne trouve aucun message de conversation",
     "searchLoadMore": "Afficher plus",
     "searchIndexing": "Indexation des anciens messages en cours… {percent}",
-    "searchShowAll": "{count, plural, one {Afficher dans les conversations} other {Afficher les # dans les conversations}}",
     "loadFailed": "Impossible de charger la conversation",
     "unreadable": "Ce message n'a pas pu être déchiffré",
     "unsupported": "Ce type de message n'est pas encore affiché dans Rave",

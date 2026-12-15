@@ -4835,7 +4835,6 @@
     "searchMailOnly": "Esta pesquisa usa filtros só de e-mail (como in: ou has:), então não encontra mensagens de chat",
     "searchLoadMore": "Carregar mais",
     "searchIndexing": "Ainda indexando mensagens antigas… {percent}",
-    "searchShowAll": "{count, plural, one {Ver no chat} other {Ver todas as # no chat}}",
     "loadFailed": "Não foi possível carregar a conversa",
     "unreadable": "Não foi possível desencriptar esta mensagem",
     "unsupported": "O Rave ainda não mostra este tipo de mensagem",

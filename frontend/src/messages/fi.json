@@ -4835,7 +4835,6 @@
     "searchMailOnly": "Haku käyttää vain sähköpostia koskevia suodattimia (kuten in: tai has:), joten se ei löydä chat-viestejä",
     "searchLoadMore": "Näytä lisää",
     "searchIndexing": "Vanhempia viestejä indeksoidaan vielä… {percent}",
-    "searchShowAll": "{count, plural, one {Näytä chatissa} other {Näytä kaikki # chatissa}}",
     "loadFailed": "Keskustelua ei voitu ladata",
     "unreadable": "Viestin salausta ei voitu purkaa",
     "unsupported": "Tämän tyyppisiä viestejä ei vielä näytetä Ravessa",

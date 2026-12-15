@@ -11,8 +11,6 @@ import { refreshLayout } from "@/lib/layout";
 // listed under the hit the user came from, highlighted and scrolled to; the
 // conversation's other messages that are no hits are subdued. The search stays.
 
-// The chat block over the results has its own tests (ChatSearch.test.tsx).
-vi.mock("@/components/chat/ChatSearchSection", () => ({ ChatSearchSection: () => null }));
 vi.mock("framer-motion", async () => {
   const React = await import("react");
   return {

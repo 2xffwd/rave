@@ -8,10 +8,8 @@ import { refreshLayout } from "@/lib/layout";
 // header (the phone's top bar), and the actions run per source folder. That
 // the results reload afterwards: hooks/__tests__/searchRefresh.test.tsx.
 
-// The chat block over the results has its own tests (ChatSearch.test.tsx).
 vi.mock("@/hooks/useMute", async () => (await import("@/test/muteFollowUpMocks")).muteModule);
 vi.mock("@/hooks/useFollowUps", async () => (await import("@/test/muteFollowUpMocks")).followUpModule);
-vi.mock("@/components/chat/ChatSearchSection", () => ({ ChatSearchSection: () => null }));
 vi.mock("framer-motion", async () => {
   const React = await import("react");
   return {
@@ -132,6 +130,19 @@ beforeEach(() => {
 });
 
 afterEach(() => vi.unstubAllGlobals());
+
+describe("mail search is mail only", () => {
+  it("lists the mail hits and no chat messages (those are in global search and the chat's own search)", () => {
+    const fetchMock = vi.fn<(input: RequestInfo | URL) => Promise<Response>>(async () => new Response("{}", { status: 404 }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<SearchResults />);
+    expect(document.querySelectorAll("[data-search-result-uid]")).toHaveLength(4);
+    expect(screen.queryByTestId("chat-search-section")).toBeNull();
+    expect(screen.queryByTestId("chat-search-hit")).toBeNull();
+    expect(screen.queryByRole("region", { name: "Chats" })).toBeNull();
+    expect(fetchMock.mock.calls.some(([u]) => String(u).includes("/chat/search"))).toBe(false);
+  });
+});
 
 describe("selecting search results", () => {
   it("selects with the row's box, by folder (the same UID in two folders is two hits)", () => {

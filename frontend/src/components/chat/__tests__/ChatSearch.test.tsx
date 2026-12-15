@@ -3,7 +3,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RoomList } from "../RoomList";
-import { ChatSearchSection } from "../ChatSearchSection";
 import { ChatSearchIndexSetting } from "@/components/settings/ChatSearchIndex";
 import type { ChatSearchHit, ChatSearchResponse, ChatSearchStatus } from "@/lib/chatSearch";
 import { useUiStore } from "@/stores/useUiStore";
@@ -270,49 +269,6 @@ describe("chat search in the chat list", () => {
     await waitFor(() => expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith("/chat/search/status"))).toBe(true));
     await new Promise((r) => setTimeout(r, 10));
     expect(screen.queryByTestId("chat-search-indexing")).toBeNull();
-  });
-});
-
-describe("chat block in mail search", () => {
-  it("shows the first hits and opens one in the chat view", async () => {
-    const fetchMock = stubServer({
-      search: () => answer([1, 2, 3].map((i) => hit({ event_id: `$ev${i}` })), { total: 42, limit: 3 }),
-    });
-    wrap(<ChatSearchSection query="offer" />);
-    const section = await screen.findByTestId("chat-search-section");
-    expect(within(section).getAllByTestId("chat-search-hit")).toHaveLength(3);
-    expect(searchCalls(fetchMock).at(-1)!.get("limit")).toBe("3");
-
-    fireEvent.click(within(section).getAllByTestId("chat-search-hit")[1]);
-    expect(useUiStore.getState()).toMatchObject({ viewMode: "chat", chatRoomId: "!bob:example.com", chatFocusEventId: "$ev2" });
-  });
-
-  it("'Show all' opens the chat view with the query in its field", async () => {
-    stubServer({ search: () => answer([hit({})], { total: 42 }) });
-    wrap(<ChatSearchSection query="offer" />);
-    fireEvent.click(await screen.findByRole("button", { name: "Show all 42 in chat" }));
-    expect(useUiStore.getState()).toMatchObject({ viewMode: "chat", chatSearchQuery: "offer", chatRoomId: null });
-  });
-
-  it("is hidden when chat is not on", async () => {
-    const fetchMock = stubServer({ state: { ...CHAT_ON, connected: false }, search: () => answer([hit({})]) });
-    const { container } = wrap(<ChatSearchSection query="offer" />);
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    await new Promise((r) => setTimeout(r, 20));
-    expect(searchCalls(fetchMock)).toHaveLength(0);
-    expect(container.childElementCount).toBe(0);
-  });
-
-  it("is hidden for a mail-only query and when nothing matches", async () => {
-    const fetchMock = stubServer({ search: (p) => (p.get("q") === "in:inbox offer" ? answer([], { mail_only: true }) : answer([])) });
-    const { container, rerender } = wrap(<ChatSearchSection query="in:inbox offer" />);
-    await waitFor(() => expect(searchCalls(fetchMock)).toHaveLength(1));
-    await new Promise((r) => setTimeout(r, 10));
-    expect(container.childElementCount).toBe(0);
-    rerender(<ChatSearchSection query="nothing" />);
-    await waitFor(() => expect(searchCalls(fetchMock)).toHaveLength(2));
-    await new Promise((r) => setTimeout(r, 10));
-    expect(container.childElementCount).toBe(0);
   });
 });
 
