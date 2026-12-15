@@ -214,4 +214,7 @@ place of its services (`doveadm` works in the console as it does in the stack's 
 The template is [deploy/unraid/rave.xml](../deploy/unraid/rave.xml), published for Community
 Applications in [henrikekblad/rave-unraid-template](https://github.com/henrikekblad/rave-unraid-template). It runs the container with
 `--restart=unless-stopped` (Unraid starts containers with no restart policy of its own, and the
-container exits when Rave or Dovecot does) and `--stop-timeout=20`.
+container exits when Rave or Dovecot does), `--stop-timeout=20`, and `--tmpfs /run/rave-aio:size=512m`:
+the Office converter keeps the documents it is converting there, in memory rather than on the
+container's disk (without it they go to disk, and the log says so). A container from an older
+template keeps its *Extra Parameters*: add `--tmpfs /run/rave-aio:size=512m` there by hand.
