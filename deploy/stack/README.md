@@ -737,6 +737,8 @@ index, which for a mailbox whose bodies are all cached is roughly as large again
 Rave reads attachment text itself (below), two files at a time; it is busiest while old mail is
 read for the first time.
 
+<a id="tika-optional"></a>
+
 ## Optional: older formats (Tika)
 
 From 0.18 Rave reads the text of attachments itself: PDF (the text layer), Word, Excel and

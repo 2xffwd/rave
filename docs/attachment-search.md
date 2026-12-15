@@ -47,6 +47,8 @@ Attachments sent as `application/octet-stream` are judged by their file name (`.
   character references (no "billion laughs"), and deep nesting costs no stack;
 - RTF groups nest at most 512 deep.
 
+<a id="tika-optional"></a>
+
 ## Optional: older formats (Tika)
 
 Tika is a separate HTTP service; Rave sends it one attachment at a time. It is worth running
