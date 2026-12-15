@@ -403,6 +403,13 @@ else echo none; fi'
 # which logs it).
 remove_user() {
   local login=$1 home=$2 rdirs=$3 record=$4 rdir
+  # Their files in FILES_DIR go too: not while it cannot be reached (they
+  # would stay on the share with no record).
+  while IFS= read -r rdir; do
+    [[ -n $rdir ]] || continue
+    [[ $(rave_run sh -c "$FILES_WHERE" "$rdir" | tr -d '\r') != missing ]] ||
+      die "FILES_DIR cannot be reached in the rave container (is the share mounted?): $login was not removed"
+  done <<<"$rdirs"
   edit_passwd '$1 != u { print }' "$login"
   user_exists "$login" && die "$login is still in the user list"
   if [[ -n $home ]] && removable_home "$home"; then

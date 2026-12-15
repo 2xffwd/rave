@@ -426,6 +426,10 @@ cmd_export() {
   # Files kept in FILES_DIR: files.tar (as files/ in rave-data.tar without it).
   local parts=(export-info.txt mail.tar rave-data.tar) fdir
   fdir=$(files_dir)
+  if ! files_dir_reachable "$fdir"; then
+    release_rave
+    die "FILES_DIR ($fdir) cannot be reached (is the share mounted?): the user's files cannot be exported"
+  fi
   if [[ -n $fdir && -d $fdir/${rdir##*/} ]]; then
     tar -C "$fdir/${rdir##*/}" -cf "$tmp/files.tar" . || {
       release_rave
@@ -444,6 +448,9 @@ cmd_export() {
 remove_user() {
   local login=$1 home=$2 rdirs=$3 record=$4 rdir fdir
   fdir=$(files_dir)
+  # Their files in FILES_DIR go too: not while it cannot be reached (they
+  # would stay on the share with no record).
+  files_dir_reachable "$fdir" || die "FILES_DIR ($fdir) cannot be reached (is the share mounted?): $login was not removed"
   if user_exists "$login"; then directory_request delete "$login"; fi
   user_exists "$login" && die "$login is still in the user list"
   if [[ -n $home ]] && removable_home "$home"; then
@@ -1142,6 +1149,17 @@ files_dir() {
 marker_id() {
   [[ -f $1 ]] || return 0
   tr -d '[:space:]' <"$1"
+}
+
+# Whether FILES_DIR ($1, may be empty) is there as Rave keeps it: unset, or
+# a directory with the marker DATA_DIR names (when DATA_DIR has one: a share
+# that is not mounted has none).
+files_dir_reachable() {
+  local fdir=$1 ours
+  [[ -n $fdir ]] || return 0
+  ours=$(marker_id "$DATA_DIR/files-dir.id")
+  [[ -z $ours ]] && return 0
+  [[ -d $fdir && $(marker_id "$fdir/.rave-files") == "$ours" ]]
 }
 
 # The login whose list is in place in the directory $1 (empty: none).

@@ -1314,6 +1314,15 @@ check "files-dir: an unmounted share is refused" fd_refused "$FD_B"
 check "files-dir: says to mount it" grep -q "mounted" "$TMP/out"
 rmdir "$FD_B"
 check "files-dir: a missing one is not made once Rave used one" bash -c "$(declare -f fd fd_refused); TMP='$TMP' ROOT='$ROOT' ADMIN='$ADMIN' fd_refused '$FD_B' && test ! -e '$FD_B'"
+# export and deluser refuse while FILES_DIR cannot be reached.
+reach() { bash -c "$(awk '/^marker_id\(\) \{/,/^}/; /^files_dir_reachable\(\) \{/,/^}/' "$ADMIN"); DATA_DIR='$ROOT/var/lib/rave'; files_dir_reachable \"\$1\"" _ "$1"; }
+unreachable() { ! reach "$@"; }
+check "files-dir: reachable when unset" reach ""
+check "files-dir: not reachable while unmounted" unreachable "$FD_B"
+mv "$FD_B.away" "$FD_B"
+check "files-dir: reachable when mounted" reach "$FD_B"
+check "files-dir: export and deluser check it" test "$(grep -c 'files_dir_reachable "$fdir"' "$ADMIN")" -eq 2
+
 echo
 echo "$PASS passed, $FAIL failed"
 ((FAIL == 0))

@@ -301,11 +301,21 @@ const DELETING: &str = ".deleting-";
 /// the second rename fails), so the user is either whole or gone under
 /// their name, never left with rows and no files; then both are deleted.
 /// What a failed deletion leaves (`.deleting-*`) is not under the user's
-/// name.
+/// name. A `FILES_DIR` that is not there while this
+/// `DATA_DIR` keeps files in one (the share not mounted) stops the delete:
+/// the user's files there would otherwise stay with no record of them.
 fn remove_user_dirs(data_dir: &Path, files_dir: Option<&Path>, user_hash: &str) -> Result<(), String> {
     let files = match files_dir {
         Some(f) => {
             let aside = move_aside(f, user_hash).map_err(|e| format!("{e} (in FILES_DIR)"))?;
+            if aside.is_none()
+                && crate::files::marker::data_dir_marked(data_dir)
+                && let Err(p) = crate::files::marker::status(data_dir, Some(f))
+            {
+                // Nothing under the user's name: fine when FILES_DIR is
+                // there and this DATA_DIR's, not when the share is away.
+                return Err(format!("The user's files in FILES_DIR cannot be reached, so nothing was deleted: {}", p.log_message()));
+            }
             aside
         }
         None => None,
@@ -681,7 +691,8 @@ pub(crate) mod tests {
     }
 
     /// Both directories go aside before either is deleted: a failure on the
-    /// second puts the first back (never rows without files).
+    /// second puts the first back (never rows without files). A share that
+    /// is away stops the delete rather than leave the files on it.
     #[test]
     fn a_delete_is_whole_or_not_at_all() {
         let (data, share) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -695,6 +706,18 @@ pub(crate) mod tests {
         assert!(share.path().join(&u).join("blobs").is_dir(), "the files are back under the user's name");
         std::fs::remove_file(data.path().join(&u)).unwrap();
         std::fs::create_dir(data.path().join(&u)).unwrap();
+
+        // The share not mounted (an empty mount point): refused, nothing deleted.
+        let empty = tempfile::tempdir().unwrap();
+        let err = remove_user_dirs(data.path(), Some(empty.path()), &u).unwrap_err();
+        assert!(err.contains("cannot be reached"), "{err}");
+        assert!(data.path().join(&u).is_dir());
+        // FILES_DIR never used by this DATA_DIR (no record): nothing to look for.
+        let other = tempfile::tempdir().unwrap();
+        let v = hash_email("bob@example.com");
+        std::fs::create_dir(other.path().join(&v)).unwrap();
+        remove_user_dirs(other.path(), Some(empty.path()), &v).unwrap();
+        assert!(!other.path().join(&v).exists());
 
         remove_user_dirs(data.path(), Some(share.path()), &u).unwrap();
         assert!(!data.path().join(&u).exists() && !share.path().join(&u).exists());
