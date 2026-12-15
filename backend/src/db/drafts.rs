@@ -98,6 +98,26 @@ pub fn mcp_token_of(conn: &Connection, uuid: &str) -> Result<Option<String>, Str
         .map_err(|e| format!("Failed to read draft_staging: {e}"))
 }
 
+/// Rave's drafts at these UIDs of the Drafts folder: (uid, draft id, made by
+/// an AI agent). UIDs without a staging row (drafts from other mail apps)
+/// are left out.
+pub fn drafts_at_uids(conn: &Connection, uids: &[u32]) -> Result<Vec<(u32, String, bool)>, String> {
+    let mut stmt = conn
+        .prepare("SELECT uuid, mcp_token_id IS NOT NULL FROM draft_staging WHERE imap_uid = ?1")
+        .map_err(|e| format!("Failed to prepare drafts_at_uids: {e}"))?;
+    let mut out = Vec::new();
+    for &uid in uids {
+        let rows = stmt
+            .query_map(params![uid], |r| Ok((r.get::<_, String>(0)?, r.get::<_, bool>(1)?)))
+            .map_err(|e| format!("Failed to read draft_staging: {e}"))?;
+        for row in rows {
+            let (id, agent) = row.map_err(|e| format!("Failed to read draft_staging: {e}"))?;
+            out.push((uid, id, agent));
+        }
+    }
+    Ok(out)
+}
+
 /// Delete a staging record. Cascades to draft_attachments.
 pub fn delete_staging(conn: &Connection, uuid: &str) -> Result<bool, String> {
     let n = conn
@@ -181,6 +201,19 @@ mod tests {
         upsert_staging(&conn, "uuid-1", Some(42), None).unwrap();
         let s = get_staging(&conn, "uuid-1").unwrap().unwrap();
         assert_eq!(s.imap_uid, Some(42));
+    }
+
+    #[test]
+    fn drafts_are_found_by_uid() {
+        let conn = open_test_db();
+        upsert_staging(&conn, "users", Some(3), None).unwrap();
+        upsert_staging(&conn, "agents", Some(4), None).unwrap();
+        set_mcp_token(&conn, "agents", "tok").unwrap();
+        upsert_staging(&conn, "unsaved", None, None).unwrap();
+        assert_eq!(
+            drafts_at_uids(&conn, &[3, 4, 5]).unwrap(),
+            vec![(3, "users".to_string(), false), (4, "agents".to_string(), true)]
+        );
     }
 
     #[test]

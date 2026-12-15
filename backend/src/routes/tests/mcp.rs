@@ -700,11 +700,13 @@ async fn send_draft_sends_only_drafts_an_agent_made() {
     let queued: i64 = e.db().query_row("SELECT COUNT(*) FROM outbox", [], |r| r.get(0)).unwrap();
     assert_eq!(queued, 0, "nothing queued");
 
-    // A draft's Message-ID carries its id: not shown for messages in Drafts.
+    // A draft's Message-ID is not shown for messages in Drafts; its draft_id
+    // is, with whose draft it is.
     let (err, text) = tool(&e, "get_message", json!({ "folder": "Drafts", "uid": 7 })).await;
     assert!(!err, "{text}");
     assert!(data_of(&text)["message_id"].is_null(), "{text}");
-    assert!(!text.contains(&users_own), "{text}");
+    assert_eq!(data_of(&text)["draft_id"], users_own.as_str());
+    assert_eq!(data_of(&text)["draft_of"], "user");
 
     // A draft the agent made is marked with its token, and can be sent.
     let (err, text) = tool(&e, "create_draft", json!({ "to": ["bob@example.com"], "subject": "Hi", "body": "Agent words" })).await;
@@ -927,6 +929,13 @@ async fn agents_change_the_users_drafts_but_never_send_them() {
     .await;
     let users_own = seed_draft(&e, 7, "Re: Budget 2027", false);
 
+    // get_message gives the id of a draft Rave saved, and whose it is.
+    let (err, text) = tool(&e, "get_message", json!({ "folder": "Drafts", "uid": 7 })).await;
+    assert!(!err, "{text}");
+    let view = data_of(&text);
+    assert_eq!(view["draft_id"], users_own.as_str());
+    assert_eq!(view["draft_of"], "user");
+
     // The user's draft can be changed...
     let (err, text) = tool(&e, "update_draft", json!({ "draft_id": users_own, "subject": "Budget numbers" })).await;
     assert!(!err, "{text}");
@@ -960,6 +969,37 @@ async fn agents_change_the_users_drafts_but_never_send_them() {
     assert!(crate::db::drafts::get_staging(&e.db(), &users_own).unwrap().is_none());
     let detail: String = e.db().query_row("SELECT detail FROM mcp_audit WHERE tool = 'delete_draft' AND outcome = 'ok'", [], |r| r.get(0)).unwrap();
     assert_eq!(serde_json::from_str::<Value>(&detail).unwrap()["draft_of"], "user");
+}
+
+#[tokio::test]
+async fn search_mail_gives_the_draft_id_of_drafts() {
+    let e = env(Setup::default()).await;
+    let id = seed_draft(&e, 7, "Quarterly numbers", true);
+    test_search_engine(e.data())
+        .open_user_index(&e.user_hash)
+        .unwrap()
+        .index_message(&crate::search::engine::IndexableMessage {
+            uid: 7,
+            folder: "Drafts".into(),
+            subject: "Quarterly numbers".into(),
+            from_address: LOGIN.into(),
+            from_name: "Alice".into(),
+            to_addresses: "[]".into(),
+            body_text: "Draft about the quarterly numbers".into(),
+            date_epoch: 1_793_000_000,
+            has_attachments: false,
+            attachments: None,
+        })
+        .unwrap();
+    index(&e, 1, "Quarterly numbers", "From Bob", None);
+    let (err, text) = tool(&e, "search_mail", json!({ "query": "quarterly" })).await;
+    assert!(!err, "{text}");
+    let rows = data_of(&text)["results"].as_array().unwrap().clone();
+    let draft = rows.iter().find(|r| r["folder"] == "Drafts").expect("the draft is found");
+    assert_eq!(draft["draft_id"], id.as_str());
+    assert_eq!(draft["draft_of"], "agent");
+    let inbox = rows.iter().find(|r| r["folder"] == "INBOX").expect("the mail is found");
+    assert!(inbox.get("draft_id").is_none(), "{inbox}");
 }
 
 #[tokio::test]

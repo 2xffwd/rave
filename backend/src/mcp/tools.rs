@@ -279,7 +279,8 @@ Returns the draft_id.",
         scope: SCOPE_MAIL_DRAFT,
         needs_login: true,
         read_only: false,
-        description: "Change a draft in Drafts by its draft_id: an agent's draft or one the user wrote. Changing the user's draft leaves it theirs: \
+        description: "Change a draft in Drafts by its draft_id (from create_draft, draft_reply, or get_message and \
+search_mail for a draft Rave saved): an agent's draft or one the user wrote. Changing the user's draft leaves it theirs: \
 only the user sends it (send_draft takes only agents' drafts). If the user has the draft open in Rave's compose window, \
 their next save there replaces your change. Give only the fields to change; the rest stay as the draft has them, the reply's \
 threading headers too. body and html are the whole text together: giving either replaces the text, the quote draft_reply \
@@ -288,7 +289,7 @@ replaces the draft's files (an empty list removes them all); with keep_attachmen
 it has. The draft_id stays the same, so send_draft still takes it. Never sends.",
         schema: || {
             json!({ "type": "object", "properties": {
-                "draft_id": { "type": "string", "description": "The draft's id, as create_draft or draft_reply returned it" },
+                "draft_id": { "type": "string", "description": "The draft's id (create_draft, draft_reply, get_message or search_mail give it)" },
                 "to": addresses_schema("New recipients (replace the draft's)"),
                 "cc": addresses_schema("New Cc recipients (replace the draft's)"),
                 "bcc": addresses_schema("New Bcc recipients (replace the draft's)"),
@@ -1393,7 +1394,7 @@ async fn search_mail(ctx: &ToolCtx, a: SearchArgs) -> Result<ToolOutput, ToolErr
         .await,
     )
     .await?;
-    let rows: Vec<Value> = v["results"]
+    let mut rows: Vec<Value> = v["results"]
         .as_array()
         .map(|r| {
             r.iter()
@@ -1418,6 +1419,7 @@ async fn search_mail(ctx: &ToolCtx, a: SearchArgs) -> Result<ToolOutput, ToolErr
                 .collect()
         })
         .unwrap_or_default();
+    mark_drafts(ctx, &mut rows).await?;
     let total = v["total_count"].as_u64().unwrap_or(rows.len() as u64);
     let count = rows.len();
     let next = (offset + count < total as usize).then_some(offset + count);
@@ -1445,7 +1447,33 @@ async fn get_message_tool(ctx: &ToolCtx, a: MessageArgs) -> Result<ToolOutput, T
     let max = a.max_body_chars.unwrap_or(20_000).clamp(100, MAX_BODY_CHARS);
     let detail = message_detail(ctx, &a.folder, a.uid).await?;
     let in_drafts = drafts_folder(ctx).await? == a.folder;
-    Ok(ToolOutput { text: untrusted("The message:", &message_view(&detail, max, in_drafts)), count: Some(1), detail: None })
+    let mut view = message_view(&detail, max, in_drafts);
+    if in_drafts {
+        let uid = a.uid;
+        if let Some((_, id, by_agent)) = user_db(ctx, move |c| db::drafts::drafts_at_uids(c, &[uid])).await?.into_iter().next() {
+            view["draft_id"] = json!(id);
+            view["draft_of"] = json!(draft_of(by_agent));
+        }
+    }
+    Ok(ToolOutput { text: untrusted("The message:", &view), count: Some(1), detail: None })
+}
+
+/// Rows in Drafts that Rave saved get their draft_id and whose draft it is
+/// (for update_draft, delete_draft and send_draft).
+async fn mark_drafts(ctx: &ToolCtx, rows: &mut [Value]) -> Result<(), ToolError> {
+    let drafts = drafts_folder(ctx).await?;
+    let uids: Vec<u32> = rows.iter().filter(|r| r["folder"] == drafts.as_str()).filter_map(|r| r["uid"].as_u64().map(|u| u as u32)).collect();
+    if uids.is_empty() {
+        return Ok(());
+    }
+    let found = user_db(ctx, move |c| db::drafts::drafts_at_uids(c, &uids)).await?;
+    for row in rows.iter_mut().filter(|r| r["folder"] == drafts.as_str()) {
+        if let Some((_, id, by_agent)) = found.iter().find(|(uid, _, _)| row["uid"].as_u64() == Some(u64::from(*uid))) {
+            row["draft_id"] = json!(id);
+            row["draft_of"] = json!(draft_of(*by_agent));
+        }
+    }
+    Ok(())
 }
 
 #[derive(Deserialize)]
@@ -2328,7 +2356,8 @@ struct SendArgs {
     draft_id: String,
 }
 
-/// A draft Rave saved, by its draft_id: the id (normalised), its UID in Drafts
+/// A draft Rave saved, by its draft_id (create_draft, draft_reply, or
+/// get_message for a draft in Drafts): the id (normalised), its UID in Drafts
 /// (None: its last save did not reach the mail server) and whether an agent
 /// made it (only such drafts may an agent send).
 async fn staged_draft(ctx: &ToolCtx, draft_id: &str) -> Result<(String, Option<u32>, bool), ToolError> {
