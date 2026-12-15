@@ -70,21 +70,65 @@ fn origin_allowed(headers: &axum::http::HeaderMap, public_origin: Option<&str>) 
     [header("x-forwarded-host"), header("host")].into_iter().flatten().any(|h| !h.is_empty() && authority(scheme, &h) == mine)
 }
 
+/// Whether the browser says the upgrade comes from another origin than the
+/// page's own: `Sec-Fetch-Site` other than `same-origin` or `none` (typed
+/// address, not a page). Unlike the Origin/Host comparison this does not
+/// depend on how a proxy rewrites `Host`; browsers without the header (and
+/// clients that are not browsers) are judged by `Origin` alone.
+fn fetch_site_foreign(headers: &axum::http::HeaderMap) -> bool {
+    headers
+        .get("sec-fetch-site")
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| !matches!(v.trim().to_ascii_lowercase().as_str(), "same-origin" | "none"))
+}
+
+/// Whether `Origin` is the editors' origin (`OFFICE_EDITOR_URL`). Their pages
+/// run third-party code on untrusted documents and are usually on the same
+/// site (a sibling subdomain or another port), so SameSite cookies go along;
+/// they never get a socket, whatever the other checks say.
+fn from_editors(headers: &axum::http::HeaderMap, editor_origin: Option<&str>) -> bool {
+    let Some(editor) = editor_origin.and_then(|o| url::Url::parse(o).ok()) else { return false };
+    headers
+        .get(axum::http::header::ORIGIN)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|o| url::Url::parse(o.trim()).ok())
+        .is_some_and(|o| o.origin() == editor.origin())
+}
+
+/// The refusal for a WebSocket upgrade, if any. A page on another origin
+/// must never get the live event stream with the user's cookies: WebSockets
+/// have no CORS, and SameSite only keeps cookies to the *site*, so a page on
+/// a sibling subdomain or another port (the editors') would get them.
+fn refuse_upgrade(headers: &axum::http::HeaderMap, config: &crate::config::AppConfig) -> Option<&'static str> {
+    if fetch_site_foreign(headers) {
+        return Some("Not from this site");
+    }
+    let editor = config.office_editor();
+    if from_editors(headers, editor.as_ref().map(|e| e.origin.as_str())) {
+        return Some("Not from this site");
+    }
+    if !origin_allowed(headers, config.webauthn_rp_origin.as_deref()) {
+        // Refused where session cookies go along cross-site (the demo with
+        // DEMO_COOKIE_SAMESITE=none). Elsewhere a browser that sends Origin
+        // but not Sec-Fetch-Site is an old one; SameSite keeps other sites'
+        // pages signed out, and a proxy that rewrites Host without
+        // X-Forwarded-Host must not cut the app off its live updates.
+        let demo = &config.demo;
+        if demo.mode && demo.cookie_samesite.trim().eq_ignore_ascii_case("none") {
+            return Some("Not from this site");
+        }
+        tracing::debug!("WebSocket from another origin than the Host header names (SameSite cookies keep it signed out)");
+    }
+    None
+}
+
 pub async fn ws_handler(
     ws: WebSocketUpgrade,
     headers: axum::http::HeaderMap,
     services: crate::routes::AppServices,
 ) -> Response {
-    // Refused where session cookies go along cross-site (the demo with
-    // DEMO_COOKIE_SAMESITE=none); elsewhere SameSite keeps them home, and a
-    // proxy that rewrites Host without X-Forwarded-Host must not cut the
-    // app off its live updates.
-    if !origin_allowed(&headers, services.config.webauthn_rp_origin.as_deref()) {
-        let demo = &services.config.demo;
-        if demo.mode && demo.cookie_samesite.trim().eq_ignore_ascii_case("none") {
-            return (axum::http::StatusCode::FORBIDDEN, "Not from this site").into_response();
-        }
-        tracing::debug!("WebSocket from another origin than the Host header names (SameSite cookies keep it signed out)");
+    if let Some(why) = refuse_upgrade(&headers, &services.config) {
+        return (axum::http::StatusCode::FORBIDDEN, why).into_response();
     }
     let crate::routes::AppServices {
         store,
@@ -318,7 +362,7 @@ async fn handle_socket_multi_account(
 #[cfg(test)]
 mod tests {
     use super::super::worker::SyncState;
-    use super::{origin_allowed, synced_recently};
+    use super::{origin_allowed, refuse_upgrade, synced_recently};
 
     #[test]
     fn websocket_origins() {
@@ -338,6 +382,47 @@ mod tests {
         assert!(!origin_allowed(&h(&[("origin", "https://evil.example"), ("host", "mail.example.com")]), None));
         assert!(!origin_allowed(&h(&[("origin", "http://mail.example.com"), ("host", "mail.example.com:443")]), None), "another scheme's port");
         assert!(!origin_allowed(&h(&[("origin", "null"), ("host", "mail.example.com")]), None));
+    }
+
+    /// A page on another origin of the same site (the editors' on a sibling
+    /// subdomain or another port) gets no socket, though SameSite cookies go
+    /// along; Rave's own pages (browser, PWA, the Android app's WebView,
+    /// which loads the server's URL, and the dev server's proxy, which the
+    /// browser sees as the page's own origin) and non-browsers do.
+    #[test]
+    fn websocket_upgrades_from_other_origins_are_refused() {
+        let h = |pairs: &[(&'static str, &str)]| {
+            let mut m = axum::http::HeaderMap::new();
+            for (k, v) in pairs {
+                m.insert(*k, v.parse().unwrap());
+            }
+            m
+        };
+        let mut config: crate::config::AppConfig = figment::Figment::new().extract().unwrap();
+        config.files_enabled = true;
+        config.office_editor_url = Some("https://office.example.com".into());
+        let ok = |pairs: &[(&'static str, &str)], config: &crate::config::AppConfig| refuse_upgrade(&h(pairs), config).is_none();
+        // Rave's own page.
+        assert!(ok(&[("origin", "https://mail.example.com"), ("host", "mail.example.com"), ("sec-fetch-site", "same-origin")], &config));
+        // Not a browser.
+        assert!(ok(&[("host", "mail.example.com")], &config));
+        // The dev server's proxy: the browser's origin is the dev server's, Host is the backend's.
+        assert!(ok(&[("origin", "http://localhost:3000"), ("host", "localhost:3001"), ("sec-fetch-site", "same-origin")], &config));
+        // A proxy that rewrites Host, old browser without Sec-Fetch-Site: as before.
+        assert!(ok(&[("origin", "https://mail.example.com"), ("host", "rave:3001")], &config));
+        // The editors' page: same site, so its cookies would go along.
+        assert!(!ok(&[("origin", "https://office.example.com"), ("host", "mail.example.com"), ("sec-fetch-site", "same-site")], &config));
+        assert!(!ok(&[("origin", "https://office.example.com"), ("host", "mail.example.com")], &config), "by Origin when the browser sends no Sec-Fetch-Site");
+        assert!(!ok(&[("origin", "https://office.example.com"), ("host", "office.example.com"), ("x-forwarded-host", "office.example.com")], &config), "even when a proxy names the editors' host");
+        // Another port on the same host is same-site too.
+        config.office_editor_url = Some("https://mail.example.com:8443".into());
+        assert!(!ok(&[("origin", "https://mail.example.com:8443"), ("host", "mail.example.com:8443")], &config));
+        assert!(!ok(&[("origin", "https://mail.example.com:8443"), ("host", "mail.example.com"), ("sec-fetch-site", "same-site")], &config));
+        // Any other origin the browser calls same-site or cross-site.
+        assert!(!ok(&[("origin", "https://blog.example.com"), ("host", "mail.example.com"), ("sec-fetch-site", "same-site")], &config));
+        assert!(!ok(&[("origin", "https://evil.example"), ("host", "mail.example.com"), ("sec-fetch-site", "cross-site")], &config));
+        // Typed address or bookmark (no initiating page).
+        assert!(ok(&[("host", "mail.example.com"), ("sec-fetch-site", "none")], &config));
     }
 
     /// A client connecting right after a sync (the one sign-in starts) is told
