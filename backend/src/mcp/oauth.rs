@@ -508,8 +508,12 @@ pub async fn parse_request(server_db: &Arc<crate::db::server::ServerDb>, raw: &s
     Ok(AuthRequest { client, redirect_uri, redirect_given: given.is_some(), offered, state, code_challenge, resource })
 }
 
-/// The MCP scopes the user may grant: chat's only where they have chat.
-async fn offered_for(user_hash: &str, offered: &[&'static str]) -> Vec<&'static str> {
+/// The MCP scopes the user may grant: chat's only where they have chat,
+/// Files' only with `FILES_ENABLED`.
+async fn offered_for(config: &crate::config::AppConfig, user_hash: &str, offered: &[&'static str]) -> Vec<&'static str> {
+    let files_off = |s: &&str| !config.files_enabled && s.starts_with("files.");
+    let offered: Vec<&'static str> = offered.iter().copied().filter(|s| !files_off(s)).collect();
+    let offered = offered.as_slice();
     #[cfg(feature = "matrix")]
     {
         if offered.iter().any(|s| s.starts_with("chat.")) && !crate::routes::chat::chat_available(user_hash).await {
@@ -599,7 +603,7 @@ pub async fn consent_info(
 ) -> Result<Response, AppError> {
     let Some(issuer) = offered(&services.config) else { return Err(not_offered_to_user()) };
     let req = parse_request(&services.server_db, &q.request, &mcp_url(&issuer)).await.map_err(consent_refused)?;
-    let offered = offered_for(&session.user_hash, &req.offered).await;
+    let offered = offered_for(&services.config, &session.user_hash, &req.offered).await;
     let (user_hash, client_id) = (session.user_hash.clone(), req.client.client_id.clone());
     let earlier = with_server_db(&services.server_db, move |c| store::grant_scope(c, &user_hash, &client_id))
         .await
@@ -670,7 +674,7 @@ pub async fn consent(
         let url = answer_url(&req.redirect_uri, &[("error", "access_denied")], &issuer, req.state.as_deref())?;
         return Ok(reply(url));
     }
-    let offered = offered_for(&session.user_hash, &req.offered).await;
+    let offered = offered_for(&services.config, &session.user_hash, &req.offered).await;
     if let Some(bad) = body.scopes.iter().find(|s| !offered.contains(&s.as_str())) {
         return Err(consent_refused(format!("The app did not ask for {}", cut(bad, 40))));
     }

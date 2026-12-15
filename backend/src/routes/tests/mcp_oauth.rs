@@ -565,8 +565,9 @@ async fn the_user_picks_only_from_what_the_app_asked_for() {
     let wide = auth_query(&client_id, &[("scope", "openid profile")]);
     let info = consent_info(&e, &wide).await;
     let scopes = info.json["scopes"].as_array().unwrap();
-    // Chat's only where the user has chat (never here).
-    let all: Vec<&str> = crate::auth::app_tokens::MCP_SCOPES.iter().copied().filter(|s| !s.starts_with("chat.")).collect();
+    // Chat's only where the user has chat, Files' only with FILES_ENABLED (neither here).
+    let all: Vec<&str> =
+        crate::auth::app_tokens::MCP_SCOPES.iter().copied().filter(|s| !s.starts_with("chat.") && !s.starts_with("files.")).collect();
     assert_eq!(scopes.iter().map(|s| s["scope"].as_str().unwrap()).collect::<Vec<_>>(), all);
     assert!(scopes.iter().all(|s| s["checked"] == false));
 

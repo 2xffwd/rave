@@ -553,7 +553,7 @@ pub struct FileSearchQuery {
 }
 
 /// The folder path of each row (lower case, `/`-separated, empty at the top).
-fn paths(rows: &[FileRow]) -> HashMap<i64, String> {
+pub(crate) fn paths(rows: &[FileRow]) -> HashMap<i64, String> {
     let by_id: HashMap<i64, &FileRow> = rows.iter().map(|f| (f.id, f)).collect();
     let mut out = HashMap::new();
     for f in rows {

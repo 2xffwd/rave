@@ -422,7 +422,7 @@ pub async fn post(
             )
         }
         "ping" => rpc_result(&id, json!({})),
-        "tools/list" => rpc_result(&id, json!({ "tools": tools::list(&token.scope) })),
+        "tools/list" => rpc_result(&id, json!({ "tools": tools::list(&token.scope, &services.config) })),
         "tools/call" => {
             let Some(name) = params.get("name").and_then(Value::as_str) else {
                 return rpc_error(StatusCode::OK, &id, -32602, "Missing tool name");
@@ -709,6 +709,9 @@ async fn run_checked(services: &AppServices, token: &VerifiedToken, def: &'stati
             def.scope
         )
         .into());
+    }
+    if !tools::offered(def, &services.config) {
+        return Err(tools::NOT_OFFERED_FILES.into());
     }
     if suspended(services, &token.user_hash).await {
         return Err(SUSPENDED.into());

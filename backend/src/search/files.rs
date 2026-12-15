@@ -301,8 +301,7 @@ impl FilesIndex {
         Some(self.read_doc(&doc))
     }
 
-    /// The file's document.
-    #[cfg(test)]
+    /// The file's document (its state and text: MCP's `read_file_text`).
     pub fn get(&self, file_id: i64) -> Option<FileDoc> {
         self.by_key(&self.reader.searcher(), &format!("f:{file_id}"))
     }
