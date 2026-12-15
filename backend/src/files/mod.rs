@@ -9,6 +9,7 @@
 //!   trash's 30 days and the stray-file sweeps.
 //! - [`query`]: the search syntax; [`kinds`]: file kinds and mail machinery.
 //! - [`image_edit`]: quick edits of pictures (rotate, flip, resize, crop).
+//! - [`thumbs`]: small pictures of pictures for the grid view, cached per blob.
 
 pub mod db;
 pub mod image_edit;
@@ -17,6 +18,7 @@ pub mod names;
 pub mod query;
 pub mod retention;
 pub mod store;
+pub mod thumbs;
 
 use std::sync::Arc;
 use std::time::Duration;
