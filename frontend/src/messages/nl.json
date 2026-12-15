@@ -3384,7 +3384,8 @@
       "filesImageUnsupported": "Deze afbeelding kan hier niet worden bewerkt (JPEG, PNG, WebP, TIFF en GIF wel).",
       "filesImageTooLarge": "De afbeelding is te groot om hier te bewerken.",
       "filesImageBadOps": "Die bewerking kan niet worden uitgevoerd.",
-      "filesImageFailed": "De afbeelding kon niet worden bewerkt; mogelijk is ze beschadigd."
+      "filesImageFailed": "De afbeelding kon niet worden bewerkt; mogelijk is ze beschadigd.",
+      "filesImageUnavailable": "De afbeelding kon niet worden geladen. Open het bericht opnieuw en probeer het nog eens."
     }
   },
   "compose": {
@@ -5556,5 +5557,14 @@
     "dragItems": "{count, plural, one {# item} other {# items}}",
     "notAll": "{count, plural, one {# item is ongewijzigd gebleven} other {# items zijn ongewijzigd gebleven}}: {reason}",
     "showInFolder": "Toon in map"
+  },
+  "imageMenu": {
+    "label": "Afbeelding",
+    "saveToFiles": "Opslaan in Bestanden…",
+    "saveAs": "Opslaan als…",
+    "copyImage": "Afbeelding kopiëren",
+    "openPreview": "Openen in voorbeeld",
+    "copied": "Afbeelding gekopieerd",
+    "copyFailed": "Afbeelding kopiëren mislukt"
   }
 }

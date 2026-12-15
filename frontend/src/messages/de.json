@@ -3384,7 +3384,8 @@
       "filesImageUnsupported": "Dieses Bild kann hier nicht bearbeitet werden (JPEG, PNG, WebP, TIFF und GIF schon).",
       "filesImageTooLarge": "Das Bild ist zu groß, um es hier zu bearbeiten.",
       "filesImageBadOps": "Diese Bearbeitung ist nicht möglich.",
-      "filesImageFailed": "Das Bild konnte nicht bearbeitet werden; es ist möglicherweise beschädigt."
+      "filesImageFailed": "Das Bild konnte nicht bearbeitet werden; es ist möglicherweise beschädigt.",
+      "filesImageUnavailable": "Das Bild konnte nicht geladen werden. Öffne die Nachricht erneut und versuche es noch einmal."
     }
   },
   "compose": {
@@ -5556,5 +5557,14 @@
     "dragItems": "{count, plural, one {# Element} other {# Elemente}}",
     "notAll": "{count, plural, one {# Element blieb unverändert} other {# Elemente blieben unverändert}}: {reason}",
     "showInFolder": "Im Ordner zeigen"
+  },
+  "imageMenu": {
+    "label": "Bild",
+    "saveToFiles": "In Dateien speichern…",
+    "saveAs": "Speichern unter…",
+    "copyImage": "Bild kopieren",
+    "openPreview": "In der Vorschau öffnen",
+    "copied": "Bild kopiert",
+    "copyFailed": "Bild konnte nicht kopiert werden"
   }
 }

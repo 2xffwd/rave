@@ -296,7 +296,7 @@ export function stubFilesServer({ items = [], groups = [], chatGroups, capabilit
     }
     m = /^\/messages\/([^/]+)\/(\d+)\/attachments\/([^/]+)$/.exec(path);
     if (m && method === "GET") return new Response(`attachment ${m[3]}`, { status: 200, headers: { "content-type": "application/octet-stream" } });
-    m = /^\/messages\/([^/]+)\/(\d+)\/attachments\/([^/]+)\/save-to-files$/.exec(path);
+    m = /^\/messages\/([^/]+)\/(\d+)\/(?:attachments\/([^/]+)|images)\/save-to-files$/.exec(path);
     if (m) {
       let parent: number | null = body.parent_id ?? null;
       if (parent === null) {

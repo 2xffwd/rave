@@ -3384,7 +3384,8 @@
       "filesImageUnsupported": "Dette billede kan ikke redigeres her (JPEG, PNG, WebP, TIFF og GIF kan).",
       "filesImageTooLarge": "Billedet er for stort til at blive redigeret her.",
       "filesImageBadOps": "Den redigering kan ikke udføres.",
-      "filesImageFailed": "Billedet kunne ikke redigeres; det kan være beskadiget."
+      "filesImageFailed": "Billedet kunne ikke redigeres; det kan være beskadiget.",
+      "filesImageUnavailable": "Billedet kunne ikke hentes. Åbn beskeden igen, og prøv en gang til."
     }
   },
   "compose": {
@@ -5556,5 +5557,14 @@
     "dragItems": "{count, plural, one {# element} other {# elementer}}",
     "notAll": "{count, plural, one {# element blev ikke ændret} other {# elementer blev ikke ændret}}: {reason}",
     "showInFolder": "Vis i mappen"
+  },
+  "imageMenu": {
+    "label": "Billede",
+    "saveToFiles": "Gem i Filer…",
+    "saveAs": "Gem som…",
+    "copyImage": "Kopier billede",
+    "openPreview": "Åbn i forhåndsvisning",
+    "copied": "Billedet er kopieret",
+    "copyFailed": "Kunne ikke kopiere billedet"
   }
 }
