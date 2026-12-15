@@ -124,6 +124,10 @@ const {
   mockBulkUids: [101, 102] as number[],
 }));
 
+// The palette's commands (their hooks load server state) are its own test's.
+vi.mock("@/components/shared/paletteCommands", () => ({
+  usePaletteCommands: () => ({ commands: [], mailBadge: { unread: 0, label: "", items: [], dialog: null } }),
+}));
 vi.mock("next/dynamic", () => ({
   default: () => () => <div data-testid="rich-text-editor" />,
 }));
