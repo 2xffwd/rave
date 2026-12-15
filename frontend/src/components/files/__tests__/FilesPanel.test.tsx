@@ -72,7 +72,7 @@ describe("the Files view", () => {
   beforeEach(() => {
     fakeViewport(1280, 800);
     useAuthStore.setState({ accounts: [{ id: "a1", email: "alice@example.com", imapHost: "imap", smtpHost: "smtp" }], activeAccountId: "a1" });
-    act(() => useUiStore.setState({ viewMode: "files", filesPlace: null }));
+    act(() => useUiStore.setState({ viewMode: "files", filesPlace: null, filesShowDetails: false }));
     resetUploads();
     Object.values(toasts).forEach((f) => f.mockClear());
   });

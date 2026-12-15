@@ -152,7 +152,13 @@ export function FilesPanel() {
   const [order, setOrder] = useState<"asc" | "desc">("asc");
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [selecting, setSelecting] = useState(false);
-  const [showDetails, setShowDetails] = useState(false);
+  // The details pane, on or off, kept across reloads.
+  const showDetails = useUiStore((s) => s.filesShowDetails);
+  const storeShowDetails = useUiStore((s) => s.setFilesShowDetails);
+  const setShowDetails = useCallback(
+    (v: boolean | ((prev: boolean) => boolean)) => storeShowDetails(typeof v === "function" ? v(useUiStore.getState().filesShowDetails) : v),
+    [storeShowDetails],
+  );
   const [detailsId, setDetailsId] = useState<number | null>(null);
   const [preview, setPreview] = useState<{ files: FileEntry[]; id: number } | null>(null);
   const [pending, setPending] = useState<Pending>(null);

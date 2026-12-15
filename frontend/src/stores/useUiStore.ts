@@ -38,6 +38,7 @@ interface PersistedSettings {
   taskDetailWidth: number;
   filesSidebarWidth: number;
   filesDetailWidth: number;
+  filesShowDetails: boolean;
   /** Task notes edited as Markdown text instead of formatted. */
   taskNotesRaw: boolean;
   /** Files view: the compact list (default) or tiles with thumbnails. */
@@ -61,6 +62,7 @@ const DEFAULT_SETTINGS: PersistedSettings = {
   taskDetailWidth: 360,
   filesSidebarWidth: 240,
   filesDetailWidth: 320,
+  filesShowDetails: false,
   taskNotesRaw: false,
   filesView: "list",
   messageListHeight: 320,
@@ -87,6 +89,7 @@ function loadSettings(): PersistedSettings {
         taskDetailWidth: typeof parsed.taskDetailWidth === "number" ? parsed.taskDetailWidth : DEFAULT_SETTINGS.taskDetailWidth,
         filesSidebarWidth: typeof parsed.filesSidebarWidth === "number" ? parsed.filesSidebarWidth : DEFAULT_SETTINGS.filesSidebarWidth,
         filesDetailWidth: typeof parsed.filesDetailWidth === "number" ? parsed.filesDetailWidth : DEFAULT_SETTINGS.filesDetailWidth,
+        filesShowDetails: typeof parsed.filesShowDetails === "boolean" ? parsed.filesShowDetails : DEFAULT_SETTINGS.filesShowDetails,
         taskNotesRaw: parsed.taskNotesRaw === true,
         filesView: parsed.filesView === "grid" ? "grid" : "list",
         readingPane: pane === "bottom" || pane === "off" ? pane : "right",
@@ -151,6 +154,7 @@ export interface UiState {
   taskDetailWidth: number;
   filesSidebarWidth: number;
   filesDetailWidth: number;
+  filesShowDetails: boolean;
   taskNotesRaw: boolean;
   filesView: FilesViewMode;
   messageListHeight: number;
@@ -267,6 +271,7 @@ export interface UiState {
   setTaskListsWidth: (width: number) => void;
   setFilesSidebarWidth: (width: number) => void;
   setFilesDetailWidth: (width: number) => void;
+  setFilesShowDetails: (show: boolean) => void;
   setTaskDetailWidth: (width: number) => void;
   setTaskNotesRaw: (raw: boolean) => void;
   setFilesView: (view: FilesViewMode) => void;
@@ -344,6 +349,7 @@ export const useUiStore: UseBoundStore<StoreApi<UiState>> = create<UiState>((set
   taskDetailWidth: initial.taskDetailWidth,
   filesSidebarWidth: initial.filesSidebarWidth,
   filesDetailWidth: initial.filesDetailWidth,
+  filesShowDetails: initial.filesShowDetails,
   taskNotesRaw: initial.taskNotesRaw,
   filesView: initial.filesView,
   messageListHeight: initial.messageListHeight,
@@ -437,6 +443,10 @@ export const useUiStore: UseBoundStore<StoreApi<UiState>> = create<UiState>((set
   setFilesDetailWidth: (width) => {
     saveSettings({ filesDetailWidth: width });
     set({ filesDetailWidth: width });
+  },
+  setFilesShowDetails: (show) => {
+    saveSettings({ filesShowDetails: show });
+    set({ filesShowDetails: show });
   },
   setTaskDetailWidth: (width) => {
     saveSettings({ taskDetailWidth: width });
