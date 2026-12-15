@@ -335,6 +335,20 @@ check "tika orphan: no --remove-orphans" bash -c "! grep -q 'remove-orphans' '$F
 check "tika kept with compose.tika.yml: update runs" bash -c "FAKE_TIKA_ID=abc123 FAKE_SERVICES='rave\\ndovecot\\ntika\\n' bash '$T1/rave-stack' update 0.9.0 >'$TMP/out' 2>&1"
 check "tika kept with compose.tika.yml: not removed, nothing said" bash -c "! grep -q 'docker rm' '$FAKE_LOG' && ! grep -q 'no longer part of the stack' '$TMP/out'"
 : >"$FAKE_LOG"
+# The dry run of a 0.17 stack: compose still sees the old files (tika in
+# docker-compose.yml, compose.ocr.yml in COMPOSE_FILE), no record of what
+# runs, so everything would restart to be sure; tika is the release's to drop.
+T2=$TMP/tika2
+ocr_stack "$T2" 'COMPOSE_FILE=docker-compose.yml:compose.ocr.yml'
+: >"$FAKE_LOG"
+check "tika orphan, old files: dry run runs" bash -c "FAKE_TIKA_ID=abc123 FAKE_SERVICES='rave\\ndovecot\\ntika\\n' bash '$T2/rave-stack' update 0.9.0 --dry-run >'$TMP/out' 2>&1"
+check "tika orphan, old files: dry run says it goes" bash -c "grep -q 'Tika is no longer part of the stack' '$TMP/out' && grep -q 'old tika container would be removed' '$TMP/out'"
+check "tika orphan, old files: not also restarted" bash -c "! grep -q 'restart tika' '$TMP/out' && grep -q 'would restart dovecot' '$TMP/out'"
+check "tika orphan, old files: dry run removes nothing" bash -c "! grep -q 'docker rm' '$FAKE_LOG'"
+T3=$TMP/tika3
+ocr_stack "$T3" 'COMPOSE_FILE=docker-compose.yml:compose.ocr.yml:compose.tika.yml'
+check "tika kept with compose.tika.yml: dry run says nothing of it going" bash -c "FAKE_TIKA_ID=abc123 FAKE_SERVICES='rave\\ndovecot\\ntika\\n' bash '$T3/rave-stack' update 0.9.0 --dry-run >'$TMP/out' 2>&1 && ! grep -q 'no longer part of the stack' '$TMP/out' && grep -q 'would restart tika' '$TMP/out'"
+: >"$FAKE_LOG"
 check "no tika container: nothing said" bash -c "bash '$T1/rave-stack' update 0.9.0 >'$TMP/out' 2>&1 && ! grep -q 'Tika is no longer' '$TMP/out' && ! grep -q 'docker rm' '$FAKE_LOG'"
 check "compose.tika.yml: defines tika and TIKA_URL" bash -c "grep -q '^  tika:' '$HERE/compose.tika.yml' && grep -q 'TIKA_URL: http://tika:9998' '$HERE/compose.tika.yml'"
 check "docker-compose.yml: no tika service any more" bash -c "! grep -qE '^  tika:|TIKA_URL:' '$HERE/docker-compose.yml'"

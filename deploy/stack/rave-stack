@@ -580,6 +580,8 @@ RUNNING_KNOWN=0
 # plan_services: the --profile flags for up -d, the chat containers to remove.
 PROFILES=()
 REMOVE=()
+# Set by drop_tika_orphan when the old tika container goes (not restarted).
+TIKA_LEAVES=0
 
 say() { echo "rave-stack: $*"; }
 warn() { echo "rave-stack: warning: $*" >&2; }
@@ -770,6 +772,10 @@ update_git() {
   # The release's dovecot.conf (ensure_rave_flags compares with it).
   mkdir -p "$WORK/new/dovecot"
   g show "$tag:deploy/stack/dovecot/dovecot.conf" >"$WORK/new/dovecot/dovecot.conf" 2>/dev/null || true
+  # And its compose files (the dry run's tika_after_update reads them).
+  while IFS= read -r f; do
+    g show "$tag:$f" >"$WORK/new/${f#deploy/stack/}" 2>/dev/null || true
+  done < <(g ls-tree --name-only "$tag" -- deploy/stack/ | grep -E '^deploy/stack/(docker-compose|compose\.[^/]+)\.yml$' || true)
   if g merge-base --is-ancestor "$tag" HEAD; then
     # Moved by hand (git pull): the files are there, but the running services
     # may not have them yet; note_unapplied looks at that.
@@ -989,6 +995,7 @@ planned_restarts() {
   while read -r s; do
     [[ -n $s ]] || continue
     ((RUNNING_KNOWN)) && ! is_running "$s" && continue
+    [[ $s == tika ]] && ((TIKA_LEAVES)) && continue
     echo "$s"
   done < <(restarts)
 }
@@ -1278,11 +1285,19 @@ drop_tika_orphan() {
   local services ids
   # Compose cannot read the files (.env incomplete): change nothing.
   services=$(dc config --services </dev/null 2>/dev/null) || return 0
-  # Still in the compose files (compose.tika.yml): kept on purpose.
-  grep -qx tika <<<"$services" && return 0
+  # Still in the compose files (compose.tika.yml): kept on purpose. The dry
+  # run has changed neither the files nor .env, so compose still sees the
+  # old ones: it looks at what the update would leave instead.
+  if ((DRY_RUN)); then
+    tika_after_update && return 0
+  else
+    grep -qx tika <<<"$services" && return 0
+  fi
   ids=$(docker ps -a -q --filter "label=com.docker.compose.project=$(project_name)" \
     --filter label=com.docker.compose.service=tika </dev/null 2>/dev/null) || return 0
   [[ -n $ids ]] || return 0
+  # Not restarted for its files: it goes.
+  TIKA_LEAVES=1
   say "Tika is no longer part of the stack: Rave reads PDF, Office, OpenDocument and RTF attachments itself since 0.18."
   say "to keep Tika for the rare formats Rave does not read, add compose.tika.yml to COMPOSE_FILE in .env (README, \"Optional: older formats (Tika)\") and run ./rave-stack update again."
   if ((DRY_RUN)); then
@@ -1292,6 +1307,29 @@ drop_tika_orphan() {
   # shellcheck disable=SC2086 # one id per word
   docker rm -f $ids </dev/null >/dev/null || warn "could not remove the old tika container ($ids): docker rm -f $ids"
   say "the old tika container was removed"
+}
+
+# Whether a compose file of COMPOSE_FILE (compose.ocr.yml left out, as
+# drop_compose_ocr does) defines tika as the update leaves them: the
+# release's version of a stack file it replaces (in $WORK/new), else the
+# file here. For the dry run.
+tika_after_update() {
+  local item rel src
+  local -a items
+  IFS=: read -ra items <<<"${COMPOSE_FILE:-docker-compose.yml}"
+  for item in "${items[@]}"; do
+    [[ -z $item || $(basename -- "$item") == compose.ocr.yml ]] && continue
+    rel=${item#./}
+    if [[ $rel == /* ]]; then
+      src=$rel
+    elif [[ -f $WORK/new/$rel && " ${KEPT[*]+"${KEPT[*]}"} " != *" $rel "* ]]; then
+      src=$WORK/new/$rel
+    else
+      src=$STACK_DIR/$rel
+    fi
+    grep -qE '^  tika:' "$src" 2>/dev/null && return 0
+  done
+  return 1
 }
 
 # Rave's 12 interface languages: the language data in the image.
