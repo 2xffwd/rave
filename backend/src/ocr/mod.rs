@@ -110,12 +110,47 @@ fn setup(config: &AppConfig) -> Option<Ocr> {
     };
     let mut ocr = Ocr::new(PathBuf::from("/proc/self/exe"), vec![], tessdata, langs, config);
     ocr.explicit_langs = explicit.is_some();
+    if !ocr.explicit_langs
+        && let Some(advice) = std::env::var("TIKA_OCR_LANGS").ok().and_then(|t| tika_langs_advice(&t, |l| ocr.has_language(l)))
+    {
+        tracing::warn!("{advice}");
+    }
     tracing::info!(
         langs = %ocr.langs(), derived = !ocr.explicit_langs, tessdata = %ocr.tessdata.display(), concurrency = ocr.concurrency,
         timeout_secs = ocr.timeout.as_secs(), max_pages = ocr.max_pages,
         "Built-in OCR reads images and scanned PDF pages for search"
     );
     Some(ocr)
+}
+
+/// An upgrade from OCR in Tika: its `TIKA_OCR_LANGS` (`pol+eng`) no longer
+/// counts, and without `OCR_LANGS` the built-in OCR reads only English and
+/// the users' interface languages. What to do to keep reading the old list,
+/// with how to add the languages that have no data here (`has`); `None` when
+/// the old list is empty.
+fn tika_langs_advice(tika_langs: &str, has: impl Fn(&str) -> bool) -> Option<String> {
+    let langs = normalize_langs(tika_langs);
+    if tika_langs.trim().is_empty() {
+        return None;
+    }
+    // Tesseract's script and orientation data, not a language.
+    let list: Vec<&str> = langs.split('+').filter(|l| *l != "osd").collect();
+    let missing: Vec<&str> = list.iter().copied().filter(|l| !has(l)).collect();
+    let mut out = format!(
+        "TIKA_OCR_LANGS={tika_langs} is no longer used: the built-in OCR reads English and the users' interface languages. \
+         To keep reading {}, set OCR_LANGS={}",
+        list.join(", "),
+        list.join("+")
+    );
+    if !missing.is_empty() {
+        out.push_str(&format!(
+            ", with language data for {} (not in this image): a directory with Rave's languages (scripts/fetch-tessdata.sh DIR) \
+             and the tessdata_fast file of each of these ({}), mounted, and OCR_TESSDATA set to it; see docs/attachment-search.md, \"Other languages\"",
+            missing.join(", "),
+            missing.iter().map(|l| format!("{l}.traineddata")).collect::<Vec<_>>().join(", ")
+        ));
+    }
+    Some(out)
 }
 
 /// `swe, eng` or `swe+eng` as Tesseract wants it: `swe+eng`.
@@ -316,6 +351,18 @@ fn limit_child(memory: u64, cpu_secs: u64) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn an_old_tika_language_list_is_named_with_what_to_set() {
+        let bundled = |l: &str| ["eng", "swe", "deu"].contains(&l);
+        assert_eq!(super::tika_langs_advice("  ", bundled), None);
+        let a = super::tika_langs_advice("swe+deu", bundled).unwrap();
+        assert!(a.contains("set OCR_LANGS=swe+deu"), "{a}");
+        assert!(!a.contains("not in this image"), "{a}");
+        let a = super::tika_langs_advice("pol+eng+osd", bundled).unwrap();
+        assert!(a.contains("set OCR_LANGS=pol+eng") && a.contains("language data for pol (not in this image)"), "{a}");
+        assert!(a.contains("(pol.traineddata)") && a.contains("OCR_TESSDATA"), "{a}");
+    }
+
     use super::*;
 
     fn config() -> AppConfig {

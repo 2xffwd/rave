@@ -726,7 +726,10 @@ languages). Tika then reads only text layers and Office files, and `TIKA_OCR` is
 
 **`compose.ocr.yml` is deprecated.** It is now empty and harmless, `./rave-stack update` takes it
 out of `COMPOSE_FILE` in `.env` by itself (and says so), and the file goes away in 0.19;
-`TIKA_OCR_LANGS` is no longer used. Tika then needs 1.5 GB instead of 2.5 GB. The rest of this
+`TIKA_OCR_LANGS` is no longer used: if it listed languages your users' interface languages do
+not cover, set `OCR_LANGS` to the same list (and, for languages outside Rave's 12, add their data
+with `OCR_TESSDATA`, [languages](../../docs/attachment-search.md#languages)); the update and Rave's
+log say so. Tika then needs 1.5 GB instead of 2.5 GB. The rest of this
 section describes OCR in Tika as it was up to 0.17.
 
 Tika reads the text layer of PDFs and Office files. A scanned letter, a receipt photographed with
