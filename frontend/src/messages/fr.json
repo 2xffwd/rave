@@ -310,6 +310,8 @@
       "sound": "Son de notification",
       "soundOn": "Dans les navigateurs. L’application suit les paramètres de notification du téléphone.",
       "soundOff": "Activez les notifications pour utiliser un son",
+      "pictures": "Afficher les images dans les notifications",
+      "picturesDescription": "La photo de l'expéditeur et un petit aperçu des images des discussions. Désactivé : texte seul.",
       "folders": "Notifier pour les dossiers",
       "foldersDescription": "Quels dossiers envoient des notifications. Spam et Corbeille jamais.",
       "quietHours": "Heures calmes",
@@ -1310,6 +1312,11 @@
       "notificationSound": {
         "label": "Son de notification",
         "keywords": "son, audio, signal"
+      },
+      "notificationPictures": {
+        "label": "Afficher les images dans les notifications",
+        "description": "La photo de l'expéditeur et un petit aperçu des images des discussions. Désactivé : texte seul.",
+        "keywords": "images, avatars, photos, aperçu, miniatures"
       },
       "notifyFolders": {
         "label": "Notifier pour les dossiers",

@@ -14,6 +14,8 @@ export interface NotificationPreferences {
   chat_muted_networks?: string[];
   /** Network logins whose chats do not notify: `<network>:<login id>`, lower case. */
   chat_muted_logins?: string[];
+  /** Pictures in notifications: the sender's picture and a chat picture's thumbnail (on unless off; older servers leave it out). */
+  pictures?: boolean;
 }
 
 interface UpdateNotificationPreferences {
@@ -23,6 +25,7 @@ interface UpdateNotificationPreferences {
   chat_enabled?: boolean;
   chat_muted_networks?: string[];
   chat_muted_logins?: string[];
+  pictures?: boolean;
 }
 
 export function useNotificationPreferences() {

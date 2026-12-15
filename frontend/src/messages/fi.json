@@ -310,6 +310,8 @@
       "sound": "Ilmoitusääni",
       "soundOn": "Selaimissa. Sovellus noudattaa puhelimen ilmoitusasetuksia.",
       "soundOff": "Ota ilmoitukset käyttöön, jotta voit käyttää ääntä",
+      "pictures": "Näytä kuvat ilmoituksissa",
+      "picturesDescription": "Lähettäjän kuva ja pieni esikatselu keskustelujen kuvista. Pois: vain teksti.",
       "folders": "Ilmoita kansioista",
       "foldersDescription": "Mistä kansioista ilmoitetaan. Roskapostista ja roskakorista ei koskaan ilmoiteta.",
       "quietHours": "Hiljaiset tunnit",
@@ -1310,6 +1312,11 @@
       "notificationSound": {
         "label": "Ilmoitusääni",
         "keywords": "ääni, audio, merkkiääni"
+      },
+      "notificationPictures": {
+        "label": "Näytä kuvat ilmoituksissa",
+        "description": "Lähettäjän kuva ja pieni esikatselu keskustelujen kuvista. Pois: vain teksti.",
+        "keywords": "kuvat, avatarit, valokuvat, esikatselu, pikkukuvat"
       },
       "notifyFolders": {
         "label": "Ilmoita kansioista",

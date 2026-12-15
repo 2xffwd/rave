@@ -310,6 +310,8 @@
       "sound": "Sonido de notificación",
       "soundOn": "En navegadores. La aplicación sigue la configuración de notificaciones del teléfono.",
       "soundOff": "Activa las notificaciones para usar un sonido",
+      "pictures": "Mostrar imágenes en las notificaciones",
+      "picturesDescription": "La imagen del remitente y una pequeña vista previa de las imágenes de los chats. Desactivado: solo texto.",
       "folders": "Notificar de carpetas",
       "foldersDescription": "Qué carpetas notifican. Spam y Papelera nunca lo hacen.",
       "quietHours": "Horas de silencio",
@@ -1310,6 +1312,11 @@
       "notificationSound": {
         "label": "Sonido de notificación",
         "keywords": "sonido, audio, aviso"
+      },
+      "notificationPictures": {
+        "label": "Mostrar imágenes en las notificaciones",
+        "description": "La imagen del remitente y una pequeña vista previa de las imágenes de los chats. Desactivado: solo texto.",
+        "keywords": "imágenes, avatares, fotos, vista previa, miniaturas"
       },
       "notifyFolders": {
         "label": "Notificar de carpetas",
