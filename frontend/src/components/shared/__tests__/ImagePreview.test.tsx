@@ -1,12 +1,17 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ImagePreview } from "../ImagePreview";
+import { renderOverlay } from "@/lib/imageDraw";
 
 // The canvas drawing is the browser's: here the preview is a fixed URL.
 vi.mock("@/lib/imageEdit", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/imageEdit")>()),
   loadImage: vi.fn(async () => ({ naturalWidth: 4000, naturalHeight: 3000 }) as HTMLImageElement),
   renderPreview: vi.fn(async () => "blob:edited"),
+}));
+vi.mock("@/lib/imageDraw", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/imageDraw")>()),
+  renderOverlay: vi.fn(async () => "PNG"),
 }));
 
 const zoomBox = () => screen.getByTestId("zoomable-image");
@@ -179,7 +184,7 @@ describe("ImagePreview: quick edits", () => {
     let finish: (v: boolean) => void = () => {};
     const save = vi.fn(() => new Promise<boolean>((r) => (finish = r)));
     render(<ImagePreview src="/photo.jpg" alt="photo" edit={{ kind: "copy", save }} />);
-    expect(screen.getByRole("button", { name: "Quick edit" }).getAttribute("title")).toBe("Rotate, flip, resize or crop; saved as a copy in Files");
+    expect(screen.getByRole("button", { name: "Quick edit" }).getAttribute("title")).toBe("Rotate, flip, resize, crop or draw; saved as a copy in Files");
     fireEvent.click(screen.getByRole("button", { name: "Quick edit" }));
     fireEvent.click(await screen.findByRole("button", { name: "Flip vertically" }));
     fireEvent.click(screen.getByRole("button", { name: "Save to Files…" }));
@@ -207,5 +212,112 @@ describe("ImagePreview: a crop at the edge", () => {
     const [[ops]] = save.mock.calls as unknown as [[{ x: number; width: number; y: number; height: number }[]]];
     expect(ops[0].x + ops[0].width).toBeLessThanOrEqual(1);
     expect(ops[0].y + ops[0].height).toBeLessThanOrEqual(1);
+  });
+});
+
+describe("ImagePreview: drawing", () => {
+  const size = { clientWidth: 800, clientHeight: 600 };
+  const saved: Record<string, PropertyDescriptor | undefined> = {};
+  beforeEach(() => {
+    vi.clearAllMocks();
+    // jsdom lays nothing out: the space to draw in is 800×600 (the picture 4000×3000 fits it).
+    for (const [k, v] of Object.entries(size)) {
+      saved[k] = Object.getOwnPropertyDescriptor(HTMLElement.prototype, k);
+      Object.defineProperty(HTMLElement.prototype, k, { configurable: true, get: () => v });
+    }
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+  });
+  afterEach(() => {
+    for (const k of Object.keys(size)) {
+      if (saved[k]) Object.defineProperty(HTMLElement.prototype, k, saved[k]);
+      else delete (HTMLElement.prototype as unknown as Record<string, unknown>)[k];
+    }
+    vi.restoreAllMocks();
+  });
+
+  async function openDraw() {
+    const save = vi.fn(async () => true);
+    render(<ImagePreview src="/photo.jpg" alt="photo" edit={{ kind: "version", save }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Quick edit" }));
+    await waitFor(() => expect((screen.getByRole("button", { name: "Draw (D)" }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole("button", { name: "Draw (D)" }));
+    const canvas = await screen.findByTestId("image-draw-canvas");
+    canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 800, height: 600, right: 800, bottom: 600, x: 0, y: 0, toJSON: () => ({}) });
+    return { save, canvas };
+  }
+  const drag = (el: HTMLElement, from: [number, number], to: [number, number]) => {
+    fireEvent.pointerDown(el, { pointerId: 1, pointerType: "mouse", button: 0, clientX: from[0], clientY: from[1] });
+    fireEvent.pointerMove(el, { pointerId: 1, pointerType: "mouse", clientX: to[0], clientY: to[1] });
+    fireEvent.pointerUp(el, { pointerId: 1, pointerType: "mouse" });
+  };
+
+  it("labels every tool, colour and size, and picks them with the keys", async () => {
+    await openDraw();
+    const tools = screen.getByRole("toolbar", { name: "Draw on the picture" });
+    for (const name of ["Pen (P)", "Arrow (A)", "Circle (E)", "Rectangle (R)", "Text (T)", "Blur (pixelate) (B)", "Undo (Ctrl+Z)", "Redo (Ctrl+Shift+Z)"]) {
+      expect(within(tools).getByRole("button", { name })).toBeTruthy();
+    }
+    expect(within(tools).getByRole("button", { name: "Pen (P)" }).getAttribute("aria-pressed")).toBe("true");
+    const colours = screen.getByRole("radiogroup", { name: "Colour" });
+    expect(within(colours).getAllByRole("radio").map((r) => r.getAttribute("aria-label"))).toEqual(["Red", "Yellow", "Green", "Blue", "Black", "White"]);
+    expect(within(colours).getByRole("radio", { name: "Red" }).getAttribute("aria-checked")).toBe("true");
+    key("a");
+    expect(within(tools).getByRole("button", { name: "Arrow (A)" }).getAttribute("aria-pressed")).toBe("true");
+    key("]");
+    expect(screen.getByRole("radio", { name: "Thick" }).getAttribute("aria-checked")).toBe("true");
+    key("[");
+    key("[");
+    expect(screen.getByRole("radio", { name: "Thin" }).getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("draws, undoes and redoes marks, and saves them as an overlay and a pixelated box", async () => {
+    const { save, canvas } = await openDraw();
+    fireEvent.click(screen.getByRole("radio", { name: "Blue" }));
+    key("r");
+    drag(canvas, [80, 60], [400, 300]);
+    // A tap with a shape tool is no mark.
+    drag(canvas, [500, 500], [500, 500]);
+    key("b");
+    drag(canvas, [400, 300], [800, 600]);
+    key("z", { ctrlKey: true });
+    expect((screen.getByTestId("image-draw-redo") as HTMLButtonElement).disabled).toBe(false);
+    key("z", { ctrlKey: true, shiftKey: true });
+    expect((screen.getByTestId("image-draw-redo") as HTMLButtonElement).disabled).toBe(true);
+    // Text: typed where pressed, kept with Enter.
+    key("t");
+    fireEvent.pointerDown(canvas, { pointerId: 2, pointerType: "mouse", button: 0, clientX: 40, clientY: 30 });
+    const field = screen.getByTestId("image-draw-text-field");
+    fireEvent.change(field, { target: { value: "Here" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(screen.queryByTestId("image-draw-text-field")).toBeNull();
+    key("Enter");
+    expect(screen.queryByTestId("image-draw-bars")).toBeNull();
+
+    fireEvent.click(screen.getByTestId("image-edit-save"));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(renderOverlay).toHaveBeenCalledTimes(2);
+    const [[rect, w, h], [text]] = vi.mocked(renderOverlay).mock.calls;
+    expect([w, h]).toEqual([4000, 3000]);
+    expect(rect).toEqual([{ tool: "rect", color: "#3b82f6", size: 2, from: { x: 0.1, y: 0.1 }, to: { x: 0.5, y: 0.5 } }]);
+    expect(text).toEqual([{ tool: "text", color: "#3b82f6", size: 2, at: { x: 0.05, y: 0.05 }, text: "Here" }]);
+    expect(save).toHaveBeenCalledWith([
+      { op: "overlay", png: "PNG" },
+      { op: "pixelate", x: 0.5, y: 0.5, width: 0.5, height: 0.5 },
+      { op: "overlay", png: "PNG" },
+    ]);
+  });
+
+  it("reopens the last drawing's marks, and Cancel puts it back as it was", async () => {
+    const { canvas } = await openDraw();
+    drag(canvas, [80, 60], [400, 300]);
+    fireEvent.click(screen.getByTestId("image-draw-done"));
+    // Undo of the edit takes the whole drawing back; here it is drawn again instead.
+    key("d");
+    expect((await screen.findByTestId("image-draw-undo") as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(screen.getByTestId("image-draw-undo"));
+    fireEvent.click(screen.getByTestId("image-draw-cancel"));
+    expect((screen.getByTestId("image-edit-save") as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Undo (Ctrl+Z)" }));
+    expect((screen.getByTestId("image-edit-save") as HTMLButtonElement).disabled).toBe(true);
   });
 });
