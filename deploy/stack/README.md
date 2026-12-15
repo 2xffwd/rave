@@ -264,7 +264,7 @@ of fetching, cleanup at the source and spam reporting is in
   API for calendars, the Tasks API for Google Tasks, the People API for Google Contacts), add the
   scope `https://mail.google.com/` to the consent screen (and `.../auth/calendar`,
   `.../auth/tasks`, `.../auth/contacts` for those; see
-  [Google calendars](../../docs/google-calendar.md)), and publish the app
+  [Google calendars](../../docs/calendar.md#google-calendars)), and publish the app
   (*In production*; a Testing app's tokens expire after 7 days). Then in `.env`:
 
   ```
@@ -273,7 +273,7 @@ of fetching, cleanup at the source and spam reporting is in
   ```
 
   The redirect URI is set from `RAVE_DOMAIN`. Details:
-  [docs/google-calendar.md](../../docs/google-calendar.md) and
+  [Google calendars](../../docs/calendar.md#google-calendars) and
   [docs/other-accounts.md](../../docs/other-accounts.md#sign-in-with-google--microsoft-oauth-20).
   The same sign-in can also bring the account's Google calendars.
 
@@ -743,7 +743,7 @@ read for the first time.
 
 From 0.18 Rave reads the text of attachments itself: PDF (the text layer), Word, Excel and
 PowerPoint (docx, xlsx, pptx and the old doc, xls, ppt), OpenDocument, RTF, text, CSV, HTML and
-attached messages ([which types, and how](../../docs/attachment-search.md)). Scanned pages and
+attached messages ([which types, and how](../../docs/search.md)). Scanned pages and
 images are its [built-in OCR](#ocr-for-scanned-attachments)'s. So Tika is no longer part of the
 stack, and not recommended: leaving it out saves a Java container of up to 1.5 GB.
 
@@ -767,7 +767,7 @@ attachments that gave no text; the text Tika read before stays in the index.
 ## OCR for scanned attachments
 
 From 0.18 Rave reads scanned PDF pages and images itself: its
-[built-in OCR](../../docs/attachment-search.md#built-in-ocr) is on in the image, with the language
+[built-in OCR](../../docs/search.md#built-in-ocr) is on in the image, with the language
 data of Rave's 12 interface languages (`OCR_LANGS`; by default English and your users'
 languages). `TIKA_OCR` is not used.
 
@@ -775,11 +775,11 @@ languages). `TIKA_OCR` is not used.
 out of `COMPOSE_FILE` in `.env` by itself (and says so), and the file goes away in 0.19;
 `TIKA_OCR_LANGS` is no longer used: if it listed languages your users' interface languages do
 not cover, set `OCR_LANGS` to the same list (and, for languages outside Rave's 12, add their data
-with `OCR_TESSDATA`, [languages](../../docs/attachment-search.md#languages)); the update and Rave's
+with `OCR_TESSDATA`, [languages](../../docs/search.md#languages)); the update and Rave's
 log say so. If you keep Tika for older formats, it needs 1.5 GB instead of 2.5 GB. The image
 `compose.ocr.yml` built is left behind: `docker image rm rave-tika-ocr:local` frees about 1 GB
 (the update reminds you). How OCR in
-Tika worked up to 0.17: [OCR in Tika](../../docs/attachment-search.md#ocr-in-tika).
+Tika worked up to 0.17: [OCR in Tika](../../docs/search.md#ocr-in-tika).
 
 ## Office previews
 
@@ -871,7 +871,7 @@ the user's data when they are deleted.
 
 Files (`FILES_ENABLED=true`) can open Word, Excel, PowerPoint, PDF files and pictures in
 [ArtCraft](https://github.com/storytold)'s editors in the browser and save them back as new
-versions (see [features](../../docs/features.md#editing-beta)). The same image also makes the
+versions (see [Files](../../docs/files.md#editing-beta)). The same image also makes the
 previews of Word and PowerPoint files with ArtCraft's command-line tools, many times faster than
 LibreOffice. Off by default. The editors run on an origin of their own, never Rave's, so they
 need a second host name pointing at this host.

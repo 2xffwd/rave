@@ -19,7 +19,7 @@ What the proxy must do:
   keep it open; Rave sends `X-Accel-Buffering: no`, which nginx honours, and a keep-alive every 30 s;
 - keep that connection open for a long time (an hour or more, Rave sends pings);
 - accept request bodies of at least **25 MB** (attachments are uploaded through the API); with
-  [Files](features.md#files) on, at least `FILES_MAX_UPLOAD_MB` (2 GB by default), the largest
+  [Files](files.md) on, at least `FILES_MAX_UPLOAD_MB` (2 GB by default), the largest
   file a user may upload;
 - pass `Host`, `X-Forwarded-For` and `X-Forwarded-Proto`.
 

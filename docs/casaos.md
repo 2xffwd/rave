@@ -75,7 +75,7 @@ connected accounts. Uninstalling keeps these folders unless you tick *Delete use
 ## Files
 
 Files, your own files and folders next to the mail with versions, a trash and every mail
-attachment in one place ([features](features.md#files)), is on since 0.19. To hide it, open the app's settings (CasaOS: the **⋮** on the Rave card → *Settings*; ZimaOS: the **⋯** → *Manage*), set the environment variable `FILES_ENABLED` on the **rave** tab to `false`, then *Save* (an app installed before 0.19 has no such variable: add it with the value `true` to turn Files on).
+attachment in one place ([Files](files.md)), is on since 0.19. To hide it, open the app's settings (CasaOS: the **⋮** on the Rave card → *Settings*; ZimaOS: the **⋯** → *Manage*), set the environment variable `FILES_ENABLED` on the **rave** tab to `false`, then *Save* (an app installed before 0.19 has no such variable: add it with the value `true` to turn Files on).
 Each user's files are kept under `/DATA/AppData/rave/data/<user>/files/`, so they are in the backup of that
 folder and nowhere else. Each user may store 5 GB (`FILES_QUOTA_MB`, or a quota per user under
 Administration → Users), and one upload may be up to `FILES_MAX_UPLOAD_MB` (2 GB); a reverse

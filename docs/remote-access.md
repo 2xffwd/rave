@@ -31,7 +31,7 @@ itself. A LAN address such as `http://192.168.1.10:3011` is not one.
 **Google and Microsoft sign-ins** (connected accounts, Google calendars, tasks and contacts, Outlook
 calendars) need a redirect URI registered with the provider: `GOOGLE_REDIRECT_URI` and
 `MICROSOFT_REDIRECT_URI` ([other accounts](other-accounts.md#sign-in-with-google--microsoft-oauth-20),
-[Google calendars](google-calendar.md)). Both providers require `https://` for it; plain `http://`
+[Google calendars](calendar.md#google-calendars)). Both providers require `https://` for it; plain `http://`
 is allowed only for `localhost`. Google also refuses raw IP addresses, so the redirect URI must be
 an https host name. It does not have to be reachable from the internet: the provider only sends
 your browser back to it, and Rave alone talks to Google and Microsoft. It must be the address you
@@ -172,7 +172,7 @@ Before opening it:
   Administrators must have it while `RAVE_ADMIN_REQUIRE_2FA=true` (the default): keep it so.
 - **Sign-in limits.** Five wrong answers from one address lock that address out of the account
   for 15 minutes, and sign-in is rate-limited per address
-  ([details](features.md)); this works only when Rave sees the client's real address (above).
+  ([details](privacy-security.md#two-step-verification-and-passkeys)); this works only when Rave sees the client's real address (above).
 - Leave `ALLOW_CUSTOM_MAIL_SERVERS` off (the default), so the sign-in form only takes logins of
   your own mail server.
 - A login page in front (Cloudflare Access, Authelia) adds protection, but the Android app and

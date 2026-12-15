@@ -97,7 +97,7 @@ keeps it, so `on` again brings back everyone's chats and sign-ins.
 ## Attachment search
 
 Rave reads the text inside PDF, Word, Excel, PowerPoint, OpenDocument and RTF attachments itself
-([attachment search](attachment-search.md)): nothing to set up. Apache Tika is optional, a second
+([attachment search](search.md)): nothing to set up. Apache Tika is optional, a second
 reader for the rare formats Rave does not read (Excel's xlsb, Word and Excel 95 files).
 
 Neither image has Tika inside (the `full` image had it up to 0.18; a *Tika URL* of
@@ -115,7 +115,7 @@ unpublished: it then is not reachable from your LAN at all.
 
 Settings → Server → Status then says *Tika (TIKA_URL) reads the other types*. Attachments that
 gave no text before are read again in the background
-([how it works](attachment-search.md#how-it-works)).
+([how it works](search.md#how-it-works)).
 
 ## Office previews
 
@@ -130,7 +130,7 @@ neither image has.
 ## Files
 
 Files, your own files and folders next to the mail with versions, a trash, thumbnails, search
-inside the files and every mail attachment in one place ([features](features.md#files)), is on
+inside the files and every mail attachment in one place ([Files](files.md)), is on
 in the all-in-one image (since 0.19). To hide it, set the template's **Files** field to `false` and *Apply* (a template
 installed before 0.19 has no such field: add a *Variable* with key `FILES_ENABLED` and value
 `false`); the files kept stay in the data folder.

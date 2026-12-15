@@ -189,7 +189,7 @@ describe("StatusSettings", () => {
     const first = renderIt();
     expect(screen.getByText(note)).toBeDefined();
     expect(screen.getByRole("link", { name: /When you can do without it/ }).getAttribute("href")).toBe(TIKA_OPTIONAL_DOCS_URL);
-    expect(TIKA_OPTIONAL_DOCS_URL).toMatch(/docs\/attachment-search\.md#tika-optional$/);
+    expect(TIKA_OPTIONAL_DOCS_URL).toMatch(/docs\/search\.md#tika-optional$/);
     first.unmount();
 
     // Unreachable is still set up.

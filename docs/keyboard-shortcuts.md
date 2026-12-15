@@ -5,7 +5,7 @@ Rave has three sets of keyboard shortcuts, like Outlook on the web: **Gmail** (t
 choice is saved with your account, so every browser and device you sign in on follows it. Press
 `?` to see the keys of the set in use (the list has a *Change* link to the setting).
 
-Ctrl+K (⌘K on a Mac) and `/` open the [global search](features.md#search) in every set but *Off*:
+Ctrl+K (⌘K on a Mac) and `/` open the [global search](search.md) in every set but *Off*:
 mail, chats, files, contacts, calendar and tasks at once, with *Show all in …* for a product's
 own search. Shortcuts do nothing while you type in a text field, except Ctrl+K for the global
 search, the search keys below and Ctrl+P (⌘P) for the command palette. On a Mac, Ctrl+Enter, Ctrl+K and Ctrl+P also work with ⌘ (the
@@ -14,7 +14,7 @@ Mac as well, since several ⌘ keys (⌘Q, ⌘M, ⌘N) belong to the browser the
 
 The command palette (Ctrl+P, ⌘P) runs commands by name from any view and shows each one's key in
 the set in use; Ctrl+P again (or Esc) closes it, and in the global search Ctrl+P goes on to it.
-See [features](features.md#search).
+See [Search](search.md).
 
 While messages are selected (with `x`, the `*` keys or the checkboxes), archive, delete, star,
 read/unread, move, tags, snooze and mute act on the selection instead of the open message.

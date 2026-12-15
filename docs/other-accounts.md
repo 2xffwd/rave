@@ -8,6 +8,37 @@ Thunderbird do: one account, several services.
   <img src="screenshots/desktop-accounts.webp" alt="Settings, Accounts: the addresses, the mailbox card, and two connected accounts below, Gmail and Lumen &amp; Pine" width="80%">
 </p>
 
+## What it does
+
+- Fetch from any IMAP account: *Sign in with Google* or *Microsoft* (your own OAuth app), or a password.
+- Spam both ways: the source's spam folder is fetched into Junk, and marking junk (or not junk)
+  is reported back to the account the message came from.
+- Fetched mail goes through your Sieve filters (in the stack, or with `LMTP_HOST`), or into a
+  folder per account.
+- The inbox per account: under Inbox in the folder list, your mailbox's own address and each
+  account that delivers into the inbox, with their unread counts; each opens the inbox showing
+  only that account's mail. A message belongs to the account it was sent to: its address or one of
+  its identities' in To or Cc (the first that matches, in header order), else in `Delivered-To` /
+  `X-Original-To` (Bcc, lists); when the account that fetched it is among them, that one. So mail a
+  work address forwards to Gmail counts as the work account's. Without a matching address it is the
+  fetching account's, and the rest is your own address's (case-insensitive; Gmail addresses also
+  without dots and `+suffix`). *Settings → Reading → Show the inbox by account* switches the
+  entries off.
+- With those entries switched off, each message in the inbox shows the account it belongs to
+  instead (by the same rule): its icon beside the date in the message list, with the account's
+  name in the tooltip, and *via* and the account at the right end of the From line in the reading
+  pane. So does mail in a folder an account delivers into ("Deliver to folder"), which counts as
+  that account's even when no address matches. Mail of your own address, and mail in other
+  folders, shows none; only a connected account is ever named (an `X-Rave-Fetched-From` header in
+  mail delivered directly is ignored unless it names one).
+- Each address sends through its own account's SMTP server, or one you choose.
+- Import a whole account once: Gmail's All Mail with labels as tags, or every folder of any
+  other IMAP account (you pick the folders; Trash and Junk only when ticked), in the background
+  within a daily download limit, with an estimate first, progress on the card, Stop and Resume.
+- Optional cleanup at the source after N days, off by default and with a preview first.
+
+## The Accounts page
+
 Settings → My account → **Accounts** is one page:
 
 - **Addresses** (on top): the one place addresses are managed. Every address you send from, with
@@ -42,9 +73,9 @@ Settings → My account → **Accounts** is one page:
     one is chosen.
   - **Calendar**, **Tasks** and **Contacts**: for Google accounts, the account's calendars,
     Google Tasks (*Sync tasks*) and My Contacts (*Sync contacts*), with the same Google sign-in
-    (see [google-calendar.md](google-calendar.md) and [tasks.md](tasks.md)), and, with Files on,
+    (see [Google calendars](calendar.md#google-calendars), [Google Contacts](contacts.md#google-contacts) and [tasks.md](tasks.md)), and, with Files on,
     *Google Drive* to import the account's Drive into Files (see
-    [features](features.md#files)); for Microsoft
+    [Files](files.md#working-with-files)); for Microsoft
     accounts the calendars. Calendars, task lists and address books of other providers come
     through a calendar & contacts account (CalDAV/CardDAV), a card of its own (see
     [calendar.md](calendar.md#calendar--contacts-accounts-caldavcarddav-nextcloud-icloud-fastmail-radicale)).
@@ -173,7 +204,7 @@ entered for: change the server, port, security or username and it must be typed 
 - Each message gets a header added at the top, `X-Rave-Fetched-From: <account name>`, which
   filters can use, and right below it `X-Rave-Fetch-Token: <random value>`, kept with the
   account's fetch record. Headers added above the others do not break DKIM. Together they tell
-  the [sender check](features.md#sender-check) that the authentication results below them were
+  the [sender check](privacy-security.md#sender-check) that the authentication results below them were
   written by the account's own server (Gmail, Outlook.com, ...) when the mail reached it there; a
   sender who writes the first line into their own mail cannot know the token.
 - Settings → Server → Status shows each account's last check, its last error and today's count.
@@ -316,7 +347,7 @@ at the source too](#delete-at-the-source-too). The first run is a day after the 
     here (same Message-ID, sender, Date and about the same size, in any folder, Trash included)
     or you deleted it here on purpose: deleted for good in Rave (*Delete forever*, emptying the
     Trash, deleting a folder), or it went from the Trash here (emptied or expired by the server or
-    another mail program, or by [Empty Trash and Junk automatically](features.md#reading-and-writing)).
+    another mail program, or by [Empty Trash and Junk automatically](mail.md#reading-and-writing)).
     Rave records those deletions for fetched mail (V071). Mail that went from Junk here (expired
     by that setting, or deleted by another mail program) is not a deliberate deletion: a message
     wrongly taken for spam never takes its original at the source with it. Or, when the
@@ -668,7 +699,7 @@ Google (other accounts' mail and Google calendars) is not offered: missing GOOGL
 Google / Microsoft*: *Offered*, *Not set up* (neither client id nor secret set; a redirect URI alone does not count) or *Not offered* with the
 reason.
 
-**Google** reuses the calendar's OAuth client (see [google-calendar.md](google-calendar.md)) and
+**Google** reuses the calendar's OAuth client (see [Google calendars](calendar.md#google-calendars)) and
 its redirect URI, `https://<your host>/api/calendar/google/callback`. When an account is added with
 both mail and calendar, one sign-in asks for both scopes (`https://mail.google.com/` and
 `https://www.googleapis.com/auth/calendar`) and the same refresh token serves both (kept once
@@ -688,8 +719,28 @@ does not revoke the token at Google while the mail still uses it (a revoke ends 
    API** for the project and add the scope `https://www.googleapis.com/auth/drive.readonly`
    (restricted, read only) to the consent screen. Rave asks for it only when a user starts the
    import (*Approve access at Google*), and the account's card links to the console page that
-   enables the API while it is off. See [Google calendars](google-calendar.md) and
-   [Files](features.md#files).
+   enables the API while it is off. See [Google: tasks, contacts and Drive](#google-tasks-contacts-and-drive) and
+   [Files](files.md#working-with-files).
+
+#### Google: tasks, contacts and Drive
+
+**Tasks and contacts are asked for only when used.** Connecting an account asks Google for the
+calendar only. When a user turns on *Sync tasks* or *Sync contacts* on a Google account's card,
+Rave asks Google once more for that scope alone (*Approve access at Google*, an incremental
+grant): the calendar access stays as it is, and accounts connected before keep working without
+it. An installation set up for calendars alone therefore needs, before its users turn either
+switch on: the Tasks API and/or the People API enabled in the same Cloud project, and the
+`.../auth/tasks` and/or `.../auth/contacts` scopes added to the consent screen. Until an API is
+enabled, the account's card says so in words and links to the console page that enables it.
+
+**Importing a Google Drive** (Files → Import, or *Google Drive* on the account's card, only with
+`FILES_ENABLED`) asks the same way for `https://www.googleapis.com/auth/drive.readonly`, read
+only: Rave never changes anything in Drive. It needs the **Google Drive API** enabled in the
+project and the scope on the consent screen; until the API is enabled the import stops with a
+link to the console page that enables it, and Resume goes on. `drive.readonly` is a *restricted*
+scope: like Gmail's, Google shows the "unverified app" warning for your own client, which is fine
+for your own server (verification with a security assessment is only needed for apps offered
+to the public). Users without a Google sign-in can import a Takeout archive instead.
 
 **Microsoft** (Outlook.com, Hotmail, Microsoft 365):
 

@@ -37,7 +37,7 @@ namespace inbox {
 
 Optional with Rave: Rave indexes attachment contents itself and stops asking
 the server once its own index covers the mailbox (`SERVER_SEARCH=auto`).
-[attachment-search.md](attachment-search.md) explains how to switch Dovecot's FTS off then, and
+[search.md](search.md) explains how to switch Dovecot's FTS off then, and
 what other mail programs lose. Keep it if they rely on server-side search.
 
 ```

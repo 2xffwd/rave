@@ -251,9 +251,9 @@ remain on Matrix servers or in backups. Deleting for everyone is a separate acti
 The search field over the chat list finds messages in every chat of all your chat accounts:
 muted and low-priority chats, encrypted chats, and the text of files posted in them (PDF, Office
 and other documents, read as mail attachments are; images only with
-[OCR](attachment-search.md)). A hit shows the chat, who wrote it, when, and the text around the
+[OCR](search.md#built-in-ocr)). A hit shows the chat, who wrote it, when, and the text around the
 match; a click opens the chat at that message. Global search (Ctrl+K, see
-[features](features.md#search)) lists chat hits with mail, files and the rest; mail search finds
+[Search](search.md)) lists chat hits with mail, files and the rest; mail search finds
 mail only. `from:`, `after:`, `before:` and `filename:` work as in mail search, and
 `has:` finds messages by kind: `has:file`, `has:image`, `has:video`, `has:audio`, `has:media`
 (pictures and videos) or `has:attachment` (any of them); `-has:attachment` leaves them out. A
@@ -296,6 +296,7 @@ can read what is kept.
 - **Mute for a while**: 1 hour, 8 hours, until tomorrow 08:00 or a week. The chat goes back by
   itself, also across server restarts. Settings → Chat lists the muted chats with *Unmute*.
 - Muted chats keep their own unread number in the list, greyed, but leave the Chat icon's count.
+  A chat set to mentions counts and notifies only for mentions of you and replies to your messages.
 - No notification for your own messages (also those you send from your phone), edits, or the chat
   you have open in front of you.
 

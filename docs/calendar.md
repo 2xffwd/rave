@@ -23,7 +23,7 @@ holds everything.
 - **Google calendars** from one or more Google accounts, shown side by side with their own colours.
   Events can be created, changed and deleted from Rave and are written back to Google. Turning a
   calendar off hides it without touching it in Google. Setting up the Google connection:
-  [Google calendars](google-calendar.md).
+  [Google calendars](#google-calendars).
 - **Invitations in mail**: an invitation shows as a card with *Accept*, *Maybe* and *Decline*; the
   answer goes back to the organizer and the event lands in your calendar.
 - **Reminders** arrive as notifications in the browser, the installed app and the Android app, for
@@ -45,6 +45,10 @@ holds everything.
   own calendar. Very large or hostile files are capped (2 MB, 5,000 events) so an import cannot
   overload the server.
 - **Meeting templates** for events you create often.
+- A dot on the Calendar icon (the left rail, the phone's bottom bar) while a meeting is in
+  progress (filled) or starts within 15 minutes (a ring); its tooltip names the meeting. All-day,
+  cancelled and declined events don't count. Right-click or long-press the icon to open the
+  meeting, or join it when it has a meeting link.
 
 ## Repeating events
 
@@ -258,7 +262,7 @@ The same account can bring its **address books** into Rave's contacts, both ways
    and groups stay in Rave only (CardDAV has no favourite of its own): any contact can be starred,
    also one of a read-only address book, and the star stays through syncs and when the address
    book is switched off and on. Google's contacts are starred at Google too
-   ([google-calendar.md](google-calendar.md#what-google-contacts-does)).
+   ([Google Contacts](contacts.md#google-contacts)).
 4. Address books sync with the account's calendars (only what changed). A card deleted on the
    server removes its contact from Rave; a contact you had in Rave before goes back to being
    Rave's own, with its own details and the changes you made while it was linked. An address
@@ -297,6 +301,46 @@ A server that cannot be reached removes nothing. See [tasks](tasks.md#when-a-lis
 Limits: 100 task lists per account, 20 000 tasks per list, 50 MB of tasks per account.
 
 With Tasks on, *Calendars*, *Contacts* and *Tasks* can each be off as long as one stays on.
+
+## Google calendars
+
+Rave can show and edit the calendars, [tasks](tasks.md) and [contacts](contacts.md#google-contacts) of one or more Google
+accounts (Settings → My account → Accounts, the Google account's card). Rave only calls Google;
+it needs no public address.
+
+Google requires each installation to have its own OAuth client:
+
+1. In Google Cloud Console, create a project and enable the **Google Calendar API**. For Google
+   Tasks enable the **Google Tasks API** too, for Google Contacts the **People API**, and for
+   importing a Google Drive into Files the **Google Drive API**.
+2. Configure the OAuth consent screen: *External*, and **publish** it. Add the scopes
+   `https://www.googleapis.com/auth/calendar`, and for the switches you want to offer
+   `https://www.googleapis.com/auth/tasks` (Tasks) and
+   `https://www.googleapis.com/auth/contacts` (Contacts), and
+   `https://www.googleapis.com/auth/drive.readonly` (importing a Drive into Files). Unpublished apps lose access after
+   7 days; an unverified app shows a warning on consent, which is fine for your own server.
+3. Create an OAuth client of type **Web application** with the redirect URI
+   `https://<your host>/api/calendar/google/callback`.
+4. Set in `.env`:
+
+   ```
+   GOOGLE_CLIENT_ID=...
+   GOOGLE_CLIENT_SECRET=...
+   GOOGLE_REDIRECT_URI=https://<your host>/api/calendar/google/callback
+   ```
+
+   All three are needed, and the redirect URI must be https with a host (or http to
+   `localhost`). If one is missing or the URI is wrong (`https:///api/...` when `RAVE_DOMAIN` is
+   empty), neither Google calendars nor *Sign in with Google* for mail is offered: Rave logs a
+   warning at start naming the missing variable or the problem, and administrators see the
+   reason under Settings → Status, *Sign in with Google / Microsoft* (see
+   [other accounts](other-accounts.md#sign-in-with-google--microsoft-oauth-20)).
+
+What else the same client offers (Google Tasks and Contacts, which Google asks for only when
+used, and importing a Google Drive into Files): [Google accounts](other-accounts.md#google-tasks-contacts-and-drive).
+
+Google Workspace accounts may need the admin to trust the client under Security → API controls.
+Refresh tokens are stored encrypted in the user's database.
 
 ## Outlook.com and Microsoft 365 calendars
 

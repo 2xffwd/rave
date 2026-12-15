@@ -72,7 +72,7 @@ It answers on `http://127.0.0.1:3001`. Its cookies are `Secure` when the browser
 and plain over HTTP (`COOKIE_SECURE=auto`), so a quick test over plain HTTP works as it is; with an
 https `WEBAUTHN_RP_ORIGIN` they are always `Secure`. People sign in with
 their own mail login. Rave reads attachment text for search itself
-([attachment search](attachment-search.md)); [existing mail server](mail-server.md)
+([attachment search](search.md)); [existing mail server](mail-server.md)
 lists what your mail server adds (IMAP NOTIFY, ManageSieve, LMTP). On a Virtualmin server, run it with
 Podman: [Virtualmin](virtualmin.md).
 
@@ -103,4 +103,4 @@ Podman: [Virtualmin](virtualmin.md).
   [remote access](remote-access.md).
 
 More: [changelog](../CHANGELOG.md) · [what Rave adds to Rav](changes.md) ·
-[Google calendars](google-calendar.md) · [roadmap](https://rave.sensnology.se/roadmap)
+[Google calendars](calendar.md#google-calendars) · [roadmap](https://rave.sensnology.se/roadmap)

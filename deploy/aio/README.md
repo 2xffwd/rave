@@ -88,7 +88,7 @@ Dockhand, which always writes `.env`; on Synology, remember the file when you re
 
 Rave reads the text inside PDF, Office (docx, xlsx, pptx, doc, xls, ppt), OpenDocument, RTF,
 text and HTML attachments itself, in both images
-([attachment search](../../docs/attachment-search.md)). Tika is optional: a second reader for
+([attachment search](../../docs/search.md)). Tika is optional: a second reader for
 the rare formats Rave does not read and for files its readers fail on. Neither image has it
 inside; run the stock `apache/tika` image next to it and set `TIKA_URL`:
 
@@ -101,7 +101,7 @@ docker run -d --name rave --network rave --restart unless-stopped --stop-timeout
 ```
 
 Without it, attachment search works for every format above; add Tika later and the
-[attachment backfill](../../docs/attachment-search.md#how-it-works) reads the attachments that
+[attachment backfill](../../docs/search.md#how-it-works) reads the attachments that
 gave no text by itself.
 
 ### Office previews
@@ -167,7 +167,7 @@ and search inside the files (the same readers and OCR as attachment search). The
 quota per user under Administration → Users); a single upload may be up to 2 GB
 (`FILES_MAX_UPLOAD_MB`), so a reverse proxy in front needs a body limit that large.
 `FILES_ENABLED=false` hides Files and stops its background work; files already kept stay in
-`/data/rave` ([features](../../docs/features.md#files)).
+`/data/rave` ([Files](../../docs/files.md)).
 
 ### Document editors (beta)
 

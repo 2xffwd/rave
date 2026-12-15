@@ -6,6 +6,11 @@ iCloud...) and your Google Tasks, in one place. Tasks with a due date show in th
 On a wider screen the lists column and the open task can be dragged wider or narrower at their
 edge, as mail's panes can.
 
+<p align="center">
+  <img src="screenshots/tasks-board-desktop.webp" alt="A board on the desktop in the dark theme: the Website relaunch list as Backlog, Design and In progress columns of cards with numbers, labels, milestones, due dates and checklist counts, and a task open in the panel beside it with its status, assignee, label, priority, notes with a checklist and comments" width="73%">
+  <img src="screenshots/tasks-phone.webp" alt="The same board on a phone in the dark theme: the columns as chips along the top, Backlog chosen, and its cards below" width="22%">
+</p>
+
 ## What a task has
 
 - A **title** and **notes**. Notes are Markdown text: the task panel shows them formatted and
@@ -99,7 +104,7 @@ list and a due date and save. The task links back to the mail.
   tasks**. Google asks you once to allow Rave to see and change your tasks (*Approve access at
   Google*); your calendar access stays as it is. The server's administrator must have enabled the
   **Google Tasks API** and added the `https://www.googleapis.com/auth/tasks` scope to the consent
-  screen first (see [Google calendars](google-calendar.md)); until the API is enabled, the card
+  screen first (see [Google calendars](calendar.md#google-calendars)); until the API is enabled, the card
   says so and links to the console page that enables it.
 
 Creating new CalDAV or Google task lists from Rave is not there yet: make them in the server's
@@ -470,7 +475,7 @@ Tasks never just vanish from Rave because their source went away:
   says why.
 
 (Contacts from address books work differently: an address book switched off leaves Rave. Google
-Contacts ask, as tasks do; see [Google calendars](google-calendar.md#what-google-contacts-does).)
+Contacts ask, as tasks do; see [Google calendars](contacts.md#google-contacts).)
 
 ## Limits
 

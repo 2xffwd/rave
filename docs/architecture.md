@@ -63,6 +63,6 @@ WebSocket is unavailable, the browser polls the API.
 
 - [Deployment and storage](architecture-deployment.md)
 - [Docker stack guide and service-level diagram](../deploy/stack/README.md)
-- [Body caching and search rebuilds](body-cache.md) and [attachment search](attachment-search.md)
+- [Body caching and search rebuilds](body-cache.md) and [attachment search](search.md)
 - [Mail server capabilities](mail-server.md) and [connected accounts and sending](other-accounts.md)
 - [Android notifications](android.md), [calendar and contacts](calendar.md), and [chat architecture](chat.md#how-it-works)

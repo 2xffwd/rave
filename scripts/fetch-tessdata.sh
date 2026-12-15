@@ -3,7 +3,7 @@
 # OCR into DIR, checked against the SHA-256 sums below. The Dockerfile ships
 # Rave's 12 interface languages this way (build argument OCR_LANGUAGES); run
 # it yourself for a directory of your own, then point OCR_TESSDATA at DIR
-# (docs/attachment-search.md):
+# (docs/search.md):
 #
 #   scripts/fetch-tessdata.sh /var/lib/rave/tessdata swe eng deu
 #
