@@ -76,13 +76,15 @@ case " $* " in
   *" exec "*" doveconf "*) [[ ${FAKE_DOVECONF_FAIL:-0} == 1 ]] && exit 1 ;;
   # A tika container left by an older docker-compose.yml (FAKE_TIKA_ID).
   *" ps -a -q "*"com.docker.compose.service=tika"*) [[ -n ${FAKE_TIKA_ID:-} ]] && echo "$FAKE_TIKA_ID" ;;
+  # The image compose.ocr.yml built up to 0.17 (FAKE_OCR_IMAGE=1: it is here).
+  *" image inspect "*) [[ ${FAKE_OCR_IMAGE:-0} == 1 ]] || exit 1 ;;
 esac
 exit 0
 EOF
 chmod +x "$TMP/bin/docker"
 export PATH="$TMP/bin:$PATH" FAKE_LOG=$TMP/docker.log
 # What the dry run may ask docker: what runs and what .env turns on.
-READ_ONLY=' ps --services --status running | ps -a --services | config --services | ps -a -q '
+READ_ONLY=' ps --services --status running | ps -a --services | config --services | ps -a -q | image inspect '
 # Must not win over .env's COMPOSE_FILE.
 export COMPOSE_FILE=from-the-shell.yml
 
@@ -274,6 +276,9 @@ ocr_stack "$O1" 'COMPOSE_FILE=docker-compose.yml:compose.ocr.yml:compose.office.
 before=$(sha256sum <"$O1/.env")
 check "compose.ocr.yml: dry run says so" bash -c "bash '$O1/rave-stack' update 0.9.0 --dry-run >'$TMP/out' 2>&1 && grep -q 'compose.ocr.yml would be taken out of COMPOSE_FILE' '$TMP/out'"
 check "compose.ocr.yml: dry run leaves .env" test "$before" = "$(sha256sum <"$O1/.env")"
+check "compose.ocr.yml: no OCR image here, nothing said of it" bash -c "! grep -q 'rave-tika-ocr' '$TMP/out'"
+check "compose.ocr.yml, OCR image here: dry run says how to remove it" bash -c "FAKE_OCR_IMAGE=1 bash '$O1/rave-stack' update 0.9.0 --dry-run >'$TMP/out' 2>&1 && grep -q 'docker image rm rave-tika-ocr:local' '$TMP/out'"
+check "compose.ocr.yml, OCR image here: dry run removes nothing" bash -c "! grep -q 'image rm' '$FAKE_LOG'"
 : >"$FAKE_LOG"
 check "compose.ocr.yml: update runs" bash -c "bash '$O1/rave-stack' update 0.9.0 >'$TMP/out' 2>&1"
 check "compose.ocr.yml: taken out, the rest kept" grep -qx 'COMPOSE_FILE=docker-compose.yml:compose.office.yml' "$O1/.env"

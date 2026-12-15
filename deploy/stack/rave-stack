@@ -1268,13 +1268,22 @@ drop_compose_ocr() {
   if ((DRY_RUN)); then
     rm -f "$tmp"
     say ".env: compose.ocr.yml would be taken out of COMPOSE_FILE (Rave reads scans itself since 0.18)"
+    ocr_image_note
     return 0
   fi
   # Keep the file's owner and mode: write over it rather than replace it.
   cat "$tmp" >"$env"
   rm -f "$tmp"
   say ".env: compose.ocr.yml taken out of COMPOSE_FILE (Rave reads scanned PDFs and images itself since 0.18; Tika's OCR image is no longer used)"
+  ocr_image_note
   compose_file_from_env
+}
+
+# The image compose.ocr.yml built (about 1 GB) stays behind: say how to
+# remove it. Changes nothing.
+ocr_image_note() {
+  docker image inspect rave-tika-ocr:local </dev/null >/dev/null 2>&1 || return 0
+  say "the image compose.ocr.yml built, rave-tika-ocr:local (about 1 GB), is no longer used; free the space with: docker image rm rave-tika-ocr:local"
 }
 
 # The compose project's name, as docker-compose.yml names it.
@@ -1363,7 +1372,7 @@ tika_langs_note() {
     [[ $BUNDLED_OCR_LANGS == *" $lang "* ]] || missing+=${missing:+ }$lang
   done
   [[ -n $langs ]] || return 0
-  warn "TIKA_OCR_LANGS=$ENV_VALUE in .env is no longer used: Rave reads English and its users' interface languages. To keep reading these, add OCR_LANGS=$langs to .env."
+  warn "TIKA_OCR_LANGS=$ENV_VALUE in .env is no longer used: Rave reads English and its users' interface languages. To keep reading these, add OCR_LANGS=$langs to .env (or delete the TIKA_OCR_LANGS line to stop this note)."
   if [[ -n $missing ]]; then
     warn "the image has no language data for: $missing. Put Rave's languages (scripts/fetch-tessdata.sh DIR) and $(printf '%s.traineddata ' $missing)from tessdata_fast in a directory, mount it into rave and set OCR_TESSDATA to it: docs/attachment-search.md, \"Other languages\"."
   fi

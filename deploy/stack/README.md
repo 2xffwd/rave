@@ -776,7 +776,9 @@ out of `COMPOSE_FILE` in `.env` by itself (and says so), and the file goes away 
 `TIKA_OCR_LANGS` is no longer used: if it listed languages your users' interface languages do
 not cover, set `OCR_LANGS` to the same list (and, for languages outside Rave's 12, add their data
 with `OCR_TESSDATA`, [languages](../../docs/attachment-search.md#languages)); the update and Rave's
-log say so. If you keep Tika for older formats, it needs 1.5 GB instead of 2.5 GB. How OCR in
+log say so. If you keep Tika for older formats, it needs 1.5 GB instead of 2.5 GB. The image
+`compose.ocr.yml` built is left behind: `docker image rm rave-tika-ocr:local` frees about 1 GB
+(the update reminds you). How OCR in
 Tika worked up to 0.17: [OCR in Tika](../../docs/attachment-search.md#ocr-in-tika).
 
 ## Office previews
