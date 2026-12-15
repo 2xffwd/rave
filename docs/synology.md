@@ -116,6 +116,7 @@ these defaults:
 | `RAVE_ADMIN_REQUIRE_2FA` | `"true"`: administrators set up two-step verification before Administration opens |
 | `MAIL_UID`, `MAIL_GID` | `1026` and `100`: the owner of the mail files. DSM numbers its users from 1024 up (the first one you make is usually 1026) and its `users` group is 100; `id` over SSH shows yours. Use an account that has read/write on the `docker` shared folder. Only a new mail folder is handed to them; an existing one keeps its owner |
 | `FILES_ENABLED`, `FILES_QUOTA_MB`, `FILES_MAX_UPLOAD_MB` | Empty: Files on, 5 GB per user, 2 GB per upload ([below](#files)). `FILES_ENABLED=false` hides Files |
+| `RAVE_OFFICE_PREVIEWS` | Empty (on): Word, PowerPoint, OpenDocument text and RTF attachments open in the preview as a PDF, converted inside the container ([below](#office-previews)). `off`: they download |
 | `FETCH_MAX_PARALLEL_DOWNLOADS` | Empty (4): messages fetched at once from your other accounts. `"2"` lowers the memory a first import takes |
 | `WEBAUTHN_RP_ID`, `WEBAUTHN_RP_ORIGIN` | Passkeys behind HTTPS |
 | `MATRIX_EXTERNAL` | `"on"`: chat, users can connect their own Matrix account (matrix.org or another homeserver) under Settings → Chat. `"off"`: no one can |
@@ -222,11 +223,19 @@ it reads a file). The file has it as a second service, off by default. To add it
    `TIKA_URL=http://tika:9998` in `.env`.
 2. Build the project again. It pulls `apache/tika` (about 450 MB).
 
-Tika is on an internal network with Rave only: no port, no internet. Or change the `rave`
-service's image to `ghcr.io/henrikekblad/rave-aio:full`, which has Tika, Office previews
-(LibreOffice) and every chat bridge inside (about 1.9 GB; leave the `tika` service off, keep
-`TIKA_URL` empty and raise `mem_limit` to `2g`; [what it gives up](../deploy/aio/README.md#office-previews)).
-Settings → Server → Status then says *Tika (TIKA_URL) reads the other types*.
+Tika is on an internal network with Rave only: no port, no internet. Settings → Server → Status
+then says *Tika (TIKA_URL) reads the other types*. Neither image has Tika inside (the
+`rave-aio:full` image had it, with LibreOffice, up to 0.18; since 0.19 `full` only adds every
+chat bridge).
+
+## Office previews
+
+Word, PowerPoint, OpenDocument text and RTF attachments open in the preview as a PDF, converted
+inside the container by a process of its own; nothing to set up, and about 100 MB more memory
+while it converts. `RAVE_OFFICE_PREVIEWS=off` in `.env` turns it off. Spreadsheets download
+unless a Gotenberg container runs beside it (`OFFICE_CONVERTER_URL`;
+[the AIO README](../deploy/aio/README.md#office-previews) has it, and what one container can and
+cannot isolate).
 
 ## Other mail apps (IMAPS)
 

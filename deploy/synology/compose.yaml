@@ -11,10 +11,10 @@
 # Files is on (each user's own files with versions, thumbnails and search
 # inside them; FILES_ENABLED=false in .env hides it).
 #
-# The rave-aio:full image instead of :latest has every chat bridge, Office
-# previews (LibreOffice; without it Office files download) and Tika inside:
-# change the image line and raise mem_limit to 2g; the tika service below
-# then stays off.
+# Office previews of Word, PowerPoint, OpenDocument text and RTF files are
+# built in (RAVE_OFFICE_PREVIEWS=off in .env turns them off). The
+# rave-aio:full image instead of :latest has every chat bridge: change the
+# image line. Neither image has Tika or LibreOffice inside since 0.19.
 #
 # Before you create the project: make the folders /docker/rave and
 # /docker/rave/data in File Station (Container Manager does not create a
@@ -26,7 +26,7 @@
 
 services:
   rave:
-    # :full for every bridge, Office previews and Tika inside (above).
+    # :full for every chat bridge (above).
     image: ghcr.io/henrikekblad/rave-aio:latest
     container_name: rave
     restart: unless-stopped
@@ -38,7 +38,7 @@ services:
     # messages are held at once). Over the limit the kernel kills the
     # container and the restart policy starts it again: raise it if
     # Container Manager reports Rave stopping unexpectedly. With the chat
-    # on, 1g; with the :full image, 2g.
+    # on, 1g (the same with the :full image).
     mem_limit: 768m
     ports:
       # The web app, over plain http on the LAN: http://<NAS address>:3011.
@@ -113,11 +113,12 @@ services:
       # Optional, for rare formats (xlsb, Word/Excel 95): http://tika:9998
       # once the tika service below is on.
       TIKA_URL: ${TIKA_URL:-}
-      RAVE_BUILTIN_TIKA: ${RAVE_BUILTIN_TIKA:-}
+      # Office previews (Word, PowerPoint, OpenDocument text, RTF): on unless
+      # RAVE_OFFICE_PREVIEWS=off. OFFICE_CONVERTER_URL: an optional Gotenberg
+      # for spreadsheet previews (deploy/aio/README.md, Office previews).
+      RAVE_OFFICE_PREVIEWS: ${RAVE_OFFICE_PREVIEWS:-}
+      RAVE_OFFICE_CONVERT_MEMORY: ${RAVE_OFFICE_CONVERT_MEMORY:-}
       OFFICE_CONVERTER_URL: ${OFFICE_CONVERTER_URL:-}
-      RAVE_BUILTIN_OFFICE: ${RAVE_BUILTIN_OFFICE:-}
-      GOTENBERG_LIBREOFFICE_MEMORY: ${GOTENBERG_LIBREOFFICE_MEMORY:-}
-      GOTENBERG_BODY_LIMIT: ${GOTENBERG_BODY_LIMIT:-}
       OFFICE_PREVIEW_TIMEOUT_SECS: ${OFFICE_PREVIEW_TIMEOUT_SECS:-}
       FETCH_ACCOUNTS_ENABLED: ${FETCH_ACCOUNTS_ENABLED:-}
       # Messages fetched at once from your other accounts (default 4); 2

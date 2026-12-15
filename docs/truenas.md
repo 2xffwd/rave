@@ -68,11 +68,17 @@ Telegram needs `TELEGRAM_API_ID` and `TELEGRAM_API_HASH`): about 110 MB more mem
 bridges ([docs/chat.md](chat.md#in-the-all-in-one-image-unraid-truenas-synology-docker-run)). The
 YAML below has the fields; in the catalog app add them under Additional Environment Variables.
 
-**Everything in one container:** the image `ghcr.io/henrikekblad/rave-aio:full` has every chat
-bridge, Office previews (LibreOffice; without them Office files download) and Tika inside, so no
-Tika container runs beside it. The
-catalog app does not offer it yet; with the YAML below, change the image line and remove the
-`tika` service ([what it gives up](../deploy/aio/README.md#office-previews)).
+**Office previews** are built into the image: Word, PowerPoint, OpenDocument text and RTF
+attachments open in the preview as a PDF, converted inside the container by a process of its
+own. `RAVE_OFFICE_PREVIEWS=off` (under Additional Environment Variables) turns that off.
+Spreadsheets download unless a Gotenberg runs beside it (`OFFICE_CONVERTER_URL`,
+[deploy/aio/README.md](../deploy/aio/README.md#office-previews)).
+
+**Every chat bridge:** the image `ghcr.io/henrikekblad/rave-aio:full` adds Messenger, Instagram,
+Slack, LinkedIn, Bluesky and X (a 470 MB download instead of 400 MB). Up to 0.18 it also had Tika
+and LibreOffice inside; since 0.19 neither image has, so keep the `tika` service with either if
+you want it. The catalog app does not offer `:full` yet; with the YAML below, change the image
+line.
 
 ## Updating
 
@@ -174,6 +180,6 @@ The settings are then environment variables in the YAML (*Edit*), with the same 
 [deploy/aio/README.md](../deploy/aio/README.md#settings): `TIKA_URL` (`""` without the `tika`
 service), `RAVE_ADMINS`, `TRUSTED_PROXIES`, `RAVE_BUILTIN_IMAP` and `IMAP_HOST`,
 `RAVE_ADMIN_REQUIRE_2FA`, `MAIL_UID`/`MAIL_GID`, `WEBAUTHN_RP_ID`/`WEBAUTHN_RP_ORIGIN`,
-`FILES_ENABLED`/`FILES_QUOTA_MB` ([Files](#files)). For IMAPS,
+`FILES_ENABLED`/`FILES_QUOTA_MB` ([Files](#files)), `RAVE_OFFICE_PREVIEWS`. For IMAPS,
 remove the `#` in front of `- "993:993"` under `ports`. To stay on one release, put a version in
 the image tag (`rave-aio:0.18`). Tested on TrueNAS 25.10 and 27.0.

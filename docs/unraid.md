@@ -4,8 +4,8 @@ Rave runs on Unraid as one container: the [all-in-one image](../deploy/aio/READM
 its mailbox store (Dovecot) and its chat inside and all data in one folder. Every setting is a
 field in the container's template. It answers over plain http on your LAN, on port **3011**.
 
-You need Unraid 6.12 or later on amd64, and about 500 MB of free memory (more with the chat, 2 GB
-with Tika). Rave's built-in OCR can take up to 1 GB more for a moment while it reads a scanned PDF or a photo (`OCR_MEMORY_MB`, one file at a time).
+You need Unraid 6.12 or later on amd64, and about 500 MB of free memory (more with the chat, and
+1.5 GB more with a Tika container beside it). Rave's built-in OCR can take up to 1 GB more for a moment while it reads a scanned PDF or a photo (`OCR_MEMORY_MB`, one file at a time).
 
 ## Installing
 
@@ -22,8 +22,8 @@ with Tika). Rave's built-in OCR can take up to 1 GB more for a moment while it r
    ```
 
 2. *Docker* tab → *Add Container* → *Template*: pick **Rave** under *User templates*.
-3. Check the fields (below) and press *Apply*. The first start pulls one image (about 700 MB;
-   1.9 GB for the `full` image, [below](#attachment-search)).
+3. Check the fields (below) and press *Apply*. The first start pulls one image (a 400 MB
+   download, 1.0 GB on disk; 470 MB and 1.2 GB for the `full` image with every chat bridge).
 
 The fields shown by default:
 
@@ -100,14 +100,9 @@ Rave reads the text inside PDF, Word, Excel, PowerPoint, OpenDocument and RTF at
 ([attachment search](attachment-search.md)): nothing to set up. Apache Tika is optional, a second
 reader for the rare formats Rave does not read (Excel's xlsb, Word and Excel 95 files).
 
-The simplest way to add it: set *Repository* to `ghcr.io/henrikekblad/rave-aio:full` and *Apply*. That image
-has Apache Tika inside, and Office previews (Word, Excel, PowerPoint attachments open in the
-preview) and every chat bridge too; leave *Tika URL* empty. It is about 1.9 GB instead of 700 MB,
-and Tika takes a few hundred MB of memory idle and up to 1.5 GB while it reads a file. What it
-gives up against separate containers is in the
-[image's README](../deploy/aio/README.md#office-previews).
-
-Or keep the default image and run Apache Tika as its own container:
+Neither image has Tika inside (the `full` image had it up to 0.18; a *Tika URL* of
+`http://127.0.0.1:9998` from then is ignored, with a line in the log). To add it, run Apache Tika
+as its own container:
 
 1. *Docker* tab → *Add Container*. *Name* `rave-tika`, *Repository* `apache/tika:3.4.0.0`, add a
    *Port* 9998 → 9998, and under *Extra Parameters* `--memory=1536m --restart=unless-stopped`.
@@ -121,6 +116,16 @@ unpublished: it then is not reachable from your LAN at all.
 Settings → Server → Status then says *Tika (TIKA_URL) reads the other types*. Attachments that
 gave no text before are read again in the background
 ([how it works](attachment-search.md#how-it-works)).
+
+## Office previews
+
+Word, PowerPoint, OpenDocument text and RTF attachments open in the preview as a PDF, converted
+inside the container by a process of its own; nothing to set up. *Office previews* (an advanced
+field) `off` turns it off. Spreadsheets download, unless you run Gotenberg as a container of its
+own and set *Office converter URL* to it (the image's
+[README](../deploy/aio/README.md#office-previews) has the command, and what one container can
+and cannot isolate). Up to 0.18 the `full` image had LibreOffice inside for this; since 0.19
+neither image has.
 
 ## Files
 

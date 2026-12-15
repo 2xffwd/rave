@@ -3,7 +3,7 @@
 # (deploy/aio/README.md). Runs under tini as the container's main process.
 #
 #   rave-aio start            (the default) prepare /data, start Dovecot, the
-#                             chat and the converters, then Rave; stop the
+#                             chat and the Office converter, then Rave; stop the
 #                             container when Rave or Dovecot ends
 #   rave-aio health           the image's HEALTHCHECK
 #   rave-aio adduser LOGIN    add a mail login (password on stdin or asked)
@@ -43,16 +43,21 @@
 # Files (FILES_ENABLED) is on unless set to false, unlike Rave's own default;
 # the files are in /data/rave.
 #
-# The full image also has Tika (RAVE_BUILTIN_TIKA) and Gotenberg
-# (RAVE_BUILTIN_OFFICE): auto runs each unless TIKA_URL or
-# OFFICE_CONVERTER_URL names another one, off never does.
+# Office previews (RAVE_OFFICE_PREVIEWS, on by default): rave-office-convert
+# with ArtCraft's command-line tools turns Word, PowerPoint, OpenDocument
+# text and RTF attachments into PDFs, on 127.0.0.1 as Rave's OFFICE_CLI_URL,
+# unless OFFICE_CLI_URL names another converter; off runs none. Gotenberg
+# (spreadsheets, OpenDocument presentations) and Tika (attachment search in
+# older formats) are not in the image: OFFICE_CONVERTER_URL and TIKA_URL can
+# name ones beside it. Up to 0.18 the full image had both inside; their
+# settings from then are read as described at legacy_converters.
 #
 # Rave runs as the user rave (uid 61000), without capabilities, with
 # MAIL_GID as an extra group so that it can read the mail for an export.
 # rave-aio itself, Dovecot's master and the start-up stay root.
 #
 # Supervision: Rave and Dovecot ending ends the container (its restart policy
-# starts it again). The homeserver, the bridges, Tika and Gotenberg are each
+# starts it again). The homeserver, the bridges and the converter are each
 # started again when they end, after a pause that grows to a minute, without
 # touching Rave.
 set -euo pipefail
@@ -77,9 +82,10 @@ CHAT_SERVER_NAME=chat.internal
 CHAT_HS_PORT=8008
 CHAT_DEFAULT_BRIDGES=whatsapp,signal
 # The users the image makes for them (Dockerfile): continuwuity and
-# mautrix-<bridge>; rave-tika and gotenberg for the converters.
-TIKA_PORT=9998
-GOTENBERG_PORT=3000
+# mautrix-<bridge>; rave-office for the Office converter.
+CONVERT_PORT=3010
+CONVERT_USER=rave-office
+CONVERT_BIN=/usr/local/bin/rave-office-convert
 # A minimal environment for every helper process: none of Rave's secrets.
 BASE_ENV=(PATH=/usr/local/bin:/usr/bin:/bin "TZ=${TZ:-UTC}" LC_ALL=C.UTF-8 LANG=C.UTF-8)
 
@@ -373,7 +379,7 @@ prepare_mail_store() {
 
 # The ids of the image's own users (Dockerfile), one per line.
 helper_ids() {
-  getent passwd | awk -F: '$1 == "rave" || $1 == "continuwuity" || $1 == "rave-tika" || $1 == "gotenberg" || $1 ~ /^mautrix-/ { print $3 }'
+  getent passwd | awk -F: '$1 == "rave" || $1 == "continuwuity" || $1 == "rave-office" || $1 ~ /^mautrix-/ { print $3 }'
 }
 
 # --- Chat -------------------------------------------------------------------------
@@ -554,73 +560,93 @@ rave_chat_wiring() {
   export MATRIX_SERVER_NAME=$CHAT_SERVER_NAME CHAT_SECRETS_DIR=$CHAT_SECRETS
 }
 
-# --- Tika and Gotenberg (the full image) --------------------------------------------
+# --- Office previews --------------------------------------------------------------
 
-# Whether a built-in converter runs (prints 1 or 0): RAVE_BUILTIN_<what>
-# (auto, on, off) against the URL variable that names another one.
-#   builtin_converter <setting> <url variable> <binary> <name>
-builtin_converter() {
-  local setting=$1 url_var=$2 bin=$3 name=$4 mode
-  mode=${!setting:-auto}
+# Whether the built-in converter runs (prints 1 or 0), from
+# RAVE_OFFICE_PREVIEWS (on, the default, or off) and OFFICE_CLI_URL (another
+# converter, used instead).
+office_mode() {
+  local mode=${RAVE_OFFICE_PREVIEWS:-on}
   case ${mode,,} in
-    auto)
-      if [[ -n ${!url_var:-} || ! -e $bin ]]; then echo 0; else echo 1; fi
-      ;;
-    on | true | yes | 1)
-      [[ -e $bin ]] || fail "$setting=on, but this image has no $name (the :full image has it; or set $url_var to one beside it)"
-      [[ -z ${!url_var:-} ]] || fail "$setting=on, but $url_var is set (${!url_var}): empty it to use the built-in $name, or set $setting=off (or auto)"
-      echo 1
+    on | true | yes | 1 | auto)
+      if [[ -n ${OFFICE_CLI_URL:-} || ! -x $CONVERT_BIN ]]; then echo 0; else echo 1; fi
       ;;
     off | false | no | 0) echo 0 ;;
-    *) fail "$setting is auto, on or off, not '$mode'" ;;
+    *) fail "RAVE_OFFICE_PREVIEWS is on or off, not '$mode'" ;;
   esac
 }
 
-# Tika as the stack runs it (tika-config.xml: the parsing process's heap and
-# time limit), on 127.0.0.1.
-run_tika() {
-  local home=$RUN_DIR/tika
-  rm -rf "$home"
-  install -d -m 0700 -o rave-tika -g rave-tika "$home"
-  as_user rave-tika "$home" JAVA_TOOL_OPTIONS=-Xmx256m TMPDIR="$home" -- \
-    java -Djava.io.tmpdir="$home" -cp '/opt/tika/tika-server.jar:/opt/tika/extras/*' \
-    org.apache.tika.server.core.TikaServerCli -h 127.0.0.1 -p "$TIKA_PORT" -c "$LIB/tika-config.xml"
+# Settings for the Tika and Gotenberg the full image had up to 0.18. A
+# TIKA_URL or OFFICE_CONVERTER_URL naming the built-in one (127.0.0.1:9998,
+# 127.0.0.1:3000) is dropped, as nothing answers there now; one beside the
+# container still works. RAVE_BUILTIN_TIKA and RAVE_BUILTIN_OFFICE are read
+# no more, but RAVE_BUILTIN_OFFICE=off (no built-in Office previews) stands
+# for RAVE_OFFICE_PREVIEWS=off when that is not set. One line each.
+legacy_converters() {
+  local local_url='^https?://(127\.0\.0\.1|localhost|\[::1\])'
+  if [[ ${TIKA_URL:-} =~ ${local_url}:9998(/.*)?$ ]]; then
+    say "TIKA_URL=$TIKA_URL was the full image's built-in Tika, which is gone since 0.19: ignored (Rave reads PDFs and text itself; for older formats run Tika beside the container and set TIKA_URL to it)"
+    unset TIKA_URL
+  fi
+  if [[ ${OFFICE_CONVERTER_URL:-} =~ ${local_url}:3000(/.*)?$ ]]; then
+    say "OFFICE_CONVERTER_URL=$OFFICE_CONVERTER_URL was the full image's built-in Gotenberg, which is gone since 0.19: ignored (the built-in converter previews Word, PowerPoint, OpenDocument text and RTF)"
+    unset OFFICE_CONVERTER_URL
+  fi
+  if [[ -n ${RAVE_BUILTIN_TIKA:-} ]]; then
+    case ${RAVE_BUILTIN_TIKA,,} in
+      off | false | no | 0) ;;
+      *) say "RAVE_BUILTIN_TIKA=$RAVE_BUILTIN_TIKA: ignored, the image has no Tika since 0.19 (TIKA_URL can name one beside it)" ;;
+    esac
+  fi
+  if [[ -n ${RAVE_BUILTIN_OFFICE:-} ]]; then
+    case ${RAVE_BUILTIN_OFFICE,,} in
+      off | false | no | 0)
+        if [[ -z ${RAVE_OFFICE_PREVIEWS:-} ]]; then
+          say "RAVE_BUILTIN_OFFICE=off read as RAVE_OFFICE_PREVIEWS=off (RAVE_BUILTIN_OFFICE is gone since 0.19)"
+          RAVE_OFFICE_PREVIEWS=off
+        fi
+        ;;
+      *) say "RAVE_BUILTIN_OFFICE=$RAVE_BUILTIN_OFFICE: ignored, the image has no Gotenberg since 0.19 (RAVE_OFFICE_PREVIEWS turns the built-in converter on or off)" ;;
+    esac
+  fi
 }
 
-# Gotenberg with the stack's locked-down settings (deploy/stack/compose.office.yml;
-# test.sh checks they are the same): only LibreOffice conversions, nothing a
-# document links to is fetched, no macros, a fresh LibreOffice for every
-# document, started on the first preview and stopped when idle. Its home and
-# temporary files are made new at each start, in root's /run/rave-aio (not in
-# /tmp, where anyone could put something in their place first).
-GOTENBERG_FLAGS=(
-  --gotenberg-hide-banner=true
-  --api-disable-download-from=true
-  --webhook-disable=true
-  --pdf-disable-routes=true
-  --pdf-disable-stages=true
-  --libreoffice-deny-public-ips=true
-  --libreoffice-deny-private-ips=true
-  '--libreoffice-deny-list=.*'
-  --libreoffice-enable-macros=false
-  --libreoffice-auto-start=false
-  --libreoffice-idle-shutdown-timeout=15m
-  --libreoffice-max-queue-size=8
-  --libreoffice-restart-after=1
-)
-run_gotenberg() {
-  local home=$RUN_DIR/gotenberg
+# bytes <size>: 512m, 2g, 1048576 (bytes) as bytes, for prlimit.
+bytes() {
+  local v=${1,,} n
+  n=${v%[kmg]}
+  case $n in '' | *[!0-9]*) fail "not a size: '$1' (a number with k, m or g after it, e.g. 2g)" ;; esac
+  case $v in
+    *k) echo $((n * 1024)) ;;
+    *m) echo $((n * 1024 * 1024)) ;;
+    *g) echo $((n * 1024 * 1024 * 1024)) ;;
+    *) echo "$n" ;;
+  esac
+}
+
+# rave-office-convert as the stack runs it (deploy/stack/compose.convert.yml:
+# the same settings and defaults), as its own user without capabilities or
+# new privileges, on 127.0.0.1 only (loopback-bind.so: the converter itself
+# listens on every address). Its files, including the documents it is
+# converting, in a directory of its own made new at each start, in root's
+# /run/rave-aio. The stack's container limits as process limits, which the
+# tools it runs inherit: at most 128 processes and threads, files up to
+# 512 MB, RAVE_OFFICE_CONVERT_MEMORY of address space per process (2g by
+# default: address space, not memory in use, so above the stack's 1g), no
+# core dumps, and a lower CPU priority than Rave (the stack caps it at one
+# CPU; nothing here can).
+run_converter() {
+  local home=$RUN_DIR/convert
   rm -rf "$home"
-  install -d -m 0700 -o gotenberg -g gotenberg "$home" "$home/tmp"
-  as_user gotenberg "$home" TMPDIR="$home/tmp" \
-    LIBREOFFICE_BIN_PATH=/usr/lib/libreoffice/program/soffice.bin LOK_BIN_PATH=/usr/bin/lok \
-    GOTENBERG_VERSIONS_DIR_PATH=/opt/gotenberg/versions \
-    OTEL_TRACES_EXPORTER=none OTEL_METRICS_EXPORTER=none OTEL_LOGS_EXPORTER=none -- \
-    gotenberg "${GOTENBERG_FLAGS[@]}" \
-    --api-bind-ip=127.0.0.1 --api-port="$GOTENBERG_PORT" \
-    --libreoffice-max-memory="${GOTENBERG_LIBREOFFICE_MEMORY:-700MB}" \
-    --api-timeout="${OFFICE_PREVIEW_TIMEOUT_SECS:-60}s" \
-    --api-body-limit="${GOTENBERG_BODY_LIMIT:-30MB}"
+  install -d -m 0700 -o "$CONVERT_USER" -g "$CONVERT_USER" "$home" "$home/tmp"
+  as_user "$CONVERT_USER" "$home" CONVERT_PORT="$CONVERT_PORT" CONVERT_TMP="$home/tmp" \
+    CONVERT_MAX_MB="${RAVE_OFFICE_CONVERT_MAX_MB:-30}" \
+    CONVERT_TIMEOUT_SECS="${OFFICE_PREVIEW_TIMEOUT_SECS:-60}" \
+    CONVERT_CONCURRENCY="${RAVE_OFFICE_CONVERT_CONCURRENCY:-2}" \
+    LD_PRELOAD="$LIB/loopback-bind.so" -- \
+    prlimit --nproc=128 --fsize=$((512 * 1024 * 1024)) --core=0 \
+    --as="$(bytes "${RAVE_OFFICE_CONVERT_MEMORY:-2g}")" -- \
+    nice -n 10 "$CONVERT_BIN"
 }
 
 # --- Supervision ----------------------------------------------------------------
@@ -685,7 +711,7 @@ keep() {
   KEEPERS+=($!)
 }
 
-# Rave, the chat and the converters together, then Dovecot (Rave may be
+# Rave, the chat and the converter together, then Dovecot (Rave may be
 # delivering into it): at most 6 + 2 s, within Docker's default 10 s
 # (docker stop, --stop-timeout; the templates give 20 s).
 stop_all() {
@@ -730,11 +756,13 @@ versions() {
 start() {
   [[ -d $DATA ]] || fail "$DATA is missing: map a folder or volume to $DATA"
   unset_empty
-  local builtin chat tika office bridges=''
+  local builtin chat office bridges=''
   builtin=$(builtin_mode)
   chat=$(chat_mode)
-  tika=$(builtin_converter RAVE_BUILTIN_TIKA TIKA_URL /opt/tika/tika-server.jar Tika)
-  office=$(builtin_converter RAVE_BUILTIN_OFFICE OFFICE_CONVERTER_URL /usr/bin/gotenberg Gotenberg)
+  legacy_converters
+  office=$(office_mode)
+  # (Checked here, so that a bad value stops the start rather than the keeper.)
+  bytes "${RAVE_OFFICE_CONVERT_MEMORY:-2g}" >/dev/null
   rave_defaults
   prepare_rave_data
   install -d -m 0755 -o root -g root "$RUN_DIR"
@@ -752,8 +780,13 @@ start() {
     false) say "Files: off (FILES_ENABLED=false)" ;;
     *) say "Files: FILES_ENABLED=$FILES_ENABLED (Rave reads true or false)" ;;
   esac
-  [[ ! -e /opt/tika/tika-server.jar ]] || say "attachment search: $([[ $tika == 1 ]] && echo "built-in Tika" || echo "${TIKA_URL:-off}")"
-  [[ ! -e /usr/bin/gotenberg ]] || say "Office previews: $([[ $office == 1 ]] && echo "built-in Gotenberg" || echo "${OFFICE_CONVERTER_URL:-off}")"
+  if [[ $office == 1 ]]; then
+    say "Office previews: built-in converter (Word, PowerPoint, OpenDocument text, RTF)${OFFICE_CONVERTER_URL:+; Gotenberg at $OFFICE_CONVERTER_URL for the rest}"
+  elif [[ -n ${OFFICE_CLI_URL:-} ]]; then
+    say "Office previews: the converter at $OFFICE_CLI_URL${OFFICE_CONVERTER_URL:+; Gotenberg at $OFFICE_CONVERTER_URL}"
+  else
+    say "Office previews: $([[ -n ${OFFICE_CONVERTER_URL:-} ]] && echo "Gotenberg at $OFFICE_CONVERTER_URL" || echo "off (RAVE_OFFICE_PREVIEWS=off)")"
+  fi
 
   trap on_signal TERM INT
 
@@ -783,13 +816,9 @@ start() {
     keep mailhomes watch_mail_homes
   fi
 
-  if [[ $tika == 1 ]]; then
-    keep tika run_tika
-    export TIKA_URL=http://127.0.0.1:$TIKA_PORT
-  fi
   if [[ $office == 1 ]]; then
-    keep gotenberg run_gotenberg
-    export OFFICE_CONVERTER_URL=http://127.0.0.1:$GOTENBERG_PORT
+    keep convert run_converter
+    export OFFICE_CLI_URL=http://127.0.0.1:$CONVERT_PORT
   fi
   if [[ $chat == 1 ]]; then
     chat_prepare "$bridges"
@@ -805,6 +834,7 @@ start() {
   (
     cd /app
     exec env -u RAVE_BUILTIN_IMAP -u RAVE_BUILTIN_TIKA -u RAVE_BUILTIN_OFFICE -u RAVE_CHAT -u CHAT_BRIDGES \
+      -u RAVE_OFFICE_PREVIEWS -u RAVE_OFFICE_CONVERT_MAX_MB -u RAVE_OFFICE_CONVERT_CONCURRENCY -u RAVE_OFFICE_CONVERT_MEMORY \
       -u MAIL_PROXY_PASSWORD -u MAIL_UID -u MAIL_GID -u MAIL_HOME -u TELEGRAM_API_ID -u TELEGRAM_API_HASH \
       HOME="$DATA/rave" USER="$RAVE_USER" LOGNAME="$RAVE_USER" \
       setpriv --reuid="$RAVE_USER" --regid="$RAVE_USER" --groups="$groups" --no-new-privs \

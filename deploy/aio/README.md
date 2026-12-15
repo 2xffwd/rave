@@ -8,8 +8,11 @@ configuration as the [Docker stack](../stack/README.md), in two variants:
 
 | Tag | Inside | Size (amd64; download) |
 |---|---|---|
-| `latest`, `<version>` | Rave, Dovecot, the chat: the internal Matrix homeserver (Continuwuity) and the WhatsApp, Signal, Telegram and Google Messages bridges, and ffmpeg for them | 700 MB; 250 MB |
-| `full`, `<version>-full` | All of that with every bridge (also Messenger, Instagram, Slack, LinkedIn, Bluesky, X), plus Apache Tika (older formats) and Gotenberg with LibreOffice (Office previews) | 1.85 GB; 760 MB |
+| `latest`, `<version>` | Rave, Dovecot, Office previews (ArtCraft's converter), the chat: the internal Matrix homeserver (Continuwuity) and the WhatsApp, Signal, Telegram and Google Messages bridges, and ffmpeg for them | 1.0 GB; 400 MB |
+| `full`, `<version>-full` | All of that with every bridge (also Messenger, Instagram, Slack, LinkedIn, Bluesky, X) | 1.2 GB; 470 MB |
+
+Up to 0.18 `full` also had Apache Tika and Gotenberg with LibreOffice; since 0.19 neither image
+has them (see [Upgrading from 0.18's `full`](#upgrading-from-018s-full)).
 
 - **One data folder**, mapped to `/data`.
 - **Settings are environment variables**, and nothing else: the platform's form, or an env file
@@ -21,10 +24,13 @@ configuration as the [Docker stack](../stack/README.md), in two variants:
 - **The chat is off** until `RAVE_CHAT=on` ([Chat](#chat)); off, nothing of it runs.
 - **Files is on** ([Files](#files)): each user's own files next to the mail. `FILES_ENABLED=false`
   turns it off.
-- **Tika and Gotenberg** are in the `full` image only, and neither is needed: Rave reads the text
-  of PDF, Office and OpenDocument attachments and files itself, with OCR for scans and photos, in
-  both images. Tika only adds rare formats (xlsb, Word/Excel 95); Gotenberg previews Office files,
-  which otherwise download ([Attachment search](#attachment-search),
+- **Office previews are built in**: Word, PowerPoint, OpenDocument text and RTF attachments open
+  as a PDF, converted inside the container ([Office previews](#office-previews));
+  `RAVE_OFFICE_PREVIEWS=off` turns that off.
+- **No Tika or Gotenberg inside**, and neither is needed: Rave reads the text of PDF, Office and
+  OpenDocument attachments and files itself, with OCR for scans and photos. Tika only adds rare
+  formats (xlsb, Word/Excel 95), Gotenberg previews of spreadsheets and OpenDocument
+  presentations; either can run beside the container ([Attachment search](#attachment-search),
   [Office previews](#office-previews)).
 
 ## Running it
@@ -36,8 +42,8 @@ docker run -d --name rave --restart unless-stopped --stop-timeout 20 \
 docker logs rave 2>&1 | grep -A4 'first-run setup'    # the setup code
 ```
 
-Open `http://<host>:3011`, enter the setup code, and create the administrator. With the chat,
-and with Tika and Gotenberg inside:
+Open `http://<host>:3011`, enter the setup code, and create the administrator. With the chat
+and every bridge:
 
 ```bash
 docker run -d --name rave --restart unless-stopped --stop-timeout 20 \
@@ -83,9 +89,8 @@ Dockhand, which always writes `.env`; on Synology, remember the file when you re
 Rave reads the text inside PDF, Office (docx, xlsx, pptx, doc, xls, ppt), OpenDocument, RTF,
 text and HTML attachments itself, in both images
 ([attachment search](../../docs/attachment-search.md)). Tika is optional: a second reader for
-the rare formats Rave does not read and for files its readers fail on. The `full` image has its
-own Tika (`RAVE_BUILTIN_TIKA`, below), started with the container on `127.0.0.1:9998`. With the
-default image, run the stock `apache/tika` image next to it and set `TIKA_URL`:
+the rare formats Rave does not read and for files its readers fail on. Neither image has it
+inside; run the stock `apache/tika` image next to it and set `TIKA_URL`:
 
 ```bash
 docker network create rave
@@ -95,24 +100,25 @@ docker run -d --name rave --network rave --restart unless-stopped --stop-timeout
   ghcr.io/henrikekblad/rave-aio:latest
 ```
 
-Without either, attachment search works for every format above; add Tika later and the
+Without it, attachment search works for every format above; add Tika later and the
 [attachment backfill](../../docs/attachment-search.md#how-it-works) reads the attachments that
 gave no text by itself.
 
 ### Office previews
 
-Word, Excel, PowerPoint, OpenDocument and RTF attachments open in the preview as a PDF that
-Gotenberg makes with LibreOffice. Without it they download instead; PDFs and pictures preview
-either way.
+Word (docx, doc), PowerPoint (pptx, ppt), OpenDocument text (odt) and RTF attachments open in the
+preview as a PDF, in both images: `rave-office-convert` from the
+[`rave-office`](../office/README.md) image of the same release converts them with ArtCraft's
+command-line tools (WordCraft, DeckCraft), the converter the [Docker stack's](../stack/README.md)
+`compose.convert.yml` runs. It starts with the container on `127.0.0.1:3010`, with the stack's
+settings (`RAVE_OFFICE_CONVERT_MAX_MB`, `RAVE_OFFICE_CONVERT_CONCURRENCY`,
+`OFFICE_PREVIEW_TIMEOUT_SECS`, below), and Rave's `OFFICE_CLI_URL` points at it.
+`RAVE_OFFICE_PREVIEWS=off` turns it off (those files then download), and an `OFFICE_CLI_URL` of
+your own (a `rave-office` container beside this one) is used instead of it.
 
-**Built into `full`** (`RAVE_BUILTIN_OFFICE`, below): Gotenberg runs with the
-[Docker stack's](../stack/README.md#office-previews) locked-down settings (only LibreOffice
-conversions, no downloads or webhooks, every address a document links to refused, macros off, a
-fresh LibreOffice for every document, LibreOffice started on the first preview and stopped after
-15 idle minutes, 700 MB at most per conversion), on `127.0.0.1:3000`.
-
-**Beside the default image**: run the LibreOffice-only Gotenberg on a network of its own with no
-way out, which only Rave joins, with the same settings:
+Spreadsheets (xlsx, xls, ods) and OpenDocument presentations (odp) download unless a Gotenberg
+runs beside the container. Run the LibreOffice-only Gotenberg on a network of its own with no way
+out, which only Rave joins, with the stack's locked-down settings:
 
 ```bash
 docker network create --internal rave-office
@@ -130,24 +136,27 @@ docker network connect rave-office rave
 ```
 
 and add `-e OFFICE_CONVERTER_URL=http://rave-gotenberg:3000` to Rave's container (on a dashboard:
-the variable in its form; then recreate it).
+the variable in its form; then recreate it). The built-in converter keeps the formats it takes,
+and Gotenberg gets the rest and any file the converter fails on.
 
-**What one container can and cannot isolate.** Tika and Gotenberg read untrusted files, so the
-stack and the commands above give each a container of its own: no way out to the internet, no
-view of Dovecot or the chat, a read-only file system and memory and CPU limits of its own. Inside
-the `full` image they get less. Each runs as a user of its own (`rave-tika`, `gotenberg`), with no
-capabilities and no new privileges, its own private temporary folder made new at each start, and
-an environment without Rave's settings, so it cannot read `/data` (Rave's keys, the mail, the
-user list, the chat's tokens) or the other's files. What one container cannot give them is a
-network of their own: they share the container's network, so a converter taken over by a
-malicious document could reach the internet and the other services' ports on `127.0.0.1` (Dovecot,
-the doveadm API, the homeserver, the bridges), each of which still asks for its password, key or
-token, which the converter's user cannot read. Nothing a document links to is fetched
-(LibreOffice's deny list refuses every address), and macros never run, so that takes a flaw in
-LibreOffice or Tika themselves. Their memory is limited by their own settings (Tika's parsing
-process 1 GB, LibreOffice 700 MB per conversion), not by the kernel; a limit on the whole
-container (`--memory`, `mem_limit`) covers them together with Rave. When that matters more than
-one image, use the default image with Tika and Gotenberg beside it, as above.
+**What one container can and cannot isolate.** The converter reads untrusted files, so the stack
+gives it a container of its own: no network at all but Rave's, a read-only file system, and
+memory, CPU and process limits of its own. Inside this image it gets less. It runs as a user of
+its own (`rave-office`), with no capabilities and no new privileges, a private temporary folder
+made new at each start, and an environment without Rave's settings (and the tools it starts get
+none at all), so it cannot read `/data` (Rave's keys, the mail, the user list, the chat's tokens).
+The stack's limits become process limits, which the tools inherit: at most 128 processes and
+threads, files up to 512 MB, 2 GB of address space per process (`RAVE_OFFICE_CONVERT_MEMORY`;
+address space, which is more than the memory in use, hence above the stack's 1 GB), no core
+dumps, and a lower CPU priority than Rave; there is no cap of one CPU as in the stack. It listens
+on `127.0.0.1` only, but shares the container's network: a converter taken over by a malicious
+document could reach the internet and the other services' ports on `127.0.0.1` (Dovecot, the
+doveadm API, the homeserver, the bridges), each of which still asks for its password, key or
+token, which the converter's user cannot read. The tools fetch nothing a document links to, so
+that takes a flaw in them. A limit on the whole container (`--memory`, `mem_limit`) covers it
+together with Rave. When that matters more than one image, set `RAVE_OFFICE_PREVIEWS=off` and run
+the stack's converter beside it (the `rave-office` image with `convert`, on an internal network
+of its own) as `OFFICE_CLI_URL`.
 
 ### Files
 
@@ -162,10 +171,10 @@ quota per user under Administration → Users); a single upload may be up to 2 G
 
 ### Document editors (beta)
 
-The editors for Files and the faster Word/PowerPoint previews (`OFFICE_EDITOR_URL`,
-`OFFICE_CLI_URL`) are not in either image yet: the editors need an origin of their own (a second
-host name or port behind your proxy). Run the [`rave-office`](../office/README.md#running-it)
-image beside this one, both roles, and set the two variables on Rave.
+The editors for Files (`OFFICE_EDITOR_URL`) are not in either image yet: they need an origin of
+their own (a second host name or port behind your proxy). Run the
+[`rave-office`](../office/README.md#running-it) image beside this one and set
+`OFFICE_EDITOR_URL` on Rave; the previews already come from the converter inside.
 
 ## The data folder
 
@@ -200,11 +209,12 @@ Rave reads every variable in [docs/configuration.md](../../docs/configuration.md
 | `CHAT_BACKFILL_MESSAGES`, `CHAT_BACKFILL_<BRIDGE>`, `CHAT_BRIDGE_ADMINS`, `CHAT_CONTACT_NAMES` | as in the stack | History per new room, bridge administrators, contact names ([stack guide](../stack/README.md#chat)) |
 | `FILES_ENABLED` | `true` | [Files](#files) (Rave's own default is `false`). `false` hides it |
 | `FILES_QUOTA_MB` | `5120` | What each user's files may take, versions and the trash included; 0: no limit |
-| `RAVE_BUILTIN_TIKA` | `auto` | The `full` image's Tika. `auto`: on unless `TIKA_URL` is set. `on`: always (`TIKA_URL` must then be empty; the default image stops with a message). `off`: never, which saves its memory |
-| `TIKA_URL` | none | `http://<tika>:9998` of an `apache/tika` container beside the default image. With the built-in Tika it is set to `http://127.0.0.1:9998` |
-| `RAVE_BUILTIN_OFFICE` | `auto` | The `full` image's Gotenberg, the same way against `OFFICE_CONVERTER_URL` |
-| `OFFICE_CONVERTER_URL` | none | `http://<gotenberg>:3000` of a Gotenberg container beside the default image, for previews of Word, Excel and PowerPoint attachments ([Office previews](#office-previews)). With the built-in Gotenberg it is set to `http://127.0.0.1:3000` |
-| `GOTENBERG_LIBREOFFICE_MEMORY`, `GOTENBERG_BODY_LIMIT`, `OFFICE_PREVIEW_TIMEOUT_SECS` | `700MB`, `30MB`, `60` | The built-in Gotenberg's limits, as in the stack's `compose.office.yml` |
+| `RAVE_OFFICE_PREVIEWS` | `on` | The built-in Office converter ([Office previews](#office-previews)). `off`: none runs, and Word, PowerPoint, OpenDocument text and RTF files download (or go to `OFFICE_CONVERTER_URL`). With `OFFICE_CLI_URL` set, that converter is used instead |
+| `RAVE_OFFICE_CONVERT_MAX_MB`, `RAVE_OFFICE_CONVERT_CONCURRENCY`, `OFFICE_PREVIEW_TIMEOUT_SECS` | `30`, `2`, `60` | The converter's largest file, conversions at a time and time per conversion, as in the stack's `compose.convert.yml` |
+| `RAVE_OFFICE_CONVERT_MEMORY` | `2g` | Address space per converter process (`k`, `m`, `g`) |
+| `OFFICE_CLI_URL` | the built-in converter | Another `rave-office` converter (`http://<converter>:3000`) to use instead |
+| `OFFICE_CONVERTER_URL` | none | `http://<gotenberg>:3000` of a Gotenberg container beside the image, for previews of spreadsheets and OpenDocument presentations, and of files the converter fails on ([Office previews](#office-previews)) |
+| `TIKA_URL` | none | `http://<tika>:9998` of an `apache/tika` container beside the image ([Attachment search](#attachment-search)) |
 | `MAIL_UID`, `MAIL_GID` | `1000` | Owner of the files in `/data/mail` (Unraid's template uses 99:100, TrueNAS 568:568, Synology 1026:100). A new mail folder is handed to them; an existing one keeps its owner |
 | `RAVE_IMAPS_NAME` | `rave` | Host name in the self-signed IMAPS certificate made on the first start |
 | `ENVIRONMENT` | `production` | |
@@ -275,20 +285,18 @@ anyone has signed in (so Rave and Dovecot themselves take little):
 
 | | |
 |---|---|
-| Default image, chat off | 20 MB |
+| Either image, chat off (the Office converter waiting) | 35 MB |
 | Default image, chat on with WhatsApp and Signal | 126 MB |
 | Default image, chat on with WhatsApp, Signal and Google Messages | 137 MB |
-| `full`, chat off (Tika running; Gotenberg waiting, LibreOffice not started) | 236 MB |
-| `full`, chat on with WhatsApp, Signal and Google Messages | 312 MB |
-| `full` with `RAVE_BUILTIN_TIKA=off`, chat off | 27 MB |
 
 The homeserver takes about 75 MB and each bridge 10–20 MB idle; more once people sign in and
-their chats sync. Tika takes about 230 MB idle, and its parsing process up to 1 GB while it
-reads an attachment; LibreOffice up to 700 MB while it converts a document, and nothing between
-previews. Plan for what Rave itself needs with your mailboxes on top (the Synology template's
-768 MB is a fair start), about 1 GB with the chat, and 2 GB or more with `full`. On a small NAS
-keep the bridges to the ones people use, and turn the built-in Tika off
-(`RAVE_BUILTIN_TIKA=off`): Rave reads attachment text without it.
+their chats sync. `full` takes no more than the default image with the same bridges: the others
+are only files on disk. The Office converter takes a few MB between previews and about 100 MB
+more while it converts an ordinary document (the container peaked at 140 MB converting a Word,
+a PowerPoint and an OpenDocument file), up to `RAVE_OFFICE_CONVERT_MEMORY` per process for a
+large one. Plan for what Rave itself needs with your mailboxes on top (the Synology template's
+768 MB is a fair start), and about 1 GB with the chat. On a small NAS keep the bridges to the
+ones people use.
 
 **Turning it off**: `RAVE_CHAT=off` (or empty) and recreate the container. Nothing of the chat
 runs and Rave no longer offers it; `/data/chat` stays, so turning it on again brings back every
@@ -308,8 +316,8 @@ container's log with `[whatsapp]`, `[matrix]`, ... in front.
 Everything else listens on `127.0.0.1` inside the container only, so it stays private with host or
 macvlan networking (TrueNAS host, an Unraid `br0` address) and from other containers on the same
 Docker network too: plain IMAP (143), LMTP (24), ManageSieve (4190) and the doveadm API (8080),
-which are for Rave, the homeserver (8008), the bridges (29317–29341), Tika (9998) and Gotenberg
-(3000). IMAPS (993) listens on every address, so with host networking it is reachable without
+which are for Rave, the Office converter (3010), the homeserver (8008) and the bridges
+(29317–29341). IMAPS (993) listens on every address, so with host networking it is reachable without
 being published.
 
 ## Users without a shell
@@ -331,11 +339,11 @@ being published.
 
 tini runs `rave-aio`, which prepares `/data`, starts Dovecot (the stack's
 [start script](../stack/dovecot/start.sh) and [dovecot.conf](../stack/dovecot/dovecot.conf),
-unchanged) and waits for its IMAP port, starts Tika and Gotenberg (`full`) and the chat (when on),
-then Rave. All of them log to the container's output. If Rave or Dovecot ends, `rave-aio` stops
+unchanged) and waits for its IMAP port, starts the Office converter (unless
+`RAVE_OFFICE_PREVIEWS=off`) and the chat (when on), then Rave. All of them log to the container's output. If Rave or Dovecot ends, `rave-aio` stops
 the rest and the container exits, so the restart policy (`unless-stopped` in the templates)
-starts it again. The homeserver, the bridges, Tika and Gotenberg are started again by `rave-aio`
-when they end, without touching Rave. `docker stop` stops Rave, the chat and the converters
+starts it again. The converter, the homeserver and the bridges are started again by `rave-aio`
+when they end, without touching Rave. `docker stop` stops Rave, the chat and the converter
 together (6 s at most), then Dovecot (2 s), and exits with status 0: within Docker's default 10 s,
 and well within the 20 s the templates give (`--stop-timeout 20`, `stop_grace_period: 20s`). The healthcheck asks Rave's
 `/api/health` and, with the built-in mail server, Dovecot's IMAP port. `rave-aio versions` lists
@@ -345,39 +353,64 @@ what is in the image.
 
 The tag is Rave's version (`0.11.0`, `0.11`, `latest` for the newest release; `0.11.0-full`,
 `0.11-full`, `full` for the `full` image), and each one contains what that release's stack pins:
-Dovecot and Tika (`deploy/stack/docker-compose.yml`), Gotenberg (`compose.office.yml`), the
-homeserver and the bridges (the LXC install's pins, which match the stack's images), so they move
-in lockstep. ffmpeg is Debian 13's, built from its source with only what the bridges need, and
-LibreOffice the one Gotenberg's own image installs (Debian's backports). CI builds both images
+Dovecot (`deploy/stack/docker-compose.yml`), the Office converter and ArtCraft's tools (the
+release's `rave-office` image, which pins and verifies the tools), the homeserver and the bridges
+(the LXC install's pins, which match the stack's images), so they move in lockstep. ffmpeg is
+Debian 13's, built from its source with only what the bridges need. CI builds both images
 when a release is tagged and again every week for the newest release, with Debian's security
 updates and fresh base images, under the same tags. `docker inspect` shows the versions in the
 labels `se.sensnology.rave.version`, `se.sensnology.rave.dovecot-version` and
 `se.sensnology.rave.aio-variant`; `rave-aio versions` the rest.
+
+## Upgrading from 0.18's `full`
+
+Up to 0.18 the `full` image had Apache Tika and Gotenberg with LibreOffice inside; 0.19 drops
+both, which takes the image from 1.9 GB to 1.2 GB (a 470 MB download instead of 800 MB). Nothing
+needs changing to upgrade:
+
+- Word, PowerPoint, OpenDocument text and RTF attachments still preview, now through the built-in
+  converter (in the default image too). Spreadsheets (xlsx, xls, ods) and OpenDocument
+  presentations (odp) download instead, unless you run Gotenberg beside the container and set
+  `OFFICE_CONVERTER_URL` ([Office previews](#office-previews)).
+- Attachment search keeps working: Rave reads PDF, Office, OpenDocument, RTF, text and HTML
+  itself. Only the rare formats (xlsb, Word/Excel 95) need a Tika beside the container (`TIKA_URL`, [Attachment search](#attachment-search)).
+- The old settings are read once and left: a `TIKA_URL` or `OFFICE_CONVERTER_URL` naming the
+  built-in ones (`127.0.0.1:9998`, `127.0.0.1:3000`) is ignored, `RAVE_BUILTIN_TIKA` and
+  `RAVE_BUILTIN_OFFICE` are ignored, each with a line in the log, except that
+  `RAVE_BUILTIN_OFFICE=off` turns the new previews off too (as `RAVE_OFFICE_PREVIEWS=off`). The
+  `GOTENBERG_*` settings do nothing. Remove them from the form when convenient.
+- The memory a `full` container needs drops by Tika's few hundred MB idle and LibreOffice's up to
+  700 MB per conversion.
 
 ## Building and testing
 
 From the repository root:
 
 ```bash
-docker build -f deploy/aio/Dockerfile --build-arg RAVE_IMAGE=ghcr.io/henrikekblad/rave:0.18.0 -t rave-aio .
+docker build -f deploy/aio/Dockerfile --build-arg RAVE_IMAGE=ghcr.io/henrikekblad/rave:0.19.0 \
+  --build-arg OFFICE_IMAGE=ghcr.io/henrikekblad/rave-office:0.19.0 -t rave-aio .
 docker build -f deploy/aio/Dockerfile --build-arg AIO_VARIANT=full \
-  --build-arg RAVE_IMAGE=ghcr.io/henrikekblad/rave:0.18.0 -t rave-aio:full .
-deploy/aio/test.sh                                     # builds Rave from this checkout first
-RAVE_TEST_IMAGE=ghcr.io/henrikekblad/rave:0.18.0 deploy/aio/test.sh
+  --build-arg RAVE_IMAGE=ghcr.io/henrikekblad/rave:0.19.0 \
+  --build-arg OFFICE_IMAGE=ghcr.io/henrikekblad/rave-office:0.19.0 -t rave-aio:full .
+deploy/aio/test.sh                                     # builds Rave and rave-office from this checkout first
+RAVE_TEST_IMAGE=ghcr.io/henrikekblad/rave:0.19.0 \
+  RAVE_OFFICE_TEST_IMAGE=ghcr.io/henrikekblad/rave-office:0.19.0 AIO_VARIANT=full deploy/aio/test.sh
 RAVE_AIO_TEST_IMAGE=rave-aio:full deploy/aio/test.sh   # an AIO image as it is
 ```
 
 `AIO_BRIDGES` (a build argument, space-separated) chooses the default image's bridges. Building
 takes a few minutes: ffmpeg is compiled from Debian's source. `RAVE_IMAGE` has no default (the
-release workflow passes the release's tag); Dovecot, Tika and Gotenberg are pinned as
-`tag@sha256:digest`, the tag the stack's.
+release workflow passes the release's tag), nor has `OFFICE_IMAGE` (the same release's
+`rave-office`); Dovecot is pinned as `tag@sha256:digest`, the tag the stack's.
 
 `test.sh` runs the image as Unraid does (one bind-mounted folder, empty fields as `VAR=""`), with a
-fake mail provider and, for the default image, a stock `apache/tika`: a fresh start and the
-first-run setup, users from the console and the web, fetching and LMTP delivery, IMAPS, a restart
-and a recreate with attachment search added (the old attachment becomes searchable; in `full`
-with its own Tika, and an RTF attachment's Office preview converts), the chat (off by default;
+fake mail provider and a stock `apache/tika`: a fresh start and the first-run setup, users from
+the console and the web, fetching and LMTP delivery, IMAPS, a Word attachment's preview from the
+built-in converter (its own user, its limits, `127.0.0.1` only, started again when killed; no
+Java, Tika, Gotenberg or LibreOffice in the image), a restart and a recreate with Tika added (the
+old attachment becomes searchable), the chat (off by default;
 on, the homeserver and the bridges run as their own users on `127.0.0.1`, a user turns chat on
 and every bridge answers with its sign-in methods, a killed bridge comes back without Rave
 restarting, a restart keeps the tokens, off again keeps the data), a killed Dovecot,
-`docker stop`, and Rave alone in front of another IMAP server.
+`docker stop`, Rave alone in front of another IMAP server, and 0.18's `full` settings for Tika and
+Gotenberg.
