@@ -817,7 +817,14 @@ export function FilesPanel() {
           <FileDetails id={detailsId} />
         </Sheet>
       )}
-      {preview && <FilePreview files={preview.files} initial={preview.id} onClose={() => setPreview(null)} />}
+      {preview && (
+        <FilePreview
+          // The list as it is now (a saved edit's new version, its new etag), else as it was when opened.
+          files={preview.files.map((f) => items.find((i) => i.id === f.id) ?? f)}
+          initial={preview.id}
+          onClose={() => setPreview(null)}
+        />
+      )}
       {pending?.kind === "newFolder" && (
         <NameDialog
           title={t("newFolder")}
