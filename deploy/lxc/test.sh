@@ -50,6 +50,9 @@ if [[ $1 == show && $2 == -p && $3 == MainPID ]]; then
   echo "${FAKE_MAINPID:-0}"
   exit 0
 fi
+# Units that are not running (FAKE_INACTIVE) or not enabled (FAKE_DISABLED).
+[[ $1 == is-active && " ${FAKE_INACTIVE:-} " == *" ${!#} "* ]] && exit 3
+[[ $1 == is-enabled && " ${FAKE_DISABLED:-} " == *" ${!#} "* ]] && exit 1
 # FAKE_DOWN: a file that exists while Dovecot is stopped (a failed restart
 # stops it, a start starts it).
 case "$1 ${!#}" in
@@ -1010,6 +1013,26 @@ netns 4026531840 4026532999
 check "tika netns own: migrate restarts it and keeps it" bash -c "FAKE_MAINPID=4242 PATH='$TMP/tikabin:$TMP/healthy:$PATH' RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' migrate >'$TMP/out' 2>&1 && grep -q 'Tika: in a network namespace of its own' '$TMP/out' && ! grep -q '^systemctl disable' '$LOG'"
 check "install.sh: checks Tika's namespace after starting it, and the converter's setup refusal" bash -c "grep -q 'rave-admin tika netns ||' '$HERE/install.sh' && grep -q '4) OFFICE_NOTE=' '$HERE/install.sh'"
 check "office: the start and the update check the converter's namespace" bash -c "test \$(grep -c 'netns_guard rave-office.service' '$ADMIN') = 2"
+
+# The memory cap of the old unit is kept (one set at install time with RAVE_TIKA_MEMORY).
+tika_root migrate-memory
+printf '[Service]\nExecStart=/usr/bin/java -jar x\nMemoryMax=900M\nIPAddressDeny=any\n' >"$ROOT/etc/systemd/system/tika.service"
+check "tika migrate: runs with an install-time memory cap" bash -c "PATH='$TMP/tikabin:$TMP/healthy:$PATH' RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' migrate >'$TMP/out' 2>&1"
+check "tika migrate: the memory cap carried over" grep -qx 'MemoryMax=900M' "$ROOT/etc/systemd/system/tika.service"
+# A run that rewrote the units but could not start Tika: the next run starts
+# it instead of recording the change as done.
+tika_root migrate-retry
+printf '[Service]\nExecStart=/usr/bin/java -jar x\nIPAddressDeny=any\n' >"$ROOT/etc/systemd/system/tika.service"
+check "tika migrate retry: the first run fails to start Tika" bash -c "FAKE_INACTIVE=tika.service PATH='$TMP/tikabin:$TMP/healthy:$PATH' RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' migrate >'$TMP/out' 2>&1; ! grep -q '^tika-private-network ' '$ROOT/etc/rave/config-migrations' 2>/dev/null"
+check "tika migrate retry: the units are the new ones already" grep -qx 'PrivateNetwork=yes' "$ROOT/etc/systemd/system/tika.service"
+: >"$LOG"
+check "tika migrate retry: the next run starts it" bash -c "FAKE_INACTIVE=tika-proxy.socket PATH='$TMP/tikabin:$TMP/healthy:$PATH' RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' migrate >'$TMP/out' 2>&1 && grep -q '^systemctl restart tika-proxy.socket' '$LOG' && grep -q '^systemctl restart tika.service' '$LOG' && grep -q '^tika-private-network ' '$ROOT/etc/rave/config-migrations'"
+check "tika migrate retry: units not written again" bash -c "! grep -q 'daemon-reload' '$LOG'"
+tika_root migrate-stopped
+printf '[Service]\nPrivateNetwork=yes\n' >"$ROOT/etc/systemd/system/tika.service"
+touch "$ROOT/etc/systemd/system/tika-proxy.socket" "$ROOT/etc/systemd/system/tika-proxy.service"
+: >"$LOG"
+check "tika migrate: a stopped Tika with the new units stays stopped" bash -c "FAKE_DISABLED=tika FAKE_INACTIVE=tika-proxy.socket RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' migrate >'$TMP/out' 2>&1 && ! grep -q '^systemctl restart' '$LOG' && grep -q '^tika-private-network ' '$ROOT/etc/rave/config-migrations'"
 
 new_root tika-none
 check "tika migrate: nothing without Tika" bash -c "RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' migrate >'$TMP/out' 2>&1 && ! grep -q '^tika-private-network ' '$ROOT/etc/rave/config-migrations' 2>/dev/null"

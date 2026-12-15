@@ -1764,14 +1764,21 @@ EOF
 # tika-proxy.socket on the same address. Its units before relied on
 # IPAddressDeny=, which an unprivileged container ignores. The units are
 # rave-admin's own (it rewrites them), so they are written again as tika
-# install writes them; a Tika that ran is started again, a stopped one stays
-# stopped.
+# install writes them, with the memory cap the old unit had; a Tika that ran
+# is started again, a stopped one stays stopped. A run that rewrote the units
+# and then failed to start Tika leaves it enabled with the new units: the
+# next run starts it rather than taking the rewrite for done.
 migrate_tika_private_network() {
-  local was_enabled=0
+  local was_enabled=0 memory
   [[ -f $TIKA_UNIT ]] || return 3
-  grep -qx 'PrivateNetwork=yes' "$TIKA_UNIT" && [[ -f $TIKA_SOCKET && -f $TIKA_PROXY ]] && return 0
   systemctl is-enabled -q tika 2>/dev/null && was_enabled=1
-  (tika_setup >/dev/null) || return 1
+  if grep -qx 'PrivateNetwork=yes' "$TIKA_UNIT" && [[ -f $TIKA_SOCKET && -f $TIKA_PROXY ]]; then
+    ((was_enabled)) || return 0
+    systemctl is-active -q tika-proxy.socket 2>/dev/null && return 0
+  else
+    memory=$(sed -n 's/^MemoryMax=//p' "$TIKA_UNIT" | tail -n 1)
+    (RAVE_TIKA_MEMORY=${RAVE_TIKA_MEMORY:-$memory} tika_setup >/dev/null) || return 1
+  fi
   if ((was_enabled)); then
     (tika_start) || {
       # Stopped and disabled, with why: done (rave-admin tika install checks again).
