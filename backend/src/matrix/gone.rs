@@ -256,8 +256,8 @@ mod tests {
         *hs.joined.lock().unwrap() = vec![KEPT, BUSY];
         let g = setup(hs.clone()).await;
         assert_eq!(g.client.joined_rooms().len(), 3, "sync never said the user was kicked");
-        g.pages.save(KICKED, page(), 1_000).await.unwrap();
-        g.pages.save(KEPT, page(), 1_000).await.unwrap();
+        g.pages.save(KICKED, page(), 1_000, g.pages.generation(KICKED)).await.unwrap();
+        g.pages.save(KEPT, page(), 1_000, g.pages.generation(KEPT)).await.unwrap();
         let mut events = g.bus.subscribe("alice").await;
 
         assert_eq!(check(&g, &mut HashMap::new()).await, Checked::Done);

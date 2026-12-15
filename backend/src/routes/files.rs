@@ -992,7 +992,7 @@ pub async fn put_content(
     let staged = store::stage(&store, body.into_data_stream(), crate::files::max_upload_bytes(&services.config), room, &mut slot).await.map_err(stage_error)?;
 
     let content = NewContent { sha256: staged.sha256.clone(), size: staged.size, mime: current.mime.clone(), created_by, note, source: String::new() };
-    save_version(&services, &session, id, staged, content, expected, quota).await
+    save_version(&services, &session, id, staged, content, expected, quota, replace).await
 }
 
 /// A staged blob as a new version of `id`, based on the version with etag
@@ -1007,6 +1007,8 @@ async fn save_version(
     content: NewContent,
     expected: String,
     quota: Option<u64>,
+    // An editor autosave that may take the place of the previous one (S2).
+    replace: bool,
 ) -> Result<Response, AppError> {
     let store = &store_for(services, session)?;
     let lock = store::lock(&session.user_hash);
@@ -1169,7 +1171,7 @@ pub async fn image_edit(
     let staged = store::stage_bytes(&store, edited.bytes, crate::files::max_upload_bytes(&services.config), room, &mut slot).await.map_err(stage_error)?;
     if !converted {
         let content = NewContent { sha256: staged.sha256.clone(), size: staged.size, mime, created_by: "web".into(), note: None, source: String::new() };
-        return save_version(&services, &session, id, staged, content, expected, quota).await;
+        return save_version(&services, &session, id, staged, content, expected, quota, false).await;
     }
 
     // Next to the original, as the editors save a format they cannot write back.
