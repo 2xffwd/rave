@@ -143,8 +143,9 @@ pub fn start_drive(conn: &Connection, account: i64, email: &str, shared: bool, n
         }
         let id = match existing {
             Some(j) => {
-                // A finished run (or one that ended in an error while
-                // listing) lists again; a stopped one goes on where it was.
+                // A finished run lists again; a stopped or failed one goes
+                // on where it was (a page token Google no longer takes
+                // starts the listing over, `drive::list_all`).
                 let again = j.state == state::DONE;
                 c.execute(
                     "UPDATE files_import_jobs SET state = 'running', google_account_id = ?2, shared = ?3,
