@@ -10,13 +10,15 @@
 //! - [`query`]: the search syntax; [`kinds`]: file kinds and mail machinery.
 //! - [`blank`]: the empty documents of *New*.
 //! - [`image_edit`]: quick edits of pictures (rotate, flip, resize, crop).
-//! - [`thumbs`]: small pictures of pictures for the grid view, cached per blob.
+//! - [`thumbs`]: small pictures of pictures for the grid view, cached per blob;
+//!   [`mail_thumbs`]: where those of mail attachments are kept.
 //! - [`text`]: the text inside files for search (`crate::search::files`).
 
 pub mod blank;
 pub mod db;
 pub mod image_edit;
 pub mod kinds;
+pub mod mail_thumbs;
 pub mod names;
 pub mod query;
 pub mod retention;

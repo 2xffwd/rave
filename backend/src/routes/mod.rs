@@ -842,6 +842,11 @@ pub fn create_router(svc: AppServices) -> Router {
             "/messages/{folder}/{uid}/attachments/{attachment_id}/preview.jpg",
             get(messages::heic_preview::preview_jpg),
         )
+        // A picture's, HEIC photo's or PDF's thumbnail (Files → Mail attachments, #115).
+        .route(
+            "/messages/{folder}/{uid}/attachments/{attachment_id}/thumb",
+            get(messages::attachment_thumb::thumb),
+        )
         // Files (#79): 404 FILES_DISABLED unless FILES_ENABLED (checked inside).
         .route(
             "/messages/{folder}/{uid}/attachments/{attachment_id}/save-to-files",
