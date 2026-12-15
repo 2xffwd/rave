@@ -24,6 +24,9 @@ use tokio::io::AsyncWriteExt;
 pub const DIR: &str = "files";
 const BLOBS: &str = "blobs";
 const TMP: &str = "tmp";
+/// Thumbnails of pictures, by the blob they are of: derived data, made
+/// again when missing (not exported).
+pub const THUMBS: &str = "thumbs";
 
 /// A stray upload in `tmp/` older than this is removed by the sweep (one
 /// in progress is written to all the time).
@@ -59,6 +62,12 @@ impl Store {
     pub fn blob_path(&self, sha256: &str) -> PathBuf {
         let prefix = sha256.get(..2).unwrap_or("00");
         self.root().join(BLOBS).join(prefix).join(sha256)
+    }
+
+    /// Where the thumbnail of the blob `sha256` is kept (`files::thumbs`).
+    pub fn thumb_path(&self, sha256: &str) -> PathBuf {
+        let prefix = sha256.get(..2).unwrap_or("00");
+        self.root().join(THUMBS).join(prefix).join(sha256)
     }
 
     /// The blob's path relative to the user's directory (the export manifest).
@@ -272,7 +281,8 @@ impl Staged {
     }
 }
 
-/// Remove blobs no row uses any more (after a commit, under the [`lock`]).
+/// Remove blobs no row uses any more (after a commit, under the [`lock`]),
+/// and their thumbnails.
 pub fn remove_blobs(store: &Store, shas: &[String]) {
     for sha in shas {
         if let Err(e) = std::fs::remove_file(store.blob_path(sha))
@@ -280,6 +290,7 @@ pub fn remove_blobs(store: &Store, shas: &[String]) {
         {
             tracing::warn!(error = %e, "Files: could not remove a blob");
         }
+        let _ = std::fs::remove_file(store.thumb_path(sha));
     }
 }
 
@@ -330,6 +341,17 @@ pub fn blob_files(store: &Store) -> Vec<String> {
 /// [`lock`]. Returns how many.
 pub fn sweep_orphans(store: &Store, known: &std::collections::HashSet<String>, max_age: Duration) -> usize {
     let now = SystemTime::now();
+    // Thumbnails of blobs no row uses (one made while its file was deleted).
+    if let Ok(prefixes) = std::fs::read_dir(store.root().join(THUMBS)) {
+        for p in prefixes.flatten() {
+            let Ok(files) = std::fs::read_dir(p.path()) else { continue };
+            for f in files.flatten() {
+                if f.file_name().to_str().is_some_and(|sha| !known.contains(sha)) && older_than(&f.path(), max_age, now) {
+                    let _ = std::fs::remove_file(f.path());
+                }
+            }
+        }
+    }
     blob_files(store)
         .into_iter()
         .filter(|sha| !known.contains(sha))

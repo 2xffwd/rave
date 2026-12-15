@@ -319,8 +319,8 @@ impl<W: Write> Archive<W> {
                 if t.is_dir() && src == dir && file_name == crate::office_preview::CACHE_DIR {
                     continue;
                 }
-                // Uploads that never finished.
-                if t.is_dir() && src == dir.join(crate::files::store::DIR) && file_name == "tmp" {
+                // Uploads that never finished, and thumbnails (made again on view).
+                if t.is_dir() && src == dir.join(crate::files::store::DIR) && (file_name == "tmp" || file_name == crate::files::store::THUMBS) {
                     continue;
                 }
                 if t.is_dir() {

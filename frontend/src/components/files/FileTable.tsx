@@ -76,9 +76,29 @@ function TagSubmenu({ tags: { applied, partly, onToggle } }: { tags: NonNullable
   );
 }
 
-function ActionsMenu({ item, actions, isMobile }: { item: FileEntry; actions: FileAction[]; isMobile: boolean }) {
+/**
+ * An item's ⋯ button: a menu on a desktop, a sheet on phones. `open` and
+ * `onOpenChange` open the sheet from elsewhere (a long press on a tile).
+ */
+export function ActionsMenu({
+  item,
+  actions,
+  isMobile,
+  open: openProp,
+  onOpenChange,
+  className,
+}: {
+  item: FileEntry;
+  actions: FileAction[];
+  isMobile: boolean;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  className?: string;
+}) {
   const t = useTranslations("files");
-  const [open, setOpen] = useState(false);
+  const [openState, setOpenState] = useState(false);
+  const open = openProp ?? openState;
+  const setOpen = (o: boolean) => (onOpenChange ? onOpenChange(o) : setOpenState(o));
   const label = t("actionsFor", { name: item.name });
   const trigger = (
     <button
@@ -86,7 +106,7 @@ function ActionsMenu({ item, actions, isMobile }: { item: FileEntry; actions: Fi
       aria-label={label}
       title={label}
       onClick={isMobile ? () => setOpen(true) : undefined}
-      className="flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+      className={cn("flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground", className)}
       data-testid="file-actions"
     >
       <MoreHorizontal className="size-4" />
@@ -136,6 +156,126 @@ function ActionsMenu({ item, actions, isMobile }: { item: FileEntry; actions: Fi
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
+  );
+}
+
+/**
+ * Selecting by clicks: a click selects the item alone, Ctrl/⌘ adds or
+ * takes it off, Shift selects the range from the last one clicked.
+ */
+export function useClickSelect(items: FileEntry[], selected: Set<number>, onSelect: (ids: Set<number>, last?: number) => void) {
+  const [anchor, setAnchor] = useState<number | null>(null);
+  const toggle = (id: number) => {
+    const next = new Set(selected);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setAnchor(id);
+    onSelect(next, id);
+  };
+  const selectOne = (id: number) => {
+    setAnchor(id);
+    onSelect(new Set([id]), id);
+  };
+  /** From the anchor to `id` (the anchor stays). */
+  const selectRange = (id: number) => {
+    if (anchor === null) return selectOne(id);
+    const a = items.findIndex((i) => i.id === anchor);
+    const b = items.findIndex((i) => i.id === id);
+    if (a < 0) return selectOne(id);
+    const [from, to] = a < b ? [a, b] : [b, a];
+    onSelect(new Set(items.slice(from, to + 1).map((i) => i.id)), id);
+  };
+  const click = (e: { shiftKey: boolean; metaKey: boolean; ctrlKey: boolean }, item: FileEntry) => {
+    if (e.shiftKey && anchor !== null) selectRange(item.id);
+    else if (e.metaKey || e.ctrlKey) toggle(item.id);
+    else selectOne(item.id);
+  };
+  return { toggle, selectOne, selectRange, click };
+}
+
+/** The drag start of an item: a selected one takes the selection, any other only itself. */
+export function useDragItems(items: FileEntry[], selected: Set<number>) {
+  const t = useTranslations("files");
+  return (e: DragEvent, item: FileEntry) => {
+    const dragged = selected.has(item.id) ? items.filter((i) => selected.has(i.id)) : [item];
+    startFilesDrag(e, dragged, dragged.length === 1 ? dragged[0].name : t("dragItems", { count: dragged.length }));
+  };
+}
+
+/**
+ * Folders as drop targets: items of the view dragged onto one move there
+ * (`onMoveInto`), files from the computer go up into it (`dropOnFolders`).
+ * `dropOn`: the folder marked while something can be dropped on it.
+ */
+export function useFolderDrop(dropOnFolders: boolean, onMoveInto?: (ids: number[], target: number | null) => void) {
+  const enqueue = useUploadStore((s) => s.enqueue);
+  const [dropOn, setDropOn] = useState<number | null>(null);
+  const dropProps = (item: FileEntry) => {
+    if (item.kind !== "folder" || item.trashed_at !== null || (!dropOnFolders && !onMoveInto)) return {};
+    const move = onMoveInto && moveDropHandlers(item.id, [item.id], onMoveInto, (on) => setDropOn((d) => (on ? item.id : d === item.id ? null : d)));
+    return {
+      onDragOver: (e: DragEvent) => {
+        if (move && move.onDragOver(e)) return;
+        if (!dropOnFolders || !dragHasFiles(e)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        e.dataTransfer.dropEffect = "copy";
+        setDropOn(item.id);
+      },
+      onDragLeave: () => setDropOn((d) => (d === item.id ? null : d)),
+      onDrop: (e: DragEvent) => {
+        if (move && move.onDrop(e)) return;
+        if (!dropOnFolders || !dragHasFiles(e)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        setDropOn(null);
+        void collectDataTransfer(e.dataTransfer).then((u) => enqueue(u, item.id));
+      },
+    };
+  };
+  return { dropOn, dropProps };
+}
+
+/** Opens the context menu at an item (from the keyboard): over its name. */
+export function openMenuAt(el: HTMLElement) {
+  const r = el.getBoundingClientRect();
+  el.dispatchEvent(new window.MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: r.left + 32, clientY: r.top + r.height / 2 }));
+}
+
+/**
+ * The context menu's content (inside a `ContextMenu.Root`): an item's
+ * actions, or the selection's with its heading and tags. The focus goes
+ * back to `returnTo` when it closes, also when it was opened from the keyboard.
+ */
+export function FileContextMenu({ menu, returnTo }: { menu: RowMenu | null; returnTo: { current: HTMLElement | null } }) {
+  const menuItems = (destructive: boolean) =>
+    menu?.actions
+      .filter((a) => !!a.destructive === destructive)
+      .map((a) => (
+        <ContextMenu.Item key={a.key} onSelect={a.onSelect} className={cn(MENU_ITEM, a.destructive && "text-destructive")}>
+          {a.icon}
+          {a.label}
+        </ContextMenu.Item>
+      ));
+  return (
+    <ContextMenu.Portal>
+      {menu && (
+        <ContextMenu.Content
+          aria-label={menu.label}
+          className={MENU}
+          data-testid="file-context-menu"
+          onCloseAutoFocus={(e) => {
+            e.preventDefault();
+            if (returnTo.current?.isConnected) returnTo.current.focus();
+          }}
+        >
+          {menu.heading && <ContextMenu.Label className="px-2 py-1 text-xs font-medium text-muted-foreground">{menu.heading}</ContextMenu.Label>}
+          {menuItems(false)}
+          {menu.tags && <TagSubmenu tags={menu.tags} />}
+          {menuItems(true)}
+        </ContextMenu.Content>
+      )}
+    </ContextMenu.Portal>
   );
 }
 
@@ -224,21 +364,11 @@ export function FileTable({
 }) {
   const t = useTranslations("files");
   const typeLabel = useFileTypeLabel();
-  const enqueue = useUploadStore((s) => s.enqueue);
-  const [anchor, setAnchor] = useState<number | null>(null);
-  const [dropOn, setDropOn] = useState<number | null>(null);
+  const { toggle, selectOne, click } = useClickSelect(items, selected, onSelect);
   const [menuItem, setMenuItem] = useState<FileEntry | null>(null);
   const menuRow = useRef<HTMLElement | null>(null);
   const allSelected = items.length > 0 && items.every((i) => selected.has(i.id));
   const showChecks = !isMobile || selecting || selected.size > 0;
-
-  const toggle = (id: number) => {
-    const next = new Set(selected);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    setAnchor(id);
-    onSelect(next, id);
-  };
 
   const clickRow = (e: MouseEvent, item: FileEntry) => {
     if ((e.target as HTMLElement).closest("button, a, input, [role=menuitem]")) return;
@@ -247,25 +377,7 @@ export function FileTable({
       else onOpen(item);
       return;
     }
-    if (e.shiftKey && anchor !== null) {
-      const a = items.findIndex((i) => i.id === anchor);
-      const b = items.findIndex((i) => i.id === item.id);
-      const [from, to] = a < b ? [a, b] : [b, a];
-      onSelect(new Set(items.slice(from, to + 1).map((i) => i.id)), item.id);
-      return;
-    }
-    if (e.metaKey || e.ctrlKey) {
-      toggle(item.id);
-      return;
-    }
-    setAnchor(item.id);
-    onSelect(new Set([item.id]), item.id);
-  };
-
-  /** Opens the context menu at a row (from the keyboard): under its name. */
-  const openMenuAt = (row: HTMLElement) => {
-    const r = row.getBoundingClientRect();
-    row.dispatchEvent(new window.MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: r.left + 32, clientY: r.top + r.height / 2 }));
+    click(e, item);
   };
 
   /** A right-click on a row not selected selects it alone; the menu then opens (the tbody's trigger). */
@@ -278,10 +390,7 @@ export function FileTable({
       openMenuAt(e.currentTarget);
       return;
     }
-    if (!selected.has(item.id)) {
-      setAnchor(item.id);
-      onSelect(new Set([item.id]), item.id);
-    }
+    if (!selected.has(item.id)) selectOne(item.id);
     menuRow.current = e.currentTarget;
     setMenuItem(item);
   };
@@ -308,48 +417,12 @@ export function FileTable({
 
   const canDrag = !!onMoveInto && !isMobile;
 
-  /** Dragging a selected row takes the selection, any other row only itself. */
-  const dragStart = (e: DragEvent, item: FileEntry) => {
-    const dragged = selected.has(item.id) ? items.filter((i) => selected.has(i.id)) : [item];
-    startFilesDrag(e, dragged, dragged.length === 1 ? dragged[0].name : t("dragItems", { count: dragged.length }));
-  };
-
-  const dropProps = (item: FileEntry) => {
-    if (item.kind !== "folder" || item.trashed_at !== null || (!dropOnFolders && !onMoveInto)) return {};
-    const move = onMoveInto && moveDropHandlers(item.id, [item.id], onMoveInto, (on) => setDropOn((d) => (on ? item.id : d === item.id ? null : d)));
-    return {
-      onDragOver: (e: DragEvent) => {
-        if (move && move.onDragOver(e)) return;
-        if (!dropOnFolders || !dragHasFiles(e)) return;
-        e.preventDefault();
-        e.stopPropagation();
-        e.dataTransfer.dropEffect = "copy";
-        setDropOn(item.id);
-      },
-      onDragLeave: () => setDropOn((d) => (d === item.id ? null : d)),
-      onDrop: (e: DragEvent) => {
-        if (move && move.onDrop(e)) return;
-        if (!dropOnFolders || !dragHasFiles(e)) return;
-        e.preventDefault();
-        e.stopPropagation();
-        setDropOn(null);
-        void collectDataTransfer(e.dataTransfer).then((u) => enqueue(u, item.id));
-      },
-    };
-  };
+  const dragStart = useDragItems(items, selected);
+  const { dropOn, dropProps } = useFolderDrop(dropOnFolders, onMoveInto);
 
   // The item may have gone (moved, deleted) while its menu was open.
   const menuTarget = menuItem && items.find((i) => i.id === menuItem.id);
   const menu: RowMenu | null = menuTarget ? (menuFor?.(menuTarget) ?? { label: t("actionsFor", { name: menuTarget.name }), actions: actionsFor(menuTarget) }) : null;
-  const menuItems = (destructive: boolean) =>
-    menu?.actions
-      .filter((a) => !!a.destructive === destructive)
-      .map((a) => (
-        <ContextMenu.Item key={a.key} onSelect={a.onSelect} className={cn(MENU_ITEM, a.destructive && "text-destructive")}>
-          {a.icon}
-          {a.label}
-        </ContextMenu.Item>
-      ));
 
   return (
     <ContextMenu.Root>
@@ -475,25 +548,7 @@ export function FileTable({
           </tbody>
         </ContextMenu.Trigger>
       </table>
-      <ContextMenu.Portal>
-        {menu && (
-          <ContextMenu.Content
-            aria-label={menu.label}
-            className={MENU}
-            data-testid="file-context-menu"
-            // Back to the row, also when the menu was opened from the keyboard.
-            onCloseAutoFocus={(e) => {
-              e.preventDefault();
-              if (menuRow.current?.isConnected) menuRow.current.focus();
-            }}
-          >
-            {menu.heading && <ContextMenu.Label className="px-2 py-1 text-xs font-medium text-muted-foreground">{menu.heading}</ContextMenu.Label>}
-            {menuItems(false)}
-            {menu.tags && <TagSubmenu tags={menu.tags} />}
-            {menuItems(true)}
-          </ContextMenu.Content>
-        )}
-      </ContextMenu.Portal>
+      <FileContextMenu menu={menu} returnTo={menuRow} />
     </ContextMenu.Root>
   );
 }

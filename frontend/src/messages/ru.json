@@ -5242,6 +5242,11 @@
     "actionsFor": "Действия для {name}",
     "selectAll": "Выбрать всё",
     "selectItem": "Выбрать {name}",
+    "view": {
+      "label": "Вид",
+      "list": "Список",
+      "grid": "Сетка"
+    },
     "columns": {
       "name": "Имя",
       "modified": "Изменён",

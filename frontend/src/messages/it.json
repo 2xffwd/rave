@@ -5242,6 +5242,11 @@
     "actionsFor": "Azioni per {name}",
     "selectAll": "Seleziona tutto",
     "selectItem": "Seleziona {name}",
+    "view": {
+      "label": "Visualizzazione",
+      "list": "Vista elenco",
+      "grid": "Vista griglia"
+    },
     "columns": {
       "name": "Nome",
       "modified": "Modificato",

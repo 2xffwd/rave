@@ -14,6 +14,9 @@ const STORAGE_KEY = "rav-ui-settings";
 
 export type ReadingPanePosition = "right" | "bottom" | "off";
 
+/** How the Files view shows a place: the list or the grid. */
+export type FilesViewMode = "list" | "grid";
+
 /** What the reader shows after Delete or Junk (Settings → Reading). */
 export type AfterDelete = "next" | "list";
 
@@ -29,6 +32,8 @@ interface PersistedSettings {
   taskDetailWidth: number;
   /** Task notes edited as Markdown text instead of formatted. */
   taskNotesRaw: boolean;
+  /** Files view: the compact list (default) or tiles with thumbnails. */
+  filesView: FilesViewMode;
   /** Height of the message list when the reading pane is below it. */
   messageListHeight: number;
   /** The account's layout settings as last seen here, so a reload draws the
@@ -47,6 +52,7 @@ const DEFAULT_SETTINGS: PersistedSettings = {
   taskListsWidth: 240,
   taskDetailWidth: 360,
   taskNotesRaw: false,
+  filesView: "list",
   messageListHeight: 320,
   readingPane: "right",
   lastReadingPane: "right",
@@ -70,6 +76,7 @@ function loadSettings(): PersistedSettings {
         taskListsWidth: typeof parsed.taskListsWidth === "number" ? parsed.taskListsWidth : DEFAULT_SETTINGS.taskListsWidth,
         taskDetailWidth: typeof parsed.taskDetailWidth === "number" ? parsed.taskDetailWidth : DEFAULT_SETTINGS.taskDetailWidth,
         taskNotesRaw: parsed.taskNotesRaw === true,
+        filesView: parsed.filesView === "grid" ? "grid" : "list",
         readingPane: pane === "bottom" || pane === "off" ? pane : "right",
         lastReadingPane: parsed.lastReadingPane === "bottom" ? "bottom" : "right",
         conversationView: parsed.conversationView !== false,
@@ -131,6 +138,7 @@ export interface UiState {
   taskListsWidth: number;
   taskDetailWidth: number;
   taskNotesRaw: boolean;
+  filesView: FilesViewMode;
   messageListHeight: number;
   /** Reading pane right of the list, below it, or off (a message opens in place of the list). */
   readingPane: ReadingPanePosition;
@@ -231,6 +239,7 @@ export interface UiState {
   setTaskListsWidth: (width: number) => void;
   setTaskDetailWidth: (width: number) => void;
   setTaskNotesRaw: (raw: boolean) => void;
+  setFilesView: (view: FilesViewMode) => void;
   setMessageListHeight: (height: number) => void;
   setReadingPane: (position: ReadingPanePosition) => void;
   setConversationView: (on: boolean) => void;
@@ -300,6 +309,7 @@ export const useUiStore: UseBoundStore<StoreApi<UiState>> = create<UiState>((set
   taskListsWidth: initial.taskListsWidth,
   taskDetailWidth: initial.taskDetailWidth,
   taskNotesRaw: initial.taskNotesRaw,
+  filesView: initial.filesView,
   messageListHeight: initial.messageListHeight,
   readingPane: initial.readingPane,
   lastReadingPane: initial.lastReadingPane,
@@ -387,6 +397,10 @@ export const useUiStore: UseBoundStore<StoreApi<UiState>> = create<UiState>((set
   setTaskDetailWidth: (width) => {
     saveSettings({ taskDetailWidth: width });
     set({ taskDetailWidth: width });
+  },
+  setFilesView: (view) => {
+    saveSettings({ filesView: view });
+    set({ filesView: view });
   },
   setTaskNotesRaw: (raw) => {
     saveSettings({ taskNotesRaw: raw });

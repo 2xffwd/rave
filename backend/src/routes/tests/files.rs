@@ -1128,3 +1128,64 @@ async fn an_edited_mail_attachment_is_saved_to_files_as_a_copy() {
     assert_eq!(status, StatusCode::CREATED, "{f}");
     assert_eq!((f["name"].as_str(), f["mime"].as_str()), (Some("anim.png"), Some("image/png")));
 }
+
+// ---------------------------------------------------------------------------
+// Thumbnails for the grid view (#108)
+// ---------------------------------------------------------------------------
+
+impl Env {
+    fn thumb_files(&self) -> usize {
+        let dir = self.files_dir().join(crate::files::store::THUMBS);
+        std::fs::read_dir(dir).map(|d| d.flatten().map(|p| std::fs::read_dir(p.path()).map(|f| f.count()).unwrap_or(0)).sum()).unwrap_or(0)
+    }
+}
+
+#[tokio::test]
+async fn pictures_have_cached_thumbnails_that_go_with_the_file() {
+    let e = env(|_| {});
+    let (_, body) = e.upload("", &[("file", Some("photo.jpg"), &picture(800, 400, image::ImageFormat::Jpeg)), ("file", Some("notes.txt"), b"hello")]).await;
+    let (photo, notes) = (body["files"][0].clone(), body["files"][1].clone());
+    let id = photo["id"].as_i64().unwrap();
+    let etag = photo["etag"].as_str().unwrap();
+
+    let (status, h, bytes) = e.raw("GET", &format!("/api/files/{id}/thumb?v={etag}"), &[], Body::empty()).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(h["content-type"], "image/jpeg");
+    assert_eq!(h["x-content-type-options"], "nosniff");
+    assert!(h["cache-control"].to_str().unwrap().contains("immutable"));
+    assert_eq!(dims(&bytes), (256, 128));
+    assert_eq!(e.thumb_files(), 1);
+    // Again by its ETag: not modified. Without the current etag: revalidated.
+    let tag = h["etag"].to_str().unwrap().to_string();
+    let (status, _, _) = e.raw("GET", &format!("/api/files/{id}/thumb"), &[("if-none-match", &tag)], Body::empty()).await;
+    assert_eq!(status, StatusCode::NOT_MODIFIED);
+    let (_, h, _) = e.raw("GET", &format!("/api/files/{id}/thumb?v=stale"), &[], Body::empty()).await;
+    assert_eq!(h["cache-control"], "private, no-cache");
+
+    // Not a picture, a folder, another user's file: none.
+    let (status, _, bytes) = e.raw("GET", &format!("/api/files/{}/thumb", notes["id"]), &[], Body::empty()).await;
+    assert_eq!((status, code(&serde_json::from_slice(&bytes).unwrap())), (StatusCode::UNSUPPORTED_MEDIA_TYPE, "FILES_NO_THUMBNAIL"));
+    let (_, dir) = e.json("POST", "/api/files/folders", Some(json!({ "name": "Pictures" }))).await;
+    let (status, _, _) = e.raw("GET", &format!("/api/files/{}/thumb", dir["id"]), &[], Body::empty()).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let bob = setup_test_account(&e.services.store, "bob@example.com");
+    provision_user_db(&e.data, &crate::auth::user_data::hash_email("bob@example.com"));
+    let mut req = Request::builder().method("GET").uri(format!("/api/files/{id}/thumb")).header("x-requested-with", "XMLHttpRequest");
+    for (name, value) in auth_headers(&bob.0, &bob.1, &bob.2) {
+        req = req.header(name, value);
+    }
+    let res = e.app.clone().oneshot(req.body(Body::empty()).unwrap()).await.unwrap();
+    assert_eq!(res.status(), StatusCode::NOT_FOUND);
+
+    // A broken picture is remembered as having none.
+    let (_, body) = e.upload("", &[("file", Some("broken.png"), b"\x89PNG not really")]).await;
+    let (status, _, _) = e.raw("GET", &format!("/api/files/{}/thumb", body["files"][0]["id"]), &[], Body::empty()).await;
+    assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    assert_eq!(e.thumb_files(), 2);
+
+    // Deleted for good: the thumbnail goes with the blob.
+    e.json("DELETE", &format!("/api/files/{id}"), None).await;
+    let (status, _) = e.json("POST", "/api/files/trash/empty", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(e.thumb_files(), 1);
+}
