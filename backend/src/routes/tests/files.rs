@@ -94,12 +94,13 @@ impl Env {
         test_open_db(&self.data, &self.hash)
     }
 
+    /// The user's store (`DATA_DIR/<user>/files`, or `FILES_DIR/<user>`).
     fn files_dir(&self) -> std::path::PathBuf {
-        std::path::Path::new(&self.data).join(&self.hash).join("files")
+        crate::files::store::Store::of(&self.services.config, &self.hash).unwrap().root()
     }
 
     fn blob_count(&self) -> usize {
-        crate::files::store::blob_files(&crate::files::store::Store::for_user(&self.data, &self.hash).unwrap()).len()
+        crate::files::store::blob_files(&crate::files::store::Store::of(&self.services.config, &self.hash).unwrap()).len()
     }
 
     fn tmp_count(&self) -> usize {
@@ -131,6 +132,76 @@ async fn off_unless_enabled_and_only_with_a_session() {
     let (status, body) = e.json("GET", "/api/files", None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["total"], 0);
+}
+
+/// FILES_DIR: uploads, their tmp files and downloads are on the share;
+/// nothing of Files is written to DATA_DIR/<user>/files.
+#[tokio::test]
+async fn files_dir_keeps_the_files_on_the_share() {
+    let share = TempDir::new().unwrap();
+    let e = env(|c| c.files_dir = Some(share.path().to_string_lossy().into_owned()));
+    let (status, body) = e.upload("", &[("file", Some("a.txt"), b"on the share")]).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let id = body["files"][0]["id"].as_i64().unwrap();
+    assert_eq!(e.files_dir(), share.path().join(&e.hash));
+    assert_eq!(e.blob_count(), 1);
+    assert!(share.path().join(&e.hash).join("blobs").is_dir());
+    assert!(!std::path::Path::new(&e.data).join(&e.hash).join("files").exists(), "nothing in DATA_DIR");
+    assert_eq!(e.tmp_count(), 0);
+    let (status, _, bytes) = e.raw("GET", &format!("/api/files/{id}/content"), &[], Body::empty()).await;
+    assert_eq!((status, bytes.as_slice()), (StatusCode::OK, &b"on the share"[..]));
+    // The database stays in DATA_DIR.
+    assert_eq!(names(&e.json("GET", "/api/files", None).await.1), ["a.txt"]);
+}
+
+/// FILES_DIR set while the files are still in DATA_DIR: Files is refused
+/// (503, nothing written to the share), not shown without its contents.
+#[tokio::test]
+async fn files_left_in_data_dir_refuse_files_until_moved() {
+    let share = TempDir::new().unwrap();
+    let files_dir = share.path().to_string_lossy().into_owned();
+    // Uploaded without FILES_DIR first.
+    let e = env(|_| {});
+    let (status, body) = e.upload("", &[("file", Some("a.txt"), b"before")]).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let id = body["files"][0]["id"].as_i64().unwrap();
+    // The same data with FILES_DIR set.
+    let mut config = (*e.services.config).clone();
+    config.files_dir = Some(files_dir.clone());
+    let services = AppServices { config: Arc::new(config), ..e.services.clone() };
+    let moved = Env { app: create_router(services.clone()), services, ..e };
+    for (method, uri) in [("GET", "/api/files".to_string()), ("GET", format!("/api/files/{id}/content")), ("GET", "/api/files/usage".to_string())] {
+        let (status, body) = moved.json(method, &uri, None).await;
+        assert_eq!((status, code(&body)), (StatusCode::SERVICE_UNAVAILABLE, "FILES_STORAGE_UNAVAILABLE"), "{uri}: {body}");
+        assert!(!body.to_string().contains(&moved.data), "no paths for the user: {body}");
+    }
+    let (status, body) = moved.upload("", &[("file", Some("b.txt"), b"after")]).await;
+    assert_eq!((status, code(&body)), (StatusCode::SERVICE_UNAVAILABLE, "FILES_STORAGE_UNAVAILABLE"));
+    assert!(!share.path().join(&moved.hash).exists(), "nothing written to the share");
+
+    // Moved (as files-move does it): Files is back, with the file.
+    assert_eq!(crate::files::relocate::move_all(std::path::Path::new(&moved.data), share.path(), &mut |_| {}), 0);
+    let fresh = TempDir::new().unwrap();
+    std::fs::rename(share.path().join(&moved.hash), fresh.path().join(&moved.hash)).unwrap();
+    // (Another FILES_DIR path: the answer above is not kept for it.)
+    let mut config = (*moved.services.config).clone();
+    config.files_dir = Some(fresh.path().to_string_lossy().into_owned());
+    let services = AppServices { config: Arc::new(config), ..moved.services.clone() };
+    let back = Env { app: create_router(services.clone()), services, ..moved };
+    let (status, _, bytes) = back.raw("GET", &format!("/api/files/{id}/content"), &[], Body::empty()).await;
+    assert_eq!((status, bytes.as_slice()), (StatusCode::OK, &b"before"[..]));
+}
+
+/// FILES_DIR set and the database lists files, but the share has none for
+/// the user (not mounted): refused, not shown as missing files.
+#[tokio::test]
+async fn a_missing_share_refuses_files() {
+    let share = TempDir::new().unwrap();
+    let e = env(|c| c.files_dir = Some(share.path().to_string_lossy().into_owned()));
+    let content = crate::files::db::NewContent { sha256: "ab".repeat(32), size: 1, mime: "text/plain".into(), created_by: "web".into(), note: None, source: "upload".into() };
+    crate::files::db::add_file(&e.db(), None, "a.txt", &content, crate::files::db::OnExisting::Fail, None, 1).unwrap();
+    let (status, body) = e.json("GET", "/api/files", None).await;
+    assert_eq!((status, code(&body)), (StatusCode::SERVICE_UNAVAILABLE, "FILES_STORAGE_UNAVAILABLE"), "{body}");
 }
 
 #[tokio::test]
@@ -346,7 +417,7 @@ async fn parallel_uploads_cannot_stage_past_the_quota() {
     assert_eq!(e.tmp_count(), 0);
 
     // At most four at once.
-    let held: Vec<_> = (0..crate::files::store::MAX_UPLOADS).map(|_| crate::files::store::begin_upload(&crate::files::store::Store::for_user(&e.data, &e.hash).unwrap()).unwrap()).collect();
+    let held: Vec<_> = (0..crate::files::store::MAX_UPLOADS).map(|_| crate::files::store::begin_upload(&crate::files::store::Store::of(&e.services.config, &e.hash).unwrap()).unwrap()).collect();
     let (status, body) = e.upload("", &[("file", Some("a.txt"), b"a")]).await;
     assert_eq!((status, code(&body)), (StatusCode::TOO_MANY_REQUESTS, "FILES_TOO_MANY_UPLOADS"), "{body}");
     drop(held);
@@ -1686,7 +1757,7 @@ fn testdata(path: &str) -> Vec<u8> {
 
 impl Env {
     fn indexer(&self) -> crate::files::text::Indexer {
-        crate::files::text::Indexer::new(self.services.search_engine.clone(), self.services.db_pool_manager.clone(), self.data.clone())
+        crate::files::text::Indexer::new(self.services.search_engine.clone(), self.services.db_pool_manager.clone(), self.data.clone(), self.services.config.files_dir().map(str::to_string))
     }
 
     /// The index brought up to date and everything due read, with Rave's own

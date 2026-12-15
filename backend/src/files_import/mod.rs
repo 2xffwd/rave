@@ -108,7 +108,7 @@ impl Env {
     }
 
     pub fn import_dir(&self, user: &str) -> Option<std::path::PathBuf> {
-        Store::for_user(&self.config.data_dir, user).map(|s| s.root().join(DIR))
+        Store::of(&self.config, user).map(|s| s.root().join(DIR))
     }
 }
 
@@ -398,7 +398,11 @@ pub(crate) enum Wrote<T> {
 
 impl<'a> Sink<'a> {
     pub async fn open(env: &'a Env, user: &'a str) -> Result<Sink<'a>, Fail> {
-        let store = Store::for_user(&env.config.data_dir, user).ok_or_else(|| Fail::fatal(codes::FAILED, "not a user"))?;
+        let store = Store::of(&env.config, user).ok_or_else(|| Fail::fatal(codes::FAILED, "not a user"))?;
+        // FILES_DIR set and the files not there: wait (the log says why).
+        if crate::files::check_placement(&env.config, &env.pools, user).await.is_err() {
+            return Err(Fail::transient("the user's files are not where FILES_DIR says"));
+        }
         let Some(slot) = store::begin_upload(&store) else {
             // The user's uploads take every slot: wait for one.
             return Err(Fail { code: codes::FAILED, message: "the user's uploads are busy".into(), kind: FailKind::RateLimited { retry_after: Some(30), daily: false } });

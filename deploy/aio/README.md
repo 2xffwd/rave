@@ -175,6 +175,18 @@ quota per user under Administration → Users); a single upload may be up to 2 G
 `FILES_ENABLED=false` hides Files and stops its background work; files already kept stay in
 `/data/rave` ([Files](../../docs/files.md)).
 
+**Files on another disk or share**: map a folder of its own (a NAS share, a bigger disk) to
+`/data/files` and set nothing else. When `/data/files` is a mount of its own, the files go
+there (`FILES_DIR=/data/files`), while the databases and search indexes stay in `/data/rave`;
+the files already kept in `/data/rave` are moved there at that start (a copy when it is another
+disk, which can take a while for many gigabytes; the log says what was moved). A plain folder
+`files` inside the `/data` mapping is not taken. The folder is given to Rave's user (61000) and
+made 0700; a share that does not let root change owners (NFS with root squash, SMB) must let
+61000 write already, or the container stops with a message. If the mapping goes missing later,
+Files is refused for the users whose files it held (nothing looks deleted) until it is back.
+`FILES_DIR` set to another path inside the container is used as it is
+([where the files are kept](../../docs/files.md#where-the-files-are-kept)).
+
 ### Document editors (beta)
 
 The editors for Files (`OFFICE_EDITOR_URL`) are not in either image yet: they need an origin of
@@ -186,13 +198,14 @@ their own (a second host name or port behind your proxy). Run the
 
 | Path | What | Owner |
 |---|---|---|
-| `/data/rave` | Rave's `DATA_DIR`: settings, caches, search indexes, each user's [Files](#files), `server.sqlite`, and the keys that decrypt connected accounts | `rave` (61000), mode 0700 |
+| `/data/rave` | Rave's `DATA_DIR`: settings, caches, search indexes, each user's [Files](#files) (unless `/data/files` is mapped), `server.sqlite`, and the keys that decrypt connected accounts | `rave` (61000), mode 0700 |
+| `/data/files` | Optional, mapped on its own (a share): each user's [Files](#files) contents, `<user>/blobs/...`; the rest of Files stays in `/data/rave` | `rave` (61000), mode 0700 |
 | `/data/mail` | The mailboxes, Maildir++ per user (`mail/<domain>/<name>/Maildir`) | `MAIL_UID:MAIL_GID`, group-readable (Rave reads the mail for an export as a member of `MAIL_GID`) |
 | `/data/auth` | Dovecot's user list (`passwd`, ARGON2ID hashes) and the doveadm API key | `rave` (61000), mode 0700 |
 | `/data/ssl` | The IMAPS certificate, `tls.crt` and `tls.key`, made per install on the first start | root |
 | `/data/chat` | The chat, once it has been on: `config/` (the homeserver's configuration, the bridges' registrations, and in `config/secrets/` every token and the homeserver's admin password), `secrets/` (what Rave reads), `matrix/` (the homeserver's database), `bridges/<bridge>/` (each bridge's `config.yaml` and its database with the network sign-ins) | root; `secrets/` group `rave`; `matrix/` the `continuwuity` user, each `bridges/<bridge>/` its `mautrix-<bridge>` user (ids 61100–61110) |
 
-Back the whole folder up together, and keep the backup as private as the mail. With the built-in
+Back the whole folder up together (with `/data/files` when it is mapped elsewhere), and keep the backup as private as the mail. With the built-in
 mail server off only `/data/rave` is made.
 
 Rave runs as the user `rave` (61000) without capabilities, not as root; only the start-up, the
@@ -215,6 +228,7 @@ Rave reads every variable in [docs/configuration.md](../../docs/configuration.md
 | `CHAT_BACKFILL_MESSAGES`, `CHAT_BACKFILL_<BRIDGE>`, `CHAT_BRIDGE_ADMINS`, `CHAT_CONTACT_NAMES` | as in the stack | History per new room, bridge administrators, contact names ([stack guide](../stack/README.md#chat)) |
 | `FILES_ENABLED` | `true` | [Files](#files) (Rave's own default is `false`). `false` hides it |
 | `FILES_QUOTA_MB` | `5120` | What each user's files may take, versions and the trash included; 0: no limit |
+| `FILES_DIR` | `/data/files` when that is a mount of its own, else unset (in `/data/rave`) | Where the files' contents are kept ([Files](#files)) |
 | `RAVE_OFFICE_PREVIEWS` | `on` | The built-in Office converter ([Office previews](#office-previews)). `off`: none runs, and Word, Excel, PowerPoint, OpenDocument text and spreadsheet, and RTF files download (or go to `OFFICE_CONVERTER_URL`). With `OFFICE_CLI_URL` set, that converter is used instead |
 | `RAVE_OFFICE_CONVERT_MAX_MB`, `RAVE_OFFICE_CONVERT_CONCURRENCY`, `OFFICE_PREVIEW_TIMEOUT_SECS` | `30`, `2`, `60` | The converter's largest file, conversions at a time and time per conversion, as in the stack's `compose.convert.yml` |
 | `RAVE_OFFICE_CONVERT_MEMORY` | `2g` | Address space per converter process (`k`, `m`, `g`) |

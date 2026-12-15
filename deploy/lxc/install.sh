@@ -614,6 +614,12 @@ else
 # Administrators (comma-separated logins): rave-admin admin <login> on|off
 RAVE_ADMINS=
 
+# Files: each user's own files and folders (docs/files.md). FILES_DIR puts
+# their contents on another disk or share (the databases stay here): set it
+# with rave-admin files-dir <dir>, which also lets the service write there
+# and moves what is kept.
+#FILES_ENABLED=true
+
 # Contact the push services may use (mailto: or https:).
 #PUSH_SUBJECT=mailto:postmaster@example.com
 SESSION_TIMEOUT_HOURS=720

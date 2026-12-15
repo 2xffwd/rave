@@ -3511,7 +3511,7 @@ impl Env {
     fn add_file(&self, parent: Option<i64>, name: &str, bytes: &[u8], source: &str) -> i64 {
         use sha2::Digest;
         let sha: String = sha2::Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect();
-        let store = crate::files::store::Store::for_user(self.data(), &self.user_hash).unwrap();
+        let store = crate::files::store::Store::for_user(self.data(), None, &self.user_hash).unwrap();
         let path = store.blob_path(&sha);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path, bytes).unwrap();
@@ -3534,7 +3534,7 @@ impl Env {
 
     /// The Files index brought up to date and every file read (Rave's own readers).
     async fn read_files(&self) {
-        let ix = crate::files::text::Indexer::new(self.engine.clone(), self.pool.clone(), self.data().to_string());
+        let ix = crate::files::text::Indexer::new(self.engine.clone(), self.pool.clone(), self.data().to_string(), None);
         let x = crate::search::extract::Extractor::new(Some(crate::search::extract::tests::builtin()), None, None);
         ix.settle(&self.user_hash, &x).await;
     }

@@ -60,6 +60,10 @@ pub mod codes {
     pub const IMAGE_FAILED: &str = "FILES_IMAGE_FAILED";
     pub const NO_THUMBNAIL: &str = "FILES_NO_THUMBNAIL";
     pub const IMAGE_UNAVAILABLE: &str = "FILES_IMAGE_UNAVAILABLE";
+    /// `FILES_DIR` is set but the user's files are not there (left in
+    /// `DATA_DIR`, or the share missing): Files is refused until an
+    /// administrator fixes it (the log says how).
+    pub const STORAGE_UNAVAILABLE: &str = "FILES_STORAGE_UNAVAILABLE";
 }
 
 /// An error with its code, so a `detail` (a name, a path) can be added.
@@ -118,11 +122,25 @@ async fn run<T: Send + 'static>(
         .map_err(files_error)
 }
 
-fn store_for(services: &AppServices, session: &SessionState) -> Result<Store, AppError> {
+/// What a user is told when their files are not where `FILES_DIR` says
+/// (the paths and what to do are in the server's log).
+const STORAGE_MESSAGE: &str =
+    "Your files are not available right now: the server's file storage needs an administrator's attention. Nothing has been deleted.";
+
+fn storage_unavailable() -> AppError {
+    status(StatusCode::SERVICE_UNAVAILABLE, codes::STORAGE_UNAVAILABLE, STORAGE_MESSAGE)
+}
+
+async fn store_for(services: &AppServices, session: &SessionState) -> Result<Store, AppError> {
     if services.db_pool_manager.gate().is_deleted(&session.user_hash) {
         return Err(AppError::NotFound("This user's data is being removed".into()));
     }
-    Store::for_user(&services.config.data_dir, &session.user_hash).ok_or_else(|| AppError::BadRequest("Not a user".into()))
+    let store = Store::of(&services.config, &session.user_hash).ok_or_else(|| AppError::BadRequest("Not a user".into()))?;
+    // Also for what reaches the handlers without the guard (agents' tools).
+    crate::files::check_placement(&services.config, &services.db_pool_manager, &session.user_hash)
+        .await
+        .map_err(|_| storage_unavailable())?;
+    Ok(store)
 }
 
 /// The user's quota in bytes (`None`: no limit).
@@ -146,11 +164,19 @@ fn folder_of(f: &FileRow) -> i64 {
     f.parent_id.unwrap_or(0)
 }
 
-/// 404 `FILES_DISABLED` for every Files route unless `FILES_ENABLED`.
+/// 404 `FILES_DISABLED` for every Files route unless `FILES_ENABLED`; 503
+/// `FILES_STORAGE_UNAVAILABLE` while the user's files are not where
+/// `FILES_DIR` says ([`crate::files::check_placement`]), so Files is never
+/// shown without its contents nor written to the wrong place.
 pub async fn guard(req: Request, next: Next) -> Response {
-    let on = req.extensions().get::<Arc<AppConfig>>().is_some_and(|c| c.files_enabled);
-    if !on {
+    let Some(config) = req.extensions().get::<Arc<AppConfig>>().filter(|c| c.files_enabled).cloned() else {
         return status(StatusCode::NOT_FOUND, codes::DISABLED, "Files are not enabled on this server").into_response();
+    };
+    if config.files_dir().is_some()
+        && let (Some(session), Some(pools)) = (req.extensions().get::<SessionState>(), req.extensions().get::<Arc<crate::db::pool::DbPoolManager>>())
+        && crate::files::check_placement(&config, pools, &session.user_hash).await.is_err()
+    {
+        return storage_unavailable().into_response();
     }
     next.run(req).await
 }
@@ -817,7 +843,7 @@ async fn removing<T: Send + 'static>(
     session: &SessionState,
     f: impl FnOnce(&Connection) -> fdb::R<(T, Vec<String>)> + Send + 'static,
 ) -> Result<T, AppError> {
-    let store = store_for(services, session)?;
+    let store = store_for(services, session).await?;
     let lock = store::lock(&session.user_hash);
     let _held = lock.lock().await;
     let (out, gone) = run(services, session, f).await?;
@@ -968,7 +994,7 @@ pub async fn content(
         Ok((f.clone(), fdb::version(c, id, vid)?))
     })
     .await?;
-    let store = store_for(&services, &session)?;
+    let store = store_for(&services, &session).await?;
     let path = store.blob_path(&v.sha256);
     let etag = if Some(v.id) == f.current_version_id { f.etag.clone() } else { fdb::etag_for(v.id, &v.sha256) };
 
@@ -1050,7 +1076,7 @@ pub async fn preview_pdf(
     let Some(_slot) = converter.begin(&session.user_hash) else {
         return Ok(busy(StatusCode::TOO_MANY_REQUESTS, "Other previews are still being converted", "5"));
     };
-    let store = store_for(&services, &session)?;
+    let store = store_for(&services, &session).await?;
     let data = tokio::fs::read(store.blob_path(&v.sha256)).await.map_err(|e| {
         tracing::error!(file = id, error = %e, "Files: a version's blob could not be read");
         AppError::InternalError("The file's content is missing".into())
@@ -1099,7 +1125,7 @@ pub async fn preview_jpg(
         return Ok(res);
     }
     let too_large = || super::messages::office_preview::status(StatusCode::PAYLOAD_TOO_LARGE, "PREVIEW_TOO_LARGE", "The picture is too large to preview");
-    let store = store_for(&services, &session)?;
+    let store = store_for(&services, &session).await?;
     let blob = store.blob_path(&v.sha256);
     let missing = |e: std::io::Error| {
         tracing::error!(file = id, error = %e, "Files: a version's blob could not be read");
@@ -1176,7 +1202,7 @@ pub async fn thumb(
         h.insert(header::CACHE_CONTROL, cache);
         return Ok(res);
     }
-    let store = store_for(&services, &session)?;
+    let store = store_for(&services, &session).await?;
     let gate = services.db_pool_manager.gate().clone();
     let user_hash = session.user_hash.clone();
     let may_cache = move || crate::db::pool::valid_user_hash(&user_hash) && !gate.is_deleted(&user_hash);
@@ -1258,7 +1284,7 @@ pub async fn put_content(
     }
     let quota = quota(&services, &session).await?;
     let used = run(&services, &session, |c| fdb::usage(c).map(|u| u.used)).await?;
-    let store = store_for(&services, &session)?;
+    let store = store_for(&services, &session).await?;
     let replace = q.replace == Some(true) && created_by == "editor";
     // A save that may replace the current version may use its room too (the
     // transaction checks the quota exactly).
@@ -1287,7 +1313,7 @@ struct VersionSave {
 
 async fn save_version(services: &AppServices, session: &SessionState, save: VersionSave) -> Result<Response, AppError> {
     let VersionSave { id, staged, content, expected, quota, replace } = save;
-    let store = &store_for(services, session)?;
+    let store = &store_for(services, session).await?;
     let lock = store::lock(&session.user_hash);
     let _held = lock.lock().await;
     place(store, staged).await?;
@@ -1433,7 +1459,7 @@ pub async fn image_edit(
     if base.size as u64 > crate::files::max_upload_bytes(&services.config) {
         return Err(files_error(FilesError::TooLarge));
     }
-    let store = store_for(&services, &session)?;
+    let store = store_for(&services, &session).await?;
     let data = tokio::fs::read(store.blob_path(&base.sha256)).await.map_err(|e| {
         tracing::error!(file = id, error = %e, "Files: a version's blob could not be read");
         AppError::InternalError("The file's content is missing".into())
@@ -1701,7 +1727,7 @@ pub async fn upload(
     let mut multipart = multer::Multipart::new(form::Metered::new(body, meter.clone()), boundary);
     let on_existing = OnExisting::parse(q.conflict.as_deref()).ok_or_else(|| AppError::BadRequest("conflict is rename, version or fail".into()))?;
     let created_by = client_of(q.client.as_deref())?;
-    let store = store_for(&services, &session)?;
+    let store = store_for(&services, &session).await?;
     let mut slot = upload_slot(&store)?;
     let quota = quota(&services, &session).await?;
     let max = crate::files::max_upload_bytes(&services.config);
@@ -2087,7 +2113,7 @@ pub(crate) async fn save_agent_file(
 }
 
 async fn save_copy_as(services: &AppServices, session: &SessionState, saved: Saved, data: Vec<u8>, created_by: String) -> Result<Response, AppError> {
-    let store = store_for(services, session)?;
+    let store = store_for(services, session).await?;
     let quota = quota(services, session).await?;
     let used = run(services, session, |c| fdb::usage(c).map(|u| u.used)).await?;
     let room = quota.map(|q| q.saturating_sub(used)).unwrap_or(u64::MAX);

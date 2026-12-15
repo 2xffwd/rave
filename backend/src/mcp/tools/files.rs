@@ -558,7 +558,10 @@ the user can open the file in Rave under Files, in the folder given as path.",
     if ctx.services.db_pool_manager.gate().is_deleted(&ctx.session.user_hash) {
         return Err("This user's data is being removed".into());
     }
-    let st = store::Store::for_user(&ctx.services.config.data_dir, &ctx.session.user_hash).ok_or_else(|| ToolError::from("Not a user"))?;
+    let st = store::Store::of(&ctx.services.config, &ctx.session.user_hash).ok_or_else(|| ToolError::from("Not a user"))?;
+    if crate::files::check_placement(&ctx.services.config, &ctx.services.db_pool_manager, &ctx.session.user_hash).await.is_err() {
+        return Err("The user's files are not available right now (the server's file storage needs an administrator's attention)".into());
+    }
     let bytes = tokio::fs::read(st.blob_path(&v.sha256)).await.map_err(|e| {
         tracing::error!(file = id, error = %e, "MCP get_file_content: a version's blob is missing");
         ToolError::from("Rave could not read the file's content")

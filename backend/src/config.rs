@@ -605,6 +605,14 @@ pub struct AppConfig {
     #[serde(default = "default_files_max_upload_mb")]
     pub files_max_upload_mb: u64,
 
+    /// `FILES_DIR`: where Files keeps the users' file contents (their
+    /// blobs, thumbnails, unfinished uploads and import archives), one
+    /// directory per user (`FILES_DIR/<user>`), e.g. a NAS share. Unset:
+    /// `DATA_DIR/<user>/files`, as before. The database rows and the search
+    /// index stay in `DATA_DIR` either way. See [`AppConfig::check_files_dir`].
+    #[serde(default)]
+    pub files_dir: Option<String>,
+
     /// When search also asks the IMAP server (Dovecot FTS) for body matches:
     /// `auto` (default) until Rave's own index covers the mailbox (bodies and,
     /// with TIKA_URL, attachments), `always`, or `off`.
@@ -987,6 +995,63 @@ impl AppConfig {
         Ok(Some(OfficeEditor { url: u.as_str().trim_end_matches('/').to_string(), origin: u.origin().ascii_serialization() }))
     }
 
+    /// `FILES_DIR` when set (not blank).
+    pub fn files_dir(&self) -> Option<&str> {
+        self.files_dir.as_deref().map(str::trim).filter(|d| !d.is_empty())
+    }
+
+    /// At start, with Files on and `FILES_DIR` set: it must be an absolute
+    /// path that is neither `DATA_DIR` nor inside it (the point is another
+    /// place) nor inside or around what Rave serves (`STATIC_DIR`); it is
+    /// made when its parent exists, and must be a directory Rave can write
+    /// to. An error stops the server: Files would otherwise write where
+    /// nobody expects it.
+    pub fn check_files_dir(&self) -> Result<(), String> {
+        let Some(dir) = self.files_dir() else { return Ok(()) };
+        if !self.files_enabled {
+            tracing::warn!(files_dir = dir, "FILES_DIR is set but Files is off (FILES_ENABLED); it is not used");
+            return Ok(());
+        }
+        let path = std::path::Path::new(dir);
+        if !path.is_absolute() {
+            return Err(format!("FILES_DIR must be an absolute path, not {dir}"));
+        }
+        let canon = |p: &std::path::Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+        let inside = |a: &std::path::Path, b: &std::path::Path| a.starts_with(b);
+        // Compared as given and resolved (symlinks, `..`), the parent for a
+        // FILES_DIR that is not made yet.
+        let resolved = match path.parent() {
+            Some(parent) if !path.exists() => canon(parent).join(path.file_name().unwrap_or_default()),
+            _ => canon(path),
+        };
+        let data = canon(std::path::Path::new(&self.data_dir));
+        if inside(&resolved, &data) || inside(path, std::path::Path::new(&self.data_dir)) {
+            return Err(format!("FILES_DIR ({dir}) must not be DATA_DIR or inside it; unset it to keep the files in DATA_DIR"));
+        }
+        if inside(&data, &resolved) {
+            return Err(format!("FILES_DIR ({dir}) must not contain DATA_DIR ({})", self.data_dir));
+        }
+        let served = canon(std::path::Path::new(&self.static_dir));
+        if inside(&resolved, &served) || inside(&served, &resolved) {
+            return Err(format!("FILES_DIR ({dir}) must not be inside or around STATIC_DIR, which Rave serves"));
+        }
+        if !path.exists() {
+            if !path.parent().is_some_and(|p| p.is_dir()) {
+                return Err(format!("FILES_DIR ({dir}) does not exist, nor its parent; is the share mounted?"));
+            }
+            make_private_dir(path).map_err(|e| format!("FILES_DIR ({dir}) could not be made: {e}"))?;
+            tracing::info!(files_dir = dir, "FILES_DIR made");
+        }
+        if !path.is_dir() {
+            return Err(format!("FILES_DIR ({dir}) is not a directory"));
+        }
+        // Writable: a file made and removed again.
+        let probe = path.join(format!(".rave-write-test-{}", std::process::id()));
+        std::fs::write(&probe, b"").map_err(|e| format!("FILES_DIR ({dir}) is not writable for Rave: {e}"))?;
+        let _ = std::fs::remove_file(&probe);
+        Ok(())
+    }
+
     /// At start: an `OFFICE_EDITOR_URL` that cannot be used is logged once
     /// and dropped, so the editors are off.
     fn settle_office_editor(&mut self) {
@@ -995,6 +1060,14 @@ impl AppConfig {
             self.office_editor_url = None;
         }
     }
+}
+
+/// A directory only its owner may enter (0700 on Unix).
+fn make_private_dir(path: &std::path::Path) -> std::io::Result<()> {
+    let mut b = std::fs::DirBuilder::new();
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o700);
+    b.create(path)
 }
 
 fn default_ocr_concurrency() -> usize {
@@ -1607,6 +1680,51 @@ mod tests {
             std::env::remove_var("IMAP_HOST");
             std::env::remove_var("DATA_DIR");
         }
+    }
+
+    #[test]
+    fn files_dir_is_checked_and_made_at_start() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut config: AppConfig = figment::Figment::new().extract().unwrap();
+        config.data_dir = tmp.path().join("data").to_string_lossy().into_owned();
+        config.static_dir = tmp.path().join("static").to_string_lossy().into_owned();
+        std::fs::create_dir_all(&config.data_dir).unwrap();
+        std::fs::create_dir_all(&config.static_dir).unwrap();
+        assert_eq!(config.files_dir(), None);
+        assert!(config.check_files_dir().is_ok(), "unset: nothing to check");
+        config.files_dir = Some("  ".into());
+        assert_eq!(config.files_dir(), None, "blank is unset");
+
+        let files = tmp.path().join("share/files");
+        config.files_dir = Some(files.to_string_lossy().into_owned());
+        // Files off: not used, not checked.
+        assert!(config.check_files_dir().is_ok());
+        config.files_enabled = true;
+        assert!(config.check_files_dir().unwrap_err().contains("nor its parent"), "no parent: not made");
+        std::fs::create_dir_all(tmp.path().join("share")).unwrap();
+        config.check_files_dir().unwrap();
+        assert!(files.is_dir(), "made when the parent exists");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(std::fs::metadata(&files).unwrap().permissions().mode() & 0o777, 0o700);
+        }
+        assert_eq!(std::fs::read_dir(&files).unwrap().count(), 0, "the write test leaves nothing");
+
+        for bad in [
+            "relative/files".to_string(),
+            config.data_dir.clone(),
+            format!("{}/files", config.data_dir),
+            tmp.path().to_string_lossy().into_owned(),
+            format!("{}/files", config.static_dir),
+        ] {
+            config.files_dir = Some(bad.clone());
+            assert!(config.check_files_dir().is_err(), "{bad}");
+        }
+        let plain = tmp.path().join("a-file");
+        std::fs::write(&plain, b"x").unwrap();
+        config.files_dir = Some(plain.to_string_lossy().into_owned());
+        assert!(config.check_files_dir().unwrap_err().contains("not a directory"));
     }
 
     #[test]

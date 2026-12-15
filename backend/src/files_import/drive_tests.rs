@@ -270,7 +270,7 @@ impl Fx {
         let row = self.q(move |c| fdb::get(c, id).map_err(|e| format!("{e:?}"))).await;
         let v = self.q(move |c| fdb::versions(c, id).map_err(|e| format!("{e:?}"))).await;
         let sha = v.iter().find(|v| Some(v.id) == row.current_version_id).unwrap().sha256.clone();
-        let store = crate::files::store::Store::for_user(&self.env.config.data_dir, USER).unwrap();
+        let store = crate::files::store::Store::of(&self.env.config, USER).unwrap();
         std::fs::read(store.blob_path(&sha)).unwrap()
     }
 
@@ -421,7 +421,7 @@ async fn running_again_brings_what_is_new_or_changed_and_never_overwrites_local_
     let tree = fx.tree().await;
     let (a, b) = (tree[&format!("{TOP}/Work/a.txt")].id, tree[&format!("{TOP}/Work/Specs/b.pdf")].id);
     // b.pdf is edited here.
-    let store = crate::files::store::Store::for_user(&fx.env.config.data_dir, USER).unwrap();
+    let store = crate::files::store::Store::of(&fx.env.config, USER).unwrap();
     let mut slot = crate::files::store::begin_upload(&store).unwrap();
     let staged = crate::files::store::stage_bytes(&store, b"edited here".to_vec(), 1 << 20, 1 << 30, &mut slot).await.unwrap();
     let sha = staged.sha256.clone();

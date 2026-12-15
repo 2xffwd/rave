@@ -3,10 +3,13 @@
 //! `FILES_ENABLED`; the API is `crate::routes::files`.
 //!
 //! - [`names`]: what a name or an uploaded relative path may be.
-//! - [`store`]: the content-addressed blobs under `DATA_DIR/<user>/files`.
+//! - [`store`]: the content-addressed blobs under `DATA_DIR/<user>/files`,
+//!   or `FILES_DIR/<user>` ([`check_placement`] refuses Files for a user
+//!   whose files are not there).
 //! - [`db`]: the rows (migration V148), one transaction per change.
 //! - [`retention`]: which old versions go; [`maintain`] runs it with the
 //!   trash's 30 days and the stray-file sweeps.
+//! - [`relocate`]: `rav-email-server files-move`, the stores to `FILES_DIR`.
 //! - [`query`]: the search syntax; [`kinds`]: file kinds and mail machinery.
 //! - [`blank`]: the empty documents of *New*.
 //! - [`image_edit`]: quick edits of pictures (rotate, flip, resize, crop).
@@ -21,6 +24,7 @@ pub mod kinds;
 pub mod mail_thumbs;
 pub mod names;
 pub mod query;
+pub mod relocate;
 pub mod retention;
 pub mod store;
 pub mod text;
@@ -81,28 +85,109 @@ pub fn maintain(conn: &Connection, store: &store::Store, now: i64) -> db::R<Main
     Ok(Maintained { versions: drop.len(), trashed: old.len(), blobs: gone.len(), orphans })
 }
 
-/// Users with a Files directory.
-fn users_with_files(data_dir: &str) -> Vec<String> {
+/// Users with a Files directory (in `files_dir`, `FILES_DIR`, when set).
+fn users_with_files(data_dir: &str, files_dir: Option<&str>) -> Vec<String> {
     crate::db::pool::users_with_db(data_dir)
         .into_iter()
-        .filter(|u| std::path::Path::new(data_dir).join(u).join(store::DIR).is_dir())
+        .filter(|u| store::Store::for_user(data_dir, files_dir, u).is_some_and(|s| s.root().is_dir()))
         .collect()
+}
+
+/// Whether the user's database lists any version (whose blob must exist).
+fn has_versions(conn: &Connection) -> rusqlite::Result<bool> {
+    conn.query_row("SELECT EXISTS(SELECT 1 FROM file_versions)", [], |r| r.get(0))
+}
+
+/// How long a placement check's answer is kept (Files asks on every
+/// request, a grid of thumbnails is many).
+const PLACEMENT_TTL: Duration = Duration::from_secs(60);
+
+/// Placement answers by store directory (so another FILES_DIR is another
+/// answer), with when they were found.
+type Placements = std::collections::HashMap<std::path::PathBuf, (std::time::Instant, Option<store::Misplaced>)>;
+
+fn placements() -> std::sync::MutexGuard<'static, Placements> {
+    static MAP: std::sync::OnceLock<std::sync::Mutex<Placements>> = std::sync::OnceLock::new();
+    MAP.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// With `FILES_DIR` set: `Err` when the user's files are not where the rows
+/// expect them ([`store::misplaced`]), logged as an error with what to do.
+/// Files is then refused for the user (requests, imports, maintenance, the
+/// search's reader), so nothing looks lost and nothing is written to the
+/// wrong place. Answers are kept for [`PLACEMENT_TTL`]. Without `FILES_DIR`
+/// always `Ok` (nothing is looked at).
+pub async fn check_placement(config: &AppConfig, pools: &crate::db::pool::DbPoolManager, user: &str) -> Result<(), store::Misplaced> {
+    check_placement_in(&config.data_dir, config.files_dir(), pools, user).await
+}
+
+/// [`check_placement`] with `DATA_DIR` and `FILES_DIR` given.
+pub async fn check_placement_in(data_dir: &str, files_dir: Option<&str>, pools: &crate::db::pool::DbPoolManager, user: &str) -> Result<(), store::Misplaced> {
+    if files_dir.is_none() {
+        return Ok(());
+    }
+    let Some(st) = store::Store::for_user(data_dir, files_dir, user) else { return Ok(()) };
+    let key = st.root();
+    if let Some((at, answer)) = placements().get(&key).cloned()
+        && at.elapsed() < PLACEMENT_TTL
+    {
+        return answer.map_or(Ok(()), Err);
+    }
+    // No database, or one that cannot be read: nothing known to be listed
+    // (Files fails on its own then; a new user is never refused).
+    let has = if pools.gate().is_deleted(user) {
+        false
+    } else {
+        crate::db::pool::with_user_db(pools, user, |c| has_versions(c).map_err(|e| e.to_string())).await.unwrap_or(false)
+    };
+    let answer = tokio::task::spawn_blocking(move || store::misplaced(&st, has)).await.ok().flatten();
+    if let Some(m) = &answer {
+        tracing::error!(user = %user, "{}", m.log_message());
+    }
+    let mut map = placements();
+    if map.len() > 10_000 {
+        map.clear();
+    }
+    map.insert(key, (std::time::Instant::now(), answer.clone()));
+    answer.map_or(Ok(()), Err)
+}
+
+/// At start, with `FILES_DIR` set: every user whose files are not there
+/// is logged (as each one's first Files request would).
+async fn check_all_placements(config: &AppConfig, pools: &crate::db::pool::DbPoolManager) {
+    let mut refused = 0;
+    for user in crate::db::pool::users_with_db(&config.data_dir) {
+        if check_placement(config, pools, &user).await.is_err() {
+            refused += 1;
+        }
+    }
+    if refused > 0 {
+        tracing::error!(
+            users = refused,
+            files_dir = config.files_dir().unwrap_or_default(),
+            "Files: some users' files are not in FILES_DIR (see the errors above); Files is refused for them until that is fixed"
+        );
+    }
 }
 
 /// At start, remove uploads a crash left in `tmp/` (not one that began a
 /// moment ago); then every hour run
-/// [`maintain`] for every user with files. Only with `FILES_ENABLED`.
+/// [`maintain`] for every user with files. Only with `FILES_ENABLED`. With
+/// `FILES_DIR`, users whose files are not there are logged and skipped.
 pub fn spawn_sweep(config: Arc<AppConfig>, pools: Arc<crate::db::pool::DbPoolManager>) {
     if !config.files_enabled {
         return;
     }
     tokio::spawn(async move {
-        let data_dir = config.data_dir.clone();
-        let users = users_with_files(&data_dir);
+        if config.files_dir().is_some() {
+            check_all_placements(&config, &pools).await;
+        }
+        let users = users_with_files(&config.data_dir, config.files_dir());
+        let cfg = config.clone();
         let swept = tokio::task::spawn_blocking(move || {
             users
                 .iter()
-                .filter_map(|u| store::Store::for_user(&data_dir, u))
+                .filter_map(|u| store::Store::of(&cfg, u))
                 .map(|s| store::sweep_tmp(&s, store::TMP_STARTUP_AGE))
                 .sum::<usize>()
         })
@@ -115,11 +200,11 @@ pub fn spawn_sweep(config: Arc<AppConfig>, pools: Arc<crate::db::pool::DbPoolMan
         let mut interval = tokio::time::interval(Duration::from_secs(3600));
         loop {
             interval.tick().await;
-            for user in users_with_files(&config.data_dir) {
-                if pools.gate().is_deleted(&user) {
+            for user in users_with_files(&config.data_dir, config.files_dir()) {
+                if pools.gate().is_deleted(&user) || check_placement(&config, &pools, &user).await.is_err() {
                     continue;
                 }
-                let Some(store) = store::Store::for_user(&config.data_dir, &user) else { continue };
+                let Some(store) = store::Store::of(&config, &user) else { continue };
                 let lock = store::lock(&user);
                 let _held = lock.lock().await;
                 let s = store.clone();
@@ -203,7 +288,7 @@ mod tests {
     fn maintenance_prunes_versions_and_the_trash_and_their_blobs() {
         let dir = tempfile::TempDir::new().unwrap();
         std::fs::create_dir_all(dir.path().join("ab")).unwrap();
-        let store = store::Store::for_user(dir.path().to_str().unwrap(), "ab").unwrap();
+        let store = store::Store::for_user(dir.path().to_str().unwrap(), None, "ab").unwrap();
         let conn = crate::db::pool::open_test_db();
         let blob = |sha: &str| {
             let p = store.blob_path(sha);
