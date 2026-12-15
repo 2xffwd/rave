@@ -16,6 +16,7 @@ version may change configuration or behaviour. Details of each change are in
 
 ### Changed
 
+- **Excel previews no longer need Gotenberg.** rave-office's converter (`OFFICE_CLI_URL`) now previews `.xlsx`, `.xlsm`, `.xltx` and `.xltm` with ArtCraft's `gridcraft-cli`: every visible sheet as it prints, with its print area, scaling, orientation and headers, in tens of milliseconds instead of LibreOffice's second. `.ods` goes to Gotenberg first (GridCraft reads only its data, not its styles or page setup) and to the converter without it; `.xls` and `.odp` still need Gotenberg or download. A spreadsheet that prints to more than 1000 pages is not previewed by the converter (`CONVERT_MAX_PAGES`). Until a GridCraft release has the fix for blank pages from formatted empty cells ([gridcraft#5445](https://github.com/storytold/gridcraft/pull/5445)), the image carries `gridcraft-cli` from [a fork release](https://github.com/henrikekblad/gridcraft/releases/tag/rave-0.20.0-printrange1) with it, pinned by checksum; see [upstream workarounds](deploy/office/README.md#upstream-workarounds) (W10). The image grows by about 25 MB.
 - **Files is on by default in the all-in-one image and the umbrelOS and CasaOS apps** (`FILES_ENABLED=false` turns it off); the Unraid template has a Files field and describes 0.18's attachment search without Tika.
 
 ### Fixed

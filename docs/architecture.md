@@ -21,7 +21,7 @@ flowchart LR
         Tika["Apache Tika<br/>Older formats"]
         Editors["Document editors<br/>rave-office, own origin"]
         Converter["Office converter<br/>rave-office"]
-        Office["Gotenberg<br/>Spreadsheet previews"]
+        Office["Gotenberg<br/>XLS/ODP previews"]
         Matrix["Matrix homeserver"]
         Bridges["Chat bridges"]
         Matrix --- Bridges
@@ -40,7 +40,7 @@ flowchart LR
     Clients -->|HTTPS| Editors
     Rave -->|Older formats| Tika
     Rave -->|Office previews| Converter
-    Rave -->|Spreadsheet previews| Office
+    Rave -->|XLS/ODP previews| Office
     Rave <-->|Matrix client API| Matrix
 ```
 

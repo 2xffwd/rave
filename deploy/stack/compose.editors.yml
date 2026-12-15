@@ -11,10 +11,10 @@
 # Two services from one image (deploy/office): `office` serves ArtCraft's
 # editors (WordCraft, GridCraft, DeckCraft, PdfCraft, PhotoCraft) to the
 # browser; `office-convert` (defined in compose.convert.yml, which this file
-# extends) turns doc/docx/odt/rtf/ppt/pptx into PDF for the preview with
-# ArtCraft's command-line tools, on a network of its own with no way out.
-# With compose.office.yml too, Gotenberg keeps spreadsheets and the other
-# formats and takes over when the tools fail. See README, "Document editors".
+# extends) turns doc/docx/odt/rtf/ppt/pptx/xlsx/xlsm/xltx/xltm/ods into PDF
+# for the preview with ArtCraft's command-line tools, on a network of its own
+# with no way out. With compose.office.yml too, Gotenberg keeps xls, odp and
+# the styles of ods files, and takes over when the tools fail. See README, "Document editors".
 services:
   office:
     # Published with each Rave release (amd64, arm64) and pinned to this

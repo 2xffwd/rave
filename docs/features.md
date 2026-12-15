@@ -127,9 +127,10 @@ More in [attachment search](attachment-search.md).
   when zoomed, and its view turns a quarter with `R`/`Shift+R` for a photo lying on its side;
   *Quick edit* rotates, flips, resizes (*For mail*, 50 % or a long side in pixels) or crops it
   on the server, previewed first, and saves the result to Files as a copy.
-  Word, PowerPoint, OpenDocument text and RTF files open as PDF too when the server converts them
-  ([rave-office](../deploy/stack/README.md#office-previews)'s converter, `OFFICE_CLI_URL`), and
-  spreadsheets and OpenDocument presentations when it also has the optional Gotenberg
+  Word, PowerPoint, Excel, OpenDocument text and spreadsheet, and RTF files open as PDF too when
+  the server converts them ([rave-office](../deploy/stack/README.md#office-previews)'s converter,
+  `OFFICE_CLI_URL`; a spreadsheet shows every sheet as it prints), and old Excel files (`.xls`)
+  and OpenDocument presentations when it also has the optional Gotenberg
   (`OFFICE_CONVERTER_URL`); otherwise they download.
 - Print a message from the toolbar's *⋯* menu, also on phones and in the Android app (Android's
   print service, or *Save as PDF*).
@@ -633,9 +634,9 @@ without them.
   rebuilt with a fix for its font box until a WordCraft release has it,
   [known issues](../deploy/office/README.md#known-issues-beta)).
 - **Previews from the same image**: with `OFFICE_CLI_URL` (rave-office's converter) Word,
-  OpenDocument text, RTF and PowerPoint previews come from ArtCraft's command-line tools, many
-  times faster than LibreOffice; spreadsheets and `.odp` stay on Gotenberg (`OFFICE_CONVERTER_URL`), which also
-  takes over when the tools cannot read a file.
+  OpenDocument text, RTF, PowerPoint and Excel previews come from ArtCraft's command-line tools,
+  many times faster than LibreOffice; `.xls` and `.odp` stay on Gotenberg (`OFFICE_CONVERTER_URL`),
+  which also goes first for `.ods` and takes over when the tools cannot read a file.
 
 ### Phone and desktop
 

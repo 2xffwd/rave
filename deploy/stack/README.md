@@ -26,9 +26,9 @@ attachments.
 - **office** (optional, [Document editors](#document-editors-beta)): the same image serving the
   editors for Files to the browser at a host name of their own (`compose.editors.yml`, which
   brings `office-convert` too).
-- **gotenberg** (optional, [Office previews](#office-previews)): previews of spreadsheets
-  (`.xls`, `.xlsx`, `.ods`) and OpenDocument presentations (`.odp`), and a second try at files
-  `office-convert` cannot read, on a network of its own. About 1 GB to download.
+- **gotenberg** (optional, [Office previews](#office-previews)): previews of old Excel files
+  (`.xls`) and OpenDocument presentations (`.odp`), `.ods` with its styles, and a second try at
+  files `office-convert` cannot read, on a network of its own. About 1 GB to download.
 - **matrix** and the **bridges** (optional, [Chat](#chat)): an internal Matrix homeserver
   (Continuwuity) and the mautrix bridges to WhatsApp, Signal, Telegram, Google Messages, Slack,
   Messenger and more. The homeserver has no way out; each bridge has its own way out to its
@@ -788,13 +788,15 @@ open in the preview like a PDF: a converter turns them into PDF and Rave shows i
 viewer. Without a converter they are offered for download. There are two, both optional:
 
 - **`office-convert`** (`compose.convert.yml`), from the `rave-office` image, previews `.doc`,
-  `.docx`, `.odt`, `.rtf`, `.ppt` and `.pptx` with ArtCraft's command-line tools, 5–20 times
-  faster than LibreOffice. Start here. It needs no second host name and no Files; the
+  `.docx`, `.odt`, `.rtf`, `.ppt`, `.pptx` and Excel files (`.xlsx`, `.xlsm`, `.xltx`, `.xltm`:
+  every sheet, as it prints) with ArtCraft's command-line tools, 5–20 times faster than
+  LibreOffice. Start here. It needs no second host name and no Files; the
   [document editors](#document-editors-beta) (`compose.editors.yml`) bring the same converter, so
   with them you need not add it.
-- **Gotenberg** (`compose.office.yml`, below) adds previews of spreadsheets (`.xls`, `.xlsx`,
-  `.ods`) and OpenDocument presentations (`.odp`), and takes over when `office-convert` cannot
-  read a file. It is LibreOffice, about 1 GB to download; without it those files download
+- **Gotenberg** (`compose.office.yml`, below) adds previews of old Excel files (`.xls`) and
+  OpenDocument presentations (`.odp`), previews `.ods` with its styles and page setup
+  (`office-convert` shows only its data), and takes over when `office-convert` cannot read a
+  file. It is LibreOffice, about 1 GB to download; without it `.xls` and `.odp` download
   instead.
 
 **The converter.** In `.env`:
@@ -806,7 +808,7 @@ COMPOSE_FILE=docker-compose.yml:compose.convert.yml   # with other overrides: jo
 ```
 
 then `docker compose up -d`. The override adds the `office-convert` service
-(`ghcr.io/henrikekblad/rave-office`, pinned to this release, about 470 MB) on a network of its
+(`ghcr.io/henrikekblad/rave-office`, pinned to this release, about 500 MB) on a network of its
 own with no way out (`office-cli`), and sets `OFFICE_CLI_URL=http://office-convert:3000` for
 Rave; `/api/health` then lists `office_preview`. Its isolation is described under
 [Document editors](#document-editors-beta).
@@ -907,10 +909,11 @@ only).
 **Which converter.** `compose.editors.yml` extends the `office-convert` service of
 `compose.convert.yml`, so the converter is defined once: the editors' file alone gives it, and
 listing both files gives the same single service. With the converter alone (either file), Word,
-OpenDocument text (`.odt`), RTF and PowerPoint files are previewed (by the CLIs) and spreadsheets
-(also `.ods`) and OpenDocument presentations (`.odp`) download. With `compose.office.yml` too, Gotenberg takes those, and any
-file the CLIs fail on; the CLIs then get half
-of `OFFICE_PREVIEW_TIMEOUT_SECS`, Gotenberg the rest. Same allow-list, size limit, per-user limit
+OpenDocument text (`.odt`), RTF, PowerPoint, Excel and OpenDocument spreadsheet (`.ods`, data
+only) files are previewed (by the CLIs) and old Excel files (`.xls`) and OpenDocument
+presentations (`.odp`) download. With `compose.office.yml` too, Gotenberg takes those, goes first
+for `.ods`, and gets any file the CLIs fail on; whichever goes first then gets half of
+`OFFICE_PREVIEW_TIMEOUT_SECS`, the other the rest. Same allow-list, size limit, per-user limit
 and cache as above; the cache does not care which converter made a PDF.
 
 **Isolation.** The editors' origin only ever gets the bytes of the file being edited, by
