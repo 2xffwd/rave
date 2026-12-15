@@ -1266,7 +1266,7 @@ pub fn create_router(svc: AppServices) -> Router {
         // Signed, cookie-less (see routes/image_proxy.rs); 404 unless IMAGE_PROXY_ENABLED.
         .route("/img/{user}/{exp}/{sig}/{u}", get(image_proxy::serve))
         // Pictures in notifications: signed per user, picture and a few minutes, cookie-less (crate::push_images).
-        .route("/push/img/{user}/{exp}/{sig}/{kind}/{t}", get(crate::push_images::serve))
+        .route("/push/img/{token}", get(crate::push_images::serve))
         // Signed the same way; 404 unless LINK_PROXY_ENABLED.
         .route("/link/{user}", get(link_proxy::redirect))
         // Google returns the browser here after login; the user comes from the signed state.

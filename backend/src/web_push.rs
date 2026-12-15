@@ -1666,7 +1666,9 @@ mod tests {
 
     #[cfg(feature = "matrix")]
     fn test_sign(t: &crate::push_images::Target) -> Option<String> {
-        Some(crate::push_images::sign_with(b"test key", "user", t, 1_800_000_000))
+        // A real token, tagged with its kind so the tests can tell them apart.
+        let sealer = crate::secret_box::SecretBox::derive(b"test key", "push-img", false);
+        crate::push_images::sign_with(&sealer, "user", t, 1_800_000_000).map(|p| format!("{p}{}", t.kind()))
     }
 
     #[cfg(feature = "matrix")]
@@ -1678,8 +1680,8 @@ mod tests {
         assert_eq!((p["sender"].as_str(), p["room"].as_str(), p["group"].as_bool()), (Some("Anna"), Some("Family"), Some(true)));
         assert_eq!(p["room_key"], short_key("!fam:example.org"));
         assert_eq!(p["sender_key"], short_key("@anna:example.org"));
-        assert!(p["avatar"].as_str().unwrap().starts_with("/api/push/img/user/") && p["avatar"].as_str().unwrap().contains("/a/"));
-        assert!(p["image"].as_str().unwrap().contains("/t/"));
+        assert!(p["avatar"].as_str().unwrap().starts_with("/api/push/img/") && p["avatar"].as_str().unwrap().ends_with('a'));
+        assert!(p["image"].as_str().unwrap().ends_with('t'));
         assert!(p.get("count").is_none() && p.get("unread").is_none());
         // One person: no `group`.
         let mut m = chat_msg(Some("Hi"), None);

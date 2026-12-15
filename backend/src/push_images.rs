@@ -7,17 +7,16 @@
 //! signed path instead, and the app (or the service worker) fetches it with a
 //! short timeout, showing the text alone when that fails or takes too long.
 //!
-//! `GET /api/push/img/{user}/{exp}/{sig}/{kind}/{target}` needs no session
-//! (the push handler has none):
-//! - `kind` is `a` (an avatar, at most [`AVATAR_PX`] px) or `t` (a chat
-//!   picture's thumbnail, at most [`THUMB_PX`] px); a path signed for one
-//!   kind serves nothing of the other.
-//! - `target` names one picture (base64url): a mail sender's address, a chat
+//! `GET /api/push/img/{token}` needs no session (the push handler has none):
+//! - the token is sealed (AES-256-GCM, a key of its own derived from
+//!   `push_img.key`) over the user, the expiry and one picture, so a path
+//!   works only for the user it was made for, only for its picture, and
+//!   only for [`TTL_SECS`]; and it says nothing to whoever sees it (a
+//!   proxy's access log: no user hash, address or room).
+//! - The picture is an avatar (at most [`AVATAR_PX`] px) or a chat picture's
+//!   thumbnail (at most [`THUMB_PX`] px): a mail sender's address, a chat
 //!   member's `mxc://` avatar on one of the user's accounts, or a message
 //!   (room and event) whose thumbnail is wanted. Nothing else can be named.
-//! - `sig` is an HMAC-SHA256 over all of that, the user and the expiry, with
-//!   a key of its own (`push_img.key`): a path works only for the user it was
-//!   made for, only for its picture, and only for [`TTL_SECS`].
 //! - A thumbnail is the sender's thumbnail (decrypted in an encrypted room) or
 //!   the homeserver's of a plain picture, never the original
 //!   ([`crate::matrix::media::fetch_list_thumbnail`]). Everything is decoded
@@ -47,12 +46,9 @@ use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
-use hmac::{KeyInit, Mac, SimpleHmac};
-use sha2::Sha256;
 
 use crate::db;
-
-type HmacSha256 = SimpleHmac<Sha256>;
+use crate::secret_box::SecretBox;
 
 /// How long a signed path works: enough for a push to arrive and be shown,
 /// not to be kept.
@@ -61,10 +57,11 @@ pub const TTL_SECS: i64 = 15 * 60;
 pub const AVATAR_PX: u32 = 96;
 /// Longest side of a thumbnail, pixels.
 pub const THUMB_PX: u32 = 320;
-/// Bytes of the signature (hex in the path).
-const TAG_BYTES: usize = 16;
-/// Longest target accepted (base64url characters).
-const MAX_TARGET: usize = 600;
+/// Longest token made or accepted (base64url characters): a room and an
+/// event id of 255 bytes each fit; longer is no picture, not a refused one.
+const MAX_TOKEN: usize = 1024;
+/// What the sealed token is bound to.
+const AAD: &str = "rave-push-img v2";
 /// A picture that takes longer than this to find is not served.
 const FETCH_TIMEOUT: Duration = Duration::from_secs(6);
 /// The largest thumbnail decoded: a side, and pixels in all (from the header,
@@ -92,7 +89,7 @@ const PATH_PREFIX: &str = "/api/push/img/";
 const _: () = assert!(TTL_SECS <= 30 * 60);
 
 struct State {
-    secret: Vec<u8>,
+    sealer: SecretBox,
     db: Arc<db::pool::DbPoolManager>,
 }
 
@@ -155,7 +152,7 @@ impl Cache {
 /// Load (or make) the key at startup.
 pub fn init(data_dir: &str, db: Arc<db::pool::DbPoolManager>) -> Result<(), String> {
     let secret = crate::link_proxy::load_or_create_key_file(data_dir, "push_img.key")?;
-    let _ = STATE.set(State { secret, db });
+    let _ = STATE.set(State { sealer: sealer(&secret), db });
     Ok(())
 }
 
@@ -180,86 +177,70 @@ impl Target {
         }
     }
 
-    fn encode(&self) -> String {
-        let raw = match self {
+    /// The picture as the token holds it: its shape and parts on lines.
+    fn raw(&self) -> String {
+        match self {
             Target::MailAvatar { email } => format!("m\n{email}"),
             Target::ChatAvatar { account, mxc } => format!("c\n{account}\n{mxc}"),
             Target::ChatThumb { room, event } => format!("r\n{room}\n{event}"),
-        };
-        B64.encode(raw.as_bytes())
+        }
     }
 
-    fn decode(kind: &str, b64: &str) -> Option<Target> {
-        if b64.len() > MAX_TARGET {
-            return None;
-        }
-        let raw = String::from_utf8(B64.decode(b64).ok()?).ok()?;
+    fn parse(raw: &str) -> Option<Target> {
         if raw.chars().any(|c| c.is_control() && c != '\n') {
             return None;
         }
         let parts: Vec<&str> = raw.split('\n').collect();
-        let t = match parts.as_slice() {
+        Some(match parts.as_slice() {
             ["m", email] if !email.is_empty() => Target::MailAvatar { email: email.to_string() },
             ["c", account, mxc] if matches!(*account, "main" | "external") && mxc.starts_with("mxc://") => {
                 Target::ChatAvatar { account: account.to_string(), mxc: mxc.to_string() }
             }
             ["r", room, event] if room.starts_with('!') && event.starts_with('$') => Target::ChatThumb { room: room.to_string(), event: event.to_string() },
             _ => return None,
-        };
-        (t.kind() == kind).then_some(t)
+        })
     }
 }
 
-fn mac(secret: &[u8], user: &str, exp: i64, kind: &str, target: &str) -> Vec<u8> {
-    let mut m = HmacSha256::new_from_slice(secret).expect("HMAC accepts any key length");
-    for part in [b"rave-push-img".as_slice(), kind.as_bytes(), target.as_bytes(), user.as_bytes()] {
-        m.update(part);
-        m.update(b"\0");
-    }
-    m.update(&exp.to_be_bytes());
-    m.finalize().into_bytes()[..TAG_BYTES].to_vec()
+/// The token's key from the key file.
+fn sealer(secret: &[u8]) -> SecretBox {
+    SecretBox::derive(secret, "push-img", false)
 }
 
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
-}
-
-fn unhex(s: &str) -> Option<Vec<u8>> {
-    if s.len() != TAG_BYTES * 2 {
-        return None;
-    }
-    (0..s.len() / 2).map(|i| u8::from_str_radix(s.get(i * 2..i * 2 + 2)?, 16).ok()).collect()
-}
-
-/// The path for `target`, for `user`, working until `now + TTL_SECS`.
-pub fn sign_with(secret: &[u8], user: &str, target: &Target, now: i64) -> String {
+/// The path for `target`, for `user`, working until `now + TTL_SECS`; None
+/// when the picture's name is too long for a path.
+pub fn sign_with(sealer: &SecretBox, user: &str, target: &Target, now: i64) -> Option<String> {
     let exp = now + TTL_SECS;
-    let (kind, t) = (target.kind(), target.encode());
-    let sig = hex(&mac(secret, user, exp, kind, &t));
-    format!("{PATH_PREFIX}{user}/{exp}/{sig}/{kind}/{t}")
+    let plain = format!("{user}\n{exp}\n{}", target.raw());
+    let token = B64.encode(sealer.seal(AAD, plain.as_bytes()));
+    (token.len() <= MAX_TOKEN).then(|| format!("{PATH_PREFIX}{token}"))
 }
 
 /// [`sign_with`] the server's key; None before [`init`].
 pub fn sign(user: &str, target: &Target) -> Option<String> {
     let state = STATE.get()?;
-    Some(sign_with(&state.secret, user, target, chrono::Utc::now().timestamp()))
+    sign_with(&state.sealer, user, target, chrono::Utc::now().timestamp())
 }
 
-/// Check a path's parts: the picture it names, or why not.
-pub fn verify_with(secret: &[u8], user: &str, exp: i64, sig: &str, kind: &str, target: &str, now: i64) -> Result<Target, &'static str> {
+/// Open a path's token: the user and the picture it names, or why not.
+pub fn verify_with(sealer: &SecretBox, token: &str, now: i64) -> Result<(String, Target), &'static str> {
+    if token.len() > MAX_TOKEN {
+        return Err("too long");
+    }
+    let sealed = B64.decode(token).map_err(|_| "not a token")?;
+    let (plain, _) = sealer.open(AAD, &sealed).ok_or("bad token")?;
+    let plain = String::from_utf8(plain).map_err(|_| "bad token")?;
+    let mut parts = plain.splitn(3, '\n');
+    let (Some(user), Some(exp), Some(raw)) = (parts.next(), parts.next(), parts.next()) else { return Err("bad token") };
+    let exp: i64 = exp.parse().map_err(|_| "bad token")?;
     if exp < now {
         return Err("expired");
     }
     if exp > now + TTL_SECS + 60 {
         return Err("expiry too far ahead");
     }
-    let provided = unhex(sig).ok_or("bad signature")?;
-    let expected = mac(secret, user, exp, kind, target);
-    let same = provided.len() == expected.len() && provided.iter().zip(&expected).fold(0u8, |acc, (a, b)| acc | (a ^ b)) == 0;
-    if !same {
-        return Err("bad signature");
-    }
-    Target::decode(kind, target).ok_or("bad target")
+    let target = Target::parse(raw).ok_or("bad target")?;
+    Ok((user.to_string(), target))
 }
 
 /// Shrink picture bytes to an avatar ([`AVATAR_PX`]) or a thumbnail
@@ -284,17 +265,17 @@ pub fn shrink(data: &[u8], avatar: bool) -> Option<(Vec<u8>, &'static str)> {
     }
 }
 
-/// `GET /api/push/img/{user}/{exp}/{sig}/{kind}/{target}`
-pub async fn serve(Path((user, exp, sig, kind, target)): Path<(String, i64, String, String, String)>) -> Response {
+/// `GET /api/push/img/{token}`
+pub async fn serve(Path(token): Path<String>) -> Response {
     let Some(state) = STATE.get() else { return StatusCode::NOT_FOUND.into_response() };
-    let t = match verify_with(&state.secret, &user, exp, &sig, &kind, &target, chrono::Utc::now().timestamp()) {
-        Ok(t) => t,
+    let (user, t) = match verify_with(&state.sealer, &token, chrono::Utc::now().timestamp()) {
+        Ok(found) => found,
         Err(reason) => {
             tracing::debug!(reason, "Push picture refused");
             return StatusCode::NOT_FOUND.into_response();
         }
     };
-    let key = format!("{user}\0{kind}\0{target}");
+    let key = format!("{user}\n{}", t.raw());
     let Some((bytes, mime)) = CACHE.get_or_make(key, chrono::Utc::now().timestamp(), || make(state, &user, &t)).await else {
         return StatusCode::NOT_FOUND.into_response();
     };
@@ -369,15 +350,16 @@ async fn fetch(state: &State, user: &str, t: &Target) -> Option<Vec<u8>> {
 mod tests {
     use super::*;
 
-    const KEY: &[u8] = b"0123456789abcdef0123456789abcdef";
     const ALICE: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-    const BOB: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 
-    fn parts(path: &str) -> (String, i64, String, String, String) {
-        let rest = path.strip_prefix(PATH_PREFIX).unwrap();
-        let p: Vec<&str> = rest.split('/').collect();
-        assert_eq!(p.len(), 5, "{path}");
-        (p[0].to_string(), p[1].parse().unwrap(), p[2].to_string(), p[3].to_string(), p[4].to_string())
+    fn key() -> SecretBox {
+        sealer(b"0123456789abcdef0123456789abcdef")
+    }
+
+    fn token(path: &str) -> &str {
+        let token = path.strip_prefix(PATH_PREFIX).unwrap();
+        assert!(!token.contains('/') && token.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'), "{path}");
+        token
     }
 
     fn thumb() -> Target {
@@ -385,61 +367,73 @@ mod tests {
     }
 
     #[test]
-    fn a_signed_path_names_its_picture_for_its_user() {
+    fn a_path_names_its_picture_for_its_user() {
         let now = 1_800_000_000;
         for t in [
             thumb(),
             Target::MailAvatar { email: "anna@example.com".into() },
             Target::ChatAvatar { account: "main".into(), mxc: "mxc://example.org/abc".into() },
         ] {
-            let (user, exp, sig, kind, target) = parts(&sign_with(KEY, ALICE, &t, now));
-            assert_eq!(user, ALICE);
-            assert_eq!(exp, now + TTL_SECS);
-            assert_eq!(verify_with(KEY, &user, exp, &sig, &kind, &target, now + 60), Ok(t));
+            let path = sign_with(&key(), ALICE, &t, now).unwrap();
+            assert_eq!(verify_with(&key(), token(&path), now + 60), Ok((ALICE.to_string(), t)));
         }
+    }
+
+    #[test]
+    fn a_path_tells_nothing_of_whom_or_what() {
+        let t = Target::MailAvatar { email: "anna@example.com".into() };
+        let path = sign_with(&key(), ALICE, &t, 1_800_000_000).unwrap();
+        assert!(!path.contains(ALICE) && !path.contains(&B64.encode(t.raw())) && !path.contains("anna"), "{path}");
+        // Two pushes of the same picture: two unrelated paths.
+        assert_ne!(path, sign_with(&key(), ALICE, &t, 1_800_000_000).unwrap());
     }
 
     #[test]
     fn paths_expire_within_minutes() {
         let now = 1_800_000_000;
-        let (user, exp, sig, kind, target) = parts(&sign_with(KEY, ALICE, &thumb(), now));
-        assert!(verify_with(KEY, &user, exp, &sig, &kind, &target, now + TTL_SECS).is_ok());
-        assert_eq!(verify_with(KEY, &user, exp, &sig, &kind, &target, now + TTL_SECS + 1), Err("expired"));
-        // A later expiry is not something this server signed.
-        assert!(verify_with(KEY, &user, exp + 3600, &sig, &kind, &target, now).is_err());
+        let path = sign_with(&key(), ALICE, &thumb(), now).unwrap();
+        assert!(verify_with(&key(), token(&path), now + TTL_SECS).is_ok());
+        assert_eq!(verify_with(&key(), token(&path), now + TTL_SECS + 1), Err("expired"));
+        // Made with a clock far ahead: not something this server signed now.
+        let ahead = sign_with(&key(), ALICE, &thumb(), now + 3600).unwrap();
+        assert_eq!(verify_with(&key(), token(&ahead), now), Err("expiry too far ahead"));
     }
 
     #[test]
-    fn another_user_is_refused() {
+    fn a_changed_or_foreign_token_is_refused() {
         let now = 1_800_000_000;
-        let (_, exp, sig, kind, target) = parts(&sign_with(KEY, ALICE, &thumb(), now));
-        assert_eq!(verify_with(KEY, BOB, exp, &sig, &kind, &target, now), Err("bad signature"));
+        let path = sign_with(&key(), ALICE, &thumb(), now).unwrap();
+        let t = token(&path);
+        // One character changed.
+        let mut chars: Vec<char> = t.chars().collect();
+        let i = chars.len() / 2;
+        chars[i] = if chars[i] == 'A' { 'B' } else { 'A' };
+        let changed: String = chars.into_iter().collect();
+        assert!(verify_with(&key(), &changed, now).is_err());
+        // Another server's key.
+        assert_eq!(verify_with(&sealer(b"another key, another server....."), t, now), Err("bad token"));
+        // Garbage, and too long.
+        assert!(verify_with(&key(), "zz", now).is_err());
+        assert_eq!(verify_with(&key(), &"A".repeat(MAX_TOKEN + 1), now), Err("too long"));
     }
 
     #[test]
-    fn a_path_reaches_nothing_but_its_picture() {
-        let now = 1_800_000_000;
-        let (user, exp, sig, kind, target) = parts(&sign_with(KEY, ALICE, &thumb(), now));
-        // Another kind (an avatar path for the thumbnail) or another target.
-        assert!(verify_with(KEY, &user, exp, &sig, "a", &target, now).is_err());
-        let other = Target::ChatThumb { room: "!room:example.org".into(), event: "$other:example.org".into() }.encode();
-        assert_eq!(verify_with(KEY, &user, exp, &sig, &kind, &other, now), Err("bad signature"));
-        // Another key (another server).
-        assert!(verify_with(b"another key", &user, exp, &sig, &kind, &target, now).is_err());
-        // Garbage.
-        assert!(verify_with(KEY, &user, exp, "zz", &kind, &target, now).is_err());
+    fn a_picture_named_too_long_for_a_path_gets_none() {
+        let long = Target::ChatThumb { room: format!("!{}:example.org", "r".repeat(255)), event: format!("${}:example.org", "e".repeat(255)) };
+        let path = sign_with(&key(), ALICE, &long, 1_800_000_000).unwrap();
+        assert!(path.len() - PATH_PREFIX.len() <= MAX_TOKEN);
+        let longer = Target::ChatAvatar { account: "main".into(), mxc: format!("mxc://example.org/{}", "m".repeat(800)) };
+        assert_eq!(sign_with(&key(), ALICE, &longer, 1_800_000_000), None, "not signed and then refused");
     }
 
     #[test]
-    fn targets_of_the_wrong_kind_or_shape_do_not_decode() {
-        let avatar = Target::MailAvatar { email: "anna@example.com".into() }.encode();
-        assert!(Target::decode("t", &avatar).is_none());
-        let bad = B64.encode(b"r\nnot-a-room\n$e");
-        assert!(Target::decode("t", &bad).is_none());
-        let bad = B64.encode(b"c\nsomeone-else\nmxc://x/y");
-        assert!(Target::decode("a", &bad).is_none());
-        let bad = B64.encode(b"c\nmain\nhttps://example.org/a.png");
-        assert!(Target::decode("a", &bad).is_none());
+    fn targets_of_the_wrong_shape_do_not_parse() {
+        assert!(Target::parse("r\nnot-a-room\n$e").is_none());
+        assert!(Target::parse("c\nsomeone-else\nmxc://x/y").is_none());
+        assert!(Target::parse("c\nmain\nhttps://example.org/a.png").is_none());
+        assert!(Target::parse("m\n").is_none());
+        assert!(Target::parse("m\nanna@example.com\u{0}").is_none());
+        assert_eq!(Target::parse("m\nanna@example.com"), Some(Target::MailAvatar { email: "anna@example.com".into() }));
     }
 
     #[test]
