@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { Menu, Settings } from "lucide-react";
+import { Menu, Search, Settings } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/Sheet";
 import type { SettingsTabId } from "@/lib/settingsRegistry";
@@ -34,6 +34,26 @@ export function DrawerItem({
       <span className="min-w-0 flex-1 truncate text-left">{label}</span>
       {count ? <span className="text-xs text-muted-foreground">{count}</span> : null}
     </Button>
+  );
+}
+
+/**
+ * "Search everything" at the top of a phone's menu (the rail's search button
+ * is not there below `lg:`): opens the global search.
+ */
+export function SearchEverythingItem({ onDone, className }: { onDone?: () => void; className?: string }) {
+  const tn = useTranslations("nav");
+  return (
+    <div className={className}>
+      <DrawerItem
+        icon={<Search className="size-4" />}
+        label={tn("searchEverythingMenu")}
+        onClick={() => {
+          onDone?.();
+          useUiStore.getState().setGlobalSearchOpen(true);
+        }}
+      />
+    </div>
   );
 }
 
@@ -83,7 +103,10 @@ export function TabDrawer({
       className="shadow-xl"
     >
       {/* No heading: the tab's own header already names it (the sheet's title does here). */}
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 pt-3">{children?.(close)}</div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-2 pt-3">
+        <SearchEverythingItem onDone={close} className="mb-1 border-b border-sidebar-border pb-1" />
+        {children?.(close)}
+      </div>
       <div className="border-t border-sidebar-border p-2">
         <Button
           variant="ghost"

@@ -143,7 +143,8 @@
     "markAllBoardsSeenFailed": "Impossibile segnare le bacheche come viste",
     "openChangedBoard": "Apri {name} ({count})",
     "files": "File",
-    "searchEverything": "Cerca ovunque (Ctrl+K)"
+    "searchEverything": "Cerca ovunque (Ctrl+K)",
+    "searchEverythingMenu": "Cerca ovunque"
   },
   "swipe": {
     "actions": {

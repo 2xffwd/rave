@@ -48,6 +48,7 @@ import { useFolderYears } from "@/hooks/useFolderYears";
 import { useFolderSources } from "@/hooks/useFolderSources";
 import { ProviderIcon } from "@/components/settings/accounts/ProviderIcon";
 import { accountLabels, providerOf, withAddress } from "@/components/settings/accounts/model";
+import { SearchEverythingItem } from "@/components/shared/TabDrawer";
 
 // ---------------------------------------------------------------------------
 // Public helpers (used by MessageList and other components)
@@ -1028,6 +1029,8 @@ export function FolderTree() {
 
   return (
     <div className="flex h-full flex-col">
+      {/* Phones and the compact layout have no rail: the global search from here. */}
+      <SearchEverythingItem className="border-b border-sidebar-border p-2 lg:hidden" />
       {/* Account switcher (only with several accounts; otherwise no empty bar) */}
       {accountCount > 1 && (
         <div className="border-b border-sidebar-border p-2">

@@ -143,7 +143,8 @@
     "markAllBoardsSeenFailed": "Die Boards konnten nicht als gesehen markiert werden",
     "openChangedBoard": "{name} öffnen ({count})",
     "files": "Dateien",
-    "searchEverything": "Alles durchsuchen (Strg+K)"
+    "searchEverything": "Alles durchsuchen (Strg+K)",
+    "searchEverythingMenu": "Alles durchsuchen"
   },
   "swipe": {
     "actions": {

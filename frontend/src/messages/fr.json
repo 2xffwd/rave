@@ -143,7 +143,8 @@
     "markAllBoardsSeenFailed": "Impossible de marquer les tableaux comme vus",
     "openChangedBoard": "Ouvrir {name} ({count})",
     "files": "Fichiers",
-    "searchEverything": "Tout rechercher (Ctrl+K)"
+    "searchEverything": "Tout rechercher (Ctrl+K)",
+    "searchEverythingMenu": "Tout rechercher"
   },
   "swipe": {
     "actions": {

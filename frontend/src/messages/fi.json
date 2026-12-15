@@ -143,7 +143,8 @@
     "markAllBoardsSeenFailed": "Tauluja ei voitu merkitä nähdyiksi",
     "openChangedBoard": "Avaa {name} ({count})",
     "files": "Tiedostot",
-    "searchEverything": "Hae kaikesta (Ctrl+K)"
+    "searchEverything": "Hae kaikesta (Ctrl+K)",
+    "searchEverythingMenu": "Hae kaikesta"
   },
   "swipe": {
     "actions": {

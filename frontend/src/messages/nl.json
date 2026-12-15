@@ -143,7 +143,8 @@
     "markAllBoardsSeenFailed": "Kon de borden niet als gezien markeren",
     "openChangedBoard": "{name} openen ({count})",
     "files": "Bestanden",
-    "searchEverything": "Alles doorzoeken (Ctrl+K)"
+    "searchEverything": "Alles doorzoeken (Ctrl+K)",
+    "searchEverythingMenu": "Alles doorzoeken"
   },
   "swipe": {
     "actions": {

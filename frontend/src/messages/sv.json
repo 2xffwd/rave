@@ -143,7 +143,8 @@
     "markAllBoardsSeenFailed": "Kunde inte markera tavlorna som sedda",
     "openChangedBoard": "Öppna {name} ({count})",
     "files": "Filer",
-    "searchEverything": "Sök i allt (Ctrl+K)"
+    "searchEverything": "Sök i allt (Ctrl+K)",
+    "searchEverythingMenu": "Sök i allt"
   },
   "swipe": {
     "actions": {

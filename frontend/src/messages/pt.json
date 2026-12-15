@@ -143,7 +143,8 @@
     "markAllBoardsSeenFailed": "Não foi possível marcar os quadros como vistos",
     "openChangedBoard": "Abrir {name} ({count})",
     "files": "Arquivos",
-    "searchEverything": "Pesquisar tudo (Ctrl+K)"
+    "searchEverything": "Pesquisar tudo (Ctrl+K)",
+    "searchEverythingMenu": "Pesquisar tudo"
   },
   "swipe": {
     "actions": {
