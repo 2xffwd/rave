@@ -66,6 +66,10 @@ server {
     add_header Cache-Control $rave_office_cache;
     add_header Content-Security-Policy "$rave_office_policy; $rave_office_frame_ancestors" always;
     add_header X-Content-Type-Options nosniff always;
+    # The Local Font Access API (WordCraft's Load System Installed Fonts) for
+    # this origin only: the bridge page and the apps it frames. Rave's frame
+    # passes it on with allow="local-fonts"; the browser still asks the user.
+    add_header Permissions-Policy "local-fonts=(self)" always;
     add_header Referrer-Policy no-referrer always;
     # Each app is framed by the bridge page from this origin, which Rave frames.
     add_header Cross-Origin-Resource-Policy same-origin always;

@@ -454,7 +454,9 @@ function wordPrefs() {
 if (photo) photoPrefs();
 if (app === 'wordcraft') wordPrefs();
 editor = document.createElement('iframe');
-editor.allow = 'clipboard-read; clipboard-write; fullscreen; focus-without-user-activation';
+// local-fonts: Rave delegates it to this page; the app needs it for Load System
+// Installed Fonts (queryLocalFonts), which asks the user first.
+editor.allow = 'clipboard-read; clipboard-write; fullscreen; focus-without-user-activation; local-fonts';
 editor.title = app;
 // Each app is served under /<app>/<version>/ (immutable); the Dockerfile
 // writes the pinned versions here.
