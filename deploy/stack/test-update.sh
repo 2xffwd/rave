@@ -25,7 +25,7 @@ check() {
 }
 
 FILES=(docker-compose.yml compose.build.yml compose.imaps.yml compose.ocr.yml compose.office.yml
-  compose.tika.yml compose.editors.yml .env.example Caddyfile Caddyfile.editors README.md rave-stack dovecot/dovecot.conf dovecot/start.sh
+  compose.tika.yml compose.convert.yml compose.editors.yml .env.example Caddyfile Caddyfile.editors README.md rave-stack dovecot/dovecot.conf dovecot/start.sh
   tika/Dockerfile tika/install-ocr-langs.sh tika/tika-config.xml tika/tika-config-ocr.xml)
 
 # --- docker stand-in -------------------------------------------------------------

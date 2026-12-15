@@ -20,10 +20,12 @@ attachments.
 - **tika** (optional, [Tika](#optional-older-formats-tika)): Apache Tika, a second reader of attachment text for
   the formats Rave does not read itself. Internal only.
 - **caddy** (optional): HTTPS with automatic certificates, for hosts without a reverse proxy.
-- **office** and **office-convert** (optional, [Document editors](#document-editors-beta)): the
-  `rave-office` image. `office` serves the editors for Files to the browser at a host name of their
-  own; `office-convert` turns Word, PowerPoint, OpenDocument text and RTF files into PDF for the
-  preview, on a network of its own with no way out.
+- **office-convert** (optional, [Office previews](#office-previews)): from the `rave-office`
+  image, turns Word, PowerPoint, OpenDocument text and RTF files into PDF for the preview, on a
+  network of its own with no way out (`compose.convert.yml`).
+- **office** (optional, [Document editors](#document-editors-beta)): the same image serving the
+  editors for Files to the browser at a host name of their own (`compose.editors.yml`, which
+  brings `office-convert` too).
 - **gotenberg** (optional, [Office previews](#office-previews)): previews of spreadsheets
   (`.xls`, `.xlsx`, `.ods`) and OpenDocument presentations (`.odp`), and a second try at files
   `office-convert` cannot read, on a network of its own. About 1 GB to download.
@@ -727,7 +729,7 @@ deliberately, and back up before a new Dovecot version.
 | Rave's OCR worker | up to `OCR_MEMORY_MB` (1 GB) per file | Only while it reads a scan or photo, `OCR_CONCURRENCY` (1) files at a time, one CPU core each. |
 | Tika (optional) | up to `TIKA_MEMORY` (1.5 GB) | Only with `compose.tika.yml`. Java; the parser's heap is 1 GB (`tika/tika-config.xml`). |
 | Gotenberg (optional) | up to `GOTENBERG_MEMORY` (1 GB) | Only with `compose.office.yml`. LibreOffice starts on the first preview and stops after 15 idle minutes; about 50 MB while stopped. |
-| rave-office (optional) | editors ~10 MB, converter up to `RAVE_OFFICE_CONVERT_MEMORY` (1 GB) | Only with `compose.editors.yml`. nginx serving static files; the converter runs a CLI per preview (about 0.3 s for a slide deck) and idles at a few MB. |
+| rave-office (optional) | editors ~10 MB, converter up to `RAVE_OFFICE_CONVERT_MEMORY` (1 GB) | The converter with `compose.convert.yml` or `compose.editors.yml`, the editors with `compose.editors.yml`. nginx serving static files; the converter runs a CLI per preview (about 0.3 s for a slide deck) and idles at a few MB. |
 
 So about 1 GB of RAM without the optional services, and 1–2 CPU cores. Disk: the mail itself, plus Rave's cache and
 index, which for a mailbox whose bodies are all cached is roughly as large again.
@@ -781,15 +783,32 @@ Word, Excel, PowerPoint, OpenDocument (Writer, Calc, Impress) and RTF attachment
 open in the preview like a PDF: a converter turns them into PDF and Rave shows it with the same
 viewer. Without a converter they are offered for download. There are two, both optional:
 
-- **`office-convert`**, from the [document editors](#document-editors-beta)' `rave-office` image
-  (`compose.editors.yml`), previews `.doc`, `.docx`, `.odt`, `.rtf`, `.ppt` and `.pptx` with
-  ArtCraft's command-line tools, 5–20 times faster than LibreOffice. Start here.
+- **`office-convert`** (`compose.convert.yml`), from the `rave-office` image, previews `.doc`,
+  `.docx`, `.odt`, `.rtf`, `.ppt` and `.pptx` with ArtCraft's command-line tools, 5–20 times
+  faster than LibreOffice. Start here. It needs no second host name and no Files; the
+  [document editors](#document-editors-beta) (`compose.editors.yml`) bring the same converter, so
+  with them you need not add it.
 - **Gotenberg** (`compose.office.yml`, below) adds previews of spreadsheets (`.xls`, `.xlsx`,
   `.ods`) and OpenDocument presentations (`.odp`), and takes over when `office-convert` cannot
   read a file. It is LibreOffice, about 1 GB to download; without it those files download
   instead.
 
-[Gotenberg](https://gotenberg.dev) turns files into PDF with LibreOffice. Off by default. In `.env`:
+**The converter.** In `.env`:
+
+```bash
+COMPOSE_FILE=docker-compose.yml:compose.convert.yml   # with other overrides: join them with ':'
+#RAVE_OFFICE_CONVERT_MEMORY=1g
+#RAVE_OFFICE_CONVERT_CPUS=1
+```
+
+then `docker compose up -d`. The override adds the `office-convert` service
+(`ghcr.io/henrikekblad/rave-office`, pinned to this release, about 470 MB) on a network of its
+own with no way out (`office-cli`), and sets `OFFICE_CLI_URL=http://office-convert:3000` for
+Rave; `/api/health` then lists `office_preview`. Its isolation is described under
+[Document editors](#document-editors-beta).
+
+**Gotenberg** ([gotenberg.dev](https://gotenberg.dev)) turns files into PDF with LibreOffice. Off
+by default. In `.env`:
 
 ```bash
 COMPOSE_FILE=docker-compose.yml:compose.office.yml   # with other overrides: join them with ':'
@@ -869,9 +888,11 @@ converter). Rave gets `OFFICE_EDITOR_URL=https://${RAVE_OFFICE_DOMAIN}` and
 `127.0.0.1:3002` like Rave's own host name (no WebSockets, no large bodies: GETs of static files
 only).
 
-**Which converter.** With `compose.editors.yml` alone, Word, OpenDocument text (`.odt`), RTF and
-PowerPoint files are previewed (by the CLIs) and spreadsheets (also `.ods`) and OpenDocument
-presentations (`.odp`) download. With `compose.office.yml` too, Gotenberg takes those, and any
+**Which converter.** `compose.editors.yml` extends the `office-convert` service of
+`compose.convert.yml`, so the converter is defined once: the editors' file alone gives it, and
+listing both files gives the same single service. With the converter alone (either file), Word,
+OpenDocument text (`.odt`), RTF and PowerPoint files are previewed (by the CLIs) and spreadsheets
+(also `.ods`) and OpenDocument presentations (`.odp`) download. With `compose.office.yml` too, Gotenberg takes those, and any
 file the CLIs fail on; the CLIs then get half
 of `OFFICE_PREVIEW_TIMEOUT_SECS`, Gotenberg the rest. Same allow-list, size limit, per-user limit
 and cache as above; the cache does not care which converter made a PDF.
@@ -1158,7 +1179,8 @@ search, the text PDF still is, and a new mail's scanned PDF and PNG are found di
 | `compose.ocr.yml` | Empty since 0.18 (OCR is built into Rave); goes away in 0.19. |
 | `compose.tika.yml` | Optional Tika, a second reader of attachment text. |
 | `compose.office.yml` | Previews of Office and OpenDocument attachments (Gotenberg). |
-| `compose.editors.yml` | Document editors for Files and the Word/PowerPoint converter (`rave-office`, beta). |
+| `compose.convert.yml` | Previews of Word, PowerPoint, OpenDocument text and RTF files (`rave-office`'s converter). |
+| `compose.editors.yml` | Document editors for Files (`rave-office`, beta), with the converter of `compose.convert.yml`. |
 | `dovecot/dovecot.conf` | Dovecot 2.4: passwd-file users, IMAP/LMTP/ManageSieve, Sieve, no FTS. |
 | `dovecot/start.sh` | Writes the storage settings from `.env`, then starts Dovecot. |
 | `tika/tika-config.xml` | Tika's memory and time limits (`compose.tika.yml`). |

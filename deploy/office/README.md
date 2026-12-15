@@ -27,9 +27,11 @@ Both roles are the same image: the default command is the editors' nginx on port
 
 ## Running it
 
-With the Docker stack: [`deploy/stack/compose.editors.yml`](../stack/compose.editors.yml)
-(README, *Document editors*). It needs a second host name for the editors (`RAVE_OFFICE_DOMAIN`),
-best under the same domain as Rave's (`office.example.com` beside `mail.example.com`), and Files
+With the Docker stack: [`deploy/stack/compose.convert.yml`](../stack/compose.convert.yml) for
+the converter alone (previews, no second host name; README, *Office previews*), or
+[`deploy/stack/compose.editors.yml`](../stack/compose.editors.yml) for the editors and the
+converter (README, *Document editors*). The editors' file needs a second host name for the
+editors (`RAVE_OFFICE_DOMAIN`), best under the same domain as Rave's (`office.example.com` beside `mail.example.com`), and Files
 on (`FILES_ENABLED=true`).
 
 On its own, beside any Rave:

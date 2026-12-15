@@ -226,12 +226,14 @@ jobs:
             echo "Tag ${GITHUB_REF_NAME} does not match version ${version} in backend/Cargo.toml" >&2
             exit 1
           fi
-          # The stack's editors run the rave-office image of their release.
-          if grep -q 'rave-office:' deploy/stack/compose.editors.yml \
-            && grep 'rave-office:' deploy/stack/compose.editors.yml | grep -vq "rave-office:${version}}"; then
-            echo "deploy/stack/compose.editors.yml must pin ghcr.io/henrikekblad/rave-office:${version}" >&2
-            exit 1
-          fi
+          # The stack's editors and converter run the rave-office image of their release.
+          for f in deploy/stack/compose.editors.yml deploy/stack/compose.convert.yml; do
+            if grep -q 'rave-office:' "$f" \
+              && grep 'rave-office:' "$f" | grep -vq "rave-office:${version}}"; then
+              echo "$f must pin ghcr.io/henrikekblad/rave-office:${version}" >&2
+              exit 1
+            fi
+          done
 
       - name: Download release tarballs
         uses: actions/download-artifact@v4

@@ -553,7 +553,7 @@ RAVE_STACK_RAW=${RAVE_STACK_RAW:-https://raw.githubusercontent.com/$REPO}
 # this list is always the new release's.
 STACK_FILES=(
   docker-compose.yml compose.build.yml compose.imaps.yml compose.ocr.yml compose.office.yml
-  compose.tika.yml compose.editors.yml .env.example Caddyfile Caddyfile.editors README.md rave-stack
+  compose.tika.yml compose.convert.yml compose.editors.yml .env.example Caddyfile Caddyfile.editors README.md rave-stack
   dovecot/dovecot.conf dovecot/start.sh
   tika/Dockerfile tika/install-ocr-langs.sh tika/tika-config.xml tika/tika-config-ocr.xml
   chat/init.sh chat/bridge-start.sh
@@ -1284,7 +1284,7 @@ drop_tika_orphan() {
     --filter label=com.docker.compose.service=tika </dev/null 2>/dev/null) || return 0
   [[ -n $ids ]] || return 0
   say "Tika is no longer part of the stack: Rave reads PDF, Office, OpenDocument and RTF attachments itself since 0.18."
-  say "to keep Tika for the rare formats Rave does not read, add compose.tika.yml to COMPOSE_FILE in .env (README, \"Tika (optional)\") and run ./rave-stack update again."
+  say "to keep Tika for the rare formats Rave does not read, add compose.tika.yml to COMPOSE_FILE in .env (README, \"Optional: older formats (Tika)\") and run ./rave-stack update again."
   if ((DRY_RUN)); then
     say "the old tika container would be removed"
     return 0
