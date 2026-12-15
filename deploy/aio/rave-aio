@@ -40,6 +40,9 @@
 # CHAT_BRIDGES on 127.0.0.1, set up by the stack's own chat/init.sh and
 # chat/bridge-start.sh. Off again, nothing runs and /data/chat stays.
 #
+# Files (FILES_ENABLED) is on unless set to false, unlike Rave's own default;
+# the files are in /data/rave.
+#
 # The full image also has Tika (RAVE_BUILTIN_TIKA) and Gotenberg
 # (RAVE_BUILTIN_OFFICE): auto runs each unless TIKA_URL or
 # OFFICE_CONVERTER_URL names another one, off never does.
@@ -206,9 +209,12 @@ rave_defaults() {
   : "${IMAGE_PROXY_ENABLED:=true}"
   : "${FETCH_ACCOUNTS_ENABLED:=true}"
   : "${IDENTITY_SMTP_ENABLED:=true}"
+  # Files is on in this image (Rave's own default is off); FILES_ENABLED=false
+  # turns it off.
+  : "${FILES_ENABLED:=true}"
   : "${RUST_LOG:=info,tantivy=warn,async_imap=warn}"
   export ENVIRONMENT COOKIE_SECURE HOST PORT STATIC_DIR SESSION_PERSIST SESSION_TIMEOUT_HOURS \
-    BACKGROUND_WATCH IMAGE_PROXY_ENABLED FETCH_ACCOUNTS_ENABLED IDENTITY_SMTP_ENABLED RUST_LOG
+    BACKGROUND_WATCH IMAGE_PROXY_ENABLED FETCH_ACCOUNTS_ENABLED IDENTITY_SMTP_ENABLED FILES_ENABLED RUST_LOG
   # Always here: the one data volume.
   export DATA_DIR=$DATA/rave
 }
@@ -741,6 +747,11 @@ start() {
   else
     say "chat off$([[ -d $CHAT_DIR ]] && echo " (its data in $CHAT_DIR is kept)")"
   fi
+  case ${FILES_ENABLED,,} in
+    true) say "Files: on ($([[ ${FILES_QUOTA_MB:-5120} == 0 ]] && echo "no quota" || echo "quota ${FILES_QUOTA_MB:-5120} MB per user"))" ;;
+    false) say "Files: off (FILES_ENABLED=false)" ;;
+    *) say "Files: FILES_ENABLED=$FILES_ENABLED (Rave reads true or false)" ;;
+  esac
   [[ ! -e /opt/tika/tika-server.jar ]] || say "attachment search: $([[ $tika == 1 ]] && echo "built-in Tika" || echo "${TIKA_URL:-off}")"
   [[ ! -e /usr/bin/gotenberg ]] || say "Office previews: $([[ $office == 1 ]] && echo "built-in Gotenberg" || echo "${OFFICE_CONVERTER_URL:-off}")"
 

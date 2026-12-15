@@ -19,10 +19,13 @@ configuration as the [Docker stack](../stack/README.md), in two variants:
 - **No default password.** The first administrator is made in the browser with a setup code from
   the container's log ([first-run setup](../../docs/configuration.md#first-run-setup)).
 - **The chat is off** until `RAVE_CHAT=on` ([Chat](#chat)); off, nothing of it runs.
-- **Tika and Gotenberg** are in the `full` image only. With the default one, run them beside it
-  ([Attachment search](#attachment-search), [Office previews](#office-previews)), or do without:
-  everything else works, attachment text is read by Rave itself, and Office files download
-  instead of opening in the preview.
+- **Files is on** ([Files](#files)): each user's own files next to the mail. `FILES_ENABLED=false`
+  turns it off.
+- **Tika and Gotenberg** are in the `full` image only, and neither is needed: Rave reads the text
+  of PDF, Office and OpenDocument attachments and files itself, with OCR for scans and photos, in
+  both images. Tika only adds rare formats (xlsb, Word/Excel 95); Gotenberg previews Office files,
+  which otherwise download ([Attachment search](#attachment-search),
+  [Office previews](#office-previews)).
 
 ## Running it
 
@@ -146,6 +149,17 @@ process 1 GB, LibreOffice 700 MB per conversion), not by the kernel; a limit on 
 container (`--memory`, `mem_limit`) covers them together with Rave. When that matters more than
 one image, use the default image with Tika and Gotenberg beside it, as above.
 
+### Files
+
+Files is on in this image (Rave's own default is off): each user keeps their own files and
+folders next to the mail, with versions, a trash, thumbnails, *Save to Files* from attachments,
+and search inside the files (the same readers and OCR as attachment search). They are stored in
+`/data/rave` with the rest of the user's data. Each user may keep 5 GB (`FILES_QUOTA_MB`, or a
+quota per user under Administration → Users); a single upload may be up to 2 GB
+(`FILES_MAX_UPLOAD_MB`), so a reverse proxy in front needs a body limit that large.
+`FILES_ENABLED=false` hides Files and stops its background work; files already kept stay in
+`/data/rave` ([features](../../docs/features.md#files)).
+
 ### Document editors (beta)
 
 The editors for Files and the faster Word/PowerPoint previews (`OFFICE_EDITOR_URL`,
@@ -157,7 +171,7 @@ image beside this one, both roles, and set the two variables on Rave.
 
 | Path | What | Owner |
 |---|---|---|
-| `/data/rave` | Rave's `DATA_DIR`: settings, caches, search indexes, `server.sqlite`, and the keys that decrypt connected accounts | `rave` (61000), mode 0700 |
+| `/data/rave` | Rave's `DATA_DIR`: settings, caches, search indexes, each user's [Files](#files), `server.sqlite`, and the keys that decrypt connected accounts | `rave` (61000), mode 0700 |
 | `/data/mail` | The mailboxes, Maildir++ per user (`mail/<domain>/<name>/Maildir`) | `MAIL_UID:MAIL_GID`, group-readable (Rave reads the mail for an export as a member of `MAIL_GID`) |
 | `/data/auth` | Dovecot's user list (`passwd`, ARGON2ID hashes) and the doveadm API key | `rave` (61000), mode 0700 |
 | `/data/ssl` | The IMAPS certificate, `tls.crt` and `tls.key`, made per install on the first start | root |
@@ -184,6 +198,8 @@ Rave reads every variable in [docs/configuration.md](../../docs/configuration.md
 | `CHAT_BRIDGES` | `whatsapp,signal` | With the chat on: the bridges to run, comma-separated: `whatsapp`, `signal`, `telegram`, `gmessages`, and in the `full` image also `facebook`, `instagram`, `slack`, `linkedin`, `bluesky`, `twitter`. `none`: the homeserver alone (chat between Rave's users). One the image does not have is left out with a line in the log |
 | `TELEGRAM_API_ID`, `TELEGRAM_API_HASH` | none | Telegram's app id and hash ([my.telegram.org/apps](https://my.telegram.org/apps)); without them the Telegram bridge is left out |
 | `CHAT_BACKFILL_MESSAGES`, `CHAT_BACKFILL_<BRIDGE>`, `CHAT_BRIDGE_ADMINS`, `CHAT_CONTACT_NAMES` | as in the stack | History per new room, bridge administrators, contact names ([stack guide](../stack/README.md#chat)) |
+| `FILES_ENABLED` | `true` | [Files](#files) (Rave's own default is `false`). `false` hides it |
+| `FILES_QUOTA_MB` | `5120` | What each user's files may take, versions and the trash included; 0: no limit |
 | `RAVE_BUILTIN_TIKA` | `auto` | The `full` image's Tika. `auto`: on unless `TIKA_URL` is set. `on`: always (`TIKA_URL` must then be empty; the default image stops with a message). `off`: never, which saves its memory |
 | `TIKA_URL` | none | `http://<tika>:9998` of an `apache/tika` container beside the default image. With the built-in Tika it is set to `http://127.0.0.1:9998` |
 | `RAVE_BUILTIN_OFFICE` | `auto` | The `full` image's Gotenberg, the same way against `OFFICE_CONVERTER_URL` |

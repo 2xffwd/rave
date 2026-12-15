@@ -11,17 +11,18 @@
 #
 # Needs docker, curl and jq.
 #
-# Phase 1, a fresh start: healthy; the data folder laid out (rave, mail,
-#   auth, ssl) with the right owners and modes; the setup code in the log and
-#   the first administrator made with POST /api/setup (wrong code refused,
-#   page closed afterwards); sign-in and IMAP from Rave; `rave-aio adduser`
-#   and an administrator adding a user in the web (user directory helper);
-#   mail fetched from the fake provider and delivered over LMTP with the
-#   provider's read state; a password change in the web, then IMAPS on the
-#   published port with the new password and not the old; only 3001 and 993
-#   published, and Dovecot's other ports (143, 24, 4190, 8080) not reachable
-#   from the Docker network; Rave runs as its own user without capabilities,
-#   and an administrator's export reads the mail; a mail with a PDF whose text Rave reads itself, without Tika.
+# Phase 1, a fresh start: healthy; Files on with FILES_ENABLED left empty; the
+#   data folder laid out (rave, mail, auth, ssl) with the right owners and
+#   modes; the setup code in the log and the first administrator made with
+#   POST /api/setup (wrong code refused, page closed afterwards); sign-in and
+#   IMAP from Rave; `rave-aio adduser` and an administrator adding a user in
+#   the web (user directory helper); mail fetched from the fake provider and
+#   delivered over LMTP with the provider's read state; a password change in
+#   the web, then IMAPS on the published port with the new password and not
+#   the old; only 3001 and 993 published, and Dovecot's other ports (143, 24,
+#   4190, 8080) not reachable from the Docker network; Rave runs as its own
+#   user without capabilities, and an administrator's export reads the mail; a
+#   mail with a PDF whose text Rave reads itself, without Tika.
 # Phase 2, restart and recreate: `docker restart` keeps users, mail and the
 #   closed setup page, prints no new setup code; data left as an older image
 #   (Rave as root) left it is handed to Rave's user, the export reads mail
@@ -49,8 +50,9 @@
 #   within Docker's default 10 s.
 # Phase 4, without the built-in Dovecot: IMAP_HOST set (the fake provider)
 #   runs Rave alone (no Dovecot, no mail/auth folders, no first-run page) and
-#   signs in there; RAVE_BUILTIN_IMAP=off without IMAP_HOST and =on with it
-#   stop at start with a clear message.
+#   signs in there, with FILES_ENABLED=false turning Files off;
+#   RAVE_BUILTIN_IMAP=off without IMAP_HOST and =on with it stop at start
+#   with a clear message.
 set -euo pipefail
 
 AIO_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -210,7 +212,7 @@ run_aio() {
     -p "127.0.0.1:$PORT:3001" -p "127.0.0.1:$IMAPS_PORT:993" -v "$data:/data" \
     -e TZ=Europe/Stockholm -e RAVE_ADMINS= -e TRUSTED_PROXIES= -e TIKA_URL= -e IMAP_HOST= \
     -e RAVE_BUILTIN_IMAP=auto -e RAVE_ADMIN_REQUIRE_2FA=false -e RAVE_CHAT= -e CHAT_BRIDGES= \
-    -e RAVE_BUILTIN_TIKA=off -e RAVE_BUILTIN_OFFICE= -e OFFICE_CONVERTER_URL= \
+    -e RAVE_BUILTIN_TIKA=off -e RAVE_BUILTIN_OFFICE= -e OFFICE_CONVERTER_URL= -e FILES_ENABLED= \
     -e FETCH_ALLOW_PLAIN_IMAP=true -e FETCH_ALLOW_PRIVATE_HOSTS=true -e FETCH_ALLOWED_PORTS=31143 \
     "$@" "$IMAGE" >/dev/null
 }
@@ -336,6 +338,8 @@ check "data folder: rave/ and auth/ Rave's only (61000)" bash -c "[[ \$(docker e
 check "data folder: mail/ belongs to the mail user (1000)" bash -c "[[ \$(docker exec '$AIO' stat -c '%u %g' /data/mail) == '1000 1000' ]]"
 check "data folder: the user list and doveadm key Rave's only" bash -c "[[ \$(docker exec '$AIO' stat -c '%a %u' /data/auth/passwd /data/auth/doveadm-api.key | tr '\n' ' ') == '600 61000 600 61000 ' ]]"
 check "IMAPS certificate made for this install" bash -c "docker exec '$AIO' openssl x509 -in /data/ssl/tls.crt -noout -subject | grep -q 'CN *= *rave'"
+files_capability() { curl -s "$API/health" | jq -e '.capabilities | index("files") != null' >/dev/null; }
+check "Files on by default (FILES_ENABLED left empty): the log and Rave's capabilities" bash -c "$(declare -f files_capability); $(declare -p API); docker logs '$AIO' 2>&1 | grep -q 'rave-aio: Files: on' && files_capability"
 # Rave's own environment (the process whose binary is /app/rav-email-server).
 # Found by its command line (/proc/<pid>/exe and environ of another user's
 # process need CAP_SYS_PTRACE); the environment is read as Rave's user.
@@ -656,12 +660,13 @@ check "docker stop: Rave and Dovecot were stopped in turn" bash -c "docker logs 
 # ================================================================================
 echo "=== Phase 4: without the built-in Dovecot"
 EXT="$TMP/external"
-run_aio "$EXT" -e IMAP_HOST=provider -e IMAP_PORT=31143 -e TLS_ENABLED=false -e SMTP_HOST=smtp.invalid
+run_aio "$EXT" -e IMAP_HOST=provider -e IMAP_PORT=31143 -e TLS_ENABLED=false -e SMTP_HOST=smtp.invalid -e FILES_ENABLED=false
 check "IMAP_HOST set: healthy" wait_healthy 180
 check "IMAP_HOST set: the log says built-in off" bash -c "docker logs '$AIO' 2>&1 | grep -q 'built-in mail server off (IMAP_HOST=provider)'"
 check "IMAP_HOST set: no Dovecot running" refused x nc -z 127.0.0.1 143
 check "IMAP_HOST set: only rave/ in the data folder" bash -c "[[ \$(ls '$EXT' | tr '\n' ' ') == 'rave ' ]]"
 check "IMAP_HOST set: no first-run page" setup_closed
+check "FILES_ENABLED=false: Files off (log and capabilities)" bash -c "$(declare -f files_capability); $(declare -p API); docker logs '$AIO' 2>&1 | grep -q 'rave-aio: Files: off' && ! files_capability"
 check "IMAP_HOST set: signs in at the external server" login ext anna-ext@provider.test provider-pass
 check "IMAP_HOST set: its folders" bash -c "$(declare -f api); $(declare -p ACCOUNT TMP API); api ext '$API/folders' | jq -e '[.folders[].name] | index(\"INBOX\") != null' >/dev/null"
 
