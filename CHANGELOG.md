@@ -49,7 +49,7 @@ version may change configuration or behaviour. Details of each change are in
 
 ### Deprecated
 
-- **Apache Tika will be removed in 0.20.** Rave reads attachment text itself, Excel 95 included since this release; 0.20 reads xlsb and Word 95 too and drops Tika support (`TIKA_URL`, `compose.tika.yml`, `rave-admin tika`). Word 2.0, Excel 2–4 and East Asian Word 6/95 files will then not be searchable (they still download). Nothing to do now; updates will remove Tika for you.
+- **Rave stops using Apache Tika in 0.20.** Rave reads attachment text itself, Excel 95 included since this release; 0.20 reads xlsb and Word 95 too and no longer uses Tika (`TIKA_URL`). A Tika you run can stay, it is just not asked any more; remove it when you like to free its memory. Word 2.0, Excel 2–4 and East Asian Word 6/95 files will then not be searchable (they still download).
 
 ### Known issues
 
