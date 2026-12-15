@@ -10,7 +10,7 @@
 #
 #   docker compose up -d
 #
-# See README, "Tika (optional)".
+# See README, "Optional: older formats (Tika)".
 services:
   tika:
     image: ${TIKA_IMAGE:-apache/tika:3.4.0.0}
