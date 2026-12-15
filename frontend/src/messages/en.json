@@ -3386,7 +3386,8 @@
       "filesImageUnsupported": "This picture cannot be edited here (JPEG, PNG, WebP, TIFF and GIF can).",
       "filesImageTooLarge": "The picture is too large to edit here.",
       "filesImageBadOps": "That edit cannot be done.",
-      "filesImageFailed": "The picture could not be edited; it may be damaged."
+      "filesImageFailed": "The picture could not be edited; it may be damaged.",
+      "filesImageUnavailable": "The picture could not be loaded. Open the message again and try once more."
     }
   },
   "compose": {
@@ -5558,5 +5559,14 @@
     "dragItems": "{count, plural, one {# item} other {# items}}",
     "notAll": "{count, plural, one {# item was left as it was} other {# items were left as they were}}: {reason}",
     "showInFolder": "Show in folder"
+  },
+  "imageMenu": {
+    "label": "Picture",
+    "saveToFiles": "Save to Files…",
+    "saveAs": "Save as…",
+    "copyImage": "Copy image",
+    "openPreview": "Open in preview",
+    "copied": "Image copied",
+    "copyFailed": "Couldn't copy the image"
   }
 }

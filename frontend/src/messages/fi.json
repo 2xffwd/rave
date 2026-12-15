@@ -3386,7 +3386,8 @@
       "filesImageUnsupported": "Tätä kuvaa ei voi muokata täällä (JPEG, PNG, WebP, TIFF ja GIF voi).",
       "filesImageTooLarge": "Kuva on liian suuri muokattavaksi täällä.",
       "filesImageBadOps": "Tätä muokkausta ei voi tehdä.",
-      "filesImageFailed": "Kuvaa ei voitu muokata; se voi olla vioittunut."
+      "filesImageFailed": "Kuvaa ei voitu muokata; se voi olla vioittunut.",
+      "filesImageUnavailable": "Kuvaa ei voitu ladata. Avaa viesti uudelleen ja yritä vielä kerran."
     }
   },
   "compose": {
@@ -5558,5 +5559,14 @@
     "dragItems": "{count, plural, one {# kohde} other {# kohdetta}}",
     "notAll": "{count, plural, one {# kohde jäi ennalleen} other {# kohdetta jäi ennalleen}}: {reason}",
     "showInFolder": "Näytä kansiossa"
+  },
+  "imageMenu": {
+    "label": "Kuva",
+    "saveToFiles": "Tallenna Tiedostoihin…",
+    "saveAs": "Tallenna nimellä…",
+    "copyImage": "Kopioi kuva",
+    "openPreview": "Avaa esikatselussa",
+    "copied": "Kuva kopioitu",
+    "copyFailed": "Kuvan kopiointi epäonnistui"
   }
 }

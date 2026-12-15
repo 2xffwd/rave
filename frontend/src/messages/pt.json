@@ -3386,7 +3386,8 @@
       "filesImageUnsupported": "Esta imagem não pode ser editada aqui (JPEG, PNG, WebP, TIFF e GIF podem).",
       "filesImageTooLarge": "A imagem é demasiado grande para ser editada aqui.",
       "filesImageBadOps": "Essa edição não é possível.",
-      "filesImageFailed": "Não foi possível editar a imagem; pode estar danificada."
+      "filesImageFailed": "Não foi possível editar a imagem; pode estar danificada.",
+      "filesImageUnavailable": "Não foi possível carregar a imagem. Abra a mensagem novamente e tente outra vez."
     }
   },
   "compose": {
@@ -5558,5 +5559,14 @@
     "dragItems": "{count, plural, one {# item} other {# itens}}",
     "notAll": "{count, plural, one {# item ficou como estava} other {# itens ficaram como estavam}}: {reason}",
     "showInFolder": "Mostrar na pasta"
+  },
+  "imageMenu": {
+    "label": "Imagem",
+    "saveToFiles": "Guardar em Ficheiros…",
+    "saveAs": "Guardar como…",
+    "copyImage": "Copiar imagem",
+    "openPreview": "Abrir na pré-visualização",
+    "copied": "Imagem copiada",
+    "copyFailed": "Não foi possível copiar a imagem"
   }
 }

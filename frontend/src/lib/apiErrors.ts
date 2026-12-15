@@ -163,6 +163,7 @@ export const SERVER_ERROR_KEYS = {
   FILES_IMAGE_TOO_LARGE: "filesImageTooLarge",
   FILES_IMAGE_BAD_OPS: "filesImageBadOps",
   FILES_IMAGE_FAILED: "filesImageFailed",
+  FILES_IMAGE_UNAVAILABLE: "filesImageUnavailable",
   FILES_IMPORT_BUSY: "filesImportBusy",
   FILES_IMPORT_NO_GOOGLE: "filesImportNoGoogle",
 } as const;

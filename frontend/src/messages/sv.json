@@ -3386,7 +3386,8 @@
       "filesImageUnsupported": "Den här bilden kan inte redigeras här (JPEG, PNG, WebP, TIFF och GIF kan).",
       "filesImageTooLarge": "Bilden är för stor för att redigeras här.",
       "filesImageBadOps": "Den redigeringen går inte att göra.",
-      "filesImageFailed": "Bilden kunde inte redigeras; den kan vara skadad."
+      "filesImageFailed": "Bilden kunde inte redigeras; den kan vara skadad.",
+      "filesImageUnavailable": "Bilden kunde inte hämtas. Öppna meddelandet igen och försök en gång till."
     }
   },
   "compose": {
@@ -5558,5 +5559,14 @@
     "dragItems": "{count, plural, one {# objekt} other {# objekt}}",
     "notAll": "{count, plural, one {# objekt lämnades som det var} other {# objekt lämnades som de var}}: {reason}",
     "showInFolder": "Visa i mappen"
+  },
+  "imageMenu": {
+    "label": "Bild",
+    "saveToFiles": "Spara i Filer…",
+    "saveAs": "Spara som…",
+    "copyImage": "Kopiera bild",
+    "openPreview": "Öppna i förhandsgranskning",
+    "copied": "Bilden kopierades",
+    "copyFailed": "Kunde inte kopiera bilden"
   }
 }

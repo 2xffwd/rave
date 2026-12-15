@@ -15,7 +15,11 @@ import { useSubscriptionDialog } from "@/hooks/useCalendarSubscriptions";
 import { sameScale } from "@/lib/mailZoom";
 import { ZoomIn } from "lucide-react";
 
+import { bodyImageOf, type BodyImage } from "@/lib/bodyImage";
+
+import { BodyImageMenu, useBodyImageSave, type BodyImageMessage } from "./BodyImageMenu";
 import { LinkifiedText } from "./LinkifiedText";
+import { attachImageMenu } from "./mailImageMenu";
 import { attachMailZoom, type MailZoomController, type MailZoomView } from "./mailZoomFrame";
 export { hasRemoteResources } from "@/lib/remoteResources";
 
@@ -32,6 +36,11 @@ interface EmailRendererProps {
   emailTheme?: EmailTheme | null;
   /** Mail designed for a light background in the dark theme (automatic theme): dim it, invert it or show it as designed. */
   lightEmailsDark?: LightEmailsDark;
+  /**
+   * The message on the server whose text this is: its pictures' menu offers
+   * Save to Files. Absent (a message decrypted here): no Save to Files.
+   */
+  imageMessage?: BodyImageMessage | null;
 }
 
 // We want to
@@ -106,6 +115,7 @@ export function EmailRenderer({
   theme = "auto",
   emailTheme,
   lightEmailsDark = "dim",
+  imageMessage = null,
 }: EmailRendererProps) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const t = useTranslations("reader.renderer");
@@ -176,7 +186,11 @@ export function EmailRenderer({
   // The mail's zoom, once its iframe loaded (null for plain text and before).
   const [zoom, setZoom] = useState<MailZoomView | null>(null);
   // A picture in the mail's text opened large (click it).
-  const [picture, setPicture] = useState<{ src: string; name: string } | null>(null);
+  const [picture, setPicture] = useState<{ src: string; name: string; image: BodyImage | null } | null>(null);
+  // A picture's menu (right-click, long press, Shift+F10), at a point of the window.
+  const [imageMenu, setImageMenu] = useState<{ image: BodyImage; at: { x: number; y: number }; img: HTMLImageElement } | null>(null);
+  const detachImageMenu = useRef<(() => void) | null>(null);
+  const imageSave = useBodyImageSave(imageMessage);
   const [coarsePointer] = useState(
     () => typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)")?.matches,
   );
@@ -233,8 +247,15 @@ export function EmailRenderer({
           }
           pending = setTimeout(() => {
             pending = null;
-            setPicture({ src, name });
+            setPicture({ src, name, image: bodyImageOf(src) });
           }, 300);
+        });
+
+        // A picture's own menu (mailImageMenu.ts), placed in the window.
+        detachImageMenu.current?.();
+        detachImageMenu.current = attachImageMenu(doc!, (image, at, img) => {
+          const frame = iframe.getBoundingClientRect();
+          setImageMenu({ image, at: { x: frame.left + at.x, y: frame.top + at.y }, img });
         });
 
         // The iframe's height (at least the pane's, so the mail's background
@@ -260,6 +281,8 @@ export function EmailRenderer({
     () => () => {
       zoomRef.current?.destroy();
       zoomRef.current = null;
+      detachImageMenu.current?.();
+      detachImageMenu.current = null;
     },
     [],
   );
@@ -545,6 +568,8 @@ export function EmailRenderer({
       box-sizing: border-box;
     }
     img { max-width: 100%; height: auto; }
+    /* A long press on a picture opens Rave's own menu (mailImageMenu.ts), not the phone's. */
+    img { -webkit-touch-callout: none; }
     pre { white-space: pre-wrap; word-break: break-word; }
     /* Link text wraps at spaces like other text (breaking every character split headlines
        mid-word); a long unbroken address may break anywhere, also in a table
@@ -739,7 +764,27 @@ export function EmailRenderer({
             onLoad={handleIframeLoad}
           />
         </div>
-        {picture && <ImageViewer src={picture.src} name={picture.name} onClose={() => setPicture(null)} />}
+        {imageMenu && (
+          <BodyImageMenu
+            image={imageMenu.image}
+            at={imageMenu.at}
+            returnFocus={imageMenu.img}
+            onClose={() => setImageMenu(null)}
+            onPreview={() => setPicture({ src: imageMenu.image.src, name: imageMenu.img.alt?.trim() || imageMenu.image.name, image: imageMenu.image })}
+            onSaveToFiles={imageSave.saveToFiles(imageMenu.image)}
+          />
+        )}
+        {picture && (
+          <ImageViewer
+            src={picture.src}
+            name={picture.name}
+            download={picture.image?.src}
+            downloadName={picture.image?.name}
+            onSaveToFiles={picture.image && imageSave.saveToFiles(picture.image)}
+            onClose={() => setPicture(null)}
+          />
+        )}
+        {imageSave.dialog}
       </div>
     );
   }

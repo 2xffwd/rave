@@ -322,6 +322,7 @@ function PgpBodyView({ message, emailTheme, blockRemoteResources, blockProxiedIm
           theme={emailTheme}
           emailTheme={message.email_theme}
           lightEmailsDark={lightEmailsDark}
+          imageMessage={{ folder: message.folder_id, uid: message.uid }}
         />
       )}
     </>
