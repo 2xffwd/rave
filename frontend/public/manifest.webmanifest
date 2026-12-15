@@ -1,6 +1,6 @@
 {
-  "name": "Rave Mail",
-  "short_name": "Mail",
+  "name": "Rave",
+  "short_name": "Rave",
   "description": "Rave webmail",
   "id": "/mail",
   "start_url": "mail",

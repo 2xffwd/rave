@@ -51,7 +51,7 @@ export const metadata: Metadata = {
     ],
     apple: `${BASE}/apple-touch-icon.png`,
   },
-  appleWebApp: { capable: true, title: "Mail", statusBarStyle: "black-translucent" },
+  appleWebApp: { capable: true, title: "Rave", statusBarStyle: "black-translucent" },
 };
 
 export const viewport: Viewport = {

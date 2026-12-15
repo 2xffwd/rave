@@ -166,7 +166,7 @@ def unread(imap):
 
 def desktop_file(app_name):
     dirs = [os.path.expanduser("~/.local/share/applications")]
-    names = {app_name, "Rave Mail", "Rav Mail"}
+    names = {app_name, "Rave", "Rave Mail", "Rav Mail"}
     for d in dirs:
         for path in sorted(glob.glob(os.path.join(d, "chrome-*-Default.desktop")) + glob.glob(os.path.join(d, "msedge-*-Default.desktop"))):
             try:
@@ -357,7 +357,7 @@ def main():
     p.add_argument("--port", type=int, help="IMAP port (993 for tls, 143 otherwise)")
     p.add_argument("--security", choices=["tls", "starttls", "none"], default="tls")
     p.add_argument("--cafile", help="CA certificate (PEM) to trust, for a server with its own CA")
-    p.add_argument("--app-name", default="Rave Mail", help="Name of the installed web app")
+    p.add_argument("--app-name", default="Rave", help="Name of the installed web app")
     p.add_argument("--interval", type=int, default=60,
                    help="Seconds between full counts (IMAP), or between polls while Rave's stream is down")
     p.add_argument("--once", action="store_true", help="Count, send once and exit")

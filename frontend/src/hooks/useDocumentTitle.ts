@@ -44,7 +44,7 @@ export function windowTitle(unread: number, place: string, owner: string, instal
  * The installed app's name (manifest `name`). Chrome shows only this in a lone
  * app window's title bar, unless the page's title starts with it.
  */
-export const APP_NAME = "Rave Mail";
+export const APP_NAME = "Rave";
 
 /** Whether Rave runs as an installed app (its own window), not in a browser tab. */
 export function isInstalledApp(): boolean {

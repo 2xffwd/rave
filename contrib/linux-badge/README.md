@@ -24,7 +24,7 @@ There are two ways to get the count:
 ## Install
 
 Needs Python 3, `gdbus` (GLib) and `secret-tool` (libsecret), which GNOME and
-KDE desktops have. Install Rave as an app first (Chrome: *Install Rave Mail* in
+KDE desktops have. Install Rave as an app first (Chrome: *Install Rave* in
 the address bar), so there is an icon to put the count on.
 
 ```bash
@@ -73,10 +73,10 @@ the keyring, the password can come from `RAVE_BADGE_PASSWORD`.
 `--cafile` (PEM of your own CA, for a server with a private certificate),
 `--interval` (seconds between full IMAP counts, or between polls while Rave's
 stream is down; default 60), `--app-name` (the installed app's name, default
-`Rave Mail`).
+`Rave`; apps installed before 0.18, named `Rave Mail`, are found too).
 
 The app is found by its desktop file (`~/.local/share/applications/chrome-*-Default.desktop`
-with `Name=Rave Mail`); after reinstalling the app the new file is picked up by
+with `Name=Rave`, or `Rave Mail` from before 0.18); after reinstalling the app the new file is picked up by
 itself.
 
 ## Tests
