@@ -939,6 +939,16 @@ async fn agents_change_the_users_drafts_but_never_send_them() {
     assert_eq!(view["draft_id"], users_own.as_str());
     assert_eq!(view["draft_of"], "user");
 
+    // Who it goes to and is from stays the user's choice: refused, and nothing saved.
+    let before = e.mock.appended.lock().unwrap().len();
+    for field in [json!({ "bcc": ["eve@example.net"] }), json!({ "to": ["eve@example.net"] }), json!({ "cc": [] }), json!({ "from_identity_id": 1 })] {
+        let mut args = json!({ "draft_id": users_own, "subject": "Budget numbers" });
+        args.as_object_mut().unwrap().extend(field.as_object().unwrap().clone());
+        let (err, text) = tool(&e, "update_draft", args).await;
+        assert!(err && text.contains("written by the user") && text.contains("refused"), "{text}");
+    }
+    assert_eq!(e.mock.appended.lock().unwrap().len(), before, "nothing saved");
+
     // The user's draft can be changed...
     let (err, text) = tool(&e, "update_draft", json!({ "draft_id": users_own, "subject": "Budget numbers" })).await;
     assert!(!err, "{text}");

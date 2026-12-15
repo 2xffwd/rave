@@ -284,7 +284,8 @@ Returns the draft_id.",
         read_only: false,
         description: "Change a draft in Drafts by its draft_id (from create_draft, draft_reply, or get_message and \
 search_mail for a draft Rave saved): an agent's draft or one the user wrote. Changing the user's draft leaves it theirs: \
-only the user sends it (send_draft takes only agents' drafts). If the user has the draft open in Rave's compose window, \
+only the user sends it (send_draft takes only agents' drafts). On a draft the user wrote only subject, body/html and \
+attachments change: to, cc, bcc and from_identity_id are refused (the user changes those in Rave). If the user has the draft open in Rave's compose window, \
 their next save there replaces your change. Give only the fields to change; the rest stay as the draft has them, the reply's \
 threading headers too. body and html are the whole text together: giving either replaces the text, the quote draft_reply \
 put below it included (get_message shows the current text), and body alone makes the draft plain text. attachments \
@@ -2056,6 +2057,9 @@ fn mailbox_list(v: &Value) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// What update_draft never changes on a draft the user wrote.
+const USER_DRAFT_FIXED: [&str; 4] = ["to", "cc", "bcc", "from_identity_id"];
+
 async fn update_draft(ctx: &ToolCtx, a: UpdateDraftArgs) -> Result<ToolOutput, ToolError> {
     // What is to change, by name (for the audit log; never the values).
     let changed: Vec<&str> = [
@@ -2076,6 +2080,20 @@ async fn update_draft(ctx: &ToolCtx, a: UpdateDraftArgs) -> Result<ToolOutput, T
     // The user's drafts too; saving one leaves it the user's (it is not
     // marked as an agent's), so send_draft still refuses it.
     let (id, uid, by_agent) = staged_draft(ctx, &a.draft_id).await?;
+    // Who a user's draft goes to and from stays the user's choice: an agent
+    // may change its text, subject and files, which the user reads before
+    // sending, but a Bcc or a changed address is easy to miss.
+    if !by_agent {
+        let refused: Vec<&str> = USER_DRAFT_FIXED.iter().copied().filter(|f| changed.contains(f)).collect();
+        if !refused.is_empty() {
+            return Err(format!(
+                "This draft was written by the user: agents may change its subject, text and attachments, but not who it goes to or \
+is from ({} refused). Leave those out, or ask the user to change them in Rave.",
+                refused.join(", ")
+            )
+            .into());
+        }
+    }
     let uid = uid.ok_or_else(|| ToolError::from(NO_SUCH_DRAFT))?;
     let drafts = drafts_folder(ctx).await?;
     let (detail, stored) = stored_draft(ctx, &drafts, uid, "This draft has images in its text; the user has to change it in Rave").await?;

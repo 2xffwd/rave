@@ -260,6 +260,9 @@ UID.
 - **`update_draft`**: changes a draft by its `draft_id`, an agent's or one you wrote in Rave.
   Only the fields given change (`to`, `cc`, `bcc`, `subject`, `body`/`html`, `attachments`,
   `from_identity_id`); the rest stay as the draft has them, a reply's threading headers too.
+  **On a draft you wrote, only `subject`, `body`/`html` and `attachments` change**: `to`, `cc`,
+  `bcc` and `from_identity_id` are refused, so an agent (or a mail that tricks one) cannot add a
+  Bcc or swap the recipient of a draft you will send yourself.
   `body` and `html` are the whole text together: giving either replaces it, the quote
   `draft_reply` put below included, and `body` alone makes the draft plain text. HTML is
   sanitized as for `create_draft`. `attachments` replaces the draft's files (an empty list
