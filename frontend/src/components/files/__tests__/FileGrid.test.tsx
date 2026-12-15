@@ -95,6 +95,16 @@ describe("FileGrid", () => {
     await expectNoAxeViolations(screen.getByTestId("file-grid"));
   });
 
+  it("asks the server for a PDF's first page as its thumbnail, the icon when there is none", () => {
+    renderGrid([entry({ id: 8, name: "report.pdf", file_type: "pdf", mime: "application/pdf" }), ...ITEMS.slice(3)]);
+    const thumbs = screen.getAllByTestId("file-thumb") as HTMLImageElement[];
+    expect(thumbs).toHaveLength(1);
+    expect(thumbs[0].getAttribute("src")).toBe("/api/files/8/thumb?v=e8&account_id=a1");
+    expect(thumbs[0].className).toContain("object-contain");
+    fireEvent.error(thumbs[0]);
+    expect(screen.queryByTestId("file-thumb")).toBeNull();
+  });
+
   it("selects with clicks: alone, Ctrl adds, Shift a range", () => {
     const { onOpen } = renderGrid();
     fireEvent.click(tile("Projects"));

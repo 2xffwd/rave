@@ -81,10 +81,13 @@ function columnsOf(tiles: HTMLElement[]): number {
   return n === -1 ? tiles.length : Math.max(1, n);
 }
 
-/** A picture's thumbnail from the server, or the type's icon (any other file, or one the server has no thumbnail for). */
+/** File types the server makes thumbnails of: pictures, and the first page of a PDF. */
+const THUMB_TYPES: ReadonlySet<string> = new Set(["images", "pdf"]);
+
+/** A thumbnail from the server (a picture, a PDF's first page), or the type's icon (any other file, or one the server has no thumbnail for). */
 function Thumb({ item }: { item: FileEntry }) {
   const [failed, setFailed] = useState<string | null>(null);
-  const picture = item.kind === "file" && item.file_type === "images" && failed !== item.etag;
+  const picture = item.kind === "file" && THUMB_TYPES.has(item.file_type) && failed !== item.etag;
   if (picture) {
     return (
       // eslint-disable-next-line @next/next/no-img-element -- an API image, not a static asset
@@ -95,7 +98,8 @@ function Thumb({ item }: { item: FileEntry }) {
         decoding="async"
         draggable={false}
         onError={() => setFailed(item.etag)}
-        className="size-full object-cover"
+        // A page is shown whole, a picture fills the tile.
+        className={item.file_type === "pdf" ? "size-full object-contain" : "size-full object-cover"}
         data-testid="file-thumb"
       />
     );
@@ -105,8 +109,8 @@ function Thumb({ item }: { item: FileEntry }) {
 
 /**
  * A place as tiles (#108): folders first, then files, each with a
- * thumbnail (a picture's own, made by the server) or its type's icon, the
- * name and the size and date. It behaves as the list: a click selects
+ * thumbnail (a picture's own or a PDF's first page, made by the server) or
+ * its type's icon, the name and the size and date. It behaves as the list: a click selects
  * (Ctrl/⌘ adds, Shift a range), a double click opens (a phone: a tap), the
  * arrow keys move across the rows (selecting; Ctrl only moves), Enter opens,
  * Space toggles, the context menu (right-click, Shift+F10, a long press on
