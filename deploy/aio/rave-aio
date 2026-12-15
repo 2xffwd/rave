@@ -705,8 +705,28 @@ choose_convert_tmp() {
 # default: address space, not memory in use, so above the stack's 1g), no
 # core dumps, and a lower CPU priority than Rave (the stack caps it at one
 # CPU; nothing here can).
+# kill_user <user>: SIGKILL every process of that user.
+kill_user() {
+  local uid f pid key value _
+  uid=$(id -u "$1" 2>/dev/null) || return 0
+  for f in /proc/[0-9]*/status; do
+    pid=${f#/proc/}
+    pid=${pid%/status}
+    while read -r key value _; do
+      if [[ $key == Uid: ]]; then
+        [[ $value == "$uid" ]] && kill -KILL "$pid" 2>/dev/null
+        break
+      fi
+    done <"$f" 2>/dev/null || true
+  done
+  return 0
+}
+
 run_converter() {
   local home
+  # What a converter that crashed may have left running: its CLIs die with
+  # it (PR_SET_PDEATHSIG), but not what they started.
+  kill_user "$CONVERT_USER"
   # The last run's (mktemp: /dev/shm is everyone's, so no fixed name).
   rm -rf "$CONVERT_TMP_PARENT"/rave-office-convert.*
   home=$(mktemp -d "$CONVERT_TMP_PARENT/rave-office-convert.XXXXXX")

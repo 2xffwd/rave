@@ -669,7 +669,17 @@ unsafe extern "C" {
     fn kill(pid: i32, sig: i32) -> i32;
 }
 
+#[cfg(target_os = "linux")]
+unsafe extern "C" {
+    fn prctl(option: i32, ...) -> i32;
+    fn getppid() -> i32;
+}
+
 const SIGKILL: i32 = 9;
+#[cfg(target_os = "linux")]
+const PR_SET_PDEATHSIG: i32 = 1;
+#[cfg(target_os = "linux")]
+const ESRCH: i32 = 3;
 
 /// Kill the CLI and whatever it started (its own process group, whose id is
 /// the CLI's pid), then reap the CLI.
@@ -684,6 +694,48 @@ fn kill_group(child: &mut std::process::Child) {
     }
     let _ = child.kill();
     let _ = child.wait();
+}
+
+/// The CLI in `dir`: an empty environment but for HOME (`dir`), PATH and
+/// LANG, no stdin, a process group of its own (so a kill takes whatever it
+/// started), and on Linux killed when the converter dies
+/// (`PR_SET_PDEATHSIG`: a crashed converter, restarted by the AIO's
+/// supervisor, leaves no CLI running without a deadline). The signal comes
+/// when the thread that started it ends; that thread always waits for the
+/// CLI or kills it first.
+fn cli_command(cli: &Path, dir: &Path) -> Command {
+    let mut cmd = Command::new(cli);
+    cmd.current_dir(dir)
+        .env_clear()
+        .env("HOME", dir)
+        .env("PATH", "/usr/local/bin:/usr/bin:/bin")
+        .env("LANG", "C.UTF-8")
+        .stdin(Stdio::null());
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+    }
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::process::CommandExt;
+        let parent = std::process::id() as i32;
+        // SAFETY: between fork and exec only prctl(2) and getppid(2), which
+        // are async-signal-safe, and errors that do not allocate.
+        unsafe {
+            cmd.pre_exec(move || {
+                if prctl(PR_SET_PDEATHSIG, SIGKILL as std::ffi::c_ulong) != 0 {
+                    return Err(io::Error::last_os_error());
+                }
+                // The converter died before the line above: no signal will come.
+                if getppid() != parent {
+                    return Err(io::Error::from_raw_os_error(ESRCH));
+                }
+                Ok(())
+            });
+        }
+    }
+    cmd
 }
 
 /// Run the CLI ([`cli_args`]) in a fresh directory; stop it when `gone`
@@ -702,22 +754,10 @@ fn convert(config: &Config, cli: &Path, ext: &str, content: &[u8], n: u64, gone:
     let errors = std::fs::File::create(dir.0.join("stderr.txt")).map_err(|e| ConvertFailure::Internal(format!("stderr: {e}")))?;
 
     let spreadsheet = is_spreadsheet(ext);
-    let mut cmd = Command::new(cli);
+    let mut cmd = cli_command(cli, &dir.0);
     cmd.args(cli_args(ext, &input))
-        .current_dir(&dir.0)
-        .env_clear()
-        .env("HOME", &dir.0)
-        .env("PATH", "/usr/local/bin:/usr/bin:/bin")
-        .env("LANG", "C.UTF-8")
-        .stdin(Stdio::null())
         .stdout(if spreadsheet { Stdio::piped() } else { Stdio::null() })
         .stderr(errors);
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        // Its own process group, so a timeout kills whatever it started.
-        cmd.process_group(0);
-    }
     let mut child = cmd.spawn().map_err(|e| ConvertFailure::Internal(format!("{}: {e}", cli.display())))?;
     // A spreadsheet's page count, read from the CLI's output while it draws.
     let pages = child.stdout.take().map(|out| {
@@ -1182,6 +1222,20 @@ mod tests {
             assert!(t.elapsed() < Duration::from_secs(5), "no {name} pid");
             std::thread::sleep(Duration::from_millis(20));
         }
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn the_cli_dies_with_the_converter() {
+        let dir = std::env::temp_dir().join(format!("rave-convert-test-{}", random_suffix()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let _cleanup = TempDir(dir.clone());
+        let cli = script(&dir, "long-cli", "exec sleep 30");
+        // The thread that started it ends without waiting (as when the
+        // converter crashes): the CLI gets SIGKILL.
+        let d = dir.clone();
+        let pid = std::thread::spawn(move || cli_command(&cli, &d).spawn().unwrap().id()).join().unwrap();
+        assert!(wait_dead(&pid.to_string(), Duration::from_secs(2)), "the CLI outlived its parent");
     }
 
     #[test]

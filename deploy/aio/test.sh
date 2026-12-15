@@ -510,8 +510,13 @@ no_old_converters() {
 }
 check "no Java, Tika, Gotenberg or LibreOffice in the image" no_old_converters
 convert_pid() { x sh -c 'for d in /proc/[0-9]*; do [ "$(tr "\0" " " <"$d/cmdline" 2>/dev/null)" = "/usr/local/bin/rave-office-convert " ] && echo ${d#/proc/}; done; :'; }
+# A process of the converter's user that outlives it (what a CLI started).
+docker exec -d "$AIO" setpriv --reuid=rave-office --regid=rave-office --clear-groups sleep 600
+stray() { x sh -c 'for d in /proc/[0-9]*; do [ "$(tr "\0" " " <"$d/cmdline" 2>/dev/null)" = "sleep 600 " ] && echo ${d#/proc/}; done; :'; }
+check "Office previews: (a stray process of rave-office's runs)" wait_for 10 bash -c "$(declare -f stray x); AIO='$AIO'; [[ -n \$(stray) ]]"
 x kill -9 "$(convert_pid)" >/dev/null 2>&1 || true
 check "Office previews: a killed converter is started again" wait_for 30 bash -c "docker logs '$AIO' 2>&1 | grep -q 'rave-aio: convert ended (status 137); starting it again'"
+check "Office previews: ... after what the old one left running is killed" wait_for 30 bash -c "$(declare -f stray x); AIO='$AIO'; [[ -z \$(stray) ]]"
 check "Office previews: ... and answers again" wait_for 30 x curl -fs -o /dev/null http://127.0.0.1:3010/health
 
 # ================================================================================
