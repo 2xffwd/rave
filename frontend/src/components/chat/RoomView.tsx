@@ -45,7 +45,7 @@ import { ResizeHandle } from "@/components/shared/ResizeHandle";
 import { usePersonLinkItems } from "./ContactLink";
 import { isSnoozed, notifyMark } from "@/lib/chatNotify";
 import { MessageReactions } from "./MessageReactions";
-import { MessageActionSheet, MessageToolbar } from "./MessageToolbar";
+import { MessageActionSheet, MessageToolbar, type MenuRequest } from "./MessageToolbar";
 import { useMessageActions } from "./useMessageActions";
 import { allowedReactions, lastEditable } from "@/lib/chatActions";
 import { fromMatrix } from "@/lib/chatFormat";
@@ -394,7 +394,7 @@ function MessageRow({
   const canAct = selectable && !m.deleted && !actions.selected;
   const all = actions.handlersFor(m);
   const h = inThread ? { ...all, thread: null, reply: null } : all;
-  const [menuRequest, setMenuRequest] = useState(0);
+  const [menuRequest, setMenuRequest] = useState<MenuRequest | null>(null);
   const onThread = h.thread;
   if (m.event_id && actions.editing === m.event_id) {
     return (
@@ -406,12 +406,15 @@ function MessageRow({
   const reactions = <ReactionsUnder m={m} features={room.features} align={layout === "bubbles" && m.own ? "end" : "start"} onToggle={h.react} />;
   // A right-click, long press or Shift+F10 on a picture: the message's menu
   // (Save to Files, Save as, Copy image and the rest).
-  const pictureMenu = (target: EventTarget) => {
-    if (!canAct || !(target as HTMLElement).closest?.('[data-testid="chat-image"]')) return false;
+  // `at`: where the menu opens (the pointer, or below the picture from the keyboard).
+  const pictureMenu = (target: EventTarget, at?: { x: number; y: number }) => {
+    const picture = (target as HTMLElement).closest?.('[data-testid="chat-image"]');
+    if (!canAct || !picture) return false;
     if (mobile) actions.setSheetFor(m.event_id);
     else {
       onActions(m.event_id);
-      setMenuRequest((n) => n + 1);
+      const r = picture.getBoundingClientRect();
+      setMenuRequest((q) => ({ n: (q?.n ?? 0) + 1, at: at ?? { x: r.left, y: r.bottom } }));
     }
     return true;
   };
@@ -426,7 +429,7 @@ function MessageRow({
         if ((e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) && pictureMenu(e.target)) e.preventDefault();
       }}
       onContextMenu={(e) => {
-        if (pictureMenu(e.target)) {
+        if (pictureMenu(e.target, { x: e.clientX, y: e.clientY })) {
           e.preventDefault();
           return;
         }

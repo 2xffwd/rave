@@ -401,10 +401,12 @@ describe("files and pictures in the message menu", () => {
     const picture = await screen.findByTestId("chat-image");
     await waitFor(() => expect(callsTo(fetchMock, "GET", "/health").length).toBeGreaterThan(0));
 
-    const right = createEvent.contextMenu(picture.querySelector("img")!);
+    const right = createEvent.contextMenu(picture.querySelector("img")!, { clientX: 120, clientY: 90 });
     fireEvent(picture.querySelector("img")!, right);
     expect(right.defaultPrevented).toBe(true);
     const menu = await screen.findByTestId("chat-message-menu");
+    // At the pointer, not at the toolbar's ⋮ button.
+    expect([menu.style.left, menu.style.top]).toEqual(["120px", "94px"]);
     await waitFor(() => expect(within(menu).getByTestId("chat-menu-save-to-files")).toBeTruthy());
     fireEvent.keyDown(document, { key: "Escape" });
     await waitFor(() => expect(screen.queryByTestId("chat-message-menu")).toBeNull());

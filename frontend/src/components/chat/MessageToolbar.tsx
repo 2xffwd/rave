@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   Bell,
@@ -153,6 +153,12 @@ function ReminderChoices({ onPick }: { onPick: (at: Date) => void }) {
   );
 }
 
+/** A request to open a message's ⋮ menu from elsewhere: `n` counts requests, `at` is where. */
+export interface MenuRequest {
+  n: number;
+  at?: { x: number; y: number };
+}
+
 /** The ⋮ menu's entries (also the phone's long-press sheet, below its quick actions). */
 function MoreItems({ h, close }: { h: MessageHandlers; close: () => void }) {
   const t = useTranslations("chat");
@@ -219,13 +225,29 @@ function MoreItems({ h, close }: { h: MessageHandlers; close: () => void }) {
 }
 
 /** A menu floating at a button (in the window, above it when there is no room below). */
-function FloatingMenu({ anchor, onClose, children }: { anchor: React.RefObject<HTMLElement | null>; onClose: () => void; children: ReactNode }) {
+function FloatingMenu({
+  anchor,
+  at = null,
+  onClose,
+  children,
+}: {
+  anchor: React.RefObject<HTMLElement | null>;
+  /** A point to open at instead of the button (a right-click). */
+  at?: { x: number; y: number } | null;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  // The button, or a point as a rectangle of no size.
+  const rect = useCallback(
+    () => (at ? { left: at.x, right: at.x, top: at.y, bottom: at.y } : anchor.current?.getBoundingClientRect()),
+    [at, anchor],
+  );
   const t = useTranslations("chat");
   const root = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number; maxHeight: number } | null>(null);
   useLayoutEffect(() => {
     const place = () => {
-      const r = anchor.current?.getBoundingClientRect();
+      const r = rect();
       if (!r) return;
       const width = 280;
       const below = window.innerHeight - r.bottom - 8;
@@ -235,18 +257,19 @@ function FloatingMenu({ anchor, onClose, children }: { anchor: React.RefObject<H
       // Above the button: by the menu's own height (measured once shown), not its largest.
       const height = Math.min(root.current?.offsetHeight || maxHeight, maxHeight);
       setPos({
-        left: Math.max(8, Math.min(r.right - width, window.innerWidth - width - 8)),
+        // At a point the menu opens to its right, at the button it ends at the button's right edge.
+        left: Math.max(8, Math.min(at ? r.left : r.right - width, window.innerWidth - width - 8)),
         top: down ? r.bottom + 4 : Math.max(8, r.top - 4 - height),
         maxHeight,
       });
     };
     place();
-  }, [anchor]);
+  }, [rect, at]);
   // Once shown, its height is known: placed again (it only matters above the button).
   const shown = pos !== null;
   useLayoutEffect(() => {
     if (!shown) return;
-    const r = anchor.current?.getBoundingClientRect();
+    const r = rect();
     const h = root.current?.offsetHeight;
     if (!r || !h) return;
     setPos((p) => {
@@ -254,7 +277,7 @@ function FloatingMenu({ anchor, onClose, children }: { anchor: React.RefObject<H
       const top = Math.max(8, r.top - 4 - Math.min(h, p.maxHeight));
       return top === p.top ? p : { ...p, top };
     });
-  }, [shown, anchor]);
+  }, [shown, rect]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -323,21 +346,25 @@ export function MessageToolbar({
   h,
   features,
   open,
-  menuRequest = 0,
+  menuRequest = null,
 }: {
   h: MessageHandlers;
   features: RoomFeatures | null | undefined;
   open: boolean;
-  /** Raised to open the ⋮ menu from elsewhere (a right-click on a picture). */
-  menuRequest?: number;
+  /** Raised to open the ⋮ menu from elsewhere (a right-click on a picture), at its point. */
+  menuRequest?: MenuRequest | null;
 }) {
   const t = useTranslations("chat");
   const [picking, setPicking] = useState(false);
   const [menu, setMenu] = useState(false);
   const [seenRequest, setSeenRequest] = useState(menuRequest);
+  const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
   if (menuRequest !== seenRequest) {
     setSeenRequest(menuRequest);
-    if (menuRequest) setMenu(true);
+    if (menuRequest) {
+      setMenuAt(menuRequest.at ?? null);
+      setMenu(true);
+    }
   }
   const smile = useRef<HTMLButtonElement>(null);
   const more = useRef<HTMLButtonElement>(null);
@@ -380,7 +407,7 @@ export function MessageToolbar({
           <Pencil className="size-4" />
         </ToolbarButton>
       )}
-      <ToolbarButton label={t("moreActions")} onClick={() => setMenu((o) => !o)} testId="chat-action-more" btnRef={more}>
+      <ToolbarButton label={t("moreActions")} onClick={() => (setMenuAt(null), setMenu((o) => !o))} testId="chat-action-more" btnRef={more}>
         <MoreVertical className="size-4" />
       </ToolbarButton>
       {picking && h.react && (
@@ -395,7 +422,7 @@ export function MessageToolbar({
         />
       )}
       {menu && (
-        <FloatingMenu anchor={more} onClose={() => setMenu(false)}>
+        <FloatingMenu anchor={more} at={menuAt} onClose={() => setMenu(false)}>
           <MoreItems h={menuHandlers} close={() => setMenu(false)} />
         </FloatingMenu>
       )}
