@@ -84,7 +84,7 @@ migrations run at start. Read the [changelog](../CHANGELOG.md) first.
 
 Files, your own files and folders next to the mail with versions, a trash, thumbnails, search
 inside the files and every mail attachment in one place ([features](features.md#files)), is on
-in the all-in-one image (since 0.18.1). To hide it: *Apps* → *rave* → *Edit*, and under *Additional Environment Variables*
+in the all-in-one image (since 0.19). To hide it: *Apps* → *rave* → *Edit*, and under *Additional Environment Variables*
 add `FILES_ENABLED` with the value `false`, then *Save*; the files kept stay in the dataset.
 Each user's files are kept under `rave/<user>/files/`, so they are in the backup of that
 folder and nowhere else. Each user may store 5 GB (`FILES_QUOTA_MB`, or a quota per user under

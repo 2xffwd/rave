@@ -126,8 +126,8 @@ gave no text before are read again in the background
 
 Files, your own files and folders next to the mail with versions, a trash, thumbnails, search
 inside the files and every mail attachment in one place ([features](features.md#files)), is on
-in the all-in-one image (since 0.18.1). To hide it, set the template's **Files** field to `false` and *Apply* (a template
-installed before 0.18.1 has no such field: add a *Variable* with key `FILES_ENABLED` and value
+in the all-in-one image (since 0.19). To hide it, set the template's **Files** field to `false` and *Apply* (a template
+installed before 0.19 has no such field: add a *Variable* with key `FILES_ENABLED` and value
 `false`); the files kept stay in the data folder.
 Each user's files are kept under `rave/<user>/files/`, so they are in the backup of that
 folder and nowhere else. Each user may store 5 GB (`FILES_QUOTA_MB`, or a quota per user under
