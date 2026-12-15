@@ -10,12 +10,37 @@ import { translate } from "@/lib/i18n";
 import { useEditorStore, type EditorSource } from "@/stores/useEditorStore";
 import { useUiStore } from "@/stores/useUiStore";
 
+let warnedSameOrigin = false;
+
+/**
+ * Whether the editors' URL is usable from this page: never on Rave's own
+ * origin, where third-party code on untrusted documents would run with
+ * Rave's cookies and storage (the server refuses that too when it knows its
+ * origin, WEBAUTHN_RP_ORIGIN).
+ */
+export function editorUrlAllowed(url: string, here: string = typeof window !== "undefined" ? window.location.origin : ""): boolean {
+  let origin: string;
+  try {
+    origin = new URL(url).origin;
+  } catch {
+    return false;
+  }
+  if (origin === here) {
+    if (!warnedSameOrigin) {
+      warnedSameOrigin = true;
+      console.error("OFFICE_EDITOR_URL is on Rave's own origin; the editors need an origin of their own and stay off");
+    }
+    return false;
+  }
+  return true;
+}
+
 /** Where the editors are served (OFFICE_EDITOR_URL), when they are on. */
 export function useOfficeEditorUrl(): string | null {
   const on = useServerCapability("office_editor", false);
   const files = useFilesEnabled();
   const url = useServerHealth().data?.office_editor_url;
-  return on && files && url ? url : null;
+  return on && files && url && editorUrlAllowed(url) ? url : null;
 }
 
 /**

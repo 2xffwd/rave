@@ -939,27 +939,44 @@ pub struct OfficeEditor {
 
 impl AppConfig {
     /// The editors' place (`OFFICE_EDITOR_URL`), when it is a plain http(s)
-    /// URL without user, query or fragment; `None` (logged) otherwise. Only
-    /// with Files on.
+    /// URL without user, query or fragment on another origin than Rave's
+    /// (`WEBAUTHN_RP_ORIGIN`, when set); `None` otherwise (`load` logs why).
+    /// Only with Files on.
     pub fn office_editor(&self) -> Option<OfficeEditor> {
         if !self.files_enabled {
             return None;
         }
-        let raw = self.office_editor_url.as_deref().map(str::trim).filter(|u| !u.is_empty())?;
-        match url::Url::parse(raw) {
+        self.check_office_editor().ok().flatten()
+    }
+
+    /// `OFFICE_EDITOR_URL` checked: `Ok(None)` when unset, `Err` with the
+    /// reason when it cannot be used. The editors run third-party code on
+    /// untrusted documents, so they must never share Rave's origin (its
+    /// cookies, storage and API with the user's session).
+    fn check_office_editor(&self) -> Result<Option<OfficeEditor>, &'static str> {
+        let Some(raw) = self.office_editor_url.as_deref().map(str::trim).filter(|u| !u.is_empty()) else { return Ok(None) };
+        let u = match url::Url::parse(raw) {
             Ok(u) if matches!(u.scheme(), "http" | "https")
                 && u.host_str().is_some()
                 && u.username().is_empty()
                 && u.password().is_none()
                 && u.query().is_none()
-                && u.fragment().is_none() =>
-            {
-                Some(OfficeEditor { url: u.as_str().trim_end_matches('/').to_string(), origin: u.origin().ascii_serialization() })
-            }
-            _ => {
-                tracing::warn!("OFFICE_EDITOR_URL is not a plain http(s) URL; the editors are off");
-                None
-            }
+                && u.fragment().is_none() => u,
+            _ => return Err("OFFICE_EDITOR_URL is not a plain http(s) URL; the editors are off"),
+        };
+        let rave = self.webauthn_rp_origin.as_deref().and_then(|o| url::Url::parse(o.trim()).ok());
+        if rave.is_some_and(|r| r.origin() == u.origin()) {
+            return Err("OFFICE_EDITOR_URL is on Rave's own origin (WEBAUTHN_RP_ORIGIN); the editors must have an origin of their own (another host name), so they are off");
+        }
+        Ok(Some(OfficeEditor { url: u.as_str().trim_end_matches('/').to_string(), origin: u.origin().ascii_serialization() }))
+    }
+
+    /// At start: an `OFFICE_EDITOR_URL` that cannot be used is logged once
+    /// and dropped, so the editors are off.
+    fn settle_office_editor(&mut self) {
+        if let Err(why) = self.check_office_editor() {
+            tracing::error!("{why}");
+            self.office_editor_url = None;
         }
     }
 }
@@ -1185,6 +1202,7 @@ impl AppConfig {
             .extract()?;
         config.demo = Figment::new().merge(Env::prefixed("DEMO_")).extract()?;
         config.apply_demo_mode();
+        config.settle_office_editor();
         Ok(config)
     }
 
@@ -1585,6 +1603,20 @@ mod tests {
             config.office_editor_url = Some(bad.into());
             assert_eq!(config.office_editor(), None, "{bad}");
         }
+        // Never on Rave's own origin: third-party code on untrusted documents
+        // would run with Rave's cookies and storage.
+        config.webauthn_rp_origin = Some("https://mail.example.com".into());
+        for same in ["https://mail.example.com/editors/", "https://mail.example.com:443/office"] {
+            config.office_editor_url = Some(same.into());
+            assert_eq!(config.office_editor(), None, "{same}");
+            config.settle_office_editor();
+            assert_eq!(config.office_editor_url, None, "dropped at start: {same}");
+        }
+        config.office_editor_url = Some("https://mail.example.com:8443".into());
+        assert!(config.office_editor().is_some(), "another port is another origin");
+        config.office_editor_url = Some("https://office.example.com".into());
+        config.settle_office_editor();
+        assert!(config.office_editor().is_some());
         // Never in the demo.
         config.office_editor_url = Some("https://office.example.com".into());
         config.demo.mode = true;
