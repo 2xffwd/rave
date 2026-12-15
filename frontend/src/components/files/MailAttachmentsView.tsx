@@ -22,7 +22,8 @@ import { cn } from "@/lib/utils";
 import type { Attachment } from "@/types/message";
 import type { MailAttachmentGroup, MailAttachmentItem } from "@/types/files";
 import { FileTags, FileTypeIcon, fileDate, fileSize, useFileTypeLabel } from "./parts";
-import { SaveToFilesDialog, type AttachmentRef } from "./SaveToFilesDialog";
+import { SaveToFilesDialog, editedCopyOf, type AttachmentRef } from "./SaveToFilesDialog";
+import { isEditableImage } from "@/lib/imageEdit";
 import { EditButton } from "./EditButton";
 
 const BASE = (process.env.NEXT_PUBLIC_BASE_PATH || "") + "/api";
@@ -395,6 +396,11 @@ export function MailAttachmentsView({ isMobile, query }: { isMobile: boolean; qu
           initialIndex={grouped ? preview.index : 0}
           onClose={() => setPreview(null)}
           officePreview={officePreview}
+          imageEdit={(att) => {
+            const a = preview.items.find((x) => x.attachment_id === att.id && x.uid === p.uid) ?? p;
+            if (!isEditableImage(a.content_type, a.filename)) return null;
+            return editedCopyOf({ folder: a.folder_id, uid: a.uid, attachmentId: a.attachment_id, filename: a.filename }, setSaving);
+          }}
           actions={(att) => {
             const a = preview.items.find((x) => x.attachment_id === att.id && x.uid === p.uid) ?? p;
             return (

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, type PointerEvent as ReactPointerEvent, type Ref } from "react";
 import { cn } from "@/lib/utils";
 
 const MIN = 1;
@@ -16,7 +16,26 @@ interface View {
   y: number;
 }
 const FIT: View = { s: 1, x: 0, y: 0 };
-const clamp = (s: number) => Math.min(MAX, Math.max(MIN, s));
+/** A button or key zooms by this much. */
+const STEP = 1.25;
+
+/** Zoom to `s` (within MIN..max), keeping the picture's point under (px, py) where it is. */
+function zoomTo(v: View, s: number, px: number, py: number, max: number): View {
+  const ns = Math.min(max, Math.max(MIN, s));
+  if (ns === MIN) return FIT;
+  const k = ns / v.s;
+  return { s: ns, x: px - (px - v.x) * k, y: py - (py - v.y) * k };
+}
+
+/** What a toolbar does to the picture (the image preview's buttons and keys). */
+export interface ZoomHandle {
+  zoomIn: () => void;
+  zoomOut: () => void;
+  /** The whole picture in the box. */
+  fit: () => void;
+  /** One pixel of the picture on one pixel of the screen (CSS pixels). */
+  actual: () => void;
+}
 
 /**
  * A picture in a viewer that zooms: pinch with two fingers, drag to pan when
@@ -30,13 +49,39 @@ export function ZoomableImage({
   alt,
   className,
   onBackgroundClick,
+  rotation = 0,
+  onZoomChange,
+  ref,
 }: {
   src: string;
   alt: string;
   className?: string;
   onBackgroundClick?: () => void;
+  /** The view turned by this many degrees (90° steps); the file is not changed. */
+  rotation?: number;
+  /** The size shown, in percent of the picture's own (null until it has loaded). */
+  onZoomChange?: (percent: number | null) => void;
+  ref?: Ref<ZoomHandle>;
 }) {
   const box = useRef<HTMLDivElement>(null);
+  // The picture's own size and the box's, to fit a turned picture and to
+  // know what 100 % is; until both are known the picture fits by CSS.
+  const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
+  const [boxSize, setBoxSize] = useState<{ w: number; h: number } | null>(null);
+  const turned = Math.abs(Math.round(rotation / 90)) % 2 === 1;
+  /** The fitted picture's scale against its own size (at most 1: never blown up to fit). */
+  const fitScale =
+    natural && boxSize && boxSize.w > 0 && boxSize.h > 0
+      ? Math.min(1, boxSize.w / (turned ? natural.h : natural.w), boxSize.h / (turned ? natural.w : natural.h))
+      : null;
+  const fitScaleRef = useRef(fitScale);
+  /** As far in as 6× the fitted size, or twice the picture's own size when that is more. */
+  const maxRef = useRef(MAX);
+  useEffect(() => {
+    fitScaleRef.current = fitScale;
+    maxRef.current = Math.max(MAX, fitScale ? 2 / fitScale : MAX);
+  }, [fitScale]);
+  const clamp = (s: number) => Math.min(maxRef.current, Math.max(MIN, s));
   const [view, setViewState] = useState<View>(FIT);
   const viewRef = useRef(view);
   /** The view now (gestures read it between renders). */
@@ -56,15 +101,32 @@ export function ZoomableImage({
   const besidePicture = useRef(false);
   const lastTap = useRef<{ t: number; x: number; y: number } | null>(null);
 
-  // A new picture starts at fit size.
-  const [shown, setShown] = useState(src);
-  if (shown !== src) {
-    setShown(src);
+  // A new picture starts at fit size, and so does a turned one.
+  const [shown, setShown] = useState({ src, rotation });
+  if (shown.src !== src || shown.rotation !== rotation) {
+    if (shown.src !== src) setNatural(null);
+    setShown({ src, rotation });
     setViewState(FIT);
   }
   useEffect(() => {
     viewRef.current = FIT;
-  }, [src]);
+  }, [src, rotation]);
+
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const measure = () => setBoxSize({ w: el.clientWidth, h: el.clientHeight });
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const percent = fitScale ? Math.round(view.s * fitScale * 100) : null;
+  useEffect(() => {
+    onZoomChange?.(percent);
+  }, [percent, onZoomChange]);
 
   /** A point relative to the picture's untransformed centre (the box's centre). */
   const local = (clientX: number, clientY: number) => {
@@ -72,13 +134,17 @@ export function ZoomableImage({
     return r ? { x: clientX - (r.left + r.width / 2), y: clientY - (r.top + r.height / 2) } : { x: 0, y: 0 };
   };
 
-  /** Zoom to `s`, keeping the picture's point under (px, py) where it is. */
-  const zoomAt = (v: View, s: number, px: number, py: number): View => {
-    const ns = clamp(s);
-    if (ns === MIN) return FIT;
-    const k = ns / v.s;
-    return { s: ns, x: px - (px - v.x) * k, y: py - (py - v.y) * k };
-  };
+  const zoomAt = (v: View, s: number, px: number, py: number): View => zoomTo(v, s, px, py, maxRef.current);
+
+  useImperativeHandle(ref, () => ({
+    zoomIn: () => setView((v) => zoomAt(v, v.s * STEP, 0, 0)),
+    zoomOut: () => setView((v) => zoomAt(v, v.s / STEP, 0, 0)),
+    fit: () => setView(FIT),
+    actual: () => {
+      const k = fitScaleRef.current;
+      setView(k && 1 / k > MIN ? { s: clamp(1 / k), x: 0, y: 0 } : FIT);
+    },
+  }));
 
   useEffect(() => {
     const el = box.current;
@@ -86,7 +152,7 @@ export function ZoomableImage({
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       const p = local(e.clientX, e.clientY);
-      setView((v) => zoomAt(v, v.s * Math.exp(-e.deltaY * 0.002), p.x, p.y));
+      setView((v) => zoomTo(v, v.s * Math.exp(-e.deltaY * 0.002), p.x, p.y, maxRef.current));
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
@@ -164,6 +230,7 @@ export function ZoomableImage({
       className={cn("relative flex size-full touch-none select-none items-center justify-center overflow-hidden", className)}
       data-testid="zoomable-image"
       data-zoom={view.s.toFixed(2)}
+      data-rotation={rotation}
       onPointerDown={down}
       onPointerMove={move}
       onPointerUp={up}
@@ -178,9 +245,16 @@ export function ZoomableImage({
         src={src}
         alt={alt}
         draggable={false}
-        className={cn("max-h-full max-w-full object-contain", view.s > MIN ? "cursor-grab" : "cursor-zoom-in")}
+        onLoad={(e) => {
+          const img = e.currentTarget;
+          if (img.naturalWidth && img.naturalHeight) setNatural({ w: img.naturalWidth, h: img.naturalHeight });
+          if (box.current) setBoxSize({ w: box.current.clientWidth, h: box.current.clientHeight });
+        }}
+        className={cn("object-contain", !(natural && fitScale) && "max-h-full max-w-full", view.s > MIN ? "cursor-grab" : "cursor-zoom-in")}
         style={{
-          transform: `translate(${view.x}px, ${view.y}px) scale(${view.s})`,
+          // Sized to fit as turned: the box of a turned picture is its height wide.
+          ...(natural && fitScale ? { width: natural.w * fitScale, height: natural.h * fitScale, maxWidth: "none", maxHeight: "none" } : {}),
+          transform: `translate(${view.x}px, ${view.y}px) scale(${view.s})${rotation ? ` rotate(${rotation}deg)` : ""}`,
           transition: gesturing ? "none" : "transform 120ms ease-out",
         }}
       />

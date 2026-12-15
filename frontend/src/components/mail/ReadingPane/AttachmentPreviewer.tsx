@@ -1,6 +1,6 @@
 "use client";
 
-import { ZoomableImage } from "@/components/shared/ZoomableImage";
+import { ImagePreview, type ImageEditTarget } from "@/components/shared/ImagePreview";
 import { useState, useEffect, useCallback, useRef, lazy, Suspense } from "react";
 import { isTypingTarget } from "@/lib/shortcuts/engine";
 import { Dialog, DialogClose, DialogTitle } from "@/components/ui/Dialog";
@@ -210,6 +210,8 @@ interface AttachmentPreviewerProps {
   officeUrlOf?: (att: Attachment) => string;
   /** More buttons in the header for the file shown (Save to Files). */
   actions?: (att: Attachment) => React.ReactNode;
+  /** Quick edits of a picture (#107): where Save goes, or null for none. */
+  imageEdit?: (att: Attachment) => ImageEditTarget | null;
 }
 
 export function AttachmentPreviewer({
@@ -222,8 +224,11 @@ export function AttachmentPreviewer({
   urlOf,
   officeUrlOf,
   actions,
+  imageEdit,
 }: AttachmentPreviewerProps) {
   const [index, setIndex] = useState(initialIndex);
+  // A picture being edited keeps the preview on it.
+  const [editing, setEditing] = useState(false);
   const t = useTranslations("reader.attachments");
   const tc = useTranslations("common");
   const att = attachments[index];
@@ -239,13 +244,18 @@ export function AttachmentPreviewer({
   const asOffice = (!urlOf || !!officeUrlOf) && officePreview && officeKind(att.content_type, att.filename) !== null;
   const asPdf = asOffice || isPdfType(att.content_type);
 
-  const goPrev = useCallback(() => setIndex((i) => Math.max(0, i - 1)), [setIndex]);
+  const goPrev = useCallback(() => {
+    if (!editing) setIndex((i) => Math.max(0, i - 1));
+  }, [editing, setIndex]);
   const goNext = useCallback(
-    () => setIndex((i) => Math.min(attachments.length - 1, i + 1)),
-    [attachments.length, setIndex],
+    () => {
+      if (!editing) setIndex((i) => Math.min(attachments.length - 1, i + 1));
+    },
+    [attachments.length, editing, setIndex],
   );
 
   const [layer] = useState(() => Symbol("preview"));
+  const isTop = useCallback(() => openPreviews[openPreviews.length - 1] === layer, [layer]);
   const contentRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     openPreviews.push(layer);
@@ -309,7 +319,7 @@ export function AttachmentPreviewer({
                 <button
                   type="button"
                   onClick={goPrev}
-                  disabled={index === 0}
+                  disabled={index === 0 || editing}
                   className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-30"
                   title={tc("previous")}
                   aria-label={tc("previous")}
@@ -319,7 +329,7 @@ export function AttachmentPreviewer({
                 <button
                   type="button"
                   onClick={goNext}
-                  disabled={index === attachments.length - 1}
+                  disabled={index === attachments.length - 1 || editing}
                   className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-30"
                   title={tc("next")}
                   aria-label={tc("next")}
@@ -360,6 +370,7 @@ export function AttachmentPreviewer({
                 <button
                   key={`${thumb.id}-${i}`}
                   onClick={() => setIndex(i)}
+                  disabled={editing && !isActive}
                   className={cn(
                     "flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-md border-2 transition-colors",
                     isActive
@@ -396,7 +407,14 @@ export function AttachmentPreviewer({
           {att.content_type.startsWith("image/") && att.size > IMAGE_PREVIEW_BYTES ? (
             <DownloadFallback url={url} filename={att.filename} message={t("tooLargeToPreview")} />
           ) : att.content_type.startsWith("image/") ? (
-            <ZoomableImage src={url} alt={att.filename ?? t("attachment")} />
+            <ImagePreview
+              key={url}
+              src={url}
+              alt={att.filename ?? t("attachment")}
+              edit={imageEdit?.(att) ?? null}
+              isTop={isTop}
+              onEditingChange={setEditing}
+            />
           ) : asOffice ? (
             <Suspense fallback={<p className="text-sm text-muted-foreground">{t("converting")}</p>}>
               <PdfPreview

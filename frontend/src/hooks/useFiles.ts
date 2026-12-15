@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import { apiBytes, apiDelete, apiGet, apiLinkUrl, apiPatch, apiPost, apiPostFormData, apiPut, apiPutBytes } from "@/lib/api";
 import { errorMessage } from "@/lib/apiErrors";
 import { useServerCapability } from "@/hooks/usePgp";
+import type { ImageOp } from "@/lib/imageEdit";
 import type {
   FileConflictResponse,
   FileDetailResponse,
@@ -264,16 +265,29 @@ export const usePinVersion = () =>
     apiPut(`/files/${id}/versions/${version}/pin`, { pinned }),
   );
 
-/** Save a mail attachment to My files (no folder: *Saved from mail*). */
+/**
+ * Save a mail attachment to My files (no folder: *Saved from mail*); with
+ * `imageOps`, a picture edited on the server first (#107).
+ */
 export const useSaveAttachmentToFiles = () =>
   useFilesMutation(
-    ({ folder, uid, attachmentId, parent, name }: { folder: string; uid: number; attachmentId: string; parent?: number | null; name?: string }) =>
+    ({ folder, uid, attachmentId, parent, name, imageOps }: { folder: string; uid: number; attachmentId: string; parent?: number | null; name?: string; imageOps?: ImageOp[] }) =>
       apiPost<FileEntry>(
         `/messages/${encodeURIComponent(folder)}/${uid}/attachments/${encodeURIComponent(attachmentId)}/save-to-files`,
-        { ...(parent != null ? { parent_id: parent } : {}), ...(name ? { name } : {}) },
+        { ...(parent != null ? { parent_id: parent } : {}), ...(name ? { name } : {}), ...(imageOps?.length ? { image_ops: imageOps } : {}) },
       ),
     { quiet: true },
   );
+
+/**
+ * Quick edits of a picture in My files (#107), done on the server from the
+ * version with `etag`: the file with its new version, or a new file next to
+ * it (a GIF saved as PNG). A 412 (changed meanwhile) throws: the edit is
+ * kept as a conflict version then.
+ */
+export async function editImageFile(id: number, etag: string, ops: ImageOp[]): Promise<FileEntry> {
+  return apiPost<FileEntry>(`/files/${id}/image-edit`, { ops }, { "If-Match": `"${etag}"` });
+}
 
 /*
  * The editors (OFFICE_EDITOR_URL): the bytes of the version opened, and
