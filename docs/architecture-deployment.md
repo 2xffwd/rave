@@ -25,6 +25,9 @@ outgoing server.
   state. Cached message bodies and the Tantivy index can be repopulated from
   the mailbox. Reindexing uncached bodies requires
   [deep indexing](body-cache.md#the-search-index).
+- **Files.** With `FILES_ENABLED`, each user's files, their versions and the
+  trash are kept under `DATA_DIR/<user>/files/`. Unlike the caches, they exist
+  nowhere else: back up `DATA_DIR` for them.
 - **Chat data.** Rave stores its Matrix client sessions and keys. Where the
   internal homeserver and bridges are deployed, they keep their own state.
   In the Docker stack this includes separate Matrix and per-bridge volumes, in the all-in-one

@@ -48,6 +48,10 @@ author on a 125,000-message archive; expect configuration changes between minor 
 - **Contacts and tasks:** contacts synced both ways with CardDAV servers (iCloud, Fastmail,
   Nextcloud...) and Google Contacts; tasks of Rave's own, from CalDAV servers and Google Tasks,
   and *Make task* from an email ([tasks](docs/tasks.md)).
+- **Files:** your own files and folders next to the mail, with versions, every mail attachment
+  and chat file in one place, *Save to Files* from mail and chat, and Google Drive or Takeout
+  import; optional in-browser editors for Word, Excel, PowerPoint, PDF and pictures (beta)
+  ([Files](docs/features.md#files)).
 - **Feels familiar:** keyboard shortcuts as in Gmail, Outlook or Thunderbird
   ([list](docs/keyboard-shortcuts.md)), the inbox split per account, quick filters, sender
   images (BIMI logos, Gravatar, site icons, fetched by your server), 12 languages.
@@ -114,7 +118,7 @@ Also on the web at **[rave.sensnology.se/docs](https://rave.sensnology.se/docs/)
 - [Install the stack](deploy/stack/README.md) · [Getting started and running it](docs/getting-started.md) · [Proxmox LXC / Debian without Docker](docs/proxmox.md) · [CasaOS and ZimaOS](docs/casaos.md) · [umbrelOS](docs/umbrel.md) · [Unraid](docs/unraid.md) · [TrueNAS SCALE](docs/truenas.md) · [Synology DSM](docs/synology.md)
 - [Features](docs/features.md) · [Keyboard shortcuts](docs/keyboard-shortcuts.md) · [Configuration](docs/configuration.md)
 - [Browser, PWA and Android app](docs/apps.md) · [Android app and push](docs/android.md)
-- [Other accounts and sending](docs/other-accounts.md) · [Calendar](docs/calendar.md) · [Chat](docs/chat.md)
+- [Other accounts and sending](docs/other-accounts.md) · [Calendar](docs/calendar.md) · [Chat](docs/chat.md) · [Files](docs/features.md#files) · [Document editors](deploy/office/README.md)
 - [Reverse proxy](docs/reverse-proxy.md) · [Existing mail server](docs/mail-server.md) · [Virtualmin with Podman](docs/virtualmin.md)
 - [Attachment search and OCR](docs/attachment-search.md) · [Message bodies on the server](docs/body-cache.md)
 - [AI agents (MCP)](docs/mcp.md) · [Webhooks](docs/webhooks.md) · [Unread badge API](docs/badge-api.md) · [Translating](docs/translating.md) · [Development](docs/development.md) · [Architecture](docs/architecture.md)

@@ -24,7 +24,7 @@ itself. A LAN address such as `http://192.168.1.10:3011` is not one.
 | Notifications while Rave is closed (Web Push) | – (needs a service worker) | ✓ |
 | Unread count on the app icon (Badging API) | – | ✓ |
 | Passkeys | – (WebAuthn needs https and a host name, never an IP address) | ✓ with `WEBAUTHN_RP_ID` and `WEBAUTHN_RP_ORIGIN` |
-| Copy buttons (the authenticator secret, app and agent tokens, an address) | – (the Clipboard API needs https) | ✓ |
+| Copy buttons (the authenticator secret, app and agent tokens, an address) and *Copy image* | – (the Clipboard API needs https) | ✓ |
 | The [Android app](android.md) | – (it accepts only `https://` addresses) | ✓ |
 | *Sign in with Google* / *Sign in with Microsoft*, Google calendars | – (see below) | ✓ |
 
@@ -215,6 +215,7 @@ Some things are tied to the exact address (scheme, host and port) they were set 
 | The Android app | the address typed at first start | *Change server* in the app |
 | Google and Microsoft sign-ins | `GOOGLE_REDIRECT_URI`, `MICROSOFT_REDIRECT_URI` | register the new redirect URI with the provider and change the settings |
 | Sign-in | cookies per address | sign in again |
+| Document editors (optional) | `OFFICE_EDITOR_URL`, and rave-office's `RAVE_ORIGIN` (Rave's address) | change both; the editors' own address must stay a different one from Rave's ([the editors' address](../deploy/office/README.md#the-editors-address)) |
 
 So decide on the final https address first, then install the app, turn on notifications and
 register passkeys. Moving from the LAN address to the ts.net name later costs nothing more than

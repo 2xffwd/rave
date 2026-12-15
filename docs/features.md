@@ -106,8 +106,10 @@ More in [attachment search](attachment-search.md).
   when zoomed, and its view turns a quarter with `R`/`Shift+R` for a photo lying on its side;
   *Quick edit* rotates, flips, resizes (*For mail*, 50 % or a long side in pixels) or crops it
   on the server, previewed first, and saves the result to Files as a copy.
-  Word, Excel, PowerPoint and OpenDocument files open as PDF too when the server has
-  [Gotenberg](../deploy/stack/README.md#office-previews) (optional, `OFFICE_CONVERTER_URL`).
+  Word, PowerPoint, OpenDocument text and RTF files open as PDF too when the server converts them
+  ([rave-office](../deploy/stack/README.md#office-previews)'s converter, `OFFICE_CLI_URL`), and
+  spreadsheets and OpenDocument presentations when it also has the optional Gotenberg
+  (`OFFICE_CONVERTER_URL`); otherwise they download.
 - Print a message from the toolbar's *⋯* menu, also on phones and in the Android app (Android's
   print service, or *Save as PDF*).
 - Save mail as files: *Download (.eml)* in the *⋯* menu saves one message; *Export conversation
@@ -405,6 +407,10 @@ at the bottom on phones (Settings → Mobile). Its sidebar has *My files* (a tre
   at the pointer, or those of the selection when the row is one of several selected. Delete puts things in the trash (Undo in the toast); the trash restores
   them, or deletes some or all forever after asking. *Details* (the ⓘ) shows a file's dates,
   where it is, its tags, the mail it came from (a link to the message) and its versions.
+- **List or grid**: the *List* / *Grid* switch in the header shows a place as tiles, folders
+  first, pictures with a thumbnail (made by the server on first view) and other files with their
+  type's icon. Selecting, the arrow keys, Enter, Delete, the menus and dragging work as in the
+  list. The browser remembers the choice; the list is the default.
 - **Pictures**: the preview zooms and turns the view as for attachments, and *Quick edit*
   rotates, flips, resizes or crops a JPEG, PNG, WebP, TIFF or GIF on the server (EXIF
   orientation applied first, up to 50 megapixels), shown first, with Undo for each step. Save
@@ -573,7 +579,9 @@ More in [browser, PWA and app](apps.md).
   Dock web apps should work but are not yet tested), plus a native Android app.
 - Push notifications, also with no window open; new mail within a second through IMAP IDLE and
   NOTIFY. Notifications can be turned off on one device only (Settings → Notifications → *On
-  this device*), so the phone keeps them while the desktop is quiet.
+  this device*), so the phone keeps them while the desktop is quiet. A notification that more
+  mail arrives into says how many came since you last looked (*3 new emails*), with the latest
+  under it; the icon badge keeps the total unread count.
 - A phone layout with a folder drawer, swipe actions (each side chosen in Settings → Mobile) and
   pull to refresh; a three-pane desktop.
 - Share to Rave from other apps on Android: links, text and files open a new message (files as
