@@ -638,16 +638,17 @@ async fn office_files_preview_as_pdf_through_the_mail_converter() {
     assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
     assert!(String::from_utf8_lossy(&bytes).contains("PREVIEW_UNSUPPORTED_TYPE"));
 
-    // OFFICE_CLI_URL alone: a spreadsheet has no converter and is refused
-    // before anything is sent (an attempt at this address would be a 503).
-    let (_, body) = e.upload("", &[("file", Some("Budget.xlsx"), b"PK\x03\x04 fake xlsx")]).await;
-    let xlsx = body["files"][0]["id"].as_i64().unwrap();
+    // OFFICE_CLI_URL alone: an old Excel file has no converter and is
+    // refused before anything is sent (an attempt at this address would be a 503).
+    let ole: &[u8] = &[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, 0];
+    let (_, body) = e.upload("", &[("file", Some("Budget.xls"), ole)]).await;
+    let xls = body["files"][0]["id"].as_i64().unwrap();
     let mut config = (*e.services.config).clone();
     config.office_cli_url = Some("http://127.0.0.1:9".into());
     let cli = crate::office_preview::OfficePreview::from_config(&config).unwrap();
-    assert!(!cli.handles("xlsx") && cli.handles("docx"));
+    assert!(!cli.handles("xls") && cli.handles("xlsx") && cli.handles("docx"));
     e.app = create_router(AppServices { office_preview: Some(cli), ..e.services.clone() });
-    let (status, _, _) = e.raw("GET", &format!("/api/files/{xlsx}/preview.pdf"), &[], Body::empty()).await;
+    let (status, _, _) = e.raw("GET", &format!("/api/files/{xls}/preview.pdf"), &[], Body::empty()).await;
     assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
 }
 

@@ -1,5 +1,5 @@
-# Optional: previews of Word, PowerPoint, OpenDocument text and RTF files
-# without Gotenberg, and without the document editors' second host name.
+# Optional: previews of Word, PowerPoint, Excel, OpenDocument text and RTF
+# files without Gotenberg, and without the document editors' second host name.
 # Add it to COMPOSE_FILE in .env, then start:
 #
 #   COMPOSE_FILE=docker-compose.yml:compose.convert.yml
@@ -7,12 +7,14 @@
 #   docker compose up -d
 #
 # One service from the rave-office image (deploy/office): `office-convert`
-# turns doc/docx/odt/rtf/ppt/pptx into PDF for the preview with ArtCraft's
-# command-line tools, on a network of its own with no way out.
+# turns doc/docx/odt/rtf/ppt/pptx/xlsx/xlsm/xltx/xltm/ods into PDF for the
+# preview with ArtCraft's command-line tools, on a network of its own with no
+# way out.
 # compose.editors.yml brings this same converter (it extends the service
 # below), so with the editors this file is not needed, though listing both
-# does no harm. With compose.office.yml too, Gotenberg keeps spreadsheets
-# and OpenDocument presentations and takes over when the tools fail. See
+# does no harm. With compose.office.yml too, Gotenberg keeps old Excel files
+# (xls), OpenDocument presentations and the styles of ods files, and takes
+# over when the tools fail. See
 # README, "Office previews".
 services:
   office-convert:

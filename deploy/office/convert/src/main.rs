@@ -1,6 +1,6 @@
-//! rave-office-convert: Word, OpenDocument text, RTF and PowerPoint files to
-//! PDF with ArtCraft's command-line tools (`wordcraft-cli`, `deckcraft-cli`),
-//! behind the same
+//! rave-office-convert: Word, OpenDocument text, RTF, PowerPoint, Excel and
+//! OpenDocument spreadsheet files to PDF with ArtCraft's command-line tools
+//! (`wordcraft-cli`, `deckcraft-cli`, `gridcraft-cli`), behind the same
 //! route as Gotenberg's LibreOffice one, so Rave's office previews
 //! (`OFFICE_CLI_URL`) call it the way they call Gotenberg:
 //!
@@ -10,7 +10,8 @@
 //!   200 application/pdf               the PDF
 //!   400                               not a form, not one file, a format it does not take
 //!   413                               larger than CONVERT_MAX_MB
-//!   422                               the CLI could not read the file
+//!   422                               the CLI could not read the file, or a
+//!                                     spreadsheet prints to more than CONVERT_MAX_PAGES
 //!   503 (Retry-After)                 CONVERT_CONCURRENCY conversions already running
 //!   504                               the CLI took longer than CONVERT_TIMEOUT_SECS
 //! GET  /health                        200 "ok"
@@ -21,7 +22,10 @@
 //! bytes match its format; the CLI runs with an empty environment, that
 //! directory as its home and working directory, no stdin, a time limit (then
 //! it and its process group are killed), and the directory goes when the
-//! request ends. The container has no network (see the stack's
+//! request ends. Spreadsheets print every visible sheet with its own page
+//! setup (print areas, scaling, orientation), as Excel's "print entire
+//! workbook" does; their page count is asked for before the PDF is drawn, and
+//! more than CONVERT_MAX_PAGES stops the CLI. The container has no network (see the stack's
 //! compose.editors.yml). One request per connection; at most
 //! [`MAX_CONNECTIONS`] connections are served at a time, the rest are closed.
 //!
@@ -30,7 +34,7 @@
 //! `--healthcheck 8080` asks the editors' nginx).
 
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::{IpAddr, Ipv4Addr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::sync::Arc;
@@ -48,12 +52,18 @@ const READ_TIMEOUT: Duration = Duration::from_secs(30);
 
 #[derive(Clone, Debug)]
 struct Config {
+    /// The address to listen on (`CONVERT_HOST`): all of them in the
+    /// container, `127.0.0.1` where Rave runs beside it on one host.
+    host: IpAddr,
     port: u16,
     max_bytes: u64,
     timeout: Duration,
     concurrency: usize,
     wordcraft: PathBuf,
     deckcraft: PathBuf,
+    gridcraft: PathBuf,
+    /// Most pages a spreadsheet may print to (GridCraft stops at 2000 itself).
+    max_pages: u64,
     tmp: PathBuf,
 }
 
@@ -62,12 +72,15 @@ impl Config {
         let num = |name: &str, default: u64| std::env::var(name).ok().and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(default);
         let path = |name: &str, default: &str| PathBuf::from(std::env::var(name).ok().filter(|v| !v.trim().is_empty()).unwrap_or_else(|| default.to_string()));
         Config {
+            host: listen_host(std::env::var("CONVERT_HOST").ok().as_deref()),
             port: num("CONVERT_PORT", 3000) as u16,
             max_bytes: num("CONVERT_MAX_MB", 30).max(1) * 1024 * 1024,
             timeout: Duration::from_secs(num("CONVERT_TIMEOUT_SECS", 60).max(1)),
             concurrency: num("CONVERT_CONCURRENCY", 2).max(1) as usize,
             wordcraft: path("WORDCRAFT_CLI", "/opt/artcraft/bin/wordcraft-cli"),
             deckcraft: path("DECKCRAFT_CLI", "/opt/artcraft/bin/deckcraft-cli"),
+            gridcraft: path("GRIDCRAFT_CLI", "/opt/artcraft/bin/gridcraft-cli"),
+            max_pages: num("CONVERT_MAX_PAGES", 1000).max(1),
             tmp: path("CONVERT_TMP", "/tmp"),
         }
     }
@@ -77,6 +90,7 @@ impl Config {
         match ext {
             "docx" | "doc" | "odt" | "rtf" => Some(&self.wordcraft),
             "pptx" | "ppt" => Some(&self.deckcraft),
+            ext if is_spreadsheet(ext) => Some(&self.gridcraft),
             _ => None,
         }
     }
@@ -88,7 +102,7 @@ fn main() -> ExitCode {
     if args.get(1).map(String::as_str) == Some("--healthcheck") {
         // Another port: the editors' nginx in the same image (`--healthcheck 8080`).
         let port = args.get(2).and_then(|p| p.parse().ok()).unwrap_or(config.port);
-        return match healthcheck(port) {
+        return match healthcheck(health_addr(config.host), port) {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {
                 eprintln!("unhealthy: {e}");
@@ -96,15 +110,16 @@ fn main() -> ExitCode {
             }
         };
     }
-    let listener = match TcpListener::bind(("0.0.0.0", config.port)) {
+    let listener = match TcpListener::bind((config.host, config.port)) {
         Ok(l) => l,
         Err(e) => {
-            eprintln!("cannot listen on port {}: {e}", config.port);
+            eprintln!("cannot listen on {}:{}: {e}", config.host, config.port);
             return ExitCode::FAILURE;
         }
     };
     eprintln!(
-        "rave-office-convert on :{} (max {} MB, {} s, {} at a time)",
+        "rave-office-convert on {}:{} (max {} MB, {} s, {} at a time)",
+        config.host,
         config.port,
         config.max_bytes / 1024 / 1024,
         config.timeout.as_secs(),
@@ -114,13 +129,45 @@ fn main() -> ExitCode {
     ExitCode::SUCCESS
 }
 
-fn healthcheck(port: u16) -> io::Result<()> {
-    let mut s = TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), Duration::from_secs(3))?;
+/// `CONVERT_HOST` as an address: unset or empty is all addresses
+/// (`0.0.0.0`); anything that is not an IP address too, with a warning.
+fn listen_host(value: Option<&str>) -> IpAddr {
+    let all = IpAddr::V4(Ipv4Addr::UNSPECIFIED);
+    match value.map(str::trim).filter(|v| !v.is_empty()) {
+        None => all,
+        Some(v) => v.trim_matches(['[', ']']).parse().unwrap_or_else(|_| {
+            eprintln!("CONVERT_HOST={v} is not an IP address; listening on {all}");
+            all
+        }),
+    }
+}
+
+/// Where the health check finds the server listening on `host`: loopback
+/// when it listens on all addresses, else that address.
+fn health_addr(host: IpAddr) -> IpAddr {
+    match host {
+        IpAddr::V4(a) if a.is_unspecified() => IpAddr::V4(Ipv4Addr::LOCALHOST),
+        IpAddr::V6(a) if a.is_unspecified() => IpAddr::V6(std::net::Ipv6Addr::LOCALHOST),
+        a => a,
+    }
+}
+
+fn healthcheck(host: IpAddr, port: u16) -> io::Result<()> {
+    let mut s = TcpStream::connect_timeout(&(host, port).into(), Duration::from_secs(3))?;
     s.set_read_timeout(Some(Duration::from_secs(3)))?;
     s.write_all(b"GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")?;
     let mut reply = String::new();
     s.read_to_string(&mut reply)?;
     if reply.starts_with("HTTP/1.1 200") { Ok(()) } else { Err(io::Error::other(reply.lines().next().unwrap_or("no answer").to_string())) }
+}
+
+/// The spreadsheet formats `gridcraft-cli` converts: Excel workbooks and
+/// templates (with or without macros, which GridCraft never runs) and
+/// OpenDocument spreadsheets (their data only: GridCraft reads no styles or
+/// page setup from them, so Rave asks Gotenberg first). Not `xls` (GridCraft's import drops the page
+/// setup) or `csv` (no page setup to keep; Rave shows it as text).
+fn is_spreadsheet(ext: &str) -> bool {
+    matches!(ext, "xlsx" | "xlsm" | "xltx" | "xltm" | "ods")
 }
 
 /// Shared between the connections.
@@ -292,7 +339,7 @@ fn convert_request(head: &Head, body: &mut impl Read, state: &State) -> (Reply, 
     let ext = file.filename.as_deref().and_then(extension).unwrap_or_default();
     let what = Some(format!("{ext} {} bytes", content.len()));
     let Some(cli) = config.cli_for(&ext) else {
-        return (Reply::text(400, "only doc, docx, odt, rtf, ppt and pptx"), what);
+        return (Reply::text(400, "only doc, docx, odt, rtf, ppt, pptx, xlsx, xlsm, xltx, xltm and ods"), what);
     };
     if content.len() as u64 > config.max_bytes {
         return (Reply::text(413, "too large"), what);
@@ -313,6 +360,10 @@ fn convert_request(head: &Head, body: &mut impl Read, state: &State) -> (Reply, 
     let reply = match result {
         Ok(pdf) => Reply { status: 200, headers: vec![("Content-Type", "application/pdf".into())], body: pdf },
         Err(ConvertFailure::Timeout) => Reply::text(504, "the conversion took too long"),
+        Err(ConvertFailure::TooManyPages(n)) => {
+            eprintln!("  {ext}: {n} pages, more than {}", config.max_pages);
+            Reply::text(422, "the file prints to too many pages")
+        }
         Err(ConvertFailure::Unreadable(msg)) => {
             eprintln!("  {ext}: {msg}");
             Reply::text(422, "the file could not be converted")
@@ -418,8 +469,10 @@ fn extension(name: &str) -> Option<String> {
 
 /// Whether the bytes start like a file of that format (as Rave checks too):
 /// OOXML is a ZIP, the old formats are OLE compound files, RTF starts
-/// `{\rtf` (some mail programs name RTF `.doc`), and OpenDocument text is a
-/// ZIP whose first entry is the stored `mimetype` naming it.
+/// `{\rtf` (some mail programs name RTF `.doc`), and OpenDocument files are
+/// ZIPs whose first entry is the stored `mimetype` naming them. An Excel
+/// workbook is a ZIP with its parts under `xl/` (a Word or PowerPoint file
+/// renamed `.xlsx` is not sent).
 fn looks_like(ext: &str, data: &[u8]) -> bool {
     const ZIP: &[u8] = b"PK\x03\x04";
     const OLE: &[u8] = &[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
@@ -427,6 +480,8 @@ fn looks_like(ext: &str, data: &[u8]) -> bool {
     match ext {
         "docx" | "pptx" => data.starts_with(ZIP),
         "odt" => opendocument_type(data) == Some(b"application/vnd.oasis.opendocument.text".as_slice()),
+        "ods" => opendocument_type(data) == Some(b"application/vnd.oasis.opendocument.spreadsheet".as_slice()),
+        "xlsx" | "xlsm" | "xltx" | "xltm" => data.starts_with(ZIP) && zip_names(data).is_some_and(|names| names.iter().any(|n| n.starts_with(b"xl/"))),
         "doc" => data.starts_with(OLE) || data.starts_with(RTF),
         "rtf" => data.starts_with(RTF),
         "ppt" => data.starts_with(OLE),
@@ -452,9 +507,35 @@ fn opendocument_type(data: &[u8]) -> Option<&[u8]> {
     data.get(start..start + size)
 }
 
+/// The entry names in a ZIP's central directory (which a reader such as
+/// GridCraft's goes by), at most [`MAX_ZIP_NAMES`]; `None` when there is no
+/// well-formed one.
+fn zip_names(data: &[u8]) -> Option<Vec<&[u8]>> {
+    let u16_at = |i: usize| Some(u16::from_le_bytes(data.get(i..i + 2)?.try_into().ok()?) as usize);
+    let u32_at = |i: usize| Some(u32::from_le_bytes(data.get(i..i + 4)?.try_into().ok()?) as usize);
+    // The end record: 22 bytes, then a comment of at most 64 KiB.
+    let from = data.len().saturating_sub(22 + 0xFFFF);
+    let eocd = (from..=data.len().checked_sub(22)?).rev().find(|&i| data[i..].starts_with(b"PK\x05\x06"))?;
+    let (count, mut pos) = (u16_at(eocd + 10)?, u32_at(eocd + 16)?);
+    let mut names = Vec::new();
+    for _ in 0..count.min(MAX_ZIP_NAMES) {
+        if !data.get(pos..)?.starts_with(b"PK\x01\x02") {
+            return None;
+        }
+        let (name_len, extra_len, comment_len) = (u16_at(pos + 28)?, u16_at(pos + 30)?, u16_at(pos + 32)?);
+        names.push(data.get(pos + 46..pos + 46 + name_len)?);
+        pos += 46 + name_len + extra_len + comment_len;
+    }
+    Some(names)
+}
+
+/// Central directory entries [`zip_names`] reads at most.
+const MAX_ZIP_NAMES: usize = 10_000;
+
 #[derive(Debug, PartialEq)]
 enum ConvertFailure {
     Timeout,
+    TooManyPages(u64),
     Unreadable(String),
     Internal(String),
 }
@@ -477,7 +558,43 @@ fn random_suffix() -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
-/// Run `cli convert document.<ext> document.pdf` in a fresh directory.
+/// The CLI's arguments for `input`: `convert document.<ext> document.pdf`, or
+/// for a spreadsheet a `gridcraft-cli run` that opens it read-only (a
+/// workbook with a password to modify opens too), prints its page count
+/// (the guard in [`convert`] reads it) and exports every sheet.
+fn cli_args(ext: &str, input: &str) -> Vec<String> {
+    if !is_spreadsheet(ext) {
+        return vec!["convert".into(), input.into(), "document.pdf".into()];
+    }
+    vec![
+        "run".into(),
+        "--cmd".into(),
+        format!(r#"file.open={{"path":"{input}","readOnly":true}}"#),
+        "--cmd".into(),
+        r#"file.printPreview={"sheets":"all","page":1}"#.into(),
+        "--cmd".into(),
+        r#"file.exportPdf={"path":"document.pdf","sheets":"all"}"#.into(),
+    ]
+}
+
+/// The page count in a line `gridcraft-cli run` prints for
+/// `file.printPreview`: `{"command":"file.printPreview","result":{"page":{..},"pages":N}}`.
+fn preview_pages(line: &str) -> Option<u64> {
+    if !line.starts_with(r#"{"command":"file.printPreview""#) {
+        return None;
+    }
+    let rest = &line[line.rfind(r#""pages":"#)? + 8..];
+    rest[..rest.find(|c: char| !c.is_ascii_digit()).unwrap_or(rest.len())].parse().ok()
+}
+
+/// Kill the CLI and whatever it started (its own process group).
+fn kill_group(child: &mut std::process::Child) {
+    let _ = Command::new("kill").args(["-KILL", "--", &format!("-{}", child.id())]).stderr(Stdio::null()).status();
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+/// Run the CLI ([`cli_args`]) in a fresh directory.
 fn convert(config: &Config, cli: &Path, ext: &str, content: &[u8], n: u64) -> Result<Vec<u8>, ConvertFailure> {
     let dir = config.tmp.join(format!("rave-convert-{}-{n}-{}", std::process::id(), random_suffix()));
     std::fs::create_dir(&dir).map_err(|e| ConvertFailure::Internal(format!("temporary directory: {e}")))?;
@@ -491,15 +608,16 @@ fn convert(config: &Config, cli: &Path, ext: &str, content: &[u8], n: u64) -> Re
     std::fs::write(dir.0.join(&input), content).map_err(|e| ConvertFailure::Internal(format!("write: {e}")))?;
     let errors = std::fs::File::create(dir.0.join("stderr.txt")).map_err(|e| ConvertFailure::Internal(format!("stderr: {e}")))?;
 
+    let spreadsheet = is_spreadsheet(ext);
     let mut cmd = Command::new(cli);
-    cmd.args(["convert", &input, "document.pdf"])
+    cmd.args(cli_args(ext, &input))
         .current_dir(&dir.0)
         .env_clear()
         .env("HOME", &dir.0)
         .env("PATH", "/usr/local/bin:/usr/bin:/bin")
         .env("LANG", "C.UTF-8")
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
+        .stdout(if spreadsheet { Stdio::piped() } else { Stdio::null() })
         .stderr(errors);
     #[cfg(unix)]
     {
@@ -508,20 +626,47 @@ fn convert(config: &Config, cli: &Path, ext: &str, content: &[u8], n: u64) -> Re
         cmd.process_group(0);
     }
     let mut child = cmd.spawn().map_err(|e| ConvertFailure::Internal(format!("{}: {e}", cli.display())))?;
+    // A spreadsheet's page count, read from the CLI's output while it draws.
+    let pages = child.stdout.take().map(|out| {
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for line in BufReader::new(out.take(1024 * 1024)).lines().map_while(Result::ok) {
+                if let Some(n) = preview_pages(&line) {
+                    let _ = tx.send(n);
+                }
+            }
+        });
+        rx
+    });
     let deadline = Instant::now() + config.timeout;
+    let mut page_count = None;
     let status = loop {
+        if let Some(n) = pages.as_ref().and_then(|rx| rx.try_recv().ok()) {
+            page_count = Some(n);
+            if n > config.max_pages {
+                kill_group(&mut child);
+                return Err(ConvertFailure::TooManyPages(n));
+            }
+        }
         match child.try_wait() {
             Ok(Some(status)) => break status,
             Ok(None) if Instant::now() >= deadline => {
-                let _ = Command::new("kill").args(["-KILL", "--", &format!("-{}", child.id())]).stderr(Stdio::null()).status();
-                let _ = child.kill();
-                let _ = child.wait();
+                kill_group(&mut child);
                 return Err(ConvertFailure::Timeout);
             }
             Ok(None) => std::thread::sleep(Duration::from_millis(20)),
             Err(e) => return Err(ConvertFailure::Internal(format!("wait: {e}"))),
         }
     };
+    if spreadsheet && status.success() {
+        // The count may come in only now (the CLI was quicker than a poll).
+        let n = page_count.or_else(|| pages.as_ref().and_then(|rx| rx.recv_timeout(Duration::from_secs(1)).ok()));
+        match n {
+            Some(n) if n > config.max_pages => return Err(ConvertFailure::TooManyPages(n)),
+            Some(_) => {}
+            None => return Err(ConvertFailure::Internal("no page count from gridcraft-cli".into())),
+        }
+    }
     if !status.success() {
         let err = std::fs::read_to_string(dir.0.join("stderr.txt")).unwrap_or_default();
         let last: String = err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("").chars().take(300).collect();
@@ -553,6 +698,25 @@ mod tests {
         b.extend_from_slice(content);
         b.extend_from_slice(format!("\r\n--{BOUNDARY}--\r\n").as_bytes());
         b
+    }
+
+    #[test]
+    fn the_listen_address_comes_from_convert_host() {
+        let all: IpAddr = "0.0.0.0".parse().unwrap();
+        assert_eq!(listen_host(None), all);
+        assert_eq!(listen_host(Some(" ")), all);
+        assert_eq!(listen_host(Some("127.0.0.1")), "127.0.0.1".parse::<IpAddr>().unwrap());
+        assert_eq!(listen_host(Some("[::1]")), "::1".parse::<IpAddr>().unwrap());
+        assert_eq!(listen_host(Some("localhost")), all);
+        assert_eq!(health_addr(all), "127.0.0.1".parse::<IpAddr>().unwrap());
+        assert_eq!(health_addr("::".parse().unwrap()), "::1".parse::<IpAddr>().unwrap());
+        assert_eq!(health_addr("10.0.0.5".parse().unwrap()), "10.0.0.5".parse::<IpAddr>().unwrap());
+        // The server listens there, and the health check finds it.
+        let dir = std::env::temp_dir().join(format!("rave-convert-test-{}", random_suffix()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let _cleanup = TempDir(dir.clone());
+        let port = start(config(&dir));
+        healthcheck(health_addr(listen_host(Some("127.0.0.1"))), port).unwrap();
     }
 
     #[test]
@@ -598,10 +762,14 @@ mod tests {
         assert!(!looks_like("docx", b"<html>") && !looks_like("ppt", b"{\\rtf1") && !looks_like("xlsx", b"PK\x03\x04"));
         let c = Config::from_env();
         assert!(c.cli_for("docx").is_some() && c.cli_for("ppt").is_some());
-        assert!(c.cli_for("xlsx").is_none() && c.cli_for("pdf").is_none());
+        assert!(c.cli_for("pdf").is_none() && c.cli_for("csv").is_none());
         assert_eq!(c.cli_for("odt"), Some(c.wordcraft.as_path()));
         assert_eq!(c.cli_for("rtf"), Some(c.wordcraft.as_path()));
-        assert!(c.cli_for("ods").is_none() && c.cli_for("odp").is_none());
+        for ext in ["xlsx", "xlsm", "xltx", "xltm", "ods"] {
+            assert_eq!(c.cli_for(ext), Some(c.gridcraft.as_path()), "{ext}");
+        }
+        // xls loses its page setup in GridCraft, odp DeckCraft cannot read: Gotenberg's.
+        assert!(c.cli_for("xls").is_none() && c.cli_for("odp").is_none());
         assert_eq!(extension("../x/Report.DOCX").as_deref(), Some("docx"));
         assert_eq!(extension(".docx"), None);
     }
@@ -649,6 +817,87 @@ mod tests {
         assert!(!looks_like("rtf", b""));
     }
 
+    /// A minimal ZIP holding empty stored entries with these names (local
+    /// headers, central directory, end record).
+    fn zip(names: &[&str]) -> Vec<u8> {
+        let (mut out, mut central) = (Vec::new(), Vec::new());
+        for name in names {
+            let offset = out.len() as u32;
+            out.extend_from_slice(b"PK\x03\x04\x14\x00\x00\x00\x00\x00");
+            out.extend_from_slice(&[0; 16]); // time, date, crc, sizes
+            out.extend_from_slice(&(name.len() as u16).to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(name.as_bytes());
+            central.extend_from_slice(b"PK\x01\x02\x14\x00\x14\x00\x00\x00\x00\x00");
+            central.extend_from_slice(&[0; 16]);
+            central.extend_from_slice(&(name.len() as u16).to_le_bytes());
+            central.extend_from_slice(&[0; 12]); // extra, comment, disk, attributes
+            central.extend_from_slice(&offset.to_le_bytes());
+            central.extend_from_slice(name.as_bytes());
+        }
+        let cd_offset = out.len() as u32;
+        out.extend_from_slice(&central);
+        out.extend_from_slice(b"PK\x05\x06\x00\x00\x00\x00");
+        out.extend_from_slice(&(names.len() as u16).to_le_bytes());
+        out.extend_from_slice(&(names.len() as u16).to_le_bytes());
+        out.extend_from_slice(&(central.len() as u32).to_le_bytes());
+        out.extend_from_slice(&cd_offset.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out
+    }
+
+    fn workbook() -> Vec<u8> {
+        zip(&["[Content_Types].xml", "_rels/.rels", "xl/workbook.xml", "xl/worksheets/sheet1.xml"])
+    }
+
+    #[test]
+    fn spreadsheets_are_sniffed() {
+        for ext in ["xlsx", "xlsm", "xltx", "xltm"] {
+            assert!(looks_like(ext, &workbook()), "{ext}");
+            // A Word or PowerPoint file named .xlsx, a bare ZIP header, not a ZIP.
+            assert!(!looks_like(ext, &zip(&["[Content_Types].xml", "word/document.xml"])), "{ext}");
+            assert!(!looks_like(ext, &zip(&["[Content_Types].xml", "ppt/presentation.xml"])), "{ext}");
+            assert!(!looks_like(ext, b"PK\x03\x04"), "{ext}");
+            assert!(!looks_like(ext, b"<html>xl/workbook.xml</html>"), "{ext}");
+        }
+        // Cut short: the central directory is gone.
+        let wb = workbook();
+        assert!(!looks_like("xlsx", &wb[..wb.len() - 30]));
+        // A comment after the end record is allowed.
+        let mut commented = wb.clone();
+        let n = commented.len();
+        commented[n - 2..].copy_from_slice(&5u16.to_le_bytes());
+        commented.extend_from_slice(b"hello");
+        assert!(looks_like("xlsx", &commented));
+        // The end record pointing past the data.
+        let mut broken = wb.clone();
+        let n = broken.len();
+        broken[n - 6..n - 2].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert!(!looks_like("xlsx", &broken));
+        assert!(looks_like("ods", &odf("application/vnd.oasis.opendocument.spreadsheet")));
+        assert!(!looks_like("ods", &odf("application/vnd.oasis.opendocument.text")));
+        assert!(!looks_like("ods", &odf("application/vnd.oasis.opendocument.spreadsheet-template")));
+        assert!(!looks_like("ods", &workbook()));
+        assert!(!looks_like("xls", &[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]));
+    }
+
+    #[test]
+    fn spreadsheets_print_every_sheet_from_a_read_only_open() {
+        assert_eq!(cli_args("docx", "document.docx"), ["convert", "document.docx", "document.pdf"]);
+        let args = cli_args("xlsm", "document.xlsm");
+        assert_eq!(args[0], "run");
+        assert_eq!(args[2], r#"file.open={"path":"document.xlsm","readOnly":true}"#);
+        assert!(args.iter().any(|a| a == r#"file.exportPdf={"path":"document.pdf","sheets":"all"}"#), "{args:?}");
+        // The page count comes before the PDF is drawn.
+        let preview = args.iter().position(|a| a.starts_with("file.printPreview=")).unwrap();
+        let export = args.iter().position(|a| a.starts_with("file.exportPdf=")).unwrap();
+        assert!(preview < export);
+        assert_eq!(preview_pages(r#"{"command":"file.printPreview","result":{"page":{"page":1,"sheet":"\"pages\":9"},"pages":42}}"#), Some(42));
+        assert_eq!(preview_pages(r#"{"command":"file.printPreview","result":{"pages":7,"page":{"page":1}}}"#), Some(7));
+        assert_eq!(preview_pages(r#"{"command":"file.exportPdf","result":{"pages":3}}"#), None);
+        assert_eq!(preview_pages("wrote document.pdf"), None);
+    }
+
     /// A real file passes: `RAVE_ODF_SAMPLES=<dir with doc.odt> cargo test -- --ignored`.
     #[test]
     #[ignore]
@@ -693,6 +942,7 @@ mod tests {
         let tmp = dir.join("tmp");
         std::fs::create_dir_all(&tmp).unwrap();
         Config {
+            host: IpAddr::V4(Ipv4Addr::LOCALHOST),
             port: 0,
             max_bytes: 1024,
             timeout: Duration::from_secs(5),
@@ -700,6 +950,20 @@ mod tests {
             // Writes the PDF where it is told to, with what the environment held.
             wordcraft: script(dir, "wordcraft-cli", "[ \"$1\" = convert ] || exit 9\nprintf '%%PDF-1.7 from %s home=%s env=%s' \"$2\" \"$HOME\" \"$(env | grep -c SECRET)\" > \"$3\""),
             deckcraft: script(dir, "deckcraft-cli", "echo 'cannot read this deck' >&2\nexit 3"),
+            // Prints the page count its input names (an entry xl/pages-<n>, else 2), then
+            // writes the PDF; a long one draws slowly.
+            gridcraft: script(
+                dir,
+                "gridcraft-cli",
+                concat!(
+                    "[ \"$1\" = run ] || exit 9\n",
+                    "n=$(grep -ao 'xl/pages-[0-9]*' document.* | head -n 1 | cut -d- -f2); n=${n:-2}\n",
+                    "printf '{\"command\":\"file.printPreview\",\"result\":{\"page\":{\"page\":1},\"pages\":%s}}\\n' \"$n\"\n",
+                    "[ \"$n\" -lt 100 ] || sleep 3\n",
+                    "printf '%%PDF-1.7 sheets %s' \"$*\" > document.pdf"
+                ),
+            ),
+            max_pages: 50,
             tmp,
         }
     }
@@ -731,12 +995,13 @@ mod tests {
         // ... only when they start like their format.
         assert_eq!(post(port, &form("document.odt", b"<html>not a zip</html>")).0, 400);
         assert_eq!(post(port, &form("document.rtf", b"<html>{\\rtf1</html>")).0, 400);
-        assert_eq!(post(port, &form("document.ods", &odf("application/vnd.oasis.opendocument.spreadsheet"))).0, 400);
+        assert_eq!(post(port, &form("document.ods", &odf("application/vnd.oasis.opendocument.text"))).0, 400);
         // The CLI failed: 422.
         let (status, _) = post(port, &form("document.pptx", b"PK\x03\x04 deck"));
         assert_eq!(status, 422);
         // Not a format it takes, not its magic, too large, not one file.
         assert_eq!(post(port, &form("document.xlsx", b"PK\x03\x04")).0, 400);
+        assert_eq!(post(port, &form("document.xls", &[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1])).0, 400);
         assert_eq!(post(port, &form("document.docx", b"<html>")).0, 400);
         assert_eq!(post(port, &form("document.docx", &[b'P'; 2048])).0, 413);
         assert_eq!(post(port, b"--x--").0, 400);
@@ -748,6 +1013,37 @@ mod tests {
         let mut r = String::new();
         s.read_to_string(&mut r).unwrap();
         assert!(r.starts_with("HTTP/1.1 200 OK") && r.ends_with("ok\n"), "{r}");
+    }
+
+    #[test]
+    fn spreadsheets_go_to_gridcraft_with_a_page_limit() {
+        let dir = std::env::temp_dir().join(format!("rave-convert-test-{}", random_suffix()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let _cleanup = TempDir(dir.clone());
+        let mut c = config(&dir);
+        c.max_bytes = 64 * 1024;
+        let tmp = c.tmp.clone();
+        let port = start(c);
+        for (name, data) in [("Budget.xlsx", workbook()), ("m.XLSM", workbook()), ("t.xltx", workbook()), ("s.ods", odf("application/vnd.oasis.opendocument.spreadsheet"))] {
+            let (status, body) = post(port, &form(name, &data));
+            assert_eq!(status, 200, "{name}: {}", String::from_utf8_lossy(&body));
+            let text = String::from_utf8_lossy(&body);
+            assert!(text.starts_with("%PDF-1.7 sheets run --cmd file.open="), "{text}");
+            assert!(text.contains(r#""sheets":"all""#), "{text}");
+        }
+        // Within the limit (50 here).
+        let fifty = zip(&["[Content_Types].xml", "xl/workbook.xml", "xl/pages-50"]);
+        assert_eq!(post(port, &form("document.xlsx", &fifty)).0, 200);
+        // Over it: 422, quickly (the CLI is stopped before it draws).
+        let t = Instant::now();
+        let many = zip(&["[Content_Types].xml", "xl/workbook.xml", "xl/pages-51"]);
+        assert_eq!(post(port, &form("document.xlsx", &many)).0, 422);
+        let slow = zip(&["[Content_Types].xml", "xl/workbook.xml", "xl/pages-2000"]);
+        assert_eq!(post(port, &form("document.xlsx", &slow)).0, 422);
+        assert!(t.elapsed() < Duration::from_secs(2), "{:?}", t.elapsed());
+        // A renamed document is not sent.
+        assert_eq!(post(port, &form("document.xlsx", &zip(&["[Content_Types].xml", "word/document.xml"]))).0, 400);
+        assert_eq!(std::fs::read_dir(&tmp).unwrap().count(), 0);
     }
 
     #[test]

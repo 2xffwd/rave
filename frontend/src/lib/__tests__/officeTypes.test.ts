@@ -13,6 +13,9 @@ describe("officeKind", () => {
     expect(officeKind("application/octet-stream; name=x", "deck.odp")).toBe("presentation");
     expect(officeKind("application/octet-stream", "tool.exe")).toBeNull();
     expect(officeKind("application/octet-stream", null)).toBeNull();
+    expect(officeKind("application/vnd.ms-excel.sheet.macroEnabled.12", "Model.xlsm")).toBe("spreadsheet");
+    expect(officeKind("application/octet-stream", "form.xltx")).toBe("spreadsheet");
+    expect(officeKind("application/vnd.ms-excel.template.macroEnabled.12", null)).toBe("spreadsheet");
     expect(officeKind("image/png", "photo.docx")).toBeNull();
     expect(officeKind("text/csv", "data.csv")).toBeNull();
     expect(officeKind("text/rtf", "letter.rtf")).toBe("document");
