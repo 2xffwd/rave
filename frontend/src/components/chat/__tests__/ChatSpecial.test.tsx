@@ -7,7 +7,14 @@ import type { ChatMessage, ChatRoom } from "@/types/chat";
 
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 
-const T0 = Date.now() - 60 * 60_000;
+// Noon yesterday: an hour before "now" could straddle midnight, and the date
+// divider would split the runs the tests count.
+const T0 = (() => {
+  const d = new Date();
+  d.setDate(d.getDate() - 1);
+  d.setHours(12, 0, 0, 0);
+  return d.getTime();
+})();
 const ROOM: ChatRoom = {
   id: "!wa:chat.example.com",
   name: "Family",

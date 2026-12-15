@@ -579,7 +579,7 @@ async fn office_files_preview_as_pdf_through_the_mail_converter() {
     let (status, h, bytes) = e.raw("GET", &format!("/api/files/{doc}/preview.pdf"), &[], Body::empty()).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(h["content-type"], "application/pdf");
-    assert_eq!(h["content-disposition"], "inline; filename=\"Report.pdf\"");
+    assert_eq!(h["content-disposition"], "inline; filename=\"Report.pdf\"; filename*=UTF-8''Report.pdf");
     assert_eq!(h["content-security-policy"], crate::routes::untrusted::SANDBOX_CSP);
     assert_eq!(bytes, b"%PDF-1.7 seeded");
     let (status, _, bytes) = e.raw("GET", &format!("/api/files/{txt}/preview.pdf"), &[], Body::empty()).await;
