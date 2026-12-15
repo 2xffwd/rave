@@ -8,7 +8,8 @@
 //! POST /forms/libreoffice/convert     multipart/form-data, one part "files"
 //!                                     with filename "document.<ext>"
 //!   200 application/pdf               the PDF
-//!   400                               not a form, not one file, a format it does not take
+//!   400                               not a form, not one file, not starting like its format
+//!   415                               a format it does not take (0.18's answered 400 "only ...")
 //!   413                               larger than CONVERT_MAX_MB
 //!   422                               the CLI could not read the file, or a
 //!                                     spreadsheet prints to more than CONVERT_MAX_PAGES
@@ -216,6 +217,7 @@ fn reason(status: u16) -> &'static str {
         405 => "Method Not Allowed",
         411 => "Length Required",
         413 => "Payload Too Large",
+        415 => "Unsupported Media Type",
         422 => "Unprocessable Entity",
         500 => "Internal Server Error",
         503 => "Service Unavailable",
@@ -339,7 +341,7 @@ fn convert_request(head: &Head, body: &mut impl Read, state: &State) -> (Reply, 
     let ext = file.filename.as_deref().and_then(extension).unwrap_or_default();
     let what = Some(format!("{ext} {} bytes", content.len()));
     let Some(cli) = config.cli_for(&ext) else {
-        return (Reply::text(400, "only doc, docx, odt, rtf, ppt, pptx, xlsx, xlsm, xltx, xltm and ods"), what);
+        return (Reply::text(415, "only doc, docx, odt, rtf, ppt, pptx, xlsx, xlsm, xltx, xltm and ods"), what);
     };
     if content.len() as u64 > config.max_bytes {
         return (Reply::text(413, "too large"), what);
@@ -1001,7 +1003,8 @@ mod tests {
         assert_eq!(status, 422);
         // Not a format it takes, not its magic, too large, not one file.
         assert_eq!(post(port, &form("document.xlsx", b"PK\x03\x04")).0, 400);
-        assert_eq!(post(port, &form("document.xls", &[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1])).0, 400);
+        // A format it does not take: 415, so Rave knows it is not the file's fault.
+        assert_eq!(post(port, &form("document.xls", &[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1])).0, 415);
         assert_eq!(post(port, &form("document.docx", b"<html>")).0, 400);
         assert_eq!(post(port, &form("document.docx", &[b'P'; 2048])).0, 413);
         assert_eq!(post(port, b"--x--").0, 400);

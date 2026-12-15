@@ -13,7 +13,11 @@
 //! fails and there is a second, the file goes to that one; the first then
 //! gets at most half the time, so both fit in `OFFICE_PREVIEW_TIMEOUT_SECS`.
 //! Either one alone works: without Gotenberg `xls` and `odp` are not
-//! previewed ([`ConvertError::Unsupported`]).
+//! previewed ([`ConvertError::Unsupported`]). A converter that does not take
+//! a format (415, or an older rave-office's 400 "only doc, docx, ...": 0.18's
+//! takes no spreadsheets) is not the file's fault: the next converter gets
+//! it, or the client offers the download, and that format skips the CLI for
+//! [`FAILED_TTL`].
 //!
 //! Attachments are untrusted: only types on the allow-list (content type and
 //! file name extension must agree) and up to `OFFICE_PREVIEW_MAX_MB` are sent,
@@ -246,6 +250,8 @@ pub struct OfficePreview {
     in_flight: Arc<Mutex<HashMap<String, usize>>>,
     /// Cache path of a file that failed -> when, and how.
     failed: Mutex<HashMap<PathBuf, (Instant, ConvertError)>>,
+    /// Formats the CLI said it does not take (an older rave-office) -> when.
+    cli_refused: Mutex<HashMap<String, Instant>>,
     data_dir: PathBuf,
 }
 
@@ -359,6 +365,7 @@ impl OfficePreview {
             max_waiting: (concurrency.max(1) * 4).max(8),
             in_flight: Arc::default(),
             failed: Mutex::default(),
+            cli_refused: Mutex::default(),
             data_dir: PathBuf::from(data_dir),
         }
     }
@@ -381,7 +388,9 @@ impl OfficePreview {
     /// [`CLI_LAST_FORMATS`].
     fn converters_for(&self, ext: &str) -> Vec<(Converter, &url::Url)> {
         let mut out = Vec::with_capacity(2);
+        let cli_takes = !self.cli_refused_recently(ext);
         if let Some(cli) = &self.cli
+            && cli_takes
             && CLI_FORMATS.contains(&ext)
         {
             out.push((Converter::Cli, cli));
@@ -390,6 +399,7 @@ impl OfficePreview {
             out.push((Converter::Gotenberg, g));
         }
         if let Some(cli) = &self.cli
+            && cli_takes
             && CLI_LAST_FORMATS.contains(&ext)
         {
             out.push((Converter::Cli, cli));
@@ -413,6 +423,27 @@ impl OfficePreview {
         }
         *n += 1;
         Some(UserSlot { in_flight: self.in_flight.clone(), user: user_hash.to_string() })
+    }
+
+    /// Whether the CLI said within [`FAILED_TTL`] that it does not take `ext`.
+    fn cli_refused_recently(&self, ext: &str) -> bool {
+        let refused = self.cli_refused.lock().unwrap_or_else(|e| e.into_inner());
+        refused.get(ext).is_some_and(|at| at.elapsed() < FAILED_TTL)
+    }
+
+    /// The CLI does not take `ext` (an older rave-office): logged once per
+    /// [`FAILED_TTL`], and `ext` skips it meanwhile.
+    fn remember_cli_refused(&self, ext: &str) {
+        let mut refused = self.cli_refused.lock().unwrap_or_else(|e| e.into_inner());
+        if refused.get(ext).is_some_and(|at| at.elapsed() < FAILED_TTL) {
+            return;
+        }
+        refused.insert(ext.to_string(), Instant::now());
+        tracing::warn!(
+            ext,
+            "Office previews: the converter at OFFICE_CLI_URL does not take this format (an older rave-office?); \
+             run the rave-office image of this Rave version. Meanwhile these files go to Gotenberg, if any, or are downloads"
+        );
     }
 
     /// How this file failed, when it did within [`FAILED_TTL`].
@@ -594,6 +625,11 @@ impl OfficePreview {
             }
             let t0 = std::time::Instant::now();
             match self.convert(endpoint, ext, data, budget).await {
+                Err(ConvertError::Unsupported) if *which == Converter::Cli => {
+                    // Not the file's: the next converter, or none (a download).
+                    self.remember_cli_refused(ext);
+                    continue;
+                }
                 Ok(pdf) => {
                     tracing::debug!(converter = which.name(), ext, size = data.len(), ms = t0.elapsed().as_millis() as u64, "Office preview converted");
                     return Ok(pdf);
@@ -643,7 +679,23 @@ impl OfficePreview {
         if status == reqwest::StatusCode::GATEWAY_TIMEOUT {
             return Err(ConvertError::Timeout);
         }
-        if status == reqwest::StatusCode::BAD_REQUEST || status == reqwest::StatusCode::UNPROCESSABLE_ENTITY {
+        if status == reqwest::StatusCode::UNSUPPORTED_MEDIA_TYPE {
+            return Err(ConvertError::Unsupported);
+        }
+        if status == reqwest::StatusCode::BAD_REQUEST {
+            // rave-office 0.18 refused a format with 400 "only doc, docx, ...".
+            let mut head = Vec::new();
+            while head.len() < 64
+                && let Ok(Some(chunk)) = response.chunk().await
+            {
+                head.extend_from_slice(&chunk);
+            }
+            if head.starts_with(b"only ") {
+                return Err(ConvertError::Unsupported);
+            }
+            return Err(ConvertError::Unreadable(status.as_u16()));
+        }
+        if status == reqwest::StatusCode::UNPROCESSABLE_ENTITY {
             return Err(ConvertError::Unreadable(status.as_u16()));
         }
         if !status.is_success() {
@@ -1160,6 +1212,49 @@ mod tests {
         assert_eq!(p.pdf(USER, "docx", b"broken both", || true).await, Err(ConvertError::Unreadable(422)));
         assert_eq!(p.pdf(USER, "docx", b"broken both", || true).await, Err(ConvertError::Unreadable(422)));
         assert_eq!(bg_hits.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn a_converter_that_does_not_take_a_format_is_not_the_files_fault() {
+        let dir = tempfile::tempdir().unwrap();
+        // rave-office 0.18: no spreadsheets, refused with a 400 "only ...".
+        let old = "only doc, docx, odt, rtf, ppt and pptx";
+        for reply in [(400, old), (415, "only doc, docx")] {
+            // Each round its own data directory (nothing cached from the last).
+            let dir = tempfile::tempdir().unwrap();
+            // With Gotenberg: its preview, and the CLI is skipped for that format meanwhile.
+            let (cli, c_hits) = fake(reply, Duration::ZERO).await;
+            let (gotenberg, g_hits) = fake((200, "%PDF-1.7 gotenberg"), Duration::ZERO).await;
+            let p = both(&gotenberg, &cli, dir.path(), Duration::from_secs(5));
+            assert_eq!(p.pdf(USER, "xlsx", b"one", || true).await.unwrap(), b"%PDF-1.7 gotenberg", "{reply:?}");
+            assert_eq!(p.pdf(USER, "xlsx", b"two", || true).await.unwrap(), b"%PDF-1.7 gotenberg", "{reply:?}");
+            assert_eq!((c_hits.load(Ordering::SeqCst), g_hits.load(Ordering::SeqCst)), (1, 2), "{reply:?}");
+            // Other formats still go to the CLI.
+            let _ = p.pdf(USER, "docx", b"word", || true).await;
+            assert_eq!(c_hits.load(Ordering::SeqCst), 2, "{reply:?}");
+
+            // The CLI alone: no preview (the client offers the download), and
+            // nothing remembered against the file.
+            let (cli, c_hits) = fake(reply, Duration::ZERO).await;
+            let mut config = config_with(dir.path().to_str().unwrap(), "", false, false);
+            config.office_converter_url = None;
+            config.office_cli_url = Some(cli);
+            let p = OfficePreview::from_config(&config).unwrap();
+            assert_eq!(p.pdf(USER, "xlsx", b"three", || true).await, Err(ConvertError::Unsupported), "{reply:?}");
+            let path = p.cache_path(USER, "xlsx", b"three").unwrap();
+            assert!(p.failed_recently(&path).is_none());
+            assert!(!p.handles("xlsx") && p.handles("docx"));
+            assert_eq!(p.pdf(USER, "xlsx", b"three", || true).await, Err(ConvertError::Unsupported));
+            assert_eq!(c_hits.load(Ordering::SeqCst), 1, "{reply:?}");
+        }
+        // A 400 for the file itself stays the file's.
+        let (cli, _) = fake((400, "the file does not start like its format"), Duration::ZERO).await;
+        let mut config = config_with(dir.path().to_str().unwrap(), "", false, false);
+        config.office_converter_url = None;
+        config.office_cli_url = Some(cli);
+        let p = OfficePreview::from_config(&config).unwrap();
+        assert_eq!(p.pdf(USER, "xlsx", b"four", || true).await, Err(ConvertError::Unreadable(400)));
+        assert!(p.handles("xlsx"));
     }
 
     #[tokio::test]
