@@ -138,6 +138,11 @@ struct Payload {
     /// badge: on mail pushes and `badge` pushes.
     #[serde(skip_serializing_if = "Option::is_none")]
     unread: Option<u32>,
+    /// How many new mails this push announces (mail pushes): the service
+    /// worker and the app add it up while the notification is showing ("3 new
+    /// emails"), apart from `unread`, which counts all unread for the badge.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    count: Option<u32>,
     /// Browsers show it without a sound (the user's notification sound is
     /// off). Never sent to the app: it follows the phone's channel settings.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -757,6 +762,7 @@ impl WebPush {
             start: None,
             location: None,
             unread: self.unread(user_hash).await,
+            count: None,
             silent: !sound,
         };
         self.deliver(user_hash, &subs, &payload).await
@@ -786,6 +792,7 @@ impl WebPush {
             start: None,
             location: None,
             unread: None,
+            count: None,
             silent: !sound,
         };
         self.deliver(user_hash, &subs, &payload).await
@@ -814,6 +821,7 @@ impl WebPush {
             start: None,
             location: None,
             unread: None,
+            count: None,
             silent: !sound,
         };
         self.deliver(user_hash, &subs, &payload).await
@@ -842,6 +850,7 @@ impl WebPush {
             start: None,
             location: None,
             unread: None,
+            count: None,
             silent: !sound,
         };
         self.deliver(user_hash, &subs, &payload).await
@@ -864,6 +873,7 @@ impl WebPush {
             start: None,
             location: None,
             unread: None,
+            count: None,
             silent: !sound,
         };
         self.deliver(user_hash, &subs, &payload).await?;
@@ -1097,6 +1107,7 @@ fn build_payload(folder: &str, count: u32, sender: Option<&str>, subject: Option
         start: None,
         location: None,
         unread: None,
+        count: Some(count),
         silent: false,
     }
 }
@@ -1114,6 +1125,7 @@ fn badge_payload(unread: u32) -> Payload {
         start: None,
         location: None,
         unread: Some(unread),
+        count: None,
         silent: false,
     }
 }
@@ -1151,6 +1163,7 @@ fn reminder_payload(r: &crate::calendar::reminders::DueReminder, sound: bool) ->
         start: Some(r.start.clone()),
         location: Some(clip_chars(&r.location, REMINDER_TEXT_CHARS)).filter(|l| !l.is_empty()),
         unread: None,
+        count: None,
         silent: !sound,
     }
 }
@@ -1167,6 +1180,7 @@ fn more_reminders_payload(more: usize, now: i64, sound: bool) -> Payload {
         start: None,
         location: None,
         unread: None,
+        count: None,
         silent: !sound,
     }
 }
@@ -1193,6 +1207,7 @@ fn snoozed_payload(group_id: &str, folder: &str, uid: Option<u32>, subject: &str
         start: None,
         location: None,
         unread: None,
+        count: None,
         silent: false,
     }
 }
@@ -1214,6 +1229,7 @@ fn follow_up_payload(id: &str, uid: Option<u32>, subject: &str, days: i64) -> Pa
         start: None,
         location: None,
         unread: None,
+        count: None,
         silent: false,
     }
 }
@@ -1791,6 +1807,20 @@ mod tests {
         assert_eq!(p.title, "3 new emails in Köp");
         assert_eq!(p.body, "A – S");
         assert_eq!(p.hash, "#/mail/K%26APY-p");
+    }
+
+    /// Mail pushes say how many new mails they announce (the notification
+    /// adds them up), apart from the unread count for the badge.
+    #[test]
+    fn mail_pushes_carry_their_new_count() {
+        let mut p = build_payload("INBOX", 3, Some("A"), Some("S"), Some(1));
+        p.unread = Some(347);
+        let v = serde_json::to_value(&p).unwrap();
+        assert_eq!((v["count"].as_u64(), v["unread"].as_u64()), (Some(3), Some(347)));
+        let app: serde_json::Value = serde_json::from_slice(&fit_native(&p).unwrap()).unwrap();
+        assert_eq!(app["count"], 3);
+        assert!(serde_json::to_value(badge_payload(5)).unwrap().get("count").is_none());
+        assert!(serde_json::to_value(follow_up_payload("x", Some(1), "S", 2)).unwrap().get("count").is_none());
     }
 
     const USER: &str = "ab12";

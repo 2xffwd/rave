@@ -17,6 +17,8 @@ data class PushPayload(
     val location: String?,
     /** The unread count for the icon badge (mail and `badge` pushes), when the server sends it. */
     val unread: Int? = null,
+    /** How many new mails a mail push announces (`count`); null from older servers and for others. */
+    val count: Int? = null,
 ) {
     val isReminder: Boolean get() = kind == "reminder"
     val isTest: Boolean get() = kind == "test"
@@ -36,6 +38,7 @@ data class PushPayload(
                 start = o.optString("start", "").ifEmpty { null },
                 location = o.optString("location", "").ifEmpty { null },
                 unread = UnreadBadge.sane(o.opt("unread")),
+                count = UnreadBadge.sane(o.opt("count")),
             )
         } catch (_: JSONException) {
             null

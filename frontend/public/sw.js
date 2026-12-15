@@ -248,20 +248,47 @@ self.addEventListener("push", (event) => {
         const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
         if (windows.some((c) => c.focused && c.visibilityState === "visible")) return;
       }
-      await self.registration.showNotification(data.title || "New email", {
-        body: reminder ? reminderBody(data) : data.body || "",
-        tag: data.tag || "rav",
+      const tag = data.tag || "rav";
+      let title = data.title || "New email";
+      let body = reminder ? reminderBody(data) : data.body || "";
+      // New mail onto the folder's notification still showing: it says how
+      // many came since (not the unread count, which is for the icon badge).
+      const count = typeof data.count === "number" && data.count > 0 ? data.count : 0;
+      let newCount = count;
+      if (count && !data.kind) {
+        const earlier = await shownNewCount(tag);
+        if (earlier > 0) {
+          newCount = Math.min(earlier + count, 9999);
+          // The latest mail: its sender and subject (the body of a push of several).
+          const latest = count > 1 ? data.body : data.title;
+          title = `${newCount} new emails`;
+          body = latest || body;
+        }
+      }
+      await self.registration.showNotification(title, {
+        body,
+        tag,
         renotify: true,
         requireInteraction: reminder,
         // The user's notification sound is off (Settings → Notifications).
         silent: data.silent === true,
         icon: BASE + (data.icon || "/icon-192.png"),
         badge: BASE + (data.badge || "/icon-badge.png"),
-        data: { hash: data.hash || "" },
+        data: { hash: data.hash || "", newCount },
       });
     })(),
   );
 });
+
+// The new mails a notification still showing with this tag stands for (0: none showing).
+async function shownNewCount(tag) {
+  try {
+    const shown = (await self.registration.getNotifications?.({ tag })) || [];
+    return shown.reduce((n, s) => Math.max(n, (s.data && s.data.newCount) || 0), 0);
+  } catch {
+    return 0;
+  }
+}
 
 // "In 10 min · 09:30 · Room 3", in the device's own time zone and language.
 function reminderBody(data) {

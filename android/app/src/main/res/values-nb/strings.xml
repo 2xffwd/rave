@@ -54,6 +54,10 @@
     <string name="channel_calendar">Kalender</string>
     <string name="channel_downloads">Nedlastinger</string>
     <string name="notification_new_mail">Ny e-post</string>
+    <plurals name="notification_new_messages">
+        <item quantity="one">%1$d ny melding</item>
+        <item quantity="other">%1$d nye meldinger</item>
+    </plurals>
     <string name="reminder_now">Nå</string>
     <string name="reminder_in_minutes">Om %1$d min</string>
     <string name="reminder_in_hours">Om %1$s t</string>
