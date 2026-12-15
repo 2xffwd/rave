@@ -10,7 +10,7 @@ http and https, behind the Umbrel login.
 
 You need umbrelOS 2.0 or later (tested on 2.0.1) on an amd64 or arm64 machine with about 2 GB
 of free memory. Tika takes up to 1.5 GB while it reads an attachment, and a few hundred MB when
-idle.
+idle. Rave's built-in OCR can take up to 1 GB more for a moment while it reads a scanned PDF or a photo (`OCR_MEMORY_MB`, one file at a time).
 
 ## Installing
 
@@ -115,6 +115,17 @@ store), or where you moved it under the app's settings:
 umbrelOS backups include them (except the image cache). Keep a backup as private as the mail: it
 holds the keys to the connected accounts. **Uninstalling deletes them**: export what you want to
 keep first (an administrator: Settings → Administration → Users → *Export*, a Maildir per user).
+
+## Files
+
+Files, your own files and folders next to the mail with versions, a trash and every mail
+attachment in one place ([features](features.md#files)), is off until you turn it on: under the app's *Custom variables* ([Settings](#settings)) set `FILES_ENABLED` to `true`.
+Each user's files are kept under `data/rave/<user>/files/`, so they are in the backup of that
+folder and nowhere else. Each user may store 5 GB (`FILES_QUOTA_MB`, or a quota per user under
+Administration → Users), and one upload may be up to `FILES_MAX_UPLOAD_MB` (2 GB); a reverse
+proxy in front must accept bodies that large ([reverse proxy](reverse-proxy.md)). The document
+editors are not available here: they need a host name of their own, which only the
+[Docker stack](../deploy/stack/README.md#document-editors-beta) sets up.
 
 ## HTTPS and use from outside
 

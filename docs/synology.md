@@ -12,7 +12,10 @@ You need:
   DS423, DS120j, DS220j, DS420j); the image is published for both. Synology's
   [package page](https://www.synology.com/dsm/packages/ContainerManager) lists the models.
 - **About 600–800 MB of free memory** (Resource Monitor shows what is free). The optional Apache
-  Tika needs 1.5 GB more and is off by default ([below](#attachment-search)).
+  Tika needs 1.5 GB more and is off by default ([below](#attachment-search)). Rave's built-in OCR
+  can take up to 1 GB more for a moment while it reads a scanned PDF or a photo
+  (`OCR_MEMORY_MB`, one file at a time); with many scans in your mail, raise `mem_limit` to `1g`
+  or set `OCR_MEMORY_MB=512`.
 - An administrator account in DSM, and for the alternative without the project wizard, SSH
   (Control Panel → Terminal & SNMP).
 
@@ -142,6 +145,17 @@ first, then:
 
 To stay on one release, put a version in the image tag (`rave-aio:0.18`) and build the project
 again. Afterwards *Image* → *Action* → *Remove unused images* frees the old one's space.
+
+## Files
+
+Files, your own files and folders next to the mail with versions, a trash and every mail
+attachment in one place ([features](features.md#files)), is off until you turn it on: add `FILES_ENABLED: "true"` under the `rave` service's `environment:` in the project's YAML (or `FILES_ENABLED=true` in `.env` with `env_file: .env`, see [Settings](#settings)), then *Action* → *Build*.
+Each user's files are kept under `docker/rave/data/rave/<user>/files/`, so they are in the backup of that
+folder and nowhere else. Each user may store 5 GB (`FILES_QUOTA_MB`, or a quota per user under
+Administration → Users), and one upload may be up to `FILES_MAX_UPLOAD_MB` (2 GB); a reverse
+proxy in front must accept bodies that large ([reverse proxy](reverse-proxy.md)). The document
+editors are not available here: they need a host name of their own, which only the
+[Docker stack](../deploy/stack/README.md#document-editors-beta) sets up.
 
 ## HTTPS with DSM's reverse proxy
 

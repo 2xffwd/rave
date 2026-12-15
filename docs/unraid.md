@@ -5,7 +5,7 @@ its mailbox store (Dovecot) and its chat inside and all data in one folder. Ever
 field in the container's template. It answers over plain http on your LAN, on port **3011**.
 
 You need Unraid 6.12 or later on amd64, and about 500 MB of free memory (more with the chat, 2 GB
-with Tika).
+with Tika). Rave's built-in OCR can take up to 1 GB more for a moment while it reads a scanned PDF or a photo (`OCR_MEMORY_MB`, one file at a time).
 
 ## Installing
 
@@ -120,6 +120,17 @@ unpublished: it then is not reachable from your LAN at all.
 Settings → Server → Status then says *Tika (TIKA_URL) reads the other types*. Attachments that
 gave no text before are read again in the background
 ([how it works](attachment-search.md#how-it-works)).
+
+## Files
+
+Files, your own files and folders next to the mail with versions, a trash and every mail
+attachment in one place ([features](features.md#files)), is off until you turn it on: *Docker* tab → the Rave icon → *Edit* → *Add another Path, Port, Variable, Label or Device* → *Variable*, key `FILES_ENABLED`, value `true`, then *Apply*.
+Each user's files are kept under `rave/<user>/files/`, so they are in the backup of that
+folder and nowhere else. Each user may store 5 GB (`FILES_QUOTA_MB`, or a quota per user under
+Administration → Users), and one upload may be up to `FILES_MAX_UPLOAD_MB` (2 GB); a reverse
+proxy in front must accept bodies that large ([reverse proxy](reverse-proxy.md)). The document
+editors are not available here: they need a host name of their own, which only the
+[Docker stack](../deploy/stack/README.md#document-editors-beta) sets up.
 
 ## HTTPS and use from outside
 
