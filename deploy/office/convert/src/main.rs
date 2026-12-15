@@ -50,6 +50,13 @@ const MAX_HEAD: usize = 16 * 1024;
 const MAX_PDF: u64 = 60 * 1024 * 1024;
 /// How long a read from the client may stall.
 const READ_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long the whole body may take to arrive.
+const BODY_DEADLINE: Duration = Duration::from_secs(60);
+/// After an answer given before the body was read (503, 413): how much of
+/// the rest is read and dropped, and for how long, so that the client sees
+/// the answer rather than a reset.
+const DRAIN_MAX: u64 = 1024 * 1024;
+const DRAIN_TIME: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Debug)]
 struct Config {
@@ -300,7 +307,20 @@ fn handle(stream: TcpStream, state: &State) -> io::Result<()> {
         eprintln!("{} {} {} {} ms{}", head.method, head.path, reply.status, started.elapsed().as_millis(), what.map(|w| format!(" {w}")).unwrap_or_default());
     }
     drop(reader);
-    write_reply(&stream, &reply)
+    write_reply(&stream, &reply)?;
+    // The client may still be sending a body that was not read.
+    let _ = stream.shutdown(std::net::Shutdown::Write);
+    let _ = stream.set_read_timeout(Some(DRAIN_TIME));
+    let until = Instant::now() + DRAIN_TIME;
+    let mut buf = [0u8; 16 * 1024];
+    let mut drained = 0u64;
+    while drained < DRAIN_MAX && Instant::now() < until {
+        match (&stream).read(&mut buf) {
+            Ok(0) | Err(_) => break,
+            Ok(n) => drained += n as u64,
+        }
+    }
+    Ok(())
 }
 
 /// Whether the client closed the connection (Rave gave up: its timeout, or
@@ -322,7 +342,7 @@ fn hung_up(stream: &TcpStream) -> bool {
 
 /// The reply, and what was converted (for the log: format and size, never content or names).
 /// `gone` tells whether the client hung up meanwhile.
-fn route(head: &Head, body: &mut impl Read, state: &State, gone: &dyn Fn() -> bool) -> (Reply, Option<String>) {
+fn route(head: &Head, body: &mut BufReader<&TcpStream>, state: &State, gone: &dyn Fn() -> bool) -> (Reply, Option<String>) {
     match (head.method.as_str(), head.path.as_str()) {
         ("GET", "/health") => (Reply::text(200, "ok"), None),
         (_, "/health") => (Reply::text(405, "GET only"), None),
@@ -332,7 +352,38 @@ fn route(head: &Head, body: &mut impl Read, state: &State, gone: &dyn Fn() -> bo
     }
 }
 
-fn convert_request(head: &Head, body: &mut impl Read, state: &State, gone: &dyn Fn() -> bool) -> (Reply, Option<String>) {
+/// A conversion slot, given back when dropped.
+struct Slot<'a>(&'a AtomicUsize);
+
+impl Drop for Slot<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// Read exactly `len` bytes of body within [`BODY_DEADLINE`] (each read
+/// within [`READ_TIMEOUT`] too).
+fn read_body(body: &mut BufReader<&TcpStream>, len: u64) -> Option<Vec<u8>> {
+    let deadline = Instant::now() + BODY_DEADLINE;
+    let mut data = Vec::with_capacity(len as usize);
+    let mut buf = vec![0u8; 64 * 1024];
+    while (data.len() as u64) < len {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() || body.get_ref().set_read_timeout(Some(left.min(READ_TIMEOUT))).is_err() {
+            return None;
+        }
+        let want = buf.len().min((len - data.len() as u64) as usize);
+        match body.read(&mut buf[..want]) {
+            Ok(0) => return None,
+            Ok(n) => data.extend_from_slice(&buf[..n]),
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+            Err(_) => return None,
+        }
+    }
+    Some(data)
+}
+
+fn convert_request(head: &Head, body: &mut BufReader<&TcpStream>, state: &State, gone: &dyn Fn() -> bool) -> (Reply, Option<String>) {
     let config = &state.config;
     if head.chunked {
         return (Reply::text(411, "send Content-Length"), None);
@@ -347,10 +398,18 @@ fn convert_request(head: &Head, body: &mut impl Read, state: &State, gone: &dyn 
     let Some(boundary) = boundary_of(&head.content_type) else {
         return (Reply::text(400, "not multipart/form-data"), None);
     };
-    let mut data = Vec::with_capacity(len as usize);
-    if body.take(len).read_to_end(&mut data).is_err() || data.len() as u64 != len {
-        return (Reply::text(400, "the body ended early"), None);
+    // A conversion slot, or 503 at once (Rave then asks Gotenberg), before
+    // the body is read: at most CONVERT_CONCURRENCY bodies in memory.
+    if state.converting.fetch_add(1, Ordering::SeqCst) >= config.concurrency {
+        state.converting.fetch_sub(1, Ordering::SeqCst);
+        let mut r = Reply::text(503, "busy");
+        r.headers.push(("Retry-After", "5".into()));
+        return (r, None);
     }
+    let _slot = Slot(&state.converting);
+    let Some(data) = read_body(body, len) else {
+        return (Reply::text(400, "the body ended early or took too long"), None);
+    };
     let parts = parse_multipart(&data, &boundary);
     let files: Vec<&Part> = parts.iter().filter(|p| p.filename.is_some()).collect();
     let [file] = files.as_slice() else {
@@ -368,16 +427,8 @@ fn convert_request(head: &Head, body: &mut impl Read, state: &State, gone: &dyn 
     if !looks_like(&ext, content) {
         return (Reply::text(400, "the file does not start like its format"), what);
     }
-    // A conversion slot, or 503 at once (Rave then asks Gotenberg).
-    if state.converting.fetch_add(1, Ordering::SeqCst) >= config.concurrency {
-        state.converting.fetch_sub(1, Ordering::SeqCst);
-        let mut r = Reply::text(503, "busy");
-        r.headers.push(("Retry-After", "5".into()));
-        return (r, what);
-    }
     let n = state.counter.fetch_add(1, Ordering::SeqCst);
     let result = convert(config, cli, &ext, content, n, gone);
-    state.converting.fetch_sub(1, Ordering::SeqCst);
     let reply = match result {
         Ok(pdf) => Reply { status: 200, headers: vec![("Content-Type", "application/pdf".into())], body: pdf },
         Err(ConvertFailure::Timeout) => Reply::text(504, "the conversion took too long"),
@@ -1210,6 +1261,15 @@ mod tests {
         let t = Instant::now();
         assert_eq!(post(port, &form("document.docx", b"PK\x03\x04")).0, 503);
         assert!(t.elapsed() < Duration::from_millis(300));
+        // ... before the body is read: a client that sends only the head
+        // (its body would be buffered for nothing) gets it too.
+        let t = Instant::now();
+        let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        s.write_all(format!("POST /forms/libreoffice/convert HTTP/1.1\r\nContent-Type: multipart/form-data; boundary={BOUNDARY}\r\nContent-Length: 900\r\n\r\n").as_bytes()).unwrap();
+        let mut reply = String::new();
+        s.read_to_string(&mut reply).unwrap();
+        assert!(reply.starts_with("HTTP/1.1 503 "), "{reply}");
+        assert!(t.elapsed() < Duration::from_millis(1500), "{:?}", t.elapsed());
         let started = Instant::now();
         assert_eq!(slow.join().unwrap().0, 504);
         assert!(started.elapsed() < Duration::from_secs(2));
