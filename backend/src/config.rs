@@ -1002,18 +1002,15 @@ impl AppConfig {
 
     /// At start, with `FILES_DIR` set: it must be an absolute path that is
     /// neither `DATA_DIR` nor inside it (the point is another place) nor
-    /// inside or around what Rave serves (`STATIC_DIR`); with Files on and
-    /// when it is there, it must be a directory Rave can write to. An
+    /// inside or around what Rave serves (`STATIC_DIR`); checked with Files
+    /// off too (deleting or exporting a user still reaches it). With Files
+    /// on, when it is there, it must be a directory Rave can write to. An
     /// error stops the server: Files would otherwise write where nobody
     /// expects it. It is never made here: a missing `FILES_DIR` (the share
     /// not mounted) or one that is not this `DATA_DIR`'s
     /// (`files::marker`) is logged, and Files refused until that is fixed.
     pub fn check_files_dir(&self) -> Result<(), String> {
         let Some(dir) = self.files_dir() else { return Ok(()) };
-        if !self.files_enabled {
-            tracing::warn!(files_dir = dir, "FILES_DIR is set but Files is off (FILES_ENABLED); it is not used");
-            return Ok(());
-        }
         let path = std::path::Path::new(dir);
         if !path.is_absolute() {
             return Err(format!("FILES_DIR must be an absolute path, not {dir}"));
@@ -1036,6 +1033,10 @@ impl AppConfig {
         let served = canon(std::path::Path::new(&self.static_dir));
         if inside(&resolved, &served) || inside(&served, &resolved) {
             return Err(format!("FILES_DIR ({dir}) must not be inside or around STATIC_DIR, which Rave serves"));
+        }
+        if !self.files_enabled {
+            tracing::warn!(files_dir = dir, "FILES_DIR is set but Files is off (FILES_ENABLED); it is only used to delete or export users' files");
+            return Ok(());
         }
         if std::fs::symlink_metadata(path).is_err() {
             // Not made: an empty folder in place of an unmounted share
@@ -1695,8 +1696,11 @@ mod tests {
 
         let files = tmp.path().join("share/files");
         config.files_dir = Some(files.to_string_lossy().into_owned());
-        // Files off: not used, not checked.
+        // Files off: the path is still checked (users are deleted there), nothing else.
         assert!(config.check_files_dir().is_ok());
+        config.files_dir = Some(format!("{}/files", config.data_dir));
+        assert!(config.check_files_dir().is_err(), "with Files off too");
+        config.files_dir = Some(files.to_string_lossy().into_owned());
         config.files_enabled = true;
         // Not there (the share not mounted): Rave starts, Files is refused, nothing is made.
         std::fs::create_dir_all(tmp.path().join("share")).unwrap();
