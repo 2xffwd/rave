@@ -172,13 +172,15 @@ and `rus` (42 MB), in `/usr/share/rave/tessdata` in the image and `share/rave/te
 `bin/` in the tarball, where Rave finds them by itself.
 
 **Which ones are read.** Without `OCR_LANGS`, Rave reads English plus the interface languages
-this server's users use, the most used first, at most four in all: each language makes every
-page slower, and an unused one only adds misreadings. A user's language is the one chosen in
-Settings, or with *Auto* the browser's (the first of Rave's languages in its `Accept-Language`),
-which Rave learns when the user next opens it. The list is worked out at start and every 10
-minutes; Settings → Server → Status shows it (*OCR languages: eng, swe*) and the log says
-`Built-in OCR languages` when it changes. Users who are disabled or about to be deleted do not
-count.
+this server's users use, at most four in all: each language makes every page slower, and an
+unused one only adds misreadings. A user's language is the one chosen in Settings, or with *Auto*
+the browser's (the first of Rave's languages in its `Accept-Language`), which Rave learns when the
+user next opens it. A language joins the list as soon as one user reads Rave in it and leaves only
+after nobody has for 30 days, so someone with a Swedish phone and an English laptop does not make
+the list change back and forth; a restart keeps it. When more languages are wanted than fit, those
+already on the list stay. The list is worked out at start and every 10 minutes; Settings → Server
+→ Status shows it (*OCR languages: eng, swe*) and the log says `Built-in OCR languages` when it
+changes. Users who are disabled or about to be deleted do not count.
 
 `OCR_LANGS` fixes the list instead (`swe+eng+deu`), for example on a server whose users read
 in one language but get mail in another, or to have the right languages from the first start
@@ -214,9 +216,9 @@ whose data is there).
 
 **Reading mail again.** The OCR's setup (on, its languages, the size and page limits) is part of
 what Rave notes about how attachments were read (below): turning the built-in OCR on, as the
-upgrade to 0.18 does, or a change of languages reads again the attachments that gave no text,
-such as scanned PDFs and photos, once, in the background and at low priority. Attachments that
-gave text are kept as they are.
+upgrade to 0.18 does, or a language added reads again the attachments that gave no text, such as
+scanned PDFs and photos, once, in the background and at low priority. A language dropped reads
+nothing again. Attachments that gave text are kept as they are.
 
 ## OCR in Tika
 

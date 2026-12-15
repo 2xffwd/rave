@@ -268,6 +268,12 @@ pub fn move_user_hash(conn: &Connection, from: &str, to: &str) -> Result<usize, 
 /// Drop the login's rows and app tokens (the user was deleted on the command
 /// line). The log keeps its entries. Returns how many user rows went.
 pub fn forget_user(conn: &Connection, login: &str) -> Result<usize, String> {
+    // The browser language noted for the OCR's languages (`ocr::langs`).
+    conn.execute(
+        "DELETE FROM server_meta WHERE key IN (SELECT 'ui_language:' || user_hash FROM users WHERE rave_lower(login) = rave_lower(?1))",
+        [login],
+    )
+    .map_err(sql)?;
     conn.execute("DELETE FROM app_tokens WHERE rave_lower(login) = rave_lower(?1)", [login]).map_err(sql)?;
     conn.execute("DELETE FROM users WHERE rave_lower(login) = rave_lower(?1)", [login]).map_err(sql)
 }
@@ -565,8 +571,11 @@ mod tests {
             set_must_change(c, "bob@example.com", "bb22", true)?;
             assert!(get_user(c, "bob@example.com")?.unwrap().must_change_password);
 
+            set_meta(c, "ui_language:cc33", "sv")?;
+            set_meta(c, "ui_language:bb22", "de")?;
             assert_eq!(forget_user(c, "carol@example.com")?, 2);
             assert!(get_user(c, "carol@example.com")?.is_none());
+            assert_eq!((meta(c, "ui_language:cc33")?, meta(c, "ui_language:bb22")?.as_deref()), (None, Some("de")), "the browser language goes too");
             Ok(())
         })
         .await

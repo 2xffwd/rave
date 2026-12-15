@@ -1,10 +1,17 @@
 //! The OCR's languages when `OCR_LANGS` is not set: English, plus the
-//! interface languages this server's users read Rave in, the most used
-//! first, at most `MAX_LANGS` in all (each language costs time on every
-//! page). A user on "auto" counts with their browser's language, which Rave
-//! learns when they open it (`note_browser_language`, kept in the server
-//! database). Worked out at start-up and every `UPDATE_EVERY`; a change
-//! reads again the attachments that gave no text (it is part of `Ocr::key`).
+//! interface languages this server's users read Rave in, at most `MAX_LANGS`
+//! in all (each language costs time on every page). A user on "auto" counts
+//! with their browser's language, which Rave learns when they open it
+//! (`note_browser_language`, kept in the server database).
+//!
+//! The list is sticky, so that it does not flap with the devices people use
+//! (a Swedish phone and an English laptop): a language joins as soon as one
+//! user reads Rave in it, and leaves only when nobody has for `KEEP_FOR`.
+//! What is kept, with when each language was last seen, is in the server
+//! database, so a restart starts from the same list. A language added reads
+//! again, once, the attachments that gave no text (the list is part of
+//! `Ocr::key`); one dropped reads nothing again
+//! (`super::drops_only_languages`).
 
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
@@ -64,12 +71,45 @@ pub fn from_accept_language(header: &str) -> Option<&'static str> {
     })
 }
 
-/// English, then the most used of `counts` (Tesseract code → users) that
-/// `available` has, at most `MAX_LANGS` in all; ties in code order.
-pub fn pick(counts: &HashMap<String, usize>, available: impl Fn(&str) -> bool) -> String {
-    let mut others: Vec<(&String, &usize)> = counts.iter().filter(|(code, n)| **n > 0 && code.as_str() != "eng" && available(code)).collect();
-    others.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
-    std::iter::once("eng").chain(others.into_iter().map(|(c, _)| c.as_str())).take(MAX_LANGS).collect::<Vec<_>>().join("+")
+/// A language nobody has read Rave in for this long leaves the list.
+pub const KEEP_FOR: i64 = 30 * 24 * 3600;
+
+/// Where the kept languages are, in the server database's `server_meta`.
+const KEPT_KEY: &str = "ocr_langs_kept";
+
+/// The languages to read: English, then those of `kept` (Tesseract code →
+/// when last seen) and `counts` (code → users now) that `available` has, at
+/// most `MAX_LANGS` in all. Languages seen now are noted as seen `now`, ones
+/// unseen for `KEEP_FOR` are dropped. When more are wanted than fit, the
+/// ones in `current` stay (no churn), then the most used. English first, the
+/// rest in code order. Returns the list and what to keep.
+pub fn choose(
+    counts: &HashMap<String, usize>,
+    kept: &HashMap<String, i64>,
+    current: &str,
+    now: i64,
+    available: impl Fn(&str) -> bool,
+) -> (String, HashMap<String, i64>) {
+    let mut kept: HashMap<String, i64> = kept.iter().filter(|(_, seen)| now - **seen < KEEP_FOR).map(|(c, s)| (c.clone(), *s)).collect();
+    for (code, n) in counts {
+        if *n > 0 {
+            kept.insert(code.clone(), now);
+        }
+    }
+    kept.retain(|code, _| code != "eng" && available(code));
+    let mut wanted: Vec<&String> = kept.keys().collect();
+    let in_current = |c: &str| current.split('+').any(|l| l == c);
+    wanted.sort_by(|a, b| {
+        in_current(b)
+            .cmp(&in_current(a))
+            .then(counts.get(*b).unwrap_or(&0).cmp(counts.get(*a).unwrap_or(&0)))
+            .then(kept[*b].cmp(&kept[*a]))
+            .then(a.cmp(b))
+    });
+    let mut chosen: Vec<&str> = wanted.into_iter().take(MAX_LANGS - 1).map(String::as_str).collect();
+    chosen.sort_unstable();
+    let langs = std::iter::once("eng").chain(chosen).collect::<Vec<_>>().join("+");
+    (langs, kept)
 }
 
 fn meta_key(user_hash: &str) -> String {
@@ -136,7 +176,22 @@ pub async fn update(ocr: &Ocr, server_db: &db::server::ServerDb, pool: &db::pool
         return;
     }
     let counts = count_users(server_db, pool, data_dir).await;
-    let langs = pick(&counts, |code| ocr.has_language(code));
+    let stored = db::server::with_server_db(server_db, |c| db::server::meta(c, KEPT_KEY)).await;
+    let kept: HashMap<String, i64> = match stored {
+        Ok(v) => v.and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default(),
+        Err(e) => {
+            // Without what was kept, the list could only shrink: leave it.
+            return tracing::debug!(error = %e, "Reading the kept OCR languages failed");
+        }
+    };
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
+    let (langs, keep) = choose(&counts, &kept, &ocr.langs(), now, |code| ocr.has_language(code));
+    if keep != kept {
+        let json = serde_json::to_string(&keep).unwrap_or_default();
+        if let Err(e) = db::server::with_server_db(server_db, move |c| db::server::set_meta(c, KEPT_KEY, &json)).await {
+            tracing::debug!(error = %e, "Recording the kept OCR languages failed");
+        }
+    }
     if ocr.set_langs(&langs) {
         tracing::info!(langs = %langs, "Built-in OCR languages (from the users' interface languages; OCR_LANGS sets them)");
     }
@@ -171,16 +226,40 @@ mod tests {
         assert_eq!(from_accept_language(""), None);
     }
 
+    fn counts(pairs: &[(&str, usize)]) -> HashMap<String, usize> {
+        pairs.iter().map(|(c, n)| (c.to_string(), *n)).collect()
+    }
+
     #[test]
-    fn english_first_then_the_most_used_within_the_cap() {
-        let counts = |pairs: &[(&str, usize)]| pairs.iter().map(|(c, n)| (c.to_string(), *n)).collect::<HashMap<_, _>>();
+    fn english_first_then_the_users_languages_within_the_cap() {
         let all = |_: &str| true;
-        assert_eq!(pick(&counts(&[]), all), "eng");
-        assert_eq!(pick(&counts(&[("swe", 3), ("eng", 9)]), all), "eng+swe");
-        assert_eq!(pick(&counts(&[("swe", 3), ("deu", 5), ("fin", 1), ("nor", 3), ("dan", 2)]), all), "eng+deu+nor+swe", "ties in code order");
-        assert_eq!(pick(&counts(&[("swe", 3), ("deu", 5)]), |c| c != "deu"), "eng+swe", "only languages with data");
+        let pick = |c: &[(&str, usize)]| choose(&counts(c), &HashMap::new(), "eng", 1000, all).0;
+        assert_eq!(pick(&[]), "eng");
+        assert_eq!(pick(&[("swe", 3), ("eng", 9)]), "eng+swe");
+        assert_eq!(pick(&[("swe", 3), ("deu", 5), ("fin", 1), ("nor", 3), ("dan", 2)]), "eng+deu+nor+swe", "the most used, ties in code order");
+        assert_eq!(choose(&counts(&[("swe", 3), ("deu", 5)]), &HashMap::new(), "eng", 0, |c| c != "deu").0, "eng+swe", "only languages with data");
         assert_eq!(tesseract_code("nb"), Some("nor"));
         assert_eq!(tesseract_code("auto"), None);
+    }
+
+    #[test]
+    fn the_list_does_not_flap() {
+        let all = |_: &str| true;
+        // One user, a Swedish phone and an English laptop taking turns.
+        let (langs, kept) = choose(&counts(&[("swe", 1)]), &HashMap::new(), "eng", 1000, all);
+        assert_eq!(langs, "eng+swe");
+        let (langs, kept) = choose(&counts(&[("eng", 1)]), &kept, &langs, 2000, all);
+        assert_eq!(langs, "eng+swe", "kept while the laptop is the last seen");
+        // Gone only after a month without anyone reading Rave in Swedish.
+        let (langs, kept) = choose(&counts(&[("eng", 1)]), &kept, &langs, 1000 + KEEP_FOR - 1, all);
+        assert_eq!(langs, "eng+swe");
+        let (langs, kept) = choose(&counts(&[("eng", 1)]), &kept, &langs, 1000 + KEEP_FOR, all);
+        assert_eq!((langs.as_str(), kept.len()), ("eng", 0));
+        // A full list keeps what it has before a newcomer gets in.
+        let (langs, kept) = choose(&counts(&[("swe", 1), ("deu", 1), ("fin", 1)]), &HashMap::new(), "eng", 0, all);
+        assert_eq!(langs, "eng+deu+fin+swe");
+        let (langs, _) = choose(&counts(&[("swe", 1), ("deu", 1), ("fin", 1), ("dan", 5)]), &kept, &langs, 10, all);
+        assert_eq!(langs, "eng+deu+fin+swe", "no churn");
     }
 
     #[tokio::test]

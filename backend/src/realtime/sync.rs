@@ -863,7 +863,9 @@ async fn recheck_attachments(user_hash: &str, db_pool_manager: &db::pool::DbPool
     let (key, legacy) = (tika.extractor_key(), tika.legacy_extractor_key());
     let uh = user_hash.to_string();
     let rows = db::pool::with_user_db(db_pool_manager, user_hash, move |conn| {
-        if !db::attachment_index::start_recheck(conn, &key, &legacy)? {
+        // Fewer OCR languages than before read nothing new.
+        let fewer = |known: &str| crate::ocr::drops_only_languages(known, &key);
+        if !db::attachment_index::start_recheck_unless(conn, &key, &legacy, fewer)? {
             return Ok(None);
         }
         crate::folder_kind::load_flags(&uh, conn);

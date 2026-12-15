@@ -182,6 +182,32 @@ fn find_tessdata(configured: Option<&str>, langs: &str) -> Option<PathBuf> {
     candidates.into_iter().find(|d| has_all(d))
 }
 
+/// Whether the extractor key `key` differs from `known` only in reading
+/// fewer OCR languages (`langs=` a subset): then nothing that gave no text
+/// before would give some now, and no re-check is needed.
+pub fn drops_only_languages(known: &str, key: &str) -> bool {
+    let split = |k: &str| {
+        let mut langs = None;
+        let rest: Vec<String> = k
+            .split(';')
+            .filter(|p| match p.strip_prefix("langs=") {
+                Some(l) => {
+                    langs = Some(l.to_string());
+                    false
+                }
+                None => true,
+            })
+            .map(str::to_string)
+            .collect();
+        (rest, langs)
+    };
+    let ((rest_known, known_langs), (rest_key, key_langs)) = (split(known), split(key));
+    match (known_langs, key_langs) {
+        (Some(had), Some(has)) => rest_known == rest_key && has.split('+').all(|l| had.split('+').any(|h| h == l)),
+        _ => false,
+    }
+}
+
 /// What the built-in OCR reads, from the (effective) content type.
 pub fn kind_of(content_type: &str) -> Option<Kind> {
     let ct = content_type.split(';').next().unwrap_or("").trim().to_ascii_lowercase();
@@ -424,6 +450,22 @@ mod tests {
         assert!(swe.set_langs("eng+swe") && !swe.set_langs("eng+swe"));
         assert_ne!(swe.key(), key, "so do derived languages that change");
         assert_eq!(swe.langs(), "eng+swe");
+    }
+
+    #[test]
+    fn only_dropped_languages_skip_the_recheck() {
+        let o = shell("cat", |_| {});
+        o.set_langs("eng+swe+deu");
+        let known = format!("tika=off;{}", o.key());
+        o.set_langs("eng+deu");
+        assert!(drops_only_languages(&known, &format!("tika=off;{}", o.key())));
+        o.set_langs("deu+eng+swe");
+        assert!(drops_only_languages(&known, &format!("tika=off;{}", o.key())), "order does not matter");
+        o.set_langs("eng+swe+fin");
+        assert!(!drops_only_languages(&known, &format!("tika=off;{}", o.key())), "a language added");
+        o.set_langs("eng");
+        assert!(!drops_only_languages(&known, &format!("tika=on;{}", o.key())), "something else changed too");
+        assert!(!drops_only_languages("tika=off", "tika=off"), "no OCR languages");
     }
 
     #[tokio::test]
