@@ -326,8 +326,12 @@ impl Ocr {
             let _ = stdin.write_all(&input).await;
         });
         let diag = tokio::spawn(async move {
+            // The first 4 KB are kept; the rest is read and dropped, so that a
+            // worker with much to say (a PDF of many bad images) never finds
+            // its stderr closed and dies of it.
             let mut buf = Vec::new();
             let _ = (&mut stderr).take(4096).read_to_end(&mut buf).await;
+            let _ = tokio::io::copy(&mut stderr, &mut tokio::io::sink()).await;
             String::from_utf8_lossy(&buf).trim().to_string()
         });
         let work = async {
@@ -483,6 +487,9 @@ mod tests {
         // Exit statuses.
         let o = shell("echo 'not an image' >&2; exit 65", |_| {});
         assert_eq!(o.extract(b"x", "image/png", 100).await, Err(OcrError::Unreadable("not an image".into())));
+        // Much on stderr: still read to the end, the text kept.
+        let o = shell("i=0; while [ $i -lt 2000 ]; do echo 'page: no image decoder for this filter' >&2; i=$((i+1)); done; echo text", |_| {});
+        assert_eq!(o.extract(b"x", "application/pdf", 100).await.unwrap(), "text");
         let o = shell("exit 78", |_| {});
         assert!(matches!(o.extract(b"x", "image/png", 100).await, Err(OcrError::Failed(_))));
         assert!(matches!(o.extract(b"x", "application/zip", 100).await, Err(OcrError::Unreadable(_))));
