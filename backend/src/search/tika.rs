@@ -399,6 +399,8 @@ pub fn effective_type(content_type: &str, filename: Option<&str>) -> String {
         "tif" | "tiff" => "image/tiff",
         "heic" => "image/heic",
         "heif" | "hif" => "image/heif",
+        "jp2" | "jpf" | "jpx" => "image/jp2",
+        "j2k" | "j2c" | "jpc" => "image/j2c",
         _ => return if ct.is_empty() { "application/octet-stream".to_string() } else { ct },
     };
     guessed.to_string()
@@ -606,6 +608,8 @@ pub(crate) mod tests {
         assert_eq!(effective_type("application/octet-stream", Some("invite.ics")), "text/calendar");
         assert_eq!(effective_type("application/octet-stream", Some("IMG_0042.HEIC")), "image/heic");
         assert_eq!(effective_type("", Some("photo.heif")), "image/heif");
+        assert_eq!(effective_type("application/octet-stream", Some("scan.JP2")), "image/jp2");
+        assert_eq!(effective_type("", Some("tile.j2k")), "image/j2c");
         assert!(is_image("Image/PNG") && !is_image("application/pdf") && !is_image("img"));
         // A declared type wins over the name.
         assert_eq!(effective_type("image/png", Some("x.pdf")), "image/png");

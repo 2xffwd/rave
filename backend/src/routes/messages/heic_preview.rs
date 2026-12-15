@@ -1,9 +1,10 @@
 //! `GET /api/messages/{folder}/{uid}/attachments/{index}/preview.jpg`: a
-//! HEIC/HEIF attachment (an iPhone photo) or a Photoshop file (PSD/PSB, its
-//! composite) as JPEG for the preview, since only Safari shows HEIC and no
-//! browser PSD. Converted by the OCR worker process (`crate::ocr::render`;
-//! HEIC with cargo feature `heic`, capability `heic_preview`; PSD in every
-//! build, capability `psd_preview`), never in the server.
+//! HEIC/HEIF attachment (an iPhone photo), a Photoshop file (PSD/PSB, its
+//! composite) or a JPEG 2000 file as JPEG for the preview, since only Safari
+//! shows HEIC and no browser PSD or (any longer) JPEG 2000. Converted by the
+//! OCR worker process (`crate::ocr::render`; HEIC with cargo feature `heic`,
+//! capability `heic_preview`; PSD and JPEG 2000 in every build,
+//! capabilities `psd_preview` and `jp2_preview`), never in the server.
 
 use std::sync::Arc;
 
@@ -30,7 +31,7 @@ pub async fn preview_jpg(
     heic_jpeg(&session.user_hash, &attachment.data, &stem, None).await
 }
 
-/// `data` (a HEIC/HEIF picture or PSD/PSB file, checked by its first bytes) as a JPEG
+/// `data` (a HEIC/HEIF picture, PSD/PSB or JPEG 2000 file, checked by its first bytes) as a JPEG
 /// response named `stem.jpg`, or the error the client shows its download
 /// fallback for. `etag`: sent along, with `no-cache` (Files); without one the
 /// answer is kept for an hour. One conversion at a time per `user` (the
@@ -51,7 +52,7 @@ pub(crate) async fn heic_jpeg(user: &str, data: &[u8], stem: &str, etag: Option<
         if render::is_heif(data) {
             return Err(AppError::NotFound("HEIC previews are not in this build".into()));
         }
-        return Err(status(StatusCode::UNSUPPORTED_MEDIA_TYPE, "PREVIEW_UNSUPPORTED_TYPE", "Not a HEIC or PSD picture"));
+        return Err(status(StatusCode::UNSUPPORTED_MEDIA_TYPE, "PREVIEW_UNSUPPORTED_TYPE", "Not a HEIC, PSD or JPEG 2000 picture"));
     }
     if data.len() as u64 > render::MAX_BYTES {
         return Err(status(StatusCode::PAYLOAD_TOO_LARGE, "PREVIEW_TOO_LARGE", "The picture is too large to preview"));
@@ -60,7 +61,7 @@ pub(crate) async fn heic_jpeg(user: &str, data: &[u8], stem: &str, etag: Option<
         Ok(jpeg) => jpeg,
         Err(e) => {
             if !matches!(e, OcrError::Unreadable(_)) {
-                tracing::warn!(error = %e, size = data.len(), "HEIC/PSD preview failed");
+                tracing::warn!(error = %e, size = data.len(), "HEIC/PSD/JPEG 2000 preview failed");
             }
             return match e {
                 OcrError::Unreadable(_) => Err(status(StatusCode::UNPROCESSABLE_ENTITY, "PREVIEW_UNREADABLE", "The picture cannot be read")),

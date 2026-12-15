@@ -103,6 +103,8 @@ pub fn capabilities(config: &AppConfig, fetch: bool, office_preview: bool) -> Ve
     }
     // Photoshop files (PSD/PSB) previewed as JPEG: their composite image, in every build.
     capabilities.push("psd_preview");
+    // JPEG 2000 files (JP2/J2K) previewed as JPEG, in every build.
+    capabilities.push("jp2_preview");
     // Files (FILES_ENABLED): My files, versions, the trash, Save to Files.
     if config.files_enabled {
         capabilities.push("files");
@@ -420,6 +422,7 @@ mod tests {
         }
         // PSD previews come from the picture's composite in every build.
         expected.push("psd_preview");
+        expected.push("jp2_preview");
         expected.extend(["calendar_subscriptions", "calendar_caldav", "mcp", "webhooks"]);
         assert_eq!(json["capabilities"], serde_json::json!(expected));
         // Not in the demo: subscriptions fetch from other servers.

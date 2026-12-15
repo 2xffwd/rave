@@ -81,7 +81,7 @@ Tika read everything but the scans, and without it only attachment names were in
 | Plain text, CSV, TSV, iCalendar, vCard, Markdown | Rave | As text (UTF-8, UTF-16 with a byte-order mark, otherwise Windows-1252). |
 | HTML | Rave | The text, through the same path as HTML mail bodies. |
 | Attached e-mail (`.eml`, `message/rfc822`) | Rave | Subject, sender, body, and the text of its own attachments of the types above but PDF (two levels deep; no OCR inside). |
-| Images (JPEG, PNG, WebP, TIFF; HEIC/HEIF in builds with `heic`), scanned PDF pages | [Built-in OCR](#built-in-ocr) | Or Tika with `TIKA_OCR` when the built-in OCR is off. |
+| Images (JPEG, PNG, WebP, TIFF, JPEG 2000; HEIC/HEIF in builds with `heic`), scanned PDF pages | [Built-in OCR](#built-in-ocr) | Or Tika with `TIKA_OCR` when the built-in OCR is off. |
 | Excel binary `.xlsb`, anything else on `TIKA_CONTENT_TYPES` | Tika only | Not read without `TIKA_URL`. |
 | Encrypted files | nobody | Skipped. |
 
@@ -214,15 +214,17 @@ image, the release tarballs and so the LXC install; a plain `cargo build` has it
   white CCITT Group 3 and Group 4 (fax) compression office scanners and fax servers use. JPEG,
   PNG and WebP below `OCR_MIN_IMAGE_BYTES` (30 KB) are skipped as logos and signatures; TIFFs are
   always read. GIF and BMP are not read.
+- JPEG 2000 files (`.jp2`, `.jpf`, `.jpx`, and raw codestreams `.j2k`, `.j2c`; see
+  [JPEG 2000](#jpeg-2000)), with the floor of other photos.
 - HEIC/HEIF photos (what iPhones take, often sent as "Sent from my iPhone" attachments), 8 and
   10 bits, in the published image and the release tarballs (cargo feature `heic`, see
   [HEIC photos](#heic-photos)). Skipped below `OCR_MIN_IMAGE_BYTES`, as other photos.
 - PDFs: only the pages without a text layer (a page whose text is just a page number or a
   scanner's stamp counts as without), and of those the images on them: JPEG (DCTDecode), raw and
-  Flate-compressed images, CCITT G3/G4 (CCITTFaxDecode) and JBIG2 (JBIG2Decode, which
-  multifunction printers use for black and white scans). A page's `/Rotate` is followed.
-  JPEG 2000 images (JPXDecode) and text drawn as vector shapes are not read: pages are not
-  rendered, their images are decoded. Encrypted PDFs are skipped.
+  Flate-compressed images, CCITT G3/G4 (CCITTFaxDecode), JBIG2 (JBIG2Decode, which
+  multifunction printers use for black and white scans) and JPEG 2000 (JPXDecode, which some
+  scanners and archive PDFs use). A page's `/Rotate` is followed. Text drawn as vector shapes is
+  not read: pages are not rendered, their images are decoded. Encrypted PDFs are skipped.
 - At most `OCR_MAX_PAGES` (20) pages per file, and files up to `OCR_MAX_BYTES` (20 MB).
 
 **Who reads what.** Rave's own reader takes the text layer of PDFs ([above](#what-rave-reads)),
@@ -285,6 +287,18 @@ Rave's code and the decoders are under open-source licences, but those do not gr
 rights: whoever distributes or uses a build with the `heic` feature decides whether that matters
 to them. A build without it (`--build-arg CARGO_FEATURES="matrix ocr"`, or a plain `cargo build`)
 leaves HEIC unread, as before.
+
+### JPEG 2000
+
+JPEG 2000 images, in scanned PDFs (JPXDecode) and as JP2/J2K files, are decoded by
+[hayro-jpeg2000](https://crates.io/crates/hayro-jpeg2000) (MIT/Apache), pure Rust with unsafe
+code forbidden: the decoder the PDF thumbnails already use, so it adds next to nothing to the
+binary. Like every image, it runs only in the OCR worker, with its limits, also when Files makes a
+thumbnail of a JP2 file or the preview shows one as JPEG (browsers no longer show JPEG 2000). The
+decoder holds every sample as a 32-bit float while it works, so a picture is read at full size up
+to 64 million samples (pixels times colour channels: a 600 dpi A4 page in grey or 300 dpi in
+colour); a larger one is read at the largest of the half-size levels JPEG 2000 stores that fits,
+which is still plenty for OCR. Attachments read before the upgrade are not read again for it.
 
 ### Settings
 

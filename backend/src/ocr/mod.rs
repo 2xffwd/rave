@@ -1,6 +1,6 @@
 //! Built-in OCR for the search index (cargo feature `ocr`): Tesseract reads
-//! images (JPEG, PNG, WebP, TIFF, and HEIC/HEIF with the feature `heic`) and the scanned pages of PDFs (pages
-//! without a text layer: JPEG, CCITT G3/G4, JBIG2 and raw images), without a
+//! images (JPEG, PNG, WebP, TIFF, JPEG 2000, and HEIC/HEIF with the feature `heic`) and the scanned pages of PDFs (pages
+//! without a text layer: JPEG, CCITT G3/G4, JBIG2, JPEG 2000 and raw images), without a
 //! Tika server. See docs/search.md.
 //!
 //! Each file is read by a separate `rav-email-server ocr-worker` process
@@ -13,6 +13,7 @@
 pub mod decode;
 pub mod gray;
 pub mod heif;
+pub mod jpx;
 pub mod langs;
 // Used by the worker's Tesseract (feature `ocr`); tested without it.
 #[cfg_attr(not(feature = "ocr"), allow(dead_code))]
@@ -230,6 +231,8 @@ pub fn kind_of(content_type: &str) -> Option<Kind> {
     match ct.as_str() {
         "application/pdf" => Some(Kind::Pdf),
         "image/jpeg" | "image/jpg" | "image/pjpeg" | "image/png" | "image/tiff" | "image/tif" | "image/webp" => Some(Kind::Image),
+        // JPEG 2000: JP2 files and raw codestreams.
+        "image/jp2" | "image/jpx" | "image/j2c" | "image/x-jp2" => Some(Kind::Image),
         "image/heic" | "image/heif" | "image/heic-sequence" | "image/heif-sequence" if heif::available() => Some(Kind::Image),
         _ => None,
     }
@@ -526,6 +529,8 @@ mod tests {
         // HEIC/HEIF with the `heic` feature, with the floor of other photos.
         assert_eq!(o.allows("image/heic", 100_000) && o.allows("Image/HEIF", 100_000), cfg!(feature = "heic"));
         assert!(!o.allows("image/heic", 1000));
+        // JPEG 2000 in every build.
+        assert!(o.allows("image/jp2", 100_000) && o.allows("image/j2c", 100_000) && !o.allows("image/jp2", 1000));
         assert_eq!(o.key().ends_with(HEIC_KEY), cfg!(feature = "heic"));
         assert!(!o.allows("application/pdf", c.ocr_max_bytes + 1));
         assert_eq!(normalize_langs(" swe, eng "), "swe+eng");

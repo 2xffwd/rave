@@ -1,6 +1,6 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { AttachmentPreviewer, isHeic, isPsd } from "../AttachmentPreviewer";
+import { AttachmentPreviewer, isHeic, isJp2, isPsd } from "../AttachmentPreviewer";
 import type { Attachment } from "@/types/message";
 
 /* HEIC pictures (iPhone photos, #102): only Safari shows them, so the server's JPEG is shown. */
@@ -41,6 +41,24 @@ describe("PSD files in the previewer", () => {
   it("show the server's JPEG without the HEIC capability, whatever their size", () => {
     const big = { ...file("0", "poster.psd", "image/vnd.adobe.photoshop"), size: 300_000_000 };
     render(<AttachmentPreviewer attachments={[big, file("1", "b.jpg", "image/jpeg")]} baseUrl="/api/f" accountId={null} initialIndex={0} onClose={() => {}} />);
+    const srcs = Array.from(document.querySelectorAll("img")).map((i) => i.getAttribute("src"));
+    expect(srcs).toContain("/api/f/0/preview.jpg");
+    expect(srcs).not.toContain("/api/f/0");
+  });
+});
+
+/* JPEG 2000 files: browsers no longer show them, so the server's JPEG is shown, in every build. */
+describe("JPEG 2000 files in the previewer", () => {
+  it("are told by type or name", () => {
+    expect(isJp2("image/jp2")).toBe(true);
+    expect(isJp2("IMAGE/JPX; name=x")).toBe(true);
+    expect(isJp2("application/octet-stream", "scan.J2K")).toBe(true);
+    expect(isJp2("application/octet-stream", "map.jpf")).toBe(true);
+    expect(isJp2("image/jpeg", "a.jpg")).toBe(false);
+  });
+
+  it("show the server's JPEG without the HEIC capability, and no thumbnail of the original", () => {
+    render(<AttachmentPreviewer attachments={[file("0", "scan.jp2", "image/jp2"), file("1", "b.jpg", "image/jpeg")]} baseUrl="/api/f" accountId={null} initialIndex={0} onClose={() => {}} />);
     const srcs = Array.from(document.querySelectorAll("img")).map((i) => i.getAttribute("src"));
     expect(srcs).toContain("/api/f/0/preview.jpg");
     expect(srcs).not.toContain("/api/f/0");
