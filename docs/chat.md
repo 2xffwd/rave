@@ -609,8 +609,13 @@ administrators are in the [stack guide](../deploy/stack/README.md#chat).
   dropped) so the chat opens at once next time. It is kept in that account's Matrix store on the
   server, encrypted with the server's key like the account's keys, goes when you disconnect the
   account or the user is deleted, and is checked against removed messages and removed history
-  each time it is shown. The chat list (each chat's last message) is also kept in the browser's
-  storage with the rest of the offline cache, until you sign out.
+  each time it is shown. A message deleted by its sender (or by a disappearing-messages timer) is
+  taken out of the kept page as soon as Rave hears of the deletion, and an edit replaces the
+  kept text at once, whether or not the chat is open; with *Keep messages others delete* on, the
+  kept copy shows instead, as in the chat. After Rave was stopped or lost the homeserver for a
+  while, the homeserver sends only each chat's newest events: a deletion among the ones it
+  skipped is known only once the chat has loaded again: until then the old page, marked *Updating…*, can still show the message. The
+  chat list (each chat's last message) is also kept in the browser's storage with the rest of the offline cache, until you sign out.
 - **Shared names.** On the internal homeserver everyone on the server sees the same names for the
   same WhatsApp or Signal person. By default those are the names people set themselves; Rave
   then shows each user their own Rave contact for a number. `CHAT_CONTACT_NAMES=true` uses the

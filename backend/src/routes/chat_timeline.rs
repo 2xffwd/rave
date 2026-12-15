@@ -83,7 +83,9 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 
 /// The render of `room` for `want` messages: the one in flight, else a new
 /// one in a background task (logged when slow, `timing::background`), which
-/// keeps its page and tells the windows answered from the cache.
+/// keeps its page (unless the page was changed or forgotten meanwhile,
+/// [`pages::Pages::generation`]) and tells the windows answered from the
+/// cache.
 fn flight(user: &str, c: Arc<UserClient>, room: Room, want: usize) -> Flight {
     let key = format!("{user}|{}|{}|{want}", c.account.as_str(), room.room_id());
     let mut flights = lock(&FLIGHTS);
@@ -94,6 +96,7 @@ fn flight(user: &str, c: Arc<UserClient>, room: Room, want: usize) -> Flight {
     let (user, key_done, task_state) = (user.to_string(), key.clone(), state.clone());
     let task = tokio::spawn(async move {
         let id = room.room_id().to_string();
+        let generation = c.pages.generation(&id);
         let out = matrix::timing::background("timeline", async {
             matrix::timing::note(&c.client, c.account, Some(&id));
             super::chat::render_page(&user, &c, &room, want).await
@@ -102,7 +105,7 @@ fn flight(user: &str, c: Arc<UserClient>, room: Room, want: usize) -> Flight {
         let out = out.map(Arc::new).map_err(|e| e.to_string());
         if let Ok(page) = &out
             && still_running(&user, &c).await
-            && let Err(error) = c.pages.save(&id, (**page).clone(), matrix::now_ms()).await
+            && let Err(error) = c.pages.save(&id, (**page).clone(), matrix::now_ms(), generation).await
         {
             tracing::warn!(%error, "Chat: could not keep the room's page");
         }
