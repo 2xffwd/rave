@@ -86,6 +86,13 @@ impl DbPoolManager {
         }
     }
 
+    /// The directory the users' data is under (tests tell their
+    /// environments apart by it).
+    #[cfg(all(test, feature = "matrix"))]
+    pub fn data_dir(&self) -> &str {
+        &self.data_dir
+    }
+
     /// The users' usage counters (`crate::internal_stats`), written to their
     /// databases every few seconds.
     pub fn stats(&self) -> &Arc<crate::internal_stats::Counters> {

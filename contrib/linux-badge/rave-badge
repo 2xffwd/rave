@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unread mail count on the installed Rave web app's icon on Linux desktops.
+"""Unread count on the installed Rave web app's icon on Linux desktops.
 
 Chrome does not pass web app badges (navigator.setAppBadge) on to the desktop
 on Linux. This gets the unread count and sends it with the Unity LauncherEntry
@@ -11,7 +11,8 @@ Two ways to get the count:
 --rave https://mail.example.com (preferred): asks Rave itself, with an app
 token made in Rave under Settings -> Security -> App tokens. The token can only
 read the unread count; no mail password is kept on the desktop, and the count
-is Rave's own. It listens on /api/badge/stream (Server-Sent Events), so changes
+is Rave's own, as the app icon counts it: unread mail and unread chat messages
+(chat only where Rave has chat). It listens on /api/badge/stream (Server-Sent Events), so changes
 show at once, reconnects with backoff, and polls /api/badge while the stream
 cannot be used. The token is read from the keyring:
 
@@ -19,8 +20,7 @@ cannot be used. The token is read from the keyring:
 
 or from the RAVE_BADGE_TOKEN environment variable.
 
---host/--user: counts over IMAP itself, like Rave's own tab and favicon:
-unseen mail in subscribed folders, except junk and trash (special-use flags or
+--host/--user: counts over IMAP itself (mail only, no chat): unseen mail in subscribed folders, except junk and trash (special-use flags or
 common names). With Python 3.12+ it waits on IMAP IDLE in INBOX, so new mail
 shows at once; otherwise, and for the other folders, it checks every
 --interval seconds. The password is read from the desktop keyring:
@@ -227,7 +227,7 @@ def parse_sse(lines):
 
 
 def count_from(data):
-    """The count in a badge body ({"unread": N}), or None."""
+    """The count in a badge body ({"unread": N, ...}), or None."""
     try:
         n = json.loads(data).get("unread")
     except (ValueError, AttributeError):

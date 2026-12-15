@@ -2,14 +2,18 @@
 //! (`Authorization: Bearer rave_…`, scope `unread:read`); no session, cookies
 //! or CSRF header:
 //!
-//! - `GET /api/badge` → `{"unread": N}`.
-//! - `GET /api/badge/stream` → Server-Sent Events: `event: unread` with
-//!   `{"unread": N}` on connect and whenever the count changes, a comment as
+//! - `GET /api/badge` → `{"unread": N, "mail": M, "chat": C}`.
+//! - `GET /api/badge/stream` → Server-Sent Events: `event: unread` with the
+//!   same JSON on connect and whenever the count changes, a comment as
 //!   keep-alive every 30 s. It ends when the token is revoked or the user is
 //!   shut down.
 //!
-//! N is counted as the web app counts it (`crate::unread_badge`) from the
-//! user's cache. The cache is kept fresh by the sync worker; without an open
+//! N = M + C is counted as the web app counts its app icon badge
+//! (`crate::unread_badge::unread`): unread mail from the user's cache plus
+//! unread chat messages (without chat, or built without the `matrix` feature,
+//! C is 0). The stream counts again at once after mail events and at most once
+//! a second ([`CHAT_RECOUNT_DELAY`]) after chat events that may change the
+//! chat count, as the web app's Chat icon follows them. The mail cache is kept fresh by the sync worker; without an open
 //! browser that runs only while the background watch holds the user's mail,
 //! so each badge request tells the watch a badge client is there (see
 //! `BackgroundWatch::badge_client`). That needs the login the watch keeps
@@ -33,9 +37,14 @@ use crate::db::server::{ServerDb, with_server_db};
 use crate::realtime::events::{EventBus, MailEvent};
 use crate::routes::ClientIp;
 use crate::routes::auth::json_error;
+use crate::unread_badge::Unread;
 
 /// `last_used_at` is written at most this often (seconds).
 const TOUCH_EVERY: i64 = 300;
+
+/// After a chat event the stream counts again this much later, once for all
+/// the events in between (a burst of messages is one count).
+const CHAT_RECOUNT_DELAY: std::time::Duration = std::time::Duration::from_secs(1);
 
 /// The user an app token reads for.
 struct TokenUser {
@@ -95,8 +104,12 @@ fn keep_fresh(user_hash: &str) {
     }
 }
 
-async fn unread(pool: &DbPoolManager, user_hash: &str) -> Result<u32, String> {
-    crate::unread_badge::count(pool, user_hash).await
+async fn unread(pool: &DbPoolManager, user_hash: &str) -> Result<Unread, String> {
+    crate::unread_badge::unread(pool, user_hash).await
+}
+
+fn count_json(n: Unread) -> serde_json::Value {
+    serde_json::json!({ "unread": n.total(), "mail": n.mail, "chat": n.chat })
 }
 
 /// `GET /api/badge`
@@ -114,7 +127,7 @@ pub async fn get_badge(
     keep_fresh(&user.user_hash);
     match unread(&pool, &user.user_hash).await {
         Ok(n) => {
-            let mut resp = axum::Json(serde_json::json!({ "unread": n })).into_response();
+            let mut resp = axum::Json(count_json(n)).into_response();
             resp.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
             resp
         }
@@ -147,6 +160,7 @@ pub async fn badge_stream(
         revocations: state.revocations(),
         tick: tokio::time::interval_at(tokio::time::Instant::now() + period, period),
         last: None,
+        chat_due: None,
         user,
         bus,
         pool,
@@ -168,20 +182,53 @@ struct BadgeStream {
     events: Option<broadcast::Receiver<MailEvent>>,
     revocations: broadcast::Receiver<String>,
     tick: tokio::time::Interval,
-    last: Option<u32>,
+    last: Option<Unread>,
+    /// When to count again for chat events already seen.
+    chat_due: Option<tokio::time::Instant>,
     bus: Arc<EventBus>,
     pool: Arc<DbPoolManager>,
     server_db: Arc<ServerDb>,
 }
 
 enum Wake {
-    Mail(Result<(), RecvError>),
+    Event(Result<Affects, RecvError>),
     Revoked(Result<String, RecvError>),
+    ChatDue,
     Tick,
 }
 
-fn count_event(n: u32) -> Event {
-    Event::default().event("unread").data(serde_json::json!({ "unread": n }).to_string())
+/// What an event means for the count.
+#[cfg_attr(not(feature = "matrix"), allow(dead_code))]
+#[derive(Debug, PartialEq, Eq)]
+enum Affects {
+    /// Count again now (mail, or anything that is not chat).
+    Mail,
+    /// Count again after [`CHAT_RECOUNT_DELAY`]: a chat message, a room whose
+    /// list row changed (unread, notification level) or a room left.
+    Chat,
+    /// Chat events that change no count (typing, reactions, receipts,
+    /// timeline pages, bridge logins).
+    Nothing,
+}
+
+#[cfg(not(feature = "matrix"))]
+fn affects(_: &MailEvent) -> Affects {
+    Affects::Mail
+}
+
+#[cfg(feature = "matrix")]
+fn affects(event: &MailEvent) -> Affects {
+    match event {
+        MailEvent::ChatMessage { .. } | MailEvent::ChatRoomUpdate { .. } | MailEvent::ChatRoomGone { .. } => Affects::Chat,
+        MailEvent::ChatTimelineChange { .. } | MailEvent::ChatTimelineFresh { .. } | MailEvent::ChatTyping { .. } | MailEvent::ChatBridgeLogin { .. } => {
+            Affects::Nothing
+        }
+        _ => Affects::Mail,
+    }
+}
+
+fn count_event(n: Unread) -> Event {
+    Event::default().event("unread").data(count_json(n).to_string())
 }
 
 impl BadgeStream {
@@ -194,17 +241,43 @@ impl BadgeStream {
         }
         loop {
             let events = self.events.as_mut()?;
+            let chat_due = self.chat_due;
             let wake = tokio::select! {
-                e = events.recv() => Wake::Mail(e.map(drop)),
+                e = events.recv() => Wake::Event(e.map(|e| affects(&e))),
                 r = self.revocations.recv() => Wake::Revoked(r),
+                _ = tokio::time::sleep_until(chat_due.unwrap_or_else(tokio::time::Instant::now)), if chat_due.is_some() => Wake::ChatDue,
                 _ = self.tick.tick() => Wake::Tick,
             };
             match wake {
                 // The user was shut down (`EventBus::drop_user`).
-                Wake::Mail(Err(RecvError::Closed)) => return None,
-                Wake::Mail(_) => {
+                Wake::Event(Err(RecvError::Closed)) => return None,
+                Wake::Event(first) => {
                     // A sync cycle sends several events at once: count once.
-                    while matches!(events.try_recv(), Ok(_) | Err(TryRecvError::Lagged(_))) {}
+                    // Missed events (lagged) may have been mail.
+                    let mut mail = false;
+                    let mut chat = false;
+                    let mut note = |a: Affects| match a {
+                        Affects::Mail => mail = true,
+                        Affects::Chat => chat = true,
+                        Affects::Nothing => {}
+                    };
+                    note(first.unwrap_or(Affects::Mail));
+                    loop {
+                        match events.try_recv() {
+                            Ok(e) => note(affects(&e)),
+                            Err(TryRecvError::Lagged(_)) => note(Affects::Mail),
+                            Err(_) => break,
+                        }
+                    }
+                    if chat && self.chat_due.is_none() {
+                        self.chat_due = Some(tokio::time::Instant::now() + CHAT_RECOUNT_DELAY);
+                    }
+                    if mail && let Some(e) = self.recount().await {
+                        return Some(e);
+                    }
+                }
+                Wake::ChatDue => {
+                    self.chat_due = None;
                     if let Some(e) = self.recount().await {
                         return Some(e);
                     }
@@ -452,7 +525,11 @@ mod tests {
         let (id, token) = app.create("Laptop").await;
 
         let (status, json) = app.badge(&token).await;
-        assert_eq!((status, json), (StatusCode::OK, serde_json::json!({ "unread": 4 })), "junk, trash, unsubscribed left out");
+        assert_eq!(
+            (status, json),
+            (StatusCode::OK, serde_json::json!({ "unread": 4, "mail": 4, "chat": 0 })),
+            "junk, trash, unsubscribed left out; no chat"
+        );
         let listed = app.json("GET", "/api/tokens", None, true, None).await.1;
         assert!(listed["tokens"][0]["last_used_at"].is_i64(), "use noted");
 
@@ -541,21 +618,21 @@ mod tests {
         assert_eq!(resp.status(), StatusCode::OK);
         assert_eq!(resp.headers()[header::CONTENT_TYPE], "text/event-stream");
         let mut body = resp.into_body();
-        assert_eq!(frame(&mut body).await.unwrap(), "event: unread\ndata: {\"unread\":4}\n\n");
+        assert_eq!(frame(&mut body).await.unwrap(), "event: unread\ndata: {\"chat\":0,\"mail\":4,\"unread\":4}\n\n");
 
         // New mail in INBOX, announced on the event bus as a sync announces it.
         app.set_count("INBOX", "", true, 6).await;
         let bus = &app.env.ctx.event_bus;
         bus.publish(&app.env.anna, MailEvent::FolderUpdated { folder: Some("INBOX".into()) }).await;
         bus.publish(&app.env.anna, MailEvent::FlagsChanged { folder: "INBOX".into() }).await;
-        assert_eq!(frame(&mut body).await.unwrap(), "event: unread\ndata: {\"unread\":7}\n\n");
+        assert_eq!(frame(&mut body).await.unwrap(), "event: unread\ndata: {\"chat\":0,\"mail\":7,\"unread\":7}\n\n");
 
         // A change that leaves the count as it is sends nothing; the next one does.
         app.set_count("Junk", "\\Junk", true, 50).await;
         bus.publish(&app.env.anna, MailEvent::FolderUpdated { folder: None }).await;
         app.set_count("Work", "", true, 0).await;
         bus.publish(&app.env.anna, MailEvent::FolderUpdated { folder: None }).await;
-        assert_eq!(frame(&mut body).await.unwrap(), "event: unread\ndata: {\"unread\":6}\n\n");
+        assert_eq!(frame(&mut body).await.unwrap(), "event: unread\ndata: {\"chat\":0,\"mail\":6,\"unread\":6}\n\n");
 
         let (status, _) = app.json("DELETE", &format!("/api/tokens/{id}"), None, true, None).await;
         assert_eq!(status, StatusCode::OK);
@@ -571,5 +648,75 @@ mod tests {
         assert!(frame(&mut body).await.unwrap().contains("\"unread\":4"));
         crate::users::shutdown::shutdown_user(&app.env.ctx, &app.env.anna).await;
         assert!(frame(&mut body).await.is_none());
+    }
+
+    /// The `data:` JSON of an `unread` event.
+    #[cfg(feature = "matrix")]
+    fn data(frame: &str) -> serde_json::Value {
+        let line = frame.lines().find_map(|l| l.strip_prefix("data: ")).expect("a data line");
+        serde_json::from_str(line).unwrap()
+    }
+
+    #[cfg(feature = "matrix")]
+    #[tokio::test]
+    async fn badge_adds_unread_chat_to_mail() {
+        let app = app();
+        app.seed().await;
+        let (_, token) = app.create("Laptop").await;
+        crate::unread_badge::chat_stub::set(&app.env.ctx.db_pool_manager, &app.env.anna, 3);
+        let (status, json) = app.badge(&token).await;
+        assert_eq!((status, json), (StatusCode::OK, serde_json::json!({ "unread": 7, "mail": 4, "chat": 3 })));
+    }
+
+    #[cfg(feature = "matrix")]
+    #[tokio::test]
+    async fn stream_follows_chat_once_a_burst_settles() {
+        let app = app();
+        app.seed().await;
+        let pool = &app.env.ctx.db_pool_manager;
+        crate::unread_badge::chat_stub::set(pool, &app.env.anna, 2);
+        let (_, token) = app.create("Laptop").await;
+        let mut body = app.call("GET", "/api/badge/stream", None, false, Some(&token)).await.into_body();
+        assert_eq!(data(&frame(&mut body).await.unwrap()), serde_json::json!({ "unread": 6, "mail": 4, "chat": 2 }));
+
+        // Typing changes no count: nothing is counted for it.
+        let bus = &app.env.ctx.event_bus;
+        crate::unread_badge::chat_stub::set(pool, &app.env.anna, 9);
+        bus.publish(&app.env.anna, MailEvent::ChatTyping { room: "!r:example.com".into(), users: Vec::new() }).await;
+        // A burst of chat events: one count, a second after the first.
+        crate::unread_badge::chat_stub::set(pool, &app.env.anna, 5);
+        let start = tokio::time::Instant::now();
+        for _ in 0..5 {
+            bus.publish(&app.env.anna, MailEvent::ChatRoomUpdate { room: serde_json::json!({ "id": "!r:example.com" }) }).await;
+        }
+        let f = frame(&mut body).await.unwrap();
+        assert!(start.elapsed() >= CHAT_RECOUNT_DELAY - Duration::from_millis(100), "not before the delay");
+        assert_eq!(data(&f), serde_json::json!({ "unread": 9, "mail": 4, "chat": 5 }));
+
+        // A room read elsewhere: its update brings the count down.
+        crate::unread_badge::chat_stub::set(pool, &app.env.anna, 0);
+        bus.publish(&app.env.anna, MailEvent::ChatRoomGone { room: "!r:example.com".into() }).await;
+        assert_eq!(data(&frame(&mut body).await.unwrap()), serde_json::json!({ "unread": 4, "mail": 4, "chat": 0 }));
+
+        // Mail still counts at once, chat included.
+        crate::unread_badge::chat_stub::set(pool, &app.env.anna, 1);
+        app.set_count("INBOX", "", true, 4).await;
+        let start = tokio::time::Instant::now();
+        bus.publish(&app.env.anna, MailEvent::FolderUpdated { folder: Some("INBOX".into()) }).await;
+        assert_eq!(data(&frame(&mut body).await.unwrap()), serde_json::json!({ "unread": 6, "mail": 5, "chat": 1 }));
+        assert!(start.elapsed() < CHAT_RECOUNT_DELAY, "mail is not delayed");
+    }
+
+    #[test]
+    fn chat_events_wait_and_others_count_at_once() {
+        assert_eq!(affects(&MailEvent::FolderUpdated { folder: None }), Affects::Mail);
+        assert_eq!(affects(&MailEvent::FlagsChanged { folder: "INBOX".into() }), Affects::Mail);
+        #[cfg(feature = "matrix")]
+        {
+            assert_eq!(affects(&MailEvent::ChatRoomUpdate { room: serde_json::json!({}) }), Affects::Chat);
+            assert_eq!(affects(&MailEvent::ChatRoomGone { room: "!r".into() }), Affects::Chat);
+            assert_eq!(affects(&MailEvent::ChatTyping { room: "!r".into(), users: Vec::new() }), Affects::Nothing);
+            assert_eq!(affects(&MailEvent::ChatTimelineChange { room: "!r".into(), kind: "reaction".into() }), Affects::Nothing);
+        }
     }
 }
