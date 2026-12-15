@@ -59,6 +59,7 @@ version may change configuration or behaviour. Details of each change are in
 These come from a security review of the 0.18 changes.
 
 - **PDF text is read in a separate, limited process.** Rave's own PDF reader (new in this release) ran in the server, where a small crafted PDF in a mail, a chat or Files could take the server's memory or keep its attachment readers busy for good. PDFs are now read by the `ocr-worker` process with the OCR worker's limits (`OCR_MEMORY_MB` of address space, CPU time, no files written), stopped when the attachment's time (`EXTRACT_TIMEOUT_SECS`) is up; the reader also stops itself at that time. A PDF over the limits is tried again later and then given up on, like one that times out. This holds in every build; PDFs attached to attached e-mails are no longer read. Chat files now have the same time limit as mail attachments. See [attachment search](docs/attachment-search.md#what-rave-reads).
+- **Files thumbnails.** Each user has at most one PDF or HEIC conversion running at a time, plain picture thumbnails no longer wait behind them, and a file whose conversion fails twice (out of time or memory) is remembered as having no thumbnail instead of being converted again on every view.
 
 ## [0.17.0] – 2026-12-14
 
