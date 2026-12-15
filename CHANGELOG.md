@@ -14,6 +14,10 @@ version may change configuration or behaviour. Details of each change are in
 - **The app's badge follows chats read elsewhere**: reading a room on another device now sends the badge push too.
 - **MCP: agents can edit and discard the drafts they made (update_draft, delete_draft).** They can also change and discard drafts you wrote in Rave, which stay yours: an agent still sends only drafts agents made. `get_message` and `search_mail` give a draft's `draft_id`, so an agent that lost it finds it again. See [MCP](docs/mcp.md).
 
+### Changed
+
+- **All-in-one image: Files is on by default** (`FILES_ENABLED=false` turns it off); the Unraid template has a Files field and describes 0.18's attachment search without Tika.
+
 ### Fixed
 
 - **A saved draft kept no Bcc.** Reopening a draft (or an agent sending one) lost its Bcc recipients, because they were left out of the copy stored in Drafts; they are kept now.
