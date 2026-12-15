@@ -12,10 +12,10 @@
 # Files is on (each user's own files with versions, thumbnails and search
 # inside them; FILES_ENABLED below).
 #
-# The rave-aio:full image instead of :latest has every chat bridge, Office
-# previews (LibreOffice; without it Office files download) and Tika inside:
-# change the image line, delete the tika service, its depends_on and
-# TIKA_URL.
+# Office previews of Word, PowerPoint, OpenDocument text and RTF files are
+# built in (RAVE_OFFICE_PREVIEWS below). The rave-aio:full image instead of
+# :latest has every chat bridge; neither image has Tika or LibreOffice inside
+# since 0.19, so keep the tika service with either if you want it.
 #
 # Before installing, change the one path below (/mnt/tank/apps/rave) to a
 # dataset of yours. Every setting is an environment variable here; an empty
@@ -24,7 +24,7 @@
 
 services:
   rave:
-    # :full for every bridge, Office previews and Tika inside (above).
+    # :full for every chat bridge (above).
     image: ghcr.io/henrikekblad/rave-aio:latest
     restart: unless-stopped
     # rave-aio stops Rave and the chat together, then Dovecot (8 s at most).
@@ -54,6 +54,9 @@ services:
       # tika service below and empty this to run without it (saves up to
       # 1.5 GB).
       TIKA_URL: http://tika:9998
+      # Office previews: Word, PowerPoint, OpenDocument text and RTF files
+      # open as a PDF, converted inside the container. "off": they download.
+      RAVE_OFFICE_PREVIEWS: "on"
       # Files: each user's own files and folders next to the mail, with
       # versions, thumbnails and search inside them. "false" hides it.
       FILES_ENABLED: "true"
