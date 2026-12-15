@@ -369,9 +369,16 @@ pub(crate) mod tests {
         assert_ne!(Extractor::new(None, None, Some(fake_ocr())).extractor_key(), Extractor::new(None, None, Some(fake_ocr())).legacy_extractor_key());
     }
 
-    /// Rave's own readers, PDFs read by the real worker (the server binary).
+    /// Rave's own readers, PDFs read by the real worker (the server binary)
+    /// when there is one; for tests that read no PDFs.
     pub(crate) fn builtin() -> Arc<Builtin> {
         Arc::new(Builtin::new(1 << 20, Duration::from_secs(5)).with_pdf_worker(crate::search::builtin::tests::pdf_worker(1024 << 20)))
+    }
+
+    /// Rave's own readers, for tests that need PDF text: without the server
+    /// binary as the worker they fail and say why, rather than find no text.
+    pub(crate) fn builtin_reading_pdfs() -> Arc<Builtin> {
+        Arc::new(Builtin::new(1 << 20, Duration::from_secs(5)).with_pdf_worker(Some(crate::search::builtin::tests::require_pdf_worker(1024 << 20))))
     }
 
     const DOCX: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
@@ -420,17 +427,17 @@ pub(crate) mod tests {
         let (url, hits) = fake_tika(FakeTika::Echo).await;
         // Tika runs the OCR (no built-in OCR): the PDF goes to Tika whole.
         let tika_ocr = Arc::new(crate::search::tika::tests::tika(&url).with_ocr(true, 1, 0));
-        let x = Extractor::new(Some(builtin()), Some(tika_ocr), None);
+        let x = Extractor::new(Some(builtin_reading_pdfs()), Some(tika_ocr), None);
         assert!(x.extract(&pdf, "application/pdf", 10_000).await.unwrap().starts_with("extracted (ocr): %PDF"));
         assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 1);
         // The built-in OCR: Rave reads the text layer, the OCR the scans.
         let plain = Arc::new(crate::search::tika::tests::tika(&url));
-        let x = Extractor::new(Some(builtin()), Some(plain), Some(fake_ocr()));
+        let x = Extractor::new(Some(builtin_reading_pdfs()), Some(plain), Some(fake_ocr()));
         let text = x.extract(&pdf, "application/pdf", 10_000).await.unwrap();
         assert!(text.starts_with("Invoice number 4711 for Example") && text.contains("\n\nocr: %PDF"), "{text}");
         assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 1, "Tika not asked");
         // Rave alone, no OCR: the text layer.
-        let alone = Extractor::new(Some(builtin()), None, None);
+        let alone = Extractor::new(Some(builtin_reading_pdfs()), None, None);
         assert!(alone.extract(&pdf, "application/pdf", 10_000).await.unwrap().starts_with("Invoice number"));
     }
 

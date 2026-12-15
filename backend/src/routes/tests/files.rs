@@ -1648,7 +1648,17 @@ impl Env {
     /// The index brought up to date and everything due read, with Rave's own
     /// readers (no OCR, no Tika).
     async fn settle(&self) {
-        let x = crate::search::extract::Extractor::new(Some(crate::search::extract::tests::builtin()), None, None);
+        self.settle_with(crate::search::extract::tests::builtin()).await;
+    }
+
+    /// As `settle`, PDFs read for sure: by the server binary as the worker,
+    /// or the test fails saying why.
+    async fn settle_reading_pdfs(&self) {
+        self.settle_with(crate::search::extract::tests::builtin_reading_pdfs()).await;
+    }
+
+    async fn settle_with(&self, builtin: Arc<crate::search::builtin::Builtin>) {
+        let x = crate::search::extract::Extractor::new(Some(builtin), None, None);
         self.indexer().settle(&self.hash, &x).await;
     }
 
@@ -1691,7 +1701,7 @@ async fn text_inside_files_is_found_in_pdfs_docx_and_text() {
     assert_eq!(status, StatusCode::CREATED, "{up}");
     // Before the text is read: names only.
     assert!(names(&e.search("4711").await).is_empty());
-    e.settle().await;
+    e.settle_reading_pdfs().await;
     assert_eq!(e.files_index().progress().unwrap(), crate::search::files::Progress { files: 4, pending: 0 });
 
     assert_eq!(names(&e.search("4711").await), ["scan.pdf"], "a PDF's text layer");
@@ -1872,11 +1882,13 @@ async fn text_in_a_picture_is_found_through_the_ocr() {
         eprintln!("skipped: no swe+eng language data in {tessdata} (set OCR_TESSDATA)");
         return;
     }
-    // The server binary is in target/<profile>, a few levels above the test binary.
-    let exe = std::env::current_exe().unwrap();
-    let Some(bin) = exe.ancestors().skip(1).map(|d| d.join("rav-email-server")).find(|b| b.is_file()) else {
-        eprintln!("skipped: no server binary above {} (cargo test builds it with the integration tests)", exe.display());
-        return;
+    // The server binary (see `search::builtin::tests::server_bin`).
+    let bin = match crate::search::builtin::tests::server_bin() {
+        Ok(bin) => bin,
+        Err(why) => {
+            eprintln!("skipped: {why}");
+            return;
+        }
     };
     let e = env(|_| {});
     e.upload("", &[("file", Some("IMG_0001.png"), &testdata("ocr/letter.png"))]).await;
