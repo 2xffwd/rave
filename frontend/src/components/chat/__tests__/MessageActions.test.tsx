@@ -339,3 +339,91 @@ describe("chat list", () => {
     expect(screen.getByTestId("chat-marked-unread")).toBeTruthy();
   });
 });
+
+describe("files and pictures in the message menu", () => {
+  const media = (msgtype: string, mimetype: string) => ({
+    msgtype,
+    mimetype,
+    size: 2048,
+    width: 800,
+    height: 600,
+    duration: null,
+    mxc: "mxc://chat.example.com/x",
+    encrypted: true,
+    thumbnail: null,
+  });
+  const PHOTO = msg(1, { kind: "media", msgtype: "m.image", filename: "IMG_1.jpg", body: null, media: media("m.image", "image/jpeg") });
+  const REPORT = msg(2, { kind: "media", msgtype: "m.file", filename: "report.pdf", body: null, media: media("m.file", "application/pdf") });
+  const TEXT = msg(3);
+  const files = (capabilities: string[]) => ({
+    "GET /health": () => json(200, { status: "ok", capabilities }),
+    "GET /files?sort=name&order=asc&offset=0&limit=500": () => json(200, { folder: null, path: [], items: [], total: 0 }),
+    "POST /files/sources/chat-files/save": () => json(201, { id: 9, name: "IMG_1.jpg", parent_id: 4, kind: "file" }),
+  });
+  const rowOfEvent = (id: string) => document.querySelector(`[data-event-id="${id}"]`) as HTMLElement;
+  const menuOf = async (id: string) => {
+    fireEvent.click(within(rowOfEvent(id)).getByTestId("chat-action-more"));
+    return screen.getByTestId("chat-message-menu");
+  };
+  const entries = (menu: HTMLElement) => within(menu).getAllByRole("menuitem").map((b) => b.textContent);
+
+  afterEach(() => Reflect.deleteProperty(navigator, "clipboard"));
+
+  it("offers Save to Files, Save as and (pictures) Copy image for files only", async () => {
+    vi.stubGlobal("ClipboardItem", class {});
+    Object.defineProperty(navigator, "clipboard", { value: { write: vi.fn() }, configurable: true });
+    setup([PHOTO, REPORT, TEXT], ROOM, files(["files"]));
+    await screen.findByText("message 3");
+    await waitFor(async () => expect(entries(await menuOf("$e1"))).toContain("Save to Files…"));
+    expect(entries(screen.getByTestId("chat-message-menu")).filter((e) => /Save to Files|Save as|Copy image/.test(e ?? ""))).toEqual(["Save to Files…", "Save as…", "Copy image"]);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(entries(await menuOf("$e2")).filter((e) => /Save to Files|Save as|Copy image/.test(e ?? ""))).toEqual(["Save to Files…", "Save as…"]);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(entries(await menuOf("$e3")).filter((e) => /Save to Files|Save as|Copy image/.test(e ?? ""))).toEqual([]);
+  });
+
+  it("has no Save to Files without Files, and Save as downloads the file under its name", async () => {
+    setup([REPORT], ROOM, files([]));
+    await screen.findByTestId("chat-file");
+    const menu = await menuOf("$e2");
+    expect(entries(menu).filter((e) => /Save to Files|Save as|Copy image/.test(e ?? ""))).toEqual(["Save as…"]);
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      expect(this.getAttribute("href")).toBe(`/api/chat/rooms/${enc}/media/%24e2?download=1&name=report.pdf`);
+      expect(this.download).toBe("report.pdf");
+    });
+    fireEvent.click(within(menu).getByTestId("chat-menu-save-as"));
+    expect(click).toHaveBeenCalledTimes(1);
+    click.mockRestore();
+  });
+
+  it("opens the menu from a right-click or Shift+F10 on a picture, and saves it to Files", async () => {
+    const { fetchMock } = setup([PHOTO], ROOM, files(["files"]));
+    const picture = await screen.findByTestId("chat-image");
+    await waitFor(() => expect(callsTo(fetchMock, "GET", "/health").length).toBeGreaterThan(0));
+
+    const right = createEvent.contextMenu(picture.querySelector("img")!);
+    fireEvent(picture.querySelector("img")!, right);
+    expect(right.defaultPrevented).toBe(true);
+    const menu = await screen.findByTestId("chat-message-menu");
+    await waitFor(() => expect(within(menu).getByTestId("chat-menu-save-to-files")).toBeTruthy());
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByTestId("chat-message-menu")).toBeNull());
+
+    picture.focus();
+    fireEvent.keyDown(picture, { key: "F10", shiftKey: true });
+    fireEvent.click(within(await screen.findByTestId("chat-message-menu")).getByTestId("chat-menu-save-to-files"));
+    const dialog = await screen.findByRole("dialog", { name: "Save to Files" });
+    expect((within(dialog).getByLabelText("Name") as HTMLInputElement).value).toBe("IMG_1.jpg");
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Save to “Saved from chat”" }));
+    await waitFor(() => expect(callsTo(fetchMock, "POST", "/files/sources/chat-files/save")).toHaveLength(1));
+    expect(JSON.parse(String((callsTo(fetchMock, "POST", "/files/sources/chat-files/save")[0][1] as RequestInit).body))).toEqual({ room_id: ROOM.id, event_id: "$e1" });
+  });
+
+  it("offers Save to Files in the opened picture too", async () => {
+    setup([PHOTO], ROOM, files(["files"]));
+    fireEvent.click(await screen.findByTestId("chat-image"));
+    const viewer = await screen.findByTestId("chat-lightbox");
+    fireEvent.click(await within(viewer).findByTestId("image-viewer-save-to-files"));
+    expect(await screen.findByRole("dialog", { name: "Save to Files" })).toBeTruthy();
+  });
+});

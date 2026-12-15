@@ -11,7 +11,10 @@ import {
   Clock,
   Copy,
   CornerUpLeft,
+  Download,
   FileCode,
+  FolderInput,
+  Image as ImageIcon,
   Forward,
   Link as LinkIcon,
   MailOpen,
@@ -52,6 +55,12 @@ export interface MessageHandlers {
   copyText: (() => void) | null;
   /** The event's JSON ("View source"). */
   viewSource?: (() => void) | null;
+  /** A file or picture: a copy in My files (Files on). */
+  saveToFiles?: (() => void) | null;
+  /** A file or picture: download it under its name. */
+  saveAs?: (() => void) | null;
+  /** A picture: on the clipboard. */
+  copyImage?: (() => void) | null;
 }
 
 /** The menu's shortcuts (active while the message is hovered or focused), as shown beside each entry. */
@@ -147,6 +156,7 @@ function ReminderChoices({ onPick }: { onPick: (at: Date) => void }) {
 /** The ⋮ menu's entries (also the phone's long-press sheet, below its quick actions). */
 function MoreItems({ h, close }: { h: MessageHandlers; close: () => void }) {
   const t = useTranslations("chat");
+  const ti = useTranslations("imageMenu");
   const [reminders, setReminders] = useState(false);
   const run = (f: (() => void) | null) => () => {
     close();
@@ -186,6 +196,10 @@ function MoreItems({ h, close }: { h: MessageHandlers; close: () => void }) {
         />
       )}
       {h.follow && <MenuItem icon={<Bell className="size-4" />} label={t("followThread")} onClick={run(h.follow)} testId="chat-menu-follow" />}
+      {(h.saveToFiles || h.saveAs || h.copyImage) && <div className="my-1 border-t border-border" />}
+      {h.saveToFiles && <MenuItem icon={<FolderInput className="size-4" />} label={ti("saveToFiles")} onClick={run(h.saveToFiles)} testId="chat-menu-save-to-files" />}
+      {h.saveAs && <MenuItem icon={<Download className="size-4" />} label={ti("saveAs")} onClick={run(h.saveAs)} testId="chat-menu-save-as" />}
+      {h.copyImage && <MenuItem icon={<ImageIcon className="size-4" />} label={ti("copyImage")} onClick={run(h.copyImage)} testId="chat-menu-copy-image" />}
       <div className="my-1 border-t border-border" />
       {h.copyLink && <MenuItem icon={<LinkIcon className="size-4" />} label={t("copyLink")} shortcut={SHORTCUT_LABELS.copyLink} onClick={run(h.copyLink)} testId="chat-menu-copy-link" />}
       {h.copyMatrixLink && (
@@ -305,10 +319,26 @@ function ToolbarButton({ label, onClick, children, testId, btnRef }: { label: st
  * Slack's message toolbar, on hover (or focus) on a computer: add a reaction, answer in a thread
  * (a plain answer where the network has no threads), forward, make a task, and ⋮ for the rest.
  */
-export function MessageToolbar({ h, features, open }: { h: MessageHandlers; features: RoomFeatures | null | undefined; open: boolean }) {
+export function MessageToolbar({
+  h,
+  features,
+  open,
+  menuRequest = 0,
+}: {
+  h: MessageHandlers;
+  features: RoomFeatures | null | undefined;
+  open: boolean;
+  /** Raised to open the ⋮ menu from elsewhere (a right-click on a picture). */
+  menuRequest?: number;
+}) {
   const t = useTranslations("chat");
   const [picking, setPicking] = useState(false);
   const [menu, setMenu] = useState(false);
+  const [seenRequest, setSeenRequest] = useState(menuRequest);
+  if (menuRequest !== seenRequest) {
+    setSeenRequest(menuRequest);
+    if (menuRequest) setMenu(true);
+  }
   const smile = useRef<HTMLButtonElement>(null);
   const more = useRef<HTMLButtonElement>(null);
   const sticky = picking || menu;

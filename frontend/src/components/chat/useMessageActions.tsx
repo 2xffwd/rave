@@ -45,6 +45,11 @@ import { useUiStore } from "@/stores/useUiStore";
 import type { ChatMessage, ChatRoom } from "@/types/chat";
 import type { MessageHandlers } from "./MessageToolbar";
 import { DeleteMessageDialog, ForwardDialog, TaskDialog, type ChatTaskDraft } from "./MessageDialogs";
+import { SaveToFilesDialog, type ChatFileRef } from "@/components/files/SaveToFilesDialog";
+import { useFilesEnabled } from "@/hooks/useFiles";
+import { canCopyImages, copyImageWithToast, saveUrlAs } from "@/lib/bodyImage";
+import { chatDownloadName, chatMediaUrl, isInlineImage } from "@/lib/chatMedia";
+import { networkName } from "@/lib/chat";
 import { MessageSourceDialog } from "./ChatSpecial";
 import { useShownLabel } from "./useShownLabel";
 
@@ -83,6 +88,8 @@ export function useMessageActions({
   onThread: ((m: ChatMessage) => void) | null;
 }) {
   const t = useTranslations("chat");
+  const ti = useTranslations("imageMenu");
+  const filesOn = useFilesEnabled();
   const textOf = useMessageText();
   const { data: state } = useChatState();
   const features = room.features;
@@ -101,6 +108,7 @@ export function useMessageActions({
   const [taskFor, setTaskFor] = useState<ChatMessage | null>(null);
   const [deleteFor, setDeleteFor] = useState<ChatMessage | null>(null);
   const [sourceFor, setSourceFor] = useState<string | null>(null);
+  const [saveFor, setSaveFor] = useState<ChatFileRef | null>(null);
   const [sheetFor, setSheetFor] = useState<string | null>(null);
   /** The message under the pointer or focus: the shortcuts act on it. */
   const current = useRef<ChatMessage | null>(null);
@@ -206,11 +214,25 @@ export function useMessageActions({
     }
   };
 
+  /** A file or picture message's: Save to Files, Save as and (a picture) Copy image. */
+  const fileHandlers = (m: ChatMessage): Pick<MessageHandlers, "saveToFiles" | "saveAs" | "copyImage"> => {
+    const media = (m.kind === "media" || m.kind === "sticker") && m.event_id ? m.media : null;
+    if (!media) return { saveToFiles: null, saveAs: null, copyImage: null };
+    const name = chatDownloadName(m.filename, media.msgtype, media.mimetype, m.ts, room.network ? networkName(room.network) : null);
+    const picture = (media.msgtype === "m.image" || media.msgtype === "m.sticker") && isInlineImage(media.mimetype ?? "image/");
+    return {
+      saveToFiles: filesOn ? () => setSaveFor({ roomId: room.id, eventId: m.event_id, filename: name }) : null,
+      saveAs: () => saveUrlAs(chatMediaUrl(room.id, m.event_id, { download: true, name }), name),
+      copyImage: picture && canCopyImages() ? () => void copyImageWithToast(chatMediaUrl(room.id, m.event_id), ti("copied"), ti("copyFailed")) : null,
+    };
+  };
+
   const handlersFor = (m: ChatMessage): MessageHandlers => {
     const shown = m.kind !== "redacted" && !m.kind.startsWith("utd");
     const key = `${room.id} ${m.event_id}`;
     const saved = !!savedIds.data?.has(key);
     return {
+      ...(shown ? fileHandlers(m) : {}),
       select: () => setSelected(new Set([m.event_id])),
       react: shown && roomTakes(features, "reaction") ? (k) => toggleReaction(m, k) : null,
       thread: shown && onThread ? () => onThread(m) : null,
@@ -266,7 +288,7 @@ export function useMessageActions({
   useEffect(() => {
     handlersRef.current = handlersFor;
   });
-  const busy = !!selected || !!forwardFor || !!taskFor || !!deleteFor || !!editing || !!sourceFor;
+  const busy = !!selected || !!forwardFor || !!taskFor || !!deleteFor || !!editing || !!sourceFor || !!saveFor;
   useEffect(() => {
     if (busy) return;
     const onKey = (e: KeyboardEvent) => {
@@ -344,6 +366,7 @@ export function useMessageActions({
         />
       )}
       {sourceFor && <MessageSourceDialog room={room.id} eventId={sourceFor} onClose={() => setSourceFor(null)} />}
+      {saveFor && <SaveToFilesDialog chatFile={saveFor} onClose={() => setSaveFor(null)} />}
     </>
   );
 
