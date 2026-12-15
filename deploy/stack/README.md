@@ -585,7 +585,7 @@ What to back up:
 |---|---|
 | `mail` (or `MAIL_DATA`) | Everyone's mail and Sieve filters. |
 | `dovecot-auth` | The user list (password hashes). |
-| `rave-data` | Rave's per-user databases, search indexes and settings, connected accounts, sessions, each user's Files (`<user>/files/`, kept nowhere else), and the **server keys** that decrypt the stored account logins. |
+| `rave-data` | Rave's per-user databases, search indexes and settings, connected accounts, sessions, each user's Files (`<user>/files/`, kept nowhere else unless `FILES_DIR` is set, below), and the **server keys** that decrypt the stored account logins. |
 | `chat-config` | Chat profile: the homeserver config, the bridges' registrations and every token (appservice tokens, the registration token, the homeserver admin's password). |
 | `chat-secrets` | Chat profile: what Rave reads of those (registration token, bridge list and secrets). |
 | `matrix-data` | Chat profile: the homeserver's database: each user's internal Matrix account and all bridged chat history. |
@@ -593,6 +593,29 @@ What to back up:
 
 Caddy's volumes only hold certificates it can get again. The Tika container (optional) is
 stateless.
+
+**Files on another disk or share** (`FILES_DIR`, see
+[where the files are kept](../../docs/files.md#where-the-files-are-kept)): the contents of
+Files can live outside `rave-data` while the databases stay there. Mount the folder into the
+`rave` service in `compose.override.yml` and set `FILES_DIR` in `.env`:
+
+```yaml
+services:
+  rave:
+    volumes:
+      - /mnt/nas/rave-files:/files
+```
+
+```bash
+# .env: FILES_DIR=/files
+docker compose stop rave
+docker compose run --rm --no-deps --entrypoint /app/rav-email-server rave files-move
+docker compose up -d rave
+```
+
+`files-move` moves what is kept in `rave-data` so far (skip it on a new install). `./rave-stack`
+`export`, `deluser` and `backup` include `FILES_DIR` (`files.tar` in an export, `files.tar.gz`
+in a backup); restore that one into the folder the same way as `rave-data.tar.gz`.
 
 **A consistent copy** with Rave stopped (nothing is fetched, sent or written meanwhile; people
 stay signed in):

@@ -138,7 +138,7 @@ at the bottom on phones (Settings → Mobile). Its sidebar has *My files* (a tre
   versions and the trash. Uploads stream to disk, so large files need no memory. Downloads are
   always served as files to save, never shown as a page from Rave's address.
 - Files are part of a user's export (with a manifest of paths, tags and versions) and are
-  removed when the user is deleted.
+  removed when the user is deleted. Where the server keeps them: [below](#where-the-files-are-kept).
 - **Import from Google Drive** (*Import* in the sidebar, or *Google Drive* on a Google account's
   card in Settings → Accounts). Everything lands in one new folder, *Google Drive (imported
   YYYY-MM-DD)*, with Drive's folder tree, so nothing mixes with what is here until you move it.
@@ -167,6 +167,60 @@ at the bottom on phones (Settings → Mobile). Its sidebar has *My files* (a tre
     missing comes).
   - When it is done, a summary stays: files imported, how much, and what was not imported and
     why. One import runs at a time.
+
+## Where the files are kept
+
+Each user's files are kept on the server as content-addressed blobs (`blobs/<ab>/<sha256>`,
+each content once per user), with `thumbs/` (thumbnails, made again when missing), `tmp/`
+(uploads still arriving) and `import/` (Google Takeout archives waiting to be unpacked) beside
+them. By default that is `DATA_DIR/<user>/files/`. With **`FILES_DIR`** set, it is
+`FILES_DIR/<user>/` instead, e.g. a NAS share, so the part that grows can live on bigger, slower
+disks while the databases and search indexes stay in `DATA_DIR` (on an SSD). What moves and what
+stays:
+
+| | Without `FILES_DIR` | With `FILES_DIR` |
+|---|---|---|
+| The files' contents (blobs), thumbnails, unfinished uploads, Takeout archives | `DATA_DIR/<user>/files/` | `FILES_DIR/<user>/` |
+| Names, folders, versions, tags, the trash (rows in the user's database), the Files search index | `DATA_DIR/<user>/` | `DATA_DIR/<user>/` (unchanged) |
+
+The rows stay in the user's database because they change in the same transactions as the rest
+of it (tags shared with mail, the quota), and a database on a network share is slow and can
+break under SQLite's locking; the blobs are plain files written once, which any share holds
+well. An upload is written to `tmp/` inside the same directory as the blobs and renamed into
+place, so `FILES_DIR` can be on another file system than `DATA_DIR`. The quota is the same
+either way.
+
+- **At start** Rave checks that `FILES_DIR` is an absolute path, not `DATA_DIR` or inside it,
+  and not inside the web app's files (`STATIC_DIR`); makes it (mode 0700) when its parent exists;
+  and checks that it can write there. Otherwise it does not start, with the reason in the log.
+  It is only read with Files on.
+- **When a user's files are not where they should be**, Files is refused for that user (*Your
+  files are not available right now*, `503 FILES_STORAGE_UNAVAILABLE`) rather than shown empty
+  or without its contents, and nothing is written to the wrong place; the log says which
+  directory and what to do. That is the case when `FILES_DIR` is set but files are still in
+  `DATA_DIR/<user>/files/` (set later and not moved yet), or when the database lists files and
+  `FILES_DIR/<user>/` has none (the share is not mounted). Nothing is deleted either way. Mail
+  and everything else keep working.
+- **Backups**: back up `FILES_DIR` together with `DATA_DIR` (a backup of `DATA_DIR` alone no
+  longer has the files). The user export (Administration → Users) and deleting a user include
+  `FILES_DIR`; the export's layout is the same either way (`rave-data/files/`).
+
+**Moving existing files** to `FILES_DIR`: stop Rave, set `FILES_DIR`, run
+
+```sh
+rav-email-server files-move
+```
+
+with the same settings as the server (`DATA_DIR`, `FILES_DIR`; it refuses while this host's
+server answers), then start Rave. For every user it moves `DATA_DIR/<user>/files` to
+`FILES_DIR/<user>`: one rename on the same file system, otherwise a copy (each file synced and
+its size checked) that is renamed into place before the old copy is removed, so an interrupted
+move leaves the old files whole and can simply be run again. A user who already has files in
+`FILES_DIR` is skipped with a message rather than merged. By hand it is the same: with Rave
+stopped, `mv DATA_DIR/<user>/files FILES_DIR/<user>` for each user. The
+[all-in-one image](../deploy/aio/README.md#files) does this by itself at the start after a
+share is mapped to `/data/files`. To go back, stop Rave, move each `FILES_DIR/<user>` to
+`DATA_DIR/<user>/files`, unset `FILES_DIR` and start it.
 
 ## Editing (beta)
 

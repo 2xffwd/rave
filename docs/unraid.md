@@ -135,7 +135,14 @@ in the all-in-one image (since 0.19). To hide it, set the template's **Files** f
 installed before 0.19 has no such field: add a *Variable* with key `FILES_ENABLED` and value
 `false`); the files kept stay in the data folder.
 Each user's files are kept under `rave/<user>/files/`, so they are in the backup of that
-folder and nowhere else. Each user may store 5 GB (`FILES_QUOTA_MB`, or a quota per user under
+folder and nowhere else, unless you give them a share of their own: set the advanced
+**Files folder** field to a share (e.g. `/mnt/user/files/rave`) and *Apply*. The files'
+contents then go there (the container's `/data/files`), the databases and search index stay
+in appdata, and the files already kept are moved to the share at that start (a copy, which can
+take a while; the log says what was moved). Back the share up with appdata. Nothing else to
+set; see [where the files are kept](files.md#where-the-files-are-kept). The mailboxes can
+live on a share the same way: add a *Path* with container path `/data/mail` and a share as host
+path (stop the container and copy `mail/` there first if it has mail already). Each user may store 5 GB (`FILES_QUOTA_MB`, or a quota per user under
 Administration → Users), and one upload may be up to `FILES_MAX_UPLOAD_MB` (2 GB); a reverse
 proxy in front must accept bodies that large ([reverse proxy](reverse-proxy.md)). The document
 editors are not available here: they need a host name of their own, which only the

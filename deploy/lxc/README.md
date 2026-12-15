@@ -64,7 +64,7 @@ Files:
 | `/etc/rave/install.conf` | The installer's answers. |
 | `/srv/vmail/<domain>/<user>/` | Each user's home: `Maildir/` (Maildir++) and Sieve scripts, owned by `vmail`. |
 | `/etc/dovecot/auth/passwd` | The users (ARGON2ID hashes) and `doveadm-api.key`, owned by `rave`, mode 0600; Dovecot's auth process reads them as root. |
-| `/var/lib/rave` | Rave's data: per-user databases and search indexes, sessions, and the server keys that encrypt stored account logins. |
+| `/var/lib/rave` | Rave's data: per-user databases and search indexes, sessions, and the server keys that encrypt stored account logins; each user's Files too, unless `FILES_DIR` is set (`rave-admin files-dir`). |
 | `/etc/dovecot/dovecot.conf` | Written by `install.sh` (Debian's original is `dovecot.conf.debian`). |
 | `/opt/rave-office` | ArtCraft's command-line tools for the Office previews (`dl/`, linked from `bin/`). |
 | `/etc/tika/tika-config.xml` | Tika's limits (and OCR languages), when Tika is installed. |
@@ -92,6 +92,7 @@ that unit with a drop-in and says so.
 | `rave-admin export anna@example.com [file]` | Her home and Rave data as `.tar.gz` (Rave is frozen for the moment its database is copied). |
 | `rave-admin restore` / `purge` | Undo, or finish now, a deletion made in the web. |
 | `rave-admin backup /backups` | Stops Rave, copies users, mail, Rave data and settings, starts it again. |
+| `rave-admin files-dir /mnt/files` | Puts the contents of [Files](../../docs/files.md#where-the-files-are-kept) on another disk or share (`FILES_DIR` in `rave.env`, a unit drop-in that lets Rave write there), and moves the files kept so far with Rave stopped. Without a path it shows the setting. |
 | `rave-admin update [version]` | Installs a release (default: the latest), with its `rave-admin` and configuration changes. |
 | `rave-admin update --file <package>` | Installs a package built elsewhere (`scripts/package-release.sh`) the same way. |
 | `rave-admin migrate` | Applies configuration changes now (`update` does it by itself). |
@@ -316,7 +317,7 @@ on, the homeserver and bridges are pinned in `rave-admin` and updated with Rave
 ## Backups
 
 `rave-admin backup /backups` writes `rave-backup-<time>/` with `dovecot-auth.tar.gz`,
-`mail.tar.gz`, `rave-data.tar.gz` and `etc-rave.tar.gz`, and with chat `chat.tar.gz` (the
+`mail.tar.gz`, `rave-data.tar.gz` and `etc-rave.tar.gz`, with `FILES_DIR` set `files.tar.gz`, and with chat `chat.tar.gz` (the
 homeserver's database, each bridge's data and the chat configuration with its tokens; the chat
 services are stopped while it copies). Keep it as private as the mail: the Rave data holds the
 keys that decrypt every user's stored account logins, and the chat copy the bridges' network
