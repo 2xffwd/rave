@@ -1,0 +1,19 @@
+{
+  "comment": "Fonts the editors get from this origin (deploy/office/font-feed.mjs, README 'Bundled fonts'). The Dockerfile serves these files from the Debian packages named, under /fonts/<hash>/ with this file; licences in LICENSES/ there and in NOTICE.",
+  "families": [
+    { "family": "Liberation Sans", "metricsOf": "Arial", "licence": "OFL-1.1", "package": "fonts-liberation2",
+      "faces": ["LiberationSans-Regular.ttf", "LiberationSans-Bold.ttf", "LiberationSans-Italic.ttf", "LiberationSans-BoldItalic.ttf"] },
+    { "family": "Liberation Serif", "metricsOf": "Times New Roman", "licence": "OFL-1.1", "package": "fonts-liberation2",
+      "faces": ["LiberationSerif-Regular.ttf", "LiberationSerif-Bold.ttf", "LiberationSerif-Italic.ttf", "LiberationSerif-BoldItalic.ttf"] },
+    { "family": "Liberation Mono", "metricsOf": "Courier New", "licence": "OFL-1.1", "package": "fonts-liberation2",
+      "faces": ["LiberationMono-Regular.ttf", "LiberationMono-Bold.ttf", "LiberationMono-Italic.ttf", "LiberationMono-BoldItalic.ttf"] },
+    { "family": "Carlito", "metricsOf": "Calibri", "licence": "OFL-1.1", "package": "fonts-crosextra-carlito",
+      "faces": ["Carlito-Regular.ttf", "Carlito-Bold.ttf", "Carlito-Italic.ttf", "Carlito-BoldItalic.ttf"] },
+    { "family": "Caladea", "metricsOf": "Cambria", "licence": "OFL-1.1", "package": "fonts-crosextra-caladea",
+      "faces": ["Caladea-Regular.ttf", "Caladea-Bold.ttf", "Caladea-Italic.ttf", "Caladea-BoldItalic.ttf"] },
+    { "family": "Noto Sans", "licence": "OFL-1.1", "package": "fonts-noto-core",
+      "faces": ["NotoSans-Regular.ttf", "NotoSans-Bold.ttf", "NotoSans-Italic.ttf", "NotoSans-BoldItalic.ttf"] },
+    { "family": "Noto Serif", "licence": "OFL-1.1", "package": "fonts-noto-core",
+      "faces": ["NotoSerif-Regular.ttf", "NotoSerif-Bold.ttf", "NotoSerif-Italic.ttf", "NotoSerif-BoldItalic.ttf"] }
+  ]
+}

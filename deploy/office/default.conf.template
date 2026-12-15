@@ -11,7 +11,8 @@ map $uri $rave_office_cache {
     # Entry pages: revalidated.
     ~/(index\.html)?$      "no-cache";
     # Everything else sits under /<app>/<version>/ (see the Dockerfile), one
-    # pinned and verified release per directory: kept for a year.
+    # pinned and verified release per directory, or under /fonts/<hash>/ (the
+    # hash of the bundled fonts): kept for a year.
     default                "public, max-age=31536000, immutable";
 }
 
@@ -46,7 +47,7 @@ server {
     gzip_static always;
     gunzip on;
     gzip on;
-    gzip_types text/css application/json image/svg+xml;
+    gzip_types text/css application/json image/svg+xml font/ttf;
 
     types {
         text/html html;
@@ -58,6 +59,7 @@ server {
         image/png png;
         image/x-icon ico;
         font/woff2 woff2;
+        font/ttf ttf;
         text/plain txt;
     }
     default_type application/octet-stream;
@@ -66,6 +68,10 @@ server {
     add_header Cache-Control $rave_office_cache;
     add_header Content-Security-Policy "$rave_office_policy; $rave_office_frame_ancestors" always;
     add_header X-Content-Type-Options nosniff always;
+    # The Local Font Access API (WordCraft's Load System Installed Fonts) for
+    # this origin only: the bridge page and the apps it frames. Rave's frame
+    # passes it on with allow="local-fonts"; the browser still asks the user.
+    add_header Permissions-Policy "local-fonts=(self)" always;
     add_header Referrer-Policy no-referrer always;
     # Each app is framed by the bridge page from this origin, which Rave frames.
     add_header Cross-Origin-Resource-Policy same-origin always;

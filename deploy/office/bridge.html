@@ -31,6 +31,7 @@
     Rave -> bridge  { rave: 'theme', theme }               Rave's theme changed
     bridge -> Rave  { rave: 'failed', reason }             the app or the bridge failed
     bridge -> Rave  { rave: 'settings', settings }         (informational) what the settings commands did
+    bridge -> Rave  { rave: 'fonts', fonts }               (informational) what W8 added
   Nothing is kept here: the bytes of the one file come in and go out.
 
   Inward (craft-web-host contract v1): <app>:ready / <app>:open / <app>:save
@@ -61,6 +62,10 @@
         photoOpen/photoSaved/photoTheme drive it like a user (below).
     W6, W7  GridCraft/DeckCraft save one format only in host mode; PhotoCraft's
         File > Save on the web is always a PSD: save-plan.mjs.
+    W8  WordCraft, DeckCraft: on the web they have only their built-in fonts
+        (WordCraft's font box stays on "Loading fonts…": storytold/wordcraft
+        #10441); addFonts() hands them the image's bundled metric-compatible
+        fonts through font.add before the document opens: font-feed.mjs.
     bridge -> Rave  { rave: 'blocked', url }  a link W2 kept from opening
 
   PhotoCraft has neither ?host=parent nor window.photocraft yet
@@ -82,6 +87,7 @@
 <script type="module">
 import { guardLinks } from './link-guard.mjs';
 import { bytesOf, kindOfSave, savePlan } from './save-plan.mjs';
+import { FONT_APPS, feedFonts } from './font-feed.mjs';
 const params = new URLSearchParams(location.search);
 const APPS = ['wordcraft', 'gridcraft', 'deckcraft', 'pdfcraft', 'photocraft'];
 const app = APPS.includes(params.get('app')) ? params.get('app') : 'wordcraft';
@@ -98,6 +104,9 @@ let sent = false;
 let editor = null;
 const pendingIds = [];  // <app>:save ids waiting for Rave's answer
 let swallow = 0;        // until then, the app's Save that only marks the document saved (after file.saveBytes) is dropped
+// W8: the bundled fonts' directory (the Dockerfile writes it; font-feed.mjs).
+const FONTS_DIR = '@FONTS_DIR@';
+let fontsDone = !FONT_APPS[app] || !/^\.\/fonts\/[0-9a-f]+\/$/.test(FONTS_DIR);
 
 const toRave = (msg, transfer) => { if (host) parent.postMessage(msg, host, transfer || []); };
 const toApp = (msg, transfer) => editor.contentWindow.postMessage(msg, location.origin, transfer || []);
@@ -105,7 +114,7 @@ const ext = (n) => (n.match(/\.[^.]+$/) || [''])[0].toLowerCase();
 const failed = (err) => toRave({ rave: 'failed', reason: String((err && err.message) || err) });
 
 function sendFile() {
-  if (!file || !appReady || sent) return;
+  if (!file || !appReady || !fontsDone || sent) return;
   sent = true;
   const bytes = file.bytes.slice(0);
   toApp({ type: `${app}:open`, name: file.name, bytes, readOnly: !!file.readOnly }, [bytes]);
@@ -208,6 +217,17 @@ async function applySettings(only) {
     }
   }
   toRave({ rave: 'settings', settings: done });
+}
+
+// W8: the bundled fonts go to the app before the document does, so it lays
+// it out once, in them. Twenty seconds at most; the document opens anyway.
+async function addFonts() {
+  for (let i = 0; i < 50 && !appApi(); i++) await sleep(100);
+  const api = appApi();
+  if (!api) return;
+  const fed = feedFonts(app, (cmd, prm) => run(api, cmd, prm), FONTS_DIR);
+  const result = await Promise.race([fed, sleep(20000).then(() => ({ timedOut: true }))]).catch((err) => ({ error: String((err && err.message) || err) }));
+  toRave({ rave: 'fonts', fonts: result });
 }
 
 // ---- W4: PhotoCraft has no host contract, see the comment at the top. ----
@@ -392,7 +412,7 @@ window.addEventListener('message', async (ev) => {
   switch (kind) {
     case 'ready':
       appReady = true;
-      sendFile();
+      if (fontsDone) sendFile(); else addFonts().finally(() => { fontsDone = true; sendFile(); });
       applySettings();
       break;
     case 'save': {
@@ -454,7 +474,9 @@ function wordPrefs() {
 if (photo) photoPrefs();
 if (app === 'wordcraft') wordPrefs();
 editor = document.createElement('iframe');
-editor.allow = 'clipboard-read; clipboard-write; fullscreen; focus-without-user-activation';
+// local-fonts: Rave delegates it to this page; the app needs it for Load System
+// Installed Fonts (queryLocalFonts), which asks the user first.
+editor.allow = 'clipboard-read; clipboard-write; fullscreen; focus-without-user-activation; local-fonts';
 editor.title = app;
 // Each app is served under /<app>/<version>/ (immutable); the Dockerfile
 // writes the pinned versions here.

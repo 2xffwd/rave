@@ -1,0 +1,23 @@
+Fonts served by rave-office to the document editors (fonts.json, README
+"Bundled fonts"), unmodified, from Debian's packages. Each package's
+copyright file, with the licence text, is in LICENSES/ beside this file.
+
+Liberation Sans, Liberation Serif, Liberation Mono (fonts-liberation2)
+  Digitized data copyright (c) 2010 Google Corporation, with Reserved Font
+  Arimo, Tinos and Cousine. Copyright (c) 2012 Red Hat, Inc., with Reserved
+  Font Name Liberation.
+  SIL Open Font License, Version 1.1. LICENSES/fonts-liberation2.txt
+
+Carlito (fonts-crosextra-carlito)
+  Copyright (c) 2010-2013 by tyPoland Lukasz Dziedzic, with Reserved Font
+  Name "Carlito".
+  SIL Open Font License, Version 1.1. LICENSES/fonts-crosextra-carlito.txt
+
+Caladea (fonts-crosextra-caladea)
+  Copyright 2012 Carolina Giovagnoli and Andres Torresi, Huerta Tipografia,
+  The Caladea Project Authors.
+  SIL Open Font License, Version 1.1. LICENSES/fonts-crosextra-caladea.txt
+
+Noto Sans, Noto Serif (fonts-noto-core)
+  Copyright 2010, 2012-2020 Google Inc., 2015-2020 Google LLC.
+  SIL Open Font License, Version 1.1. LICENSES/fonts-noto-core.txt

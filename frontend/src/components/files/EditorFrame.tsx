@@ -685,9 +685,10 @@ export function EditorFrame({
         className="min-h-0 w-full flex-1 border-0"
         // Third-party code on untrusted documents: no navigating Rave's page away
         // (top navigation), the rest the apps need. Focus without a click lets
-        // the bridge drive PhotoCraft's File > Open.
+        // the bridge drive PhotoCraft's File > Open. local-fonts passes the Local
+        // Font Access API on (WordCraft's Load System Installed Fonts asks for it).
         sandbox="allow-scripts allow-same-origin allow-downloads allow-popups allow-popups-to-escape-sandbox allow-modals allow-forms"
-        allow="clipboard-read; clipboard-write; fullscreen; focus-without-user-activation"
+        allow="clipboard-read; clipboard-write; fullscreen; focus-without-user-activation; local-fonts"
         data-testid="editor-iframe"
       />
       {savingCopy && (

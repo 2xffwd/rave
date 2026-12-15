@@ -373,6 +373,9 @@ describe("Edit in Files", () => {
     const sandbox = (iframe.getAttribute("sandbox") ?? "").split(" ");
     expect(sandbox).toEqual(expect.arrayContaining(["allow-scripts", "allow-same-origin", "allow-downloads", "allow-popups", "allow-modals", "allow-forms"]));
     expect(sandbox.some((t) => t.startsWith("allow-top-navigation"))).toBe(false);
+    // The bridge passes local-fonts on to the app (deploy/office/bridge.html): both frames must allow it.
+    const allow = (iframe.getAttribute("allow") ?? "").split(";").map((t) => t.trim());
+    expect(allow).toEqual(expect.arrayContaining(["clipboard-read", "clipboard-write", "fullscreen", "focus-without-user-activation", "local-fonts"]));
     expect(new URL(iframe.src).searchParams.has("lang")).toBe(false);
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     expect(editorUrlAllowed("https://mail.example.com/editors", "https://mail.example.com")).toBe(false);
