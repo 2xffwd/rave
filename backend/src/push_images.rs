@@ -23,13 +23,25 @@
 //!   ([`crate::matrix::media::fetch_list_thumbnail`]). Everything is decoded
 //!   and made again as a small JPEG (PNG with transparency) before it is
 //!   served, so only raster pixels leave the server.
+//! - The bytes are the sender's, so decoding is guarded as for the
+//!   thumbnails of Files (JPEG, PNG, WebP, GIF and TIFF are decoded in the
+//!   server there too): the header's size is checked before any pixel is
+//!   decoded, with limits far below the image editor's ([`THUMB_MAX_PIXELS`],
+//!   [`AVATAR_MAX_PIXELS`]), the decoder's allocations are capped to match,
+//!   and at most [`MAX_DECODING`] pictures are decoded at once.
+//! - Every device of the user fetches the same picture as the push arrives,
+//!   and the next message of a sender names the same avatar: each picture is
+//!   made once and kept for [`TTL_SECS`] ([`Cache`], one fetch at a time per
+//!   picture, the others wait for it).
 //!
 //! The paths go only into the end-to-end encrypted payload, never into
 //! anything the push service or the relay can read.
 
-use std::sync::{Arc, OnceLock};
+use std::collections::HashMap;
+use std::sync::{Arc, LazyLock, OnceLock};
 use std::time::Duration;
 
+use axum::body::Bytes;
 use axum::extract::Path;
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
@@ -55,6 +67,23 @@ const TAG_BYTES: usize = 16;
 const MAX_TARGET: usize = 600;
 /// A picture that takes longer than this to find is not served.
 const FETCH_TIMEOUT: Duration = Duration::from_secs(6);
+/// The largest thumbnail decoded: a side, and pixels in all (from the header,
+/// before any pixel is decoded).
+pub const THUMB_MAX_SIDE: u32 = 4096;
+pub const THUMB_MAX_PIXELS: u64 = 16_000_000;
+/// The largest avatar decoded.
+pub const AVATAR_MAX_SIDE: u32 = 2048;
+pub const AVATAR_MAX_PIXELS: u64 = 4_000_000;
+/// Pictures decoded at once for these paths, on the whole server.
+pub const MAX_DECODING: usize = 2;
+/// How long a fetch waits for a turn to decode before it gives up (404).
+const DECODE_WAIT: Duration = Duration::from_secs(5);
+/// Pictures kept made ([`Cache`]): at most this many, and this many bytes.
+const CACHE_ENTRIES: usize = 256;
+const CACHE_BYTES: usize = 24 * 1024 * 1024;
+/// How long a picture that could not be made is remembered as missing (a
+/// slow homeserver may answer the next time).
+const MISS_SECS: i64 = 60;
 /// The most bytes read for an avatar before it is made small.
 #[cfg(feature = "matrix")]
 const MAX_AVATAR_FILE: usize = 2 * 1024 * 1024;
@@ -68,6 +97,60 @@ struct State {
 }
 
 static STATE: OnceLock<State> = OnceLock::new();
+static DECODING: LazyLock<Arc<tokio::sync::Semaphore>> = LazyLock::new(|| Arc::new(tokio::sync::Semaphore::new(MAX_DECODING)));
+static CACHE: LazyLock<Cache> = LazyLock::new(Cache::default);
+
+/// A picture as served: its bytes and type; None when there is none.
+type Pic = Option<(Bytes, &'static str)>;
+
+struct Cached {
+    pic: Arc<tokio::sync::OnceCell<Pic>>,
+    /// Unix seconds after which it is made again.
+    until: i64,
+}
+
+/// Pictures made for the paths, by user and picture (not by path: every
+/// push signs a new one), for [`TTL_SECS`] (a miss for [`MISS_SECS`]).
+/// Requests for a picture being made wait for it instead of fetching and
+/// decoding it again.
+#[derive(Default)]
+struct Cache {
+    entries: std::sync::Mutex<HashMap<String, Cached>>,
+}
+
+impl Cache {
+    async fn get_or_make<F, Fut>(&self, key: String, now: i64, make: F) -> Pic
+    where
+        F: FnOnce() -> Fut,
+        Fut: std::future::Future<Output = Pic>,
+    {
+        let cell = {
+            let mut map = self.entries.lock().unwrap_or_else(|e| e.into_inner());
+            map.retain(|_, c| c.until > now);
+            if !map.contains_key(&key) {
+                Self::make_room(&mut map);
+            }
+            map.entry(key.clone()).or_insert_with(|| Cached { pic: Default::default(), until: now + TTL_SECS }).pic.clone()
+        };
+        let pic = cell.get_or_init(make).await.clone();
+        if pic.is_none() {
+            let mut map = self.entries.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(c) = map.get_mut(&key).filter(|c| Arc::ptr_eq(&c.pic, &cell)) {
+                c.until = c.until.min(now + MISS_SECS);
+            }
+        }
+        pic
+    }
+
+    /// Room for one more: the entries that end first go.
+    fn make_room(map: &mut HashMap<String, Cached>) {
+        let bytes = |map: &HashMap<String, Cached>| map.values().filter_map(|c| c.pic.get()?.as_ref().map(|(b, _)| b.len())).sum::<usize>();
+        while !map.is_empty() && (map.len() >= CACHE_ENTRIES || bytes(map) > CACHE_BYTES) {
+            let Some(first) = map.iter().min_by_key(|(_, c)| c.until).map(|(k, _)| k.clone()) else { break };
+            map.remove(&first);
+        }
+    }
+}
 
 /// Load (or make) the key at startup.
 pub fn init(data_dir: &str, db: Arc<db::pool::DbPoolManager>) -> Result<(), String> {
@@ -179,11 +262,16 @@ pub fn verify_with(secret: &[u8], user: &str, exp: i64, sig: &str, kind: &str, t
     Target::decode(kind, target).ok_or("bad target")
 }
 
-/// Shrink picture bytes to at most `side` px: a JPEG, or a PNG when it has
-/// transparency. None for anything that is not a raster picture.
-pub fn shrink(data: &[u8], side: u32) -> Option<(Vec<u8>, &'static str)> {
+/// Shrink picture bytes to an avatar ([`AVATAR_PX`]) or a thumbnail
+/// ([`THUMB_PX`]): a JPEG, or a PNG when it has transparency. None for
+/// anything that is not a raster picture, or is larger than such a picture
+/// may be ([`AVATAR_MAX_PIXELS`], [`THUMB_MAX_PIXELS`]; read from the header,
+/// nothing decoded).
+pub fn shrink(data: &[u8], avatar: bool) -> Option<(Vec<u8>, &'static str)> {
     use image::{DynamicImage, ImageFormat};
-    let (img, _) = crate::files::image_edit::decode(data).ok()?;
+    let (side, max_side, max_pixels) =
+        if avatar { (AVATAR_PX, AVATAR_MAX_SIDE, AVATAR_MAX_PIXELS) } else { (THUMB_PX, THUMB_MAX_SIDE, THUMB_MAX_PIXELS) };
+    let (img, _) = crate::files::image_edit::decode_within(data, max_side, max_pixels).ok()?;
     let small = if img.width() > side || img.height() > side { img.thumbnail(side, side) } else { img };
     let mut out = std::io::Cursor::new(Vec::new());
     if small.color().has_alpha() {
@@ -206,12 +294,8 @@ pub async fn serve(Path((user, exp, sig, kind, target)): Path<(String, i64, Stri
             return StatusCode::NOT_FOUND.into_response();
         }
     };
-    let side = if kind == "t" { THUMB_PX } else { AVATAR_PX };
-    let bytes = match tokio::time::timeout(FETCH_TIMEOUT, fetch(state, &user, &t)).await {
-        Ok(Some(b)) => b,
-        _ => return StatusCode::NOT_FOUND.into_response(),
-    };
-    let Ok(Some((bytes, mime))) = tokio::task::spawn_blocking(move || shrink(&bytes, side)).await else {
+    let key = format!("{user}\0{kind}\0{target}");
+    let Some((bytes, mime)) = CACHE.get_or_make(key, chrono::Utc::now().timestamp(), || make(state, &user, &t)).await else {
         return StatusCode::NOT_FOUND.into_response();
     };
     let mut res = Response::new(axum::body::Body::from(bytes));
@@ -222,6 +306,24 @@ pub async fn serve(Path((user, exp, sig, kind, target)): Path<(String, i64, Stri
     h.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
     h.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'none'; sandbox"));
     res
+}
+
+/// The picture found and made small: fetched within [`FETCH_TIMEOUT`], then
+/// decoded in a turn of [`DECODING`] (waiting at most [`DECODE_WAIT`] for it).
+async fn make(state: &State, user: &str, t: &Target) -> Pic {
+    let bytes = tokio::time::timeout(FETCH_TIMEOUT, fetch(state, user, t)).await.ok()??;
+    let turn = tokio::time::timeout(DECODE_WAIT, Arc::clone(&DECODING).acquire_owned()).await.ok()?.ok()?;
+    let avatar = t.kind() == "a";
+    // The turn goes with the decode: a request given up on does not free it
+    // while its picture is still being decoded.
+    let made = tokio::task::spawn_blocking(move || {
+        let made = shrink(&bytes, avatar);
+        drop(turn);
+        made
+    })
+    .await
+    .ok()??;
+    Some((Bytes::from(made.0), made.1))
 }
 
 /// The picture's bytes as found (made small afterwards).
@@ -345,10 +447,88 @@ mod tests {
         let img = image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(1000, 500, image::Rgb([10, 20, 30])));
         let mut png = std::io::Cursor::new(Vec::new());
         img.write_to(&mut png, image::ImageFormat::Png).unwrap();
-        let (out, mime) = shrink(&png.into_inner(), AVATAR_PX).unwrap();
+        let png = png.into_inner();
+        let (out, mime) = shrink(&png, true).unwrap();
         assert_eq!(mime, "image/jpeg");
         let back = image::load_from_memory(&out).unwrap();
         assert!(back.width() <= AVATAR_PX && back.height() <= AVATAR_PX);
-        assert!(shrink(b"<svg xmlns='http://www.w3.org/2000/svg'/>", AVATAR_PX).is_none());
+        let (out, _) = shrink(&png, false).unwrap();
+        let back = image::load_from_memory(&out).unwrap();
+        assert_eq!((back.width(), back.height()), (THUMB_PX, THUMB_PX / 2));
+        assert!(shrink(b"<svg xmlns='http://www.w3.org/2000/svg'/>", true).is_none());
+    }
+
+    fn gray_png(w: u32, h: u32) -> Vec<u8> {
+        let img = image::DynamicImage::ImageLuma8(image::GrayImage::from_pixel(w, h, image::Luma([200])));
+        let mut png = std::io::Cursor::new(Vec::new());
+        img.write_to(&mut png, image::ImageFormat::Png).unwrap();
+        png.into_inner()
+    }
+
+    #[test]
+    fn pictures_larger_than_a_notification_needs_are_not_decoded() {
+        // One colour compresses to almost nothing, so only the header tells.
+        let wide = gray_png(THUMB_MAX_SIDE + 1, 1);
+        assert!(wide.len() < 10_000);
+        assert!(shrink(&wide, false).is_none(), "a side over the limit");
+        assert!(shrink(&gray_png(THUMB_MAX_SIDE, 1), false).is_some());
+        // An avatar's limits are lower than a thumbnail's.
+        let big = gray_png(2000, 2001);
+        assert!(shrink(&big, true).is_none(), "over the avatar's pixels");
+        assert!(shrink(&big, false).is_some(), "within the thumbnail's");
+        assert!(shrink(&gray_png(AVATAR_MAX_SIDE + 1, 1), true).is_none());
+    }
+
+    #[tokio::test]
+    async fn a_picture_is_made_once_for_every_device() {
+        let cache = Cache::default();
+        let made = std::sync::atomic::AtomicUsize::new(0);
+        let make = || async {
+            made.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            Some((Bytes::from_static(b"jpeg"), "image/jpeg"))
+        };
+        let now = 1_800_000_000;
+        // Three devices at once, then a later push naming the same picture.
+        let (a, b, c) = tokio::join!(cache.get_or_make("k".into(), now, make), cache.get_or_make("k".into(), now, make), cache.get_or_make("k".into(), now, make));
+        assert!(a.is_some() && b.is_some() && c.is_some());
+        assert!(cache.get_or_make("k".into(), now + TTL_SECS - 1, make).await.is_some());
+        assert_eq!(made.load(std::sync::atomic::Ordering::SeqCst), 1);
+        // Made again once kept long enough.
+        cache.get_or_make("k".into(), now + TTL_SECS, make).await;
+        assert_eq!(made.load(std::sync::atomic::Ordering::SeqCst), 2);
+    }
+
+    #[tokio::test]
+    async fn a_missing_picture_is_tried_again_soon() {
+        let cache = Cache::default();
+        let tries = std::sync::atomic::AtomicUsize::new(0);
+        let miss = || async {
+            tries.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            None
+        };
+        let now = 1_800_000_000;
+        assert!(cache.get_or_make("k".into(), now, miss).await.is_none());
+        assert!(cache.get_or_make("k".into(), now + MISS_SECS - 1, miss).await.is_none());
+        assert_eq!(tries.load(std::sync::atomic::Ordering::SeqCst), 1);
+        cache.get_or_make("k".into(), now + MISS_SECS, miss).await;
+        assert_eq!(tries.load(std::sync::atomic::Ordering::SeqCst), 2);
+    }
+
+    #[tokio::test]
+    async fn the_cache_stays_bounded() {
+        let cache = Cache::default();
+        let now = 1_800_000_000;
+        let big = Bytes::from(vec![0u8; 512 * 1024]);
+        for i in 0..CACHE_ENTRIES + 10 {
+            let pic = big.clone();
+            cache.get_or_make(format!("k{i}"), now + i as i64, || async move { Some((pic, "image/png")) }).await;
+        }
+        let map = cache.entries.lock().unwrap();
+        assert!(map.len() <= CACHE_ENTRIES);
+        let bytes: usize = map.values().filter_map(|c| c.pic.get()?.as_ref().map(|(b, _)| b.len())).sum();
+        assert!(bytes <= CACHE_BYTES + big.len(), "{bytes}");
+        // The newest is kept.
+        assert!(map.contains_key(&format!("k{}", CACHE_ENTRIES + 9)));
     }
 }

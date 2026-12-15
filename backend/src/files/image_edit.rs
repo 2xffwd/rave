@@ -132,13 +132,13 @@ pub fn check_ops(ops: &[ImageOp]) -> Result<(), EditError> {
     Ok(())
 }
 
-fn limits() -> Limits {
+fn limits(max_side: u32, max_pixels: u64) -> Limits {
     let mut l = Limits::default();
-    l.max_image_width = Some(MAX_SIDE);
-    l.max_image_height = Some(MAX_SIDE);
+    l.max_image_width = Some(max_side);
+    l.max_image_height = Some(max_side);
     // 8-bit RGBA at the pixel limit and some room for the decoder (a
     // 16-bit picture gets half the pixels).
-    l.max_alloc = Some(MAX_PIXELS * 4 + (64 << 20));
+    l.max_alloc = Some(max_pixels * 4 + (64 << 20).min(max_pixels * 4));
     l
 }
 
@@ -152,19 +152,27 @@ fn decode_error(e: image::ImageError) -> EditError {
 
 /// Decode `data` (any size up to the limits), upright by its EXIF orientation.
 pub fn decode(data: &[u8]) -> Result<(DynamicImage, ImageFormat), EditError> {
+    decode_within(data, MAX_SIDE, MAX_PIXELS)
+}
+
+/// [`decode`] with limits of the caller's: at most `max_side` pixels a side
+/// and `max_pixels` in all, checked from the header before any pixel is
+/// decoded ([`EditError::TooLarge`] otherwise), and the decoder's
+/// allocations capped to match.
+pub fn decode_within(data: &[u8], max_side: u32, max_pixels: u64) -> Result<(DynamicImage, ImageFormat), EditError> {
     let reader = ImageReader::new(Cursor::new(data)).with_guessed_format().map_err(|e| EditError::Failed(e.to_string()))?;
     let format = match reader.format() {
         Some(f @ (ImageFormat::Jpeg | ImageFormat::Png | ImageFormat::WebP | ImageFormat::Tiff | ImageFormat::Gif)) => f,
         _ => return Err(EditError::Unsupported),
     };
     let mut reader = reader;
-    reader.limits(limits());
+    reader.limits(limits(max_side, max_pixels));
     let mut decoder = reader.into_decoder().map_err(decode_error)?;
     let (w, h) = decoder.dimensions();
     if w == 0 || h == 0 {
         return Err(EditError::Failed("The picture is empty".into()));
     }
-    if w > MAX_SIDE || h > MAX_SIDE || u64::from(w) * u64::from(h) > MAX_PIXELS {
+    if w > max_side || h > max_side || u64::from(w) * u64::from(h) > max_pixels {
         return Err(EditError::TooLarge);
     }
     let orientation = decoder.orientation().unwrap_or(image::metadata::Orientation::NoTransforms);
