@@ -870,7 +870,19 @@ Files (`FILES_ENABLED=true`) can open Word, Excel, PowerPoint, PDF files and pic
 versions (see [features](../../docs/features.md#editing-beta)). The same image also makes the
 previews of Word and PowerPoint files with ArtCraft's command-line tools, many times faster than
 LibreOffice. Off by default. The editors run on an origin of their own, never Rave's, so they
-need a second host name pointing at this host. In `.env`:
+need a second host name pointing at this host.
+
+**Why a separate host name?** The editors are large programs from another project, and they open
+documents that may come from anyone (a mail attachment, a chat file). If they ran on Rave's own
+address, a bug in an editor or a booby-trapped document could run code with your Rave session:
+read your mail, send as you, change settings. On an address of their own the browser keeps them
+apart (its same-origin rule): they cannot read Rave's cookies, storage or pages, cannot call
+Rave's API as you, and get only the one file you opened, handed over by Rave. Their own
+`Content-Security-Policy` also stops them from reaching any other server, so a document cannot
+send its contents anywhere. Rave refuses an editor address on its own origin for this reason
+(details in [deploy/office](../office/README.md#what-the-editors-may-reach)).
+
+In `.env`:
 
 ```bash
 COMPOSE_FILE=docker-compose.yml:compose.editors.yml   # with Gotenberg: docker-compose.yml:compose.office.yml:compose.editors.yml
