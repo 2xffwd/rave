@@ -54,6 +54,9 @@ pub const ACCOUNT_MAX_BYTES: usize = 8 * 1024 * 1024;
 /// A room not opened for this long is dropped.
 pub const KEEP_DAYS: u64 = 30;
 const DAY_MS: u64 = 24 * 3600 * 1000;
+/// Opening a room again within this long does not write the index (only
+/// the order of the rooms to warm after a restart depends on it).
+const OPENED_WRITE_MS: u64 = 10 * 60 * 1000;
 
 const INDEX_KEY: &str = "rave.pages.index";
 
@@ -80,6 +83,10 @@ struct Entry {
     saved: u64,
     bytes: usize,
     hash: u64,
+    /// The `opened` last written to the store by [`Pages::opened`] (0: the
+    /// one read from it).
+    #[serde(skip)]
+    opened_stored: u64,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -338,12 +345,20 @@ impl Pages {
         page
     }
 
-    /// The user opened the room now.
+    /// The user opened the room now. Written to the store when the room is
+    /// new to the index or the time stored is over [`OPENED_WRITE_MS`] old
+    /// (the next save writes the time too).
     pub async fn opened(&self, room: &str, now: u64) {
         let mut g = self.index().await;
         let index = g.get_or_insert_with(Index::default);
-        index.rooms.entry(room.to_string()).or_default().opened = now;
-        self.store_index(index).await;
+        let entry = index.rooms.entry(room.to_string()).or_default();
+        let stored = if entry.opened_stored > 0 { entry.opened_stored } else { entry.opened };
+        let write = stored == 0 || now.saturating_sub(stored) >= OPENED_WRITE_MS;
+        entry.opened = now;
+        if write {
+            entry.opened_stored = now;
+            self.store_index(index).await;
+        }
     }
 
     /// The room's generation: a render takes it before it starts and gives
@@ -535,21 +550,21 @@ mod tests {
     fn rooms_not_opened_for_long_and_over_the_bounds_are_pruned() {
         let now = 100 * DAY_MS;
         let mut index = Index::default();
-        index.rooms.insert("old".into(), Entry { opened: now - (KEEP_DAYS + 1) * DAY_MS, saved: 1, bytes: 10, hash: 0 });
-        index.rooms.insert("recent".into(), Entry { opened: now - DAY_MS, saved: 1, bytes: 10, hash: 0 });
+        index.rooms.insert("old".into(), Entry { opened: now - (KEEP_DAYS + 1) * DAY_MS, saved: 1, bytes: 10, hash: 0, ..Default::default() });
+        index.rooms.insert("recent".into(), Entry { opened: now - DAY_MS, saved: 1, bytes: 10, hash: 0, ..Default::default() });
         assert_eq!(to_prune(&index, "recent", now), vec!["old".to_string()]);
         // Over the count: the ones opened longest ago go, never `keep`.
         let mut index = Index::default();
         for i in 0..(MAX_ROOMS as u64 + 3) {
-            index.rooms.insert(format!("r{i:03}"), Entry { opened: now - 1000 + i, saved: 1, bytes: 10, hash: 0 });
+            index.rooms.insert(format!("r{i:03}"), Entry { opened: now - 1000 + i, saved: 1, bytes: 10, hash: 0, ..Default::default() });
         }
         let gone = to_prune(&index, "r000", now);
         assert_eq!(gone, vec!["r001", "r002", "r003"]);
         // Over the size.
         let mut index = Index::default();
-        index.rooms.insert("a".into(), Entry { opened: now - 3, saved: 1, bytes: ACCOUNT_MAX_BYTES / 2 + 1, hash: 0 });
-        index.rooms.insert("b".into(), Entry { opened: now - 2, saved: 1, bytes: ACCOUNT_MAX_BYTES / 2, hash: 0 });
-        index.rooms.insert("c".into(), Entry { opened: now - 1, saved: 1, bytes: 100, hash: 0 });
+        index.rooms.insert("a".into(), Entry { opened: now - 3, saved: 1, bytes: ACCOUNT_MAX_BYTES / 2 + 1, hash: 0, ..Default::default() });
+        index.rooms.insert("b".into(), Entry { opened: now - 2, saved: 1, bytes: ACCOUNT_MAX_BYTES / 2, hash: 0, ..Default::default() });
+        index.rooms.insert("c".into(), Entry { opened: now - 1, saved: 1, bytes: 100, hash: 0, ..Default::default() });
         assert_eq!(to_prune(&index, "c", now), vec!["a".to_string()]);
     }
 
@@ -699,5 +714,18 @@ mod tests {
         // The next render keeps its page again.
         p.save(room, chat(), 4_000, p.generation(room)).await.unwrap();
         assert_eq!(p.get(room).await.unwrap().as_of, 4_000);
+    }
+
+    #[tokio::test]
+    async fn opening_a_room_again_soon_does_not_write_the_index() {
+        let p = pages().await;
+        let stored = || async { p.read(INDEX_KEY).await.and_then(|b| serde_json::from_slice::<Index>(&b).ok()).map(|i| i.rooms["!a:example.com"].opened) };
+        p.opened("!a:example.com", 1_000).await;
+        assert_eq!(stored().await, Some(1_000), "new to the index: written");
+        p.opened("!a:example.com", 2_000).await;
+        assert_eq!(stored().await, Some(1_000), "soon after: only in memory");
+        assert_eq!(p.recent(1, 0).await, vec!["!a:example.com"]);
+        p.opened("!a:example.com", 1_000 + OPENED_WRITE_MS).await;
+        assert_eq!(stored().await, Some(1_000 + OPENED_WRITE_MS), "the stored time is old: written");
     }
 }
