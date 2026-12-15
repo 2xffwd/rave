@@ -1,6 +1,7 @@
 //! Settings → Accounts → Connected accounts, the Mail service (see `crate::fetch`).
 //!
-//! - `GET /api/fetch-accounts`: the accounts (never their passwords) with status
+//! - `GET /api/fetch-accounts`: the accounts (never their passwords) with status;
+//!   `?time_zone=` (the browser's IANA zone) sets the day "fetched today" counts
 //! - `GET /api/fetch-accounts/autoconfig?email=`: find the IMAP server of an address
 //! - `POST /api/fetch-accounts/test`: log in and list folders, without saving
 //! - `POST /api/fetch-accounts`, `PUT /api/fetch-accounts/{id}`: a new account
@@ -113,11 +114,46 @@ pub struct AccountView {
     pub own_mailbox: bool,
 }
 
-/// Start of today, server time (Unix seconds).
-pub fn start_of_today() -> i64 {
-    use chrono::{Local, TimeZone};
-    let midnight = Local::now().date_naive().and_hms_opt(0, 0, 0).unwrap();
-    Local.from_local_datetime(&midnight).earliest().map(|d| d.timestamp()).unwrap_or(0)
+/// The `time_zone` query of the requests that answer with "fetched today":
+/// the browser's IANA zone (e.g. `America/New_York`).
+#[derive(Debug, Default, Deserialize)]
+pub struct ZoneQuery {
+    #[serde(default)]
+    pub time_zone: Option<String>,
+}
+
+/// Start of today (Unix seconds) at `now`, in the first zone that parses:
+/// the browser's `zone`, then the user's `saved` calendar zone, then server
+/// time. The earliest instant of the local date, so a midnight a clock
+/// change skips or repeats still starts the day once.
+pub fn start_of_day(zone: Option<&str>, saved: Option<&str>, now: chrono::DateTime<chrono::Utc>) -> i64 {
+    use chrono::Local;
+    let parse = |z: Option<&str>| z.map(str::trim).filter(|z| !z.is_empty()).and_then(|z| z.parse::<chrono_tz::Tz>().ok());
+    match parse(zone).or_else(|| parse(saved)) {
+        Some(tz) => first_instant(&tz, now.with_timezone(&tz).date_naive()),
+        None => first_instant(&Local, now.with_timezone(&Local).date_naive()),
+    }
+    .unwrap_or_else(|| now.timestamp() - 86_400)
+}
+
+/// The earliest instant of `date` in `tz`. A midnight that does not exist
+/// (a clock change at 00:00) moves to the first local time that does.
+fn first_instant<Tz: chrono::TimeZone>(tz: &Tz, date: chrono::NaiveDate) -> Option<i64> {
+    let midnight = date.and_hms_opt(0, 0, 0)?;
+    (0..=4 * 60)
+        .step_by(15)
+        .find_map(|m| tz.from_local_datetime(&(midnight + chrono::Duration::minutes(m))).earliest())
+        .map(|d| d.timestamp())
+}
+
+/// Start of the day at `now` for the user's browser `zone`, else the zone
+/// their calendar saved (see [`start_of_day`]).
+fn start_of_today(c: &rusqlite::Connection, zone: Option<&str>, now: chrono::DateTime<chrono::Utc>) -> i64 {
+    let saved = match zone.and_then(|z| z.trim().parse::<chrono_tz::Tz>().ok()) {
+        Some(_) => None,
+        None => db::calendar::saved_time_zone(c),
+    };
+    start_of_day(zone, saved.as_deref(), now)
 }
 
 pub fn view(a: FetchAccount, fetched_today: u32, not_delivered: (u32, Option<String>)) -> AccountView {
@@ -159,11 +195,12 @@ fn daily_bytes() -> u64 {
     crate::fetch::global().map(|s| s.import_daily_bytes).unwrap_or(crate::fetch::import::DEFAULT_DAILY_BYTES)
 }
 
-/// The user's accounts with today's counts.
-pub async fn list_views(dbm: &db::pool::DbPoolManager, user_hash: &str) -> Result<Vec<AccountView>, String> {
-    let since = start_of_today();
+/// The user's accounts with today's counts; `zone`: the browser's time
+/// zone, whose midnight starts "today" (see [`start_of_day`]).
+pub async fn list_views(dbm: &db::pool::DbPoolManager, user_hash: &str, zone: Option<String>) -> Result<Vec<AccountView>, String> {
     let (daily, now) = (daily_bytes(), crate::fetch::now());
     db::pool::with_user_db(dbm, user_hash, move |c| {
+        let since = start_of_today(c, zone.as_deref(), chrono::Utc::now());
         Ok(db::fetch_accounts::list_accounts(c)?
             .into_iter()
             .map(|a| {
@@ -195,14 +232,15 @@ pub async fn list(
     Extension(session): Extension<SessionState>,
     Extension(fetch): Fetch,
     services: super::AppServices,
+    axum::extract::Query(zone): axum::extract::Query<ZoneQuery>,
 ) -> Result<Response, AppError> {
     if fetch.is_none() && services.config.demo.mode {
-        let accounts = list_views(&services.db_pool_manager, &session.user_hash).await.map_err(AppError::InternalError)?;
+        let accounts = list_views(&services.db_pool_manager, &session.user_hash, zone.time_zone).await.map_err(AppError::InternalError)?;
         return Ok(Json(ListResponse { accounts, lmtp: false, allow_plain: false, oauth: Vec::new() }).into_response());
     }
     let svc = service(fetch)?;
     note(&svc, &session);
-    let accounts = list_views(&svc.db, &session.user_hash).await.map_err(AppError::InternalError)?;
+    let accounts = list_views(&svc.db, &session.user_hash, zone.time_zone).await.map_err(AppError::InternalError)?;
     let oauth = svc.oauth.iter().map(|p| p.id).collect();
     Ok(Json(ListResponse { accounts, lmtp: svc.lmtp.is_some(), allow_plain: svc.allow_plain, oauth }).into_response())
 }
@@ -676,10 +714,12 @@ pub async fn send(
 }
 
 /// `PUT /api/fetch-accounts/{id}`: a new password or server is tried first.
+/// `?time_zone=` as for the list, so the answer counts today the same way.
 pub async fn update(
     Extension(session): Extension<SessionState>,
     Extension(fetch): Fetch,
     Path(id): Path<i64>,
+    axum::extract::Query(zone): axum::extract::Query<ZoneQuery>,
     Json(input): Json<AccountInput>,
 ) -> Result<Response, AppError> {
     let svc = service(fetch)?;
@@ -727,11 +767,10 @@ pub async fn update(
     }
     svc.accounts_changed(&session.user_hash).await;
     let account = svc.load(&session.user_hash, id).await?;
-    let since = start_of_today();
     let daily = daily_bytes();
     let (today, nd, import, source_cleanup) = db::pool::with_user_db(&svc.db, &session.user_hash, move |c| {
         Ok((
-            db::fetch_accounts::fetched_since(c, id, since),
+            db::fetch_accounts::fetched_since(c, id, start_of_today(c, zone.time_zone.as_deref(), chrono::Utc::now())),
             db::fetch_accounts::not_delivered(c, id),
             crate::fetch::import::view(c, id, daily, now).unwrap_or(None),
             db::import_cleanup::get(c, id).unwrap_or(None),
@@ -1318,4 +1357,149 @@ pub async fn oauth_callback(
     headers: axum::http::HeaderMap,
 ) -> Response {
     oauth_finish(fetch, &config, q, &headers, secure).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::{DateTime, Utc};
+    use db::fetch_accounts::{insert_account, ledger_insert, AccountFields, LedgerEntry};
+
+    fn at(s: &str) -> DateTime<Utc> {
+        s.parse().unwrap()
+    }
+
+    fn ts(s: &str) -> i64 {
+        at(s).timestamp()
+    }
+
+    /// Start of the day at `now` (an RFC 3339 UTC time) in `zone`, nothing saved.
+    fn day(zone: &str, now: &str) -> i64 {
+        start_of_day(Some(zone), None, at(now))
+    }
+
+    /// Server time: what the cutoff falls back to without any zone.
+    fn server_day(now: DateTime<Utc>) -> i64 {
+        first_instant(&chrono::Local, now.with_timezone(&chrono::Local).date_naive()).unwrap()
+    }
+
+    #[test]
+    fn east_of_utc_the_day_starts_the_evening_before_in_utc() {
+        // Stockholm in January is UTC+1: its midnight is 23:00 UTC.
+        assert_eq!(day("Europe/Stockholm", "2026-01-14T23:00:00Z"), ts("2026-01-14T23:00:00Z"));
+        assert_eq!(day("Europe/Stockholm", "2026-01-15T22:59:59Z"), ts("2026-01-14T23:00:00Z"));
+        // A second before local midnight: still the day before.
+        assert_eq!(day("Europe/Stockholm", "2026-01-14T22:59:59Z"), ts("2026-01-13T23:00:00Z"));
+        assert_eq!(day("Asia/Tokyo", "2026-01-15T10:00:00Z"), ts("2026-01-14T15:00:00Z"));
+    }
+
+    #[test]
+    fn west_of_utc_the_day_starts_after_midnight_utc() {
+        // New York in January is UTC-5: 7 PM local is already tomorrow in UTC.
+        assert_eq!(day("America/New_York", "2026-01-16T00:05:00Z"), ts("2026-01-15T05:00:00Z"));
+        assert_eq!(day("America/New_York", "2026-01-16T04:59:59Z"), ts("2026-01-15T05:00:00Z"));
+        assert_eq!(day("America/New_York", "2026-01-16T05:00:00Z"), ts("2026-01-16T05:00:00Z"));
+    }
+
+    #[test]
+    fn a_23_hour_day_when_clocks_go_forward() {
+        // New York, 8 March 2026: 02:00 EST becomes 03:00 EDT.
+        let start = day("America/New_York", "2026-03-08T12:00:00Z");
+        let next = day("America/New_York", "2026-03-09T12:00:00Z");
+        assert_eq!(start, ts("2026-03-08T05:00:00Z"));
+        assert_eq!(next, ts("2026-03-09T04:00:00Z"));
+        assert_eq!(next - start, 23 * 3600);
+        // The last second of the short day still belongs to it.
+        assert_eq!(day("America/New_York", "2026-03-09T03:59:59Z"), start);
+    }
+
+    #[test]
+    fn a_25_hour_day_when_clocks_go_back() {
+        // New York, 1 November 2026: 02:00 EDT becomes 01:00 EST.
+        let start = day("America/New_York", "2026-11-01T12:00:00Z");
+        let next = day("America/New_York", "2026-11-02T12:00:00Z");
+        assert_eq!(start, ts("2026-11-01T04:00:00Z"));
+        assert_eq!(next, ts("2026-11-02T05:00:00Z"));
+        assert_eq!(next - start, 25 * 3600);
+        assert_eq!(day("America/New_York", "2026-11-02T04:59:59Z"), start);
+    }
+
+    #[test]
+    fn a_skipped_midnight_starts_the_day_at_the_first_local_time_there_is() {
+        // Santiago, 6 September 2026: 00:00 -04 becomes 01:00 -03, so the
+        // day starts at 01:00 local.
+        assert_eq!(day("America/Santiago", "2026-09-06T12:00:00Z"), ts("2026-09-06T04:00:00Z"));
+        assert_eq!(day("America/Santiago", "2026-09-05T12:00:00Z"), ts("2026-09-05T04:00:00Z"));
+    }
+
+    #[test]
+    fn without_a_usable_zone_the_saved_one_then_server_time() {
+        let now = at("2026-01-15T20:00:00Z");
+        let tokyo = ts("2026-01-15T15:00:00Z");
+        // The browser's zone wins over the saved one.
+        assert_eq!(start_of_day(Some("America/New_York"), Some("Asia/Tokyo"), now), ts("2026-01-15T05:00:00Z"));
+        // Missing, empty or unknown: the saved zone.
+        assert_eq!(start_of_day(None, Some("Asia/Tokyo"), now), tokyo);
+        assert_eq!(start_of_day(Some(""), Some("Asia/Tokyo"), now), tokyo);
+        assert_eq!(start_of_day(Some("Mars/Olympus"), Some("Asia/Tokyo"), now), tokyo);
+        // Nothing usable at all: server time, as before.
+        assert_eq!(start_of_day(None, None, now), server_day(now));
+        assert_eq!(start_of_day(Some("Mars/Olympus"), None, now), server_day(now));
+        assert_eq!(start_of_day(Some("Mars/Olympus"), Some("Not/AZone"), now), server_day(now));
+    }
+
+    fn account(c: &rusqlite::Connection) -> i64 {
+        let f = AccountFields {
+            name: "Work".into(),
+            host: "imap.example.com".into(),
+            port: 993,
+            security: "tls".into(),
+            username: "me@example.com".into(),
+            auth: "password".into(),
+            fetch_spam: false,
+            enabled: true,
+            apply_filters: true,
+            cleanup_days: None,
+            backfill_days: None,
+            local_login: "me@example.com".into(),
+            deliver_folder: None,
+            mirror_deletes: None,
+        };
+        insert_account(c, &f, b"x", 1).unwrap()
+    }
+
+    fn fetched(c: &rusqlite::Connection, id: i64, key: &str, at: &str) {
+        let e = LedgerEntry {
+            account_id: id,
+            remote_folder: "INBOX".into(),
+            remote_uid: 1,
+            uid_validity: 1,
+            message_key: key.into(),
+            size: 100,
+            fetched_at: ts(at),
+            result: "append".into(),
+        };
+        assert!(ledger_insert(c, &e).unwrap());
+    }
+
+    #[test]
+    fn counts_mail_fetched_since_the_users_midnight() {
+        let c = db::pool::open_test_db();
+        let id = account(&c);
+        // New York in January: local midnight is 05:00 UTC.
+        fetched(&c, id, "<before@x>", "2026-01-15T04:59:59Z");
+        fetched(&c, id, "<midnight@x>", "2026-01-15T05:00:00Z");
+        fetched(&c, id, "<evening@x>", "2026-01-16T00:05:00Z");
+        let count = |zone: Option<&str>, now: &str| db::fetch_accounts::fetched_since(&c, id, start_of_today(&c, zone, at(now)));
+        // 7:05 PM local, after midnight UTC: the day has not turned yet.
+        assert_eq!(count(Some("America/New_York"), "2026-01-16T00:10:00Z"), 2);
+        // Just after local midnight: a new day.
+        assert_eq!(count(Some("America/New_York"), "2026-01-16T05:00:01Z"), 0);
+        // No zone from the browser: the one the calendar saved.
+        db::calendar::remember_time_zone(&c, Some("America/New_York")).unwrap();
+        assert_eq!(count(None, "2026-01-16T00:10:00Z"), 2);
+        assert_eq!(count(Some("Mars/Olympus"), "2026-01-16T00:10:00Z"), 2);
+        // A browser zone beats the saved one: Tokyo's day began at 15:00 UTC.
+        assert_eq!(count(Some("Asia/Tokyo"), "2026-01-16T00:10:00Z"), 1);
+    }
 }
