@@ -5227,6 +5227,24 @@
     "folderName": "Mappnamn",
     "create": "Skapa",
     "newFolder": "Ny mapp",
+    "new": {
+      "button": "Ny",
+      "menu": "Skapa ett nytt dokument",
+      "fabLabel": "Ladda upp eller skapa",
+      "document": "Dokument",
+      "spreadsheet": "Kalkylblad",
+      "presentation": "Presentation",
+      "title": {
+        "document": "Nytt dokument",
+        "spreadsheet": "Nytt kalkylblad",
+        "presentation": "Ny presentation"
+      },
+      "untitled": {
+        "document": "Namnlöst dokument",
+        "spreadsheet": "Namnlöst kalkylblad",
+        "presentation": "Namnlös presentation"
+      }
+    },
     "cannotMoveIntoItself": "En mapp kan inte flyttas in i sig själv eller i en mapp inuti den.",
     "saveToFilesTitle": "Spara i Filer",
     "saveToDefault": "Spara i ”Saved from mail”",

@@ -35,6 +35,7 @@ import { useEditFile } from "@/hooks/useEditor";
 import {
   downloadFile,
   useCreateFolder,
+  useCreateNewFile,
   useEmptyFileTrash,
   useFileList,
   useFileSearch,
@@ -50,6 +51,7 @@ import {
 import { errorMessage } from "@/lib/apiErrors";
 import { collectDataTransfer, collectFileList, dragHasFiles } from "@/lib/filesUpload";
 import { moveDropHandlers } from "@/lib/filesDrag";
+import { defaultNewName, NEW_FILE_KINDS, type NewFileKind } from "@/lib/newFiles";
 import { parsePlace, placeKey, type FilesPlace } from "@/lib/filesPlace";
 import { isTypingTarget } from "@/lib/shortcuts/engine";
 import { translate, useTranslations } from "@/lib/i18n";
@@ -68,10 +70,12 @@ import { FolderPickerDialog } from "./FolderPickerDialog";
 import { MailAttachmentsView } from "./MailAttachmentsView";
 import { ChatFilesView } from "./ChatFilesView";
 import { LoadMore, NameDialog, TagMenu } from "./parts";
+import { NewFileMenu, NewFileSheet } from "./NewFileMenu";
 import { UploadTray } from "./UploadTray";
 
 type Pending =
   | { kind: "newFolder" }
+  | { kind: "newFile"; file: NewFileKind }
   | { kind: "rename"; item: FileEntry }
   | { kind: "move"; ids: number[] }
   | { kind: "deleteForever"; ids: number[] }
@@ -171,6 +175,8 @@ export function FilesPanel() {
   const emptyTrash = useEmptyFileTrash();
   const tag = useFileTag();
   const { editorOf, edit } = useEditFile();
+  const createNew = useCreateNewFile();
+  const [newSheet, setNewSheet] = useState(false);
 
   // A double click on a folder opens it with the first click; the second
   // lands on whatever row is now under the pointer. Not a preview then.
@@ -311,6 +317,10 @@ export function FilesPanel() {
   // Uploads land in the folder open (the top elsewhere).
   const uploadTarget = folderId;
   const canUpload = place.kind === "folder";
+  // New documents: in a folder of My files, of the kinds whose editor
+  // works here (none without the editors, as Edit decides).
+  const newKinds = canUpload ? NEW_FILE_KINDS.filter((k) => editorOf(`new.${k.ext}`)) : [];
+  const pickNew = (file: NewFileKind) => setPending({ kind: "newFile", file });
 
   const onDragEnter = (e: DragEvent) => {
     if (!canUpload || !dragHasFiles(e)) return;
@@ -598,6 +608,7 @@ export function FilesPanel() {
               {!isMobile && <span className="hidden md:inline">{t("newFolder")}</span>}
             </Button>
           )}
+          {!isMobile && <NewFileMenu kinds={newKinds} demo={demo} onPick={pickNew} />}
           {canUpload && !isMobile && demo && (
             <DemoLocked reason="lockedUploads" note="popover">
               {(locked) => (
@@ -725,7 +736,14 @@ export function FilesPanel() {
             <p className="rounded-md bg-background px-3 py-2 text-sm font-medium shadow">{t("dropHere", { folder: path[path.length - 1]?.name ?? t("myFiles") })}</p>
           </div>
         )}
-        {isMobile && canUpload && <AddFab label={t("uploadFiles")} onClick={() => (demo ? toast.info(translate("demo")("lockedUploads")) : fileInput.current?.click())} covered={selected.size > 0} testId="files-fab" />}
+        {isMobile && canUpload && (
+          <AddFab
+            label={newKinds.length > 0 ? t("new.fabLabel") : t("uploadFiles")}
+            onClick={() => (demo ? toast.info(translate("demo")("lockedUploads")) : newKinds.length > 0 ? setNewSheet(true) : fileInput.current?.click())}
+            covered={selected.size > 0 || newSheet}
+            testId="files-fab"
+          />
+        )}
       </section>
       {detailsFor !== null && (
         <aside className="w-80 shrink-0 border-l border-border" aria-label={t("details.title")}>
@@ -759,6 +777,28 @@ export function FilesPanel() {
           pending={createFolder.isPending}
           onClose={() => setPending(null)}
           onSubmit={(name) => createFolder.mutate({ parent: folderId, name }, { onSuccess: () => setPending(null) })}
+        />
+      )}
+      {newSheet && <NewFileSheet kinds={newKinds} onUpload={() => fileInput.current?.click()} onPick={pickNew} onClose={() => setNewSheet(false)} />}
+      {pending?.kind === "newFile" && (
+        <NameDialog
+          title={t(`new.title.${pending.file.type}`)}
+          label={t("name")}
+          initial={defaultNewName(pending.file, t(`new.untitled.${pending.file.type}`))}
+          confirmLabel={tc("create")}
+          pending={createNew.isPending}
+          onClose={() => setPending(null)}
+          onSubmit={(name) =>
+            createNew.mutate(
+              { type: pending.file.type, parent: folderId, name },
+              {
+                onSuccess: (file) => {
+                  setPending(null);
+                  void edit({ kind: "file", file });
+                },
+              },
+            )
+          }
         />
       )}
       {pending?.kind === "rename" && (

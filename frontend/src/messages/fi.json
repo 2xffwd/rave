@@ -5227,6 +5227,24 @@
     "folderName": "Kansion nimi",
     "create": "Luo",
     "newFolder": "Uusi kansio",
+    "new": {
+      "button": "Uusi",
+      "menu": "Luo uusi asiakirja",
+      "fabLabel": "Lähetä tai luo",
+      "document": "Asiakirja",
+      "spreadsheet": "Laskentataulukko",
+      "presentation": "Esitys",
+      "title": {
+        "document": "Uusi asiakirja",
+        "spreadsheet": "Uusi laskentataulukko",
+        "presentation": "Uusi esitys"
+      },
+      "untitled": {
+        "document": "Nimetön asiakirja",
+        "spreadsheet": "Nimetön laskentataulukko",
+        "presentation": "Nimetön esitys"
+      }
+    },
     "cannotMoveIntoItself": "Kansiota ei voi siirtää itseensä eikä sen sisällä olevaan kansioon.",
     "saveToFilesTitle": "Tallenna Tiedostoihin",
     "saveToDefault": "Tallenna kansioon ”Saved from mail”",

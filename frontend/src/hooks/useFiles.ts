@@ -16,6 +16,7 @@ import { apiBytes, apiDelete, apiGet, apiLinkUrl, apiPatch, apiPost, apiPostForm
 import { errorMessage } from "@/lib/apiErrors";
 import { useServerCapability } from "@/hooks/usePgp";
 import type { ImageOp } from "@/lib/imageEdit";
+import type { NewFileType } from "@/lib/newFiles";
 import type {
   FileConflictResponse,
   FileDetailResponse,
@@ -253,6 +254,12 @@ function useFilesMutation<A, T>(fn: (arg: A) => Promise<T>, options: { quiet?: b
 export const useCreateFolder = () =>
   useFilesMutation(({ parent, name }: { parent: number | null; name: string }) =>
     apiPost<FileEntry>("/files/folders", parent === null ? { name } : { parent_id: parent, name }),
+  );
+
+/** An empty document of `type` in a folder (`null`: the top), named `name` or numbered when taken. */
+export const useCreateNewFile = () =>
+  useFilesMutation(({ type, parent, name }: { type: NewFileType; parent: number | null; name: string }) =>
+    apiPost<FileEntry>("/files/new", parent === null ? { type, name } : { type, parent_id: parent, name }),
   );
 
 export const useRenameFile = () =>

@@ -5227,6 +5227,24 @@
     "folderName": "Folder name",
     "create": "Create",
     "newFolder": "New folder",
+    "new": {
+      "button": "New",
+      "menu": "Create a new document",
+      "fabLabel": "Upload or create",
+      "document": "Document",
+      "spreadsheet": "Spreadsheet",
+      "presentation": "Presentation",
+      "title": {
+        "document": "New document",
+        "spreadsheet": "New spreadsheet",
+        "presentation": "New presentation"
+      },
+      "untitled": {
+        "document": "Untitled document",
+        "spreadsheet": "Untitled spreadsheet",
+        "presentation": "Untitled presentation"
+      }
+    },
     "cannotMoveIntoItself": "A folder can't go into itself or a folder inside it.",
     "saveToFilesTitle": "Save to Files",
     "saveToDefault": "Save to “Saved from mail”",

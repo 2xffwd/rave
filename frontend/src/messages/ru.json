@@ -5227,6 +5227,24 @@
     "folderName": "Имя папки",
     "create": "Создать",
     "newFolder": "Новая папка",
+    "new": {
+      "button": "Создать",
+      "menu": "Создать новый документ",
+      "fabLabel": "Загрузить или создать",
+      "document": "Документ",
+      "spreadsheet": "Таблица",
+      "presentation": "Презентация",
+      "title": {
+        "document": "Новый документ",
+        "spreadsheet": "Новая таблица",
+        "presentation": "Новая презентация"
+      },
+      "untitled": {
+        "document": "Документ без названия",
+        "spreadsheet": "Таблица без названия",
+        "presentation": "Презентация без названия"
+      }
+    },
     "cannotMoveIntoItself": "Папку нельзя переместить в саму себя или во вложенную в неё папку.",
     "saveToFilesTitle": "Сохранить в Файлы",
     "saveToDefault": "Сохранить в «Saved from mail»",

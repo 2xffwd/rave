@@ -5227,6 +5227,24 @@
     "folderName": "Nome della cartella",
     "create": "Crea",
     "newFolder": "Nuova cartella",
+    "new": {
+      "button": "Nuovo",
+      "menu": "Crea un nuovo documento",
+      "fabLabel": "Carica o crea",
+      "document": "Documento",
+      "spreadsheet": "Foglio di calcolo",
+      "presentation": "Presentazione",
+      "title": {
+        "document": "Nuovo documento",
+        "spreadsheet": "Nuovo foglio di calcolo",
+        "presentation": "Nuova presentazione"
+      },
+      "untitled": {
+        "document": "Documento senza titolo",
+        "spreadsheet": "Foglio di calcolo senza titolo",
+        "presentation": "Presentazione senza titolo"
+      }
+    },
     "cannotMoveIntoItself": "Una cartella non può essere spostata in se stessa né in una cartella al suo interno.",
     "saveToFilesTitle": "Salva in File",
     "saveToDefault": "Salva in «Saved from mail»",
