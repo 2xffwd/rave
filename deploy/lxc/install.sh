@@ -9,6 +9,10 @@
 #             reader of attachment text. Rave 0.18 and later reads PDF, Office
 #             and OpenDocument files itself; Tika only adds xlsb and Word/Excel
 #             95 files (rave-admin tika install|remove later)
+#   rave-office  Office previews (RAVE_OFFICE=1, the default on new installs):
+#             Rave's rave-office-convert with ArtCraft's command-line tools,
+#             Word, PowerPoint, OpenDocument text and RTF to PDF, on localhost
+#             (rave-admin office install|remove later)
 #   caddy     optional HTTPS with automatic certificates (Debian's package)
 #
 # Run it as root inside a fresh Debian 13 container or VM. It can be run again:
@@ -48,6 +52,11 @@
 #                        text itself. A re-run keeps a Tika that is installed;
 #                        RAVE_TIKA=0 then stops it (rave-admin tika remove
 #                        also removes it and Java)
+#   RAVE_OFFICE          1: previews of Word, PowerPoint, OpenDocument text and
+#                        RTF files (ArtCraft's tools, ~230 MB; Rave 0.19 and
+#                        later). Default 1 on a new install; a re-run keeps what
+#                        is there. 0 stops it (rave-admin office remove also
+#                        removes it)
 #   RAVE_CHAT            chat with the internal homeserver and bridges:
 #                        1 for WhatsApp and Signal, or the bridges, e.g.
 #                        whatsapp,signal,slack (rave-admin chat enable; not
@@ -95,7 +104,7 @@ die() {
 # Values from the environment win; what is not set comes from install.conf.
 declare -A FROM_ENV=()
 for v in RAVE_DOMAIN RAVE_HTTPS RAVE_VERSION RAVE_PORT RAVE_TRUSTED_PROXIES RAVE_OCR RAVE_OCR_LANGS \
-  RAVE_IMAPS RAVE_IMAPS_CERT RAVE_IMAPS_KEY RAVE_ADMIN_REQUIRE_2FA RAVE_TIKA RAVE_RELEASE_BASE; do
+  RAVE_IMAPS RAVE_IMAPS_CERT RAVE_IMAPS_KEY RAVE_ADMIN_REQUIRE_2FA RAVE_TIKA RAVE_OFFICE RAVE_RELEASE_BASE; do
   [[ -n ${!v:-} ]] && FROM_ENV[$v]=${!v}
 done
 FIRST_RUN=1
@@ -125,6 +134,17 @@ ask() { # ask VAR "question" default
 # is kept: a changed default never takes it away.
 tika_default() {
   if [[ -f /etc/systemd/system/tika.service ]] || systemctl is-enabled -q tika 2>/dev/null; then
+    echo 1
+  else
+    echo 0
+  fi
+}
+
+# Office previews: on for a new install. An install made before them (no
+# RAVE_OFFICE remembered) keeps what it has: a re-run does not add them, the
+# update says once how to (rave-admin office install).
+office_default() {
+  if ((FIRST_RUN)) || [[ -f /etc/systemd/system/rave-office.service ]]; then
     echo 1
   else
     echo 0
@@ -167,6 +187,9 @@ if ((INTERACTIVE && FIRST_RUN)); then
   echo "  Rave reads PDF, Office and OpenDocument attachments itself. Apache Tika (Java, up to"
   echo "  1.5 GB of memory) also reads xlsb and Word/Excel 95 files; rave-admin tika install adds it later."
   ask RAVE_TIKA "Apache Tika for those rare formats? 0/1" "$(tika_default)"
+  echo "  Previews of Word, PowerPoint, OpenDocument text and RTF files: ArtCraft's tools (~230 MB),"
+  echo "  run by a sandboxed service on localhost; rave-admin office remove takes them away."
+  ask RAVE_OFFICE "Office previews? 0/1" "$(office_default)"
   ask RAVE_IMAPS "IMAPS on port 993 for Thunderbird, phones etc.? 0/1" 0
   ask RAVE_ADMIN_USER "First user, an administrator (e-mail address; empty: none now)" ""
   echo "  Two-step verification for administrators: an authenticator app (TOTP) or a passkey. A passkey"
@@ -181,6 +204,7 @@ RAVE_IMAPS=${RAVE_IMAPS:-0}
 RAVE_IMAPS_CERT=${RAVE_IMAPS_CERT:-}
 RAVE_IMAPS_KEY=${RAVE_IMAPS_KEY:-}
 RAVE_TIKA=${RAVE_TIKA:-$(tika_default)}
+RAVE_OFFICE=${RAVE_OFFICE:-$(office_default)}
 RAVE_ADMIN_REQUIRE_2FA=${RAVE_ADMIN_REQUIRE_2FA:-true}
 RAVE_TRUSTED_PROXIES=${RAVE_TRUSTED_PROXIES:-}
 RAVE_RELEASE_BASE=${RAVE_RELEASE_BASE:-https://github.com/$REPO/releases/download}
@@ -193,6 +217,7 @@ RAVE_ADMIN_USER=${RAVE_ADMIN_USER,,}
 [[ $RAVE_OCR =~ ^[01]$ ]] || die "RAVE_OCR must be 0 or 1"
 [[ $RAVE_IMAPS =~ ^[01]$ ]] || die "RAVE_IMAPS must be 0 or 1"
 [[ $RAVE_TIKA =~ ^[01]$ ]] || die "RAVE_TIKA must be 0 or 1"
+[[ $RAVE_OFFICE =~ ^[01]$ ]] || die "RAVE_OFFICE must be 0 or 1"
 [[ $RAVE_ADMIN_REQUIRE_2FA =~ ^(true|false)$ ]] || die "RAVE_ADMIN_REQUIRE_2FA must be true or false"
 [[ $RAVE_OCR_LANGS =~ ^[a-z0-9_]+(\+[a-z0-9_]+)*$ ]] || die "RAVE_OCR_LANGS must be Tesseract codes joined with '+' (swe+eng)"
 if [[ -n $RAVE_IMAPS_CERT || -n $RAVE_IMAPS_KEY ]]; then
@@ -509,6 +534,10 @@ msg "Settings"
 TIKA_LINES="TIKA_URL=http://127.0.0.1:9998"
 [[ $RAVE_TIKA == 1 && $RAVE_OCR == 1 ]] && TIKA_LINES+=$'\nTIKA_OCR=true\nTIKA_TIMEOUT_SECS=60'
 [[ $RAVE_TIKA == 1 ]] || TIKA_LINES="# TIKA_URL: Tika is not installed (rave-admin tika install adds it)"
+# As rave-admin office install|remove write it (office_env); set once the
+# converter runs (rave-admin office setup, below).
+OFFICE_LINES="# OFFICE_CLI_URL: Office previews are off (rave-admin office install turns them on)"
+[[ $RAVE_OFFICE == 1 && -f /etc/systemd/system/rave-office.service ]] && OFFICE_LINES="OFFICE_CLI_URL=http://127.0.0.1:3000"
 OCR_LINES=""
 if [[ $RAVE_OCR == 1 ]]; then
   # Rave's built-in OCR (0.18 and later) reads with Debian's language data,
@@ -551,6 +580,7 @@ LMTP_HOST=127.0.0.1
 LMTP_PORT=24
 LMTP_RECIPIENT={login}
 $TIKA_LINES
+$OFFICE_LINES
 $OCR_LINES
 SERVER_SEARCH=off
 FETCH_ACCOUNTS_ENABLED=true
@@ -609,7 +639,9 @@ FETCH_MAX_PARALLEL_DOWNLOADS=4
 # Push to the Rave Mail Android app through the public relay (docs/android.md).
 #NATIVE_PUSH_RELAY=https://rave.sensnology.se
 
-# Office previews need a Gotenberg server (not installed here):
+# Word, PowerPoint, OpenDocument text and RTF previews: rave-admin office
+# install|remove (OFFICE_CLI_URL above). Spreadsheets and OpenDocument
+# presentations need a Gotenberg server elsewhere (not installed here):
 #OFFICE_CONVERTER_URL=http://gotenberg.example.lan:3000
 
 # Chat: users may connect their own Matrix account (Settings → Chat).
@@ -630,7 +662,7 @@ tmp=$(mktemp "$CONF_DIR/.install.conf.XXXXXX")
 {
   echo "# Answers of the last install.sh run; environment variables override them."
   for v in RAVE_DOMAIN RAVE_HTTPS RAVE_PORT RAVE_TRUSTED_PROXIES RAVE_OCR RAVE_OCR_LANGS RAVE_IMAPS \
-    RAVE_IMAPS_CERT RAVE_IMAPS_KEY RAVE_ADMIN_REQUIRE_2FA RAVE_TIKA RAVE_RELEASE_BASE; do
+    RAVE_IMAPS_CERT RAVE_IMAPS_KEY RAVE_ADMIN_REQUIRE_2FA RAVE_TIKA RAVE_OFFICE RAVE_RELEASE_BASE; do
     printf '%s=%q\n' "$v" "${!v}"
   done
 } >"$tmp"
@@ -657,7 +689,7 @@ cat >/etc/systemd/system/rave.service <<EOF
 [Unit]
 Description=Rave webmail
 Documentation=https://github.com/$REPO
-After=network-online.target dovecot.service tika.service
+After=network-online.target dovecot.service tika.service rave-office.service rave-office-proxy.socket
 Wants=network-online.target dovecot.service
 
 [Service]
@@ -823,6 +855,25 @@ if [[ -z ${FROM_ENV[RAVE_VERSION]:-} && -L /opt/rave/current ]]; then
 else
   /usr/local/sbin/rave-admin update --install-only "$RAVE_VERSION"
 fi
+
+# --- Office previews (optional) --------------------------------------------------------
+# The converter comes with the release (0.19 and later), so it is set up
+# after Rave and started before it.
+OFFICE_NOTE=""
+if [[ $RAVE_OFFICE == 1 ]]; then
+  msg "Office previews"
+  if [[ -x /opt/rave/current/bin/rave-office-convert ]]; then
+    /usr/local/sbin/rave-admin office setup
+    OFFICE_NOTE="on: Word, PowerPoint, OpenDocument text and RTF previews (rave-admin office remove)"
+  else
+    warn "Rave $(basename "$(readlink /opt/rave/current)") has no Office converter (it comes with 0.19); the update to it sets it up"
+    OFFICE_NOTE="with the update to Rave 0.19 or later (RAVE_OFFICE=1)"
+  fi
+elif [[ -f /etc/systemd/system/rave-office.service ]]; then
+  systemctl disable -q --now rave-office-proxy.socket rave-office-proxy.service rave-office.service 2>/dev/null || true
+  warn "Office converter stopped (RAVE_OFFICE=0); rave-admin office remove also removes it"
+  OFFICE_NOTE="stopped; rave-admin office remove removes it, office install starts it again"
+fi
 start_unit rave.service
 health=""
 for _ in $(seq 1 60); do
@@ -888,6 +939,7 @@ if [[ $RAVE_TIKA == 1 ]]; then
 elif ((TIKA_LEFT)); then
   echo "  Tika:        stopped; rave-admin tika remove removes it and Java, tika install starts it again"
 fi
+[[ -n $OFFICE_NOTE ]] && echo "  Office:      $OFFICE_NOTE"
 echo "  Data:        mail $MAIL_ROOT, users $PASSWD, Rave $DATA_DIR"
 [[ $RAVE_IMAPS == 1 ]] && echo "  IMAPS:       $RAVE_DOMAIN port 993, the Rave login and password"
 if [[ -n $CHAT_NOTE ]]; then
