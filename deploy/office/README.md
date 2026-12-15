@@ -65,8 +65,8 @@ Then in Rave's environment: `OFFICE_EDITOR_URL=https://office.example.com`,
 | `CONVERT_HOST` | `0.0.0.0` | The address the converter listens on: all of them in a container; `127.0.0.1` where Rave runs on the same host (the health check follows it). |
 | `CONVERT_PORT` | `3000` | The converter's port. |
 | `CONVERT_MAX_MB` | `30` | Largest file the converter takes (keep it above Rave's `OFFICE_PREVIEW_MAX_MB`, 25). |
-| `CONVERT_TIMEOUT_SECS` | `60` | Time per conversion; then the CLI and its process group are killed (504). |
-| `CONVERT_CONCURRENCY` | `2` | Conversions at a time; more get 503 at once (Rave then asks Gotenberg, if it has one). |
+| `CONVERT_TIMEOUT_SECS` | `60` | Time per conversion; then the CLI and its process group are killed (504). They are killed as soon as the client hangs up too (Rave gave up), which frees the slot. |
+| `CONVERT_CONCURRENCY` | `2` | Conversions at a time; more get 503 at once (Rave then asks Gotenberg, if it has one). Keep it at least Rave's `OFFICE_PREVIEW_CONCURRENCY` (2), which shares the slots out between users. |
 | `CONVERT_MAX_PAGES` | `1000` | Most pages a spreadsheet may print to; the count is asked for before the PDF is drawn, and a larger one is refused (422; Rave then asks Gotenberg, if it has one). GridCraft itself stops at 2000. |
 
 ### Spreadsheets

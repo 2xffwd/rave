@@ -27,7 +27,12 @@
 //! At most `OFFICE_PREVIEW_CONCURRENCY` conversions run at a time, a few more
 //! wait (then the server is busy), and each user has at most
 //! [`PER_USER_IN_FLIGHT`] previews in progress, counted before the
-//! attachment is fetched. A file that failed or timed out is not tried again
+//! attachment is fetched. One user's conversions take at most
+//! `OFFICE_PREVIEW_CONCURRENCY - 1` of the slots (one with the default two),
+//! so a user's slow workbooks (mailed in by anyone) leave a slot for everyone
+//! else; the user's next one waits its turn. When Rave gives up on a
+//! conversion it closes the connection, and rave-office's converter then
+//! stops it and frees its own slot. A file that failed or timed out is not tried again
 //! for [`FAILED_TTL`]. The reply is read up to a limit, must be a PDF, and is
 //! only ever served as `application/pdf`. Gotenberg itself runs without
 //! network access (see deploy/stack/compose.office.yml).
@@ -243,7 +248,11 @@ pub struct OfficePreview {
     /// Per user, bytes.
     cache_bytes: u64,
     slots: Semaphore,
-    /// Conversions waiting for a slot, at most `max_waiting`.
+    /// Slots one user's conversions may take at a time.
+    per_user_slots: usize,
+    /// Each user's share of the slots (see [`OfficePreview::user_turn`]).
+    user_slots: Mutex<HashMap<String, Arc<Semaphore>>>,
+    /// Conversions waiting for their turn or a slot, at most `max_waiting`.
     waiting: AtomicUsize,
     max_waiting: usize,
     /// Previews in progress per user (see [`OfficePreview::begin`]).
@@ -270,6 +279,25 @@ impl Drop for UserSlot {
             if *n == 0 {
                 map.remove(&self.user);
             }
+        }
+    }
+}
+
+/// One of a user's conversion turns; the user's entry goes with the last.
+struct UserTurn<'a> {
+    permit: Option<tokio::sync::OwnedSemaphorePermit>,
+    sem: Arc<Semaphore>,
+    map: &'a Mutex<HashMap<String, Arc<Semaphore>>>,
+    user: String,
+}
+
+impl Drop for UserTurn<'_> {
+    fn drop(&mut self) {
+        drop(self.permit.take());
+        let mut map = self.map.lock().unwrap_or_else(|e| e.into_inner());
+        // Ours and the map's: nobody else holds or waits for this user's turn.
+        if Arc::strong_count(&self.sem) == 2 {
+            map.remove(&self.user);
         }
     }
 }
@@ -361,6 +389,8 @@ impl OfficePreview {
             timeout: timeout.max(Duration::from_secs(1)),
             cache_bytes,
             slots: Semaphore::new(concurrency.max(1)),
+            per_user_slots: concurrency.saturating_sub(1).max(1),
+            user_slots: Mutex::default(),
             waiting: AtomicUsize::new(0),
             max_waiting: (concurrency.max(1) * 4).max(8),
             in_flight: Arc::default(),
@@ -444,6 +474,24 @@ impl OfficePreview {
             "Office previews: the converter at OFFICE_CLI_URL does not take this format (an older rave-office?); \
              run the rave-office image of this Rave version. Meanwhile these files go to Gotenberg, if any, or are downloads"
         );
+    }
+
+    /// The user's share of the conversion slots: at most
+    /// `OFFICE_PREVIEW_CONCURRENCY - 1` (at least one) at a time, so that one
+    /// user's slow files never hold them all. Not yet taken.
+    fn user_turn(&self, user_hash: &str) -> UserTurn<'_> {
+        let mut map = self.user_slots.lock().unwrap_or_else(|e| e.into_inner());
+        let sem = map.entry(user_hash.to_string()).or_insert_with(|| Arc::new(Semaphore::new(self.per_user_slots))).clone();
+        UserTurn { permit: None, sem, map: &self.user_slots, user: user_hash.to_string() }
+    }
+
+    /// A place in the wait queue, or [`ConvertError::Busy`] when it is full.
+    fn enter_queue(&self) -> Result<Waiting<'_>, ConvertError> {
+        if self.waiting.fetch_add(1, Ordering::SeqCst) >= self.max_waiting {
+            self.waiting.fetch_sub(1, Ordering::SeqCst);
+            return Err(ConvertError::Busy);
+        }
+        Ok(Waiting(&self.waiting))
     }
 
     /// How this file failed, when it did within [`FAILED_TTL`].
@@ -565,20 +613,34 @@ impl OfficePreview {
             return Err(e);
         }
         let started = tokio::time::Instant::now();
+        // The user's turn, then a slot; waiting for either takes a place in
+        // the queue (once), and both together at most the timeout.
+        let mut queued = None;
+        let mut turn = self.user_turn(user_hash);
+        if let Ok(permit) = turn.sem.clone().try_acquire_owned() {
+            turn.permit = Some(permit);
+        } else {
+            queued = Some(self.enter_queue()?);
+            let permit = tokio::time::timeout(self.timeout, turn.sem.clone().acquire_owned())
+                .await
+                .map_err(|_| ConvertError::Busy)?
+                .map_err(|_| ConvertError::Failed("closed".into()))?;
+            turn.permit = Some(permit);
+        }
         let _permit = match self.slots.try_acquire() {
             Ok(permit) => permit,
             Err(_) => {
-                if self.waiting.fetch_add(1, Ordering::SeqCst) >= self.max_waiting {
-                    self.waiting.fetch_sub(1, Ordering::SeqCst);
-                    return Err(ConvertError::Busy);
+                if queued.is_none() {
+                    queued = Some(self.enter_queue()?);
                 }
-                let _queued = Waiting(&self.waiting);
-                tokio::time::timeout(self.timeout, self.slots.acquire())
+                let left = self.timeout.saturating_sub(started.elapsed());
+                tokio::time::timeout(left, self.slots.acquire())
                     .await
                     .map_err(|_| ConvertError::Busy)?
                     .map_err(|_| ConvertError::Failed("closed".into()))?
             }
         };
+        drop(queued);
         // Converted (or failed) meanwhile: the same file opened twice.
         if let Some(pdf) = read_cached(&path).await {
             return Ok(pdf);
@@ -948,6 +1010,44 @@ mod tests {
         assert!(matches!(p.pdf(USER, "docx", b"x", || true).await, Err(ConvertError::Down(_))));
         assert!(matches!(p.pdf(USER, "docx", b"x", || true).await, Err(ConvertError::Down(_))));
         assert_eq!(down_hits.load(Ordering::SeqCst), 2);
+    }
+
+    #[tokio::test]
+    async fn one_users_slow_files_leave_a_slot_for_the_others() {
+        let (url, hits) = fake((200, "%PDF-1.7"), Duration::from_millis(600)).await;
+        let dir = tempfile::tempdir().unwrap();
+        // Two slots (the default): one user gets one of them at a time.
+        let p = Arc::new(OfficePreview::new(&url, dir.path().to_str().unwrap(), 1024, Duration::from_secs(10), 1 << 20, 2).unwrap());
+        assert_eq!(p.per_user_slots, 1);
+        let t0 = Instant::now();
+        let mut slow = Vec::new();
+        for i in 0..2u8 {
+            let p = p.clone();
+            slow.push(tokio::spawn(async move {
+                p.pdf(USER, "xlsx", &[i], || true).await.unwrap();
+                t0.elapsed()
+            }));
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        // Another user is not held up by them.
+        p.pdf("d4e5f6", "docx", b"other", || true).await.unwrap();
+        assert!(t0.elapsed() < Duration::from_millis(900), "{:?}", t0.elapsed());
+        // The user's second waited for the first.
+        let mut done: Vec<Duration> = Vec::new();
+        for t in slow {
+            done.push(t.await.unwrap());
+        }
+        done.sort();
+        assert!(done[1] >= Duration::from_millis(1150), "{done:?}");
+        assert_eq!(hits.load(Ordering::SeqCst), 3);
+        // Nothing kept per user afterwards.
+        assert!(p.user_slots.lock().unwrap().is_empty());
+        assert_eq!(p.waiting.load(Ordering::SeqCst), 0);
+        // More slots, more for one user: all but one.
+        let p = OfficePreview::new(&url, dir.path().to_str().unwrap(), 1024, Duration::from_secs(10), 1 << 20, 4).unwrap();
+        assert_eq!(p.per_user_slots, 3);
+        let p = OfficePreview::new(&url, dir.path().to_str().unwrap(), 1024, Duration::from_secs(10), 1 << 20, 1).unwrap();
+        assert_eq!(p.per_user_slots, 1);
     }
 
     #[tokio::test]
