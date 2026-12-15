@@ -326,8 +326,12 @@ impl Ocr {
 }
 
 /// Run in the worker between fork and exec: memory (address space), CPU
-/// time, no files written, few open files, low priority, and gone when Rave
-/// is.
+/// time, no files written, few open files, low priority, gone when Rave is,
+/// no privileges gained through exec (`PR_SET_NO_NEW_PRIVS`), and, where the
+/// kernel lets an unprivileged process have its own user and network
+/// namespaces, no network. This limits what a crash in the image decoders
+/// can do but is not a full sandbox: the worker still runs as Rave's user
+/// and can read what Rave can (see docs/attachment-search.md).
 fn limit_child(memory: u64, cpu_secs: u64) -> std::io::Result<()> {
     let set = |resource, value: u64| {
         let lim = libc::rlimit { rlim_cur: value as libc::rlim_t, rlim_max: value as libc::rlim_t };
@@ -345,6 +349,13 @@ fn limit_child(memory: u64, cpu_secs: u64) -> std::io::Result<()> {
         // Tied to the spawning thread: a tokio worker thread, which lives as
         // long as the runtime (spawn from async code, not spawn_blocking).
         libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL);
+        if libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        // Best effort: refused in many containers (seccomp) and on hosts that
+        // restrict unprivileged user namespaces; the worker then keeps the
+        // network, as before.
+        libc::unshare(libc::CLONE_NEWUSER | libc::CLONE_NEWNET);
     }
     Ok(())
 }
@@ -435,6 +446,9 @@ mod tests {
         let o = shell(&format!("echo hi > {}; echo done", file.display()), |_| {});
         let _ = o.extract(b"x", "image/png", 100).await;
         assert_eq!(std::fs::metadata(&file).map(|m| m.len()).unwrap_or(0), 0);
+        // No privileges gained through exec.
+        let o = shell("grep NoNewPrivs /proc/self/status", |_| {});
+        assert_eq!(o.extract(b"x", "image/png", 100).await.unwrap().split_whitespace().collect::<Vec<_>>(), ["NoNewPrivs:", "1"]);
     }
 
     #[tokio::test]

@@ -119,8 +119,19 @@ Office files is not read; the built-in OCR still reads images and scanned pages.
 **How.** Each file is read by a separate process, `rav-email-server ocr-worker`, which Rave
 starts with limits: `OCR_MEMORY_MB` of address space, CPU time and wall time
 (`OCR_TIMEOUT_SECS`), no files written, few open files, low priority, none of Rave's environment,
-and killed with Rave. A damaged or hostile file can crash or exhaust only that process; Rave notes
-the attachment as failed and tries it again later (15 minutes, 1 hour, 4 hours, then gives up).
+no privileges gained through exec (`no_new_privs`), and killed with Rave. Where the kernel lets an
+unprivileged process have its own user and network namespaces (most plain Linux hosts and LXC
+containers; Docker's default seccomp profile does not), the worker also has no network. A damaged
+or hostile file can crash or exhaust only that process; Rave notes the attachment as failed and
+tries it again later (15 minutes, 1 hour, 4 hours, then gives up). Waiting for a free worker is
+not a failure: `OCR_TIMEOUT_SECS` starts when the worker does.
+
+These are limits, not a sandbox. The worker runs as Rave's user, so a memory-safety bug in
+Tesseract or Leptonica that a crafted image could exploit would run code that can read what Rave
+can read (`DATA_DIR`) and, without the network namespace, open connections. If that matters for
+your server, set `OCR_ENABLED=false`, or run Rave in a container with a strict seccomp or
+AppArmor profile.
+
 `OCR_CONCURRENCY` files are read at a time (default 1: one CPU core). Images are decoded in Rust;
 the page is deskewed and its background evened out (Leptonica), read with Tesseract's automatic
 layout, and read again as a single block when that found little text for the ink on the page
