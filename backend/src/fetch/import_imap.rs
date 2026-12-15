@@ -1025,6 +1025,7 @@ impl<'a> Run<'a> {
             match self.svc.local_imap.append_import(&self.creds, &target, &message, &flag_refs, date.as_deref()).await {
                 Ok(here) => {
                     drop(permit);
+                    self.svc.db.stats().messages(self.user, crate::internal_stats::Key::MailImported, crate::internal_stats::Key::MailImportedBytes, 1, bytes);
                     return self.stored(settle(result::IMPORT), &m.fp, &target, here).await.map(|()| None);
                 }
                 Err(crate::imap::error::ImapError::AuthenticationFailed) => {

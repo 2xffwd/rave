@@ -194,7 +194,12 @@ pub async fn create_contact_handler(
     Extension(db_pool_manager): Extension<Arc<db::pool::DbPoolManager>>,
     Json(body): Json<CreateContactBody>,
 ) -> Result<Response, AppError> {
-    save_contact(&session, &db_pool_manager, body, Replacing::Form).await
+    let new = body.id.is_none();
+    let saved = save_contact(&session, &db_pool_manager, body, Replacing::Form).await;
+    if new && saved.is_ok() {
+        db_pool_manager.stats().bump(&session.user_hash, crate::internal_stats::Key::ContactsAdded);
+    }
+    saved
 }
 
 /// Whether a save may remove another contact that has its main address.

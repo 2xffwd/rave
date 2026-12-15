@@ -483,6 +483,10 @@ pub(crate) async fn process_new_messages(ctx: MessageProcessingCtx<'_>, max_uid_
     if new_messages.is_empty() {
         return;
     }
+    // Not the inbox's first load (all its mail looks new then).
+    if max_uid_before > 0 {
+        db_pool_manager.stats().messages(user_hash, crate::internal_stats::Key::MailReceived, crate::internal_stats::Key::MailReceivedBytes, new_messages.len() as u64, new_messages.iter().map(|m| u64::from(m.size)).sum());
+    }
 
     // --- Vacation responder ---
     if vacation.enabled {
@@ -742,6 +746,8 @@ pub(crate) async fn process_new_messages(ctx: MessageProcessingCtx<'_>, max_uid_
     }
     }
 
+    db_pool_manager.stats().add(user_hash, crate::internal_stats::Key::FilterMoved, removed_uids.len() as u64);
+
     // --- Notify: only messages that survived filtering count as "new mail" ---
     let survivors: Vec<&db::messages::CachedMessage> = new_messages
         .iter()
@@ -936,6 +942,11 @@ mod tests {
         arrive(2).await;
         process_new_messages(ctx(), 1).await;
         assert!(in_inbox(2).await, "the server runs it");
+        // Usage counts: not the inbox's first load; filed by Rave's rule once.
+        let stats = dbm.stats();
+        assert_eq!(stats.pending("u1", crate::internal_stats::Key::MailReceived), 1);
+        assert_eq!(stats.pending("u1", crate::internal_stats::Key::MailReceivedBytes), 1);
+        assert_eq!(stats.pending("u1", crate::internal_stats::Key::FilterMoved), 1);
     }
 
     /// Mail of a muted conversation still in INBOX (the move failed) is no

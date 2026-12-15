@@ -265,6 +265,7 @@ async fn go(svc: &FetchService, user: &str, account: &FetchAccount, session: &mu
                 } else {
                     let uids: Vec<u32> = to_move.iter().map(|(u, _)| *u).collect();
                     session.move_to(&uids, &trash).await?;
+                    svc.db.stats().messages(user, crate::internal_stats::Key::SourceRemoved, crate::internal_stats::Key::SourceRemovedBytes, uids.len() as u64, uids.iter().filter_map(|u| metas.get(u)).map(|g| u64::from(g.meta.size)).sum());
                     results.extend(to_move.iter().map(|(_, lid)| (*lid, outcome::MOVED)));
                 }
             }

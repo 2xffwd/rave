@@ -141,6 +141,14 @@ pub async fn list_for(pool: &db::pool::DbPoolManager, user: &str, task: &str) ->
 /// Add a comment (as `POST /{id}/comments`); `agent`: an MCP agent's, marked
 /// as such.
 pub async fn add_for(pool: &db::pool::DbPoolManager, user: &str, task: &str, b: CommentBody, agent: bool) -> Result<Value, AppError> {
+    let added = add_in(pool, user, task, b, agent).await;
+    if added.is_ok() {
+        pool.stats().bump(user, crate::internal_stats::Key::TasksCommented);
+    }
+    added
+}
+
+async fn add_in(pool: &db::pool::DbPoolManager, user: &str, task: &str, b: CommentBody, agent: bool) -> Result<Value, AppError> {
     let via = agent.then_some("agent");
     match place_of(pool, user, task).await? {
         Place::Local => {

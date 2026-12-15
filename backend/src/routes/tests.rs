@@ -4180,7 +4180,8 @@
 
         let mock_smtp: Arc<dyn SmtpClient> = Arc::new(MockSmtpClient::new());
         let mock_imap: Arc<dyn ImapClient> = Arc::new(MockImapClient::new());
-        let app = create_router(AppServices { config, store, imap_client: mock_imap, smtp_client: mock_smtp, search_engine: test_search_engine(data_dir.path().to_str().unwrap()), db_pool_manager: test_db_pool_manager(data_dir.path().to_str().unwrap()), ..test_services("/tmp") });
+        let db_pool_manager = test_db_pool_manager(data_dir.path().to_str().unwrap());
+        let app = create_router(AppServices { config, store, imap_client: mock_imap, smtp_client: mock_smtp, search_engine: test_search_engine(data_dir.path().to_str().unwrap()), db_pool_manager: db_pool_manager.clone(), ..test_services("/tmp") });
 
         let mut req = Request::builder()
             .method("POST")
@@ -4203,6 +4204,11 @@
         let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(json["status"], "sent");
         assert!(json["message_id"].as_str().is_some());
+        // Usage counts (crate::internal_stats): one message, its size, by hour.
+        let stats = db_pool_manager.stats();
+        assert_eq!(stats.pending(&user_hash, crate::internal_stats::Key::MailSent), 1);
+        assert_eq!(stats.pending(&user_hash, crate::internal_stats::Key::MailSentBytes), 6);
+        assert_eq!(stats.pending(&user_hash, crate::internal_stats::Key::MailReplied), 0);
     }
 
     #[tokio::test]

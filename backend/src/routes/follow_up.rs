@@ -121,6 +121,7 @@ pub async fn add_follow_up(
     .await
     .map_err(db_err)?;
     let saved = saved.map_err(|why| AppError::BadRequest(why.to_string()))?;
+    db_pool_manager.stats().bump(&session.user_hash, crate::internal_stats::Key::FollowUps);
     Ok(Json(saved).into_response())
 }
 

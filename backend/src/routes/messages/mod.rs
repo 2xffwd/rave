@@ -1367,9 +1367,11 @@ pub async fn move_message_handler(
 
     let user = session.user_hash.clone();
     let filed_into = to_folder.clone();
+    let stats = db_pool_manager.stats().clone();
     db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
         // Moved into the inbox by hand: a muted conversation leaves it there.
         crate::mute::note_move(conn, &user, &from_folder, &[body.uid], &to_folder);
+        stats.removed(conn, &user, &from_folder, Some(&to_folder), 1);
 
         // Check if the message was unread before removing it from the source
         // cache, so we can adjust the destination folder's unread count.
@@ -1467,6 +1469,7 @@ pub async fn bulk_move_messages(
 
     let uids = body.uids.clone();
     let user = session.user_hash.clone();
+    let stats = db_pool_manager.stats().clone();
     let failed_uids = db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
         // Moved into the inbox by hand: a muted conversation leaves it there.
         crate::mute::note_move(conn, &user, &from_folder, &uids, &to_folder);
@@ -1475,6 +1478,8 @@ pub async fn bulk_move_messages(
         let found = db::messages::filter_existing_uids(&tx, &from_folder, &uids)?;
         let was_moved = |u: &u32| moved.as_ref().is_none_or(|m| m.contains(u));
         let mut failed_uids: Vec<u32> = uids.iter().copied().filter(|u| !found.contains(u) || !was_moved(u)).collect();
+        let moved_count = found.iter().filter(|u| was_moved(u)).count() as u64;
+        stats.removed(&tx, &user, &from_folder, Some(&to_folder), moved_count);
         failed_uids.sort_unstable();
         failed_uids.dedup();
 
@@ -1708,7 +1713,9 @@ pub async fn delete_message_handler(
 
     // Delete from SQLite cache, noting the deletion of fetched mail (for
     // cleanup at the other account, see `fetch::cleanup`).
+    let (stats, user) = (db_pool_manager.stats().clone(), session.user_hash.clone());
     db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
+        stats.removed(conn, &user, &folder, None, 1);
         db::snooze::cancel_for_uids(conn, &folder, &[uid])?;
         db::fetch_accounts::record_deleted(conn, &folder, Some(&[uid]), db::fetch_accounts::origin::USER, crate::body_cache::now())?;
         db::messages::delete_message(conn, &folder, uid)?;
@@ -1754,10 +1761,12 @@ pub async fn bulk_delete_messages(
     remove_from_search_index(&search_engine, &session.user_hash, &folder, body.uids.clone()).await;
 
     let uids = body.uids.clone();
+    let (stats, user) = (db_pool_manager.stats().clone(), session.user_hash.clone());
     let failed_uids = db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
         let tx = crate::db::write_tx(conn).map_err(|e| format!("Transaction error: {e}"))?;
 
         let found = db::messages::filter_existing_uids(&tx, &folder, &uids)?;
+        stats.removed(&tx, &user, &folder, None, found.len() as u64);
         let mut failed_uids: Vec<u32> = uids.iter().copied().filter(|u| !found.contains(u)).collect();
         failed_uids.sort_unstable();
 

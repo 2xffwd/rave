@@ -262,6 +262,7 @@ pub(crate) async fn send_and_keep(
         .send_message(&smtp_creds, &message)
         .await
         .map_err(send_error)?;
+    db_pool_manager.stats().sent_message(&creds.user_hash, &message);
 
     // Best-effort: append a copy to the Sent folder via IMAP.
     // Don't fail the send if this fails.
@@ -480,8 +481,9 @@ pub async fn send_message_handler(
             db::follow_up::add_sent(conn, &db::follow_up::SentFollowUp { message_id: &mid, thread_id: thread.as_deref(), subject: &subject, days, sent_at: now, remind_at: now + days * db::follow_up::DAY, copy: copy.as_ref() }, now).map(|_| ())
         })
         .await;
-        if let Err(e) = saved {
-            tracing::warn!(error = %e, "Follow-up: could not save the reminder");
+        match saved {
+            Ok(()) => db_pool_manager.stats().bump(&session.user_hash, crate::internal_stats::Key::FollowUps),
+            Err(e) => tracing::warn!(error = %e, "Follow-up: could not save the reminder"),
         }
     }
 

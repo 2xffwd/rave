@@ -263,6 +263,7 @@ pub async fn delete_user_data(ctx: &UserServices, user_hash: &str) -> Result<Shu
     if !gate.begin_delete(user_hash) {
         return Err("This user's data is already being deleted".to_string());
     }
+    ctx.db_pool_manager.stats().forget(user_hash);
     // Opened again between the shutdown and the gate (a timer, a request
     // that was under way): close it once more, now for good.
     close_search_index(ctx, user_hash).await;

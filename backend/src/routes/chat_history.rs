@@ -250,7 +250,10 @@ pub async fn remove(
     let mut failed = Vec::new();
     for id in b.ids {
         match remove_one(&pool, &session.user_hash, id).await {
-            Ok(Some(room)) => { bus.publish(&session.user_hash, MailEvent::ChatRoomGone { room }).await; }
+            Ok(Some(room)) => {
+                pool.stats().bump(&session.user_hash, crate::internal_stats::Key::ChatRoomsRemoved);
+                bus.publish(&session.user_hash, MailEvent::ChatRoomGone { room }).await;
+            }
             Ok(None) => {}
             Err(error) => {
                 tracing::warn!(%error, "Chat history: could not remove a conversation");

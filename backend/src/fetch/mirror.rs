@@ -121,6 +121,9 @@ pub struct MirrorPlan {
     /// Ledger rows settled without a move: (id, result).
     #[serde(skip)]
     settled: Vec<(i64, &'static str)>,
+    /// Sizes of the messages to move, by ledger id.
+    #[serde(skip)]
+    sizes: std::collections::HashMap<i64, u64>,
 }
 
 async fn user_db<T: Send + 'static>(
@@ -260,6 +263,7 @@ pub async fn plan(svc: &FetchService, user_hash: &str, account: &FetchAccount, s
                     reason: if c.reason == MirrorReason::Deleted { "deleted" } else { "trash" },
                 });
             }
+            p.sizes.insert(c.ledger_id, u64::from(m.size));
             chosen.push((vec![m.uid], c.ledger_id));
         }
         if !chosen.is_empty() {
@@ -308,6 +312,8 @@ pub async fn run(svc: &FetchService, user_hash: &str, account: &FetchAccount, se
             let uids: Vec<u32> = chunk.iter().flat_map(|(u, _)| u.iter().copied()).collect();
             session.move_to(&uids, &trash).await?;
             p.moved += chunk.len() as u32;
+            let bytes = chunk.iter().filter_map(|(_, id)| p.sizes.get(id)).sum();
+            svc.db.stats().messages(user_hash, crate::internal_stats::Key::SourceRemoved, crate::internal_stats::Key::SourceRemovedBytes, chunk.len() as u64, bytes);
             let (ids, at): (Vec<i64>, i64) = (chunk.iter().map(|(_, id)| *id).collect(), now());
             user_db(svc, user_hash, move |c| ids.iter().try_for_each(|id| db::fetch_accounts::set_mirrored(c, *id, result::MOVED, at))).await?;
         }

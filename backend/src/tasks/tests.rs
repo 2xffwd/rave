@@ -61,6 +61,9 @@ async fn local_tasks_are_created_changed_completed_and_deleted() {
     .unwrap();
     let r = create_with(&b, &pool, USER, caldav, &Patch { title: Some("x".into()), ..Patch::default() }).await;
     assert_eq!(r.unwrap_err(), TaskError::Unavailable);
+    // Usage counts (crate::internal_stats): only what was made and done.
+    let stats = pool.stats();
+    assert_eq!((stats.pending(USER, crate::internal_stats::Key::TasksCreated), stats.pending(USER, crate::internal_stats::Key::TasksCompleted)), (2, 1));
 }
 
 #[tokio::test]

@@ -408,6 +408,11 @@ async fn saves_need_if_match_and_a_stale_one_becomes_a_conflict_version() {
     assert_eq!((status, pinned["pinned"].as_bool()), (StatusCode::OK, Some(true)));
     let (status, _) = e.json("PUT", &format!("/api/files/{id}/versions/999/pin"), Some(json!({ "pinned": true }))).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+    // Usage counts (crate::internal_stats): one upload of 3 bytes, three saves (one a conflict).
+    let stats = e.services.db_pool_manager.stats();
+    use crate::internal_stats::Key;
+    assert_eq!((stats.pending(&e.hash, Key::FilesUploaded), stats.pending(&e.hash, Key::FilesUploadedBytes)), (1, 3));
+    assert_eq!((stats.pending(&e.hash, Key::FilesEdited), stats.pending(&e.hash, Key::FilesVersions)), (3, 0));
 }
 
 /// The editors (OFFICE_EDITOR_URL) save like any client, as `editor`:

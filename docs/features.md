@@ -673,6 +673,12 @@ Your chats next to your mail, in the same app. The full guide: [Chat](chat.md).
   as the mail index holds your mail. Whoever can read the data directory can read it. It is
   deleted when you disconnect a chat account (the whole index once none is left) and with the
   user.
+- Rave keeps a few local usage counters per user: how many messages were sent, received,
+  imported or deleted (and their total size), chat messages per network, tasks created and
+  done, and similar, per month, plus sent mail and chat messages by weekday and hour. Only counts
+  and sizes from a fixed list: no content, subjects, names or addresses. They stay in your own
+  database, are never sent anywhere, are part of a user export and are deleted with the user.
+  `INTERNAL_STATS=false` turns counting off for the whole server.
 - In-browser PGP, passkeys and TOTP. Passwords and tokens of connected accounts are stored
   encrypted (AES-256-GCM) under keys in the data volume and never sent to the browser.
 - Several users: an administrator page to add users, reset passwords, disable, export a
