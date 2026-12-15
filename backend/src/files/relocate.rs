@@ -1,8 +1,8 @@
 //! `rav-email-server files-move`: after `FILES_DIR` is set, move every
 //! user's files from where they were (`DATA_DIR/<user>/files`) to
-//! `FILES_DIR/<user>`. Run with Rave stopped (it refuses while this host's
-//! server answers its health check). Until the files are moved, Files is
-//! refused for those users (`super::check_placement`).
+//! `FILES_DIR/<user>`. Run with Rave stopped: it refuses while the server
+//! holds `DATA_DIR/rave.lock` ([`crate::data_lock`]). Until the files are
+//! moved, Files is refused for those users (`super::check_placement`).
 //!
 //! On one file system a user's store is one rename. Across file systems (a
 //! NAS share) it is copied into `FILES_DIR/.moving-<user>` (each file
@@ -152,16 +152,33 @@ pub async fn cli(config: &crate::config::AppConfig) -> i32 {
         eprintln!("files-move: FILES_DIR is not set; set it to where the files should go");
         return 2;
     };
-    // FILES_DIR checked as the server checks it at start (and made when its
-    // parent is there), whether or not Files is on now.
+    // FILES_DIR checked as the server checks it at start, whether or not
+    // Files is on now; it must be there (it is not made: an unmounted
+    // share would take the files on the wrong disk).
     let mut checked = config.clone();
     checked.files_enabled = true;
     if let Err(e) = checked.check_files_dir() {
         eprintln!("files-move: {e}");
         return 2;
     }
-    if crate::healthcheck::check(&crate::healthcheck::health_url(config)).await == 0 {
-        eprintln!("files-move: Rave is running here; stop it first (files being uploaded would be lost)");
+    // The server holds DATA_DIR/rave.lock while it runs (from any container).
+    let _held = match crate::data_lock::try_hold(Path::new(&config.data_dir)) {
+        Ok(Some(f)) => f,
+        Ok(None) => {
+            eprintln!("files-move: Rave is running on this DATA_DIR (it holds {}); stop it first (files being uploaded would be lost)", crate::data_lock::FILE);
+            return 2;
+        }
+        Err(e) => {
+            eprintln!("files-move: cannot lock {} in DATA_DIR: {e}", crate::data_lock::FILE);
+            return 2;
+        }
+    };
+    if !Path::new(files_dir).is_dir() {
+        eprintln!("files-move: FILES_DIR ({files_dir}) is not there; make it (or mount the share) first");
+        return 2;
+    }
+    if let Err(p) = super::marker::adopt(Path::new(&config.data_dir), Path::new(files_dir)) {
+        eprintln!("files-move: {}", p.log_message());
         return 2;
     }
     let (data, files) = (PathBuf::from(&config.data_dir), PathBuf::from(files_dir));
@@ -244,5 +261,23 @@ mod tests {
         std::fs::create_dir_all(share.path().join(A).join("thumbs/ab")).unwrap();
         assert_eq!(move_user(data.path(), share.path(), A), Ok(Outcome::Renamed));
         assert!(share.path().join(A).join("blobs/ab").is_dir() && !share.path().join(A).join("thumbs").exists());
+    }
+
+    #[test]
+    fn the_server_lock_stops_the_move() {
+        let (data, share, web) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let server = crate::data_lock::try_hold(data.path()).unwrap().unwrap();
+        let mut config: crate::config::AppConfig = figment::Figment::new().extract().unwrap();
+        config.data_dir = data.path().to_string_lossy().into_owned();
+        config.static_dir = web.path().to_string_lossy().into_owned();
+        config.files_dir = Some(share.path().to_string_lossy().into_owned());
+        old_store(data.path(), A);
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        assert_eq!(rt.block_on(cli(&config)), 2);
+        assert!(data.path().join(A).join("files/blobs").is_dir(), "nothing moved");
+        drop(server);
+        assert_eq!(rt.block_on(cli(&config)), 0);
+        assert!(share.path().join(A).join("blobs").is_dir());
+        assert!(super::super::marker::files_dir_marked(share.path()), "made this DATA_DIR's");
     }
 }
