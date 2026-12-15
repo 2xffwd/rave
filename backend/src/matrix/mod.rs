@@ -713,9 +713,17 @@ impl MatrixManager {
         let meta = Arc::new(meta);
         let refresh_own = Arc::new(Notify::new());
         // Rooms the user was removed from without sync telling (the
-        // internal server's sliding sync; other servers say so).
-        if main && self.internal.is_some() {
-            tasks.push(gone::spawn(client.clone(), self.event_bus.clone(), user.to_string()));
+        // internal server's sliding sync; other servers say so). Woken by
+        // the room count dropping, once the sync service runs.
+        let gone_wake = (main && self.internal.is_some()).then(|| Arc::new(Notify::new()));
+        if let Some(wake) = &gone_wake {
+            tasks.push(gone::spawn(gone::Gone {
+                client: client.clone(),
+                bus: self.event_bus.clone(),
+                pages: pages.clone(),
+                user: user.to_string(),
+                wake: wake.clone(),
+            }));
         }
         // Snoozed rooms: back to their level when the time is up.
         tasks.push(mute::spawn_task(meta.clone(), client.clone(), self.event_bus.clone(), self.db.clone(), user.to_string(), account));
@@ -936,6 +944,9 @@ impl MatrixManager {
                 .map_err(|e| format!("sync service: {e}"))?,
         );
         sync.start().await;
+        if let Some(wake) = gone_wake {
+            tasks.push(gone::watch_count(sync.room_list_service(), wake));
+        }
 
         // Shared task boards of this account.
         tasks.extend(boards::spawn(&client, sync.clone(), self.db.clone(), self.event_bus.clone(), user, account));
