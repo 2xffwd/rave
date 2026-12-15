@@ -5,21 +5,21 @@
     <string name="setup_connect">Verbinden</string>
     <string name="setup_checking">%1$s controleren…</string>
     <string name="setup_empty">Voer het adres van de server in.</string>
-    <string name="setup_not_https">Rave Mail maakt alleen verbinding via https.</string>
+    <string name="setup_not_https">Rave maakt alleen verbinding via https.</string>
     <string name="setup_invalid">Dat is geen geldig adres.</string>
     <string name="setup_not_rave">%1$s antwoordde, maar niet zoals een Rave-server (HTTP %2$d, %3$s, van %4$s). Dit kan een inlogdienst vóór Rave zijn. Toch doorgaan?</string>
     <string name="setup_continue">Toch doorgaan</string>
     <string name="setup_tls">Het certificaat van de server wordt niet vertrouwd (%1$s). Als je server je eigen certificeringsinstantie gebruikt, installeer dan het certificaat ervan in de instellingen van Android (Beveiliging → Versleuteling en inloggegevens → Een certificaat installeren → CA-certificaat).</string>
     <string name="setup_network">Kan %1$s niet bereiken: %2$s</string>
-    <string name="setup_always_hint">Tip: de eerste keer dat je op een e-maillink tikt, vraagt Android welke app je wilt gebruiken. Kies Rave Mail en \"Altijd\" om het je e-mailapp te maken.</string>
+    <string name="setup_always_hint">Tip: de eerste keer dat je op een e-maillink tikt, vraagt Android welke app je wilt gebruiken. Kies Rave en \"Altijd\" om het je e-mailapp te maken.</string>
 
     <string name="menu_more">Meer opties</string>
     <string name="menu_reload">Herladen</string>
     <string name="menu_change_server">Server wijzigen</string>
     <string name="back_to_rave">Terug naar Rave</string>
     <string name="change_server_title">Server wijzigen?</string>
-    <string name="change_server_message">Hiermee log je uit en wordt alles verwijderd wat Rave Mail voor %1$s op dit apparaat heeft opgeslagen. De app start opnieuw.</string>
-    <string name="change_server_message_none">Hiermee wordt alles verwijderd wat Rave Mail op dit apparaat heeft opgeslagen. De app start opnieuw.</string>
+    <string name="change_server_message">Hiermee log je uit en wordt alles verwijderd wat Rave voor %1$s op dit apparaat heeft opgeslagen. De app start opnieuw.</string>
+    <string name="change_server_message_none">Hiermee wordt alles verwijderd wat Rave op dit apparaat heeft opgeslagen. De app start opnieuw.</string>
     <string name="change_server_confirm">Server wijzigen</string>
     <string name="cancel">Annuleren</string>
     <string name="ok">OK</string>
@@ -40,12 +40,12 @@
     <string name="ssl_detail">%1$s (%2$s). De verbinding is gestopt. Een eigen certificeringsinstantie moet in de instellingen van Android worden geïnstalleerd.</string>
 
     <string name="webview_old_title">Android System WebView bijwerken</string>
-    <string name="webview_old_message">Rave Mail heeft een nieuwere Android System WebView nodig (geïnstalleerd: %1$s). Meldingen, toegangssleutels en delen naar Rave werken mogelijk niet. Werk hem bij via de Play Store.</string>
+    <string name="webview_old_message">Rave heeft een nieuwere Android System WebView nodig (geïnstalleerd: %1$s). Meldingen, toegangssleutels en delen naar Rave werken mogelijk niet. Werk hem bij via de Play Store.</string>
 
-    <string name="push_unavailable_build">Meldingen zijn niet beschikbaar in deze build van Rave Mail.</string>
+    <string name="push_unavailable_build">Meldingen zijn niet beschikbaar in deze build van Rave.</string>
     <string name="push_unavailable_play">Meldingen vereisen Google Play-services, en die heeft dit apparaat niet. Gebruik in plaats daarvan Rave in een browser voor de eigen meldingen.</string>
     <string name="push_unavailable_relay">Je Rave-server biedt geen meldingen voor de app.</string>
-    <string name="push_permission_denied">Meldingen staan uit voor Rave Mail. Sta ze toe in de instellingen van Android.</string>
+    <string name="push_permission_denied">Meldingen staan uit voor Rave. Sta ze toe in de instellingen van Android.</string>
     <string name="push_failed">Kan meldingen niet inschakelen: %1$s</string>
     <string name="push_server_failed">De server heeft dit apparaat niet geaccepteerd voor meldingen: %1$s</string>
     <string name="print_failed">Kan niet afdrukken: %1$s</string>
@@ -66,7 +66,7 @@
     <string name="download_done">%1$s gedownload</string>
     <string name="download_tap_to_open">Tik om te openen</string>
     <string name="download_failed">Download mislukt</string>
-    <string name="download_storage_denied">Rave Mail heeft toegang tot opslag nodig om downloads op te slaan.</string>
+    <string name="download_storage_denied">Rave heeft toegang tot opslag nodig om downloads op te slaan.</string>
 
     <plurals name="attachments_rejected">
         <item quantity="one">%1$d bestand kon niet worden bijgevoegd (te groot, te veel of niet leesbaar).</item>
@@ -83,9 +83,9 @@
     <string name="pdf_open_with">Openen in een andere app</string>
     <string name="pdf_share">Delen</string>
     <string name="pdf_page">Pagina %1$d van %2$d</string>
-    <string name="pdf_cannot_show">Deze pdf kan niet worden getoond in Rave Mail (misschien is hij met een wachtwoord beveiligd of beschadigd).</string>
+    <string name="pdf_cannot_show">Deze pdf kan niet worden getoond in Rave (misschien is hij met een wachtwoord beveiligd of beschadigd).</string>
     <string name="badge_tip_title">Het aantal ongelezen berichten op het pictogram tonen</string>
-    <string name="badge_tip_message">Vink \"Badges voor app-iconen\" aan in de meldingsinstellingen van de app om het aantal ongelezen berichten op het pictogram van Rave Mail te zien. Android laat apps dit niet zelf inschakelen.</string>
+    <string name="badge_tip_message">Vink \"Badges voor app-iconen\" aan in de meldingsinstellingen van de app om het aantal ongelezen berichten op het pictogram van Rave te zien. Android laat apps dit niet zelf inschakelen.</string>
     <string name="badge_tip_open">Instellingen openen</string>
     <string name="badge_tip_later">Niet nu</string>
     <string name="bridge_login_title">Inloggen bij %1$s</string>

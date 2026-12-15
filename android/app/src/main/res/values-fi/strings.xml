@@ -5,21 +5,21 @@
     <string name="setup_connect">Yhdistä</string>
     <string name="setup_checking">Tarkistetaan %1$s…</string>
     <string name="setup_empty">Anna palvelimen osoite.</string>
-    <string name="setup_not_https">Rave Mail yhdistää vain https-yhteydellä.</string>
+    <string name="setup_not_https">Rave yhdistää vain https-yhteydellä.</string>
     <string name="setup_invalid">Osoite ei ole kelvollinen.</string>
     <string name="setup_not_rave">%1$s vastasi, mutta ei kuten Rave-palvelin (HTTP %2$d, %3$s, osoitteesta %4$s). Kyseessä voi olla Raven edessä oleva kirjautumispalvelu. Jatketaanko silti?</string>
     <string name="setup_continue">Jatka silti</string>
     <string name="setup_tls">Palvelimen varmenteeseen ei luoteta (%1$s). Jos palvelimesi käyttää omaa varmenteen myöntäjää, asenna sen varmenne Androidin asetuksissa (Suojaus → Salaus ja kirjautumistiedot → Asenna varmenne → CA-varmenne).</string>
     <string name="setup_network">Kohteeseen %1$s ei saatu yhteyttä: %2$s</string>
-    <string name="setup_always_hint">Vinkki: kun napautat sähköpostilinkkiä ensimmäisen kerran, Android kysyy, mitä sovellusta käytetään. Valitse Rave Mail ja \"Aina\", niin siitä tulee sähköpostisovelluksesi.</string>
+    <string name="setup_always_hint">Vinkki: kun napautat sähköpostilinkkiä ensimmäisen kerran, Android kysyy, mitä sovellusta käytetään. Valitse Rave ja \"Aina\", niin siitä tulee sähköpostisovelluksesi.</string>
 
     <string name="menu_more">Lisää vaihtoehtoja</string>
     <string name="menu_reload">Lataa uudelleen</string>
     <string name="menu_change_server">Vaihda palvelinta</string>
     <string name="back_to_rave">Takaisin Raveen</string>
     <string name="change_server_title">Vaihdetaanko palvelinta?</string>
-    <string name="change_server_message">Tämä kirjaa sinut ulos ja poistaa kaiken, mitä Rave Mail on tallentanut palvelimelle %1$s tällä laitteella. Sovellus käynnistyy uudelleen.</string>
-    <string name="change_server_message_none">Tämä poistaa kaiken, mitä Rave Mail on tallentanut tälle laitteelle. Sovellus käynnistyy uudelleen.</string>
+    <string name="change_server_message">Tämä kirjaa sinut ulos ja poistaa kaiken, mitä Rave on tallentanut palvelimelle %1$s tällä laitteella. Sovellus käynnistyy uudelleen.</string>
+    <string name="change_server_message_none">Tämä poistaa kaiken, mitä Rave on tallentanut tälle laitteelle. Sovellus käynnistyy uudelleen.</string>
     <string name="change_server_confirm">Vaihda palvelinta</string>
     <string name="cancel">Peruuta</string>
     <string name="ok">OK</string>
@@ -40,12 +40,12 @@
     <string name="ssl_detail">%1$s (%2$s). Yhteys katkaistiin. Yksityinen varmenteen myöntäjä on asennettava Androidin asetuksissa.</string>
 
     <string name="webview_old_title">Päivitä Android System WebView</string>
-    <string name="webview_old_message">Rave Mail tarvitsee uudemman Android System WebView -version (asennettu: %1$s). Ilmoitukset, pääsyavaimet ja jakaminen Raveen eivät välttämättä toimi. Päivitä se Play Kaupasta.</string>
+    <string name="webview_old_message">Rave tarvitsee uudemman Android System WebView -version (asennettu: %1$s). Ilmoitukset, pääsyavaimet ja jakaminen Raveen eivät välttämättä toimi. Päivitä se Play Kaupasta.</string>
 
-    <string name="push_unavailable_build">Ilmoitukset eivät ole käytettävissä tässä Rave Mail -versiossa.</string>
+    <string name="push_unavailable_build">Ilmoitukset eivät ole käytettävissä tässä Rave -versiossa.</string>
     <string name="push_unavailable_play">Ilmoitukset vaativat Google Play -palvelut, joita tässä laitteessa ei ole. Käytä sen sijaan Ravea selaimessa sen omien ilmoitusten saamiseksi.</string>
     <string name="push_unavailable_relay">Rave-palvelimesi ei tarjoa ilmoituksia sovellukselle.</string>
-    <string name="push_permission_denied">Ilmoitukset on poistettu käytöstä Rave Mailille. Salli ne Androidin asetuksissa.</string>
+    <string name="push_permission_denied">Ilmoitukset on poistettu käytöstä Raveille. Salli ne Androidin asetuksissa.</string>
     <string name="push_failed">Ilmoitusten käyttöönotto epäonnistui: %1$s</string>
     <string name="push_server_failed">Palvelin ei hyväksynyt tätä laitetta ilmoituksia varten: %1$s</string>
     <string name="print_failed">Tulostus epäonnistui: %1$s</string>
@@ -66,7 +66,7 @@
     <string name="download_done">Ladattu %1$s</string>
     <string name="download_tap_to_open">Avaa napauttamalla</string>
     <string name="download_failed">Lataus epäonnistui</string>
-    <string name="download_storage_denied">Rave Mail tarvitsee tallennustilan käyttöoikeuden latausten tallentamiseen.</string>
+    <string name="download_storage_denied">Rave tarvitsee tallennustilan käyttöoikeuden latausten tallentamiseen.</string>
 
     <plurals name="attachments_rejected">
         <item quantity="one">%1$d tiedostoa ei voitu liittää (liian suuri, liian monta tai ei luettavissa).</item>
@@ -83,9 +83,9 @@
     <string name="pdf_open_with">Avaa toisessa sovelluksessa</string>
     <string name="pdf_share">Jaa</string>
     <string name="pdf_page">Sivu %1$d/%2$d</string>
-    <string name="pdf_cannot_show">Tätä PDF-tiedostoa ei voi näyttää Rave Mailissa (se voi olla salasanasuojattu tai vioittunut).</string>
+    <string name="pdf_cannot_show">Tätä PDF-tiedostoa ei voi näyttää Raveissa (se voi olla salasanasuojattu tai vioittunut).</string>
     <string name="badge_tip_title">Näytä lukemattomien määrä kuvakkeessa</string>
-    <string name="badge_tip_message">Jos haluat nähdä lukemattomien määrän Rave Mailin kuvakkeessa, valitse \"Sovelluskuvakkeen merkit\" sovelluksen ilmoitusasetuksista. Android ei anna sovellusten ottaa sitä käyttöön itse.</string>
+    <string name="badge_tip_message">Jos haluat nähdä lukemattomien määrän Ravein kuvakkeessa, valitse \"Sovelluskuvakkeen merkit\" sovelluksen ilmoitusasetuksista. Android ei anna sovellusten ottaa sitä käyttöön itse.</string>
     <string name="badge_tip_open">Avaa asetukset</string>
     <string name="badge_tip_later">Ei nyt</string>
     <string name="bridge_login_title">Kirjaudu: %1$s</string>

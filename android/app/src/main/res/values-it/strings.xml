@@ -5,21 +5,21 @@
     <string name="setup_connect">Collegati</string>
     <string name="setup_checking">Verifica di %1$s…</string>
     <string name="setup_empty">Inserisci l\'indirizzo del server.</string>
-    <string name="setup_not_https">Rave Mail si collega solo tramite https.</string>
+    <string name="setup_not_https">Rave si collega solo tramite https.</string>
     <string name="setup_invalid">Non è un indirizzo valido.</string>
     <string name="setup_not_rave">%1$s ha risposto, ma non come un server Rave (HTTP %2$d, %3$s, da %4$s). Potrebbe essere un servizio di accesso davanti a Rave. Continuare comunque?</string>
     <string name="setup_continue">Continua comunque</string>
     <string name="setup_tls">Il certificato del server non è attendibile (%1$s). Se il tuo server usa una tua autorità di certificazione, installa il suo certificato nelle impostazioni di Android (Sicurezza → Crittografia e credenziali → Installa un certificato → Certificato CA).</string>
     <string name="setup_network">Impossibile raggiungere %1$s: %2$s</string>
-    <string name="setup_always_hint">Suggerimento: la prima volta che tocchi un link email, Android chiede quale app usare. Scegli Rave Mail e \"Sempre\" per renderla la tua app di posta.</string>
+    <string name="setup_always_hint">Suggerimento: la prima volta che tocchi un link email, Android chiede quale app usare. Scegli Rave e \"Sempre\" per renderla la tua app di posta.</string>
 
     <string name="menu_more">Altre opzioni</string>
     <string name="menu_reload">Ricarica</string>
     <string name="menu_change_server">Cambia server</string>
     <string name="back_to_rave">Torna a Rave</string>
     <string name="change_server_title">Cambiare server?</string>
-    <string name="change_server_message">Verrai disconnesso e tutto ciò che Rave Mail ha salvato per %1$s su questo dispositivo verrà rimosso. L\'app si riavvia.</string>
-    <string name="change_server_message_none">Tutto ciò che Rave Mail ha salvato su questo dispositivo verrà rimosso. L\'app si riavvia.</string>
+    <string name="change_server_message">Verrai disconnesso e tutto ciò che Rave ha salvato per %1$s su questo dispositivo verrà rimosso. L\'app si riavvia.</string>
+    <string name="change_server_message_none">Tutto ciò che Rave ha salvato su questo dispositivo verrà rimosso. L\'app si riavvia.</string>
     <string name="change_server_confirm">Cambia server</string>
     <string name="cancel">Annulla</string>
     <string name="ok">OK</string>
@@ -40,12 +40,12 @@
     <string name="ssl_detail">%1$s (%2$s). La connessione è stata interrotta. Un\'autorità di certificazione privata deve essere installata nelle impostazioni di Android.</string>
 
     <string name="webview_old_title">Aggiorna Android System WebView</string>
-    <string name="webview_old_message">Rave Mail richiede una versione più recente di Android System WebView (installata: %1$s). Notifiche, passkey e condivisione verso Rave potrebbero non funzionare. Aggiornalo dal Play Store.</string>
+    <string name="webview_old_message">Rave richiede una versione più recente di Android System WebView (installata: %1$s). Notifiche, passkey e condivisione verso Rave potrebbero non funzionare. Aggiornalo dal Play Store.</string>
 
-    <string name="push_unavailable_build">Le notifiche non sono disponibili in questa build di Rave Mail.</string>
+    <string name="push_unavailable_build">Le notifiche non sono disponibili in questa build di Rave.</string>
     <string name="push_unavailable_play">Le notifiche richiedono Google Play Services, che questo dispositivo non ha. Usa invece Rave in un browser per le sue notifiche.</string>
     <string name="push_unavailable_relay">Il tuo server Rave non offre notifiche per l\'app.</string>
-    <string name="push_permission_denied">Le notifiche sono disattivate per Rave Mail. Consentile nelle impostazioni di Android.</string>
+    <string name="push_permission_denied">Le notifiche sono disattivate per Rave. Consentile nelle impostazioni di Android.</string>
     <string name="push_failed">Impossibile attivare le notifiche: %1$s</string>
     <string name="push_server_failed">Il server non ha accettato questo dispositivo per le notifiche: %1$s</string>
     <string name="print_failed">Impossibile stampare: %1$s</string>
@@ -67,7 +67,7 @@
     <string name="download_done">%1$s scaricato</string>
     <string name="download_tap_to_open">Tocca per aprire</string>
     <string name="download_failed">Download non riuscito</string>
-    <string name="download_storage_denied">Rave Mail ha bisogno dell\'accesso alla memoria per salvare i download.</string>
+    <string name="download_storage_denied">Rave ha bisogno dell\'accesso alla memoria per salvare i download.</string>
 
     <plurals name="attachments_rejected">
         <item quantity="one">Non è stato possibile allegare %1$d file (troppo grande, troppi o non leggibile).</item>
@@ -85,9 +85,9 @@
     <string name="pdf_open_with">Apri in un\'altra app</string>
     <string name="pdf_share">Condividi</string>
     <string name="pdf_page">Pagina %1$d di %2$d</string>
-    <string name="pdf_cannot_show">Questo PDF non può essere mostrato in Rave Mail (potrebbe essere protetto da password o danneggiato).</string>
+    <string name="pdf_cannot_show">Questo PDF non può essere mostrato in Rave (potrebbe essere protetto da password o danneggiato).</string>
     <string name="badge_tip_title">Mostra il numero di messaggi da leggere sull\'icona</string>
-    <string name="badge_tip_message">Per vedere il numero di messaggi da leggere sull\'icona di Rave Mail, spunta \"Badge icona app\" nelle impostazioni di notifica dell\'app. Android non permette alle app di attivarlo da sole.</string>
+    <string name="badge_tip_message">Per vedere il numero di messaggi da leggere sull\'icona di Rave, spunta \"Badge icona app\" nelle impostazioni di notifica dell\'app. Android non permette alle app di attivarlo da sole.</string>
     <string name="badge_tip_open">Apri impostazioni</string>
     <string name="badge_tip_later">Non ora</string>
     <string name="bridge_login_title">Accedi a %1$s</string>

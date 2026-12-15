@@ -5,21 +5,21 @@
     <string name="setup_connect">Koble til</string>
     <string name="setup_checking">Kontrollerer %1$s …</string>
     <string name="setup_empty">Skriv inn adressen til serveren.</string>
-    <string name="setup_not_https">Rave Mail kobler bare til via https.</string>
+    <string name="setup_not_https">Rave kobler bare til via https.</string>
     <string name="setup_invalid">Det er ikke en gyldig adresse.</string>
     <string name="setup_not_rave">%1$s svarte, men ikke som en Rave-server (HTTP %2$d, %3$s, fra %4$s). Dette kan være en påloggingstjeneste foran Rave. Fortsette likevel?</string>
     <string name="setup_continue">Fortsett likevel</string>
     <string name="setup_tls">Serverens sertifikat er ikke klarert (%1$s). Hvis serveren din bruker en egen sertifiseringsinstans, installerer du sertifikatet i Android-innstillingene (Sikkerhet → Kryptering og legitimasjon → Installer et sertifikat → CA-sertifikat).</string>
     <string name="setup_network">Kunne ikke nå %1$s: %2$s</string>
-    <string name="setup_always_hint">Tips: første gang du trykker på en e-postlenke, spør Android hvilken app som skal brukes. Velg Rave Mail og \"Alltid\" for å gjøre den til e-postappen din.</string>
+    <string name="setup_always_hint">Tips: første gang du trykker på en e-postlenke, spør Android hvilken app som skal brukes. Velg Rave og \"Alltid\" for å gjøre den til e-postappen din.</string>
 
     <string name="menu_more">Flere alternativer</string>
     <string name="menu_reload">Last inn på nytt</string>
     <string name="menu_change_server">Bytt server</string>
     <string name="back_to_rave">Tilbake til Rave</string>
     <string name="change_server_title">Bytte server?</string>
-    <string name="change_server_message">Dette logger deg av og fjerner alt Rave Mail har lagret for %1$s på denne enheten. Appen starter på nytt.</string>
-    <string name="change_server_message_none">Dette fjerner alt Rave Mail har lagret på denne enheten. Appen starter på nytt.</string>
+    <string name="change_server_message">Dette logger deg av og fjerner alt Rave har lagret for %1$s på denne enheten. Appen starter på nytt.</string>
+    <string name="change_server_message_none">Dette fjerner alt Rave har lagret på denne enheten. Appen starter på nytt.</string>
     <string name="change_server_confirm">Bytt server</string>
     <string name="cancel">Avbryt</string>
     <string name="ok">OK</string>
@@ -40,12 +40,12 @@
     <string name="ssl_detail">%1$s (%2$s). Tilkoblingen ble stoppet. En privat sertifiseringsinstans må installeres i Android-innstillingene.</string>
 
     <string name="webview_old_title">Oppdater Android System WebView</string>
-    <string name="webview_old_message">Rave Mail trenger en nyere Android System WebView (installert: %1$s). Varsler, tilgangsnøkler og deling til Rave fungerer kanskje ikke. Oppdater den fra Play Butikk.</string>
+    <string name="webview_old_message">Rave trenger en nyere Android System WebView (installert: %1$s). Varsler, tilgangsnøkler og deling til Rave fungerer kanskje ikke. Oppdater den fra Play Butikk.</string>
 
-    <string name="push_unavailable_build">Varsler er ikke tilgjengelige i denne versjonen av Rave Mail.</string>
+    <string name="push_unavailable_build">Varsler er ikke tilgjengelige i denne versjonen av Rave.</string>
     <string name="push_unavailable_play">Varsler krever Google Play-tjenester, som denne enheten ikke har. Bruk Rave i en nettleser for å få varsler der i stedet.</string>
     <string name="push_unavailable_relay">Rave-serveren din tilbyr ikke varsler for appen.</string>
-    <string name="push_permission_denied">Varsler er slått av for Rave Mail. Tillat dem i Android-innstillingene.</string>
+    <string name="push_permission_denied">Varsler er slått av for Rave. Tillat dem i Android-innstillingene.</string>
     <string name="push_failed">Kunne ikke slå på varsler: %1$s</string>
     <string name="push_server_failed">Serveren godtok ikke denne enheten for varsler: %1$s</string>
     <string name="print_failed">Kunne ikke skrive ut: %1$s</string>
@@ -66,7 +66,7 @@
     <string name="download_done">Lastet ned %1$s</string>
     <string name="download_tap_to_open">Trykk for å åpne</string>
     <string name="download_failed">Nedlastingen mislyktes</string>
-    <string name="download_storage_denied">Rave Mail trenger lagringstilgang for å lagre nedlastinger.</string>
+    <string name="download_storage_denied">Rave trenger lagringstilgang for å lagre nedlastinger.</string>
 
     <plurals name="attachments_rejected">
         <item quantity="one">%1$d fil kunne ikke legges ved (for stor, for mange eller ikke lesbar).</item>
@@ -83,9 +83,9 @@
     <string name="pdf_open_with">Åpne i en annen app</string>
     <string name="pdf_share">Del</string>
     <string name="pdf_page">Side %1$d av %2$d</string>
-    <string name="pdf_cannot_show">Denne PDF-en kan ikke vises i Rave Mail (den kan være passordbeskyttet eller skadet).</string>
+    <string name="pdf_cannot_show">Denne PDF-en kan ikke vises i Rave (den kan være passordbeskyttet eller skadet).</string>
     <string name="badge_tip_title">Vis antall uleste på ikonet</string>
-    <string name="badge_tip_message">For å se antall uleste på Rave Mail-ikonet, kryss av for \"Appikonmerker\" i appens varselinnstillinger. Android lar ikke apper slå det på selv.</string>
+    <string name="badge_tip_message">For å se antall uleste på Rave-ikonet, kryss av for \"Appikonmerker\" i appens varselinnstillinger. Android lar ikke apper slå det på selv.</string>
     <string name="badge_tip_open">Åpne innstillinger</string>
     <string name="badge_tip_later">Ikke nå</string>
     <string name="bridge_login_title">Logg inn på %1$s</string>

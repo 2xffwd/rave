@@ -5,21 +5,21 @@
     <string name="setup_connect">Se connecter</string>
     <string name="setup_checking">Vérification de %1$s…</string>
     <string name="setup_empty">Saisissez l\'adresse du serveur.</string>
-    <string name="setup_not_https">Rave Mail se connecte uniquement en https.</string>
+    <string name="setup_not_https">Rave se connecte uniquement en https.</string>
     <string name="setup_invalid">Cette adresse n\'est pas valide.</string>
     <string name="setup_not_rave">%1$s a répondu, mais pas comme un serveur Rave (HTTP %2$d, %3$s, depuis %4$s). Il peut s\'agir d\'un service de connexion placé devant Rave. Continuer quand même ?</string>
     <string name="setup_continue">Continuer quand même</string>
     <string name="setup_tls">Le certificat du serveur n\'est pas approuvé (%1$s). Si votre serveur utilise votre propre autorité de certification, installez son certificat dans les paramètres Android (Sécurité → Chiffrement et identifiants → Installer un certificat → Certificat CA).</string>
     <string name="setup_network">Impossible de joindre %1$s : %2$s</string>
-    <string name="setup_always_hint">Astuce : la première fois que vous appuyez sur un lien e-mail, Android demande quelle application utiliser. Choisissez Rave Mail et « Toujours » pour en faire votre application de messagerie.</string>
+    <string name="setup_always_hint">Astuce : la première fois que vous appuyez sur un lien e-mail, Android demande quelle application utiliser. Choisissez Rave et « Toujours » pour en faire votre application de messagerie.</string>
 
     <string name="menu_more">Plus d\'options</string>
     <string name="menu_reload">Actualiser</string>
     <string name="menu_change_server">Changer de serveur</string>
     <string name="back_to_rave">Retour à Rave</string>
     <string name="change_server_title">Changer de serveur ?</string>
-    <string name="change_server_message">Vous serez déconnecté et tout ce que Rave Mail a enregistré pour %1$s sur cet appareil sera supprimé. L\'application redémarre.</string>
-    <string name="change_server_message_none">Tout ce que Rave Mail a enregistré sur cet appareil sera supprimé. L\'application redémarre.</string>
+    <string name="change_server_message">Vous serez déconnecté et tout ce que Rave a enregistré pour %1$s sur cet appareil sera supprimé. L\'application redémarre.</string>
+    <string name="change_server_message_none">Tout ce que Rave a enregistré sur cet appareil sera supprimé. L\'application redémarre.</string>
     <string name="change_server_confirm">Changer de serveur</string>
     <string name="cancel">Annuler</string>
     <string name="ok">OK</string>
@@ -40,12 +40,12 @@
     <string name="ssl_detail">%1$s (%2$s). La connexion a été interrompue. Une autorité de certification privée doit être installée dans les paramètres Android.</string>
 
     <string name="webview_old_title">Mettez à jour Android System WebView</string>
-    <string name="webview_old_message">Rave Mail a besoin d\'une version plus récente d\'Android System WebView (installée : %1$s). Les notifications, les clés d\'accès et le partage vers Rave risquent de ne pas fonctionner. Mettez-la à jour depuis le Play Store.</string>
+    <string name="webview_old_message">Rave a besoin d\'une version plus récente d\'Android System WebView (installée : %1$s). Les notifications, les clés d\'accès et le partage vers Rave risquent de ne pas fonctionner. Mettez-la à jour depuis le Play Store.</string>
 
-    <string name="push_unavailable_build">Les notifications ne sont pas disponibles dans cette version de Rave Mail.</string>
+    <string name="push_unavailable_build">Les notifications ne sont pas disponibles dans cette version de Rave.</string>
     <string name="push_unavailable_play">Les notifications nécessitent les services Google Play, absents de cet appareil. Utilisez plutôt Rave dans un navigateur, avec ses propres notifications.</string>
     <string name="push_unavailable_relay">Votre serveur Rave ne propose pas de notifications pour l\'application.</string>
-    <string name="push_permission_denied">Les notifications sont désactivées pour Rave Mail. Autorisez-les dans les paramètres Android.</string>
+    <string name="push_permission_denied">Les notifications sont désactivées pour Rave. Autorisez-les dans les paramètres Android.</string>
     <string name="push_failed">Impossible d\'activer les notifications : %1$s</string>
     <string name="push_server_failed">Le serveur n\'a pas accepté cet appareil pour les notifications : %1$s</string>
     <string name="print_failed">Impossible d\'imprimer : %1$s</string>
@@ -67,7 +67,7 @@
     <string name="download_done">%1$s téléchargé</string>
     <string name="download_tap_to_open">Appuyez pour ouvrir</string>
     <string name="download_failed">Échec du téléchargement</string>
-    <string name="download_storage_denied">Rave Mail a besoin d\'accéder au stockage pour enregistrer les téléchargements.</string>
+    <string name="download_storage_denied">Rave a besoin d\'accéder au stockage pour enregistrer les téléchargements.</string>
 
     <plurals name="attachments_rejected">
         <item quantity="one">%1$d fichier n\'a pas pu être joint (trop volumineux, trop nombreux ou illisible).</item>
@@ -85,9 +85,9 @@
     <string name="pdf_open_with">Ouvrir dans une autre application</string>
     <string name="pdf_share">Partager</string>
     <string name="pdf_page">Page %1$d sur %2$d</string>
-    <string name="pdf_cannot_show">Ce PDF ne peut pas être affiché dans Rave Mail (il est peut-être protégé par un mot de passe ou endommagé).</string>
+    <string name="pdf_cannot_show">Ce PDF ne peut pas être affiché dans Rave (il est peut-être protégé par un mot de passe ou endommagé).</string>
     <string name="badge_tip_title">Afficher le nombre de non lus sur l\'icône</string>
-    <string name="badge_tip_message">Pour voir le nombre de messages non lus sur l\'icône de Rave Mail, cochez « Pastilles d\'icônes d\'application » dans les paramètres de notification de l\'application. Android ne permet pas aux applications de l\'activer elles-mêmes.</string>
+    <string name="badge_tip_message">Pour voir le nombre de messages non lus sur l\'icône de Rave, cochez « Pastilles d\'icônes d\'application » dans les paramètres de notification de l\'application. Android ne permet pas aux applications de l\'activer elles-mêmes.</string>
     <string name="badge_tip_open">Ouvrir les paramètres</string>
     <string name="badge_tip_later">Pas maintenant</string>
     <string name="bridge_login_title">Se connecter à %1$s</string>

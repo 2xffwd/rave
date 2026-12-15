@@ -1,10 +1,10 @@
-# Rave Mail for Android
+# Rave for Android
 
 A small native shell around the user's own Rave server: one Activity with an Android System
 WebView (androidx.webkit), plus what only an app can do — `mailto:` and share intents, native push
 notifications, downloads with the session's cookies, and the OAuth callback bounce.
 
-- Package `se.sensnology.rave`, app name "Rave Mail", minSdk 26, target/compile SDK 36.
+- Package `se.sensnology.rave`, app name "Rave" (was "Rave Mail" up to 0.17), minSdk 26, target/compile SDK 36.
 - Kotlin, plain Views (no Compose, no AppCompat): the only native screens are the setup screen,
   an error screen and a thin top bar shown on foreign sign-in pages.
 - Strings in English (`values/`) and ten more languages (`values-sv/`, `values-de/`, …; all listed
@@ -233,7 +233,7 @@ URIs from other apps (no `file:`, none of this app's own authorities), at most 1
 50 MB in all (Rave's share-target limits); rejected files are counted in a toast. Intents arriving
 before setup are kept and handled after it.
 
-Android has no "default email app" role: the user picks Rave Mail and **"Always"** the first time
+Android has no "default email app" role: the user picks Rave and **"Always"** the first time
 a `mailto:` link is opened (the setup screen says so).
 
 ### OAuth bounce

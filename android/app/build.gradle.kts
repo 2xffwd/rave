@@ -36,7 +36,7 @@ val previewPushConfigured = pushConfigured && file("google-services.json").readT
 if (pushConfigured) {
     apply(plugin = "com.google.gms.google-services")
 } else {
-    logger.lifecycle("Rave Mail: app/google-services.json not found, building without push notifications.")
+    logger.lifecycle("Rave: app/google-services.json not found, building without push notifications.")
 }
 
 android {
