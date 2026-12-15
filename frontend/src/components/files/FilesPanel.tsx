@@ -631,8 +631,10 @@ export function FilesPanel() {
             </Button>
           )}
         </header>
-        <FilesSearchBar
-          value={place.kind === "search" ? place.query : place.kind === "mail" ? mailQuery : ""}
+        {/* The selection bar lies over the search bar, so the list does not move when a row is selected. */}
+        <div className="relative">
+          <FilesSearchBar
+            value={place.kind === "search" ? place.query : place.kind === "mail" ? mailQuery : ""}
           onSearch={(q) => {
             if (place.kind === "mail") setMailQuery(q);
             else if (q) goTo({ kind: "search", query: q });
@@ -640,7 +642,7 @@ export function FilesPanel() {
           }}
         />
         {selected.size > 0 && place.kind !== "mail" && (
-          <div className="flex flex-wrap items-center gap-1 border-b border-border bg-primary/5 px-2 py-1.5 sm:px-4" role="toolbar" aria-label={t("selectionActions")} data-testid="files-selection-bar">
+          <div className="absolute inset-0 z-10 flex items-center gap-1 overflow-hidden border-b border-border bg-[color-mix(in_oklab,var(--primary)_5%,var(--background))] px-2 sm:px-4" role="toolbar" aria-label={t("selectionActions")} data-testid="files-selection-bar">
             <Button variant="ghost" size="icon-sm" aria-label={t("clearSelection")} onClick={() => (setSelected(new Set()), setSelecting(false))}>
               <X className="size-4" />
             </Button>
@@ -688,6 +690,7 @@ export function FilesPanel() {
             )}
           </div>
         )}
+        </div>
         <div className="min-h-0 flex-1 overflow-y-auto" data-testid="files-list">
           {listBody()}
         </div>
