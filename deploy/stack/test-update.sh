@@ -177,6 +177,44 @@ ocr_stack "$O2" 'COMPOSE_FILE="docker-compose.yml:./compose.ocr.yml"'
 check "compose.ocr.yml alone, quoted: update runs" bash -c "bash '$O2/rave-stack' update 0.9.0 >'$TMP/out' 2>&1"
 check "compose.ocr.yml alone, quoted: docker-compose.yml left" grep -qx 'COMPOSE_FILE="docker-compose.yml"' "$O2/.env"
 check "compose.ocr.yml: the shipped file is a valid, empty compose file" grep -qx 'services: {}' "$HERE/compose.ocr.yml"
+# The line the 0.17 README gave, comment and all: the comment stays, the value loses compose.ocr.yml.
+O3=$TMP/ocr3
+ocr_stack "$O3" "COMPOSE_FILE=docker-compose.yml:compose.ocr.yml   # with other overrides: join them with ':'"
+: >"$FAKE_LOG"
+check "compose.ocr.yml with a comment: update runs" bash -c "bash '$O3/rave-stack' update 0.9.0 >'$TMP/out' 2>&1"
+check "compose.ocr.yml with a comment: taken out, comment kept" grep -qx "COMPOSE_FILE=docker-compose.yml   # with other overrides: join them with ':'" "$O3/.env"
+check "compose.ocr.yml with a comment: output says so" grep -q '.env: compose.ocr.yml taken out of COMPOSE_FILE' "$TMP/out"
+check "compose.ocr.yml with a comment: compose gets the value only" grep -q 'up -d --build | COMPOSE_FILE=docker-compose.yml$' "$FAKE_LOG"
+check "compose.ocr.yml with a comment: again, nothing said" bash -c "bash '$O3/rave-stack' update 0.9.0 >'$TMP/out' 2>&1 && ! grep -q 'compose.ocr.yml taken out' '$TMP/out'"
+O4=$TMP/ocr4
+ocr_stack "$O4" "COMPOSE_FILE='docker-compose.yml:compose.ocr.yml:compose.office.yml' # quoted"
+check "compose.ocr.yml quoted with a comment: update runs" bash -c "bash '$O4/rave-stack' update 0.9.0 >'$TMP/out' 2>&1"
+check "compose.ocr.yml quoted with a comment: taken out" grep -qx "COMPOSE_FILE='docker-compose.yml:compose.office.yml' # quoted" "$O4/.env"
+# A comment that names compose.ocr.yml, the value without it: nothing to do, nothing said.
+O5=$TMP/ocr5
+ocr_stack "$O5" 'COMPOSE_FILE=docker-compose.yml   # was docker-compose.yml:compose.ocr.yml'
+before=$(sha256sum <"$O5/.env")
+check "comment naming compose.ocr.yml: update runs" bash -c "bash '$O5/rave-stack' update 0.9.0 >'$TMP/out' 2>&1"
+check "comment naming compose.ocr.yml: .env unchanged" test "$before" = "$(sha256sum <"$O5/.env")"
+check "comment naming compose.ocr.yml: nothing said" bash -c "! grep -q 'compose.ocr.yml taken out' '$TMP/out'"
+
+# --- TIKA_OCR_LANGS (OCR in Tika) no longer counts: said, with what to set ----------
+# ocr_stack's .env has TIKA_OCR_LANGS=swe+eng, both in the image.
+check "TIKA_OCR_LANGS: named with the OCR_LANGS to set" grep -q 'add OCR_LANGS=swe+eng to .env' "$TMP/out"
+check "TIKA_OCR_LANGS: bundled languages need no data" bash -c "! grep -q 'no language data' '$TMP/out'"
+O6=$TMP/ocr6
+ocr_stack "$O6" 'COMPOSE_FILE=docker-compose.yml'
+sed -i 's/^TIKA_OCR_LANGS=.*/TIKA_OCR_LANGS=pol+eng/' "$O6/.env"
+check "TIKA_OCR_LANGS with another language: update runs" bash -c "bash '$O6/rave-stack' update 0.9.0 >'$TMP/out' 2>&1"
+check "TIKA_OCR_LANGS with another language: how to add its data" bash -c "grep -q 'no language data for: pol' '$TMP/out' && grep -q 'pol.traineddata' '$TMP/out' && grep -q 'add OCR_LANGS=pol+eng' '$TMP/out'"
+echo 'OCR_LANGS=pol+eng' >>"$O6/.env"
+check "TIKA_OCR_LANGS with OCR_LANGS set: nothing said" bash -c "bash '$O6/rave-stack' update 0.9.0 >'$TMP/out' 2>&1 && ! grep -q 'TIKA_OCR_LANGS' '$TMP/out'"
+
+# --- Every compose file and Caddyfile of the stack is one an update brings ----------
+for f in "$HERE"/compose.*.yml "$HERE"/Caddyfile*; do
+  f=$(basename "$f")
+  check "update brings $f" bash -c "sed -n '/^STACK_FILES=(/,/^)/p' '$HERE/rave-stack' | grep -qw -- '$f'"
+done
 
 # --- Every compose file and Caddyfile of the stack is one an update brings ----------
 for f in "$HERE"/compose.*.yml "$HERE"/Caddyfile*; do
