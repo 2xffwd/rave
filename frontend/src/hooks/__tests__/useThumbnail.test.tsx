@@ -28,6 +28,7 @@ function Tile({ src, loader }: { src: string; loader: ThumbLoader }) {
   const { target, url, failed } = useThumbnail(src, loader);
   return (
     <div ref={target} data-testid={`tile-${src}`}>
+      {/* eslint-disable-next-line @next/next/no-img-element -- a test page */}
       {url ? <img alt="" src={url} data-testid={`img-${src}`} /> : <span>{failed ? "icon (none)" : "icon"}</span>}
     </div>
   );

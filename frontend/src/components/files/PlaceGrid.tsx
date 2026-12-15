@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { useThumbnail } from "@/hooks/useThumbnail";
 import { dragOutHandler } from "@/lib/dragOut";
 import { cn } from "@/lib/utils";
-import { GRID_TILES, TILE, TileFace } from "./FileGrid";
+import { GRID_TILES, PAGE_BACKDROP, PAGE_SHEET, TILE, TileFace } from "./FileGrid";
 import { FileTypeIcon } from "./parts";
 
 /**
@@ -41,19 +41,18 @@ export function RowThumb({ src, type, contain = false, isMobile, testId }: { src
 function TileThumb({ src, type, contain }: { src: string | null; type: string; contain: boolean }) {
   const { target, url, onError } = useThumbnail(src);
   return (
-    <div ref={target} className="flex size-full items-center justify-center">
+    <div ref={target} className="relative flex size-full items-center justify-center">
       {url ? (
-        // eslint-disable-next-line @next/next/no-img-element -- served by the API, not a static asset
-        <img
-          src={url}
-          data-src={src ?? undefined}
-          alt=""
-          decoding="async"
-          draggable={false}
-          onError={onError}
-          className={contain ? "size-full object-contain" : "size-full object-cover"}
-          data-testid="file-thumb"
-        />
+        contain ? (
+          // A page (PDF, Office document) as a sheet of paper on a darker tile.
+          <div className={PAGE_BACKDROP}>
+            {/* eslint-disable-next-line @next/next/no-img-element -- served by the API, not a static asset */}
+            <img src={url} data-src={src ?? undefined} alt="" decoding="async" draggable={false} onError={onError} className={PAGE_SHEET} data-testid="file-thumb" />
+          </div>
+        ) : (
+          // eslint-disable-next-line @next/next/no-img-element -- served by the API, not a static asset
+          <img src={url} data-src={src ?? undefined} alt="" decoding="async" draggable={false} onError={onError} className="size-full object-cover" data-testid="file-thumb" />
+        )
       ) : (
         <FileTypeIcon type={type} className="size-12 sm:size-14" />
       )}

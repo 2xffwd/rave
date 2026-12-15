@@ -138,12 +138,22 @@ describe("FileGrid", () => {
     expect(img("deck.pptx").className).toContain("object-contain");
     expect(img("IMG_0042.MOV").className).toContain("object-cover");
     // Still being made: the icon shows, the picture waits unseen; then it swaps in.
-    const box = img("letter.docx").parentElement!;
-    expect(img("letter.docx").className).toContain("opacity-0");
+    const sheet = () => img("letter.docx").parentElement!;
+    const box = sheet().parentElement!;
+    expect(sheet().className).toContain("opacity-0");
     expect(box.querySelector("svg")).not.toBeNull();
     fireEvent.load(img("letter.docx"));
-    expect(img("letter.docx").className).not.toContain("opacity-0");
+    expect(sheet().className).not.toContain("opacity-0");
     expect(box.querySelector("svg")).toBeNull();
+    const clip = img("IMG_0042.MOV");
+    expect(clip.className).toContain("opacity-0");
+    fireEvent.load(clip);
+    expect(img("IMG_0042.MOV").className).not.toContain("opacity-0");
+    // A page is a framed sheet on a darker backdrop; a video frame or picture is not.
+    expect(img("letter.docx").className).toContain("ring-1");
+    expect(sheet().className).toContain("bg-foreground/[0.07]");
+    expect(img("IMG_0042.MOV").className).not.toContain("ring-1");
+    expect(img("IMG_0042.MOV").parentElement!.className).not.toContain("bg-foreground/[0.07]");
     // None from the server: the icon stays.
     expect(within(tile("holiday.mp4")).queryByTestId("file-thumb")).toBeNull();
     expect(tile("holiday.mp4").querySelector("svg")).not.toBeNull();

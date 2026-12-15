@@ -182,6 +182,9 @@ describe("Mail attachments", () => {
       const beach = within(groups[1]).getByTestId("place-tile");
       expect((await within(beach).findByTestId("file-thumb")).getAttribute("data-src")).toContain("/messages/f-inbox/9/attachments/1/thumb?size=grid");
       await waitFor(() => expect(within(groups[0]).getAllByTestId("place-tile")[0].querySelector("img")!.className).toContain("object-contain"));
+      // The PDF page as a framed sheet, the photo without a frame.
+      expect(within(groups[0]).getAllByTestId("place-tile")[0].querySelector("img")!.className).toContain("ring-1");
+      expect(within(beach).getByTestId("file-thumb").className).not.toContain("ring-1");
       expect(screen.queryAllByTestId("mail-attachment")).toHaveLength(0);
 
       fireEvent.pointerDown(within(beach).getByRole("button", { name: "Actions for beach.jpg" }), { button: 0, ctrlKey: false });

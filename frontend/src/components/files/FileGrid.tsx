@@ -136,27 +136,37 @@ function Thumb({ item, fit }: { item: FileEntry; fit: "cover" | "page" | null })
   const [shown, setShown] = useState<string | null>(null);
   const loaded = !!url && shown === url;
   const icon = <FileTypeIcon type={item.file_type} className="size-12 sm:size-14" />;
+  const img = url && (
+    // eslint-disable-next-line @next/next/no-img-element -- an API image, not a static asset
+    <img
+      src={url}
+      data-src={fileThumbUrl(item)}
+      alt=""
+      decoding="async"
+      draggable={false}
+      onLoad={() => setShown(url)}
+      onError={onError}
+      // A page is shown whole as a sheet, a picture or a video frame fills the tile.
+      className={fit === "page" ? PAGE_SHEET : cn("absolute inset-0 size-full object-cover", !loaded && "opacity-0")}
+      data-testid="file-thumb"
+    />
+  );
   return (
     <div ref={target} className="relative flex size-full items-center justify-center">
       {!loaded && icon}
-      {url && (
-        // eslint-disable-next-line @next/next/no-img-element -- an API image, not a static asset
-        <img
-          src={url}
-          data-src={fileThumbUrl(item)}
-          alt=""
-          decoding="async"
-          draggable={false}
-          onLoad={() => setShown(url)}
-          onError={onError}
-          // A page is shown whole, a picture or a video frame fills the tile.
-          className={cn("absolute inset-0 size-full", fit === "page" ? "object-contain" : "object-cover", !loaded && "opacity-0")}
-          data-testid="file-thumb"
-        />
-      )}
+      {img && fit === "page" ? <div className={cn(PAGE_BACKDROP, !loaded && "opacity-0")}>{img}</div> : img}
     </div>
   );
 }
+
+/**
+ * Behind a page's thumbnail (a PDF, an Office document): a tile a shade
+ * darker in the light theme, so a white page stands out from the card.
+ */
+export const PAGE_BACKDROP = "absolute inset-0 flex items-center justify-center bg-foreground/[0.07] p-2 dark:bg-transparent sm:p-2.5";
+/** A page's thumbnail as a sheet of paper: whole, with a thin edge and a shadow. Not for photos. */
+export const PAGE_SHEET =
+  "max-h-full max-w-full rounded-[2px] bg-white object-contain shadow-[0_1px_3px_rgb(0_0_0/0.2)] ring-1 ring-black/10 dark:shadow-[0_1px_3px_rgb(0_0_0/0.6)] dark:ring-white/10";
 
 /** The tiles' layout: two or three across on a phone, as many as fit on a wider screen. */
 export const GRID_TILES = "grid grid-cols-2 gap-2 min-[420px]:grid-cols-3 sm:grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] sm:gap-3";
