@@ -159,4 +159,4 @@ The settings are then environment variables in the YAML (*Edit*), with the same 
 service), `RAVE_ADMINS`, `TRUSTED_PROXIES`, `RAVE_BUILTIN_IMAP` and `IMAP_HOST`,
 `RAVE_ADMIN_REQUIRE_2FA`, `MAIL_UID`/`MAIL_GID`, `WEBAUTHN_RP_ID`/`WEBAUTHN_RP_ORIGIN`. For IMAPS,
 remove the `#` in front of `- "993:993"` under `ports`. To stay on one release, put a version in
-the image tag (`rave-aio:0.16`). Tested on TrueNAS 25.10 and 27.0.
+the image tag (`rave-aio:0.18`). Tested on TrueNAS 25.10 and 27.0.

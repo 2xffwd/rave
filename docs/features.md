@@ -622,7 +622,8 @@ Your chats next to your mail, in the same app. The full guide: [Chat](chat.md).
 
 - **Networks:** WhatsApp, Signal, Telegram, Slack, Google Messages (SMS and RCS), Messenger,
   Instagram, LinkedIn, Bluesky and X through [mautrix](https://docs.mau.fi/bridges/) bridges on
-  an internal Matrix homeserver (the Docker stack's `chat` profile only), and your own Matrix
+  an internal Matrix homeserver (the Docker stack's `chat` profile, `rave-admin chat enable` on the
+  LXC install, or chat in the all-in-one image), and your own Matrix
   account on any homeserver (every install, with `MATRIX_EXTERNAL=on`), with emoji verification
   and the recovery key for end-to-end encryption. In the published images, off until the
   administrator sets it up; see the [known limits](chat.md#known-limits).
@@ -866,8 +867,8 @@ reading pane show a picture for each sender, from the first of these sources tha
 5. Otherwise the coloured letter, as before.
 
 **Relay senders.** Services that mail on someone's behalf from one shared address, with the
-person's name as the display name ("Derek Battams <notifications@github.com>", "Peter Meiser via
-LinkedIn", "Y. Vos (Jira)"), show the person's coloured letter (the colour from the name, the
+person's name as the display name ("Alex Doe <notifications@github.com>", "Sam Lee via
+LinkedIn", "J. Smith (Jira)"), show the person's coloured letter (the colour from the name, the
 suffixes "(via ...)", "(Google Docs)", "via ..." taken off) with the service's image, whatever the
 address finds above, as a small badge in the corner. An address is a relay when it is one of the
 known services (GitHub, GitLab, Atlassian, Bitbucket, Slack, Google Docs, Drive and Calendar,

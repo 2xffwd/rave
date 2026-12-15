@@ -77,7 +77,7 @@ Updates: Unraid marks the container when a new image is out (*Check for Updates*
 tab). *Apply update* pulls it and recreates the container; database migrations run at start. Read
 the [changelog](../CHANGELOG.md) first. The `latest` tag is the newest release and is rebuilt
 every week with Debian's and Dovecot's security fixes. To stay on one release, set *Repository* to
-a version, for example `ghcr.io/henrikekblad/rave-aio:0.11`.
+a version, for example `ghcr.io/henrikekblad/rave-aio:0.18`.
 
 ## Chat
 

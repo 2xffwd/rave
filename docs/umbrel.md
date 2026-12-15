@@ -157,12 +157,12 @@ printf '{"op":"set_password","username":"anna","password":"new password here"}' 
 - Dovecot and Tika are only on the app's own network (`internal`, with no way out); Rave is on
   umbrelOS's shared network too. Other apps reach neither Dovecot nor Tika.
 - Containers are named by umbrelOS (`rave_web_1`, `rave_dovecot_1`, `rave_tika_1`).
-- No Caddy, OCR, IMAPS for native mail apps, or `MAIL_PROXY_*`. For those, run the
+- No Caddy, document editors, IMAPS for native mail apps, or `MAIL_PROXY_*`. For those, run the
   [Docker stack](../deploy/stack/README.md) instead.
 - **Chat: your own Matrix account only.** With `MATRIX_EXTERNAL` set to `on` (the app's
   default; `off` under *Custom variables* turns it off), users can connect their own Matrix account
   (matrix.org or another homeserver) under Settings → Chat. The bridges (WhatsApp, Signal, ...)
-  need the Docker stack or the LXC install ([docs/chat.md](chat.md)).
+  need the Docker stack, the LXC install or the all-in-one image ([docs/chat.md](chat.md)).
 
 ## Getting Rave into the App Store
 
