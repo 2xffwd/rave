@@ -24,6 +24,8 @@ import { SettingsLoading, SettingsPage, SettingsRow, SettingsSection, StatusBadg
 import { confirmDialog } from "@/components/shared/ConfirmDialog";
 
 export const RELEASES_URL = "https://github.com/henrikekblad/rave/releases";
+/** docs/attachment-search.md: what Tika still adds, and how to run without it. */
+export const TIKA_OPTIONAL_DOCS_URL = "https://github.com/henrikekblad/rave/blob/main/docs/attachment-search.md#tika-optional";
 
 const IDLE_LABEL = {
   connected: { text: "idleConnected", tone: "ok" },
@@ -93,6 +95,33 @@ function AttachmentIndexRow({ search }: { search: SearchStatus }) {
   return (
     <SettingsRow id="setting-attachment-index" label={t("attachmentText")} description={description}>
       <StatusBadge tone={badge.tone}>{badge.text}</StatusBadge>
+    </SettingsRow>
+  );
+}
+
+/**
+ * Tika set up, though Rave reads attachment text itself (0.18 and later): it
+ * only adds the few types Rave does not read and is a second try. Not when
+ * Tika does the OCR (TIKA_OCR with the built-in OCR off): then it does more.
+ */
+function tikaIsOptional(search: SearchStatus): boolean {
+  return search.tika !== "off" && !!search.builtin_text && !(search.ocr && !search.builtin_ocr);
+}
+
+/** Administrators: Tika is optional now, with where the docs say more. */
+function TikaOptionalRow() {
+  const t = useTranslations("settings.status");
+  return (
+    <SettingsRow id="setting-tika-optional" label={t("tikaOptional")} description={t("tikaOptionalNote")}>
+      <a
+        href={TIKA_OPTIONAL_DOCS_URL}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="inline-flex items-center gap-1 text-sm font-medium text-primary underline-offset-4 hover:underline"
+      >
+        {t("tikaOptionalLink")}
+        <ExternalLink className="size-3.5" />
+      </a>
     </SettingsRow>
   );
 }
@@ -424,6 +453,8 @@ export function StatusSettings() {
             {status.search && (
               <>
                 <AttachmentIndexRow search={status.search} />
+                {/* sign_in is only sent to administrators (the server decides). */}
+                {status.sign_in != null && tikaIsOptional(status.search) && <TikaOptionalRow />}
                 <ServerSearchRow search={status.search} />
               </>
             )}
