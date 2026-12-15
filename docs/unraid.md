@@ -5,7 +5,7 @@ its mailbox store (Dovecot) and its chat inside and all data in one folder. Ever
 field in the container's template. It answers over plain http on your LAN, on port **3011**.
 
 You need Unraid 6.12 or later on amd64, and about 500 MB of free memory (more with the chat, 2 GB
-with Tika).
+with Tika). Rave's built-in OCR can take up to 1 GB more for a moment while it reads a scanned PDF or a photo (`OCR_MEMORY_MB`, one file at a time).
 
 ## Installing
 
@@ -31,7 +31,7 @@ The fields shown by default:
 |---|---|
 | Web UI port | `3011`, the port on the server |
 | Data | `/mnt/user/appdata/rave`: everything Rave keeps. A pool path (`/mnt/cache/appdata/rave`) or an exclusive share is faster for the databases and Dovecot's index files than a path through the user-share layer |
-| Tika URL | Empty, or the address of an `apache/tika` container for attachment search ([below](#attachment-search)) |
+| Tika URL | Empty (recommended), or the address of an `apache/tika` container for older formats such as xlsb and Word 95 ([below](#attachment-search)) |
 | Chat | `off`; `on` for WhatsApp, Signal and other networks in Rave ([below](#chat)) |
 | Chat bridges | `whatsapp,signal`: the networks, with the chat on |
 | Administrators | Empty: the login made on the first-run page is the administrator |
@@ -77,7 +77,7 @@ Updates: Unraid marks the container when a new image is out (*Check for Updates*
 tab). *Apply update* pulls it and recreates the container; database migrations run at start. Read
 the [changelog](../CHANGELOG.md) first. The `latest` tag is the newest release and is rebuilt
 every week with Debian's and Dovecot's security fixes. To stay on one release, set *Repository* to
-a version, for example `ghcr.io/henrikekblad/rave-aio:0.11`.
+a version, for example `ghcr.io/henrikekblad/rave-aio:0.18`.
 
 ## Chat
 
@@ -120,6 +120,17 @@ unpublished: it then is not reachable from your LAN at all.
 Settings → Server → Status then says *Tika (TIKA_URL) reads the other types*. Attachments that
 gave no text before are read again in the background
 ([how it works](attachment-search.md#how-it-works)).
+
+## Files
+
+Files, your own files and folders next to the mail with versions, a trash and every mail
+attachment in one place ([features](features.md#files)), is off until you turn it on: *Docker* tab → the Rave icon → *Edit* → *Add another Path, Port, Variable, Label or Device* → *Variable*, key `FILES_ENABLED`, value `true`, then *Apply*.
+Each user's files are kept under `rave/<user>/files/`, so they are in the backup of that
+folder and nowhere else. Each user may store 5 GB (`FILES_QUOTA_MB`, or a quota per user under
+Administration → Users), and one upload may be up to `FILES_MAX_UPLOAD_MB` (2 GB); a reverse
+proxy in front must accept bodies that large ([reverse proxy](reverse-proxy.md)). The document
+editors are not available here: they need a host name of their own, which only the
+[Docker stack](../deploy/stack/README.md#document-editors-beta) sets up.
 
 ## HTTPS and use from outside
 

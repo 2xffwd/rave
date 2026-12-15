@@ -8,7 +8,7 @@ attachment text itself; Tika adds rare formats). It answers over plain http on y
 
 You need TrueNAS SCALE or Community Edition (24.10 or later; tested on 25.10 and 27.0) with apps
 set up on a pool, and about 2 GB of free memory (500 MB without
-Tika).
+Tika). Rave's built-in OCR can take up to 1 GB more for a moment while it reads a scanned PDF or a photo (`OCR_MEMORY_MB`, one file at a time).
 
 ## Installing from the catalog
 
@@ -78,6 +78,17 @@ catalog app does not offer it yet; with the YAML below, change the image line an
 The catalog app follows Rave's releases: when a new version reaches the catalog, *Apps* shows
 *Update available* on the app, and *Update* pulls it and recreates the containers. Database
 migrations run at start. Read the [changelog](../CHANGELOG.md) first.
+
+## Files
+
+Files, your own files and folders next to the mail with versions, a trash and every mail
+attachment in one place ([features](features.md#files)), is off until you turn it on: *Apps* → *rave* → *Edit*, and under *Additional Environment Variables* add `FILES_ENABLED` with the value `true`, then *Save*.
+Each user's files are kept under `rave/<user>/files/`, so they are in the backup of that
+folder and nowhere else. Each user may store 5 GB (`FILES_QUOTA_MB`, or a quota per user under
+Administration → Users), and one upload may be up to `FILES_MAX_UPLOAD_MB` (2 GB); a reverse
+proxy in front must accept bodies that large ([reverse proxy](reverse-proxy.md)). The document
+editors are not available here: they need a host name of their own, which only the
+[Docker stack](../deploy/stack/README.md#document-editors-beta) sets up.
 
 ## HTTPS and use from outside
 
@@ -161,4 +172,4 @@ The settings are then environment variables in the YAML (*Edit*), with the same 
 service), `RAVE_ADMINS`, `TRUSTED_PROXIES`, `RAVE_BUILTIN_IMAP` and `IMAP_HOST`,
 `RAVE_ADMIN_REQUIRE_2FA`, `MAIL_UID`/`MAIL_GID`, `WEBAUTHN_RP_ID`/`WEBAUTHN_RP_ORIGIN`. For IMAPS,
 remove the `#` in front of `- "993:993"` under `ports`. To stay on one release, put a version in
-the image tag (`rave-aio:0.16`). Tested on TrueNAS 25.10 and 27.0.
+the image tag (`rave-aio:0.18`). Tested on TrueNAS 25.10 and 27.0.

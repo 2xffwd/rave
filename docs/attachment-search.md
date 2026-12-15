@@ -7,7 +7,7 @@ PDFs and images (photographed receipts, faxes, office scanners) are read by Rave
 [built-in OCR](#built-in-ocr). Rave's index then covers the whole mailbox, and the mail server no
 longer needs its own full-text index (Dovecot FTS) for Rave.
 
-An [Apache Tika](https://tika.apache.org/) server is optional ([Tika](#tika-optional)): it adds
+An [Apache Tika](https://tika.apache.org/) server is optional ([Tika](#optional-older-formats-tika)): it adds
 the rare formats Rave does not read and a second try for files Rave's readers fail on. Up to 0.17
 Tika read everything but the scans, and without it only attachment names were indexed.
 
@@ -47,7 +47,9 @@ Attachments sent as `application/octet-stream` are judged by their file name (`.
   character references (no "billion laughs"), and deep nesting costs no stack;
 - RTF groups nest at most 512 deep.
 
-## Tika (optional)
+<a id="tika-optional"></a>
+
+## Optional: older formats (Tika)
 
 Tika is a separate HTTP service; Rave sends it one attachment at a time. It is worth running
 only for the formats in the table that Rave does not read, or as a second reader: when Rave's
@@ -59,7 +61,7 @@ docker run -d --name tika --restart unless-stopped -p 127.0.0.1:9998:9998 apache
 ```
 
 or next to Rave in `docker-compose.yml` (the Rave stack has this as
-[`compose.tika.yml`](../deploy/stack/README.md#tika-optional)):
+[`compose.tika.yml`](../deploy/stack/README.md#optional-older-formats-tika)):
 
 ```yaml
 services:
@@ -82,7 +84,7 @@ whole (text layer and scans), as up to 0.17.
 |---|---|---|
 | `EXTRACT_MAX_BYTES` | `TIKA_MAX_BYTES` | Largest attachment (decoded) Rave reads itself; bigger ones go to Tika if it takes them, or are skipped. |
 | `EXTRACT_TIMEOUT_SECS` | `30` | How long Rave's own reader may take for one attachment. |
-| `TIKA_URL` | none | Optional Tika server, e.g. `http://tika:9998` ([Tika](#tika-optional)). |
+| `TIKA_URL` | none | Optional Tika server, e.g. `http://tika:9998` ([Tika](#optional-older-formats-tika)). |
 | `TIKA_MAX_BYTES` | `20971520` (20 MB) | Largest attachment (decoded) sent to Tika; bigger ones are skipped. |
 | `TIKA_TIMEOUT_SECS` | `30` | How long Tika may take for one attachment. |
 | `TIKA_CONTENT_TYPES` | see below | Comma-separated content types sent to Tika; `type/prefix*` matches a prefix. |

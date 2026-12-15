@@ -27,9 +27,11 @@ Both roles are the same image: the default command is the editors' nginx on port
 
 ## Running it
 
-With the Docker stack: [`deploy/stack/compose.editors.yml`](../stack/compose.editors.yml)
-(README, *Document editors*). It needs a second host name for the editors (`RAVE_OFFICE_DOMAIN`),
-best under the same domain as Rave's (`office.example.com` beside `mail.example.com`), and Files
+With the Docker stack: [`deploy/stack/compose.convert.yml`](../stack/compose.convert.yml) for
+the converter alone (previews, no second host name; README, *Office previews*), or
+[`deploy/stack/compose.editors.yml`](../stack/compose.editors.yml) for the editors and the
+converter (README, *Document editors*). The editors' file needs a second host name for the
+editors (`RAVE_OFFICE_DOMAIN`), best under the same domain as Rave's (`office.example.com` beside `mail.example.com`), and Files
 on (`FILES_ENABLED=true`).
 
 On its own, beside any Rave:
@@ -307,10 +309,11 @@ for each app (generic test documents only, never real ones in git).
 The versions are written into `bridge.html` at build time, so browsers load the new apps at
 new URLs and never mix cached files of two releases.
 
-## All-in-one image
+## All-in-one image and other installs
 
-Not in `rave-aio:full` yet: the editors need an origin of their own (a second published port or
-host name), which the single-container setups (Unraid, TrueNAS, CasaOS, Synology) would have to
-expose and proxy. Run this image beside the all-in-one container as above (both roles), with
+Only the Docker stack has the editors built in (`compose.editors.yml`). They are not in
+`rave-aio:full`, the CasaOS and umbrelOS apps or the LXC install yet: the editors need an origin of
+their own (a second published port or host name), which those setups would have to expose and
+proxy. Run this image beside the all-in-one container as above (both roles), with
 `OFFICE_EDITOR_URL` and `OFFICE_CLI_URL` set on Rave. Folding the converter into `:full` (it is
 one static binary plus the two CLIs, ~140 MB) is a follow-up.

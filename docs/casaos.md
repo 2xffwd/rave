@@ -3,11 +3,12 @@
 [CasaOS](https://casaos.zimaspace.com/) and [ZimaOS](https://www.zimaspace.com/zimaos) run apps
 from a Docker Compose file with some extra metadata. Rave's app
 ([deploy/casaos](../deploy/casaos/docker-compose.yml)) has the same pieces as the
-[Docker stack](../deploy/stack/README.md): Rave, Dovecot as the mailbox store, and Apache Tika
-for attachment search. It answers over plain http on your LAN, on port **3011**.
+[Docker stack](../deploy/stack/README.md): Rave, Dovecot as the mailbox store, and Apache Tika.
+Rave reads attachment text itself; Tika in the app only adds older formats (the app keeps it
+until 0.19). It answers over plain http on your LAN, on port **3011**.
 
 You need an amd64 or arm64 machine with about 2 GB of free memory. Tika takes up to 1.5 GB while
-it reads an attachment, and a few hundred MB when idle.
+it reads an attachment, and a few hundred MB when idle. Rave's built-in OCR can take up to 1 GB more for a moment while it reads a scanned PDF or a photo (`OCR_MEMORY_MB`, one file at a time).
 
 ## Installing
 
@@ -70,6 +71,17 @@ indexed for search, including the text in PDF and Office attachments.
 Back up all three together, and keep the backup as private as the mail: it holds the keys to the
 connected accounts. Uninstalling keeps these folders unless you tick *Delete userdata* (CasaOS) or
 *Delete app data* (ZimaOS); installing again picks them up.
+
+## Files
+
+Files, your own files and folders next to the mail with versions, a trash and every mail
+attachment in one place ([features](features.md#files)), is off until you turn it on: open the app's settings (CasaOS: the **⋮** on the Rave card → *Settings*; ZimaOS: the **⋯** → *Manage*), and on the **rave** tab add the environment variable `FILES_ENABLED` with the value `true`, then *Save*.
+Each user's files are kept under `/DATA/AppData/rave/data/<user>/files/`, so they are in the backup of that
+folder and nowhere else. Each user may store 5 GB (`FILES_QUOTA_MB`, or a quota per user under
+Administration → Users), and one upload may be up to `FILES_MAX_UPLOAD_MB` (2 GB); a reverse
+proxy in front must accept bodies that large ([reverse proxy](reverse-proxy.md)). The document
+editors are not available here: they need a host name of their own, which only the
+[Docker stack](../deploy/stack/README.md#document-editors-beta) sets up.
 
 ## HTTPS and use from outside
 
@@ -134,9 +146,9 @@ Or from the host's shell, with `docker exec -i rave` in front of `/app/rav-email
 - Port 3011 on every address of the host, instead of 127.0.0.1:3001.
 - The Dovecot and Tika settings are inside the compose file, because CasaOS has no place for
   extra files. The storage settings are the stack's defaults (Maildir++, UID 1000).
-- No Caddy, OCR, IMAPS for native mail apps, or `MAIL_PROXY_*`. For those, run the
+- No Caddy, document editors, IMAPS for native mail apps, or `MAIL_PROXY_*`. For those, run the
   [Docker stack](../deploy/stack/README.md) instead.
 - **Chat: your own Matrix account only.** With `MATRIX_EXTERNAL` set to `on` (the app's
   default; `off` turns it off), users can connect their own Matrix account (matrix.org or another
-  homeserver) under Settings → Chat. The bridges (WhatsApp, Signal, ...) need the Docker stack
-  or the LXC install ([docs/chat.md](chat.md)).
+  homeserver) under Settings → Chat. The bridges (WhatsApp, Signal, ...) need the Docker stack,
+  the LXC install or the all-in-one image ([docs/chat.md](chat.md)).

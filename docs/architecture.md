@@ -8,18 +8,20 @@ endpoint. The browser, installed PWA and Android app use that same server.
 flowchart LR
     Clients["Browser / PWA / Android shell"]
     Proxy["HTTPS reverse proxy"]
-    Rave["Rave · Axum<br/>Static web app, API, WebSocket, workers"]
+    Rave["Rave · Axum<br/>Static web app, API, WebSocket, workers<br/>Attachment text and OCR built in"]
     Mail["Primary IMAP mailbox<br/>Bundled Dovecot or existing server"]
     Providers["Connected mail accounts"]
     SMTP["SMTP submission server<br/>Default, connected account or custom"]
-    Data["Rave data directory<br/>SQLite and Tantivy"]
+    Data["Rave data directory<br/>SQLite, Tantivy and Files"]
     subgraph Optional["Optional integrations"]
-        Groupware["Calendar, contacts, tasks<br/>CalDAV and CardDAV servers<br/>Google Calendar, People and Tasks APIs via OAuth"]
+        Groupware["Calendar, contacts, tasks<br/>CalDAV and CardDAV servers<br/>Google Calendar, People, Tasks and Drive APIs via OAuth"]
         WebPush["Browser / PWA"]
         Relay["Push relay"]
         Android["Android app"]
-        Tika["Apache Tika"]
-        Office["Gotenberg"]
+        Tika["Apache Tika<br/>Older formats"]
+        Editors["Document editors<br/>rave-office, own origin"]
+        Converter["Office converter<br/>rave-office"]
+        Office["Gotenberg<br/>Spreadsheet previews"]
         Matrix["Matrix homeserver"]
         Bridges["Chat bridges"]
         Matrix --- Bridges
@@ -35,8 +37,10 @@ flowchart LR
     Rave -->|Web Push| WebPush
     Rave -->|Notifications| Relay
     Relay -->|FCM| Android
-    Rave -->|Extract attachment text| Tika
-    Rave -->|Render Office previews| Office
+    Clients -->|HTTPS| Editors
+    Rave -->|Older formats| Tika
+    Rave -->|Office previews| Converter
+    Rave -->|Spreadsheet previews| Office
     Rave <-->|Matrix client API| Matrix
 ```
 

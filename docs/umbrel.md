@@ -4,12 +4,13 @@
 (`umbrel-app.yml`) and a Docker Compose file. Rave's app
 ([deploy/umbrel/rave](../deploy/umbrel/rave/docker-compose.yml)) has the same pieces as the
 [Docker stack](../deploy/stack/README.md) and the [CasaOS app](casaos.md): Rave, Dovecot as the
-mailbox store, and Apache Tika for attachment search. umbrelOS opens it on port **3311**, over
+mailbox store, and Apache Tika. Rave reads attachment text itself; Tika in the app only adds
+older formats (the app keeps it until 0.19). umbrelOS opens it on port **3311**, over
 http and https, behind the Umbrel login.
 
 You need umbrelOS 2.0 or later (tested on 2.0.1) on an amd64 or arm64 machine with about 2 GB
 of free memory. Tika takes up to 1.5 GB while it reads an attachment, and a few hundred MB when
-idle.
+idle. Rave's built-in OCR can take up to 1 GB more for a moment while it reads a scanned PDF or a photo (`OCR_MEMORY_MB`, one file at a time).
 
 ## Installing
 
@@ -115,6 +116,17 @@ umbrelOS backups include them (except the image cache). Keep a backup as private
 holds the keys to the connected accounts. **Uninstalling deletes them**: export what you want to
 keep first (an administrator: Settings → Administration → Users → *Export*, a Maildir per user).
 
+## Files
+
+Files, your own files and folders next to the mail with versions, a trash and every mail
+attachment in one place ([features](features.md#files)), is off until you turn it on: under the app's *Custom variables* ([Settings](#settings)) set `FILES_ENABLED` to `true`.
+Each user's files are kept under `data/rave/<user>/files/`, so they are in the backup of that
+folder and nowhere else. Each user may store 5 GB (`FILES_QUOTA_MB`, or a quota per user under
+Administration → Users), and one upload may be up to `FILES_MAX_UPLOAD_MB` (2 GB); a reverse
+proxy in front must accept bodies that large ([reverse proxy](reverse-proxy.md)). The document
+editors are not available here: they need a host name of their own, which only the
+[Docker stack](../deploy/stack/README.md#document-editors-beta) sets up.
+
 ## HTTPS and use from outside
 
 umbrelOS serves Rave's port over https too (`https://umbrel.local:3311`), with a certificate of
@@ -157,12 +169,12 @@ printf '{"op":"set_password","username":"anna","password":"new password here"}' 
 - Dovecot and Tika are only on the app's own network (`internal`, with no way out); Rave is on
   umbrelOS's shared network too. Other apps reach neither Dovecot nor Tika.
 - Containers are named by umbrelOS (`rave_web_1`, `rave_dovecot_1`, `rave_tika_1`).
-- No Caddy, OCR, IMAPS for native mail apps, or `MAIL_PROXY_*`. For those, run the
+- No Caddy, document editors, IMAPS for native mail apps, or `MAIL_PROXY_*`. For those, run the
   [Docker stack](../deploy/stack/README.md) instead.
 - **Chat: your own Matrix account only.** With `MATRIX_EXTERNAL` set to `on` (the app's
   default; `off` under *Custom variables* turns it off), users can connect their own Matrix account
   (matrix.org or another homeserver) under Settings → Chat. The bridges (WhatsApp, Signal, ...)
-  need the Docker stack or the LXC install ([docs/chat.md](chat.md)).
+  need the Docker stack, the LXC install or the all-in-one image ([docs/chat.md](chat.md)).
 
 ## Getting Rave into the App Store
 

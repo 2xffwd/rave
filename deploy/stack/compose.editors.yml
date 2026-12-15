@@ -10,8 +10,9 @@
 #
 # Two services from one image (deploy/office): `office` serves ArtCraft's
 # editors (WordCraft, GridCraft, DeckCraft, PdfCraft, PhotoCraft) to the
-# browser; `office-convert` turns doc/docx/ppt/pptx into PDF for the preview
-# with ArtCraft's command-line tools, on a network of its own with no way out.
+# browser; `office-convert` (defined in compose.convert.yml, which this file
+# extends) turns doc/docx/odt/rtf/ppt/pptx into PDF for the preview with
+# ArtCraft's command-line tools, on a network of its own with no way out.
 # With compose.office.yml too, Gotenberg keeps spreadsheets and the other
 # formats and takes over when the tools fail. See README, "Document editors".
 services:
@@ -47,34 +48,11 @@ services:
       - edge
 
   office-convert:
-    image: ${RAVE_OFFICE_IMAGE:-ghcr.io/henrikekblad/rave-office:0.18.0}
-    restart: unless-stopped
-    command: ["convert"]
-    environment:
-      # Above OFFICE_PREVIEW_MAX_MB (25 by default; Rave sends nothing larger).
-      CONVERT_MAX_MB: ${RAVE_OFFICE_CONVERT_MAX_MB:-30}
-      CONVERT_TIMEOUT_SECS: ${OFFICE_PREVIEW_TIMEOUT_SECS:-60}
-      CONVERT_CONCURRENCY: ${RAVE_OFFICE_CONVERT_CONCURRENCY:-2}
-    # It reads untrusted files: memory, CPU and processes capped, nothing in
-    # the image changed, the files being converted in memory only.
-    mem_limit: ${RAVE_OFFICE_CONVERT_MEMORY:-1g}
-    cpus: ${RAVE_OFFICE_CONVERT_CPUS:-1}
-    pids_limit: 128
-    read_only: true
-    tmpfs:
-      - /tmp:size=512m
-    security_opt:
-      - no-new-privileges:true
-    cap_drop:
-      - ALL
-    healthcheck:
-      test: ["CMD", "rave-office-convert", "--healthcheck"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-    # No published port and no internet; only Rave joins its network.
-    networks:
-      - office-cli
+    # The converter of compose.convert.yml, defined there once: this file
+    # alone and together with it give the same service.
+    extends:
+      file: compose.convert.yml
+      service: office-convert
 
   rave:
     environment:

@@ -1,13 +1,13 @@
 # Getting started and running Rave
 
 You need a machine that runs Docker with the compose plugin (a NAS, a VPS, a home server), about
-2 GB of free memory, and for use from other devices a host name with HTTPS.
+1 GB of free memory, and for use from other devices a host name with HTTPS.
 
 ## The stack
 
 **The stack** ([deploy/stack](../deploy/stack/README.md)): Rave, a preconfigured Dovecot that stores
-the mail, in one Compose file; Rave reads attachment text itself, and Apache Tika is an optional
-extra.
+the mail, in one Compose file; Rave reads attachment text itself (Apache Tika is only an option for
+older formats).
 
 ```bash
 git clone https://github.com/henrikekblad/rave.git
@@ -37,8 +37,7 @@ shell: [CasaOS and ZimaOS](casaos.md).
 
 **On Unraid, TrueNAS SCALE or Synology DSM:** Rave, Dovecot and the chat in one container with
 one data folder, every setting in the platform's form or an env file
-([.env.example](../deploy/aio/.env.example)), and optionally Tika as a
-second container, or the `full` image with Tika and Office previews inside: [Unraid](unraid.md), [TrueNAS SCALE](truenas.md) (in the apps catalog),
+([.env.example](../deploy/aio/.env.example)), or the `full` image with Office previews (and Tika, for older formats) inside: [Unraid](unraid.md), [TrueNAS SCALE](truenas.md) (in the apps catalog),
 [Synology DSM](synology.md) ([the image](../deploy/aio/README.md)).
 
 **From outside your home:** the home-server apps answer over plain http on the LAN; for your phone
@@ -95,7 +94,10 @@ Podman: [Virtualmin](virtualmin.md).
 - **Updates:** `./rave-stack update` in the stack (the release's compose and Dovecot files too,
   keeping your changes; [details](../deploy/stack/README.md#upgrading)), `rave-admin update` for
   the Proxmox/LXC install; `docker compose pull && docker compose up -d` for Rave alone. Migrations run at start. Images:
-  `latest`, `sha-<commit>` per build, and version tags such as `0.3.0`.
+  `latest`, `sha-<commit>` per build, and version tags such as `0.18.0`.
+- **Files:** off until you set `FILES_ENABLED=true`; the document editors (beta) also need the
+  `rave-office` image at a host name of its own
+  ([Document editors](../deploy/stack/README.md#document-editors-beta)).
 - **Configuration:** [all settings](configuration.md).
 - **Phones and desktops:** [Browser, PWA and Android app](apps.md); from outside your home:
   [remote access](remote-access.md).

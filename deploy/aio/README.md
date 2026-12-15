@@ -9,7 +9,7 @@ configuration as the [Docker stack](../stack/README.md), in two variants:
 | Tag | Inside | Size (amd64; download) |
 |---|---|---|
 | `latest`, `<version>` | Rave, Dovecot, the chat: the internal Matrix homeserver (Continuwuity) and the WhatsApp, Signal, Telegram and Google Messages bridges, and ffmpeg for them | 700 MB; 250 MB |
-| `full`, `<version>-full` | All of that with every bridge (also Messenger, Instagram, Slack, LinkedIn, Bluesky, X), plus Apache Tika (attachment search) and Gotenberg with LibreOffice (Office previews) | 1.85 GB; 760 MB |
+| `full`, `<version>-full` | All of that with every bridge (also Messenger, Instagram, Slack, LinkedIn, Bluesky, X), plus Apache Tika (older formats) and Gotenberg with LibreOffice (Office previews) | 1.85 GB; 760 MB |
 
 - **One data folder**, mapped to `/data`.
 - **Settings are environment variables**, and nothing else: the platform's form, or an env file
@@ -343,11 +343,11 @@ labels `se.sensnology.rave.version`, `se.sensnology.rave.dovecot-version` and
 From the repository root:
 
 ```bash
-docker build -f deploy/aio/Dockerfile --build-arg RAVE_IMAGE=ghcr.io/henrikekblad/rave:0.14.0 -t rave-aio .
+docker build -f deploy/aio/Dockerfile --build-arg RAVE_IMAGE=ghcr.io/henrikekblad/rave:0.18.0 -t rave-aio .
 docker build -f deploy/aio/Dockerfile --build-arg AIO_VARIANT=full \
-  --build-arg RAVE_IMAGE=ghcr.io/henrikekblad/rave:0.14.0 -t rave-aio:full .
+  --build-arg RAVE_IMAGE=ghcr.io/henrikekblad/rave:0.18.0 -t rave-aio:full .
 deploy/aio/test.sh                                     # builds Rave from this checkout first
-RAVE_TEST_IMAGE=ghcr.io/henrikekblad/rave:0.14.0 deploy/aio/test.sh
+RAVE_TEST_IMAGE=ghcr.io/henrikekblad/rave:0.18.0 deploy/aio/test.sh
 RAVE_AIO_TEST_IMAGE=rave-aio:full deploy/aio/test.sh   # an AIO image as it is
 ```
 
