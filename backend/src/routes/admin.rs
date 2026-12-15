@@ -966,7 +966,7 @@ pub async fn start_export(
     for h in &hashes {
         crate::internal_stats::flush_user(&services.db_pool_manager, h).await;
     }
-    let plan = match ExportPlan::gather(&doveadm, &login, &services.config.data_dir, &hashes).await {
+    let plan = match ExportPlan::gather(&doveadm, &login, &services.config.data_dir, services.config.files_dir(), &hashes).await {
         Ok(p) => p,
         Err(e) => return doveadm_error(e),
     };

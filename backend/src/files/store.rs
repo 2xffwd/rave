@@ -1,14 +1,22 @@
-//! The blob store under `DATA_DIR/<user>/files`: every content once, named
+//! The blob store under `DATA_DIR/<user>/files`, or `FILES_DIR/<user>` when
+//! `FILES_DIR` is set (a NAS share for the growing part; the rows stay in
+//! the user's database in `DATA_DIR`): every content once, named
 //! by its SHA-256 (`blobs/<first two hex>/<sha256>`), immutable. A write
 //! streams into `tmp/` while it is hashed and counted ([`stage`]), is moved
 //! into place ([`Staged::place`]) and only then gets its database rows, in
 //! one transaction: a crash leaves a stray file in `tmp/` (removed at the
 //! next start, [`sweep_tmp`]) or an unreferenced blob (removed by
-//! [`sweep_orphans`]), never a row without its bytes.
+//! [`sweep_orphans`]), never a row without its bytes. `tmp/` is inside the
+//! store's own directory, so placing a blob is a rename within one file
+//! system wherever `FILES_DIR` is.
 //!
 //! Placing a blob and recording it, and removing rows and then their blobs,
 //! each run under the user's [`lock`]: otherwise a blob found already in
 //! place could be deleted by an emptied trash between the two steps.
+//!
+//! With `FILES_DIR` set, [`misplaced`] tells when a user's files are not
+//! where the rows expect them (left in `DATA_DIR`, or the share missing):
+//! Files is then refused for that user rather than shown without its bytes.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -20,7 +28,7 @@ use futures::{Stream, StreamExt};
 use sha2::{Digest, Sha256};
 use tokio::io::AsyncWriteExt;
 
-/// The directory below the user's.
+/// The directory below the user's in `DATA_DIR` (without `FILES_DIR`).
 pub const DIR: &str = "files";
 const BLOBS: &str = "blobs";
 const TMP: &str = "tmp";
@@ -42,32 +50,56 @@ pub const ORPHAN_MAX_AGE: Duration = Duration::from_secs(3600);
 pub struct Store {
     /// `DATA_DIR/<user>`.
     user_dir: PathBuf,
+    /// `DATA_DIR/<user>/files`, or `FILES_DIR/<user>`.
+    root: PathBuf,
+    /// `FILES_DIR` is set: `root` is not below `user_dir`.
+    separate: bool,
 }
 
 impl Store {
-    /// `None` for a user hash that is not one (it names a directory).
-    pub fn for_user(data_dir: &str, user_hash: &str) -> Option<Self> {
-        crate::db::pool::valid_user_hash(user_hash).then(|| Self { user_dir: Path::new(data_dir).join(user_hash) })
+    /// The user's store: below `files_dir` (`FILES_DIR`) when set, else in
+    /// `data_dir`. `None` for a user hash that is not one (it names a
+    /// directory).
+    pub fn for_user(data_dir: &str, files_dir: Option<&str>, user_hash: &str) -> Option<Self> {
+        if !crate::db::pool::valid_user_hash(user_hash) {
+            return None;
+        }
+        let user_dir = Path::new(data_dir).join(user_hash);
+        Some(match files_dir {
+            Some(f) => Self { root: Path::new(f).join(user_hash), user_dir, separate: true },
+            None => Self { root: user_dir.join(DIR), user_dir, separate: false },
+        })
+    }
+
+    /// [`Store::for_user`] as configured (`DATA_DIR`, `FILES_DIR`).
+    pub fn of(config: &crate::config::AppConfig, user_hash: &str) -> Option<Self> {
+        Self::for_user(&config.data_dir, config.files_dir(), user_hash)
     }
 
     pub fn root(&self) -> PathBuf {
-        self.user_dir.join(DIR)
+        self.root.clone()
+    }
+
+    /// With `FILES_DIR` set: where the files were kept without it
+    /// (`DATA_DIR/<user>/files`).
+    pub fn legacy_root(&self) -> Option<PathBuf> {
+        self.separate.then(|| self.user_dir.join(DIR))
     }
 
     fn tmp_dir(&self) -> PathBuf {
-        self.root().join(TMP)
+        self.root.join(TMP)
     }
 
     /// Where the blob `sha256` (64 lower-case hex digits) is kept.
     pub fn blob_path(&self, sha256: &str) -> PathBuf {
         let prefix = sha256.get(..2).unwrap_or("00");
-        self.root().join(BLOBS).join(prefix).join(sha256)
+        self.root.join(BLOBS).join(prefix).join(sha256)
     }
 
     /// Where the thumbnail of the blob `sha256` is kept (`files::thumbs`).
     pub fn thumb_path(&self, sha256: &str) -> PathBuf {
         let prefix = sha256.get(..2).unwrap_or("00");
-        self.root().join(THUMBS).join(prefix).join(sha256)
+        self.root.join(THUMBS).join(prefix).join(sha256)
     }
 
     /// The blob's path relative to the user's directory (the export manifest).
@@ -75,16 +107,83 @@ impl Store {
         format!("{DIR}/{BLOBS}/{}/{sha256}", sha256.get(..2).unwrap_or("00"))
     }
 
-    /// Make `files/tmp`, but never the user's directory itself: a user who
-    /// is being deleted (it was moved away) gets an error, not a new one.
+    /// Make `tmp/` (and with `FILES_DIR` the user's directory there), but
+    /// never the user's directory in `DATA_DIR`: a user who is being
+    /// deleted (it was moved away) gets an error, not a new one.
     async fn ensure_tmp(&self) -> std::io::Result<PathBuf> {
         if !tokio::fs::metadata(&self.user_dir).await.map(|m| m.is_dir()).unwrap_or(false) {
             return Err(std::io::Error::new(std::io::ErrorKind::NotFound, "no user directory"));
+        }
+        if self.separate && !tokio::fs::metadata(&self.root).await.map(|m| m.is_dir()).unwrap_or(false) {
+            make_private_dir(&self.root)?;
         }
         let tmp = self.tmp_dir();
         tokio::fs::create_dir_all(&tmp).await?;
         Ok(tmp)
     }
+}
+
+/// `FILES_DIR/<user>`, only its owner may enter (0700); its parent
+/// (`FILES_DIR`) must exist, it is never made here.
+fn make_private_dir(path: &Path) -> std::io::Result<()> {
+    let mut b = std::fs::DirBuilder::new();
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o700);
+    match b.create(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists && path.is_dir() => Ok(()),
+        r => r,
+    }
+}
+
+/// Why a user's files are not where the rows expect them (`FILES_DIR`).
+#[derive(Debug, Clone, PartialEq)]
+pub enum Misplaced {
+    /// Blobs are still in `DATA_DIR/<user>/files` (FILES_DIR set later and
+    /// the files not moved).
+    LeftBehind { old: PathBuf, new: PathBuf },
+    /// The rows list files but `FILES_DIR/<user>` has no blobs directory
+    /// (the share not mounted, or the files not moved back after FILES_DIR
+    /// changed).
+    Missing { root: PathBuf },
+}
+
+impl Misplaced {
+    /// For the log (paths for the administrator; never shown to the user).
+    pub fn log_message(&self) -> String {
+        match self {
+            Misplaced::LeftBehind { old, new } => format!(
+                "Files: FILES_DIR is set, but this user's files are still in {}. Files is refused for the user until they \
+                 are moved to {} (stop Rave, run `rav-email-server files-move`, start it) or FILES_DIR is unset. \
+                 Nothing was deleted.",
+                old.display(),
+                new.display()
+            ),
+            Misplaced::Missing { root } => format!(
+                "Files: the user's files are listed in the database but {} (FILES_DIR) has none: is the share mounted, \
+                 or were the files moved elsewhere? Files is refused for the user until they are back. Nothing was deleted.",
+                root.display()
+            ),
+        }
+    }
+}
+
+/// Whether `dir` has any entry (a missing one has none).
+fn has_entries(dir: &Path) -> bool {
+    std::fs::read_dir(dir).is_ok_and(|mut d| d.next().is_some())
+}
+
+/// With `FILES_DIR` set: where the user's files are not where they should
+/// be (blocking). `has_files`: the user's database lists versions (so
+/// blobs must exist). Without `FILES_DIR` always `None` (as before).
+pub fn misplaced(store: &Store, has_files: bool) -> Option<Misplaced> {
+    let old = store.legacy_root()?;
+    if has_entries(&old.join(BLOBS)) {
+        return Some(Misplaced::LeftBehind { old, new: store.root() });
+    }
+    if has_files && !store.root.join(BLOBS).is_dir() {
+        return Some(Misplaced::Missing { root: store.root() });
+    }
+    None
 }
 
 /// Why a write stopped.
@@ -370,13 +469,13 @@ mod tests {
     fn store() -> (tempfile::TempDir, Store) {
         let dir = tempfile::TempDir::new().unwrap();
         std::fs::create_dir_all(dir.path().join("ab12")).unwrap();
-        let store = Store::for_user(dir.path().to_str().unwrap(), "ab12").unwrap();
+        let store = Store::for_user(dir.path().to_str().unwrap(), None, "ab12").unwrap();
         (dir, store)
     }
 
     fn slot() -> Slot {
         let dir = std::env::temp_dir().join(format!("t{}", uuid::Uuid::new_v4().simple()));
-        begin_upload(&Store { user_dir: dir }).unwrap()
+        begin_upload(&Store { root: dir.join(DIR), user_dir: dir, separate: false }).unwrap()
     }
 
     fn chunks(parts: &[&'static [u8]]) -> impl Stream<Item = Result<Bytes, std::io::Error>> + Unpin {
@@ -435,10 +534,15 @@ mod tests {
     #[tokio::test]
     async fn never_makes_the_user_directory() {
         let dir = tempfile::TempDir::new().unwrap();
-        let store = Store::for_user(dir.path().to_str().unwrap(), "cd34").unwrap();
-        assert!(matches!(stage_bytes(&store, b"x".to_vec(), 10, 10, &mut slot()).await, Err(StageError::Io(_))));
-        assert!(!dir.path().join("cd34").exists());
-        assert!(Store::for_user(dir.path().to_str().unwrap(), "../x").is_none());
+        let files = dir.path().join("files");
+        std::fs::create_dir(&files).unwrap();
+        for files_dir in [None, files.to_str()] {
+            let store = Store::for_user(dir.path().to_str().unwrap(), files_dir, "cd34").unwrap();
+            assert!(matches!(stage_bytes(&store, b"x".to_vec(), 10, 10, &mut slot()).await, Err(StageError::Io(_))));
+            assert!(!dir.path().join("cd34").exists());
+            assert!(!files.join("cd34").exists(), "nor its directory in FILES_DIR");
+            assert!(Store::for_user(dir.path().to_str().unwrap(), files_dir, "../x").is_none());
+        }
     }
 
     #[test]
@@ -457,5 +561,60 @@ mod tests {
         let known = [sha.clone()].into_iter().collect();
         assert_eq!(sweep_orphans(&store, &known, Duration::ZERO), 0);
         assert_eq!(sweep_orphans(&store, &Default::default(), Duration::ZERO), 1);
+    }
+
+    /// With FILES_DIR the store is `FILES_DIR/<user>` (made 0700 at the first
+    /// write), its `tmp/` beside the blobs (so placing is a rename on one
+    /// file system), and nothing is written in `DATA_DIR/<user>`.
+    #[tokio::test]
+    async fn files_dir_keeps_the_blobs_and_their_tmp_on_the_share() {
+        let data = tempfile::TempDir::new().unwrap();
+        let share = tempfile::TempDir::new().unwrap();
+        std::fs::create_dir_all(data.path().join("ab12")).unwrap();
+        let store = Store::for_user(data.path().to_str().unwrap(), share.path().to_str(), "ab12").unwrap();
+        assert_eq!(store.root(), share.path().join("ab12"));
+        assert_eq!(store.legacy_root(), Some(data.path().join("ab12").join(DIR)));
+        assert_eq!(store.thumb_path(&"cd".repeat(32)), share.path().join("ab12/thumbs/cd").join("cd".repeat(32)));
+        let staged = stage_bytes(&store, b"hello".to_vec(), 100, 100, &mut slot()).await.unwrap();
+        assert!(staged.path.starts_with(share.path().join("ab12/tmp")), "staged inside FILES_DIR");
+        let sha = staged.sha256.clone();
+        staged.place(&store).unwrap();
+        assert_eq!(std::fs::read(share.path().join("ab12/blobs").join(&sha[..2]).join(&sha)).unwrap(), b"hello");
+        assert!(!data.path().join("ab12").join(DIR).exists(), "nothing in DATA_DIR");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(std::fs::metadata(share.path().join("ab12")).unwrap().permissions().mode() & 0o777, 0o700);
+        }
+        assert_eq!(misplaced(&store, true), None);
+        // Without FILES_DIR there is no other place to look at.
+        let plain = Store::for_user(data.path().to_str().unwrap(), None, "ab12").unwrap();
+        assert_eq!(plain.legacy_root(), None);
+        assert_eq!(misplaced(&plain, true), None, "unset: as before, never refused");
+    }
+
+    /// FILES_DIR set while the files are still in DATA_DIR, or the share
+    /// not there: refused, never shown empty.
+    #[test]
+    fn misplaced_files_are_told() {
+        let data = tempfile::TempDir::new().unwrap();
+        let share = tempfile::TempDir::new().unwrap();
+        let store = Store::for_user(data.path().to_str().unwrap(), share.path().to_str(), "ab12").unwrap();
+        // A new user: nothing anywhere, nothing listed.
+        assert_eq!(misplaced(&store, false), None);
+        // Listed in the database, nothing on the share (not mounted).
+        assert_eq!(misplaced(&store, true), Some(Misplaced::Missing { root: share.path().join("ab12") }));
+        // Left in DATA_DIR: told even when the share has some (a half move).
+        let old = data.path().join("ab12/files/blobs/aa");
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(old.join("aa".repeat(32)), b"x").unwrap();
+        std::fs::create_dir_all(share.path().join("ab12/blobs")).unwrap();
+        let m = misplaced(&store, true).unwrap();
+        assert_eq!(m, Misplaced::LeftBehind { old: data.path().join("ab12/files"), new: share.path().join("ab12") });
+        assert!(m.log_message().contains("files-move"));
+        assert_eq!(misplaced(&store, false), Some(m), "whether or not the rows list any");
+        // Moved: fine (an empty blobs directory left behind is no data).
+        std::fs::remove_dir_all(&old).unwrap();
+        assert_eq!(misplaced(&store, true), None);
     }
 }

@@ -339,8 +339,8 @@ pub async fn settle(ctx: &UserServices, config: &AppConfig, login: &str, resolve
     }
     close_search_index(ctx, &from).await;
     close_pool(&ctx.db_pool_manager, &from).await;
-    let (dir, f, to) = (ctx.data_dir.clone(), from.clone(), key.clone());
-    let moved = tokio::task::spawn_blocking(move || rename_user_dir(Path::new(&dir), &f, &to))
+    let (dir, files, f, to) = (ctx.data_dir.clone(), ctx.files_dir.clone(), from.clone(), key.clone());
+    let moved = tokio::task::spawn_blocking(move || rename_user_dir(Path::new(&dir), files.as_deref().map(Path::new), &f, &to))
         .await
         .map_err(|e| format!("Moving the data directory failed: {e}"))
         .and_then(|r| r);

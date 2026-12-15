@@ -55,6 +55,8 @@ pub struct Indexer {
     engine: Arc<SearchEngine>,
     pools: Arc<DbPoolManager>,
     data_dir: String,
+    /// `FILES_DIR`, when set.
+    files_dir: Option<String>,
 }
 
 static GLOBAL: OnceLock<Arc<Indexer>> = OnceLock::new();
@@ -101,7 +103,7 @@ pub fn spawn(config: Arc<AppConfig>, engine: Arc<SearchEngine>, pools: Arc<DbPoo
     if !config.files_enabled {
         return;
     }
-    let ix = Arc::new(Indexer::new(engine, pools, config.data_dir.clone()));
+    let ix = Arc::new(Indexer::new(engine, pools, config.data_dir.clone(), config.files_dir().map(str::to_string)));
     if GLOBAL.set(ix.clone()).is_err() {
         return;
     }
@@ -134,8 +136,8 @@ pub enum Turn {
 }
 
 impl Indexer {
-    pub fn new(engine: Arc<SearchEngine>, pools: Arc<DbPoolManager>, data_dir: String) -> Self {
-        Self { engine, pools, data_dir }
+    pub fn new(engine: Arc<SearchEngine>, pools: Arc<DbPoolManager>, data_dir: String, files_dir: Option<String>) -> Self {
+        Self { engine, pools, data_dir, files_dir }
     }
 
     /// Reconcile the user's index with their files; new contents are queued
@@ -196,7 +198,7 @@ impl Indexer {
     async fn backfill(&self) {
         let x = crate::search::extract::global().cloned();
         let mut queued = 0usize;
-        for user in super::users_with_files(&self.data_dir) {
+        for user in super::users_with_files(&self.data_dir, self.files_dir.as_deref()) {
             if self.pools.gate().is_deleted(&user) {
                 continue;
             }
@@ -266,7 +268,12 @@ impl Indexer {
         let ix = tokio::task::spawn_blocking(move || engine.open_files_index(&u)).await.map_err(|e| e.to_string())??;
         let ix2 = ix.clone();
         let due = tokio::task::spawn_blocking(move || ix2.due(now(), max * 4)).await.map_err(|e| e.to_string())??;
-        let Some(store) = super::store::Store::for_user(&self.data_dir, user) else { return Ok(Turn::Idle) };
+        let Some(store) = super::store::Store::for_user(&self.data_dir, self.files_dir.as_deref(), user) else { return Ok(Turn::Idle) };
+        // Files not where the rows expect them (FILES_DIR): not read, or every
+        // one would be recorded as giving no text.
+        if super::check_placement_in(&self.data_dir, self.files_dir.as_deref(), &self.pools, user).await.is_err() {
+            return Ok(Turn::Idle);
+        }
         let mut read = 0usize;
         let mut seen = std::collections::HashSet::new();
         for d in due {

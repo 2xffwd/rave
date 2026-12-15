@@ -44,6 +44,9 @@ pub struct ExportPlan {
     pub rave_dirs: Vec<(String, PathBuf)>,
     /// DATA_DIR: where the database snapshot is made for a moment.
     pub data_dir: PathBuf,
+    /// FILES_DIR, when set: a data directory's files are exported from
+    /// `FILES_DIR/<its name>` (when there) into its `files/`, as without.
+    pub files_dir: Option<PathBuf>,
 }
 
 /// `manifest.json`, the archive's last entry.
@@ -80,6 +83,7 @@ impl ExportPlan {
         doveadm: &Doveadm,
         login: &str,
         data_dir: &str,
+        files_dir: Option<&str>,
         hashes: &[String],
     ) -> Result<Self, DoveadmError> {
         let mailboxes = doveadm.mailboxes(login).await?;
@@ -105,6 +109,7 @@ impl ExportPlan {
             sieve,
             rave_dirs,
             data_dir: PathBuf::from(data_dir),
+            files_dir: files_dir.map(PathBuf::from),
         })
     }
 
@@ -302,11 +307,19 @@ impl<W: Write> Archive<W> {
         Ok(count)
     }
 
-    /// A data directory of the user's; returns the number of files.
-    fn rave_dir(&mut self, name: &str, dir: &Path, data_dir: &Path) -> io::Result<u64> {
+    /// A data directory of the user's; returns the number of files. Its
+    /// Files store is `files/` in it, or `files` (`FILES_DIR/<user>`) when
+    /// given: exported as `files/` either way.
+    fn rave_dir(&mut self, name: &str, dir: &Path, files: Option<&Path>, data_dir: &Path) -> io::Result<u64> {
         self.dir(name)?;
-        let mut files = 0;
+        let mut count = 0;
         let mut stack = vec![(dir.to_path_buf(), name.to_string())];
+        if let Some(f) = files {
+            let dst = format!("{name}/{}", crate::files::store::DIR);
+            self.dir(&dst)?;
+            stack.push((f.to_path_buf(), dst));
+        }
+        let store_root = files.map(Path::to_path_buf).unwrap_or_else(|| dir.join(crate::files::store::DIR));
         while let Some((src, dst)) = stack.pop() {
             let mut entries: Vec<_> = std::fs::read_dir(&src).into_iter().flatten().flatten().collect();
             entries.sort_by_key(|e| e.file_name());
@@ -320,8 +333,13 @@ impl<W: Write> Archive<W> {
                 if t.is_dir() && src == dir && (file_name == crate::office_preview::CACHE_DIR || file_name == crate::files::mail_thumbs::DIR) {
                     continue;
                 }
+                // The store is exported from FILES_DIR (an old `files/` left in
+                // DATA_DIR would clash with it).
+                if t.is_dir() && src == dir && files.is_some() && file_name == crate::files::store::DIR {
+                    continue;
+                }
                 // Uploads that never finished, and thumbnails (made again on view).
-                if t.is_dir() && src == dir.join(crate::files::store::DIR) && (file_name == "tmp" || file_name == crate::files::store::THUMBS) {
+                if t.is_dir() && src == store_root && (file_name == "tmp" || file_name == crate::files::store::THUMBS) {
                     continue;
                 }
                 if t.is_dir() {
@@ -352,10 +370,10 @@ impl<W: Write> Archive<W> {
                 let Ok(f) = File::open(&source) else { continue };
                 let meta = f.metadata()?;
                 self.file(&path, meta.len(), mtime(&meta), f)?;
-                files += 1;
+                count += 1;
             }
         }
-        Ok(files)
+        Ok(count)
     }
 }
 
@@ -387,7 +405,9 @@ pub fn write_archive<W: Write>(plan: &ExportPlan, out: W) -> io::Result<(Manifes
 
     let (mut rave_files, mut files) = (0, 0);
     for (name, dir) in &plan.rave_dirs {
-        rave_files += a.rave_dir(name, dir, &plan.data_dir)?;
+        // FILES_DIR/<user>, when set and there (else what DATA_DIR has).
+        let store = plan.files_dir.as_ref().and_then(|f| dir.file_name().map(|h| f.join(h))).filter(|d| d.is_dir());
+        rave_files += a.rave_dir(name, dir, store.as_deref(), &plan.data_dir)?;
         files += a.files_manifest(name, dir)?;
     }
 
@@ -542,7 +562,7 @@ mod tests {
 
     async fn plan(f: &Fixture) -> ExportPlan {
         let api = Doveadm::with_key(&f.url, KEY);
-        ExportPlan::gather(&api, "anna@example.com", f.data_dir.to_str().unwrap(), &["aa11".into(), "nope".into()])
+        ExportPlan::gather(&api, "anna@example.com", f.data_dir.to_str().unwrap(), None, &["aa11".into(), "nope".into()])
             .await
             .unwrap()
     }
@@ -597,7 +617,7 @@ mod tests {
         let data_dir = tmp.path().join("data");
         let user_dir = data_dir.join("bb22");
         std::fs::create_dir_all(&user_dir).unwrap();
-        let store = crate::files::store::Store::for_user(data_dir.to_str().unwrap(), "bb22").unwrap();
+        let store = crate::files::store::Store::for_user(data_dir.to_str().unwrap(), None, "bb22").unwrap();
         let sha = "ab".repeat(32);
         std::fs::create_dir_all(store.blob_path(&sha).parent().unwrap()).unwrap();
         std::fs::write(store.blob_path(&sha), b"hello").unwrap();
@@ -617,6 +637,7 @@ mod tests {
             sieve: Vec::new(),
             rave_dirs: vec![("rave-data".into(), user_dir)],
             data_dir: data_dir.clone(),
+            files_dir: None,
         };
         let root = plan.root();
         let (manifest, gz) = write_archive(&plan, Vec::new()).unwrap();
@@ -627,6 +648,51 @@ mod tests {
         let m: serde_json::Value = serde_json::from_slice(&e[&format!("{root}/rave-data/files/manifest.json")]).unwrap();
         assert_eq!(m["entries"][1]["path"], "Projects/a.txt");
         assert_eq!(m["entries"][1]["versions"][0]["blob"], format!("files/blobs/ab/{sha}"));
+    }
+
+    /// With FILES_DIR the blobs come from there, into the same place in the
+    /// archive as without (`rave-data/files/`).
+    #[test]
+    fn files_in_files_dir_are_exported_as_without() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (data_dir, share) = (tmp.path().join("data"), tmp.path().join("share"));
+        let user_dir = data_dir.join("bb22");
+        std::fs::create_dir_all(&user_dir).unwrap();
+        let store = crate::files::store::Store::for_user(data_dir.to_str().unwrap(), share.to_str(), "bb22").unwrap();
+        let sha = "cd".repeat(32);
+        std::fs::create_dir_all(store.blob_path(&sha).parent().unwrap()).unwrap();
+        std::fs::write(store.blob_path(&sha), b"on the share").unwrap();
+        std::fs::create_dir_all(store.root().join("tmp")).unwrap();
+        std::fs::write(store.root().join("tmp/partial"), b"half").unwrap();
+        std::fs::create_dir_all(store.root().join("thumbs/cd")).unwrap();
+        std::fs::write(store.root().join("thumbs/cd").join(&sha), b"thumb").unwrap();
+        // An old store left in DATA_DIR is not mixed in.
+        std::fs::create_dir_all(user_dir.join("files/blobs/ee")).unwrap();
+        std::fs::write(user_dir.join("files/blobs/ee").join("ee".repeat(32)), b"old").unwrap();
+        std::fs::write(user_dir.join("settings.json"), b"{}").unwrap();
+        let plan = ExportPlan {
+            login: "bob@example.com".into(),
+            at: chrono::Utc::now(),
+            mailboxes: Vec::new(),
+            sieve: Vec::new(),
+            rave_dirs: vec![("rave-data".into(), user_dir.clone())],
+            data_dir: data_dir.clone(),
+            files_dir: Some(share.clone()),
+        };
+        let root = plan.root();
+        let (manifest, gz) = write_archive(&plan, Vec::new()).unwrap();
+        let e = entries(&gz);
+        assert_eq!(e[&format!("{root}/rave-data/files/blobs/cd/{sha}")], b"on the share");
+        assert_eq!(e[&format!("{root}/rave-data/settings.json")], b"{}");
+        assert!(!e.keys().any(|k| k.contains("files/tmp") || k.contains("files/thumbs") || k.contains(&"ee".repeat(32))), "{:?}", e.keys());
+        assert_eq!(manifest.rave_data_files, 2);
+        // FILES_DIR set but nothing there for the user (not moved yet): what
+        // DATA_DIR has is exported.
+        std::fs::remove_dir_all(store.root()).unwrap();
+        let plan = ExportPlan { files_dir: Some(share), rave_dirs: vec![("rave-data".into(), user_dir)], ..plan };
+        let (_, gz) = write_archive(&plan, Vec::new()).unwrap();
+        let e = entries(&gz);
+        assert_eq!(e[&format!("{root}/rave-data/files/blobs/ee/{}", "ee".repeat(32))], b"old");
     }
 
     #[tokio::test]

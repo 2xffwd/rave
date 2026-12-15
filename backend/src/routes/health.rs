@@ -306,6 +306,7 @@ mod tests {
             files_enabled: false,
             files_quota_mb: 5120,
             files_max_upload_mb: 2048,
+            files_dir: None,
             server_search: "auto".into(),
             body_cache_days: "30".into(),
             body_cache_recent_open_days: 14,
