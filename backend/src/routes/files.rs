@@ -992,24 +992,26 @@ pub async fn put_content(
     let staged = store::stage(&store, body.into_data_stream(), crate::files::max_upload_bytes(&services.config), room, &mut slot).await.map_err(stage_error)?;
 
     let content = NewContent { sha256: staged.sha256.clone(), size: staged.size, mime: current.mime.clone(), created_by, note, source: String::new() };
-    save_version(&services, &session, id, staged, content, expected, quota, replace).await
+    save_version(&services, &session, VersionSave { id, staged, content, expected, quota, replace }).await
 }
 
 /// A staged blob as a new version of `id`, based on the version with etag
 /// `expected` (`*`: whatever is current): the current one when that is
 /// still it, else kept as a version marked conflict and answered 412 with
 /// the current etag (`put_content`, image edits).
-async fn save_version(
-    services: &AppServices,
-    session: &SessionState,
+/// What [`save_version`] saves.
+struct VersionSave {
     id: i64,
     staged: store::Staged,
     content: NewContent,
     expected: String,
     quota: Option<u64>,
-    // An editor autosave that may take the place of the previous one (S2).
+    /// An editor autosave that may take the place of the previous one (S2).
     replace: bool,
-) -> Result<Response, AppError> {
+}
+
+async fn save_version(services: &AppServices, session: &SessionState, save: VersionSave) -> Result<Response, AppError> {
+    let VersionSave { id, staged, content, expected, quota, replace } = save;
     let store = &store_for(services, session)?;
     let lock = store::lock(&session.user_hash);
     let _held = lock.lock().await;
@@ -1171,7 +1173,7 @@ pub async fn image_edit(
     let staged = store::stage_bytes(&store, edited.bytes, crate::files::max_upload_bytes(&services.config), room, &mut slot).await.map_err(stage_error)?;
     if !converted {
         let content = NewContent { sha256: staged.sha256.clone(), size: staged.size, mime, created_by: "web".into(), note: None, source: String::new() };
-        return save_version(&services, &session, id, staged, content, expected, quota, false).await;
+        return save_version(&services, &session, VersionSave { id, staged, content, expected, quota, replace: false }).await;
     }
 
     // Next to the original, as the editors save a format they cannot write back.
