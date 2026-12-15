@@ -22,6 +22,12 @@ export type { FilesImportListResponse } from "./generated/FilesImportListRespons
 export type { FilesImportStartResponse } from "./generated/FilesImportStartResponse";
 export type { ImportCounts } from "./generated/ImportCounts";
 export type { ImportNotImported } from "./generated/ImportNotImported";
+export type { ImmichAsset } from "./generated/ImmichAsset";
+export type { ImmichAlbum } from "./generated/ImmichAlbum";
+export type { ImmichAssetsResponse } from "./generated/ImmichAssetsResponse";
+export type { ImmichAlbumsResponse } from "./generated/ImmichAlbumsResponse";
+export type { ImmichAccountView } from "./generated/ImmichAccountView";
+export type { ImmichAccountResponse } from "./generated/ImmichAccountResponse";
 
 /** `file_type` of a file (a folder's is `folder`). */
 export type FileKind = "docs" | "sheets" | "slides" | "pdf" | "images" | "other" | "folder";

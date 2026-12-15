@@ -1935,7 +1935,8 @@
       "googleDrive": {
         "title": "Google Drive",
         "description": "De Drive van dit account importeren in Bestanden, alleen lezen: bij Google verandert niets."
-      }
+      },
+      "addImmich": "Immich koppelen"
     },
     "admin": {
       "title": "Gebruikers",
@@ -2582,6 +2583,36 @@
       "cancel": "Annuleren",
       "incomingBanner": "Een ander apparaat van je wil Rave verifiëren",
       "review": "Bekijken"
+    },
+    "immich": {
+      "title": "Immich",
+      "dialogTitle": "Immich koppelen",
+      "dialogDescription": "Blader door je Immich-foto’s in Bestanden, voeg ze toe aan e-mail en sla kopieën op. Rave leest alleen uit Immich.",
+      "connect": "Koppelen",
+      "connecting": "Koppelen…",
+      "connected": "Immich gekoppeld",
+      "server": "Serveradres",
+      "serverHint": "Bijvoorbeeld https://photos.example.com. Openbare servers moeten https gebruiken.",
+      "serverHintPrivate": "Bijvoorbeeld https://photos.example.com, of een server in je netwerk die de beheerder heeft toegestaan.",
+      "apiKey": "API-sleutel",
+      "apiKeyHint": "Maak in Immich een sleutel aan onder Accountinstellingen → API-sleutels en geef die alleen deze rechten:",
+      "permissions": "Rechten",
+      "permissionsHint": "asset.read en asset.view zijn nodig. Zonder asset.download kun je alleen bladeren; zonder album.read zijn er geen albums.",
+      "chipBrowse": "Bladeren",
+      "chipDownload": "Downloaden",
+      "chipNoDownload": "Geen downloads",
+      "chipAlbums": "Albums",
+      "chipSmart": "Slim zoeken",
+      "disconnect": "Ontkoppelen",
+      "disconnectTitle": "Immich ontkoppelen?",
+      "disconnectText": "Rave vergeet de server en de API-sleutel. Er verandert niets in Immich en kopieën in Bestanden blijven.",
+      "disconnected": "Immich ontkoppeld",
+      "keyName": "Sleutel ‘{name}’, gekoppeld op {date}",
+      "broad": "Deze sleutel mag alles in Immich. Maak een sleutel met alleen de rechten hierboven en koppel opnieuw.",
+      "noDownload": "Deze sleutel kan geen originelen downloaden: opslaan, toevoegen en bewerken staan uit.",
+      "readOnly": "Rave verandert nooit iets in Immich: bewerkte afbeeldingen worden als kopie in Bestanden opgeslagen.",
+      "open": "Openen in Bestanden",
+      "changeKey": "Sleutel wijzigen"
     }
   },
   "mailList": {
@@ -3482,7 +3513,14 @@
       "filesImageTooLarge": "De afbeelding is te groot om hier te bewerken.",
       "filesImageBadOps": "Die bewerking kan niet worden uitgevoerd.",
       "filesImageFailed": "De afbeelding kon niet worden bewerkt; mogelijk is ze beschadigd.",
-      "filesImageUnavailable": "De afbeelding kon niet worden geladen. Open het bericht opnieuw en probeer het nog eens."
+      "filesImageUnavailable": "De afbeelding kon niet worden geladen. Open het bericht opnieuw en probeer het nog eens.",
+      "immichNotConnected": "Er is geen Immich-server gekoppeld",
+      "immichUrlRefused": "Dit adres kan niet voor Immich worden gebruikt ({detail})",
+      "immichBadKey": "Immich accepteert deze API-sleutel niet",
+      "immichPermission": "De Immich-API-sleutel mist het recht {detail}",
+      "immichUnreachable": "De Immich-server is niet bereikbaar ({detail})",
+      "immichNotImmich": "Dit adres antwoordt niet als een Immich-server",
+      "immichNotFound": "Niet gevonden in Immich"
     }
   },
   "compose": {
@@ -5657,7 +5695,33 @@
     "saveEditedImageHint": "De bewerkte afbeelding wordt opgeslagen als nieuw bestand met een link naar het bericht.",
     "dragItems": "{count, plural, one {# item} other {# items}}",
     "notAll": "{count, plural, one {# item is ongewijzigd gebleven} other {# items zijn ongewijzigd gebleven}}: {reason}",
-    "showInFolder": "Toon in map"
+    "showInFolder": "Toon in map",
+    "immich": {
+      "place": "Immich",
+      "timeline": "Tijdlijn",
+      "albums": "Albums",
+      "showAs": "Weergave",
+      "type": "Type",
+      "allTypes": "Foto’s en video’s",
+      "onlyPhotos": "Foto’s",
+      "onlyVideos": "Video’s",
+      "smartSearch": "Slim zoeken",
+      "nameSearch": "Zoeken op bestandsnaam",
+      "browseOnly": "Alleen bladeren: de API-sleutel kan geen originelen downloaden",
+      "noAlbums": "Geen albums",
+      "empty": "Geen foto’s",
+      "untitled": "Album zonder naam",
+      "photos": "{count, plural, one {# foto} other {# foto’s}}",
+      "notConnected": "Er is geen Immich-server gekoppeld. Koppel er een in Instellingen → Accounts.",
+      "sendByMail": "Per e-mail versturen",
+      "attachToDraft": "Toevoegen aan het open concept",
+      "fetching": "{name} ophalen…",
+      "saveToDefault": "Opslaan in Saved from Immich",
+      "saveHint": "Er wordt een kopie in Bestanden opgeslagen. De foto in Immich verandert niet.",
+      "saveEditedHint": "De bewerkte afbeelding wordt als kopie in Bestanden opgeslagen. De foto in Immich verandert niet.",
+      "searchPlaceholder": "Zoeken in Immich (bijv. strand bij zonsondergang)",
+      "searchLabel": "Zoeken in Immich"
+    }
   },
   "imageMenu": {
     "label": "Afbeelding",

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { CalendarPlus, Download, Plus } from "lucide-react";
+import { CalendarPlus, Download, Images, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useExportNotice } from "@/hooks/useAdmin";
@@ -9,6 +9,7 @@ import { useCalDavAccounts, useCalDavDialog } from "@/hooks/useCalDavAccounts";
 import { useFetchAccounts } from "@/hooks/useFetchAccounts";
 import { useGoogleCalendars } from "@/hooks/useGoogleCalendars";
 import { useIdentities } from "@/hooks/useIdentities";
+import { useImmichAccount } from "@/hooks/useImmich";
 import { useServerCapability } from "@/hooks/usePgp";
 import { DemoLocked, LOCKED_CLASS, useDemo } from "@/components/shared/DemoLocked";
 import { getLocale, translate, useTranslations } from "@/lib/i18n";
@@ -22,6 +23,7 @@ import { OVERVIEW_ID } from "./AddressSummary";
 import { CalDavAccountCard } from "./CalDavAccountCard";
 import { CalDavDialog } from "./CalDavDialog";
 import { CalendarSubscriptions } from "./CalendarSubscriptions";
+import { ImmichCard, ImmichDialog, useImmichDialog } from "./ImmichCard";
 import { MailboxCard } from "./MailboxCard";
 import { connectedAccounts, withAddress, MAILBOX_KEY, outgoingServers, ownerKey, type AccountsContext } from "./model";
 import { OutgoingServerCard } from "./OutgoingServerCard";
@@ -121,6 +123,10 @@ export function AccountsSettings() {
   const caldav = useCalDavAccounts();
   const caldavAccounts = caldav.data?.available ? caldav.data.accounts : [];
   const openCalDav = useCalDavDialog((d) => d.openNew);
+  // Immich (#99): with Files on the server; one server per user.
+  const immich = useImmichAccount();
+  const immichAccount = immich.data?.account ?? null;
+  const openImmich = useImmichDialog((d) => d.openNew);
   // An administrator exported this mailbox: told here until dismissed.
   const exportNotice = useExportNotice();
   const [adding, setAdding] = useState(false);
@@ -153,6 +159,7 @@ export function AccountsSettings() {
     ...accounts.map((a) => ({ key: a.key, error: accountProblem(a) })),
     ...servers.map((s) => ({ key: s.key, error: null })),
     ...caldavAccounts.map((a) => ({ key: `caldav-${a.id}`, error: a.status === "error" || a.status === "needs_auth" ? (a.error ?? a.status) : null })),
+    ...(immichAccount ? [{ key: "immich", error: null }] : []),
   ];
   const cardsOpen = useCardsOpen(cards, !loading);
   const { openCard } = cardsOpen;
@@ -300,10 +307,18 @@ export function AccountsSettings() {
         card={false}
         actions={
           caldav.data?.available ? (
-            <Button variant="outline" size="sm" onClick={openCalDav}>
-              <CalendarPlus className="size-4" />
-              {t("addCalDav")}
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              {immich.available && immich.data && !immichAccount && (
+                <Button variant="outline" size="sm" onClick={openImmich}>
+                  <Images className="size-4" />
+                  {t("addImmich")}
+                </Button>
+              )}
+              <Button variant="outline" size="sm" onClick={openCalDav}>
+                <CalendarPlus className="size-4" />
+                {t("addCalDav")}
+              </Button>
+            </div>
           ) : (
             demo && (
               <DemoLocked reason="lockedServers">
@@ -318,7 +333,7 @@ export function AccountsSettings() {
           )
         }
       >
-        {accounts.length === 0 && caldavAccounts.length === 0 ? (
+        {accounts.length === 0 && caldavAccounts.length === 0 && !immichAccount ? (
           <div className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">{t("none")}</div>
         ) : (
           <div className="space-y-4">
@@ -333,11 +348,13 @@ export function AccountsSettings() {
                 onToggle={() => cardsOpen.toggle(`caldav-${a.id}`)}
               />
             ))}
+            {immichAccount && <ImmichCard account={immichAccount} open={cardsOpen.isOpen("immich")} onToggle={() => cardsOpen.toggle("immich")} />}
           </div>
         )}
       </SettingsSection>
 
       <CalDavDialog />
+      <ImmichDialog allowsPrivate={immich.data?.allows_private ?? false} />
       <CalendarSubscriptions />
 
       {identitySmtp && (

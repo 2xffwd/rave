@@ -1935,7 +1935,8 @@
       "googleDrive": {
         "title": "Google Drive",
         "description": "Import this account's Drive into Files, read only: nothing changes at Google."
-      }
+      },
+      "addImmich": "Connect Immich"
     },
     "admin": {
       "title": "Users",
@@ -2582,6 +2583,36 @@
       "cancel": "Cancel",
       "incomingBanner": "Another of your devices wants to verify Rave",
       "review": "Review"
+    },
+    "immich": {
+      "title": "Immich",
+      "dialogTitle": "Connect Immich",
+      "dialogDescription": "Browse your Immich photos in Files, attach them to mail and save copies. Rave only reads from Immich.",
+      "connect": "Connect",
+      "connecting": "Connecting…",
+      "connected": "Immich connected",
+      "server": "Server address",
+      "serverHint": "For example https://photos.example.com. Public servers must use https.",
+      "serverHintPrivate": "For example https://photos.example.com, or a server on your network that the administrator has allowed.",
+      "apiKey": "API key",
+      "apiKeyHint": "Create a key in Immich under Account settings → API keys and give it only these permissions:",
+      "permissions": "Permissions",
+      "permissionsHint": "asset.read and asset.view are needed. Without asset.download you can only browse; without album.read there are no albums.",
+      "chipBrowse": "Browse",
+      "chipDownload": "Download",
+      "chipNoDownload": "No downloads",
+      "chipAlbums": "Albums",
+      "chipSmart": "Smart search",
+      "disconnect": "Disconnect",
+      "disconnectTitle": "Disconnect Immich?",
+      "disconnectText": "Rave forgets the server and the API key. Nothing changes in Immich, and copies you saved in Files stay.",
+      "disconnected": "Immich disconnected",
+      "keyName": "Key “{name}”, connected {date}",
+      "broad": "This key may do everything in Immich. Create a key with only the permissions above, and connect again.",
+      "noDownload": "This key cannot download originals: saving, attaching and editing are off.",
+      "readOnly": "Rave never changes anything in Immich: edited pictures are saved as copies in Files.",
+      "open": "Open in Files",
+      "changeKey": "Change key"
     }
   },
   "mailList": {
@@ -3482,7 +3513,14 @@
       "filesImageTooLarge": "The picture is too large to edit here.",
       "filesImageBadOps": "That edit cannot be done.",
       "filesImageFailed": "The picture could not be edited; it may be damaged.",
-      "filesImageUnavailable": "The picture could not be loaded. Open the message again and try once more."
+      "filesImageUnavailable": "The picture could not be loaded. Open the message again and try once more.",
+      "immichNotConnected": "No Immich server is connected",
+      "immichUrlRefused": "This address cannot be used for Immich ({detail})",
+      "immichBadKey": "Immich does not accept this API key",
+      "immichPermission": "The Immich API key lacks the permission {detail}",
+      "immichUnreachable": "The Immich server could not be reached ({detail})",
+      "immichNotImmich": "That address does not answer like an Immich server",
+      "immichNotFound": "Not found in Immich"
     }
   },
   "compose": {
@@ -5657,7 +5695,33 @@
     "saveEditedImageHint": "The edited picture is saved as a new file with a link to its message.",
     "dragItems": "{count, plural, one {# item} other {# items}}",
     "notAll": "{count, plural, one {# item was left as it was} other {# items were left as they were}}: {reason}",
-    "showInFolder": "Show in folder"
+    "showInFolder": "Show in folder",
+    "immich": {
+      "place": "Immich",
+      "timeline": "Timeline",
+      "albums": "Albums",
+      "showAs": "Show",
+      "type": "Type",
+      "allTypes": "Photos and videos",
+      "onlyPhotos": "Photos",
+      "onlyVideos": "Videos",
+      "smartSearch": "Smart search",
+      "nameSearch": "Search by file name",
+      "browseOnly": "Browse only: the API key cannot download originals",
+      "noAlbums": "No albums",
+      "empty": "No photos",
+      "untitled": "Untitled album",
+      "photos": "{count, plural, one {# photo} other {# photos}}",
+      "notConnected": "No Immich server is connected. Connect one in Settings → Accounts.",
+      "sendByMail": "Send by mail",
+      "attachToDraft": "Attach to the open draft",
+      "fetching": "Fetching {name}…",
+      "saveToDefault": "Save to Saved from Immich",
+      "saveHint": "A copy is saved in Files. The photo in Immich is not changed.",
+      "saveEditedHint": "The edited picture is saved as a copy in Files. The photo in Immich is not changed.",
+      "searchPlaceholder": "Search Immich (e.g. beach at sunset)",
+      "searchLabel": "Search Immich"
+    }
   },
   "imageMenu": {
     "label": "Picture",

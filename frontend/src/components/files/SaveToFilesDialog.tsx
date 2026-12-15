@@ -4,6 +4,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { useFileList, useSaveAttachmentToFiles, useSaveBodyImageToFiles, useSaveChatFileToFiles } from "@/hooks/useFiles";
+import { useSaveImmichToFiles } from "@/hooks/useImmich";
 import { errorMessage } from "@/lib/apiErrors";
 import { useTranslations } from "@/lib/i18n";
 import type { ImageOp } from "@/lib/imageEdit";
@@ -14,6 +15,18 @@ import { FolderPickerDialog } from "./FolderPickerDialog";
 export const SAVED_FROM_MAIL = "Saved from mail";
 /** The same for chat files (backend files::SAVED_FROM_CHAT). */
 export const SAVED_FROM_CHAT = "Saved from chat";
+
+/** The same for Immich photos (backend files::SAVED_FROM_IMMICH). */
+export const SAVED_FROM_IMMICH = "Saved from Immich";
+
+/** A photo in Immich to save (a copy; the original in Immich is not changed). */
+export interface ImmichRef {
+  assetId: string;
+  filename: string;
+  /** Quick edits: the copy saved is the edited picture. */
+  imageOps?: ImageOp[];
+  done?: (saved: boolean) => void;
+}
 
 /** A mail attachment to save. */
 export interface AttachmentRef {
@@ -66,34 +79,42 @@ export function SaveToFilesDialog({
   attachment,
   chatFile,
   bodyImage,
+  immich,
   onClose: close,
 }: {
   attachment?: AttachmentRef;
   chatFile?: ChatFileRef;
   bodyImage?: BodyImageRef;
+  immich?: ImmichRef;
   onClose: () => void;
 }) {
   const t = useTranslations("files");
   const onClose = () => {
     attachment?.done?.(false);
+    immich?.done?.(false);
     close();
   };
   const top = useFileList(null);
   const saveAttachment = useSaveAttachmentToFiles();
   const saveChat = useSaveChatFileToFiles();
   const saveImage = useSaveBodyImageToFiles();
-  const filename = chatFile?.filename ?? bodyImage?.filename ?? attachment?.filename ?? "";
+  const saveImmich = useSaveImmichToFiles();
+  const filename = chatFile?.filename ?? bodyImage?.filename ?? immich?.filename ?? attachment?.filename ?? "";
   const [name, setName] = useState(filename);
   if (top.isLoading) return null;
   const fromChat = !!chatFile;
-  const defaultName = fromChat ? SAVED_FROM_CHAT : SAVED_FROM_MAIL;
+  const defaultName = fromChat ? SAVED_FROM_CHAT : immich ? SAVED_FROM_IMMICH : SAVED_FROM_MAIL;
   const savedDefault = top.data?.items.find((f) => f.kind === "folder" && f.name.toLowerCase() === defaultName.toLowerCase());
-  const pending = saveAttachment.isPending || saveChat.isPending || saveImage.isPending;
+  const pending = saveAttachment.isPending || saveChat.isPending || saveImage.isPending || saveImmich.isPending;
+
+  const ops = attachment?.imageOps ?? immich?.imageOps;
 
   const pick = (folder: number | null) => {
     const newName = name.trim() && (name.trim() !== filename || attachment?.sendName) ? name.trim() : undefined;
     // At the top without the default folder: the server makes it.
-    const saving = chatFile
+    const saving = immich
+      ? saveImmich.mutateAsync({ assetId: immich.assetId, parent: folder, name: newName, imageOps: immich.imageOps })
+      : chatFile
       ? saveChat.mutateAsync({ roomId: chatFile.roomId, eventId: chatFile.eventId, parent: folder, name: newName })
       : bodyImage
       ? saveImage.mutateAsync({ folder: bodyImage.folder, uid: bodyImage.uid, src: bodyImage.src, parent: folder, name: newName })
@@ -108,6 +129,7 @@ export function SaveToFilesDialog({
     saving.then(
       (f) => {
         attachment?.done?.(true);
+        immich?.done?.(true);
         close();
         toast.success(t("savedTo", { name: f.name }), {
           action: { label: t("show"), onClick: () => useUiStore.getState().setFilesPlace(f.parent_id === null ? null : String(f.parent_id), true) },
@@ -120,7 +142,7 @@ export function SaveToFilesDialog({
   return (
     <FolderPickerDialog
       title={t("saveToFilesTitle")}
-      confirmLabel={(at) => (at === null ? (fromChat ? t("saveToDefaultChat") : t("saveToDefault")) : t("saveHere"))}
+      confirmLabel={(at) => (at === null ? (fromChat ? t("saveToDefaultChat") : immich ? t("immich.saveToDefault") : t("saveToDefault")) : t("saveHere"))}
       initial={savedDefault?.id ?? null}
       onPick={pick}
       onClose={onClose}
@@ -133,7 +155,7 @@ export function SaveToFilesDialog({
         </label>
         <Input id="save-to-files-name" className="mt-1.5" value={name} maxLength={255} onChange={(e) => setName(e.target.value)} />
         <p className="mt-1 text-xs text-muted-foreground">
-          {fromChat ? t("saveToFilesChatHint") : attachment?.imageOps?.length ? t("saveEditedImageHint") : t("saveToFilesHint")}
+          {immich ? (ops?.length ? t("immich.saveEditedHint") : t("immich.saveHint")) : fromChat ? t("saveToFilesChatHint") : ops?.length ? t("saveEditedImageHint") : t("saveToFilesHint")}
         </p>
       </div>
     </FolderPickerDialog>

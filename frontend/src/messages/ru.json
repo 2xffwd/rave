@@ -1935,7 +1935,8 @@
       "googleDrive": {
         "title": "Google Диск",
         "description": "Импортировать Диск этого аккаунта в Файлы, только чтение: в Google ничего не меняется."
-      }
+      },
+      "addImmich": "Подключить Immich"
     },
     "admin": {
       "title": "Пользователи",
@@ -2582,6 +2583,36 @@
       "cancel": "Отмена",
       "incomingBanner": "Другое ваше устройство хочет подтвердить Rave",
       "review": "Проверить"
+    },
+    "immich": {
+      "title": "Immich",
+      "dialogTitle": "Подключить Immich",
+      "dialogDescription": "Просматривайте фото из Immich в Файлах, прикрепляйте их к письмам и сохраняйте копии. Rave только читает из Immich.",
+      "connect": "Подключить",
+      "connecting": "Подключение…",
+      "connected": "Immich подключён",
+      "server": "Адрес сервера",
+      "serverHint": "Например, https://photos.example.com. Публичные серверы должны использовать https.",
+      "serverHintPrivate": "Например, https://photos.example.com или сервер в вашей сети, разрешённый администратором.",
+      "apiKey": "Ключ API",
+      "apiKeyHint": "Создайте ключ в Immich в разделе Настройки учётной записи → Ключи API и дайте ему только эти права:",
+      "permissions": "Права",
+      "permissionsHint": "Нужны asset.read и asset.view. Без asset.download можно только просматривать; без album.read нет альбомов.",
+      "chipBrowse": "Просмотр",
+      "chipDownload": "Скачивание",
+      "chipNoDownload": "Без скачивания",
+      "chipAlbums": "Альбомы",
+      "chipSmart": "Умный поиск",
+      "disconnect": "Отключить",
+      "disconnectTitle": "Отключить Immich?",
+      "disconnectText": "Rave забудет сервер и ключ API. В Immich ничего не изменится, а копии в Файлах останутся.",
+      "disconnected": "Immich отключён",
+      "keyName": "Ключ «{name}», подключён {date}",
+      "broad": "Этот ключ может всё в Immich. Создайте ключ только с указанными выше правами и подключитесь заново.",
+      "noDownload": "Этот ключ не может скачивать оригиналы: сохранение, прикрепление и редактирование отключены.",
+      "readOnly": "Rave никогда ничего не меняет в Immich: изменённые изображения сохраняются как копии в Файлах.",
+      "open": "Открыть в Файлах",
+      "changeKey": "Сменить ключ"
     }
   },
   "mailList": {
@@ -3482,7 +3513,14 @@
       "filesImageTooLarge": "Изображение слишком большое для правки здесь.",
       "filesImageBadOps": "Такую правку выполнить нельзя.",
       "filesImageFailed": "Не удалось изменить изображение; возможно, оно повреждено.",
-      "filesImageUnavailable": "Не удалось загрузить изображение. Откройте сообщение снова и повторите попытку."
+      "filesImageUnavailable": "Не удалось загрузить изображение. Откройте сообщение снова и повторите попытку.",
+      "immichNotConnected": "Сервер Immich не подключён",
+      "immichUrlRefused": "Этот адрес нельзя использовать для Immich ({detail})",
+      "immichBadKey": "Immich не принимает этот ключ API",
+      "immichPermission": "У ключа API Immich нет права {detail}",
+      "immichUnreachable": "Не удалось связаться с сервером Immich ({detail})",
+      "immichNotImmich": "По этому адресу отвечает не сервер Immich",
+      "immichNotFound": "Не найдено в Immich"
     }
   },
   "compose": {
@@ -5657,7 +5695,33 @@
     "saveEditedImageHint": "Изменённое изображение сохраняется как новый файл со ссылкой на его письмо.",
     "dragItems": "{count, plural, one {# объект} few {# объекта} many {# объектов} other {# объекта}}",
     "notAll": "{count, plural, one {# объект остался без изменений} few {# объекта остались без изменений} many {# объектов остались без изменений} other {# объекта остались без изменений}}: {reason}",
-    "showInFolder": "Показать в папке"
+    "showInFolder": "Показать в папке",
+    "immich": {
+      "place": "Immich",
+      "timeline": "Хронология",
+      "albums": "Альбомы",
+      "showAs": "Показать",
+      "type": "Тип",
+      "allTypes": "Фото и видео",
+      "onlyPhotos": "Фото",
+      "onlyVideos": "Видео",
+      "smartSearch": "Умный поиск",
+      "nameSearch": "Поиск по имени файла",
+      "browseOnly": "Только просмотр: ключ API не может скачивать оригиналы",
+      "noAlbums": "Нет альбомов",
+      "empty": "Нет фото",
+      "untitled": "Альбом без названия",
+      "photos": "{count, plural, one {# фото} few {# фото} many {# фото} other {# фото}}",
+      "notConnected": "Сервер Immich не подключён. Подключите его в Настройки → Учётные записи.",
+      "sendByMail": "Отправить по почте",
+      "attachToDraft": "Прикрепить к открытому черновику",
+      "fetching": "Загрузка {name}…",
+      "saveToDefault": "Сохранить в Saved from Immich",
+      "saveHint": "Копия сохраняется в Файлах. Фото в Immich не меняется.",
+      "saveEditedHint": "Изменённое изображение сохраняется как копия в Файлах. Фото в Immich не меняется.",
+      "searchPlaceholder": "Поиск в Immich (например, пляж на закате)",
+      "searchLabel": "Поиск в Immich"
+    }
   },
   "imageMenu": {
     "label": "Изображение",

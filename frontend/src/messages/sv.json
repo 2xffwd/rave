@@ -1935,7 +1935,8 @@
       "googleDrive": {
         "title": "Google Drive",
         "description": "Importera kontots Drive till Filer, enbart läsning: inget ändras hos Google."
-      }
+      },
+      "addImmich": "Anslut Immich"
     },
     "admin": {
       "title": "Användare",
@@ -2582,6 +2583,36 @@
       "cancel": "Avbryt",
       "incomingBanner": "En annan av dina enheter vill verifiera Rave",
       "review": "Granska"
+    },
+    "immich": {
+      "title": "Immich",
+      "dialogTitle": "Anslut Immich",
+      "dialogDescription": "Bläddra bland dina Immich-foton i Filer, bifoga dem i e-post och spara kopior. Rave läser bara från Immich.",
+      "connect": "Anslut",
+      "connecting": "Ansluter…",
+      "connected": "Immich anslutet",
+      "server": "Serveradress",
+      "serverHint": "Till exempel https://photos.example.com. Publika servrar måste använda https.",
+      "serverHintPrivate": "Till exempel https://photos.example.com, eller en server i ditt nätverk som administratören har tillåtit.",
+      "apiKey": "API-nyckel",
+      "apiKeyHint": "Skapa en nyckel i Immich under Kontoinställningar → API-nycklar och ge den bara dessa behörigheter:",
+      "permissions": "Behörigheter",
+      "permissionsHint": "asset.read och asset.view behövs. Utan asset.download kan du bara bläddra; utan album.read finns inga album.",
+      "chipBrowse": "Bläddra",
+      "chipDownload": "Hämta",
+      "chipNoDownload": "Ingen hämtning",
+      "chipAlbums": "Album",
+      "chipSmart": "Smart sökning",
+      "disconnect": "Koppla från",
+      "disconnectTitle": "Koppla från Immich?",
+      "disconnectText": "Rave glömmer servern och API-nyckeln. Inget ändras i Immich, och kopior du sparat i Filer finns kvar.",
+      "disconnected": "Immich frånkopplat",
+      "keyName": "Nyckel ”{name}”, ansluten {date}",
+      "broad": "Nyckeln får göra allt i Immich. Skapa en nyckel med bara behörigheterna ovan och anslut igen.",
+      "noDownload": "Nyckeln kan inte hämta original: spara, bifoga och redigera är avstängt.",
+      "readOnly": "Rave ändrar aldrig något i Immich: redigerade bilder sparas som kopior i Filer.",
+      "open": "Öppna i Filer",
+      "changeKey": "Byt nyckel"
     }
   },
   "mailList": {
@@ -3482,7 +3513,14 @@
       "filesImageTooLarge": "Bilden är för stor för att redigeras här.",
       "filesImageBadOps": "Den redigeringen går inte att göra.",
       "filesImageFailed": "Bilden kunde inte redigeras; den kan vara skadad.",
-      "filesImageUnavailable": "Bilden kunde inte hämtas. Öppna meddelandet igen och försök en gång till."
+      "filesImageUnavailable": "Bilden kunde inte hämtas. Öppna meddelandet igen och försök en gång till.",
+      "immichNotConnected": "Ingen Immich-server är ansluten",
+      "immichUrlRefused": "Adressen kan inte användas för Immich ({detail})",
+      "immichBadKey": "Immich godtar inte API-nyckeln",
+      "immichPermission": "Immich-nyckeln saknar behörigheten {detail}",
+      "immichUnreachable": "Immich-servern gick inte att nå ({detail})",
+      "immichNotImmich": "Adressen svarar inte som en Immich-server",
+      "immichNotFound": "Hittades inte i Immich"
     }
   },
   "compose": {
@@ -5657,7 +5695,33 @@
     "saveEditedImageHint": "Den redigerade bilden sparas som en ny fil med en länk till sitt meddelande.",
     "dragItems": "{count, plural, one {# objekt} other {# objekt}}",
     "notAll": "{count, plural, one {# objekt lämnades som det var} other {# objekt lämnades som de var}}: {reason}",
-    "showInFolder": "Visa i mappen"
+    "showInFolder": "Visa i mappen",
+    "immich": {
+      "place": "Immich",
+      "timeline": "Tidslinje",
+      "albums": "Album",
+      "showAs": "Visa",
+      "type": "Typ",
+      "allTypes": "Foton och videor",
+      "onlyPhotos": "Foton",
+      "onlyVideos": "Videor",
+      "smartSearch": "Smart sökning",
+      "nameSearch": "Sökning på filnamn",
+      "browseOnly": "Bara bläddra: API-nyckeln kan inte hämta original",
+      "noAlbums": "Inga album",
+      "empty": "Inga foton",
+      "untitled": "Album utan namn",
+      "photos": "{count, plural, one {# foto} other {# foton}}",
+      "notConnected": "Ingen Immich-server är ansluten. Anslut en i Inställningar → Konton.",
+      "sendByMail": "Skicka med e-post",
+      "attachToDraft": "Bifoga i det öppna utkastet",
+      "fetching": "Hämtar {name}…",
+      "saveToDefault": "Spara i Saved from Immich",
+      "saveHint": "En kopia sparas i Filer. Fotot i Immich ändras inte.",
+      "saveEditedHint": "Den redigerade bilden sparas som en kopia i Filer. Fotot i Immich ändras inte.",
+      "searchPlaceholder": "Sök i Immich (t.ex. strand i solnedgång)",
+      "searchLabel": "Sök i Immich"
+    }
   },
   "imageMenu": {
     "label": "Bild",

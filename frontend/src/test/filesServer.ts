@@ -1,5 +1,5 @@
 import { vi } from "vitest";
-import type { ChatFileGroup, ChatFileItem, FileEntry, MailAttachmentGroup, MailAttachmentItem } from "@/types/files";
+import type { ChatFileGroup, ChatFileItem, FileEntry, ImmichAccountView, ImmichAlbum, ImmichAsset, MailAttachmentGroup, MailAttachmentItem } from "@/types/files";
 
 /*
  * A small Files server for tests (backend routes/files.rs): folders and
@@ -93,6 +93,23 @@ export interface FilesServerOptions {
   texts?: Record<number, string>;
   /** Thumbnail addresses (after /api, with the query) the server has none for: 415. Every other thumbnail is a small PNG. */
   noThumbs?: (string | RegExp)[];
+  /** An Immich server connected (capability `immich`): its photos, albums and what the key may do. */
+  immich?: { assets: ImmichAsset[]; albums?: ImmichAlbum[]; account?: Partial<ImmichAccountView> };
+}
+
+export function immichAsset(p: Partial<ImmichAsset> & { id: string; filename: string }): ImmichAsset {
+  return {
+    content_type: "image/jpeg",
+    file_type: "images",
+    media: "image",
+    date: 1765000000,
+    width: 1600,
+    height: 1200,
+    size: 46057,
+    favorite: false,
+    version: "th1",
+    ...p,
+  };
 }
 
 /** A thumbnail request: Files and mail attachments (`.../thumb`), chat media (`?thumbnail=`). */
@@ -101,7 +118,8 @@ function isThumb(url: URL, path: string): boolean {
 }
 
 
-export function stubFilesServer({ items = [], groups = [], chatGroups, capabilities = ["files"], editorUrl, texts = {}, noThumbs = [] }: FilesServerOptions = {}) {
+export function stubFilesServer({ items = [], groups = [], chatGroups, capabilities = ["files"], editorUrl, texts = {}, noThumbs = [], immich }: FilesServerOptions = {}) {
+  if (immich && !capabilities.includes("immich")) capabilities = [...capabilities, "immich"];
   const state = { items: items.map((i) => ({ ...i, tags: [...i.tags] })), groups };
   const live = () => state.items.filter((i) => i.trashed_at === null);
   const pathOf = (id: number | null) => {
@@ -197,6 +215,39 @@ export function stubFilesServer({ items = [], groups = [], chatGroups, capabilit
     }
     if (path === "/files/usage") {
       return json(200, { used_bytes: 1024 * 1024, quota_bytes: 5 * 1024 * 1024 * 1024, max_upload_bytes: 1 << 30, trash_bytes: 0, files: 2, folders: 1, versions: 3 });
+    }
+    if (path === "/files/sources/immich/account" && method === "GET") {
+      const account: ImmichAccountView | null = immich
+        ? { host: "https://photos.example.com", key_name: "Rave", permissions: ["asset.read", "asset.view", "asset.download", "album.read"], can_download: true, can_albums: true, broad: false, version: "3.4.2", smart_search: true, connected_at: 1765000000, ...immich.account }
+        : null;
+      return json(200, { available: capabilities.includes("immich"), allows_private: false, account });
+    }
+    if (path === "/files/sources/immich/assets" && method === "GET") {
+      const q = (url.searchParams.get("q") ?? "").toLowerCase();
+      const album = url.searchParams.get("album");
+      let all = immich?.assets ?? [];
+      if (q) all = all.filter((a) => a.filename.toLowerCase().includes(q));
+      if (album) all = all.slice(0, 1);
+      return json(200, { items: all, next: null, smart: !!q });
+    }
+    if (path === "/files/sources/immich/albums") return json(200, { items: immich?.albums ?? [] });
+    if (/^\/files\/sources\/immich\/assets\/[^/]+\/original$/.test(path)) {
+      return new Response(new Uint8Array([0xff, 0xd8, 0xff]), { status: 200, headers: { "content-type": "image/jpeg" } });
+    }
+    if (path === "/files/sources/immich/save" && method === "POST") {
+      let parent: number | null = body.parent_id ?? null;
+      if (parent === null) {
+        let saved = live().find((i) => i.parent_id === null && i.name === "Saved from Immich");
+        if (!saved) {
+          saved = entry({ id: nextId++, name: "Saved from Immich", kind: "folder" });
+          state.items.push(saved);
+        }
+        parent = saved.id;
+      }
+      const asset = immich?.assets.find((a) => a.id === body.asset_id);
+      const f = entry({ id: nextId++, name: body.name ?? asset?.filename ?? "photo.jpg", parent_id: parent, source: "immich" });
+      state.items.push(f);
+      return json(201, f);
     }
     if (path === "/files/sources/chat-files" && method === "GET") {
       if (!chatGroups) return json(200, { available: false, items: [], groups: [], next_offset: null });

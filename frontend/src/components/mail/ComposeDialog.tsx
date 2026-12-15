@@ -82,7 +82,8 @@ import { translate, useTranslations } from "@/lib/i18n";
 import { useFilesEnabled } from "@/hooks/useFiles";
 import { errorMessage } from "@/lib/apiErrors";
 import { AttachFromFilesDialog, fileForAttaching } from "@/components/files/AttachFromFilesDialog";
-import type { FileEntry } from "@/types/files";
+import { immichFileForAttaching } from "@/hooks/useImmich";
+import type { FileEntry, ImmichAsset } from "@/types/files";
 
 const RichTextEditor = dynamic(
   () => import("@/components/mail/RichTextEditor").then((mod) => mod.RichTextEditor),
@@ -872,6 +873,24 @@ export function ComposeDialog() {
     [attachFiles]
   );
 
+  /** Photos picked in Immich: their originals fetched through Rave, then attached like uploads. */
+  const attachFromImmich = useCallback(
+    async (assets: ImmichAsset[]) => {
+      setPickingFromFiles(false);
+      setFetchingFromFiles(true);
+      try {
+        const files: File[] = [];
+        for (const a of assets) files.push(await immichFileForAttaching(a));
+        attachFiles(files);
+      } catch (error) {
+        toast.error(translate("compose.toast")("uploadFailed", { error: errorMessage(error) }));
+      } finally {
+        setFetchingFromFiles(false);
+      }
+    },
+    [attachFiles]
+  );
+
   const handleImageUpload = useCallback(
     async (file: File): Promise<string | null> => {
       // Ensure we have a draft ID for the upload
@@ -1482,7 +1501,11 @@ export function ComposeDialog() {
                 </>
                 )}
                 {pickingFromFiles && (
-                  <AttachFromFilesDialog onAttach={(f) => void attachFromFiles(f)} onClose={() => setPickingFromFiles(false)} />
+                  <AttachFromFilesDialog
+                    onAttach={(f) => void attachFromFiles(f)}
+                    onAttachImmich={(a) => void attachFromImmich(a)}
+                    onClose={() => setPickingFromFiles(false)}
+                  />
                 )}
                 <button
                   onClick={() => saveDraft(true)}

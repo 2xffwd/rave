@@ -1935,7 +1935,8 @@
       "googleDrive": {
         "title": "Google Drive",
         "description": "Importar el Drive de esta cuenta a Archivos, solo lectura: en Google no cambia nada."
-      }
+      },
+      "addImmich": "Conectar Immich"
     },
     "admin": {
       "title": "Usuarios",
@@ -2582,6 +2583,36 @@
       "cancel": "Cancelar",
       "incomingBanner": "Otro de tus dispositivos quiere verificar Rave",
       "review": "Revisar"
+    },
+    "immich": {
+      "title": "Immich",
+      "dialogTitle": "Conectar Immich",
+      "dialogDescription": "Explora tus fotos de Immich en Archivos, adjúntalas a correos y guarda copias. Rave solo lee de Immich.",
+      "connect": "Conectar",
+      "connecting": "Conectando…",
+      "connected": "Immich conectado",
+      "server": "Dirección del servidor",
+      "serverHint": "Por ejemplo https://photos.example.com. Los servidores públicos deben usar https.",
+      "serverHintPrivate": "Por ejemplo https://photos.example.com, o un servidor de tu red que el administrador haya permitido.",
+      "apiKey": "Clave de API",
+      "apiKeyHint": "Crea una clave en Immich en Ajustes de la cuenta → Claves de API y dale solo estos permisos:",
+      "permissions": "Permisos",
+      "permissionsHint": "Se necesitan asset.read y asset.view. Sin asset.download solo puedes explorar; sin album.read no hay álbumes.",
+      "chipBrowse": "Explorar",
+      "chipDownload": "Descargar",
+      "chipNoDownload": "Sin descargas",
+      "chipAlbums": "Álbumes",
+      "chipSmart": "Búsqueda inteligente",
+      "disconnect": "Desconectar",
+      "disconnectTitle": "¿Desconectar Immich?",
+      "disconnectText": "Rave olvida el servidor y la clave de API. Nada cambia en Immich y las copias guardadas en Archivos se quedan.",
+      "disconnected": "Immich desconectado",
+      "keyName": "Clave «{name}», conectada el {date}",
+      "broad": "Esta clave puede hacer todo en Immich. Crea una clave solo con los permisos de arriba y vuelve a conectar.",
+      "noDownload": "Esta clave no puede descargar originales: guardar, adjuntar y editar están desactivados.",
+      "readOnly": "Rave nunca cambia nada en Immich: las imágenes editadas se guardan como copias en Archivos.",
+      "open": "Abrir en Archivos",
+      "changeKey": "Cambiar clave"
     }
   },
   "mailList": {
@@ -3482,7 +3513,14 @@
       "filesImageTooLarge": "La imagen es demasiado grande para editarla aquí.",
       "filesImageBadOps": "Esa edición no se puede hacer.",
       "filesImageFailed": "No se pudo editar la imagen; puede estar dañada.",
-      "filesImageUnavailable": "No se pudo cargar la imagen. Vuelve a abrir el mensaje e inténtalo de nuevo."
+      "filesImageUnavailable": "No se pudo cargar la imagen. Vuelve a abrir el mensaje e inténtalo de nuevo.",
+      "immichNotConnected": "No hay ningún servidor Immich conectado",
+      "immichUrlRefused": "Esta dirección no se puede usar para Immich ({detail})",
+      "immichBadKey": "Immich no acepta esta clave de API",
+      "immichPermission": "A la clave de API de Immich le falta el permiso {detail}",
+      "immichUnreachable": "No se pudo contactar con el servidor Immich ({detail})",
+      "immichNotImmich": "Esa dirección no responde como un servidor Immich",
+      "immichNotFound": "No encontrado en Immich"
     }
   },
   "compose": {
@@ -5657,7 +5695,33 @@
     "saveEditedImageHint": "La imagen editada se guarda como un archivo nuevo con un enlace a su mensaje.",
     "dragItems": "{count, plural, one {# elemento} other {# elementos}}",
     "notAll": "{count, plural, one {# elemento se quedó como estaba} other {# elementos se quedaron como estaban}}: {reason}",
-    "showInFolder": "Mostrar en la carpeta"
+    "showInFolder": "Mostrar en la carpeta",
+    "immich": {
+      "place": "Immich",
+      "timeline": "Cronología",
+      "albums": "Álbumes",
+      "showAs": "Mostrar",
+      "type": "Tipo",
+      "allTypes": "Fotos y vídeos",
+      "onlyPhotos": "Fotos",
+      "onlyVideos": "Vídeos",
+      "smartSearch": "Búsqueda inteligente",
+      "nameSearch": "Búsqueda por nombre de archivo",
+      "browseOnly": "Solo explorar: la clave de API no puede descargar originales",
+      "noAlbums": "No hay álbumes",
+      "empty": "No hay fotos",
+      "untitled": "Álbum sin título",
+      "photos": "{count, plural, one {# foto} other {# fotos}}",
+      "notConnected": "No hay ningún servidor Immich conectado. Conecta uno en Ajustes → Cuentas.",
+      "sendByMail": "Enviar por correo",
+      "attachToDraft": "Adjuntar al borrador abierto",
+      "fetching": "Obteniendo {name}…",
+      "saveToDefault": "Guardar en Saved from Immich",
+      "saveHint": "Se guarda una copia en Archivos. La foto en Immich no cambia.",
+      "saveEditedHint": "La imagen editada se guarda como copia en Archivos. La foto en Immich no cambia.",
+      "searchPlaceholder": "Buscar en Immich (p. ej. playa al atardecer)",
+      "searchLabel": "Buscar en Immich"
+    }
   },
   "imageMenu": {
     "label": "Imagen",

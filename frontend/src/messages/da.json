@@ -1935,7 +1935,8 @@
       "googleDrive": {
         "title": "Google Drev",
         "description": "Importér kontoens Drev til Filer, kun læsning: intet ændres hos Google."
-      }
+      },
+      "addImmich": "Forbind Immich"
     },
     "admin": {
       "title": "Brugere",
@@ -2582,6 +2583,36 @@
       "cancel": "Annuller",
       "incomingBanner": "En anden af dine enheder vil verificere Rave",
       "review": "Gennemse"
+    },
+    "immich": {
+      "title": "Immich",
+      "dialogTitle": "Forbind Immich",
+      "dialogDescription": "Gennemse dine Immich-fotos i Filer, vedhæft dem til e-mail og gem kopier. Rave læser kun fra Immich.",
+      "connect": "Forbind",
+      "connecting": "Forbinder…",
+      "connected": "Immich forbundet",
+      "server": "Serveradresse",
+      "serverHint": "For eksempel https://photos.example.com. Offentlige servere skal bruge https.",
+      "serverHintPrivate": "For eksempel https://photos.example.com eller en server på dit netværk, som administratoren har tilladt.",
+      "apiKey": "API-nøgle",
+      "apiKeyHint": "Opret en nøgle i Immich under Kontoindstillinger → API-nøgler, og giv den kun disse tilladelser:",
+      "permissions": "Tilladelser",
+      "permissionsHint": "asset.read og asset.view er nødvendige. Uden asset.download kan du kun gennemse; uden album.read er der ingen albummer.",
+      "chipBrowse": "Gennemse",
+      "chipDownload": "Hent",
+      "chipNoDownload": "Ingen hentning",
+      "chipAlbums": "Albummer",
+      "chipSmart": "Smart søgning",
+      "disconnect": "Afbryd",
+      "disconnectTitle": "Afbryd Immich?",
+      "disconnectText": "Rave glemmer serveren og API-nøglen. Intet ændres i Immich, og kopier gemt i Filer bliver.",
+      "disconnected": "Immich afbrudt",
+      "keyName": "Nøgle “{name}”, forbundet {date}",
+      "broad": "Denne nøgle må alt i Immich. Opret en nøgle med kun tilladelserne ovenfor, og forbind igen.",
+      "noDownload": "Denne nøgle kan ikke hente originaler: gem, vedhæft og rediger er slået fra.",
+      "readOnly": "Rave ændrer aldrig noget i Immich: redigerede billeder gemmes som kopier i Filer.",
+      "open": "Åbn i Filer",
+      "changeKey": "Skift nøgle"
     }
   },
   "mailList": {
@@ -3482,7 +3513,14 @@
       "filesImageTooLarge": "Billedet er for stort til at blive redigeret her.",
       "filesImageBadOps": "Den redigering kan ikke udføres.",
       "filesImageFailed": "Billedet kunne ikke redigeres; det kan være beskadiget.",
-      "filesImageUnavailable": "Billedet kunne ikke hentes. Åbn beskeden igen, og prøv en gang til."
+      "filesImageUnavailable": "Billedet kunne ikke hentes. Åbn beskeden igen, og prøv en gang til.",
+      "immichNotConnected": "Ingen Immich-server er forbundet",
+      "immichUrlRefused": "Adressen kan ikke bruges til Immich ({detail})",
+      "immichBadKey": "Immich accepterer ikke API-nøglen",
+      "immichPermission": "Immich-nøglen mangler tilladelsen {detail}",
+      "immichUnreachable": "Immich-serveren kunne ikke nås ({detail})",
+      "immichNotImmich": "Adressen svarer ikke som en Immich-server",
+      "immichNotFound": "Ikke fundet i Immich"
     }
   },
   "compose": {
@@ -5657,7 +5695,33 @@
     "saveEditedImageHint": "Det redigerede billede gemmes som en ny fil med et link til dets besked.",
     "dragItems": "{count, plural, one {# element} other {# elementer}}",
     "notAll": "{count, plural, one {# element blev ikke ændret} other {# elementer blev ikke ændret}}: {reason}",
-    "showInFolder": "Vis i mappen"
+    "showInFolder": "Vis i mappen",
+    "immich": {
+      "place": "Immich",
+      "timeline": "Tidslinje",
+      "albums": "Albummer",
+      "showAs": "Vis",
+      "type": "Type",
+      "allTypes": "Fotos og videoer",
+      "onlyPhotos": "Fotos",
+      "onlyVideos": "Videoer",
+      "smartSearch": "Smart søgning",
+      "nameSearch": "Søgning på filnavn",
+      "browseOnly": "Kun gennemse: API-nøglen kan ikke hente originaler",
+      "noAlbums": "Ingen albummer",
+      "empty": "Ingen fotos",
+      "untitled": "Album uden navn",
+      "photos": "{count, plural, one {# foto} other {# fotos}}",
+      "notConnected": "Ingen Immich-server er forbundet. Forbind en under Indstillinger → Konti.",
+      "sendByMail": "Send med e-mail",
+      "attachToDraft": "Vedhæft til den åbne kladde",
+      "fetching": "Henter {name}…",
+      "saveToDefault": "Gem i Saved from Immich",
+      "saveHint": "En kopi gemmes i Filer. Fotoet i Immich ændres ikke.",
+      "saveEditedHint": "Det redigerede billede gemmes som en kopi i Filer. Fotoet i Immich ændres ikke.",
+      "searchPlaceholder": "Søg i Immich (f.eks. strand ved solnedgang)",
+      "searchLabel": "Søg i Immich"
+    }
   },
   "imageMenu": {
     "label": "Billede",

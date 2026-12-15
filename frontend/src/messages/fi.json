@@ -1935,7 +1935,8 @@
       "googleDrive": {
         "title": "Google Drive",
         "description": "Tuo tämän tilin Drive Tiedostoihin, vain luku: Googlessa ei muutu mitään."
-      }
+      },
+      "addImmich": "Yhdistä Immich"
     },
     "admin": {
       "title": "Käyttäjät",
@@ -2582,6 +2583,36 @@
       "cancel": "Peruuta",
       "incomingBanner": "Toinen laitteistasi haluaa vahvistaa Raven",
       "review": "Tarkastele"
+    },
+    "immich": {
+      "title": "Immich",
+      "dialogTitle": "Yhdistä Immich",
+      "dialogDescription": "Selaa Immich-kuviasi Tiedostoissa, liitä niitä sähköposteihin ja tallenna kopioita. Rave vain lukee Immichistä.",
+      "connect": "Yhdistä",
+      "connecting": "Yhdistetään…",
+      "connected": "Immich yhdistetty",
+      "server": "Palvelimen osoite",
+      "serverHint": "Esimerkiksi https://photos.example.com. Julkisten palvelinten on käytettävä https:ää.",
+      "serverHintPrivate": "Esimerkiksi https://photos.example.com tai verkkosi palvelin, jonka ylläpitäjä on sallinut.",
+      "apiKey": "API-avain",
+      "apiKeyHint": "Luo avain Immichissä kohdassa Tilin asetukset → API-avaimet ja anna sille vain nämä oikeudet:",
+      "permissions": "Oikeudet",
+      "permissionsHint": "asset.read ja asset.view tarvitaan. Ilman asset.downloadia voit vain selata; ilman album.readia albumeja ei ole.",
+      "chipBrowse": "Selaus",
+      "chipDownload": "Lataus",
+      "chipNoDownload": "Ei latausta",
+      "chipAlbums": "Albumit",
+      "chipSmart": "Älykäs haku",
+      "disconnect": "Katkaise yhteys",
+      "disconnectTitle": "Katkaistaanko Immich-yhteys?",
+      "disconnectText": "Rave unohtaa palvelimen ja API-avaimen. Immichissä mikään ei muutu, ja Tiedostoihin tallennetut kopiot säilyvät.",
+      "disconnected": "Immich-yhteys katkaistu",
+      "keyName": "Avain ”{name}”, yhdistetty {date}",
+      "broad": "Tällä avaimella saa tehdä Immichissä kaiken. Luo avain, jolla on vain yllä olevat oikeudet, ja yhdistä uudelleen.",
+      "noDownload": "Tämä avain ei voi ladata alkuperäisiä: tallennus, liittäminen ja muokkaus ovat pois päältä.",
+      "readOnly": "Rave ei koskaan muuta mitään Immichissä: muokatut kuvat tallennetaan kopioina Tiedostoihin.",
+      "open": "Avaa Tiedostoissa",
+      "changeKey": "Vaihda avain"
     }
   },
   "mailList": {
@@ -3482,7 +3513,14 @@
       "filesImageTooLarge": "Kuva on liian suuri muokattavaksi täällä.",
       "filesImageBadOps": "Tätä muokkausta ei voi tehdä.",
       "filesImageFailed": "Kuvaa ei voitu muokata; se voi olla vioittunut.",
-      "filesImageUnavailable": "Kuvaa ei voitu ladata. Avaa viesti uudelleen ja yritä vielä kerran."
+      "filesImageUnavailable": "Kuvaa ei voitu ladata. Avaa viesti uudelleen ja yritä vielä kerran.",
+      "immichNotConnected": "Immich-palvelinta ei ole yhdistetty",
+      "immichUrlRefused": "Tätä osoitetta ei voi käyttää Immichille ({detail})",
+      "immichBadKey": "Immich ei hyväksy API-avainta",
+      "immichPermission": "Immich-avaimelta puuttuu oikeus {detail}",
+      "immichUnreachable": "Immich-palvelimeen ei saatu yhteyttä ({detail})",
+      "immichNotImmich": "Osoite ei vastaa kuin Immich-palvelin",
+      "immichNotFound": "Ei löytynyt Immichistä"
     }
   },
   "compose": {
@@ -5657,7 +5695,33 @@
     "saveEditedImageHint": "Muokattu kuva tallennetaan uutena tiedostona, jossa on linkki sen viestiin.",
     "dragItems": "{count, plural, one {# kohde} other {# kohdetta}}",
     "notAll": "{count, plural, one {# kohde jäi ennalleen} other {# kohdetta jäi ennalleen}}: {reason}",
-    "showInFolder": "Näytä kansiossa"
+    "showInFolder": "Näytä kansiossa",
+    "immich": {
+      "place": "Immich",
+      "timeline": "Aikajana",
+      "albums": "Albumit",
+      "showAs": "Näytä",
+      "type": "Tyyppi",
+      "allTypes": "Kuvat ja videot",
+      "onlyPhotos": "Kuvat",
+      "onlyVideos": "Videot",
+      "smartSearch": "Älykäs haku",
+      "nameSearch": "Haku tiedostonimellä",
+      "browseOnly": "Vain selaus: API-avain ei voi ladata alkuperäisiä",
+      "noAlbums": "Ei albumeja",
+      "empty": "Ei kuvia",
+      "untitled": "Nimetön albumi",
+      "photos": "{count, plural, one {# kuva} other {# kuvaa}}",
+      "notConnected": "Immich-palvelinta ei ole yhdistetty. Yhdistä se kohdassa Asetukset → Tilit.",
+      "sendByMail": "Lähetä sähköpostilla",
+      "attachToDraft": "Liitä avoimeen luonnokseen",
+      "fetching": "Haetaan {name}…",
+      "saveToDefault": "Tallenna kansioon Saved from Immich",
+      "saveHint": "Kopio tallennetaan Tiedostoihin. Kuva Immichissä ei muutu.",
+      "saveEditedHint": "Muokattu kuva tallennetaan kopiona Tiedostoihin. Kuva Immichissä ei muutu.",
+      "searchPlaceholder": "Hae Immichistä (esim. ranta auringonlaskussa)",
+      "searchLabel": "Hae Immichistä"
+    }
   },
   "imageMenu": {
     "label": "Kuva",

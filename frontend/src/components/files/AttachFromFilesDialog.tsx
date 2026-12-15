@@ -11,8 +11,10 @@ import { MAX_ATTACHMENT_BYTES } from "@/lib/draftUpload";
 import { formatFileSize } from "@/lib/i18n/format";
 import { translate, useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import type { FileEntry } from "@/types/files";
+import { useImmichAccount } from "@/hooks/useImmich";
+import type { FileEntry, ImmichAsset } from "@/types/files";
 import { FileTypeIcon, LoadMore, fileDate, fileSize } from "./parts";
+import { ImmichPicker } from "./ImmichPicker";
 
 /** Whether a file of My files can go on a draft (the server's limit per attachment). */
 export function attachable(entry: FileEntry): boolean {
@@ -33,10 +35,31 @@ export async function fileForAttaching(entry: FileEntry): Promise<File> {
 /**
  * *Attach from Files* over the composer: files of My files picked in their
  * folders or found by the search (several, from several folders), given
- * to `onAttach` to go on the draft like any other attachment.
+ * to `onAttach` to go on the draft like any other attachment. With an
+ * Immich server connected (and a key that may download), an *Immich* tab
+ * picks photos there (`onAttachImmich`).
  */
-export function AttachFromFilesDialog({ onAttach, onClose }: { onAttach: (files: FileEntry[]) => void; onClose: () => void }) {
+export function AttachFromFilesDialog({
+  onAttach,
+  onAttachImmich,
+  onClose,
+}: {
+  onAttach: (files: FileEntry[]) => void;
+  onAttachImmich?: (assets: ImmichAsset[]) => void;
+  onClose: () => void;
+}) {
   const t = useTranslations("files");
+  const immich = useImmichAccount();
+  const immichOn = !!onAttachImmich && !!immich.data?.account?.can_download;
+  const [tab, setTab] = useState<"files" | "immich">("files");
+  const [pickedImmich, setPickedImmich] = useState<Map<string, ImmichAsset>>(new Map());
+  const toggleImmich = (a: ImmichAsset) =>
+    setPickedImmich((m) => {
+      const next = new Map(m);
+      if (next.has(a.id)) next.delete(a.id);
+      else next.set(a.id, a);
+      return next;
+    });
   const tc = useTranslations("common");
   const [at, setAt] = useState<number | null>(null);
   const [text, setText] = useState("");
@@ -58,6 +81,8 @@ export function AttachFromFilesDialog({ onAttach, onClose }: { onAttach: (files:
       return next;
     });
 
+  const count = tab === "immich" ? pickedImmich.size : picked.size;
+
   return (
     <Dialog
       title={t("attachFromFiles")}
@@ -71,17 +96,41 @@ export function AttachFromFilesDialog({ onAttach, onClose }: { onAttach: (files:
       footer={
         <>
           <span className="mr-auto self-center text-sm text-muted-foreground" aria-live="polite">
-            {picked.size > 0 ? t("selected", { count: picked.size }) : ""}
+            {count > 0 ? t("selected", { count }) : ""}
           </span>
           <Button variant="outline" onClick={onClose}>
             {tc("cancel")}
           </Button>
-          <Button disabled={picked.size === 0} onClick={() => onAttach([...picked.values()])} data-testid="attach-from-files-confirm">
-            {t("attachCount", { count: picked.size })}
+          <Button
+            disabled={count === 0}
+            onClick={() => (tab === "immich" ? onAttachImmich?.([...pickedImmich.values()]) : onAttach([...picked.values()]))}
+            data-testid="attach-from-files-confirm"
+          >
+            {t("attachCount", { count })}
           </Button>
         </>
       }
     >
+      {immichOn && (
+        <div role="tablist" aria-label={t("attachFromFiles")} className="flex gap-1 border-b border-border">
+          {(["files", "immich"] as const).map((k) => (
+            <button
+              key={k}
+              type="button"
+              role="tab"
+              aria-selected={tab === k}
+              onClick={() => setTab(k)}
+              className={cn("-mb-px border-b-2 px-3 py-1.5 text-sm", tab === k ? "border-primary font-medium" : "border-transparent text-muted-foreground hover:text-foreground")}
+            >
+              {k === "files" ? t("myFiles") : t("immich.place")}
+            </button>
+          ))}
+        </div>
+      )}
+      {tab === "immich" && immichOn ? (
+        <ImmichPicker picked={pickedImmich} onToggle={toggleImmich} />
+      ) : (
+      <>
       <div className="flex items-center gap-2 rounded-md border border-border px-2">
         <Search className="size-4 text-muted-foreground" aria-hidden />
         <input
@@ -169,6 +218,8 @@ export function AttachFromFilesDialog({ onAttach, onClose }: { onAttach: (files:
           />
         )}
       </div>
+      </>
+      )}
     </Dialog>
   );
 }

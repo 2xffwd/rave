@@ -73,6 +73,7 @@ import { FileTable, type FileAction, type RowMenu } from "./FileTable";
 import { FolderPickerDialog } from "./FolderPickerDialog";
 import { MailAttachmentsView } from "./MailAttachmentsView";
 import { ChatFilesView } from "./ChatFilesView";
+import { ImmichView } from "./ImmichView";
 import { LoadMore, NameDialog, TagMenu } from "./parts";
 import { NewFileMenu, NewFileSheet } from "./NewFileMenu";
 import { UploadTray } from "./UploadTray";
@@ -174,9 +175,9 @@ export function FilesPanel() {
   }, []);
   const [dragOver, setDragOver] = useState(false);
   const [crumbOver, setCrumbOver] = useState<number | "top" | null>(null);
-  // The search of a virtual place (mail attachments, chat files).
+  // The search of a virtual place (mail attachments, chat files, Immich).
   const [mailQuery, setMailQuery] = useState("");
-  const virtual = place.kind === "mail" || place.kind === "chat";
+  const virtual = place.kind === "mail" || place.kind === "chat" || place.kind === "immich";
   const fileInput = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
   const dragDepth = useRef(0);
@@ -495,7 +496,9 @@ export function FilesPanel() {
             ? t("mailAttachments")
             : place.kind === "chat"
               ? t("chatFiles")
-              : t("searchResults");
+              : place.kind === "immich"
+                ? t("immich.place")
+                : t("searchResults");
 
   // The window title names the folder (not the top of My files) or the place.
   useWindowPlace(
@@ -545,6 +548,7 @@ export function FilesPanel() {
   const body = () => {
     if (place.kind === "mail") return <MailAttachmentsView isMobile={isMobile} query={mailQuery} />;
     if (place.kind === "chat") return <ChatFilesView isMobile={isMobile} query={mailQuery} />;
+    if (place.kind === "immich") return <ImmichView isMobile={isMobile} query={mailQuery} />;
     if (current?.isLoading) {
       return (
         <div className="flex justify-center p-6">
@@ -732,7 +736,7 @@ export function FilesPanel() {
               {t("emptyTrash")}
             </Button>
           )}
-          <FilesViewToggle place={place.kind === "mail" || place.kind === "chat" ? place.kind : undefined} />
+          {place.kind !== "immich" && <FilesViewToggle place={place.kind === "mail" || place.kind === "chat" ? place.kind : undefined} />}
           {!isMobile && !virtual && (
             <Button
               variant="ghost"

@@ -13,6 +13,8 @@ import { cn } from "@/lib/utils";
 import type { FilesPlace } from "@/lib/filesPlace";
 import { FileTypeIcon, fileSize } from "./parts";
 import { FilesImportDialog } from "./FilesImport";
+import { ImmichIcon } from "./ImmichView";
+import { useImmichAccount } from "@/hooks/useImmich";
 
 const ITEM = "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-sidebar-foreground/10";
 const ACTIVE = "bg-sidebar-accent font-medium";
@@ -118,7 +120,7 @@ function TreeNode({
   );
 }
 
-/** What the Files view's places are: My files (a tree), Recent, Trash, then mail attachments (and chat files when there are). */
+/** What the Files view's places are: My files (a tree), Recent, Trash, then mail attachments (and chat files and Immich when there are). */
 export function FilesSidebar({
   place,
   openPath,
@@ -143,6 +145,8 @@ export function FilesSidebar({
     queryFn: () => apiGet<{ items: unknown[]; available: boolean }>("/files/sources/chat-files?limit=1"),
     staleTime: 60 * 60_000,
   });
+  // Immich: when the user connected a server (Settings → Accounts).
+  const immich = useImmichAccount();
   const activeFolder = place.kind === "folder" ? place.id : null;
   const quota = usage.data?.quota_bytes ?? null;
   const used = usage.data?.used_bytes ?? 0;
@@ -207,6 +211,14 @@ export function FilesSidebar({
               <button type="button" onClick={() => onPlace({ kind: "chat" })} className={cn(ITEM, place.kind === "chat" && ACTIVE)} aria-current={place.kind === "chat" ? "page" : undefined}>
                 <MessageCircle className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                 {t("chatFiles")}
+              </button>
+            </li>
+          )}
+          {immich.data?.account && (
+            <li>
+              <button type="button" onClick={() => onPlace({ kind: "immich" })} className={cn(ITEM, place.kind === "immich" && ACTIVE)} aria-current={place.kind === "immich" ? "page" : undefined}>
+                <ImmichIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                {t("immich.place")}
               </button>
             </li>
           )}
