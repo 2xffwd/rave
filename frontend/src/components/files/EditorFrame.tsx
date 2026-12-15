@@ -58,6 +58,9 @@ type Status = "starting" | "loading" | "ready" | "saving" | "error";
 type Saved = { bytes: ArrayBuffer; name?: string; seq: number };
 
 type StoreResult = "saved" | "conflict" | "failed";
+
+/** What started a close: the Close button, or opening another file in its place (useEditFile). */
+type CloseVia = "close-button" | "open-other";
 type StoreOptions = { over?: string; autosave?: boolean };
 
 /** The file of My files that saves go to (changes when a save made a new file). */
@@ -155,6 +158,22 @@ export function EditorFrame({
     statusRef.current = s;
     setStatus(s);
   };
+
+  /**
+   * Diagnostics in the console (no file names or content): which control or
+   * code path saved or started closing, to find why the close question once
+   * came up on Save (PhotoCraft, 2026-12-15).
+   */
+  const trace = (what: string, via: string, ev?: React.MouseEvent) => {
+    if (process.env.NODE_ENV === "test") return;
+    const click = ev ? { trusted: ev.isTrusted, clicks: ev.detail, button: ev.button, pointer: (ev.nativeEvent as PointerEvent).pointerType ?? "", target: (ev.target as Element | null)?.closest?.("[data-testid]")?.getAttribute("data-testid") ?? "" } : undefined;
+    const state = { app: editor.app, status: statusRef.current, dirty: dirtyRef.current, conflict: !!conflictRef.current, closing: !!closing.current, saving: !!inflight.current, msSinceSave: lastSave.current ? Math.round(performance.now() - lastSave.current) : null };
+    if (what === "save") lastSave.current = performance.now();
+    // One line of JSON, easy to copy from the console; the caller's stack where another file was opened.
+    const stack = via === "open-other" ? ` ${new Error("close caller").stack ?? ""}` : "";
+    console.info(`[editor] ${what} via ${via} ${JSON.stringify({ ...state, ...(click ? { click } : {}) })}${stack}`);
+  };
+  const lastSave = useRef(0);
 
   const post = useCallback((msg: Record<string, unknown>, transfer: Transferable[] = []) => {
     frame.current?.contentWindow?.postMessage(msg, origin, transfer);
@@ -514,7 +533,8 @@ export function EditorFrame({
    * saves joins it (two of them asked twice, and the second question stayed
    * after the editor had closed).
    */
-  const close = (): Promise<boolean> => {
+  const close = (via: CloseVia, ev?: React.MouseEvent): Promise<boolean> => {
+    trace("close", via, ev);
     if (closing.current) return closing.current;
     const p = closeFlow();
     closing.current = p;
@@ -542,6 +562,7 @@ export function EditorFrame({
         return leave ? close() : false;
       }
       if (unknown) {
+        trace("close question (no dirty signal)", "asked");
         const what = await choose<"save" | "discard">({
           signal: questionsRef.current.signal,
           title: t("closeUnsavedTitle"),
@@ -581,7 +602,7 @@ export function EditorFrame({
   });
   useEffect(() => {
     const key = session.key;
-    useEditorStore.getState().setCloser({ key, close: () => closeRef.current() });
+    useEditorStore.getState().setCloser({ key, close: () => closeRef.current("open-other") });
     return () => {
       if (useEditorStore.getState().closer?.key === key) useEditorStore.getState().setCloser(null);
     };
@@ -686,7 +707,10 @@ export function EditorFrame({
               disabled={!ready}
               aria-label={tc("save")}
               title={formatNote ? `${tc("save")} (Ctrl+S): ${formatNote}` : `${tc("save")} (Ctrl+S)`}
-              onClick={() => void saveNow()}
+              onClick={(e) => {
+                trace("save", "toolbar", e);
+                void saveNow();
+              }}
               data-testid="editor-save"
             >
               <Save className="size-4" />
@@ -694,7 +718,7 @@ export function EditorFrame({
             </Button>
           </>
         )}
-        <Button variant="ghost" size="icon" aria-label={tc("close")} onClick={() => void close()} data-testid="editor-close">
+        <Button variant="ghost" size="icon" aria-label={tc("close")} onClick={(e) => void close("close-button", e)} data-testid="editor-close">
           <X className="size-4" />
         </Button>
       </div>
