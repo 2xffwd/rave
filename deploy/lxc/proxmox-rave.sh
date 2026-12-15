@@ -20,7 +20,7 @@
 #   RAVE_ADMIN_REQUIRE_2FA(true|false)
 #   RAVE_TIKA        1: Apache Tika as well (xlsb, Word/Excel 95 files);
 #                    default 0, not asked (later: rave-admin tika install)
-#   RAVE_OFFICE      0: no Office previews (Word, PowerPoint; default 1, not
+#   RAVE_OFFICE      0: no Office previews (Word, Excel, ...; default 1, not
 #                    asked; later: rave-admin office install|remove)
 #   RAVE_CHAT        chat with the internal homeserver and bridges: 1, or
 #                    the bridges (whatsapp,signal,slack); not asked

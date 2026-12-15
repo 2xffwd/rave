@@ -110,10 +110,10 @@ account logins.
 
 ## Compared with the Docker stack
 
-- **Office previews without Gotenberg**: Word, PowerPoint, OpenDocument text and RTF files are
-  previewed by `rave-office-convert` and ArtCraft's tools, as with the stack's
-  `compose.convert.yml`. Spreadsheets and OpenDocument presentations need a Gotenberg
-  elsewhere (`OFFICE_CONVERTER_URL` in `rave.env`); Gotenberg exists only as a Docker image.
+- **Office previews without Gotenberg**: Word, Excel, PowerPoint, OpenDocument text and
+  spreadsheet, and RTF files are previewed by `rave-office-convert` and ArtCraft's tools, as with
+  the stack's `compose.convert.yml`. Old Excel files (xls) and OpenDocument presentations need a
+  Gotenberg elsewhere (`OFFICE_CONVERTER_URL` in `rave.env`); Gotenberg exists only as a Docker image.
 - **A fixed mail layout** (`/srv/vmail/<domain>/<user>/Maildir`); for mounting an existing
   Maildir with another layout, use the stack.
 - **Services separated by Unix users and systemd sandboxing** instead of containers and an

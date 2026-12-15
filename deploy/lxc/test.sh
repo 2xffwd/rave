@@ -953,12 +953,19 @@ DOCKERFILE=$HERE/../office/Dockerfile
 office_pins() { sed -n "/^OFFICE_PINS='/,/'\$/p" "$ADMIN" | sed "s/^OFFICE_PINS='//;s/'\$//"; }
 check "office: each pin has a repository, tag, version and two SHA-256 sums" bash -c "awk -F'|' 'NF != 6 || \$2 !~ /^[A-Za-z0-9-]+\/[A-Za-z0-9.-]+\$/ || \$5 !~ /^[0-9a-f]{64}\$/ || \$6 !~ /^[0-9a-f]{64}\$/ { bad = 1 } END { exit bad || NR < 3 }' <<<\"\$1\"" _ "$(office_pins)"
 # The same releases as the rave-office image's (deploy/office/Dockerfile):
-# its ARG <APP>=tag:version:... and, where it has them, the same tarballs.
+# its ARG <APP>_CLI=repository:tag:version where the CLI comes from a build
+# of its own (gridcraft-cli from the fork, W10), else ARG <APP>=tag:version:...,
+# and, where it has them, the same tarballs.
 compared=0
-while IFS='|' read -r app _ tag ver amd arm; do
+while IFS='|' read -r app repo tag ver amd arm; do
   up=${app^^}
+  cli=$(sed -n "s/^ARG ${up}_CLI=//p" "$DOCKERFILE")
   df=$(sed -n "s/^ARG $up=//p" "$DOCKERFILE")
-  [[ -n $df ]] && check "office: $app is the rave-office image's release" test "$(cut -d: -f1-2 <<<"$df")" = "$tag:$ver"
+  if [[ -n $cli ]]; then
+    check "office: $app-cli is the rave-office image's build ($cli)" test "$cli" = "$repo:$tag:$ver"
+  elif [[ -n $df ]]; then
+    check "office: $app is the rave-office image's release" test "$(cut -d: -f1-2 <<<"$df")" = "$tag:$ver"
+  fi
   for a in "AMD64 $amd" "ARM64 $arm"; do
     pin=$(sed -n "s/^ARG ${up}_CLI_${a%% *}=//p" "$DOCKERFILE")
     if [[ -n $pin ]]; then
@@ -967,7 +974,7 @@ while IFS='|' read -r app _ tag ver amd arm; do
     fi
   done
 done <<<"$(office_pins)"
-check "office: the image's wordcraft-cli and deckcraft-cli pins were compared" test "$compared" -ge 4
+check "office: the image's wordcraft-cli, deckcraft-cli and gridcraft-cli pins were compared" test "$compared" -ge 6
 check "install.sh: Office previews on by default on a new install" grep -qx 'RAVE_OFFICE=${RAVE_OFFICE:-$(office_default)}' "$HERE/install.sh"
 check "install.sh: an install made before them keeps what it has" bash -c "sed -n '/^office_default() {/,/^}/p' '$HERE/install.sh' | grep -q 'FIRST_RUN)) || \[\[ -f /etc/systemd/system/rave-office.service'"
 check "install.sh: the converter set up by rave-admin" grep -q 'rave-admin office setup' "$HERE/install.sh"

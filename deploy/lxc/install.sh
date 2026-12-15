@@ -10,9 +10,10 @@
 #             and OpenDocument files itself; Tika only adds xlsb and Word/Excel
 #             95 files (rave-admin tika install|remove later)
 #   rave-office  Office previews (RAVE_OFFICE=1, the default on new installs):
-#             Rave's rave-office-convert with ArtCraft's command-line tools,
-#             Word, PowerPoint, OpenDocument text and RTF to PDF, on localhost
-#             (rave-admin office install|remove later)
+#             Rave's rave-office-convert with ArtCraft's command-line tools:
+#             Word, Excel, PowerPoint, OpenDocument text and spreadsheet,
+#             and RTF to PDF, on localhost (rave-admin office install|remove
+#             later)
 #   caddy     optional HTTPS with automatic certificates (Debian's package)
 #
 # Run it as root inside a fresh Debian 13 container or VM. It can be run again:
@@ -52,10 +53,10 @@
 #                        text itself. A re-run keeps a Tika that is installed;
 #                        RAVE_TIKA=0 then stops it (rave-admin tika remove
 #                        also removes it and Java)
-#   RAVE_OFFICE          1: previews of Word, PowerPoint, OpenDocument text and
-#                        RTF files (ArtCraft's tools, ~230 MB; Rave 0.19 and
-#                        later). Default 1 on a new install; a re-run keeps what
-#                        is there. 0 stops it (rave-admin office remove also
+#   RAVE_OFFICE          1: previews of Word, Excel, PowerPoint, OpenDocument
+#                        and RTF files (ArtCraft's tools, ~230 MB; Rave 0.19
+#                        and later). Default 1 on a new install; a re-run keeps
+#                        what is there. 0 stops it (rave-admin office remove also
 #                        removes it)
 #   RAVE_CHAT            chat with the internal homeserver and bridges:
 #                        1 for WhatsApp and Signal, or the bridges, e.g.
@@ -187,8 +188,8 @@ if ((INTERACTIVE && FIRST_RUN)); then
   echo "  Rave reads PDF, Office and OpenDocument attachments itself. Apache Tika (Java, up to"
   echo "  1.5 GB of memory) also reads xlsb and Word/Excel 95 files; rave-admin tika install adds it later."
   ask RAVE_TIKA "Apache Tika for those rare formats? 0/1" "$(tika_default)"
-  echo "  Previews of Word, PowerPoint, OpenDocument text and RTF files: ArtCraft's tools (~230 MB),"
-  echo "  run by a sandboxed service on localhost; rave-admin office remove takes them away."
+  echo "  Previews of Word, Excel, PowerPoint, OpenDocument and RTF files: ArtCraft's tools"
+  echo "  (~230 MB), run by a sandboxed service on localhost; rave-admin office remove takes them away."
   ask RAVE_OFFICE "Office previews? 0/1" "$(office_default)"
   ask RAVE_IMAPS "IMAPS on port 993 for Thunderbird, phones etc.? 0/1" 0
   ask RAVE_ADMIN_USER "First user, an administrator (e-mail address; empty: none now)" ""
@@ -639,9 +640,10 @@ FETCH_MAX_PARALLEL_DOWNLOADS=4
 # Push to the Rave Mail Android app through the public relay (docs/android.md).
 #NATIVE_PUSH_RELAY=https://rave.sensnology.se
 
-# Word, PowerPoint, OpenDocument text and RTF previews: rave-admin office
-# install|remove (OFFICE_CLI_URL above). Spreadsheets and OpenDocument
-# presentations need a Gotenberg server elsewhere (not installed here):
+# Word, Excel, PowerPoint, OpenDocument text and spreadsheet, and RTF
+# previews: rave-admin office install|remove (OFFICE_CLI_URL above). Old
+# Excel files (xls) and OpenDocument presentations need a Gotenberg server
+# elsewhere (not installed here):
 #OFFICE_CONVERTER_URL=http://gotenberg.example.lan:3000
 
 # Chat: users may connect their own Matrix account (Settings → Chat).
@@ -864,7 +866,7 @@ if [[ $RAVE_OFFICE == 1 ]]; then
   msg "Office previews"
   if [[ -x /opt/rave/current/bin/rave-office-convert ]]; then
     /usr/local/sbin/rave-admin office setup
-    OFFICE_NOTE="on: Word, PowerPoint, OpenDocument text and RTF previews (rave-admin office remove)"
+    OFFICE_NOTE="on: Word, Excel, PowerPoint, OpenDocument and RTF previews (rave-admin office remove)"
   else
     warn "Rave $(basename "$(readlink /opt/rave/current)") has no Office converter (it comes with 0.19); the update to it sets it up"
     OFFICE_NOTE="with the update to Rave 0.19 or later (RAVE_OFFICE=1)"

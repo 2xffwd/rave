@@ -38,7 +38,7 @@
 #   rave-admin tika remove                 stop and remove Tika, and Java if nothing
 #                                          else needs it (Rave 0.18 reads attachments itself)
 #   rave-admin tika install                set Tika up again (xlsb, Word/Excel 95 files)
-#   rave-admin office status               the Office converter (Word, PowerPoint previews)
+#   rave-admin office status               the Office converter (Word, Excel, PowerPoint previews)
 #   rave-admin office install              set it up: ArtCraft's tools and rave-office-convert
 #   rave-admin office remove               stop and remove it
 #
@@ -2263,9 +2263,9 @@ cmd_tika() {
 }
 
 # --- Office previews: rave-office-convert and ArtCraft's command-line tools ----
-# Word, PowerPoint, OpenDocument text and RTF attachments and files previewed
-# as PDF without Gotenberg: the stack's office-convert service
-# (deploy/stack/compose.convert.yml) as a systemd unit. The converter is
+# Word, Excel, PowerPoint, OpenDocument text and spreadsheet, and RTF
+# attachments and files previewed as PDF without Gotenberg: the stack's
+# office-convert service (deploy/stack/compose.convert.yml) as a systemd unit. The converter is
 # Rave's own (bin/rave-office-convert in the release tarball from 0.19 on, so
 # it updates and rolls back with Rave); the tools it runs are ArtCraft's
 # Linux builds, the same releases as the rave-office image's
@@ -2291,10 +2291,12 @@ cmd_tika() {
 # The sums are the ones in each release's SHA256SUMS.txt, which carries
 # ArtCraft's release signature (key 2B76741B414AAD6CD33E631213A005C0B9D7C3ED,
 # checked when the pins were taken). A build from a fork (another repository)
-# is checked against its pin only.
+# is checked against its pin only: gridcraft is the rave-office image's
+# (deploy/office/Dockerfile, GRIDCRAFT_CLI; W10 in deploy/office/README.md),
+# GridCraft main with the print-range fix, until a release has it.
 OFFICE_PINS='wordcraft|storytold/wordcraft|v0.21.0|0.21.0|c2528a92a18eed37bd19439323cf86fb67d05088b5c9ef925a5105c2e9b5dde7|ccc5fe7b0b705c13dd7ab136f16a62689f58a7abbd85f3f98da9735488b3b0be
 deckcraft|storytold/deckcraft|v0.20.0|0.20.0|3ba276cb994b598aa20dfc3d32aaa39a025deeac59aeaba2c55c120b07d920c8|f0a66c96490484d99cdcd1c2079ee378551e45171f12e1e54beb3b8387b8fea4
-gridcraft|storytold/gridcraft|v0.20.0|0.20.0|c990bb81168d50382ac5194b09cb93db4cd37a21ccd517c190f5557f57233165|34afda8d11522185d13c54e2ca9d6d7d28d54be5c1e1894ab90fd928c36bcf53'
+gridcraft|henrikekblad/gridcraft|rave-0.20.0-printrange1|0.20.0-main.0a714912.printrange1|c15604f91663d5922f8b77a7d6c9c0e945887eccab562cbfbf8fd8b35dd53e0b|73f7bedd11b888b38894d0d4cc83c378c5e186d519c2f764bdcde4499ddae6fa'
 OFFICE_OPT=$ROOT/opt/rave-office
 OFFICE_UNIT=$ROOT/etc/systemd/system/rave-office.service
 OFFICE_SOCKET=$ROOT/etc/systemd/system/rave-office-proxy.socket
@@ -2442,9 +2444,9 @@ office_setup() {
   install -d "$(dirname "$OFFICE_UNIT")"
   cat >"$OFFICE_UNIT" <<EOF
 # Written by Rave's rave-admin (office setup|install, which install.sh runs).
-# Word, PowerPoint, OpenDocument text and RTF to PDF for Rave's previews
-# (OFFICE_CLI_URL), with ArtCraft's command-line tools: the stack's
-# office-convert service (compose.convert.yml). It reads untrusted files: no
+# Word, Excel, PowerPoint, OpenDocument text and spreadsheet, and RTF to PDF
+# for Rave's previews (OFFICE_CLI_URL), with ArtCraft's command-line tools:
+# the stack's office-convert service (compose.convert.yml). It reads untrusted files: no
 # network (rave-office-proxy.socket on 127.0.0.1:$OFFICE_PORT brings Rave's
 # requests in), memory, CPU and processes capped, nothing on disk but a
 # small /tmp of its own. rave-admin office remove takes it away.
@@ -2459,6 +2461,7 @@ Group=rave-office
 ExecStart=$OFFICE_CONVERTER
 # As compose.convert.yml: above OFFICE_PREVIEW_MAX_MB (25; Rave sends nothing
 # larger), OFFICE_PREVIEW_TIMEOUT_SECS, two conversions at a time.
+Environment=CONVERT_HOST=127.0.0.1
 Environment=CONVERT_PORT=$OFFICE_INNER_PORT
 Environment=CONVERT_MAX_MB=30
 Environment=CONVERT_TIMEOUT_SECS=60
@@ -2594,7 +2597,7 @@ cmd_office_install() {
   office_env on
   office_start
   restart_rave
-  echo "The Office converter runs on $OFFICE_LOCAL_URL: Word, PowerPoint, OpenDocument text"
+  echo "The Office converter runs on $OFFICE_LOCAL_URL: Word, Excel, PowerPoint, OpenDocument"
   echo "and RTF files are previewed in Rave. Off again: rave-admin office remove"
 }
 
@@ -2608,7 +2611,7 @@ cmd_office_remove() {
   fi
   if ((!YES)); then
     echo "This stops the Office converter and removes it: its unit, $OFFICE_OPT (ArtCraft's"
-    echo "tools) and the rave-office user; the fonts stay. Word, PowerPoint, OpenDocument text"
+    echo "tools) and the rave-office user; the fonts stay. Word, Excel, PowerPoint, OpenDocument"
     echo "and RTF files are then offered as downloads instead of previews (unless"
     echo "OFFICE_CONVERTER_URL names a Gotenberg). Rave is restarted. rave-admin office install"
     echo "brings it back."
@@ -2652,9 +2655,9 @@ cmd_office_status() {
   fi
   echo
   if office_installed; then
-    echo "rave-admin office remove takes it away (Word and PowerPoint files are then downloads)."
+    echo "rave-admin office remove takes it away (Word, Excel and PowerPoint files are then downloads)."
   elif office_converter_here; then
-    echo "rave-admin office install adds it (previews of Word, PowerPoint, OpenDocument text and RTF)."
+    echo "rave-admin office install adds it (previews of Word, Excel, PowerPoint, OpenDocument and RTF)."
   else
     echo "It comes with Rave 0.19 and later: rave-admin update, then rave-admin office install."
   fi
@@ -2693,7 +2696,7 @@ office_after_update() {
   fi
   [[ ${RAVE_OFFICE:-} == 0 || -f $OFFICE_HINT_STATE ]] && return 0
   echo
-  echo "New: previews of Word, PowerPoint, OpenDocument text and RTF files without Gotenberg."
+  echo "New: previews of Word, Excel, PowerPoint, OpenDocument and RTF files without Gotenberg."
   echo "Turn them on with: rave-admin office install (ArtCraft's tools, ~230 MB on disk)"
   mkdir -p "$CONF_DIR"
   current_version >"$OFFICE_HINT_STATE"
