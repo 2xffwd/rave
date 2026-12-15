@@ -31,4 +31,9 @@ size: number, file_type: string,
 /**
  * `m.file`, `m.image`, `m.video` or `m.audio`.
  */
-msgtype: string, };
+msgtype: string, 
+/**
+ * A small thumbnail can be had (`GET /api/chat/rooms/{room}/media/
+ * {event}?thumbnail=small`): see [`list_thumbnail`].
+ */
+thumbnail: boolean, };

@@ -103,6 +103,9 @@ pub struct ChatFileItem {
     pub file_type: String,
     /// `m.file`, `m.image`, `m.video` or `m.audio`.
     pub msgtype: String,
+    /// A small thumbnail can be had (`GET /api/chat/rooms/{room}/media/
+    /// {event}?thumbnail=small`): see [`list_thumbnail`].
+    pub thumbnail: bool,
 }
 
 /// One chat's files on this page, newest first.
@@ -158,6 +161,33 @@ fn fallback_name(msgtype: &str, mime: &str) -> String {
     }
 }
 
+/// A HEIC/HEIF picture (by its type or name): browsers other than Safari
+/// cannot show one.
+pub(crate) fn is_heic(mime: &str, name: &str) -> bool {
+    let m = mime.to_ascii_lowercase();
+    let n = name.to_ascii_lowercase();
+    m.starts_with("image/heic") || m.starts_with("image/heif") || n.ends_with(".heic") || n.ends_with(".heif")
+}
+
+/// Whether a file message has a small thumbnail for a list, one that never
+/// needs the original: a picture's or video's thumbnail from the sender
+/// (`info.thumbnail_url`, or `info.thumbnail_file` in an encrypted room), or
+/// for a plain (unencrypted) picture the homeserver's. A HEIC picture only
+/// with the sender's JPEG thumbnail or the homeserver's (served only when it
+/// is a JPEG).
+pub(crate) fn list_thumbnail(msgtype: &str, content: &Value, heic: bool) -> bool {
+    let info = &content["info"];
+    let sender = info["thumbnail_file"]["url"].as_str().is_some_and(|u| u.starts_with("mxc://"))
+        || info["thumbnail_url"].as_str().is_some_and(|u| u.starts_with("mxc://"));
+    let sender_ok = sender && (!heic || info["thumbnail_info"]["mimetype"].as_str() == Some("image/jpeg"));
+    let plain = !content["file"].is_object() && content["url"].as_str().is_some_and(|u| u.starts_with("mxc://"));
+    match msgtype {
+        "m.image" => sender_ok || plain,
+        "m.video" => sender,
+        _ => false,
+    }
+}
+
 /// The listed file of an indexed message, or `None` for one that is not a
 /// file to list (a voice message, content without a file).
 pub(crate) fn item_of(d: &ChatDoc) -> Option<ChatFileItem> {
@@ -177,6 +207,7 @@ pub(crate) fn item_of(d: &ChatDoc) -> Option<ChatFileItem> {
         .map(str::to_string)
         .unwrap_or_else(|| fallback_name(&msgtype, sent_type));
     let content_type = kinds::mime_for(&name, Some(sent_type).filter(|t| !t.is_empty()));
+    let thumbnail = list_thumbnail(&msgtype, &media, is_heic(&content_type, &name));
     Some(ChatFileItem {
         account: d.account.clone(),
         room_id: d.room.clone(),
@@ -191,6 +222,7 @@ pub(crate) fn item_of(d: &ChatDoc) -> Option<ChatFileItem> {
         filename: name,
         content_type,
         size: info["size"].as_u64().unwrap_or(0),
+        thumbnail,
         msgtype,
     })
 }
@@ -465,6 +497,37 @@ mod tests {
         assert_eq!((names(&first), more), (vec!["budget.xlsx", "image.jpg"], true));
         let (rest, more) = page(all.clone(), &ChatFilesQuery { limit: Some(2), offset: Some(2), ..Default::default() });
         assert_eq!((names(&rest), more), (vec!["minutes.pdf"], false));
+    }
+
+    #[test]
+    fn only_pictures_and_videos_with_a_cheap_thumbnail_get_one() {
+        let thumb = |msgtype: &str, name: &str, content: Value| {
+            let mut c = content;
+            c["msgtype"] = json!(msgtype);
+            c["body"] = json!(name);
+            item_of(&doc("$1", 1_000, "!a:example.com", c)).unwrap().thumbnail
+        };
+        let plain = json!({"url": "mxc://example.com/p", "info": {"mimetype": "image/jpeg"}});
+        let enc = json!({"file": {"url": "mxc://example.com/e"}, "info": {"mimetype": "image/jpeg"}});
+        let enc_thumb = json!({"file": {"url": "mxc://example.com/e"}, "info": {"mimetype": "image/jpeg",
+            "thumbnail_file": {"url": "mxc://example.com/t"}, "thumbnail_info": {"mimetype": "image/jpeg"}}});
+        // A plain picture: the homeserver's thumbnail; an encrypted one only its sender's.
+        assert!(thumb("m.image", "a.jpg", plain.clone()));
+        assert!(!thumb("m.image", "a.jpg", enc), "never the decrypted original");
+        assert!(thumb("m.image", "a.jpg", enc_thumb.clone()));
+        // A video only with the sender's thumbnail.
+        assert!(!thumb("m.video", "v.mp4", json!({"url": "mxc://example.com/v", "info": {"mimetype": "video/mp4"}})));
+        assert!(thumb("m.video", "v.mp4", json!({"url": "mxc://example.com/v", "info": {"mimetype": "video/mp4", "thumbnail_url": "mxc://example.com/t"}})));
+        assert!(thumb("m.video", "v.mp4", enc_thumb));
+        // Other files: none, even with a thumbnail.
+        assert!(!thumb("m.file", "a.pdf", json!({"url": "mxc://example.com/f", "info": {"mimetype": "application/pdf", "thumbnail_url": "mxc://example.com/t"}})));
+        assert!(!thumb("m.audio", "a.mp3", plain.clone()));
+        // HEIC: the sender's thumbnail only when it is a JPEG (the homeserver's is served only as one).
+        let heic = |ti: &str| json!({"file": {"url": "mxc://example.com/h"}, "info": {"mimetype": "image/heic",
+            "thumbnail_file": {"url": "mxc://example.com/t"}, "thumbnail_info": {"mimetype": ti}}});
+        assert!(thumb("m.image", "IMG_1.HEIC", heic("image/jpeg")));
+        assert!(!thumb("m.image", "IMG_1.HEIC", heic("image/heic")));
+        assert!(is_heic("application/octet-stream", "IMG_1.HEIC") && is_heic("image/heif", "x") && !is_heic("image/jpeg", "a.jpg"));
     }
 
     #[test]

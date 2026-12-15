@@ -69,6 +69,7 @@ export function chatItem(p: Partial<ChatFileItem> & { event_id: string; filename
     size: 2048,
     file_type: "pdf",
     msgtype: "m.file",
+    thumbnail: false,
     ...p,
   };
 }

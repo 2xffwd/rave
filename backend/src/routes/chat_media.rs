@@ -85,6 +85,7 @@ fn media_edit_content(edit: &Value) -> Option<Value> {
 }
 
 /// `GET /api/chat/rooms/{id}/media/{event_id}` (`?thumbnail=1`,
+/// `?thumbnail=small` for a list's thumbnail,
 /// `?download=1`, `?preview=<index>` for a link preview's picture): the
 /// file of a media message or sticker in a joined room,
 /// decrypted, with the headers of a mail attachment (sandboxed, `nosniff`,
@@ -101,6 +102,9 @@ pub async fn media(
         return preview_image(&found.client.client, content, index).await;
     }
     let msgtype = found.msgtype.as_deref().ok_or_else(no_file)?;
+    if q.thumbnail.as_deref() == Some("small") {
+        return small_thumbnail(&found.client.client, msgtype, content).await;
+    }
     let (data, mime) = fetch_bytes(&found.client.client, msgtype, content, flag(&q.thumbnail)).await?;
     let name = q
         .name
@@ -109,6 +113,19 @@ pub async fn media(
         .map(str::to_string)
         .unwrap_or_else(|| content_name(content));
     Ok(file_response(data, &mime, &clean_filename(&name), flag(&q.download), headers.get(header::RANGE)))
+}
+
+/// `?thumbnail=small`: a list's thumbnail of a picture or video
+/// ([`media::fetch_list_thumbnail`]), never the original; 404 when there is
+/// none, and the list shows the file's icon.
+async fn small_thumbnail(client: &matrix_sdk::Client, msgtype: &str, content: &Value) -> Result<Response, AppError> {
+    let name = content_name(content);
+    let heic = super::files_chat::is_heic(content["info"]["mimetype"].as_str().unwrap_or_default(), &name);
+    if !super::files_chat::list_thumbnail(msgtype, content, heic) {
+        return Err(no_file());
+    }
+    let (data, mime) = media::fetch_list_thumbnail(client, msgtype, content, heic).await.map_err(fetch_error)?;
+    Ok(file_response(data, mime, &clean_filename(&name), false, None))
 }
 
 fn no_file() -> AppError {
@@ -174,7 +191,11 @@ pub(crate) fn content_name(content: &Value) -> String {
 
 /// The file (or its thumbnail) of a media content, decrypted, with its type.
 pub(crate) async fn fetch_bytes(client: &matrix_sdk::Client, msgtype: &str, content: &Value, thumbnail: bool) -> Result<(Vec<u8>, String), AppError> {
-    media::fetch(client, msgtype, content, thumbnail).await.map_err(|e| match e {
+    media::fetch(client, msgtype, content, thumbnail).await.map_err(fetch_error)
+}
+
+fn fetch_error(e: FetchError) -> AppError {
+    match e {
         FetchError::NotFound => no_file(),
         FetchError::TooLarge => AppError::Status {
             status: StatusCode::PAYLOAD_TOO_LARGE,
@@ -185,7 +206,7 @@ pub(crate) async fn fetch_bytes(client: &matrix_sdk::Client, msgtype: &str, cont
             tracing::warn!(error = %e, "Matrix: media download failed");
             AppError::Status { status: StatusCode::BAD_GATEWAY, code: "CHAT_MEDIA_FAILED", message: "The file could not be fetched".to_string() }
         }
-    })
+    }
 }
 
 /// A chat file as Files saves or converts it: bytes, type, a clean name.

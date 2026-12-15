@@ -106,6 +106,38 @@ describe("Chat files", () => {
     await waitFor(() => expect(last()).toContain("after=2026-12-01"));
   });
 
+  it("show a small thumbnail of a picture or video that has one, else the icon", async () => {
+    const files = [
+      chatItem({ event_id: "$p", filename: "beach.jpg", file_type: "images", content_type: "image/jpeg", msgtype: "m.image", thumbnail: true }),
+      chatItem({ event_id: "$v", filename: "clip.mp4", file_type: "other", content_type: "video/mp4", msgtype: "m.video", thumbnail: true }),
+      chatItem({ event_id: "$h", filename: "IMG_1.HEIC", file_type: "images", content_type: "image/heic", msgtype: "m.image", thumbnail: false }),
+      chatItem({ event_id: "$d", filename: "minutes.pdf" }),
+    ];
+    const { fetchMock } = stubFilesServer({ chatGroups: [{ ...GROUPS[0], files }] });
+    renderQ(<ChatFilesView isMobile={false} query="" />);
+    await screen.findAllByTestId("chat-file-group");
+    fireEvent.click(screen.getByRole("button", { name: "Show 1 more file" }));
+    const rows = screen.getAllByTestId("chat-file");
+    const img = (i: number) => rows[i].querySelector("img");
+    // The picture: its list thumbnail, lazy, cropped into the icon's slot, named by the row.
+    const pic = img(0)!;
+    expect(pic.getAttribute("src")).toContain(`/chat/rooms/${encodeURIComponent(BOOK)}/media/${encodeURIComponent("$p")}?thumbnail=small`);
+    expect(pic.getAttribute("alt")).toBe("");
+    expect(pic.getAttribute("loading")).toBe("lazy");
+    expect(pic.className).toContain("object-cover");
+    expect(within(rows[0]).getByRole("button", { name: "beach.jpg" })).toBeTruthy();
+    expect(img(1)!.getAttribute("src")).toContain("?thumbnail=small");
+    // No thumbnail asked for a HEIC without one, nor for a document.
+    expect(img(2)).toBeNull();
+    expect(img(3)).toBeNull();
+    expect(rows[3].querySelector("svg")).toBeTruthy();
+    expect(fetchMock.mock.calls.some(([u]) => String(u).includes("/media/"))).toBe(false);
+    // A thumbnail that fails to load leaves the icon.
+    fireEvent.error(pic);
+    expect(img(0)).toBeNull();
+    expect(within(rows[0]).getByTestId("chat-file-thumb").querySelector("svg")).toBeTruthy();
+  });
+
   it("load more pages, joining a chat that comes again", async () => {
     const many: ChatFileGroup[] = [
       { ...GROUPS[0], files: Array.from({ length: 150 }, (_, i) => chatItem({ event_id: `$p${i}`, filename: `page${i}.pdf` })) },

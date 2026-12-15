@@ -927,6 +927,7 @@ async fn chat_files_are_listed_from_the_users_own_chat_index() {
     let first = &body["items"][0];
     assert_eq!((first["room_id"].as_str(), first["network"].as_str(), first["sender_name"].as_str()), (Some("!c:example.com"), Some("signal"), Some("Bob")));
     assert_eq!((first["date"].as_i64(), first["size"].as_u64(), first["file_type"].as_str()), (Some(3000), Some(300), Some("images")));
+    assert_eq!((first["thumbnail"].as_bool(), body["items"][1]["thumbnail"].as_bool()), (Some(false), Some(false)), "listed as m.file: no thumbnail");
     assert_eq!(body["items"][1]["file_type"], "sheets", "by its name when the type sent says nothing");
 
     for (q, want) in [
@@ -984,6 +985,17 @@ async fn chat_files_are_listed_from_the_users_own_chat_index() {
         .await
         .unwrap();
     assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+    // A list's thumbnail: as the file itself, only with a session and for
+    // a room the user's chat client has joined.
+    let thumb = "/api/chat/rooms/!b:example.com/media/$1?thumbnail=small";
+    let res = e.app.clone().oneshot(Request::builder().uri(thumb).header("x-requested-with", "XMLHttpRequest").body(Body::empty()).unwrap()).await.unwrap();
+    assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+    let req = Request::builder().uri(thumb).header("x-requested-with", "XMLHttpRequest");
+    let req = auth_headers(&other.0, &other.1, &other.2).into_iter().fold(req, |r, (k, v)| r.header(k, v));
+    let res = e.app.clone().oneshot(req.body(Body::empty()).unwrap()).await.unwrap();
+    assert!(matches!(res.status(), StatusCode::NOT_FOUND | StatusCode::SERVICE_UNAVAILABLE), "{}", res.status());
+    let (status, _) = e.json("GET", thumb, None).await;
+    assert!(matches!(status, StatusCode::NOT_FOUND | StatusCode::SERVICE_UNAVAILABLE), "{status}");
     // No chat client runs here: the file cannot be fetched, nothing is saved.
     let (status, _) = e.json("POST", "/api/files/sources/chat-files/save", Some(json!({"room_id": "!b:example.com", "event_id": "$1"}))).await;
     assert!(matches!(status, StatusCode::NOT_FOUND | StatusCode::SERVICE_UNAVAILABLE), "{status}");
