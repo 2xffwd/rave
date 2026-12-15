@@ -6,7 +6,10 @@ iCloud...) and your Google Tasks, in one place. Tasks with a due date show in th
 On a wider screen the lists column and the open task can be dragged wider or narrower at their
 edge, as mail's panes can.
 
-<!-- TODO screenshot: tasks-board-desktop and tasks-phone (see the docs-structure report) -->
+<p align="center">
+  <img src="screenshots/tasks-board-desktop.webp" alt="A board on the desktop in the dark theme: the Website relaunch list as Backlog, Design and In progress columns of cards with numbers, labels, milestones, due dates and checklist counts, and a task open in the panel beside it with its status, assignee, label, priority, notes with a checklist and comments" width="73%">
+  <img src="screenshots/tasks-phone.webp" alt="The same board on a phone in the dark theme: the columns as chips along the top, Backlog chosen, and its cards below" width="22%">
+</p>
 
 ## What a task has
 

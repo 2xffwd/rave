@@ -4,7 +4,9 @@ The address book in Rave: your own contacts, address books of calendar & contact
 (CardDAV) accounts and Google Contacts, both ways, with import, export, filters and merging
 of duplicates.
 
-<!-- TODO screenshot: contacts-desktop (see the docs-structure report) -->
+<p align="center">
+  <img src="screenshots/contacts-desktop.webp" alt="Contacts on the desktop in the dark theme: the contact list with letter sections and the A–Ö rail, the All and Favourites chips above it, and the contacts as cards with Ada Wren's card open, showing her email, company, title, when she was last contacted and how many times" width="100%">
+</p>
 
 ## The contact list
 
