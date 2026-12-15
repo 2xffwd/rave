@@ -277,7 +277,9 @@ export function ImagePreview({
             </button>
           </div>
         ) : (
-          <div role="toolbar" aria-label={t("editBar")} className={cn(BAR, "relative")} data-testid="image-edit-bar">
+          // The resize menu sits beside the bar, not in it: the bar scrolls sideways and would clip it.
+          <div className="relative max-w-full">
+          <div role="toolbar" aria-label={t("editBar")} className={BAR} data-testid="image-edit-bar">
             <Tool label={`${t("rotateLeft")} (Shift+R)`} onClick={() => add({ op: "rotate_left" })} testId="image-rotate-left">
               <RotateCcw className="size-4" />
             </Tool>
@@ -323,6 +325,7 @@ export function ImagePreview({
             >
               <span className="text-sm">{saving ? t("saving") : edit?.kind === "copy" ? t("saveCopy") : t("save")}</span>
             </button>
+          </div>
             {resizeOpen && <ResizeMenu size={size && resultSize(size.width, size.height, ops)} onPick={add} onClose={() => setResizeOpen(false)} />}
           </div>
         )}
