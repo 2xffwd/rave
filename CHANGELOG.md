@@ -6,6 +6,13 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+**Highlights.** This release brings **Files**: your own files and folders next to your mail, chat and calendar, with versions, trash, tags, a grid view with thumbnails, search that finds the text *inside* files (scans and photos too), *New* Word, Excel and PowerPoint documents, Google Drive and Takeout import, and *Mail attachments* and *Chat files* in one place. Documents open in ArtCraft's editors in the browser (beta).
+
+**Smaller and faster.** Rave now reads attachment and file text itself, and its built-in OCR replaces Tika's:
+- Text from PDFs about **4× faster** than through Tika (42 PDFs: 1.7 s against 6.7 s), Office/OpenDocument/RTF read in Rave too.
+- OCR **finds more words** (97 % against 91 % word recall on our test pages, 94 % of Swedish å/ä/ö words against 89 %), is about **20 % faster per page**, and needs **~75 MB instead of 450 MB+** of memory per page.
+- **Tika is optional:** a new stack runs without it, which saves its container (a 400–900 MB image) and the 0.5–1 GB of memory its Java process holds. It stays available for old formats (xlsb, Word/Excel 95). Word and PowerPoint previews come from ArtCraft's tools, many times faster than LibreOffice.
+
 ### Added
 
 - **Global search** ([#116](https://github.com/henrikekblad/rave/issues/116)). Ctrl+K (⌘K on a Mac), `/` or the new search button at the top of the side rail (the *Search* tab on phones) opens one search over mail, chats, files, contacts, calendar events and tasks. The best few hits of each are shown in groups, with *Show all in Mail* (Chat, Files, Contacts, Tasks) to go on in that product's own search with the same words, and each product's search syntax works in its group. Tasks covers all your task lists and shared boards (card titles, notes and the comments of tasks outside shared boards, whose comments stay in their chat room), shows each card's list or board and puts done cards after open ones. Typing a name also offers quick jumps: the chat with that person and matching folders in Files; *Commands: Ctrl+P* at the bottom goes on to the command palette for actions such as *New mail* and Settings sections. The arrow keys move through everything, Enter opens, Ctrl+Enter (⌘Enter) opens in a new window and Esc closes; on phones it fills the screen. A product that takes too long to answer is left out with a note while the others show. See [features](docs/features.md#search).
