@@ -339,7 +339,7 @@ describe("the Files view", () => {
     expect((dt.setDragImage.mock.calls[0][0] as HTMLElement).textContent).toBe("budget.xlsx");
     await waitFor(() => expect(moves(fetchMock)).toEqual([["/files/3", 1]]));
     await waitFor(() => expect(names()).toEqual(["Archive", "Projects"]));
-    expect(toasts.success).toHaveBeenCalledWith("1 item moved");
+    expect(toasts.success).toHaveBeenCalledWith("1 item moved", expect.objectContaining({ action: expect.objectContaining({ label: "Undo" }) }));
 
     fireEvent.click(row("Projects").querySelector("[data-testid=file-name]")!);
     await waitFor(() => expect(names()).toEqual(["Specs", "budget.xlsx", "notes.txt"]));
@@ -368,7 +368,7 @@ describe("the Files view", () => {
     expect((dt.setDragImage.mock.calls[0][0] as HTMLElement).textContent).toBe("2 items");
     await waitFor(() => expect(moves(fetchMock)).toEqual([["/files/4", 1], ["/files/3", 1]]));
     await waitFor(() => expect(names()).toEqual(["Projects"]));
-    expect(toasts.success).toHaveBeenCalledWith("2 items moved");
+    expect(toasts.success).toHaveBeenCalledWith("2 items moved", expect.anything());
     expect(screen.queryByTestId("files-selection-bar")).toBeNull();
   });
 
@@ -381,6 +381,17 @@ describe("the Files view", () => {
     await waitFor(() => expect(moves(fetchMock)).toEqual([["/files/3", 1]]));
     // The selection stays.
     expect(within(screen.getByTestId("files-selection-bar")).getByText("1 selected")).toBeTruthy();
+  });
+
+  it("undoes a move: each item back to the folder it came from", async () => {
+    const { fetchMock } = stubFilesServer({ items: ITEMS });
+    renderPanel();
+    await waitFor(() => expect(names()).toEqual(["Archive", "Projects", "budget.xlsx"]));
+    expect(dragOnto(row("budget.xlsx"), row("Archive"))).toBe(true);
+    await waitFor(() => expect(names()).toEqual(["Archive", "Projects"]));
+    act(() => (toasts.success.mock.calls.at(-1)![1] as { action: { onClick: () => void } }).action.onClick());
+    await waitFor(() => expect(moves(fetchMock)).toEqual([["/files/3", 4], ["/files/3", null]]));
+    await waitFor(() => expect(names()).toEqual(["Archive", "Projects", "budget.xlsx"]));
   });
 
   it("does nothing for a drop on the folder the items are in, and refuses a folder into itself", async () => {

@@ -190,6 +190,21 @@ export function FilesPanel() {
       },
     });
 
+  /** "Moved N items" with Undo: each item back to the folder it came from. */
+  const movedToast = (n: number, ids: number[]) => {
+    const back = new Map<number | null, number[]>();
+    for (const id of ids) {
+      const from = items.find((i) => i.id === id);
+      if (from) back.set(from.parent_id, [...(back.get(from.parent_id) ?? []), id]);
+    }
+    toast.success(t("moved", { count: n }), {
+      action:
+        back.size > 0
+          ? { label: tc("undo"), onClick: () => back.forEach((group, parent) => move.mutate({ ids: group, parent })) }
+          : undefined,
+    });
+  };
+
   /** Items dragged onto a folder (null: My files). */
   const moveInto = (ids: number[], parent: number | null) =>
     move.mutate(
@@ -197,7 +212,7 @@ export function FilesPanel() {
       {
         onSuccess: (n) => {
           setSelected((s) => new Set([...s].filter((id) => !ids.includes(id))));
-          toast.success(t("moved", { count: n }));
+          movedToast(n, ids);
         },
       },
     );
@@ -731,9 +746,9 @@ export function FilesPanel() {
               { ids: pending.ids, parent: to },
               {
                 onSuccess: (n) => {
+                  movedToast(n, pending.ids);
                   setPending(null);
                   setSelected(new Set());
-                  toast.success(t("moved", { count: n }));
                 },
               },
             )
