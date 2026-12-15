@@ -431,7 +431,10 @@ at the bottom on phones (Settings → Mobile). Its sidebar has *My files* (a tre
 - **List or grid**: the *List* / *Grid* switch in the header shows a place as tiles, folders
   first, pictures with a thumbnail (made by the server on first view) and other files with their
   type's icon. Selecting, the arrow keys, Enter, Delete, the menus and dragging work as in the
-  list. The browser remembers the choice; the list is the default.
+  list. The browser remembers the choice; the list is the default. *Mail attachments* and *Chat
+  files* have the switch too, each remembered on its own: their tiles stay under the message's
+  or the chat's heading (or run on in *One list*), a tile opens the preview and its ⋯ is the
+  row's menu.
 - **Pictures**: the preview zooms and turns the view as for attachments, and *Quick edit*
   rotates, flips, resizes or crops a JPEG, PNG, WebP, TIFF or GIF on the server (EXIF
   orientation applied first, up to 50 megapixels), shown first, with Undo for each step. Save
@@ -487,12 +490,16 @@ at the bottom on phones (Settings → Mobile). Its sidebar has *My files* (a tre
   connected account, with the message's tags shown as inherited, *Show message* and *Save to
   Files*;
   invitations, contact cards, signatures and delivery reports are left out. Nothing is copied:
-  they follow the mail.
+  they follow the mail. Pictures (HEIC photos too) and PDFs show a thumbnail in place of their
+  icon, made by the server from the attachment on first view as the grid's are and kept for
+  that message; an attachment it cannot read keeps its icon, and an encrypted message's
+  attachments (decrypted in your browser) never get one.
 - **Chat files** (when chat is set up): the pictures, documents, videos and audio files posted in
   your chats, of every network and both accounts, older history and encrypted chats included,
   newest first. By chat, the chat's first three files show at once with *Show N more* (on a
   phone a chat folds to its newest file's name and how many more), or as one list that names
-  each file's chat. Filter by type, sender, chat, network and date, or with the search above the
+  each file's chat. Pictures, and videos whose sender attached a thumbnail, show it in place of
+  their icon (never fetched from the original). Filter by type, sender, chat, network and date, or with the search above the
   list (`type:`, `from:`, `in:` with a chat's name, `larger:`/`smaller:`, dates and words in the
   name). Each file can be previewed (office files through the converter, as mail attachments),
   downloaded, saved to My files (*Saved from chat* unless you pick a folder; the file keeps a
