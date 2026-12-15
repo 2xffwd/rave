@@ -5290,6 +5290,7 @@
     "moveHere": "Siirrä tähän",
     "dragItems": "{count, plural, one {# kohde} other {# kohdetta}}",
     "moved": "{count, plural, one {# kohde siirretty} other {# kohdetta siirretty}}",
+    "notAll": "{count, plural, one {# kohde jäi ennalleen} other {# kohdetta jäi ennalleen}}: {reason}",
     "deleteForeverTitle": "{count, plural, one {Poistetaanko # kohde pysyvästi?} other {Poistetaanko # kohdetta pysyvästi?}}",
     "deleteForeverText": "Ne poistetaan kaikkine versioineen, eikä niitä voi palauttaa.",
     "emptyTrashTitle": "Tyhjennetäänkö roskakori?",

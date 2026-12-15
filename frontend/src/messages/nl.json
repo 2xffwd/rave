@@ -5290,6 +5290,7 @@
     "moveHere": "Hierheen verplaatsen",
     "dragItems": "{count, plural, one {# item} other {# items}}",
     "moved": "{count, plural, one {# item verplaatst} other {# items verplaatst}}",
+    "notAll": "{count, plural, one {# item is ongewijzigd gebleven} other {# items zijn ongewijzigd gebleven}}: {reason}",
     "deleteForeverTitle": "{count, plural, one {# item definitief verwijderen?} other {# items definitief verwijderen?}}",
     "deleteForeverText": "Ze worden met al hun versies verwijderd en kunnen niet worden teruggehaald.",
     "emptyTrashTitle": "Prullenbak legen?",

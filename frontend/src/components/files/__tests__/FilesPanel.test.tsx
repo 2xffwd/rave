@@ -277,6 +277,23 @@ describe("the Files view", () => {
     vi.restoreAllMocks();
   });
 
+  it("Delete and Backspace in the preview stay there: nothing is trashed, the folder stays", async () => {
+    const { fetchMock } = stubFilesServer({ items: ITEMS });
+    act(() => useUiStore.setState({ filesPlace: "1" }));
+    renderPanel();
+    await waitFor(() => expect(names()).toEqual(["Specs", "notes.txt"]));
+    // Selected (as the first click of a double click does), then previewed.
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select notes.txt" }));
+    fireEvent.click(screen.getAllByTestId("file-name")[1]);
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.keyDown(dialog, { key: "Delete" });
+    fireEvent.keyDown(dialog, { key: "Backspace" });
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    expect(requests(fetchMock, "DELETE", /^\/files\/\d+$/)).toEqual([]);
+    expect(useUiStore.getState().filesPlace).toBe("1");
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+
   it("Details with nothing selected at the top says what it is for", async () => {
     stubFilesServer({ items: ITEMS });
     renderPanel();
@@ -392,6 +409,23 @@ describe("the Files view", () => {
     act(() => (toasts.success.mock.calls.at(-1)![1] as { action: { onClick: () => void } }).action.onClick());
     await waitFor(() => expect(moves(fetchMock)).toEqual([["/files/3", 4], ["/files/3", null]]));
     await waitFor(() => expect(names()).toEqual(["Archive", "Projects", "budget.xlsx"]));
+  });
+
+  it("moves what it can of several items, says what was refused, and Undo takes back what moved", async () => {
+    const clash = entry({ id: 6, name: "budget.xlsx", file_type: "sheets", parent_id: 1 });
+    const { fetchMock } = stubFilesServer({ items: [...ITEMS, entry({ id: 7, name: "plan.txt", file_type: "other" }), clash] });
+    renderPanel();
+    await waitFor(() => expect(names()).toEqual(["Archive", "Projects", "budget.xlsx", "plan.txt"]));
+    for (const name of ["Archive", "budget.xlsx", "plan.txt"]) fireEvent.click(screen.getByRole("checkbox", { name: `Select ${name}` }));
+    expect(dragOnto(row("Archive"), row("Projects"))).toBe(true);
+    // The name clash in the middle does not stop the last one.
+    await waitFor(() => expect(moves(fetchMock)).toEqual([["/files/4", 1], ["/files/3", 1], ["/files/7", 1]]));
+    await waitFor(() => expect(toasts.success).toHaveBeenCalledWith("2 items moved", expect.anything()));
+    expect(toasts.error).toHaveBeenCalledWith(expect.stringMatching(/^1 item was left as it was: /));
+    await waitFor(() => expect(names()).toEqual(["Projects", "budget.xlsx"]));
+    act(() => (toasts.success.mock.calls.at(-1)![1] as { action: { onClick: () => void } }).action.onClick());
+    await waitFor(() => expect(moves(fetchMock).slice(3)).toEqual([["/files/4", null], ["/files/7", null]]));
+    await waitFor(() => expect(names()).toEqual(["Archive", "Projects", "budget.xlsx", "plan.txt"]));
   });
 
   it("does nothing for a drop on the folder the items are in, and refuses a folder into itself", async () => {
