@@ -159,11 +159,11 @@ function notePurifier(): Purifier {
 export function sanitizeNoteHtml(html: string): string {
   return notePurifier().sanitize(html, {
     ALLOWED_TAGS: TAGS,
-    ALLOWED_ATTR: [...ATTRS, "loading", "rel", "target", "data-note-link"],
+    ALLOWED_ATTR: [...ATTRS, "loading", "rel", "target", "data-note-link", "data-note-ref"],
     ALLOW_DATA_ATTR: false,
     // Values that are no address (a checklist's box, merged table cells, a list's first number):
     // without this DOMPurify holds them to the URI pattern below and drops them.
-    ADD_URI_SAFE_ATTR: ["type", "checked", "disabled", "colspan", "rowspan", "start"],
+    ADD_URI_SAFE_ATTR: ["type", "checked", "disabled", "colspan", "rowspan", "start", "data-note-ref"],
     // The schemes are checked in the hook (safeNoteHref); this only lets note: and attachment: reach it.
     ALLOWED_URI_REGEXP: /^(?:https?:|mailto:|note:|attachment:|#|\/)/i,
   });
@@ -171,8 +171,37 @@ export function sanitizeNoteHtml(html: string): string {
 
 let marked: Marked | null = null;
 
+const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
 /** A Markdown backslash escape (`\_`) undone. */
 const unescapeMarkdown = (s: string) => s.replace(/\\([!-/:-@[-`{-~])/g, "$1");
+
+/** What a wiki link's target is: a note id (as the editor writes them), else a title. */
+export function wikiLinkTarget(name: string): { id: string } | { title: string } {
+  return /^[A-Za-z0-9]{12}$/.test(name) && /\d/.test(name) ? { id: name } : { title: name };
+}
+
+/**
+ * `[[Title]]`, `[[Title|label]]`, `[[<id>]]`: a link to a note by its title or id (what agents and
+ * hands write; the server counts them as links too). Shown as a link that finds the note when
+ * clicked (`data-note-ref`).
+ */
+const wikiLink = {
+  name: "wikiLink",
+  level: "inline" as const,
+  start: (src: string) => src.match(/(?<!\\)\[\[/)?.index,
+  tokenizer(src: string) {
+    const m = /^\[\[([^[\]\n|]{1,600})(?:\|([^[\]\n]{1,600}))?\]\]/.exec(src);
+    const name = m?.[1].trim();
+    if (!m || !name) return undefined;
+    return { type: "wikiLink", raw: m[0], name, label: (m[2] ?? m[1]).trim() || name };
+  },
+  renderer(token: { name?: string; label?: string }) {
+    return `<a href="#" data-note-ref="${escapeHtml(token.name ?? "")}">${escapeHtml(token.label ?? "")}</a>`;
+  },
+};
+
+let plainMarked: Marked | null = null;
 
 /**
  * A bare address (GFM autolink) is taken from the source as it is, escapes and all
@@ -190,9 +219,22 @@ function unescapeBareLink(token: Token) {
   }
 }
 
-function noteMarked(): Marked {
-  if (!marked) marked = new Marked({ gfm: true, breaks: false, walkTokens: unescapeBareLink });
-  return marked;
+/**
+ * The note's Markdown reader: `wiki` with `[[…]]` as links (what is shown), else as the text
+ * they are in the editor (what the editor's text is compared with).
+ */
+function noteMarked(wiki = true): Marked {
+  if (wiki ? !marked : !plainMarked) {
+    const m = new Marked({
+      gfm: true,
+      breaks: false,
+      extensions: wiki ? [wikiLink] : [],
+      walkTokens: unescapeBareLink,
+    });
+    if (wiki) marked = m;
+    else plainMarked = m;
+  }
+  return (wiki ? marked : plainMarked)!;
 }
 
 /** A piece of a note as shown: HTML, or a Mermaid diagram's source. */
@@ -234,7 +276,7 @@ export function noteBlocks(markdown: string): NoteBlock[] {
 
 /** The text a note's Markdown shows (no markup), for comparing what an editor would keep. */
 export function noteVisibleText(markdown: string): string {
-  const html = sanitizeNoteHtml(noteMarked().parse(markdown, { async: false }) as string);
+  const html = sanitizeNoteHtml(noteMarked(false).parse(markdown, { async: false }) as string);
   const doc = new DOMParser().parseFromString(html, "text/html");
   return doc.body.textContent ?? "";
 }

@@ -75,6 +75,15 @@ describe("noteBlocks", () => {
     expect(out).toContain(">https://example.com/some_path/x_y</a>");
   });
 
+  it("links notes by [[title]] and [[id]]", () => {
+    const out = html("See [[Shopping list]], [[abc123DEF456|that one]] and `[[code]]`, not \\[[escaped]].");
+    expect(out).toContain('<a href="#" data-note-ref="Shopping list">Shopping list</a>');
+    expect(out).toContain('<a href="#" data-note-ref="abc123DEF456">that one</a>');
+    expect(out).toContain("<code>[[code]]</code>");
+    expect(out).not.toContain('data-note-ref="escaped"');
+    expect(canEditFormatted("A link to [[Shopping list]].")).toBe(true);
+  });
+
   it("keeps Mermaid blocks apart for the diagram", () => {
     const blocks = noteBlocks("# Plan\n\n```mermaid\ngraph TD; A-->B\n```\n\nAfter");
     expect(blocks.map((b) => b.kind)).toEqual(["html", "mermaid", "html"]);

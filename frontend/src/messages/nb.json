@@ -6029,6 +6029,7 @@
     "restored": "Versjonen er gjenopprettet",
     "diagram": "Diagram",
     "diagramFailed": "Diagrammet kunne ikke tegnes",
+    "linkNotFound": "Ingen notat heter «{title}»",
     "diagramLoading": "Tegner diagrammet…",
     "searching": "Søker…",
     "searchResults": "Søkeresultater",

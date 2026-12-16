@@ -6029,6 +6029,7 @@
     "restored": "Versionen er gendannet",
     "diagram": "Diagram",
     "diagramFailed": "Diagrammet kunne ikke tegnes",
+    "linkNotFound": "Ingen note hedder “{title}”",
     "diagramLoading": "Tegner diagrammet…",
     "searching": "Søger…",
     "searchResults": "Søgeresultater",

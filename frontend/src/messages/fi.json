@@ -6029,6 +6029,7 @@
     "restored": "Versio palautettiin",
     "diagram": "Kaavio",
     "diagramFailed": "Kaaviota ei voitu piirtää",
+    "linkNotFound": "Mikään muistiinpano ei ole nimeltään ”{title}”",
     "diagramLoading": "Piirretään kaaviota…",
     "searching": "Haetaan…",
     "searchResults": "Hakutulokset",

@@ -4,6 +4,8 @@ import { NoteBody } from "../NoteBody";
 
 const mermaid = vi.hoisted(() => ({ renderMermaid: vi.fn() }));
 vi.mock("@/lib/mermaid", () => mermaid);
+const api = vi.hoisted(() => ({ apiGet: vi.fn() }));
+vi.mock("@/lib/api", async (orig) => ({ ...(await orig<typeof import("@/lib/api")>()), apiGet: api.apiGet }));
 
 describe("Notes → a note's text as shown", () => {
   it("drops unsafe link addresses and keeps safe ones", () => {
@@ -35,6 +37,20 @@ describe("Notes → a note's text as shown", () => {
 
     fireEvent.click(screen.getByText("other note"));
     expect(onOpenNote).toHaveBeenCalledWith("abc123");
+  });
+
+  it("opens the note a [[title]] or [[id]] link names", async () => {
+    api.apiGet.mockResolvedValue([
+      { id: "abc123DEF456", title: "Shopping list", parent_id: null },
+      { id: "xyz789XYZ789", title: "Ideas", parent_id: null },
+    ]);
+    const onOpenNote = vi.fn();
+    render(<NoteBody markdown="See [[shopping LIST]] and [[xyz789XYZ789|those]]." onOpenNote={onOpenNote} />);
+    fireEvent.click(screen.getByText("shopping LIST"));
+    await waitFor(() => expect(onOpenNote).toHaveBeenCalledWith("abc123DEF456"));
+    fireEvent.click(screen.getByText("those"));
+    await waitFor(() => expect(onOpenNote).toHaveBeenCalledWith("xyz789XYZ789"));
+    expect(api.apiGet).toHaveBeenCalledWith("/notebook/titles");
   });
 
   it("draws a mermaid block as a diagram, read-only, and shows the source when it cannot", async () => {

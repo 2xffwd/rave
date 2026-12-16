@@ -6029,6 +6029,7 @@
     "restored": "Versión restaurada",
     "diagram": "Diagrama",
     "diagramFailed": "No se pudo dibujar este diagrama",
+    "linkNotFound": "Ninguna nota se llama «{title}»",
     "diagramLoading": "Dibujando el diagrama…",
     "searching": "Buscando…",
     "searchResults": "Resultados de búsqueda",

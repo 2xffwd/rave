@@ -6029,6 +6029,7 @@
     "restored": "Versionen återställdes",
     "diagram": "Diagram",
     "diagramFailed": "Diagrammet kunde inte ritas",
+    "linkNotFound": "Ingen anteckning heter ”{title}”",
     "diagramLoading": "Ritar diagrammet…",
     "searching": "Söker…",
     "searchResults": "Sökresultat",

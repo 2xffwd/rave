@@ -6029,6 +6029,7 @@
     "restored": "Revision restored",
     "diagram": "Diagram",
     "diagramFailed": "This diagram could not be drawn",
+    "linkNotFound": "No note is called “{title}”",
     "diagramLoading": "Drawing the diagram…",
     "searching": "Searching…",
     "searchResults": "Search results",

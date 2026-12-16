@@ -2,6 +2,9 @@
 
 import { useEffect, useMemo, useState, type MouseEvent } from "react";
 import { Loader2 } from "lucide-react";
+import { toast } from "sonner";
+import { findWikiLinkNote } from "@/hooks/useNotebook";
+import { errorMessage } from "@/lib/apiErrors";
 import { noteBlocks } from "@/lib/notebook";
 import { renderMermaid } from "@/lib/mermaid";
 import { useTranslations } from "@/lib/i18n";
@@ -65,11 +68,22 @@ export function NoteBody({ markdown, onOpenNote, className }: { markdown: string
   // The HTML objects are made once per text: React 19 writes the HTML again for a new object, which
   // would drop a selection in the note on any re-render.
   const blocks = useMemo(() => noteBlocks(markdown).map((b) => (b.kind === "html" ? { ...b, inner: { __html: b.html } } : b)), [markdown]);
+  const t = useTranslations("notes");
   const onClick = (e: MouseEvent) => {
-    const a = (e.target as HTMLElement).closest("a[data-note-link]");
+    const a = (e.target as HTMLElement).closest("a[data-note-link], a[data-note-ref]");
     if (!a) return;
     e.preventDefault();
-    onOpenNote(a.getAttribute("data-note-link")!);
+    const id = a.getAttribute("data-note-link");
+    if (id) {
+      onOpenNote(id);
+      return;
+    }
+    // [[Title]]: the note of that title, found when clicked.
+    const name = a.getAttribute("data-note-ref") ?? "";
+    findWikiLinkNote(name).then(
+      (found) => (found ? onOpenNote(found) : toast.info(t("linkNotFound", { title: name }))),
+      (err) => toast.error(errorMessage(err)),
+    );
   };
   return (
     <div className={cn("note-body text-sm", className)} onClick={onClick} data-testid="note-body">

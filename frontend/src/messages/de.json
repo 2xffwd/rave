@@ -6029,6 +6029,7 @@
     "restored": "Version wiederhergestellt",
     "diagram": "Diagramm",
     "diagramFailed": "Dieses Diagramm konnte nicht gezeichnet werden",
+    "linkNotFound": "Keine Notiz heißt „{title}“",
     "diagramLoading": "Diagramm wird gezeichnet…",
     "searching": "Suche läuft…",
     "searchResults": "Suchergebnisse",

@@ -6029,6 +6029,7 @@
     "restored": "Versie hersteld",
     "diagram": "Diagram",
     "diagramFailed": "Dit diagram kon niet getekend worden",
+    "linkNotFound": "Geen notitie heet ‘{title}’",
     "diagramLoading": "Diagram tekenen…",
     "searching": "Zoeken…",
     "searchResults": "Zoekresultaten",

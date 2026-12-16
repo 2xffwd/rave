@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { apiDelete, apiGet, apiPatch, apiPost, apiPostBytes, apiPut, downloadViaLink } from "@/lib/api";
 import { ApiRequestError, errorMessage, type ApiErrorBody } from "@/lib/apiErrors";
 import { useServerCapability } from "@/hooks/usePgp";
+import { wikiLinkTarget } from "@/lib/notebook";
 import { useAuthStore } from "@/stores/useAuthStore";
 import type { CreateNoteBody } from "@/types/generated/CreateNoteBody";
 import type { NoteAttachmentEntry } from "@/types/generated/NoteAttachmentEntry";
@@ -71,13 +72,23 @@ export function useNote(id: string | null) {
   });
 }
 
+const titlesQuery = { queryKey: [...NB, "titles"], queryFn: () => apiGet<NotebookTitle[]>("/notebook/titles") };
+
 /** Every note's title, newest change first (the note picker). */
 export function useNoteTitles(enabled = true) {
-  return useQuery({
-    queryKey: [...NB, "titles"],
-    queryFn: () => apiGet<NotebookTitle[]>("/notebook/titles"),
-    enabled,
-  });
+  return useQuery({ ...titlesQuery, enabled });
+}
+
+/**
+ * The note a `[[…]]` link names: its id when there is that note, else the
+ * newest-changed note of that title (case aside), as the server counts it.
+ */
+export async function findWikiLinkNote(name: string): Promise<string | null> {
+  const titles = await titlesQuery.queryFn();
+  const target = wikiLinkTarget(name);
+  if ("id" in target && titles.some((n) => n.id === target.id)) return target.id;
+  const lower = name.toLocaleLowerCase();
+  return titles.find((n) => n.title.toLocaleLowerCase() === lower)?.id ?? null;
 }
 
 export function useNoteSearch(query: string, enabled = true) {

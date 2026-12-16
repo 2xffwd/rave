@@ -6029,6 +6029,7 @@
     "restored": "Версия восстановлена",
     "diagram": "Диаграмма",
     "diagramFailed": "Не удалось нарисовать диаграмму",
+    "linkNotFound": "Нет заметки с названием «{title}»",
     "diagramLoading": "Рисуем диаграмму…",
     "searching": "Поиск…",
     "searchResults": "Результаты поиска",
