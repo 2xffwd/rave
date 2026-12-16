@@ -1131,6 +1131,40 @@ pub struct Maintained {
     pub revisions: usize,
     pub purged: usize,
     pub blobs: Vec<String>,
+    /// Notes cleaned of theme colours ([`strip_theme_colours()`]).
+    pub colours: usize,
+}
+
+/// Set once the notes imported before theme colours were dropped have been
+/// cleaned of them.
+pub const THEME_COLOURS_KEY: &str = "theme_colours_cleaned";
+
+/// Drop theme colours ([`sanitize::is_theme_colour`]) from every
+/// note that has them, once per notebook: what the Trilium import kept
+/// before it dropped them itself. What was there is kept first as a pinned
+/// `colours` revision; the note keeps its modified time (nobody edited it)
+/// and gets a new etag, so an open editor sees the change.
+pub fn strip_theme_colours(conn: &Connection, now: i64) -> R<usize> {
+    if meta(conn, THEME_COLOURS_KEY)?.is_some() {
+        return Ok(0);
+    }
+    let mut stmt = conn.prepare(
+        "SELECT id FROM notes WHERE protected = 0 AND kind = 'text' AND body LIKE '%style%'",
+    )?;
+    let ids: Vec<String> = stmt.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+    tx(conn, |c| {
+        let mut done = 0;
+        for id in &ids {
+            let cur = get(c, id)?;
+            let std::borrow::Cow::Owned(clean) = sanitize::strip_theme_colours(&cur.body) else { continue };
+            let rid = add_revision(c, &cur, "markdown", &cur.modified_by, "colours", now)?;
+            c.execute("UPDATE note_revisions SET pinned = 1 WHERE id = ?1", [rid])?;
+            c.execute("UPDATE notes SET body = ?2, etag = ?3 WHERE id = ?1", params![id, clean, new_etag()])?;
+            done += 1;
+        }
+        set_meta(c, THEME_COLOURS_KEY, &now.to_string())?;
+        Ok(done)
+    })
 }
 
 /// Prune old revisions (as Files versions) and delete what has been in the
@@ -1167,7 +1201,8 @@ pub fn maintain(conn: &Connection, now: i64) -> R<Maintained> {
     let mut stmt = conn.prepare("SELECT id FROM notes WHERE trashed_by = id AND trashed_at < ?1")?;
     let old: Vec<String> = stmt.query_map([now - retention::TRASH_DAYS * retention::DAY], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
     let blobs = purge(conn, &old)?;
-    Ok(Maintained { revisions: drop.len(), purged: old.len(), blobs })
+    let colours = strip_theme_colours(conn, now)?;
+    Ok(Maintained { revisions: drop.len(), purged: old.len(), blobs, colours })
 }
 
 /// What the search index holds of a note.

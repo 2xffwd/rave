@@ -92,8 +92,8 @@ pub fn spawn_sweep(config: Arc<AppConfig>, pools: Arc<crate::db::pool::DbPoolMan
                         if let Some(store) = &store {
                             crate::files::store::remove_blobs(store, &m.blobs);
                         }
-                        if m.revisions > 0 || m.purged > 0 {
-                            tracing::info!(revisions = m.revisions, purged = m.purged, blobs = m.blobs.len(), "Notes: maintenance");
+                        if m.revisions > 0 || m.purged > 0 || m.colours > 0 {
+                            tracing::info!(revisions = m.revisions, purged = m.purged, blobs = m.blobs.len(), colours = m.colours, "Notes: maintenance");
                             index::changed(&engine, &pools, &user);
                         }
                     }

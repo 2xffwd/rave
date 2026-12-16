@@ -274,6 +274,38 @@ fn maintenance_prunes_revisions_and_the_old_trash() {
     assert!(get(&c, &gone).is_err());
 }
 
+#[test]
+fn theme_colours_are_cleaned_once_with_a_revision() {
+    let c = open_test_db();
+    let themed = note(&c, None, "Pasted code");
+    let real = note(&c, None, "Real colours");
+    let body = "<span style=\"color:#f8f8f2;background-color:#272822\">ls -la</span> and <span style=\"color:#e03131\">red</span>\n";
+    let kept = "<span style=\"color:#e03131\">red</span> <mark>hi</mark>\n";
+    update(&c, &themed, &NoteChange { body: Some(body.into()), by: "web".into(), ..Default::default() }, T - 100).unwrap();
+    update(&c, &real, &NoteChange { body: Some(kept.into()), by: "web".into(), ..Default::default() }, T - 100).unwrap();
+    let before = get(&c, &themed).unwrap();
+    let real_before = get(&c, &real).unwrap();
+    let revs_real = revisions(&c, &real).unwrap().len();
+
+    let m = maintain(&c, T).unwrap();
+    assert_eq!(m.colours, 1);
+    let after = get(&c, &themed).unwrap();
+    assert_eq!(after.body, "ls -la and <span style=\"color:#e03131\">red</span>\n");
+    assert_ne!(after.etag, before.etag);
+    assert_eq!(after.modified_at, before.modified_at);
+    let rev = revisions(&c, &themed).unwrap().into_iter().find(|r| r.reason == "colours").unwrap();
+    assert_eq!(rev.body, body);
+    assert!(rev.pinned);
+    // A note without theme colours is not touched.
+    assert_eq!(get(&c, &real).unwrap(), real_before);
+    assert_eq!(revisions(&c, &real).unwrap().len(), revs_real);
+
+    // Once only: a theme colour written later stays.
+    update(&c, &themed, &NoteChange { body: Some(body.into()), by: "web".into(), ..Default::default() }, T + 10).unwrap();
+    assert_eq!(maintain(&c, T + 20).unwrap().colours, 0);
+    assert_eq!(get(&c, &themed).unwrap().body, body);
+}
+
 // ---------------------------------------------------------------------------
 // Export and the Trilium import
 // ---------------------------------------------------------------------------
