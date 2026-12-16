@@ -295,10 +295,13 @@ select option {
   color: var(--popover-foreground);
 }
 
-/* Thin, quiet scrollbars that only show a thumb, no track or arrows. */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in oklab, var(--muted-foreground) 35%, transparent) transparent;
+/* Thin, quiet scrollbars that only show a thumb, no track or arrows. In the base layer, so a
+   component's own [scrollbar-width:none] (a utility) still hides its bar. */
+@layer base {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklab, var(--muted-foreground) 35%, transparent) transparent;
+  }
 }
 
 /* Composer: show which image is selected (click it, then Delete removes it). */
