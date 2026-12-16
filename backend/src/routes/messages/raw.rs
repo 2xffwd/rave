@@ -41,7 +41,14 @@ pub(crate) fn safe_stem(text: &str) -> String {
         .map(|c| if c.is_control() || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') { ' ' } else { c })
         .collect();
     let collapsed = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
-    let stem: String = collapsed.chars().take(MAX_STEM_CHARS).collect();
+    let mut stem: String = collapsed.chars().take(MAX_STEM_CHARS).collect();
+    // A cut subject ends at a whole word ("… in another" rather than "… in another f"),
+    // unless that would throw away more than half of it.
+    if collapsed.chars().count() > MAX_STEM_CHARS {
+        if let Some(i) = stem.rfind(' ').filter(|&i| i >= stem.len() / 2) {
+            stem.truncate(i);
+        }
+    }
     stem.trim_matches(|c: char| c == '.' || c.is_whitespace()).to_string()
 }
 
@@ -117,6 +124,11 @@ mod tests {
         assert_eq!(eml_filename(&long), format!("{}.eml", "x".repeat(MAX_STEM_CHARS)));
         let long_utf8 = "å".repeat(200);
         assert_eq!(eml_filename(&long_utf8).chars().count(), MAX_STEM_CHARS + 4);
+        let subject = "[henrikekblad/rave] [Bug]: The Mail icon opens an old unread message in another folder instead of the Inbox";
+        assert_eq!(
+            eml_filename(subject),
+            "[henrikekblad rave] [Bug] The Mail icon opens an old unread message in another.eml"
+        );
     }
 
     #[test]
