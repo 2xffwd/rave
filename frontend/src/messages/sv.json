@@ -6151,6 +6151,8 @@
     "tabs": {
       "label": "Öppna anteckningar",
       "new": "Ny flik",
+      "scrollLeft": "Rulla flikarna åt vänster",
+      "scrollRight": "Rulla flikarna åt höger",
       "newTabTitle": "Ny flik",
       "close": "Stäng",
       "closeNamed": "Stäng {title}",

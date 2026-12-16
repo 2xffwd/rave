@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
 import { ContextMenu } from "radix-ui";
-import { Code2, FileText, Pin, PinOff, Plus, RotateCcw, Shapes, SquarePlus, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Code2, FileText, Pin, PinOff, Plus, RotateCcw, Shapes, SquarePlus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useNote } from "@/hooks/useNotebook";
 import { ApiRequestError } from "@/lib/apiErrors";
@@ -47,6 +47,37 @@ export function NoteTabStrip({ shownKey, actions }: { shownKey: string | null; a
   const [drop, setDrop] = useState<{ key: string; after: boolean } | null>(null);
   const strip = useRef<HTMLDivElement | null>(null);
 
+  // Arrows at the ends when the tabs do not fit; the wheel scrolls the strip sideways.
+  const [edges, setEdges] = useState({ left: false, right: false });
+  useEffect(() => {
+    const el = strip.current;
+    if (!el) return;
+    const update = () => {
+      const left = el.scrollLeft > 1;
+      const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+      setEdges((p) => (p.left === left && p.right === right ? p : { left, right }));
+    };
+    update();
+    const onWheel = (e: WheelEvent) => {
+      if (el.scrollWidth <= el.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      e.preventDefault();
+      el.scrollLeft += e.deltaY;
+    };
+    el.addEventListener("scroll", update, { passive: true });
+    el.addEventListener("wheel", onWheel, { passive: false });
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
+    ro?.observe(el);
+    return () => {
+      el.removeEventListener("scroll", update);
+      el.removeEventListener("wheel", onWheel);
+      ro?.disconnect();
+    };
+  }, [tabs.length]);
+  const scrollBy = (dir: -1 | 1) => {
+    const el = strip.current;
+    if (el) el.scrollBy({ left: dir * el.clientWidth * 0.75, behavior: "smooth" });
+  };
+
   // The tab shown stays in view when the strip scrolls.
   useEffect(() => {
     if (!shownKey) return;
@@ -70,6 +101,12 @@ export function NoteTabStrip({ shownKey, actions }: { shownKey: string | null; a
 
   return (
     <div className="flex h-9 shrink-0 items-end gap-1 border-b border-border bg-sidebar pl-1 pr-1" data-testid="note-tabs">
+      {edges.left && (
+        <Button size="icon-sm" variant="ghost" className="mb-0.5 shrink-0" aria-label={t("scrollLeft")} title={t("scrollLeft")}
+          onClick={() => scrollBy(-1)} data-testid="note-tabs-left">
+          <ChevronLeft className="size-4" />
+        </Button>
+      )}
       <div ref={strip} role="tablist" aria-label={t("label")} className="flex min-w-0 flex-1 items-end gap-0.5 overflow-x-auto [scrollbar-width:none]">
         {tabs.map((tab) => (
           <TabItem
@@ -91,6 +128,12 @@ export function NoteTabStrip({ shownKey, actions }: { shownKey: string | null; a
           />
         ))}
       </div>
+      {edges.right && (
+        <Button size="icon-sm" variant="ghost" className="mb-0.5 shrink-0" aria-label={t("scrollRight")} title={t("scrollRight")}
+          onClick={() => scrollBy(1)} data-testid="note-tabs-right">
+          <ChevronRight className="size-4" />
+        </Button>
+      )}
       <Button
         size="icon-sm"
         variant="ghost"
@@ -159,7 +202,7 @@ function TabItem({
           data-pinned={tab.pinned || undefined}
           className={cn(
             "group relative flex h-8 min-w-0 shrink cursor-default select-none items-center gap-1.5 rounded-t-md border border-b-0 px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
-            tab.pinned ? "max-w-28 shrink-0" : "w-48 min-w-20",
+            tab.pinned ? "max-w-28 shrink-0" : "w-48 min-w-28",
             shown ? "border-border bg-background text-foreground" : "border-transparent text-muted-foreground hover:bg-accent hover:text-foreground",
           )}
           draggable

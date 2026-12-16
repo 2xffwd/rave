@@ -6151,6 +6151,8 @@
     "tabs": {
       "label": "Geöffnete Notizen",
       "new": "Neuer Tab",
+      "scrollLeft": "Tabs nach links scrollen",
+      "scrollRight": "Tabs nach rechts scrollen",
       "newTabTitle": "Neuer Tab",
       "close": "Schließen",
       "closeNamed": "{title} schließen",

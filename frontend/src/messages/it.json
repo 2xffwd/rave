@@ -6151,6 +6151,8 @@
     "tabs": {
       "label": "Note aperte",
       "new": "Nuova scheda",
+      "scrollLeft": "Scorri le schede a sinistra",
+      "scrollRight": "Scorri le schede a destra",
       "newTabTitle": "Nuova scheda",
       "close": "Chiudi",
       "closeNamed": "Chiudi {title}",

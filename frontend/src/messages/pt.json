@@ -6151,6 +6151,8 @@
     "tabs": {
       "label": "Notas abertas",
       "new": "Novo separador",
+      "scrollLeft": "Rolar abas para a esquerda",
+      "scrollRight": "Rolar abas para a direita",
       "newTabTitle": "Novo separador",
       "close": "Fechar",
       "closeNamed": "Fechar {title}",

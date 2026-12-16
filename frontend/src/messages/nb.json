@@ -6151,6 +6151,8 @@
     "tabs": {
       "label": "Åpne notater",
       "new": "Ny fane",
+      "scrollLeft": "Rull fanene til venstre",
+      "scrollRight": "Rull fanene til høyre",
       "newTabTitle": "Ny fane",
       "close": "Lukk",
       "closeNamed": "Lukk {title}",

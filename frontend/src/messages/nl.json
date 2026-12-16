@@ -6151,6 +6151,8 @@
     "tabs": {
       "label": "Geopende notities",
       "new": "Nieuw tabblad",
+      "scrollLeft": "Tabbladen naar links scrollen",
+      "scrollRight": "Tabbladen naar rechts scrollen",
       "newTabTitle": "Nieuw tabblad",
       "close": "Sluiten",
       "closeNamed": "{title} sluiten",

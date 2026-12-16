@@ -6151,6 +6151,8 @@
     "tabs": {
       "label": "Åbne noter",
       "new": "Ny fane",
+      "scrollLeft": "Rul fanerne til venstre",
+      "scrollRight": "Rul fanerne til højre",
       "newTabTitle": "Ny fane",
       "close": "Luk",
       "closeNamed": "Luk {title}",

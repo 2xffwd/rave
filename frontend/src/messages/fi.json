@@ -6151,6 +6151,8 @@
     "tabs": {
       "label": "Avoimet muistiinpanot",
       "new": "Uusi välilehti",
+      "scrollLeft": "Vieritä välilehtiä vasemmalle",
+      "scrollRight": "Vieritä välilehtiä oikealle",
       "newTabTitle": "Uusi välilehti",
       "close": "Sulje",
       "closeNamed": "Sulje {title}",

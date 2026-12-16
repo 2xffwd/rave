@@ -49,6 +49,26 @@ beforeEach(() => {
 });
 
 describe("Notes → tabs", () => {
+  it("shows scroll arrows only when the tabs do not fit, and the wheel scrolls the strip sideways", async () => {
+    renderPanel();
+    fireEvent.click(await treeTitle("Alpha"));
+    await waitFor(() => expect(tabTitles()).toEqual(["Alpha"]));
+    expect(screen.queryByTestId("note-tabs-right")).toBeNull();
+    const list = screen.getByRole("tablist");
+    Object.defineProperty(list, "clientWidth", { configurable: true, value: 200 });
+    Object.defineProperty(list, "scrollWidth", { configurable: true, value: 600 });
+    list.scrollBy = vi.fn();
+    act(() => { list.dispatchEvent(new Event("scroll")); });
+    expect(await screen.findByTestId("note-tabs-right")).toBeTruthy();
+    expect(screen.queryByTestId("note-tabs-left")).toBeNull();
+    fireEvent.click(screen.getByTestId("note-tabs-right"));
+    expect(list.scrollBy).toHaveBeenCalledWith({ left: 150, behavior: "smooth" });
+    fireEvent.wheel(list, { deltaY: 120 });
+    expect(list.scrollLeft).toBe(120);
+    act(() => { list.dispatchEvent(new Event("scroll")); });
+    expect(await screen.findByTestId("note-tabs-left")).toBeTruthy();
+  });
+
   it("a tree click replaces the tab; Ctrl+click and a middle click open new tabs behind it", async () => {
     renderPanel();
     fireEvent.click(await treeTitle("Alpha"));

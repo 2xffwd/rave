@@ -6151,6 +6151,8 @@
     "tabs": {
       "label": "Open notes",
       "new": "New tab",
+      "scrollLeft": "Scroll tabs left",
+      "scrollRight": "Scroll tabs right",
       "newTabTitle": "New tab",
       "close": "Close",
       "closeNamed": "Close {title}",

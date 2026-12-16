@@ -6151,6 +6151,8 @@
     "tabs": {
       "label": "Notas abiertas",
       "new": "Nueva pestaña",
+      "scrollLeft": "Desplazar pestañas a la izquierda",
+      "scrollRight": "Desplazar pestañas a la derecha",
       "newTabTitle": "Nueva pestaña",
       "close": "Cerrar",
       "closeNamed": "Cerrar {title}",

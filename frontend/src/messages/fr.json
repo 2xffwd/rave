@@ -6151,6 +6151,8 @@
     "tabs": {
       "label": "Notes ouvertes",
       "new": "Nouvel onglet",
+      "scrollLeft": "Faire défiler les onglets vers la gauche",
+      "scrollRight": "Faire défiler les onglets vers la droite",
       "newTabTitle": "Nouvel onglet",
       "close": "Fermer",
       "closeNamed": "Fermer {title}",
