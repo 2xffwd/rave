@@ -5338,7 +5338,7 @@
     "close": "Schließen",
     "invalidTitle": "App nicht verbunden",
     "reauthTitle": "Bestätigen Sie, dass Sie es sind",
-    "reauthDescription": "Damit eine App in Ihrem Namen senden darf, ist Ihr Passwort erneut nötig."
+    "reauthDescription": "Damit eine App in Ihrem Namen senden oder Ihre Dateien ändern darf, ist Ihr Passwort erneut nötig."
   },
   "files": {
     "title": "Dateien",

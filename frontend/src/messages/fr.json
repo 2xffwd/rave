@@ -5338,7 +5338,7 @@
     "close": "Fermer",
     "invalidTitle": "Application non connectée",
     "reauthTitle": "Confirmez que c’est vous",
-    "reauthDescription": "Permettre à une application d’envoyer en votre nom demande à nouveau votre mot de passe."
+    "reauthDescription": "Permettre à une application d’envoyer en votre nom ou de modifier vos fichiers demande à nouveau votre mot de passe."
   },
   "files": {
     "title": "Fichiers",

@@ -5338,7 +5338,7 @@
     "close": "Fechar",
     "invalidTitle": "App não conectado",
     "reauthTitle": "Confirme que é você",
-    "reauthDescription": "Para deixar uma aplicação enviar em seu nome é preciso de novo a sua palavra-passe."
+    "reauthDescription": "Para deixar uma aplicação enviar em seu nome ou alterar os seus ficheiros é preciso de novo a sua palavra-passe."
   },
   "files": {
     "title": "Arquivos",

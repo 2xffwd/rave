@@ -5338,7 +5338,7 @@
     "close": "Chiudi",
     "invalidTitle": "App non collegata",
     "reauthTitle": "Conferma che sei tu",
-    "reauthDescription": "Per lasciare che un’app invii a tuo nome serve di nuovo la tua password."
+    "reauthDescription": "Per lasciare che un’app invii a tuo nome o modifichi i tuoi file serve di nuovo la tua password."
   },
   "files": {
     "title": "File",

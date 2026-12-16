@@ -5338,7 +5338,7 @@
     "close": "Stäng",
     "invalidTitle": "Appen anslöts inte",
     "reauthTitle": "Bekräfta att det är du",
-    "reauthDescription": "För att låta en app skicka i ditt namn behövs ditt lösenord igen."
+    "reauthDescription": "För att låta en app skicka i ditt namn eller ändra dina filer behövs ditt lösenord igen."
   },
   "files": {
     "title": "Filer",

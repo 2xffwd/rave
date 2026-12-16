@@ -5338,7 +5338,7 @@
     "close": "Luk",
     "invalidTitle": "Appen blev ikke forbundet",
     "reauthTitle": "Bekræft, at det er dig",
-    "reauthDescription": "For at lade en app sende i dit navn skal du indtaste din adgangskode igen."
+    "reauthDescription": "For at lade en app sende i dit navn eller ændre dine filer skal du indtaste din adgangskode igen."
   },
   "files": {
     "title": "Filer",

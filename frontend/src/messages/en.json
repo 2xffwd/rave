@@ -5338,7 +5338,7 @@
     "close": "Close",
     "invalidTitle": "App not connected",
     "reauthTitle": "Confirm it is you",
-    "reauthDescription": "Letting an app send in your name needs your password again."
+    "reauthDescription": "Letting an app send in your name or change your files needs your password again."
   },
   "files": {
     "title": "Files",

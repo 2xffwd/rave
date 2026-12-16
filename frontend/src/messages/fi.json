@@ -5338,7 +5338,7 @@
     "close": "Sulje",
     "invalidTitle": "Sovellusta ei yhdistetty",
     "reauthTitle": "Vahvista, että se olet sinä",
-    "reauthDescription": "Sovelluksen salliminen lähettää nimissäsi vaatii salasanasi uudelleen."
+    "reauthDescription": "Sovelluksen salliminen lähettää nimissäsi tai muuttaa tiedostojasi vaatii salasanasi uudelleen."
   },
   "files": {
     "title": "Tiedostot",

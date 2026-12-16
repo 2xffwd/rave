@@ -5338,7 +5338,7 @@
     "close": "Sluiten",
     "invalidTitle": "App niet gekoppeld",
     "reauthTitle": "Bevestig dat jij het bent",
-    "reauthDescription": "Om een app namens jou te laten verzenden is je wachtwoord opnieuw nodig."
+    "reauthDescription": "Om een app namens jou te laten verzenden of je bestanden te laten wijzigen is je wachtwoord opnieuw nodig."
   },
   "files": {
     "title": "Bestanden",

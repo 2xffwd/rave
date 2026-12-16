@@ -5338,7 +5338,7 @@
     "close": "Lukk",
     "invalidTitle": "Appen ble ikke koblet til",
     "reauthTitle": "Bekreft at det er deg",
-    "reauthDescription": "For å la en app sende i ditt navn trengs passordet ditt igjen."
+    "reauthDescription": "For å la en app sende i ditt navn eller endre filene dine trengs passordet ditt igjen."
   },
   "files": {
     "title": "Filer",

@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/api";
-import { useAgentsReauthStore, withReauth } from "@/hooks/useReauth";
+import { useAgentsReauthStore, useSecurityReauthStore, withReauth } from "@/hooks/useReauth";
 import { useAuthStore } from "@/stores/useAuthStore";
 
 /** An app token as listed (the token itself is only in the create response). */
@@ -108,19 +108,25 @@ export function useCreateAppToken() {
   });
 }
 
-/** A WebDAV app password for one device. */
+/**
+ * A WebDAV app password for one device. It can change and delete files, so
+ * the server wants a recent re-authentication: on REAUTH_REQUIRED Settings →
+ * Security's reauth dialog asks and the request is sent again.
+ */
 export function useCreateWebdavPassword() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (name: string) => apiPost<CreatedAppToken>("/tokens", { name, scope: WEBDAV_SCOPE }),
+    mutationFn: (name: string) => withReauth(useSecurityReauthStore, () => apiPost<CreatedAppToken>("/tokens", { name, scope: WEBDAV_SCOPE })),
     onSettled: () => qc.invalidateQueries({ queryKey: ["app-tokens"] }),
   });
 }
 
+/** An agent token. One with `files.write` needs a recent re-authentication (the agents' reauth dialog asks, then it is sent again). */
 export function useCreateMcpToken() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ name, scopes }: { name: string; scopes: McpScope[] }) => apiPost<CreatedAppToken>("/tokens", { name, scopes }),
+    mutationFn: ({ name, scopes }: { name: string; scopes: McpScope[] }) =>
+      withReauth(useAgentsReauthStore, () => apiPost<CreatedAppToken>("/tokens", { name, scopes })),
     onSettled: () => qc.invalidateQueries({ queryKey: ["app-tokens"] }),
   });
 }
