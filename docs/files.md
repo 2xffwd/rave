@@ -183,7 +183,8 @@ and never in the demo.
 
 **Sign in with an app password, not your account password.** In Settings → Security →
 *Files on your computer*, create an app password for each device (name it after the device).
-The page shows the address and your user name (your Rave login); the password is shown once.
+Creating one asks for your password again (and your second step, if you have one), as changes to
+how you sign in do; you are not asked again for ten minutes. The page shows the address and your user name (your Rave login); the password is shown once.
 Your account password never works for WebDAV, so two-step verification is not bypassed; the
 app passwords are listed with when they were last used, and revoking one cuts that device off
 at once. Changing your password in Rave revokes them all (an administrator disabling the user or
