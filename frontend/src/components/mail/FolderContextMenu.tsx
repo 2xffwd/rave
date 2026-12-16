@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence } from "framer-motion";
-import { FileArchive, FolderPlus, MailOpen, Pencil, Tags, Trash2 } from "lucide-react";
+import { FileArchive, FolderPlus, MailOpen, Pencil, Pin, Tags, Trash2 } from "lucide-react";
 import { useDeleteFolder, useMarkAllRead } from "@/hooks/useFolders";
 import { useQueryClient } from "@tanstack/react-query";
 import { resolveFolderId } from "@/lib/folders";
@@ -49,6 +49,8 @@ interface FolderContextMenuProps {
   folderLabel?: string;
   folderTotal?: number;
   onRename: () => void;
+  pinned?: boolean;
+  onTogglePin?: () => void;
   /** Offers "New subfolder…" in this folder; null when it can have none (`\NoInferiors`). */
   subfolderParent?: CreateFolderParent | null;
   /** Called with a new subfolder's full name once it exists. */
@@ -68,6 +70,8 @@ export function FolderContextMenu({
   folderLabel,
   folderTotal = 0,
   onRename,
+  pinned,
+  onTogglePin,
   subfolderParent,
   onSubfolderCreated,
   children,
@@ -210,6 +214,13 @@ export function FolderContextMenu({
             top: Math.max(4, Math.min(menuPos.y, window.innerHeight - menuSize.height)),
           }}
         >
+          {onTogglePin && (
+            <button type="button" onClick={() => { closeMenu(); onTogglePin(); }}
+              className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-accent">
+              <Pin className="size-3.5" />
+              {pinned ? t("unpin") : t("alwaysShow")}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {

@@ -3249,6 +3249,12 @@
     "openMenu": "Ouvrir le menu"
   },
   "folderTree": {
+    "folderView": "Affichage des dossiers",
+    "allFolders": "Tous les dossiers",
+    "unreadPinned": "Non lus et épinglés",
+    "alwaysShow": "Toujours afficher",
+    "unpin": "Désépingler",
+    "noMatches": "Aucun dossier non lu ou épinglé.",
     "cancelRename": "Annuler le renommage",
     "collapseFolder": "Réduire le dossier",
     "confirmDelete": "Confirmer la suppression ?",

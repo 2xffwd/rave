@@ -3249,6 +3249,12 @@
     "openMenu": "Открыть меню"
   },
   "folderTree": {
+    "folderView": "Вид папок",
+    "allFolders": "Все папки",
+    "unreadPinned": "Непрочитанные и закреплённые",
+    "alwaysShow": "Всегда показывать",
+    "unpin": "Открепить",
+    "noMatches": "Нет непрочитанных или закреплённых папок.",
     "cancelRename": "Отменить переименование",
     "collapseFolder": "Свернуть папку",
     "confirmDelete": "Подтвердить удаление?",

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -6,11 +6,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Folder, FolderId } from "@/types/folder";
 import { useUiStore } from "@/stores/useUiStore";
 
-const { mockApiGet, mockApiPost } = vi.hoisted(() => ({ mockApiGet: vi.fn(), mockApiPost: vi.fn() }));
+const { mockApiGet, mockApiPost, mockApiPut } = vi.hoisted(() => ({ mockApiGet: vi.fn(), mockApiPost: vi.fn(), mockApiPut: vi.fn() }));
 vi.mock("@/lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api")>()),
   apiGet: mockApiGet,
   apiPost: mockApiPost,
+  apiPut: mockApiPut,
 }));
 
 const folder = (name: string, delimiter: string | null, attributes: string[] = []): Folder => ({
@@ -42,12 +43,15 @@ vi.mock("@/components/mail/SavedSearchSection", () => ({ SavedSearchSection: () 
 vi.mock("@/components/shared/OutboxFolderRow", () => ({ OutboxFolderRow: () => null }));
 
 import { FolderTree } from "../FolderTree";
+import { MoveToFolderMenu } from "../MoveToFolderMenu";
+import { toast } from "sonner";
 
 function renderTree(list: Folder[]) {
   folders = list;
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   queryClient.setQueryData(["folders"], { folders: list });
   render(createElement(QueryClientProvider, { client: queryClient }, createElement(FolderTree)));
+  return queryClient;
 }
 
 /** Right-click the folder row showing `label`. */
@@ -139,5 +143,82 @@ describe("FolderTree: new subfolder", () => {
     renderTree([folder("INBOX", null), folder("Flat", null)]);
     openMenu("Flat");
     expect(screen.queryByRole("button", { name: "New subfolder…" })).toBeNull();
+  });
+});
+
+describe("Unread and pinned sidebar", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    useUiStore.setState({ activeFolder: "INBOX", activeYear: null, activeSource: null });
+    mockApiGet.mockImplementation(() => new Promise(() => {}));
+    mockApiPut.mockReset();
+  });
+
+  it("reveals matching paths, keeps the open folder and restores collapsed branches", async () => {
+    window.localStorage.setItem("rav-collapsed-folders", JSON.stringify(["Work"]));
+    const customers = { ...folder("Work.Customers", "."), unread_count: 1 };
+    const list = [folder("INBOX", "."), folder("Work", "."), customers, folder("Work.Quiet", "."),
+      { ...folder("Drafts", "."), total_count: 2 }];
+    const queryClient = renderTree(list);
+    const view = screen.getByRole("combobox", { name: "Folder view" });
+    mockApiPut.mockResolvedValue({ folder_view: "unread_pinned", pinned_folders: ["Work"] });
+    fireEvent.change(view, { target: { value: "unread_pinned" } });
+    expect(await screen.findByText("Customers")).toBeTruthy();
+    expect(screen.queryByText("Quiet")).toBeNull();
+    expect(screen.queryByText("Drafts")).toBeNull();
+    fireEvent.click(screen.getByText("Customers"));
+    folders = list.map(f => ({ ...f, unread_count: 0 }));
+    act(() => { queryClient.setQueryData(["display-preferences"], { folder_view: "unread_pinned", pinned_folders: [] }); });
+    await waitFor(() => expect(screen.queryByLabelText("Always show")).toBeNull());
+    expect(screen.getByText("Customers")).toBeTruthy();
+    expect(screen.queryByText("Inbox")).toBeNull();
+    act(() => useUiStore.getState().setActiveFolder("INBOX"));
+    expect(screen.queryByText("Work")).toBeNull();
+    mockApiPut.mockResolvedValue({ folder_view: "all", pinned_folders: [] });
+    fireEvent.change(view, { target: { value: "all" } });
+    expect(await screen.findByText("Work")).toBeTruthy();
+    expect(screen.queryByText("Customers")).toBeNull();
+    expect(screen.getByText("Drafts")).toBeTruthy();
+  });
+
+  it("keeps the confirmed view when saving fails", async () => {
+    const errorToast = vi.spyOn(toast, "error");
+    try {
+      renderTree([folder("Quiet", "/")]);
+      mockApiPut.mockRejectedValue(new Error("offline"));
+      const view = screen.getByRole("combobox", { name: "Folder view" }) as HTMLSelectElement;
+      fireEvent.change(view, { target: { value: "unread_pinned" } });
+      await waitFor(() => expect(errorToast).toHaveBeenCalledWith(expect.stringContaining("offline")));
+      expect(view.value).toBe("all");
+      expect(screen.getByText("Quiet")).toBeTruthy();
+    } finally {
+      errorToast.mockRestore();
+    }
+  });
+
+  it("keeps a hidden folder available in the move menu", async () => {
+    const queryClient = renderTree([folder("INBOX", "/"), folder("Quiet", "/")]);
+    act(() => { queryClient.setQueryData(["display-preferences"], { folder_view: "unread_pinned" }); });
+    await waitFor(() => expect(screen.queryByText("Quiet")).toBeNull());
+    const move = vi.fn();
+    render(<QueryClientProvider client={queryClient}>
+      <MoveToFolderMenu currentFolder="INBOX" onMove={move} open />
+    </QueryClientProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "Quiet" }));
+    expect(move).toHaveBeenCalledWith("Quiet");
+  });
+
+  it("pins a system folder from its touch menu and unpins it from the context menu", async () => {
+    renderTree([folder("Sent", "/")]);
+    mockApiPut.mockResolvedValue({ folder_view: "unread_pinned", pinned_folders: ["Sent"] });
+    fireEvent.click(screen.getByRole("button", { name: "Folder options" }));
+    fireEvent.click(screen.getByRole("button", { name: "Always show" }));
+    await waitFor(() => expect(mockApiPut).toHaveBeenCalledWith("/settings/display", { folder_pin: { name: "Sent", pinned: true } }));
+    await screen.findByLabelText("Always show");
+    fireEvent.contextMenu(screen.getByText("Sent"));
+    mockApiPut.mockResolvedValue({ folder_view: "unread_pinned", pinned_folders: [] });
+    fireEvent.click(screen.getByRole("button", { name: "Unpin" }));
+    await screen.findByText("No unread or pinned folders.");
+    expect(screen.getByRole("option", { name: "All folders" })).toBeTruthy();
   });
 });

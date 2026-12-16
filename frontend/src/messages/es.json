@@ -3249,6 +3249,12 @@
     "openMenu": "Abrir menú"
   },
   "folderTree": {
+    "folderView": "Vista de carpetas",
+    "allFolders": "Todas las carpetas",
+    "unreadPinned": "Sin leer y fijadas",
+    "alwaysShow": "Mostrar siempre",
+    "unpin": "Desfijar",
+    "noMatches": "No hay carpetas sin leer ni fijadas.",
     "cancelRename": "Cancelar cambio de nombre",
     "collapseFolder": "Contraer carpeta",
     "confirmDelete": "¿Confirmar eliminación?",

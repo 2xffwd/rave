@@ -43,6 +43,8 @@ export interface DisplayPreferences {
   conversation_view?: boolean;
   mark_read_delay?: number;
   /** The archive folder's years in the folder tree (on unless switched off). */
+  folder_view?: "all" | "unread_pinned";
+  pinned_folders?: string[];
   archive_by_year?: boolean;
   /** The inbox's mail per connected account under it in the folder tree (on unless switched off). */
   inbox_by_account?: boolean;
@@ -92,6 +94,8 @@ interface UpdateDisplayPreferences {
   conversation_view?: boolean;
   mark_read_delay?: number;
   /** The archive folder's years in the folder tree (on unless switched off). */
+  folder_view?: "all" | "unread_pinned";
+  folder_pin?: { name: string; pinned: boolean };
   archive_by_year?: boolean;
   /** The inbox's mail per connected account under it in the folder tree (on unless switched off). */
   inbox_by_account?: boolean;
@@ -197,11 +201,20 @@ export function useUpdateDisplayPreferences() {
   const queryClient = useQueryClient();
   const demo = useServerCapability("demo", false);
   return useMutation({
+    scope: { id: "display-preferences" },
     mutationFn: async (data: UpdateDisplayPreferences) => {
       const current = queryClient.getQueryData<DisplayPreferences>(["display-preferences"]);
       if (demo && current) {
         try {
-          localStorage.setItem(DEMO_KEY, JSON.stringify({ ...demoOverrides(), ...(data as Partial<DisplayPreferences>) }));
+          const { folder_pin, ...rest } = data;
+          const overrides = { ...demoOverrides(), ...(rest as Partial<DisplayPreferences>) };
+          if (folder_pin) {
+            const pins = new Set(overrides.pinned_folders ?? current.pinned_folders);
+            if (folder_pin.pinned) pins.add(folder_pin.name);
+            else pins.delete(folder_pin.name);
+            overrides.pinned_folders = [...pins];
+          }
+          localStorage.setItem(DEMO_KEY, JSON.stringify(overrides));
         } catch {
           // Storage blocked: nothing to keep the choice in.
         }
