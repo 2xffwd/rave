@@ -374,6 +374,35 @@ async fn locks_guard_writes_and_unmapped_locks_make_files() {
     assert_eq!(e.dav("PUT", "/dav/files/new.docx", &[], b"free").await.0, StatusCode::NO_CONTENT);
 }
 
+/// A LOCK on an unmapped name makes a file in its folder: it needs the
+/// token of a lock on the folder, as a PUT there does.
+#[tokio::test]
+async fn unmapped_locks_need_the_folder_lock() {
+    let e = env(|_| {}).await;
+    let info = |scope: &str| format!(r#"<?xml version="1.0"?><D:lockinfo xmlns:D="DAV:"><D:lockscope><D:{scope}/></D:lockscope><D:locktype><D:write/></D:locktype></D:lockinfo>"#);
+    let token = |h: &axum::http::HeaderMap| h["lock-token"].to_str().unwrap().trim_matches(['<', '>']).to_string();
+    // A depth-0 lock on a folder: a new name in it is a change of the folder.
+    e.dav("MKCOL", "/dav/files/E", &[], b"").await;
+    let (status, h, _) = e.dav("LOCK", "/dav/files/E/", &[("depth", "0")], info("exclusive").as_bytes()).await;
+    assert_eq!(status, StatusCode::OK);
+    let folder = token(&h);
+    let (status, _, xml) = e.dav("LOCK", "/dav/files/E/y.txt", &[("depth", "0")], info("exclusive").as_bytes()).await;
+    assert_eq!(status, StatusCode::LOCKED, "{xml}");
+    assert!(xml.contains("lock-token-submitted"), "{xml}");
+    assert!(e.db().query_row("SELECT COUNT(*) FROM files WHERE name = 'y.txt'", [], |r| r.get::<_, i64>(0)).unwrap() == 0, "no file made");
+    let tagged = format!("</dav/files/E/> (<{folder}>)");
+    assert_eq!(e.dav("LOCK", "/dav/files/E/y.txt", &[("depth", "0"), ("if", &tagged)], info("exclusive").as_bytes()).await.0, StatusCode::CREATED);
+    // A shared depth-infinity lock on a folder: another shared lock below it
+    // does not conflict, but making the file still needs the folder's token.
+    e.dav("MKCOL", "/dav/files/F", &[], b"").await;
+    let (status, h, _) = e.dav("LOCK", "/dav/files/F/", &[], info("shared").as_bytes()).await;
+    assert_eq!(status, StatusCode::OK);
+    let shared = token(&h);
+    assert_eq!(e.dav("LOCK", "/dav/files/F/z.txt", &[("depth", "0")], info("shared").as_bytes()).await.0, StatusCode::LOCKED);
+    let (status, _, _) = e.dav("LOCK", "/dav/files/F/z.txt", &[("depth", "0"), ("if", &format!("(<{shared}>)"))], info("shared").as_bytes()).await;
+    assert_eq!(status, StatusCode::CREATED);
+}
+
 /// PROPFIND answers are bounded: at most 100 property names, a cap on the
 /// names written again per entry, and large folders sent in parts.
 #[tokio::test]

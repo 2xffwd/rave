@@ -990,7 +990,12 @@ impl Ctx {
             Some(Depth::Zero) => false,
             Some(Depth::One) => return Err(Fail::new(StatusCode::BAD_REQUEST)),
         };
-        self.check_if(headers, &node).await?;
+        let lists = self.check_if(headers, &node).await?;
+        // A lock on an unmapped URL makes a file in its folder: a change of
+        // what the folder holds, as a PUT there would be.
+        if matches!(node, Node::Missing { .. }) {
+            self.check_locks(&self.names, false, true, &lists)?;
+        }
         let root = self.href(&self.names, collection);
         let lock = match locks::global().lock(
             self.user(),
