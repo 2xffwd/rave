@@ -203,13 +203,14 @@ on (`FILES_PUBLIC_LINKS=true`), and the Share dialog says so.
   list. Writing together in a shared folder is not there yet.
 - **Public links**: anyone with the link can see the file (or the folder's files) and download
   it at `https://<your Rave>/s/<token>`, without an account. Choose when it expires (1, 7, 30,
-  90 or 365 days, or never when the server allows it; 7 by default), optionally a password and a
-  download limit. The link is copied as it is made; the dialog lists the item's links to copy
+  90 or 365 days, or never when the server allows it; 7 by default), optionally a password (8
+  characters or more) and a download limit. The link is copied as it is made; the dialog lists the item's links to copy
   again or remove. The page shows the name, who shared it and until when; pictures (PNG, JPEG,
   GIF, WebP) are shown, everything else is a download, and a folder's files are listed with
   its subfolders. With a download limit, previews are off and each download counts; with a
-  password, nothing (not even the name) is shown before it is given, and ten wrong ones lock the
-  link for 15 minutes. An expired, removed, used-up or trashed link and one that never existed
+  password, nothing (not even the name) is shown before it is given, and every ten wrong ones in
+  a row lock the link, each time longer (15 minutes, an hour, 6 hours, then a day), until the
+  right one is given. An expired, removed, used-up or trashed link and one that never existed
   look the same to a visitor. How this is kept safe: [privacy and
   security](privacy-security.md#public-links-to-files).
 - **In mail**: *Attach from Files* in the composer has *Insert links*: the picked files get

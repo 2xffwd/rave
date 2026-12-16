@@ -218,7 +218,7 @@ async fn bad_expiry_password_and_limits_are_refused() {
         (json!({}), "FILES_LINK_BAD_EXPIRY"),
         (json!({ "expires_days": 31 }), "FILES_LINK_BAD_EXPIRY"),
         (json!({ "expires_days": 0 }), "FILES_LINK_BAD_EXPIRY"),
-        (json!({ "expires_days": 7, "password": "abc" }), "FILES_LINK_BAD_PASSWORD"),
+        (json!({ "expires_days": 7, "password": "seven c" }), "FILES_LINK_BAD_PASSWORD"),
         (json!({ "expires_days": 7, "max_downloads": 0 }), "FILES_LINK_BAD_LIMIT"),
     ] {
         let (status, v) = e.json(Some(&e.alice), "POST", &format!("/api/files/{id}/links"), Some(body.clone())).await;

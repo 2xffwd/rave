@@ -14,6 +14,9 @@ import { useTranslations } from "@/lib/i18n";
 import type { LinkEntry, SharingSettings } from "@/types/files";
 
 /** The expiries offered (days; null: never), within the server's cap. */
+/** A link password's shortest length (backend `files::sharing::MIN_PASSWORD`). */
+export const MIN_LINK_PASSWORD = 8;
+
 export function expiryChoices(settings: Pick<SharingSettings, "max_days">): (number | null)[] {
   const all: (number | null)[] = [1, 7, 30, 90, 365, null];
   return all.filter((d) => (settings.max_days > 0 ? d !== null && d <= settings.max_days : true));
@@ -114,11 +117,11 @@ function NewLinkForm({ id, settings }: { id: number; settings: SharingSettings }
         <Input type="number" min={1} max={10000} inputMode="numeric" value={max} onChange={(e) => setMax(e.target.value)} placeholder={t("unlimited")} />
       </label>
       <div className="sm:col-span-3">
-        <Button type="submit" disabled={create.isPending || (password !== "" && password.length < 4)} data-testid="share-create-link">
+        <Button type="submit" disabled={create.isPending || (password !== "" && password.length < MIN_LINK_PASSWORD)} data-testid="share-create-link">
           {create.isPending ? <Loader2 className="size-4 animate-spin" /> : <Link2 className="size-4" />}
           {t("createLink")}
         </Button>
-        {password !== "" && password.length < 4 && <span className="ml-2 text-xs text-muted-foreground">{t("passwordTooShort")}</span>}
+        {password !== "" && password.length < MIN_LINK_PASSWORD && <span className="ml-2 text-xs text-muted-foreground">{t("passwordTooShort")}</span>}
       </div>
     </form>
   );

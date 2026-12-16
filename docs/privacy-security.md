@@ -52,8 +52,12 @@ what is in it:
   in the page, sandboxed too. File names are shown as text.
 - **Passwords** are stored as Argon2id. A correct one sets a cookie for that link only
   (`HttpOnly`, `SameSite=Strict`, its own path, 12 hours, never past the expiry) signed with a key
-  derived from the stored hash, so a new password or none ends it. Ten wrong passwords in a row
-  lock the link for 15 minutes; tries are also limited per address (as sign-in).
+  derived from the stored hash, so a new password or none ends it. A password has at least 8
+  characters. Each try is counted before it is checked, so tries sent together cannot get past
+  the lock: every ten wrong ones in a row lock the link, each time longer (15 minutes, an hour,
+  6 hours, then a day each time) until the right one is given. At most two link passwords are
+  checked at once on the server (a busy server answers *try again shortly*), and tries are also
+  limited per address (as sign-in).
 - **Limits**: page and API requests per address; at most 200 live links per user; a download
   limit is checked and counted in one step, and with one set, partial (`Range`) downloads are
   not served, so they cannot get around it.

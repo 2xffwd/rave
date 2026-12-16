@@ -36,17 +36,19 @@ pub const DEFAULT_EXPIRY_DAYS: u32 = 7;
 pub const MAX_EXPIRY_DAYS: u32 = 365;
 /// The largest download limit.
 pub const MAX_DOWNLOADS: i64 = 10_000;
-/// Wrong passwords in a row before a link is locked...
+/// Every this many wrong passwords in a row a link is locked...
 pub const LOCK_AFTER: i64 = 10;
-/// ...for this long (seconds).
-pub const LOCK_SECS: i64 = 15 * 60;
+/// ...for this long (seconds): the first lock, the second, the third, and
+/// every one after (until a right password).
+pub const LOCK_STEPS: [i64; 4] = [15 * 60, 3600, 6 * 3600, 24 * 3600];
 /// How long a correct password is remembered (seconds), never past expiry.
 pub const UNLOCK_SECS: i64 = 12 * 3600;
 /// How long the log is kept (seconds).
 pub const LOG_KEEP_SECS: i64 = 90 * 86400;
 /// A link's visit is logged at most once in this many seconds.
 const OPENED_LOG_EVERY: i64 = 3600;
-pub const MIN_PASSWORD: usize = 4;
+/// A link password's length in characters (bytes for the upper bound).
+pub const MIN_PASSWORD: usize = 8;
 pub const MAX_PASSWORD: usize = 256;
 
 const DAY: i64 = 86400;
@@ -305,17 +307,21 @@ pub enum Attempt {
 
 /// Count a password attempt *before* the password is checked, unless the
 /// link is locked (checked and counted in one statement, so guesses sent
-/// together cannot all pass the lock). The [`LOCK_AFTER`]th attempt in a row
-/// locks the link for [`LOCK_SECS`] and the count starts again.
+/// together cannot all pass the lock). Every [`LOCK_AFTER`]th attempt in a
+/// row locks the link, each time longer ([`LOCK_STEPS`]); only a right
+/// password starts the count again.
 pub fn unlock_attempt(conn: &Connection, id: &str, now: i64) -> Result<Attempt, String> {
+    let [a, b, c, d] = LOCK_STEPS;
     let locked_until: Option<Option<i64>> = conn
         .query_row(
             "UPDATE file_links SET
-               failed_unlocks = CASE WHEN failed_unlocks + 1 >= ?2 THEN 0 ELSE failed_unlocks + 1 END,
-               locked_until = CASE WHEN failed_unlocks + 1 >= ?2 THEN ?3 ELSE locked_until END
-             WHERE id = ?1 AND (locked_until IS NULL OR locked_until <= ?4)
+               failed_unlocks = failed_unlocks + 1,
+               locked_until = CASE WHEN (failed_unlocks + 1) % ?2 = 0
+                 THEN ?3 + CASE (failed_unlocks + 1) / ?2 WHEN 1 THEN ?4 WHEN 2 THEN ?5 WHEN 3 THEN ?6 ELSE ?7 END
+                 ELSE locked_until END
+             WHERE id = ?1 AND (locked_until IS NULL OR locked_until <= ?3)
              RETURNING locked_until",
-            params![id, LOCK_AFTER, now + LOCK_SECS, now],
+            params![id, LOCK_AFTER, now, a, b, c, d],
             |r| r.get(0),
         )
         .optional()
@@ -702,13 +708,27 @@ mod tests {
         }
         let got = link_by_token(&c, &l.token).unwrap().unwrap();
         assert!(got.locked(now));
-        assert!(!got.locked(now + LOCK_SECS));
-        assert_eq!(got.failed_unlocks, 0);
-        // After the lock a new round; a right password ends it.
-        assert_eq!(unlock_attempt(&c, &l.id, now + LOCK_SECS).unwrap(), Attempt::Counted { locks: false });
+        assert!(!got.locked(now + LOCK_STEPS[0]));
+        assert_eq!(got.failed_unlocks, LOCK_AFTER);
+        // Each further round locks it longer: 15 min, 1 h, 6 h, then a day each time.
+        let mut at = now + LOCK_STEPS[0];
+        for step in [LOCK_STEPS[1], LOCK_STEPS[2], LOCK_STEPS[3], LOCK_STEPS[3]] {
+            for _ in 0..LOCK_AFTER - 1 {
+                assert_eq!(unlock_attempt(&c, &l.id, at).unwrap(), Attempt::Counted { locks: false });
+            }
+            assert_eq!(unlock_attempt(&c, &l.id, at).unwrap(), Attempt::Counted { locks: true });
+            assert_eq!(link_by_token(&c, &l.token).unwrap().unwrap().locked_until, Some(at + step));
+            assert_eq!(unlock_attempt(&c, &l.id, at + step - 1).unwrap(), Attempt::Locked);
+            at += step;
+        }
+        // A right password ends it: the next lock is short again.
         unlock_succeeded(&c, &l.id).unwrap();
         let got = link_by_token(&c, &l.token).unwrap().unwrap();
         assert_eq!((got.failed_unlocks, got.locked_until), (0, None));
+        for _ in 0..LOCK_AFTER {
+            unlock_attempt(&c, &l.id, at).unwrap();
+        }
+        assert_eq!(link_by_token(&c, &l.token).unwrap().unwrap().locked_until, Some(at + LOCK_STEPS[0]));
     }
 
     #[test]

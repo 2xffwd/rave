@@ -89,10 +89,12 @@ describe("Share dialog", () => {
     wrap(<ShareDialog item={{ id: 5, name: "plan.pdf" }} onClose={() => {}} />);
     await screen.findByTestId("share-new-link");
     fireEvent.change(screen.getByTestId("share-expiry"), { target: { value: "30" } });
-    fireEvent.change(screen.getByTestId("share-password"), { target: { value: "secret" } });
+    fireEvent.change(screen.getByTestId("share-password"), { target: { value: "short" } });
+    expect((screen.getByTestId("share-create-link") as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByTestId("share-password"), { target: { value: "secret words" } });
     fireEvent.click(screen.getByTestId("share-create-link"));
     await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
-    expect(calls.find((c) => c.method === "POST")!.body).toEqual({ expires_days: 30, password: "secret" });
+    expect(calls.find((c) => c.method === "POST")!.body).toEqual({ expires_days: 30, password: "secret words" });
     const row = await screen.findByTestId("share-link-row");
     expect(row.textContent).toContain(`/s/${TOKEN}`);
     fireEvent.click(screen.getByRole("button", { name: /remove link/i }));
