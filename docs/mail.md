@@ -16,6 +16,14 @@ reminders, tags and the archive, and the filters and vacation reply that run on 
 - Compose in a window you can move and enlarge; recipients complete from your contacts and the
   people you write to most recently (or A–Z). Templates, *Send later*, undo send, a
   reminder when the text mentions an attachment that is not there, and in-browser PGP.
+- Pictures in the message body (inline images): *Insert image* in the editor's toolbar, or paste
+  or drop one. A large picture (over 1600 px or 500 KB) is shrunk first to the size you pick
+  (small 640 px, medium 1280 px, large 1920 px, or the original; the choice can be remembered),
+  and goes in the mail as an inline image. With [Files](files.md) on, *Insert image* opens a
+  menu: *From your computer*, *From Files* and, with an [Immich](files.md#immich) server
+  connected, *From Immich*. Those pick one or more pictures (PNG, JPEG, GIF, WebP; HEIC and
+  Photoshop files as their JPEG preview); a photo from Immich goes in as Immich's preview
+  (about 1440 px), not the original. Each is then shrunk and inserted as one from the computer.
 - Attachment previews: images, and PDFs drawn with pdf.js (page counter, zoom, pinch on phones).
   A picture zooms (the buttons, `+`/`-`, `0` to fit, `1` for 100 %, the wheel, a pinch), pans
   when zoomed, and its view turns a quarter with `R`/`Shift+R` for a photo lying on its side;
