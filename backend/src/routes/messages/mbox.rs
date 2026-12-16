@@ -9,7 +9,10 @@
 //!   account) sends the file. The browser follows a plain link, so the file
 //!   goes to disk as it arrives and the browser's own download can cancel it;
 //!   a link carries no CSRF header, and the ticket from the POST stands in for
-//!   it (as for the administrators' export).
+//!   it (as for the administrators' export). The ticket can be followed a
+//!   few times within its minute ([`TICKET_USES`]): the Android app's WebView
+//!   asks for the link itself, sees a download and drops it, then the app
+//!   fetches the same link again to save the file in Downloads.
 //!
 //! The file is made while it is sent: one message is fetched from IMAP at a
 //! time, when the browser has taken the one before (the body is a pull
@@ -41,6 +44,12 @@ use crate::imap::client::{ImapClient, ImapError};
 
 /// How long a ticket waits for its download.
 const TICKET_TTL: Duration = Duration::from_secs(60);
+/// How often a ticket's link can be followed within [`TICKET_TTL`]. More
+/// than once: a WebView (the Android app) requests the link, finds a
+/// download and cancels it, and the app's own download manager then fetches
+/// it again; a dropped request stops its stream, so the first costs at most
+/// one message fetched.
+const TICKET_USES: u8 = 3;
 /// Most messages named one by one in a selection.
 pub(crate) const MAX_SELECTED: usize = 50_000;
 
@@ -84,6 +93,8 @@ struct Plan {
     messages: Vec<(String, u32)>,
     file_name: String,
     created: Instant,
+    /// How often the link was followed.
+    uses: u8,
 }
 
 /// Prepared exports waiting for their download. In memory: a restart only
@@ -101,14 +112,17 @@ fn add_ticket(plan: Plan) -> String {
     token
 }
 
-/// The prepared export, once, for the account that prepared it.
-fn take_ticket(token: &str, account_id: &str) -> Option<Plan> {
+/// The prepared export's messages and file name, for the account that
+/// prepared it, at most [`TICKET_USES`] times.
+fn take_ticket(token: &str, account_id: &str) -> Option<(Vec<(String, u32)>, String)> {
     let mut map = TICKETS.lock().unwrap_or_else(|e| e.into_inner());
     map.retain(|_, p| p.created.elapsed() < TICKET_TTL);
-    if map.get(token).is_some_and(|p| p.account_id == account_id) {
-        return map.remove(token);
+    let plan = map.get_mut(token).filter(|p| p.account_id == account_id)?;
+    plan.uses += 1;
+    if plan.uses < TICKET_USES {
+        return Some((plan.messages.clone(), plan.file_name.clone()));
     }
-    None
+    map.remove(token).map(|p| (p.messages, p.file_name))
 }
 
 // ---------------------------------------------------------------------------
@@ -317,7 +331,7 @@ pub async fn start_mbox_export(
 ) -> Result<Json<MboxTicket>, AppError> {
     let (messages, file_name) = resolve(&session, &imap_client, &db_pool_manager, &search_engine, selection).await?;
     let count = messages.len();
-    let token = add_ticket(Plan { account_id: session.account_id.clone(), messages, file_name: file_name.clone(), created: Instant::now() });
+    let token = add_ticket(Plan { account_id: session.account_id.clone(), messages, file_name: file_name.clone(), created: Instant::now(), uses: 0 });
     Ok(Json(MboxTicket { token, file_name, count }))
 }
 
@@ -328,7 +342,7 @@ pub async fn download_mbox_export(
     Extension(db_pool_manager): Extension<Arc<db::pool::DbPoolManager>>,
     Path(token): Path<String>,
 ) -> Result<Response, AppError> {
-    let Some(plan) = take_ticket(&token, &session.account_id) else {
+    let Some((messages, file_name)) = take_ticket(&token, &session.account_id) else {
         return Err(AppError::Status {
             status: StatusCode::NOT_FOUND,
             code: codes::EXPORT_EXPIRED,
@@ -337,8 +351,8 @@ pub async fn download_mbox_export(
     };
     let creds = build_creds(&session);
     let user_hash = session.user_hash.clone();
-    let total = plan.messages.len();
-    let stream = futures::stream::iter(plan.messages).then(move |(folder, uid)| {
+    let total = messages.len();
+    let stream = futures::stream::iter(messages).then(move |(folder, uid)| {
         let (imap_client, db_pool_manager, creds, user_hash) = (imap_client.clone(), db_pool_manager.clone(), creds.clone(), user_hash.clone());
         async move {
             let raw = match imap_client.fetch_raw_bytes(&creds, &folder, uid).await {
@@ -367,7 +381,7 @@ pub async fn download_mbox_export(
     let mut res = Body::from_stream(stream).into_response();
     let h = res.headers_mut();
     h.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/mbox"));
-    if let Ok(v) = HeaderValue::from_str(&super::inline_image::disposition("attachment", &plan.file_name)) {
+    if let Ok(v) = HeaderValue::from_str(&super::inline_image::disposition("attachment", &file_name)) {
         h.insert(header::CONTENT_DISPOSITION, v);
     }
     h.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-store"));
@@ -423,16 +437,19 @@ mod tests {
     }
 
     #[test]
-    fn tickets_are_one_time_and_per_account() {
-        let token = add_ticket(Plan { account_id: "a1".into(), messages: vec![], file_name: "x.mbox".into(), created: Instant::now() });
+    fn tickets_are_used_a_few_times_and_per_account() {
+        let token = add_ticket(Plan { account_id: "a1".into(), messages: vec![("INBOX".into(), 1)], file_name: "x.mbox".into(), created: Instant::now(), uses: 0 });
         assert!(take_ticket(&token, "a2").is_none());
-        assert!(take_ticket(&token, "a1").is_some());
+        for _ in 0..TICKET_USES {
+            assert_eq!(take_ticket(&token, "a1"), Some((vec![("INBOX".to_string(), 1)], "x.mbox".to_string())));
+        }
         assert!(take_ticket(&token, "a1").is_none());
         let old = add_ticket(Plan {
             account_id: "a1".into(),
             messages: vec![],
             file_name: "x.mbox".into(),
             created: Instant::now().checked_sub(TICKET_TTL + Duration::from_secs(1)).unwrap(),
+            uses: 0,
         });
         assert!(take_ticket(&old, "a1").is_none());
     }

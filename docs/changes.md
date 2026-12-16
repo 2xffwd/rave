@@ -510,6 +510,9 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   app counts as skipped and answers by loading the list again. Star, tags and mute keep the row's
   message. `POST /api/messages/move/bulk` also reports as `failed_uids` the UIDs the cache still
   had but the server's `COPYUID` left out (gone on the server), dropping their rows.
+- **mbox export links in the Android app**: the download link (`GET /api/export/mbox/{token}`)
+  can be followed up to three times within its minute: the app's WebView requests it, drops the
+  response on seeing a download, and the app fetches the link again to save it in Downloads.
 - **Conversations in search results**: when the open message is not a hit (a jump in the thread
   view), `SearchResults` lists its conversation under the hit last open (`cameFrom`; else the
   conversation's newest hit, by thread membership: the open message's `thread` matched against

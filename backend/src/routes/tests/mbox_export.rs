@@ -270,11 +270,41 @@ async fn a_conversation_exports_as_mboxrd_with_every_message_unchanged() {
         assert_eq!(found[2]["attachments"][0]["filename"], "notes.txt");
     }
 
-    // The ticket is used up.
+    // The link can be followed again (the Android app fetches it after its
+    // WebView did), a few times in all, then the ticket is used up.
     let again = t.download(&token).await;
-    assert_eq!(again.status(), StatusCode::NOT_FOUND);
-    let body = again.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(again.status(), StatusCode::OK);
+    assert_eq!(read_mboxrd(&again.into_body().collect().await.unwrap().to_bytes()).len(), 3);
+    assert_eq!(t.download(&token).await.status(), StatusCode::OK);
+    let used_up = t.download(&token).await;
+    assert_eq!(used_up.status(), StatusCode::NOT_FOUND);
+    let body = used_up.into_body().collect().await.unwrap().to_bytes();
     assert!(String::from_utf8_lossy(&body).contains("EXPORT_EXPIRED"));
+}
+
+/// The Android app: its WebView requests the link, sees a download (the
+/// Content-Disposition) and drops the response; the app then fetches the
+/// same link with the WebView's cookies and saves the whole file.
+#[tokio::test]
+async fn a_dropped_first_request_leaves_the_link_for_the_app_to_fetch() {
+    let t = TagTestApp::mbox_app();
+    let (_, ticket) = t.prepare(serde_json::json!({ "kind": "thread", "folder": t.fid("INBOX"), "uid": 11 })).await;
+    let token = ticket["token"].as_str().unwrap().to_string();
+
+    let probe = t.download(&token).await;
+    assert_eq!(probe.status(), StatusCode::OK);
+    assert!(probe.headers()["content-disposition"].to_str().unwrap().starts_with("attachment;"));
+    drop(probe);
+    assert!(t.mock.raw_fetches.lock().unwrap().is_empty(), "nothing fetched for a response never read");
+
+    let saved = t.download(&token).await;
+    assert_eq!(saved.status(), StatusCode::OK);
+    let entries = read_mboxrd(&saved.into_body().collect().await.unwrap().to_bytes());
+    assert_eq!(entries.len(), 3);
+
+    // Only for the account that prepared it, also the second time.
+    let other = TagTestApp::mbox_app();
+    assert_eq!(other.download(&token).await.status(), StatusCode::NOT_FOUND);
 }
 
 /// The file read by testdata/check_mbox.py; `None` without python3.
