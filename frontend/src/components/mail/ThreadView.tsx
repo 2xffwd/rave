@@ -226,7 +226,8 @@ export function ThreadView({ thread, currentUid, currentFolder }: ThreadViewProp
               className={cn(
                 "relative flex w-full gap-3 bg-background pr-4 text-left transition-colors",
                 isExpanded ? "py-3" : "py-2",
-                isCurrent && "bg-primary/10 dark:bg-primary/20",
+                // Mixed with the page colour, not see-through: the rows sit on the border colour (their gaps are the lines).
+                isCurrent && "bg-[color-mix(in_oklab,var(--primary)_10%,var(--background))] dark:bg-[color-mix(in_oklab,var(--primary)_20%,var(--background))]",
                 !isExpanded && "cursor-pointer hover:bg-accent/50 active:bg-accent/70",
               )}
             >

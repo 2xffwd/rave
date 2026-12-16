@@ -340,7 +340,7 @@ export const MessageListItem = memo(function MessageListItem({
         style={{ height: messageRowHeight(density, mobile) }}
         className={cn(
           "group/row flex cursor-pointer items-center gap-2 border-b border-border px-3 text-sm outline-none transition-colors",
-          !suppressHover && "hover:bg-accent active:bg-accent/70",
+          !suppressHover && "hover:bg-accent active:bg-accent/70 dark:hover:bg-accent dark:active:bg-accent/70",
           isUnread ? "bg-background font-bold" : "bg-muted font-normal dark:bg-muted/40",
           isSelected && "bg-primary/10 hover:bg-primary/10 active:bg-primary/15 dark:bg-primary/20 dark:hover:bg-primary/20 dark:active:bg-primary/25",
           isDragging && "opacity-50",
@@ -604,7 +604,7 @@ export const MessageListItem = memo(function MessageListItem({
       style={{ height: messageRowHeight(density, mobile) }}
       className={cn(
         "group/row flex cursor-pointer items-center gap-3 border-b border-border px-3 py-1.5 outline-none transition-colors",
-        !suppressHover && "hover:bg-accent active:bg-accent/70",
+        !suppressHover && "hover:bg-accent active:bg-accent/70 dark:hover:bg-accent dark:active:bg-accent/70",
         isUnread ? "bg-background" : "bg-muted dark:bg-muted/40",
         isSelected && "bg-primary/10 hover:bg-primary/10 active:bg-primary/15 dark:bg-primary/20 dark:hover:bg-primary/20 dark:active:bg-primary/25",
         isDragging && "opacity-50",
