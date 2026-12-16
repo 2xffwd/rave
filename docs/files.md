@@ -196,7 +196,8 @@ on (`FILES_PUBLIC_LINKS=true`), and the Share dialog says so.
 - **With people on this server** (read-only): type their address. They find it under
   *Shared with me*, can open folders inside it and download its files, but not change, rename
   or delete anything. Only users who have signed in to this Rave can be chosen (not someone
-  on another mail server, nor a disabled user). What they see follows your copy: renames,
+  on another mail server, nor a disabled user); such an address gets the same answer as one
+  nobody uses, and after ten of them in ten minutes you wait a few minutes before the next. What they see follows your copy: renames,
   new versions and moves inside the folder show at once; put in the trash or moved out of a
   shared folder, it is gone for them (restored, it is back). It counts against your quota,
   not theirs. You stop sharing with the ✕ beside their name; they can take it off their own

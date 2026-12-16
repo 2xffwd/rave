@@ -43,6 +43,7 @@ pub mod codes {
     pub const BAD_PASSWORD: &str = "FILES_LINK_BAD_PASSWORD";
     pub const BAD_LIMIT: &str = "FILES_LINK_BAD_LIMIT";
     pub const SHARE_USER_NOT_FOUND: &str = "FILES_SHARE_USER_NOT_FOUND";
+    pub const SHARE_LOOKUP_LIMIT: &str = "FILES_SHARE_LOOKUP_LIMIT";
     pub const SHARE_SELF: &str = "FILES_SHARE_SELF";
     pub const SHARE_NOT_FOUND: &str = "FILES_SHARE_NOT_FOUND";
     pub const CUSTOM_SERVER: &str = "FILES_SHARING_CUSTOM_SERVER";
@@ -327,6 +328,40 @@ pub struct CreateShareBody {
     pub login: String,
 }
 
+/// Per user: logins asked for in [`create_share`] that could not be shared
+/// with. Past [`MISSES`] in [`WINDOW`] every lookup is refused for a while,
+/// so a user cannot test which logins exist on the server; sharing with
+/// people who are there is never counted.
+pub(crate) mod lookup_misses {
+    use std::collections::HashMap;
+    use std::sync::{LazyLock, Mutex};
+    use std::time::{Duration, Instant};
+
+    pub const MISSES: usize = 10;
+    pub const WINDOW: Duration = Duration::from_secs(10 * 60);
+
+    static RECENT: LazyLock<Mutex<HashMap<String, Vec<Instant>>>> = LazyLock::new(Default::default);
+
+    /// Whether `user` may look a login up now.
+    pub fn allowed(user: &str) -> bool {
+        let mut map = RECENT.lock().unwrap_or_else(|e| e.into_inner());
+        map.get_mut(user).is_none_or(|times| {
+            times.retain(|t| t.elapsed() < WINDOW);
+            times.len() < MISSES
+        })
+    }
+
+    /// `user` asked for a login that could not be shared with.
+    pub fn note(user: &str) {
+        let mut map = RECENT.lock().unwrap_or_else(|e| e.into_inner());
+        map.retain(|_, times| {
+            times.retain(|t| t.elapsed() < WINDOW);
+            !times.is_empty()
+        });
+        map.entry(user.to_string()).or_default().push(Instant::now());
+    }
+}
+
 /// `POST /api/files/{id}/shares`: share an item read-only with another
 /// user of this server.
 pub async fn create_share(
@@ -340,14 +375,23 @@ pub async fn create_share(
     }
     check_sharer(&services, &session).await?;
     let id = parse_id(&id)?;
+    // One answer for a login that does not exist and one that cannot be
+    // shared with (disabled, being deleted, on another mail server), and a
+    // limit on such misses: the route is no way to list the server's users.
+    let not_found = || status(StatusCode::NOT_FOUND, codes::SHARE_USER_NOT_FOUND, "You cannot share with that address on this server");
+    if !lookup_misses::allowed(&session.user_hash) {
+        return Err(status(StatusCode::TOO_MANY_REQUESTS, codes::SHARE_LOOKUP_LIMIT, "Too many addresses that could not be shared with; wait a few minutes"));
+    }
     let login = body.login.trim().to_string();
     if login.is_empty() || login.len() > 320 {
-        return Err(status(StatusCode::NOT_FOUND, codes::SHARE_USER_NOT_FOUND, "No such user on this server"));
+        lookup_misses::note(&session.user_hash);
+        return Err(not_found());
     }
     let item = run(&services, &session, move |c| fdb::get_live(c, id)).await?;
     let found = server(&services, move |c| sh::recipient(c, &login)).await?;
     let Some((recipient_hash, recipient_login)) = found else {
-        return Err(status(StatusCode::NOT_FOUND, codes::SHARE_USER_NOT_FOUND, "No such user on this server"));
+        lookup_misses::note(&session.user_hash);
+        return Err(not_found());
     };
     if recipient_hash == session.user_hash {
         return Err(status(StatusCode::BAD_REQUEST, codes::SHARE_SELF, "That is you"));

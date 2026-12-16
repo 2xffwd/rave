@@ -74,7 +74,10 @@ what is in it:
   without addresses, for 90 days.
 
 Sharing with other users of the server is read-only: each request checks that the share is
-yours and that the file is inside what was shared, in the owner's files, as they are now.
+yours and that the file is inside what was shared, in the owner's files, as they are now. An
+address that does not exist and one that cannot be shared with get the same answer, and a user
+who asks for ten such addresses in ten minutes must wait, so sharing is no way to list the
+server's users.
 
 ## Sender check
 

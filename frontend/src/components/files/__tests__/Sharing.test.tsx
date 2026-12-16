@@ -121,7 +121,7 @@ describe("Share dialog", () => {
     const input = await screen.findByTestId("share-login");
     fireEvent.change(input, { target: { value: "nobody@example.com" } });
     fireEvent.click(screen.getByTestId("share-add-user"));
-    await waitFor(() => expect(toasts.error).toHaveBeenCalledWith(expect.stringMatching(/no one with that address/i)));
+    await waitFor(() => expect(toasts.error).toHaveBeenCalledWith(expect.stringMatching(/cannot share with that address/i)));
     fireEvent.change(input, { target: { value: "bob@example.com" } });
     fireEvent.click(screen.getByTestId("share-add-user"));
     await waitFor(() => expect(toasts.success).toHaveBeenCalled());

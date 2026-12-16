@@ -484,6 +484,46 @@ async fn sharing_with_a_user_is_read_only_and_theirs_alone() {
 }
 
 #[tokio::test]
+async fn logins_that_cannot_be_shared_with_answer_alike_and_are_limited() {
+    // Bob here: the limit is per user and process-wide, and no other test
+    // has him look up logins.
+    let e = env(|_| {}).await;
+    let boundary = "XboundaryX";
+    let body = format!("--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"b.txt\"\r\n\r\nx\r\n--{boundary}--\r\n");
+    let ct = format!("multipart/form-data; boundary={boundary}");
+    let (_, _, b) = e.send(Some(&e.bob), "POST", "/api/files", &[("content-type", &ct)], Body::from(body)).await;
+    let id = body_json(&b)["files"][0]["id"].as_i64().unwrap();
+    let uri = format!("/api/files/{id}/shares");
+    let share = |login: &str| e.json(Some(&e.bob), "POST", &uri, Some(json!({ "login": login })));
+
+    // Disabled: the same answer as nobody.
+    let db = e.services.server_db.clone();
+    let hash = e.alice.hash.clone();
+    crate::db::server::with_server_db(&db, move |c| crate::db::server::set_disabled(c, ALICE, &hash, Some(5))).await.unwrap();
+    let (status, v) = share(ALICE).await;
+    let (status2, v2) = share("nobody@example.com").await;
+    assert_eq!((status, code(&v)), (StatusCode::NOT_FOUND, "FILES_SHARE_USER_NOT_FOUND"));
+    assert_eq!((status2, &v2), (status, &v), "no difference to tell");
+    let hash = e.alice.hash.clone();
+    crate::db::server::with_server_db(&db, move |c| crate::db::server::set_disabled(c, ALICE, &hash, None)).await.unwrap();
+
+    // Sharing with someone who is there is not counted ...
+    for _ in 0..3 {
+        assert_eq!(share(ALICE).await.0, StatusCode::CREATED);
+    }
+    // ... misses are, and past the limit every lookup waits.
+    for i in 2..crate::routes::files_share::lookup_misses::MISSES {
+        assert_eq!(share(&format!("nobody{i}@example.com")).await.0, StatusCode::NOT_FOUND);
+    }
+    let (status, v) = share(ALICE).await;
+    assert_eq!((status, code(&v)), (StatusCode::TOO_MANY_REQUESTS, "FILES_SHARE_LOOKUP_LIMIT"));
+    // Alice is not affected.
+    let file = e.upload(None, "a.txt", b"x").await;
+    let (status, _) = e.json(Some(&e.alice), "POST", &format!("/api/files/{file}/shares"), Some(json!({ "login": BOB }))).await;
+    assert_eq!(status, StatusCode::CREATED);
+}
+
+#[tokio::test]
 async fn sharing_is_off_with_its_switch() {
     let e = env(|c| c.files_sharing = false).await;
     let id = e.upload(None, "a.txt", b"x").await;
