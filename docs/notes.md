@@ -21,17 +21,17 @@ the ＋ button makes a new note.
   clone), *Prefix…*, *Export as Markdown*, *Remove from here* (for a note in several places) and
   *Delete*. On a phone, where there is no dragging, use *Move to…*.
 - **A note opens ready to edit.** Its title is at the top of the text (click it to rename; Enter
-  goes on into the text), with when it was made and last changed. Opening a note never changes
-  it. The toolbar has the text style (paragraph, headings), bold, italic, underline, text colour,
+  goes on into the text). Opening a note never changes it. The toolbar has the text style (paragraph, headings), bold, italic, underline, text colour,
   highlight, *Remove colour*, *Remove formatting*, lists and checklists, links, pictures (pasted,
   dropped or picked, saved as attachments of the note), tables (add or delete rows and columns,
   merge and split cells, header rows and cells), and undo and redo; strikethrough, inline code,
   indent, quotes, code blocks with their language and horizontal rules are beside them on a
   wide screen and under ⋯ on a narrow one. Mermaid diagrams are drawn in the text; *Edit source*
   shows their code.
-- **Links** open with Ctrl+click (⌘+click on a Mac), or with the *Open* button the toolbar shows
-  when the cursor is in a link: a link to another note or a `[[Title]]` opens that note, a link
-  to the web opens in a new tab.
+- **Links** open with Ctrl+click (⌘+click on a Mac) or a middle click, or with the *Open* button
+  the toolbar shows when the cursor is in a link: a link to another note or a `[[Title]]` opens
+  that note (Ctrl+click and a middle click in a new [tab](#tabs), *Open* in the tab shown), a link
+  to the web opens in a new browser tab.
 - **Markdown** (in the header) switches to the note's Markdown text. A note the editor cannot
   show exactly as it is (for example a picture from another site, or a link the editor does not
   keep) opens as Markdown text instead, and says so, so nothing in it is lost. Code notes are
@@ -45,8 +45,9 @@ the ＋ button makes a new note.
   details), *Export as Markdown*, *Print*, *Full width*, *Hidden from agents* and *Delete*.
   Delete puts the note in the trash at once, with *Undo* in the message that follows.
 - **The path bar** at the bottom shows where the note is (Home › … › note; click a part to go
-  there). A note in several places has a *N places* menu to pick another; the tag count and ⓘ
-  open the details.
+  there). A note in several places has a *N places* menu to pick another. On the right are when
+  the note was made and last changed (point at a date for the full date and time; on a narrow
+  window only the change, and on a phone neither), and the tag count and ⓘ open the details.
 - **Details** (ⓘ) shows the note's places, its attachments (add, download, delete), the notes
   that link here, and its revisions: open one to see it, *Restore* it, or pin it to keep it.
 - **Pasting** text copied from a code editor or a dark web page leaves out the editor theme's
@@ -60,6 +61,33 @@ the ＋ button makes a new note.
   good, or empty the trash.
 
 Import from Trilium and export of the whole notebook are in **Settings → Notes**.
+
+## Tabs
+
+The notes you open are tabs above the note, as in Trilium, so you can keep several open and go
+back and forth:
+
+- Opening a note from the tree, a link, search or the calendar shows it in the **tab you are
+  in**, unless that tab is pinned, or the note is open in another tab already (that tab is shown).
+- **Ctrl+click** (⌘+click on a Mac) or a **middle click** on a note in the tree, in search, among
+  the notes inside a note, or on a link to a note opens it in a **new tab** behind the one shown;
+  with Shift as well the new tab is shown at once. **＋** after the tabs opens an empty tab;
+  the next note you open goes there.
+- **Close** a tab with its ×, a middle click on it, or Alt+W. Drag tabs to put them in another
+  order.
+- **Right-click a tab** for *Pin tab* (pinned tabs are first, compact, and keep their note),
+  *Close*, *Close other tabs*, *Close tabs to the right*, *Close all tabs* (these three leave the
+  pinned tabs; close one of those on its own) and *Reopen last closed tab* (also Alt+Shift+T).
+  Alt+← and Alt+→ go to the previous and next tab (see
+  [keyboard shortcuts](keyboard-shortcuts.md#notes)).
+- **Each tab keeps its place:** going to another tab and back finds the note as you left it,
+  scrolled where you were, with what you were typing (it is saved as usual meanwhile).
+- The tabs, their order, which are pinned and which is shown are remembered **on this device**
+  (like the widths of the panes) and come back when you reload or open Notes again. The address
+  in the browser is the shown note's, so a link to it or a reload opens that note; to have a note
+  in another browser window, open its address there. A deleted note's tab closes; a moved note's
+  tab stays.
+- On a phone there are no tabs: a note opened replaces the one shown.
 
 Links in a note go only to the web (`http`, `https`), mail (`mailto`), other notes and the note's
 attachments; any other link (such as `javascript:`) is shown as plain text. Pictures from other
