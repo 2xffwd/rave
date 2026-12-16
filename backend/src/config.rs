@@ -614,11 +614,11 @@ pub struct AppConfig {
     pub files_dir: Option<String>,
 
     /// `FILES_PUBLIC_LINKS`: users may make public links to their files and
-    /// folders (`crate::files::sharing`, the page at `/s/<token>`). On by
-    /// default with Files; off: no new links, and existing ones stop
-    /// answering (kept, so turning it on again brings them back). Never in
-    /// the demo.
-    #[serde(default = "default_true")]
+    /// folders (`crate::files::sharing`, the page at `/s/<token>`). Off by
+    /// default: an administrator turns them on. Off: no new links, and
+    /// existing ones stop answering (kept, so turning it on again brings them
+    /// back). Never in the demo.
+    #[serde(default)]
     pub files_public_links: bool,
 
     /// `FILES_PUBLIC_LINK_MAX_DAYS`: the longest expiry a public link may
@@ -1503,6 +1503,8 @@ mod tests {
         assert!(config.rave_admin_require_2fa);
         assert_eq!(config.user_delete_grace_days, 30);
         assert!(config.doveadm_api_url.is_none());
+        assert!(!config.files_public_links, "public links are off unless an administrator turns them on");
+        assert!(config.files_sharing, "sharing between users is on with Files");
         assert!(!config.lower_logins() && config.check_login_case().is_ok());
     }
 

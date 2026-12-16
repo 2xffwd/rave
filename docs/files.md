@@ -174,7 +174,9 @@ at the bottom on phones (Settings → Mobile). Its sidebar has *My files* (a tre
 
 *Share…* in the ⋯ of a file or folder of My files (or its right-click menu) shares it with other
 users of this server, makes public links to it, or both, as the administrator allows
-(`FILES_SHARING`, `FILES_PUBLIC_LINKS`, see [configuration](configuration.md)).
+(`FILES_SHARING`, `FILES_PUBLIC_LINKS`, see [configuration](configuration.md)). Sharing with
+people on the server is on with Files; public links are off until an administrator turns them
+on (`FILES_PUBLIC_LINKS=true`), and the Share dialog says so.
 *Shared by me* in the sidebar lists every link and share in one place, with what each did
 (downloads, last opened), to copy or remove.
 

@@ -63,7 +63,8 @@ what is in it:
   paths, so keep it off in production.
 - **Who may share**: not users on another mail server (`ALLOW_CUSTOM_MAIL_SERVERS`), so the server
   cannot become free public hosting for anyone with a mailbox elsewhere; never in the demo.
-  `FILES_PUBLIC_LINKS=false` turns links off for everyone (existing ones stop at once).
+  Public links are off by default; an administrator turns them on with `FILES_PUBLIC_LINKS=true`,
+  and setting it back to `false` turns links off for everyone (existing ones stop at once).
 - **Audit**: each link's downloads and last access show under *Shared by me*; the server keeps a
   log of links and shares made, removed, opened (once an hour), downloaded and wrong passwords,
   without addresses, for 90 days.
