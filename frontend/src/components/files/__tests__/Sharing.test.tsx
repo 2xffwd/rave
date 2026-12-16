@@ -131,6 +131,7 @@ describe("Share dialog", () => {
     wrap(<ShareDialog item={{ id: 5, name: "a" }} onClose={() => {}} />);
     await screen.findByTestId("share-login");
     expect(screen.queryByTestId("share-new-link")).toBeNull();
+    expect(screen.getByTestId("share-links-off").textContent).toMatch(/administrator can turn them on/i);
   });
 });
 

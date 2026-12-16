@@ -209,7 +209,11 @@ export function ShareDialog({ item, onClose }: { item: { id: number; name: strin
               )}
             </section>
           )}
-          {!settings.sharing && !settings.public_links && <p className="text-sm text-muted-foreground">{t("off")}</p>}
+          {!settings.public_links && (
+            <p className="text-sm text-muted-foreground" data-testid="share-links-off">
+              {settings.sharing ? t("linksOff") : t("off")}
+            </p>
+          )}
         </div>
       )}
     </Dialog>
