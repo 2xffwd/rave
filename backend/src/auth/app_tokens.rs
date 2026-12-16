@@ -18,6 +18,11 @@ use tokio::sync::broadcast;
 pub const PREFIX: &str = "rave_";
 /// Badge tokens: read the unread count (`/api/badge`), nothing else.
 pub const SCOPE_UNREAD: &str = "unread:read";
+/// App passwords for WebDAV (`/dav/files/`, see `crate::webdav`): read and
+/// change the user's Files from a mounted drive. Alone on its token, never
+/// with MCP scopes, so no agent token reaches WebDAV and no app password
+/// reaches MCP or the badge.
+pub const SCOPE_FILES_WEBDAV: &str = "files:webdav";
 
 /// MCP tokens (`/api/mcp`, see `crate::mcp`): what an AI agent may do. A
 /// token has either [`SCOPE_UNREAD`] alone or one or more of these, never
@@ -73,6 +78,18 @@ pub const MCP_SCOPES: &[&str] = &[
 /// Whether a token's scope list makes it an MCP token.
 pub fn is_mcp(scope: &str) -> bool {
     scope.split_whitespace().any(|s| MCP_SCOPES.contains(&s))
+}
+
+/// Whether a token is a WebDAV app password.
+pub fn is_webdav(scope: &str) -> bool {
+    has_scope(scope, SCOPE_FILES_WEBDAV)
+}
+
+/// Whether the user's own password change revokes the token: agent tokens
+/// (they read mail) and WebDAV app passwords (they read and change files),
+/// not badge tokens (the unread count only).
+pub fn revoked_by_password_change(scope: &str) -> bool {
+    is_mcp(scope) || is_webdav(scope)
 }
 
 /// The stored scope list of a new MCP token: the requested MCP scopes in
@@ -255,6 +272,23 @@ pub async fn verify_bearer(
     if !headers.contains_key(axum::http::header::AUTHORIZATION) {
         return Err(BearerRefusal::Invalid);
     }
+    let bearer = headers
+        .get(axum::http::header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .map(str::trim);
+    verify_token(bearer, ip, state, server_db, pool).await
+}
+
+/// [`verify_bearer`] for a token already taken from its header (`None`: a
+/// header that held none, counted as a failure): WebDAV's Basic password.
+pub async fn verify_token(
+    bearer: Option<&str>,
+    ip: IpAddr,
+    state: &AppTokenState,
+    server_db: &std::sync::Arc<crate::db::server::ServerDb>,
+    pool: &crate::db::pool::DbPoolManager,
+) -> Result<VerifiedToken, BearerRefusal> {
     let refuse = || {
         if state.limiter.blocked(ip) {
             return BearerRefusal::RateLimited;
@@ -262,11 +296,6 @@ pub async fn verify_bearer(
         state.limiter.fail(ip);
         BearerRefusal::Invalid
     };
-    let bearer = headers
-        .get(axum::http::header::AUTHORIZATION)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.strip_prefix("Bearer "))
-        .map(str::trim);
     // An OAuth access token: found by its hash, with its connection.
     let mut resource = None;
     let stored = if let Some(token) = bearer.filter(|t| t.starts_with(crate::mcp::oauth::ACCESS_PREFIX) && t.len() <= 256) {
