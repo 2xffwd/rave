@@ -31,6 +31,15 @@ const PEN_STEP = 0.0015;
  * mouse, pen or finger draws with the tool; the text tool opens a field
  * where pressed (Enter, or a press elsewhere, keeps the text).
  */
+const COLOR_KEYS = {
+  red: "colorRed",
+  yellow: "colorYellow",
+  green: "colorGreen",
+  blue: "colorBlue",
+  black: "colorBlack",
+  white: "colorWhite",
+} as const;
+
 export function DrawBox({
   src,
   marks,
@@ -310,7 +319,7 @@ export function DrawBars({
       <div role="toolbar" aria-label={t("drawStyle")} className={BAR}>
         <div role="radiogroup" aria-label={t("color")} className="flex items-center">
           {DRAW_COLORS.map((c) => {
-            const label = t(`color_${c.id}`);
+            const label = t(COLOR_KEYS[c.id]);
             return (
               <button
                 key={c.id}
