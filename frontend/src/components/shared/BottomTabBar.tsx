@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Mail, Calendar, Users, Search, PenSquare, ListTodo, MessageCircle, FolderClosed, MoreHorizontal, Settings } from "lucide-react";
+import { Mail, Calendar, Users, Search, PenSquare, ListTodo, MessageCircle, FolderClosed, NotebookPen, MoreHorizontal, Settings } from "lucide-react";
 import { useFilesEnabled } from "@/hooks/useFiles";
+import { useNotebookEnabled } from "@/hooks/useNotebook";
 import { useUiStore } from "@/stores/useUiStore";
 import { useMobileNav } from "@/hooks/useMobileNav";
 import { useOpenOldestUnread } from "@/hooks/useNavBadges";
@@ -36,6 +37,7 @@ function tabIcon(tab: string) {
     case "contacts": return <Users className="size-5" />;
     case "tasks": return <ListTodo className="size-5" />;
     case "files": return <FolderClosed className="size-5" />;
+    case "notes": return <NotebookPen className="size-5" />;
     case "chat": return <MessageCircle className="size-5" />;
     case "search": return <Search className="size-5" />;
     case "compose": return <PenSquare className="size-5" />;
@@ -49,6 +51,7 @@ const TAB_LABELS = {
   contacts: "contacts",
   tasks: "tasks",
   files: "files",
+  notes: "notes",
   chat: "chat",
   search: "search",
   compose: "compose",
@@ -63,9 +66,10 @@ function useFixedTabs(): string[] {
 function useChosenTabs(): string[] {
   const { data: prefs } = useDisplayPreferences();
   const files = useFilesEnabled();
+  const notes = useNotebookEnabled();
   const fixed = useFixedTabs();
   const compose = (prefs?.mobile_compose ?? "fab") === "tab";
-  return [...fixed, ...orderedMobileTabs(prefs?.mobile_nav_tabs, { compose, files })];
+  return [...fixed, ...orderedMobileTabs(prefs?.mobile_nav_tabs, { compose, files, notes })];
 }
 
 function insertComposeMiddle(tabs: string[]): string[] {
@@ -248,6 +252,9 @@ export function BottomTabBar() {
         break;
       case "files":
         setViewMode("files");
+        break;
+      case "notes":
+        setViewMode("notes");
         break;
       case "tasks":
         // Changed cards on shared boards: in Tasks, the next board with changes opens (repeated taps go through them).

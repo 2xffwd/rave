@@ -92,6 +92,8 @@ const VIEW_OF = {
   "files.newSpreadsheet": "files",
   "files.newPresentation": "files",
   "files.upload": "files",
+  "notes.new": "notes",
+  "notes.today": "notes",
   "contacts.new": "contacts",
   "tasks.new": "tasks",
 } as const satisfies Record<string, ViewMode>;

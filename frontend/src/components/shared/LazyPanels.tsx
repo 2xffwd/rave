@@ -69,6 +69,7 @@ const loadCalendar = retryImport(() => import("@/components/calendar/CalendarPan
 const loadContacts = retryImport(() => import("@/components/contacts/ContactsPanel").then((m) => m.ContactsPanel));
 const loadTasks = retryImport(() => import("@/components/tasks/TasksPanel").then((m) => m.TasksPanel));
 const loadFiles = retryImport(() => import("@/components/files/FilesPanel").then((m) => m.FilesPanel));
+const loadNotes = retryImport(() => import("@/components/notebook/NotesPanel").then((m) => m.NotesPanel));
 const loadChat = retryImport(() => import("@/components/chat/ChatPanel").then((m) => m.ChatPanel));
 const loadSettings = retryImport(() => import("@/components/settings/SettingsPanel").then((m) => m.SettingsPanel));
 const loadCompose = retryImport(() => import("@/components/mail/ComposeDialog").then((m) => m.ComposeDialog));
@@ -87,6 +88,7 @@ export const CalendarPanel = dynamic(loadCalendar, { ssr: false, loading: PanelL
 export const ContactsPanel = dynamic(loadContacts, { ssr: false, loading: PanelLoading });
 export const TasksPanel = dynamic(loadTasks, { ssr: false, loading: PanelLoading });
 export const FilesPanel = dynamic(loadFiles, { ssr: false, loading: PanelLoading });
+export const NotesPanel = dynamic(loadNotes, { ssr: false, loading: PanelLoading });
 export const ChatPanel = dynamic(loadChat, { ssr: false, loading: PanelLoading });
 export const SettingsPanel = dynamic(loadSettings, { ssr: false, loading: PanelLoading });
 const ComposeDialogImpl = dynamic(loadCompose, { ssr: false });

@@ -22,7 +22,7 @@ export type FilesViewPlace = "mail" | "chat";
 
 /** What a view (not mail) says it shows, for the window title. */
 export interface WindowPlace {
-  view: "contacts" | "calendar" | "tasks" | "chat" | "files";
+  view: "contacts" | "calendar" | "tasks" | "chat" | "files" | "notes";
   label: string;
 }
 
@@ -185,7 +185,7 @@ export interface UiState {
   theme: ThemeMode;
   searchQuery: string;
   searchActive: boolean;
-  viewMode: "mail" | "contacts" | "settings" | "calendar" | "tasks" | "chat" | "files";
+  viewMode: "mail" | "contacts" | "settings" | "calendar" | "tasks" | "chat" | "files" | "notes";
   /** Tasks view: the open list (null: the default one) and task (mirrored in the URL). */
   taskListId: number | null;
   taskId: string | null;
@@ -200,6 +200,8 @@ export interface UiState {
    * "trash", "mail", "search:<query>"); null: the top of My files.
    */
   filesPlace: string | null;
+  /** Notes view: the note open (its id), "trash" or "search:<query>"; null: none chosen. */
+  notesPlace: string | null;
   /**
    * Where the open view is, as it names it (the chat's name, the folder, the
    * board, the contact group), for the window title; set by the view itself.
@@ -299,7 +301,7 @@ export interface UiState {
   setSearchActive: (active: boolean) => void;
   setMobileSearchOpen: (open: boolean) => void;
   clearSearch: () => void;
-  setViewMode: (mode: "mail" | "contacts" | "settings" | "calendar" | "tasks" | "chat" | "files") => void;
+  setViewMode: (mode: "mail" | "contacts" | "settings" | "calendar" | "tasks" | "chat" | "files" | "notes") => void;
   setSettingsTab: (tab: string) => void;
   /** Open a list (and a task in it) in the Tasks view. */
   setTaskSelection: (listId: number | null, taskId: string | null) => void;
@@ -312,6 +314,8 @@ export interface UiState {
   setSharedContacts: (shared: SharedContacts | null) => void;
   /** Open a place of Files; `show` also goes to the Files view. */
   setFilesPlace: (place: string | null, show?: boolean) => void;
+  /** Open a note (or the trash, a search) in Notes; `show` also goes to the Notes view. */
+  setNotesPlace: (place: string | null, show?: boolean) => void;
   setWindowPlace: (place: WindowPlace | null) => void;
   setChatSearchQuery: (query: string) => void;
   setGlobalSearchOpen: (open: boolean) => void;
@@ -560,6 +564,8 @@ export const useUiStore: UseBoundStore<StoreApi<UiState>> = create<UiState>((set
   setSharedContacts: (shared) => set({ sharedContacts: shared }),
   filesPlace: null,
   setFilesPlace: (place, show = false) => set(show ? { filesPlace: place, viewMode: "files" } : { filesPlace: place }),
+  notesPlace: null,
+  setNotesPlace: (place, show = false) => set(show ? { notesPlace: place, viewMode: "notes" } : { notesPlace: place }),
   windowPlace: null,
   setWindowPlace: (place) =>
     set((s) =>

@@ -136,7 +136,7 @@ export function parseMobileNavTabs(raw: string | null | undefined): string[] {
  * order they come when the user has not ordered them. A new product added
  * here shows up in Settings → Mobile, the bar and its More sheet.
  */
-export const MOBILE_TAB_PRODUCTS = ["calendar", "contacts", "tasks", "files", "search", "compose"] as const;
+export const MOBILE_TAB_PRODUCTS = ["calendar", "contacts", "tasks", "files", "notes", "search", "compose"] as const;
 export type MobileTabProduct = (typeof MOBILE_TAB_PRODUCTS)[number];
 
 /** The most tabs the bar holds; with more, its 5th place is More and the rest go in More's sheet. */
@@ -147,11 +147,12 @@ export const MAX_BAR_TABS = 5;
  * tabs could be ordered (no "mail" at the start) keep the products' order;
  * once ordered, the array starts with "mail" and lists the rest in order.
  * Compose is a tab when `compose` is on (Settings → Mobile, mobile_compose),
- * at its place in an ordered list, otherwise last. Files only with `files`.
+ * at its place in an ordered list, otherwise last. Files only with `files`,
+ * Notes only with `notes`.
  */
 export function orderedMobileTabs(
   raw: string | null | undefined,
-  { compose, files }: { compose: boolean; files: boolean },
+  { compose, files, notes = false }: { compose: boolean; files: boolean; notes?: boolean },
 ): MobileTabProduct[] {
   const parsed: unknown = parseMobileNavTabs(raw);
   const list = Array.isArray(parsed) ? parsed.filter((t): t is string => typeof t === "string") : [];
@@ -161,9 +162,9 @@ export function orderedMobileTabs(
     ? [...new Set(list.slice(1).filter(known))]
     : MOBILE_TAB_PRODUCTS.filter((t) => list.includes(t));
   const at = chosen.indexOf("compose");
-  const out = chosen.filter((t) => t !== "compose" && (t !== "files" || files));
+  const out = chosen.filter((t) => t !== "compose" && (t !== "files" || files) && (t !== "notes" || notes));
   if (compose) {
-    // At its place among the tabs kept (Files may have dropped out before it).
+    // At its place among the tabs kept (Files or Notes may have dropped out before it).
     const before = at < 0 ? out.length : chosen.slice(0, at).filter((t) => out.includes(t)).length;
     out.splice(before, 0, "compose");
   }
