@@ -1,0 +1,240 @@
+"use client";
+
+import { useRef, useState, type ReactNode } from "react";
+import { toast } from "sonner";
+import { Download, Eye, History, Link2, Loader2, MapPin, Paperclip, Pin, PinOff, RotateCcw, Trash2, Upload, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/Dialog";
+import { confirmDialog } from "@/components/ui/AlertDialog";
+import { fileDate, fileSize } from "@/components/files/parts";
+import {
+  useDeleteAttachment,
+  useNote,
+  useNoteBacklinks,
+  useNoteRevision,
+  useNoteRevisions,
+  usePinRevision,
+  useRestoreRevision,
+  useUploadAttachment,
+} from "@/hooks/useNotebook";
+import { attachmentUrl } from "@/lib/notebook";
+import { useTranslations } from "@/lib/i18n";
+import type { NoteRevisionEntry } from "@/types/generated/NoteRevisionEntry";
+import { NoteBody } from "./NoteBody";
+
+function Section({ icon, title, children, aside }: { icon: ReactNode; title: string; children: ReactNode; aside?: ReactNode }) {
+  return (
+    <section className="border-b border-border px-4 py-3">
+      <h3 className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        {icon}
+        <span className="flex-1">{title}</span>
+        {aside}
+      </h3>
+      {children}
+    </section>
+  );
+}
+
+/**
+ * Around the open note: its places, attachments (upload, download, delete),
+ * the notes linking to it, and its revisions (look, restore, pin).
+ */
+export function NoteInfo({ id, onOpenNote, onClose }: { id: string; onOpenNote: (id: string) => void; onClose?: () => void }) {
+  const t = useTranslations("notes");
+  const tc = useTranslations("common");
+  const { data: note } = useNote(id);
+  const backlinks = useNoteBacklinks(id);
+  const revisions = useNoteRevisions(id);
+  const upload = useUploadAttachment();
+  const delAttachment = useDeleteAttachment();
+  const pin = usePinRevision();
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [viewing, setViewing] = useState<NoteRevisionEntry | null>(null);
+
+  if (!note) return null;
+  const reasons: Record<string, string> = {
+    interval: t("reason.interval"),
+    restore: t("reason.restore"),
+    agent: t("reason.agent"),
+    conflict: t("reason.conflict"),
+    import: t("reason.import"),
+  };
+
+  return (
+    <div className="flex h-full min-h-0 flex-col overflow-y-auto" data-testid="note-info">
+      {onClose && (
+        <div className="flex items-center justify-between border-b border-border px-4 py-2">
+          <h2 className="text-sm font-semibold">{t("info")}</h2>
+          <Button variant="ghost" size="icon-sm" aria-label={tc("close")} onClick={onClose}>
+            <X className="size-4" />
+          </Button>
+        </div>
+      )}
+      {note.places.length > 0 && (
+        <Section icon={<MapPin className="size-3.5" />} title={t("places", { count: note.places.length })}>
+          <ul className="m-0 list-none space-y-1 p-0 text-sm">
+            {note.places.map((p) => (
+              <li key={p.entry_id} className="truncate text-muted-foreground">
+                {[t("top"), ...p.path.map((c) => c.title)].join(" / ")}
+                {p.prefix ? ` (${p.prefix})` : ""}
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+
+      <Section
+        icon={<Paperclip className="size-3.5" />}
+        title={t("attachments")}
+        aside={
+          <Button size="xs" variant="ghost" onClick={() => fileInput.current?.click()} disabled={upload.isPending} data-testid="note-attach">
+            {upload.isPending ? <Loader2 className="size-3 animate-spin" /> : <Upload className="size-3" />}
+            {tc("upload")}
+          </Button>
+        }
+      >
+        <input
+          ref={fileInput}
+          type="file"
+          multiple
+          className="hidden"
+          aria-label={t("attachFiles")}
+          onChange={(e) => {
+            const files = Array.from(e.target.files ?? []);
+            e.target.value = "";
+            for (const file of files) upload.mutate({ id, file });
+          }}
+        />
+        {note.attachments.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{t("noAttachments")}</p>
+        ) : (
+          <ul className="m-0 list-none space-y-1 p-0">
+            {note.attachments.map((a) => (
+              <li key={a.id} className="flex items-center gap-2 text-sm" data-testid="note-attachment">
+                <a href={attachmentUrl(a.id)} download={a.name} className="min-w-0 flex-1 truncate text-primary hover:underline">
+                  {a.name}
+                </a>
+                <span className="shrink-0 text-xs text-muted-foreground">{fileSize(a.size)}</span>
+                <a href={attachmentUrl(a.id)} download={a.name} className="shrink-0 rounded p-1 text-muted-foreground hover:bg-accent" aria-label={t("downloadName", { name: a.name })}>
+                  <Download className="size-3.5" />
+                </a>
+                <button
+                  type="button"
+                  className="shrink-0 rounded p-1 text-muted-foreground hover:bg-accent hover:text-destructive"
+                  aria-label={t("deleteAttachment", { name: a.name })}
+                  onClick={async () => {
+                    const ok = await confirmDialog({ message: t("deleteAttachmentMessage", { name: a.name }), confirmLabel: tc("delete"), destructive: true });
+                    if (ok) delAttachment.mutate(a.id);
+                  }}
+                >
+                  <Trash2 className="size-3.5" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
+
+      <Section icon={<Link2 className="size-3.5" />} title={t("backlinks")}>
+        {backlinks.isLoading ? (
+          <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label={t("loading")} />
+        ) : (backlinks.data?.items.length ?? 0) === 0 ? (
+          <p className="text-sm text-muted-foreground">{t("noBacklinks")}</p>
+        ) : (
+          <ul className="m-0 list-none space-y-1 p-0" data-testid="note-backlinks">
+            {backlinks.data!.items.map((b) => (
+              <li key={b.id}>
+                <button type="button" className="w-full truncate text-left text-sm text-primary hover:underline" onClick={() => onOpenNote(b.id)}>
+                  {b.title}
+                </button>
+                {b.path && <p className="truncate text-xs text-muted-foreground">{b.path}</p>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
+
+      <Section icon={<History className="size-3.5" />} title={t("revisions")}>
+        {revisions.isLoading ? (
+          <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label={t("loading")} />
+        ) : (revisions.data?.length ?? 0) === 0 ? (
+          <p className="text-sm text-muted-foreground">{t("noRevisions")}</p>
+        ) : (
+          <ul className="m-0 list-none space-y-1 p-0" data-testid="note-revisions">
+            {revisions.data!.map((r) => (
+              <li key={r.id} className="flex items-center gap-1 text-sm" data-testid="note-revision">
+                <button type="button" className="min-w-0 flex-1 truncate text-left hover:underline" onClick={() => setViewing(r)}>
+                  {fileDate(r.created_at)}
+                  <span className="ml-1.5 text-xs text-muted-foreground">{reasons[r.reason] ?? r.reason}</span>
+                </button>
+                <button
+                  type="button"
+                  className="shrink-0 rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+                  aria-label={r.pinned ? t("unpin") : t("pin")}
+                  aria-pressed={r.pinned}
+                  title={r.pinned ? t("unpin") : t("pinHint")}
+                  onClick={() => pin.mutate({ id, rev: r.id, pinned: !r.pinned })}
+                >
+                  {r.pinned ? <Pin className="size-3.5 text-primary" /> : <PinOff className="size-3.5" />}
+                </button>
+                <button type="button" className="shrink-0 rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground" aria-label={t("viewRevision")} onClick={() => setViewing(r)}>
+                  <Eye className="size-3.5" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
+      {viewing && <RevisionDialog noteId={id} revision={viewing} onOpenNote={onOpenNote} onClose={() => setViewing(null)} />}
+    </div>
+  );
+}
+
+/** One revision, shown read-only, with Restore (not for an import's original HTML). */
+function RevisionDialog({ noteId, revision, onOpenNote, onClose }: { noteId: string; revision: NoteRevisionEntry; onOpenNote: (id: string) => void; onClose: () => void }) {
+  const t = useTranslations("notes");
+  const tc = useTranslations("common");
+  const { data, isLoading } = useNoteRevision(noteId, revision.id);
+  const restore = useRestoreRevision();
+  const html = revision.format === "html";
+  return (
+    <Dialog
+      title={t("revisionTitle", { date: fileDate(revision.created_at) })}
+      onClose={onClose}
+      size="lg"
+      testId="note-revision-dialog"
+      footer={
+        <>
+          <Button variant="outline" onClick={onClose}>
+            {tc("close")}
+          </Button>
+          <Button
+            disabled={html || restore.isPending}
+            title={html ? t("revisionHtml") : undefined}
+            onClick={async () => {
+              const ok = await confirmDialog({ message: t("restoreMessage"), confirmLabel: tc("restore") });
+              if (ok) restore.mutate({ id: noteId, rev: revision.id }, { onSuccess: () => { toast.success(t("restored")); onClose(); } });
+            }}
+            data-testid="note-revision-restore"
+          >
+            <RotateCcw className="size-4" />
+            {tc("restore")}
+          </Button>
+        </>
+      }
+    >
+      {html && <p className="mb-2 text-xs text-muted-foreground">{t("revisionHtml")}</p>}
+      {isLoading || !data ? (
+        <Loader2 className="size-5 animate-spin text-muted-foreground" aria-label={t("loading")} />
+      ) : html ? (
+        // An import's original HTML: its text, never its markup.
+        <pre className="max-h-[60vh] overflow-auto whitespace-pre-wrap rounded bg-muted p-2 text-xs">{data.body}</pre>
+      ) : (
+        <div className="max-h-[60vh] overflow-auto">
+          <p className="mb-2 font-semibold">{data.title}</p>
+          <NoteBody markdown={data.body ?? ""} onOpenNote={(id) => { onClose(); onOpenNote(id); }} />
+        </div>
+      )}
+    </Dialog>
+  );
+}
