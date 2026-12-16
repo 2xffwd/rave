@@ -8,30 +8,52 @@ several places at once. It is on unless the administrator turns it off (`NOTES_E
 ## The Notes view
 
 Open **Notes** in the navigation (on a phone, from the tab bar or *More*). On the left is the
-tree, with *New note* and *Today* above it, a month calendar of your day notes below it, and the
-trash at the bottom. On a phone the tree is in the ☰ drawer and the ＋ button makes a new note.
+tree, with *New note* and *Today* above it and **Trash** (with a count) below the last note. On
+the right is the side panel with the calendar of your day notes and the note's details; open or
+close it with the panel button in the note's header (or *Day notes* under the tree). Drag the
+edge of the tree or of the side panel to make it wider or narrower; the widths and whether the
+side panel is open are remembered. On a phone the tree and the calendar are in the ☰ drawer and
+the ＋ button makes a new note.
 
 - **The tree** loads one level at a time as you open branches. Drag a note onto another note to
   put it inside, or to the top or bottom edge of a note to put it before or after it. Each note's
   menu (⋯, or a right click) has *New note inside*, *Rename*, *Move to…*, *Also put in…* (a
   clone), *Prefix…*, *Export as Markdown*, *Remove from here* (for a note in several places) and
   *Delete*. On a phone, where there is no dragging, use *Move to…*.
-- **A note opens to read.** Links, pictures, checklists and Mermaid diagrams are shown; a link to
-  another note opens it. *Edit* (or a click on an empty note) opens the editor with headings,
-  bold, italic, lists, checklists, quotes, code blocks, links and pictures (pasted, dropped or
-  picked, saved as attachments of the note). *Markdown* switches to the note's Markdown text; a
-  note with tables or coloured text is always edited that way, so nothing in it is lost. *Done*
-  goes back to reading.
+- **A note opens ready to edit.** Its title is at the top of the text (click it to rename; Enter
+  goes on into the text), with when it was made and last changed. Opening a note never changes
+  it. The toolbar has the text style (paragraph, headings), bold, italic, underline, text colour,
+  highlight, *Remove colour*, *Remove formatting*, lists and checklists, links, pictures (pasted,
+  dropped or picked, saved as attachments of the note), tables (add or delete rows and columns,
+  merge and split cells, header rows and cells), and undo and redo; strikethrough, inline code,
+  indent, quotes, code blocks with their language and horizontal rules are beside them on a
+  wide screen and under ⋯ on a narrow one. Mermaid diagrams are drawn in the text; *Edit source*
+  shows their code.
+- **Links** open with Ctrl+click (⌘+click on a Mac), or with the *Open* button the toolbar shows
+  when the cursor is in a link: a link to another note or a `[[Title]]` opens that note, a link
+  to the web opens in a new tab.
+- **Markdown** (in the header) switches to the note's Markdown text. A note the editor cannot
+  show exactly as it is (for example a picture from another site, or a link the editor does not
+  keep) opens as Markdown text instead, and says so, so nothing in it is lost. Code notes are
+  edited as text; notes of a type Rave does not show yet are read only.
 - **Saving is automatic**, a moment after you stop typing and when you leave the note; the
   header says *Saved*, *Saving…* or *Not saved yet*. If the note was changed somewhere else in
   the meantime (another device, an agent), a notice says so: your text is already kept as a
   revision, and you can *Show the newer version* or *Keep my text as a new note* beside it.
-- **Tags** are added and removed under the title. The note's ⋯ menu has *Export as Markdown*,
-  *Hidden from agents* and *Delete*.
+- **Tags** are added and removed in the header.
+- **The note's ⋯ menu** has *Find in note* (also Ctrl+F), *Attachments* and *Revisions* (in the
+  details), *Export as Markdown*, *Print*, *Full width*, *Hidden from agents* and *Delete*.
+  Delete puts the note in the trash at once, with *Undo* in the message that follows.
+- **The path bar** at the bottom shows where the note is (Home › … › note; click a part to go
+  there). A note in several places has a *N places* menu to pick another; the tag count and ⓘ
+  open the details.
 - **Details** (ⓘ) shows the note's places, its attachments (add, download, delete), the notes
   that link here, and its revisions: open one to see it, *Restore* it, or pin it to keep it.
-- **Today** opens (or makes) today's day note. Days in the calendar with a note are marked;
-  click one to open it.
+- **Pasting** text copied from a code editor or a dark web page leaves out the editor theme's
+  plain text and background colours (greys that are very light or very dark), which would make
+  the text unreadable in the other light or dark mode; real colours stay.
+- **Today** opens (or makes) today's day note. The days in the calendar that have a day note are
+  marked; click one to open it. A note with no text of its own lists the notes inside it.
 - **Search** above the tree searches all notes (see [Search](#search)); clear it to go back to
   the note you had open.
 - **Trash** lists deleted notes with how many notes went with them: restore one, delete it for
@@ -48,7 +70,8 @@ sites are not loaded (no tracking pixels): their description is shown instead.
 - A note has a title and a text in **Markdown** (headings, lists, `- [ ]` checklists, tables,
   code). A small set of HTML is kept where Markdown has no way to say it: text colour and
   background (`<span style="color:…">`), `<mark>`, `<sub>`, `<sup>`, `<u>`, and tables with merged
-  cells. Any other HTML is saved as plain text, so nothing in a note can run.
+  cells. Any other HTML is saved as plain text, so nothing in a note can run. The editor writes
+  the same Markdown and HTML, so what it shows is what is saved.
 - A **code note** holds source code in a language instead of Markdown.
 - Notes are ordered by hand below their parent; move them anywhere, as long as a note does not
   end up below itself.
@@ -112,7 +135,10 @@ notes that lost some formatting or are of a type not shown yet), with *Open* to 
 brings:
 
 - the tree, the order, clones (a second place), prefixes;
-- text notes as Markdown with colours, highlights and merged table cells kept; a note whose
+- text notes as Markdown with colours, highlights and merged table cells kept (but not the plain
+  text and background colours of a code editor's theme, which Trilium keeps from pasted code;
+  notes imported before Rave dropped them are cleaned once, each with its earlier text kept as a
+  pinned *Colours* revision); a note whose
   formatting could not all be kept (font sizes, alignment) also keeps the original as a revision,
   and the import lists it;
 - code notes with their language, verbatim; Mermaid diagrams (Mermaid notes, Mermaid code notes
