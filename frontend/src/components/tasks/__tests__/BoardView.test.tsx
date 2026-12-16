@@ -619,6 +619,16 @@ describe("list and board settings menu", () => {
     expect(document.activeElement).toBe(button);
   });
 
+  it("on a wide screen puts the board's search first in the filter row", async () => {
+    setup();
+    await screen.findByTestId("task-board");
+    const toolbar = screen.getByTestId("board-toolbar");
+    const search = within(toolbar).getByTestId("task-list-search");
+    expect(toolbar.firstElementChild).toBe(search);
+    expect(within(search).getByRole("textbox", { name: "Search this board" })).toBeTruthy();
+    expect(screen.getAllByTestId("task-list-search")).toHaveLength(1);
+  });
+
   it("on a phone the settings menu is in the header too", async () => {
     env.mobile = true;
     setup();

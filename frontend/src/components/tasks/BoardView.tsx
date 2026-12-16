@@ -554,7 +554,7 @@ export function BoardView({
   query?: string;
   /** "＋ Add card" of a column: the new-task form with that column chosen. */
   onAdd?: (column: string) => void;
-  /** A phone: the board's search field, drawn by the board with its Filters button (`trailing`) beside it. */
+  /** The board's search field, drawn by the board: on a phone with its Filters button (`trailing`) beside it, on a wide screen first in the filters' row. */
   searchBar?: (trailing: ReactNode) => ReactNode;
 }) {
   const tb = useTranslations("tasks.board");
@@ -809,6 +809,7 @@ export function BoardView({
         </>
       ) : (
         <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-1.5" data-testid="board-toolbar">
+          {searchBar?.(null)}
           <Button
             variant="ghost"
             className={cn(mine && FILTER_ON)}
