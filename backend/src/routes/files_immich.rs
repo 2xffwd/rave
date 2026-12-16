@@ -46,7 +46,7 @@ pub struct ImmichAccountResponse {
     pub account: Option<ImmichAccountView>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Deserialize)]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct ImmichConnectBody {
@@ -54,6 +54,14 @@ pub struct ImmichConnectBody {
     pub url: String,
     /// An API key made in Immich (Account settings → API keys).
     pub api_key: String,
+}
+
+/// Never the key, and the address only as its host (its path may be private).
+impl std::fmt::Debug for ImmichConnectBody {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let host = url::Url::parse(immich::base_of(&self.url).as_str()).map(|u| immich::display_host(&u)).unwrap_or_else(|_| "?".into());
+        f.debug_struct("ImmichConnectBody").field("host", &host).field("api_key", &"<redacted>").finish()
+    }
 }
 
 #[derive(Debug, Deserialize, Default)]
@@ -343,6 +351,14 @@ pub async fn save(Extension(session): Extension<SessionState>, services: AppServ
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_connect_body_never_shows_the_key_or_the_path() {
+        let body = ImmichConnectBody { url: "https://photos.example.com/private/path/api".into(), api_key: "s3cret-key-value".into() };
+        let s = format!("{body:?}");
+        assert!(s.contains("https://photos.example.com") && s.contains("<redacted>"), "{s}");
+        assert!(!s.contains("s3cret") && !s.contains("private"), "{s}");
+    }
 
     #[test]
     fn failures_never_carry_the_address() {
