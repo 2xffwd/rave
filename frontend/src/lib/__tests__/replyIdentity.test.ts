@@ -124,4 +124,16 @@ describe("the identity a reply is sent from", () => {
     // What the message says wins over the view.
     expect(replyIdentityId(message(["anna@gmail.example"]), identities, withFolders, { source: "8" })).toBe(3);
   });
+
+  it("guesses nothing from a public provider's domain (two Gmail accounts)", () => {
+    const gmails = [
+      identity(1, "anna@gmail.com", { is_default: true }),
+      identity(2, "anna.work@gmail.com", { account_id: 5 }),
+    ];
+    const acc = [{ id: 5, name: "Work Gmail", username: "anna.work@gmail.com" }];
+    // A newsletter to someone else's Gmail address, fetched by the second account.
+    const raw = "X-Rave-Fetched-From: Work Gmail\r\n";
+    expect(replyIdentityId(message(["someone@gmail.com"], [], raw), gmails, acc)).toBe(2);
+    expect(replyIdentityId(message(["someone@gmail.com"]), gmails, acc)).toBeNull();
+  });
 });

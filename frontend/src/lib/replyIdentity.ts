@@ -72,6 +72,19 @@ export function looseAddress(email: string): string {
   return `${stripped.slice(0, at).replace(/\./g, "")}@gmail.com`;
 }
 
+/**
+ * Public mail providers: everyone has an address there, so another address
+ * on the same domain says nothing about which of yours the mail was for
+ * (two Gmail accounts, a newsletter to someone else's Gmail address).
+ */
+const PUBLIC_DOMAINS = new Set([
+  "gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "msn.com",
+  "yahoo.com", "ymail.com", "icloud.com", "me.com", "mac.com", "aol.com", "proton.me",
+  "protonmail.com", "pm.me", "gmx.com", "gmx.net", "gmx.de", "web.de", "mail.com",
+  "zoho.com", "fastmail.com", "tutanota.com", "tuta.io", "yandex.ru", "yandex.com",
+  "ya.ru", "mail.ru", "inbox.ru", "list.ru", "bk.ru", "rambler.ru", "qq.com", "163.com",
+]);
+
 /** Every address in the `name` headers of a header block (all of them, top to bottom). */
 function headerAddresses(rawHeaders: string | null | undefined, name: string): string[] {
   if (!rawHeaders) return [];
@@ -95,7 +108,9 @@ function headerAddresses(rawHeaders: string | null | undefined, name: string): s
  * 3. one of the mailbox's own identities (your own domains) on the same domain
  *    as an address in To or Cc: mail to `info@example.com` is answered from
  *    `anna@example.com`, also when it came in through a fetched account
- *    (forwarded to Gmail and fetched from there);
+ *    (forwarded to Gmail and fetched from there). Never on a public
+ *    provider's domain (gmail.com and the like: `PUBLIC_DOMAINS`), here and
+ *    in 7;
  * 4. the connected account the message belongs to: the server's `fetched_from`
  *    (from To, Cc, `Delivered-To`, `X-Original-To` and the fetching account),
  *    else the `X-Rave-Fetched-From` header. Its identity whose address the
@@ -126,7 +141,7 @@ export function replyIdentityId(
   if (plus) return plus.id;
 
   const domainOf = (address: string) => address.slice(address.lastIndexOf("@") + 1).trim().toLowerCase();
-  const domains = recipients.filter((r) => r.includes("@")).map(domainOf);
+  const domains = recipients.filter((r) => r.includes("@")).map(domainOf).filter((d) => !PUBLIC_DOMAINS.has(d));
   const sameDomain = (pool: Identity[]) => {
     for (const domain of domains) {
       const hit = pool.find((i) => domainOf(i.email) === domain);

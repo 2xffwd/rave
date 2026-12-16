@@ -8,7 +8,7 @@
 //! 2. the same compared loosely ([`loose_address`]: sub-addresses dropped,
 //!    Gmail without dots);
 //! 3. one of the mailbox's own identities on the domain of an address in To
-//!    or Cc;
+//!    or Cc (never a public provider's, [`PUBLIC_DOMAINS`], here and in 6);
 //! 4. the connected account the message belongs to (the server's
 //!    `fetched_from`, else the `X-Rave-Fetched-From` header): its identity
 //!    the mail was delivered to (`Delivered-To`, `X-Original-To`), else the
@@ -98,6 +98,15 @@ fn header_addresses(raw_headers: &str, name: &str) -> Vec<String> {
     out
 }
 
+/// Public mail providers: another address on the same domain says nothing
+/// about which of yours the mail was for (the web's `PUBLIC_DOMAINS`).
+const PUBLIC_DOMAINS: &[&str] = &[
+    "gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "msn.com", "yahoo.com", "ymail.com", "icloud.com",
+    "me.com", "mac.com", "aol.com", "proton.me", "protonmail.com", "pm.me", "gmx.com", "gmx.net", "gmx.de", "web.de", "mail.com",
+    "zoho.com", "fastmail.com", "tutanota.com", "tuta.io", "yandex.ru", "yandex.com", "ya.ru", "mail.ru", "inbox.ru", "list.ru",
+    "bk.ru", "rambler.ru", "qq.com", "163.com",
+];
+
 fn domain_of(address: &str) -> String {
     address.rsplit_once('@').map_or(address, |(_, d)| d).trim().to_lowercase()
 }
@@ -123,7 +132,8 @@ pub fn reply_identity_id(
         return Some(i.id);
     }
 
-    let domains: Vec<String> = recipients.iter().filter(|r| r.contains('@')).map(|r| domain_of(r)).collect();
+    let domains: Vec<String> =
+        recipients.iter().filter(|r| r.contains('@')).map(|r| domain_of(r)).filter(|d| !PUBLIC_DOMAINS.contains(&d.as_str())).collect();
     let same_domain = |own_only: bool| {
         domains.iter().find_map(|d| identities.iter().find(|i| (!own_only || i.account_id.is_none()) && domain_of(&i.email) == *d))
     };
@@ -240,5 +250,7 @@ mod tests {
         let mut gmail = ids();
         gmail.push(identity(9, "anna.berg@gmail.com", Some(8)));
         assert_eq!(reply_identity_id(&["annaberg@gmail.com".to_string()], None, None, &gmail, &[]), Some(9));
+        // Someone else's Gmail address points nowhere.
+        assert_eq!(reply_identity_id(&["someone@gmail.com".to_string()], None, None, &gmail, &[]), None);
     }
 }

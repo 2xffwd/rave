@@ -901,4 +901,5 @@ identity the mail was delivered to, else the one with the account's own address,
 Else an identity in `Delivered-To` / `X-Original-To` (Bcc, lists, aliases), else the account
 whose mail you are reading (one account's inbox, or the folder it delivers into; the mailbox's
 own mail takes the mailbox's identity), else an identity on the same domain, else the default
-identity.
+identity. The domain guesses leave out public providers (gmail.com, outlook.com and the like),
+where another address on the same domain says nothing about which of yours it was for.
