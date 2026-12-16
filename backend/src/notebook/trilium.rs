@@ -79,6 +79,10 @@ pub struct NoteMeta {
     pub note_id: String,
     #[serde(deserialize_with = "nullable")]
     pub is_clone: bool,
+    /// Trilium's own files in the export (`index.html`, `navigation.html`,
+    /// `style.css` of an HTML export): not notes.
+    #[serde(deserialize_with = "nullable")]
+    pub no_import: bool,
     #[serde(deserialize_with = "nullable")]
     pub title: String,
     #[serde(deserialize_with = "nullable")]
@@ -567,6 +571,9 @@ pub fn import(conn: &Connection, path: &Path, parent: Option<&str>, sink: &dyn S
     while let Some((m, dir, new_parent)) = stack.pop() {
         if plans.len() + clones.len() >= MAX_NOTES {
             return Err(format!("The export has more than {MAX_NOTES} notes"));
+        }
+        if m.no_import {
+            continue;
         }
         if m.is_clone {
             clones.push((m.note_id.clone(), new_parent, m.prefix.clone()));

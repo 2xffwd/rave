@@ -353,7 +353,10 @@ fn trilium_zip(dir: &std::path::Path) -> std::path::PathBuf {
                     ]
                 }
             ]
-        }]
+        },
+        { "noImport": true, "dataFileName": "navigation.html" },
+        { "noImport": true, "dataFileName": "index.html" },
+        { "noImport": true, "dataFileName": "style.css" }]
     }"##).unwrap();
     let path = dir.join("export.zip");
     let mut z = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
@@ -379,6 +382,10 @@ fn trilium_zip(dir: &std::path::Path) -> std::path::PathBuf {
     put("Home base/Ideas.json", IDEAS.as_bytes());
     put("Home base/Family.json", b"{\"notes\":[]}");
     put("Home base/16 - Wednesday.html", b"<p>A good day.</p>");
+    // An HTML export's own pages (noImport): not notes.
+    put("navigation.html", b"<ul><li><a href=\"Home%20base.html\">Home base</a></li></ul>");
+    put("index.html", b"<frameset></frameset>");
+    put("style.css", b"body {}");
     z.finish().unwrap();
     path
 }
