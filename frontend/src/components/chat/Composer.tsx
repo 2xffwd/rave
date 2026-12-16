@@ -39,6 +39,7 @@ import {
   insertLink,
   mentionAt,
   prefixLines,
+  quoteBlock,
   toMatrix,
   wrapSelection,
   type FormatKind,
@@ -71,6 +72,8 @@ export interface ComposerSend {
 export interface ComposerHandle {
   /** Put a mention of the person at the cursor (as one picked from the @ list) and focus the field. */
   insertMention: (userId: string, name: string) => void;
+  /** Put `text` at the cursor as a quote (`> ` lines, then an empty line) on lines of its own and focus the field below it. */
+  insertQuote: (text: string) => void;
 }
 
 const clock = (ms: number) => {
@@ -586,6 +589,17 @@ export function Composer({
       // After the space that follows it (the one typed, or the one already there).
       const at = start + token.length + (/^\s/.test(after) ? 1 : 0);
       edit({ text: before + token + after, start: at, end: at });
+    },
+    insertQuote: (quoted: string) => {
+      const block = quoteBlock(quoted);
+      if (!block) return;
+      const el = area.current;
+      const start = el?.selectionStart ?? text.length;
+      const end = el?.selectionEnd ?? text.length;
+      const before = text.slice(0, start);
+      const inserted = `${before === "" || before.endsWith("\n") ? "" : "\n"}${block}\n\n`;
+      const at = start + inserted.length;
+      edit({ text: before + inserted + text.slice(end).replace(/^\n+/, ""), start: at, end: at });
     },
   }));
 
