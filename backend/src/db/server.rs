@@ -284,6 +284,11 @@ pub fn forget_user(conn: &Connection, login: &str) -> Result<usize, String> {
     )
     .map_err(sql)?;
     conn.execute("DELETE FROM app_tokens WHERE rave_lower(login) = rave_lower(?1)", [login]).map_err(sql)?;
+    // Files' links and shares of its data directories: the same login made
+    // again gets the same directory name and must not find them.
+    for hash in hashes_for_login(conn, login)? {
+        crate::files::sharing::forget_user(conn, &hash)?;
+    }
     conn.execute("DELETE FROM users WHERE rave_lower(login) = rave_lower(?1)", [login]).map_err(sql)
 }
 

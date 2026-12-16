@@ -154,11 +154,10 @@ pub async fn shutdown_user(ctx: &UserServices, user_hash: &str) -> ShutdownRepor
         Ok(n) => report.app_tokens = n,
         Err(e) => tracing::warn!(error = %e, "Shutdown: could not revoke the app tokens"),
     }
-    // Files: the user's public links and shares, and those made with them.
-    let hash = user_hash.to_string();
-    if let Err(e) = db::server::with_server_db(&ctx.server_db, move |c| crate::files::sharing::forget_user(c, &hash)).await {
-        tracing::warn!(error = %e, "Shutdown: could not remove the file links and shares");
-    }
+    // Files' links and shares stay: a reset, a disable or a LOGIN_CASE move
+    // is not the user gone (a disabled owner's links do not answer, see
+    // `files::sharing::owner_active`). They go with the data, in
+    // `delete_user_data`.
 
     let mut tasks: Vec<JoinHandle<()>> = Vec::new();
     tasks.extend(ctx.sync_worker_manager.stop(user_hash));
@@ -292,6 +291,12 @@ pub async fn delete_user_data(ctx: &UserServices, user_hash: &str) -> Result<Shu
         gate.end_delete(user_hash);
     }
     removed?;
+    // The data is gone for good: the user's public links, the shares they
+    // made and those made with them go with it.
+    let hash = user_hash.to_string();
+    if let Err(e) = db::server::with_server_db(&ctx.server_db, move |c| crate::files::sharing::forget_user(c, &hash)).await {
+        tracing::warn!(error = %e, "Could not remove a deleted user's file links and shares");
+    }
     crate::routes::relay_senders::forget(user_hash);
     tracing::info!("User data deleted");
     Ok(report)

@@ -503,8 +503,10 @@ pub fn spawn_prune(config: std::sync::Arc<crate::config::AppConfig>, server_db: 
     });
 }
 
-/// The user is gone (reset or deleted): their links, the shares they made
-/// and those made with them, and their log. How many rows went.
+/// The user's data was deleted (`users::shutdown::delete_user_data`, or the
+/// login forgotten): their links, the shares they made and those made with
+/// them, and their log. Never on a sign-out, reset or disable. How many rows
+/// went.
 pub fn forget_user(conn: &Connection, user_hash: &str) -> Result<usize, String> {
     let mut n = conn.execute("DELETE FROM file_links WHERE owner_hash = ?1", [user_hash]).map_err(sql)?;
     n += conn.execute("DELETE FROM file_shares WHERE owner_hash = ?1 OR recipient_hash = ?1", [user_hash]).map_err(sql)?;
