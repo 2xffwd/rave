@@ -8,10 +8,13 @@ import {
   Camera,
   Code,
   File as FileIcon,
+  FolderOpen,
   Image as ImageIcon,
+  Images,
   Italic,
   Link as LinkIcon,
   List,
+  Loader2,
   ListOrdered,
   Mic,
   Paperclip,
@@ -31,6 +34,9 @@ import { useChatMemberSearch, useChatMembers, useResolveMentions, type ChatSendT
 import { Sheet } from "@/components/ui/Sheet";
 import { DemoLocked, LOCKED_CLASS, useDemo } from "@/components/shared/DemoLocked";
 import { useIsMobile } from "@/hooks/useIsMobile";
+import { useFilesEnabled } from "@/hooks/useFiles";
+import { immichImageForInserting, useImmichAccount } from "@/hooks/useImmich";
+import { AttachFromFilesDialog, fileForChat } from "@/components/files/AttachFromFilesDialog";
 import { isNativeApp } from "@/lib/nativeBridge";
 import { useVoiceRecorder, voiceRecordingSupported, type VoiceClip } from "@/hooks/useVoiceRecorder";
 import {
@@ -252,19 +258,28 @@ function MentionList({
   );
 }
 
-/** "+": the camera, a picture or video, a recording, a file. A sheet from the bottom on a phone, a menu on a computer. */
+/**
+ * "+": the camera, a picture or video, a recording, a file. A sheet from the
+ * bottom on a phone, a menu on a computer. With Files on (and an Immich
+ * account connected whose key may download), a file can come from there
+ * too (`onPickFrom`).
+ */
 function AddSheet({
   mobile,
   onClose,
   onFiles,
   onRecordAudio,
   canRecord,
+  sources,
+  onPickFrom,
 }: {
   mobile: boolean;
   onClose: () => void;
   onFiles: (files: File[]) => void;
   onRecordAudio: () => void;
   canRecord: boolean;
+  sources: { files: boolean; immich: boolean };
+  onPickFrom: (source: "files" | "immich") => void;
 }) {
   const t = useTranslations("chat");
   const camera = useRef<HTMLInputElement>(null);
@@ -356,6 +371,8 @@ function AddSheet({
         }, "chat-add-audio")}
         {row(<Video className="size-4" />, t("recordVideo"), () => videoCam.current?.click(), "chat-add-video")}
         {row(<Paperclip className="size-4" />, t("uploadFile"), () => any.current?.click(), "chat-add-file")}
+        {sources.files && row(<FolderOpen className="size-4" />, t("fromFiles"), () => onPickFrom("files"), "chat-add-from-files")}
+        {sources.immich && row(<Images className="size-4" />, t("fromImmich"), () => onPickFrom("immich"), "chat-add-from-immich")}
       </div>
       {input(camera, "chat-camera-input", { accept: "image/*", capture: "environment" })}
       {input(videoCam, "chat-video-input", { accept: "video/*", capture: "user" })}
@@ -500,6 +517,15 @@ export function Composer({
     });
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
+  // "+" → From Files / From Immich: picked there, fetched, then staged as a file from the computer.
+  const filesOn = useFilesEnabled();
+  const immichAccount = useImmichAccount();
+  const sources = useMemo(
+    () => ({ files: filesOn, immich: immichAccount.available && !!immichAccount.data?.account?.can_download }),
+    [filesOn, immichAccount.available, immichAccount.data],
+  );
+  const [pickingFrom, setPickingFrom] = useState<"files" | "immich" | null>(null);
+  const [fetching, setFetching] = useState(false);
   const [cursor, setCursor] = useState(0);
   const [mentionIdx, setMentionIdx] = useState(0);
   const [mentionDismissed, setMentionDismissed] = useState<number | null>(null);
@@ -701,6 +727,25 @@ export function Composer({
     });
   };
 
+  /** What was picked in Files or Immich: fetched one by one, then staged together (a failure names the file). */
+  const stageFetched = async (loads: { name: string; load: () => Promise<File> }[]) => {
+    setPickingFrom(null);
+    setFetching(true);
+    const got: File[] = [];
+    try {
+      for (const { name, load } of loads) {
+        try {
+          got.push(await load());
+        } catch (err) {
+          toast.error(t("addFromFailed", { name, error: err instanceof Error ? err.message : String(err) }));
+        }
+      }
+    } finally {
+      setFetching(false);
+    }
+    if (got.length) onStage(got);
+  };
+
   const sendRecording = async () => {
     const clip = await recorder.stop();
     if (clip) onVoice(clip);
@@ -737,9 +782,9 @@ export function Composer({
     </DemoLocked>
   );
   const plusButton = demo ? lockedTool(t("addMenu"), "chat-add", <Plus className="size-4" />, cn(!expanded && "rounded-full bg-muted")) : (
-    <ToolButton label={t("addMenu")} onClick={() => setAddOpen((o) => !o)} active={addOpen} testId="chat-add" keepFocus={false}
+    <ToolButton label={t("addMenu")} onClick={() => setAddOpen((o) => !o)} active={addOpen} disabled={fetching} testId="chat-add" keepFocus={false}
       className={cn(!expanded && "rounded-full bg-muted")}>
-      <Plus className="size-4" />
+      {fetching ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
     </ToolButton>
   );
   const micButton = demo ? lockedTool(t("recordVoice"), "chat-mic", <Mic className="size-4" />) : (
@@ -761,6 +806,23 @@ export function Composer({
           onFiles={onStage}
           onRecordAudio={startRecording}
           canRecord={canRecord}
+          sources={sources}
+          onPickFrom={(source) => {
+            setAddOpen(false);
+            setPickingFrom(source);
+          }}
+        />
+      )}
+      {pickingFrom && (
+        <AttachFromFilesDialog
+          mode="chat"
+          tab={pickingFrom}
+          filesTab={sources.files}
+          onAttach={(entries) => void stageFetched(entries.map((e) => ({ name: e.name, load: () => fileForChat(e) })))}
+          onAttachImmich={
+            sources.immich ? (assets) => void stageFetched(assets.map((a) => ({ name: a.filename, load: () => immichImageForInserting(a) }))) : undefined
+          }
+          onClose={() => setPickingFrom(null)}
         />
       )}
       {selBar && !formatBar && !mentionOpen && <SelectionFormatBar pos={selBar} kinds={floatKinds} onFormat={format} />}
