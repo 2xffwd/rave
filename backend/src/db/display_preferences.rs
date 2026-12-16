@@ -56,6 +56,14 @@ const META_INBOX_BY_ACCOUNT: &str = "display.inbox_by_account";
 /// Whether the people in a chat see that the user is typing (Settings →
 /// Chat, default on). In `user_meta`.
 const META_CHAT_SEND_TYPING: &str = "display.chat_send_typing";
+/// The colour of the mailbox's own mail's dot where the inbox mixes accounts
+/// (issue #85): a `fetch_accounts::colour` setting, "auto" by default. The
+/// connected accounts keep theirs in `display.account_colours` (see
+/// `fetch_accounts::colour`). In `user_meta`.
+const META_MAILBOX_COLOUR: &str = "display.mailbox_colour";
+/// The account colour dots on message rows at all (default on); off hides
+/// them and keeps every account's colour. In `user_meta`.
+const META_ACCOUNT_DOTS: &str = "display.account_dots";
 
 /// Checks a sender image source list ("" = none) and returns it in canonical order.
 fn normalize_sender_images(value: &str) -> Result<String, String> {
@@ -132,6 +140,10 @@ fn with_meta(conn: &Connection, mut prefs: DisplayPreferences) -> Result<Display
     prefs.pinned_folders = folder_pins(conn)?;
     prefs.inbox_by_account = meta_get(conn, META_INBOX_BY_ACCOUNT)?.is_none_or(|v| v != "0");
     prefs.chat_send_typing = chat_send_typing(conn)?;
+    prefs.mailbox_colour = meta_get(conn, META_MAILBOX_COLOUR)?
+        .filter(|v| crate::db::fetch_accounts::colour::valid(v))
+        .unwrap_or_else(|| crate::db::fetch_accounts::colour::AUTO.to_string());
+    prefs.account_dots = meta_get(conn, META_ACCOUNT_DOTS)?.is_none_or(|v| v != "0");
     Ok(prefs)
 }
 
@@ -238,6 +250,11 @@ pub struct DisplayPreferences {
     pub inbox_by_account: bool,
     /// The people in a chat see that the user is typing (default on).
     pub chat_send_typing: bool,
+    /// The colour of the dot on the mailbox's own mail where the inbox mixes
+    /// accounts ("auto", "none" or a colour name, see `fetch_accounts::colour`).
+    pub mailbox_colour: String,
+    /// Account colour dots on message rows (default on).
+    pub account_dots: bool,
 }
 
 /// One folder to pin or unpin in the "unread_pinned" sidebar.
@@ -313,6 +330,10 @@ pub struct UpdateDisplayPreferences {
     pub folder_pin: Option<FolderPin>,
     #[serde(default)]
     pub chat_send_typing: Option<bool>,
+    #[serde(default)]
+    pub mailbox_colour: Option<String>,
+    #[serde(default)]
+    pub account_dots: Option<bool>,
 }
 
 fn deserialize_animation_mode_field<'de, D>(
@@ -406,6 +427,8 @@ pub fn get_preferences(conn: &Connection) -> Result<DisplayPreferences, String> 
                 pinned_folders: Vec::new(),
                 inbox_by_account: true,
                 chat_send_typing: true,
+                mailbox_colour: String::new(),
+                account_dots: true,
             })
         },
     );
@@ -452,6 +475,8 @@ pub fn get_preferences(conn: &Connection) -> Result<DisplayPreferences, String> 
             pinned_folders: Vec::new(),
             inbox_by_account: true,
             chat_send_typing: true,
+            mailbox_colour: String::new(),
+            account_dots: true,
         }),
         Err(e) => Err(format!("Failed to get display preferences: {e}")),
     }?;
@@ -681,6 +706,12 @@ pub fn update_preferences(
         }
         meta_set(conn, META_CHAT_LAYOUT, v)?;
     }
+    if let Some(v) = data.mailbox_colour.as_deref() {
+        if !crate::db::fetch_accounts::colour::valid(v) {
+            return Err(format!("Invalid mailbox_colour: {v}"));
+        }
+        meta_set(conn, META_MAILBOX_COLOUR, v)?;
+    }
     if let Some(v) = data.chat_media_retention.as_deref() {
         if !CHAT_MEDIA_RETENTION_CHOICES.contains(&v) {
             return Err(format!("Invalid chat_media_retention: {v}"));
@@ -695,6 +726,7 @@ pub fn update_preferences(
         (META_LIST_AVATARS_WIDE, data.list_avatars_wide),
         (META_INBOX_BY_ACCOUNT, data.inbox_by_account),
         (META_CHAT_SEND_TYPING, data.chat_send_typing),
+        (META_ACCOUNT_DOTS, data.account_dots),
     ] {
         if let Some(on) = value {
             meta_set(conn, key, if on { "1" } else { "0" })?;
@@ -1591,6 +1623,22 @@ mod tests {
         assert!(set("previous").is_err());
         assert_eq!(get_preferences(&conn).unwrap().after_delete, "list", "a rejected value changes nothing");
         assert_eq!(set("next").unwrap().after_delete, "next");
+    }
+
+    #[test]
+    fn account_colours_default_to_automatic_dots_and_round_trip() {
+        let conn = open_test_db();
+        let prefs = get_preferences(&conn).unwrap();
+        assert_eq!((prefs.mailbox_colour.as_str(), prefs.account_dots), ("auto", true), "automatic colour, dots on");
+        let set = |u: UpdateDisplayPreferences| update_preferences(&conn, &u);
+        let prefs = set(UpdateDisplayPreferences { mailbox_colour: Some("green".into()), ..Default::default() }).unwrap();
+        assert_eq!(prefs.mailbox_colour, "green");
+        let prefs = set(UpdateDisplayPreferences { account_dots: Some(false), ..Default::default() }).unwrap();
+        assert_eq!((prefs.mailbox_colour.as_str(), prefs.account_dots), ("green", false), "dots off keeps the colour");
+        assert!(set(UpdateDisplayPreferences { mailbox_colour: Some("#00ff00".into()), ..Default::default() }).is_err());
+        assert_eq!(get_preferences(&conn).unwrap().mailbox_colour, "green", "a rejected value changes nothing");
+        let prefs = set(UpdateDisplayPreferences { mailbox_colour: Some("none".into()), account_dots: Some(true), ..Default::default() }).unwrap();
+        assert_eq!((prefs.mailbox_colour.as_str(), prefs.account_dots), ("none", true));
     }
 
     #[test]

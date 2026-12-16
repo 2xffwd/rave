@@ -161,6 +161,8 @@ const WRITES: &[(Method, &str, Class)] = &[
     (Method::POST, "contacts/chat-links/*/undo", Class::Write),
     (Method::PUT, "identities/*", Class::Write),
     (Method::PUT, "settings/display", Class::Write),
+    // An example account's dot colour in the inbox (nothing reaches its server).
+    (Method::PUT, "fetch-accounts/*/colour", Class::Write),
     (Method::PUT, "settings/notifications", Class::Write),
     (Method::PUT, "settings/vacation", Class::Write),
     (Method::POST, "tasks", Class::Write),
@@ -1081,6 +1083,8 @@ mod tests {
         assert!(read_refused(&seg("fetch-accounts/autoconfig")));
         assert!(read_refused(&seg("fetch-accounts/3/import")));
         assert!(!read_refused(&seg("fetch-accounts")), "the example accounts are listed");
+        assert_eq!(write_class(&Method::PUT, &seg("fetch-accounts/3/colour")), Some(Class::Write), "their colour can be picked");
+        assert_eq!(write_class(&Method::PUT, &seg("fetch-accounts/3")), None);
         // Calendar subscriptions would fetch from other servers: refused, reads too.
         assert_eq!(write_class(&Method::POST, &seg("calendar/subscriptions")), None);
         assert_eq!(write_class(&Method::PUT, &seg("calendar/subscriptions/1")), None);

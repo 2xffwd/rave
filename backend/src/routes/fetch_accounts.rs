@@ -100,6 +100,10 @@ pub struct AccountView {
     pub mirror_blocked: Option<String>,
     /// The folder at the source picked as its trash (the server marks none).
     pub trash_folder: Option<String>,
+    /// The colour of the account's dot on message rows where the inbox mixes
+    /// accounts: "auto" (the browser picks one no other account has),
+    /// "none" (no dot) or a name in `db::fetch_accounts::colour::NAMED`.
+    pub colour: String,
     /// Messages left at the source because they were not delivered here
     /// (refused by the server here, or too large), and the latest reason.
     pub not_delivered: u32,
@@ -183,6 +187,7 @@ pub fn view(a: FetchAccount, fetched_today: u32, not_delivered: (u32, Option<Str
         mirror_deletes: a.mirror_deletes,
         mirror_blocked: a.mirror_blocked,
         trash_folder: a.trash_folder,
+        colour: a.colour.unwrap_or_else(|| db::fetch_accounts::colour::AUTO.to_string()),
         not_delivered: not_delivered.0,
         last_not_delivered: not_delivered.1,
         import: None,
@@ -1052,6 +1057,37 @@ pub async fn set_trash_folder(
     }
     let picked = svc.pick_trash(&session.user_hash, id, folder).await?;
     Ok(Json(serde_json::json!({ "trash_folder": picked })).into_response())
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ColourInput {
+    /// "auto", "none" or a colour name (see `AccountView::colour`).
+    pub colour: String,
+}
+
+/// `PUT /api/fetch-accounts/{id}/colour`: the colour of the account's dot in the inbox.
+pub async fn set_colour(
+    Extension(session): Extension<SessionState>,
+    Extension(fetch): Fetch,
+    services: super::AppServices,
+    Path(id): Path<i64>,
+    Json(input): Json<ColourInput>,
+) -> Result<Response, AppError> {
+    // Only the database: also the public demo's example accounts (fetching off there).
+    if !services.config.demo.mode {
+        service(fetch)?;
+    }
+    if !db::fetch_accounts::colour::valid(&input.colour) {
+        return Err(invalid("colour"));
+    }
+    let value = input.colour.clone();
+    let found = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |c| db::fetch_accounts::set_colour(c, id, &value))
+        .await
+        .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?;
+    if !found {
+        return Err(FetchError::new(codes::INVALID, "No such account").into());
+    }
+    Ok(Json(serde_json::json!({ "colour": input.colour })).into_response())
 }
 
 /// `GET /api/fetch-accounts/{id}/import/source-cleanup`: the preview (changes nothing).

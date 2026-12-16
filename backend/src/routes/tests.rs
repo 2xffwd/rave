@@ -7157,6 +7157,28 @@
         }
 
         #[tokio::test]
+        async fn an_account_colour_is_automatic_until_one_is_picked() {
+            let s = setup(true);
+            let (_, created) = call_json(s.app.clone(), "POST", "/api/fetch-accounts", auth(&s), NEW).await;
+            let id = created["id"].as_i64().unwrap();
+            assert_eq!(created["colour"], "auto");
+            let url = format!("/api/fetch-accounts/{id}/colour");
+            let (status, body) = call_json(s.app.clone(), "PUT", &url, auth(&s), r#"{"colour":"purple"}"#).await;
+            assert_eq!((status, &body["colour"]), (StatusCode::OK, &serde_json::json!("purple")));
+            let (_, list) = call_json(s.app.clone(), "GET", "/api/fetch-accounts", auth(&s), "").await;
+            assert_eq!(list["accounts"][0]["colour"], "purple");
+            let (status, body) = call_json(s.app.clone(), "PUT", &url, auth(&s), r##"{"colour":"#123456"}"##).await;
+            assert_eq!((status, &body["error"]["code"]), (StatusCode::BAD_REQUEST, &serde_json::json!("FETCH_INVALID")), "{body}");
+            let (status, _) = call_json(s.app.clone(), "PUT", &url, auth(&s), r#"{"colour":"none"}"#).await;
+            assert_eq!(status, StatusCode::OK);
+            let (_, list) = call_json(s.app.clone(), "GET", "/api/fetch-accounts", auth(&s), "").await;
+            assert_eq!(list["accounts"][0]["colour"], "none");
+            let (status, _) =
+                call_json(s.app.clone(), "PUT", &format!("/api/fetch-accounts/{}/colour", id + 99), auth(&s), r#"{"colour":"red"}"#).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "no such account");
+        }
+
+        #[tokio::test]
         async fn a_wrong_password_or_plain_imap_is_refused_with_a_code() {
             let s = setup(true);
             let wrong = NEW.replace("secret", "nope");

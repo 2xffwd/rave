@@ -46,6 +46,77 @@ pub struct FetchAccount {
     /// The folder at the source picked as its trash, for a server that
     /// marks none `\Trash` (V127); `None`: none picked.
     pub trash_folder: Option<String>,
+    /// The colour of the account's dot in the inbox (kept in user_meta, see
+    /// `colour`): one of `colour::NAMED` or `colour::NONE`; `None`: automatic.
+    pub colour: Option<String>,
+}
+
+/// The colour of an account's dot on message rows. Kept in `user_meta`, no
+/// column: one key, `display.account_colours`, holds a JSON map from account
+/// id to its setting ("none" or a name; automatic accounts are left out).
+/// The mailbox's own colour is `display.mailbox_colour` (display settings).
+/// The names are the calendar's colours (frontend calendarUtils `EVENT_COLORS`).
+pub mod colour {
+    use std::collections::HashMap;
+
+    use rusqlite::{Connection, OptionalExtension};
+
+    const META_KEY: &str = "display.account_colours";
+
+    /// Picked by the browser: one no other account has.
+    pub const AUTO: &str = "auto";
+    /// No dot for this account.
+    pub const NONE: &str = "none";
+    pub const NAMED: &[&str] = &["blue", "green", "purple", "teal", "pink", "yellow", "red", "orange"];
+
+    /// Whether `value` is a setting the API takes ("auto", "none" or a name).
+    pub fn valid(value: &str) -> bool {
+        value == AUTO || value == NONE || NAMED.contains(&value)
+    }
+
+    /// The colours picked, by account id. A broken or unknown value reads
+    /// as automatic.
+    pub fn all(conn: &Connection) -> Result<HashMap<i64, String>, String> {
+        let raw: Option<String> = conn
+            .query_row("SELECT value FROM user_meta WHERE key = ?1", [META_KEY], |r| r.get(0))
+            .optional()
+            .map_err(|e| format!("read account colours: {e}"))?;
+        let map: HashMap<String, String> = raw.and_then(|r| serde_json::from_str(&r).ok()).unwrap_or_default();
+        Ok(map
+            .into_iter()
+            .filter_map(|(id, c)| Some((id.parse().ok()?, c)))
+            .filter(|(_, c): &(i64, String)| valid(c) && c != AUTO)
+            .collect())
+    }
+
+    fn save(conn: &Connection, map: &HashMap<i64, String>) -> Result<(), String> {
+        let json = serde_json::to_string(&map.iter().map(|(k, v)| (k.to_string(), v)).collect::<HashMap<_, _>>())
+            .map_err(|e| format!("write account colours: {e}"))?;
+        conn.execute("INSERT OR REPLACE INTO user_meta (key, value) VALUES (?1, ?2)", [META_KEY, json.as_str()])
+            .map(|_| ())
+            .map_err(|e| format!("write account colours: {e}"))
+    }
+
+    /// Sets an account's colour (a setting checked by the caller; "auto"
+    /// removes it from the map).
+    pub(super) fn set(conn: &Connection, id: i64, value: &str) -> Result<(), String> {
+        let mut map = all(conn)?;
+        if value == AUTO {
+            map.remove(&id);
+        } else {
+            map.insert(id, value.to_string());
+        }
+        save(conn, &map)
+    }
+
+    /// Forgets a removed account's colour, so an account that gets its id later starts automatic.
+    pub(super) fn forget(conn: &Connection, id: i64) -> Result<(), String> {
+        let mut map = all(conn)?;
+        if map.remove(&id).is_some() {
+            save(conn, &map)?;
+        }
+        Ok(())
+    }
 }
 
 /// Levels of "delete at the source too" (`fetch_accounts.mirror_deletes`, V119).
@@ -149,6 +220,8 @@ fn row_to_account(row: &rusqlite::Row<'_>) -> rusqlite::Result<FetchAccount> {
         mirror_since: row.get(24)?,
         mirror_blocked: row.get(25)?,
         trash_folder: row.get(26)?,
+        // Filled in from user_meta by the callers (`with_colours`).
+        colour: None,
     })
 }
 
@@ -156,18 +229,32 @@ fn err(what: &str) -> impl Fn(rusqlite::Error) -> String + '_ {
     move |e| format!("{what}: {e}")
 }
 
+/// The accounts with their dot colours from user_meta (see `colour`).
+fn with_colours(conn: &Connection, mut accounts: Vec<FetchAccount>) -> Result<Vec<FetchAccount>, String> {
+    if accounts.is_empty() {
+        return Ok(accounts);
+    }
+    let mut colours = colour::all(conn)?;
+    for a in &mut accounts {
+        a.colour = colours.remove(&a.id);
+    }
+    Ok(accounts)
+}
+
 pub fn list_accounts(conn: &Connection) -> Result<Vec<FetchAccount>, String> {
     let mut stmt = conn
         .prepare(&format!("SELECT {COLUMNS} FROM fetch_accounts ORDER BY id"))
         .map_err(err("list fetch accounts"))?;
     let rows = stmt.query_map([], row_to_account).map_err(err("list fetch accounts"))?;
-    rows.collect::<Result<Vec<_>, _>>().map_err(err("list fetch accounts"))
+    with_colours(conn, rows.collect::<Result<Vec<_>, _>>().map_err(err("list fetch accounts"))?)
 }
 
 pub fn get_account(conn: &Connection, id: i64) -> Result<Option<FetchAccount>, String> {
-    conn.query_row(&format!("SELECT {COLUMNS} FROM fetch_accounts WHERE id = ?1"), [id], row_to_account)
+    let account = conn
+        .query_row(&format!("SELECT {COLUMNS} FROM fetch_accounts WHERE id = ?1"), [id], row_to_account)
         .optional()
-        .map_err(err("get fetch account"))
+        .map_err(err("get fetch account"))?;
+    Ok(with_colours(conn, account.into_iter().collect())?.pop())
 }
 
 pub fn insert_account(conn: &Connection, f: &AccountFields, password_enc: &[u8], now: i64) -> Result<i64, String> {
@@ -314,6 +401,18 @@ pub fn set_mirror_blocked(conn: &Connection, account_id: i64, why: Option<&str>)
         .map_err(err("mirror status"))
 }
 
+/// Sets the colour of an account's dot (a `colour` setting, checked by the
+/// caller); returns whether the account exists.
+pub fn set_colour(conn: &Connection, account_id: i64, value: &str) -> Result<bool, String> {
+    let exists: bool = conn
+        .query_row("SELECT EXISTS(SELECT 1 FROM fetch_accounts WHERE id = ?1)", [account_id], |r| r.get(0))
+        .map_err(err("set account colour"))?;
+    if exists {
+        colour::set(conn, account_id, value)?;
+    }
+    Ok(exists)
+}
+
 /// Note the folder at the source picked as its trash, or `None`.
 pub fn set_trash_folder(conn: &Connection, account_id: i64, folder: Option<&str>) -> Result<(), String> {
     conn.execute("UPDATE fetch_accounts SET trash_folder = ?2 WHERE id = ?1", params![account_id, folder])
@@ -349,6 +448,7 @@ pub fn replace_secret(conn: &Connection, id: i64, old: &[u8], new: &[u8]) -> Res
 pub fn delete_account(conn: &Connection, id: i64) -> Result<bool, String> {
     // The ledger and folder state go with it (ON DELETE CASCADE).
     let n = conn.execute("DELETE FROM fetch_accounts WHERE id = ?1", [id]).map_err(err("delete fetch account"))?;
+    colour::forget(conn, id)?;
     Ok(n > 0)
 }
 
@@ -1074,6 +1174,37 @@ mod tests {
         assert!(r.unwrap());
         assert_eq!(get_account(&b, id).unwrap().unwrap().username, "other@gmail.com");
         assert!(get_folder_state(&b, id, "inbox").unwrap().is_none());
+    }
+
+    #[test]
+    fn an_account_colour_is_automatic_until_one_is_picked() {
+        let conn = open_test_db();
+        let id = insert_account(&conn, &fields(), b"sealed", 10).unwrap();
+        assert_eq!(get_account(&conn, id).unwrap().unwrap().colour, None, "automatic");
+        assert!(set_colour(&conn, id, "teal").unwrap());
+        assert_eq!(get_account(&conn, id).unwrap().unwrap().colour.as_deref(), Some("teal"));
+        // Saving the other settings leaves the colour alone.
+        update_account(&conn, id, &AccountFields { name: "Work".into(), ..fields() }, None, 20).unwrap();
+        assert_eq!(get_account(&conn, id).unwrap().unwrap().colour.as_deref(), Some("teal"));
+        assert!(set_colour(&conn, id, "none").unwrap());
+        assert_eq!(get_account(&conn, id).unwrap().unwrap().colour.as_deref(), Some("none"), "no dot");
+        assert!(set_colour(&conn, id, "auto").unwrap());
+        assert_eq!(get_account(&conn, id).unwrap().unwrap().colour, None);
+        assert!(!set_colour(&conn, id + 100, "red").unwrap(), "no such account");
+        assert!(!colour::all(&conn).unwrap().contains_key(&(id + 100)));
+        // A value this version does not know, or a broken map, reads as automatic.
+        conn.execute("INSERT OR REPLACE INTO user_meta (key, value) VALUES ('display.account_colours', ?1)", [format!(r#"{{"{id}":"mauve"}}"#)]).unwrap();
+        assert_eq!(get_account(&conn, id).unwrap().unwrap().colour, None);
+        conn.execute("UPDATE user_meta SET value = 'not json' WHERE key = 'display.account_colours'", []).unwrap();
+        assert_eq!(list_accounts(&conn).unwrap()[0].colour, None);
+        // Removing the account forgets its colour; one that gets its id later starts automatic.
+        let other = insert_account(&conn, &AccountFields { username: "two@example.com".into(), ..fields() }, b"s", 10).unwrap();
+        assert!(set_colour(&conn, id, "green").unwrap() && set_colour(&conn, other, "pink").unwrap());
+        assert!(delete_account(&conn, id).unwrap());
+        assert_eq!(colour::all(&conn).unwrap(), std::collections::HashMap::from([(other, "pink".to_string())]));
+        assert_eq!(list_accounts(&conn).unwrap()[0].colour.as_deref(), Some("pink"));
+        assert!(colour::valid("orange") && colour::valid("auto") && colour::valid("none"));
+        assert!(!colour::valid("") && !colour::valid("#ff0000") && !colour::valid("Blue"));
     }
 
     fn entry(account_id: i64, key: &str) -> LedgerEntry {
