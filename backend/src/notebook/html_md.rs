@@ -512,7 +512,7 @@ impl Writer<'_> {
                     .or(n.attr("class"))
                     .and_then(|c| c.split_whitespace().find_map(|x| x.strip_prefix("language-")))
                     .map(|l| l.trim_start_matches("text-x-").trim_start_matches("text-vnd.").trim_start_matches("application-").to_string())
-                    .filter(|l| l != "plaintext" && l != "text-plain" && l.bytes().all(|b| b.is_ascii_alphanumeric() || b"+-_#.".contains(&b)))
+                    .filter(|l| l != "plaintext" && l != "text-plain" && l != "trilium-auto" && l.bytes().all(|b| b.is_ascii_alphanumeric() || b"+-_#.".contains(&b)))
                     .unwrap_or_default();
                 // Verbatim: line breaks as written (also `<br>`), nothing escaped.
                 let text = pre_text(n);
@@ -801,6 +801,11 @@ mod tests {
         // Trilium's empty lines: paragraphs of only `<br>`s, or ending in them.
         let html = "<p>One</p><p>\n  <br>\n  <br>\n</p><p>Two<br>&nbsp;<br> </p><p>C:\\<br></p><p><span style=\"color:red\">Three<br></span></p>";
         assert_eq!(md(html), "One\n\nTwo\n\nC:\\\\\n\n<span style=\"color:red\">Three\\\n</span>\n");
+    }
+
+    #[test]
+    fn trilium_auto_code_has_no_language() {
+        assert_eq!(md("<pre><code class=\"language-text-x-trilium-auto\">ip a\n</code></pre>"), "```\nip a\n```\n");
     }
 
     #[test]
