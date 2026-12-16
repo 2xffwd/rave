@@ -357,6 +357,47 @@ async fn a_selection_exports_oldest_first_and_leaves_out_what_is_gone() {
     assert!(status.is_client_error(), "{status}");
 }
 
+/// Conversation rows (a folder's list with conversations on): each row's
+/// whole conversation, also the reply in Sent, not only the row's message.
+#[tokio::test]
+async fn conversation_rows_export_their_whole_conversations() {
+    let t = TagTestApp::mbox_app();
+    let inbox = t.fid("INBOX");
+    let (status, ticket) = t.prepare(serde_json::json!({ "kind": "threads", "messages": [{ "folder": inbox, "uid": 11 }] })).await;
+    assert_eq!(status, StatusCode::OK, "{ticket}");
+    assert_eq!(ticket["count"], 3, "the row's message, the one it answers and the reply in Sent: {ticket}");
+    assert_eq!(ticket["fileName"], "Project plan.mbox");
+    let body = t.download(ticket["token"].as_str().unwrap()).await.into_body().collect().await.unwrap().to_bytes();
+    let entries = read_mboxrd(&body);
+    assert_eq!(entries.iter().map(|e| e.1.clone()).collect::<Vec<_>>(), vec![with_attachment(), reply_with_from_lines(), sent_reply()]);
+
+    // Two rows: both conversations, oldest first, each message once (the
+    // archived copy too, and a second row of the same conversation adds
+    // nothing); a row gone is left out.
+    let (status, ticket) = t
+        .prepare(serde_json::json!({ "kind": "threads", "messages": [
+            { "folder": inbox, "uid": 11 },
+            { "folder": inbox, "uid": 12 },
+            { "folder": t.fid("Archive"), "uid": 7 },
+            { "folder": inbox, "uid": 99 },
+        ]}))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{ticket}");
+    assert_eq!(ticket["count"], 4, "{ticket}");
+    assert!(ticket["fileName"].as_str().unwrap().starts_with("conversations "), "{ticket}");
+    let body = t.download(ticket["token"].as_str().unwrap()).await.into_body().collect().await.unwrap().to_bytes();
+    let entries = read_mboxrd(&body);
+    assert_eq!(entries.len(), 4);
+    assert_eq!(entries[0].1, unrelated());
+    assert_eq!(entries[3].1, sent_reply());
+
+    // Nothing selected, or every row gone: refused.
+    let (status, _) = t.prepare(serde_json::json!({ "kind": "threads", "messages": [] })).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = t.prepare(serde_json::json!({ "kind": "threads", "messages": [{ "folder": inbox, "uid": 99 }] })).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
 #[tokio::test]
 async fn a_folder_exports_every_message_the_server_lists() {
     let mock = MockImapClient::new().with_mailbox(&[("Lists", 3)]).with_raw_messages(vec![

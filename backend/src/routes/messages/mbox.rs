@@ -65,6 +65,11 @@ pub enum MboxSelection {
     /// Messages picked in the list (one folder, a tag's list or search
     /// results across folders).
     Messages { messages: Vec<MessageRef> },
+    /// Conversation rows picked in a folder's list (conversations on): each
+    /// row's whole conversation across folders, as [`MboxSelection::Thread`]
+    /// gives it, so a row with your reply in Sent exports both. Rows already
+    /// gone are left out; all of them gone is 404.
+    Threads { messages: Vec<MessageRef> },
     /// Every message in a folder, as the IMAP server lists it now.
     Folder { folder: FolderId },
     /// "Select all N matching": every message of a folder's list (with its
@@ -241,6 +246,56 @@ async fn resolve(
                 .collect();
             let stem = members.iter().map(|m| thread_stem(&m.subject)).find(|s| !s.is_empty()).unwrap_or_default();
             Ok((members.into_iter().map(|m| (m.folder, m.uid)).collect(), mbox_filename(&stem, "conversation")))
+        }
+        MboxSelection::Threads { messages } => {
+            if messages.is_empty() {
+                return Err(AppError::BadRequest("No messages selected".to_string()));
+            }
+            if messages.len() > MAX_SELECTED {
+                return Err(AppError::BadRequest(format!("At most {MAX_SELECTED} messages at a time")));
+            }
+            let rows = messages.iter().map(|m| Ok((cipher.decrypt(&m.folder)?, m.uid))).collect::<Result<Vec<_>, AppError>>()?;
+            let (members, conversations) = db::pool::with_user_db(db_pool_manager, &session.user_hash, move |conn| {
+                let mut members = Vec::new();
+                let mut conversations = 0usize;
+                let mut seen_rows = HashSet::new();
+                for (folder, uid) in rows {
+                    if seen_rows.contains(&(folder.clone(), uid)) {
+                        continue;
+                    }
+                    let Some(thread) = super::thread_members(conn, &folder, uid)? else { continue };
+                    // A second row of the same conversation (another folder's) adds nothing.
+                    seen_rows.extend(thread.iter().map(|m| (m.folder.clone(), m.uid)));
+                    conversations += 1;
+                    members.extend(thread);
+                }
+                Ok((members, conversations))
+            })
+            .await
+            .map_err(AppError::InternalError)?;
+            if members.is_empty() {
+                let first = &messages[0];
+                return Err(not_found(&cipher.decrypt(&first.folder)?, first.uid));
+            }
+            // Each message once, and the same message in two folders (a copy
+            // in the archive, say) once, as for one conversation.
+            let (mut seen_refs, mut seen_ids) = (HashSet::new(), HashSet::new());
+            let mut members: Vec<_> = members
+                .into_iter()
+                .filter(|m| seen_refs.insert((m.folder.clone(), m.uid)))
+                .filter(|m| m.message_id.as_deref().filter(|id| !id.is_empty()).is_none_or(|id| seen_ids.insert(id.to_string())))
+                .collect();
+            if members.len() > MAX_SELECTED {
+                return Err(AppError::BadRequest(format!("At most {MAX_SELECTED} messages at a time")));
+            }
+            members.sort_by_key(|m| m.date_epoch);
+            let name = if conversations == 1 {
+                let stem = members.iter().map(|m| thread_stem(&m.subject)).find(|s| !s.is_empty()).unwrap_or_default();
+                mbox_filename(&stem, "conversation")
+            } else {
+                mbox_filename(&format!("conversations {}", chrono::Utc::now().format("%Y-%m-%d")), "conversations")
+            };
+            Ok((members.into_iter().map(|m| (m.folder, m.uid)).collect(), name))
         }
         MboxSelection::Messages { messages } => {
             if messages.is_empty() {
