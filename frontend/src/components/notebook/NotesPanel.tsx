@@ -267,14 +267,16 @@ export function NotesPanel() {
       <div className="flex h-full min-h-0 flex-col" data-testid="notes-sidebar">
         <div className="flex flex-col gap-2 border-b border-border p-2">
           {!isMobile && searchField}
-          <div className="flex gap-1">
-            <Button size="sm" variant="outline" className="flex-1" onClick={() => then(newHere)} disabled={create.isPending} data-testid="notes-new">
-              <Plus className="size-4" />
-              {t("newNote")}
+          {/* A narrow sidebar shows the two buttons as icons (the label stays in the tooltip),
+              and a label that still does not fit is cut, so neither button runs past the edge. */}
+          <div className="@container flex gap-1">
+            <Button size="sm" variant="outline" className="min-w-0 flex-1" title={t("newNote")} onClick={() => then(newHere)} disabled={create.isPending} data-testid="notes-new">
+              <Plus className="size-4 shrink-0" />
+              <span className="hidden truncate @[14rem]:inline">{t("newNote")}</span>
             </Button>
-            <Button size="sm" variant="outline" className="flex-1" onClick={() => then(() => void today())} disabled={opening} data-testid="notes-today">
-              {opening ? <Loader2 className="size-4 animate-spin" /> : <CalendarCheck className="size-4" />}
-              {t("today")}
+            <Button size="sm" variant="outline" className="min-w-0 flex-1" title={t("today")} onClick={() => then(() => void today())} disabled={opening} data-testid="notes-today">
+              {opening ? <Loader2 className="size-4 shrink-0 animate-spin" /> : <CalendarCheck className="size-4 shrink-0" />}
+              <span className="hidden truncate @[14rem]:inline">{t("today")}</span>
             </Button>
           </div>
         </div>
