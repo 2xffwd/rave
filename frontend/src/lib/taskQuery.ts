@@ -1,7 +1,8 @@
 /**
  * The search over one list or board, in the page: the same words and
  * operators as the search over all lists (backend tasks::marks::Query):
- * words in the title or notes (all of them, any case), `#12` (a card number),
+ * words in the title or notes (all of them, any case), `#12` (a card number,
+ * or a GitHub #12 named in the title or notes),
  * `label:name` and `milestone:name` (`none`, or `open` for any open one);
  * a name with spaces in quotes.
  */
@@ -70,8 +71,10 @@ export function matchesTaskQuery(
   q: TaskQuery,
   marks?: { labels?: BoardLabel[]; milestones?: BoardMilestone[] },
 ): boolean {
-  if (q.number !== null && task.number !== q.number) return false;
   const text = `${task.title}\n${task.notes}`.toLowerCase();
+  // `#12`: the card's own number, or a GitHub issue or pull request #12 the card names
+  // (synced cards carry it in the title or notes, and their board number differs).
+  if (q.number !== null && task.number !== q.number && !new RegExp(`#${q.number}(?!\\d)`).test(text)) return false;
   if (!q.words.every((w) => text.includes(w))) return false;
   for (const want of q.labels) {
     const label = byIdOrName(marks?.labels, want);

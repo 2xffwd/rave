@@ -48,6 +48,7 @@ version may change configuration or behaviour. Details of each change are in
 
 ### Fixed
 
+- **Searching a board for `#126` missed the card of GitHub's #126:** synced cards name the issue or pull request in their title with a board number of their own; `#N` in a board's search now finds both.
 - **Settings → Mobile followed the tab bar only partly:** Compose stayed in the bar on a foldable's inner screen or a small tablet (that layout has no floating button) though it could be unticked; the row is now ticked and locked there with a note. *Search everything* was always in More's sheet; it now shows there only when Search is chosen as a tab (phones reach it from the menu too).
 - **Compact list on phones** ([#126](https://github.com/henrikekblad/rave/pull/126), thanks @2xffwd). With the compact density, phones got the desktop's one-line row squeezed to the screen width; they now keep the phone's three-line rows (sender and date, subject, preview) in either density.
 - **An agent could cut a task's notes to 1,000 characters by writing back what `list_tasks` showed.** `list_tasks` cuts long notes for listing; it now marks them (`notes_truncated`, with the full length in `notes_chars`), the new MCP tool `get_task` (scope `tasks.read`) gives one task with its notes whole, and `update_task` / `update_tasks` refuse notes that are exactly that cut part of longer notes, pointing the agent to `get_task` or `notes_append`. See [MCP](docs/mcp.md).

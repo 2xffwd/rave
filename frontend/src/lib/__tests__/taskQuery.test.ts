@@ -39,4 +39,13 @@ describe("the search over one list or board", () => {
     // Without the board's names a label cannot match.
     expect(matchesTaskQuery(task(), parseTaskQuery("label:l1"))).toBe(false);
   });
+
+  it("#N also finds the card that names GitHub #N, not one that only names a longer number", () => {
+    const q = parseTaskQuery("#126");
+    const card = (title: string, number: number) => ({ title, notes: "", number, labels: [], milestone: null });
+    expect(matchesTaskQuery(card("PR #126: Mail list rows", 128), q)).toBe(true);
+    expect(matchesTaskQuery(card("Something else", 126), q)).toBe(true);
+    expect(matchesTaskQuery(card("PR #1260: Other", 7), q)).toBe(false);
+    expect(matchesTaskQuery(card("Unrelated", 128), q)).toBe(false);
+  });
 });
