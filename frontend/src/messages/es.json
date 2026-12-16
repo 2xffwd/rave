@@ -5132,6 +5132,9 @@
     "recordAudio": "Grabar un clip de audio",
     "recordVideo": "Grabar un clip de vídeo",
     "uploadFile": "Subir un archivo",
+    "fromFiles": "Desde Archivos",
+    "fromImmich": "Desde Immich",
+    "addFromFailed": "No se pudo añadir {name}: {error}",
     "recordVoice": "Grabar un mensaje de voz",
     "recording": "Grabando",
     "cancelRecording": "Descartar la grabación",
@@ -5811,7 +5814,8 @@
       "saveEditedHint": "La imagen editada se guarda como copia en Archivos. La foto en Immich no cambia.",
       "searchPlaceholder": "Buscar en Immich (p. ej. playa al atardecer)",
       "searchLabel": "Buscar en Immich",
-      "problem": "Immich no funciona con la conexión guardada. Corrígelo en Ajustes → Cuentas."
+      "problem": "Immich no funciona con la conexión guardada. Corrígelo en Ajustes → Cuentas.",
+      "chatPhotosOnly": "Las fotos se envían como la vista previa de Immich (unos 1440 px), no el original. Los vídeos no se pueden enviar desde aquí: guarda el vídeo en Archivos y envíalo desde allí."
     },
     "share": {
       "open": "Compartir…",

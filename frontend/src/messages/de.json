@@ -5132,6 +5132,9 @@
     "recordAudio": "Audioclip aufnehmen",
     "recordVideo": "Videoclip aufnehmen",
     "uploadFile": "Datei hochladen",
+    "fromFiles": "Aus Dateien",
+    "fromImmich": "Aus Immich",
+    "addFromFailed": "{name} konnte nicht hinzugefügt werden: {error}",
     "recordVoice": "Sprachnachricht aufnehmen",
     "recording": "Aufnahme läuft",
     "cancelRecording": "Aufnahme verwerfen",
@@ -5811,7 +5814,8 @@
       "saveEditedHint": "Das bearbeitete Bild wird als Kopie in Dateien gespeichert. Das Foto in Immich bleibt unverändert.",
       "searchPlaceholder": "In Immich suchen (z. B. Strand bei Sonnenuntergang)",
       "searchLabel": "In Immich suchen",
-      "problem": "Immich funktioniert mit der gespeicherten Verbindung nicht. Beheben Sie das unter Einstellungen → Konten."
+      "problem": "Immich funktioniert mit der gespeicherten Verbindung nicht. Beheben Sie das unter Einstellungen → Konten.",
+      "chatPhotosOnly": "Fotos werden als Vorschaubild von Immich (etwa 1440 px) gesendet, nicht als Original. Videos lassen sich hier nicht senden: Speichere das Video zuerst in Dateien und sende es von dort."
     },
     "share": {
       "open": "Teilen…",

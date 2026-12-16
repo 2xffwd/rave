@@ -5132,6 +5132,9 @@
     "recordAudio": "Audiofragment opnemen",
     "recordVideo": "Videofragment opnemen",
     "uploadFile": "Bestand uploaden",
+    "fromFiles": "Uit Bestanden",
+    "fromImmich": "Uit Immich",
+    "addFromFailed": "{name} kon niet worden toegevoegd: {error}",
     "recordVoice": "Spraakbericht opnemen",
     "recording": "Opname loopt",
     "cancelRecording": "Opname weggooien",
@@ -5811,7 +5814,8 @@
       "saveEditedHint": "De bewerkte afbeelding wordt als kopie in Bestanden opgeslagen. De foto in Immich verandert niet.",
       "searchPlaceholder": "Zoeken in Immich (bijv. strand bij zonsondergang)",
       "searchLabel": "Zoeken in Immich",
-      "problem": "Immich werkt niet met de opgeslagen verbinding. Los het op via Instellingen → Accounts."
+      "problem": "Immich werkt niet met de opgeslagen verbinding. Los het op via Instellingen → Accounts.",
+      "chatPhotosOnly": "Foto's gaan als de voorbeeldafbeelding van Immich (ongeveer 1440 px), niet het origineel. Video's kunnen hier niet worden verstuurd: bewaar de video eerst in Bestanden en verstuur hem van daaruit."
     },
     "share": {
       "open": "Delen…",

@@ -5132,6 +5132,9 @@
     "recordAudio": "Ta opp et lydklipp",
     "recordVideo": "Ta opp et videoklipp",
     "uploadFile": "Last opp en fil",
+    "fromFiles": "Fra Filer",
+    "fromImmich": "Fra Immich",
+    "addFromFailed": "{name} kunne ikke legges til: {error}",
     "recordVoice": "Ta opp en talemelding",
     "recording": "Tar opp",
     "cancelRecording": "Kast opptaket",
@@ -5811,7 +5814,8 @@
       "saveEditedHint": "Det redigerte bildet lagres som en kopi i Filer. Bildet i Immich endres ikke.",
       "searchPlaceholder": "Søk i Immich (f.eks. strand i solnedgang)",
       "searchLabel": "Søk i Immich",
-      "problem": "Immich fungerer ikke med den lagrede tilkoblingen. Rett det i Innstillinger → Kontoer."
+      "problem": "Immich fungerer ikke med den lagrede tilkoblingen. Rett det i Innstillinger → Kontoer.",
+      "chatPhotosOnly": "Bilder sendes som Immichs forhåndsvisning (ca. 1440 px), ikke originalen. Videoer kan ikke sendes herfra: lagre videoen i Filer først og send den derfra."
     },
     "share": {
       "open": "Del…",

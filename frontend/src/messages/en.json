@@ -5132,6 +5132,9 @@
     "recordAudio": "Record an audio clip",
     "recordVideo": "Record a video clip",
     "uploadFile": "Upload a file",
+    "fromFiles": "From Files",
+    "fromImmich": "From Immich",
+    "addFromFailed": "{name} could not be added: {error}",
     "recordVoice": "Record a voice message",
     "recording": "Recording",
     "cancelRecording": "Throw away the recording",
@@ -5811,7 +5814,8 @@
       "saveEditedHint": "The edited picture is saved as a copy in Files. The photo in Immich is not changed.",
       "searchPlaceholder": "Search Immich (e.g. beach at sunset)",
       "searchLabel": "Search Immich",
-      "problem": "Immich does not work with the saved connection. Fix it in Settings → Accounts."
+      "problem": "Immich does not work with the saved connection. Fix it in Settings → Accounts.",
+      "chatPhotosOnly": "Photos go as Immich's preview picture (about 1440 px), not the original. Videos can't be sent from here: save one to Files first and send it from there."
     },
     "share": {
       "open": "Share…",

@@ -5132,6 +5132,9 @@
     "recordAudio": "Registra un clip audio",
     "recordVideo": "Registra un clip video",
     "uploadFile": "Carica un file",
+    "fromFiles": "Da File",
+    "fromImmich": "Da Immich",
+    "addFromFailed": "Impossibile aggiungere {name}: {error}",
     "recordVoice": "Registra un messaggio vocale",
     "recording": "Registrazione in corso",
     "cancelRecording": "Scarta la registrazione",
@@ -5811,7 +5814,8 @@
       "saveEditedHint": "L’immagine modificata viene salvata come copia in File. La foto in Immich non cambia.",
       "searchPlaceholder": "Cerca in Immich (es. spiaggia al tramonto)",
       "searchLabel": "Cerca in Immich",
-      "problem": "Immich non funziona con la connessione salvata. Correggila in Impostazioni → Account."
+      "problem": "Immich non funziona con la connessione salvata. Correggila in Impostazioni → Account.",
+      "chatPhotosOnly": "Le foto vengono inviate come anteprima di Immich (circa 1440 px), non l'originale. I video non si possono inviare da qui: salva prima il video in File e invialo da lì."
     },
     "share": {
       "open": "Condividi…",

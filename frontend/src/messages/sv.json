@@ -5132,6 +5132,9 @@
     "recordAudio": "Spela in ett ljudklipp",
     "recordVideo": "Spela in ett videoklipp",
     "uploadFile": "Ladda upp en fil",
+    "fromFiles": "Från Filer",
+    "fromImmich": "Från Immich",
+    "addFromFailed": "{name} kunde inte läggas till: {error}",
     "recordVoice": "Spela in ett röstmeddelande",
     "recording": "Spelar in",
     "cancelRecording": "Släng inspelningen",
@@ -5811,7 +5814,8 @@
       "saveEditedHint": "Den redigerade bilden sparas som en kopia i Filer. Fotot i Immich ändras inte.",
       "searchPlaceholder": "Sök i Immich (t.ex. strand i solnedgång)",
       "searchLabel": "Sök i Immich",
-      "problem": "Immich fungerar inte med den sparade anslutningen. Åtgärda det i Inställningar → Konton."
+      "problem": "Immich fungerar inte med den sparade anslutningen. Åtgärda det i Inställningar → Konton.",
+      "chatPhotosOnly": "Foton skickas som Immichs förhandsbild (cirka 1440 px), inte originalet. Videor kan inte skickas härifrån: spara videon i Filer först och skicka den därifrån."
     },
     "share": {
       "open": "Dela…",

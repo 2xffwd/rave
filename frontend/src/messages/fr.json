@@ -5132,6 +5132,9 @@
     "recordAudio": "Enregistrer un clip audio",
     "recordVideo": "Enregistrer un clip vidéo",
     "uploadFile": "Envoyer un fichier",
+    "fromFiles": "Depuis Fichiers",
+    "fromImmich": "Depuis Immich",
+    "addFromFailed": "Impossible d'ajouter {name} : {error}",
     "recordVoice": "Enregistrer un message vocal",
     "recording": "Enregistrement",
     "cancelRecording": "Jeter l'enregistrement",
@@ -5811,7 +5814,8 @@
       "saveEditedHint": "L’image modifiée est enregistrée comme copie dans Fichiers. La photo dans Immich n’est pas modifiée.",
       "searchPlaceholder": "Rechercher dans Immich (ex. plage au coucher du soleil)",
       "searchLabel": "Rechercher dans Immich",
-      "problem": "Immich ne fonctionne pas avec la connexion enregistrée. Corrigez-la dans Paramètres → Comptes."
+      "problem": "Immich ne fonctionne pas avec la connexion enregistrée. Corrigez-la dans Paramètres → Comptes.",
+      "chatPhotosOnly": "Les photos sont envoyées sous forme d'aperçu Immich (environ 1440 px), pas l'original. Les vidéos ne peuvent pas être envoyées d'ici : enregistrez d'abord la vidéo dans Fichiers, puis envoyez-la depuis Fichiers."
     },
     "share": {
       "open": "Partager…",

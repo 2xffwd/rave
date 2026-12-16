@@ -5132,6 +5132,9 @@
     "recordAudio": "Nauhoita äänileike",
     "recordVideo": "Nauhoita videoleike",
     "uploadFile": "Lataa tiedosto",
+    "fromFiles": "Tiedostoista",
+    "fromImmich": "Immichistä",
+    "addFromFailed": "Tiedostoa {name} ei voitu lisätä: {error}",
     "recordVoice": "Nauhoita ääniviesti",
     "recording": "Nauhoitetaan",
     "cancelRecording": "Hylkää nauhoitus",
@@ -5811,7 +5814,8 @@
       "saveEditedHint": "Muokattu kuva tallennetaan kopiona Tiedostoihin. Kuva Immichissä ei muutu.",
       "searchPlaceholder": "Hae Immichistä (esim. ranta auringonlaskussa)",
       "searchLabel": "Hae Immichistä",
-      "problem": "Immich ei toimi tallennetulla yhteydellä. Korjaa se kohdassa Asetukset → Tilit."
+      "problem": "Immich ei toimi tallennetulla yhteydellä. Korjaa se kohdassa Asetukset → Tilit.",
+      "chatPhotosOnly": "Kuvat lähetetään Immichin esikatselukuvana (noin 1440 px), ei alkuperäisenä. Videoita ei voi lähettää täältä: tallenna video ensin Tiedostoihin ja lähetä se sieltä."
     },
     "share": {
       "open": "Jaa…",
