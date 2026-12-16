@@ -223,7 +223,9 @@ API key, which stays on the Rave server (the browser never gets it).
   Files* has an *Immich* tab to pick photos (with search). Photos over the attachment limit
   (25 MB) cannot be attached. The editor's *Insert image → From Immich* puts photos in the
   message body instead, as Immich's preview (about 1440 px, any size of original); see
-  [inline images](mail.md#reading-and-writing).
+  [inline images](mail.md#reading-and-writing). In chat, **+ → From Immich** sends photos the
+  same way, as Immich's preview; videos are not offered there yet (see
+  [Chat](chat.md#what-you-can-do)).
 - **Quick edit** (turn, flip, crop, resize, in the preview) saves the edited picture **as a
   copy in Files** (pictures up to 256 MB). The photo in Immich is never changed: Rave only reads from Immich. Saving
   back would need a key that may upload and change photos, and is left for later.

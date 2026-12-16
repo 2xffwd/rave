@@ -129,6 +129,13 @@ The ☰ above the chat list (the **+** beside *Chat* on a wide screen) has two e
 - **+** for the camera, photos and videos, recording an audio or video clip, and uploading files;
   drop or paste files into the chat too. Files wait in the composer until you send. Uploads are up
   to 50 MB each, less where the network takes less.
+- **From Files and From Immich.** With [Files](files.md) on, **+** also offers **From Files**: pick
+  one or more files of any type (up to 50 MB each) and they are sent as the files themselves,
+  the same way as files from your computer, with the same limits and messages for what a network
+  does not take. With an [Immich](files.md#immich) server connected whose key may download,
+  **From Immich** picks photos, sent as Immich's preview (about 1440 px JPEG), never the
+  original. Videos cannot be sent from Immich yet: save one to Files first and send it from
+  there. In a thread's composer the files go into the thread.
 - **Voice messages** from the microphone button, sent as voice notes.
 - **@-mentions** of anyone in the chat, and emoji.
 - **Typed or pasted mentions.** A name written as `@Name` without picking it from the list (a
