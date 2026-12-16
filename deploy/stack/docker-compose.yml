@@ -283,7 +283,7 @@ services:
       - chat
 
   mautrix-whatsapp:
-    image: ${MAUTRIX_WHATSAPP_IMAGE:-dock.mau.dev/mautrix/whatsapp:v0.2611.0}
+    image: ${MAUTRIX_WHATSAPP_IMAGE:-dock.mau.dev/mautrix/whatsapp:v0.2612.0}
     profiles: ["chat"]
     # The wiring every bridge shares (the others below take it with <<:).
     <<: &chat-bridge
@@ -310,7 +310,7 @@ services:
       - whatsapp-data:/data
 
   mautrix-signal:
-    image: ${MAUTRIX_SIGNAL_IMAGE:-dock.mau.dev/mautrix/signal:v0.2611.0}
+    image: ${MAUTRIX_SIGNAL_IMAGE:-dock.mau.dev/mautrix/signal:v0.2612.0}
     profiles: ["chat"]
     restart: unless-stopped
     depends_on:
@@ -338,7 +338,7 @@ services:
   # as the two above.
   mautrix-telegram:
     <<: *chat-bridge
-    image: ${MAUTRIX_TELEGRAM_IMAGE:-dock.mau.dev/mautrix/telegram:v0.2611.0}
+    image: ${MAUTRIX_TELEGRAM_IMAGE:-dock.mau.dev/mautrix/telegram:v0.2612.0}
     profiles: ["telegram"]
     environment:
       BRIDGE: telegram
@@ -355,7 +355,7 @@ services:
 
   mautrix-gmessages:
     <<: *chat-bridge
-    image: ${MAUTRIX_GMESSAGES_IMAGE:-dock.mau.dev/mautrix/gmessages:v0.2611.0}
+    image: ${MAUTRIX_GMESSAGES_IMAGE:-dock.mau.dev/mautrix/gmessages:v0.2612.0}
     profiles: ["gmessages"]
     environment:
       BRIDGE: gmessages
@@ -371,7 +371,7 @@ services:
   # bridges with their own images.
   mautrix-facebook:
     <<: *chat-bridge
-    image: ${MAUTRIX_FACEBOOK_IMAGE:-dock.mau.dev/mautrix/meta:v0.2611.0}
+    image: ${MAUTRIX_FACEBOOK_IMAGE:-dock.mau.dev/mautrix/meta:v0.2612.0}
     profiles: ["facebook"]
     environment:
       BRIDGE: facebook
@@ -385,7 +385,7 @@ services:
 
   mautrix-instagram:
     <<: *chat-bridge
-    image: ${MAUTRIX_INSTAGRAM_IMAGE:-dock.mau.dev/mautrix/meta:ig-v0.2611.0}
+    image: ${MAUTRIX_INSTAGRAM_IMAGE:-dock.mau.dev/mautrix/meta:ig-v0.2612.0}
     profiles: ["instagram"]
     environment:
       BRIDGE: instagram
@@ -399,7 +399,7 @@ services:
 
   mautrix-slack:
     <<: *chat-bridge
-    image: ${MAUTRIX_SLACK_IMAGE:-dock.mau.dev/mautrix/slack:v0.2611.0}
+    image: ${MAUTRIX_SLACK_IMAGE:-dock.mau.dev/mautrix/slack:v0.2612.0}
     profiles: ["slack"]
     environment:
       BRIDGE: slack
