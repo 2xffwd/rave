@@ -617,6 +617,14 @@ export function BoardView({
   const [releasing, setReleasing] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const byColumn = useMemo(() => (board ? cardsByColumn(board) : new Map<string, BoardCard[]>()), [board]);
+  // Searching on a wide screen: bring the first column with a match into view, so a match
+  // in a column off to the right (Done, say) is not missed.
+  const firstHit = searching && !isMobile ? (board?.columns.find((c) => (byColumn.get(c.id)?.length ?? 0) > 0)?.id ?? null) : null;
+  useEffect(() => {
+    if (!firstHit) return;
+    const el = Array.from(document.querySelectorAll<HTMLElement>('[data-testid="board-column"]')).find((c) => c.dataset.column === firstHit);
+    el?.scrollIntoView?.({ block: "nearest", inline: "nearest", behavior: "smooth" });
+  }, [firstHit, query]);
   const archived = useMemo(() => board?.cards.filter((c) => c.archived) ?? [], [board]);
   // The shown column's tab stays in view when a swipe or a card's move changes it.
   useEffect(() => {
