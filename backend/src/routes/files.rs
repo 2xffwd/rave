@@ -2122,20 +2122,39 @@ pub(crate) async fn save_agent_file(
     save_copy_as(services, session, saved, data, created_by).await
 }
 
-async fn save_copy_as(services: &AppServices, session: &SessionState, saved: Saved, data: Vec<u8>, created_by: String) -> Result<Response, AppError> {
-    let store = store_for(services, session).await?;
+/// The user's quota and the room it leaves now (`u64::MAX`: no quota).
+async fn quota_and_room(services: &AppServices, session: &SessionState) -> Result<(Option<u64>, u64), AppError> {
     let quota = quota(services, session).await?;
     let used = run(services, session, |c| fdb::usage(c).map(|u| u.used)).await?;
-    let room = quota.map(|q| q.saturating_sub(used)).unwrap_or(u64::MAX);
+    Ok((quota, quota.map(|q| q.saturating_sub(used)).unwrap_or(u64::MAX)))
+}
+
+async fn save_copy_as(services: &AppServices, session: &SessionState, saved: Saved, data: Vec<u8>, created_by: String) -> Result<Response, AppError> {
+    let store = store_for(services, session).await?;
+    let (quota, room) = quota_and_room(services, session).await?;
     let mut slot = upload_slot(&store)?;
     let staged = store::stage_bytes(&store, data, crate::files::max_upload_bytes(&services.config), room, &mut slot).await.map_err(stage_error)?;
+    save_staged(services, session, &store, saved, staged, quota, created_by).await
+}
+
+/// A staged blob as a new file ([`save_copy_as`], [`save_streamed`]): the
+/// rows written under the user's lock, the quota checked exactly there.
+async fn save_staged(
+    services: &AppServices,
+    session: &SessionState,
+    store: &Store,
+    saved: Saved,
+    staged: store::Staged,
+    quota: Option<u64>,
+    created_by: String,
+) -> Result<Response, AppError> {
     let Saved { parent, name, mime, source, default_folder, tags_of } = saved;
     let has_default = default_folder.is_some();
     let content = NewContent { sha256: staged.sha256.clone(), size: staged.size, mime, created_by, note: None, source };
 
     let lock = store::lock(&session.user_hash);
     let held = lock.lock().await;
-    place(&store, staged).await?;
+    place(store, staged).await?;
     let cipher = cipher(session);
     let now = crate::files::now();
     let written = run(services, session, {
@@ -2163,7 +2182,7 @@ async fn save_copy_as(services: &AppServices, session: &SessionState, saved: Sav
     let f = match written {
         Ok(f) => f,
         Err(e) => {
-            forget_unused_blob(services, session, &store, &content.sha256).await;
+            forget_unused_blob(services, session, store, &content.sha256).await;
             return Err(e);
         }
     };
@@ -2292,6 +2311,60 @@ pub(crate) async fn save_from_elsewhere(services: &AppServices, session: &Sessio
     }
     let saved = Saved { parent, name, mime, source, default_folder: Some(default_folder), tags_of: None };
     save_copy(services, session, saved, data).await
+}
+
+/// A file from elsewhere checked before its bytes are fetched
+/// ([`check_incoming`]), to save as it streams in ([`save_streamed`]).
+pub(crate) struct Incoming {
+    store: Store,
+    saved: Saved,
+    quota: Option<u64>,
+    room: u64,
+}
+
+/// Before a file from elsewhere is fetched (an Immich original): its name,
+/// the folder chosen (there, not in the trash), and whether `size` (what
+/// the source says; 0: not known) fits the upload limit and what the quota
+/// leaves. A file that cannot be kept is refused here, before a byte of it
+/// is read. `what.image_ops` is not used (edits are made in memory, with
+/// [`save_from_elsewhere`]).
+pub(crate) async fn check_incoming(services: &AppServices, session: &SessionState, what: FromElsewhere, size: u64) -> Result<Incoming, AppError> {
+    let FromElsewhere { parent, name, fallback, sent_mime, image_ops: _, source, default_folder } = what;
+    let name = match name.as_deref() {
+        Some(n) => names::clean_name(n).map_err(|e| files_error(FilesError::BadName(e)))?,
+        None => names::sanitize(&fallback, "file"),
+    };
+    let mime = kinds::mime_for(&name, Some(sent_mime.as_str()).filter(|m| !m.is_empty()));
+    run(services, session, move |c| fdb::live_folder(c, parent)).await?;
+    if size > crate::files::max_upload_bytes(&services.config) {
+        return Err(files_error(FilesError::TooLarge));
+    }
+    let store = store_for(services, session).await?;
+    let (quota, room) = quota_and_room(services, session).await?;
+    if size > room {
+        return Err(files_error(FilesError::OverQuota));
+    }
+    let saved = Saved { parent, name, mime, source, default_folder: Some(default_folder), tags_of: None };
+    Ok(Incoming { store, saved, quota, room })
+}
+
+/// Save a file checked with [`check_incoming`] as its `body` streams in:
+/// staged in the store's `tmp/` a chunk at a time (never the whole file in
+/// memory), stopped at the upload limit or what the quota leaves. A body
+/// that breaks off is `broke`'s error. Answers 201 with the file.
+pub(crate) async fn save_streamed<S, E>(services: &AppServices, session: &SessionState, incoming: Incoming, body: S, broke: impl FnOnce(String) -> AppError) -> Result<Response, AppError>
+where
+    S: futures::Stream<Item = Result<axum::body::Bytes, E>> + Unpin,
+    E: std::fmt::Display,
+{
+    let Incoming { store, saved, quota, room } = incoming;
+    let mut slot = upload_slot(&store)?;
+    let staged = match store::stage(&store, body, crate::files::max_upload_bytes(&services.config), room, &mut slot).await {
+        Ok(s) => s,
+        Err(StageError::Body(e)) => return Err(broke(e)),
+        Err(e) => return Err(stage_error(e)),
+    };
+    save_staged(services, session, &store, saved, staged, quota, "web".into()).await
 }
 
 /// A file over the upload limit (`FILES_TOO_LARGE`).

@@ -2,6 +2,7 @@
 //! uses, answering as Immich 3.4 does), and the pure parts: addresses,
 //! search bodies, pages, assets, the stored account.
 
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use axum::extract::{Path, State};
@@ -25,11 +26,22 @@ pub(crate) const MISSING: &str = "00000000-0000-4000-8000-000000000000";
 /// An asset whose original breaks off after a few bytes.
 pub(crate) const BROKEN: &str = "0b0b0b0b-0000-4000-8000-000000000000";
 
-/// The stand-in's state: the search bodies it was sent, the bytes of the originals.
+/// The stand-in's state: the search bodies it was sent, the bytes of the
+/// originals, and how originals are sent and were asked for.
 #[derive(Clone, Default)]
 pub(crate) struct Mock {
     pub bodies: Arc<Mutex<Vec<(String, Value)>>>,
     pub original: Arc<Mutex<Vec<u8>>>,
+    /// The size an asset says it has (`exifInfo.fileSizeInByte`); 0: the usual.
+    pub size: Arc<AtomicU64>,
+    /// Originals in 64 KiB chunks without a `Content-Length`.
+    pub chunked: Arc<AtomicBool>,
+    /// Wait this long before answering an original.
+    pub delay_ms: Arc<AtomicU64>,
+    /// Originals asked for, being answered now, and the most at once.
+    pub downloads: Arc<AtomicUsize>,
+    pub running: Arc<AtomicUsize>,
+    pub most: Arc<AtomicUsize>,
 }
 
 fn permissions(key: &str) -> Option<Vec<&'static str>> {
@@ -143,12 +155,20 @@ pub(crate) async fn serve(mock: Mock) -> String {
         )
         .route(
             "/api/assets/{id}",
-            get(|Path(id): Path<String>, h: HeaderMap| async move {
+            get(|State(m): State<Mock>, Path(id): Path<String>, h: HeaderMap| async move {
                 if let Some(r) = refuse(&h, "asset.read") {
                     return r;
                 }
-                match assets().into_iter().find(|a| a["id"] == id.as_str()) {
-                    Some(a) => Json(a).into_response(),
+                let mut all = assets();
+                all.push(asset_json(BROKEN, "broken.jpg", "IMAGE", "image/jpeg", "2026-08-01T10:00:00.000Z"));
+                match all.into_iter().find(|a| a["id"] == id.as_str()) {
+                    Some(mut a) => {
+                        let size = m.size.load(Ordering::SeqCst);
+                        if size > 0 {
+                            a["exifInfo"]["fileSizeInByte"] = json!(size);
+                        }
+                        Json(a).into_response()
+                    }
                     None => (StatusCode::BAD_REQUEST, Json(json!({"message": "Not found or no asset.read access"}))).into_response(),
                 }
             }),
@@ -175,6 +195,11 @@ pub(crate) async fn serve(mock: Mock) -> String {
                 if let Some(r) = refuse(&h, "asset.download") {
                     return r;
                 }
+                m.downloads.fetch_add(1, Ordering::SeqCst);
+                let now = m.running.fetch_add(1, Ordering::SeqCst) + 1;
+                m.most.fetch_max(now, Ordering::SeqCst);
+                tokio::time::sleep(std::time::Duration::from_millis(m.delay_ms.load(Ordering::SeqCst))).await;
+                m.running.fetch_sub(1, Ordering::SeqCst);
                 if id == BROKEN {
                     // Some bytes and the headers first, then the break.
                     use futures::StreamExt;
@@ -189,6 +214,10 @@ pub(crate) async fn serve(mock: Mock) -> String {
                     return ([("content-type", "image/jpeg")], axum::body::Body::from_stream(parts)).into_response();
                 }
                 let data = m.original.lock().unwrap().clone();
+                if m.chunked.load(Ordering::SeqCst) {
+                    let parts: Vec<Result<axum::body::Bytes, std::io::Error>> = data.chunks(64 * 1024).map(|c| Ok(axum::body::Bytes::copy_from_slice(c))).collect();
+                    return ([("content-type", "image/jpeg")], axum::body::Body::from_stream(futures::stream::iter(parts))).into_response();
+                }
                 if let Some(range) = h.get("range").and_then(|v| v.to_str().ok()) {
                     let (a, b) = range.trim_start_matches("bytes=").split_once('-').unwrap();
                     let (a, b): (usize, usize) = (a.parse().unwrap(), b.parse().unwrap());

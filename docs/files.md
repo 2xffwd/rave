@@ -213,12 +213,14 @@ API key, which stays on the Rave server (the browser never gets it).
 - **Preview** shows the original of JPEG, PNG, WebP, GIF and TIFF pictures and of videos, and
   Immich's JPEG preview of the rest (HEIC, RAW), so every photo can be seen in any browser.
 - **Actions** (the tile's ⋯ menu, and in the preview): download, *Save to Files* (a copy in
-  *Saved from Immich*, or a folder you choose), *Send by mail* (a new message with the
+  *Saved from Immich*, or a folder you choose; the size Immich gives is checked against the
+  upload limit and your quota first, then the original streams into Files, two at a time per
+  user), *Send by mail* (a new message with the
   original attached) and *Attach to the open draft*. In the mail composer, *Attach from
   Files* has an *Immich* tab to pick photos (with search). Photos over the attachment limit
   (25 MB) cannot be attached.
 - **Quick edit** (turn, flip, crop, resize, in the preview) saves the edited picture **as a
-  copy in Files**. The photo in Immich is never changed: Rave only reads from Immich. Saving
+  copy in Files** (pictures up to 256 MB). The photo in Immich is never changed: Rave only reads from Immich. Saving
   back would need a key that may upload and change photos, and is left for later.
 
 The server must be reachable from the Rave server: public servers over https, servers on your

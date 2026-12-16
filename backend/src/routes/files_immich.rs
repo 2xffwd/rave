@@ -319,7 +319,22 @@ pub async fn original(
     Ok(res)
 }
 
-/// `POST /api/files/sources/immich/save`
+/// Saves from Immich one user may have running at once: each holds an
+/// upload slot and a stream from Immich (or, edited, a picture in memory).
+/// More wait their turn.
+pub const SAVES_PER_USER: usize = 2;
+
+static SAVE_SLOTS: crate::files::mail_thumbs::UserGate = crate::files::mail_thumbs::UserGate::new(SAVES_PER_USER);
+
+/// The largest picture saved with quick edits: it is read into memory to
+/// be edited (a 50-megapixel picture is far less, even uncompressed TIFF).
+pub const MAX_EDIT_BYTES: u64 = 256 << 20;
+
+/// `POST /api/files/sources/immich/save`: the folder, the name and the
+/// quota are checked with the size Immich gives before the original is
+/// fetched; then it streams into Files (never whole in memory), within the
+/// upload limit and the quota. With quick edits the picture is edited in
+/// memory, at most [`MAX_EDIT_BYTES`].
 pub async fn save(Extension(session): Extension<SessionState>, services: AppServices, Json(body): Json<ImmichSaveBody>) -> Result<Response, AppError> {
     immich::checked_id(&body.asset_id).map_err(fail_error)?;
     if let Some(ops) = &body.image_ops {
@@ -328,19 +343,34 @@ pub async fn save(Extension(session): Extension<SessionState>, services: AppServ
     let (svc, conn, s) = connection(&services, &session.user_hash).await?;
     needs(&s, immich::DOWNLOAD)?;
     let asset = svc.asset(&conn, &body.asset_id).await.map_err(fail_error)?;
-    let max = crate::files::max_upload_bytes(&services.config);
-    let (data, mime, _) = svc.original_bytes(&conn, &body.asset_id, max).await.map_err(fail_error)?;
-    let sent = if asset.content_type.is_empty() { mime } else { asset.content_type.clone() };
+    let size = asset.size;
     let what = super::files::FromElsewhere {
         parent: body.parent_id,
         name: body.name,
         fallback: asset.filename,
-        sent_mime: sent,
+        sent_mime: asset.content_type,
         image_ops: body.image_ops,
         source: format!("immich:{}", asset.id),
         default_folder: super::files::SAVED_FROM_IMMICH,
     };
-    super::files::save_from_elsewhere(&services, &session, what, data).await
+    if what.image_ops.is_some() {
+        let max = crate::files::max_upload_bytes(&services.config).min(MAX_EDIT_BYTES);
+        if size > max {
+            return Err(super::files::too_large());
+        }
+        let _slot = SAVE_SLOTS.slot(&session.user_hash).await;
+        let (data, _, _) = svc.original_bytes(&conn, &body.asset_id, max).await.map_err(fail_error)?;
+        return super::files::save_from_elsewhere(&services, &session, what, data).await;
+    }
+    // Refused here (folder, name, size, quota) before a byte is fetched.
+    let incoming = super::files::check_incoming(&services, &session, what, size).await?;
+    let _slot = SAVE_SLOTS.slot(&session.user_hash).await;
+    let resp = svc.original(&conn, &body.asset_id, None).await.map_err(fail_error)?;
+    if resp.content_length().is_some_and(|n| n > crate::files::max_upload_bytes(&services.config)) {
+        return Err(super::files::too_large());
+    }
+    let broke = |why: String| coded(StatusCode::BAD_GATEWAY, codes::IMMICH_UNREACHABLE, "The Immich server could not be reached").with_detail(why);
+    super::files::save_streamed(&services, &session, incoming, immich::body_stream(resp), broke).await
 }
 
 #[cfg(test)]

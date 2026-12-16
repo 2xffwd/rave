@@ -7,6 +7,7 @@
 use super::*;
 use crate::immich::tests::{ALBUM, BEACH, KEY, MISSING, Mock, READ_KEY, VIEW_KEY, serve};
 use serde_json::json;
+use std::sync::atomic::Ordering;
 
 const USER: &str = "alice@example.com";
 
@@ -18,15 +19,21 @@ struct Env {
 }
 
 fn env(files: bool) -> Env {
+    env_for(USER, |c| c.files_enabled = files)
+}
+
+/// Files on for `user`, with the config as `tweak` leaves it.
+fn env_for(user: &str, tweak: impl FnOnce(&mut crate::config::AppConfig)) -> Env {
     crate::immich::install_for_tests();
     let data = TempDir::new().unwrap();
     let static_dir = setup_static_dir();
     let data_path = data.path().to_str().unwrap().to_string();
     let mut config = (*test_config_with_imap(static_dir.path().to_str().unwrap(), &data_path)).clone();
-    config.files_enabled = files;
+    config.files_enabled = true;
+    tweak(&mut config);
     let store = test_store();
-    let auth = setup_test_account(&store, USER);
-    let hash = crate::auth::user_data::hash_email(USER);
+    let auth = setup_test_account(&store, user);
+    let hash = crate::auth::user_data::hash_email(user);
     provision_user_db(&data_path, &hash);
     let services = AppServices {
         config: Arc::new(config),
@@ -194,4 +201,77 @@ async fn a_view_only_key_browses_but_does_not_download() {
     assert_eq!((status, body["error"]["detail"].as_str()), (StatusCode::FORBIDDEN, Some("album.read")));
     let (status, body) = e.json("POST", "/api/files/sources/immich/save", Some(json!({ "asset_id": BEACH }))).await;
     assert_eq!((status, body["error"]["detail"].as_str()), (StatusCode::FORBIDDEN, Some("asset.download")));
+}
+
+const MB: u64 = 1024 * 1024;
+
+#[tokio::test]
+async fn a_save_that_cannot_fit_is_refused_before_it_is_fetched() {
+    let mock = Mock::default();
+    *mock.original.lock().unwrap() = picture();
+    let base = serve(mock.clone()).await;
+    // Over what the quota leaves (1 MB): 507, and Immich was never asked for the original.
+    let e = env_for(USER, |c| c.files_quota_mb = 1);
+    assert_eq!(e.connect(&base, KEY).await.0, StatusCode::OK);
+    mock.size.store(2 * MB, Ordering::SeqCst);
+    let (status, body) = e.json("POST", "/api/files/sources/immich/save", Some(json!({ "asset_id": BEACH }))).await;
+    assert_eq!((status, code(&body)), (StatusCode::INSUFFICIENT_STORAGE, "FILES_QUOTA_EXCEEDED"));
+    // Over the upload limit: 413, also before.
+    let e = env_for(USER, |c| c.files_max_upload_mb = 1);
+    assert_eq!(e.connect(&base, KEY).await.0, StatusCode::OK);
+    let (status, body) = e.json("POST", "/api/files/sources/immich/save", Some(json!({ "asset_id": BEACH }))).await;
+    assert_eq!((status, code(&body)), (StatusCode::PAYLOAD_TOO_LARGE, "FILES_TOO_LARGE"));
+    // A folder that is not there: 404, also before.
+    mock.size.store(0, Ordering::SeqCst);
+    let (status, _) = e.json("POST", "/api/files/sources/immich/save", Some(json!({ "asset_id": BEACH, "parent_id": 999 }))).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(mock.downloads.load(Ordering::SeqCst), 0, "no original was fetched");
+}
+
+#[tokio::test]
+async fn an_original_streams_into_files_within_the_upload_limit() {
+    let mock = Mock::default();
+    mock.chunked.store(true, Ordering::SeqCst);
+    let base = serve(mock.clone()).await;
+    let e = env_for(USER, |c| c.files_max_upload_mb = 1);
+    assert_eq!(e.connect(&base, KEY).await.0, StatusCode::OK);
+
+    // Under the limit, in chunks without a length: saved whole.
+    let data: Vec<u8> = (0..900 * 1024).map(|i| (i % 251) as u8).collect();
+    *mock.original.lock().unwrap() = data.clone();
+    let (status, f) = e.json("POST", "/api/files/sources/immich/save", Some(json!({ "asset_id": BEACH }))).await;
+    assert_eq!(status, StatusCode::CREATED, "{f}");
+    assert_eq!(f["size"].as_u64(), Some(data.len() as u64));
+    let (_, _, bytes) = e.raw("GET", &format!("/api/files/{}/content", f["id"]), &[], Body::empty()).await;
+    assert!(bytes == data, "the bytes saved are Immich's");
+
+    // Immich says it is small, then sends more than the limit: stopped while
+    // it streams, and nothing is kept.
+    *mock.original.lock().unwrap() = vec![7u8; (MB + 300 * 1024) as usize];
+    let (status, body) = e.json("POST", "/api/files/sources/immich/save", Some(json!({ "asset_id": BEACH, "name": "big.jpg" }))).await;
+    assert_eq!((status, code(&body)), (StatusCode::PAYLOAD_TOO_LARGE, "FILES_TOO_LARGE"));
+    let (_, list) = e.json("GET", &format!("/api/files?parent={}", f["parent_id"]), None).await;
+    assert!(!list.to_string().contains("big.jpg"), "{list}");
+
+    // An original that breaks off: Immich's failure, without its address.
+    let (status, body) = e.json("POST", "/api/files/sources/immich/save", Some(json!({ "asset_id": crate::immich::tests::BROKEN }))).await;
+    assert_eq!((status, code(&body)), (StatusCode::BAD_GATEWAY, "IMMICH_UNREACHABLE"), "{body}");
+    assert!(!body.to_string().contains("127.0.0.1"), "{body}");
+    let (_, list) = e.json("GET", &format!("/api/files?parent={}", f["parent_id"]), None).await;
+    assert!(!list.to_string().contains("broken.jpg"), "{list}");
+}
+
+#[tokio::test]
+async fn saves_from_immich_take_turns() {
+    let mock = Mock::default();
+    *mock.original.lock().unwrap() = picture();
+    mock.delay_ms.store(300, Ordering::SeqCst);
+    let base = serve(mock.clone()).await;
+    let e = env_for("carol@example.com", |_| {});
+    assert_eq!(e.connect(&base, KEY).await.0, StatusCode::OK);
+    let saves = (0..5).map(|i| e.json("POST", "/api/files/sources/immich/save", Some(json!({ "asset_id": BEACH, "name": format!("p{i}.jpg") }))));
+    let done = futures::future::join_all(saves).await;
+    assert!(done.iter().all(|(s, _)| *s == StatusCode::CREATED), "{done:?}");
+    assert_eq!(mock.downloads.load(Ordering::SeqCst), 5);
+    assert_eq!(mock.most.load(Ordering::SeqCst), crate::routes::files_immich::SAVES_PER_USER, "at most two originals at once per user");
 }
