@@ -130,9 +130,31 @@ type TreeNode = {
 
 const SidebarContext = createContext<{
   filtered: boolean;
+  /** Folders pinned by hand. */
   pins: ReadonlySet<string>;
+  /** Inbox, Sent and Trash: always pinned, never unpinned. */
+  alwaysPinned: ReadonlySet<string>;
   togglePin: (name: string) => void;
 } | null>(null);
+
+const SENT_NAMES = ["sent", "sent mail", "[gmail]/sent mail", "sent items", "sent messages"];
+
+/**
+ * Inbox, Sent and Trash, which the Unread & pinned view always shows: they
+ * count as pinned and cannot be unpinned. Drafts and Spam stay optional.
+ */
+export function alwaysPinnedFolders(folders: FolderType[]): Set<string> {
+  const names = new Set<string>();
+  const inbox = folders.find((f) => f.name.toLowerCase() === "inbox");
+  if (inbox) names.add(inbox.name);
+  const sent = folders.find((f) => f.name === "Sent")
+    ?? folders.find((f) => f.attributes.some((a) => a.toLowerCase() === "\\sent"))
+    ?? folders.find((f) => SENT_NAMES.includes(f.name.toLowerCase()));
+  if (sent) names.add(sent.name);
+  const trash = findSpecialFolder(folders, "trash");
+  if (trash) names.add(trash);
+  return names;
+}
 
 function filterFolderTree(nodes: TreeNode[], pins: ReadonlySet<string>, active: string): TreeNode[] {
   return nodes.flatMap((node) => {
@@ -379,7 +401,9 @@ function FolderItem({
 }) {
   const t = useTranslations("folderTree");
   const sidebar = useContext(SidebarContext);
-  const pinned = sidebar?.pins.has(folder.name);
+  // Inbox, Sent and Trash are always pinned: no Unpin, and nothing marks them.
+  const alwaysPinned = !!sidebar?.alwaysPinned.has(folder.name);
+  const pinned = !alwaysPinned && !!sidebar?.pins.has(folder.name);
   // Re-render once the server has said which folder is the Snoozed one (its label).
   useSnoozedFolder();
   const openMenuRef = useRef<((pos: { x: number; y: number }) => void) | null>(null);
@@ -571,7 +595,7 @@ function FolderItem({
       folderLabel={formatFolderName(folder.name)}
       folderTotal={folder.total_count}
       pinned={pinned}
-      onTogglePin={sidebar ? () => sidebar.togglePin(folder.name) : undefined}
+      onTogglePin={sidebar && !alwaysPinned ? () => sidebar.togglePin(folder.name) : undefined}
       onRename={onStartRename}
       subfolderParent={
         canHaveSubfolders && folder.delimiter
@@ -1059,9 +1083,11 @@ export function FolderTree() {
   const save = useSavePrefs();
   const filtered = prefs?.folder_view === "unread_pinned";
   const pins = useMemo(() => new Set(prefs?.pinned_folders), [prefs?.pinned_folders]);
-  const visible = useMemo(() => filtered ? filterFolderTree(tree, pins, active) : tree,
-    [tree, filtered, pins, active]);
-  const sidebar = { filtered, pins, togglePin: (name: string) =>
+  const alwaysPinned = useMemo(() => alwaysPinnedFolders(data?.folders ?? []), [data]);
+  const visible = useMemo(
+    () => filtered ? filterFolderTree(tree, new Set([...pins, ...alwaysPinned]), active) : tree,
+    [tree, filtered, pins, alwaysPinned, active]);
+  const sidebar = { filtered, pins, alwaysPinned, togglePin: (name: string) =>
     save({ folder_pin: { name, pinned: !pins.has(name) } }) };
 
   return (

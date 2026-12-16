@@ -99,7 +99,7 @@ describe("FolderTree: new subfolder", () => {
     await closeMenu();
 
     openMenu("Flat");
-    expect(screen.getByRole("button", { name: "Mark all as read" })).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "Mark all as read" }).length).toBeGreaterThan(0);
     expect(screen.queryByRole("button", { name: "New subfolder…" })).toBeNull();
   });
 
@@ -172,7 +172,8 @@ describe("Unread and pinned sidebar", () => {
     act(() => { queryClient.setQueryData(["display-preferences"], { folder_view: "unread_pinned", pinned_folders: [] }); });
     await waitFor(() => expect(screen.queryByLabelText("Pinned")).toBeNull());
     expect(screen.getByText("Customers")).toBeTruthy();
-    expect(screen.queryByText("Inbox")).toBeNull();
+    // Inbox is always shown (#131), with nothing unread too.
+    expect(screen.getByText("Inbox")).toBeTruthy();
     act(() => useUiStore.getState().setActiveFolder("INBOX"));
     expect(screen.queryByText("Work")).toBeNull();
     mockApiPut.mockResolvedValue({ folder_view: "all", pinned_folders: [] });
@@ -215,17 +216,42 @@ describe("Unread and pinned sidebar", () => {
     expect(move).toHaveBeenCalledWith("Quiet");
   });
 
-  it("pins a system folder from its touch menu and unpins it from the context menu", async () => {
-    renderTree([folder("Sent", "/")]);
-    mockApiPut.mockResolvedValue({ folder_view: "unread_pinned", pinned_folders: ["Sent"] });
+  it("pins an optional system folder from its touch menu and unpins it from the context menu", async () => {
+    renderTree([folder("Spam", "/")]);
+    mockApiPut.mockResolvedValue({ folder_view: "unread_pinned", pinned_folders: ["Spam"] });
     fireEvent.click(screen.getByRole("button", { name: "Folder options" }));
     fireEvent.click(screen.getByRole("button", { name: "Always show" }));
-    await waitFor(() => expect(mockApiPut).toHaveBeenCalledWith("/settings/display", { folder_pin: { name: "Sent", pinned: true } }));
+    await waitFor(() => expect(mockApiPut).toHaveBeenCalledWith("/settings/display", { folder_pin: { name: "Spam", pinned: true } }));
     await screen.findByLabelText("Pinned");
-    fireEvent.contextMenu(screen.getByText("Sent"));
+    fireEvent.contextMenu(screen.getByText("Spam"));
     mockApiPut.mockResolvedValue({ folder_view: "unread_pinned", pinned_folders: [] });
     fireEvent.click(screen.getByRole("button", { name: "Unpin" }));
     await screen.findByText("No unread or pinned folders.");
     expect(screen.getByRole("option", { name: "All folders" })).toBeTruthy();
+  });
+
+  it("always shows Inbox, Sent and Trash, and offers no Unpin for them (#131)", async () => {
+    useUiStore.setState({ activeFolder: "Work" });
+    const list = [folder("INBOX", "/"), folder("Drafts", "/", ["\\Drafts"]), folder("Sent Items", "/", ["\\Sent"]),
+      folder("Junk", "/", ["\\Junk"]), folder("Deleted Items", "/", ["\\Trash"]), folder("Work", "/"), folder("Quiet", "/")];
+    const queryClient = renderTree(list);
+    // As after a reload: only the server's saved view, no pins at all.
+    act(() => { queryClient.setQueryData(["display-preferences"], { folder_view: "unread_pinned", pinned_folders: [] }); });
+    await waitFor(() => expect(screen.queryByText("Quiet")).toBeNull());
+    for (const name of ["Inbox", "Sent Items", "Deleted Items", "Work"]) expect(screen.getByText(name)).toBeTruthy();
+    expect(screen.queryByText("Drafts")).toBeNull();
+    expect(screen.queryByText("Junk")).toBeNull();
+    expect(screen.queryByLabelText("Pinned")).toBeNull();
+    for (const name of ["Inbox", "Sent Items", "Deleted Items"]) {
+      fireEvent.contextMenu(screen.getByText(name));
+      expect(screen.getAllByRole("button", { name: "Mark all as read" }).length).toBeGreaterThan(0);
+      expect(screen.queryByRole("button", { name: "Unpin" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Always show" })).toBeNull();
+      fireEvent.mouseDown(document.body);
+      fireEvent.keyDown(document, { key: "Escape" });
+    }
+    const row = screen.getByText("Sent Items").closest("div")!;
+    fireEvent.click(within(row).getByRole("button", { name: "Folder options" }));
+    expect(screen.queryByRole("button", { name: "Unpin" })).toBeNull();
   });
 });
