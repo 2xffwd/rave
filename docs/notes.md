@@ -77,8 +77,15 @@ zip into Notes. Rave brings:
 - text notes as Markdown with colours, highlights and merged table cells kept; a note whose
   formatting could not all be kept (font sizes, alignment) also keeps the original as a revision,
   and the import lists it;
-- code notes, Mermaid diagrams, pictures and files; notes of other types (canvas, mind map, …)
-  become a note saying what they were, with their data attached;
+- code notes with their language, verbatim; Mermaid diagrams (Mermaid notes, Mermaid code notes
+  and Mermaid blocks in text notes) as ` ```mermaid ` blocks, exactly as written (shown as
+  diagrams in a later version);
+- pictures and files;
+- notes of types Rave does not show yet (canvas, mind map, relation map, note map, geo map, web
+  view, render notes, collections, saved searches) as a note in the same place with a line saying
+  what it was and its original content attached unchanged (a canvas as `<title>.excalidraw`, a
+  mind map as `<title>.mindmap.json`), with its pictures; the type is kept so a later version can
+  open it;
 - links between the notes, pictures and attachments;
 - labels without a value as tags; other labels and relations kept with the note; the day notes
   of Trilium's calendar as your journal; `#excludeFromLlm` as *hidden from agents*.
