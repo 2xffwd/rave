@@ -233,9 +233,13 @@ struct Writer<'a> {
 }
 
 fn escape_text(s: &str) -> String {
+    let chars: Vec<char> = s.chars().collect();
     let mut out = String::with_capacity(s.len());
-    for c in s.chars() {
+    for (i, &c) in chars.iter().enumerate() {
         match c {
+            // Inside a word (`snake_case`, `a__b`, a URL's path) `_` is no
+            // emphasis: kept as it is, so URLs written as text still work as links.
+            '_' if intraword_underscore(&chars, i) => out.push(c),
             '\\' | '`' | '*' | '_' | '[' | ']' | '<' => {
                 out.push('\\');
                 out.push(c);
@@ -245,6 +249,14 @@ fn escape_text(s: &str) -> String {
         }
     }
     out
+}
+
+/// Whether the run of `_` around `i` has a letter or digit right before and
+/// after it (in this piece of text), so it cannot open or close emphasis.
+fn intraword_underscore(chars: &[char], i: usize) -> bool {
+    let start = chars[..i].iter().rposition(|c| *c != '_').map_or(0, |p| p + 1);
+    let end = chars[i..].iter().position(|c| *c != '_').map_or(chars.len(), |p| i + p);
+    start > 0 && end < chars.len() && chars[start - 1].is_alphanumeric() && chars[end].is_alphanumeric()
 }
 
 /// A paragraph's text without hard line breaks at its end (`\` before the
@@ -776,6 +788,12 @@ mod tests {
         let html = "<h2>Plan</h2><p>Some <strong>bold</strong>, <em>italic</em>, <s>gone</s>, <code>x*y</code> and <u>under</u>.</p>\
                     <p>A * star_ and [bracket]<br>next line</p><hr>";
         assert_eq!(md(html), "## Plan\n\nSome **bold**, *italic*, ~~gone~~, `x*y` and <u>under</u>.\n\nA \\* star\\_ and \\[bracket\\]\\\nnext line\n\n---\n");
+    }
+
+    #[test]
+    fn underscores_inside_words_and_urls_are_not_escaped() {
+        let html = "<p>See https://example.com/fan_coil_wall/x__y and snake_case, _lead and trail_ or a _ b.</p>";
+        assert_eq!(md(html), "See https://example.com/fan_coil_wall/x__y and snake_case, \\_lead and trail\\_ or a \\_ b.\n");
     }
 
     #[test]
