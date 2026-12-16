@@ -1510,6 +1510,11 @@
         "description": "Antal olästa för egna program",
         "keywords": "token, api, märke, linux, skript, rave-badge, olästa, ikon"
       },
+      "filesWebdav": {
+        "label": "Filer på datorn",
+        "description": "Montera Mina filer med WebDAV: ett applösenord per enhet",
+        "keywords": "webdav, montera, enhet, finder, utforskaren, nätverksenhet, rclone, davfs, synk, applösenord"
+      },
       "mcp": {
         "label": "AI-agenter (MCP)",
         "description": "Låt AI-assistenter som Claude söka i posten och skriva utkast",
@@ -2051,6 +2056,30 @@
       "revokeNamed": "Återkalla {name}",
       "confirmRevoke": "Återkalla token {name}? Program som använder den slutar fungera.",
       "revoked": "Token återkallad",
+      "revokeFailed": "Kunde inte återkalla: {error}"
+    },
+    "webdav": {
+      "title": "Filer på datorn (WebDAV)",
+      "description": "Öppna Mina filer som en enhet i Finder, Utforskaren i Windows, en filhanterare i Linux, rclone eller filappen i telefonen. Varje enhet får ett eget applösenord; kontots lösenord fungerar inte där.",
+      "address": "Adress",
+      "userName": "Användarnamn",
+      "howTo": "Anslut till adressen med användarnamnet och ett applösenord. Det du sparar blir nya versioner och raderade filer hamnar i papperskorgen.",
+      "create": "Skapa applösenord",
+      "name": "Enhetens namn",
+      "namePlaceholder": "Enhet, t.ex. Jobbdatorn",
+      "passwordFor": "Applösenord för {name}",
+      "shownOnce": "Kopiera det nu: det visas bara en gång. Rave sparar bara ett fingeravtryck av det. Byter du lösenord återkallas applösenorden.",
+      "createFailed": "Kunde inte skapa applösenordet: {error}",
+      "loading": "Läser in applösenord...",
+      "loadFailed": "Kunde inte läsa in applösenorden.",
+      "none": "Inga applösenord.",
+      "created": "Skapat {time}",
+      "lastUsed": "Senast använt {ago}",
+      "neverUsed": "Aldrig använt",
+      "revoke": "Återkalla",
+      "revokeNamed": "Återkalla {name}",
+      "confirmRevoke": "Återkalla applösenordet för {name}? Enheten kan då inte längre öppna dina filer.",
+      "revoked": "Applösenordet återkallat",
       "revokeFailed": "Kunde inte återkalla: {error}"
     },
     "agents": {

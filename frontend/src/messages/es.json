@@ -1510,6 +1510,11 @@
         "description": "Recuento de no leídos para tus propios programas",
         "keywords": "token, api, insignia, linux, script, rave-badge, no leídos, icono"
       },
+      "filesWebdav": {
+        "label": "Archivos en tu ordenador",
+        "description": "Monta Mis archivos con WebDAV: una contraseña de aplicación por dispositivo",
+        "keywords": "webdav, montar, unidad, finder, explorador, unidad de red, rclone, davfs, sincronizar, contraseña de aplicación"
+      },
       "mcp": {
         "label": "Agentes de IA (MCP)",
         "description": "Deja que asistentes de IA como Claude busquen en tu correo y escriban borradores",
@@ -2051,6 +2056,30 @@
       "revokeNamed": "Revocar {name}",
       "confirmRevoke": "¿Revocar el token {name}? Los programas que lo usan dejarán de funcionar.",
       "revoked": "Token revocado",
+      "revokeFailed": "No se pudo revocar: {error}"
+    },
+    "webdav": {
+      "title": "Archivos en tu ordenador (WebDAV)",
+      "description": "Abre Mis archivos como una unidad en Finder, el Explorador de Windows, un gestor de archivos de Linux, rclone o la app de archivos del teléfono. Cada dispositivo tiene su propia contraseña de aplicación; la contraseña de tu cuenta no funciona ahí.",
+      "address": "Dirección",
+      "userName": "Nombre de usuario",
+      "howTo": "Conéctate a la dirección con el nombre de usuario y una contraseña de aplicación. Lo que guardes serán versiones nuevas y los archivos borrados irán a la papelera.",
+      "create": "Crear contraseña de aplicación",
+      "name": "Nombre del dispositivo",
+      "namePlaceholder": "Dispositivo, p. ej. Portátil del trabajo",
+      "passwordFor": "Contraseña de aplicación para {name}",
+      "shownOnce": "Cópiala ahora: solo se muestra una vez. Rave solo guarda una huella. Cambiar tu contraseña revoca las contraseñas de aplicación.",
+      "createFailed": "No se pudo crear la contraseña de aplicación: {error}",
+      "loading": "Cargando contraseñas de aplicación...",
+      "loadFailed": "No se pudieron cargar las contraseñas de aplicación.",
+      "none": "No hay contraseñas de aplicación.",
+      "created": "Creada {time}",
+      "lastUsed": "Último uso {ago}",
+      "neverUsed": "Nunca usada",
+      "revoke": "Revocar",
+      "revokeNamed": "Revocar {name}",
+      "confirmRevoke": "¿Revocar la contraseña de aplicación de {name}? Ese dispositivo ya no podrá abrir tus archivos.",
+      "revoked": "Contraseña de aplicación revocada",
       "revokeFailed": "No se pudo revocar: {error}"
     },
     "agents": {

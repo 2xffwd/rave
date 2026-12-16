@@ -11,6 +11,7 @@ import {
   useCreateAppToken,
   useRevokeAppToken,
   isMcpToken,
+  isWebdavToken,
   type AppToken,
   type CreatedAppToken,
 } from "@/hooks/useAppTokens";
@@ -27,8 +28,9 @@ import { confirmDialog } from "@/components/shared/ConfirmDialog";
  */
 export function AppTokensSettings() {
   const all = useAppTokens();
-  // AI agents' tokens are listed under Settings → AI agents.
-  const tokens = { ...all, data: all.data?.filter((t) => !isMcpToken(t.scope)) };
+  // AI agents' tokens are listed under Settings → AI agents, WebDAV app
+  // passwords under Files on your computer.
+  const tokens = { ...all, data: all.data?.filter((t) => !isMcpToken(t.scope) && !isWebdavToken(t.scope)) };
   const create = useCreateAppToken();
   const revoke = useRevokeAppToken();
   const t = useTranslations("settings.appTokens");

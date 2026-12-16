@@ -1510,6 +1510,11 @@
         "description": "Antal ulæste til dine egne programmer",
         "keywords": "token, api, badge, linux, script, rave-badge, ulæst, ikon"
       },
+      "filesWebdav": {
+        "label": "Filer på computeren",
+        "description": "Montér Mine filer med WebDAV: en app-adgangskode pr. enhed",
+        "keywords": "webdav, montér, drev, finder, stifinder, netværksdrev, rclone, davfs, synk, app-adgangskode"
+      },
       "mcp": {
         "label": "AI-agenter (MCP)",
         "description": "Lad AI-assistenter som Claude søge i posten og skrive kladder",
@@ -2051,6 +2056,30 @@
       "revokeNamed": "Tilbagekald {name}",
       "confirmRevoke": "Tilbagekald tokenet {name}? Programmer, der bruger det, holder op med at virke.",
       "revoked": "Token tilbagekaldt",
+      "revokeFailed": "Kunne ikke tilbagekalde: {error}"
+    },
+    "webdav": {
+      "title": "Filer på computeren (WebDAV)",
+      "description": "Åbn Mine filer som et drev i Finder, Windows Stifinder, en Linux-filhåndtering, rclone eller telefonens fil-app. Hver enhed får sin egen app-adgangskode; kontoens adgangskode virker ikke der.",
+      "address": "Adresse",
+      "userName": "Brugernavn",
+      "howTo": "Forbind til adressen med brugernavnet og en app-adgangskode. Det du gemmer bliver nye versioner, og slettede filer havner i papirkurven.",
+      "create": "Opret app-adgangskode",
+      "name": "Enhedens navn",
+      "namePlaceholder": "Enhed, f.eks. Arbejdscomputer",
+      "passwordFor": "App-adgangskode til {name}",
+      "shownOnce": "Kopiér den nu: den vises kun én gang. Rave gemmer kun et fingeraftryk af den. Skifter du adgangskode, tilbagekaldes app-adgangskoderne.",
+      "createFailed": "Kunne ikke oprette app-adgangskoden: {error}",
+      "loading": "Indlæser app-adgangskoder...",
+      "loadFailed": "Kunne ikke indlæse app-adgangskoderne.",
+      "none": "Ingen app-adgangskoder.",
+      "created": "Oprettet {time}",
+      "lastUsed": "Sidst brugt {ago}",
+      "neverUsed": "Aldrig brugt",
+      "revoke": "Tilbagekald",
+      "revokeNamed": "Tilbagekald {name}",
+      "confirmRevoke": "Tilbagekald app-adgangskoden til {name}? Enheden kan så ikke længere åbne dine filer.",
+      "revoked": "App-adgangskode tilbagekaldt",
       "revokeFailed": "Kunne ikke tilbagekalde: {error}"
     },
     "agents": {

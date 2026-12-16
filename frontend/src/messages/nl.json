@@ -1510,6 +1510,11 @@
         "description": "Aantal ongelezen berichten voor je eigen programma's",
         "keywords": "token, api, badge, linux, script, rave-badge, ongelezen, pictogram"
       },
+      "filesWebdav": {
+        "label": "Bestanden op je computer",
+        "description": "Koppel Mijn bestanden via WebDAV: een app-wachtwoord per apparaat",
+        "keywords": "webdav, koppelen, schijf, finder, verkenner, netwerkschijf, rclone, davfs, synchroniseren, app-wachtwoord"
+      },
       "mcp": {
         "label": "AI-agents (MCP)",
         "description": "Laat AI-assistenten zoals Claude in je mail zoeken en concepten schrijven",
@@ -2052,6 +2057,30 @@
       "confirmRevoke": "De token {name} intrekken? Programma's die hem gebruiken, werken dan niet meer.",
       "revoked": "Token ingetrokken",
       "revokeFailed": "Kan niet intrekken: {error}"
+    },
+    "webdav": {
+      "title": "Bestanden op je computer (WebDAV)",
+      "description": "Open Mijn bestanden als schijf in Finder, Windows Verkenner, een Linux-bestandsbeheerder, rclone of de bestanden-app van je telefoon. Elk apparaat krijgt een eigen app-wachtwoord; je accountwachtwoord werkt daar niet.",
+      "address": "Adres",
+      "userName": "Gebruikersnaam",
+      "howTo": "Maak verbinding met het adres, de gebruikersnaam en een app-wachtwoord. Opslaan maakt nieuwe versies en verwijderde bestanden gaan naar de prullenbak.",
+      "create": "App-wachtwoord maken",
+      "name": "Apparaatnaam",
+      "namePlaceholder": "Apparaat, bijv. Werklaptop",
+      "passwordFor": "App-wachtwoord voor {name}",
+      "shownOnce": "Kopieer het nu: het wordt maar één keer getoond. Rave bewaart alleen een vingerafdruk. Je wachtwoord wijzigen trekt app-wachtwoorden in.",
+      "createFailed": "Kon het app-wachtwoord niet maken: {error}",
+      "loading": "App-wachtwoorden laden...",
+      "loadFailed": "Kon de app-wachtwoorden niet laden.",
+      "none": "Geen app-wachtwoorden.",
+      "created": "Gemaakt {time}",
+      "lastUsed": "Laatst gebruikt {ago}",
+      "neverUsed": "Nooit gebruikt",
+      "revoke": "Intrekken",
+      "revokeNamed": "{name} intrekken",
+      "confirmRevoke": "Het app-wachtwoord voor {name} intrekken? Dat apparaat kan je bestanden dan niet meer openen.",
+      "revoked": "App-wachtwoord ingetrokken",
+      "revokeFailed": "Intrekken mislukt: {error}"
     },
     "agents": {
       "title": "AI-agents (MCP)",

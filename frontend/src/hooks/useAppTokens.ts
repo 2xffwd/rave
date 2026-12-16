@@ -22,6 +22,16 @@ export interface AppToken {
 export interface CreatedAppToken extends AppToken {
   /** `rave_<id>_<secret>`: shown once, the server keeps only a hash. */
   token: string;
+  /** The user name a WebDAV client signs in with (the Rave login). */
+  login?: string;
+}
+
+/** The scope of WebDAV app passwords (Files on your computer, `/dav/files/`). */
+export const WEBDAV_SCOPE = "files:webdav";
+
+/** Whether a token is a WebDAV app password. */
+export function isWebdavToken(scope: string): boolean {
+  return scope.split(/\s+/).includes(WEBDAV_SCOPE);
 }
 
 /**
@@ -94,6 +104,15 @@ export function useCreateAppToken() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (name: string) => apiPost<CreatedAppToken>("/tokens", { name }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["app-tokens"] }),
+  });
+}
+
+/** A WebDAV app password for one device. */
+export function useCreateWebdavPassword() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) => apiPost<CreatedAppToken>("/tokens", { name, scope: WEBDAV_SCOPE }),
     onSettled: () => qc.invalidateQueries({ queryKey: ["app-tokens"] }),
   });
 }

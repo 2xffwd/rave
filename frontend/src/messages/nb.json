@@ -1510,6 +1510,11 @@
         "description": "Antall uleste for dine egne programmer",
         "keywords": "token, api, merke, linux, skript, rave-badge, ulest, ikon"
       },
+      "filesWebdav": {
+        "label": "Filer på datamaskinen",
+        "description": "Monter Mine filer med WebDAV: ett app-passord per enhet",
+        "keywords": "webdav, monter, stasjon, finder, utforsker, nettverksstasjon, rclone, davfs, synk, app-passord"
+      },
       "mcp": {
         "label": "KI-agenter (MCP)",
         "description": "La KI-assistenter som Claude søke i e-posten og skrive utkast",
@@ -2052,6 +2057,30 @@
       "confirmRevoke": "Tilbakekalle tokenet {name}? Programmer som bruker det, slutter å virke.",
       "revoked": "Tokenet er tilbakekalt",
       "revokeFailed": "Kunne ikke tilbakekalle: {error}"
+    },
+    "webdav": {
+      "title": "Filer på datamaskinen (WebDAV)",
+      "description": "Åpne Mine filer som en stasjon i Finder, Windows Utforsker, en filbehandler i Linux, rclone eller fil-appen på telefonen. Hver enhet får sitt eget app-passord; kontopassordet virker ikke der.",
+      "address": "Adresse",
+      "userName": "Brukernavn",
+      "howTo": "Koble til adressen med brukernavnet og et app-passord. Det du lagrer blir nye versjoner, og slettede filer havner i papirkurven.",
+      "create": "Lag app-passord",
+      "name": "Enhetsnavn",
+      "namePlaceholder": "Enhet, f.eks. Jobb-PC",
+      "passwordFor": "App-passord for {name}",
+      "shownOnce": "Kopier det nå: det vises bare én gang. Rave lagrer bare et fingeravtrykk av det. Bytter du passord, trekkes app-passordene tilbake.",
+      "createFailed": "Kunne ikke lage app-passordet: {error}",
+      "loading": "Laster app-passord...",
+      "loadFailed": "Kunne ikke laste app-passordene.",
+      "none": "Ingen app-passord.",
+      "created": "Laget {time}",
+      "lastUsed": "Sist brukt {ago}",
+      "neverUsed": "Aldri brukt",
+      "revoke": "Trekk tilbake",
+      "revokeNamed": "Trekk tilbake {name}",
+      "confirmRevoke": "Trekke tilbake app-passordet for {name}? Enheten kan da ikke lenger åpne filene dine.",
+      "revoked": "App-passord trukket tilbake",
+      "revokeFailed": "Kunne ikke trekke tilbake: {error}"
     },
     "agents": {
       "title": "KI-agenter (MCP)",
