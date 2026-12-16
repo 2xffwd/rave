@@ -374,6 +374,41 @@ async fn locks_guard_writes_and_unmapped_locks_make_files() {
     assert_eq!(e.dav("PUT", "/dav/files/new.docx", &[], b"free").await.0, StatusCode::NO_CONTENT);
 }
 
+/// PROPFIND answers are bounded: at most 100 property names, a cap on the
+/// names written again per entry, and large folders sent in parts.
+#[tokio::test]
+async fn propfind_answers_are_bounded() {
+    let e = env(|_| {}).await;
+    let props = |names: &str| format!(r#"<?xml version="1.0"?><D:propfind xmlns:D="DAV:"><D:prop>{names}</D:prop></D:propfind>"#);
+    let (status, h, text) = e.dav("PROPFIND", "/dav/files/", &[("depth", "0")], props(&"<a/>".repeat(101)).as_bytes()).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(h["content-type"].to_str().unwrap().starts_with("text/plain"));
+    assert!(text.contains("at most 100"), "{text}");
+    assert_eq!(e.dav("PROPFIND", "/dav/files/", &[("depth", "0")], props(&"<a/>".repeat(100)).as_bytes()).await.0, StatusCode::MULTI_STATUS);
+    // A folder larger than one batch: every entry, as valid XML, in parts.
+    {
+        let c = e.db();
+        let now = chrono::Utc::now().timestamp();
+        for i in 0..400 {
+            crate::files::db::create_folder(&c, None, &format!("f{i:03}"), now).unwrap();
+        }
+    }
+    let (status, h, xml) = e.dav("PROPFIND", "/dav/files/", &[("depth", "1")], ALLPROP).await;
+    assert_eq!(status, StatusCode::MULTI_STATUS);
+    assert!(!h.contains_key("content-length"), "streamed");
+    let doc = roxmltree::Document::parse(&xml).unwrap();
+    let hrefs: Vec<_> = doc.descendants().filter(|n| n.has_tag_name(("DAV:", "href"))).filter_map(|n| n.text()).collect();
+    assert_eq!(hrefs.len(), 401);
+    assert_eq!(hrefs[0], "/dav/files/");
+    assert!(hrefs.contains(&"/dav/files/f399/"));
+    // Long unknown names written again for 401 entries: over the bound, 507.
+    let long = format!("<{} xmlns=\"urn:x\"/>", "n".repeat(2000)).repeat(100);
+    let (status, _, text) = e.dav("PROPFIND", "/dav/files/", &[("depth", "1")], props(&long).as_bytes()).await;
+    assert_eq!(status, StatusCode::INSUFFICIENT_STORAGE, "{text}");
+    // The same for the folder alone is fine.
+    assert_eq!(e.dav("PROPFIND", "/dav/files/", &[("depth", "0")], props(&long).as_bytes()).await.0, StatusCode::MULTI_STATUS);
+}
+
 /// FILES_DIR: what comes over WebDAV is stored on the share.
 #[tokio::test]
 async fn files_dir_is_where_saves_go() {

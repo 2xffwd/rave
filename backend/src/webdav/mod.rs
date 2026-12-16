@@ -53,6 +53,13 @@ pub const CREATED_BY: &str = "webdav";
 const REALM: &str = "Basic realm=\"Rave Files\", charset=\"UTF-8\"";
 /// Largest XML request body (PROPFIND, PROPPATCH, LOCK).
 const MAX_XML: usize = 256 * 1024;
+/// A PROPFIND answer with more entries than this is sent in parts as it is
+/// written (chunked), so a large folder's answer is never one string.
+const STREAM_BATCH: usize = 200;
+/// Most bytes a PROPFIND answer may spend writing again the names of
+/// properties not found (once per entry): over it, 507. A client asking for
+/// a dozen unknown names in a folder of 100 000 files stays below it.
+const MAX_ECHO: usize = 64 * 1024 * 1024;
 const ALLOW: &str = "OPTIONS, GET, HEAD, PUT, DELETE, PROPFIND, PROPPATCH, MKCOL, COPY, MOVE, LOCK, UNLOCK";
 /// What sandboxes anything served here, should a browser render it.
 const SANDBOX: &str = "default-src 'none'; sandbox";
@@ -242,22 +249,30 @@ struct Fail {
     status: StatusCode,
     body: Option<String>,
     retry_after: bool,
+    /// `body` is plain text, not an XML `error`.
+    plain: bool,
 }
 
 impl Fail {
     fn new(status: StatusCode) -> Self {
-        Fail { status, body: None, retry_after: false }
+        Fail { status, body: None, retry_after: false, plain: false }
     }
 
     fn with(status: StatusCode, body: String) -> Self {
-        Fail { status, body: Some(body), retry_after: false }
+        Fail { status, body: Some(body), retry_after: false, plain: false }
+    }
+
+    /// A refusal with a plain-text explanation.
+    fn text(status: StatusCode, text: &'static str) -> Self {
+        Fail { status, body: Some(text.to_string()), retry_after: false, plain: true }
     }
 
     fn into_response(self) -> Response {
         let mut res = match self.body {
             Some(b) => {
                 let mut r = (self.status, b).into_response();
-                r.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/xml; charset=utf-8"));
+                let ct = if self.plain { "text/plain; charset=utf-8" } else { "application/xml; charset=utf-8" };
+                r.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static(ct));
                 r
             }
             None => self.status.into_response(),
@@ -498,7 +513,10 @@ impl Ctx {
             None => Depth::One,
         };
         let body = read_xml(req.into_body()).await?;
-        let wanted = xml::propfind(&body).map_err(|_| Fail::new(StatusCode::BAD_REQUEST))?;
+        let wanted = xml::propfind(&body).map_err(|e| match e {
+            xml::BadPropfind::Invalid => Fail::new(StatusCode::BAD_REQUEST),
+            xml::BadPropfind::TooMany => Fail::text(StatusCode::BAD_REQUEST, "Too many properties: a PROPFIND may ask for at most 100\n"),
+        })?;
         let node = self.resolve(&self.names).await?;
         let mut entries = Vec::new();
         let parent_id = match &node {
@@ -522,19 +540,50 @@ impl Ctx {
                 entries.push(Entry { href: self.href(&names, f.is_folder()), row: Some(f) });
             }
         }
+        // Each name asked for may come back empty in every entry's 404
+        // propstat: bound what that may add up to.
+        let echoed: usize = match &wanted {
+            Propfind::Props(list) | Propfind::All(list) => list.iter().map(|n| n.empty().len()).sum(),
+            Propfind::Names => 0,
+        };
+        if echoed.saturating_mul(entries.len()) > MAX_ECHO {
+            return Err(Fail::text(StatusCode::INSUFFICIENT_STORAGE, "The answer would be too large: ask for fewer properties, or with Depth: 0\n"));
+        }
         let quota = match &wanted {
             Propfind::Props(p) if p.iter().any(|n| n.is_dav() && n.local.starts_with("quota-")) => Some(self.quota().await?),
             _ => None,
         };
-        let responses = entries
-            .iter()
-            .map(|e| {
-                let key = path::key(&e.href_names(&self.base));
-                let held = locks::global().covering(self.user(), &key);
-                props(e, &wanted, &held, quota)
-            })
-            .collect::<Vec<_>>();
-        Ok(multistatus(xml::multistatus(&responses)))
+        let (user, base) = (self.user().to_string(), self.base.clone());
+        let write = move |out: &mut String, e: &Entry| {
+            let key = path::key(&e.href_names(&base));
+            let held = locks::global().covering(&user, &key);
+            xml::write_response(out, &props(e, &wanted, &held, quota));
+        };
+        if entries.len() <= STREAM_BATCH {
+            let mut out = String::from(xml::MULTISTATUS_OPEN);
+            for e in &entries {
+                write(&mut out, e);
+            }
+            out.push_str(xml::MULTISTATUS_CLOSE);
+            return Ok(multistatus(out));
+        }
+        // A large folder: written a batch of entries at a time, as the
+        // client reads it.
+        use futures::StreamExt;
+        let parts = futures::stream::iter(entries).chunks(STREAM_BATCH).map(move |batch| {
+            let mut out = String::new();
+            for e in &batch {
+                write(&mut out, e);
+            }
+            out
+        });
+        let body = futures::stream::once(async { xml::MULTISTATUS_OPEN.to_string() })
+            .chain(parts)
+            .chain(futures::stream::once(async { xml::MULTISTATUS_CLOSE.to_string() }))
+            .map(|s| Ok::<_, std::convert::Infallible>(axum::body::Bytes::from(s)));
+        let mut res = (StatusCode::MULTI_STATUS, Body::from_stream(body)).into_response();
+        res.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/xml; charset=utf-8"));
+        Ok(res)
     }
 
     /// `(used, available)` bytes; available `None` without a quota.
@@ -692,7 +741,7 @@ impl Ctx {
         let used = self.db(|c| fdb::usage(c).map(|u| u.used)).await?;
         let room = quota.map(|q| q.saturating_sub(used)).unwrap_or(u64::MAX);
         let Some(mut slot) = store::begin_upload(&store) else {
-            return Err(Fail { status: StatusCode::SERVICE_UNAVAILABLE, body: None, retry_after: true });
+            return Err(Fail { retry_after: true, ..Fail::new(StatusCode::SERVICE_UNAVAILABLE) });
         };
         let staged = store::stage(&store, body, crate::files::max_upload_bytes(&services.config), room, &mut slot).await.map_err(|e| match e {
             store::StageError::TooLarge => Fail::new(StatusCode::PAYLOAD_TOO_LARGE),

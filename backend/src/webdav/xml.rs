@@ -67,33 +67,57 @@ fn blank(body: &[u8]) -> bool {
     body.iter().all(u8::is_ascii_whitespace)
 }
 
-/// A PROPFIND body (empty: all properties). `Err`: not a `propfind` (400).
-pub fn propfind(body: &[u8]) -> Result<Propfind, ()> {
+/// Most property names one PROPFIND may ask for (`prop` and `include`
+/// together). Clients ask for a dozen or two; each name that is not found is
+/// written again for every entry of the answer, so an unbounded list would
+/// let one request build an answer of gigabytes.
+pub const MAX_PROPS: usize = 100;
+
+/// Why a PROPFIND body is refused (400).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BadPropfind {
+    /// Not a `propfind`.
+    Invalid,
+    /// More than [`MAX_PROPS`] property names.
+    TooMany,
+}
+
+/// A PROPFIND body (empty: all properties).
+pub fn propfind(body: &[u8]) -> Result<Propfind, BadPropfind> {
     if blank(body) {
         return Ok(Propfind::All(Vec::new()));
     }
-    let doc = parse(body)?;
+    let doc = parse(body).map_err(|_| BadPropfind::Invalid)?;
     let root = doc.root_element();
     if !is(&root, "propfind") {
-        return Err(());
+        return Err(BadPropfind::Invalid);
     }
     let mut include = Vec::new();
     let mut found = None;
+    let mut count = 0;
+    let mut names = |c: roxmltree::Node| -> Result<Vec<Name>, BadPropfind> {
+        let list: Vec<Name> = c.children().filter(|p| p.is_element()).map(name_of).collect();
+        count += list.len();
+        if count > MAX_PROPS {
+            return Err(BadPropfind::TooMany);
+        }
+        Ok(list)
+    };
     for c in root.children().filter(|c| c.is_element()) {
         if is(&c, "allprop") {
             found = Some(Propfind::All(Vec::new()));
         } else if is(&c, "propname") {
             found = Some(Propfind::Names);
         } else if is(&c, "prop") {
-            found = Some(Propfind::Props(c.children().filter(|p| p.is_element()).map(name_of).collect()));
+            found = Some(Propfind::Props(names(c)?));
         } else if is(&c, "include") {
-            include.extend(c.children().filter(|p| p.is_element()).map(name_of));
+            include.extend(names(c)?);
         }
     }
     match found {
         Some(Propfind::All(_)) => Ok(Propfind::All(include)),
         Some(other) => Ok(other),
-        None => Err(()),
+        None => Err(BadPropfind::Invalid),
     }
 }
 
@@ -188,38 +212,47 @@ pub struct Response {
     pub other: Vec<(&'static str, Vec<Name>)>,
 }
 
+/// The start of a multistatus answer.
+pub const MULTISTATUS_OPEN: &str = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<D:multistatus xmlns:D=\"DAV:\">";
+/// Its end.
+pub const MULTISTATUS_CLOSE: &str = "</D:multistatus>";
+
 pub fn multistatus(responses: &[Response]) -> String {
-    let mut out = String::from(HEAD);
-    out.push_str("<D:multistatus xmlns:D=\"DAV:\">");
+    let mut out = String::from(MULTISTATUS_OPEN);
     for r in responses {
-        out.push_str("<D:response><D:href>");
-        out.push_str(&escape(&r.href));
-        out.push_str("</D:href>");
-        if !r.found.is_empty() {
-            out.push_str("<D:propstat><D:prop>");
-            for p in &r.found {
-                out.push_str(p);
-            }
-            out.push_str("</D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat>");
-        }
-        let mut stat = |names: &[Name], status: &str| {
-            if names.is_empty() {
-                return;
-            }
-            out.push_str("<D:propstat><D:prop>");
-            for n in names {
-                out.push_str(&n.empty());
-            }
-            out.push_str(&format!("</D:prop><D:status>{status}</D:status></D:propstat>"));
-        };
-        stat(&r.missing, "HTTP/1.1 404 Not Found");
-        for (status, names) in &r.other {
-            stat(names, status);
-        }
-        out.push_str("</D:response>");
+        write_response(&mut out, r);
     }
-    out.push_str("</D:multistatus>");
+    out.push_str(MULTISTATUS_CLOSE);
     out
+}
+
+/// One `response` element, added to `out` (a multistatus written in parts).
+pub fn write_response(out: &mut String, r: &Response) {
+    out.push_str("<D:response><D:href>");
+    out.push_str(&escape(&r.href));
+    out.push_str("</D:href>");
+    if !r.found.is_empty() {
+        out.push_str("<D:propstat><D:prop>");
+        for p in &r.found {
+            out.push_str(p);
+        }
+        out.push_str("</D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat>");
+    }
+    let mut stat = |names: &[Name], status: &str| {
+        if names.is_empty() {
+            return;
+        }
+        out.push_str("<D:propstat><D:prop>");
+        for n in names {
+            out.push_str(&n.empty());
+        }
+        out.push_str(&format!("</D:prop><D:status>{status}</D:status></D:propstat>"));
+    };
+    stat(&r.missing, "HTTP/1.1 404 Not Found");
+    for (status, names) in &r.other {
+        stat(names, status);
+    }
+    out.push_str("</D:response>");
 }
 
 /// An `error` body with one precondition (`lock-token-submitted`, ...).
@@ -274,6 +307,24 @@ mod tests {
         assert!(propfind(b"<!DOCTYPE x [<!ENTITY a \"b\">]><x>&a;</x>").is_err(), "no DTDs");
         assert!(propfind(b"not xml").is_err());
         assert!(propfind(br#"<D:propfind xmlns:D="DAV:"><D:prop><bar:foo xmlns:bar=""/></D:prop></D:propfind>"#).is_err());
+    }
+
+    #[test]
+    fn propfind_property_names_are_capped() {
+        let body = |prop: usize, include: usize| {
+            format!(
+                r#"<D:propfind xmlns:D="DAV:">{}{}</D:propfind>"#,
+                if prop > 0 { format!("<D:prop>{}</D:prop>", "<a/>".repeat(prop)) } else { "<D:allprop/>".into() },
+                if include > 0 { format!("<D:include>{}</D:include>", "<b/>".repeat(include)) } else { String::new() },
+            )
+        };
+        assert!(matches!(propfind(body(MAX_PROPS, 0).as_bytes()), Ok(Propfind::Props(p)) if p.len() == MAX_PROPS));
+        assert_eq!(propfind(body(MAX_PROPS + 1, 0).as_bytes()), Err(BadPropfind::TooMany));
+        assert!(matches!(propfind(body(0, MAX_PROPS).as_bytes()), Ok(Propfind::All(p)) if p.len() == MAX_PROPS));
+        assert_eq!(propfind(body(0, MAX_PROPS + 1).as_bytes()), Err(BadPropfind::TooMany));
+        // A 256 KB body of empty elements holds tens of thousands of names.
+        assert_eq!(propfind(body(60_000, 0).as_bytes()), Err(BadPropfind::TooMany));
+        assert_eq!(propfind(b"not xml"), Err(BadPropfind::Invalid));
     }
 
     #[test]
