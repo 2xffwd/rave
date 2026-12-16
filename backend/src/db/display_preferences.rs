@@ -84,9 +84,15 @@ fn meta_set(conn: &Connection, key: &str, value: &str) -> Result<(), String> {
 }
 
 /// Each pin has its own key so independent updates from two devices merge.
+/// Only pins of folders the mailbox has are given out: a folder renamed or
+/// deleted in another mail client leaves its pin behind, and that pin must
+/// not come back on a later folder of the same name. The stale row stays
+/// (a folder list missing a folder for a moment never wipes a pin).
 fn folder_pins(conn: &Connection) -> Result<Vec<String>, String> {
-    let mut stmt = conn.prepare("SELECT substr(key, length(?1) + 1) FROM user_meta
-        WHERE substr(key, 1, length(?1)) = ?1 ORDER BY key").map_err(|e| e.to_string())?;
+    let mut stmt = conn.prepare("SELECT substr(m.key, length(?1) + 1) FROM user_meta m
+        WHERE substr(m.key, 1, length(?1)) = ?1
+          AND EXISTS (SELECT 1 FROM folders f WHERE f.name = substr(m.key, length(?1) + 1))
+        ORDER BY m.key").map_err(|e| e.to_string())?;
     stmt.query_map([PIN_PREFIX], |r| r.get(0)).map_err(|e| e.to_string())?
         .collect::<Result<_, _>>().map_err(|e| e.to_string())
 }
@@ -1292,6 +1298,26 @@ mod tests {
         assert!(update_preferences(&conn, &UpdateDisplayPreferences {
             folder_view: Some("invalid".into()), ..Default::default()
         }).is_err());
+    }
+
+    #[test]
+    fn pins_of_folders_gone_elsewhere_are_not_given_out() {
+        let conn = open_test_db();
+        for name in ["Projects", "Old"] {
+            crate::db::folders::insert_folder_if_new(&conn, name, Some("."), "").unwrap();
+        }
+        for name in ["Projects", "Old"] {
+            update_preferences(&conn, &UpdateDisplayPreferences {
+                folder_pin: Some(FolderPin { name: name.into(), pinned: true }), ..Default::default()
+            }).unwrap();
+        }
+        // Renamed in another mail client: the sync drops "Old" from the cache, the pin row stays.
+        conn.execute("DELETE FROM folders WHERE name = 'Old'", []).unwrap();
+        assert_eq!(get_preferences(&conn).unwrap().pinned_folders, ["Projects"]);
+        // The row is kept on purpose (a cache rebuilt from scratch must not lose pins),
+        // so the folder showing up again brings its pin back.
+        crate::db::folders::insert_folder_if_new(&conn, "Old", Some("."), "").unwrap();
+        assert_eq!(get_preferences(&conn).unwrap().pinned_folders, ["Old", "Projects"]);
     }
 
     fn blank() -> UpdateDisplayPreferences {
