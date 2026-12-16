@@ -237,25 +237,50 @@ export function AccountsSettings() {
       title={t("title")}
       description={t("description")}
       actions={
-        canAdd ? (
-          !adding && (
-            <Button type="button" onClick={() => setAdding(true)}>
-              <Plus className="size-4" />
-              {t("addAccount")}
-            </Button>
-          )
-        ) : (
-          demo && (
-            <DemoLocked reason="lockedServers">
-              {(locked) => (
-                <Button type="button" className={LOCKED_CLASS} {...locked}>
+        <div className="flex flex-wrap justify-end gap-2">
+          {canAdd
+            ? !adding && (
+                <Button type="button" onClick={() => setAdding(true)}>
                   <Plus className="size-4" />
                   {t("addAccount")}
                 </Button>
+              )
+            : demo && (
+                <DemoLocked reason="lockedServers">
+                  {(locked) => (
+                    <Button type="button" className={LOCKED_CLASS} {...locked}>
+                      <Plus className="size-4" />
+                      {t("addAccount")}
+                    </Button>
+                  )}
+                </DemoLocked>
               )}
-            </DemoLocked>
-          )
-        )
+          {caldav.data?.available ? (
+            <>
+              <Button type="button" variant="outline" onClick={openCalDav}>
+                <CalendarPlus className="size-4" />
+                {t("addCalDav")}
+              </Button>
+              {immich.available && immich.data && !immichAccount && (
+                <Button type="button" variant="outline" onClick={openImmich}>
+                  <Images className="size-4" />
+                  {t("addImmich")}
+                </Button>
+              )}
+            </>
+          ) : (
+            demo && (
+              <DemoLocked reason="lockedServers">
+                {(locked) => (
+                  <Button type="button" variant="outline" className={LOCKED_CLASS} {...locked}>
+                    <CalendarPlus className="size-4" />
+                    {t("addCalDav")}
+                  </Button>
+                )}
+              </DemoLocked>
+            )
+          )}
+        </div>
       }
     >
       {demo && (
@@ -305,33 +330,6 @@ export function AccountsSettings() {
         id="setting-connected-accounts"
         title={t("connected")}
         card={false}
-        actions={
-          caldav.data?.available ? (
-            <div className="flex flex-wrap gap-2">
-              {immich.available && immich.data && !immichAccount && (
-                <Button variant="outline" size="sm" onClick={openImmich}>
-                  <Images className="size-4" />
-                  {t("addImmich")}
-                </Button>
-              )}
-              <Button variant="outline" size="sm" onClick={openCalDav}>
-                <CalendarPlus className="size-4" />
-                {t("addCalDav")}
-              </Button>
-            </div>
-          ) : (
-            demo && (
-              <DemoLocked reason="lockedServers">
-                {(locked) => (
-                  <Button variant="outline" size="sm" className={LOCKED_CLASS} {...locked}>
-                    <CalendarPlus className="size-4" />
-                    {t("addCalDav")}
-                  </Button>
-                )}
-              </DemoLocked>
-            )
-          )
-        }
       >
         {accounts.length === 0 && caldavAccounts.length === 0 && !immichAccount ? (
           <div className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">{t("none")}</div>
