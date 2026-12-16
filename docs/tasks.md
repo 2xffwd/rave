@@ -92,7 +92,8 @@ list and a due date and save. The task links back to the mail.
 ## Lists
 
 - **Rave's own lists** (a list called *Tasks* is always there): kept in Rave only. Add, rename,
-  recolour and delete them in the Tasks view.
+  recolour and delete them in the Tasks view: *Rename list* and *Delete list* are in the **settings
+  menu** (the gear beside the list's name, *List settings* or *Board settings*).
 - **CalDAV task lists**: open the account's card in Settings → My account → Accounts and turn on **Sync tasks**
   (or tick *Tasks* when adding the account). Rave looks under the account's calendar home for
   collections whose `supported-calendar-component-set` includes `VTODO`: Nextcloud's *Tasks*
@@ -154,6 +155,11 @@ remembers per list which one it opens as.
   column chosen; the card goes to the bottom of the column. **New task** (the round **＋** on a
   phone) opens it with the first column. A board has no quick-add field: a card always starts in
   the form.
+- **Board settings.** The gear beside the board's name opens its menu: *Rename list*, **Edit
+  columns**, *Labels & milestones* and *Delete list*, as far as they apply (a synced list is renamed
+  and deleted on its account, a [shared board](#shared-boards) is never deleted and only its managers
+  change its name, columns, labels and milestones; a member with none of these sees no gear). The
+  row under it holds the board's search, first, and its filters.
 - **Columns.** A new board has *To do*, *In progress* and *Done*. **Edit columns** renames,
   reorders, adds and removes them (at most 30). Each column can stand for a **status**: *To do*,
   *In progress*, *Done* or *Cancelled*, at most one column each; a column without a status
@@ -191,10 +197,10 @@ remembers per list which one it opens as.
 - **Archive** (the button on a card when the pointer is over it; on a phone in its ⋯ menu) takes a card off the board; it stays in the list, the
   calendar and search. *Archived* above the board lists them with *Restore*, grouped by
   [milestone](#labels-milestones-and-numbers); moving a card brings it back too.
-- **On a phone** the buttons above a board (*Edit columns*, *Labels & milestones*, *Assigned to
-  me*, the label and milestone filters, *Changed*, *Archived*) are in the **Filters** sheet,
+- **On a phone** the filters above a board (*Assigned to me*, the label and milestone filters,
+  *Changed*, *Archived*) are in the **Filters** sheet,
   the button beside the board's search; it counts the filters that are on, and *Clear filters*
-  turns them all off.
+  turns them all off. The board's settings menu is beside its name, as on a wide screen.
 
 ## Labels, milestones and numbers
 
@@ -204,7 +210,7 @@ Every board has them: Rave's own lists, CalDAV and Google lists, and shared boar
   (*#12*). Numbers are given in the order cards are made and never given twice on a board (a
   deleted card's number stays used). Writing `#12` in a card's notes links to card 12 of the same
   board: on the card and under the notes (*Refers to*), a click opens it.
-- **Labels.** *Labels & milestones* above the board names the board's labels and gives each a
+- **Labels.** *Labels & milestones* in the board's settings menu names the board's labels and gives each a
   colour (gray, blue, red, green, yellow, purple, pink, orange or teal), at most 50. The open task
   picks them from a list with a search (up to 20 on a card), saved at once; cards show them as
   coloured chips.
