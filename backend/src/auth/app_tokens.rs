@@ -110,8 +110,9 @@ pub fn widens(old: &str, new: &str) -> bool {
     new.split_whitespace().any(|s| !has_scope(old, s))
 }
 
-/// Tokens one user may have.
-pub const MAX_PER_USER: u32 = 10;
+/// Tokens one user may have: badge tokens, agent tokens and WebDAV app
+/// passwords together.
+pub const MAX_PER_USER: u32 = 25;
 
 /// An agent (MCP) token unused this long stops working (seconds; 90 days).
 /// Badge tokens do not expire: they read only the unread count.
