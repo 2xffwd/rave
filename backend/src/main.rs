@@ -5,6 +5,7 @@ mod config;
 mod contacts;
 mod dav;
 mod csp;
+mod data_lock;
 mod demo;
 mod error;
 mod extra_ca;
@@ -120,8 +121,9 @@ async fn server_main() -> Result<(), Box<dyn std::error::Error>> {
         config.check_login_case()?;
         std::process::exit(users::mail_reset::reset_mail_cli(&config, &args[2..]).await);
     }
-    // `rav-email-server files-move`: with Rave stopped, move every user's
-    // files from DATA_DIR/<user>/files to FILES_DIR/<user> (files::relocate).
+    // `rav-email-server files-move`: with Rave stopped (it holds
+    // DATA_DIR/rave.lock), move every user's files from DATA_DIR/<user>/files
+    // to FILES_DIR/<user> (files::relocate).
     if args.get(1).map(String::as_str) == Some("files-move") {
         let config = AppConfig::load()?;
         std::process::exit(files::relocate::cli(&config).await);
@@ -195,7 +197,19 @@ async fn server_main() -> Result<(), Box<dyn std::error::Error>> {
     config.check_custom_servers()?;
     config.check_demo()?;
     config.check_cookie_secure()?;
+    // Held while the server runs: `files-move` refuses beside it.
+    data_lock::hold_for_server(&config.data_dir).await?;
     config.check_files_dir()?;
+    {
+        // What deletions and a files-move that stopped half-way left behind.
+        let (data, files) = (std::path::PathBuf::from(&config.data_dir), config.files_dir().map(std::path::PathBuf::from));
+        tokio::task::spawn_blocking(move || {
+            let n = users::shutdown::sweep_leftovers(&data, files.as_deref());
+            if n > 0 {
+                tracing::info!(dirs = n, "Removed what deletions or a files-move left half-done");
+            }
+        });
+    }
     routes::log_cookie_mode(&config);
     mcp::oauth::log_at_start(&config);
     // The administrator made on the first-run page, if any (routes::setup).

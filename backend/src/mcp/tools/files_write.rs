@@ -44,8 +44,9 @@ pub(super) const CREATE_TEXT_FILE: ToolDef = ToolDef {
     scope: SCOPE_FILES_WRITE,
     needs_login: false,
     read_only: false,
-    description: "Save text as a new file in the user's Files (at most 256 KB): a text type by its name (.txt, .md, \
-.csv, .json, ...; a name without an extension is plain text). In folder_id, or at the top of My files. It never \
+    description: "Save text as a new file in the user's Files (at most 256 KB). Only plain text and data files, by the \
+name's extension: .txt, .text, .log, .md, .markdown, .csv, .tsv, .json, .yaml, .yml, .toml, .ics, .vcf, or none (plain \
+text); any other name is refused. In folder_id, or at the top of My files. It never \
 replaces a file: when the name is taken the new file gets a numbered name (the result gives it). Its version is marked \
 as made by an agent. Only when the user has asked for it.",
     schema: || {
@@ -158,14 +159,40 @@ pub(super) struct TextFileArgs {
     folder_id: Option<i64>,
 }
 
-/// The content type of a text file named `name`, or `None` when the name
-/// says it is something else (a .docx of plain text would not open).
+/// The plain text and data formats an agent may save, by extension, and
+/// their types. Only these: a name that a system runs or follows when it is
+/// opened (.cmd, .scr, .reg, .vbs, .ps1, .url, .desktop, .html, ...) is
+/// refused even when its content is text, since drag-out puts the file on
+/// the desktop under that name. Left out on purpose: .xml (a browser runs
+/// the scripts of an XHTML document opened from disk), .ini (desktop.ini
+/// changes a Windows folder), .svg, .sh.
+const TEXT_TYPES: &[(&str, &str)] = &[
+    ("txt", "text/plain"),
+    ("text", "text/plain"),
+    ("log", "text/plain"),
+    ("md", "text/markdown"),
+    ("markdown", "text/markdown"),
+    ("csv", "text/csv"),
+    ("tsv", "text/tab-separated-values"),
+    ("json", "application/json"),
+    ("yaml", "application/yaml"),
+    ("yml", "application/yaml"),
+    ("toml", "application/toml"),
+    ("ics", "text/calendar"),
+    ("vcf", "text/vcard"),
+];
+
+/// The content type of a text file named `name` (an extension of
+/// [`TEXT_TYPES`], or none: plain text), or `None` for any other name.
 fn text_mime(name: &str) -> Option<String> {
-    let Some(m) = mime_guess::from_path(name).first() else { return Some("text/plain".into()) };
-    let essence = m.essence_str();
-    let texty = m.type_() == mime_guess::mime::TEXT
-        || matches!(essence, "application/json" | "application/xml" | "application/x-yaml" | "application/yaml" | "application/toml" | "application/x-sh");
-    texty.then(|| essence.to_string())
+    let name = name.trim();
+    // A hidden file (.bashrc, .htaccess) is not a document the user asked for.
+    if name.starts_with('.') {
+        return None;
+    }
+    let Some((_, ext)) = name.rsplit_once('.') else { return Some("text/plain".into()) };
+    let ext = ext.to_ascii_lowercase();
+    TEXT_TYPES.iter().find(|(e, _)| *e == ext).map(|(_, mime)| (*mime).to_string())
 }
 
 pub(super) async fn create_text_file(ctx: &ToolCtx, a: TextFileArgs) -> Result<ToolOutput, ToolError> {
@@ -174,7 +201,10 @@ pub(super) async fn create_text_file(ctx: &ToolCtx, a: TextFileArgs) -> Result<T
         return Err(format!("The text is too long for a file an agent saves (at most {} KB)", MAX_TEXT_FILE / 1024).into());
     }
     let mime = text_mime(&a.name).ok_or_else(|| {
-        ToolError::from("create_text_file saves text files only: give the name a text extension (.txt, .md, .csv, .json, ...)")
+        ToolError::from(
+            "create_text_file saves plain text and data files only: give the name one of the extensions .txt, .text, .log, .md, \
+.markdown, .csv, .tsv, .json, .yaml, .yml, .toml, .ics, .vcf (or none, for plain text)",
+        )
     })?;
     let by = format!("mcp:{}", ctx.token.id);
     let v = answer(routes::files::save_agent_file(&ctx.services, &ctx.session, a.folder_id, &a.name, mime, a.text.into_bytes(), by).await).await?;
@@ -267,7 +297,21 @@ mod tests {
         assert_eq!(text_mime("data.csv").as_deref(), Some("text/csv"));
         assert_eq!(text_mime("data.json").as_deref(), Some("application/json"));
         assert_eq!(text_mime("README").as_deref(), Some("text/plain"));
+        assert_eq!(text_mime("Notes.TXT").as_deref(), Some("text/plain"));
+        assert_eq!(text_mime("config.yml").as_deref(), Some("application/yaml"));
+        assert_eq!(text_mime("anna.vcf").as_deref(), Some("text/vcard"));
         assert_eq!(text_mime("report.docx"), None);
         assert_eq!(text_mime("photo.jpg"), None);
+    }
+
+    #[test]
+    fn names_a_system_runs_or_follows_are_refused() {
+        for name in [
+            "Setup.cmd", "run.bat", "Invoice 2026.scr", "fix.reg", "a.vbs", "a.js", "a.ps1", "open.url", "app.desktop", "page.html",
+            "page.htm", "image.svg", "feed.xml", "desktop.ini", "x.sh", "x.command", "x.wsf", "x.lnk", "x.hta", "x.jar", "a.txt.exe",
+            "notes.md.cmd", ".bashrc", ".htaccess",
+        ] {
+            assert_eq!(text_mime(name), None, "{name}");
+        }
     }
 }

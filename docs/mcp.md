@@ -145,7 +145,7 @@ agents, so your password is never sent to another server.
 | `mail.send` | Send drafts | `send_draft` (only drafts an agent made); also needed for invitation answers that go by mail and for telling an event's guests |
 | `calendar.read` | Read calendar | `list_calendars`, `list_events`, `find_free_time` |
 | `calendar.write` | Change calendar | `create_event`, `update_event`, `delete_event`, `respond_to_invitation` |
-| `tasks.read` | Read tasks | `list_tasks`, `list_task_comments`, `list_board_activity` |
+| `tasks.read` | Read tasks | `list_tasks`, `get_task`, `list_task_comments`, `list_board_activity` |
 | `tasks.write` | Change tasks | `create_task`, `complete_task`, `update_task`, `update_tasks`, `claim_task`, `delete_task`, `set_board_columns`, `set_board_labels`, `set_board_milestones`, `release_board`, `add_task_comment` |
 | `contacts.read` | Read contacts | `search_contacts`, `get_contact` |
 | `contacts.write` | Change contacts | `create_contact`, `update_contact`, `delete_contact` |
@@ -260,6 +260,9 @@ UID.
 - **`update_draft`**: changes a draft by its `draft_id`, an agent's or one you wrote in Rave.
   Only the fields given change (`to`, `cc`, `bcc`, `subject`, `body`/`html`, `attachments`,
   `from_identity_id`); the rest stay as the draft has them, a reply's threading headers too.
+  **On a draft you wrote, only `subject`, `body`/`html` and `attachments` change**: `to`, `cc`,
+  `bcc` and `from_identity_id` are refused, so an agent (or a mail that tricks one) cannot add a
+  Bcc or swap the recipient of a draft you will send yourself.
   `body` and `html` are the whole text together: giving either replaces it, the quote
   `draft_reply` put below included, and `body` alone makes the draft plain text. HTML is
   sanitized as for `create_draft`. `attachments` replaces the draft's files (an empty list
@@ -270,8 +273,10 @@ UID.
   images in their text (`cid:`) are refused; change those in Rave. If you have the draft open in
   the compose window while an agent changes it, your next save there (autosave after you type, or
   closing the window) writes over the agent's change: Rave's compose has no version check.
-- **`delete_draft`**: discards a draft by its `draft_id` (an agent's or yours) as Rave's
-  Discard does: removed from Drafts with its files, not moved to Trash.
+- **`delete_draft`**: discards a draft by its `draft_id`. An agent's draft goes as Rave's
+  Discard does: removed from Drafts with its files, not moved to Trash. **A draft you wrote is
+  moved to Trash instead** (as deleting it from the Drafts list does), with its attachments kept:
+  moved back to Drafts, it opens in Rave as it was. Without a Trash folder it is refused.
   The audit log of both says whose draft it was (`draft_of`) and, for `update_draft`, which
   fields changed (never their values).
 - **`move`**, **`archive`**, **`set_flags`** (read/unread, starred), **`add_tags`**,
@@ -372,6 +377,12 @@ telling the guests are yours to tell them about.
   looked ([Changes since you last looked](tasks.md#changes-since-you-last-looked); `null`:
   nothing): `new`, `assigned` (to the user), `moved_from` (the column id it left), `comments`
   (new ones), `edited`, `by` (Matrix ID) and `agent`. Reading it does not mark anything as seen.
+  A task's `notes` are cut to their first 1,000 characters here: a cut one has
+  `notes_truncated: true` and `notes_chars`, the full length. `get_task` gives them whole.
+- **`get_task`**: one task by `task_id`, with the same fields as `list_tasks` (board place,
+  labels, milestone, links, `comment_count`, `last_comment_at`, `change`) but its `notes` whole
+  (up to 8,000 characters on a shared board's card, 50,000 on other lists). Read a task here
+  before changing its notes.
 - **`create_task`**: a task in a list (default: Rave's own default list), optionally made from a
   message (`folder`, `uid`; needs `mail.read` too): its subject is the title unless one is given,
   and the task links back to the mail. Due as a date, or a local time in `time_zone`. `column`
@@ -398,6 +409,10 @@ telling the guests are yours to tell them about.
   the room, as for any notes change; a CalDAV or Google task is appended to the server's copy). Not
   together with `notes`; notes that would then be over the limit (50,000 characters, 8,000 on a
   shared board's card, about 8,000 on Google) are refused, not cut.
+  `notes` replaces all of the notes. Notes that are just the cut part `list_tasks` shows of
+  longer notes (its first 1,000 characters, also with trailing space or a cut marker such as `…`)
+  are refused with an error that points to `get_task`, so an agent that writes back what it
+  listed cannot cut a card's notes; `update_tasks` refuses such a change the same way.
   `assignees` sets who the task is assigned to: Matrix IDs of a shared board's members, or `"me"`
   (the user, the only choice on a list that is not shared); `[]` or `null` for no one.
   `list_tasks` shows `assignees` and `assigned_to_me` on every task. `labels` sets all of a
@@ -641,8 +656,11 @@ With `files.write`:
 - **`create_folder`**: a folder in `parent_id`, or at the top of My files. A name already used
   there is refused.
 - **`create_text_file`**: saves `text` (at most 256 KB) as a new file named `name` in
-  `folder_id` (or at the top). Only text types, by the name's extension (`.txt`, `.md`, `.csv`,
-  `.json`, ...; no extension is plain text). A taken name gives the new file a numbered name: an
+  `folder_id` (or at the top). Only plain text and data files, by the name's extension: `.txt`,
+  `.text`, `.log`, `.md`, `.markdown`, `.csv`, `.tsv`, `.json`, `.yaml`, `.yml`, `.toml`, `.ics`,
+  `.vcf`, or none (plain text). Any other name is refused, also when the content is text: names
+  that a system runs or follows when opened (`.cmd`, `.scr`, `.reg`, `.vbs`, `.ps1`, `.url`,
+  `.desktop`, `.html`, `.xml`, `.svg`, ...) and hidden names (`.bashrc`) never come from an agent. A taken name gives the new file a numbered name: an
   agent never replaces a file or adds a version to one. Its version is marked as made by an agent
   (`created_by: agent` in `get_file`), and it counts against your quota.
 - **`move_file`**: moves a file or folder into `folder_id` (`null`: the top of My files), renames
@@ -702,7 +720,8 @@ to a chat room. [`contrib/webhook-mcp-mail`](../contrib/webhook-mcp-mail/) is a 
   Results are capped (rows, messages, characters), and a long result is shortened before it is
   wrapped, so the untrusted-data markers always close.
 - **Activity log**: every tool call (also refused ones) is logged with the token, the tool, a
-  summary of its arguments (no message bodies, HTML or file contents; long values cut short), the outcome, how many
+  summary of its arguments (no message bodies, HTML, file or comment texts, or descriptions: only their length; long
+  values cut short), the outcome, how many
   results and how long it took. A created event is logged with its calendar and the number
   of guests, a changed or deleted event with its id and the recurrence scope used (and whether
   the guests were told), a contact or task with its id; a deleted event, task or contact also

@@ -405,8 +405,17 @@ pub fn write_archive<W: Write>(plan: &ExportPlan, out: W) -> io::Result<(Manifes
 
     let (mut rave_files, mut files) = (0, 0);
     for (name, dir) in &plan.rave_dirs {
-        // FILES_DIR/<user>, when set and there (else what DATA_DIR has).
+        // FILES_DIR/<user>, when set and there (else what DATA_DIR has:
+        // files not moved yet). A FILES_DIR that cannot be reached, or is not
+        // this DATA_DIR's, fails the export rather than leave the files out
+        // while the manifest lists them.
         let store = plan.files_dir.as_ref().and_then(|f| dir.file_name().map(|h| f.join(h))).filter(|d| d.is_dir());
+        if store.is_none()
+            && let Some(f) = &plan.files_dir
+            && let Err(p) = crate::files::marker::status(&plan.data_dir, Some(f))
+        {
+            return Err(io::Error::other(p.log_message()));
+        }
         rave_files += a.rave_dir(name, dir, store.as_deref(), &plan.data_dir)?;
         files += a.files_manifest(name, dir)?;
     }
@@ -689,10 +698,16 @@ mod tests {
         // FILES_DIR set but nothing there for the user (not moved yet): what
         // DATA_DIR has is exported.
         std::fs::remove_dir_all(store.root()).unwrap();
-        let plan = ExportPlan { files_dir: Some(share), rave_dirs: vec![("rave-data".into(), user_dir)], ..plan };
+        let plan = ExportPlan { files_dir: Some(share.clone()), rave_dirs: vec![("rave-data".into(), user_dir.clone())], ..plan };
         let (_, gz) = write_archive(&plan, Vec::new()).unwrap();
         let e = entries(&gz);
         assert_eq!(e[&format!("{root}/rave-data/files/blobs/ee/{}", "ee".repeat(32))], b"old");
+        // This DATA_DIR keeps its files in a FILES_DIR that is not there now
+        // (the share not mounted): the export fails, it never leaves them out.
+        crate::files::marker::adopt(&data_dir, &share).unwrap();
+        std::fs::remove_file(share.join(crate::files::marker::IN_FILES_DIR)).unwrap();
+        let err = write_archive(&plan, Vec::new()).unwrap_err();
+        assert!(err.to_string().contains("FILES_DIR"), "{err}");
     }
 
     #[tokio::test]

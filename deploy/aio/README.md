@@ -30,7 +30,7 @@ has them (see [Upgrading from 0.18's `full`](#upgrading-from-018s-full)).
   `RAVE_OFFICE_PREVIEWS=off` turns that off.
 - **No Tika or Gotenberg inside**, and neither is needed: Rave reads the text of PDF, Office and
   OpenDocument attachments and files itself, with OCR for scans and photos. Tika only adds rare
-  formats (xlsb, Word/Excel 95), Gotenberg previews of old Excel files (xls) and OpenDocument
+  formats (xlsb, Word 95), Gotenberg previews of old Excel files (xls) and OpenDocument
   presentations; either can run beside the container ([Attachment search](#attachment-search),
   [Office previews](#office-previews)).
 
@@ -149,7 +149,10 @@ fails on.
 gives it a container of its own: no network at all but Rave's, a read-only file system, and
 memory, CPU and process limits of its own. Inside this image it gets less. It runs as a user of
 its own (`rave-office`), with no capabilities and no new privileges, a private temporary folder
-made new at each start, and an environment without Rave's settings (and the tools it starts get
+made new at each start (in memory when the container has a tmpfs for it: add
+`--tmpfs /run/rave-aio:size=512m` to `docker run`, or `tmpfs: ["/run/rave-aio:size=512m"]` to a
+compose file, or give `/dev/shm` at least 256 MB with `--shm-size`; otherwise the documents being
+converted are on the container's disk while it works, and the log says so), and an environment without Rave's settings (and the tools it starts get
 none at all), so it cannot read `/data` (Rave's keys, the mail, the user list, the chat's tokens).
 The stack's limits become process limits, which the tools inherit: at most 128 processes and
 threads, files up to 512 MB, 2 GB of address space per process (`RAVE_OFFICE_CONVERT_MEMORY`;
@@ -180,10 +183,13 @@ quota per user under Administration → Users); a single upload may be up to 2 G
 there (`FILES_DIR=/data/files`), while the databases and search indexes stay in `/data/rave`;
 the files already kept in `/data/rave` are moved there at that start (a copy when it is another
 disk, which can take a while for many gigabytes; the log says what was moved). A plain folder
-`files` inside the `/data` mapping is not taken. The folder is given to Rave's user (61000) and
-made 0700; a share that does not let root change owners (NFS with root squash, SMB) must let
-61000 write already, or the container stops with a message. If the mapping goes missing later,
-Files is refused for the users whose files it held (nothing looks deleted) until it is back.
+`files` inside the `/data` mapping is not taken. The folder itself and Rave's folders in it are
+given to Rave's user (61000) and the folder made 0700; a folder that holds other things and is
+not Rave's yet is refused rather than taken over, so use one of its own. A share that does not
+let root change owners (NFS with root squash, SMB) must let 61000 write already, or the
+container stops with a message. If the mapping goes missing later, or another folder is mapped
+there, Files is refused (nothing looks deleted and nothing is written there) until the right one
+is back.
 `FILES_DIR` set to another path inside the container is used as it is
 ([where the files are kept](../../docs/files.md#where-the-files-are-kept)).
 
@@ -394,7 +400,7 @@ needs changing to upgrade:
   presentations (odp) download instead, unless you run Gotenberg beside the container and set
   `OFFICE_CONVERTER_URL` ([Office previews](#office-previews)).
 - Attachment search keeps working: Rave reads PDF, Office, OpenDocument, RTF, text and HTML
-  itself. Only the rare formats (xlsb, Word/Excel 95) need a Tika beside the container (`TIKA_URL`, [Attachment search](#attachment-search)).
+  itself. Only the rare formats (xlsb, Word 95) need a Tika beside the container (`TIKA_URL`, [Attachment search](#attachment-search)).
 - The old settings are read once and left: a `TIKA_URL` or `OFFICE_CONVERTER_URL` naming the
   built-in ones (`127.0.0.1:9998`, `127.0.0.1:3000`) is ignored, `RAVE_BUILTIN_TIKA` and
   `RAVE_BUILTIN_OFFICE` are ignored, each with a line in the log, except that

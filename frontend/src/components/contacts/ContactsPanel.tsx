@@ -423,7 +423,8 @@ export function ContactsPanel() {
       {/* Contact list */}
       {!showDuplicates && showList && <div className="flex w-full shrink-0 flex-col border-r border-border md:w-[360px] md:shrink-0">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-border px-4 py-3">
+        {/* A container: the buttons' labels show only where the title still fits beside them. */}
+        <div className="@container/contacts-header flex items-center justify-between gap-2 border-b border-border px-4 py-3" data-testid="contacts-header">
           <div className="flex min-w-0 items-center gap-2">
             {/* Where the nav rail is hidden the ☰ takes the icon's place. */}
             <TabDrawer title={t("title")} className="-my-2 -ml-3" />
@@ -479,9 +480,18 @@ export function ContactsPanel() {
             </Button>
             {/* Phones: the round ＋ at the bottom instead. */}
             {!isMobile && (
-              <Button size="sm" onClick={() => setDialogOpen(true)} className="gap-1.5" data-testid="contacts-new">
+              // In the list column (360 px) the title goes first: the icon
+              // alone, named by its tooltip; the label where there is room.
+              <Button
+                size="sm"
+                onClick={() => setDialogOpen(true)}
+                className="w-8 has-[>svg]:px-0 @[26rem]/contacts-header:w-auto @[26rem]/contacts-header:has-[>svg]:px-2.5"
+                title={t("newContact")}
+                aria-label={t("newContact")}
+                data-testid="contacts-new"
+              >
                 <UserPlus className="size-4" />
-                {t("newContact")}
+                <span className="hidden @[26rem]/contacts-header:inline" data-testid="contacts-new-label">{t("newContact")}</span>
               </Button>
             )}
           </div>

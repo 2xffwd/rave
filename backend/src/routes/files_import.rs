@@ -62,13 +62,13 @@ fn folder_name(raw: Option<&str>, default: String) -> Result<String, AppError> {
 }
 
 /// Make `files/import` (marks the user for the resume at start), never the
-/// user's directory itself.
+/// user's directory itself, nor theirs in a `FILES_DIR` that is not there
+/// ([`crate::files::store::Store::ensure_root`]).
 async fn ensure_import_dir(services: &AppServices, session: &SessionState) {
-    let user_dir = std::path::Path::new(&services.config.data_dir).join(&session.user_hash);
-    if let Some(dir) = env(services).import_dir(&session.user_hash)
-        && tokio::fs::metadata(&user_dir).await.is_ok_and(|m| m.is_dir())
+    if let Some(store) = crate::files::store::Store::of(&services.config, &session.user_hash)
+        && store.ensure_root().await.is_ok()
     {
-        let _ = tokio::fs::create_dir_all(dir).await;
+        let _ = tokio::fs::create_dir_all(store.root().join(crate::files_import::DIR)).await;
     }
 }
 

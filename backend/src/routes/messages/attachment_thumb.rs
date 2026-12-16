@@ -14,7 +14,8 @@
 //! new route. 415 `FILES_NO_THUMBNAIL` for what has none: not a file this
 //! server makes thumbnails of, too large, broken, mail machinery (keys,
 //! signatures, an encrypted message's parts: those are decrypted in the
-//! browser and never get a server thumbnail).
+//! browser and never get a server thumbnail). 503 `PREVIEW_BUSY` with
+//! `Retry-After` while the office converter is busy: none yet, asked again.
 
 use axum::extract::{Path, Query};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
@@ -115,7 +116,11 @@ pub async fn thumb(
         let may_cache = move || crate::db::pool::valid_user_hash(&user_hash) && !gate.is_deleted(&user_hash);
         let maker = thumbs::Maker { user: &session.user_hash, office: services.office_preview.as_deref(), may_cache: &may_cache };
         let name = attachment.filename.as_deref().unwrap_or("");
-        thumbs::thumbnail(&maker, thumbs::Source::Bytes(&attachment.data), &ct, name, &path).await.map_err(io_error)?
+        match thumbs::thumbnail(&maker, thumbs::Source::Bytes(&attachment.data), &ct, name, &path).await {
+            Ok(made) => made,
+            Err(e) if thumbs::is_busy(&e) => return Ok(crate::routes::files::thumb_busy()),
+            Err(e) => return Err(io_error(e)),
+        }
     };
     if fresh && path.exists() {
         tokio::task::spawn_blocking(move || mail_thumbs::evict(&dir, mail_thumbs::CACHE_BYTES, mail_thumbs::MAX_ENTRIES, &path));

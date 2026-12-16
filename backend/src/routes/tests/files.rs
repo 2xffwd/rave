@@ -183,6 +183,8 @@ async fn files_left_in_data_dir_refuse_files_until_moved() {
     assert_eq!(crate::files::relocate::move_all(std::path::Path::new(&moved.data), share.path(), &mut |_| {}), 0);
     let fresh = TempDir::new().unwrap();
     std::fs::rename(share.path().join(&moved.hash), fresh.path().join(&moved.hash)).unwrap();
+    // A FILES_DIR moved elsewhere goes with its marker (this DATA_DIR's).
+    crate::files::marker::copy_marker(std::path::Path::new(&moved.data), fresh.path()).unwrap();
     // (Another FILES_DIR path: the answer above is not kept for it.)
     let mut config = (*moved.services.config).clone();
     config.files_dir = Some(fresh.path().to_string_lossy().into_owned());
@@ -201,6 +203,36 @@ async fn a_missing_share_refuses_files() {
     let content = crate::files::db::NewContent { sha256: "ab".repeat(32), size: 1, mime: "text/plain".into(), created_by: "web".into(), note: None, source: "upload".into() };
     crate::files::db::add_file(&e.db(), None, "a.txt", &content, crate::files::db::OnExisting::Fail, None, 1).unwrap();
     let (status, body) = e.json("GET", "/api/files", None).await;
+    assert_eq!((status, code(&body)), (StatusCode::SERVICE_UNAVAILABLE, "FILES_STORAGE_UNAVAILABLE"), "{body}");
+}
+
+/// A FILES_DIR that is another DATA_DIR's (a new install meeting the old
+/// share, a test instance on the same share): refused for every user and
+/// nothing there touched; the same once FILES_DIR is unset while this
+/// DATA_DIR keeps its files in one.
+#[tokio::test]
+async fn a_files_dir_of_another_data_dir_refuses_files() {
+    let share = TempDir::new().unwrap();
+    let theirs = TempDir::new().unwrap();
+    crate::files::marker::adopt(theirs.path(), share.path()).unwrap();
+    std::fs::create_dir_all(share.path().join("ab".repeat(32)).join("blobs")).unwrap();
+    let e = env(|c| c.files_dir = Some(share.path().to_string_lossy().into_owned()));
+    let (status, body) = e.json("GET", "/api/files", None).await;
+    assert_eq!((status, code(&body)), (StatusCode::SERVICE_UNAVAILABLE, "FILES_STORAGE_UNAVAILABLE"), "{body}");
+    let (status, _) = e.upload("", &[("file", Some("a.txt"), b"x")]).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert!(!share.path().join(&e.hash).exists() && !crate::files::marker::data_dir_marked(std::path::Path::new(&e.data)));
+
+    // Ours, then unset: refused rather than shown without contents.
+    let mine = TempDir::new().unwrap();
+    let e = env(|c| c.files_dir = Some(mine.path().to_string_lossy().into_owned()));
+    let (status, body) = e.upload("", &[("file", Some("a.txt"), b"mine")]).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let mut config = (*e.services.config).clone();
+    config.files_dir = None;
+    let services = AppServices { config: Arc::new(config), ..e.services.clone() };
+    let unset = Env { app: create_router(services.clone()), services, ..e };
+    let (status, body) = unset.json("GET", "/api/files", None).await;
     assert_eq!((status, code(&body)), (StatusCode::SERVICE_UNAVAILABLE, "FILES_STORAGE_UNAVAILABLE"), "{body}");
 }
 
@@ -1240,6 +1272,45 @@ async fn image_edits_need_if_match_and_a_stale_one_is_a_conflict_version() {
 }
 
 #[tokio::test]
+async fn image_edits_take_drawn_marks_over_two_megabytes_and_pixelated_boxes() {
+    use base64::Engine;
+    let e = env(|_| {});
+    let (_, body) = e.upload("", &[("file", Some("photo.png"), &picture(300, 200, image::ImageFormat::Png))]).await;
+    let id = body["files"][0]["id"].as_i64().unwrap();
+    // Marks drawn at twice the size, as noise that does not compress: a
+    // request of several megabytes, over the default body limit.
+    let mut seed = 0x2545_f491u32;
+    let marks = image::RgbaImage::from_fn(1200, 800, |_, _| {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        image::Rgba(seed.to_le_bytes())
+    });
+    let mut out = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::ImageRgba8(marks).write_to(&mut out, image::ImageFormat::Png).unwrap();
+    let png = base64::engine::general_purpose::STANDARD.encode(out.into_inner());
+    assert!(png.len() > 2 << 20);
+    let ops = json!([{ "op": "overlay", "png": png }, { "op": "pixelate", "x": 0, "y": 0, "width": 0.5, "height": 0.5 }]);
+    let (status, f) = e.image_edit(id, Some("*"), ops).await;
+    assert_eq!(status, StatusCode::OK, "{f}");
+    let saved = image::load_from_memory(&e.content_of(id).await).unwrap().to_rgb8();
+    assert_eq!(saved.dimensions(), (300, 200));
+    // The pixelated quarter is blocks of 5 px (300 / 64, rounded up): one colour each.
+    let block = crate::files::image_edit::block_size(300, 200);
+    assert_eq!(block, 5);
+    for (x, y) in [(0, 0), (5, 10), (145, 95)] {
+        let c = saved.get_pixel(x, y);
+        for dy in 0..block {
+            for dx in 0..block {
+                assert_eq!(saved.get_pixel(x + dx, y + dy), c, "block at ({x},{y})");
+            }
+        }
+    }
+    let (status, body) = e.image_edit(id, Some("*"), json!([{ "op": "overlay", "png": "not a png" }])).await;
+    assert_eq!((status, code(&body)), (StatusCode::BAD_REQUEST, "FILES_IMAGE_BAD_OPS"));
+}
+
+#[tokio::test]
 async fn image_edits_refuse_huge_pictures_bad_steps_and_what_is_not_a_picture() {
     let e = env(|_| {});
     let huge = crate::files::image_edit::tests::png_claiming(10_000, 10_000);
@@ -1398,6 +1469,30 @@ async fn pictures_have_cached_thumbnails_that_go_with_the_file() {
     assert_eq!(e.thumb_files(), 1);
 }
 
+/// An office converter whose slots and wait queue are all taken: the next
+/// conversion is busy (and nothing is ever sent to the address).
+fn busy_converter(data: &str) -> Arc<crate::office_preview::OfficePreview> {
+    let p = crate::office_preview::OfficePreview::new("http://127.0.0.1:9", data, 1 << 20, std::time::Duration::from_secs(5), 1 << 20, 1).unwrap();
+    p.saturate_for_test();
+    Arc::new(p)
+}
+
+#[tokio::test]
+async fn an_office_thumbnail_while_the_converter_is_busy_is_503_to_retry() {
+    let mut e = env(|_| {});
+    let (_, body) = e.upload("", &[("file", Some("Report.docx"), b"PK\x03\x04 fake docx"), ("file", Some("notes.txt"), b"plain")]).await;
+    let (doc, txt) = (body["files"][0]["id"].as_i64().unwrap(), body["files"][1]["id"].as_i64().unwrap());
+    e.app = create_router(AppServices { office_preview: Some(busy_converter(&e.data)), ..e.services.clone() });
+    let (status, h, bytes) = e.raw("GET", &format!("/api/files/{doc}/thumb"), &[], Body::empty()).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(h["retry-after"], crate::files::thumbs::BUSY_RETRY_AFTER);
+    assert!(String::from_utf8_lossy(&bytes).contains("PREVIEW_BUSY"));
+    assert_eq!(e.thumb_files(), 0, "nothing remembered: asked again later");
+    // A file with no thumbnail stays 415.
+    let (status, _, _) = e.raw("GET", &format!("/api/files/{txt}/thumb"), &[], Body::empty()).await;
+    assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+}
+
 // ---------------------------------------------------------------------------
 // Thumbnails of mail attachments (#115)
 // ---------------------------------------------------------------------------
@@ -1514,6 +1609,29 @@ async fn mail_attachment_thumbnails_are_made_cached_and_kept_by_message() {
     let res = e.app.clone().oneshot(req.body(Body::empty()).unwrap()).await.unwrap();
     assert!(res.status().is_client_error(), "{}", res.status());
     assert!(!std::path::Path::new(&e.data).join(&bob_hash).join(crate::files::mail_thumbs::DIR).exists());
+}
+
+#[tokio::test]
+async fn an_office_attachment_thumbnail_while_the_converter_is_busy_is_503_to_retry() {
+    let docx = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    let mail = MockImapClient::new().with_bodies(vec![ImapMessageBody {
+        uid: 42,
+        text_plain: Some("report".into()),
+        text_html: None,
+        attachments: vec![attachment("Report.docx", docx, b"PK\x03\x04 fake docx")],
+        raw_headers: String::new(),
+        pgp_status: None,
+    }]);
+    let mut e = env_with(|_| {}, mail);
+    e.inbox_validity(7);
+    let (status, _, _) = e.mail_thumb(0, &[]).await;
+    assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE, "no converter: none");
+    e.app = create_router(AppServices { office_preview: Some(busy_converter(&e.data)), ..e.services.clone() });
+    let (status, h, bytes) = e.mail_thumb(0, &[]).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(h["retry-after"], crate::files::thumbs::BUSY_RETRY_AFTER);
+    assert!(String::from_utf8_lossy(&bytes).contains("PREVIEW_BUSY"));
+    assert!(e.mail_thumb_files().is_empty(), "nothing remembered: asked again later");
 }
 
 /// Office documents get the first page of their PDF as the thumbnail, in

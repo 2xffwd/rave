@@ -140,7 +140,7 @@ services:
 
   tika:
     # A second reader of attachment text, for the rare formats Rave does
-    # not read itself (xlsb, Word/Excel 95; Rave reads PDF, Office and
+    # not read itself (xlsb, Word 95; Rave reads PDF, Office and
     # OpenDocument and does OCR). Uses up to about 1.5 GB while it parses;
     # idle it needs a few hundred MB.
     image: apache/tika:3.4.0.0@sha256:9f3e5bb9da4229a971a4839416b3204499f20668ee834fa741a6a7504bbea7bf

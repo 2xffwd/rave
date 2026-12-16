@@ -494,10 +494,10 @@ not available there.
 
 ## For agents (MCP)
 
-`list_tasks`, `create_task` (also from a message), `complete_task`, `update_task`,
+`list_tasks`, `get_task`, `create_task` (also from a message), `complete_task`, `update_task`,
 `update_tasks`, `claim_task`, `delete_task`, `set_board_columns`, `set_board_labels`, `set_board_milestones`,
 `release_board`, `list_task_comments` and `add_task_comment`, with the scopes `tasks.read` and `tasks.write`. Making a task from a message needs `mail.read` as well,
-and a token without `mail.read` sees no mail link on tasks. See [AI agents](mcp.md).
+and a token without `mail.read` sees no mail link on tasks. `list_tasks` shows the first 1,000 characters of a task's notes (marked `notes_truncated`); `get_task` gives one task with its notes whole, and `update_task` refuses to write the cut part back over longer notes. See [AI agents](mcp.md).
 
 Agents can work on [boards](#boards): `list_tasks` gives a board's columns (id, name, the status
 they set) and each card's column and position in it, or that it is archived. `create_task` and

@@ -6,7 +6,7 @@
 #          chat (off until RAVE_CHAT is "on")
 #   tika   optional, rarely needed: Rave reads the text of PDF, Office and
 #          OpenDocument attachments and files itself, with OCR for scans and
-#          photos; Tika only adds rare formats (xlsb, Word/Excel 95). Delete
+#          photos; Tika only adds rare formats (xlsb, Word 95). Delete
 #          the service, its depends_on and TIKA_URL to save its memory.
 #
 # Files is on (each user's own files with versions, thumbnails and search
@@ -38,6 +38,12 @@ services:
       # IMAPS for other mail apps (Thunderbird, a phone), off by default:
       # remove the # to publish it. Plain IMAP (143) is never published.
       #- "993:993"
+    # The Office converter's documents in memory while it works on them
+    # (rave-aio uses this tmpfs when it is there, else the container's disk).
+    # It holds only the files being converted, at most a few hundred MB, and
+    # counts towards the memory limit while it does.
+    tmpfs:
+      - /run/rave-aio:size=512m
     volumes:
       # Everything Rave keeps, in one folder: rave/ (settings, search index,
       # Files, the keys of connected accounts), mail/ (Maildir), auth/ (the user
@@ -50,7 +56,7 @@ services:
     environment:
       TZ: Etc/UTC
       # Optional: Rave reads PDF, Office and OpenDocument text and does OCR
-      # itself; Tika only adds rare formats (xlsb, Word/Excel 95). Remove the
+      # itself; Tika only adds rare formats (xlsb, Word 95). Remove the
       # tika service below and empty this to run without it (saves up to
       # 1.5 GB).
       TIKA_URL: http://tika:9998

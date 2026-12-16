@@ -851,7 +851,7 @@ pub fn create_router(svc: AppServices) -> Router {
         // Files (#79): 404 FILES_DISABLED unless FILES_ENABLED (checked inside).
         .route(
             "/messages/{folder}/{uid}/attachments/{attachment_id}/save-to-files",
-            post(files::save_attachment),
+            post(files::save_attachment).layer(axum::extract::DefaultBodyLimit::max(crate::files::image_edit::REQUEST_LIMIT)),
         )
         // A picture in a message's text (image proxy or data: URI).
         .route(
@@ -1247,7 +1247,7 @@ pub fn create_router(svc: AppServices) -> Router {
         .route("/files/{id}/preview.pdf", get(files::preview_pdf))
         .route("/files/{id}/preview.jpg", get(files::preview_jpg))
         .route("/files/{id}/thumb", get(files::thumb))
-        .route("/files/{id}/image-edit", post(files::image_edit))
+        .route("/files/{id}/image-edit", post(files::image_edit).layer(axum::extract::DefaultBodyLimit::max(crate::files::image_edit::REQUEST_LIMIT)))
         .route("/files/{id}/restore", post(files::restore))
         .route("/files/{id}/versions", get(files::versions))
         .route("/files/{id}/versions/{v}/restore", post(files::restore_version))
@@ -1273,7 +1273,7 @@ pub fn create_router(svc: AppServices) -> Router {
         // Signed, cookie-less (see routes/image_proxy.rs); 404 unless IMAGE_PROXY_ENABLED.
         .route("/img/{user}/{exp}/{sig}/{u}", get(image_proxy::serve))
         // Pictures in notifications: signed per user, picture and a few minutes, cookie-less (crate::push_images).
-        .route("/push/img/{user}/{exp}/{sig}/{kind}/{t}", get(crate::push_images::serve))
+        .route("/push/img/{token}", get(crate::push_images::serve))
         // Signed the same way; 404 unless LINK_PROXY_ENABLED.
         .route("/link/{user}", get(link_proxy::redirect))
         // Google returns the browser here after login; the user comes from the signed state.

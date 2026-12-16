@@ -11,6 +11,10 @@
  * whole queue holds back, as the server asked. A request whose tile went
  * away (an aborted signal) leaves the queue, or stops its fetch.
  *
+ * The server answers 503 (`PREVIEW_BUSY`, with `Retry-After`) while the
+ * office converter is busy, so an Office document's tile gets its picture
+ * once the converter has room, without a reload.
+ *
  * The answer is a `Blob` (an image) or `null`: no thumbnail (415, 404, not
  * a picture, a network error, given up after the retries, aborted).
  */

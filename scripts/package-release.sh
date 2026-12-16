@@ -93,7 +93,8 @@ Rave ${version} for Linux (${arch})
 
 Contents
   bin/rav-email-server   the server (HTTP API and web app in one process)
-  bin/rave-office-convert  Word, PowerPoint, OpenDocument text and RTF to PDF for
+  bin/rave-office-convert  Word, Excel, PowerPoint, OpenDocument text and
+                         spreadsheet, and RTF to PDF for
                          previews (OFFICE_CLI_URL), with ArtCraft's command-line
                          tools (not included; deploy/lxc's rave-admin office sets
                          it all up)

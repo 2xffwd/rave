@@ -98,7 +98,7 @@ keeps it, so `on` again brings back everyone's chats and sign-ins.
 
 Rave reads the text inside PDF, Word, Excel, PowerPoint, OpenDocument and RTF attachments itself
 ([attachment search](search.md)): nothing to set up. Apache Tika is optional, a second
-reader for the rare formats Rave does not read (Excel's xlsb, Word and Excel 95 files).
+reader for the rare formats Rave does not read (Excel's xlsb and Word 95 files).
 
 Neither image has Tika inside (the `full` image had it up to 0.18; a *Tika URL* of
 `http://127.0.0.1:9998` from then is ignored, with a line in the log). To add it, run Apache Tika
@@ -214,4 +214,7 @@ place of its services (`doveadm` works in the console as it does in the stack's 
 The template is [deploy/unraid/rave.xml](../deploy/unraid/rave.xml), published for Community
 Applications in [henrikekblad/rave-unraid-template](https://github.com/henrikekblad/rave-unraid-template). It runs the container with
 `--restart=unless-stopped` (Unraid starts containers with no restart policy of its own, and the
-container exits when Rave or Dovecot does) and `--stop-timeout=20`.
+container exits when Rave or Dovecot does), `--stop-timeout=20`, and `--tmpfs /run/rave-aio:size=512m`:
+the Office converter keeps the documents it is converting there, in memory rather than on the
+container's disk (without it they go to disk, and the log says so). A container from an older
+template keeps its *Extra Parameters*: add `--tmpfs /run/rave-aio:size=512m` there by hand.

@@ -711,7 +711,7 @@ mod tests {
         old2.extend(file.encrypt(aes_gcm::Nonce::from_slice(&[4u8; 12]), &b"mg-two"[..]).unwrap());
         let stored = old2.clone();
         crate::db::pool::with_user_db(&db, "ab12", move |c| {
-            c.execute("INSERT INTO identities (display_name, email) VALUES ('', 'hek@mysensors.org')", []).unwrap();
+            c.execute("INSERT INTO identities (display_name, email) VALUES ('', 'alex@home.example')", []).unwrap();
             c.execute(
                 "INSERT INTO identity_smtp (identity_id, mode, host, port, security, username, password_enc, updated_at)
                  VALUES (2, 'custom', 'smtp.eu.mailgun.org', 587, 'starttls', 'pm', ?1, 1)",
