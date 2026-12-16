@@ -6,6 +6,10 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+### Added
+
+- **Notes (in the making: the server side).** A notebook for each user, inspired by Trilium: a tree of Markdown notes at any depth where one note can sit in several places (clones), links between notes with backlinks, the same tags as mail and Files, revisions (a stale save is kept, never lost), a trash with 30 days to restore, attachments counted in the Files quota, day notes in a journal, search (also in the global search), a Markdown zip export, and an import of a Trilium export zip that keeps clones, links, colours, attachments and labels. Agents get `notes.read` and `notes.write` (off until ticked on a token) and never see notes marked hidden from agents. On by default (`NOTES_ENABLED`); not in the demo. The web app's Notes comes next. See [Notes](docs/notes.md).
+
 ## [0.19.0] – 2026-12-16
 
 **Highlights.** Notifications show who wrote: the sender's picture, and a thumbnail for a photo or video in a chat, in browsers and in the Android app. The app (0.19.0, now called just *Rave*) gives chat notifications of their own, one conversation per room on a *Chat* channel, gone when the room is read on another device. Files gets drag-out to the desktop (Chromium browsers), MCP tools that let AI agents read and organise your files (new permissions, off until you tick them on a token), `FILES_DIR` to keep file contents on another disk or a NAS share, and JPEG 2000 files and scanned PDF pages are read and previewed.
