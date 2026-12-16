@@ -185,7 +185,12 @@ pub fn write_zip<W: Write + std::io::Seek>(
                 let fence = "`".repeat(3.max(n.body.split('\n').map(|l| l.bytes().take_while(|b| *b == b'`').count()).max().unwrap_or(0) + 1));
                 text.push_str(&format!("{fence}{}\n{}\n{fence}\n", n.lang.as_deref().unwrap_or(""), n.body.trim_end_matches('\n')));
             } else {
+                // Links in code (a Mermaid diagram, a snippet) stay as written.
+                let code = super::links::code_ranges(&n.body);
                 let body = LINK.replace_all(&n.body, |c: &regex::Captures| {
+                    if super::links::in_ranges(&code, c.get(0).map_or(0, |m| m.start())) {
+                        return c[0].to_string();
+                    }
                     let target = match &c[1] {
                         "note" => first_path.get(&c[2]),
                         _ => att_path.get(&c[2]),

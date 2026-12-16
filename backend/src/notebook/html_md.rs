@@ -489,10 +489,11 @@ impl Writer<'_> {
                     .and_then(|c| c.attr("class"))
                     .or(n.attr("class"))
                     .and_then(|c| c.split_whitespace().find_map(|x| x.strip_prefix("language-")))
-                    .map(|l| l.trim_start_matches("text-x-").trim_start_matches("application-").to_string())
+                    .map(|l| l.trim_start_matches("text-x-").trim_start_matches("text-vnd.").trim_start_matches("application-").to_string())
                     .filter(|l| l != "plaintext" && l != "text-plain" && l.bytes().all(|b| b.is_ascii_alphanumeric() || b"+-_#.".contains(&b)))
                     .unwrap_or_default();
-                let text = n.text();
+                // Verbatim: line breaks as written (also `<br>`), nothing escaped.
+                let text = pre_text(n);
                 let text = text.strip_suffix('\n').unwrap_or(&text);
                 let fence = "`".repeat(longest_run(text, '`').max(2) + 1);
                 out.push(format!("{fence}{lang}\n{text}\n{fence}"));
@@ -674,6 +675,15 @@ fn find<'a>(n: &'a Node, f: &dyn Fn(&Node) -> bool) -> Option<&'a Node> {
         }
     }
     None
+}
+
+/// The text of a `<pre>`, `<br>` as a line break.
+fn pre_text(n: &Node) -> String {
+    match n {
+        Node::Text(t) => t.clone(),
+        Node::El { name, .. } if name == "br" => "\n".into(),
+        Node::El { children, .. } => children.iter().map(pre_text).collect(),
+    }
 }
 
 fn longest_run(s: &str, c: char) -> usize {
