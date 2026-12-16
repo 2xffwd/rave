@@ -9,6 +9,8 @@
 //! - [`db`]: the rows (migration V148), one transaction per change.
 //! - [`retention`]: which old versions go; [`maintain`] runs it with the
 //!   trash's 30 days and the stray-file sweeps.
+//! - [`marker`]: which `FILES_DIR` belongs to which `DATA_DIR` (Files is
+//!   refused while they do not match).
 //! - [`relocate`]: `rav-email-server files-move`, the stores to `FILES_DIR`.
 //! - [`query`]: the search syntax; [`kinds`]: file kinds and mail machinery.
 //! - [`blank`]: the empty documents of *New*.
@@ -22,6 +24,7 @@ pub mod db;
 pub mod image_edit;
 pub mod kinds;
 pub mod mail_thumbs;
+pub mod marker;
 pub mod names;
 pub mod query;
 pub mod relocate;
@@ -81,8 +84,41 @@ pub fn maintain(conn: &Connection, store: &store::Store, now: i64) -> db::R<Main
     let old = db::trash_older_than(conn, now - retention::TRASH_DAYS * retention::DAY)?;
     gone.extend(db::purge(conn, &old)?);
     store::remove_blobs(store, &gone);
-    let orphans = store::sweep_orphans(store, &db::blob_shas(conn)?, store::ORPHAN_MAX_AGE);
+    let known = db::blob_shas(conn)?;
+    let orphans = if orphan_sweep_is_safe(store, &known) { store::sweep_orphans(store, &known, store::ORPHAN_MAX_AGE) } else { 0 };
     Ok(Maintained { versions: drop.len(), trashed: old.len(), blobs: gone.len(), orphans })
+}
+
+/// At most this many unreferenced blobs are removed in one sweep: a crash
+/// between placing a blob and recording it leaves a few (one per upload
+/// under way); many more mean the rows are not the ones for these blobs
+/// (an older database restored), and deleting them would lose files.
+pub const MAX_ORPHANS: usize = 20;
+
+/// Whether the orphan sweep may run: not when the rows list no blob at all
+/// while the store holds some, nor when more than [`MAX_ORPHANS`] would
+/// go. Either way the blobs stay and an error is logged: an administrator
+/// looks, nothing is lost.
+fn orphan_sweep_is_safe(store: &store::Store, known: &std::collections::HashSet<String>) -> bool {
+    let on_disk = store::blob_files(store);
+    let unknown = on_disk.iter().filter(|s| !known.contains(*s)).count();
+    if known.is_empty() && !on_disk.is_empty() {
+        tracing::error!(
+            blobs = on_disk.len(),
+            store = %store.root().display(),
+            "Files: the database lists no file, but the store holds blobs: not removed (is this the right DATA_DIR for this FILES_DIR, or an older backup?)"
+        );
+        return false;
+    }
+    if unknown > MAX_ORPHANS {
+        tracing::error!(
+            unknown,
+            store = %store.root().display(),
+            "Files: many blobs in the store are not in the database: not removed (an older DATA_DIR restored?); remove them by hand if they are leftovers"
+        );
+        return false;
+    }
+    true
 }
 
 /// Users with a Files directory (in `files_dir`, `FILES_DIR`, when set).
@@ -111,21 +147,20 @@ fn placements() -> std::sync::MutexGuard<'static, Placements> {
     MAP.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// With `FILES_DIR` set: `Err` when the user's files are not where the rows
-/// expect them ([`store::misplaced`]), logged as an error with what to do.
-/// Files is then refused for the user (requests, imports, maintenance, the
-/// search's reader), so nothing looks lost and nothing is written to the
-/// wrong place. Answers are kept for [`PLACEMENT_TTL`]. Without `FILES_DIR`
-/// always `Ok` (nothing is looked at).
+/// `Err` when the user's files are not where the rows expect them, logged
+/// as an error with what to do: `FILES_DIR` (or, unset, `DATA_DIR`'s
+/// record of one) does not match this `DATA_DIR` ([`marker::status`]), or
+/// the files are not in it ([`store::misplaced`]). Files is then refused
+/// for the user (requests, imports, maintenance, the search's reader), so
+/// nothing looks lost and nothing is written to the wrong place. Answers
+/// are kept for [`PLACEMENT_TTL`]. A `FILES_DIR` used for the first time
+/// is made this `DATA_DIR`'s here ([`marker::adopt`]).
 pub async fn check_placement(config: &AppConfig, pools: &crate::db::pool::DbPoolManager, user: &str) -> Result<(), store::Misplaced> {
     check_placement_in(&config.data_dir, config.files_dir(), pools, user).await
 }
 
 /// [`check_placement`] with `DATA_DIR` and `FILES_DIR` given.
 pub async fn check_placement_in(data_dir: &str, files_dir: Option<&str>, pools: &crate::db::pool::DbPoolManager, user: &str) -> Result<(), store::Misplaced> {
-    if files_dir.is_none() {
-        return Ok(());
-    }
     let Some(st) = store::Store::for_user(data_dir, files_dir, user) else { return Ok(()) };
     let key = st.root();
     if let Some((at, answer)) = placements().get(&key).cloned()
@@ -133,14 +168,27 @@ pub async fn check_placement_in(data_dir: &str, files_dir: Option<&str>, pools: 
     {
         return answer.map_or(Ok(()), Err);
     }
-    // No database, or one that cannot be read: nothing known to be listed
-    // (Files fails on its own then; a new user is never refused).
-    let has = if pools.gate().is_deleted(user) {
-        false
-    } else {
-        crate::db::pool::with_user_db(pools, user, |c| has_versions(c).map_err(|e| e.to_string())).await.unwrap_or(false)
+    let (d, f) = (std::path::PathBuf::from(data_dir), files_dir.map(std::path::PathBuf::from));
+    let marked = tokio::task::spawn_blocking(move || match f {
+        Some(f) => marker::adopt(&d, &f).map(|_| true),
+        None => marker::status(&d, None).map(|_| false),
+    })
+    .await
+    .unwrap_or(Ok(false));
+    let answer = match marked {
+        Err(p) => Some(store::Misplaced::Unavailable(p)),
+        Ok(false) => None,
+        Ok(true) => {
+            // No database, or one that cannot be read: nothing known to be
+            // listed (Files fails on its own then; a new user is never refused).
+            let has = if pools.gate().is_deleted(user) {
+                false
+            } else {
+                crate::db::pool::with_user_db(pools, user, |c| has_versions(c).map_err(|e| e.to_string())).await.unwrap_or(false)
+            };
+            tokio::task::spawn_blocking(move || store::misplaced(&st, has)).await.ok().flatten()
+        }
     };
-    let answer = tokio::task::spawn_blocking(move || store::misplaced(&st, has)).await.ok().flatten();
     if let Some(m) = &answer {
         tracing::error!(user = %user, "{}", m.log_message());
     }
@@ -152,8 +200,8 @@ pub async fn check_placement_in(data_dir: &str, files_dir: Option<&str>, pools: 
     answer.map_or(Ok(()), Err)
 }
 
-/// At start, with `FILES_DIR` set: every user whose files are not there
-/// is logged (as each one's first Files request would).
+/// At start, with `FILES_DIR` set (or once used): every user whose files
+/// are not there is logged (as each one's first Files request would).
 async fn check_all_placements(config: &AppConfig, pools: &crate::db::pool::DbPoolManager) {
     let mut refused = 0;
     for user in crate::db::pool::users_with_db(&config.data_dir) {
@@ -179,7 +227,7 @@ pub fn spawn_sweep(config: Arc<AppConfig>, pools: Arc<crate::db::pool::DbPoolMan
         return;
     }
     tokio::spawn(async move {
-        if config.files_dir().is_some() {
+        if config.files_dir().is_some() || marker::data_dir_marked(std::path::Path::new(&config.data_dir)) {
             check_all_placements(&config, &pools).await;
         }
         let users = users_with_files(&config.data_dir, config.files_dir());
@@ -316,6 +364,37 @@ mod tests {
         assert_eq!((m.trashed, m.blobs), (1, 1));
         assert!(!store.blob_path(&s4).exists());
         assert_eq!(db::all(&conn).unwrap().len(), 1);
+    }
+
+    /// Rows that do not go with the store (a new or older DATA_DIR): the
+    /// blobs are not taken for leftovers and deleted.
+    #[test]
+    fn the_orphan_sweep_never_empties_a_store_the_rows_do_not_know() {
+        let dir = tempfile::TempDir::new().unwrap();
+        std::fs::create_dir_all(dir.path().join("ab")).unwrap();
+        let store = store::Store::for_user(dir.path().to_str().unwrap(), None, "ab").unwrap();
+        let put = |sha: &str| {
+            let p = store.blob_path(sha);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(&p, sha).unwrap();
+        };
+        let shas: Vec<String> = (0..MAX_ORPHANS + 2).map(|i| format!("{i:064x}")).collect();
+        for s in &shas {
+            put(s);
+        }
+        let none = std::collections::HashSet::new();
+        assert!(!orphan_sweep_is_safe(&store, &none), "no rows, blobs there");
+        let one: std::collections::HashSet<String> = [shas[0].clone()].into_iter().collect();
+        assert!(!orphan_sweep_is_safe(&store, &one), "more unknown blobs than a crash leaves");
+        let most: std::collections::HashSet<String> = shas[3..].iter().cloned().collect();
+        assert!(orphan_sweep_is_safe(&store, &most), "a few leftovers go");
+        // maintain() with an empty database keeps them all.
+        let conn = crate::db::pool::open_test_db();
+        assert_eq!(maintain(&conn, &store, now()).unwrap().orphans, 0);
+        assert_eq!(store::blob_files(&store).len(), shas.len());
+        // An empty store and no rows: nothing to guard.
+        let empty = store::Store::for_user(dir.path().to_str().unwrap(), None, "cd").unwrap();
+        assert!(orphan_sweep_is_safe(&empty, &none));
     }
 
     #[test]

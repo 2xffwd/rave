@@ -18,7 +18,7 @@
 #   RAVE_DOMAIN RAVE_HTTPS(caddy|proxy|none) RAVE_VERSION RAVE_OCR(0|1)
 #   RAVE_OCR_LANGS RAVE_IMAPS(0|1) RAVE_ADMIN_USER RAVE_ADMIN_PASSWORD
 #   RAVE_ADMIN_REQUIRE_2FA(true|false)
-#   RAVE_TIKA        1: Apache Tika as well (xlsb, Word/Excel 95 files);
+#   RAVE_TIKA        1: Apache Tika as well (xlsb, Word 95 files);
 #                    default 0, not asked (later: rave-admin tika install)
 #   RAVE_OFFICE      0: no Office previews (Word, Excel, ...; default 1, not
 #                    asked; later: rave-admin office install|remove)

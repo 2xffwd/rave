@@ -47,7 +47,7 @@
 #   RAVE_ADMIN_USER      login (e-mail address) of a first user, made an administrator
 #   RAVE_ADMIN_PASSWORD  their password (default: a random one, printed at the end)
 #   RAVE_ADMIN_REQUIRE_2FA  true (default) or false
-#   RAVE_TIKA            1: Apache Tika as well, for xlsb and Word/Excel 95
+#   RAVE_TIKA            1: Apache Tika as well, for xlsb and Word 95
 #                        attachments (Java, up to 1.5 GB of memory). Default 0
 #                        on a new install: Rave 0.18 and later reads attachment
 #                        text itself. A re-run keeps a Tika that is installed;
@@ -186,7 +186,7 @@ if ((INTERACTIVE && FIRST_RUN)); then
     ask RAVE_OCR_LANGS "OCR languages" swe+eng
   fi
   echo "  Rave reads PDF, Office and OpenDocument attachments itself. Apache Tika (Java, up to"
-  echo "  1.5 GB of memory) also reads xlsb and Word/Excel 95 files; rave-admin tika install adds it later."
+  echo "  1.5 GB of memory) also reads xlsb and Word 95 files; rave-admin tika install adds it later."
   ask RAVE_TIKA "Apache Tika for those rare formats? 0/1" "$(tika_default)"
   echo "  Previews of Word, Excel, PowerPoint, OpenDocument and RTF files: ArtCraft's tools"
   echo "  (~230 MB), run by a sandboxed service on localhost; rave-admin office remove takes them away."
@@ -858,6 +858,8 @@ if [[ $RAVE_TIKA == 1 ]]; then
   systemctl enable -q tika-proxy.socket
   systemctl restart tika-proxy.socket || die "tika-proxy.socket cannot listen on 127.0.0.1:9998 (ss -ltnp)"
   start_unit tika.service
+  # Stopped when systemd ran it with the container's network (rave-admin says why).
+  /usr/local/sbin/rave-admin tika netns || warn "Tika stopped: no network namespace of its own here (above)"
 fi
 systemctl enable -q --now rave-mailhomes.path
 
@@ -878,8 +880,14 @@ OFFICE_NOTE=""
 if [[ $RAVE_OFFICE == 1 ]]; then
   msg "Office previews"
   if [[ -x /opt/rave/current/bin/rave-office-convert ]]; then
-    /usr/local/sbin/rave-admin office setup
-    OFFICE_NOTE="on: Word, Excel, PowerPoint, OpenDocument and RTF previews (rave-admin office remove)"
+    rc=0
+    /usr/local/sbin/rave-admin office setup || rc=$?
+    case $rc in
+      0) OFFICE_NOTE="on: Word, Excel, PowerPoint, OpenDocument and RTF previews (rave-admin office remove)" ;;
+      # Stopped: systemd ran it with the container's network (rave-admin said why).
+      4) OFFICE_NOTE="stopped: no network namespace of its own in this container (above); rave-admin office install after allowing one" ;;
+      *) exit "$rc" ;;
+    esac
   else
     warn "Rave $(basename "$(readlink /opt/rave/current)") has no Office converter (it comes with 0.19); the update to it sets it up"
     OFFICE_NOTE="with the update to Rave 0.19 or later (RAVE_OFFICE=1)"
@@ -950,7 +958,7 @@ echo "  Status:      rave-admin status"
 echo "  Update:      rave-admin update   (keeps the previous version: rave-admin rollback)"
 echo "  Backup:      rave-admin backup /path/to/dir"
 if [[ $RAVE_TIKA == 1 ]]; then
-  echo "  Tika:        on, for xlsb and Word/Excel 95 attachments (optional: rave-admin tika remove)"
+  echo "  Tika:        on, for xlsb and Word 95 attachments (optional: rave-admin tika remove)"
 elif ((TIKA_LEFT)); then
   echo "  Tika:        stopped; rave-admin tika remove removes it and Java, tika install starts it again"
 fi

@@ -8,7 +8,8 @@
 //! POST /forms/libreoffice/convert     multipart/form-data, one part "files"
 //!                                     with filename "document.<ext>"
 //!   200 application/pdf               the PDF
-//!   400                               not a form, not one file, a format it does not take
+//!   400                               not a form, not one file, not starting like its format
+//!   415                               a format it does not take (0.18's answered 400 "only ...")
 //!   413                               larger than CONVERT_MAX_MB
 //!   422                               the CLI could not read the file, or a
 //!                                     spreadsheet prints to more than CONVERT_MAX_PAGES
@@ -21,8 +22,8 @@
 //! CONVERT_TMP (a tmpfs in the stack) under a fixed name, only when its first
 //! bytes match its format; the CLI runs with an empty environment, that
 //! directory as its home and working directory, no stdin, a time limit (then
-//! it and its process group are killed), and the directory goes when the
-//! request ends. Spreadsheets print every visible sheet with its own page
+//! it and its process group are killed, as they are when the client hangs up
+//! before the PDF is ready), and the directory goes when the request ends. Spreadsheets print every visible sheet with its own page
 //! setup (print areas, scaling, orientation), as Excel's "print entire
 //! workbook" does; their page count is asked for before the PDF is drawn, and
 //! more than CONVERT_MAX_PAGES stops the CLI. The container has no network (see the stack's
@@ -45,10 +46,20 @@ use std::time::{Duration, Instant};
 const MAX_CONNECTIONS: usize = 32;
 /// Largest request head (request line and headers).
 const MAX_HEAD: usize = 16 * 1024;
-/// Largest PDF handed back.
-const MAX_PDF: u64 = 60 * 1024 * 1024;
+/// Largest PDF handed back: what Rave takes (`MAX_PDF_BYTES` in
+/// backend/src/office_preview.rs); a larger one would only be refused there.
+const MAX_PDF: u64 = 50 * 1024 * 1024;
+/// How much of the end of the CLI's error output is read for the log.
+const STDERR_TAIL: u64 = 16 * 1024;
 /// How long a read from the client may stall.
 const READ_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long the whole body may take to arrive.
+const BODY_DEADLINE: Duration = Duration::from_secs(60);
+/// After an answer given before the body was read (503, 413): how much of
+/// the rest is read and dropped, and for how long, so that the client sees
+/// the answer rather than a reset.
+const DRAIN_MAX: u64 = 1024 * 1024;
+const DRAIN_TIME: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Debug)]
 struct Config {
@@ -65,6 +76,11 @@ struct Config {
     /// Most pages a spreadsheet may print to (GridCraft stops at 2000 itself).
     max_pages: u64,
     tmp: PathBuf,
+    /// Worker threads a CLI may start (`CONVERT_CLI_THREADS`, as
+    /// RAYON_NUM_THREADS): deckcraft-cli otherwise starts one per CPU of the
+    /// host, which on a big host runs into the 128 processes and threads the
+    /// stack, the AIO and the LXC unit allow.
+    cli_threads: u64,
 }
 
 impl Config {
@@ -82,6 +98,7 @@ impl Config {
             gridcraft: path("GRIDCRAFT_CLI", "/opt/artcraft/bin/gridcraft-cli"),
             max_pages: num("CONVERT_MAX_PAGES", 1000).max(1),
             tmp: path("CONVERT_TMP", "/tmp"),
+            cli_threads: num("CONVERT_CLI_THREADS", 2).clamp(1, 16),
         }
     }
 
@@ -216,7 +233,9 @@ fn reason(status: u16) -> &'static str {
         405 => "Method Not Allowed",
         411 => "Length Required",
         413 => "Payload Too Large",
+        415 => "Unsupported Media Type",
         422 => "Unprocessable Entity",
+        499 => "Client Closed Request",
         500 => "Internal Server Error",
         503 => "Service Unavailable",
         504 => "Gateway Timeout",
@@ -292,26 +311,88 @@ fn handle(stream: TcpStream, state: &State) -> io::Result<()> {
     let Some(head) = read_head(&mut reader)?.as_deref().and_then(parse_head) else {
         return write_reply(&stream, &Reply::text(400, "bad request"));
     };
-    let (reply, what) = route(&head, &mut reader, state);
+    let (reply, what) = route(&head, &mut reader, state, &|| hung_up(&stream));
     if head.path != "/health" {
         eprintln!("{} {} {} {} ms{}", head.method, head.path, reply.status, started.elapsed().as_millis(), what.map(|w| format!(" {w}")).unwrap_or_default());
     }
     drop(reader);
-    write_reply(&stream, &reply)
+    write_reply(&stream, &reply)?;
+    // The client may still be sending a body that was not read.
+    let _ = stream.shutdown(std::net::Shutdown::Write);
+    let _ = stream.set_read_timeout(Some(DRAIN_TIME));
+    let until = Instant::now() + DRAIN_TIME;
+    let mut buf = [0u8; 16 * 1024];
+    let mut drained = 0u64;
+    while drained < DRAIN_MAX && Instant::now() < until {
+        match (&stream).read(&mut buf) {
+            Ok(0) | Err(_) => break,
+            Ok(n) => drained += n as u64,
+        }
+    }
+    Ok(())
+}
+
+/// Whether the client closed the connection (Rave gave up: its timeout, or
+/// the browser went away). It sends nothing after the body, so a readable
+/// socket with nothing to read is a hang-up.
+fn hung_up(stream: &TcpStream) -> bool {
+    if stream.set_nonblocking(true).is_err() {
+        return false;
+    }
+    let mut b = [0u8; 1];
+    let gone = match stream.peek(&mut b) {
+        Ok(0) => true,
+        Ok(_) => false,
+        Err(e) => !matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted),
+    };
+    let _ = stream.set_nonblocking(false);
+    gone
 }
 
 /// The reply, and what was converted (for the log: format and size, never content or names).
-fn route(head: &Head, body: &mut impl Read, state: &State) -> (Reply, Option<String>) {
+/// `gone` tells whether the client hung up meanwhile.
+fn route(head: &Head, body: &mut BufReader<&TcpStream>, state: &State, gone: &dyn Fn() -> bool) -> (Reply, Option<String>) {
     match (head.method.as_str(), head.path.as_str()) {
         ("GET", "/health") => (Reply::text(200, "ok"), None),
         (_, "/health") => (Reply::text(405, "GET only"), None),
-        ("POST", "/forms/libreoffice/convert") => convert_request(head, body, state),
+        ("POST", "/forms/libreoffice/convert") => convert_request(head, body, state, gone),
         (_, "/forms/libreoffice/convert") => (Reply::text(405, "POST only"), None),
         _ => (Reply::text(404, "not found"), None),
     }
 }
 
-fn convert_request(head: &Head, body: &mut impl Read, state: &State) -> (Reply, Option<String>) {
+/// A conversion slot, given back when dropped.
+struct Slot<'a>(&'a AtomicUsize);
+
+impl Drop for Slot<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// Read exactly `len` bytes of body within [`BODY_DEADLINE`] (each read
+/// within [`READ_TIMEOUT`] too).
+fn read_body(body: &mut BufReader<&TcpStream>, len: u64) -> Option<Vec<u8>> {
+    let deadline = Instant::now() + BODY_DEADLINE;
+    let mut data = Vec::with_capacity(len as usize);
+    let mut buf = vec![0u8; 64 * 1024];
+    while (data.len() as u64) < len {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() || body.get_ref().set_read_timeout(Some(left.min(READ_TIMEOUT))).is_err() {
+            return None;
+        }
+        let want = buf.len().min((len - data.len() as u64) as usize);
+        match body.read(&mut buf[..want]) {
+            Ok(0) => return None,
+            Ok(n) => data.extend_from_slice(&buf[..n]),
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+            Err(_) => return None,
+        }
+    }
+    Some(data)
+}
+
+fn convert_request(head: &Head, body: &mut BufReader<&TcpStream>, state: &State, gone: &dyn Fn() -> bool) -> (Reply, Option<String>) {
     let config = &state.config;
     if head.chunked {
         return (Reply::text(411, "send Content-Length"), None);
@@ -326,10 +407,18 @@ fn convert_request(head: &Head, body: &mut impl Read, state: &State) -> (Reply, 
     let Some(boundary) = boundary_of(&head.content_type) else {
         return (Reply::text(400, "not multipart/form-data"), None);
     };
-    let mut data = Vec::with_capacity(len as usize);
-    if body.take(len).read_to_end(&mut data).is_err() || data.len() as u64 != len {
-        return (Reply::text(400, "the body ended early"), None);
+    // A conversion slot, or 503 at once (Rave then asks Gotenberg), before
+    // the body is read: at most CONVERT_CONCURRENCY bodies in memory.
+    if state.converting.fetch_add(1, Ordering::SeqCst) >= config.concurrency {
+        state.converting.fetch_sub(1, Ordering::SeqCst);
+        let mut r = Reply::text(503, "busy");
+        r.headers.push(("Retry-After", "5".into()));
+        return (r, None);
     }
+    let _slot = Slot(&state.converting);
+    let Some(data) = read_body(body, len) else {
+        return (Reply::text(400, "the body ended early or took too long"), None);
+    };
     let parts = parse_multipart(&data, &boundary);
     let files: Vec<&Part> = parts.iter().filter(|p| p.filename.is_some()).collect();
     let [file] = files.as_slice() else {
@@ -339,7 +428,7 @@ fn convert_request(head: &Head, body: &mut impl Read, state: &State) -> (Reply, 
     let ext = file.filename.as_deref().and_then(extension).unwrap_or_default();
     let what = Some(format!("{ext} {} bytes", content.len()));
     let Some(cli) = config.cli_for(&ext) else {
-        return (Reply::text(400, "only doc, docx, odt, rtf, ppt, pptx, xlsx, xlsm, xltx, xltm and ods"), what);
+        return (Reply::text(415, "only doc, docx, odt, rtf, ppt, pptx, xlsx, xlsm, xltx, xltm and ods"), what);
     };
     if content.len() as u64 > config.max_bytes {
         return (Reply::text(413, "too large"), what);
@@ -347,19 +436,13 @@ fn convert_request(head: &Head, body: &mut impl Read, state: &State) -> (Reply, 
     if !looks_like(&ext, content) {
         return (Reply::text(400, "the file does not start like its format"), what);
     }
-    // A conversion slot, or 503 at once (Rave then asks Gotenberg).
-    if state.converting.fetch_add(1, Ordering::SeqCst) >= config.concurrency {
-        state.converting.fetch_sub(1, Ordering::SeqCst);
-        let mut r = Reply::text(503, "busy");
-        r.headers.push(("Retry-After", "5".into()));
-        return (r, what);
-    }
     let n = state.counter.fetch_add(1, Ordering::SeqCst);
-    let result = convert(config, cli, &ext, content, n);
-    state.converting.fetch_sub(1, Ordering::SeqCst);
+    let result = convert(config, cli, &ext, content, n, gone);
     let reply = match result {
         Ok(pdf) => Reply { status: 200, headers: vec![("Content-Type", "application/pdf".into())], body: pdf },
         Err(ConvertFailure::Timeout) => Reply::text(504, "the conversion took too long"),
+        // Only for the log: nobody reads it.
+        Err(ConvertFailure::ClientGone) => Reply::text(499, "the client hung up"),
         Err(ConvertFailure::TooManyPages(n)) => {
             eprintln!("  {ext}: {n} pages, more than {}", config.max_pages);
             Reply::text(422, "the file prints to too many pages")
@@ -535,6 +618,8 @@ const MAX_ZIP_NAMES: usize = 10_000;
 #[derive(Debug, PartialEq)]
 enum ConvertFailure {
     Timeout,
+    /// The client hung up before the PDF was ready.
+    ClientGone,
     TooManyPages(u64),
     Unreadable(String),
     Internal(String),
@@ -587,15 +672,99 @@ fn preview_pages(line: &str) -> Option<u64> {
     rest[..rest.find(|c: char| !c.is_ascii_digit()).unwrap_or(rest.len())].parse().ok()
 }
 
-/// Kill the CLI and whatever it started (its own process group).
+#[cfg(unix)]
+unsafe extern "C" {
+    /// libc's kill(2): the images have no `kill` program, and none is needed.
+    fn kill(pid: i32, sig: i32) -> i32;
+}
+
+#[cfg(target_os = "linux")]
+unsafe extern "C" {
+    fn prctl(option: i32, ...) -> i32;
+    fn getppid() -> i32;
+}
+
+const SIGKILL: i32 = 9;
+#[cfg(target_os = "linux")]
+const PR_SET_PDEATHSIG: i32 = 1;
+#[cfg(target_os = "linux")]
+const ESRCH: i32 = 3;
+
+/// Kill the CLI and whatever it started (its own process group, whose id is
+/// the CLI's pid), then reap the CLI.
 fn kill_group(child: &mut std::process::Child) {
-    let _ = Command::new("kill").args(["-KILL", "--", &format!("-{}", child.id())]).stderr(Stdio::null()).status();
+    #[cfg(unix)]
+    if let Ok(pgid) = i32::try_from(child.id())
+        && pgid > 1
+    {
+        // SAFETY: kill(2) with a negative pid signals that process group;
+        // it touches no memory of ours.
+        unsafe { kill(-pgid, SIGKILL) };
+    }
     let _ = child.kill();
     let _ = child.wait();
 }
 
-/// Run the CLI ([`cli_args`]) in a fresh directory.
-fn convert(config: &Config, cli: &Path, ext: &str, content: &[u8], n: u64) -> Result<Vec<u8>, ConvertFailure> {
+/// The CLI in `dir`: an empty environment but for HOME (`dir`), PATH, LANG
+/// and RAYON_NUM_THREADS ([`Config::cli_threads`]), no stdin, a process group of its own (so a kill takes whatever it
+/// started), and on Linux killed when the converter dies
+/// (`PR_SET_PDEATHSIG`: a crashed converter, restarted by the AIO's
+/// supervisor, leaves no CLI running without a deadline). The signal comes
+/// when the thread that started it ends; that thread always waits for the
+/// CLI or kills it first.
+fn cli_command(cli: &Path, dir: &Path, threads: u64) -> Command {
+    let mut cmd = Command::new(cli);
+    cmd.current_dir(dir)
+        .env_clear()
+        .env("HOME", dir)
+        .env("PATH", "/usr/local/bin:/usr/bin:/bin")
+        .env("LANG", "C.UTF-8")
+        .env("RAYON_NUM_THREADS", threads.to_string())
+        .stdin(Stdio::null());
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+    }
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::process::CommandExt;
+        let parent = std::process::id() as i32;
+        // SAFETY: between fork and exec only prctl(2) and getppid(2), which
+        // are async-signal-safe, and errors that do not allocate.
+        unsafe {
+            cmd.pre_exec(move || {
+                if prctl(PR_SET_PDEATHSIG, SIGKILL as std::ffi::c_ulong) != 0 {
+                    return Err(io::Error::last_os_error());
+                }
+                // The converter died before the line above: no signal will come.
+                if getppid() != parent {
+                    return Err(io::Error::from_raw_os_error(ESRCH));
+                }
+                Ok(())
+            });
+        }
+    }
+    cmd
+}
+
+/// The last `max` bytes of a file, as text (the CLI's error output can be
+/// as large as the file size limit lets it).
+fn read_tail(path: &Path, max: u64) -> String {
+    use std::io::{Seek, SeekFrom};
+    let Ok(mut f) = std::fs::File::open(path) else { return String::new() };
+    let len = f.metadata().map(|m| m.len()).unwrap_or(0);
+    if f.seek(SeekFrom::Start(len.saturating_sub(max))).is_err() {
+        return String::new();
+    }
+    let mut buf = Vec::new();
+    let _ = f.take(max).read_to_end(&mut buf);
+    String::from_utf8_lossy(&buf).into_owned()
+}
+
+/// Run the CLI ([`cli_args`]) in a fresh directory; stop it when `gone`
+/// says the client hung up.
+fn convert(config: &Config, cli: &Path, ext: &str, content: &[u8], n: u64, gone: &dyn Fn() -> bool) -> Result<Vec<u8>, ConvertFailure> {
     let dir = config.tmp.join(format!("rave-convert-{}-{n}-{}", std::process::id(), random_suffix()));
     std::fs::create_dir(&dir).map_err(|e| ConvertFailure::Internal(format!("temporary directory: {e}")))?;
     let dir = TempDir(dir);
@@ -609,22 +778,10 @@ fn convert(config: &Config, cli: &Path, ext: &str, content: &[u8], n: u64) -> Re
     let errors = std::fs::File::create(dir.0.join("stderr.txt")).map_err(|e| ConvertFailure::Internal(format!("stderr: {e}")))?;
 
     let spreadsheet = is_spreadsheet(ext);
-    let mut cmd = Command::new(cli);
+    let mut cmd = cli_command(cli, &dir.0, config.cli_threads);
     cmd.args(cli_args(ext, &input))
-        .current_dir(&dir.0)
-        .env_clear()
-        .env("HOME", &dir.0)
-        .env("PATH", "/usr/local/bin:/usr/bin:/bin")
-        .env("LANG", "C.UTF-8")
-        .stdin(Stdio::null())
         .stdout(if spreadsheet { Stdio::piped() } else { Stdio::null() })
         .stderr(errors);
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        // Its own process group, so a timeout kills whatever it started.
-        cmd.process_group(0);
-    }
     let mut child = cmd.spawn().map_err(|e| ConvertFailure::Internal(format!("{}: {e}", cli.display())))?;
     // A spreadsheet's page count, read from the CLI's output while it draws.
     let pages = child.stdout.take().map(|out| {
@@ -654,6 +811,10 @@ fn convert(config: &Config, cli: &Path, ext: &str, content: &[u8], n: u64) -> Re
                 kill_group(&mut child);
                 return Err(ConvertFailure::Timeout);
             }
+            Ok(None) if gone() => {
+                kill_group(&mut child);
+                return Err(ConvertFailure::ClientGone);
+            }
             Ok(None) => std::thread::sleep(Duration::from_millis(20)),
             Err(e) => return Err(ConvertFailure::Internal(format!("wait: {e}"))),
         }
@@ -668,7 +829,7 @@ fn convert(config: &Config, cli: &Path, ext: &str, content: &[u8], n: u64) -> Re
         }
     }
     if !status.success() {
-        let err = std::fs::read_to_string(dir.0.join("stderr.txt")).unwrap_or_default();
+        let err = read_tail(&dir.0.join("stderr.txt"), STDERR_TAIL);
         let last: String = err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("").chars().take(300).collect();
         return Err(ConvertFailure::Unreadable(format!("exit {}: {last}", status.code().unwrap_or(-1))));
     }
@@ -882,6 +1043,23 @@ mod tests {
     }
 
     #[test]
+    fn only_the_end_of_the_error_output_is_read() {
+        let dir = std::env::temp_dir().join(format!("rave-convert-test-{}", random_suffix()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let _cleanup = TempDir(dir.clone());
+        let p = dir.join("stderr.txt");
+        std::fs::write(&p, format!("{}\nthe last line\n", "x".repeat(100_000))).unwrap();
+        let tail = read_tail(&p, 64);
+        assert_eq!(tail.len(), 64);
+        assert!(tail.ends_with("the last line\n"));
+        assert_eq!(read_tail(&dir.join("missing"), 64), "");
+        std::fs::write(&p, "short").unwrap();
+        assert_eq!(read_tail(&p, 64), "short");
+        // Rave takes PDFs up to 50 MB: the converter hands back no larger.
+        assert_eq!(MAX_PDF, 50 * 1024 * 1024);
+    }
+
+    #[test]
     fn spreadsheets_print_every_sheet_from_a_read_only_open() {
         assert_eq!(cli_args("docx", "document.docx"), ["convert", "document.docx", "document.pdf"]);
         let args = cli_args("xlsm", "document.xlsm");
@@ -948,7 +1126,7 @@ mod tests {
             timeout: Duration::from_secs(5),
             concurrency: 1,
             // Writes the PDF where it is told to, with what the environment held.
-            wordcraft: script(dir, "wordcraft-cli", "[ \"$1\" = convert ] || exit 9\nprintf '%%PDF-1.7 from %s home=%s env=%s' \"$2\" \"$HOME\" \"$(env | grep -c SECRET)\" > \"$3\""),
+            wordcraft: script(dir, "wordcraft-cli", "[ \"$1\" = convert ] || exit 9\nprintf '%%PDF-1.7 from %s home=%s threads=%s env=%s' \"$2\" \"$HOME\" \"$RAYON_NUM_THREADS\" \"$(env | grep -c SECRET)\" > \"$3\""),
             deckcraft: script(dir, "deckcraft-cli", "echo 'cannot read this deck' >&2\nexit 3"),
             // Prints the page count its input names (an entry xl/pages-<n>, else 2), then
             // writes the PDF; a long one draws slowly.
@@ -965,6 +1143,7 @@ mod tests {
             ),
             max_pages: 50,
             tmp,
+            cli_threads: 2,
         }
     }
 
@@ -985,6 +1164,7 @@ mod tests {
         assert!(text.starts_with("%PDF-1.7 from document.docx home="), "{text}");
         assert!(text.contains(&format!("home={}", tmp.display())), "{text}");
         assert!(text.ends_with("env=0"), "the environment is not passed on: {text}");
+        assert!(text.contains(" threads=2 "), "the CLI's threads are capped: {text}");
         // OpenDocument text and RTF go to wordcraft-cli too.
         let (status, body) = post(port, &form("document.odt", &odf("application/vnd.oasis.opendocument.text")));
         assert_eq!(status, 200, "{}", String::from_utf8_lossy(&body));
@@ -1001,7 +1181,8 @@ mod tests {
         assert_eq!(status, 422);
         // Not a format it takes, not its magic, too large, not one file.
         assert_eq!(post(port, &form("document.xlsx", b"PK\x03\x04")).0, 400);
-        assert_eq!(post(port, &form("document.xls", &[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1])).0, 400);
+        // A format it does not take: 415, so Rave knows it is not the file's fault.
+        assert_eq!(post(port, &form("document.xls", &[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1])).0, 415);
         assert_eq!(post(port, &form("document.docx", b"<html>")).0, 400);
         assert_eq!(post(port, &form("document.docx", &[b'P'; 2048])).0, 413);
         assert_eq!(post(port, b"--x--").0, 400);
@@ -1046,6 +1227,121 @@ mod tests {
         assert_eq!(std::fs::read_dir(&tmp).unwrap().count(), 0);
     }
 
+    /// Whether process `pid` is gone (or a zombie nobody reaped: the test
+    /// may run as PID 1's child in a container without an init).
+    fn dead(pid: &str) -> bool {
+        match std::fs::read_to_string(format!("/proc/{pid}/stat")) {
+            Err(_) => true,
+            Ok(stat) => stat.rsplit_once(") ").is_some_and(|(_, rest)| rest.starts_with('Z')),
+        }
+    }
+
+    fn wait_dead(pid: &str, within: Duration) -> bool {
+        let t = Instant::now();
+        while t.elapsed() < within {
+            if dead(pid) {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        dead(pid)
+    }
+
+    /// A CLI that starts a grandchild (its pid in `<dir>/grandchild`) and
+    /// waits; its own pid in `<dir>/cli`.
+    fn forking_cli(dir: &Path) -> PathBuf {
+        let d = dir.display();
+        script(dir, "forking-cli", &format!("echo $$ > {d}/cli\nsleep 30 &\necho $! > {d}/grandchild\nwait"))
+    }
+
+    fn read_pid(dir: &Path, name: &str) -> String {
+        let t = Instant::now();
+        loop {
+            if let Ok(p) = std::fs::read_to_string(dir.join(name))
+                && !p.trim().is_empty()
+            {
+                return p.trim().to_string();
+            }
+            assert!(t.elapsed() < Duration::from_secs(5), "no {name} pid");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn the_cli_dies_with_the_converter() {
+        let dir = std::env::temp_dir().join(format!("rave-convert-test-{}", random_suffix()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let _cleanup = TempDir(dir.clone());
+        let cli = script(&dir, "long-cli", "exec sleep 30");
+        // The thread that started it ends without waiting (as when the
+        // converter crashes): the CLI gets SIGKILL.
+        let d = dir.clone();
+        let pid = std::thread::spawn(move || cli_command(&cli, &d, 2).spawn().unwrap().id()).join().unwrap();
+        assert!(wait_dead(&pid.to_string(), Duration::from_secs(2)), "the CLI outlived its parent");
+    }
+
+    #[test]
+    fn a_timeout_kills_what_the_cli_started_too() {
+        let dir = std::env::temp_dir().join(format!("rave-convert-test-{}", random_suffix()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let _cleanup = TempDir(dir.clone());
+        let mut c = config(&dir);
+        c.timeout = Duration::from_millis(800);
+        c.wordcraft = forking_cli(&dir);
+        let port = start(c);
+        assert_eq!(post(port, &form("document.docx", b"PK\x03\x04")).0, 504);
+        assert!(wait_dead(&read_pid(&dir, "cli"), Duration::from_secs(2)));
+        assert!(wait_dead(&read_pid(&dir, "grandchild"), Duration::from_secs(2)), "the process group was not killed");
+    }
+
+    #[test]
+    fn a_client_that_hangs_up_stops_its_conversion_and_frees_the_slot() {
+        let dir = std::env::temp_dir().join(format!("rave-convert-test-{}", random_suffix()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let _cleanup = TempDir(dir.clone());
+        let mut c = config(&dir);
+        c.timeout = Duration::from_secs(30);
+        c.wordcraft = forking_cli(&dir);
+        c.deckcraft = script(&dir, "quick-cli", "printf '%%PDF-1.7 quick' > \"$3\"");
+        let tmp = c.tmp.clone();
+        let port = start(c);
+        // Rave sends the file, then gives up (its own timeout) and closes.
+        let body = form("document.docx", b"PK\x03\x04 slow");
+        let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        let head = format!(
+            "POST /forms/libreoffice/convert HTTP/1.1\r\nHost: x\r\nContent-Type: multipart/form-data; boundary={BOUNDARY}\r\nContent-Length: {}\r\n\r\n",
+            body.len()
+        );
+        s.write_all(head.as_bytes()).unwrap();
+        s.write_all(&body).unwrap();
+        let cli = read_pid(&dir, "cli");
+        let grandchild = read_pid(&dir, "grandchild");
+        // Its one slot is taken meanwhile.
+        assert_eq!(post(port, &form("document.pptx", b"PK\x03\x04")).0, 503);
+        let hung_up = Instant::now();
+        drop(s);
+        assert!(wait_dead(&cli, Duration::from_secs(2)) && wait_dead(&grandchild, Duration::from_secs(2)));
+        assert!(hung_up.elapsed() < Duration::from_secs(2), "{:?}", hung_up.elapsed());
+        // The slot is free again at once, not after CONVERT_TIMEOUT_SECS.
+        let t = Instant::now();
+        loop {
+            let (status, body) = post(port, &form("document.pptx", b"PK\x03\x04"));
+            if status == 200 {
+                assert_eq!(body, b"%PDF-1.7 quick");
+                break;
+            }
+            assert_eq!(status, 503);
+            assert!(t.elapsed() < Duration::from_secs(2), "the slot stayed taken");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let t = Instant::now();
+        while std::fs::read_dir(&tmp).unwrap().count() > 0 {
+            assert!(t.elapsed() < Duration::from_secs(2), "temporary files left behind");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
     #[test]
     fn a_slow_cli_is_killed_and_others_wait_their_turn() {
         let dir = std::env::temp_dir().join(format!("rave-convert-test-{}", random_suffix()));
@@ -1062,6 +1358,15 @@ mod tests {
         let t = Instant::now();
         assert_eq!(post(port, &form("document.docx", b"PK\x03\x04")).0, 503);
         assert!(t.elapsed() < Duration::from_millis(300));
+        // ... before the body is read: a client that sends only the head
+        // (its body would be buffered for nothing) gets it too.
+        let t = Instant::now();
+        let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        s.write_all(format!("POST /forms/libreoffice/convert HTTP/1.1\r\nContent-Type: multipart/form-data; boundary={BOUNDARY}\r\nContent-Length: 900\r\n\r\n").as_bytes()).unwrap();
+        let mut reply = String::new();
+        s.read_to_string(&mut reply).unwrap();
+        assert!(reply.starts_with("HTTP/1.1 503 "), "{reply}");
+        assert!(t.elapsed() < Duration::from_millis(1500), "{:?}", t.elapsed());
         let started = Instant::now();
         assert_eq!(slow.join().unwrap().0, 504);
         assert!(started.elapsed() < Duration::from_secs(2));

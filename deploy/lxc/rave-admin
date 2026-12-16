@@ -39,7 +39,7 @@
 #   rave-admin tika status                 the optional Apache Tika (Java)
 #   rave-admin tika remove                 stop and remove Tika, and Java if nothing
 #                                          else needs it (Rave 0.18 reads attachments itself)
-#   rave-admin tika install                set Tika up again (xlsb, Word/Excel 95 files)
+#   rave-admin tika install                set Tika up again (xlsb, Word 95 files)
 #   rave-admin office status               the Office converter (Word, Excel, PowerPoint previews)
 #   rave-admin office install              set it up: ArtCraft's tools and rave-office-convert
 #   rave-admin office remove               stop and remove it
@@ -426,6 +426,10 @@ cmd_export() {
   # Files kept in FILES_DIR: files.tar (as files/ in rave-data.tar without it).
   local parts=(export-info.txt mail.tar rave-data.tar) fdir
   fdir=$(files_dir)
+  if ! files_dir_reachable "$fdir"; then
+    release_rave
+    die "FILES_DIR ($fdir) cannot be reached (is the share mounted?): the user's files cannot be exported"
+  fi
   if [[ -n $fdir && -d $fdir/${rdir##*/} ]]; then
     tar -C "$fdir/${rdir##*/}" -cf "$tmp/files.tar" . || {
       release_rave
@@ -444,6 +448,9 @@ cmd_export() {
 remove_user() {
   local login=$1 home=$2 rdirs=$3 record=$4 rdir fdir
   fdir=$(files_dir)
+  # Their files in FILES_DIR go too: not while it cannot be reached (they
+  # would stay on the share with no record).
+  files_dir_reachable "$fdir" || die "FILES_DIR ($fdir) cannot be reached (is the share mounted?): $login was not removed"
   if user_exists "$login"; then directory_request delete "$login"; fi
   user_exists "$login" && die "$login is still in the user list"
   if [[ -n $home ]] && removable_home "$home"; then
@@ -653,13 +660,35 @@ cmd_files_dir() {
   [[ -d $(dirname "$dir") ]] || die "$(dirname "$dir") does not exist (is the share mounted?)"
   [[ $(env_value FILES_ENABLED) == true ]] ||
     note "FILES_ENABLED is not true in $RAVE_ENV: FILES_DIR is used once Files is on"
+  # Files kept in a FILES_DIR already (Rave's id in DATA_DIR): switching is
+  # only for a copy of that one (the same id), never a silent change that
+  # leaves every user's files behind.
+  local cur ours
+  cur=$(files_dir)
+  ours=$(marker_id "$DATA_DIR/files-dir.id")
+  if [[ -n $ours && $(marker_id "$dir/.rave-files") != "$ours" ]]; then
+    if [[ -d $dir && -z $(marker_id "$dir/.rave-files") && -n $cur && $cur == "$dir" ]]; then
+      die "$dir is FILES_DIR already but has no .rave-files: is the share mounted?"
+    fi
+    die "the files are kept in ${cur:-a FILES_DIR that is not set now}; $dir is not a copy of it. To move them, with Rave stopped:
+  systemctl stop rave
+  cp -a ${cur:-<the old folder>}/. $dir/      (or: rsync -a ${cur:-<the old folder>}/ $dir/)
+then run rave-admin files-dir $dir again (it checks the copy is this Rave's: .rave-files), and remove the old folder once all is well"
+  fi
   # A share that does not let root change owners must let rave write already.
-  [[ -d $dir ]] || mkdir -m 0700 "$dir"
+  # Made only for a first FILES_DIR (an unmounted share is not replaced by an
+  # empty folder).
+  if [[ ! -d $dir ]]; then
+    [[ -z $ours ]] || die "$dir does not exist (is the share mounted?)"
+    mkdir -m 0700 "$dir"
+  fi
   chown rave:rave "$dir" 2>/dev/null || true
   chmod 0700 "$dir" 2>/dev/null || true
   runuser -u rave -- test -w "$dir" || die "$dir is not writable for the user rave (on a share: give it to the rave user's id, $(id -u rave))"
   mkdir -p "$(dirname "$FILES_DROPIN")"
-  printf '# Written by rave-admin files-dir: Rave may write its FILES_DIR.\n[Service]\nReadWritePaths=%s\n' "$dir" >"$FILES_DROPIN"
+  # RequiresMountsFor: after a reboot Rave starts once the share is mounted
+  # (fstab, NFS), not before it with Files on the empty mount point.
+  printf '# Written by rave-admin files-dir: Rave may write its FILES_DIR, once it is mounted.\n[Unit]\nRequiresMountsFor=%s\n\n[Service]\nReadWritePaths=%s\n' "$dir" "$dir" >"$FILES_DROPIN"
   set_env_line FILES_DIR "$dir"
   systemctl daemon-reload
   local was_active=0
@@ -672,6 +701,9 @@ cmd_files_dir() {
     wait_healthy 60 || note "Rave did not answer after the restart (journalctl -u rave)"
   fi
   echo "FILES_DIR=$dir. Back it up with $DATA_DIR (rave-admin backup copies both)."
+  if [[ -n $cur && $cur != "$dir" ]]; then
+    echo "The files in $cur are no longer used; remove that folder once all is well."
+  fi
 }
 
 # --- Updates -----------------------------------------------------------------------
@@ -1110,6 +1142,24 @@ files_dir() {
   local d
   d=$(env_value FILES_DIR)
   echo "${d%/}"
+}
+
+# The id Rave wrote in the file $1 (files-dir.id in DATA_DIR, .rave-files in
+# FILES_DIR; docs/files.md), empty when there is none.
+marker_id() {
+  [[ -f $1 ]] || return 0
+  tr -d '[:space:]' <"$1"
+}
+
+# Whether FILES_DIR ($1, may be empty) is there as Rave keeps it: unset, or
+# a directory with the marker DATA_DIR names (when DATA_DIR has one: a share
+# that is not mounted has none).
+files_dir_reachable() {
+  local fdir=$1 ours
+  [[ -n $fdir ]] || return 0
+  ours=$(marker_id "$DATA_DIR/files-dir.id")
+  [[ -z $ours ]] && return 0
+  [[ -d $fdir && $(marker_id "$fdir/.rave-files") == "$ours" ]]
 }
 
 # The login whose list is in place in the directory $1 (empty: none).
@@ -1764,16 +1814,27 @@ EOF
 # tika-proxy.socket on the same address. Its units before relied on
 # IPAddressDeny=, which an unprivileged container ignores. The units are
 # rave-admin's own (it rewrites them), so they are written again as tika
-# install writes them; a Tika that ran is started again, a stopped one stays
-# stopped.
+# install writes them, with the memory cap the old unit had; a Tika that ran
+# is started again, a stopped one stays stopped. A run that rewrote the units
+# and then failed to start Tika leaves it enabled with the new units: the
+# next run starts it rather than taking the rewrite for done.
 migrate_tika_private_network() {
-  local was_enabled=0
+  local was_enabled=0 memory
   [[ -f $TIKA_UNIT ]] || return 3
-  grep -qx 'PrivateNetwork=yes' "$TIKA_UNIT" && [[ -f $TIKA_SOCKET && -f $TIKA_PROXY ]] && return 0
   systemctl is-enabled -q tika 2>/dev/null && was_enabled=1
-  (tika_setup >/dev/null) || return 1
+  if grep -qx 'PrivateNetwork=yes' "$TIKA_UNIT" && [[ -f $TIKA_SOCKET && -f $TIKA_PROXY ]]; then
+    ((was_enabled)) || return 0
+    systemctl is-active -q tika-proxy.socket 2>/dev/null && return 0
+  else
+    memory=$(sed -n 's/^MemoryMax=//p' "$TIKA_UNIT" | tail -n 1)
+    (RAVE_TIKA_MEMORY=${RAVE_TIKA_MEMORY:-$memory} tika_setup >/dev/null) || return 1
+  fi
   if ((was_enabled)); then
-    (tika_start) || return 1
+    (tika_start) || {
+      # Stopped and disabled, with why: done (rave-admin tika install checks again).
+      [[ $? == "$NETNS_REFUSED" ]] && return 0
+      return 1
+    }
     mlog "Tika: in a network namespace of its own, on $TIKA_LOCAL_URL as before (restarted)"
   else
     mlog "Tika: units rewritten for a network namespace of its own (it stays stopped)"
@@ -1969,7 +2030,11 @@ cmd_status() {
   printf 'Rave:      %s (previous: %s)\n' "$(current_version)" "$(previous_version || true)"
   for u in rave dovecot rave-office tika caddy rave-mailhomes.path; do
     systemctl cat "$u" >/dev/null 2>&1 || continue
-    printf '%-10s %s\n' "${u%.service}:" "$(systemctl is-active "$u" || true)"
+    case $u in
+      tika) printf '%-10s %s, network: %s\n' "tika:" "$(systemctl is-active tika || true)" "$(unit_netns_word tika.service tika)" ;;
+      rave-office) printf '%-10s %s, network: %s\n' "rave-office:" "$(systemctl is-active rave-office || true)" "$(unit_netns_word rave-office.service office)" ;;
+      *) printf '%-10s %s\n' "${u%.service}:" "$(systemctl is-active "$u" || true)" ;;
+    esac
   done
   if chat_enabled || [[ -d $CHAT_HS_DIR ]]; then cmd_chat_status; fi
   local health
@@ -2182,7 +2247,7 @@ Type=simple
 User=tika
 Group=tika
 Environment=HOME=/var/lib/tika
-ExecStart=/usr/bin/java -Xmx256m -jar ${TIKA_JAR#"$ROOT"} --host 127.0.0.1 --port $TIKA_INNER_PORT --config /etc/tika/tika-config.xml
+ExecStart=$(netns_exec /usr/bin/java -Xmx256m -jar "${TIKA_JAR#"$ROOT"}" --host 127.0.0.1 --port "$TIKA_INNER_PORT" --config /etc/tika/tika-config.xml)
 StateDirectory=tika
 StateDirectoryMode=0700
 WorkingDirectory=/var/lib/tika
@@ -2212,6 +2277,7 @@ RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 # only a loopback, which the proxy joins. (IPAddressDeny= as well, where
 # systemd can apply it.)
 PrivateNetwork=yes
+$(netns_check_line)
 IPAddressAllow=localhost
 IPAddressDeny=any
 SystemCallArchitectures=native
@@ -2314,6 +2380,82 @@ tika_remove_java() {
   return 0
 }
 
+# unit_netns <unit>: whether the unit's main process runs in a network
+# namespace of its own, as PrivateNetwork=yes asks: 0 yes, 1 no (it shares
+# the container's, PID 1's), 2 cannot tell (not running).
+unit_netns() {
+  local pid own host
+  pid=$(systemctl show -p MainPID --value "$1" 2>/dev/null || true)
+  [[ $pid =~ ^[1-9][0-9]*$ ]] || return 2
+  own=$(readlink "$ROOT/proc/$pid/ns/net" 2>/dev/null) || return 2
+  host=$(readlink "$ROOT/proc/1/ns/net" 2>/dev/null) || return 2
+  [[ $own != "$host" ]] || return 1
+  return 0
+}
+
+# unit_netns_word <unit>: unit_netns for status lines.
+unit_netns_word() {
+  local rc=0
+  unit_netns "$1" || rc=$?
+  case $rc in
+    0) echo "a network namespace of its own" ;;
+    1) echo "THE CONTAINER'S NETWORK (PrivateNetwork= not applied: rave-admin $2 install checks and stops it)" ;;
+    *) echo "not running" ;;
+  esac
+}
+
+# The units' own check, at every start (a reboot too): systemd skips
+# PrivateNetwork= with only a log line where the container may not create a
+# network namespace ("...not permitted, proceeding without"). The service's
+# main process checks first that its network has only a loopback (one
+# interface in /proc/self/net/dev, which ProcSubset=pid leaves readable) and
+# otherwise exits with NETNS_EXIT before it starts the service, which
+# RestartPreventExitStatus= keeps from being restarted: the service never
+# runs with the container's network, and does not loop. (An ExecStartPost=
+# check cannot do that: RestartPreventExitStatus= only looks at the main
+# process, which systemd then kills, so it restarted every RestartSec.)
+NETNS_CHECK_MARK="no network namespace of its own"
+NETNS_EXIT=79
+# netns_exec <command...>: ExecStart= that runs the command after the check.
+netns_exec() {
+  printf '%s' "/bin/sh -c '[ \"\$\$(grep -c : /proc/self/net/dev)\" -le 1 ] || { echo \"$NETNS_CHECK_MARK: PrivateNetwork=yes was not applied\" >&2; exit $NETNS_EXIT; }; exec $*'"
+}
+netns_check_line() {
+  printf '%s\n' "# The check in ExecStart= (rave-admin): no restarts when it fails."
+  printf '%s\n' "RestartPreventExitStatus=$NETNS_EXIT"
+}
+
+# netns_refused <unit>: whether the unit's last start failed on that check.
+netns_refused() {
+  journalctl -u "$1" -n 50 --no-pager 2>/dev/null | grep -q "$NETNS_CHECK_MARK"
+}
+
+# Exit status of tika_start and office_start when they stopped the service
+# because it ran with the container's network.
+NETNS_REFUSED=4
+
+# netns_guard <unit> <name> <subcommand> <socket> <proxy>: after a start,
+# check that systemd gave the unit its network namespace. Where the
+# container may not create one, systemd logs "...not permitted, proceeding
+# without" and runs it with the container's network: a reader of untrusted
+# files with a way out. Then it is stopped and disabled, with why (returns 1).
+netns_guard() {
+  local rc=0
+  unit_netns "$1" || rc=$?
+  ((rc == 1)) || return 0
+  netns_stop "$@"
+  return 1
+}
+
+# netns_stop <unit> <name> <subcommand> <socket> <proxy>: stop and disable
+# a service that could not get its network namespace, and say why.
+netns_stop() {
+  local unit=$1 name=$2 sub=$3
+  systemctl disable -q --now "$4" "$5" "$unit" 2>/dev/null || true
+  note "$name ran with the container's network, not in a network namespace of its own: this container does not let systemd create one (PrivateNetwork=yes). $name reads untrusted files, so it is stopped and disabled. Let the container create network namespaces (Proxmox: the container's Options, Features, nesting; then restart the container) and run: rave-admin $sub install"
+  return 0
+}
+
 # Start tika.service and wait until it answers (Java takes a while).
 tika_start() {
   systemctl enable -q tika.service tika-proxy.socket
@@ -2325,9 +2467,11 @@ tika_start() {
     die "tika-proxy.socket cannot listen on 127.0.0.1:$TIKA_PORT (is something else there? ss -ltnp)"
   }
   chat_start_unit tika.service "rave-admin tika" || {
+    netns_refused tika.service && { netns_stop tika.service Tika tika tika-proxy.socket tika-proxy.service; exit "$NETNS_REFUSED"; }
     journalctl -u tika -n 30 --no-pager >&2 || true
     die "tika did not start (journalctl -u tika)"
   }
+  netns_guard tika.service Tika tika tika-proxy.socket tika-proxy.service || exit "$NETNS_REFUSED"
   for _ in $(seq 1 120); do
     curl -fsS -o /dev/null "$TIKA_LOCAL_URL/version" 2>/dev/null && return 0
     sleep 1
@@ -2347,7 +2491,7 @@ cmd_tika_install() {
   tika_env on
   tika_start
   restart_rave
-  echo "Tika runs on $TIKA_LOCAL_URL: Rave reads xlsb and Word/Excel 95 attachments with it,"
+  echo "Tika runs on $TIKA_LOCAL_URL: Rave reads xlsb and Word 95 attachments with it,"
   echo "and tries it on files its own readers fail on. Off again: rave-admin tika remove"
 }
 
@@ -2370,7 +2514,7 @@ cmd_tika_remove() {
   if ((!YES)); then
     echo "This stops Apache Tika and removes it: its unit, $TIKA_DIR, $TIKA_ETC, the tika user,"
     echo "and Java ($TIKA_JAVA) if no other package needs it. Rave reads attachment text"
-    echo "itself; without Tika it no longer reads xlsb and Word/Excel 95 files (their names"
+    echo "itself; without Tika it no longer reads xlsb and Word 95 files (their names"
     echo "are still searched). Rave is restarted. rave-admin tika install brings Tika back."
     tika_needed_note
     [[ -t 0 ]] || die "no terminal to confirm; use --yes"
@@ -2399,6 +2543,7 @@ cmd_tika_status() {
     printf 'Tika:      installed (%s), %s\n' "$(basename "$(compgen -G "$TIKA_DIR/tika-server-*.jar" | head -n 1)" .jar | sed 's/^tika-server-standard-//')" "${state:-unknown}"
     mem=$(systemctl show -p MemoryCurrent --value tika 2>/dev/null || true)
     [[ $mem =~ ^[0-9]+$ ]] && printf 'Memory:    %s MB\n' "$((mem / 1048576))"
+    printf 'Network:   %s\n' "$(unit_netns_word tika.service tika)"
   else
     echo "Tika:      not installed"
   fi
@@ -2416,10 +2561,10 @@ cmd_tika_status() {
     echo "Java:      not installed"
   fi
   if tika_installed; then
-    echo "Tika is optional since Rave 0.18: it only adds xlsb and Word/Excel 95 files."
+    echo "Tika is optional since Rave 0.18: it only adds xlsb and Word 95 files."
     echo "rave-admin tika remove frees Java and about 0.5–1 GB of memory."
   else
-    echo "rave-admin tika install adds it (xlsb and Word/Excel 95 attachments)."
+    echo "rave-admin tika install adds it (xlsb and Word 95 attachments)."
   fi
 }
 
@@ -2433,7 +2578,7 @@ tika_update_hint() {
   grep -qxF -- "$ver" "$TIKA_HINT_STATE" 2>/dev/null && return 0
   echo
   echo "Since 0.18 Rave reads attachment text itself; Tika is only needed for xlsb and"
-  echo "Word/Excel 95 files. To free Java and ~0.5–1 GB RAM: rave-admin tika remove"
+  echo "Word 95 files. To free Java and ~0.5–1 GB RAM: rave-admin tika remove"
   mkdir -p "$CONF_DIR"
   echo "$ver" >>"$TIKA_HINT_STATE"
 }
@@ -2446,6 +2591,8 @@ cmd_tika() {
     remove) cmd_tika_remove ;;
     status) cmd_tika_status ;;
     setup) cmd_tika_setup ;;
+    # For install.sh, which starts Tika itself.
+    netns) netns_guard tika.service Tika tika tika-proxy.socket tika-proxy.service || exit "$NETNS_REFUSED" ;;
     *) die "rave-admin tika install | remove [--yes] | status" ;;
   esac
 }
@@ -2470,8 +2617,8 @@ cmd_tika() {
 #                                             converter's namespace: passes each
 #                                             connection on to it
 #
-# The converter listens on every address of its own namespace, which has
-# only a loopback: nothing outside reaches it and it reaches nothing (the
+# The converter listens on 127.0.0.1 (CONVERT_HOST) in its own namespace,
+# which has only a loopback: nothing outside reaches it and it reaches nothing (the
 # stack's network without a way out). IPAddressDeny= alone would not do: an
 # unprivileged container usually cannot load the BPF programs behind it.
 #
@@ -2646,7 +2793,7 @@ Documentation=https://github.com/$REPO/blob/main/deploy/lxc/README.md#office-pre
 Type=simple
 User=rave-office
 Group=rave-office
-ExecStart=$OFFICE_CONVERTER
+ExecStart=$(netns_exec "$OFFICE_CONVERTER")
 # As compose.convert.yml: above OFFICE_PREVIEW_MAX_MB (25; Rave sends nothing
 # larger), OFFICE_PREVIEW_TIMEOUT_SECS, two conversions at a time.
 Environment=CONVERT_HOST=127.0.0.1
@@ -2668,6 +2815,7 @@ TemporaryFileSystem=/tmp:size=512M,mode=1777,nosuid,nodev,noexec
 
 # A network namespace with only a loopback, which the proxy joins.
 PrivateNetwork=yes
+$(netns_check_line)
 IPAddressAllow=localhost
 IPAddressDeny=any
 RestrictAddressFamilies=AF_INET AF_INET6
@@ -2761,9 +2909,11 @@ office_start() {
     die "rave-office-proxy.socket cannot listen on 127.0.0.1:$OFFICE_PORT (is something else there? ss -ltnp)"
   }
   chat_start_unit rave-office.service "rave-admin office" || {
+    netns_refused rave-office.service && { netns_stop rave-office.service "The Office converter" office rave-office-proxy.socket rave-office-proxy.service; exit "$NETNS_REFUSED"; }
     journalctl -u rave-office -n 30 --no-pager >&2 || true
     die "rave-office did not start (journalctl -u rave-office)"
   }
+  netns_guard rave-office.service "The Office converter" office rave-office-proxy.socket rave-office-proxy.service || exit "$NETNS_REFUSED"
   for _ in $(seq 1 15); do
     curl -fsS -o /dev/null "$OFFICE_LOCAL_URL/health" 2>/dev/null && return 0
     sleep 1
@@ -2825,6 +2975,7 @@ cmd_office_status() {
   if office_installed; then
     state=$(systemctl is-active rave-office 2>/dev/null || true)
     printf 'Converter: installed, %s\n' "${state:-unknown}"
+    printf 'Network:   %s\n' "$(unit_netns_word rave-office.service office)"
     for app in $(office_apps); do
       ver=$(readlink "$OFFICE_OPT/bin/$app-cli" 2>/dev/null | sed "s|^../dl/$app-cli-||")
       printf 'Tool:      %s-cli %s\n' "$app" "${ver:-missing}"
@@ -2873,7 +3024,13 @@ office_after_update() {
     systemctl start rave-office-proxy.socket 2>/dev/null || true
     # The proxy joins the converter's namespace: it starts again with it.
     systemctl stop rave-office-proxy.service 2>/dev/null || true
-    chat_start_unit rave-office.service "rave-admin office" || note "rave-office did not start after the update (journalctl -u rave-office)"
+    if chat_start_unit rave-office.service "rave-admin office"; then
+      netns_guard rave-office.service "The Office converter" office rave-office-proxy.socket rave-office-proxy.service || true
+    elif netns_refused rave-office.service; then
+      netns_stop rave-office.service "The Office converter" office rave-office-proxy.socket rave-office-proxy.service
+    else
+      note "rave-office did not start after the update (journalctl -u rave-office)"
+    fi
     return 0
   fi
   office_converter_here || return 0

@@ -274,31 +274,67 @@ prepare_rave_data() {
 # FILES_DIR, where Files keeps the users' files: as set, else /data/files
 # when that is a mount of its own (a share mapped there; a plain folder
 # inside /data is not taken, the files stay in /data/rave). Unset otherwise:
-# the files stay in /data/rave as before.
+# the files stay in /data/rave as before. Once the files were kept in a
+# FILES_DIR (Rave's files-dir.id in /data/rave), a mapping that is gone is
+# not taken as "keep them in /data/rave": Rave refuses Files until it is
+# back (nothing is deleted).
 files_dir_default() {
   [[ ${FILES_ENABLED,,} == true ]] || return 0
   if [[ -z ${FILES_DIR:-} ]] && mountpoint -q "$DATA/files" 2>/dev/null; then
     export FILES_DIR=$DATA/files
+  elif [[ -z ${FILES_DIR:-} && -f $DATA/rave/files-dir.id ]]; then
+    say "Files: the files are kept in a folder of their own (/data/files), but nothing is mapped there now: Files is refused until the share is mapped to /data/files again (nothing was deleted)"
   elif [[ -z ${FILES_DIR:-} && -d $DATA/files ]]; then
     say "$DATA/files is a plain folder, not a mapping of its own: not used (the files stay in $DATA/rave; set FILES_DIR=$DATA/files to use it)"
   fi
   return 0
 }
 
-# FILES_DIR: Rave's (61000), 0700, as /data/rave. A share that does not let
-# root change owners (NFS root squash, SMB) must already be writable for
-# 61000; Rave itself refuses to start when it is not. Then the files kept in
+# Whether the folder $1 holds only what Rave keeps in a FILES_DIR (users'
+# folders, its marker and leftovers, a file system's lost+found), or nothing.
+files_dir_is_ravish() {
+  local e name
+  for e in "$1"/* "$1"/.[!.]* "$1"/..?*; do
+    [[ -e $e || -L $e ]] || continue
+    name=${e##*/}
+    case $name in
+      .rave-files | .rave-write-test-* | .moving-* | .deleting-* | lost+found) ;;
+      *) [[ ${#name} -eq 64 && $name != *[!0-9a-f]* && -d $e && ! -L $e ]] || return 1 ;;
+    esac
+  done
+  return 0
+}
+
+# FILES_DIR: Rave's (61000), 0700, as /data/rave. Only the folder itself and
+# what Rave keeps in it are given to Rave's user, never anything else in a
+# folder that is shared with others: one that holds other things and is not
+# Rave's yet is refused. A share that does not let root change owners (NFS
+# root squash, SMB) must already be writable for 61000; Rave itself refuses
+# to start when it is not. It is made only when Rave never used one (an
+# unmapped share is not replaced by an empty folder). Then the files kept in
 # /data/rave until now move there (as Rave's user, before Rave runs).
 prepare_files_dir() {
   [[ -n ${FILES_DIR:-} && ${FILES_ENABLED,,} == true ]] || return 0
   if [[ ! -d $FILES_DIR ]]; then
+    if [[ -f $DATA/rave/files-dir.id ]]; then
+      say "Files: FILES_DIR=$FILES_DIR is not there (is the share mapped?): Files is refused until it is back (nothing was deleted)"
+      return 0
+    fi
     [[ -d $(dirname "$FILES_DIR") ]] || fail "FILES_DIR=$FILES_DIR: neither it nor its parent folder exists (is the share mapped?)"
     install -d -m 0700 -o "$RAVE_USER" -g "$RAVE_USER" "$FILES_DIR"
   fi
-  if ! find "$FILES_DIR" \( \! -user "$RAVE_USER" -o \! -group "$RAVE_USER" \) \( -type d -o -type l -o -links 1 \) \
-    -exec chown -h "$RAVE_USER:$RAVE_USER" {} + 2>/dev/null; then
-    say "could not give everything in $FILES_DIR to Rave's user ($RAVE_USER, 61000); fine if the share already lets 61000 write"
+  if [[ ! -f $FILES_DIR/.rave-files ]] && ! files_dir_is_ravish "$FILES_DIR"; then
+    fail "FILES_DIR=$FILES_DIR holds other things and is not Rave's: give Rave a folder of its own (an empty one), so nothing of others' is taken over"
   fi
+  local d
+  chown -h "$RAVE_USER:$RAVE_USER" "$FILES_DIR" 2>/dev/null || true
+  for d in "$FILES_DIR"/.rave-files "$FILES_DIR"/????????????????????????????????????????????????????????????????; do
+    [[ -e $d ]] || continue
+    if ! find "$d" \( \! -user "$RAVE_USER" -o \! -group "$RAVE_USER" \) \( -type d -o -type l -o -links 1 \) \
+      -exec chown -h "$RAVE_USER:$RAVE_USER" {} + 2>/dev/null; then
+      say "could not give everything in $d to Rave's user ($RAVE_USER, 61000); fine if the share already lets 61000 write"
+    fi
+  done
   chmod 0700 "$FILES_DIR" 2>/dev/null || true
   setpriv --reuid="$RAVE_USER" --regid="$RAVE_USER" --init-groups test -w "$FILES_DIR" -a -x "$FILES_DIR" ||
     fail "FILES_DIR=$FILES_DIR is not writable for Rave's user (61000): give the share to that user id, or make it writable for it"
@@ -670,20 +706,68 @@ bytes() {
   esac
 }
 
+# Where the converter keeps the documents it is converting (CONVERT_TMP): in
+# memory, as the stack's tmpfs /tmp, so attachments in clear text do not
+# touch the disk. /run/rave-aio when it is a tmpfs (--tmpfs
+# /run/rave-aio:size=512m, which also caps it), else /dev/shm when it is one
+# of at least 256 MB (--shm-size), else the container's writable layer,
+# with a note. Sets CONVERT_TMP_PARENT (the converter's directory is made
+# in it at each start) and says which.
+CONVERT_TMP_PARENT=$RUN_DIR
+choose_convert_tmp() {
+  local shm_kb
+  if [[ $(stat -f -c %T "$RUN_DIR" 2>/dev/null) == tmpfs ]]; then
+    CONVERT_TMP_PARENT=$RUN_DIR
+    say "Office converter: documents in memory ($RUN_DIR is a tmpfs)"
+    return 0
+  fi
+  shm_kb=$(df -k --output=size /dev/shm 2>/dev/null | tail -n 1 | tr -d ' ')
+  if [[ $(stat -f -c %T /dev/shm 2>/dev/null) == tmpfs && $shm_kb =~ ^[0-9]+$ ]] && ((shm_kb >= 256 * 1024)); then
+    CONVERT_TMP_PARENT=/dev/shm
+    say "Office converter: documents in memory (/dev/shm, $((shm_kb / 1024)) MB)"
+    return 0
+  fi
+  CONVERT_TMP_PARENT=$RUN_DIR
+  say "Office converter: documents being converted go to the container's disk while it works on them; add --tmpfs /run/rave-aio:size=512m (compose: tmpfs: [\"/run/rave-aio:size=512m\"]) to keep them in memory"
+}
+
 # rave-office-convert as the stack runs it (deploy/stack/compose.convert.yml:
 # the same settings and defaults), as its own user without capabilities or
 # new privileges, on 127.0.0.1 only (CONVERT_HOST). Its files, including
-# the documents it is converting, in a directory of its own made new at each start, in root's
-# /run/rave-aio. The stack's container limits as process limits, which the
+# the documents it is converting, in a directory of its own made new at each
+# start (choose_convert_tmp). The stack's container limits as process limits, which the
 # tools it runs inherit: at most 128 processes and threads, files up to
 # 512 MB, RAVE_OFFICE_CONVERT_MEMORY of address space per process (2g by
 # default: address space, not memory in use, so above the stack's 1g), no
 # core dumps, and a lower CPU priority than Rave (the stack caps it at one
 # CPU; nothing here can).
+# kill_user <user>: SIGKILL every process of that user.
+kill_user() {
+  local uid f pid key value _
+  uid=$(id -u "$1" 2>/dev/null) || return 0
+  for f in /proc/[0-9]*/status; do
+    pid=${f#/proc/}
+    pid=${pid%/status}
+    while read -r key value _; do
+      if [[ $key == Uid: ]]; then
+        [[ $value == "$uid" ]] && kill -KILL "$pid" 2>/dev/null
+        break
+      fi
+    done <"$f" 2>/dev/null || true
+  done
+  return 0
+}
+
 run_converter() {
-  local home=$RUN_DIR/convert
-  rm -rf "$home"
-  install -d -m 0700 -o "$CONVERT_USER" -g "$CONVERT_USER" "$home" "$home/tmp"
+  local home
+  # What a converter that crashed may have left running: its CLIs die with
+  # it (PR_SET_PDEATHSIG), but not what they started.
+  kill_user "$CONVERT_USER"
+  # The last run's (mktemp: /dev/shm is everyone's, so no fixed name).
+  rm -rf "$CONVERT_TMP_PARENT"/rave-office-convert.*
+  home=$(mktemp -d "$CONVERT_TMP_PARENT/rave-office-convert.XXXXXX")
+  chown "$CONVERT_USER:$CONVERT_USER" "$home"
+  install -d -m 0700 -o "$CONVERT_USER" -g "$CONVERT_USER" "$home/tmp"
   as_user "$CONVERT_USER" "$home" CONVERT_HOST=127.0.0.1 CONVERT_PORT="$CONVERT_PORT" \
     CONVERT_TMP="$home/tmp" CONVERT_MAX_MB="${RAVE_OFFICE_CONVERT_MAX_MB:-30}" \
     CONVERT_TIMEOUT_SECS="${OFFICE_PREVIEW_TIMEOUT_SECS:-60}" \
@@ -828,6 +912,7 @@ start() {
   esac
   if [[ $office == 1 ]]; then
     say "Office previews: built-in converter (Word, Excel, PowerPoint, OpenDocument text and spreadsheets, RTF)${OFFICE_CONVERTER_URL:+; Gotenberg at $OFFICE_CONVERTER_URL for the rest}"
+    choose_convert_tmp
   elif [[ -n ${OFFICE_CLI_URL:-} ]]; then
     say "Office previews: the converter at $OFFICE_CLI_URL${OFFICE_CONVERTER_URL:+; Gotenberg at $OFFICE_CONVERTER_URL}"
   else

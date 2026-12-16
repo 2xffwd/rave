@@ -45,6 +45,14 @@ EOF
 cat >"$BIN/systemctl" <<'EOF'
 #!/usr/bin/env bash
 echo "systemctl $*" >>"$FAKE_LOG"
+# A running unit's main process (its /proc/<pid>/ns/net under the root is the test's).
+if [[ $1 == show && $2 == -p && $3 == MainPID ]]; then
+  echo "${FAKE_MAINPID:-0}"
+  exit 0
+fi
+# Units that are not running (FAKE_INACTIVE) or not enabled (FAKE_DISABLED).
+[[ $1 == is-active && " ${FAKE_INACTIVE:-} " == *" ${!#} "* ]] && exit 3
+[[ $1 == is-enabled && " ${FAKE_DISABLED:-} " == *" ${!#} "* ]] && exit 1
 # FAKE_DOWN: a file that exists while Dovecot is stopped (a failed restart
 # stops it, a start starts it).
 case "$1 ${!#}" in
@@ -962,6 +970,19 @@ printf '[Service]\nExecStart=/usr/bin/java -jar /opt/tika/tika-server-standard-3
 check "tika migrate: runs" bash -c "PATH='$TMP/tikabin:$TMP/healthy:$PATH' RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' migrate >'$TMP/out' 2>&1"
 U=$ROOT/etc/systemd/system
 check "tika migrate: no network of its own, on its inner port" bash -c "grep -qx 'PrivateNetwork=yes' '$U/tika.service' && grep -q -- '--host 127.0.0.1 --port 9997 ' '$U/tika.service'"
+check "tika migrate: Tika checks its network before it starts" bash -c "grep -q \"^ExecStart=/bin/sh -c '\\[ .*grep -c : /proc/self/net/dev.* -le 1 \\] || { echo .*exit 79; }; exec /usr/bin/java \" '$U/tika.service'"
+check "tika migrate: ... and is not restarted when it fails" grep -qx 'RestartPreventExitStatus=79' "$U/tika.service"
+check "tika migrate: no ExecStartPost= check (it restarted every 5 s)" bash -c "! grep -q '^ExecStartPost=' '$U/tika.service'"
+# The check itself, as the unit's shell runs it: only a loopback passes.
+netcheck() { # netcheck <net/dev file>: the unit's test, on that file
+  local cmd
+  cmd=$(sed -n "s/^ExecStart=\/bin\/sh -c '\(.*\); exec .*/\1/p" "$U/tika.service" | sed 's/\$\$/$/g; s|/proc/self/net/dev|'"$1"'|')
+  sh -c "$cmd" 2>/dev/null
+}
+printf 'Inter-|   Receive\n face |bytes\n    lo: 1 2 3\n' >"$TMP/netdev.lo"
+printf 'Inter-|   Receive\n face |bytes\n    lo: 1 2 3\n  eth0: 4 5 6\n' >"$TMP/netdev.eth"
+check "tika migrate: the check passes with only a loopback" netcheck "$TMP/netdev.lo"
+check "tika migrate: ... and exits 79 with the container's interfaces" bash -c "$(declare -f netcheck); U='$U'; netcheck '$TMP/netdev.eth'; test \$? = 79"
 check "tika migrate: Rave's address is the socket's" grep -qx 'ListenStream=127.0.0.1:9998' "$U/tika-proxy.socket"
 check "tika migrate: the proxy in Tika's namespace" bash -c "grep -qx 'JoinsNamespaceOf=tika.service' '$U/tika-proxy.service' && grep -qx 'PrivateNetwork=yes' '$U/tika-proxy.service' && grep -q '^ExecStart=.*systemd-socket-proxyd .*127.0.0.1:9997\$' '$U/tika-proxy.service'"
 check "tika migrate: the old Tika stopped before the socket takes its port" bash -c "grep -n 'systemctl stop tika-proxy.service tika.service\|systemctl restart tika-proxy.socket' '$LOG' | cut -d: -f2- | head -n 2 | tr '\n' '|' | grep -qx 'systemctl stop tika-proxy.service tika.service|systemctl restart tika-proxy.socket|'"
@@ -969,6 +990,62 @@ check "tika migrate: socket enabled, Tika started again" bash -c "grep -q '^syst
 check "tika migrate: recorded" grep -q '^tika-private-network ' "$ROOT/etc/rave/config-migrations"
 check "tika migrate: says so" grep -q 'Tika: in a network namespace of its own' "$TMP/out"
 check "tika remove: takes the socket and proxy too" bash -c "PATH='$TMP/tikabin:$TMP/healthy:$PATH' RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' tika remove --yes >'$TMP/out' 2>&1 </dev/null && test ! -e '$U/tika-proxy.socket' -a ! -e '$U/tika-proxy.service' && grep -q '^systemctl disable -q --now tika-proxy.socket tika-proxy.service tika' '$LOG'"
+# The network namespace systemd gave Tika, checked after the start: where the
+# container may not create one, systemd runs it with the container's network
+# ("proceeding without"); then it is stopped and disabled, with why.
+netns() { # netns <pid 1's> <the unit's>: fake /proc links
+  rm -rf "$ROOT/proc"
+  mkdir -p "$ROOT/proc/1/ns" "$ROOT/proc/4242/ns"
+  ln -s "net:[$1]" "$ROOT/proc/1/ns/net"
+  ln -s "net:[$2]" "$ROOT/proc/4242/ns/net"
+}
+admin_t() { FAKE_MAINPID=4242 PATH="$TMP/tikabin:$TMP/healthy:$PATH" RAVE_ADMIN_ROOT=$ROOT bash "$ADMIN" "$@" >"$TMP/out" 2>&1 </dev/null; }
+tika_root netns-shared
+printf '[Service]\nExecStart=/usr/bin/java -jar /opt/tika/tika-server-standard-3.4.0.jar --host 127.0.0.1 --port 9998\nIPAddressDeny=any\n' >"$ROOT/etc/systemd/system/tika.service"
+netns 4026531840 4026531840
+: >"$LOG"
+check "tika netns shared: the configuration change still completes" admin_t migrate
+check "tika netns shared: Tika stopped and disabled with its socket" grep -q '^systemctl disable -q --now tika-proxy.socket tika-proxy.service tika.service' "$LOG"
+check "tika netns shared: says why and what to do" bash -c "grep -q 'ran with the container.s network' '$TMP/out' && grep -q 'rave-admin tika install' '$TMP/out'"
+check "tika netns shared: recorded (not retried at each update)" grep -q '^tika-private-network ' "$ROOT/etc/rave/config-migrations"
+check "tika netns shared: no claim that it is isolated" bash -c "! grep -q 'Tika: in a network namespace of its own' '$TMP/out'"
+check "tika netns shared: tika netns refuses (status 4)" bash -c "FAKE_MAINPID=4242 RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' tika netns >/dev/null 2>&1; test \$? = 4"
+check "tika netns shared: status says so" bash -c "FAKE_MAINPID=4242 PATH='$TMP/healthy:$PATH' RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' tika status 2>&1 | grep -q '^Network: *THE CONTAINER.S NETWORK'"
+check "tika netns shared: rave-admin status too" bash -c "FAKE_MAINPID=4242 PATH='$TMP/healthy:$PATH' RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' status 2>&1 | grep -q '^tika: .*network: THE CONTAINER.S NETWORK'"
+netns 4026531840 4026532999
+: >"$LOG"
+check "tika netns own: tika netns passes" bash -c "FAKE_MAINPID=4242 RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' tika netns"
+check "tika netns own: nothing stopped" bash -c "! grep -q '^systemctl disable' '$LOG'"
+check "tika netns own: status says so" bash -c "FAKE_MAINPID=4242 PATH='$TMP/healthy:$PATH' RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' tika status 2>&1 | grep -q '^Network: *a network namespace of its own'"
+check "tika netns: not running is not a refusal" bash -c "FAKE_MAINPID=0 RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' tika netns"
+tika_root netns-migrate-own
+printf '[Service]\nExecStart=/usr/bin/java -jar x\nIPAddressDeny=any\n' >"$ROOT/etc/systemd/system/tika.service"
+netns 4026531840 4026532999
+: >"$LOG"
+check "tika netns own: migrate restarts it and keeps it" bash -c "FAKE_MAINPID=4242 PATH='$TMP/tikabin:$TMP/healthy:$PATH' RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' migrate >'$TMP/out' 2>&1 && grep -q 'Tika: in a network namespace of its own' '$TMP/out' && ! grep -q '^systemctl disable' '$LOG'"
+check "install.sh: checks Tika's namespace after starting it, and the converter's setup refusal" bash -c "grep -q 'rave-admin tika netns ||' '$HERE/install.sh' && grep -q '4) OFFICE_NOTE=' '$HERE/install.sh'"
+check "office: the start and the update check the converter's namespace" bash -c "test \$(grep -c 'netns_guard rave-office.service' '$ADMIN') = 2"
+
+# The memory cap of the old unit is kept (one set at install time with RAVE_TIKA_MEMORY).
+tika_root migrate-memory
+printf '[Service]\nExecStart=/usr/bin/java -jar x\nMemoryMax=900M\nIPAddressDeny=any\n' >"$ROOT/etc/systemd/system/tika.service"
+check "tika migrate: runs with an install-time memory cap" bash -c "PATH='$TMP/tikabin:$TMP/healthy:$PATH' RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' migrate >'$TMP/out' 2>&1"
+check "tika migrate: the memory cap carried over" grep -qx 'MemoryMax=900M' "$ROOT/etc/systemd/system/tika.service"
+# A run that rewrote the units but could not start Tika: the next run starts
+# it instead of recording the change as done.
+tika_root migrate-retry
+printf '[Service]\nExecStart=/usr/bin/java -jar x\nIPAddressDeny=any\n' >"$ROOT/etc/systemd/system/tika.service"
+check "tika migrate retry: the first run fails to start Tika" bash -c "FAKE_INACTIVE=tika.service PATH='$TMP/tikabin:$TMP/healthy:$PATH' RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' migrate >'$TMP/out' 2>&1; ! grep -q '^tika-private-network ' '$ROOT/etc/rave/config-migrations' 2>/dev/null"
+check "tika migrate retry: the units are the new ones already" grep -qx 'PrivateNetwork=yes' "$ROOT/etc/systemd/system/tika.service"
+: >"$LOG"
+check "tika migrate retry: the next run starts it" bash -c "FAKE_INACTIVE=tika-proxy.socket PATH='$TMP/tikabin:$TMP/healthy:$PATH' RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' migrate >'$TMP/out' 2>&1 && grep -q '^systemctl restart tika-proxy.socket' '$LOG' && grep -q '^systemctl restart tika.service' '$LOG' && grep -q '^tika-private-network ' '$ROOT/etc/rave/config-migrations'"
+check "tika migrate retry: units not written again" bash -c "! grep -q 'daemon-reload' '$LOG'"
+tika_root migrate-stopped
+printf '[Service]\nPrivateNetwork=yes\n' >"$ROOT/etc/systemd/system/tika.service"
+touch "$ROOT/etc/systemd/system/tika-proxy.socket" "$ROOT/etc/systemd/system/tika-proxy.service"
+: >"$LOG"
+check "tika migrate: a stopped Tika with the new units stays stopped" bash -c "FAKE_DISABLED=tika FAKE_INACTIVE=tika-proxy.socket RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' migrate >'$TMP/out' 2>&1 && ! grep -q '^systemctl restart' '$LOG' && grep -q '^tika-private-network ' '$ROOT/etc/rave/config-migrations'"
+
 new_root tika-none
 check "tika migrate: nothing without Tika" bash -c "RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' migrate >'$TMP/out' 2>&1 && ! grep -q '^tika-private-network ' '$ROOT/etc/rave/config-migrations' 2>/dev/null"
 check "install.sh: Tika's socket before Tika, the old Tika stopped first" bash -c "sed -n '/^if \[\[ \$RAVE_TIKA == 1 \]\]; then\$/,/^fi\$/p' '$HERE/install.sh' | grep -q 'systemctl stop tika-proxy.service tika.service' && grep -q 'After=.* tika-proxy.socket ' '$HERE/install.sh'"
@@ -1079,7 +1156,8 @@ with_converter
 office_tools
 check "office install: runs" office_admin install
 U=$ROOT/etc/systemd/system/rave-office.service
-check "office install: the unit runs the release's converter" grep -qx 'ExecStart=/opt/rave/current/bin/rave-office-convert' "$U"
+check "office install: the unit runs the release's converter, after the network check" grep -q "^ExecStart=/bin/sh -c '.*/proc/self/net/dev.*; exec /opt/rave/current/bin/rave-office-convert'\$" "$U"
+check "office install: not restarted when the network check fails" grep -qx 'RestartPreventExitStatus=79' "$U"
 check "office install: as its own user" grep -qx 'User=rave-office' "$U"
 check "office install: no network of its own" grep -qx 'PrivateNetwork=yes' "$U"
 check "office install: Rave's socket on localhost" grep -qx 'ListenStream=127.0.0.1:3000' "$ROOT/etc/systemd/system/rave-office-proxy.socket"
@@ -1272,6 +1350,56 @@ EOF
 else
   echo "skip chat bridge-start: needs mikefarah's yq v4 on the PATH"
 fi
+
+# --- rave-admin files-dir: never a silent switch away from the files -----------------
+ROOT=$TMP/files-root
+mkdir -p "$ROOT/etc/rave" "$ROOT/var/lib/rave" "$ROOT/opt/rave/current/bin" "$ROOT/etc/systemd/system"
+printf '#!/bin/sh\n' >"$ROOT/opt/rave/current/bin/rav-email-server"
+chmod +x "$ROOT/opt/rave/current/bin/rav-email-server"
+printf 'FILES_ENABLED=true\n' >"$ROOT/etc/rave/rave.env"
+cat >"$BIN/runuser" <<'EOF'
+#!/usr/bin/env bash
+# runuser -u <user> -- <command...>: as this user here.
+shift 3
+exec "$@"
+EOF
+chmod +x "$BIN/runuser"
+fd() { RAVE_ADMIN_ROOT=$ROOT bash "$ADMIN" files-dir "$@" >"$TMP/out" 2>&1; }
+fd_refused() { ! fd "$@"; }
+FD_A=$TMP/files-a FD_B=$TMP/files-b DROPIN=$ROOT/etc/systemd/system/rave.service.d/files-dir.conf
+check "files-dir: a first one is made" bash -c "$(declare -f fd); TMP='$TMP' ROOT='$ROOT' ADMIN='$ADMIN' fd '$FD_A' && test -d '$FD_A'"
+check "files-dir: set in rave.env" grep -qx "FILES_DIR=$FD_A" "$ROOT/etc/rave/rave.env"
+check "files-dir: the unit waits for the mount" grep -qx "RequiresMountsFor=$FD_A" "$DROPIN"
+check "files-dir: and may write there" grep -qx "ReadWritePaths=$FD_A" "$DROPIN"
+# Rave used it (its marker in both places, as the server writes them).
+echo 0123abcd >"$ROOT/var/lib/rave/files-dir.id"
+echo 0123abcd >"$FD_A/.rave-files"
+mkdir -p "$FD_A/$(printf 'a%.0s' {1..64})/blobs"
+check "files-dir: another folder while the files are in use is refused" fd_refused "$FD_B"
+check "files-dir: says how to move them" grep -q "cp -a $FD_A/. $FD_B/" "$TMP/out"
+check "files-dir: nothing changed" bash -c "grep -qx 'FILES_DIR=$FD_A' '$ROOT/etc/rave/rave.env' && test ! -e '$FD_B' && grep -qx 'RequiresMountsFor=$FD_A' '$DROPIN'"
+mkdir -p "$FD_B"
+echo someone-else >"$FD_B/.rave-files"
+check "files-dir: another Rave's folder is refused" fd_refused "$FD_B"
+cp -a "$FD_A/." "$FD_B/"
+check "files-dir: a copy of this one is taken" fd "$FD_B"
+check "files-dir: switched" bash -c "grep -qx 'FILES_DIR=$FD_B' '$ROOT/etc/rave/rave.env' && grep -qx 'RequiresMountsFor=$FD_B' '$DROPIN'"
+check "files-dir: says the old folder is no longer used" grep -q "$FD_A are no longer used" "$TMP/out"
+# The share not mounted: an empty mount point is not taken as the files.
+mv "$FD_B" "$FD_B.away"
+mkdir "$FD_B"
+check "files-dir: an unmounted share is refused" fd_refused "$FD_B"
+check "files-dir: says to mount it" grep -q "mounted" "$TMP/out"
+rmdir "$FD_B"
+check "files-dir: a missing one is not made once Rave used one" bash -c "$(declare -f fd fd_refused); TMP='$TMP' ROOT='$ROOT' ADMIN='$ADMIN' fd_refused '$FD_B' && test ! -e '$FD_B'"
+# export and deluser refuse while FILES_DIR cannot be reached.
+reach() { bash -c "$(awk '/^marker_id\(\) \{/,/^}/; /^files_dir_reachable\(\) \{/,/^}/' "$ADMIN"); DATA_DIR='$ROOT/var/lib/rave'; files_dir_reachable \"\$1\"" _ "$1"; }
+unreachable() { ! reach "$@"; }
+check "files-dir: reachable when unset" reach ""
+check "files-dir: not reachable while unmounted" unreachable "$FD_B"
+mv "$FD_B.away" "$FD_B"
+check "files-dir: reachable when mounted" reach "$FD_B"
+check "files-dir: export and deluser check it" test "$(grep -c 'files_dir_reachable "$fdir"' "$ADMIN")" -eq 2
 
 echo
 echo "$PASS passed, $FAIL failed"

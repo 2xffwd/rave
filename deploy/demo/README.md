@@ -207,7 +207,8 @@ not upload, save, make new documents or import.
 ## Editors
 
 With `compose.editors.yml`, *Edit* opens the example files and attachments in ArtCraft's
-editors (WordCraft, GridCraft, DeckCraft, PdfCraft, PhotoCraft), **read-only**:
+editors (WordCraft, GridCraft, DeckCraft, PdfCraft, PhotoCraft), **read-only** (the seed has
+no presentation, so DeckCraft does not come up in the demo):
 
 - The web passes `readOnly` to the editors' bridge, shows no Save button, never autosaves, and
   says above the editor that this is a read-only demo where nothing is saved. Opening works as in
@@ -460,7 +461,10 @@ services:
       - traefik.http.routers.rave-demo-static.entrypoints=websecure
       - traefik.http.routers.rave-demo-static.tls.certresolver=letsencrypt
       - traefik.http.routers.rave-demo-static.service=rave-demo
-      - traefik.http.routers.rave-demo-static.middlewares=rave-demo-inflight-ip,rave-demo-inflight-all
+      - traefik.http.routers.rave-demo-static.middlewares=rave-demo-static-inflight-ip,rave-demo-inflight-all
+      # A cold browser opens many chunk requests at once; 16 in flight per address gave 429s.
+      - traefik.http.middlewares.rave-demo-static-inflight-ip.inflightreq.amount=64
+      - traefik.http.middlewares.rave-demo-static-inflight-ip.inflightreq.sourcecriterion.ipstrategy.depth=0
 ```
 
 With two routers on one container, the second names its service: `rave-demo`, which
@@ -495,10 +499,12 @@ services:
       - traefik.http.routers.rave-demo-office.entrypoints=websecure
       - traefik.http.routers.rave-demo-office.tls.certresolver=letsencrypt
       - traefik.http.routers.rave-demo-office.service=rave-demo-office
+      - traefik.http.routers.rave-demo-office.observability.accessLogs=false
       - traefik.http.routers.rave-demo-office.middlewares=rave-demo-office-inflight-ip,rave-demo-office-inflight-all
-      - traefik.http.middlewares.rave-demo-office-inflight-ip.inflightreq.amount=16
+      # As the static router: a cold editor asks for many files at once.
+      - traefik.http.middlewares.rave-demo-office-inflight-ip.inflightreq.amount=64
       - traefik.http.middlewares.rave-demo-office-inflight-ip.inflightreq.sourcecriterion.ipstrategy.depth=0
-      - traefik.http.middlewares.rave-demo-office-inflight-all.inflightreq.amount=100
+      - traefik.http.middlewares.rave-demo-office-inflight-all.inflightreq.amount=200
       - traefik.http.middlewares.rave-demo-office-inflight-all.inflightreq.sourcecriterion.requesthost=true
 ```
 
@@ -585,6 +591,13 @@ sudoedit compose.traefik.yml                  # the rave-demo-office router (ste
 sudo -u rave-demo ./demo.sh seed
 curl -fsS https://office.demo.rave.example.com/health   # ok
 ```
+
+`office` keeps no state: `reset` leaves it running, and only `up`/`seed` (re)create it. To go
+back without the editors, remove the container first (with the new `.env` still in place:
+`docker compose -f compose.yml -f compose.traefik.yml -f compose.editors.yml rm -sf office`),
+then restore `.env` and `compose.traefik.yml`; an older image needs a new seed, as the snapshot
+may hold migrations it does not know. Traefik can then leave the network
+(`docker network disconnect rave-demo-office-proxy <traefik>`).
 
 ### 5. The docs page
 

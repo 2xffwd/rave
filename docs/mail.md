@@ -19,8 +19,9 @@ reminders, tags and the archive, and the filters and vacation reply that run on 
 - Attachment previews: images, and PDFs drawn with pdf.js (page counter, zoom, pinch on phones).
   A picture zooms (the buttons, `+`/`-`, `0` to fit, `1` for 100 %, the wheel, a pinch), pans
   when zoomed, and its view turns a quarter with `R`/`Shift+R` for a photo lying on its side;
-  *Quick edit* rotates, flips, resizes (*For mail*, 50 % or a long side in pixels) or crops it
-  on the server, previewed first, and saves the result to Files as a copy.
+  *Quick edit* rotates, flips, resizes (*For mail*, 50 % or a long side in pixels), crops or
+  draws on it (pen, arrow, circle, rectangle, text, a pixelated box to hide personal details;
+  see [Files](files.md)), previewed first, and saves the result to Files as a copy.
   Word, PowerPoint, Excel, OpenDocument text and spreadsheet, and RTF files open as PDF too when
   the server converts them ([rave-office](../deploy/stack/README.md#office-previews)'s converter,
   `OFFICE_CLI_URL`; a spreadsheet shows every sheet as it prints), and old Excel files (`.xls`)

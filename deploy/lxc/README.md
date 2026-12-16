@@ -35,7 +35,7 @@ environment (the list is at the top of `install.sh`):
 | `RAVE_IMAPS` | `0` | IMAPS on port 993 for Thunderbird, Apple Mail or a phone. `RAVE_IMAPS_CERT`/`RAVE_IMAPS_KEY` give the certificate; otherwise a self-signed one is made. |
 | `RAVE_ADMIN_USER`, `RAVE_ADMIN_PASSWORD` | none | A first user who is an administrator. Without a password a random one is printed once. |
 | `RAVE_ADMIN_REQUIRE_2FA` | `true` | Administrators need two-step verification before Administration opens. |
-| `RAVE_TIKA` | `0` | `1` adds [Apache Tika](#tika-optional) (Java, up to 1.5 GB of memory) for the few formats Rave does not read itself: xlsb and Word/Excel 95. Rave 0.18 and later reads PDF, Office and OpenDocument attachments itself; before 0.18, without Tika only attachment names are indexed. Running `install.sh` again keeps a Tika that is installed (installs before 0.18 had it on by default) unless you give `RAVE_TIKA=0`, which stops it; `rave-admin tika remove` also removes it and Java. |
+| `RAVE_TIKA` | `0` | `1` adds [Apache Tika](#tika-optional) (Java, up to 1.5 GB of memory) for the few formats Rave does not read itself: xlsb and Word 95. Rave 0.18 and later reads PDF, Office and OpenDocument attachments itself; before 0.18, without Tika only attachment names are indexed. Running `install.sh` again keeps a Tika that is installed (installs before 0.18 had it on by default) unless you give `RAVE_TIKA=0`, which stops it; `rave-admin tika remove` also removes it and Java. |
 | `RAVE_OFFICE` | `1` | [Office previews](#office-previews): Word, Excel, PowerPoint, OpenDocument text and spreadsheet, and RTF attachments and files shown as PDF, by Rave's converter with ArtCraft's command-line tools (about 230 MB; Rave 0.19 and later). With an older `RAVE_VERSION` it is set up by the update to 0.19. Running `install.sh` again keeps what is there: an install made before 0.19 gets it with `rave-admin office install`. `0` stops it; `rave-admin office remove` also removes it. |
 | `RAVE_CHAT` | none | `1` (WhatsApp and Signal) or a list of bridges (`whatsapp,signal,slack`): turns on [chat with the bridges](#chat) at the end, with `rave-admin chat enable`. Not remembered: later it is `rave-admin chat enable` / `disable`. |
 | `RAVE_PORT`, `RAVE_TRUSTED_PROXIES` | `3001`, private ranges | Rave's port, and whose `X-Forwarded-For` it believes. Set it to your proxy's address (`10.0.0.5/32`): anything listed may claim any client address, so with all private ranges a LAN machine that reaches Rave directly can escape the per-source sign-in limits. |
@@ -92,7 +92,7 @@ that unit with a drop-in and says so.
 | `rave-admin export anna@example.com [file]` | Her home and Rave data as `.tar.gz` (Rave is frozen for the moment its database is copied). |
 | `rave-admin restore` / `purge` | Undo, or finish now, a deletion made in the web. |
 | `rave-admin backup /backups` | Stops Rave, copies users, mail, Rave data and settings, starts it again. |
-| `rave-admin files-dir /mnt/files` | Puts the contents of [Files](../../docs/files.md#where-the-files-are-kept) on another disk or share (`FILES_DIR` in `rave.env`, a unit drop-in that lets Rave write there), and moves the files kept so far with Rave stopped. Without a path it shows the setting. |
+| `rave-admin files-dir /mnt/files` | Puts the contents of [Files](../../docs/files.md#where-the-files-are-kept) on another disk or share (`FILES_DIR` in `rave.env`, a unit drop-in that lets Rave write there and starts it only once the share is mounted, `RequiresMountsFor=`), and moves the files kept so far with Rave stopped. With the files already in another `FILES_DIR` it refuses and says how to copy them first; run again once the copy is there. Without a path it shows the setting. |
 | `rave-admin update [version]` | Installs a release (default: the latest), with its `rave-admin` and configuration changes. |
 | `rave-admin update --file <package>` | Installs a package built elsewhere (`scripts/package-release.sh`) the same way. |
 | `rave-admin migrate` | Applies configuration changes now (`update` does it by itself). |
@@ -209,6 +209,12 @@ nothing. Rave connects to `rave-office-proxy.socket` on `127.0.0.1:3000`, which 
 `systemd-socket-proxyd` inside the converter's namespace to pass each connection on.
 (`IPAddressDeny=` alone would not do here: an unprivileged Proxmox container usually cannot load
 the BPF programs behind it, and systemd then ignores it.)
+Where a container may not create network namespaces, systemd starts such a unit anyway, with
+the container's network ("proceeding without"). So both units fail a start in which their network
+namespace is the container's (their main process checks that it sees only a loopback before it starts, at boot too, and exits 79, which `RestartPreventExitStatus=` keeps from looping), and after each start (`office install`, `tika
+install`, the update) `rave-admin` compares the service's network namespace with the container's
+(`/proc/<pid>/ns/net` against PID 1's): if they are the same, it stops and disables the service
+and says how to allow namespaces. `rave-admin status` shows which one each service runs in.
 
 | Unit | |
 |---|---|
@@ -237,7 +243,7 @@ point `OFFICE_CONVERTER_URL` at a Gotenberg elsewhere (keep it on a network of i
 Rave 0.18 and later reads the text of PDF, Office (docx, xlsx, pptx, doc, xls, ppt), OpenDocument,
 RTF and text attachments itself, and scanned pages and photos with its built-in OCR
 ([docs/search.md](../../docs/search.md)). Apache Tika only adds xlsb and
-Word/Excel 95 files, and a second try for files Rave's readers fail on. It costs Java and up to
+Word 95 files, and a second try for files Rave's readers fail on. It costs Java and up to
 1.5 GB of memory (2.5 GB with OCR), so new installs leave it out.
 
 ```bash

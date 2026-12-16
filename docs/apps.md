@@ -108,7 +108,8 @@ push services see only ciphertext and timing. Details for the app: [privacy of a
 [^pictures]: Settings → Notifications → *Show pictures in notifications* (on by default). Pushes
     carry no pictures themselves (they must stay small): they carry short-lived signed addresses on
     your server, valid for 15 minutes, for that user and that one picture, which the device fetches
-    when the notification arrives. Avatars are about 96 px, chat picture thumbnails about 320 px
+    when the notification arrives. The address is sealed: a proxy's access log shows neither the
+    user nor the sender or room. Avatars are about 96 px, chat picture thumbnails about 320 px
     (the sender's thumbnail or the homeserver's, never the original). A message that could not be
     decrypted gets no picture. Slow or missing pictures leave the text alone.
 

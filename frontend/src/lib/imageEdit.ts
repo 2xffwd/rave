@@ -2,10 +2,21 @@
  * Quick edits of pictures (#107): the steps the server applies
  * (`POST /api/files/{id}/image-edit`, or `image_ops` of Save to Files), their
  * result size, and a preview of them drawn in this browser before Save.
+ * Drawing (#121) is a step of its own here (`draw`, its marks editable until
+ * Save), made into the server's `overlay` and `pixelate` steps on Save.
  */
 import type { ImageOp } from "@/types/generated/ImageOp";
+import { drawMarks, renderOverlay, segments, type Mark } from "@/lib/imageDraw";
 
 export type { ImageOp };
+
+/** Marks drawn on the picture as it is at this step. */
+export interface DrawOp {
+  op: "draw";
+  marks: Mark[];
+}
+/** A step of the edit here: the server's, or marks drawn. */
+export type EditOp = ImageOp | DrawOp;
 
 /** The long side of *For mail*. */
 export const MAIL_SIDE = 1600;
@@ -19,7 +30,7 @@ export function isEditableImage(contentType: string, name?: string | null): bool
 }
 
 /** The size after the steps, as the server computes it. */
-export function resultSize(width: number, height: number, ops: ImageOp[]): { width: number; height: number } {
+export function resultSize(width: number, height: number, ops: EditOp[]): { width: number; height: number } {
   let w = width;
   let h = height;
   for (const op of ops) {
@@ -64,7 +75,7 @@ const PREVIEW_SIDE = 2048;
  * a canvas cannot draw (the original is shown then). Resizes only change
  * the numbers shown, not the preview's pixels.
  */
-export async function renderPreview(img: HTMLImageElement, ops: ImageOp[]): Promise<string | null> {
+export async function renderPreview(img: HTMLImageElement, ops: EditOp[]): Promise<string | null> {
   const w0 = img.naturalWidth;
   const h0 = img.naturalHeight;
   if (!w0 || !h0) return null;
@@ -77,6 +88,14 @@ export async function renderPreview(img: HTMLImageElement, ops: ImageOp[]): Prom
   ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
   for (const op of ops) {
     if (op.op === "resize") continue;
+    if (op.op === "draw") {
+      const c = canvas.getContext("2d");
+      if (!c) return null;
+      drawMarks(c, canvas.width, canvas.height, op.marks, { pixelate: true });
+      continue;
+    }
+    // The server's own forms of drawing (made only on Save).
+    if (op.op === "pixelate" || op.op === "overlay") continue;
     const src = canvas;
     const next = document.createElement("canvas");
     const c = next.getContext("2d");
@@ -112,6 +131,33 @@ export async function renderPreview(img: HTMLImageElement, ops: ImageOp[]): Prom
   }
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
   return blob ? URL.createObjectURL(blob) : null;
+}
+
+/**
+ * The steps as the server takes them, for a `width`×`height` picture:
+ * marks drawn become overlays (drawn here at the size of the picture at
+ * that step) and pixelated boxes, in the order drawn.
+ */
+export async function toServerOps(
+  ops: EditOp[],
+  width: number,
+  height: number,
+  overlay: (marks: Mark[], w: number, h: number) => Promise<string> = renderOverlay,
+): Promise<ImageOp[]> {
+  const out: ImageOp[] = [];
+  let size = { width, height };
+  for (const op of ops) {
+    if (op.op !== "draw") {
+      out.push(op);
+      size = resultSize(size.width, size.height, [op]);
+      continue;
+    }
+    for (const s of segments(op.marks)) {
+      if (s.kind === "blur") out.push({ op: "pixelate", ...s.box });
+      else out.push({ op: "overlay", png: await overlay(s.marks, size.width, size.height) });
+    }
+  }
+  return out;
 }
 
 /** A picture loaded for drawing (same origin or a blob: URL). */

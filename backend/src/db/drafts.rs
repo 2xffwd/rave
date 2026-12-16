@@ -136,8 +136,10 @@ pub fn add_draft_attachment(
     size: i64,
     file_path: &str,
 ) -> Result<(), String> {
-    // Ensure staging row exists so the FK doesn't fail.
-    upsert_staging(conn, draft_uuid, None, None)?;
+    // Ensure staging row exists so the FK doesn't fail; an existing row
+    // keeps its UID (the draft is still there in Drafts).
+    conn.execute("INSERT INTO draft_staging (uuid) VALUES (?1) ON CONFLICT(uuid) DO NOTHING", params![draft_uuid])
+        .map_err(|e| format!("Failed to add draft_staging: {e}"))?;
     conn.execute(
         "INSERT INTO draft_attachments (id, draft_uuid, filename, content_type, size, file_path)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
@@ -232,6 +234,15 @@ mod tests {
         assert_eq!(get_draft_attachments(&conn, "uuid-1").unwrap().len(), 1);
         delete_staging(&conn, "uuid-1").unwrap();
         assert!(get_draft_attachments(&conn, "uuid-1").unwrap().is_empty());
+    }
+
+    #[test]
+    fn an_attachment_keeps_the_drafts_uid() {
+        let conn = open_test_db();
+        upsert_staging(&conn, "uuid-1", Some(42), Some("<reply@example.com>")).unwrap();
+        add_draft_attachment(&conn, "att-1", "uuid-1", "file.pdf", "application/pdf", 100, "/path").unwrap();
+        let s = get_staging(&conn, "uuid-1").unwrap().unwrap();
+        assert_eq!((s.imap_uid, s.reply_message_id.as_deref()), (Some(42), Some("<reply@example.com>")));
     }
 
     #[test]

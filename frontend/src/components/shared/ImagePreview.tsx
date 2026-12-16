@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { toast } from "sonner";
 import {
+  Brush,
   Check,
   Crop,
   FlipHorizontal2,
@@ -18,7 +20,10 @@ import {
 } from "lucide-react";
 import { ZoomableImage, type ZoomHandle } from "@/components/shared/ZoomableImage";
 import { isTypingTarget } from "@/lib/shortcuts/engine";
-import { MAIL_SIDE, loadImage, opsForRotation, renderPreview, resultSize, type ImageOp } from "@/lib/imageEdit";
+import { MAIL_SIDE, loadImage, opsForRotation, renderPreview, resultSize, toServerOps, type DrawOp, type EditOp, type ImageOp } from "@/lib/imageEdit";
+import { DRAW_COLORS, DRAW_TOOLS, TOOL_KEYS, addMark, emptyHistory, redoMark, undoMark, type DrawHistory, type DrawTool, type Mark, type MarkSize } from "@/lib/imageDraw";
+import { DrawBars, DrawBox } from "@/components/shared/ImageDraw";
+import { AlertDialog } from "@/components/ui/AlertDialog";
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -47,6 +52,9 @@ const MIN_CROP = 0.02;
  * side; none of it changes the file. With `edit`, *Edit* opens quick edits
  * done on the server: turn, flip, resize and crop, previewed here first,
  * undone step by step, and saved as a new version or a copy in Files.
+ * *Draw* (#121) marks the picture (pen, arrow, circle, rectangle, text, a
+ * pixelated box), each mark undone and redone; the marks stay editable
+ * (Draw again) until Save.
  */
 export function ImagePreview({
   src,
@@ -68,14 +76,25 @@ export function ImagePreview({
   const [rotation, setRotation] = useState(0);
   const [percent, setPercent] = useState<number | null>(null);
   const [editing, setEditing] = useState(false);
-  const [ops, setOps] = useState<ImageOp[]>([]);
+  const [ops, setOps] = useState<EditOp[]>([]);
+  /** Drawing open: its marks (with those undone). */
+  const [drawing, setDrawing] = useState<DrawHistory | null>(null);
+  /** The drawing reopened from the last step, put back on Cancel. */
+  const reopened = useRef<DrawOp | null>(null);
+  const [tool, setTool] = useState<DrawTool>("pen");
+  const [color, setColor] = useState<string>(DRAW_COLORS[0].value);
+  const [markSize, setMarkSize] = useState<MarkSize>(2);
+  /** Escape asked whether to throw away the marks drawn. */
+  const [askDiscard, setAskDiscard] = useState(false);
+  /** The draw box's Escape: drops the text being typed. */
+  const drawEscape = useRef<(() => boolean) | null>(null);
   const [cropping, setCropping] = useState(false);
   const [crop, setCrop] = useState<Rect>(FULL_CROP);
   const [resizeOpen, setResizeOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [original, setOriginal] = useState<HTMLImageElement | null>(null);
   /** The steps drawn here, for the steps they were drawn for. */
-  const [preview, setPreview] = useState<{ ops: ImageOp[]; url: string | null } | null>(null);
+  const [preview, setPreview] = useState<{ ops: EditOp[]; url: string | null } | null>(null);
 
   const setEditingTo = useCallback(
     (on: boolean) => {
@@ -132,12 +151,65 @@ export function ImagePreview({
     setPreview(null);
     setCropping(false);
     setResizeOpen(false);
+    setDrawing(null);
+    reopened.current = null;
   };
-  const add = (op: ImageOp) => {
+  const add = (op: EditOp) => {
     setOps((o) => [...o, op]);
     setResizeOpen(false);
   };
-  const undo = () => (cropping ? setCropping(false) : setOps((o) => o.slice(0, -1)));
+  const undo = () => (drawing ? setDrawing(undoMark(drawing)) : cropping ? setCropping(false) : setOps((o) => o.slice(0, -1)));
+  const redo = () => drawing && setDrawing(redoMark(drawing));
+  // Drawing again right after a drawing reopens its marks.
+  const startDraw = () => {
+    const last = ops[ops.length - 1];
+    setResizeOpen(false);
+    if (last?.op === "draw") {
+      reopened.current = last;
+      setOps((o) => o.slice(0, -1));
+      setDrawing(emptyHistory(last.marks));
+    } else {
+      reopened.current = null;
+      setDrawing(emptyHistory());
+    }
+  };
+  const cancelDraw = () => {
+    const back = reopened.current;
+    reopened.current = null;
+    if (back) setOps((o) => [...o, back]);
+    setDrawing(null);
+  };
+  const finishDraw = () => {
+    if (!drawing) return;
+    reopened.current = null;
+    if (drawing.marks.length > 0) setOps((o) => [...o, { op: "draw", marks: drawing.marks }]);
+    setDrawing(null);
+  };
+  // Escape while drawing: the text being typed first, then the drawing
+  // (asked when marks would be lost), never the whole preview. Caught on the
+  // window before the dialog's own listener (on the document) sees it.
+  const escapeDraw = useRef<() => void>(() => {});
+  useEffect(() => {
+    escapeDraw.current = () => {
+      if (!drawing || drawEscape.current?.()) return;
+      const reopenedMarks = reopened.current?.marks;
+      if (drawing.marks.length > 0 && drawing.marks !== reopenedMarks) setAskDiscard(true);
+      else cancelDraw();
+    };
+  });
+  const isDrawing = !!drawing;
+  useEffect(() => {
+    if (!isDrawing || askDiscard) return;
+    const onEscape = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || !isTop()) return;
+      e.preventDefault();
+      e.stopPropagation();
+      escapeDraw.current();
+    };
+    window.addEventListener("keydown", onEscape, { capture: true });
+    return () => window.removeEventListener("keydown", onEscape, { capture: true });
+  }, [isDrawing, askDiscard, isTop]);
+  const addDrawn = (m: Mark) => setDrawing((h) => (h ? addMark(h, m) : h));
   const applyCrop = () => {
     const r = crop;
     setCropping(false);
@@ -151,18 +223,45 @@ export function ImagePreview({
     if (!edit || ops.length === 0 || saving) return;
     setSaving(true);
     try {
-      if (await edit.save(ops)) stopEdit();
+      let steps: ImageOp[];
+      try {
+        // Without a drawing the steps go as they are (no wait before Save to Files opens).
+        const plain = ops.filter((o): o is ImageOp => o.op !== "draw");
+        steps = original && plain.length < ops.length ? await toServerOps(ops, original.naturalWidth, original.naturalHeight) : plain;
+      } catch {
+        toast.error(t("drawFailed"));
+        return;
+      }
+      if (await edit.save(steps)) stopEdit();
     } finally {
       setSaving(false);
     }
   };
 
   // What the keys do now (the listener stays the same).
-  const keys = useRef<{ editing: boolean; cropping: boolean; rotate: (d: number) => void; undo: () => void; applyCrop: () => void } | null>(null);
+  const keys = useRef<{
+    editing: boolean;
+    cropping: boolean;
+    drawing: boolean;
+    rotate: (d: number) => void;
+    undo: () => void;
+    redo: () => void;
+    applyCrop: () => void;
+    tool: (t: DrawTool) => void;
+    size: (d: number) => void;
+    finishDraw: () => void;
+    startDraw: () => void;
+  } | null>(null);
   useEffect(() => {
     keys.current = {
       editing,
       cropping,
+      drawing: !!drawing,
+      redo,
+      tool: (d: DrawTool) => setTool(d),
+      size: (d: number) => setMarkSize((s) => Math.min(3, Math.max(1, s + d)) as MarkSize),
+      finishDraw,
+      startDraw: () => original && startDraw(),
       rotate: (d: number) => (editing ? add({ op: d > 0 ? "rotate_right" : "rotate_left" }) : setRotation((r) => (r + d + 360) % 360)),
       undo,
       applyCrop,
@@ -173,6 +272,25 @@ export function ImagePreview({
       if (!isTop() || e.defaultPrevented || isTypingTarget(document.activeElement)) return;
       const k = keys.current;
       if (!k) return;
+      if (k.drawing) {
+        const mod = e.ctrlKey || e.metaKey;
+        const key = e.key.toLowerCase();
+        if (mod && !e.altKey && (key === "z" || key === "y")) {
+          e.preventDefault();
+          if (key === "y" || e.shiftKey) k.redo();
+          else k.undo();
+          return;
+        }
+        if (mod || e.altKey) return;
+        const tool = e.shiftKey ? undefined : DRAW_TOOLS.find((d) => TOOL_KEYS[d] === e.key);
+        if (tool) k.tool(tool);
+        else if (e.key === "[") k.size(-1);
+        else if (e.key === "]") k.size(1);
+        else if (e.key === "Enter") k.finishDraw();
+        else return;
+        e.preventDefault();
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "z" && k.editing) {
         e.preventDefault();
         k.undo();
@@ -207,6 +325,10 @@ export function ImagePreview({
         case "R":
           k.rotate(-90);
           break;
+        case "d":
+          if (!k.editing) return;
+          k.startDraw();
+          break;
         default:
           return;
       }
@@ -217,13 +339,19 @@ export function ImagePreview({
   }, [isTop]);
 
   const shown = (editing && ops.length > 0 && preview?.url) || src;
+  // What a drawing is drawn on: the picture as the steps so far make it (not a preview of other steps).
+  const drawBase = ops.length === 0 ? src : preview?.ops === ops ? (preview.url ?? src) : null;
   const size = original ? { width: original.naturalWidth, height: original.naturalHeight } : null;
-  const after = size && ops.length > 0 ? resultSize(size.width, size.height, ops) : null;
+  const resized = size && ops.length > 0 ? resultSize(size.width, size.height, ops) : null;
+  // A drawing alone does not change the size: no arrow then.
+  const after = resized && size && (resized.width !== size.width || resized.height !== size.height || ops.some((o) => o.op !== "draw")) ? resized : null;
 
   return (
     <div className="flex size-full min-h-0 flex-col" data-testid="image-preview">
       <div className="relative min-h-0 flex-1">
-        {cropping ? (
+        {drawing ? (
+          <DrawBox src={drawBase} marks={drawing.marks} tool={tool} color={color} size={markSize} onAdd={addDrawn} escapeRef={drawEscape} />
+        ) : cropping ? (
           <CropBox src={shown} alt={alt} rect={crop} onChange={setCrop} />
         ) : (
           <ZoomableImage ref={zoom} src={shown} alt={alt} rotation={editing ? 0 : rotation} onZoomChange={setPercent} />
@@ -264,6 +392,21 @@ export function ImagePreview({
               </>
             )}
           </div>
+        ) : drawing ? (
+          <DrawBars
+            tool={tool}
+            onTool={setTool}
+            color={color}
+            onColor={setColor}
+            size={markSize}
+            onSize={setMarkSize}
+            canUndo={drawing.marks.length > 0}
+            canRedo={drawing.undone.length > 0}
+            onUndo={undo}
+            onRedo={redo}
+            onCancel={cancelDraw}
+            onDone={finishDraw}
+          />
         ) : cropping ? (
           <div role="toolbar" aria-label={t("crop")} className={BAR}>
             <span className="px-2 text-xs text-muted-foreground">{t("cropHint")}</span>
@@ -306,6 +449,9 @@ export function ImagePreview({
             >
               <Crop className="size-4" />
             </Tool>
+            <Tool label={`${t("draw")} (D)`} onClick={startDraw} disabled={!original} testId="image-draw">
+              <Brush className="size-4" />
+            </Tool>
             <Tool label={`${t("undo")} (Ctrl+Z)`} onClick={undo} disabled={ops.length === 0} testId="image-undo">
               <Undo2 className="size-4" />
             </Tool>
@@ -330,6 +476,21 @@ export function ImagePreview({
           </div>
         )}
       </div>
+      <AlertDialog
+        open={askDiscard}
+        onCancel={() => setAskDiscard(false)}
+        title={t("discardDrawing")}
+        description={t("discardDrawingHint")}
+        confirmLabel={t("discard")}
+        cancelLabel={t("keepDrawing")}
+        destructive
+        initialFocus="cancel"
+        onConfirm={() => {
+          setAskDiscard(false);
+          cancelDraw();
+        }}
+        testId="image-draw-discard"
+      />
     </div>
   );
 }

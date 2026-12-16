@@ -577,13 +577,18 @@ fn cut(s: &str, max: usize) -> String {
     out
 }
 
-/// The arguments for the audit log: strings cut short, a body (`body`,
-/// `html`, an inline file's `base64`) only as its length, nothing nested
-/// deeper than two levels.
+/// Arguments the audit log keeps only as their length: a mail's text
+/// (`body`, `html`), an inline file's `base64`, a text file's or comment's
+/// `text`, `content`, and an event's or task's `description`.
+const LENGTH_ONLY: &[&str] = &["body", "html", "base64", "text", "content", "description"];
+
+/// The arguments for the audit log: strings cut short, texts
+/// ([`LENGTH_ONLY`]) only as their length, nothing nested deeper than two
+/// levels.
 pub fn summarize_args(args: &Value) -> String {
     fn walk(v: &Value, key: Option<&str>, depth: u8) -> Value {
         match v {
-            Value::String(s) if matches!(key, Some("body" | "html" | "base64")) => json!(format!("[{} chars]", s.chars().count())),
+            Value::String(s) if key.is_some_and(|k| LENGTH_ONLY.contains(&k)) => json!(format!("[{} chars]", s.chars().count())),
             Value::String(s) => json!(cut(s, 80)),
             Value::Array(a) if depth < 2 => {
                 let mut out: Vec<Value> = a.iter().take(20).map(|x| walk(x, None, depth + 1)).collect();
@@ -829,6 +834,10 @@ mod unit_tests {
         assert!(s.contains("[22 chars]"));
         assert!(s.len() < 200, "{s}");
         assert!(s.contains("[1,2,3]"));
+        // A text file's or comment's text, and a description, likewise.
+        let s = summarize_args(&json!({ "name": "notes.md", "text": "Private notes", "description": "Doctor at 9", "content": "x" }));
+        assert!(!s.contains("Private") && !s.contains("Doctor"), "{s}");
+        assert!(s.contains("[13 chars]") && s.contains("[11 chars]") && s.contains("notes.md"), "{s}");
     }
 
     #[test]

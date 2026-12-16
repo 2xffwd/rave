@@ -933,7 +933,7 @@ impl WebPush {
     /// Push to every device at once (one slow push service or relay does not
     /// hold up the others), then drop the ones reported gone.
     async fn deliver(&self, user_hash: &str, devices: &Devices, payload: &Payload) -> Result<(), String> {
-        let body = serde_json::to_vec(payload).map_err(|e| e.to_string())?;
+        let body = fit_web(payload).map_err(|e| e.to_string())?;
         let native_plain = match &self.native {
             Some(_) if !devices.native.is_empty() => fit_native(payload).ok_or("push payload does not fit")?,
             _ => Vec::new(),
@@ -1378,6 +1378,31 @@ fn follow_up_payload(id: &str, uid: Option<u32>, subject: &str, days: i64) -> Pa
     }
 }
 
+/// The most JSON bytes of a Web Push payload that keeps its pictures. Push
+/// services take 4096 bytes of encrypted body (about 3990 of JSON after the
+/// header, tag and delimiter); the pictures' paths go first, so a push with
+/// long ids still arrives.
+const WEB_MAX_WITH_PICTURES: usize = 3800;
+
+/// The payload as JSON for a browser: the thumbnail's path left out when it
+/// is over [`WEB_MAX_WITH_PICTURES`], then the avatar's.
+fn fit_web(payload: &Payload) -> serde_json::Result<Vec<u8>> {
+    let mut json = serde_json::to_vec(payload)?;
+    if json.len() <= WEB_MAX_WITH_PICTURES || (payload.image.is_none() && payload.avatar.is_none()) {
+        return Ok(json);
+    }
+    let mut p = payload.clone();
+    let shed: [fn(&mut Payload); 2] = [|p| p.image = None, |p| p.avatar = None];
+    for strip in shed {
+        strip(&mut p);
+        json = serde_json::to_vec(&p)?;
+        if json.len() <= WEB_MAX_WITH_PICTURES {
+            break;
+        }
+    }
+    Ok(json)
+}
+
 /// The payload as JSON of at most [`crate::native_push::MAX_PLAINTEXT`]
 /// bytes for an app device. A payload that is too long loses text from the
 /// end of its body (the snippet: sender and subject of the latest of several,
@@ -1636,6 +1661,26 @@ mod tests {
     }
 
     #[test]
+    fn web_pushes_drop_pictures_before_they_get_too_long() {
+        let mut p = build_payload("INBOX", 1, Some("Ann"), Some(&"x".repeat(3000)), Some(1));
+        p.avatar = Some(format!("/api/push/img/{}", "a".repeat(400)));
+        p.image = Some(format!("/api/push/img/{}", "t".repeat(400)));
+        let v: serde_json::Value = serde_json::from_slice(&fit_web(&p).unwrap()).unwrap();
+        assert!(v.get("image").is_none(), "the thumbnail goes first");
+        assert!(v["avatar"].is_string(), "the avatar fits without it");
+        p.body = "y".repeat(500);
+        let json = fit_web(&p).unwrap();
+        let v: serde_json::Value = serde_json::from_slice(&json).unwrap();
+        assert!(v.get("image").is_none() && v.get("avatar").is_none());
+        assert!(v["title"].as_str().unwrap().len() >= 3000, "the text is kept");
+        // Short: as it is.
+        let mut p = build_payload("INBOX", 1, Some("Ann"), Some("Hi"), Some(1));
+        p.avatar = Some("/api/push/img/x".into());
+        p.image = Some("/api/push/img/y".into());
+        assert_eq!(fit_web(&p).unwrap(), serde_json::to_vec(&p).unwrap());
+    }
+
+    #[test]
     fn badge_pushes_list_unread_rooms_by_short_key() {
         let key = short_key("!room:example.org");
         assert_eq!(key.len(), 10);
@@ -1666,7 +1711,9 @@ mod tests {
 
     #[cfg(feature = "matrix")]
     fn test_sign(t: &crate::push_images::Target) -> Option<String> {
-        Some(crate::push_images::sign_with(b"test key", "user", t, 1_800_000_000))
+        // A real token, tagged with its kind so the tests can tell them apart.
+        let sealer = crate::secret_box::SecretBox::derive(b"test key", "push-img", false);
+        crate::push_images::sign_with(&sealer, "user", t, 1_800_000_000).map(|p| format!("{p}{}", t.kind()))
     }
 
     #[cfg(feature = "matrix")]
@@ -1678,8 +1725,8 @@ mod tests {
         assert_eq!((p["sender"].as_str(), p["room"].as_str(), p["group"].as_bool()), (Some("Anna"), Some("Family"), Some(true)));
         assert_eq!(p["room_key"], short_key("!fam:example.org"));
         assert_eq!(p["sender_key"], short_key("@anna:example.org"));
-        assert!(p["avatar"].as_str().unwrap().starts_with("/api/push/img/user/") && p["avatar"].as_str().unwrap().contains("/a/"));
-        assert!(p["image"].as_str().unwrap().contains("/t/"));
+        assert!(p["avatar"].as_str().unwrap().starts_with("/api/push/img/") && p["avatar"].as_str().unwrap().ends_with('a'));
+        assert!(p["image"].as_str().unwrap().ends_with('t'));
         assert!(p.get("count").is_none() && p.get("unread").is_none());
         // One person: no `group`.
         let mut m = chat_msg(Some("Hi"), None);
