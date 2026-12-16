@@ -21,7 +21,7 @@ services:
     # Published with each Rave release (amd64, arm64) and pinned to this
     # release's: `./rave-stack update` brings the next one with this file.
     # Your own build: RAVE_OFFICE_IMAGE in .env (see compose.editors.yml).
-    image: ${RAVE_OFFICE_IMAGE:-ghcr.io/henrikekblad/rave-office:0.18.0}
+    image: ${RAVE_OFFICE_IMAGE:-ghcr.io/henrikekblad/rave-office:0.19.0}
     restart: unless-stopped
     command: ["convert"]
     environment:

@@ -23,7 +23,7 @@ services:
     # RAVE_OFFICE_IMAGE=rave-office in .env (no `build:` here: an update runs
     # `up --build`, which would build it from a directory a downloaded stack
     # does not have).
-    image: ${RAVE_OFFICE_IMAGE:-ghcr.io/henrikekblad/rave-office:0.18.0}
+    image: ${RAVE_OFFICE_IMAGE:-ghcr.io/henrikekblad/rave-office:0.19.0}
     restart: unless-stopped
     environment:
       # Only Rave may frame the editors.
