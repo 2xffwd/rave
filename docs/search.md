@@ -315,8 +315,6 @@ upgrade to 0.18 does, or a language added reads again the attachments that gave 
 scanned PDFs and photos, once, in the background and at low priority. A language dropped reads
 nothing again. Attachments that gave text are kept as they are.
 
-<a id="reading-mail-again"></a>
-
 ## Reading mail again
 
 Each user's database notes the setup attachments were read with: Rave's readers (their version
