@@ -3,7 +3,7 @@
 import { Check, Loader2, Search } from "lucide-react";
 import { useState } from "react";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
-import { immichAttachable, immichThumbUrl, useImmichAssets } from "@/hooks/useImmich";
+import { immichAttachable, immichInsertable, immichThumbUrl, useImmichAssets } from "@/hooks/useImmich";
 import { useThumbnail } from "@/hooks/useThumbnail";
 import { MAX_ATTACHMENT_BYTES } from "@/lib/draftUpload";
 import { formatFileSize } from "@/lib/i18n/format";
@@ -29,14 +29,24 @@ function Thumb({ asset }: { asset: ImmichAsset }) {
 /**
  * Photos of the user's Immich server to pick (Attach from Files → Immich):
  * the timeline newest first, or what the search finds (smart search where
- * the server has it). `picked` by id.
+ * the server has it). `picked` by id. With `imagesOnly` (Insert image in
+ * the composer) only pictures are listed and pickable, whatever their size:
+ * their preview goes in, not the original.
  */
-export function ImmichPicker({ picked, onToggle }: { picked: Map<string, ImmichAsset>; onToggle: (a: ImmichAsset) => void }) {
+export function ImmichPicker({
+  picked,
+  onToggle,
+  imagesOnly = false,
+}: {
+  picked: Map<string, ImmichAsset>;
+  onToggle: (a: ImmichAsset) => void;
+  imagesOnly?: boolean;
+}) {
   const t = useTranslations("files.immich");
   const tf = useTranslations("files");
   const [text, setText] = useState("");
   const q = useDebouncedValue(text.trim(), 400);
-  const assets = useImmichAssets({ q: q || undefined }, true, 60);
+  const assets = useImmichAssets({ q: q || undefined, ...(imagesOnly ? { type: "image" as const } : {}) }, true, 60);
   const items = (assets.data?.pages ?? []).flatMap((p) => p.items);
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2" data-testid="immich-picker">
@@ -63,9 +73,10 @@ export function ImmichPicker({ picked, onToggle }: { picked: Map<string, ImmichA
         ) : (
           <ul className="grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-2">
             {items.map((a) => {
-              const ok = immichAttachable(a);
+              const ok = imagesOnly ? immichInsertable(a) : immichAttachable(a);
               const on = picked.has(a.id);
-              const title = ok ? `${a.filename} · ${fileDate(a.date)}` : `${a.filename} · ${tf("tooLargeToAttach", { max: formatFileSize(MAX_ATTACHMENT_BYTES) })}`;
+              const why = imagesOnly ? tf("notAPicture") : tf("tooLargeToAttach", { max: formatFileSize(MAX_ATTACHMENT_BYTES) });
+              const title = ok ? `${a.filename} · ${fileDate(a.date)}` : `${a.filename} · ${why}`;
               return (
                 <li key={a.id}>
                   <button

@@ -89,6 +89,11 @@ export function immichThumbUrl(asset: Pick<ImmichAsset, "id" | "version">, size:
   return apiLinkUrl(`${BASE}/assets/${encodeURIComponent(asset.id)}/thumb?size=${size}&v=${encodeURIComponent(asset.version)}`);
 }
 
+/** The path of the preview (`preview`, ~1440 px JPEG) through Rave. */
+export function immichPreviewPath(asset: Pick<ImmichAsset, "id" | "version">): string {
+  return `${BASE}/assets/${encodeURIComponent(asset.id)}/thumb?size=preview&v=${encodeURIComponent(asset.version)}`;
+}
+
 /** The original's path (`download`: as an attachment). */
 export function immichOriginalPath(asset: Pick<ImmichAsset, "id" | "filename">, download = false): string {
   return `${BASE}/assets/${encodeURIComponent(asset.id)}/original?name=${encodeURIComponent(asset.filename)}${download ? "&download=1" : ""}`;
@@ -105,6 +110,22 @@ export async function immichFileForAttaching(asset: ImmichAsset): Promise<File> 
   const f = await apiFile(immichOriginalPath(asset));
   if (f.size > MAX_ATTACHMENT_BYTES) throw new Error(translate("errors.server")("attachmentTooLarge", { detail: asset.filename }));
   return new File([f], asset.filename, { type: asset.content_type || f.type });
+}
+
+/** Whether an asset can go into a mail's body as a picture (Insert image): any photo, as its preview. */
+export function immichInsertable(asset: ImmichAsset): boolean {
+  return asset.media === "image";
+}
+
+/**
+ * A photo's preview (~1440 px JPEG, not the original) as a `File` to insert
+ * in a mail's body, named as in Immich with a .jpg ending.
+ */
+export async function immichImageForInserting(asset: ImmichAsset): Promise<File> {
+  const f = await apiFile(immichPreviewPath(asset));
+  // JPEG unless the Immich server is set to make WebP previews.
+  const type = f.type === "image/webp" ? "image/webp" : "image/jpeg";
+  return new File([f], `${asset.filename.replace(/\.[^.]+$/, "") || "photo"}.${type === "image/webp" ? "webp" : "jpg"}`, { type });
 }
 
 /** Save to Files (no folder: *Saved from Immich*); with `imageOps` the edited picture. */
