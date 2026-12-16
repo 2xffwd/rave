@@ -489,7 +489,7 @@ function FolderItem({
       className={cn(
         "flex items-center rounded-md transition-colors",
         isDragOver || isActive
-          ? "bg-primary/10 active:bg-primary/15"
+          ? "bg-primary/10 active:bg-primary/15 dark:bg-primary/20 dark:active:bg-primary/25"
           : "hover:bg-sidebar-foreground/10 active:bg-sidebar-foreground/15",
       )}
       style={{ paddingLeft: `${indentPx}px` }}
@@ -751,7 +751,7 @@ function ArchiveYears({ folder, depth }: { folder: string; depth: number }) {
             className={cn(
               "flex items-center gap-2 rounded-md py-1.5 pr-3 text-sm transition-colors",
               isActive
-                ? "bg-primary/10 font-semibold text-primary active:bg-primary/15"
+                ? "bg-primary/10 font-semibold text-primary active:bg-primary/15 dark:bg-primary/20 dark:active:bg-primary/25"
                 : "text-sidebar-foreground/80 hover:bg-sidebar-foreground/10 active:bg-sidebar-foreground/15",
             )}
             style={{ paddingLeft: `${indentPx + 24}px` }}
@@ -864,7 +864,7 @@ function InboxSources({ folder, depth }: { folder: string; depth: number }) {
             className={cn(
               "flex items-center gap-2 rounded-md py-1.5 pr-3 text-sm transition-colors",
               isActive
-                ? "bg-primary/10 font-semibold text-primary active:bg-primary/15"
+                ? "bg-primary/10 font-semibold text-primary active:bg-primary/15 dark:bg-primary/20 dark:active:bg-primary/25"
                 : "text-sidebar-foreground/80 hover:bg-sidebar-foreground/10 active:bg-sidebar-foreground/15",
             )}
             style={{ paddingLeft: `${indentPx + 24}px` }}

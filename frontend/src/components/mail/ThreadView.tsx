@@ -226,7 +226,7 @@ export function ThreadView({ thread, currentUid, currentFolder }: ThreadViewProp
               className={cn(
                 "relative flex w-full gap-3 bg-background pr-4 text-left transition-colors",
                 isExpanded ? "py-3" : "py-2",
-                isCurrent && "bg-accent/50",
+                isCurrent && "bg-primary/10 dark:bg-primary/20",
                 !isExpanded && "cursor-pointer hover:bg-accent/50 active:bg-accent/70",
               )}
             >
