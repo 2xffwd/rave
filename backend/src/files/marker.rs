@@ -251,16 +251,18 @@ mod tests {
             matches!(adopt(fresh.path(), f), Err(Problem::OtherInstance { .. })),
             "never taken over"
         );
-        // Another Rave's share entirely.
-        let other = tempfile::tempdir().unwrap();
-        adopt(other.path(), fresh.path()).unwrap();
+        // An empty folder for a used DATA_DIR (a share mounted fresh).
+        let empty = tempfile::tempdir().unwrap();
         assert!(
-            matches!(status(d, Some(fresh.path())), Err(Problem::NoMarker { .. })),
+            matches!(status(d, Some(empty.path())), Err(Problem::NoMarker { .. })),
             "an empty folder for a used DATA_DIR"
         );
-        std::fs::write(fresh.path().join(IN_FILES_DIR), "someone-else\n").unwrap();
+        // Another Rave's share entirely.
+        let other_data = tempfile::tempdir().unwrap();
+        let other_share = tempfile::tempdir().unwrap();
+        adopt(other_data.path(), other_share.path()).unwrap();
         assert!(matches!(
-            status(d, Some(fresh.path())),
+            status(d, Some(other_share.path())),
             Err(Problem::OtherInstance { .. })
         ));
 
