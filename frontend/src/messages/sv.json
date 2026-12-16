@@ -5116,6 +5116,8 @@
     "you": "Du",
     "reply": "Svara",
     "replyInThread": "Svara i tråd",
+    "quote": "Citera",
+    "quoteSelection": "Citera markerad text",
     "messageActions": "Åtgärder för meddelandet",
     "replies": "{count, plural, one {# svar} other {# svar}}",
     "thread": "Tråd",

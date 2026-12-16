@@ -7,6 +7,7 @@ import {
   insertLink,
   mentionAt,
   prefixLines,
+  quoteBlock,
   roomSupports,
   toMatrix,
   wrapSelection,
@@ -37,6 +38,9 @@ describe("toMatrix", () => {
   it("makes blocks: code, quotes, lists", () => {
     expect(toMatrix("```\nlet a = <b>;\n*x*\n```").formatted).toBe("<pre><code>let a = &lt;b&gt;;\n*x*</code></pre>");
     expect(toMatrix("> quoted *here*\n> more\nafter").formatted).toBe("<blockquote>quoted <strong>here</strong><br>more</blockquote>after");
+    // The empty line after a quote only ends it; a second one is kept.
+    expect(toMatrix("> quoted\n\nafter").formatted).toBe("<blockquote>quoted</blockquote>after");
+    expect(toMatrix("> quoted\n\n\nafter").formatted).toBe("<blockquote>quoted</blockquote><br>after");
     expect(toMatrix("- one\n- two").formatted).toBe("<ul><li>one</li><li>two</li></ul>");
     expect(toMatrix("1. one\n2. two").formatted).toBe("<ol><li>one</li><li>two</li></ol>");
   });
@@ -149,5 +153,14 @@ describe("mentionTarget", () => {
     ]) {
       expect(mentionTarget(href)).toBeNull();
     }
+  });
+});
+
+describe("quoteBlock", () => {
+  it("prefixes each line, keeps one empty line between paragraphs and trims the ends", () => {
+    expect(quoteBlock("noon")).toBe("> noon");
+    expect(quoteBlock("\n one  \r\n\n\n\ntwo\n\n")).toBe(">  one\n>\n> two");
+    expect(quoteBlock("a\u00a0b")).toBe("> a b");
+    expect(quoteBlock(" \n \n")).toBe("");
   });
 });

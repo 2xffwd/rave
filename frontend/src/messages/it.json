@@ -5116,6 +5116,8 @@
     "you": "Tu",
     "reply": "Rispondi",
     "replyInThread": "Rispondi nel thread",
+    "quote": "Cita",
+    "quoteSelection": "Cita il testo selezionato",
     "messageActions": "Azioni sul messaggio",
     "replies": "{count, plural, one {# risposta} other {# risposte}}",
     "thread": "Thread",

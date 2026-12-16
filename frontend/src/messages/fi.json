@@ -5116,6 +5116,8 @@
     "you": "Sinä",
     "reply": "Vastaa",
     "replyInThread": "Vastaa ketjussa",
+    "quote": "Lainaa",
+    "quoteSelection": "Lainaa valittu teksti",
     "messageActions": "Viestin toiminnot",
     "replies": "{count, plural, one {# vastaus} other {# vastausta}}",
     "thread": "Ketju",

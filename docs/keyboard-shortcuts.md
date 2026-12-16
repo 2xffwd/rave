@@ -130,7 +130,8 @@ forward while Rave has the focus (click the address bar first to use them for th
 In a chat these keys act on the message under the pointer or
 with the focus, whatever the shortcut set: `e` edit (your own message), `u` mark the chat unread,
 `l` copy a link to the message, Ctrl+Shift+S save or forget it, Ctrl+C copy its text (when no
-text is selected) and Delete delete it (your own, after asking). In the empty composer ↑ edits
+text is selected) and Delete delete it (your own, after asking). With text selected inside one
+message, `q` quotes it in a reply (the [*Quote* button](chat.md)), and Esc hides the button. In the empty composer ↑ edits
 your last message in its place; there Esc cancels and Enter saves (Shift+Enter is a new line).
 
 ## Tasks

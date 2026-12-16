@@ -5116,6 +5116,8 @@
     "you": "Jij",
     "reply": "Beantwoorden",
     "replyInThread": "Beantwoorden in thread",
+    "quote": "Citeren",
+    "quoteSelection": "Geselecteerde tekst citeren",
     "messageActions": "Acties voor bericht",
     "replies": "{count, plural, one {# antwoord} other {# antwoorden}}",
     "thread": "Thread",

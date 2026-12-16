@@ -214,7 +214,7 @@ export function toMatrix(text: string, opts: { allowed?: Set<FormatKind>; mentio
   const body = text.trim();
   const inl = (s: string) => inline(s, allowed, slots, mentions, used);
   const html = blocks(body, allowed)
-    .map((b) => {
+    .map((b, i, all) => {
       switch (b.kind) {
         case "pre":
           return slots.put(`<pre><code>${esc(b.lines.join("\n"))}</code></pre>`);
@@ -225,7 +225,8 @@ export function toMatrix(text: string, opts: { allowed?: Set<FormatKind>; mentio
         case "ol":
           return `<ol>${b.lines.map((l) => `<li>${inl(l)}</li>`).join("")}</ol>`;
         default:
-          return b.lines.map(inl).join("<br>");
+          // The empty line that ends a quote is not a line of its own: the quote ends its line.
+          return (all[i - 1]?.kind === "quote" && b.lines[0] === "" ? b.lines.slice(1) : b.lines).map(inl).join("<br>");
       }
     })
     // Block elements end their own lines; paragraphs between them need nothing more.
@@ -240,6 +241,19 @@ export function toMatrix(text: string, opts: { allowed?: Set<FormatKind>; mentio
 export function quoteLine(text: string, max = 140): string {
   const one = text.replace(/\s+/g, " ").trim();
   return one.length > max ? `${one.slice(0, max - 1)}…` : one;
+}
+
+/**
+ * Selected message text as a quote for the composer: each line after `> `
+ * (an empty one as `>`), runs of empty lines kept to one, no empty lines at
+ * the ends. Empty when nothing but space is selected.
+ */
+export function quoteBlock(text: string): string {
+  const lines = text.replace(/\r\n?/g, "\n").replace(/\u00a0/g, " ").split("\n").map((l) => l.trimEnd());
+  const kept = lines.filter((l, i) => l !== "" || (i > 0 && lines[i - 1] !== ""));
+  while (kept.length && kept[0] === "") kept.shift();
+  while (kept.length && kept[kept.length - 1] === "") kept.pop();
+  return kept.map((l) => (l === "" ? ">" : `> ${l}`)).join("\n");
 }
 
 /** Edits the composer makes for a formatting button: the new text and selection. */
