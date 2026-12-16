@@ -13,9 +13,9 @@ Many people use Gmail as the one place for all their mail: it fetches the work a
 ISP account, and *Send mail as* answers from the right address. According to
 [Gmail Help](https://support.google.com/mail/answer/17101213) (as of December 2026), Gmail on the
 web removes POP fetching from other accounts, Gmailify and *Send mail as* through other providers
-in January 2027. Google suggests the Gmail mobile app, each provider's own app, or a mail client
-that connects to every account over IMAP and SMTP. Rave is the third, in the browser and on your
-own server:
+in January 2027. Google's suggested replacements are the Gmail mobile app, each provider's own
+app, or a mail client that connects to every account over IMAP and SMTP. Rave is such a mail
+client, in the browser and on your own server:
 
 - **One inbox for every address.** Rave fetches your Gmail, Outlook.com and work accounts into a
   mailbox you own and replies through the account each message belongs to.
