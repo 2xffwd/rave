@@ -4573,6 +4573,8 @@
     "raveLists": "In Rave",
     "newList": "New list",
     "listName": "List name",
+    "boardSettings": "Board settings",
+    "listSettings": "List settings",
     "renameList": "Rename list",
     "deleteList": "Delete list",
     "confirmDeleteList": "Delete the list and its tasks?",

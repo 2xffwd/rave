@@ -4573,6 +4573,8 @@
     "raveLists": "I Rave",
     "newList": "Ny liste",
     "listName": "Listens navn",
+    "boardSettings": "Tavlens innstillinger",
+    "listSettings": "Listens innstillinger",
     "renameList": "Gi listen nytt navn",
     "deleteList": "Slett listen",
     "confirmDeleteList": "Slette listen og oppgavene i den?",

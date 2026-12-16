@@ -283,8 +283,9 @@ describe("board view", () => {
     const sheet = await openDialog(opener, "Filters");
     expectFocusTrapped(sheet);
     await expectNoAxeViolations(sheet);
-    expect(within(sheet).getByRole("button", { name: "Edit columns" })).toBeTruthy();
-    expect(within(sheet).getByRole("button", { name: "Labels & milestones" })).toBeTruthy();
+    // Only filters: the board's settings are in the header's menu.
+    expect(within(sheet).queryByRole("button", { name: "Edit columns" })).toBeNull();
+    expect(within(sheet).queryByRole("button", { name: "Labels & milestones" })).toBeNull();
     const clear = within(sheet).getByRole("button", { name: "Clear filters" }) as HTMLButtonElement;
     expect(clear.disabled).toBe(true);
     fireEvent.click(within(sheet).getByRole("button", { name: "Archived (1)" }));
@@ -302,9 +303,11 @@ describe("board view", () => {
     expect(screen.queryByTestId("board-filters-badge")).toBeNull();
     expect(shown()).toEqual(["Draft the plan", "Book a room"]);
     expect(screen.queryByText("No archived cards")).toBeNull();
-    // Edit columns closes the sheet and opens its dialog.
-    fireEvent.click(within(sheet).getByRole("button", { name: "Edit columns" }));
+    // On a phone too, Edit columns is in the header's settings menu.
+    fireEvent.click(within(sheet).getByRole("button", { name: "Close" }));
     await waitFor(() => expect(screen.queryByTestId("board-filters")).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Board settings" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Edit columns" }));
     expect(await screen.findByRole("dialog", { name: /columns/i })).toBeTruthy();
   });
 
@@ -468,7 +471,8 @@ describe("board view", () => {
   it("edits the columns: a new one with a name, statuses one per column", async () => {
     setup();
     await screen.findByTestId("task-board");
-    fireEvent.click(screen.getByRole("button", { name: "Edit columns" }));
+    fireEvent.click(screen.getByRole("button", { name: "Board settings" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Edit columns" }));
     const dialog = screen.getByRole("dialog", { name: "Edit columns" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Add column" }));
     const save = within(dialog).getByRole("button", { name: "Save" }) as HTMLButtonElement;
@@ -533,6 +537,93 @@ describe("board view", () => {
     fireEvent.click(within(cardEl("Ship it")).getAllByRole("button")[0]);
     expect(useUiStore.getState()).toMatchObject({ taskListId: 1, taskId: "c" });
     expect(await screen.findByTestId("task-detail")).toBeTruthy();
+  });
+});
+
+describe("list and board settings menu", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    env.mobile = false;
+    forgetShownColumns();
+    act(() => useUiStore.setState({ taskListId: 1, taskId: null, viewMode: "tasks" }));
+  });
+
+  const openMenu = (name: string) => {
+    fireEvent.click(screen.getByRole("button", { name }));
+    return screen.getByRole("menu", { name });
+  };
+  const items = (menu: HTMLElement) => within(menu).getAllByRole("menuitem").map((i) => i.textContent);
+
+  it("an own board: rename, columns, labels & milestones and delete; the filter row keeps only filters", async () => {
+    setup();
+    await screen.findByTestId("task-board");
+    const toolbar = screen.getByTestId("board-toolbar");
+    expect(within(toolbar).queryByRole("button", { name: "Edit columns" })).toBeNull();
+    expect(within(toolbar).queryByRole("button", { name: "Labels & milestones" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Delete list" })).toBeNull();
+    expect(items(openMenu("Board settings"))).toEqual(["Rename list", "Edit columns", "Labels & milestones", "Delete list"]);
+  });
+
+  it("an own list: rename and delete; delete asks first", async () => {
+    api.del.mockResolvedValue({});
+    setup(freshBoard(), list({ view: "list" }));
+    await screen.findByTestId("open-tasks");
+    const menu = openMenu("List settings");
+    expect(items(menu)).toEqual(["Rename list", "Delete list"]);
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Delete list" }));
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(api.del).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(api.del).toHaveBeenCalledWith("/tasks/lists/1"));
+  });
+
+  it("renames from the menu", async () => {
+    setup(freshBoard(), list({ view: "list" }));
+    await screen.findByTestId("open-tasks");
+    fireEvent.click(within(openMenu("List settings")).getByRole("menuitem", { name: "Rename list" }));
+    const field = screen.getByRole("textbox", { name: "List name" });
+    fireEvent.change(field, { target: { value: "Plans" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith("/tasks/lists/1", { name: "Plans" }));
+  });
+
+  it("a synced list's board: only columns and labels & milestones (renamed and deleted on its account)", async () => {
+    setup(freshBoard({ kind: "caldav" }), list({ kind: "caldav", account_id: 5, account: "Home server" }));
+    await screen.findByTestId("task-board");
+    expect(items(openMenu("Board settings"))).toEqual(["Edit columns", "Labels & milestones"]);
+  });
+
+  it("a synced list shown as a list: no settings button", async () => {
+    setup(freshBoard({ kind: "caldav" }), list({ kind: "caldav", account_id: 5, account: "Home server", view: "list" }));
+    await screen.findByTestId("open-tasks");
+    expect(screen.queryByRole("button", { name: "List settings" })).toBeNull();
+  });
+
+  it("is used from the keyboard: arrows move, Escape closes back on the button", async () => {
+    setup();
+    await screen.findByTestId("task-board");
+    const button = screen.getByRole("button", { name: "Board settings" });
+    expect(button.getAttribute("aria-haspopup")).toBe("menu");
+    const menu = openMenu("Board settings");
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+    const all = within(menu).getAllByRole("menuitem");
+    // (The first item takes the focus on the next frame; the arrows work from anywhere.)
+    act(() => all[0].focus());
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(all[1]);
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowUp" });
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(all[3]);
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(button);
+  });
+
+  it("on a phone the settings menu is in the header too", async () => {
+    env.mobile = true;
+    setup();
+    await screen.findByTestId("task-board");
+    expect(items(openMenu("Board settings"))).toEqual(["Rename list", "Edit columns", "Labels & milestones", "Delete list"]);
   });
 });
 

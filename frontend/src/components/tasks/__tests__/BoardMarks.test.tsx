@@ -218,8 +218,11 @@ describe("labels, milestones and numbers", () => {
   it("edits the columns in a dialog that keeps focus and closes on Escape, back on its button", async () => {
     setup();
     await screen.findByTestId("task-board");
-    const opener = screen.getByRole("button", { name: "Edit columns" });
-    const dialog = await openDialog(opener, "Edit columns");
+    // From the board's settings menu; closed, the focus is back on the settings button.
+    const opener = screen.getByRole("button", { name: "Board settings" });
+    fireEvent.click(opener);
+    const item = within(screen.getByRole("menu", { name: "Board settings" })).getByRole("menuitem", { name: "Edit columns" });
+    const dialog = await openDialog(item, "Edit columns");
     expectFocusTrapped(dialog);
     await expectNoAxeViolations(dialog);
     await closesOnEscape(dialog, opener);
@@ -230,7 +233,8 @@ describe("labels, milestones and numbers", () => {
   it("edits labels and milestones, and not on a shared board it does not manage", async () => {
     setup();
     await screen.findByTestId("task-board");
-    fireEvent.click(screen.getByTestId("board-edit-marks"));
+    fireEvent.click(screen.getByRole("button", { name: "Board settings" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Labels & milestones" }));
     const dialog = await screen.findByRole("dialog", { name: "Labels and milestones" });
     await waitFor(() => expectModalDialog(dialog, { name: "Labels and milestones" }));
     expectFocusTrapped(dialog);
@@ -257,6 +261,8 @@ describe("labels, milestones and numbers", () => {
     setup(board({ kind: "matrix", shared }), list({ kind: "matrix", shared }));
     await screen.findByTestId("task-board");
     expect(screen.queryByTestId("board-edit-marks")).toBeNull();
+    // Nothing for a member to set: no settings button at all.
+    expect(screen.queryByRole("button", { name: "Board settings" })).toBeNull();
     expect(screen.queryByTestId("board-release")).toBeNull();
     expect(screen.getByTestId("board-filter-label")).toBeTruthy();
   });

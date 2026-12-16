@@ -4573,6 +4573,8 @@
     "raveLists": "En Rave",
     "newList": "Nueva lista",
     "listName": "Nombre de la lista",
+    "boardSettings": "Ajustes del tablero",
+    "listSettings": "Ajustes de la lista",
     "renameList": "Cambiar nombre de la lista",
     "deleteList": "Eliminar lista",
     "confirmDeleteList": "¿Eliminar la lista y sus tareas?",

@@ -4573,6 +4573,8 @@
     "raveLists": "No Rave",
     "newList": "Nova lista",
     "listName": "Nome da lista",
+    "boardSettings": "Definições do quadro",
+    "listSettings": "Definições da lista",
     "renameList": "Renomear lista",
     "deleteList": "Excluir lista",
     "confirmDeleteList": "Excluir a lista e suas tarefas?",

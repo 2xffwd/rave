@@ -4573,6 +4573,8 @@
     "raveLists": "In Rave",
     "newList": "Nuovo elenco",
     "listName": "Nome dell'elenco",
+    "boardSettings": "Impostazioni della bacheca",
+    "listSettings": "Impostazioni dell'elenco",
     "renameList": "Rinomina elenco",
     "deleteList": "Elimina elenco",
     "confirmDeleteList": "Eliminare l'elenco e le sue attività?",

@@ -5,7 +5,7 @@ import { AddFab } from "@/components/shared/AddFab";
 import { InlineAdd } from "./InlineAdd";
 import { useViewActions } from "@/lib/crossView";
 import { isEmptyQuery, matchesTaskQuery, needsMarks, parseTaskQuery } from "@/lib/taskQuery";
-import { CheckSquare, ChevronDown, ChevronLeft, ChevronRight, Flag, History, List, ListTodo, Loader2, Mail, Pencil, Plus, Search, SquareKanban, Trash2, Users, X } from "lucide-react";
+import { CheckSquare, ChevronDown, ChevronLeft, ChevronRight, Columns3, Flag, History, List, ListTodo, Loader2, Mail, Pencil, Plus, Search, Settings, SquareKanban, Tags, Trash2, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
@@ -32,6 +32,9 @@ import { cn } from "@/lib/utils";
 import type { Task, TaskList } from "@/types/task";
 import { AccountIcon, KeptBadge, ReadOnlyMark, SEARCH_LIMIT } from "./ListSource";
 import { BoardView } from "./BoardView";
+import { BoardColumnsDialog } from "./BoardColumnsDialog";
+import { BoardMarksDialog } from "./BoardMarksDialog";
+import { PointMenu, type PointMenuItem } from "@/components/shared/PointMenu";
 import { BlockedMark, useBlockedGuard } from "./CardLinks";
 import { BoardInvites, BoardSharingDialog, NewBoardDialog, SharedMark, ShareListButton, ShareProgress, useBoardAccounts } from "./SharedBoard";
 import { NewTaskDetail, TaskDetail } from "./TaskDetail";
@@ -368,11 +371,15 @@ function ListsNav({
 /**
  * Rename or delete a list of Rave's own (synced lists are managed on the
  * account's card); a shared board: its people and sharing, renamed by its
- * managers, never deleted (leaving it keeps the cards).
+ * managers, never deleted (leaving it keeps the cards). A board's columns and
+ * labels & milestones are edited here too (on a shared board by its managers):
+ * all of it in one settings menu beside the list's name.
  */
 function ListActions({ list, onDeleted }: { list: TaskList; onDeleted: () => void }) {
   const t = useTranslations("tasks");
   const ts = useTranslations("tasks.shared");
+  const tb = useTranslations("tasks.board");
+  const tm = useTranslations("tasks.marks");
   const tc = useTranslations("common");
   const update = useUpdateTaskList();
   const remove = useDeleteTaskList();
@@ -380,8 +387,23 @@ function ListActions({ list, onDeleted }: { list: TaskList; onDeleted: () => voi
   const [name, setName] = useState(list.name);
   const [confirm, setConfirm] = useState(false);
   const [people, setPeople] = useState(false);
+  // The settings menu, open below its button (which takes the focus back when it closes).
+  const [menu, setMenu] = useState<{ x: number; y: number; from: HTMLElement } | null>(null);
+  const [editing, setEditing] = useState<"columns" | "marks" | null>(null);
+  // Stable: the menu's keys are set up once while it is open.
+  const closeMenu = useCallback(() => setMenu(null), []);
+  const { data: board } = useBoard(list.view === "board" ? list.id : null);
   const shared = list.kind === "matrix" ? list.shared : null;
-  if (list.kind !== "local" && !shared) return null;
+  // A board's columns, labels and milestones: anyone on a list of their own, a shared board's managers.
+  const canEditBoard = list.view === "board" && !!board && (!board.shared || board.shared.can_manage);
+  const canRename = list.kind === "local" || !!shared?.can_manage;
+  const canDelete = list.kind === "local";
+  const dialogs = (
+    <>
+      {editing === "columns" && board && <BoardColumnsDialog board={board} list={list} onClose={() => setEditing(null)} />}
+      {editing === "marks" && board && <BoardMarksDialog board={board} list={list} onClose={() => setEditing(null)} />}
+    </>
+  );
   if (renaming) {
     return (
       <form
@@ -411,30 +433,47 @@ function ListActions({ list, onDeleted }: { list: TaskList; onDeleted: () => voi
       </div>
     );
   }
-  if (shared) {
-    return (
-      <>
+  const items: PointMenuItem[] = [
+    ...(canRename ? [{ key: "rename", label: t("renameList"), icon: <Pencil className="size-4" />, onSelect: () => setRenaming(true), testId: "list-rename" }] : []),
+    ...(canEditBoard
+      ? [
+          { key: "columns", label: tb("editColumns"), icon: <Columns3 className="size-4" />, onSelect: () => setEditing("columns"), testId: "board-edit-columns" },
+          { key: "marks", label: tm("edit"), icon: <Tags className="size-4" />, onSelect: () => setEditing("marks"), testId: "board-edit-marks" },
+        ]
+      : []),
+    ...(canDelete ? [{ key: "delete", label: t("deleteList"), icon: <Trash2 className="size-4" />, onSelect: () => setConfirm(true), testId: "list-delete" }] : []),
+  ];
+  const settingsLabel = list.view === "board" ? t("boardSettings") : t("listSettings");
+  return (
+    <>
+      {shared && (
         <Button variant="ghost" size="sm" aria-label={ts("people")} title={ts("people")} onClick={() => setPeople(true)} data-testid="board-people">
           <Users className="size-4" />
           {shared.members}
         </Button>
-        {shared.can_manage && (
-          <Button variant="ghost" size="icon" aria-label={t("renameList")} onClick={() => setRenaming(true)}>
-            <Pencil className="size-4" />
-          </Button>
-        )}
-        {people && <BoardSharingDialog list={list} onClose={() => setPeople(false)} onLeft={onDeleted} />}
-      </>
-    );
-  }
-  return (
-    <>
-      <Button variant="ghost" size="icon" aria-label={t("renameList")} onClick={() => setRenaming(true)}>
-        <Pencil className="size-4" />
-      </Button>
-      <Button variant="ghost" size="icon" aria-label={t("deleteList")} onClick={() => setConfirm(true)}>
-        <Trash2 className="size-4" />
-      </Button>
+      )}
+      {items.length > 0 && (
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={settingsLabel}
+          title={settingsLabel}
+          aria-haspopup="menu"
+          aria-expanded={!!menu}
+          // Not the menu's click-outside: a second click closes it rather than opening it again.
+          onMouseDown={(e) => menu && e.stopPropagation()}
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            setMenu(menu ? null : { x: r.right - 220, y: r.bottom + 4, from: e.currentTarget });
+          }}
+          data-testid="list-settings"
+        >
+          <Settings className="size-4" />
+        </Button>
+      )}
+      {menu && <PointMenu at={menu} items={items} label={settingsLabel} onClose={closeMenu} returnFocus={menu.from} testId="list-settings-menu" />}
+      {people && shared && <BoardSharingDialog list={list} onClose={() => setPeople(false)} onLeft={onDeleted} />}
+      {dialogs}
     </>
   );
 }
@@ -675,7 +714,14 @@ export function TasksPanel() {
               onAdd={(column) => openNewTask(column)}
               // A phone: the board puts its Filters button beside the search.
               searchBar={(trailing) => (
-                <TaskSearch value={listSearch} onChange={setListSearch} label={t("searchBoard")} hint={t("searchHint")} testId="task-list-search" trailing={trailing} />
+                <TaskSearch
+                  value={listSearch}
+                  onChange={setListSearch}
+                  label={t("searchBoard")}
+                  hint={t("searchHint")}
+                  testId="task-list-search"
+                  trailing={trailing}
+                />
               )}
             />
           ) : (

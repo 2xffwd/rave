@@ -4573,6 +4573,8 @@
     "raveLists": "Ravessa",
     "newList": "Uusi lista",
     "listName": "Listan nimi",
+    "boardSettings": "Taulun asetukset",
+    "listSettings": "Listan asetukset",
     "renameList": "Nimeä lista uudelleen",
     "deleteList": "Poista lista",
     "confirmDeleteList": "Poistetaanko lista tehtävineen?",

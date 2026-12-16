@@ -355,16 +355,17 @@ describe("shared boards", () => {
     expect(within(nav).getAllByTestId("task-account-icon").some((i) => i.dataset.kind === "matrix")).toBe(true);
     const card = await screen.findByTestId("board-card");
     expect(within(card).getByTestId("card-pending")).toBeDefined();
-    expect(screen.queryByRole("button", { name: "Delete list" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Rename list" })).toBeDefined();
-    expect(screen.getByRole("button", { name: "Edit columns" })).toBeDefined();
+    // A manager's settings menu: rename, columns, labels & milestones; never delete.
+    fireEvent.click(screen.getByRole("button", { name: "Board settings" }));
+    const menu = screen.getByRole("menu", { name: "Board settings" });
+    expect(within(menu).getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Rename list", "Edit columns", "Labels & milestones"]);
   });
 
   it("a viewer cannot rename the board or change its columns", async () => {
     setup(shared({ role: "viewer", can_manage: false, can_invite: false, can_set_roles: false }), false);
     await screen.findByTestId("board-card");
-    expect(screen.queryByRole("button", { name: "Rename list" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Edit columns" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Board settings" })).toBeNull();
+    expect(screen.queryByRole("menuitem")).toBeNull();
     expect(screen.getByTestId("board-people")).toBeDefined();
   });
 

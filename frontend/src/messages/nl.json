@@ -4573,6 +4573,8 @@
     "raveLists": "In Rave",
     "newList": "Nieuwe lijst",
     "listName": "Naam van de lijst",
+    "boardSettings": "Bordinstellingen",
+    "listSettings": "Lijstinstellingen",
     "renameList": "Lijst hernoemen",
     "deleteList": "Lijst verwijderen",
     "confirmDeleteList": "Lijst en de taken erin verwijderen?",

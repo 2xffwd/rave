@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
-import { Archive, ArrowRight, CheckCheck, CheckSquare, Columns3, Ellipsis, Flag, ListFilter, Loader2, Mail, MessageSquare, PackageCheck, Plus, Sparkles, Tags, UserCheck, X } from "lucide-react";
+import { Archive, ArrowRight, CheckCheck, CheckSquare, Ellipsis, Flag, ListFilter, Loader2, Mail, MessageSquare, PackageCheck, Plus, Sparkles, UserCheck, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetClose, SheetTitle } from "@/components/ui/Sheet";
 import { useLongPress } from "@/hooks/useLongPress";
@@ -13,8 +13,7 @@ import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/useUiStore";
 import type { Board, BoardCard, BoardColumn, Task, TaskList } from "@/types/task";
 import { AssigneeFaces, useAssignable, type Assignable } from "./Assignees";
-import { BoardColumnsDialog } from "./BoardColumnsDialog";
-import { BoardMarksDialog, ReleaseDialog } from "./BoardMarksDialog";
+import { ReleaseDialog } from "./BoardMarksDialog";
 import { CardChangeMark, useChangeReasons } from "./CardChange";
 import { ArchivedByMilestone, CardMarks, CardRefText, MarksFilterBar } from "./CardMarks";
 import { useBlockedGuard } from "./CardLinks";
@@ -560,7 +559,6 @@ export function BoardView({
 }) {
   const tb = useTranslations("tasks.board");
   const ta = useTranslations("tasks.assign");
-  const tm = useTranslations("tasks.marks");
   const tch = useTranslations("tasks.changes");
   const tc = useTranslations("common");
   const columnName = useColumnName();
@@ -612,8 +610,6 @@ export function BoardView({
   const swipeFrom = useRef<{ x: number; y: number } | null>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
   const [showArchived, setShowArchived] = useState(false);
-  const [editing, setEditing] = useState(false);
-  const [editingMarks, setEditingMarks] = useState(false);
   const [releasing, setReleasing] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const byColumn = useMemo(() => (board ? cardsByColumn(board) : new Map<string, BoardCard[]>()), [board]);
@@ -803,32 +799,6 @@ export function BoardView({
                   <Archive className="size-4" />
                   {tb("archived", { count: archived.length })}
                 </Button>
-                {canManage && <div className="my-1 border-t border-border" />}
-                {canManage && (
-                  <Button
-                    variant="ghost"
-                    onClick={() => {
-                      setFiltersOpen(false);
-                      setEditing(true);
-                    }}
-                  >
-                    <Columns3 className="size-4" />
-                    {tb("editColumns")}
-                  </Button>
-                )}
-                {canManage && (
-                  <Button
-                    variant="ghost"
-                    onClick={() => {
-                      setFiltersOpen(false);
-                      setEditingMarks(true);
-                    }}
-                    data-testid="board-edit-marks"
-                  >
-                    <Tags className="size-4" />
-                    {tm("edit")}
-                  </Button>
-                )}
                 {!canMove && <p className="px-3 py-1 text-xs text-muted-foreground">{tb("readOnly")}</p>}
                 <Button variant="outline" className="mt-2 !justify-center" disabled={activeFilters === 0} onClick={clearFilters} data-testid="board-clear-filters">
                   {tb("clearFilters")}
@@ -838,19 +808,7 @@ export function BoardView({
           )}
         </>
       ) : (
-        <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-1.5">
-          {(!board.shared || board.shared.can_manage) && (
-            <Button variant="ghost" size="sm" onClick={() => setEditing(true)}>
-              <Columns3 className="size-4" />
-              {tb("editColumns")}
-            </Button>
-          )}
-          {canManage && (
-            <Button variant="ghost" size="sm" onClick={() => setEditingMarks(true)} data-testid="board-edit-marks">
-              <Tags className="size-4" />
-              {tm("edit")}
-            </Button>
-          )}
+        <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-1.5" data-testid="board-toolbar">
           <Button
             variant="ghost"
             className={cn(mine && FILTER_ON)}
@@ -1003,8 +961,6 @@ export function BoardView({
       <div className="sr-only" aria-live="polite" data-testid="board-announce">
         {said}
       </div>
-      {editing && loaded && <BoardColumnsDialog board={loaded} list={list} onClose={() => setEditing(false)} />}
-      {editingMarks && loaded && <BoardMarksDialog board={loaded} list={list} onClose={() => setEditingMarks(false)} />}
       {releasing && loaded && <ReleaseDialog board={loaded} onClose={() => setReleasing(false)} />}
     </div>
   );

@@ -4573,6 +4573,8 @@
     "raveLists": "В Rave",
     "newList": "Новый список",
     "listName": "Название списка",
+    "boardSettings": "Настройки доски",
+    "listSettings": "Настройки списка",
     "renameList": "Переименовать список",
     "deleteList": "Удалить список",
     "confirmDeleteList": "Удалить список и его задачи?",
