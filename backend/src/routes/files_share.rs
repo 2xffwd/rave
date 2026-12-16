@@ -817,13 +817,23 @@ fn from_the_start(range: Option<&HeaderValue>) -> bool {
 }
 
 /// `GET /api/public/files/{token}/content[?file=]`: the bytes, always as a
-/// download. Counted (and refused past the limit); with a limit, `Range` is
-/// not honoured, so parts cannot get around it.
-pub async fn public_content(services: AppServices, Path(token): Path<String>, Query(q): Query<PublicQuery>, headers: HeaderMap) -> Result<Response, AppError> {
+/// download. Counted (and refused past the limit) once the content is
+/// found, and only for a GET that starts at the beginning (a HEAD, which a
+/// download manager or a mail gateway may send first, is not a download);
+/// with a limit, `Range` is not honoured, so parts cannot get around it.
+pub async fn public_content(
+    services: AppServices,
+    method: axum::http::Method,
+    Path(token): Path<String>,
+    Query(q): Query<PublicQuery>,
+    headers: HeaderMap,
+) -> Result<Response, AppError> {
     let (link, f, v) = public_file(&services, &token, q.file, &headers).await?;
     let range = if link.max_downloads.is_some() { None } else { headers.get(header::RANGE) };
-    let now = now();
-    if from_the_start(range) {
+    let store = owner_store(&services, &link.owner_hash).await.ok_or_else(not_found)?;
+    let mut res = super::files::blob_response(&store.blob_path(&v.sha256), &f, range, "attachment").await?;
+    if method == axum::http::Method::GET && from_the_start(range) && res.status().is_success() {
+        let now = now();
         let l = link.clone();
         let fid = f.id;
         let counted = server(&services, move |c| {
@@ -838,8 +848,6 @@ pub async fn public_content(services: AppServices, Path(token): Path<String>, Qu
             return Err(not_found());
         }
     }
-    let store = owner_store(&services, &link.owner_hash).await.ok_or_else(not_found)?;
-    let mut res = super::files::blob_response(&store.blob_path(&v.sha256), &f, range, "attachment").await?;
     public_headers(res.headers_mut());
     Ok(res)
 }

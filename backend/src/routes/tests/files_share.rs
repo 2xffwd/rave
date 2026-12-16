@@ -340,6 +340,30 @@ async fn the_download_limit_holds_and_ranges_do_not_get_around_it() {
 }
 
 #[tokio::test]
+async fn only_a_download_that_gets_the_content_is_counted() {
+    let e = env(|_| {}).await;
+    let id = e.upload(None, "a.txt", b"hello").await;
+    let (token, _) = e.link(id, json!({ "expires_days": 7, "max_downloads": 1 })).await;
+    let content = format!("/api/public/files/{token}/content");
+    // A HEAD (a download manager or a mail gateway looking first) is not one.
+    for _ in 0..3 {
+        assert_eq!(e.send(None, "HEAD", &content, &[], Body::empty()).await.0, StatusCode::OK);
+    }
+    let (status, _, b) = e.public(&format!("{token}/content"), &[]).await;
+    assert_eq!((status, b.as_slice()), (StatusCode::OK, b"hello".as_slice()));
+    assert_eq!(e.public(&format!("{token}/content"), &[]).await.0, StatusCode::NOT_FOUND, "the one download was used");
+
+    // Content that cannot be read costs nothing.
+    let (token, _) = e.link(id, json!({ "expires_days": 7, "max_downloads": 1 })).await;
+    let blobs = e._data.path().join(&e.alice.hash).join(crate::files::store::DIR).join("blobs");
+    let aside = blobs.with_extension("aside");
+    std::fs::rename(&blobs, &aside).unwrap();
+    assert!(e.public(&format!("{token}/content"), &[]).await.0.is_server_error());
+    std::fs::rename(&aside, &blobs).unwrap();
+    assert_eq!(e.public(&format!("{token}/content"), &[]).await.0, StatusCode::OK);
+}
+
+#[tokio::test]
 async fn shared_content_never_runs_on_raves_origin() {
     let e = env(|_| {}).await;
     let svg = e.upload(None, "x.svg", b"<svg xmlns='http://www.w3.org/2000/svg' onload='alert(1)'/>").await;
