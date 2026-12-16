@@ -38,9 +38,10 @@ pub const MAX_EXPIRY_DAYS: u32 = 365;
 pub const MAX_DOWNLOADS: i64 = 10_000;
 /// Every this many wrong passwords in a row a link is locked...
 pub const LOCK_AFTER: i64 = 10;
-/// ...for this long (seconds): the first lock, the second, the third, and
-/// every one after (until a right password).
-pub const LOCK_STEPS: [i64; 4] = [15 * 60, 3600, 6 * 3600, 24 * 3600];
+/// ...for this long (seconds): the first lock, then every one after (until a
+/// right password). Capped at an hour so someone holding the URL cannot keep
+/// the people it was meant for out for long.
+pub const LOCK_STEPS: [i64; 2] = [15 * 60, 3600];
 /// How long a correct password is remembered (seconds), never past expiry.
 pub const UNLOCK_SECS: i64 = 12 * 3600;
 /// How long the log is kept (seconds).
@@ -308,20 +309,20 @@ pub enum Attempt {
 /// Count a password attempt *before* the password is checked, unless the
 /// link is locked (checked and counted in one statement, so guesses sent
 /// together cannot all pass the lock). Every [`LOCK_AFTER`]th attempt in a
-/// row locks the link, each time longer ([`LOCK_STEPS`]); only a right
-/// password starts the count again.
+/// row locks the link, the first time for 15 minutes and every time after
+/// for an hour ([`LOCK_STEPS`]); only a right password starts the count again.
 pub fn unlock_attempt(conn: &Connection, id: &str, now: i64) -> Result<Attempt, String> {
-    let [a, b, c, d] = LOCK_STEPS;
+    let [first, later] = LOCK_STEPS;
     let locked_until: Option<Option<i64>> = conn
         .query_row(
             "UPDATE file_links SET
                failed_unlocks = failed_unlocks + 1,
                locked_until = CASE WHEN (failed_unlocks + 1) % ?2 = 0
-                 THEN ?3 + CASE (failed_unlocks + 1) / ?2 WHEN 1 THEN ?4 WHEN 2 THEN ?5 WHEN 3 THEN ?6 ELSE ?7 END
+                 THEN ?3 + CASE WHEN failed_unlocks + 1 = ?2 THEN ?4 ELSE ?5 END
                  ELSE locked_until END
              WHERE id = ?1 AND (locked_until IS NULL OR locked_until <= ?3)
              RETURNING locked_until",
-            params![id, LOCK_AFTER, now, a, b, c, d],
+            params![id, LOCK_AFTER, now, first, later],
             |r| r.get(0),
         )
         .optional()
@@ -710,9 +711,9 @@ mod tests {
         assert!(got.locked(now));
         assert!(!got.locked(now + LOCK_STEPS[0]));
         assert_eq!(got.failed_unlocks, LOCK_AFTER);
-        // Each further round locks it longer: 15 min, 1 h, 6 h, then a day each time.
+        // Every further round locks it for an hour, never longer.
         let mut at = now + LOCK_STEPS[0];
-        for step in [LOCK_STEPS[1], LOCK_STEPS[2], LOCK_STEPS[3], LOCK_STEPS[3]] {
+        for step in [LOCK_STEPS[1]; 4] {
             for _ in 0..LOCK_AFTER - 1 {
                 assert_eq!(unlock_attempt(&c, &l.id, at).unwrap(), Attempt::Counted { locks: false });
             }

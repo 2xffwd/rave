@@ -771,8 +771,8 @@ pub struct UnlockBody {
 
 /// `POST /api/public/files/{token}/unlock`: the password; when right, a
 /// cookie for this link's paths only (HttpOnly, SameSite=Strict) for
-/// [`sh::UNLOCK_SECS`]. Every ten wrong ones in a row lock the link, each
-/// time longer ([`sh::LOCK_STEPS`]: 15 min, 1 h, 6 h, then a day).
+/// [`sh::UNLOCK_SECS`]. Every ten wrong ones in a row lock the link, the
+/// first time for 15 min, then for an hour each time ([`sh::LOCK_STEPS`]).
 pub async fn public_unlock(
     services: AppServices,
     super::FromTrustedProxy(trusted): super::FromTrustedProxy,

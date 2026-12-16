@@ -54,8 +54,9 @@ what is in it:
   (`HttpOnly`, `SameSite=Strict`, its own path, 12 hours, never past the expiry) signed with a key
   derived from the stored hash, so a new password or none ends it. A password has at least 8
   characters. Each try is counted before it is checked, so tries sent together cannot get past
-  the lock: every ten wrong ones in a row lock the link, each time longer (15 minutes, an hour,
-  6 hours, then a day each time) until the right one is given. At most two link passwords are
+  the lock: every ten wrong ones in a row lock the link, the first time for 15 minutes, then for
+  an hour each time until the right one is given (at most about 240 tries a day, and someone
+  with the link cannot keep its recipients out for longer than an hour). At most two link passwords are
   checked at once on the server (a busy server answers *try again shortly*), and tries are also
   limited per address (as sign-in).
 - **Limits**: page and API requests per address; at most 200 live links per user; a download

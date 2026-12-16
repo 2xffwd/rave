@@ -210,7 +210,7 @@ on (`FILES_PUBLIC_LINKS=true`), and the Share dialog says so.
   GIF, WebP) are shown, everything else is a download, and a folder's files are listed with
   its subfolders. With a download limit, previews are off and each download counts; with a
   password, nothing (not even the name) is shown before it is given, and every ten wrong ones in
-  a row lock the link, each time longer (15 minutes, an hour, 6 hours, then a day), until the
+  a row lock the link: the first time for 15 minutes, then for an hour each time, until the
   right one is given. An expired, removed, used-up or trashed link and one that never existed
   look the same to a visitor. How this is kept safe: [privacy and
   security](privacy-security.md#public-links-to-files).
