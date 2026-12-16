@@ -270,7 +270,9 @@
 
 /* Expand tap area for small icon buttons on touch devices without affecting layout */
 @media (pointer: coarse) {
-  .touch-expand {
+  /* Only a control that is not positioned already: an absolute one (a search field's clear ✕)
+     keeps its place, and its ::before still has it to hang on. */
+  .touch-expand:not(.absolute):not(.fixed):not(.sticky) {
     position: relative;
   }
   .touch-expand::before {

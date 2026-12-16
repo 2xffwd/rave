@@ -49,6 +49,7 @@ version may change configuration or behaviour. Details of each change are in
 
 ### Fixed
 
+- **On phones a search field's ✕ fell below the field and the magnifier slid down** (Tasks, Files and other searches): the larger tap area given to small buttons on touch screens took away the ✕'s own placement.
 - **A view opened while the server restarted kept its spinner:** Chat, Calendar, Tasks, Files, Settings and the composer load on first use, and a load that failed (the server restarting behind its proxy) was never tried again. They now try again (1, 2, 4 … 15 s, at once when the browser is back online or the tab is shown), and a part that a new version replaced reloads the page once.
 - **A board's active filters were hard to see:** *Assigned to me*, *Changed*, *Archived* and a chosen label or milestone are now drawn in the accent colour while they leave cards out, and a search on a wide screen shows only the columns with a match (one in Done, far right, was easy to miss), scrolled into view.
 - **Searching a board for `#126` missed the card of GitHub's #126:** synced cards name the issue or pull request in their title with a board number of their own; `#N` in a board's search now finds both.
