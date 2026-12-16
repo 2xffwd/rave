@@ -60,6 +60,18 @@ at the bottom on phones (Settings → Mobile). Its sidebar has *My files* (a tre
   orientation applied first, up to 50 megapixels), shown first, with Undo for each step. Save
   makes a new version of the same format (JPEG at quality 90; the earlier one stays in the
   versions); a GIF is saved as a PNG beside it. Heavier editing is PhotoCraft's (*Edit*).
+- **Drawing on a picture** ([#121](https://github.com/henrikekblad/rave/issues/121)): *Draw* in
+  Quick edit marks a photo before it is saved or sent on: a pen, arrows, circles, rectangles,
+  short text, and *Blur* boxes that pixelate what is under them (a name, an address, a number
+  plate). Six colours (red first) and three line sizes; each mark is undone and redone (Ctrl/⌘+Z,
+  Ctrl/⌘+Shift+Z or Ctrl+Y), and *Draw* right after a drawing reopens its marks until Save. It
+  works with a mouse, a pen or a finger. On Save the browser draws the marks on a transparent
+  layer the size of the picture, which the server lays over it; a blur box is done by the server
+  on the picture's own pixels (blocks of 1/64 of the long side, each the average of what was
+  under it), so the hidden detail is not in the saved file.
+  The rest is as for the other quick edits: the file is written anew (EXIF orientation applied,
+  the other metadata such as GPS left out), a new version in Files, a copy for a mail
+  attachment. A 16-bit or grey picture that is drawn on is saved as 8-bit colour.
 - **iPhone photos (HEIC/HEIF)**: browsers other than Safari cannot show them, so the server
   converts them to JPEG for the preview (at most 4096 px on the long side) and for the grid
   view's thumbnails, here and for mail attachments. The conversion runs in the OCR's worker

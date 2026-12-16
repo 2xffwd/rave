@@ -1272,6 +1272,45 @@ async fn image_edits_need_if_match_and_a_stale_one_is_a_conflict_version() {
 }
 
 #[tokio::test]
+async fn image_edits_take_drawn_marks_over_two_megabytes_and_pixelated_boxes() {
+    use base64::Engine;
+    let e = env(|_| {});
+    let (_, body) = e.upload("", &[("file", Some("photo.png"), &picture(300, 200, image::ImageFormat::Png))]).await;
+    let id = body["files"][0]["id"].as_i64().unwrap();
+    // Marks drawn at twice the size, as noise that does not compress: a
+    // request of several megabytes, over the default body limit.
+    let mut seed = 0x2545_f491u32;
+    let marks = image::RgbaImage::from_fn(1200, 800, |_, _| {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        image::Rgba(seed.to_le_bytes())
+    });
+    let mut out = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::ImageRgba8(marks).write_to(&mut out, image::ImageFormat::Png).unwrap();
+    let png = base64::engine::general_purpose::STANDARD.encode(out.into_inner());
+    assert!(png.len() > 2 << 20);
+    let ops = json!([{ "op": "overlay", "png": png }, { "op": "pixelate", "x": 0, "y": 0, "width": 0.5, "height": 0.5 }]);
+    let (status, f) = e.image_edit(id, Some("*"), ops).await;
+    assert_eq!(status, StatusCode::OK, "{f}");
+    let saved = image::load_from_memory(&e.content_of(id).await).unwrap().to_rgb8();
+    assert_eq!(saved.dimensions(), (300, 200));
+    // The pixelated quarter is blocks of 5 px (300 / 64, rounded up): one colour each.
+    let block = crate::files::image_edit::block_size(300, 200);
+    assert_eq!(block, 5);
+    for (x, y) in [(0, 0), (5, 10), (145, 95)] {
+        let c = saved.get_pixel(x, y);
+        for dy in 0..block {
+            for dx in 0..block {
+                assert_eq!(saved.get_pixel(x + dx, y + dy), c, "block at ({x},{y})");
+            }
+        }
+    }
+    let (status, body) = e.image_edit(id, Some("*"), json!([{ "op": "overlay", "png": "not a png" }])).await;
+    assert_eq!((status, code(&body)), (StatusCode::BAD_REQUEST, "FILES_IMAGE_BAD_OPS"));
+}
+
+#[tokio::test]
 async fn image_edits_refuse_huge_pictures_bad_steps_and_what_is_not_a_picture() {
     let e = env(|_| {});
     let huge = crate::files::image_edit::tests::png_claiming(10_000, 10_000);
