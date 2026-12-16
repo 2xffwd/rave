@@ -274,11 +274,23 @@ export function noteBlocks(markdown: string): NoteBlock[] {
   return out;
 }
 
+/**
+ * A note's Markdown as the safe HTML it shows, `[[…]]` left as the text it is in the editor and
+ * Mermaid blocks as their code: what the formatted editor reads a note from.
+ */
+export function notePlainHtml(markdown: string): string {
+  return sanitizeNoteHtml(noteMarked(false).parse(markdown, { async: false }) as string);
+}
+
 /** The text a note's Markdown shows (no markup), for comparing what an editor would keep. */
 export function noteVisibleText(markdown: string): string {
-  const html = sanitizeNoteHtml(noteMarked(false).parse(markdown, { async: false }) as string);
-  const doc = new DOMParser().parseFromString(html, "text/html");
+  const doc = new DOMParser().parseFromString(notePlainHtml(markdown), "text/html");
   return doc.body.textContent ?? "";
+}
+
+/** The tokens of a note's Markdown as the editor reads it (no `[[…]]` links). */
+export function notePlainTokens(markdown: string): TokensList {
+  return noteMarked(false).lexer(markdown);
 }
 
 /**

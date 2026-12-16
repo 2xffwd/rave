@@ -129,9 +129,61 @@ describe("notes in the formatted editor", () => {
     expect(docToNote(doc)).toBe("![pic](attachment:img1)");
   });
 
-  it("leaves tables and HTML to the Markdown text", () => {
-    expect(canEditFormatted("| a | b |\n|---|---|\n| 1 | 2 |")).toBe(false);
-    expect(canEditFormatted('Some <span style="color: red">red</span> text')).toBe(false);
+  it("holds tables, colours, highlights, underline, sub- and superscript", () => {
+    for (const md of [
+      "| a | b |\n|---|---|\n| 1 | 2 |",
+      'Some <span style="color:#e03131">red</span> and <span style="color:red;background-color:#ffec99">both</span> text',
+      "A <mark>default</mark> and <mark style=\"background-color:#b2f2bb\">green</mark> highlight",
+      "H<sub>2</sub>O, x<sup>2</sup> and <u>underlined</u>",
+      '<table>\n<tbody>\n<tr><th colspan="2">Head</th></tr>\n<tr><td rowspan="2" style="background-color:#eee">a <strong>b</strong></td><td>c<br>d</td></tr>\n<tr><td><a href="https://example.com">l</a></td></tr>\n</tbody>\n</table>',
+    ]) {
+      expect(canEditFormatted(md), md).toBe(true);
+    }
+  });
+
+  it("writes colours, highlights and tables as the server keeps them", () => {
+    const md = 'Some <span style="color:#e03131;background-color:#ffec99">x</span> <mark style="background-color:#b2f2bb">y</mark> <u>u</u> H<sub>2</sub>O';
+    expect(docToNote(noteToDoc(md))).toBe(md);
+    const merged = '<table>\n<tbody>\n<tr><th colspan="2">Head</th></tr>\n<tr><td style="color:#e03131">a &amp; b</td><td>c<br>d</td></tr>\n</tbody>\n</table>';
+    expect(docToNote(noteToDoc(merged))).toBe(merged);
+    // A table a pipe table can hold is written as one.
+    expect(docToNote(noteToDoc("| a | b |\n| --- | --- |\n| 1 \\| x | **2** |"))).toBe("| a | b |\n| --- | --- |\n| 1 \\| x | **2** |");
+  });
+
+  it("holds what imports have: escapes, code with spaces, lists, no-break spaces, [[links]]", () => {
+    for (const md of [
+      "Line\\\n\\# Not a heading \\\nmore",
+      "Use `VIP: 192.168.1.50 ` here",
+      "1. **Update DNS**: change `host.example.com ` to point\n2. Next\n   ```\n   sudo apt update\n   ```",
+      "A\u00a0B and \u00a0lead",
+      "See [[Other note]] and [[abc123DEF456|label]]",
+      "- a\n  - b\n    - c\n- d",
+      "Path C:\\\\Users\\\\me and a\\_b and 3 < 4",
+      "```mermaid\ngraph TD; A-->B\n```",
+    ]) {
+      expect(canEditFormatted(md), md).toBe(true);
+    }
+    expect(docToNote(noteToDoc("See [[Other note]]"))).toBe("See [[Other note]]");
+  });
+
+  it("leaves what it cannot hold to the Markdown text", () => {
+    // A picture from elsewhere (shown as its text), a refused link, a mixed checklist, a coloured highlight's text colour.
+    expect(canEditFormatted("![x](https://example.com/a.png)")).toBe(false);
+    expect(canEditFormatted("[x](javascript:alert(1))")).toBe(false);
+    expect(canEditFormatted("- [ ] task\n- plain")).toBe(false);
+    expect(canEditFormatted('<mark style="color:red">x</mark>')).toBe(false);
+  });
+
+  it("writes text that would read as mark-up escaped", () => {
+    const doc = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "# not *a* heading_ [x] <b>" }] }] };
+    const md = docToNote(doc);
+    expect(md).toBe("\\# not \\*a\\* heading\\_ \\[x\\] \\<b>");
+    expect(docToNote(noteToDoc(md))).toBe(md);
+  });
+
+  it("writes formatting around spaces as HTML tags", () => {
+    const doc = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "a " , marks: [{ type: "bold" }] }, { type: "text", text: "b" }] }] };
+    expect(docToNote(doc)).toBe("<strong>a </strong>b");
   });
 
   it("holds line breaks, also several in a row or at a paragraph's start", () => {
