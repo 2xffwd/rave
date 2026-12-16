@@ -49,6 +49,12 @@ pub const SCOPE_FILES_READ: &str = "files.read";
 /// Changing the user's Files without removing anything: new folders, new
 /// small text files, moving and renaming, tags. Never deleting or trashing.
 pub const SCOPE_FILES_WRITE: &str = "files.write";
+/// Reading the user's notes (`NOTES_ENABLED`): the tree, search, a note's
+/// text. Notes hidden from agents (and what is below them) are never seen.
+pub const SCOPE_NOTES_READ: &str = "notes.read";
+/// Making notes and changing them (each change kept as a revision first),
+/// adding to day notes. Never deleting.
+pub const SCOPE_NOTES_WRITE: &str = "notes.write";
 /// Reading the user's chats (feature `matrix`).
 #[cfg(feature = "matrix")]
 pub const SCOPE_CHAT_READ: &str = "chat.read";
@@ -70,6 +76,8 @@ pub const MCP_SCOPES: &[&str] = &[
     SCOPE_FILTERS_WRITE,
     SCOPE_FILES_READ,
     SCOPE_FILES_WRITE,
+    SCOPE_NOTES_READ,
+    SCOPE_NOTES_WRITE,
     #[cfg(feature = "matrix")]
     SCOPE_CHAT_READ,
     #[cfg(feature = "matrix")]

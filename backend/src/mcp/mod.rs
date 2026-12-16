@@ -716,7 +716,7 @@ async fn run_checked(services: &AppServices, token: &VerifiedToken, def: &'stati
         .into());
     }
     if !tools::offered(def, &services.config) {
-        return Err(tools::NOT_OFFERED_FILES.into());
+        return Err(if def.scope.starts_with("notes.") { tools::NOT_OFFERED_NOTES } else { tools::NOT_OFFERED_FILES }.into());
     }
     if suspended(services, &token.user_hash).await {
         return Err(SUSPENDED.into());

@@ -58,6 +58,7 @@ pub async fn list_tokens(
 
 /// The refusal of a Files scope on a server without Files.
 const FILES_OFF: &str = "Files are not enabled on this server";
+const NOTES_OFF: &str = "Notes are not enabled on this server";
 
 #[derive(Deserialize)]
 pub struct CreateTokenRequest {
@@ -101,6 +102,9 @@ pub async fn create_token(
             let list = app_tokens::mcp_scope_list(&scopes).map_err(AppError::BadRequest)?;
             if !config.files_enabled && list.split(' ').any(|s| s.starts_with("files.")) {
                 return Err(AppError::BadRequest(FILES_OFF.into()));
+            }
+            if !config.notebook_on() && list.split(' ').any(|s| s.starts_with("notes.")) {
+                return Err(AppError::BadRequest(NOTES_OFF.into()));
             }
             // Chat scopes only where the user is offered chat.
             #[cfg(feature = "matrix")]
@@ -221,6 +225,10 @@ pub async fn update_token(
     // New Files scopes only with Files on (as when creating).
     if !config.files_enabled && scope.split(' ').any(|s| s.starts_with("files.") && !stored.scope.split(' ').any(|o| o == s)) {
         return Err(AppError::BadRequest(FILES_OFF.into()));
+    }
+    // New notes scopes only with Notes on.
+    if !config.notebook_on() && scope.split(' ').any(|s| s.starts_with("notes.") && !stored.scope.split(' ').any(|o| o == s)) {
+        return Err(AppError::BadRequest(NOTES_OFF.into()));
     }
     // New chat scopes only where the user is offered chat (as when creating).
     #[cfg(feature = "matrix")]

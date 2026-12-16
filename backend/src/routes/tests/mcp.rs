@@ -3966,3 +3966,121 @@ async fn agents_make_folders_and_text_files_move_and_tag_but_never_replace() {
     let rows = audit_rows(&e);
     assert!(rows.iter().any(|r| r.0 == "create_text_file" && r.1 == "ok"), "{rows:?}");
 }
+
+// ---------------------------------------------------------------------------
+// Notes (notes.read, notes.write)
+// ---------------------------------------------------------------------------
+
+const NOTE_READ_TOOLS: &[&str] = &["list_notes", "search_notes", "get_note", "get_day_note"];
+const NOTE_WRITE_TOOLS: &[&str] = &["create_note", "update_note", "add_to_day_note"];
+
+impl Env {
+    /// A note made as the web makes it; its id.
+    fn add_note(&self, parent: Option<&str>, title: &str, body: &str) -> String {
+        let n = crate::notebook::db::NewNote { parent: parent.map(str::to_string), title: title.into(), body: body.into(), by: "web".into(), ..Default::default() };
+        crate::notebook::db::create(&self.db(), &n, crate::notebook::now()).unwrap().id
+    }
+}
+
+#[tokio::test]
+async fn notes_tools_need_their_scopes_and_notes_on() {
+    for name in NOTE_READ_TOOLS {
+        assert_eq!(crate::mcp::tool_scope(name), Some("notes.read"), "{name}");
+    }
+    for name in NOTE_WRITE_TOOLS {
+        assert_eq!(crate::mcp::tool_scope(name), Some("notes.write"), "{name}");
+    }
+    let e = env(Setup { scopes: "notes.read", ..Setup::default() }).await;
+    assert_eq!(tool_names(&rpc(&e, "tools/list", json!({})).await), NOTE_READ_TOOLS);
+    let (err, text) = tool(&e, "create_note", json!({ "title": "x" })).await;
+    assert!(err && text.contains("notes.write"), "{text}");
+    let e = env(Setup { scopes: "mail.read", ..Setup::default() }).await;
+    let (err, text) = tool(&e, "list_notes", json!({})).await;
+    assert!(err && text.contains("notes.read"), "{text}");
+    // Notes off: not offered, and refused.
+    let e = env(Setup { scopes: "notes.read notes.write mail.read", config: |c| c.notes_enabled = false, ..Setup::default() }).await;
+    let listed = tool_names(&rpc(&e, "tools/list", json!({})).await);
+    assert!(listed.contains(&"search_mail".to_string()) && !listed.iter().any(|n| n.contains("note")), "{listed:?}");
+    let (err, text) = tool(&e, "list_notes", json!({})).await;
+    assert!(err && text.contains("Notes are not enabled"), "{text}");
+}
+
+#[tokio::test]
+async fn agents_never_see_hidden_notes() {
+    let e = env(Setup { scopes: "notes.read notes.write", ..Setup::default() }).await;
+    let private = e.add_note(None, "Private", "secret plans");
+    let diary = e.add_note(Some(&private), "Diary", "dear diary, secret");
+    let open = e.add_note(None, "Open", "nothing secret here");
+    crate::notebook::db::update(&e.db(), &private, &crate::notebook::db::NoteChange { hidden: Some(true), by: "web".into(), ..Default::default() }, 1).unwrap();
+    let (err, text) = tool(&e, "list_notes", json!({})).await;
+    assert!(!err, "{text}");
+    let rows = data_of(&text);
+    assert_eq!(rows.as_array().unwrap().iter().map(|r| r["title"].as_str().unwrap()).collect::<Vec<_>>(), ["Open"]);
+    for args in [json!({ "note_id": diary }), json!({ "note_id": private })] {
+        let (err, text) = tool(&e, "get_note", args).await;
+        assert!(err && text.contains("No note with that id"), "{text}");
+    }
+    let (err, text) = tool(&e, "list_notes", json!({ "parent_id": private })).await;
+    assert!(err, "{text}");
+    let (_, text) = tool(&e, "search_notes", json!({ "query": "secret" })).await;
+    let found = data_of(&text);
+    assert_eq!(found.as_array().unwrap().iter().map(|r| r["id"].as_str().unwrap()).collect::<Vec<_>>(), [open.as_str()]);
+    let (err, _) = tool(&e, "update_note", json!({ "note_id": diary, "append": "x" })).await;
+    assert!(err);
+    let (err, _) = tool(&e, "create_note", json!({ "title": "Inside", "parent_id": private })).await;
+    assert!(err);
+    assert_eq!(crate::notebook::db::get(&e.db(), &diary).unwrap().body, "dear diary, secret", "untouched");
+}
+
+#[tokio::test]
+async fn agents_read_and_write_notes_without_cutting_them() {
+    let e = env(Setup { scopes: "notes.read notes.write", ..Setup::default() }).await;
+    let top = e.add_note(None, "Projects", "");
+    let long = format!("Start\n{}\nEnd\n", "lorem ipsum ".repeat(200));
+    let id = e.add_note(Some(&top), "Long", &long);
+    // Read a page: cut, with where to go on.
+    let (err, text) = tool(&e, "get_note", json!({ "note_id": id, "max_chars": 500 })).await;
+    assert!(!err, "{text}");
+    assert!(text.contains("<<<UNTRUSTED_DATA"), "wrapped");
+    let v = data_of(&text);
+    assert_eq!((v["body_truncated"].as_bool(), v["next_offset"].as_i64()), (Some(true), Some(500)));
+    let etag = v["etag"].as_str().unwrap().to_string();
+    // The cut text written back: refused. Without the etag: refused.
+    let (err, text) = tool(&e, "update_note", json!({ "note_id": id, "etag": etag, "text": v["text"] })).await;
+    assert!(err && text.contains("only the start"), "{text}");
+    let (err, text) = tool(&e, "update_note", json!({ "note_id": id, "text": "new" })).await;
+    assert!(err && text.contains("etag"), "{text}");
+    // A stale etag: refused.
+    let (err, text) = tool(&e, "update_note", json!({ "note_id": id, "etag": "stale", "text": "new" })).await;
+    assert!(err && text.contains("changed since"), "{text}");
+    // The whole text, changed: saved, the old one kept as a revision.
+    let (err, text) = tool(&e, "update_note", json!({ "note_id": id, "etag": etag, "text": format!("{long}More\n") })).await;
+    assert!(!err, "{text}");
+    let n = crate::notebook::db::get(&e.db(), &id).unwrap();
+    assert!(n.body.ends_with("More\n") && n.modified_by.starts_with("mcp:"));
+    assert_eq!(crate::notebook::db::revisions(&e.db(), &id).unwrap()[0].reason, "agent");
+    // Append needs no etag.
+    let (err, _) = tool(&e, "update_note", json!({ "note_id": id, "append": "- one more" })).await;
+    assert!(!err);
+    assert!(crate::notebook::db::get(&e.db(), &id).unwrap().body.ends_with("More\n\n- one more"));
+    // Create below a note, with a link back; the backlink shows.
+    let (err, text) = tool(&e, "create_note", json!({ "title": "Summary", "parent_id": top, "text": format!("See [[Long]] and [x](note:{id})"), "tags": ["Receipts"] })).await;
+    assert!(!err, "{text}");
+    let (_, text) = tool(&e, "get_note", json!({ "note_id": id })).await;
+    assert_eq!(data_of(&text)["backlinks"][0]["title"], "Summary");
+    let (err, text) = tool(&e, "create_note", json!({ "title": "x", "tags": ["Nope"] })).await;
+    assert!(err && text.contains("Receipts"), "{text}");
+    // Children of a note.
+    let (_, text) = tool(&e, "list_notes", json!({ "parent_id": top })).await;
+    assert_eq!(data_of(&text).as_array().unwrap().len(), 2);
+    // The day's note: none, then made by an append, then read.
+    let (_, text) = tool(&e, "get_day_note", json!({ "date": "2026-12-16" })).await;
+    assert!(text.contains("no note for that day"), "{text}");
+    let (err, text) = tool(&e, "add_to_day_note", json!({ "date": "2026-12-16", "text": "Daily summary" })).await;
+    assert!(!err, "{text}");
+    let (_, text) = tool(&e, "get_day_note", json!({ "date": "2026-12-16" })).await;
+    let day = data_of(&text);
+    assert_eq!((day["text"].as_str(), day["day"].as_str()), (Some("Daily summary"), Some("2026-12-16")));
+    let (err, _) = tool(&e, "add_to_day_note", json!({ "date": "someday", "text": "x" })).await;
+    assert!(err);
+}

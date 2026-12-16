@@ -154,6 +154,8 @@ agents, so your password is never sent to another server.
 | `filters.write` | Change filters | `create_filter`, `update_filter`, `delete_filter` (filters that file and tag; only those an agent made) |
 | `files.read` | Read files | `list_files`, `search_files`, `get_file`, `read_file_text`, `get_file_content` (servers with Files only) |
 | `files.write` | Change files | `create_folder`, `create_text_file`, `move_file`, `add_file_tags`, `remove_file_tags` (never deleting or overwriting; servers with Files only) |
+| `notes.read` | Read notes | `list_notes`, `search_notes`, `get_note`, `get_day_note` (servers with Notes only; never notes hidden from agents) |
+| `notes.write` | Change notes | `create_note`, `update_note`, `add_to_day_note` (never deleting; what a note was is kept as a revision; servers with Notes only) |
 | `chat.read` | Read chats | `chat_list_rooms`, `chat_read_messages`, `chat_search` (servers with chat only) |
 | `chat.send` | Send chat messages | `chat_send_message`, `chat_open_direct` (servers with chat only) |
 
@@ -175,6 +177,14 @@ with `files.write` asks for your password again (and your second step, if you ha
 adding a permission does. On a server without Files a token cannot
 get it, and the files tools are neither listed nor run (a token that has the scope is told Files
 are not enabled).
+
+`notes.read` and `notes.write` are offered only when the server has Notes (`NOTES_ENABLED`, on by
+default; never in the demo), and neither is ticked for a new token. A note marked *Hidden from
+agents*, everything below it (through any of its places) and protected notes are never listed,
+found, read or changed by an agent. `update_note` needs the `etag` the agent read, refuses a text
+that is only the start of the note's text (what `get_note` shows of a long note, page by page)
+unless the agent says it means to cut the end, and every agent write keeps what the note was as a
+revision you can restore. See [Notes](notes.md#ai-agents).
 
 The chat scopes exist only on servers with chat, and Settings → AI
 agents offers them only when chat is set up. Neither is ticked for a new token: chats are
