@@ -3,12 +3,21 @@
 [CasaOS](https://casaos.zimaspace.com/) and [ZimaOS](https://www.zimaspace.com/zimaos) run apps
 from a Docker Compose file with some extra metadata. Rave's app
 ([deploy/casaos](../deploy/casaos/docker-compose.yml)) has the same pieces as the
-[Docker stack](../deploy/stack/README.md): Rave, Dovecot as the mailbox store, and Apache Tika.
-Rave reads attachment text itself; Tika in the app only adds older formats (the app keeps it
-until 0.19). It answers over plain http on your LAN, on port **3011**.
+[Docker stack](../deploy/stack/README.md): Rave, Dovecot as the mailbox store, and the converter
+for previews of Office files. It answers over plain http on your LAN, on port **3011**.
 
-You need an amd64 or arm64 machine with about 2 GB of free memory. Tika takes up to 1.5 GB while
-it reads an attachment, and a few hundred MB when idle. Rave's built-in OCR can take up to 1 GB more for a moment while it reads a scanned PDF or a photo (`OCR_MEMORY_MB`, one file at a time).
+You need an amd64 or arm64 machine with about 1.5 GB of free memory. The converter needs little
+when idle and up to 1 GB while it converts a file. Rave's built-in OCR can take up to 1 GB more for a moment while it reads a scanned PDF or a photo (`OCR_MEMORY_MB`, one file at a time).
+
+Since 0.19 the app previews Office files and no longer has Apache Tika: Rave reads attachment
+text itself (PDF, Office, OpenDocument, scans with OCR), and the converter from the
+[rave-office](../deploy/office/README.md) image turns Word, PowerPoint, Excel, OpenDocument text
+and RTF files into PDF for the preview (`OFFICE_CLI_URL`). It runs only the converter, not the
+document editors, read-only, with no network access and capped at 1 GB of memory, 1 CPU and 128
+processes; only Rave reaches it. Old Excel files (`xls`) and OpenDocument presentations (`odp`)
+are offered for download. Updating the app replaces its compose file, which has no Tika any
+more, so there is nothing to change; should a `rave-tika` container still be running after the
+update, `docker rm -f rave-tika` removes it.
 
 ## Installing
 
@@ -144,10 +153,11 @@ Or from the host's shell, with `docker exec -i rave` in front of `/app/rav-email
 ## What is different from the stack
 
 - Port 3011 on every address of the host, instead of 127.0.0.1:3001.
-- The Dovecot and Tika settings are inside the compose file, because CasaOS has no place for
+- The Dovecot settings are inside the compose file, because CasaOS has no place for
   extra files. The storage settings are the stack's defaults (Maildir++, UID 1000).
 - No Caddy, document editors, IMAPS for native mail apps, or `MAIL_PROXY_*`. For those, run the
   [Docker stack](../deploy/stack/README.md) instead.
+- No Gotenberg: `xls` and `odp` files are not previewed.
 - **Chat: your own Matrix account only.** With `MATRIX_EXTERNAL` set to `on` (the app's
   default; `off` turns it off), users can connect their own Matrix account (matrix.org or another
   homeserver) under Settings → Chat. The bridges (WhatsApp, Signal, ...) need the Docker stack,

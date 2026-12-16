@@ -4,13 +4,22 @@
 (`umbrel-app.yml`) and a Docker Compose file. Rave's app
 ([deploy/umbrel/rave](../deploy/umbrel/rave/docker-compose.yml)) has the same pieces as the
 [Docker stack](../deploy/stack/README.md) and the [CasaOS app](casaos.md): Rave, Dovecot as the
-mailbox store, and Apache Tika. Rave reads attachment text itself; Tika in the app only adds
-older formats (the app keeps it until 0.19). umbrelOS opens it on port **3311**, over
-http and https, behind the Umbrel login.
+mailbox store, and the converter for previews of Office files. umbrelOS opens it on port
+**3311**, over http and https, behind the Umbrel login.
 
-You need umbrelOS 2.0 or later (tested on 2.0.1) on an amd64 or arm64 machine with about 2 GB
-of free memory. Tika takes up to 1.5 GB while it reads an attachment, and a few hundred MB when
-idle. Rave's built-in OCR can take up to 1 GB more for a moment while it reads a scanned PDF or a photo (`OCR_MEMORY_MB`, one file at a time).
+You need umbrelOS 2.0 or later (tested on 2.0.1) on an amd64 or arm64 machine with about 1.5 GB
+of free memory. The converter needs little when idle and up to 1 GB while it converts a file.
+Rave's built-in OCR can take up to 1 GB more for a moment while it reads a scanned PDF or a photo (`OCR_MEMORY_MB`, one file at a time).
+
+Since 0.19 the app previews Office files and no longer has Apache Tika: Rave reads attachment
+text itself (PDF, Office, OpenDocument, scans with OCR), and the converter from the
+[rave-office](../deploy/office/README.md) image turns Word, PowerPoint, Excel, OpenDocument text
+and RTF files into PDF for the preview (`OFFICE_CLI_URL`). It runs only the converter, not the
+document editors, read-only, with no network access and capped at 1 GB of memory, 1 CPU and 128
+processes; only Rave reaches it. Old Excel files (`xls`) and OpenDocument presentations (`odp`)
+are offered for download. Updating the app replaces its compose file, which has no Tika any
+more, so there is nothing to change; should a `rave_tika_1` container still be running after the
+update, `docker rm -f rave_tika_1` removes it.
 
 ## Installing
 
@@ -167,9 +176,11 @@ printf '{"op":"set_password","username":"anna","password":"new password here"}' 
 ## What is different from the stack and the CasaOS app
 
 - The Umbrel login in front, no published port: umbrelOS's gateway forwards port 3311 to Rave.
-- Dovecot and Tika are only on the app's own network (`internal`, with no way out); Rave is on
-  umbrelOS's shared network too. Other apps reach neither Dovecot nor Tika.
-- Containers are named by umbrelOS (`rave_web_1`, `rave_dovecot_1`, `rave_tika_1`).
+- Dovecot is only on the app's own network (`internal`, with no way out), and the converter on
+  one of its own with Rave (`office-cli`, no way out either); Rave is on umbrelOS's shared
+  network too. Other apps reach neither Dovecot nor the converter.
+- Containers are named by umbrelOS (`rave_web_1`, `rave_dovecot_1`, `rave_convert_1`).
+- No Gotenberg: `xls` and `odp` files are not previewed.
 - No Caddy, document editors, IMAPS for native mail apps, or `MAIL_PROXY_*`. For those, run the
   [Docker stack](../deploy/stack/README.md) instead.
 - **Chat: your own Matrix account only.** With `MATRIX_EXTERNAL` set to `on` (the app's
