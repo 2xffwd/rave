@@ -11,7 +11,7 @@ import { ResizeHandle } from "@/components/shared/ResizeHandle";
 import { TabDrawer } from "@/components/shared/TabDrawer";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useWindowPlace } from "@/hooks/useDocumentTitle";
-import { invalidateNotebook, noteKey, openDayNote, useCreateNote, useNote } from "@/hooks/useNotebook";
+import { invalidateNotebook, noteKey, openDayNote, useCreateNote, useNote, useNotebookTrash } from "@/hooks/useNotebook";
 import { errorMessage } from "@/lib/apiErrors";
 import { useViewActions } from "@/lib/crossView";
 import { isoDate } from "@/lib/notebook";
@@ -156,6 +156,8 @@ export function NotesPanel() {
     </div>
   );
 
+  const trashCount = useNotebookTrash().data?.length ?? 0;
+
   const sidebar = (close?: () => void) => {
     // Done in the drawer (phone): it closes.
     const then = (fn: () => void) => {
@@ -179,19 +181,29 @@ export function NotesPanel() {
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-1">
           <NoteTree selectedId={openId} onOpen={(id) => then(() => open(id))} onNewNote={(p) => then(() => newNote(p))} draggable={!isMobile} />
+          {/* The trash as a place below the notes, like Mail's Trash folder. */}
+          <button
+            type="button"
+            className={cn(
+              "mt-1 flex w-full items-center gap-2 rounded-md border-t border-border px-2 py-1.5 text-sm hover:bg-accent",
+              place.kind === "trash" && "bg-accent font-medium",
+            )}
+            aria-current={place.kind === "trash" ? "page" : undefined}
+            onClick={() => then(() => setPlace("trash"))}
+            data-testid="notes-trash-link"
+          >
+            <Trash2 className="size-4 shrink-0 text-muted-foreground" />
+            <span className="flex-1 truncate text-left">{t("trash")}</span>
+            {trashCount > 0 && (
+              <span className="text-xs tabular-nums text-muted-foreground" data-testid="notes-trash-count">
+                {trashCount}
+              </span>
+            )}
+          </button>
         </div>
         <div className="border-t border-border">
           {/* On a wide screen the calendar is in the side panel. */}
           {isMobile && <NoteCalendar selectedId={openId} onOpen={(id) => then(() => open(id))} />}
-          <button
-            type="button"
-            className={cn("flex w-full items-center gap-2 px-3 py-2 text-sm hover:bg-accent", place.kind === "trash" && "bg-accent font-medium")}
-            onClick={() => then(() => setPlace("trash"))}
-            data-testid="notes-trash-link"
-          >
-            <Trash2 className="size-4 text-muted-foreground" />
-            {t("trash")}
-          </button>
           {!isMobile && (
             <button
               type="button"
