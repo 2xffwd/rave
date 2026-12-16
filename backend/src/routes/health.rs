@@ -51,6 +51,12 @@ fn demo_home_url(config: &AppConfig) -> Option<String> {
 }
 
 /// The optional features this server has on.
+/// Whether Files offers Immich: Files on, not the demo, and the service
+/// ready (`immich::init` succeeded).
+fn immich_offered(config: &AppConfig, ready: bool) -> bool {
+    ready && config.files_enabled && !config.demo.mode
+}
+
 pub fn capabilities(config: &AppConfig, fetch: bool, office_preview: bool) -> Vec<&'static str> {
     let mut capabilities: Vec<&'static str> = Vec::new();
     if crate::image_proxy::global().is_some() {
@@ -110,8 +116,9 @@ pub fn capabilities(config: &AppConfig, fetch: bool, office_preview: bool) -> Ve
         capabilities.push("files");
     }
     // Immich in Files (#99): with Files, never in the demo (the server
-    // fetches from the user's Immich server).
-    if config.files_enabled && !config.demo.mode {
+    // fetches from the user's Immich server), and only when it was set up
+    // (a bad IMMICH_ALLOWED_PRIVATE_HOSTS leaves it off).
+    if immich_offered(config, crate::immich::global().is_some()) {
         capabilities.push("immich");
     }
     // The editors (OFFICE_EDITOR_URL, beta): Edit in Files.
@@ -177,13 +184,20 @@ mod tests {
         assert!(!super::capabilities(&config, false, false).contains(&"files"));
         config.files_enabled = true;
         assert!(super::capabilities(&config, false, false).contains(&"files"));
-        // Immich comes with Files, never in the demo.
-        assert!(super::capabilities(&config, false, false).contains(&"immich"));
+    }
+
+    #[test]
+    fn immich_is_offered_with_files_when_it_was_set_up() {
+        let mut config: crate::config::AppConfig = figment::Figment::new().extract().unwrap();
+        config.files_enabled = true;
+        // Immich comes with Files, never in the demo, and not when its set-up failed.
+        assert!(super::immich_offered(&config, true));
+        assert!(!super::immich_offered(&config, false));
         config.demo.mode = true;
-        assert!(!super::capabilities(&config, false, false).contains(&"immich"));
+        assert!(!super::immich_offered(&config, true));
         config.demo.mode = false;
         config.files_enabled = false;
-        assert!(!super::capabilities(&config, false, false).contains(&"immich"));
+        assert!(!super::immich_offered(&config, true));
     }
 
     #[test]
