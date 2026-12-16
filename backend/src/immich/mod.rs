@@ -320,7 +320,7 @@ impl Immich {
         self.send(conn, req).await
     }
 
-    /// An asset's original in memory (Save to Files), at most `max` bytes:
+    /// An asset's original in memory (a picture to edit), at most `max` bytes:
     /// its bytes, its type, and its file name when Immich gives one.
     pub async fn original_bytes(&self, conn: &Conn, id: &str, max: u64) -> Result<(Vec<u8>, String, Option<String>), Fail> {
         let resp = self.original(conn, id, None).await?;
@@ -462,6 +462,32 @@ fn missing_from(body: &Value) -> Option<String> {
     let msg = body["message"].as_str()?;
     let p = msg.strip_prefix("Missing required permission: ")?.trim();
     (!p.is_empty() && p.len() <= 64 && p.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'.' || c == b'_')).then(|| p.to_string())
+}
+
+/// A response's body as it streams (an original passed on or saved). A
+/// failure's text says only why (`timeout`, `connect`, ...): reqwest's own
+/// carries the request's address, whose path may be private.
+pub fn body_stream(resp: reqwest::Response) -> impl futures::Stream<Item = Result<axum::body::Bytes, std::io::Error>> + Send + Unpin + 'static {
+    Box::pin(futures::stream::unfold(Some(resp), |r| async move {
+        let mut r = r?;
+        match r.chunk().await {
+            Ok(Some(c)) => Some((Ok(c), Some(r))),
+            Ok(None) => None,
+            // Nothing more after a failure.
+            Err(e) => Some((Err(stream_error(&e)), None)),
+        }
+    }))
+}
+
+/// A body that broke off, without the address.
+fn stream_error(e: &reqwest::Error) -> std::io::Error {
+    let why = match classify(e) {
+        Fail::Unreachable(w) => w,
+        Fail::Url(code) => code.to_string(),
+        _ => "connect".to_string(),
+    };
+    let why = if e.is_body() || e.is_decode() { "body".to_string() } else { why };
+    std::io::Error::other(format!("Immich: the original broke off ({why})"))
 }
 
 async fn read_limited(mut resp: reqwest::Response, max: usize) -> Result<Vec<u8>, Fail> {

@@ -299,13 +299,8 @@ pub async fn original(
         .filter_map(|h| resp.headers().get(h.as_str()).and_then(|v| HeaderValue::from_bytes(v.as_bytes()).ok()).map(|v| (h, v)))
         .collect();
     let name = crate::files::names::sanitize(q.name.as_deref().unwrap_or_default(), "photo");
-    let body = Body::from_stream(futures::stream::unfold(resp, |mut r| async move {
-        match r.chunk().await {
-            Ok(Some(c)) => Some((Ok::<_, std::io::Error>(c), r)),
-            Ok(None) => None,
-            Err(e) => Some((Err(std::io::Error::other(e.to_string())), r)),
-        }
-    }));
+    // A failed chunk's error never carries Immich's address.
+    let body = Body::from_stream(immich::body_stream(resp));
     // Headers as for any untrusted file: inline only for plain types, a
     // download with `download=1`.
     let mut res = super::untrusted::file_response(Vec::new(), &mime, &name);

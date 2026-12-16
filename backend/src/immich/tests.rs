@@ -22,6 +22,8 @@ pub(crate) const BEACH: &str = "c4e997f9-d8df-49de-996f-28e9e108c41e";
 pub(crate) const CLIP: &str = "d0c9946f-49e1-4a25-aac9-f96b687c068d";
 pub(crate) const ALBUM: &str = "1d5591ba-d99e-4ba9-ab46-eb1ae474cc84";
 pub(crate) const MISSING: &str = "00000000-0000-4000-8000-000000000000";
+/// An asset whose original breaks off after a few bytes.
+pub(crate) const BROKEN: &str = "0b0b0b0b-0000-4000-8000-000000000000";
 
 /// The stand-in's state: the search bodies it was sent, the bytes of the originals.
 #[derive(Clone, Default)]
@@ -169,9 +171,22 @@ pub(crate) async fn serve(mock: Mock) -> String {
         )
         .route(
             "/api/assets/{id}/original",
-            get(|State(m): State<Mock>, Path(_id): Path<String>, h: HeaderMap| async move {
+            get(|State(m): State<Mock>, Path(id): Path<String>, h: HeaderMap| async move {
                 if let Some(r) = refuse(&h, "asset.download") {
                     return r;
+                }
+                if id == BROKEN {
+                    // Some bytes and the headers first, then the break.
+                    use futures::StreamExt;
+                    let parts = futures::stream::iter([false, true]).then(|cut| async move {
+                        if cut {
+                            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                            Err(std::io::Error::other("cut"))
+                        } else {
+                            Ok(axum::body::Bytes::from_static(b"abc"))
+                        }
+                    });
+                    return ([("content-type", "image/jpeg")], axum::body::Body::from_stream(parts)).into_response();
                 }
                 let data = m.original.lock().unwrap().clone();
                 if let Some(range) = h.get("range").and_then(|v| v.to_str().ok()) {
@@ -381,6 +396,14 @@ async fn searches_albums_thumbnails_and_originals() {
     assert_eq!(part.status(), reqwest::StatusCode::PARTIAL_CONTENT);
     assert_eq!(svc.asset(&c, CLIP).await.unwrap().filename, "clip.mp4");
     assert_eq!(svc.asset(&c, MISSING).await.unwrap_err(), Fail::NotFound);
+
+    // An original that breaks off: the error says why, never where.
+    use futures::StreamExt;
+    let broken = svc.original(&c, BROKEN, None).await.unwrap();
+    let parts: Vec<_> = super::body_stream(broken).collect().await;
+    let err = parts.iter().find_map(|p| p.as_ref().err()).expect("the break is an error").to_string();
+    assert!(err.starts_with("Immich: the original broke off"), "{err}");
+    assert!(!err.contains("127.0.0.1") && !err.contains("/api/assets"), "{err}");
 
     // A narrower key: Immich's refusal names the permission.
     let view = conn(&svc, &base, VIEW_KEY);
