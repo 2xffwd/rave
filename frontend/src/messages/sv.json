@@ -6147,6 +6147,20 @@
       }
     },
     "sidePanel": "Sidopanel",
-    "notesInside": "Anteckningar i den"
+    "notesInside": "Anteckningar i den",
+    "tabs": {
+      "label": "Öppna anteckningar",
+      "new": "Ny flik",
+      "newTabTitle": "Ny flik",
+      "close": "Stäng",
+      "closeNamed": "Stäng {title}",
+      "closeOthers": "Stäng andra flikar",
+      "closeRight": "Stäng flikar till höger",
+      "closeAll": "Stäng alla flikar",
+      "reopen": "Öppna senast stängda flik igen",
+      "pin": "Fäst flik",
+      "unpin": "Lossa flik",
+      "pinned": "Fäst"
+    }
   }
 }

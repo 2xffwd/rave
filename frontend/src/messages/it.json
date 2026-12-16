@@ -6147,6 +6147,20 @@
       }
     },
     "sidePanel": "Pannello laterale",
-    "notesInside": "Note al suo interno"
+    "notesInside": "Note al suo interno",
+    "tabs": {
+      "label": "Note aperte",
+      "new": "Nuova scheda",
+      "newTabTitle": "Nuova scheda",
+      "close": "Chiudi",
+      "closeNamed": "Chiudi {title}",
+      "closeOthers": "Chiudi le altre schede",
+      "closeRight": "Chiudi le schede a destra",
+      "closeAll": "Chiudi tutte le schede",
+      "reopen": "Riapri l’ultima scheda chiusa",
+      "pin": "Fissa scheda",
+      "unpin": "Sblocca scheda",
+      "pinned": "Fissata"
+    }
   }
 }

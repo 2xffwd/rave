@@ -9,9 +9,10 @@ import { FileTags, fileDate } from "@/components/files/parts";
 import { useEmptyNotebookTrash, useNoteSearch, useNotebookTrash, useRestoreNote } from "@/hooks/useNotebook";
 import { errorMessage } from "@/lib/apiErrors";
 import { useTranslations } from "@/lib/i18n";
+import { openNoteProps, type OpenHow } from "./noteOpen";
 
 /** What a search finds: titles, the words around the match, where each note is. */
-export function NoteSearchResults({ query, onOpen }: { query: string; onOpen: (id: string) => void }) {
+export function NoteSearchResults({ query, onOpen }: { query: string; onOpen: (id: string, how?: OpenHow) => void }) {
   const t = useTranslations("notes");
   const { data, isLoading, error, isFetching } = useNoteSearch(query);
   if (isLoading) {
@@ -32,7 +33,7 @@ export function NoteSearchResults({ query, onOpen }: { query: string; onOpen: (i
         <ul className="m-0 list-none p-0">
           {items.map((n) => (
             <li key={n.id} className="border-b border-border">
-              <button type="button" className="flex w-full flex-col gap-0.5 px-4 py-2 text-left hover:bg-accent" onClick={() => onOpen(n.id)} data-testid="note-search-hit">
+              <button type="button" className="flex w-full flex-col gap-0.5 px-4 py-2 text-left hover:bg-accent" {...openNoteProps((how) => onOpen(n.id, how))} data-testid="note-search-hit">
                 <span className="flex items-center gap-2 text-sm font-medium">
                   <FileText className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
                   <span className="min-w-0 flex-1 truncate">{n.title}</span>

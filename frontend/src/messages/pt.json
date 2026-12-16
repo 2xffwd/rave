@@ -6147,6 +6147,20 @@
       }
     },
     "sidePanel": "Painel lateral",
-    "notesInside": "Notas dentro"
+    "notesInside": "Notas dentro",
+    "tabs": {
+      "label": "Notas abertas",
+      "new": "Novo separador",
+      "newTabTitle": "Novo separador",
+      "close": "Fechar",
+      "closeNamed": "Fechar {title}",
+      "closeOthers": "Fechar os outros separadores",
+      "closeRight": "Fechar separadores à direita",
+      "closeAll": "Fechar todos os separadores",
+      "reopen": "Reabrir o último separador fechado",
+      "pin": "Fixar separador",
+      "unpin": "Soltar separador",
+      "pinned": "Fixado"
+    }
   }
 }

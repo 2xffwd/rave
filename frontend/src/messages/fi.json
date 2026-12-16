@@ -6147,6 +6147,20 @@
       }
     },
     "sidePanel": "Sivupaneeli",
-    "notesInside": "Muistiinpanot sen sisällä"
+    "notesInside": "Muistiinpanot sen sisällä",
+    "tabs": {
+      "label": "Avoimet muistiinpanot",
+      "new": "Uusi välilehti",
+      "newTabTitle": "Uusi välilehti",
+      "close": "Sulje",
+      "closeNamed": "Sulje {title}",
+      "closeOthers": "Sulje muut välilehdet",
+      "closeRight": "Sulje oikealla olevat välilehdet",
+      "closeAll": "Sulje kaikki välilehdet",
+      "reopen": "Avaa viimeksi suljettu välilehti uudelleen",
+      "pin": "Kiinnitä välilehti",
+      "unpin": "Irrota välilehti",
+      "pinned": "Kiinnitetty"
+    }
   }
 }

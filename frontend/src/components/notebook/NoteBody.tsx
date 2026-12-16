@@ -9,6 +9,7 @@ import { noteBlocks } from "@/lib/notebook";
 import { renderMermaid } from "@/lib/mermaid";
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { openHowFromEvent, type OpenHow } from "./noteOpen";
 
 const isDark = () => typeof document !== "undefined" && document.documentElement.classList.contains("dark");
 
@@ -64,29 +65,37 @@ export function MermaidBlock({ source }: { source: string }) {
  * A note's text as shown (not edited): its Markdown as safe HTML, Mermaid
  * blocks as diagrams; a link to another note opens it here.
  */
-export function NoteBody({ markdown, onOpenNote, className }: { markdown: string; onOpenNote: (id: string) => void; className?: string }) {
+export function NoteBody({ markdown, onOpenNote, className }: { markdown: string; onOpenNote: (id: string, how?: OpenHow) => void; className?: string }) {
   // The HTML objects are made once per text: React 19 writes the HTML again for a new object, which
   // would drop a selection in the note on any re-render.
   const blocks = useMemo(() => noteBlocks(markdown).map((b) => (b.kind === "html" ? { ...b, inner: { __html: b.html } } : b)), [markdown]);
   const t = useTranslations("notes");
+  // A click opens the note here; Ctrl/⌘+click or a middle click in a new tab.
   const onClick = (e: MouseEvent) => {
     const a = (e.target as HTMLElement).closest("a[data-note-link], a[data-note-ref]");
     if (!a) return;
     e.preventDefault();
+    const how = openHowFromEvent(e);
     const id = a.getAttribute("data-note-link");
     if (id) {
-      onOpenNote(id);
+      onOpenNote(id, how);
       return;
     }
     // [[Title]]: the note of that title, found when clicked.
     const name = a.getAttribute("data-note-ref") ?? "";
     findWikiLinkNote(name).then(
-      (found) => (found ? onOpenNote(found) : toast.info(t("linkNotFound", { title: name }))),
+      (found) => (found ? onOpenNote(found, how) : toast.info(t("linkNotFound", { title: name }))),
       (err) => toast.error(errorMessage(err)),
     );
   };
   return (
-    <div className={cn("note-body text-sm", className)} onClick={onClick} data-testid="note-body">
+    <div className={cn("note-body text-sm", className)} onClick={onClick}
+      onMouseDown={(e) => {
+        if (e.button === 1 && (e.target as HTMLElement).closest("a[data-note-link], a[data-note-ref]")) e.preventDefault();
+      }}
+      onAuxClick={(e) => e.button === 1 && onClick(e)}
+      data-testid="note-body"
+    >
       {blocks.map((b, i) =>
         b.kind === "html" ? <div key={i} dangerouslySetInnerHTML={b.inner} /> : <MermaidBlock key={i} source={b.source} />,
       )}

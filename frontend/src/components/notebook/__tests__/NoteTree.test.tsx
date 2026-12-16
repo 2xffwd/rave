@@ -116,6 +116,16 @@ describe("Notes → the tree", () => {
   it("opens a note from its row", async () => {
     const { onOpen } = renderTree();
     fireEvent.click(await screen.findByText("Beta"));
-    expect(onOpen).toHaveBeenCalledWith("nB");
+    expect(onOpen).toHaveBeenCalledWith("nB", "here");
+  });
+
+  it("opens a note in a new tab with Ctrl/⌘+click or a middle click (Shift: in front)", async () => {
+    const { onOpen } = renderTree();
+    fireEvent.click(await screen.findByText("Beta"), { ctrlKey: true });
+    expect(onOpen).toHaveBeenLastCalledWith("nB", "background");
+    fireEvent.click(screen.getByText("Gamma"), { metaKey: true, shiftKey: true });
+    expect(onOpen).toHaveBeenLastCalledWith("nC", "tab");
+    fireEvent(screen.getByText("Alpha"), new MouseEvent("auxclick", { bubbles: true, button: 1 }));
+    expect(onOpen).toHaveBeenLastCalledWith("nA", "background");
   });
 });

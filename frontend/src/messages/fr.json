@@ -6147,6 +6147,20 @@
       }
     },
     "sidePanel": "Panneau latéral",
-    "notesInside": "Notes à l’intérieur"
+    "notesInside": "Notes à l’intérieur",
+    "tabs": {
+      "label": "Notes ouvertes",
+      "new": "Nouvel onglet",
+      "newTabTitle": "Nouvel onglet",
+      "close": "Fermer",
+      "closeNamed": "Fermer {title}",
+      "closeOthers": "Fermer les autres onglets",
+      "closeRight": "Fermer les onglets à droite",
+      "closeAll": "Fermer tous les onglets",
+      "reopen": "Rouvrir le dernier onglet fermé",
+      "pin": "Épingler l’onglet",
+      "unpin": "Détacher l’onglet",
+      "pinned": "Épinglé"
+    }
   }
 }

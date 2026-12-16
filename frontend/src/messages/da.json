@@ -6147,6 +6147,20 @@
       }
     },
     "sidePanel": "Sidepanel",
-    "notesInside": "Noter i den"
+    "notesInside": "Noter i den",
+    "tabs": {
+      "label": "Åbne noter",
+      "new": "Ny fane",
+      "newTabTitle": "Ny fane",
+      "close": "Luk",
+      "closeNamed": "Luk {title}",
+      "closeOthers": "Luk andre faner",
+      "closeRight": "Luk faner til højre",
+      "closeAll": "Luk alle faner",
+      "reopen": "Genåbn senest lukkede fane",
+      "pin": "Fastgør fane",
+      "unpin": "Frigør fane",
+      "pinned": "Fastgjort"
+    }
   }
 }

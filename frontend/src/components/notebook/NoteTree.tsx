@@ -44,6 +44,7 @@ import type { NotebookChild } from "@/types/generated/NotebookChild";
 import type { NoteDetail } from "@/types/generated/NoteDetail";
 import { menuItem } from "./NoteEditor";
 import { NotePickerDialog } from "./NotePickerDialog";
+import { openNoteProps, type OpenHow } from "./noteOpen";
 
 /** The drag's data type: a place of a note (its entry and note, as JSON). */
 export const NOTE_DRAG_TYPE = "application/x-rave-note";
@@ -91,7 +92,8 @@ export function NoteTree({
   draggable = true,
 }: {
   selectedId: string | null;
-  onOpen: (id: string) => void;
+  /** Open a note: here, or (Ctrl/⌘+click, middle click) in a new tab. */
+  onOpen: (id: string, how?: OpenHow) => void;
   /** A new note below `parent` (null: at the top). */
   onNewNote: (parent: string | null) => void;
   /** Rows can be dragged (not on phones: their menu moves them there). */
@@ -240,7 +242,7 @@ export function NoteTree({
 
 interface TreeCtx {
   selectedId: string | null;
-  onOpen: (id: string) => void;
+  onOpen: (id: string, how?: OpenHow) => void;
   isOpen: (c: NotebookChild) => boolean;
   toggle: (c: NotebookChild) => void;
   draggable: boolean;
@@ -327,7 +329,7 @@ function TreeRow({ child: c, depth, siblings, ctx }: { child: NotebookChild; dep
         <button
           type="button"
           className="flex min-w-0 flex-1 items-center gap-1.5 py-1 text-left"
-          onClick={() => ctx.onOpen(c.note_id)}
+          {...openNoteProps((how) => ctx.onOpen(c.note_id, how))}
           aria-current={selected ? "page" : undefined}
           data-testid="note-tree-title"
         >

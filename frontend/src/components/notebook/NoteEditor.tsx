@@ -59,7 +59,8 @@ import { useUiStore } from "@/stores/useUiStore";
 import type { NoteDetail } from "@/types/generated/NoteDetail";
 import { NoteBody } from "./NoteBody";
 import { NoteToolbar } from "./NoteToolbar";
-import { linkTargetAt, MermaidCodeBlock, NoteFind, NoteLinks, OPEN_LINK_EVENT, setFind, type LinkTarget } from "./noteEditorExtras";
+import { linkTargetAt, MermaidCodeBlock, NoteFind, NoteLinks, OPEN_LINK_EVENT, setFind, type LinkTarget, type OpenLinkDetail } from "./noteEditorExtras";
+import { openNoteProps, type OpenHow } from "./noteOpen";
 
 /** How long typing rests before the note is saved. */
 export const SAVE_DELAY_MS = 1000;
@@ -82,7 +83,8 @@ export function NotePane({
   startEditing = false,
 }: {
   id: string;
-  onOpenNote: (id: string) => void;
+  /** Open a note: here, or in a new tab (Ctrl/⌘+click, a middle click). */
+  onOpenNote: (id: string, how?: OpenHow) => void;
   /** The notebook's top (the path bar's first part). */
   onHome?: () => void;
   infoOpen: boolean;
@@ -167,7 +169,7 @@ export function NoteEditor({
   startEditing = false,
 }: {
   note: NoteDetail;
-  onOpenNote: (id: string) => void;
+  onOpenNote: (id: string, how?: OpenHow) => void;
   onHome?: () => void;
   infoOpen: boolean;
   onToggleInfo: () => void;
@@ -331,30 +333,33 @@ export function NoteEditor({
     );
   };
 
-  /** A link in the note opened: another note here, an attachment or a web address in a new tab. */
+  /** A link in the note opened: another note (here, or in a new tab), an attachment or a web address in a new browser tab. */
   const openTarget = useCallback(
-    (target: LinkTarget) => {
+    (target: LinkTarget, how: OpenHow = "here") => {
       if ("wiki" in target) {
         findWikiLinkNote(target.wiki).then(
-          (found) => (found ? onOpenNote(found) : toast.info(t("linkNotFound", { title: target.wiki }))),
+          (found) => (found ? onOpenNote(found, how) : toast.info(t("linkNotFound", { title: target.wiki }))),
           (err) => toast.error(errorMessage(err)),
         );
         return;
       }
       const href = target.href;
-      if (href.startsWith("note:")) onOpenNote(href.slice(5));
+      if (href.startsWith("note:")) onOpenNote(href.slice(5), how);
       else if (href.startsWith("attachment:")) window.open(attachmentUrl(href.slice(11)), "_blank", "noopener");
       else if (href.startsWith("#")) return;
       else window.open(href, "_blank", "noopener,noreferrer");
     },
     [onOpenNote, t],
   );
-  // Ctrl/Cmd+click on a link in the editor.
+  // Ctrl/Cmd+click or a middle click on a link in the editor: a note in a new tab (the toolbar's Open: here).
   const articleRef = useRef<HTMLElement | null>(null);
   useEffect(() => {
     const el = articleRef.current;
     if (!el) return;
-    const onOpen = (e: Event) => openTarget((e as CustomEvent<LinkTarget>).detail);
+    const onOpen = (e: Event) => {
+      const { target, shift } = (e as CustomEvent<OpenLinkDetail>).detail;
+      openTarget(target, shift ? "tab" : "background");
+    };
     el.addEventListener(OPEN_LINK_EVENT, onOpen);
     return () => el.removeEventListener(OPEN_LINK_EVENT, onOpen);
   }, [openTarget]);
@@ -465,7 +470,7 @@ export function NoteEditor({
     trash.mutate(id, {
       onSuccess: () =>
         toast.success(t("deleted", { title: name }), {
-          action: { label: tCommon("undo"), onClick: () => restore.mutate(id, { onSuccess: () => onOpenNote(id) }) },
+          action: { label: tCommon("undo"), onClick: () => restore.mutate(id, { onSuccess: () => onOpenNote(id, "tab") }) },
         }),
     });
   };
@@ -763,7 +768,7 @@ export function NoteEditor({
                 <button
                   type="button"
                   className="flex max-w-64 items-center gap-1.5 rounded-md border border-border px-2 py-1 text-sm hover:bg-accent"
-                  onClick={() => onOpenNote(c.note_id)}
+                  {...openNoteProps((how) => onOpenNote(c.note_id, how))}
                   data-testid="note-child"
                 >
                   <NotebookText className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />

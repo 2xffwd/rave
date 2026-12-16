@@ -6147,6 +6147,20 @@
       }
     },
     "sidePanel": "Zijpaneel",
-    "notesInside": "Notities erin"
+    "notesInside": "Notities erin",
+    "tabs": {
+      "label": "Geopende notities",
+      "new": "Nieuw tabblad",
+      "newTabTitle": "Nieuw tabblad",
+      "close": "Sluiten",
+      "closeNamed": "{title} sluiten",
+      "closeOthers": "Andere tabbladen sluiten",
+      "closeRight": "Tabbladen rechts sluiten",
+      "closeAll": "Alle tabbladen sluiten",
+      "reopen": "Laatst gesloten tabblad heropenen",
+      "pin": "Tabblad vastzetten",
+      "unpin": "Tabblad losmaken",
+      "pinned": "Vastgezet"
+    }
   }
 }

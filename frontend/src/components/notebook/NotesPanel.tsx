@@ -18,24 +18,35 @@ import { isoDate } from "@/lib/notebook";
 import { parseNotesPlace } from "@/lib/notesPlace";
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { activeTab } from "@/lib/noteTabs";
+import { useShortcutHandlers } from "@/lib/shortcuts/handlers";
+import { useNoteTabsStore } from "@/stores/useNoteTabsStore";
 import { useUiStore } from "@/stores/useUiStore";
 import { NoteCalendar } from "./NoteCalendar";
 import { NotePane } from "./NoteEditor";
 import { NoteInfo } from "./NoteInfo";
+import type { OpenHow } from "./noteOpen";
+import { NoteTabStrip, NoteTabWatcher, type NoteTabActions } from "./NoteTabs";
 import { NoteTree } from "./NoteTree";
 import { NotebookTrashView, NoteSearchResults } from "./NotesViews";
 
-/**
- * Notes (module `notebook`): the tree of notes beside the note open, with
- * search, the day notes (Today and a month of them) and the trash. On a
- * phone the tree is in the ☰ drawer and a note's info in a sheet.
- */
 /** A pane's width: at least `min`, at most a share of the window (as in Files and Tasks). */
 function clampPane(w: number, min: number, share: number): number {
   const max = typeof window === "undefined" ? 800 : window.innerWidth * share;
   return Math.round(Math.max(min, Math.min(w, Math.max(min, max))));
 }
 
+/** How many notes of the tabs stay open behind the one shown (their scroll, undo and typing kept as they are). */
+const KEPT_OPEN = 8;
+
+/**
+ * Notes (module `notebook`): the tree of notes beside the note open, with
+ * search, the day notes (Today and a month of them) and the trash. Open
+ * notes are tabs above the note, as in Trilium: the notes of the last few
+ * tabs stay open behind the one shown, so switching keeps where you were
+ * and what you typed. On a phone there are no tabs, the tree is in the ☰
+ * drawer and a note's info in a sheet.
+ */
 export function NotesPanel() {
   const t = useTranslations("notes");
   const qc = useQueryClient();
@@ -97,11 +108,99 @@ export function NotesPanel() {
     else searchTimer.current = setTimeout(() => applySearch(value), 300);
   };
 
-  const open = (id: string) => {
-    clearTimeout(searchTimer.current);
-    setQuery("");
-    setPlace(id);
+  // ----- Tabs -----
+  const tabList = useNoteTabsStore((s) => s.tabs);
+  const activeKey = useNoteTabsStore((s) => s.active);
+  const active = tabList.find((tb) => tb.key === activeKey) ?? null;
+
+  /** Show a note (or the empty "new tab", null). */
+  const go = useCallback(
+    (id: string | null) => {
+      clearTimeout(searchTimer.current);
+      setQuery("");
+      setPlace(id);
+    },
+    [setPlace],
+  );
+
+  /** A change of the tabs; when the active tab or its note changed, that note is shown. */
+  const runTabs = useCallback(
+    (fn: (st: ReturnType<typeof useNoteTabsStore.getState>) => void) => {
+      const st = useNoteTabsStore.getState();
+      const before = activeTab(st);
+      fn(st);
+      const after = activeTab(useNoteTabsStore.getState());
+      if (after?.key === before?.key && after?.noteId === before?.noteId) return;
+      go(after?.noteId ?? null);
+    },
+    [go],
+  );
+  const tabActions: NoteTabActions = {
+    run: runTabs,
+    show: (key) => {
+      useNoteTabsStore.getState().activate(key);
+      const tab = activeTab(useNoteTabsStore.getState());
+      if (tab) go(tab.noteId);
+    },
   };
+
+  // A note opened any way (the tree, a link, search, the URL, Back) goes into the tabs.
+  useEffect(() => {
+    if (openId) useNoteTabsStore.getState().follow(openId);
+  }, [openId]);
+  // Notes opened without a note in the URL: the active tab's note, as left.
+  const restored = useRef(false);
+  useEffect(() => {
+    if (restored.current) return;
+    restored.current = true;
+    const tab = activeTab(useNoteTabsStore.getState());
+    if (!useUiStore.getState().notesPlace && tab?.noteId) setPlace(tab.noteId);
+  }, [setPlace]);
+  /** A note deleted or gone: its tab closes. */
+  const onGone = useCallback((id: string) => runTabs((st) => st.drop(id)), [runTabs]);
+
+  /** Open a note here, in a new tab, or in a new tab behind (on a phone, with no tabs: here). */
+  const open = (id: string, how: OpenHow = "here") => {
+    if (how !== "here" && !isMobile) {
+      useNoteTabsStore.getState().openNew(id, how === "tab");
+      if (how === "background") return;
+    }
+    go(id);
+  };
+
+  // The tab keys (Alt+W, Alt+←/→, Alt+Shift+T; the ? dialog lists them); false: nothing to do, the key does its usual.
+  useShortcutHandlers("notes", {
+    noteTabClose: () => {
+      const key = useNoteTabsStore.getState().active;
+      if (isMobile || !key) return false;
+      runTabs((st) => st.close(key));
+    },
+    noteTabNext: () => {
+      if (isMobile || useNoteTabsStore.getState().tabs.length < 2) return false;
+      runTabs((st) => st.cycle(1));
+    },
+    noteTabPrev: () => {
+      if (isMobile || useNoteTabsStore.getState().tabs.length < 2) return false;
+      runTabs((st) => st.cycle(-1));
+    },
+    noteTabReopen: () => {
+      if (isMobile || useNoteTabsStore.getState().closed.length === 0) return false;
+      runTabs((st) => st.reopen());
+    },
+  });
+
+  // The notes kept open: the last shown first, only those in a tab (on a phone only the one shown).
+  const [kept, setKept] = useState<string[]>([]);
+  if (openId && kept[0] !== openId) setKept([openId, ...kept.filter((x) => x !== openId)].slice(0, KEPT_OPEN));
+  const inTabs = new Set(tabList.map((tb) => tb.noteId));
+  const layers = isMobile ? (openId ? [openId] : []) : kept.filter((x) => x === openId || inTabs.has(x));
+  /** The tab of what is shown: the note's, or the empty tab's on the empty page. */
+  const shownKey =
+    place.kind === "note"
+      ? (tabList.find((tb) => tb.noteId === place.id)?.key ?? null)
+      : place.kind === "home" && active?.noteId === null
+        ? active.key
+        : null;
 
   const create = useCreateNote();
   const newNote = (parent: string | null) =>
@@ -180,7 +279,7 @@ export function NotesPanel() {
           </div>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-1">
-          <NoteTree selectedId={openId} onOpen={(id) => then(() => open(id))} onNewNote={(p) => then(() => newNote(p))} draggable={!isMobile} />
+          <NoteTree selectedId={openId} onOpen={(id, how) => then(() => open(id, how))} onNewNote={(p) => then(() => newNote(p))} draggable={!isMobile} />
           {/* The trash as a place below the notes, like Mail's Trash folder. */}
           <button
             type="button"
@@ -221,26 +320,13 @@ export function NotesPanel() {
     );
   };
 
-  let main: React.ReactNode;
-  if (place.kind === "note") {
-    main = (
-      <NotePane
-        id={place.id}
-        onOpenNote={open}
-        onHome={() => setPlace(null)}
-        infoOpen={infoOpen}
-        onToggleInfo={() => setInfoOpen((o) => !o)}
-        onShowInfo={showInfo}
-        sidePanelOpen={sidePanel}
-        onToggleSidePanel={() => setSidePanel(!sidePanel)}
-        startEditing={fresh === place.id}
-      />
-    );
-  } else if (place.kind === "trash") {
+  // What is shown instead of a note (the notes are the layers below).
+  let main: React.ReactNode = null;
+  if (place.kind === "trash") {
     main = <NotebookTrashView onOpen={open} />;
   } else if (place.kind === "search") {
     main = <NoteSearchResults query={place.query} onOpen={open} />;
-  } else {
+  } else if (place.kind === "home") {
     main = (
       <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center" data-testid="notes-home">
         <NotebookPen className="size-10 text-muted-foreground/50" aria-hidden />
@@ -278,7 +364,35 @@ export function NotesPanel() {
             <div className="min-w-0 flex-1">{searchField}</div>
           </header>
         )}
-        {main}
+        {!isMobile && <NoteTabStrip shownKey={shownKey} actions={tabActions} />}
+        <div className="relative min-h-0 flex-1">
+          {layers.map((id) => {
+            const shown = id === openId;
+            return (
+              <div
+                key={id}
+                className={cn("absolute inset-0 flex min-h-0 min-w-0 flex-col", !shown && "invisible")}
+                {...(!shown ? { inert: true, "aria-hidden": true } : {})}
+                data-testid="note-layer"
+                data-shown={shown || undefined}
+              >
+                <NotePane
+                  id={id}
+                  onOpenNote={open}
+                  onHome={() => setPlace(null)}
+                  infoOpen={infoOpen}
+                  onToggleInfo={() => setInfoOpen((o) => !o)}
+                  onShowInfo={showInfo}
+                  sidePanelOpen={sidePanel}
+                  onToggleSidePanel={() => setSidePanel(!sidePanel)}
+                  startEditing={fresh === id}
+                />
+              </div>
+            );
+          })}
+          {main && <div className="absolute inset-0 flex min-h-0 min-w-0 flex-col">{main}</div>}
+        </div>
+        {tabList.map((tb) => tb.noteId && <NoteTabWatcher key={`${tb.key}:${tb.noteId}`} noteId={tb.noteId} onGone={onGone} />)}
         {isMobile && <AddFab label={t("newNote")} onClick={newHere} testId="notes-fab" covered={infoOpen} />}
       </section>
       {!isMobile && ((openId && infoOpen) || sidePanel) && (

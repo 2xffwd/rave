@@ -48,10 +48,19 @@ function wikiDecorations(doc: PMNode): DecorationSet {
   return DecorationSet.create(doc, decos);
 }
 
-/** The event a Ctrl/Cmd+click on a link sends from the editor (bubbling; `detail`: the LinkTarget). */
+/**
+ * The event a Ctrl/Cmd+click or a middle click on a link sends from the
+ * editor (bubbling; `detail`: the link and whether Shift was held, which
+ * brings a new tab to the front).
+ */
 export const OPEN_LINK_EVENT = "note-open-link";
 
-/** `[[Title]]` shown as a link; Ctrl/Cmd+click on a link or one sends OPEN_LINK_EVENT. */
+export interface OpenLinkDetail {
+  target: LinkTarget;
+  shift: boolean;
+}
+
+/** `[[Title]]` shown as a link; Ctrl/Cmd+click or a middle click on a link or one sends OPEN_LINK_EVENT. */
 export const NoteLinks = Extension.create({
   name: "noteLinks",
   addProseMirrorPlugins() {
@@ -70,8 +79,20 @@ export const NoteLinks = Extension.create({
             const target = linkTargetAt(view.state, pos);
             if (!target) return false;
             event.preventDefault();
-            view.dom.dispatchEvent(new CustomEvent<LinkTarget>(OPEN_LINK_EVENT, { detail: target, bubbles: true }));
+            view.dom.dispatchEvent(new CustomEvent<OpenLinkDetail>(OPEN_LINK_EVENT, { detail: { target, shift: event.shiftKey }, bubbles: true }));
             return true;
+          },
+          handleDOMEvents: {
+            // A middle click on a link: open it (in a new tab), not paste there (Linux) or scroll.
+            mousedown(view, event) {
+              if (event.button !== 1) return false;
+              const at = view.posAtCoords({ left: event.clientX, top: event.clientY });
+              const target = at ? linkTargetAt(view.state, at.pos) : null;
+              if (!target) return false;
+              event.preventDefault();
+              view.dom.dispatchEvent(new CustomEvent<OpenLinkDetail>(OPEN_LINK_EVENT, { detail: { target, shift: event.shiftKey }, bubbles: true }));
+              return true;
+            },
           },
         },
       }),

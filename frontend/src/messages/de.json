@@ -6147,6 +6147,20 @@
       }
     },
     "sidePanel": "Seitenleiste",
-    "notesInside": "Notizen darin"
+    "notesInside": "Notizen darin",
+    "tabs": {
+      "label": "Geöffnete Notizen",
+      "new": "Neuer Tab",
+      "newTabTitle": "Neuer Tab",
+      "close": "Schließen",
+      "closeNamed": "{title} schließen",
+      "closeOthers": "Andere Tabs schließen",
+      "closeRight": "Tabs rechts schließen",
+      "closeAll": "Alle Tabs schließen",
+      "reopen": "Zuletzt geschlossenen Tab wieder öffnen",
+      "pin": "Tab anheften",
+      "unpin": "Tab lösen",
+      "pinned": "Angeheftet"
+    }
   }
 }

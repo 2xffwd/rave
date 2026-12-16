@@ -6147,6 +6147,20 @@
       }
     },
     "sidePanel": "Side panel",
-    "notesInside": "Notes inside"
+    "notesInside": "Notes inside",
+    "tabs": {
+      "label": "Open notes",
+      "new": "New tab",
+      "newTabTitle": "New tab",
+      "close": "Close",
+      "closeNamed": "Close {title}",
+      "closeOthers": "Close other tabs",
+      "closeRight": "Close tabs to the right",
+      "closeAll": "Close all tabs",
+      "reopen": "Reopen last closed tab",
+      "pin": "Pin tab",
+      "unpin": "Unpin tab",
+      "pinned": "Pinned"
+    }
   }
 }

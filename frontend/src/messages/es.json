@@ -6147,6 +6147,20 @@
       }
     },
     "sidePanel": "Panel lateral",
-    "notesInside": "Notas dentro"
+    "notesInside": "Notas dentro",
+    "tabs": {
+      "label": "Notas abiertas",
+      "new": "Nueva pestaña",
+      "newTabTitle": "Nueva pestaña",
+      "close": "Cerrar",
+      "closeNamed": "Cerrar {title}",
+      "closeOthers": "Cerrar las demás pestañas",
+      "closeRight": "Cerrar pestañas a la derecha",
+      "closeAll": "Cerrar todas las pestañas",
+      "reopen": "Reabrir la última pestaña cerrada",
+      "pin": "Fijar pestaña",
+      "unpin": "Soltar pestaña",
+      "pinned": "Fijada"
+    }
   }
 }

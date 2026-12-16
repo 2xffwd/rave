@@ -36,7 +36,12 @@ describe("Notes → a note's text as shown", () => {
     expect(screen.getByText("run").getAttribute("href")).toBeNull();
 
     fireEvent.click(screen.getByText("other note"));
-    expect(onOpenNote).toHaveBeenCalledWith("abc123");
+    expect(onOpenNote).toHaveBeenCalledWith("abc123", "here");
+    // Ctrl/⌘+click or a middle click: in a new tab.
+    fireEvent.click(screen.getByText("other note"), { ctrlKey: true });
+    expect(onOpenNote).toHaveBeenLastCalledWith("abc123", "background");
+    fireEvent(screen.getByText("other note"), new MouseEvent("auxclick", { bubbles: true, cancelable: true, button: 1 }));
+    expect(onOpenNote).toHaveBeenCalledTimes(3);
   });
 
   it("opens the note a [[title]] or [[id]] link names", async () => {
@@ -47,9 +52,9 @@ describe("Notes → a note's text as shown", () => {
     const onOpenNote = vi.fn();
     render(<NoteBody markdown="See [[shopping LIST]] and [[xyz789XYZ789|those]]." onOpenNote={onOpenNote} />);
     fireEvent.click(screen.getByText("shopping LIST"));
-    await waitFor(() => expect(onOpenNote).toHaveBeenCalledWith("abc123DEF456"));
+    await waitFor(() => expect(onOpenNote).toHaveBeenCalledWith("abc123DEF456", "here"));
     fireEvent.click(screen.getByText("those"));
-    await waitFor(() => expect(onOpenNote).toHaveBeenCalledWith("xyz789XYZ789"));
+    await waitFor(() => expect(onOpenNote).toHaveBeenCalledWith("xyz789XYZ789", "here"));
     expect(api.apiGet).toHaveBeenCalledWith("/notebook/titles");
   });
 
