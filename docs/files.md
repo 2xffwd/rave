@@ -215,8 +215,17 @@ What a drive does with your files:
   `If-Match`, rclone and some sync tools do) is kept as a *conflict* version and refused, as in
   the web app. An empty file a client makes just before writing it (Explorer, Finder) does not
   stay in the history.
-- **Deleting moves to the trash**, with what is inside a folder; nothing is deleted for good
-  over WebDAV. Moving a folder over another one puts the replaced one in the trash.
+- **Deleting moves to the trash**, with what is inside a folder. Moving a folder over another
+  one puts the replaced one in the trash. The exception is the scratch files apps write next to
+  your documents (see below).
+- **Scratch files** keep no versions and skip the trash, so they do not fill either: macOS's
+  `.DS_Store` and `._name`, Windows' `Thumbs.db` and `desktop.ini`, Office's `~$name` owner
+  files, LibreOffice's `.~lock.name#` and editors' `*.swp`. Saving one replaces it, and deleting
+  one deletes it for good. A `*.tmp` file is deleted for good only when it was made over WebDAV
+  in the last ten minutes and has one version; an older one, or one with versions (Word renames
+  the original document to `~WRLnnnn.tmp` before it deletes it), goes to the trash. Files with
+  these names that were uploaded or edited in the web app are treated like any other file. They
+  are not refused: Finder fails a whole copy when it cannot write `._name`.
 - The quota, the largest file (`FILES_MAX_UPLOAD_MB`) and the name rules are the web app's: a
   name with `\ : * ? " < > |`, a trailing dot or space, or a Windows device name (`CON`, `nul.txt`)
   is refused, and names are unique whatever their case. The client shows *disk full* (507) at the
@@ -231,7 +240,8 @@ What a drive does with your files:
 
 Finder → *Go* → *Connect to Server* (⌘K), enter `https://mail.example.com/dav/files/`, then
 your user name and the app password (*Remember this password in my keychain*). Finder writes
-`._name` and `.DS_Store` files for its own metadata; they are stored like any file. To stop it
+`._name` and `.DS_Store` files for its own metadata; they are stored without versions and
+deleted for good (see *Scratch files* above). To stop it
 on network drives: `defaults write com.apple.desktopservices DSDontWriteNetworkStores -bool true`.
 
 ### Windows

@@ -464,6 +464,60 @@ async fn propfind_answers_are_bounded() {
     assert_eq!(e.dav("PROPFIND", "/dav/files/", &[("depth", "0")], props(&long).as_bytes()).await.0, StatusCode::MULTI_STATUS);
 }
 
+/// Clients' scratch files keep no versions and skip the trash; a `*.tmp`
+/// only when WebDAV made it just now, and nothing the web app made.
+#[tokio::test]
+async fn scratch_files_skip_versions_and_the_trash() {
+    let e = env(|_| {}).await;
+    let rows = |name: &str| e.db().query_row("SELECT COUNT(*) FROM files WHERE name = ?1", [name], |r| r.get::<_, i64>(0)).unwrap();
+    let trashed = |name: &str| e.db().query_row("SELECT COUNT(*) FROM files WHERE name = ?1 AND trashed_at IS NOT NULL", [name], |r| r.get::<_, i64>(0)).unwrap();
+    // Finder's .DS_Store: each save replaces it, a DELETE removes it for good.
+    assert_eq!(e.dav("PUT", "/dav/files/.DS_Store", &[], b"one").await.0, StatusCode::CREATED);
+    assert_eq!(e.dav("PUT", "/dav/files/.DS_Store", &[], b"two").await.0, StatusCode::NO_CONTENT);
+    assert_eq!(e.dav("PUT", "/dav/files/.DS_Store", &[], b"three").await.0, StatusCode::NO_CONTENT);
+    assert_eq!(e.versions(".DS_Store").len(), 1);
+    assert_eq!(e.dav("GET", "/dav/files/.DS_Store", &[], b"").await.2, "three");
+    // The same bytes again keep their blob.
+    assert_eq!(e.dav("PUT", "/dav/files/.DS_Store", &[], b"three").await.0, StatusCode::NO_CONTENT);
+    assert_eq!(e.dav("GET", "/dav/files/.DS_Store", &[], b"").await.2, "three");
+    assert_eq!(e.dav("DELETE", "/dav/files/.DS_Store", &[], b"").await.0, StatusCode::NO_CONTENT);
+    assert_eq!(rows(".DS_Store"), 0);
+    // Office's owner file, LibreOffice's lock file, AppleDouble: the same.
+    for name in ["~$report.docx", ".~lock.report.odt#", "._report.docx"] {
+        let uri = format!("/dav/files/{}", crate::webdav::path::encode(name));
+        assert_eq!(e.dav("PUT", &uri, &[], b"x").await.0, StatusCode::CREATED, "{name}");
+        assert_eq!(e.dav("DELETE", &uri, &[], b"").await.0, StatusCode::NO_CONTENT, "{name}");
+        assert_eq!(rows(name), 0, "{name}");
+    }
+    // A fresh temporary file goes for good.
+    e.dav("PUT", "/dav/files/~WRD0001.tmp", &[], b"new text").await;
+    assert_eq!(e.dav("DELETE", "/dav/files/~WRD0001.tmp", &[], b"").await.0, StatusCode::NO_CONTENT);
+    assert_eq!(rows("~WRD0001.tmp"), 0);
+    // Word renames the original to a .tmp before deleting it: with its
+    // history, that goes to the trash.
+    e.dav("PUT", "/dav/files/report.docx", &[], b"v1").await;
+    e.dav("PUT", "/dav/files/report.docx", &[], b"v2").await;
+    assert_eq!(e.dav("MOVE", "/dav/files/report.docx", &[("destination", "/dav/files/~WRL0002.tmp")], b"").await.0, StatusCode::CREATED);
+    assert_eq!(e.dav("DELETE", "/dav/files/~WRL0002.tmp", &[], b"").await.0, StatusCode::NO_CONTENT);
+    assert_eq!(trashed("~WRL0002.tmp"), 1);
+    // An old temporary file too.
+    e.dav("PUT", "/dav/files/old.tmp", &[], b"x").await;
+    e.db().execute("UPDATE files SET created_at = created_at - 3600 WHERE name = 'old.tmp'", []).unwrap();
+    e.dav("DELETE", "/dav/files/old.tmp", &[], b"").await;
+    assert_eq!(trashed("old.tmp"), 1);
+    // A desktop.ini the web app made is the user's file: versions and trash.
+    e.dav("PUT", "/dav/files/desktop.ini", &[], b"a").await;
+    e.db().execute("UPDATE file_versions SET created_by = 'web'", []).unwrap();
+    e.dav("PUT", "/dav/files/desktop.ini", &[], b"b").await;
+    assert_eq!(e.versions("desktop.ini").len(), 2);
+    e.dav("DELETE", "/dav/files/desktop.ini", &[], b"").await;
+    assert_eq!(trashed("desktop.ini"), 1);
+    // A folder with a scratch-looking name is a folder: the trash.
+    e.dav("MKCOL", "/dav/files/backup.tmp", &[], b"").await;
+    e.dav("DELETE", "/dav/files/backup.tmp", &[], b"").await;
+    assert_eq!(trashed("backup.tmp"), 1);
+}
+
 /// FILES_DIR: what comes over WebDAV is stored on the share.
 #[tokio::test]
 async fn files_dir_is_where_saves_go() {

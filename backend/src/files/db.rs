@@ -664,6 +664,44 @@ pub fn replace_placeholder(conn: &Connection, file_id: i64, content: &NewContent
     })
 }
 
+/// A save that replaces the file's content without keeping any history: for
+/// the scratch files desktop clients write next to documents over WebDAV
+/// (`.DS_Store`, `._x`, Office's `~$x`), which would otherwise pile up a
+/// version per write against the quota. Only when every version of the file
+/// was made by `created_by` and none is pinned, a conflict or a conflict's
+/// base. `None`: add a version as usual. Returns the file, the new version
+/// and the blobs no version uses any more (remove the files after the
+/// commit).
+pub fn replace_all_versions(conn: &Connection, file_id: i64, content: &NewContent, created_by: &str, quota: Option<u64>, now: i64) -> R<Option<(FileRow, i64, Vec<String>)>> {
+    tx(conn, |c| {
+        let f = get_live(c, file_id)?;
+        if f.is_folder() {
+            return Ok(None);
+        }
+        let kept: bool = c.query_row(
+            "SELECT EXISTS (SELECT 1 FROM file_versions v WHERE v.file_id = ?1 AND (v.created_by != ?2 OR v.pinned OR v.conflict
+               OR EXISTS (SELECT 1 FROM file_versions b WHERE b.base_version_id = v.id AND b.conflict)))",
+            params![file_id, created_by],
+            |r| r.get(0),
+        )?;
+        if kept {
+            return Ok(None);
+        }
+        let old: Vec<String> = c
+            .prepare("SELECT sha256 FROM file_versions WHERE file_id = ?1")?
+            .query_map([file_id], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        // The new bytes are counted before the old are let go, so the same
+        // bytes saved again never lose their blob.
+        use_blob(c, &content.sha256, content.size, quota, now)?;
+        c.execute("DELETE FROM file_versions WHERE file_id = ?1", [file_id])?;
+        let gone = release(c, &old)?;
+        let v = insert_version(c, file_id, content, None, false, now)?;
+        make_current(c, file_id, v, content, now)?;
+        Ok(Some((get(c, file_id)?, v, gone)))
+    })
+}
+
 /// Items one copy may make at most (a folder with everything in it).
 pub const MAX_COPY_ITEMS: usize = 10_000;
 

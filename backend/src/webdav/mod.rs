@@ -14,6 +14,8 @@
 //!   conflict version and answers 412, as the web app's save does. DELETE
 //!   puts in the trash. A move or copy over an existing file is a new version
 //!   of it (desktop apps save by moving a temporary file over the original).
+//!   Clients' scratch files ([`scratch`]: `.DS_Store`, `._x`, `~$x`, fresh
+//!   `*.tmp`) keep no versions and skip the trash.
 //! - **ETags** are the files' version etags; folders have none.
 //! - **Locks** ([`locks`]) are in memory, per user; the `If` header is
 //!   evaluated (412) and a write to a locked resource without its token is 423.
@@ -24,6 +26,7 @@
 
 pub mod locks;
 pub mod path;
+pub mod scratch;
 pub mod xml;
 
 
@@ -762,6 +765,7 @@ impl Ctx {
             Node::Item(existing) => {
                 let content = NewContent { sha256: sha.clone(), size, mime: existing.mime.clone(), created_by: CREATED_BY.into(), note: None, source: String::new() };
                 let id = existing.id;
+                let metadata = scratch::kind(&existing.name) == scratch::Scratch::Metadata;
                 self.db(move |c| {
                     fdb::tx(c, |c| {
                         let f = fdb::get_live(c, id)?;
@@ -771,13 +775,17 @@ impl Ctx {
                             if let Some(base) = expected.as_deref().and_then(|e| version_by_etag(c, id, e)) {
                                 c.execute("UPDATE file_versions SET base_version_id = ?2 WHERE id = ?1", rusqlite::params![v, base])?;
                             }
-                            return Ok((StatusCode::PRECONDITION_FAILED, f, false));
+                            return Ok((StatusCode::PRECONDITION_FAILED, f, false, Vec::new()));
+                        }
+                        // A client's scratch file: its content replaced, no history.
+                        if metadata && let Some((f, _, gone)) = fdb::replace_all_versions(c, id, &content, CREATED_BY, quota, now)? {
+                            return Ok((StatusCode::NO_CONTENT, f, false, gone));
                         }
                         if let Some((f, _)) = fdb::replace_placeholder(c, id, &content, quota, now)? {
-                            return Ok((StatusCode::NO_CONTENT, f, false));
+                            return Ok((StatusCode::NO_CONTENT, f, false, Vec::new()));
                         }
                         let (f, _) = fdb::add_version(c, id, &content, f.current_version_id, false, quota, now)?;
-                        Ok((StatusCode::NO_CONTENT, f, false))
+                        Ok((StatusCode::NO_CONTENT, f, false, Vec::new()))
                     })
                 })
                 .await
@@ -788,20 +796,23 @@ impl Ctx {
                 self.db(move |c| {
                     // Made by another request meanwhile: a new version of it.
                     let (f, new) = fdb::add_file(c, parent, &name, &content, OnExisting::Version, quota, now)?;
-                    Ok((if new { StatusCode::CREATED } else { StatusCode::NO_CONTENT }, f, new))
+                    Ok((if new { StatusCode::CREATED } else { StatusCode::NO_CONTENT }, f, new, Vec::new()))
                 })
                 .await
             }
             Node::Root | Node::NoParent => Err(Fail::new(StatusCode::CONFLICT)),
         };
         slot.settle();
-        let (status, f, new) = match result {
+        let (status, f, new, gone) = match result {
             Ok(r) => r,
             Err(e) => {
                 crate::routes::files::forget_unused_blob(services, &self.session, &store, &sha).await;
                 return Err(e);
             }
         };
+        if !gone.is_empty() {
+            let _ = tokio::task::spawn_blocking(move || store::remove_blobs(&store, &gone)).await;
+        }
         drop(held);
         let stats = services.db_pool_manager.stats();
         if new {
@@ -857,10 +868,33 @@ impl Ctx {
         let lists = self.check_if(req.headers(), &node).await?;
         self.check_locks(&self.names, true, true, &lists)?;
         let (id, now) = (f.id, crate::files::now());
-        // Into the trash, with what is inside: never deleted for good here.
-        self.db(move |c| fdb::trash(c, id, now)).await?;
+        let kind = if f.is_folder() { scratch::Scratch::No } else { scratch::kind(&f.name) };
+        let created_at = f.created_at;
+        // Into the trash, with what is inside; a client's scratch file is
+        // deleted for good instead.
+        let gone = self
+            .db(move |c| {
+                fdb::tx(c, |c| {
+                    if throwaway(c, id, kind, created_at, now)? {
+                        return fdb::purge(c, &[id]).map(Some);
+                    }
+                    fdb::trash(c, id, now).map(|_| None)
+                })
+            })
+            .await?;
         locks::global().forget_tree(self.user(), &self.key());
-        self.publish(vec![f.parent_id.unwrap_or(0), crate::routes::files::TRASH], vec![id]).await;
+        let mut touched = vec![f.parent_id.unwrap_or(0)];
+        match gone {
+            Some(gone) if !gone.is_empty() => {
+                let store = crate::routes::files::store_for(&self.services, &self.session).await?;
+                let lock = store::lock(self.user());
+                let _held = lock.lock().await;
+                let _ = tokio::task::spawn_blocking(move || store::remove_blobs(&store, &gone)).await;
+            }
+            Some(_) => {}
+            None => touched.push(crate::routes::files::TRASH),
+        }
+        self.publish(touched, vec![id]).await;
         Ok(StatusCode::NO_CONTENT.into_response())
     }
 
@@ -1049,6 +1083,21 @@ fn children(c: &Connection, parent: Option<i64>) -> fdb::R<Vec<FileRow>> {
             return Ok(out);
         }
     }
+}
+
+/// Whether a DELETE of file `id` skips the trash ([`scratch`]): a scratch
+/// name, every version made over WebDAV and none pinned; a `*.tmp` also only
+/// with one version, made in the last [`scratch::TEMP_SECS`].
+fn throwaway(c: &Connection, id: i64, kind: scratch::Scratch, created_at: i64, now: i64) -> fdb::R<bool> {
+    if kind == scratch::Scratch::No {
+        return Ok(false);
+    }
+    let (count, kept): (i64, i64) = c.query_row(
+        "SELECT COUNT(*), COALESCE(SUM(created_by != ?2 OR pinned), 0) FROM file_versions WHERE file_id = ?1",
+        rusqlite::params![id, CREATED_BY],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    Ok(kept == 0 && (kind == scratch::Scratch::Metadata || (count == 1 && now - created_at < scratch::TEMP_SECS)))
 }
 
 /// `src` moved (or copied, `shallow`: a folder without what is in it) to
