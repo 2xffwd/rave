@@ -1,0 +1,59 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { NoteBody } from "../NoteBody";
+
+const mermaid = vi.hoisted(() => ({ renderMermaid: vi.fn() }));
+vi.mock("@/lib/mermaid", () => mermaid);
+
+describe("Notes → a note's text as shown", () => {
+  it("drops unsafe link addresses and keeps safe ones", () => {
+    const md = [
+      "[run](javascript:alert(1)) [data](data:text/html,<b>x</b>) [vb](  JaVaScRiPt:alert(2))",
+      "",
+      "[site](https://example.com/page) [mail](mailto:alice@example.com) [other note](note:abc123)",
+      "",
+      '<a href="javascript:alert(3)" onclick="alert(4)">raw</a> <img src="https://tracker.example.com/p.gif" alt="pixel">',
+    ].join("\n");
+    const onOpenNote = vi.fn();
+    render(<NoteBody markdown={md} onOpenNote={onOpenNote} />);
+    const body = screen.getByTestId("note-body");
+    for (const a of Array.from(body.querySelectorAll("a"))) {
+      const href = a.getAttribute("href") ?? "";
+      expect(href).not.toMatch(/^\s*(javascript|data|vbscript):/i);
+      expect(a.getAttribute("onclick")).toBeNull();
+    }
+    expect(body.innerHTML).not.toMatch(/javascript:/i);
+    // Pictures from elsewhere are not loaded: their description stays.
+    expect(body.querySelector("img")).toBeNull();
+    expect(body.textContent).toContain("pixel");
+    const site = screen.getByText("site");
+    expect(site.getAttribute("href")).toBe("https://example.com/page");
+    expect(site.getAttribute("rel")).toContain("noopener");
+    expect(screen.getByText("mail").getAttribute("href")).toBe("mailto:alice@example.com");
+    // Unsafe links stay as their text.
+    expect(screen.getByText("run").getAttribute("href")).toBeNull();
+
+    fireEvent.click(screen.getByText("other note"));
+    expect(onOpenNote).toHaveBeenCalledWith("abc123");
+  });
+
+  it("draws a mermaid block as a diagram, read-only, and shows the source when it cannot", async () => {
+    mermaid.renderMermaid.mockImplementation(async (source: string) => {
+      if (source.includes("broken")) throw new Error("parse error");
+      return '<svg aria-roledescription="flowchart"><text>A to B</text></svg>';
+    });
+    const md = "Before\n\n```mermaid\ngraph TD; A-->B\n```\n\nBetween\n\n```mermaid\nbroken diagram\n```\n\n```js\nconst x = 1;\n```";
+    render(<NoteBody markdown={md} onOpenNote={() => {}} />);
+    const diagram = await screen.findByTestId("note-mermaid");
+    expect(diagram.querySelector("svg")).not.toBeNull();
+    expect(diagram.textContent).toContain("A to B");
+    expect(mermaid.renderMermaid).toHaveBeenCalledWith("graph TD; A-->B", false);
+    await waitFor(() => expect(screen.getByTestId("note-mermaid-source").textContent).toMatch(/could not|failed/i));
+    expect(screen.getByTestId("note-mermaid-source").textContent).toContain("broken diagram");
+    // Other code blocks stay code.
+    const code = Array.from(screen.getByTestId("note-body").querySelectorAll("pre code")).map((c) => c.textContent);
+    expect(code.at(-1)).toContain("const x = 1;");
+    expect(screen.getByText("Before")).toBeTruthy();
+    expect(screen.getByText("Between")).toBeTruthy();
+  });
+});

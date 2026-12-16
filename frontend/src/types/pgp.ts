@@ -25,7 +25,8 @@ export type ServerCapability =
   | 'jp2_preview'
   | 'immich'
   | 'files_public_links'
-  | 'files_sharing';
+  | 'files_sharing'
+  | 'notebook';
 
 /** Response shape of `GET /api/health`. */
 export type HealthResponse = {

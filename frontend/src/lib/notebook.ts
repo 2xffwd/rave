@@ -1,0 +1,239 @@
+/**
+ * Notes (module `notebook`, backend routes/notebook.rs): what the web app
+ * needs that is not React: where a view of Notes points (its URL place),
+ * which links in a note may be followed, a note's Markdown as safe HTML
+ * (Mermaid blocks apart, for the diagram), the place a dragged note lands,
+ * and dates of day notes.
+ *
+ * The server keeps a body's HTML to a small subset but leaves Markdown links
+ * alone (`[x](javascript:…)`, `<javascript:…>`), so every link and picture is
+ * checked here before it is shown.
+ */
+import DOMPurify, { type DOMPurify as Purifier } from "dompurify";
+import { Marked, type Token, type TokensList } from "marked";
+import { apiLinkUrl } from "@/lib/api";
+import { NOTE_ID } from "@/lib/notesPlace";
+
+/** The types a note is shown as (text, code, a Mermaid diagram, pictures and files of an import). */
+const SHOWN_TYPES = new Set(["text", "code", "mermaid", "image", "file"]);
+
+/**
+ * A type imported from Trilium that Rave does not open yet (canvas, mind map,
+ * relation map ...): its note says what it was and links its original as an
+ * attachment, which is never rendered here.
+ */
+export function isUnrenderedType(sourceType: string | null | undefined): boolean {
+  return !!sourceType && !SHOWN_TYPES.has(sourceType);
+}
+
+/**
+ * The address a link in a note may have, or null when it must not be
+ * followed: the web (http, https), mail (mailto), another note (`note:<id>`),
+ * an attachment (`attachment:<id>`) and a place in the page (`#…`). Anything
+ * else, `javascript:`, `data:`, `vbscript:`, a relative or protocol-relative
+ * address, is refused, also when spaces or control characters hide its
+ * scheme (`java\tscript:`).
+ */
+export function safeNoteHref(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const href = raw.trim();
+  // Browsers drop tabs and line breaks inside a URL: "java\nscript:" is "javascript:".
+  const squashed = href.replace(/[\u0000- \u007f-\u009f]+/g, "");
+  if (!squashed) return null;
+  if (squashed.startsWith("#")) return squashed;
+  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(squashed)?.[1]?.toLowerCase();
+  if (!scheme) return null;
+  if (scheme === "http" || scheme === "https") return /^https?:\/\/[^/]/i.test(squashed) ? squashed : null;
+  if (scheme === "mailto") return squashed;
+  if (scheme === "note" || scheme === "attachment") {
+    const id = squashed.slice(scheme.length + 1);
+    return NOTE_ID.test(id) ? `${scheme}:${id}` : null;
+  }
+  return null;
+}
+
+/** The API path of an attachment's bytes. */
+export function attachmentPath(id: string): string {
+  return `/notebook/attachments/${encodeURIComponent(id)}`;
+}
+
+/** An attachment's bytes as a URL the browser loads itself (an image's src, a download link). */
+export function attachmentUrl(id: string): string {
+  return apiLinkUrl(attachmentPath(id));
+}
+
+/** The attachment id of a URL `attachmentUrl` made (the editor's pictures), else null. */
+export function attachmentIdOfUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  const m = /\/api\/notebook\/attachments\/([A-Za-z0-9_]{1,64})(?:[?#]|$)/.exec(url);
+  return m ? m[1] : null;
+}
+
+const STYLE_PROPS = new Set(["color", "background-color"]);
+
+/** Only a colour and a background colour of a `style`, with plain values (no url(), no expressions). */
+function keepColours(style: string): string {
+  return style
+    .split(";")
+    .map((d) => d.trim())
+    .filter((d) => {
+      const at = d.indexOf(":");
+      if (at < 0) return false;
+      const prop = d.slice(0, at).trim().toLowerCase();
+      const value = d.slice(at + 1).trim();
+      return STYLE_PROPS.has(prop) && /^[#a-z0-9(),.%\s-]+$/i.test(value) && !/url|expression|var/i.test(value);
+    })
+    .join("; ");
+}
+
+const TAGS = [
+  "p", "br", "hr", "h1", "h2", "h3", "h4", "h5", "h6", "strong", "b", "em", "i", "s", "del", "u", "mark", "sub", "sup",
+  "span", "code", "pre", "blockquote", "ul", "ol", "li", "a", "img", "table", "thead", "tbody", "tfoot", "tr", "th", "td",
+  "input",
+];
+const ATTRS = ["href", "src", "alt", "title", "style", "colspan", "rowspan", "type", "checked", "disabled", "start", "class"];
+
+let purifier: Purifier | null = null;
+
+/** Its own DOMPurify (its hooks would otherwise change mail's and chat's sanitising too). */
+function notePurifier(): Purifier {
+  if (purifier) return purifier;
+  const p = DOMPurify(window);
+  p.addHook("uponSanitizeAttribute", (_node, data) => {
+    if (data.attrName === "style") {
+      const kept = keepColours(data.attrValue);
+      if (kept) data.attrValue = kept;
+      else data.keepAttr = false;
+    } else if (data.attrName === "class") {
+      // Only a code block's language (for its look); no classes that restyle the app.
+      const kept = data.attrValue.split(/\s+/).filter((c) => /^language-[\w+-]{1,40}$/.test(c)).join(" ");
+      if (kept) data.attrValue = kept;
+      else data.keepAttr = false;
+    }
+  });
+  p.addHook("afterSanitizeAttributes", (node) => {
+    const el = node as Element;
+    if (el.tagName === "A") {
+      const href = safeNoteHref(el.getAttribute("href"));
+      el.removeAttribute("target");
+      if (!href) {
+        el.removeAttribute("href");
+        return;
+      }
+      if (href.startsWith("note:")) {
+        el.setAttribute("href", `#note-${href.slice(5)}`);
+        el.setAttribute("data-note-link", href.slice(5));
+      } else if (href.startsWith("attachment:")) {
+        el.setAttribute("href", attachmentUrl(href.slice(11)));
+        el.setAttribute("target", "_blank");
+        el.setAttribute("rel", "noopener noreferrer");
+      } else if (!href.startsWith("#")) {
+        el.setAttribute("href", href);
+        el.setAttribute("target", "_blank");
+        el.setAttribute("rel", "noopener noreferrer nofollow");
+      }
+    } else if (el.tagName === "IMG") {
+      // Pictures of the note only: an attachment, or one the editor put in by its address.
+      const src = el.getAttribute("src") ?? "";
+      const id = src.startsWith("attachment:") ? (safeNoteHref(src) ? src.slice(11) : null) : attachmentIdOfUrl(src);
+      if (id) {
+        el.setAttribute("src", attachmentUrl(id));
+        el.setAttribute("loading", "lazy");
+      } else {
+        // Not loaded from elsewhere (no tracking pixels): its description stays as text.
+        const alt = el.getAttribute("alt");
+        if (alt) el.replaceWith(el.ownerDocument.createTextNode(alt));
+        else el.remove();
+      }
+    } else if (el.tagName === "INPUT") {
+      // A checklist's box, shown, not ticked here.
+      if (el.getAttribute("type") !== "checkbox") el.remove();
+      else el.setAttribute("disabled", "");
+    }
+  });
+  purifier = p;
+  return p;
+}
+
+/** HTML of a note's Markdown made safe to show in the app's page. */
+export function sanitizeNoteHtml(html: string): string {
+  return notePurifier().sanitize(html, {
+    ALLOWED_TAGS: TAGS,
+    ALLOWED_ATTR: [...ATTRS, "loading", "rel", "target", "data-note-link"],
+    ALLOW_DATA_ATTR: false,
+    // The schemes are checked in the hook (safeNoteHref); this only lets note: and attachment: reach it.
+    ALLOWED_URI_REGEXP: /^(?:https?:|mailto:|note:|attachment:|#|\/)/i,
+  });
+}
+
+let marked: Marked | null = null;
+
+function noteMarked(): Marked {
+  if (!marked) marked = new Marked({ gfm: true, breaks: false });
+  return marked;
+}
+
+/** A piece of a note as shown: HTML, or a Mermaid diagram's source. */
+export type NoteBlock = { kind: "html"; html: string } | { kind: "mermaid"; source: string };
+
+/** Whether a fenced block is a Mermaid diagram (` ```mermaid `). */
+function isMermaid(token: Token): token is Token & { text: string } {
+  return token.type === "code" && (token as { lang?: string }).lang?.trim().toLowerCase() === "mermaid";
+}
+
+/**
+ * A note's Markdown as what the page shows: runs of safe HTML, and each
+ * ` ```mermaid ` block on its own (drawn as a diagram, read-only).
+ */
+export function noteBlocks(markdown: string): NoteBlock[] {
+  const m = noteMarked();
+  const tokens = m.lexer(markdown);
+  const out: NoteBlock[] = [];
+  let run: Token[] = [];
+  const flush = () => {
+    if (run.length === 0) return;
+    const list = Object.assign(run, { links: tokens.links }) as TokensList;
+    out.push({ kind: "html", html: sanitizeNoteHtml(m.parser(list)) });
+    run = [];
+  };
+  for (const token of tokens) {
+    if (isMermaid(token)) {
+      flush();
+      out.push({ kind: "mermaid", source: token.text });
+    } else {
+      run.push(token);
+    }
+  }
+  flush();
+  return out;
+}
+
+/** The text a note's Markdown shows (no markup), for comparing what an editor would keep. */
+export function noteVisibleText(markdown: string): string {
+  const html = sanitizeNoteHtml(noteMarked().parse(markdown, { async: false }) as string);
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  return doc.body.textContent ?? "";
+}
+
+/**
+ * Where a note dragged in the tree goes: `siblings` are the entries of the
+ * parent it is dropped in (in their order, the dragged one maybe among them);
+ * the answer is its index among the others, as the server counts it.
+ */
+export function dropIndex(siblings: number[], dragged: number, target: number, where: "before" | "after"): number {
+  const others = siblings.filter((e) => e !== dragged);
+  const at = others.indexOf(target);
+  if (at < 0) return others.length;
+  return where === "before" ? at : at + 1;
+}
+
+/** A local date as `YYYY-MM-DD` (day notes are by the user's own calendar day). */
+export function isoDate(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+/** The first and last day of a date's month, as `YYYY-MM-DD`. */
+export function monthRange(year: number, month: number): { from: string; to: string } {
+  return { from: isoDate(new Date(year, month, 1)), to: isoDate(new Date(year, month + 1, 0)) };
+}

@@ -33,6 +33,7 @@
     "fuzzysort": "^3.1.0",
     "lucide-react": "^1.24.0",
     "marked": "^17.0.6",
+    "mermaid": "^12.4.1",
     "next": "16.2.9",
     "openpgp": "^6.3.1",
     "pdfjs-dist": "6.5.438",

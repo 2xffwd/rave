@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useEditor, useEditorState, EditorContent } from "@tiptap/react";
+import { useEditor, useEditorState, EditorContent, type AnyExtension, type JSONContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Link from "@tiptap/extension-link";
 import Image from "@tiptap/extension-image";
@@ -21,6 +21,9 @@ import {
   Smile,
   FileText,
   Loader2,
+  Heading2,
+  ListChecks,
+  SquareCode,
 } from "lucide-react";
 import { toast } from "sonner";
 import dynamic from "next/dynamic";
@@ -70,6 +73,18 @@ const SizedImage = Image.extend({
 
 const IMAGE_WIDTHS = ["25%", "50%", "100%"] as const;
 
+/**
+ * The editor as Notes use it (a note's Markdown): headings, checklists and
+ * code blocks too, no underline or signature (Markdown has none), links
+ * kept only where `isAllowedUri` says, and the document after each change.
+ */
+export interface NotesEditorOptions {
+  /** What the document holds besides the editor's own (checklists). */
+  extensions: AnyExtension[];
+  isAllowedUri: (url: string) => boolean;
+  onDoc: (doc: JSONContent) => void;
+}
+
 interface RichTextEditorProps {
   content: string;
   onChange: (html: string) => void;
@@ -92,6 +107,8 @@ interface RichTextEditorProps {
    * template's subject goes to `onSubject` when `subject` is empty.
    */
   templates?: { to: string; subject: string; onSubject: (subject: string) => void };
+  /** Notes' editor (see NotesEditorOptions); mail's otherwise. */
+  notes?: NotesEditorOptions;
 }
 
 function ToolbarButton({
@@ -136,6 +153,7 @@ export function RichTextEditor({
   className,
   compact = false,
   templates,
+  notes,
 }: RichTextEditorProps) {
   const t = useTranslations("compose.editor");
   const tCompose = useTranslations("compose");
@@ -203,16 +221,23 @@ export function RichTextEditor({
   // effect below). Several, because a value can come back after the next
   // keystroke has already been emitted.
   const emitted = useRef<string[]>([]);
+  const onDocRef = useRef(notes?.onDoc);
+  useEffect(() => {
+    onDocRef.current = notes?.onDoc;
+  });
+  // Notes' form is chosen when the editor is made; it does not change while it lives.
+  const [notesForm] = useState(() => (notes ? { extensions: notes.extensions, isAllowedUri: notes.isAllowedUri } : null));
   const editor = useEditor({
     immediatelyRender: true,
     extensions: [
       StarterKit.configure({
-        heading: false,
+        heading: notesForm ? { levels: [1, 2, 3, 4, 5, 6] } : false,
         link: false,
         underline: false,
       }),
       Link.configure({
         openOnClick: false,
+        ...(notesForm ? { autolink: false, isAllowedUri: (url: string) => notesForm.isAllowedUri(url) } : {}),
         HTMLAttributes: {
           class: "text-primary underline",
         },
@@ -224,8 +249,7 @@ export function RichTextEditor({
       Placeholder.configure({
         placeholder: placeholder ?? tCompose("bodyPlaceholder"),
       }),
-      Underline,
-      SignatureNode,
+      ...(notesForm ? notesForm.extensions : [Underline, SignatureNode]),
     ],
     content,
     onUpdate: ({ editor }) => {
@@ -233,6 +257,7 @@ export function RichTextEditor({
       emitted.current.push(html);
       if (emitted.current.length > 50) emitted.current.shift();
       onChange(html);
+      onDocRef.current?.(editor.getJSON());
     },
     editorProps: {
       handlePaste: (_view, event) => {
@@ -247,7 +272,9 @@ export function RichTextEditor({
       },
       attributes: {
         class:
-          `mail-rich prose prose-sm dark:prose-invert max-w-none ${compact ? "min-h-[100px]" : "min-h-[200px]"} outline-none px-4 py-3`,
+          notesForm
+            ? "note-body text-sm min-h-[200px] outline-none px-4 py-3"
+            : `mail-rich prose prose-sm dark:prose-invert max-w-none ${compact ? "min-h-[100px]" : "min-h-[200px]"} outline-none px-4 py-3`,
       },
     },
   });
@@ -409,13 +436,23 @@ export function RichTextEditor({
         >
           <Italic className="size-4" />
         </ToolbarButton>
-        <ToolbarButton
-          onClick={() => editor.chain().focus().toggleUnderline().run()}
-          active={editor.isActive("underline")}
-          title={t("underline")}
-        >
-          <UnderlineIcon className="size-4" />
-        </ToolbarButton>
+        {notesForm ? (
+          <ToolbarButton
+            onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
+            active={editor.isActive("heading")}
+            title={t("heading")}
+          >
+            <Heading2 className="size-4" />
+          </ToolbarButton>
+        ) : (
+          <ToolbarButton
+            onClick={() => editor.chain().focus().toggleUnderline().run()}
+            active={editor.isActive("underline")}
+            title={t("underline")}
+          >
+            <UnderlineIcon className="size-4" />
+          </ToolbarButton>
+        )}
 
         <div className="mx-1 h-4 w-px bg-border" />
 
@@ -519,6 +556,24 @@ export function RichTextEditor({
         >
           <ListOrdered className="size-4" />
         </ToolbarButton>
+        {notesForm && (
+          <>
+            <ToolbarButton
+              onClick={() => editor.chain().focus().toggleTaskList().run()}
+              active={editor.isActive("taskList")}
+              title={t("checklist")}
+            >
+              <ListChecks className="size-4" />
+            </ToolbarButton>
+            <ToolbarButton
+              onClick={() => editor.chain().focus().toggleCodeBlock().run()}
+              active={editor.isActive("codeBlock")}
+              title={t("codeBlock")}
+            >
+              <SquareCode className="size-4" />
+            </ToolbarButton>
+          </>
+        )}
 
         <div className="mx-1 h-4 w-px bg-border" />
 
