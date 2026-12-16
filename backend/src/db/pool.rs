@@ -467,6 +467,7 @@ const MIGRATIONS: &[(u32, &str)] = &[
     (149, include_str!("../../migrations/V149__files_import.sql")),
     (150, include_str!("../../migrations/V150__internal_stats.sql")),
     (151, include_str!("../../migrations/V151__immich.sql")),
+    (152, include_str!("../../migrations/V152__notebook.sql")),
 ];
 
 #[cfg(test)]

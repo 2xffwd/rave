@@ -1,0 +1,1181 @@
+//! The notebook in the user's database (migration V152). Every change is one
+//! transaction ([`tx`]); attachment bytes are placed in the Files store
+//! before their rows are written, and removed after rows are deleted (the
+//! blobs [`purge`] and friends return).
+//!
+//! The tree: a note is in one or more places (`note_tree` rows; two rows are
+//! a clone). A place is *live* when the note is not in the trash and its
+//! parent is the top or a note not in the trash. A note may not go below
+//! itself ([`NotebookError::Cycle`]) and is at most once below one parent.
+//!
+//! The trash: [`trash`] puts a note in the trash with every note below it
+//! that has no live place outside what goes (a clone elsewhere stays). The
+//! places stay, so [`restore`] brings the same notes back where they were.
+//! Removing a note's last live place ([`remove_entry`]) trashes it.
+
+use std::collections::{HashMap, HashSet};
+
+use rusqlite::{Connection, OptionalExtension, params};
+
+use super::{MAX_BODY, MAX_TITLE, links, new_id, sanitize};
+use crate::db::tags::MessageTag;
+
+#[derive(Debug, PartialEq)]
+pub enum NotebookError {
+    NotFound,
+    /// A note below itself.
+    Cycle,
+    /// The note is in that place already.
+    Exists,
+    /// In the trash: restore it first.
+    Trashed,
+    /// Restore only what was put in the trash (not something it took along).
+    NotInTrash,
+    /// The save was based on another version (If-Match): what was sent is
+    /// kept as a revision (its id), nothing else changed.
+    Conflict(i64),
+    OverQuota,
+    TooLarge,
+    /// A value that cannot be used (the reason, in English).
+    Invalid(&'static str),
+    Db(String),
+}
+
+impl From<rusqlite::Error> for NotebookError {
+    fn from(e: rusqlite::Error) -> Self {
+        NotebookError::Db(e.to_string())
+    }
+}
+
+impl From<String> for NotebookError {
+    fn from(e: String) -> Self {
+        NotebookError::Db(e)
+    }
+}
+
+impl From<crate::files::db::FilesError> for NotebookError {
+    fn from(e: crate::files::db::FilesError) -> Self {
+        use crate::files::db::FilesError as F;
+        match e {
+            F::OverQuota => NotebookError::OverQuota,
+            F::TooLarge => NotebookError::TooLarge,
+            F::NotFound => NotebookError::NotFound,
+            other => NotebookError::Db(format!("{other:?}")),
+        }
+    }
+}
+
+pub type R<T> = Result<T, NotebookError>;
+
+/// A save is a new revision of what was there when the last one is older
+/// than this (seconds), as Trilium's default.
+pub const REVISION_INTERVAL: i64 = 600;
+/// Most places (clones) one note may have.
+pub const MAX_PLACES: usize = 100;
+/// Deepest tree walked (paths, cycles).
+const MAX_DEPTH: usize = 256;
+
+/// Run `f` in one write transaction (or the caller's).
+pub fn tx<T>(conn: &Connection, f: impl FnOnce(&Connection) -> R<T>) -> R<T> {
+    if !conn.is_autocommit() {
+        return f(conn);
+    }
+    let tx = crate::db::write_tx(conn)?;
+    let out = f(&tx)?;
+    tx.commit()?;
+    Ok(out)
+}
+
+/// Whether the database has the notebook's tables and any note (the sweep
+/// skips the rest).
+pub fn has_notebook(conn: &Connection) -> bool {
+    conn.query_row("SELECT EXISTS (SELECT 1 FROM notes)", [], |r| r.get(0)).unwrap_or(false)
+}
+
+fn new_etag() -> String {
+    let id = new_id();
+    id[..10].to_ascii_lowercase()
+}
+
+// ---------------------------------------------------------------------------
+// Rows
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct NoteRow {
+    pub id: String,
+    pub title: String,
+    pub kind: String,
+    pub lang: Option<String>,
+    pub body: String,
+    pub created_at: i64,
+    pub modified_at: i64,
+    pub created_by: String,
+    pub modified_by: String,
+    pub hidden: bool,
+    pub protected: bool,
+    pub trashed_at: Option<i64>,
+    pub trashed_by: Option<String>,
+    pub etag: String,
+    pub source: String,
+}
+
+const NOTE_COLS: &str =
+    "n.id, n.title, n.kind, n.lang, n.body, n.created_at, n.modified_at, n.created_by, n.modified_by, n.hidden, n.protected, n.trashed_at, n.trashed_by, n.etag, n.source";
+/// [`NOTE_COLS`] without the body (lists).
+const NOTE_COLS_LIST: &str =
+    "n.id, n.title, n.kind, n.lang, '', n.created_at, n.modified_at, n.created_by, n.modified_by, n.hidden, n.protected, n.trashed_at, n.trashed_by, n.etag, n.source";
+
+fn note_row(r: &rusqlite::Row) -> rusqlite::Result<NoteRow> {
+    Ok(NoteRow {
+        id: r.get(0)?,
+        title: r.get(1)?,
+        kind: r.get(2)?,
+        lang: r.get(3)?,
+        body: r.get(4)?,
+        created_at: r.get(5)?,
+        modified_at: r.get(6)?,
+        created_by: r.get(7)?,
+        modified_by: r.get(8)?,
+        hidden: r.get(9)?,
+        protected: r.get(10)?,
+        trashed_at: r.get(11)?,
+        trashed_by: r.get(12)?,
+        etag: r.get(13)?,
+        source: r.get(14)?,
+    })
+}
+
+/// One place of a note.
+#[derive(Debug, Clone, PartialEq)]
+pub struct EntryRow {
+    pub id: i64,
+    pub note_id: String,
+    pub parent_id: Option<String>,
+    pub position: i64,
+    pub prefix: Option<String>,
+    pub expanded: bool,
+}
+
+fn entry_row(r: &rusqlite::Row) -> rusqlite::Result<EntryRow> {
+    Ok(EntryRow { id: r.get(0)?, note_id: r.get(1)?, parent_id: r.get(2)?, position: r.get(3)?, prefix: r.get(4)?, expanded: r.get(5)? })
+}
+
+const ENTRY_COLS: &str = "t.id, t.note_id, t.parent_id, t.position, t.prefix, t.expanded";
+
+/// A child as the tree shows it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Child {
+    pub entry: EntryRow,
+    pub note: NoteRow,
+    /// Its live children.
+    pub children: i64,
+    /// Its live places (more than one: a clone).
+    pub places: i64,
+}
+
+pub fn get(conn: &Connection, id: &str) -> R<NoteRow> {
+    conn.query_row(&format!("SELECT {NOTE_COLS} FROM notes n WHERE n.id = ?1"), [id], note_row).optional()?.ok_or(NotebookError::NotFound)
+}
+
+/// A note that is not in the trash.
+pub fn get_live(conn: &Connection, id: &str) -> R<NoteRow> {
+    let n = get(conn, id)?;
+    if n.trashed_at.is_some() {
+        return Err(NotebookError::Trashed);
+    }
+    Ok(n)
+}
+
+pub fn entry(conn: &Connection, id: i64) -> R<EntryRow> {
+    conn.query_row(&format!("SELECT {ENTRY_COLS} FROM note_tree t WHERE t.id = ?1"), [id], entry_row).optional()?.ok_or(NotebookError::NotFound)
+}
+
+/// A parent given by the API: `None` (the top) or a live note.
+fn live_parent(conn: &Connection, parent: Option<&str>) -> R<()> {
+    if let Some(p) = parent {
+        get_live(conn, p).map_err(|e| if e == NotebookError::Trashed { NotebookError::Trashed } else { NotebookError::NotFound })?;
+    }
+    Ok(())
+}
+
+/// The note's live places, oldest first.
+pub fn live_entries(conn: &Connection, note: &str) -> R<Vec<EntryRow>> {
+    let mut stmt = conn.prepare(&format!(
+        "SELECT {ENTRY_COLS} FROM note_tree t JOIN notes n ON n.id = t.note_id LEFT JOIN notes p ON p.id = t.parent_id
+         WHERE t.note_id = ?1 AND n.trashed_at IS NULL AND (t.parent_id IS NULL OR p.trashed_at IS NULL) ORDER BY t.id"
+    ))?;
+    let rows = stmt.query_map([note], entry_row)?.collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(rows)
+}
+
+/// The live children of `parent` (`None`: the top), in their order.
+pub fn children(conn: &Connection, parent: Option<&str>) -> R<Vec<Child>> {
+    let mut stmt = conn.prepare(&format!(
+        "SELECT {ENTRY_COLS}, {NOTE_COLS_LIST},
+            (SELECT COUNT(*) FROM note_tree c JOIN notes cn ON cn.id = c.note_id WHERE c.parent_id = n.id AND cn.trashed_at IS NULL),
+            (SELECT COUNT(*) FROM note_tree o LEFT JOIN notes op ON op.id = o.parent_id WHERE o.note_id = n.id AND (o.parent_id IS NULL OR op.trashed_at IS NULL))
+         FROM note_tree t JOIN notes n ON n.id = t.note_id
+         WHERE t.parent_id IS ?1 AND n.trashed_at IS NULL ORDER BY t.position, t.id"
+    ))?;
+    let rows = stmt
+        .query_map([parent], |r| {
+            let entry = entry_row(r)?;
+            let note = NoteRow {
+                id: r.get(6)?,
+                title: r.get(7)?,
+                kind: r.get(8)?,
+                lang: r.get(9)?,
+                body: String::new(),
+                created_at: r.get(11)?,
+                modified_at: r.get(12)?,
+                created_by: r.get(13)?,
+                modified_by: r.get(14)?,
+                hidden: r.get(15)?,
+                protected: r.get(16)?,
+                trashed_at: r.get(17)?,
+                trashed_by: r.get(18)?,
+                etag: r.get(19)?,
+                source: r.get(20)?,
+            };
+            Ok(Child { entry, note, children: r.get(21)?, places: r.get(22)? })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(rows)
+}
+
+/// Every live note's id and title (the jump box), with its first place's parent.
+pub fn titles(conn: &Connection) -> R<Vec<(String, String, Option<String>)>> {
+    let mut stmt = conn.prepare(
+        "SELECT n.id, n.title, (SELECT t.parent_id FROM note_tree t WHERE t.note_id = n.id ORDER BY t.id LIMIT 1)
+         FROM notes n WHERE n.trashed_at IS NULL ORDER BY n.modified_at DESC",
+    )?;
+    let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(rows)
+}
+
+/// The notes above a place, from the top: (id, title).
+pub type Path = Vec<(String, String)>;
+
+/// One path per live place of the note: the notes from the top down to its
+/// parent (empty: the place is at the top). Each ancestor is followed by
+/// its own first live place.
+pub fn paths(conn: &Connection, note: &str) -> R<Vec<(EntryRow, Path)>> {
+    let mut out = Vec::new();
+    for e in live_entries(conn, note)? {
+        let mut path = Vec::new();
+        let mut up = e.parent_id.clone();
+        let mut seen = HashSet::new();
+        while let Some(p) = up {
+            if !seen.insert(p.clone()) || path.len() > MAX_DEPTH {
+                break;
+            }
+            let title: String = conn.query_row("SELECT title FROM notes WHERE id = ?1", [&p], |r| r.get(0))?;
+            path.push((p.clone(), title));
+            up = live_entries(conn, &p)?.into_iter().next().and_then(|e| e.parent_id);
+        }
+        path.reverse();
+        out.push((e, path));
+    }
+    Ok(out)
+}
+
+/// The note and every note below it, through all places (trashed ones too).
+pub fn subtree(conn: &Connection, root: &str) -> R<HashSet<String>> {
+    let mut stmt = conn.prepare(
+        "WITH RECURSIVE d(id) AS (SELECT ?1 UNION SELECT t.note_id FROM note_tree t JOIN d ON t.parent_id = d.id) SELECT id FROM d",
+    )?;
+    let ids = stmt.query_map([root], |r| r.get(0))?.collect::<rusqlite::Result<HashSet<String>>>()?;
+    Ok(ids)
+}
+
+/// Notes agents never see: hidden ones and protected ones, and every note
+/// below one of them (through any place).
+pub fn hidden_ids(conn: &Connection) -> R<HashSet<String>> {
+    let mut stmt = conn.prepare(
+        "WITH RECURSIVE h(id) AS (SELECT id FROM notes WHERE hidden = 1 OR protected = 1
+            UNION SELECT t.note_id FROM note_tree t JOIN h ON t.parent_id = h.id) SELECT id FROM h",
+    )?;
+    let ids = stmt.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<HashSet<String>>>()?;
+    Ok(ids)
+}
+
+/// Refuse putting `note` below `parent` when `parent` is the note or below it.
+fn check_cycle(conn: &Connection, note: &str, parent: Option<&str>) -> R<()> {
+    let Some(parent) = parent else { return Ok(()) };
+    if parent == note || subtree(conn, note)?.contains(parent) {
+        return Err(NotebookError::Cycle);
+    }
+    Ok(())
+}
+
+/// Put entry `id` at `index` among `parent`'s live children (the end when
+/// `None` or past it), numbering them again 10, 20, ...
+fn place(conn: &Connection, id: i64, parent: Option<&str>, index: Option<usize>) -> R<()> {
+    let mut stmt = conn.prepare(
+        "SELECT t.id, t.position FROM note_tree t JOIN notes n ON n.id = t.note_id WHERE t.parent_id IS ?1 AND n.trashed_at IS NULL AND t.id != ?2
+         ORDER BY t.position, t.id",
+    )?;
+    let mut order: Vec<(i64, i64)> = stmt.query_map(params![parent, id], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
+    let at = index.unwrap_or(order.len()).min(order.len());
+    order.insert(at, (id, -1));
+    for (i, (eid, pos)) in order.iter().enumerate() {
+        let want = (i as i64 + 1) * 10;
+        if *pos != want {
+            conn.execute("UPDATE note_tree SET position = ?2 WHERE id = ?1", params![eid, want])?;
+        }
+    }
+    Ok(())
+}
+
+fn insert_entry(conn: &Connection, note: &str, parent: Option<&str>, index: Option<usize>, prefix: Option<&str>) -> R<i64> {
+    let taken: bool = conn.query_row("SELECT EXISTS (SELECT 1 FROM note_tree WHERE note_id = ?1 AND parent_id IS ?2)", params![note, parent], |r| r.get(0))?;
+    if taken {
+        return Err(NotebookError::Exists);
+    }
+    let places: i64 = conn.query_row("SELECT COUNT(*) FROM note_tree WHERE note_id = ?1", [note], |r| r.get(0))?;
+    if places as usize >= MAX_PLACES {
+        return Err(NotebookError::Invalid("A note can be in at most 100 places"));
+    }
+    conn.execute("INSERT INTO note_tree (note_id, parent_id, position, prefix) VALUES (?1, ?2, 0, ?3)", params![note, parent, prefix])?;
+    let id = conn.last_insert_rowid();
+    place(conn, id, parent, index)?;
+    Ok(id)
+}
+
+// ---------------------------------------------------------------------------
+// Notes
+// ---------------------------------------------------------------------------
+
+/// A new note.
+#[derive(Debug, Clone, Default)]
+pub struct NewNote {
+    pub parent: Option<String>,
+    /// Among the parent's children (the end when `None`).
+    pub index: Option<usize>,
+    pub title: String,
+    pub body: String,
+    /// `text` (default) or `code`.
+    pub kind: Option<String>,
+    pub lang: Option<String>,
+    /// web, android, mcp:<id>, import
+    pub by: String,
+    pub source: Option<String>,
+    /// A given id (imports, day notes take new ones too).
+    pub id: Option<String>,
+}
+
+pub fn clean_title(title: &str) -> R<String> {
+    let t: String = title.chars().filter(|c| !c.is_control()).collect::<String>().trim().to_string();
+    if t.chars().count() > MAX_TITLE {
+        return Err(NotebookError::Invalid("The title is too long"));
+    }
+    Ok(t)
+}
+
+fn check_kind(kind: &str) -> R<()> {
+    if matches!(kind, "text" | "code") { Ok(()) } else { Err(NotebookError::Invalid("A note is text or code")) }
+}
+
+fn check_lang(lang: Option<&str>) -> R<()> {
+    if lang.is_some_and(|l| l.len() > 64 || !l.bytes().all(|b| b.is_ascii_alphanumeric() || b"+-_./#".contains(&b))) {
+        return Err(NotebookError::Invalid("Not a language name"));
+    }
+    Ok(())
+}
+
+/// The body as stored: a text note's sanitised, a code note's as it is.
+pub fn clean_body(kind: &str, body: &str) -> R<String> {
+    if body.len() > MAX_BODY {
+        return Err(NotebookError::TooLarge);
+    }
+    Ok(if kind == "code" { body.to_string() } else { sanitize::sanitize(body).into_owned() })
+}
+
+pub fn create(conn: &Connection, n: &NewNote, now: i64) -> R<NoteRow> {
+    tx(conn, |c| {
+        live_parent(c, n.parent.as_deref())?;
+        let kind = n.kind.clone().unwrap_or_else(|| "text".into());
+        check_kind(&kind)?;
+        check_lang(n.lang.as_deref())?;
+        let title = clean_title(&n.title)?;
+        let body = clean_body(&kind, &n.body)?;
+        let id = n.id.clone().unwrap_or_else(new_id);
+        c.execute(
+            "INSERT INTO notes (id, title, kind, lang, body, created_at, modified_at, created_by, modified_by, etag, source)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6, ?7, ?7, ?8, ?9)",
+            params![id, title, kind, n.lang, body, now, n.by, new_etag(), n.source.as_deref().unwrap_or(&n.by)],
+        )?;
+        insert_entry(c, &id, n.parent.as_deref(), n.index, None)?;
+        set_links(c, &id, &kind, &body)?;
+        get(c, &id)
+    })
+}
+
+/// A change to a note. `None`: unchanged.
+#[derive(Debug, Clone, Default)]
+pub struct NoteChange {
+    pub title: Option<String>,
+    pub body: Option<String>,
+    pub kind: Option<String>,
+    pub lang: Option<Option<String>>,
+    pub hidden: Option<bool>,
+    /// The etag the change was based on (`None`: whatever is there; only
+    /// for changes that do not touch the body or title, and appends).
+    pub if_match: Option<String>,
+    pub by: String,
+    /// Always keep what was there as a revision first (agents' writes, a
+    /// restore), with this reason.
+    pub snapshot: Option<&'static str>,
+}
+
+fn add_revision(conn: &Connection, n: &NoteRow, format: &str, by: &str, reason: &str, now: i64) -> R<i64> {
+    conn.execute(
+        "INSERT INTO note_revisions (note_id, title, body, format, created_at, created_by, reason) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        params![n.id, n.title, n.body, format, now, by, reason],
+    )?;
+    Ok(conn.last_insert_rowid())
+}
+
+/// A text kept as a revision.
+#[derive(Debug, Clone, Copy)]
+pub struct Kept<'a> {
+    pub title: &'a str,
+    pub body: &'a str,
+    /// `markdown`, or `html` (an import's original).
+    pub format: &'a str,
+    pub by: &'a str,
+    pub reason: &'a str,
+}
+
+/// Keep an earlier text of the note as a revision.
+pub fn keep_revision(conn: &Connection, note: &str, k: Kept, now: i64) -> R<i64> {
+    let n = NoteRow { id: note.to_string(), title: k.title.to_string(), body: k.body.to_string(), ..get(conn, note)? };
+    add_revision(conn, &n, k.format, k.by, k.reason, now)
+}
+
+/// Change a note. A change of title or body based on another etag than
+/// the current one is not made: what was sent is kept as a `conflict`
+/// revision ([`NotebookError::Conflict`]). Before the body or title
+/// changes, what was there becomes a revision when the last one is older
+/// than [`REVISION_INTERVAL`], when someone else made the last save, or
+/// always with `snapshot`.
+pub fn update(conn: &Connection, id: &str, ch: &NoteChange, now: i64) -> R<NoteRow> {
+    // A stale save: what was sent is kept (in its own transaction: the
+    // change itself is not made).
+    let stale = tx(conn, |c| change(c, id, ch, now))?;
+    match stale {
+        Ok(n) => Ok(n),
+        Err(sent) => {
+            let rid = tx(conn, |c| add_revision(c, &sent, "markdown", &ch.by, "conflict", now))?;
+            Err(NotebookError::Conflict(rid))
+        }
+    }
+}
+
+/// [`update`]'s change: `Err` with what was sent when the etag is stale.
+fn change(c: &Connection, id: &str, ch: &NoteChange, now: i64) -> R<Result<NoteRow, NoteRow>> {
+    {
+        let cur = get_live(c, id)?;
+        let kind = ch.kind.clone().unwrap_or_else(|| cur.kind.clone());
+        check_kind(&kind)?;
+        if let Some(l) = &ch.lang {
+            check_lang(l.as_deref())?;
+        }
+        let title = ch.title.as_deref().map(clean_title).transpose()?;
+        let body = ch.body.as_deref().map(|b| clean_body(&kind, b)).transpose()?;
+        let content = (title.is_some() && title.as_deref() != Some(cur.title.as_str()))
+            || (body.is_some() && body.as_deref() != Some(cur.body.as_str()))
+            || kind != cur.kind;
+        if let Some(etag) = &ch.if_match
+            && *etag != cur.etag
+        {
+            let sent = NoteRow { title: title.clone().unwrap_or_else(|| cur.title.clone()), body: body.clone().unwrap_or_else(|| cur.body.clone()), ..cur.clone() };
+            return Ok(Err(sent));
+        }
+        if content {
+            let last: Option<i64> = c.query_row("SELECT MAX(created_at) FROM note_revisions WHERE note_id = ?1 AND reason != 'conflict'", [id], |r| r.get(0))?;
+            let due = last.is_none_or(|t| now - t >= REVISION_INTERVAL) || cur.modified_by != ch.by;
+            if let Some(reason) = ch.snapshot {
+                add_revision(c, &cur, "markdown", &cur.modified_by, reason, now)?;
+            } else if due && !(cur.body.is_empty() && cur.title.is_empty()) {
+                add_revision(c, &cur, "markdown", &cur.modified_by, "interval", now)?;
+            }
+            let title = title.unwrap_or(cur.title.clone());
+            let body = body.unwrap_or(cur.body.clone());
+            c.execute(
+                "UPDATE notes SET title = ?2, body = ?3, kind = ?4, modified_at = ?5, modified_by = ?6, etag = ?7 WHERE id = ?1",
+                params![id, title, body, kind, now, ch.by, new_etag()],
+            )?;
+            set_links(c, id, &kind, &body)?;
+        }
+        if let Some(lang) = &ch.lang {
+            c.execute("UPDATE notes SET lang = ?2 WHERE id = ?1", params![id, lang])?;
+        }
+        if let Some(h) = ch.hidden {
+            c.execute("UPDATE notes SET hidden = ?2 WHERE id = ?1", params![id, h])?;
+        }
+        get(c, id).map(Ok)
+    }
+}
+
+/// Add text at the end of the note's body (a line of its own, a blank line
+/// before it), whatever its etag: what agents and quick capture do.
+pub fn append(conn: &Connection, id: &str, text: &str, by: &str, snapshot: Option<&'static str>, now: i64) -> R<NoteRow> {
+    tx(conn, |c| {
+        let cur = get_live(c, id)?;
+        let body = if cur.body.trim().is_empty() { text.to_string() } else { format!("{}\n\n{}", cur.body.trim_end(), text) };
+        update(c, id, &NoteChange { body: Some(body), by: by.to_string(), snapshot, ..Default::default() }, now)
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Tree changes
+// ---------------------------------------------------------------------------
+
+/// Move one place of a note to `parent` (`None`: the top) at `index`.
+pub fn move_entry(conn: &Connection, entry_id: i64, parent: Option<&str>, index: Option<usize>) -> R<EntryRow> {
+    tx(conn, |c| {
+        let e = entry(c, entry_id)?;
+        get_live(c, &e.note_id)?;
+        live_parent(c, parent)?;
+        if e.parent_id.as_deref() != parent {
+            check_cycle(c, &e.note_id, parent)?;
+            let taken: bool = c.query_row("SELECT EXISTS (SELECT 1 FROM note_tree WHERE note_id = ?1 AND parent_id IS ?2)", params![e.note_id, parent], |r| r.get(0))?;
+            if taken {
+                return Err(NotebookError::Exists);
+            }
+            c.execute("UPDATE note_tree SET parent_id = ?2 WHERE id = ?1", params![entry_id, parent])?;
+        }
+        place(c, entry_id, parent, index)?;
+        entry(c, entry_id)
+    })
+}
+
+/// Another place for a note (a clone) below `parent`.
+pub fn clone_to(conn: &Connection, note: &str, parent: Option<&str>, index: Option<usize>, prefix: Option<&str>) -> R<EntryRow> {
+    tx(conn, |c| {
+        get_live(c, note)?;
+        live_parent(c, parent)?;
+        check_cycle(c, note, parent)?;
+        let prefix = prefix.map(str::trim).filter(|p| !p.is_empty());
+        let id = insert_entry(c, note, parent, index, prefix)?;
+        entry(c, id)
+    })
+}
+
+/// A place's prefix and whether it is shown open.
+pub fn set_entry(conn: &Connection, entry_id: i64, prefix: Option<Option<String>>, expanded: Option<bool>) -> R<EntryRow> {
+    tx(conn, |c| {
+        entry(c, entry_id)?;
+        if let Some(p) = prefix {
+            let p = p.map(|p| p.trim().to_string()).filter(|p| !p.is_empty());
+            if p.as_ref().is_some_and(|p| p.chars().count() > 100) {
+                return Err(NotebookError::Invalid("The prefix is too long"));
+            }
+            c.execute("UPDATE note_tree SET prefix = ?2 WHERE id = ?1", params![entry_id, p])?;
+        }
+        if let Some(x) = expanded {
+            c.execute("UPDATE note_tree SET expanded = ?2 WHERE id = ?1", params![entry_id, x])?;
+        }
+        entry(c, entry_id)
+    })
+}
+
+/// Remove one place of a note. Its last live place is not removed: the
+/// note goes to the trash instead (returned: the notes trashed; empty when
+/// only the place went).
+pub fn remove_entry(conn: &Connection, entry_id: i64, now: i64) -> R<Vec<String>> {
+    tx(conn, |c| {
+        let e = entry(c, entry_id)?;
+        get_live(c, &e.note_id)?;
+        let live = live_entries(c, &e.note_id)?;
+        if !live.iter().any(|l| l.id == entry_id) {
+            // A place below a note in the trash: nothing shows it.
+            c.execute("DELETE FROM note_tree WHERE id = ?1", [entry_id])?;
+            return Ok(Vec::new());
+        }
+        if live.len() > 1 {
+            c.execute("DELETE FROM note_tree WHERE id = ?1", [entry_id])?;
+            return Ok(Vec::new());
+        }
+        trash(c, &e.note_id, now)
+    })
+}
+
+/// Put the note in the trash, with every note below it that has no live
+/// place outside what goes. Returns the notes trashed.
+pub fn trash(conn: &Connection, id: &str, now: i64) -> R<Vec<String>> {
+    tx(conn, |c| {
+        get_live(c, id)?;
+        let mut going: HashSet<String> = HashSet::from([id.to_string()]);
+        let mut order = vec![id.to_string()];
+        // A child goes when none of its live places is outside what goes;
+        // one decided later can settle another, so look until nothing changes.
+        loop {
+            let mut more = Vec::new();
+            for parent in &order {
+                let mut stmt = c.prepare("SELECT t.note_id FROM note_tree t JOIN notes n ON n.id = t.note_id WHERE t.parent_id = ?1 AND n.trashed_at IS NULL")?;
+                for kid in stmt.query_map([parent], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()? {
+                    if going.contains(&kid) || more.contains(&kid) {
+                        continue;
+                    }
+                    let elsewhere = live_entries(c, &kid)?.into_iter().any(|e| e.parent_id.as_ref().is_none_or(|p| !going.contains(p)));
+                    if !elsewhere {
+                        more.push(kid);
+                    }
+                }
+            }
+            if more.is_empty() {
+                break;
+            }
+            for m in more {
+                going.insert(m.clone());
+                order.push(m);
+            }
+        }
+        for n in &order {
+            c.execute("UPDATE notes SET trashed_at = ?2, trashed_by = ?3 WHERE id = ?1", params![n, now, id])?;
+        }
+        Ok(order)
+    })
+}
+
+/// Bring back a note the user put in the trash, with what it took along.
+/// When none of its places is live any more (the parent is gone or in the
+/// trash), it comes back at the top. Returns the notes restored.
+pub fn restore(conn: &Connection, id: &str) -> R<Vec<String>> {
+    tx(conn, |c| {
+        let n = get(c, id)?;
+        if n.trashed_by.as_deref() != Some(id) {
+            return Err(NotebookError::NotInTrash);
+        }
+        let mut stmt = c.prepare("SELECT id FROM notes WHERE trashed_by = ?1")?;
+        let ids: Vec<String> = stmt.query_map([id], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        c.execute("UPDATE notes SET trashed_at = NULL, trashed_by = NULL WHERE trashed_by = ?1", [id])?;
+        if live_entries(c, id)?.is_empty() {
+            match insert_entry(c, id, None, None, None) {
+                Ok(_) => {}
+                // A place at the top that was below nothing live: reorder it.
+                Err(NotebookError::Exists) => {}
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(ids)
+    })
+}
+
+/// What the user put in the trash (not what it took along), newest first.
+pub fn list_trash(conn: &Connection) -> R<Vec<(NoteRow, i64)>> {
+    let mut stmt = conn.prepare(&format!(
+        "SELECT {NOTE_COLS_LIST}, (SELECT COUNT(*) FROM notes o WHERE o.trashed_by = n.id) FROM notes n WHERE n.trashed_by = n.id ORDER BY n.trashed_at DESC"
+    ))?;
+    let rows = stmt
+        .query_map([], |r| Ok((note_row(r)?, r.get(15)?)))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(rows)
+}
+
+/// Delete for good what these trash entries hold. Returns the blobs no row
+/// uses any more (remove them from the store).
+pub fn purge(conn: &Connection, roots: &[String]) -> R<Vec<String>> {
+    tx(conn, |c| {
+        let mut shas = Vec::new();
+        for root in roots {
+            let mut stmt = c.prepare("SELECT a.sha256 FROM note_attachments a JOIN notes n ON n.id = a.note_id WHERE n.trashed_by = ?1")?;
+            shas.extend(stmt.query_map([root], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()?);
+            c.execute("DELETE FROM notes WHERE trashed_by = ?1", [root])?;
+        }
+        Ok(crate::files::db::release(c, &shas)?)
+    })
+}
+
+/// Empty the trash: all of it, or the entries `only` names.
+pub fn empty_trash(conn: &Connection, only: Option<&[String]>) -> R<Vec<String>> {
+    tx(conn, |c| {
+        let roots: Vec<String> = list_trash(c)?.into_iter().map(|(n, _)| n.id).collect();
+        let ids = match only {
+            Some(only) => {
+                if only.iter().any(|id| !roots.contains(id)) {
+                    return Err(NotebookError::NotInTrash);
+                }
+                only.to_vec()
+            }
+            None => roots,
+        };
+        purge(c, &ids)
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Links
+// ---------------------------------------------------------------------------
+
+/// Write the note's links again from its body.
+fn set_links(conn: &Connection, id: &str, kind: &str, body: &str) -> R<()> {
+    conn.execute("DELETE FROM note_links WHERE from_note = ?1", [id])?;
+    if kind != "text" {
+        return Ok(());
+    }
+    let mut targets: HashSet<String> = HashSet::new();
+    for t in links::extract(body) {
+        match t {
+            links::Target::Id(to) => {
+                targets.insert(to);
+            }
+            links::Target::Title(title) => {
+                let found: Option<String> = conn
+                    .query_row(
+                        "SELECT id FROM notes WHERE trashed_at IS NULL AND title = ?1 COLLATE NOCASE ORDER BY modified_at DESC LIMIT 1",
+                        [&title],
+                        |r| r.get(0),
+                    )
+                    .optional()?;
+                if let Some(to) = found {
+                    targets.insert(to);
+                }
+            }
+        }
+    }
+    targets.remove(id);
+    for to in targets {
+        conn.execute("INSERT OR IGNORE INTO note_links (from_note, to_note) VALUES (?1, ?2)", params![id, to])?;
+    }
+    Ok(())
+}
+
+/// Live notes whose bodies link to `id`, newest change first.
+pub fn backlinks(conn: &Connection, id: &str) -> R<Vec<NoteRow>> {
+    let mut stmt = conn.prepare(&format!(
+        "SELECT {NOTE_COLS_LIST} FROM note_links l JOIN notes n ON n.id = l.from_note WHERE l.to_note = ?1 AND n.trashed_at IS NULL ORDER BY n.modified_at DESC"
+    ))?;
+    let rows = stmt.query_map([id], note_row)?.collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(rows)
+}
+
+/// The notes `id` links to.
+#[cfg(test)]
+pub fn outgoing(conn: &Connection, id: &str) -> R<Vec<String>> {
+    let mut stmt = conn.prepare("SELECT to_note FROM note_links WHERE from_note = ?1 ORDER BY to_note")?;
+    let rows = stmt.query_map([id], |r| r.get(0))?.collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(rows)
+}
+
+// ---------------------------------------------------------------------------
+// Revisions
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct RevisionRow {
+    pub id: i64,
+    pub note_id: String,
+    pub title: String,
+    pub body: String,
+    pub format: String,
+    pub created_at: i64,
+    pub created_by: String,
+    pub reason: String,
+    pub pinned: bool,
+}
+
+fn revision_row(r: &rusqlite::Row) -> rusqlite::Result<RevisionRow> {
+    Ok(RevisionRow {
+        id: r.get(0)?,
+        note_id: r.get(1)?,
+        title: r.get(2)?,
+        body: r.get(3)?,
+        format: r.get(4)?,
+        created_at: r.get(5)?,
+        created_by: r.get(6)?,
+        reason: r.get(7)?,
+        pinned: r.get(8)?,
+    })
+}
+
+const REV_COLS: &str = "id, note_id, title, body, format, created_at, created_by, reason, pinned";
+
+/// The note's revisions, newest first.
+pub fn revisions(conn: &Connection, note: &str) -> R<Vec<RevisionRow>> {
+    get(conn, note)?;
+    let mut stmt = conn.prepare(&format!("SELECT {REV_COLS} FROM note_revisions WHERE note_id = ?1 ORDER BY id DESC"))?;
+    let rows = stmt.query_map([note], revision_row)?.collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(rows)
+}
+
+pub fn revision(conn: &Connection, note: &str, id: i64) -> R<RevisionRow> {
+    conn.query_row(&format!("SELECT {REV_COLS} FROM note_revisions WHERE note_id = ?1 AND id = ?2"), params![note, id], revision_row)
+        .optional()?
+        .ok_or(NotebookError::NotFound)
+}
+
+/// Make a revision the note's text again (what is there now is kept as a
+/// revision first).
+pub fn restore_revision(conn: &Connection, note: &str, id: i64, by: &str, now: i64) -> R<NoteRow> {
+    tx(conn, |c| {
+        let rev = revision(c, note, id)?;
+        if rev.format != "markdown" {
+            return Err(NotebookError::Invalid("This revision is an imported original, kept to look at"));
+        }
+        update(c, note, &NoteChange { title: Some(rev.title), body: Some(rev.body), by: by.to_string(), snapshot: Some("restore"), ..Default::default() }, now)
+    })
+}
+
+pub fn pin_revision(conn: &Connection, note: &str, id: i64, pinned: bool) -> R<RevisionRow> {
+    revision(conn, note, id)?;
+    conn.execute("UPDATE note_revisions SET pinned = ?3 WHERE note_id = ?1 AND id = ?2", params![note, id, pinned])?;
+    revision(conn, note, id)
+}
+
+// ---------------------------------------------------------------------------
+// Tags and attributes
+// ---------------------------------------------------------------------------
+
+pub fn set_tag(conn: &Connection, id: &str, tag_id: &str, on: bool) -> R<()> {
+    get_live(conn, id)?;
+    let exists: bool = conn.query_row("SELECT EXISTS (SELECT 1 FROM tags WHERE id = ?1)", [tag_id], |r| r.get(0))?;
+    if !exists {
+        return Err(NotebookError::NotFound);
+    }
+    if on {
+        conn.execute("INSERT OR IGNORE INTO note_tags (note_id, tag_id) VALUES (?1, ?2)", params![id, tag_id])?;
+    } else {
+        conn.execute("DELETE FROM note_tags WHERE note_id = ?1 AND tag_id = ?2", params![id, tag_id])?;
+    }
+    Ok(())
+}
+
+/// The tags of these notes.
+pub fn tags_of(conn: &Connection, ids: &[String]) -> R<HashMap<String, Vec<MessageTag>>> {
+    let mut out: HashMap<String, Vec<MessageTag>> = HashMap::new();
+    let mut stmt = conn.prepare(
+        "SELECT nt.note_id, t.id, t.name, t.color, t.keyword FROM note_tags nt JOIN tags t ON t.id = nt.tag_id WHERE nt.note_id = ?1 ORDER BY t.name COLLATE NOCASE",
+    )?;
+    for id in ids {
+        let rows = stmt
+            .query_map([id], |r| Ok((r.get::<_, String>(0)?, MessageTag { id: r.get(1)?, name: r.get(2)?, color: r.get(3)?, keyword: r.get(4)? })))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        for (n, t) in rows {
+            out.entry(n).or_default().push(t);
+        }
+    }
+    Ok(out)
+}
+
+/// Notes with this tag (live).
+pub fn with_tag(conn: &Connection, tag_id: &str) -> R<HashSet<String>> {
+    let mut stmt = conn.prepare("SELECT nt.note_id FROM note_tags nt JOIN notes n ON n.id = nt.note_id WHERE nt.tag_id = ?1 AND n.trashed_at IS NULL")?;
+    let ids = stmt.query_map([tag_id], |r| r.get(0))?.collect::<rusqlite::Result<HashSet<String>>>()?;
+    Ok(ids)
+}
+
+/// A tag merged into another (`tag_jobs`): its notes get the other one.
+pub fn merge_tag(conn: &Connection, from: &str, into: &str) -> Result<(), String> {
+    conn.execute("INSERT OR IGNORE INTO note_tags (note_id, tag_id) SELECT note_id, ?2 FROM note_tags WHERE tag_id = ?1", params![from, into])
+        .map(|_| ())
+        .map_err(|e| format!("Failed to move note tags: {e}"))
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Attribute {
+    pub kind: String,
+    pub name: String,
+    pub value: String,
+}
+
+pub fn attributes(conn: &Connection, id: &str) -> R<Vec<Attribute>> {
+    let mut stmt = conn.prepare("SELECT kind, name, value FROM note_attributes WHERE note_id = ?1 ORDER BY position, id")?;
+    let rows = stmt.query_map([id], |r| Ok(Attribute { kind: r.get(0)?, name: r.get(1)?, value: r.get(2)? }))?.collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(rows)
+}
+
+pub fn add_attribute(conn: &Connection, id: &str, a: &Attribute, position: i64) -> R<()> {
+    conn.execute(
+        "INSERT INTO note_attributes (note_id, kind, name, value, position) VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![id, a.kind, a.name, a.value, position],
+    )?;
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Attachments
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AttachmentRow {
+    pub id: String,
+    pub note_id: String,
+    pub name: String,
+    pub mime: String,
+    pub size: i64,
+    pub sha256: String,
+    pub created_at: i64,
+    pub created_by: String,
+}
+
+fn attachment_row(r: &rusqlite::Row) -> rusqlite::Result<AttachmentRow> {
+    Ok(AttachmentRow {
+        id: r.get(0)?,
+        note_id: r.get(1)?,
+        name: r.get(2)?,
+        mime: r.get(3)?,
+        size: r.get(4)?,
+        sha256: r.get(5)?,
+        created_at: r.get(6)?,
+        created_by: r.get(7)?,
+    })
+}
+
+const ATT_COLS: &str = "id, note_id, name, mime, size, sha256, created_at, created_by";
+
+/// A new attachment: its bytes are the blob `sha256`, placed in the store already.
+#[derive(Debug, Clone, Copy)]
+pub struct NewAttachment<'a> {
+    pub note: &'a str,
+    /// A given id (an import's links name it already).
+    pub id: Option<&'a str>,
+    pub name: &'a str,
+    pub mime: &'a str,
+    pub sha256: &'a str,
+    pub size: u64,
+    pub by: &'a str,
+}
+
+/// Record an attachment, checked against the quota when its blob is new.
+pub fn add_attachment(conn: &Connection, a: NewAttachment, quota: Option<u64>, now: i64) -> R<AttachmentRow> {
+    tx(conn, |c| {
+        get_live(c, a.note)?;
+        crate::files::db::use_blob(c, a.sha256, a.size, quota, now)?;
+        let id = a.id.map(str::to_string).unwrap_or_else(new_id);
+        c.execute(
+            "INSERT INTO note_attachments (id, note_id, name, mime, size, sha256, created_at, created_by) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![id, a.note, a.name, a.mime, a.size as i64, a.sha256, now, a.by],
+        )?;
+        attachment(c, &id)
+    })
+}
+
+pub fn attachment(conn: &Connection, id: &str) -> R<AttachmentRow> {
+    conn.query_row(&format!("SELECT {ATT_COLS} FROM note_attachments WHERE id = ?1"), [id], attachment_row).optional()?.ok_or(NotebookError::NotFound)
+}
+
+pub fn attachments_of(conn: &Connection, note: &str) -> R<Vec<AttachmentRow>> {
+    let mut stmt = conn.prepare(&format!("SELECT {ATT_COLS} FROM note_attachments WHERE note_id = ?1 ORDER BY created_at, id"))?;
+    let rows = stmt.query_map([note], attachment_row)?.collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(rows)
+}
+
+/// Delete an attachment. Returns the blobs to remove.
+pub fn delete_attachment(conn: &Connection, id: &str) -> R<Vec<String>> {
+    tx(conn, |c| {
+        let a = attachment(c, id)?;
+        get_live(c, &a.note_id)?;
+        c.execute("DELETE FROM note_attachments WHERE id = ?1", [id])?;
+        Ok(crate::files::db::release(c, &[a.sha256])?)
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Journal
+// ---------------------------------------------------------------------------
+
+pub const JOURNAL_KEY: &str = "journal_root";
+
+/// A day as `YYYY-MM-DD`, checked.
+pub fn parse_date(date: &str) -> R<chrono::NaiveDate> {
+    chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").map_err(|_| NotebookError::Invalid("Not a date (YYYY-MM-DD)"))
+}
+
+fn meta(conn: &Connection, key: &str) -> R<Option<String>> {
+    Ok(conn.query_row("SELECT value FROM notebook_meta WHERE key = ?1", [key], |r| r.get(0)).optional()?)
+}
+
+pub fn set_meta(conn: &Connection, key: &str, value: &str) -> R<()> {
+    conn.execute("INSERT INTO notebook_meta (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value", params![key, value])?;
+    Ok(())
+}
+
+/// The live note `key` names, if any.
+fn mapped(conn: &Connection, key: &str) -> R<Option<String>> {
+    let id: Option<String> = conn.query_row("SELECT note_id FROM notebook_dates WHERE key = ?1", [key], |r| r.get(0)).optional()?;
+    Ok(match id {
+        Some(id) if get(conn, &id).is_ok_and(|n| n.trashed_at.is_none()) => Some(id),
+        _ => None,
+    })
+}
+
+fn map_date(conn: &Connection, key: &str, note: &str) -> R<()> {
+    conn.execute("INSERT INTO notebook_dates (key, note_id) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET note_id = excluded.note_id", params![key, note])?;
+    Ok(())
+}
+
+/// The journal's top note, when there is one (not in the trash).
+pub fn journal_root_id(conn: &Connection) -> R<Option<String>> {
+    Ok(meta(conn, JOURNAL_KEY)?.filter(|id| get(conn, id).is_ok_and(|n| n.trashed_at.is_none())))
+}
+
+/// The journal's top note (`Journal`), made when there is none (or it is in
+/// the trash).
+pub fn journal_root(conn: &Connection, title: &str, now: i64) -> R<String> {
+    if let Some(id) = meta(conn, JOURNAL_KEY)?
+        && get(conn, &id).is_ok_and(|n| n.trashed_at.is_none())
+    {
+        return Ok(id);
+    }
+    let n = create(conn, &NewNote { title: title.to_string(), by: "web".into(), ..Default::default() }, now)?;
+    set_meta(conn, JOURNAL_KEY, &n.id)?;
+    Ok(n.id)
+}
+
+/// The day note of `date` when there is one.
+pub fn day_note(conn: &Connection, date: &str) -> R<Option<NoteRow>> {
+    parse_date(date)?;
+    mapped(conn, date)?.map(|id| get(conn, &id)).transpose()
+}
+
+/// Titles of the journal's levels: the year, the month ("12 - December"),
+/// the day ("16 - Wednesday"), as Trilium names them.
+pub fn day_titles(d: chrono::NaiveDate) -> (String, String, String) {
+    use chrono::Datelike;
+    (d.format("%Y").to_string(), format!("{:02} - {}", d.month(), d.format("%B")), format!("{:02} - {}", d.day(), d.format("%A")))
+}
+
+/// The day note of `date`, made (with its year and month notes under the
+/// journal's top note) when there is none. `body`: a new day note's text.
+pub fn day_note_or_create(conn: &Connection, date: &str, journal_title: &str, by: &str, now: i64) -> R<(NoteRow, bool)> {
+    let d = parse_date(date)?;
+    tx(conn, |c| {
+        if let Some(id) = mapped(c, date)? {
+            return Ok((get(c, &id)?, false));
+        }
+        let (yt, mt, dt) = day_titles(d);
+        let year_key = &date[..4];
+        let month_key = &date[..7];
+        let year = match mapped(c, year_key)? {
+            Some(id) => id,
+            None => {
+                let root = journal_root(c, journal_title, now)?;
+                let n = create(c, &NewNote { parent: Some(root), title: yt, by: by.to_string(), ..Default::default() }, now)?;
+                map_date(c, year_key, &n.id)?;
+                n.id
+            }
+        };
+        let month = match mapped(c, month_key)? {
+            Some(id) => id,
+            None => {
+                let n = create(c, &NewNote { parent: Some(year), title: mt, by: by.to_string(), ..Default::default() }, now)?;
+                map_date(c, month_key, &n.id)?;
+                n.id
+            }
+        };
+        let n = create(c, &NewNote { parent: Some(month), title: dt, by: by.to_string(), ..Default::default() }, now)?;
+        map_date(c, date, &n.id)?;
+        Ok((n, true))
+    })
+}
+
+/// Map a date key to an existing note (an import's `dateNote` labels).
+pub fn set_date_note(conn: &Connection, key: &str, note: &str) -> R<()> {
+    map_date(conn, key, note)
+}
+
+/// Days between `from` and `to` (inclusive) that have a day note.
+pub fn days_with_notes(conn: &Connection, from: &str, to: &str) -> R<Vec<(String, String)>> {
+    parse_date(from)?;
+    parse_date(to)?;
+    let mut stmt = conn.prepare(
+        "SELECT d.key, d.note_id FROM notebook_dates d JOIN notes n ON n.id = d.note_id
+         WHERE length(d.key) = 10 AND d.key >= ?1 AND d.key <= ?2 AND n.trashed_at IS NULL ORDER BY d.key",
+    )?;
+    let rows = stmt.query_map(params![from, to], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(rows)
+}
+
+/// The date a note is the day note of.
+pub fn date_of(conn: &Connection, note: &str) -> R<Option<String>> {
+    Ok(conn.query_row("SELECT key FROM notebook_dates WHERE note_id = ?1 AND length(key) = 10 LIMIT 1", [note], |r| r.get(0)).optional()?)
+}
+
+// ---------------------------------------------------------------------------
+// Maintenance and the search index's view
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Default, PartialEq)]
+pub struct Maintained {
+    pub revisions: usize,
+    pub purged: usize,
+    pub blobs: Vec<String>,
+}
+
+/// Prune old revisions (as Files versions) and delete what has been in the
+/// trash for `crate::files::retention::TRASH_DAYS`.
+pub fn maintain(conn: &Connection, now: i64) -> R<Maintained> {
+    use crate::files::retention;
+    let mut stmt = conn.prepare("SELECT note_id FROM note_revisions GROUP BY note_id HAVING COUNT(*) > 1")?;
+    let notes: Vec<String> = stmt.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+    let mut drop = Vec::new();
+    for n in notes {
+        let revs: Vec<crate::files::db::VersionRow> = revisions(conn, &n)?
+            .into_iter()
+            .map(|r| crate::files::db::VersionRow {
+                id: r.id,
+                file_id: 0,
+                sha256: String::new(),
+                size: 0,
+                created_at: r.created_at,
+                created_by: r.created_by,
+                note: None,
+                pinned: r.pinned || r.format != "markdown",
+                conflict: r.reason == "conflict",
+                base_version_id: None,
+            })
+            .collect();
+        drop.extend(retention::prune_plan(&revs, None, now));
+    }
+    tx(conn, |c| {
+        for id in &drop {
+            c.execute("DELETE FROM note_revisions WHERE id = ?1", [id])?;
+        }
+        Ok(())
+    })?;
+    let mut stmt = conn.prepare("SELECT id FROM notes WHERE trashed_by = id AND trashed_at < ?1")?;
+    let old: Vec<String> = stmt.query_map([now - retention::TRASH_DAYS * retention::DAY], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+    let blobs = purge(conn, &old)?;
+    Ok(Maintained { revisions: drop.len(), purged: old.len(), blobs })
+}
+
+/// What the search index holds of a note.
+#[derive(Debug, Clone, PartialEq)]
+pub struct IndexDoc {
+    pub id: String,
+    pub title: String,
+    pub body: String,
+    pub tags: Vec<String>,
+    pub modified_at: i64,
+}
+
+/// Live, unprotected notes and their signature (etag and tag ids): what
+/// the index should hold.
+pub fn index_sigs(conn: &Connection) -> R<HashMap<String, String>> {
+    let mut stmt = conn.prepare(
+        "SELECT n.id, n.etag || '|' || COALESCE((SELECT group_concat(tag_id, ',') FROM (SELECT tag_id FROM note_tags WHERE note_id = n.id ORDER BY tag_id)), '')
+         FROM notes n WHERE n.trashed_at IS NULL AND n.protected = 0",
+    )?;
+    let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<HashMap<_, _>>>()?;
+    Ok(rows)
+}
+
+pub fn index_docs(conn: &Connection, ids: &[String]) -> R<Vec<IndexDoc>> {
+    let tags = tags_of(conn, ids)?;
+    let mut out = Vec::with_capacity(ids.len());
+    for id in ids {
+        let Ok(n) = get(conn, id) else { continue };
+        out.push(IndexDoc {
+            id: n.id.clone(),
+            title: n.title,
+            body: n.body,
+            tags: tags.get(id).map(|t| t.iter().map(|t| t.name.clone()).collect()).unwrap_or_default(),
+            modified_at: n.modified_at,
+        });
+    }
+    Ok(out)
+}

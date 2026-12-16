@@ -120,6 +120,8 @@ pub struct SearchEngine {
     chat_epochs: Mutex<std::collections::HashMap<String, u64>>,
     /// Files indexes opened before, by user (see `super::files`).
     files_open: Mutex<std::collections::HashMap<String, super::files::FilesIndex>>,
+    /// Notebook indexes opened before, by user (see `crate::notebook::index`).
+    notebook_open: Mutex<std::collections::HashMap<String, crate::notebook::index::NotebookIndex>>,
 }
 
 /// Most user indexes kept open; beyond that the cache starts over.
@@ -171,6 +173,10 @@ fn chat_lock_key(user_hash: &str) -> String {
 }
 
 /// The write lock key of a user's Files index.
+fn notebook_lock_key(user_hash: &str) -> String {
+    format!("{user_hash}|notebook")
+}
+
 fn files_lock_key(user_hash: &str) -> String {
     format!("{user_hash}|files")
 }
@@ -254,6 +260,7 @@ impl SearchEngine {
             chat_open: Mutex::new(std::collections::HashMap::new()),
             chat_epochs: Mutex::new(std::collections::HashMap::new()),
             files_open: Mutex::new(std::collections::HashMap::new()),
+            notebook_open: Mutex::new(std::collections::HashMap::new()),
         }
     }
 
@@ -275,6 +282,33 @@ impl SearchEngine {
         drop(write_lock(&chat_lock_key(user_hash)).lock().unwrap_or_else(|e| e.into_inner()));
         self.files_open.lock().unwrap_or_else(|e| e.into_inner()).remove(user_hash);
         drop(write_lock(&files_lock_key(user_hash)).lock().unwrap_or_else(|e| e.into_inner()));
+        self.notebook_open.lock().unwrap_or_else(|e| e.into_inner()).remove(user_hash);
+        drop(write_lock(&notebook_lock_key(user_hash)).lock().unwrap_or_else(|e| e.into_inner()));
+    }
+
+    fn notebook_dir(&self, user_hash: &str) -> PathBuf {
+        self.base_dir.join(user_hash).join("tantivy-notebook")
+    }
+
+    /// The user's notebook index (`DATA_DIR/<user>/tantivy-notebook/`),
+    /// opened (or created) on first use and then kept.
+    pub fn open_notebook_index(&self, user_hash: &str) -> Result<crate::notebook::index::NotebookIndex, String> {
+        if self.gate.is_deleted(user_hash) {
+            return Err("This user's data is being removed".to_string());
+        }
+        if !crate::db::pool::valid_user_hash(user_hash) {
+            return Err("Not a user".to_string());
+        }
+        let mut open = self.notebook_open.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(ix) = open.get(user_hash) {
+            return Ok(ix.clone());
+        }
+        let ix = crate::notebook::index::NotebookIndex::open(&self.notebook_dir(user_hash), write_lock(&notebook_lock_key(user_hash)))?;
+        if open.len() >= MAX_OPEN_INDEXES {
+            open.clear();
+        }
+        open.insert(user_hash.to_string(), ix.clone());
+        Ok(ix)
     }
 
     fn files_dir(&self, user_hash: &str) -> PathBuf {

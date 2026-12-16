@@ -34,6 +34,7 @@ mod link_proxy;
 mod mail_transport;
 mod mfa;
 mod mute;
+mod notebook;
 mod net_guard;
 mod ocr;
 mod office_preview;
@@ -556,6 +557,8 @@ async fn server_main() -> Result<(), Box<dyn std::error::Error>> {
     files::sharing::spawn_prune(config.clone(), Arc::clone(&server_db));
     // Files search: the text inside files, and reading what is not read yet.
     files::text::spawn(config.clone(), search_engine.clone(), Arc::clone(&db_pool_manager));
+    // Notes (NOTES_ENABLED): old revisions and the notebook's trash.
+    notebook::spawn_sweep(config.clone(), Arc::clone(&db_pool_manager), search_engine.clone());
     // Imports into Files (Google Drive, Takeout) that were running.
     files_import::spawn_resume(files_import::Env::new(config.clone(), Arc::clone(&db_pool_manager), Arc::clone(&server_db), Arc::clone(&event_bus)));
 

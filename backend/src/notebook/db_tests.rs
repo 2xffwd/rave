@@ -1,0 +1,458 @@
+//! The notebook's rows: the tree with clones and no cycles, the trash with
+//! clones elsewhere, links and backlinks, revisions and conflicts, tags,
+//! attachments sharing the Files blobs, day notes, hidden notes, the export
+//! and a Trilium import.
+
+use std::collections::HashSet;
+use std::io::Write;
+
+use super::db::*;
+use crate::db::pool::open_test_db;
+
+const T: i64 = 1_800_000_000;
+
+fn note(c: &rusqlite::Connection, parent: Option<&str>, title: &str) -> String {
+    create(c, &NewNote { parent: parent.map(str::to_string), title: title.into(), by: "web".into(), ..Default::default() }, T).unwrap().id
+}
+
+fn titles(c: &rusqlite::Connection, parent: Option<&str>) -> Vec<String> {
+    children(c, parent).unwrap().into_iter().map(|k| k.note.title).collect()
+}
+
+#[test]
+fn notes_go_in_order_and_move() {
+    let c = open_test_db();
+    let a = note(&c, None, "A");
+    let b = note(&c, None, "B");
+    let first = create(&c, &NewNote { title: "First".into(), index: Some(0), by: "web".into(), ..Default::default() }, T).unwrap();
+    assert_eq!(titles(&c, None), ["First", "A", "B"]);
+    let x = note(&c, Some(&a), "x");
+    let kids = children(&c, None).unwrap();
+    assert_eq!(kids[1].children, 1);
+    // Move x to the top, between First and A.
+    let e = live_entries(&c, &x).unwrap()[0].id;
+    move_entry(&c, e, None, Some(1)).unwrap();
+    assert_eq!(titles(&c, None), ["First", "x", "A", "B"]);
+    assert!(titles(&c, Some(&a)).is_empty());
+    // Reorder within the same parent.
+    let eb = live_entries(&c, &b).unwrap()[0].id;
+    move_entry(&c, eb, None, Some(0)).unwrap();
+    assert_eq!(titles(&c, None), ["B", "First", "x", "A"]);
+    assert!(matches!(create(&c, &NewNote { parent: Some("nope".into()), title: "y".into(), by: "web".into(), ..Default::default() }, T), Err(NotebookError::NotFound)));
+    let _ = first;
+}
+
+#[test]
+fn clones_are_places_and_cycles_are_refused() {
+    let c = open_test_db();
+    let p = note(&c, None, "Projects");
+    let g = note(&c, Some(&p), "Garden");
+    let s = note(&c, Some(&g), "Seeds");
+    let w = note(&c, None, "Week");
+    let e = clone_to(&c, &s, Some(&w), None, Some("This week")).unwrap();
+    assert_eq!(e.prefix.as_deref(), Some("This week"));
+    assert_eq!(titles(&c, Some(&w)), ["Seeds"]);
+    assert_eq!(children(&c, Some(&w)).unwrap()[0].places, 2);
+    let places = paths(&c, &s).unwrap();
+    let shown: Vec<Vec<String>> = places.iter().map(|(_, p)| p.iter().map(|(_, t)| t.clone()).collect()).collect();
+    assert_eq!(shown, vec![vec!["Projects".to_string(), "Garden".to_string()], vec!["Week".to_string()]]);
+    // Once per parent.
+    assert_eq!(clone_to(&c, &s, Some(&w), None, None), Err(NotebookError::Exists));
+    // Never below itself, also through a clone.
+    assert_eq!(clone_to(&c, &p, Some(&s), None, None), Err(NotebookError::Cycle));
+    assert_eq!(clone_to(&c, &p, Some(&p), None, None), Err(NotebookError::Cycle));
+    let ep = live_entries(&c, &p).unwrap()[0].id;
+    assert_eq!(move_entry(&c, ep, Some(&g), None).map(|_| ()), Err(NotebookError::Cycle));
+    clone_to(&c, &w, Some(&g), None, None).unwrap();
+    // Week is below Garden now: Garden may not go below Week.
+    let eg = live_entries(&c, &g).unwrap()[0].id;
+    assert_eq!(move_entry(&c, eg, Some(&w), None).map(|_| ()), Err(NotebookError::Cycle));
+}
+
+#[test]
+fn removing_a_place_keeps_the_note_until_the_last_and_the_trash_respects_clones() {
+    let c = open_test_db();
+    let p = note(&c, None, "Projects");
+    let a = note(&c, Some(&p), "A");
+    let b = note(&c, Some(&a), "B");
+    let shared = note(&c, Some(&a), "Shared");
+    let other = note(&c, None, "Other");
+    clone_to(&c, &shared, Some(&other), None, None).unwrap();
+    // Remove Shared from A: it stays in Other.
+    let in_a = live_entries(&c, &shared).unwrap().into_iter().find(|e| e.parent_id.as_deref() == Some(&a)).unwrap();
+    assert!(remove_entry(&c, in_a.id, T).unwrap().is_empty());
+    clone_to(&c, &shared, Some(&a), None, None).unwrap();
+    // Trash Projects: A and B go, Shared stays (it is in Other too).
+    let gone = trash(&c, &p, T + 1).unwrap();
+    assert_eq!(gone.iter().cloned().collect::<HashSet<_>>(), [p.clone(), a.clone(), b.clone()].into_iter().collect());
+    assert!(get(&c, &shared).unwrap().trashed_at.is_none());
+    assert_eq!(live_entries(&c, &shared).unwrap().len(), 1, "its place below A is not live");
+    assert_eq!(titles(&c, None), ["Other"]);
+    let t = list_trash(&c).unwrap();
+    assert_eq!(t.len(), 1);
+    assert_eq!((t[0].0.title.as_str(), t[0].1), ("Projects", 3));
+    // Only what the user trashed restores.
+    assert_eq!(restore(&c, &a), Err(NotebookError::NotInTrash));
+    restore(&c, &p).unwrap();
+    assert_eq!(titles(&c, Some(&a)), ["B", "Shared"]);
+    // The last place of B: removing it trashes it.
+    let eb = live_entries(&c, &b).unwrap()[0].id;
+    assert_eq!(remove_entry(&c, eb, T + 2).unwrap(), vec![b.clone()]);
+    // Its parent gone for good: it comes back at the top.
+    trash(&c, &a, T + 3).unwrap();
+    let shas = empty_trash(&c, Some(std::slice::from_ref(&a))).unwrap();
+    assert!(shas.is_empty());
+    assert!(get(&c, &a).is_err());
+    restore(&c, &b).unwrap();
+    assert!(titles(&c, None).contains(&"B".to_string()));
+    // Shared survived A's deletion (it is in Other).
+    assert_eq!(titles(&c, Some(&other)), ["Shared"]);
+}
+
+#[test]
+fn links_and_backlinks_follow_the_bodies() {
+    let c = open_test_db();
+    let a = note(&c, None, "Shopping list");
+    let b = note(&c, None, "Plan");
+    let n = update(&c, &b, &NoteChange { body: Some(format!("See [list](note:{a}) and [[Shopping list]] and [[Nowhere]]")), by: "web".into(), ..Default::default() }, T).unwrap();
+    assert_eq!(outgoing(&c, &b).unwrap(), vec![a.clone()]);
+    assert_eq!(backlinks(&c, &a).unwrap().into_iter().map(|n| n.id).collect::<Vec<_>>(), vec![b.clone()]);
+    // A link in code does not count; the body changed, the links follow.
+    update(&c, &b, &NoteChange { body: Some("`[[Shopping list]]`".into()), if_match: Some(n.etag), by: "web".into(), ..Default::default() }, T + 1).unwrap();
+    assert!(backlinks(&c, &a).unwrap().is_empty());
+    // A trashed note's links do not show.
+    update(&c, &b, &NoteChange { body: Some(format!("[x](note:{a})")), by: "web".into(), ..Default::default() }, T + 2).unwrap();
+    trash(&c, &b, T + 3).unwrap();
+    assert!(backlinks(&c, &a).unwrap().is_empty());
+}
+
+#[test]
+fn revisions_conflicts_and_restore() {
+    let c = open_test_db();
+    let id = note(&c, None, "Draft");
+    let n = update(&c, &id, &NoteChange { body: Some("one".into()), by: "web".into(), ..Default::default() }, T).unwrap();
+    // A save right after another by the same client: no new revision.
+    let n = update(&c, &id, &NoteChange { body: Some("two".into()), if_match: Some(n.etag), by: "web".into(), ..Default::default() }, T + 5).unwrap();
+    assert_eq!(revisions(&c, &id).unwrap().len(), 1, "the first text was kept when the empty note got one");
+    // Ten minutes on: what was there becomes a revision.
+    let n = update(&c, &id, &NoteChange { body: Some("three".into()), if_match: Some(n.etag.clone()), by: "web".into(), ..Default::default() }, T + REVISION_INTERVAL + 10).unwrap();
+    let revs = revisions(&c, &id).unwrap();
+    assert_eq!(revs[0].body, "two");
+    // A stale save is kept as a conflict revision, nothing else changes.
+    let stale = update(&c, &id, &NoteChange { body: Some("from an old tab".into()), if_match: Some("old".into()), by: "web".into(), ..Default::default() }, T + 700);
+    let Err(NotebookError::Conflict(rid)) = stale else { panic!("{stale:?}") };
+    assert_eq!(revision(&c, &id, rid).unwrap().reason, "conflict");
+    assert_eq!(get(&c, &id).unwrap().body, "three");
+    // An agent's write always keeps what was there.
+    let before = revisions(&c, &id).unwrap().len();
+    update(&c, &id, &NoteChange { body: Some("agent".into()), if_match: Some(n.etag), by: "mcp:t1".into(), snapshot: Some("agent"), ..Default::default() }, T + 701).unwrap();
+    assert_eq!(revisions(&c, &id).unwrap().len(), before + 1);
+    // Restore: the current text is kept first.
+    let two = revisions(&c, &id).unwrap().into_iter().find(|r| r.body == "two").unwrap();
+    let n = restore_revision(&c, &id, two.id, "web", T + 800).unwrap();
+    assert_eq!(n.body, "two");
+    assert_eq!(revisions(&c, &id).unwrap()[0].body, "agent");
+    // An imported original (HTML) is to look at only.
+    let h = keep_revision(&c, &id, Kept { title: "Draft", body: "<p>x</p>", format: "html", by: "import", reason: "import" }, T).unwrap();
+    assert!(matches!(restore_revision(&c, &id, h, "web", T + 900), Err(NotebookError::Invalid(_))));
+}
+
+#[test]
+fn bodies_are_sanitised_on_save() {
+    let c = open_test_db();
+    let n = create(&c, &NewNote { title: "x".into(), body: "<script>alert(1)</script> <mark>ok</mark>".into(), by: "web".into(), ..Default::default() }, T).unwrap();
+    assert_eq!(n.body, "&lt;script>alert(1)&lt;/script> <mark>ok</mark>");
+    // A code note is source, kept as it is.
+    let code = create(&c, &NewNote { title: "c".into(), body: "<script>".into(), kind: Some("code".into()), lang: Some("html".into()), by: "web".into(), ..Default::default() }, T).unwrap();
+    assert_eq!(code.body, "<script>");
+    assert!(matches!(create(&c, &NewNote { title: "x".into(), kind: Some("canvas".into()), by: "web".into(), ..Default::default() }, T), Err(NotebookError::Invalid(_))));
+}
+
+#[test]
+fn day_notes_are_made_under_the_journal_once() {
+    let c = open_test_db();
+    let (d, made) = day_note_or_create(&c, "2026-12-16", "Journal", "web", T).unwrap();
+    assert!(made);
+    assert_eq!(d.title, "16 - Wednesday");
+    let (again, made) = day_note_or_create(&c, "2026-12-16", "Journal", "web", T).unwrap();
+    assert!(!made);
+    assert_eq!(again.id, d.id);
+    let (other, _) = day_note_or_create(&c, "2026-12-01", "Journal", "web", T).unwrap();
+    let path: Vec<String> = paths(&c, &other.id).unwrap()[0].1.iter().map(|(_, t)| t.clone()).collect();
+    assert_eq!(path, ["Journal", "2026", "12 - December"]);
+    assert_eq!(titles(&c, None), ["Journal"]);
+    assert_eq!(days_with_notes(&c, "2026-12-01", "2026-12-31").unwrap().len(), 2);
+    assert_eq!(date_of(&c, &d.id).unwrap().as_deref(), Some("2026-12-16"));
+    assert!(day_note(&c, "2026-13-01").is_err());
+    // A day note in the trash: a new one is made.
+    trash(&c, &d.id, T).unwrap();
+    let (fresh, made) = day_note_or_create(&c, "2026-12-16", "Journal", "web", T).unwrap();
+    assert!(made && fresh.id != d.id);
+}
+
+#[test]
+fn hidden_notes_hide_what_is_below_them() {
+    let c = open_test_db();
+    let private = note(&c, None, "Private");
+    let inner = note(&c, Some(&private), "Diary");
+    let open = note(&c, None, "Open");
+    update(&c, &private, &NoteChange { hidden: Some(true), by: "web".into(), ..Default::default() }, T).unwrap();
+    let h = hidden_ids(&c).unwrap();
+    assert!(h.contains(&private) && h.contains(&inner) && !h.contains(&open));
+    // A clone of an open note below a hidden one hides it too (privacy first).
+    clone_to(&c, &open, Some(&private), None, None).unwrap();
+    assert!(hidden_ids(&c).unwrap().contains(&open));
+}
+
+fn att<'a>(note: &'a str, name: &'a str, sha: &'a str, size: u64) -> NewAttachment<'a> {
+    NewAttachment { note, id: None, name, mime: "image/png", sha256: sha, size, by: "web" }
+}
+
+#[test]
+fn attachments_share_the_files_blobs_and_quota() {
+    let c = open_test_db();
+    let n = note(&c, None, "Pics");
+    let sha = "ab".repeat(32);
+    let a = add_attachment(&c, att(&n, "a.png", &sha, 10), Some(100), T).unwrap();
+    // The same bytes again count once; the quota stops new bytes.
+    add_attachment(&c, att(&n, "b.png", &sha, 10), Some(100), T).unwrap();
+    assert_eq!(add_attachment(&c, att(&n, "big", &"cd".repeat(32), 95), Some(100), T).map(|_| ()), Err(NotebookError::OverQuota));
+    assert_eq!(crate::files::db::usage(&c).unwrap().used, 10);
+    assert_eq!(crate::files::db::usage(&c).unwrap().trash, 0, "not trash in Files' eyes");
+    assert!(crate::files::db::blob_shas(&c).unwrap().contains(&sha), "the Files orphan sweep knows it");
+    assert!(delete_attachment(&c, &a.id).unwrap().is_empty(), "still used");
+    trash(&c, &n, T).unwrap();
+    assert_eq!(empty_trash(&c, None).unwrap(), vec![sha]);
+    assert_eq!(crate::files::db::usage(&c).unwrap().used, 0);
+}
+
+#[test]
+fn tags_and_the_index_view() {
+    let c = open_test_db();
+    crate::db::tags::create_tag(&c, "t1", "Home", "#fff").unwrap();
+    let n = note(&c, None, "Garden");
+    let sig0 = index_sigs(&c).unwrap()[&n].clone();
+    set_tag(&c, &n, "t1", true).unwrap();
+    assert_ne!(index_sigs(&c).unwrap()[&n], sig0, "a tag changes what the index holds");
+    assert_eq!(index_docs(&c, std::slice::from_ref(&n)).unwrap()[0].tags, ["Home"]);
+    assert_eq!(with_tag(&c, "t1").unwrap().len(), 1);
+    assert_eq!(set_tag(&c, &n, "nope", true), Err(NotebookError::NotFound));
+    trash(&c, &n, T).unwrap();
+    assert!(index_sigs(&c).unwrap().is_empty());
+}
+
+#[test]
+fn maintenance_prunes_revisions_and_the_old_trash() {
+    let c = open_test_db();
+    let n = note(&c, None, "Old");
+    for i in 0..5 {
+        keep_revision(&c, &n, Kept { title: "Old", body: &format!("v{i}"), format: "markdown", by: "web", reason: "interval" }, T - 40 * 86_400 + i * 60).unwrap();
+    }
+    let gone = note(&c, None, "Gone");
+    trash(&c, &gone, T - 31 * 86_400).unwrap();
+    let m = maintain(&c, T).unwrap();
+    assert_eq!(m.purged, 1);
+    assert_eq!(m.revisions, 0, "the newest 20 of old ones stay");
+    assert!(get(&c, &gone).is_err());
+}
+
+// ---------------------------------------------------------------------------
+// Export and the Trilium import
+// ---------------------------------------------------------------------------
+
+#[test]
+fn export_writes_markdown_with_clones_and_relative_links() {
+    let c = open_test_db();
+    let root = note(&c, None, "Projects");
+    let a = note(&c, Some(&root), "Garden: plan");
+    let b = note(&c, Some(&root), "Seeds");
+    update(&c, &a, &NoteChange { body: Some(format!("Buy [seeds](note:{b}).\n")), by: "web".into(), ..Default::default() }, T).unwrap();
+    clone_to(&c, &b, Some(&a), None, None).unwrap();
+    let mut buf = std::io::Cursor::new(Vec::new());
+    let out = super::export::write_zip(&c, Some(&root), &|_| None, &mut buf).unwrap();
+    assert_eq!((out.notes, out.clones), (3, 1));
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(buf.into_inner())).unwrap();
+    let names: HashSet<String> = zip.file_names().filter_map(Result::ok).map(|n| n.to_string()).collect();
+    for n in ["Projects.md", "Projects/Garden_ plan.md", "Projects/Seeds.md", "Projects/Garden_ plan/Seeds.md", "rave-notebook.json"] {
+        assert!(names.contains(n), "{n} in {names:?}");
+    }
+    let mut text = String::new();
+    std::io::Read::read_to_string(&mut zip.by_name("Projects/Garden_ plan.md").unwrap(), &mut text).unwrap();
+    // Seeds is met first below Garden (depth first): written whole there.
+    assert!(text.contains("](<Garden_ plan/Seeds.md>)"), "{text}");
+    assert!(text.starts_with("---\nid: "));
+    let mut stub = String::new();
+    std::io::Read::read_to_string(&mut zip.by_name("Projects/Seeds.md").unwrap(), &mut stub).unwrap();
+    assert!(stub.contains("clone_of:"), "{stub}");
+}
+
+/// A small Trilium-like export: a top note with a text child (HTML with a
+/// link, a picture attachment, a colour and a todo list), a code note, an
+/// image note, a canvas note, a clone, labels and a day note.
+fn trilium_zip(dir: &std::path::Path) -> std::path::PathBuf {
+    let meta: serde_json::Value = serde_json::from_str(r##"{
+        "formatVersion": 2,
+        "appVersion": "0.108.1",
+        "files": [{
+            "isClone": false, "noteId": "rootAAAA", "notePath": ["rootAAAA"], "title": "Home base", "notePosition": 10,
+            "prefix": null, "isExpanded": true, "type": "text", "mime": "text/html", "format": "html",
+            "dataFileName": "Home base.html", "dirFileName": "Home base",
+            "attributes": [{ "type": "label", "name": "calendarRoot", "value": "", "isInheritable": false, "position": 10 }],
+            "attachments": [],
+            "children": [
+                {
+                    "isClone": false, "noteId": "textBBBB", "notePath": ["rootAAAA", "textBBBB"], "title": "Recipes", "notePosition": 10,
+                    "prefix": "Food", "type": "text", "mime": "text/html", "format": "html", "dataFileName": "Recipes.html",
+                    "attributes": [
+                        { "type": "label", "name": "cooking", "value": "" },
+                        { "type": "label", "name": "rating", "value": "5" },
+                        { "type": "relation", "name": "seeAlso", "value": "codeCCCC" },
+                        { "type": "label", "name": "iconClass", "value": "bx bx-food" }
+                    ],
+                    "attachments": [{ "attachmentId": "attDDDD", "title": "photo.png", "role": "image", "mime": "image/png", "dataFileName": "Recipes_photo.png" }]
+                },
+                {
+                    "isClone": false, "noteId": "codeCCCC", "notePath": ["rootAAAA", "codeCCCC"], "title": "Script", "notePosition": 20,
+                    "type": "code", "mime": "text/x-python", "dataFileName": "Script.py",
+                    "attributes": [{ "type": "label", "name": "excludeFromLlm", "value": "" }]
+                },
+                {
+                    "isClone": false, "noteId": "imgEEEE", "notePath": ["rootAAAA", "imgEEEE"], "title": "Diagram", "notePosition": 30,
+                    "type": "image", "mime": "image/png", "dataFileName": "Diagram.png"
+                },
+                {
+                    "isClone": false, "noteId": "canvFFFF", "notePath": ["rootAAAA", "canvFFFF"], "title": "Sketch", "notePosition": 40,
+                    "type": "canvas", "mime": "application/json", "dataFileName": "Sketch.json"
+                },
+                {
+                    "isClone": false, "noteId": "dayGGGG", "notePath": ["rootAAAA", "dayGGGG"], "title": "16 - Wednesday", "notePosition": 50,
+                    "type": "text", "mime": "text/html", "format": "html", "dataFileName": "16 - Wednesday.html",
+                    "attributes": [{ "type": "label", "name": "dateNote", "value": "2026-12-16" }],
+                    "children": [
+                        { "isClone": true, "noteId": "textBBBB", "notePath": ["rootAAAA", "dayGGGG", "textBBBB"], "title": "Recipes", "prefix": "Today", "dataFileName": "Recipes.clone.html" }
+                    ]
+                }
+            ]
+        }]
+    }"##).unwrap();
+    let path = dir.join("export.zip");
+    let mut z = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+    let o = zip::write::SimpleFileOptions::default();
+    let mut put = |name: &str, data: &[u8]| {
+        z.start_file(name, o).unwrap();
+        z.write_all(data).unwrap();
+    };
+    put("!!!meta.json", meta.to_string().as_bytes());
+    put("Home base.html", b"<html><head><title>Home base</title></head><body><div class=\"content\"><h1>Home base</h1><div class=\"ck-content\"><p>Start here. See <a href=\"Home%20base/Recipes.html\">recipes</a> and <a href=\"#root/rootAAAA/missingX\">gone</a>.</p></div></div></body></html>");
+    put(
+        "Home base/Recipes.html",
+        b"<div class=\"ck-content\"><h2>Soup</h2><p><span style=\"color:hsl(0,75%,60%);font-size:20px\">Hot</span> soup.</p>\
+          <figure class=\"image\"><img src=\"Recipes_photo.png\" alt=\"Bowl\"></figure>\
+          <ul class=\"todo-list\"><li><label class=\"todo-list__label\"><input type=\"checkbox\" checked=\"checked\" disabled=\"disabled\"><span class=\"todo-list__label__description\">Buy leeks</span></label></li></ul>\
+          <p>The <a href=\"Script.py\">script</a>.</p><script>alert(1)</script></div>",
+    );
+    put("Home base/Recipes_photo.png", b"\x89PNG\r\n\x1a\nfake-photo");
+    put("Home base/Script.py", b"print('hi')\n");
+    put("Home base/Diagram.png", b"\x89PNG\r\n\x1a\nfake-diagram");
+    put("Home base/Sketch.json", b"{\"elements\":[]}");
+    put("Home base/16 - Wednesday.html", b"<p>A good day.</p>");
+    z.finish().unwrap();
+    path
+}
+
+struct MemSink(std::sync::Mutex<Vec<(String, String, usize)>>);
+
+impl super::trilium::Sink for MemSink {
+    fn put(&self, conn: &rusqlite::Connection, note: &str, att: &str, name: &str, mime: &str, data: Vec<u8>) -> Result<bool, String> {
+        use sha2::Digest;
+        let sha: String = sha2::Sha256::digest(&data).iter().map(|b| format!("{b:02x}")).collect();
+        add_attachment(conn, NewAttachment { note, id: Some(att), name, mime, sha256: &sha, size: data.len() as u64, by: "import" }, None, T).map_err(|e| format!("{e:?}"))?;
+        self.0.lock().unwrap().push((note.to_string(), name.to_string(), data.len()));
+        Ok(true)
+    }
+    fn max(&self) -> u64 {
+        1 << 20
+    }
+}
+
+#[test]
+fn a_trilium_export_is_imported_with_clones_links_tags_and_attachments() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let path = trilium_zip(dir.path());
+    let c = open_test_db();
+    let target = note(&c, None, "Imported");
+    let sink = MemSink(Default::default());
+    let mut seen = Vec::new();
+    let (s, root) = super::trilium::import(&c, &path, Some(&target), &sink, &mut |d, t| seen.push((d, t)), T).unwrap();
+    assert_eq!(s.notes, 6);
+    assert_eq!(s.clones, 1);
+    assert_eq!(s.attachments, 3, "the photo, the image note's picture, the canvas data");
+    assert_eq!(s.unsupported, 1);
+    assert_eq!(s.lossy, 1, "the font size");
+    assert_eq!(s.lossy_titles, ["Recipes"]);
+    assert_eq!(s.broken_links, 1);
+    assert_eq!(s.day_notes, 1);
+    assert_eq!(seen.last(), Some(&(7, 7)));
+    let root = root.unwrap();
+    assert_eq!(titles(&c, Some(&target)), ["Home base"]);
+    assert_eq!(titles(&c, Some(&root)), ["Recipes", "Script", "Diagram", "Sketch", "16 - Wednesday"]);
+
+    let kids = children(&c, Some(&root)).unwrap();
+    let id_of = |t: &str| kids.iter().find(|k| k.note.title == t).unwrap().note.id.clone();
+    let (recipes, script, day) = (id_of("Recipes"), id_of("Script"), id_of("16 - Wednesday"));
+    // The home page links to Recipes (a relative link), the broken one is text.
+    let home = get(&c, &root).unwrap();
+    assert_eq!(home.body, format!("Start here. See [recipes](note:{recipes}) and gone.\n"));
+    assert_eq!(backlinks(&c, &recipes).unwrap()[0].id, root);
+    // Recipes: Markdown with the colour kept, the picture an attachment, the
+    // todo a checkbox, the code note linked, no script; its prefix kept.
+    let r = get(&c, &recipes).unwrap();
+    let att = attachments_of(&c, &recipes).unwrap();
+    assert_eq!(att[0].name, "photo.png");
+    assert_eq!(
+        r.body,
+        format!(
+            "## Soup\n\n<span style=\"color:hsl(0,75%,60%)\">Hot</span> soup.\n\n![Bowl](attachment:{})\n\n- [x] Buy leeks\n\nThe [script](note:{script}).\n",
+            att[0].id
+        )
+    );
+    assert_eq!(kids[0].entry.prefix.as_deref(), Some("Food"));
+    assert_eq!(revisions(&c, &recipes).unwrap()[0].format, "html", "the lossy note keeps its original");
+    // Labels: a tag, attributes (the relation pointing at the new note).
+    assert_eq!(tags_of(&c, std::slice::from_ref(&recipes)).unwrap()[&recipes][0].name, "cooking");
+    let attrs = attributes(&c, &recipes).unwrap();
+    assert!(attrs.contains(&Attribute { kind: "label".into(), name: "rating".into(), value: "5".into() }));
+    assert!(attrs.contains(&Attribute { kind: "relation".into(), name: "seeAlso".into(), value: script.clone() }));
+    assert!(attrs.iter().any(|a| a.name == "iconClass"));
+    // The code note, hidden from agents.
+    let code = get(&c, &script).unwrap();
+    assert_eq!((code.kind.as_str(), code.lang.as_deref(), code.body.as_str(), code.hidden), ("code", Some("python"), "print('hi')\n", true));
+    // The image note shows its picture; the canvas says what it was.
+    let diagram = get(&c, &id_of("Diagram")).unwrap();
+    assert!(diagram.body.starts_with("![Diagram](attachment:"));
+    assert!(get(&c, &id_of("Sketch")).unwrap().body.contains("*canvas*"));
+    // The journal: the calendar root and the day note.
+    assert_eq!(journal_root_id(&c).unwrap().as_deref(), Some(root.as_str()));
+    assert_eq!(day_note(&c, "2026-12-16").unwrap().unwrap().id, day);
+    // The clone: Recipes is below the day too, with its prefix.
+    let below_day = children(&c, Some(&day)).unwrap();
+    assert_eq!(below_day[0].note.id, recipes);
+    assert_eq!(below_day[0].entry.prefix.as_deref(), Some("Today"));
+    assert_eq!(below_day[0].places, 2);
+}
+
+#[test]
+fn not_a_trilium_export_is_refused() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let path = dir.path().join("x.zip");
+    let mut z = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+    z.start_file("a.txt", zip::write::SimpleFileOptions::default()).unwrap();
+    z.write_all(b"x").unwrap();
+    z.finish().unwrap();
+    let c = open_test_db();
+    let sink = MemSink(Default::default());
+    let err = super::trilium::import(&c, &path, None, &sink, &mut |_, _| {}, T).unwrap_err();
+    assert!(err.contains("!!!meta.json"), "{err}");
+    std::fs::write(&path, b"not a zip").unwrap();
+    assert!(super::trilium::import(&c, &path, None, &sink, &mut |_, _| {}, T).is_err());
+}

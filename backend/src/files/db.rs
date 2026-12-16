@@ -303,7 +303,8 @@ pub struct Usage {
     pub files: u64,
     pub folders: u64,
     pub versions: u64,
-    /// Bytes only the trash keeps (gone when it is emptied).
+    /// Bytes only the trash keeps (gone when it is emptied); the notebook's
+    /// attachments are in `used`, never here.
     pub trash: u64,
 }
 
@@ -317,7 +318,8 @@ pub fn usage(conn: &Connection) -> R<Usage> {
     let versions: i64 = conn.query_row("SELECT COUNT(*) FROM file_versions", [], |r| r.get(0))?;
     let trash: i64 = conn.query_row(
         "SELECT COALESCE(SUM(b.size), 0) FROM file_blobs b WHERE NOT EXISTS (
-             SELECT 1 FROM file_versions v JOIN files f ON f.id = v.file_id WHERE v.sha256 = b.sha256 AND f.trashed_at IS NULL)",
+             SELECT 1 FROM file_versions v JOIN files f ON f.id = v.file_id WHERE v.sha256 = b.sha256 AND f.trashed_at IS NULL)
+         AND NOT EXISTS (SELECT 1 FROM note_attachments a WHERE a.sha256 = b.sha256)",
         [],
         |r| r.get(0),
     )?;
@@ -499,7 +501,7 @@ impl OnExisting {
 }
 
 /// Record a use of the blob, checking the quota when it is new.
-fn use_blob(conn: &Connection, sha256: &str, size: u64, quota: Option<u64>, now: i64) -> R<()> {
+pub(crate) fn use_blob(conn: &Connection, sha256: &str, size: u64, quota: Option<u64>, now: i64) -> R<()> {
     let known = conn.execute("UPDATE file_blobs SET refcount = refcount + 1 WHERE sha256 = ?1", [sha256])? > 0;
     if known {
         return Ok(());
@@ -519,7 +521,7 @@ fn use_blob(conn: &Connection, sha256: &str, size: u64, quota: Option<u64>, now:
 
 /// Drop one use of each blob (one entry per version removed). Returns the
 /// blobs no version uses any more (their rows are gone; remove the files).
-fn release(conn: &Connection, shas: &[String]) -> R<Vec<String>> {
+pub(crate) fn release(conn: &Connection, shas: &[String]) -> R<Vec<String>> {
     let mut gone = Vec::new();
     for sha in shas {
         conn.execute("UPDATE file_blobs SET refcount = refcount - 1 WHERE sha256 = ?1", [sha])?;

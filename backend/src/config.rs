@@ -646,6 +646,14 @@ pub struct AppConfig {
     #[serde(default = "default_true")]
     pub files_sharing: bool,
 
+    /// `NOTES_ENABLED`: Notes, each user's notebook (`crate::notebook`,
+    /// `/api/notebook`): a tree of Markdown notes with clones, links and
+    /// backlinks, tags, revisions, a trash, attachments (in the Files store,
+    /// counted in the Files quota) and day notes. On by default; not in the
+    /// demo.
+    #[serde(default = "default_true")]
+    pub notes_enabled: bool,
+
     /// When search also asks the IMAP server (Dovecot FTS) for body matches:
     /// `auto` (default) until Rave's own index covers the mailbox (bodies and,
     /// with TIKA_URL, attachments), `always`, or `off`.
@@ -1043,6 +1051,12 @@ impl AppConfig {
     /// Public links to files (`FILES_ENABLED` and `FILES_PUBLIC_LINKS`).
     pub fn files_public_links_on(&self) -> bool {
         self.files_enabled && self.files_public_links && !self.demo.mode
+    }
+
+    /// Notes (`NOTES_ENABLED`), never in the demo: it has no notes to show
+    /// and refuses every change a notebook makes.
+    pub fn notebook_on(&self) -> bool {
+        self.notes_enabled && !self.demo.mode
     }
 
     /// Sharing files with other users (`FILES_ENABLED` and `FILES_SHARING`).
