@@ -79,6 +79,7 @@ pub mod quota;
 pub mod relay_senders;
 pub mod remote_images;
 pub mod search;
+pub mod notebook;
 pub mod search_all;
 pub mod pgp;
 pub mod push;
@@ -1268,6 +1269,40 @@ pub fn create_router(svc: AppServices) -> Router {
         .layer(middleware::from_fn(auth_guard))
         .layer(middleware::from_fn(csrf_protection));
 
+    // Notes (crate::notebook): session and CSRF as the other data routes, and
+    // 404 NOTEBOOK_DISABLED unless NOTES_ENABLED (never in the demo).
+    // Attachment uploads and Trilium imports stream to disk and check
+    // FILES_MAX_UPLOAD_MB themselves.
+    let notebook_routes = Router::new()
+        .route("/notebook/tree", get(notebook::tree))
+        .route("/notebook/titles", get(notebook::titles))
+        .route("/notebook/search", get(notebook::search))
+        .route("/notebook/notes", post(notebook::create))
+        .route("/notebook/notes/{id}", get(notebook::get).patch(notebook::patch).delete(notebook::delete))
+        .route("/notebook/notes/{id}/clone", post(notebook::clone))
+        .route("/notebook/notes/{id}/restore", post(notebook::restore))
+        .route("/notebook/notes/{id}/backlinks", get(notebook::backlinks))
+        .route("/notebook/notes/{id}/tags/{tag_id}", put(notebook::add_tag).delete(notebook::remove_tag))
+        .route("/notebook/notes/{id}/revisions", get(notebook::revisions))
+        .route("/notebook/notes/{id}/revisions/{rev}", get(notebook::revision))
+        .route("/notebook/notes/{id}/revisions/{rev}/restore", post(notebook::restore_revision))
+        .route("/notebook/notes/{id}/revisions/{rev}/pin", put(notebook::pin_revision))
+        .route("/notebook/notes/{id}/attachments", post(notebook::upload_attachment).layer(axum::extract::DefaultBodyLimit::disable()))
+        .route("/notebook/attachments/{id}", get(notebook::attachment).delete(notebook::delete_attachment))
+        .route("/notebook/entries/{entry}", axum::routing::patch(notebook::patch_entry).delete(notebook::remove_entry))
+        .route("/notebook/entries/{entry}/move", post(notebook::move_entry))
+        .route("/notebook/trash", get(notebook::trash_list))
+        .route("/notebook/trash/empty", post(notebook::empty_trash))
+        .route("/notebook/day/{date}", get(notebook::day).post(notebook::day_or_create))
+        .route("/notebook/days", get(notebook::days))
+        .route("/notebook/export", get(notebook::export))
+        .route("/notebook/import", get(notebook::imports))
+        .route("/notebook/import/trilium", post(notebook::import_trilium).layer(axum::extract::DefaultBodyLimit::disable()))
+        .route("/notebook/import/{id}", get(notebook::import_job).delete(notebook::delete_import))
+        .layer(middleware::from_fn(notebook::guard))
+        .layer(middleware::from_fn(auth_guard))
+        .layer(middleware::from_fn(csrf_protection));
+
     #[cfg(feature = "stickers")]
     let sticker_routes = Router::new()
         .route("/calendar/stickers", get(stickers::list_stickers))
@@ -1347,6 +1382,7 @@ pub fn create_router(svc: AppServices) -> Router {
         .merge(ws_route)
         .merge(protected_data)
         .merge(files_routes)
+        .merge(notebook_routes)
         .merge(mfa_reauth)
         .merge(mfa_changes)
         .merge(mfa_ceremonies);
