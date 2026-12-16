@@ -119,7 +119,16 @@ function ToggleReadingPaneButton() {
     <button
       type="button"
       aria-label={visible ? t("hideReadingPane") : t("showReadingPane")}
-      onClick={() => setReadingPane(visible ? "off" : last)}
+      onClick={() => {
+        if (!visible) {
+          setReadingPane(last);
+          return;
+        }
+        // Hiding the pane closes the open message, so the list takes the width
+        // (with the pane off, an open message would fill the view instead).
+        useUiStore.getState().closeMessage();
+        setReadingPane("off");
+      }}
       className={cn(
         "hidden md:flex size-6 items-center justify-center rounded transition-colors hover:bg-accent active:bg-accent/70",
         !visible && "text-primary",
