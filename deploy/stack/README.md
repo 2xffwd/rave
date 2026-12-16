@@ -597,7 +597,9 @@ stateless.
 **Files on another disk or share** (`FILES_DIR`, see
 [where the files are kept](../../docs/files.md#where-the-files-are-kept)): the contents of
 Files can live outside `rave-data` while the databases stay there. Mount the folder into the
-`rave` service in `compose.override.yml` and set `FILES_DIR` in `.env`:
+`rave` service in `compose.override.yml`, add that file to `COMPOSE_FILE` in `.env` (Compose
+reads `compose.override.yml` by itself only when `COMPOSE_FILE` is not set, and the stack sets it
+as soon as previews, the editors or the chat are on), and set `FILES_DIR` in `.env`:
 
 ```yaml
 services:
@@ -608,6 +610,7 @@ services:
 
 ```bash
 # .env: FILES_DIR=/files
+# .env: COMPOSE_FILE=...:compose.override.yml   (append it to the list there)
 docker compose stop rave
 docker compose run --rm --no-deps --entrypoint /app/rav-email-server rave files-move
 docker compose up -d rave
