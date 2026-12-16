@@ -274,6 +274,7 @@
       "tabs": "Faner",
       "tabsDescription": "{mail} kommer først, og {chat} når chat er satt opp. Velg de andre fanene og rekkefølgen deres.",
       "composeHint": "Erstatter den flytende knappen",
+      "composeAlwaysHint": "Alltid en fane på denne skjermstørrelsen, som ikke har en flytende knapp",
       "tabsMoreHint": "Opptil 5 faner får plass i linjen. Med flere blir de 4 første i linjen, og resten ligger under Mer.",
       "onBar": "I linjen",
       "underMore": "Under Mer",

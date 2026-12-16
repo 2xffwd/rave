@@ -274,6 +274,7 @@
       "tabs": "Välilehdet",
       "tabsDescription": "{mail} on ensimmäisenä ja {chat}, kun chat on otettu käyttöön. Valitse muut välilehdet ja niiden järjestys.",
       "composeHint": "Korvaa kelluvan painikkeen",
+      "composeAlwaysHint": "Aina välilehti tällä näytön koolla, jossa ei ole kelluvaa painiketta",
       "tabsMoreHint": "Palkkiin mahtuu enintään 5 välilehteä. Jos niitä on enemmän, 4 ensimmäistä jäävät palkkiin ja loput ovat Lisää-kohdassa.",
       "onBar": "Palkissa",
       "underMore": "Lisää-kohdassa",

@@ -274,6 +274,7 @@
       "tabs": "Schede",
       "tabsDescription": "{mail} viene per prima, poi {chat} quando la chat è configurata. Scegli le altre schede e il loro ordine.",
       "composeHint": "Sostituisce il pulsante mobile",
+      "composeAlwaysHint": "Sempre una scheda con questa dimensione dello schermo, che non ha un pulsante mobile",
       "tabsMoreHint": "Nella barra stanno fino a 5 schede. Con più schede, le prime 4 restano nella barra e le altre vanno in Altro.",
       "onBar": "Nella barra",
       "underMore": "In Altro",

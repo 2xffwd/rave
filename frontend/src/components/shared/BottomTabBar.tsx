@@ -279,7 +279,7 @@ export function BottomTabBar() {
 
   if (visibleTabs.length < 2) return null;
 
-  // Search everything has an entry of its own in the sheet, so the Search tab is not listed twice.
+  // Search everything has an entry of its own in the sheet (only when it was chosen as a tab), so the Search tab is not listed twice.
   const moreProducts = more.filter((tab) => tab !== "search");
   const moreExtras = moreBadge(more.map((tab) => badges[tab]));
   const moreActive = more.length > 0 && (more.some(isActive) || viewMode === "settings");
@@ -334,7 +334,9 @@ export function BottomTabBar() {
               onClick={() => pick(tab)}
             />
           ))}
-          <MoreEntry icon={<Search className="size-5" />} label={t("searchEverythingMenu")} onClick={() => pick("search")} />
+          {more.includes("search") && (
+            <MoreEntry icon={<Search className="size-5" />} label={t("searchEverythingMenu")} onClick={() => pick("search")} />
+          )}
           <MoreEntry
             icon={<Settings className="size-5" />}
             label={t("settings")}

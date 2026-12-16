@@ -274,6 +274,7 @@
       "tabs": "Tabs",
       "tabsDescription": "{mail} comes first, and {chat} when chat is set up. Choose the other tabs and their order.",
       "composeHint": "Replaces the floating button",
+      "composeAlwaysHint": "Always a tab on this screen size, which has no floating button",
       "tabsMoreHint": "Up to 5 tabs fit on the bar. With more, the first 4 stay on the bar and the rest go under More.",
       "onBar": "On the bar",
       "underMore": "Under More",

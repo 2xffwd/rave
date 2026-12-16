@@ -274,6 +274,7 @@
       "tabs": "Tabbladen",
       "tabsDescription": "{mail} staat eerst, en {chat} als chat is ingesteld. Kies de andere tabbladen en hun volgorde.",
       "composeHint": "Vervangt de zwevende knop",
+      "composeAlwaysHint": "Altijd een tab op dit schermformaat, dat geen zwevende knop heeft",
       "tabsMoreHint": "Er passen tot 5 tabbladen in de balk. Met meer blijven de eerste 4 in de balk en staat de rest onder Meer.",
       "onBar": "In de balk",
       "underMore": "Onder Meer",

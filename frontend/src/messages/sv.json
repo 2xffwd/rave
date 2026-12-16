@@ -274,6 +274,7 @@
       "tabs": "Flikar",
       "tabsDescription": "{mail} kommer först, och {chat} när chatten är inställd. Välj övriga flikar och deras ordning.",
       "composeHint": "Ersätter den flytande knappen",
+      "composeAlwaysHint": "Alltid en flik på den här skärmstorleken, som saknar flytande knapp",
       "tabsMoreHint": "Upp till 5 flikar får plats i fältet. Med fler ligger de 4 första kvar i fältet och resten under Mer.",
       "onBar": "I fältet",
       "underMore": "Under Mer",

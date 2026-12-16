@@ -1,4 +1,5 @@
 "use client";
+import { useIsCompactDesktop } from "@/hooks/useMediaQuery";
 
 import { ChevronDown, ChevronUp } from "lucide-react";
 import {
@@ -38,6 +39,8 @@ export function MobileSettings() {
   const t = useTranslations("settings.mobile");
   const tn = useTranslations("nav");
   const filesOn = useFilesEnabled();
+  // This screen's layout has the tab bar but no floating button: Compose is always a tab here.
+  const compactLayout = useIsCompactDesktop();
   const chatOn = useChatConnected();
 
   if (isLoading) return <SettingsLoading label={t("loading")} />;
@@ -151,7 +154,12 @@ export function MobileSettings() {
               const checked = chosen.includes(tab);
               const i = onBar.indexOf(tab);
               const row = (
-                <CheckRow checked={checked} onChange={() => toggleTab(tab)} hint={tab === "compose" ? t("composeHint") : undefined}>
+                <CheckRow
+                  checked={checked || (tab === "compose" && compactLayout)}
+                  disabled={tab === "compose" && compactLayout}
+                  onChange={() => toggleTab(tab)}
+                  hint={tab === "compose" ? t(compactLayout ? "composeAlwaysHint" : "composeHint") : undefined}
+                >
                   {tn(tab)}
                 </CheckRow>
               );

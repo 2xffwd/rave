@@ -274,6 +274,7 @@
       "tabs": "Abas",
       "tabsDescription": "{mail} vem primeiro, e {chat} quando o chat está configurado. Escolha as outras abas e a ordem delas.",
       "composeHint": "Substitui o botão flutuante",
+      "composeAlwaysHint": "Sempre uma aba neste tamanho de tela, que não tem botão flutuante",
       "tabsMoreHint": "Cabem até 5 abas na barra. Com mais, as 4 primeiras ficam na barra e as restantes vão para Mais.",
       "onBar": "Na barra",
       "underMore": "Em Mais",

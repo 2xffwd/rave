@@ -274,6 +274,7 @@
       "tabs": "Pestañas",
       "tabsDescription": "{mail} va primero, y {chat} cuando el chat está configurado. Elige las demás pestañas y su orden.",
       "composeHint": "Sustituye al botón flotante",
+      "composeAlwaysHint": "Siempre una pestaña en este tamaño de pantalla, que no tiene botón flotante",
       "tabsMoreHint": "En la barra caben hasta 5 pestañas. Con más, las 4 primeras quedan en la barra y el resto va a Más.",
       "onBar": "En la barra",
       "underMore": "En Más",

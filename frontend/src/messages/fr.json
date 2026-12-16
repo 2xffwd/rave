@@ -274,6 +274,7 @@
       "tabs": "Onglets",
       "tabsDescription": "{mail} vient en premier, puis {chat} quand le chat est configuré. Choisissez les autres onglets et leur ordre.",
       "composeHint": "Remplace le bouton flottant",
+      "composeAlwaysHint": "Toujours un onglet sur cette taille d'écran, qui n'a pas de bouton flottant",
       "tabsMoreHint": "La barre peut contenir jusqu’à 5 onglets. Au-delà, les 4 premiers restent dans la barre et les autres passent sous Plus.",
       "onBar": "Dans la barre",
       "underMore": "Sous Plus",

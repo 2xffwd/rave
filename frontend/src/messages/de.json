@@ -274,6 +274,7 @@
       "tabs": "Tabs",
       "tabsDescription": "{mail} steht zuerst, dann {chat}, wenn Chat eingerichtet ist. Wähle die anderen Tabs und ihre Reihenfolge.",
       "composeHint": "Ersetzt die schwebende Schaltfläche",
+      "composeAlwaysHint": "Bei dieser Bildschirmgröße immer ein Tab, da es keine schwebende Schaltfläche gibt",
       "tabsMoreHint": "In die Leiste passen bis zu 5 Tabs. Bei mehr bleiben die ersten 4 in der Leiste, der Rest liegt unter Mehr.",
       "onBar": "In der Leiste",
       "underMore": "Unter Mehr",

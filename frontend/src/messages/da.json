@@ -274,6 +274,7 @@
       "tabs": "Faner",
       "tabsDescription": "{mail} kommer først, og {chat} når chat er sat op. Vælg de andre faner og deres rækkefølge.",
       "composeHint": "Erstatter den svævende knap",
+      "composeAlwaysHint": "Altid en fane på denne skærmstørrelse, som ikke har en svævende knap",
       "tabsMoreHint": "Op til 5 faner kan være i bjælken. Med flere bliver de første 4 i bjælken, og resten ligger under Mere.",
       "onBar": "I bjælken",
       "underMore": "Under Mere",

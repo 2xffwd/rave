@@ -198,8 +198,15 @@ describe("five tabs or fewer", () => {
     expect(within(sheet()).getAllByRole("button").map((b) => b.textContent)).toEqual([
       "Files",
       "Compose",
-      "Search everything",
       "Settings",
     ]);
+  });
+
+  it("lists Search everything in More only when Search was chosen as a tab", () => {
+    prefs.mobile_nav_tabs = JSON.stringify(["mail", "calendar", "tasks", "files", "search"]);
+    prefs.mobile_compose = "fab";
+    renderWithIntl(<BottomTabBar />);
+    openMore();
+    expect(within(sheet()).getAllByRole("button").map((b) => b.textContent)).toContain("Search everything");
   });
 });
