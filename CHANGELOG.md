@@ -6,11 +6,6 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
-### Fixed
-
-- **Compact list on phones.** With the compact density, phones got the desktop's one-line row squeezed to the screen width; they now keep the phone's three-line rows (sender and date, subject, preview) in either density.
-- **An agent could cut a task's notes to 1,000 characters by writing back what `list_tasks` showed.** `list_tasks` cuts long notes for listing; it now marks them (`notes_truncated`, with the full length in `notes_chars`), the new MCP tool `get_task` (scope `tasks.read`) gives one task with its notes whole, and `update_task` / `update_tasks` refuse notes that are exactly that cut part of longer notes, pointing the agent to `get_task` or `notes_append`. See [MCP](docs/mcp.md).
-
 ## [0.19.0] – 2026-12-16
 
 **Highlights.** Notifications show who wrote: the sender's picture, and a thumbnail for a photo or video in a chat, in browsers and in the Android app. The app (0.19.0, now called just *Rave*) gives chat notifications of their own, one conversation per room on a *Chat* channel, gone when the room is read on another device. Files gets drag-out to the desktop (Chromium browsers), MCP tools that let AI agents read and organise your files (new permissions, off until you tick them on a token), `FILES_DIR` to keep file contents on another disk or a NAS share, and JPEG 2000 files and scanned PDF pages are read and previewed.
@@ -53,6 +48,8 @@ version may change configuration or behaviour. Details of each change are in
 
 ### Fixed
 
+- **Compact list on phones** ([#126](https://github.com/henrikekblad/rave/pull/126), thanks @2xffwd). With the compact density, phones got the desktop's one-line row squeezed to the screen width; they now keep the phone's three-line rows (sender and date, subject, preview) in either density.
+- **An agent could cut a task's notes to 1,000 characters by writing back what `list_tasks` showed.** `list_tasks` cuts long notes for listing; it now marks them (`notes_truncated`, with the full length in `notes_chars`), the new MCP tool `get_task` (scope `tasks.read`) gives one task with its notes whole, and `update_task` / `update_tasks` refuse notes that are exactly that cut part of longer notes, pointing the agent to `get_task` or `notes_append`. See [MCP](docs/mcp.md).
 - **Tasks opened the first list after a reload** instead of the board or list you had open; it is remembered now (per browser), and a list that is gone falls back to the first.
 - **Office thumbnails stayed icons while the converter was busy.** The thumbnail of a Word, Excel or PowerPoint file (in Files and *Mail attachments*) answered "no thumbnail" (415) when the office converter's queue was full, and the tile kept its icon until the page was reloaded. It now answers `503 PREVIEW_BUSY` with `Retry-After`, and the tile asks again and gets its picture.
 - **Contacts: the title was cut to "Cont…"** in the contact list's header on a desktop, beside its buttons. *New contact* is now an icon there (named by its tooltip), with its label only where the header has room.
@@ -77,7 +74,7 @@ version may change configuration or behaviour. Details of each change are in
 - **Android:** mail keeps a single notification ([#105](https://github.com/henrikekblad/rave/issues/105)), as one per mail would break the icon badge on some launchers; launchers that count every notification show one more per chat room showing.
 - **Video thumbnails** need ffmpeg (the all-in-one image has it; the Docker stack's Rave image does not).
 
-Thanks to @Slugger (#111, #124) and @cdn4lf (#110), to the Unraid user who asked where Files keeps its data (now `FILES_DIR`), to everyone else who opened issues, and to the [ArtCraft](https://github.com/storytold) project for the command-line tools behind the previews.
+Thanks to @Slugger (#111, #124), @2xffwd (#126) and @cdn4lf (#110), to the Unraid user who asked where Files keeps its data (now `FILES_DIR`), to everyone else who opened issues, and to the [ArtCraft](https://github.com/storytold) project for the command-line tools behind the previews.
 
 ## [0.18.0] – 2026-12-15
 
