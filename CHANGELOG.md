@@ -8,6 +8,7 @@ version may change configuration or behaviour. Details of each change are in
 
 ### Fixed
 
+- **Compact list on phones.** With the compact density, phones got the desktop's one-line row squeezed to the screen width; they now keep the phone's three-line rows (sender and date, subject, preview) in either density.
 - **An agent could cut a task's notes to 1,000 characters by writing back what `list_tasks` showed.** `list_tasks` cuts long notes for listing; it now marks them (`notes_truncated`, with the full length in `notes_chars`), the new MCP tool `get_task` (scope `tasks.read`) gives one task with its notes whole, and `update_task` / `update_tasks` refuse notes that are exactly that cut part of longer notes, pointing the agent to `get_task` or `notes_append`. See [MCP](docs/mcp.md).
 
 ## [0.19.0] – 2026-12-16

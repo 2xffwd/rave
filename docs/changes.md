@@ -337,7 +337,8 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   signed in; the share waits through a login and the files are deleted once attached, or after 30
   minutes if never picked up. Without the service worker the server answers `/share-target` itself:
   a link or text still arrives, files are asked for again.
-- **Phone layout**: rows with letter avatars and three lines (sender, subject, preview); pull down to
+- **Phone layout**: rows with letter avatars and three lines (sender, subject, preview), in either
+  density (`messageRowHeight` and the compact row are desktop only); pull down to
   check the folder on the server; the folder tree as a drawer over the list; search behind a button
   in the top bar; a one-line reading header; 44 px touch targets; a tapped message is marked read at
   once. The bottom tab bar only appears when it has more than one tab. The reading header has a
