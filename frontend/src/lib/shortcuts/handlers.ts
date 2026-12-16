@@ -7,13 +7,15 @@ import type { ShortcutAction } from "./presets";
  * Shortcut actions that components on screen carry out with their own code, so
  * a key does exactly what the button does (reply with an existing reply draft,
  * the move menu, Undo toasts): the reading pane's action bar ("reader"), the
- * bar for selected messages ("bulk") and the conversation list ("thread").
+ * bar for selected messages ("bulk"), the conversation list ("thread") and
+ * the Notes view's tabs ("notes").
  */
-export type ShortcutScope = "reader" | "bulk" | "thread";
+export type ShortcutScope = "reader" | "bulk" | "thread" | "notes";
 
-type Handlers = Partial<Record<ShortcutAction, () => void>>;
+/** A handler; returning false means it did nothing (the key then keeps its usual meaning). */
+type Handlers = Partial<Record<ShortcutAction, () => unknown>>;
 
-const registry: Record<ShortcutScope, { current: Handlers } | null> = { reader: null, bulk: null, thread: null };
+const registry: Record<ShortcutScope, { current: Handlers } | null> = { reader: null, bulk: null, thread: null, notes: null };
 
 /** Offer these handlers while the component is mounted (the latest render's handlers are used). */
 export function useShortcutHandlers(scope: ShortcutScope, handlers: Handlers): void {
@@ -33,8 +35,7 @@ export function useShortcutHandlers(scope: ShortcutScope, handlers: Handlers): v
 export function runShortcutHandler(scope: ShortcutScope, action: ShortcutAction): boolean {
   const fn = registry[scope]?.current[action];
   if (!fn) return false;
-  fn();
-  return true;
+  return fn() !== false;
 }
 
 // ----- The last Undo offered -----

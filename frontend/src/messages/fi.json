@@ -3262,7 +3262,8 @@
       "navigation": "Siirtyminen",
       "actions": "Toiminnot",
       "selection": "Valinta",
-      "jumping": "Siirry"
+      "jumping": "Siirry",
+      "notes": "Muistiinpanot"
     },
     "actions": {
       "compose": "Kirjoita uusi viesti",
@@ -3310,7 +3311,11 @@
       "goMail": "Siirry: Sähköposti",
       "goContacts": "Siirry: Yhteystiedot",
       "goCalendar": "Siirry: Kalenteri",
-      "makeTask": "Tee viestistä tehtävä"
+      "makeTask": "Tee viestistä tehtävä",
+      "noteTabClose": "Sulje muistiinpanon välilehti",
+      "noteTabNext": "Seuraava muistiinpanon välilehti",
+      "noteTabPrev": "Edellinen muistiinpanon välilehti",
+      "noteTabReopen": "Avaa suljettu muistiinpanon välilehti uudelleen"
     },
     "taskPanel": {
       "title": "Avoin tehtävä (Tehtävät)",

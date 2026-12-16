@@ -3262,7 +3262,8 @@
       "navigation": "Navigation",
       "actions": "Handlinger",
       "selection": "Markering",
-      "jumping": "Gå til"
+      "jumping": "Gå til",
+      "notes": "Noter"
     },
     "actions": {
       "compose": "Skriv en ny besked",
@@ -3310,7 +3311,11 @@
       "goMail": "Gå til Mail",
       "goContacts": "Gå til Kontakter",
       "goCalendar": "Gå til Kalender",
-      "makeTask": "Lav en opgave af beskeden"
+      "makeTask": "Lav en opgave af beskeden",
+      "noteTabClose": "Luk notefane",
+      "noteTabNext": "Næste notefane",
+      "noteTabPrev": "Forrige notefane",
+      "noteTabReopen": "Genåbn lukket notefane"
     },
     "taskPanel": {
       "title": "Åben opgave (Opgaver)",

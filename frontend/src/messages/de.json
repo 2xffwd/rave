@@ -3262,7 +3262,8 @@
       "navigation": "Navigation",
       "actions": "Aktionen",
       "selection": "Auswahl",
-      "jumping": "Springen"
+      "jumping": "Springen",
+      "notes": "Notizen"
     },
     "actions": {
       "compose": "Neue Nachricht verfassen",
@@ -3310,7 +3311,11 @@
       "goMail": "Zu E-Mail",
       "goContacts": "Zu Kontakte",
       "goCalendar": "Zu Kalender",
-      "makeTask": "Aufgabe aus der Nachricht erstellen"
+      "makeTask": "Aufgabe aus der Nachricht erstellen",
+      "noteTabClose": "Notiz-Tab schließen",
+      "noteTabNext": "Nächster Notiz-Tab",
+      "noteTabPrev": "Vorheriger Notiz-Tab",
+      "noteTabReopen": "Geschlossenen Notiz-Tab wieder öffnen"
     },
     "taskPanel": {
       "title": "Geöffnete Aufgabe (Aufgaben)",

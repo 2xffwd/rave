@@ -3262,7 +3262,8 @@
       "navigation": "Navegación",
       "actions": "Acciones",
       "selection": "Selección",
-      "jumping": "Ir a"
+      "jumping": "Ir a",
+      "notes": "Notas"
     },
     "actions": {
       "compose": "Redactar un mensaje nuevo",
@@ -3310,7 +3311,11 @@
       "goMail": "Ir a Correo",
       "goContacts": "Ir a Contactos",
       "goCalendar": "Ir a Calendario",
-      "makeTask": "Crear una tarea a partir del mensaje"
+      "makeTask": "Crear una tarea a partir del mensaje",
+      "noteTabClose": "Cerrar pestaña de nota",
+      "noteTabNext": "Pestaña de nota siguiente",
+      "noteTabPrev": "Pestaña de nota anterior",
+      "noteTabReopen": "Reabrir pestaña de nota cerrada"
     },
     "taskPanel": {
       "title": "Tarea abierta (Tareas)",

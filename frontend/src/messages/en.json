@@ -3262,7 +3262,8 @@
       "navigation": "Navigation",
       "actions": "Actions",
       "selection": "Selection",
-      "jumping": "Jumping"
+      "jumping": "Jumping",
+      "notes": "Notes"
     },
     "actions": {
       "compose": "Compose a new message",
@@ -3310,7 +3311,11 @@
       "goMail": "Go to Mail",
       "goContacts": "Go to Contacts",
       "goCalendar": "Go to Calendar",
-      "makeTask": "Make a task from the message"
+      "makeTask": "Make a task from the message",
+      "noteTabClose": "Close note tab",
+      "noteTabNext": "Next note tab",
+      "noteTabPrev": "Previous note tab",
+      "noteTabReopen": "Reopen closed note tab"
     },
     "taskPanel": {
       "title": "Open task (tasks view)",

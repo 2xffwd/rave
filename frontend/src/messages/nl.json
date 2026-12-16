@@ -3262,7 +3262,8 @@
       "navigation": "Navigatie",
       "actions": "Acties",
       "selection": "Selectie",
-      "jumping": "Naar"
+      "jumping": "Naar",
+      "notes": "Notities"
     },
     "actions": {
       "compose": "Nieuw bericht opstellen",
@@ -3310,7 +3311,11 @@
       "goMail": "Naar E-mail",
       "goContacts": "Naar Contacten",
       "goCalendar": "Naar Agenda",
-      "makeTask": "Taak maken van het bericht"
+      "makeTask": "Taak maken van het bericht",
+      "noteTabClose": "Notitietabblad sluiten",
+      "noteTabNext": "Volgend notitietabblad",
+      "noteTabPrev": "Vorig notitietabblad",
+      "noteTabReopen": "Gesloten notitietabblad heropenen"
     },
     "taskPanel": {
       "title": "Geopende taak (Taken)",

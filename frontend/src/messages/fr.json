@@ -3262,7 +3262,8 @@
       "navigation": "Navigation",
       "actions": "Actions",
       "selection": "Sélection",
-      "jumping": "Accès rapide"
+      "jumping": "Accès rapide",
+      "notes": "Notes"
     },
     "actions": {
       "compose": "Nouveau message",
@@ -3310,7 +3311,11 @@
       "goMail": "Aller à E-mails",
       "goContacts": "Aller à Contacts",
       "goCalendar": "Aller à Agenda",
-      "makeTask": "Créer une tâche à partir du message"
+      "makeTask": "Créer une tâche à partir du message",
+      "noteTabClose": "Fermer l’onglet de note",
+      "noteTabNext": "Onglet de note suivant",
+      "noteTabPrev": "Onglet de note précédent",
+      "noteTabReopen": "Rouvrir l’onglet de note fermé"
     },
     "taskPanel": {
       "title": "Tâche ouverte (Tâches)",

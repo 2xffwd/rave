@@ -3262,7 +3262,8 @@
       "navigation": "Navigering",
       "actions": "Åtgärder",
       "selection": "Markering",
-      "jumping": "Gå till"
+      "jumping": "Gå till",
+      "notes": "Anteckningar"
     },
     "actions": {
       "compose": "Skriv ett nytt meddelande",
@@ -3310,7 +3311,11 @@
       "goMail": "Gå till E-post",
       "goContacts": "Gå till Kontakter",
       "goCalendar": "Gå till Kalender",
-      "makeTask": "Gör en uppgift av meddelandet"
+      "makeTask": "Gör en uppgift av meddelandet",
+      "noteTabClose": "Stäng anteckningsflik",
+      "noteTabNext": "Nästa anteckningsflik",
+      "noteTabPrev": "Föregående anteckningsflik",
+      "noteTabReopen": "Öppna stängd anteckningsflik igen"
     },
     "taskPanel": {
       "title": "Öppen uppgift (Uppgifter)",

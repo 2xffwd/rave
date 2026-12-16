@@ -3262,7 +3262,8 @@
       "navigation": "Navigazione",
       "actions": "Azioni",
       "selection": "Selezione",
-      "jumping": "Vai a"
+      "jumping": "Vai a",
+      "notes": "Note"
     },
     "actions": {
       "compose": "Scrivi un nuovo messaggio",
@@ -3310,7 +3311,11 @@
       "goMail": "Vai a Posta",
       "goContacts": "Vai a Contatti",
       "goCalendar": "Vai a Calendario",
-      "makeTask": "Crea un'attività dal messaggio"
+      "makeTask": "Crea un'attività dal messaggio",
+      "noteTabClose": "Chiudi scheda nota",
+      "noteTabNext": "Scheda nota successiva",
+      "noteTabPrev": "Scheda nota precedente",
+      "noteTabReopen": "Riapri scheda nota chiusa"
     },
     "taskPanel": {
       "title": "Attività aperta (Attività)",
