@@ -247,6 +247,17 @@ fn escape_text(s: &str) -> String {
     out
 }
 
+/// A paragraph's text without hard line breaks at its end (`\` before the
+/// end shows as a backslash), however many there are. An escaped backslash
+/// (`\\`) at the end is text and stays.
+fn trim_end_breaks(s: &str) -> &str {
+    let mut t = s.trim_end_matches([' ', '\n']);
+    while (t.len() - t.trim_end_matches('\\').len()) % 2 == 1 {
+        t = t[..t.len() - 1].trim_end_matches([' ', '\n']);
+    }
+    t
+}
+
 /// Text of a block made safe at the start of a line (`#`, `>`, `- `, `1. `).
 fn escape_line_start(s: &str) -> String {
     let t = s.trim_start();
@@ -449,8 +460,7 @@ impl Writer<'_> {
         }
         let text = self.inline(run, false);
         run.clear();
-        let text = text.trim_matches(|c: char| c == ' ' || c == '\n').to_string();
-        let text = text.trim_end_matches('\\').trim_end().to_string();
+        let text = trim_end_breaks(text.trim_start_matches([' ', '\n'])).to_string();
         if !text.is_empty() {
             out.push(text.lines().map(|l| escape_line_start(l.trim_start())).collect::<Vec<_>>().join("\n"));
         }
@@ -766,6 +776,13 @@ mod tests {
         let html = "<h2>Plan</h2><p>Some <strong>bold</strong>, <em>italic</em>, <s>gone</s>, <code>x*y</code> and <u>under</u>.</p>\
                     <p>A * star_ and [bracket]<br>next line</p><hr>";
         assert_eq!(md(html), "## Plan\n\nSome **bold**, *italic*, ~~gone~~, `x*y` and <u>under</u>.\n\nA \\* star\\_ and \\[bracket\\]\\\nnext line\n\n---\n");
+    }
+
+    #[test]
+    fn line_breaks_at_the_end_of_a_paragraph_are_dropped() {
+        // Trilium's empty lines: paragraphs of only `<br>`s, or ending in them.
+        let html = "<p>One</p><p>\n  <br>\n  <br>\n</p><p>Two<br>&nbsp;<br> </p><p>C:\\<br></p><p><span style=\"color:red\">Three<br></span></p>";
+        assert_eq!(md(html), "One\n\nTwo\n\nC:\\\\\n\n<span style=\"color:red\">Three\\\n</span>\n");
     }
 
     #[test]
