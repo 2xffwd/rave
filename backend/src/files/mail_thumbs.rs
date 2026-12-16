@@ -206,7 +206,7 @@ mod tests {
         drop(a);
         assert!(tokio::time::timeout(std::time::Duration::from_millis(50), fetch_slot("aa01")).await.is_ok());
         drop(b);
-        assert!(!FETCHES.lock().unwrap().contains_key("bb02"));
+        assert!(!FETCHES.users.lock().unwrap().contains_key("bb02"));
     }
 
     #[test]
