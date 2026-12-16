@@ -74,7 +74,6 @@ version may change configuration or behaviour. Details of each change are in
 - **Dragging a file out** works in Chromium browsers only (Chrome, Edge, Brave), one file per drag, on Windows and macOS; GNOME Files 43+ and Wayland don't take the drop (mount Files over WebDAV instead).
 - **Android:** mail keeps a single notification ([#105](https://github.com/henrikekblad/rave/issues/105)), as one per mail would break the icon badge on some launchers; launchers that count every notification show one more per chat room showing.
 - **Video thumbnails** need ffmpeg (the all-in-one image has it; the Docker stack's Rave image does not).
-- **Files is personal for now:** no sharing ([#118](https://github.com/henrikekblad/rave/issues/118)) and no desktop sync ([#119](https://github.com/henrikekblad/rave/issues/119)) yet.
 
 Thanks to @Slugger (#111, #124) and @cdn4lf (#110), to the Unraid user who asked where Files keeps its data (now `FILES_DIR`), to everyone else who opened issues, and to the [ArtCraft](https://github.com/storytold) project for the command-line tools behind the previews.
 

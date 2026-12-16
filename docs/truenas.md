@@ -80,9 +80,8 @@ line.
 <a id="optional-older-formats"></a>
 
 **Optional: older formats.** Gotenberg beside the app (`OFFICE_CONVERTER_URL`) is the only way
-to preview xls and odp files. Tika (the catalog's toggle, or the `tika` service and `TIKA_URL` in
-the [YAML](#without-the-catalog-install-via-yaml), which runs it unless you delete both) reads
-xlsb and Word 95 files in 0.19; Rave stops using it in 0.20
+to preview xls and odp files. Tika (the catalog's toggle; the [YAML](#without-the-catalog-install-via-yaml)
+no longer runs it) reads xlsb and Word 95 files in 0.19; Rave stops using it in 0.20
 ([deploy/aio/README.md](../deploy/aio/README.md#optional-older-formats),
 [configuration](configuration.md)).
 
