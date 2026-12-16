@@ -49,14 +49,17 @@ export function mentionClick(e: MouseEvent, onMention: ((userId: string, label: 
 export function MessageBody({ body, formatted, text }: { body: string; formatted?: string | null; text?: (plain: string) => ReactNode }) {
   const onMention = useContext(MentionContext);
   const html = useMemo(() => (formatted ? linkifyHtml(sanitizeChatHtml(formatted)) : null), [formatted]);
+  // One object per text: React 19 writes the HTML again whenever this object is a new one, which
+  // replaces the text and drops a selection in it on any re-render of the room.
+  const inner = useMemo(() => (html === null ? null : { __html: html }), [html]);
   const linked = useMemo(() => {
     if (html !== null && html.trim() !== "") return null;
     const pieces = linkify(body);
     return text ? pieces.map((p, i) => (typeof p === "string" ? <Fragment key={`t${i}`}>{text(p)}</Fragment> : p)) : pieces;
   }, [html, body, text]);
   const onClick = (e: MouseEvent) => mentionClick(e, onMention);
-  if (linked === null && html !== null) {
-    return <div className={HTML_CLASS} data-testid="chat-html" onClick={onClick} dangerouslySetInnerHTML={{ __html: html }} />;
+  if (linked === null && inner !== null) {
+    return <div className={HTML_CLASS} data-testid="chat-html" onClick={onClick} dangerouslySetInnerHTML={inner} />;
   }
   return (
     <div className="whitespace-pre-wrap break-words" onClick={onClick}>

@@ -3,6 +3,13 @@ import { describe, expect, it, vi } from "vitest";
 import { MentionContext, MessageBody } from "../MessageBody";
 
 describe("MessageBody", () => {
+  it("keeps a formatted message's text nodes over a re-render, so a selection in it stays", () => {
+    const { container, rerender } = render(<MessageBody body="Hello there" formatted="<b>Hello</b> there" />);
+    const node = container.querySelector("b")!.firstChild;
+    rerender(<MessageBody body="Hello there" formatted="<b>Hello</b> there" />);
+    expect(container.querySelector("b")!.firstChild).toBe(node);
+  });
+
   it("links web addresses in plain bodies, leaving sentence punctuation out", () => {
     render(<MessageBody body={"See https://example.com/a?b=1. And (https://example.org/wiki/Foo_(bar))"} />);
     const links = screen.getAllByRole("link");

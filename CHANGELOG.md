@@ -6,6 +6,10 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+### Fixed
+
+- Selecting part of a formatted chat message no longer loses the selection when the Quote button appears, so the text can be copied as usual (the message's HTML was written again on every re-render). The same held for the quoted text under a reply in compose.
+
 ## [0.19.0] – 2026-12-16
 
 **Highlights.** Notifications show who wrote: the sender's picture, and a thumbnail for a photo or video in a chat, in browsers and in the Android app. The app (0.19.0, now called just *Rave*) gives chat notifications of their own, one conversation per room on a *Chat* channel, gone when the room is read on another device. Files can be shared with other users of the server and, when the administrator allows it, by public link; mounted on a computer or phone over WebDAV; and browsed next to your Immich photos. Pictures can be drawn on (pen, arrows, shapes, text and a blur that really removes what it covers), and pasted or picked from Files and Immich in mail and chat. Files also gets drag-out to the desktop (Chromium browsers), MCP tools that let AI agents read and organise your files (new permissions, off until you tick them on a token), `FILES_DIR` to keep file contents on another disk or a NAS share, and JPEG 2000 files and scanned PDF pages are read and previewed.
