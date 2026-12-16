@@ -63,9 +63,10 @@ function present({ groups, missing }: Selection): [string, number[]][] {
  *
  * In a folder's list with conversations on, a row stands for its whole
  * conversation (the messages of it the list counts in that folder): delete,
- * archive, move, spam, read/unread, snooze and export take all of them, asked
- * of the server (`POST /messages/{folder}/conversations`) when the action
- * runs. Star, tags and mute stay with the row's own message (mute takes the
+ * archive, move, spam, read/unread and snooze take all of them, asked of the
+ * server (`POST /messages/{folder}/conversations`) when the action runs.
+ * Export takes each row's whole conversation across folders (the server's
+ * `threads` export), as the reading pane's "Export conversation" does. Star, tags and mute stay with the row's own message (mute takes the
  * conversation by itself).
  */
 export function useBulkActions(openers: BulkMenuOpeners) {
@@ -362,13 +363,15 @@ export function useBulkActions(openers: BulkMenuOpeners) {
       if (id) void exportMbox({ kind: "matching", set: { folder: id, list: matchingSet.list } });
       return;
     }
-    withSelection((selection) => {
-      const messages = present(selection).flatMap(([folder, uids]) => {
-        const id = ids.get(folder);
-        return id ? uids.map((uid) => ({ folder: id, uid })) : [];
-      });
-      if (messages.length > 0) void exportMbox({ kind: "messages", messages });
+    const messages = Array.from(byFolder).flatMap(([folder, uids]) => {
+      const id = ids.get(folder);
+      return id ? uids.map((uid) => ({ folder: id, uid })) : [];
     });
+    if (messages.length === 0) return;
+    // Conversation rows: each row's whole conversation, across folders, as
+    // "Export conversation" in the reading pane has it (your replies in Sent
+    // too), not only its messages in this folder.
+    void exportMbox({ kind: rowsAreConversations ? "threads" : "messages", messages });
   };
 
   // The keyboard shortcuts act on the selection while there is one.

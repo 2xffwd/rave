@@ -32,6 +32,7 @@ const api = vi.hoisted(() => ({
         missing: uids.filter((u) => api.gone.has(u)),
       };
     }
+    if (path === "/export/mbox") return { token: "tok", fileName: "x.mbox", count: 1 };
     if (path === "/messages/move/bulk" || path.endsWith("/delete/bulk")) {
       return { failed_uids: uids.filter((u) => api.gone.has(u)) };
     }
@@ -169,6 +170,30 @@ describe("Acting on conversation rows", () => {
     expect(bodies("/messages/id-Snoozed/conversations")).toEqual([{ uids: [14], list: "" }]);
     expect(unsnoozeNow).toHaveBeenCalledWith([12, 13, 14]);
     expect(useUiStore.getState().selectedMessageUids).toEqual([]);
+  });
+
+  it("Export as mbox takes each row's whole conversation, across folders (#80)", async () => {
+    render(<BulkActionBar />, { wrapper: wrapper() });
+    fireEvent.click(screen.getByRole("button", { name: "Export as mbox" }));
+    await waitFor(() => expect(bodies("/export/mbox")).toHaveLength(1));
+    // The server takes each row's conversation (replies in Sent too); the
+    // folder's own grouping is not asked for.
+    expect(bodies("/export/mbox")[0]).toEqual({
+      kind: "threads",
+      messages: [{ folder: "id-Homelab", uid: 14 }, { folder: "id-Homelab", uid: 11 }],
+    });
+    expect(bodies("/messages/id-Homelab/conversations")).toEqual([]);
+  });
+
+  it("with conversations off, Export as mbox takes the selected messages", async () => {
+    useUiStore.setState({ conversationView: false });
+    render(<BulkActionBar />, { wrapper: wrapper() });
+    fireEvent.click(screen.getByRole("button", { name: "Export as mbox" }));
+    await waitFor(() => expect(bodies("/export/mbox")).toHaveLength(1));
+    expect(bodies("/export/mbox")[0]).toEqual({
+      kind: "messages",
+      messages: [{ folder: "id-Homelab", uid: 14 }, { folder: "id-Homelab", uid: 11 }],
+    });
   });
 
   it("with conversations off each row is just its message", async () => {

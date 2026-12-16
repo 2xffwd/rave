@@ -48,7 +48,8 @@ The view and pins follow your mailbox across browsers and the Android app.
 - Save mail as files: *Download (.eml)* in the *⋯* menu saves one message; *Export conversation
   (mbox)* next to it saves the whole conversation, across folders and oldest first, as one `.mbox`
   file named after its subject. *Export as mbox* in the selection's actions (on phones in its
-  *More* menu) does the same for the selected messages, also search results from several folders,
+  *More* menu) does the same for the selected messages, also search results from several folders
+  (with conversations on, each selected row's whole conversation, as *Export conversation* has it),
   and *Export folder (mbox)* in a folder's menu (right-click or press and hold) for every message
   in it. The file is mboxrd, the format Thunderbird, Apple Mail, mutt and Python's `mailbox`
   read: each message exactly as the mail server holds it, attachments included, with LF line ends

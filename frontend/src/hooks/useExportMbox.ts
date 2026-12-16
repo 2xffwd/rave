@@ -19,6 +19,8 @@ export interface MboxMessageRef {
 export type MboxSelection =
   | { kind: "thread"; folder: string; uid: number }
   | { kind: "messages"; messages: MboxMessageRef[] }
+  /** Conversation rows: each row's whole conversation, across folders (as "thread"). */
+  | { kind: "threads"; messages: MboxMessageRef[] }
   | { kind: "folder"; folder: string }
   /** "Select all N matching": a folder's list (its id and list query) or a search. */
   | { kind: "matching"; set: { folder: string; list: string } | { query: string } };

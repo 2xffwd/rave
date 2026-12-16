@@ -504,12 +504,15 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   draggable or swipeable.
 - **Selected conversation rows act on the whole conversation**: `useBulkActions` resolves the
   selected rows with `POST /api/messages/{folder}/conversations` (`uids`, the list's `list` query
-  string) before delete, archive, move, junk, read/unread, snooze and mbox export. The server
+  string) before delete, archive, move, junk, read/unread and snooze. The server
   groups as the list does (`db::messages::conversation_uids_in`, `thread_id` within the folder and
   the list's filters) and returns the rows' UIDs gone from the cache as `missing`, which the web
   app counts as skipped and answers by loading the list again. Star, tags and mute keep the row's
   message. `POST /api/messages/move/bulk` also reports as `failed_uids` the UIDs the cache still
   had but the server's `COPYUID` left out (gone on the server), dropping their rows.
+  The mbox export of selected conversation rows sends them as `{"kind":"threads","messages":[…]}`:
+  the server takes each row's conversation across folders (`thread_members`, as the reading
+  pane's `thread` export), each message once, so a conversation's replies in Sent come along.
 - **mbox export links in the Android app**: the download link (`GET /api/export/mbox/{token}`)
   can be followed up to three times within its minute: the app's WebView requests it, drops the
   response on seeing a download, and the app fetches the link again to save it in Downloads.
