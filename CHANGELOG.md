@@ -6,6 +6,10 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+### Changed
+
+- **The mail list is easier to scan.** Compact rows show the subject, its tags and then the start of the message, so a row tells what it is about without opening it. Unread mail has its sender, subject and date in bold; read rows are shaded. The date column holds one short form per row (the time today, day and month this year, the date before), right-aligned, instead of switching between "11:52 PM" and "Dec 16 3:25 AM"; hover over it for the full date and time. In comfortable rows the star and unread dot move to the left beside the checkbox. Tags no longer add a line to a row. See [Mail](docs/mail.md#tags-and-the-archive).
+
 ### Fixed
 
 - **Compact list on phones.** With the compact density, phones got the desktop's one-line row squeezed to the screen width; they now keep the phone's three-line rows (sender and date, subject, preview) in either density.

@@ -2,7 +2,7 @@
 
 import { memo } from "react";
 import { Paperclip } from "lucide-react";
-import { formatListDate } from "@/lib/i18n/format";
+import { formatCompactListDate, formatDateTime } from "@/lib/i18n/format";
 import { cn } from "@/lib/utils";
 import type { ThreadMessage } from "@/types/message";
 import { formatFolderName } from "./FolderTree";
@@ -104,7 +104,7 @@ export const ConversationSubRow = memo(function ConversationSubRow({
         <span
           className={cn(
             subdued ? "text-muted-foreground" : "text-foreground",
-            unread && !subdued ? "font-semibold" : subdued ? "font-normal" : "font-medium",
+            unread && !subdued ? "font-bold" : subdued ? "font-normal" : "font-medium",
           )}
         >
           {sender}
@@ -117,7 +117,9 @@ export const ConversationSubRow = memo(function ConversationSubRow({
         )}
       </span>
       {message.has_attachments && <Paperclip className="size-3 shrink-0 text-muted-foreground" />}
-      <span className="shrink-0 text-xs text-muted-foreground">{formatListDate(message.date)}</span>
+      <span title={formatDateTime(message.date)} className="min-w-[3rem] shrink-0 text-right text-xs tabular-nums text-muted-foreground">
+        {formatCompactListDate(message.date)}
+      </span>
     </div>
   );
 });

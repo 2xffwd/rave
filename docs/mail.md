@@ -181,8 +181,9 @@ The view and pins follow your mailbox across browsers and the Android app.
 - Tags are IMAP keywords, so other mail programs see them. They sit as a tree in the folder list
   ("/" in a name makes a branch), with a colour and, like a folder, a count of its unread
   messages. A tag can show messages from several folders. Open messages or select them and use bulk actions directly from the tag list.
-- Comfortable lists and search results show up to six tag names below the subject.
-  Compact lists show tags beside the subject and use coloured dots in narrow lists.
+- Tags sit beside the subject in every list, so a tagged row is no taller: up to six names in
+  comfortable lists and search results, and coloured dots in narrow compact lists. On a phone they
+  follow the preview, cut short.
   A count such as `+2` shows how many names are hidden when chips are shown. Hover over the chips
   or dots to see every tag name.
 - Settings → Tags lists every tag with its total message count, and renames, recolours, merges and

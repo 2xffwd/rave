@@ -477,10 +477,10 @@ export function MessageList() {
   const sizeOf = useCallback(
     (row: DisplayRow | undefined) => row && row.kind !== "message"
       ? subRowHeight
-      : messageRowHeight(density, isMobile, row?.message.tags),
+      : messageRowHeight(density, isMobile),
     [density, isMobile, subRowHeight],
   );
-  // Where each line starts, including the extra height for tagged messages.
+  // Where each line starts (conversation sub-rows are shorter than message rows).
   const rowStarts = useMemo(() => {
     const starts: number[] = [];
     let top = 0;

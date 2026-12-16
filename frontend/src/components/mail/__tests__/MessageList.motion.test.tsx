@@ -210,16 +210,13 @@ function setMessages(uids: number[]) {
 
 describe("messageRowHeight", () => {
   it.each([
-    ["compact", false, 36, 36],
-    ["comfortable", false, 64, 82],
+    ["compact", false, 36],
+    ["comfortable", false, 64],
     // Phones keep their three-line layout whatever the density.
-    ["compact", true, 84, 102],
-    ["comfortable", true, 84, 102],
-  ] as const)("sizes %s rows (mobile: %s)", (density, mobile, untagged, tagged) => {
-    const tags = [{ id: "t1", name: "Work", color: "#f97316", keyword: "$label1" }];
-    expect(messageRowHeight(density, mobile)).toBe(untagged);
-    expect(messageRowHeight(density, mobile, [])).toBe(untagged);
-    expect(messageRowHeight(density, mobile, tags)).toBe(tagged);
+    ["compact", true, 84],
+    ["comfortable", true, 84],
+  ] as const)("sizes %s rows (mobile: %s)", (density, mobile, height) => {
+    expect(messageRowHeight(density, mobile)).toBe(height);
   });
 });
 

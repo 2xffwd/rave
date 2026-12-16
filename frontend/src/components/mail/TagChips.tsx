@@ -62,8 +62,8 @@ export function TagChips({
               variant="muted"
               icon={<Tag className="size-3 shrink-0" style={{ color: tag.color }} aria-hidden />}
               className={cn(
-                "min-w-0 max-w-28 gap-0.5 overflow-hidden px-1 py-0 text-foreground",
-                compact && cn("hidden w-20 shrink-0", compactChipWidths[index]),
+                "min-w-0 max-w-40 gap-0.5 overflow-hidden px-1 py-0 text-foreground",
+                compact && cn("hidden max-w-40 shrink-0", compactChipWidths[index]),
               )}
             >
               <span className="truncate">{tag.name}</span>
