@@ -166,14 +166,14 @@ fn folder_of(f: &FileRow) -> i64 {
 
 /// 404 `FILES_DISABLED` for every Files route unless `FILES_ENABLED`; 503
 /// `FILES_STORAGE_UNAVAILABLE` while the user's files are not where
-/// `FILES_DIR` says ([`crate::files::check_placement`]), so Files is never
+/// `FILES_DIR` says, or it is not this `DATA_DIR`'s
+/// ([`crate::files::check_placement`]), so Files is never
 /// shown without its contents nor written to the wrong place.
 pub async fn guard(req: Request, next: Next) -> Response {
     let Some(config) = req.extensions().get::<Arc<AppConfig>>().filter(|c| c.files_enabled).cloned() else {
         return status(StatusCode::NOT_FOUND, codes::DISABLED, "Files are not enabled on this server").into_response();
     };
-    if config.files_dir().is_some()
-        && let (Some(session), Some(pools)) = (req.extensions().get::<SessionState>(), req.extensions().get::<Arc<crate::db::pool::DbPoolManager>>())
+    if let (Some(session), Some(pools)) = (req.extensions().get::<SessionState>(), req.extensions().get::<Arc<crate::db::pool::DbPoolManager>>())
         && crate::files::check_placement(&config, pools, &session.user_hash).await.is_err()
     {
         return storage_unavailable().into_response();

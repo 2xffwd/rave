@@ -613,9 +613,13 @@ docker compose run --rm --no-deps --entrypoint /app/rav-email-server rave files-
 docker compose up -d rave
 ```
 
-`files-move` moves what is kept in `rave-data` so far (skip it on a new install). `./rave-stack`
-`export`, `deluser` and `backup` include `FILES_DIR` (`files.tar` in an export, `files.tar.gz`
-in a backup); restore that one into the folder the same way as `rave-data.tar.gz`.
+`files-move` moves what is kept in `rave-data` so far (skip it on a new install); it refuses
+while the `rave` service runs (the server holds `rave.lock` in `rave-data`). The folder must exist
+on the host: Rave does not make it, and refuses Files while it is missing or is not the one this
+`rave-data` keeps its files in. `./rave-stack` `export`, `deluser` and `backup` include
+`FILES_DIR` (`files.tar` in an export, `files.tar.gz` in a backup; `export` and `deluser` stop
+with an error when the folder cannot be reached rather than leave the files out or behind);
+restore that one into the folder the same way as `rave-data.tar.gz`.
 
 **A consistent copy** with Rave stopped (nothing is fetched, sent or written meanwhile; people
 stay signed in):

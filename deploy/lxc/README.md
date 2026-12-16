@@ -92,7 +92,7 @@ that unit with a drop-in and says so.
 | `rave-admin export anna@example.com [file]` | Her home and Rave data as `.tar.gz` (Rave is frozen for the moment its database is copied). |
 | `rave-admin restore` / `purge` | Undo, or finish now, a deletion made in the web. |
 | `rave-admin backup /backups` | Stops Rave, copies users, mail, Rave data and settings, starts it again. |
-| `rave-admin files-dir /mnt/files` | Puts the contents of [Files](../../docs/files.md#where-the-files-are-kept) on another disk or share (`FILES_DIR` in `rave.env`, a unit drop-in that lets Rave write there), and moves the files kept so far with Rave stopped. Without a path it shows the setting. |
+| `rave-admin files-dir /mnt/files` | Puts the contents of [Files](../../docs/files.md#where-the-files-are-kept) on another disk or share (`FILES_DIR` in `rave.env`, a unit drop-in that lets Rave write there and starts it only once the share is mounted, `RequiresMountsFor=`), and moves the files kept so far with Rave stopped. With the files already in another `FILES_DIR` it refuses and says how to copy them first; run again once the copy is there. Without a path it shows the setting. |
 | `rave-admin update [version]` | Installs a release (default: the latest), with its `rave-admin` and configuration changes. |
 | `rave-admin update --file <package>` | Installs a package built elsewhere (`scripts/package-release.sh`) the same way. |
 | `rave-admin migrate` | Applies configuration changes now (`update` does it by itself). |

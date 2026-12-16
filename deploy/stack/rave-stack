@@ -321,12 +321,29 @@ cmd_export() {
     dc unpause rave >/dev/null
     die "copying Rave's data failed"
   fi
-  dc unpause rave >/dev/null
-  # Files kept in FILES_DIR (docs/files.md), when set: files.tar.
-  local parts=(export-info.txt mail.tar rave-data.tar)
-  if rave_run sh -c 'd=${FILES_DIR%/}/${0##*/}; [ -n "$FILES_DIR" ] && [ -d "$d" ] && tar -C "$d" -cf - .' "$rdir" >"$tmp/files.tar"; then
-    parts+=(files.tar)
+  # Files kept in FILES_DIR (docs/files.md), when set: files.tar, copied while
+  # Rave is still paused (rows and files agree). A FILES_DIR that cannot be
+  # read stops the export rather than leave the files out.
+  local parts=(export-info.txt mail.tar rave-data.tar) where
+  if ! where=$(rave_run sh -c "$FILES_WHERE" "$rdir" | tr -d '\r'); then
+    dc unpause rave >/dev/null
+    die "could not look at FILES_DIR"
   fi
+  case $where in
+    unset | none) ;;
+    here)
+      if ! rave_run sh -c 'tar -C "${FILES_DIR%/}/${0##*/}" -cf - .' "$rdir" >"$tmp/files.tar"; then
+        dc unpause rave >/dev/null
+        die "copying the user's files from FILES_DIR failed; nothing was written"
+      fi
+      parts+=(files.tar)
+      ;;
+    *)
+      dc unpause rave >/dev/null
+      die "FILES_DIR cannot be reached in the rave container (is the share mounted?): the user's files cannot be exported"
+      ;;
+  esac
+  dc unpause rave >/dev/null
   printf 'login=%s\nmail_home=%s\nrave_dir=%s\nexported=%s\n' "$login" "$home" "$rdir" "$(date -Is)" >"$tmp/export-info.txt"
   tar -C "$tmp" -czf "$out" "${parts[@]}"
   echo "Wrote $out ($(du -h "$out" | cut -f1))."
@@ -369,11 +386,30 @@ cmd_deluser() {
   echo "Removed $login."
 }
 
+# Where a user's files are (run in the rave container, $0 = the user's Rave
+# directory): unset (no FILES_DIR), here (FILES_DIR/<user>), none (FILES_DIR
+# is there and this DATA_DIR's, nothing for the user), missing (FILES_DIR
+# not there, or not the one this DATA_DIR keeps its files in: its marker).
+# shellcheck disable=SC2016
+FILES_WHERE='f=${FILES_DIR%/}; d=$f/${0##*/}
+if [ -z "$FILES_DIR" ]; then echo unset
+elif [ -d "$d" ] && [ ! -L "$d" ]; then echo here
+elif [ ! -d "$f" ]; then echo missing
+elif [ -f "${DATA_DIR:-/data}/files-dir.id" ] && [ ! -f "$f/.rave-files" ]; then echo missing
+else echo none; fi'
+
 # remove_user <login> <home> <rave dirs, one per line> forget|purged: the login,
 # the home and the Rave data, then Rave's record (server-db forget or purged,
 # which logs it).
 remove_user() {
   local login=$1 home=$2 rdirs=$3 record=$4 rdir
+  # Their files in FILES_DIR go too: not while it cannot be reached (they
+  # would stay on the share with no record).
+  while IFS= read -r rdir; do
+    [[ -n $rdir ]] || continue
+    [[ $(rave_run sh -c "$FILES_WHERE" "$rdir" | tr -d '\r') != missing ]] ||
+      die "FILES_DIR cannot be reached in the rave container (is the share mounted?): $login was not removed"
+  done <<<"$rdirs"
   edit_passwd '$1 != u { print }' "$login"
   user_exists "$login" && die "$login is still in the user list"
   if [[ -n $home ]] && removable_home "$home"; then
