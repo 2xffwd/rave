@@ -1,12 +1,47 @@
 # Notes
 
-> **In the making.** The server side of Notes is here; the web app's Notes (the tree, the editor,
-> the journal beside your agenda) comes next. This page grows with it.
-
 Notes is a notebook next to your mail, inspired by [Trilium](https://github.com/TriliumNext/Trilium):
 a tree of notes at any depth, where every note can have notes below it and one note can sit in
 several places at once. It is on unless the administrator turns it off (`NOTES_ENABLED`, see
 [configuration](configuration.md)); the demo has no Notes.
+
+## The Notes view
+
+Open **Notes** in the navigation (on a phone, from the tab bar or *More*). On the left is the
+tree, with *New note* and *Today* above it, a month calendar of your day notes below it, and the
+trash at the bottom. On a phone the tree is in the ☰ drawer and the ＋ button makes a new note.
+
+- **The tree** loads one level at a time as you open branches. Drag a note onto another note to
+  put it inside, or to the top or bottom edge of a note to put it before or after it. Each note's
+  menu (⋯, or a right click) has *New note inside*, *Rename*, *Move to…*, *Also put in…* (a
+  clone), *Prefix…*, *Export as Markdown*, *Remove from here* (for a note in several places) and
+  *Delete*. On a phone, where there is no dragging, use *Move to…*.
+- **A note opens to read.** Links, pictures, checklists and Mermaid diagrams are shown; a link to
+  another note opens it. *Edit* (or a click on an empty note) opens the editor with headings,
+  bold, italic, lists, checklists, quotes, code blocks, links and pictures (pasted, dropped or
+  picked, saved as attachments of the note). *Markdown* switches to the note's Markdown text; a
+  note with tables or coloured text is always edited that way, so nothing in it is lost. *Done*
+  goes back to reading.
+- **Saving is automatic**, a moment after you stop typing and when you leave the note; the
+  header says *Saved*, *Saving…* or *Not saved yet*. If the note was changed somewhere else in
+  the meantime (another device, an agent), a notice says so: your text is already kept as a
+  revision, and you can *Show the newer version* or *Keep my text as a new note* beside it.
+- **Tags** are added and removed under the title. The note's ⋯ menu has *Export as Markdown*,
+  *Hidden from agents* and *Delete*.
+- **Details** (ⓘ) shows the note's places, its attachments (add, download, delete), the notes
+  that link here, and its revisions: open one to see it, *Restore* it, or pin it to keep it.
+- **Today** opens (or makes) today's day note. Days in the calendar with a note are marked;
+  click one to open it.
+- **Search** above the tree searches all notes (see [Search](#search)); clear it to go back to
+  the note you had open.
+- **Trash** lists deleted notes with how many notes went with them: restore one, delete it for
+  good, or empty the trash.
+
+Import from Trilium and export of the whole notebook are in **Settings → Notes**.
+
+Links in a note go only to the web (`http`, `https`), mail (`mailto`), other notes and the note's
+attachments; any other link (such as `javascript:`) is shown as plain text. Pictures from other
+sites are not loaded (no tracking pixels): their description is shown instead.
 
 ## Notes and the tree
 
@@ -71,15 +106,18 @@ the same name, attachments beside it, and links between notes rewritten as relat
 ## Importing from Trilium
 
 In Trilium, *Export* a note *with all its descendants* as **HTML** (or Markdown) and import the
-zip into Notes. Rave brings:
+zip in **Settings → Notes → Import from Trilium**. The upload and then the import show their
+progress; when it is done the list says what came in (notes, attachments, clones, day notes, and
+notes that lost some formatting or are of a type not shown yet), with *Open* to go to it. Rave
+brings:
 
 - the tree, the order, clones (a second place), prefixes;
 - text notes as Markdown with colours, highlights and merged table cells kept; a note whose
   formatting could not all be kept (font sizes, alignment) also keeps the original as a revision,
   and the import lists it;
 - code notes with their language, verbatim; Mermaid diagrams (Mermaid notes, Mermaid code notes
-  and Mermaid blocks in text notes) as ` ```mermaid ` blocks, exactly as written (shown as
-  diagrams in a later version);
+  and Mermaid blocks in text notes) as ` ```mermaid ` blocks, exactly as written, and shown
+  as diagrams;
 - pictures and files;
 - notes of types Rave does not show yet (canvas, mind map, relation map, note map, geo map, web
   view, render notes, collections, saved searches) as a note in the same place with a line saying
