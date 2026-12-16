@@ -25,6 +25,7 @@ import {
   Users,
   X,
   MessageCircle,
+  NotebookPen,
   Webhook,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -53,6 +54,7 @@ export const TAB_ICONS: Record<SettingsTabId, ComponentType<{ className?: string
   calendars: CalendarDays,
   contacts: BookUser,
   chat: MessageCircle,
+  notes: NotebookPen,
   signin: CircleUser,
   security: Shield,
   agents: Bot,
