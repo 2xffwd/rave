@@ -215,8 +215,11 @@ export function CheckRow({
           </svg>
         )}
       </span>
-      <span className="min-w-0 flex-1">{children}</span>
-      {hint && <span className="text-xs text-muted-foreground">{hint}</span>}
+      {/* The hint under the label, so a long one never runs over it on a narrow screen. */}
+      <span className="min-w-0 flex-1">
+        <span className="block">{children}</span>
+        {hint && <span className="mt-0.5 block text-xs text-muted-foreground">{hint}</span>}
+      </span>
     </button>
   );
 }
