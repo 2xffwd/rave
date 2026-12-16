@@ -20,11 +20,16 @@ import {
   Redo,
   Smile,
   FileText,
+  Loader2,
 } from "lucide-react";
+import { toast } from "sonner";
 import dynamic from "next/dynamic";
 import { DemoLocked, LOCKED_CLASS } from "@/components/shared/DemoLocked";
 import { cn } from "@/lib/utils";
 import { ImageSizeDialog } from "./ImageSizeDialog";
+import { ImageSourceMenu, type ImageSource } from "./ImageSourceMenu";
+import { AttachFromFilesDialog, fileImageForInserting } from "@/components/files/AttachFromFilesDialog";
+import { immichImageForInserting } from "@/hooks/useImmich";
 import { LinkDialog } from "./LinkDialog";
 import { TemplateMenu } from "./TemplateMenu";
 import type { Template } from "@/hooks/useTemplates";
@@ -71,6 +76,13 @@ interface RichTextEditorProps {
   onImageUpload?: (file: File) => Promise<string | null>;
   /** The public demo: no uploads, so Insert image is shown disabled with why. */
   imageUploadLocked?: boolean;
+  /**
+   * Where else Insert image may take a picture from (Files, a connected
+   * Immich): with either, the button opens a menu (From your computer /
+   * From Files / From Immich). The picture fetched goes the computer's way
+   * (shrunk as chosen, uploaded, inserted as an inline image).
+   */
+  imageSources?: { files: boolean; immich: boolean };
   placeholder?: string;
   className?: string;
   compact?: boolean;
@@ -119,6 +131,7 @@ export function RichTextEditor({
   onChange,
   onImageUpload,
   imageUploadLocked = false,
+  imageSources,
   placeholder,
   className,
   compact = false,
@@ -127,6 +140,11 @@ export function RichTextEditor({
   const t = useTranslations("compose.editor");
   const tCompose = useTranslations("compose");
   const imageInputRef = useRef<HTMLInputElement>(null);
+  const imageAnchorRef = useRef<HTMLSpanElement>(null);
+  const [imageMenuOpen, setImageMenuOpen] = useState(false);
+  const [imagePicker, setImagePicker] = useState<"files" | "immich" | null>(null);
+  const [fetchingImages, setFetchingImages] = useState(false);
+  const imageMenu = !!imageSources && (imageSources.files || imageSources.immich);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const emojiAnchorRef = useRef<HTMLSpanElement>(null);
   const [templatesOpen, setTemplatesOpen] = useState(false);
@@ -323,6 +341,33 @@ export function RichTextEditor({
     [insertImageFile],
   );
 
+  /** Pictures picked in Files or Immich: fetched one by one, then inserted as one from the computer. */
+  const insertFetched = useCallback(
+    async (loads: (() => Promise<File>)[]) => {
+      setImagePicker(null);
+      setFetchingImages(true);
+      try {
+        for (const load of loads) {
+          try {
+            await insertImageFile(await load());
+          } catch (e) {
+            toast.error(t("insertImageFailed", { error: e instanceof Error ? e.message : String(e) }));
+          }
+        }
+      } finally {
+        setFetchingImages(false);
+      }
+    },
+    [insertImageFile, t],
+  );
+
+  const pickImageSource = useCallback((source: ImageSource) => {
+    setImageMenuOpen(false);
+    if (source === "computer") imageInputRef.current?.click();
+    else setImagePicker(source);
+  }, []);
+  const closeImageMenu = useCallback(() => setImageMenuOpen(false), []);
+
   const closeTemplates = useCallback(() => setTemplatesOpen(false), []);
 
   const insertTemplate = useCallback(
@@ -382,7 +427,18 @@ export function RichTextEditor({
           <LinkIcon className="size-4" />
         </ToolbarButton>
 
-        {onImageUpload ? (
+        {onImageUpload && imageMenu ? (
+          <span ref={imageAnchorRef} className="inline-flex">
+            <ToolbarButton
+              onClick={() => setImageMenuOpen((o) => !o)}
+              active={imageMenuOpen}
+              disabled={fetchingImages}
+              title={t("insertImage")}
+            >
+              {fetchingImages ? <Loader2 className="size-4 animate-spin" /> : <ImageIcon className="size-4" />}
+            </ToolbarButton>
+          </span>
+        ) : onImageUpload ? (
           <ToolbarButton
             onClick={() => imageInputRef.current?.click()}
             title={t("insertImage")}
@@ -404,6 +460,16 @@ export function RichTextEditor({
               )}
             </DemoLocked>
           )
+        )}
+
+        {imageMenuOpen && imageSources && (
+          <ImageSourceMenu
+            anchor={imageAnchorRef}
+            files={imageSources.files}
+            immich={imageSources.immich}
+            onPick={pickImageSource}
+            onClose={closeImageMenu}
+          />
         )}
 
         <span ref={emojiAnchorRef} className="inline-flex">
@@ -502,6 +568,17 @@ export function RichTextEditor({
           accept="image/*"
           className="hidden"
           onChange={handleImageSelected}
+        />
+      )}
+
+      {imagePicker && imageSources && (
+        <AttachFromFilesDialog
+          mode="insertImages"
+          tab={imagePicker}
+          filesTab={imageSources.files}
+          onAttach={(files) => void insertFetched(files.map((f) => () => fileImageForInserting(f)))}
+          onAttachImmich={imageSources.immich ? (assets) => void insertFetched(assets.map((a) => () => immichImageForInserting(a))) : undefined}
+          onClose={() => setImagePicker(null)}
         />
       )}
 

@@ -856,6 +856,10 @@ export function ComposeDialog() {
 
   // Attach from Files (FILES_ENABLED): the chosen files' bytes go on the draft like any other file.
   const filesOn = useFilesEnabled();
+  // Insert image may also take a picture from Files or Immich (the menu
+  // offers Immich once it knows an account is connected).
+  const immichOn = useServerCapability("immich", false);
+  const imageSources = useMemo(() => ({ files: filesOn, immich: immichOn }), [filesOn, immichOn]);
   const [pickingFromFiles, setPickingFromFiles] = useState(false);
   const [fetchingFromFiles, setFetchingFromFiles] = useState(false);
   const attachFromFiles = useCallback(
@@ -1376,6 +1380,7 @@ export function ComposeDialog() {
                   onChange={(html) => setField("body", html)}
                   onImageUpload={demo ? undefined : handleImageUpload}
                   imageUploadLocked={demo}
+                  imageSources={imageSources}
                   placeholder={t("bodyPlaceholder")}
                   className="flex-1 overflow-auto"
                   templates={{ to, subject, onSubject: (s) => setField("subject", s) }}
