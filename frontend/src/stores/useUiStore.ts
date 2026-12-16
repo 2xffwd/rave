@@ -345,6 +345,27 @@ export interface UiState {
 
 const initial = loadSettings();
 
+
+// The task list or board open in Tasks, so a reload opens it again (this browser only).
+const OPEN_TASK_LIST_KEY = "rave.tasks.openList";
+function readOpenTaskList(): number | null {
+  try {
+    if (typeof localStorage === "undefined") return null;
+    const v = Number(localStorage.getItem(OPEN_TASK_LIST_KEY));
+    return Number.isInteger(v) && v > 0 ? v : null;
+  } catch {
+    return null;
+  }
+}
+function rememberOpenTaskList(id: number | null) {
+  try {
+    if (id === null) localStorage.removeItem(OPEN_TASK_LIST_KEY);
+    else localStorage.setItem(OPEN_TASK_LIST_KEY, String(id));
+  } catch {
+    // No storage: the first list next time.
+  }
+}
+
 export const useUiStore: UseBoundStore<StoreApi<UiState>> = create<UiState>((set, get) => ({
   activeFolder: "INBOX",
   activeYear: null,
@@ -518,10 +539,13 @@ export const useUiStore: UseBoundStore<StoreApi<UiState>> = create<UiState>((set
         : { viewMode: mode },
     ),
   setSettingsTab: (tab) => set({ settingsTab: tab }),
-  taskListId: null,
+  taskListId: readOpenTaskList(),
   taskId: null,
   makeTaskFor: null,
-  setTaskSelection: (listId, taskId) => set({ taskListId: listId, taskId }),
+  setTaskSelection: (listId, taskId) => {
+    rememberOpenTaskList(listId);
+    set({ taskListId: listId, taskId });
+  },
   chatRoomId: null,
   setChatRoom: (roomId) => set({ chatRoomId: roomId }),
   chatFocusEventId: null,

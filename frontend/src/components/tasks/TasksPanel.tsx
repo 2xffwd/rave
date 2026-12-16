@@ -494,8 +494,10 @@ export function TasksPanel() {
   const setSelection = useUiStore((s) => s.setTaskSelection);
   const { data: listsData, isLoading: listsLoading } = useTaskLists();
   const lists = useMemo(() => listsData?.lists ?? [], [listsData]);
-  // Wide screens open the first list when none is chosen; phones show the lists.
-  const listId = listParam ?? (isMobile ? null : (lists[0]?.id ?? null));
+  // The list open last (kept across reloads); one that is gone falls back as
+  // if none were chosen: wide screens open the first list, phones show the lists.
+  const known = listParam !== null && (!listsData || lists.some((l) => l.id === listParam));
+  const listId = known ? listParam : isMobile ? null : (lists[0]?.id ?? null);
   const list = lists.find((l) => l.id === listId);
   // The window title names the open board or list.
   useWindowPlace("tasks", list?.name);

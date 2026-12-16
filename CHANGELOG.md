@@ -52,6 +52,7 @@ version may change configuration or behaviour. Details of each change are in
 
 ### Fixed
 
+- **Tasks opened the first list after a reload** instead of the board or list you had open; it is remembered now (per browser), and a list that is gone falls back to the first.
 - **Office thumbnails stayed icons while the converter was busy.** The thumbnail of a Word, Excel or PowerPoint file (in Files and *Mail attachments*) answered "no thumbnail" (415) when the office converter's queue was full, and the tile kept its icon until the page was reloaded. It now answers `503 PREVIEW_BUSY` with `Retry-After`, and the tile asks again and gets its picture.
 - **Contacts: the title was cut to "Cont…"** in the contact list's header on a desktop, beside its buttons. *New contact* is now an icon there (named by its tooltip), with its label only where the header has room.
 - **Contacts: long e-mail addresses broke mid-word** on the contact card. They now wrap after the `@` and before a dot of the domain, and only an address part wider than the card breaks anywhere.
