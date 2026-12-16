@@ -801,6 +801,11 @@ describe("ContactsPanel: contacts linked as one person", () => {
     expect(within(member).getByText("Shared · Family")).toBeTruthy();
     expect(within(member).getByText("read-only")).toBeTruthy();
     expect(within(member).getByText("anna@example.org")).toBeTruthy();
+    // Addresses wrap after the @ and before a dot, never mid-word.
+    const mail = within(member).getByRole("link", { name: "anna@example.org" });
+    expect(mail.getAttribute("href")).toBe("mailto:anna@example.org");
+    expect(mail.querySelectorAll("wbr")).toHaveLength(2);
+    expect(mail.outerHTML).not.toContain("break-all");
     expect(within(member).getByText("+46 70 000 00 02")).toBeTruthy();
     // A read-only book's contact is not edited here.
     expect(within(member).queryByRole("button", { name: /^Edit in/ })).toBeNull();
@@ -818,6 +823,18 @@ describe("ContactsPanel: contacts shared to Rave", () => {
     render(<ContactsPanel />, { wrapper });
     expect(screen.getByTestId("contacts-new").textContent).toContain("New contact");
     expect(screen.queryByTestId("contacts-fab")).toBeNull();
+  });
+
+  it("the New contact button leaves the room to the title: named by aria-label and tooltip, its label only in a wide header", () => {
+    render(<ContactsPanel />, { wrapper });
+    const header = screen.getByTestId("contacts-header");
+    expect(header.className).toContain("@container/contacts-header");
+    expect(within(header).getByRole("heading", { level: 1 }).textContent).toBe("Contacts");
+    const button = screen.getByRole("button", { name: "New contact" });
+    expect(button.getAttribute("title")).toBe("New contact");
+    const label = screen.getByTestId("contacts-new-label");
+    expect(label.className).toMatch(/(^| )hidden( |$)/);
+    expect(label.className).toContain("@[26rem]/contacts-header:inline");
   });
 
   it("one shared card opens the contact form filled in", () => {

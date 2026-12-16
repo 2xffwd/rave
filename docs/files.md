@@ -47,7 +47,8 @@ at the bottom on phones (Settings → Mobile). Its sidebar has *My files* (a tre
   then keep their icon). ffmpeg runs as a separate process under the OCR worker's limits, reads
   only the file it is given (no network, no playlists), and is never part of the server. The
   tile shows the icon until the thumbnail is ready; a file the converter or ffmpeg cannot read,
-  or that fails twice, keeps it.
+  or that fails twice, keeps it. While the converter is busy the server answers
+  `503 PREVIEW_BUSY` with `Retry-After` instead of "no thumbnail", and the tile asks again.
 - **Photoshop files (PSD/PSB)**: shown in the grid and the preview as the composite image
   Photoshop stores (no browser shows PSD), converted to JPEG by the OCR's worker process with its
   limits, the layers left out first. A file saved without *Maximize compatibility* has no
@@ -59,6 +60,18 @@ at the bottom on phones (Settings → Mobile). Its sidebar has *My files* (a tre
   orientation applied first, up to 50 megapixels), shown first, with Undo for each step. Save
   makes a new version of the same format (JPEG at quality 90; the earlier one stays in the
   versions); a GIF is saved as a PNG beside it. Heavier editing is PhotoCraft's (*Edit*).
+- **Drawing on a picture** ([#121](https://github.com/henrikekblad/rave/issues/121)): *Draw* in
+  Quick edit marks a photo before it is saved or sent on: a pen, arrows, circles, rectangles,
+  short text, and *Blur* boxes that pixelate what is under them (a name, an address, a number
+  plate). Six colours (red first) and three line sizes; each mark is undone and redone (Ctrl/⌘+Z,
+  Ctrl/⌘+Shift+Z or Ctrl+Y), and *Draw* right after a drawing reopens its marks until Save. It
+  works with a mouse, a pen or a finger. On Save the browser draws the marks on a transparent
+  layer the size of the picture, which the server lays over it; a blur box is done by the server
+  on the picture's own pixels (blocks of 1/64 of the long side, each the average of what was
+  under it), so the hidden detail is not in the saved file.
+  The rest is as for the other quick edits: the file is written anew (EXIF orientation applied,
+  the other metadata such as GPS left out), a new version in Files, a copy for a mail
+  attachment. A 16-bit or grey picture that is drawn on is saved as 8-bit colour.
 - **iPhone photos (HEIC/HEIF)**: browsers other than Safari cannot show them, so the server
   converts them to JPEG for the preview (at most 4096 px on the long side) and for the grid
   view's thumbnails, here and for mail attachments. The conversion runs in the OCR's worker
@@ -227,9 +240,25 @@ place, so `FILES_DIR` can be on another file system than `DATA_DIR`. The quota i
 either way.
 
 - **At start** Rave checks that `FILES_DIR` is an absolute path, not `DATA_DIR` or inside it,
-  and not inside the web app's files (`STATIC_DIR`); makes it (mode 0700) when its parent exists;
-  and checks that it can write there. Otherwise it does not start, with the reason in the log.
-  It is only read with Files on.
+  and not inside the web app's files (`STATIC_DIR`), and that it can write there; otherwise it
+  does not start, with the reason in the log. The path is checked with Files off too (deleting a
+  user removes their files there). Rave never makes `FILES_DIR` itself: when it is not there
+  (the share is not mounted), Rave starts and Files is refused until it is, so uploads never land
+  on the disk below an empty mount point.
+- **Which `DATA_DIR` it belongs to**: the user folders in `FILES_DIR` are named the same in every
+  Rave, so on first use Rave writes one random id twice, as `.rave-files` in `FILES_DIR` and as
+  `files-dir.id` in `DATA_DIR`, and uses `FILES_DIR` only while the two match. A `FILES_DIR`
+  that belongs to another `DATA_DIR` (a reinstall or test instance pointed at the old share, a
+  `DATA_DIR` restored from before `FILES_DIR` was set), a `FILES_DIR` without `.rave-files` (an
+  empty mount point) while `DATA_DIR` has its id, and `FILES_DIR` unset while `DATA_DIR` has its
+  id all refuse Files for everyone, with the reason in the log, and touch nothing there. Restore
+  the matching `DATA_DIR` or mount the right share; to start an empty `FILES_DIR` on purpose,
+  remove `files-dir.id` (the files in the old one are then not used). Keep both files in backups
+  (they are inside the folders that are backed up anyway).
+- **Leftovers**: the hourly clean-up removes blobs that no row lists (left by a crash between
+  storing and recording an upload). It does nothing, and logs an error, when the database lists
+  no file at all while the store has blobs, or when more than 20 would go: that means the
+  database is not the one for these files (an older backup), and the files stay.
 - **When a user's files are not where they should be**, Files is refused for that user (*Your
   files are not available right now*, `503 FILES_STORAGE_UNAVAILABLE`) rather than shown empty
   or without its contents, and nothing is written to the wrong place; the log says which
@@ -247,16 +276,26 @@ either way.
 rav-email-server files-move
 ```
 
-with the same settings as the server (`DATA_DIR`, `FILES_DIR`; it refuses while this host's
-server answers), then start Rave. For every user it moves `DATA_DIR/<user>/files` to
-`FILES_DIR/<user>`: one rename on the same file system, otherwise a copy (each file synced and
-its size checked) that is renamed into place before the old copy is removed, so an interrupted
-move leaves the old files whole and can simply be run again. A user who already has files in
-`FILES_DIR` is skipped with a message rather than merged. By hand it is the same: with Rave
-stopped, `mv DATA_DIR/<user>/files FILES_DIR/<user>` for each user. The
+with the same settings as the server (`DATA_DIR`, `FILES_DIR`), then start Rave. It refuses while
+Rave runs on that `DATA_DIR`, from any container or host: the server holds a lock on
+`DATA_DIR/rave.lock` while it runs, and `files-move` needs it too. `FILES_DIR` must exist (it
+is not made). For every user it moves `DATA_DIR/<user>/files` to `FILES_DIR/<user>`: one
+rename on the same file system, otherwise a copy (each file synced, its size checked and each
+blob's content checked against its name) that is renamed into place before the old copy is
+removed, so an interrupted move leaves the old files whole and can simply be run again. When
+`FILES_DIR/<user>` has files already (a run that stopped while removing the old copy), the two
+are merged: a blob on both sides is the same file (checked), what is missing is copied, then
+the old copy is removed; a file that differs stops it with both kept. Links and other special
+files stop it too, rather than being left behind. By hand it is the same: with Rave stopped,
+`mv DATA_DIR/<user>/files FILES_DIR/<user>` for each user. The
 [all-in-one image](../deploy/aio/README.md#files) does this by itself at the start after a
-share is mapped to `/data/files`. To go back, stop Rave, move each `FILES_DIR/<user>` to
-`DATA_DIR/<user>/files`, unset `FILES_DIR` and start it.
+share is mapped to `/data/files`.
+
+**Another `FILES_DIR`**: stop Rave, copy everything including `.rave-files` (`cp -a old/. new/`
+or `rsync -a old/ new/`), point `FILES_DIR` at the copy and start Rave; remove the old folder
+once all is well (on the LXC, `rave-admin files-dir <new>` refuses with these steps until the
+copy is there). **To go back** to `DATA_DIR`, stop Rave, move each `FILES_DIR/<user>` to
+`DATA_DIR/<user>/files`, unset `FILES_DIR`, remove `DATA_DIR/files-dir.id` and start it.
 
 ## Editing (beta)
 

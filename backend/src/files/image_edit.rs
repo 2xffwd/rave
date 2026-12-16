@@ -3,6 +3,13 @@
 //! or a mail attachment saved to Files (a copy). The picture is turned
 //! upright by its EXIF orientation first, as browsers show it.
 //!
+//! Drawing (#121): the browser draws the marks (pen, arrows, shapes, text)
+//! on a transparent PNG the size of the picture at that step, laid over it
+//! here ([`ImageOp::Overlay`]); a box that hides personal details is
+//! [`ImageOp::Pixelate`], done here on the picture's own pixels, so what was
+//! under it is not in the saved file. As with every edit, the file is
+//! written anew without its metadata (EXIF, GPS).
+//!
 //! Decoding is guarded: the format comes from the content, the header's
 //! dimensions are checked before any pixel is decoded ([`MAX_PIXELS`],
 //! [`MAX_SIDE`]), the decoder's allocations are capped, and only
@@ -16,7 +23,8 @@
 use std::io::Cursor;
 use std::sync::LazyLock;
 
-use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
+use base64::Engine;
+use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits, RgbaImage};
 use serde::Deserialize;
 
 /// The most pixels a picture to edit may have (a 50-megapixel photo).
@@ -24,7 +32,16 @@ pub const MAX_PIXELS: u64 = 50_000_000;
 /// The longest side a picture to edit may have.
 pub const MAX_SIDE: u32 = 30_000;
 /// Steps in one edit at most.
-pub const MAX_OPS: usize = 50;
+pub const MAX_OPS: usize = 100;
+/// The largest overlay of drawn marks, as PNG bytes (base64 in the request).
+pub const MAX_OVERLAY_BYTES: usize = 24 << 20;
+/// The largest request body of an edit: overlays in base64 and the rest.
+pub const REQUEST_LIMIT: usize = MAX_OVERLAY_BYTES / 3 * 4 + (1 << 20);
+/// A pixelated box's blocks: the picture's long side over this, at least
+/// [`MIN_BLOCK`] pixels (the browser's preview uses the same).
+pub const BLOCKS_PER_LONG_SIDE: f64 = 64.0;
+/// The smallest block of a pixelated box, in pixels.
+pub const MIN_BLOCK: u32 = 4;
 /// The smallest side a resize or crop leaves.
 const MIN_SIDE: u32 = 1;
 /// JPEG quality of a saved edit.
@@ -61,6 +78,12 @@ pub enum ImageOp {
     /// The part kept, as fractions (0–1) of the picture as it is at this
     /// step: left, top, width, height.
     Crop { x: f64, y: f64, width: f64, height: f64 },
+    /// A box (fractions as [`ImageOp::Crop`]) made of coarse blocks, each the
+    /// average of the pixels under it, to hide what is there (#121).
+    Pixelate { x: f64, y: f64, width: f64, height: f64 },
+    /// Marks drawn in the browser (#121): a PNG (base64) with transparency,
+    /// laid over the picture as it is at this step (scaled to its size).
+    Overlay { png: String },
 }
 
 #[derive(Debug, PartialEq)]
@@ -116,15 +139,18 @@ pub fn check_ops(ops: &[ImageOp]) -> Result<(), EditError> {
                 (None, Some(p)) if p.is_finite() && p > 0.0 && p <= 100.0 => {}
                 _ => return Err(EditError::BadOps("A resize takes max_side (pixels) or percent (1-100)".into())),
             },
-            ImageOp::Crop { x, y, width, height } => {
+            ImageOp::Crop { x, y, width, height } | ImageOp::Pixelate { x, y, width, height } => {
                 let ok = [x, y, width, height].iter().all(|v| v.is_finite() && (0.0..=1.0).contains(v))
                     && width > 0.0
                     && height > 0.0
                     && x + width <= 1.0 + 1e-6
                     && y + height <= 1.0 + 1e-6;
                 if !ok {
-                    return Err(EditError::BadOps("A crop is fractions of the picture, inside it".into()));
+                    return Err(EditError::BadOps("A crop or pixelated box is fractions of the picture, inside it".into()));
                 }
+            }
+            ImageOp::Overlay { ref png } if png.is_empty() || png.len() > MAX_OVERLAY_BYTES / 3 * 4 + 4 => {
+                return Err(EditError::BadOps(format!("An overlay is a PNG of at most {} MB", MAX_OVERLAY_BYTES >> 20)));
             }
             _ => {}
         }
@@ -132,13 +158,13 @@ pub fn check_ops(ops: &[ImageOp]) -> Result<(), EditError> {
     Ok(())
 }
 
-fn limits() -> Limits {
+fn limits(max_side: u32, max_pixels: u64) -> Limits {
     let mut l = Limits::default();
-    l.max_image_width = Some(MAX_SIDE);
-    l.max_image_height = Some(MAX_SIDE);
+    l.max_image_width = Some(max_side);
+    l.max_image_height = Some(max_side);
     // 8-bit RGBA at the pixel limit and some room for the decoder (a
     // 16-bit picture gets half the pixels).
-    l.max_alloc = Some(MAX_PIXELS * 4 + (64 << 20));
+    l.max_alloc = Some(max_pixels * 4 + (64 << 20).min(max_pixels * 4));
     l
 }
 
@@ -152,19 +178,27 @@ fn decode_error(e: image::ImageError) -> EditError {
 
 /// Decode `data` (any size up to the limits), upright by its EXIF orientation.
 pub fn decode(data: &[u8]) -> Result<(DynamicImage, ImageFormat), EditError> {
+    decode_within(data, MAX_SIDE, MAX_PIXELS)
+}
+
+/// [`decode`] with limits of the caller's: at most `max_side` pixels a side
+/// and `max_pixels` in all, checked from the header before any pixel is
+/// decoded ([`EditError::TooLarge`] otherwise), and the decoder's
+/// allocations capped to match.
+pub fn decode_within(data: &[u8], max_side: u32, max_pixels: u64) -> Result<(DynamicImage, ImageFormat), EditError> {
     let reader = ImageReader::new(Cursor::new(data)).with_guessed_format().map_err(|e| EditError::Failed(e.to_string()))?;
     let format = match reader.format() {
         Some(f @ (ImageFormat::Jpeg | ImageFormat::Png | ImageFormat::WebP | ImageFormat::Tiff | ImageFormat::Gif)) => f,
         _ => return Err(EditError::Unsupported),
     };
     let mut reader = reader;
-    reader.limits(limits());
+    reader.limits(limits(max_side, max_pixels));
     let mut decoder = reader.into_decoder().map_err(decode_error)?;
     let (w, h) = decoder.dimensions();
     if w == 0 || h == 0 {
         return Err(EditError::Failed("The picture is empty".into()));
     }
-    if w > MAX_SIDE || h > MAX_SIDE || u64::from(w) * u64::from(h) > MAX_PIXELS {
+    if w > max_side || h > max_side || u64::from(w) * u64::from(h) > max_pixels {
         return Err(EditError::TooLarge);
     }
     let orientation = decoder.orientation().unwrap_or(image::metadata::Orientation::NoTransforms);
@@ -176,12 +210,12 @@ pub fn decode(data: &[u8]) -> Result<(DynamicImage, ImageFormat), EditError> {
 /// The steps on a decoded picture.
 pub fn apply(mut img: DynamicImage, ops: &[ImageOp]) -> Result<DynamicImage, EditError> {
     for op in ops {
-        img = match *op {
+        img = match op {
             ImageOp::RotateLeft => img.rotate270(),
             ImageOp::RotateRight => img.rotate90(),
             ImageOp::FlipHorizontal => img.fliph(),
             ImageOp::FlipVertical => img.flipv(),
-            ImageOp::Resize { max_side, percent } => {
+            &ImageOp::Resize { max_side, percent } => {
                 let (w, h) = (img.width(), img.height());
                 let long = w.max(h);
                 let scale = match (max_side, percent) {
@@ -197,17 +231,108 @@ pub fn apply(mut img: DynamicImage, ops: &[ImageOp]) -> Result<DynamicImage, Edi
                     img.resize_exact(nw, nh, image::imageops::FilterType::Lanczos3)
                 }
             }
-            ImageOp::Crop { x, y, width, height } => {
-                let (w, h) = (f64::from(img.width()), f64::from(img.height()));
-                let left = ((x * w).round() as u32).min(img.width() - 1);
-                let top = ((y * h).round() as u32).min(img.height() - 1);
-                let cw = ((width * w).round() as u32).clamp(MIN_SIDE, img.width() - left);
-                let ch = ((height * h).round() as u32).clamp(MIN_SIDE, img.height() - top);
+            &ImageOp::Crop { x, y, width, height } => {
+                let (left, top, cw, ch) = pixel_box(&img, x, y, width, height);
                 img.crop_imm(left, top, cw, ch)
             }
+            &ImageOp::Pixelate { x, y, width, height } => {
+                let (left, top, cw, ch) = pixel_box(&img, x, y, width, height);
+                pixelate(img, left, top, cw, ch)
+            }
+            ImageOp::Overlay { png } => overlay(img, png)?,
         };
     }
     Ok(img)
+}
+
+/// A box of fractions in pixels of `img`: left, top, width, height (inside it, at least a pixel).
+fn pixel_box(img: &DynamicImage, x: f64, y: f64, width: f64, height: f64) -> (u32, u32, u32, u32) {
+    let (w, h) = (f64::from(img.width()), f64::from(img.height()));
+    let left = ((x * w).round() as u32).min(img.width() - 1);
+    let top = ((y * h).round() as u32).min(img.height() - 1);
+    let cw = ((width * w).round() as u32).clamp(MIN_SIDE, img.width() - left);
+    let ch = ((height * h).round() as u32).clamp(MIN_SIDE, img.height() - top);
+    (left, top, cw, ch)
+}
+
+/// The side of a pixelated box's blocks on a `width`×`height` picture.
+pub fn block_size(width: u32, height: u32) -> u32 {
+    ((f64::from(width.max(height)) / BLOCKS_PER_LONG_SIDE).ceil() as u32).max(MIN_BLOCK)
+}
+
+/// The picture as 8-bit RGBA to draw on, and whether it had alpha (16-bit
+/// and grey pictures become 8-bit colour: marks have colour).
+fn to_canvas(img: DynamicImage) -> (RgbaImage, bool) {
+    let alpha = img.color().has_alpha();
+    let rgba = match img {
+        DynamicImage::ImageRgba8(i) => i,
+        other => other.to_rgba8(),
+    };
+    (rgba, alpha)
+}
+
+fn from_canvas(rgba: RgbaImage, alpha: bool) -> DynamicImage {
+    let img = DynamicImage::ImageRgba8(rgba);
+    if alpha { img } else { DynamicImage::ImageRgb8(img.to_rgb8()) }
+}
+
+/// The box's pixels replaced by blocks of their average (grid from the
+/// picture's top left, so the blocks line up with the browser's preview).
+/// Nothing of what was under a block but its average colour is left.
+fn pixelate(img: DynamicImage, left: u32, top: u32, width: u32, height: u32) -> DynamicImage {
+    let block = block_size(img.width(), img.height());
+    let (mut c, alpha) = to_canvas(img);
+    let (right, bottom) = (left + width, top + height);
+    let mut by = top - top % block;
+    while by < bottom {
+        let (y0, y1) = (by.max(top), (by + block).min(bottom));
+        let mut bx = left - left % block;
+        while bx < right {
+            let (x0, x1) = (bx.max(left), (bx + block).min(right));
+            let mut sum = [0u64; 4];
+            for y in y0..y1 {
+                for x in x0..x1 {
+                    for (s, v) in sum.iter_mut().zip(c.get_pixel(x, y).0) {
+                        *s += u64::from(v);
+                    }
+                }
+            }
+            let n = u64::from((x1 - x0) * (y1 - y0));
+            let avg = image::Rgba(sum.map(|s| ((s + n / 2) / n) as u8));
+            for y in y0..y1 {
+                for x in x0..x1 {
+                    c.put_pixel(x, y, avg);
+                }
+            }
+            bx += block;
+        }
+        by += block;
+    }
+    from_canvas(c, alpha)
+}
+
+/// The marks (a PNG with transparency, base64) laid over the picture,
+/// scaled to its size when the browser drew them smaller.
+fn overlay(img: DynamicImage, png: &str) -> Result<DynamicImage, EditError> {
+    let bad = |m: &str| EditError::BadOps(m.to_string());
+    let data = base64::engine::general_purpose::STANDARD.decode(png.trim()).map_err(|_| bad("An overlay is a base64 PNG"))?;
+    if data.len() > MAX_OVERLAY_BYTES {
+        return Err(bad("The overlay is too large"));
+    }
+    let mut reader = ImageReader::with_format(Cursor::new(&data), ImageFormat::Png);
+    reader.limits(limits());
+    let marks = reader.decode().map_err(|e| match e {
+        image::ImageError::Limits(_) => EditError::TooLarge,
+        _ => bad("The overlay is not a PNG"),
+    })?;
+    if u64::from(marks.width()) * u64::from(marks.height()) > MAX_PIXELS {
+        return Err(EditError::TooLarge);
+    }
+    let (w, h) = (img.width(), img.height());
+    let marks = if (marks.width(), marks.height()) == (w, h) { marks.to_rgba8() } else { marks.resize_exact(w, h, image::imageops::FilterType::Triangle).to_rgba8() };
+    let (mut c, alpha) = to_canvas(img);
+    image::imageops::overlay(&mut c, &marks, 0, 0);
+    Ok(from_canvas(c, alpha))
 }
 
 /// `img` in `format` (a GIF as PNG).
@@ -430,6 +555,85 @@ pub(crate) mod tests {
         let back = image::load_from_memory(&out.bytes).unwrap();
         assert_eq!(back.dimensions(), (4, 4));
         assert!(back.to_luma8().get_pixel(2, 2).0[0] < 60);
+    }
+
+    fn b64(data: &[u8]) -> String {
+        base64::engine::general_purpose::STANDARD.encode(data)
+    }
+
+    /// 64×32, a one-pixel black and white checkerboard (text-like detail).
+    fn checkerboard() -> DynamicImage {
+        DynamicImage::ImageRgb8(RgbImage::from_fn(64, 32, |x, y| if (x + y) % 2 == 0 { Rgb([0, 0, 0]) } else { Rgb([255, 255, 255]) }))
+    }
+
+    #[test]
+    fn pixelate_leaves_only_block_averages_inside_the_box() {
+        assert_eq!(block_size(64, 32), MIN_BLOCK);
+        assert_eq!(block_size(4000, 3000), 63);
+        // The left half, saved as a PNG (lossless): every pixel in it is the
+        // grey average of its block, the detail is gone; the right half is untouched.
+        let out = edit(&png(&checkerboard()), &[ImageOp::Pixelate { x: 0.0, y: 0.0, width: 0.5, height: 1.0 }]).unwrap();
+        let back = image::load_from_memory(&out.bytes).unwrap().to_rgb8();
+        for y in 0..32 {
+            for x in 0..32 {
+                let p = back.get_pixel(x, y).0;
+                assert!((126..=129).contains(&p[0]), "({x},{y}) = {p:?}");
+            }
+            for x in 32..64 {
+                assert_eq!(back.get_pixel(x, y).0, checkerboard().to_rgb8().get_pixel(x, y).0);
+            }
+        }
+        // Blocks are clipped to the box: a box from x = 2 leaves columns 0 and 1 alone.
+        let p = apply(checkerboard(), &[ImageOp::Pixelate { x: 2.0 / 64.0, y: 0.0, width: 0.25, height: 0.5 }]).unwrap();
+        assert_eq!(px(&p, 0, 0), [0, 0, 0]);
+        assert_eq!(px(&p, 1, 0), [255, 255, 255]);
+        assert_ne!(px(&p, 2, 0), [0, 0, 0]);
+    }
+
+    #[test]
+    fn an_overlay_is_laid_over_the_picture_scaled_to_it() {
+        // A transparent 4×2 with one opaque yellow pixel and one half-transparent white.
+        let mut marks = RgbaImage::new(4, 2);
+        marks.put_pixel(3, 1, Rgba([255, 255, 0, 255]));
+        marks.put_pixel(0, 1, Rgba([255, 255, 255, 128]));
+        let o = apply(sample(), &[ImageOp::Overlay { png: b64(&png(&DynamicImage::ImageRgba8(marks.clone()))) }]).unwrap();
+        assert!(!o.color().has_alpha(), "an opaque picture stays opaque");
+        assert_eq!(px(&o, 3, 1), [255, 255, 0]);
+        assert_eq!(px(&o, 0, 0), [0, 255, 0], "transparent: unchanged");
+        let half = px(&o, 0, 1);
+        assert!(half[0] == 255 && (120..=135).contains(&half[1]), "blended: {half:?}");
+        // Drawn at half the size: scaled up to the picture's.
+        let big = DynamicImage::ImageRgb8(RgbImage::new(8, 4));
+        let o = apply(big, &[ImageOp::Overlay { png: b64(&png(&DynamicImage::ImageRgba8(RgbaImage::from_pixel(4, 2, Rgba([0, 0, 255, 255]))))) }]).unwrap();
+        assert_eq!((o.width(), o.height()), (8, 4));
+        assert_eq!(px(&o, 7, 3), [0, 0, 255]);
+        // A grey picture gets coloured marks.
+        let grey = DynamicImage::ImageLuma8(image::GrayImage::new(4, 2));
+        let o = apply(grey, &[ImageOp::Overlay { png: b64(&png(&DynamicImage::ImageRgba8(marks))) }]).unwrap();
+        assert_eq!(px(&o, 3, 1), [255, 255, 0]);
+    }
+
+    #[test]
+    fn marks_then_pixelate_hides_the_marks_too() {
+        // Steps apply in order: a pixelated box over a mark hides the mark.
+        let marks = RgbaImage::from_fn(64, 32, |x, _| if x == 5 { Rgba([255, 0, 0, 255]) } else { Rgba([0, 0, 0, 0]) });
+        let ops = [ImageOp::Overlay { png: b64(&png(&DynamicImage::ImageRgba8(marks))) }, ImageOp::Pixelate { x: 0.0, y: 0.0, width: 0.25, height: 1.0 }];
+        let p = apply(DynamicImage::ImageRgb8(RgbImage::new(64, 32)), &ops).unwrap();
+        assert_ne!(px(&p, 5, 0), [255, 0, 0]);
+        assert_eq!(px(&p, 4, 0), px(&p, 5, 0), "one block");
+    }
+
+    #[test]
+    fn bad_overlays_are_refused() {
+        assert!(matches!(check_ops(&[ImageOp::Overlay { png: String::new() }]), Err(EditError::BadOps(_))));
+        assert!(matches!(check_ops(&[ImageOp::Overlay { png: "A".repeat(MAX_OVERLAY_BYTES / 3 * 4 + 8) }]), Err(EditError::BadOps(_))));
+        assert!(matches!(apply(sample(), &[ImageOp::Overlay { png: "not base64!".into() }]), Err(EditError::BadOps(_))));
+        let jpeg = encode(&sample(), ImageFormat::Jpeg).unwrap().0;
+        assert!(matches!(apply(sample(), &[ImageOp::Overlay { png: b64(&jpeg) }]), Err(EditError::BadOps(_))));
+        assert_eq!(apply(sample(), &[ImageOp::Overlay { png: b64(&png_claiming(40_000, 40_000)) }]).unwrap_err(), EditError::TooLarge);
+        assert!(matches!(check_ops(&[ImageOp::Pixelate { x: 0.5, y: 0.5, width: 0.6, height: 0.1 }]), Err(EditError::BadOps(_))));
+        let ops: Vec<ImageOp> = serde_json::from_str(r#"[{"op":"pixelate","x":0,"y":0,"width":0.5,"height":0.5},{"op":"overlay","png":"iVBO"}]"#).unwrap();
+        assert!(matches!(ops[1], ImageOp::Overlay { .. }));
     }
 
     /// A PNG whose header claims `w`×`h`, with no pixel data to speak of.

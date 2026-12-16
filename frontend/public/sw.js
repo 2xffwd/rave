@@ -242,6 +242,8 @@ self.addEventListener("push", (event) => {
       }
       // Count-only updates are for the Android app; nothing to show.
       if (data.kind === "badge") return;
+      // Started now, while the rest is worked out.
+      const avatar = pushAvatar(data.avatar);
       const reminder = data.kind === "reminder";
       const test = data.kind === "test";
       // Mail: the open Rav window shows its own toast. Calendar reminders are
@@ -277,7 +279,7 @@ self.addEventListener("push", (event) => {
         // The sender's picture as the icon, and a chat picture's thumbnail
         // (Chrome and Edge show `image`; others leave it out): short-lived
         // signed paths on this server, fetched by the browser without cookies.
-        icon: pushPicture(data.avatar) || BASE + (data.icon || "/icon-192.png"),
+        icon: (await avatar) || BASE + (data.icon || "/icon-192.png"),
         image: pushPicture(data.image),
         badge: BASE + (data.badge || "/icon-badge.png"),
         data: { hash: data.hash || "", newCount },
@@ -291,6 +293,27 @@ self.addEventListener("push", (event) => {
 const PUSH_PICTURE = /^\/api\/push\/img\/[A-Za-z0-9_\-/]+$/;
 function pushPicture(path) {
   return typeof path === "string" && PUSH_PICTURE.test(path) && !path.includes("..") ? BASE + path : undefined;
+}
+
+// The sender's picture as the icon only once it loads (within AVATAR_WAIT_MS):
+// a path whose picture cannot be made (a slow homeserver, an SVG avatar) would
+// otherwise leave the notification with no icon instead of the app's. The
+// server sends it with a 15-minute cache life, so the notification's own fetch
+// takes it from the HTTP cache.
+const AVATAR_WAIT_MS = 3000;
+async function pushAvatar(path) {
+  const url = pushPicture(path);
+  if (!url) return undefined;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), AVATAR_WAIT_MS);
+  try {
+    const res = await fetch(url, { credentials: "omit", signal: ctrl.signal });
+    return res.ok ? url : undefined;
+  } catch {
+    return undefined;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 // The new mails a notification still showing with this tag stands for (0: none showing).

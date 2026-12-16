@@ -166,14 +166,14 @@ fn folder_of(f: &FileRow) -> i64 {
 
 /// 404 `FILES_DISABLED` for every Files route unless `FILES_ENABLED`; 503
 /// `FILES_STORAGE_UNAVAILABLE` while the user's files are not where
-/// `FILES_DIR` says ([`crate::files::check_placement`]), so Files is never
+/// `FILES_DIR` says, or it is not this `DATA_DIR`'s
+/// ([`crate::files::check_placement`]), so Files is never
 /// shown without its contents nor written to the wrong place.
 pub async fn guard(req: Request, next: Next) -> Response {
     let Some(config) = req.extensions().get::<Arc<AppConfig>>().filter(|c| c.files_enabled).cloned() else {
         return status(StatusCode::NOT_FOUND, codes::DISABLED, "Files are not enabled on this server").into_response();
     };
-    if config.files_dir().is_some()
-        && let (Some(session), Some(pools)) = (req.extensions().get::<SessionState>(), req.extensions().get::<Arc<crate::db::pool::DbPoolManager>>())
+    if let (Some(session), Some(pools)) = (req.extensions().get::<SessionState>(), req.extensions().get::<Arc<crate::db::pool::DbPoolManager>>())
         && crate::files::check_placement(&config, pools, &session.user_hash).await.is_err()
     {
         return storage_unavailable().into_response();
@@ -1171,14 +1171,20 @@ pub struct FileThumbQuery {
     pub v: Option<String>,
 }
 
+/// 503 `PREVIEW_BUSY` with `Retry-After`: the office converter is busy, a
+/// thumbnail may come when asked again (Files and mail attachments).
+pub(crate) fn thumb_busy() -> Response {
+    super::messages::office_preview::busy(StatusCode::SERVICE_UNAVAILABLE, "The office converter is busy", crate::files::thumbs::BUSY_RETRY_AFTER)
+}
+
 /// `GET /api/files/{id}/thumb[?version=][&v=etag]`: a picture's thumbnail,
 /// a PDF's or an Office document's first page (with an office converter),
 /// or a frame of a video (with ffmpeg), for the grid view (`files::thumbs`,
 /// at most 256 px, JPEG or PNG), made on first view and kept per version.
 /// 415 `FILES_NO_THUMBNAIL` for what has none (not a type this server makes
-/// thumbnails of, too large, broken, encrypted; or not yet, while the
-/// converter is busy); 404 for a folder or another user's file, as the
-/// content.
+/// thumbnails of, too large, broken, encrypted); 503 `PREVIEW_BUSY` with
+/// `Retry-After` while the office converter is busy (not yet: the browser
+/// asks again); 404 for a folder or another user's file, as the content.
 pub async fn thumb(
     Extension(session): Extension<SessionState>,
     services: AppServices,
@@ -1219,10 +1225,14 @@ pub async fn thumb(
     let user_hash = session.user_hash.clone();
     let may_cache = move || crate::db::pool::valid_user_hash(&user_hash) && !gate.is_deleted(&user_hash);
     let maker = thumbs::Maker { user: &session.user_hash, office: office.as_deref(), may_cache: &may_cache };
-    let made = thumbs::thumbnail(&maker, thumbs::Source::File(&store.blob_path(&v.sha256)), &f.mime, &f.name, &store.thumb_path(&v.sha256)).await.map_err(|e| {
-        tracing::error!(file = id, error = %e, "Files: a thumbnail could not be made");
-        AppError::InternalError("The thumbnail could not be made".into())
-    })?;
+    let made = match thumbs::thumbnail(&maker, thumbs::Source::File(&store.blob_path(&v.sha256)), &f.mime, &f.name, &store.thumb_path(&v.sha256)).await {
+        Ok(made) => made,
+        Err(e) if thumbs::is_busy(&e) => return Ok(thumb_busy()),
+        Err(e) => {
+            tracing::error!(file = id, error = %e, "Files: a thumbnail could not be made");
+            return Err(AppError::InternalError("The thumbnail could not be made".into()));
+        }
+    };
     let Some(t) = made else { return Err(no_thumb()) };
     let mut res = Response::new(Body::from(t.bytes));
     let h = res.headers_mut();
@@ -1432,8 +1442,8 @@ async fn edit_picture(services: &AppServices, data: Vec<u8>, ops: Vec<image_edit
 
 /// `POST /api/files/{id}/image-edit` `{ops}` with `If-Match` (required,
 /// 428 without): the picture of the version that etag names, rotated,
-/// flipped, resized or cropped on the server (EXIF orientation applied
-/// first), saved as a new version in the same format: 200 and the file, or
+/// flipped, resized, cropped, drawn on or pixelated (#121) on the server
+/// (EXIF orientation applied first), saved as a new version in the same format: 200 and the file, or
 /// a conflict version and 412 when the file changed since (as
 /// `put_content`). A format this server cannot write (GIF) is saved as PNG
 /// next to the original instead: 201 and the new file. 412 without saving

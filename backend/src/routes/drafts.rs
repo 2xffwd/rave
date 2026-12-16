@@ -168,6 +168,37 @@ pub async fn save_draft_handler(
         .await
 }
 
+/// [`save_draft_handler`] for a change made to a copy read earlier from
+/// Drafts at `read_uid` (MCP `update_draft`): None, and nothing saved, when
+/// the draft was saved again since (its stored UID moved on), so a compose
+/// autosave in between is not overwritten by the older copy. The check and
+/// the save hold the draft's lock together.
+pub async fn save_draft_if_at(
+    session: SessionState,
+    services: AppServices,
+    uuid: String,
+    req: SaveDraftRequest,
+    read_uid: u32,
+) -> Result<Option<Response>, AppError> {
+    let uuid = draft_paths::parse_draft_id(&uuid)?.to_string();
+    let user_hash = session.user_hash.clone();
+    let draft_locks = services.draft_locks.clone();
+    draft_locks
+        .with_lock(&user_hash, &uuid.clone(), || async move {
+            let id = uuid.clone();
+            let now = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |conn| {
+                Ok(db::drafts::get_staging(conn, &id)?.and_then(|s| s.imap_uid))
+            })
+            .await
+            .map_err(AppError::InternalError)?;
+            if now != Some(read_uid) {
+                return Ok(None);
+            }
+            save_draft_locked(session, services, uuid, req).await.map(Some)
+        })
+        .await
+}
+
 struct DraftPreState {
     existing_uid: Option<u32>,
     drafts_folder: String,

@@ -475,6 +475,17 @@ convert_limited() {
     { echo "       $(grep -E '^Max (processes|file size|address space|core)' <<<"$st" | tr -s ' ' | tr '\n' ';')" >&2; return 1; }
 }
 check "Office previews: the converter's limits (128 processes, 512 MB files, 2 GB address space, no core)" convert_limited
+# Its directory (documents being converted): made new at each start, its own,
+# and in memory when the container has a tmpfs for it (run_aio has none here,
+# and Docker's /dev/shm is 64 MB: the log says how).
+convert_dir() { x sh -c 'ls -d /run/rave-aio/rave-office-convert.* /dev/shm/rave-office-convert.* 2>/dev/null'; }
+convert_dir_own() {
+  local d
+  d=$(convert_dir)
+  [[ $(wc -l <<<"$d") == 1 && -n $d ]] && [[ $(x stat -c '%a %U' "$d" "$d/tmp" | tr '\n' ' ') == '700 rave-office 700 rave-office ' ]]
+}
+check "Office previews: the converter's directory is its own (0700, rave-office), one of it" convert_dir_own
+check "Office previews: without a tmpfs the log says how to keep documents in memory" bash -c "docker logs '$AIO' 2>&1 | grep -q 'rave-aio: Office converter: .*add --tmpfs /run/rave-aio:size=512m'"
 loopback_only() { # loopback_only <port>...
   local ip p
   ip=$(container_ip)
@@ -499,8 +510,13 @@ no_old_converters() {
 }
 check "no Java, Tika, Gotenberg or LibreOffice in the image" no_old_converters
 convert_pid() { x sh -c 'for d in /proc/[0-9]*; do [ "$(tr "\0" " " <"$d/cmdline" 2>/dev/null)" = "/usr/local/bin/rave-office-convert " ] && echo ${d#/proc/}; done; :'; }
+# A process of the converter's user that outlives it (what a CLI started).
+docker exec -d "$AIO" setpriv --reuid=rave-office --regid=rave-office --clear-groups sleep 600
+stray() { x sh -c 'for d in /proc/[0-9]*; do [ "$(tr "\0" " " <"$d/cmdline" 2>/dev/null)" = "sleep 600 " ] && echo ${d#/proc/}; done; :'; }
+check "Office previews: (a stray process of rave-office's runs)" wait_for 10 bash -c "$(declare -f stray x); AIO='$AIO'; [[ -n \$(stray) ]]"
 x kill -9 "$(convert_pid)" >/dev/null 2>&1 || true
 check "Office previews: a killed converter is started again" wait_for 30 bash -c "docker logs '$AIO' 2>&1 | grep -q 'rave-aio: convert ended (status 137); starting it again'"
+check "Office previews: ... after what the old one left running is killed" wait_for 30 bash -c "$(declare -f stray x); AIO='$AIO'; [[ -z \$(stray) ]]"
 check "Office previews: ... and answers again" wait_for 30 x curl -fs -o /dev/null http://127.0.0.1:3010/health
 
 # ================================================================================
@@ -532,8 +548,11 @@ echo "--- Starting a stock $TIKA_IMAGE and recreating the container with TIKA_UR
 docker run -d --name "$P-tika" --network "$NET" --network-alias tika "$TIKA_IMAGE" >/dev/null
 wait_for 120 docker exec "$P-provider" sh -c 'curl -sf http://tika:9998/version >/dev/null' || true
 TIKA_ARGS=(-e TIKA_URL=http://tika:9998)
-run_aio "$DATA" "${TIKA_ARGS[@]}"
+# With a tmpfs for /run/rave-aio, as the README suggests.
+run_aio "$DATA" "${TIKA_ARGS[@]}" --tmpfs /run/rave-aio:size=512m
 check "recreate: healthy" wait_healthy 180
+check "recreate: the converter's documents in memory (/run/rave-aio is a tmpfs)" bash -c "docker logs '$AIO' 2>&1 | grep -q 'rave-aio: Office converter: documents in memory (/run/rave-aio is a tmpfs)'"
+check "recreate: ... its directory on that tmpfs" bash -c "$(declare -f convert_dir x); AIO='$AIO'; d=\$(convert_dir); [[ \$d == /run/rave-aio/* && \$(docker exec '$AIO' stat -f -c %T \"\$d/tmp\") == tmpfs ]]"
 check "recreate: no setup page, no code" bash -c "$(declare -f setup_closed); $(declare -p API); setup_closed && ! docker logs '$AIO' 2>&1 | grep -q 'first-run setup'"
 check "recreate: anna signs in" login anna anna@example.com "$PW_ANNA"
 tika_connected() { [[ $(tika_status anna) == connected ]]; }
@@ -542,6 +561,8 @@ check "recreate: the old PDF is still found" wait_for 300 finds anna xylofon tex
 check "recreate: mail, users and admin kept" bash -c "$(declare -f api); $(declare -p ACCOUNT TMP API); api anna '$API/auth/accounts' | jq -e '.accounts[0].isAdmin == true' >/dev/null && [[ \$(docker exec '$AIO' rave-aio users | jq '.users | length') == 4 ]]"
 
 check "recreate: the Office preview is still there" office_preview_pdf anna "Letter as Word"
+office_mail anna@example.com "Slides as PowerPoint" slides.pptx application/vnd.openxmlformats-officedocument.presentationml.presentation
+check "recreate: a PowerPoint attachment converts there" wait_for 120 office_preview_pdf anna "Slides as PowerPoint"
 
 # ================================================================================
 echo "=== Phase 2b: chat"

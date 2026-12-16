@@ -30,6 +30,7 @@ import { SenderImageFill } from "@/components/mail/SenderAvatar";
 import { ContactChatButton } from "@/components/contacts/ContactChatButton";
 import { useSetPersonPrimary, useUnlinkPerson } from "@/hooks/useContactMerge";
 import { errorMessage } from "@/lib/apiErrors";
+import { BreakableAddress } from "@/components/shared/BreakableAddress";
 
 /** The icon of an entry's kind (`plain`, the entry's own, when it has none). */
 function KindIcon({ types, plain, className }: { types: string[] | undefined; plain: LucideIcon; className: string }) {
@@ -165,7 +166,7 @@ function LinkedMember({ member, shown, personId }: { member: Contact; shown: Con
           <div key={e.value} className={row}>
             <KindIcon types={e.types} plain={Mail} className="mt-0.5 size-4 shrink-0" />
             <span className="min-w-0">
-              <a href={`mailto:${e.value}`} className="break-all hover:underline">{e.value}</a>
+              <a href={`mailto:${e.value}`} className="hover:underline"><BreakableAddress address={e.value} /></a>
               <KindTag text={kindText(e, tk)} />
             </span>
           </div>
@@ -385,7 +386,7 @@ export function ContactCard({
             {contact.name ? (
               <h2 className="line-clamp-2 min-w-0 flex-1 basis-40 pt-0.5 text-lg font-semibold text-foreground">{contact.name}</h2>
             ) : (
-              <h2 className="min-w-0 flex-1 basis-40 break-all pt-0.5 text-lg font-medium text-muted-foreground">{shown}</h2>
+              <h2 className="min-w-0 flex-1 basis-40 pt-0.5 text-lg font-medium text-muted-foreground"><BreakableAddress address={shown} /></h2>
             )}
             <div className="-mr-2 flex max-w-full flex-wrap items-center gap-1">
               <Button
@@ -501,7 +502,7 @@ export function ContactCard({
             <div className="mt-0.5 flex items-start gap-1.5 text-sm text-muted-foreground">
               <KindIcon types={contact.email_kind?.types} plain={Mail} className="mt-[3px] size-3.5 shrink-0" />
               <span className="min-w-0">
-                <span className="break-all">{contact.email}</span>
+                <BreakableAddress address={contact.email} />
                 <KindTag text={kindText(contact.email_kind, tk)} />
               </span>
             </div>
@@ -527,8 +528,8 @@ export function ContactCard({
               <div key={e.value} className="flex items-start gap-2 text-sm text-muted-foreground">
                 <KindIcon types={e.types} plain={Mail} className="mt-0.5 size-4 shrink-0" />
                 <span className="min-w-0">
-                  <a href={`mailto:${e.value}`} className="break-all hover:underline">
-                    {e.value}
+                  <a href={`mailto:${e.value}`} className="hover:underline">
+                    <BreakableAddress address={e.value} />
                   </a>
                   <KindTag text={kindText(e, tk)} />
                   {localEmail(e.value) && localTag}

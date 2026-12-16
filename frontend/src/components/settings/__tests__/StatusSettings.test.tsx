@@ -182,7 +182,7 @@ describe("StatusSettings", () => {
       index_complete: true,
       ...over,
     });
-    const note = /Tika is optional since 0\.18: Rave reads attachment text itself\. Tika only adds xlsb and Word\/Excel 95 files\./;
+    const note = /Tika is optional since 0\.18: Rave reads attachment text itself\. Tika only adds xlsb and Word 95 files\./;
 
     // An administrator (sign_in is sent to them only) with Tika set up.
     h.status = { ...status(), sign_in: [], search: search() };

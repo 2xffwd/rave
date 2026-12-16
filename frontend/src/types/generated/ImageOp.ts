@@ -3,4 +3,4 @@
 /**
  * One step, applied in order to the result of the one before.
  */
-export type ImageOp = { "op": "rotate_left" } | { "op": "rotate_right" } | { "op": "flip_horizontal" } | { "op": "flip_vertical" } | { "op": "resize", max_side?: number, percent?: number, } | { "op": "crop", x: number, y: number, width: number, height: number, };
+export type ImageOp = { "op": "rotate_left" } | { "op": "rotate_right" } | { "op": "flip_horizontal" } | { "op": "flip_vertical" } | { "op": "resize", max_side?: number, percent?: number, } | { "op": "crop", x: number, y: number, width: number, height: number, } | { "op": "pixelate", x: number, y: number, width: number, height: number, } | { "op": "overlay", png: string, };
