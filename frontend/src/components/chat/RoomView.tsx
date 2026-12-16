@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { AtSign, Bell, BellOff, ChevronLeft, Copy, File, Film, Image as ImageIcon, Loader2, MessageSquare, MessageSquareText, Music, UserRound, X } from "lucide-react";
 import { MessageStatus } from "./MessageStatus";
 import { ChatAvatar } from "./ChatAvatar";
@@ -47,6 +47,7 @@ import { isSnoozed, notifyMark } from "@/lib/chatNotify";
 import { MessageReactions } from "./MessageReactions";
 import { MessageActionSheet, MessageToolbar, type MenuRequest } from "./MessageToolbar";
 import { useMessageActions } from "./useMessageActions";
+import { useQuoteSelection, type QuoteSelection } from "./useQuoteSelection";
 import { allowedReactions, lastEditable } from "@/lib/chatActions";
 import { fromMatrix } from "@/lib/chatFormat";
 import { useUiStore } from "@/stores/useUiStore";
@@ -137,7 +138,9 @@ function MessageText({ m, room }: { m: ChatMessage; room: string }) {
   const previewsEvent = m.previews_event || m.event_id;
   return (
     <>
-      <MessageBody body={body} formatted={formatted} />
+      <div data-chat-quotable="">
+        <MessageBody body={body} formatted={formatted} />
+      </div>
       {previewsEvent &&
         previews.map((p) => <LinkPreviewCard key={`${p.index}-${p.url}`} room={room} eventId={previewsEvent} preview={p} />)}
     </>
@@ -154,7 +157,7 @@ function MessageInner({ m, room }: { m: ChatMessage; room: string }) {
       <div data-testid="chat-media" data-msgtype={m.media.msgtype}>
         <ChatMediaView room={room} m={m} />
         {m.kind === "media" && m.body && (
-          <div className="mt-1">
+          <div className="mt-1" data-chat-quotable="">
             <MessageBody body={m.body} formatted={m.formatted} />
           </div>
         )}
@@ -174,7 +177,7 @@ function MessageInner({ m, room }: { m: ChatMessage; room: string }) {
           </span>
         </div>
         {m.body && (
-          <div className="mt-1">
+          <div className="mt-1" data-chat-quotable="">
             <MessageBody body={m.body} formatted={m.formatted} />
           </div>
         )}
@@ -581,6 +584,7 @@ function ThreadPanel({
   actions,
   actionsFor,
   onActions,
+  composer,
   hidden = false,
 }: {
   room: ChatRoom;
@@ -597,6 +601,8 @@ function ThreadPanel({
   actions: Actions;
   actionsFor: string | null;
   onActions: (id: string | null) => void;
+  /** The thread's composer (a quote of selected text goes there). */
+  composer: RefObject<ComposerHandle | null>;
   /** Kept (with what is typed) but not shown: a profile is open in its place. */
   hidden?: boolean;
 }) {
@@ -604,11 +610,10 @@ function ThreadPanel({
   const mobile = useIsMobile();
   const [alsoInRoom, setAlsoInRoom] = useState(false);
   // A sender's name clicked in the thread mentions them in the thread's composer.
-  const composer = useRef<ComposerHandle>(null);
   const parent = useContext(SenderContext);
   const senders = useMemo<SenderActions | null>(
     () => parent && { ...parent, mention: (userId: string, name: string) => composer.current?.insertMention(userId, name) },
-    [parent],
+    [parent, composer],
   );
   const [staged, setStaged] = useState<File[]>([]);
   const scroller = useRef<HTMLDivElement>(null);
@@ -853,6 +858,7 @@ export function RoomView({ room, onBack }: { room: ChatRoom; onBack?: () => void
   // The person whose profile is open beside the room (in place of the thread, which stays as it was).
   const [profile, setProfile] = useState<ProfileTarget | null>(null);
   const composer = useRef<ComposerHandle>(null);
+  const threadComposer = useRef<ComposerHandle>(null);
   const senders = useMemo<SenderActions>(
     () => ({
       openProfile: (p) => {
@@ -1004,6 +1010,20 @@ export function RoomView({ room, onBack }: { room: ChatRoom; onBack?: () => void
   };
   const actions = useMessageActions({ room, onReply: canReply ? startReply : null, onThread: canThread ? openThread : null });
 
+  // Text selected in one message: quoted in the composer, as an answer to it where the chat has answers
+  // (in the thread panel: in the thread's composer, which answers in the thread).
+  const viewRef = useRef<HTMLDivElement>(null);
+  const quoteSelection = (q: QuoteSelection) => {
+    if (q.inThread) {
+      threadComposer.current?.insertQuote(q.text);
+      return;
+    }
+    const m = messages.find((x) => x.event_id === q.eventId);
+    if (m && canReply) startReply(m);
+    composer.current?.insertQuote(q.text);
+  };
+  const quoteButton = useQuoteSelection(viewRef, quoteSelection, { below: mobile });
+
   // A link to a message (or a saved one): load back until it is there, then show it.
   const focusId = useUiStore((s) => s.chatFocusEventId);
   const setFocus = useUiStore((s) => s.setChatFocus);
@@ -1036,7 +1056,7 @@ export function RoomView({ room, onBack }: { room: ChatRoom; onBack?: () => void
   const dropProps = dropHandlers(files.setDragging, (f) => setStaged((s) => [...s, ...files.accept(f)]));
 
   const view = (
-    <div className="relative flex min-h-0 min-w-0 flex-1">
+    <div ref={viewRef} className="relative flex min-h-0 min-w-0 flex-1">
       <section
         className="relative flex min-h-0 min-w-0 flex-1 flex-col"
         aria-label={roomTitle(room)}
@@ -1184,6 +1204,7 @@ export function RoomView({ room, onBack }: { room: ChatRoom; onBack?: () => void
           actions={actions}
           actionsFor={actionsFor}
           onActions={setActionsFor}
+          composer={threadComposer}
           hidden={!!profile}
         />
       )}
@@ -1198,6 +1219,7 @@ export function RoomView({ room, onBack }: { room: ChatRoom; onBack?: () => void
         />
       )}
       {actions.dialogs}
+      {quoteButton}
     </div>
   );
   return (

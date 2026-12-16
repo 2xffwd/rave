@@ -5116,6 +5116,8 @@
     "you": "You",
     "reply": "Reply",
     "replyInThread": "Reply in thread",
+    "quote": "Quote",
+    "quoteSelection": "Quote selected text",
     "messageActions": "Message actions",
     "replies": "{count, plural, one {# reply} other {# replies}}",
     "thread": "Thread",

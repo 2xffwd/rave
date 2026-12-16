@@ -5116,6 +5116,8 @@
     "you": "Du",
     "reply": "Svar",
     "replyInThread": "Svar i tråd",
+    "quote": "Siter",
+    "quoteSelection": "Siter markert tekst",
     "messageActions": "Handlinger for meldingen",
     "replies": "{count, plural, one {# svar} other {# svar}}",
     "thread": "Tråd",

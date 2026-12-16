@@ -5116,6 +5116,8 @@
     "you": "Вы",
     "reply": "Ответить",
     "replyInThread": "Ответить в ветке",
+    "quote": "Цитировать",
+    "quoteSelection": "Цитировать выделенный текст",
     "messageActions": "Действия с сообщением",
     "replies": "{count, plural, one {# ответ} few {# ответа} many {# ответов} other {# ответа}}",
     "thread": "Ветка обсуждения",
