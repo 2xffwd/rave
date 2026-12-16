@@ -71,6 +71,8 @@ const box = () => screen.getByLabelText("Write a message") as HTMLTextAreaElemen
 afterEach(() => {
   clearChatDrafts();
   localStorage.removeItem("rave.chat.formatBar");
+  // The open thread per chat (RoomView) would open in the next test.
+  localStorage.removeItem("rave.chat.openThreads");
   vi.unstubAllGlobals();
   resetViewport();
   refreshLayout();
