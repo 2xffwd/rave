@@ -216,7 +216,7 @@ export function FolderContextMenu({
         >
           {onTogglePin && (
             <button type="button" onClick={() => { closeMenu(); onTogglePin(); }}
-              className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-accent">
+              className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm transition-colors hover:bg-accent active:bg-accent/70">
               <Pin className="size-3.5" />
               {pinned ? t("unpin") : t("alwaysShow")}
             </button>
