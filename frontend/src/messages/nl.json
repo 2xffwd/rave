@@ -3346,6 +3346,13 @@
     "openMenu": "Menu openen"
   },
   "folderTree": {
+    "folderView": "Mapweergave",
+    "allFolders": "Alle mappen",
+    "unreadPinned": "Ongelezen en vastgepind",
+    "alwaysShow": "Altijd tonen",
+    "unpin": "Losmaken",
+    "pinned": "Vastgepind",
+    "noMatches": "Geen ongelezen of vastgepinde mappen.",
     "cancelRename": "Naam wijzigen annuleren",
     "collapseFolder": "Map samenvouwen",
     "confirmDelete": "Verwijderen bevestigen?",

@@ -3346,6 +3346,13 @@
     "openMenu": "Apri menu"
   },
   "folderTree": {
+    "folderView": "Vista cartelle",
+    "allFolders": "Tutte le cartelle",
+    "unreadPinned": "Non lette e fissate",
+    "alwaysShow": "Mostra sempre",
+    "unpin": "Rimuovi dai fissati",
+    "pinned": "Fissata",
+    "noMatches": "Nessuna cartella non letta o fissata.",
     "cancelRename": "Annulla rinomina",
     "collapseFolder": "Comprimi cartella",
     "confirmDelete": "Confermi l'eliminazione?",

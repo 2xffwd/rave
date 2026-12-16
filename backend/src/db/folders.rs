@@ -356,26 +356,38 @@ pub fn get_folder(conn: &Connection, name: &str) -> Result<Option<CachedFolder>,
 
 /// Delete a folder and all its cached messages.
 pub fn delete_folder_and_messages(conn: &Connection, folder_name: &str) -> Result<(), String> {
-    conn.execute("DELETE FROM messages WHERE folder = ?1", params![folder_name])
-        .map_err(|e| format!("Failed to delete folder messages: {e}"))?;
-    conn.execute("DELETE FROM folders WHERE name = ?1", params![folder_name])
-        .map_err(|e| format!("Failed to delete folder: {e}"))?;
-    Ok(())
+    super::write_atomic(conn, |conn| {
+        conn.execute("DELETE FROM messages WHERE folder = ?1", params![folder_name])
+            .map_err(|e| format!("Failed to delete folder messages: {e}"))?;
+        conn.execute("DELETE FROM folders WHERE name = ?1", params![folder_name])
+            .map_err(|e| format!("Failed to delete folder: {e}"))?;
+        super::display_preferences::delete_folder_pin(conn, folder_name)
+    })
 }
 
 /// Rename a folder in the cache, updating both folders and messages tables.
 pub fn rename_folder_in_cache(conn: &Connection, old_name: &str, new_name: &str) -> Result<(), String> {
-    conn.execute(
-        "UPDATE messages SET folder = ?1 WHERE folder = ?2",
-        params![new_name, old_name],
-    )
-    .map_err(|e| format!("Failed to rename messages folder: {e}"))?;
-    conn.execute(
-        "UPDATE folders SET name = ?1 WHERE name = ?2",
-        params![new_name, old_name],
-    )
-    .map_err(|e| format!("Failed to rename folder: {e}"))?;
-    Ok(())
+    super::write_atomic(conn, |conn| {
+        let delimiter = get_folder(conn, old_name)?.and_then(|f| f.delimiter).filter(|d| !d.is_empty());
+        let prefix = delimiter.as_ref().map(|d| format!("{old_name}{d}"));
+        // Folder names are foreign keys of messages, and message keys of tags.
+        // Check those relationships after all three tables have their new names.
+        conn.execute_batch("PRAGMA defer_foreign_keys = ON").map_err(|e| e.to_string())?;
+        for folder in get_all_folders(conn)? {
+            if folder.name != old_name && !prefix.as_ref().is_some_and(|p| folder.name.starts_with(p)) {
+                continue;
+            }
+            let path = format!("{new_name}{}", &folder.name[old_name.len()..]);
+            let parent = delimiter.as_deref().and_then(|d| path.rsplit_once(d)).map(|(p, _)| p);
+            conn.execute("UPDATE folders SET name = ?1, parent = ?3 WHERE name = ?2",
+                params![path, folder.name, parent]).map_err(|e| format!("Failed to rename folder: {e}"))?;
+            conn.execute("UPDATE messages SET folder = ?1 WHERE folder = ?2",
+                params![path, folder.name]).map_err(|e| format!("Failed to rename messages folder: {e}"))?;
+            conn.execute("UPDATE message_tags SET message_folder = ?1 WHERE message_folder = ?2",
+                params![path, folder.name]).map_err(|e| format!("Failed to rename tagged folder: {e}"))?;
+        }
+        super::display_preferences::rename_folder_pins(conn, old_name, new_name, delimiter.as_deref())
+    })
 }
 
 /// Find a folder whose `flags` column contains the given attribute (e.g. `\Drafts`, `\Sent`).

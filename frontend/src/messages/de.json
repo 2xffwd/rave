@@ -3346,6 +3346,13 @@
     "openMenu": "Menü öffnen"
   },
   "folderTree": {
+    "folderView": "Ordneransicht",
+    "allFolders": "Alle Ordner",
+    "unreadPinned": "Ungelesen und angeheftet",
+    "alwaysShow": "Immer anzeigen",
+    "unpin": "Loslösen",
+    "pinned": "Angeheftet",
+    "noMatches": "Keine ungelesenen oder angehefteten Ordner.",
     "cancelRename": "Umbenennen abbrechen",
     "collapseFolder": "Ordner einklappen",
     "confirmDelete": "Löschen bestätigen?",

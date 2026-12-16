@@ -3346,6 +3346,13 @@
     "openMenu": "Avaa valikko"
   },
   "folderTree": {
+    "folderView": "Kansionäkymä",
+    "allFolders": "Kaikki kansiot",
+    "unreadPinned": "Lukemattomat ja kiinnitetyt",
+    "alwaysShow": "Näytä aina",
+    "unpin": "Irrota",
+    "pinned": "Kiinnitetty",
+    "noMatches": "Ei lukemattomia tai kiinnitettyjä kansioita.",
     "cancelRename": "Peruuta uudelleennimeäminen",
     "collapseFolder": "Pienennä kansio",
     "confirmDelete": "Vahvistetaanko poisto?",

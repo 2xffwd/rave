@@ -3346,6 +3346,13 @@
     "openMenu": "Åpne meny"
   },
   "folderTree": {
+    "folderView": "Mappevisning",
+    "allFolders": "Alle mapper",
+    "unreadPinned": "Uleste og festede",
+    "alwaysShow": "Vis alltid",
+    "unpin": "Løsne",
+    "pinned": "Festet",
+    "noMatches": "Ingen uleste eller festede mapper.",
     "cancelRename": "Avbryt navneendring",
     "collapseFolder": "Skjul mappe",
     "confirmDelete": "Bekrefte sletting?",
