@@ -134,6 +134,16 @@ describe("notes in the formatted editor", () => {
     expect(canEditFormatted('Some <span style="color: red">red</span> text')).toBe(false);
   });
 
+  it("holds line breaks, also several in a row or at a paragraph's start", () => {
+    for (const md of ["a\\\nb", "Hello\\\n\\\nworld", "x\n\n\\\nY", "- a\\\n  b"]) {
+      expect(canEditFormatted(md), md).toBe(true);
+    }
+    expect(docToNote(noteToDoc("Hello\\\n\\\nworld"))).toBe("Hello\\\n\\\nworld");
+    // One at the end of a paragraph (Shift+Enter, then nothing) is not written: it would show as a backslash.
+    const doc = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "end" }, { type: "hardBreak" }] }] };
+    expect(docToNote(doc)).toBe("end");
+  });
+
   it("does not rewrite a note whose content did not change", () => {
     const md = "Some  text   with spacing\n\n* star list";
     const text = new NoteText(md);

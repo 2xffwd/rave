@@ -10,6 +10,7 @@
  */
 import { generateHTML, getSchema, type AnyExtension, type JSONContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
+import HardBreak from "@tiptap/extension-hard-break";
 import Link from "@tiptap/extension-link";
 import Image from "@tiptap/extension-image";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
@@ -28,10 +29,18 @@ export function noteEditorExtensions(): AnyExtension[] {
   return [TaskList, TaskItem.configure({ nested: true })];
 }
 
+/**
+ * A line break as `\` at the line's end, not two spaces: two breaks in a row
+ * (an empty line inside a paragraph, as Trilium's notes have) would make a
+ * line of only spaces, which ends the paragraph when read back.
+ */
+const NoteHardBreak = HardBreak.extend({ renderMarkdown: () => "\\\n" });
+
 /** The schema the Markdown is read into: the same nodes and marks as the editor's. */
 function managerExtensions(): AnyExtension[] {
   return [
-    StarterKit.configure({ heading: { levels: [1, 2, 3, 4, 5, 6] }, link: false, underline: false }),
+    StarterKit.configure({ heading: { levels: [1, 2, 3, 4, 5, 6] }, link: false, underline: false, hardBreak: false }),
+    NoteHardBreak,
     Link.configure({ openOnClick: false, autolink: false, isAllowedUri: (url) => isAllowedNoteUri(url) }),
     Image.configure({ inline: true }),
     ...noteEditorExtensions(),
@@ -131,6 +140,16 @@ function forSchema(doc: JSONContent): JSONContent {
   return clean(doc) ?? { type: "doc", content: [] };
 }
 
+/** Line breaks at the end of a paragraph or heading dropped (one there would be a `\` shown as text). */
+function dropEndBreaks(n: JSONContent): JSONContent {
+  if (!n.content) return n;
+  const content = n.content.map(dropEndBreaks);
+  if (n.type === "paragraph" || n.type === "heading") {
+    while (content.length && content[content.length - 1].type === "hardBreak") content.pop();
+  }
+  return { ...n, content };
+}
+
 /**
  * Editor content as a note's Markdown: pictures as `attachment:<id>`, text
  * written as it is where that reads back the same, escaped where not.
@@ -138,14 +157,16 @@ function forSchema(doc: JSONContent): JSONContent {
 export function docToNote(editorDoc: JSONContent): string {
   const s = setup();
   const doc = trimEnd(
-    forSchema(
-      mapUrls(
-        editorDoc,
-        (src) => {
-          const id = attachmentIdOfUrl(src);
-          return id ? `attachment:${id}` : src;
-        },
-        (href) => href,
+    dropEndBreaks(
+      forSchema(
+        mapUrls(
+          editorDoc,
+          (src) => {
+            const id = attachmentIdOfUrl(src);
+            return id ? `attachment:${id}` : src;
+          },
+          (href) => href,
+        ),
       ),
     ),
   );
