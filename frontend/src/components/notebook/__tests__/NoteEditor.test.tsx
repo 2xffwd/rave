@@ -138,3 +138,42 @@ describe("Notes → a note opens ready to edit", () => {
     expect(document.querySelectorAll(".note-find-hit")).toHaveLength(2);
   });
 });
+
+describe("Notes → the title and the path bar", () => {
+  it("shows the title alone at the top and the dates in the path bar, the full date as a tooltip", async () => {
+    const created = Date.UTC(2025, 2, 4, 9, 30) / 1000;
+    const modified = Date.UTC(2026, 11, 16, 14, 5) / 1000;
+    oneNote({ body: "Text", created_at: created, modified_at: modified });
+    renderPane();
+    await screen.findByTestId("note-title");
+    const block = screen.getByTestId("note-title-block");
+    // No icon beside the title, and no dates under it.
+    expect(block.querySelector("svg")).toBeNull();
+    expect(block.textContent).toBe("");
+    const bar = screen.getByTestId("note-path-bar");
+    const dates = screen.getByTestId("note-dates");
+    expect(bar.contains(dates)).toBe(true);
+    // In the bar, to the left of the tag count.
+    expect(dates.compareDocumentPosition(screen.getByTestId("note-tag-count")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const createdEl = screen.getByTestId("note-created");
+    const modifiedEl = screen.getByTestId("note-modified");
+    expect(createdEl.textContent).toMatch(/^Created /);
+    expect(createdEl.textContent).toContain("2025");
+    expect(modifiedEl.textContent).toMatch(/^Modified /);
+    expect(createdEl.getAttribute("title")).toMatch(/2025/);
+    expect(modifiedEl.getAttribute("title")).toMatch(/2026/);
+    // Hidden where the bar is narrow (a phone), the created date until it is wide.
+    expect(dates.className).toContain("hidden");
+    expect(dates.className).toContain("sm:flex");
+    expect(createdEl.className).toContain("lg:inline");
+  });
+});
+
+describe("shortDate", () => {
+  it("leaves out this year", async () => {
+    const { shortDate } = await import("../NoteEditor");
+    const now = new Date(2026, 11, 16);
+    expect(shortDate(new Date(2026, 4, 2).getTime() / 1000, now)).not.toContain("2026");
+    expect(shortDate(new Date(2025, 4, 2).getTime() / 1000, now)).toContain("2025");
+  });
+});

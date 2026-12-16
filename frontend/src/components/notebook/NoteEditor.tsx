@@ -13,7 +13,6 @@ import {
   Code2,
   Download,
   EyeOff,
-  FileCode2,
   History,
   Home,
   Info,
@@ -51,6 +50,7 @@ import {
 } from "@/hooks/useNotebook";
 import { apiGet } from "@/lib/api";
 import { ApiRequestError, errorMessage } from "@/lib/apiErrors";
+import { appLocale } from "@/lib/dateLocale";
 import { attachmentUrl, isUnrenderedType } from "@/lib/notebook";
 import { canEditFormatted, isAllowedNoteUri, noteEditorExtensions, notePastedHtml, NoteText, noteToEditorHtml } from "@/lib/notebookMarkdown";
 import { useTranslations } from "@/lib/i18n";
@@ -130,7 +130,17 @@ function editMode(note: { kind: string }, body: string): Mode {
   return canEditFormatted(body) ? "formatted" : "markdown";
 }
 
-const formatDate = (secs: number) => new Date(secs * 1000).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+/** A date in the path bar: "16 Dec" this year, "16 Dec 2025" before. */
+export function shortDate(secs: number, now = new Date()): string {
+  const d = new Date(secs * 1000);
+  const sameYear = d.getFullYear() === now.getFullYear();
+  return d.toLocaleDateString(appLocale(), sameYear ? { month: "short", day: "numeric" } : { year: "numeric", month: "short", day: "numeric" });
+}
+
+/** The date and time in full (the path bar's tooltip). */
+export function fullDateTime(secs: number): string {
+  return new Date(secs * 1000).toLocaleString(appLocale(), { dateStyle: "full", timeStyle: "short" });
+}
 
 /**
  * A note, open for writing as in Trilium: its title at the top of the
@@ -514,39 +524,32 @@ export function NoteEditor({
   const statusText = phase === "saving" ? t("saving") : phase === "error" ? t("saveFailed") : dirty ? t("unsaved") : t("saved");
   const column = cn("mx-auto w-full", !fullWidth && "max-w-4xl");
 
+  // The title alone at the top of the text; its dates are in the path bar.
   const titleBlock = (
-    <div className="flex items-start gap-3 px-4 pt-6 pb-2" data-testid="note-title-block">
-      <div className="mt-1 flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground" aria-hidden>
-        {note.kind === "code" ? <FileCode2 className="size-5" /> : unrendered ? <Shapes className="size-5" /> : <NotebookText className="size-5" />}
-      </div>
-      <div className="min-w-0 flex-1">
-        <input
-          ref={titleRef}
-          aria-label={t("noteTitle")}
-          className="w-full bg-transparent text-2xl font-semibold outline-none placeholder:text-muted-foreground/60"
-          value={title}
-          placeholder={t("untitled")}
-          maxLength={500}
-          autoFocus={startEditing}
-          onFocus={(e) => startEditing && e.currentTarget.select()}
-          onChange={(e) => {
-            setTitle(e.target.value);
-            typed();
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              void save();
-              if (!readOnly) focusBody();
-            }
-          }}
-          readOnly={note.trashed_at !== null}
-          data-testid="note-title"
-        />
-        <p className="text-xs text-muted-foreground" data-testid="note-dates">
-          {t("createdModified", { created: formatDate(note.created_at), modified: formatDate(note.modified_at) })}
-        </p>
-      </div>
+    <div className="px-4 pt-3 pb-1" data-testid="note-title-block">
+      <input
+        ref={titleRef}
+        aria-label={t("noteTitle")}
+        className="w-full bg-transparent text-2xl font-semibold outline-none placeholder:text-muted-foreground/60"
+        value={title}
+        placeholder={t("untitled")}
+        maxLength={500}
+        autoFocus={startEditing}
+        onFocus={(e) => startEditing && e.currentTarget.select()}
+        onChange={(e) => {
+          setTitle(e.target.value);
+          typed();
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            void save();
+            if (!readOnly) focusBody();
+          }
+        }}
+        readOnly={note.trashed_at !== null}
+        data-testid="note-title"
+      />
     </div>
   );
 
@@ -808,6 +811,18 @@ export function NoteEditor({
             </DropdownMenu.Portal>
           </DropdownMenu.Root>
         )}
+        {/* When it was made and changed: short, the full date and time as a tooltip; on a phone the bar has no room. */}
+        <span className="hidden shrink-0 items-center gap-1 px-1 sm:flex" data-testid="note-dates">
+          <span className="hidden lg:inline" title={fullDateTime(note.created_at)} data-testid="note-created">
+            {t("createdOn", { date: shortDate(note.created_at) })}
+          </span>
+          <span className="hidden lg:inline" aria-hidden>
+            ·
+          </span>
+          <span title={fullDateTime(note.modified_at)} data-testid="note-modified">
+            {t("modifiedOn", { date: shortDate(note.modified_at) })}
+          </span>
+        </span>
         <button type="button" className="flex shrink-0 items-center gap-1 rounded px-1.5 py-1 hover:bg-accent hover:text-foreground" onClick={onToggleInfo} data-testid="note-tag-count">
           <Tags className="size-3.5" aria-hidden />
           {t("tagAttributeCount", { tags: note.tags.length, attributes: note.attributes.length })}
