@@ -121,7 +121,10 @@ fn is_host(h: &str) -> bool {
 /// sw.js, whose own fetches it governs).
 pub async fn apply(csp: Option<Arc<AppCsp>>, req: axum::extract::Request, next: axum::middleware::Next) -> axum::response::Response {
     let Some(csp) = csp else { return next.run(req).await };
-    if req.uri().path().contains("/api/") {
+    // The API, and WebDAV (`crate::webdav`), which sets a sandboxing
+    // policy of its own on the files it serves: no pages of the app there.
+    let path = req.uri().path();
+    if path.contains("/api/") || crate::webdav::is_dav_path(path) {
         return next.run(req).await;
     }
     let host = req.headers().get(header::HOST).and_then(|h| h.to_str().ok()).map(str::to_string);

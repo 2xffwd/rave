@@ -18,6 +18,7 @@
 //! - [`thumbs`]: small pictures of pictures for the grid view, cached per blob;
 //!   [`mail_thumbs`]: where those of mail attachments are kept.
 //! - [`text`]: the text inside files for search (`crate::search::files`).
+//! - [`sharing`]: public links and shares with other users (server database).
 
 pub mod blank;
 pub mod db;
@@ -29,6 +30,7 @@ pub mod names;
 pub mod query;
 pub mod relocate;
 pub mod retention;
+pub mod sharing;
 pub mod store;
 pub mod text;
 pub mod thumbs;

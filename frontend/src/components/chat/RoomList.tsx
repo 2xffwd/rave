@@ -323,7 +323,7 @@ export function RoomList({
             }}
             placeholder={messageSearch ? t("searchPlaceholder") : t("filterPlaceholder")}
             aria-label={messageSearch ? t("searchPlaceholder") : t("filterPlaceholder")}
-            className="w-full rounded-md border border-border bg-background py-1.5 pl-8 pr-20 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50 [&::-webkit-search-cancel-button]:hidden"
+            className={`w-full text-ellipsis rounded-md border border-border bg-background py-1.5 pl-8 ${query ? "pr-20" : "pr-9"} text-sm focus:outline-none focus:ring-2 focus:ring-primary/50 [&::-webkit-search-cancel-button]:hidden`}
           />
           <div className="absolute right-1 top-1/2 flex -translate-y-1/2 items-center gap-0.5">
             {current && (

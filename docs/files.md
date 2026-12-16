@@ -232,6 +232,145 @@ network only when the administrator lists them in `IMMICH_ALLOWED_PRIVATE_HOSTS`
 browser keeps them for a day. Immich is part of Files, so it is off without `FILES_ENABLED`, and
 never in the demo. Tested with Immich 3.4; Immich 2.0 or later is needed.
 
+## Sharing
+
+*Share…* in the ⋯ of a file or folder of My files (or its right-click menu) shares it with other
+users of this server, makes public links to it, or both, as the administrator allows
+(`FILES_SHARING`, `FILES_PUBLIC_LINKS`, see [configuration](configuration.md)). Sharing with
+people on the server is on with Files; public links are off until an administrator turns them
+on (`FILES_PUBLIC_LINKS=true`), and the Share dialog says so.
+*Shared by me* in the sidebar lists every link and share in one place, with what each did
+(downloads, last opened), to copy or remove.
+
+- **With people on this server** (read-only): type their address. They find it under
+  *Shared with me*, can open folders inside it and download its files, but not change, rename
+  or delete anything. Only users who have signed in to this Rave can be chosen (not someone
+  on another mail server, nor a disabled user); such an address gets the same answer as one
+  nobody uses, and after ten of them in ten minutes you wait a few minutes before the next. What they see follows your copy: renames,
+  new versions and moves inside the folder show at once; put in the trash or moved out of a
+  shared folder, it is gone for them (restored, it is back). It counts against your quota,
+  not theirs. You stop sharing with the ✕ beside their name; they can take it off their own
+  list. Writing together in a shared folder is not there yet.
+- **Public links**: anyone with the link can see the file (or the folder's files) and download
+  it at `https://<your Rave>/s/<token>`, without an account. Choose when it expires (1, 7, 30,
+  90 or 365 days, or never when the server allows it; 7 by default), optionally a password (8
+  characters or more) and a download limit. The link is copied as it is made; the dialog lists the item's links to copy
+  again or remove. The page shows the name, who shared it and until when; pictures (PNG, JPEG,
+  GIF, WebP) are shown, everything else is a download, and a folder's files are listed with
+  its subfolders. With a download limit, previews are off and each download counts; with a
+  password, nothing (not even the name) is shown before it is given, and every ten wrong ones in
+  a row lock the link: the first time for 15 minutes, then for an hour each time, until the
+  right one is given. An expired, removed, used-up or trashed link and one that never existed
+  look the same to a visitor. How this is kept safe: [privacy and
+  security](privacy-security.md#public-links-to-files).
+- **In mail**: *Attach from Files* in the composer has *Insert links*: the picked files get
+  public links (7 days) and lines with their names, sizes and links are added at the end of the
+  message, with the date they work until. Files too large to attach can be picked for this.
+- Deleting a user removes their links and shares, and what was shared with them.
+
+## Mount on your computer (WebDAV)
+
+*My files* can be opened as a drive on a computer or phone, over WebDAV, at
+
+```
+https://mail.example.com/dav/files/
+```
+
+(with `BASE_PATH`, under it: `https://example.com/webmail/dav/files/`). Off unless Files is on,
+and never in the demo.
+
+**Sign in with an app password, not your account password.** In Settings → Security →
+*Files on your computer*, create an app password for each device (name it after the device).
+Creating one asks for your password again (and your second step, if you have one), as changes to
+how you sign in do; you are not asked again for ten minutes. The page shows the address and your user name (your Rave login); the password is shown once.
+Your account password never works for WebDAV, so two-step verification is not bypassed; the
+app passwords are listed with when they were last used, and revoking one cuts that device off
+at once. An app password not used for 90 days stops working and is shown as *expired*: create a
+new one for that device (the administrator sets the limit with `FILES_WEBDAV_IDLE_DAYS`, 0 for
+never). Changing your password in Rave revokes them all (an administrator disabling the user or
+resetting their password does too). Twenty wrong passwords from one address within ten minutes
+and further attempts from it are refused for a while (429).
+
+What a drive does with your files:
+
+- **Saving a file makes a new version**, as saving in the web app does; the history is under
+  *Versions* in Files. A client that saves by writing a temporary file and moving it over the
+  original (Word, LibreOffice, many editors) also adds a version of the original, which keeps
+  its versions, tags and links. A save based on an older version than the current one (sent with
+  `If-Match`, rclone and some sync tools do) is kept as a *conflict* version and refused, as in
+  the web app. An empty file a client makes just before writing it (Explorer, Finder) does not
+  stay in the history.
+- **Deleting moves to the trash**, with what is inside a folder. Moving a folder over another
+  one puts the replaced one in the trash. The exception is the scratch files apps write next to
+  your documents (see below).
+- **Scratch files** keep no versions and skip the trash, so they do not fill either: macOS's
+  `.DS_Store` and `._name`, Windows' `Thumbs.db` and `desktop.ini`, Office's `~$name` owner
+  files, LibreOffice's `.~lock.name#` and editors' `*.swp`. Saving one replaces it, and deleting
+  one deletes it for good. A `*.tmp` file is deleted for good only when it was made over WebDAV
+  in the last ten minutes and has one version; an older one, or one with versions (Word renames
+  the original document to `~WRLnnnn.tmp` before it deletes it), goes to the trash. Files with
+  these names that were uploaded or edited in the web app are treated like any other file. They
+  are not refused: Finder fails a whole copy when it cannot write `._name`.
+- The quota, the largest file (`FILES_MAX_UPLOAD_MB`) and the name rules are the web app's: a
+  name with `\ : * ? " < > |`, a trailing dot or space, or a Windows device name (`CON`, `nul.txt`)
+  is refused, and names are unique whatever their case. The client shows *disk full* (507) at the
+  quota.
+- Copies share the bytes of the original, so they take no quota.
+- Locks are honoured (Office and Finder lock what they open) but kept in memory: a restart of
+  Rave forgets them and clients lock again. Extra properties a client sets (Windows' file times)
+  are accepted but not stored; files show Rave's modification time.
+- The trash and older versions are not shown over WebDAV; use the web app for them.
+
+### macOS
+
+Finder → *Go* → *Connect to Server* (⌘K), enter `https://mail.example.com/dav/files/`, then
+your user name and the app password (*Remember this password in my keychain*). Finder writes
+`._name` and `.DS_Store` files for its own metadata; they are stored without versions and
+deleted for good (see *Scratch files* above). To stop it
+on network drives: `defaults write com.apple.desktopservices DSDontWriteNetworkStores -bool true`.
+
+### Windows
+
+File Explorer → *This PC* → *Map network drive* → *Connect to a Web site that you can use to
+store your documents and pictures*, or map `https://mail.example.com/dav/files/` as a drive
+letter, then the user name and app password. It needs the *WebClient* service (started by
+itself on most installs) and https: Windows sends passwords only over https. By default
+Windows refuses files over 50 MB on a WebDAV drive; raise
+`HKLM\SYSTEM\CurrentControlSet\Services\WebClient\Parameters\FileSizeLimitInBytes` (up to
+`4294967295`) and restart WebClient. Tools such as [rclone](#rclone) or WinSCP have neither
+limit.
+
+### Linux
+
+- **GNOME Files**: *Other Locations* → *Connect to Server*: `davs://mail.example.com/dav/files/`
+  (or `gio mount davs://alice%40example.com@mail.example.com/dav/files/`).
+- **KDE Dolphin**: `webdavs://mail.example.com/dav/files/` in the location bar.
+- **davfs2**, a mount for every program:
+
+  ```sh
+  sudo mount -t davfs https://mail.example.com/dav/files/ /mnt/rave
+  ```
+
+  or in `/etc/fstab` with the password in `/etc/davfs2/secrets`
+  (`https://mail.example.com/dav/files/ alice@example.com rave_...`). davfs2 caches files
+  locally and uploads them when closed.
+
+### rclone
+
+```sh
+rclone config create rave webdav url=https://mail.example.com/dav/files/ vendor=other \
+  user=alice@example.com pass=$(rclone obscure 'rave_...')
+rclone sync ~/Documents/Projects rave:Projects
+rclone mount rave: ~/Rave --vfs-cache-mode writes
+```
+
+### Phones
+
+- **Android**: a file manager with WebDAV, such as Material Files, Solid Explorer or
+  CX File Explorer: add a WebDAV server with the address (https), user name and app password.
+- **iPhone and iPad**: the Files app speaks SMB, not WebDAV; use an app with WebDAV (Documents,
+  FE File Explorer, or the Files provider of such an app) with the same details.
+
 ## Where the files are kept
 
 Each user's files are kept on the server as content-addressed blobs (`blobs/<ab>/<sha256>`,

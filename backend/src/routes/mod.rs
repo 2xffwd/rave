@@ -59,6 +59,7 @@ pub mod files;
 pub mod files_chat;
 pub mod files_immich;
 pub mod files_import;
+pub mod files_share;
 pub mod filter_suggestions;
 pub mod filters;
 pub mod folder_mgmt;
@@ -1242,6 +1243,16 @@ pub fn create_router(svc: AppServices) -> Router {
         .route("/files/import/{id}", axum::routing::delete(files_import::delete))
         .route("/files/import/{id}/stop", post(files_import::stop))
         .route("/files/import/{id}/resume", post(files_import::resume))
+        // Sharing (#118): public links, shares with users, Shared with me.
+        .route("/files/sharing", get(files_share::shared_by_me))
+        .route("/files/shared-with-me", get(files_share::shared_with_me))
+        .route("/files/shared-with-me/{share}", get(files_share::shared_folder))
+        .route("/files/shared-with-me/{share}/content", get(files_share::shared_content))
+        .route("/files/links/{link}", axum::routing::delete(files_share::revoke_link))
+        .route("/files/shares/{share}", axum::routing::delete(files_share::remove_share))
+        .route("/files/{id}/sharing", get(files_share::item_sharing))
+        .route("/files/{id}/links", post(files_share::create_link))
+        .route("/files/{id}/shares", post(files_share::create_share))
         .route("/files/{id}", get(files::get).patch(files::patch).delete(files::delete))
         .route("/files/{id}/content", get(files::content).put(files::put_content).layer(axum::extract::DefaultBodyLimit::disable()))
         .route("/files/{id}/preview.pdf", get(files::preview_pdf))
@@ -1267,8 +1278,38 @@ pub fn create_router(svc: AppServices) -> Router {
         .layer(middleware::from_fn(auth_guard))
         .layer(middleware::from_fn(csrf_protection));
 
+    // Public links to files (#118, routes/files_share.rs): no session, so
+    // limited per address; the password more (as sign-in). The unlock is a
+    // POST with the CSRF header. Every answer is no-store, no-referrer and
+    // noindex.
+    let public_files_governor = GovernorConfigBuilder::default()
+        .key_extractor(key_extractor.clone())
+        .period(Duration::from_millis(500))
+        .burst_size(60)
+        .finish()
+        .expect("valid governor config");
+    let public_unlock_governor = GovernorConfigBuilder::default()
+        .key_extractor(key_extractor.clone())
+        .period(Duration::from_secs(12))
+        .burst_size(5)
+        .finish()
+        .expect("valid governor config");
+    let public_files = Router::new()
+        .route("/public/files/{token}", get(files_share::public_get))
+        .route("/public/files/{token}/content", get(files_share::public_content))
+        .route("/public/files/{token}/preview", get(files_share::public_preview))
+        .layer(GovernorLayer::new(public_files_governor))
+        .merge(
+            Router::new()
+                .route("/public/files/{token}/unlock", post(files_share::public_unlock))
+                .layer(middleware::from_fn(csrf_protection))
+                .layer(GovernorLayer::new(public_unlock_governor)),
+        )
+        .layer(middleware::from_fn(files_share::public_layer));
+
     let api_router = Router::new()
         .route("/health", get(health::health_check))
+        .merge(public_files)
         .merge(setup_routes)
         // Signed, cookie-less (see routes/image_proxy.rs); 404 unless IMAGE_PROXY_ENABLED.
         .route("/img/{user}/{exp}/{sig}/{u}", get(image_proxy::serve))
@@ -1414,11 +1455,18 @@ pub fn create_router(svc: AppServices) -> Router {
     // /mail again on the client; serve the page itself so a reload keeps the URL (and the
     // view in its hash) as it is.
     let mail_page = Path::new(&config.static_dir).join("mail.html");
+    // A public link's page (#118): the web app's share page, which reads the
+    // token from the address. no-store, no-referrer, noindex.
+    let share_page = Path::new(&config.static_dir).join("share.html");
+    let share_routes = Router::new()
+        .route_service("/s/{token}", ServeFile::new(&share_page))
+        .layer(middleware::from_fn(files_share::public_layer));
     let demo_state = crate::demo::DemoState::new(&config);
     let mut inner = Router::new()
         .nest("/api", api_router)
         .route_service("/mail", ServeFile::new(&mail_page))
         .route_service("/mail/", ServeFile::new(&mail_page))
+        .merge(share_routes)
         // Android share sheet; normally answered by the service worker (sw.js).
         .route("/share-target", get(share_target::share_get).post(share_target::share_post))
         // OAuth discovery for MCP clients (crate::mcp::oauth; 404 when off).
@@ -1426,6 +1474,11 @@ pub fn create_router(svc: AppServices) -> Router {
         .route("/.well-known/oauth-protected-resource/api/mcp", get(crate::mcp::oauth::protected_resource))
         .route("/.well-known/oauth-authorization-server", get(crate::mcp::oauth::authorization_server))
         .route("/.well-known/openid-configuration", get(crate::mcp::oauth::authorization_server))
+        // Files over WebDAV (crate::webdav): app passwords (Basic), no
+        // cookies, so no CSRF; bodies stream to the store (no body limit).
+        .route("/dav", axum::routing::any(crate::webdav::handle))
+        .route("/dav/", axum::routing::any(crate::webdav::handle))
+        .route("/dav/{*rest}", axum::routing::any(crate::webdav::handle).layer(axum::extract::DefaultBodyLimit::disable()))
         // Passkeys in the Android app (asset_links; 404 when passkeys are off).
         .route("/.well-known/assetlinks.json", get(asset_links::asset_links))
         .fallback_service(static_service)

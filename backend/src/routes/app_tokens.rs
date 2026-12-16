@@ -2,10 +2,15 @@
 //!
 //! - `GET /api/tokens`: the signed-in user's tokens (never a secret), each
 //!   with `expired` (an agent token unused for 90 days no longer works).
-//! - `POST /api/tokens` `{name, scope?}`: make a badge token, or
+//! - `POST /api/tokens` `{name, scope?}`: make a badge token (`scope`
+//!   absent or `unread:read`), a WebDAV app password (`files:webdav`, with
+//!   `FILES_ENABLED`, never in the demo; see `crate::webdav`), or
 //!   `{name, scopes: [...]}` an MCP token for AI agents (`crate::mcp`; scopes
 //!   from `app_tokens::MCP_SCOPES`, refused when `MCP_ENABLED` is off). The
-//!   token is in this response only (`Cache-Control: no-store`).
+//!   token is in this response only (`Cache-Control: no-store`). A WebDAV
+//!   app password, or an MCP token with `files.write`, needs a recent
+//!   re-authentication (`POST /api/mfa/reauth`): both can change or delete
+//!   the user's files.
 //! - `PATCH /api/tokens/{id}` `{scopes: [...]}`: change an MCP token's
 //!   scopes (never a badge token's). Adding a scope needs a recent
 //!   re-authentication (`POST /api/mfa/reauth`, as for sign-in changes);
@@ -13,11 +18,12 @@
 //! - `DELETE /api/tokens/{id}`: revoke one; an open badge stream with it ends.
 //!
 //! Tokens are also revoked when an administrator disables the user, resets
-//! their password or deletes their data (`users::shutdown`). Not when the
-//! user changes their own password: a badge token reads only the unread
-//! count, is listed and revoked on the same page, and a password change would
-//! otherwise silently break the badge script on every desktop. MCP tokens do
-//! read mail, so a password change revokes those (`routes::auth`).
+//! their password or deletes their data (`users::shutdown`). A badge token
+//! survives the user's own password change: it reads only the unread count,
+//! is listed and revoked on the same page, and a password change would
+//! otherwise silently break the badge script on every desktop. MCP tokens
+//! read mail and WebDAV app passwords read and change files, so a password
+//! change revokes those (`routes::auth`).
 
 use std::sync::Arc;
 
@@ -63,10 +69,18 @@ pub struct CreateTokenRequest {
     pub scopes: Option<Vec<String>>,
 }
 
+/// Whether a new token with `scope` needs the user to have signed in again
+/// lately: it can change or delete their files (a WebDAV app password, an
+/// agent with `files.write`).
+fn create_needs_reauth(scope: &str) -> bool {
+    scope == app_tokens::SCOPE_FILES_WEBDAV || app_tokens::has_scope(scope, app_tokens::SCOPE_FILES_WRITE)
+}
+
 pub async fn create_token(
     Extension(session): Extension<SessionState>,
     Extension(server_db): Extension<Arc<ServerDb>>,
     Extension(config): Extension<Arc<crate::config::AppConfig>>,
+    Extension(admin): Extension<Arc<AdminState>>,
     Json(req): Json<CreateTokenRequest>,
 ) -> Result<Response, AppError> {
     let name = req.name.trim().to_string();
@@ -99,12 +113,24 @@ pub async fn create_token(
         }
         None => {
             let scope = req.scope.unwrap_or_else(|| app_tokens::SCOPE_UNREAD.to_string());
-            if scope != app_tokens::SCOPE_UNREAD {
-                return Err(AppError::BadRequest(format!("Unknown scope; only {} is offered", app_tokens::SCOPE_UNREAD)));
+            if scope == app_tokens::SCOPE_FILES_WEBDAV {
+                // WebDAV app passwords: only where /dav/files/ answers.
+                if !config.files_enabled || config.demo.mode {
+                    return Err(AppError::BadRequest(FILES_OFF.into()));
+                }
+            } else if scope != app_tokens::SCOPE_UNREAD {
+                return Err(AppError::BadRequest(format!(
+                    "Unknown scope; {} or {} is offered",
+                    app_tokens::SCOPE_UNREAD,
+                    app_tokens::SCOPE_FILES_WEBDAV
+                )));
             }
             scope
         }
     };
+    if create_needs_reauth(&scope) && !admin.recently_authenticated(&session.account_id) {
+        return Ok(json_error(StatusCode::UNAUTHORIZED, codes::REAUTH_REQUIRED, "Enter your password again to continue"));
+    }
 
     let minted = app_tokens::mint();
     let now = chrono::Utc::now().timestamp();
@@ -141,6 +167,8 @@ pub async fn create_token(
         "created_at": now,
         "last_used_at": null,
         "token": minted.token,
+        // The user name a WebDAV client signs in with (with the token as its password).
+        "login": session.email,
     });
     let mut resp = (StatusCode::CREATED, Json(body)).into_response();
     resp.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));

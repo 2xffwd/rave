@@ -125,7 +125,11 @@
             files_enabled: false,
             files_quota_mb: 5120,
             files_max_upload_mb: 2048,
+            files_webdav_idle_days: 90,
             files_dir: None,
+            files_public_links: true,
+            files_public_link_max_days: 0,
+            files_sharing: true,
             server_search: "auto".into(),
             body_cache_days: "30".into(),
             body_cache_recent_open_days: 14,
@@ -247,7 +251,11 @@
             files_enabled: false,
             files_quota_mb: 5120,
             files_max_upload_mb: 2048,
+            files_webdav_idle_days: 90,
             files_dir: None,
+            files_public_links: true,
+            files_public_link_max_days: 0,
+            files_sharing: true,
             server_search: "auto".into(),
             body_cache_days: "30".into(),
             body_cache_recent_open_days: 14,
@@ -369,7 +377,11 @@
             files_enabled: false,
             files_quota_mb: 5120,
             files_max_upload_mb: 2048,
+            files_webdav_idle_days: 90,
             files_dir: None,
+            files_public_links: true,
+            files_public_link_max_days: 0,
+            files_sharing: true,
             server_search: "auto".into(),
             body_cache_days: "30".into(),
             body_cache_recent_open_days: 14,
@@ -608,7 +620,11 @@
             files_enabled: false,
             files_quota_mb: 5120,
             files_max_upload_mb: 2048,
+            files_webdav_idle_days: 90,
             files_dir: None,
+            files_public_links: true,
+            files_public_link_max_days: 0,
+            files_sharing: true,
             server_search: "auto".into(),
             body_cache_days: "30".into(),
             body_cache_recent_open_days: 14,
@@ -730,7 +746,11 @@
             files_enabled: false,
             files_quota_mb: 5120,
             files_max_upload_mb: 2048,
+            files_webdav_idle_days: 90,
             files_dir: None,
+            files_public_links: true,
+            files_public_link_max_days: 0,
+            files_sharing: true,
             server_search: "auto".into(),
             body_cache_days: "30".into(),
             body_cache_recent_open_days: 14,
@@ -8126,6 +8146,63 @@ exit 0
             async fn log(&self) -> Vec<crate::db::server::AdminLogEntry> {
                 crate::db::server::with_server_db(&self.server_db, |c| crate::db::server::list_admin_log(c, 100)).await.unwrap()
             }
+
+            /// Files sharing rows: a public link of `login`'s, a share of
+            /// theirs with `other` and one of `other`'s with them.
+            async fn seed_sharing(&self, login: &str, other: &str) {
+                use crate::files::sharing as sh;
+                let (l, o) = (login.to_string(), other.to_string());
+                let (lh, oh) = (crate::auth::user_data::hash_email(login), crate::auth::user_data::hash_email(other));
+                crate::db::server::with_server_db(&self.server_db, move |c| {
+                    let link = sh::Link {
+                        id: sh::new_id(),
+                        token: sh::new_token(),
+                        owner_hash: lh.clone(),
+                        owner_login: l.clone(),
+                        file_id: 1,
+                        created_at: 1,
+                        expires_at: None,
+                        password_hash: None,
+                        max_downloads: None,
+                        downloads: 0,
+                        last_access_at: None,
+                        failed_unlocks: 0,
+                        locked_until: None,
+                        revoked_at: None,
+                    };
+                    assert!(sh::create_link(c, &link)?);
+                    for (owner, owner_hash, to, to_hash) in [(&l, &lh, &o, &oh), (&o, &oh, &l, &lh)] {
+                        let share = sh::Share {
+                            id: sh::new_id(),
+                            owner_hash: owner_hash.clone(),
+                            owner_login: owner.clone(),
+                            file_id: 1,
+                            recipient_hash: to_hash.clone(),
+                            recipient_login: to.clone(),
+                            created_at: 1,
+                            last_access_at: None,
+                        };
+                        sh::create_share(c, &share)?;
+                    }
+                    Ok(())
+                })
+                .await
+                .unwrap();
+            }
+
+            /// (links owned, shares made or received) of a data directory.
+            async fn sharing_rows(&self, user_hash: &str) -> (i64, i64) {
+                let h = user_hash.to_string();
+                crate::db::server::with_server_db(&self.server_db, move |c| {
+                    let one = |q: &str| c.query_row(q, [&h], |r| r.get::<_, i64>(0)).map_err(|e| e.to_string());
+                    Ok((
+                        one("SELECT COUNT(*) FROM file_links WHERE owner_hash = ?1")?,
+                        one("SELECT COUNT(*) FROM file_shares WHERE owner_hash = ?1 OR recipient_hash = ?1")?,
+                    ))
+                })
+                .await
+                .unwrap()
+            }
         }
 
         fn code(body: &serde_json::Value) -> &str {
@@ -8375,6 +8452,9 @@ exit 0
             let (status, _) = env.call("GET", "/api/auth/session", &old, None).await;
             assert_eq!(status, StatusCode::OK);
 
+            env.seed_sharing("Carol@Example.com", "anna@example.com").await;
+            assert_eq!(env.sharing_rows(&typed).await, (1, 2));
+
             // ... then the server switches to lower and restarts.
             let mut config = (*env.config).clone();
             config.login_case = "lower".to_string();
@@ -8392,6 +8472,9 @@ exit 0
             let rows = logins(&env).await;
             assert!(rows.iter().all(|(_, h)| *h == lower), "{rows:?}");
             assert!(rows.iter().any(|(l, _)| l == "carol@example.com"), "{rows:?}");
+            // Her Files links and shares moved with the directory.
+            assert_eq!(env.sharing_rows(&typed).await, (0, 0));
+            assert_eq!(env.sharing_rows(&lower).await, (1, 2));
         }
 
         #[tokio::test]
@@ -8474,6 +8557,11 @@ exit 0
             let (status, body) = env.call("POST", "/api/admin/users", &anna, Some(serde_json::json!({ "login": "bad:login@example.com" }))).await;
             assert_eq!((status, code(&body)), (StatusCode::BAD_REQUEST, "INVALID_LOGIN"));
 
+            // Carol's Files links and shares survive everything below.
+            let carol_hash = crate::auth::user_data::hash_email("carol@example.com");
+            env.seed_sharing("carol@example.com", "anna@example.com").await;
+            assert_eq!(env.sharing_rows(&carol_hash).await, (1, 2));
+
             // Reset signs carol out.
             let carol_session = env.sign_in("carol@example.com", &first);
             let (status, body) = env.call("POST", "/api/admin/users/carol@example.com/reset-password", &anna, None).await;
@@ -8499,6 +8587,7 @@ exit 0
             assert_eq!(status, StatusCode::OK, "{body}");
             assert!(env.user("carol@example.com").await.unwrap().disabled_at.is_none());
             assert!(!env.pool.flags().is_disabled("carol@example.com"));
+            assert_eq!(env.sharing_rows(&carol_hash).await, (1, 2), "reset, disable and enable keep links and shares");
 
             let (status, body) = env.call("GET", "/api/admin/log?limit=10", &anna, None).await;
             assert_eq!(status, StatusCode::OK);
@@ -8798,10 +8887,15 @@ exit 0
             }
             assert_eq!(env.requests(), "", "the helper was never run");
 
+            let carol_hash = crate::auth::user_data::hash_email("carol@example.com");
+            env.seed_sharing("carol@example.com", "anna@example.com").await;
+            assert_eq!(env.sharing_rows(&carol_hash).await, (1, 2));
+
             let (uri, body) = delete("carol@example.com");
             let (status, body) = env.call("POST", &uri, &anna, body).await;
             assert_eq!(status, StatusCode::OK, "{body}");
             assert_eq!(body["status"], "pending");
+            assert_eq!(env.sharing_rows(&carol_hash).await, (0, 0), "her data is gone: her links and shares too");
             assert_eq!(body["purgeAt"].as_i64().unwrap() - body["deletionPendingAt"].as_i64().unwrap(), 30 * 86_400);
             assert!(env.requests().contains(r#""op":"disable""#));
             // Signed out, Rave's data gone, sign-in refused; the mail is still there.
@@ -9631,8 +9725,10 @@ mod webhooks;
 mod files;
 
 mod files_immich;
+mod webdav;
 
 mod files_import;
+mod files_share;
 
 mod search_all;
 

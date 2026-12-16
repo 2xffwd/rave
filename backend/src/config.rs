@@ -612,6 +612,12 @@ pub struct AppConfig {
     #[serde(default = "default_files_max_upload_mb")]
     pub files_max_upload_mb: u64,
 
+    /// `FILES_WEBDAV_IDLE_DAYS`: a WebDAV app password not used for this many
+    /// days stops working (Settings shows it as expired; the user makes a
+    /// new one). 0: they never expire for lack of use.
+    #[serde(default = "default_files_webdav_idle_days")]
+    pub files_webdav_idle_days: u64,
+
     /// `FILES_DIR`: where Files keeps the users' file contents (their
     /// blobs, thumbnails, unfinished uploads and import archives), one
     /// directory per user (`FILES_DIR/<user>`), e.g. a NAS share. Unset:
@@ -619,6 +625,26 @@ pub struct AppConfig {
     /// index stay in `DATA_DIR` either way. See [`AppConfig::check_files_dir`].
     #[serde(default)]
     pub files_dir: Option<String>,
+
+    /// `FILES_PUBLIC_LINKS`: users may make public links to their files and
+    /// folders (`crate::files::sharing`, the page at `/s/<token>`). Off by
+    /// default: an administrator turns them on. Off: no new links, and
+    /// existing ones stop answering (kept, so turning it on again brings them
+    /// back). Never in the demo.
+    #[serde(default)]
+    pub files_public_links: bool,
+
+    /// `FILES_PUBLIC_LINK_MAX_DAYS`: the longest expiry a public link may
+    /// have, in days. 0 (default): no cap, and links without an expiry are
+    /// allowed.
+    #[serde(default)]
+    pub files_public_link_max_days: u32,
+
+    /// `FILES_SHARING`: users may share files and folders read-only with
+    /// other users of this server ("Shared with me"). On by default with
+    /// Files; never in the demo.
+    #[serde(default = "default_true")]
+    pub files_sharing: bool,
 
     /// When search also asks the IMAP server (Dovecot FTS) for body matches:
     /// `auto` (default) until Rave's own index covers the mailbox (bodies and,
@@ -840,6 +866,9 @@ impl AppConfig {
         self.mcp_oauth_enabled = false;
         // Nothing leaves the demo for addresses visitors type.
         self.webhooks_enabled = false;
+        // No public links or shares out of the shared demo account.
+        self.files_public_links = false;
+        self.files_sharing = false;
         self.image_proxy_enabled = false;
         self.avatars_enabled = false;
         self.link_proxy_enabled = false;
@@ -951,6 +980,10 @@ fn default_files_max_upload_mb() -> u64 {
     2 * 1024
 }
 
+fn default_files_webdav_idle_days() -> u64 {
+    90
+}
+
 fn default_office_preview_concurrency() -> usize {
     2
 }
@@ -1005,6 +1038,16 @@ impl AppConfig {
     /// `FILES_DIR` when set (not blank).
     pub fn files_dir(&self) -> Option<&str> {
         self.files_dir.as_deref().map(str::trim).filter(|d| !d.is_empty())
+    }
+
+    /// Public links to files (`FILES_ENABLED` and `FILES_PUBLIC_LINKS`).
+    pub fn files_public_links_on(&self) -> bool {
+        self.files_enabled && self.files_public_links && !self.demo.mode
+    }
+
+    /// Sharing files with other users (`FILES_ENABLED` and `FILES_SHARING`).
+    pub fn files_sharing_on(&self) -> bool {
+        self.files_enabled && self.files_sharing && !self.demo.mode
     }
 
     /// At start, with `FILES_DIR` set: it must be an absolute path that is
@@ -1476,6 +1519,8 @@ mod tests {
         assert!(config.rave_admin_require_2fa);
         assert_eq!(config.user_delete_grace_days, 30);
         assert!(config.doveadm_api_url.is_none());
+        assert!(!config.files_public_links, "public links are off unless an administrator turns them on");
+        assert!(config.files_sharing, "sharing between users is on with Files");
         assert!(!config.lower_logins() && config.check_login_case().is_ok());
     }
 

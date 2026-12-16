@@ -18,11 +18,14 @@ export type ServerCapability =
   | 'avatars'
   | 'demo'
   | 'files'
+  | 'files_webdav'
   | 'office_editor'
   | 'video_thumbs'
   | 'psd_preview'
   | 'jp2_preview'
-  | 'immich';
+  | 'immich'
+  | 'files_public_links'
+  | 'files_sharing';
 
 /** Response shape of `GET /api/health`. */
 export type HealthResponse = {

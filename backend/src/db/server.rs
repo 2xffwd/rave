@@ -12,7 +12,7 @@ use serde::Serialize;
 mod embedded {
     use refinery::embed_migrations;
     // Read at compile time; this file is edited when one is added so the
-    // build picks it up (latest: V013).
+    // build picks it up (latest: V016).
     embed_migrations!("migrations_server");
 }
 
@@ -79,6 +79,13 @@ impl ServerDb {
         drop(conn);
         Ok(Self { pool })
     }
+}
+
+/// The server schema on a bare connection (tests of the modules that keep
+/// rows here).
+#[cfg(test)]
+pub fn run_migrations_for_tests(conn: &mut Connection) {
+    embedded::migrations::runner().run(conn).expect("server migrations");
 }
 
 /// The user databases' pragmas, and `rave_lower(text)`: Unicode lower case as
@@ -262,6 +269,8 @@ pub fn hashes_for_login(conn: &Connection, login: &str) -> Result<Vec<String>, S
 /// The data directory `from` was moved to `to` (LOGIN_CASE=lower, see
 /// `users::login_case`): its rows follow it. Returns how many.
 pub fn move_user_hash(conn: &Connection, from: &str, to: &str) -> Result<usize, String> {
+    // Files' links and shares follow their owner and recipient.
+    crate::files::sharing::move_user(conn, from, to)?;
     conn.execute("UPDATE users SET user_hash = ?2 WHERE user_hash = ?1", params![from, to]).map_err(sql)
 }
 
@@ -275,6 +284,11 @@ pub fn forget_user(conn: &Connection, login: &str) -> Result<usize, String> {
     )
     .map_err(sql)?;
     conn.execute("DELETE FROM app_tokens WHERE rave_lower(login) = rave_lower(?1)", [login]).map_err(sql)?;
+    // Files' links and shares of its data directories: the same login made
+    // again gets the same directory name and must not find them.
+    for hash in hashes_for_login(conn, login)? {
+        crate::files::sharing::forget_user(conn, &hash)?;
+    }
     conn.execute("DELETE FROM users WHERE rave_lower(login) = rave_lower(?1)", [login]).map_err(sql)
 }
 

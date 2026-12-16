@@ -37,7 +37,7 @@ const MAX_LIMIT: u32 = 500;
 /// The default folder of *Save to Files* from mail.
 pub const SAVED_FROM_MAIL: &str = "Saved from mail";
 /// Trash in `FilesChanged.folders`.
-const TRASH: i64 = -1;
+pub(crate) const TRASH: i64 = -1;
 
 pub mod codes {
     pub const DISABLED: &str = "FILES_DISABLED";
@@ -67,7 +67,7 @@ pub mod codes {
 }
 
 /// An error with its code, so a `detail` (a name, a path) can be added.
-fn status(status: StatusCode, code: &'static str, message: impl Into<String>) -> AppError {
+pub(crate) fn status(status: StatusCode, code: &'static str, message: impl Into<String>) -> AppError {
     AppError::Status { status, code, message: message.into() }.with_code(code)
 }
 
@@ -79,7 +79,7 @@ fn optional_json<T: serde::de::DeserializeOwned + Default>(body: &[u8]) -> Resul
     serde_json::from_slice(body).map_err(|e| AppError::BadRequest(format!("Invalid JSON: {e}")))
 }
 
-fn files_error(e: FilesError) -> AppError {
+pub(crate) fn files_error(e: FilesError) -> AppError {
     match e {
         FilesError::NotFound => status(StatusCode::NOT_FOUND, codes::NOT_FOUND, "No such file or folder"),
         FilesError::BadName(n) => AppError::BadRequest("This name cannot be used".into()).with_code(codes::BAD_NAME).with_detail(n.detail()),
@@ -111,7 +111,7 @@ fn stage_error(e: StageError) -> AppError {
 }
 
 /// Run `f` on the user's database.
-async fn run<T: Send + 'static>(
+pub(crate) async fn run<T: Send + 'static>(
     services: &AppServices,
     session: &SessionState,
     f: impl FnOnce(&Connection) -> fdb::R<T> + Send + 'static,
@@ -127,11 +127,11 @@ async fn run<T: Send + 'static>(
 const STORAGE_MESSAGE: &str =
     "Your files are not available right now: the server's file storage needs an administrator's attention. Nothing has been deleted.";
 
-fn storage_unavailable() -> AppError {
+pub(crate) fn storage_unavailable() -> AppError {
     status(StatusCode::SERVICE_UNAVAILABLE, codes::STORAGE_UNAVAILABLE, STORAGE_MESSAGE)
 }
 
-async fn store_for(services: &AppServices, session: &SessionState) -> Result<Store, AppError> {
+pub(crate) async fn store_for(services: &AppServices, session: &SessionState) -> Result<Store, AppError> {
     if services.db_pool_manager.gate().is_deleted(&session.user_hash) {
         return Err(AppError::NotFound("This user's data is being removed".into()));
     }
@@ -144,7 +144,7 @@ async fn store_for(services: &AppServices, session: &SessionState) -> Result<Sto
 }
 
 /// The user's quota in bytes (`None`: no limit).
-async fn quota(services: &AppServices, session: &SessionState) -> Result<Option<u64>, AppError> {
+pub(crate) async fn quota(services: &AppServices, session: &SessionState) -> Result<Option<u64>, AppError> {
     let hash = session.user_hash.clone();
     let mb = crate::db::server::with_server_db(&services.server_db, move |c| crate::db::server::files_quota_for_hash(c, &hash))
         .await
@@ -152,7 +152,7 @@ async fn quota(services: &AppServices, session: &SessionState) -> Result<Option<
     Ok(crate::files::quota_bytes(&services.config, mb))
 }
 
-async fn publish(services: &AppServices, session: &SessionState, folders: Vec<i64>, ids: Vec<i64>) {
+pub(crate) async fn publish(services: &AppServices, session: &SessionState, folders: Vec<i64>, ids: Vec<i64>) {
     let mut folders = folders;
     folders.sort_unstable();
     folders.dedup();
@@ -181,7 +181,7 @@ pub async fn guard(req: Request, next: Next) -> Response {
     next.run(req).await
 }
 
-fn parse_id(raw: &str) -> Result<i64, AppError> {
+pub(crate) fn parse_id(raw: &str) -> Result<i64, AppError> {
     raw.parse::<i64>().ok().filter(|id| *id > 0).ok_or_else(|| files_error(FilesError::NotFound))
 }
 
@@ -1017,14 +1017,30 @@ pub async fn content(
         Some(ir) => ir.trim().starts_with('"') && etag_listed(ir, &etag, false),
         None => true,
     };
+    let range = headers.get(header::RANGE).filter(|_| range_ok);
+    let mut res = blob_response(&path, &f, range, "attachment").await?;
+    let h = res.headers_mut();
+    if let Some(e) = quoted(&etag) {
+        h.insert(header::ETAG, e);
+    }
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-cache"));
+    Ok(res)
+}
+
+/// A blob of the store as the file `f`: its type (octet-stream when it has
+/// none a header can carry), `disposition` (`attachment`, or `inline` only
+/// for what [`crate::files::sharing::inline_picture`] lets through) with its
+/// name, `nosniff` and the sandboxing CSP; the part `range` asks for, when
+/// given. No `Last-Modified` (a restored version has an older blob).
+pub(crate) async fn blob_response(path: &std::path::Path, f: &FileRow, range: Option<&HeaderValue>, disposition: &str) -> Result<Response, AppError> {
     let mut req = Request::builder().method("GET").uri("/");
-    if range_ok && let Some(range) = headers.get(header::RANGE) {
+    if let Some(range) = range {
         req = req.header(header::RANGE, range);
     }
     let req = req.body(Body::empty()).map_err(|e| AppError::InternalError(e.to_string()))?;
-    let res = tower::ServiceExt::oneshot(tower_http::services::ServeFile::new(&path), req).await.unwrap_or_else(|e| match e {});
+    let res = tower::ServiceExt::oneshot(tower_http::services::ServeFile::new(path), req).await.unwrap_or_else(|e| match e {});
     if res.status() == StatusCode::NOT_FOUND {
-        tracing::error!(file = id, "Files: a version's blob is missing");
+        tracing::error!(file = f.id, "Files: a version's blob is missing");
         return Err(AppError::InternalError("The file's content is missing".into()));
     }
     let mut res = res.map(Body::new);
@@ -1032,13 +1048,9 @@ pub async fn content(
     h.remove(header::LAST_MODIFIED);
     let ct = HeaderValue::from_str(&f.mime).ok().filter(|_| !f.mime.is_empty()).unwrap_or(HeaderValue::from_static("application/octet-stream"));
     h.insert(header::CONTENT_TYPE, ct);
-    if let Ok(v) = HeaderValue::from_str(&super::messages::inline_image::disposition("attachment", &f.name)) {
+    if let Ok(v) = HeaderValue::from_str(&super::messages::inline_image::disposition(disposition, &f.name)) {
         h.insert(header::CONTENT_DISPOSITION, v);
     }
-    if let Some(e) = quoted(&etag) {
-        h.insert(header::ETAG, e);
-    }
-    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-cache"));
     super::untrusted::harden(h);
     Ok(res)
 }
@@ -1528,7 +1540,7 @@ fn version_by_etag(c: &Connection, file_id: i64, etag: &str) -> fdb::R<Option<i6
 }
 
 /// Move a staged upload into the blob store (under the user's lock).
-async fn place(store: &Store, staged: store::Staged) -> Result<(), AppError> {
+pub(crate) async fn place(store: &Store, staged: store::Staged) -> Result<(), AppError> {
     let store = store.clone();
     tokio::task::spawn_blocking(move || staged.place(&store))
         .await
@@ -1538,7 +1550,7 @@ async fn place(store: &Store, staged: store::Staged) -> Result<(), AppError> {
 
 /// The rows were not written: a blob placed for them that no row uses goes
 /// now (under the user's lock), not at the next sweep.
-async fn forget_unused_blob(services: &AppServices, session: &SessionState, store: &Store, sha: &str) {
+pub(crate) async fn forget_unused_blob(services: &AppServices, session: &SessionState, store: &Store, sha: &str) {
     let s = sha.to_string();
     let used = crate::db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |c| {
         c.query_row("SELECT EXISTS (SELECT 1 FROM file_blobs WHERE sha256 = ?1)", [s], |r| r.get::<_, bool>(0)).map_err(|e| e.to_string())

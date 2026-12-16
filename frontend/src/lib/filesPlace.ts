@@ -1,8 +1,8 @@
 /*
  * Files (issue #79): the place open in the Files view, as useUiStore keeps
  * it (and the URL shows it): null for the top of My files, a folder's id,
- * "recent", "trash", "mail" (mail attachments), "chat" (chat files), "immich" or
- * "search:<query>".
+ * "recent", "trash", "mail" (mail attachments), "chat" (chat files), "immich",
+ * "shared" (shared with me), "sharing" (shared by me) or "search:<query>".
  */
 
 import { parseSearchQuery, type ParsedSearchQuery } from "@/lib/search-parser";
@@ -14,11 +14,13 @@ export type FilesPlace =
   | { kind: "mail" }
   | { kind: "chat" }
   | { kind: "immich" }
+  | { kind: "shared" }
+  | { kind: "sharing" }
   | { kind: "search"; query: string };
 
 export function parsePlace(raw: string | null): FilesPlace {
   if (!raw) return { kind: "folder", id: null };
-  if (raw === "recent" || raw === "trash" || raw === "mail" || raw === "chat" || raw === "immich") return { kind: raw };
+  if (raw === "recent" || raw === "trash" || raw === "mail" || raw === "chat" || raw === "immich" || raw === "shared" || raw === "sharing") return { kind: raw };
   if (raw.startsWith("search:")) return { kind: "search", query: raw.slice(7) };
   const id = Number(raw);
   return Number.isInteger(id) && id > 0 ? { kind: "folder", id } : { kind: "folder", id: null };

@@ -794,6 +794,35 @@ function useMentionOpener(room: string) {
   return { onMention, dialog };
 }
 
+
+// Which thread is open in which chat, so it opens again when you come back to the chat.
+const OPEN_THREADS_KEY = "rave.chat.openThreads";
+const OPEN_THREADS_MAX = 50;
+function readOpenThreads(): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(OPEN_THREADS_KEY);
+    const v: unknown = raw ? JSON.parse(raw) : {};
+    return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+export function openThreadOf(roomId: string): string | null {
+  const id = readOpenThreads()[roomId];
+  return typeof id === "string" ? id : null;
+}
+export function rememberOpenThread(roomId: string, eventId: string | null) {
+  try {
+    const all = readOpenThreads();
+    delete all[roomId];
+    if (eventId) all[roomId] = eventId;
+    const entries = Object.entries(all).slice(-OPEN_THREADS_MAX);
+    localStorage.setItem(OPEN_THREADS_KEY, JSON.stringify(Object.fromEntries(entries)));
+  } catch {
+    // Storage full or off: the thread just isn't remembered.
+  }
+}
+
 export function RoomView({ room, onBack }: { room: ChatRoom; onBack?: () => void }) {
   const t = useTranslations("chat");
   const mobile = useIsMobile();
@@ -809,7 +838,16 @@ export function RoomView({ room, onBack }: { room: ChatRoom; onBack?: () => void
   const [pending, setPending] = useState<Pending[]>([]);
   const [staged, setStaged] = useState<File[]>([]);
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
-  const [threadRoot, setThreadRoot] = useState<string | null>(null);
+  // The thread open in this chat comes back when you return to it (kept per chat in this browser).
+  const [threadRoot, setThreadRootState] = useState<string | null>(() => openThreadOf(room.id));
+  const roomId = room.id;
+  const setThreadRoot = useCallback(
+    (id: string | null) => {
+      setThreadRootState(id);
+      rememberOpenThread(roomId, id);
+    },
+    [roomId],
+  );
   const [actionsFor, setActionsFor] = useState<string | null>(null);
   const [shareText, setShareText] = useState<string | null>(null);
   // The person whose profile is open beside the room (in place of the thread, which stays as it was).
@@ -993,7 +1031,7 @@ export function RoomView({ room, onBack }: { room: ChatRoom; onBack?: () => void
       setFocus(null);
       toast(t("messageNotFound"));
     }
-  }, [focusId, focusFound, all, timeline.isFetching, timeline.data, back, setFocus, t]);
+  }, [focusId, focusFound, all, timeline.isFetching, timeline.data, back, setFocus, setThreadRoot, t]);
 
   const dropProps = dropHandlers(files.setDragging, (f) => setStaged((s) => [...s, ...files.accept(f)]));
 

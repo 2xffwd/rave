@@ -375,6 +375,7 @@ mod tests {
             .layer(Extension(ctx.server_db.clone()))
             .layer(Extension(ctx.event_bus.clone()))
             .layer(Extension(Arc::new(figment::Figment::new().extract::<crate::config::AppConfig>().unwrap())))
+            .layer(Extension(Arc::new(crate::routes::admin::AdminState::default())))
             .layer(Extension(state.clone()));
 
         let session = sign_in(&env);

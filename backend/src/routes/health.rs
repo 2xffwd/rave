@@ -121,6 +121,17 @@ pub fn capabilities(config: &AppConfig, fetch: bool, office_preview: bool) -> Ve
     if immich_offered(config, crate::immich::global().is_some()) {
         capabilities.push("immich");
     }
+    // Files sharing (#118): public links, and sharing with users of this server.
+    if config.files_public_links_on() {
+        capabilities.push("files_public_links");
+    }
+    if config.files_sharing_on() {
+        capabilities.push("files_sharing");
+    }
+    // Files over WebDAV (/dav/files/, app passwords); never in the demo.
+    if config.files_enabled && !config.demo.mode {
+        capabilities.push("files_webdav");
+    }
     // The editors (OFFICE_EDITOR_URL, beta): Edit in Files.
     if config.office_editor().is_some() {
         capabilities.push("office_editor");
@@ -335,7 +346,11 @@ mod tests {
             files_enabled: false,
             files_quota_mb: 5120,
             files_max_upload_mb: 2048,
+            files_webdav_idle_days: 90,
             files_dir: None,
+            files_public_links: true,
+            files_public_link_max_days: 0,
+            files_sharing: true,
             server_search: "auto".into(),
             body_cache_days: "30".into(),
             body_cache_recent_open_days: 14,

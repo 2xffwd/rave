@@ -80,6 +80,9 @@ import { sanitizeHtml } from "@/lib/sanitize";
 import { outgoingHtml } from "@/lib/email-utils";
 import { translate, useTranslations } from "@/lib/i18n";
 import { useFilesEnabled } from "@/hooks/useFiles";
+import { createDefaultLinks, linkUrl, usePublicLinksEnabled } from "@/hooks/useFileSharing";
+import { appendLinks, linksBlock } from "@/lib/shareLinks";
+import { formatDate } from "@/lib/i18n/format";
 import { errorMessage } from "@/lib/apiErrors";
 import { AttachFromFilesDialog, fileForAttaching } from "@/components/files/AttachFromFilesDialog";
 import { immichFileForAttaching } from "@/hooks/useImmich";
@@ -891,6 +894,33 @@ export function ComposeDialog() {
     [attachFiles]
   );
 
+  // Insert links (#118): a public link (the server's default expiry) for each file, at the end of the body.
+  const linksOn = usePublicLinksEnabled();
+  const insertLinks = useCallback(
+    async (entries: FileEntry[]) => {
+      setPickingFromFiles(false);
+      setFetchingFromFiles(true);
+      try {
+        const made = await createDefaultLinks(entries.map((e) => e.id));
+        const links = [];
+        let until: number | null = null;
+        for (const [i, link] of made.entries()) {
+          if (link.expires_at) until = until === null ? link.expires_at : Math.min(until, link.expires_at);
+          links.push({ name: entries[i].name, size: formatFileSize(entries[i].size), url: linkUrl(link.token) });
+        }
+        const state = useComposeStore.getState();
+        const note = until ? translate("files.share")("linksUntil", { date: formatDate(until * 1000) }) : undefined;
+        setField("body", appendLinks(state.body, linksBlock(links, state.isHtml, note), state.isHtml));
+        toast.success(translate("files.share")("linksInserted", { count: links.length }));
+      } catch (error) {
+        toast.error(errorMessage(error));
+      } finally {
+        setFetchingFromFiles(false);
+      }
+    },
+    [setField]
+  );
+
   const handleImageUpload = useCallback(
     async (file: File): Promise<string | null> => {
       // Ensure we have a draft ID for the upload
@@ -1504,6 +1534,7 @@ export function ComposeDialog() {
                   <AttachFromFilesDialog
                     onAttach={(f) => void attachFromFiles(f)}
                     onAttachImmich={(a) => void attachFromImmich(a)}
+                    onInsertLinks={linksOn && !demo ? (f) => void insertLinks(f) : undefined}
                     onClose={() => setPickingFromFiles(false)}
                   />
                 )}

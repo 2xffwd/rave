@@ -68,8 +68,9 @@ Settings shows no OAuth, and Rave logs a warning at start. Agent tokens work eit
    alphabets that could pass for familiar ones is flagged and also shown as sent, `xn--…`),
    and what it may do. An app you never connected is marked *Not seen before* and nothing is
    ticked: tick what it needs. Reconnecting an app ticks what it had before. Sending
-   (`mail.send`, `chat.send`) is never ticked by itself, and allowing it asks for your password
-   again (and your second factor, if you have one), as giving a token more permissions does.
+   (`mail.send`, `chat.send`) is never ticked by itself, and allowing it, or changing files
+   (`files.write`), asks for your password again (and your second factor, if you have one), as
+   giving a token more permissions does.
    Click **Allow** (or **Deny**).
 4. The connection shows up under **Agent tokens** as a *Connected app*, named after the app. It
    works exactly like a token: the same scopes (**Edit permissions** changes them), the same
@@ -169,7 +170,9 @@ Each change is logged under Activity as `scopes_changed` with the old and new sc
 tokens have no permissions to edit and never become agent tokens.
 
 `files.read` and `files.write` are offered only when the server has Files (`FILES_ENABLED`),
-and neither is ticked for a new token: your files are often private documents. On a server without Files a token cannot
+and neither is ticked for a new token: your files are often private documents. Creating a token
+with `files.write` asks for your password again (and your second step, if you have one), as
+adding a permission does. On a server without Files a token cannot
 get it, and the files tools are neither listed nor run (a token that has the scope is told Files
 are not enabled).
 
@@ -700,7 +703,7 @@ to a chat room. [`contrib/webhook-mcp-mail`](../contrib/webhook-mcp-mail/) is a 
 ## Security model
 
 - **Tokens** are `rave_<id>_<secret>` with 256 random bits, shown once and stored as SHA-256,
-  limited to 10 per user (badge and agent tokens together). Revoke one in Settings → AI agents;
+  limited to 25 per user (badge and agent tokens and WebDAV app passwords together). Revoke one in Settings → AI agents;
   it stops working at once. Changing your password in Rave revokes all agent tokens (not badge
   tokens). An administrator disabling, resetting or deleting a user revokes all their tokens;
   while a user has to change a password an administrator set, their tokens are refused.
