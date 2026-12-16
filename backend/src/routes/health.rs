@@ -482,6 +482,8 @@ mod tests {
         // PSD previews come from the picture's composite in every build.
         expected.push("psd_preview");
         expected.push("jp2_preview");
+        // Notes, on by default.
+        expected.push("notebook");
         expected.extend(["calendar_subscriptions", "calendar_caldav", "mcp", "webhooks"]);
         assert_eq!(json["capabilities"], serde_json::json!(expected));
         // Not in the demo: subscriptions fetch from other servers.
