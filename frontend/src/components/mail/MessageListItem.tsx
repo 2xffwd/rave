@@ -54,7 +54,8 @@ interface MessageListItemProps {
 }
 
 export function messageRowHeight(density: MessageListItemProps["density"], mobile = false, tags?: MessageHeader["tags"]) {
-  if (density === "compact") return 36;
+  // Compact is a desktop list; phones keep their three-line layout.
+  if (density === "compact" && !mobile) return 36;
   const baseHeight = mobile ? 84 : 64;
   return baseHeight + (tags?.length ? 18 : 0);
 }
@@ -317,7 +318,7 @@ export const MessageListItem = memo(function MessageListItem({
     );
   };
 
-  if (density === "compact") {
+  if (density === "compact" && !mobile) {
     const compactRow = withSwipe(
       <div
         role="row"

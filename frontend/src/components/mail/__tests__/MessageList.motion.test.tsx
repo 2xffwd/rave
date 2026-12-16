@@ -212,7 +212,8 @@ describe("messageRowHeight", () => {
   it.each([
     ["compact", false, 36, 36],
     ["comfortable", false, 64, 82],
-    ["compact", true, 36, 36],
+    // Phones keep their three-line layout whatever the density.
+    ["compact", true, 84, 102],
     ["comfortable", true, 84, 102],
   ] as const)("sizes %s rows (mobile: %s)", (density, mobile, untagged, tagged) => {
     const tags = [{ id: "t1", name: "Work", color: "#f97316", keyword: "$label1" }];

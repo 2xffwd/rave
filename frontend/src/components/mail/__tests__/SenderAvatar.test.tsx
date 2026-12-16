@@ -295,7 +295,9 @@ describe("wider layouts without circles: a checkbox on every row", () => {
   });
 
   it("phones get no tooltip", () => {
+    // Phones use their own layout in either density; its select box is a plain button.
     row({ mobile: true, density: "compact", showAvatar: false });
-    expect(screen.getByRole("checkbox", { name: "Select" }).getAttribute("title")).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: "Select" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Select" }).getAttribute("title")).toBeNull();
   });
 });
