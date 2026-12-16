@@ -892,6 +892,13 @@ own (then the oldest).
 
 A reply is sent from the same identity everywhere (toolbar Reply and Reply all, the R key, the
 phone's reply button; `lib/replyIdentity.ts`): the address the mail was sent to (To or Cc), else
-that address without a sub-address (`anna+news@` → `anna@`), else the identity of the connected
-account that fetched it (the `X-Rave-Fetched-From` header, matched to the account's name: the
-identity with the account's own address, else its first), else the default identity.
+that address compared loosely (without a sub-address, `anna+news@` → `anna@`, and Gmail
+addresses without dots), else one of the mailbox's own identities on the domain it was sent to,
+else the identity of the connected account the message belongs to (the account the inbox shows
+it under, worked out from To, Cc, `Delivered-To`, `X-Original-To` and the account that fetched
+it, so also mail forwarded in rather than fetched; then the `X-Rave-Fetched-From` header): its
+identity the mail was delivered to, else the one with the account's own address, else its first.
+Else an identity in `Delivered-To` / `X-Original-To` (Bcc, lists, aliases), else the account
+whose mail you are reading (one account's inbox, or the folder it delivers into; the mailbox's
+own mail takes the mailbox's identity), else an identity on the same domain, else the default
+identity.
