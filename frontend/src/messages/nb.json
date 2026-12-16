@@ -3641,6 +3641,7 @@
     "draftSaved": "Utkast lagret",
     "switchToPlain": "Bytt til ren tekst",
     "switchToRich": "Bytt til formatert tekst",
+    "switchedToRichForPicture": "Byttet til formatert tekst for å sette inn bildet",
     "addSignature": "Legg til signatur",
     "removeSignature": "Fjern signatur",
     "pgpMode": "{mode, select, sign {Bare signer} encrypt {Krypter og signer} other {Kryptering av}}",

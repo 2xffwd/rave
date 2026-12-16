@@ -3641,6 +3641,7 @@
     "draftSaved": "Kladde gemt",
     "switchToPlain": "Skift til almindelig tekst",
     "switchToRich": "Skift til formateret tekst",
+    "switchedToRichForPicture": "Skiftede til formateret tekst for at indsætte billedet",
     "addSignature": "Tilføj signatur",
     "removeSignature": "Fjern signatur",
     "pgpMode": "{mode, select, sign {Kun signering} encrypt {Kryptér og signér} other {Kryptering fra}}",

@@ -141,6 +141,26 @@ function reportCloseSaveFailed(
   });
 }
 
+
+/** Plain text as editor HTML: one paragraph per line, the text escaped. */
+function plainToHtml(text: string): string {
+  const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return text
+    .split("\n")
+    .map((line) => `<p>${line ? esc(line) : "<br>"}</p>`)
+    .join("");
+}
+
+/** The pictures on a clipboard or a drop: its files, or its items when those are empty. */
+function picturesFrom(data: DataTransfer | null): File[] {
+  const fromFiles = Array.from(data?.files ?? []);
+  const fromItems = Array.from(data?.items ?? [])
+    .filter((i) => i.kind === "file")
+    .map((i) => i.getAsFile())
+    .filter((f): f is File => !!f);
+  return (fromFiles.length > 0 ? fromFiles : fromItems).filter((f) => f.type.startsWith("image/"));
+}
+
 export function ComposeDialog() {
   const {
     isOpen,
@@ -1066,10 +1086,7 @@ export function ComposeDialog() {
       setField("body", stripHtml(body));
     } else {
       // Plain text → HTML: wrap lines in <p> tags
-      const html = body
-        .split("\n")
-        .map((line) => `<p>${line || "<br>"}</p>`)
-        .join("");
+      const html = plainToHtml(body);
       setField("body", html);
     }
     setIsHtml(!isHtml);
@@ -1389,6 +1406,24 @@ export function ComposeDialog() {
                 <textarea
                   value={body}
                   onChange={(e) => setField("body", e.target.value)}
+                  onPaste={(e) => {
+                    // A picture pasted into a plain-text mail: the mail becomes rich text with the
+                    // picture where the cursor was (plain text cannot hold one).
+                    const pictures = demo ? [] : picturesFrom(e.clipboardData);
+                    if (pictures.length === 0) return;
+                    e.preventDefault();
+                    const at = e.currentTarget.selectionStart ?? body.length;
+                    const before = body.slice(0, at);
+                    const after = body.slice(e.currentTarget.selectionEnd ?? at);
+                    void (async () => {
+                      const urls = (await Promise.all(pictures.map((f) => handleImageUpload(f)))).filter((u): u is string => !!u);
+                      if (urls.length === 0) return;
+                      const imgs = urls.map((u) => `<p><img src="${u.replace(/"/g, "&quot;")}" alt=""></p>`).join("");
+                      setField("body", plainToHtml(before) + imgs + (after ? plainToHtml(after) : ""));
+                      setIsHtml(true);
+                      toast.info(t("switchedToRichForPicture"));
+                    })();
+                  }}
                   placeholder={t("bodyPlaceholder")}
                   className="flex-1 resize-none overflow-auto bg-transparent px-4 py-3 text-sm outline-none placeholder:text-muted-foreground/50"
                 />

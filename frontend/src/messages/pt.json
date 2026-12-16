@@ -3641,6 +3641,7 @@
     "draftSaved": "Rascunho salvo",
     "switchToPlain": "Mudar para texto simples",
     "switchToRich": "Mudar para texto formatado",
+    "switchedToRichForPicture": "Mudou para texto formatado para adicionar a imagem",
     "addSignature": "Adicionar assinatura",
     "removeSignature": "Remover assinatura",
     "pgpMode": "{mode, select, sign {Só assinar} encrypt {Criptografar e assinar} other {Criptografia desativada}}",

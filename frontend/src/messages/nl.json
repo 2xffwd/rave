@@ -3641,6 +3641,7 @@
     "draftSaved": "Concept opgeslagen",
     "switchToPlain": "Overschakelen naar platte tekst",
     "switchToRich": "Overschakelen naar opgemaakte tekst",
+    "switchedToRichForPicture": "Overgeschakeld naar opgemaakte tekst om de afbeelding toe te voegen",
     "addSignature": "Handtekening toevoegen",
     "removeSignature": "Handtekening verwijderen",
     "pgpMode": "{mode, select, sign {Alleen ondertekenen} encrypt {Versleutelen en ondertekenen} other {Versleuteling uit}}",

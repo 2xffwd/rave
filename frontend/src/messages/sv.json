@@ -3641,6 +3641,7 @@
     "draftSaved": "Utkastet har sparats",
     "switchToPlain": "Byt till oformaterad text",
     "switchToRich": "Byt till formaterad text",
+    "switchedToRichForPicture": "Bytte till formaterad text för att lägga in bilden",
     "addSignature": "Lägg till signatur",
     "removeSignature": "Ta bort signatur",
     "pgpMode": "{mode, select, sign {Endast signera} encrypt {Kryptera och signera} other {Kryptering av}}",

@@ -3641,6 +3641,7 @@
     "draftSaved": "Brouillon enregistré",
     "switchToPlain": "Passer en texte brut",
     "switchToRich": "Passer en texte enrichi",
+    "switchedToRichForPicture": "Passage en texte enrichi pour ajouter l'image",
     "addSignature": "Ajouter la signature",
     "removeSignature": "Retirer la signature",
     "pgpMode": "{mode, select, sign {Signer uniquement} encrypt {Chiffrer et signer} other {Chiffrement désactivé}}",

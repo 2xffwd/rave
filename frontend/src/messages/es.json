@@ -3641,6 +3641,7 @@
     "draftSaved": "Borrador guardado",
     "switchToPlain": "Cambiar a texto sin formato",
     "switchToRich": "Cambiar a texto enriquecido",
+    "switchedToRichForPicture": "Se cambió a texto enriquecido para añadir la imagen",
     "addSignature": "Añadir firma",
     "removeSignature": "Quitar firma",
     "pgpMode": "{mode, select, sign {Solo firmar} encrypt {Cifrar y firmar} other {Cifrado desactivado}}",

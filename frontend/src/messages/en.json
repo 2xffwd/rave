@@ -3641,6 +3641,7 @@
     "draftSaved": "Draft saved",
     "switchToPlain": "Switch to plain text",
     "switchToRich": "Switch to rich text",
+    "switchedToRichForPicture": "Switched to rich text to add the picture",
     "addSignature": "Add signature",
     "removeSignature": "Remove signature",
     "pgpMode": "{mode, select, sign {Sign only} encrypt {Encrypt & sign} other {Encryption off}}",

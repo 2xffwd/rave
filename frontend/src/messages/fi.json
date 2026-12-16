@@ -3641,6 +3641,7 @@
     "draftSaved": "Luonnos tallennettu",
     "switchToPlain": "Vaihda pelkkään tekstiin",
     "switchToRich": "Vaihda muotoiltuun tekstiin",
+    "switchedToRichForPicture": "Vaihdettiin muotoiltuun tekstiin kuvan lisäämiseksi",
     "addSignature": "Lisää allekirjoitus",
     "removeSignature": "Poista allekirjoitus",
     "pgpMode": "{mode, select, sign {Vain allekirjoitus} encrypt {Salaa ja allekirjoita} other {Salaus pois}}",
