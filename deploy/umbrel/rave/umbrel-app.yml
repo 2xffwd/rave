@@ -54,10 +54,13 @@ description: >-
   Administration, Users.
 
 
-  This app includes Dovecot (the mailbox store) and Apache Tika (a second reader for rare
-  attachment formats such as xlsb and Word 95). There is no mail server facing the
-  internet: Rave fetches from your existing accounts and sends through their SMTP servers. It
-  needs about 2 GB of free memory with Tika.
+  Word, PowerPoint, Excel, OpenDocument text and RTF attachments and files open as previews.
+
+
+  This app includes Dovecot (the mailbox store) and the rave-office converter for those
+  previews, which has no network access. There is no mail server facing the internet: Rave
+  fetches from your existing accounts and sends through their SMTP servers. It needs about
+  1.5 GB of free memory.
 releaseNotes: ""
 developer: Henrik Ekblad
 website: https://rave.sensnology.se

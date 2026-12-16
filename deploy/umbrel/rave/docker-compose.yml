@@ -1,5 +1,6 @@
-# Rave for umbrelOS: the webmail, Dovecot as its mailbox store, and Apache
-# Tika for rare attachment formats, as one app. See docs/umbrel.md.
+# Rave for umbrelOS: the webmail, Dovecot as its mailbox store, and the
+# rave-office converter for previews of Office files, as one app. See
+# docs/umbrel.md.
 #
 # umbrelOS gives each service a container name (rave_web_1 and so on),
 # puts every service on its shared network (umbrel_main_network) and
@@ -33,7 +34,7 @@ services:
     depends_on:
       dovecot:
         condition: service_healthy
-      tika:
+      convert:
         condition: service_started
     # Locks down the data folder and, while there are no users, makes the
     # administrator admin with the password umbrelOS shows in the app's
@@ -85,11 +86,15 @@ services:
       DOVEADM_API_URL: http://rave_dovecot_1:8080/doveadm/v1
       DOVEADM_API_KEY_FILE: /etc/dovecot/auth/doveadm-api.key
       # --- Search -----------------------------------------------------------
-      TIKA_URL: http://rave_tika_1:9998
       SERVER_SEARCH: "off"
       # --- Files ------------------------------------------------------------
       # Your own files next to mail and chat (kept under /data). "false" hides it.
       FILES_ENABLED: "true"
+      # --- Office previews (the convert service) ----------------------------
+      # Word, PowerPoint, Excel, OpenDocument text and RTF files turn into
+      # PDF for the preview. Old Excel files (xls) and OpenDocument
+      # presentations (odp) are offered for download.
+      OFFICE_CLI_URL: http://rave_convert_1:3000
       # --- Connected accounts ----------------------------------------------
       FETCH_ACCOUNTS_ENABLED: "true"
       IDENTITY_SMTP_ENABLED: "true"
@@ -110,6 +115,7 @@ services:
     networks:
       - default
       - internal
+      - office-cli
 
   dovecot:
     # The -root variant starts as root and runs mail as UID 1000, the
@@ -138,31 +144,49 @@ services:
     networks:
       - internal
 
-  tika:
-    # A second reader of attachment text, for the rare formats Rave does
-    # not read itself (xlsb, Word 95; Rave reads PDF, Office and
-    # OpenDocument and does OCR). Uses up to about 1.5 GB while it parses;
-    # idle it needs a few hundred MB.
-    image: apache/tika:3.4.0.0@sha256:9f3e5bb9da4229a971a4839416b3204499f20668ee834fa741a6a7504bbea7bf
+  convert:
+    # Turns the Office files Rave previews into PDF with ArtCraft's
+    # command-line tools (deploy/stack/compose.convert.yml): only the
+    # converter, not the document editors. The rave-office image of the
+    # same release as web above.
+    # TODO at release: pin by digest like web (tag@sha256:...), the
+    # manifest list's digest of ghcr.io/henrikekblad/rave-office.
+    image: ghcr.io/henrikekblad/rave-office:0.18.0
     restart: on-failure
-    entrypoint: ["/bin/sh", "/stack/tika-start.sh"]
-    configs:
-      - source: tika-start.sh
-        target: /stack/tika-start.sh
+    command: ["convert"]
     environment:
-      JAVA_TOOL_OPTIONS: -Xmx256m
-    deploy:
-      resources:
-        limits:
-          memory: 1536M
-    # No way out: it parses untrusted files.
+      # Above OFFICE_PREVIEW_MAX_MB (25; Rave sends nothing larger).
+      CONVERT_MAX_MB: "30"
+      CONVERT_TIMEOUT_SECS: "60"
+      CONVERT_CONCURRENCY: "2"
+    # It reads untrusted files: memory, CPU and processes capped, nothing
+    # in the image changed, the files being converted in memory only.
+    mem_limit: 1g
+    cpus: 1
+    pids_limit: 128
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: ["CMD", "rave-office-convert", "--healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    # No port and no internet; only Rave joins its network.
     networks:
-      - internal
+      - office-cli
 
 networks:
-  # Rave, Dovecot and Tika: no other app reaches Dovecot or Tika, and they
-  # reach nothing outside. Rave is on umbrelOS's network (default) too.
+  # Rave and Dovecot: no other app reaches Dovecot, and it reaches nothing
+  # outside. Rave is on umbrelOS's network (default) too.
   internal:
+    internal: true
+  # Rave and the converter only (not Dovecot); no way out to the internet.
+  office-cli:
     internal: true
 
 configs:
@@ -365,28 +389,3 @@ configs:
         }
       }
       !include /etc/dovecot/doveadm-api.conf
-
-  tika-start.sh:
-    content: |
-      # Tika for Rave on umbrelOS: deploy/stack/tika/tika-config.xml,
-      # then the image's own start command (the CasaOS app's script).
-      #   taskTimeoutMillis: Rave gives up on an attachment after 30 s.
-      #   maxFiles: restart the parsing process now and then.
-      #   forkedJvmArgs: its heap, below the memory limit.
-      cd /tmp
-      {
-        printf '\074properties\076\074server\076\074params\076'
-        printf '\074taskTimeoutMillis\07660000'
-        printf '\074/taskTimeoutMillis\076'
-        printf '\074maxFiles\0762000\074/maxFiles\076'
-        printf '\074forkedJvmArgs\076'
-        printf '\074arg\076-Xmx1g\074/arg\076'
-        printf '\074arg\076-XX:+ExitOnOutOfMemoryError\074/arg\076'
-        printf '\074/forkedJvmArgs\076'
-        printf '\074/params\076\074/server\076\074/properties\076\n'
-      } > tika-config.xml
-      printenv TIKA_VERSION > tika-version
-      exec java \
-        -cp "/tika-server-standard-`cat tika-version`.jar:/tika-extras/*" \
-        org.apache.tika.server.core.TikaServerCli \
-        -h 0.0.0.0 -c /tmp/tika-config.xml
