@@ -8,7 +8,7 @@ import { SharedByMeView, SharedWithMeView } from "../SharedViews";
 import { PublicSharePage, publicApi, tokenFromPath } from "../PublicSharePage";
 import { AttachFromFilesDialog } from "../AttachFromFilesDialog";
 import { appendLinks, linksBlock } from "@/lib/shareLinks";
-import { linkUrl } from "@/hooks/useFileSharing";
+import { createDefaultLinks, linkUrl } from "@/hooks/useFileSharing";
 
 const toasts = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }));
 vi.mock("sonner", () => ({ toast: toasts }));
@@ -252,6 +252,20 @@ describe("Insert links in a message", () => {
     const text = linksBlock(links, false);
     expect(appendLinks("Hi\n\n", text, false)).toBe(`Hi\n\n<b>a</b>.pdf (2 MB): https://mail.example.com/s/${TOKEN}\n`);
     expect(linkUrl(TOKEN, "https://mail.example.com")).toBe(`https://mail.example.com/s/${TOKEN}`);
+  });
+
+  it("asks for the server's default expiry, within its cap", async () => {
+    const calls = stub((method, url) => {
+      if (method === "GET" && url === "/files/8/sharing")
+        return json(200, { settings: { public_links: true, sharing: true, max_days: 3, default_days: 3 }, links: [], shares: [] });
+      if (method === "POST" && url.endsWith("/links")) return json(201, link());
+      return undefined;
+    });
+    const made = await createDefaultLinks([8, 9]);
+    expect(made).toHaveLength(2);
+    const posts = calls.filter((c) => c.method === "POST");
+    expect(posts.map((c) => c.url)).toEqual(["/files/8/links", "/files/9/links"]);
+    expect(posts.every((c) => (c.body as { expires_days: number }).expires_days === 3)).toBe(true);
   });
 
   it("lets files over the attachment limit go as links, not as attachments", async () => {

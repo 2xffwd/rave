@@ -80,7 +80,7 @@ import { sanitizeHtml } from "@/lib/sanitize";
 import { outgoingHtml } from "@/lib/email-utils";
 import { translate, useTranslations } from "@/lib/i18n";
 import { useFilesEnabled } from "@/hooks/useFiles";
-import { createLink, linkUrl, usePublicLinksEnabled } from "@/hooks/useFileSharing";
+import { createDefaultLinks, linkUrl, usePublicLinksEnabled } from "@/hooks/useFileSharing";
 import { appendLinks, linksBlock } from "@/lib/shareLinks";
 import { formatDate } from "@/lib/i18n/format";
 import { errorMessage } from "@/lib/apiErrors";
@@ -875,19 +875,19 @@ export function ComposeDialog() {
     [attachFiles]
   );
 
-  // Insert links (#118): a public link (7 days) for each file, at the end of the body.
+  // Insert links (#118): a public link (the server's default expiry) for each file, at the end of the body.
   const linksOn = usePublicLinksEnabled();
   const insertLinks = useCallback(
     async (entries: FileEntry[]) => {
       setPickingFromFiles(false);
       setFetchingFromFiles(true);
       try {
+        const made = await createDefaultLinks(entries.map((e) => e.id));
         const links = [];
         let until: number | null = null;
-        for (const entry of entries) {
-          const link = await createLink(entry.id, { expires_days: 7 });
+        for (const [i, link] of made.entries()) {
           if (link.expires_at) until = until === null ? link.expires_at : Math.min(until, link.expires_at);
-          links.push({ name: entry.name, size: formatFileSize(entry.size), url: linkUrl(link.token) });
+          links.push({ name: entries[i].name, size: formatFileSize(entries[i].size), url: linkUrl(link.token) });
         }
         const state = useComposeStore.getState();
         const note = until ? translate("files.share")("linksUntil", { date: formatDate(until * 1000) }) : undefined;

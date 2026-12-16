@@ -82,6 +82,18 @@ export function createLink(id: number, options: CreateLinkOptions): Promise<Link
   return apiPost<LinkEntry>(`/files/${id}/links`, body);
 }
 
+/**
+ * Public links to files for "Insert links" in a message, one per file, with
+ * the server's default expiry (within FILES_PUBLIC_LINK_MAX_DAYS), in order.
+ */
+export async function createDefaultLinks(ids: number[]): Promise<LinkEntry[]> {
+  if (ids.length === 0) return [];
+  const { settings } = await apiGet<ItemSharingResponse>(`/files/${ids[0]}/sharing`);
+  const links: LinkEntry[] = [];
+  for (const id of ids) links.push(await createLink(id, { expires_days: settings.default_days }));
+  return links;
+}
+
 function useSharingMutation<A, R>(fn: (a: A) => Promise<R>) {
   const qc = useQueryClient();
   return useMutation({
