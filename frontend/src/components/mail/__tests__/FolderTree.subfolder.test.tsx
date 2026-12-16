@@ -165,7 +165,8 @@ describe("Unread and pinned sidebar", () => {
     fireEvent.change(view, { target: { value: "unread_pinned" } });
     expect(await screen.findByText("Customers")).toBeTruthy();
     expect(screen.queryByText("Quiet")).toBeNull();
-    expect(screen.queryByText("Drafts")).toBeNull();
+    // Drafts holds two drafts (always read): waiting work, so it shows too.
+    expect(screen.getByText("Drafts")).toBeTruthy();
     fireEvent.click(screen.getByText("Customers"));
     folders = list.map(f => ({ ...f, unread_count: 0 }));
     act(() => { queryClient.setQueryData(["display-preferences"], { folder_view: "unread_pinned", pinned_folders: [] }); });
@@ -179,6 +180,12 @@ describe("Unread and pinned sidebar", () => {
     expect(await screen.findByText("Work")).toBeTruthy();
     expect(screen.queryByText("Customers")).toBeNull();
     expect(screen.getByText("Drafts")).toBeTruthy();
+  });
+
+  it("hides an empty Drafts in the filtered view", async () => {
+    const queryClient = renderTree([folder("INBOX", "."), { ...folder("Drafts", "."), total_count: 0 }]);
+    act(() => { queryClient.setQueryData(["display-preferences"], { folder_view: "unread_pinned", pinned_folders: [] }); });
+    await waitFor(() => expect(screen.queryByText("Drafts")).toBeNull());
   });
 
   it("keeps the confirmed view when saving fails", async () => {

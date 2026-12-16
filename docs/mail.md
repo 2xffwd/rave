@@ -5,7 +5,7 @@ reminders, tags and the archive, and the filters and vacation reply that run on 
 
 ## Folder sidebar
 
-Choose **Unread & pinned** above the folder list to show folders with unread mail and folders you pin.
+Choose **Unread & pinned** above the folder list to show folders with unread mail and folders you pin, plus Drafts while it holds a draft and the folder you have open.
 Right-click a folder or tap its **⋯** menu and choose **Always show**. Choose **Unpin** to remove the pin.
 The open folder stays visible until you leave it. Nested folders appear with their parents.
 Choose **All folders** to restore your full tree. Search, move and copy always use the full folder list.

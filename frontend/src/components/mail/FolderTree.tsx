@@ -136,8 +136,10 @@ const SidebarContext = createContext<{
 function filterFolderTree(nodes: TreeNode[], pins: ReadonlySet<string>, active: string): TreeNode[] {
   return nodes.flatMap((node) => {
     const children = filterFolderTree(node.children, pins, active);
-    const { name, unread_count } = node.folder;
-    return children.length || unread_count > 0 || name === active || pins.has(name)
+    const { name, unread_count, total_count } = node.folder;
+    // Drafts counts its drafts, not unread mail (drafts are always read): one waiting shows it too.
+    const waiting = unread_count > 0 || (isDraftsFolder(name) && total_count > 0);
+    return children.length || waiting || name === active || pins.has(name)
       ? [{ ...node, children }] : [];
   });
 }
