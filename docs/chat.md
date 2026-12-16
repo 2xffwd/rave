@@ -154,6 +154,12 @@ The ☰ above the chat list (the **+** beside *Chat* on a wide screen) has two e
 - **Reactions** as chips under the message; a click adds or takes back yours.
 - **Reply**, or **Reply in thread** in a panel beside the chat (a plain reply where the network has
   no threads). Drag the panel's left edge to make it wider or narrower.
+- **Quote** part of a message: select text inside one message and a small *Quote* button appears
+  over it (under it on a phone, where the phone's own selection menu sits above). It, or `q`,
+  starts a reply to that message with the text as a quote (`> ` lines) in the composer, the
+  cursor below it; in the thread panel the quote goes into the thread's composer. In chats
+  without replies the quote is added on its own. The quote is sent as a block quote where the
+  network takes formatting.
 - **Edit** your own message in place (↑ in the empty composer edits your last one) and **delete**
   it for everyone, where the network allows it and within its time limits.
 - **Forward** to another chat or as a new mail.
