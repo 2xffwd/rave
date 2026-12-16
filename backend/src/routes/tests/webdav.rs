@@ -374,6 +374,32 @@ async fn locks_guard_writes_and_unmapped_locks_make_files() {
     assert_eq!(e.dav("PUT", "/dav/files/new.docx", &[], b"free").await.0, StatusCode::NO_CONTENT);
 }
 
+/// An app password not used for FILES_WEBDAV_IDLE_DAYS (90) stops working
+/// and shows as expired in Settings.
+#[tokio::test]
+async fn app_passwords_expire_when_unused() {
+    let e = env(|_| {}).await;
+    assert_eq!(e.dav("PROPFIND", "/dav/files/", &[("depth", "0")], b"").await.0, StatusCode::MULTI_STATUS);
+    let (_, list) = e.session_json("GET", "/api/tokens", json!(null)).await;
+    let row = list["tokens"].as_array().unwrap().iter().find(|t| t["scope"] == "files:webdav").unwrap().clone();
+    assert_eq!(row["expired"], false);
+    assert!(row["last_used_at"].is_i64(), "{row}");
+    let id = row["id"].as_str().unwrap().to_string();
+    let set = |days: i64| {
+        let id = id.clone();
+        let at = chrono::Utc::now().timestamp() - days * 86_400;
+        crate::db::server::with_server_db(&e.services.server_db, move |c| {
+            c.execute("UPDATE app_tokens SET created_at = ?2 - 86400, last_used_at = ?2 WHERE id = ?1", rusqlite::params![id, at]).map_err(|e| e.to_string())
+        })
+    };
+    set(89).await.unwrap();
+    assert_eq!(e.dav("PROPFIND", "/dav/files/", &[("depth", "0")], b"").await.0, StatusCode::MULTI_STATUS, "used within 90 days");
+    set(91).await.unwrap();
+    assert_eq!(e.dav("PROPFIND", "/dav/files/", &[("depth", "0")], b"").await.0, StatusCode::UNAUTHORIZED);
+    let (_, list) = e.session_json("GET", "/api/tokens", json!(null)).await;
+    assert!(list["tokens"].as_array().unwrap().iter().any(|t| t["id"] == id.as_str() && t["expired"] == true), "{list}");
+}
+
 /// A LOCK on an unmapped name makes a file in its folder: it needs the
 /// token of a lock on the folder, as a PUT there does.
 #[tokio::test]

@@ -2076,6 +2076,7 @@
       "created": "Criada {time}",
       "lastUsed": "Última utilização {ago}",
       "neverUsed": "Nunca utilizada",
+      "expired": "Expirada: não é usada há muito tempo. Crie uma nova palavra-passe de aplicação para este dispositivo e revogue esta.",
       "revoke": "Revogar",
       "revokeNamed": "Revogar {name}",
       "confirmRevoke": "Revogar a palavra-passe de aplicação de {name}? Esse dispositivo deixa de poder abrir os seus ficheiros.",

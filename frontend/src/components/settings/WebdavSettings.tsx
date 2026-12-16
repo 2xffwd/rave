@@ -168,6 +168,11 @@ export function WebdavSettings() {
               {" · "}
               {token.last_used_at ? t("lastUsed", { ago: formatAgo(token.last_used_at).toLocaleLowerCase() }) : t("neverUsed")}
             </p>
+            {token.expired && (
+              <p className="mt-1 text-xs text-destructive" data-testid="webdav-expired">
+                {t("expired")}
+              </p>
+            )}
           </div>
           <Button
             variant="outline"

@@ -2076,6 +2076,7 @@
       "created": "Erstellt {time}",
       "lastUsed": "Zuletzt verwendet {ago}",
       "neverUsed": "Nie verwendet",
+      "expired": "Abgelaufen: lange nicht benutzt. Erstelle ein neues App-Passwort für dieses Gerät und widerrufe dieses.",
       "revoke": "Widerrufen",
       "revokeNamed": "{name} widerrufen",
       "confirmRevoke": "App-Passwort für {name} widerrufen? Das Gerät kann Ihre Dateien dann nicht mehr öffnen.",

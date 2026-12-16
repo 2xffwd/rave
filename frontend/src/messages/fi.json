@@ -2076,6 +2076,7 @@
       "created": "Luotu {time}",
       "lastUsed": "Viimeksi käytetty {ago}",
       "neverUsed": "Ei koskaan käytetty",
+      "expired": "Vanhentunut: ei käytetty pitkään aikaan. Luo laitteelle uusi sovellussalasana ja peruuta tämä.",
       "revoke": "Peru",
       "revokeNamed": "Peru {name}",
       "confirmRevoke": "Perutaanko laitteen {name} sovellussalasana? Laite ei sen jälkeen voi avata tiedostojasi.",

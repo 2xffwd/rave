@@ -200,7 +200,9 @@ Creating one asks for your password again (and your second step, if you have one
 how you sign in do; you are not asked again for ten minutes. The page shows the address and your user name (your Rave login); the password is shown once.
 Your account password never works for WebDAV, so two-step verification is not bypassed; the
 app passwords are listed with when they were last used, and revoking one cuts that device off
-at once. Changing your password in Rave revokes them all (an administrator disabling the user or
+at once. An app password not used for 90 days stops working and is shown as *expired*: create a
+new one for that device (the administrator sets the limit with `FILES_WEBDAV_IDLE_DAYS`, 0 for
+never). Changing your password in Rave revokes them all (an administrator disabling the user or
 resetting their password does too). Twenty wrong passwords from one address within ten minutes
 and further attempts from it are refused for a while (429).
 

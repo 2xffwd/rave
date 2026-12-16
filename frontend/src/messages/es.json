@@ -2076,6 +2076,7 @@
       "created": "Creada {time}",
       "lastUsed": "Último uso {ago}",
       "neverUsed": "Nunca usada",
+      "expired": "Caducada: hace mucho que no se usa. Crea una nueva contraseña de aplicación para este dispositivo y revoca esta.",
       "revoke": "Revocar",
       "revokeNamed": "Revocar {name}",
       "confirmRevoke": "¿Revocar la contraseña de aplicación de {name}? Ese dispositivo ya no podrá abrir tus archivos.",

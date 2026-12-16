@@ -47,6 +47,18 @@ describe("WebdavSettings", () => {
     expect(within(rows[0]).getByText("Work laptop")).toBeDefined();
   });
 
+  it("marks an app password that expired for lack of use", () => {
+    h.tokens = [
+      { id: "aa", name: "Work laptop", scope: "files:webdav", created_at: now - 86400, last_used_at: now - 600, expired: false },
+      { id: "cc", name: "Old laptop", scope: "files:webdav", created_at: now - 200 * 86400, last_used_at: now - 100 * 86400, expired: true },
+    ];
+    render(<WebdavSettings />);
+    const rows = screen.getAllByTestId("webdav-row");
+    expect(within(rows[0]).queryByTestId("webdav-expired")).toBeNull();
+    expect(within(rows[1]).getByTestId("webdav-expired").textContent).toMatch(/Expired/);
+    expect(within(rows[1]).getByText(/Last used/)).toBeDefined();
+  });
+
   it("is not there without WebDAV on the server", () => {
     h.webdav = false;
     const { container } = render(<WebdavSettings />);

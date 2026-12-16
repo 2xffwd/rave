@@ -2076,6 +2076,7 @@
       "created": "Laget {time}",
       "lastUsed": "Sist brukt {ago}",
       "neverUsed": "Aldri brukt",
+      "expired": "Utløpt: ikke brukt på lenge. Opprett et nytt app-passord for enheten og tilbakekall dette.",
       "revoke": "Trekk tilbake",
       "revokeNamed": "Trekk tilbake {name}",
       "confirmRevoke": "Trekke tilbake app-passordet for {name}? Enheten kan da ikke lenger åpne filene dine.",

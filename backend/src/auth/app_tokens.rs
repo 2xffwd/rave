@@ -7,6 +7,7 @@
 use std::collections::HashMap;
 use std::net::IpAddr;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::{Duration, Instant};
 
 use base64::Engine;
@@ -118,10 +119,33 @@ pub const MAX_PER_USER: u32 = 25;
 /// Badge tokens do not expire: they read only the unread count.
 pub const MCP_IDLE_EXPIRY_SECS: i64 = 90 * 24 * 3600;
 
-/// Whether a token has expired for lack of use: an MCP token whose last use
-/// (or creation, if never used) is more than [`MCP_IDLE_EXPIRY_SECS`] ago.
+/// How long a WebDAV app password may go unused before it stops working
+/// (seconds; `FILES_WEBDAV_IDLE_DAYS`, 90 days by default; 0: never). An app
+/// password left on a laptop that was sold or lost should not work for ever.
+static WEBDAV_IDLE_SECS: AtomicI64 = AtomicI64::new(90 * 24 * 3600);
+
+/// Set from `FILES_WEBDAV_IDLE_DAYS` at start.
+pub fn set_webdav_idle_days(days: u64) {
+    WEBDAV_IDLE_SECS.store(i64::try_from(days).unwrap_or(i64::MAX / 86_400).saturating_mul(86_400), Ordering::Relaxed);
+}
+
+/// Whether a token has expired for lack of use: an MCP token or a WebDAV app
+/// password whose last use (or creation, if never used) is longer ago than
+/// its limit ([`MCP_IDLE_EXPIRY_SECS`], `FILES_WEBDAV_IDLE_DAYS`). Badge
+/// tokens never expire.
 pub fn idle_expired(scope: &str, created_at: i64, last_used_at: Option<i64>, now: i64) -> bool {
-    is_mcp(scope) && last_used_at.unwrap_or(created_at).max(created_at) < now - MCP_IDLE_EXPIRY_SECS
+    idle_expired_after(scope, created_at, last_used_at, now, WEBDAV_IDLE_SECS.load(Ordering::Relaxed))
+}
+
+fn idle_expired_after(scope: &str, created_at: i64, last_used_at: Option<i64>, now: i64, webdav_secs: i64) -> bool {
+    let limit = if is_mcp(scope) {
+        MCP_IDLE_EXPIRY_SECS
+    } else if is_webdav(scope) && webdav_secs > 0 {
+        webdav_secs
+    } else {
+        return false;
+    };
+    last_used_at.unwrap_or(created_at).max(created_at) < now.saturating_sub(limit)
 }
 
 /// A new token: its id, the whole token (shown once) and the secret's hash.
@@ -249,7 +273,8 @@ pub enum BearerRefusal {
     /// No token, a wrong or revoked one, or its user is shut down, disabled
     /// or has to change their password first: 401.
     Invalid,
-    /// An agent token unused for [`MCP_IDLE_EXPIRY_SECS`]: 401 (the user makes a new one).
+    /// An agent token unused for [`MCP_IDLE_EXPIRY_SECS`], or a WebDAV app
+    /// password unused for `FILES_WEBDAV_IDLE_DAYS`: 401 (the user makes a new one).
     Expired,
     /// An OAuth access token past its lifetime: 401 (the client refreshes it).
     AccessExpired,
@@ -413,7 +438,7 @@ mod tests {
     }
 
     #[test]
-    fn only_agent_tokens_expire_when_idle() {
+    fn agent_tokens_and_app_passwords_expire_when_idle() {
         let now = 1_000_000_000;
         let old = now - MCP_IDLE_EXPIRY_SECS - 1;
         assert!(idle_expired("mail.read", old, None, now), "never used");
@@ -421,5 +446,14 @@ mod tests {
         assert!(!idle_expired("mail.read", old, Some(now - 10), now), "used lately");
         assert!(!idle_expired("mail.read", now - 10, None, now), "new");
         assert!(!idle_expired(SCOPE_UNREAD, old, None, now), "badge tokens never expire");
+        // WebDAV app passwords: after their own limit, or never with 0.
+        let day = 86_400;
+        let webdav = |created: i64, used: Option<i64>, limit: i64| idle_expired_after(SCOPE_FILES_WEBDAV, created, used, now, limit);
+        assert!(webdav(now - 91 * day, None, 90 * day), "never used");
+        assert!(webdav(now - 400 * day, Some(now - 91 * day), 90 * day));
+        assert!(!webdav(now - 400 * day, Some(now - 89 * day), 90 * day), "used lately");
+        assert!(!webdav(now - 400 * day, Some(now - 89 * day), 0), "0: never");
+        assert!(!webdav(now - 400 * day, None, 0));
+        assert!(webdav(now - 400 * day, Some(now - 366 * day), 365 * day));
     }
 }

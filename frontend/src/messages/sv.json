@@ -2076,6 +2076,7 @@
       "created": "Skapat {time}",
       "lastUsed": "Senast använt {ago}",
       "neverUsed": "Aldrig använt",
+      "expired": "Har gått ut: inte använt på länge. Skapa ett nytt applösenord för enheten och återkalla det här.",
       "revoke": "Återkalla",
       "revokeNamed": "Återkalla {name}",
       "confirmRevoke": "Återkalla applösenordet för {name}? Enheten kan då inte längre öppna dina filer.",

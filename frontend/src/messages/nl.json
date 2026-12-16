@@ -2076,6 +2076,7 @@
       "created": "Gemaakt {time}",
       "lastUsed": "Laatst gebruikt {ago}",
       "neverUsed": "Nooit gebruikt",
+      "expired": "Verlopen: lange tijd niet gebruikt. Maak een nieuw app-wachtwoord voor dit apparaat en trek dit in.",
       "revoke": "Intrekken",
       "revokeNamed": "{name} intrekken",
       "confirmRevoke": "Het app-wachtwoord voor {name} intrekken? Dat apparaat kan je bestanden dan niet meer openen.",

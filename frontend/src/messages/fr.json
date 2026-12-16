@@ -2076,6 +2076,7 @@
       "created": "Créé {time}",
       "lastUsed": "Utilisé {ago}",
       "neverUsed": "Jamais utilisé",
+      "expired": "Expiré : inutilisé depuis longtemps. Créez un nouveau mot de passe d’application pour cet appareil et révoquez celui-ci.",
       "revoke": "Révoquer",
       "revokeNamed": "Révoquer {name}",
       "confirmRevoke": "Révoquer le mot de passe d'application de {name} ? Cet appareil ne pourra plus ouvrir vos fichiers.",

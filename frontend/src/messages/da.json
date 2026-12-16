@@ -2076,6 +2076,7 @@
       "created": "Oprettet {time}",
       "lastUsed": "Sidst brugt {ago}",
       "neverUsed": "Aldrig brugt",
+      "expired": "Udløbet: ikke brugt i lang tid. Opret en ny app-adgangskode til enheden, og tilbagekald denne.",
       "revoke": "Tilbagekald",
       "revokeNamed": "Tilbagekald {name}",
       "confirmRevoke": "Tilbagekald app-adgangskoden til {name}? Enheden kan så ikke længere åbne dine filer.",

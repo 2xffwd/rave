@@ -13,7 +13,8 @@ pub struct AppToken {
     pub scope: String,
     pub created_at: i64,
     pub last_used_at: Option<i64>,
-    /// An agent (MCP) token unused for 90 days: it no longer works
+    /// An agent (MCP) token unused for 90 days, or a WebDAV app password
+    /// unused for `FILES_WEBDAV_IDLE_DAYS`: it no longer works
     /// (`crate::auth::app_tokens::idle_expired`).
     pub expired: bool,
     /// A connection an app made with OAuth (`crate::mcp::oauth`) rather than

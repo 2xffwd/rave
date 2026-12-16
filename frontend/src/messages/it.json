@@ -2076,6 +2076,7 @@
       "created": "Creata {time}",
       "lastUsed": "Ultimo uso {ago}",
       "neverUsed": "Mai usata",
+      "expired": "Scaduta: non usata da molto tempo. Crea una nuova password per app per questo dispositivo e revoca questa.",
       "revoke": "Revoca",
       "revokeNamed": "Revoca {name}",
       "confirmRevoke": "Revocare la password per app di {name}? Quel dispositivo non potrà più aprire i tuoi file.",
