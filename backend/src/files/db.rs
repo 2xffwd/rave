@@ -635,6 +635,137 @@ pub fn replace_autosave(conn: &Connection, file_id: i64, version_id: i64, conten
     })
 }
 
+/// How long an empty version a WebDAV client made (Explorer and Finder make
+/// the file empty first, then send its bytes) may be replaced by the next
+/// WebDAV save instead of staying in the history.
+pub const PLACEHOLDER_SECS: i64 = 10 * 60;
+
+/// A WebDAV save in place of the empty placeholder the client made just
+/// before ([`PLACEHOLDER_SECS`]): only when the current version is empty,
+/// made by `webdav`, not pinned, no conflict and no conflict's base. `None`:
+/// add a version as usual. Returns the file and the new version.
+pub fn replace_placeholder(conn: &Connection, file_id: i64, content: &NewContent, quota: Option<u64>, now: i64) -> R<Option<(FileRow, i64)>> {
+    tx(conn, |c| {
+        let f = get_live(c, file_id)?;
+        let Some(current) = f.current_version_id.filter(|_| !f.is_folder()) else { return Ok(None) };
+        let old = version(c, file_id, current)?;
+        let based_on: bool = c.query_row("SELECT EXISTS (SELECT 1 FROM file_versions WHERE base_version_id = ?1)", [current], |r| r.get(0))?;
+        if old.size != 0 || old.created_by != "webdav" || old.pinned || old.conflict || based_on || now - old.created_at >= PLACEHOLDER_SECS {
+            return Ok(None);
+        }
+        c.execute("DELETE FROM file_versions WHERE id = ?1", [current])?;
+        // The empty blob's file, when no one uses it any more, goes with the
+        // next sweep of blobs no row knows.
+        release(c, std::slice::from_ref(&old.sha256))?;
+        use_blob(c, &content.sha256, content.size, quota, now)?;
+        let v = insert_version(c, file_id, content, old.base_version_id, false, now)?;
+        make_current(c, file_id, v, content, now)?;
+        Ok(Some((get(c, file_id)?, v)))
+    })
+}
+
+/// Items one copy may make at most (a folder with everything in it).
+pub const MAX_COPY_ITEMS: usize = 10_000;
+
+/// A copy of a live file or folder (with what is live in it) as `name` in
+/// `parent`: new rows sharing the blobs of the current versions (so a copy
+/// costs no quota), no tags, no older versions. Returns the new top item.
+pub fn copy_item(conn: &Connection, id: i64, parent: Option<i64>, name: &str, created_by: &str, now: i64) -> R<FileRow> {
+    let name = names::clean_name(name)?;
+    tx(conn, |c| {
+        let src = get_live(c, id)?;
+        let target = live_folder(c, parent)?;
+        // Not into itself or anything below it.
+        let mut up = target;
+        while let Some(p) = up {
+            if p == id {
+                return Err(FilesError::Cycle);
+            }
+            up = get(c, p)?.parent_id;
+        }
+        if src.is_folder() && depth(c, target)? + height(c, id)? > MAX_TREE_DEPTH {
+            return Err(too_deep());
+        }
+        let mut made = 0usize;
+        copy_into(c, &src, target, &name, created_by, now, &mut made)
+    })
+}
+
+fn copy_into(c: &Connection, src: &FileRow, parent: Option<i64>, name: &str, created_by: &str, now: i64, made: &mut usize) -> R<FileRow> {
+    *made += 1;
+    if *made > MAX_COPY_ITEMS {
+        return Err(FilesError::TooLarge);
+    }
+    if src.is_folder() {
+        let folder = insert_item(c, parent, name, KIND_FOLDER, "upload", now)?;
+        let children = {
+            let mut stmt = c.prepare(&format!("SELECT {COLS} FROM files WHERE parent_id = ?1 AND trashed_at IS NULL ORDER BY id"))?;
+            stmt.query_map([src.id], row)?.collect::<rusqlite::Result<Vec<_>>>()?
+        };
+        for child in children {
+            copy_into(c, &child, Some(folder.id), &child.name, created_by, now, made)?;
+        }
+        return Ok(folder);
+    }
+    let current = src.current_version_id.ok_or(FilesError::NotFound)?;
+    let v = version(c, src.id, current)?;
+    let content = NewContent {
+        sha256: v.sha256,
+        size: v.size.max(0) as u64,
+        mime: src.mime.clone(),
+        created_by: created_by.to_string(),
+        note: None,
+        source: "upload".into(),
+    };
+    // The blob is known: no quota to check.
+    use_blob(c, &content.sha256, content.size, None, now)?;
+    let f = insert_item(c, parent, name, KIND_FILE, &content.source, now)?;
+    let v = insert_version(c, f.id, &content, None, false, now)?;
+    make_current(c, f.id, v, &content, now)?;
+    get(c, f.id)
+}
+
+/// The current bytes of file `src` as a new version of file `dest` (a move
+/// or copy over an existing file: the destination keeps its history, tags
+/// and id). The type goes by the destination's name. Returns `dest`.
+pub fn version_from(conn: &Connection, dest: i64, src: i64, created_by: &str, now: i64) -> R<FileRow> {
+    tx(conn, |c| {
+        let s = get_live(c, src)?;
+        let d = get_live(c, dest)?;
+        if s.is_folder() || d.is_folder() {
+            return Err(FilesError::NotAFolder);
+        }
+        let v = version(c, src, s.current_version_id.ok_or(FilesError::NotFound)?)?;
+        let content = NewContent {
+            sha256: v.sha256,
+            size: v.size.max(0) as u64,
+            mime: super::kinds::mime_for(&d.name, Some(&s.mime)),
+            created_by: created_by.to_string(),
+            note: None,
+            source: String::new(),
+        };
+        // The blob is known (the source uses it): no quota to check.
+        let (f, _) = add_version(c, dest, &content, d.current_version_id, false, None, now)?;
+        Ok(f)
+    })
+}
+
+/// A file moved over another ([`version_from`]) leaves where it was:
+/// deleted when it had one version (its bytes are now the destination's
+/// newest, so nothing is lost), otherwise put in the trash so its history
+/// is kept. Returns the blobs no version uses any more.
+pub fn retire_moved(conn: &Connection, id: i64, now: i64) -> R<Vec<String>> {
+    tx(conn, |c| {
+        let f = get_live(c, id)?;
+        let count: i64 = c.query_row("SELECT COUNT(*) FROM file_versions WHERE file_id = ?1", [id], |r| r.get(0))?;
+        if f.is_folder() || count != 1 {
+            trash(c, id, now)?;
+            return Ok(Vec::new());
+        }
+        purge(c, &[id])
+    })
+}
+
 /// An older version becomes current again as a new version (with the same
 /// bytes), so nothing in the history is lost.
 pub fn restore_version(conn: &Connection, file_id: i64, version_id: i64, created_by: &str, now: i64) -> R<FileRow> {
@@ -1083,5 +1214,49 @@ mod tests {
         assert_eq!(tags_of(&conn, &[f.id]).unwrap()[&f.id][0].name, "Project X");
         set_tag(&conn, f.id, "t2", false).unwrap();
         assert!(tags_of(&conn, &[f.id]).unwrap().is_empty());
+    }
+
+    /// WebDAV: copies share blobs, a move over a file is a new version of it,
+    /// and an empty placeholder is replaced by the save that follows it.
+    #[test]
+    fn copies_moves_over_files_and_placeholders() {
+        let conn = open_test_db();
+        let dir = create_folder(&conn, None, "Docs", 1).unwrap();
+        let (a, _) = add_file(&conn, Some(dir.id), "a.txt", &content("aa", 4), OnExisting::Fail, None, 1).unwrap();
+        create_folder(&conn, Some(dir.id), "Sub", 1).unwrap();
+        let copy = copy_item(&conn, dir.id, None, "Docs copy", "webdav", 2).unwrap();
+        assert!(copy.is_folder());
+        let inside = list_children(&conn, Some(copy.id), Sort::Name, false, 0, 10).unwrap().0;
+        assert_eq!(inside.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["Sub", "a.txt"]);
+        assert_eq!(refcount(&conn, "aa"), Some(2));
+        assert_eq!(usage(&conn).unwrap().used, 4, "a copy costs no quota");
+        assert!(matches!(copy_item(&conn, dir.id, Some(dir.id), "x", "webdav", 2), Err(FilesError::Cycle)));
+        assert!(matches!(copy_item(&conn, a.id, Some(dir.id), "A.TXT", "webdav", 2), Err(FilesError::Exists(_))));
+
+        // A temporary file moved over a.txt: a new version of it, the temporary one gone for good.
+        let (tmp, _) = add_file(&conn, Some(dir.id), "a.txt~tmp", &content("bb", 6), OnExisting::Fail, None, 3).unwrap();
+        let f = version_from(&conn, a.id, tmp.id, "webdav", 4).unwrap();
+        assert_eq!((f.id, f.size), (a.id, 6));
+        assert_eq!(versions(&conn, a.id).unwrap().len(), 2);
+        assert!(retire_moved(&conn, tmp.id, 4).unwrap().is_empty(), "its blob is the new version's");
+        assert!(matches!(get(&conn, tmp.id), Err(FilesError::NotFound)));
+        assert_eq!(refcount(&conn, "bb"), Some(1));
+        // One with a history goes to the trash instead.
+        let (h, _) = add_file(&conn, None, "h.txt", &content("cc", 1), OnExisting::Fail, None, 5).unwrap();
+        add_version(&conn, h.id, &content("dd", 1), h.current_version_id, false, None, 5).unwrap();
+        retire_moved(&conn, h.id, 6).unwrap();
+        assert_eq!(get(&conn, h.id).unwrap().trashed_by, Some(h.id));
+
+        // An empty WebDAV placeholder is replaced; an empty web upload is not.
+        let empty = |by: &str| NewContent { created_by: by.into(), size: 0, ..content("ee", 0) };
+        let (p, _) = add_file(&conn, None, "new.docx", &empty("webdav"), OnExisting::Fail, None, 10).unwrap();
+        let (f, v) = replace_placeholder(&conn, p.id, &NewContent { created_by: "webdav".into(), ..content("ff", 9) }, None, 20).unwrap().unwrap();
+        assert_eq!((f.current_version_id, f.size), (Some(v), 9));
+        assert_eq!(versions(&conn, p.id).unwrap().len(), 1);
+        assert!(replace_placeholder(&conn, p.id, &content("ab", 2), None, 30).unwrap().is_none(), "not empty");
+        let (q, _) = add_file(&conn, None, "web.txt", &empty("web"), OnExisting::Fail, None, 10).unwrap();
+        assert!(replace_placeholder(&conn, q.id, &content("ab", 2), None, 20).unwrap().is_none(), "not WebDAV's");
+        let (r, _) = add_file(&conn, None, "old.txt", &empty("webdav"), OnExisting::Fail, None, 10).unwrap();
+        assert!(replace_placeholder(&conn, r.id, &content("ab", 2), None, 10 + PLACEHOLDER_SECS).unwrap().is_none(), "too old");
     }
 }
