@@ -8,6 +8,7 @@ version may change configuration or behaviour. Details of each change are in
 
 ### Fixed
 
+- **Hide reading pane with a message open** hid the list instead: the message took the whole width, and the button went with the list. Hiding the pane now closes the open message, so the list takes the width ([#129](https://github.com/henrikekblad/rave/issues/129)).
 - Selecting part of a formatted chat message no longer loses the selection when the Quote button appears, so the text can be copied as usual (the message's HTML was written again on every re-render). The same held for the quoted text under a reply in compose.
 
 ## [0.19.0] – 2026-12-16

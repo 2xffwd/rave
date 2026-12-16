@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { Children, isValidElement, type Key, type ReactNode } from "react";
 
@@ -48,7 +48,7 @@ vi.mock("framer-motion", async () => {
   };
 });
 
-const { mockUiState, mockUseMessages } = vi.hoisted(() => ({
+const { mockUiState, mockUseMessages, mockSetReadingPane } = vi.hoisted(() => ({
   mockUiState: {
     activeFolder: "INBOX",
     activeSource: null as string | null,
@@ -63,12 +63,14 @@ const { mockUiState, mockUseMessages } = vi.hoisted(() => ({
     lastReadingPane: "right" as "right" | "bottom",
     effectiveAnimationMode: "medium" as "rich" | "medium" | "subtle" | "off",
     selectMessage: vi.fn(),
+    closeMessage: vi.fn(),
     toggleBulkSelect: vi.fn(),
     selectAllMessages: vi.fn(),
     clearBulkSelection: vi.fn(),
     setKeyboardNav: vi.fn(),
   },
   mockUseMessages: vi.fn(),
+  mockSetReadingPane: vi.fn(),
 }));
 
 // The folder list (for "Empty trash") is not part of these tests.
@@ -78,7 +80,7 @@ vi.mock("@/hooks/useFolders", () => ({
 }));
 
 vi.mock("@/hooks/useLayoutPrefs", () => ({
-  useLayoutPrefs: () => ({ setReadingPane: vi.fn(), setConversationView: vi.fn(), setMarkReadDelay: vi.fn() }),
+  useLayoutPrefs: () => ({ setReadingPane: mockSetReadingPane, setConversationView: vi.fn(), setMarkReadDelay: vi.fn() }),
 }));
 
 vi.mock("@tanstack/react-virtual", () => ({
@@ -328,5 +330,37 @@ describe("MessageList and MessageListItem motion transitions", () => {
 
     expect(secondRow?.style.top).toBe("64px");
     expect(secondRow?.style.transform).toBe("");
+  });
+});
+
+describe("the reading pane button", () => {
+  it("hiding the pane closes the open message, so the list takes the width", () => {
+    mockUiState.readingPane = "right";
+    mockUiState.selectedMessageUid = 1;
+    mockUiState.closeMessage.mockClear();
+    mockSetReadingPane.mockClear();
+    setMessages([1, 2]);
+
+    render(<MessageList />);
+    fireEvent.click(screen.getByRole("button", { name: "Hide reading pane" }));
+
+    expect(mockUiState.closeMessage).toHaveBeenCalledTimes(1);
+    expect(mockSetReadingPane).toHaveBeenCalledWith("off");
+  });
+
+  it("showing it again brings back the position from Settings and closes nothing", () => {
+    mockUiState.readingPane = "off";
+    mockUiState.lastReadingPane = "bottom";
+    mockUiState.closeMessage.mockClear();
+    mockSetReadingPane.mockClear();
+    setMessages([1]);
+
+    render(<MessageList />);
+    fireEvent.click(screen.getByRole("button", { name: "Show reading pane" }));
+
+    expect(mockSetReadingPane).toHaveBeenCalledWith("bottom");
+    expect(mockUiState.closeMessage).not.toHaveBeenCalled();
+    mockUiState.readingPane = "right";
+    mockUiState.lastReadingPane = "right";
   });
 });
