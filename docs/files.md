@@ -85,8 +85,9 @@ at the bottom on phones (Settings → Mobile). Its sidebar has *My files* (a tre
   file manager or another app to save it there. One file per drag: the one dragged, even with
   several selected; folders are not dragged out. The same drag still moves things within Files.
   It works in Chromium browsers (Chrome, Edge, Brave, Opera); Firefox and Safari do not support
-  it (nothing happens). On Linux it depends on the file manager taking Chrome's drop (XDS), which
-  not every one does.
+  it (nothing happens). It works on Windows and macOS. On Linux it depends on the file manager
+  taking Chrome's drop (XDS): GNOME Files 43 and later and Wayland sessions do not, so there
+  use *Download*, or [mount Files](#mount-on-your-computer-webdav) and drag from that folder.
 - **Phones**: a tap opens the preview, the ⋯ opens the actions in a sheet (including Select),
   the places are in the ☰ drawer, and Upload is the round button.
 

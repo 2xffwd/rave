@@ -70,7 +70,7 @@ version may change configuration or behaviour. Details of each change are in
 - **Encrypted Messenger chats still don't come through** with the pinned mautrix-meta (v0.2611.0). The fix is on mautrix-meta's main branch but not in a release yet; the bridge's next release comes in a patch release.
 - **WordCraft and GridCraft are temporary builds** from fork releases ([WordCraft 0.21.0 with the font-picker fix](https://github.com/henrikekblad/wordcraft/releases/tag/rave-0.21.0-fonts1), [GridCraft with gridcraft#5445](https://github.com/henrikekblad/gridcraft/releases/tag/rave-0.20.0-printrange1)), pinned by checksum. Rave goes back to the upstream releases once they have the fixes.
 - **Without Gotenberg**, `.xls` and `.odp` download instead of previewing, and `.ods` previews as a plain grid (no styles or page setup). Rare formats (xlsb, Word 95) need Tika to be searched.
-- **Dragging a file out** works in Chromium browsers only (Chrome, Edge, Brave), one file per drag.
+- **Dragging a file out** works in Chromium browsers only (Chrome, Edge, Brave), one file per drag, on Windows and macOS; GNOME Files 43+ and Wayland don't take the drop (mount Files over WebDAV instead).
 - **Android:** mail keeps a single notification ([#105](https://github.com/henrikekblad/rave/issues/105)), as one per mail would break the icon badge on some launchers; launchers that count every notification show one more per chat room showing.
 - **Video thumbnails** need ffmpeg (the all-in-one image has it; the Docker stack's Rave image does not).
 - **Files is personal for now:** no sharing ([#118](https://github.com/henrikekblad/rave/issues/118)) and no desktop sync ([#119](https://github.com/henrikekblad/rave/issues/119)) yet.
