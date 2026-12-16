@@ -348,7 +348,9 @@ impl Writer<'_> {
                 }
             }
         }
-        super::sanitize::clean_style(&style)
+        // A code theme's plain colours (pasted from an IDE into Trilium)
+        // mean nothing here.
+        super::sanitize::clean_style(&style).and_then(|s| super::sanitize::without_theme_colours(&s))
     }
 
     /// Inline content as Markdown (`html`: as the HTML subset, inside an
@@ -819,6 +821,15 @@ mod tests {
     }
 
     #[test]
+    fn theme_colours_are_not_imported() {
+        let c = convert(
+            "<pre><code>x</code></pre><p><span style=\"color:#f8f8f2;background-color:#272822\">code</span> <span style=\"color:#d4d4d4;background-color:#ffec99\">kept</span> <font color=\"#000\">plain</font></p>",
+            &mut Plain,
+        );
+        assert_eq!(c.markdown, "```\nx\n```\n\ncode <span style=\"background-color:#ffec99\">kept</span> plain\n");
+    }
+
+    #[test]
     fn lists_todos_and_nesting() {
         let html = "<ul><li>one<ul><li>inner</li></ul></li><li>two</li></ul>\
                     <ol start=\"3\"><li>three</li><li>four</li></ol>\
@@ -843,10 +854,10 @@ mod tests {
     fn tables_plain_and_merged() {
         let plain = "<figure class=\"table\"><table><thead><tr><th>A</th><th>B</th></tr></thead><tbody><tr><td>1 | 2</td><td><strong>x</strong></td></tr></tbody></table></figure>";
         assert_eq!(md(plain), "| A | B |\n| --- | --- |\n| 1 \\| 2 | **x** |\n");
-        let merged = "<table><tbody><tr><td colspan=\"2\" style=\"background-color:#eee\">wide <strong>b</strong></td></tr><tr><td>a</td><td><a href=\"https://example.com\">l</a></td></tr></tbody></table>";
+        let merged = "<table><tbody><tr><td colspan=\"2\" style=\"background-color:#ffec99\">wide <strong>b</strong></td></tr><tr><td>a</td><td><a href=\"https://example.com\">l</a></td></tr></tbody></table>";
         assert_eq!(
             md(merged),
-            "<table>\n<tbody>\n<tr><td colspan=\"2\" style=\"background-color:#eee\">wide <strong>b</strong></td></tr>\n<tr><td>a</td><td><a href=\"https://example.com\">l</a></td></tr>\n</tbody>\n</table>\n"
+            "<table>\n<tbody>\n<tr><td colspan=\"2\" style=\"background-color:#ffec99\">wide <strong>b</strong></td></tr>\n<tr><td>a</td><td><a href=\"https://example.com\">l</a></td></tr>\n</tbody>\n</table>\n"
         );
     }
 

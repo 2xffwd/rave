@@ -58,6 +58,218 @@ pub fn clean_style(style: &str) -> Option<String> {
     (!out.is_empty()).then(|| out.join(";"))
 }
 
+/// Chroma (max - min of r, g, b, 0..1) at or below which a colour is a grey.
+pub const THEME_MAX_CHROMA: f64 = 0.085;
+/// Lightness from which a grey is very light.
+pub const THEME_MIN_LIGHT: f64 = 0.65;
+/// Lightness up to which a grey is very dark.
+pub const THEME_MAX_DARK: f64 = 0.25;
+
+/// Grey colour names (other names are real colours).
+const GREY_NAMES: &[(&str, &str)] = &[
+    ("white", "#ffffff"),
+    ("black", "#000000"),
+    ("snow", "#fffafa"),
+    ("ghostwhite", "#f8f8ff"),
+    ("whitesmoke", "#f5f5f5"),
+    ("gainsboro", "#dcdcdc"),
+    ("lightgray", "#d3d3d3"),
+    ("lightgrey", "#d3d3d3"),
+    ("silver", "#c0c0c0"),
+    ("darkgray", "#a9a9a9"),
+    ("darkgrey", "#a9a9a9"),
+    ("gray", "#808080"),
+    ("grey", "#808080"),
+    ("dimgray", "#696969"),
+    ("dimgrey", "#696969"),
+    ("ivory", "#fffff0"),
+    ("floralwhite", "#fffaf0"),
+    ("mintcream", "#f5fffa"),
+    ("azure", "#f0ffff"),
+    ("aliceblue", "#f0f8ff"),
+    ("seashell", "#fff5ee"),
+    ("linen", "#faf0e6"),
+];
+
+/// A CSS colour as r, g, b (0..255) and alpha (0..1), when we read it.
+fn parse_colour(value: &str) -> Option<(f64, f64, f64, f64)> {
+    let mut v = value.trim().to_ascii_lowercase();
+    if v.is_empty() {
+        return None;
+    }
+    if v == "transparent" {
+        return Some((0.0, 0.0, 0.0, 0.0));
+    }
+    if let Some((_, hex)) = GREY_NAMES.iter().find(|(n, _)| *n == v) {
+        v = (*hex).to_string();
+    }
+    if let Some(hex) = v.strip_prefix('#') {
+        if !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return None;
+        }
+        let d = |s: &str| u8::from_str_radix(s, 16).ok().map(f64::from);
+        return match hex.len() {
+            3 | 4 => {
+                let c: Vec<f64> = hex.chars().map(|c| d(&format!("{c}{c}"))).collect::<Option<_>>()?;
+                Some((c[0], c[1], c[2], if hex.len() == 4 { c[3] / 255.0 } else { 1.0 }))
+            }
+            6 | 8 => {
+                let a = if hex.len() == 8 { d(&hex[6..8])? / 255.0 } else { 1.0 };
+                Some((d(&hex[0..2])?, d(&hex[2..4])?, d(&hex[4..6])?, a))
+            }
+            _ => None,
+        };
+    }
+    let (f, rest) = v.split_once('(')?;
+    let inner = rest.strip_suffix(')')?;
+    let parts: Vec<&str> = inner.split(|c: char| c.is_whitespace() || c == ',' || c == '/').filter(|p| !p.is_empty()).collect();
+    if parts.len() < 3 {
+        return None;
+    }
+    let num = |s: &str, scale: f64| -> Option<f64> {
+        match s.strip_suffix('%') {
+            Some(p) => p.parse::<f64>().ok().map(|x| x / 100.0 * scale),
+            None => s.trim_end_matches("deg").parse::<f64>().ok(),
+        }
+    };
+    let alpha = match parts.get(3) {
+        Some(a) => num(a, 1.0)?,
+        None => 1.0,
+    };
+    match f {
+        "rgb" | "rgba" => Some((num(parts[0], 255.0)?, num(parts[1], 255.0)?, num(parts[2], 255.0)?, alpha)),
+        "hsl" | "hsla" => {
+            let (h, s, l) = (num(parts[0], 1.0)?, num(parts[1], 1.0)?, num(parts[2], 1.0)?);
+            let c = (1.0 - (2.0 * l - 1.0).abs()) * s;
+            let x = c * (1.0 - ((h / 60.0).rem_euclid(2.0) - 1.0).abs());
+            let m = l - c / 2.0;
+            let (r, g, b) = match (h.rem_euclid(360.0) / 60.0) as u32 {
+                0 => (c, x, 0.0),
+                1 => (x, c, 0.0),
+                2 => (0.0, c, x),
+                3 => (0.0, x, c),
+                4 => (x, 0.0, c),
+                _ => (c, 0.0, x),
+            };
+            Some(((r + m) * 255.0, (g + m) * 255.0, (b + m) * 255.0, alpha))
+        }
+        _ => None,
+    }
+}
+
+/// Whether a colour is a "theme colour": the plain text or background
+/// colour of a code editor's or dark page's theme (Monokai's `#f8f8f2`,
+/// VS Code's `#d4d4d4` on `#1e1e1e`), copied along with pasted code. A grey
+/// (almost no hue) that is very light or very dark, or no colour at all
+/// (transparent). It means nothing in a note and makes the text unreadable
+/// in the other light or dark mode. The web app uses the same rule
+/// (frontend/src/lib/themeColours.ts).
+pub fn is_theme_colour(v: &str) -> bool {
+    let Some((r, g, b, a)) = parse_colour(v) else { return false };
+    if a == 0.0 {
+        return true;
+    }
+    let max = r.max(g).max(b) / 255.0;
+    let min = r.min(g).min(b) / 255.0;
+    let light = (max + min) / 2.0;
+    max - min <= THEME_MAX_CHROMA && (light >= THEME_MIN_LIGHT || light <= THEME_MAX_DARK)
+}
+
+/// A clean style ([`clean_style`]) without its theme colours, or `None`
+/// when nothing is left.
+pub fn without_theme_colours(style: &str) -> Option<String> {
+    let kept: Vec<&str> = style
+        .split(';')
+        .filter(|d| d.split_once(':').is_none_or(|(_, v)| !is_theme_colour(v)))
+        .filter(|d| !d.trim().is_empty())
+        .collect();
+    (!kept.is_empty()).then(|| kept.join(";"))
+}
+
+/// The body without theme colours ([`is_theme_colour`]) in the styles of
+/// its `<span>`, `<mark>`, `<td>` and `<th>`: a `<span>` or `<mark>` left
+/// with no style goes with its closing tag (a bare `<mark>` would be a
+/// yellow highlight). Code is not touched; borrowed when nothing changed.
+pub fn strip_theme_colours(body: &str) -> Cow<'_, str> {
+    if !body.contains("style") {
+        return Cow::Borrowed(body);
+    }
+    let code = code_ranges(body);
+    let mut out = String::with_capacity(body.len());
+    let mut last = 0;
+    let mut changed = false;
+    // Open spans and marks: whether each was dropped.
+    let mut open: Vec<(String, bool)> = Vec::new();
+    let bytes = body.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] != b'<' || in_ranges(&code, i) || (i > 0 && bytes[i - 1] == b'\\') {
+            i += 1;
+            continue;
+        }
+        let Some((end, close, name, attr_text)) = tag_at(body, i) else {
+            i += 1;
+            continue;
+        };
+        if !matches!(name.as_str(), "span" | "mark" | "td" | "th") {
+            i = end;
+            continue;
+        }
+        let mut replace: Option<String> = None;
+        if close {
+            if matches!(name.as_str(), "span" | "mark")
+                && let Some(at) = open.iter().rposition(|(n, _)| *n == name)
+            {
+                let (_, dropped) = open.remove(at);
+                if dropped {
+                    replace = Some(String::new());
+                }
+            }
+        } else {
+            let attrs = parse_attrs(attr_text).unwrap_or_default();
+            let style = attrs.iter().find(|(k, _)| k.eq_ignore_ascii_case("style")).and_then(|(_, v)| v.clone());
+            let kept = style.as_deref().map(|s| clean_style(s).and_then(|c| without_theme_colours(&c)));
+            let stripped = matches!((&style, &kept), (Some(s), Some(k)) if clean_style(s) != *k);
+            if stripped {
+                let kept = kept.flatten();
+                if kept.is_none() && matches!(name.as_str(), "span" | "mark") {
+                    replace = Some(String::new());
+                } else {
+                    let mut tag = format!("<{name}");
+                    for (k, v) in &attrs {
+                        if k.eq_ignore_ascii_case("style") {
+                            if let Some(s) = &kept {
+                                tag.push_str(&format!(" style=\"{}\"", escape_attr(s)));
+                            }
+                        } else if let Some(v) = v {
+                            tag.push_str(&format!(" {k}=\"{}\"", escape_attr(v)));
+                        } else {
+                            tag.push_str(&format!(" {k}"));
+                        }
+                    }
+                    tag.push('>');
+                    replace = Some(tag);
+                }
+            }
+            if matches!(name.as_str(), "span" | "mark") {
+                open.push((name.clone(), replace.as_deref() == Some("")));
+            }
+        }
+        if let Some(r) = replace {
+            out.push_str(&body[last..i]);
+            out.push_str(&r);
+            last = end;
+            changed = true;
+        }
+        i = end;
+    }
+    if !changed {
+        return Cow::Borrowed(body);
+    }
+    out.push_str(&body[last..]);
+    Cow::Owned(out)
+}
+
 /// Whether a link target is one we keep in `<a href>`.
 pub fn href_ok(v: &str) -> bool {
     let v = v.trim();
@@ -304,5 +516,75 @@ mod tests {
         assert_eq!(clean_style("background: hsl(120deg 50% 50%)").as_deref(), Some("background-color:hsl(120deg 50% 50%)"));
         assert_eq!(clean_style("font-size: 3em"), None);
         assert_eq!(clean_style("color: red\" onload=\"x"), None);
+    }
+
+    #[test]
+    fn theme_colours() {
+        // (colour, a theme colour?)
+        for (c, theme) in [
+            ("#f8f8f2", true),
+            ("#d4d4d4", true),
+            ("#abb2bf", true),
+            ("#e6e6e6", true),
+            ("#ccc", true),
+            ("#fff", true),
+            ("#FFFFFF", true),
+            ("#000", true),
+            ("#1e1e1e", true),
+            ("#282a36", true),
+            ("#272822", true),
+            ("white", true),
+            ("Black", true),
+            ("whitesmoke", true),
+            ("transparent", true),
+            ("rgba(255,0,0,0)", true),
+            ("rgb(248, 248, 242)", true),
+            ("rgb(30 30 30)", true),
+            ("rgba(212,212,212,0.8)", true),
+            ("hsl(0, 0%, 100%)", true),
+            ("hsl(0deg 0% 12%)", true),
+            ("hsla(220, 13%, 18%, 1)", true),
+            ("#808080", false),
+            ("gray", false),
+            ("#999", false),
+            ("#555", false),
+            ("#ff0000", false),
+            ("red", false),
+            ("#ffff00", false),
+            ("#fffbcc", false),
+            ("#e8f4ff", false),
+            ("hsl(0,75%,60%)", false),
+            ("rgb(25, 113, 194)", false),
+            ("#1971c2", false),
+            ("#ffec99", false),
+            ("navy", false),
+            ("nonsense", false),
+        ] {
+            assert_eq!(is_theme_colour(c), theme, "{c}");
+        }
+    }
+
+    #[test]
+    fn theme_colours_leave_the_body() {
+        assert_eq!(
+            strip_theme_colours("<span style=\"color:#f8f8f2;background-color:#272822\">code</span> and <span style=\"color:red\">red</span>"),
+            "code and <span style=\"color:red\">red</span>"
+        );
+        assert_eq!(strip_theme_colours("<span style=\"color:#e03131;background-color:#1e1e1e\">x</span>"), "<span style=\"color:#e03131\">x</span>");
+        assert_eq!(
+            strip_theme_colours("<span style=\"color:#ccc\">a <span style=\"color:red\">b</span> c</span> <mark style=\"background-color:#fff\">d</mark>"),
+            "a <span style=\"color:red\">b</span> c d"
+        );
+        assert_eq!(
+            strip_theme_colours("<table><tbody><tr><td colspan=\"2\" style=\"background-color:#ffffff\">a</td><th style=\"background-color:#ffec99\">b</th></tr></tbody></table>"),
+            "<table><tbody><tr><td colspan=\"2\">a</td><th style=\"background-color:#ffec99\">b</th></tr></tbody></table>"
+        );
+        for body in [
+            "<span style=\"color:hsl(0,75%,60%)\">red</span> <mark>hi</mark> <mark style=\"background-color:#ffec99\">y</mark>",
+            "`<span style=\"color:#fff\">x</span>`",
+            "no html at all",
+        ] {
+            assert!(matches!(strip_theme_colours(body), Cow::Borrowed(_)), "{body}");
+        }
     }
 }
