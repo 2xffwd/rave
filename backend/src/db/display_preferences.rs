@@ -222,7 +222,10 @@ pub struct DisplayPreferences {
     pub chat_layout: String,
     /// How long chat media stay cached (see CHAT_MEDIA_RETENTION_CHOICES).
     pub chat_media_retention: String,
+    /// The mail sidebar: "all" folders or "unread_pinned" (folders with
+    /// unread mail, pinned ones and their parents).
     pub folder_view: String,
+    /// Full IMAP paths of the pinned folders, one `user_meta` key each.
     pub pinned_folders: Vec<String>,
     /// The inbox's mail per connected account, as entries under it in the
     /// folder tree (default on).
@@ -231,6 +234,7 @@ pub struct DisplayPreferences {
     pub chat_send_typing: bool,
 }
 
+/// One folder to pin or unpin in the "unread_pinned" sidebar.
 #[derive(Debug, Deserialize)]
 pub struct FolderPin {
     pub name: String,
@@ -296,7 +300,10 @@ pub struct UpdateDisplayPreferences {
     pub chat_media_retention: Option<String>,
     #[serde(default)]
     pub inbox_by_account: Option<bool>,
+    #[serde(default)]
     pub folder_view: Option<String>,
+    /// Pins or unpins one folder; other pins are left as they are.
+    #[serde(default)]
     pub folder_pin: Option<FolderPin>,
     #[serde(default)]
     pub chat_send_typing: Option<bool>,

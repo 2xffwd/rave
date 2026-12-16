@@ -42,9 +42,11 @@ export interface DisplayPreferences {
   reading_pane?: ReadingPanePosition;
   conversation_view?: boolean;
   mark_read_delay?: number;
-  /** The archive folder's years in the folder tree (on unless switched off). */
+  /** The mail sidebar: every folder, or only folders with unread mail, pinned ones and the open one. */
   folder_view?: "all" | "unread_pinned";
+  /** Full IMAP paths of the folders pinned in the "unread_pinned" view. */
   pinned_folders?: string[];
+  /** The archive folder's years in the folder tree (on unless switched off). */
   archive_by_year?: boolean;
   /** The inbox's mail per connected account under it in the folder tree (on unless switched off). */
   inbox_by_account?: boolean;
@@ -93,9 +95,11 @@ interface UpdateDisplayPreferences {
   reading_pane?: ReadingPanePosition;
   conversation_view?: boolean;
   mark_read_delay?: number;
-  /** The archive folder's years in the folder tree (on unless switched off). */
+  /** The mail sidebar: every folder, or only folders with unread mail, pinned ones and the open one. */
   folder_view?: "all" | "unread_pinned";
+  /** Pins or unpins one folder (by full IMAP path); other pins are left as they are. */
   folder_pin?: { name: string; pinned: boolean };
+  /** The archive folder's years in the folder tree (on unless switched off). */
   archive_by_year?: boolean;
   /** The inbox's mail per connected account under it in the folder tree (on unless switched off). */
   inbox_by_account?: boolean;
