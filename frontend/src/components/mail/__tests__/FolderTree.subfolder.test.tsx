@@ -169,7 +169,7 @@ describe("Unread and pinned sidebar", () => {
     fireEvent.click(screen.getByText("Customers"));
     folders = list.map(f => ({ ...f, unread_count: 0 }));
     act(() => { queryClient.setQueryData(["display-preferences"], { folder_view: "unread_pinned", pinned_folders: [] }); });
-    await waitFor(() => expect(screen.queryByLabelText("Always show")).toBeNull());
+    await waitFor(() => expect(screen.queryByLabelText("Pinned")).toBeNull());
     expect(screen.getByText("Customers")).toBeTruthy();
     expect(screen.queryByText("Inbox")).toBeNull();
     act(() => useUiStore.getState().setActiveFolder("INBOX"));
@@ -214,7 +214,7 @@ describe("Unread and pinned sidebar", () => {
     fireEvent.click(screen.getByRole("button", { name: "Folder options" }));
     fireEvent.click(screen.getByRole("button", { name: "Always show" }));
     await waitFor(() => expect(mockApiPut).toHaveBeenCalledWith("/settings/display", { folder_pin: { name: "Sent", pinned: true } }));
-    await screen.findByLabelText("Always show");
+    await screen.findByLabelText("Pinned");
     fireEvent.contextMenu(screen.getByText("Sent"));
     mockApiPut.mockResolvedValue({ folder_view: "unread_pinned", pinned_folders: [] });
     fireEvent.click(screen.getByRole("button", { name: "Unpin" }));

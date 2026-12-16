@@ -543,7 +543,7 @@ function FolderItem({
            */}
           {specialFolderKey(folder.name) ? formatFolderName(folder.name) : displayName}
         </span>
-        {pinned && <Pin className="size-3 shrink-0" aria-label={t("alwaysShow")} />}
+        {pinned && <Pin className="size-3 shrink-0" role="img" aria-label={t("pinned")} />}
         {!isNoSelect && badgeCount > 0 ? (
           <UnreadBadge count={badgeCount} muted={isDrafts} />
         ) : isFetching > 0 && !isNoSelect ? (

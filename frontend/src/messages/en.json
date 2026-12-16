@@ -3351,6 +3351,7 @@
     "unreadPinned": "Unread & pinned",
     "alwaysShow": "Always show",
     "unpin": "Unpin",
+    "pinned": "Pinned",
     "noMatches": "No unread or pinned folders.",
     "cancelRename": "Cancel rename",
     "collapseFolder": "Collapse folder",

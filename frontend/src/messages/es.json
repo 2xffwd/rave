@@ -3351,6 +3351,7 @@
     "unreadPinned": "Sin leer y fijadas",
     "alwaysShow": "Mostrar siempre",
     "unpin": "Desfijar",
+    "pinned": "Fijada",
     "noMatches": "No hay carpetas sin leer ni fijadas.",
     "cancelRename": "Cancelar cambio de nombre",
     "collapseFolder": "Contraer carpeta",
