@@ -56,7 +56,7 @@ describe("Notes → editing a note changed elsewhere", () => {
     fireEvent.click(screen.getByTestId("note-conflict-reload"));
     await waitFor(() => expect(screen.queryByTestId("note-conflict")).toBeNull());
     expect((screen.getByTestId("note-title") as HTMLInputElement).value).toBe("Plans (edited elsewhere)");
-    expect(screen.getByTestId("note-body").textContent).toContain("Changed on another device");
+    await waitFor(() => expect(screen.getByTestId("note-editor").textContent).toContain("Changed on another device"));
     expect(calls.filter((c) => c.method === "PATCH").length).toBe(patches);
   });
 
@@ -69,5 +69,72 @@ describe("Notes → editing a note changed elsewhere", () => {
     const create = calls.find((c) => c.method === "POST" && c.path === "/notebook/notes");
     expect(create?.body).toMatchObject({ title: "My plans (copy)", body: "First line", kind: "text" });
     await waitFor(() => expect(screen.queryByTestId("note-conflict")).toBeNull());
+  });
+});
+
+/** A server with one note; records the calls. */
+function oneNote(p: Partial<Parameters<typeof detail>[0]>) {
+  const note = detail({ id: "n1", title: "Plans", ...p });
+  return stubNotebookServer([
+    (c: Call) => (c.method === "GET" && c.path === "/notebook/notes/n1" ? json(200, note) : undefined),
+    (c: Call) => (c.method === "GET" && c.path.startsWith("/notebook/tree") ? json(200, { children: [] }) : undefined),
+    (c: Call) => (c.method === "PATCH" ? json(200, { ...note, ...(c.body as object), etag: "e2" }) : undefined),
+    (c: Call) => (c.method === "DELETE" ? json(200, { trashed: ["n1"] }) : undefined),
+    (c: Call) => (c.method === "POST" && c.path.endsWith("/restore") ? json(200, note) : undefined),
+  ]);
+}
+
+describe("Notes → a note opens ready to edit", () => {
+  it("opens in the formatted editor, coloured text and tables too, and never saves on opening", async () => {
+    const calls = oneNote({ body: 'Some <span style="color:#e03131">red</span> text\n\n| a | b |\n| --- | --- |\n| 1 | 2 |' });
+    renderPane();
+    await waitFor(() => expect(document.querySelector(".ProseMirror")).not.toBeNull());
+    expect(screen.queryByTestId("note-markdown-text")).toBeNull();
+    expect(document.querySelector(".ProseMirror table")).not.toBeNull();
+    expect(screen.getByTestId("note-title-block")).toBeTruthy();
+    expect(screen.getByTestId("note-path-bar")).toBeTruthy();
+    await new Promise((r) => setTimeout(r, 1500));
+    expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(0);
+    expect(screen.getByTestId("note-status").textContent).toMatch(/saved/i);
+  });
+
+  it("opens what the editor cannot hold as Markdown text", async () => {
+    oneNote({ body: "![x](https://example.com/a.png)" });
+    renderPane();
+    expect(((await screen.findByTestId("note-markdown-text")) as HTMLTextAreaElement).value).toBe("![x](https://example.com/a.png)");
+  });
+
+  it("shows a type Rave cannot edit read-only", async () => {
+    oneNote({ body: "A canvas", source_type: "canvas" });
+    renderPane();
+    await screen.findByTestId("note-unrendered");
+    expect(screen.getByTestId("note-body").textContent).toContain("A canvas");
+    expect(document.querySelector(".ProseMirror")).toBeNull();
+  });
+
+  it("deletes from the ⋯ menu with Undo, which restores it", async () => {
+    const calls = oneNote({ body: "Text" });
+    toasts.success.mockClear();
+    renderPane();
+    await screen.findByTestId("note-title");
+    const more = screen.getByTestId("note-more");
+    fireEvent.pointerDown(more, { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByTestId("note-delete"));
+    await waitFor(() => expect(calls.some((c) => c.method === "DELETE")).toBe(true));
+    await waitFor(() => expect(toasts.success).toHaveBeenCalled());
+    const opts = toasts.success.mock.calls[0][1] as { action: { onClick: () => void } };
+    opts.action.onClick();
+    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path.endsWith("/restore"))).toBe(true));
+  });
+
+  it("finds in the note with Ctrl+F", async () => {
+    oneNote({ body: "alpha beta alpha" });
+    renderPane();
+    await waitFor(() => expect(document.querySelector(".ProseMirror")).not.toBeNull());
+    fireEvent.keyDown(screen.getByTestId("note-editor"), { key: "f", ctrlKey: true });
+    const input = await screen.findByTestId("note-find-input");
+    fireEvent.change(input, { target: { value: "alpha" } });
+    await waitFor(() => expect(screen.getByTestId("note-find-count").textContent).toMatch(/1.*2/));
+    expect(document.querySelectorAll(".note-find-hit")).toHaveLength(2);
   });
 });

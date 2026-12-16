@@ -1,66 +1,97 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { DropdownMenu } from "radix-ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
   AlertTriangle,
   Check,
+  ChevronDown,
   ChevronRight,
+  ChevronUp,
   Code2,
   Download,
   EyeOff,
+  FileCode2,
+  History,
+  Home,
   Info,
   Loader2,
   MoreHorizontal,
-  Pencil,
+  MoveHorizontal,
+  NotebookText,
+  PanelRight,
+  Paperclip,
   Plus,
+  Printer,
+  Search,
   Shapes,
+  Tags,
   Trash2,
+  X,
 } from "lucide-react";
-import type { JSONContent } from "@tiptap/react";
+import type { Editor, JSONContent } from "@tiptap/react";
 import { Button } from "@/components/ui/button";
 import { RichTextEditor, type NotesEditorOptions } from "@/components/mail/RichTextEditor";
 import { FileTags, TagMenu } from "@/components/files/parts";
-import { confirmDialog } from "@/components/ui/AlertDialog";
 import {
   exportNotes,
+  findWikiLinkNote,
   noteKey,
   saveNote,
   uploadNoteAttachment,
   useCreateNote,
   useNote,
+  useNoteChildren,
   useNoteTag,
+  useRestoreNote,
   useSetNoteHidden,
   useTrashNote,
 } from "@/hooks/useNotebook";
 import { apiGet } from "@/lib/api";
 import { ApiRequestError, errorMessage } from "@/lib/apiErrors";
 import { attachmentUrl, isUnrenderedType } from "@/lib/notebook";
-import { canEditFormatted, isAllowedNoteUri, noteEditorExtensions, NoteText, noteToEditorHtml } from "@/lib/notebookMarkdown";
+import { canEditFormatted, isAllowedNoteUri, noteEditorExtensions, notePastedHtml, NoteText, noteToEditorHtml } from "@/lib/notebookMarkdown";
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { useUiStore } from "@/stores/useUiStore";
 import type { NoteDetail } from "@/types/generated/NoteDetail";
 import { NoteBody } from "./NoteBody";
+import { NoteToolbar } from "./NoteToolbar";
+import { linkTargetAt, MermaidCodeBlock, NoteFind, NoteLinks, OPEN_LINK_EVENT, setFind, type LinkTarget } from "./noteEditorExtras";
 
 /** How long typing rests before the note is saved. */
 export const SAVE_DELAY_MS = 1000;
 
 type Mode = "view" | "formatted" | "markdown";
 
+/** Which part of the details panel to show. */
+export type InfoSection = "attachments" | "revisions";
+
 /** The note open: loading, gone, or its editor. */
 export function NotePane({
   id,
   onOpenNote,
+  onHome,
   infoOpen,
   onToggleInfo,
+  onShowInfo,
+  sidePanelOpen = false,
+  onToggleSidePanel,
   startEditing = false,
 }: {
   id: string;
   onOpenNote: (id: string) => void;
+  /** The notebook's top (the path bar's first part). */
+  onHome?: () => void;
   infoOpen: boolean;
   onToggleInfo: () => void;
+  /** Opens the details panel at a section. */
+  onShowInfo?: (section: InfoSection) => void;
+  /** The side panel (the day-note calendar) beside the note, and its toggle. */
+  sidePanelOpen?: boolean;
+  onToggleSidePanel?: () => void;
   /** A note just made: its title is selected and its text open for typing. */
   startEditing?: boolean;
 }) {
@@ -77,43 +108,73 @@ export function NotePane({
     const gone = error instanceof ApiRequestError && error.code === "NOTEBOOK_NOT_FOUND";
     return <p className="p-6 text-sm text-muted-foreground">{gone ? t("noteGone") : errorMessage(error)}</p>;
   }
-  return <NoteEditor key={id} note={note} onOpenNote={onOpenNote} infoOpen={infoOpen} onToggleInfo={onToggleInfo} startEditing={startEditing} />;
+  return (
+    <NoteEditor
+      key={id}
+      note={note}
+      onOpenNote={onOpenNote}
+      onHome={onHome}
+      infoOpen={infoOpen}
+      onToggleInfo={onToggleInfo}
+      onShowInfo={onShowInfo}
+      sidePanelOpen={sidePanelOpen}
+      onToggleSidePanel={onToggleSidePanel}
+      startEditing={startEditing}
+    />
+  );
 }
 
-/** The mode a note's text is edited in: code as text, else formatted when the editor can hold it. */
+/** The mode a note opens in: code as text, else formatted when the editor can hold it, else Markdown text. */
 function editMode(note: { kind: string }, body: string): Mode {
   if (note.kind === "code") return "markdown";
   return canEditFormatted(body) ? "formatted" : "markdown";
 }
 
+const formatDate = (secs: number) => new Date(secs * 1000).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+
 /**
- * A note: its title, tags and text, shown or edited. Changes are saved a
- * moment after typing stops (and when the note is left), with the etag the
- * note was read at: when it changed elsewhere meanwhile, the server keeps
- * what was sent as a revision and answers 409; the conflict notice then
- * offers the newer version, or a copy of this text as a new note.
+ * A note, open for writing as in Trilium: its title at the top of the
+ * text, the text in the formatted editor (or as Markdown text when the
+ * editor cannot hold all of it), the path at the bottom. Changes are saved
+ * a moment after typing stops (and when the note is left), with the etag
+ * the note was read at: when it changed elsewhere meanwhile, the server
+ * keeps what was sent as a revision and answers 409; the conflict notice
+ * then offers the newer version, or a copy of this text as a new note.
+ * Opening a note never saves it: only a change does.
+ *
+ * Notes that cannot be edited here (a Trilium type Rave does not show, a
+ * note in the trash) are shown read-only.
  */
 export function NoteEditor({
   note,
   onOpenNote,
+  onHome,
   infoOpen,
   onToggleInfo,
+  onShowInfo,
+  sidePanelOpen = false,
+  onToggleSidePanel,
   startEditing = false,
 }: {
   note: NoteDetail;
   onOpenNote: (id: string) => void;
+  onHome?: () => void;
   infoOpen: boolean;
   onToggleInfo: () => void;
+  onShowInfo?: (section: InfoSection) => void;
+  sidePanelOpen?: boolean;
+  onToggleSidePanel?: () => void;
   startEditing?: boolean;
 }) {
   const t = useTranslations("notes");
   const qc = useQueryClient();
   const id = note.id;
   const unrendered = isUnrenderedType(note.source_type);
+  const readOnly = unrendered || note.trashed_at !== null;
 
   const [title, setTitle] = useState(note.title);
   const [body, setBody] = useState(note.body);
-  const [mode, setMode] = useState<Mode>(() => (startEditing && !unrendered ? editMode(note, note.body) : "view"));
+  const [mode, setMode] = useState<Mode>(() => (readOnly ? "view" : editMode(note, note.body)));
   // The formatted editor: the text it opens with (a new editor, by generation, when the text is
   // replaced from outside: a newer version, a cleaned save) and what each change makes of it.
   const [generation, setGeneration] = useState(0);
@@ -126,6 +187,11 @@ export function NoteEditor({
   }, []);
   const [conflict, setConflict] = useState<{ revision: string | null } | null>(null);
   const [phase, setPhase] = useState<"idle" | "saving" | "error">("idle");
+  const editorRef = useRef<Editor | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const titleRef = useRef<HTMLInputElement | null>(null);
+  const fullWidth = useUiStore((s) => s.notesFullWidth);
+  const setFullWidth = useUiStore((s) => s.setNotesFullWidth);
 
   // What the server has (as last read or saved; a ref for the saves, state for what is shown),
   // the etag of that, and the latest typed text.
@@ -255,18 +321,59 @@ export function NoteEditor({
     );
   };
 
+  /** A link in the note opened: another note here, an attachment or a web address in a new tab. */
+  const openTarget = useCallback(
+    (target: LinkTarget) => {
+      if ("wiki" in target) {
+        findWikiLinkNote(target.wiki).then(
+          (found) => (found ? onOpenNote(found) : toast.info(t("linkNotFound", { title: target.wiki }))),
+          (err) => toast.error(errorMessage(err)),
+        );
+        return;
+      }
+      const href = target.href;
+      if (href.startsWith("note:")) onOpenNote(href.slice(5));
+      else if (href.startsWith("attachment:")) window.open(attachmentUrl(href.slice(11)), "_blank", "noopener");
+      else if (href.startsWith("#")) return;
+      else window.open(href, "_blank", "noopener,noreferrer");
+    },
+    [onOpenNote, t],
+  );
+  // Ctrl/Cmd+click on a link in the editor.
+  const articleRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const el = articleRef.current;
+    if (!el) return;
+    const onOpen = (e: Event) => openTarget((e as CustomEvent<LinkTarget>).detail);
+    el.addEventListener(OPEN_LINK_EVENT, onOpen);
+    return () => el.removeEventListener(OPEN_LINK_EVENT, onOpen);
+  }, [openTarget]);
+
   const notesOptions: NotesEditorOptions = useMemo(
     () => ({
-      extensions: noteEditorExtensions(),
+      extensions: [
+        ...noteEditorExtensions(
+          MermaidCodeBlock.configure({
+            labels: { editSource: t("editDiagram"), hideSource: t("hideDiagramSource"), failed: t("diagramFailed"), diagram: t("diagram") },
+          } as never),
+        ),
+        NoteLinks,
+        NoteFind,
+      ],
       isAllowedUri: isAllowedNoteUri,
+      pasteHtml: notePastedHtml,
+      onEditor: (e) => {
+        editorRef.current = e;
+      },
       onDoc: (doc: JSONContent) => {
         // The editor opened with the note as read (a note just made) has no seed yet.
         noteText.current ??= new NoteText(note.body);
         setBody(noteText.current.next(doc));
         typed();
       },
+      toolbar: (editor, parts) => <NoteToolbarWithLink editor={editor} parts={parts} onOpen={openTarget} />,
     }),
-    [typed, note.body],
+    [typed, note.body, t, openTarget],
   );
   const uploadImage = useCallback(
     async (file: File) => {
@@ -282,42 +389,169 @@ export function NoteEditor({
     [id, qc],
   );
 
-  const startEdit = () => {
-    const next = editMode(note, body);
-    if (next === "formatted") seedEditor(body);
-    setMode(next);
-  };
-  const formattedOk = note.kind !== "code" && canEditFormatted(body);
   const toggleMarkdown = () => {
     if (mode === "markdown") {
-      if (formattedOk) {
+      if (note.kind !== "code" && canEditFormatted(body)) {
         seedEditor(body);
         setMode("formatted");
-      }
-      else toast.info(t("markdownOnly"));
+      } else toast.info(t("markdownOnly"));
     } else {
       setMode("markdown");
+    }
+  };
+
+  /** Enter in the title: on into the text. */
+  const focusBody = () => {
+    if (mode === "formatted") editorRef.current?.chain().focus("start").run();
+    else textareaRef.current?.focus();
+  };
+
+  // Find in the note (Ctrl+F while in it).
+  const [find, setFindState] = useState<{ query: string; current: number; count: number } | null>(null);
+  const findInput = useRef<HTMLInputElement | null>(null);
+  const runFind = (query: string, current: number) => {
+    if (mode === "formatted" && editorRef.current) {
+      const r = setFind(editorRef.current.view, query, current);
+      setFindState({ query, current: r.current, count: r.count });
+      return;
+    }
+    const text = mode === "markdown" ? body : "";
+    const hits: number[] = [];
+    const q = query.toLocaleLowerCase();
+    if (q) for (let at = text.toLocaleLowerCase().indexOf(q); at >= 0; at = text.toLocaleLowerCase().indexOf(q, at + q.length)) hits.push(at);
+    const cur = hits.length ? ((current % hits.length) + hits.length) % hits.length : 0;
+    setFindState({ query, current: cur, count: hits.length });
+    const ta = textareaRef.current;
+    if (ta && hits.length) {
+      ta.setSelectionRange(hits[cur], hits[cur] + q.length);
+      const line = text.slice(0, hits[cur]).split("\n").length;
+      ta.scrollTop = Math.max(0, (line - 5) * 20);
+    }
+  };
+  const openFind = () => {
+    setFindState((f) => f ?? { query: "", current: 0, count: 0 });
+    setTimeout(() => findInput.current?.select(), 0);
+  };
+  const closeFind = () => {
+    if (editorRef.current) setFind(editorRef.current.view, "", 0);
+    setFindState(null);
+  };
+  const onArticleKey = (e: ReactKeyboardEvent) => {
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f") {
+      e.preventDefault();
+      openFind();
     }
   };
 
   const tag = useNoteTag();
   const hide = useSetNoteHidden();
   const trash = useTrashNote();
-  const del = async () => {
-    const ok = await confirmDialog({
-      title: t("deleteTitle", { title: note.title }),
-      message: t("deleteMessage"),
-      confirmLabel: t("delete"),
-      destructive: true,
+  const restore = useRestoreNote();
+  const tCommon = useTranslations("common");
+  /** Delete: to the trash at once, with Undo (a restore) in the notice. */
+  const del = () => {
+    const name = title.trim() || note.title;
+    void save();
+    trash.mutate(id, {
+      onSuccess: () =>
+        toast.success(t("deleted", { title: name }), {
+          action: { label: tCommon("undo"), onClick: () => restore.mutate(id, { onSuccess: () => onOpenNote(id) }) },
+        }),
     });
-    if (ok) trash.mutate(id, { onSuccess: () => toast.success(t("deleted", { title: note.title })) });
   };
 
-  const path = note.places[0]?.path ?? [];
+  // A note with nothing written in it (a day note, a folder): the notes inside it, to open.
+  const showChildren = !body.trim() && mode !== "markdown";
+  const { data: children } = useNoteChildren(id, showChildren);
+
+  /** Print (or save as PDF) the note: its title and text as shown, in the browser's print dialog. */
+  const printNote = () => {
+    const source = articleRef.current?.querySelector(".ProseMirror, [data-testid='note-body'], [data-testid='note-code'], textarea");
+    const frame = document.createElement("iframe");
+    frame.style.position = "fixed";
+    frame.style.width = "0";
+    frame.style.height = "0";
+    frame.style.border = "0";
+    document.body.appendChild(frame);
+    const doc = frame.contentDocument;
+    if (!doc || !frame.contentWindow) return;
+    for (const link of document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')) {
+      const l = doc.createElement("link");
+      l.rel = "stylesheet";
+      l.href = link.href;
+      doc.head.appendChild(l);
+    }
+    doc.title = title.trim() || note.title;
+    const h = doc.createElement("h1");
+    h.textContent = doc.title;
+    h.style.cssText = "font-size:1.6em;font-weight:600;margin:0 0 1em";
+    const wrap = doc.createElement("div");
+    wrap.className = "note-body";
+    wrap.style.cssText = "font-size:12pt";
+    if (source instanceof HTMLTextAreaElement) {
+      const pre = doc.createElement("pre");
+      pre.textContent = source.value;
+      wrap.appendChild(pre);
+    } else if (source) {
+      wrap.innerHTML = source.innerHTML;
+      wrap.querySelectorAll("[contenteditable]").forEach((el) => el.removeAttribute("contenteditable"));
+      wrap.querySelectorAll(".note-mermaid-bar").forEach((el) => el.remove());
+    }
+    doc.body.style.cssText = "margin:2cm;background:#fff;color:#000";
+    doc.body.append(h, wrap);
+    const go = () => {
+      frame.contentWindow?.focus();
+      frame.contentWindow?.print();
+      setTimeout(() => frame.remove(), 1000);
+    };
+    // The styles load first (or give up after a moment).
+    setTimeout(go, 400);
+  };
+
+  const [placeIndex, setPlaceIndex] = useState(0);
+  const place = note.places[Math.min(placeIndex, Math.max(0, note.places.length - 1))];
+  const path = place?.path ?? [];
   const statusText = phase === "saving" ? t("saving") : phase === "error" ? t("saveFailed") : dirty ? t("unsaved") : t("saved");
+  const column = cn("mx-auto w-full", !fullWidth && "max-w-4xl");
+
+  const titleBlock = (
+    <div className="flex items-start gap-3 px-4 pt-6 pb-2" data-testid="note-title-block">
+      <div className="mt-1 flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground" aria-hidden>
+        {note.kind === "code" ? <FileCode2 className="size-5" /> : unrendered ? <Shapes className="size-5" /> : <NotebookText className="size-5" />}
+      </div>
+      <div className="min-w-0 flex-1">
+        <input
+          ref={titleRef}
+          aria-label={t("noteTitle")}
+          className="w-full bg-transparent text-2xl font-semibold outline-none placeholder:text-muted-foreground/60"
+          value={title}
+          placeholder={t("untitled")}
+          maxLength={500}
+          autoFocus={startEditing}
+          onFocus={(e) => startEditing && e.currentTarget.select()}
+          onChange={(e) => {
+            setTitle(e.target.value);
+            typed();
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              void save();
+              if (!readOnly) focusBody();
+            }
+          }}
+          readOnly={note.trashed_at !== null}
+          data-testid="note-title"
+        />
+        <p className="text-xs text-muted-foreground" data-testid="note-dates">
+          {t("createdModified", { created: formatDate(note.created_at), modified: formatDate(note.modified_at) })}
+        </p>
+      </div>
+    </div>
+  );
 
   return (
-    <article className="flex min-h-0 min-w-0 flex-1 flex-col" aria-label={note.title} data-testid="note-editor">
+    <article ref={articleRef} className="flex min-h-0 min-w-0 flex-1 flex-col" aria-label={note.title} data-testid="note-editor" onKeyDown={onArticleKey}>
       {conflict && (
         <div role="alert" className="flex flex-wrap items-center gap-2 border-b border-amber-500/40 bg-amber-500/10 px-4 py-2 text-sm" data-testid="note-conflict">
           <AlertTriangle className="size-4 shrink-0 text-amber-600" aria-hidden />
@@ -335,104 +569,8 @@ export function NoteEditor({
           {t("inTrash")}
         </p>
       )}
-      <header className="flex flex-col gap-1 border-b border-border px-4 py-2">
-        {path.length > 0 && (
-          <nav aria-label={t("path")} className="flex min-w-0 flex-wrap items-center gap-0.5 text-xs text-muted-foreground">
-            {path.map((c, i) => (
-              <span key={c.id} className="flex min-w-0 items-center gap-0.5">
-                {i > 0 && <ChevronRight className="size-3 shrink-0" aria-hidden />}
-                <button type="button" className="truncate rounded px-1 hover:bg-accent hover:text-foreground" onClick={() => onOpenNote(c.id)}>
-                  {c.title}
-                </button>
-              </span>
-            ))}
-          </nav>
-        )}
-        <div className="flex items-center gap-1">
-          <input
-            aria-label={t("noteTitle")}
-            className="min-w-0 flex-1 bg-transparent text-lg font-semibold outline-none"
-            value={title}
-            maxLength={500}
-            autoFocus={startEditing}
-            onFocus={(e) => startEditing && e.currentTarget.select()}
-            onChange={(e) => {
-              setTitle(e.target.value);
-              typed();
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                void save();
-              }
-            }}
-            readOnly={note.trashed_at !== null}
-            data-testid="note-title"
-          />
-          <span className="shrink-0 text-xs text-muted-foreground" aria-live="polite" data-testid="note-status">
-            {statusText}
-          </span>
-          {!unrendered && note.trashed_at === null && (
-            mode === "view" ? (
-              <Button size="sm" variant="ghost" onClick={startEdit} data-testid="note-edit">
-                <Pencil className="size-4" />
-                <span className="hidden sm:inline">{t("edit")}</span>
-              </Button>
-            ) : (
-              <>
-                {note.kind !== "code" && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    aria-pressed={mode === "markdown"}
-                    title={formattedOk || mode !== "markdown" ? t("markdownHint") : t("markdownOnly")}
-                    onClick={toggleMarkdown}
-                    data-testid="note-markdown"
-                  >
-                    <Code2 className="size-4" />
-                    <span className="hidden sm:inline">{t("markdown")}</span>
-                  </Button>
-                )}
-                <Button size="sm" variant="ghost" onClick={() => { void save(); setMode("view"); }} data-testid="note-done">
-                  <Check className="size-4" />
-                  <span className="hidden sm:inline">{t("done")}</span>
-                </Button>
-              </>
-            )
-          )}
-          <Button size="icon-sm" variant={infoOpen ? "secondary" : "ghost"} aria-pressed={infoOpen} aria-label={t("info")} title={t("info")} onClick={onToggleInfo} data-testid="note-info-toggle">
-            <Info className="size-4" />
-          </Button>
-          <DropdownMenu.Root>
-            <DropdownMenu.Trigger asChild>
-              <Button size="icon-sm" variant="ghost" aria-label={t("more")} data-testid="note-more">
-                <MoreHorizontal className="size-4" />
-              </Button>
-            </DropdownMenu.Trigger>
-            <DropdownMenu.Portal>
-              <DropdownMenu.Content align="end" sideOffset={4} className="z-50 min-w-52 rounded-md border border-border bg-popover p-1 shadow-md">
-                <DropdownMenu.Item className={menuItem} onSelect={() => exportNotes(id, `${note.title}.zip`)}>
-                  <Download className="size-4" />
-                  {t("export")}
-                </DropdownMenu.Item>
-                <DropdownMenu.CheckboxItem className={menuItem} checked={note.hidden} onCheckedChange={(on) => hide.mutate({ id, hidden: on === true })}>
-                  <EyeOff className="size-4" />
-                  <span className="flex-1">{t("hiddenFromAgents")}</span>
-                  <DropdownMenu.ItemIndicator>
-                    <Check className="size-4" />
-                  </DropdownMenu.ItemIndicator>
-                </DropdownMenu.CheckboxItem>
-                {note.trashed_at === null && (
-                  <DropdownMenu.Item className={cn(menuItem, "text-destructive")} onSelect={() => void del()}>
-                    <Trash2 className="size-4" />
-                    {t("delete")}
-                  </DropdownMenu.Item>
-                )}
-              </DropdownMenu.Content>
-            </DropdownMenu.Portal>
-          </DropdownMenu.Root>
-        </div>
-        <div className="flex min-h-6 flex-wrap items-center gap-1">
+      <header className="flex min-h-10 items-center gap-1 border-b border-border px-3 py-1">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
           <FileTags tags={note.tags} onRemove={(tg) => tag.mutate({ id, tag: tg.id, on: false })} />
           <TagMenu
             applied={new Set(note.tags.map((tg) => tg.id))}
@@ -451,27 +589,129 @@ export function NoteEditor({
             </span>
           )}
         </div>
+        <span className="shrink-0 text-xs text-muted-foreground" aria-live="polite" data-testid="note-status">
+          {statusText}
+        </span>
+        {!readOnly && note.kind !== "code" && (
+          <Button size="sm" variant="ghost" aria-pressed={mode === "markdown"} title={t("markdownHint")} onClick={toggleMarkdown} data-testid="note-markdown">
+            <Code2 className="size-4" />
+            <span className="hidden sm:inline">{t("markdown")}</span>
+          </Button>
+        )}
+        {onToggleSidePanel && (
+          <Button
+            size="icon-sm"
+            variant={sidePanelOpen ? "secondary" : "ghost"}
+            aria-pressed={sidePanelOpen}
+            aria-label={t("sidePanel")}
+            title={t("sidePanel")}
+            onClick={onToggleSidePanel}
+            className="hidden md:inline-flex"
+            data-testid="note-side-panel-toggle"
+          >
+            <PanelRight className="size-4" />
+          </Button>
+        )}
+        <DropdownMenu.Root>
+          <DropdownMenu.Trigger asChild>
+            <Button size="icon-sm" variant="ghost" aria-label={t("more")} title={t("more")} data-testid="note-more">
+              <MoreHorizontal className="size-4" />
+            </Button>
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Portal>
+            <DropdownMenu.Content align="end" sideOffset={4} className="z-50 min-w-56 rounded-md border border-border bg-popover p-1 shadow-md">
+              <DropdownMenu.Item className={menuItem} onSelect={openFind} data-testid="note-find-open">
+                <Search className="size-4" />
+                <span className="flex-1">{t("findInNote")}</span>
+                <kbd className="text-xs text-muted-foreground">Ctrl+F</kbd>
+              </DropdownMenu.Item>
+              <DropdownMenu.Item className={menuItem} onSelect={() => onShowInfo?.("attachments")}>
+                <Paperclip className="size-4" />
+                {t("attachments")}
+              </DropdownMenu.Item>
+              <DropdownMenu.Item className={menuItem} onSelect={() => onShowInfo?.("revisions")}>
+                <History className="size-4" />
+                {t("revisions")}
+              </DropdownMenu.Item>
+              <DropdownMenu.Separator className="my-1 h-px bg-border" />
+              <DropdownMenu.Item className={menuItem} onSelect={() => exportNotes(id, `${note.title}.zip`)}>
+                <Download className="size-4" />
+                {t("export")}
+              </DropdownMenu.Item>
+              <DropdownMenu.Item className={menuItem} onSelect={printNote} data-testid="note-print">
+                <Printer className="size-4" />
+                {t("print")}
+              </DropdownMenu.Item>
+              <DropdownMenu.CheckboxItem className={menuItem} checked={fullWidth} onCheckedChange={(on) => setFullWidth(on === true)} data-testid="note-full-width">
+                <MoveHorizontal className="size-4" />
+                <span className="flex-1">{t("fullWidth")}</span>
+                <DropdownMenu.ItemIndicator>
+                  <Check className="size-4" />
+                </DropdownMenu.ItemIndicator>
+              </DropdownMenu.CheckboxItem>
+              <DropdownMenu.CheckboxItem className={menuItem} checked={note.hidden} onCheckedChange={(on) => hide.mutate({ id, hidden: on === true })}>
+                <EyeOff className="size-4" />
+                <span className="flex-1">{t("hiddenFromAgents")}</span>
+                <DropdownMenu.ItemIndicator>
+                  <Check className="size-4" />
+                </DropdownMenu.ItemIndicator>
+              </DropdownMenu.CheckboxItem>
+              {note.trashed_at === null && (
+                <>
+                  <DropdownMenu.Separator className="my-1 h-px bg-border" />
+                  <DropdownMenu.Item className={cn(menuItem, "text-destructive")} onSelect={del} data-testid="note-delete">
+                    <Trash2 className="size-4" />
+                    {t("delete")}
+                  </DropdownMenu.Item>
+                </>
+              )}
+            </DropdownMenu.Content>
+          </DropdownMenu.Portal>
+        </DropdownMenu.Root>
       </header>
+      {find && (
+        <div className="flex items-center gap-1 border-b border-border px-3 py-1" role="search" data-testid="note-find">
+          <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+          <input
+            ref={findInput}
+            className="h-7 min-w-0 flex-1 bg-transparent text-sm outline-none"
+            placeholder={t("findInNote")}
+            aria-label={t("findInNote")}
+            value={find.query}
+            onChange={(e) => runFind(e.target.value, 0)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                runFind(find.query, find.current + (e.shiftKey ? -1 : 1));
+              } else if (e.key === "Escape") {
+                e.preventDefault();
+                closeFind();
+              }
+            }}
+            data-testid="note-find-input"
+          />
+          <span className="shrink-0 text-xs text-muted-foreground" data-testid="note-find-count">
+            {find.query ? t("findCount", { current: find.count ? find.current + 1 : 0, count: find.count }) : ""}
+          </span>
+          <Button size="icon-sm" variant="ghost" aria-label={t("findPrevious")} onClick={() => runFind(find.query, find.current - 1)} disabled={!find.count}>
+            <ChevronUp className="size-4" />
+          </Button>
+          <Button size="icon-sm" variant="ghost" aria-label={t("findNext")} onClick={() => runFind(find.query, find.current + 1)} disabled={!find.count}>
+            <ChevronDown className="size-4" />
+          </Button>
+          <Button size="icon-sm" variant="ghost" aria-label={t("findClose")} onClick={closeFind}>
+            <X className="size-4" />
+          </Button>
+        </div>
+      )}
       {unrendered && (
         <p className="flex items-center gap-2 border-b border-border bg-muted/50 px-4 py-2 text-sm text-muted-foreground" data-testid="note-unrendered">
           <Shapes className="size-4 shrink-0" aria-hidden />
           {t("unrendered", { type: note.source_type })}
         </p>
       )}
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        {mode === "view" ? (
-          note.kind === "code" ? (
-            <pre className="m-4 overflow-x-auto rounded-md bg-muted p-3 text-xs" data-testid="note-code">
-              <code>{body}</code>
-            </pre>
-          ) : body.trim() ? (
-            <NoteBody markdown={body} onOpenNote={onOpenNote} className="px-4 py-3" />
-          ) : (
-            <button type="button" className="w-full px-4 py-3 text-left text-sm text-muted-foreground" onClick={startEdit} disabled={unrendered}>
-              {t("empty")}
-            </button>
-          )
-        ) : mode === "formatted" ? (
+      <div className="flex min-h-0 flex-1 flex-col">
+        {mode === "formatted" ? (
           <RichTextEditor
             key={generation}
             content={editorHtml}
@@ -479,24 +719,131 @@ export function NoteEditor({
             notes={notesOptions}
             onImageUpload={uploadImage}
             placeholder={t("placeholder")}
-            className="h-full"
+            className="min-h-0 flex-1"
+            header={titleBlock}
+            bodyClassName={cn(column, "pb-16")}
           />
         ) : (
-          <textarea
-            aria-label={note.kind === "code" ? t("code") : t("markdownText")}
-            className="block h-full min-h-64 w-full resize-none bg-transparent px-4 py-3 font-mono text-[13px] outline-none"
-            value={body}
-            spellCheck={note.kind !== "code"}
-            onChange={(e) => {
-              setBody(e.target.value);
-              typed();
-            }}
-            data-testid="note-markdown-text"
-          />
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <div className={cn(column, "flex min-h-full flex-col pb-8")}>
+              {titleBlock}
+              {mode === "markdown" ? (
+                <textarea
+                  ref={textareaRef}
+                  aria-label={note.kind === "code" ? t("code") : t("markdownText")}
+                  className="block min-h-64 w-full flex-1 resize-none bg-transparent px-4 py-3 font-mono text-[13px] outline-none"
+                  value={body}
+                  spellCheck={note.kind !== "code"}
+                  onChange={(e) => {
+                    setBody(e.target.value);
+                    typed();
+                  }}
+                  data-testid="note-markdown-text"
+                />
+              ) : note.kind === "code" ? (
+                <pre className="m-4 overflow-x-auto rounded-md bg-muted p-3 text-xs" data-testid="note-code">
+                  <code>{body}</code>
+                </pre>
+              ) : (
+                <NoteBody markdown={body} onOpenNote={onOpenNote} className="px-4 py-3" />
+              )}
+            </div>
+          </div>
         )}
       </div>
+      {showChildren && children && children.length > 0 && (
+        <nav className="max-h-[40%] shrink-0 overflow-y-auto border-t border-border px-4 py-2" aria-label={t("notesInside")} data-testid="note-children">
+          <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("notesInside")}</h3>
+          <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
+            {children.map((c) => (
+              <li key={c.entry_id}>
+                <button
+                  type="button"
+                  className="flex max-w-64 items-center gap-1.5 rounded-md border border-border px-2 py-1 text-sm hover:bg-accent"
+                  onClick={() => onOpenNote(c.note_id)}
+                  data-testid="note-child"
+                >
+                  <NotebookText className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                  <span className="truncate">{c.prefix ? `${c.prefix} ${c.title}` : c.title}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )}
+      <footer className="flex min-h-9 items-center gap-1 border-t border-border px-2 text-xs text-muted-foreground" data-testid="note-path-bar">
+        <nav aria-label={t("path")} className="flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden">
+          <button type="button" className="shrink-0 rounded p-1 hover:bg-accent hover:text-foreground" onClick={onHome} aria-label={t("top")} title={t("top")} data-testid="note-path-home">
+            <Home className="size-3.5" />
+          </button>
+          {path.map((c) => (
+            <span key={c.id} className="flex min-w-0 items-center gap-0.5">
+              <ChevronRight className="size-3 shrink-0" aria-hidden />
+              <button type="button" className="truncate rounded px-1 hover:bg-accent hover:text-foreground" onClick={() => onOpenNote(c.id)} data-testid="note-path-crumb">
+                {c.title}
+              </button>
+            </span>
+          ))}
+          <ChevronRight className="size-3 shrink-0" aria-hidden />
+          <span className="truncate px-1 font-medium text-foreground" aria-current="page">
+            {title.trim() || note.title}
+          </span>
+        </nav>
+        {note.places.length > 1 && (
+          <DropdownMenu.Root>
+            <DropdownMenu.Trigger asChild>
+              <button type="button" className="flex shrink-0 items-center gap-1 rounded px-1.5 py-1 hover:bg-accent hover:text-foreground" data-testid="note-paths">
+                {t("pathCount", { count: note.places.length })}
+                <ChevronDown className="size-3" />
+              </button>
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Portal>
+              <DropdownMenu.Content align="end" sideOffset={4} className="z-50 max-w-96 rounded-md border border-border bg-popover p-1 shadow-md">
+                {note.places.map((p, i) => (
+                  <DropdownMenu.Item key={p.entry_id} className={cn(menuItem, i === placeIndex && "font-semibold")} onSelect={() => setPlaceIndex(i)}>
+                    <span className="truncate">{[t("top"), ...p.path.map((c) => c.title)].join(" › ")}</span>
+                  </DropdownMenu.Item>
+                ))}
+              </DropdownMenu.Content>
+            </DropdownMenu.Portal>
+          </DropdownMenu.Root>
+        )}
+        <button type="button" className="flex shrink-0 items-center gap-1 rounded px-1.5 py-1 hover:bg-accent hover:text-foreground" onClick={onToggleInfo} data-testid="note-tag-count">
+          <Tags className="size-3.5" aria-hidden />
+          {t("tagAttributeCount", { tags: note.tags.length, attributes: note.attributes.length })}
+        </button>
+        <Button size="icon-sm" variant={infoOpen ? "secondary" : "ghost"} aria-pressed={infoOpen} aria-label={t("info")} title={t("info")} onClick={onToggleInfo} data-testid="note-info-toggle">
+          <Info className="size-4" />
+        </Button>
+      </footer>
     </article>
   );
+}
+
+/** The toolbar with the "open" chip for the link the cursor is in. */
+function NoteToolbarWithLink({ editor, parts, onOpen }: { editor: Editor; parts: Parameters<NonNullable<NotesEditorOptions["toolbar"]>>[1]; onOpen: (t: LinkTarget) => void }) {
+  const t = useTranslations("notes.editor");
+  const [target, setTarget] = useState<LinkTarget | null>(null);
+  useEffect(() => {
+    const update = () => {
+      const { selection } = editor.state;
+      setTarget(selection.empty ? linkTargetAt(editor.state, selection.from) : null);
+    };
+    editor.on("selectionUpdate", update);
+    editor.on("update", update);
+    return () => {
+      editor.off("selectionUpdate", update);
+      editor.off("update", update);
+    };
+  }, [editor]);
+  const label = !target
+    ? ""
+    : "wiki" in target
+      ? t("openNamed", { name: target.wiki })
+      : target.href.startsWith("note:")
+        ? t("openNote")
+        : t("openNamed", { name: target.href.replace(/^(https?:\/\/|mailto:)/, "").slice(0, 40) });
+  return <NoteToolbar editor={editor} parts={parts} openLink={target ? { label, open: () => onOpen(target) } : null} />;
 }
 
 const noop = () => {};

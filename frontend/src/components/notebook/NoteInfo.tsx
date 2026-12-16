@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Download, Eye, History, Link2, Loader2, MapPin, Paperclip, Pin, PinOff, RotateCcw, Trash2, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -22,9 +22,9 @@ import { useTranslations } from "@/lib/i18n";
 import type { NoteRevisionEntry } from "@/types/generated/NoteRevisionEntry";
 import { NoteBody } from "./NoteBody";
 
-function Section({ icon, title, children, aside }: { icon: ReactNode; title: string; children: ReactNode; aside?: ReactNode }) {
+function Section({ icon, title, children, aside, name }: { icon: ReactNode; title: string; children: ReactNode; aside?: ReactNode; name?: string }) {
   return (
-    <section className="border-b border-border px-4 py-3">
+    <section className="scroll-mt-2 border-b border-border px-4 py-3" data-section={name}>
       <h3 className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
         {icon}
         <span className="flex-1">{title}</span>
@@ -39,7 +39,24 @@ function Section({ icon, title, children, aside }: { icon: ReactNode; title: str
  * Around the open note: its places, attachments (upload, download, delete),
  * the notes linking to it, and its revisions (look, restore, pin).
  */
-export function NoteInfo({ id, onOpenNote, onClose }: { id: string; onOpenNote: (id: string) => void; onClose?: () => void }) {
+export function NoteInfo({
+  id,
+  onOpenNote,
+  onClose,
+  focus,
+}: {
+  id: string;
+  onOpenNote: (id: string) => void;
+  onClose?: () => void;
+  /** A section to scroll to (`attachments`, `revisions`), with a counter so asking again scrolls again. */
+  focus?: { section: string; n: number } | null;
+}) {
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!focus) return;
+    const el = rootRef.current?.querySelector(`[data-section="${focus.section}"]`);
+    el?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+  }, [focus]);
   const t = useTranslations("notes");
   const tc = useTranslations("common");
   const { data: note } = useNote(id);
@@ -58,10 +75,11 @@ export function NoteInfo({ id, onOpenNote, onClose }: { id: string; onOpenNote: 
     agent: t("reason.agent"),
     conflict: t("reason.conflict"),
     import: t("reason.import"),
+    colours: t("reason.colours"),
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-y-auto" data-testid="note-info">
+    <div ref={rootRef} className="flex h-full min-h-0 flex-col overflow-y-auto" data-testid="note-info">
       {onClose && (
         <div className="flex items-center justify-between border-b border-border px-4 py-2">
           <h2 className="text-sm font-semibold">{t("info")}</h2>
@@ -84,6 +102,7 @@ export function NoteInfo({ id, onOpenNote, onClose }: { id: string; onOpenNote: 
       )}
 
       <Section
+        name="attachments"
         icon={<Paperclip className="size-3.5" />}
         title={t("attachments")}
         aside={
@@ -154,7 +173,7 @@ export function NoteInfo({ id, onOpenNote, onClose }: { id: string; onOpenNote: 
         )}
       </Section>
 
-      <Section icon={<History className="size-3.5" />} title={t("revisions")}>
+      <Section icon={<History className="size-3.5" />} title={t("revisions")} name="revisions">
         {revisions.isLoading ? (
           <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label={t("loading")} />
         ) : (revisions.data?.length ?? 0) === 0 ? (
