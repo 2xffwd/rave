@@ -605,6 +605,12 @@ pub struct AppConfig {
     #[serde(default = "default_files_max_upload_mb")]
     pub files_max_upload_mb: u64,
 
+    /// `FILES_WEBDAV_IDLE_DAYS`: a WebDAV app password not used for this many
+    /// days stops working (Settings shows it as expired; the user makes a
+    /// new one). 0: they never expire for lack of use.
+    #[serde(default = "default_files_webdav_idle_days")]
+    pub files_webdav_idle_days: u64,
+
     /// `FILES_DIR`: where Files keeps the users' file contents (their
     /// blobs, thumbnails, unfinished uploads and import archives), one
     /// directory per user (`FILES_DIR/<user>`), e.g. a NAS share. Unset:
@@ -965,6 +971,10 @@ fn default_files_quota_mb() -> u64 {
 
 fn default_files_max_upload_mb() -> u64 {
     2 * 1024
+}
+
+fn default_files_webdav_idle_days() -> u64 {
+    90
 }
 
 fn default_office_preview_concurrency() -> usize {

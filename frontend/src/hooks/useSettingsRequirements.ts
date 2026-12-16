@@ -15,6 +15,7 @@ export function useSettingsRequirements(): (r: SettingsRequirement) => boolean {
   const adminCapable = useServerCapability("admin", false);
   const mcp = useServerCapability("mcp", false);
   const webhooks = useServerCapability("webhooks", false);
+  const filesWebdav = useServerCapability("files_webdav", false);
   const chat = useChatSettingsShown();
   const isAdmin = useAuthStore((s) => s.accounts.find((a) => a.id === s.activeAccountId)?.isAdmin ?? false);
   return (r: SettingsRequirement) =>
@@ -34,5 +35,7 @@ export function useSettingsRequirements(): (r: SettingsRequirement) => boolean {
                   ? chat
                   : r === "webhooks"
                     ? webhooks
-                    : passwordChange;
+                    : r === "files_webdav"
+                      ? filesWebdav
+                      : passwordChange;
 }

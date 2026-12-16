@@ -13,7 +13,8 @@ pub struct AppToken {
     pub scope: String,
     pub created_at: i64,
     pub last_used_at: Option<i64>,
-    /// An agent (MCP) token unused for 90 days: it no longer works
+    /// An agent (MCP) token unused for 90 days, or a WebDAV app password
+    /// unused for `FILES_WEBDAV_IDLE_DAYS`: it no longer works
     /// (`crate::auth::app_tokens::idle_expired`).
     pub expired: bool,
     /// A connection an app made with OAuth (`crate::mcp::oauth`) rather than
@@ -138,8 +139,9 @@ pub fn revoke_user(conn: &Connection, user_hash: &str) -> Result<usize, String> 
     conn.execute("DELETE FROM app_tokens WHERE user_hash = ?1", [user_hash]).map_err(sql)
 }
 
-/// Revoke the user's MCP tokens (they read mail), keeping badge tokens:
-/// after the user changes their password in Rave. Their OAuth codes go too,
+/// Revoke the user's MCP tokens (they read mail) and WebDAV app passwords
+/// (they read and change files), keeping badge tokens: after the user
+/// changes their password in Rave. Their OAuth codes go too,
 /// so a code the user allowed before the change makes no connection after it.
 pub fn revoke_user_mcp(conn: &Connection, user_hash: &str) -> Result<Vec<String>, String> {
     conn.execute("DELETE FROM oauth_codes WHERE user_hash = ?1", [user_hash]).map_err(sql)?;
@@ -150,7 +152,7 @@ pub fn revoke_user_mcp(conn: &Connection, user_hash: &str) -> Result<Vec<String>
     };
     let mut revoked = Vec::new();
     for (id, scope) in ids {
-        if crate::auth::app_tokens::is_mcp(&scope) {
+        if crate::auth::app_tokens::revoked_by_password_change(&scope) {
             conn.execute("DELETE FROM app_tokens WHERE id = ?1", [&id]).map_err(sql)?;
             revoked.push(id);
         }
@@ -229,6 +231,7 @@ mod tests {
             assert!(create(c, &new("badge", "aa11", 10), 10)?);
             assert!(create(c, &NewToken { scope: "mail.read calendar.read", ..new("agent", "aa11", 20) }, 10)?);
             assert!(create(c, &NewToken { scope: "mail.read", ..new("other", "bb22", 20) }, 10)?);
+            assert!(create(c, &NewToken { scope: "files:webdav", ..new("laptop", "aa11", 30) }, 10)?);
             let code = |user: &str| crate::db::oauth::Code {
                 client_id: "c1".into(),
                 user_hash: user.into(),
@@ -241,7 +244,7 @@ mod tests {
             };
             crate::db::oauth::create_code(c, "code-a", &code("aa11"), 10)?;
             crate::db::oauth::create_code(c, "code-b", &code("bb22"), 10)?;
-            assert_eq!(revoke_user_mcp(c, "aa11")?, ["agent"]);
+            assert_eq!(revoke_user_mcp(c, "aa11")?, ["agent", "laptop"]);
             let codes: Vec<String> = {
                 let mut st = c.prepare("SELECT user_hash FROM oauth_codes").map_err(sql)?;
                 st.query_map([], |r| r.get(0)).map_err(sql)?.collect::<Result<_, _>>().map_err(sql)?

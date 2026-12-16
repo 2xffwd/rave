@@ -44,7 +44,8 @@ export type SettingsTabId =
 /** "browser": not in the Android app (it has settings of its own there). */
 /** "chat": chat is set up on this server (GET /api/chat/state). */
 /** "webhooks": outgoing webhooks are on (not in the demo, nor with WEBHOOKS_ENABLED=false). */
-export type SettingsRequirement = "pgp" | "password_change" | "fetch_accounts" | "identity_smtp" | "admin" | "browser" | "mcp" | "chat" | "webhooks";
+/** "files_webdav": Files over WebDAV (FILES_ENABLED, not in the demo). */
+export type SettingsRequirement = "pgp" | "password_change" | "fetch_accounts" | "identity_smtp" | "admin" | "browser" | "mcp" | "chat" | "webhooks" | "files_webdav";
 
 export type SettingsGroupId = "myAccount" | "general" | "mail" | "calendar" | "contacts" | "chat" | "server" | "admin" | "help";
 
@@ -276,6 +277,7 @@ export const SETTINGS_INDEX: IndexDef[] = [
   { tab: "security", id: "setting-sessions", key: "sessions" },
   { tab: "security", id: "setting-push-devices", key: "pushDevices" },
   { tab: "security", id: "setting-app-tokens", key: "appTokens" },
+  { tab: "security", id: "setting-files-webdav", key: "filesWebdav", requires: "files_webdav" },
   { tab: "agents", id: "setting-mcp", key: "mcp", requires: "mcp" },
   { tab: "webhooks", id: "setting-webhooks", key: "webhooks", requires: "webhooks" },
   { tab: "pgp", id: "setting-pgp-keys", key: "pgpKeys", requires: "pgp" },

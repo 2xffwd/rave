@@ -679,9 +679,12 @@ pub async fn consent(
         return Err(consent_refused(format!("The app did not ask for {}", cut(bad, 40))));
     }
     let scope = app_tokens::mcp_scope_list(&body.scopes).map_err(AppError::BadRequest)?;
-    // Sending in the user's name: only right after they signed in again (as
-    // when a token gets more permissions), so a stolen session cannot.
-    if body.scopes.iter().any(|s| SEND_SCOPES.contains(&s.as_str())) && !admin.recently_authenticated(&session.account_id) {
+    // Sending in the user's name or changing their files: only right after
+    // they signed in again (as when a token is made with or gets more
+    // permissions), so a stolen session cannot.
+    if body.scopes.iter().any(|s| SEND_SCOPES.contains(&s.as_str()) || s == app_tokens::SCOPE_FILES_WRITE)
+        && !admin.recently_authenticated(&session.account_id)
+    {
         return Ok(crate::routes::auth::json_error(StatusCode::UNAUTHORIZED, codes::REAUTH_REQUIRED, "Enter your password again to continue"));
     }
     let code = random(CODE_PREFIX);

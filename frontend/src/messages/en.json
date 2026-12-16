@@ -1510,6 +1510,11 @@
         "description": "Unread count for your own programs",
         "keywords": "token, api, badge, linux, script, rave-badge, unread, icon"
       },
+      "filesWebdav": {
+        "label": "Files on your computer",
+        "description": "Mount My files with WebDAV: an app password per device",
+        "keywords": "webdav, mount, drive, finder, explorer, network drive, rclone, davfs, sync, app password"
+      },
       "mcp": {
         "label": "AI agents (MCP)",
         "description": "Let AI assistants such as Claude search mail and write drafts",
@@ -2051,6 +2056,31 @@
       "revokeNamed": "Revoke {name}",
       "confirmRevoke": "Revoke the token {name}? Programs using it stop working.",
       "revoked": "Token revoked",
+      "revokeFailed": "Could not revoke: {error}"
+    },
+    "webdav": {
+      "title": "Files on your computer (WebDAV)",
+      "description": "Open My files as a drive in Finder, Windows Explorer, a Linux file manager, rclone or a phone's file app. Each device gets its own app password; your account password does not work there.",
+      "address": "Address",
+      "userName": "User name",
+      "howTo": "Connect to the address with the user name and an app password. Saves become new versions, and deleted files go to the trash.",
+      "create": "Create app password",
+      "name": "Device name",
+      "namePlaceholder": "Device, e.g. Work laptop",
+      "passwordFor": "App password for {name}",
+      "shownOnce": "Copy it now: it is shown only once. Rave keeps only a fingerprint of it. Changing your password revokes app passwords.",
+      "createFailed": "Could not create the app password: {error}",
+      "loading": "Loading app passwords...",
+      "loadFailed": "Could not load the app passwords.",
+      "none": "No app passwords.",
+      "created": "Created {time}",
+      "lastUsed": "Last used {ago}",
+      "neverUsed": "Never used",
+      "expired": "Expired: not used for a long time. Create a new app password for this device and revoke this one.",
+      "revoke": "Revoke",
+      "revokeNamed": "Revoke {name}",
+      "confirmRevoke": "Revoke the app password for {name}? That device can no longer open your files.",
+      "revoked": "App password revoked",
       "revokeFailed": "Could not revoke: {error}"
     },
     "agents": {
@@ -5357,7 +5387,7 @@
     "close": "Close",
     "invalidTitle": "App not connected",
     "reauthTitle": "Confirm it is you",
-    "reauthDescription": "Letting an app send in your name needs your password again."
+    "reauthDescription": "Letting an app send in your name or change your files needs your password again."
   },
   "files": {
     "title": "Files",

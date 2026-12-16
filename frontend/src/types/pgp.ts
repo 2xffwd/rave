@@ -18,6 +18,7 @@ export type ServerCapability =
   | 'avatars'
   | 'demo'
   | 'files'
+  | 'files_webdav'
   | 'office_editor'
   | 'video_thumbs'
   | 'psd_preview'

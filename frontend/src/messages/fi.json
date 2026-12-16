@@ -1510,6 +1510,11 @@
         "description": "Lukemattomien määrä omille ohjelmillesi",
         "keywords": "tunnus, token, api, merkki, linux, skripti, rave-badge, lukematon, kuvake"
       },
+      "filesWebdav": {
+        "label": "Tiedostot tietokoneella",
+        "description": "Liitä Omat tiedostot WebDAVilla: oma sovellussalasana joka laitteelle",
+        "keywords": "webdav, liitä, asema, finder, resurssienhallinta, verkkoasema, rclone, davfs, synkronointi, sovellussalasana"
+      },
       "mcp": {
         "label": "Tekoälyagentit (MCP)",
         "description": "Anna Clauden kaltaisten tekoälyavustajien hakea postista ja kirjoittaa luonnoksia",
@@ -2052,6 +2057,31 @@
       "confirmRevoke": "Mitätöidäänkö tunnus {name}? Sitä käyttävät ohjelmat lakkaavat toimimasta.",
       "revoked": "Tunnus mitätöity",
       "revokeFailed": "Mitätöinti epäonnistui: {error}"
+    },
+    "webdav": {
+      "title": "Tiedostot tietokoneella (WebDAV)",
+      "description": "Avaa Omat tiedostot asemana Finderissa, Windowsin resurssienhallinnassa, Linuxin tiedostonhallinnassa, rclonella tai puhelimen tiedostosovelluksessa. Jokainen laite saa oman sovellussalasanan; tilin salasana ei toimi siellä.",
+      "address": "Osoite",
+      "userName": "Käyttäjänimi",
+      "howTo": "Yhdistä osoitteeseen käyttäjänimellä ja sovellussalasanalla. Tallennuksista tulee uusia versioita, ja poistetut tiedostot siirtyvät roskakoriin.",
+      "create": "Luo sovellussalasana",
+      "name": "Laitteen nimi",
+      "namePlaceholder": "Laite, esim. Työläppäri",
+      "passwordFor": "Sovellussalasana laitteelle {name}",
+      "shownOnce": "Kopioi se nyt: se näytetään vain kerran. Rave tallentaa siitä vain tunnisteen. Salasanan vaihto peruu sovellussalasanat.",
+      "createFailed": "Sovellussalasanan luonti epäonnistui: {error}",
+      "loading": "Ladataan sovellussalasanoja...",
+      "loadFailed": "Sovellussalasanoja ei voitu ladata.",
+      "none": "Ei sovellussalasanoja.",
+      "created": "Luotu {time}",
+      "lastUsed": "Viimeksi käytetty {ago}",
+      "neverUsed": "Ei koskaan käytetty",
+      "expired": "Vanhentunut: ei käytetty pitkään aikaan. Luo laitteelle uusi sovellussalasana ja peruuta tämä.",
+      "revoke": "Peru",
+      "revokeNamed": "Peru {name}",
+      "confirmRevoke": "Perutaanko laitteen {name} sovellussalasana? Laite ei sen jälkeen voi avata tiedostojasi.",
+      "revoked": "Sovellussalasana peruttu",
+      "revokeFailed": "Peruminen epäonnistui: {error}"
     },
     "agents": {
       "title": "Tekoälyagentit (MCP)",
@@ -5357,7 +5387,7 @@
     "close": "Sulje",
     "invalidTitle": "Sovellusta ei yhdistetty",
     "reauthTitle": "Vahvista, että se olet sinä",
-    "reauthDescription": "Sovelluksen salliminen lähettää nimissäsi vaatii salasanasi uudelleen."
+    "reauthDescription": "Sovelluksen salliminen lähettää nimissäsi tai muuttaa tiedostojasi vaatii salasanasi uudelleen."
   },
   "files": {
     "title": "Tiedostot",

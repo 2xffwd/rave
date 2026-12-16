@@ -1510,6 +1510,11 @@
         "description": "Anzahl ungelesener Nachrichten für deine eigenen Programme",
         "keywords": "Token, API, Badge, Linux, Skript, rave-badge, ungelesen, Symbol"
       },
+      "filesWebdav": {
+        "label": "Dateien auf dem Computer",
+        "description": "Meine Dateien per WebDAV einbinden: ein App-Passwort pro Gerät",
+        "keywords": "webdav, einbinden, laufwerk, finder, explorer, netzlaufwerk, rclone, davfs, sync, app-passwort"
+      },
       "mcp": {
         "label": "KI-Agenten (MCP)",
         "description": "KI-Assistenten wie Claude E-Mails durchsuchen und Entwürfe schreiben lassen",
@@ -2052,6 +2057,31 @@
       "confirmRevoke": "Das Token {name} widerrufen? Programme, die es nutzen, funktionieren dann nicht mehr.",
       "revoked": "Token widerrufen",
       "revokeFailed": "Widerrufen fehlgeschlagen: {error}"
+    },
+    "webdav": {
+      "title": "Dateien auf dem Computer (WebDAV)",
+      "description": "Öffnen Sie Meine Dateien als Laufwerk im Finder, im Windows-Explorer, in einem Linux-Dateimanager, mit rclone oder in der Datei-App des Telefons. Jedes Gerät bekommt ein eigenes App-Passwort; Ihr Kontopasswort funktioniert dort nicht.",
+      "address": "Adresse",
+      "userName": "Benutzername",
+      "howTo": "Verbinden Sie sich mit der Adresse, dem Benutzernamen und einem App-Passwort. Gespeichertes wird zu neuen Versionen, gelöschte Dateien kommen in den Papierkorb.",
+      "create": "App-Passwort erstellen",
+      "name": "Gerätename",
+      "namePlaceholder": "Gerät, z. B. Arbeitslaptop",
+      "passwordFor": "App-Passwort für {name}",
+      "shownOnce": "Jetzt kopieren: Es wird nur einmal angezeigt. Rave speichert nur einen Fingerabdruck davon. Eine Passwortänderung widerruft App-Passwörter.",
+      "createFailed": "App-Passwort konnte nicht erstellt werden: {error}",
+      "loading": "App-Passwörter werden geladen...",
+      "loadFailed": "App-Passwörter konnten nicht geladen werden.",
+      "none": "Keine App-Passwörter.",
+      "created": "Erstellt {time}",
+      "lastUsed": "Zuletzt verwendet {ago}",
+      "neverUsed": "Nie verwendet",
+      "expired": "Abgelaufen: lange nicht benutzt. Erstelle ein neues App-Passwort für dieses Gerät und widerrufe dieses.",
+      "revoke": "Widerrufen",
+      "revokeNamed": "{name} widerrufen",
+      "confirmRevoke": "App-Passwort für {name} widerrufen? Das Gerät kann Ihre Dateien dann nicht mehr öffnen.",
+      "revoked": "App-Passwort widerrufen",
+      "revokeFailed": "Widerruf fehlgeschlagen: {error}"
     },
     "agents": {
       "title": "KI-Agenten (MCP)",
@@ -5357,7 +5387,7 @@
     "close": "Schließen",
     "invalidTitle": "App nicht verbunden",
     "reauthTitle": "Bestätigen Sie, dass Sie es sind",
-    "reauthDescription": "Damit eine App in Ihrem Namen senden darf, ist Ihr Passwort erneut nötig."
+    "reauthDescription": "Damit eine App in Ihrem Namen senden oder Ihre Dateien ändern darf, ist Ihr Passwort erneut nötig."
   },
   "files": {
     "title": "Dateien",

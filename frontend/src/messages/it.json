@@ -1510,6 +1510,11 @@
         "description": "Numero di messaggi da leggere per i tuoi programmi",
         "keywords": "token, api, badge, linux, script, rave-badge, da leggere, icona"
       },
+      "filesWebdav": {
+        "label": "File sul computer",
+        "description": "Monta I miei file con WebDAV: una password per app per dispositivo",
+        "keywords": "webdav, montare, unità, finder, esplora risorse, unità di rete, rclone, davfs, sincronizzazione, password per app"
+      },
       "mcp": {
         "label": "Agenti IA (MCP)",
         "description": "Lascia che assistenti IA come Claude cerchino nella posta e scrivano bozze",
@@ -2051,6 +2056,31 @@
       "revokeNamed": "Revoca {name}",
       "confirmRevoke": "Revocare il token {name}? I programmi che lo usano smetteranno di funzionare.",
       "revoked": "Token revocato",
+      "revokeFailed": "Impossibile revocare: {error}"
+    },
+    "webdav": {
+      "title": "File sul computer (WebDAV)",
+      "description": "Apri I miei file come un'unità nel Finder, in Esplora risorse di Windows, in un file manager Linux, con rclone o nell'app File del telefono. Ogni dispositivo ha la propria password per app; la password dell'account lì non funziona.",
+      "address": "Indirizzo",
+      "userName": "Nome utente",
+      "howTo": "Collegati all'indirizzo con il nome utente e una password per app. I salvataggi diventano nuove versioni e i file eliminati finiscono nel cestino.",
+      "create": "Crea password per app",
+      "name": "Nome del dispositivo",
+      "namePlaceholder": "Dispositivo, es. Portatile di lavoro",
+      "passwordFor": "Password per app di {name}",
+      "shownOnce": "Copiala ora: viene mostrata una sola volta. Rave ne conserva solo un'impronta. Cambiare la password revoca le password per app.",
+      "createFailed": "Impossibile creare la password per app: {error}",
+      "loading": "Caricamento delle password per app...",
+      "loadFailed": "Impossibile caricare le password per app.",
+      "none": "Nessuna password per app.",
+      "created": "Creata {time}",
+      "lastUsed": "Ultimo uso {ago}",
+      "neverUsed": "Mai usata",
+      "expired": "Scaduta: non usata da molto tempo. Crea una nuova password per app per questo dispositivo e revoca questa.",
+      "revoke": "Revoca",
+      "revokeNamed": "Revoca {name}",
+      "confirmRevoke": "Revocare la password per app di {name}? Quel dispositivo non potrà più aprire i tuoi file.",
+      "revoked": "Password per app revocata",
       "revokeFailed": "Impossibile revocare: {error}"
     },
     "agents": {
@@ -5357,7 +5387,7 @@
     "close": "Chiudi",
     "invalidTitle": "App non collegata",
     "reauthTitle": "Conferma che sei tu",
-    "reauthDescription": "Per lasciare che un’app invii a tuo nome serve di nuovo la tua password."
+    "reauthDescription": "Per lasciare che un’app invii a tuo nome o modifichi i tuoi file serve di nuovo la tua password."
   },
   "files": {
     "title": "File",

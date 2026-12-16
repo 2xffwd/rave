@@ -1467,6 +1467,11 @@ pub fn create_router(svc: AppServices) -> Router {
         .route("/.well-known/oauth-protected-resource/api/mcp", get(crate::mcp::oauth::protected_resource))
         .route("/.well-known/oauth-authorization-server", get(crate::mcp::oauth::authorization_server))
         .route("/.well-known/openid-configuration", get(crate::mcp::oauth::authorization_server))
+        // Files over WebDAV (crate::webdav): app passwords (Basic), no
+        // cookies, so no CSRF; bodies stream to the store (no body limit).
+        .route("/dav", axum::routing::any(crate::webdav::handle))
+        .route("/dav/", axum::routing::any(crate::webdav::handle))
+        .route("/dav/{*rest}", axum::routing::any(crate::webdav::handle).layer(axum::extract::DefaultBodyLimit::disable()))
         // Passkeys in the Android app (asset_links; 404 when passkeys are off).
         .route("/.well-known/assetlinks.json", get(asset_links::asset_links))
         .fallback_service(static_service)

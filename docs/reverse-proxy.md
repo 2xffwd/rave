@@ -63,13 +63,14 @@ Caddy gets a certificate by itself and handles WebSockets without extra configur
 
 ```caddyfile
 mail.example.com {
-    # Files uploads (and Google Takeout archives) up to FILES_MAX_UPLOAD_MB, 2 GB by default;
-    # everything else up to 50 MB as before. Caddy streams request bodies to Rave.
-    @files path /api/files /api/files/*
+    # Files uploads (and Google Takeout archives) and WebDAV saves (/dav/) up to
+    # FILES_MAX_UPLOAD_MB, 2 GB by default; everything else up to 50 MB as before. Caddy
+    # streams request bodies to Rave and passes WebDAV's methods and headers as they are.
+    @files path /api/files /api/files/* /dav/*
     request_body @files {
         max_size 2GB
     }
-    @other not path /api/files /api/files/*
+    @other not path /api/files /api/files/* /dav/*
     request_body @other {
         max_size 50MB
     }
@@ -152,6 +153,22 @@ server {
         proxy_read_timeout 10m;
     }
 
+    # Files over WebDAV (/dav/files/): the same large, unbuffered bodies, every WebDAV method
+    # (nginx passes them through as they come) and the WebDAV headers (Destination, Depth,
+    # Overwrite, If, Lock-Token, Timeout; passed as they are). Destination is compared by path,
+    # so a proxy that terminates TLS does not break MOVE and COPY.
+    location /dav/ {
+        proxy_pass http://127.0.0.1:3001;
+        proxy_http_version 1.1;
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        client_max_body_size 2g;
+        proxy_request_buffering off;
+        proxy_read_timeout 10m;
+    }
+
     location = /api/ws {
         proxy_pass http://127.0.0.1:3001;
         proxy_http_version 1.1;
@@ -164,6 +181,24 @@ server {
     }
 }
 ```
+
+## WebDAV (Files on your computer)
+
+[Mounting Files](files.md#mount-on-your-computer-webdav) uses `/dav/files/` on Rave's own
+address. A proxy in front must:
+
+- pass the WebDAV methods (`PROPFIND`, `PROPPATCH`, `MKCOL`, `COPY`, `MOVE`, `LOCK`,
+  `UNLOCK`, besides `OPTIONS`, `GET`, `HEAD`, `PUT`, `DELETE`); nginx, Caddy and Traefik do by
+  default, a web application firewall or a "block unknown methods" rule may not;
+- pass the headers `Authorization`, `Depth`, `Destination`, `Overwrite`, `If`, `Lock-Token` and
+  `Timeout` unchanged (Rave compares `Destination` by its path, so a proxy that rewrites the
+  scheme or host is fine);
+- allow bodies up to `FILES_MAX_UPLOAD_MB` on `/dav/`, streamed rather than buffered (nginx:
+  `client_max_body_size`, `proxy_request_buffering off`; see the examples above);
+- serve it over https: clients send the app password with every request (Basic), and Windows
+  refuses it over plain http.
+
+Under a path (`BASE_PATH=/webmail`), the address is `/webmail/dav/files/`.
 
 ## The document editors
 

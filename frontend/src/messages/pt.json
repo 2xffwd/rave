@@ -1510,6 +1510,11 @@
         "description": "Número de não lidas para seus próprios programas",
         "keywords": "token, api, badge, linux, script, rave-badge, não lidas, ícone"
       },
+      "filesWebdav": {
+        "label": "Ficheiros no computador",
+        "description": "Monte Os meus ficheiros com WebDAV: uma palavra-passe de aplicação por dispositivo",
+        "keywords": "webdav, montar, unidade, finder, explorador, unidade de rede, rclone, davfs, sincronizar, palavra-passe de aplicação"
+      },
       "mcp": {
         "label": "Agentes de IA (MCP)",
         "description": "Deixe assistentes de IA como o Claude pesquisar seus e-mails e escrever rascunhos",
@@ -2051,6 +2056,31 @@
       "revokeNamed": "Revogar {name}",
       "confirmRevoke": "Revogar o token {name}? Os programas que o usam param de funcionar.",
       "revoked": "Token revogado",
+      "revokeFailed": "Não foi possível revogar: {error}"
+    },
+    "webdav": {
+      "title": "Ficheiros no computador (WebDAV)",
+      "description": "Abra Os meus ficheiros como uma unidade no Finder, no Explorador do Windows, num gestor de ficheiros Linux, no rclone ou na app de ficheiros do telemóvel. Cada dispositivo tem a sua palavra-passe de aplicação; a palavra-passe da conta não funciona aí.",
+      "address": "Endereço",
+      "userName": "Nome de utilizador",
+      "howTo": "Ligue-se ao endereço com o nome de utilizador e uma palavra-passe de aplicação. O que guardar fica como novas versões e os ficheiros apagados vão para o lixo.",
+      "create": "Criar palavra-passe de aplicação",
+      "name": "Nome do dispositivo",
+      "namePlaceholder": "Dispositivo, p. ex. Portátil do trabalho",
+      "passwordFor": "Palavra-passe de aplicação para {name}",
+      "shownOnce": "Copie-a agora: só é mostrada uma vez. O Rave guarda apenas uma impressão digital. Mudar a palavra-passe revoga as palavras-passe de aplicação.",
+      "createFailed": "Não foi possível criar a palavra-passe de aplicação: {error}",
+      "loading": "A carregar palavras-passe de aplicação...",
+      "loadFailed": "Não foi possível carregar as palavras-passe de aplicação.",
+      "none": "Sem palavras-passe de aplicação.",
+      "created": "Criada {time}",
+      "lastUsed": "Última utilização {ago}",
+      "neverUsed": "Nunca utilizada",
+      "expired": "Expirada: não é usada há muito tempo. Crie uma nova palavra-passe de aplicação para este dispositivo e revogue esta.",
+      "revoke": "Revogar",
+      "revokeNamed": "Revogar {name}",
+      "confirmRevoke": "Revogar a palavra-passe de aplicação de {name}? Esse dispositivo deixa de poder abrir os seus ficheiros.",
+      "revoked": "Palavra-passe de aplicação revogada",
       "revokeFailed": "Não foi possível revogar: {error}"
     },
     "agents": {
@@ -5357,7 +5387,7 @@
     "close": "Fechar",
     "invalidTitle": "App não conectado",
     "reauthTitle": "Confirme que é você",
-    "reauthDescription": "Para deixar uma aplicação enviar em seu nome é preciso de novo a sua palavra-passe."
+    "reauthDescription": "Para deixar uma aplicação enviar em seu nome ou alterar os seus ficheiros é preciso de novo a sua palavra-passe."
   },
   "files": {
     "title": "Arquivos",

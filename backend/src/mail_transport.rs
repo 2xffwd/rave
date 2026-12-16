@@ -278,6 +278,7 @@ mod tests {
             files_enabled: false,
             files_quota_mb: 5120,
             files_max_upload_mb: 2048,
+            files_webdav_idle_days: 90,
             files_dir: None,
             files_public_links: true,
             files_public_link_max_days: 0,

@@ -1530,6 +1530,38 @@ async fn stored_scope(server_db: &crate::db::server::ServerDb, id: &str) -> Stri
 }
 
 #[tokio::test]
+async fn a_token_that_changes_files_is_made_only_after_reauth() {
+    let store = test_store();
+    let (browser_id, account_id, session_token) = setup_test_account(&store, LOGIN);
+    let data = TempDir::new().unwrap();
+    provision_user_db(data.path().to_str().unwrap(), &crate::auth::user_data::hash_email(LOGIN));
+    let mut config = (*test_config_with_imap("/tmp", data.path().to_str().unwrap())).clone();
+    config.files_enabled = true;
+    let admin = Arc::new(crate::routes::admin::AdminState::default());
+    let app = create_router(AppServices {
+        config: Arc::new(config),
+        store,
+        db_pool_manager: test_db_pool_manager(data.path().to_str().unwrap()),
+        admin: admin.clone(),
+        ..test_services("/tmp")
+    });
+    let headers = auth_headers(&browser_id, &account_id, &session_token);
+    // Reading files needs nothing more.
+    let (status, v) = create_token(&app, &headers, json!({ "name": "Reader", "scopes": ["files.read"] })).await;
+    assert_eq!(status, StatusCode::CREATED, "{v}");
+    // Changing them does, and a stale confirmation is not enough.
+    let (status, v) = create_token(&app, &headers, json!({ "name": "Writer", "scopes": ["files.read", "files.write"] })).await;
+    assert_eq!((status, v["error"]["code"].as_str()), (StatusCode::UNAUTHORIZED, Some("REAUTH_REQUIRED")), "{v}");
+    admin.stamp_ago(&account_id, crate::routes::admin::REAUTH_TTL + std::time::Duration::from_secs(5));
+    let (status, _) = create_token(&app, &headers, json!({ "name": "Writer", "scopes": ["files.write"] })).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    admin.stamp_ago(&account_id, std::time::Duration::from_secs(1));
+    let (status, v) = create_token(&app, &headers, json!({ "name": "Writer", "scopes": ["files.read", "files.write"] })).await;
+    assert_eq!(status, StatusCode::CREATED, "{v}");
+    assert_eq!(v["scope"], "files.read files.write");
+}
+
+#[tokio::test]
 async fn token_scopes_are_changed_by_their_owner_and_widened_only_after_reauth() {
     let store = test_store();
     let (browser_id, account_id, session_token) = setup_test_account(&store, LOGIN);
