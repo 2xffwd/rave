@@ -8,6 +8,7 @@ reminders, tags and the archive, and the filters and vacation reply that run on 
 Choose **Unread & pinned** above the folder list to show folders with unread mail and folders you pin, plus Drafts while it holds a draft and the folder you have open.
 Inbox, Sent and Trash are always pinned, so they always show.
 Right-click a folder or tap its **⋯** menu and choose **Always show**. Choose **Unpin** to remove the pin.
+A pinned folder shows a small pin in its folder icon; Inbox, Drafts, Sent, Spam and Trash keep their own icons.
 The open folder stays visible until you leave it. Nested folders appear with their parents.
 Choose **All folders** to restore your full tree. Search, move and copy always use the full folder list.
 The view and pins follow your mailbox across browsers and the Android app.

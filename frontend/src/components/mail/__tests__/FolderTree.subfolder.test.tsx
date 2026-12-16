@@ -254,4 +254,41 @@ describe("Unread and pinned sidebar", () => {
     fireEvent.click(within(row).getByRole("button", { name: "Folder options" }));
     expect(screen.queryByRole("button", { name: "Unpin" })).toBeNull();
   });
+
+  it("puts the pin in an ordinary folder's icon, never beside the row or on a special folder (#132)", async () => {
+    useUiStore.setState({ activeFolder: "INBOX" });
+    const list = [folder("INBOX", "/"), folder("Drafts", "/", ["\\Drafts"]), folder("Projects", "/"),
+      folder("Projects/Receipts", "/"), folder("Work", "/")];
+    const queryClient = renderTree(list);
+    const rowOf = (name: string) => screen.getByText(name).closest("button")!;
+    const prefs = (pins: string[]) => act(() => {
+      queryClient.setQueryData(["display-preferences"], { folder_view: "unread_pinned", pinned_folders: pins });
+    });
+    prefs(["Work", "Drafts", "Projects/Receipts"]);
+    await screen.findByText("Receipts");
+    // No separate pin beside any row.
+    expect(document.querySelector(".lucide-pin")).toBeNull();
+    // An ordinary folder: the pinned folder icon, named for screen readers.
+    const work = within(rowOf("Work")).getByLabelText("Pinned");
+    expect(work.getAttribute("data-icon")).toBe("folder-pin");
+    expect(within(rowOf("Receipts")).getByLabelText("Pinned").getAttribute("data-icon")).toBe("folder-pin");
+    // Drafts keeps its own icon; it is pinned all the same.
+    const drafts = within(rowOf("Drafts")).getByLabelText("Pinned");
+    expect(drafts.getAttribute("data-icon")).toBeNull();
+    expect(drafts.classList.contains("lucide-file-text")).toBe(true);
+    // Inbox is always pinned, and nothing marks it.
+    expect(within(rowOf("Inbox")).queryByLabelText("Pinned")).toBeNull();
+    // Projects shows only as the path to Receipts: not pinned itself.
+    expect(within(rowOf("Projects")).queryByLabelText("Pinned")).toBeNull();
+    expect(rowOf("Projects").querySelector("[data-icon=folder-pin]")).toBeNull();
+    // Unpinned again: the plain folder icon.
+    prefs(["Work"]);
+    await waitFor(() => expect(screen.queryByText("Receipts")).toBeNull());
+    mockApiPut.mockResolvedValue({ folder_view: "all", pinned_folders: [] });
+    fireEvent.change(screen.getByRole("combobox", { name: "Folder view" }), { target: { value: "all" } });
+    await screen.findByText("Projects");
+    await waitFor(() => expect(within(rowOf("Work")).queryByLabelText("Pinned")).toBeNull());
+    expect(rowOf("Work").querySelector(".lucide-folder")).toBeTruthy();
+    expect(rowOf("Work").querySelector("[data-icon=folder-pin]")).toBeNull();
+  });
 });

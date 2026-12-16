@@ -12,7 +12,6 @@ import {
   Folder,
   Loader2,
   FolderPlus,
-  Pin,
   Check,
   X,
   ChevronRight,
@@ -37,6 +36,7 @@ import { formatFileSize, formatNumber } from "@/lib/i18n/format";
 import { decodeImapUtf7, encodeImapUtf7 } from "@/lib/imapUtf7";
 import { TagSection } from "@/components/mail/TagSection";
 import { UnreadBadge } from "@/components/mail/UnreadBadge";
+import { FolderPinIcon } from "@/components/mail/FolderPinIcon";
 import { ArchiveAsTagsDialog } from "@/components/mail/ArchiveAsTagsDialog";
 import { SavedSearchSection } from "@/components/mail/SavedSearchSection";
 import { OutboxFolderRow } from "@/components/shared/OutboxFolderRow";
@@ -237,17 +237,25 @@ export function folderIndentPx(depth: number): number {
   return 8 + depth * 8;
 }
 
-function getFolderIcon(name: string) {
+/**
+ * The folder's icon. A folder pinned by hand says so to screen readers; an
+ * ordinary folder also shows it, as a pin in its folder icon. The special
+ * folders' own icons never change.
+ */
+function getFolderIcon(name: string, pinnedLabel?: string) {
+  const props = pinnedLabel
+    ? { className: "size-4 shrink-0", role: "img", "aria-label": pinnedLabel }
+    : { className: "size-4 shrink-0", "aria-hidden": true };
   const lower = name.toLowerCase();
-  if (lower === "inbox") return <Inbox className="size-4 shrink-0" />;
-  if (lower === "sent" || lower.includes("sent")) return <Send className="size-4 shrink-0" />;
-  if (lower === "drafts" || lower.includes("draft")) return <FileText className="size-4 shrink-0" />;
-  if (lower === "trash" || lower.includes("trash")) return <Trash2 className="size-4 shrink-0" />;
+  if (lower === "inbox") return <Inbox {...props} />;
+  if (lower === "sent" || lower.includes("sent")) return <Send {...props} />;
+  if (lower === "drafts" || lower.includes("draft")) return <FileText {...props} />;
+  if (lower === "trash" || lower.includes("trash")) return <Trash2 {...props} />;
   if (lower === "junk" || lower === "spam" || lower.includes("junk") || lower.includes("spam"))
-    return <AlertCircle className="size-4 shrink-0" />;
-  if (lower === "starred" || lower === "flagged") return <Star className="size-4 shrink-0" />;
-  if (lower === "snoozed" || /[/.]snoozed$/.test(lower)) return <AlarmClock className="size-4 shrink-0" />;
-  return <Folder className="size-4 shrink-0" />;
+    return <AlertCircle {...props} />;
+  if (lower === "starred" || lower === "flagged") return <Star {...props} />;
+  if (lower === "snoozed" || /[/.]snoozed$/.test(lower)) return <AlarmClock {...props} />;
+  return pinnedLabel ? <FolderPinIcon {...props} /> : <Folder {...props} />;
 }
 
 function SkeletonList() {
@@ -495,7 +503,7 @@ function FolderItem({
       >
         {/* Same-width spacer as the chevron so the icon aligns with the normal state. */}
         <span className="size-6 shrink-0" aria-hidden />
-        {getFolderIcon(folder.name)}
+        {getFolderIcon(folder.name, pinned ? t("pinned") : undefined)}
         <InlineRenameInput
           currentName={folder.name}
           displayName={displayName}
@@ -560,7 +568,7 @@ function FolderItem({
               : "font-medium text-sidebar-foreground",
         )}
       >
-        {getFolderIcon(folder.name)}
+        {getFolderIcon(folder.name, pinned ? t("pinned") : undefined)}
         <span className="flex-1 truncate text-left">
           {/*
            * Use formatFolderName on the full IMAP name first — this handles nested
@@ -570,7 +578,6 @@ function FolderItem({
            */}
           {specialFolderKey(folder.name) ? formatFolderName(folder.name) : displayName}
         </span>
-        {pinned && <Pin className="size-3 shrink-0" role="img" aria-label={t("pinned")} />}
         {!isNoSelect && badgeCount > 0 ? (
           <UnreadBadge count={badgeCount} muted={isDrafts} />
         ) : isFetching > 0 && !isNoSelect ? (
