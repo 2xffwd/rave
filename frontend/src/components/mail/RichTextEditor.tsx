@@ -190,8 +190,15 @@ export function RichTextEditor({
   }, [onImageUpload]);
 
   /** Image files from a paste or drop go through the upload (and size choice), not into the HTML as data. */
-  const takeImageFiles = (files: FileList | undefined | null): boolean => {
-    const images = Array.from(files ?? []).filter((f) => f.type.startsWith("image/"));
+  const takeImageFiles = (data: DataTransfer | undefined | null): boolean => {
+    // Pictures as files; some sources (a screenshot tool's copy on Linux, some browsers) put the
+    // picture only among the items, with `files` empty, so those are read too.
+    const fromFiles = Array.from(data?.files ?? []);
+    const fromItems = Array.from(data?.items ?? [])
+      .filter((i) => i.kind === "file")
+      .map((i) => i.getAsFile())
+      .filter((f): f is File => !!f);
+    const images = (fromFiles.length > 0 ? fromFiles : fromItems).filter((f) => f.type.startsWith("image/"));
     if (images.length === 0 || !canUploadRef.current) return false;
     void (async () => {
       for (const f of images) await insertImageRef.current(f);
@@ -236,12 +243,12 @@ export function RichTextEditor({
     },
     editorProps: {
       handlePaste: (_view, event) => {
-        if (!takeImageFiles(event.clipboardData?.files)) return false;
+        if (!takeImageFiles(event.clipboardData)) return false;
         event.preventDefault();
         return true;
       },
       handleDrop: (_view, event) => {
-        if (!takeImageFiles((event as DragEvent).dataTransfer?.files)) return false;
+        if (!takeImageFiles((event as DragEvent).dataTransfer)) return false;
         event.preventDefault();
         return true;
       },
