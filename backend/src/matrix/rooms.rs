@@ -76,6 +76,8 @@ pub struct BridgeInfo {
     /// `fi.mau.receiver`): set for chats of one login (DMs), not for groups
     /// several of the user's logins share.
     pub receiver: Option<String>,
+    /// The portal's network chat ID (`channel.id`), e.g. Slack's `T0123-C0456`.
+    pub channel: Option<String>,
 }
 
 /// What is looked up once per room and run.
@@ -122,6 +124,7 @@ pub fn bridge_info(event_json: &str) -> Option<BridgeInfo> {
         room_type: s("com.beeper.room_type.v2").or_else(|| s("com.beeper.room_type")),
         bot: s("bridgebot"),
         receiver: c["channel"]["fi.mau.receiver"].as_str().filter(|s| !s.is_empty()).map(str::to_string),
+        channel: c["channel"]["id"].as_str().filter(|s| !s.is_empty()).map(str::to_string),
     })
 }
 
@@ -796,7 +799,8 @@ impl RoomMeta {
         if self.client.user_id().is_none_or(|u| u.as_str() != sender) {
             return None;
         }
-        let network = self.bridge(room).await.info.map(|i| i.network)?;
+        let info = self.bridge(room).await.info?;
+        let network = info.network.clone();
         let candidates: Vec<String> = self
             .own_ghosts
             .lock()
@@ -808,6 +812,12 @@ impl RoomMeta {
         let ids: Vec<OwnedUserId> = candidates.iter().filter_map(|g| UserId::parse(g.as_str()).ok()).collect();
         if let [one] = ids.as_slice() {
             return Some(one.clone());
+        }
+        // Several logins on this network: the one the portal names, else the one of the same
+        // workspace (Slack's logins and chats share their team ID: `T0123-U…` and `T0123-C…`).
+        // Membership cannot tell when double puppeted (the user's own ghost is never in the room).
+        if let Some(pick) = pick_own_ghost(&ids, info.receiver.as_deref(), info.channel.as_deref()) {
+            return Some(pick);
         }
         for id in ids {
             if let Ok(Some(_)) = room.get_member_no_sync(&id).await {
@@ -1376,8 +1386,44 @@ impl<K: Hash + Eq + Clone> Throttle<K> {
     }
 }
 
+/// Of the user's own ghosts on a network (`@slack_t0123-u0456:server`), the one for a portal:
+/// whose login is the portal's receiver, else whose login shares the chat's workspace part
+/// (the text before the first `-` of both IDs), when exactly one does.
+pub(crate) fn pick_own_ghost(ids: &[OwnedUserId], receiver: Option<&str>, channel: Option<&str>) -> Option<OwnedUserId> {
+    let login_of = |id: &OwnedUserId| -> String {
+        let local = id.localpart();
+        local.split_once('_').map(|(_, rest)| rest).unwrap_or(local).to_lowercase()
+    };
+    if let Some(r) = receiver.map(str::to_lowercase)
+        && let Some(id) = ids.iter().find(|id| login_of(id) == r)
+    {
+        return Some(id.clone());
+    }
+    let team = channel?.split_once('-')?.0.to_lowercase();
+    if team.is_empty() {
+        return None;
+    }
+    let same: Vec<&OwnedUserId> = ids.iter().filter(|id| login_of(id).split_once('-').is_some_and(|(t, _)| t == team)).collect();
+    match same.as_slice() {
+        [one] => Some((*one).clone()),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn own_ghost_follows_the_portal_receiver_or_its_slack_team() {
+        let ids: Vec<OwnedUserId> = ["@slack_t0aaa-u0001:hs.example", "@slack_t0bbb-u0002:hs.example"]
+            .iter()
+            .map(|s| UserId::parse(*s).unwrap())
+            .collect();
+        assert_eq!(super::pick_own_ghost(&ids, None, Some("T0BBB-C0999")).unwrap().as_str(), "@slack_t0bbb-u0002:hs.example");
+        assert_eq!(super::pick_own_ghost(&ids, Some("T0AAA-U0001"), None).unwrap().as_str(), "@slack_t0aaa-u0001:hs.example");
+        assert!(super::pick_own_ghost(&ids, None, Some("T0CCC-C0999")).is_none(), "no login in that workspace");
+        assert!(super::pick_own_ghost(&ids, None, Some("46700000002@s.whatsapp.net")).is_none(), "no workspace part");
+    }
+
     use super::*;
 
     #[test]
@@ -1409,7 +1455,7 @@ mod tests {
         let ev = r#"{"type":"m.bridge","state_key":"net.example://whatsapp/1","content":{"bridgebot":"@whatsappbot:chat.example.com","protocol":{"id":"whatsapp","displayname":"WhatsApp"},"com.beeper.room_type":"dm"}}"#;
         assert_eq!(
             bridge_info(ev),
-            Some(BridgeInfo { network: "whatsapp".into(), room_type: Some("dm".into()), bot: Some("@whatsappbot:chat.example.com".into()), receiver: None })
+            Some(BridgeInfo { network: "whatsapp".into(), room_type: Some("dm".into()), bot: Some("@whatsappbot:chat.example.com".into()), receiver: None, channel: None })
         );
         let v2 = r#"{"type":"m.bridge","content":{"protocol":{"id":"signal"},"com.beeper.room_type":"dm","com.beeper.room_type.v2":"group_dm"}}"#;
         assert_eq!(bridge_info(v2).unwrap().room_type.as_deref(), Some("group_dm"));

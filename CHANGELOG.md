@@ -49,6 +49,7 @@ version may change configuration or behaviour. Details of each change are in
 
 ### Fixed
 
+- **Your own messages in a Slack chat showed your Matrix name and initial** instead of your Slack name and picture when you have more than one Slack login: Rave looked for your Slack user among the room's members, where a double-puppeted account never is. It now picks the login by the chat's receiver or Slack workspace.
 - **Pasting a screenshot into a mail did nothing on some systems:** the editor read pasted and dropped pictures only from the clipboard's file list, which some screenshot tools (Linux) leave empty; it reads the clipboard's items too. A picture pasted into a plain-text mail (a reopened plain-text draft, or one an agent wrote) turns it into rich text with the picture where the cursor was, instead of nothing happening; switching a plain-text mail to rich text also no longer reads `<` and `&` in it as markup.
 - **On phones a search field's ✕ fell below the field and the magnifier slid down** (Tasks, Files and other searches): the larger tap area given to small buttons on touch screens took away the ✕'s own placement.
 - **A view opened while the server restarted kept its spinner:** Chat, Calendar, Tasks, Files, Settings and the composer load on first use, and a load that failed (the server restarting behind its proxy) was never tried again. They now try again (1, 2, 4 … 15 s, at once when the browser is back online or the tab is shown), and a part that a new version replaced reloads the page once.
