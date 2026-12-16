@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { CalendarCheck, Loader2, NotebookPen, Plus, Search, Trash2, X } from "lucide-react";
+import { CalendarCheck, CalendarDays, Loader2, NotebookPen, Plus, Search, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/Sheet";
 import { AddFab } from "@/components/shared/AddFab";
+import { ResizeHandle } from "@/components/shared/ResizeHandle";
 import { TabDrawer } from "@/components/shared/TabDrawer";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useWindowPlace } from "@/hooks/useDocumentTitle";
@@ -29,16 +30,39 @@ import { NotebookTrashView, NoteSearchResults } from "./NotesViews";
  * search, the day notes (Today and a month of them) and the trash. On a
  * phone the tree is in the ☰ drawer and a note's info in a sheet.
  */
+/** A pane's width: at least `min`, at most a share of the window (as in Files and Tasks). */
+function clampPane(w: number, min: number, share: number): number {
+  const max = typeof window === "undefined" ? 800 : window.innerWidth * share;
+  return Math.round(Math.max(min, Math.min(w, Math.max(min, max))));
+}
+
 export function NotesPanel() {
   const t = useTranslations("notes");
   const qc = useQueryClient();
   const isMobile = useIsMobile();
+  // The tree and the details panel: dragged wider or narrower, remembered like Files' and Tasks'.
+  const sidebarWidth = clampPane(useUiStore((s) => s.notesSidebarWidth), 180, 0.4);
+  const infoWidth = clampPane(useUiStore((s) => s.notesInfoWidth), 240, 0.45);
+  const setSidebarWidth = useUiStore((s) => s.setNotesSidebarWidth);
+  const setInfoWidth = useUiStore((s) => s.setNotesInfoWidth);
+  const getSidebarWidth = useCallback(() => sidebarWidth, [sidebarWidth]);
+  const resizeSidebar = useCallback((w: number) => setSidebarWidth(clampPane(w, 180, 0.4)), [setSidebarWidth]);
+  const getInfoWidth = useCallback(() => infoWidth, [infoWidth]);
+  const resizeInfo = useCallback((w: number) => setInfoWidth(clampPane(w, 240, 0.45)), [setInfoWidth]);
+  const sidePanel = useUiStore((s) => s.notesSidePanel);
+  const setSidePanel = useUiStore((s) => s.setNotesSidePanel);
   const placeKey = useUiStore((s) => s.notesPlace);
   const setPlace = useUiStore((s) => s.setNotesPlace);
   const place = parseNotesPlace(placeKey);
   const openId = place.kind === "note" ? place.id : null;
   const { data: openNote } = useNote(openId);
   const [infoOpen, setInfoOpen] = useState(false);
+  // The details panel's section asked for (from the note's ⋯ menu).
+  const [infoFocus, setInfoFocus] = useState<{ section: string; n: number } | null>(null);
+  const showInfo = useCallback((section: string) => {
+    setInfoOpen(true);
+    setInfoFocus((f) => ({ section, n: (f?.n ?? 0) + 1 }));
+  }, []);
   // A note just made: opened with its title selected for typing.
   const [fresh, setFresh] = useState<string | null>(null);
   const [query, setQuery] = useState(place.kind === "search" ? place.query : "");
@@ -157,7 +181,8 @@ export function NotesPanel() {
           <NoteTree selectedId={openId} onOpen={(id) => then(() => open(id))} onNewNote={(p) => then(() => newNote(p))} draggable={!isMobile} />
         </div>
         <div className="border-t border-border">
-          <NoteCalendar selectedId={openId} onOpen={(id) => then(() => open(id))} />
+          {/* On a wide screen the calendar is in the side panel. */}
+          {isMobile && <NoteCalendar selectedId={openId} onOpen={(id) => then(() => open(id))} />}
           <button
             type="button"
             className={cn("flex w-full items-center gap-2 px-3 py-2 text-sm hover:bg-accent", place.kind === "trash" && "bg-accent font-medium")}
@@ -167,6 +192,18 @@ export function NotesPanel() {
             <Trash2 className="size-4 text-muted-foreground" />
             {t("trash")}
           </button>
+          {!isMobile && (
+            <button
+              type="button"
+              className="flex w-full items-center gap-2 px-3 py-2 text-sm hover:bg-accent"
+              aria-pressed={sidePanel}
+              onClick={() => setSidePanel(!sidePanel)}
+              data-testid="notes-side-panel-toggle"
+            >
+              <CalendarDays className="size-4 text-muted-foreground" />
+              {t("dayNotes")}
+            </button>
+          )}
         </div>
       </div>
     );
@@ -174,7 +211,19 @@ export function NotesPanel() {
 
   let main: React.ReactNode;
   if (place.kind === "note") {
-    main = <NotePane id={place.id} onOpenNote={open} infoOpen={infoOpen} onToggleInfo={() => setInfoOpen((o) => !o)} startEditing={fresh === place.id} />;
+    main = (
+      <NotePane
+        id={place.id}
+        onOpenNote={open}
+        onHome={() => setPlace(null)}
+        infoOpen={infoOpen}
+        onToggleInfo={() => setInfoOpen((o) => !o)}
+        onShowInfo={showInfo}
+        sidePanelOpen={sidePanel}
+        onToggleSidePanel={() => setSidePanel(!sidePanel)}
+        startEditing={fresh === place.id}
+      />
+    );
   } else if (place.kind === "trash") {
     main = <NotebookTrashView onOpen={open} />;
   } else if (place.kind === "search") {
@@ -201,9 +250,12 @@ export function NotesPanel() {
   return (
     <div className="flex h-full min-w-0 flex-1" data-testid="notes-panel">
       {!isMobile && (
-        <aside className="flex w-64 shrink-0 flex-col border-r border-border bg-sidebar" aria-label={t("title")}>
-          {sidebar()}
-        </aside>
+        <>
+          <aside className="flex shrink-0 flex-col border-r border-border bg-sidebar" style={{ width: sidebarWidth }} aria-label={t("title")} data-testid="notes-tree-pane">
+            {sidebar()}
+          </aside>
+          <ResizeHandle getSize={getSidebarWidth} setSize={resizeSidebar} />
+        </>
       )}
       <section className="relative flex min-h-0 min-w-0 flex-1 flex-col" aria-label={t("title")}>
         {isMobile && (
@@ -217,14 +269,26 @@ export function NotesPanel() {
         {main}
         {isMobile && <AddFab label={t("newNote")} onClick={newHere} testId="notes-fab" covered={infoOpen} />}
       </section>
-      {openId && infoOpen && !isMobile && (
-        <aside className="w-72 shrink-0 border-l border-border" aria-label={t("info")}>
-          <NoteInfo id={openId} onOpenNote={open} onClose={() => setInfoOpen(false)} />
-        </aside>
+      {!isMobile && ((openId && infoOpen) || sidePanel) && (
+        <>
+          <ResizeHandle reverse getSize={getInfoWidth} setSize={resizeInfo} />
+          <aside className="flex min-h-0 shrink-0 flex-col border-l border-border" style={{ width: infoWidth }} aria-label={t("sidePanel")} data-testid="notes-info-pane">
+            {sidePanel && (
+              <section className="shrink-0 border-b border-border pt-1" aria-label={t("dayNotes")} data-testid="notes-side-panel">
+                <NoteCalendar selectedId={openId} onOpen={open} />
+              </section>
+            )}
+            {openId && infoOpen && (
+              <div className="min-h-0 flex-1">
+                <NoteInfo id={openId} onOpenNote={open} onClose={() => setInfoOpen(false)} focus={infoFocus} />
+              </div>
+            )}
+          </aside>
+        </>
       )}
       {openId && infoOpen && isMobile && (
         <Sheet open onClose={() => setInfoOpen(false)} title={t("info")} testId="note-info-sheet" className="max-h-[85dvh]">
-          <NoteInfo id={openId} onOpenNote={(id) => { setInfoOpen(false); open(id); }} />
+          <NoteInfo id={openId} onOpenNote={(id) => { setInfoOpen(false); open(id); }} focus={infoFocus} />
         </Sheet>
       )}
     </div>
