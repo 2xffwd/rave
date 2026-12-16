@@ -58,7 +58,7 @@ platform documents, not something Rave has been tried on.
 | **Opens `mailto:` links** | – | ✓ Chromium 96+ [^mailto] | – | – | ✓ choose Rave Mail and *Always* |
 | **Share to Rave from other apps** | – | – (ChromeOS: ✓) [^share] | ✓ links, text and files | – | ✓ links, text and files |
 | **Attachment and PDF preview** | ✓ [^pdf] | ✓ | ✓ | ✓ | ✓ |
-| **Word, Excel, PowerPoint preview** | ✓ with Gotenberg on the server [^pdf] | ✓ | ✓ | ✓ | ✓ |
+| **Word, Excel, PowerPoint preview** | ✓ with the Office converter on the server [^pdf] | ✓ | ✓ | ✓ | ✓ |
 | **Starts without network** | *partial* [^offline] | *partial* [^offline] | *partial* [^offline] | *partial* [^offline] | *partial* *(not yet tested)* [^offline] |
 | **Sign in with Google / Microsoft for connected accounts** | ✓ | ✓ | ✓ *(not yet tested)* | *unknown* [^oauth-ios] | ✓ through a Custom Tab [^oauth-app] |
 | **File downloads** | ✓ | ✓ | ✓ | *partial*: Safari's preview and share sheet *(not yet tested)* | ✓ to Downloads [^downloads] |
@@ -131,7 +131,7 @@ push services see only ciphertext and timing. Details for the app: [privacy of a
 [^pdf]: PDFs are drawn in the page with pdf.js on every platform, since the browsers' own viewers
     are blocked in Rave's sandboxed frame and Android's WebView cannot show PDFs. Office files
     (Word, Excel, PowerPoint, OpenDocument, RTF) are converted to PDF by the server when it has
-    Gotenberg (see the stack's *Office previews*) and shown the same way; without it they download.
+    rave-office's converter (see the stack's *Office previews*) and shown the same way; without it they download.
 
 [^offline]: The service worker keeps the app shell, and Rave keeps the folder list, the first page
     of each message list, the 40 most recently opened messages and searches in IndexedDB

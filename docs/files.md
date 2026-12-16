@@ -526,5 +526,5 @@ without them.
   [known issues](../deploy/office/README.md#known-issues-beta)).
 - **Previews from the same image**: with `OFFICE_CLI_URL` (rave-office's converter) Word,
   OpenDocument text, RTF, PowerPoint and Excel previews come from ArtCraft's command-line tools,
-  many times faster than LibreOffice; `.xls` and `.odp` stay on Gotenberg (`OFFICE_CONVERTER_URL`),
-  which also goes first for `.ods` and takes over when the tools cannot read a file.
+  many times faster than LibreOffice; old `.xls` and `.odp` files need the optional
+  `OFFICE_CONVERTER_URL` ([configuration](configuration.md)) or download.
