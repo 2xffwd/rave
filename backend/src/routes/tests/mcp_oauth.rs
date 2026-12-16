@@ -598,6 +598,19 @@ async fn sending_needs_a_recent_sign_in() {
 }
 
 #[tokio::test]
+async fn changing_files_needs_a_recent_sign_in() {
+    let e = env_with(|c| c.files_enabled = true).await;
+    let client_id = public_client(&e).await;
+    let raw = auth_query(&client_id, &[("scope", "files.read files.write")]);
+    let a = consent(&e, &raw, true, &["files.read", "files.write"]).await;
+    assert_eq!((a.status, a.json["error"]["code"].as_str()), (StatusCode::UNAUTHORIZED, Some("REAUTH_REQUIRED")), "{}", a.text);
+    // Reading alone needs nothing more.
+    assert_eq!(consent(&e, &raw, true, &["files.read"]).await.status, StatusCode::OK);
+    e.admin.stamp_ago(&e.account_id, std::time::Duration::from_secs(1));
+    assert_eq!(consent(&e, &raw, true, &["files.read", "files.write"]).await.status, StatusCode::OK);
+}
+
+#[tokio::test]
 async fn the_consent_shows_who_the_app_claims_to_be_and_where_it_really_goes() {
     let e = env().await;
     // "Claude" with a zero-width space and a right-to-left override, going

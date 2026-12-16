@@ -171,6 +171,14 @@ async fn app_passwords_only_for_the_right_user_and_limited() {
 #[tokio::test]
 async fn app_passwords_are_made_in_settings_and_go_with_a_password_change() {
     let e = env(|_| {}).await;
+    // Only right after the user confirmed it is them (an app password can
+    // change and delete files); a stale confirmation is not enough.
+    let (status, body) = e.session_json("POST", "/api/tokens", json!({ "name": "Laptop", "scope": "files:webdav" })).await;
+    assert_eq!((status, body["error"]["code"].as_str()), (StatusCode::UNAUTHORIZED, Some("REAUTH_REQUIRED")), "{body}");
+    e.services.admin.stamp_ago(&e.auth.1, crate::routes::admin::REAUTH_TTL + std::time::Duration::from_secs(5));
+    let (status, _) = e.session_json("POST", "/api/tokens", json!({ "name": "Laptop", "scope": "files:webdav" })).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    e.services.admin.stamp_ago(&e.auth.1, std::time::Duration::from_secs(1));
     let (status, body) = e.session_json("POST", "/api/tokens", json!({ "name": "Laptop", "scope": "files:webdav" })).await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
     assert_eq!(body["login"], USER);

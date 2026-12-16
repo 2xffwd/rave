@@ -7,7 +7,10 @@
 //!   `FILES_ENABLED`, never in the demo; see `crate::webdav`), or
 //!   `{name, scopes: [...]}` an MCP token for AI agents (`crate::mcp`; scopes
 //!   from `app_tokens::MCP_SCOPES`, refused when `MCP_ENABLED` is off). The
-//!   token is in this response only (`Cache-Control: no-store`).
+//!   token is in this response only (`Cache-Control: no-store`). A WebDAV
+//!   app password, or an MCP token with `files.write`, needs a recent
+//!   re-authentication (`POST /api/mfa/reauth`): both can change or delete
+//!   the user's files.
 //! - `PATCH /api/tokens/{id}` `{scopes: [...]}`: change an MCP token's
 //!   scopes (never a badge token's). Adding a scope needs a recent
 //!   re-authentication (`POST /api/mfa/reauth`, as for sign-in changes);
@@ -66,10 +69,18 @@ pub struct CreateTokenRequest {
     pub scopes: Option<Vec<String>>,
 }
 
+/// Whether a new token with `scope` needs the user to have signed in again
+/// lately: it can change or delete their files (a WebDAV app password, an
+/// agent with `files.write`).
+fn create_needs_reauth(scope: &str) -> bool {
+    scope == app_tokens::SCOPE_FILES_WEBDAV || app_tokens::has_scope(scope, app_tokens::SCOPE_FILES_WRITE)
+}
+
 pub async fn create_token(
     Extension(session): Extension<SessionState>,
     Extension(server_db): Extension<Arc<ServerDb>>,
     Extension(config): Extension<Arc<crate::config::AppConfig>>,
+    Extension(admin): Extension<Arc<AdminState>>,
     Json(req): Json<CreateTokenRequest>,
 ) -> Result<Response, AppError> {
     let name = req.name.trim().to_string();
@@ -117,6 +128,9 @@ pub async fn create_token(
             scope
         }
     };
+    if create_needs_reauth(&scope) && !admin.recently_authenticated(&session.account_id) {
+        return Ok(json_error(StatusCode::UNAUTHORIZED, codes::REAUTH_REQUIRED, "Enter your password again to continue"));
+    }
 
     let minted = app_tokens::mint();
     let now = chrono::Utc::now().timestamp();
