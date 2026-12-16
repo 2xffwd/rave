@@ -109,6 +109,10 @@ pub fn capabilities(config: &AppConfig, fetch: bool, office_preview: bool) -> Ve
     if config.files_enabled {
         capabilities.push("files");
     }
+    // Files over WebDAV (/dav/files/, app passwords); never in the demo.
+    if config.files_enabled && !config.demo.mode {
+        capabilities.push("files_webdav");
+    }
     // The editors (OFFICE_EDITOR_URL, beta): Edit in Files.
     if config.office_editor().is_some() {
         capabilities.push("office_editor");

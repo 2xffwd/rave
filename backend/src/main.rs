@@ -60,6 +60,7 @@ mod native_push;
 mod push_images;
 mod web_push;
 mod webhooks;
+mod webdav;
 #[cfg(test)]
 mod test_support;
 

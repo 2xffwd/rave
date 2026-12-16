@@ -9625,6 +9625,8 @@ mod webhooks;
 
 mod files;
 
+mod webdav;
+
 mod files_import;
 
 mod search_all;

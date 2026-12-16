@@ -37,7 +37,7 @@ const MAX_LIMIT: u32 = 500;
 /// The default folder of *Save to Files* from mail.
 pub const SAVED_FROM_MAIL: &str = "Saved from mail";
 /// Trash in `FilesChanged.folders`.
-const TRASH: i64 = -1;
+pub(crate) const TRASH: i64 = -1;
 
 pub mod codes {
     pub const DISABLED: &str = "FILES_DISABLED";
@@ -131,7 +131,7 @@ fn storage_unavailable() -> AppError {
     status(StatusCode::SERVICE_UNAVAILABLE, codes::STORAGE_UNAVAILABLE, STORAGE_MESSAGE)
 }
 
-async fn store_for(services: &AppServices, session: &SessionState) -> Result<Store, AppError> {
+pub(crate) async fn store_for(services: &AppServices, session: &SessionState) -> Result<Store, AppError> {
     if services.db_pool_manager.gate().is_deleted(&session.user_hash) {
         return Err(AppError::NotFound("This user's data is being removed".into()));
     }
@@ -144,7 +144,7 @@ async fn store_for(services: &AppServices, session: &SessionState) -> Result<Sto
 }
 
 /// The user's quota in bytes (`None`: no limit).
-async fn quota(services: &AppServices, session: &SessionState) -> Result<Option<u64>, AppError> {
+pub(crate) async fn quota(services: &AppServices, session: &SessionState) -> Result<Option<u64>, AppError> {
     let hash = session.user_hash.clone();
     let mb = crate::db::server::with_server_db(&services.server_db, move |c| crate::db::server::files_quota_for_hash(c, &hash))
         .await
@@ -152,7 +152,7 @@ async fn quota(services: &AppServices, session: &SessionState) -> Result<Option<
     Ok(crate::files::quota_bytes(&services.config, mb))
 }
 
-async fn publish(services: &AppServices, session: &SessionState, folders: Vec<i64>, ids: Vec<i64>) {
+pub(crate) async fn publish(services: &AppServices, session: &SessionState, folders: Vec<i64>, ids: Vec<i64>) {
     let mut folders = folders;
     folders.sort_unstable();
     folders.dedup();
@@ -1518,7 +1518,7 @@ fn version_by_etag(c: &Connection, file_id: i64, etag: &str) -> fdb::R<Option<i6
 }
 
 /// Move a staged upload into the blob store (under the user's lock).
-async fn place(store: &Store, staged: store::Staged) -> Result<(), AppError> {
+pub(crate) async fn place(store: &Store, staged: store::Staged) -> Result<(), AppError> {
     let store = store.clone();
     tokio::task::spawn_blocking(move || staged.place(&store))
         .await
@@ -1528,7 +1528,7 @@ async fn place(store: &Store, staged: store::Staged) -> Result<(), AppError> {
 
 /// The rows were not written: a blob placed for them that no row uses goes
 /// now (under the user's lock), not at the next sweep.
-async fn forget_unused_blob(services: &AppServices, session: &SessionState, store: &Store, sha: &str) {
+pub(crate) async fn forget_unused_blob(services: &AppServices, session: &SessionState, store: &Store, sha: &str) {
     let s = sha.to_string();
     let used = crate::db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |c| {
         c.query_row("SELECT EXISTS (SELECT 1 FROM file_blobs WHERE sha256 = ?1)", [s], |r| r.get::<_, bool>(0)).map_err(|e| e.to_string())
