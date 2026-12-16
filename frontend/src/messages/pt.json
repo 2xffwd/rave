@@ -2612,7 +2612,12 @@
       "noDownload": "Esta chave não pode transferir originais: guardar, anexar e editar estão desativados.",
       "readOnly": "O Rave nunca altera nada no Immich: as imagens editadas são guardadas como cópias em Ficheiros.",
       "open": "Abrir em Ficheiros",
-      "changeKey": "Mudar chave"
+      "changeKey": "Mudar chave",
+      "chipProblem": "Requer atenção",
+      "problemKeyRejected": "O Immich já não aceita esta chave de API (foi eliminada ou expirou). Crie uma nova chave no Immich e use Mudar chave.",
+      "problemAddressRefused": "O endereço deste servidor já não é permitido aqui: o administrador alterou em que anfitriões privados o Immich pode estar. Use Mudar chave para ligar um endereço permitido, ou pergunte ao administrador.",
+      "problemUnreadable": "A ligação guardada já não pode ser lida neste servidor (os seus dados foram movidos ou o ficheiro de chave mudou). Use Mudar chave para ligar de novo.",
+      "problemUnreachable": "Não foi possível contactar o servidor Immich neste momento. As fotos voltam a aparecer quando ele responder."
     }
   },
   "mailList": {
@@ -5751,7 +5756,8 @@
       "saveHint": "É guardada uma cópia em Ficheiros. A foto no Immich não é alterada.",
       "saveEditedHint": "A imagem editada é guardada como cópia em Ficheiros. A foto no Immich não é alterada.",
       "searchPlaceholder": "Pesquisar no Immich (ex. praia ao pôr do sol)",
-      "searchLabel": "Pesquisar no Immich"
+      "searchLabel": "Pesquisar no Immich",
+      "problem": "O Immich não funciona com a ligação guardada. Corrija-a em Definições → Contas."
     }
   },
   "imageMenu": {

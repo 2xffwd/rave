@@ -2612,7 +2612,12 @@
       "noDownload": "Dieser Schlüssel kann keine Originale laden: Speichern, Anhängen und Bearbeiten sind aus.",
       "readOnly": "Rave ändert nie etwas in Immich: bearbeitete Bilder werden als Kopien in Dateien gespeichert.",
       "open": "In Dateien öffnen",
-      "changeKey": "Schlüssel ändern"
+      "changeKey": "Schlüssel ändern",
+      "chipProblem": "Handlung nötig",
+      "problemKeyRejected": "Immich akzeptiert diesen API-Schlüssel nicht mehr (er wurde gelöscht oder ist abgelaufen). Erstellen Sie in Immich einen neuen Schlüssel und wählen Sie Schlüssel ändern.",
+      "problemAddressRefused": "Diese Serveradresse ist hier nicht mehr erlaubt: Der Administrator hat geändert, auf welchen privaten Hosts Immich liegen darf. Verbinden Sie über Schlüssel ändern eine erlaubte Adresse oder fragen Sie den Administrator.",
+      "problemUnreadable": "Die gespeicherte Verbindung kann auf diesem Server nicht mehr gelesen werden (die Daten wurden verschoben oder die Schlüsseldatei hat sich geändert). Verbinden Sie über Schlüssel ändern erneut.",
+      "problemUnreachable": "Der Immich-Server war gerade nicht erreichbar. Die Fotos erscheinen wieder, sobald er antwortet."
     }
   },
   "mailList": {
@@ -5751,7 +5756,8 @@
       "saveHint": "Eine Kopie wird in Dateien gespeichert. Das Foto in Immich bleibt unverändert.",
       "saveEditedHint": "Das bearbeitete Bild wird als Kopie in Dateien gespeichert. Das Foto in Immich bleibt unverändert.",
       "searchPlaceholder": "In Immich suchen (z. B. Strand bei Sonnenuntergang)",
-      "searchLabel": "In Immich suchen"
+      "searchLabel": "In Immich suchen",
+      "problem": "Immich funktioniert mit der gespeicherten Verbindung nicht. Beheben Sie das unter Einstellungen → Konten."
     }
   },
   "imageMenu": {

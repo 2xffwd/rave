@@ -44,6 +44,15 @@ pub struct ImmichAccountResponse {
     /// The administrator allows some private hosts (IMMICH_ALLOWED_PRIVATE_HOSTS).
     pub allows_private: bool,
     pub account: Option<ImmichAccountView>,
+    /// The account does not work as stored (`null`: it does, or it was not
+    /// asked; `check=1` also asks Immich whether the key still works).
+    pub problem: Option<immich::Problem>,
+}
+
+#[derive(Debug, Deserialize, Default)]
+pub struct AccountQuery {
+    /// `1`: ask Immich whether the key still works (Settings).
+    pub check: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -176,13 +185,21 @@ fn needs(stored: &Stored, permission: &str) -> Result<(), AppError> {
     if immich::may(&stored.permissions, permission) { Ok(()) } else { Err(fail_error(Fail::Missing(permission.to_string()))) }
 }
 
-/// `GET /api/files/sources/immich/account`
-pub async fn account(Extension(session): Extension<SessionState>, services: AppServices) -> Result<Json<ImmichAccountResponse>, AppError> {
+/// `GET /api/files/sources/immich/account[?check=1]`: the account, and
+/// whether it works as stored (`problem`): it opens and its address is
+/// still allowed; with `check=1` (Settings) Immich is also asked, briefly,
+/// whether the key still works.
+pub async fn account(Extension(session): Extension<SessionState>, services: AppServices, Query(q): Query<AccountQuery>) -> Result<Json<ImmichAccountResponse>, AppError> {
     let Some(svc) = immich::global() else {
-        return Ok(Json(ImmichAccountResponse { available: false, allows_private: false, account: None }));
+        return Ok(Json(ImmichAccountResponse { available: false, allows_private: false, account: None, problem: None }));
     };
     let s = stored(&services, &session.user_hash).await?;
-    Ok(Json(ImmichAccountResponse { available: true, allows_private: svc.allows_private(), account: s.map(|s| s.view()) }))
+    let ask = q.check.as_deref().is_some_and(|c| c == "1" || c == "true");
+    let problem = match &s {
+        Some(s) => svc.problem(&session.user_hash, s, ask).await,
+        None => None,
+    };
+    Ok(Json(ImmichAccountResponse { available: true, allows_private: svc.allows_private(), account: s.map(|s| s.view()), problem }))
 }
 
 /// `PUT /api/files/sources/immich/account`: check the address and the key
@@ -218,7 +235,7 @@ pub async fn connect(Extension(session): Extension<SessionState>, services: AppS
         .await
         .map_err(AppError::InternalError)?;
     let s = stored(&services, &user).await?.unwrap_or(s);
-    Ok(Json(ImmichAccountResponse { available: true, allows_private: svc.allows_private(), account: Some(s.view()) }))
+    Ok(Json(ImmichAccountResponse { available: true, allows_private: svc.allows_private(), account: Some(s.view()), problem: None }))
 }
 
 /// `DELETE /api/files/sources/immich/account`: forget the server and the key.

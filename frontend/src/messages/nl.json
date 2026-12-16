@@ -2612,7 +2612,12 @@
       "noDownload": "Deze sleutel kan geen originelen downloaden: opslaan, toevoegen en bewerken staan uit.",
       "readOnly": "Rave verandert nooit iets in Immich: bewerkte afbeeldingen worden als kopie in Bestanden opgeslagen.",
       "open": "Openen in Bestanden",
-      "changeKey": "Sleutel wijzigen"
+      "changeKey": "Sleutel wijzigen",
+      "chipProblem": "Actie nodig",
+      "problemKeyRejected": "Immich accepteert deze API-sleutel niet meer (hij is verwijderd of verlopen). Maak in Immich een nieuwe sleutel en kies Sleutel wijzigen.",
+      "problemAddressRefused": "Dit serveradres is hier niet meer toegestaan: de beheerder heeft gewijzigd op welke privéhosts Immich mag staan. Verbind via Sleutel wijzigen een toegestaan adres, of vraag het de beheerder.",
+      "problemUnreadable": "De opgeslagen verbinding kan op deze server niet meer worden gelezen (de gegevens zijn verplaatst of het sleutelbestand is gewijzigd). Verbind opnieuw via Sleutel wijzigen.",
+      "problemUnreachable": "De Immich-server was zojuist niet bereikbaar. De foto's verschijnen weer zodra hij antwoordt."
     }
   },
   "mailList": {
@@ -5751,7 +5756,8 @@
       "saveHint": "Er wordt een kopie in Bestanden opgeslagen. De foto in Immich verandert niet.",
       "saveEditedHint": "De bewerkte afbeelding wordt als kopie in Bestanden opgeslagen. De foto in Immich verandert niet.",
       "searchPlaceholder": "Zoeken in Immich (bijv. strand bij zonsondergang)",
-      "searchLabel": "Zoeken in Immich"
+      "searchLabel": "Zoeken in Immich",
+      "problem": "Immich werkt niet met de opgeslagen verbinding. Los het op via Instellingen → Accounts."
     }
   },
   "imageMenu": {

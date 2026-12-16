@@ -23,14 +23,19 @@ export interface ImmichFilter {
   type?: "image" | "video";
 }
 
-/** The account (null: none connected; undefined: Immich not on this server or loading). */
-export function useImmichAccount() {
+/**
+ * The account (null: none connected; undefined: Immich not on this server or
+ * loading), and `problem` when the saved connection does not work. With
+ * `check` (Settings) the server also asks Immich whether the key still
+ * works; without, only what it can tell without asking.
+ */
+export function useImmichAccount(check = false) {
   const available = useServerCapability("immich", false);
   const q = useQuery({
-    queryKey: ACCOUNT,
-    queryFn: () => apiGet<ImmichAccountResponse>(`${BASE}/account`),
+    queryKey: check ? [...ACCOUNT, "checked"] : ACCOUNT,
+    queryFn: () => apiGet<ImmichAccountResponse>(`${BASE}/account${check ? "?check=1" : ""}`),
     enabled: available,
-    staleTime: 5 * 60_000,
+    staleTime: check ? 30_000 : 5 * 60_000,
   });
   return { ...q, available: available && q.data?.available !== false };
 }

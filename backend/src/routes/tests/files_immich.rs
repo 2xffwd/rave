@@ -275,3 +275,21 @@ async fn saves_from_immich_take_turns() {
     assert_eq!(mock.downloads.load(Ordering::SeqCst), 5);
     assert_eq!(mock.most.load(Ordering::SeqCst), crate::routes::files_immich::SAVES_PER_USER, "at most two originals at once per user");
 }
+
+#[tokio::test]
+async fn settings_learn_when_the_key_no_longer_works() {
+    let mock = Mock::default();
+    let base = serve(mock.clone()).await;
+    let e = env(true);
+    assert_eq!(e.connect(&base, KEY).await.0, StatusCode::OK);
+    let (_, body) = e.json("GET", "/api/files/sources/immich/account?check=1", None).await;
+    assert!(body["problem"].is_null() && body["account"].is_object(), "{body}");
+    // The key deleted in Immich: Settings (which asks Immich) says so; the
+    // plain answer (Files, without asking) does not wait for Immich.
+    mock.revoked.store(true, Ordering::SeqCst);
+    let (status, body) = e.json("GET", "/api/files/sources/immich/account?check=1", None).await;
+    assert_eq!((status, body["problem"].as_str()), (StatusCode::OK, Some("key_rejected")), "{body}");
+    assert!(body["account"].is_object(), "still shown, to change the key");
+    let (_, body) = e.json("GET", "/api/files/sources/immich/account", None).await;
+    assert!(body["problem"].is_null(), "{body}");
+}

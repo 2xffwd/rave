@@ -2612,7 +2612,12 @@
       "noDownload": "Tämä avain ei voi ladata alkuperäisiä: tallennus, liittäminen ja muokkaus ovat pois päältä.",
       "readOnly": "Rave ei koskaan muuta mitään Immichissä: muokatut kuvat tallennetaan kopioina Tiedostoihin.",
       "open": "Avaa Tiedostoissa",
-      "changeKey": "Vaihda avain"
+      "changeKey": "Vaihda avain",
+      "chipProblem": "Vaatii toimia",
+      "problemKeyRejected": "Immich ei enää hyväksy tätä API-avainta (se on poistettu tai vanhentunut). Luo uusi avain Immichissä ja valitse Vaihda avain.",
+      "problemAddressRefused": "Palvelimen osoite ei ole enää sallittu täällä: ylläpitäjä on muuttanut, millä yksityisillä palvelimilla Immich saa olla. Yhdistä sallittu osoite valitsemalla Vaihda avain tai kysy ylläpitäjältä.",
+      "problemUnreadable": "Tallennettua yhteyttä ei voi enää lukea tällä palvelimella (sen tiedot on siirretty tai avaintiedosto on vaihtunut). Yhdistä uudelleen valitsemalla Vaihda avain.",
+      "problemUnreachable": "Immich-palvelimeen ei juuri nyt saatu yhteyttä. Kuvat näkyvät taas, kun se vastaa."
     }
   },
   "mailList": {
@@ -5751,7 +5756,8 @@
       "saveHint": "Kopio tallennetaan Tiedostoihin. Kuva Immichissä ei muutu.",
       "saveEditedHint": "Muokattu kuva tallennetaan kopiona Tiedostoihin. Kuva Immichissä ei muutu.",
       "searchPlaceholder": "Hae Immichistä (esim. ranta auringonlaskussa)",
-      "searchLabel": "Hae Immichistä"
+      "searchLabel": "Hae Immichistä",
+      "problem": "Immich ei toimi tallennetulla yhteydellä. Korjaa se kohdassa Asetukset → Tilit."
     }
   },
   "imageMenu": {

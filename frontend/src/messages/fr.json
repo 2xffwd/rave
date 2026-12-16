@@ -2612,7 +2612,12 @@
       "noDownload": "Cette clé ne peut pas télécharger les originaux : enregistrer, joindre et modifier sont désactivés.",
       "readOnly": "Rave ne modifie jamais rien dans Immich : les images modifiées sont enregistrées comme copies dans Fichiers.",
       "open": "Ouvrir dans Fichiers",
-      "changeKey": "Changer de clé"
+      "changeKey": "Changer de clé",
+      "chipProblem": "Action requise",
+      "problemKeyRejected": "Immich n’accepte plus cette clé d’API (elle a été supprimée ou a expiré). Créez une nouvelle clé dans Immich et choisissez Changer de clé.",
+      "problemAddressRefused": "L’adresse de ce serveur n’est plus autorisée ici : l’administrateur a changé les hôtes privés autorisés pour Immich. Connectez une adresse autorisée avec Changer de clé, ou demandez à l’administrateur.",
+      "problemUnreadable": "La connexion enregistrée ne peut plus être lue sur ce serveur (ses données ont été déplacées ou son fichier de clé a changé). Reconnectez-vous avec Changer de clé.",
+      "problemUnreachable": "Le serveur Immich était injoignable à l’instant. Les photos reviendront dès qu’il répondra."
     }
   },
   "mailList": {
@@ -5751,7 +5756,8 @@
       "saveHint": "Une copie est enregistrée dans Fichiers. La photo dans Immich n’est pas modifiée.",
       "saveEditedHint": "L’image modifiée est enregistrée comme copie dans Fichiers. La photo dans Immich n’est pas modifiée.",
       "searchPlaceholder": "Rechercher dans Immich (ex. plage au coucher du soleil)",
-      "searchLabel": "Rechercher dans Immich"
+      "searchLabel": "Rechercher dans Immich",
+      "problem": "Immich ne fonctionne pas avec la connexion enregistrée. Corrigez-la dans Paramètres → Comptes."
     }
   },
   "imageMenu": {

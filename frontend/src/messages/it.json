@@ -2612,7 +2612,12 @@
       "noDownload": "Questa chiave non può scaricare gli originali: salvataggio, allegati e modifica sono disattivati.",
       "readOnly": "Rave non modifica mai nulla in Immich: le immagini modificate vengono salvate come copie in File.",
       "open": "Apri in File",
-      "changeKey": "Cambia chiave"
+      "changeKey": "Cambia chiave",
+      "chipProblem": "Richiede attenzione",
+      "problemKeyRejected": "Immich non accetta più questa chiave API (è stata eliminata o è scaduta). Crea una nuova chiave in Immich e usa Cambia chiave.",
+      "problemAddressRefused": "L’indirizzo di questo server non è più consentito qui: l’amministratore ha cambiato su quali host privati può trovarsi Immich. Usa Cambia chiave per collegare un indirizzo consentito, oppure chiedi all’amministratore.",
+      "problemUnreadable": "La connessione salvata non può più essere letta su questo server (i suoi dati sono stati spostati o il file della chiave è cambiato). Usa Cambia chiave per ricollegarti.",
+      "problemUnreachable": "Il server Immich non era raggiungibile in questo momento. Le foto torneranno quando risponderà."
     }
   },
   "mailList": {
@@ -5751,7 +5756,8 @@
       "saveHint": "Una copia viene salvata in File. La foto in Immich non cambia.",
       "saveEditedHint": "L’immagine modificata viene salvata come copia in File. La foto in Immich non cambia.",
       "searchPlaceholder": "Cerca in Immich (es. spiaggia al tramonto)",
-      "searchLabel": "Cerca in Immich"
+      "searchLabel": "Cerca in Immich",
+      "problem": "Immich non funziona con la connessione salvata. Correggila in Impostazioni → Account."
     }
   },
   "imageMenu": {

@@ -42,6 +42,8 @@ pub(crate) struct Mock {
     pub downloads: Arc<AtomicUsize>,
     pub running: Arc<AtomicUsize>,
     pub most: Arc<AtomicUsize>,
+    /// The keys were deleted in Immich: `/api/api-keys/me` answers 401.
+    pub revoked: Arc<AtomicBool>,
 }
 
 fn permissions(key: &str) -> Option<Vec<&'static str>> {
@@ -93,8 +95,8 @@ pub(crate) async fn serve(mock: Mock) -> String {
     let app = Router::new()
         .route(
             "/api/api-keys/me",
-            get(|h: HeaderMap| async move {
-                match permissions(&key_of(&h)) {
+            get(|State(m): State<Mock>, h: HeaderMap| async move {
+                match permissions(&key_of(&h)).filter(|_| !m.revoked.load(Ordering::SeqCst)) {
                     Some(p) => Json(json!({"id": "f6bbb64c-b078-446b-bd1a-e396f1afa596", "name": "Rave", "permissions": p})).into_response(),
                     None => (StatusCode::UNAUTHORIZED, Json(json!({"message": "Invalid API key"}))).into_response(),
                 }
@@ -275,6 +277,40 @@ fn addresses_lose_api_and_slashes_and_private_ones_must_be_listed() {
     // Link-local stays refused even inside a listed range.
     let wide = Immich::new(PrivateHosts::parse_for("0.0.0.0/0", "IMMICH_ALLOWED_PRIVATE_HOSTS").unwrap(), &[1u8; 32]).unwrap();
     assert_eq!(wide.check_url("http://169.254.169.254").unwrap_err(), Fail::Url("refused"));
+}
+
+#[tokio::test]
+async fn a_stored_account_says_why_it_does_not_work() {
+    let mock = Mock::default();
+    let base = serve(mock.clone()).await;
+    let svc = svc();
+    let stored = |user: &str, url: &str, key: &str| Stored {
+        url_sealed: svc.seal(user, "url", url),
+        key_sealed: svc.seal(user, "key", key),
+        host: String::new(),
+        key_name: String::new(),
+        permissions: String::new(),
+        version: String::new(),
+        smart_search: false,
+        connected_at: 0,
+        checked_at: 0,
+    };
+    let good = stored("u1", &base, KEY);
+    assert!(svc.conn_state("u1", &good).is_ok());
+    assert_eq!(svc.problem("u1", &good, true).await, None);
+    // Sealed for another user (or another key file): unreadable here.
+    assert_eq!(svc.conn_state("u2", &good).unwrap_err(), Problem::Unreadable);
+    // An address the administrator no longer allows.
+    let refused = stored("u1", "http://10.9.9.9:2283", KEY);
+    assert_eq!(svc.problem("u1", &refused, false).await, Some(Problem::AddressRefused));
+    // The key deleted in Immich: only seen when Immich is asked.
+    mock.revoked.store(true, Ordering::SeqCst);
+    assert_eq!(svc.problem("u1", &good, false).await, None);
+    assert_eq!(svc.problem("u1", &good, true).await, Some(Problem::KeyRejected));
+    // Nothing answering there.
+    let gone = stored("u1", "http://127.0.0.1:9", KEY);
+    assert_eq!(svc.problem("u1", &gone, true).await, Some(Problem::Unreachable));
+    assert_eq!(serde_json::to_value(Problem::KeyRejected).unwrap(), json!("key_rejected"));
 }
 
 #[test]

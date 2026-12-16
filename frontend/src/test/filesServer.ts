@@ -1,5 +1,5 @@
 import { vi } from "vitest";
-import type { ChatFileGroup, ChatFileItem, FileEntry, ImmichAccountView, ImmichAlbum, ImmichAsset, MailAttachmentGroup, MailAttachmentItem } from "@/types/files";
+import type { ChatFileGroup, ChatFileItem, FileEntry, ImmichAccountView, ImmichAlbum, ImmichAsset, ImmichProblem, MailAttachmentGroup, MailAttachmentItem } from "@/types/files";
 
 /*
  * A small Files server for tests (backend routes/files.rs): folders and
@@ -94,7 +94,7 @@ export interface FilesServerOptions {
   /** Thumbnail addresses (after /api, with the query) the server has none for: 415. Every other thumbnail is a small PNG. */
   noThumbs?: (string | RegExp)[];
   /** An Immich server connected (capability `immich`): its photos, albums and what the key may do. */
-  immich?: { assets: ImmichAsset[]; albums?: ImmichAlbum[]; account?: Partial<ImmichAccountView> };
+  immich?: { assets: ImmichAsset[]; albums?: ImmichAlbum[]; account?: Partial<ImmichAccountView>; problem?: ImmichProblem };
 }
 
 export function immichAsset(p: Partial<ImmichAsset> & { id: string; filename: string }): ImmichAsset {
@@ -220,7 +220,7 @@ export function stubFilesServer({ items = [], groups = [], chatGroups, capabilit
       const account: ImmichAccountView | null = immich
         ? { host: "https://photos.example.com", key_name: "Rave", permissions: ["asset.read", "asset.view", "asset.download", "album.read"], can_download: true, can_albums: true, broad: false, version: "3.4.2", smart_search: true, connected_at: 1765000000, ...immich.account }
         : null;
-      return json(200, { available: capabilities.includes("immich"), allows_private: false, account });
+      return json(200, { available: capabilities.includes("immich"), allows_private: false, account, problem: immich?.problem ?? null });
     }
     if (path === "/files/sources/immich/assets" && method === "GET") {
       const q = (url.searchParams.get("q") ?? "").toLowerCase();

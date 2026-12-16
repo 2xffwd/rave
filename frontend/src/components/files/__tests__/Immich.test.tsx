@@ -137,5 +137,28 @@ describe("Immich in Files", () => {
     );
     expect(screen.getByText("https://photos.example.com · Immich 3.4.2")).toBeTruthy();
     expect(screen.getByText(/This key may do everything in Immich/)).toBeTruthy();
+    expect(screen.queryByTestId("immich-problem")).toBeNull();
+  });
+
+  it("says on the account card when Immich no longer accepts the key", () => {
+    stubFilesServer({ immich: { assets: [] } });
+    renderQ(
+      <ImmichCard
+        open
+        onToggle={vi.fn()}
+        problem="key_rejected"
+        account={{ host: "https://photos.example.com", key_name: "Rave", permissions: ["asset.read", "asset.view"], can_download: false, can_albums: false, broad: false, version: "3.4.2", smart_search: false, connected_at: 1765000000 }}
+      />,
+    );
+    expect(screen.getByRole("alert").textContent).toMatch(/no longer accepts this API key/);
+    expect(screen.getByText("Needs attention")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Change key" })).toBeTruthy();
+  });
+
+  it("sends the user to Settings when the saved connection cannot be used", async () => {
+    const { fetchMock } = stubFilesServer({ immich: { assets: ASSETS, problem: "address_refused" } });
+    renderQ(<ImmichView isMobile={false} query="" />);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Settings → Accounts/);
+    expect(requests(fetchMock, "GET", "/files/sources/immich/assets")).toHaveLength(0);
   });
 });

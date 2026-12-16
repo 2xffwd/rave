@@ -67,6 +67,26 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 /// An original (it may be a long video): no next bytes for this long fails.
 const READ_TIMEOUT: Duration = Duration::from_secs(60);
 
+/// How long Settings waits for Immich when it checks the key.
+pub const KEY_CHECK_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Why a stored account does not work ([`Immich::problem`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-export", ts(export, rename = "ImmichProblem"))]
+pub enum Problem {
+    /// Immich no longer takes the key (deleted or expired): a new key.
+    KeyRejected,
+    /// The address is no longer allowed (IMMICH_ALLOWED_PRIVATE_HOSTS).
+    AddressRefused,
+    /// The stored address and key do not open here (another `immich.key`,
+    /// or the data directory moved): connect again.
+    Unreadable,
+    /// Immich did not answer in time, or not as Immich (may pass).
+    Unreachable,
+}
+
 /// Why a request to Immich failed. Never the address or the key.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Fail {
@@ -218,10 +238,38 @@ impl Immich {
     /// The stored account as a connection, or `None` when it does not open
     /// (another key file) or its address is no longer allowed.
     pub fn conn_of(&self, user: &str, stored: &Stored) -> Option<Conn> {
-        let url = self.open(user, "url", &stored.url_sealed)?;
-        let key = self.open(user, "key", &stored.key_sealed)?;
-        let base = self.check_url(&url).ok()?;
-        Some(Conn { base, key })
+        self.conn_state(user, stored).ok()
+    }
+
+    /// [`Self::conn_of`], saying why not: [`Problem::Unreadable`] (another
+    /// key file, or the data directory moved: the user is in the seal) or
+    /// [`Problem::AddressRefused`] (IMMICH_ALLOWED_PRIVATE_HOSTS changed).
+    pub fn conn_state(&self, user: &str, stored: &Stored) -> Result<Conn, Problem> {
+        let url = self.open(user, "url", &stored.url_sealed).ok_or(Problem::Unreadable)?;
+        let key = self.open(user, "key", &stored.key_sealed).ok_or(Problem::Unreadable)?;
+        let base = self.check_url(&url).map_err(|_| Problem::AddressRefused)?;
+        Ok(Conn { base, key })
+    }
+
+    /// Whether the stored account still works: it opens, its address is
+    /// allowed and (with `ask`) Immich still takes the key, asked with a
+    /// short time limit ([`KEY_CHECK_TIMEOUT`]). `None`: it works (or
+    /// Immich answered something else, which use will show).
+    pub async fn problem(&self, user: &str, stored: &Stored, ask: bool) -> Option<Problem> {
+        let conn = match self.conn_state(user, stored) {
+            Ok(c) => c,
+            Err(p) => return Some(p),
+        };
+        if !ask {
+            return None;
+        }
+        match tokio::time::timeout(KEY_CHECK_TIMEOUT, self.key_info(&conn)).await {
+            Ok(Ok(_)) => None,
+            Ok(Err(Fail::BadKey)) => Some(Problem::KeyRejected),
+            Ok(Err(Fail::Url(_))) => Some(Problem::AddressRefused),
+            Ok(Err(Fail::Unreachable(_) | Fail::NotImmich)) | Err(_) => Some(Problem::Unreachable),
+            Ok(Err(_)) => None,
+        }
     }
 
     fn api(conn: &Conn, path: &str) -> Result<url::Url, Fail> {

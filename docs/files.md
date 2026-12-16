@@ -206,7 +206,10 @@ API key, which stays on the Rave server (the browser never gets it).
   tab. A key with Immich's *all* works, and the account card suggests a narrower one. Rave
   checks the key when you connect (Immich's `GET /api/api-keys/me`, which tells a key its
   own permissions) and stores the address and key encrypted. *Disconnect* forgets both;
-  nothing changes in Immich. One Immich server per user.
+  nothing changes in Immich. One Immich server per user. Settings asks Immich again whether the
+  key still works each time you open it, and the card says so when Immich no longer accepts
+  the key, the address is no longer allowed on this server, or the stored connection can no
+  longer be read (after a move of the data directory): *Change key* connects again.
 - **Browse**: *Timeline* (newest first) and *Albums* (yours and those shared with you), photos
   or videos only, as tiles with Immich's own thumbnails. The Files search box searches Immich:
   with Immich's smart search when the server has it ("beach at sunset"), else by file name.

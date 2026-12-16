@@ -2612,7 +2612,12 @@
       "noDownload": "This key cannot download originals: saving, attaching and editing are off.",
       "readOnly": "Rave never changes anything in Immich: edited pictures are saved as copies in Files.",
       "open": "Open in Files",
-      "changeKey": "Change key"
+      "changeKey": "Change key",
+      "chipProblem": "Needs attention",
+      "problemKeyRejected": "Immich no longer accepts this API key (it was deleted or has expired). Create a new key in Immich and use Change key.",
+      "problemAddressRefused": "This server address is no longer allowed here: the administrator has changed which private hosts Immich may be on. Use Change key to connect an allowed address, or ask the administrator.",
+      "problemUnreadable": "The saved connection can no longer be read on this server (its data has moved or its key file has changed). Use Change key to connect again.",
+      "problemUnreachable": "The Immich server could not be reached just now. Photos show again when it answers."
     }
   },
   "mailList": {
@@ -5751,7 +5756,8 @@
       "saveHint": "A copy is saved in Files. The photo in Immich is not changed.",
       "saveEditedHint": "The edited picture is saved as a copy in Files. The photo in Immich is not changed.",
       "searchPlaceholder": "Search Immich (e.g. beach at sunset)",
-      "searchLabel": "Search Immich"
+      "searchLabel": "Search Immich",
+      "problem": "Immich does not work with the saved connection. Fix it in Settings → Accounts."
     }
   },
   "imageMenu": {

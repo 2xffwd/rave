@@ -2612,7 +2612,12 @@
       "noDownload": "Nyckeln kan inte hämta original: spara, bifoga och redigera är avstängt.",
       "readOnly": "Rave ändrar aldrig något i Immich: redigerade bilder sparas som kopior i Filer.",
       "open": "Öppna i Filer",
-      "changeKey": "Byt nyckel"
+      "changeKey": "Byt nyckel",
+      "chipProblem": "Behöver åtgärdas",
+      "problemKeyRejected": "Immich godtar inte längre den här API-nyckeln (den har tagits bort eller gått ut). Skapa en ny nyckel i Immich och välj Byt nyckel.",
+      "problemAddressRefused": "Serverns adress är inte längre tillåten här: administratören har ändrat vilka privata värdar Immich får ligga på. Välj Byt nyckel och anslut en tillåten adress, eller fråga administratören.",
+      "problemUnreadable": "Den sparade anslutningen kan inte längre läsas på den här servern (dess data har flyttats eller nyckelfilen har ändrats). Välj Byt nyckel och anslut igen.",
+      "problemUnreachable": "Immich-servern gick inte att nå just nu. Bilderna syns igen när den svarar."
     }
   },
   "mailList": {
@@ -5751,7 +5756,8 @@
       "saveHint": "En kopia sparas i Filer. Fotot i Immich ändras inte.",
       "saveEditedHint": "Den redigerade bilden sparas som en kopia i Filer. Fotot i Immich ändras inte.",
       "searchPlaceholder": "Sök i Immich (t.ex. strand i solnedgång)",
-      "searchLabel": "Sök i Immich"
+      "searchLabel": "Sök i Immich",
+      "problem": "Immich fungerar inte med den sparade anslutningen. Åtgärda det i Inställningar → Konton."
     }
   },
   "imageMenu": {

@@ -167,7 +167,11 @@ export function ImmichView({ isMobile, query }: { isMobile: boolean; query: stri
   const t = useTranslations("files.immich");
   const tf = useTranslations("files");
   const account = useImmichAccount();
-  const view: ImmichAccountView | null = account.data?.account ?? null;
+  // A saved connection that cannot be used (the address no longer allowed,
+  // the key unreadable here) sends the user to Settings instead.
+  const problem = account.data?.problem;
+  const unusable = !!problem && problem !== "unreachable";
+  const view: ImmichAccountView | null = unusable ? null : (account.data?.account ?? null);
   const canDownload = !!view?.can_download;
   const [tab, setTab] = useState<"timeline" | "albums">("timeline");
   const [album, setAlbum] = useState<ImmichAlbum | null>(null);
@@ -203,6 +207,12 @@ export function ImmichView({ isMobile, query }: { isMobile: boolean; query: stri
       </div>
     );
   }
+  if (unusable)
+    return (
+      <p className="p-6 text-center text-sm text-muted-foreground" role="alert">
+        {t("problem")}
+      </p>
+    );
   if (!view) return <p className="p-6 text-center text-sm text-muted-foreground">{t("notConnected")}</p>;
 
   const tile = (a: ImmichAsset, index: number): PlaceTile => ({

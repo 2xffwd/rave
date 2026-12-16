@@ -13,7 +13,7 @@ import { useConnectImmich, useDisconnectImmich } from "@/hooks/useImmich";
 import { errorMessage } from "@/lib/apiErrors";
 import { useTranslations } from "@/lib/i18n";
 import { useUiStore } from "@/stores/useUiStore";
-import type { ImmichAccountView } from "@/types/files";
+import type { ImmichAccountView, ImmichProblem } from "@/types/files";
 import { formatDate } from "../format";
 import { CardShell, ServiceChip } from "./CardShell";
 
@@ -116,14 +116,36 @@ function ImmichForm({ onClose, allowsPrivate }: { onClose: () => void; allowsPri
 }
 
 /** The connected Immich server's card in Settings → Accounts → Connected accounts. */
-export function ImmichCard({ account, open, onToggle }: { account: ImmichAccountView; open: boolean; onToggle: () => void }) {
+/** What the card says about a saved connection that does not work. */
+const PROBLEM_TEXT = {
+  key_rejected: "problemKeyRejected",
+  address_refused: "problemAddressRefused",
+  unreadable: "problemUnreadable",
+  unreachable: "problemUnreachable",
+} as const satisfies Record<ImmichProblem, string>;
+
+export function ImmichCard({
+  account,
+  problem = null,
+  open,
+  onToggle,
+}: {
+  account: ImmichAccountView;
+  /** The saved connection does not work (the server checked it). */
+  problem?: ImmichProblem | null;
+  open: boolean;
+  onToggle: () => void;
+}) {
   const t = useTranslations("settings.immich");
+  // Unreachable may pass; the others need the user (or the administrator).
+  const broken = problem !== null && problem !== "unreachable";
   const disconnect = useDisconnectImmich();
   const openDialog = useImmichDialog((d) => d.openNew);
   const [confirming, setConfirming] = useState(false);
   const summary = (
     <div className="flex flex-wrap gap-1.5">
-      <ServiceChip tone="ok">{t("chipBrowse")}</ServiceChip>
+      {broken && <ServiceChip tone="error">{t("chipProblem")}</ServiceChip>}
+      <ServiceChip tone={broken ? "muted" : "ok"}>{t("chipBrowse")}</ServiceChip>
       <ServiceChip tone={account.can_download ? "ok" : "muted"}>{account.can_download ? t("chipDownload") : t("chipNoDownload")}</ServiceChip>
       {account.can_albums && <ServiceChip tone="ok">{t("chipAlbums")}</ServiceChip>}
       {account.smart_search && <ServiceChip tone="ok">{t("chipSmart")}</ServiceChip>}
@@ -150,6 +172,15 @@ export function ImmichCard({ account, open, onToggle }: { account: ImmichAccount
       }
     >
       <div className="space-y-3 px-4 pb-4 text-sm">
+        {problem && (
+          <p
+            role={broken ? "alert" : "status"}
+            data-testid="immich-problem"
+            className={broken ? "rounded-md bg-destructive/10 px-3 py-2 text-destructive" : "rounded-md bg-amber-500/10 px-3 py-2 text-amber-800 dark:text-amber-300"}
+          >
+            {t(PROBLEM_TEXT[problem])}
+          </p>
+        )}
         <p>{t("keyName", { name: account.key_name || "—", date: formatDate(account.connected_at) })}</p>
         <div>
           <p className="text-xs text-muted-foreground">{t("permissions")}</p>
@@ -168,7 +199,7 @@ export function ImmichCard({ account, open, onToggle }: { account: ImmichAccount
           <Button type="button" variant="outline" size="sm" onClick={() => useUiStore.getState().setFilesPlace("immich", true)}>
             {t("open")}
           </Button>
-          <Button type="button" variant="outline" size="sm" onClick={openDialog}>
+          <Button type="button" variant={broken ? "default" : "outline"} size="sm" onClick={openDialog}>
             {t("changeKey")}
           </Button>
         </div>

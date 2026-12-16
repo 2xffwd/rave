@@ -124,7 +124,7 @@ export function AccountsSettings() {
   const caldavAccounts = caldav.data?.available ? caldav.data.accounts : [];
   const openCalDav = useCalDavDialog((d) => d.openNew);
   // Immich (#99): with Files on the server; one server per user.
-  const immich = useImmichAccount();
+  const immich = useImmichAccount(true);
   const immichAccount = immich.data?.account ?? null;
   const openImmich = useImmichDialog((d) => d.openNew);
   // An administrator exported this mailbox: told here until dismissed.
@@ -159,7 +159,7 @@ export function AccountsSettings() {
     ...accounts.map((a) => ({ key: a.key, error: accountProblem(a) })),
     ...servers.map((s) => ({ key: s.key, error: null })),
     ...caldavAccounts.map((a) => ({ key: `caldav-${a.id}`, error: a.status === "error" || a.status === "needs_auth" ? (a.error ?? a.status) : null })),
-    ...(immichAccount ? [{ key: "immich", error: null }] : []),
+    ...(immichAccount ? [{ key: "immich", error: immich.data?.problem && immich.data.problem !== "unreachable" ? immich.data.problem : null }] : []),
   ];
   const cardsOpen = useCardsOpen(cards, !loading);
   const { openCard } = cardsOpen;
@@ -348,7 +348,7 @@ export function AccountsSettings() {
                 onToggle={() => cardsOpen.toggle(`caldav-${a.id}`)}
               />
             ))}
-            {immichAccount && <ImmichCard account={immichAccount} open={cardsOpen.isOpen("immich")} onToggle={() => cardsOpen.toggle("immich")} />}
+            {immichAccount && <ImmichCard account={immichAccount} problem={immich.data?.problem ?? null} open={cardsOpen.isOpen("immich")} onToggle={() => cardsOpen.toggle("immich")} />}
           </div>
         )}
       </SettingsSection>

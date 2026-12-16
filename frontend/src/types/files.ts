@@ -28,6 +28,7 @@ export type { ImmichAssetsResponse } from "./generated/ImmichAssetsResponse";
 export type { ImmichAlbumsResponse } from "./generated/ImmichAlbumsResponse";
 export type { ImmichAccountView } from "./generated/ImmichAccountView";
 export type { ImmichAccountResponse } from "./generated/ImmichAccountResponse";
+export type { ImmichProblem } from "./generated/ImmichProblem";
 
 /** `file_type` of a file (a folder's is `folder`). */
 export type FileKind = "docs" | "sheets" | "slides" | "pdf" | "images" | "other" | "folder";
