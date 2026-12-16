@@ -349,6 +349,10 @@ export function stubFilesServer({ items = [], groups = [], chatGroups, capabilit
         headers: { "content-type": f.mime, "content-disposition": `attachment; filename="${f.name}"`, etag: `"${f.etag}"` },
       });
     }
+    if (/^\/files\/\d+\/preview\.jpg$/.test(path)) {
+      // A HEIC or Photoshop picture as JPEG (the OCR worker's conversion).
+      return new Response(new Uint8Array([0xff, 0xd8, 0xff]), { status: 200, headers: { "content-type": "image/jpeg" } });
+    }
     m = /^\/files\/(\d+)\/image-edit$/.exec(path);
     if (m && method === "POST") {
       // Quick edits of a picture (#107): a new version with If-Match, a GIF as a PNG beside it.

@@ -12,6 +12,7 @@ import { formatFileSize } from "@/lib/i18n/format";
 import { translate, useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { useImmichAccount } from "@/hooks/useImmich";
+import { useServerCapability } from "@/hooks/usePgp";
 import type { FileEntry, ImmichAsset } from "@/types/files";
 import { FileTypeIcon, LoadMore, fileDate, fileSize } from "./parts";
 import { ImmichPicker } from "./ImmichPicker";
@@ -32,6 +33,51 @@ export async function fileForAttaching(entry: FileEntry): Promise<File> {
   return new File([f], entry.name, { type: entry.mime || f.type });
 }
 
+/** A HEIC/HEIF picture (iPhone photos): inserted as the server's JPEG of it (capability `heic_preview`). */
+function isHeicFile(entry: Pick<FileEntry, "mime" | "name">): boolean {
+  return /^image\/hei[cf](-sequence)?$/i.test(entry.mime) || /\.(heic|heif|hif)$/i.test(entry.name);
+}
+
+/** A Photoshop file: inserted as the server's JPEG of its composite image (every build). */
+function isPsdFile(entry: Pick<FileEntry, "mime" | "name">): boolean {
+  return /^image\/(vnd\.adobe\.photoshop|x-photoshop|psd)$/i.test(entry.mime) || /\.(psd|psb|psdt)$/i.test(entry.name);
+}
+
+/** Pictures every browser shows, inserted from their own bytes. */
+function isWebImage(entry: Pick<FileEntry, "mime" | "name">): boolean {
+  return /^image\/(png|jpeg|gif|webp)$/i.test(entry.mime) || (!entry.mime.startsWith("image/") && /\.(png|jpe?g|gif|webp)$/i.test(entry.name));
+}
+
+/**
+ * Whether a file of My files can go into a mail's body as a picture
+ * (Insert image → From Files): PNG, JPEG, GIF and WebP within the
+ * attachment limit, and HEIC (`heicPreview`) and Photoshop files of any
+ * size, as their JPEG preview.
+ */
+export function insertableImage(entry: FileEntry, heicPreview: boolean): boolean {
+  if (entry.kind !== "file") return false;
+  if (isPsdFile(entry)) return true;
+  if (isHeicFile(entry)) return heicPreview;
+  return isWebImage(entry) && attachable(entry);
+}
+
+/**
+ * A picture of My files as a `File` to insert in a mail's body: its bytes,
+ * or for HEIC and Photoshop files the server's JPEG preview. The composer
+ * then shrinks it as it does a picture from the computer.
+ */
+export async function fileImageForInserting(entry: FileEntry): Promise<File> {
+  if (isHeicFile(entry) || isPsdFile(entry)) {
+    const f = await apiFile(`/files/${entry.id}/preview.jpg`);
+    return new File([f], `${entry.name.replace(/\.[^.]+$/, "") || "image"}.jpg`, { type: "image/jpeg" });
+  }
+  const f = await fileForAttaching(entry);
+  if (f.type.startsWith("image/")) return f;
+  // Stored without a picture type: the name's ending says which.
+  const ext = /\.(png|gif|webp)$/i.exec(entry.name)?.[1].toLowerCase() ?? "jpeg";
+  return new File([f], f.name, { type: `image/${ext}` });
+}
+
 /**
  * *Attach from Files* over the composer: files of My files picked in their
  * folders or found by the search (several, from several folders), given
@@ -40,22 +86,35 @@ export async function fileForAttaching(entry: FileEntry): Promise<File> {
  * picks photos there (`onAttachImmich`). With `onInsertLinks` (public
  * links on), *Insert links* gives the picked files to it instead (#118):
  * files over the attachment limit can then be picked too.
+ *
+ * With `mode="insertImages"` (Insert image in the editor) it picks pictures
+ * only, one or more, and the button says *Insert*; `onAttach` and
+ * `onAttachImmich` then get what to insert. `tab` opens it on My files or
+ * Immich, and `filesTab={false}` leaves My files out.
  */
 export function AttachFromFilesDialog({
   onAttach,
   onAttachImmich,
   onInsertLinks,
   onClose,
+  mode = "attach",
+  tab: initialTab = "files",
+  filesTab = true,
 }: {
   onAttach: (files: FileEntry[]) => void;
   onAttachImmich?: (assets: ImmichAsset[]) => void;
   onInsertLinks?: (files: FileEntry[]) => void;
   onClose: () => void;
+  mode?: "attach" | "insertImages";
+  tab?: "files" | "immich";
+  filesTab?: boolean;
 }) {
   const t = useTranslations("files");
+  const inserting = mode === "insertImages";
+  const heicPreview = useServerCapability("heic_preview", false);
   const immich = useImmichAccount();
   const immichOn = !!onAttachImmich && !!immich.data?.account?.can_download;
-  const [tab, setTab] = useState<"files" | "immich">("files");
+  const [tab, setTab] = useState<"files" | "immich">(filesTab ? initialTab : "immich");
   const [pickedImmich, setPickedImmich] = useState<Map<string, ImmichAsset>>(new Map());
   const toggleImmich = (a: ImmichAsset) =>
     setPickedImmich((m) => {
@@ -77,8 +136,8 @@ export function AttachFromFilesDialog({
   const path = list.data?.path ?? [];
   const [picked, setPicked] = useState<Map<number, FileEntry>>(new Map());
 
-  const pickable = (f: FileEntry) => attachable(f) || !!onInsertLinks;
-  const allAttachable = [...picked.values()].every(attachable);
+  const pickable = (f: FileEntry) => (inserting ? insertableImage(f, heicPreview) : attachable(f) || !!onInsertLinks);
+  const allAttachable = [...picked.values()].every(inserting ? (f: FileEntry) => insertableImage(f, heicPreview) : attachable);
   const toggle = (f: FileEntry) =>
     setPicked((m) => {
       const next = new Map(m);
@@ -91,7 +150,7 @@ export function AttachFromFilesDialog({
 
   return (
     <Dialog
-      title={t("attachFromFiles")}
+      title={inserting ? t("insertImages") : t("attachFromFiles")}
       onClose={onClose}
       size="lg"
       testId="attach-from-files"
@@ -107,7 +166,7 @@ export function AttachFromFilesDialog({
           <Button variant="outline" onClick={onClose}>
             {tc("cancel")}
           </Button>
-          {onInsertLinks && tab === "files" && (
+          {onInsertLinks && !inserting && tab === "files" && (
             <Button
               variant="outline"
               disabled={picked.size === 0}
@@ -123,13 +182,13 @@ export function AttachFromFilesDialog({
             onClick={() => (tab === "immich" ? onAttachImmich?.([...pickedImmich.values()]) : onAttach([...picked.values()]))}
             data-testid="attach-from-files-confirm"
           >
-            {t("attachCount", { count })}
+            {inserting ? t("insertCount", { count }) : t("attachCount", { count })}
           </Button>
         </>
       }
     >
-      {immichOn && (
-        <div role="tablist" aria-label={t("attachFromFiles")} className="flex gap-1 border-b border-border">
+      {immichOn && filesTab && (
+        <div role="tablist" aria-label={inserting ? t("insertImages") : t("attachFromFiles")} className="flex gap-1 border-b border-border">
           {(["files", "immich"] as const).map((k) => (
             <button
               key={k}
@@ -144,8 +203,8 @@ export function AttachFromFilesDialog({
           ))}
         </div>
       )}
-      {tab === "immich" && immichOn ? (
-        <ImmichPicker picked={pickedImmich} onToggle={toggleImmich} />
+      {tab === "immich" && (immichOn || !filesTab) ? (
+        <ImmichPicker picked={pickedImmich} onToggle={toggleImmich} imagesOnly={inserting} />
       ) : (
       <>
       <div className="flex items-center gap-2 rounded-md border border-border px-2">
@@ -216,7 +275,9 @@ export function AttachFromFilesDialog({
                       <span className="block truncate text-xs text-muted-foreground">
                         {fileSize(f.size)} · {fileDate(f.modified_at)}
                         {searching && f.path ? ` · ${f.path}` : ""}
-                        {!attachable(f) && ` · ${onInsertLinks ? t("share.tooLargeLinkOnly") : t("tooLargeToAttach", { max: formatFileSize(MAX_ATTACHMENT_BYTES) })}`}
+                        {inserting
+                          ? !pickable(f) && ` · ${isWebImage(f) ? t("tooLargeToAttach", { max: formatFileSize(MAX_ATTACHMENT_BYTES) }) : t("notAPicture")}`
+                          : !attachable(f) && ` · ${onInsertLinks ? t("share.tooLargeLinkOnly") : t("tooLargeToAttach", { max: formatFileSize(MAX_ATTACHMENT_BYTES) })}`}
                       </span>
                     </span>
                   </label>
