@@ -514,6 +514,7 @@ fn lang_of(mime: &str) -> Option<String> {
     let l = match l {
         "" | "plain" => return None,
         "javascript" | "ecmascript" => "javascript",
+        "vnd.mermaid" | "mermaid" => "mermaid",
         "typescript" => "typescript",
         "python" => "python",
         "sh" | "shellscript" => "sh",
@@ -646,14 +647,14 @@ pub fn import(conn: &Connection, path: &Path, parent: Option<&str>, sink: &dyn S
                 }
                 None => String::new(),
             },
+            // A Mermaid diagram (its own type, or a code note of that
+            // language): a mermaid block in a text note, kept verbatim.
+            "mermaid" => fenced("mermaid", &data),
+            "code" if lang_of(&m.mime).as_deref() == Some("mermaid") => fenced("mermaid", &data),
             "code" => {
                 kind = "code";
                 lang = lang_of(&m.mime);
                 data.as_deref().map(|d| String::from_utf8_lossy(d).into_owned()).unwrap_or_default()
-            }
-            "mermaid" => {
-                let src = data.as_deref().map(|d| String::from_utf8_lossy(d).into_owned()).unwrap_or_default();
-                format!("```mermaid\n{}\n```\n", src.trim_end())
             }
             "image" | "file" => match (data, data_path.as_ref().and_then(|d| atts_by_path.get(d))) {
                 (Some(d), Some(att)) => {
@@ -667,18 +668,20 @@ pub fn import(conn: &Connection, path: &Path, parent: Option<&str>, sink: &dyn S
                     String::new()
                 }
             },
-            "book" | "doc" | "contentWidget" | "launcher" | "noteMap" => String::new(),
+            // Kept for a later version: the original content, verbatim, as
+            // an attachment, and the type in `source_type`.
             other => {
                 s.unsupported += 1;
-                match data {
+                let label = type_label(other);
+                match data.filter(|d| !d.is_empty()) {
                     Some(d) => {
                         let att = super::new_id();
-                        let name = format!("{}.{}", super::export::file_name(&title), ext_of(data_path.as_deref().unwrap_or("x.json")));
+                        let name = kept_name(other, &title, data_path.as_deref());
                         file_att = Some((name.clone(), d));
                         atts_by_path.insert(format!("unsupported:{}", p.new_id), att.clone());
-                        format!("Imported from Trilium: a *{other}* note, which Rave cannot show. Its data is attached: [{name}](attachment:{att})\n")
+                        format!("{label} from Trilium — opens in a later version: [{}](attachment:{att})\n", name.replace(['[', ']'], ""))
                     }
-                    None => format!("Imported from Trilium: a *{other}* note, which Rave cannot show.\n"),
+                    None => format!("{label} from Trilium — opens in a later version.\n"),
                 }
             }
         };
@@ -692,6 +695,7 @@ pub fn import(conn: &Connection, path: &Path, parent: Option<&str>, sink: &dyn S
             by: "import".to_string(),
             source: Some(format!("import:trilium:{}", m.note_id.chars().take(64).collect::<String>())),
             id: Some(p.new_id.clone()),
+            source_type: Some(if m.kind.is_empty() { "text".to_string() } else { m.kind.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-').take(32).collect() }).filter(|t| !t.is_empty()),
         };
         let note = match db::create(conn, &new, now) {
             Ok(n) => n,
@@ -810,6 +814,48 @@ pub fn import(conn: &Connection, path: &Path, parent: Option<&str>, sink: &dyn S
     }
     progress(total, total);
     Ok((s, root))
+}
+
+/// Source as a fenced code block in `lang`, byte for byte (only a final
+/// line break is dropped; the fence is longer than any backtick run in it).
+fn fenced(lang: &str, data: &Option<Vec<u8>>) -> String {
+    let src = data.as_deref().map(|d| String::from_utf8_lossy(d).into_owned()).unwrap_or_default();
+    let src = src.strip_suffix('\n').unwrap_or(&src);
+    let src = src.strip_suffix('\r').unwrap_or(src);
+    let run = src.split('\n').map(|l| l.trim_start().bytes().take_while(|b| *b == b'`').count()).max().unwrap_or(0);
+    let fence = "`".repeat(run.max(2) + 1);
+    format!("{fence}{lang}\n{src}\n{fence}\n")
+}
+
+/// How a Trilium type is named in the note's line.
+fn type_label(kind: &str) -> String {
+    match kind {
+        "canvas" => "Canvas".into(),
+        "mindMap" => "Mind map".into(),
+        "relationMap" => "Relation map".into(),
+        "noteMap" => "Note map".into(),
+        "geoMap" => "Geo map".into(),
+        "webView" => "Web view".into(),
+        "render" => "Render note".into(),
+        "book" => "Collection".into(),
+        "search" => "Saved search".into(),
+        "spreadsheet" => "Spreadsheet".into(),
+        other => format!("A {other} note"),
+    }
+}
+
+/// The attachment name of an unrendered note's content: `<title>.excalidraw`
+/// for a canvas, `<title>.mindmap.json` for a mind map, else the title with
+/// the data file's extension.
+fn kept_name(kind: &str, title: &str, data_path: Option<&str>) -> String {
+    let base = super::export::file_name(title);
+    match kind {
+        "canvas" => format!("{base}.excalidraw"),
+        "mindMap" => format!("{base}.mindmap.json"),
+        "relationMap" => format!("{base}.relationmap.json"),
+        "geoMap" => format!("{base}.geomap.json"),
+        _ => format!("{base}.{}", ext_of(data_path.unwrap_or("x.dat"))),
+    }
 }
 
 /// A note's meta without its children (planned apart).

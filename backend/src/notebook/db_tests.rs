@@ -286,6 +286,9 @@ fn export_writes_markdown_with_clones_and_relative_links() {
     assert!(stub.contains("clone_of:"), "{stub}");
 }
 
+const SKETCH: &str = "{\"type\":\"excalidraw\",\"elements\":[{\"text\":\"a < b & c\"}]}";
+const IDEAS: &str = "{\"nodeData\":{\"topic\":\"Root\",\"children\":[]}}";
+
 /// A small Trilium-like export: a top note with a text child (HTML with a
 /// link, a picture attachment, a colour and a todo list), a code note, an
 /// image note, a canvas note, a clone, labels and a day note.
@@ -322,7 +325,24 @@ fn trilium_zip(dir: &std::path::Path) -> std::path::PathBuf {
                 },
                 {
                     "isClone": false, "noteId": "canvFFFF", "notePath": ["rootAAAA", "canvFFFF"], "title": "Sketch", "notePosition": 40,
-                    "type": "canvas", "mime": "application/json", "dataFileName": "Sketch.json"
+                    "type": "canvas", "mime": "application/json", "dataFileName": "Sketch.json",
+                    "attachments": [{ "attachmentId": "canvSvg1", "title": "canvas-export.svg", "role": "image", "mime": "image/svg+xml", "dataFileName": "Sketch_canvas-export.svg" }]
+                },
+                {
+                    "isClone": false, "noteId": "mindHHHH", "notePath": ["rootAAAA", "mindHHHH"], "title": "Ideas", "notePosition": 41,
+                    "type": "mindMap", "mime": "application/json", "dataFileName": "Ideas.json"
+                },
+                {
+                    "isClone": false, "noteId": "relIIIII", "notePath": ["rootAAAA", "relIIIII"], "title": "Family", "notePosition": 42,
+                    "type": "relationMap", "mime": "application/json", "dataFileName": "Family.json"
+                },
+                {
+                    "isClone": false, "noteId": "bookJJJJ", "notePath": ["rootAAAA", "bookJJJJ"], "title": "Shelf", "notePosition": 43,
+                    "type": "book", "mime": ""
+                },
+                {
+                    "isClone": false, "noteId": "webKKKKK", "notePath": ["rootAAAA", "webKKKKK"], "title": "Site", "notePosition": 44,
+                    "type": "webView", "mime": "", "attributes": [{ "type": "label", "name": "webViewSrc", "value": "https://example.com" }]
                 },
                 {
                     "isClone": false, "noteId": "dayGGGG", "notePath": ["rootAAAA", "dayGGGG"], "title": "16 - Wednesday", "notePosition": 50,
@@ -354,7 +374,10 @@ fn trilium_zip(dir: &std::path::Path) -> std::path::PathBuf {
     put("Home base/Recipes_photo.png", b"\x89PNG\r\n\x1a\nfake-photo");
     put("Home base/Script.py", b"print('hi')\n");
     put("Home base/Diagram.png", b"\x89PNG\r\n\x1a\nfake-diagram");
-    put("Home base/Sketch.json", b"{\"elements\":[]}");
+    put("Home base/Sketch.json", SKETCH.as_bytes());
+    put("Home base/Sketch_canvas-export.svg", b"<svg xmlns=\"http://www.w3.org/2000/svg\"/>");
+    put("Home base/Ideas.json", IDEAS.as_bytes());
+    put("Home base/Family.json", b"{\"notes\":[]}");
     put("Home base/16 - Wednesday.html", b"<p>A good day.</p>");
     z.finish().unwrap();
     path
@@ -384,18 +407,18 @@ fn a_trilium_export_is_imported_with_clones_links_tags_and_attachments() {
     let sink = MemSink(Default::default());
     let mut seen = Vec::new();
     let (s, root) = super::trilium::import(&c, &path, Some(&target), &sink, &mut |d, t| seen.push((d, t)), T).unwrap();
-    assert_eq!(s.notes, 6);
+    assert_eq!(s.notes, 10);
     assert_eq!(s.clones, 1);
-    assert_eq!(s.attachments, 3, "the photo, the image note's picture, the canvas data");
-    assert_eq!(s.unsupported, 1);
+    assert_eq!(s.attachments, 6, "the photo, the image note's picture, the canvas data and its picture, the mind map, the relation map");
+    assert_eq!(s.unsupported, 5, "canvas, mind map, relation map, collection, web view");
     assert_eq!(s.lossy, 1, "the font size");
     assert_eq!(s.lossy_titles, ["Recipes"]);
     assert_eq!(s.broken_links, 1);
     assert_eq!(s.day_notes, 1);
-    assert_eq!(seen.last(), Some(&(7, 7)));
+    assert_eq!(seen.last(), Some(&(11, 11)));
     let root = root.unwrap();
     assert_eq!(titles(&c, Some(&target)), ["Home base"]);
-    assert_eq!(titles(&c, Some(&root)), ["Recipes", "Script", "Diagram", "Sketch", "16 - Wednesday"]);
+    assert_eq!(titles(&c, Some(&root)), ["Recipes", "Script", "Diagram", "Sketch", "Ideas", "Family", "Shelf", "Site", "16 - Wednesday"]);
 
     let kids = children(&c, Some(&root)).unwrap();
     let id_of = |t: &str| kids.iter().find(|k| k.note.title == t).unwrap().note.id.clone();
@@ -430,7 +453,26 @@ fn a_trilium_export_is_imported_with_clones_links_tags_and_attachments() {
     // The image note shows its picture; the canvas says what it was.
     let diagram = get(&c, &id_of("Diagram")).unwrap();
     assert!(diagram.body.starts_with("![Diagram](attachment:"));
-    assert!(get(&c, &id_of("Sketch")).unwrap().body.contains("*canvas*"));
+    // Types not shown yet: the type kept, the content attached verbatim.
+    let sketch = get(&c, &id_of("Sketch")).unwrap();
+    assert_eq!((sketch.kind.as_str(), sketch.source_type.as_str()), ("text", "canvas"));
+    assert!(sketch.body.starts_with("Canvas from Trilium — opens in a later version: [Sketch.excalidraw](attachment:"), "{}", sketch.body);
+    let mut kept: Vec<(String, String)> = attachments_of(&c, &sketch.id).unwrap().into_iter().map(|a| (a.name, a.mime)).collect();
+    kept.sort();
+    assert_eq!(kept, [("Sketch.excalidraw".to_string(), "application/json".to_string()), ("canvas-export.svg".to_string(), "image/svg+xml".to_string())]);
+    let stored: HashSet<(String, usize)> = sink.0.lock().unwrap().iter().map(|(_, n, len)| (n.clone(), *len)).collect();
+    assert!(stored.contains(&("Sketch.excalidraw".to_string(), SKETCH.len())) && stored.contains(&("Ideas.mindmap.json".to_string(), IDEAS.len())));
+    let ideas = get(&c, &id_of("Ideas")).unwrap();
+    assert_eq!(ideas.source_type, "mindMap");
+    assert!(ideas.body.contains("Mind map from Trilium") && ideas.body.contains("Ideas.mindmap.json"));
+    assert_eq!(attachments_of(&c, &id_of("Family")).unwrap()[0].name, "Family.relationmap.json");
+    let shelf = get(&c, &id_of("Shelf")).unwrap();
+    assert_eq!((shelf.source_type.as_str(), shelf.body.as_str()), ("book", "Collection from Trilium — opens in a later version.\n"));
+    let site = get(&c, &id_of("Site")).unwrap();
+    assert_eq!(site.source_type, "webView");
+    assert!(attributes(&c, &site.id).unwrap().iter().any(|a| a.name == "webViewSrc" && a.value == "https://example.com"));
+    assert_eq!(get(&c, &recipes).unwrap().source_type, "text");
+    assert_eq!(get(&c, &script).unwrap().source_type, "code");
     // The journal: the calendar root and the day note.
     assert_eq!(journal_root_id(&c).unwrap().as_deref(), Some(root.as_str()));
     assert_eq!(day_note(&c, "2026-12-16").unwrap().unwrap().id, day);
@@ -455,4 +497,69 @@ fn not_a_trilium_export_is_refused() {
     assert!(err.contains("!!!meta.json"), "{err}");
     std::fs::write(&path, b"not a zip").unwrap();
     assert!(super::trilium::import(&c, &path, None, &sink, &mut |_, _| {}, T).is_err());
+}
+
+/// Mermaid diagrams and code come through the import, a save and the export
+/// byte for byte: `<`, `>`, `&`, `-->` and indentation untouched.
+#[test]
+fn mermaid_and_code_survive_import_save_and_export_verbatim() {
+    const DIAGRAM: &str = "graph TD\n    A[\"a < b & c > d\"] --> B{ok?}\n      B -->|yes| C<br/>end\n\tB -.-> D & E\n";
+    let meta = r##"{"formatVersion":2,"files":[{"noteId":"topAAAA1","title":"Diagrams","type":"text","mime":"text/html","format":"html",
+        "dataFileName":"Diagrams.html","dirFileName":"Diagrams","children":[
+        {"noteId":"merBBBB1","title":"Flow","notePosition":10,"type":"mermaid","mime":"text/mermaid","dataFileName":"Flow.txt"},
+        {"noteId":"txtCCCC1","title":"Embedded","notePosition":20,"type":"text","mime":"text/html","format":"html","dataFileName":"Embedded.html"},
+        {"noteId":"codDDDD1","title":"As code","notePosition":30,"type":"code","mime":"text/vnd.mermaid","dataFileName":"As code.mermaid"},
+        {"noteId":"pyEEEEE1","title":"Script","notePosition":40,"type":"code","mime":"text/x-python","dataFileName":"Script.py"}]}]}"##;
+    let escaped = DIAGRAM.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+    let embedded = format!("<p>Before</p><pre><code class=\"language-mermaid\">{escaped}</code></pre><p>After</p>");
+    let python = "if a < b and c > d:\n    print(\"&\")  # --> done\n";
+    let dir = tempfile::TempDir::new().unwrap();
+    let path = dir.path().join("m.zip");
+    {
+        let mut z = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+        let o = zip::write::SimpleFileOptions::default();
+        for (name, data) in [
+            ("!!!meta.json", meta.as_bytes()),
+            ("Diagrams.html", b"<p>Top</p>".as_slice()),
+            ("Diagrams/Flow.txt", DIAGRAM.as_bytes()),
+            ("Diagrams/Embedded.html", embedded.as_bytes()),
+            ("Diagrams/As code.mermaid", DIAGRAM.as_bytes()),
+            ("Diagrams/Script.py", python.as_bytes()),
+        ] {
+            z.start_file(name, o).unwrap();
+            z.write_all(data).unwrap();
+        }
+        z.finish().unwrap();
+    }
+    let c = open_test_db();
+    let sink = MemSink(Default::default());
+    let (_, root) = super::trilium::import(&c, &path, None, &sink, &mut |_, _| {}, T).unwrap();
+    let root = root.unwrap();
+    let kids = children(&c, Some(&root)).unwrap();
+    let body = |t: &str| get(&c, &kids.iter().find(|k| k.note.title == t).unwrap().note.id).unwrap();
+    let block = format!("```mermaid\n{}\n```\n", DIAGRAM.strip_suffix('\n').unwrap());
+    assert_eq!(body("Flow").body, block);
+    assert_eq!(body("As code").body, block, "a mermaid code note is a mermaid block");
+    assert_eq!(body("As code").kind, "text");
+    assert_eq!(body("Embedded").body, format!("Before\n\n{}\nAfter\n", block));
+    let py = body("Script");
+    assert_eq!((py.kind.as_str(), py.lang.as_deref(), py.body.as_str()), ("code", Some("python"), python));
+    // Saved again as they are: unchanged (the sanitiser leaves code alone).
+    for t in ["Flow", "Embedded"] {
+        let n = body(t);
+        let saved = update(&c, &n.id, &NoteChange { body: Some(n.body.clone()), title: Some(format!("{t}!")), if_match: Some(n.etag.clone()), by: "web".into(), ..Default::default() }, T + 1).unwrap();
+        assert_eq!(saved.body, n.body, "{t}");
+    }
+    // The export writes them byte for byte.
+    let mut buf = std::io::Cursor::new(Vec::new());
+    super::export::write_zip(&c, Some(&root), &|_| None, &mut buf).unwrap();
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(buf.into_inner())).unwrap();
+    let read = |zip: &mut zip::ZipArchive<std::io::Cursor<Vec<u8>>>, name: &str| {
+        let mut s = String::new();
+        std::io::Read::read_to_string(&mut zip.by_name(name).unwrap(), &mut s).unwrap();
+        s
+    };
+    assert!(read(&mut zip, "Diagrams/Flow!.md").ends_with(&block));
+    assert!(read(&mut zip, "Diagrams/Embedded!.md").contains(&block));
+    assert!(read(&mut zip, "Diagrams/Script.md").contains(&format!("```python\n{}```\n", python)));
 }

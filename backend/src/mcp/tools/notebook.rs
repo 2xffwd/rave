@@ -288,7 +288,7 @@ fn note_view(c: &rusqlite::Connection, hidden: &HashSet<String>, n: ndb::NoteRow
     let backlinks: Vec<Value> = ndb::backlinks(c, &n.id)?.into_iter().filter(|b| !hidden.contains(&b.id)).map(|b| json!({ "id": b.id, "title": b.title })).collect();
     let attachments: Vec<Value> = ndb::attachments_of(c, &n.id)?.into_iter().map(|a| json!({ "id": a.id, "name": a.name, "mime": a.mime, "size": a.size })).collect();
     let mut v = json!({
-        "id": n.id, "title": n.title, "kind": n.kind, "lang": n.lang, "etag": n.etag, "text": body,
+        "id": n.id, "title": n.title, "kind": n.kind, "lang": n.lang, "source_type": n.source_type, "etag": n.etag, "text": body,
         "created": time(n.created_at), "modified": time(n.modified_at),
         "modified_by": if n.modified_by.starts_with("mcp:") { "agent" } else { n.modified_by.as_str() },
         "tags": tags, "places": places, "backlinks": backlinks, "attachments": attachments, "day": ndb::date_of(c, &n.id)?,

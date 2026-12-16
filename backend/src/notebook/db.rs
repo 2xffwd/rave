@@ -118,13 +118,15 @@ pub struct NoteRow {
     pub trashed_by: Option<String>,
     pub etag: String,
     pub source: String,
+    /// `text`, `code`, or the Trilium type it was imported from.
+    pub source_type: String,
 }
 
 const NOTE_COLS: &str =
-    "n.id, n.title, n.kind, n.lang, n.body, n.created_at, n.modified_at, n.created_by, n.modified_by, n.hidden, n.protected, n.trashed_at, n.trashed_by, n.etag, n.source";
+    "n.id, n.title, n.kind, n.lang, n.body, n.created_at, n.modified_at, n.created_by, n.modified_by, n.hidden, n.protected, n.trashed_at, n.trashed_by, n.etag, n.source, n.source_type";
 /// [`NOTE_COLS`] without the body (lists).
 const NOTE_COLS_LIST: &str =
-    "n.id, n.title, n.kind, n.lang, '', n.created_at, n.modified_at, n.created_by, n.modified_by, n.hidden, n.protected, n.trashed_at, n.trashed_by, n.etag, n.source";
+    "n.id, n.title, n.kind, n.lang, '', n.created_at, n.modified_at, n.created_by, n.modified_by, n.hidden, n.protected, n.trashed_at, n.trashed_by, n.etag, n.source, n.source_type";
 
 fn note_row(r: &rusqlite::Row) -> rusqlite::Result<NoteRow> {
     Ok(NoteRow {
@@ -143,6 +145,7 @@ fn note_row(r: &rusqlite::Row) -> rusqlite::Result<NoteRow> {
         trashed_by: r.get(12)?,
         etag: r.get(13)?,
         source: r.get(14)?,
+        source_type: r.get(15)?,
     })
 }
 
@@ -237,8 +240,9 @@ pub fn children(conn: &Connection, parent: Option<&str>) -> R<Vec<Child>> {
                 trashed_by: r.get(18)?,
                 etag: r.get(19)?,
                 source: r.get(20)?,
+                source_type: r.get(21)?,
             };
-            Ok(Child { entry, note, children: r.get(21)?, places: r.get(22)? })
+            Ok(Child { entry, note, children: r.get(22)?, places: r.get(23)? })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(rows)
@@ -363,6 +367,8 @@ pub struct NewNote {
     pub source: Option<String>,
     /// A given id (imports, day notes take new ones too).
     pub id: Option<String>,
+    /// The Trilium type an imported note was (default: its kind).
+    pub source_type: Option<String>,
 }
 
 pub fn clean_title(title: &str) -> R<String> {
@@ -401,10 +407,14 @@ pub fn create(conn: &Connection, n: &NewNote, now: i64) -> R<NoteRow> {
         let title = clean_title(&n.title)?;
         let body = clean_body(&kind, &n.body)?;
         let id = n.id.clone().unwrap_or_else(new_id);
+        let source_type = n.source_type.clone().unwrap_or_else(|| kind.clone());
+        if source_type.is_empty() || source_type.len() > 32 || !source_type.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-') {
+            return Err(NotebookError::Invalid("Not a note type"));
+        }
         c.execute(
-            "INSERT INTO notes (id, title, kind, lang, body, created_at, modified_at, created_by, modified_by, etag, source)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6, ?7, ?7, ?8, ?9)",
-            params![id, title, kind, n.lang, body, now, n.by, new_etag(), n.source.as_deref().unwrap_or(&n.by)],
+            "INSERT INTO notes (id, title, kind, lang, body, created_at, modified_at, created_by, modified_by, etag, source, source_type)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6, ?7, ?7, ?8, ?9, ?10)",
+            params![id, title, kind, n.lang, body, now, n.by, new_etag(), n.source.as_deref().unwrap_or(&n.by), source_type],
         )?;
         insert_entry(c, &id, n.parent.as_deref(), n.index, None)?;
         set_links(c, &id, &kind, &body)?;
@@ -671,7 +681,7 @@ pub fn list_trash(conn: &Connection) -> R<Vec<(NoteRow, i64)>> {
         "SELECT {NOTE_COLS_LIST}, (SELECT COUNT(*) FROM notes o WHERE o.trashed_by = n.id) FROM notes n WHERE n.trashed_by = n.id ORDER BY n.trashed_at DESC"
     ))?;
     let rows = stmt
-        .query_map([], |r| Ok((note_row(r)?, r.get(15)?)))?
+        .query_map([], |r| Ok((note_row(r)?, r.get(16)?)))?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(rows)
 }

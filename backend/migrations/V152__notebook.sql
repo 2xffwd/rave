@@ -32,7 +32,11 @@ CREATE TABLE notes (
     -- Changes with every save of title or body (If-Match).
     etag         TEXT NOT NULL,
     -- web, mcp, import:trilium:<their note id>
-    source       TEXT NOT NULL DEFAULT 'web'
+    source       TEXT NOT NULL DEFAULT 'web',
+    -- What the note was made as: text, code, or an imported Trilium type
+    -- (mermaid, image, file, canvas, mindMap, relationMap, book, ...) that
+    -- a later version may show; its original content is an attachment.
+    source_type  TEXT NOT NULL DEFAULT 'text'
 );
 
 CREATE INDEX notes_trashed ON notes (trashed_by) WHERE trashed_by IS NOT NULL;

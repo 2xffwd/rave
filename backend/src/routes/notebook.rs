@@ -140,6 +140,10 @@ pub struct NotebookChild {
     pub title: String,
     /// `text` or `code`.
     pub kind: String,
+    /// What it was made as: `text`, `code`, or an imported Trilium type
+    /// (`mermaid`, `image`, `file`, `canvas`, `mindMap`, `relationMap`,
+    /// `book`, ...) a later version may show (its original is an attachment).
+    pub source_type: String,
     /// Live children (0: a leaf).
     pub children: i64,
     /// Places of the note (more than 1: a clone).
@@ -211,6 +215,8 @@ pub struct NoteDetail {
     pub kind: String,
     /// A code note's language.
     pub lang: Option<String>,
+    /// As in [`NotebookChild`].
+    pub source_type: String,
     pub body: String,
     pub created_at: i64,
     pub modified_at: i64,
@@ -497,6 +503,7 @@ pub(crate) fn detail(c: &Connection, n: NoteRow) -> ndb::R<NoteDetail> {
         title: n.title,
         kind: n.kind,
         lang: n.lang,
+        source_type: n.source_type,
         body: n.body,
         created_at: n.created_at,
         modified_at: n.modified_at,
@@ -578,6 +585,7 @@ pub async fn tree(Extension(session): Extension<SessionState>, services: AppServ
                 expanded: k.entry.expanded,
                 title: k.note.title,
                 kind: k.note.kind,
+                source_type: k.note.source_type,
                 children: k.children,
                 places: k.places,
                 hidden: k.note.hidden,
