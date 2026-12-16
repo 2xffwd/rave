@@ -145,7 +145,8 @@
     "files": "Bestanden",
     "searchEverything": "Alles doorzoeken (Ctrl+K)",
     "searchEverythingMenu": "Alles doorzoeken",
-    "more": "Meer"
+    "more": "Meer",
+    "notes": "Notities"
   },
   "swipe": {
     "actions": {
@@ -1087,7 +1088,8 @@
       "server": "Server",
       "admin": "Beheer",
       "help": "Help",
-      "chat": "Chat"
+      "chat": "Chat",
+      "notes": "Notities"
     },
     "tabs": {
       "appearance": "Weergave",
@@ -1111,7 +1113,8 @@
       "tags": "Labels",
       "about": "Over Rave",
       "chat": "Chat",
-      "webhooks": "Webhooks"
+      "webhooks": "Webhooks",
+      "notes": "Notities"
     },
     "panel": {
       "title": "Instellingen",
@@ -1630,6 +1633,16 @@
         "label": "Filters voorstellen",
         "description": "Een filter aanbieden als mail van een afzender steeds op dezelfde plek belandt",
         "keywords": "suggesties, leren, afzender, afgewezen, automatisch"
+      },
+      "notesImport": {
+        "label": "Importeren uit Trilium",
+        "description": "Notities overnemen die uit Trilium zijn geëxporteerd (een zip)",
+        "keywords": "trilium, importeren, notities, notitieboek, zip"
+      },
+      "notesExport": {
+        "label": "Exporteren",
+        "description": "Alle notities als Markdown-bestanden in een zip",
+        "keywords": "exporteren, markdown, back-up, notities, zip"
       }
     },
     "mailbox": {
@@ -2651,6 +2664,13 @@
       "problemAddressRefused": "Dit serveradres is hier niet meer toegestaan: de beheerder heeft gewijzigd op welke privéhosts Immich mag staan. Verbind via Sleutel wijzigen een toegestaan adres, of vraag het de beheerder.",
       "problemUnreadable": "De opgeslagen verbinding kan op deze server niet meer worden gelezen (de gegevens zijn verplaatst of het sleutelbestand is gewijzigd). Verbind opnieuw via Sleutel wijzigen.",
       "problemUnreachable": "De Immich-server was zojuist niet bereikbaar. De foto's verschijnen weer zodra hij antwoordt."
+    },
+    "notes": {
+      "title": "Notities",
+      "description": "Notities uit Trilium overnemen en ze allemaal als Markdown meenemen.",
+      "exportTitle": "Exporteren",
+      "exportDescription": "Elke notitie als Markdown-bestand in een zip: de notities eronder in een map met dezelfde naam, bijlagen ernaast.",
+      "exportAll": "Alle notities exporteren"
     }
   },
   "mailList": {
@@ -3162,7 +3182,10 @@
       "goToCalendar": "Naar Agenda",
       "goToContacts": "Naar Contacten",
       "goToTasks": "Naar Taken",
-      "goToSettings": "Naar Instellingen"
+      "goToSettings": "Naar Instellingen",
+      "newNote": "Nieuwe notitie",
+      "todaysNote": "Notitie van vandaag",
+      "goToNotes": "Naar Notities"
     },
     "settingsSection": "Instellingen › {section}",
     "keywords": {
@@ -3191,7 +3214,10 @@
       "goToContacts": "personen, adresboek",
       "goToTasks": "to-do, todo, borden, lijsten",
       "goToSettings": "voorkeuren, opties, configuratie",
-      "settingsSection": "instellingen, voorkeuren"
+      "settingsSection": "instellingen, voorkeuren",
+      "newNote": "notities, notitieboek, schrijven",
+      "todaysNote": "dagboek, dagnotitie, journal",
+      "goToNotes": "notitieboek, dagboek, trilium"
     }
   },
   "globalSearch": {
@@ -3613,7 +3639,16 @@
       "linkWrongPassword": "Verkeerd wachtwoord.",
       "linkLocked": "Te veel verkeerde wachtwoorden. Probeer het later opnieuw.",
       "linkBusy": "De server controleert op dit moment veel wachtwoorden. Probeer het zo meteen opnieuw.",
-      "linkPasswordRequired": "Deze link vraagt zijn wachtwoord."
+      "linkPasswordRequired": "Deze link vraagt zijn wachtwoord.",
+      "notebookDisabled": "Notities staan uit op deze server",
+      "notebookNotFound": "Die notitie bestaat niet meer",
+      "notebookCycle": "Een notitie kan niet onder zichzelf staan",
+      "notebookAlreadyThere": "De notitie staat daar al",
+      "notebookInTrash": "De notitie staat in de prullenbak",
+      "notebookNotInTrash": "De notitie staat niet in de prullenbak",
+      "notebookConflict": "De notitie is ergens anders gewijzigd",
+      "notebookTooLarge": "Dat is te groot",
+      "notebookImportBusy": "Er loopt al een import"
     }
   },
   "compose": {
@@ -3718,7 +3753,10 @@
       "orderedList": "Genummerde lijst",
       "undo": "Ongedaan maken (Ctrl+Z)",
       "redo": "Opnieuw (Ctrl+Shift+Z)",
-      "imageWidth": "Breedte afbeelding {width}"
+      "imageWidth": "Breedte afbeelding {width}",
+      "heading": "Kop",
+      "checklist": "Checklist",
+      "codeBlock": "Codeblok"
     },
     "templates": {
       "search": "Sjablonen zoeken",
@@ -5907,5 +5945,139 @@
     "openPreview": "Openen in voorbeeld",
     "copied": "Afbeelding gekopieerd",
     "copyFailed": "Afbeelding kopiëren mislukt"
+  },
+  "notes": {
+    "title": "Notities",
+    "loading": "Laden…",
+    "noteGone": "Deze notitie bestaat niet meer.",
+    "noteTitle": "Titel",
+    "copyTitle": "{title} (kopie)",
+    "copyMade": "Je tekst is als nieuwe notitie bewaard",
+    "sanitized": "Wat HTML in de notitie is als gewone tekst bewaard",
+    "deleteTitle": "“{title}” verwijderen?",
+    "deleteMessage": "De notitie gaat naar de prullenbak met de notities eronder, behalve de notities die ook ergens anders staan.",
+    "delete": "Notitie verwijderen",
+    "deleted": "“{title}” naar de prullenbak verplaatst",
+    "saving": "Opslaan…",
+    "unsaved": "Nog niet opgeslagen",
+    "saveFailed": "Opslaan mislukt",
+    "saved": "Opgeslagen",
+    "conflict": "Deze notitie is ergens anders gewijzigd terwijl je schreef. Je tekst is bewaard als versie.",
+    "conflictReload": "Nieuwere versie tonen",
+    "conflictCopy": "Mijn tekst als nieuwe notitie bewaren",
+    "inTrash": "Deze notitie staat in de prullenbak.",
+    "path": "Waar de notitie staat",
+    "edit": "Bewerken",
+    "markdown": "Markdown",
+    "markdownHint": "De notitie als Markdown-tekst bewerken",
+    "markdownOnly": "Deze notitie heeft opmaak die de editor niet kan tonen (zoals tabellen of gekleurde tekst), dus wordt ze als Markdown-tekst bewerkt.",
+    "done": "Klaar",
+    "info": "Details",
+    "more": "Meer acties",
+    "export": "Exporteren als Markdown",
+    "hiddenFromAgents": "Verborgen voor AI-agents",
+    "addTag": "Label",
+    "unrendered": "Een {type}-notitie uit Trilium. Rave kan dit type nog niet tonen; het origineel is bijgevoegd.",
+    "empty": "Deze notitie is leeg. Klik om te schrijven.",
+    "placeholder": "Schrijf…",
+    "code": "Code",
+    "markdownText": "Markdown-tekst",
+    "tree": "Notities",
+    "treeEmpty": "Nog geen notities.",
+    "newInside": "Nieuwe notitie hieronder",
+    "rename": "Naam wijzigen",
+    "moveTo": "Verplaatsen naar…",
+    "cloneTo": "Ook plaatsen in…",
+    "prefix": "Voorvoegsel…",
+    "prefixLabel": "Op deze plek voor de titel getoond",
+    "removeHere": "Hier weghalen",
+    "moveTitle": "“{title}” verplaatsen",
+    "cloneTitle": "“{title}” ook plaatsen in",
+    "move": "Verplaatsen",
+    "clone": "Hier plaatsen",
+    "inPlaces": "Op {count} plekken",
+    "collapse": "{title} inklappen",
+    "expand": "{title} uitklappen",
+    "actionsFor": "Acties voor {title}",
+    "findNote": "Een notitie zoeken",
+    "top": "Bovenaan het notitieboek",
+    "places": "{count, plural, one {Plek} other {Plekken}}",
+    "attachments": "Bijlagen",
+    "attachFiles": "Bestanden bijvoegen",
+    "noAttachments": "Geen bijlagen.",
+    "downloadName": "{name} downloaden",
+    "deleteAttachment": "{name} verwijderen",
+    "deleteAttachmentMessage": "De bijlage {name} verwijderen? Waar de notitie die toont, ontbreekt ze dan.",
+    "backlinks": "Gelinkt vanuit",
+    "noBacklinks": "Geen notities linken hierheen.",
+    "revisions": "Versies",
+    "noRevisions": "Nog geen versies.",
+    "pin": "Vastzetten",
+    "unpin": "Losmaken",
+    "pinHint": "Vastzetten om deze versie te bewaren",
+    "viewRevision": "Versie tonen",
+    "reason": {
+      "interval": "tijdens bewerken",
+      "restore": "voor een herstel",
+      "agent": "voor de wijziging van een agent",
+      "conflict": "uit een conflict",
+      "import": "geïmporteerd origineel"
+    },
+    "revisionTitle": "Versie van {date}",
+    "revisionHtml": "De oorspronkelijke HTML van een import: die kan bekeken, niet hersteld worden.",
+    "restoreMessage": "Deze versie herstellen? De huidige tekst van de notitie wordt eerst als versie bewaard.",
+    "restored": "Versie hersteld",
+    "diagram": "Diagram",
+    "diagramFailed": "Dit diagram kon niet getekend worden",
+    "diagramLoading": "Diagram tekenen…",
+    "searching": "Zoeken…",
+    "searchResults": "Zoekresultaten",
+    "found": "{count, plural, one {# notitie} other {# notities}} voor “{query}”",
+    "noResults": "Geen notities gevonden.",
+    "search": "Notities doorzoeken",
+    "searchPlaceholder": "Notities doorzoeken",
+    "searchHint": "Woorden, \"een zin\", title:woord, tag:naam of #naam, -tag:naam",
+    "clearSearch": "Zoekopdracht wissen",
+    "trash": "Prullenbak",
+    "emptyTrash": "Prullenbak legen",
+    "emptyTrashTitle": "De prullenbak legen?",
+    "emptyTrashMessage": "De notities in de prullenbak en hun bijlagen worden definitief verwijderd.",
+    "trashEmptied": "De prullenbak is leeg",
+    "trashHint": "Verwijderde notities blijven hier 30 dagen.",
+    "trashEmpty": "Niets in de prullenbak.",
+    "trashedAt": "Verwijderd {date}",
+    "withBelow": "{count, plural, one {met # notitie eronder} other {met # notities eronder}}",
+    "restoredNote": "“{title}” hersteld",
+    "deleteForever": "{title} definitief verwijderen",
+    "deleteForeverMessage": "“{title}” definitief verwijderen? Dit kan niet ongedaan worden gemaakt.",
+    "untitled": "Naamloos",
+    "journal": "Dagboek",
+    "newNote": "Nieuwe notitie",
+    "today": "Vandaag",
+    "homeHint": "Kies een notitie in de boom, maak een nieuwe of open de notitie van vandaag.",
+    "previousMonth": "Vorige maand",
+    "nextMonth": "Volgende maand",
+    "dayNotes": "Dagnotities",
+    "openDay": "De notitie van {date} openen",
+    "import": {
+      "title": "Importeren uit Trilium",
+      "description": "Exporteer in Trilium een notitie met alle onderliggende notities als HTML (of Markdown) en importeer de zip hier. De notities komen bovenaan je notitieboek.",
+      "choose": "Een Trilium-zip importeren",
+      "limit": "Tot {max}",
+      "uploading": "{name} uploaden…",
+      "importing": "{name} importeren",
+      "progress": "{done} van {total} notities",
+      "starting": "Starten…",
+      "failed": "De import is mislukt: {error}",
+      "done": "{notes, plural, one {# notitie} other {# notities}} en {attachments, plural, one {# bijlage} other {# bijlagen}} geïmporteerd",
+      "clones": "{count, plural, one {# notitie op een tweede plek} other {# notities op een tweede plek}}",
+      "dayNotes": "{count, plural, one {# dagnotitie} other {# dagnotities}}",
+      "lossy": "{count, plural, one {# notitie verloor wat opmaak (het origineel is een versie)} other {# notities verloren wat opmaak (de originelen zijn versies)}}",
+      "unsupported": "{count, plural, one {# notitie van een type dat nog niet getoond wordt} other {# notities van types die nog niet getoond worden}}",
+      "brokenLinks": "{count, plural, one {# link naar iets dat niet in de export zat} other {# links naar iets dat niet in de export zat}}",
+      "open": "Openen",
+      "forget": "{name} uit de lijst halen",
+      "tooLarge": "Het bestand is groter dan {max}."
+    }
   }
 }

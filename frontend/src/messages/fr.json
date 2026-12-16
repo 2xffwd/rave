@@ -145,7 +145,8 @@
     "files": "Fichiers",
     "searchEverything": "Tout rechercher (Ctrl+K)",
     "searchEverythingMenu": "Tout rechercher",
-    "more": "Plus"
+    "more": "Plus",
+    "notes": "Notes"
   },
   "swipe": {
     "actions": {
@@ -1087,7 +1088,8 @@
       "server": "Serveur",
       "admin": "Administration",
       "help": "Aide",
-      "chat": "Chat"
+      "chat": "Chat",
+      "notes": "Notes"
     },
     "tabs": {
       "appearance": "Apparence",
@@ -1111,7 +1113,8 @@
       "tags": "Étiquettes",
       "about": "À propos de Rave",
       "chat": "Chat",
-      "webhooks": "Webhooks"
+      "webhooks": "Webhooks",
+      "notes": "Notes"
     },
     "panel": {
       "title": "Paramètres",
@@ -1630,6 +1633,16 @@
         "label": "Suggérer des filtres",
         "description": "Proposer un filtre quand le courrier d’un expéditeur va toujours au même endroit",
         "keywords": "suggestions, apprendre, expéditeur, refusés, automatique"
+      },
+      "notesImport": {
+        "label": "Importer depuis Trilium",
+        "description": "Reprendre des notes exportées de Trilium (un zip)",
+        "keywords": "trilium, importer, notes, carnet, zip"
+      },
+      "notesExport": {
+        "label": "Exporter",
+        "description": "Toutes les notes en fichiers Markdown dans un zip",
+        "keywords": "exporter, markdown, sauvegarde, notes, zip"
       }
     },
     "mailbox": {
@@ -2651,6 +2664,13 @@
       "problemAddressRefused": "L’adresse de ce serveur n’est plus autorisée ici : l’administrateur a changé les hôtes privés autorisés pour Immich. Connectez une adresse autorisée avec Changer de clé, ou demandez à l’administrateur.",
       "problemUnreadable": "La connexion enregistrée ne peut plus être lue sur ce serveur (ses données ont été déplacées ou son fichier de clé a changé). Reconnectez-vous avec Changer de clé.",
       "problemUnreachable": "Le serveur Immich était injoignable à l’instant. Les photos reviendront dès qu’il répondra."
+    },
+    "notes": {
+      "title": "Notes",
+      "description": "Reprendre des notes de Trilium, et les sortir toutes en Markdown.",
+      "exportTitle": "Exporter",
+      "exportDescription": "Chaque note en fichier Markdown dans un zip : les notes en dessous dans un dossier du même nom, les pièces jointes à côté.",
+      "exportAll": "Exporter toutes les notes"
     }
   },
   "mailList": {
@@ -3162,7 +3182,10 @@
       "goToCalendar": "Aller à l’Agenda",
       "goToContacts": "Aller aux Contacts",
       "goToTasks": "Aller aux Tâches",
-      "goToSettings": "Aller aux Paramètres"
+      "goToSettings": "Aller aux Paramètres",
+      "newNote": "Nouvelle note",
+      "todaysNote": "Note du jour",
+      "goToNotes": "Aller aux Notes"
     },
     "settingsSection": "Paramètres › {section}",
     "keywords": {
@@ -3191,7 +3214,10 @@
       "goToContacts": "personnes, carnet d’adresses",
       "goToTasks": "à faire, todo, tableaux, listes",
       "goToSettings": "préférences, options, configuration",
-      "settingsSection": "paramètres, réglages, préférences"
+      "settingsSection": "paramètres, réglages, préférences",
+      "newNote": "notes, carnet, écrire",
+      "todaysNote": "journal, note du jour, agenda",
+      "goToNotes": "carnet, journal, trilium"
     }
   },
   "globalSearch": {
@@ -3613,7 +3639,16 @@
       "linkWrongPassword": "Mot de passe erroné.",
       "linkLocked": "Trop de mots de passe erronés. Réessayez plus tard.",
       "linkBusy": "Le serveur vérifie beaucoup de mots de passe en ce moment. Réessayez dans un instant.",
-      "linkPasswordRequired": "Ce lien demande son mot de passe."
+      "linkPasswordRequired": "Ce lien demande son mot de passe.",
+      "notebookDisabled": "Les notes sont désactivées sur ce serveur",
+      "notebookNotFound": "Cette note n'existe plus",
+      "notebookCycle": "Une note ne peut pas aller sous elle-même",
+      "notebookAlreadyThere": "La note s'y trouve déjà",
+      "notebookInTrash": "La note est dans la corbeille",
+      "notebookNotInTrash": "La note n'est pas dans la corbeille",
+      "notebookConflict": "La note a été modifiée ailleurs",
+      "notebookTooLarge": "C'est trop volumineux",
+      "notebookImportBusy": "Une importation est déjà en cours"
     }
   },
   "compose": {
@@ -3718,7 +3753,10 @@
       "orderedList": "Liste numérotée",
       "undo": "Annuler (Ctrl+Z)",
       "redo": "Rétablir (Ctrl+Shift+Z)",
-      "imageWidth": "Largeur de l’image {width}"
+      "imageWidth": "Largeur de l’image {width}",
+      "heading": "Titre",
+      "checklist": "Liste de contrôle",
+      "codeBlock": "Bloc de code"
     },
     "templates": {
       "search": "Rechercher des modèles",
@@ -5907,5 +5945,139 @@
     "openPreview": "Ouvrir dans l’aperçu",
     "copied": "Image copiée",
     "copyFailed": "Impossible de copier l’image"
+  },
+  "notes": {
+    "title": "Notes",
+    "loading": "Chargement…",
+    "noteGone": "Cette note n'existe plus.",
+    "noteTitle": "Titre",
+    "copyTitle": "{title} (copie)",
+    "copyMade": "Votre texte a été enregistré comme nouvelle note",
+    "sanitized": "Une partie du HTML de la note a été enregistrée en texte brut",
+    "deleteTitle": "Supprimer « {title} » ?",
+    "deleteMessage": "La note va dans la corbeille avec les notes en dessous, sauf celles qui se trouvent aussi ailleurs.",
+    "delete": "Supprimer la note",
+    "deleted": "« {title} » déplacée dans la corbeille",
+    "saving": "Enregistrement…",
+    "unsaved": "Pas encore enregistrée",
+    "saveFailed": "Échec de l'enregistrement",
+    "saved": "Enregistrée",
+    "conflict": "Cette note a été modifiée ailleurs pendant que vous écriviez. Votre texte est conservé comme version.",
+    "conflictReload": "Afficher la version plus récente",
+    "conflictCopy": "Garder mon texte comme nouvelle note",
+    "inTrash": "Cette note est dans la corbeille.",
+    "path": "Emplacement de la note",
+    "edit": "Modifier",
+    "markdown": "Markdown",
+    "markdownHint": "Modifier la note en texte Markdown",
+    "markdownOnly": "Cette note a une mise en forme que l'éditeur ne peut pas afficher (tableaux, texte en couleur…), elle se modifie donc en texte Markdown.",
+    "done": "Terminé",
+    "info": "Détails",
+    "more": "Plus d'actions",
+    "export": "Exporter en Markdown",
+    "hiddenFromAgents": "Masquée aux agents IA",
+    "addTag": "Étiquette",
+    "unrendered": "Une note {type} de Trilium. Rave ne sait pas encore afficher ce type ; l'original est joint.",
+    "empty": "Cette note est vide. Cliquez pour écrire.",
+    "placeholder": "Écrivez…",
+    "code": "Code",
+    "markdownText": "Texte Markdown",
+    "tree": "Notes",
+    "treeEmpty": "Pas encore de notes.",
+    "newInside": "Nouvelle note dedans",
+    "rename": "Renommer",
+    "moveTo": "Déplacer vers…",
+    "cloneTo": "Placer aussi dans…",
+    "prefix": "Préfixe…",
+    "prefixLabel": "Affiché avant le titre à cet endroit",
+    "removeHere": "Retirer d'ici",
+    "moveTitle": "Déplacer « {title} »",
+    "cloneTitle": "Placer aussi « {title} » dans",
+    "move": "Déplacer",
+    "clone": "Placer ici",
+    "inPlaces": "À {count} endroits",
+    "collapse": "Replier {title}",
+    "expand": "Déplier {title}",
+    "actionsFor": "Actions pour {title}",
+    "findNote": "Trouver une note",
+    "top": "Haut du carnet",
+    "places": "{count, plural, one {Emplacement} other {Emplacements}}",
+    "attachments": "Pièces jointes",
+    "attachFiles": "Joindre des fichiers",
+    "noAttachments": "Aucune pièce jointe.",
+    "downloadName": "Télécharger {name}",
+    "deleteAttachment": "Supprimer {name}",
+    "deleteAttachmentMessage": "Supprimer la pièce jointe {name} ? Là où la note l'affiche, elle manquera.",
+    "backlinks": "Liée depuis",
+    "noBacklinks": "Aucune note ne renvoie ici.",
+    "revisions": "Versions",
+    "noRevisions": "Pas encore de versions.",
+    "pin": "Épingler",
+    "unpin": "Désépingler",
+    "pinHint": "Épingler pour garder cette version",
+    "viewRevision": "Afficher la version",
+    "reason": {
+      "interval": "pendant la modification",
+      "restore": "avant une restauration",
+      "agent": "avant la modification d'un agent",
+      "conflict": "issue d'un conflit",
+      "import": "original importé"
+    },
+    "revisionTitle": "Version du {date}",
+    "revisionHtml": "Le HTML d'origine d'une importation : il peut être consulté, pas restauré.",
+    "restoreMessage": "Restaurer cette version ? Le texte actuel de la note est d'abord conservé comme version.",
+    "restored": "Version restaurée",
+    "diagram": "Diagramme",
+    "diagramFailed": "Ce diagramme n'a pas pu être dessiné",
+    "diagramLoading": "Dessin du diagramme…",
+    "searching": "Recherche…",
+    "searchResults": "Résultats de recherche",
+    "found": "{count, plural, one {# note} other {# notes}} pour « {query} »",
+    "noResults": "Aucune note trouvée.",
+    "search": "Rechercher dans les notes",
+    "searchPlaceholder": "Rechercher dans les notes",
+    "searchHint": "Mots, \"une phrase\", title:mot, tag:nom ou #nom, -tag:nom",
+    "clearSearch": "Effacer la recherche",
+    "trash": "Corbeille",
+    "emptyTrash": "Vider la corbeille",
+    "emptyTrashTitle": "Vider la corbeille ?",
+    "emptyTrashMessage": "Les notes de la corbeille et leurs pièces jointes sont supprimées définitivement.",
+    "trashEmptied": "La corbeille est vide",
+    "trashHint": "Les notes supprimées restent ici 30 jours.",
+    "trashEmpty": "Rien dans la corbeille.",
+    "trashedAt": "Supprimée {date}",
+    "withBelow": "{count, plural, one {avec # note en dessous} other {avec # notes en dessous}}",
+    "restoredNote": "« {title} » restaurée",
+    "deleteForever": "Supprimer {title} définitivement",
+    "deleteForeverMessage": "Supprimer « {title} » définitivement ? Impossible d'annuler.",
+    "untitled": "Sans titre",
+    "journal": "Journal",
+    "newNote": "Nouvelle note",
+    "today": "Aujourd'hui",
+    "homeHint": "Choisissez une note dans l'arbre, créez-en une ou ouvrez la note du jour.",
+    "previousMonth": "Mois précédent",
+    "nextMonth": "Mois suivant",
+    "dayNotes": "Notes du jour",
+    "openDay": "Ouvrir la note du {date}",
+    "import": {
+      "title": "Importer depuis Trilium",
+      "description": "Dans Trilium, exportez une note avec toutes ses descendantes en HTML (ou Markdown), puis importez le zip ici. Ses notes arrivent en haut de votre carnet.",
+      "choose": "Importer un zip Trilium",
+      "limit": "Jusqu'à {max}",
+      "uploading": "Envoi de {name}…",
+      "importing": "Importation de {name}",
+      "progress": "{done} notes sur {total}",
+      "starting": "Démarrage…",
+      "failed": "L'importation a échoué : {error}",
+      "done": "{notes, plural, one {# note} other {# notes}} et {attachments, plural, one {# pièce jointe} other {# pièces jointes}} importées",
+      "clones": "{count, plural, one {# note à un second endroit} other {# notes à un second endroit}}",
+      "dayNotes": "{count, plural, one {# note du jour} other {# notes du jour}}",
+      "lossy": "{count, plural, one {# note a perdu une partie de sa mise en forme (l'original est une version)} other {# notes ont perdu une partie de leur mise en forme (les originaux sont des versions)}}",
+      "unsupported": "{count, plural, one {# note d'un type pas encore affiché} other {# notes de types pas encore affichés}}",
+      "brokenLinks": "{count, plural, one {# lien vers un élément absent de l'export} other {# liens vers des éléments absents de l'export}}",
+      "open": "Ouvrir",
+      "forget": "Retirer {name} de la liste",
+      "tooLarge": "Le fichier dépasse {max}."
+    }
   }
 }

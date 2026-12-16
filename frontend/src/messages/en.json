@@ -145,7 +145,8 @@
     "files": "Files",
     "searchEverything": "Search everything (Ctrl+K)",
     "searchEverythingMenu": "Search everything",
-    "more": "More"
+    "more": "More",
+    "notes": "Notes"
   },
   "swipe": {
     "actions": {
@@ -1087,7 +1088,8 @@
       "server": "Server",
       "admin": "Administration",
       "help": "Help",
-      "chat": "Chat"
+      "chat": "Chat",
+      "notes": "Notes"
     },
     "tabs": {
       "appearance": "Appearance",
@@ -1111,7 +1113,8 @@
       "tags": "Tags",
       "about": "About Rave",
       "chat": "Chat",
-      "webhooks": "Webhooks"
+      "webhooks": "Webhooks",
+      "notes": "Notes"
     },
     "panel": {
       "title": "Settings",
@@ -1630,6 +1633,16 @@
         "label": "Suggest filters",
         "description": "Offer a filter when mail from a sender keeps going to the same place",
         "keywords": "suggestions, learn, sender, dismissed, automatic"
+      },
+      "notesImport": {
+        "label": "Import from Trilium",
+        "description": "Bring in notes exported from Trilium (a zip)",
+        "keywords": "trilium, import, notes, notebook, zip"
+      },
+      "notesExport": {
+        "label": "Export",
+        "description": "All notes as Markdown files in a zip",
+        "keywords": "export, markdown, backup, notes, notebook, zip"
       }
     },
     "mailbox": {
@@ -2651,6 +2664,13 @@
       "problemAddressRefused": "This server address is no longer allowed here: the administrator has changed which private hosts Immich may be on. Use Change key to connect an allowed address, or ask the administrator.",
       "problemUnreadable": "The saved connection can no longer be read on this server (its data has moved or its key file has changed). Use Change key to connect again.",
       "problemUnreachable": "The Immich server could not be reached just now. Photos show again when it answers."
+    },
+    "notes": {
+      "title": "Notes",
+      "description": "Bring notes in from Trilium, and take them all out as Markdown.",
+      "exportTitle": "Export",
+      "exportDescription": "Every note as a Markdown file in a zip: the notes below a note in a folder of the same name, attachments beside it.",
+      "exportAll": "Export all notes"
     }
   },
   "mailList": {
@@ -3162,7 +3182,10 @@
       "goToCalendar": "Go to Calendar",
       "goToContacts": "Go to Contacts",
       "goToTasks": "Go to Tasks",
-      "goToSettings": "Go to Settings"
+      "goToSettings": "Go to Settings",
+      "newNote": "New note",
+      "todaysNote": "Today's note",
+      "goToNotes": "Go to Notes"
     },
     "settingsSection": "Settings › {section}",
     "keywords": {
@@ -3191,7 +3214,10 @@
       "goToContacts": "people, address book",
       "goToTasks": "todo, to-do, boards, lists",
       "goToSettings": "preferences, options, configuration",
-      "settingsSection": "settings, preferences"
+      "settingsSection": "settings, preferences",
+      "newNote": "notes, notebook, write",
+      "todaysNote": "journal, day note, diary",
+      "goToNotes": "notebook, journal, trilium"
     }
   },
   "globalSearch": {
@@ -3613,7 +3639,16 @@
       "linkWrongPassword": "Wrong password.",
       "linkLocked": "Too many wrong passwords. Try again in a while.",
       "linkBusy": "The server is checking many passwords right now. Try again in a moment.",
-      "linkPasswordRequired": "This link needs its password."
+      "linkPasswordRequired": "This link needs its password.",
+      "notebookDisabled": "Notes are turned off on this server",
+      "notebookNotFound": "That note is not there any more",
+      "notebookCycle": "A note cannot go below itself",
+      "notebookAlreadyThere": "The note is already there",
+      "notebookInTrash": "The note is in the trash",
+      "notebookNotInTrash": "The note is not in the trash",
+      "notebookConflict": "The note was changed somewhere else",
+      "notebookTooLarge": "That is too large",
+      "notebookImportBusy": "An import is already running"
     }
   },
   "compose": {
@@ -3718,7 +3753,10 @@
       "orderedList": "Ordered List",
       "undo": "Undo (Ctrl+Z)",
       "redo": "Redo (Ctrl+Shift+Z)",
-      "imageWidth": "Image width {width}"
+      "imageWidth": "Image width {width}",
+      "heading": "Heading",
+      "checklist": "Checklist",
+      "codeBlock": "Code block"
     },
     "templates": {
       "search": "Search templates",
@@ -5907,5 +5945,139 @@
     "openPreview": "Open in preview",
     "copied": "Image copied",
     "copyFailed": "Couldn't copy the image"
+  },
+  "notes": {
+    "title": "Notes",
+    "loading": "Loading…",
+    "noteGone": "This note is not there any more.",
+    "noteTitle": "Title",
+    "copyTitle": "{title} (copy)",
+    "copyMade": "Your text was saved as a new note",
+    "sanitized": "Some HTML in the note was saved as plain text",
+    "deleteTitle": "Delete “{title}”?",
+    "deleteMessage": "The note goes to the trash with the notes below it, except those that also sit somewhere else.",
+    "delete": "Delete note",
+    "deleted": "“{title}” moved to the trash",
+    "saving": "Saving…",
+    "unsaved": "Not saved yet",
+    "saveFailed": "Could not save",
+    "saved": "Saved",
+    "conflict": "This note was changed somewhere else while you were writing. Your text is kept as a revision.",
+    "conflictReload": "Show the newer version",
+    "conflictCopy": "Keep my text as a new note",
+    "inTrash": "This note is in the trash.",
+    "path": "Where the note is",
+    "edit": "Edit",
+    "markdown": "Markdown",
+    "markdownHint": "Edit the note as Markdown text",
+    "markdownOnly": "This note has formatting the editor cannot show (such as tables or coloured text), so it is edited as Markdown text.",
+    "done": "Done",
+    "info": "Details",
+    "more": "More actions",
+    "export": "Export as Markdown",
+    "hiddenFromAgents": "Hidden from AI agents",
+    "addTag": "Tag",
+    "unrendered": "A {type} note from Trilium. Rave cannot show this type yet; the original is attached.",
+    "empty": "This note is empty. Click to write.",
+    "placeholder": "Write…",
+    "code": "Code",
+    "markdownText": "Markdown text",
+    "tree": "Notes",
+    "treeEmpty": "No notes yet.",
+    "newInside": "New note inside",
+    "rename": "Rename",
+    "moveTo": "Move to…",
+    "cloneTo": "Also put in…",
+    "prefix": "Prefix…",
+    "prefixLabel": "Shown before the title in this place",
+    "removeHere": "Remove from here",
+    "moveTitle": "Move “{title}”",
+    "cloneTitle": "Also put “{title}” in",
+    "move": "Move",
+    "clone": "Put here",
+    "inPlaces": "In {count} places",
+    "collapse": "Collapse {title}",
+    "expand": "Expand {title}",
+    "actionsFor": "Actions for {title}",
+    "findNote": "Find a note",
+    "top": "Top of the notebook",
+    "places": "{count, plural, one {Place} other {Places}}",
+    "attachments": "Attachments",
+    "attachFiles": "Attach files",
+    "noAttachments": "No attachments.",
+    "downloadName": "Download {name}",
+    "deleteAttachment": "Delete {name}",
+    "deleteAttachmentMessage": "Delete the attachment {name}? Where the note shows it, it will be missing.",
+    "backlinks": "Linked from",
+    "noBacklinks": "No notes link here.",
+    "revisions": "Revisions",
+    "noRevisions": "No revisions yet.",
+    "pin": "Pin",
+    "unpin": "Unpin",
+    "pinHint": "Pin to keep this revision",
+    "viewRevision": "Show revision",
+    "reason": {
+      "interval": "while editing",
+      "restore": "before a restore",
+      "agent": "before an agent's change",
+      "conflict": "from a conflict",
+      "import": "imported original"
+    },
+    "revisionTitle": "Revision of {date}",
+    "revisionHtml": "The original HTML from an import: it can be looked at, not restored.",
+    "restoreMessage": "Restore this revision? The note's current text is kept as a revision first.",
+    "restored": "Revision restored",
+    "diagram": "Diagram",
+    "diagramFailed": "This diagram could not be drawn",
+    "diagramLoading": "Drawing the diagram…",
+    "searching": "Searching…",
+    "searchResults": "Search results",
+    "found": "{count, plural, one {# note} other {# notes}} for “{query}”",
+    "noResults": "No notes found.",
+    "search": "Search notes",
+    "searchPlaceholder": "Search notes",
+    "searchHint": "Words, \"a phrase\", title:word, tag:name or #name, -tag:name",
+    "clearSearch": "Clear the search",
+    "trash": "Trash",
+    "emptyTrash": "Empty trash",
+    "emptyTrashTitle": "Empty the trash?",
+    "emptyTrashMessage": "The notes in the trash and their attachments are deleted for good.",
+    "trashEmptied": "The trash is empty",
+    "trashHint": "Deleted notes stay here for 30 days.",
+    "trashEmpty": "Nothing in the trash.",
+    "trashedAt": "Deleted {date}",
+    "withBelow": "{count, plural, one {with # note below it} other {with # notes below it}}",
+    "restoredNote": "“{title}” restored",
+    "deleteForever": "Delete {title} for good",
+    "deleteForeverMessage": "Delete “{title}” for good? This cannot be undone.",
+    "untitled": "Untitled",
+    "journal": "Journal",
+    "newNote": "New note",
+    "today": "Today",
+    "homeHint": "Pick a note in the tree, make a new one, or open today's note.",
+    "previousMonth": "Previous month",
+    "nextMonth": "Next month",
+    "dayNotes": "Day notes",
+    "openDay": "Open the note of {date}",
+    "import": {
+      "title": "Import from Trilium",
+      "description": "In Trilium, export a note with all its descendants as HTML (or Markdown) and import the zip here. Its notes go in at the top of your notebook.",
+      "choose": "Import a Trilium zip",
+      "limit": "Up to {max}",
+      "uploading": "Uploading {name}…",
+      "importing": "Importing {name}",
+      "progress": "{done} of {total} notes",
+      "starting": "Starting…",
+      "failed": "The import failed: {error}",
+      "done": "{notes, plural, one {# note} other {# notes}} and {attachments, plural, one {# attachment} other {# attachments}} imported",
+      "clones": "{count, plural, one {# note in a second place} other {# notes in a second place}}",
+      "dayNotes": "{count, plural, one {# day note} other {# day notes}}",
+      "lossy": "{count, plural, one {# note lost some formatting (its original is a revision)} other {# notes lost some formatting (their originals are revisions)}}",
+      "unsupported": "{count, plural, one {# note of a type not shown yet} other {# notes of types not shown yet}}",
+      "brokenLinks": "{count, plural, one {# link to something not in the export} other {# links to things not in the export}}",
+      "open": "Open",
+      "forget": "Remove {name} from the list",
+      "tooLarge": "The file is larger than {max}."
+    }
   }
 }

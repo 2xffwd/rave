@@ -145,7 +145,8 @@
     "files": "Dateien",
     "searchEverything": "Alles durchsuchen (Strg+K)",
     "searchEverythingMenu": "Alles durchsuchen",
-    "more": "Mehr"
+    "more": "Mehr",
+    "notes": "Notizen"
   },
   "swipe": {
     "actions": {
@@ -1087,7 +1088,8 @@
       "server": "Server",
       "admin": "Verwaltung",
       "help": "Hilfe",
-      "chat": "Chat"
+      "chat": "Chat",
+      "notes": "Notizen"
     },
     "tabs": {
       "appearance": "Darstellung",
@@ -1111,7 +1113,8 @@
       "tags": "Tags",
       "about": "Über Rave",
       "chat": "Chat",
-      "webhooks": "Webhooks"
+      "webhooks": "Webhooks",
+      "notes": "Notizen"
     },
     "panel": {
       "title": "Einstellungen",
@@ -1630,6 +1633,16 @@
         "label": "Filter vorschlagen",
         "description": "Einen Filter anbieten, wenn E-Mails eines Absenders immer am selben Ort landen",
         "keywords": "Vorschläge, lernen, Absender, abgelehnt, automatisch"
+      },
+      "notesImport": {
+        "label": "Aus Trilium importieren",
+        "description": "Aus Trilium exportierte Notizen übernehmen (eine ZIP-Datei)",
+        "keywords": "trilium, importieren, notizen, notizbuch, zip"
+      },
+      "notesExport": {
+        "label": "Exportieren",
+        "description": "Alle Notizen als Markdown-Dateien in einer ZIP-Datei",
+        "keywords": "exportieren, markdown, sicherung, notizen, zip"
       }
     },
     "mailbox": {
@@ -2651,6 +2664,13 @@
       "problemAddressRefused": "Diese Serveradresse ist hier nicht mehr erlaubt: Der Administrator hat geändert, auf welchen privaten Hosts Immich liegen darf. Verbinden Sie über Schlüssel ändern eine erlaubte Adresse oder fragen Sie den Administrator.",
       "problemUnreadable": "Die gespeicherte Verbindung kann auf diesem Server nicht mehr gelesen werden (die Daten wurden verschoben oder die Schlüsseldatei hat sich geändert). Verbinden Sie über Schlüssel ändern erneut.",
       "problemUnreachable": "Der Immich-Server war gerade nicht erreichbar. Die Fotos erscheinen wieder, sobald er antwortet."
+    },
+    "notes": {
+      "title": "Notizen",
+      "description": "Notizen aus Trilium übernehmen und alle als Markdown herausholen.",
+      "exportTitle": "Exportieren",
+      "exportDescription": "Jede Notiz als Markdown-Datei in einer ZIP-Datei: die Notizen darunter in einem gleichnamigen Ordner, Anhänge daneben.",
+      "exportAll": "Alle Notizen exportieren"
     }
   },
   "mailList": {
@@ -3162,7 +3182,10 @@
       "goToCalendar": "Zum Kalender",
       "goToContacts": "Zu Kontakten",
       "goToTasks": "Zu Aufgaben",
-      "goToSettings": "Zu Einstellungen"
+      "goToSettings": "Zu Einstellungen",
+      "newNote": "Neue Notiz",
+      "todaysNote": "Notiz von heute",
+      "goToNotes": "Zu Notizen"
     },
     "settingsSection": "Einstellungen › {section}",
     "keywords": {
@@ -3191,7 +3214,10 @@
       "goToContacts": "Personen, Adressbuch",
       "goToTasks": "To-do, Todo, Boards, Listen",
       "goToSettings": "Optionen, Präferenzen, Konfiguration",
-      "settingsSection": "Einstellungen, Optionen"
+      "settingsSection": "Einstellungen, Optionen",
+      "newNote": "notizen, notizbuch, schreiben",
+      "todaysNote": "tagebuch, tagesnotiz, journal",
+      "goToNotes": "notizbuch, tagebuch, trilium"
     }
   },
   "globalSearch": {
@@ -3613,7 +3639,16 @@
       "linkWrongPassword": "Falsches Passwort.",
       "linkLocked": "Zu viele falsche Passwörter. Versuchen Sie es später erneut.",
       "linkBusy": "Der Server prüft gerade viele Passwörter. Versuche es gleich noch einmal.",
-      "linkPasswordRequired": "Dieser Link braucht sein Passwort."
+      "linkPasswordRequired": "Dieser Link braucht sein Passwort.",
+      "notebookDisabled": "Notizen sind auf diesem Server ausgeschaltet",
+      "notebookNotFound": "Diese Notiz gibt es nicht mehr",
+      "notebookCycle": "Eine Notiz kann nicht unter sich selbst liegen",
+      "notebookAlreadyThere": "Die Notiz liegt dort bereits",
+      "notebookInTrash": "Die Notiz liegt im Papierkorb",
+      "notebookNotInTrash": "Die Notiz liegt nicht im Papierkorb",
+      "notebookConflict": "Die Notiz wurde anderswo geändert",
+      "notebookTooLarge": "Das ist zu groß",
+      "notebookImportBusy": "Es läuft bereits ein Import"
     }
   },
   "compose": {
@@ -3718,7 +3753,10 @@
       "orderedList": "Nummerierte Liste",
       "undo": "Rückgängig (Ctrl+Z)",
       "redo": "Wiederholen (Ctrl+Shift+Z)",
-      "imageWidth": "Bildbreite {width}"
+      "imageWidth": "Bildbreite {width}",
+      "heading": "Überschrift",
+      "checklist": "Checkliste",
+      "codeBlock": "Codeblock"
     },
     "templates": {
       "search": "Vorlagen durchsuchen",
@@ -5907,5 +5945,139 @@
     "openPreview": "In der Vorschau öffnen",
     "copied": "Bild kopiert",
     "copyFailed": "Bild konnte nicht kopiert werden"
+  },
+  "notes": {
+    "title": "Notizen",
+    "loading": "Wird geladen…",
+    "noteGone": "Diese Notiz gibt es nicht mehr.",
+    "noteTitle": "Titel",
+    "copyTitle": "{title} (Kopie)",
+    "copyMade": "Ihr Text wurde als neue Notiz gespeichert",
+    "sanitized": "Etwas HTML in der Notiz wurde als reiner Text gespeichert",
+    "deleteTitle": "„{title}“ löschen?",
+    "deleteMessage": "Die Notiz kommt mit den Notizen darunter in den Papierkorb, außer denen, die auch woanders liegen.",
+    "delete": "Notiz löschen",
+    "deleted": "„{title}“ in den Papierkorb verschoben",
+    "saving": "Wird gespeichert…",
+    "unsaved": "Noch nicht gespeichert",
+    "saveFailed": "Speichern fehlgeschlagen",
+    "saved": "Gespeichert",
+    "conflict": "Diese Notiz wurde anderswo geändert, während Sie geschrieben haben. Ihr Text ist als Version erhalten.",
+    "conflictReload": "Neuere Version anzeigen",
+    "conflictCopy": "Meinen Text als neue Notiz behalten",
+    "inTrash": "Diese Notiz liegt im Papierkorb.",
+    "path": "Wo die Notiz liegt",
+    "edit": "Bearbeiten",
+    "markdown": "Markdown",
+    "markdownHint": "Die Notiz als Markdown-Text bearbeiten",
+    "markdownOnly": "Diese Notiz hat Formatierungen, die der Editor nicht zeigen kann (etwa Tabellen oder farbigen Text), daher wird sie als Markdown-Text bearbeitet.",
+    "done": "Fertig",
+    "info": "Details",
+    "more": "Weitere Aktionen",
+    "export": "Als Markdown exportieren",
+    "hiddenFromAgents": "Vor KI-Agenten verborgen",
+    "addTag": "Tag",
+    "unrendered": "Eine {type}-Notiz aus Trilium. Rave kann diesen Typ noch nicht anzeigen; das Original ist angehängt.",
+    "empty": "Diese Notiz ist leer. Zum Schreiben klicken.",
+    "placeholder": "Schreiben…",
+    "code": "Code",
+    "markdownText": "Markdown-Text",
+    "tree": "Notizen",
+    "treeEmpty": "Noch keine Notizen.",
+    "newInside": "Neue Notiz darin",
+    "rename": "Umbenennen",
+    "moveTo": "Verschieben nach…",
+    "cloneTo": "Auch ablegen in…",
+    "prefix": "Präfix…",
+    "prefixLabel": "An dieser Stelle vor dem Titel angezeigt",
+    "removeHere": "Von hier entfernen",
+    "moveTitle": "„{title}“ verschieben",
+    "cloneTitle": "„{title}“ auch ablegen in",
+    "move": "Verschieben",
+    "clone": "Hier ablegen",
+    "inPlaces": "An {count} Stellen",
+    "collapse": "{title} zuklappen",
+    "expand": "{title} aufklappen",
+    "actionsFor": "Aktionen für {title}",
+    "findNote": "Notiz suchen",
+    "top": "Oberste Ebene des Notizbuchs",
+    "places": "{count, plural, one {Stelle} other {Stellen}}",
+    "attachments": "Anhänge",
+    "attachFiles": "Dateien anhängen",
+    "noAttachments": "Keine Anhänge.",
+    "downloadName": "{name} herunterladen",
+    "deleteAttachment": "{name} löschen",
+    "deleteAttachmentMessage": "Den Anhang {name} löschen? Wo die Notiz ihn zeigt, fehlt er dann.",
+    "backlinks": "Verlinkt von",
+    "noBacklinks": "Keine Notiz verlinkt hierher.",
+    "revisions": "Versionen",
+    "noRevisions": "Noch keine Versionen.",
+    "pin": "Anheften",
+    "unpin": "Lösen",
+    "pinHint": "Anheften, um diese Version zu behalten",
+    "viewRevision": "Version anzeigen",
+    "reason": {
+      "interval": "beim Bearbeiten",
+      "restore": "vor einer Wiederherstellung",
+      "agent": "vor der Änderung eines Agenten",
+      "conflict": "aus einem Konflikt",
+      "import": "importiertes Original"
+    },
+    "revisionTitle": "Version vom {date}",
+    "revisionHtml": "Das ursprüngliche HTML eines Imports: Es kann angesehen, aber nicht wiederhergestellt werden.",
+    "restoreMessage": "Diese Version wiederherstellen? Der aktuelle Text der Notiz wird zuerst als Version gespeichert.",
+    "restored": "Version wiederhergestellt",
+    "diagram": "Diagramm",
+    "diagramFailed": "Dieses Diagramm konnte nicht gezeichnet werden",
+    "diagramLoading": "Diagramm wird gezeichnet…",
+    "searching": "Suche läuft…",
+    "searchResults": "Suchergebnisse",
+    "found": "{count, plural, one {# Notiz} other {# Notizen}} für „{query}“",
+    "noResults": "Keine Notizen gefunden.",
+    "search": "Notizen durchsuchen",
+    "searchPlaceholder": "Notizen durchsuchen",
+    "searchHint": "Wörter, \"eine Phrase\", title:Wort, tag:Name oder #Name, -tag:Name",
+    "clearSearch": "Suche leeren",
+    "trash": "Papierkorb",
+    "emptyTrash": "Papierkorb leeren",
+    "emptyTrashTitle": "Papierkorb leeren?",
+    "emptyTrashMessage": "Die Notizen im Papierkorb und ihre Anhänge werden endgültig gelöscht.",
+    "trashEmptied": "Der Papierkorb ist leer",
+    "trashHint": "Gelöschte Notizen bleiben 30 Tage hier.",
+    "trashEmpty": "Nichts im Papierkorb.",
+    "trashedAt": "Gelöscht {date}",
+    "withBelow": "{count, plural, one {mit # Notiz darunter} other {mit # Notizen darunter}}",
+    "restoredNote": "„{title}“ wiederhergestellt",
+    "deleteForever": "{title} endgültig löschen",
+    "deleteForeverMessage": "„{title}“ endgültig löschen? Das lässt sich nicht rückgängig machen.",
+    "untitled": "Ohne Titel",
+    "journal": "Tagebuch",
+    "newNote": "Neue Notiz",
+    "today": "Heute",
+    "homeHint": "Wählen Sie eine Notiz im Baum, legen Sie eine neue an oder öffnen Sie die Notiz von heute.",
+    "previousMonth": "Vorheriger Monat",
+    "nextMonth": "Nächster Monat",
+    "dayNotes": "Tagesnotizen",
+    "openDay": "Notiz vom {date} öffnen",
+    "import": {
+      "title": "Aus Trilium importieren",
+      "description": "Exportieren Sie in Trilium eine Notiz mit allen Unternotizen als HTML (oder Markdown) und importieren Sie die ZIP-Datei hier. Die Notizen kommen auf die oberste Ebene Ihres Notizbuchs.",
+      "choose": "Trilium-ZIP importieren",
+      "limit": "Bis zu {max}",
+      "uploading": "{name} wird hochgeladen…",
+      "importing": "{name} wird importiert",
+      "progress": "{done} von {total} Notizen",
+      "starting": "Wird gestartet…",
+      "failed": "Der Import ist fehlgeschlagen: {error}",
+      "done": "{notes, plural, one {# Notiz} other {# Notizen}} und {attachments, plural, one {# Anhang} other {# Anhänge}} importiert",
+      "clones": "{count, plural, one {# Notiz an einer zweiten Stelle} other {# Notizen an einer zweiten Stelle}}",
+      "dayNotes": "{count, plural, one {# Tagesnotiz} other {# Tagesnotizen}}",
+      "lossy": "{count, plural, one {# Notiz hat Formatierung verloren (das Original ist eine Version)} other {# Notizen haben Formatierung verloren (die Originale sind Versionen)}}",
+      "unsupported": "{count, plural, one {# Notiz eines Typs, der noch nicht angezeigt wird} other {# Notizen von Typen, die noch nicht angezeigt werden}}",
+      "brokenLinks": "{count, plural, one {# Link auf etwas, das nicht im Export war} other {# Links auf etwas, das nicht im Export war}}",
+      "open": "Öffnen",
+      "forget": "{name} aus der Liste entfernen",
+      "tooLarge": "Die Datei ist größer als {max}."
+    }
   }
 }

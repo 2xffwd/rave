@@ -145,7 +145,8 @@
     "files": "Tiedostot",
     "searchEverything": "Hae kaikesta (Ctrl+K)",
     "searchEverythingMenu": "Hae kaikesta",
-    "more": "Lisää"
+    "more": "Lisää",
+    "notes": "Muistiinpanot"
   },
   "swipe": {
     "actions": {
@@ -1087,7 +1088,8 @@
       "server": "Palvelin",
       "admin": "Ylläpito",
       "help": "Ohje",
-      "chat": "Chat"
+      "chat": "Chat",
+      "notes": "Muistiinpanot"
     },
     "tabs": {
       "appearance": "Ulkoasu",
@@ -1111,7 +1113,8 @@
       "tags": "Tunnisteet",
       "about": "Tietoja Ravesta",
       "chat": "Chat",
-      "webhooks": "Webhookit"
+      "webhooks": "Webhookit",
+      "notes": "Muistiinpanot"
     },
     "panel": {
       "title": "Asetukset",
@@ -1630,6 +1633,16 @@
         "label": "Ehdota suodattimia",
         "description": "Tarjoa suodatinta, kun lähettäjän posti päätyy yhä samaan paikkaan",
         "keywords": "ehdotukset, oppiminen, lähettäjä, hylätyt, automaattinen"
+      },
+      "notesImport": {
+        "label": "Tuo Triliumista",
+        "description": "Tuo Triliumista viedyt muistiinpanot (zip)",
+        "keywords": "trilium, tuonti, muistiinpanot, muistikirja, zip"
+      },
+      "notesExport": {
+        "label": "Vie",
+        "description": "Kaikki muistiinpanot Markdown-tiedostoina zipissä",
+        "keywords": "vienti, markdown, varmuuskopio, muistiinpanot, zip"
       }
     },
     "mailbox": {
@@ -2651,6 +2664,13 @@
       "problemAddressRefused": "Palvelimen osoite ei ole enää sallittu täällä: ylläpitäjä on muuttanut, millä yksityisillä palvelimilla Immich saa olla. Yhdistä sallittu osoite valitsemalla Vaihda avain tai kysy ylläpitäjältä.",
       "problemUnreadable": "Tallennettua yhteyttä ei voi enää lukea tällä palvelimella (sen tiedot on siirretty tai avaintiedosto on vaihtunut). Yhdistä uudelleen valitsemalla Vaihda avain.",
       "problemUnreachable": "Immich-palvelimeen ei juuri nyt saatu yhteyttä. Kuvat näkyvät taas, kun se vastaa."
+    },
+    "notes": {
+      "title": "Muistiinpanot",
+      "description": "Tuo muistiinpanoja Triliumista ja vie ne kaikki Markdownina.",
+      "exportTitle": "Vie",
+      "exportDescription": "Jokainen muistiinpano Markdown-tiedostona zipissä: sen alla olevat muistiinpanot samannimisessä kansiossa ja liitteet vieressä.",
+      "exportAll": "Vie kaikki muistiinpanot"
     }
   },
   "mailList": {
@@ -3162,7 +3182,10 @@
       "goToCalendar": "Siirry: Kalenteri",
       "goToContacts": "Siirry: Yhteystiedot",
       "goToTasks": "Siirry: Tehtävät",
-      "goToSettings": "Siirry: Asetukset"
+      "goToSettings": "Siirry: Asetukset",
+      "newNote": "Uusi muistiinpano",
+      "todaysNote": "Tämän päivän muistiinpano",
+      "goToNotes": "Siirry muistiinpanoihin"
     },
     "settingsSection": "Asetukset › {section}",
     "keywords": {
@@ -3191,7 +3214,10 @@
       "goToContacts": "henkilöt, osoitekirja",
       "goToTasks": "tehtävälista, todo, taulut, listat",
       "goToSettings": "valinnat, asetukset, määritykset",
-      "settingsSection": "asetukset, valinnat"
+      "settingsSection": "asetukset, valinnat",
+      "newNote": "muistiinpanot, muistikirja, kirjoita",
+      "todaysNote": "päiväkirja, päivän muistiinpano, journal",
+      "goToNotes": "muistikirja, päiväkirja, trilium"
     }
   },
   "globalSearch": {
@@ -3613,7 +3639,16 @@
       "linkWrongPassword": "Väärä salasana.",
       "linkLocked": "Liian monta väärää salasanaa. Yritä hetken päästä uudelleen.",
       "linkBusy": "Palvelin tarkistaa juuri nyt monta salasanaa. Yritä hetken päästä uudelleen.",
-      "linkPasswordRequired": "Linkki vaatii salasanansa."
+      "linkPasswordRequired": "Linkki vaatii salasanansa.",
+      "notebookDisabled": "Muistiinpanot on poistettu käytöstä tällä palvelimella",
+      "notebookNotFound": "Muistiinpanoa ei ole enää",
+      "notebookCycle": "Muistiinpano ei voi olla itsensä alla",
+      "notebookAlreadyThere": "Muistiinpano on jo siellä",
+      "notebookInTrash": "Muistiinpano on roskakorissa",
+      "notebookNotInTrash": "Muistiinpano ei ole roskakorissa",
+      "notebookConflict": "Muistiinpanoa on muutettu muualla",
+      "notebookTooLarge": "Se on liian suuri",
+      "notebookImportBusy": "Tuonti on jo käynnissä"
     }
   },
   "compose": {
@@ -3718,7 +3753,10 @@
       "orderedList": "Numeroitu luettelo",
       "undo": "Kumoa (Ctrl+Z)",
       "redo": "Tee uudelleen (Ctrl+Shift+Z)",
-      "imageWidth": "Kuvan leveys {width}"
+      "imageWidth": "Kuvan leveys {width}",
+      "heading": "Otsikko",
+      "checklist": "Tarkistuslista",
+      "codeBlock": "Koodilohko"
     },
     "templates": {
       "search": "Hae pohjia",
@@ -5907,5 +5945,139 @@
     "openPreview": "Avaa esikatselussa",
     "copied": "Kuva kopioitu",
     "copyFailed": "Kuvan kopiointi epäonnistui"
+  },
+  "notes": {
+    "title": "Muistiinpanot",
+    "loading": "Ladataan…",
+    "noteGone": "Tätä muistiinpanoa ei ole enää.",
+    "noteTitle": "Otsikko",
+    "copyTitle": "{title} (kopio)",
+    "copyMade": "Tekstisi tallennettiin uutena muistiinpanona",
+    "sanitized": "Osa muistiinpanon HTML:stä tallennettiin pelkkänä tekstinä",
+    "deleteTitle": "Poistetaanko ”{title}”?",
+    "deleteMessage": "Muistiinpano siirtyy roskakoriin alla olevien muistiinpanojen kanssa, paitsi niiden, jotka ovat myös muualla.",
+    "delete": "Poista muistiinpano",
+    "deleted": "”{title}” siirrettiin roskakoriin",
+    "saving": "Tallennetaan…",
+    "unsaved": "Ei vielä tallennettu",
+    "saveFailed": "Tallennus epäonnistui",
+    "saved": "Tallennettu",
+    "conflict": "Tätä muistiinpanoa muutettiin muualla kirjoittaessasi. Tekstisi on tallessa versiona.",
+    "conflictReload": "Näytä uudempi versio",
+    "conflictCopy": "Säilytä tekstini uutena muistiinpanona",
+    "inTrash": "Tämä muistiinpano on roskakorissa.",
+    "path": "Muistiinpanon sijainti",
+    "edit": "Muokkaa",
+    "markdown": "Markdown",
+    "markdownHint": "Muokkaa muistiinpanoa Markdown-tekstinä",
+    "markdownOnly": "Muistiinpanossa on muotoilua, jota editori ei osaa näyttää (kuten taulukoita tai värillistä tekstiä), joten sitä muokataan Markdown-tekstinä.",
+    "done": "Valmis",
+    "info": "Tiedot",
+    "more": "Lisää toimintoja",
+    "export": "Vie Markdownina",
+    "hiddenFromAgents": "Piilotettu tekoälyagenteilta",
+    "addTag": "Tunniste",
+    "unrendered": "Triliumin {type}-muistiinpano. Rave ei vielä osaa näyttää tätä tyyppiä; alkuperäinen on liitteenä.",
+    "empty": "Tämä muistiinpano on tyhjä. Kirjoita napsauttamalla.",
+    "placeholder": "Kirjoita…",
+    "code": "Koodi",
+    "markdownText": "Markdown-teksti",
+    "tree": "Muistiinpanot",
+    "treeEmpty": "Ei vielä muistiinpanoja.",
+    "newInside": "Uusi muistiinpano tämän alle",
+    "rename": "Nimeä uudelleen",
+    "moveTo": "Siirrä…",
+    "cloneTo": "Lisää myös kohteeseen…",
+    "prefix": "Etuliite…",
+    "prefixLabel": "Näytetään otsikon edessä tässä paikassa",
+    "removeHere": "Poista tästä paikasta",
+    "moveTitle": "Siirrä ”{title}”",
+    "cloneTitle": "Lisää ”{title}” myös kohteeseen",
+    "move": "Siirrä",
+    "clone": "Lisää tähän",
+    "inPlaces": "{count} paikassa",
+    "collapse": "Kutista {title}",
+    "expand": "Laajenna {title}",
+    "actionsFor": "Toiminnot: {title}",
+    "findNote": "Etsi muistiinpano",
+    "top": "Muistikirjan ylin taso",
+    "places": "{count, plural, one {Paikka} other {Paikat}}",
+    "attachments": "Liitteet",
+    "attachFiles": "Liitä tiedostoja",
+    "noAttachments": "Ei liitteitä.",
+    "downloadName": "Lataa {name}",
+    "deleteAttachment": "Poista {name}",
+    "deleteAttachmentMessage": "Poistetaanko liite {name}? Siellä missä muistiinpano näyttää sen, se puuttuu.",
+    "backlinks": "Linkitetty kohteesta",
+    "noBacklinks": "Mikään muistiinpano ei linkitä tänne.",
+    "revisions": "Versiot",
+    "noRevisions": "Ei vielä versioita.",
+    "pin": "Kiinnitä",
+    "unpin": "Irrota",
+    "pinHint": "Kiinnitä, niin versio säilyy",
+    "viewRevision": "Näytä versio",
+    "reason": {
+      "interval": "muokattaessa",
+      "restore": "ennen palautusta",
+      "agent": "ennen agentin muutosta",
+      "conflict": "ristiriidasta",
+      "import": "tuotu alkuperäinen"
+    },
+    "revisionTitle": "Versio {date}",
+    "revisionHtml": "Tuonnin alkuperäinen HTML: sitä voi katsoa, mutta ei palauttaa.",
+    "restoreMessage": "Palautetaanko tämä versio? Muistiinpanon nykyinen teksti tallennetaan ensin versioksi.",
+    "restored": "Versio palautettiin",
+    "diagram": "Kaavio",
+    "diagramFailed": "Kaaviota ei voitu piirtää",
+    "diagramLoading": "Piirretään kaaviota…",
+    "searching": "Haetaan…",
+    "searchResults": "Hakutulokset",
+    "found": "{count, plural, one {# muistiinpano} other {# muistiinpanoa}} haulla ”{query}”",
+    "noResults": "Muistiinpanoja ei löytynyt.",
+    "search": "Hae muistiinpanoista",
+    "searchPlaceholder": "Hae muistiinpanoista",
+    "searchHint": "Sanoja, \"fraasi\", title:sana, tag:nimi tai #nimi, -tag:nimi",
+    "clearSearch": "Tyhjennä haku",
+    "trash": "Roskakori",
+    "emptyTrash": "Tyhjennä roskakori",
+    "emptyTrashTitle": "Tyhjennetäänkö roskakori?",
+    "emptyTrashMessage": "Roskakorin muistiinpanot ja niiden liitteet poistetaan pysyvästi.",
+    "trashEmptied": "Roskakori on tyhjä",
+    "trashHint": "Poistetut muistiinpanot pysyvät täällä 30 päivää.",
+    "trashEmpty": "Roskakorissa ei ole mitään.",
+    "trashedAt": "Poistettu {date}",
+    "withBelow": "{count, plural, one {ja # muistiinpano sen alla} other {ja # muistiinpanoa sen alla}}",
+    "restoredNote": "”{title}” palautettiin",
+    "deleteForever": "Poista {title} pysyvästi",
+    "deleteForeverMessage": "Poistetaanko ”{title}” pysyvästi? Tätä ei voi perua.",
+    "untitled": "Nimetön",
+    "journal": "Päiväkirja",
+    "newNote": "Uusi muistiinpano",
+    "today": "Tänään",
+    "homeHint": "Valitse muistiinpano puusta, luo uusi tai avaa tämän päivän muistiinpano.",
+    "previousMonth": "Edellinen kuukausi",
+    "nextMonth": "Seuraava kuukausi",
+    "dayNotes": "Päivän muistiinpanot",
+    "openDay": "Avaa päivän {date} muistiinpano",
+    "import": {
+      "title": "Tuo Triliumista",
+      "description": "Vie Triliumissa muistiinpano kaikkine alamuistiinpanoineen HTML:nä (tai Markdownina) ja tuo zip tänne. Muistiinpanot tulevat muistikirjasi ylimmälle tasolle.",
+      "choose": "Tuo Trilium-zip",
+      "limit": "Enintään {max}",
+      "uploading": "Lähetetään {name}…",
+      "importing": "Tuodaan {name}",
+      "progress": "{done}/{total} muistiinpanoa",
+      "starting": "Aloitetaan…",
+      "failed": "Tuonti epäonnistui: {error}",
+      "done": "{notes, plural, one {# muistiinpano} other {# muistiinpanoa}} ja {attachments, plural, one {# liite} other {# liitettä}} tuotu",
+      "clones": "{count, plural, one {# muistiinpano toisessa paikassa} other {# muistiinpanoa toisessa paikassa}}",
+      "dayNotes": "{count, plural, one {# päivän muistiinpano} other {# päivän muistiinpanoa}}",
+      "lossy": "{count, plural, one {# muistiinpano menetti muotoilua (alkuperäinen on versio)} other {# muistiinpanoa menetti muotoilua (alkuperäiset ovat versioita)}}",
+      "unsupported": "{count, plural, one {# muistiinpano tyyppiä, jota ei vielä näytetä} other {# muistiinpanoa tyyppejä, joita ei vielä näytetä}}",
+      "brokenLinks": "{count, plural, one {# linkki johonkin, mitä ei ollut viennissä} other {# linkkiä johonkin, mitä ei ollut viennissä}}",
+      "open": "Avaa",
+      "forget": "Poista {name} listalta",
+      "tooLarge": "Tiedosto on suurempi kuin {max}."
+    }
   }
 }

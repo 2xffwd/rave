@@ -145,7 +145,8 @@
     "files": "Filer",
     "searchEverything": "Søk i alt (Ctrl+K)",
     "searchEverythingMenu": "Søk i alt",
-    "more": "Mer"
+    "more": "Mer",
+    "notes": "Notater"
   },
   "swipe": {
     "actions": {
@@ -1087,7 +1088,8 @@
       "server": "Server",
       "admin": "Administrasjon",
       "help": "Hjelp",
-      "chat": "Chat"
+      "chat": "Chat",
+      "notes": "Notater"
     },
     "tabs": {
       "appearance": "Utseende",
@@ -1111,7 +1113,8 @@
       "tags": "Etiketter",
       "about": "Om Rave",
       "chat": "Chat",
-      "webhooks": "Webhooks"
+      "webhooks": "Webhooks",
+      "notes": "Notater"
     },
     "panel": {
       "title": "Innstillinger",
@@ -1630,6 +1633,16 @@
         "label": "Foreslå filtre",
         "description": "Tilby et filter når e-post fra en avsender gang på gang havner på samme sted",
         "keywords": "forslag, lære, avsender, avviste, automatisk"
+      },
+      "notesImport": {
+        "label": "Importer fra Trilium",
+        "description": "Hent inn notater eksportert fra Trilium (en zip)",
+        "keywords": "trilium, importer, notater, notatbok, zip"
+      },
+      "notesExport": {
+        "label": "Eksporter",
+        "description": "Alle notater som Markdown-filer i en zip",
+        "keywords": "eksporter, markdown, sikkerhetskopi, notater, zip"
       }
     },
     "mailbox": {
@@ -2651,6 +2664,13 @@
       "problemAddressRefused": "Serveradressen er ikke lenger tillatt her: administratoren har endret hvilke private verter Immich kan ligge på. Bruk Bytt nøkkel for å koble til en tillatt adresse, eller spør administratoren.",
       "problemUnreadable": "Den lagrede tilkoblingen kan ikke lenger leses på denne serveren (dataene er flyttet eller nøkkelfilen er endret). Bruk Bytt nøkkel for å koble til igjen.",
       "problemUnreachable": "Immich-serveren kunne ikke nås akkurat nå. Bildene vises igjen når den svarer."
+    },
+    "notes": {
+      "title": "Notater",
+      "description": "Hent inn notater fra Trilium, og ta dem alle ut som Markdown.",
+      "exportTitle": "Eksporter",
+      "exportDescription": "Hvert notat som en Markdown-fil i en zip: notatene under et notat i en mappe med samme navn, vedleggene ved siden av.",
+      "exportAll": "Eksporter alle notater"
     }
   },
   "mailList": {
@@ -3162,7 +3182,10 @@
       "goToCalendar": "Gå til Kalender",
       "goToContacts": "Gå til Kontakter",
       "goToTasks": "Gå til Oppgaver",
-      "goToSettings": "Gå til Innstillinger"
+      "goToSettings": "Gå til Innstillinger",
+      "newNote": "Nytt notat",
+      "todaysNote": "Dagens notat",
+      "goToNotes": "Gå til Notater"
     },
     "settingsSection": "Innstillinger › {section}",
     "keywords": {
@@ -3191,7 +3214,10 @@
       "goToContacts": "personer, adressebok",
       "goToTasks": "gjøremål, todo, tavler, lister",
       "goToSettings": "preferanser, valg, konfigurasjon",
-      "settingsSection": "innstillinger, preferanser"
+      "settingsSection": "innstillinger, preferanser",
+      "newNote": "notater, notatbok, skriv",
+      "todaysNote": "dagbok, dagsnotat, journal",
+      "goToNotes": "notatbok, dagbok, trilium"
     }
   },
   "globalSearch": {
@@ -3613,7 +3639,16 @@
       "linkWrongPassword": "Feil passord.",
       "linkLocked": "For mange feil passord. Prøv igjen om litt.",
       "linkBusy": "Serveren kontrollerer mange passord akkurat nå. Prøv igjen om et øyeblikk.",
-      "linkPasswordRequired": "Lenken krever passordet sitt."
+      "linkPasswordRequired": "Lenken krever passordet sitt.",
+      "notebookDisabled": "Notater er slått av på denne serveren",
+      "notebookNotFound": "Notatet finnes ikke lenger",
+      "notebookCycle": "Et notat kan ikke ligge under seg selv",
+      "notebookAlreadyThere": "Notatet ligger der allerede",
+      "notebookInTrash": "Notatet ligger i papirkurven",
+      "notebookNotInTrash": "Notatet ligger ikke i papirkurven",
+      "notebookConflict": "Notatet er endret et annet sted",
+      "notebookTooLarge": "Det er for stort",
+      "notebookImportBusy": "En import pågår allerede"
     }
   },
   "compose": {
@@ -3718,7 +3753,10 @@
       "orderedList": "Nummerert liste",
       "undo": "Angre (Ctrl+Z)",
       "redo": "Gjør om (Ctrl+Shift+Z)",
-      "imageWidth": "Bildebredde {width}"
+      "imageWidth": "Bildebredde {width}",
+      "heading": "Overskrift",
+      "checklist": "Sjekkliste",
+      "codeBlock": "Kodeblokk"
     },
     "templates": {
       "search": "Søk i maler",
@@ -5907,5 +5945,139 @@
     "openPreview": "Åpne i forhåndsvisning",
     "copied": "Bildet er kopiert",
     "copyFailed": "Kunne ikke kopiere bildet"
+  },
+  "notes": {
+    "title": "Notater",
+    "loading": "Laster…",
+    "noteGone": "Notatet finnes ikke lenger.",
+    "noteTitle": "Tittel",
+    "copyTitle": "{title} (kopi)",
+    "copyMade": "Teksten din ble lagret som et nytt notat",
+    "sanitized": "Noe HTML i notatet ble lagret som vanlig tekst",
+    "deleteTitle": "Slette «{title}»?",
+    "deleteMessage": "Notatet havner i papirkurven med notatene under det, unntatt de som også ligger et annet sted.",
+    "delete": "Slett notat",
+    "deleted": "«{title}» flyttet til papirkurven",
+    "saving": "Lagrer…",
+    "unsaved": "Ikke lagret ennå",
+    "saveFailed": "Kunne ikke lagre",
+    "saved": "Lagret",
+    "conflict": "Notatet ble endret et annet sted mens du skrev. Teksten din er tatt vare på som en versjon.",
+    "conflictReload": "Vis den nyere versjonen",
+    "conflictCopy": "Lagre teksten min som et nytt notat",
+    "inTrash": "Notatet ligger i papirkurven.",
+    "path": "Hvor notatet ligger",
+    "edit": "Rediger",
+    "markdown": "Markdown",
+    "markdownHint": "Rediger notatet som Markdown-tekst",
+    "markdownOnly": "Notatet har formatering som redigeringsverktøyet ikke kan vise (som tabeller eller farget tekst), så det redigeres som Markdown-tekst.",
+    "done": "Ferdig",
+    "info": "Detaljer",
+    "more": "Flere handlinger",
+    "export": "Eksporter som Markdown",
+    "hiddenFromAgents": "Skjult for KI-agenter",
+    "addTag": "Etikett",
+    "unrendered": "Et {type}-notat fra Trilium. Rave kan ikke vise den typen ennå; originalen er vedlagt.",
+    "empty": "Notatet er tomt. Klikk for å skrive.",
+    "placeholder": "Skriv…",
+    "code": "Kode",
+    "markdownText": "Markdown-tekst",
+    "tree": "Notater",
+    "treeEmpty": "Ingen notater ennå.",
+    "newInside": "Nytt notat her under",
+    "rename": "Gi nytt navn",
+    "moveTo": "Flytt til…",
+    "cloneTo": "Legg også i…",
+    "prefix": "Prefiks…",
+    "prefixLabel": "Vises før tittelen på dette stedet",
+    "removeHere": "Fjern herfra",
+    "moveTitle": "Flytt «{title}»",
+    "cloneTitle": "Legg også «{title}» i",
+    "move": "Flytt",
+    "clone": "Legg her",
+    "inPlaces": "{count} steder",
+    "collapse": "Fold sammen {title}",
+    "expand": "Fold ut {title}",
+    "actionsFor": "Handlinger for {title}",
+    "findNote": "Finn et notat",
+    "top": "Øverst i notatboken",
+    "places": "{count, plural, one {Sted} other {Steder}}",
+    "attachments": "Vedlegg",
+    "attachFiles": "Legg ved filer",
+    "noAttachments": "Ingen vedlegg.",
+    "downloadName": "Last ned {name}",
+    "deleteAttachment": "Slett {name}",
+    "deleteAttachmentMessage": "Slette vedlegget {name}? Der notatet viser det, vil det mangle.",
+    "backlinks": "Lenket fra",
+    "noBacklinks": "Ingen notater lenker hit.",
+    "revisions": "Versjoner",
+    "noRevisions": "Ingen versjoner ennå.",
+    "pin": "Fest",
+    "unpin": "Løsne",
+    "pinHint": "Fest for å beholde versjonen",
+    "viewRevision": "Vis versjon",
+    "reason": {
+      "interval": "under redigering",
+      "restore": "før en gjenoppretting",
+      "agent": "før en agents endring",
+      "conflict": "fra en konflikt",
+      "import": "importert original"
+    },
+    "revisionTitle": "Versjon fra {date}",
+    "revisionHtml": "Originalens HTML fra en import: den kan vises, men ikke gjenopprettes.",
+    "restoreMessage": "Gjenopprette denne versjonen? Notatets nåværende tekst lagres først som en versjon.",
+    "restored": "Versjonen er gjenopprettet",
+    "diagram": "Diagram",
+    "diagramFailed": "Diagrammet kunne ikke tegnes",
+    "diagramLoading": "Tegner diagrammet…",
+    "searching": "Søker…",
+    "searchResults": "Søkeresultater",
+    "found": "{count, plural, one {# notat} other {# notater}} for «{query}»",
+    "noResults": "Fant ingen notater.",
+    "search": "Søk i notater",
+    "searchPlaceholder": "Søk i notater",
+    "searchHint": "Ord, \"en frase\", title:ord, tag:navn eller #navn, -tag:navn",
+    "clearSearch": "Tøm søket",
+    "trash": "Papirkurv",
+    "emptyTrash": "Tøm papirkurven",
+    "emptyTrashTitle": "Tømme papirkurven?",
+    "emptyTrashMessage": "Notatene i papirkurven og vedleggene deres slettes for godt.",
+    "trashEmptied": "Papirkurven er tømt",
+    "trashHint": "Slettede notater blir liggende her i 30 dager.",
+    "trashEmpty": "Papirkurven er tom.",
+    "trashedAt": "Slettet {date}",
+    "withBelow": "{count, plural, one {med # notat under seg} other {med # notater under seg}}",
+    "restoredNote": "«{title}» gjenopprettet",
+    "deleteForever": "Slett {title} for godt",
+    "deleteForeverMessage": "Slette «{title}» for godt? Det kan ikke angres.",
+    "untitled": "Uten tittel",
+    "journal": "Dagbok",
+    "newNote": "Nytt notat",
+    "today": "I dag",
+    "homeHint": "Velg et notat i treet, lag et nytt, eller åpne dagens notat.",
+    "previousMonth": "Forrige måned",
+    "nextMonth": "Neste måned",
+    "dayNotes": "Dagsnotater",
+    "openDay": "Åpne notatet for {date}",
+    "import": {
+      "title": "Importer fra Trilium",
+      "description": "Eksporter et notat med alle undernotatene som HTML (eller Markdown) i Trilium, og importer zip-filen her. Notatene havner øverst i notatboken din.",
+      "choose": "Importer en Trilium-zip",
+      "limit": "Opptil {max}",
+      "uploading": "Laster opp {name}…",
+      "importing": "Importerer {name}",
+      "progress": "{done} av {total} notater",
+      "starting": "Starter…",
+      "failed": "Importen mislyktes: {error}",
+      "done": "{notes, plural, one {# notat} other {# notater}} og {attachments, plural, one {# vedlegg} other {# vedlegg}} importert",
+      "clones": "{count, plural, one {# notat på et annet sted} other {# notater på et annet sted}}",
+      "dayNotes": "{count, plural, one {# dagsnotat} other {# dagsnotater}}",
+      "lossy": "{count, plural, one {# notat mistet noe formatering (originalen er en versjon)} other {# notater mistet noe formatering (originalene er versjoner)}}",
+      "unsupported": "{count, plural, one {# notat av en type som ikke vises ennå} other {# notater av typer som ikke vises ennå}}",
+      "brokenLinks": "{count, plural, one {# lenke til noe som ikke var i eksporten} other {# lenker til noe som ikke var i eksporten}}",
+      "open": "Åpne",
+      "forget": "Fjern {name} fra listen",
+      "tooLarge": "Filen er større enn {max}."
+    }
   }
 }

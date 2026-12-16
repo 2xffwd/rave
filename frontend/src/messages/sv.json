@@ -145,7 +145,8 @@
     "files": "Filer",
     "searchEverything": "Sök i allt (Ctrl+K)",
     "searchEverythingMenu": "Sök i allt",
-    "more": "Mer"
+    "more": "Mer",
+    "notes": "Anteckningar"
   },
   "swipe": {
     "actions": {
@@ -1087,7 +1088,8 @@
       "server": "Server",
       "admin": "Administration",
       "help": "Hjälp",
-      "chat": "Chatt"
+      "chat": "Chatt",
+      "notes": "Anteckningar"
     },
     "tabs": {
       "appearance": "Utseende",
@@ -1111,7 +1113,8 @@
       "tags": "Taggar",
       "about": "Om Rave",
       "chat": "Chatt",
-      "webhooks": "Webhooks"
+      "webhooks": "Webhooks",
+      "notes": "Anteckningar"
     },
     "panel": {
       "title": "Inställningar",
@@ -1630,6 +1633,16 @@
         "label": "Föreslå filter",
         "description": "Erbjud ett filter när post från en avsändare gång på gång hamnar på samma ställe",
         "keywords": "förslag, lära, avsändare, avvisade, automatiskt"
+      },
+      "notesImport": {
+        "label": "Importera från Trilium",
+        "description": "Ta in anteckningar exporterade från Trilium (en zip)",
+        "keywords": "trilium, importera, anteckningar, anteckningsbok, zip"
+      },
+      "notesExport": {
+        "label": "Exportera",
+        "description": "Alla anteckningar som Markdown-filer i en zip",
+        "keywords": "exportera, markdown, säkerhetskopia, anteckningar, zip"
       }
     },
     "mailbox": {
@@ -2651,6 +2664,13 @@
       "problemAddressRefused": "Serverns adress är inte längre tillåten här: administratören har ändrat vilka privata värdar Immich får ligga på. Välj Byt nyckel och anslut en tillåten adress, eller fråga administratören.",
       "problemUnreadable": "Den sparade anslutningen kan inte längre läsas på den här servern (dess data har flyttats eller nyckelfilen har ändrats). Välj Byt nyckel och anslut igen.",
       "problemUnreachable": "Immich-servern gick inte att nå just nu. Bilderna syns igen när den svarar."
+    },
+    "notes": {
+      "title": "Anteckningar",
+      "description": "Ta in anteckningar från Trilium och ta ut alla som Markdown.",
+      "exportTitle": "Exportera",
+      "exportDescription": "Varje anteckning som en Markdown-fil i en zip: anteckningarna under en anteckning i en mapp med samma namn, bilagorna bredvid.",
+      "exportAll": "Exportera alla anteckningar"
     }
   },
   "mailList": {
@@ -3162,7 +3182,10 @@
       "goToCalendar": "Gå till Kalender",
       "goToContacts": "Gå till Kontakter",
       "goToTasks": "Gå till Uppgifter",
-      "goToSettings": "Gå till Inställningar"
+      "goToSettings": "Gå till Inställningar",
+      "newNote": "Ny anteckning",
+      "todaysNote": "Dagens anteckning",
+      "goToNotes": "Gå till Anteckningar"
     },
     "settingsSection": "Inställningar › {section}",
     "keywords": {
@@ -3191,7 +3214,10 @@
       "goToContacts": "personer, adressbok",
       "goToTasks": "att göra, todo, tavlor, listor",
       "goToSettings": "preferenser, alternativ, konfiguration",
-      "settingsSection": "inställningar, preferenser"
+      "settingsSection": "inställningar, preferenser",
+      "newNote": "anteckningar, anteckningsbok, skriva",
+      "todaysNote": "dagbok, dagsanteckning, journal",
+      "goToNotes": "anteckningsbok, dagbok, trilium"
     }
   },
   "globalSearch": {
@@ -3613,7 +3639,16 @@
       "linkWrongPassword": "Fel lösenord.",
       "linkLocked": "För många felaktiga lösenord. Försök igen om en stund.",
       "linkBusy": "Servern kontrollerar många lösenord just nu. Försök igen om en stund.",
-      "linkPasswordRequired": "Länken kräver sitt lösenord."
+      "linkPasswordRequired": "Länken kräver sitt lösenord.",
+      "notebookDisabled": "Anteckningar är avstängda på den här servern",
+      "notebookNotFound": "Anteckningen finns inte längre",
+      "notebookCycle": "En anteckning kan inte hamna under sig själv",
+      "notebookAlreadyThere": "Anteckningen finns redan där",
+      "notebookInTrash": "Anteckningen ligger i papperskorgen",
+      "notebookNotInTrash": "Anteckningen ligger inte i papperskorgen",
+      "notebookConflict": "Anteckningen har ändrats någon annanstans",
+      "notebookTooLarge": "Det är för stort",
+      "notebookImportBusy": "En import pågår redan"
     }
   },
   "compose": {
@@ -3718,7 +3753,10 @@
       "orderedList": "Numrerad lista",
       "undo": "Ångra (Ctrl+Z)",
       "redo": "Gör om (Ctrl+Skift+Z)",
-      "imageWidth": "Bildbredd {width}"
+      "imageWidth": "Bildbredd {width}",
+      "heading": "Rubrik",
+      "checklist": "Checklista",
+      "codeBlock": "Kodblock"
     },
     "templates": {
       "search": "Sök mallar",
@@ -5907,5 +5945,139 @@
     "openPreview": "Öppna i förhandsgranskning",
     "copied": "Bilden kopierades",
     "copyFailed": "Kunde inte kopiera bilden"
+  },
+  "notes": {
+    "title": "Anteckningar",
+    "loading": "Laddar…",
+    "noteGone": "Anteckningen finns inte längre.",
+    "noteTitle": "Titel",
+    "copyTitle": "{title} (kopia)",
+    "copyMade": "Din text sparades som en ny anteckning",
+    "sanitized": "En del HTML i anteckningen sparades som vanlig text",
+    "deleteTitle": "Ta bort ”{title}”?",
+    "deleteMessage": "Anteckningen hamnar i papperskorgen med anteckningarna under den, utom de som också ligger någon annanstans.",
+    "delete": "Ta bort anteckning",
+    "deleted": "”{title}” flyttades till papperskorgen",
+    "saving": "Sparar…",
+    "unsaved": "Inte sparat än",
+    "saveFailed": "Kunde inte spara",
+    "saved": "Sparat",
+    "conflict": "Anteckningen ändrades någon annanstans medan du skrev. Din text finns kvar som en version.",
+    "conflictReload": "Visa den nyare versionen",
+    "conflictCopy": "Spara min text som en ny anteckning",
+    "inTrash": "Anteckningen ligger i papperskorgen.",
+    "path": "Var anteckningen ligger",
+    "edit": "Redigera",
+    "markdown": "Markdown",
+    "markdownHint": "Redigera anteckningen som Markdown-text",
+    "markdownOnly": "Anteckningen har formatering som redigeraren inte kan visa (som tabeller eller färgad text), så den redigeras som Markdown-text.",
+    "done": "Klar",
+    "info": "Detaljer",
+    "more": "Fler åtgärder",
+    "export": "Exportera som Markdown",
+    "hiddenFromAgents": "Dold för AI-agenter",
+    "addTag": "Tagg",
+    "unrendered": "En {type}-anteckning från Trilium. Rave kan inte visa den typen än; originalet är bifogat.",
+    "empty": "Anteckningen är tom. Klicka för att skriva.",
+    "placeholder": "Skriv…",
+    "code": "Kod",
+    "markdownText": "Markdown-text",
+    "tree": "Anteckningar",
+    "treeEmpty": "Inga anteckningar än.",
+    "newInside": "Ny anteckning här under",
+    "rename": "Byt namn",
+    "moveTo": "Flytta till…",
+    "cloneTo": "Lägg också i…",
+    "prefix": "Prefix…",
+    "prefixLabel": "Visas före titeln på det här stället",
+    "removeHere": "Ta bort härifrån",
+    "moveTitle": "Flytta ”{title}”",
+    "cloneTitle": "Lägg också ”{title}” i",
+    "move": "Flytta",
+    "clone": "Lägg här",
+    "inPlaces": "På {count} ställen",
+    "collapse": "Fäll ihop {title}",
+    "expand": "Fäll ut {title}",
+    "actionsFor": "Åtgärder för {title}",
+    "findNote": "Hitta en anteckning",
+    "top": "Överst i anteckningsboken",
+    "places": "{count, plural, one {Ställe} other {Ställen}}",
+    "attachments": "Bilagor",
+    "attachFiles": "Bifoga filer",
+    "noAttachments": "Inga bilagor.",
+    "downloadName": "Ladda ned {name}",
+    "deleteAttachment": "Ta bort {name}",
+    "deleteAttachmentMessage": "Ta bort bilagan {name}? Där anteckningen visar den kommer den att saknas.",
+    "backlinks": "Länkas från",
+    "noBacklinks": "Inga anteckningar länkar hit.",
+    "revisions": "Versioner",
+    "noRevisions": "Inga versioner än.",
+    "pin": "Fäst",
+    "unpin": "Lossa",
+    "pinHint": "Fäst för att behålla versionen",
+    "viewRevision": "Visa version",
+    "reason": {
+      "interval": "under redigering",
+      "restore": "före en återställning",
+      "agent": "före en agents ändring",
+      "conflict": "från en konflikt",
+      "import": "importerat original"
+    },
+    "revisionTitle": "Version från {date}",
+    "revisionHtml": "Originalets HTML från en import: den kan visas men inte återställas.",
+    "restoreMessage": "Återställa den här versionen? Anteckningens nuvarande text sparas först som en version.",
+    "restored": "Versionen återställdes",
+    "diagram": "Diagram",
+    "diagramFailed": "Diagrammet kunde inte ritas",
+    "diagramLoading": "Ritar diagrammet…",
+    "searching": "Söker…",
+    "searchResults": "Sökresultat",
+    "found": "{count, plural, one {# anteckning} other {# anteckningar}} för ”{query}”",
+    "noResults": "Inga anteckningar hittades.",
+    "search": "Sök i anteckningar",
+    "searchPlaceholder": "Sök i anteckningar",
+    "searchHint": "Ord, \"en fras\", title:ord, tag:namn eller #namn, -tag:namn",
+    "clearSearch": "Rensa sökningen",
+    "trash": "Papperskorg",
+    "emptyTrash": "Töm papperskorgen",
+    "emptyTrashTitle": "Tömma papperskorgen?",
+    "emptyTrashMessage": "Anteckningarna i papperskorgen och deras bilagor tas bort för gott.",
+    "trashEmptied": "Papperskorgen är tömd",
+    "trashHint": "Borttagna anteckningar ligger kvar här i 30 dagar.",
+    "trashEmpty": "Papperskorgen är tom.",
+    "trashedAt": "Borttagen {date}",
+    "withBelow": "{count, plural, one {med # anteckning under sig} other {med # anteckningar under sig}}",
+    "restoredNote": "”{title}” återställdes",
+    "deleteForever": "Ta bort {title} för gott",
+    "deleteForeverMessage": "Ta bort ”{title}” för gott? Det går inte att ångra.",
+    "untitled": "Namnlös",
+    "journal": "Dagbok",
+    "newNote": "Ny anteckning",
+    "today": "Idag",
+    "homeHint": "Välj en anteckning i trädet, skapa en ny eller öppna dagens anteckning.",
+    "previousMonth": "Föregående månad",
+    "nextMonth": "Nästa månad",
+    "dayNotes": "Dagsanteckningar",
+    "openDay": "Öppna anteckningen för {date}",
+    "import": {
+      "title": "Importera från Trilium",
+      "description": "Exportera en anteckning med alla dess underanteckningar som HTML (eller Markdown) i Trilium och importera zip-filen här. Anteckningarna hamnar överst i din anteckningsbok.",
+      "choose": "Importera en Trilium-zip",
+      "limit": "Upp till {max}",
+      "uploading": "Laddar upp {name}…",
+      "importing": "Importerar {name}",
+      "progress": "{done} av {total} anteckningar",
+      "starting": "Startar…",
+      "failed": "Importen misslyckades: {error}",
+      "done": "{notes, plural, one {# anteckning} other {# anteckningar}} och {attachments, plural, one {# bilaga} other {# bilagor}} importerade",
+      "clones": "{count, plural, one {# anteckning på ett andra ställe} other {# anteckningar på ett andra ställe}}",
+      "dayNotes": "{count, plural, one {# dagsanteckning} other {# dagsanteckningar}}",
+      "lossy": "{count, plural, one {# anteckning tappade en del formatering (originalet är en version)} other {# anteckningar tappade en del formatering (originalen är versioner)}}",
+      "unsupported": "{count, plural, one {# anteckning av en typ som inte visas än} other {# anteckningar av typer som inte visas än}}",
+      "brokenLinks": "{count, plural, one {# länk till något som inte fanns i exporten} other {# länkar till sådant som inte fanns i exporten}}",
+      "open": "Öppna",
+      "forget": "Ta bort {name} från listan",
+      "tooLarge": "Filen är större än {max}."
+    }
   }
 }
