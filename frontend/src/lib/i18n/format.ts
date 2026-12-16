@@ -62,6 +62,21 @@ export function formatListDate(value: string | Date, now: Date = new Date()): st
   return `${date.toLocaleDateString(locale, { month: "2-digit", day: "2-digit", year: "2-digit" })} ${time}`;
 }
 
+/**
+ * A message's date in the compact list, one short form per row so the column
+ * stays even: the time today, day and month this year, else the short date.
+ */
+export function formatCompactListDate(value: string | Date, now: Date = new Date()): string {
+  const date = typeof value === "string" ? new Date(value) : value;
+  if (isNaN(date.getTime())) return typeof value === "string" ? value : "";
+  if (sameDay(date, now)) return formatTime(date);
+  const locale = appLocale();
+  if (date.getFullYear() === now.getFullYear()) {
+    return date.toLocaleDateString(locale, { month: "short", day: "numeric" });
+  }
+  return date.toLocaleDateString(locale, { month: "2-digit", day: "2-digit", year: "2-digit" });
+}
+
 /** "Today", "Yesterday", "Tomorrow", or the date (weekday, day, month). */
 export function formatDayLabel(date: Date, now: Date = new Date()): string {
   const t = translate("time");

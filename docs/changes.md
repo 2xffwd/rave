@@ -344,6 +344,18 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   once. The bottom tab bar only appears when it has more than one tab. The reading header has a
   trash button (with *Undo*); the floating button writes mail in the mail view, creates an event in
   the calendar and is hidden in contacts and settings. The logo goes to the inbox.
+- **Mail list rows** (`MessageListItem`, `ConversationSubRow`): compact rows read
+  `Subject [tags] — snippet` after the sender, the sender column takes a share of the row
+  (`clamp(6rem,22%,12rem)`); in compact and comfortable rows the snippet hides below a 24rem
+  subject area (container query), so on a narrow list the subject gets the whole line.
+  Unread rows have sender, subject and date in bold in the full text colour; read rows sit on
+  `bg-muted` with softer text, in compact and comfortable rows alike. The date column uses
+  `formatCompactListDate` (time today, day and month this year, the short date before; it follows
+  the date format setting; the full date and time are its tooltip), right-aligned with tabular figures, so it no longer jumps between
+  "11:52 PM" and "Dec 16 3:25 AM"; reminder and snooze notes keep their own text. Comfortable rows
+  put the star and the unread dot in the left column with the checkbox. Tags sit inline everywhere
+  (on phones after the preview, truncated), so `messageRowHeight` no longer takes the tags and a
+  tagged row is no taller.
 - **Swipe actions** (phones): swipe a message row right or left to act on it. The row follows the
   finger over a coloured strip with the action; past about 40% of the width letting go performs it
   (with a short vibration where the phone supports it), less springs back. Settings → Mobile →
