@@ -1,8 +1,10 @@
 "use client";
 
 import { Children, type ReactNode } from "react";
-import { useMailSource } from "@/hooks/useMailSources";
+import { useAccountDot, useMailSource } from "@/hooks/useMailSources";
 import { useTranslations } from "@/lib/i18n";
+import { ACCOUNT_DOT_CLASS } from "@/lib/accountColours";
+import { cn } from "@/lib/utils";
 import { ProviderIcon } from "@/components/settings/accounts/ProviderIcon";
 
 const ICON = "size-3.5 border-0 bg-transparent [&_svg]:size-3.5";
@@ -30,6 +32,31 @@ function SourceIcon({ fetchedFrom }: { fetchedFrom: string }) {
   return (
     <span role="img" aria-label={title} title={title} data-testid="mail-source" className="flex shrink-0">
       <ProviderIcon provider={source.provider} className={ICON} />
+    </span>
+  );
+}
+
+/**
+ * In a message list row that mixes accounts (lib/accountColours.ts): the
+ * account's colour as a dot in the row's left padding, so it takes no width
+ * of its own; the account in its tooltip and accessible name. The row is
+ * `relative`. Nothing when the account's dot is off or the account unknown.
+ */
+export function AccountDot({ message }: { message: { fetched_from?: string | null; folder_name: string } }) {
+  const t = useTranslations("mailList");
+  const dot = useAccountDot(message);
+  if (!dot) return null;
+  const title = t("mailFor", { account: dot.label });
+  return (
+    <span
+      role="img"
+      aria-label={title}
+      title={title}
+      data-testid="account-dot"
+      data-colour={dot.colour}
+      className="absolute inset-y-0 left-0 flex w-3 items-center justify-center"
+    >
+      <span className={cn("size-2 rounded-full", ACCOUNT_DOT_CLASS[dot.colour])} />
     </span>
   );
 }

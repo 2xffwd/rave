@@ -50,6 +50,10 @@ export interface DisplayPreferences {
   archive_by_year?: boolean;
   /** The inbox's mail per connected account under it in the folder tree (on unless switched off). */
   inbox_by_account?: boolean;
+  /** Account colour dots on message rows where the inbox mixes accounts (on unless switched off). */
+  account_dots?: boolean;
+  /** The dot colour of the mailbox's own mail (lib/accountColours.ts): "auto" (default), "none" or a colour. */
+  mailbox_colour?: string;
   /** Automatic email theme, light-designed mail in the dark app theme: dim (default), invert or show. */
   light_emails_dark?: "dim" | "invert" | "show";
   /** Keyboard shortcut set: gmail (default), outlook, thunderbird or off. */
@@ -103,6 +107,10 @@ interface UpdateDisplayPreferences {
   archive_by_year?: boolean;
   /** The inbox's mail per connected account under it in the folder tree (on unless switched off). */
   inbox_by_account?: boolean;
+  /** Account colour dots on message rows where the inbox mixes accounts (on unless switched off). */
+  account_dots?: boolean;
+  /** The dot colour of the mailbox's own mail (lib/accountColours.ts): "auto" (default), "none" or a colour. */
+  mailbox_colour?: string;
   /** Automatic email theme, light-designed mail in the dark app theme: dim (default), invert or show. */
   light_emails_dark?: "dim" | "invert" | "show";
   keyboard_shortcuts?: ShortcutPresetId;

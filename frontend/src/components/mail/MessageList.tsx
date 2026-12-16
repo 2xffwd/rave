@@ -41,6 +41,7 @@ import { SelectAllCheckbox } from "./SelectAllCheckbox";
 import { SelectAllMatchingBanner } from "./SelectAllMatchingBanner";
 import { EmptyFolderButton, EmptyFolderDialog } from "./EmptyFolderDialog";
 import { useFolders } from "@/hooks/useFolders";
+import { mixesAccounts, useMailSourcesState } from "@/hooks/useMailSources";
 import { emptiableKind } from "@/lib/swipe";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -211,6 +212,9 @@ export function MessageList() {
     () => (isTagView ? (tagData?.messages ?? []) : folderMessages),
     [isTagView, tagData, folderMessages],
   );
+  // Account colour dots only where the rows come from more than one account.
+  const mailSources = useMailSourcesState();
+  const accountDots = useMemo(() => mixesAccounts(messages, mailSources), [messages, mailSources]);
   const totalCount = isTagView
     ? (tagQuery.data?.total_count ?? 0)
     : (data?.pages[0]?.total_count ?? 0);
@@ -1092,6 +1096,7 @@ export function MessageList() {
                       showAvatar={showAvatars}
                       expanded={row.expanded}
                       onToggleExpand={canExpand ? toggleConversation : undefined}
+                      accountDots={accountDots}
                     />
                   </AnimatedDiv>
                 );

@@ -11,7 +11,7 @@ import { usePrefetchMessage, useUpdateFlags } from "@/hooks/useMessages";
 import { createScaleFadeVariants } from "@/lib/motion/variants";
 import type { AnimationMode } from "@/lib/motion/config";
 import { TagChips } from "./TagChips";
-import { MailSourceIcon } from "./MailSource";
+import { AccountDot, MailSourceIcon } from "./MailSource";
 import type { MessageHeader } from "@/types/message";
 import { AvatarSelectToggle } from "./SenderAvatar";
 import { formatSnoozeTime } from "@/lib/snooze";
@@ -52,6 +52,8 @@ interface MessageListItemProps {
   expanded?: boolean;
   /** Conversation view: the count badge expands or collapses the conversation. */
   onToggleExpand?: (message: MessageHeader) => void;
+  /** The list mixes accounts: the row's account colour dot, in its left padding. */
+  accountDots?: boolean;
 }
 
 export function messageRowHeight(density: MessageListItemProps["density"], mobile = false) {
@@ -211,6 +213,7 @@ export const MessageListItem = memo(function MessageListItem({
   showAvatar = mobile,
   expanded = false,
   onToggleExpand,
+  accountDots = false,
 }: MessageListItemProps) {
   // Also re-renders this memoized row when the language changes.
   const t = useTranslations("mailList");
@@ -340,13 +343,14 @@ export const MessageListItem = memo(function MessageListItem({
         onDragEnd={handleDragEnd}
         style={{ height: messageRowHeight(density, mobile) }}
         className={cn(
-          "group/row flex cursor-pointer items-center gap-2 border-b border-border px-3 text-sm outline-none transition-colors",
+          "group/row relative flex cursor-pointer items-center gap-2 border-b border-border px-3 text-sm outline-none transition-colors",
           !suppressHover && "hover:bg-accent active:bg-accent/70 dark:hover:bg-accent dark:active:bg-accent/70",
           isUnread ? "bg-background font-bold" : "bg-muted font-normal dark:bg-muted/40",
           isSelected && SELECTED_BG_INTERACTIVE,
           isDragging && "opacity-50",
         )}
       >
+        {accountDots && <AccountDot message={message} />}
         {/* Selection checkbox (rows without circles) */}
         {showCheckbox && (
           <RowCheckbox selected={isBulkSelected} onToggle={toggleBulk} title={selectHint} />
@@ -488,11 +492,12 @@ export const MessageListItem = memo(function MessageListItem({
       {...prefetchHandlers}
         style={{ height: messageRowHeight(density, mobile) }}
         className={cn(
-          "group/row flex cursor-pointer items-start gap-3 border-b border-border px-3 py-2.5 outline-none transition-colors",
+          "group/row relative flex cursor-pointer items-start gap-3 border-b border-border px-3 py-2.5 outline-none transition-colors",
           !suppressHover && "active:bg-accent/70",
           isSelected && SELECTED_BG,
         )}
       >
+        {accountDots && <AccountDot message={message} />}
         {/* Avatar: tap to select for bulk actions (without circles, a small box does that) */}
         {showAvatar ? (
           <AvatarSelectToggle
@@ -604,13 +609,14 @@ export const MessageListItem = memo(function MessageListItem({
       onDragEnd={handleDragEnd}
       style={{ height: messageRowHeight(density, mobile) }}
       className={cn(
-        "group/row flex cursor-pointer items-center gap-3 border-b border-border px-3 py-1.5 outline-none transition-colors",
+        "group/row relative flex cursor-pointer items-center gap-3 border-b border-border px-3 py-1.5 outline-none transition-colors",
         !suppressHover && "hover:bg-accent active:bg-accent/70 dark:hover:bg-accent dark:active:bg-accent/70",
         isUnread ? "bg-background" : "bg-muted dark:bg-muted/40",
         isSelected && SELECTED_BG_INTERACTIVE,
         isDragging && "opacity-50",
       )}
     >
+      {accountDots && <AccountDot message={message} />}
       {showAvatar && (
         <AvatarSelectToggle
           name={message.from_name}

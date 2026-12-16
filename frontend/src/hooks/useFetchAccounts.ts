@@ -36,6 +36,8 @@ export interface FetchAccount {
   mirror_blocked?: MoveBlocked | null;
   /** The folder at the source (IMAP name) picked as its trash, for a server that marks none; null: none picked. */
   trash_folder?: string | null;
+  /** Its dot's colour on message rows where the inbox mixes accounts (lib/accountColours.ts): "auto", "none" or a colour. */
+  colour?: string;
   /** Left at the source, not delivered here (refused here, or too large), and the latest reason. */
   not_delivered: number;
   last_not_delivered: string | null;
@@ -460,6 +462,22 @@ export function usePickTrashFolder() {
       invalidate();
       void qc.invalidateQueries({ queryKey: [TRASH_KEY, id] });
     },
+  });
+}
+
+/** Sets the colour of an account's dot ("auto", "none" or a colour name). */
+export function useSetAccountColour() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, colour }: { id: number; colour: string }) =>
+      apiPut<{ colour: string }>(`/fetch-accounts/${id}/colour`, { colour }),
+    onMutate: ({ id, colour }) => {
+      // Shown at once, in the settings and on the rows.
+      qc.setQueriesData<FetchAccountsResponse>({ queryKey: [KEY] }, (old) =>
+        old ? { ...old, accounts: old.accounts.map((a) => (a.id === id ? { ...a, colour } : a)) } : old,
+      );
+    },
+    onSettled: () => void qc.invalidateQueries({ queryKey: [KEY] }),
   });
 }
 
