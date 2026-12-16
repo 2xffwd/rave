@@ -6,6 +6,10 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+### Added
+
+- **A colour per account in the inbox.** Where the inbox mixes mail of several accounts, each row has a small coloured dot in its left margin that shows which account the mail came to, with the account's name in its tooltip. Every account gets a colour of its own automatically; pick another, or no dot, under *Colour in the inbox* on the account's card in Settings → Accounts (the Mailbox card has one for mail to your own addresses). *Settings → Reading → Account colours* turns the dots off. See [Accounts](docs/other-accounts.md#what-it-does) ([#85](https://github.com/henrikekblad/rave/issues/85)).
+
 ### Changed
 
 - **The mail list is easier to scan.** Compact rows show the subject, its tags and then the start of the message, so a row tells what it is about without opening it. Unread mail has its sender, subject and date in bold; read rows are shaded. The date column holds one short form per row (the time today, day and month this year, the date before), right-aligned, instead of switching between "11:52 PM" and "Dec 16 3:25 AM"; hover over it for the full date and time. In comfortable rows the star and unread dot move to the left beside the checkbox. Tags no longer add a line to a row. See [Mail](docs/mail.md#tags-and-the-archive).
