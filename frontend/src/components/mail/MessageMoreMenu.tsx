@@ -12,7 +12,7 @@ import { useTranslations } from "@/lib/i18n";
 import { shortcutHint, useShortcutBindings } from "@/lib/shortcuts/useShortcutBindings";
 
 const ITEM_CLASS =
-  "flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none active:bg-accent/70 disabled:pointer-events-none disabled:opacity-40";
+  "flex w-full items-center gap-2 px-3 py-1.5 text-left [&>svg]:shrink-0 text-sm transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none active:bg-accent/70 disabled:pointer-events-none disabled:opacity-40";
 
 /** A bar button moved into the menu when the bar runs out of room. */
 export interface MoreMenuExtraItem {
@@ -182,7 +182,7 @@ export function MessageMoreMenu({
           ref={menuRef}
           role="menu"
           aria-label={label}
-          className="absolute right-0 top-full z-50 mt-1 min-w-[200px] rounded-md border border-border bg-popover py-1 shadow-md"
+          className="absolute right-0 top-full z-50 mt-1 w-max min-w-[200px] max-w-[calc(100vw-1rem)] rounded-md border border-border bg-popover py-1 shadow-md"
         >
           {extraItems.map((item) => (
             <button key={item.key} type="button" role="menuitem" data-menu-item data-overflow-item={item.key} onClick={() => run(item.onSelect)} className={ITEM_CLASS}>
@@ -275,7 +275,7 @@ export function MessageMoreMenu({
           ref={daysRef}
           role="menu"
           aria-label={tf("remindIfNoReply")}
-          className="absolute right-0 top-full z-50 mt-1 min-w-[220px] rounded-md border border-border bg-popover py-1 shadow-md"
+          className="absolute right-0 top-full z-50 mt-1 w-max min-w-[220px] max-w-[calc(100vw-1rem)] rounded-md border border-border bg-popover py-1 shadow-md"
         >
           <div className="px-3 pb-1 pt-0.5 text-xs font-medium text-muted-foreground">{tf("remindIfNoReply")}</div>
           {FOLLOW_UP_DAYS.map((d) => (
@@ -297,7 +297,7 @@ export function MessageMoreMenu({
       )}
 
       {pickerOpen && (
-        <div className="absolute right-0 top-full z-50 mt-1 min-w-[220px] rounded-md border border-border bg-popover shadow-md">
+        <div className="absolute right-0 top-full z-50 mt-1 w-max min-w-[220px] max-w-[calc(100vw-1rem)] rounded-md border border-border bg-popover shadow-md">
           <SnoozePicker
             onPick={(at) => {
               onSnoozeOpenChange(false);
