@@ -186,6 +186,8 @@
       "archiveByYearDescription": "Näytä Arkisto-kansion vuodet sen alla kansioluettelossa, kunkin viestimäärän kanssa. Vuosi avaa arkiston viestit kyseiseltä vuodelta.",
       "inboxByAccount": "Näytä saapuneet tileittäin",
       "inboxByAccountDescription": "Saapuneisiin toimittavat yhdistetyt tilit näkyvät kansioluettelossa sen alla, kukin lukemattomine viesteineen. Tili avaa saapuneiden viestit, jotka kuuluvat sille: sen osoitteisiin lähetetyt, muuten sen noutamat. Pois päältä jokainen viesti näyttää sen sijaan tilinsä.",
+      "accountDots": "Tilien värit",
+      "accountDotsDescription": "Kun saapuneet-kansio sekoittaa usean tilin postia, värillinen piste rivin alussa näyttää, mille tilille viesti tuli. Kunkin tilin väri valitaan sen kortilla kohdassa Asetukset → Tilit; pois päältä pisteitä ei näytetä ja värit säilyvät.",
       "markRead": "Merkitse luetuksi",
       "markReadDescription": "Milloin avattu viesti merkitään luetuksi. Jos siirryt eteenpäin ennen sitä, viesti jää lukemattomaksi.",
       "markReadOnOpen": "Avattaessa",
@@ -1245,6 +1247,11 @@
         "description": "Saapuneiden viestit yhdistetyn tilin mukaan kansioluettelossa",
         "keywords": "saapuneet, tilit, lähteet, kansiot"
       },
+      "accountDots": {
+        "label": "Tilien värit",
+        "description": "Värilliset pisteet kunkin tilin postille saapuneissa",
+        "keywords": "tili, väri, piste, yhdistetty saapuneet, tilit"
+      },
       "markRead": {
         "label": "Merkitse luetuksi",
         "description": "Milloin avattu viesti merkitään luetuksi",
@@ -1723,6 +1730,12 @@
       "newFolder": "Uusi kansio…",
       "folderName": "Kansion nimi",
       "folderNamePlaceholder": "esim. Työ",
+      "colour": "Väri saapuneissa",
+      "colourHint": "Merkitsee tämän tilin postin pisteellä, kun saapuneet näyttää usean tilin postia.",
+      "colourAuto": "Automaattinen",
+      "colourAutoHint": "Väri, jota millään muulla tilillä ei ole",
+      "colourNone": "Ei pistettä",
+      "mailboxColourHint": "Merkitsee tämän postilaatikon omiin osoitteisiin tulleen postin pisteellä, kun saapuneet näyttää myös yhdistettyjen tilien postia.",
       "deliverySieve": "Suodattimesi (Sieve) päättävät, minne noudettu posti menee, kuten minkä tahansa saapuvan postin kohdalla; yllä olevaa kansiota käytetään vain, kun suodattimet ovat pois käytöstä. Roskaposti menee Roskaposti-kansioon.",
       "deliveryFolder": "Noudettu posti menee suoraan tähän kansioon (se luodaan, jos se puuttuu) palvelimen suodattimien ohi. Roskaposti menee Roskaposti-kansioon.",
       "calendar": "Kalenteri",

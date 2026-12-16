@@ -186,6 +186,8 @@
       "archiveByYearDescription": "Elenca gli anni della cartella Archivio sotto di essa nell'elenco delle cartelle, ognuno con il numero di messaggi. Un anno apre i messaggi dell'archivio di quell'anno.",
       "inboxByAccount": "Mostra la posta in arrivo per account",
       "inboxByAccountDescription": "Gli account collegati che consegnano nella posta in arrivo compaiono sotto di essa nell'elenco delle cartelle, ciascuno con i suoi messaggi non letti. Un account apre la posta in arrivo che gli appartiene: quella inviata a uno dei suoi indirizzi, altrimenti quella che ha scaricato. Disattivato, ogni messaggio mostra invece il suo account.",
+      "accountDots": "Colori degli account",
+      "accountDotsDescription": "Dove la posta in arrivo mescola la posta di più account, un punto colorato all'inizio di ogni riga indica a quale account è arrivata. Il colore di ogni account si sceglie nella sua scheda in Impostazioni → Account; disattivato, i punti non vengono mostrati e i colori restano salvati.",
       "markRead": "Segna come letto",
       "markReadDescription": "Quando un messaggio aperto viene segnato come letto. Se passi oltre prima, resta da leggere.",
       "markReadOnOpen": "All'apertura",
@@ -1245,6 +1247,11 @@
         "description": "La posta in arrivo per account collegato nell'elenco delle cartelle",
         "keywords": "posta in arrivo, account, origini, cartelle"
       },
+      "accountDots": {
+        "label": "Colori degli account",
+        "description": "Punti colorati per la posta di ogni account nella posta in arrivo",
+        "keywords": "account, colore, punto, posta unificata"
+      },
       "markRead": {
         "label": "Segna come letto",
         "description": "Quando un messaggio aperto viene segnato come letto",
@@ -1723,6 +1730,12 @@
       "newFolder": "Nuova cartella…",
       "folderName": "Nome cartella",
       "folderNamePlaceholder": "ad es. Lavoro",
+      "colour": "Colore nella posta in arrivo",
+      "colourHint": "Segna la posta di questo account con un punto dove la posta in arrivo mostra la posta di più account.",
+      "colourAuto": "Automatico",
+      "colourAutoHint": "Un colore che nessun altro account ha",
+      "colourNone": "Nessun punto",
+      "mailboxColourHint": "Segna con un punto la posta inviata agli indirizzi propri di questa casella dove la posta in arrivo mostra anche la posta degli account collegati.",
       "deliverySieve": "I tuoi filtri (Sieve) decidono dove va la posta recuperata, come per qualsiasi posta in arrivo; la cartella qui sopra viene usata solo con i filtri disattivati. Lo spam va in Spam.",
       "deliveryFolder": "La posta recuperata va direttamente in questa cartella (creata se manca), senza passare dai filtri lato server. Lo spam va in Spam.",
       "calendar": "Calendario",

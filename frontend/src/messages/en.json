@@ -186,6 +186,8 @@
       "archiveByYearDescription": "List the years of the Archive folder under it in the folder list, each with its number of messages. A year opens the archive's messages from that year.",
       "inboxByAccount": "Show the inbox by account",
       "inboxByAccountDescription": "List the connected accounts that deliver into the Inbox under it in the folder list, each with its unread messages. An account opens the Inbox's mail that belongs to it: mail sent to one of its addresses, else mail it fetched. Switched off, each message shows its account instead.",
+      "accountDots": "Account colours",
+      "accountDotsDescription": "Where the inbox mixes mail of several accounts, a coloured dot at the start of each row shows which account it came to. Each account's colour is chosen on its card in Settings → Accounts; switched off, no dots are shown and the colours are kept.",
       "markRead": "Mark as read",
       "markReadDescription": "When an opened message is marked as read. Moving on before then leaves it unread.",
       "markReadOnOpen": "On open",
@@ -1245,6 +1247,11 @@
         "description": "The Inbox's mail per connected account in the folder list",
         "keywords": "inbox, accounts, sources, folders"
       },
+      "accountDots": {
+        "label": "Account colours",
+        "description": "Coloured dots for each account's mail in the inbox",
+        "keywords": "account, colour, color, dot, merged inbox, accounts"
+      },
       "markRead": {
         "label": "Mark as read",
         "description": "When an opened message is marked as read",
@@ -1723,6 +1730,12 @@
       "newFolder": "New folder…",
       "folderName": "Folder name",
       "folderNamePlaceholder": "e.g. Work",
+      "colour": "Colour in the inbox",
+      "colourHint": "Marks this account's mail with a dot where the inbox shows mail of several accounts.",
+      "colourAuto": "Automatic",
+      "colourAutoHint": "A colour no other account has",
+      "colourNone": "No dot",
+      "mailboxColourHint": "Marks mail sent to this mailbox's own addresses with a dot where the inbox also shows mail of connected accounts.",
       "deliverySieve": "Your filters (Sieve) decide where fetched mail goes, as for any incoming mail; the folder above is only used with filters off. Spam goes to Junk.",
       "deliveryFolder": "Fetched mail goes straight into this folder (made if it is missing), past your server-side filters. Spam goes to Junk.",
       "calendar": "Calendar",

@@ -186,6 +186,8 @@
       "archiveByYearDescription": "Muestra los años de la carpeta Archivo debajo de ella en la lista de carpetas, cada uno con su número de mensajes. Un año abre los mensajes archivados de ese año.",
       "inboxByAccount": "Mostrar la bandeja de entrada por cuenta",
       "inboxByAccountDescription": "Las cuentas conectadas que entregan en la bandeja de entrada aparecen debajo de ella en la lista de carpetas, cada una con sus mensajes no leídos. Una cuenta abre el correo de la bandeja de entrada que le pertenece: el enviado a una de sus direcciones o, si no, el que ella recogió. Desactivado, cada mensaje muestra en su lugar su cuenta.",
+      "accountDots": "Colores de cuenta",
+      "accountDotsDescription": "Donde la bandeja de entrada mezcla correo de varias cuentas, un punto de color al inicio de cada fila indica a qué cuenta llegó. El color de cada cuenta se elige en su tarjeta en Ajustes → Cuentas; desactivado, no se muestran puntos y los colores se conservan.",
       "markRead": "Marcar como leído",
       "markReadDescription": "Cuándo se marca como leído un mensaje abierto. Si pasas a otro antes, sigue sin leer.",
       "markReadOnOpen": "Al abrir",
@@ -1245,6 +1247,11 @@
         "description": "El correo de la bandeja de entrada por cuenta conectada en la lista de carpetas",
         "keywords": "bandeja de entrada, cuentas, orígenes, carpetas"
       },
+      "accountDots": {
+        "label": "Colores de cuenta",
+        "description": "Puntos de color para el correo de cada cuenta en la bandeja de entrada",
+        "keywords": "cuenta, color, punto, bandeja unificada, cuentas"
+      },
       "markRead": {
         "label": "Marcar como leído",
         "description": "Cuándo se marca como leído un mensaje abierto",
@@ -1723,6 +1730,12 @@
       "newFolder": "Carpeta nueva…",
       "folderName": "Nombre de la carpeta",
       "folderNamePlaceholder": "p. ej. Trabajo",
+      "colour": "Color en la bandeja de entrada",
+      "colourHint": "Marca el correo de esta cuenta con un punto donde la bandeja de entrada muestra correo de varias cuentas.",
+      "colourAuto": "Automático",
+      "colourAutoHint": "Un color que ninguna otra cuenta tiene",
+      "colourNone": "Sin punto",
+      "mailboxColourHint": "Marca con un punto el correo enviado a las direcciones propias de este buzón donde la bandeja de entrada también muestra correo de cuentas conectadas.",
       "deliverySieve": "Tus filtros (Sieve) deciden adónde va el correo recogido, como con cualquier correo entrante; la carpeta de arriba solo se usa con los filtros desactivados. El spam va a Correo no deseado.",
       "deliveryFolder": "El correo recogido va directamente a esta carpeta (se crea si no existe), sin pasar por tus filtros del servidor. El spam va a Correo no deseado.",
       "calendar": "Calendario",

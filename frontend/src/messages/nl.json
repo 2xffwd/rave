@@ -186,6 +186,8 @@
       "archiveByYearDescription": "De jaren van de map Archief eronder in de mappenlijst tonen, elk met het aantal berichten. Een jaar opent de berichten uit het archief van dat jaar.",
       "inboxByAccount": "Postvak IN per account tonen",
       "inboxByAccountDescription": "De gekoppelde accounts die in Postvak IN bezorgen, staan eronder in de mappenlijst, elk met zijn ongelezen berichten. Een account opent de mail in Postvak IN die erbij hoort: mail aan een van zijn adressen, anders mail die het heeft opgehaald. Uitgeschakeld toont elk bericht in plaats daarvan zijn account.",
+      "accountDots": "Accountkleuren",
+      "accountDotsDescription": "Waar het Postvak IN mail van meerdere accounts mengt, toont een gekleurde stip aan het begin van elke rij bij welk account die binnenkwam. De kleur van elk account kies je op de kaart in Instellingen → Accounts; uitgeschakeld worden geen stippen getoond en blijven de kleuren bewaard.",
       "markRead": "Markeren als gelezen",
       "markReadDescription": "Wanneer een geopend bericht als gelezen wordt gemarkeerd. Ga je eerder verder, dan blijft het ongelezen.",
       "markReadOnOpen": "Bij openen",
@@ -1245,6 +1247,11 @@
         "description": "De mail in Postvak IN per gekoppeld account in de mappenlijst",
         "keywords": "postvak in, accounts, bronnen, mappen"
       },
+      "accountDots": {
+        "label": "Accountkleuren",
+        "description": "Gekleurde stippen voor de mail van elk account in het Postvak IN",
+        "keywords": "account, kleur, stip, gecombineerd postvak, accounts"
+      },
       "markRead": {
         "label": "Markeren als gelezen",
         "description": "Wanneer een geopend bericht als gelezen wordt gemarkeerd",
@@ -1723,6 +1730,12 @@
       "newFolder": "Nieuwe map…",
       "folderName": "Mapnaam",
       "folderNamePlaceholder": "bijv. Werk",
+      "colour": "Kleur in het Postvak IN",
+      "colourHint": "Markeert de mail van dit account met een stip waar het Postvak IN mail van meerdere accounts toont.",
+      "colourAuto": "Automatisch",
+      "colourAutoHint": "Een kleur die geen ander account heeft",
+      "colourNone": "Geen stip",
+      "mailboxColourHint": "Markeert mail aan de eigen adressen van deze mailbox met een stip waar het Postvak IN ook mail van gekoppelde accounts toont.",
       "deliverySieve": "Je filters (Sieve) bepalen waar opgehaalde e-mail terechtkomt, net als bij alle binnenkomende e-mail; de map hierboven wordt alleen gebruikt als filters uit staan. Spam gaat naar Spam.",
       "deliveryFolder": "Opgehaalde e-mail gaat rechtstreeks naar deze map (gemaakt als hij ontbreekt), langs je serverfilters heen. Spam gaat naar Spam.",
       "calendar": "Agenda",

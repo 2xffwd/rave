@@ -186,6 +186,8 @@
       "archiveByYearDescription": "Visa arkivmappens år under den i mapplistan, vart och ett med antal meddelanden. Ett år öppnar arkivets meddelanden från det året.",
       "inboxByAccount": "Visa inkorgen per konto",
       "inboxByAccountDescription": "Lista de anslutna konton som levererar till Inkorgen under den i mapplistan, vart och ett med sina olästa meddelanden. Ett konto öppnar inkorgens e-post som hör till det: e-post till någon av dess adresser, annars e-post det hämtat. Avstängt visar i stället varje meddelande sitt konto.",
+      "accountDots": "Färgprickar per konto",
+      "accountDotsDescription": "Där inkorgen blandar post från flera konton visar en färgad prick i början av varje rad vilket konto den kom till. Varje kontos färg väljs på dess kort under Inställningar → Konton; avslaget visas inga prickar och färgerna sparas.",
       "markRead": "Markera som läst",
       "markReadDescription": "När ett öppnat meddelande markeras som läst. Går du vidare innan dess förblir det oläst.",
       "markReadOnOpen": "När det öppnas",
@@ -1245,6 +1247,11 @@
         "description": "Inkorgens e-post per anslutet konto i mapplistan",
         "keywords": "inkorg, konton, källor, mappar"
       },
+      "accountDots": {
+        "label": "Färgprickar per konto",
+        "description": "Färgade prickar för varje kontos post i inkorgen",
+        "keywords": "färg, prick, samlad inkorg, kontofärg"
+      },
       "markRead": {
         "label": "Markera som läst",
         "description": "När ett öppnat meddelande markeras som läst",
@@ -1723,6 +1730,12 @@
       "newFolder": "Ny mapp…",
       "folderName": "Mappens namn",
       "folderNamePlaceholder": "t.ex. Jobb",
+      "colour": "Färg i inkorgen",
+      "colourHint": "Markerar det här kontots post med en prick där inkorgen visar post från flera konton.",
+      "colourAuto": "Automatisk",
+      "colourAutoHint": "En färg som inget annat konto har",
+      "colourNone": "Ingen prick",
+      "mailboxColourHint": "Markerar post till den här brevlådans egna adresser med en prick där inkorgen också visar post från anslutna konton.",
       "deliverySieve": "Dina filter (Sieve) avgör var hämtad e-post hamnar, som för all inkommande e-post. Mappen ovan används bara när filtren är avstängda. Skräppost hamnar i Skräp.",
       "deliveryFolder": "Hämtad e-post läggs direkt i den här mappen (som skapas om den saknas), förbi dina serverfilter. Skräppost hamnar i Skräp.",
       "calendar": "Kalender",

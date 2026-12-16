@@ -9,6 +9,7 @@ import type { Identity } from "@/types/identity";
 import { StatusBadge } from "../SettingsUi";
 import { AddressSummary } from "./AddressSummary";
 import { AutoEmpty } from "./AutoEmpty";
+import { MailboxColourRow } from "./AccountColour";
 import { CardShell, ServiceChip } from "./CardShell";
 import { MAILBOX_KEY } from "./model";
 
@@ -81,6 +82,7 @@ export function MailboxCard({
           <StatusBadge tone="ok">{t("signedIn")}</StatusBadge>
         </div>
         <AutoEmpty />
+        <MailboxColourRow />
         <div className="space-y-1 px-4 py-3 text-xs text-muted-foreground">
           <p>{t.rich("signInHint", { link: (chunks) => <TabLink tab="signin">{chunks}</TabLink> })}</p>
           <p className="flex flex-wrap gap-x-2" data-testid="mailbox-links">

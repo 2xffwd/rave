@@ -186,6 +186,8 @@
       "archiveByYearDescription": "Die Jahre des Archivordners darunter in der Ordnerliste anzeigen, jeweils mit der Anzahl der Nachrichten. Ein Jahr öffnet die archivierten Nachrichten aus diesem Jahr.",
       "inboxByAccount": "Posteingang nach Konten aufteilen",
       "inboxByAccountDescription": "Die verbundenen Konten, die in den Posteingang zustellen, stehen in der Ordnerliste darunter, jeweils mit ihren ungelesenen Nachrichten. Ein Konto öffnet die Mail im Posteingang, die zu ihm gehört: Mail an eine seiner Adressen, sonst von ihm abgerufene Mail. Ausgeschaltet zeigt stattdessen jede Nachricht ihr Konto.",
+      "accountDots": "Kontofarben",
+      "accountDotsDescription": "Wo der Posteingang Mails mehrerer Konten mischt, zeigt ein farbiger Punkt am Anfang jeder Zeile, an welches Konto sie ging. Die Farbe jedes Kontos wird auf seiner Karte unter Einstellungen → Konten gewählt; ausgeschaltet werden keine Punkte gezeigt, die Farben bleiben erhalten.",
       "markRead": "Als gelesen markieren",
       "markReadDescription": "Wann eine geöffnete Nachricht als gelesen markiert wird. Wechselst du vorher weiter, bleibt sie ungelesen.",
       "markReadOnOpen": "Beim Öffnen",
@@ -1245,6 +1247,11 @@
         "description": "Die Mail im Posteingang pro verbundenem Konto in der Ordnerliste",
         "keywords": "posteingang, konten, quellen, ordner"
       },
+      "accountDots": {
+        "label": "Kontofarben",
+        "description": "Farbige Punkte für die Mails jedes Kontos im Posteingang",
+        "keywords": "Konto, Farbe, Punkt, gemeinsamer Posteingang, Konten"
+      },
       "markRead": {
         "label": "Als gelesen markieren",
         "description": "Wann eine geöffnete Nachricht als gelesen markiert wird",
@@ -1723,6 +1730,12 @@
       "newFolder": "Neuer Ordner…",
       "folderName": "Ordnername",
       "folderNamePlaceholder": "z. B. Arbeit",
+      "colour": "Farbe im Posteingang",
+      "colourHint": "Markiert die Mails dieses Kontos mit einem Punkt, wo der Posteingang Mails mehrerer Konten zeigt.",
+      "colourAuto": "Automatisch",
+      "colourAutoHint": "Eine Farbe, die kein anderes Konto hat",
+      "colourNone": "Kein Punkt",
+      "mailboxColourHint": "Markiert Mails an die eigenen Adressen dieses Postfachs mit einem Punkt, wo der Posteingang auch Mails verbundener Konten zeigt.",
       "deliverySieve": "Deine Filter (Sieve) entscheiden, wohin abgerufene E-Mails gehen, wie bei jeder eingehenden E-Mail; der Ordner oben wird nur bei ausgeschalteten Filtern verwendet. Spam geht in Junk.",
       "deliveryFolder": "Abgerufene E-Mails gehen direkt in diesen Ordner (er wird angelegt, falls er fehlt), an deinen serverseitigen Filtern vorbei. Spam geht in Junk.",
       "calendar": "Kalender",

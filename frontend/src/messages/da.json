@@ -186,6 +186,8 @@
       "archiveByYearDescription": "Vis årene i mappen Arkiv under den i mappelisten, hver med sit antal beskeder. Et år åbner arkivets beskeder fra det år.",
       "inboxByAccount": "Vis indbakken efter konto",
       "inboxByAccountDescription": "Vis de forbundne konti, der leverer til indbakken, under den i mappelisten, hver med sine ulæste beskeder. En konto åbner indbakkens mail, der hører til den: mail til en af dens adresser, ellers mail den har hentet. Slået fra viser hver besked i stedet sin konto.",
+      "accountDots": "Kontofarver",
+      "accountDotsDescription": "Hvor indbakken blander post fra flere konti, viser en farvet prik i starten af hver række, hvilken konto den kom til. Hver kontos farve vælges på dens kort under Indstillinger → Konti; slået fra vises ingen prikker, og farverne gemmes.",
       "markRead": "Markér som læst",
       "markReadDescription": "Hvornår en åbnet besked markeres som læst. Går du videre før da, forbliver den ulæst.",
       "markReadOnOpen": "Ved åbning",
@@ -1245,6 +1247,11 @@
         "description": "Indbakkens mail pr. forbundet konto i mappelisten",
         "keywords": "indbakke, konti, kilder, mapper"
       },
+      "accountDots": {
+        "label": "Kontofarver",
+        "description": "Farvede prikker for hver kontos post i indbakken",
+        "keywords": "konto, farve, prik, samlet indbakke, konti"
+      },
       "markRead": {
         "label": "Markér som læst",
         "description": "Hvornår en åbnet besked markeres som læst",
@@ -1723,6 +1730,12 @@
       "newFolder": "Ny mappe…",
       "folderName": "Mappenavn",
       "folderNamePlaceholder": "f.eks. Arbejde",
+      "colour": "Farve i indbakken",
+      "colourHint": "Markerer denne kontos post med en prik, hvor indbakken viser post fra flere konti.",
+      "colourAuto": "Automatisk",
+      "colourAutoHint": "En farve, som ingen anden konto har",
+      "colourNone": "Ingen prik",
+      "mailboxColourHint": "Markerer post til denne postkasses egne adresser med en prik, hvor indbakken også viser post fra forbundne konti.",
       "deliverySieve": "Dine filtre (Sieve) bestemmer, hvor hentet mail havner, som for al anden indgående mail; mappen ovenfor bruges kun, når filtre er slået fra. Spam går til Spam.",
       "deliveryFolder": "Hentet mail går direkte til denne mappe (oprettes, hvis den mangler), uden om dine filtre på serveren. Spam går til Spam.",
       "calendar": "Kalender",

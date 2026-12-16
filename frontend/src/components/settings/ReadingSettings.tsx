@@ -59,6 +59,7 @@ export function ReadingSettings() {
     }
     if (prefs?.archive_by_year === false) updatePrefs.mutate({ archive_by_year: true });
     if (prefs?.inbox_by_account === false) updatePrefs.mutate({ inbox_by_account: true });
+    if (prefs?.account_dots === false) updatePrefs.mutate({ account_dots: true });
     if (prefs?.light_emails_dark && prefs.light_emails_dark !== "dim") updatePrefs.mutate({ light_emails_dark: "dim" });
     setEmailDim(DEFAULT_EMAIL_DIM);
     if (prefs?.quick_filters != null) updatePrefs.mutate({ quick_filters: null });
@@ -124,6 +125,13 @@ export function ReadingSettings() {
             aria-label={t("inboxByAccount")}
             checked={prefs.inbox_by_account !== false}
             onChange={(on) => updatePrefs.mutate({ inbox_by_account: on })}
+          />
+        </SettingsRow>
+        <SettingsRow id="setting-account-dots" label={t("accountDots")} description={t("accountDotsDescription")}>
+          <Switch
+            aria-label={t("accountDots")}
+            checked={prefs.account_dots !== false}
+            onChange={(on) => updatePrefs.mutate({ account_dots: on })}
           />
         </SettingsRow>
         <SettingsRow id="setting-darken-light-emails" label={t("darkenLightEmails")} description={t("darkenLightEmailsDescription")}>

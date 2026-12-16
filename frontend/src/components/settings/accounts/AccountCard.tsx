@@ -49,6 +49,7 @@ import { formatAgo } from "../format";
 import { CleanupPanel, SUGGESTED_DAYS } from "./CleanupPanel";
 import { DeliverFolderPicker } from "./DeliverFolder";
 import { TrashFolderPicker } from "./TrashFolder";
+import { AccountColourRow } from "./AccountColour";
 import { SignInForm } from "./SignInForm";
 import { AddMailPanel } from "./AddMailPanel";
 import { ImportPanel, importPercent } from "./ImportPanel";
@@ -321,6 +322,7 @@ function ReceiveSettings({ mail, ctx }: { mail: FetchAccount; ctx: AccountsConte
             onChange={(folder) => patch({ deliver_folder: folder })}
           />
         </div>
+        <AccountColourRow id={mail.id} colour={mail.colour} />
         <div className="flex flex-wrap items-center gap-2 py-1">
           <div className="min-w-0 flex-1">
             <CheckRow
@@ -448,7 +450,15 @@ function MailService({ account, ctx }: { account: ConnectedAccount; ctx: Account
 
   if (!ctx.fetchEnabled) {
     // The demo's example accounts: their mail is in the demo already, nothing is fetched.
-    return <ServiceRow icon={Mail} title={t("mail")} description={demo ? td("accountMail") : t("mailUnavailable")} />;
+    return (
+      <ServiceRow icon={Mail} title={t("mail")} description={demo ? td("accountMail") : t("mailUnavailable")}>
+        {demo && mail && (
+          <div className="rounded-md border border-border bg-background px-3">
+            <AccountColourRow id={mail.id} colour={mail.colour} />
+          </div>
+        )}
+      </ServiceRow>
+    );
   }
 
   if (!mail) {

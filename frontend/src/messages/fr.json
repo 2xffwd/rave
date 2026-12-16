@@ -186,6 +186,8 @@
       "archiveByYearDescription": "Lister les années du dossier Archives sous celui-ci dans la liste des dossiers, chacune avec son nombre de messages. Une année ouvre les messages archivés de cette année.",
       "inboxByAccount": "Afficher la boîte de réception par compte",
       "inboxByAccountDescription": "Les comptes connectés qui distribuent dans la boîte de réception figurent sous celle-ci dans la liste des dossiers, chacun avec ses messages non lus. Un compte ouvre les messages de la boîte de réception qui lui appartiennent : ceux envoyés à l'une de ses adresses, sinon ceux qu'il a relevés. Désactivé, chaque message indique à la place son compte.",
+      "accountDots": "Couleurs des comptes",
+      "accountDotsDescription": "Là où la boîte de réception mélange le courrier de plusieurs comptes, un point de couleur en début de ligne indique à quel compte il est arrivé. La couleur de chaque compte se choisit sur sa carte dans Paramètres → Comptes ; désactivé, aucun point n'est affiché et les couleurs sont conservées.",
       "markRead": "Marquer comme lu",
       "markReadDescription": "Quand un message ouvert est marqué comme lu. Passer à un autre avant ce délai le laisse non lu.",
       "markReadOnOpen": "À l’ouverture",
@@ -1245,6 +1247,11 @@
         "description": "Les messages de la boîte de réception par compte connecté dans la liste des dossiers",
         "keywords": "boîte de réception, comptes, sources, dossiers"
       },
+      "accountDots": {
+        "label": "Couleurs des comptes",
+        "description": "Points de couleur pour le courrier de chaque compte dans la boîte de réception",
+        "keywords": "compte, couleur, point, boîte unifiée, comptes"
+      },
       "markRead": {
         "label": "Marquer comme lu",
         "description": "Quand un message ouvert est marqué comme lu",
@@ -1723,6 +1730,12 @@
       "newFolder": "Nouveau dossier…",
       "folderName": "Nom du dossier",
       "folderNamePlaceholder": "par ex. Travail",
+      "colour": "Couleur dans la boîte de réception",
+      "colourHint": "Marque le courrier de ce compte d'un point là où la boîte de réception montre le courrier de plusieurs comptes.",
+      "colourAuto": "Automatique",
+      "colourAutoHint": "Une couleur qu'aucun autre compte n'a",
+      "colourNone": "Aucun point",
+      "mailboxColourHint": "Marque d'un point le courrier envoyé aux adresses propres de cette boîte là où la boîte de réception montre aussi le courrier des comptes connectés.",
       "deliverySieve": "Vos filtres (Sieve) décident où vont les e-mails récupérés, comme pour tout e-mail entrant ; le dossier ci-dessus n’est utilisé que si les filtres sont désactivés. Le spam va dans Indésirables.",
       "deliveryFolder": "Les e-mails récupérés vont directement dans ce dossier (créé s’il n’existe pas), sans passer par vos filtres côté serveur. Le spam va dans Indésirables.",
       "calendar": "Agenda",

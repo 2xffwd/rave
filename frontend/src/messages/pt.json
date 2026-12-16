@@ -186,6 +186,8 @@
       "archiveByYearDescription": "Listar os anos da pasta Arquivo abaixo dela na lista de pastas, cada um com seu número de mensagens. Um ano abre as mensagens do arquivo daquele ano.",
       "inboxByAccount": "Mostrar a caixa de entrada por conta",
       "inboxByAccountDescription": "As contas conectadas que entregam na caixa de entrada aparecem abaixo dela na lista de pastas, cada uma com suas mensagens não lidas. Uma conta abre os e-mails da caixa de entrada que pertencem a ela: os enviados a um de seus endereços, senão os que ela buscou. Desativado, cada mensagem mostra em vez disso a sua conta.",
+      "accountDots": "Cores das contas",
+      "accountDotsDescription": "Onde a caixa de entrada mistura correio de várias contas, um ponto colorido no início de cada linha mostra a que conta chegou. A cor de cada conta escolhe-se no seu cartão em Definições → Contas; desligado, não são mostrados pontos e as cores são mantidas.",
       "markRead": "Marcar como lida",
       "markReadDescription": "Quando uma mensagem aberta é marcada como lida. Se você passar para outra antes disso, ela continua não lida.",
       "markReadOnOpen": "Ao abrir",
@@ -1245,6 +1247,11 @@
         "description": "Os e-mails da caixa de entrada por conta conectada na lista de pastas",
         "keywords": "caixa de entrada, contas, origens, pastas"
       },
+      "accountDots": {
+        "label": "Cores das contas",
+        "description": "Pontos coloridos para o correio de cada conta na caixa de entrada",
+        "keywords": "conta, cor, ponto, caixa unificada, contas"
+      },
       "markRead": {
         "label": "Marcar como lida",
         "description": "Quando uma mensagem aberta é marcada como lida",
@@ -1723,6 +1730,12 @@
       "newFolder": "Nova pasta…",
       "folderName": "Nome da pasta",
       "folderNamePlaceholder": "por ex. Trabalho",
+      "colour": "Cor na caixa de entrada",
+      "colourHint": "Marca o correio desta conta com um ponto onde a caixa de entrada mostra correio de várias contas.",
+      "colourAuto": "Automática",
+      "colourAutoHint": "Uma cor que nenhuma outra conta tem",
+      "colourNone": "Sem ponto",
+      "mailboxColourHint": "Marca com um ponto o correio enviado para os endereços próprios desta caixa onde a caixa de entrada também mostra correio de contas ligadas.",
       "deliverySieve": "Seus filtros (Sieve) decidem para onde vão os e-mails buscados, como para qualquer e-mail recebido; a pasta acima só é usada com os filtros desativados. Spam vai para o Spam.",
       "deliveryFolder": "Os e-mails buscados vão direto para esta pasta (criada se não existir), sem passar pelos seus filtros no servidor. Spam vai para o Spam.",
       "calendar": "Agenda",

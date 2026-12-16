@@ -186,6 +186,8 @@
       "archiveByYearDescription": "List opp årene i Arkiv-mappen under den i mappelisten, hvert med antall meldinger. Et år åpner arkivets meldinger fra det året.",
       "inboxByAccount": "Vis innboksen etter konto",
       "inboxByAccountDescription": "Vis de tilkoblede kontoene som leverer til innboksen, under den i mappelisten, hver med sine uleste meldinger. En konto åpner innboksens e-post som hører til den: e-post til en av adressene dens, ellers e-post den har hentet. Slått av viser i stedet hver melding kontoen sin.",
+      "accountDots": "Kontofarger",
+      "accountDotsDescription": "Der innboksen blander e-post fra flere kontoer, viser en farget prikk i starten av hver rad hvilken konto den kom til. Hver kontos farge velges på kortet under Innstillinger → Kontoer; slått av vises ingen prikker, og fargene beholdes.",
       "markRead": "Merk som lest",
       "markReadDescription": "Når en åpnet melding merkes som lest. Går du videre før det, forblir den ulest.",
       "markReadOnOpen": "Ved åpning",
@@ -1245,6 +1247,11 @@
         "description": "Innboksens e-post per tilkoblet konto i mappelisten",
         "keywords": "innboks, kontoer, kilder, mapper"
       },
+      "accountDots": {
+        "label": "Kontofarger",
+        "description": "Fargede prikker for hver kontos e-post i innboksen",
+        "keywords": "konto, farge, prikk, samlet innboks, kontoer"
+      },
       "markRead": {
         "label": "Merk som lest",
         "description": "Når en åpnet melding merkes som lest",
@@ -1723,6 +1730,12 @@
       "newFolder": "Ny mappe …",
       "folderName": "Mappenavn",
       "folderNamePlaceholder": "f.eks. Jobb",
+      "colour": "Farge i innboksen",
+      "colourHint": "Merker denne kontoens e-post med en prikk der innboksen viser e-post fra flere kontoer.",
+      "colourAuto": "Automatisk",
+      "colourAutoHint": "En farge ingen annen konto har",
+      "colourNone": "Ingen prikk",
+      "mailboxColourHint": "Merker e-post til denne postkassens egne adresser med en prikk der innboksen også viser e-post fra tilkoblede kontoer.",
       "deliverySieve": "Filtrene dine (Sieve) bestemmer hvor hentet e-post havner, som for all innkommende e-post; mappen ovenfor brukes bare når filtrene er av. Søppelpost havner i Søppelpost.",
       "deliveryFolder": "Hentet e-post legges rett i denne mappen (opprettes hvis den mangler), forbi filtrene på serveren. Søppelpost havner i Søppelpost.",
       "calendar": "Kalender",
