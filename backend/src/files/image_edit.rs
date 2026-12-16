@@ -320,7 +320,7 @@ fn overlay(img: DynamicImage, png: &str) -> Result<DynamicImage, EditError> {
         return Err(bad("The overlay is too large"));
     }
     let mut reader = ImageReader::with_format(Cursor::new(&data), ImageFormat::Png);
-    reader.limits(limits());
+    reader.limits(limits(MAX_SIDE, MAX_PIXELS));
     let marks = reader.decode().map_err(|e| match e {
         image::ImageError::Limits(_) => EditError::TooLarge,
         _ => bad("The overlay is not a PNG"),
