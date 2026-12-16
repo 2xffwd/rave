@@ -3528,6 +3528,7 @@
       "linkNotFound": "Este enlace ha caducado o se ha quitado.",
       "linkWrongPassword": "Contraseña incorrecta.",
       "linkLocked": "Demasiadas contraseñas incorrectas. Inténtalo más tarde.",
+      "linkBusy": "El servidor está comprobando muchas contraseñas ahora mismo. Inténtalo de nuevo en un momento.",
       "linkPasswordRequired": "Este enlace necesita su contraseña."
     }
   },

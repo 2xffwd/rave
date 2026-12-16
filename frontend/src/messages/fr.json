@@ -3528,6 +3528,7 @@
       "linkNotFound": "Ce lien a expiré ou a été supprimé.",
       "linkWrongPassword": "Mot de passe erroné.",
       "linkLocked": "Trop de mots de passe erronés. Réessayez plus tard.",
+      "linkBusy": "Le serveur vérifie beaucoup de mots de passe en ce moment. Réessayez dans un instant.",
       "linkPasswordRequired": "Ce lien demande son mot de passe."
     }
   },

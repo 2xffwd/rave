@@ -284,6 +284,38 @@ async fn a_password_must_be_given_first_and_wrong_ones_lock_the_link() {
 }
 
 #[tokio::test]
+async fn wrong_passwords_sent_together_do_not_pass_the_lock() {
+    let e = env(|_| {}).await;
+    let id = e.upload(None, "secret.txt", b"classified").await;
+    let (token, link_id) = e.link(id, json!({ "expires_days": 7, "password": "correct horse" })).await;
+    // Two attempts left before the lock.
+    let t = token.clone();
+    crate::db::server::with_server_db(&e.services.server_db, move |c| {
+        c.execute("UPDATE file_links SET failed_unlocks = ?2 WHERE token = ?1", rusqlite::params![t, crate::files::sharing::LOCK_AFTER - 2])
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .unwrap();
+    let uri = format!("/api/public/files/{token}/unlock");
+    let tries = (0..5).map(|i| {
+        let body = Body::from(json!({ "password": format!("wrong guess {i}") }).to_string());
+        e.send(None, "POST", &uri, &[("content-type", "application/json")], body)
+    });
+    let replies = futures::future::join_all(tries).await;
+    let count = |s: StatusCode| replies.iter().filter(|r| r.0 == s).count();
+    assert_eq!(count(StatusCode::FORBIDDEN), 1, "one wrong password told as such");
+    assert_eq!(count(StatusCode::TOO_MANY_REQUESTS), 4, "the one that locked it and three not checked");
+    // Only the two attempts left were checked (each is in the owner's log).
+    let checked = crate::db::server::with_server_db(&e.services.server_db, move |c| {
+        c.query_row("SELECT COUNT(*) FROM file_share_log WHERE link_id = ?1 AND event LIKE 'link_%lock%'", [link_id], |r| r.get::<_, i64>(0)).map_err(|e| e.to_string())
+    })
+    .await
+    .unwrap();
+    assert_eq!(checked, 2);
+}
+
+#[tokio::test]
 async fn the_download_limit_holds_and_ranges_do_not_get_around_it() {
     let e = env(|_| {}).await;
     let id = e.upload(None, "pic.png", b"\x89PNG\r\n\x1a\n0123456789").await;

@@ -3528,6 +3528,7 @@
       "linkNotFound": "Linkki on vanhentunut tai poistettu.",
       "linkWrongPassword": "Väärä salasana.",
       "linkLocked": "Liian monta väärää salasanaa. Yritä hetken päästä uudelleen.",
+      "linkBusy": "Palvelin tarkistaa juuri nyt monta salasanaa. Yritä hetken päästä uudelleen.",
       "linkPasswordRequired": "Linkki vaatii salasanansa."
     }
   },

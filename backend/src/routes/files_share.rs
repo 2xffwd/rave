@@ -34,6 +34,7 @@ pub mod codes {
     pub const LINK_NOT_FOUND: &str = "LINK_NOT_FOUND";
     pub const LINK_WRONG_PASSWORD: &str = "LINK_WRONG_PASSWORD";
     pub const LINK_LOCKED: &str = "LINK_LOCKED";
+    pub const LINK_BUSY: &str = "LINK_BUSY";
     pub const LINKS_DISABLED: &str = "FILES_LINKS_DISABLED";
     pub const SHARING_DISABLED: &str = "FILES_SHARING_DISABLED";
     pub const LINK_LIMIT: &str = "FILES_LINK_LIMIT";
@@ -712,6 +713,12 @@ pub async fn public_get(services: AppServices, Path(token): Path<String>, Query(
     .into_response())
 }
 
+/// Link password checks running at once, server-wide.
+const MAX_VERIFIES: usize = 2;
+/// How long an unlock waits for its turn before it is refused.
+const VERIFY_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
+static VERIFIES: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(MAX_VERIFIES);
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UnlockBody {
@@ -731,24 +738,35 @@ pub async fn public_unlock(
     let (link, _) = usable_link(&services, &token).await?;
     let now = now();
     let Some(hash) = link.password_hash.clone() else { return Ok(StatusCode::NO_CONTENT.into_response()) };
+    let locked = || status(StatusCode::TOO_MANY_REQUESTS, codes::LINK_LOCKED, "Too many wrong passwords; try again later");
     if link.locked(now) {
-        return Err(status(StatusCode::TOO_MANY_REQUESTS, codes::LINK_LOCKED, "Too many wrong passwords; try again later"));
+        return Err(locked());
     }
+    // Few password checks at once on the whole server (each is Argon2id:
+    // memory and CPU); a request that cannot get its turn soon is refused,
+    // before its attempt is counted.
+    let Ok(Ok(_turn)) = tokio::time::timeout(VERIFY_WAIT, VERIFIES.acquire()).await else {
+        return Err(status(StatusCode::SERVICE_UNAVAILABLE, codes::LINK_BUSY, "Too many password checks right now; try again shortly"));
+    };
+    // Counted before it is checked: guesses sent together cannot all pass
+    // the lock.
+    let id = link.id.clone();
+    let attempt = server(&services, move |c| sh::unlock_attempt(c, &id, now)).await?;
+    let sh::Attempt::Counted { locks } = attempt else { return Err(locked()) };
     let pw = body.password;
     let h = hash.clone();
     let right = pw.len() <= sh::MAX_PASSWORD && tokio::task::spawn_blocking(move || sh::verify_password(&h, &pw)).await.unwrap_or(false);
     let id = link.id.clone();
     let owner = link.owner_hash.clone();
     if !right {
-        let locked = server(&services, move |c| {
-            let locked = sh::unlock_failed(c, &id, now)?;
-            sh::log(c, &owner, Some(&id), None, if locked { "link_locked" } else { "link_unlock_failed" }, None, now);
-            Ok(locked)
+        server(&services, move |c| {
+            sh::log(c, &owner, Some(&id), None, if locks { "link_locked" } else { "link_unlock_failed" }, None, now);
+            Ok(())
         })
         .await?;
-        if locked {
+        if locks {
             tracing::warn!(link = %link.id, "Files: a public link was locked after wrong passwords");
-            return Err(status(StatusCode::TOO_MANY_REQUESTS, codes::LINK_LOCKED, "Too many wrong passwords; try again later"));
+            return Err(locked());
         }
         return Err(status(StatusCode::FORBIDDEN, codes::LINK_WRONG_PASSWORD, "Wrong password"));
     }

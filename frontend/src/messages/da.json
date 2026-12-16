@@ -3528,6 +3528,7 @@
       "linkNotFound": "Linket er udløbet eller fjernet.",
       "linkWrongPassword": "Forkert adgangskode.",
       "linkLocked": "For mange forkerte adgangskoder. Prøv igen om lidt.",
+      "linkBusy": "Serveren kontrollerer mange adgangskoder lige nu. Prøv igen om et øjeblik.",
       "linkPasswordRequired": "Linket kræver sin adgangskode."
     }
   },

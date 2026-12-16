@@ -3528,6 +3528,7 @@
       "linkNotFound": "Deze link is verlopen of verwijderd.",
       "linkWrongPassword": "Verkeerd wachtwoord.",
       "linkLocked": "Te veel verkeerde wachtwoorden. Probeer het later opnieuw.",
+      "linkBusy": "De server controleert op dit moment veel wachtwoorden. Probeer het zo meteen opnieuw.",
       "linkPasswordRequired": "Deze link vraagt zijn wachtwoord."
     }
   },

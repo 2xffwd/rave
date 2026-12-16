@@ -293,27 +293,43 @@ pub fn touch_link(conn: &Connection, link: &Link, now: i64) -> Result<bool, Stri
     Ok(link.last_access_at.is_none_or(|t| now - t >= OPENED_LOG_EVERY))
 }
 
-/// A wrong password. True when the link is locked by it.
-pub fn unlock_failed(conn: &Connection, id: &str, now: i64) -> Result<bool, String> {
-    conn.execute(
-        "UPDATE file_links SET failed_unlocks = failed_unlocks + 1,
-           locked_until = CASE WHEN failed_unlocks + 1 >= ?2 THEN ?3 ELSE locked_until END
-         WHERE id = ?1",
-        params![id, LOCK_AFTER, now + LOCK_SECS],
-    )
-    .map_err(sql)?;
-    let (failed,): (i64,) = conn.query_row("SELECT failed_unlocks FROM file_links WHERE id = ?1", [id], |r| Ok((r.get(0)?,))).map_err(sql)?;
-    if failed >= LOCK_AFTER {
-        // The next round starts after the lock.
-        conn.execute("UPDATE file_links SET failed_unlocks = 0 WHERE id = ?1", [id]).map_err(sql)?;
-        return Ok(true);
-    }
-    Ok(false)
+/// What [`unlock_attempt`] found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Attempt {
+    /// Locked: not counted, and the password must not be checked.
+    Locked,
+    /// Counted; the password may be checked. `locks`: this attempt locked
+    /// the link (a right password lifts that, [`unlock_succeeded`]).
+    Counted { locks: bool },
 }
 
-/// The right password: the count of wrong ones starts again.
+/// Count a password attempt *before* the password is checked, unless the
+/// link is locked (checked and counted in one statement, so guesses sent
+/// together cannot all pass the lock). The [`LOCK_AFTER`]th attempt in a row
+/// locks the link for [`LOCK_SECS`] and the count starts again.
+pub fn unlock_attempt(conn: &Connection, id: &str, now: i64) -> Result<Attempt, String> {
+    let locked_until: Option<Option<i64>> = conn
+        .query_row(
+            "UPDATE file_links SET
+               failed_unlocks = CASE WHEN failed_unlocks + 1 >= ?2 THEN 0 ELSE failed_unlocks + 1 END,
+               locked_until = CASE WHEN failed_unlocks + 1 >= ?2 THEN ?3 ELSE locked_until END
+             WHERE id = ?1 AND (locked_until IS NULL OR locked_until <= ?4)
+             RETURNING locked_until",
+            params![id, LOCK_AFTER, now + LOCK_SECS, now],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(sql)?;
+    Ok(match locked_until {
+        None => Attempt::Locked,
+        Some(until) => Attempt::Counted { locks: until.is_some_and(|t| t > now) },
+    })
+}
+
+/// The right password: the count starts again and a lock its own attempt
+/// set is lifted.
 pub fn unlock_succeeded(conn: &Connection, id: &str) -> Result<(), String> {
-    conn.execute("UPDATE file_links SET failed_unlocks = 0 WHERE id = ?1", [id]).map(|_| ()).map_err(sql)
+    conn.execute("UPDATE file_links SET failed_unlocks = 0, locked_until = NULL WHERE id = ?1", [id]).map(|_| ()).map_err(sql)
 }
 
 // ---------------------------------------------------------------------------
@@ -671,19 +687,28 @@ mod tests {
     }
 
     #[test]
-    fn wrong_passwords_lock_the_link() {
+    fn attempts_are_counted_before_the_check_and_lock_the_link() {
         let c = server();
         let l = link("aa", 1, 1);
         create_link(&c, &l).unwrap();
         let now = 1_800_000_000;
         for _ in 0..LOCK_AFTER - 1 {
-            assert!(!unlock_failed(&c, &l.id, now).unwrap());
+            assert_eq!(unlock_attempt(&c, &l.id, now).unwrap(), Attempt::Counted { locks: false });
         }
-        assert!(unlock_failed(&c, &l.id, now).unwrap());
+        assert_eq!(unlock_attempt(&c, &l.id, now).unwrap(), Attempt::Counted { locks: true });
+        // Locked: nothing more is counted or may be checked.
+        for _ in 0..5 {
+            assert_eq!(unlock_attempt(&c, &l.id, now + 1).unwrap(), Attempt::Locked);
+        }
         let got = link_by_token(&c, &l.token).unwrap().unwrap();
         assert!(got.locked(now));
         assert!(!got.locked(now + LOCK_SECS));
         assert_eq!(got.failed_unlocks, 0);
+        // After the lock a new round; a right password ends it.
+        assert_eq!(unlock_attempt(&c, &l.id, now + LOCK_SECS).unwrap(), Attempt::Counted { locks: false });
+        unlock_succeeded(&c, &l.id).unwrap();
+        let got = link_by_token(&c, &l.token).unwrap().unwrap();
+        assert_eq!((got.failed_unlocks, got.locked_until), (0, None));
     }
 
     #[test]

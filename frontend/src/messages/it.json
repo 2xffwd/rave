@@ -3528,6 +3528,7 @@
       "linkNotFound": "Questo link è scaduto o è stato rimosso.",
       "linkWrongPassword": "Password errata.",
       "linkLocked": "Troppe password errate. Riprova tra un po’.",
+      "linkBusy": "Il server sta verificando molte password in questo momento. Riprova tra poco.",
       "linkPasswordRequired": "Questo link richiede la sua password."
     }
   },

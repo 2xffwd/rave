@@ -3528,6 +3528,7 @@
       "linkNotFound": "Esta ligação expirou ou foi removida.",
       "linkWrongPassword": "Palavra-passe errada.",
       "linkLocked": "Demasiadas palavras-passe erradas. Tente mais tarde.",
+      "linkBusy": "O servidor está a verificar muitas palavras-passe neste momento. Tente novamente daqui a pouco.",
       "linkPasswordRequired": "Esta ligação precisa da sua palavra-passe."
     }
   },

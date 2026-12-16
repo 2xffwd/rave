@@ -180,6 +180,7 @@ export const SERVER_ERROR_KEYS = {
   LINK_NOT_FOUND: "linkNotFound",
   LINK_WRONG_PASSWORD: "linkWrongPassword",
   LINK_LOCKED: "linkLocked",
+  LINK_BUSY: "linkBusy",
   LINK_PASSWORD_REQUIRED: "linkPasswordRequired",
 } as const;
 

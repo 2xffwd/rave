@@ -3528,6 +3528,7 @@
       "linkNotFound": "Länken har gått ut eller tagits bort.",
       "linkWrongPassword": "Fel lösenord.",
       "linkLocked": "För många felaktiga lösenord. Försök igen om en stund.",
+      "linkBusy": "Servern kontrollerar många lösenord just nu. Försök igen om en stund.",
       "linkPasswordRequired": "Länken kräver sitt lösenord."
     }
   },
