@@ -161,6 +161,9 @@ export function sanitizeNoteHtml(html: string): string {
     ALLOWED_TAGS: TAGS,
     ALLOWED_ATTR: [...ATTRS, "loading", "rel", "target", "data-note-link"],
     ALLOW_DATA_ATTR: false,
+    // Values that are no address (a checklist's box, merged table cells, a list's first number):
+    // without this DOMPurify holds them to the URI pattern below and drops them.
+    ADD_URI_SAFE_ATTR: ["type", "checked", "disabled", "colspan", "rowspan", "start"],
     // The schemes are checked in the hook (safeNoteHref); this only lets note: and attachment: reach it.
     ALLOWED_URI_REGEXP: /^(?:https?:|mailto:|note:|attachment:|#|\/)/i,
   });

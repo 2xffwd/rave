@@ -61,6 +61,14 @@ describe("noteBlocks", () => {
     expect(out).not.toContain("https://example.com/t.png");
   });
 
+  it("shows checklists, merged cells and a list's first number", () => {
+    const out = html('- [ ] todo\n- [x] done\n\n3. three\n\n<table><tr><td colspan="2" rowspan="3">a</td></tr></table>');
+    expect(out).toMatch(/<input[^>]*type="checkbox"/);
+    expect(out).toMatch(/<input[^>]*checked=""[^>]*>\s*done/);
+    expect(out).toContain('<ol start="3">');
+    expect(out).toContain('colspan="2" rowspan="3"');
+  });
+
   it("keeps Mermaid blocks apart for the diagram", () => {
     const blocks = noteBlocks("# Plan\n\n```mermaid\ngraph TD; A-->B\n```\n\nAfter");
     expect(blocks.map((b) => b.kind)).toEqual(["html", "mermaid", "html"]);
