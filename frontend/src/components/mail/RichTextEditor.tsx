@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useEditor, useEditorState, EditorContent, type AnyExtension, type JSONContent } from "@tiptap/react";
+import { useEditor, useEditorState, EditorContent, type AnyExtension, type Editor, type JSONContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Link from "@tiptap/extension-link";
 import Image from "@tiptap/extension-image";
@@ -79,10 +79,24 @@ const IMAGE_WIDTHS = ["25%", "50%", "100%"] as const;
  * kept only where `isAllowedUri` says, and the document after each change.
  */
 export interface NotesEditorOptions {
-  /** What the document holds besides the editor's own (checklists). */
+  /** What the document holds besides the editor's own (checklists, tables, colours, code). */
   extensions: AnyExtension[];
   isAllowedUri: (url: string) => boolean;
   onDoc: (doc: JSONContent) => void;
+  /** Pasted HTML before the editor reads it (Notes drop a code theme's colours). */
+  pasteHtml?: (html: string) => string;
+  /** The editor, once made (null when it goes): Notes move the cursor into it from the title. */
+  onEditor?: (editor: Editor | null) => void;
+  /** The notes' own toolbar, in place of the editor's (it is given the link dialog and the picture button). */
+  toolbar?: (editor: Editor, parts: NotesToolbarParts) => React.ReactNode;
+}
+
+/** What RichTextEditor lends a notes toolbar. */
+export interface NotesToolbarParts {
+  /** Opens the link dialog for the selection. */
+  link: () => void;
+  /** The Insert image button (with its menu), or null without uploads. */
+  imageButton: React.ReactNode;
 }
 
 interface RichTextEditorProps {
@@ -109,9 +123,13 @@ interface RichTextEditorProps {
   templates?: { to: string; subject: string; onSubject: (subject: string) => void };
   /** Notes' editor (see NotesEditorOptions); mail's otherwise. */
   notes?: NotesEditorOptions;
+  /** Shown above the text, scrolling with it (a note's title). */
+  header?: React.ReactNode;
+  /** Classes of the text's column (a note's width). */
+  bodyClassName?: string;
 }
 
-function ToolbarButton({
+export function ToolbarButton({
   onClick,
   active,
   disabled,
@@ -154,6 +172,8 @@ export function RichTextEditor({
   compact = false,
   templates,
   notes,
+  header,
+  bodyClassName,
 }: RichTextEditorProps) {
   const t = useTranslations("compose.editor");
   const tCompose = useTranslations("compose");
@@ -226,7 +246,7 @@ export function RichTextEditor({
     onDocRef.current = notes?.onDoc;
   });
   // Notes' form is chosen when the editor is made; it does not change while it lives.
-  const [notesForm] = useState(() => (notes ? { extensions: notes.extensions, isAllowedUri: notes.isAllowedUri } : null));
+  const [notesForm] = useState(() => (notes ? { extensions: notes.extensions, isAllowedUri: notes.isAllowedUri, pasteHtml: notes.pasteHtml } : null));
   const editor = useEditor({
     immediatelyRender: true,
     extensions: [
@@ -234,6 +254,8 @@ export function RichTextEditor({
         heading: notesForm ? { levels: [1, 2, 3, 4, 5, 6] } : false,
         link: false,
         underline: false,
+        // Notes bring their own (code that may also be bold or a link; code blocks with Mermaid).
+        ...(notesForm ? { code: false, codeBlock: false } : {}),
       }),
       Link.configure({
         openOnClick: false,
@@ -260,6 +282,7 @@ export function RichTextEditor({
       onDocRef.current?.(editor.getJSON());
     },
     editorProps: {
+      ...(notesForm?.pasteHtml ? { transformPastedHTML: notesForm.pasteHtml } : {}),
       handlePaste: (_view, event) => {
         if (!takeImageFiles(event.clipboardData?.files)) return false;
         event.preventDefault();
@@ -278,6 +301,15 @@ export function RichTextEditor({
       },
     },
   });
+
+  const onEditorRef = useRef(notes?.onEditor);
+  useEffect(() => {
+    onEditorRef.current = notes?.onEditor;
+  });
+  useEffect(() => {
+    onEditorRef.current?.(editor);
+    return () => onEditorRef.current?.(null);
+  }, [editor]);
 
   // Prevent running until editor is fully initialized
   useEffect(() => {
@@ -418,9 +450,59 @@ export function RichTextEditor({
 
   if (!editor) return null;
 
+  const imageButton = (
+    <>
+        {imageMenuOpen && imageSources && (
+        <ImageSourceMenu
+          anchor={imageAnchorRef}
+          files={imageSources.files}
+          immich={imageSources.immich}
+          onPick={pickImageSource}
+          onClose={closeImageMenu}
+        />
+      )}
+      {onImageUpload && imageMenu ? (
+          <span ref={imageAnchorRef} className="inline-flex">
+            <ToolbarButton
+              onClick={() => setImageMenuOpen((o) => !o)}
+              active={imageMenuOpen}
+              disabled={fetchingImages}
+              title={t("insertImage")}
+            >
+              {fetchingImages ? <Loader2 className="size-4 animate-spin" /> : <ImageIcon className="size-4" />}
+            </ToolbarButton>
+          </span>
+        ) : onImageUpload ? (
+          <ToolbarButton
+            onClick={() => imageInputRef.current?.click()}
+            title={t("insertImage")}
+          >
+            <ImageIcon className="size-4" />
+          </ToolbarButton>
+        ) : (
+          imageUploadLocked && (
+            <DemoLocked reason="lockedUploads" note="popover" align="start">
+              {(locked) => (
+                <button
+                  type="button"
+                  aria-label={t("insertImage")}
+                  className={cn("rounded p-1.5 text-muted-foreground", LOCKED_CLASS)}
+                  {...locked}
+                >
+                  <ImageIcon className="size-4" />
+                </button>
+              )}
+            </DemoLocked>
+          )
+        )}
+    </>
+  );
+
   return (
     <div className={cn("flex flex-col", className)}>
-      {/* Toolbar */}
+      {notes?.toolbar ? (
+        notes.toolbar(editor, { link: handleLink, imageButton: onImageUpload ? imageButton : null })
+      ) : (
       <div className={cn("flex items-center gap-0.5 overflow-x-auto border-b border-border/50 px-3 [scrollbar-width:none]", compact ? "py-1" : "py-1.5")}>
         <ToolbarButton
           onClick={() => editor.chain().focus().toggleBold().run()}
@@ -464,50 +546,9 @@ export function RichTextEditor({
           <LinkIcon className="size-4" />
         </ToolbarButton>
 
-        {onImageUpload && imageMenu ? (
-          <span ref={imageAnchorRef} className="inline-flex">
-            <ToolbarButton
-              onClick={() => setImageMenuOpen((o) => !o)}
-              active={imageMenuOpen}
-              disabled={fetchingImages}
-              title={t("insertImage")}
-            >
-              {fetchingImages ? <Loader2 className="size-4 animate-spin" /> : <ImageIcon className="size-4" />}
-            </ToolbarButton>
-          </span>
-        ) : onImageUpload ? (
-          <ToolbarButton
-            onClick={() => imageInputRef.current?.click()}
-            title={t("insertImage")}
-          >
-            <ImageIcon className="size-4" />
-          </ToolbarButton>
-        ) : (
-          imageUploadLocked && (
-            <DemoLocked reason="lockedUploads" note="popover" align="start">
-              {(locked) => (
-                <button
-                  type="button"
-                  aria-label={t("insertImage")}
-                  className={cn("rounded p-1.5 text-muted-foreground", LOCKED_CLASS)}
-                  {...locked}
-                >
-                  <ImageIcon className="size-4" />
-                </button>
-              )}
-            </DemoLocked>
-          )
-        )}
+        {imageButton}
 
-        {imageMenuOpen && imageSources && (
-          <ImageSourceMenu
-            anchor={imageAnchorRef}
-            files={imageSources.files}
-            immich={imageSources.immich}
-            onPick={pickImageSource}
-            onClose={closeImageMenu}
-          />
-        )}
+
 
         <span ref={emojiAnchorRef} className="inline-flex">
           <ToolbarButton onClick={() => setEmojiOpen((o) => !o)} active={emojiOpen} title={t("insertEmoji")}>
@@ -614,6 +655,7 @@ export function RichTextEditor({
           </div>
         )}
       </div>
+      )}
 
       {/* Hidden file input for image upload */}
       {onImageUpload && (
@@ -645,7 +687,10 @@ export function RichTextEditor({
 
       {/* Editor */}
       <div className="flex-1 overflow-auto">
-        <EditorContent editor={editor} />
+        <div className={bodyClassName}>
+          {header}
+          <EditorContent editor={editor} />
+        </div>
       </div>
     </div>
   );

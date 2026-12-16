@@ -519,6 +519,67 @@ select option {
   background: var(--muted);
   font-weight: 600;
 }
+/* A highlight with a light background keeps dark text in the dark theme too. */
+.note-body mark {
+  background-color: hsl(48 96% 76%);
+  color: hsl(20 15% 10%);
+  border-radius: 2px;
+}
+.note-body mark[style*="background-color"] {
+  color: hsl(20 15% 10%);
+}
+/* The editor's tables: cells selected for merging, and the last cell's paragraph. */
+.note-body .ProseMirror table,
+.ProseMirror.note-body table {
+  display: table;
+  table-layout: auto;
+}
+.note-body .selectedCell {
+  position: relative;
+}
+.note-body .selectedCell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: color-mix(in oklab, var(--primary) 18%, transparent);
+  pointer-events: none;
+}
+.note-body td > p,
+.note-body th > p {
+  margin: 0;
+}
+/* [[Title]] links in the editor (Ctrl/Cmd+click opens them). */
+.note-body .note-wiki-link {
+  color: var(--primary);
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+}
+/* A Mermaid block in the editor: its diagram, its source when asked for. */
+.note-body .note-mermaid > figure {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0.5rem;
+  background: var(--background);
+}
+.note-body .note-mermaid[data-source="hidden"] > pre {
+  display: none;
+}
+.note-body .note-mermaid > .note-mermaid-bar {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.25rem;
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+.note-body .note-mermaid > .note-mermaid-bar button {
+  border-radius: 4px;
+  padding: 0 0.375rem;
+}
+.note-body .note-mermaid > .note-mermaid-bar button:hover {
+  background: var(--accent);
+  color: var(--foreground);
+}
 
 /* While a window is moved or resized: no text selection, and message frames
    do not take the pointer. */
@@ -561,4 +622,13 @@ mark.search-hit {
   color: var(--search-hit-foreground);
   border-radius: 2px;
   padding: 0 1px;
+}
+/* Find in a note (Ctrl+F). */
+.note-find-hit {
+  background-color: var(--search-hit);
+  color: var(--search-hit-foreground);
+}
+.note-find-current {
+  outline: 2px solid var(--primary);
+  border-radius: 2px;
 }
