@@ -11,8 +11,8 @@
 //! - `GET /api/files/sources/immich/albums` → [`ImmichAlbumsResponse`].
 //! - `GET /api/files/sources/immich/assets/{id}/thumb?size=thumbnail|preview&v=`:
 //!   Immich's own thumbnail (WebP) or preview (JPEG), at most
-//!   `mail_thumbs::PER_USER_FETCHES` per user at once (the slots the mail
-//!   attachments' thumbnails wait for), kept a day by the browser (`v`
+//!   [`THUMBS_PER_USER`] per user at once (a gate of their own, apart from
+//!   the mail attachments' thumbnails), kept a day by the browser (`v`
 //!   changes with the picture).
 //! - `GET /api/files/sources/immich/assets/{id}/original?download=1&name=`:
 //!   the original as it streams (Range passed on), hardened as any untrusted
@@ -244,14 +244,20 @@ pub async fn albums(Extension(session): Extension<SessionState>, services: AppSe
     Ok(Json(ImmichAlbumsResponse { items: svc.albums(&conn).await.map_err(fail_error)? }))
 }
 
+/// Immich thumbnails one user may have in flight at once. Immich makes them
+/// ahead of time, so they are cheap: more than the mail thumbnails' slots.
+pub const THUMBS_PER_USER: usize = 6;
+
+static THUMB_SLOTS: crate::files::mail_thumbs::UserGate = crate::files::mail_thumbs::UserGate::new(THUMBS_PER_USER);
+
 /// `GET /api/files/sources/immich/assets/{id}/thumb`
 pub async fn thumb(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<String>, Query(q): Query<ThumbQuery>) -> Result<Response, AppError> {
     let size = ThumbSize::parse(q.size.as_deref()).ok_or_else(|| AppError::BadRequest("size is thumbnail or preview".into()))?;
     immich::checked_id(&id).map_err(fail_error)?;
     let (svc, conn, _) = connection(&services, &session.user_hash).await?;
-    // The slots the mail attachments' thumbnails wait for: a grid of a
-    // hundred photos does not open a hundred requests to Immich at once.
-    let _slot = crate::files::mail_thumbs::fetch_slot(&session.user_hash).await;
+    // A grid of a hundred photos does not open a hundred requests to Immich
+    // at once, and does not hold up the mail attachments' thumbnails.
+    let _slot = THUMB_SLOTS.slot(&session.user_hash).await;
     let (bytes, mime) = svc.thumbnail(&conn, &id, size).await.map_err(fail_error)?;
     let mut res = super::untrusted::file_response(bytes, &mime, if size == ThumbSize::Preview { "preview" } else { "thumbnail" });
     // The URL carries the picture's version (`v`): the same URL is the same picture.

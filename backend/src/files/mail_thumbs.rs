@@ -39,11 +39,37 @@ pub const MAX_ENTRIES: usize = 20_000;
 /// Attachments one user may have fetched and made into thumbnails at once.
 pub const PER_USER_FETCHES: usize = 2;
 
-static FETCHES: LazyLock<Mutex<HashMap<String, Arc<tokio::sync::Semaphore>>>> = LazyLock::new(Default::default);
+/// A number of slots per user for work that should not run all at once
+/// (a grid of a hundred pictures is not a hundred fetches). A user's entry
+/// goes when nobody holds or waits for one of their slots.
+pub struct UserGate {
+    per_user: usize,
+    users: LazyLock<Mutex<HashMap<String, Arc<tokio::sync::Semaphore>>>>,
+}
 
-/// One of the user's [`PER_USER_FETCHES`] slots; its entry goes when nobody
-/// holds or waits for one.
+impl UserGate {
+    pub const fn new(per_user: usize) -> Self {
+        Self { per_user, users: LazyLock::new(Default::default) }
+    }
+
+    /// Wait for one of `user`'s slots.
+    pub async fn slot(&'static self, user: &str) -> FetchSlot {
+        let gate = {
+            let mut map = self.users.lock().unwrap_or_else(|e| e.into_inner());
+            map.entry(user.to_string()).or_insert_with(|| Arc::new(tokio::sync::Semaphore::new(self.per_user))).clone()
+        };
+        // The semaphore is never closed.
+        let permit = gate.acquire_owned().await.ok();
+        FetchSlot { gate: self, user: user.to_string(), permit }
+    }
+}
+
+/// The mail attachments' thumbnails: [`PER_USER_FETCHES`] per user.
+static FETCHES: UserGate = UserGate::new(PER_USER_FETCHES);
+
+/// One slot of a [`UserGate`], given back when dropped.
 pub struct FetchSlot {
+    gate: &'static UserGate,
     user: String,
     permit: Option<tokio::sync::OwnedSemaphorePermit>,
 }
@@ -51,22 +77,16 @@ pub struct FetchSlot {
 impl Drop for FetchSlot {
     fn drop(&mut self) {
         drop(self.permit.take());
-        let mut map = FETCHES.lock().unwrap_or_else(|e| e.into_inner());
+        let mut map = self.gate.users.lock().unwrap_or_else(|e| e.into_inner());
         if map.get(&self.user).is_some_and(|s| Arc::strong_count(s) == 1) {
             map.remove(&self.user);
         }
     }
 }
 
-/// Wait for one of `user`'s slots.
+/// Wait for one of `user`'s mail thumbnail slots.
 pub async fn fetch_slot(user: &str) -> FetchSlot {
-    let gate = {
-        let mut map = FETCHES.lock().unwrap_or_else(|e| e.into_inner());
-        map.entry(user.to_string()).or_insert_with(|| Arc::new(tokio::sync::Semaphore::new(PER_USER_FETCHES))).clone()
-    };
-    // The semaphore is never closed.
-    let permit = gate.acquire_owned().await.ok();
-    FetchSlot { user: user.to_string(), permit }
+    FETCHES.slot(user).await
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -136,6 +156,21 @@ pub fn evict(dir: &Path, limit: u64, max_entries: usize, keep: &Path) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn gates_count_per_user_and_apart_from_each_other() {
+        static GATE: UserGate = UserGate::new(3);
+        let held: Vec<_> = futures::future::join_all((0..3).map(|_| GATE.slot("u1"))).await;
+        // u1 is full, u2 and the mail thumbnails are not.
+        assert!(tokio::time::timeout(std::time::Duration::from_millis(50), GATE.slot("u1")).await.is_err());
+        let _other = GATE.slot("u2").await;
+        let _mail = fetch_slot("u1").await;
+        drop(held);
+        let _again = GATE.slot("u1").await;
+        drop(_again);
+        drop(_other);
+        assert!(GATE.users.lock().unwrap().is_empty());
+    }
 
     #[test]
     fn keys_differ_by_every_part_and_name_no_path() {
