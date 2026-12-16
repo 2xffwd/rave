@@ -2063,6 +2063,8 @@
       "title": "Fichiers sur votre ordinateur (WebDAV)",
       "description": "Ouvrez Mes fichiers comme un lecteur dans le Finder, l'Explorateur Windows, un gestionnaire de fichiers Linux, rclone ou l'app Fichiers d'un téléphone. Chaque appareil a son propre mot de passe d'application ; le mot de passe du compte n'y fonctionne pas.",
       "address": "Adresse",
+      "addressGnome": "Dans Fichiers de GNOME",
+      "addressKde": "Dans Dolphin de KDE",
       "userName": "Nom d'utilisateur",
       "howTo": "Connectez-vous à l'adresse avec le nom d'utilisateur et un mot de passe d'application. Les enregistrements deviennent de nouvelles versions et les fichiers supprimés vont à la corbeille.",
       "create": "Créer un mot de passe d'application",

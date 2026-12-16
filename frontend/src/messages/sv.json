@@ -2063,6 +2063,8 @@
       "title": "Filer på datorn (WebDAV)",
       "description": "Öppna Mina filer som en enhet i Finder, Utforskaren i Windows, en filhanterare i Linux, rclone eller filappen i telefonen. Varje enhet får ett eget applösenord; kontots lösenord fungerar inte där.",
       "address": "Adress",
+      "addressGnome": "I GNOME Filer",
+      "addressKde": "I KDE Dolphin",
       "userName": "Användarnamn",
       "howTo": "Anslut till adressen med användarnamnet och ett applösenord. Det du sparar blir nya versioner och raderade filer hamnar i papperskorgen.",
       "create": "Skapa applösenord",

@@ -2063,6 +2063,8 @@
       "title": "Bestanden op je computer (WebDAV)",
       "description": "Open Mijn bestanden als schijf in Finder, Windows Verkenner, een Linux-bestandsbeheerder, rclone of de bestanden-app van je telefoon. Elk apparaat krijgt een eigen app-wachtwoord; je accountwachtwoord werkt daar niet.",
       "address": "Adres",
+      "addressGnome": "In GNOME Bestanden",
+      "addressKde": "In KDE Dolphin",
       "userName": "Gebruikersnaam",
       "howTo": "Maak verbinding met het adres, de gebruikersnaam en een app-wachtwoord. Opslaan maakt nieuwe versies en verwijderde bestanden gaan naar de prullenbak.",
       "create": "App-wachtwoord maken",

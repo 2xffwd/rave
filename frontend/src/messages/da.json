@@ -2063,6 +2063,8 @@
       "title": "Filer på computeren (WebDAV)",
       "description": "Åbn Mine filer som et drev i Finder, Windows Stifinder, en Linux-filhåndtering, rclone eller telefonens fil-app. Hver enhed får sin egen app-adgangskode; kontoens adgangskode virker ikke der.",
       "address": "Adresse",
+      "addressGnome": "I GNOME Filer",
+      "addressKde": "I KDE Dolphin",
       "userName": "Brugernavn",
       "howTo": "Forbind til adressen med brugernavnet og en app-adgangskode. Det du gemmer bliver nye versioner, og slettede filer havner i papirkurven.",
       "create": "Opret app-adgangskode",

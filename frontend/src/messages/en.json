@@ -2063,6 +2063,8 @@
       "title": "Files on your computer (WebDAV)",
       "description": "Open My files as a drive in Finder, Windows Explorer, a Linux file manager, rclone or a phone's file app. Each device gets its own app password; your account password does not work there.",
       "address": "Address",
+      "addressGnome": "In GNOME Files",
+      "addressKde": "In KDE Dolphin",
       "userName": "User name",
       "howTo": "Connect to the address with the user name and an app password. Saves become new versions, and deleted files go to the trash.",
       "create": "Create app password",

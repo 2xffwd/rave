@@ -2063,6 +2063,8 @@
       "title": "Tiedostot tietokoneella (WebDAV)",
       "description": "Avaa Omat tiedostot asemana Finderissa, Windowsin resurssienhallinnassa, Linuxin tiedostonhallinnassa, rclonella tai puhelimen tiedostosovelluksessa. Jokainen laite saa oman sovellussalasanan; tilin salasana ei toimi siellä.",
       "address": "Osoite",
+      "addressGnome": "GNOME Tiedostoissa",
+      "addressKde": "KDE Dolphinissa",
       "userName": "Käyttäjänimi",
       "howTo": "Yhdistä osoitteeseen käyttäjänimellä ja sovellussalasanalla. Tallennuksista tulee uusia versioita, ja poistetut tiedostot siirtyvät roskakoriin.",
       "create": "Luo sovellussalasana",

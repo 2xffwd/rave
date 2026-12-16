@@ -2063,6 +2063,8 @@
       "title": "Archivos en tu ordenador (WebDAV)",
       "description": "Abre Mis archivos como una unidad en Finder, el Explorador de Windows, un gestor de archivos de Linux, rclone o la app de archivos del teléfono. Cada dispositivo tiene su propia contraseña de aplicación; la contraseña de tu cuenta no funciona ahí.",
       "address": "Dirección",
+      "addressGnome": "En Archivos de GNOME",
+      "addressKde": "En Dolphin de KDE",
       "userName": "Nombre de usuario",
       "howTo": "Conéctate a la dirección con el nombre de usuario y una contraseña de aplicación. Lo que guardes serán versiones nuevas y los archivos borrados irán a la papelera.",
       "create": "Crear contraseña de aplicación",

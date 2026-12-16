@@ -2063,6 +2063,8 @@
       "title": "Filer på datamaskinen (WebDAV)",
       "description": "Åpne Mine filer som en stasjon i Finder, Windows Utforsker, en filbehandler i Linux, rclone eller fil-appen på telefonen. Hver enhet får sitt eget app-passord; kontopassordet virker ikke der.",
       "address": "Adresse",
+      "addressGnome": "I GNOME Filer",
+      "addressKde": "I KDE Dolphin",
       "userName": "Brukernavn",
       "howTo": "Koble til adressen med brukernavnet og et app-passord. Det du lagrer blir nye versjoner, og slettede filer havner i papirkurven.",
       "create": "Lag app-passord",

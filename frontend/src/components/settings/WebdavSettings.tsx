@@ -27,6 +27,18 @@ export function webdavUrl(): string {
   return `${origin}${process.env.NEXT_PUBLIC_BASE_PATH || ""}/dav/files/`;
 }
 
+/** The same address with the scheme a Linux file manager wants (GNOME: davs, KDE: webdavs). */
+export function webdavUrlFor(scheme: "davs" | "webdavs"): string {
+  return webdavUrl().replace(/^https:/, `${scheme}:`).replace(/^http:/, scheme === "davs" ? "dav:" : "webdav:");
+}
+
+/** A Linux desktop, where GNOME Files and Dolphin want their own scheme. */
+function isLinuxDesktop(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const ua = navigator.userAgent;
+  return /Linux|X11|CrOS/.test(ua) && !/Android/.test(ua);
+}
+
 /** A value with a copy button. */
 function CopyField({ label, value, testId }: { label: string; value: string; testId?: string }) {
   const tc = useTranslations("common");
@@ -112,6 +124,12 @@ export function WebdavSettings() {
     >
       <div className="space-y-3 p-4">
         <CopyField label={t("address")} value={webdavUrl()} testId="webdav-url" />
+        {isLinuxDesktop() && (
+          <>
+            <CopyField label={t("addressGnome")} value={webdavUrlFor("davs")} testId="webdav-url-gnome" />
+            <CopyField label={t("addressKde")} value={webdavUrlFor("webdavs")} testId="webdav-url-kde" />
+          </>
+        )}
         <CopyField label={t("userName")} value={created?.login || login} />
         <p className="text-xs text-muted-foreground">{t("howTo")}</p>
       </div>

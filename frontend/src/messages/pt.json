@@ -2063,6 +2063,8 @@
       "title": "Ficheiros no computador (WebDAV)",
       "description": "Abra Os meus ficheiros como uma unidade no Finder, no Explorador do Windows, num gestor de ficheiros Linux, no rclone ou na app de ficheiros do telemóvel. Cada dispositivo tem a sua palavra-passe de aplicação; a palavra-passe da conta não funciona aí.",
       "address": "Endereço",
+      "addressGnome": "No Arquivos do GNOME",
+      "addressKde": "No Dolphin do KDE",
       "userName": "Nome de utilizador",
       "howTo": "Ligue-se ao endereço com o nome de utilizador e uma palavra-passe de aplicação. O que guardar fica como novas versões e os ficheiros apagados vão para o lixo.",
       "create": "Criar palavra-passe de aplicação",
