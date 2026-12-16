@@ -242,8 +242,9 @@ UID.
 - **`create_draft`**, **`draft_reply`**: drafts saved in Drafts for you to review and
   send. `draft_reply` works like Reply (or Reply all) in Rave: the sender as recipient, `Re:`,
   threading headers, the original quoted below, and the From address Rave would pick for the
-  reply (an identity the mail was sent to, else the connected account that fetched it, else
-  your default). The draft keeps that From when you open it in Rave.
+  reply (an identity the mail was sent to, else the connected account it belongs to, else an
+  identity it was delivered to, else your default; see
+  [Other accounts](other-accounts.md)). The draft keeps that From when you open it in Rave.
   - **Body**: plain text (`body`), or HTML (`html`). Rave sanitizes the HTML on the server as
     the app sanitizes HTML it shows in its own pages: no scripts, event handlers, forms, frames,
     `<style>` or `<link>` (inline styles stay); links and images only `http`, `https` and

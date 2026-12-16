@@ -2004,7 +2004,7 @@ async fn draft_reply(ctx: &ToolCtx, a: ReplyArgs) -> Result<ToolOutput, ToolErro
     let mut recipients = to_list.clone();
     recipients.extend(cc_list.iter().cloned());
     let accounts: Vec<ReplyAccount> = accounts.into_iter().map(|a| ReplyAccount { id: a.id, name: a.name, username: a.username }).collect();
-    let picked = reply_identity_id(&recipients, Some(&raw), &identities, &accounts);
+    let picked = reply_identity_id(&recipients, Some(&raw), detail["fetched_from"].as_str(), &identities, &accounts);
     let identity = a.from_identity_id.or(picked);
 
     // Reply all: everyone else in To and Cc, without the user's own addresses or the sender.
