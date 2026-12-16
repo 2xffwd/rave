@@ -4,8 +4,7 @@ Rave runs on Unraid as one container: the [all-in-one image](../deploy/aio/READM
 its mailbox store (Dovecot) and its chat inside and all data in one folder. Every setting is a
 field in the container's template. It answers over plain http on your LAN, on port **3011**.
 
-You need Unraid 6.12 or later on amd64, and about 500 MB of free memory (more with the chat, and
-1.5 GB more with a Tika container beside it). Rave's built-in OCR can take up to 1 GB more for a moment while it reads a scanned PDF or a photo (`OCR_MEMORY_MB`, one file at a time).
+You need Unraid 6.12 or later on amd64, and about 500 MB of free memory (more with the chat). Rave's built-in OCR can take up to 1 GB more for a moment while it reads a scanned PDF or a photo (`OCR_MEMORY_MB`, one file at a time).
 
 ## Installing
 
@@ -31,7 +30,7 @@ The fields shown by default:
 |---|---|
 | Web UI port | `3011`, the port on the server |
 | Data | `/mnt/user/appdata/rave`: everything Rave keeps. A pool path (`/mnt/cache/appdata/rave`) or an exclusive share is faster for the databases and Dovecot's index files than a path through the user-share layer |
-| Tika URL | Empty (recommended), or the address of an `apache/tika` container for older formats such as xlsb and Word 95 ([below](#attachment-search)) |
+| Tika URL | Empty ([Optional: older formats](#optional-older-formats)) |
 | Files | `true`: each user's own files ([below](#files)); `false` hides Files |
 | Chat | `off`; `on` for WhatsApp, Signal and other networks in Rave ([below](#chat)) |
 | Chat bridges | `whatsapp,signal`: the networks, with the chat on |
@@ -97,36 +96,29 @@ keeps it, so `on` again brings back everyone's chats and sign-ins.
 ## Attachment search
 
 Rave reads the text inside PDF, Word, Excel, PowerPoint, OpenDocument and RTF attachments itself
-([attachment search](search.md)): nothing to set up. Apache Tika is optional, a second
-reader for the rare formats Rave does not read (Excel's xlsb and Word 95 files).
-
-Neither image has Tika inside (the `full` image had it up to 0.18; a *Tika URL* of
-`http://127.0.0.1:9998` from then is ignored, with a line in the log). To add it, run Apache Tika
-as its own container:
-
-1. *Docker* tab → *Add Container*. *Name* `rave-tika`, *Repository* `apache/tika:3.4.0.0`, add a
-   *Port* 9998 → 9998, and under *Extra Parameters* `--memory=1536m --restart=unless-stopped`.
-   *Apply*.
-2. In Rave's template set **Tika URL** to `http://<your server's address>:9998` and *Apply*.
-
-If both containers are on one custom Docker network (*Network Type* of a network you created
-with `docker network create rave`), use `http://rave-tika:9998` instead and leave Tika's port
-unpublished: it then is not reachable from your LAN at all.
-
-Settings → Server → Status then says *Tika (TIKA_URL) reads the other types*. Attachments that
-gave no text before are read again in the background
-([how it works](search.md#how-it-works)).
+([attachment search](search.md)), with OCR for scans and photos: nothing to set up.
 
 ## Office previews
 
 Word, Excel, PowerPoint, OpenDocument text and spreadsheet, and RTF attachments open in the
 preview as a PDF, converted inside the container by a process of its own; nothing to set up.
 *Office previews* (an advanced field) `off` turns it off. Old Excel files (xls) and OpenDocument
-presentations (odp) download, unless you run Gotenberg as a container of its
-own and set *Office converter URL* to it (the image's
-[README](../deploy/aio/README.md#office-previews) has the command, and what one container can
-and cannot isolate). Up to 0.18 the `full` image had LibreOffice inside for this; since 0.19
-neither image has.
+presentations (odp) download ([below](#optional-older-formats)). What one container can and
+cannot isolate is in the image's [README](../deploy/aio/README.md#office-previews).
+
+## Optional: older formats
+
+Up to 0.18 the `full` image had Apache Tika and LibreOffice inside; since 0.19 neither image has,
+and a *Tika URL* of `http://127.0.0.1:9998` from then is ignored, with a line in the log. Two
+containers of their own still work beside Rave
+([deploy/aio/README.md](../deploy/aio/README.md#optional-older-formats) has the commands,
+[configuration](configuration.md) the settings):
+
+- **Gotenberg**, set as *Office converter URL*, is the only way to preview xls and odp files.
+- **Apache Tika** (`apache/tika:3.4.0.0`, *Port* 9998, `--memory=1536m`), set as **Tika URL**
+  (`http://<your server's address>:9998`, or `http://rave-tika:9998` on a shared custom Docker
+  network with the port unpublished), reads xlsb and Word 95 files in 0.19. Rave stops using it
+  in 0.20.
 
 ## Files
 

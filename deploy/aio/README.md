@@ -11,8 +11,7 @@ configuration as the [Docker stack](../stack/README.md), in two variants:
 | `latest`, `<version>` | Rave, Dovecot, Office previews (ArtCraft's converter), the chat: the internal Matrix homeserver (Continuwuity) and the WhatsApp, Signal, Telegram and Google Messages bridges, and ffmpeg for them | 1.0 GB; 400 MB |
 | `full`, `<version>-full` | All of that with every bridge (also Messenger, Instagram, Slack, LinkedIn, Bluesky, X) | 1.2 GB; 470 MB |
 
-Up to 0.18 `full` also had Apache Tika and Gotenberg with LibreOffice; since 0.19 neither image
-has them (see [Upgrading from 0.18's `full`](#upgrading-from-018s-full)).
+Coming from 0.18's `full`: see [Upgrading from 0.18's `full`](#upgrading-from-018s-full).
 
 - **One data folder**, mapped to `/data`.
 - **Settings are environment variables**, and nothing else: the platform's form, or an env file
@@ -28,11 +27,9 @@ has them (see [Upgrading from 0.18's `full`](#upgrading-from-018s-full)).
   and RTF attachments open as a PDF, converted inside the container
   ([Office previews](#office-previews));
   `RAVE_OFFICE_PREVIEWS=off` turns that off.
-- **No Tika or Gotenberg inside**, and neither is needed: Rave reads the text of PDF, Office and
-  OpenDocument attachments and files itself, with OCR for scans and photos. Tika only adds rare
-  formats (xlsb, Word 95), Gotenberg previews of old Excel files (xls) and OpenDocument
-  presentations; either can run beside the container ([Attachment search](#attachment-search),
-  [Office previews](#office-previews)).
+- **Search reads inside attachments and files**: Rave reads the text of PDF, Office and
+  OpenDocument attachments and files itself, with OCR for scans and photos
+  ([Attachment search](#attachment-search)).
 
 ## Running it
 
@@ -89,21 +86,7 @@ Dockhand, which always writes `.env`; on Synology, remember the file when you re
 
 Rave reads the text inside PDF, Office (docx, xlsx, pptx, doc, xls, ppt), OpenDocument, RTF,
 text and HTML attachments itself, in both images
-([attachment search](../../docs/search.md)). Tika is optional: a second reader for
-the rare formats Rave does not read and for files its readers fail on. Neither image has it
-inside; run the stock `apache/tika` image next to it and set `TIKA_URL`:
-
-```bash
-docker network create rave
-docker run -d --name rave-tika --network rave --restart unless-stopped --memory 1536m apache/tika:3.4.0.0
-docker run -d --name rave --network rave --restart unless-stopped --stop-timeout 20 \
-  -p 3011:3001 -v /srv/rave:/data -e TIKA_URL=http://rave-tika:9998 \
-  ghcr.io/henrikekblad/rave-aio:latest
-```
-
-Without it, attachment search works for every format above; add Tika later and the
-[attachment backfill](../../docs/search.md#how-it-works) reads the attachments that
-gave no text by itself.
+([attachment search](../../docs/search.md)), with OCR for scanned pages and photos.
 
 ### Office previews
 
@@ -121,29 +104,8 @@ A spreadsheet previews as Excel prints it, every visible sheet in order. An Open
 spreadsheet (ods) previews as a plain grid of its data: GridCraft reads its values but not its
 page setup or formatting ([rave-office README](../office/README.md#spreadsheets)).
 
-Old Excel files (xls) and OpenDocument presentations (odp) download unless a Gotenberg runs
-beside the container, which also previews an ods with its formatting. Run the LibreOffice-only Gotenberg on a network of its own with no way
-out, which only Rave joins, with the stack's locked-down settings:
-
-```bash
-docker network create --internal rave-office
-docker run -d --name rave-gotenberg --network rave-office --restart unless-stopped \
-  --memory 1g --cpus 1 --pids-limit 256 --read-only \
-  --tmpfs /tmp:size=512m --tmpfs /home/gotenberg:size=128m \
-  --cap-drop ALL --security-opt no-new-privileges:true \
-  gotenberg/gotenberg:9.12.0-libreoffice gotenberg --gotenberg-hide-banner=true \
-  --api-disable-download-from=true --webhook-disable=true --pdf-disable-routes=true \
-  --pdf-disable-stages=true --libreoffice-deny-public-ips=true --libreoffice-deny-private-ips=true \
-  '--libreoffice-deny-list=.*' --libreoffice-enable-macros=false --libreoffice-max-memory=700MB \
-  --libreoffice-auto-start=false --libreoffice-idle-shutdown-timeout=15m \
-  --libreoffice-max-queue-size=8 --libreoffice-restart-after=1 --api-timeout=60s --api-body-limit=30MB
-docker network connect rave-office rave
-```
-
-and add `-e OFFICE_CONVERTER_URL=http://rave-gotenberg:3000` to Rave's container (on a dashboard:
-the variable in its form; then recreate it). The built-in converter keeps the formats it takes,
-except ods, which goes to Gotenberg first; Gotenberg gets the rest and any file the converter
-fails on.
+Old Excel files (xls) and OpenDocument presentations (odp) download
+([Optional: older formats](#optional-older-formats)).
 
 **What one container can and cannot isolate.** The converter reads untrusted files, so the stack
 gives it a container of its own: no network at all but Rave's, a read-only file system, and
@@ -235,12 +197,11 @@ Rave reads every variable in [docs/configuration.md](../../docs/configuration.md
 | `FILES_ENABLED` | `true` | [Files](#files) (Rave's own default is `false`). `false` hides it |
 | `FILES_QUOTA_MB` | `5120` | What each user's files may take, versions and the trash included; 0: no limit |
 | `FILES_DIR` | `/data/files` when that is a mount of its own, else unset (in `/data/rave`) | Where the files' contents are kept ([Files](#files)) |
-| `RAVE_OFFICE_PREVIEWS` | `on` | The built-in Office converter ([Office previews](#office-previews)). `off`: none runs, and Word, Excel, PowerPoint, OpenDocument text and spreadsheet, and RTF files download (or go to `OFFICE_CONVERTER_URL`). With `OFFICE_CLI_URL` set, that converter is used instead |
+| `RAVE_OFFICE_PREVIEWS` | `on` | The built-in Office converter ([Office previews](#office-previews)). `off`: none runs, and Word, Excel, PowerPoint, OpenDocument text and spreadsheet, and RTF files download. With `OFFICE_CLI_URL` set, that converter is used instead |
 | `RAVE_OFFICE_CONVERT_MAX_MB`, `RAVE_OFFICE_CONVERT_CONCURRENCY`, `OFFICE_PREVIEW_TIMEOUT_SECS` | `30`, `2`, `60` | The converter's largest file, conversions at a time and time per conversion, as in the stack's `compose.convert.yml` |
 | `RAVE_OFFICE_CONVERT_MEMORY` | `2g` | Address space per converter process (`k`, `m`, `g`) |
 | `OFFICE_CLI_URL` | the built-in converter | Another `rave-office` converter (`http://<converter>:3000`) to use instead |
-| `OFFICE_CONVERTER_URL` | none | `http://<gotenberg>:3000` of a Gotenberg container beside the image, for previews of old Excel files (xls) and OpenDocument presentations, of ods with its formatting, and of files the converter fails on ([Office previews](#office-previews)) |
-| `TIKA_URL` | none | `http://<tika>:9998` of an `apache/tika` container beside the image ([Attachment search](#attachment-search)) |
+| `OFFICE_CONVERTER_URL`, `TIKA_URL` | none | Only for [older formats](#optional-older-formats) |
 | `MAIL_UID`, `MAIL_GID` | `1000` | Owner of the files in `/data/mail` (Unraid's template uses 99:100, TrueNAS 568:568, Synology 1026:100). A new mail folder is handed to them; an existing one keeps its owner |
 | `RAVE_IMAPS_NAME` | `rave` | Host name in the self-signed IMAPS certificate made on the first start |
 | `ENVIRONMENT` | `production` | |
@@ -388,6 +349,37 @@ updates and fresh base images, under the same tags. `docker inspect` shows the v
 labels `se.sensnology.rave.version`, `se.sensnology.rave.dovecot-version` and
 `se.sensnology.rave.aio-variant`; `rave-aio versions` the rest.
 
+## Optional: older formats
+
+Neither image needs anything beside it. Two older services still work when you run them next to
+the container (their settings: [configuration](../../docs/configuration.md)):
+
+- **Gotenberg** (`OFFICE_CONVERTER_URL`) is the only way to preview old Excel files (xls) and
+  OpenDocument presentations (odp), and previews an ods with its formatting. Run the
+  LibreOffice-only image on a network of its own with no way out, which only Rave joins, with the
+  stack's locked-down settings:
+
+  ```bash
+  docker network create --internal rave-office
+  docker run -d --name rave-gotenberg --network rave-office --restart unless-stopped \
+    --memory 1g --cpus 1 --pids-limit 256 --read-only \
+    --tmpfs /tmp:size=512m --tmpfs /home/gotenberg:size=128m \
+    --cap-drop ALL --security-opt no-new-privileges:true \
+    gotenberg/gotenberg:9.12.0-libreoffice gotenberg --gotenberg-hide-banner=true \
+    --api-disable-download-from=true --webhook-disable=true --pdf-disable-routes=true \
+    --pdf-disable-stages=true --libreoffice-deny-public-ips=true --libreoffice-deny-private-ips=true \
+    '--libreoffice-deny-list=.*' --libreoffice-enable-macros=false --libreoffice-max-memory=700MB \
+    --libreoffice-auto-start=false --libreoffice-idle-shutdown-timeout=15m \
+    --libreoffice-max-queue-size=8 --libreoffice-restart-after=1 --api-timeout=60s --api-body-limit=30MB
+  docker network connect rave-office rave
+  ```
+
+  and set `OFFICE_CONVERTER_URL=http://rave-gotenberg:3000` on Rave's container. The built-in
+  converter keeps its formats except ods, which goes to Gotenberg first; Gotenberg gets the rest
+  and any file the converter fails on.
+- **Apache Tika** (`TIKA_URL`, e.g. the stock `apache/tika:3.4.0.0` on a shared network) still
+  reads the rare formats Rave does not (xlsb, Word 95) in 0.19. Rave stops using it in 0.20.
+
 ## Upgrading from 0.18's `full`
 
 Up to 0.18 the `full` image had Apache Tika and Gotenberg with LibreOffice inside; 0.19 drops
@@ -397,10 +389,11 @@ needs changing to upgrade:
 - Word, Excel, PowerPoint, OpenDocument text and spreadsheet, and RTF attachments still preview,
   now through the built-in converter (in the default image too). An ods previews as a plain grid
   of its data, without LibreOffice's formatting. Old Excel files (xls) and OpenDocument
-  presentations (odp) download instead, unless you run Gotenberg beside the container and set
-  `OFFICE_CONVERTER_URL` ([Office previews](#office-previews)).
+  presentations (odp) download instead, unless you run Gotenberg beside the container
+  ([Optional: older formats](#optional-older-formats)).
 - Attachment search keeps working: Rave reads PDF, Office, OpenDocument, RTF, text and HTML
-  itself. Only the rare formats (xlsb, Word 95) need a Tika beside the container (`TIKA_URL`, [Attachment search](#attachment-search)).
+  itself. Only the rare formats (xlsb, Word 95) need a Tika beside the container, until 0.20
+  ([Optional: older formats](#optional-older-formats)).
 - The old settings are read once and left: a `TIKA_URL` or `OFFICE_CONVERTER_URL` naming the
   built-in ones (`127.0.0.1:9998`, `127.0.0.1:3000`) is ignored, `RAVE_BUILTIN_TIKA` and
   `RAVE_BUILTIN_OFFICE` are ignored, each with a line in the log, except that
