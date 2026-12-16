@@ -346,7 +346,10 @@ limit.
 
 ### Linux
 
-- **GNOME Files**: *Other Locations* → *Connect to Server*: `davs://mail.example.com/dav/files/`
+- **GNOME Files**: *Other Locations* (or *Network*) → *Connect to Server*: `davs://mail.example.com/dav/files/`
+  (not `https://`). GNOME needs its WebDAV backend: on Arch the `gvfs-dnssd` package, on Debian
+  and Ubuntu `gvfs-backends`, on Fedora `gvfs-fuse`/`gvfs` (installed by default); without it the
+  address turns red and `davs://` is not in the list of protocols.
   (or `gio mount davs://alice%40example.com@mail.example.com/dav/files/`).
 - **KDE Dolphin**: `webdavs://mail.example.com/dav/files/` in the location bar.
 - **davfs2**, a mount for every program:
