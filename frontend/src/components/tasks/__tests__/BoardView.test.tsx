@@ -316,10 +316,8 @@ describe("board view", () => {
     const box = screen.getByLabelText("Search this board");
     fireEvent.change(box, { target: { value: "plan" } });
     expect(titles(column(/^To do/))).toEqual(["Draft the plan"]);
-    expect(titles(column(/^In progress/))).toEqual([]);
     fireEvent.change(box, { target: { value: "#3" } });
     expect(titles(column(/^In progress/))).toEqual(["Ship it"]);
-    expect(titles(column(/^To do/))).toEqual([]);
     fireEvent.change(box, { target: { value: "label:bug" } });
     expect(titles(column(/^In progress/))).toEqual(["Ship it"]);
     fireEvent.change(box, { target: { value: "" } });
@@ -419,14 +417,20 @@ describe("board view", () => {
     expect(screen.queryAllByTestId("board-card")).toHaveLength(0);
   });
 
-  it("on a wide screen the search keeps the columns, no result list", async () => {
+  it("on a wide screen the search shows only the columns with a match, no result list", async () => {
     setup();
     await screen.findByTestId("task-board");
-    fireEvent.change(screen.getByLabelText("Search this board"), { target: { value: "plan" } });
+    const box = screen.getByLabelText("Search this board");
+    fireEvent.change(box, { target: { value: "plan" } });
     expect(screen.queryByTestId("board-search-results")).toBeNull();
-    expect(screen.getAllByTestId("board-column")).toHaveLength(3);
+    expect(screen.getAllByTestId("board-column")).toHaveLength(1);
     expect(screen.queryByTestId("card-column")).toBeNull();
     expect(titles(column(/^To do/))).toEqual(["Draft the plan"]);
+    fireEvent.change(box, { target: { value: "nothing like this" } });
+    expect(screen.queryAllByTestId("board-column")).toHaveLength(0);
+    expect(screen.getByTestId("board-search-none")).toBeTruthy();
+    fireEvent.change(box, { target: { value: "" } });
+    expect(screen.getAllByTestId("board-column")).toHaveLength(3);
   });
 
   it("adds a card with the form: a column's Add card chooses it, the card goes to its bottom; no quick-add field", async () => {

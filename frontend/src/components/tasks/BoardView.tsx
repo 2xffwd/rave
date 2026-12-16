@@ -649,7 +649,8 @@ export function BoardView({
     open: (task) => onOpen(task.id),
   };
   const current = board.columns.find((c) => c.id === shownColumn) ?? board.columns[0];
-  const columns = isMobile ? [current] : board.columns;
+  // Searching on a wide screen: only the columns with a match (a filter keeps them all, to drop cards into).
+  const columns = isMobile ? [current] : searching ? board.columns.filter((c) => (byColumn.get(c.id)?.length ?? 0) > 0) : board.columns;
   // A phone searching: every match in one list, columns in order (one column shown would hide the others' matches).
   const results = isMobile && searching ? board.columns.flatMap((c) => (byColumn.get(c.id) ?? []).map((card) => ({ card, column: c }))) : null;
 
@@ -960,6 +961,11 @@ export function BoardView({
               : undefined
           }
         >
+          {!isMobile && searching && columns.length === 0 && (
+            <p className="p-6 text-sm text-muted-foreground" data-testid="board-search-none">
+              {tb("searchNone")}
+            </p>
+          )}
           {columns.map((c) => (
             <ColumnView
               key={c.id}
