@@ -190,6 +190,24 @@ fn day_notes_are_made_under_the_journal_once() {
     assert!(made && fresh.id != d.id);
 }
 
+/// Days, months and years added out of order go in date order, as in
+/// Trilium's sorted calendar; other notes in between stay where they are.
+#[test]
+fn day_notes_go_in_date_order() {
+    let c = open_test_db();
+    let (dec, _) = day_note_or_create(&c, "2026-12-16", "Journal", "web", T).unwrap();
+    let month = paths(&c, &dec.id).unwrap()[0].1.last().unwrap().0.clone();
+    note(&c, Some(&month), "Plans");
+    for d in ["2026-12-01", "2026-12-24", "2026-12-09", "2026-03-05", "2025-11-20", "2026-06-11"] {
+        day_note_or_create(&c, d, "Journal", "web", T).unwrap();
+    }
+    let root = journal_root_id(&c).unwrap().unwrap();
+    assert_eq!(titles(&c, Some(&root)), ["2025", "2026"]);
+    let year = paths(&c, &month).unwrap()[0].1.last().unwrap().0.clone();
+    assert_eq!(titles(&c, Some(&year)), ["03 - March", "06 - June", "12 - December"]);
+    assert_eq!(titles(&c, Some(&month)), ["01 - Tuesday", "09 - Wednesday", "16 - Wednesday", "Plans", "24 - Thursday"]);
+}
+
 #[test]
 fn hidden_notes_hide_what_is_below_them() {
     let c = open_test_db();

@@ -1064,7 +1064,8 @@ pub fn day_note_or_create(conn: &Connection, date: &str, journal_title: &str, by
             Some(id) => id,
             None => {
                 let root = journal_root(c, journal_title, now)?;
-                let n = create(c, &NewNote { parent: Some(root), title: yt, by: by.to_string(), ..Default::default() }, now)?;
+                let index = date_position(c, &root, year_key)?;
+                let n = create(c, &NewNote { parent: Some(root), index, title: yt, by: by.to_string(), ..Default::default() }, now)?;
                 map_date(c, year_key, &n.id)?;
                 n.id
             }
@@ -1072,15 +1073,31 @@ pub fn day_note_or_create(conn: &Connection, date: &str, journal_title: &str, by
         let month = match mapped(c, month_key)? {
             Some(id) => id,
             None => {
-                let n = create(c, &NewNote { parent: Some(year), title: mt, by: by.to_string(), ..Default::default() }, now)?;
+                let index = date_position(c, &year, month_key)?;
+                let n = create(c, &NewNote { parent: Some(year), index, title: mt, by: by.to_string(), ..Default::default() }, now)?;
                 map_date(c, month_key, &n.id)?;
                 n.id
             }
         };
-        let n = create(c, &NewNote { parent: Some(month), title: dt, by: by.to_string(), ..Default::default() }, now)?;
+        let index = date_position(c, &month, date)?;
+        let n = create(c, &NewNote { parent: Some(month), index, title: dt, by: by.to_string(), ..Default::default() }, now)?;
         map_date(c, date, &n.id)?;
         Ok((n, true))
     })
+}
+
+/// Where a new year, month or day note goes below `parent`: before the
+/// first one of a later date of the same kind, so the journal stays in date
+/// order (as Trilium's sorted calendar) when a day before the last one is
+/// added; at the end when there is none.
+fn date_position(conn: &Connection, parent: &str, key: &str) -> R<Option<usize>> {
+    let mut stmt = conn.prepare(
+        "SELECT (SELECT d.key FROM notebook_dates d WHERE d.note_id = t.note_id AND length(d.key) = ?2 LIMIT 1)
+         FROM note_tree t JOIN notes n ON n.id = t.note_id
+         WHERE t.parent_id = ?1 AND n.trashed_at IS NULL ORDER BY t.position, t.id",
+    )?;
+    let keys = stmt.query_map(params![parent, key.len() as i64], |r| r.get::<_, Option<String>>(0))?.collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(keys.iter().position(|k| k.as_deref().is_some_and(|k| k > key)))
 }
 
 /// Map a date key to an existing note (an import's `dateNote` labels).
