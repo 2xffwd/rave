@@ -110,6 +110,27 @@ describe("replyRecipients", () => {
     expect(replyRecipients(m, ME, { all: true })).toEqual({ to: [{ name: "Me", address: "me@example.com" }], cc: [] });
   });
 
+  it("from you to you with someone else's Reply-To (a website form): Reply goes to the Reply-To", () => {
+    const m = msg({
+      from_address: "me@example.com",
+      from_name: "Website",
+      to_addresses: [{ address: "me@example.com", name: null }],
+      raw_headers: "Reply-To: Visitor <visitor@example.net>",
+    });
+    expect(replyRecipients(m, ME)).toEqual({ to: [{ name: "Visitor", address: "visitor@example.net" }], cc: [] });
+    expect(replyRecipients(m, ME, { all: true })).toEqual({ to: [{ name: "Visitor", address: "visitor@example.net" }], cc: [] });
+  });
+
+  it("from you to you with only your own addresses in Reply-To stays a note to self", () => {
+    const m = msg({
+      from_address: "me@example.com",
+      from_name: "Me",
+      to_addresses: [{ address: "me@example.com", name: "Me" }],
+      raw_headers: "Reply-To: alias@example.org",
+    });
+    expect(addrs(replyRecipients(m, ME).to)).toEqual(["me@example.com"]);
+  });
+
   it("alias identity or connected account as From counts as yours", () => {
     const alias = msg({ from_address: "Alias@Example.org", to_addresses: [{ address: "bo@example.com", name: null }] });
     expect(addrs(replyRecipients(alias, ME).to)).toEqual(["bo@example.com"]);

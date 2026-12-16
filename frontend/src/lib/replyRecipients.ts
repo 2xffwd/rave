@@ -114,7 +114,9 @@ function dedupe(list: ReplyAddress[]): ReplyAddress[] {
  *
  * - from someone else: To = Reply-To when the message has one, else From;
  * - from one of `myAddresses` (a message you sent): To = its To without your
- *   own addresses; only a note to self (nothing left) goes back to you;
+ *   own addresses; with nothing left, its Reply-To without your addresses (a
+ *   website form that mails you from your own address with the visitor as
+ *   Reply-To), and only a true note to self goes back to you;
  * - Reply all: Cc = the original To and Cc without the chosen To and without
  *   any of your addresses (for your own message: its Cc).
  *
@@ -129,12 +131,13 @@ export function replyRecipients(
   const isMine = (a: ReplyAddress) => mine.has(key(a.address));
   const sender: ReplyAddress = { name: message.from_name || null, address: message.from_address };
 
+  const replyTo = parseAddressList(message.raw_headers ? extractHeader(message.raw_headers, "Reply-To") : null);
   let to: ReplyAddress[];
   if (mine.has(key(message.from_address))) {
     to = dedupe(message.to_addresses.filter((a) => !isMine(a)));
+    if (to.length === 0) to = dedupe(replyTo.filter((a) => !isMine(a)));
     if (to.length === 0) to = [sender];
   } else {
-    const replyTo = parseAddressList(message.raw_headers ? extractHeader(message.raw_headers, "Reply-To") : null);
     to = dedupe(replyTo.length > 0 ? replyTo : [sender]);
   }
   if (!all) return { to, cc: [] };
