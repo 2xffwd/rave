@@ -61,9 +61,8 @@ PDFs and images (photographed receipts, faxes, office scanners) are read by Rave
 [built-in OCR](#built-in-ocr). Rave's index then covers the whole mailbox, and the mail server no
 longer needs its own full-text index (Dovecot FTS) for Rave.
 
-An [Apache Tika](https://tika.apache.org/) server is optional ([Tika](#optional-older-formats-tika)): it adds
-the rare formats Rave does not read and a second try for files Rave's readers fail on. Up to 0.17
-Tika read everything but the scans, and without it only attachment names were indexed.
+Up to 0.17 this took an Apache Tika server. It no longer does; a Tika you run is still asked for a
+few rare formats until 0.20 ([older formats](#optional-older-formats)).
 
 ## What Rave reads
 
@@ -75,14 +74,14 @@ Tika read everything but the scans, and without it only attachment names were in
 | PowerPoint `.pptx` (and `.pptm`, `.ppsx`, `.potx`) | Rave | Every slide, speaker notes, comments. Masters and layouts ("Click to edit") are left out. |
 | OpenDocument (`.odt`, `.ods`, `.odp`, `.odg`, templates) | Rave | `content.xml` (text, tables, notes, annotations) and the headers and footers in `styles.xml`. Deleted text in tracked changes is left out. |
 | RTF | Rave | The text, with `\u` and code-page characters; font and style tables, pictures, objects and field instructions are left out. |
-| Word 97–2003 `.doc` | Rave, best effort | The text through the piece table, fields' results without their instructions. Word 6/95 files are not read (Tika, when set up). |
-| Excel 97–2003 `.xls` | Rave, best effort | Sheet names, strings, numbers and formula results (BIFF8). Excel 5/95 files are not read (Tika, when set up). |
+| Word 97–2003 `.doc` | Rave, best effort | The text through the piece table, fields' results without their instructions. Word 6/95 files are not read. |
+| Excel 97–2003 `.xls` | Rave, best effort | Sheet names, strings, numbers and formula results (BIFF8, and Excel 5/95 workbooks, BIFF5/7). |
 | PowerPoint 97–2003 `.ppt` | Rave, best effort | The text of slides and notes; masters are left out. |
 | Plain text, CSV, TSV, iCalendar, vCard, Markdown | Rave | As text (UTF-8, UTF-16 with a byte-order mark, otherwise Windows-1252). |
 | HTML | Rave | The text, through the same path as HTML mail bodies. |
 | Attached e-mail (`.eml`, `message/rfc822`) | Rave | Subject, sender, body, and the text of its own attachments of the types above but PDF (two levels deep; no OCR inside). |
-| Images (JPEG, PNG, WebP, TIFF, JPEG 2000; HEIC/HEIF in builds with `heic`), scanned PDF pages | [Built-in OCR](#built-in-ocr) | Or Tika with `TIKA_OCR` when the built-in OCR is off. |
-| Excel binary `.xlsb`, anything else on `TIKA_CONTENT_TYPES` | Tika only | Not read without `TIKA_URL`. |
+| Images (JPEG, PNG, WebP, TIFF, JPEG 2000; HEIC/HEIF in builds with `heic`), scanned PDF pages | [Built-in OCR](#built-in-ocr) | The text in the picture or on the page. |
+| Excel binary `.xlsb`, Word 6/95 | nobody | Not read ([older formats](#optional-older-formats)). |
 | Encrypted files | nobody | Skipped. |
 
 Attachments sent as `application/octet-stream` are judged by their file name (`.pdf`, `.docx`,
@@ -90,7 +89,7 @@ Attachments sent as `application/octet-stream` are judged by their file name (`.
 
 **Limits.** Attachments are untrusted, so Rave's readers work within fixed limits:
 
-- at most `EXTRACT_MAX_BYTES` (default `TIKA_MAX_BYTES`, 20 MB) per attachment, and
+- at most `EXTRACT_MAX_BYTES` (20 MB) per attachment, and
   `EXTRACT_TIMEOUT_SECS` (30 s) per attachment;
 - at most 1 MB of text per message, as before;
 - two files at a time, each in a thread of its own; a reader that fails (a panic) costs that file
@@ -100,67 +99,20 @@ Attachments sent as `application/octet-stream` are judged by their file name (`.
   files written, no network where the kernel allows) and stopped when the attachment's time is up.
   A PDF over those limits fails like a timeout: it is tried again later and then given up on. This
   is in every build, with or without the `ocr` feature (the worker is the server binary itself);
-  where the server cannot run itself (no `/proc/self/exe`), Rave reads no PDF text layers and
-  Tika does, when `TIKA_URL` is set;
+  where the server cannot run itself (no `/proc/self/exe`), Rave reads no PDF text layers;
 - zip-based files (OOXML, OpenDocument): at most 10,000 entries, and at most 64 MB inflated per
   part and 256 MB per file, so a zip bomb ends as a short read;
 - XML is streamed: no DTDs are read and no entities expanded beyond the five predefined ones and
   character references (no "billion laughs"), and deep nesting costs no stack;
 - RTF groups nest at most 512 deep.
 
-<a id="tika-optional"></a>
-
-## Optional: older formats (Tika)
-
-Tika is a separate HTTP service; Rave sends it one attachment at a time. It is worth running
-only for the formats in the table that Rave does not read, or as a second reader: when Rave's
-reader fails on a file (damaged, an unusual variant, out of time) and the type is on Tika's list,
-Tika gets the file. Rave reads first either way. The official image is enough:
-
-```bash
-docker run -d --name tika --restart unless-stopped -p 127.0.0.1:9998:9998 apache/tika
-```
-
-or next to Rave in `docker-compose.yml` (the Rave stack has this as
-[`compose.tika.yml`](../deploy/stack/README.md#optional-older-formats-tika)):
-
-```yaml
-services:
-  tika:
-    image: apache/tika
-    restart: unless-stopped
-    # No ports: only Rave talks to it, over the compose network.
-  rave:
-    environment:
-      TIKA_URL: http://tika:9998
-```
-
-Keep Tika off the internet: it parses untrusted files and has no authentication. Check it with
-`curl http://localhost:9998/version`. With `TIKA_OCR` and the built-in OCR off, PDFs go to Tika
-whole (text layer and scans), as up to 0.17.
-
 ## Settings
 
 | Variable | Default | Description |
 |---|---|---|
-| `EXTRACT_MAX_BYTES` | `TIKA_MAX_BYTES` | Largest attachment (decoded) Rave reads itself; bigger ones go to Tika if it takes them, or are skipped. |
+| `EXTRACT_MAX_BYTES` | `20971520` (20 MB) | Largest attachment (decoded) Rave reads itself; bigger ones are skipped. Defaults to `TIKA_MAX_BYTES` when that is set. |
 | `EXTRACT_TIMEOUT_SECS` | `30` | How long Rave's own reader may take for one attachment. |
-| `TIKA_URL` | none | Optional Tika server, e.g. `http://tika:9998` ([Tika](#optional-older-formats-tika)). |
-| `TIKA_MAX_BYTES` | `20971520` (20 MB) | Largest attachment (decoded) sent to Tika; bigger ones are skipped. |
-| `TIKA_TIMEOUT_SECS` | `30` | How long Tika may take for one attachment. |
-| `TIKA_CONTENT_TYPES` | see below | Comma-separated content types sent to Tika; `type/prefix*` matches a prefix. |
-| `TIKA_OCR` | `false` | Tika has OCR: scanned pages are read and images are sent (see [OCR in Tika](#ocr-in-tika)). Only used when the [built-in OCR](#built-in-ocr) is off. Makes `TIKA_TIMEOUT_SECS` default to 60. |
-| `TIKA_MIN_IMAGE_BYTES` | `30720` (30 KB) | Smaller images are never sent (logos, signatures). |
-| `TIKA_GENERATION` | `0` | Raise to read again every attachment that gave no text. |
 | `SERVER_SEARCH` | `auto` | When search also asks the IMAP server (Dovecot FTS): `auto` until Rave's index covers the mailbox, `always`, or `off`. |
-
-Tika's default types are `application/pdf`, `application/msword`, `application/vnd.ms-excel`,
-`application/vnd.ms-powerpoint` (and `application/vnd.ms-word*`, `-excel*`, `-powerpoint*`),
-`application/vnd.openxmlformats-officedocument.*`, `application/vnd.oasis.opendocument.*`,
-`application/rtf`, `text/rtf`, `text/plain`, `text/csv`, `text/html` and `message/rfc822`. Of
-these, Tika gets only what Rave does not read and the files Rave's readers failed on. Images go to
-the built-in OCR, or to Tika only with `TIKA_OCR` (or when listed in `TIKA_CONTENT_TYPES`) and
-the built-in OCR off, and never below `TIKA_MIN_IMAGE_BYTES`.
 
 The settings of the built-in OCR are [below](#settings-1).
 
@@ -171,7 +123,7 @@ Rave before December 2026 and never turned it on still have it off.
 ## How it works
 
 - **New mail.** The deep indexer fetches a message, caches its body, and reads the attachments
-  (Rave's readers, the built-in OCR, Tika for what only Tika reads). Their text goes into the
+  (Rave's readers and the built-in OCR). Their text goes into the
   search index (fields `attachment_text` and `attachment_names`), at most 1 MB of text per
   message. The text is not stored in the SQLite
   cache.
@@ -180,13 +132,8 @@ Rave before December 2026 and never turned it on still have it off.
   the deep indexer has no bodies left (so new mail always comes first). It fetches only the
   attachment parts that are read (`BODY.PEEK[2]`, ...), not the whole message. Its progress is kept
   per message in the database (V068), so it carries on after a restart.
-- **Failures.** A file Rave's reader cannot read (encrypted, damaged, not what its type says) goes
-  to Tika when Tika takes its type, and is otherwise skipped for good; so is one Tika cannot read
-  (HTTP 422/415). A timeout or a Tika error (500) is tried again after 15 minutes, 1 hour and 4
-  hours, then given up. When Tika is unreachable (connection refused, 503), only the attachments
-  that Tika alone reads wait (1 minute, doubling up to 30 minutes); everything else is still read,
-  nothing is counted against the waiting messages, and the backfill picks them up when Tika is
-  back.
+- **Failures.** A file Rave's reader cannot read (encrypted, damaged, not what its type says) is
+  skipped for good. A timeout is tried again after 15 minutes, 1 hour and 4 hours, then given up.
 - **Upgrading.** The index gets new fields, which Tantivy cannot add to an existing index: on
   the first start, each user's index is recreated and refilled from the cache in the background
   (Settings → Server → Status shows *Rebuilding*), then the attachment backfill reads every
@@ -194,10 +141,9 @@ Rave before December 2026 and never turned it on still have it off.
   attachment text is partly missing and `SERVER_SEARCH=auto` keeps asking the mail server.
 - **Upgrading to 0.18** (Rave reads documents itself). The setup key changes, so Rave goes
   through each user's messages once and reads again the attachments that gave no text, such as
-  Office files on a server without Tika ([Reading mail again](#ocr-in-tika)). Text Tika read
-  before stays in the index. A server that had neither Tika nor the built-in OCR starts the
-  attachment backfill for the first time. You can then drop Tika (on the Rave stack,
-  `./rave-stack update` removes its container and says how to keep it).
+  Office files on a server without Tika ([Reading mail again](#reading-mail-again)). Text Tika
+  read before stays in the index. A server that had neither Tika nor the built-in OCR starts the
+  attachment backfill for the first time.
 - **Rebuild search index** (Settings → Server → Status) clears the index, refills it from the
   cache (attachment names included) and starts the attachment backfill over.
 
@@ -206,7 +152,7 @@ Rave before December 2026 and never turned it on still have it off.
 A PDF from a scanner, a fax or a photographed receipt has no text layer. Rave reads them itself:
 [Tesseract](https://github.com/tesseract-ocr/tesseract) 5 is built into the server (the published
 image, the release tarballs and so the LXC install; a plain `cargo build` has it only with
-`--features ocr`, see [development](development.md)). No Tika and no extra service is needed.
+`--features ocr`, see [development](development.md)). No extra service is needed.
 
 **What it reads.**
 
@@ -229,8 +175,7 @@ image, the release tarballs and so the LXC install; a plain `cargo build` has it
 
 **Who reads what.** Rave's own reader takes the text layer of PDFs ([above](#what-rave-reads)),
 the built-in OCR the images and scanned pages; a PDF with both kinds of pages gives both texts.
-With Tika (`TIKA_URL`) as well, `TIKA_OCR` is not used (Rave logs that at start). It counts again
-only when the built-in OCR is off: a build without it, `OCR_ENABLED=false`, or no language data
+The built-in OCR is off in a build without it, with `OCR_ENABLED=false`, or with no language data
 for `OCR_LANGS` (logged as *Built-in OCR is off*).
 
 **How.** Each file is read by a separate process, `rav-email-server ocr-worker`, which Rave
@@ -304,7 +249,7 @@ which is still plenty for OCR. Attachments read before the upgrade are not read 
 
 | Variable | Default | Description |
 |---|---|---|
-| `OCR_ENABLED` | `true` | `false` turns the built-in OCR off (then `TIKA_OCR` decides, as before). |
+| `OCR_ENABLED` | `true` | `false` turns the built-in OCR off. |
 | `OCR_LANGS` | English and the users' languages | Tesseract languages, joined with `+`. Each needs `<code>.traineddata` in the language data directory. Unset: English plus the interface languages of this server's users, at most four ([Languages](#languages)). Fewer languages read faster and better. |
 | `OCR_TESSDATA` | see below | Directory with the language data. |
 | `OCR_CONCURRENCY` | `1` | Files read at the same time (one CPU core each), from all users. |
@@ -370,38 +315,14 @@ upgrade to 0.18 does, or a language added reads again the attachments that gave 
 scanned PDFs and photos, once, in the background and at low priority. A language dropped reads
 nothing again. Attachments that gave text are kept as they are.
 
-## OCR in Tika
+## Reading mail again
 
-When the built-in OCR is off, a Tika with Tesseract (the
-`apache/tika:<version>-full` image, plus language data) can read scanned pages instead. The Rave stack has this as
-an option, with Swedish and the other languages installed at build time: see
-[deploy/stack/README.md, "OCR for scanned attachments"](../deploy/stack/README.md#ocr-for-scanned-attachments).
-With your own Tika, give it a config like the stack's `tika/tika-config-ocr.xml` (PDF
-`ocrStrategy=auto`, the Tesseract languages) and set `TIKA_OCR=true` for Rave.
-
-What `TIKA_OCR` changes in Rave:
-
-- Rave no longer sends `X-Tika-OCRskipOcr: true`, so Tika runs OCR on PDF pages without text.
-- JPEG, PNG and TIFF attachments (`.jpg`, `.png`, `.tif` when sent as `application/octet-stream`)
-  go to Tika from `TIKA_MIN_IMAGE_BYTES` up. Images shown inline that are large enough go too:
-  phones and Apple Mail put attached photos inline. WebP is not sent (Tika has no OCR for it).
-- `TIKA_TIMEOUT_SECS` defaults to 60: a scanned page takes Tesseract about 2 s.
-
-It is one switch rather than image types in `TIKA_CONTENT_TYPES` because the OCR header has to
-change with it, that list replaces the defaults (you would repeat them all), and Rave keys
-"read again" on it (below).
-
-Plan for the memory: Tesseract runs outside Tika's Java heap; the stack gives the Tika container
-2.5 GB with OCR (1.5 GB was not enough on large scans).
-
-**Reading mail again.** Each user's database notes the setup attachments were read with: Rave's
-readers (their version and `EXTRACT_MAX_BYTES`), OCR on or off (built-in or in Tika, with
-`OCR_LANGS`), Tika's types, `TIKA_MAX_BYTES`,
-`TIKA_MIN_IMAGE_BYTES`, the built-in OCR's limits and `TIKA_GENERATION` (table
-`attachment_recheck`, V073). When it differs, the background backfill first goes through the
-messages with attachments, 2000 per sync cycle from the database alone (no IMAP, no Tika), and
-queues again each one that was given up on, or whose attachment list holds more attachments
-Rave, the built-in OCR or Tika would read now than gave text (an Office file never read, a scan
+Each user's database notes the setup attachments were read with: Rave's readers (their version
+and `EXTRACT_MAX_BYTES`), OCR on or off (with `OCR_LANGS`), the built-in OCR's limits and, where
+one is set up, Tika's settings (table `attachment_recheck`, V073). When it differs, the
+background backfill first goes through the messages with attachments, 2000 per sync cycle from
+the database alone (no IMAP), and queues again each one that was given up on, or whose
+attachment list holds more attachments Rave would read now than gave text (an Office file never read, a scan
 that gave none, an image that was not sent). The
 place is kept, so it resumes after a restart; with the setup unchanged it does nothing. The
 backfill then reads those messages like any other, but attachments that already have text in the
@@ -409,6 +330,21 @@ index keep it and are not fetched or sent again. A database from before this cha
 read without OCR, so upgrading and turning OCR on at once works too. Text PDFs whose scanned
 pages gave nothing (the PDF as a whole gave text) are not found this way; *Rebuild search index*
 reads everything again.
+
+<a id="tika-optional"></a>
+<a id="optional-older-formats-tika"></a>
+<a id="ocr-in-tika"></a>
+
+## Optional: older formats
+
+Rave reads every common format itself. Only Excel's binary `.xlsb` and Word 6/95 files (and Word
+2.0, Excel 2–4) are not searched. An [Apache Tika](https://tika.apache.org/) server still adds
+those in 0.19, with a second try for a file Rave's readers fail on, when `TIKA_URL` points at it;
+Rave reads first either way, and when Tika does not answer only what Tika alone reads waits.
+**Deprecated: Rave stops using Tika in 0.20**, so there is no reason to add one now; one you run
+can be removed then. Its settings (`TIKA_*`; `TIKA_OCR` counts only with the built-in OCR off)
+are in [configuration](configuration.md). Keep Tika off the internet:
+it parses untrusted files and has no authentication.
 
 ## Searching
 
@@ -445,8 +381,7 @@ same readers with the same types, size limits and OCR as attachments:
 
 Settings → Server → Status, under Storage:
 
-- **Attachment contents**: *Read by Rave* (a missing Tika is nothing to report), *Tika
-  unreachable* (a warning: only what Tika alone reads waits), whether Tika reads the rest,
+- **Attachment contents**: *Read by Rave* (with a Tika set up, also whether it answers),
   whether OCR is on and whether Rave reads the scans itself,
   how many messages with attachments have been read, how many attachments are in the index, and
   how many failed or wait for another try. After the setup changed, also how far the look for
@@ -457,7 +392,7 @@ Settings → Server → Status, under Storage:
 
 The logs show `Attachment text read by Rave (PDF, Office, OpenDocument, RTF, text)` and `Built-in
 OCR reads images and scanned PDF pages for search` (or why it is off) at start, `Attachment backfill cycle` (messages per cycle), `Attachments queued to be read again
-after the attachment reading setup changed` and `Tika unreachable; attachment indexing paused`;
+after the attachment reading setup changed`;
 for Files, `Files search: files queued to have their text read, in the background`.
 
 ## Switching off Dovecot FTS
@@ -465,7 +400,7 @@ for Files, `Files search: files queued to have their text read, in the backgroun
 Once Rave's index covers the mailbox, the mail server's FTS only costs CPU and disk for Rave.
 Before turning it off:
 
-1. Run Rave 0.18 or later (it reads attachment text itself; `TIKA_URL` is optional). Every user
+1. Run Rave 0.18 or later (it reads attachment text itself). Every user
    whose search should keep working has *Search indexing: Full text* on.
 2. Wait for Settings → Server → Status to show **Mail server search: Not needed** for each user
    (all bodies indexed, every message with attachments read; a few may be listed as *could not

@@ -7,7 +7,7 @@ endpoint. The browser, installed PWA and Android app use that same server.
 ```mermaid
 flowchart LR
     Clients["Browser / PWA / Android shell"]
-    Proxy["HTTPS reverse proxy"]
+    Proxy["HTTPS reverse proxy<br/>Caddy or your own"]
     Rave["Rave · Axum<br/>Static web app, API, WebSocket, workers<br/>Attachment text and OCR built in"]
     Mail["Primary IMAP mailbox<br/>Bundled Dovecot or existing server"]
     Providers["Connected mail accounts"]
@@ -18,12 +18,10 @@ flowchart LR
         WebPush["Browser / PWA"]
         Relay["Push relay"]
         Android["Android app"]
-        Tika["Apache Tika<br/>Older formats"]
         Editors["Document editors<br/>rave-office, own origin"]
-        Converter["Office converter<br/>rave-office"]
-        Office["Gotenberg<br/>XLS/ODP previews"]
+        Converter["Office converter<br/>rave-office, previews"]
         Matrix["Matrix homeserver"]
-        Bridges["Chat bridges"]
+        Bridges["Chat bridges<br/>mautrix"]
         Matrix --- Bridges
     end
     Clients <-->|HTTPS / WSS| Proxy
@@ -38,15 +36,17 @@ flowchart LR
     Rave -->|Notifications| Relay
     Relay -->|FCM| Android
     Clients -->|HTTPS| Editors
-    Rave -->|Older formats| Tika
     Rave -->|Office previews| Converter
-    Rave -->|XLS/ODP previews| Office
     Rave <-->|Matrix client API| Matrix
+    Bridges <--> Networks["Chat networks<br/>WhatsApp, Signal, …"]
 ```
 
-A reverse proxy such as Caddy can terminate HTTPS and forward web traffic to
-Rave. With bundled Dovecot, the mailbox lives in Maildir. With an existing mail
-server, that server owns the mailbox.
+A reverse proxy such as Caddy (optional in the Docker stack and the LXC install)
+can terminate HTTPS and forward web traffic to Rave. With bundled Dovecot, the
+mailbox lives in Maildir. With an existing mail server, that server owns the
+mailbox. Office previews come from the rave-office converter: a container of
+its own in the Docker stack, built into the all-in-one image and the LXC
+install.
 
 ## How mail reaches the client
 

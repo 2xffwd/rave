@@ -40,9 +40,9 @@ The view and pins follow your mailbox across browsers and the Android app.
   see [Files](files.md)), previewed first, and saves the result to Files as a copy.
   Word, PowerPoint, Excel, OpenDocument text and spreadsheet, and RTF files open as PDF too when
   the server converts them ([rave-office](../deploy/stack/README.md#office-previews)'s converter,
-  `OFFICE_CLI_URL`; a spreadsheet shows every sheet as it prints), and old Excel files (`.xls`)
-  and OpenDocument presentations when it also has the optional Gotenberg
-  (`OFFICE_CONVERTER_URL`); otherwise they download.
+  `OFFICE_CLI_URL`; a spreadsheet shows every sheet as it prints); otherwise they download. Old
+  Excel files (`.xls`) and OpenDocument presentations need an older-formats converter
+  (`OFFICE_CONVERTER_URL`, [configuration](configuration.md)).
 - Print a message from the toolbar's *⋯* menu, also on phones and in the Android app (Android's
   print service, or *Save as PDF*).
 - Save mail as files: *Download (.eml)* in the *⋯* menu saves one message; *Export conversation

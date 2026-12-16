@@ -11,8 +11,7 @@ You need:
   and FS models with an Intel or AMD processor, and on a few ARM models (DS124, DS223, DS223j,
   DS423, DS120j, DS220j, DS420j); the image is published for both. Synology's
   [package page](https://www.synology.com/dsm/packages/ContainerManager) lists the models.
-- **About 600–800 MB of free memory** (Resource Monitor shows what is free). The optional Apache
-  Tika needs 1.5 GB more and is off by default ([below](#attachment-search)). Rave's built-in OCR
+- **About 600–800 MB of free memory** (Resource Monitor shows what is free). Rave's built-in OCR
   can take up to 1 GB more for a moment while it reads a scanned PDF or a photo
   (`OCR_MEMORY_MB`, one file at a time); with many scans in your mail, raise `mem_limit` to `1g`
   or set `OCR_MEMORY_MB=512`.
@@ -108,7 +107,6 @@ these defaults:
 
 | Variable | |
 |---|---|
-| `TIKA_URL` | Empty: no Tika; Rave reads attachment text itself, Tika only adds older formats ([below](#attachment-search)) |
 | `RAVE_ADMINS` | Empty: the login made on the first-run page is the administrator |
 | `TRUSTED_PROXIES` | Empty, unless DSM's reverse proxy is in front ([below](#https-with-dsms-reverse-proxy)) |
 | `COOKIE_SECURE` | `auto`: `Secure` cookies over https, plain ones over http on the LAN ([details](configuration.md#cookies-over-http-and-https)) |
@@ -125,7 +123,7 @@ these defaults:
 It also passes on, empty unless `.env` sets them, the sign-in clients (`GOOGLE_*` and
 `MICROSOFT_*` for *Sign in with Google / Microsoft*, [other accounts](other-accounts.md)),
 `SMTP_HOST` and the rest for your own mail server, `MCP_ENABLED`, `MCP_OAUTH_ENABLED`,
-`WEBHOOKS_ENABLED`, the Tika and Office settings and the `FETCH_*` limits: everything in
+`WEBHOOKS_ENABLED`, the Office settings and the `FETCH_*` limits: everything in
 `.env.example`. The image's own settings are listed in
 [deploy/aio/README.md](../deploy/aio/README.md#settings).
 
@@ -215,28 +213,29 @@ machine of its own) see [Running Rave behind a reverse proxy](reverse-proxy.md).
 ## Attachment search
 
 Rave reads the text inside PDF, Word, Excel, PowerPoint, OpenDocument and RTF attachments itself
-([attachment search](search.md)): nothing to set up. Apache Tika is optional, a second
-reader for the rare formats Rave does not read (Java, a few hundred MB idle and up to 1.5 GB while
-it reads a file). The file has it as a second service, off by default. To add it:
-
-1. In the YAML, delete the line `profiles: ["tika"]` under `tika`, and set
-   `TIKA_URL=http://tika:9998` in `.env`.
-2. Build the project again. It pulls `apache/tika` (about 450 MB).
-
-Tika is on an internal network with Rave only: no port, no internet. Settings → Server → Status
-then says *Tika (TIKA_URL) reads the other types*. Neither image has Tika inside (the
-`rave-aio:full` image had it, with LibreOffice, up to 0.18; since 0.19 `full` only adds every
-chat bridge).
+([attachment search](search.md)), with OCR for scans and photos: nothing to set up.
 
 ## Office previews
 
 Word, Excel, PowerPoint, OpenDocument text and spreadsheet, and RTF attachments open in the
 preview as a PDF, converted inside the container by a process of its own; nothing to set up, and
 about 100 MB more memory while it converts. `RAVE_OFFICE_PREVIEWS=off` in `.env` turns it off.
-Old Excel files (xls) and OpenDocument presentations (odp) download unless a Gotenberg container
-runs beside it (`OFFICE_CONVERTER_URL`;
-[the AIO README](../deploy/aio/README.md#office-previews) has it, and what one container can and
-cannot isolate).
+Old Excel files (xls) and OpenDocument presentations (odp) download
+([below](#optional-older-formats)). What one container can and cannot isolate is in
+[the AIO README](../deploy/aio/README.md#office-previews).
+
+## Optional: older formats
+
+Up to 0.18 `rave-aio:full` had Apache Tika and LibreOffice inside; since 0.19 neither image has
+([configuration](configuration.md) has the settings):
+
+- **Gotenberg** beside the container (`OFFICE_CONVERTER_URL`,
+  [the AIO README](../deploy/aio/README.md#optional-older-formats)) is the only way to preview xls
+  and odp files.
+- **Apache Tika** reads xlsb and Word 95 files in 0.19; Rave stops using it in 0.20. The YAML has
+  it as a service, off by default: delete the line `profiles: ["tika"]` under `tika`, set
+  `TIKA_URL=http://tika:9998` in `.env` and build the project again (it pulls `apache/tika`,
+  about 450 MB, and needs up to 1.5 GB of memory; internal network with Rave only).
 
 ## Other mail apps (IMAPS)
 
@@ -308,7 +307,7 @@ place of its services.
 1. Container Manager → *Project* → *rave* → *Action* → *Stop*, then *Action* → *Delete*. That
    removes the container, the project's networks and its image, not the folder (despite the
    warning that the data will be lost).
-2. If `ghcr.io/henrikekblad/rave-aio` (or `apache/tika`) is still under *Image*: *Delete*.
+2. If `ghcr.io/henrikekblad/rave-aio` (or `apache/tika`, if you added it) is still under *Image*: *Delete*.
 3. File Station → `docker` → delete `rave`. This deletes all mail and settings.
 4. If you made them: the reverse proxy rule (Login Portal → *Advanced* → *Reverse Proxy*), its
    certificate (Security → *Certificate*), and the firewall rule.

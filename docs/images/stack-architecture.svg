@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 680" width="920" height="680" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" role="img" aria-labelledby="title desc">
 <title id="title">Rave stack architecture</title>
-<desc id="desc">The browser reaches rave over HTTPS through your own proxy or the optional Caddy. Rave fetches from and sends through your other accounts over IMAP and SMTP, and stores mail in dovecot over IMAP, ManageSieve and LMTP, which keeps it in a Maildir. Rave reads attachment text and runs OCR on scans itself. Everything else is optional: tika over HTTP for older formats; the office editors, which the browser opens at an address of their own; office-convert for Word, Excel, PowerPoint and OpenDocument previews and gotenberg for old Excel (xls) and OpenDocument presentation previews, each on a network of its own with no way out; and, with chat on, an internal Matrix homeserver on a network with no way out, whose mautrix bridges reach WhatsApp, Signal and the other chat networks through a way out of their own.</desc>
+<desc id="desc">The browser reaches rave over HTTPS through your own proxy or the optional Caddy. Rave fetches from and sends through your other accounts over IMAP and SMTP, and stores mail in dovecot over IMAP, ManageSieve and LMTP, which keeps it in a Maildir. Rave reads attachment text and runs OCR on scans itself. Everything else is optional: the office editors, which the browser opens at an address of their own; office-convert for Word, Excel, PowerPoint and OpenDocument previews, on a network of its own with no way out; and, with chat on, an internal Matrix homeserver on a network with no way out, whose mautrix bridges reach WhatsApp, Signal and the other chat networks through a way out of their own.</desc>
 <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#6b625c"/></marker><marker id="arro" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8a817b"/></marker></defs>
 <rect x="301" y="16" width="270" height="62" rx="10" fill="#ffffff" stroke="#bdb4ad" stroke-width="1.5"/>
 <text x="436.0" y="45" text-anchor="middle" font-size="16" font-weight="600" fill="#1f1a17">Your other accounts</text>
@@ -28,17 +28,9 @@
 <text x="326.0" y="382" text-anchor="middle" font-size="16" font-weight="600" fill="#1f1a17">office-convert</text>
 <text x="326.0" y="401" text-anchor="middle" font-size="12.5" fill="#5c534d">optional: previews of</text>
 <text x="326.0" y="417" text-anchor="middle" font-size="12.5" fill="#5c534d">Word, Excel, PPT, ODF</text>
-<rect x="456" y="350" width="180" height="84" rx="10" fill="#ffffff" stroke="#8a817b" stroke-width="1.5" stroke-dasharray="6 4"/>
-<text x="546.0" y="382" text-anchor="middle" font-size="16" font-weight="600" fill="#1f1a17">tika</text>
-<text x="546.0" y="401" text-anchor="middle" font-size="12.5" fill="#5c534d">optional: older formats</text>
-<text x="546.0" y="417" text-anchor="middle" font-size="12.5" fill="#5c534d">xlsb, Word 95, fallback</text>
 <rect x="724" y="350" width="180" height="62" rx="10" fill="#ffffff" stroke="#bdb4ad" stroke-width="1.5"/>
 <text x="814.0" y="379" text-anchor="middle" font-size="16" font-weight="600" fill="#1f1a17">Maildir</text>
 <text x="814.0" y="398" text-anchor="middle" font-size="12.5" fill="#5c534d">your mail, on disk</text>
-<rect x="16" y="480" width="180" height="84" rx="10" fill="#ffffff" stroke="#8a817b" stroke-width="1.5" stroke-dasharray="6 4"/>
-<text x="106.0" y="512" text-anchor="middle" font-size="16" font-weight="600" fill="#1f1a17">gotenberg</text>
-<text x="106.0" y="531" text-anchor="middle" font-size="12.5" fill="#5c534d">optional: previews of</text>
-<text x="106.0" y="547" text-anchor="middle" font-size="12.5" fill="#5c534d">xls, ODP, fallback</text>
 <rect x="456" y="480" width="180" height="84" rx="10" fill="#ffffff" stroke="#8a817b" stroke-width="1.5" stroke-dasharray="6 4"/>
 <text x="546.0" y="512" text-anchor="middle" font-size="16" font-weight="600" fill="#1f1a17">matrix</text>
 <text x="546.0" y="531" text-anchor="middle" font-size="12.5" fill="#5c534d">optional: chat</text>
@@ -67,14 +59,9 @@
 <path d="M326 290 V348" fill="none" stroke="#8a817b" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#arro)"/>
 <text x="334" y="316" text-anchor="start" font-size="12" fill="#8a817b">HTTP,</text>
 <text x="334" y="332" text-anchor="start" font-size="12" fill="#8a817b">no way out</text>
-<path d="M546 290 V348" fill="none" stroke="#8a817b" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#arro)"/>
-<text x="554" y="324" text-anchor="start" font-size="12" fill="#8a817b">HTTP 9998</text>
-<path d="M296 270 H216 V522 H198" fill="none" stroke="#8a817b" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#arro)"/>
-<text x="224" y="500" text-anchor="start" font-size="12" fill="#8a817b">HTTP, own network,</text>
-<text x="224" y="516" text-anchor="start" font-size="12" fill="#8a817b">no way out</text>
-<path d="M576 270 H680 V522 H638" fill="none" stroke="#8a817b" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#arro)"/>
-<text x="688" y="440" text-anchor="start" font-size="12" fill="#8a817b">HTTP 8008</text>
-<text x="688" y="456" text-anchor="start" font-size="12" fill="#8a817b">no way out</text>
+<path d="M546 290 V478" fill="none" stroke="#8a817b" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#arro)"/>
+<text x="554" y="316" text-anchor="start" font-size="12" fill="#8a817b">HTTP 8008</text>
+<text x="554" y="332" text-anchor="start" font-size="12" fill="#8a817b">no way out</text>
 <path d="M638 546 H722" fill="none" stroke="#8a817b" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#arro)" marker-start="url(#arro)"/>
 <text x="680" y="564" text-anchor="middle" font-size="12" fill="#8a817b">appservices</text>
 <path d="M814 564 V598" fill="none" stroke="#8a817b" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#arro)" marker-start="url(#arro)"/>

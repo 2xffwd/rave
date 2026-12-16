@@ -2,28 +2,27 @@
 
 Rave is in the TrueNAS apps catalog ([community train](https://apps.truenas.com/catalog/rave_community/)).
 The app runs the [all-in-one image](../deploy/aio/README.md), with Rave and its mailbox store
-(Dovecot) inside and all data in one dataset, and optionally Apache Tika beside it (Rave reads
-attachment text itself; Tika adds rare formats). It answers over plain http on your LAN, on port
+(Dovecot), Office previews and, if you turn it on, chat inside, and all data in one dataset.
+It answers over plain http on your LAN, on port
 **30657**.
 
 You need TrueNAS SCALE or Community Edition (24.10 or later; tested on 25.10 and 27.0) with apps
-set up on a pool, and about 2 GB of free memory (500 MB without
-Tika). Rave's built-in OCR can take up to 1 GB more for a moment while it reads a scanned PDF or a photo (`OCR_MEMORY_MB`, one file at a time).
+set up on a pool, and about 500 MB of free memory (2 GB with the catalog's Tika, below). Rave's built-in OCR can take up to 1 GB more for a moment while it reads a scanned PDF or a photo (`OCR_MEMORY_MB`, one file at a time).
 
 ## Installing from the catalog
 
 1. *Apps* → *Discover Apps*, search for **Rave**, *Install*.
 2. The form has sensible defaults; you can install it as it is. What you may want to look at:
-   - **Enable Attachment Search (Apache Tika)**: on by default. Rave reads PDF, Office and
-     OpenDocument attachments without it (0.18 and later); turn it off to save up to 1.5 GB
-     ([attachment search](search.md)).
+   - **Enable Attachment Search (Apache Tika)**: on by default in the catalog form, but not
+     needed: Rave reads the text of PDF, Office and OpenDocument attachments itself. Turn it off
+     to save up to 1.5 GB ([Optional: older formats](#optional-older-formats)).
    - **WebUI Port**: 30657. Rave listens on the same port inside the container, so it cannot be
      24, 143, 993, 4190 or 8080 (the built-in mail server uses those inside).
    - **IMAPS Port**: off. Publish it to read the mailboxes with other mail apps ([below](#other-mail-apps-imaps)).
    - **Data Storage**: an ixVolume by default. Choose *Host Path* and a dataset of your own (for
      example `/mnt/<pool>/apps/rave`) if you want to snapshot or replicate it yourself.
    - **User ID / Group ID**: 568, TrueNAS's `apps` user, owns the mail files.
-3. *Install*. The first start pulls two images (about 1 GB with Tika).
+3. *Install*. The first start pulls the image (about 400 MB).
 
 There is no user and no default password to fill in. You make the first administrator in the
 browser.
@@ -53,7 +52,7 @@ stays.
 
 | Field | |
 |---|---|
-| Enable Attachment Search | Runs Tika next to Rave |
+| Enable Attachment Search | Runs Tika next to Rave; not needed ([below](#optional-older-formats)) |
 | Administrators | Empty: the login made on the first-run page is the administrator |
 | Administrators Require Two-Step Verification | On: administrators set up two-step verification before Administration opens |
 | Trusted Proxies | Empty, unless an HTTPS reverse proxy is in front ([below](#https-and-use-from-outside)) |
@@ -71,15 +70,21 @@ YAML below has the fields; in the catalog app add them under Additional Environm
 **Office previews** are built into the image: Word, Excel, PowerPoint, OpenDocument text and
 spreadsheet, and RTF attachments open in the preview as a PDF, converted inside the container by
 a process of its own. `RAVE_OFFICE_PREVIEWS=off` (under Additional Environment Variables) turns
-that off. Old Excel files (xls) and OpenDocument presentations (odp) download unless a Gotenberg
-runs beside it (`OFFICE_CONVERTER_URL`,
-[deploy/aio/README.md](../deploy/aio/README.md#office-previews)).
+that off. Old Excel files (xls) and OpenDocument presentations (odp) download
+([Optional: older formats](#optional-older-formats)).
 
 **Every chat bridge:** the image `ghcr.io/henrikekblad/rave-aio:full` adds Messenger, Instagram,
-Slack, LinkedIn, Bluesky and X (a 470 MB download instead of 400 MB). Up to 0.18 it also had Tika
-and LibreOffice inside; since 0.19 neither image has, so keep the `tika` service with either if
-you want it. The catalog app does not offer `:full` yet; with the YAML below, change the image
+Slack, LinkedIn, Bluesky and X (a 470 MB download instead of 400 MB). The catalog app does not offer `:full` yet; with the YAML below, change the image
 line.
+
+<a id="optional-older-formats"></a>
+
+**Optional: older formats.** Gotenberg beside the app (`OFFICE_CONVERTER_URL`) is the only way
+to preview xls and odp files. Tika (the catalog's toggle, or the `tika` service and `TIKA_URL` in
+the [YAML](#without-the-catalog-install-via-yaml), which runs it unless you delete both) reads
+xlsb and Word 95 files in 0.19; Rave stops using it in 0.20
+([deploy/aio/README.md](../deploy/aio/README.md#optional-older-formats),
+[configuration](configuration.md)).
 
 ## Updating
 
@@ -178,8 +183,7 @@ security fixes) instead of the catalog's pace. It answers on port **3011**.
 4. A custom app has no *Web UI* button: open `http://<your TrueNAS address>:3011`.
 
 The settings are then environment variables in the YAML (*Edit*), with the same names as in
-[deploy/aio/README.md](../deploy/aio/README.md#settings): `TIKA_URL` (`""` without the `tika`
-service), `RAVE_ADMINS`, `TRUSTED_PROXIES`, `RAVE_BUILTIN_IMAP` and `IMAP_HOST`,
+[deploy/aio/README.md](../deploy/aio/README.md#settings): `RAVE_ADMINS`, `TRUSTED_PROXIES`, `RAVE_BUILTIN_IMAP` and `IMAP_HOST`,
 `RAVE_ADMIN_REQUIRE_2FA`, `MAIL_UID`/`MAIL_GID`, `WEBAUTHN_RP_ID`/`WEBAUTHN_RP_ORIGIN`,
 `FILES_ENABLED`/`FILES_QUOTA_MB` ([Files](#files)), `RAVE_OFFICE_PREVIEWS`. For IMAPS,
 remove the `#` in front of `- "993:993"` under `ports`. To stay on one release, put a version in
