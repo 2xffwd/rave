@@ -732,7 +732,7 @@ pub fn import(conn: &Connection, path: &Path, parent: Option<&str>, sink: &dyn S
         if let Some((name, d)) = file_att {
             let att = data_path.as_ref().and_then(|d| atts_by_path.get(d)).or_else(|| atts_by_path.get(&format!("unsupported:{}", p.new_id))).cloned();
             if let Some(att) = att {
-                let mime = if m.mime.is_empty() { mime_guess::from_path(&name).first_or_octet_stream().to_string() } else { m.mime.clone() };
+                let mime = attachment_mime(&m.mime, &name, &d);
                 if sink.put(conn, &note.id, &att, &name, &mime, d)? {
                     s.attachments += 1;
                 } else {
@@ -748,7 +748,7 @@ pub fn import(conn: &Connection, path: &Path, parent: Option<&str>, sink: &dyn S
                 continue;
             };
             let name = if a.title.trim().is_empty() { path.rsplit('/').next().unwrap_or("attachment").to_string() } else { a.title.clone() };
-            let mime = if a.mime.is_empty() { mime_guess::from_path(&name).first_or_octet_stream().to_string() } else { a.mime.clone() };
+            let mime = attachment_mime(&a.mime, &name, &d);
             if sink.put(conn, &note.id, att, &name, &mime, d)? {
                 s.attachments += 1;
             } else {
@@ -823,6 +823,31 @@ pub fn import(conn: &Connection, path: &Path, parent: Option<&str>, sink: &dyn S
     Ok((s, root))
 }
 
+/// The type an attachment is stored with: Trilium's own (`image/jpg` is its
+/// name for JPEG, which nothing else understands), or a picture's real type
+/// by its first bytes, else a guess from the name. Pictures are shown in the
+/// note only with their right type.
+fn attachment_mime(given: &str, name: &str, data: &[u8]) -> String {
+    let given = given.trim();
+    let sniffed = if data.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some("image/png")
+    } else if data.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        Some("image/jpeg")
+    } else if data.starts_with(b"GIF87a") || data.starts_with(b"GIF89a") {
+        Some("image/gif")
+    } else if data.len() >= 12 && &data[..4] == b"RIFF" && &data[8..12] == b"WEBP" {
+        Some("image/webp")
+    } else {
+        None
+    };
+    match sniffed {
+        Some(t) if given.is_empty() || given.starts_with("image/") || given == "application/octet-stream" => t.to_string(),
+        _ if given.eq_ignore_ascii_case("image/jpg") => "image/jpeg".to_string(),
+        _ if given.is_empty() => mime_guess::from_path(name).first_or_octet_stream().to_string(),
+        _ => given.to_string(),
+    }
+}
+
 /// Source as a fenced code block in `lang`, byte for byte (only a final
 /// line break is dropped; the fence is longer than any backtick run in it).
 fn fenced(lang: &str, data: &Option<Vec<u8>>) -> String {
@@ -868,4 +893,21 @@ fn kept_name(kind: &str, title: &str, data_path: Option<&str>) -> String {
 /// A note's meta without its children (planned apart).
 fn without_children(m: &NoteMeta) -> NoteMeta {
     NoteMeta { children: Vec::new(), ..m.clone() }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::attachment_mime;
+
+    #[test]
+    fn attachment_types_are_ones_a_browser_shows() {
+        let jpeg = [0xFF, 0xD8, 0xFF, 0xE0, 0, 0x10];
+        assert_eq!(attachment_mime("image/jpg", "photo.png", &jpeg), "image/jpeg", "Trilium's image/jpg, by the bytes");
+        assert_eq!(attachment_mime("image/jpg", "photo.jpg", b"not a picture"), "image/jpeg");
+        assert_eq!(attachment_mime("image/png", "x.png", &jpeg), "image/jpeg", "a picture's real type");
+        assert_eq!(attachment_mime("", "x", b"\x89PNG\r\n\x1a\nrest"), "image/png");
+        assert_eq!(attachment_mime("image/svg+xml", "x.svg", b"<svg/>"), "image/svg+xml");
+        assert_eq!(attachment_mime("application/pdf", "x.pdf", &jpeg), "application/pdf", "not a picture: as given");
+        assert_eq!(attachment_mime("", "notes.txt", b"hi"), "text/plain");
+    }
 }
