@@ -69,6 +69,12 @@ describe("noteBlocks", () => {
     expect(out).toContain('colspan="2" rowspan="3"');
   });
 
+  it("links a bare address without the escapes the editor writes in it", () => {
+    const out = html("See https://example.com/some\\_path/x\\_y and more");
+    expect(out).toContain('href="https://example.com/some_path/x_y"');
+    expect(out).toContain(">https://example.com/some_path/x_y</a>");
+  });
+
   it("keeps Mermaid blocks apart for the diagram", () => {
     const blocks = noteBlocks("# Plan\n\n```mermaid\ngraph TD; A-->B\n```\n\nAfter");
     expect(blocks.map((b) => b.kind)).toEqual(["html", "mermaid", "html"]);

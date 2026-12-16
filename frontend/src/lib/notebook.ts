@@ -171,8 +171,27 @@ export function sanitizeNoteHtml(html: string): string {
 
 let marked: Marked | null = null;
 
+/** A Markdown backslash escape (`\_`) undone. */
+const unescapeMarkdown = (s: string) => s.replace(/\\([!-/:-@[-`{-~])/g, "$1");
+
+/**
+ * A bare address (GFM autolink) is taken from the source as it is, escapes and all
+ * (`https://x/a\_b`, as the editor writes `_`): its address and text without them.
+ */
+function unescapeBareLink(token: Token) {
+  if (token.type !== "link" || token.raw.startsWith("[") || token.raw.startsWith("<") || !token.raw.includes("\\")) return;
+  token.href = unescapeMarkdown(token.href);
+  token.text = unescapeMarkdown(token.text);
+  for (const t of token.tokens ?? []) {
+    if (t.type === "text") {
+      t.text = unescapeMarkdown(t.text);
+      t.raw = unescapeMarkdown(t.raw);
+    }
+  }
+}
+
 function noteMarked(): Marked {
-  if (!marked) marked = new Marked({ gfm: true, breaks: false });
+  if (!marked) marked = new Marked({ gfm: true, breaks: false, walkTokens: unescapeBareLink });
   return marked;
 }
 
@@ -191,6 +210,8 @@ function isMermaid(token: Token): token is Token & { text: string } {
 export function noteBlocks(markdown: string): NoteBlock[] {
   const m = noteMarked();
   const tokens = m.lexer(markdown);
+  // (parse() walks the tokens itself; lexer() and parser() apart do not)
+  m.walkTokens(tokens, unescapeBareLink);
   const out: NoteBlock[] = [];
   let run: Token[] = [];
   const flush = () => {
