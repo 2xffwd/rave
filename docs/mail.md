@@ -3,6 +3,14 @@
 Reading and writing mail in Rave: conversations, compose, previews, mute and follow-up
 reminders, tags and the archive, and the filters and vacation reply that run on the server.
 
+## Folder sidebar
+
+Choose **Unread & pinned** above the folder list to show folders with unread mail and folders you pin.
+Right-click a folder or tap its **⋯** menu and choose **Always show**. Choose **Unpin** to remove the pin.
+The open folder stays visible until you leave it. Nested folders appear with their parents.
+Choose **All folders** to restore your full tree. Search, move and copy always use the full folder list.
+The view and pins follow your mailbox across browsers and the Android app.
+
 ## Reading and writing
 
 - Conversations as a tree: the replies of a thread in order, with the open message marked.

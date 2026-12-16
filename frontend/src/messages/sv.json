@@ -3346,6 +3346,12 @@
     "openMenu": "Öppna meny"
   },
   "folderTree": {
+    "folderView": "Mappvy",
+    "allFolders": "Alla mappar",
+    "unreadPinned": "Olästa och fästa",
+    "alwaysShow": "Visa alltid",
+    "unpin": "Lossa",
+    "noMatches": "Inga olästa eller fästa mappar.",
     "cancelRename": "Avbryt namnbytet",
     "collapseFolder": "Fäll ihop mappen",
     "confirmDelete": "Bekräfta borttagning?",

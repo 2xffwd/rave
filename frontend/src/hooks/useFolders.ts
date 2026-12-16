@@ -81,7 +81,10 @@ export function useRenameFolder() {
   return useMutation({
     mutationFn: ({ name, newName }: { name: string; newName: string }) =>
       apiPatch(`/folders/${encodeURIComponent(resolveFolderId(queryClient, name))}`, { new_name: newName }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["folders"] }),
+    onSuccess: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["folders"] }),
+      queryClient.invalidateQueries({ queryKey: ["display-preferences"] }),
+    ]),
   });
 }
 
@@ -90,7 +93,10 @@ export function useDeleteFolder() {
   return useMutation({
     mutationFn: ({ name }: { name: string }) =>
       apiDelete(`/folders/${encodeURIComponent(resolveFolderId(queryClient, name))}`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["folders"] }),
+    onSuccess: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["folders"] }),
+      queryClient.invalidateQueries({ queryKey: ["display-preferences"] }),
+    ]),
   });
 }
 

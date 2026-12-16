@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, useCallback, useMemo } from "react";
+import { createContext, useContext, useState, useRef, useEffect, useCallback, useMemo } from "react";
 import {
   Inbox,
   Send,
@@ -11,6 +11,7 @@ import {
   Folder,
   Loader2,
   FolderPlus,
+  Pin,
   Check,
   X,
   ChevronRight,
@@ -43,6 +44,7 @@ import { translate, useTranslations } from "@/lib/i18n";
 import { useSnoozedFolder } from "@/hooks/useSnooze";
 import { snoozedFolderName } from "@/lib/snoozedFolder";
 import { emptiableKind, findSpecialFolder } from "@/lib/swipe";
+import { useSavePrefs } from "@/components/settings/useSavePrefs";
 import { useDisplayPreferences } from "@/hooks/useDisplayPreferences";
 import { useFolderYears } from "@/hooks/useFolderYears";
 import { useFolderSources } from "@/hooks/useFolderSources";
@@ -124,6 +126,21 @@ type TreeNode = {
   depth: number;
   children: TreeNode[];
 };
+
+const SidebarContext = createContext<{
+  filtered: boolean;
+  pins: ReadonlySet<string>;
+  togglePin: (name: string) => void;
+} | null>(null);
+
+function filterFolderTree(nodes: TreeNode[], pins: ReadonlySet<string>, active: string): TreeNode[] {
+  return nodes.flatMap((node) => {
+    const children = filterFolderTree(node.children, pins, active);
+    const { name, unread_count } = node.folder;
+    return children.length || unread_count > 0 || name === active || pins.has(name)
+      ? [{ ...node, children }] : [];
+  });
+}
 
 /**
  * Converts a flat Folder[] (as returned by GET /api/folders) into a sorted tree.
@@ -340,8 +357,10 @@ function FolderItem({
   onStartRename,
   onEndRename,
   emptyKind,
+  parentPath,
 }: {
   folder: FolderType;
+  parentPath: string;
   /** Last path segment to display in the sidebar. */
   displayName: string;
   /** 0-based nesting depth — controls left indentation. */
@@ -356,6 +375,8 @@ function FolderItem({
   emptyKind: "trash" | "spam" | null;
 }) {
   const t = useTranslations("folderTree");
+  const sidebar = useContext(SidebarContext);
+  const pinned = sidebar?.pins.has(folder.name);
   // Re-render once the server has said which folder is the Snoozed one (its label).
   useSnoozedFolder();
   const openMenuRef = useRef<((pos: { x: number; y: number }) => void) | null>(null);
@@ -451,7 +472,7 @@ function FolderItem({
         <InlineRenameInput
           currentName={folder.name}
           displayName={displayName}
-          parentPath={folder.name.slice(0, folder.name.length - displayName.length)}
+          parentPath={parentPath}
           onDone={onEndRename}
         />
       </div>
@@ -522,6 +543,7 @@ function FolderItem({
            */}
           {specialFolderKey(folder.name) ? formatFolderName(folder.name) : displayName}
         </span>
+        {pinned && <Pin className="size-3 shrink-0" aria-label={t("alwaysShow")} />}
         {!isNoSelect && badgeCount > 0 ? (
           <UnreadBadge count={badgeCount} muted={isDrafts} />
         ) : isFetching > 0 && !isNoSelect ? (
@@ -530,7 +552,6 @@ function FolderItem({
       </button>
       {!isNoSelect && (
         <FolderRowMenu
-          folder={folder}
           onOpen={(pos) => openMenuRef.current?.(pos)}
         />
       )}
@@ -546,6 +567,8 @@ function FolderItem({
       emptyKind={emptyKind}
       folderLabel={formatFolderName(folder.name)}
       folderTotal={folder.total_count}
+      pinned={pinned}
+      onTogglePin={sidebar ? () => sidebar.togglePin(folder.name) : undefined}
       onRename={onStartRename}
       subfolderParent={
         canHaveSubfolders && folder.delimiter
@@ -558,7 +581,7 @@ function FolderItem({
       }
       onSubfolderCreated={(name) => {
         // Open the parent so the new folder shows, and go to it.
-        if (isCollapsed) onToggleCollapse();
+        if (isCollapsed && !sidebar?.filtered) onToggleCollapse();
         clearSearch();
         setActiveFolder(name);
       }}
@@ -607,6 +630,7 @@ function FolderTreeNodeItem({
   /** The trash and the spam folder by name (see `emptiableKind`). */
   emptyKinds: ReadonlyMap<string, "trash" | "spam">;
 }) {
+  const filtered = useContext(SidebarContext)?.filtered;
   const withYears = node.folder.name === yearsFolder;
   const withSources = !withYears && node.folder.name === sourcesFolder;
   // The archive's years start collapsed; opening a year (a link, Back) shows them.
@@ -635,12 +659,13 @@ function FolderTreeNodeItem({
       if (!rememberedOpen) toggleRemembered();
     }
   };
-  const hasChildren = node.children.length > 0 || withYears || withSources;
+  const hasChildren = (!filtered && node.children.length > 0) || withYears || withSources;
 
   return (
     <>
       <FolderItem
         folder={node.folder}
+        parentPath={node.parentPath}
         displayName={node.displayName}
         depth={node.depth}
         hasChildren={hasChildren}
@@ -653,7 +678,7 @@ function FolderTreeNodeItem({
       />
       {!isCollapsed && withYears && <ArchiveYears folder={node.folder.name} depth={node.depth + 1} />}
       {!isCollapsed && withSources && <InboxSources folder={node.folder.name} depth={node.depth + 1} />}
-      {!isCollapsed &&
+      {(filtered || !isCollapsed) &&
         node.children.map((child) => (
           <FolderTreeNodeItem
             key={child.folder.name}
@@ -1027,6 +1052,15 @@ export function FolderTree() {
     [data],
   );
 
+  const active = useUiStore((s) => s.activeFolder);
+  const save = useSavePrefs();
+  const filtered = prefs?.folder_view === "unread_pinned";
+  const pins = useMemo(() => new Set(prefs?.pinned_folders), [prefs?.pinned_folders]);
+  const visible = useMemo(() => filtered ? filterFolderTree(tree, pins, active) : tree,
+    [tree, filtered, pins, active]);
+  const sidebar = { filtered, pins, togglePin: (name: string) =>
+    save({ folder_pin: { name, pinned: !pins.has(name) } }) };
+
   return (
     <div className="flex h-full flex-col">
       {/* Phones and the compact layout have no rail: the global search from here. */}
@@ -1038,6 +1072,14 @@ export function FolderTree() {
         </div>
       )}
 
+      <div className="px-2 pt-2">
+        <select aria-label={t("folderView")} value={filtered ? "unread_pinned" : "all"}
+          className="w-full rounded border border-sidebar-border bg-sidebar px-2 py-1 text-sm"
+          onChange={(e) => save({ folder_view: e.target.value === "all" ? "all" : "unread_pinned" })}>
+          <option value="all">{t("allFolders")}</option>
+          <option value="unread_pinned">{t("unreadPinned")}</option>
+        </select>
+      </div>
       {/* Folder list */}
       <nav className="flex-1 overflow-y-auto">
         {isLoading && <SkeletonList />}
@@ -1057,23 +1099,26 @@ export function FolderTree() {
 
         {data && (
           <div className="flex flex-col gap-0.5 px-1 py-1">
-            {tree.map((node) => (
-              <FolderTreeNodeItem
-                key={node.folder.name}
-                node={node}
-                renamingFolder={renamingFolder}
-                setRenamingFolder={setRenamingFolder}
-                collapsed={collapsed}
-                onToggle={toggleCollapsed}
-                yearsFolder={yearsFolder}
-                yearsOpen={yearsOpen}
-                onToggleYears={toggleYearsOpen}
-                sourcesFolder={sourcesFolder}
-                sourcesOpen={sourcesOpen}
-                onToggleSources={toggleSourcesOpen}
-                emptyKinds={emptyKinds}
-              />
-            ))}
+            {filtered && !visible.length && <p className="px-2 text-sm text-muted-foreground">{t("noMatches")}</p>}
+            <SidebarContext.Provider value={sidebar}>
+              {visible.map((node) => (
+                <FolderTreeNodeItem
+                  key={node.folder.name}
+                  node={node}
+                  renamingFolder={renamingFolder}
+                  setRenamingFolder={setRenamingFolder}
+                  collapsed={collapsed}
+                  onToggle={toggleCollapsed}
+                  yearsFolder={yearsFolder}
+                  yearsOpen={yearsOpen}
+                  onToggleYears={toggleYearsOpen}
+                  sourcesFolder={sourcesFolder}
+                  sourcesOpen={sourcesOpen}
+                  onToggleSources={toggleSourcesOpen}
+                  emptyKinds={emptyKinds}
+                />
+              ))}
+            </SidebarContext.Provider>
           </div>
         )}
 

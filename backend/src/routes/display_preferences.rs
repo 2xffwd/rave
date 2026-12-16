@@ -53,7 +53,7 @@ pub async fn update_display_preferences(
     #[cfg(feature = "matrix")]
     let media_retention = data.chat_media_retention.is_some();
     let prefs = db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
-        db::display_preferences::update_preferences(conn, &data)
+        db::write_atomic(conn, |conn| db::display_preferences::update_preferences(conn, &data))
     })
     .await
     .map_err(map_update_error)?;

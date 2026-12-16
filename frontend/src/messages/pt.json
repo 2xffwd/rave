@@ -3346,6 +3346,12 @@
     "openMenu": "Abrir menu"
   },
   "folderTree": {
+    "folderView": "Vista de pastas",
+    "allFolders": "Todas as pastas",
+    "unreadPinned": "Não lidas e fixadas",
+    "alwaysShow": "Mostrar sempre",
+    "unpin": "Desafixar",
+    "noMatches": "Nenhuma pasta não lida ou fixada.",
     "cancelRename": "Cancelar renomeação",
     "collapseFolder": "Recolher pasta",
     "confirmDelete": "Confirmar exclusão?",

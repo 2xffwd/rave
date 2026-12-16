@@ -3346,6 +3346,12 @@
     "openMenu": "Open menu"
   },
   "folderTree": {
+    "folderView": "Folder view",
+    "allFolders": "All folders",
+    "unreadPinned": "Unread & pinned",
+    "alwaysShow": "Always show",
+    "unpin": "Unpin",
+    "noMatches": "No unread or pinned folders.",
     "cancelRename": "Cancel rename",
     "collapseFolder": "Collapse folder",
     "confirmDelete": "Confirm delete?",

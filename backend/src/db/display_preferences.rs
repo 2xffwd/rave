@@ -50,6 +50,8 @@ const META_CHAT_LAYOUT: &str = "display.chat_layout";
 pub const CHAT_MEDIA_RETENTION_CHOICES: &[&str] = &["30", "90", "365", "forever"];
 pub const DEFAULT_CHAT_MEDIA_RETENTION: &str = "90";
 const META_CHAT_MEDIA_RETENTION: &str = "display.chat_media_retention";
+const META_FOLDER_VIEW: &str = "display.folder_view";
+const PIN_PREFIX: &str = "display.folder_pin.";
 const META_INBOX_BY_ACCOUNT: &str = "display.inbox_by_account";
 /// Whether the people in a chat see that the user is typing (Settings →
 /// Chat, default on). In `user_meta`.
@@ -81,6 +83,28 @@ fn meta_set(conn: &Connection, key: &str, value: &str) -> Result<(), String> {
         .map_err(|e| format!("Failed to update display preferences: {e}"))
 }
 
+/// Each pin has its own key so independent updates from two devices merge.
+fn folder_pins(conn: &Connection) -> Result<Vec<String>, String> {
+    let mut stmt = conn.prepare("SELECT substr(key, length(?1) + 1) FROM user_meta
+        WHERE substr(key, 1, length(?1)) = ?1 ORDER BY key").map_err(|e| e.to_string())?;
+    stmt.query_map([PIN_PREFIX], |r| r.get(0)).map_err(|e| e.to_string())?
+        .collect::<Result<_, _>>().map_err(|e| e.to_string())
+}
+
+pub fn delete_folder_pin(conn: &Connection, name: &str) -> Result<(), String> {
+    conn.execute("DELETE FROM user_meta WHERE key = ?1", [format!("{PIN_PREFIX}{name}")])
+        .map(|_| ()).map_err(|e| e.to_string())
+}
+
+pub fn rename_folder_pins(conn: &Connection, old: &str, new: &str, delimiter: Option<&str>) -> Result<(), String> {
+    let old_key = format!("{PIN_PREFIX}{old}");
+    let new_key = format!("{PIN_PREFIX}{new}");
+    conn.execute("UPDATE OR REPLACE user_meta SET key = ?2 || substr(key, length(?1) + 1)
+        WHERE key = ?1 OR substr(key, 1, length(?1 || ?3)) = ?1 || ?3",
+        rusqlite::params![old_key, new_key, delimiter.filter(|d| !d.is_empty())])
+        .map(|_| ()).map_err(|e| e.to_string())
+}
+
 /// The sender image settings kept in `user_meta`, with their defaults.
 fn with_meta(conn: &Connection, mut prefs: DisplayPreferences) -> Result<DisplayPreferences, String> {
     prefs.sender_images = meta_get(conn, META_SENDER_IMAGES)?
@@ -98,6 +122,8 @@ fn with_meta(conn: &Connection, mut prefs: DisplayPreferences) -> Result<Display
         .filter(|v| CHAT_LAYOUT_CHOICES.contains(&v.as_str()))
         .unwrap_or_else(|| DEFAULT_CHAT_LAYOUT.to_string());
     prefs.chat_media_retention = chat_media_retention(conn)?;
+    prefs.folder_view = meta_get(conn, META_FOLDER_VIEW)?.unwrap_or_else(|| "all".into());
+    prefs.pinned_folders = folder_pins(conn)?;
     prefs.inbox_by_account = meta_get(conn, META_INBOX_BY_ACCOUNT)?.is_none_or(|v| v != "0");
     prefs.chat_send_typing = chat_send_typing(conn)?;
     Ok(prefs)
@@ -196,11 +222,19 @@ pub struct DisplayPreferences {
     pub chat_layout: String,
     /// How long chat media stay cached (see CHAT_MEDIA_RETENTION_CHOICES).
     pub chat_media_retention: String,
+    pub folder_view: String,
+    pub pinned_folders: Vec<String>,
     /// The inbox's mail per connected account, as entries under it in the
     /// folder tree (default on).
     pub inbox_by_account: bool,
     /// The people in a chat see that the user is typing (default on).
     pub chat_send_typing: bool,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct FolderPin {
+    pub name: String,
+    pub pinned: bool,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -262,6 +296,8 @@ pub struct UpdateDisplayPreferences {
     pub chat_media_retention: Option<String>,
     #[serde(default)]
     pub inbox_by_account: Option<bool>,
+    pub folder_view: Option<String>,
+    pub folder_pin: Option<FolderPin>,
     #[serde(default)]
     pub chat_send_typing: Option<bool>,
 }
@@ -353,6 +389,8 @@ pub fn get_preferences(conn: &Connection) -> Result<DisplayPreferences, String> 
                 reading_pane_buttons: String::new(),
                 chat_layout: String::new(),
                 chat_media_retention: String::new(),
+                folder_view: "all".into(),
+                pinned_folders: Vec::new(),
                 inbox_by_account: true,
                 chat_send_typing: true,
             })
@@ -397,6 +435,8 @@ pub fn get_preferences(conn: &Connection) -> Result<DisplayPreferences, String> 
             reading_pane_buttons: String::new(),
             chat_layout: String::new(),
             chat_media_retention: String::new(),
+            folder_view: "all".into(),
+            pinned_folders: Vec::new(),
             inbox_by_account: true,
             chat_send_typing: true,
         }),
@@ -411,6 +451,16 @@ pub fn update_preferences(
     conn: &Connection,
     data: &UpdateDisplayPreferences,
 ) -> Result<DisplayPreferences, String> {
+    if let Some(view) = &data.folder_view
+        && !matches!(view.as_str(), "all" | "unread_pinned")
+    {
+        return Err("Invalid folder_view: unknown view".into());
+    }
+    if let Some(pin) = &data.folder_pin
+        && (pin.name.is_empty() || pin.name.chars().any(char::is_control))
+    {
+        return Err("Invalid folder_pin: invalid folder name".into());
+    }
     // Ensure the row exists.
     conn.execute(
         // The reader swipe defaults are set here: their column defaults (V059) were swapped by V060.
@@ -635,6 +685,23 @@ pub fn update_preferences(
     ] {
         if let Some(on) = value {
             meta_set(conn, key, if on { "1" } else { "0" })?;
+        }
+    }
+
+    if let Some(view) = &data.folder_view {
+        meta_set(conn, META_FOLDER_VIEW, view)?;
+    }
+    if let Some(pin) = &data.folder_pin {
+        if pin.pinned {
+            // A device with an old folder list may still show a deleted or renamed path.
+            let saved = conn.execute("INSERT OR REPLACE INTO user_meta (key, value)
+                SELECT ?1 || name, '1' FROM folders WHERE name = ?2",
+                rusqlite::params![PIN_PREFIX, pin.name]).map_err(|e| format!("Failed to pin folder: {e}"))?;
+            if saved == 0 {
+                return Err("Invalid folder_pin: folder no longer exists".into());
+            }
+        } else {
+            delete_folder_pin(conn, &pin.name)?;
         }
     }
 
@@ -1180,6 +1247,44 @@ mod tests {
 
         assert_eq!(updated_prefs.density, "compact");
         assert_eq!(updated_prefs.animation_mode.as_deref(), Some("subtle"));
+    }
+
+    #[test]
+    fn folder_view_and_individual_pins_follow_folder_changes() {
+        let conn = open_test_db();
+        let prefs = get_preferences(&conn).unwrap();
+        assert_eq!(prefs.folder_view, "all");
+        assert!(prefs.pinned_folders.is_empty());
+        let pin = |name: &str, pinned| update_preferences(&conn, &UpdateDisplayPreferences {
+            folder_pin: Some(FolderPin { name: name.into(), pinned }), ..Default::default()
+        }).unwrap();
+        update_preferences(&conn, &UpdateDisplayPreferences {
+            folder_view: Some("unread_pinned".into()), ..Default::default()
+        }).unwrap();
+        for name in ["Work", "Work.Customers", "Workshop", "Receipts"] {
+            crate::db::folders::insert_folder_if_new(&conn, name, Some("."), "").unwrap();
+        }
+        for name in ["Work", "Work.Customers", "Workshop", "Work.Customers"] {
+            pin(name, true);
+        }
+        conn.execute("INSERT INTO messages (uid, folder, date) VALUES (1, 'Work.Customers', '')", []).unwrap();
+        conn.execute("INSERT INTO tags (id, name) VALUES ('a','Work')", []).unwrap();
+        conn.execute("INSERT INTO message_tags (tag_id, message_uid, message_folder) VALUES ('a',1,'Work.Customers')", []).unwrap();
+        crate::db::folders::rename_folder_in_cache(&conn, "Work", "Clients").unwrap();
+        let tagged: String = conn.query_row("SELECT message_folder FROM message_tags WHERE tag_id='a'", [], |r| r.get(0)).unwrap();
+        assert_eq!(tagged, "Clients.Customers");
+        assert!(update_preferences(&conn, &UpdateDisplayPreferences {
+            folder_pin: Some(FolderPin { name: "Work".into(), pinned: true }), ..Default::default()
+        }).is_err());
+        // A second device adds a pin after the rename, using only the changed path.
+        let prefs = pin("Receipts", true);
+        assert_eq!(prefs.pinned_folders, ["Clients", "Clients.Customers", "Receipts", "Workshop"]);
+        assert_eq!(prefs.folder_view, "unread_pinned");
+        crate::db::folders::delete_folder_and_messages(&conn, "Clients").unwrap();
+        assert_eq!(pin("Workshop", false).pinned_folders, ["Clients.Customers", "Receipts"]);
+        assert!(update_preferences(&conn, &UpdateDisplayPreferences {
+            folder_view: Some("invalid".into()), ..Default::default()
+        }).is_err());
     }
 
     fn blank() -> UpdateDisplayPreferences {

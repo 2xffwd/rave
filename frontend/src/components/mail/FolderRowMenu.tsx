@@ -1,18 +1,14 @@
 "use client";
 
 import { MoreHorizontal } from "lucide-react";
-import type { Folder } from "@/types/folder";
-import { isSystemFolder } from "./FolderContextMenu";
 import { useTranslations } from "@/lib/i18n";
 
 type FolderRowMenuProps = {
-  folder: Folder;
   onOpen: (pos: { x: number; y: number }) => void;
 };
 
-export function FolderRowMenu({ folder, onOpen }: FolderRowMenuProps) {
+export function FolderRowMenu({ onOpen }: FolderRowMenuProps) {
   const t = useTranslations("folderTree");
-  if (isSystemFolder(folder.name)) return null;
 
   return (
     <button
