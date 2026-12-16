@@ -30,8 +30,55 @@
   `INTERNAL_STATS=false` turns counting off for the whole server.
 - In-browser PGP, passkeys and TOTP. Passwords and tokens of connected accounts are stored
   encrypted (AES-256-GCM) under keys in the data volume and never sent to the browser.
+- Files can be shared read-only with other users and by public link, with expiry, password,
+  download limit and one place to remove them ([details](#public-links-to-files)).
 - Several users: an administrator page to add users, reset passwords, disable, export a
   mailbox (Maildir) and delete with a 30-day grace period (in the stack).
+
+## Public links to files
+
+Public links ([sharing](files.md#sharing)) are pages on Rave's own address that anyone with the
+link may open, so they are built not to give away more than the one item and never to run
+what is in it:
+
+- **The link**: 32 random bytes (256 bits), not guessable or listable. The server looks it up by
+  its SHA-256, so the secret itself is never compared in the database; it is kept so the owner
+  can copy the link again (whoever can read the server's data can read the files anyway). Every
+  link that cannot be used (unknown, expired, removed, at its download limit, its item in the
+  trash, its owner disabled, links off) gives the same answer.
+- **Nothing runs from Rave's address**: downloads are always `attachment`, with `nosniff` and a
+  sandboxing CSP (no script, a unique origin), whatever the file's type; an SVG or HTML file is
+  saved, never shown. Only PNG, JPEG, GIF and WebP pictures whose first bytes match are shown
+  in the page, sandboxed too. File names are shown as text.
+- **Passwords** are stored as Argon2id. A correct one sets a cookie for that link only
+  (`HttpOnly`, `SameSite=Strict`, its own path, 12 hours, never past the expiry) signed with a key
+  derived from the stored hash, so a new password or none ends it. A password has at least 8
+  characters. Each try is counted before it is checked, so tries sent together cannot get past
+  the lock: every ten wrong ones in a row lock the link, the first time for 15 minutes, then for
+  an hour each time until the right one is given (at most about 240 tries a day, and someone
+  with the link cannot keep its recipients out for longer than an hour). At most two link passwords are
+  checked at once on the server (a busy server answers *try again shortly*), and tries are also
+  limited per address (as sign-in).
+- **Limits**: page and API requests per address; at most 200 live links per user; a download
+  limit is checked and counted in one step, and with one set, partial (`Range`) downloads are
+  not served, so they cannot get around it.
+- **No traces**: the page and every answer are `no-store`, `no-referrer` and `noindex`; the
+  app's service worker does not keep `/s/` pages; links contain no name or user. The server log
+  notes links made, removed and locked, never the token; a request log at debug level would show
+  paths, so keep it off in production.
+- **Who may share**: not users on another mail server (`ALLOW_CUSTOM_MAIL_SERVERS`), so the server
+  cannot become free public hosting for anyone with a mailbox elsewhere; never in the demo.
+  Public links are off by default; an administrator turns them on with `FILES_PUBLIC_LINKS=true`,
+  and setting it back to `false` turns links off for everyone (existing ones stop at once).
+- **Audit**: each link's downloads and last access show under *Shared by me*; the server keeps a
+  log of links and shares made, removed, opened (once an hour), downloaded and wrong passwords,
+  without addresses, for 90 days.
+
+Sharing with other users of the server is read-only: each request checks that the share is
+yours and that the file is inside what was shared, in the owner's files, as they are now. An
+address that does not exist and one that cannot be shared with get the same answer, and a user
+who asks for ten such addresses in ten minutes must wait, so sharing is no way to list the
+server's users.
 
 ## Sender check
 

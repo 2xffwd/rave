@@ -2,9 +2,10 @@
 
 import { useState, type DragEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, Clock, HardDrive, Import, MessageCircle, Paperclip, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Clock, HardDrive, Import, Link2, MessageCircle, Paperclip, Trash2, Users } from "lucide-react";
 import { apiGet } from "@/lib/api";
 import { useFilesUsage, useSubfolders } from "@/hooks/useFiles";
+import { usePublicLinksEnabled, useSharingEnabled } from "@/hooks/useFileSharing";
 import { collectDataTransfer, dragHasFiles } from "@/lib/filesUpload";
 import { moveDropHandlers } from "@/lib/filesDrag";
 import { useUploadStore } from "@/stores/useUploadStore";
@@ -134,6 +135,8 @@ export function FilesSidebar({
 }) {
   const t = useTranslations("files");
   const { folders } = useSubfolders(null);
+  const sharing = useSharingEnabled();
+  const links = usePublicLinksEnabled();
   const usage = useFilesUsage();
   const drop = useDropInto(null, [], onMoveInto);
   const [importing, setImporting] = useState(false);
@@ -186,6 +189,22 @@ export function FilesSidebar({
               {t("recent")}
             </button>
           </li>
+          {sharing && (
+            <li>
+              <button type="button" onClick={() => onPlace({ kind: "shared" })} className={cn(ITEM, place.kind === "shared" && ACTIVE)} aria-current={place.kind === "shared" ? "page" : undefined}>
+                <Users className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                {t("share.sharedWithMe")}
+              </button>
+            </li>
+          )}
+          {(sharing || links) && (
+            <li>
+              <button type="button" onClick={() => onPlace({ kind: "sharing" })} className={cn(ITEM, place.kind === "sharing" && ACTIVE)} aria-current={place.kind === "sharing" ? "page" : undefined}>
+                <Link2 className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                {t("share.sharedByMe")}
+              </button>
+            </li>
+          )}
           <li>
             <button type="button" onClick={() => onPlace({ kind: "trash" })} className={cn(ITEM, place.kind === "trash" && ACTIVE)} aria-current={place.kind === "trash" ? "page" : undefined}>
               <Trash2 className="size-4 shrink-0 text-muted-foreground" aria-hidden />

@@ -166,6 +166,23 @@ export const SERVER_ERROR_KEYS = {
   FILES_IMAGE_UNAVAILABLE: "filesImageUnavailable",
   FILES_IMPORT_BUSY: "filesImportBusy",
   FILES_IMPORT_NO_GOOGLE: "filesImportNoGoogle",
+  FILES_LINKS_DISABLED: "filesLinksDisabled",
+  FILES_SHARING_DISABLED: "filesSharingDisabled",
+  FILES_SHARING_CUSTOM_SERVER: "filesSharingCustomServer",
+  FILES_LINK_LIMIT: "filesLinkLimit",
+  FILES_SHARE_LIMIT: "filesShareLimit",
+  FILES_LINK_BAD_EXPIRY: "filesLinkBadExpiry",
+  FILES_LINK_BAD_PASSWORD: "filesLinkBadPassword",
+  FILES_LINK_BAD_LIMIT: "filesLinkBadLimit",
+  FILES_SHARE_USER_NOT_FOUND: "filesShareUserNotFound",
+  FILES_SHARE_LOOKUP_LIMIT: "filesShareLookupLimit",
+  FILES_SHARE_SELF: "filesShareSelf",
+  FILES_SHARE_NOT_FOUND: "filesShareNotFound",
+  LINK_NOT_FOUND: "linkNotFound",
+  LINK_WRONG_PASSWORD: "linkWrongPassword",
+  LINK_LOCKED: "linkLocked",
+  LINK_BUSY: "linkBusy",
+  LINK_PASSWORD_REQUIRED: "linkPasswordRequired",
 } as const;
 
 type ServerErrorCode = keyof typeof SERVER_ERROR_KEYS;

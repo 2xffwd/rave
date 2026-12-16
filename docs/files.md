@@ -183,6 +183,42 @@ at the bottom on phones (Settings → Mobile). Its sidebar has *My files* (a tre
   - When it is done, a summary stays: files imported, how much, and what was not imported and
     why. One import runs at a time.
 
+## Sharing
+
+*Share…* in the ⋯ of a file or folder of My files (or its right-click menu) shares it with other
+users of this server, makes public links to it, or both, as the administrator allows
+(`FILES_SHARING`, `FILES_PUBLIC_LINKS`, see [configuration](configuration.md)). Sharing with
+people on the server is on with Files; public links are off until an administrator turns them
+on (`FILES_PUBLIC_LINKS=true`), and the Share dialog says so.
+*Shared by me* in the sidebar lists every link and share in one place, with what each did
+(downloads, last opened), to copy or remove.
+
+- **With people on this server** (read-only): type their address. They find it under
+  *Shared with me*, can open folders inside it and download its files, but not change, rename
+  or delete anything. Only users who have signed in to this Rave can be chosen (not someone
+  on another mail server, nor a disabled user); such an address gets the same answer as one
+  nobody uses, and after ten of them in ten minutes you wait a few minutes before the next. What they see follows your copy: renames,
+  new versions and moves inside the folder show at once; put in the trash or moved out of a
+  shared folder, it is gone for them (restored, it is back). It counts against your quota,
+  not theirs. You stop sharing with the ✕ beside their name; they can take it off their own
+  list. Writing together in a shared folder is not there yet.
+- **Public links**: anyone with the link can see the file (or the folder's files) and download
+  it at `https://<your Rave>/s/<token>`, without an account. Choose when it expires (1, 7, 30,
+  90 or 365 days, or never when the server allows it; 7 by default), optionally a password (8
+  characters or more) and a download limit. The link is copied as it is made; the dialog lists the item's links to copy
+  again or remove. The page shows the name, who shared it and until when; pictures (PNG, JPEG,
+  GIF, WebP) are shown, everything else is a download, and a folder's files are listed with
+  its subfolders. With a download limit, previews are off and each download counts; with a
+  password, nothing (not even the name) is shown before it is given, and every ten wrong ones in
+  a row lock the link: the first time for 15 minutes, then for an hour each time, until the
+  right one is given. An expired, removed, used-up or trashed link and one that never existed
+  look the same to a visitor. How this is kept safe: [privacy and
+  security](privacy-security.md#public-links-to-files).
+- **In mail**: *Attach from Files* in the composer has *Insert links*: the picked files get
+  public links (7 days) and lines with their names, sizes and links are added at the end of the
+  message, with the date they work until. Files too large to attach can be picked for this.
+- Deleting a user removes their links and shares, and what was shared with them.
+
 ## Where the files are kept
 
 Each user's files are kept on the server as content-addressed blobs (`blobs/<ab>/<sha256>`,
