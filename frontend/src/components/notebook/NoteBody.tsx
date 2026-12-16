@@ -26,14 +26,17 @@ export function MermaidBlock({ source }: { source: string }) {
   }, [source]);
 
   const done = state?.source === source ? state : null;
-  if (done?.svg) {
+  // One object per drawing: React 19 writes the HTML again for a new object, dropping a selection in it.
+  const svg = done?.svg;
+  const inner = useMemo(() => (svg ? { __html: svg } : null), [svg]);
+  if (inner) {
     return (
       <figure
         className="overflow-x-auto rounded-md border border-border bg-background p-2"
         role="img"
         aria-label={t("diagram")}
         data-testid="note-mermaid"
-        dangerouslySetInnerHTML={{ __html: done.svg }}
+        dangerouslySetInnerHTML={inner}
       />
     );
   }
@@ -59,7 +62,9 @@ export function MermaidBlock({ source }: { source: string }) {
  * blocks as diagrams; a link to another note opens it here.
  */
 export function NoteBody({ markdown, onOpenNote, className }: { markdown: string; onOpenNote: (id: string) => void; className?: string }) {
-  const blocks = useMemo(() => noteBlocks(markdown), [markdown]);
+  // The HTML objects are made once per text: React 19 writes the HTML again for a new object, which
+  // would drop a selection in the note on any re-render.
+  const blocks = useMemo(() => noteBlocks(markdown).map((b) => (b.kind === "html" ? { ...b, inner: { __html: b.html } } : b)), [markdown]);
   const onClick = (e: MouseEvent) => {
     const a = (e.target as HTMLElement).closest("a[data-note-link]");
     if (!a) return;
@@ -69,7 +74,7 @@ export function NoteBody({ markdown, onOpenNote, className }: { markdown: string
   return (
     <div className={cn("note-body text-sm", className)} onClick={onClick} data-testid="note-body">
       {blocks.map((b, i) =>
-        b.kind === "html" ? <div key={i} dangerouslySetInnerHTML={{ __html: b.html }} /> : <MermaidBlock key={i} source={b.source} />,
+        b.kind === "html" ? <div key={i} dangerouslySetInnerHTML={b.inner} /> : <MermaidBlock key={i} source={b.source} />,
       )}
     </div>
   );
