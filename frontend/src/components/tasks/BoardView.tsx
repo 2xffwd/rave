@@ -27,6 +27,9 @@ import { dueTime, isOverdue, priorityLevel } from "./taskUtils";
 const PAGE = 100;
 
 /** A column's name: its own, or its role's in the language shown. */
+/** A filter that is on: tinted in the accent colour, so it is plain at a glance that cards are left out. */
+const FILTER_ON = "bg-primary/15 text-primary ring-1 ring-primary/40 hover:bg-primary/20 hover:text-primary";
+
 export function useColumnName(): (c: BoardColumn) => string {
   const t = useTranslations("tasks.board.roles");
   return (c) => c.name || (c.role ? t(ROLE_KEYS[c.role]) : c.id);
@@ -769,12 +772,14 @@ export function BoardView({
               }
             >
               <div className="flex flex-col items-stretch gap-1 px-2 pb-2 [&>button]:justify-start">
-                <Button variant={mine ? "secondary" : "ghost"} aria-pressed={mine} onClick={() => setMine((m) => !m)} data-testid="board-filter-mine">
+                <Button variant="ghost"
+            className={cn(mine && FILTER_ON)} aria-pressed={mine} onClick={() => setMine((m) => !m)} data-testid="board-filter-mine">
                   <UserCheck className="size-4" />
                   {ta("filterMine")}
                 </Button>
                 {(changedCount > 0 || onlyChanged) && (
-                  <Button variant={onlyChanged ? "secondary" : "ghost"} aria-pressed={onlyChanged} onClick={() => setChangedFor(onlyChanged ? null : list.id)} data-testid="board-filter-changed">
+                  <Button variant="ghost"
+            className={cn(onlyChanged && FILTER_ON)} aria-pressed={onlyChanged} onClick={() => setChangedFor(onlyChanged ? null : list.id)} data-testid="board-filter-changed">
                     <Sparkles className="size-4" />
                     {tch("filter", { count: changedCount })}
                   </Button>
@@ -784,7 +789,8 @@ export function BoardView({
                     <MarksFilterBar board={loaded} filter={marks} onChange={setMarks} />
                   </div>
                 )}
-                <Button variant={showArchived ? "secondary" : "ghost"} aria-pressed={showArchived} onClick={() => setShowArchived((v) => !v)} data-testid="board-show-archived">
+                <Button variant="ghost"
+            className={cn(showArchived && FILTER_ON)} aria-pressed={showArchived} onClick={() => setShowArchived((v) => !v)} data-testid="board-show-archived">
                   <Archive className="size-4" />
                   {tb("archived", { count: archived.length })}
                 </Button>
@@ -837,7 +843,8 @@ export function BoardView({
             </Button>
           )}
           <Button
-            variant={mine ? "secondary" : "ghost"}
+            variant="ghost"
+            className={cn(mine && FILTER_ON)}
             size="sm"
             aria-pressed={mine}
             onClick={() => setMine((m) => !m)}
@@ -848,7 +855,8 @@ export function BoardView({
           </Button>
           {(changedCount > 0 || onlyChanged) && (
             <Button
-              variant={onlyChanged ? "secondary" : "ghost"}
+              variant="ghost"
+            className={cn(onlyChanged && FILTER_ON)}
               size="sm"
               aria-pressed={onlyChanged}
               onClick={() => setChangedFor(onlyChanged ? null : list.id)}
@@ -865,7 +873,7 @@ export function BoardView({
               {tch("markAllSeen")}
             </Button>
           )}
-          <Button variant="ghost" size="sm" aria-expanded={showArchived} onClick={() => setShowArchived((s) => !s)}>
+          <Button variant="ghost" size="sm" className={cn(showArchived && FILTER_ON)} aria-expanded={showArchived} onClick={() => setShowArchived((s) => !s)}>
             <Archive className="size-4" />
             {tb("archived", { count: archived.length })}
           </Button>

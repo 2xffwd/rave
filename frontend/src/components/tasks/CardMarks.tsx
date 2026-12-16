@@ -299,6 +299,9 @@ function useMilestoneLabel(): (m: BoardMilestone) => string {
   };
 }
 
+/** A filter select that leaves cards out: drawn in the accent colour. */
+const FILTER_SELECT_ON = "border-primary/60 bg-primary/10 text-primary";
+
 /** The board's filter by label and by milestone. */
 export function MarksFilterBar({ board, filter, onChange }: { board: Board; filter: MarksFilter; onChange: (f: MarksFilter) => void }) {
   const t = useTranslations("tasks.marks");
@@ -313,7 +316,7 @@ export function MarksFilterBar({ board, filter, onChange }: { board: Board; filt
           <Tag className="size-4 text-muted-foreground" aria-hidden />
           <select
             aria-label={t("filterLabel")}
-            className={fieldClass}
+            className={cn(fieldClass, filter.labels.length > 0 && FILTER_SELECT_ON)}
             value={filter.labels[0] ?? ""}
             onChange={(e) => onChange({ ...filter, labels: e.target.value ? [e.target.value] : [] })}
             data-testid="board-filter-label"
@@ -332,7 +335,7 @@ export function MarksFilterBar({ board, filter, onChange }: { board: Board; filt
           <Milestone className="size-4 text-muted-foreground" aria-hidden />
           <select
             aria-label={t("filterMilestone")}
-            className={fieldClass}
+            className={cn(fieldClass, filter.milestone && FILTER_SELECT_ON)}
             value={filter.milestone ?? ""}
             onChange={(e) => onChange({ ...filter, milestone: e.target.value || null })}
             data-testid="board-filter-milestone"
