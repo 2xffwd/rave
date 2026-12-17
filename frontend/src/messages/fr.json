@@ -3185,7 +3185,8 @@
       "goToSettings": "Aller aux Paramètres",
       "newNote": "Nouvelle note",
       "todaysNote": "Note du jour",
-      "goToNotes": "Aller aux Notes"
+      "goToNotes": "Aller aux Notes",
+      "jumpToNote": "Aller à une note"
     },
     "settingsSection": "Paramètres › {section}",
     "keywords": {
@@ -3217,7 +3218,8 @@
       "settingsSection": "paramètres, réglages, préférences",
       "newNote": "notes, carnet, écrire",
       "todaysNote": "journal, note du jour, agenda",
-      "goToNotes": "carnet, journal, trilium"
+      "goToNotes": "carnet, journal, trilium",
+      "jumpToNote": "notes, trouver une note, aller à une note, ouvrir une note, titre"
     }
   },
   "globalSearch": {
@@ -3315,7 +3317,8 @@
       "noteTabClose": "Fermer l’onglet de note",
       "noteTabNext": "Onglet de note suivant",
       "noteTabPrev": "Onglet de note précédent",
-      "noteTabReopen": "Rouvrir l’onglet de note fermé"
+      "noteTabReopen": "Rouvrir l’onglet de note fermé",
+      "noteJump": "Aller à une note"
     },
     "taskPanel": {
       "title": "Tâche ouverte (Tâches)",
@@ -6005,6 +6008,12 @@
     "expand": "Déplier {title}",
     "actionsFor": "Actions pour {title}",
     "findNote": "Trouver une note",
+    "jump": {
+      "title": "Aller à une note",
+      "placeholder": "Tapez une partie du titre d'une note",
+      "none": "Aucune note n'a ce titre",
+      "hint": "↑↓ pour choisir · Entrée pour ouvrir · Ctrl/⌘+Entrée dans un nouvel onglet"
+    },
     "top": "Haut du carnet",
     "places": "{count, plural, one {Emplacement} other {Emplacements}}",
     "attachments": "Pièces jointes",

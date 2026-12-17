@@ -3185,7 +3185,8 @@
       "goToSettings": "Vai a Impostazioni",
       "newNote": "Nuova nota",
       "todaysNote": "Nota di oggi",
-      "goToNotes": "Vai a Note"
+      "goToNotes": "Vai a Note",
+      "jumpToNote": "Vai a una nota"
     },
     "settingsSection": "Impostazioni › {section}",
     "keywords": {
@@ -3217,7 +3218,8 @@
       "settingsSection": "impostazioni, preferenze",
       "newNote": "note, quaderno, scrivere",
       "todaysNote": "diario, nota del giorno, journal",
-      "goToNotes": "quaderno, diario, trilium"
+      "goToNotes": "quaderno, diario, trilium",
+      "jumpToNote": "note, trova nota, vai a nota, apri nota, titolo"
     }
   },
   "globalSearch": {
@@ -3315,7 +3317,8 @@
       "noteTabClose": "Chiudi scheda nota",
       "noteTabNext": "Scheda nota successiva",
       "noteTabPrev": "Scheda nota precedente",
-      "noteTabReopen": "Riapri scheda nota chiusa"
+      "noteTabReopen": "Riapri scheda nota chiusa",
+      "noteJump": "Vai a una nota"
     },
     "taskPanel": {
       "title": "Attività aperta (Attività)",
@@ -6005,6 +6008,12 @@
     "expand": "Espandi {title}",
     "actionsFor": "Azioni per {title}",
     "findNote": "Trova una nota",
+    "jump": {
+      "title": "Vai a una nota",
+      "placeholder": "Digita parte del titolo di una nota",
+      "none": "Nessuna nota ha quel titolo",
+      "hint": "↑↓ per scegliere · Invio per aprire · Ctrl/⌘+Invio in una nuova scheda"
+    },
     "top": "Inizio del quaderno",
     "places": "{count, plural, one {Punto} other {Punti}}",
     "attachments": "Allegati",

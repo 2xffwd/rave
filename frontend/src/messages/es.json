@@ -3185,7 +3185,8 @@
       "goToSettings": "Ir a Configuración",
       "newNote": "Nueva nota",
       "todaysNote": "Nota de hoy",
-      "goToNotes": "Ir a Notas"
+      "goToNotes": "Ir a Notas",
+      "jumpToNote": "Ir a una nota"
     },
     "settingsSection": "Ajustes › {section}",
     "keywords": {
@@ -3217,7 +3218,8 @@
       "settingsSection": "ajustes, configuración, preferencias",
       "newNote": "notas, cuaderno, escribir",
       "todaysNote": "diario, nota del día, journal",
-      "goToNotes": "cuaderno, diario, trilium"
+      "goToNotes": "cuaderno, diario, trilium",
+      "jumpToNote": "notas, buscar nota, ir a nota, abrir nota, título"
     }
   },
   "globalSearch": {
@@ -3315,7 +3317,8 @@
       "noteTabClose": "Cerrar pestaña de nota",
       "noteTabNext": "Pestaña de nota siguiente",
       "noteTabPrev": "Pestaña de nota anterior",
-      "noteTabReopen": "Reabrir pestaña de nota cerrada"
+      "noteTabReopen": "Reabrir pestaña de nota cerrada",
+      "noteJump": "Ir a una nota"
     },
     "taskPanel": {
       "title": "Tarea abierta (Tareas)",
@@ -6005,6 +6008,12 @@
     "expand": "Expandir {title}",
     "actionsFor": "Acciones de {title}",
     "findNote": "Buscar una nota",
+    "jump": {
+      "title": "Ir a una nota",
+      "placeholder": "Escribe parte del título de una nota",
+      "none": "Ninguna nota tiene ese título",
+      "hint": "↑↓ para elegir · Intro para abrir · Ctrl/⌘+Intro en una pestaña nueva"
+    },
     "top": "Raíz del cuaderno",
     "places": "{count, plural, one {Sitio} other {Sitios}}",
     "attachments": "Adjuntos",

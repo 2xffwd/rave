@@ -8,7 +8,8 @@ several places at once. It is on unless the administrator turns it off (`NOTES_E
 ## The Notes view
 
 Open **Notes** in the navigation (on a phone, from the tab bar or *More*). On the left is the
-tree, with *New note* (its ▾ makes a note from a [template](#templates)) and *Today* above it and **Trash** (with a count) below the last note. On
+tree, with *New note* (its ▾ makes a note from a [template](#templates)), *Today* and the
+[jump box](#jump-to-a-note)'s compass above it and **Trash** (with a count) below the last note. On
 the right is the side panel with the calendar of your day notes and the note's details; open or
 close it with the panel button in the note's header (or *Day notes* under the tree). Drag the
 edge of the tree or of the side panel to make it wider or narrower; the widths and whether the
@@ -95,6 +96,17 @@ back and forth:
 Links in a note go only to the web (`http`, `https`), mail (`mailto`), other notes and the note's
 attachments; any other link (such as `javascript:`) is shown as plain text. Pictures from other
 sites are not loaded (no tracking pixels): their description is shown instead.
+
+## Jump to a note
+
+**Ctrl+J** (⌘+J on a Mac) in Notes, the compass above the tree, or *Jump to note* in the command
+palette opens the jump box, as in Trilium: type part of a title and the notes that match show
+at once, best first (the title itself, then titles that start with it, words that start with
+it, titles that hold it, and titles with its letters in order), the most recently changed first
+among equals; with nothing typed it lists the notes changed last. Each one shows its icon and
+where it is, to tell notes of the same title apart. ↑/↓ and **Enter** open the note in the tab
+you are in, **Ctrl+Enter** (⌘+Enter) in a new tab; a click opens it too (Ctrl+click or a middle
+click in a new tab behind). Ctrl+J again or Escape closes it.
 
 ## Notes and the tree
 

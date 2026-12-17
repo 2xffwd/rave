@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import {
   CalendarDays,
   CalendarPlus,
+  Compass,
   FilePlus,
   FileSpreadsheet,
   FileText,
@@ -164,7 +165,10 @@ export function usePaletteCommands({ toggleTheme, dark }: { toggleTheme: () => v
   add("goToTrash", "navigate", <Trash2 className="size-4" />, () => goToFolder("Trash"));
   if (chat) add("goToChat", "navigate", <MessageCircle className="size-4" />, () => goToView("chat"));
   if (files) add("goToFiles", "navigate", <FolderClosed className="size-4" />, () => goToView("files"));
-  if (notes) add("goToNotes", "navigate", <NotebookPen className="size-4" />, () => goToView("notes"));
+  if (notes) {
+    add("goToNotes", "navigate", <NotebookPen className="size-4" />, () => goToView("notes"));
+    add("jumpToNote", "navigate", <Compass className="size-4" />, () => void runViewAction("notes.jump"), "noteJump");
+  }
   add("goToCalendar", "navigate", <CalendarDays className="size-4" />, () => goToView("calendar"), "goCalendar");
   add("goToContacts", "navigate", <Users className="size-4" />, () => goToView("contacts"), "goContacts");
   add("goToTasks", "navigate", <ListTodo className="size-4" />, () => goToView("tasks"));

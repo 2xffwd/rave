@@ -66,6 +66,7 @@ export const SHORTCUT_ACTIONS = [
   "noteTabNext",
   "noteTabPrev",
   "noteTabReopen",
+  "noteJump",
 ] as const;
 
 export type ShortcutAction = (typeof SHORTCUT_ACTIONS)[number];
@@ -81,17 +82,20 @@ export function isShortcutPreset(v: unknown): v is ShortcutPresetId {
 export type ShortcutBindings = BindingMap<ShortcutAction>;
 
 /**
- * The tabs of open notes (Notes view), the same in every set. Ctrl+W,
+ * The Notes view's keys, the same in every set. The tabs of open notes: Ctrl+W,
  * Ctrl+Tab and Ctrl+Shift+T belong to the browser (a page cannot take them,
  * or should not), so Alt it is, as in Trilium's web version's spirit:
  * Alt+W closes, Alt+←/→ switch (on a Mac not while typing, where ⌥+arrow
- * moves by word), Alt+Shift+T reopens the last closed tab.
+ * moves by word), Alt+Shift+T reopens the last closed tab. Ctrl/⌘+J opens
+ * the jump box, as in Trilium (the browser's Downloads key gives way to it
+ * in Notes only; no set uses it elsewhere).
  */
 const NOTE_TAB_KEYS: ShortcutBindings = {
   noteTabClose: ["Alt+w"],
   noteTabNext: ["Alt+ArrowRight"],
   noteTabPrev: ["Alt+ArrowLeft"],
   noteTabReopen: ["Alt+Shift+T"],
+  noteJump: ["Mod+j"],
 };
 
 /**
@@ -239,7 +243,7 @@ export function resolveBindings(preset: ShortcutPresetId, overrides?: ShortcutOv
   return { ...base, ...(overrides ?? {}) };
 }
 
-/** Actions that may run from a text field (with Ctrl/⌘/Alt): the searches, the command palette and the note tabs (writing in a note). */
+/** Actions that may run from a text field (with Ctrl/⌘/Alt): the searches, the command palette and the Notes keys (writing in a note). */
 export const ALLOWED_WHILE_TYPING: ReadonlySet<ShortcutAction> = new Set<ShortcutAction>([
   "globalSearch",
   "search",
@@ -248,10 +252,11 @@ export const ALLOWED_WHILE_TYPING: ReadonlySet<ShortcutAction> = new Set<Shortcu
   "noteTabNext",
   "noteTabPrev",
   "noteTabReopen",
+  "noteJump",
 ]);
 
 /** Actions of the Notes view only (and its group in the ? dialog, shown there). */
-export const NOTES_ONLY: ReadonlySet<ShortcutAction> = new Set<ShortcutAction>(["noteTabClose", "noteTabNext", "noteTabPrev", "noteTabReopen"]);
+export const NOTES_ONLY: ReadonlySet<ShortcutAction> = new Set<ShortcutAction>(["noteTabClose", "noteTabNext", "noteTabPrev", "noteTabReopen", "noteJump"]);
 
 export type ShortcutGroupId = "compose" | "navigation" | "actions" | "selection" | "jumping" | "notes";
 
@@ -290,5 +295,5 @@ export const SHORTCUT_GROUPS: { id: ShortcutGroupId; actions: ShortcutAction[] }
     id: "jumping",
     actions: ["goInbox", "goStarred", "goSnoozed", "goSent", "goDrafts", "goArchive", "goMail", "goContacts", "goCalendar"],
   },
-  { id: "notes", actions: ["noteTabClose", "noteTabNext", "noteTabPrev", "noteTabReopen"] },
+  { id: "notes", actions: ["noteJump", "noteTabClose", "noteTabNext", "noteTabPrev", "noteTabReopen"] },
 ];

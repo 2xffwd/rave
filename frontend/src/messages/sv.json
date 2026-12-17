@@ -3185,7 +3185,8 @@
       "goToSettings": "Gå till Inställningar",
       "newNote": "Ny anteckning",
       "todaysNote": "Dagens anteckning",
-      "goToNotes": "Gå till Anteckningar"
+      "goToNotes": "Gå till Anteckningar",
+      "jumpToNote": "Hoppa till anteckning"
     },
     "settingsSection": "Inställningar › {section}",
     "keywords": {
@@ -3217,7 +3218,8 @@
       "settingsSection": "inställningar, preferenser",
       "newNote": "anteckningar, anteckningsbok, skriva",
       "todaysNote": "dagbok, dagsanteckning, journal",
-      "goToNotes": "anteckningsbok, dagbok, trilium"
+      "goToNotes": "anteckningsbok, dagbok, trilium",
+      "jumpToNote": "anteckningar, hitta anteckning, gå till anteckning, öppna anteckning, titel"
     }
   },
   "globalSearch": {
@@ -3315,7 +3317,8 @@
       "noteTabClose": "Stäng anteckningsflik",
       "noteTabNext": "Nästa anteckningsflik",
       "noteTabPrev": "Föregående anteckningsflik",
-      "noteTabReopen": "Öppna stängd anteckningsflik igen"
+      "noteTabReopen": "Öppna stängd anteckningsflik igen",
+      "noteJump": "Hoppa till anteckning"
     },
     "taskPanel": {
       "title": "Öppen uppgift (Uppgifter)",
@@ -6005,6 +6008,12 @@
     "expand": "Fäll ut {title}",
     "actionsFor": "Åtgärder för {title}",
     "findNote": "Hitta en anteckning",
+    "jump": {
+      "title": "Hoppa till anteckning",
+      "placeholder": "Skriv en del av en antecknings titel",
+      "none": "Ingen anteckning har den titeln",
+      "hint": "↑↓ för att välja · Enter för att öppna · Ctrl/⌘+Enter i en ny flik"
+    },
     "top": "Överst i anteckningsboken",
     "places": "{count, plural, one {Ställe} other {Ställen}}",
     "attachments": "Bilagor",

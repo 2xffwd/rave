@@ -3185,7 +3185,8 @@
       "goToSettings": "Go to Settings",
       "newNote": "New note",
       "todaysNote": "Today's note",
-      "goToNotes": "Go to Notes"
+      "goToNotes": "Go to Notes",
+      "jumpToNote": "Jump to note"
     },
     "settingsSection": "Settings › {section}",
     "keywords": {
@@ -3217,7 +3218,8 @@
       "settingsSection": "settings, preferences",
       "newNote": "notes, notebook, write",
       "todaysNote": "journal, day note, diary",
-      "goToNotes": "notebook, journal, trilium"
+      "goToNotes": "notebook, journal, trilium",
+      "jumpToNote": "notes, find note, go to note, open note, title"
     }
   },
   "globalSearch": {
@@ -3315,7 +3317,8 @@
       "noteTabClose": "Close note tab",
       "noteTabNext": "Next note tab",
       "noteTabPrev": "Previous note tab",
-      "noteTabReopen": "Reopen closed note tab"
+      "noteTabReopen": "Reopen closed note tab",
+      "noteJump": "Jump to note"
     },
     "taskPanel": {
       "title": "Open task (tasks view)",
@@ -6005,6 +6008,12 @@
     "expand": "Expand {title}",
     "actionsFor": "Actions for {title}",
     "findNote": "Find a note",
+    "jump": {
+      "title": "Jump to note",
+      "placeholder": "Type part of a note's title",
+      "none": "No note has that title",
+      "hint": "↑↓ to choose · Enter to open · Ctrl/⌘+Enter in a new tab"
+    },
     "top": "Top of the notebook",
     "places": "{count, plural, one {Place} other {Places}}",
     "attachments": "Attachments",

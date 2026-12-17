@@ -3185,7 +3185,8 @@
       "goToSettings": "Zu Einstellungen",
       "newNote": "Neue Notiz",
       "todaysNote": "Notiz von heute",
-      "goToNotes": "Zu Notizen"
+      "goToNotes": "Zu Notizen",
+      "jumpToNote": "Zu Notiz springen"
     },
     "settingsSection": "Einstellungen › {section}",
     "keywords": {
@@ -3217,7 +3218,8 @@
       "settingsSection": "Einstellungen, Optionen",
       "newNote": "notizen, notizbuch, schreiben",
       "todaysNote": "tagebuch, tagesnotiz, journal",
-      "goToNotes": "notizbuch, tagebuch, trilium"
+      "goToNotes": "notizbuch, tagebuch, trilium",
+      "jumpToNote": "notizen, notiz finden, zu notiz, notiz öffnen, titel"
     }
   },
   "globalSearch": {
@@ -3315,7 +3317,8 @@
       "noteTabClose": "Notiz-Tab schließen",
       "noteTabNext": "Nächster Notiz-Tab",
       "noteTabPrev": "Vorheriger Notiz-Tab",
-      "noteTabReopen": "Geschlossenen Notiz-Tab wieder öffnen"
+      "noteTabReopen": "Geschlossenen Notiz-Tab wieder öffnen",
+      "noteJump": "Zu Notiz springen"
     },
     "taskPanel": {
       "title": "Geöffnete Aufgabe (Aufgaben)",
@@ -6005,6 +6008,12 @@
     "expand": "{title} aufklappen",
     "actionsFor": "Aktionen für {title}",
     "findNote": "Notiz suchen",
+    "jump": {
+      "title": "Zu Notiz springen",
+      "placeholder": "Teil eines Notiztitels eingeben",
+      "none": "Keine Notiz hat diesen Titel",
+      "hint": "↑↓ zum Auswählen · Enter zum Öffnen · Strg/⌘+Enter in neuem Tab"
+    },
     "top": "Oberste Ebene des Notizbuchs",
     "places": "{count, plural, one {Stelle} other {Stellen}}",
     "attachments": "Anhänge",

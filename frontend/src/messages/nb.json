@@ -3185,7 +3185,8 @@
       "goToSettings": "Gå til Innstillinger",
       "newNote": "Nytt notat",
       "todaysNote": "Dagens notat",
-      "goToNotes": "Gå til Notater"
+      "goToNotes": "Gå til Notater",
+      "jumpToNote": "Hopp til notat"
     },
     "settingsSection": "Innstillinger › {section}",
     "keywords": {
@@ -3217,7 +3218,8 @@
       "settingsSection": "innstillinger, preferanser",
       "newNote": "notater, notatbok, skriv",
       "todaysNote": "dagbok, dagsnotat, journal",
-      "goToNotes": "notatbok, dagbok, trilium"
+      "goToNotes": "notatbok, dagbok, trilium",
+      "jumpToNote": "notater, finn notat, gå til notat, åpne notat, tittel"
     }
   },
   "globalSearch": {
@@ -3315,7 +3317,8 @@
       "noteTabClose": "Lukk notatfane",
       "noteTabNext": "Neste notatfane",
       "noteTabPrev": "Forrige notatfane",
-      "noteTabReopen": "Gjenåpne lukket notatfane"
+      "noteTabReopen": "Gjenåpne lukket notatfane",
+      "noteJump": "Hopp til notat"
     },
     "taskPanel": {
       "title": "Åpen oppgave (Oppgaver)",
@@ -6005,6 +6008,12 @@
     "expand": "Fold ut {title}",
     "actionsFor": "Handlinger for {title}",
     "findNote": "Finn et notat",
+    "jump": {
+      "title": "Hopp til notat",
+      "placeholder": "Skriv en del av et notats tittel",
+      "none": "Ingen notater har den tittelen",
+      "hint": "↑↓ for å velge · Enter for å åpne · Ctrl/⌘+Enter i en ny fane"
+    },
     "top": "Øverst i notatboken",
     "places": "{count, plural, one {Sted} other {Steder}}",
     "attachments": "Vedlegg",

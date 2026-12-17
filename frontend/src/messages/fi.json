@@ -3185,7 +3185,8 @@
       "goToSettings": "Siirry: Asetukset",
       "newNote": "Uusi muistiinpano",
       "todaysNote": "Tämän päivän muistiinpano",
-      "goToNotes": "Siirry muistiinpanoihin"
+      "goToNotes": "Siirry muistiinpanoihin",
+      "jumpToNote": "Siirry muistiinpanoon"
     },
     "settingsSection": "Asetukset › {section}",
     "keywords": {
@@ -3217,7 +3218,8 @@
       "settingsSection": "asetukset, valinnat",
       "newNote": "muistiinpanot, muistikirja, kirjoita",
       "todaysNote": "päiväkirja, päivän muistiinpano, journal",
-      "goToNotes": "muistikirja, päiväkirja, trilium"
+      "goToNotes": "muistikirja, päiväkirja, trilium",
+      "jumpToNote": "muistiinpanot, etsi muistiinpano, siirry muistiinpanoon, avaa muistiinpano, otsikko"
     }
   },
   "globalSearch": {
@@ -3315,7 +3317,8 @@
       "noteTabClose": "Sulje muistiinpanon välilehti",
       "noteTabNext": "Seuraava muistiinpanon välilehti",
       "noteTabPrev": "Edellinen muistiinpanon välilehti",
-      "noteTabReopen": "Avaa suljettu muistiinpanon välilehti uudelleen"
+      "noteTabReopen": "Avaa suljettu muistiinpanon välilehti uudelleen",
+      "noteJump": "Siirry muistiinpanoon"
     },
     "taskPanel": {
       "title": "Avoin tehtävä (Tehtävät)",
@@ -6005,6 +6008,12 @@
     "expand": "Laajenna {title}",
     "actionsFor": "Toiminnot: {title}",
     "findNote": "Etsi muistiinpano",
+    "jump": {
+      "title": "Siirry muistiinpanoon",
+      "placeholder": "Kirjoita osa muistiinpanon otsikosta",
+      "none": "Millään muistiinpanolla ei ole tätä otsikkoa",
+      "hint": "↑↓ valitse · Enter avaa · Ctrl/⌘+Enter uuteen välilehteen"
+    },
     "top": "Muistikirjan ylin taso",
     "places": "{count, plural, one {Paikka} other {Paikat}}",
     "attachments": "Liitteet",
