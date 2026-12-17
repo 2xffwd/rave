@@ -98,6 +98,8 @@ export interface NotesToolbarParts {
   link: () => void;
   /** The Insert image button (with its menu), or null without uploads. */
   imageButton: React.ReactNode;
+  /** Asks for a picture from the computer and inserts it (Notes' slash menu), or null without uploads. */
+  pickImage: (() => void) | null;
 }
 
 /** A picture picked in Insert image → From Files / From Immich. */
@@ -442,6 +444,8 @@ export function RichTextEditor({
     else setImagePicker(source);
   }, []);
   const closeImageMenu = useCallback(() => setImageMenuOpen(false), []);
+  /** A picture from the computer, asked for from elsewhere than the button (Notes' slash menu). */
+  const pickImage = useCallback(() => imageInputRef.current?.click(), []);
 
   const closeTemplates = useCallback(() => setTemplatesOpen(false), []);
 
@@ -517,7 +521,13 @@ export function RichTextEditor({
   return (
     <div className={cn("flex flex-col", className)}>
       {notes?.toolbar ? (
-        notes.toolbar(editor, { link: handleLink, imageButton: onImageUpload ? imageButton : null })
+        // pickImage reads the file input's ref only when the slash menu calls it (a click or a key), not here.
+        // eslint-disable-next-line react-hooks/refs
+        notes.toolbar(editor, {
+          link: handleLink,
+          imageButton: onImageUpload ? imageButton : null,
+          pickImage: onImageUpload ? pickImage : null,
+        })
       ) : (
       <div className={cn("flex items-center gap-0.5 overflow-x-auto border-b border-border/50 px-3 [scrollbar-width:none]", compact ? "py-1" : "py-1.5")}>
         <ToolbarButton

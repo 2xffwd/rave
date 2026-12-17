@@ -27,6 +27,8 @@ function renderPanel() {
     },
     (c: Call) => (c.method === "GET" && c.path.startsWith("/notebook/trash") ? json(200, []) : undefined),
     (c: Call) => (c.method === "GET" && c.path.startsWith("/notebook/days") ? json(200, []) : undefined),
+    (c: Call) =>
+      c.method === "GET" && c.path === "/notebook/titles" ? json(200, Object.entries(NOTES).map(([id, title]) => ({ id, title, parent_id: null, icon: null }))) : undefined,
   ]);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -183,5 +185,28 @@ describe("Notes → tabs", () => {
     // A note that is gone (deleted elsewhere) loses its tab.
     await waitFor(() => expect(tabTitles()).toEqual(["Alpha", "Beta"]));
     await waitFor(() => expect(shownTitle()).toBe("Beta"));
+  });
+});
+
+describe("Notes → the jump box", () => {
+  it("opens with Ctrl/⌘+J (again: closes) and from the sidebar's button; the note picked opens in a new tab with Ctrl+Enter", async () => {
+    renderPanel();
+    fireEvent.click(await treeTitle("Alpha"));
+    await waitFor(() => expect(tabTitles()).toEqual(["Alpha"]));
+    act(() => {
+      expect(runShortcutHandler("notes", "noteJump")).toBe(true);
+    });
+    expect(await screen.findByTestId("note-jump")).toBeTruthy();
+    act(() => {
+      runShortcutHandler("notes", "noteJump");
+    });
+    await waitFor(() => expect(screen.queryByTestId("note-jump")).toBeNull());
+    fireEvent.click(screen.getByTestId("notes-jump"));
+    const input = await screen.findByTestId("note-jump-input");
+    await waitFor(() => expect(screen.getAllByTestId("note-jump-item").length).toBe(3));
+    fireEvent.change(input, { target: { value: "gam" } });
+    fireEvent.keyDown(input, { key: "Enter", ctrlKey: true });
+    await waitFor(() => expect(tabTitles()).toEqual(["Alpha", "Gamma"]));
+    await waitFor(() => expect(shownTitle()).toBe("Gamma"));
   });
 });

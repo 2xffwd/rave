@@ -143,7 +143,9 @@ task. The `?` overlay lists them when the Tasks view is open.
 
 ## Notes
 
-In [Notes](notes.md#tabs), in every set but *Off*, also while you write in a note: Alt+W closes
+In [Notes](notes.md#tabs), in every set but *Off*, also while you write in a note: Ctrl+J (⌘+J
+on a Mac) opens the [jump box](notes.md#jump-to-a-note) (in Notes only; elsewhere the key stays the
+browser's), Alt+W closes
 the note's tab, Alt+→ and Alt+← go to the next and previous tab (round the end), and
 Alt+Shift+T reopens the last closed tab. Ctrl+W, Ctrl+Tab and Ctrl+Shift+T stay the browser's
 own. On a Mac, ⌥+← and ⌥+→ still move by word while you type, and switch tabs only when the

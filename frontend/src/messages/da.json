@@ -3185,7 +3185,8 @@
       "goToSettings": "Gå til Indstillinger",
       "newNote": "Ny note",
       "todaysNote": "Dagens note",
-      "goToNotes": "Gå til Noter"
+      "goToNotes": "Gå til Noter",
+      "jumpToNote": "Gå til note"
     },
     "settingsSection": "Indstillinger › {section}",
     "keywords": {
@@ -3217,7 +3218,8 @@
       "settingsSection": "indstillinger, præferencer",
       "newNote": "noter, notesbog, skriv",
       "todaysNote": "dagbog, dagsnote, journal",
-      "goToNotes": "notesbog, dagbog, trilium"
+      "goToNotes": "notesbog, dagbog, trilium",
+      "jumpToNote": "noter, find note, gå til note, åbn note, titel"
     }
   },
   "globalSearch": {
@@ -3315,7 +3317,8 @@
       "noteTabClose": "Luk notefane",
       "noteTabNext": "Næste notefane",
       "noteTabPrev": "Forrige notefane",
-      "noteTabReopen": "Genåbn lukket notefane"
+      "noteTabReopen": "Genåbn lukket notefane",
+      "noteJump": "Gå til note"
     },
     "taskPanel": {
       "title": "Åben opgave (Opgaver)",
@@ -6009,6 +6012,14 @@
     "expand": "Fold {title} ud",
     "actionsFor": "Handlinger for {title}",
     "findNote": "Find en note",
+    "jump": {
+      "title": "Gå til note",
+      "placeholder": "Skriv en del af en notes titel",
+      "none": "Ingen note har den titel",
+      "hint": "↑↓ for at vælge · Enter for at åbne · Ctrl/⌘+Enter i en ny fane",
+      "linkTitle": "Link til en note",
+      "linkHint": "↑↓ for at vælge · Enter for at linke"
+    },
     "top": "Øverst i notesbogen",
     "places": "{count, plural, one {Sted} other {Steder}}",
     "attachments": "Vedhæftninger",
@@ -6018,6 +6029,7 @@
     "deleteAttachment": "Slet {name}",
     "deleteAttachmentMessage": "Slet vedhæftningen {name}? Hvor noten viser den, vil den mangle.",
     "backlinks": "Linket fra",
+    "outline": "Disposition",
     "noBacklinks": "Ingen noter linker hertil.",
     "revisions": "Versioner",
     "noRevisions": "Ingen versioner endnu.",
@@ -6140,6 +6152,12 @@
       "codeLanguage": "Sprog",
       "codePlain": "Almindelig tekst",
       "codeLanguageOther": "Andet sprog…",
+      "slash": {
+        "title": "Indsæt",
+        "none": "Intet fundet",
+        "mermaid": "Mermaid-diagram",
+        "noteLink": "Link til en note"
+      },
       "more": "Mere formatering",
       "openHint": "Ctrl+klik (Cmd+klik på Mac) på et link åbner det",
       "openNote": "Åbn noten",

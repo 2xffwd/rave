@@ -248,14 +248,31 @@ pub fn children(conn: &Connection, parent: Option<&str>) -> R<Vec<Child>> {
     Ok(rows)
 }
 
-/// Every live note's id and title (the jump box), with its first place's parent.
-pub fn titles(conn: &Connection) -> R<Vec<(String, String, Option<String>)>> {
+/// A live note in the jump box: id, title, its first place's parent and its icon.
+pub type TitleRow = (String, String, Option<String>, Option<String>);
+
+/// Every live note's id and title (the jump box), with its first place's
+/// parent and its icon. The icons come from one pass over the icon labels,
+/// not one query per note, as the list holds every note.
+pub fn titles(conn: &Connection) -> R<Vec<TitleRow>> {
     let mut stmt = conn.prepare(
         "SELECT n.id, n.title, (SELECT t.parent_id FROM note_tree t WHERE t.note_id = n.id ORDER BY t.id LIMIT 1)
          FROM notes n WHERE n.trashed_at IS NULL ORDER BY n.modified_at DESC",
     )?;
-    let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
-    Ok(rows)
+    let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, Option<String>>(2)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut labels: HashMap<String, Vec<Attribute>> = HashMap::new();
+    let mut stmt = conn.prepare("SELECT note_id, kind, name, value FROM note_attributes WHERE name IN (?1, ?2) ORDER BY note_id, position, id")?;
+    for row in stmt.query_map(params![ICON, ICON_CLASS], |r| Ok((r.get::<_, String>(0)?, Attribute { kind: r.get(1)?, name: r.get(2)?, value: r.get(3)? })))? {
+        let (id, attr) = row?;
+        labels.entry(id).or_default().push(attr);
+    }
+    Ok(rows
+        .into_iter()
+        .map(|(id, title, parent)| {
+            let icon = labels.get(&id).map(Vec::as_slice).and_then(icon_of);
+            (id, title, parent, icon)
+        })
+        .collect())
 }
 
 /// The notes above a place, from the top: (id, title).

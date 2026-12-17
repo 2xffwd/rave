@@ -8,7 +8,8 @@ several places at once. It is on unless the administrator turns it off (`NOTES_E
 ## The Notes view
 
 Open **Notes** in the navigation (on a phone, from the tab bar or *More*). On the left is the
-tree, with *New note* (its ▾ makes a note from a [template](#templates)) and *Today* above it and **Trash** (with a count) below the last note. On
+tree, with *New note* (its ▾ makes a note from a [template](#templates)), *Today* and the
+[jump box](#jump-to-a-note)'s compass above it and **Trash** (with a count) below the last note. On
 the right is the side panel with the calendar of your day notes and the note's details; open or
 close it with the panel button in the note's header (or *Day notes* under the tree). Drag the
 edge of the tree or of the side panel to make it wider or narrower; the widths and whether the
@@ -27,7 +28,11 @@ the ＋ button makes a new note.
   [Attachments](#attachments-and-pictures)), *Insert from Files*, tables (add or delete rows and columns,
   merge and split cells, header rows and cells), and undo and redo; strikethrough, inline code,
   indent, quotes, code blocks with their language and horizontal rules are beside them on a
-  wide screen and under ⋯ on a narrow one. Mermaid diagrams are drawn in the text; *Edit source*
+  wide screen and under ⋯ on a narrow one. Typing `/` at the start of a line or after a space
+  opens the **slash menu**: headings 1–3, bullet, numbered and check lists, a quote, a code
+  block, a Mermaid diagram, a table, a horizontal line, *Link to a note* (pick it by title; it
+  goes in as `[[Title]]`) and *Insert image*. Type after the `/` to narrow it, choose with ↑/↓
+  and Enter or the mouse; Escape closes it and leaves the `/`. Mermaid diagrams are drawn in the text; *Edit source*
   shows their code. In a code block the toolbar has a language dropdown (plain text, Mermaid and
   common languages; *Other language…* takes any name). When a note starts with a diagram, code
   block or table, ↑ from its top (or a click above it) adds an empty line above it to write in.
@@ -54,8 +59,10 @@ the ＋ button makes a new note.
   there). A note in several places has a *N places* menu to pick another. On the right are when
   the note was made and last changed (point at a date for the full date and time; on a narrow
   window only the change, and on a phone neither), and the tag count and ⓘ open the details.
-- **Details** (ⓘ) shows the note's places, its attachments (add, download, delete), the notes
-  that link here, and its revisions: open one to see it, *Restore* it, or pin it to keep it.
+- **Details** (ⓘ) shows the note's outline (its headings H1–H4, indented by level, when it has
+  any: click one to scroll there; it follows as you type), its places, its attachments (add,
+  download, delete), the notes that link here, and its revisions: open one to see it, *Restore*
+  it, or pin it to keep it.
 - **Pasting** text copied from a code editor or a dark web page leaves out the editor theme's
   plain text and background colours (greys that are very light or very dark), which would make
   the text unreadable in the other light or dark mode; real colours stay.
@@ -99,6 +106,17 @@ Links in a note go only to the web (`http`, `https`), mail (`mailto`), other not
 attachments; any other link (such as `javascript:`) is shown as plain text. Pictures from other
 sites are not loaded (no tracking pixels): their description is shown instead.
 
+## Jump to a note
+
+**Ctrl+J** (⌘+J on a Mac) in Notes, the compass above the tree, or *Jump to note* in the command
+palette opens the jump box, as in Trilium: type part of a title and the notes that match show
+at once, best first (the title itself, then titles that start with it, words that start with
+it, titles that hold it, and titles with its letters in order), the most recently changed first
+among equals; with nothing typed it lists the notes changed last. Each one shows its icon and
+where it is, to tell notes of the same title apart. ↑/↓ and **Enter** open the note in the tab
+you are in, **Ctrl+Enter** (⌘+Enter) in a new tab; a click opens it too (Ctrl+click or a middle
+click in a new tab behind). Ctrl+J again or Escape closes it.
+
 ## Notes and the tree
 
 - A note has a title and a text in **Markdown** (headings, lists, `- [ ]` checklists, tables,
@@ -139,7 +157,9 @@ takes the note out of one place; removing its last place puts it in the trash.
 
 ## Links and backlinks
 
-Link to another note with `[text](note:<id>)` (what the editor writes) or `[[Title]]`. Every note
+Link to another note with `[text](note:<id>)` (what the editor writes) or `[[Title]]`; the slash
+menu's *Link to a note* picks the note by title and writes `[[Title]]` (or `[[<id>|Title]]` when
+another note has the same title). Every note
 knows which notes link to it (its *backlinks*). Links inside code do not count.
 
 ## Tags

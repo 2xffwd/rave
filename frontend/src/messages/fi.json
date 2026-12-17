@@ -3185,7 +3185,8 @@
       "goToSettings": "Siirry: Asetukset",
       "newNote": "Uusi muistiinpano",
       "todaysNote": "Tämän päivän muistiinpano",
-      "goToNotes": "Siirry muistiinpanoihin"
+      "goToNotes": "Siirry muistiinpanoihin",
+      "jumpToNote": "Siirry muistiinpanoon"
     },
     "settingsSection": "Asetukset › {section}",
     "keywords": {
@@ -3217,7 +3218,8 @@
       "settingsSection": "asetukset, valinnat",
       "newNote": "muistiinpanot, muistikirja, kirjoita",
       "todaysNote": "päiväkirja, päivän muistiinpano, journal",
-      "goToNotes": "muistikirja, päiväkirja, trilium"
+      "goToNotes": "muistikirja, päiväkirja, trilium",
+      "jumpToNote": "muistiinpanot, etsi muistiinpano, siirry muistiinpanoon, avaa muistiinpano, otsikko"
     }
   },
   "globalSearch": {
@@ -3315,7 +3317,8 @@
       "noteTabClose": "Sulje muistiinpanon välilehti",
       "noteTabNext": "Seuraava muistiinpanon välilehti",
       "noteTabPrev": "Edellinen muistiinpanon välilehti",
-      "noteTabReopen": "Avaa suljettu muistiinpanon välilehti uudelleen"
+      "noteTabReopen": "Avaa suljettu muistiinpanon välilehti uudelleen",
+      "noteJump": "Siirry muistiinpanoon"
     },
     "taskPanel": {
       "title": "Avoin tehtävä (Tehtävät)",
@@ -6009,6 +6012,14 @@
     "expand": "Laajenna {title}",
     "actionsFor": "Toiminnot: {title}",
     "findNote": "Etsi muistiinpano",
+    "jump": {
+      "title": "Siirry muistiinpanoon",
+      "placeholder": "Kirjoita osa muistiinpanon otsikosta",
+      "none": "Millään muistiinpanolla ei ole tätä otsikkoa",
+      "hint": "↑↓ valitse · Enter avaa · Ctrl/⌘+Enter uuteen välilehteen",
+      "linkTitle": "Linkitä muistiinpanoon",
+      "linkHint": "↑↓ valitse · Enter linkittää"
+    },
     "top": "Muistikirjan ylin taso",
     "places": "{count, plural, one {Paikka} other {Paikat}}",
     "attachments": "Liitteet",
@@ -6018,6 +6029,7 @@
     "deleteAttachment": "Poista {name}",
     "deleteAttachmentMessage": "Poistetaanko liite {name}? Siellä missä muistiinpano näyttää sen, se puuttuu.",
     "backlinks": "Linkitetty kohteesta",
+    "outline": "Jäsennys",
     "noBacklinks": "Mikään muistiinpano ei linkitä tänne.",
     "revisions": "Versiot",
     "noRevisions": "Ei vielä versioita.",
@@ -6140,6 +6152,12 @@
       "codeLanguage": "Kieli",
       "codePlain": "Pelkkä teksti",
       "codeLanguageOther": "Muu kieli…",
+      "slash": {
+        "title": "Lisää",
+        "none": "Mitään ei löytynyt",
+        "mermaid": "Mermaid-kaavio",
+        "noteLink": "Linkki muistiinpanoon"
+      },
       "more": "Lisää muotoilua",
       "openHint": "Ctrl+napsautus (Macissa Cmd+napsautus) linkkiin avaa sen",
       "openNote": "Avaa muistiinpano",

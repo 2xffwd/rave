@@ -3185,7 +3185,8 @@
       "goToSettings": "Ir para Configurações",
       "newNote": "Nova nota",
       "todaysNote": "Nota de hoje",
-      "goToNotes": "Ir para Notas"
+      "goToNotes": "Ir para Notas",
+      "jumpToNote": "Ir para nota"
     },
     "settingsSection": "Definições › {section}",
     "keywords": {
@@ -3217,7 +3218,8 @@
       "settingsSection": "configurações, definições, preferências",
       "newNote": "notas, caderno, escrever",
       "todaysNote": "diário, nota do dia, journal",
-      "goToNotes": "caderno, diário, trilium"
+      "goToNotes": "caderno, diário, trilium",
+      "jumpToNote": "notas, encontrar nota, ir para nota, abrir nota, título"
     }
   },
   "globalSearch": {
@@ -3315,7 +3317,8 @@
       "noteTabClose": "Fechar separador de nota",
       "noteTabNext": "Separador de nota seguinte",
       "noteTabPrev": "Separador de nota anterior",
-      "noteTabReopen": "Reabrir separador de nota fechado"
+      "noteTabReopen": "Reabrir separador de nota fechado",
+      "noteJump": "Ir para nota"
     },
     "taskPanel": {
       "title": "Tarefa aberta (Tarefas)",
@@ -6009,6 +6012,14 @@
     "expand": "Expandir {title}",
     "actionsFor": "Ações de {title}",
     "findNote": "Encontrar uma nota",
+    "jump": {
+      "title": "Ir para nota",
+      "placeholder": "Escreva parte do título de uma nota",
+      "none": "Nenhuma nota tem esse título",
+      "hint": "↑↓ para escolher · Enter para abrir · Ctrl/⌘+Enter num novo separador",
+      "linkTitle": "Ligar a uma nota",
+      "linkHint": "↑↓ para escolher · Enter para ligar"
+    },
     "top": "Topo do caderno",
     "places": "{count, plural, one {Lugar} other {Lugares}}",
     "attachments": "Anexos",
@@ -6018,6 +6029,7 @@
     "deleteAttachment": "Eliminar {name}",
     "deleteAttachmentMessage": "Eliminar o anexo {name}? Onde a nota o mostra, vai faltar.",
     "backlinks": "Ligada a partir de",
+    "outline": "Estrutura",
     "noBacklinks": "Nenhuma nota liga para aqui.",
     "revisions": "Versões",
     "noRevisions": "Ainda não há versões.",
@@ -6140,6 +6152,12 @@
       "codeLanguage": "Linguagem",
       "codePlain": "Texto simples",
       "codeLanguageOther": "Outra linguagem…",
+      "slash": {
+        "title": "Inserir",
+        "none": "Nada encontrado",
+        "mermaid": "Diagrama Mermaid",
+        "noteLink": "Ligação para uma nota"
+      },
       "more": "Mais formatação",
       "openHint": "Ctrl+clique (Cmd+clique no Mac) num link abre-o",
       "openNote": "Abrir nota",

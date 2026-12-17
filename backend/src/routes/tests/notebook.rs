@@ -466,6 +466,10 @@ async fn icons_and_templates() {
     assert_eq!((tree["children"][0]["icon"].as_str(), tree["children"][0]["template"].as_bool()), (Some("📋"), Some(true)));
     let (_, found) = e.call("GET", "/api/notebook/search?q=agenda", None).await;
     assert_eq!(found["items"][0]["icon"], "📋");
+    // And in the jump box's titles (a note without one has none).
+    let (_, titles) = e.call("GET", "/api/notebook/titles", None).await;
+    let icon = |title: &str| titles.as_array().unwrap().iter().find(|n| n["title"] == title).map(|n| n["icon"].clone());
+    assert_eq!((icon("Projects"), icon("Meeting"), icon("Actions")), (Some(json!("📁")), Some(json!("📋")), Some(json!(null))));
     let (status, v) = e.call("PATCH", &format!("/api/notebook/notes/{p}"), Some(json!({ "icon": "folder" }))).await;
     assert_eq!((status, code(&v)), (StatusCode::BAD_REQUEST, "NOTEBOOK_INVALID"));
     // The templates.

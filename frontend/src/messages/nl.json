@@ -3185,7 +3185,8 @@
       "goToSettings": "Naar Instellingen",
       "newNote": "Nieuwe notitie",
       "todaysNote": "Notitie van vandaag",
-      "goToNotes": "Naar Notities"
+      "goToNotes": "Naar Notities",
+      "jumpToNote": "Naar notitie springen"
     },
     "settingsSection": "Instellingen › {section}",
     "keywords": {
@@ -3217,7 +3218,8 @@
       "settingsSection": "instellingen, voorkeuren",
       "newNote": "notities, notitieboek, schrijven",
       "todaysNote": "dagboek, dagnotitie, journal",
-      "goToNotes": "notitieboek, dagboek, trilium"
+      "goToNotes": "notitieboek, dagboek, trilium",
+      "jumpToNote": "notities, notitie zoeken, naar notitie, notitie openen, titel"
     }
   },
   "globalSearch": {
@@ -3315,7 +3317,8 @@
       "noteTabClose": "Notitietabblad sluiten",
       "noteTabNext": "Volgend notitietabblad",
       "noteTabPrev": "Vorig notitietabblad",
-      "noteTabReopen": "Gesloten notitietabblad heropenen"
+      "noteTabReopen": "Gesloten notitietabblad heropenen",
+      "noteJump": "Naar notitie springen"
     },
     "taskPanel": {
       "title": "Geopende taak (Taken)",
@@ -6009,6 +6012,14 @@
     "expand": "{title} uitklappen",
     "actionsFor": "Acties voor {title}",
     "findNote": "Een notitie zoeken",
+    "jump": {
+      "title": "Naar notitie springen",
+      "placeholder": "Typ een deel van de titel van een notitie",
+      "none": "Geen notitie heeft die titel",
+      "hint": "↑↓ om te kiezen · Enter om te openen · Ctrl/⌘+Enter in een nieuw tabblad",
+      "linkTitle": "Naar een notitie linken",
+      "linkHint": "↑↓ om te kiezen · Enter om te linken"
+    },
     "top": "Bovenaan het notitieboek",
     "places": "{count, plural, one {Plek} other {Plekken}}",
     "attachments": "Bijlagen",
@@ -6018,6 +6029,7 @@
     "deleteAttachment": "{name} verwijderen",
     "deleteAttachmentMessage": "De bijlage {name} verwijderen? Waar de notitie die toont, ontbreekt ze dan.",
     "backlinks": "Gelinkt vanuit",
+    "outline": "Overzicht",
     "noBacklinks": "Geen notities linken hierheen.",
     "revisions": "Versies",
     "noRevisions": "Nog geen versies.",
@@ -6140,6 +6152,12 @@
       "codeLanguage": "Taal",
       "codePlain": "Platte tekst",
       "codeLanguageOther": "Andere taal…",
+      "slash": {
+        "title": "Invoegen",
+        "none": "Niets gevonden",
+        "mermaid": "Mermaid-diagram",
+        "noteLink": "Link naar een notitie"
+      },
       "more": "Meer opmaak",
       "openHint": "Ctrl+klik (Cmd+klik op een Mac) op een link opent hem",
       "openNote": "Notitie openen",

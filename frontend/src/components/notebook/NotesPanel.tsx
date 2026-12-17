@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { DropdownMenu } from "radix-ui";
 import { toast } from "sonner";
-import { CalendarCheck, CalendarDays, ChevronDown, Loader2, NotebookPen, Plus, Search, Trash2, X } from "lucide-react";
+import { CalendarCheck, CalendarDays, ChevronDown, Compass, Loader2, NotebookPen, Plus, Search, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/Sheet";
 import { AddFab } from "@/components/shared/AddFab";
@@ -22,12 +22,14 @@ import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { activeTab } from "@/lib/noteTabs";
 import { useShortcutHandlers } from "@/lib/shortcuts/handlers";
+import { shortcutHint, useShortcutBindings } from "@/lib/shortcuts/useShortcutBindings";
 import { useNoteTabsStore } from "@/stores/useNoteTabsStore";
 import { useUiStore } from "@/stores/useUiStore";
 import { DayAgenda } from "./DayAgenda";
 import { NoteCalendar } from "./NoteCalendar";
 import { NotePane } from "./NoteEditor";
 import { NoteInfo } from "./NoteInfo";
+import { NoteJumpDialog } from "./NoteJump";
 import type { OpenHow } from "./noteOpen";
 import { NoteTabStrip, NoteTabWatcher, type NoteTabActions } from "./NoteTabs";
 import { NoteTree, TemplateItems } from "./NoteTree";
@@ -178,8 +180,13 @@ export function NotesPanel() {
     go(id);
   };
 
-  // The tab keys (Alt+W, Alt+←/→, Alt+Shift+T; the ? dialog lists them); false: nothing to do, the key does its usual.
+  // The jump box (Ctrl/⌘+J, the sidebar's button, the command palette).
+  const [jumping, setJumping] = useState(false);
+  const jumpKey = shortcutHint(useShortcutBindings(), "noteJump");
+
+  // The Notes keys (Ctrl/⌘+J, Alt+W, Alt+←/→, Alt+Shift+T; the ? dialog lists them); false: nothing to do, the key does its usual.
   useShortcutHandlers("notes", {
+    noteJump: () => setJumping((j) => !j),
     noteTabClose: () => {
       const key = useNoteTabsStore.getState().active;
       if (isMobile || !key) return false;
@@ -244,7 +251,7 @@ export function NotesPanel() {
     }
   };
 
-  useViewActions({ "notes.new": newHere, "notes.today": () => void today() });
+  useViewActions({ "notes.new": newHere, "notes.today": () => void today(), "notes.jump": () => setJumping(true) });
 
   const searchField = (
     <div className="relative">
@@ -313,6 +320,17 @@ export function NotesPanel() {
             <Button size="sm" variant="outline" className="min-w-0 shrink-0" title={t("today")} onClick={() => then(() => void today())} disabled={opening} data-testid="notes-today">
               {opening ? <Loader2 className="size-4 shrink-0 animate-spin" /> : <CalendarCheck className="size-4 shrink-0" />}
               <span className="hidden truncate @[14rem]:inline">{t("today")}</span>
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              className="shrink-0 px-2"
+              aria-label={t("jump.title")}
+              title={jumpKey ? `${t("jump.title")} (${jumpKey})` : t("jump.title")}
+              onClick={() => then(() => setJumping(true))}
+              data-testid="notes-jump"
+            >
+              <Compass className="size-4" />
             </Button>
           </div>
         </div>
@@ -462,6 +480,7 @@ export function NotesPanel() {
           </aside>
         </>
       )}
+      {jumping && <NoteJumpDialog onOpen={open} onClose={() => setJumping(false)} />}
       {openId && infoOpen && isMobile && (
         <Sheet open onClose={() => setInfoOpen(false)} title={t("info")} testId="note-info-sheet" className="max-h-[85dvh]">
           <NoteInfo id={openId} onOpenNote={(id) => { setInfoOpen(false); open(id); }} focus={infoFocus} />

@@ -46,6 +46,7 @@ import {
   useCreateNote,
   useNote,
   useNoteChildren,
+  useNoteTitles,
   useNoteTag,
   useRestoreNote,
   useSetNoteHidden,
@@ -68,9 +69,15 @@ import { NoteToolbar } from "./NoteToolbar";
 import { fileTargetOf, NoteFileViewer, useNoteFileInsert, type NoteFileTarget } from "./NoteFiles";
 import { linkTargetAt, MermaidCodeBlock, NoteFind, NoteLinks, NoteTopEdge, OPEN_LINK_EVENT, setFind, type LinkTarget, type OpenLinkDetail } from "./noteEditorExtras";
 import { openNoteProps, type OpenHow } from "./noteOpen";
+import { NoteJumpDialog } from "./NoteJump";
+import { outlineFromDoc, outlineFromMarkdown, useNoteOutlineStore } from "./noteOutline";
+import { NoteSlash, SlashMenu, useSlashItems } from "./noteSlashMenu";
 
 /** How long typing rests before the note is saved. */
 export const SAVE_DELAY_MS = 1000;
+
+/** How long typing rests before the outline in the details panel follows. */
+export const OUTLINE_DELAY_MS = 300;
 
 type Mode = "view" | "formatted" | "markdown";
 
@@ -402,6 +409,7 @@ export function NoteEditor({
         NoteLinks,
         NoteFind,
         NoteTopEdge,
+        NoteSlash,
       ],
       isAllowedUri: isAllowedNoteUri,
       pasteHtml: notePastedHtml,
@@ -485,6 +493,49 @@ export function NoteEditor({
       openFind();
     }
   };
+
+  // The outline in the details panel: the headings, a moment after typing rests, and a way to each.
+  const modeRef = useRef(mode);
+  useEffect(() => {
+    modeRef.current = mode;
+  });
+  const goToHeading = useCallback((index: number) => {
+    const ed = editorRef.current;
+    if (modeRef.current === "formatted" && ed && !ed.isDestroyed) {
+      const h = outlineFromDoc(ed.state.doc)[index];
+      if (!h) return;
+      // The cursor at the heading's start, and the heading at the top of the view.
+      ed.chain().focus(undefined, { scrollIntoView: false }).setTextSelection(h.pos + 1).run();
+      (ed.view.nodeDOM(h.pos) as HTMLElement | null)?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+    } else if (modeRef.current === "markdown") {
+      const ta = textareaRef.current;
+      const h = ta && outlineFromMarkdown(ta.value)[index];
+      if (!ta || !h) return;
+      const at = ta.value.split("\n").slice(0, h.line).reduce((n, l) => n + l.length + 1, 0);
+      ta.focus();
+      ta.setSelectionRange(at, at);
+      // The text field grows with its text: the pane around it scrolls.
+      const lineHeight = parseFloat(getComputedStyle(ta).lineHeight) || 20;
+      const scroller = ta.closest<HTMLElement>("[data-note-scroller]");
+      if (scroller) {
+        const top = scroller.scrollTop + ta.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+        scroller.scrollTo?.({ top: top + h.line * lineHeight - 8, behavior: "smooth" });
+      }
+    } else {
+      const shown = [...(articleRef.current?.querySelectorAll<HTMLElement>("[data-testid='note-body'] :is(h1, h2, h3, h4)") ?? [])].filter((el) => el.textContent?.trim());
+      shown[index]?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+    }
+  }, []);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const ed = editorRef.current;
+      const headings =
+        note.kind === "code" ? [] : mode === "formatted" && ed && !ed.isDestroyed ? outlineFromDoc(ed.state.doc) : outlineFromMarkdown(body);
+      useNoteOutlineStore.getState().set(id, { headings: headings.map(({ level, text }) => ({ level, text })), goTo: goToHeading });
+    }, OUTLINE_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [id, body, mode, generation, note.kind, goToHeading]);
+  useEffect(() => () => useNoteOutlineStore.getState().set(id, null), [id]);
 
   const tag = useNoteTag();
   const hide = useSetNoteHidden();
@@ -841,7 +892,7 @@ export function NoteEditor({
             bodyClassName={cn(column, "pb-16")}
           />
         ) : (
-          <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="min-h-0 flex-1 overflow-y-auto" data-note-scroller>
             <div className={cn(column, "flex min-h-full flex-col pb-8")}>
               {titleBlock}
               {mode === "markdown" ? (
@@ -954,7 +1005,10 @@ export function NoteEditor({
   );
 }
 
-/** The toolbar with the "open" chip for the link the cursor is in. */
+/**
+ * The toolbar with the "open" chip for the link the cursor is in, and the
+ * slash menu (with its Link to a note picker).
+ */
 function NoteToolbarWithLink({
   editor,
   parts,
@@ -968,6 +1022,21 @@ function NoteToolbarWithLink({
 }) {
   const t = useTranslations("notes.editor");
   const [target, setTarget] = useState<LinkTarget | null>(null);
+  const [linking, setLinking] = useState(false);
+  const titles = useNoteTitles(linking).data;
+  const onLinkNote = useCallback(() => setLinking(true), []);
+  const slashItems = useSlashItems({ onLinkNote, onImage: parts.pickImage });
+  /** The note picked goes in as `[[Title]]`; by its id when another note has that title (case aside). */
+  const insertLink = (id: string) => {
+    setLinking(false);
+    const note = titles?.find((n) => n.id === id);
+    if (!note || editor.isDestroyed) return;
+    const lower = note.title.toLocaleLowerCase();
+    const clash = titles!.some((n) => n.id !== id && n.title.toLocaleLowerCase() === lower);
+    const label = note.title.replace(/[[\]|\n]/g, " ").trim();
+    const text = clash || !label ? `[[${id}|${label || id}]]` : `[[${label}]]`;
+    editor.chain().focus().insertContent({ type: "text", text }).run();
+  };
   useEffect(() => {
     const update = () => {
       const { selection } = editor.state;
@@ -991,7 +1060,22 @@ function NoteToolbarWithLink({
           : target.href.startsWith("files:")
             ? t("openFile")
             : t("openNamed", { name: target.href.replace(/^(https?:\/\/|mailto:)/, "").slice(0, 40) });
-  return <NoteToolbar editor={editor} parts={parts} openLink={target ? { label, open: () => onOpen(target) } : null} onInsertFile={onInsertFile} />;
+  return (
+    <>
+      <NoteToolbar editor={editor} parts={parts} openLink={target ? { label, open: () => onOpen(target) } : null} onInsertFile={onInsertFile} />
+      <SlashMenu editor={editor} items={slashItems} />
+      {linking && (
+        <NoteJumpDialog
+          purpose="link"
+          onOpen={insertLink}
+          onClose={() => {
+            setLinking(false);
+            editor.commands.focus();
+          }}
+        />
+      )}
+    </>
+  );
 }
 
 const noop = () => {};

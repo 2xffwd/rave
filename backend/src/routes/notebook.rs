@@ -323,6 +323,8 @@ pub struct NotebookTitle {
     pub title: String,
     /// Its first place's parent (`null`: the top).
     pub parent_id: Option<String>,
+    /// Its emoji icon, if it has one.
+    pub icon: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -654,11 +656,11 @@ pub async fn tree(Extension(session): Extension<SessionState>, services: AppServ
     Ok(Json(NotebookTreeResponse { parent_id: parent, children }).into_response())
 }
 
-/// `GET /api/notebook/titles`: every live note's id, title and first
-/// parent, newest change first (the jump box filters them in the browser).
+/// `GET /api/notebook/titles`: every live note's id, title, first
+/// parent and icon, newest change first (the jump box filters them in the browser).
 pub async fn titles(Extension(session): Extension<SessionState>, services: AppServices) -> Result<Response, AppError> {
     let rows = run(&services, &session, ndb::titles).await?;
-    Ok(Json(rows.into_iter().map(|(id, title, parent_id)| NotebookTitle { id, title, parent_id }).collect::<Vec<_>>()).into_response())
+    Ok(Json(rows.into_iter().map(|(id, title, parent_id, icon)| NotebookTitle { id, title, parent_id, icon }).collect::<Vec<_>>()).into_response())
 }
 
 /// `GET /api/notebook/templates`: the notes marked "Use as template", by title.

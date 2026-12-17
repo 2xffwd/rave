@@ -94,6 +94,7 @@ const VIEW_OF = {
   "files.upload": "files",
   "notes.new": "notes",
   "notes.today": "notes",
+  "notes.jump": "notes",
   "contacts.new": "contacts",
   "tasks.new": "tasks",
 } as const satisfies Record<string, ViewMode>;
