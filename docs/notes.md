@@ -8,7 +8,7 @@ several places at once. It is on unless the administrator turns it off (`NOTES_E
 ## The Notes view
 
 Open **Notes** in the navigation (on a phone, from the tab bar or *More*). On the left is the
-tree, with *New note* and *Today* above it and **Trash** (with a count) below the last note. On
+tree, with *New note* (its ▾ makes a note from a [template](#templates)) and *Today* above it and **Trash** (with a count) below the last note. On
 the right is the side panel with the calendar of your day notes and the note's details; open or
 close it with the panel button in the note's header (or *Day notes* under the tree). Drag the
 edge of the tree or of the side panel to make it wider or narrower; the widths and whether the
@@ -17,9 +17,9 @@ the ＋ button makes a new note.
 
 - **The tree** loads one level at a time as you open branches. Drag a note onto another note to
   put it inside, or to the top or bottom edge of a note to put it before or after it. Each note's
-  menu (⋯, or a right click) has *New note inside*, *Rename*, *Move to…*, *Also put in…* (a
-  clone), *Prefix…*, *Export as Markdown*, *Remove from here* (for a note in several places) and
-  *Delete*. On a phone, where there is no dragging, use *Move to…*.
+  menu (⋯, or a right click) has *New note inside*, *New note from template*, *Rename*, *Move
+  to…*, *Also put in…* (a clone), *Prefix…*, *Set icon…* and *Remove icon*, *Use as template*,
+  *Export as Markdown*, *Remove from here* (for a note in several places) and *Delete*. On a phone, where there is no dragging, use *Move to…*.
 - **A note opens ready to edit.** Its title is at the top of the text (click it to rename; Enter
   goes on into the text). Opening a note never changes it. The toolbar has the text style (paragraph, headings), bold, italic, underline, text colour,
   highlight, *Remove colour*, *Remove formatting*, lists and checklists, links, pictures (pasted,
@@ -42,7 +42,9 @@ the ＋ button makes a new note.
   revision, and you can *Show the newer version* or *Keep my text as a new note* beside it.
 - **Tags** are added and removed in the header.
 - **The note's ⋯ menu** has *Find in note* (also Ctrl+F), *Attachments* and *Revisions* (in the
-  details), *Export as Markdown*, *Print*, *Full width*, *Hidden from agents* and *Delete*.
+  details), *Export as Markdown*, *Print*, *Full width*, *Hidden from agents*, *Set icon…* (or
+  *Change icon…*) and *Remove icon*, *Use as template* (and, for a template, *Template for day
+  notes*) and *Delete*.
   Delete puts the note in the trash at once, with *Undo* in the message that follows.
 - **The path bar** at the bottom shows where the note is (Home › … › note; click a part to go
   there). A note in several places has a *N places* menu to pick another. On the right are when
@@ -104,6 +106,27 @@ sites are not loaded (no tracking pixels): their description is shown instead.
 - Notes are ordered by hand below their parent; move them anywhere, as long as a note does not
   end up below itself.
 
+## Icons
+
+Give a note an emoji as its icon with *Set icon…* in its ⋯ menu or the tree's menu: it shows in
+the tree, the tabs, the path bar, search and beside the title (click it there to pick another).
+*Remove icon* goes back to the plain note icon. A note imported from Trilium with one of
+Trilium's common icons (a folder, a book, a calendar, a star…) shows a matching emoji until you
+pick another.
+
+## Templates
+
+Any note can be a template: tick *Use as template* in its ⋯ menu or the tree's menu (a small
+template mark shows in the tree). Then *New note ▾* beside the search, or *New note from
+template* in a note's tree menu (to make it inside that note), lists your templates; picking one
+makes a new note with the template's text, icon, tags and a copy of every note below it, titled
+after the template. The template stays a normal note: change it any time, and new notes follow
+it (notes made before do not change). Templates imported from Trilium (its `#template` label)
+work as they are.
+
+A template can also be the **template for day notes** (in its ⋯ menu): *Today* then makes each
+new day note from it, with the day's title. Only one note is the day notes' template at a time.
+
 ## One note in several places (clones)
 
 Put a note in another place too and it is the *same* note there, not a copy: a change shows in
@@ -151,7 +174,7 @@ narrow it. Notes also appear in the global search.
 ## Export
 
 A note with everything below it (or the whole notebook) downloads as a zip of Markdown files:
-each note a `.md` file with its id, tags and dates at the top, the notes below it in a folder of
+each note a `.md` file with its id, icon, tags, whether it is a template and its dates at the top, the notes below it in a folder of
 the same name, attachments beside it, and links between notes rewritten as relative links.
 
 ## Importing from Trilium
@@ -180,12 +203,14 @@ brings:
   open it;
 - links between the notes, pictures and attachments;
 - labels without a value as tags; other labels and relations kept with the note; the day notes
-  of Trilium's calendar as your journal; `#excludeFromLlm` as *hidden from agents*.
+  of Trilium's calendar as your journal; `#excludeFromLlm` as *hidden from agents*; `#template`
+  as a [template](#templates); a note's icon (`#iconClass`) as an emoji when it is a common one.
 
 Revisions are not in Trilium's export, so the history starts with the import.
 
 ## AI agents
 
 With the `notes.read` and `notes.write` permissions on an agent token (see [MCP](mcp.md)), an AI
-agent can list, search and read notes, make new ones, change them and add to a day's note. Mark a
+agent can list, search and read notes (with their icons), make new ones (also from a template),
+change them and add to a day's note. Mark a
 note *hidden from agents* and the agent never sees it, nor anything below it.

@@ -178,7 +178,9 @@ adding a permission does. On a server without Files a token cannot
 get it, and the files tools are neither listed nor run (a token that has the scope is told Files
 are not enabled).
 
-`notes.read` and `notes.write` are offered only when the server has Notes (`NOTES_ENABLED`, on by
+Notes are listed with their icon (an emoji), and `list_notes` marks templates; `create_note`
+with `template_id` makes the note from one, as *New note from template* does (not from a
+template with a note hidden from agents below it). `notes.read` and `notes.write` are offered only when the server has Notes (`NOTES_ENABLED`, on by
 default; never in the demo), and neither is ticked for a new token. A note marked *Hidden from
 agents*, everything below it (through any of its places) and protected notes are never listed,
 found, read or changed by an agent. `update_note` needs the `etag` the agent read, refuses a text
