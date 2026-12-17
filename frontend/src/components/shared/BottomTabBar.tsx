@@ -233,7 +233,8 @@ export function BottomTabBar() {
   const handleTab = (tab: string) => {
     switch (tab) {
       case "mail":
-        // Unread mail: the oldest unread opens (repeated taps work through it).
+        // From elsewhere: the mail list. In Mail, unread mail: the oldest unread opens
+        // (repeated taps work through it).
         void ((mail.unread ?? 0) > 0 ? openOldestUnread() : Promise.resolve(false)).then((opened) => {
           if (opened) return;
           setViewMode("mail");

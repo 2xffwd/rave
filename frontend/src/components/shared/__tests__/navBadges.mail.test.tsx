@@ -147,9 +147,9 @@ describe("useMarkAllMailRead", () => {
 describe("Tapping the Mail icon with unread mail", () => {
   beforeEach(() => api.apiPost.mockReset());
 
-  it("opens the oldest unread message, in its folder (the rail)", async () => {
+  it("in Mail, opens the oldest unread message, in its folder (the rail)", async () => {
     api.apiPost.mockResolvedValue({ folder: "Work", uid: 7 });
-    act(() => useUiStore.setState({ activeFolder: "INBOX", selectedMessageUid: null, searchActive: true, searchQuery: "x" }));
+    act(() => useUiStore.setState({ viewMode: "mail", activeFolder: "INBOX", selectedMessageUid: null, searchActive: true, searchQuery: "x" }));
     renderWithIntl(withQuery(<NavRail />));
     fireEvent.click(screen.getByRole("link", { name: "Mail, 12 unread" }));
     await waitFor(() => expect(useUiStore.getState().selectedMessageUid).toBe(7));
@@ -167,6 +167,27 @@ describe("Tapping the Mail icon with unread mail", () => {
     // The run goes on: what the tap before opened (Work 7, maybe still unread) is skipped too.
     expect(api.apiPost).toHaveBeenCalledWith("/folders/oldest-unread", { skip: { folder: "INBOX", uid: 3 }, skips: [{ folder: "Work", uid: 7 }] });
     expect(useUiStore.getState().mobilePanelView).toBe("reading");
+  });
+
+  it("from another view, the first tap shows Mail as it was left and opens nothing (the rail)", async () => {
+    api.apiPost.mockResolvedValue({ folder: "Archive", uid: 5 });
+    act(() => useUiStore.setState({ viewMode: "settings", activeFolder: "INBOX", selectedMessageUid: null }));
+    renderWithIntl(withQuery(<NavRail />));
+    fireEvent.click(screen.getByRole("link", { name: "Mail, 12 unread" }));
+    await waitFor(() => expect(useUiStore.getState().viewMode).toBe("mail"));
+    const ui = useUiStore.getState();
+    expect([ui.activeFolder, ui.selectedMessageUid]).toEqual(["INBOX", null]);
+    expect(api.apiPost).not.toHaveBeenCalled();
+  });
+
+  it("from another view, the first tap shows the mail list and opens nothing (the phone's tab)", async () => {
+    api.apiPost.mockResolvedValue({ folder: "Archive", uid: 5 });
+    act(() => useUiStore.setState({ viewMode: "calendar", activeFolder: "INBOX", selectedMessageUid: null }));
+    renderWithIntl(withQuery(<BottomTabBar />));
+    fireEvent.click(screen.getByRole("button", { name: "Mail, 12 unread" }));
+    await waitFor(() => expect(useUiStore.getState().viewMode).toBe("mail"));
+    expect(useUiStore.getState().selectedMessageUid).toBeNull();
+    expect(api.apiPost).not.toHaveBeenCalled();
   });
 
   it("with nothing left, or no unread mail, it just goes to Mail as before", async () => {

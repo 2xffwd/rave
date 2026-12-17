@@ -47,11 +47,12 @@ export function useMarkAllMailRead() {
 export type OldestUnread = { folder: string; uid: number } | null;
 
 /**
- * Tapping the Mail icon with unread mail: open the oldest unread message the
- * icon counts, so repeated taps work through them oldest first. The message
- * open now is skipped (it may be unread only until the read delay runs out).
- * Resolves false when there is none (or the server could not say): the
- * caller then does what the icon always did.
+ * Tapping the Mail icon with unread mail while Mail is shown: open the oldest
+ * unread message the icon counts, so repeated taps work through them oldest
+ * first. The message open now is skipped (it may be unread only until the
+ * read delay runs out). Resolves false from another view (the first tap shows
+ * Mail as it was left, as the Chat and Tasks icons do) and when there is none
+ * (or the server could not say): the caller then does what the icon always did.
  */
 /**
  * What the taps of a run opened (they may stay unread while the read delay
@@ -64,10 +65,9 @@ const mailRun: { at: number; seen: { folder: string; uid: number }[] } = { at: 0
 export function useOpenOldestUnread(): () => Promise<boolean> {
   return useCallback(async () => {
     const ui = useUiStore.getState();
+    if (ui.viewMode !== "mail") return false;
     const skip =
-      ui.viewMode === "mail" && ui.selectedMessageUid !== null
-        ? { folder: ui.activeFolder, uid: ui.selectedMessageUid }
-        : null;
+      ui.selectedMessageUid !== null ? { folder: ui.activeFolder, uid: ui.selectedMessageUid } : null;
     if (Date.now() - mailRun.at > RUN_PAUSE_MS) mailRun.seen = [];
     mailRun.at = Date.now();
     let next: OldestUnread;

@@ -222,7 +222,8 @@ export function NavRail() {
             active={viewMode === "mail"}
             href={productHref("mail")}
             onClick={() => {
-              // Unread mail: the oldest unread opens (repeated clicks work through it).
+              // From elsewhere: Mail as it was left. In Mail, unread mail: the oldest unread opens
+              // (repeated clicks work through it).
               void ((mail.unread ?? 0) > 0 ? openOldestUnread() : Promise.resolve(false)).then((opened) => {
                 if (!opened) setViewMode("mail");
               });

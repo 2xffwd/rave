@@ -16,6 +16,7 @@ version may change configuration or behaviour. Details of each change are in
 
 ### Fixed
 
+- **The Mail icon from another view** jumped to the oldest unread message, wherever it was (an old one in an imported archive, a new one each time). It now works like the Chat and Tasks icons: from another view it shows Mail as you left it, and only a further click while in Mail works through the unread mail ([#128](https://github.com/henrikekblad/rave/issues/128)).
 - **Replying to a website form's mail** went back to yourself: a form that mails you from your own address with the visitor in Reply-To counted as a note to self. A message from you with no one else in To now replies to its Reply-To when that names someone other than you; replies to mail you sent to others are unchanged.
 - **Hide reading pane with a message open** hid the list instead: the message took the whole width, and the button went with the list. Hiding the pane now closes the open message, so the list takes the width ([#129](https://github.com/henrikekblad/rave/issues/129)).
 - **Export as mbox saved nothing in the Android app.** The export said it had started, but no file arrived in Downloads: the download link could be followed only once, and the app's WebView used it up before the app fetched the file. The link now works a few times within its minute, so the `.mbox` lands in Downloads with the usual notification, like attachments.
