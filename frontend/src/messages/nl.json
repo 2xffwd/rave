@@ -6050,6 +6050,8 @@
     "revisionEmpty": "leeg",
     "revisionWasEmpty": "Deze versie was leeg.",
     "revisionIsCurrent": "Dit is de notitie zoals ze nu is.",
+    "revisionCopyAll": "Alles kopiëren",
+    "copyFailed": "Kopiëren mislukt",
     "restoreMessage": "Deze versie herstellen? De huidige tekst van de notitie wordt eerst als versie bewaard.",
     "restored": "Versie hersteld",
     "diagram": "Diagram",

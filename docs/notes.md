@@ -61,8 +61,8 @@ the ＋ button makes a new note.
   window only the change, and on a phone neither), and the tag count and ⓘ open the details.
 - **Details** (ⓘ) shows the note's outline (its headings H1–H4, indented by level, when it has
   any: click one to scroll there; it follows as you type), its places, its attachments (add,
-  download, delete), the notes that link here, and its revisions: open one to see it, *Restore*
-  it, or pin it to keep it.
+  download, delete), the notes that link here, and its revisions: open one beside the note to
+  see it and copy from it, *Restore* it, or pin it to keep it.
 - **Pasting** text copied from a code editor or a dark web page leaves out the editor theme's
   plain text and background colours (greys that are very light or very dark), which would make
   the text unreadable in the other light or dark mode; real colours stay.
@@ -192,8 +192,11 @@ everything from the last day, one a day for 30 days, then the newest 20; pin one
 If a note changed elsewhere since you opened it, your save is not lost: it is kept as a revision
 and you are told.
 
-The list shows each revision's size (or *empty*); open one with the eye to look at it, and
-*Restore* it from there (not offered when it is the same as the note now).
+The list shows each revision's size (or *empty*). The eye opens a revision in the details panel,
+in place of the details, while the note stays open for typing beside it: select parts of the old
+text and copy them over, or *Copy all* to put its Markdown on the clipboard. *Restore* (asked
+first) replaces the note with it; it is not offered when the revision is the same as the note now.
+The back arrow returns to the details. On a phone the revision opens in the details sheet.
 
 ## Trash
 

@@ -6050,6 +6050,8 @@
     "revisionEmpty": "tom",
     "revisionWasEmpty": "Den här versionen var tom.",
     "revisionIsCurrent": "Det här är anteckningen som den är nu.",
+    "revisionCopyAll": "Kopiera allt",
+    "copyFailed": "Kunde inte kopiera",
     "restoreMessage": "Återställa den här versionen? Anteckningens nuvarande text sparas först som en version.",
     "restored": "Versionen återställdes",
     "diagram": "Diagram",

@@ -2,9 +2,8 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { Download, Eye, History, Link2, Loader2, MapPin, Paperclip, Pin, PinOff, RotateCcw, TableOfContents, Trash2, Upload, X } from "lucide-react";
+import { ArrowLeft, Copy, Download, Eye, History, Link2, Loader2, MapPin, Paperclip, Pin, PinOff, RotateCcw, TableOfContents, Trash2, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Dialog } from "@/components/ui/Dialog";
 import { confirmDialog } from "@/components/ui/AlertDialog";
 import { fileDate, fileSize } from "@/components/files/parts";
 import {
@@ -69,10 +68,15 @@ export function NoteInfo({
   const delAttachment = useDeleteAttachment();
   const pin = usePinRevision();
   const fileInput = useRef<HTMLInputElement>(null);
-  const [viewing, setViewing] = useState<NoteRevisionEntry | null>(null);
+  // The revision open in place of the details; another note, or a section asked for
+  // (⋯ → Attachments, Revisions), shows the details again.
+  const [shown, setShown] = useState<{ rev: NoteRevisionEntry; id: string; focus: typeof focus } | null>(null);
+  const viewing = shown && shown.id === id && shown.focus === focus ? shown.rev : null;
+  const setViewing = (rev: NoteRevisionEntry | null) => setShown(rev && { rev, id, focus });
   const outline = useNoteOutline(id);
 
   if (!note) return null;
+  if (viewing) return <RevisionView noteId={id} revision={viewing} onOpenNote={onOpenNote} onBack={() => setViewing(null)} />;
   const reasons: Record<string, string> = {
     interval: t("reason.interval"),
     restore: t("reason.restore"),
@@ -213,7 +217,6 @@ export function NoteInfo({
           </ul>
         )}
       </Section>
-      {viewing && <RevisionDialog noteId={id} revision={viewing} onOpenNote={onOpenNote} onClose={() => setViewing(null)} />}
     </div>
   );
 }
@@ -248,62 +251,76 @@ function OutlineSection({ headings, onGo }: { headings: { level: number; text: s
 }
 
 /**
- * One revision, shown read-only, with Restore (not for an import's original
- * HTML, nor for a revision that is the note as it is now). Looking is the
- * main thing here, so Restore is the secondary button.
+ * One revision, read-only, in place of the details (not a dialog: the note
+ * stays open for typing beside it, so parts of the old text can be selected
+ * and copied over, or all of it with *Copy all*). Looking is the main thing
+ * here, so Restore is the secondary button; not offered for an import's
+ * original HTML, nor for a revision that is the note as it is now.
  */
-function RevisionDialog({ noteId, revision, onOpenNote, onClose }: { noteId: string; revision: NoteRevisionEntry; onOpenNote: (id: string) => void; onClose: () => void }) {
+function RevisionView({ noteId, revision, onOpenNote, onBack }: { noteId: string; revision: NoteRevisionEntry; onOpenNote: (id: string) => void; onBack: () => void }) {
   const t = useTranslations("notes");
   const tc = useTranslations("common");
   const { data, isLoading } = useNoteRevision(noteId, revision.id);
   const { data: current } = useNote(noteId);
   const restore = useRestoreRevision();
   const html = revision.format === "html";
-  const same = !!data && !!current && data.title === current.title && (data.body ?? "") === current.body;
+  const body = data?.body ?? "";
+  const same = !!data && !!current && data.title === current.title && body === current.body;
+  const copyAll = async () => {
+    try {
+      await navigator.clipboard.writeText(body);
+      toast.success(tc("copied"));
+    } catch {
+      toast.error(t("copyFailed"));
+    }
+  };
   return (
-    <Dialog
-      title={t("revisionTitle", { date: fileDate(revision.created_at) })}
-      onClose={onClose}
-      size="lg"
-      testId="note-revision-dialog"
-      footer={
-        <>
-          <Button variant="outline" onClick={onClose}>
-            {tc("close")}
-          </Button>
-          <Button
-            variant="secondary"
-            disabled={html || same || restore.isPending}
-            title={html ? t("revisionHtml") : same ? t("revisionIsCurrent") : undefined}
-            onClick={async () => {
-              const ok = await confirmDialog({ message: t("restoreMessage"), confirmLabel: tc("restore") });
-              if (ok) restore.mutate({ id: noteId, rev: revision.id }, { onSuccess: () => { toast.success(t("restored")); onClose(); } });
-            }}
-            data-testid="note-revision-restore"
-          >
-            <RotateCcw className="size-4" />
-            {tc("restore")}
-          </Button>
-        </>
-      }
-    >
-      {html && <p className="mb-2 text-xs text-muted-foreground">{t("revisionHtml")}</p>}
-      {isLoading || !data ? (
-        <Loader2 className="size-5 animate-spin text-muted-foreground" aria-label={t("loading")} />
-      ) : html ? (
-        // An import's original HTML: its text, never its markup.
-        <pre className="max-h-[60vh] overflow-auto whitespace-pre-wrap rounded bg-muted p-2 text-xs">{data.body}</pre>
-      ) : (
-        <div className="max-h-[60vh] overflow-auto">
-          <p className="mb-2 font-semibold">{data.title}</p>
-          {!(data.body ?? "").trim() && (
-            <p className="text-sm text-muted-foreground" data-testid="note-revision-empty">
-              {t("revisionWasEmpty")}
-            </p>
-          )}
-          <NoteBody markdown={data.body ?? ""} onOpenNote={(id) => { onClose(); onOpenNote(id); }} />
-        </div>
-      )}
-    </Dialog>
+    <div className="flex h-full min-h-0 flex-col" data-testid="note-revision-view">
+      <div className="flex items-center gap-1 border-b border-border px-2 py-2">
+        <Button variant="ghost" size="icon-sm" aria-label={tc("back")} title={tc("back")} onClick={onBack} data-testid="note-revision-back">
+          <ArrowLeft className="size-4" />
+        </Button>
+        <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{t("revisionTitle", { date: fileDate(revision.created_at) })}</h2>
+      </div>
+      <div className="flex flex-wrap items-center gap-1 border-b border-border px-4 py-2">
+        <Button size="sm" variant="outline" disabled={!data} onClick={() => void copyAll()} data-testid="note-revision-copy">
+          <Copy className="size-4" />
+          {t("revisionCopyAll")}
+        </Button>
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={html || same || !data || restore.isPending}
+          title={html ? t("revisionHtml") : same ? t("revisionIsCurrent") : undefined}
+          onClick={async () => {
+            const ok = await confirmDialog({ message: t("restoreMessage"), confirmLabel: tc("restore") });
+            if (ok) restore.mutate({ id: noteId, rev: revision.id }, { onSuccess: () => { toast.success(t("restored")); onBack(); } });
+          }}
+          data-testid="note-revision-restore"
+        >
+          <RotateCcw className="size-4" />
+          {tc("restore")}
+        </Button>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3 select-text">
+        {html && <p className="mb-2 text-xs text-muted-foreground">{t("revisionHtml")}</p>}
+        {isLoading || !data ? (
+          <Loader2 className="size-5 animate-spin text-muted-foreground" aria-label={t("loading")} />
+        ) : html ? (
+          // An import's original HTML: its text, never its markup.
+          <pre className="overflow-auto whitespace-pre-wrap rounded bg-muted p-2 text-xs">{body}</pre>
+        ) : (
+          <>
+            <p className="mb-2 font-semibold">{data.title}</p>
+            {!body.trim() && (
+              <p className="text-sm text-muted-foreground" data-testid="note-revision-empty">
+                {t("revisionWasEmpty")}
+              </p>
+            )}
+            <NoteBody markdown={body} onOpenNote={onOpenNote} />
+          </>
+        )}
+      </div>
+    </div>
   );
 }

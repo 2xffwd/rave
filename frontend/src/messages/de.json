@@ -6050,6 +6050,8 @@
     "revisionEmpty": "leer",
     "revisionWasEmpty": "Diese Version war leer.",
     "revisionIsCurrent": "Das ist die Notiz, wie sie jetzt ist.",
+    "revisionCopyAll": "Alles kopieren",
+    "copyFailed": "Kopieren fehlgeschlagen",
     "restoreMessage": "Diese Version wiederherstellen? Der aktuelle Text der Notiz wird zuerst als Version gespeichert.",
     "restored": "Version wiederhergestellt",
     "diagram": "Diagramm",

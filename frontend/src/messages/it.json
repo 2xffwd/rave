@@ -6050,6 +6050,8 @@
     "revisionEmpty": "vuota",
     "revisionWasEmpty": "Questa versione era vuota.",
     "revisionIsCurrent": "È la nota così com’è ora.",
+    "revisionCopyAll": "Copia tutto",
+    "copyFailed": "Impossibile copiare",
     "restoreMessage": "Ripristinare questa versione? Il testo attuale della nota viene prima conservato come versione.",
     "restored": "Versione ripristinata",
     "diagram": "Diagramma",

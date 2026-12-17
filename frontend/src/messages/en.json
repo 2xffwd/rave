@@ -6050,6 +6050,8 @@
     "revisionEmpty": "empty",
     "revisionWasEmpty": "This version was empty.",
     "revisionIsCurrent": "This is the note as it is now.",
+    "revisionCopyAll": "Copy all",
+    "copyFailed": "Couldn't copy",
     "restoreMessage": "Restore this revision? The note's current text is kept as a revision first.",
     "restored": "Revision restored",
     "diagram": "Diagram",

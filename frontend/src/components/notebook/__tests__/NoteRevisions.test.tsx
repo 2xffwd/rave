@@ -5,7 +5,8 @@ import { detail, json, stubNotebookServer, type Call } from "@/test/notebookServ
 import type { NoteRevisionEntry } from "@/types/generated/NoteRevisionEntry";
 import { NoteInfo } from "../NoteInfo";
 
-vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
+const toasts = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }));
+vi.mock("sonner", () => ({ toast: toasts }));
 
 const rev = (p: Partial<NoteRevisionEntry> & { id: number }): NoteRevisionEntry => ({
   title: "Plans",
@@ -42,7 +43,7 @@ function renderInfo(revisions: NoteRevisionEntry[], bodies: Record<number, { tit
 async function open(index: number) {
   await waitFor(() => expect(screen.getAllByTestId("note-revision")).toHaveLength(3));
   fireEvent.click(screen.getAllByRole("button", { name: /show revision/i })[index]);
-  return screen.findByTestId("note-revision-dialog");
+  return screen.findByTestId("note-revision-view");
 }
 
 describe("Notes → revisions", () => {
@@ -69,8 +70,29 @@ describe("Notes → revisions", () => {
   it("shows no empty line for a revision with text", async () => {
     renderInfo(revisions, bodies);
     await open(1);
-    await waitFor(() => expect(screen.getByTestId("note-revision-dialog").textContent).toContain("xxxx"));
+    await waitFor(() => expect(screen.getByTestId("note-revision-view").textContent).toContain("xxxx"));
     expect(screen.queryByTestId("note-revision-empty")).toBeNull();
+  });
+
+  it("opens in the panel in place of the details, not as a dialog, and goes back", async () => {
+    renderInfo(revisions, bodies);
+    await open(1);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByTestId("note-revisions")).toBeNull();
+    fireEvent.click(screen.getByTestId("note-revision-back"));
+    await screen.findByTestId("note-revisions");
+    expect(screen.queryByTestId("note-revision-view")).toBeNull();
+  });
+
+  it("copies the revision's Markdown with Copy all", async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    renderInfo(revisions, bodies);
+    await open(1);
+    await waitFor(() => expect((screen.getByTestId("note-revision-copy") as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByTestId("note-revision-copy"));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("x".repeat(215)));
+    expect(toasts.success).toHaveBeenCalled();
   });
 
   it("cannot restore a revision that is the note as it is now", async () => {

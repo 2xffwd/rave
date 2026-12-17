@@ -6050,6 +6050,8 @@
     "revisionEmpty": "tyhjä",
     "revisionWasEmpty": "Tämä versio oli tyhjä.",
     "revisionIsCurrent": "Tämä on muistiinpano sellaisena kuin se on nyt.",
+    "revisionCopyAll": "Kopioi kaikki",
+    "copyFailed": "Kopiointi epäonnistui",
     "restoreMessage": "Palautetaanko tämä versio? Muistiinpanon nykyinen teksti tallennetaan ensin versioksi.",
     "restored": "Versio palautettiin",
     "diagram": "Kaavio",

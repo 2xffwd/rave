@@ -6050,6 +6050,8 @@
     "revisionEmpty": "tom",
     "revisionWasEmpty": "Denne versjonen var tom.",
     "revisionIsCurrent": "Dette er notatet slik det er nå.",
+    "revisionCopyAll": "Kopier alt",
+    "copyFailed": "Kunne ikke kopiere",
     "restoreMessage": "Gjenopprette denne versjonen? Notatets nåværende tekst lagres først som en versjon.",
     "restored": "Versjonen er gjenopprettet",
     "diagram": "Diagram",
