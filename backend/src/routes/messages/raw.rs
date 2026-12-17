@@ -44,10 +44,10 @@ pub(crate) fn safe_stem(text: &str) -> String {
     let mut stem: String = collapsed.chars().take(MAX_STEM_CHARS).collect();
     // A cut subject ends at a whole word ("… in another" rather than "… in another f"),
     // unless that would throw away more than half of it.
-    if collapsed.chars().count() > MAX_STEM_CHARS {
-        if let Some(i) = stem.rfind(' ').filter(|&i| i >= stem.len() / 2) {
-            stem.truncate(i);
-        }
+    if collapsed.chars().count() > MAX_STEM_CHARS
+        && let Some(i) = stem.rfind(' ').filter(|&i| i >= stem.len() / 2)
+    {
+        stem.truncate(i);
     }
     stem.trim_matches(|c: char| c == '.' || c.is_whitespace()).to_string()
 }
