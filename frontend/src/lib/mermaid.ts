@@ -32,6 +32,18 @@ export async function renderMermaid(source: string, dark: boolean): Promise<stri
     htmlLabels: false,
     flowchart: { htmlLabels: false },
   });
-  const { svg } = await mermaid.render(`note-mermaid-${++counter}`, source);
-  return DOMPurify.sanitize(svg, { USE_PROFILES: { svg: true, svgFilters: true } });
+  // Mermaid draws its own "Syntax error" picture into the page for a source
+  // it cannot read and leaves it there; parsing first throws without drawing.
+  await mermaid.parse(source);
+  const id = `note-mermaid-${++counter}`;
+  try {
+    const { svg } = await mermaid.render(id, source);
+    return DOMPurify.sanitize(svg, { USE_PROFILES: { svg: true, svgFilters: true } });
+  } finally {
+    // What a failed render still left in the page (its work area and error SVG).
+    for (const leftover of [`d${id}`, id, `i${id}`]) {
+      const el = document.getElementById(leftover);
+      if (el && !el.closest(".ProseMirror, .note-mermaid")) el.remove();
+    }
+  }
 }
