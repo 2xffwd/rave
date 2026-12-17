@@ -39,12 +39,22 @@ use super::html_md::{self, Resolve};
 
 /// The import's archive while it runs: `DATA_DIR/<user>/notebook-import/<id>.zip`.
 pub const DIR: &str = "notebook-import";
-/// Largest `!!!meta.json` read.
+/// Largest `!!!meta.json` read (it is parsed as it is read, never held whole).
 const MAX_META: u64 = 64 * 1024 * 1024;
-/// Largest note body read from the zip (HTML before conversion).
-const MAX_NOTE_DATA: u64 = 16 * 1024 * 1024;
+/// Most entries (notes, clones, attributes and attachments together) the
+/// `!!!meta.json` may list: counted while it is parsed, so a file of empty
+/// objects (`[{},{},..]`, a few bytes each, hundreds in memory) stops early.
+const MAX_META_ITEMS: usize = 1_000_000;
+/// Largest note text read from the zip (HTML before conversion: it shrinks
+/// to Markdown, so somewhat more than a body may hold).
+const MAX_NOTE_DATA: u64 = 2 * super::MAX_BODY as u64;
 /// Most notes (and clones) one import brings.
 pub const MAX_NOTES: usize = 200_000;
+/// What one import may unpack, as a multiple of the archive's size (at
+/// least [`MIN_BUDGET`]): text compresses well, but not this well; a zip
+/// bomb does.
+const BUDGET_RATIO: u64 = 20;
+const MIN_BUDGET: u64 = 1 << 30;
 
 /// Trilium's own labels: kept as attributes, never made tags.
 const SYSTEM_LABELS: &[&str] = &[
@@ -65,14 +75,60 @@ fn nullable<'de, D: Deserializer<'de>, T: Default + Deserialize<'de>>(d: D) -> R
     Ok(Option::<T>::deserialize(d)?.unwrap_or_default())
 }
 
+thread_local! {
+    /// Entries of the `!!!meta.json` being parsed on this thread
+    /// ([`counted`]) that may still come.
+    static META_ITEMS: std::cell::Cell<usize> = const { std::cell::Cell::new(MAX_META_ITEMS) };
+}
+
+/// A list of the `!!!meta.json` (`null`: empty), each entry counted against
+/// [`MAX_META_ITEMS`] for the whole file.
+fn counted<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Vec<T>, D::Error> {
+    struct Counted<T>(std::marker::PhantomData<T>);
+    impl<'de, T: Deserialize<'de>> serde::de::Visitor<'de> for Counted<T> {
+        type Value = Vec<T>;
+        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+            f.write_str("a list")
+        }
+        fn visit_unit<E: serde::de::Error>(self) -> Result<Vec<T>, E> {
+            Ok(Vec::new())
+        }
+        fn visit_none<E: serde::de::Error>(self) -> Result<Vec<T>, E> {
+            Ok(Vec::new())
+        }
+        fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut seq: A) -> Result<Vec<T>, A::Error> {
+            let mut out = Vec::new();
+            while let Some(x) = seq.next_element()? {
+                let left = META_ITEMS.with(|c| {
+                    let left = c.get().checked_sub(1);
+                    c.set(left.unwrap_or(0));
+                    left
+                });
+                if left.is_none() {
+                    return Err(serde::de::Error::custom("it lists too many entries"));
+                }
+                out.push(x);
+            }
+            Ok(out)
+        }
+    }
+    d.deserialize_any(Counted(std::marker::PhantomData))
+}
+
+/// Parse a `!!!meta.json` as it is read, with at most `max_items` entries.
+pub fn parse_meta(r: impl Read, max_items: usize) -> Result<MetaFile, String> {
+    META_ITEMS.with(|c| c.set(max_items));
+    serde_json::from_reader(std::io::BufReader::new(r)).map_err(|e| format!("Trilium's !!!meta.json could not be read: {e}"))
+}
+
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct MetaFile {
-    #[serde(deserialize_with = "nullable")]
+    #[serde(deserialize_with = "counted")]
     pub files: Vec<NoteMeta>,
 }
 
-#[derive(Debug, Default, Clone, Deserialize)]
+#[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct NoteMeta {
     #[serde(deserialize_with = "nullable")]
@@ -97,11 +153,11 @@ pub struct NoteMeta {
     pub format: Option<String>,
     pub data_file_name: Option<String>,
     pub dir_file_name: Option<String>,
-    #[serde(deserialize_with = "nullable")]
+    #[serde(deserialize_with = "counted")]
     pub attributes: Vec<AttrMeta>,
-    #[serde(deserialize_with = "nullable")]
+    #[serde(deserialize_with = "counted")]
     pub attachments: Vec<AttachMeta>,
-    #[serde(deserialize_with = "nullable")]
+    #[serde(deserialize_with = "counted")]
     pub children: Vec<NoteMeta>,
 }
 
@@ -216,18 +272,117 @@ fn running() -> std::sync::MutexGuard<'static, HashSet<(String, i64)>> {
     SET.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// A new job, unless one is running (`None`).
-pub fn create_job(conn: &Connection, name: &str, parent: Option<&str>, now: i64) -> Result<Option<i64>, String> {
-    let busy: bool = conn.query_row("SELECT EXISTS (SELECT 1 FROM notebook_imports WHERE state = 'running')", [], |r| r.get(0)).map_err(sql)?;
-    if busy {
-        return Ok(None);
+/// A new job of `user`'s, unless one is running (`None`). The check and the
+/// row are one transaction, and the job counts as running in this process
+/// from the start (while its upload comes in, before [`spawn`]): a look at
+/// the jobs meanwhile does not take it for one a restart cut off.
+pub fn create_job(conn: &Connection, user: &str, name: &str, parent: Option<&str>, now: i64) -> Result<Option<i64>, String> {
+    settle_interrupted(conn, user)?;
+    let marked = std::cell::Cell::new(None);
+    let out = crate::db::write_atomic(conn, |c| {
+        let busy: bool = c.query_row("SELECT EXISTS (SELECT 1 FROM notebook_imports WHERE state = 'running')", [], |r| r.get(0)).map_err(sql)?;
+        if busy {
+            return Ok(None);
+        }
+        c.execute(
+            "INSERT INTO notebook_imports (kind, state, archive_name, parent_id, created_at, updated_at) VALUES ('trilium', 'running', ?1, ?2, ?3, ?3)",
+            params![name, parent, now],
+        )
+        .map_err(sql)?;
+        let id = c.last_insert_rowid();
+        // Before the commit: no one sees the row before it counts as running.
+        running().insert((user.to_string(), id));
+        marked.set(Some(id));
+        Ok(Some(id))
+    });
+    if out.is_err()
+        && let Some(id) = marked.get()
+    {
+        running().remove(&(user.to_string(), id));
     }
-    conn.execute(
-        "INSERT INTO notebook_imports (kind, state, archive_name, parent_id, created_at, updated_at) VALUES ('trilium', 'running', ?1, ?2, ?3, ?3)",
-        params![name, parent, now],
-    )
-    .map_err(sql)?;
-    Ok(Some(conn.last_insert_rowid()))
+    out
+}
+
+/// A job made by [`create_job`] whose upload is still coming in. Dropped
+/// (the request cut off, the upload refused) it removes the archive, stops
+/// counting as running and deletes the job's row; [`spawn`] takes it over.
+pub struct Pending {
+    user: String,
+    id: i64,
+    path: PathBuf,
+    pools: Option<std::sync::Arc<crate::db::pool::DbPoolManager>>,
+}
+
+impl Pending {
+    pub fn new(user: &str, id: i64, path: PathBuf, pools: std::sync::Arc<crate::db::pool::DbPoolManager>) -> Self {
+        Pending { user: user.to_string(), id, path, pools: Some(pools) }
+    }
+    pub fn id(&self) -> i64 {
+        self.id
+    }
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+    /// Give up the job now (and wait for its row to go).
+    pub async fn abandon(mut self) {
+        let _ = tokio::fs::remove_file(&self.path).await;
+        running().remove(&(self.user.clone(), self.id));
+        if let Some(pools) = self.pools.take() {
+            let (user, id) = (self.user.clone(), self.id);
+            let _ = crate::db::pool::with_user_db(&pools, &self.user, move |c| delete_job(c, &user, id)).await;
+        }
+    }
+}
+
+impl Drop for Pending {
+    fn drop(&mut self) {
+        let Some(pools) = self.pools.take() else { return };
+        let _ = std::fs::remove_file(&self.path);
+        running().remove(&(self.user.clone(), self.id));
+        let (user, id) = (self.user.clone(), self.id);
+        if let Ok(rt) = tokio::runtime::Handle::try_current() {
+            rt.spawn(async move {
+                let u = user.clone();
+                let _ = crate::db::pool::with_user_db(&pools, &u, move |c| delete_job(c, &user, id)).await;
+            });
+        }
+    }
+}
+
+/// Remove what imports and exports left behind (a crash, a restart): the
+/// archives of imports that are not running and export zips older than
+/// `max_age`. Returns how many.
+pub fn sweep_leftovers(data_dir: &str, user: &str, max_age: std::time::Duration) -> usize {
+    if !crate::db::pool::valid_user_hash(user) {
+        return 0;
+    }
+    let old = |p: &Path| {
+        std::fs::metadata(p).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age >= max_age)
+    };
+    let home = Path::new(data_dir).join(user);
+    let mut gone = 0;
+    if let Ok(entries) = std::fs::read_dir(home.join(DIR)) {
+        for e in entries.flatten() {
+            let path = e.path();
+            let id = path.file_stem().and_then(|s| s.to_str()).and_then(|s| s.parse::<i64>().ok());
+            if id.is_some_and(|id| running().contains(&(user.to_string(), id))) || !old(&path) {
+                continue;
+            }
+            if std::fs::remove_file(&path).is_ok() {
+                gone += 1;
+            }
+        }
+    }
+    if let Ok(entries) = std::fs::read_dir(&home) {
+        for e in entries.flatten() {
+            let name = e.file_name();
+            let name = name.to_string_lossy();
+            if name.starts_with(super::export::TEMP_PREFIX) && name.ends_with(".zip") && old(&e.path()) && std::fs::remove_file(e.path()).is_ok() {
+                gone += 1;
+            }
+        }
+    }
+    gone
 }
 
 pub fn job(conn: &Connection, user: &str, id: i64) -> Result<Option<NotebookImportView>, String> {
@@ -303,8 +458,11 @@ pub struct Env {
     pub quota: Option<u64>,
 }
 
-/// Run job `id` in the background; the archive is removed when it ends.
-pub fn spawn(env: Env, user: String, id: i64, parent: Option<String>) {
+/// Run the job in the background; the archive is removed when it ends.
+pub fn spawn(env: Env, mut job: Pending, parent: Option<String>) {
+    // The job is the background task's now.
+    job.pools = None;
+    let (user, id) = (job.user.clone(), job.id);
     running().insert((user.clone(), id));
     tokio::spawn(async move {
         let Some(path) = archive_path(&env.config.data_dir, &user, id) else { return };
@@ -335,9 +493,10 @@ pub fn spawn(env: Env, user: String, id: i64, parent: Option<String>) {
 
 /// Where attachment bytes go.
 pub trait Sink {
-    /// Store `data` as attachment `att_id` of `note`. `Ok(false)`: not
-    /// stored (over the quota, too large).
-    fn put(&self, conn: &Connection, note: &str, att_id: &str, name: &str, mime: &str, data: Vec<u8>) -> Result<bool, String>;
+    /// Store what `data` holds as attachment `att_id` of `note`, read as it
+    /// is stored (never whole in memory). `Ok(false)`: not stored (over the
+    /// quota, more than [`Sink::max`]).
+    fn put(&self, conn: &Connection, note: &str, att_id: &str, name: &str, mime: &str, data: &mut dyn Read) -> Result<bool, String>;
     /// The largest file it takes (bytes).
     fn max(&self) -> u64;
 }
@@ -355,14 +514,25 @@ impl Sink for StoreSink<'_> {
         self.max_file
     }
 
-    fn put(&self, conn: &Connection, note: &str, att_id: &str, name: &str, mime: &str, data: Vec<u8>) -> Result<bool, String> {
+    fn put(&self, conn: &Connection, note: &str, att_id: &str, name: &str, mime: &str, data: &mut dyn Read) -> Result<bool, String> {
         let Some(store) = self.store else { return Ok(false) };
-        if data.len() as u64 > self.max_file {
-            return Ok(false);
-        }
+        let err = |e: std::io::Error| format!("Could not store an attachment: {e}");
+        let Some(part) = stage_blob(store, data, self.max_file).map_err(err)? else { return Ok(false) };
         let _held = self.lock.blocking_lock();
-        let sha = place_blob(store, &data).map_err(|e| format!("Could not store an attachment: {e}"))?;
-        match db::add_attachment(conn, db::NewAttachment { note, id: Some(att_id), name, mime, sha256: &sha, size: data.len() as u64, by: "import" }, self.quota, super::now()) {
+        let target = store.blob_path(&part.sha256);
+        let placed = !target.is_file();
+        if placed {
+            if let Some(dir) = target.parent() {
+                std::fs::create_dir_all(dir).map_err(err)?;
+            }
+            std::fs::rename(&part.path, &target).map_err(err)?;
+        }
+        let added = db::add_attachment(conn, db::NewAttachment { note, id: Some(att_id), name, mime, sha256: &part.sha256, size: part.size, by: "import" }, self.quota, super::now());
+        if added.is_err() && placed {
+            // Placed for this row only (under the lock): no one uses it.
+            let _ = std::fs::remove_file(&target);
+        }
+        match added {
             Ok(_) => Ok(true),
             Err(NotebookError::OverQuota) => Ok(false),
             Err(e) => Err(format!("{e:?}")),
@@ -370,26 +540,46 @@ impl Sink for StoreSink<'_> {
     }
 }
 
-/// Write `data` as a blob of the store (when not there already); its sha256.
-pub fn place_blob(store: &crate::files::store::Store, data: &[u8]) -> std::io::Result<String> {
-    use sha2::Digest;
-    let sha: String = sha2::Sha256::digest(data).iter().map(|b| format!("{b:02x}")).collect();
-    let target = store.blob_path(&sha);
-    if target.is_file() {
-        return Ok(sha);
+/// A file in the store's `tmp/`, removed when dropped unless moved away
+/// (the Files sweep removes one a crash left).
+struct Part {
+    path: PathBuf,
+    sha256: String,
+    size: u64,
+}
+
+impl Drop for Part {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.path);
     }
+}
+
+/// Copy `data` into the store's `tmp/`, hashing as it goes; `None` when it
+/// holds more than `max` bytes.
+fn stage_blob(store: &crate::files::store::Store, data: &mut dyn Read, max: u64) -> std::io::Result<Option<Part>> {
+    use sha2::Digest;
+    use std::io::Write;
     let tmp = store.root().join("tmp");
     std::fs::create_dir_all(&tmp)?;
-    let part = tmp.join(uuid::Uuid::new_v4().to_string());
-    std::fs::write(&part, data)?;
-    if let Some(dir) = target.parent() {
-        std::fs::create_dir_all(dir)?;
+    let mut part = Part { path: tmp.join(uuid::Uuid::new_v4().to_string()), sha256: String::new(), size: 0 };
+    let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(&part.path)?;
+    let mut hasher = sha2::Sha256::new();
+    let mut buf = vec![0u8; 64 * 1024];
+    loop {
+        let n = data.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        part.size += n as u64;
+        if part.size > max {
+            return Ok(None);
+        }
+        hasher.update(&buf[..n]);
+        file.write_all(&buf[..n])?;
     }
-    if let Err(e) = std::fs::rename(&part, &target) {
-        let _ = std::fs::remove_file(&part);
-        return Err(e);
-    }
-    Ok(sha)
+    file.sync_all()?;
+    part.sha256 = hasher.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    Ok(Some(part))
 }
 
 // ---------------------------------------------------------------------------
@@ -398,11 +588,18 @@ pub fn place_blob(store: &crate::files::store::Store, data: &[u8]) -> std::io::R
 
 /// One note (not a clone) planned.
 struct Plan {
+    /// Without its children (planned apart).
     meta: NoteMeta,
     /// Its folder in the zip (where its data file and its children's folder are).
     dir: String,
     new_id: String,
     parent: Option<String>,
+    /// Its data file, when it is the only note naming it.
+    data: Option<String>,
+    /// Its attachments with a file of their own: index in `meta.attachments`, path, new id.
+    atts: Vec<(usize, String, String)>,
+    /// Files it names that another note or attachment named first (not read twice).
+    shared: u64,
 }
 
 /// Normalise a zip path: `a/./b/../c` → `a/c`; `None` when it climbs out.
@@ -529,14 +726,101 @@ fn lang_of(mime: &str) -> Option<String> {
     (l.len() <= 32 && l.bytes().all(|b| b.is_ascii_alphanumeric() || b"+-_.#".contains(&b))).then(|| l.to_string())
 }
 
-fn read_entry(zip: &mut zip::ZipArchive<std::fs::File>, name: &str, max: u64) -> Option<Vec<u8>> {
-    let f = zip.by_name(name).ok()?;
-    if f.size() > max {
-        return None;
+/// What one entry of the zip gave.
+enum Entry {
+    Missing,
+    /// Larger than asked, or than what is left of the import's budget.
+    TooLarge,
+    Data(Vec<u8>),
+}
+
+/// An entry read whole: at most `max` bytes, taken from `budget`.
+fn read_entry(zip: &mut zip::ZipArchive<std::fs::File>, name: &str, max: u64, budget: &mut u64) -> Entry {
+    let Ok(f) = zip.by_name(name) else { return Entry::Missing };
+    let cap = max.min(*budget);
+    if f.size() > cap {
+        return Entry::TooLarge;
     }
     let mut out = Vec::new();
-    f.take(max + 1).read_to_end(&mut out).ok()?;
-    (out.len() as u64 <= max).then_some(out)
+    if f.take(cap + 1).read_to_end(&mut out).is_err() {
+        return Entry::Missing;
+    }
+    *budget = budget.saturating_sub(out.len() as u64);
+    if out.len() as u64 > cap { Entry::TooLarge } else { Entry::Data(out) }
+}
+
+/// Reads through, counting.
+struct Counting<'a, R> {
+    inner: R,
+    count: &'a mut u64,
+}
+
+impl<R: Read> Read for Counting<'_, R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let n = self.inner.read(buf)?;
+        *self.count += n as u64;
+        Ok(n)
+    }
+}
+
+/// What storing an entry as an attachment gave.
+enum Stored {
+    Yes,
+    /// Over the quota, larger than the sink takes.
+    No,
+    /// Not in the zip, or over the import's budget.
+    Skipped,
+}
+
+/// An attachment to store: its note, id, name and the type the export gives.
+struct NewAtt<'a> {
+    note: &'a str,
+    id: &'a str,
+    name: &'a str,
+    mime: &'a str,
+}
+
+/// Store entry `path` as attachment `a`, streamed (only its first bytes are
+/// held, to tell a picture's type).
+fn put_entry(zip: &mut zip::ZipArchive<std::fs::File>, path: &str, conn: &Connection, sink: &dyn Sink, a: NewAtt, budget: &mut u64) -> Result<Stored, String> {
+    let Ok(mut f) = zip.by_name(path) else { return Ok(Stored::Skipped) };
+    if f.size() > *budget {
+        return Ok(Stored::Skipped);
+    }
+    if f.size() > sink.max() {
+        return Ok(Stored::No);
+    }
+    let mut head = Vec::with_capacity(16);
+    if (&mut f).take(16).read_to_end(&mut head).is_err() {
+        return Ok(Stored::Skipped);
+    }
+    let mime = attachment_mime(&clean_mime(a.mime), a.name, &head);
+    let limit = sink.max().min(*budget);
+    let mut used = 0u64;
+    let stored = {
+        let mut reader = Counting { inner: std::io::Cursor::new(head).chain(f).take(limit + 1), count: &mut used };
+        sink.put(conn, a.note, a.id, a.name, &mime, &mut reader)?
+    };
+    *budget = budget.saturating_sub(used);
+    Ok(if stored { Stored::Yes } else { Stored::No })
+}
+
+/// A media type from the export, as stored: `type/subtype` of token
+/// characters (parameters dropped), at most 100 bytes; else empty (then
+/// guessed from the name or the bytes).
+fn clean_mime(given: &str) -> String {
+    let m = given.split(';').next().unwrap_or("").trim().to_ascii_lowercase();
+    let token = |t: &str| !t.is_empty() && t.bytes().all(|b| b.is_ascii_alphanumeric() || b"!#$&^_.+-".contains(&b));
+    match m.split_once('/') {
+        Some((t, sub)) if m.len() <= 100 && token(t) && token(sub) => m,
+        _ => String::new(),
+    }
+}
+
+/// An attachment's name as stored (as Files names are: no separators or
+/// control characters, not too long).
+fn att_name(raw: &str) -> String {
+    crate::files::names::sanitize(raw, "attachment")
 }
 
 fn ext_of(name: &str) -> &str {
@@ -546,29 +830,58 @@ fn ext_of(name: &str) -> &str {
 /// Import the zip at `path` under `parent` (`None`: the top). Returns what
 /// it brought and the first note it made.
 pub fn import(conn: &Connection, path: &Path, parent: Option<&str>, sink: &dyn Sink, progress: &mut dyn FnMut(usize, usize), now: i64) -> Result<(ImportSummary, Option<String>), String> {
+    let archive_size = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+    import_within(conn, path, parent, sink, progress, now, budget_for(archive_size))
+}
+
+/// What an import of an archive of `size` bytes may unpack.
+pub fn budget_for(size: u64) -> u64 {
+    size.saturating_mul(BUDGET_RATIO).max(MIN_BUDGET)
+}
+
+/// [`import`], unpacking at most `budget` bytes: refused at once when the
+/// zip's entries say more (they may lie: every read is capped by what is
+/// left too, and what does not fit is skipped).
+pub fn import_within(
+    conn: &Connection,
+    path: &Path,
+    parent: Option<&str>,
+    sink: &dyn Sink,
+    progress: &mut dyn FnMut(usize, usize),
+    now: i64,
+    mut budget: u64,
+) -> Result<(ImportSummary, Option<String>), String> {
     let file = std::fs::File::open(path).map_err(|e| format!("Could not open the archive: {e}"))?;
     let mut zip = zip::ZipArchive::new(file).map_err(|_| "This is not a zip archive".to_string())?;
-    let meta_bytes = read_entry(&mut zip, "!!!meta.json", MAX_META).ok_or("This is not a Trilium export (it has no !!!meta.json)")?;
-    let meta: MetaFile = serde_json::from_slice(&meta_bytes).map_err(|e| format!("Trilium's !!!meta.json could not be read: {e}"))?;
+    let declared = (0..zip.len()).filter_map(|i| zip.by_index_raw(i).ok().map(|f| f.size())).fold(0u64, u64::saturating_add);
+    if declared > budget {
+        return Err(format!("The export unpacks to {} MB, more than {} MB from an archive of this size", declared >> 20, budget >> 20));
+    }
+    let meta = {
+        let f = zip.by_name("!!!meta.json").map_err(|_| "This is not a Trilium export (it has no !!!meta.json)".to_string())?;
+        if f.size() > MAX_META {
+            return Err(format!("Trilium's !!!meta.json is larger than {} MB", MAX_META >> 20));
+        }
+        parse_meta(f.take(MAX_META), MAX_META_ITEMS)?
+    };
     if let Some(p) = parent {
         db::get_live(conn, p).map_err(|_| "The note to import into is not there".to_string())?;
     }
 
-    // Plan: new ids for every note, where each note's files are.
+    // Plan: new ids for every note, where each note's files are. The tree
+    // is taken apart as it is walked (no copies of what is below a note).
     let mut plans: Vec<Plan> = Vec::new();
     let mut clones: Vec<(String, Option<String>, Option<String>)> = Vec::new(); // (their id, new parent, prefix)
     let mut notes_by_tid: HashMap<String, String> = HashMap::new();
     let mut notes_by_path: HashMap<String, String> = HashMap::new();
     let mut atts_by_path: HashMap<String, String> = HashMap::new();
     let mut atts_by_tid: HashMap<String, String> = HashMap::new();
-    let mut stack: Vec<(NoteMeta, String, Option<String>)> = meta.files.iter().rev().map(|m| (m.clone(), String::new(), parent.map(str::to_string))).collect();
-    // Children in their order.
-    fn ordered(children: &[NoteMeta]) -> Vec<NoteMeta> {
-        let mut c = children.to_vec();
-        c.sort_by(|a, b| a.note_position.partial_cmp(&b.note_position).unwrap_or(std::cmp::Ordering::Equal));
-        c
-    }
-    while let Some((m, dir, new_parent)) = stack.pop() {
+    // Every file is one note's or one attachment's: a second note naming
+    // it does not read it again (a small zip naming one large file from
+    // thousands of notes).
+    let mut claimed: HashSet<String> = HashSet::new();
+    let mut stack: Vec<(NoteMeta, String, Option<String>)> = meta.files.into_iter().rev().map(|m| (m, String::new(), parent.map(str::to_string))).collect();
+    while let Some((mut m, dir, new_parent)) = stack.pop() {
         if plans.len() + clones.len() >= MAX_NOTES {
             return Err(format!("The export has more than {MAX_NOTES} notes"));
         }
@@ -576,62 +889,87 @@ pub fn import(conn: &Connection, path: &Path, parent: Option<&str>, sink: &dyn S
             continue;
         }
         if m.is_clone {
-            clones.push((m.note_id.clone(), new_parent, m.prefix.clone()));
+            clones.push((std::mem::take(&mut m.note_id), new_parent, m.prefix.take()));
             continue;
         }
         let new_id = super::new_id();
         if !m.note_id.is_empty() {
             notes_by_tid.insert(m.note_id.clone(), new_id.clone());
         }
+        let mut shared = 0;
+        let mut data = None;
         if let Some(f) = &m.data_file_name
             && let Some(p) = norm(&join(&dir, f))
         {
-            notes_by_path.insert(p.clone(), new_id.clone());
-            // An image or a file note's data is its attachment.
-            if matches!(m.kind.as_str(), "image" | "file") {
-                let a = super::new_id();
-                atts_by_path.insert(p, a.clone());
-                atts_by_tid.insert(format!("note:{new_id}"), a);
+            if claimed.insert(p.clone()) {
+                notes_by_path.insert(p.clone(), new_id.clone());
+                // An image or a file note's data is its attachment.
+                if matches!(m.kind.as_str(), "image" | "file") {
+                    let a = super::new_id();
+                    atts_by_path.insert(p.clone(), a.clone());
+                    atts_by_tid.insert(format!("note:{new_id}"), a);
+                }
+                data = Some(p);
+            } else {
+                shared += 1;
             }
         }
-        for a in &m.attachments {
+        let mut atts = Vec::new();
+        for (i, a) in m.attachments.iter().enumerate() {
             let id = super::new_id();
             if let Some(f) = &a.data_file_name
                 && let Some(p) = norm(&join(&dir, f))
             {
-                atts_by_path.insert(p, id.clone());
+                if claimed.insert(p.clone()) {
+                    atts_by_path.insert(p.clone(), id.clone());
+                    atts.push((i, p, id.clone()));
+                } else {
+                    shared += 1;
+                    continue;
+                }
             }
             if !a.attachment_id.is_empty() {
                 atts_by_tid.insert(a.attachment_id.clone(), id);
             }
         }
         let child_dir = m.dir_file_name.as_deref().and_then(|d| norm(&join(&dir, d))).unwrap_or_else(|| dir.clone());
-        for c in ordered(&m.children).into_iter().rev() {
+        let mut kids = std::mem::take(&mut m.children);
+        kids.sort_by(|a, b| a.note_position.partial_cmp(&b.note_position).unwrap_or(std::cmp::Ordering::Equal));
+        for c in kids.into_iter().rev() {
             stack.push((c, child_dir.clone(), Some(new_id.clone())));
         }
-        plans.push(Plan { meta: without_children(&m), dir, new_id, parent: new_parent });
+        plans.push(Plan { meta: m, dir, new_id, parent: new_parent, data, atts, shared });
     }
     let total = plans.len() + clones.len();
     progress(0, total);
 
     let mut s = ImportSummary::default();
     let mut root = None;
-    let mut made: Vec<String> = Vec::new();
     let mut tag_cache: HashMap<String, String> = HashMap::new();
     let mut journal_set = db::journal_root_id(conn).map_err(|e| format!("{e:?}"))?.is_some();
     for (i, p) in plans.iter().enumerate() {
         let m = &p.meta;
-        let data_path = m.data_file_name.as_deref().and_then(|f| norm(&join(&p.dir, f)));
-        let data = data_path.as_deref().and_then(|d| read_entry(&mut zip, d, MAX_NOTE_DATA.max(sink.max())));
+        s.skipped += p.shared;
+        let data_path = p.data.as_deref();
+        // A note's text, read whole (it is capped); files are streamed.
+        let mut text = |s: &mut ImportSummary| match data_path.map(|d| read_entry(&mut zip, d, MAX_NOTE_DATA, &mut budget)) {
+            Some(Entry::Data(d)) => Some(d),
+            Some(Entry::TooLarge) => {
+                s.skipped += 1;
+                None
+            }
+            Some(Entry::Missing) | None => None,
+        };
         let title = if m.title.trim().is_empty() { "Untitled".to_string() } else { m.title.chars().take(super::MAX_TITLE).collect() };
         let mut kind = "text";
         let mut lang = None;
         let mut original_html: Option<String> = None;
-        let mut file_att: Option<(String, Vec<u8>)> = None;
+        // The note's own file as its attachment: (name, attachment id).
+        let mut file_att: Option<(String, String)> = None;
         let body = match m.kind.as_str() {
-            "text" | "" => match &data {
-                Some(d) if d.len() as u64 <= MAX_NOTE_DATA => {
-                    let text = String::from_utf8_lossy(d).into_owned();
+            "text" | "" => match text(&mut s) {
+                Some(d) => {
+                    let text = String::from_utf8_lossy(&d).into_owned();
                     if m.format.as_deref() == Some("markdown") {
                         html_md::drop_title_heading(&text, &title)
                     } else {
@@ -648,26 +986,22 @@ pub fn import(conn: &Connection, path: &Path, parent: Option<&str>, sink: &dyn S
                         html_md::drop_title_heading(&c.markdown, &title)
                     }
                 }
-                Some(_) => {
-                    s.skipped += 1;
-                    String::new()
-                }
                 None => String::new(),
             },
             // A Mermaid diagram (its own type, or a code note of that
             // language): a mermaid block in a text note, kept verbatim.
-            "mermaid" => fenced("mermaid", &data),
-            "code" if lang_of(&m.mime).as_deref() == Some("mermaid") => fenced("mermaid", &data),
+            "mermaid" => fenced("mermaid", &text(&mut s)),
+            "code" if lang_of(&m.mime).as_deref() == Some("mermaid") => fenced("mermaid", &text(&mut s)),
             "code" => {
                 kind = "code";
                 lang = lang_of(&m.mime);
-                data.as_deref().map(|d| String::from_utf8_lossy(d).into_owned()).unwrap_or_default()
+                text(&mut s).map(|d| String::from_utf8_lossy(&d).into_owned()).unwrap_or_default()
             }
-            "image" | "file" => match (data, data_path.as_ref().and_then(|d| atts_by_path.get(d))) {
+            "image" | "file" => match (data_path.filter(|d| zip.index_for_name(d).is_some()), data_path.and_then(|d| atts_by_path.get(d))) {
                 (Some(d), Some(att)) => {
-                    let name = data_path.as_deref().and_then(|d| d.rsplit('/').next()).unwrap_or(&title).to_string();
+                    let name = att_name(d.rsplit('/').next().unwrap_or(&title));
                     let line = if m.kind == "image" { format!("![{}](attachment:{att})\n", title.replace(['[', ']'], "")) } else { format!("[{}](attachment:{att})\n", name.replace(['[', ']'], "")) };
-                    file_att = Some((name, d));
+                    file_att = Some((name, att.clone()));
                     line
                 }
                 _ => {
@@ -680,15 +1014,15 @@ pub fn import(conn: &Connection, path: &Path, parent: Option<&str>, sink: &dyn S
             other => {
                 s.unsupported += 1;
                 let label = type_label(other);
-                match data.filter(|d| !d.is_empty()) {
-                    Some(d) => {
-                        let att = super::new_id();
-                        let name = kept_name(other, &title, data_path.as_deref());
-                        file_att = Some((name.clone(), d));
-                        atts_by_path.insert(format!("unsupported:{}", p.new_id), att.clone());
-                        format!("{label} from Trilium — opens in a later version: [{}](attachment:{att})\n", name.replace(['[', ']'], ""))
-                    }
-                    None => format!("{label} from Trilium — opens in a later version.\n"),
+                let has_data = data_path.and_then(|d| zip.by_name(d).ok().map(|f| f.size() > 0)).unwrap_or(false);
+                if has_data {
+                    let att = super::new_id();
+                    let name = att_name(&kept_name(other, &title, data_path));
+                    let line = format!("{label} from Trilium — opens in a later version: [{}](attachment:{att})\n", name.replace(['[', ']'], ""));
+                    file_att = Some((name, att));
+                    line
+                } else {
+                    format!("{label} from Trilium — opens in a later version.\n")
                 }
             }
         };
@@ -706,14 +1040,15 @@ pub fn import(conn: &Connection, path: &Path, parent: Option<&str>, sink: &dyn S
         };
         let note = match db::create(conn, &new, now) {
             Ok(n) => n,
-            // A body over the limit: the note without it.
+            // A body over the limit: the note without it (and without its
+            // original, as large as the body was).
             Err(NotebookError::TooLarge) => {
                 s.skipped += 1;
+                original_html = None;
                 db::create(conn, &NewNote { body: String::new(), ..new }, now).map_err(|e| format!("{e:?}"))?
             }
             Err(e) => return Err(format!("{e:?}")),
         };
-        made.push(note.id.clone());
         if root.is_none() {
             root = Some(note.id.clone());
         }
@@ -729,31 +1064,20 @@ pub fn import(conn: &Connection, path: &Path, parent: Option<&str>, sink: &dyn S
             let _ = db::set_entry(conn, e.id, prefix.map(Some), Some(m.is_expanded));
         }
         // Its file and attachments.
-        if let Some((name, d)) = file_att {
-            let att = data_path.as_ref().and_then(|d| atts_by_path.get(d)).or_else(|| atts_by_path.get(&format!("unsupported:{}", p.new_id))).cloned();
-            if let Some(att) = att {
-                let mime = attachment_mime(&m.mime, &name, &d);
-                if sink.put(conn, &note.id, &att, &name, &mime, d)? {
-                    s.attachments += 1;
-                } else {
-                    s.over_quota += 1;
-                }
-            }
+        let count = |r: Stored, s: &mut ImportSummary| match r {
+            Stored::Yes => s.attachments += 1,
+            Stored::No => s.over_quota += 1,
+            Stored::Skipped => s.skipped += 1,
+        };
+        if let (Some((name, att)), Some(d)) = (&file_att, data_path) {
+            let r = put_entry(&mut zip, d, conn, sink, NewAtt { note: &note.id, id: att, name, mime: &m.mime }, &mut budget)?;
+            count(r, &mut s);
         }
-        for a in &m.attachments {
-            let Some(path) = a.data_file_name.as_deref().and_then(|f| norm(&join(&p.dir, f))) else { continue };
-            let Some(att) = atts_by_path.get(&path) else { continue };
-            let Some(d) = read_entry(&mut zip, &path, sink.max()) else {
-                s.skipped += 1;
-                continue;
-            };
-            let name = if a.title.trim().is_empty() { path.rsplit('/').next().unwrap_or("attachment").to_string() } else { a.title.clone() };
-            let mime = attachment_mime(&a.mime, &name, &d);
-            if sink.put(conn, &note.id, att, &name, &mime, d)? {
-                s.attachments += 1;
-            } else {
-                s.over_quota += 1;
-            }
+        for (ai, path, att) in &p.atts {
+            let a = &m.attachments[*ai];
+            let name = att_name(if a.title.trim().is_empty() { path.rsplit('/').next().unwrap_or("attachment") } else { &a.title });
+            let r = put_entry(&mut zip, path, conn, sink, NewAtt { note: &note.id, id: att, name: &name, mime: &a.mime }, &mut budget)?;
+            count(r, &mut s);
         }
         // Attributes.
         let mut position = 0;
@@ -888,11 +1212,6 @@ fn kept_name(kind: &str, title: &str, data_path: Option<&str>) -> String {
         "geoMap" => format!("{base}.geomap.json"),
         _ => format!("{base}.{}", ext_of(data_path.unwrap_or("x.dat"))),
     }
-}
-
-/// A note's meta without its children (planned apart).
-fn without_children(m: &NoteMeta) -> NoteMeta {
-    NoteMeta { children: Vec::new(), ..m.clone() }
 }
 
 #[cfg(test)]

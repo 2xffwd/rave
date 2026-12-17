@@ -1447,22 +1447,21 @@ pub async fn export(Extension(session): Extension<SessionState>, services: AppSe
     if !crate::db::pool::valid_user_hash(&session.user_hash) {
         return Err(AppError::BadRequest("Not a user".into()));
     }
-    let tmp = dir.join(format!("notebook-export-{}.zip", uuid::Uuid::new_v4()));
-    let t = tmp.clone();
+    let tmp = TempFile(dir.join(format!("{}{}.zip", crate::notebook::export::TEMP_PREFIX, uuid::Uuid::new_v4())));
     let r = root.clone();
-    let result = run(&services, &session, move |c| {
-        let file = std::fs::File::create(&t).map_err(|e| NotebookError::Db(e.to_string()))?;
+    // The zip goes with `tmp` whatever happens: an error, or the request
+    // dropped while it is written (the result, `tmp` in it, is dropped
+    // then). A crash leaves it to the start-up sweep.
+    let tmp = run(&services, &session, move |c| {
+        let file = std::fs::File::create(&tmp.0).map_err(|e| NotebookError::Db(e.to_string()))?;
         let blob = |sha: &str| store.as_ref().map(|s| s.blob_path(sha));
-        crate::notebook::export::write_zip(c, r.as_deref(), &blob, file)
+        crate::notebook::export::write_zip(c, r.as_deref(), &blob, file)?;
+        Ok(tmp)
     })
-    .await;
-    if let Err(e) = result {
-        let _ = tokio::fs::remove_file(&tmp).await;
-        return Err(e);
-    }
+    .await?;
     // Opened, then its name removed: the bytes go when the answer is sent.
-    let file = tokio::fs::File::open(&tmp).await.map_err(|e| AppError::InternalError(e.to_string()));
-    let _ = tokio::fs::remove_file(&tmp).await;
+    let file = tokio::fs::File::open(&tmp.0).await.map_err(|e| AppError::InternalError(e.to_string()));
+    drop(tmp);
     let file = file?;
     let len = file.metadata().await.map(|m| m.len()).unwrap_or(0);
     let name = match &root {
@@ -1483,6 +1482,15 @@ pub async fn export(Extension(session): Extension<SessionState>, services: AppSe
     h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     super::untrusted::harden(h);
     Ok(res)
+}
+
+/// A file removed when this is dropped.
+struct TempFile(std::path::PathBuf);
+
+impl Drop for TempFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
 }
 
 /// A file as a stream of chunks.
@@ -1561,24 +1569,28 @@ pub async fn import_trilium(
     }
     let parent = parent_param(q.parent.as_deref())?;
     let name = crate::files::names::sanitize(q.name.as_deref().unwrap_or("trilium.zip"), "trilium.zip");
+    if !crate::db::pool::valid_user_hash(&session.user_hash) {
+        return Err(AppError::BadRequest("Not a user".into()));
+    }
     let p = parent.clone();
     let now = crate::notebook::now();
-    let id = run(&services, &session, move |c| {
+    let (user, data_dir, pools) = (session.user_hash.clone(), services.config.data_dir.clone(), services.db_pool_manager.clone());
+    // The job counts as running from here; dropped (the request cut off
+    // while the upload comes in), it goes with its archive.
+    let job = run(&services, &session, move |c| {
         if let Some(p) = &p {
             ndb::get_live(c, p)?;
         }
-        crate::notebook::trilium::create_job(c, &name, p.as_deref(), now).map_err(NotebookError::Db)
+        let id = crate::notebook::trilium::create_job(c, &user, &name, p.as_deref(), now).map_err(NotebookError::Db)?;
+        Ok(id.and_then(|id| Some(crate::notebook::trilium::Pending::new(&user, id, crate::notebook::trilium::archive_path(&data_dir, &user, id)?, pools))))
     })
     .await?
     .ok_or_else(|| status(StatusCode::CONFLICT, codes::IMPORT_BUSY, "Another import is running; one at a time"))?;
-    let path = crate::notebook::trilium::archive_path(&services.config.data_dir, &session.user_hash, id).ok_or_else(|| AppError::BadRequest("Not a user".into()))?;
-    let received = receive(&path, body, max).await;
-    let size = match received {
+    let id = job.id();
+    let size = match receive(job.path(), body, max).await {
         Ok(n) => n,
         Err(e) => {
-            let _ = tokio::fs::remove_file(&path).await;
-            let user = session.user_hash.clone();
-            let _ = run(&services, &session, move |c| crate::notebook::trilium::delete_job(c, &user, id).map_err(NotebookError::Db)).await;
+            job.abandon().await;
             return Err(e);
         }
     };
@@ -1591,7 +1603,7 @@ pub async fn import_trilium(
         events: services.event_bus.clone(),
         quota,
     };
-    crate::notebook::trilium::spawn(env, session.user_hash.clone(), id, parent);
+    crate::notebook::trilium::spawn(env, job, parent);
     let user = session.user_hash.clone();
     let job = run(&services, &session, move |c| crate::notebook::trilium::job(c, &user, id).map_err(NotebookError::Db)?.ok_or(NotebookError::NotFound)).await?;
     Ok((StatusCode::ACCEPTED, Json(job)).into_response())

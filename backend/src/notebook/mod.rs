@@ -63,14 +63,29 @@ pub const MAX_TITLE: usize = 500;
 /// Largest body, in bytes (a note is text; pictures are attachments).
 pub const MAX_BODY: usize = 2 * 1024 * 1024;
 
-/// Every hour, for every user with a database: prune old revisions and
-/// delete what has been in the notebook's trash for 30 days (and the blobs
-/// only those notes used). Only with Notes on.
+/// Import archives and export zips older than this are removed by the
+/// hourly sweep (an import's archive only when it is not running).
+const LEFTOVER_AGE: Duration = Duration::from_secs(24 * 3600);
+
+/// At start, remove the import archives and export zips a crash or a
+/// restart left behind; then every hour, for every user with a database:
+/// prune old revisions and delete what has been in the notebook's trash for
+/// 30 days (and the blobs only those notes used), and leftovers older than
+/// a day. Only with Notes on.
 pub fn spawn_sweep(config: Arc<AppConfig>, pools: Arc<crate::db::pool::DbPoolManager>, engine: Arc<crate::search::engine::SearchEngine>) {
     if !config.notebook_on() {
         return;
     }
     tokio::spawn(async move {
+        let dir = config.data_dir.clone();
+        let swept = tokio::task::spawn_blocking(move || {
+            crate::db::pool::users_with_db(&dir).iter().map(|u| trilium::sweep_leftovers(&dir, u, crate::files::store::TMP_STARTUP_AGE)).sum::<usize>()
+        })
+        .await
+        .unwrap_or(0);
+        if swept > 0 {
+            tracing::info!(files = swept, "Notes: removed import and export files left from before the restart");
+        }
         tokio::time::sleep(Duration::from_secs(420)).await;
         let mut interval = tokio::time::interval(Duration::from_secs(3600));
         loop {
@@ -79,6 +94,8 @@ pub fn spawn_sweep(config: Arc<AppConfig>, pools: Arc<crate::db::pool::DbPoolMan
                 if pools.gate().is_deleted(&user) {
                     continue;
                 }
+                let (dir, u) = (config.data_dir.clone(), user.clone());
+                let _ = tokio::task::spawn_blocking(move || trilium::sweep_leftovers(&dir, &u, LEFTOVER_AGE)).await;
                 let store = crate::files::store::Store::of(&config, &user);
                 let lock = crate::files::store::lock(&user);
                 let _held = lock.lock().await;

@@ -451,8 +451,14 @@ fn trilium_zip(dir: &std::path::Path) -> std::path::PathBuf {
 struct MemSink(std::sync::Mutex<Vec<(String, String, usize)>>);
 
 impl super::trilium::Sink for MemSink {
-    fn put(&self, conn: &rusqlite::Connection, note: &str, att: &str, name: &str, mime: &str, data: Vec<u8>) -> Result<bool, String> {
+    fn put(&self, conn: &rusqlite::Connection, note: &str, att: &str, name: &str, mime: &str, data: &mut dyn std::io::Read) -> Result<bool, String> {
         use sha2::Digest;
+        let mut buf = Vec::new();
+        data.read_to_end(&mut buf).map_err(|e| e.to_string())?;
+        if buf.len() as u64 > self.max() {
+            return Ok(false);
+        }
+        let data = buf;
         let sha: String = sha2::Sha256::digest(&data).iter().map(|b| format!("{b:02x}")).collect();
         add_attachment(conn, NewAttachment { note, id: Some(att), name, mime, sha256: &sha, size: data.len() as u64, by: "import" }, None, T).map_err(|e| format!("{e:?}"))?;
         self.0.lock().unwrap().push((note.to_string(), name.to_string(), data.len()));
@@ -852,4 +858,106 @@ fn restoring_brings_back_a_clone_another_trash_entry_took_along() {
     empty_trash(&c, Some(std::slice::from_ref(&p))).unwrap();
     assert!(get(&c, &k).unwrap().trashed_at.is_none());
     assert!(get(&c, &p).is_err());
+}
+
+fn zip_of(dir: &std::path::Path, entries: &[(&str, &[u8])]) -> std::path::PathBuf {
+    let path = dir.join("t.zip");
+    let mut z = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+    let o = zip::write::SimpleFileOptions::default();
+    for (name, data) in entries {
+        z.start_file(*name, o).unwrap();
+        z.write_all(data).unwrap();
+    }
+    z.finish().unwrap();
+    path
+}
+
+/// Two notes naming the same file: read once (the first note's); two
+/// notes' attachments on the same path no longer collide on one id.
+#[test]
+fn a_file_named_by_two_notes_is_read_once() {
+    let meta = r##"{"files":[
+        {"noteId":"a1","title":"One","type":"text","format":"html","dataFileName":"Same.html",
+         "attachments":[{"attachmentId":"x1","title":"pic.png","role":"image","mime":"image/png","dataFileName":"pic.png"}]},
+        {"noteId":"a2","title":"Two","type":"text","format":"html","dataFileName":"Same.html",
+         "attachments":[{"attachmentId":"x2","title":"pic.png","role":"image","mime":"image/png","dataFileName":"pic.png"}]}]}"##;
+    let dir = tempfile::TempDir::new().unwrap();
+    let path = zip_of(dir.path(), &[("!!!meta.json", meta.as_bytes()), ("Same.html", b"<p>Shared</p>"), ("pic.png", b"\x89PNG\r\n\x1a\nx")]);
+    let c = open_test_db();
+    let sink = MemSink(Default::default());
+    let (s, _) = super::trilium::import(&c, &path, None, &sink, &mut |_, _| {}, T).unwrap();
+    assert_eq!((s.notes, s.attachments, s.skipped), (2, 1, 2), "{s:?}");
+    let kids = children(&c, None).unwrap();
+    let body = |t: &str| get(&c, &kids.iter().find(|k| k.note.title == t).unwrap().note.id).unwrap().body;
+    assert_eq!((body("One").as_str(), body("Two").as_str()), ("Shared\n", ""));
+}
+
+#[test]
+fn attachment_names_and_types_from_the_zip_are_cleaned() {
+    let meta = r##"{"files":[{"noteId":"a1","title":"N","type":"text","format":"html","dataFileName":"N.html",
+        "attachments":[
+          {"attachmentId":"x1","title":"../../etc/pass\u0000wd.txt","role":"file","mime":"text/plain; charset=utf-8","dataFileName":"a.txt"},
+          {"attachmentId":"x2","title":"b.pdf","role":"file","mime":"application/pdf\r\nX-Evil: 1","dataFileName":"b.pdf"}]}]}"##;
+    let dir = tempfile::TempDir::new().unwrap();
+    let path = zip_of(dir.path(), &[("!!!meta.json", meta.as_bytes()), ("N.html", b"<p>x</p>"), ("a.txt", b"hi"), ("b.pdf", b"%PDF-1.4")]);
+    let c = open_test_db();
+    let sink = MemSink(Default::default());
+    let (_, root) = super::trilium::import(&c, &path, None, &sink, &mut |_, _| {}, T).unwrap();
+    let mut atts: Vec<(String, String)> = attachments_of(&c, &root.unwrap()).unwrap().into_iter().map(|a| (a.name, a.mime)).collect();
+    atts.sort();
+    assert!(atts.iter().all(|(n, _)| !n.contains('/') && !n.contains('\0')), "{atts:?}");
+    assert_eq!(atts[0].1, "text/plain", "{atts:?}");
+    assert_eq!(atts[1], ("b.pdf".to_string(), "application/pdf".to_string()), "a type with a line break in it is guessed from the name");
+}
+
+/// A note whose text is over the body limit comes without it, and without
+/// a revision holding the (as large) original.
+#[test]
+fn an_oversized_note_keeps_no_original() {
+    let meta = r##"{"files":[{"noteId":"a1","title":"Huge","type":"text","format":"html","dataFileName":"Huge.html"}]}"##;
+    let html = format!("<p><span style=\"font-size:20px\">big</span></p><p>{}</p>", "a".repeat(crate::notebook::MAX_BODY + 10));
+    let dir = tempfile::TempDir::new().unwrap();
+    let path = zip_of(dir.path(), &[("!!!meta.json", meta.as_bytes()), ("Huge.html", html.as_bytes())]);
+    let c = open_test_db();
+    let sink = MemSink(Default::default());
+    let (s, root) = super::trilium::import(&c, &path, None, &sink, &mut |_, _| {}, T).unwrap();
+    let root = root.unwrap();
+    assert_eq!(s.skipped, 1);
+    assert_eq!(get(&c, &root).unwrap().body, "");
+    assert!(revisions(&c, &root).unwrap().is_empty());
+}
+
+#[test]
+fn an_import_unpacks_within_its_budget_and_meta_entries_are_counted() {
+    let meta = r##"{"files":[{"noteId":"a1","title":"N","type":"text","format":"html","dataFileName":"N.html"}]}"##;
+    let dir = tempfile::TempDir::new().unwrap();
+    let zeros = vec![b'0'; 100_000];
+    let path = zip_of(dir.path(), &[("!!!meta.json", meta.as_bytes()), ("N.html", b"<p>x</p>"), ("pad.bin", &zeros)]);
+    let c = open_test_db();
+    let sink = MemSink(Default::default());
+    let err = super::trilium::import_within(&c, &path, None, &sink, &mut |_, _| {}, T, 50_000).unwrap_err();
+    assert!(err.contains("unpacks to"), "{err}");
+    assert!(super::trilium::import_within(&c, &path, None, &sink, &mut |_, _| {}, T, 200_000).is_ok());
+    assert!(super::trilium::budget_for(1) >= 1 << 30);
+    // A !!!meta.json of many empty entries stops at the limit.
+    let many = format!("{{\"files\":[{}{{}}]}}", "{},".repeat(10));
+    assert_eq!(super::trilium::parse_meta(many.as_bytes(), 11).unwrap().files.len(), 11);
+    let err = super::trilium::parse_meta(many.as_bytes(), 10).unwrap_err();
+    assert!(err.contains("too many"), "{err}");
+    let nested = r#"{"files":[{"children":[{},{}],"attributes":[{}]}]}"#;
+    assert!(super::trilium::parse_meta(nested.as_bytes(), 4).is_ok());
+    assert!(super::trilium::parse_meta(nested.as_bytes(), 3).is_err());
+    assert!(super::trilium::parse_meta(r#"{"files":null}"#.as_bytes(), 0).is_ok());
+}
+
+/// The job counts as running from the moment it is made (its upload is
+/// still coming in): a look at the jobs meanwhile does not end it.
+#[test]
+fn an_import_job_counts_as_running_from_the_start() {
+    let c = open_test_db();
+    let user = "a".repeat(64);
+    let id = super::trilium::create_job(&c, &user, "x.zip", None, T).unwrap().unwrap();
+    assert_eq!(super::trilium::job(&c, &user, id).unwrap().unwrap().state, "running");
+    assert_eq!(super::trilium::create_job(&c, &user, "y.zip", None, T).unwrap(), None, "one at a time");
+    assert!(!super::trilium::delete_job(&c, &user, id).unwrap(), "a running job stays");
 }

@@ -531,3 +531,59 @@ async fn a_stale_save_does_not_change_the_icon() {
     let n = e.get(&id).await;
     assert_eq!((n["body"].as_str(), n["icon"].clone(), n["template"].as_bool()), (Some("second"), Value::Null, Some(false)));
 }
+
+/// While an import's upload comes in, the job is running (not taken for one
+/// a restart cut off) and a second is refused; an upload cut off leaves no
+/// job and no archive behind.
+#[tokio::test]
+async fn an_import_upload_in_progress_is_a_running_job_and_a_cut_one_leaves_nothing() {
+    let e = env(|_| {});
+    let (tx, rx) = futures::channel::mpsc::unbounded::<Result<axum::body::Bytes, std::io::Error>>();
+    tx.unbounded_send(Ok(vec![b'P'; 1024].into())).unwrap();
+    let upload = {
+        let (app, auth) = (e.app.clone(), e.auth.clone());
+        tokio::spawn(async move {
+            let mut req = Request::builder().method("POST").uri("/api/notebook/import/trilium?name=slow.zip").header("x-requested-with", "XMLHttpRequest");
+            for (name, value) in auth_headers(&auth.0, &auth.1, &auth.2) {
+                req = req.header(name, value);
+            }
+            app.oneshot(req.body(Body::from_stream(rx)).unwrap()).await.unwrap().status()
+        })
+    };
+    let dir = std::path::Path::new(&e.data).join(&e.hash).join("notebook-import");
+    let mut list = Value::Null;
+    for _ in 0..500 {
+        (_, list) = e.call("GET", "/api/notebook/import", None).await;
+        if list["jobs"].as_array().is_some_and(|j| !j.is_empty()) && std::fs::read_dir(&dir).is_ok_and(|d| d.count() > 0) {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert_eq!(list["jobs"][0]["state"], "running", "{list}");
+    let (status, _, _) = e.raw("POST", "/api/notebook/import/trilium?name=x.zip", &[], Body::from(small_trilium_zip())).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    // The upload breaks off.
+    tx.unbounded_send(Err(std::io::Error::other("gone"))).unwrap();
+    drop(tx);
+    assert_eq!(upload.await.unwrap(), StatusCode::BAD_REQUEST);
+    let (_, list) = e.call("GET", "/api/notebook/import", None).await;
+    assert_eq!(list["jobs"], json!([]), "{list}");
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+    let (status, _, _) = e.raw("POST", "/api/notebook/import/trilium?name=x.zip", &[], Body::from(small_trilium_zip())).await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+}
+
+/// What a crash leaves (an export's zip, the archive of an import that is
+/// not running) is swept; a running import's archive stays.
+#[tokio::test]
+async fn leftover_import_and_export_files_are_swept() {
+    let e = env(|_| {});
+    let home = std::path::Path::new(&e.data).join(&e.hash);
+    std::fs::create_dir_all(home.join("notebook-import")).unwrap();
+    std::fs::write(home.join("notebook-export-1234.zip"), b"x").unwrap();
+    std::fs::write(home.join("notebook-import").join("77.zip"), b"x").unwrap();
+    std::fs::write(home.join("keep.txt"), b"x").unwrap();
+    assert_eq!(crate::notebook::trilium::sweep_leftovers(&e.data, &e.hash, std::time::Duration::from_secs(3600)), 0, "young ones stay");
+    assert_eq!(crate::notebook::trilium::sweep_leftovers(&e.data, &e.hash, std::time::Duration::ZERO), 2);
+    assert!(home.join("keep.txt").exists());
+}

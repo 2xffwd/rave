@@ -288,6 +288,11 @@ brings:
 
 Revisions are not in Trilium's export, so the history starts with the import.
 
+An import unpacks at most 20 times the archive's size (at least 1 GB), and a file the export
+names from more than one note is read once; a note longer than a note may be (2 MB) comes
+without its text. What is left out is counted as *skipped* in the import's summary. An upload
+that breaks off leaves no job behind.
+
 ## AI agents
 
 With the `notes.read` and `notes.write` permissions on an agent token (see [MCP](mcp.md)), an AI
